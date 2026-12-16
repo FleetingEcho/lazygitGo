@@ -983,6 +983,9 @@ func (a *app) setWorkspaceTab(tab int) {
 	// so the same index names different commits in the two sections. Carry
 	// the chosen commit across by hash rather than by position.
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
+	if tab != previous && isCommitSection(previous) && isCommitSection(tab) {
+		a.keepCommitPlace(previous)
+	}
 	a.workspaceTab = tab
 	if isCommitSection(tab) {
 		if history := tab == sectionHistory; a.settings.CommitsAsHistory != history {
@@ -1017,6 +1020,16 @@ func (a *app) setWorkspaceTab(tab int) {
 		// Select its first commit if there is no valid choice to carry over.
 		if isCommitSection(previous) || a.selectedCommit < 0 || a.selectedCommit >= len(commits) {
 			a.commitList.Choose(selectedCommitIndex(commits, selectedHash))
+		}
+		if tab != previous && isCommitSection(previous) {
+			// Still on the row it was given in place of a commit it lacks:
+			// the user chose nothing there.
+			untouched := a.commitFallback != "" && a.commitFallback == selectedHash
+			a.restoreCommitPlace(tab, untouched)
+			a.commitFallback = ""
+			if now := commitHashAt(commits, a.selectedCommit); selectedHash != "" && now != selectedHash {
+				a.commitFallback = now
+			}
 		}
 	}
 }
