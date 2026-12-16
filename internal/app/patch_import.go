@@ -138,7 +138,7 @@ func (a *app) patchPreviewModal() {
 			// The panel takes the focus, so the first Escape closes the dialog
 			// instead of a tooltip of its close button.
 			panel.Focusable().AutoFocus()
-			a.dialogHeader(patchImportIcon, tr("Apply Patch/Diff"), func() string {
+			a.dialogHeader(importIcon, tr("Apply Patch/Diff"), func() string {
 				return tr("Review every change before applying it to the working tree.")
 			}, "Close patch preview", a.discardPatchPreview)
 			ui.Divider()

@@ -67,13 +67,22 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 			a.showCommitForm = false
 		})
 	}
+	// The app's own pre-commit hooks look at the message and the staged
+	// changes first. A commit that skips hooks skips them too.
+	guarded := func() {
+		if skipHooks {
+			run()
+			return
+		}
+		a.guardCommit(summary, body, run)
+	}
 	a.afterStagedCheck(func() {
 		if skipHooks {
-			a.confirmAttention("Commit without hooks", summary, "This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.", run)
+			a.confirmAttention("Commit without hooks", summary, "This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.", guarded)
 		} else if amend {
-			a.confirmAttention("Amend commit", summary, "This rewrites the latest commit with the staged changes and the entered message. Published history will require a force push.", run)
+			a.confirmAttention("Amend commit", summary, "This rewrites the latest commit with the staged changes and the entered message. Published history will require a force push.", guarded)
 		} else {
-			run()
+			guarded()
 		}
 	})
 }
@@ -786,7 +795,7 @@ func (a *app) changedFileHeader(change changeRow) {
 			ui.DynamicOn(live(func() bool { _, on := a.diffEditing(); return on }), func(on bool) {
 				if on {
 					iconButton("Done", "Close the editor and return to the diff", commitIcon, nil, func() { a.finishDiffEdit(file.Path) })
-					iconButton("Save", "Save the file", downloadIcon, liveBool(func() bool { return !a.unsavedFile(file.Path) }), a.saveDiffEdit)
+					iconButton("Save", "Save the file", exportIcon, liveBool(func() bool { return !a.unsavedFile(file.Path) }), a.saveDiffEdit)
 					a.diffLayoutButton()
 					a.diffWrapButton()
 					return

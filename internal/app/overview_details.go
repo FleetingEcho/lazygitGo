@@ -150,7 +150,7 @@ func (a *app) overviewCommitPreview(o *overviewState, detail *overviewCommitDeta
 			if row.MR != "" {
 				quickAction(tr("Same MR"), trf("Search every followed repository for %s", row.MR), func() { search(row.MR) })
 			}
-			flatIconButton("Download patch", "Save this commit as a .patch file", downloadIcon, 16, 5, nil,
+			flatIconButton("Download patch", "Save this commit as a .patch file", exportIcon, 16, 5, nil,
 				func() { a.downloadOverviewPatch(row) })
 			if row.Issue != "" {
 				quickAction(tr("Same issue"), trf("Search every followed repository for %s", row.Issue), func() { search(row.Issue) })

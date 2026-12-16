@@ -391,7 +391,7 @@ func (a *app) compareDiffViewOptions(fullscreen bool) {
 				movedTooltip = "Hide the moved-line notes"
 			}
 			compareDiffActionButton("Toggle moved-line notes", movedTooltip, diffMovedLinesIcon, now.moved, nil, a.toggleDiffMovedLines)
-			compareDiffActionButton("Save diff", "Save this diff to a file", downloadIcon, false, func() bool {
+			compareDiffActionButton("Save diff", "Save this diff to a file", exportIcon, false, func() bool {
 				shown, ok := a.activeDiff()
 				return !ok || shown.patch == ""
 			}, a.exportDiff)
