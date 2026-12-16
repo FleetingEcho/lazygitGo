@@ -61,6 +61,19 @@ layer, so the operations are ones you already trust.
 | 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
 | 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, **한국어 (Korean, new)**, Español and Français. Switch any time in **Settings → Appearance**. |
 
+### What Lazygit does for us
+
+lazygitGo uses [Lazygit](https://github.com/jesseduffield/lazygit) as a Go library for Git work. Its terminal interface is not used; the window, graph, filters, hooks and everything you see are lazygitGo's own.
+
+| Where | What comes from Lazygit | What you get |
+| --- | --- | --- |
+| Changes and commits | Stage, unstage, discard, commit, amend, fixup and revert | Everyday operations that Lazygit users already rely on |
+| Line-by-line staging | Patch parsing and rewriting | Exactly the chosen lines are staged or discarded |
+| History editing | Interactive rebase: reword, squash, drop, reorder, author and co-author changes | Rewrites without writing a rebase TODO by hand |
+| Branches, tags, remotes | Checkout, merge, fast-forward, push, pull and fetch | One well-used command path for risky steps |
+| Stash, worktrees, submodules | Their create, apply and delete commands | The same behaviour as in Lazygit |
+| Reading the repository | Commit, branch and remote loaders, repository paths and Git version checks | A proven base, tuned here for very large repositories |
+
 ## Performance
 
 We measured a Linux kernel checkout at commit `741be8d29b7e`
