@@ -71,3 +71,26 @@ func GitSummaryOf(list []Hook) GitSummary {
 	}
 	return n
 }
+
+// GitFileOf is the Git hook that stands behind stage e, "" when Git has none.
+func GitFileOf(e Event) string {
+	switch e {
+	case EventPrePush:
+		return "pre-push"
+	case EventPreCommit:
+		return "commit-msg"
+	}
+	return ""
+}
+
+// GitFilesOf are the Git hook files a hook would need, one for each of its
+// stages that Git can run, without repeats.
+func GitFilesOf(h Hook) []string {
+	var files []string
+	for _, e := range h.Stages() {
+		if f := GitFileOf(e); f != "" && !slices.Contains(files, f) {
+			files = append(files, f)
+		}
+	}
+	return files
+}

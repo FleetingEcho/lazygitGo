@@ -24,6 +24,8 @@ func TestInstalledGitHooksStopRealGitCommands(t *testing.T) {
 	}
 	repo, data := gitHookFixture(t, []hooks.Hook{
 		wordsHook(hooks.Block, hooks.EventPreCommit, "wip"),
+		{ID: "left-out", Name: "No other", Enabled: true, Severity: hooks.Block, Events: []hooks.Event{hooks.EventPreCommit},
+			Rules: []hooks.Rule{{Targets: []string{hooks.TargetSubject}, Words: []string{"other"}}}},
 		{ID: "p", Name: "No ship", Enabled: true, Severity: hooks.Block, Events: []hooks.Event{hooks.EventPrePush},
 			Rules: []hooks.Rule{{Targets: []string{hooks.TargetSubject}, Words: []string{"ship"}}}},
 	})
@@ -33,7 +35,8 @@ func TestInstalledGitHooksStopRealGitCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	git := session.(repository.GitHookSession)
-	if err := git.InstallGitHooks(context.Background(), bin); err != nil {
+	// Only the hooks that were put into Git run there; "left-out" stays in the app.
+	if err := git.SetGitHooks(context.Background(), bin, repository.GitHookPlan{"commit-msg": {"t"}, "pre-push": {"p"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := git.VerifyGitHooks(context.Background()); err != nil {
@@ -50,6 +53,9 @@ func TestInstalledGitHooksStopRealGitCommands(t *testing.T) {
 	run("add", ".")
 	if out, err := run("commit", "-m", "wip: half"); err == nil || !strings.Contains(out, "wip") {
 		t.Fatalf("a wip commit went through: %v\n%s", err, out)
+	}
+	if out, err := run("commit", "--allow-empty", "-m", "other thing"); err != nil {
+		t.Fatalf("a hook that was left out of Git stopped a commit: %v\n%s", err, out)
 	}
 	if out, err := run("commit", "-m", "ship it"); err != nil {
 		t.Fatalf("a clean commit was stopped: %v\n%s", err, out)
@@ -69,7 +75,7 @@ func TestInstalledGitHooksStopRealGitCommands(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("the app's own commit was judged again: %v\n%s", err, out)
 	}
-	if err := git.RemoveGitHooks(context.Background()); err != nil {
+	if err := git.SetGitHooks(context.Background(), bin, repository.GitHookPlan{}); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(repo, "d.txt"), []byte("d\n"), 0o644)
