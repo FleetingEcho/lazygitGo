@@ -245,8 +245,29 @@ type CommitFilter struct {
 	// Base leaves out every commit already in this ref, so that what is left
 	// is what the branch added: Base..Branch. A branch's own commits are those
 	// with no merges (NoMerges) that origin/main (Base) does not have.
+	// Several refs may be named, separated by spaces: every one is left out.
 	Base string
+	// Walk narrows how the history is walked: WalkFirstParent follows the
+	// main line only, WalkAncestryPath keeps what lies between Base and
+	// Branch, WalkMerges lists the merge commits alone.
+	Walk CommitWalk
+	// Symmetric lists what is on only one side of Branch and Base, as
+	// git log Branch...Base does. It reads the first of the bases.
+	Symmetric bool
+	// Raw is a revision expression of Git's own, such as "main..feature ^hotfix".
+	// It stands in for Branch, Base and Symmetric; the other conditions still apply.
+	Raw string
 }
+
+// CommitWalk is how a filter walks the history.
+type CommitWalk string
+
+const (
+	WalkAll          CommitWalk = ""
+	WalkFirstParent  CommitWalk = "first-parent"
+	WalkAncestryPath CommitWalk = "ancestry-path"
+	WalkMerges       CommitWalk = "merges"
+)
 
 type CommitFile struct {
 	Path         string

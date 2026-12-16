@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -286,15 +287,42 @@ func (s *shell) tabForPath(path string, except *app) *tab {
 	if want == "" {
 		return nil
 	}
+	// A folder inside a checkout opens that checkout, so it finds the tab of
+	// the checkout too, instead of opening the same worktree a second time.
+	top := enclosingCheckout(want)
+	var inside *tab
 	for _, t := range s.tabs {
 		if t.app == except || !t.repository() {
 			continue
 		}
-		if cleanRepoPath(t.path()) == want {
+		have := cleanRepoPath(t.path())
+		if have == want {
 			return t
 		}
+		if inside == nil && top != "" && have == top {
+			inside = t
+		}
 	}
-	return nil
+	return inside
+}
+
+// enclosingCheckout is the nearest folder at or above a local path that holds
+// a .git (a folder for a repository, a file for a linked worktree). It reads
+// no more than the folders up to it, and says "" for anything else.
+func enclosingCheckout(path string) string {
+	if _, remote := canonicalRemoteReference(path); remote {
+		return ""
+	}
+	for dir := path; ; {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
 
 // isPicker reports whether a page is the picker: not reading a repository, and

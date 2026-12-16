@@ -1318,12 +1318,19 @@ func (a *app) headerHasRoom(size ui.Reader[ui.Size], need float32) bool {
 // list it is filled with the accent, so a short list says why it is short at a
 // glance, without the filter having to be opened first.
 func commitFilterButton(tooltip string, active func() bool, run func()) ui.Element {
+	return filterButton("Filter commits", tooltip, 14, 13, 3, active, run)
+}
+
+// filterButton is the one filter control of every list and search: filled with
+// the accent while a filter is in force, plain otherwise. size is the icon's
+// size when lit, rest when not.
+func filterButton(label, tooltip string, size, rest, pad float32, active func() bool, run func()) ui.Element {
 	on := liveBool(active)
 	button := navButton("")
 	// The applied state is exposed as a pressed toggle, so assistive
-	// technology reports it too, while the name stays "Filter commits".
-	button.Label(tr("Filter commits")).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
-	button.Style(s.Padding(3, 5), s.Dynamic(func() s.Attr {
+	// technology reports it too, while the name stays the control's own.
+	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
+	button.Style(s.Padding(pad, pad+2), s.Dynamic(func() s.Attr {
 		if on() {
 			return s.Of(s.Background(s.Palette.Accent), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 				s.Hover(s.Background(s.Palette.AccentHover)))
@@ -1333,9 +1340,9 @@ func commitFilterButton(tooltip string, active func() bool, run func()) ui.Eleme
 	button.Children(func() {
 		ui.Icon(filterIcon).Style(s.Dynamic(func() s.Attr {
 			if on() {
-				return s.Of(s.FontSize(14), s.TextColor(s.Palette.AccentText))
+				return s.Of(s.FontSize(size), s.TextColor(s.Palette.AccentText))
 			}
-			return s.FontSize(13)
+			return s.FontSize(rest)
 		}))
 	})
 	return button

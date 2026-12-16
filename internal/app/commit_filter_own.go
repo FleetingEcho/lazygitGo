@@ -9,119 +9,66 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// defaultFilterBase is the ref a branch's own commits are counted from: the
-// remote's default branch (origin/main), else main or master, else nothing.
-func (a *app) defaultFilterBase() string {
-	remoteBranch := func(remote repository.Remote, name string) bool {
-		for _, branch := range remote.Branches {
-			if branch.Name == name {
-				return true
-			}
-		}
-		return false
-	}
-	for _, remote := range a.snapshot.Remotes {
-		if remote.Name != "origin" && len(a.snapshot.Remotes) > 1 {
-			continue
-		}
-		if remote.DefaultBranch != "" {
-			return remote.Name + "/" + remote.DefaultBranch
-		}
-		for _, name := range []string{"main", "master", "trunk"} {
-			if remoteBranch(remote, name) {
-				return remote.Name + "/" + name
-			}
-		}
-	}
-	for _, name := range []string{"main", "master", "trunk"} {
-		for _, branch := range a.snapshot.Branches {
-			if branch.Name == name {
-				return name
-			}
-		}
-	}
-	return ""
-}
-
-// ownCommitsTabSignal is the selected tab of the own-commits part of the
-// current target's filter, kept between draws so choosing a tab sticks.
-func (a *app) ownCommitsTabSignal() *ui.Signal[int] {
-	if a.ownCommitsTabs == nil {
-		a.ownCommitsTabs = map[int]*ui.Signal[int]{}
-	}
-	tab := a.ownCommitsTabs[a.filterTarget]
-	if tab == nil {
-		tab = ui.NewSignal(0)
-		a.ownCommitsTabs[a.filterTarget] = tab
-	}
-	return tab
-}
-
 // commitFilterOwnCommits is the filter's branch and base part: which branch's
 // commits to read, and what to leave out of them, so a branch can be compared
 // with the ref it was cut from. A branch's own commits are the ones it added
-// on top of the base, without the merges. The first tab names only the branch
-// to show. The second compares any branch with any base, with a swap button
-// between the two inputs; both tabs edit the same branch. Returning to the
-// first tab clears the comparison, rather than merely hiding its controls.
+// on top of the base, without the merges. One card holds both refs, the branch
+// to show. The base is optional: left empty, the branch's whole history is
+// read, and naming one compares the branch with it.
 func (a *app) commitFilterOwnCommits(draft *repository.CommitFilter,
 	field, popup s.Attr, option func(*ui.ComboboxParts, string) ui.Element) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), s.Background(s.Palette.Surface),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-		base := a.defaultFilterBase()
+	card := func(content func()) ui.Element {
+		return ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), s.Background(s.Palette.Surface),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(content)
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 		if a.filterTargetBranches() {
 			// The Branches page reads one branch already, so it shows just the
-			// own-commits pane rather than two tabs.
-			a.commitFilterBaseField(draft, field, popup, option)
-			a.commitFilterOwnCommitsControls(draft, base, false)
-		} else {
-			tab := a.ownCommitsTabSignal()
-			recordedInput(ui.Tabs(tab, tr("Show Branch"), tr("Compare with Base")).FillEqually().Element).
-				Label(tr("Own commits tabs"))
-			ui.Watch(tab.Get, func(current, previous int) {
-				if current != 0 || previous == 0 {
-					return
-				}
-				if draft.Base == "" && !draft.NoMerges {
-					return
-				}
-				// Show Branch is the ordinary, uncompared history: merge
-				// commits and commits the base already has are included again.
-				draft.Base = ""
-				draft.NoMerges = false
-				redraw()
+			// base and the switch for merges.
+			card(func() {
+				a.commitFilterBaseField(draft, field, popup, option)
+				a.commitFilterOwnCommitsControls(draft, false)
 			})
-			ui.TabPanels(tab, func() {
-				a.commitFilterBranchField(draft, field, popup, option)
-			}, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(8)).Children(func() {
-						a.commitFilterBranchField(draft, field, popup, option)
-						a.commitFilterSwapRefsButton(draft)
-						a.commitFilterBaseField(draft, field, popup, option)
-					})
-					a.commitFilterOwnCommitsControls(draft, base, true)
-				})
-			})
+			return
 		}
-		if a.filterTarget == sectionGraph {
-			ui.Watch(live(func() bool { return strings.TrimSpace(draft.Branch) != "" }), func(narrowed, _ bool) {
-				if narrowed && draft.IncludeInternalRefs {
-					draft.IncludeInternalRefs = false
-					redraw()
-				}
-			})
-			ui.Show(live(func() bool { return strings.TrimSpace(draft.Branch) == "" }), func() {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-					recordedInput(ui.Checkbox(bind(&draft.IncludeInternalRefs), tr("Include internal recovery refs"))).Style(s.Grow(1))
-					tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly.")
-					info := navButtonBase().Label(tr("About internal recovery refs")).Tooltip(tooltip)
-					info.Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center),
-						s.Hover(s.Background(s.Palette.SurfaceHover)))
-					info.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted)) })
-				})
-			})
+		// A revision expression replaces the branch and the base, which dim
+		// while one is typed.
+		compare := card(func() {
+			a.commitFilterBranchCompare(draft, field, popup, option)
+			if a.filterTarget == sectionGraph {
+				a.commitFilterInternalRefs(draft)
+			}
+		})
+		compare.Style(s.Dynamic(func() s.Attr {
+			trackUI()
+			if rawRevisions(draft) {
+				return s.Of(s.Opacity(0.45))
+			}
+			return s.Of()
+		}))
+		card(func() { a.commitFilterWalk(draft) })
+		a.commitFilterRawRevisions(draft)
+	})
+}
+
+// commitFilterInternalRefs is the Graph's switch for private recovery refs,
+// which only an all-branches read can show.
+func (a *app) commitFilterInternalRefs(draft *repository.CommitFilter) {
+	ui.Watch(live(func() bool { return strings.TrimSpace(draft.Branch) != "" }), func(narrowed, _ bool) {
+		if narrowed && draft.IncludeInternalRefs {
+			draft.IncludeInternalRefs = false
+			redraw()
 		}
+	})
+	ui.Show(live(func() bool { return strings.TrimSpace(draft.Branch) == "" }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			recordedInput(ui.Checkbox(bind(&draft.IncludeInternalRefs), tr("Include internal recovery refs"))).Style(s.Grow(1))
+			tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly.")
+			info := navButtonBase().Label(tr("About internal recovery refs")).Tooltip(tooltip)
+			info.Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center),
+				s.Hover(s.Background(s.Palette.SurfaceHover)))
+			info.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted)) })
+		})
 	})
 }
 
@@ -133,9 +80,9 @@ func (a *app) commitFilterSwapRefsButton(draft *repository.CommitFilter) {
 	// Swapping with an unnamed side replaces the branch with the empty side,
 	// which would display as All branches. Both refs must name something.
 	swap.Disabled(live(func() bool {
-		return strings.TrimSpace(draft.Branch) == "" || strings.TrimSpace(draft.Base) == ""
+		return rawRevisions(draft) || strings.TrimSpace(draft.Branch) == "" || strings.TrimSpace(draft.Base) == ""
 	}))
-	swap.Style(s.Width(34), s.Height(34), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+	swap.Style(s.Width(28), s.Height(24), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 		s.Hover(s.Background(s.Palette.SurfaceHover)))
@@ -146,24 +93,17 @@ func (a *app) commitFilterSwapRefsButton(draft *repository.CommitFilter) {
 	}))
 }
 
-// commitFilterOwnCommitsControls is what follows the refs: the button that
-// fills branch and base from the checkout and the default base, and the
-// switch that leaves merges out.
-func (a *app) commitFilterOwnCommitsControls(draft *repository.CommitFilter, base string, preset bool) {
+// commitFilterOwnCommitsControls is what follows the refs: the switch that
+// leaves merges out.
+func (a *app) commitFilterOwnCommitsControls(draft *repository.CommitFilter, symmetric bool) {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-		if preset {
-			presetButton := navButton(tr("This branch's own commits")).
-				Tooltip(trf("Show the checked-out branch's commits that %s does not have yet", base))
-			presetButton.Disabled(base == "")
-			presetButton.OnClick(handler(func() {
-				if branch := a.followedRef(); branch != "" && branch != "HEAD" {
-					draft.Branch = branch
-				}
-				draft.Base, draft.NoMerges = base, true
-				redraw()
-			}))
+		recordedInput(ui.Checkbox(bind(&draft.NoMerges), tr("Hide merge commits"))).Style(s.Grow(1)).
+			Disabled(liveBool(func() bool { return draft.Walk == repository.WalkMerges }))
+		if symmetric {
+			recordedInput(ui.Checkbox(bind(&draft.Symmetric), tr("Only on one side"))).
+				Tooltip(tr("Show the commits that are on only one of the branch and the base")).
+				Disabled(liveBool(func() bool { return rawRevisions(draft) || len(strings.Fields(draft.Base)) != 1 }))
 		}
-		recordedInput(ui.Checkbox(bind(&draft.NoMerges), tr("Hide merge commits"))).Style(s.Grow(1))
 	})
 }
 
@@ -171,8 +111,9 @@ func (a *app) commitFilterOwnCommitsControls(draft *repository.CommitFilter, bas
 // to read, under the caption naming its role.
 func (a *app) commitFilterBranchField(draft *repository.CommitFilter, field, popup s.Attr,
 	option func(*ui.ComboboxParts, string) ui.Element) {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-		ui.Text(tr("Branch (to show)")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Text(tr("Show")).Style(s.Width(62), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).
+			Tooltip(tr("Branch or revision (to show)"))
 		// Typing finds the branch among local and remote ones alike: a
 		// repository can have thousands, which a plain list could not hold.
 		// The field says "All branches" while no branch narrows the filter:
@@ -189,8 +130,8 @@ func (a *app) commitFilterBranchField(draft *repository.CommitFilter, field, pop
 			draft.Branch = value
 		})
 		combo := ui.ComboboxBase(text)
-		combo.Input.Placeholder(tr("All branches, or one (for example feature)"))
-		recordedInput(combo.Input.Element).Label(tr("Filter by branch")).Style(field)
+		combo.Input.Placeholder(tr("All branches, or a branch, tag, commit or HEAD~3"))
+		recordedInput(combo.Input.Element).Label(tr("Filter by branch")).Style(field).Disabled(liveBool(func() bool { return rawRevisions(draft) }))
 		combo.Popup(func(panel ui.Element) {
 			panel.Style(popup)
 			type choices struct {
@@ -229,11 +170,12 @@ func (a *app) commitFilterBranchField(draft *repository.CommitFilter, field, pop
 // left out of the branch's, under the caption naming its role.
 func (a *app) commitFilterBaseField(draft *repository.CommitFilter, field, popup s.Attr,
 	option func(*ui.ComboboxParts, string) ui.Element) {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-		ui.Text(tr("Base (to leave out)")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
+		ui.Text(tr("Without")).Style(s.Width(62), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).
+			Tooltip(tr("Base (to leave out)"))
 		combo := ui.ComboboxBase(bind(&draft.Base))
-		combo.Input.Placeholder(tr("Leave out commits already in… (for example origin/main)"))
-		recordedInput(combo.Input.Element).Label(tr("Leave out commits already in this branch or ref")).Style(field)
+		combo.Input.Placeholder(tr("origin/main, a tag, HEAD~3"))
+		recordedInput(combo.Input.Element).Label(tr("Leave out commits already in this branch or ref")).Style(field).Disabled(liveBool(func() bool { return rawRevisions(draft) }))
 		combo.Popup(func(panel ui.Element) {
 			panel.Style(popup)
 			filterPopupList(ui.Untrack(ui.Current().Theme), func() {
@@ -253,4 +195,135 @@ func (a *app) commitFilterBaseField(draft *repository.CommitFilter, field, popup
 			})
 		})
 	})
+}
+
+// commitFilterBranchCompare is the branch card of the filter: the branch to
+// show over the base to leave out, with the swap between them, a line saying
+// in words what the two ask for, and the preset for a branch's own commits.
+// rawRevisions says a revision expression is typed, which then decides the
+// commits in place of the branch and the base.
+func rawRevisions(draft *repository.CommitFilter) bool { return strings.TrimSpace(draft.Raw) != "" }
+
+func (a *app) commitFilterBranchCompare(draft *repository.CommitFilter, field, popup s.Attr,
+	option func(*ui.ComboboxParts, string) ui.Element) {
+	a.commitFilterBranchField(draft, field, popup, option)
+	// The swap sits between the two refs it exchanges.
+	ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() { a.commitFilterSwapRefsButton(draft) })
+	a.commitFilterBaseField(draft, field, popup, option)
+	ui.Text(tr("Name several bases with spaces between them.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(0, 0, 0, 72))
+	ui.DynamicOn(live(func() string { return a.commitFilterCompareSentence(draft) }), func(sentence string) {
+		if sentence == "" {
+			return
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(8, 10),
+			s.Background(s.Palette.Accent.Alpha(0.1)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+			ui.Icon(infoIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			ui.Text(sentence).Style(smallText(1), s.Grow(1), s.MinWidth(0))
+		})
+	})
+}
+
+// commitFilterWalkModes are the ways to walk the history, in the order of the
+// switch, each with what it does.
+var commitFilterWalkModes = []struct {
+	walk        repository.CommitWalk
+	label, hint string
+}{
+	{repository.WalkAll, "All", "Every commit the branch reaches."},
+	{repository.WalkFirstParent, "First parent", "Follow the main line only, without going into the branches merged in."},
+	{repository.WalkAncestryPath, "Ancestry path", "Only the commits that lie between the base and the branch."},
+	{repository.WalkMerges, "Merges only", "Only the merge commits."},
+}
+
+// commitFilterWalk is the switch for how the history is walked, with a line
+// saying what the chosen way does.
+func (a *app) commitFilterWalk(draft *repository.CommitFilter) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		ui.Text(tr("Walk")).Style(s.FontWeight(s.Bold), smallText(1), s.SingleLine(true))
+		labels := make([]string, len(commitFilterWalkModes))
+		for i, mode := range commitFilterWalkModes {
+			labels[i] = tr(mode.label)
+		}
+		index := bindFunc(func() int {
+			for i, mode := range commitFilterWalkModes {
+				if mode.walk == draft.Walk {
+					return i
+				}
+			}
+			return 0
+		}, func(i int) {
+			if i >= 0 && i < len(commitFilterWalkModes) {
+				draft.Walk = commitFilterWalkModes[i].walk
+			}
+		})
+		recordedInput(ui.Segmented(index, labels...).Element).Label(tr("How the history is walked"))
+		ui.Text(live(func() string {
+			for _, mode := range commitFilterWalkModes {
+				if mode.walk == draft.Walk {
+					return tr(mode.hint)
+				}
+			}
+			return ""
+		})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		a.commitFilterOwnCommitsControls(draft, true)
+	})
+}
+
+// commitFilterRawRevisions is the folded field for a revision expression of
+// Git's own. Typing one greys out the branch and the base above, which it
+// replaces; the walk and every other condition still apply.
+func (a *app) commitFilterRawRevisions(draft *repository.CommitFilter) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		open := func() bool { return a.filterRawOpen || rawRevisions(draft) }
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.Start)).Children(func() {
+			toggle := navButtonBase().Label(tr("Advanced: raw git revisions")).Tooltip(tr("Type the revisions as git log takes them"))
+			toggle.Style(s.Padding(2, 0), s.Align(s.Center), s.Gap(6),
+				s.Hover(s.TextColor(s.Palette.Text)))
+			toggle.Children(func() {
+				ui.DynamicOn(live(open), func(shown bool) {
+					if shown {
+						ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					} else {
+						ui.Icon(chevronRightIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					}
+				})
+				ui.Text(tr("Advanced: raw git revisions")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			})
+			toggle.OnClick(handler(func() { a.filterRawOpen = !open() }))
+		})
+		ui.Show(live(open), func() {
+			input := ui.SearchField(bind(&draft.Raw)).Placeholder(tr("main..feature ^hotfix"))
+			recordedField(input.Element).Label(tr("Raw git revisions"))
+			ui.Text(tr("Anything git log accepts before the \"--\". Author, dates and paths still apply.")).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+	})
+}
+
+// commitFilterCompareSentence says what the branch and base drafts ask for,
+// with the names as typed. It is empty while no base narrows the branch.
+func (a *app) commitFilterCompareSentence(draft *repository.CommitFilter) string {
+	branch, base := strings.TrimSpace(draft.Branch), strings.Join(strings.Fields(draft.Base), " ")
+	if rawRevisions(draft) {
+		return tr("The raw revisions below decide which commits are read")
+	}
+	if base == "" {
+		return ""
+	}
+	bases := strings.Fields(base)
+	named := strings.Join(bases, ", ")
+	if len(bases) > 1 {
+		named = strings.Join(bases[:len(bases)-1], ", ") + " " + tr("and") + " " + bases[len(bases)-1]
+	}
+	if draft.Symmetric && len(bases) == 1 {
+		if branch == "" {
+			branch = "HEAD"
+		}
+		return trf("Commits that are on only one of %s and %s", branch, base)
+	}
+	if branch == "" {
+		return trf("Commits of every branch that %s does not have", named)
+	}
+	return trf("Commits on %s that %s does not have", branch, named)
 }

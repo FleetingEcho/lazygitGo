@@ -215,16 +215,12 @@ func (a *app) reflogListPane() {
 				ui.Text(tr("No reflog entries")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		}, func() {
-			ui.DynamicOn(live(func() string {
+			filterBadgeRow(func() []string {
 				if !a.reflogFilterApplied.active() {
-					return ""
+					return nil
 				}
-				return a.reflogFilterApplied.summary()
-			}), func(summary string) {
-				if summary != "" {
-					ui.Row().Style(s.Align(s.Center)).Children(func() { ui.Badge(summary) })
-				}
-			})
+				return a.reflogFilterApplied.parts()
+			}, nil)
 			ui.Watch(uiRevision().Get, func(_, _ int) {
 				// The filter reads the whole reflog, not only the page loaded so
 				// far, so the rest is fetched while it is in force.

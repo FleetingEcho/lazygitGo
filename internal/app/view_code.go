@@ -453,7 +453,7 @@ func (a *app) codeSearchSidebar() {
 		a.codeSearchOptionButton("ab", "Match whole word", &a.code.searchWholeWord)
 		a.codeSearchOptionButton(".*", "Use regular expression", &a.code.searchRegularExpr)
 		ui.Spacer()
-		flatToggleIconButton("File filters", "Show or hide include and exclude globs", filterIcon, 12, 3,
+		filterButton("File filters", "Show or hide include and exclude globs", 12, 12, 3,
 			func() bool {
 				return a.code.searchFiltersOpen || strings.TrimSpace(a.code.searchInclude) != "" ||
 					strings.TrimSpace(a.code.searchExclude) != ""

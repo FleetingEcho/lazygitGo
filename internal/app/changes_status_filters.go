@@ -67,6 +67,21 @@ func changesFilesWithStatus(files []repository.File, filter changesStatusFilter)
 	return visible
 }
 
+// changesFilterParts names each file filter in force, one text for each.
+func (a *app) changesFilterParts() []string {
+	var parts []string
+	if a.fileStatusFilter != changesStatusAll {
+		parts = append(parts, tr(a.fileStatusFilter.label()))
+	}
+	if a.ignoreUntracked {
+		parts = append(parts, tr("Ignore untracked files"))
+	}
+	if a.review.filter {
+		parts = append(parts, tr("Unreviewed"))
+	}
+	return parts
+}
+
 func (a *app) changesFileFiltersActive() bool {
 	return a.ignoreUntracked || a.review.filter || a.fileStatusFilter != changesStatusAll
 }
@@ -112,7 +127,7 @@ func (a *app) clearChangesFileFilters() {
 // be combined without reopening it.
 func (a *app) changesFilterPopover() {
 	open := bind(&a.changesFiltersOpen)
-	anchor := flatToggleIconButton("File filters", "Show file filters", filterIcon, 14, 5, a.changesFileFiltersActive,
+	anchor := filterButton("File filters", "Show file filters", 14, 14, 4, a.changesFileFiltersActive,
 		func() { open.Set(!open.Peek()) })
 	anchor.HasPopup(ui.PopupDialog).Expanded(open)
 	ui.Popover(anchor, open, func(panel ui.Element) {

@@ -2,6 +2,7 @@ package app
 
 import (
 	s "github.com/egoist/mygo/style"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,7 +53,8 @@ func (f branchListFilter) tipMatches(tips map[string]repository.BranchTip, name 
 	if !ok {
 		return false
 	}
-	if f.Author != "" && !containsFold(tip.Author, f.Author) && !containsFold(tip.Email, f.Author) {
+	if f.Author != "" && !containsFold(tip.Author, f.Author) && !containsFold(tip.Email, f.Author) &&
+		!slices.ContainsFunc(tip.CoAuthors, func(person string) bool { return containsFold(person, f.Author) }) {
 		return false
 	}
 	if f.Message != "" && !containsFold(tip.Subject, f.Message) {
@@ -119,7 +121,7 @@ func (f branchListFilter) matchesRemote(entry remoteBranchEntry, tips map[string
 }
 
 // summary says what the filter narrows to, for the chip under the title.
-func (f branchListFilter) summary() string {
+func (f branchListFilter) parts() []string {
 	var parts []string
 	add := func(text string) {
 		if text != "" {
@@ -139,11 +141,7 @@ func (f branchListFilter) summary() string {
 	add(f.Upstream)
 	add(branchStatusLabel(f.Status))
 	add(commitFilterTimeSummary(repository.CommitFilter{Since: f.Since, Until: f.Until}))
-	summary := strings.Join(parts, " · ")
-	if runes := []rune(summary); len(runes) > 44 {
-		return string(runes[:43]) + "…"
-	}
-	return summary
+	return parts
 }
 
 func branchStatusLabel(status string) string {
@@ -316,7 +314,7 @@ func (a *app) branchListFilterBody(draft *branchListFilter) {
 				filterChoice(&draft.Remote, "Filter by remote", choices)
 			})
 		})
-		filterField(personIcon, "Author of the last commit", func() {
+		filterField(personIcon, "Author or co-author of the last commit", func() {
 			combo := ui.ComboboxBase(bind(&draft.Author))
 			combo.Input.Placeholder(tr("Any author"))
 			recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(s.Grow(1), s.Padding(7, 10),

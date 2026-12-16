@@ -27,6 +27,7 @@ const (
 	settingsPageCodeEditor
 	settingsPageLSP
 	settingsPageCache
+	settingsPageHooks
 )
 
 func (a *app) openSettings() {
@@ -181,6 +182,8 @@ func (a *app) settingsModal() {
 	modalOverlay(func() bool {
 		return a.settingsUI.open && !a.settingsUI.themeEditorOpen && !a.cacheRepositories.open
 	}, a.settingsDialog)
+	// The Hooks page's dialogs float over Settings, which stays beneath them.
+	modalOverlay(func() bool { return a.settingsUI.open && a.hookDialogOpen() }, a.hookDialog)
 	a.cacheRepositoriesModal()
 }
 
@@ -202,7 +205,10 @@ func (a *app) settingsDialog() {
 	// Confirmation and host-key prompts are child overlays. While either is
 	// present, Settings must not interpret its click or Escape as an outside
 	// dismissal of the parent dialog as well.
-	covered := func() bool { return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning }
+	covered := func() bool {
+		trackUI()
+		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen()
+	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
 			a.stopEditorShortcutRecording()
@@ -366,6 +372,7 @@ func (a *app) settingsPages() {
 			a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
 			a.settingsPageButton(settingsPageCache, trashIcon, "Cache")
 			a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
+			a.settingsPageButton(settingsPageHooks, hookIcon, "Hooks")
 			a.settingsPageButton(settingsPageSSHProfiles, remotesIcon, "SSH profiles")
 			a.settingsPageButton(settingsPageUpdates, updateIcon, "Updates")
 		})
@@ -394,6 +401,8 @@ func (a *app) settingsPage(page int) {
 		a.workspaceSettings()
 	case settingsPageCommands:
 		a.commandsSettings()
+	case settingsPageHooks:
+		a.hooksSettings()
 	case settingsPageSSHProfiles:
 		a.sshProfileSettings()
 	case settingsPageUpdates:

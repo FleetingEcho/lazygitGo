@@ -107,7 +107,7 @@ Current task tools also include:
 
 ## CLI/RPC automation and advice helpers
 
-The local `lazygitGo agent ...` CLI and newline-delimited JSON RPC share the same
+The local `lazygitgo agent ...` CLI and newline-delimited JSON RPC share the same
 persistent task store. They provide explicit-target list/show/diff/create,
 report, comment, test-result, patch preview, and confirmed working-tree patch
 application. Existing-task writes require the exact `updatedAt` revision; patch

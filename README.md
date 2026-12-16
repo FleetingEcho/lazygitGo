@@ -123,7 +123,7 @@ Install [Git](https://git-scm.com/), then download the package for your system f
 
 **macOS first launch.** The app is not yet notarized, so macOS may say it cannot be verified or is damaged. It is not damaged. Drag it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/lazygitGo.app` once. A build you make yourself shows no prompt: see [Build from source](#build-from-source).
 
-Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. From a terminal, `lazygitGo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)). [ripgrep](https://github.com/BurntSushi/ripgrep) is optional and speeds up content search.
+Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)). [ripgrep](https://github.com/BurntSushi/ripgrep) is optional and speeds up content search.
 
 > **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 

@@ -135,6 +135,10 @@ func (a *app) completePushConfirmation(request *confirmRequest, stack []string) 
 // pushBranches is called only by the accepted confirmation, with the preview
 // finished. Its actionBusy/Working transition therefore describes real work.
 func (a *app) pushBranches(stack []string) {
+	a.guardPush(a.snapshot.Branch, false, false, func() { a.pushBranchesNow(stack) })
+}
+
+func (a *app) pushBranchesNow(stack []string) {
 	if len(stack) == 0 {
 		a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, s repository.Session) error { return requireBranchRemoteSession(s).Push(ctx) }, nil)
 		return
@@ -156,9 +160,11 @@ func (a *app) confirmPushFollowTags() {
 	}
 	a.confirmAttention("Push with tags", a.snapshot.Branch,
 		"This publishes the branch like a normal push, and also pushes the tags that point at the commits being pushed.", func() {
-			a.beginRepositoryActionMessage(tr("Pushed the branch with its tags"), "", func(ctx context.Context, s repository.Session) error {
-				return requireBranchRemoteSession(s).PushFollowTags(ctx)
-			}, nil)
+			a.guardPush(a.snapshot.Branch, false, true, func() {
+				a.beginRepositoryActionMessage(tr("Pushed the branch with its tags"), "", func(ctx context.Context, s repository.Session) error {
+					return requireBranchRemoteSession(s).PushFollowTags(ctx)
+				}, nil)
+			})
 		})
 }
 
@@ -175,13 +181,6 @@ func pluralS(n int) string {
 	default:
 		return ""
 	}
-}
-
-func (a *app) confirmPull() {
-	a.confirmAttention("Pull", a.snapshot.Branch,
-		"This integrates upstream changes into the current branch and working tree. Git may merge or rebase, and conflicts may require resolution.", func() {
-			a.beginRepositoryActionMessage(tr("Pulled the latest changes"), "", func(ctx context.Context, s repository.Session) error { return requireBranchRemoteSession(s).Pull(ctx) }, nil)
-		})
 }
 
 func (a *app) confirmPullStrategy(strategy repository.PullStrategy) {

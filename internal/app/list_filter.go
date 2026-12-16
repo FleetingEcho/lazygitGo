@@ -161,7 +161,8 @@ type listFilterSpec struct {
 	changed func()
 }
 
-func (s *listFilterState) summary(spec listFilterSpec) string {
+// parts names each thing the filter in force asks for, one text for each.
+func (s *listFilterState) parts(spec listFilterSpec) []string {
 	var parts []string
 	for _, field := range spec.fields {
 		switch field.kind {
@@ -170,29 +171,21 @@ func (s *listFilterState) summary(spec listFilterSpec) string {
 				parts = append(parts, fmt.Sprintf("%q", text))
 			}
 		case listFilterChoice:
-			var names []string
 			for _, option := range field.options() {
 				if on, _ := s.applied.chosen(field.key, option); on {
 					if field.raw {
-						names = append(names, option)
+						parts = append(parts, option)
 					} else {
-						names = append(names, tr(option))
+						parts = append(parts, tr(option))
 					}
 				}
-			}
-			if len(names) > 0 {
-				parts = append(parts, strings.Join(names, ", "))
 			}
 		}
 	}
 	if window := commitFilterTimeSummary(repository.CommitFilter{Since: s.applied.Since, Until: s.applied.Until}); window != "" {
 		parts = append(parts, window)
 	}
-	summary := strings.Join(parts, " · ")
-	if runes := []rune(summary); len(runes) > 40 {
-		return string(runes[:39]) + "…"
-	}
-	return summary
+	return parts
 }
 
 // listFilterButton is the filter button of a list's heading; it is lit while a
@@ -206,11 +199,12 @@ func (a *app) listFilterButton(state *listFilterState, spec listFilterSpec) {
 
 // listFilterChip shows what the filter in force narrows to, under the heading.
 func (a *app) listFilterChip(state *listFilterState, spec listFilterSpec) {
-	ui.Show(live(func() bool { return state.applied.active() }), func() {
-		ui.Row().Style(s.Align(s.Center)).Children(func() {
-			ui.Badge(live(func() string { return state.summary(spec) }))
-		})
-	})
+	filterBadgeRow(func() []string {
+		if !state.applied.active() {
+			return nil
+		}
+		return state.parts(spec)
+	}, nil)
 }
 
 func (a *app) applyListFilter(state *listFilterState, spec listFilterSpec) {

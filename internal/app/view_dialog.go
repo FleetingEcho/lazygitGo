@@ -29,10 +29,29 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 			if label != "" {
 				panel.Label(tr(label))
 			}
-			panel.OnPressOutside(safeEvent0(dismiss))
+			// A dialog opened over this one is a child: a press in it is outside
+			// this panel too, and must not close the dialog underneath.
+			panel.OnPressOutside(safeEvent0(func() {
+				if !a.dialogCoveredBy(label) {
+					dismiss()
+				}
+			}))
 			panel.Children(func() { body(panel, back) })
 		})
 	})
+}
+
+// dialogCoveredBy says another dialog is open above the one called label. The
+// author card sits above the commit description, which sits above the rest.
+func (a *app) dialogCoveredBy(label string) bool {
+	trackUI()
+	switch label {
+	case "Author details":
+		return false
+	case "Commit description":
+		return a.authorCard.open
+	}
+	return a.authorCard.open || a.descriptionModal.open
 }
 
 // dialogHeader names a dialog and closes it.

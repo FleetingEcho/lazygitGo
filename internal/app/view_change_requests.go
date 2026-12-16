@@ -481,6 +481,31 @@ func (v changeRequestFilterValues) active() int {
 	return count
 }
 
+// parts names each advanced filter in force, one text for each.
+func (v changeRequestFilterValues) parts() []string {
+	var parts []string
+	for _, field := range []struct{ label, value string }{
+		{"Author", v.Author}, {"Assignee", v.Assignee}, {"Reviewer", v.Reviewer},
+		{"Source branch", v.Source}, {"Target branch", v.Target}, {"Label", v.Label},
+	} {
+		if value := strings.TrimSpace(field.value); value != "" {
+			parts = append(parts, tr(field.label)+": "+value)
+		}
+	}
+	for _, date := range []string{v.After, v.Before} {
+		if date = strings.TrimSpace(date); date != "" {
+			parts = append(parts, date)
+		}
+	}
+	switch v.Draft {
+	case 1:
+		parts = append(parts, tr("Only drafts"))
+	case 2:
+		parts = append(parts, tr("Exclude drafts"))
+	}
+	return parts
+}
+
 func (a *app) changeRequestQuery() forge.Query {
 	v := a.changeRequests.filters
 	orderBy := v.OrderBy

@@ -49,6 +49,20 @@ type PushCommit struct {
 	// Rewritten marks a remote commit whose change is among the outgoing ones
 	// under another hash, as after a rebase or an amend.
 	Rewritten bool
+	// CoAuthors are the Co-authored-by identities, as written.
+	CoAuthors []string
+}
+
+// splitCoAuthors reads the trailer values of one commit, which are separated
+// by 0x1f.
+func splitCoAuthors(text string) []string {
+	var all []string
+	for value := range strings.SplitSeq(text, "\x1f") {
+		if value = strings.TrimSpace(value); value != "" {
+			all = append(all, value)
+		}
+	}
+	return all
 }
 
 // PushFile is a file as the outgoing commits change it, taken together.
@@ -98,7 +112,7 @@ var (
 const (
 	pushBehindLimit = 200
 	emptyTreeHash   = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-	pushLogFormat   = "--format=%x01%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00"
+	pushLogFormat   = "--format=%x01%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1f)%x00"
 )
 
 type pushDestination struct {
@@ -239,14 +253,14 @@ func parsePushLog(output string) (commits []PushCommit, blobs, submodules map[st
 	for i := 0; i < len(tokens); i++ {
 		token := strings.TrimLeft(tokens[i], "\n")
 		if hash, ok := strings.CutPrefix(token, "\x01"); ok {
-			if i+5 >= len(tokens) {
+			if i+6 >= len(tokens) {
 				break
 			}
 			when, _ := strconv.ParseInt(tokens[i+4], 10, 64)
 			commits = append(commits, PushCommit{Commit: Commit{Hash: hash, ShortHash: hash[:min(len(hash), 7)],
 				Parents: strings.Fields(tokens[i+1]), AuthorName: tokens[i+2], AuthorEmail: tokens[i+3],
-				UnixTimestamp: when, Subject: tokens[i+5]}})
-			i += 5
+				UnixTimestamp: when, Subject: tokens[i+5]}, CoAuthors: splitCoAuthors(tokens[i+6])})
+			i += 6
 			continue
 		}
 		parents := len(token) - len(strings.TrimLeft(token, ":"))

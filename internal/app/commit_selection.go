@@ -385,9 +385,11 @@ func (a *app) confirmForcePushWithLease() {
 		detail:       tr("This replaces published branch history. Git refuses if the remote branch differs from your remote-tracking reference. Review fetched changes before confirming."),
 		confirmLabel: "Force push with lease", destructive: true,
 		run: func() {
-			a.beginRepositoryActionMessage(tr("Force-pushed the branch with a lease"), "", func(ctx context.Context, s repository.Session) error {
-				return requireBranchRemoteSession(s).ForcePushWithLease(ctx)
-			}, nil)
+			a.guardPush(branch, true, false, func() {
+				a.beginRepositoryActionMessage(tr("Force-pushed the branch with a lease"), "", func(ctx context.Context, s repository.Session) error {
+					return requireBranchRemoteSession(s).ForcePushWithLease(ctx)
+				}, nil)
+			})
 		},
 	})
 }

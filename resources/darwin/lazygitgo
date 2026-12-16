@@ -4,7 +4,7 @@
 set -eu
 
 usage() {
-    printf 'Usage: lazygitGo [<repository-path>] | lazygitGo agent <command>\n'
+    printf 'Usage: lazygitgo [<repository-path>] | lazygitgo agent <command>\n'
 }
 
 agent=false
@@ -24,8 +24,8 @@ if [ -z "$app" ]; then
     # open that bundle, wherever it was installed.
     self=$(readlink "$0" 2>/dev/null || printf '%s' "$0")
     case "$self" in
-        */Contents/Resources/lazygitGo)
-            bundle=${self%/Contents/Resources/lazygitGo}
+        */Contents/Resources/lazygitgo|*/Contents/Resources/lazygitGo)
+            bundle=${self%/Contents/Resources/*}
             if [ -d "$bundle/Contents/MacOS" ]; then
                 app=$bundle
             fi

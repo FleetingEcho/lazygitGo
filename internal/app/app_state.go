@@ -381,8 +381,10 @@ type app struct {
 	// repository cannot leave a job running against a different checkout.
 	customCommandSeq     uint64
 	customCommandRunning bool
-	customCommandCancel  context.CancelFunc
-	customCommandDone    chan struct{}
+	// hooksRun is what the push hooks keep while the app runs.
+	hooksRun            hooksRuntime
+	customCommandCancel context.CancelFunc
+	customCommandDone   chan struct{}
 	// commandLogUser selects the user's commands instead of background Git.
 	// Query, status, source and time range narrow that section independently.
 	// The clock is replaceable only by deterministic real-geometry tests.
@@ -646,11 +648,10 @@ type app struct {
 	historyChanges historyChangesState
 	lineHistory    lineHistoryState
 	filterOpen     bool
-	savedFilters   savedFilterUI
-	filterTarget   int
-	// ownCommitsTabs holds the selected tab of the own-commits part by commit
-	// filter target, so History and the Graph do not change each other's view.
-	ownCommitsTabs map[int]*ui.Signal[int]
+	// filterRawOpen unfolds the filter's raw revisions field.
+	filterRawOpen bool
+	savedFilters  savedFilterUI
+	filterTarget  int
 	// authors are the repository's commit authors the filter offers, read
 	// when the modal opens or is refreshed.
 	authors           []string

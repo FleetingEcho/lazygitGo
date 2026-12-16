@@ -3,7 +3,7 @@
 The `internal/agentcli` package provides a local CLI/RPC service over the same
 `agentwork.Store` and repository review operations used by lazygitGo. It has no GUI,
 MyGo, socket, network, or MCP dependency. `app.Main` routes the explicit
-`lazygitGo agent ...` subcommand to `agentcli.Execute` with `os.Stdin`, `os.Stdout`,
+`lazygitgo agent ...` subcommand to `agentcli.Execute` with `os.Stdin`, `os.Stdout`,
 and `os.Stderr` before starting any GUI, launcher, or single-instance handling.
 The newline-delimited JSON interface below is local structured RPC; it is not a
 complete MCP implementation and creates no listener or network connection.
@@ -44,15 +44,15 @@ errors; it never calls `os.Exit` itself.
 
 ```sh
 # All tasks, or exactly one repository family.
-lazygitGo agent list --json
-lazygitGo agent list --repository /work/project --json
+lazygitgo agent list --json
+lazygitgo agent list --repository /work/project --json
 
 # Explicit IDs only; no desktop selection is consulted.
-lazygitGo agent show --id 0123456789abcdef0123456789abcdef --json
+lazygitgo agent show --id 0123456789abcdef0123456789abcdef --json
 
 # The direct stored BaseCommit -> current index/worktree final result.
-lazygitGo agent diff --id 0123456789abcdef0123456789abcdef --json
-lazygitGo agent diff --id 0123456789abcdef0123456789abcdef \
+lazygitgo agent diff --id 0123456789abcdef0123456789abcdef --json
+lazygitgo agent diff --id 0123456789abcdef0123456789abcdef \
   --file path/within/worktree.go --json
 ```
 
@@ -71,7 +71,7 @@ infer a target from the currently selected desktop tab.
 ## Create a task
 
 ```sh
-lazygitGo agent create \
+lazygitgo agent create \
   --repository /work/project \
   --path /work/project-agent-search \
   --branch agent/search \
@@ -107,15 +107,15 @@ requires that exact revision as RFC3339 (fractional seconds are accepted):
 TASK=0123456789abcdef0123456789abcdef
 REV='2026-11-13T19:30:00.123456789Z'
 
-lazygitGo agent report --id "$TASK" --expected-updated-at "$REV" \
+lazygitgo agent report --id "$TASK" --expected-updated-at "$REV" \
   --session-id agent-session-42 --summary 'Implemented and checked.' \
   --status ready_for_review --json
 
 # Use the newly returned updatedAt for each subsequent mutation.
-lazygitGo agent comment --id "$TASK" --expected-updated-at "$REV" \
+lazygitgo agent comment --id "$TASK" --expected-updated-at "$REV" \
   --text 'Please add a regression test for empty input.' --json
 
-lazygitGo agent test-result --id "$TASK" --expected-updated-at "$REV" \
+lazygitgo agent test-result --id "$TASK" --expected-updated-at "$REV" \
   --status passed --command 'go test ./...' --exit-code 0 \
   --started-at '2026-11-13T19:31:00Z' \
   --finished-at '2026-11-13T19:31:04Z' --json
@@ -147,12 +147,12 @@ must show/list again and resubmit against the new `updatedAt`.
 
 ```sh
 # Preview only: the default is read-only.
-lazygitGo agent patch --destination /work/integration --patch /tmp/change.patch
-lazygitGo agent preview-patch --destination /work/integration --patch /tmp/change.patch --json
+lazygitgo agent patch --destination /work/integration --patch /tmp/change.patch
+lazygitgo agent preview-patch --destination /work/integration --patch /tmp/change.patch --json
 
 # Apply requires both a clean preview and explicit confirmation.
-lazygitGo agent patch --destination /work/integration --patch /tmp/change.patch --yes
-lazygitGo agent apply-patch --destination /work/integration --patch /tmp/change.patch --yes --json
+lazygitgo agent patch --destination /work/integration --patch /tmp/change.patch --yes
+lazygitgo agent apply-patch --destination /work/integration --patch /tmp/change.patch --yes --json
 ```
 
 There is no default or inferred destination. Preview opens exactly the supplied
@@ -169,7 +169,7 @@ apply modifies the patch source.
 Run the stream server with:
 
 ```sh
-lazygitGo agent rpc --data-dir /path/to/lazygitGo-user-data
+lazygitgo agent rpc --data-dir /path/to/lazygitGo-user-data
 ```
 
 Input is one JSON object per line on stdin; output is one compact JSON response
@@ -238,7 +238,7 @@ stdin/stdout I/O failures are returned to `Execute` and reported on stderr.
 
 The desktop's Agent Profile can also contain an optional **AssistCommand** for
 Conflict Assistant and Change Splitter. That JSON-file advisor is separate
-from `agentcli`: `lazygitGo agent ...` neither launches it nor turns its output
+from `agentcli`: `lazygitgo agent ...` neither launches it nor turns its output
 into task status or a Git mutation. Its protocol and mutation boundaries are
 described in the [workflow guide](guide.md#optional-external-assist-helpers).
 
@@ -256,7 +256,7 @@ explicit confirmation. Even confirmed CLI patch application does not stage or
 commit files. Task reports and passing test results similarly record
 observations, not approval to integrate.
 
-Desktop **Continue preflight** is separate too. `lazygitGo agent ...` does not run
+Desktop **Continue preflight** is separate too. `lazygitgo agent ...` does not run
 the Required/Optional commands from **Settings → Behavior**, and
 `agent test-result` does not satisfy those checks, create their checkpoint, or
 approve the final operation CAS. Those desktop commands are fully trusted local

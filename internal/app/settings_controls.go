@@ -32,7 +32,8 @@ var settingsSections = map[string]string{
 	"Profile name": "SSH profiles", "Host": "SSH profiles", "Username": "SSH profiles", "Port": "SSH profiles",
 	"Authentication": "SSH profiles", "Private key": "SSH profiles", "Key passphrase": "SSH profiles",
 	"Password": "SSH profiles", "Default remote folder": "SSH profiles",
-	"Updates": "Version",
+	"Updates":  "Version",
+	"Add hook": "Hooks", "Import hooks": "Hooks", "Reset hooks": "Hooks", "Test hooks": "Try the hooks",
 }
 
 func seekSetting(label string) {
