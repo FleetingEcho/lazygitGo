@@ -324,10 +324,45 @@ func (s *gitSession) CommitHookFacts(ctx context.Context, req CommitHookRequest)
 	return f, ctx.Err()
 }
 
+// wholeTreeSizesAbove is how many files make one listing of the tree cheaper
+// than asking for them in batches.
+const wholeTreeSizesAbove = 400
+
 // hookSizes reads the size in bytes of each path as the tree of rev holds it.
 // A path the tree lacks, as a deleted file, has none.
 func (s *gitSession) hookSizes(ctx context.Context, rev string, paths []string) map[string]int64 {
 	sizes := make(map[string]int64, len(paths))
+	// Many files: one listing of the whole tree beats a git process for each
+	// few hundred of them, and it is the only way that stays fast at 100,000.
+	if len(paths) > wholeTreeSizesAbove {
+		want := make(map[string]struct{}, len(paths))
+		for _, p := range paths {
+			want[p] = struct{}{}
+		}
+		command, err := s.commandContext(ctx, []string{"git", "ls-tree", "-r", "-l", "-z", rev})
+		if err != nil {
+			return sizes
+		}
+		output, err := s.runWithOutputContext(ctx, command.DontLog())
+		if err != nil {
+			return sizes
+		}
+		for entry := range strings.SplitSeq(output, "\x00") {
+			meta, path, ok := strings.Cut(entry, "\t")
+			if !ok {
+				continue
+			}
+			if _, ok := want[path]; !ok {
+				continue
+			}
+			if fields := strings.Fields(meta); len(fields) >= 4 {
+				if n, err := strconv.ParseInt(fields[3], 10, 64); err == nil {
+					sizes[path] = n
+				}
+			}
+		}
+		return sizes
+	}
 	const chunk = 200
 	for start := 0; start < len(paths) && ctx.Err() == nil; start += chunk {
 		batch := paths[start:min(start+chunk, len(paths))]
