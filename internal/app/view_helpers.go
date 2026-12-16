@@ -251,7 +251,7 @@ func flatToggleIconButton(label, tooltip string, icon *ui.SVG, size, pad float32
 			if on() {
 				return s.TextColor(s.Palette.Accent)
 			}
-			return s.TextColor(s.Palette.TextMuted)
+			return s.TextColor(s.Palette.Text)
 		}))
 	})
 	return button
