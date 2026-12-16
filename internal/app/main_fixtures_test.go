@@ -70,6 +70,18 @@ type fakeSession struct {
 type callRecorder struct {
 	mu    sync.Mutex
 	calls []string
+	// searches are the filters commit searches were asked for, kept apart from
+	// calls so that tests comparing the call list are not disturbed.
+	searches []repository.CommitFilter
+}
+
+func (r *callRecorder) recordSearch(filter repository.CommitFilter) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.searches = append(r.searches, filter)
 }
 
 func (r *callRecorder) record(call string) {
@@ -871,6 +883,7 @@ func (f fakeSession) BranchCommits(context.Context, string, int) ([]repository.C
 // test can drive the filter modal without a second fixture.
 func (f fakeSession) SearchCommits(_ context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
 	f.calls.record("search-commits")
+	f.calls.recordSearch(filter)
 	query := strings.ToLower(strings.TrimSpace(filter.Query))
 	author := strings.ToLower(strings.TrimSpace(filter.Author))
 	commits := make([]repository.Commit, 0, len(f.snapshot.Commits))

@@ -267,3 +267,36 @@ func TestSearchCommitsShowsWhatIsKnownEarly(t *testing.T) {
 		t.Error("nothing was shown before the end of the search")
 	}
 }
+
+// A branch read with a way of walking and a base, as the Branches page asks.
+func TestSearchCommitsWalksAndLeavesOutABaseOnABranch(t *testing.T) {
+	t.Parallel()
+	dir, session := mergeMethodFixture(t)
+	commitFileForTest(t, dir, "a.txt", "a\n", "work on main")
+	subjects := func(filter CommitFilter) []string {
+		t.Helper()
+		filter.Branch, filter.Limit = "main", 50
+		commits, err := session.SearchCommits(context.Background(), filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, commit := range commits {
+			out = append(out, commit.Subject)
+		}
+		return out
+	}
+	all := subjects(CommitFilter{})
+	if len(all) < 2 {
+		t.Fatalf("the fixture has too little history: %q", all)
+	}
+	if got := subjects(CommitFilter{Walk: WalkFirstParent}); len(got) == 0 {
+		t.Errorf("the first-parent walk shows nothing: %q", got)
+	}
+	if got := subjects(CommitFilter{Base: "HEAD~1"}); !slices.Equal(got, []string{"work on main"}) {
+		t.Errorf("the base did not leave its commits out: %q", got)
+	}
+	if merged := subjects(CommitFilter{Walk: WalkMerges}); len(merged) >= len(all) {
+		t.Errorf("merges only shows %q out of %q", merged, all)
+	}
+}

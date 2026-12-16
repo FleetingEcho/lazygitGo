@@ -349,7 +349,7 @@ func (a *app) submoduleField(label, value, copyName string) {
 			ui.Text(value).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Selectable().Tooltip(value)
 			control := navButtonBase().Style(s.Padding(3), s.NoShrink(true)).Label(tr("Copy " + copyName)).
 				Tooltip(tr("Copy " + copyName)).Disabled(value == "")
-			control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted)) })
+			control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
 			control.OnClick(handler(func() { a.notifyCopied(services, copyName, value) }))
 		})
 	})

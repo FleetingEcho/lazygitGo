@@ -220,7 +220,7 @@ func (a *app) reflogListPane() {
 					return nil
 				}
 				return a.reflogFilterApplied.parts()
-			}, nil)
+			}, func() { clearFilterButton("Clear all filters", a.clearReflogFilter) })
 			ui.Watch(uiRevision().Get, func(_, _ int) {
 				// The filter reads the whole reflog, not only the page loaded so
 				// far, so the rest is fetched while it is in force.

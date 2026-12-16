@@ -1417,7 +1417,7 @@ func (a *app) diffZenButton() {
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Of(s.Radius(t.Radius), s.Background(t.Surface.Alpha(0.88))) }))
 	button.Children(func() {
-		ui.Icon(zenIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(zenIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text))
 	})
 }
 

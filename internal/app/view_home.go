@@ -197,9 +197,10 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 		}
 		flatIconButton("Keyboard shortcuts", "Keyboard shortcuts (F1)", keyboardIcon, 16, 8, nil, a.openKeybindings)
 		// An element joins its parent where it is made, so the theme button is
-		// made after the one it follows.
+		// made after the one it follows. Its icon takes the full text color like
+		// its neighbours': a muted one reads as disabled.
 		theme := navButtonBase().Style(s.Width(32), s.Height(32), s.Radius(6), s.Padding(0), s.Align(s.Center),
-			s.Justify(s.Center), s.TextColor(s.Palette.TextMuted), homeButtonHover(s.Palette.SurfaceHover))
+			s.Justify(s.Center), s.TextColor(s.Palette.Text), homeButtonHover(s.Palette.SurfaceHover))
 		a.themeMenuButton(theme)
 		flatIconButton("Settings", "Settings (Ctrl+,)", settingsIcon, 16, 8, nil, a.openSettings)
 	})

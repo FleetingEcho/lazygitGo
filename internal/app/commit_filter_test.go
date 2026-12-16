@@ -809,6 +809,72 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 	}
 }
 
+// The branch's commit list takes the Graph's way of walking and its base too:
+// both reach the read, and changing only one of them reads the branch again.
+func TestBranchCommitsFilterWalksAndLeavesOutABase(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	h.openSection(t, sectionBranches)
+	h.settle(t)
+	h.waitFor(t, "the branch's whole history", func() bool {
+		return !h.app.branchCommitsLoading && len(h.app.branchCommits) == 2
+	})
+	last := func() repository.CommitFilter {
+		t.Helper()
+		calls.mu.Lock()
+		defer calls.mu.Unlock()
+		if len(calls.searches) == 0 {
+			t.Fatal("no commit search was made")
+		}
+		return calls.searches[len(calls.searches)-1]
+	}
+	count := func() int { calls.mu.Lock(); defer calls.mu.Unlock(); return len(calls.searches) }
+	apply := func(searches int) {
+		t.Helper()
+		h.refresh()
+		if err := h.tester.Click("Search commits"); err != nil {
+			t.Fatalf("apply the branch filter: %v", err)
+		}
+		h.refresh()
+		h.settle(t)
+		h.waitFor(t, "the branch read again", func() bool { return count() >= searches && !h.app.branchCommitsLoading })
+	}
+	h.app.openCommitFilter(sectionBranches)
+	h.refresh()
+	for _, want := range []string{"Walk", "First parent", "Ancestry path", "Merges only", "Hide merge commits"} {
+		if !slices.Contains(h.texts(), want) {
+			t.Fatalf("the branch commit filter lacks %q: %q", want, h.texts())
+		}
+	}
+	if err := h.tester.Click("Merges only"); err != nil {
+		t.Fatalf("choose the merges walk: %v", err)
+	}
+	apply(1)
+	if got := last(); got.Walk != repository.WalkMerges || got.Branch != "main" {
+		t.Fatalf("the read was asked for %#v, want the merges walk on main", got)
+	}
+	if !slices.Contains(commitFilterParts(h.app.branchFilter), "Merges only") {
+		t.Fatalf("the filter badge does not name the walk: %q", commitFilterParts(h.app.branchFilter))
+	}
+	// Changing only the walk reads the branch again.
+	h.app.openCommitFilter(sectionBranches)
+	h.refresh()
+	if err := h.tester.Click("First parent"); err != nil {
+		t.Fatalf("choose the first-parent walk: %v", err)
+	}
+	apply(2)
+	if got := last(); got.Walk != repository.WalkFirstParent {
+		t.Fatalf("the walk was not read again: %#v", got)
+	}
+	// And so does a base alone.
+	h.app.openCommitFilter(sectionBranches)
+	h.refresh()
+	h.app.branchFilterDraft.Base = "HEAD~1"
+	apply(3)
+	if got := last(); got.Base != "HEAD~1" || got.Branch != "main" {
+		t.Fatalf("the base was not read: %#v", got)
+	}
+}
+
 // The dialog keeps one height while the authors are read as it opens, and when
 // they arrive or fail: the status line it shows for that has a place of its own.
 func TestCommitFilterDialogHeightDoesNotJump(t *testing.T) {

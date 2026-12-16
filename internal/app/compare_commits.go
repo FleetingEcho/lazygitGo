@@ -629,7 +629,7 @@ func (a *app) compareDetailMaxButton() {
 		button := navButtonBase().Label(tr("Maximize")).Tooltip(tr("Show this commit in a full-size view"))
 		button.Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
-		button.Children(func() { ui.Icon(expandIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted)) })
+		button.Children(func() { ui.Icon(expandIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
 		button.OnClick(handler(func() { a.compare.detailMax = true }))
 	})
 }
