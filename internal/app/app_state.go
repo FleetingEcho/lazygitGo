@@ -552,9 +552,13 @@ type app struct {
 	remoteWrites remoteWriteCoordinator
 	// navSelected is the sidebar row the active section shows, which differs
 	// from workspaceTab once sections are hidden.
-	navSelected    int
-	navList        listState
-	commitList     listState
+	navSelected  int
+	navList      listState
+	commitList   listState
+	commitPlaces map[int]commitPlace
+	// commitFallback is the commit chosen for the user on entering a commit
+	// mode that lacks the one chosen in the other.
+	commitFallback string
 	selectedCommit int
 	// History's Rebase mode reads OperationState.Steps directly. A marked
 	// base is session-local UI state and always stores Git's full commit ID.
