@@ -200,6 +200,8 @@ Elige un commit y pulsa una tecla, o usa su menú. Todo se confirma antes.
 
 Selecciona varios con casillas o `Ctrl+Space` y usa **Acciones en lote**. Para reescribir, los commits deben ser consecutivos y estar en la rama actual.
 
+
+**Cambiar fechas**: en el menú contextual, o en **Acciones por lotes** para una serie. Mueve las fechas una cantidad (`+2h`, `-1d 3h`), fija una hora o reparte la serie con un intervalo fijo. Eliges la fecha de autor, la de commit o ambas. Antes de cambiar nada ves qué afecta: los commits de arriba reciben hashes nuevos, una rama ya publicada necesita force push, las etiquetas y otras ramas se quedan en los commits antiguos y se pierden las firmas.
 ### Bisect
 
 Haz clic derecho en un commit que presente el problema e indica una revisión en la que todo funcione. Tras probar cada commit, elige **Bueno** (`g`), **Malo** (`b`) u **Omitir** (`k`). Pulsa `R` para terminar y volver a la revisión inicial.

@@ -200,6 +200,8 @@ Select a commit and press a key, or use its context menu. Each action is confirm
 
 Select several with checkboxes or `Ctrl+Space`, then use **Batch actions**. Rewrites need consecutive commits on the current branch.
 
+
+**Change dates**: in the context menu, or in **Batch actions** for a run. Move the dates by an amount (`+2h`, `-1d 3h`), set one time, or spread the run out at a fixed gap. You choose the author date, the committer date or both. Before anything changes you see what it disturbs: commits above get new hashes, a branch that is already pushed needs a force push, tags and other branches stay on the old commits, and signatures are lost.
 ### Bisect
 
 Right-click a bad commit to start, naming a good revision. Mark each tested commit **Good** (`g`), **Bad** (`b`) or **Skip** (`k`); `R` resets.

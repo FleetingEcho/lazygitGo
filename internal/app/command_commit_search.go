@@ -377,6 +377,8 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 			run: func(a *app) { a.openCommitAttributeForm(commit, commitAttributeAuthor) }},
 		{label: "Reset author to me", keywords: []string{"author", "rebase", "me"}, history: true, disabled: idle,
 			run: func(a *app) { a.confirmResetCommitAuthor(commit) }},
+		{label: "Change date", keywords: []string{"date", "time", "author date", "committer date", "rebase", "when"}, history: true, disabled: idle,
+			run: func(a *app) { a.openCommitDateForm([]repository.Commit{commit}) }},
 		{label: "Add co-author", keywords: []string{"co-author", "coauthor", "trailer", "pair"}, history: true, disabled: idle,
 			run: func(a *app) { a.openCommitAttributeForm(commit, commitAttributeCoAuthor) }},
 		{label: "Amend with staged changes", chord: "Shift+A", keywords: []string{"amend"}, history: true, disabled: hasStaged,

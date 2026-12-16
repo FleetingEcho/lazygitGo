@@ -282,6 +282,9 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	m.Item(tr("Reset author")).Disabled(a.actionBusy || !rewrite).OnClick(handler(func() {
 		a.confirmResetBatchCommitAuthor()
 	}))
+	m.Item(tr("Change dates")).Disabled(a.actionBusy || !rewrite).OnClick(handler(func() {
+		a.openBatchCommitDateForm()
+	}))
 	m.Separator()
 	for _, entry := range []struct {
 		label  string

@@ -1186,6 +1186,7 @@ type app struct {
 	commitRewordBody     string
 	commitRewordLoading  bool
 	commitAttribute      commitAttributeState
+	commitDate           commitDateState
 	commitRewordError    string
 	commitRewordToken    uint64
 	blameState           *editor.State
