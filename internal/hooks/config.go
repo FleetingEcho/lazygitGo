@@ -128,6 +128,10 @@ func rulesFor(kind Kind, p map[string]string, command string, timeout int) []Rul
 		r := Rule{Name: "Authors and co-authors", Message: "Authors and co-authors of the new commits ({count} people)", Targets: []string{TargetPeople}}
 		if strings.EqualFold(p[ParamForeignOnly], "true") {
 			r.If = "anyOtherAuthor || anyCoAuthor"
+		} else {
+			// Only when the push involves more than one person: a co-author,
+			// or more than one distinct author. A solo push stays quiet.
+			r.If = "anyCoAuthor || authorCount > 1"
 		}
 		return []Rule{r}
 	case KindIdentity:
