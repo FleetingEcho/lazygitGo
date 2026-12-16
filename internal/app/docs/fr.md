@@ -373,6 +373,61 @@ La première page de la barre latérale répond à la question « qu’y a-t-il 
 
 Sur l’accueil, **Vue d’ensemble** affiche ensemble les commits récents de plusieurs dépôts. Elle ne fait que lire : rien n’est modifié ni récupéré.
 
+## Hooks
+
+Un hook est une vérification que l'application lance **avant** un push, un commit ou la suppression d'une branche, pour repérer une erreur tant qu'elle est encore facile à corriger. Ils se trouvent dans **Paramètres → Hooks**.
+
+Les hooks vérifient ce qui est fait dans cette application. Les push et commits faits avec `git` en ligne de commande ne sont pas vérifiés. **Exécuter les hooks** les désactive tous d'un coup sans les supprimer.
+
+### Quand ils s'exécutent et ce qu'ils font
+
+| Étape | Ce qu'ils lisent |
+| --- | --- |
+| Avant un push | Les commits à envoyer, leurs changements, la branche et le dépôt distant |
+| Avant un commit | Les changements indexés et le message que vous validez |
+| Avant la suppression d'une branche | Le nom de la branche et les commits qu'aucun dépôt distant n'a |
+
+Quand un hook trouve quelque chose, sa **gravité** décide de la suite :
+
+- **Notifier** : affiche ce qui a été trouvé et laisse l'action se poursuivre.
+- **Demander d'abord** : retient l'action jusqu'à votre confirmation.
+- **Bloquer** : arrête l'action tant que le hook n'est pas désactivé ou que la cause n'a pas disparu.
+
+Un hook peut être limité à certaines branches ou à certains dépôts distants avec des globs comme `release/*`.
+
+### Ajouter un hook
+
+Choisissez **Ajouter un hook**, puis une vérification intégrée pour l'étape, ou **Vos propres règles** pour partir de zéro. Les vérifications intégrées couvrent notamment : auteurs et co-auteurs d'un push, commits sous une autre adresse e-mail, branches protégées (`main`, `master`, `release/*` par défaut), commits inachevés (`wip`, `fixup!`, `do not push`), format du message, trop de commits, dépôt distant en avance, secrets et fichiers de clés, marqueurs de conflit, restes de débogage, fichiers interdits, fichiers et changements volumineux, HEAD détaché et travail non publié sur une branche sur le point d'être supprimée.
+
+Chaque préréglage a quelques champs, comme les motifs de branche ou la taille de fichier maximale. Sous le formulaire, un hook n'est qu'une liste de **règles** : un préréglage peut donc être modifié plus loin.
+
+### Écrire ses propres règles
+
+Une règle lit une partie du push ou du commit et teste chaque élément lu avec un seul moyen de correspondance :
+
+| Correspondance | À utiliser pour |
+| --- | --- |
+| Regex | Trouver un motif n'importe où dans le texte |
+| Glob | Faire correspondre des chemins ou des noms ; `*` traverse les dossiers, `?` est un caractère |
+| Mots | Trouver des mots, sans tenir compte de la casse |
+| Expression | Tester des faits comme `total > 20 && !newBranch` ou `size > 5 * MB` |
+| Commande | Lancer votre propre commande shell à la racine du dépôt |
+
+Ce qu'une règle peut lire : objets, corps ou messages entiers des commits, e-mails de l'auteur et du committer, la branche et la branche distante, votre e-mail Git, lignes ajoutées, chemins des fichiers modifiés, ou personnes. **Non** signale ce qui ne correspond *pas* : « chaque objet doit correspondre » s'écrit donc avec une regex et **Non**. Une règle peut avoir son propre message (`{count}` est le nombre de correspondances) et sa propre gravité.
+
+Une règle **Commande** s'exécute à la racine du dépôt. Le code de sortie 0 réussit, 1 avertit, un code plus élevé utilise la gravité du hook. Elle reçoit les faits dans des variables `LAZYGITGO_*` et en JSON sur l'entrée standard, et elle est arrêtée au bout de 30 secondes sauf si vous fixez une durée (600 au plus).
+
+L'onglet **JSON** montre tout le hook sous forme de texte, à modifier ou à coller. Il n'est appliqué que s'il est valide.
+
+### Tester, partager et écrire avec une IA
+
+- **Tester les hooks** exécute les hooks activés sur la branche extraite et montre ce qu'ils diraient.
+- **Copier les hooks** et **Importer des hooks** déplacent des hooks d'un ordinateur à l'autre en JSON. Les hooks importés sont d'abord vérifiés, puis ajoutés.
+- **Copier le prompt IA** copie un prompt qui apprend à une IA tous les champs, cibles et exemples. Ajoutez ce que vous voulez vérifier, puis collez le JSON de l'IA dans **Importer des hooks**.
+- **Réinitialiser les hooks** revient aux hooks intégrés et retire ceux que vous avez ajoutés.
+
+Ce que chaque hook a fait (réussi, trouvé, demandé, bloqué) figure dans le journal des commandes, sous **Hooks**.
+
 ## Paramètres
 
 `Ctrl+,` ou le bouton de la barre de titre.
@@ -388,6 +443,7 @@ Sur l’accueil, **Vue d’ensemble** affiche ensemble les commits récents de p
 | Cache | Index de recherche et avatars |
 | Commandes | Commandes personnelles |
 | Profils SSH | Connexions |
+| Hooks | Vérifications avant push, commits et suppressions de branche |
 | Mises à jour | Version et mises à jour |
 
 Les **commandes personnalisées** remplacent `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` et d’autres variables, et peuvent avoir des raccourcis.
