@@ -55,6 +55,10 @@ func (a *app) openSettingsSection(page int) {
 		a.stopEditorShortcutRecording()
 	}
 	a.settingsUI.page = page
+	if page == settingsPageHooks {
+		a.hooksRun.git.loaded = false
+		a.refreshGitHooks()
+	}
 	a.settingsUI.searchQuery = ""
 	a.settingsUI.revealShortcuts = page == settingsPageCodeEditor
 	a.settingsUI.open = true

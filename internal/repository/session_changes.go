@@ -224,7 +224,7 @@ func (s *gitSession) commit(ctx context.Context, summary string, description str
 		if description != "" {
 			args = append(args, "-m", description)
 		}
-		if output, err := s.cmd.New(args).RunWithOutput(); err != nil {
+		if output, err := s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").RunWithOutput(); err != nil {
 			return fmt.Errorf("create commit: %w: %s", err, strings.TrimSpace(output))
 		}
 		return nil

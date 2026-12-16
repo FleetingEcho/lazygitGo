@@ -23,6 +23,10 @@ type PushHookRequest struct {
 	Body, Paths bool
 	// Sizes asks for the size of each of those files.
 	Sizes bool
+	// Remote and Target, when both are set, are where the push goes, as Git
+	// says in its own pre-push hook. Without them they come from the branch's
+	// settings, which is where the app's own push sends it.
+	Remote, Target string
 }
 
 // PushHookSession reads the facts a push is judged by, for the app's own
@@ -56,9 +60,11 @@ func (s *gitSession) PushHookFacts(ctx context.Context, req PushHookRequest) (ho
 	if err != nil {
 		return f, err
 	}
-	to, err := s.pushDestinationOf(branch.Name, branch.PushRemote, branch.PushBranch, branch.UpstreamRemote)
-	if err != nil {
-		return f, err
+	to := pushDestination{remote: req.Remote, target: req.Target}
+	if req.Remote == "" || req.Target == "" {
+		if to, err = s.pushDestinationOf(branch.Name, branch.PushRemote, branch.PushBranch, branch.UpstreamRemote); err != nil {
+			return f, err
+		}
 	}
 	f.Branch, f.Remote, f.Target = branch.Name, to.remote, to.target
 	f.Force, f.FollowTags = req.Force, req.FollowTags

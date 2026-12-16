@@ -174,6 +174,8 @@ func hookOutcomeName(outcome string) string {
 		return tr("Pushed after asking")
 	case "Committed after asking":
 		return tr("Committed after asking")
+	case "Continued after asking":
+		return tr("Continued after asking")
 	}
 	return outcome
 }
@@ -452,7 +454,8 @@ func (a *app) hooksSettings() {
 		settingsSwitch("Run hooks", "Turn every hook off without losing them", bindFunc(
 			func() bool { return !a.settings.HooksOff },
 			func(on bool) { a.settings.HooksOff = !on; a.settingsChanged() }))
-		settingsNote(tr("Hooks check the pushes and commits made in this app. Those made with git on the command line are not checked."), 1)
+		settingsNote(tr("Hooks check the pushes and commits made in this app. Install them as Git hooks to check the ones made on the command line too."), 1)
+		a.gitHooksPanel()
 
 		ui.Show(live(func() bool { return len(a.hookList()) == 0 }), func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(28), s.Align(s.Center), settingsCard(0.4, 4)).Children(func() {
@@ -888,6 +891,7 @@ func (a *app) hookRows() {
 								}
 								hookChip(string(event), color)
 							}
+							hookGitChip(h)
 						})
 						ui.Text(hookScopeText(h)).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(hookScopeText(h))
 					})
@@ -948,7 +952,7 @@ func hookOutcomeColor(outcome string) s.Color {
 	switch outcome {
 	case "Blocked", "Could not run":
 		return s.Palette.Danger
-	case "Asked", "Pushed after asking", "Committed after asking":
+	case "Asked", "Pushed after asking", "Committed after asking", "Continued after asking":
 		return s.Palette.Warning
 	}
 	return s.Palette.TextMuted

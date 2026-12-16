@@ -11,6 +11,7 @@ import (
 // hookHistory is the Hooks tab of the command log: every run of the push
 // hooks, newest first, from a push and from a test.
 func (a *app) hookHistory() {
+	a.syncGitHookRuns()
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 		ui.DynamicOn(live(func() string {
 			if len(a.hooksRun.log) == 0 {

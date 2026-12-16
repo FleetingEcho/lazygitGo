@@ -230,7 +230,7 @@ func (s *gitSession) amendHeadWithMessage(summary string, description string, fo
 	if description != "" {
 		args = append(args, "-m", description)
 	}
-	return s.cmd.New(args).Run()
+	return s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").Run()
 }
 
 // resolveFileConflict takes one side of a conflicted file and stages it, which

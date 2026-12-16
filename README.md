@@ -53,6 +53,9 @@ layer, so the operations are ones you already trust.
 | 🧩 **Safer conflicts** | Resolve each hunk beside the diff with Keep HEAD, Take Incoming or Both, compare Base, Current and Incoming, edit the result, and undo or reset before staging. |
 | 🔀 **Review PRs in the app** | List and filter pull and merge requests, then read their discussions, diffs and checks in the app. |
 | 🏢 **Your own Git host** | GitHub, GitLab, Bitbucket and Gitea / Forgejo, including GitHub Enterprise, self-managed GitLab, Bitbucket Data Center and Codeberg. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
+| 🪝 **Hooks** | Check a push, a commit or a branch deletion before it happens, in the app and, once installed as Git hooks, on the command line: secrets, large files, message format, protected branches, a co-author policy, or your own rule or command. An AI can write them from a prompt you copy. |
+| 🔎 **Powerful filters** | One filter for Graph, History and Branches: author, co-author, path, time, base, and how history is walked. Saved filters, and the same filter on tags, stashes, worktrees, submodules, the reflog and pull requests. |
+| 🤖 **Agent-ready** | Agent tasks in isolated worktrees with a local CLI and RPC, a Safety Journal to take mistakes back, and no built-in model sending your code anywhere. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
@@ -125,6 +128,40 @@ Install [Git](https://git-scm.com/), then download the package for your system f
 
 Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)). [ripgrep](https://github.com/BurntSushi/ripgrep) is optional and speeds up content search.
 
+## Built for AI-assisted work
+
+When an AI writes part of your code, the Git client is where you check it, reshape it and take it back. lazygitGo has no built-in model and sends nothing to any service. It gives you the controls an AI workflow needs.
+
+### Hooks: rules that run before you push, commit or delete a branch
+
+Hooks check a **push**, a **commit** or a **branch deletion** made in lazygitGo before it happens. A finding can notify you, ask first or block the action.
+
+> **In the app, and in Git too.** Hooks check what you do in lazygitGo. One click on **Git hooks** installs them as real Git hooks (`pre-push` and `commit-msg`) in the repository, so `git commit` and `git push` typed by you, a script or an agent are checked as well. Each hook says whether it is **Also in Git**, **Partly in Git** or **App only** (Git has no hook for deleting a branch), and every install is checked by running the files once. `--no-verify` still skips Git hooks, so protect important branches on the server too.
+
+- About twenty built-in checks: secrets and key files, conflict markers, debug leftovers, large files and large changes, `wip` and `fixup!` commits, commit message format, protected branches, commits under another email, a remote that has moved on, and unpublished work on a branch you are about to delete.
+- **Co-author policy**: require or forbid a `Co-authored-by` trailer, and list who wrote and who co-wrote what is about to be pushed.
+- **Your own rules** with a regex, globs, words, an expression (`total > 20 && !newBranch`) or your own command, so a linter or a test run can gate a commit.
+- **Let an AI write them.** *Copy AI prompt* teaches any model every field and target; paste the JSON it returns into *Import hooks*. Nothing is added until it is checked.
+- **Test hooks** runs them on the checked-out branch first. Hooks and their results are kept in the command log.
+
+### Filters that find the change you are looking for
+
+One filter dialog for Graph, History and Branches: message or hash, author or co-author, path, time range, branch, a base to leave out, and the walk (first parent, ancestry path, merges only, hide merges). Search the changed code itself, save filters you reuse, and every filter in force shows as a badge row with a clear button. Tags, stashes, worktrees, submodules, the reflog and pull requests filter the same way.
+
+### Agent tasks in their own worktrees
+
+Give each task a branch and an isolated worktree, so an agent never touches your checkout. A local CLI and newline-delimited JSON RPC let a script or an agent list, create, report on and review tasks, with no socket and no network. Every write needs an exact revision and an explicit `yes`.
+
+### Take it back when it goes wrong
+
+- A Safety Journal with restore points around commits, merges, discards and resets, each undoable.
+- Reflog, undo and redo, and per-file recovery of a conflict's original markers.
+- Reshape what an agent left behind: squash, fixup, reorder, split with Change Splitter, change the author or the dates of one commit or a run, with a review of what each rewrite disturbs before anything changes.
+
+### Honest about trust
+
+Conflict Assistant and Change Splitter run a helper **you** configure, only when you ask, and only suggest: nothing is staged or committed for you. Helper commands and hook commands are trusted local commands, not a sandbox. See [Agent workspaces](docs/agent-workspaces.md) and [Automation](docs/agent-automation.md).
+
 > **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 
 ## What you can do
@@ -133,12 +170,12 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 
 - Stage, unstage, discard or stash single lines and hunks, in unified, side-by-side or image diffs.
 - Fix code right inside the diff and save, without opening another editor.
-- Be warned before committing a private key, a token, `.env` or a very large file.
+- Be warned before committing a private key, a token, `.env` or a very large file, or run your own [hooks](#hooks-rules-that-run-before-you-push-commit-or-delete-a-branch) before every commit and push.
 - Collect files, hunks or lines from old commits into a **Custom Patch**, or send changes to another worktree. Apply and export patch and mailbox files.
 
 ### Understand history
 
-- Commit list and branch graph with filters by message, author, branch and path, and search through the changed code itself.
+- Commit list and branch graph with filters by message, author or co-author, branch, path and time, a base to leave out, and how history is walked, plus search through the changed code itself.
 - In Graph, use **Sort graph** to switch between **Date order** (the default) and **Topological order**. Date order shows newer commits first while keeping parents below their children. Topological order keeps each branch’s commits together. The app remembers your choice.
 - **History of these lines:** select lines in the editor and list only the commits that changed them.
 - File history that follows renames, blame in a tab or in the editor, bisect, and Compare refs.
@@ -147,6 +184,7 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 ### Reshape history safely
 
 - Reword, squash, fixup, drop, reorder, edit an older commit, cherry-pick and revert, one commit or many at once.
+- Change the author or the dates of one commit or a run. A review lists what the rewrite disturbs (published branches, tags, signatures) before anything changes.
 - Rebase `--onto`, a real Rebase TODO editor, and push for branches stacked on each other.
 - Move unpushed commits to a new branch when they landed on the wrong one.
 

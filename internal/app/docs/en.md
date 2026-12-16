@@ -379,7 +379,7 @@ The first sidebar page answers "what needs doing": pending items, working tree s
 
 A hook is a check the app runs **before** it pushes, commits or deletes a branch, so a mistake is caught while it is still cheap to fix. Find them in **Settings → Hooks**.
 
-Hooks check what is done in this app. Pushes and commits made with `git` on the command line are not checked. **Run hooks** turns every hook off at once without deleting them.
+Hooks check what is done in this app. Pushes and commits made with `git` on the command line are checked only once you install the Git hooks (see below). **Run hooks** turns every hook off at once without deleting them.
 
 ### When they run and what they do
 
@@ -420,6 +420,18 @@ What a rule reads: commit subjects, bodies or whole messages, author and committ
 A **Command** rule runs in the repository root. Exit code 0 passes, 1 warns, any higher code uses the hook's severity. It gets the facts as `LAZYGITGO_*` variables and as JSON on standard input, and it is stopped after 30 seconds unless you set a time (at most 600).
 
 The **JSON** tab shows the whole hook as text, for editing or pasting. It is applied only when it is valid.
+
+### Run them in Git too
+
+Git has its own hooks, which run for every `git commit` and `git push`, whoever types it: you, a script or an agent. **Git hooks** on the Hooks page installs lazygitGo's hooks there, in this repository, so those commands are checked too. Nothing is written until you confirm, and the dialog lists what goes into Git and what stays behind.
+
+- A push is checked by Git's `pre-push`, and a commit by `commit-msg`, which sees both the message and the staged changes.
+- Each hook shows **Also in Git**, **Partly in Git** or **App only**. Git has no hook for deleting a branch, so those hooks only work inside lazygitGo.
+- After writing the files, lazygitGo runs each one the way Git would. If a file does not reach the app, it is removed again and you are told.
+- Commits and pushes made inside lazygitGo are judged by the app itself, so Git does not ask twice. Runs from the command line appear in the **Hooks** tab of the command log as *Git commit* and *Git push*.
+- A hook that only asks needs someone at a terminal to answer; without one it stops the commit or push. Set `LAZYGITGO_HOOKS=allow-warnings` to let such hooks pass.
+- Commits made during a rebase, a merge or a cherry-pick, and pushes of tags or deletions, are not checked. `--no-verify` skips the hooks, as it skips any Git hook, so protect important branches on the server too.
+- lazygitGo never replaces a hook file someone else wrote, and it does not write where `core.hooksPath` points. If lazygitGo is moved or removed, the files do nothing until you install again. They are for local repositories only, not SSH workspaces.
 
 ### Test, share and write with AI
 

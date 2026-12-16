@@ -239,7 +239,7 @@ func (s *gitSession) pushBranchRef(ctx context.Context, branch *models.Branch, f
 		args = append(args, "--set-upstream")
 	}
 	args = append(args, remote, fmt.Sprintf("refs/heads/%s:refs/heads/%s", name, target))
-	err = s.cmd.New(args).StreamOutput().PromptOnCredentialRequest(nil).Run()
+	err = s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").StreamOutput().PromptOnCredentialRequest(nil).Run()
 	if err != nil {
 		// StreamOutput preserves mixed stdout/stderr and avoids classifying a
 		// local hook failure from an otherwise uninformative exit status.
