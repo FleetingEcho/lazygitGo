@@ -1428,3 +1428,10 @@ func yieldToBackground() {
 	}
 	time.Sleep(time.Millisecond)
 }
+
+func (s screenshotSession) GitHooksStatus(ctx context.Context, binary string) (repository.GitHooksStatus, error) {
+	return fakeSession{}.GitHooksStatus(ctx, binary)
+}
+func (s screenshotSession) InstallGitHooks(context.Context, string) error { return nil }
+func (s screenshotSession) RemoveGitHooks(context.Context) error          { return nil }
+func (s screenshotSession) VerifyGitHooks(context.Context) error          { return nil }

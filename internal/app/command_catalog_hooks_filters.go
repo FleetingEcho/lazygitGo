@@ -45,6 +45,30 @@ func hookAndFilterCommandSpecs() []commandSpec {
 				hooksPage(a)
 				a.openHookTest(nil)
 			})},
+		{ID: "hooks/git-install", Label: "Run hooks in Git too", Detail: "Install the hooks as Git hooks in this repository, so commits and pushes made on the command line or by an agent are checked",
+			Keywords: []string{"hooks", "git hooks", "pre-push", "commit-msg", "install", "agent", "command line", "cli"}, Group: commandGroupApplication, Glyph: hookIcon,
+			Resolve: func(ctx commandContext) commandState {
+				state := repositoryState(ctx)
+				if _, ok := ctx.App.gitHooksSession(); state.Enabled && !ok {
+					state.Enabled, state.DisabledReason = false, "Git hooks need a local Git repository"
+				}
+				return state
+			}, Run: run(func(a *app) {
+				hooksPage(a)
+				a.confirmInstallGitHooks()
+			})},
+		{ID: "hooks/git-remove", Label: "Remove Git hooks", Detail: "Take lazygitGo's hook files out of this repository's Git hooks",
+			Keywords: []string{"hooks", "git hooks", "uninstall", "remove", "pre-push", "commit-msg"}, Group: commandGroupApplication, Glyph: hookIcon,
+			Resolve: func(ctx commandContext) commandState {
+				state := repositoryState(ctx)
+				if _, ok := ctx.App.gitHooksSession(); state.Enabled && !ok {
+					state.Enabled, state.DisabledReason = false, "Git hooks need a local Git repository"
+				}
+				return state
+			}, Run: run(func(a *app) {
+				hooksPage(a)
+				a.confirmRemoveGitHooks()
+			})},
 		{ID: "hooks/toggle", Label: "Turn hooks on or off", Detail: "Switch every hook off or back on without losing them",
 			Keywords: []string{"hooks", "disable", "enable", "toggle", "off"}, Group: commandGroupApplication, Glyph: hookIcon,
 			Resolve: appState, Run: run(func(a *app) {

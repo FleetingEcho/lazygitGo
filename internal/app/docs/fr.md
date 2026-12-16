@@ -379,7 +379,7 @@ Sur l’accueil, **Vue d’ensemble** affiche ensemble les commits récents de p
 
 Un hook est une vérification que l'application lance **avant** un push, un commit ou la suppression d'une branche, pour repérer une erreur tant qu'elle est encore facile à corriger. Ils se trouvent dans **Paramètres → Hooks**.
 
-Les hooks vérifient ce qui est fait dans cette application. Les push et commits faits avec `git` en ligne de commande ne sont pas vérifiés. **Exécuter les hooks** les désactive tous d'un coup sans les supprimer.
+Les hooks vérifient ce qui est fait dans cette application. Les push et commits faits avec `git` en ligne de commande ne sont vérifiés que si vous installez les hooks Git (plus bas). **Exécuter les hooks** les désactive tous d'un coup sans les supprimer.
 
 ### Quand ils s'exécutent et ce qu'ils font
 
@@ -420,6 +420,18 @@ Ce qu'une règle peut lire : objets, corps ou messages entiers des commits, e-ma
 Une règle **Commande** s'exécute à la racine du dépôt. Le code de sortie 0 réussit, 1 avertit, un code plus élevé utilise la gravité du hook. Elle reçoit les faits dans des variables `LAZYGITGO_*` et en JSON sur l'entrée standard, et elle est arrêtée au bout de 30 secondes sauf si vous fixez une durée (600 au plus).
 
 L'onglet **JSON** montre tout le hook sous forme de texte, à modifier ou à coller. Il n'est appliqué que s'il est valide.
+
+### Les exécuter aussi dans Git
+
+Git a ses propres hooks, qui s'exécutent à chaque `git commit` et `git push`, quel que soit celui qui les tape : vous, un script ou un agent. **Hooks Git**, sur la page Hooks, y installe les hooks de lazygitGo, dans ce dépôt, pour que ces commandes soient vérifiées aussi. Rien n'est écrit avant votre confirmation, et la fenêtre liste ce qui passe dans Git et ce qui reste derrière.
+
+- Un push est vérifié par le `pre-push` de Git, et un commit par `commit-msg`, qui voit à la fois le message et les changements indexés.
+- Chaque hook affiche **Aussi dans Git**, **En partie dans Git** ou **Application seule**. Git n'a pas de hook pour supprimer une branche, donc ces hooks ne fonctionnent que dans lazygitGo.
+- Après l'écriture des fichiers, lazygitGo lance chacun comme le ferait Git. Si un fichier n'atteint pas l'application, il est retiré et vous en êtes informé.
+- Les commits et pushs faits dans lazygitGo sont jugés par l'application elle-même, donc Git ne demande pas deux fois. Les exécutions en ligne de commande apparaissent dans l'onglet **Hooks** du journal des commandes sous *Commit Git* et *Push Git*.
+- Un hook qui ne fait que demander a besoin de quelqu'un au terminal pour répondre ; sans personne, il arrête le commit ou le push. Définissez `LAZYGITGO_HOOKS=allow-warnings` pour laisser passer ces hooks.
+- Les commits faits pendant un rebase, une fusion ou un cherry-pick, et les pushs de tags ou de suppressions, ne sont pas vérifiés. `--no-verify` saute les hooks, comme tout hook Git : protégez aussi les branches importantes côté serveur.
+- lazygitGo ne remplace jamais un fichier de hook écrit par quelqu'un d'autre, et n'écrit pas là où pointe `core.hooksPath`. Si lazygitGo est déplacé ou supprimé, les fichiers ne font rien tant que vous ne réinstallez pas. Ils ne valent que pour les dépôts locaux, pas pour les espaces SSH.
 
 ### Tester, partager et écrire avec une IA
 

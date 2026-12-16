@@ -52,6 +52,8 @@ type hooksRuntime struct {
 	// checking is set while a push's hooks run, so a second push waits.
 	checking bool
 	log      []*hookLogEntry
+	// git is where the repository's Git hooks stand.
+	git gitHooksState
 
 	test hookTestRun
 }
@@ -449,8 +451,12 @@ func hookCommandRunner(root string, remote bool) hooks.Runner {
 		if f.Force {
 			force = "1"
 		}
+		stage := string(f.Event)
+		if stage == "" {
+			stage = string(hooks.EventPrePush)
+		}
 		cmd.Env = append(os.Environ(),
-			"LAZYGITGO_HOOK=pre-push", "LAZYGITGO_ROOT="+root,
+			"LAZYGITGO_HOOK="+stage, "LAZYGITGO_ROOT="+root,
 			"LAZYGITGO_BRANCH="+f.Branch, "LAZYGITGO_REMOTE="+f.Remote, "LAZYGITGO_TARGET="+f.Target,
 			"LAZYGITGO_HEAD="+f.Head, "LAZYGITGO_REMOTE_HEAD="+f.RemoteHead,
 			"LAZYGITGO_COMMITS="+strconv.Itoa(f.Total), "LAZYGITGO_FORCE="+force)

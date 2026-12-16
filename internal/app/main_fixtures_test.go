@@ -57,6 +57,8 @@ type fakeSession struct {
 	reviewErr      error
 	// foreignAuthors is what UnpushedForeignAuthors answers.
 	foreignAuthors []string
+	// gitHooksVerifyErr is what VerifyGitHooks answers.
+	gitHooksVerifyErr error
 	// calls records what the fake was asked to do, for tests that click an
 	// action and assert it reached the session. Nil records nothing.
 	calls *callRecorder
@@ -1256,4 +1258,27 @@ func (u *updates) pump(t *testing.T, tt *ui.Tester, what string, cond func() boo
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
+}
+
+func (f fakeSession) GitHooksStatus(context.Context, string) (repository.GitHooksStatus, error) {
+	st := repository.GitHooksStatus{Dir: "/repo/.git/hooks"}
+	for _, name := range repository.GitHookNames {
+		st.Files = append(st.Files, repository.GitHookFile{Name: name, Path: "/repo/.git/hooks/" + name, State: repository.GitHookMissing})
+	}
+	return st, nil
+}
+
+func (f fakeSession) InstallGitHooks(_ context.Context, binary string) error {
+	f.calls.record("git-hooks-install:" + binary)
+	return nil
+}
+
+func (f fakeSession) RemoveGitHooks(context.Context) error {
+	f.calls.record("git-hooks-remove")
+	return nil
+}
+
+func (f fakeSession) VerifyGitHooks(context.Context) error {
+	f.calls.record("git-hooks-verify")
+	return f.gitHooksVerifyErr
 }
