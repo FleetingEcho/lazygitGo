@@ -360,7 +360,7 @@ func (a *app) settingsBody() {
 func (a *app) settingsPages() {
 	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18)).Children(func() {
 		collapsed := func() bool { trackUI(); return a.settingsUI.navCollapsed }
-		ui.Column().Style(s.NoShrink(true), s.Gap(4), s.Padding(7),
+		ui.Column().Style(s.NoShrink(true), s.MinHeight(0), s.Height(s.Fill), s.Gap(4), s.Padding(7),
 			s.Background(s.Palette.Surface.Alpha(0.55)),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 6) }),
 			s.Dynamic(func() s.Attr {
@@ -388,17 +388,23 @@ func (a *app) settingsPages() {
 					}
 				})
 			})
-			a.settingsPageButton(settingsPageAppearance, themeIcon, "Appearance")
-			a.settingsPageButton(settingsPageTypography, fontIcon, "Typography")
-			a.settingsPageButton(settingsPageBehavior, commitIcon, "Behavior")
-			a.settingsPageButton(settingsPageEditor, fileCodeIcon, "Editor")
-			a.settingsPageButton(settingsPageLSP, terminalIcon, "LSP")
-			a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
-			a.settingsPageButton(settingsPageCache, trashIcon, "Cache")
-			a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
-			a.settingsPageButton(settingsPageHooks, hookIcon, "Hooks")
-			a.settingsPageButton(settingsPageSSHProfiles, remotesIcon, "SSH profiles")
-			a.settingsPageButton(settingsPageUpdates, updateIcon, "Updates")
+			// In a short window the pages scroll under the fixed header,
+			// rather than running over the dialog's title.
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.NoShrink(true)).Children(func() {
+					a.settingsPageButton(settingsPageAppearance, themeIcon, "Appearance")
+					a.settingsPageButton(settingsPageTypography, fontIcon, "Typography")
+					a.settingsPageButton(settingsPageBehavior, commitIcon, "Behavior")
+					a.settingsPageButton(settingsPageEditor, fileCodeIcon, "Editor")
+					a.settingsPageButton(settingsPageLSP, terminalIcon, "LSP")
+					a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
+					a.settingsPageButton(settingsPageCache, trashIcon, "Cache")
+					a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
+					a.settingsPageButton(settingsPageHooks, hookIcon, "Hooks")
+					a.settingsPageButton(settingsPageSSHProfiles, remotesIcon, "SSH profiles")
+					a.settingsPageButton(settingsPageUpdates, updateIcon, "Updates")
+				})
+			})
 		})
 		ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
 		ui.DynamicOn(live(func() int { return a.settingsUI.page }), func(page int) {
