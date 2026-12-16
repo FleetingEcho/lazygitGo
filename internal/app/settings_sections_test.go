@@ -44,6 +44,9 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 	h.app.openSettings()
 	h.refresh()
 	for section, name := range workspaceSections {
+		if section == sectionHistory {
+			continue // a mode of the Graph page, with no chip of its own
+		}
 		wantChecked := section != sectionAgents && section != sectionTerminal
 		if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show "+name); !ok || chip.Checked != wantChecked {
 			t.Fatalf("%s chip exists=%t, checked=%t, want checked=%t", name, ok, chip.Checked, wantChecked)
@@ -94,7 +97,7 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.visibleSections()[4] != sectionTags {
+	if h.app.visibleSections()[3] != sectionTags {
 		t.Fatal("enabling the page lost its chosen position")
 	}
 
@@ -114,6 +117,9 @@ func TestDefaultSectionsHideAgentTasks(t *testing.T) {
 	}
 	texts := h.texts()
 	for section, name := range workspaceSections {
+		if section == sectionHistory {
+			continue // a mode of the Graph page, with no sidebar row of its own
+		}
 		wantVisible := section != sectionAgents && section != sectionTerminal
 		if shown := slices.Contains(texts, name); shown != wantVisible {
 			t.Errorf("%q sidebar visibility = %t, want %t", name, shown, wantVisible)
@@ -270,7 +276,7 @@ func TestSettingsSectionPickerTogglesTabs(t *testing.T) {
 		t.Fatal("the Tags chip did not expose its enabled state")
 	}
 	for section := range workspaceSectionIDs {
-		if section == sectionTags || !h.app.sectionVisible(section) {
+		if section == sectionTags || section == sectionHistory || !h.app.sectionVisible(section) {
 			continue
 		}
 		if err := h.tester.Click("Show " + workspaceSections[section]); err != nil {

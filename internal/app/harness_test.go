@@ -88,6 +88,25 @@ func (h *harness) press(t *testing.T, key ui.Key) {
 	h.settle(t)
 }
 
+// openSection shows a section the way the sidebar does: by its digit while it
+// has a sidebar row. History is a mode of the Graph row, so it is opened by
+// name.
+func (h *harness) openSection(t *testing.T, section int) {
+	t.Helper()
+	h.refresh()
+	row := slices.Index(h.app.visibleSections(), section)
+	if section == sectionHistory || row < 0 || row >= len(sectionKeys) {
+		h.app.setWorkspaceTab(section)
+		h.refresh()
+		h.settle(t)
+		return
+	}
+	if section == sectionGraph {
+		h.app.settings.CommitsAsHistory = false
+	}
+	h.press(t, sectionKeys[row])
+}
+
 // rightClick opens the context menu of the element showing label.
 func (h *harness) rightClick(t *testing.T, label string) {
 	t.Helper()

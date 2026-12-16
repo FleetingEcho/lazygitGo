@@ -1115,7 +1115,7 @@ func TestRepositoryStartSectionFollowsTheChosenPage(t *testing.T) {
 	if got := a.repositoryStartSection(); got != sectionHistory {
 		t.Fatalf("chosen History, start on %d", got)
 	}
-	a.settings.VisibleSections = slices.DeleteFunc(slices.Clone(a.settings.VisibleSections), func(id string) bool { return id == "history" })
+	a.settings.VisibleSections = slices.DeleteFunc(slices.Clone(a.settings.VisibleSections), func(id string) bool { return id == "history" || id == "graph" })
 	if got := a.repositoryStartSection(); got != sectionOverview {
 		t.Fatalf("a hidden start page should fall back to Overview, got %d", got)
 	}

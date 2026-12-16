@@ -1019,7 +1019,7 @@ func continueState(ctx commandContext) commandState {
 func workspaceState(section int) func(commandContext) commandState {
 	return func(ctx commandContext) commandState {
 		state := readyAppState(ctx)
-		if ctx.App == nil || ctx.App.state != stateReady || section < 0 || section >= workspaceSectionCount || !slices.Contains(ctx.App.visibleSections(), section) {
+		if ctx.App == nil || ctx.App.state != stateReady || section < 0 || section >= workspaceSectionCount || !ctx.App.sectionVisible(section) {
 			state.Visible = false
 			return state
 		}

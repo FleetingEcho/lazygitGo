@@ -106,6 +106,9 @@ type appSettings struct {
 	// unless it is set. (The older graphRowsRoomy key is ignored: it made the
 	// compact rows the default.)
 	GraphRowsCompact bool `json:"graphRowsCompact"`
+	// CommitsAsHistory is the mode the commit page was last left in: the
+	// plain History list when set, the lane Graph otherwise.
+	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`
 	// GraphAllBranches opens the Graph on every branch rather than the one
 	// checked out. History always follows the branch checked out.
 	GraphAllBranches bool `json:"graphAllBranches,omitempty"`

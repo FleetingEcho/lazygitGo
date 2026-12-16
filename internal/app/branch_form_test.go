@@ -12,7 +12,7 @@ import (
 // from the chosen branch.
 func TestBranchCreateModalPicksTheBase(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
-	h.press(t, sectionKeys[sectionBranches])
+	h.openSection(t, sectionBranches)
 	if err := h.tester.Click("New branch"); err != nil {
 		t.Fatalf("open the branch form: %v", err)
 	}

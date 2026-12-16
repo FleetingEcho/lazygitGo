@@ -232,7 +232,7 @@ func branchCommitHarness(t *testing.T, other bool) (*harness, *callRecorder) {
 		h.app.selectedBranch = 1 // feature
 		branch = "feature"
 	}
-	h.press(t, sectionKeys[sectionBranches])
+	h.openSection(t, sectionBranches)
 	h.waitFor(t, "the branch commits", func() bool {
 		return h.app.branchCommitsBranch == branch && len(h.app.branchCommits) > 0
 	})

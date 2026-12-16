@@ -97,7 +97,11 @@ func TestViewOpensRepository(t *testing.T) {
 	if err := tt.Click("Cancel"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("History"); err != nil {
+	if err := tt.Click("Graph"); err != nil {
+		t.Fatal(err)
+	}
+	// The commit page opens as the Graph; its mode button leads to the list.
+	if err := tt.Click("Show graph"); err != nil {
 		t.Fatal(err)
 	}
 	updated.pump(t, tt, "the history", func() bool {
