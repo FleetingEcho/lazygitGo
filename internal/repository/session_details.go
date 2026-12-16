@@ -424,8 +424,20 @@ func (s *gitSession) diffLineStatsArgs(cached bool, base string) []string {
 	return append(args, "--")
 }
 
+type statPathsKey struct{}
+
+// WithStatPaths narrows the line counts a session reads to these paths, so
+// counting again after a change to one file does not diff every changed file.
+func WithStatPaths(ctx context.Context, paths []string) context.Context {
+	return context.WithValue(ctx, statPathsKey{}, slices.Clone(paths))
+}
+
 func (s *gitSession) diffLineStats(ctx context.Context, cached bool, base string) (map[string]commitLineStats, error) {
-	cmd, err := s.commandContext(ctx, s.diffLineStatsArgs(cached, base))
+	args := s.diffLineStatsArgs(cached, base)
+	if paths, _ := ctx.Value(statPathsKey{}).([]string); len(paths) > 0 {
+		args = append([]string{args[0], "--literal-pathspecs"}, append(args[1:], paths...)...)
+	}
+	cmd, err := s.commandContext(ctx, args)
 	if err != nil {
 		return nil, err
 	}

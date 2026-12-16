@@ -264,7 +264,9 @@ func flatIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, disa
 	button := quietButton(pad)
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
 	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+		// Full text color, not the muted one: a muted icon reads as disabled,
+		// and a disabled button is dimmed on top of this.
+		ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.Text))
 	})
 	return button
 }
@@ -1683,4 +1685,40 @@ func pressOnBackdrop(back, panel ui.Element, dismiss func()) {
 		}
 		inPanel = false
 	}))
+}
+
+// actionSpinnerDelay is how long an action runs before its button swaps its
+// icon for a spinner: a quick action never flickers, a slow one, such as
+// staging thousands of files, shows that it is working.
+const actionSpinnerDelay = 250 * time.Millisecond
+
+// flatActionButton is flatIconButton for a button that starts a repository
+// action. While that action runs past actionSpinnerDelay, a spinner takes the
+// icon's place on this button, so the click visibly did something.
+func (a *app) flatActionButton(label, tooltip string, icon *ui.SVG, size, pad float32, disabled func() bool, run func()) ui.Element {
+	button := quietButton(pad)
+	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled))
+	button.OnClick(handler(func() {
+		run()
+		if a.actionBusy {
+			a.actionSource, a.actionSourceStart = label, a.actionStarted
+			// Nothing else changes when the delay passes, so ask for a repaint.
+			time.AfterFunc(actionSpinnerDelay+10*time.Millisecond, func() { a.update(func() {}) })
+		}
+	}))
+	working := live(func() bool {
+		trackUI()
+		return a.actionBusy && a.actionSource == label && a.actionStarted.Equal(a.actionSourceStart) &&
+			time.Since(a.actionStarted) >= actionSpinnerDelay
+	})
+	button.Children(func() {
+		ui.DynamicOn(working, func(busy bool) {
+			if busy {
+				ui.Spinner().Style(s.FontSize(size), s.TextColor(s.Palette.Text)).Label(tr("Working"))
+				return
+			}
+			ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.Text))
+		})
+	})
+	return button
 }

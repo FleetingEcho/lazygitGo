@@ -143,7 +143,7 @@ func (a *app) wholeFileAvailable() bool {
 	if a.workspaceTab != sectionChanges || a.fileHistoryOpen {
 		return true
 	}
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	return ok && !change.file.HasMergeConflicts
 }
 

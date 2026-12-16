@@ -13,6 +13,7 @@ type settingsUIState struct {
 	typographyTab             *ui.Signal[int]
 	revealShortcuts           bool
 	conflictActionStyleChoice int
+	hunkWordingChoice         int
 	autoFetchChoice           int
 	indexLimitChoice          string
 	searchQuery               string

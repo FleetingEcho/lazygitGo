@@ -447,6 +447,9 @@ func newApp(opener repositoryOpener) *app {
 	a.updateChanged = func(fn func() bool) {
 		a.update(func() { fn() })
 	}
+	// The Overview's Contributors card starts on the last month; a week is too
+	// short to tell who is active on most repositories. The menu keeps its order.
+	a.cockpit.contributors.period = overviewContributorDefaultRange
 	return a
 }
 

@@ -27,7 +27,7 @@ func hostingSettingRow(label, explanation string, control func()) {
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
 func (a *app) hostingAccessModal() {
 	state := &a.hostingAccess
-	modalOverlay(func() bool { return state.open && !a.hostingToolPaths.open }, func() {
+	modalOverlay(func() bool { return state.open && !a.hostingToolPaths.open && !a.gitLFSPathDialog.open }, func() {
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
@@ -64,8 +64,9 @@ func (a *app) hostingAccessModal() {
 						return
 					}
 					a.hostingAccessList()
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(0, 0, 4)).Children(func() {
 						iconTextButton("Set gh/glab path", "Set gh/glab path", folderIcon, false, a.openHostingToolPaths)
+						iconTextButton("Set git-lfs path", "Where git finds git-lfs when it is not on the app's PATH", folderIcon, false, a.openGitLFSPath)
 					})
 				})
 			})

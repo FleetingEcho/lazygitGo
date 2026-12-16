@@ -17,6 +17,12 @@ import (
 // Undo. Later clicks resolve that ID in the latest snapshot and revalidate the
 // repository in UndoOperation, never replaying an arbitrary reflog entry.
 func (a *app) notifyRepositorySuccess(message string, previous map[string]bool) {
+	a.notifyRepositorySuccessDetail(message, "", previous)
+}
+
+// notifyRepositorySuccessDetail is notifyRepositorySuccess with a line that
+// says what happened and what to do next.
+func (a *app) notifyRepositorySuccessDetail(message, detail string, previous map[string]bool) {
 	if message == "" {
 		return
 	}
@@ -26,12 +32,12 @@ func (a *app) notifyRepositorySuccess(message string, previous map[string]bool) 
 		}
 		id := record.ID
 		a.pendingToasts = append(a.pendingToasts, appToast{
-			kind: "success", title: tr(message), action: tr("Undo"), timeout: 8 * time.Second,
+			kind: "success", title: tr(message), description: detail, action: tr("Undo"), timeout: 8 * time.Second,
 			onAction: func() { a.confirmUndoOperationID(id) },
 		})
 		return
 	}
-	a.notify("success", message, "")
+	a.notify("success", message, detail)
 }
 
 // notifyUndoable confirms a change the journal records and puts Undo on the

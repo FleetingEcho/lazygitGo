@@ -233,6 +233,9 @@ type app struct {
 	// onHostingAccessChanged shares edited named profiles and bindings across
 	// open tabs without writing tokens into their settings.
 	onHostingAccessChanged func()
+	// onGitToolsChanged shares the git-lfs location with every tab and has
+	// them reload, so a new path works on any page at once.
+	onGitToolsChanged func()
 	// externalRefresh lets the shell limit filesystem-triggered reads to the
 	// page the user can see. Nil means a standalone app refreshes directly.
 	externalRefresh func()
@@ -521,6 +524,22 @@ type app struct {
 	smallToolbarActions bool
 	hostingAccess       hostingAccessUIState
 	hostingToolPaths    hostingToolPathsUIState
+	gitLFSPathDialog    gitLFSPathUIState
+	sudo                sudoUIState
+	// detailPin is the last file the detail pane showed, kept while a folder is
+	// selected so folding folders does not clear the diff.
+	// detailHidden says the file the detail pane keeps showing is in a section
+	// folded shut, so no row is chosen at all.
+	detailHidden bool
+	detailPin    *changeRow
+	// changedPaths caches the set of changed paths for one snapshot.
+	changedPaths    map[string]bool
+	changedPathsSeq uint64
+	// actionSource and actionSourceStart name the header button that started the
+	// action running now, so that button can show a spinner while it works.
+	actionSource      string
+	actionSourceStart time.Time
+	gitLFSNoticeShown bool
 	// code owns the repository explorer, persistent editor documents and
 	// workspace search independently of the diff-specific file editor.
 	code codeState
@@ -789,6 +808,14 @@ type app struct {
 	diffStaleGeneration uint64
 	diffError           string
 	diffResumeHunk      *int
+	keepPending         *pendingKeep
+	// actionDetail is the second line of the next repository action's success
+	// notice; the action takes it when it starts.
+	actionDetail string
+	// typedCounts are the added and deleted lines of the file being edited in
+	// the diff, counted from the typed text a moment after typing pauses.
+	typedCounts map[string]typedCount
+	typedTimer  *time.Timer
 	// compare is the independent, read-only ref-comparison dialog. Its
 	// requests keep their own refs and options so changing the form cannot
 	// change a read already in flight.

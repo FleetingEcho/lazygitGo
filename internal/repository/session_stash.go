@@ -247,7 +247,10 @@ func (s *gitSession) StashStagedChanges(ctx context.Context, message string) err
 			after, afterErr := s.changeState()
 			if stateErr == nil && afterErr == nil && after == before && saved != "" && saved != top {
 				if dropErr := s.git.Stash.Drop(0); dropErr == nil {
-					return errors.New("stash staged changes: a staged file was changed again after staging, so git cannot take only the staged part out of it. Nothing was changed")
+					// Git's own words come first: the usual cause is a staged file
+					// changed again after staging, but it is not the only one.
+					reason := gitFailureReason(err.Error())
+					return fmt.Errorf("stash staged changes: git could not take the staged changes out of the files, so nothing was changed. Git said: %s", reason)
 				}
 			}
 			return fmt.Errorf("stash staged changes: %w", err)
@@ -256,22 +259,11 @@ func (s *gitSession) StashStagedChanges(ctx context.Context, message string) err
 	}, s.changesCapture("Stash "+message, true))
 }
 
-// changeState is everything an index or working tree change would show up in.
+// changeState is a fingerprint of everything an index or working tree change
+// would show up in. It is hashed as it is read, with the files' own bytes
+// streamed, so thousands of changed files never sit in memory as one diff.
 func (s *gitSession) changeState() (string, error) {
-	var state strings.Builder
-	for _, args := range [][]string{
-		{"git", "status", "--porcelain=v1", "-z", "--untracked-files=all"},
-		{"git", "diff", "--binary", "--no-ext-diff"},
-		{"git", "diff", "--binary", "--no-ext-diff", "--cached"},
-	} {
-		output, err := s.cmd.New(args).RunWithOutput()
-		if err != nil {
-			return "", err
-		}
-		state.WriteString(output)
-		state.WriteByte(0)
-	}
-	return state.String(), nil
+	return s.patchRepositoryStateWithIgnored(false)
 }
 
 func (s *gitSession) topStash() string {
@@ -914,4 +906,29 @@ func (s *gitSession) performDiscardStashFile(index int, file CommitFile, name st
 		return fmt.Errorf("discard stash file: %w", err)
 	}
 	return nil
+}
+
+// gitFailureReason is what git said that explains a failure: its error and
+// fatal lines when it printed any, else the text's end, since the beginning is
+// often progress or warnings.
+func gitFailureReason(text string) string {
+	text = RedactSecrets(text)
+	var reasons []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "error:") || strings.HasPrefix(line, "fatal:") {
+			reasons = append(reasons, line)
+		}
+	}
+	reason := strings.Join(reasons, " ")
+	if reason == "" {
+		reason = strings.TrimSpace(text)
+		if len(reason) > 400 {
+			reason = "…" + reason[len(reason)-400:]
+		}
+	}
+	if len(reason) > 600 {
+		reason = reason[:600] + "…"
+	}
+	return reason
 }

@@ -66,7 +66,7 @@ func (a *app) diffEditing() (string, bool) {
 	if a.workspaceTab != sectionChanges {
 		return "", false
 	}
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok || !diffEditable(change) {
 		return "", false
 	}
@@ -85,12 +85,12 @@ func (a *app) diffEditAvailable(path string) bool {
 	if _, ok := a.session.(repository.IndexTextSession); !ok {
 		return false
 	}
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	return ok && change.file.Path == path && diffEditable(change) && a.diffState != nil
 }
 
 func (a *app) startDiffEdit() {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok || !a.diffEditAvailable(change.file.Path) {
 		return
 	}
@@ -154,7 +154,7 @@ func (a *app) editOnClick(view ui.Element, path string) {
 	var plain, clicked bool
 	view.ObserveInput(func(event ui.InputEvent) {
 		if event.Kind == ui.InputKeyDown && a.typingInLockedDiff() && typingKey(event) {
-			change, _ := a.selectedChange()
+			change, _ := a.detailChange()
 			title, advice, _ := lockedDiff(change)
 			description := path
 			if advice != "" {
@@ -196,7 +196,7 @@ func (a *app) editOnClick(view ui.Element, path string) {
 		if _, picked := diff.SelectedLines(); picked {
 			return
 		}
-		if change, ok := a.selectedChange(); ok && change.file.Path == path {
+		if change, ok := a.detailChange(); ok && change.file.Path == path {
 			if _, _, locked := lockedDiff(change); locked {
 				a.diffEdit.locked = path
 				a.changed()
@@ -219,7 +219,7 @@ func (a *app) diffViewerFocused() bool {
 // typingInLockedDiff says the keys are meant as text for a diff that cannot be
 // typed into.
 func (a *app) typingInLockedDiff() bool {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok || a.workspaceTab != sectionChanges || a.diffEdit.locked != change.file.Path || !a.diffViewerFocused() {
 		return false
 	}
@@ -250,13 +250,70 @@ func typingKey(event ui.InputEvent) bool {
 }
 
 // finishDiffEdit goes back to the plain diff, asking first about unsaved text.
+// finishDiffEdit leaves the editor for the diff. Done keeps what was typed:
+// it saves first, and stays in the editor if the file cannot be saved, with
+// the reason on screen. It never asks, since leaving the editor is not closing
+// a tab.
 func (a *app) finishDiffEdit(path string) {
-	a.confirmCodeChanges([]string{path}, func() {
+	leave := func() {
 		a.revertUnsavedFile(path)
-		delete(a.diffEdit.on, path)
-		a.resetFileDiff()
-		a.requestQuietRefresh()
+		a.leaveDiffEdit(path)
+	}
+	document := a.code.documents[path]
+	if !codeDocumentModified(document) {
+		leave()
+		return
+	}
+	a.saveCodeDocumentsThen([]*codeDocument{document}, leave)
+}
+
+// keepChange stages the change under the pointer. Text typed in the editor is
+// saved first, since Git stages what is on disk, and the diff is read again so
+// the change is taken from the saved file.
+func (a *app) keepChange() {
+	path, editing := a.diffEditing()
+	state := a.reviewState()
+	if !editing || state == nil || state == a.diffState && !a.unsavedFile(path) {
+		a.beginCurrentHunkAction()
+		return
+	}
+	hunk, _ := state.CurrentHunk()
+	document := a.code.documents[path]
+	a.saveCodeDocumentsThen([]*codeDocument{document}, func() {
+		// The editor stays until the saved file's diff has been read, so Keep
+		// takes the change from it.
+		if a.diffEdit.on == nil {
+			a.diffEdit.on = map[string]bool{}
+		}
+		a.diffEdit.on[path] = true
+		a.keepPending = &pendingKeep{path: path, hunk: hunk}
+		a.requestQuietFileDiff()
+		if a.cancelDiff == nil {
+			// Nothing was read, so nothing would stage it.
+			a.keepPending = nil
+			a.notify("warning", tr("Saved"), tr("Press Keep again to stage the change."))
+		}
 	})
+}
+
+// pendingKeep is a Keep waiting for the saved file's diff.
+type pendingKeep struct {
+	path string
+	hunk int
+}
+
+// runPendingKeep stages the change a Keep chose before the file was saved, once
+// the diff of the saved file has been read.
+func (a *app) runPendingKeep(pending *pendingKeep, state *editor.DiffState) {
+	if pending == nil || state == nil {
+		return
+	}
+	change, ok := a.detailChange()
+	if !ok || change.file.Path != pending.path || pending.hunk >= len(state.Hunks()) {
+		return
+	}
+	state.GoToHunk(pending.hunk)
+	a.beginCurrentHunkAction()
 }
 
 // revertUnsavedFile reads the file again when the user chose not to save it.
@@ -279,13 +336,24 @@ func (a *app) saveDiffEdit() {
 	}
 	a.saveCodeDocument(a.code.documents[path])
 	if !a.unsavedFile(path) {
-		// Saved text stays on screen until Done, and the file list catches up.
+		// What was typed is on disk now. The editor stays as it is, with no
+		// repaint of the diff: that would flash and scroll back to the top.
+		// Only the counts change, at once, and the list catches up.
 		if a.diffEdit.on == nil {
 			a.diffEdit.on = map[string]bool{}
 		}
 		a.diffEdit.on[path] = true
+		a.refreshTypedCounts(path)
 		a.requestQuietRefresh()
 	}
+}
+
+// leaveDiffEdit returns from the editor to the file's diff, read again, and
+// refreshes the list without waiting for the file watcher.
+func (a *app) leaveDiffEdit(path string) {
+	delete(a.diffEdit.on, path)
+	a.resetFileDiff()
+	a.requestQuietRefresh()
 }
 
 func (a *app) bindDiffEditSave(bind keyBinder) {
@@ -369,7 +437,7 @@ func (a *app) requestDiffEditBase(path string) {
 	state.path, state.baseKey, state.err = path, key, ""
 	state.token++
 	token, generation := state.token, a.generation
-	change, _ := a.selectedChange()
+	change, _ := a.detailChange()
 	untracked := !change.file.Tracked && !change.file.Staged
 	ctx := a.repositoryWork.Context()
 	go func() {
@@ -411,9 +479,10 @@ func (a *app) diffEditViewer(path string) *editor.DiffState {
 	old.SetLanguage(editor.LanguageFor(path))
 	state.diff = &editor.DiffState{
 		Old: old, New: document.state.Buffer, Editable: true,
-		// The whole file shows, so a change can be made anywhere in it, and
-		// undoing the last one does not leave nothing to look at.
-		ExpandUnchanged: true,
+		// Unchanged lines fold into separators that load more, as in the diff
+		// this editor grew from; a change anywhere is reached by expanding.
+		// With none left, the whole file shows, so there is always text to edit.
+		ExpandUnchanged: false,
 		Layout:          a.diffLayout(), Wrap: a.diffWrap, Connectors: diffConnectors.Load(),
 		Inline:     editor.DiffInlineWordAlt,
 		Font:       selectedBufferFont(a.settings.DiffFont, a.settings.DiffFontSize, a.settings.DiffFontWeight),
@@ -434,6 +503,17 @@ func (a *app) diffEditPane(path string) {
 		a.openCodeFile(path, 0)
 	}
 	ui.Watch(live(func() string { return a.diffPatch }), func(_, _ string) { a.requestDiffEditBase(path) })
+	// The file's row counts the typed text, a moment after typing pauses.
+	// Reading the changes is what subscribes this to the typing: the viewer
+	// signals each edit through them.
+	ui.WatchFunc(live(func() uint64 {
+		diff := a.diffEdit.diff
+		if diff == nil || a.diffEdit.path != path {
+			return 0
+		}
+		_ = diff.Hunks()
+		return diff.New.Version()
+	}), func(_, _ uint64) { a.scheduleTypedCounts(path) }, func(a, b uint64) bool { return a == b })
 	a.requestDiffEditBase(path)
 
 	status := live(func() string {
@@ -509,5 +589,91 @@ func (a *app) diffEditPane(path string) {
 				a.keyboardPane("diff-editor", editor.DiffView(view.diff).Style(s.Grow(1))).Label(tr("Edit in diff"))
 			})
 		}
+	})
+}
+
+// typedCountDelay is how long typing must pause before the file's line counts
+// are counted again from the text on screen.
+const typedCountDelay = 500 * time.Millisecond
+
+// typedCountHold is how long a count of the typed text outlives a refresh.
+const typedCountHold = 5 * time.Second
+
+// typedCount is a count of the typed text, good for the snapshot it was made
+// against: the next snapshot carries the real counts.
+type typedCount struct {
+	added, deleted int
+	seq            uint64
+	at             time.Time
+}
+
+// scheduleTypedCounts counts again once typing has paused, so a long burst of
+// keys costs one count.
+func (a *app) scheduleTypedCounts(path string) {
+	if a.typedTimer != nil {
+		a.typedTimer.Stop()
+	}
+	a.typedTimer = time.AfterFunc(typedCountDelay, func() {
+		a.update(func() { a.refreshTypedCounts(path) })
+	})
+}
+
+func (a *app) refreshTypedCounts(path string) {
+	diff := a.diffEdit.diff
+	if diff == nil || a.diffEdit.path != path {
+		return
+	}
+	diff.Refresh()
+	count := typedCount{seq: a.snapshotSeq, at: time.Now()}
+	for _, hunk := range diff.Hunks() {
+		count.added += hunk.NewEnd - hunk.NewStart
+		count.deleted += hunk.OldEnd - hunk.OldStart
+	}
+	if a.typedCounts == nil {
+		a.typedCounts = map[string]typedCount{}
+	}
+	a.typedCounts[path] = count
+}
+
+// lineCounts are the added and deleted lines a file's row shows: those of the
+// typed text while the file is being edited, otherwise Git's. Only a file with
+// nothing staged is counted this way, since the editor compares with the index.
+func (a *app) lineCounts(file repository.File) (added, deleted int) {
+	// The typed count stands while the text is unsaved, whatever refreshes
+	// came and went, and after a save until the next snapshot brings Git's own.
+	// A refresh that began before a save can still land after it with the old
+	// text's counts, so a count stands for a few seconds after it was made.
+	if count, ok := a.typedCounts[file.Path]; ok && !file.Staged &&
+		(count.seq == a.snapshotSeq || a.unsavedFile(file.Path) || time.Since(count.at) < typedCountHold) {
+		return count.added, count.deleted
+	}
+	return file.LinesAdded, file.LinesDeleted
+}
+
+// revertChange drops the change under the pointer. In the editor that is done
+// on the text itself, the old lines put back, and the file is saved, so its
+// state, counts and tab follow at once; Ctrl+Z in the editor brings the change
+// back. Elsewhere the change is discarded from the file, after asking.
+func (a *app) revertChange() {
+	path, editing := a.diffEditing()
+	state := a.reviewState()
+	if !editing || state == nil || state != a.diffEdit.diff {
+		a.confirmDiscardCurrentHunk()
+		return
+	}
+	hunk, inside := state.CurrentHunk()
+	if !inside && hunk < 0 {
+		return
+	}
+	state.Revert(hunk)
+	document := a.code.documents[path]
+	a.saveCodeDocumentsThen([]*codeDocument{document}, func() {
+		if a.diffEdit.on == nil {
+			a.diffEdit.on = map[string]bool{}
+		}
+		a.diffEdit.on[path] = true
+		a.refreshTypedCounts(path)
+		a.requestQuietRefresh()
+		a.notify("success", tr("Change reverted"), path)
 	})
 }

@@ -387,7 +387,7 @@ func (a *app) activeDiff() (shownDiff, bool) {
 			state:    a.agents.review.diffState,
 		}, true
 	case sectionChanges:
-		change, ok := a.selectedChange()
+		change, ok := a.detailChange()
 		if !ok {
 			return shownDiff{}, false
 		}
@@ -828,7 +828,7 @@ func canonicalDiffOptions(options repository.DiffOptions) bool {
 // them. Existing identity checks and tokens reject every superseded response.
 func (a *app) reloadOrdinaryDiffs() {
 	a.lineSelectMode = false
-	if change, ok := a.selectedChange(); !ok || !change.file.HasMergeConflicts {
+	if change, ok := a.detailChange(); !ok || !change.file.HasMergeConflicts {
 		a.beginDiff()
 	}
 	a.commitDiffHash, a.commitDiffPath = "", ""

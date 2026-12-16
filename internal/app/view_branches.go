@@ -154,8 +154,17 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 		message:      trf("Merge %s into %s?", branchDisplay(branch), currentBranch),
 		detail:       "Git will create a merge commit when a fast-forward is not possible.",
 		confirmLabel: "Merge",
+		closable:     true,
 	}
 	chosen := new(int)
+	// What the preview found, and the ways past it the user ticked. They are
+	// ticked as soon as the preview finds something in the way: both keep every
+	// file, so they are the safe way through.
+	var result repository.MergePreview
+	var failure error
+	previewDone := false
+	stash, moveAside := new(bool), new(bool)
+	request.choiceChips = true
 	if _, ok := a.session.(repository.MergeMethodSession); ok {
 		// Each choice says what it does, so the general line is not needed.
 		request.detail = ""
@@ -174,8 +183,19 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 		if method == repository.MergeSquash {
 			done = trf("Squashed %s into %s; commit the staged changes to finish", branchDisplay(branch), currentBranch)
 		}
+		options := repository.MergeOptions{AutoStash: *stash && len(result.LocalChanges) > 0}
+		if *moveAside {
+			options.MoveAside = slices.Clone(result.Untracked)
+		}
+		if len(options.MoveAside) > 0 {
+			done += " " + trf("%d untracked files were moved to .git/%s", len(options.MoveAside), repository.MergeBackupDirName)
+		}
 		a.beginRepositoryActionMessage(done, "",
 			func(ctx context.Context, session repository.Session) error {
+				if withOptions, ok := session.(repository.MergeOptionsSession); ok && (options.AutoStash || len(options.MoveAside) > 0) {
+					_, err := withOptions.MergeBranchWithOptions(ctx, branch.Name, method, options)
+					return err
+				}
 				if methods, ok := session.(repository.MergeMethodSession); ok && method != repository.MergeDefault {
 					return methods.MergeBranchWith(ctx, branch.Name, method)
 				}
@@ -184,11 +204,25 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 	}
 	var preview func()
 	if previews, ok := a.session.(repository.MergePreviewSession); ok {
-		var result repository.MergePreview
-		var failure error
-		done := false
+		request.options = func() {
+			ui.Show(live(func() bool { return previewDone && len(result.LocalChanges)+len(result.Untracked) > 0 }), func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					confirmSectionLabel("Get past what is in the way")
+					ui.Show(live(func() bool { return len(result.LocalChanges) > 0 }), func() {
+						confirmOptionCard(stash, "Stash my uncommitted changes", func() string {
+							return trf("%d files are stashed, the merge runs, then they are put back. Conflicts stay in the files and the stash is kept.", len(result.LocalChanges))
+						})
+					})
+					ui.Show(live(func() bool { return len(result.Untracked) > 0 }), func() {
+						confirmOptionCard(moveAside, "Move the untracked files aside", func() string {
+							return trf("%d files are moved to .git/%s before the merge. Nothing is deleted.", len(result.Untracked), repository.MergeBackupDirName)
+						})
+					})
+				})
+			})
+		}
 		request.notice = func() confirmNotice {
-			if !done {
+			if !previewDone {
 				return confirmNotice{title: tr("Checking for conflicts…"), busy: true}
 			}
 			if failure != nil {
@@ -196,12 +230,27 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 			}
 			return mergePreviewNotice(result, repository.MergeMethod(*chosen))
 		}
-		ctx := a.repositoryWork.Context()
+		// The check runs beside the open dialog and never delays it. Merging or
+		// closing the dialog cancels it, which also stops its git processes.
+		ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+		request.cancelCheck = cancel
+		run := request.run
+		request.run = func() {
+			cancel()
+			run()
+		}
 		preview = func() {
 			go func() {
 				defer a.recoverBackground()
+				defer cancel()
 				found, err := previews.PreviewMerge(ctx, branch.Name)
-				a.update(func() { result, failure, done = found, err, true })
+				if ctx.Err() != nil {
+					return
+				}
+				a.update(func() {
+					result, failure, previewDone = found, err, true
+					*stash, *moveAside = len(found.LocalChanges) > 0, len(found.Untracked) > 0
+				})
 			}()
 		}
 	}
@@ -217,6 +266,8 @@ func mergePreviewNotice(preview repository.MergePreview, method repository.Merge
 	switch {
 	case preview.Incoming == 0:
 		return confirmNotice{title: tr("Already merged: there is nothing to merge.")}
+	case len(preview.LocalChanges)+len(preview.Untracked) > 0:
+		return mergeBlockedNotice(preview)
 	case preview.FastForward:
 		return confirmNotice{title: trf("No conflicts: a fast-forward is possible. Incoming commits: %d", preview.Incoming)}
 	case method == repository.MergeFastForwardOnly:
@@ -225,6 +276,24 @@ func mergePreviewNotice(preview repository.MergePreview, method repository.Merge
 		return confirmNotice{title: trf("No conflicts expected. Incoming commits: %d", preview.Incoming)}
 	}
 	return confirmNotice{title: trf("Files that will conflict: %d", len(preview.Conflicts)), items: preview.Conflicts, warn: true}
+}
+
+// mergeBlockedNotice lists what Git would refuse to merge over. Conflicts are
+// still named in the title because they need attention as well.
+func mergeBlockedNotice(preview repository.MergePreview) confirmNotice {
+	var items []string
+	for _, path := range preview.LocalChanges {
+		items = append(items, trf("Uncommitted changes: %s", path))
+	}
+	for _, path := range preview.Untracked {
+		items = append(items, trf("Untracked file in the way: %s", path))
+	}
+	title := trf("%d uncommitted and %d untracked files are in the way. Git refuses to merge over them unless you choose an option below.",
+		len(preview.LocalChanges), len(preview.Untracked))
+	if len(preview.Conflicts) > 0 {
+		title += " " + trf("Files that will conflict: %d", len(preview.Conflicts))
+	}
+	return confirmNotice{title: title, items: items, warn: true}
 }
 
 func (a *app) confirmDeleteSelectedBranch() {

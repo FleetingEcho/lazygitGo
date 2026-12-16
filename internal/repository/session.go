@@ -24,6 +24,7 @@ type gitSession struct {
 	// jj is set when the repository is a colocated jj repository and the user
 	// lets jj read it. Nil in sessions that tests build by hand.
 	jj                *jjState
+	denied            *permissionTracker
 	sshTrackingBranch atomic.Pointer[string] // hint for parallel lookup; never a source of branch identity
 	// hostingHints are web addresses of the repository's remotes that the user
 	// confirmed, which name the hosting provider when the remote URLs do not.

@@ -263,6 +263,8 @@ func (a *app) bodyView(topInset float32) {
 	a.sshWorkspaceModal()
 	a.hostingAccessModal()
 	a.hostingToolPathsModal()
+	a.gitLFSPathModal()
+	a.sudoModal()
 	a.changeRequestFilterModal()
 	a.requestSearchModal()
 	a.changeRequestDisplayOptions()

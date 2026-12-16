@@ -45,6 +45,42 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 	}
 	back.OnShortcut(0, ui.KeyUp, safeEvent0(move(-1)))
 	back.OnShortcut(0, ui.KeyDown, safeEvent0(move(1)))
+	if request.choiceChips {
+		back.OnShortcut(0, ui.KeyLeft, safeEvent0(move(-1)))
+		back.OnShortcut(0, ui.KeyRight, safeEvent0(move(1)))
+		ui.Column().Role(ui.RoleGroup).Label(tr(request.choiceLabel)).Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			confirmSectionLabel(request.choiceLabel)
+			// One segmented control: the four methods share a single frame and the
+			// chosen one is filled, instead of four loose buttons.
+			ui.Row().Style(s.Width(s.Fill), s.Padding(3), s.Gap(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Background(s.Palette.Surface.Alpha(0.6)),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) })).Children(func() {
+				for i, choice := range request.choices {
+					on := func() bool { trackUI(); return *chosen == i }
+					segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).Label(choice.label).Tooltip(choice.detail)
+					rows[i] = segment
+					segment.Style(s.Grow(1), s.NoShrink(true), s.Height(34), s.Padding(4, 14), s.Align(s.Center), s.Justify(s.Center),
+						restyled(func(t *ui.Theme) s.Attr {
+							if on() {
+								return s.Of(s.Radius(t.Radius+1), s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.FontWeight(s.Bold))
+							}
+							return s.Of(s.Radius(t.Radius+1), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+						}))
+					segment.OnFocus(safeEvent(func(focused bool) {
+						if focused {
+							*chosen = i
+							redraw()
+						}
+					}))
+					segment.OnClick(handler(func() { *chosen = i }))
+					segment.Children(func() { ui.Text(choice.label).Style(s.SingleLine(true)) })
+				}
+			})
+			ui.Text(live(func() string { return request.choices[*chosen].detail })).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(0, 2))
+		})
+		return
+	}
 	ui.Column().Role(ui.RoleGroup).Label(tr(request.choiceLabel)).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		for i, choice := range request.choices {
 			on := func() bool { return *chosen == i }
@@ -150,4 +186,44 @@ func confirmNoticeItems(items []string, commits bool) {
 		})
 	}).RowHeight(confirmNoticeRowHeight).Label(tr("Details")).Style(s.Width(s.Fill), s.NoShrink(true),
 		s.Height(float32(min(len(items), confirmNoticeRows)*confirmNoticeRowHeight)))
+}
+
+// confirmSectionLabel is the small heading over a group of controls.
+func confirmSectionLabel(text string) {
+	ui.Text(tr(text)).Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
+}
+
+var confirmTickIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>`))
+
+// confirmOptionCard is one opt-in as a card: a tick box and its name, and under
+// it what ticking it does. The whole card is the control, so a click anywhere
+// on it toggles, and it lights up while it is ticked.
+func confirmOptionCard(checked *bool, title string, detail func() string) {
+	on := func() bool { trackUI(); return *checked }
+	card := navButtonBase().Role(ui.RoleCheckBox).Checked(liveBool(on)).Label(tr(title))
+	card.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(10, 12), s.Gap(11), s.Align(s.Start), s.BorderWidth(1),
+		restyled(func(t *ui.Theme) s.Attr {
+			if on() {
+				return s.Of(s.Radius(t.Radius+2), s.BorderColor(t.Accent.Alpha(0.5)), s.Background(t.Accent.Alpha(0.09)))
+			}
+			return s.Of(s.Radius(t.Radius+2), s.BorderColor(t.Border), s.Background(t.Surface.Alpha(0.4)),
+				s.Hover(s.Background(t.SurfaceHover)))
+		}))
+	card.OnClick(handler(func() { *checked = !*checked }))
+	card.Children(func() {
+		ui.Box().Style(s.Width(18), s.Height(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1.5),
+			restyled(func(t *ui.Theme) s.Attr {
+				if on() {
+					return s.Of(s.Radius(4), s.BorderColor(t.Accent), s.Background(t.Accent))
+				}
+				return s.Of(s.Radius(4), s.BorderColor(t.TextMuted))
+			})).Children(func() {
+			ui.Icon(confirmTickIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Background)).
+				Hidden(liveBool(func() bool { return !on() }))
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
+			ui.Text(live(detail)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+	})
 }

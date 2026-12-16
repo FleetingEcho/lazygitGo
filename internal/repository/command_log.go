@@ -523,7 +523,7 @@ func (l *CommandLog) FailRange(start, end uint64, text string) uint64 {
 	// The command whose own output the error repeats is the one that failed: a
 	// background read can log between it and the end of the action. Failing
 	// that, the newest.
-	index := -1
+	index, failed := -1, -1
 	for i := len(l.entries) - 1; i >= 0; i-- {
 		entry := &l.entries[i]
 		if entry.id <= start {
@@ -533,12 +533,21 @@ func (l *CommandLog) FailRange(start, end uint64, text string) uint64 {
 			continue
 		}
 		if output := strings.TrimSpace(entry.Output); output != "" && strings.Contains(text, output) {
-			index = i
+			index, failed = i, -1
 			break
+		}
+		if failed < 0 && entry.Failed {
+			failed = i
 		}
 		if index < 0 {
 			index = i
 		}
+	}
+	// A command that already failed is the one that did; the newest command
+	// may be the cleanup that followed it, such as dropping a stash entry that
+	// was saved and then rolled back, and it succeeded.
+	if failed >= 0 {
+		index = failed
 	}
 	if index < 0 {
 		index = len(l.entries)

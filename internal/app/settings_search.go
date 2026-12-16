@@ -145,6 +145,8 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageWorkspace, "Default terminal position", "Where new terminal docks open"},
 	{settingsPageWorkspace, "Terminal follows the app theme", "Use the colors of the app theme instead of the dark terminal"},
 	{settingsPageWorkspace, "Repository start", "Choose the first page for newly opened repositories"},
+	{settingsPageWorkspace, "Git LFS", "Where git finds git-lfs when it is not on the app's PATH"},
+	{settingsPageWorkspace, "git-lfs path", "Executable or its folder; empty uses PATH"},
 	{settingsPageWorkspace, "Start page", "The first page of a repository you open"},
 
 	{settingsPageCache, "Cache", "Zoekt code-search indexes and downloaded author avatars"},

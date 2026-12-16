@@ -924,7 +924,7 @@ func TestOverviewFewContributorsFillTheCard(t *testing.T) {
 		}
 	}
 	h := overviewWithPeople(t, 1, 1280, 800)
-	for _, text := range []string{"Only contributor in this period", "100% of the period's commits", "1 / 7", "Active days", "Last commit", "Commits per active day", "contributor was active"} {
+	for _, text := range []string{"Only contributor in this period", "100% of the period's commits", "1 / 30", "Active days", "Last commit", "Commits per active day", "contributor was active"} {
 		if !h.tester.HasText(text) {
 			t.Errorf("%q is missing: %q", text, h.texts())
 		}

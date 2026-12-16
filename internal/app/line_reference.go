@@ -37,7 +37,7 @@ func (a *app) copyDocumentLineReference(services uiServices, document *codeDocum
 // copyChangeLineReference copies the chosen changed file, with the lines picked
 // in its diff or the one the caret is on.
 func (a *app) copyChangeLineReference(services uiServices) {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok {
 		return
 	}
