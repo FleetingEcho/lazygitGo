@@ -47,7 +47,7 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 		if section == sectionHistory {
 			continue // a mode of the Graph page, with no chip of its own
 		}
-		wantChecked := section != sectionAgents && section != sectionTerminal
+		wantChecked := section != sectionAgents
 		if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show "+name); !ok || chip.Checked != wantChecked {
 			t.Fatalf("%s chip exists=%t, checked=%t, want checked=%t", name, ok, chip.Checked, wantChecked)
 		}
@@ -120,7 +120,7 @@ func TestDefaultSectionsHideAgentTasks(t *testing.T) {
 		if section == sectionHistory {
 			continue // a mode of the Graph page, with no sidebar row of its own
 		}
-		wantVisible := section != sectionAgents && section != sectionTerminal
+		wantVisible := section != sectionAgents
 		if shown := slices.Contains(texts, name); shown != wantVisible {
 			t.Errorf("%q sidebar visibility = %t, want %t", name, shown, wantVisible)
 		}

@@ -302,6 +302,9 @@ type appSettings struct {
 	// PullRequestsPlacementMigrated shows the cross-provider review page once
 	// when upgrading an existing profile, while preserving later user choices.
 	PullRequestsPlacementMigrated bool `json:"pullRequestsPlacementMigrated,omitempty"`
+	// TerminalPageMigrated shows the Terminal page once to profiles from
+	// before it was on by default.
+	TerminalPageMigrated bool `json:"terminalPageMigrated,omitempty"`
 	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
@@ -438,6 +441,7 @@ func defaultSettings() appSettings {
 		ConflictActionStyle:         conflictActionStyleIcons,
 
 		PullRequestsPlacementMigrated: true,
+		TerminalPageMigrated:          true,
 	}
 }
 
@@ -575,6 +579,12 @@ func normalizeSettings(s appSettings) appSettings {
 			s.VisibleSections = append(slices.Clone(s.VisibleSections), "pull-requests")
 		}
 		s.PullRequestsPlacementMigrated = true
+	}
+	if !s.TerminalPageMigrated {
+		if len(s.VisibleSections) > 0 && !slices.Contains(s.VisibleSections, "terminal-page") {
+			s.VisibleSections = append(slices.Clone(s.VisibleSections), "terminal-page")
+		}
+		s.TerminalPageMigrated = true
 	}
 	if !slices.Contains(workspaceSectionIDs, s.StartSection) {
 		s.StartSection = ""

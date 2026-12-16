@@ -12,10 +12,9 @@ func TestTerminalPageSharesTheDockShells(t *testing.T) {
 	h := &harness{}
 	h.app, h.tester, h.updates = realCommandHarness(t)
 	a, tt := h.app, h.tester
-	if a.sectionVisible(sectionTerminal) || slices.Contains(defaultVisibleSections, "terminal-page") {
-		t.Fatal("the Terminal page is shown before it is chosen")
+	if !a.sectionVisible(sectionTerminal) || !slices.Contains(defaultVisibleSections, "terminal-page") {
+		t.Fatal("the Terminal page is not shown by default")
 	}
-	a.setSectionVisible(sectionTerminal, true)
 	a.setWorkspaceTab(sectionTerminal)
 	h.waitFor(t, "the shell", func() bool { return len(a.term.sessions) == 1 && a.term.sessions[0].pane != nil })
 	h.refresh()

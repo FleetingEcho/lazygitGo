@@ -50,11 +50,10 @@ var workspaceSectionIDs = []string{
 }
 
 // defaultVisibleSections shows every workspace section on a fresh install
-// except Agents, a specialist task workbench, and Terminal, which the dock
-// already offers on every page. Settings turns them on. Users can
-// still hide other specialist sections in Settings.
+// except Agents, a specialist task workbench, which Settings turns on. Users can
+// still hide other sections there.
 var defaultVisibleSections = slices.DeleteFunc(slices.Clone(workspaceSectionIDs),
-	func(id string) bool { return id == "agents" || id == "terminal-page" })
+	func(id string) bool { return id == "agents" })
 
 // defaultSectionOrder places the new Overview first without renumbering or
 // rewriting any pre-existing section enum. Non-empty legacy orders append it
