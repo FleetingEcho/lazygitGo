@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -354,7 +355,7 @@ func (a *app) graphLayoutFor(commits []repository.Commit) (*graphLayoutData, int
 		cached.narrows == narrows && cached.query == applied.Query &&
 		cached.author == applied.Author && cached.branch == applied.Branch &&
 		cached.internal == applied.IncludeInternalRefs &&
-		cached.noMerges == applied.NoMerges && cached.base == applied.Base &&
+		cached.noMerges == applied.NoMerges && cached.base == graphRevisionKey(applied) &&
 		cached.limit == applied.Limit && cached.length == len(commits) &&
 		cached.first == first && cached.last == last {
 		return cached.layout, cached.layout.lanes
@@ -363,7 +364,7 @@ func (a *app) graphLayoutFor(commits []repository.Commit) (*graphLayoutData, int
 	a.graphLayoutCache = graphLayoutCacheState{
 		set: true, snapshot: a.snapshotSeq, narrows: narrows,
 		query: applied.Query, author: applied.Author, branch: applied.Branch,
-		internal: applied.IncludeInternalRefs, noMerges: applied.NoMerges, base: applied.Base, limit: applied.Limit,
+		internal: applied.IncludeInternalRefs, noMerges: applied.NoMerges, base: graphRevisionKey(applied), limit: applied.Limit,
 		length: len(commits), first: first, last: last, layout: layout,
 	}
 	return layout, layout.lanes
@@ -601,4 +602,10 @@ func graphDotHit(x, y, height float32, row graphRow, lanes int, window graphWind
 	center, _ := graphDotX(row.pos, lanes, window)
 	reach := max(8, graphPitch(max(1, lanes))/2)
 	return x >= center-reach && x <= center+reach && y >= height/2-10 && y <= height/2+10
+}
+
+// graphRevisionKey stands for everything but the branch that sets which
+// commits a filter reads from the revisions.
+func graphRevisionKey(filter repository.CommitFilter) string {
+	return fmt.Sprintf("%s|%s|%t|%s", filter.Base, filter.Walk, filter.Symmetric, filter.Raw)
 }

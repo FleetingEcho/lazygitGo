@@ -18,6 +18,58 @@ import (
 // short local branch name in git log and merge-base revision resolution.
 // Explicit refs and other commit-ish filters retain their existing meaning;
 // an unborn local branch has no ref to qualify and keeps its special handling.
+// commitFilterScope is what a filter hands to git log besides its conditions:
+// the walk's flags, then the revisions. The values come from text fields, so
+// none may begin with a dash and be read as an option.
+func (s *gitSession) commitFilterScope(filter CommitFilter) (flags, revs []string, err error) {
+	switch filter.Walk {
+	case WalkFirstParent:
+		flags = append(flags, "--first-parent")
+	case WalkAncestryPath:
+		flags = append(flags, "--ancestry-path")
+	case WalkMerges:
+		flags = append(flags, "--merges")
+	}
+	word := func(text string) ([]string, error) {
+		fields := strings.Fields(text)
+		for _, field := range fields {
+			if strings.HasPrefix(field, "-") || strings.HasPrefix(field, "^-") {
+				return nil, fmt.Errorf("invalid revision %q", field)
+			}
+		}
+		return fields, nil
+	}
+	if strings.TrimSpace(filter.Raw) != "" {
+		revs, err = word(filter.Raw)
+		return flags, revs, err
+	}
+	branch := strings.TrimSpace(filter.Branch)
+	bases, err := word(filter.Base)
+	if err != nil {
+		return nil, nil, err
+	}
+	if strings.HasPrefix(branch, "-") {
+		return nil, nil, fmt.Errorf("invalid branch %q", branch)
+	}
+	switch {
+	case branch != "":
+		revs = []string{s.qualifyCommitFilterBranch(branch)}
+	case len(bases) > 0:
+		revs = []string{"HEAD"}
+	case filter.IncludeInternalRefs:
+		revs = []string{"--all"}
+	default:
+		revs = slices.Clone(allUserHistoryArgs)
+	}
+	if filter.Symmetric && len(bases) > 0 {
+		return flags, []string{revs[0] + "..." + bases[0]}, nil
+	}
+	for _, base := range bases {
+		revs = append(revs, "^"+base)
+	}
+	return flags, revs, nil
+}
+
 func (s *gitSession) qualifyCommitFilterBranch(branch string) string {
 	if branch == "" || branch == "HEAD" || strings.HasPrefix(branch, "refs/") {
 		return branch
@@ -256,9 +308,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		return nil, err
 	}
 	branch = s.qualifyCommitFilterBranch(branch)
-	base := strings.TrimSpace(filter.Base)
-	if strings.HasPrefix(base, "-") {
-		return nil, fmt.Errorf("search commits: invalid base %q", base)
+	walkFlags, scopeRevs, err := s.commitFilterScope(filter)
+	if err != nil {
+		return nil, fmt.Errorf("search commits: %w", err)
 	}
 	// A query that names a commit puts it first, but is also an ordinary word:
 	// "dead" or "feed" is a valid hash prefix and prose in hundreds of messages.
@@ -318,7 +370,7 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	case CommitOrderTopological:
 		args = append(args, "--topo-order")
 	}
-	if filter.NoMerges {
+	if filter.NoMerges && filter.Walk != WalkMerges {
 		args = append(args, "--no-merges")
 	}
 	author := strings.TrimSpace(filter.Author)
@@ -351,6 +403,7 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		args = append(args, "--author="+author)
 	}
 	scopeStart := len(args)
+	args = append(args, walkFlags...)
 	if !since.IsZero() {
 		// As a filter, so a commit with a newer clock than its parent is still
 		// found: plain --since stops walking at the first old commit.
@@ -359,22 +412,10 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	if !until.IsZero() {
 		args = append(args, "--until="+until.UTC().Format(time.RFC3339))
 	}
-	if branch != "" {
-		args = append(args, branch)
-	} else if base != "" {
-		// With a base and no branch, the commits are the checked-out branch's.
-		args = append(args, "HEAD")
-	} else if filter.IncludeInternalRefs {
-		// The Graph exposes private recovery and safety refs only when the user
-		// explicitly asks for them in its all-branches filter.
-		args = append(args, "--all")
-	} else {
-		// Match RecentCommits: internal recovery snapshots are not user history.
-		args = append(args, allUserHistoryArgs...)
-	}
-	if base != "" {
-		args = append(args, "^"+base)
-	}
+	// With a base and no branch, the commits are the checked-out branch's. The
+	// Graph exposes private recovery and safety refs only when the user asks
+	// for them in its all-branches filter; otherwise they are not user history.
+	args = append(args, scopeRevs...)
 	args = append(args, "--")
 	args = append(args, paths...)
 	if coAuthorArgs != nil {
@@ -838,25 +879,13 @@ func (s *gitSession) AuthorsForScope(ctx context.Context, filter CommitFilter) (
 		output, err = s.jjRead(ctx, "log", "--no-graph", "-r", "visible() & ~root()", "-T", `author.name() ++ "
 "`)
 	} else {
-		branch := strings.TrimSpace(filter.Branch)
-		base := strings.TrimSpace(filter.Base)
-		if strings.HasPrefix(branch, "-") || strings.HasPrefix(base, "-") {
-			return nil, fmt.Errorf("read commit authors: invalid revision")
+		walkFlags, scope, scopeErr := s.commitFilterScope(filter)
+		if scopeErr != nil {
+			return nil, fmt.Errorf("read commit authors: %w", scopeErr)
 		}
-		scope := slices.Clone(allUserHistoryArgs)
-		if branch != "" {
-			scope = []string{s.qualifyCommitFilterBranch(branch)}
-		} else if base != "" || filter.IncludeInternalRefs {
-			scope = []string{"HEAD"}
-			if filter.IncludeInternalRefs && base == "" {
-				scope = []string{"--all"}
-			}
-		}
-		args := append([]string{"git", "log"}, scope...)
-		if base != "" {
-			args = append(args, "^"+base)
-		}
-		if filter.NoMerges {
+		args := append([]string{"git", "log"}, walkFlags...)
+		args = append(args, scope...)
+		if filter.NoMerges && filter.Walk != WalkMerges {
 			args = append(args, "--no-merges")
 		}
 		args = append(args, "--format=%an%x0a%(trailers:key=Co-authored-by,valueonly=true)")

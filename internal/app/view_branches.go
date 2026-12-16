@@ -969,21 +969,12 @@ func (a *app) branchListView() {
 				ui.Text(tr("No branches")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		}, func() {
-			ui.DynamicOn(live(func() string {
+			filterBadgeRow(func() []string {
 				if a.branchListFilterApplied.active() {
-					return a.branchListFilterApplied.summary()
+					return a.branchListFilterApplied.parts()
 				}
-				return ""
-			}), func(summary string) {
-				if summary == "" {
-					return
-				}
-				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-					ui.Badge(summary)
-					ui.Spacer()
-					clearFilterButton("Clear every filter and show all branches", a.clearBranchListFilter)
-				})
-			})
+				return nil
+			}, func() { clearFilterButton("Clear every filter and show all branches", a.clearBranchListFilter) })
 			ui.Show(live(a.canMutateGitWorkspace), a.branchSelectionBar)
 			a.branchSearchField(func() {
 				a.syncBranchRow()
@@ -1459,22 +1450,18 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 					commitCountBadge(func() (int, bool) { return len(a.branchCommits), a.branchCommitsMore })
 				}
 			})
-			ui.DynamicOn(live(func() string {
-				if filtered() {
-					return commitFilterSummary(a.branchFilter)
-				}
-				return ""
-			}), func(summary string) {
-				if summary != "" {
-					ui.Badge(summary)
-				}
-			})
 			commitFilterButton("Search this branch's commits", filtered, func() { a.openCommitFilter(sectionBranches) })
 			ui.Show(live(filtered), func() {
 				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionBranches) })
 			})
 			paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list")
 		})
+		filterBadgeRow(func() []string {
+			if filtered() {
+				return commitFilterParts(a.branchFilter)
+			}
+			return nil
+		}, nil)
 		// Clear of the pane's divider, as the header above it is.
 		ui.Show(live(a.commitSelecting), func() {
 			ui.Row().Style(s.Padding(0, 6, 0, 0)).Children(a.commitSelectionBar)

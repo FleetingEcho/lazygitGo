@@ -400,6 +400,7 @@ func (a *app) changeRequestListPane() {
 			recordedField(input.Element).Label(tr("Search pull requests")).Style(s.Grow(1))
 			iconButton("Recent searches", "Show your recent searches", historyIcon, nil, a.openRequestSearches)
 		})
+		filterBadgeRow(func() []string { return cr.filters.parts() }, nil)
 		a.requestSearchBadges()
 		ui.DynamicOn(live(a.changeRequestListState), func(state requestListState) {
 			a.changeRequestListBody(state)

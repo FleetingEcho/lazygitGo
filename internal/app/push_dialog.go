@@ -43,6 +43,11 @@ type pushReviewState struct {
 	token      uint64
 	review     repository.PushReview
 	followTags bool
+	// pull makes the dialog a pull's: the remote's commits first, and the ways
+	// to bring them in where a push has its own buttons.
+	pull bool
+	// peopleOpen is the contributors list in the header.
+	peopleOpen bool
 	// quiet holds the dialog back while the first read runs: the branch showed
 	// nothing ahead, so a short answer is all there is likely to be.
 	quiet bool
@@ -509,9 +514,11 @@ func (a *app) pushTheReview(options repository.PushOptions, done string) {
 	}
 	review := p.review
 	a.closePushReview()
-	a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
-		return session.(repository.PushReviewSession).PushReviewed(ctx, review, options)
-	}, nil)
+	a.guardPush(review.Branch, options.Force, options.FollowTags, func() {
+		a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
+			return session.(repository.PushReviewSession).PushReviewed(ctx, review, options)
+		}, nil)
+	})
 }
 
 // pullThenPush rebases the outgoing commits onto the remote's and pushes. A
@@ -526,17 +533,25 @@ func (a *app) pullThenPush() {
 	if push {
 		done = tr("Pulled and pushed the branch")
 	}
+	name := p.review.Branch
 	a.closePushReview()
-	a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
-		branch := requireBranchRemoteSession(session)
-		if err := branch.PullWithStrategy(ctx, repository.PullRebase); err != nil || !push {
-			return err
-		}
-		if followTags {
-			return branch.(interface{ PushFollowTags(context.Context) error }).PushFollowTags(ctx)
-		}
-		return branch.Push(ctx)
-	}, nil)
+	pull := func() {
+		a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
+			branch := requireBranchRemoteSession(session)
+			if err := branch.PullWithStrategy(ctx, repository.PullRebase); err != nil || !push {
+				return err
+			}
+			if followTags {
+				return branch.(interface{ PushFollowTags(context.Context) error }).PushFollowTags(ctx)
+			}
+			return branch.Push(ctx)
+		}, nil)
+	}
+	if !push {
+		pull()
+		return
+	}
+	a.guardPush(name, false, followTags, pull)
 }
 
 // confirmReviewedForcePush names what a force push removes, then does it only
@@ -570,6 +585,9 @@ func (a *app) confirmReviewedForcePush() {
 
 // pushWarnings are what the reader should know before pushing.
 func (a *app) pushWarnings() []string {
+	if a.pushReview.pull {
+		return a.pullWarnings()
+	}
 	r := a.pushReview.review
 	var warnings []string
 	named := func(all []string) string {
@@ -642,12 +660,21 @@ func (a *app) pushDialogSize() s.Attr {
 	})
 }
 
-func (a *app) pushDialog() {
+func (a *app) pushDialog() { a.reviewDialog(false) }
+
+// pullDialog is the same dialog, opened by a pull.
+func (a *app) pullDialog() { a.reviewDialog(true) }
+
+func (a *app) reviewDialog(pull bool) {
 	shown := func() bool {
 		p := &a.pushReview
-		return a.confirm == nil && p.open && !(p.quiet && p.loading)
+		return a.confirm == nil && p.open && p.pull == pull && !(p.quiet && p.loading)
 	}
-	a.actionDialog(shown, 1240, "Push", a.closePushReview, func(panel, _ ui.Element) {
+	label, closeLabel := "Push", "Close push dialog"
+	if pull {
+		label, closeLabel = "Pull", "Close pull dialog"
+	}
+	a.actionDialog(shown, 1240, label, a.closePushReview, func(panel, _ ui.Element) {
 		panel.Style(a.pushDialogSize())
 		a.dialogHeaderActions(pushIcon, a.pushHeading, func() {
 			ui.DynamicOn(live(func() bool { return a.pushMaximized }), func(maximized bool) {
@@ -658,7 +685,7 @@ func (a *app) pushDialog() {
 				}
 				iconButton("Maximize dialog", "Give the dialog the whole window", fullscreenIcon, nil, toggle)
 			})
-		}, "Close push dialog", a.closePushReview)
+		}, closeLabel, a.closePushReview)
 		ui.DynamicOn(live(func() string { return strings.Join(a.pushWarnings(), "\n") }), func(all string) {
 			if all == "" {
 				return
@@ -679,24 +706,39 @@ func (a *app) pushDialog() {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Show(live(func() bool { return a.pushReview.loading }), func() {
 				ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-					ui.Spinner().Label(tr("Reading what will be pushed"))
-					ui.Text(tr("Reading what will be pushed")).Style(s.TextColor(s.Palette.TextMuted))
+					reading := tr("Reading what will be pushed")
+					if pull {
+						reading = tr("Checking the remote…")
+					}
+					ui.Spinner().Label(reading)
+					ui.Text(reading).Style(s.TextColor(s.Palette.TextMuted))
 				})
 			}, func() {
 				a.pushBody()
 			})
 		})
-		a.pushFooter()
+		if pull {
+			a.pullFooter()
+		} else {
+			a.pushFooter()
+		}
 	})
 }
 
 func (a *app) pushHeading() {
-	ui.Text(tr("Push")).Style(s.FontSize(17), s.FontWeight(s.Bold))
+	title := tr("Push")
+	if a.pushReview.pull {
+		title = tr("Pull")
+	}
+	ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold))
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
 		ui.Text(live(func() string {
 			r := a.pushReview.review
 			if r.Branch == "" {
 				return ""
+			}
+			if a.pushReview.pull {
+				return r.Remote + "/" + r.Target + "  →  " + r.Branch
 			}
 			return r.Branch + "  →  " + r.Remote + "/" + r.Target
 		})).Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Bold))
@@ -713,17 +755,30 @@ func (a *app) pushHeading() {
 			return ""
 		}, s.Palette.Success)
 		badge(func() string {
+			if a.pushReview.pull {
+				if n := a.pushReview.review.BehindTotal; n > 0 {
+					return trf("↓%d to pull", n)
+				}
+				return ""
+			}
 			if n := a.pushReview.review.Total; n > 0 {
 				return trf("↑%d to push", n)
 			}
 			return ""
 		}, s.Palette.Accent)
 		badge(func() string {
+			if a.pushReview.pull {
+				if n := a.pushReview.review.Total; n > 0 {
+					return trf("↑%d only here", n)
+				}
+				return ""
+			}
 			if n := a.pushReview.review.BehindTotal; n > 0 {
 				return trf("↓%d on remote", n)
 			}
 			return ""
 		}, s.Palette.Warning)
+		a.pushContributorsGroup()
 		ui.Show(live(func() bool { return a.pushReview.fetching }), func() {
 			ui.Text(tr("Checking the remote…")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
@@ -792,11 +847,21 @@ func (a *app) pushDetailPane() {
 func (a *app) pushCommitsPane() {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
 		paneTitle(historyIcon, "Commits")
-		ui.Badge(live(func() string { return strconv.Itoa(a.pushReview.review.Total) }))
+		ui.Badge(live(func() string {
+			if a.pushReview.pull {
+				return strconv.Itoa(a.pushReview.review.BehindTotal)
+			}
+			return strconv.Itoa(a.pushReview.review.Total)
+		}))
 		ui.Spacer().Style(s.Grow(1))
 		paneCollapseButton(&a.pushCommitsCollapsed, "Collapse commits")
 	})
-	ui.Show(live(func() bool { return a.pushReview.review.BehindTotal > 0 }), func() {
+	ui.Show(live(func() bool { return a.pushReview.pull && len(a.pushReview.review.Commits) > 0 }), func() {
+		// A pull lists what comes in first, then what only this branch has.
+		tabs := bindFunc(func() int { return 1 - a.pushReview.tab }, func(i int) { a.pushReview.tab = 1 - i })
+		recordedInput(ui.Tabs(tabs, tr("To pull"), tr("Only here")).Element).Label(tr("Commits shown"))
+	})
+	ui.Show(live(func() bool { return !a.pushReview.pull && a.pushReview.review.BehindTotal > 0 }), func() {
 		tabs := bindFunc(func() int { return a.pushReview.tab }, func(i int) { a.pushReview.tab = i })
 		recordedInput(ui.Tabs(tabs, tr("To push"), tr("Only on remote")).Element).Label(tr("Commits shown"))
 	})

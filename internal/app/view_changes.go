@@ -1145,12 +1145,17 @@ func (a *app) canCommit() bool {
 
 // changesFilter is the quick file search and the untracked files toggle.
 func (a *app) changesFilter() {
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-		field := ui.SearchField(bind(&a.fileSearch))
-		field.Placeholder(tr("Search files"))
-		a.sectionSearch[sectionChanges] = recordedField(field.Element).Label(tr("Search files")).Style(s.Grow(1), s.MinWidth(0))
-		a.searchNavigationButtons(live(func() bool { return strings.TrimSpace(a.fileSearch) != "" }))
-		a.changesFilterPopover()
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			field := ui.SearchField(bind(&a.fileSearch))
+			field.Placeholder(tr("Search files"))
+			a.sectionSearch[sectionChanges] = recordedField(field.Element).Label(tr("Search files")).Style(s.Grow(1), s.MinWidth(0))
+			a.searchNavigationButtons(live(func() bool { return strings.TrimSpace(a.fileSearch) != "" }))
+			a.changesFilterPopover()
+		})
+		filterBadgeRow(a.changesFilterParts, func() {
+			clearFilterButton("Clear every filter and show all files", a.clearChangesFileFilters)
+		})
 	})
 }
 

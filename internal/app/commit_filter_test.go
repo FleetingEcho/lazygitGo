@@ -475,50 +475,36 @@ func TestCommitHeaderClearsEveryFilter(t *testing.T) {
 	}
 }
 
-// The basic branch tab has one input; Compare with Base has both inputs and
-// their swap button, without repeating the filter's explanation.
-func TestHistoryFilterCompareWithBaseKeepsInputsInTheirTabs(t *testing.T) {
+// The branch card holds the branch and the base one over the other, with the
+// swap between them, and says in words what they ask for.
+func TestHistoryFilterBranchCardHoldsBothRefs(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
 	h.tester.Frame()
-	if !h.tester.HasText("Branch (to show)") || h.tester.HasText("Base (to leave out)") {
-		t.Fatalf("Show Branch does not have only its branch input: %q", h.texts())
-	}
-	left, leftFound := h.tester.AccessNamed("Show Branch")
-	right, rightFound := h.tester.AccessNamed("Compare with Base")
-	difference := left.Bounds.W - right.Bounds.W
-	if difference < 0 {
-		difference = -difference
-	}
-	if !leftFound || !rightFound || left.Bounds.W <= 0 || difference > 1 {
-		t.Fatalf("tab widths = %v and %v; found = %v, %v", left.Bounds.W, right.Bounds.W, leftFound, rightFound)
-	}
-	if err := h.tester.Click("Compare with Base"); err != nil {
-		t.Fatalf("open the comparison tab: %v", err)
-	}
-	h.tester.Frame()
-	for _, want := range []string{"Branch (to show)", "Base (to leave out)", "Swap the branch and the base"} {
+	for _, want := range []string{"Show", "Without", "Swap the branch and the base", "Hide merge commits"} {
 		if !h.tester.HasText(want) {
-			t.Fatalf("the comparison tab is missing %q: %q", want, h.texts())
+			t.Fatalf("the branch card is missing %q: %q", want, h.texts())
 		}
 	}
-	for _, removed := range []string{
-		"Only a branch's own commits",
-		"Show the exact commits of a branch that the base does not have.",
-	} {
-		if h.tester.HasText(removed) {
-			t.Fatalf("the comparison tab still says %q", removed)
-		}
+	if h.tester.HasText("Compare with Base") || h.tester.HasText("Show Branch") {
+		t.Fatalf("the tabs are still there: %q", h.texts())
 	}
-	if err := h.tester.Click("Show Branch"); err != nil {
-		t.Fatalf("return to the branch tab: %v", err)
+	if h.tester.HasText("Commits on feature that origin/main does not have") {
+		t.Fatal("the sentence showed before a base was named")
 	}
-	h.tester.Frame()
-	if h.tester.HasText("Base (to leave out)") {
-		t.Fatal("the base input remained on Show Branch")
+	h.app.historyFilter.draft.Branch = "feature"
+	h.app.historyFilter.draft.Base = "origin/main"
+	h.refresh()
+	if !h.tester.HasText("Commits on feature that origin/main does not have") {
+		t.Fatalf("the sentence is missing: %q", h.texts())
+	}
+	h.app.historyFilter.draft.Branch = ""
+	h.refresh()
+	if !h.tester.HasText("Commits of every branch that origin/main does not have") {
+		t.Fatalf("the all-branches sentence is missing: %q", h.texts())
 	}
 }
 
@@ -529,10 +515,6 @@ func TestHistoryFilterOwnCommitsSwapsArbitraryRefs(t *testing.T) {
 	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
-	}
-	h.tester.Frame()
-	if err := h.tester.Click("Compare with Base"); err != nil {
-		t.Fatalf("open the own-commits tab: %v", err)
 	}
 	h.tester.Frame()
 	// An empty base is not something to swap into the branch: the empty
@@ -566,39 +548,6 @@ func TestHistoryFilterOwnCommitsSwapsArbitraryRefs(t *testing.T) {
 	}
 }
 
-// Show Branch is not just a visual tab switch: applying it removes the base
-// and merge restrictions that Compare with Base had prepared.
-func TestHistoryFilterShowBranchClearsComparison(t *testing.T) {
-	h := menuTestApp(t)
-	h.openSection(t, sectionHistory)
-	if err := h.tester.Click("Filter commits"); err != nil {
-		t.Fatalf("open the commit filter: %v", err)
-	}
-	h.tester.Frame()
-	if err := h.tester.Click("Compare with Base"); err != nil {
-		t.Fatalf("open the comparison tab: %v", err)
-	}
-	h.tester.Frame()
-	h.app.historyFilter.draft.Base = "origin/main"
-	h.app.historyFilter.draft.NoMerges = true
-	h.refresh()
-	if err := h.tester.Click("Show Branch"); err != nil {
-		t.Fatalf("return to Show Branch: %v", err)
-	}
-	h.tester.Frame()
-	if draft := h.app.historyFilter.draft; draft.Base != "" || draft.NoMerges {
-		t.Fatalf("Show Branch still has comparison fields: %#v", draft)
-	}
-	if err := h.tester.Click("Search commits"); err != nil {
-		t.Fatalf("apply Show Branch: %v", err)
-	}
-	h.tester.Frame()
-	h.settle(t)
-	if applied := h.app.historyFilter.applied; applied.Base != "" || applied.NoMerges {
-		t.Fatalf("the applied filter still compares: %#v", applied)
-	}
-}
-
 // The History list's filter icon opens a modal that narrows the list through
 // Git. The list opens on the branch checked out, and the Graph keeps its own
 // filter while History is narrowed.
@@ -609,7 +558,7 @@ func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
 		t.Fatalf("open the commit filter: %v", err)
 	}
 	h.tester.Frame()
-	for _, want := range []string{"Filter commits", "Message or hash", "Author or co-author", "Show Branch", "Compare with Base", "Filter by branch"} {
+	for _, want := range []string{"Filter commits", "Message or hash", "Author or co-author", "Show", "Filter by branch"} {
 		if !slices.Contains(h.texts(), want) {
 			t.Fatalf("the filter modal is missing %q: %q", want, h.texts())
 		}
@@ -893,5 +842,43 @@ func TestCommitFilterDialogHeightDoesNotJump(t *testing.T) {
 	failed := height()
 	if loading != idle || failed != idle {
 		t.Fatalf("dialog height changes with the status line: idle=%v loading=%v failed=%v", idle, loading, failed)
+	}
+}
+
+// The card also offers the walk's modes, the symmetric difference and a raw
+// revision field; typing one greys the branch and the base, which it replaces.
+func TestHistoryFilterOffersWalkSymmetricAndRawRevisions(t *testing.T) {
+	h := menuTestApp(t)
+	h.openSection(t, sectionHistory)
+	if err := h.tester.Click("Filter commits"); err != nil {
+		t.Fatalf("open the commit filter: %v", err)
+	}
+	h.tester.Frame()
+	for _, want := range []string{"Walk", "All", "First parent", "Ancestry path", "Merges only", "Only on one side", "Advanced: raw git revisions"} {
+		if !h.tester.HasText(want) {
+			t.Fatalf("the filter is missing %q: %q", want, h.texts())
+		}
+	}
+	if h.tester.HasText("Raw git revisions") {
+		t.Fatal("the raw field showed before it was unfolded")
+	}
+	// The scroll area keeps the fold below the test window's fold; open it as
+	// its button does.
+	h.app.filterRawOpen = true
+	h.refresh()
+	if !h.tester.HasText("Anything git log accepts") {
+		t.Fatalf("the raw field did not unfold: %q", h.texts())
+	}
+	h.app.historyFilter.draft.Raw = "main..feature"
+	h.app.historyFilter.draft.Branch, h.app.historyFilter.draft.Base = "feature", "origin/main"
+	h.refresh()
+	if !h.tester.HasText("The raw revisions below decide which commits are read") {
+		t.Fatalf("no word that the raw revisions replace the refs: %q", h.texts())
+	}
+	if parts := commitFilterParts(repository.CommitFilter{Raw: "main..feature", Walk: repository.WalkMerges}); len(parts) != 2 || parts[0] != "main..feature" || parts[1] != "Merges only" {
+		t.Fatalf("badges = %q", parts)
+	}
+	if !commitFilterNarrows(repository.CommitFilter{Walk: repository.WalkFirstParent}) {
+		t.Fatal("a walk mode alone should count as a filter")
 	}
 }

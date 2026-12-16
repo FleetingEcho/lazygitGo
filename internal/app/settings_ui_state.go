@@ -32,6 +32,8 @@ type settingsUIState struct {
 	customCommandFormContexts []string
 	customCommandFormError    string
 
+	hookForm hookFormState
+
 	searchExcludedDirectoryDraft string
 	customAccent                 style.Color
 

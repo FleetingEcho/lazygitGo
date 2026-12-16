@@ -250,7 +250,7 @@ func (a *app) pickerFooterView() {
 			ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(11), s.SingleLine(true))
 		}).OnClick(handler(a.openKeybindings))
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End)).Children(func() {
-			hint := ui.Text("lazygitGo <path>").Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+			hint := ui.Text("lazygitgo <path>").Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 			a.terminalLaunchTooltip(hint)
 		})
 	})
@@ -320,7 +320,7 @@ func (a *app) terminalLaunchTooltip(anchor ui.Element) {
 					}
 				})
 				ui.Column().Style(s.Gap(5)).Children(func() {
-					for _, command := range []string{"lazygitGo .", "lazygitGo ~/work/project", "lazygitGo ssh://user@host/path"} {
+					for _, command := range []string{"lazygitgo .", "lazygitgo ~/work/project", "lazygitgo ssh://user@host/path"} {
 						ui.Box().Style(s.Padding(3, 8), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 							s.Background(s.Palette.Accent.Alpha(0.12)), s.BorderWidth(1),
 							s.BorderColor(s.Palette.Accent.Alpha(0.3))).Children(func() {

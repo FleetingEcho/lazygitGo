@@ -27,7 +27,7 @@ func TestShellStartsOnThePicker(t *testing.T) {
 	}
 	wanted := []string{"Home", "New tab", "Check for updates",
 		"Minimize window", "Maximize window", "Full screen", "Close window"}
-	wanted = append(wanted, "Open a workspace", "lazygitGo <path>")
+	wanted = append(wanted, "Open a workspace", "lazygitgo <path>")
 	for _, want := range wanted {
 		if _, found := tt.Find(want); !found {
 			t.Errorf("the window chrome lost %q: %v", want, tt.Texts())

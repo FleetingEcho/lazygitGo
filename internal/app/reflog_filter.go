@@ -133,16 +133,12 @@ func (f reflogFilter) matches(entry repository.Commit) bool {
 }
 
 // summary says what the filter narrows to, for the chip beside the list's title.
-func (f reflogFilter) summary() string {
+func (f reflogFilter) parts() []string {
 	var parts []string
-	var kinds []string
 	for _, kind := range reflogOperations {
 		if f.Kinds[kind] {
-			kinds = append(kinds, tr(kind))
+			parts = append(parts, tr(kind))
 		}
-	}
-	if len(kinds) > 0 {
-		parts = append(parts, strings.Join(kinds, ", "))
 	}
 	if f.Text != "" {
 		parts = append(parts, fmt.Sprintf("%q", f.Text))
@@ -156,11 +152,7 @@ func (f reflogFilter) summary() string {
 	if window := commitFilterTimeSummary(repository.CommitFilter{Since: f.Since, Until: f.Until}); window != "" {
 		parts = append(parts, window)
 	}
-	summary := strings.Join(parts, " · ")
-	if runes := []rune(summary); len(runes) > 40 {
-		return string(runes[:39]) + "…"
-	}
-	return summary
+	return parts
 }
 
 // reflogFilterCache remembers the rows one filter left, so an idle frame does

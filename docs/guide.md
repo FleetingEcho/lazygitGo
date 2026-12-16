@@ -8,7 +8,7 @@
 
 ## Open a repository from the terminal
 
-After setup, run `lazygitGo .` or `lazygitGo "path/to/repository"`.
+After setup, run `lazygitgo .` or `lazygitgo "path/to/repository"`.
 Relative paths use your current directory. Git must be on `PATH`. The command
 returns immediately. If lazygitGo is already running, it focuses that window and
 opens the path in a new tab, or selects its existing tab. A Git repository opens
@@ -19,24 +19,24 @@ running `git init`.
 
 Move `lazygitGo.app` to Applications and open it once. When `/usr/local/bin`
 exists and you can write to it (for example after installing Homebrew on an
-Intel Mac), the app links the `lazygitGo` command there on its own. Otherwise
+Intel Mac), the app links the `lazygitgo` command there on its own. Otherwise
 open the command palette and run **Install the lazygitGo terminal command**;
 macOS asks for an administrator password once. Then open a new terminal:
 
 ```sh
-command -v lazygitGo
-lazygitGo .
+command -v lazygitgo
+lazygitgo .
 ```
 
 To install it by hand instead:
 
 ```sh
 sudo mkdir -p /usr/local/bin
-sudo ln -sf /Applications/lazygitGo.app/Contents/Resources/lazygitGo /usr/local/bin/lazygitGo
+sudo ln -sf /Applications/lazygitGo.app/Contents/Resources/lazygitgo /usr/local/bin/lazygitgo
 ```
 
 The v1.0.2 DMG has no bundled launcher. From a source checkout, use
-`sudo install -m 755 resources/darwin/lazygitGo /usr/local/bin/lazygitGo` instead.
+`sudo install -m 755 resources/darwin/lazygitgo /usr/local/bin/lazygitgo` instead.
 For installation without administrator access, use `~/.local/bin` if it is on your `PATH`.
 
 The launcher returns immediately and opens the repository in the running app, or starts lazygitGo when it is not running.
@@ -44,7 +44,7 @@ It finds `lazygitGo.app` in
 `/Applications` or `~/Applications`. For another location:
 
 ```sh
-LAZYGITGO_APP="/path/to/lazygitGo.app" lazygitGo .
+LAZYGITGO_APP="/path/to/lazygitGo.app" lazygitgo .
 ```
 
 ### Windows
@@ -54,7 +54,7 @@ the default is `%LOCALAPPDATA%\Programs\lazygitGo`.
 Open a new terminal after installing:
 
 ```powershell
-lazygitGo .
+lazygitgo .
 lazygitGo "C:\Projects\Repository with spaces"
 ```
 

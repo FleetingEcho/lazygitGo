@@ -259,6 +259,7 @@ func (a *app) bodyView(topInset float32) {
 	a.cloneModal()
 	a.bisectFormModal()
 	a.pushDialog()
+	a.pullDialog()
 	a.exportPatchFormModal()
 	a.sshWorkspaceModal()
 	a.hostingAccessModal()
@@ -741,7 +742,14 @@ func (a *app) headerButtons() {
 	group(2, func() {
 		shown(a.canFetchAndTag, func() { remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch) })
 		shown(a.canSyncCurrentBranch, func() {
-			remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
+			// While the remote is asked, the button itself turns, in place of a
+			// dialog that might only close again.
+			ui.Show(liveBool(a.pullChecking), func() {
+				compactIconButton(navButtonBase()).Label(tr("Pull")).Tooltip(tr("Checking the remote…")).Disabled(true).
+					Children(func() { ui.Spinner().Label(tr("Checking the remote…")) })
+			}, func() {
+				remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
+			})
 			a.pushButton(action("push"))
 		})
 	})

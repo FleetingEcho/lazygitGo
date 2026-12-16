@@ -26,7 +26,7 @@ func fakeCLIBundle(t *testing.T) (bundle, launcher, command string) {
 	}
 	bundle = filepath.Join(root, "Apps", "Some Where", "lazygitGo.app")
 	exe := filepath.Join(bundle, "Contents", "MacOS", "lazygitGo")
-	launcher = filepath.Join(bundle, "Contents", "Resources", "lazygitGo")
+	launcher = filepath.Join(bundle, "Contents", "Resources", "lazygitgo")
 	for _, dir := range []string{filepath.Dir(exe), filepath.Dir(launcher), filepath.Join(root, "bin")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -36,7 +36,7 @@ func fakeCLIBundle(t *testing.T) (bundle, launcher, command string) {
 		t.Skip("the terminal command is a macOS link to a shell launcher")
 	}
 	_, source, _, _ := runtime.Caller(0)
-	script, err := os.ReadFile(filepath.Join(filepath.Dir(source), "..", "..", "resources", "darwin", "lazygitGo"))
+	script, err := os.ReadFile(filepath.Join(filepath.Dir(source), "..", "..", "resources", "darwin", "lazygitgo"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestStartupSkipsADiskImageBundle(t *testing.T) {
 	if _, err := os.Lstat(command); err == nil {
 		t.Fatal("linked the command into a disk image")
 	}
-	if !installedFromDiskImage("/private/var/folders/x/AppTranslocation/ABC/d/lazygitGo.app/Contents/Resources/lazygitGo") {
+	if !installedFromDiskImage("/private/var/folders/x/AppTranslocation/ABC/d/lazygitGo.app/Contents/Resources/lazygitgo") {
 		t.Fatal("a translocated bundle is not recognized")
 	}
 }
@@ -173,7 +173,7 @@ func TestMacOSLauncherFindsItsBundleThroughTheLink(t *testing.T) {
 // copy, such as a development build. Then the card shows it installed.
 func TestHomeTerminalCardInstallsTheCommand(t *testing.T) {
 	_, launcher, command := fakeCLIBundle(t)
-	other := filepath.Join(filepath.Dir(command), "Dev.app", "Contents", "Resources", "lazygitGo")
+	other := filepath.Join(filepath.Dir(command), "Dev.app", "Contents", "Resources", "lazygitgo")
 	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestHomeTerminalCardInstallsTheCommand(t *testing.T) {
 		}
 	}
 	frames()
-	hint, ok := tt.Find("lazygitGo <path>")
+	hint, ok := tt.Find("lazygitgo <path>")
 	if !ok {
 		t.Fatal("the Home page shows no terminal hint")
 	}

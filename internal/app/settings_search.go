@@ -33,6 +33,8 @@ func settingsPageTitle(page int) string {
 		return "Cache"
 	case settingsPageCommands:
 		return "Commands"
+	case settingsPageHooks:
+		return "Hooks"
 	case settingsPageSSHProfiles:
 		return "SSH profiles"
 	case settingsPageUpdates:
@@ -60,6 +62,8 @@ func settingsPageGlyph(page int) *ui.SVG {
 		return trashIcon
 	case settingsPageCommands:
 		return commandIcon
+	case settingsPageHooks:
+		return hookIcon
 	case settingsPageSSHProfiles:
 		return remotesIcon
 	case settingsPageUpdates:
@@ -161,6 +165,11 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageCommands, "Name", "Shown in the commands menu and the shortcut list"},
 	{settingsPageCommands, "Command", "Run with your shell in the repository root"},
 	{settingsPageCommands, "Shortcut", "Optional key binding for a custom command"},
+	{settingsPageHooks, "Run hooks", "Turn every hook off without losing them"},
+	{settingsPageHooks, "Add hook", "Choose a check to add"},
+	{settingsPageHooks, "Import hooks", "Add hooks from JSON that you paste"},
+	{settingsPageHooks, "Reset hooks", "Go back to the built-in hooks"},
+	{settingsPageHooks, "Test hooks", "Run the enabled hooks on the branch that is checked out"},
 
 	{settingsPageSSHProfiles, "SSH profiles", "Remote Git workspaces, without credentials in settings"},
 	{settingsPageSSHProfiles, "Profile name", "A label for this connection"},

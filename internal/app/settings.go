@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 
+	"github.com/FleetingEcho/lazygitGo/internal/hooks"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
@@ -166,6 +167,12 @@ type appSettings struct {
 	// CustomCommands are user-defined shell commands bound to keys, run in
 	// the repository root.
 	CustomCommands []customCommandSetting `json:"customCommands,omitempty"`
+	// Hooks are the app's own checks before a push. Nil means the built-in
+	// defaults; a list the user emptied stays empty. They never run for pushes
+	// made outside the app.
+	Hooks []hooks.Hook `json:"hooks"`
+	// HooksOff turns every hook off without losing them.
+	HooksOff bool `json:"hooksOff,omitempty"`
 	// Language is the code of the language the interface is drawn in, from
 	// languageChoices; English is the default.
 	Language string `json:"language"`
@@ -531,6 +538,7 @@ func normalizeSettings(s appSettings) appSettings {
 		s.AutoFetchInterval = defaultSettings().AutoFetchInterval
 	}
 	s.CustomCommands = normalizeCustomCommands(s.CustomCommands)
+	s.Hooks = hooks.Normalize(s.Hooks)
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
 	s.HomePanelOpacity = normalizeHomePanelOpacity(s.HomePanelOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)

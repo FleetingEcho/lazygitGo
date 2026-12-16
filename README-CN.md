@@ -104,7 +104,7 @@ Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历�
 
 **macOS 首次打开。** 应用目前还没有经过 Apple 公证，macOS 可能提示无法验证或已损坏，实际并没有损坏。把它拖进“应用程序”后，到 **系统设置 → 隐私与安全性** 点击 **仍要打开**，或在终端执行一次 `xattr -cr /Applications/lazygitGo.app`。自己编译的应用不会弹出提示，见[从源码构建](#从源码构建)。
 
-然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，或在首页点击 **克隆**。在终端里用 `lazygitGo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。可选安装 [ripgrep](https://github.com/BurntSushi/ripgrep) 加快内容搜索。
+然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，或在首页点击 **克隆**。在终端里用 `lazygitgo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。可选安装 [ripgrep](https://github.com/BurntSushi/ripgrep) 加快内容搜索。
 
 > **兼容性。** 验证结论只适用于日志中记录的 Git 和 SSH 版本。**Git 2.32 目前尚未验证。** 详见[版本与能力验证范围（英文）](docs/verification.md#version-and-capability-evidence)。
 

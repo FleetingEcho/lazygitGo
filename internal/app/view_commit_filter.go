@@ -112,7 +112,14 @@ func commitFilterNarrows(filter repository.CommitFilter) bool {
 		strings.TrimSpace(filter.Path) != "" ||
 		strings.TrimSpace(filter.Branch) != "" ||
 		!filter.Since.IsZero() || !filter.Until.IsZero() ||
-		filter.IncludeInternalRefs || filter.NoMerges || strings.TrimSpace(filter.Base) != ""
+		filter.IncludeInternalRefs || filter.NoMerges || commitFilterHasRevisions(filter)
+}
+
+// commitFilterHasRevisions says the filter names more than a branch: a base,
+// a way of walking, the symmetric difference or a revision expression.
+func commitFilterHasRevisions(filter repository.CommitFilter) bool {
+	return strings.TrimSpace(filter.Base) != "" || filter.Walk != repository.WalkAll ||
+		filter.Symmetric || strings.TrimSpace(filter.Raw) != ""
 }
 
 // normalizeCommitFilter trims the fields the user typed, so a field of spaces
@@ -128,7 +135,10 @@ func normalizeCommitFilter(filter repository.CommitFilter) repository.CommitFilt
 		Until:               commitFilterMinute(filter.Until),
 		Limit:               filter.Limit,
 		NoMerges:            filter.NoMerges,
-		Base:                strings.TrimSpace(filter.Base),
+		Base:                strings.Join(strings.Fields(filter.Base), " "),
+		Walk:                filter.Walk,
+		Symmetric:           filter.Symmetric && len(strings.Fields(filter.Base)) == 1 && strings.TrimSpace(filter.Raw) == "",
+		Raw:                 strings.Join(strings.Fields(filter.Raw), " "),
 		IncludeInternalRefs: filter.IncludeInternalRefs && branch == "",
 	}
 }
@@ -150,7 +160,8 @@ func commitFiltersEqual(left, right repository.CommitFilter) bool {
 	return left.Query == right.Query && left.Author == right.Author && left.Path == right.Path &&
 		left.Branch == right.Branch && left.IncludeInternalRefs == right.IncludeInternalRefs &&
 		left.Since.Equal(right.Since) && left.Until.Equal(right.Until) &&
-		left.NoMerges == right.NoMerges && left.Base == right.Base
+		left.NoMerges == right.NoMerges && left.Base == right.Base &&
+		left.Walk == right.Walk && left.Symmetric == right.Symmetric && left.Raw == right.Raw
 }
 
 // currentBranchName names the branch checked out as the filter names it: the
@@ -312,7 +323,7 @@ func (a *app) keepCommitFilterDefault(target int) {
 	// a filter the user shaped, which a checkout leaves as the user left it.
 	if query.applied.Query != "" || query.applied.Author != "" || query.applied.Path != "" ||
 		!query.applied.Since.IsZero() || !query.applied.Until.IsZero() ||
-		query.applied.NoMerges || query.applied.Base != "" {
+		query.applied.NoMerges || commitFilterHasRevisions(query.applied) {
 		query.defaulted = false
 		return
 	}
@@ -361,11 +372,6 @@ func (a *app) openCommitFilter(target int) {
 	} else {
 		query := a.commitQueryFor(target)
 		query.draft = query.applied
-		selectedTab := 0
-		if query.draft.NoMerges || strings.TrimSpace(query.draft.Base) != "" {
-			selectedTab = 1
-		}
-		a.ownCommitsTabSignal().Set(selectedTab)
 	}
 	a.loadCommitAuthors()
 }
@@ -400,7 +406,7 @@ func (a *app) applyCommitFilter() {
 	// which then keeps following the checkout as a default does.
 	query.defaulted = normalized.Query == "" &&
 		normalized.Author == "" && normalized.Path == "" && normalized.Since.IsZero() && normalized.Until.IsZero() &&
-		!normalized.NoMerges && normalized.Base == "" &&
+		!normalized.NoMerges && !commitFilterHasRevisions(normalized) &&
 		!normalized.IncludeInternalRefs && (normalized.Branch == a.followedRef() || normalized.Branch == "HEAD")
 	a.filterOpen = false
 	query.pending = false
@@ -802,7 +808,7 @@ func (a *app) commitFilterModal() {
 		a.registerTerminalModalShortcuts(back)
 		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeCommitFilter))
 		back.Children(func() {
-			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title)).Style(s.Width(560), s.MaxWidth(s.Percent(92)),
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title)).Style(s.Width(620), s.MaxWidth(s.Percent(92)),
 				s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(16), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
 			panel.OnPressOutside(handler(a.closeCommitFilter))
@@ -823,7 +829,11 @@ func (a *app) commitFilterModal() {
 				})
 				ui.Divider()
 				ui.Show(live(func() bool { return a.savedFilters.open }), a.savedFilterPanel, func() {
-					a.commitFilterBody(draft)
+					// The fields scroll when the window is shorter than they are;
+					// the title above and the buttons below stay in view.
+					ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0)).Children(func() {
+						a.commitFilterBody(draft)
+					})
 					ui.Divider()
 					a.commitFilterFooter()
 				})
@@ -1045,6 +1055,12 @@ func (a *app) branchFilterActive() bool {
 // commitFilterSummary says what a filter narrows to, in the user's words,
 // for the chip beside the list's title.
 func commitFilterSummary(filter repository.CommitFilter) string {
+	return strings.Join(commitFilterParts(filter), " · ")
+}
+
+// commitFilterParts names each thing a filter asks for, one text for each, for
+// the badges under the list's title. None is cut short.
+func commitFilterParts(filter repository.CommitFilter) []string {
 	var parts []string
 	if filter.Query != "" {
 		parts = append(parts, fmt.Sprintf("%q", filter.Query))
@@ -1061,8 +1077,24 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 	if filter.IncludeInternalRefs {
 		parts = append(parts, tr("Internal recovery refs"))
 	}
-	if filter.Base != "" {
-		parts = append(parts, "^"+filter.Base)
+	if filter.Raw != "" {
+		parts = append(parts, filter.Raw)
+	} else {
+		for _, base := range strings.Fields(filter.Base) {
+			if filter.Symmetric {
+				parts = append(parts, "..."+base)
+			} else {
+				parts = append(parts, "^"+base)
+			}
+		}
+	}
+	switch filter.Walk {
+	case repository.WalkFirstParent:
+		parts = append(parts, tr("First parent only"))
+	case repository.WalkAncestryPath:
+		parts = append(parts, tr("Ancestry path"))
+	case repository.WalkMerges:
+		parts = append(parts, tr("Merges only"))
 	}
 	if filter.NoMerges {
 		parts = append(parts, tr("No merges"))
@@ -1070,12 +1102,7 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 	if window := commitFilterTimeSummary(filter); window != "" {
 		parts = append(parts, window)
 	}
-	summary := strings.Join(parts, " · ")
-	runes := []rune(summary)
-	if len(runes) > 40 {
-		return string(runes[:39]) + "…"
-	}
-	return summary
+	return parts
 }
 
 // filterBranchChoiceLabel shows a detached HEAD choice as Git does, with the

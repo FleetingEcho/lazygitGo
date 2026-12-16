@@ -34,7 +34,7 @@
       "pkexec | policykit-1"
     ],
     "webview": false,
-    "command": "lazygitGo",
+    "command": "lazygitgo",
     "formats": [
       "deb"
     ]

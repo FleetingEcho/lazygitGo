@@ -348,11 +348,19 @@ func (a *app) historyChangesScope() {
 		button.Style(themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
 			trackUI()
 			if active() {
-				return s.Background(s.Palette.Accent.Alpha(0.18))
+				return s.Of(s.Background(s.Palette.Accent), s.Hover(s.Background(s.Palette.AccentHover)))
 			}
 			return s.Of(s.Background(s.Palette.Surface), s.Hover(s.Background(s.Palette.SurfaceHover)))
 		}))
-		button.Children(func() { ui.Icon(filterIcon).Style(s.FontSize(16)) })
+		button.Children(func() {
+			ui.Icon(filterIcon).Style(s.FontSize(16), s.Dynamic(func() s.Attr {
+				trackUI()
+				if active() {
+					return s.TextColor(s.Palette.AccentText)
+				}
+				return s.Attr{}
+			}))
+		})
 		button.OnClick(handler(func() {
 			search.filterDraft = search.draft
 			search.showFilters = true

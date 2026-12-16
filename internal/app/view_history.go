@@ -672,7 +672,7 @@ func (a *app) historyListHeader() {
 			return 0
 		}
 		header.Children(func() {
-			paneTitle(historyIcon, "Commits")
+			a.commitModeButton()
 			type status struct{ filtered, loading, failed, room bool }
 			ui.DynamicOn(live(func() status {
 				return status{filtered(), a.historyFilter.loading, a.historyFilter.err != "",
@@ -688,7 +688,6 @@ func (a *app) historyListHeader() {
 				}
 			})
 			ui.Spacer().Style(s.Grow(1))
-			a.commitModeButton()
 			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }), a.commitRefreshButton)
 			ui.Show(live(func() bool { return roomy() && a.canMutateGitWorkspace() }), func() {
 				commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
@@ -705,16 +704,12 @@ func (a *app) historyListHeader() {
 			})
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionHistory], "Collapse list pane")
 		})
-		ui.DynamicOn(live(func() string {
+		filterBadgeRow(func() []string {
 			if filtered() {
-				return commitFilterSummary(a.historyFilter.applied)
+				return commitFilterParts(a.historyFilter.applied)
 			}
-			return ""
-		}), func(summary string) {
-			if summary != "" {
-				ui.Row().Children(func() { ui.Badge(summary) })
-			}
-		})
+			return nil
+		}, nil)
 		// Clearing the filter drops the default of the checked-out branch:
 		// the list is every branch's commits, and the page says so.
 		ui.Show(live(func() bool {

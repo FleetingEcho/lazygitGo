@@ -91,7 +91,7 @@ func TestHomeRecentPanelFillsRemainingSpaceWithAnyResultCount(t *testing.T) {
 
 			// The list's footer reports how many cards it shows.
 			footer, ok := tt.Find("2 folders")
-			pageFooter, pageOK := tt.Find("lazygitGo <path>")
+			pageFooter, pageOK := tt.Find("lazygitgo <path>")
 			if !ok || !pageOK || pageFooter.Y-footer.Y > 80 || pageFooter.Y-footer.Y < 30 {
 				t.Fatalf("list footer should be near the bottom of the page: list=%+v page=%+v", footer, pageFooter)
 			}

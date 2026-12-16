@@ -4,6 +4,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"slices"
 )
 
 // graphView is the Graph section: every branch's history drawn as lanes,
@@ -27,7 +28,7 @@ func (a *app) graphView() {
 			a.graphListPane()
 			return
 		}
-		a.collapsibleContentPaneSplitPercent(&a.graphListPercent, &a.workspacePaneCollapsed[sectionGraph],
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionGraph],
 			"Expand list pane", a.graphListPane, a.commitDetailPane)
 	})
 }
@@ -79,7 +80,9 @@ func (a *app) graphListHeader() {
 			return width
 		}
 		header.Children(func() {
-			paneTitle(graphIcon, "Graph")
+			// The mode switch leads both headers, so it stays under the pointer
+			// while the buttons after the title come and go.
+			a.commitModeButton()
 			type status struct{ filtered, loading, failed, some, room bool }
 			ui.DynamicOn(live(func() status {
 				return status{filtered(), a.graphFilter.loading, a.graphFilter.err != "", len(a.visibleCommits()) > 0,
@@ -96,7 +99,6 @@ func (a *app) graphListHeader() {
 				}
 			})
 			ui.Spacer().Style(s.Grow(1))
-			a.commitModeButton()
 			fits := func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }
 			ui.Show(live(fits), a.commitRefreshButton)
 			ui.Show(live(func() bool { return fits() || a.graphTracing() }), a.graphHighlightButton)
@@ -136,7 +138,7 @@ func (a *app) graphListHeader() {
 				state.ref = ref
 			}
 			if userFiltered() {
-				state.summary = commitFilterSummary(a.graphFilter.applied)
+				state.summary = joinFilterBadges(commitFilterParts(a.graphFilter.applied))
 			}
 			for _, ref := range a.graphTraceBranches() {
 				state.traced += ref.Name + "\n"
@@ -153,13 +155,12 @@ func (a *app) graphListHeader() {
 					// Following the checkout: say which ref the graph is reading.
 					ui.Badge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
 				}
-				if state.summary != "" {
-					ui.Badge(state.summary)
-				}
 				if state.traced != "" {
 					a.graphBranchTags()
 				}
 			})
+			// The filter's own badges have a line of their own.
+			filterBadgesOf(state.summary, nil)
 		})
 	})
 }
@@ -386,28 +387,39 @@ func (a *app) graphRowStyleButton() {
 	})
 }
 
-// commitModeButton switches the commit page between the lane Graph and the
-// plain History list. It lights while the Graph is on, and both modes carry it
-// in the same place.
+// commitModeButton is the title of the commit pages and the switch between
+// them: Commits and Graph side by side in one frame, the open one lit. Both
+// modes carry it in the same place, so the other half is always where the
+// pointer was.
 func (a *app) commitModeButton() {
 	graph := func() bool { return a.workspaceTab == sectionGraph }
-	button := navButton("").Label(tr("Show graph")).Checked(liveBool(graph))
-	button.Tooltip(live(func() string {
-		if graph() {
-			return tr("Graph on: click for the plain history list")
-		}
-		return tr("Show the commit graph with branch lanes")
-	}))
-	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
-		if graph() {
-			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
-				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
-		}
-		return s.Hover(s.Background(t.SurfaceHover))
-	}))
-	button.OnClick(handler(a.toggleCommitMode))
-	button.Children(func() {
-		ui.Icon(graphIcon).Style(s.FontSize(13))
+	segment := func(icon *ui.SVG, name, label string, lit func() bool, tip string) {
+		button := navButton("").Label(tr(label)).Checked(liveBool(lit)).Tooltip(tip)
+		button.Style(s.Padding(3, 8), s.Gap(6), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
+			if lit() {
+				return s.Of(s.Background(t.Accent), s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
+			}
+			return s.Of(s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+		}))
+		button.OnClick(handler(func() {
+			if !lit() {
+				a.toggleCommitMode()
+			}
+		}))
+		// The open half names itself; the other is its icon alone, so the pair
+		// stays as narrow as a title and a button were.
+		button.Children(func() {
+			ui.Icon(icon).Style(s.FontSize(14))
+			ui.Show(liveBool(lit), func() {
+				ui.Text(tr(name)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			})
+		})
+	}
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), s.NoShrink(true),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+		segment(graphIcon, "Graph", "Show graph", graph, tr("Show the commit graph with branch lanes"))
+		segment(historyIcon, "Commits", "Show commits", func() bool { return !graph() }, tr("Show the plain commit list"))
 	})
 }
 
@@ -432,9 +444,64 @@ func (a *app) toggleCommitMode() {
 	if commitFiltersEqual(target.applied, filter) && !target.defaulted {
 		return
 	}
+	if a.reuseCommitResults(from, to, filter) {
+		return
+	}
 	a.filterTarget = to
 	target.draft = filter
 	a.applyCommitFilter()
+}
+
+// reuseCommitResults shows the other mode the commits the filter already found,
+// so switching between History and Graph never searches again. It declines, and
+// the other mode reads for itself, when the matches cannot stand in: the search
+// is still running or failed, it reaches into the internal recovery refs that
+// only the Graph reads, or the Graph would get them in an order its lanes
+// cannot be drawn from.
+func (a *app) reuseCommitResults(from, to int, filter repository.CommitFilter) bool {
+	source := a.commitQueryFor(from)
+	if source.loading || source.err != "" || source.matches == nil || !source.narrows() || filter.IncludeInternalRefs {
+		return false
+	}
+	if to == sectionGraph && !childrenBeforeParents(source.matches) {
+		return false
+	}
+	target := a.commitQueryFor(to)
+	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
+	target.stop()
+	// A read still running for this mode is not wanted any more.
+	target.token++
+	target.applied = normalizeCommitFilter(filter)
+	target.draft = target.applied
+	target.defaulted, target.pending = false, false
+	target.all = to == sectionGraph && target.applied.Branch == ""
+	target.err = ""
+	target.loading = false
+	limit := source.limit
+	if limit <= 0 {
+		limit = repository.SnapshotCommitLimit
+	}
+	target.limit = limit
+	a.publishCommitFilter(to, selectedHash, limit, false, slices.Clone(source.matches), nil)
+	target.more = source.more
+	return true
+}
+
+// childrenBeforeParents reports whether no commit is listed after one of its
+// parents that the list holds, the order a graph's lanes are laid out in.
+func childrenBeforeParents(commits []repository.Commit) bool {
+	position := make(map[string]int, len(commits))
+	for i, commit := range commits {
+		position[commit.Hash] = i
+	}
+	for i, commit := range commits {
+		for _, parent := range commit.Parents {
+			if at, ok := position[parent]; ok && at < i {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // selectGraphHead chooses the commit HEAD is on and scrolls to it, once for each
