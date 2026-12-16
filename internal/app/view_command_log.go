@@ -330,6 +330,10 @@ func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
 				ui.Text(entry.At.Local().Format("15:04")).Style(s.TextColor(s.Palette.TextMuted), smallText(1)).
 					Tooltip(absolute).Label(absolute)
 			}
+			flatIconButton("Copy command and output", "Copy the command and its output", copyIcon, 14, 4, nil, func() {
+				currentServices().WriteClipboard(commandLogEntryFullText(entry))
+				a.notify("", "Copied", "The command and its output are on the clipboard.")
+			})
 			a.commandLogEntryMenu(entry)
 		})
 		ui.Row().Style(s.Padding(0, 26), s.Width(s.Fill)).Children(func() {
@@ -352,6 +356,20 @@ func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
 			})
 		}
 	})
+}
+
+// commandLogEntryFullText is everything a record shows, for a bug report: the
+// command, how it ended, and all of its output.
+func commandLogEntryFullText(entry repository.CommandEntry) string {
+	status, _, _ := commandLogEntryStatusStyle(entry)
+	text := commandLogEntryText(entry) + "\n" + status
+	if !entry.At.IsZero() {
+		text += " · " + entry.At.Local().Format(commandLogTimestampLayout)
+	}
+	if output := strings.TrimRight(entry.Output, "\n"); output != "" {
+		text += "\n\n" + output
+	}
+	return text
 }
 
 func (a *app) commandLogOutputExpanded(entry repository.CommandEntry) bool {

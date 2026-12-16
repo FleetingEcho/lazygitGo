@@ -105,7 +105,7 @@ func (a *app) hunkModeButton() {
 		if active() {
 			return s.Palette.Accent
 		}
-		return s.Palette.TextMuted
+		return s.Palette.Text
 	})
 	button.Children(func() {
 		ui.Icon(hunkModeIcon).Style(s.FontSize(15), color)
@@ -126,7 +126,7 @@ func (a *app) changedFileNavigationControls() {
 	window := ui.Current()
 	ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(2)).Children(func() {
 		ui.Show(func() bool { return window.Size().Get().Width >= 1000 }, func() {
-			ui.Text(tr("File")).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.Margin(0, 4, 0, 0))
+			ui.Text(tr("File")).Style(s.TextColor(s.Palette.Text), smallText(2), s.Margin(0, 4, 0, 0))
 		})
 		flatIconButton("Previous changed file", "Go to the previous changed file (Alt+K)", chevronUpIcon, 14, 4, nil,
 			func() { a.changedFileNavigation(-1) })
@@ -364,7 +364,7 @@ func (a *app) hunkActionControls() {
 			return presentation{status, reason, a.hunkNavigationDisabledReason(-1), a.hunkNavigationDisabledReason(1),
 				compact, window.Size().Get().Width < 1000}
 		}), func(view presentation) {
-			textStyle := s.Of(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true))
+			textStyle := s.Of(s.TextColor(s.Palette.Text), smallText(2), s.SingleLine(true))
 			if view.reason != "" {
 				ui.Text(tr(view.reason)).Style(textStyle, s.Width(0), s.Grow(1)).Tooltip(tr(view.reason))
 			} else {
@@ -386,7 +386,7 @@ func (a *app) hunkActionControls() {
 					run: func() { a.offerJJHunk(repository.JJHunkSplit) },
 				}, actionControl{
 					label: "Discard hunk", shortcut: a.keyText("diff/Discard the current working-tree diff hunk after confirmation", "d"),
-					description: "Discard the current hunk after confirmation", icon: revertIcon,
+					description: "Discard the current hunk after confirmation", icon: trashIcon,
 					disabled: disabled, disabledReason: view.reason, run: a.confirmDiscardCurrentHunk,
 				})
 			} else if view.status.staged {
@@ -401,7 +401,7 @@ func (a *app) hunkActionControls() {
 				}, actionControl{
 					label: "Discard hunk", shortcut: a.keyText("diff/Discard the current working-tree diff hunk after confirmation", "d"),
 					description: "Discard the current hunk after confirmation; keep the index untouched",
-					icon:        revertIcon, disabled: disabled, disabledReason: view.reason, run: a.confirmDiscardCurrentHunk,
+					icon:        trashIcon, disabled: disabled, disabledReason: view.reason, run: a.confirmDiscardCurrentHunk,
 				})
 			}
 			actions = append(actions, actionControl{
