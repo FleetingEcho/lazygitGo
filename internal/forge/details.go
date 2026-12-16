@@ -20,6 +20,11 @@ type Detail struct {
 	BaseSHA     string
 	StartSHA    string
 	HeadSHA     string
+	// ChangeID is the provider's durable review identity when there is one.
+	ChangeID string
+	PatchSet int
+	// Votes are named review scores, not CI checks or inferred approvals.
+	Votes       []LabelVote
 	Files       []ChangedFile
 	Commits     []ReviewCommit
 	Discussions []Discussion
@@ -84,6 +89,14 @@ type ChangedFile struct {
 	Deletions    int
 	Patch        string
 	Truncated    bool
+}
+
+// LabelVote is a person's score on one provider-defined review label.
+// Score carries the provider's formatted value, including a positive sign.
+type LabelVote struct {
+	Label  string
+	Score  string
+	Person Person
 }
 
 type ReviewCommit struct {
@@ -154,6 +167,8 @@ func (c *cliClient) Get(ctx context.Context, request ChangeRequest) (Detail, err
 		return c.getBitbucketServer(ctx, request.Number)
 	case giteaTool:
 		return c.getGitea(ctx, request.Number)
+	case gerritTool:
+		return c.getGerrit(ctx, request)
 	case "gh":
 		return c.getGitHub(ctx, request.Number)
 	case "glab":

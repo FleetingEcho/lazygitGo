@@ -26,6 +26,8 @@ const (
 	// PullRequestGitea covers Gitea and Forgejo, which share one REST API.
 	// Like Bitbucket, the app's built-in client talks to it.
 	PullRequestGitea PullRequestProvider = "gitea"
+	// PullRequestGerrit uses the app's read-only Gerrit REST client.
+	PullRequestGerrit PullRequestProvider = "gerrit"
 )
 
 // ErrPullRequestSetup requires installing or authenticating a hosting CLI.
@@ -134,6 +136,8 @@ func CheckHostingAccess(ctx context.Context, provider PullRequestProvider, env [
 		return checkBitbucketAccess(ctx, env)
 	case PullRequestGitea:
 		return checkGiteaAccess(ctx, env)
+	case PullRequestGerrit:
+		return checkGerritAccess(ctx, env)
 	}
 	tool := pullRequestTool(provider)
 	if tool == "" {
@@ -293,6 +297,8 @@ func pullRequestTool(provider PullRequestProvider) string {
 		return BitbucketCloudTool
 	case PullRequestGitea:
 		return GiteaTool
+	case PullRequestGerrit:
+		return GerritTool
 	}
 	return ""
 }
@@ -310,7 +316,7 @@ func (s *gitSession) PullRequestTool(ctx context.Context) (string, error) {
 	if tool := pullRequestTool(provider); tool != "" {
 		return tool, nil
 	}
-	return "", errors.New("pull request actions support GitHub (gh), GitLab (glab), Bitbucket and Gitea repositories; configure one of those remotes")
+	return "", errors.New("pull request actions support GitHub (gh), GitLab (glab), Bitbucket, Gitea and Gerrit repositories; configure one of those remotes")
 }
 
 // runHosting executes gh, glab or a built-in client in the repository without prefixing it with
@@ -357,6 +363,13 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 			secrets = append(secrets, target.token)
 		}
 		output, err = runGitea(ctx, target, arguments)
+	} else if program == GerritTool {
+		// Gerrit's HTTP credentials belong to this app, not the SSH host.
+		target := s.gerritTarget()
+		if target.token != "" {
+			secrets = append(secrets, target.token)
+		}
+		output, err = runGerrit(ctx, target, arguments)
 	} else if s.sshClient != nil {
 		var stdout, stderr bytes.Buffer
 		_, err = s.sshClient.RunStreaming(ctx, sshworkspace.ExecOptions{
@@ -421,7 +434,11 @@ func (s *gitSession) CheckPullRequestReady(ctx context.Context) error {
 	}
 	if isBuiltInHostingTool(tool) {
 		// Reading the repository proves both the address and the access.
-		_, err = s.runHosting(ctx, tool, []string{"api", "{repository}"})
+		endpoint := "{repository}"
+		if tool == GerritTool {
+			endpoint = "projects/{project}"
+		}
+		_, err = s.runHosting(ctx, tool, []string{"api", endpoint})
 		return err
 	}
 	_, err = s.runHosting(ctx, tool, []string{"auth", "status"})
@@ -456,6 +473,9 @@ func (s *gitSession) OpenPullRequest(ctx context.Context, branch string) (string
 	}
 	if tool == GiteaTool {
 		return s.openGiteaPullRequest(ctx, branch)
+	}
+	if tool == GerritTool {
+		return s.openGerritPullRequest(ctx)
 	}
 	var arguments []string
 	switch tool {

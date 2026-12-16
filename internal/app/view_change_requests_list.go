@@ -200,6 +200,12 @@ func (a *app) requestRemoteProject(remote repository.Remote, account hostingAcco
 func (a *app) changeRequestProjectLabel() string {
 	project := ""
 	for _, item := range a.changeRequests.items {
+		if item.Provider == forge.Gerrit {
+			if root, gerritProject, ok := gerritRequestParts(item.URL); ok {
+				project = root + "/admin/repos/" + url.PathEscape(gerritProject)
+				break
+			}
+		}
 		project, _ = bitbucketRequestBase(item.URL)
 		if project == "" && item.Provider == forge.Gitea {
 			project, _ = giteaRequestBase(item.URL)
@@ -730,16 +736,31 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 		for _, label := range item.Labels {
 			a.requestLabel(label)
 		}
+		if item.Provider == forge.Gerrit {
+			if detail := a.changeRequests.detail; detail != nil {
+				if detail.PatchSet > 0 {
+					pill(trf("Patch set %d", detail.PatchSet), s.Palette.TextMuted, nil)
+				}
+				if detail.ChangeID != "" {
+					ui.Text(detail.ChangeID).Selectable().Style(muted, smallText(1)).Tooltip(tr("Gerrit Change-Id"))
+				}
+			}
+		}
 	})
 	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		if item.Author != "" {
 			a.personAvatar(item.Author, item.AuthorAvatar, 22)
 			ui.Text(item.Author).Style(s.FontWeight(s.Bold))
 		}
-		ui.Text(tr("requested to merge")).Style(muted)
-		a.branchChip(item, item.SourceBranch, true)
-		ui.Text(tr("into")).Style(muted)
-		a.branchChip(item, item.TargetBranch, false)
+		if item.Provider == forge.Gerrit {
+			ui.Text(tr("proposed this change on branch")).Style(muted)
+			a.branchChip(item, item.TargetBranch, false)
+		} else {
+			ui.Text(tr("requested to merge")).Style(muted)
+			a.branchChip(item, item.SourceBranch, true)
+			ui.Text(tr("into")).Style(muted)
+			a.branchChip(item, item.TargetBranch, false)
+		}
 		if age := relativeTime(item.UpdatedAt); age != "" {
 			ui.Text(live(func() string { return relativeTime(item.UpdatedAt) })).Style(muted).Tooltip(requestTime(item.UpdatedAt))
 		}

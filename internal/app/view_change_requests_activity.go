@@ -193,7 +193,7 @@ func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, las
 						ui.Text(age).Style(muted).Tooltip(requestTime(d.CreatedAt))
 					}
 					if d.State != "" {
-						pill(d.State, decisionColor(d.State), nil)
+						pill(tr(d.State), decisionColor(d.State), nil)
 					}
 				})
 				if d.Resolved {

@@ -21,7 +21,8 @@ const (
 	GitLab    Provider = "gitlab"
 	Bitbucket Provider = "bitbucket"
 	// Gitea covers Gitea and Forgejo, which share one API.
-	Gitea Provider = "gitea"
+	Gitea  Provider = "gitea"
+	Gerrit Provider = "gerrit"
 )
 
 type State string
@@ -35,11 +36,13 @@ const (
 // ChangeRequest is the provider-neutral summary needed by the workspace page.
 // Number is scoped to the repository, just like a GitHub PR number or GitLab IID.
 type ChangeRequest struct {
-	Provider     Provider
-	Number       int
-	Title        string
-	State        State
-	Draft        bool
+	Provider Provider
+	Number   int
+	Title    string
+	State    State
+	Draft    bool
+	// PatchSet is the current review revision number when the provider has one.
+	PatchSet     int
 	URL          string
 	Author       string
 	AuthorAvatar string
@@ -120,6 +123,9 @@ func (c *cliClient) Search(ctx context.Context, query Query, limit int) ([]Chang
 	}
 	if tool == giteaTool {
 		return c.searchGitea(ctx, query, filter, limit)
+	}
+	if tool == gerritTool {
+		return c.searchGerrit(ctx, query, limit)
 	}
 	page := max(query.Page, 1)
 	var args []string

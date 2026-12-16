@@ -325,7 +325,7 @@ func (a *app) hostingProviderSelect() {
 	recordedInput(selects.Trigger)
 	selects.Popup(func(panel ui.Element) {
 		panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
-		for _, name := range []string{"GitLab", "GitHub", "Bitbucket", "Gitea"} {
+		for _, name := range []string{"GitLab", "GitHub", "Bitbucket", "Gitea", "Gerrit"} {
 			item := selects.Item(name).Label(name)
 			item.Style(s.Padding(7, 10), s.Gap(8), s.Align(s.Center), s.Hover(s.Background(s.Palette.SurfaceHover)),
 				s.Focused(s.Background(s.Palette.SurfaceHover)))
@@ -344,7 +344,7 @@ func (a *app) hostingAccessForm() {
 		return recordedField(input.Element).Label(tr(label)).Style(s.Grow(1))
 	}
 	fixed := func(placeholder string) func() string { return func() string { return tr(placeholder) } }
-	hostingSettingRow("Provider", "Choose the GitHub, GitLab, Bitbucket or Gitea server type", a.hostingProviderSelect)
+	hostingSettingRow("Provider", "Choose the GitHub, GitLab, Bitbucket, Gitea or Gerrit server type", a.hostingProviderSelect)
 	hostingSettingRow("Configuration name", "A unique, memorable name for this saved account and token", func() {
 		field("Configuration name", &state.name, func() string {
 			return defaultHostingProfileName(hostingAccount{Provider: state.provider, URL: state.url})
@@ -362,8 +362,17 @@ func (a *app) hostingAccessForm() {
 			serverHint, serverPlaceholder = "Your Gitea or Forgejo address, such as https://codeberg.org", "https://gitea.example.com"
 			projectHint, projectPlaceholder = "Optional: enter owner/repository, or leave empty to use each repository's remote", "owner/repository"
 		}
+		if state.provider == hostingProviderGerrit {
+			serverHint, serverPlaceholder = "Your Gerrit web address; keep a context path such as /gerrit", "https://review.example.com/gerrit"
+			projectHint, projectPlaceholder = "Optional: enter the full Gerrit project path, or leave empty to use each repository's remote", "platform/project"
+		}
 		hostingSettingRow("Server address", serverHint, func() { field("Server address", &state.url, fixed(serverPlaceholder)) })
 		hostingSettingRow("Project", projectHint, func() { field("Project path", &state.project, fixed(projectPlaceholder)) })
+	})
+	ui.Show(live(func() bool { return state.provider == hostingProviderGerrit }), func() {
+		hostingSettingRow("Username", "Gerrit account for HTTP authentication; leave it and the token empty for anonymous reads", func() {
+			field("Username", &state.username, fixed("alice"))
+		})
 	})
 	hostingSettingRow("Remote host", "Optional: use this when the Git remote has another host name, such as git.example.com", func() {
 		field("Git remote host", &state.alias, fixed("git.example.com"))
@@ -395,6 +404,9 @@ func (a *app) hostingAccessForm() {
 		}
 		if state.provider == hostingProviderGitea {
 			hint = "Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes"
+		}
+		if state.provider == hostingProviderGerrit {
+			hint = "Optional: use a Gerrit access token or legacy HTTP password from your account settings. Anonymous public reads need neither a username nor a token"
 		}
 		if state.hasToken {
 			hint = "A token is saved. It is hidden until you press the eye"
