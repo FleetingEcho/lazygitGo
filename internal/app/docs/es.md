@@ -373,6 +373,61 @@ La primera página de la barra lateral responde a «¿qué hay que hacer?»: ele
 
 **Resumen** en Inicio muestra los commits recientes de varios repositorios a la vez. Solo lee; no cambia ni descarga nada.
 
+## Hooks
+
+Un hook es una comprobación que la aplicación ejecuta **antes** de hacer push, un commit o borrar una rama, para detectar un error cuando aún es barato corregirlo. Están en **Configuración → Hooks**.
+
+Los hooks comprueban lo que se hace en esta aplicación. Los push y commits hechos con `git` en la línea de comandos no se comprueban. **Ejecutar hooks** apaga todos los hooks a la vez sin borrarlos.
+
+### Cuándo se ejecutan y qué hacen
+
+| Fase | Qué lee |
+| --- | --- |
+| Antes de un push | Los commits que se van a enviar, sus cambios, la rama y el remoto |
+| Antes de un commit | Los cambios en el área de preparación y el mensaje que vas a confirmar |
+| Antes de borrar una rama | El nombre de la rama y los commits que ningún remoto tiene |
+
+Cuando un hook encuentra algo, su **gravedad** decide qué ocurre:
+
+- **Avisar**: muestra lo encontrado y deja que la acción continúe.
+- **Preguntar antes**: retiene la acción hasta que la confirmes.
+- **Bloquear**: detiene la acción hasta que se desactive el hook o desaparezca la causa.
+
+Un hook puede limitarse a ciertas ramas o remotos con globs como `release/*`.
+
+### Añadir un hook
+
+Elige **Añadir hook** y luego una comprobación integrada para esa fase, o **Tus propias reglas** para empezar de cero. Las comprobaciones integradas cubren, entre otras: autores y coautores de un push, commits con otro correo, ramas protegidas (`main`, `master`, `release/*` por defecto), commits sin terminar (`wip`, `fixup!`, `do not push`), formato del mensaje, demasiados commits, un remoto que ha avanzado, secretos y archivos de claves, marcas de conflicto, restos de depuración, archivos prohibidos, archivos y cambios grandes, un HEAD desacoplado y trabajo sin publicar en una rama a punto de borrarse.
+
+Cada preajuste tiene algunos campos, como los patrones de rama o el archivo más grande permitido. Bajo el formulario, un hook es solo una lista de **reglas**, así que un preajuste se puede seguir editando.
+
+### Escribe tus propias reglas
+
+Una regla lee una parte del push o del commit y prueba cada cosa que lee con un único comprobador:
+
+| Comprobador | Úsalo para |
+| --- | --- |
+| Regex | Buscar un patrón en cualquier parte del texto |
+| Glob | Coincidir con rutas o nombres; `*` cruza carpetas, `?` es un carácter |
+| Palabras | Buscar palabras sin distinguir mayúsculas |
+| Expresión | Comprobar hechos como `total > 20 && !newBranch` o `size > 5 * MB` |
+| Comando | Ejecutar tu propio comando de shell en la raíz del repositorio |
+
+Lo que una regla puede leer: asuntos, cuerpos o mensajes completos de los commits, correos del autor y del committer, la rama y la rama remota, tu correo de Git, líneas añadidas, rutas de archivos cambiados o personas. **No** informa de lo que *no* coincide, así que «todos los asuntos deben coincidir» es una regex con **No**. Una regla puede tener su propio mensaje (`{count}` es cuántos coinciden) y su propia gravedad.
+
+Una regla de **Comando** se ejecuta en la raíz del repositorio. El código de salida 0 pasa, 1 avisa y uno mayor usa la gravedad del hook. Recibe los hechos como variables `LAZYGITGO_*` y como JSON por la entrada estándar, y se detiene a los 30 segundos salvo que fijes otro tiempo (máximo 600).
+
+La pestaña **JSON** muestra el hook entero como texto, para editarlo o pegarlo. Solo se aplica si es válido.
+
+### Probar, compartir y escribir con IA
+
+- **Probar hooks** ejecuta los hooks activados en la rama actual y muestra lo que dirían.
+- **Copiar hooks** e **Importar hooks** mueven hooks entre ordenadores como JSON. Los hooks importados se comprueban primero y luego se añaden.
+- **Copiar prompt de IA** copia un prompt que enseña a una IA todos los campos, destinos y ejemplos. Añade lo que quieres comprobar y pega el JSON de la IA en **Importar hooks**.
+- **Restablecer hooks** vuelve a los hooks integrados y elimina los que añadiste.
+
+Lo que hizo cada hook (pasó, encontró, preguntó, bloqueó) aparece en el registro de comandos, en **Hooks**.
+
 ## Configuración
 
 `Ctrl+,` o el botón de la barra de título.
@@ -388,6 +443,7 @@ La primera página de la barra lateral responde a «¿qué hay que hacer?»: ele
 | Caché | Índices de búsqueda y avatares |
 | Comandos | Comandos propios |
 | Perfiles SSH | Conexiones SSH |
+| Hooks | Comprobaciones antes de push, commits y borrado de ramas |
 | Actualizaciones | Versión y actualizaciones |
 
 Los **Comandos personalizados** expanden `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` y más, y pueden tener atajos.

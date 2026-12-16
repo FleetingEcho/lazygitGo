@@ -373,6 +373,61 @@ The first sidebar page answers "what needs doing": pending items, working tree s
 
 **Overview** on Home shows recent commits of several repositories together. It only reads; nothing is changed or fetched.
 
+## Hooks
+
+A hook is a check the app runs **before** it pushes, commits or deletes a branch, so a mistake is caught while it is still cheap to fix. Find them in **Settings → Hooks**.
+
+Hooks check what is done in this app. Pushes and commits made with `git` on the command line are not checked. **Run hooks** turns every hook off at once without deleting them.
+
+### When they run and what they do
+
+| Stage | Reads |
+| --- | --- |
+| Before a push | The commits about to be pushed, their changes, the branch and the remote |
+| Before a commit | The staged changes and the message you are committing |
+| Before deleting a branch | The branch name and any commits no remote has |
+
+When a hook finds something, its **severity** decides what happens:
+
+- **Notify**: shows what was found and lets the action go on.
+- **Ask first**: holds the action until you confirm it.
+- **Block**: stops the action until the hook is turned off or the cause is gone.
+
+A hook can be limited to some branches or remotes with globs such as `release/*`.
+
+### Add a hook
+
+Choose **Add hook**, then either pick a built-in check for the stage, or **Your own rules** to start from nothing. The built-in checks cover, among others: authors and co-authors of a push, commits under another email, protected branches (`main`, `master`, `release/*` by default), unfinished commits (`wip`, `fixup!`, `do not push`), commit message format, too many commits, a remote that has moved on, secrets and key files, conflict markers, debug leftovers, forbidden files, large files and large changes, a detached HEAD, and unpublished work on a branch about to be deleted.
+
+Each preset has a few fields, such as the branch patterns or the largest allowed file. Under the form, a hook is only a list of **rules**, so a preset can be edited further.
+
+### Write your own rules
+
+A rule reads one part of the push or commit and tests each thing it reads with one matcher:
+
+| Matcher | Use it to |
+| --- | --- |
+| Regex | Match a pattern anywhere in the text |
+| Glob | Match paths or names; `*` crosses folders, `?` is one character |
+| Words | Find words, ignoring case |
+| Expression | Test facts such as `total > 20 && !newBranch` or `size > 5 * MB` |
+| Command | Run your own shell command in the repository root |
+
+What a rule reads: commit subjects, bodies or whole messages, author and committer emails, the branch and the remote branch, your Git email, added lines, changed file paths, or people. **Not** reports what does *not* match, so "every subject must match" is a regex with **Not**. A rule can also have its own message (`{count}` is how many matched) and its own severity.
+
+A **Command** rule runs in the repository root. Exit code 0 passes, 1 warns, any higher code uses the hook's severity. It gets the facts as `LAZYGITGO_*` variables and as JSON on standard input, and it is stopped after 30 seconds unless you set a time (at most 600).
+
+The **JSON** tab shows the whole hook as text, for editing or pasting. It is applied only when it is valid.
+
+### Test, share and write with AI
+
+- **Test hooks** runs the enabled hooks on the branch that is checked out and shows what they would say.
+- **Copy hooks** and **Import hooks** move hooks between computers as JSON. Imported hooks are checked first, then added.
+- **Copy AI prompt** copies a prompt that teaches an AI every field, target and example. Add what you want checked, paste the AI's JSON into **Import hooks**.
+- **Reset hooks** goes back to the built-in hooks and removes the ones you added.
+
+What each hook did (passed, found, asked, blocked) is listed in the command log under **Hooks**.
+
 ## Settings
 
 Press `Ctrl+,` or use the title bar button.
@@ -388,6 +443,7 @@ Press `Ctrl+,` or use the title bar button.
 | Cache | Search indexes and avatars |
 | Commands | Custom commands |
 | SSH profiles | SSH connections |
+| Hooks | Checks before pushes, commits and branch deletions |
 | Updates | Version and updates |
 
 **Custom commands** expand `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` and more, and can have shortcuts.
