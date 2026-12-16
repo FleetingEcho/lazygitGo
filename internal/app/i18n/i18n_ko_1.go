@@ -541,6 +541,7 @@ func init() {
 		"Commit or stash them first, then come back and check out %s.": "먼저 커밋하거나 스태시한 다음 돌아와서 %s 브랜치를 체크아웃하세요.",
 		"Show changes":                        "변경 사항 보기",
 		"Compact rows":                        "조밀한 행",
+		"Commits only on this branch":         "이 브랜치에만 있는 커밋",
 		"Collapse settings menu":              "설정 메뉴 접기",
 		"Expand settings menu":                "설정 메뉴 펼치기",
 		"Clear all":                           "모두 지우기",

@@ -54,7 +54,7 @@ func TestPushDialogShowsAndPushes(t *testing.T) {
 		h.refresh()
 	}
 	open()
-	for _, want := range []string{"main  →  origin/main", "↑2 to push", "All commits", "add the code", "remove the secret",
+	for _, want := range []string{"main  →  origin/main", "↑2 to push", "Local · 1 contributor", "All commits", "add the code", "remove the secret",
 		"code.go", "added, then removed", "Added and then removed, but still published: src/secret.env"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %q", want, tt.Texts())
@@ -223,12 +223,12 @@ func TestPullReviewShowsWhatTheRemoteHas(t *testing.T) {
 	if !a.pushReview.pull || a.pushReview.review.BehindTotal != 2 || a.pushReview.tab != 1 {
 		t.Fatalf("review = %+v", a.pushReview)
 	}
-	for _, want := range []string{"Pull", "origin/main  →  main", "↓2 to pull", "remote one", "remote two", "Other"} {
+	for _, want := range []string{"Pull", "origin/main  →  main", "↓2 to pull", "remote one", "remote two", "Other", "Remote · 1 contributor"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %q", want, tt.Texts())
 		}
 	}
-	if people := a.pushContributors(); len(people) != 1 || people[0].authored != 2 {
+	if people := a.pushContributors(contributorsRemote); len(people) != 1 || people[0].authored != 2 {
 		t.Fatalf("contributors = %+v", people)
 	}
 	// Not diverged: one plain Pull.

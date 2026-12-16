@@ -568,6 +568,7 @@ var spanishPart1 = map[string]string{
 	"Commit or stash them first, then come back and check out %s.": "Primero haz un commit con los cambios o guárdalos en un stash. Después vuelve para cambiar a %s.",
 	"Show changes":                        "Ver cambios",
 	"Compact rows":                        "Filas compactas",
+	"Commits only on this branch":         "Commits solo en esta rama",
 	"Collapse settings menu":              "Contraer el menú de ajustes",
 	"Expand settings menu":                "Expandir el menú de ajustes",
 	"Clear all":                           "Borrar todo",

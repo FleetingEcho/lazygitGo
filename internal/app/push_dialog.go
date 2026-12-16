@@ -47,7 +47,7 @@ type pushReviewState struct {
 	// to bring them in where a push has its own buttons.
 	pull bool
 	// peopleOpen is the contributors list in the header.
-	peopleOpen bool
+	peopleOpen [2]bool
 	// quiet holds the dialog back while the first read runs: the branch showed
 	// nothing ahead, so a short answer is all there is likely to be.
 	quiet bool
@@ -778,7 +778,7 @@ func (a *app) pushHeading() {
 			}
 			return ""
 		}, s.Palette.Warning)
-		a.pushContributorsGroup()
+		a.pushContributorsGroups()
 		ui.Show(live(func() bool { return a.pushReview.fetching }), func() {
 			ui.Text(tr("Checking the remote…")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})

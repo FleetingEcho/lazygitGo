@@ -568,6 +568,7 @@ var zhHantPart1 = map[string]string{
 	"Commit or stash them first, then come back and check out %s.": "請先提交或儲藏這些變更，再檢出 %s。",
 	"Show changes":                        "檢視變更",
 	"Compact rows":                        "緊湊列",
+	"Commits only on this branch":         "只在本分支上的提交",
 	"Collapse settings menu":              "摺疊設定選單",
 	"Expand settings menu":                "展開設定選單",
 	"Clear all":                           "全部清除",
