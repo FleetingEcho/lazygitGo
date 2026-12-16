@@ -602,8 +602,11 @@ func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 				// Branches are badges; a long name is cut in its middle, where
 				// the part that tells branches apart usually is.
 				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
-					a.requestRowChip(middleEllipsis(item.SourceBranch, 26), tone(s.Palette.Accent))
-					ui.Text("→").Style(muted, smallText(2))
+					// A Gerrit change has no source branch, only the one it targets.
+					if item.SourceBranch != "" {
+						a.requestRowChip(middleEllipsis(item.SourceBranch, 26), tone(s.Palette.Accent))
+						ui.Text("→").Style(muted, smallText(2))
+					}
 					// The usual target fades; an unusual one (a release branch) shows.
 					target := s.Palette.Accent
 					if isDefaultBranchName(item.TargetBranch) {
