@@ -426,7 +426,7 @@ La pestaña **JSON** muestra el hook entero como texto, para editarlo o pegarlo.
 Git tiene sus propios hooks, que se ejecutan en cada `git commit` y `git push`, los escriba quien los escriba: tú, un script o un agente. **Hooks de Git**, en la página Hooks, instala ahí los hooks de lazygitGo, en este repositorio, para que esos comandos también se comprueben. No se escribe nada hasta que confirmas, y el diálogo enumera lo que pasa a Git y lo que se queda atrás.
 
 - Un push lo comprueba el `pre-push` de Git, y un commit el `commit-msg`, que ve tanto el mensaje como los cambios preparados.
-- Cada hook muestra **También en Git**, **Parcialmente en Git** o **Solo en la app**. Git no tiene hook para borrar una rama, así que esos hooks solo funcionan dentro de lazygitGo.
+- Cada hook tiene sus propios botones **Instalar en Git** y **Quitar de Git**, y una etiqueta: **En Git**, **Algunos en Git**, **Puede funcionar en Git** (aún sin instalar) o **Solo en la app**. Git no tiene hook para borrar una rama, así que esos hooks solo funcionan dentro de lazygitGo. El panel solo cuenta los hooks de lazygitGo que están en Git; los demás archivos de hook no se informan.
 - Tras escribir los archivos, lazygitGo ejecuta cada uno como lo haría Git. Si un archivo no llega a la app, se quita de nuevo y se te avisa.
 - Los commits y pushes hechos dentro de lazygitGo los juzga la propia app, así que Git no pregunta dos veces. Lo que se hace desde la línea de comandos aparece en la pestaña **Hooks** del registro de comandos como *Commit de Git* y *Push de Git*.
 - Un hook que solo pregunta necesita a alguien en un terminal que responda; sin nadie, detiene el commit o el push. Define `LAZYGITGO_HOOKS=allow-warnings` para dejar pasar esos hooks.
