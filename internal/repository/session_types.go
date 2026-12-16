@@ -240,6 +240,12 @@ type CommitFilter struct {
 	// OnlyCommit makes a query that names a commit show that commit alone,
 	// not also the messages that mention its hash (a "Fixes:" line does).
 	OnlyCommit bool
+	// NoMerges leaves merge commits out, as git log --no-merges does.
+	NoMerges bool
+	// Base leaves out every commit already in this ref, so that what is left
+	// is what the branch added: Base..Branch. A branch's own commits are those
+	// with no merges (NoMerges) that origin/main (Base) does not have.
+	Base string
 }
 
 type CommitFile struct {

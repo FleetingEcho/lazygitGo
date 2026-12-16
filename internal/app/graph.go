@@ -332,6 +332,8 @@ type graphLayoutCacheState struct {
 	author   string
 	branch   string
 	internal bool
+	noMerges bool
+	base     string
 	limit    int
 	length   int
 	first    string
@@ -352,6 +354,7 @@ func (a *app) graphLayoutFor(commits []repository.Commit) (*graphLayoutData, int
 		cached.narrows == narrows && cached.query == applied.Query &&
 		cached.author == applied.Author && cached.branch == applied.Branch &&
 		cached.internal == applied.IncludeInternalRefs &&
+		cached.noMerges == applied.NoMerges && cached.base == applied.Base &&
 		cached.limit == applied.Limit && cached.length == len(commits) &&
 		cached.first == first && cached.last == last {
 		return cached.layout, cached.layout.lanes
@@ -360,7 +363,7 @@ func (a *app) graphLayoutFor(commits []repository.Commit) (*graphLayoutData, int
 	a.graphLayoutCache = graphLayoutCacheState{
 		set: true, snapshot: a.snapshotSeq, narrows: narrows,
 		query: applied.Query, author: applied.Author, branch: applied.Branch,
-		internal: applied.IncludeInternalRefs, limit: applied.Limit,
+		internal: applied.IncludeInternalRefs, noMerges: applied.NoMerges, base: applied.Base, limit: applied.Limit,
 		length: len(commits), first: first, last: last, layout: layout,
 	}
 	return layout, layout.lanes

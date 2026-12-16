@@ -148,6 +148,13 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
+	// Git refuses to start a merge while another is waiting to be committed, or
+	// during a rebase, a cherry-pick or a revert: say so now, not after Merge.
+	if a.snapshot.Operation != "" {
+		a.notify("", "Finish the current operation first",
+			"Commit or abort the merge or other operation in progress, then start this merge.")
+		return
+	}
 	currentBranch := a.snapshot.Branch
 	request := confirmRequest{
 		title:        "Merge Branch",
@@ -175,6 +182,7 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 			{"Fast-forward only", "No merge commit; refused if the branches have diverged"},
 			{"Merge commit", "Always record a merge commit"},
 			{"Squash", "Stage the changes to commit as one; nothing else may be staged"},
+			{"No commit", "Merge, but stop before the merge commit: the result is staged for you to review, and committing finishes the merge"},
 		}
 	}
 	request.run = func() {
@@ -182,6 +190,9 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 		done := trf("Merged %s into %s", branchDisplay(branch), currentBranch)
 		if method == repository.MergeSquash {
 			done = trf("Squashed %s into %s; commit the staged changes to finish", branchDisplay(branch), currentBranch)
+		}
+		if method == repository.MergeNoCommit {
+			done = trf("Merged %s into %s without committing; review the staged changes and commit to finish", branchDisplay(branch), currentBranch)
 		}
 		options := repository.MergeOptions{AutoStash: *stash && len(result.LocalChanges) > 0}
 		if *moveAside {

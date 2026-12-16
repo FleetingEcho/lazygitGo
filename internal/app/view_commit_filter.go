@@ -112,7 +112,7 @@ func commitFilterNarrows(filter repository.CommitFilter) bool {
 		strings.TrimSpace(filter.Path) != "" ||
 		strings.TrimSpace(filter.Branch) != "" ||
 		!filter.Since.IsZero() || !filter.Until.IsZero() ||
-		filter.IncludeInternalRefs
+		filter.IncludeInternalRefs || filter.NoMerges || strings.TrimSpace(filter.Base) != ""
 }
 
 // normalizeCommitFilter trims the fields the user typed, so a field of spaces
@@ -127,6 +127,8 @@ func normalizeCommitFilter(filter repository.CommitFilter) repository.CommitFilt
 		Since:               commitFilterMinute(filter.Since),
 		Until:               commitFilterMinute(filter.Until),
 		Limit:               filter.Limit,
+		NoMerges:            filter.NoMerges,
+		Base:                strings.TrimSpace(filter.Base),
 		IncludeInternalRefs: filter.IncludeInternalRefs && branch == "",
 	}
 }
@@ -147,7 +149,8 @@ func commitFiltersEqual(left, right repository.CommitFilter) bool {
 	left, right = normalizeCommitFilter(left), normalizeCommitFilter(right)
 	return left.Query == right.Query && left.Author == right.Author && left.Path == right.Path &&
 		left.Branch == right.Branch && left.IncludeInternalRefs == right.IncludeInternalRefs &&
-		left.Since.Equal(right.Since) && left.Until.Equal(right.Until)
+		left.Since.Equal(right.Since) && left.Until.Equal(right.Until) &&
+		left.NoMerges == right.NoMerges && left.Base == right.Base
 }
 
 // currentBranchName names the branch checked out as the filter names it: the
@@ -308,7 +311,8 @@ func (a *app) keepCommitFilterDefault(target int) {
 	// A default names a branch and nothing else. Any other field belongs to
 	// a filter the user shaped, which a checkout leaves as the user left it.
 	if query.applied.Query != "" || query.applied.Author != "" || query.applied.Path != "" ||
-		!query.applied.Since.IsZero() || !query.applied.Until.IsZero() {
+		!query.applied.Since.IsZero() || !query.applied.Until.IsZero() ||
+		query.applied.NoMerges || query.applied.Base != "" {
 		query.defaulted = false
 		return
 	}
@@ -391,6 +395,7 @@ func (a *app) applyCommitFilter() {
 	// which then keeps following the checkout as a default does.
 	query.defaulted = normalized.Query == "" &&
 		normalized.Author == "" && normalized.Path == "" && normalized.Since.IsZero() && normalized.Until.IsZero() &&
+		!normalized.NoMerges && normalized.Base == "" &&
 		!normalized.IncludeInternalRefs && (normalized.Branch == a.followedRef() || normalized.Branch == "HEAD")
 	a.filterOpen = false
 	query.pending = false
@@ -882,82 +887,11 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 			input.OnSubmit(handler(a.applyCommitFilter))
 			recordedField(input.Element).Label(tr("Filter by path"))
 		})
-		// A branch's commit list is already one branch, so only History
-		// chooses which branch to read.
-		if !a.filterTargetBranches() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-				titled(branchIcon, "Branch")
-				// Typing finds the branch among local and remote ones alike: a
-				// repository can have thousands, which a plain list could not hold.
-				// The field says "All branches" while no branch narrows the filter:
-				// the filter's branch stays empty behind it.
-				text := bindFunc(func() string {
-					if strings.TrimSpace(draft.Branch) == "" {
-						return tr("All branches")
-					}
-					return draft.Branch
-				}, func(value string) {
-					if strings.TrimSpace(value) == tr("All branches") {
-						value = ""
-					}
-					draft.Branch = value
-				})
-				combo := ui.ComboboxBase(text)
-				combo.Input.Placeholder(tr("All branches"))
-				recordedInput(combo.Input.Element).Label(tr("Filter by branch")).Style(field)
-				combo.Popup(func(panel ui.Element) {
-					panel.Style(popup)
-					type choices struct {
-						branches string
-						every    bool
-						filtered bool
-					}
-					filterPopupList(ui.Untrack(window.Theme), func() {
-						ui.DynamicOn(live(func() choices {
-							filtering := combo.Filtering()
-							return choices{strings.Join(a.filterBranchChoices(combo.Filter(), filtering), "\x00"),
-								!filtering || strings.Contains("all branches", strings.ToLower(strings.TrimSpace(combo.Filter()))),
-								filtering}
-						}), func(now choices) {
-							// Every branch, local and remote, is the first choice and in
-							// bold. It stands for the empty branch of the filter.
-							if now.every {
-								option(combo, tr("All branches")).Children(func() {
-									ui.Text(tr("All branches")).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-								})
-							}
-							if now.branches == "" {
-								return
-							}
-							for _, name := range strings.Split(now.branches, "\x00") {
-								option(combo, name).Children(func() {
-									ui.Text(a.filterBranchChoiceLabel(name)).Style(s.SingleLine(true)).Tooltip(name)
-								})
-							}
-						})
-						comboEmpty(combo, tr("No branches match"))
-					})
-				})
-				if a.filterTarget == sectionGraph {
-					ui.Watch(live(func() bool { return strings.TrimSpace(draft.Branch) != "" }), func(narrowed, _ bool) {
-						if narrowed && draft.IncludeInternalRefs {
-							draft.IncludeInternalRefs = false
-							redraw()
-						}
-					})
-					ui.Show(live(func() bool { return strings.TrimSpace(draft.Branch) == "" }), func() {
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-							recordedInput(ui.Checkbox(bind(&draft.IncludeInternalRefs), tr("Include internal recovery refs"))).Style(s.Grow(1))
-							tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly.")
-							info := navButtonBase().Label(tr("About internal recovery refs")).Tooltip(tooltip)
-							info.Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center),
-								s.Hover(s.Background(s.Palette.SurfaceHover)))
-							info.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted)) })
-						})
-					})
-				}
-			})
-		}
+		// The branch and the base the filter reads, and the merges left out
+		// of them: one section, so a branch is compared with the ref it was
+		// cut from. A branch's commit list is already one branch, so only the
+		// pages that read many choose which branch.
+		a.commitFilterOwnCommits(draft, titled, field, popup, option)
 		a.commitFilterTimeRange(draft)
 		a.commitFilterStatus(draft)
 	})
@@ -1108,6 +1042,12 @@ func commitFilterSummary(filter repository.CommitFilter) string {
 	}
 	if filter.IncludeInternalRefs {
 		parts = append(parts, tr("Internal recovery refs"))
+	}
+	if filter.Base != "" {
+		parts = append(parts, "^"+filter.Base)
+	}
+	if filter.NoMerges {
+		parts = append(parts, tr("No merges"))
 	}
 	if window := commitFilterTimeSummary(filter); window != "" {
 		parts = append(parts, window)

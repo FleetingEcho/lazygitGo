@@ -874,6 +874,9 @@ func (s screenshotSession) StashPatch(context.Context, string, string, string, s
 }
 
 func (s screenshotSession) StashKeepingIndex(context.Context, string) error { return nil }
+func (s screenshotSession) SaveFilesToStash(context.Context, string, []repository.File) error {
+	return nil
+}
 func (s screenshotSession) StashFilesKeepingIndex(context.Context, string, []repository.File) error {
 	return nil
 }

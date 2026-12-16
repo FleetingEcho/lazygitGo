@@ -485,7 +485,7 @@ func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
 		t.Fatalf("open the commit filter: %v", err)
 	}
 	h.tester.Frame()
-	for _, want := range []string{"Filter commits", "Message or hash", "Author", "Branch", "Filter by branch"} {
+	for _, want := range []string{"Filter commits", "Message or hash", "Author", "Only a branch's own commits", "Filter by branch"} {
 		if !slices.Contains(h.texts(), want) {
 			t.Fatalf("the filter modal is missing %q: %q", want, h.texts())
 		}

@@ -804,7 +804,7 @@ func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected f
 			Style(s.Width(28), s.Height(30), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), homeButtonHover(s.Palette.SurfacePressed))
 		button.Children(func() {
-			ui.Icon(icon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(icon).Style(s.FontSize(16), s.TextColor(s.Palette.Text))
 		})
 		// Only the chosen repository's actions are stops. Up and Down on
 		// them choose the repository above or below, as on the row.

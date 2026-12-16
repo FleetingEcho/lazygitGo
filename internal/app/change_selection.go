@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -279,7 +278,9 @@ func (a *app) confirmBatchStashKeepingStaged(staged bool, files []repository.Fil
 
 // confirmBatchStashKeepingChanges saves a copy of the selected unstaged files
 // to a stash and leaves them as they are: the stash is taken and then applied
-// straight back, so the files keep their edits and their staged state.
+// straight back, so the files keep their edits and their staged state. The
+// entry is written directly, because git stash and apply each re-read every
+// modified file of the tree.
 func (a *app) confirmBatchStashKeepingChanges(files []repository.File) {
 	if a.actionBusy || a.session == nil || len(files) == 0 {
 		return
@@ -288,14 +289,7 @@ func (a *app) confirmBatchStashKeepingChanges(files []repository.File) {
 	detail := tr("A copy of the selected files' changes is saved to a stash. The files themselves are left as they are.")
 	a.confirmAttention("Stash", message, detail, func() {
 		a.beginRepositoryActionMessage(trf("Saved a copy of %d files in a stash", len(files)), "", func(ctx context.Context, s repository.Session) error {
-			stash := requireStashSession(s)
-			if err := stash.StashSelectedFiles(ctx, message, files, true); err != nil {
-				return err
-			}
-			if err := stash.ApplyStash(ctx, 0, false); err != nil {
-				return fmt.Errorf("the changes are saved in the stash, but putting them back failed: %w", err)
-			}
-			return nil
+			return requireStashSession(s).SaveFilesToStash(ctx, message, files)
 		}, func() { a.cancelChangeSelection(false) })
 	})
 }

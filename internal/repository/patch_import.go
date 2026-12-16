@@ -585,6 +585,7 @@ func (s *gitSession) patchRepositoryState() (string, error) {
 }
 
 func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (string, error) {
+	defer TraceStep("patchRepositoryState fingerprint")()
 	status, stderr, err := s.cmd.New([]string{
 		"git", "--no-optional-locks", "status", "--porcelain=v2", "--branch", "-z",
 		"--untracked-files=all", "--",

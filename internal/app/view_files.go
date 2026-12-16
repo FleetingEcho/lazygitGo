@@ -959,7 +959,7 @@ func (a *app) fileActionsMenu(file repository.File) {
 	more := navButtonBase().Style(s.Padding(5), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		Label(tr("File actions")).Tooltip(tr("File actions"))
 	more.Children(func() {
-		ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+		ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text))
 	})
 	more.PopoverMenuButton(func(menu *ui.Menu) {
 		if file.HasMergeConflicts {
