@@ -207,6 +207,12 @@ func TestSearchCommitsByPath(t *testing.T) {
 		"app/":            {"add main"},
 		"*.md":            {"add notes"},
 		"missing":         nil,
+		// With a directory in it a path is read from the root alone, which
+		// keeps Git's changed-path index in use on a large history.
+		"src/app":      {"add main"},
+		"app/main.go":  nil,
+		"app/*.go":     nil,
+		"src/app/*.go": {"add main"},
 	} {
 		if got := subjects(CommitFilter{Path: path, Branch: "main"}); !slices.Equal(got, want) {
 			t.Errorf("path %q found %q, want %q", path, got, want)
@@ -219,5 +225,45 @@ func TestSearchCommitsByPath(t *testing.T) {
 	hash := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD"))
 	if got := subjects(CommitFilter{Path: "main.go", Query: hash}); got != nil {
 		t.Errorf("a hash query ignored the path: %q", got)
+	}
+}
+
+func TestSearchCommitsShowsWhatIsKnownEarly(t *testing.T) {
+	t.Parallel()
+	dir, session := mergeMethodFixture(t)
+	commitFileForTest(t, dir, "own.txt", "own\n", "by the author")
+	runGit(t, dir, "commit", "--allow-empty", "-m", "shared work", "-m", "Co-authored-by: Pat Partner <pat@example.com>")
+	hash := strings.TrimSpace(gitOutput(t, dir, "rev-parse", "HEAD~1"))
+
+	progressive := session
+	var pages [][]string
+	subjects := func(commits []Commit) []string {
+		var out []string
+		for _, commit := range commits {
+			out = append(out, commit.Subject)
+		}
+		return out
+	}
+	// The commit a hash names leads before the message search is done.
+	final, err := progressive.SearchCommitsProgressively(context.Background(), CommitFilter{Branch: "main", Query: hash[:10], Limit: 50},
+		func(page []Commit) { pages = append(pages, subjects(page)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) == 0 || !slices.Equal(pages[0], []string{"by the author"}) || !slices.Equal(subjects(final), []string{"by the author"}) {
+		t.Errorf("hash search showed %q first and ended with %q", pages, subjects(final))
+	}
+	// A person who is also a co-author: both kinds of match end up in the list.
+	pages = nil
+	final, err = progressive.SearchCommitsProgressively(context.Background(), CommitFilter{Branch: "main", Author: "Pat Partner", Limit: 50},
+		func(page []Commit) { pages = append(pages, subjects(page)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(subjects(final), []string{"shared work"}) {
+		t.Errorf("co-authored commit missing: %q", subjects(final))
+	}
+	if len(pages) == 0 {
+		t.Error("nothing was shown before the end of the search")
 	}
 }
