@@ -594,11 +594,13 @@ func (a *app) hookImport() {
 		ui.Text(tr("Paste hooks as JSON: copied from another computer, or written by an AI from the prompt. They are checked first, then added to your list.")).
 			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		iconTextButton("Copy AI prompt", "Copy a prompt that teaches an AI to write hooks for this app", sparkIcon, false, a.copyHookPrompt)
-		ui.TextArea(bind(&form.importText)).Label(tr("Hooks JSON")).Style(s.Width(s.Fill), s.MinHeight(140), s.MaxHeight(300)).AutoFocus()
+		a.jsonEditor(&form.importText, tr("Hooks JSON"), nil, s.Height(240))
 		ui.Show(live(func() bool { return a.settingsUI.hookForm.err != "" }), func() {
 			ui.Text(live(func() string { return a.settingsUI.hookForm.err })).Style(s.TextColor(s.Palette.Danger))
 		})
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			a.jsonFormatButton(&form.importText)
+			ui.Spacer()
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeHookForm))
 			navPrimaryButton(tr("Import")).OnClick(handler(a.importHooks))
 		})
@@ -631,7 +633,11 @@ func (a *app) hookForm() {
 		ui.Show(live(func() bool { return a.settingsUI.hookForm.err != "" }), func() {
 			ui.Text(live(func() string { return a.settingsUI.hookForm.err })).Style(s.TextColor(s.Palette.Danger))
 		})
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Show(live(func() bool { trackUI(); return a.settingsUI.hookForm.jsonMode }), func() {
+				a.jsonFormatButton(&a.settingsUI.hookForm.jsonText)
+			})
+			ui.Spacer()
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeHookForm))
 			ui.DynamicOn(live(editing), func(editing bool) {
 				label := "Add hook"
@@ -711,7 +717,7 @@ func (a *app) hookJSONFields() {
 	ui.Text(tr("Everything the hook does is here. Edit it, or have an AI write it from the prompt. It is applied when you save, and only if it is valid; back on Form, nothing has changed.")).
 		Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 	iconTextButton("Copy AI prompt", "Copy a prompt that teaches an AI to write hooks for this app", sparkIcon, false, a.copyHookPrompt)
-	ui.TextArea(bind(&form.jsonText)).Label(tr("Hook JSON")).Style(s.Width(s.Fill), s.MinHeight(300), s.MaxHeight(440)).AutoFocus()
+	a.jsonEditor(&form.jsonText, tr("Hook JSON"), nil, s.Height(380))
 }
 
 func (a *app) hookFormFields() {

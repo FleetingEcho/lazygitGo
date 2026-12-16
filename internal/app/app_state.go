@@ -634,6 +634,8 @@ type app struct {
 	syntaxCachedFor string
 	diffTheme       *editor.Theme
 	// The filters of the tag, stash, worktree and submodule lists.
+	// jsonEditors are the editors behind the JSON fields, one for each field.
+	jsonEditors          map[*string]*jsonEditorState
 	tagFilterState       listFilterState
 	stashFilterState     listFilterState
 	worktreeFilterState  listFilterState
