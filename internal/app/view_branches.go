@@ -692,10 +692,7 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 		a.openBranchForm(branch.Name)
 	}))
 	if !branch.Head && !branch.DetachedHead {
-		m.Item(tr("Open in new worktree")).Tooltip(tr("Check this branch out in a separate worktree folder")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.beginWorktreeAtBranch(branch.Name)
-		}))
+		a.branchWorktreeMenuItem(m, branch.Name, "", func() { a.selectBranchRow(at) })
 	}
 	m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(handler(func() {
 		a.selectBranchRow(at)

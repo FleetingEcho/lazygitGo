@@ -659,6 +659,9 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 	m.Item(tr("Fetch to local")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.beginFetchRemoteBranchToLocal(entry.remote, entry.branch)
 	}))
+	if local, start, ok := a.remoteWorktreeBranch(entry); ok {
+		a.branchWorktreeMenuItem(m, local, start, nil)
+	}
 	m.Item(tr("Merge into current")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmMergeBranch(branch)
 	}))
