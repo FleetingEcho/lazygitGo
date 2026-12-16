@@ -524,12 +524,17 @@ func (a *app) hostingJSONEditor() {
 	state := &a.hostingAccess
 	ui.Text(tr("Paste a configuration as JSON. It is checked, added as a new configuration and applied at once.")).
 		Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-	ui.TextArea(bind(&state.jsonText)).Placeholder(hostingJSONExample()).Label(tr("Configuration JSON")).
-		Style(s.Width(s.Fill), s.Height(230), s.Font("monospace"))
+	a.jsonEditor(&state.jsonText, tr("Configuration JSON"), nil, s.Height(230))
+	ui.Show(live(func() bool { return strings.TrimSpace(state.jsonText) == "" }), func() {
+		ui.Text(tr("Example")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		ui.Text(hostingJSONExample()).Style(s.TextColor(s.Palette.TextMuted), s.Font("monospace"), smallText(1))
+	})
 	ui.Show(live(func() bool { return state.err != "" }), func() {
 		ui.Text(live(func() string { return state.err })).Style(s.TextColor(s.Palette.Danger), smallText(1))
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		a.jsonFormatButton(&state.jsonText)
+		ui.Spacer()
 		a.hostingCancelButton()
 		iconTextButtonState("Apply", "Check the JSON, add it as a new configuration and apply it", commandSuccessIcon, true,
 			func() bool { return strings.TrimSpace(state.jsonText) == "" || state.busy }, a.applyHostingJSON)
