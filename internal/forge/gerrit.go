@@ -298,7 +298,7 @@ func gerritChangeQuery(query Query, project string, limit int) (string, error) {
 	values := url.Values{
 		"q": {strings.Join(parts, " ")},
 		"n": {strconv.Itoa(limit)},
-		"o": {"LABELS", "DETAILED_LABELS"},
+		"o": {"LABELS", "DETAILED_LABELS", "DETAILED_ACCOUNTS"},
 	}
 	if page := max(query.Page, 1); page > 1 {
 		values.Set("S", strconv.Itoa((page-1)*limit))

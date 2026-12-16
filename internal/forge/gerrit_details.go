@@ -364,7 +364,7 @@ func (c *cliClient) getGerrit(ctx context.Context, request ChangeRequest) (Detai
 		return Detail{}, err
 	}
 	base := "changes/" + strconv.Itoa(request.Number)
-	options := []string{"CURRENT_REVISION", "CURRENT_COMMIT", "CURRENT_FILES", "LABELS", "DETAILED_LABELS", "MESSAGES", "SUBMITTABLE"}
+	options := []string{"CURRENT_REVISION", "CURRENT_COMMIT", "CURRENT_FILES", "LABELS", "DETAILED_LABELS", "DETAILED_ACCOUNTS", "MESSAGES", "SUBMITTABLE"}
 	query := url.Values{}
 	for _, option := range options {
 		query.Add("o", option)
