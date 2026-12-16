@@ -109,3 +109,21 @@ func TestFoldedSectionKeepsTheDiffOfTheSelectedFile(t *testing.T) {
 		}
 	}
 }
+
+// The batch bar's check selects every checkable file of its section, and a
+// second use clears them.
+func TestSelectAllChangesChecksAndClearsTheSection(t *testing.T) {
+	h, _ := changesHunkApp(t, []repository.File{
+		{Path: "a.go", Status: " M", Unstaged: true, Tracked: true},
+		{Path: "b.go", Status: " M", Unstaged: true, Tracked: true},
+	}, twoHunkPatch)
+	h.app.changesBatch.mode = true
+	h.app.selectAllChanges(false, true)
+	if got := len(h.app.selectedChangeFiles(false)); got != 2 {
+		t.Fatalf("%d files selected, want 2", got)
+	}
+	h.app.selectAllChanges(false, false)
+	if got := len(h.app.selectedChangeFiles(false)); got != 0 {
+		t.Fatalf("%d files still selected", got)
+	}
+}

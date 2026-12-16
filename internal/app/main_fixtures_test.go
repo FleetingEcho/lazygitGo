@@ -600,6 +600,11 @@ func (f fakeSession) StashKeepingIndex(_ context.Context, message string) error 
 	return nil
 }
 
+func (f fakeSession) StashFilesKeepingIndex(_ context.Context, message string, files []repository.File) error {
+	f.calls.record(fmt.Sprintf("stash-files-keep-index:%d:%s", len(files), message))
+	return nil
+}
+
 func (f fakeSession) StashUnstagedChanges(_ context.Context, message string) error {
 	f.calls.record("stash-unstaged:" + message)
 	return nil

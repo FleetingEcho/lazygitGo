@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -92,5 +93,174 @@ func TestStashKeepingIndexLeavesTheStagedWorkInTheTree(t *testing.T) {
 	}
 	if got := gitOutput(t, dir, "stash", "list"); !strings.Contains(got, "keep index") {
 		t.Fatalf("stash list = %q", got)
+	}
+}
+
+// Stashing chosen files and keeping the index leaves their staged changes
+// staged, takes their unstaged edits, and does not touch other files.
+func TestStashFilesKeepingIndexKeepsTheChosenFilesStaged(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	for name, text := range map[string]string{"a.txt": "a\n", "b.txt": "b\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := session.StageAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Commit(ctx, "initial", "", false); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "a staged\n")
+	runGit(t, dir, "add", "a.txt")
+	write("a.txt", "a staged\nand more\n")
+	write("b.txt", "b changed\n")
+	if err := session.(*gitSession).StashFilesKeepingIndex(ctx, "keep", []File{{Path: "a.txt", Tracked: true, Staged: true, Unstaged: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "a.txt")); string(got) != "a staged\n" {
+		t.Fatalf("a.txt is %q, want only its staged text", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "b.txt")); string(got) != "b changed\n" {
+		t.Fatalf("an unchosen file was touched: %q", got)
+	}
+	if out, _ := exec.Command("git", "-C", dir, "diff", "--cached", "--name-only").Output(); strings.TrimSpace(string(out)) != "a.txt" {
+		t.Fatalf("staged after the stash: %q", out)
+	}
+	if out, _ := exec.Command("git", "-C", dir, "stash", "list").Output(); !strings.Contains(string(out), "keep") {
+		t.Fatalf("no stash entry: %q", out)
+	}
+}
+
+// An untracked chosen file is stashed too, and nothing else untracked is.
+func TestStashFilesKeepingIndexTakesAnUntrackedChosenFile(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "a\n")
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := session.StageAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Commit(ctx, "initial", "", false); err != nil {
+		t.Fatal(err)
+	}
+	write("new.txt", "new\n")
+	write("other.txt", "other\n")
+	if err := session.(*gitSession).StashFilesKeepingIndex(ctx, "new", []File{{Path: "new.txt"}}); err != nil {
+		t.Fatalf("stash failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new.txt")); !os.IsNotExist(err) {
+		t.Fatal("the chosen untracked file is still in the tree")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "other.txt")); err != nil {
+		t.Fatal("an unchosen untracked file was stashed")
+	}
+}
+
+// Stashing files and applying the stash straight back leaves the files as they
+// were and a copy in the stash.
+func TestStashThenApplyKeepsTheChangesAndACopy(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt", "a\n")
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := session.StageAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Commit(ctx, "initial", "", false); err != nil {
+		t.Fatal(err)
+	}
+	write("a.txt", "a changed\n")
+	write("new.txt", "new\n")
+	files := []File{{Path: "a.txt", Tracked: true, Unstaged: true}, {Path: "new.txt"}}
+	if err := session.(*gitSession).StashSelectedFiles(ctx, "copy", files, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.(*gitSession).ApplyStash(ctx, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a.txt": "a changed\n", "new.txt": "new\n"} {
+		if got, _ := os.ReadFile(filepath.Join(dir, name)); string(got) != want {
+			t.Fatalf("%s is %q, want %q", name, got, want)
+		}
+	}
+	if out, _ := exec.Command("git", "-C", dir, "stash", "list").Output(); !strings.Contains(string(out), "copy") {
+		t.Fatalf("no stash copy: %q", out)
+	}
+}
+
+// Stashing one file leaves every other staged change staged, and out of the
+// stash, whether it is a change, a new file or a deletion.
+func TestStashOneFileLeavesOtherStagedChangesAlone(t *testing.T) {
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"one.txt", "mod.txt", "gone.txt"} {
+		write(name, name+"\n")
+	}
+	session, err := openFullRepositorySessionForTest((Opener{}).Open(context.Background(), dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := session.StageAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Commit(ctx, "initial", "", false); err != nil {
+		t.Fatal(err)
+	}
+	write("mod.txt", "mod changed\n")
+	write("added.txt", "added\n")
+	if err := os.Remove(filepath.Join(dir, "gone.txt")); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", "-A")
+	write("one.txt", "one changed\n")
+	if err := session.(*gitSession).StashSelectedFiles(ctx, "one", []File{{Path: "one.txt", Tracked: true, Unstaged: true}}, true); err != nil {
+		t.Fatal(err)
+	}
+	status, _ := exec.Command("git", "-C", dir, "status", "--porcelain=v1").Output()
+	if got, want := strings.TrimSpace(string(status)), "A  added.txt\nD  gone.txt\nM  mod.txt"; got != want {
+		t.Fatalf("status after the stash:\n%s\nwant:\n%s", got, want)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "one.txt")); string(got) != "one.txt\n" {
+		t.Fatalf("one.txt is %q", got)
+	}
+	files, _ := exec.Command("git", "-C", dir, "stash", "show", "--name-only", "stash@{0}").Output()
+	if strings.TrimSpace(string(files)) != "one.txt" {
+		t.Fatalf("the stash holds %q, want only one.txt", files)
 	}
 }

@@ -58,8 +58,11 @@ func (s *gitSession) pushSelectedStash(args []string, selected map[string]bool) 
 		}
 		return nil
 	}
-	if err := reset(others, env); err != nil {
-		return err
+	if err := s.indexWithOnly(copyName, selected); err != nil {
+		// Without a HEAD to start from, take the other files out one by one.
+		if err := reset(others, env); err != nil {
+			return err
+		}
 	}
 	if err := push(env); err != nil {
 		return err
@@ -72,6 +75,52 @@ func (s *gitSession) pushSelectedStash(args []string, selected map[string]bool) 
 	}
 	if err := reset(paths); err != nil {
 		return fmt.Errorf("the files were saved, but are still staged: %w", err)
+	}
+	return nil
+}
+
+// indexWithOnly makes the index copy, which starts as the real index, hold
+// HEAD's version of every other staged file, so that the stash saves only the
+// chosen files' staged changes. It does that in one pass whatever the number of
+// files, where resetting them by pathspec grows with its square. The others
+// are marked assume-unchanged, because their entries carry no stat data and
+// git would otherwise read every one of them again to refresh the copy.
+func (s *gitSession) indexWithOnly(copyName string, selected map[string]bool) error {
+	env := "GIT_INDEX_FILE=" + copyName
+	listing, _, err := s.readGit([]string{"git", "diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev"})
+	if err != nil {
+		return fmt.Errorf("read the staged files: %w", err)
+	}
+	var entries, kept strings.Builder
+	fields := strings.Split(listing, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		meta, path := fields[i], fields[i+1]
+		if selected[path] {
+			continue
+		}
+		parts := strings.Fields(strings.TrimPrefix(meta, ":"))
+		if len(parts) < 5 {
+			return fmt.Errorf("unexpected staged file record %q", meta)
+		}
+		oldMode, oldSHA := parts[0], parts[2]
+		if strings.Trim(oldSHA, "0") == "" {
+			// Staged as new: HEAD has no such file.
+			entries.WriteString("0 " + oldSHA + "\t" + path + "\x00")
+			continue
+		}
+		entries.WriteString(oldMode + " " + oldSHA + " 0\t" + path + "\x00")
+		kept.WriteString(path + "\x00")
+	}
+	if entries.Len() == 0 {
+		return nil
+	}
+	if output, err := s.cmd.New([]string{"git", "update-index", "-z", "--index-info"}).AddEnvVars(env).SetStdin(entries.String()).RunWithOutput(); err != nil {
+		return fmt.Errorf("put HEAD's files into the copy: %w: %s", err, strings.TrimSpace(output))
+	}
+	if kept.Len() > 0 {
+		if output, err := s.cmd.New([]string{"git", "--literal-pathspecs", "update-index", "--assume-unchanged", "-z", "--stdin"}).AddEnvVars(env).SetStdin(kept.String()).RunWithOutput(); err != nil {
+			return fmt.Errorf("mark the other files in the copy: %w: %s", err, strings.TrimSpace(output))
+		}
 	}
 	return nil
 }
