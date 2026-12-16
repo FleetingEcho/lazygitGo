@@ -822,9 +822,6 @@ func (a *app) commitFilterModal() {
 						ui.Text(tr(title)).Style(s.FontSize(19), s.FontWeight(s.Bold))
 						ui.Text(tr(subtitle)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					})
-					ui.Show(live(func() bool { return !a.savedFilters.open }), func() {
-						navButton(tr("Saved filters")).OnClick(handler(a.showSavedFilters))
-					})
 					iconButton("Close filter", "Escape", closeIcon, nil, a.closeCommitFilter)
 				})
 				ui.Divider()
@@ -1036,13 +1033,27 @@ func (a *app) commitFilterFooter() {
 		return a.commitQueryFor(a.filterTarget).loading
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		saved := navButton("").Label(tr("Saved filters")).Tooltip(tr("Apply or keep filters you use often"))
+		saved.Style(s.Gap(6), s.Align(s.Center))
+		saved.Children(func() {
+			ui.Icon(pinIcon).Style(s.FontSize(14))
+			ui.Text(tr("Saved filters")).Style(s.SingleLine(true))
+		})
+		saved.OnClick(handler(a.showSavedFilters))
 		if a.filterTarget == sectionHistory && a.historyChangesAvailable() {
 			navButton(tr(historyChangesLabel)).OnClick(handler(func() { a.openHistoryChanges(nil) }))
 		}
 		ui.Spacer().Style(s.Grow(1))
-		iconButton("Clear filters", "Show every commit again", closeIcon, nil, func() { a.clearCommitFilter(a.filterTarget) })
-		iconButton("Refresh filters", "Read the authors and matching commits again", refreshIcon, searching, a.refreshCommitFilter)
-		primaryIconButton("Search commits", "Apply the filter", searchIcon, searching, a.applyCommitFilter)
+		navButton(tr("Clear all")).Label(tr("Clear filters")).Tooltip(tr("Show every commit again")).
+			OnClick(handler(func() { a.clearCommitFilter(a.filterTarget) }))
+		apply := navPrimaryButton("").Label(tr("Search commits")).Tooltip(tr("Apply the filter")).
+			Disabled(liveBool(searching))
+		apply.Style(s.Gap(6), s.Align(s.Center))
+		apply.Children(func() {
+			ui.Icon(searchIcon).Style(s.FontSize(14))
+			ui.Text(tr("Apply")).Style(s.SingleLine(true))
+		})
+		apply.OnClick(handler(a.applyCommitFilter))
 	})
 }
 

@@ -8,6 +8,8 @@ import (
 )
 
 type settingsUIState struct {
+	// navCollapsed folds the page list to its icons.
+	navCollapsed              bool
 	open                      bool
 	page                      int
 	typographyTab             *ui.Signal[int]

@@ -72,27 +72,6 @@ func (a *app) commitFilterInternalRefs(draft *repository.CommitFilter) {
 	})
 }
 
-// commitFilterSwapRefsButton exchanges the branch and base drafts. Both
-// inputs redraw from the same draft fields, as do the two tabs.
-func (a *app) commitFilterSwapRefsButton(draft *repository.CommitFilter) {
-	swap := navButton("").Label(tr("Swap the branch and the base")).
-		Tooltip(tr("Swap the branch and the base"))
-	// Swapping with an unnamed side replaces the branch with the empty side,
-	// which would display as All branches. Both refs must name something.
-	swap.Disabled(live(func() bool {
-		return rawRevisions(draft) || strings.TrimSpace(draft.Branch) == "" || strings.TrimSpace(draft.Base) == ""
-	}))
-	swap.Style(s.Width(28), s.Height(24), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-		s.Hover(s.Background(s.Palette.SurfaceHover)))
-	swap.Children(func() { ui.Icon(swapIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
-	swap.OnClick(handler(func() {
-		draft.Branch, draft.Base = draft.Base, draft.Branch
-		redraw()
-	}))
-}
-
 // commitFilterOwnCommitsControls is what follows the refs: the switch that
 // leaves merges out.
 func (a *app) commitFilterOwnCommitsControls(draft *repository.CommitFilter, symmetric bool) {
@@ -207,8 +186,6 @@ func rawRevisions(draft *repository.CommitFilter) bool { return strings.TrimSpac
 func (a *app) commitFilterBranchCompare(draft *repository.CommitFilter, field, popup s.Attr,
 	option func(*ui.ComboboxParts, string) ui.Element) {
 	a.commitFilterBranchField(draft, field, popup, option)
-	// The swap sits between the two refs it exchanges.
-	ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() { a.commitFilterSwapRefsButton(draft) })
 	a.commitFilterBaseField(draft, field, popup, option)
 	ui.Text(tr("Name several bases with spaces between them.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(0, 0, 0, 72))
 	ui.DynamicOn(live(func() string { return a.commitFilterCompareSentence(draft) }), func(sentence string) {

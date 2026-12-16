@@ -484,7 +484,7 @@ func TestHistoryFilterBranchCardHoldsBothRefs(t *testing.T) {
 		t.Fatalf("open the commit filter: %v", err)
 	}
 	h.tester.Frame()
-	for _, want := range []string{"Show", "Without", "Swap the branch and the base", "Hide merge commits"} {
+	for _, want := range []string{"Show", "Without", "Hide merge commits"} {
 		if !h.tester.HasText(want) {
 			t.Fatalf("the branch card is missing %q: %q", want, h.texts())
 		}
@@ -508,26 +508,22 @@ func TestHistoryFilterBranchCardHoldsBothRefs(t *testing.T) {
 	}
 }
 
-// Any branch can be compared with any base, and swapping the inputs exchanges
-// them without losing either value.
-func TestHistoryFilterOwnCommitsSwapsArbitraryRefs(t *testing.T) {
+// The footer says what its buttons do in words, and Saved filters sits there
+// with its icon; there is no swap between the refs.
+func TestHistoryFilterFooterNamesItsButtons(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
 	h.tester.Frame()
-	// An empty base is not something to swap into the branch: the empty
-	// branch would display as All branches.
-	before := h.app.historyFilter.draft.Branch
-	swap, found := h.tester.AccessNamed("Swap the branch and the base")
-	if !found || !swap.Disabled {
-		t.Fatalf("swap with an empty base: found=%v disabled=%v", found, swap.Disabled)
+	for _, want := range []string{"Saved filters", "Clear all", "Apply"} {
+		if !h.tester.HasText(want) {
+			t.Fatalf("the footer is missing %q: %q", want, h.texts())
+		}
 	}
-	_ = h.tester.Click("Swap the branch and the base")
-	h.refresh()
-	if got := h.app.historyFilter.draft.Branch; got != before {
-		t.Fatalf("a disabled swap changed the branch to %q", got)
+	if _, found := h.tester.AccessNamed("Swap the branch and the base"); found {
+		t.Fatal("the swap button is still there")
 	}
 	h.app.historyFilter.draft.Branch = "feature"
 	h.app.historyFilter.draft.Base = "origin/main"
@@ -537,14 +533,8 @@ func TestHistoryFilterOwnCommitsSwapsArbitraryRefs(t *testing.T) {
 	if !branchFound || !baseFound || branch.Value != "feature" || base.Value != "origin/main" {
 		t.Fatalf("refs = %q, %q; found = %v, %v", branch.Value, base.Value, branchFound, baseFound)
 	}
-	if err := h.tester.Click("Swap the branch and the base"); err != nil {
-		t.Fatalf("swap the refs: %v", err)
-	}
-	h.refresh()
-	branch, _ = h.tester.AccessNamed("Filter by branch")
-	base, _ = h.tester.AccessNamed("Leave out commits already in this branch or ref")
-	if branch.Value != "origin/main" || base.Value != "feature" {
-		t.Fatalf("swapped refs = %q, %q", branch.Value, base.Value)
+	if err := h.tester.Click("Clear filters"); err != nil {
+		t.Fatalf("clear all: %v", err)
 	}
 }
 
