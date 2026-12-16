@@ -396,17 +396,17 @@ func (a *app) commitDateModal() {
 		}
 		submit := handler(a.reviewCommitDates)
 		ui.Show(live(modeIs(repository.DatesShift)), func() {
-			field := ui.TextInput(bind(&state.shift)).Placeholder("+2h   -1d 3h   90m")
+			field := ui.TextInput(bind(&state.shift)).Placeholder(tr("+2h   -1d 3h   90m"))
 			field.OnSubmit(submit)
 			recordedField(field.Element).Label(tr("Move by")).AutoFocus()
 		})
 		ui.Show(live(func() bool { return modeIs(repository.DatesSet)() || modeIs(repository.DatesSpread)() }), func() {
-			field := ui.TextInput(bind(&state.at)).Placeholder("2026-12-16 18:30")
+			field := ui.TextInput(bind(&state.at)).Placeholder(tr("2026-12-16 18:30"))
 			field.OnSubmit(submit)
 			recordedField(field.Element).Label(tr("Date and time (your time zone)"))
 		})
 		ui.Show(live(modeIs(repository.DatesSpread)), func() {
-			field := ui.TextInput(bind(&state.step)).Placeholder("1h")
+			field := ui.TextInput(bind(&state.step)).Placeholder(tr("1h"))
 			field.OnSubmit(submit)
 			recordedField(field.Element).Label(tr("Gap between commits"))
 		})
