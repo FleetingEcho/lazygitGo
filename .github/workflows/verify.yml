@@ -194,7 +194,7 @@ jobs:
           test "$(dpkg-deb -f "$deb" Package)" = lazygitgo
           test "$(dpkg-deb -f "$deb" Version)" = "$(jq -r .version mygo.json)"
           dpkg-deb --fsys-tarfile "$deb" | tar -tf - > build/debian-files
-          grep -Fx './usr/bin/lazygitGo' build/debian-files
+          grep -Fx './usr/bin/lazygitgo' build/debian-files
           grep -Fx 'Name=lazygitGo' build/linux-amd64/lazygitgo.desktop
       - name: Verify macOS bundle identity
         if: matrix.name == 'macOS'
