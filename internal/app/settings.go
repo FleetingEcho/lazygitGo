@@ -77,6 +77,10 @@ type appSettings struct {
 	// ConflictActionStyle controls conflict and Changes hunk buttons and their
 	// optional guidance. Older files and unknown values normalize to icons.
 	ConflictActionStyle string `json:"conflictActionStyle"`
+	// HunkButtonWording names the buttons on a change in the Changes diff:
+	// "git" (Stage and Discard, the default, stored as nothing) or "review"
+	// (Keep and Revert).
+	HunkButtonWording string `json:"hunkButtonWording,omitempty"`
 	// ConflictResolverOff returns a conflicted file to its plain markers
 	// editor; the side-by-side resolver with per-conflict buttons shows
 	// unless it is set.
@@ -166,6 +170,9 @@ type appSettings struct {
 	// notification offering to initialize Git in a plain folder. Closing the
 	// notification normally never sets it.
 	GitInitOfferHidden bool `json:"gitInitOfferHidden,omitempty"`
+	// GitLFSNoticeHidden records "Never show again" on the notification that
+	// says a repository uses Git LFS while git-lfs cannot be found.
+	GitLFSNoticeHidden bool `json:"gitLFSNoticeHidden,omitempty"`
 	// EditorCommand is the command the editor buttons run, with
 	// {{filename}} where the file goes and {{line}} where the line does.
 	// An empty value keeps the default editor.
@@ -311,6 +318,9 @@ type appSettings struct {
 	// HostingToolPaths are comma-separated gh/glab locations (programs or
 	// folders) for when the app cannot find them on PATH.
 	HostingToolPaths string `json:"hostingToolPaths,omitempty"`
+	// GitLFSPath is the git-lfs executable, or its folder, for when git cannot
+	// find it on PATH. It applies to every git command at once.
+	GitLFSPath string `json:"gitLFSPath,omitempty"`
 	// HostingBindings maps a repository root to the profile it selected and its
 	// project-specific fields. Repositories choosing one profile share its host
 	// settings and credentials without sharing its Project or issue URLs.
@@ -554,6 +564,7 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	s.TerminalDock = normalizeTerminalDock(s.TerminalDock)
 	s.ConflictActionStyle = normalizeConflictActionStyle(s.ConflictActionStyle)
+	s.HunkButtonWording = normalizeHunkButtonWording(s.HunkButtonWording)
 	s.HiddenHeaderActions = normalizeHiddenToolbarActions(s.HiddenHeaderActions, headerToolbarActions)
 	s.HiddenStatusActions = normalizeHiddenToolbarActions(s.HiddenStatusActions, statusToolbarActions)
 	s.PinnedCommands = normalizeCommandList(s.PinnedCommands, 50)
@@ -792,6 +803,7 @@ func (a *app) loadSettings() {
 	a.settings = normalizeSettings(loadAppSettings(dir))
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
+	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	setCodeSearchIndexLimitGiB(a.settings.CodeSearchIndexLimitGiB)
@@ -818,6 +830,7 @@ func (a *app) applySettingsChange() {
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	applyHostingToolPaths(a.settings)
+	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap
 	a.commitDetailsLayout = a.settings.CommitDetailsLayout

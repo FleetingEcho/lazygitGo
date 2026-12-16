@@ -146,7 +146,7 @@ type hunkActionStatus struct {
 // actual canonical patch it loaded. Unsupported shapes stay visible as
 // disabled controls with a concrete reason rather than silently disappearing.
 func (a *app) currentHunkActionStatus() hunkActionStatus {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok {
 		return hunkActionStatus{hunk: -1, reason: "Choose a changed file first."}
 	}
@@ -201,7 +201,7 @@ func (a *app) currentHunkActionStatus() hunkActionStatus {
 // currentHunkPatch reuses the existing hunk identity mapping and partial patch
 // transformer. It never reconstructs lines from rendered row coordinates.
 func (a *app) currentHunkPatch(discard bool) (repository.File, string, bool, bool) {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok {
 		return repository.File{}, "", false, false
 	}
@@ -264,7 +264,17 @@ func (a *app) beginCurrentHunkAction() {
 	}
 	key := a.diffKey
 	hunk, _ := a.diffState.CurrentHunk()
-	a.beginRepositoryAction(file.Path, func(ctx context.Context, session repository.Session) error {
+	done := "Change kept"
+	status := a.currentHunkActionStatus()
+	if reverse {
+		done = "Change unstaged"
+		a.actionDetail = trf("Change %d of %d in %s is out of the index again. The file still has it, so nothing was lost. Undo puts it back in the index.",
+			status.hunk+1, status.count, file.Path)
+	} else {
+		a.actionDetail = trf("Change %d of %d in %s is staged and will go into your next commit. The rest of the file stays as it is. Undo takes it out of the index again.",
+			status.hunk+1, status.count, file.Path)
+	}
+	a.beginRepositoryActionMessage(done, file.Path, func(ctx context.Context, session repository.Session) error {
 		return previewAndApplyPatch(ctx, session, repository.PatchRequest{
 			Text: patchText, Target: repository.PatchIndex, Reverse: reverse,
 		})
@@ -432,7 +442,7 @@ func selectionToolGroup() ui.Element {
 // selectionToolsAvailable says the chosen file can be staged or discarded by
 // hunk and line. A file in conflict cannot: it is resolved, then staged whole.
 func (a *app) selectionToolsAvailable() bool {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if ok && a.jjMode() && (change.file.JJConflict || change.file.PreviousPath != "") {
 		return false
 	}

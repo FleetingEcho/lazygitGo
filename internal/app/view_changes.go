@@ -279,6 +279,47 @@ func (a *app) selectedChange() (changeRow, bool) {
 	return change, true
 }
 
+// detailChange is the change the detail pane shows. It is the selected file;
+// while a folder is selected, because the user folded or opened one, it stays
+// the last file shown, as long as that file is still changed. Folding a folder
+// is not choosing another file, so the diff must not go away with it.
+func (a *app) detailChange() (changeRow, bool) {
+	if change, ok := a.selectedChange(); ok {
+		a.detailPin = &change
+		return change, true
+	}
+	pin := a.detailPin
+	onFolder := a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) && a.changeRows[a.selectedFile].isDirectory()
+	if pin == nil || !onFolder && !(a.detailHidden && a.selectedFile < 0) {
+		return changeRow{}, false
+	}
+	for _, file := range a.snapshot.Files {
+		if file.Path == pin.file.Path {
+			refreshed := *pin
+			refreshed.file = file
+			return refreshed, true
+		}
+	}
+	a.detailPin = nil
+	return changeRow{}, false
+}
+
+// enclosingChangeDirectory is the row of the folder that now holds a file the
+// tree no longer lists because a folder above it was folded: the deepest
+// folder of its own section whose path leads to the file. It is -1 when none.
+func enclosingChangeDirectory(rows []changeRow, path string, staged bool) int {
+	best, depth := -1, -1
+	for i, row := range rows {
+		if !row.isDirectory() || row.staged != staged {
+			continue
+		}
+		if strings.HasPrefix(path, row.directory+"/") && len(row.directory) > depth {
+			best, depth = i, len(row.directory)
+		}
+	}
+	return best
+}
+
 // changeDirectoryIndex is the row of the folder chosen: the one in its own
 // section, since two sections can list the same folder, falling back to another
 // section's. It is -1 when none lists it.
@@ -493,18 +534,35 @@ func (a *app) filesView() {
 // and snapshot updates change where it appears in the lists.
 func (a *app) syncChangesPane() {
 	chosen, hadChoice := a.selectedChange()
+	if !hadChoice && a.detailHidden && a.detailPin != nil {
+		// No row is chosen while the file's section is folded shut; opening it
+		// again chooses the file once more.
+		chosen, hadChoice = *a.detailPin, true
+	}
 	var folder changeRow
 	if i := a.selectedFile; i >= 0 && i < len(a.changeRows) && a.changeRows[i].isDirectory() {
 		folder = a.changeRows[i]
 	}
 	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
+	hidden := false
 	switch {
 	case hadChoice:
 		a.selectedFile = changeRowIndex(a.changeRows, chosen.file.Path, chosen.staged)
+		if a.selectedFile < 0 {
+			// A folder above it was folded. The folder stands for the file now,
+			// and the detail pane keeps showing it (see detailChange).
+			a.selectedFile = enclosingChangeDirectory(a.changeRows, chosen.file.Path, chosen.staged)
+		}
+		if a.selectedFile < 0 && a.stillChanged(chosen.file.Path) && a.filesHiddenByFold(chosen) {
+			// Its whole section was folded shut. Folding is not choosing
+			// another file, so the detail pane keeps the one it shows.
+			hidden = true
+		}
 	case folder.isDirectory():
 		a.selectedFile = changeDirectoryIndex(a.changeRows, folder)
 	}
-	if a.selectedFile < 0 || a.selectedFile >= len(a.changeRows) || a.changeRows[a.selectedFile].isHeader() {
+	a.detailHidden = hidden
+	if !hidden && (a.selectedFile < 0 || a.selectedFile >= len(a.changeRows) || a.changeRows[a.selectedFile].isHeader()) {
 		a.selectedFile = firstChangeFile(a.changeRows)
 	}
 	sections := a.changeSectionsOf(a.changeRows)
@@ -1017,6 +1075,17 @@ func (a *app) changesMoreActions() {
 			menu.Item(tr("Remove untracked files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(false) }))
 			menu.Item(tr("Remove untracked and ignored files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(true) }))
 			menu.Separator()
+			// For files another user owns, such as ones a container created.
+			noSudo := !a.sudoMenuAvailable()
+			menu.Item(tr("Remove untracked files (sudo)")).Tooltip(tr("Remove untracked files that belong to another user, asking for your password")).
+				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fd"}) }))
+			menu.Item(tr("Remove untracked and ignored files (sudo)")).Tooltip(tr("Remove untracked and ignored files that belong to another user, asking for your password")).
+				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fdx"}) }))
+			menu.Item(tr("Discard unstaged changes (sudo)")).Tooltip(tr("Discard unstaged changes in files that belong to another user, asking for your password")).
+				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"restore", "--", "."}) }))
+			menu.Item(tr("Hard reset to HEAD (sudo)")).Tooltip(tr("Reset the tracked files to HEAD, including files that belong to another user, asking for your password")).
+				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"reset", "--hard", "HEAD"}) }))
+			menu.Separator()
 		}
 		menu.Item(tr("Expand all sections")).OnClick(handler(func() {
 			a.mergeExpanded, a.stagedExpanded, a.changesExpanded = true, true, true
@@ -1162,7 +1231,7 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 }
 
 func (a *app) stagedChangesActions() {
-	flatIconButton("Stash staged changes", "Stash the staged files, leaving the rest in the tree", stashIcon, 14, 4,
+	a.flatActionButton("Stash staged changes", "Stash the staged files, leaving the rest in the tree", stashIcon, 14, 4,
 		live(func() bool { return a.actionBusy || !hasStagedFiles(a.snapshot.Files) }), a.stashStagedChanges)
 	type presentation struct{ narrowed, recovery bool }
 	ui.DynamicOn(live(func() presentation {
@@ -1176,7 +1245,7 @@ func (a *app) stagedChangesActions() {
 		if view.recovery {
 			tip = "Restore resolved conflicts individually before unstaging all files"
 		}
-		flatIconButton(label, tip, unstageIcon, 14, 4,
+		a.flatActionButton(label, tip, unstageIcon, 14, 4,
 			live(func() bool { return a.actionBusy || !hasStagedFiles(a.snapshot.Files) || view.recovery }), a.unstageAllShown)
 	})
 }
@@ -1199,7 +1268,7 @@ func (a *app) workingTreeChangesActions(count func() int) {
 		if narrowed {
 			label, tip = "Stage matching changes", "Stage the files this filter shows"
 		}
-		flatIconButton(label, tip, stageIcon, 14, 4,
+		a.flatActionButton(label, tip, stageIcon, 14, 4,
 			live(func() bool { return a.actionBusy || !hasUnstagedFiles(a.snapshot.Files) }), a.stageAllShown)
 	})
 	ui.DynamicOn(live(a.changesNarrowed), func(narrowed bool) {
@@ -1207,7 +1276,7 @@ func (a *app) workingTreeChangesActions(count func() int) {
 		if narrowed {
 			tip = "Discard every change, including the files this filter hides"
 		}
-		flatIconButton("Discard all changes", tip, undoIcon, 14, 4,
+		a.flatActionButton("Discard all changes", tip, undoIcon, 14, 4,
 			live(func() bool { return a.actionBusy || count() == 0 }), a.confirmDiscardAllChanges)
 	})
 }
@@ -1293,7 +1362,13 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				return !a.snapshot.FileStatsDeferred && (width == 0 || width >= changeRowStatsMinWidth)
 			}), func() {
 				ui.DynamicOn(row.Selected, func(selected bool) {
-					fileDiffStatCounts(file.Path, file.LinesAdded, file.LinesDeleted, selected)
+					ui.DynamicOn(live(func() [2]int {
+						trackUI()
+						added, deleted := a.lineCounts(file)
+						return [2]int{added, deleted}
+					}), func(counts [2]int) {
+						fileDiffStatCounts(file.Path, counts[0], counts[1], selected)
+					})
 				})
 			})
 			ui.Show(reveal, func() { a.changeFileRowButtons(change) })
@@ -1660,4 +1735,16 @@ func (a *app) jjWrite(finish bool) {
 		a.jjDraft = jjDraft{}
 		a.showJJWarnings()
 	})
+}
+
+// filesHiddenByFold says the chosen file is not listed only because its section
+// is folded shut: the section holds files, and none of its rows show.
+func (a *app) filesHiddenByFold(chosen changeRow) bool {
+	switch {
+	case chosen.merge:
+		return !a.mergeExpanded
+	case chosen.staged:
+		return !a.stagedExpanded
+	}
+	return !a.changesExpanded
 }

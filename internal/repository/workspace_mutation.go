@@ -75,6 +75,12 @@ func (s *gitSession) runWorkspaceMutation(ctx context.Context, kind, summary str
 	if len(captures) > 1 {
 		return fmt.Errorf("%s: multiple recovery captures", kind)
 	}
+	// A refusal for ownership becomes an error the window can offer sudo for.
+	inner := mutate
+	mutate = func() error {
+		s.denied.reset()
+		return s.denied.wrap(inner())
+	}
 	if !SafetyJournalEnabled() && !alwaysRecorded(kind) {
 		// The user turned the safety journal off: the actions that reach beyond
 		// the Changes page (checkout, merge, revert, branch changes) run without

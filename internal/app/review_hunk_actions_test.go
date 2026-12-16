@@ -13,6 +13,8 @@ import (
 // just that change, and Revert asks before discarding it.
 func TestChangesDiffOffersKeepAndRevertOnEachChange(t *testing.T) {
 	h, calls := changesHunkApp(t, []repository.File{{Path: "app.go", Status: " M", Unstaged: true, Tracked: true}}, twoHunkPatch)
+	// The review's own words; Stage and Discard are the default.
+	h.app.settings.HunkButtonWording = hunkWordingReview
 	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
 	h.tester.Frame()
 	if !h.app.diffState.HunkActions {
@@ -49,4 +51,26 @@ func TestChangesDiffOffersNoKeepWhileShowingTheWholeFile(t *testing.T) {
 	if h.app.reviewHunkActionsAvailable(h.app.diffState) {
 		t.Fatal("Keep and Revert are offered on the whole file")
 	}
+}
+
+// A change's buttons say Stage and Discard unless the setting asks for the
+// review's words.
+func TestHunkButtonWordsDefaultToGitsOwn(t *testing.T) {
+	t.Parallel()
+	for wording, want := range map[string][2]string{
+		"": {"Stage", "Discard"}, "git": {"Stage", "Discard"}, "other": {"Stage", "Discard"},
+		hunkWordingReview: {"Keep", "Revert"},
+	} {
+		if keep, revert := hunkButtonLabels(wording); keep != want[0] || revert != want[1] {
+			t.Errorf("%q: %q / %q, want %v", wording, keep, revert, want)
+		}
+	}
+	if got := defaultSettings().HunkButtonWording; hunkButtonLabelsDefault(got) != "Stage" {
+		t.Fatalf("the default wording is %q", got)
+	}
+}
+
+func hunkButtonLabelsDefault(wording string) string {
+	keep, _ := hunkButtonLabels(wording)
+	return keep
 }

@@ -622,8 +622,12 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 	fmt.Fprintf(hash, "status\x00%d\x00", len(status))
 	hash.Write([]byte(status))
 	for _, args := range [][]string{
-		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--binary", "--full-index", "--submodule=diff", "--cached", base, "--"},
-		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--binary", "--full-index", "--submodule=diff", "--"},
+		// The raw form names each path with its modes and full object ids: the
+		// content of a staged file is its blob id, and the content of a changed
+		// worktree file is hashed below from the file itself. The patch text of
+		// thousands of changed files would be hundreds of megabytes to hold.
+		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--raw", "-z", "--full-index", "--no-renames", "--cached", base, "--"},
+		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--raw", "-z", "--full-index", "--no-renames", "--"},
 	} {
 		output, stderr, err := s.cmd.New(args).RunWithOutputs()
 		if err != nil {
@@ -650,10 +654,7 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 			return "", err
 		}
 	}
-	all := make(map[string]struct{}, len(ignored))
-	for _, name := range ignored {
-		all[name] = struct{}{}
-	}
+	all := make(map[string]struct{}, len(paths)+len(changed))
 	for _, name := range paths {
 		all[name] = struct{}{}
 	}
@@ -666,6 +667,19 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 	}
 	sort.Strings(paths)
 	if err := s.hashWorktreeFiles(hash, paths); err != nil {
+		return "", fmt.Errorf("read repository content state: %w", err)
+	}
+	// Ignored files are build output, caches and root file systems: often
+	// gigabytes, sometimes unreadable. Their size and modification time tell
+	// whether they changed, without reading them.
+	ignoredOnly := ignored[:0:0]
+	for _, name := range ignored {
+		if _, counted := all[name]; !counted {
+			ignoredOnly = append(ignoredOnly, name)
+		}
+	}
+	sort.Strings(ignoredOnly)
+	if err := s.hashWorktreeMetadata(hash, ignoredOnly); err != nil {
 		return "", fmt.Errorf("read repository content state: %w", err)
 	}
 	return fmt.Sprintf("%x", hash.Sum(nil)), nil
@@ -734,14 +748,46 @@ func (s *gitSession) hashWorktreeFiles(hash io.Writer, paths []string) error {
 			}
 			fmt.Fprintf(hash, "link\x00%d\x00%s\x00", len(target), target)
 		case info.Mode().IsRegular():
-			content, err := files.ReadFile(name)
+			// Streamed, so a large file is never held whole in memory.
+			file, err := files.Open(name)
 			if err != nil {
+				if os.IsPermission(err) {
+					// A file the user cannot read cannot be changed by a patch
+					// either; its size and time stand in for its content.
+					fmt.Fprintf(hash, "unreadable\x00%d\x00%d\x00", info.Size(), info.ModTime().UnixNano())
+					continue
+				}
 				return err
 			}
-			fmt.Fprintf(hash, "file\x00%d\x00", len(content))
-			hash.Write(content)
+			fmt.Fprintf(hash, "file\x00%d\x00", info.Size())
+			_, copyErr := io.Copy(hash, io.LimitReader(file, info.Size()))
+			file.Close()
+			if copyErr != nil {
+				return copyErr
+			}
 			hash.Write([]byte{0})
 		}
+	}
+	return nil
+}
+
+// hashWorktreeMetadata hashes only what a stat says about each path: kind,
+// size and modification time. A path that is gone or cannot be inspected
+// counts as such, and never fails the state.
+func (s *gitSession) hashWorktreeMetadata(hash io.Writer, paths []string) error {
+	files := s.fileService()
+	for _, path := range paths {
+		name, err := s.worktreeFilePath(s.git.RepoPaths.WorktreePath(), path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(hash, "ignored\x00%s\x00", path)
+		info, err := files.Lstat(name)
+		if err != nil {
+			hash.Write([]byte("none\x00"))
+			continue
+		}
+		fmt.Fprintf(hash, "%s\x00%d\x00%d\x00", info.Mode(), info.Size(), info.ModTime().UnixNano())
 	}
 	return nil
 }
@@ -766,9 +812,11 @@ func (s *gitSession) resetRepositoryState(before, after string) (string, error) 
 }
 
 func (s *gitSession) patchOperationDiagnostic() (string, error) {
-	state := s.workingTreeState()
-	if state.Any() {
-		return fmt.Sprintf("cannot import a patch while %s is in progress", state.Effective().CommandName()), nil
+	// A squash merge waiting for its commit leaves SQUASH_MSG behind and changes
+	// nothing a patch could collide with, so it does not block one; it has no
+	// operation of its own to name either.
+	if command := commandBlockingCommit(s.workingTreeState()); command != "" {
+		return fmt.Sprintf("cannot import a patch while %s is in progress", command), nil
 	}
 	output, stderr, err := s.cmd.New([]string{
 		"git", "--no-optional-locks", "ls-files", "--unmerged", "-z",

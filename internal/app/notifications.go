@@ -202,7 +202,7 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		// The operating system refused to change a file, which another user
 		// owns. The same command with sudo runs in a terminal the user can see
 		// and answer; nothing is run with more rights behind their back.
-		a.notifyToast(appToast{
+		toast := appToast{
 			kind:        "error",
 			title:       "Permission denied",
 			description: tr("Some files cannot be changed with your permissions. Run the same command with sudo in a terminal, where you can type your password."),
@@ -210,7 +210,19 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 			onAction:    func() { a.typeLineInNewTerminal("sudo " + denied.Command) },
 			moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
 			timeout:     15 * time.Second,
-		})
+		}
+		if a.canRunWithSudo(denied) {
+			// Ask for the password right here and run the command for the user;
+			// the terminal stays one click away for anyone who prefers it.
+			toast.description = tr("Some files cannot be changed with your permissions. Run the same command with sudo; you will be asked for your password.")
+			toast.action = "Run with sudo"
+			toast.onAction = func() { a.openSudoPassword(denied) }
+			toast.moreActions = []appToastAction{
+				{label: "Run in terminal", onAction: func() { a.typeLineInNewTerminal("sudo " + denied.Command) }},
+				{label: "View log", onAction: a.openGitCommandLog},
+			}
+		}
+		a.notifyToast(toast)
 		return
 	}
 	if strings.Contains(err.Error(), ".lock") && strings.Contains(strings.ToLower(err.Error()), "file exists") {

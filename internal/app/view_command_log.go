@@ -104,23 +104,56 @@ func (a *app) commandLogHeader() {
 func (a *app) commandLogBody() {
 	// revealed is the entry the log was opened or asked to show.
 	var revealed uint64
+	// The list holds only a page of rows and measures them as they are drawn, so
+	// scrolling to a row that is not drawn yet lands in the wrong place. The
+	// target therefore stays pending until the page is long enough to hold the
+	// row, and the scroll is repeated for a few frames while the rows above it
+	// settle to their real heights.
+	scrollRow, settle := -1, 0
+	widened := false
 	reveal := func() {
 		target := a.commandLogReveal
 		if target == nil {
+			if settle > 0 && scrollRow > 0 {
+				settle--
+				a.commandLogList.ScrollIntoView(scrollRow)
+				redraw()
+			}
+			return
+		}
+		if target.log != nil && target.log != a.commandLog {
+			a.commandLogReveal = nil
+			return
+		}
+		entries := a.commandLogVisibleEntries()
+		index := -1
+		for i := len(entries) - 1; i >= 0; i-- {
+			if entries[i].ID() == target.id {
+				index = i
+				break
+			}
+		}
+		if index < 0 {
+			// A filter hides it: show everything once, then look again.
+			if !widened {
+				widened = true
+				a.clearCommandLogFilters()
+				redraw()
+				return
+			}
+			a.commandLogReveal = nil
+			return
+		}
+		row := len(entries) - 1 - index
+		if row+1 > a.commandLogLimit {
+			a.commandLogLimit = row + 1
+			redraw()
 			return
 		}
 		a.commandLogReveal = nil
-		entries := a.commandLogVisibleEntries()
-		for index := len(entries) - 1; index >= 0; index-- {
-			if entries[index].ID() == target.id && (target.log == nil || target.log == a.commandLog) {
-				revealed = target.id
-				row := len(entries) - 1 - index
-				a.commandLogLimit = max(a.commandLogLimit, commandLogPageSize, row+1)
-				if row > 0 {
-					a.commandLogList.ScrollIntoView(row)
-				}
-				break
-			}
+		revealed, scrollRow, settle = target.id, row, 3
+		if row > 0 {
+			a.commandLogList.ScrollIntoView(row)
 		}
 		redraw()
 	}

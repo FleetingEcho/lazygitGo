@@ -15,9 +15,15 @@ import (
 
 // reviewHunkActionsAvailable says the viewer of state shows Keep and Revert.
 func (a *app) reviewHunkActionsAvailable(state *editor.DiffState) bool {
-	if state == nil || state != a.diffState || a.workspaceTab != sectionChanges ||
+	if state == nil || a.workspaceTab != sectionChanges ||
 		!a.canMutateGitWorkspace() || a.actionBusy || a.session == nil {
 		return false
+	}
+	if state != a.diffState {
+		// The editor's own viewer, once it has been made again from the file:
+		// its changes are the unstaged ones.
+		_, editing := a.diffEditing()
+		return editing && state == a.diffEdit.diff && a.diffKind != "Staged"
 	}
 	return a.currentHunkActionStatus().reason == ""
 }
@@ -26,14 +32,21 @@ func (a *app) reviewHunkActionsAvailable(state *editor.DiffState) bool {
 // them when the pointer is over it.
 func (a *app) reviewHunkActions(bar ui.Element, act *editor.DiffHunkActions) {
 	index := act.Index
-	bar.Style(s.Direction(s.Horizontal), s.Gap(4))
+	bar.Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center))
+	// Which change this is, on the change itself: the toolbar's count says
+	// which one the caret is in, and this one is under the pointer.
+	if state := a.reviewState(); state != nil {
+		if count := len(state.Hunks()); count > 1 {
+			ui.Text(trf("Hunk %d/%d", index+1, count)).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true), s.Padding(0, 4))
+		}
+	}
 	button := func(label, tip string, run func()) {
 		ui.Button(tr(label)).Label(tr(tip)).Tooltip(tr(tip)).
 			Style(s.Padding(0, 8), s.Height(22), s.MinHeight(22), s.FontSize(11)).
 			OnClick(handler(func() {
 				// The hunk actions work on the change the caret is in.
-				if a.diffState != nil {
-					a.diffState.GoToHunk(index)
+				if state := a.reviewState(); state != nil {
+					state.GoToHunk(index)
 				}
 				run()
 			}))
@@ -42,6 +55,53 @@ func (a *app) reviewHunkActions(bar ui.Element, act *editor.DiffHunkActions) {
 		button("Unstage", "Take this change out of the index; it stays in the file", a.beginCurrentHunkAction)
 		return
 	}
-	button("Revert", "Discard this change from the file, after asking", a.confirmDiscardCurrentHunk)
-	button("Keep", "Stage this change and move on to the next", a.beginCurrentHunkAction)
+	keep, revert := hunkButtonLabels(a.settings.HunkButtonWording)
+	button(revert, "Discard this change from the file", a.revertChange)
+	button(keep, "Stage this change and move on to the next", a.keepChange)
+}
+
+// reviewState is the viewer whose changes Keep and Revert act on: the editor's
+// while a file is being edited, otherwise the diff.
+func (a *app) reviewState() *editor.DiffState {
+	if _, editing := a.diffEditing(); editing && a.diffEdit.diff != nil {
+		return a.diffEdit.diff
+	}
+	return a.diffState
+}
+
+const (
+	hunkWordingReview = "review"
+	hunkWordingGit    = "git"
+)
+
+// normalizeHunkButtonWording keeps "review" and turns everything else into the
+// default, the Git words, which is stored as nothing.
+func normalizeHunkButtonWording(wording string) string {
+	if wording == hunkWordingReview {
+		return hunkWordingReview
+	}
+	return ""
+}
+
+// hunkButtonLabels are the words on a change's two buttons: Git's Stage and
+// Discard, or the review's Keep and Revert.
+func hunkButtonLabels(wording string) (keep, revert string) {
+	if normalizeHunkButtonWording(wording) == hunkWordingReview {
+		return "Keep", "Revert"
+	}
+	return "Stage", "Discard"
+}
+
+func hunkWordingChoice(wording string) int {
+	if normalizeHunkButtonWording(wording) == hunkWordingReview {
+		return 1
+	}
+	return 0
+}
+
+func hunkWordingForChoice(choice int) string {
+	if choice == 1 {
+		return hunkWordingReview
+	}
+	return ""
 }

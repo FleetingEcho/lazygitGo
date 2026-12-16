@@ -120,7 +120,7 @@ func (a *app) changeSelectionControls(staged, roomy bool) {
 				return closeIcon
 			}
 			return selectCommitsIcon
-		}).Style(s.FontSize(13))
+		}).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 	})
 }
 

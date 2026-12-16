@@ -372,15 +372,22 @@ func (s *gitSession) CleanPreview(ctx context.Context, includeIgnored bool) ([]s
 	if includeIgnored {
 		args = append(args, "-x")
 	}
-	out, err := s.cmd.New(args).RunWithOutput()
+	// Run under ctx so closing the question stops git instead of leaving a scan
+	// of a huge working tree running.
+	command, err := s.commandContext(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.runWithOutputContext(ctx, command)
 	if err != nil {
 		return nil, fmt.Errorf("preview clean: %w", err)
 	}
 	var paths []string
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "Would remove ") {
-			paths = append(paths, strings.TrimPrefix(line, "Would remove "))
+	for len(out) > 0 {
+		var line string
+		line, out, _ = strings.Cut(out, "\n")
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Would remove "); ok {
+			paths = append(paths, rest)
 		}
 	}
 	return paths, nil
@@ -398,7 +405,7 @@ func (s *gitSession) CleanWorktree(ctx context.Context, includeIgnored bool) err
 	}
 	return s.withWorkspaceMutation(ctx, OperationDiscard, summary, false, func() error {
 		if err := s.cmd.New(args).Run(); err != nil {
-			return permissionFailure(strings.Join(args, " "), fmt.Errorf("clean: %w", err))
+			return permissionFailureArgs(args, fmt.Errorf("clean: %w", err))
 		}
 		return nil
 	})
@@ -409,7 +416,7 @@ func (s *gitSession) CleanWorktree(ctx context.Context, includeIgnored bool) err
 func (s *gitSession) RestoreUnstaged(ctx context.Context) error {
 	return s.withWorkspaceMutation(ctx, OperationDiscard, "Discard unstaged changes", false, func() error {
 		if err := s.cmd.New([]string{"git", "restore", "--", "."}).Run(); err != nil {
-			return permissionFailure("git restore -- .", fmt.Errorf("restore: %w", err))
+			return permissionFailureArgs([]string{"git", "restore", "--", "."}, fmt.Errorf("restore: %w", err))
 		}
 		return nil
 	})

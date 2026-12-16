@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"net/url"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -10,6 +11,8 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 const (
@@ -29,6 +32,7 @@ const (
 func (a *app) openSettings() {
 	a.loadGoLanguageServerDraft()
 	a.settingsUI.conflictActionStyleChoice = conflictActionStyleChoice(a.settings.ConflictActionStyle)
+	a.settingsUI.hunkWordingChoice = hunkWordingChoice(a.settings.HunkButtonWording)
 	a.settingsUI.autoFetchChoice = a.settings.AutoFetchInterval
 	if backgroundFetchCustomInterval(a.settingsUI.autoFetchChoice) {
 		a.settingsUI.autoFetchChoice = backgroundFetchCustomChoice
@@ -41,6 +45,7 @@ func (a *app) openSettings() {
 func (a *app) openSettingsSection(page int) {
 	a.loadGoLanguageServerDraft()
 	a.settingsUI.conflictActionStyleChoice = conflictActionStyleChoice(a.settings.ConflictActionStyle)
+	a.settingsUI.hunkWordingChoice = hunkWordingChoice(a.settings.HunkButtonWording)
 	a.settingsUI.autoFetchChoice = a.settings.AutoFetchInterval
 	if backgroundFetchCustomInterval(a.settingsUI.autoFetchChoice) {
 		a.settingsUI.autoFetchChoice = backgroundFetchCustomChoice
@@ -787,6 +792,17 @@ func (a *app) behaviorSettings() {
 					Tooltip(tr("Show conflict and Changes hunk actions as icons, icons with labels, or labeled actions with step-by-step guidance"))
 			})
 			ui.Divider()
+			settingRow("Words on a change's buttons", "Name the two buttons that appear on a change in the Changes diff", func() {
+				choice := bindFunc(func() int { return a.settingsUI.hunkWordingChoice }, func(v int) {
+					a.settingsUI.hunkWordingChoice = v
+					a.settings.HunkButtonWording = hunkWordingForChoice(v)
+					a.settingsChanged()
+				})
+				recordedInput(ui.Segmented(choice, tr("Stage / Discard"), tr("Keep / Revert")).Element).
+					Label(tr("Words on a change's buttons")).
+					Tooltip(tr("Keep and Revert, or the Git words Stage and Discard, on the buttons of a change"))
+			})
+			ui.Divider()
 			field("Show diffs side by side", &a.settings.DiffSplit)
 			inverted("Show tabs above diffs", "The files you have open, above the diff of Changes, commits and comparisons. Turn it off to give the code more room.", &a.settings.HideDiffTabs)
 			preference("Wrap long diff lines", "", func() bool { return a.settings.DiffWrap }, func(on bool) {
@@ -1264,7 +1280,45 @@ func (a *app) workspaceSettings() {
 		ui.Divider()
 		settingsGroup(appIcon, "Repository start", "Choose the first page for newly opened repositories")
 		a.startSectionSelect()
+		ui.Divider()
+		a.gitLFSSettings()
 	})
+}
+
+// gitLFSSettings lets the user say where git-lfs is when the app, started
+// outside a shell, cannot find it on PATH. Every git command started after the
+// edit uses it, so no restart is needed.
+func (a *app) gitLFSSettings() {
+	settingsGroup(commitIcon, "Git LFS", "Where git finds git-lfs when it is not on the app's PATH")
+	settingRow("git-lfs path", "Executable or its folder; empty uses PATH", func() {
+		input := ui.TextInput(bindFunc(func() string { return a.settings.GitLFSPath }, func(v string) {
+			a.settings.GitLFSPath = strings.TrimSpace(v)
+			a.settingsChanged()
+			// A half-typed path is not usable yet; reload when it is, or when
+			// it is cleared.
+			if _, err := repository.CheckGitLFSPath(a.settings.GitLFSPath); err == nil || a.settings.GitLFSPath == "" {
+				a.gitToolsChanged()
+			} else {
+				_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
+			}
+		}))
+		input.Placeholder(tr("/home/linuxbrew/.linuxbrew/bin/git-lfs")).Label(tr("git-lfs path")).Style(s.Grow(1))
+		recordedField(input.Element)
+	})
+	ui.Text(live(func() string {
+		entry := strings.TrimSpace(a.settings.GitLFSPath)
+		if entry != "" {
+			path, err := repository.CheckGitLFSPath(entry)
+			if err != nil {
+				return tr("Cannot be used") + ": " + entry + " " + err.Error()
+			}
+			return trf("Using %s", path)
+		}
+		if path, err := exec.LookPath("git-lfs"); err == nil {
+			return trf("Using %s", path)
+		}
+		return tr("git-lfs was not found. Merges and checkouts of LFS files will fail until a path is set.")
+	})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
 }
 
 // startSectionSelect chooses the page a newly opened repository starts on, among
@@ -1549,6 +1603,7 @@ func (a *app) resetSettingsToDefaults() {
 	a.closeSSHProfileForm()
 	a.settings = defaultSettings()
 	a.settingsUI.conflictActionStyleChoice = conflictActionStyleChoice(a.settings.ConflictActionStyle)
+	a.settingsUI.hunkWordingChoice = hunkWordingChoice(a.settings.HunkButtonWording)
 	a.loadGoLanguageServerDraft()
 	a.applySettingsChange()
 }

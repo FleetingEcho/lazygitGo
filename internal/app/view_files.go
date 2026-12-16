@@ -87,7 +87,7 @@ func (a *app) toggleStageSelected() {
 		a.beginLineAction()
 		return
 	}
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok {
 		return
 	}
@@ -389,7 +389,7 @@ func (a *app) confirmDiscardSelectedLines() {
 	if !a.canMutateGitWorkspace() {
 		return
 	}
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if a.actionBusy || a.session == nil || !ok || a.diffKind == "Staged" || !a.lineSelectionAvailable() {
 		return
 	}
@@ -434,7 +434,7 @@ func (a *app) confirmDiscardSelectedLines() {
 // copySelectedLines puts the selected lines on the clipboard as the patch that
 // would stage them.
 func (a *app) copySelectedLines() {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok || !a.lineSelectionAvailable() {
 		return
 	}
@@ -472,7 +472,7 @@ func (a *app) selectedLinePatch(file repository.File, reverse bool) (string, boo
 // openLineStash saves a selection from the unstaged diff. Even when the
 // selection covers the entire diff, the file can also have staged changes.
 func (a *app) openLineStash() {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if a.actionBusy || a.session == nil || !ok || a.diffKind == "Staged" || !a.lineSelectionAvailable() {
 		return
 	}
@@ -508,7 +508,7 @@ func (a *app) beginLineAction() {
 	if !a.canMutateGitWorkspace() {
 		return
 	}
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if a.actionBusy || a.session == nil || !ok || !a.lineSelectionAvailable() {
 		return
 	}
@@ -559,6 +559,8 @@ func (a *app) confirmDiscardFile(file repository.File) {
 }
 
 func (a *app) confirmDiscardSelected() {
+	// A discard acts on the file chosen in the list, never on a file the detail
+	// pane keeps showing while a folder is selected.
 	change, ok := a.selectedChange()
 	if !ok {
 		return
@@ -717,7 +719,7 @@ func (a *app) fileDetailsView() {
 		valid  bool
 	}
 	selected := live(func() choice {
-		change, ok := a.selectedChange()
+		change, ok := a.detailChange()
 		return choice{change, ok}
 	})
 	// Follow the file choice outside of rendering. The read is deduplicated
@@ -791,7 +793,7 @@ func (a *app) changedFileHeader(change changeRow) {
 				}
 				// The pencil stays through a reload, or the row would jump.
 				ui.Show(liveBool(func() bool {
-					change, ok := a.selectedChange()
+					change, ok := a.detailChange()
 					return a.diffEditAvailable(file.Path) || a.staleDiff() != nil && ok && diffEditable(change)
 				}), func() {
 					iconButton("Edit in diff", "Edit the file here, with its changes marked", editIcon, nil, a.startDiffEdit)
@@ -827,9 +829,15 @@ func (a *app) changedFileHeader(change changeRow) {
 				ui.Badge(tr("Unstaged"))
 			}
 		}
-		if file.LinesAdded > 0 || file.LinesDeleted > 0 {
-			fileDiffStatCounts(file.Path, file.LinesAdded, file.LinesDeleted, false)
-		}
+		ui.DynamicOn(live(func() [2]int {
+			trackUI()
+			added, deleted := a.lineCounts(file)
+			return [2]int{added, deleted}
+		}), func(counts [2]int) {
+			if counts[0] > 0 || counts[1] > 0 {
+				fileDiffStatCounts(file.Path, counts[0], counts[1], false)
+			}
+		})
 	})
 	if file.HasMergeConflicts {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(7, 9),
@@ -985,7 +993,7 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 		services := currentServices()
 		menu.Item(tr(copyLineReferenceLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyC).OnClick(handler(func() {
 			// A row's menu may be of a file other than the one shown.
-			if change, ok := a.selectedChange(); ok && change.file.Path == file.Path {
+			if change, ok := a.detailChange(); ok && change.file.Path == file.Path {
 				a.copyChangeLineReference(services)
 				return
 			}

@@ -87,7 +87,7 @@ func (a *app) offerJJHunk(kind repository.JJActionKind) {
 
 // offerJJLines acts on the lines selected in the diff.
 func (a *app) offerJJLines(kind repository.JJActionKind) {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok || !a.selectionToolsAvailable() || !a.lineSelectionAvailable() {
 		return
 	}

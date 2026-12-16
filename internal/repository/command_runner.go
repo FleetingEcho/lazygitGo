@@ -95,6 +95,13 @@ func (s *gitSession) saveStagedChanges(message string) error {
 		// and files. Refuse it rather than touching similarly named GUI paths.
 		return fmt.Errorf("stash only staged changes over SSH requires Git 2.35 or newer")
 	}
+	if s.git.Version.IsAtLeast(2, 35, 0) {
+		// Git takes the staged part out of the files by applying its reverse as a
+		// patch, which a whitespace policy (apply.whitespace=error, say) turns
+		// into a failure over trailing spaces nobody changed. Only the stash's
+		// own apply is told to ignore whitespace; nothing else is.
+		return s.cmd.New([]string{"git", "-c", "apply.whitespace=nowarn", "stash", "push", "--staged", "-m", message}).Run()
+	}
 	return s.git.Stash.SaveStagedChanges(message)
 }
 

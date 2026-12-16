@@ -43,6 +43,11 @@ type confirmRequest struct {
 	choice      *int
 	choices     []confirmChoice
 	choiceLabel string
+	// choiceChips draws the choices as one row of chips and the chosen one's
+	// detail under it, for a dialog with other things to show.
+	choiceChips bool
+	// options, when set, draws extra controls under the choices.
+	options func()
 	// notice, when set, is a finding shown in a box above the choices. It is
 	// read again on every update, so it can arrive after the dialog opens.
 	notice func() confirmNotice
@@ -215,6 +220,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			}
 			if request.choice != nil {
 				a.confirmChoiceList(back, request)
+			}
+			if request.options != nil {
+				request.options()
 			}
 			ui.Show(liveBool(func() bool { return request.disabled && !request.settled }), func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {

@@ -584,8 +584,9 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		jjOwnRoots.Store(own.root, own.env())
 	}
 	staging := &stagingKeeper{}
+	denied := &permissionTracker{}
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(runner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging}
+		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging, denied: denied}
 	})
 	version, err := git_commands.GetGitVersion(osCommand)
 	if err != nil {
@@ -626,6 +627,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		renameSimilarityThreshold: cmn.UserConfig().Git.RenameSimilarityThreshold,
 	}
 	staging.session = session
+	session.denied = denied
 	session.detectJJ()
 	if own != nil && !jj.enabled() {
 		// Git alone cannot record changes here, so there is nothing to fall

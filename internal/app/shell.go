@@ -324,6 +324,7 @@ func (s *shell) loadPreferences() {
 		s.settings = normalizeSettings(loadAppSettings(s.pathUserData))
 		setCodeSearchIndexLimitGiB(s.settings.CodeSearchIndexLimitGiB)
 		applyHostingToolPaths(s.settings)
+		_ = repository.SetGitLFSPath(s.settings.GitLFSPath)
 	}
 	s.settingsLoaded = true
 	setResourceReadoutVisible(toolbarActionVisible(s.settings.HiddenStatusActions, "resource-usage"))
@@ -424,6 +425,7 @@ func (s *shell) newTab(path string) *tab {
 	a.closeTab = func() { s.closeTabFor(a) }
 	a.onRecentRenamed = func(path, name string) { s.spreadRecentName(a, path, name) }
 	a.onHostingAccessChanged = func() { s.spreadHostingAccess(a) }
+	a.onGitToolsChanged = func() { s.spreadGitTools(a) }
 	a.cacheOpenRoots = func() []string {
 		roots := make([]string, 0, len(s.tabs))
 		for _, t := range s.tabs {

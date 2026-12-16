@@ -51,6 +51,7 @@ func (a *app) probeGit(needed func(repository.GitInfo) bool, fn func(repository.
 // checkGitAfterOpen runs after every tab opens. A Git that is too old always
 // gets the upgrade question, and a plain folder gets the offer to turn Git on.
 func (a *app) checkGitAfterOpen(offer bool) {
+	a.checkGitLFSAfterOpen()
 	a.probeGit(func(info repository.GitInfo) bool {
 		return offer || (info.Installed && info.TooOld)
 	}, func(info repository.GitInfo) {

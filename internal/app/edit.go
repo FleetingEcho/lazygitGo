@@ -96,7 +96,7 @@ func (a *app) toggleFileEdit() {
 // conflicted file is edited whole here too, with its markers in plain sight,
 // as well as in the pane that resolves it.
 func (a *app) openFileEdit() {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if a.session == nil || !ok {
 		return
 	}
@@ -120,7 +120,7 @@ func (a *app) openFileEdit() {
 // editor that replaces its diff. The read is token-guarded so changing the
 // selection drops an answer the pane no longer shows.
 func (a *app) requestFileEdit() {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if !ok || !a.fileEditing {
 		return
 	}

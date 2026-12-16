@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -316,6 +317,74 @@ const deferredStatsFiles = 500
 // A quiet refresh or action can replace the open's file list while counts are
 // running. Only publish into the original list, even if details arrived first.
 // A count still running for an earlier list is stopped.
+// loadActionFileStats counts the changed lines after an action on one file.
+// The files the action did not touch keep the counts the list already had, so
+// staging a hunk of one file reads one file's diff, not every changed file's.
+func (a *app) loadActionFileStats(ctx context.Context, session repository.OpeningFileStatsSession, old repository.Snapshot, keepPath string, generation uint64) {
+	files := a.snapshot.Files
+	if keepPath == "" || old.FileStatsDeferred || len(old.Files) == 0 {
+		a.loadOpeningFileStats(ctx, session, files, generation)
+		return
+	}
+	before := make(map[string]repository.File, len(old.Files))
+	for _, file := range old.Files {
+		before[file.Path] = file
+	}
+	reused := slices.Clone(files)
+	var need []string
+	for i, file := range reused {
+		previous, known := before[file.Path]
+		if file.Path == keepPath || !known || previous.Status != file.Status || previous.Staged != file.Staged ||
+			previous.Unstaged != file.Unstaged || previous.Tracked != file.Tracked || previous.PreviousPath != file.PreviousPath {
+			need = append(need, file.Path)
+			if file.PreviousPath != "" {
+				need = append(need, file.PreviousPath)
+			}
+			continue
+		}
+		reused[i] = previous
+	}
+	if len(need) == 0 || len(need) > len(files)/2 {
+		a.loadOpeningFileStats(ctx, session, files, generation)
+		return
+	}
+	if a.fileStatsCancel != nil {
+		a.fileStatsCancel()
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	a.fileStatsCancel = cancel
+	go func() {
+		defer a.recoverBackground()
+		defer cancel()
+		filled, err := session.OpeningFileStats(repository.WithStatPaths(ctx, need), files)
+		stopped := ctx.Err() != nil
+		a.updateChanged(func() bool {
+			current := a.snapshot.Files
+			if stopped || a.generation != generation || !a.snapshot.FileStatsDeferred ||
+				len(current) == 0 || len(files) != len(current) || &current[0] != &files[0] {
+				return false
+			}
+			if err != nil {
+				a.notifyError(err)
+				return true
+			}
+			wanted := make(map[string]bool, len(need))
+			for _, path := range need {
+				wanted[path] = true
+			}
+			merged := slices.Clone(reused)
+			for i := range merged {
+				if wanted[merged[i].Path] {
+					merged[i] = filled[i]
+				}
+			}
+			a.snapshot.Files = merged
+			a.snapshot.FileStatsDeferred = false
+			return true
+		})
+	}()
+}
+
 func (a *app) loadOpeningFileStats(ctx context.Context, session repository.OpeningFileStatsSession, files []repository.File, generation uint64) {
 	if a.fileStatsCancel != nil {
 		a.fileStatsCancel()
@@ -785,7 +854,7 @@ func (a *app) requestFileDiff() { a.requestFileDiffMode(false) }
 func (a *app) requestQuietFileDiff() { a.requestFileDiffMode(true) }
 
 func (a *app) requestFileDiffMode(quiet bool) {
-	change, ok := a.selectedChange()
+	change, ok := a.detailChange()
 	if a.session == nil || !ok {
 		if !quiet {
 			a.resetFileDiff()
@@ -898,6 +967,8 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			}
 			resumeHunk := a.diffResumeHunk
 			a.diffResumeHunk = nil
+			pendingKeep := a.keepPending
+			a.keepPending = nil
 			if err != nil {
 				message := safeError(err)
 				if quiet && a.diffError == message && a.diffKind == "" && a.diffPatch == "" && a.diffState == nil && sameMediaReview(a.diffMedia, media) {
@@ -915,6 +986,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			if quiet && a.diffError == "" && a.diffKind == diff.Kind && a.diffPatch == diff.Patch && a.diffWhole == diff.Whole &&
 				(diff.Patch != "" || samePatchlessDiffText(a.diffState, diff.OldText, diff.NewText)) &&
 				sameMediaReview(a.diffMedia, media) {
+				a.runPendingKeep(pendingKeep, a.diffState)
 				return false
 			}
 			a.diffError = ""
@@ -933,6 +1005,7 @@ func (a *app) requestFileDiffMode(quiet bool) {
 			}
 			a.diffState = state
 			a.diffMedia = media
+			a.runPendingKeep(pendingKeep, state)
 			return true
 		})
 	}()
@@ -1012,6 +1085,8 @@ func (a *app) beginRepositoryActionMessage(
 	action func(context.Context, repository.Session) error,
 	onSuccess func(),
 ) {
+	successDetail := a.actionDetail
+	a.actionDetail = ""
 	if a.actionBusy || a.session == nil {
 		return
 	}
@@ -1043,7 +1118,16 @@ func (a *app) beginRepositoryActionMessage(
 	go func() {
 		defer a.finishFileMutationAsync(mutationSerial, repositoryGeneration)
 		defer a.recoverBackground()
+		classifier, _ := session.(repository.PermissionClassifier)
+		if classifier != nil {
+			classifier.ForgetPermission()
+		}
 		err := action(ctx, session)
+		if classifier != nil {
+			// A git command refused for ownership becomes an error the window
+			// can offer to repeat with sudo, whichever action ran it.
+			err = classifier.ClassifyPermission(err)
+		}
 		actionEnd := commandLog.Marker()
 		snapshotFailed := false
 		var snapshot repository.Snapshot
@@ -1113,7 +1197,7 @@ func (a *app) beginRepositoryActionMessage(
 				}
 				a.resetCommitDetails()
 				if deferStats && a.snapshot.FileStatsDeferred {
-					a.loadOpeningFileStats(ctx, opening, a.snapshot.Files, repositoryGeneration)
+					a.loadActionFileStats(ctx, opening, oldSnapshot, keepPath, repositoryGeneration)
 				}
 				// A narrowed commit list is a snapshot of Git's search, so each
 				// page that is filtered must be read again for the action's
@@ -1151,7 +1235,7 @@ func (a *app) beginRepositoryActionMessage(
 				if onSuccess != nil {
 					onSuccess()
 				}
-				a.notifyRepositorySuccess(message, previousOperations)
+				a.notifyRepositorySuccessDetail(message, successDetail, previousOperations)
 			}
 			if read {
 				if progressive, ok := session.(repository.ProgressiveSession); ok {

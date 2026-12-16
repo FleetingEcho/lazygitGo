@@ -49,14 +49,21 @@ type diffFileSource struct {
 	staged  func(i int) bool
 	current int
 	choose  func(i int)
+	// has says a file is still on the page even when no row lists it, as when a
+	// folded folder hides it. Nil means the rows are the whole page.
+	has func(label string) bool
+	// pinned is the file the pane keeps showing while a folder row is the
+	// chosen one: folding or opening a folder does not change the diff.
+	pinned string
 }
 
 func (s diffFileSource) currentLabel() (string, bool) {
-	if s.current < 0 || s.current >= s.count {
-		return "", false
+	if s.current >= 0 && s.current < s.count {
+		if label := s.label(s.current); label != "" {
+			return label, true
+		}
 	}
-	label := s.label(s.current)
-	return label, label != ""
+	return s.pinned, s.pinned != ""
 }
 
 // indexOf finds the row of a file, preferring the staged side when the file is
@@ -117,6 +124,10 @@ func (a *app) diffFileSource() (diffFileSource, bool) {
 			staged:  func(i int) bool { return a.changeRows[i].staged },
 			current: a.selectedFile,
 			choose:  func(i int) { a.selectedFile = i },
+			// Folding a folder takes its files off the list, not off the
+			// working tree: their tabs stay.
+			has:    a.stillChanged,
+			pinned: a.pinnedDetailPath(),
 		}, true
 	case sectionWorktrees:
 		state := &a.worktreeChanges
@@ -209,15 +220,26 @@ func (s *diffTabsState) sync(src diffFileSource) {
 				present[label] = true
 			}
 		}
+		if src.has != nil {
+			for label := range wanted {
+				if !present[label] && src.has(label) {
+					present[label] = true
+				}
+			}
+		}
 		s.tabs = slices.DeleteFunc(s.tabs, func(t diffTab) bool { return !present[t.label] })
 	}
 	label, ok := src.currentLabel()
 	if !ok {
 		return
 	}
-	staged := src.staged != nil && src.staged(src.current)
+	onFileRow := src.current >= 0 && src.current < src.count && src.label(src.current) != ""
+	staged := onFileRow && src.staged != nil && src.staged(src.current)
 	if i := s.index(label); i >= 0 {
-		s.tabs[i].staged = staged
+		// While a folder row is chosen the tab keeps the side it already had.
+		if onFileRow {
+			s.tabs[i].staged = staged
+		}
 		return
 	}
 	tab := diffTab{label: label, staged: staged}
@@ -496,9 +518,40 @@ func (a *app) showDiffTab(tab diffTab) {
 	if current, _ := src.currentLabel(); current == tab.label {
 		return
 	}
-	if i := src.indexOf(tab.label, tab.staged); i >= 0 {
+	i := src.indexOf(tab.label, tab.staged)
+	if i < 0 && src.scope == "changes" && src.has != nil && src.has(tab.label) {
+		// A folded folder hides the file: open the folders above it.
+		a.openChangeAncestors(tab.label, tab.staged)
+		if src, ok = a.diffFileSource(); ok {
+			i = src.indexOf(tab.label, tab.staged)
+		}
+	}
+	if i >= 0 {
 		src.choose(i)
 	}
+}
+
+// stillChanged says a path is among the working tree's changes, whichever of
+// the list's rows are folded away.
+func (a *app) stillChanged(path string) bool {
+	if a.changedPaths == nil || a.changedPathsSeq != a.snapshotSeq || len(a.changedPaths) == 0 && len(a.snapshot.Files) > 0 {
+		a.changedPaths = make(map[string]bool, len(a.snapshot.Files))
+		for _, file := range a.snapshot.Files {
+			a.changedPaths[file.Path] = true
+		}
+		a.changedPathsSeq = a.snapshotSeq
+	}
+	return a.changedPaths[path]
+}
+
+// openChangeAncestors unfolds the folders above a changed file, in the section
+// that lists it, so its row is there to choose.
+func (a *app) openChangeAncestors(file string, staged bool) {
+	row := changeRow{staged: staged}
+	for directory := path.Dir(file); directory != "." && directory != "/"; directory = path.Dir(directory) {
+		delete(a.fileTreeCollapsed, fileTreeCollapseKey(row.treeScope(), directory))
+	}
+	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
 }
 
 // diffTabHeight is a tab's height: the close button's 26 and the padding
@@ -712,4 +765,17 @@ func (a *app) blameTabView(index int, selected *ui.Signal[int], shown diffTab) {
 			})
 		})
 	})
+}
+
+// pinnedDetailPath is the file the detail pane keeps showing while a folder
+// row is chosen, "" when a file row is, or nothing is kept.
+func (a *app) pinnedDetailPath() string {
+	onFolder := a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) && a.changeRows[a.selectedFile].isDirectory()
+	if !onFolder && !(a.detailHidden && a.selectedFile < 0) {
+		return ""
+	}
+	if change, ok := a.detailChange(); ok {
+		return change.file.Path
+	}
+	return ""
 }
