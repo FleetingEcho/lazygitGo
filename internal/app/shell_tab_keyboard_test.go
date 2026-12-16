@@ -198,8 +198,10 @@ func TestKeyboardDownFromTheToolbarEntersThePage(t *testing.T) {
 	const height = 900
 	tt.Resize(1400, height)
 	frames()
-	// A folder selected: the details pane says to pick a file and holds
-	// nothing to focus.
+	// A folder selected with no file shown before it: the details pane says to
+	// pick a file and holds nothing to focus. (After a file, the pane keeps
+	// showing that file while a folder is chosen.)
+	a.detailPin = nil
 	for i, row := range a.changeRows {
 		if row.isDirectory() {
 			a.selectedFile = i

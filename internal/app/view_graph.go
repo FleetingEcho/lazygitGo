@@ -96,6 +96,7 @@ func (a *app) graphListHeader() {
 				}
 			})
 			ui.Spacer().Style(s.Grow(1))
+			a.commitModeButton()
 			fits := func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }
 			ui.Show(live(fits), a.commitRefreshButton)
 			ui.Show(live(func() bool { return fits() || a.graphTracing() }), a.graphHighlightButton)
@@ -383,6 +384,57 @@ func (a *app) graphRowStyleButton() {
 	button.Children(func() {
 		ui.Icon(diffUnifiedIcon).Style(s.FontSize(13))
 	})
+}
+
+// commitModeButton switches the commit page between the lane Graph and the
+// plain History list. It lights while the Graph is on, and both modes carry it
+// in the same place.
+func (a *app) commitModeButton() {
+	graph := func() bool { return a.workspaceTab == sectionGraph }
+	button := navButton("").Label(tr("Show graph")).Checked(liveBool(graph))
+	button.Tooltip(live(func() string {
+		if graph() {
+			return tr("Graph on: click for the plain history list")
+		}
+		return tr("Show the commit graph with branch lanes")
+	}))
+	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+		if graph() {
+			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
+				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
+		}
+		return s.Hover(s.Background(t.SurfaceHover))
+	}))
+	button.OnClick(handler(a.toggleCommitMode))
+	button.Children(func() {
+		ui.Icon(graphIcon).Style(s.FontSize(13))
+	})
+}
+
+// toggleCommitMode moves between History and Graph, keeping the chosen commit,
+// a filter the user shaped, and whether the list pane is folded.
+func (a *app) toggleCommitMode() {
+	from, to := sectionGraph, sectionHistory
+	if a.workspaceTab != sectionGraph {
+		from, to = sectionHistory, sectionGraph
+	}
+	source := a.commitQueryFor(from)
+	carried := !source.defaulted && !source.pending && commitFilterNarrows(source.applied)
+	filter := source.applied
+	a.workspacePaneCollapsed[to] = a.workspacePaneCollapsed[from]
+	a.setWorkspaceTab(to)
+	if !carried {
+		return
+	}
+	// The other mode keeps its own default scope until the user filters;
+	// once they have, the filter follows them across.
+	target := a.commitQueryFor(to)
+	if commitFiltersEqual(target.applied, filter) && !target.defaulted {
+		return
+	}
+	a.filterTarget = to
+	target.draft = filter
+	a.applyCommitFilter()
 }
 
 // selectGraphHead chooses the commit HEAD is on and scrolls to it, once for each

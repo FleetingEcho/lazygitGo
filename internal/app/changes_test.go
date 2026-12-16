@@ -594,7 +594,7 @@ func TestFindFileHistoriesFromWorkingTreeMenu(t *testing.T) {
 
 func TestFileHistoryDrawer(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, sectionKeys[sectionHistory])
+	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the commit files", func() bool { return len(h.app.commitFiles) > 0 })
 
 	h.rightClick(t, "one.txt")
@@ -633,7 +633,7 @@ func (s historicalFileHistorySession) FileCommitsIncluding(_ context.Context, pa
 func TestGraphFileHistoryShowsFullLogAndKeepsTheSelectedCommit(t *testing.T) {
 	h, calls := menuTestAppWithCalls(t)
 	h.app.session = historicalFileHistorySession{fakeSession: h.app.session.(fakeSession)}
-	h.press(t, sectionKeys[sectionGraph])
+	h.openSection(t, sectionGraph)
 	h.waitFor(t, "Graph commit files", func() bool { return len(h.app.commitFiles) > 0 })
 	origin := h.app.visibleCommits()[h.app.selectedCommit]
 
@@ -1653,7 +1653,7 @@ func (s mergeFileHistorySession) FileCommitsIncluding(_ context.Context, path, h
 func TestFileHistoryKeepsAnEntryCommitTheFileLogOmits(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	h.app.session = mergeFileHistorySession{fakeSession: h.app.session.(fakeSession)}
-	h.press(t, sectionKeys[sectionGraph])
+	h.openSection(t, sectionGraph)
 	h.waitFor(t, "Graph commit files", func() bool { return len(h.app.commitFiles) > 0 })
 	origin := h.app.visibleCommits()[h.app.selectedCommit]
 	origin.UnixTimestamp = 100 // Between the two commits the log lists.

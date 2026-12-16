@@ -23,7 +23,7 @@ func openCurrentBranchMenu(t *testing.T) (*harness, *callRecorder) {
 	t.Helper()
 	h, calls := menuTestAppWithCalls(t)
 	h.app.session = branchMenuSession{fakeSession: h.app.session.(fakeSession)}
-	h.press(t, sectionKeys[sectionBranches])
+	h.openSection(t, sectionBranches)
 	h.rightClick(t, "main (local)")
 	return h, calls
 }

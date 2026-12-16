@@ -69,7 +69,7 @@ func TestGraphCommitQueriesUseSelectedOrder(t *testing.T) {
 
 func TestGraphOrderMenuPreservesSelectionAndScope(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	a := h.app
 	h.waitFor(t, "the initial graph", func() bool { return !a.graphFilter.loading })
 	a.pathUserData = t.TempDir()
@@ -202,7 +202,7 @@ func TestHistoryFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
 // The same query field finds the abbreviated hash shown in the commit list.
 func TestHistoryFilterFindsACommitByHash(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
@@ -244,14 +244,14 @@ func checkOut(h *harness, name string) {
 // that is out. Each page holds its own default.
 func TestCommitPagesOpenOnTheBranchCheckedOut(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the branch's history", func() bool {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
 	if got := h.app.historyFilter.applied.Branch; got != "main" {
 		t.Fatalf("History reads %q, want the branch checked out", got)
 	}
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	h.waitFor(t, "the graph's history", func() bool {
 		return !h.app.graphFilter.loading && len(h.app.graphFilter.matches) > 0
 	})
@@ -264,11 +264,11 @@ func TestCommitPagesOpenOnTheBranchCheckedOut(t *testing.T) {
 // checked out; a checkout moves History's default and not the Graph's.
 func TestGraphCanOpenOnEveryBranch(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the branch's history", func() bool {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	h.app.toggleGraphAllBranches()
 	h.waitFor(t, "the graph on every branch", func() bool {
 		return !h.app.graphFilter.loading && h.app.graphFilter.all
@@ -279,12 +279,12 @@ func TestGraphCanOpenOnEveryBranch(t *testing.T) {
 	if got := h.app.historyFilter.applied.Branch; got != "main" {
 		t.Fatalf("the setting moved History to %q", got)
 	}
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	checkOut(h, "feature")
 	h.waitFor(t, "History following the checkout", func() bool {
 		return h.app.historyFilter.applied.Branch == "feature" && !h.app.historyFilter.loading
 	})
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	if !h.app.graphFilter.all || h.app.graphFilter.applied.Branch != "" {
 		t.Fatalf("a checkout moved the Graph: %#v", h.app.graphFilter.applied)
 	}
@@ -298,7 +298,7 @@ func TestGraphCanOpenOnEveryBranch(t *testing.T) {
 // the one that was when the page first opened.
 func TestTheDefaultFilterFollowsACheckout(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the branch's history", func() bool {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
@@ -312,7 +312,7 @@ func TestTheDefaultFilterFollowsACheckout(t *testing.T) {
 // to remove and stays removed, even across a checkout.
 func TestAClearedFilterStaysCleared(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the branch's history", func() bool {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
@@ -337,7 +337,7 @@ func TestAClearedFilterStaysCleared(t *testing.T) {
 // on screen and not behind a click.
 func TestTheFilterButtonTakesTheAccentWhileFiltered(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	h.waitFor(t, "the branch's history", func() bool {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
@@ -387,7 +387,7 @@ func buttonInk(t *testing.T, tt *ui.Tester, label string, fx, fy float32) color.
 // rows could not be reached.
 func TestCommitFilterAuthorListScrolls(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
@@ -437,7 +437,7 @@ func TestCommitFilterAuthorListScrolls(t *testing.T) {
 // button is there from the start to drop that default with the rest.
 func TestCommitHeaderClearsEveryFilter(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if !h.tester.HasText("Clear all filters") {
 		t.Fatalf("the header has no clear button beside the default filter: %q", h.texts())
 	}
@@ -479,7 +479,7 @@ func TestCommitHeaderClearsEveryFilter(t *testing.T) {
 // their swap button, without repeating the filter's explanation.
 func TestHistoryFilterCompareWithBaseKeepsInputsInTheirTabs(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
@@ -526,7 +526,7 @@ func TestHistoryFilterCompareWithBaseKeepsInputsInTheirTabs(t *testing.T) {
 // them without losing either value.
 func TestHistoryFilterOwnCommitsSwapsArbitraryRefs(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
@@ -570,7 +570,7 @@ func TestHistoryFilterOwnCommitsSwapsArbitraryRefs(t *testing.T) {
 // and merge restrictions that Compare with Base had prepared.
 func TestHistoryFilterShowBranchClearsComparison(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
@@ -604,7 +604,7 @@ func TestHistoryFilterShowBranchClearsComparison(t *testing.T) {
 // filter while History is narrowed.
 func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the commit filter: %v", err)
 	}
@@ -645,13 +645,13 @@ func TestHistoryFilterNarrowsTheCommitList(t *testing.T) {
 
 	// The Graph keeps its own filter, so narrowing History must not hide a
 	// lane there.
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	if !slices.Contains(h.texts(), "Second commit") || !slices.Contains(h.texts(), "Initial commit") {
 		t.Fatalf("the Graph lost commits when History was filtered: %q", h.texts())
 	}
 
 	// Clear puts every commit back, still from the same filter modal.
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("reopen the commit filter: %v", err)
 	}
@@ -694,7 +694,7 @@ func TestGraphFilterBranchUsesTheSecondHeaderLine(t *testing.T) {
 // graph leaves History whole, and the graph stays narrowed until cleared.
 func TestGraphFilterNarrowsTheGraph(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the graph filter: %v", err)
 	}
@@ -726,7 +726,7 @@ func TestGraphFilterNarrowsTheGraph(t *testing.T) {
 	// History is a different list, so nothing of the graph's narrowing
 	// reaches it. It still holds only its own default, the branch checked
 	// out.
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	got := h.app.historyFilter.applied
 	if got.Query != "" || got.Author != "" || got.Branch != "main" {
 		t.Fatalf("the graph filter reached History: %#v", got)
@@ -736,7 +736,7 @@ func TestGraphFilterNarrowsTheGraph(t *testing.T) {
 	}
 
 	// The graph keeps its own filter across a visit to History.
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	if !h.app.graphFilter.narrows() {
 		t.Fatal("the graph lost its filter on the way back")
 	}
@@ -751,7 +751,7 @@ func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
 	h := menuTestApp(t)
 
 	// Narrow History to one commit.
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the History filter: %v", err)
 	}
@@ -771,7 +771,7 @@ func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
 	})
 
 	// A graph filter with no matches shows the empty state.
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	if err := h.tester.Click("Filter commits"); err != nil {
 		t.Fatalf("open the graph filter: %v", err)
 	}
@@ -809,7 +809,7 @@ func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
 	}
 
 	// History's filter is untouched by the graph's empty state.
-	h.press(t, ui.Key3)
+	h.openSection(t, sectionHistory)
 	if !h.app.historyFilter.narrows() {
 		t.Fatal("clearing the graph filter cleared History's too")
 	}
@@ -822,7 +822,7 @@ func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
 // branch is already the one on screen.
 func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key5)
+	h.openSection(t, sectionBranches)
 	h.settle(t)
 	// The Branches page has two filter buttons: the list's own, which filters
 	// branches, and the commit list's. Open the commit list's.
@@ -831,7 +831,7 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 	if slices.Contains(h.texts(), "All branches") {
 		t.Fatalf("the branch commit filter offers a branch choice: %q", h.texts())
 	}
-	if !slices.Contains(h.texts(), "Author") {
+	if !slices.Contains(h.texts(), "Author or co-author") {
 		t.Fatalf("the branch commit filter has no author field: %q", h.texts())
 	}
 	if err := h.tester.Click("Search messages or commit hashes"); err != nil {
@@ -874,7 +874,7 @@ func TestBranchCommitsFilterHasNoBranchChoice(t *testing.T) {
 // they arrive or fail: the status line it shows for that has a place of its own.
 func TestCommitFilterDialogHeightDoesNotJump(t *testing.T) {
 	h := menuTestApp(t)
-	h.press(t, ui.Key4)
+	h.openSection(t, sectionGraph)
 	h.app.openCommitFilter(sectionGraph)
 	height := func() float32 {
 		t.Helper()

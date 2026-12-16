@@ -1397,7 +1397,10 @@ func (a *app) updatesSettings() {
 type workspaceSectionDrag struct{ id string }
 
 func (a *app) workspaceSectionChips() {
-	ui.For(live(a.orderedSections), func(section int) string { return workspaceSectionIDs[section] }, func(section int) {
+	ui.For(live(func() []int {
+		// History is a mode of the Graph page, not a page of its own.
+		return slices.DeleteFunc(a.orderedSections(), func(section int) bool { return section == sectionHistory })
+	}), func(section int) string { return workspaceSectionIDs[section] }, func(section int) {
 		id := workspaceSectionIDs[section]
 		shown := func() bool { return a.sectionVisible(section) }
 		last := func() bool { return shown() && len(a.visibleSections()) == 1 }

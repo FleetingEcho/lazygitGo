@@ -794,6 +794,12 @@ func (a *app) sectionVisible(section int) bool {
 	if a.jjMode() && jjUnsupportedSection(section) {
 		return false
 	}
+	if isCommitSection(section) {
+		// History and Graph are one sidebar page in two modes, so either
+		// stored id (an older settings file may hold only one) shows both.
+		return slices.Contains(a.settings.VisibleSections, workspaceSectionIDs[sectionHistory]) ||
+			slices.Contains(a.settings.VisibleSections, workspaceSectionIDs[sectionGraph])
+	}
 	return slices.Contains(a.settings.VisibleSections, workspaceSectionIDs[section])
 }
 
@@ -831,7 +837,8 @@ func (a *app) orderedSections() []int {
 func (a *app) visibleSections() []int {
 	sections := make([]int, 0, len(workspaceSectionIDs))
 	for _, section := range a.orderedSections() {
-		if a.sectionVisible(section) {
+		// The commit page has one row, the Graph's, whichever mode it is in.
+		if section != sectionHistory && a.sectionVisible(section) {
 			sections = append(sections, section)
 		}
 	}
@@ -866,8 +873,12 @@ func (a *app) navRow(row int) (int, bool) {
 // syncNavSelection points the sidebar list at the row of the active section,
 // so a change to the visible sections does not leave it on another one.
 func (a *app) syncNavSelection() {
+	tab := a.workspaceTab
+	if tab == sectionHistory {
+		tab = sectionGraph
+	}
 	for row, section := range a.visibleSections() {
-		if section == a.workspaceTab {
+		if section == tab {
 			a.navSelected = row
 			return
 		}
@@ -881,11 +892,14 @@ func (a *app) setSectionVisible(section int, visible bool) {
 	if section < 0 || section >= len(workspaceSectionIDs) {
 		return
 	}
-	id := workspaceSectionIDs[section]
+	ids := []string{workspaceSectionIDs[section]}
+	if isCommitSection(section) {
+		ids = []string{workspaceSectionIDs[sectionHistory], workspaceSectionIDs[sectionGraph]}
+	}
 	shown := slices.DeleteFunc(slices.Clone(a.settings.VisibleSections),
-		func(shown string) bool { return shown == id })
+		func(shown string) bool { return slices.Contains(ids, shown) })
 	if visible {
-		shown = append(shown, id)
+		shown = append(shown, ids...)
 	} else if len(a.visibleSections()) <= 1 {
 		return
 	}
@@ -911,7 +925,7 @@ func (a *app) navView() {
 	a.syncNavSelection()
 	a.navList.Chosen = func(row int) {
 		if section, ok := a.navRow(row); ok {
-			a.setWorkspaceTab(section)
+			a.openNavSection(section)
 		}
 	}
 	islandCard(ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(2), s.Padding(10, 6))).Children(func() {
@@ -937,6 +951,15 @@ func (a *app) navView() {
 	})
 }
 
+// openNavSection opens a sidebar row. The commit row opens in the mode it was
+// last left in.
+func (a *app) openNavSection(section int) {
+	if section == sectionGraph && a.settings.CommitsAsHistory {
+		section = sectionHistory
+	}
+	a.setWorkspaceTab(section)
+}
+
 // setWorkspaceTab switches the active section, closes the commit form, and
 // loads on-demand details the new section shows. History and Graph read the
 // chosen commit's details as the pane draws, so they need nothing here.
@@ -953,6 +976,12 @@ func (a *app) setWorkspaceTab(tab int) {
 	// the chosen commit across by hash rather than by position.
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
 	a.workspaceTab = tab
+	if isCommitSection(tab) {
+		if history := tab == sectionHistory; a.settings.CommitsAsHistory != history {
+			a.settings.CommitsAsHistory = history
+			a.saveSettings()
+		}
+	}
 	if tab != previous && isCommitSection(previous) {
 		a.leaveCommitList(previous, tab)
 	}

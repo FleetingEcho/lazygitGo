@@ -427,7 +427,7 @@ func (a *app) pageKeys(bind keyBinder) {
 			break
 		}
 		tab := visible[i]
-		bind(0, key, shortcut(fmt.Sprintf("workspace/open-section-%d", i+1), fmt.Sprintf("%d", (i+1)%10), trf("Switch to %s", tr(workspaceSections[tab]))), func() { a.setWorkspaceTab(tab) })
+		bind(0, key, shortcut(fmt.Sprintf("workspace/open-section-%d", i+1), fmt.Sprintf("%d", (i+1)%10), trf("Switch to %s", tr(workspaceSections[tab]))), func() { a.openNavSection(tab) })
 	}
 
 	a.onGlobalKey(bind, "global/quit", quitApplication)
@@ -549,11 +549,15 @@ func (a *app) cycleWorkspaceSection(delta int) {
 	if len(visible) == 0 {
 		return
 	}
-	at := slices.Index(visible, a.workspaceTab)
+	current := a.workspaceTab
+	if current == sectionHistory {
+		current = sectionGraph
+	}
+	at := slices.Index(visible, current)
 	if at < 0 {
 		at = 0
 	}
-	a.setWorkspaceTab(visible[(at+delta+len(visible))%len(visible)])
+	a.openNavSection(visible[(at+delta+len(visible))%len(visible)])
 }
 
 // toggleListPane collapses or expands the list of the section on screen, as

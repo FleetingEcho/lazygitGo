@@ -250,7 +250,7 @@ func TestNothingIsShownBeforeTheFirstAverage(t *testing.T) {
 func TestResourceSampleUpdatesOnlyTheReadout(t *testing.T) {
 	h := menuTestApp(t)
 	defer resourceUsage.Set(nil)
-	h.press(t, sectionKeys[sectionGraph])
+	h.openSection(t, sectionGraph)
 	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000})
 	h.tester.Advance(time.Second)
 	before := uiRevision().Peek()
