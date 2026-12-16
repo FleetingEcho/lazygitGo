@@ -57,7 +57,7 @@ func TestInstalledGitHooksStopRealGitCommands(t *testing.T) {
 	if out, err := run("commit", "--allow-empty", "-m", "other thing"); err != nil {
 		t.Fatalf("a hook that was left out of Git stopped a commit: %v\n%s", err, out)
 	}
-	if out, err := run("commit", "-m", "ship it"); err != nil {
+	if out, err := run("commit", "--allow-empty", "-m", "ship it"); err != nil {
 		t.Fatalf("a clean commit was stopped: %v\n%s", err, out)
 	}
 	if out, err := run("push", "origin", "main"); err == nil || !strings.Contains(out, "ship") {

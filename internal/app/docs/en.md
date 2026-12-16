@@ -426,7 +426,7 @@ The **JSON** tab shows the whole hook as text, for editing or pasting. It is app
 Git has its own hooks, which run for every `git commit` and `git push`, whoever types it: you, a script or an agent. **Git hooks** on the Hooks page installs lazygitGo's hooks there, in this repository, so those commands are checked too. Nothing is written until you confirm, and the dialog lists what goes into Git and what stays behind.
 
 - A push is checked by Git's `pre-push`, and a commit by `commit-msg`, which sees both the message and the staged changes.
-- Each hook shows **Also in Git**, **Partly in Git** or **App only**. Git has no hook for deleting a branch, so those hooks only work inside lazygitGo.
+- Each hook has its own **Install in Git** and **Remove from Git** buttons, and a label: **In Git**, **Some in Git**, **Can work in Git** (not installed yet) or **App only**. Git has no hook for deleting a branch, so those hooks only work inside lazygitGo. The panel only counts the hooks of lazygitGo that are in Git; other hook files are not reported.
 - After writing the files, lazygitGo runs each one the way Git would. If a file does not reach the app, it is removed again and you are told.
 - Commits and pushes made inside lazygitGo are judged by the app itself, so Git does not ask twice. Runs from the command line appear in the **Hooks** tab of the command log as *Git commit* and *Git push*.
 - A hook that only asks needs someone at a terminal to answer; without one it stops the commit or push. Set `LAZYGITGO_HOOKS=allow-warnings` to let such hooks pass.
