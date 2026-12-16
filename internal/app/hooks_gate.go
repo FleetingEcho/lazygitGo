@@ -64,6 +64,8 @@ type hookTestRun struct {
 	lines         []string
 	err           string
 	again         func()
+	// stage is the one stage every hook tested runs at, when there is one.
+	stage hooks.Event
 }
 
 // rememberHookRun keeps a run at the top of the history.
@@ -119,7 +121,7 @@ func (a *app) activePushHooks(branch string) []hooks.Hook {
 func (a *app) evaluatePushHooks(ctx context.Context, session repository.PushHookSession, active []hooks.Hook,
 	req repository.PushHookRequest, root string, remote bool) (hooks.Facts, hooks.Result, error) {
 	needs := hooks.NeedsOf(active)
-	req.Behind, req.Diff = needs.Behind, needs.Diff
+	req.Behind, req.Diff, req.Body, req.Paths, req.Sizes = needs.Behind, needs.Diff, needs.Body, needs.Paths, needs.Sizes
 	facts, err := session.PushHookFacts(ctx, req)
 	if err != nil {
 		return facts, hooks.Result{}, err
@@ -127,6 +129,44 @@ func (a *app) evaluatePushHooks(ctx context.Context, session repository.PushHook
 	facts.Root = root
 	return facts, hooks.Evaluate(ctx, active, facts, hookCommandRunner(root, remote)), nil
 }
+
+// hookStage is the words of one moment hooks run at: what the dialogs and the
+// history call it.
+type hookStage struct {
+	event hooks.Event
+	// source is what the history calls the run.
+	source string
+	// title and anyway head the question and name its button.
+	title, anyway string
+	// waiting, running and failed are said while the hooks run and when they
+	// could not.
+	waiting, running, failed, couldNot string
+	// afterAsking is the outcome of going on after a question.
+	afterAsking string
+	// busy is said when another question is open.
+	busy string
+}
+
+var (
+	pushStage = hookStage{
+		event: hooks.EventPrePush, source: "Push", title: "Push checks", anyway: "Push anyway",
+		waiting: "Checking the new commits before they are pushed.", running: "Running the push hooks…",
+		failed: "The hooks could not check this push: %s", couldNot: "The push could not be checked.", afterAsking: "Pushed after asking",
+		busy: "The push hooks found something, but another question is open. Push again to see it.",
+	}
+	deleteStage = hookStage{
+		event: hooks.EventPreDeleteBranch, source: "Delete branch", title: "Branch checks", anyway: "Delete anyway",
+		waiting: "Checking the branch before it is deleted.", running: "Running the branch hooks…",
+		failed: "The hooks could not check this branch: %s", couldNot: "The branch could not be checked.", afterAsking: "Deleted after asking",
+		busy: "The branch hooks found something, but another question is open. Delete again to see it.",
+	}
+	commitStage = hookStage{
+		event: hooks.EventPreCommit, source: "Commit", title: "Commit checks", anyway: "Commit anyway",
+		waiting: "Checking the staged changes before they are committed.", running: "Running the commit hooks…",
+		failed: "The hooks could not check this commit: %s", couldNot: "The commit could not be checked.", afterAsking: "Committed after asking",
+		busy: "The commit hooks found something, but another question is open. Commit again to see it.",
+	}
+)
 
 // guardPush runs the push hooks, then proceed. Hooks that find nothing, or only
 // something to mention, let the push go on its way at once; one that finds
@@ -139,11 +179,79 @@ func (a *app) guardPush(branch string, force, followTags bool, proceed func()) {
 		proceed()
 		return
 	}
+	root, remote := a.snapshot.Root, a.location.IsRemote()
+	a.guardHooks(pushStage, branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+		return a.evaluatePushHooks(ctx, session, active, repository.PushHookRequest{Branch: branch, Force: force, FollowTags: followTags}, root, remote)
+	}, proceed)
+}
+
+// activeCommitHooks are the hooks a commit on the current branch runs.
+func (a *app) activeCommitHooks(branch string) []hooks.Hook {
+	if a.settings.HooksOff || a.session == nil || a.jjMode() {
+		return nil
+	}
+	return hooks.ActiveAt(hooks.EventPreCommit, a.hookList(), branch)
+}
+
+// evaluateCommitHooks reads the facts a commit is judged by, and runs the hooks.
+func (a *app) evaluateCommitHooks(ctx context.Context, session repository.CommitHookSession, active []hooks.Hook,
+	subject, body, root string, remote bool) (hooks.Facts, hooks.Result, error) {
+	needs := hooks.NeedsOf(active)
+	facts, err := session.CommitHookFacts(ctx, repository.CommitHookRequest{Subject: subject, Body: body, Diff: needs.Diff, Paths: needs.Paths, Sizes: needs.Sizes})
+	if err != nil {
+		return facts, hooks.Result{}, err
+	}
+	facts.Root = root
+	return facts, hooks.Evaluate(ctx, active, facts, hookCommandRunner(root, remote)), nil
+}
+
+// guardCommit runs the pre-commit hooks over the staged changes and the
+// message, then proceed, the way guardPush does for a push.
+func (a *app) guardCommit(summary, body string, proceed func()) {
+	branch := a.snapshot.Branch
+	active := a.activeCommitHooks(branch)
+	session, ok := a.session.(repository.CommitHookSession)
+	if len(active) == 0 || !ok {
+		proceed()
+		return
+	}
+	root, remote := a.snapshot.Root, a.location.IsRemote()
+	a.guardHooks(commitStage, branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+		return a.evaluateCommitHooks(ctx, session, active, summary, body, root, remote)
+	}, proceed)
+}
+
+// guardDeleteBranch runs the pre-delete-branch hooks over the branch, then
+// proceed, the way guardCommit does for a commit.
+func (a *app) guardDeleteBranch(name string, proceed func()) {
+	var active []hooks.Hook
+	if !a.settings.HooksOff && a.session != nil && !a.jjMode() {
+		active = hooks.ActiveAt(hooks.EventPreDeleteBranch, a.hookList(), name)
+	}
+	session, ok := a.session.(repository.BranchHookSession)
+	if len(active) == 0 || !ok {
+		proceed()
+		return
+	}
+	root, remote := a.snapshot.Root, a.location.IsRemote()
+	a.guardHooks(deleteStage, name, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+		facts, err := session.BranchHookFacts(ctx, name)
+		if err != nil {
+			return facts, hooks.Result{}, err
+		}
+		facts.Root = root
+		return facts, hooks.Evaluate(ctx, active, facts, hookCommandRunner(root, remote)), nil
+	}, proceed)
+}
+
+// guardHooks runs eval off the window's thread and acts on what it says. A
+// check that takes longer than a moment says so in a dialog that can cancel it.
+func (a *app) guardHooks(stage hookStage, branch string, eval func(context.Context) (hooks.Facts, hooks.Result, error), proceed func()) {
 	if a.hooksRun.checking {
 		return
 	}
 	a.hooksRun.checking = true
-	generation, root, remote := a.generation, a.snapshot.Root, a.location.IsRemote()
+	generation := a.generation
 	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), hookCheckTimeout)
 	pending := true
 	var shown *confirmRequest
@@ -155,8 +263,8 @@ func (a *app) guardPush(branch string, force, followTags bool, proceed func()) {
 				return
 			}
 			a.askConfirm(confirmRequest{
-				title: "Push checks", message: tr("Checking the new commits before they are pushed."),
-				confirmLabel: "Push anyway", disabled: true, checkingLabel: tr("Running the push hooks…"),
+				title: stage.title, message: tr(stage.waiting),
+				confirmLabel: stage.anyway, disabled: true, checkingLabel: tr(stage.running),
 				cancelCheck: func() {
 					cancel()
 					pending = false
@@ -169,7 +277,7 @@ func (a *app) guardPush(branch string, force, followTags bool, proceed func()) {
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		facts, result, err := a.evaluatePushHooks(ctx, session, active, repository.PushHookRequest{Branch: branch, Force: force, FollowTags: followTags}, root, remote)
+		facts, result, err := eval(ctx)
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
 		}
@@ -189,14 +297,19 @@ func (a *app) guardPush(branch string, force, followTags bool, proceed func()) {
 			if shown != nil && a.confirm == shown {
 				a.cancelConfirm()
 			}
-			a.finishPushHooks(branch, facts, result, err, proceed)
+			a.finishHooks(stage, branch, facts, result, err, proceed)
 		})
 	}()
 }
 
-// finishPushHooks acts on what the hooks said.
+// finishPushHooks acts on what the hooks said about a push.
 func (a *app) finishPushHooks(branch string, facts hooks.Facts, result hooks.Result, err error, proceed func()) {
-	entry := &hookLogEntry{when: time.Now(), branch: branch, source: "Push"}
+	a.finishHooks(pushStage, branch, facts, result, err, proceed)
+}
+
+// finishHooks acts on what the hooks said.
+func (a *app) finishHooks(stage hookStage, branch string, facts hooks.Facts, result hooks.Result, err error, proceed func()) {
+	entry := &hookLogEntry{when: time.Now(), branch: branch, source: stage.source}
 	for _, f := range result.Findings {
 		entry.hooks = append(entry.hooks, f.HookName)
 	}
@@ -218,21 +331,28 @@ func (a *app) finishPushHooks(branch string, facts hooks.Facts, result hooks.Res
 	case err == nil && worst == hooks.Info && len(result.Failures) == 0:
 		remember("Noted")
 		lines := hookFindingLines(result)
-		a.notify("", "Push hooks", strings.Join(lines, "\n"))
+		a.notify("", stage.source+" hooks", strings.Join(lines, "\n"))
 		proceed()
 		return
 	}
-	request := confirmRequest{title: "Push checks", confirmLabel: "Push anyway"}
+	request := confirmRequest{title: stage.title, confirmLabel: stage.anyway}
 	var lines []string
 	switch {
 	case err != nil:
-		lines = []string{trf("The hooks could not check this push: %s", safeError(err))}
-		request.message = tr("The push could not be checked.")
+		lines = []string{trf(stage.failed, safeError(err))}
+		request.message = tr(stage.couldNot)
 		entry.hooks = nil
 		remember("Could not run")
 	default:
 		lines = hookFindingLines(result)
-		request.message = trf("Pushing %s to %s/%s. New commits: %d", facts.Branch, facts.Remote, facts.Target, facts.Total)
+		switch stage.event {
+		case hooks.EventPreCommit:
+			request.message = trf("Committing to %s", facts.Branch)
+		case hooks.EventPreDeleteBranch:
+			request.message = trf("Deleting the branch %s", facts.Branch)
+		default:
+			request.message = trf("Pushing %s to %s/%s. New commits: %d", facts.Branch, facts.Remote, facts.Target, facts.Total)
+		}
 		if worst == hooks.Block {
 			remember("Blocked")
 		} else {
@@ -248,12 +368,12 @@ func (a *app) finishPushHooks(branch string, facts hooks.Facts, result hooks.Res
 		request.alternative = func() { a.openSettingsSection(settingsPageHooks) }
 	} else {
 		request.run = func() {
-			entry.outcome = "Pushed after asking"
+			entry.outcome = stage.afterAsking
 			proceed()
 		}
 	}
 	if a.confirm != nil {
-		a.notify("warning", "Push checks", tr("The push hooks found something, but another question is open. Push again to see it."))
+		a.notify("warning", stage.title, tr(stage.busy))
 		return
 	}
 	a.askConfirm(request)
@@ -278,36 +398,17 @@ func hookFindingLines(result hooks.Result) []string {
 	return lines
 }
 
+// hookFindingTitle is what a rule said, in the language of the app when the
+// message is one the app knows.
 func hookFindingTitle(f hooks.Finding) string {
-	switch f.Kind {
-	case hooks.KindAuthors:
-		return trf("Authors and co-authors of the new commits (%d commits, %d people)", f.Count, f.Limit)
-	case hooks.KindIdentity:
-		return trf("Commits not under %s: %d", f.Subject, f.Count)
-	case hooks.KindProtected:
-		if f.Force {
-			return trf("Force push to the protected branch %s", f.Subject)
-		}
-		return trf("%s is a protected branch", f.Subject)
-	case hooks.KindWIP:
-		return trf("Unfinished commits: %d", f.Count)
-	case hooks.KindMessage:
-		return trf("Commit subjects that break the format: %d", f.Count)
-	case hooks.KindCount:
-		return trf("This push has %d commits; the usual limit is %d", f.Count, f.Limit)
-	case hooks.KindBehind:
-		return trf("%s has %d commits this branch does not", f.Subject, f.Count)
-	case hooks.KindSecrets:
-		return trf("Possible keys or tokens: %d", f.Count)
-	case hooks.KindCommand:
-		return trf("%s reported a problem (exit %d)", f.HookName, f.Count)
+	if f.Template == "" {
+		return f.Title
 	}
-	return f.HookName
+	return strings.ReplaceAll(tr(f.Template), "{count}", strconv.Itoa(f.Count))
 }
 
 func hookItemText(f hooks.Finding, it hooks.Item) string {
-	switch f.Kind {
-	case hooks.KindAuthors:
+	if f.Target == hooks.TargetPeople {
 		switch {
 		case it.CoAuthored == 0:
 			return trf("%s · authored %d", it.Primary, it.Authored)
@@ -315,14 +416,9 @@ func hookItemText(f hooks.Finding, it hooks.Item) string {
 			return trf("%s · co-authored %d", it.Primary, it.CoAuthored)
 		}
 		return trf("%s · authored %d · co-authored %d", it.Primary, it.Authored, it.CoAuthored)
-	case hooks.KindIdentity, hooks.KindSecrets:
-		if it.Extra != "" {
-			return it.Primary + "  —  " + it.Extra
-		}
-	case hooks.KindMessage:
-		if it.Extra != "" {
-			return trf("%s (longer than %d)", it.Primary, f.Limit)
-		}
+	}
+	if it.Extra != "" && it.Extra != it.Primary {
+		return it.Primary + "  —  " + it.Extra
 	}
 	return it.Primary
 }
@@ -436,21 +532,39 @@ func (a *app) runHookTest(list []hooks.Hook, title string) {
 	state := &a.hooksRun.test
 	*state = hookTestRun{title: title, branch: a.snapshot.Branch, token: state.token + 1}
 	session, ok := a.session.(repository.PushHookSession)
+	commits, hasCommits := a.session.(repository.CommitHookSession)
 	switch {
-	case !ok || a.snapshot.Branch == "" || a.jjMode():
+	case !ok || !hasCommits || a.snapshot.Branch == "" || a.jjMode():
 		state.done, state.err = true, tr("Open a repository with a branch checked out to test hooks.")
 		return
 	case len(list) == 0:
 		state.done, state.err = true, tr("No hook is turned on for this branch.")
 		return
 	}
+	// One stage for every hook tested says it in the result; mixed ones stay
+	// in the words of a push.
+	state.stage = ""
+	for i, h := range list {
+		only := hooks.Event("")
+		if len(h.Stages()) == 1 {
+			only = h.Stages()[0]
+		}
+		if i == 0 || only != state.stage {
+			if i > 0 {
+				state.stage = ""
+				break
+			}
+			state.stage = only
+		}
+	}
 	state.running = true
 	token, generation, root, remote, branch := state.token, a.generation, a.snapshot.Root, a.location.IsRemote(), a.snapshot.Branch
+	subject, body := a.testCommitSubject(), strings.TrimSpace(a.commitBody)
 	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), hookCheckTimeout)
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		_, result, err := a.evaluatePushHooks(ctx, session, list, repository.PushHookRequest{}, root, remote)
+		result, err := a.evaluateForTest(ctx, session, commits, list, subject, body, root, remote)
 		a.update(func() {
 			entry := &hookLogEntry{when: time.Now(), branch: branch, source: "Test", outcome: hookOutcomeOf(result, err)}
 			for _, h := range list {
@@ -474,4 +588,66 @@ func (a *app) runHookTest(list []hooks.Hook, title string) {
 			run.lines = entry.lines
 		})
 	}()
+}
+
+// testCommitSubject is the message a commit hook is tested with: the one being
+// typed, or else the latest commit's.
+func (a *app) testCommitSubject() string {
+	if subject := strings.TrimSpace(a.commitSummary); subject != "" {
+		return subject
+	}
+	if len(a.snapshot.Commits) > 0 {
+		return a.snapshot.Commits[0].Subject
+	}
+	return ""
+}
+
+// evaluateForTest runs hooks of both events: the push ones over the branch's
+// outgoing commits, the commit ones over the staged changes and a message.
+func (a *app) evaluateForTest(ctx context.Context, push repository.PushHookSession, commit repository.CommitHookSession,
+	list []hooks.Hook, subject, body, root string, remote bool) (hooks.Result, error) {
+	var pushHooks, commitHooks, deleteHooks []hooks.Hook
+	for _, h := range list {
+		for _, e := range h.Stages() {
+			switch e {
+			case hooks.EventPreCommit:
+				commitHooks = append(commitHooks, h)
+			case hooks.EventPreDeleteBranch:
+				deleteHooks = append(deleteHooks, h)
+			default:
+				pushHooks = append(pushHooks, h)
+			}
+		}
+	}
+	var merged hooks.Result
+	if len(pushHooks) > 0 {
+		_, result, err := a.evaluatePushHooks(ctx, push, pushHooks, repository.PushHookRequest{}, root, remote)
+		if err != nil {
+			return merged, err
+		}
+		merged = result
+	}
+	if len(commitHooks) > 0 {
+		_, result, err := a.evaluateCommitHooks(ctx, commit, commitHooks, subject, body, root, remote)
+		if err != nil {
+			return merged, err
+		}
+		merged.Findings = append(merged.Findings, result.Findings...)
+		merged.Failures = append(merged.Failures, result.Failures...)
+		merged.Ran += result.Ran
+	}
+	if branch, ok := a.session.(repository.BranchHookSession); ok && len(deleteHooks) > 0 {
+		// A deletion is tried on the branch that is checked out: nothing is
+		// deleted, the hook only says what it would make of it.
+		facts, err := branch.BranchHookFacts(ctx, a.snapshot.Branch)
+		if err != nil {
+			return merged, err
+		}
+		facts.Root = root
+		result := hooks.Evaluate(ctx, deleteHooks, facts, hookCommandRunner(root, remote))
+		merged.Findings = append(merged.Findings, result.Findings...)
+		merged.Failures = append(merged.Failures, result.Failures...)
+		merged.Ran += result.Ran
+	}
+	return merged, nil
 }

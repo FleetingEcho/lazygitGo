@@ -1031,7 +1031,7 @@ func (a *app) changesHeader() {
 			flatToggleIconButton("Review mode", "Show review progress and mark files reviewed", markReviewedIcon, 15, 5,
 				live(func() bool { return a.review.mode }), a.toggleReviewMode)
 			ui.Show(live(a.canMutateGitWorkspace), func() {
-				flatIconButton("Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", patchImportIcon, 15, 5, busy, a.beginPatchImport)
+				flatIconButton("Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", importIcon, 15, 5, busy, a.beginPatchImport)
 				flatIconButton("Stash changes", "Stash the working tree", stashIcon, 15, 5,
 					live(func() bool { return a.actionBusy || len(a.snapshot.Files) == 0 }), a.openStashForm)
 			})

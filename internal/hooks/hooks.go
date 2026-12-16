@@ -1,21 +1,82 @@
-// Package hooks is the app's own pre-push checks: what a hook is, the facts a
-// push is judged by, and the evaluation of each built-in kind. It reads no
-// repository and draws nothing, so a check costs only the loop over the
-// commits it was handed. The facts are read once, by the caller, and only as
-// far as the enabled hooks ask (see Needs).
+// Package hooks is the app's own hooks: what a hook is, the facts a push, a
+// commit or a branch deletion is judged by, and the rules that judge them. A
+// hook is a list of rules, all written out in its JSON: a rule reads one part
+// of the facts and tests it with a regular expression, globs, words, an
+// expression or a command. The built-in checks are only presets that expand
+// into such rules. The package reads no repository and draws nothing; the
+// facts are read once, by the caller, and only as far as the enabled hooks ask
+// (see Needs).
 package hooks
 
 import (
 	"context"
-	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
-// Event is the moment a hook runs. Only a push has hooks so far.
+// Event is the moment a hook runs: before a push, or before a commit.
 type Event string
 
-const EventPrePush Event = "pre-push"
+const (
+	EventPrePush   Event = "pre-push"
+	EventPreCommit Event = "pre-commit"
+	// EventPreDeleteBranch is before a local branch is deleted.
+	EventPreDeleteBranch Event = "pre-delete-branch"
+)
+
+// Events are every event, in the order the gallery lists them.
+var Events = []Event{EventPrePush, EventPreCommit, EventPreDeleteBranch}
+
+// Valid reports whether e is an event the app knows.
+func (e Event) Valid() bool { return slices.Contains(Events, e) }
+
+// Supports reports whether a hook of kind k can run at event e. A commit has
+// no remote, no outgoing commits to count and no authors to list, so only the
+// checks that read the branch, the message, the staged changes or a command
+// make sense before it.
+func (k Kind) Supports(e Event) bool {
+	return slices.Contains(kindEvents[k], e)
+}
+
+// kindEvents are the stages each kind makes sense at. A commit has no remote,
+// no outgoing commits to count and no authors to list; a deleted branch has
+// only a name and the work on it.
+var kindEvents = map[Kind][]Event{
+	KindAuthors:     {EventPrePush},
+	KindIdentity:    {EventPrePush},
+	KindProtected:   {EventPrePush, EventPreCommit, EventPreDeleteBranch},
+	KindWIP:         {EventPrePush, EventPreCommit},
+	KindMessage:     {EventPrePush, EventPreCommit},
+	KindCount:       {EventPrePush},
+	KindBehind:      {EventPrePush},
+	KindSecrets:     {EventPrePush, EventPreCommit},
+	KindConflict:    {EventPrePush, EventPreCommit},
+	KindDebug:       {EventPrePush, EventPreCommit},
+	KindCoAuthor:    {EventPrePush, EventPreCommit},
+	KindPattern:     {EventPrePush, EventPreCommit, EventPreDeleteBranch},
+	KindWords:       {EventPrePush, EventPreCommit, EventPreDeleteBranch},
+	KindFiles:       {EventPrePush, EventPreCommit},
+	KindSize:        {EventPrePush, EventPreCommit},
+	KindBigFiles:    {EventPrePush, EventPreCommit},
+	KindDetached:    {EventPreCommit},
+	KindEmail:       {EventPrePush, EventPreCommit},
+	KindUnpublished: {EventPreDeleteBranch},
+	KindCommand:     {EventPrePush, EventPreCommit, EventPreDeleteBranch},
+}
+
+// EventsOf are the stages kind k supports, in stage order.
+func EventsOf(k Kind) []Event { return kindEvents[k] }
+
+// KindsFor are the kinds a hook of event e can be, in gallery order.
+func KindsFor(e Event) []Kind {
+	var out []Kind
+	for _, k := range Kinds {
+		if k.Supports(e) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
 
 // Severity is what a finding does: tell, ask first, or stop.
 type Severity string
@@ -64,12 +125,36 @@ const (
 	KindBehind Kind = "behind"
 	// KindSecrets flags lines that look like keys and tokens.
 	KindSecrets Kind = "secrets"
+	// KindConflict flags merge conflict markers left in the changes.
+	KindConflict Kind = "conflict-markers"
+	// KindDebug flags debugging leftovers in the changes: a debugger call, a
+	// stray log line.
+	KindDebug Kind = "debug-leftovers"
+	// KindCoAuthor forbids, or requires, a Co-authored-by trailer.
+	KindCoAuthor Kind = "co-author"
+	// KindPattern tests a subject, a message, a branch name or the added lines
+	// against a regular expression.
+	KindPattern Kind = "pattern"
+	// KindWords flags words in a message, the changes or a branch name.
+	KindWords Kind = "banned-words"
+	// KindFiles flags changes to files by their path.
+	KindFiles Kind = "forbidden-files"
+	// KindSize flags changes that add too many lines or touch too many files.
+	KindSize Kind = "large-change"
+	// KindBigFiles flags files larger than a size.
+	KindBigFiles Kind = "large-files"
+	// KindDetached flags a commit made with no branch checked out.
+	KindDetached Kind = "detached-head"
+	// KindEmail flags an email the changes are not allowed under.
+	KindEmail Kind = "email-rule"
+	// KindUnpublished flags a branch holding commits no remote has.
+	KindUnpublished Kind = "unpublished-work"
 	// KindCommand runs the user's own command.
 	KindCommand Kind = "command"
 )
 
 // Kinds are every kind, in the order the gallery lists them.
-var Kinds = []Kind{KindAuthors, KindIdentity, KindProtected, KindWIP, KindMessage, KindCount, KindBehind, KindSecrets, KindCommand}
+var Kinds = []Kind{KindAuthors, KindIdentity, KindProtected, KindWIP, KindMessage, KindCount, KindBehind, KindSecrets, KindConflict, KindDebug, KindCoAuthor, KindPattern, KindWords, KindFiles, KindBigFiles, KindSize, KindDetached, KindEmail, KindUnpublished, KindCommand}
 
 // Valid reports whether k is a kind the app knows.
 func (k Kind) Valid() bool {
@@ -81,55 +166,65 @@ func (k Kind) Valid() bool {
 	return false
 }
 
-// Hook is one check the user keeps. Its parameters are text, so a settings
-// file written by hand or by a later version survives the loading.
+// Hook is a named list of rules with the stages it runs at and what a finding
+// does. Everything it checks is in Rules; Kind and Params are only read from
+// settings written by an earlier version, and are expanded into rules when a
+// list is normalized.
 type Hook struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
-	Kind     Kind     `json:"kind"`
-	Event    Event    `json:"event,omitempty"`
 	Enabled  bool     `json:"enabled"`
 	Severity Severity `json:"severity"`
+	// Events are the stages the hook runs at; none means a push.
+	Events []Event `json:"events"`
 	// Branches and Remotes narrow where the hook runs, as glob patterns. A
 	// push is matched by its local branch and the branch it goes to.
-	Branches []string          `json:"branches,omitempty"`
-	Remotes  []string          `json:"remotes,omitempty"`
-	Params   map[string]string `json:"params,omitempty"`
-	// Command and Timeout belong to KindCommand: a line for the user's shell
-	// and the seconds it may take.
-	Command string `json:"command,omitempty"`
-	Timeout int    `json:"timeout,omitempty"`
+	Branches []string `json:"branches"`
+	Remotes  []string `json:"remotes"`
+	Rules    []Rule   `json:"rules"`
+
+	// Legacy fields of the first versions.
+	Kind    Kind              `json:"kind,omitempty"`
+	Event   Event             `json:"event,omitempty"`
+	Params  map[string]string `json:"params,omitempty"`
+	Command string            `json:"command,omitempty"`
+	Timeout int               `json:"timeout,omitempty"`
 }
 
-// Parameter names.
-const (
-	// ParamAllow lists emails (globs) that are not flagged.
-	ParamAllow = "allow"
-	// ParamForeignOnly shows the authors only when someone else is among them.
-	ParamForeignOnly = "foreignOnly"
-	// ParamPatterns lists the branches that are protected.
-	ParamPatterns = "patterns"
-	// ParamForceOnly flags only a force push.
-	ParamForceOnly = "forceOnly"
-	// ParamWords lists the subject prefixes that mark unfinished work.
-	ParamWords = "words"
-	// ParamRegex is the pattern a subject must match.
-	ParamRegex = "regex"
-	// ParamMaxSubject is the longest subject, 0 for any.
-	ParamMaxSubject = "maxSubject"
-	// ParamMax is the most commits a push should carry.
-	ParamMax = "max"
-)
+// Rule is one test. It reads Targets (see TargetDocs), asks the matcher about
+// each thing it reads, and reports what matches, or, with Not, what does not.
+// At most one of Regex, Glob, Words, Expr and Command is the matcher; a rule
+// with none reports everything it reads.
+type Rule struct {
+	// Name and Message say what a finding is about. Message may use {count}.
+	Name    string `json:"name,omitempty"`
+	Message string `json:"message,omitempty"`
+	// Targets are what the rule reads; none means the facts as a whole, once.
+	Targets []string `json:"targets,omitempty"`
+	// If is an expression; the rule runs only when it is true.
+	If string `json:"if,omitempty"`
+	// Not reports what the matcher does not match.
+	Not bool `json:"not,omitempty"`
+	// Hint lists texts of which a line must hold one before it is tested, so a
+	// rule over thousands of lines costs little.
+	Hint []string `json:"hint,omitempty"`
 
-// Default values of the parameters.
-const (
-	DefaultProtected   = "main, master, release/*"
-	DefaultWords       = "wip, fixup!, squash!, amend!, nopush, do not push"
-	DefaultRegex       = `^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+`
-	DefaultMaxCommits  = 50
-	DefaultCommandTime = 30
-	MaxCommandTime     = 600
-)
+	Regex   string   `json:"regex,omitempty"`
+	Glob    []string `json:"glob,omitempty"`
+	Words   []string `json:"words,omitempty"`
+	Expr    string   `json:"expr,omitempty"`
+	Command string   `json:"command,omitempty"`
+	// Timeout is the seconds a command may take.
+	Timeout int `json:"timeout,omitempty"`
+	// Severity overrides the hook's for this rule.
+	Severity Severity `json:"severity,omitempty"`
+}
+
+// MaxCommandTime is the longest a command may be given.
+const MaxCommandTime = 600
+
+// DefaultCommandTime is a command's time when none is set.
+const DefaultCommandTime = 30
 
 // Person is a name and an email address.
 type Person struct{ Name, Email string }
@@ -144,16 +239,22 @@ func (p Person) String() string {
 	return p.Name + " <" + p.Email + ">"
 }
 
-// Commit is one outgoing commit.
+// Commit is one outgoing commit, or the commit being made.
 type Commit struct {
-	Hash, Subject     string
+	Hash, Subject string
+	// Body is the message after the subject, read only when a hook asked.
+	Body              string
 	Author, Committer Person
 	CoAuthors         []Person
 	Parents           int
 }
 
-// Facts is what a push is judged by.
+// Facts is what a push, a commit or a branch deletion is judged by.
 type Facts struct {
+	// Event is what the facts are for; empty means a push. A commit's facts
+	// hold the commit being made as the one entry of Commits, with its message,
+	// and its staged changes as Added and Paths.
+	Event                  Event
 	Root                   string
 	Branch, Remote, Target string
 	Head, RemoteHead       string
@@ -165,63 +266,92 @@ type Facts struct {
 	// including those past the read's limit.
 	Commits []Commit
 	Total   int
-	// Behind counts the remote's commits this branch lacks. It is read only
-	// when a hook asked (Needs.Behind).
+	// Behind counts the remote's commits this branch lacks.
 	Behind int
-	// Added are the added lines of the push, as "+++ b/path" headers and "+"
-	// lines, read only when a hook asked (Needs.Diff) and cut at a size limit.
+	// Unpublished counts the commits of a branch that no remote has; it is
+	// read for a branch about to be deleted.
+	Unpublished int
+	// Paths are every file the push or the commit changes, deletions too.
+	Paths []string
+	// Sizes are the sizes in bytes of the files of Paths as the push or the
+	// commit leaves them; a deleted file has none.
+	Sizes map[string]int64
+	// Added are the added lines, as "+++ b/path" headers and "+" lines, cut at
+	// a size limit.
 	Added          string
 	AddedTruncated bool
 }
 
 // Needs says what a read of the facts must carry for the hooks at hand.
 type Needs struct {
-	Behind, Diff bool
+	Behind, Diff, Body, Paths, Sizes bool
 }
 
-// NeedsOf is what the enabled hooks that run for this push need.
+// NeedsOf is what the hooks that run need, read off their rules: the targets
+// they read and the names their expressions and commands use.
 func NeedsOf(list []Hook) Needs {
 	var n Needs
 	for _, h := range list {
-		switch h.Kind {
-		case KindBehind:
-			n.Behind = true
-		case KindSecrets:
-			n.Diff = true
+		for _, r := range h.Rules {
+			for _, t := range r.Targets {
+				switch t {
+				case TargetAddedLines:
+					n.Diff = true
+				case TargetPaths:
+					n.Paths = true
+				case TargetBody, TargetMessage:
+					n.Body = true
+				}
+			}
+			if r.Command != "" {
+				n.Behind, n.Diff, n.Body, n.Paths, n.Sizes = true, true, true, true, true
+				continue
+			}
+			text := r.Expr + " " + r.If
+			n.Behind = n.Behind || strings.Contains(text, "behind")
+			n.Diff = n.Diff || strings.Contains(text, "addedLineCount")
+			n.Paths = n.Paths || strings.Contains(text, "paths") || strings.Contains(text, "fileCount")
+			if hasWord(text, "size") {
+				n.Sizes, n.Paths = true, true
+			}
+			n.Body = n.Body || strings.Contains(text, "body") || strings.Contains(text, "message")
+			if strings.Contains(text, "fileCount") || strings.Contains(text, "addedLineCount") {
+				n.Paths, n.Diff = true, true
+			}
 		}
 	}
 	return n
 }
 
-// Item is one line under a finding. Which fields matter depends on the kind.
+// Item is one line under a finding.
 type Item struct {
 	// Primary is the thing named: a person, a commit, a path.
 	Primary string
-	// Extra says more of it: the rule a line broke, the output of a command.
+	// Extra says more of it: the line a rule matched, the output of a command.
 	Extra string
 	// Authored and CoAuthored count a person's commits.
 	Authored, CoAuthored int
 }
 
-// Finding is what a hook found. Its words are the caller's to write.
+// Finding is what a rule found.
 type Finding struct {
 	HookID, HookName string
-	Kind             Kind
-	Severity         Severity
-	// Count is how many there are of what the finding is about; Limit is the
-	// number it is measured against, where one applies.
-	Count, Limit int
-	// Subject is the branch or pattern the finding names.
-	Subject string
-	// Force marks the finding of a force push.
-	Force bool
+	// Rule is the rule's name, Title what is said of the finding.
+	Rule, Title string
+	// Template is the message before {count} was filled in.
+	Template string
+	Severity Severity
+	// Target is what the rule read.
+	Target string
+	// Count is how many things matched.
+	Count int
 	Items []Item
 	// More counts the items left out of Items.
 	More int
 }
 
-// Failure is a hook that could not be judged: it timed out, or its command
-// would not start. It asks for a look, never stops the push.
+// Failure is a hook that could not be judged: a bad pattern, a command that
+// would not start.
 type Failure struct {
 	HookID, HookName, Reason string
 }
@@ -245,17 +375,42 @@ func (r Result) Worst() Severity {
 	return worst
 }
 
-// Runner runs a KindCommand hook and says what it printed and how it ended.
-// A code of 0 passes; 1 is a warning and anything more the hook's severity.
+// Runner runs a command rule and says what it printed and how it ended. A code
+// of 0 passes; 1 is a warning and anything more the hook's severity. The hook
+// it is given carries the rule's Command and Timeout.
 type Runner func(ctx context.Context, hook Hook, facts Facts) (output string, code int, err error)
 
 // ItemLimit is how many items a finding lists.
 const ItemLimit = 40
 
+// Stages are the events the hook runs at; a hook with none is a push's.
+func (h Hook) Stages() []Event {
+	if len(h.Events) == 0 {
+		if h.Event != "" {
+			return []Event{h.Event}
+		}
+		return []Event{EventPrePush}
+	}
+	return h.Events
+}
+
+// runsAt reports whether the hook is one of event e; a hook with no event is a
+// push's.
+func (h Hook) runsAt(e Event) bool {
+	if e == "" {
+		e = EventPrePush
+	}
+	return slices.Contains(h.Stages(), e)
+}
+
 // Applies reports whether the hook runs for this push: it is enabled, is for
 // the push, and its scope names the branch and the remote.
 func (h Hook) Applies(branch, target, remote string) bool {
-	if !h.Enabled || (h.Event != "" && h.Event != EventPrePush) {
+	return h.appliesTo(EventPrePush, branch, target, remote)
+}
+
+func (h Hook) appliesTo(e Event, branch, target, remote string) bool {
+	if !h.Enabled || !h.runsAt(e) {
 		return false
 	}
 	if len(h.Branches) > 0 && !MatchAny(h.Branches, branch) && !MatchAny(h.Branches, target) {
@@ -265,63 +420,17 @@ func (h Hook) Applies(branch, target, remote string) bool {
 }
 
 // Active lists the hooks that run for a push of branch.
-func Active(list []Hook, branch string) []Hook {
+func Active(list []Hook, branch string) []Hook { return ActiveAt(EventPrePush, list, branch) }
+
+// ActiveAt lists the hooks that run at event e on branch.
+func ActiveAt(e Event, list []Hook, branch string) []Hook {
 	var active []Hook
 	for _, h := range list {
-		if h.Enabled && (h.Event == "" || h.Event == EventPrePush) &&
-			(len(h.Branches) == 0 || MatchAny(h.Branches, branch)) {
+		if h.Enabled && h.runsAt(e) && (len(h.Branches) == 0 || MatchAny(h.Branches, branch)) {
 			active = append(active, h)
 		}
 	}
 	return active
-}
-
-// Evaluate runs the hooks over the facts. It stops early only when ctx ends.
-// A hook that cannot be judged is a Failure, not a finding.
-func Evaluate(ctx context.Context, list []Hook, facts Facts, run Runner) Result {
-	var result Result
-	for _, h := range list {
-		if ctx.Err() != nil {
-			break
-		}
-		if !h.Applies(facts.Branch, facts.Target, facts.Remote) {
-			continue
-		}
-		result.Ran++
-		var found *Finding
-		switch h.Kind {
-		case KindAuthors:
-			found = checkAuthors(h, facts)
-		case KindIdentity:
-			found = checkIdentity(h, facts)
-		case KindProtected:
-			found = checkProtected(h, facts)
-		case KindWIP:
-			found = checkWIP(h, facts)
-		case KindMessage:
-			found = checkMessage(h, facts)
-		case KindCount:
-			found = checkCount(h, facts)
-		case KindBehind:
-			found = checkBehind(h, facts)
-		case KindSecrets:
-			found = checkSecrets(h, facts)
-		case KindCommand:
-			finding, failure := checkCommand(ctx, h, facts, run)
-			if failure != nil {
-				result.Failures = append(result.Failures, *failure)
-			}
-			found = finding
-		}
-		if found != nil {
-			found.HookID, found.HookName, found.Kind = h.ID, h.Name, h.Kind
-			if found.Severity == "" {
-				found.Severity = h.Severity
-			}
-			result.Findings = append(result.Findings, *found)
-		}
-	}
-	return result
 }
 
 func short(hash string) string {
@@ -333,217 +442,23 @@ func short(hash string) string {
 
 func line(c Commit) string { return short(c.Hash) + "  " + c.Subject }
 
-// fill sets a finding's items from lines, keeping the first ItemLimit.
-func fill(f *Finding, items []Item) {
-	f.Count = len(items)
-	if len(items) > ItemLimit {
-		f.More = len(items) - ItemLimit
-		items = items[:ItemLimit]
+// hasWord reports whether text uses name as a name of its own.
+func hasWord(text, name string) bool {
+	for i := 0; ; {
+		at := strings.Index(text[i:], name)
+		if at < 0 {
+			return false
+		}
+		start, end := i+at, i+at+len(name)
+		before := start == 0 || !isNameChar(text[start-1])
+		after := end >= len(text) || !isNameChar(text[end])
+		if before && after {
+			return true
+		}
+		i = end
 	}
-	f.Items = items
 }
 
-func checkAuthors(h Hook, f Facts) *Finding {
-	if len(f.Commits) == 0 {
-		return nil
-	}
-	type tally struct {
-		who                  Person
-		authored, coAuthored int
-	}
-	people := map[string]*tally{}
-	var order []string
-	add := func(p Person, co bool) {
-		key := strings.ToLower(p.Email)
-		if key == "" {
-			key = "name:" + strings.ToLower(p.Name)
-		}
-		t := people[key]
-		if t == nil {
-			t = &tally{who: p}
-			people[key] = t
-			order = append(order, key)
-		}
-		if co {
-			t.coAuthored++
-		} else {
-			t.authored++
-		}
-	}
-	foreign, coAuthors := false, false
-	for _, c := range f.Commits {
-		add(c.Author, false)
-		if f.User.Email != "" && !strings.EqualFold(c.Author.Email, f.User.Email) {
-			foreign = true
-		}
-		for _, co := range c.CoAuthors {
-			add(co, true)
-			coAuthors = true
-		}
-	}
-	if strings.EqualFold(h.Params[ParamForeignOnly], "true") && !foreign && !coAuthors {
-		return nil
-	}
-	// The most prolific first; ties keep the order they were met in.
-	sort.SliceStable(order, func(i, j int) bool {
-		a, b := people[order[i]], people[order[j]]
-		return a.authored+a.coAuthored > b.authored+b.coAuthored
-	})
-	finding := &Finding{Count: len(f.Commits), Limit: len(order)}
-	for _, key := range order {
-		t := people[key]
-		finding.Items = append(finding.Items, Item{Primary: t.who.String(), Authored: t.authored, CoAuthored: t.coAuthored})
-	}
-	if len(finding.Items) > ItemLimit {
-		finding.More = len(finding.Items) - ItemLimit
-		finding.Items = finding.Items[:ItemLimit]
-	}
-	return finding
-}
-
-func checkIdentity(h Hook, f Facts) *Finding {
-	if f.User.Email == "" {
-		return nil
-	}
-	allow := List(h.Params[ParamAllow])
-	mine := func(email string) bool {
-		return email == "" || strings.EqualFold(email, f.User.Email) || MatchAnyFold(allow, email)
-	}
-	var items []Item
-	for _, c := range f.Commits {
-		switch {
-		case !mine(c.Author.Email):
-			items = append(items, Item{Primary: line(c), Extra: c.Author.String()})
-		case !mine(c.Committer.Email):
-			items = append(items, Item{Primary: line(c), Extra: c.Committer.String()})
-		}
-	}
-	if len(items) == 0 {
-		return nil
-	}
-	finding := &Finding{Subject: f.User.Email}
-	fill(finding, items)
-	return finding
-}
-
-func checkProtected(h Hook, f Facts) *Finding {
-	patterns := List(h.Params[ParamPatterns])
-	if len(patterns) == 0 {
-		patterns = List(DefaultProtected)
-	}
-	if strings.EqualFold(h.Params[ParamForceOnly], "true") && !f.Force {
-		return nil
-	}
-	name := f.Target
-	if name == "" {
-		name = f.Branch
-	}
-	if !MatchAny(patterns, name) && !(f.Target != "" && MatchAny(patterns, f.Branch)) {
-		return nil
-	}
-	return &Finding{Subject: name, Force: f.Force, Count: 1}
-}
-
-func checkWIP(h Hook, f Facts) *Finding {
-	words := List(strings.ToLower(h.Params[ParamWords]))
-	if len(words) == 0 {
-		words = List(DefaultWords)
-	}
-	var items []Item
-	for _, c := range f.Commits {
-		subject := strings.ToLower(strings.TrimSpace(c.Subject))
-		for _, w := range words {
-			if subject == w || strings.HasPrefix(subject, w+" ") || strings.HasPrefix(subject, w+":") ||
-				strings.HasPrefix(subject, "["+w) || strings.HasPrefix(subject, "("+w) ||
-				strings.HasSuffix(w, "!") && strings.HasPrefix(subject, w) ||
-				strings.Contains(w, " ") && strings.Contains(subject, w) {
-				items = append(items, Item{Primary: line(c)})
-				break
-			}
-		}
-	}
-	if len(items) == 0 {
-		return nil
-	}
-	finding := &Finding{}
-	fill(finding, items)
-	return finding
-}
-
-func checkMessage(h Hook, f Facts) *Finding {
-	pattern := strings.TrimSpace(h.Params[ParamRegex])
-	var re *regexp.Regexp
-	if pattern == "" && h.Params[ParamMaxSubject] == "" {
-		pattern = DefaultRegex
-	}
-	if pattern != "" {
-		var err error
-		if re, err = regexp.Compile(pattern); err != nil {
-			return nil
-		}
-	}
-	longest := Int(h.Params[ParamMaxSubject], 0)
-	var items []Item
-	for _, c := range f.Commits {
-		if c.Parents > 1 || strings.HasPrefix(c.Subject, "fixup!") || strings.HasPrefix(c.Subject, "squash!") {
-			continue
-		}
-		switch {
-		case re != nil && !re.MatchString(c.Subject):
-			items = append(items, Item{Primary: line(c)})
-		case longest > 0 && len([]rune(c.Subject)) > longest:
-			items = append(items, Item{Primary: line(c), Extra: "long"})
-		}
-	}
-	if len(items) == 0 {
-		return nil
-	}
-	finding := &Finding{Limit: longest, Subject: pattern}
-	fill(finding, items)
-	return finding
-}
-
-func checkCount(h Hook, f Facts) *Finding {
-	most := Int(h.Params[ParamMax], DefaultMaxCommits)
-	if most <= 0 || f.Total <= most {
-		return nil
-	}
-	return &Finding{Count: f.Total, Limit: most}
-}
-
-func checkBehind(_ Hook, f Facts) *Finding {
-	if f.Force || f.NewBranch || f.Behind <= 0 {
-		return nil
-	}
-	return &Finding{Count: f.Behind, Subject: f.Remote + "/" + f.Target}
-}
-
-func checkCommand(ctx context.Context, h Hook, f Facts, run Runner) (*Finding, *Failure) {
-	if strings.TrimSpace(h.Command) == "" || run == nil {
-		return nil, nil
-	}
-	output, code, err := run(ctx, h, f)
-	if err != nil {
-		return nil, &Failure{HookID: h.ID, HookName: h.Name, Reason: err.Error()}
-	}
-	if code == 0 {
-		return nil, nil
-	}
-	severity := h.Severity
-	if code == 1 && severity == Block {
-		severity = Warn
-	}
-	finding := &Finding{Severity: severity, Count: code}
-	var items []Item
-	for _, text := range strings.Split(strings.TrimSpace(output), "\n") {
-		if text = strings.TrimRight(text, "\r \t"); text != "" {
-			items = append(items, Item{Primary: text})
-		}
-	}
-	more := 0
-	if len(items) > ItemLimit {
-		more, items = len(items)-ItemLimit, items[:ItemLimit]
-	}
-	finding.Items, finding.More = items, more
-	return finding, nil
+func isNameChar(c byte) bool {
+	return c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }

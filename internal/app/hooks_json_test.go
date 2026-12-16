@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,7 +30,7 @@ func TestHookFormJSONTabAppliesOnlyValidJSON(t *testing.T) {
 	if form.err == "" || !form.open || len(a.hookList()) != before {
 		t.Fatalf("broken JSON was applied: err=%q open=%v", form.err, form.open)
 	}
-	form.jsonText = strings.Replace(`{"name":"Few","kind":"commit-count","severity":"warn","enabled":true,"params":{"max":"0"}}`, "x", "x", 1)
+	form.jsonText = `{"name":"Few","severity":"warn","enabled":true,"events":["pre-push"],"rules":[{"expr":"total >"}]}`
 	a.submitHookJSON()
 	if form.err == "" || len(a.hookList()) != before {
 		t.Fatalf("a value the form refuses was applied: err=%q", form.err)
@@ -42,11 +44,11 @@ func TestHookFormJSONTabAppliesOnlyValidJSON(t *testing.T) {
 	}
 
 	a.showHookFormTab(1)
-	a.settingsUI.hookForm.jsonText = `{"name":"Few","kind":"commit-count","severity":"block","enabled":false,"params":{"max":"3"}}`
+	a.settingsUI.hookForm.jsonText = "```json\n" + `{"name":"Few","severity":"block","enabled":false,"events":["pre-push"],"rules":[{"expr":"total > 3"}]}` + "\n```"
 	a.submitHookJSON()
 	list := a.hookList()
 	got := list[len(list)-1]
-	if a.settingsUI.hookForm.open || got.Name != "Few" || got.Severity != hooks.Block || got.Enabled || got.Params[hooks.ParamMax] != "3" {
+	if a.settingsUI.hookForm.open || got.Name != "Few" || got.Severity != hooks.Block || got.Enabled || got.Rules[0].Expr != "total > 3" {
 		t.Fatalf("saved = %+v", got)
 	}
 }
@@ -56,7 +58,7 @@ func TestHookFormJSONTabAppliesOnlyValidJSON(t *testing.T) {
 func TestHookTestRunsOneHookAndIsRecorded(t *testing.T) {
 	a, h, _ := hookRepo(t)
 	one := hooks.Template(hooks.KindCount)
-	one.ID, one.Enabled, one.Params = "t1", false, map[string]string{hooks.ParamMax: "1"}
+	one.ID, one.Enabled, one.Rules = "t1", false, []hooks.Rule{{Name: "Any", Expr: "total > 0"}}
 	a.openSettingsSection(settingsPageHooks)
 	a.openHookTest(&one)
 	if !a.hooksRun.test.running {
@@ -72,5 +74,63 @@ func TestHookTestRunsOneHookAndIsRecorded(t *testing.T) {
 	h.refresh()
 	if !h.tester.HasText("Test") || a.commandLogTabEmpty() {
 		t.Fatalf("history not shown: %q", h.tester.Texts())
+	}
+}
+
+// A commit is checked over its staged changes and message before it is made:
+// a conflict marker blocks it, a clean change goes on.
+func TestGuardCommitReadsTheStagedChanges(t *testing.T) {
+	a, h, git := hookRepo(t)
+	conflict := hooks.TemplateFor(hooks.EventPreCommit, hooks.KindConflict)
+	conflict.ID, conflict.Enabled = "c1", true
+	a.settings.Hooks = []hooks.Hook{conflict}
+	root := a.snapshot.Root
+
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "new.txt"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "new.txt")
+	}
+	write("<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> topic\n")
+	ran := false
+	a.guardCommit("fix: merge", "", func() { ran = true })
+	h.waitFor(t, "the block", func() bool { return a.confirm != nil && a.confirm.settled })
+	a.acceptConfirm()
+	if ran || a.hooksRun.log[0].outcome != "Blocked" || a.hooksRun.log[0].source != "Commit" {
+		t.Fatalf("ran=%v log=%+v", ran, a.hooksRun.log[0])
+	}
+	a.cancelConfirm()
+
+	write("fine\n")
+	a.guardCommit("fix: merge", "", func() { ran = true })
+	h.waitFor(t, "the commit to go on", func() bool { return ran })
+	if a.hooksRun.log[0].outcome != "Passed" {
+		t.Fatalf("log = %+v", a.hooksRun.log[0])
+	}
+}
+
+// A hook list kept from before the new built-ins gets them once, turned off.
+func TestSettingsGiveOldHookListsTheNewHooks(t *testing.T) {
+	s := defaultSettings()
+	s.Hooks = []hooks.Hook{hooks.Template(hooks.KindCount)}
+	s.HooksSeed = 0
+	s = normalizeSettings(s)
+	added := 0
+	for _, h := range s.Hooks[1:] {
+		added++
+		if h.Enabled {
+			t.Fatalf("%s arrived on", h.Name)
+		}
+	}
+	if added == 0 || s.HooksSeed != 3 {
+		t.Fatalf("added = %d, seed %d", added, s.HooksSeed)
+	}
+	// Removed afterwards, one stays removed.
+	s.Hooks = s.Hooks[:1]
+	s = normalizeSettings(s)
+	if len(s.Hooks) != 1 {
+		t.Fatalf("a removed hook came back: %d", len(s.Hooks))
 	}
 }

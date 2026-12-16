@@ -75,7 +75,7 @@ func (a *app) beginExportPatches() {
 func (a *app) exportPatchFormModal() {
 	closeForm := func() { a.showExportPatchForm = false }
 	a.actionDialog(func() bool { return a.confirm == nil && a.showExportPatchForm }, 580, "Export patches", closeForm, func(_, _ ui.Element) {
-		a.dialogHeader(downloadIcon, tr("Export mailbox patches"), func() string {
+		a.dialogHeader(exportIcon, tr("Export mailbox patches"), func() string {
 			return trf("%d commit%s, oldest first", len(a.exportPatchCommits), pluralS(len(a.exportPatchCommits)))
 		}, "Close patch export", closeForm)
 		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
@@ -156,6 +156,6 @@ func (a *app) confirmMailboxPatchImport(name string, content []byte) {
 // mailboxPatchToolbarButton exposes mailbox import from Changes, next to
 // the ordinary .patch/.diff workflow.
 func (a *app) mailboxPatchToolbarButton() {
-	flatIconButton("Apply mailbox patch", "Apply mailbox patches with a three-way fallback", patchImportIcon, 15, 5,
+	flatIconButton("Apply mailbox patch", "Apply mailbox patches with a three-way fallback", importIcon, 15, 5,
 		func() bool { return a.actionBusy }, a.beginMailboxPatchImport)
 }

@@ -335,10 +335,12 @@ func (a *app) deleteBranchOrAskForce(branch repository.Branch) {
 		return
 	}
 	del := func() {
-		a.beginRepositoryActionMessage(trf("Deleted branch %s", branchDisplay(branch)), "",
-			func(ctx context.Context, session repository.Session) error {
-				return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, false)
-			}, nil)
+		a.guardDeleteBranch(branch.Name, func() {
+			a.beginRepositoryActionMessage(trf("Deleted branch %s", branchDisplay(branch)), "",
+				func(ctx context.Context, session repository.Session) error {
+					return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, false)
+				}, nil)
+		})
 	}
 	checker, ok := a.session.(repository.BranchMergeSession)
 	if !ok {
@@ -378,10 +380,12 @@ func (a *app) confirmForceDeleteBranch(branch repository.Branch) {
 		confirmLabel: "Force delete",
 		destructive:  true,
 		run: func() {
-			a.beginRepositoryActionMessage(trf("Force deleted branch %s", branchDisplay(branch)), "",
-				func(ctx context.Context, session repository.Session) error {
-					return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, true)
-				}, nil)
+			a.guardDeleteBranch(branch.Name, func() {
+				a.beginRepositoryActionMessage(trf("Force deleted branch %s", branchDisplay(branch)), "",
+					func(ctx context.Context, session repository.Session) error {
+						return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, true)
+					}, nil)
+			})
 		},
 	})
 }

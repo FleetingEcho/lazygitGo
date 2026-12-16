@@ -45,7 +45,7 @@ func only(kind hooks.Kind, severity hooks.Severity, params map[string]string) []
 	h := hooks.Template(kind)
 	h.ID, h.Severity, h.Enabled = "t-"+string(kind), severity, true
 	if params != nil {
-		h.Params = params
+		h.Rules = hooks.Normalize([]hooks.Hook{{Name: "x", Kind: kind, Params: params, Enabled: true}})[0].Rules
 	}
 	return []hooks.Hook{h}
 }
@@ -163,19 +163,19 @@ func TestHooksSettingsPageManagesTheList(t *testing.T) {
 
 	// A new hook of a kind: the form is filled from the template, then saved.
 	a.openHookForm(-1, hooks.KindCount)
-	a.settingsUI.hookForm.max = "0"
+	a.settingsUI.hookForm.rules[0].value = "total >"
 	a.submitHookForm()
 	if a.settingsUI.hookForm.err == "" || !a.settingsUI.hookForm.open {
-		t.Fatal("an invalid limit was accepted")
+		t.Fatal("a broken expression was accepted")
 	}
-	a.settingsUI.hookForm.max, a.settingsUI.hookForm.name = "5", "Small pushes"
+	a.settingsUI.hookForm.rules[0].value, a.settingsUI.hookForm.name = "total > 5", "Small pushes"
 	a.submitHookForm()
 	list := a.settings.Hooks
 	if a.settingsUI.hookForm.open || len(list) != len(hooks.Defaults())+1 {
 		t.Fatalf("saved %d hooks, form open %v", len(list), a.settingsUI.hookForm.open)
 	}
 	added := list[len(list)-1]
-	if added.Name != "Small pushes" || !added.Enabled || added.Params[hooks.ParamMax] != "5" || added.ID == "" {
+	if added.Name != "Small pushes" || !added.Enabled || added.Rules[0].Expr != "total > 5" || added.ID == "" {
 		t.Fatalf("added = %+v", added)
 	}
 	h.refresh()
@@ -185,13 +185,13 @@ func TestHooksSettingsPageManagesTheList(t *testing.T) {
 
 	// Edit it, turn it off and on, remove it.
 	a.openHookForm(len(list)-1, "")
-	if a.settingsUI.hookForm.kind != hooks.KindCount || a.settingsUI.hookForm.max != "5" {
+	if len(a.settingsUI.hookForm.rules) != 1 || a.settingsUI.hookForm.rules[0].value != "total > 5" {
 		t.Fatalf("form = %+v", a.settingsUI.hookForm)
 	}
-	a.settingsUI.hookForm.max, a.settingsUI.hookForm.severity = "9", hooks.Block
+	a.settingsUI.hookForm.rules[0].value, a.settingsUI.hookForm.severity = "total > 9", hooks.Block
 	a.submitHookForm()
 	got := a.settings.Hooks[len(a.settings.Hooks)-1]
-	if got.ID != added.ID || got.Params[hooks.ParamMax] != "9" || got.Severity != hooks.Block || len(a.settings.Hooks) != len(list) {
+	if got.ID != added.ID || got.Rules[0].Expr != "total > 9" || got.Severity != hooks.Block || len(a.settings.Hooks) != len(list) {
 		t.Fatalf("edited = %+v", got)
 	}
 	a.setHookEnabled(added.ID, false)
@@ -221,20 +221,20 @@ func TestHooksSettingsPageManagesTheList(t *testing.T) {
 func TestHooksImportExportAndCommandValidation(t *testing.T) {
 	a, _, _ := hookRepo(t)
 	a.openHookForm(-1, hooks.KindCommand)
-	a.settingsUI.hookForm.timeout = "30"
+	a.settingsUI.hookForm.rules[0].value = ""
 	a.submitHookForm()
 	if a.settingsUI.hookForm.err == "" {
 		t.Fatal("a command hook without a command was saved")
 	}
-	a.settingsUI.hookForm.command, a.settingsUI.hookForm.timeout = "./check.sh", "9999"
+	a.settingsUI.hookForm.rules[0].value, a.settingsUI.hookForm.rules[0].timeout = "./check.sh", "9999"
 	a.submitHookForm()
 	if a.settingsUI.hookForm.err == "" {
 		t.Fatal("an unreasonable time limit was saved")
 	}
-	a.settingsUI.hookForm.timeout = "20"
+	a.settingsUI.hookForm.rules[0].timeout = "20"
 	a.submitHookForm()
 	last := a.settings.Hooks[len(a.settings.Hooks)-1]
-	if last.Kind != hooks.KindCommand || last.Command != "./check.sh" || last.Timeout != 20 {
+	if last.Rules[0].Command != "./check.sh" || last.Rules[0].Timeout != 20 {
 		t.Fatalf("command hook = %+v", last)
 	}
 
@@ -245,12 +245,22 @@ func TestHooksImportExportAndCommandValidation(t *testing.T) {
 		t.Fatal("garbage was imported")
 	}
 	before := len(a.settings.Hooks)
-	a.settingsUI.hookForm.importText = `[{"id":"x","name":"Small pushes","kind":"commit-count","event":"pre-push","enabled":true,"severity":"warn","params":{"max":"3"}},{"kind":"nonsense"}]`
+	a.settingsUI.hookForm.importText = "```json\n" + `[{"id":"x","name":"Small pushes","events":["pre-push"],"enabled":true,"severity":"warn","rules":[{"expr":"total > 3"}]}]` + "\n```"
 	a.importHooks()
-	if len(a.settings.Hooks) != before+1 || a.settings.Hooks[before].Params[hooks.ParamMax] != "3" || a.settings.Hooks[before].ID == "x" {
+	if len(a.settings.Hooks) != before+1 || a.settings.Hooks[before].Rules[0].Expr != "total > 3" || a.settings.Hooks[before].ID == "x" {
 		t.Fatalf("imported = %+v, err %q", a.settings.Hooks[before:], a.settingsUI.hookForm.err)
 	}
-	a.settingsUI.hookForm.importText = `[{"id":"y","name":"Small pushes","kind":"commit-count","event":"pre-push","enabled":true}]`
+	a.settingsUI.hookForm.importText = `[{"id":"y","name":"Small pushes","events":["pre-push"],"enabled":true,"rules":[{"expr":"total > 3"}]}]`
+	a.importHooks()
+	if len(a.settings.Hooks) != before+2 {
+		t.Fatalf("imported = %q", a.settingsUI.hookForm.err)
+	}
+	a.settingsUI.hookForm.importText = `[{"name":"Broken","enabled":true,"rules":[{"expr":"totl > 3"}]}]`
+	a.importHooks()
+	if a.settingsUI.hookForm.err == "" || len(a.settings.Hooks) != before+2 {
+		t.Fatal("a hook with a misspelt name was imported")
+	}
+	a.settingsUI.hookForm.importText = `[{"id":"y","name":"Small pushes","events":["pre-push"],"enabled":true,"rules":[{"expr":"total > 3"}]}]`
 	a.importHooks()
 	if a.settings.Hooks[before+1].Name == "Small pushes" {
 		t.Fatal("an imported hook took an existing name")
@@ -260,8 +270,8 @@ func TestHooksImportExportAndCommandValidation(t *testing.T) {
 func TestGuardPushRunsACommandHookWithTheFacts(t *testing.T) {
 	a, h, _ := hookRepo(t)
 	hk := hooks.Template(hooks.KindCommand)
-	hk.ID, hk.Enabled, hk.Severity, hk.Timeout = "cmd", true, hooks.Block, 10
-	hk.Command = `echo "branch=$LAZYGITGO_BRANCH"; cat >/dev/null; exit 2`
+	hk.ID, hk.Enabled, hk.Severity = "cmd", true, hooks.Block
+	hk.Rules = []hooks.Rule{{Name: "cmd", Timeout: 10, Command: `echo "branch=$LAZYGITGO_BRANCH"; cat >/dev/null; exit 2`}}
 	a.settings.Hooks = []hooks.Hook{hk}
 	ran := false
 	a.guardPush("main", false, false, func() { ran = true })
@@ -271,7 +281,7 @@ func TestGuardPushRunsACommandHookWithTheFacts(t *testing.T) {
 	}
 	// A command that cannot finish in time fails closed on running, not on the push.
 	a.cancelConfirm()
-	hk.Command, hk.Timeout = `sleep 5`, 1
+	hk.Rules = []hooks.Rule{{Name: "cmd", Timeout: 1, Command: `sleep 5`}}
 	a.settings.Hooks = []hooks.Hook{hk}
 	a.guardPush("main", false, false, func() { ran = true })
 	h.waitFor(t, "the answer", func() bool { return a.confirm != nil && !a.confirm.disabled })
@@ -291,7 +301,7 @@ func TestHooksAddButtonOpensTheGallery(t *testing.T) {
 	if !a.settingsUI.hookForm.gallery {
 		t.Fatal("the click did not reach the button")
 	}
-	if !h.tester.HasText("Add a hook") || !h.tester.HasText("Message format") {
+	if !h.tester.HasText("Add a hook") || !h.tester.HasText("Commit message format") {
 		t.Fatalf("the list of checks did not show: %q", h.tester.Texts())
 	}
 	if err := h.tester.Click("Close"); err != nil {

@@ -377,7 +377,7 @@ func (a *app) terminalInstallButton() {
 }
 
 // bobbingDownloadIcon draws downloadIcon's arrow moving gently up and down
-// over its still tray, once every 1.2 seconds. Where the system asks for less
+// over its still line, once every 1.2 seconds. Where the system asks for less
 // motion, the arrow keeps still.
 func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -399,17 +399,12 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 		}
 		width := 1.5 * unit
 		var arrow ui.Path
-		arrow.MoveTo(at(8, 2.6+dy)).LineTo(at(8, 9.8+dy))
-		arrow.MoveTo(at(4.8, 6.7+dy)).LineTo(at(8, 9.8+dy)).LineTo(at(11.2, 6.7+dy))
+		arrow.MoveTo(at(8, 2.5+dy)).LineTo(at(8, 10.5+dy))
+		arrow.MoveTo(at(4.8, 7.3+dy)).LineTo(at(8, 10.5+dy)).LineTo(at(11.2, 7.3+dy))
 		p.StrokePath(&arrow, width, color)
-		// x and y scale downloadIcon's units for the four numbers QuadTo
-		// takes.
-		x := func(v float32) float32 { return r.X + v*unit }
-		y := func(v float32) float32 { return r.Y + v*unit }
-		var tray ui.Path
-		tray.MoveTo(at(2.9, 11.4)).LineTo(at(2.9, 12.7)).QuadTo(x(2.9), y(13.8), x(4), y(13.8)).
-			LineTo(at(12, 13.8)).QuadTo(x(13.1), y(13.8), x(13.1), y(12.7)).LineTo(at(13.1, 11.4))
-		p.StrokePath(&tray, width, color)
+		var bar ui.Path
+		bar.MoveTo(at(3, 13.5)).LineTo(at(13, 13.5))
+		p.StrokePath(&bar, width, color)
 	})
 }
 

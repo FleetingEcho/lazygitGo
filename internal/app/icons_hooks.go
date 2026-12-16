@@ -7,3 +7,6 @@ var hookIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" w
 
 // playIcon is a triangle pointing right: run this hook now.
 var playIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.6 2.8v10.4l8.4-5.2z"/></svg>`))
+
+// sparkIcon is a large and a small sparkle: the prompt for an AI.
+var sparkIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2.5c.5 2.9 1.6 4 4.5 4.5-2.9.5-4 1.6-4.5 4.5C6 8.6 4.9 7.5 2 7c2.9-.5 4-1.6 4.5-4.5z"/><path d="M12 10.5c.2 1 .6 1.4 1.5 1.5-.9.2-1.3.6-1.5 1.5-.2-.9-.6-1.3-1.5-1.5.9-.1 1.3-.5 1.5-1.5z"/></svg>`))

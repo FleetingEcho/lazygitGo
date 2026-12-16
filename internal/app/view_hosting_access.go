@@ -257,7 +257,7 @@ func (a *app) hostingAccessCard(account hostingAccount, selected, hostMatch bool
 			flatIconButton(label, label, icon, 14, 6, nil, run)
 		}
 		action("Copy configuration %s", copyIcon, func() { a.copyHostingProfile(account, services) })
-		action("Export configuration %s", downloadIcon, func() { a.exportHostingProfile(account) })
+		action("Export configuration %s", exportIcon, func() { a.exportHostingProfile(account) })
 		action("Edit configuration %s", editIcon, func() { a.selectHostingProfile(account.ID) })
 		action("Delete configuration %s", trashIcon, func() { a.confirmDeleteHostingProfile(account.ID) })
 	})

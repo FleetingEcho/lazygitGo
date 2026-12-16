@@ -460,7 +460,7 @@ func commandCount(count int) string {
 // downloadLogButton is the button at the bottom left of every tab of the log.
 // It says it saves only the tab shown.
 func (a *app) downloadLogButton() {
-	flatIconButton("Download this tab's log", "Downloads only the tab you are looking at, as a .log file", downloadIcon, 15, 5,
+	flatIconButton("Download this tab's log", "Downloads only the tab you are looking at, as a .log file", exportIcon, 15, 5,
 		func() bool { trackUI(); return a.commandLogTabEmpty() }, a.downloadLogTab)
 }
 

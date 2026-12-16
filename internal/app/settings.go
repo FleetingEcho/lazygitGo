@@ -173,6 +173,8 @@ type appSettings struct {
 	Hooks []hooks.Hook `json:"hooks"`
 	// HooksOff turns every hook off without losing them.
 	HooksOff bool `json:"hooksOff,omitempty"`
+	// HooksSeed is the version of the built-in hooks the list has been given.
+	HooksSeed int `json:"hooksSeed,omitempty"`
 	// Language is the code of the language the interface is drawn in, from
 	// languageChoices; English is the default.
 	Language string `json:"language"`
@@ -539,6 +541,10 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	s.CustomCommands = normalizeCustomCommands(s.CustomCommands)
 	s.Hooks = hooks.Normalize(s.Hooks)
+	if s.HooksSeed < 3 && s.Hooks != nil {
+		// Hooks the user kept from before the commit hooks existed get them.
+		s.Hooks, s.HooksSeed = hooks.AddNewDefaults(s.Hooks), 3
+	}
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
 	s.HomePanelOpacity = normalizeHomePanelOpacity(s.HomePanelOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
