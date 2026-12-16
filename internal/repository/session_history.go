@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -297,13 +298,18 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		}
 	}
 
-	// Full decorations tell a local branch from a remote one, which the short
-	// names cannot: feature/x and origin/x look alike.
-	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", filter.Limit), "--decorate=full", commitLogFormat}
+	// An author match can come from the author header or from a co-author
+	// trailer. Git cannot OR those in one log call, so both ways are read up to
+	// the end of the requested page, then merged and paged together.
+	pageEnd := filter.Limit
+	if author := strings.TrimSpace(filter.Author); author != "" {
+		pageEnd += filter.Skip
+	}
+	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", pageEnd), "--decorate=full", commitLogFormat}
 	if filter.IncludeInternalRefs {
 		args = appendInternalCommitDecorations(args)
 	}
-	if filter.Skip > 0 {
+	if filter.Skip > 0 && strings.TrimSpace(filter.Author) == "" {
 		args = append(args, fmt.Sprintf("--skip=%d", filter.Skip))
 	}
 	switch filter.Order {
@@ -327,9 +333,24 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	if query != "" {
 		args = append(args, "--grep="+query)
 	}
+	coAuthorArgs := []string(nil)
 	if author != "" {
+		coAuthorArgs = slices.Clone(args)
+		for i, arg := range coAuthorArgs {
+			switch arg {
+			case "--fixed-strings":
+				coAuthorArgs[i] = "--perl-regexp"
+			case "--grep=" + query:
+				// This second log uses a regular expression for the trailer,
+				// so the ordinary message query must remain literal too.
+				coAuthorArgs[i] = "--grep=" + regexp.QuoteMeta(query)
+			}
+		}
+		coAuthorArgs = append(coAuthorArgs, "--all-match",
+			`--grep=(?m)^Co-authored-by:[^\r\n]*`+regexp.QuoteMeta(author))
 		args = append(args, "--author="+author)
 	}
+	scopeStart := len(args)
 	if !since.IsZero() {
 		// As a filter, so a commit with a newer clock than its parent is still
 		// found: plain --since stops walking at the first old commit.
@@ -356,21 +377,38 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	}
 	args = append(args, "--")
 	args = append(args, paths...)
-	command, err := s.commandContext(ctx, args)
-	if err != nil {
-		return nil, fmt.Errorf("search commits: %w", err)
+	if coAuthorArgs != nil {
+		coAuthorArgs = append(coAuthorArgs, args[scopeStart:]...)
 	}
-	// A further page is nearly always full: room for all of it at once.
-	expected := 0
-	if filter.Skip > 0 {
-		expected = filter.Limit
-	}
-	commits, err := s.readCommitLog(ctx, command, args, expected)
-	if err != nil {
-		if s.isUnbornBranch(branch) {
-			return nil, nil
+	readLog := func(logArgs []string) ([]Commit, error) {
+		command, err := s.commandContext(ctx, logArgs)
+		if err != nil {
+			return nil, fmt.Errorf("search commits: %w", err)
 		}
-		return nil, fmt.Errorf("search commits: %w", err)
+		// A further page is nearly always full: room for all of it at once.
+		expected := 0
+		if filter.Skip > 0 {
+			expected = filter.Limit
+		}
+		commits, err := s.readCommitLog(ctx, command, logArgs, expected)
+		if err != nil {
+			if s.isUnbornBranch(branch) {
+				return nil, nil
+			}
+			return nil, fmt.Errorf("search commits: %w", err)
+		}
+		return commits, nil
+	}
+	commits, err := readLog(args)
+	if err != nil {
+		return nil, err
+	}
+	if coAuthorArgs != nil {
+		coAuthored, err := readLog(coAuthorArgs)
+		if err != nil {
+			return nil, err
+		}
+		commits = mergeAuthorSearchPages(commits, coAuthored, filter.Skip, filter.Limit)
 	}
 	return pinCommitsFirst(pinned, commits, filter.Limit), nil
 }
@@ -412,6 +450,39 @@ func pinCommitsFirst(pinned, rest []Commit, limit int) []Commit {
 		merged = merged[:limit]
 	}
 	return merged
+}
+
+// mergeAuthorSearchPages joins the author-header and co-author searches into
+// one page. Each search reads through skip+limit matches, so discarding the
+// requested number here does not leave holes when a person is both.
+func mergeAuthorSearchPages(byAuthor, coAuthored []Commit, skip, limit int) []Commit {
+	page := func(commits []Commit) []Commit {
+		if skip >= len(commits) {
+			return nil
+		}
+		end := len(commits)
+		if skip+limit < end {
+			end = skip + limit
+		}
+		return commits[skip:end]
+	}
+	if len(byAuthor) == 0 || len(coAuthored) == 0 {
+		return page(append(byAuthor, coAuthored...))
+	}
+	merged := make([]Commit, 0, len(byAuthor)+len(coAuthored))
+	seen := make(map[string]bool, len(byAuthor)+len(coAuthored))
+	for _, commit := range slices.Concat(byAuthor, coAuthored) {
+		if !seen[commit.Hash] {
+			seen[commit.Hash] = true
+			merged = append(merged, commit)
+		}
+	}
+	// Git presents newest commits first; keep that order as the two searches
+	// come together, including when only one person matches both ways.
+	sort.SliceStable(merged, func(i, j int) bool {
+		return merged[i].UnixTimestamp > merged[j].UnixTimestamp
+	})
+	return page(merged)
 }
 
 // isUnbornBranch recognizes only the checked-out symbolic branch whose ref
@@ -497,15 +568,48 @@ func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, 
 		args = append(args, "--decorate=full")
 		args = appendInternalCommitDecorations(args)
 	}
-	if author := strings.TrimSpace(filter.Author); author != "" {
-		args = append(args, "--fixed-strings", "--regexp-ignore-case", "--author="+author)
+	author := strings.TrimSpace(filter.Author)
+	if author != "" {
+		// An author or a co-author can name the commit. The trailer is not
+		// among Git's author-header matcher, so read the message in this
+		// otherwise author-specific read and make the choice here.
+		args[3] += "%x1e%B"
 	}
 	args = append(args, hash, "--")
 	output, err = s.cmd.New(args).RunWithOutput()
 	if err != nil {
 		return nil, true, fmt.Errorf("search commits: %w", err)
 	}
+	if author != "" {
+		metadata, message, ok := strings.Cut(output, "\x1e")
+		if !ok {
+			return nil, true, fmt.Errorf("search commits: read %s: missing message", hash)
+		}
+		commits := parseCommitLog(metadata)
+		if len(commits) != 1 || !commitMatchesAuthorOrCoAuthor(commits[0], message, author) {
+			return nil, true, nil
+		}
+		return commits, true, nil
+	}
 	return parseCommitLog(output), true, nil
+}
+
+// commitMatchesAuthorOrCoAuthor matches a name in an author identity or in a
+// Co-authored-by line, as the two-log history search does.
+func commitMatchesAuthorOrCoAuthor(commit Commit, message, author string) bool {
+	needle := strings.ToLower(author)
+	if strings.Contains(strings.ToLower(commit.AuthorName), needle) ||
+		strings.Contains(strings.ToLower(commit.AuthorEmail), needle) {
+		return true
+	}
+	for _, line := range strings.Split(message, "\n") {
+		key, identity, ok := strings.Cut(line, ":")
+		if ok && strings.EqualFold(strings.TrimSpace(key), "Co-authored-by") &&
+			strings.Contains(strings.ToLower(identity), needle) {
+			return true
+		}
+	}
+	return false
 }
 
 // commitInHistory reports whether hash is reachable from branch, or from any
@@ -715,10 +819,16 @@ func commitLogRefs(decorations string) []CommitRef {
 	return refs
 }
 
-// Authors lists the distinct author names of the whole history, sorted, so
-// the filter can offer the repository's authors. Reading just the names of
-// the commits is far cheaper than reading the commits themselves.
+// Authors lists the distinct authors and Co-authored-by trailer identities of
+// the whole history, sorted, so the filter can offer both kinds of person.
+// Reading just these fields is far cheaper than reading the commits themselves.
 func (s *gitSession) Authors(ctx context.Context) ([]string, error) {
+	return s.AuthorsForScope(ctx, CommitFilter{})
+}
+
+// AuthorsForScope lists people from only the history a commit filter can read.
+// A suggestion from another branch would not match the current branch filter.
+func (s *gitSession) AuthorsForScope(ctx context.Context, filter CommitFilter) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -728,8 +838,28 @@ func (s *gitSession) Authors(ctx context.Context) ([]string, error) {
 		output, err = s.jjRead(ctx, "log", "--no-graph", "-r", "visible() & ~root()", "-T", `author.name() ++ "
 "`)
 	} else {
-		args := append([]string{"git", "log"}, allUserHistoryArgs...)
-		args = append(args, "--format=%an")
+		branch := strings.TrimSpace(filter.Branch)
+		base := strings.TrimSpace(filter.Base)
+		if strings.HasPrefix(branch, "-") || strings.HasPrefix(base, "-") {
+			return nil, fmt.Errorf("read commit authors: invalid revision")
+		}
+		scope := slices.Clone(allUserHistoryArgs)
+		if branch != "" {
+			scope = []string{s.qualifyCommitFilterBranch(branch)}
+		} else if base != "" || filter.IncludeInternalRefs {
+			scope = []string{"HEAD"}
+			if filter.IncludeInternalRefs && base == "" {
+				scope = []string{"--all"}
+			}
+		}
+		args := append([]string{"git", "log"}, scope...)
+		if base != "" {
+			args = append(args, "^"+base)
+		}
+		if filter.NoMerges {
+			args = append(args, "--no-merges")
+		}
+		args = append(args, "--format=%an%x0a%(trailers:key=Co-authored-by,valueonly=true)")
 		var command *oscommands.CmdObj
 		command, err = s.commandContext(ctx, args)
 		if err == nil {

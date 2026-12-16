@@ -43,50 +43,67 @@ func (a *app) defaultFilterBase() string {
 	return ""
 }
 
+// ownCommitsTabSignal is the selected tab of the own-commits part of the
+// current target's filter, kept between draws so choosing a tab sticks.
+func (a *app) ownCommitsTabSignal() *ui.Signal[int] {
+	if a.ownCommitsTabs == nil {
+		a.ownCommitsTabs = map[int]*ui.Signal[int]{}
+	}
+	tab := a.ownCommitsTabs[a.filterTarget]
+	if tab == nil {
+		tab = ui.NewSignal(0)
+		a.ownCommitsTabs[a.filterTarget] = tab
+	}
+	return tab
+}
+
 // commitFilterOwnCommits is the filter's branch and base part: which branch's
 // commits to read, and what to leave out of them, so a branch can be compared
 // with the ref it was cut from. A branch's own commits are the ones it added
-// on top of the base, without the merges. The two inputs share a row with the
-// swap button between them, as the Compare page puts its two refs, and one
-// button fills them from the branch checked out and the default base.
-func (a *app) commitFilterOwnCommits(draft *repository.CommitFilter, titled func(*ui.SVG, string),
+// on top of the base, without the merges. The first tab names only the branch
+// to show. The second compares any branch with any base, with a swap button
+// between the two inputs; both tabs edit the same branch. Returning to the
+// first tab clears the comparison, rather than merely hiding its controls.
+func (a *app) commitFilterOwnCommits(draft *repository.CommitFilter,
 	field, popup s.Attr, option func(*ui.ComboboxParts, string) ui.Element) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		titled(branchIcon, "Only a branch's own commits")
-		ui.Text(tr("Show the exact commits of a branch that the base does not have.")).
-			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), s.Background(s.Palette.Surface),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
 		base := a.defaultFilterBase()
-		// The Branches page reads one branch already, so it only asks for the
-		// base; the other pages pick the branch here.
-		if !a.filterTargetBranches() {
-			a.commitFilterBranchField(draft, field, popup, option)
-			swap := navButton(tr("Swap the branch and the base")).Tooltip(tr("Swap the branch and the base"))
-			swap.Style(s.Width(34), s.Height(34), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-				s.Hover(s.Background(s.Palette.SurfaceHover)))
-			swap.Children(func() { ui.Icon(swapIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
-			swap.OnClick(handler(func() {
-				draft.Branch, draft.Base = draft.Base, draft.Branch
+		if a.filterTargetBranches() {
+			// The Branches page reads one branch already, so it shows just the
+			// own-commits pane rather than two tabs.
+			a.commitFilterBaseField(draft, field, popup, option)
+			a.commitFilterOwnCommitsControls(draft, base, false)
+		} else {
+			tab := a.ownCommitsTabSignal()
+			recordedInput(ui.Tabs(tab, tr("Show Branch"), tr("Compare with Base")).FillEqually().Element).
+				Label(tr("Own commits tabs"))
+			ui.Watch(tab.Get, func(current, previous int) {
+				if current != 0 || previous == 0 {
+					return
+				}
+				if draft.Base == "" && !draft.NoMerges {
+					return
+				}
+				// Show Branch is the ordinary, uncompared history: merge
+				// commits and commits the base already has are included again.
+				draft.Base = ""
+				draft.NoMerges = false
 				redraw()
-			}))
+			})
+			ui.TabPanels(tab, func() {
+				a.commitFilterBranchField(draft, field, popup, option)
+			}, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(8)).Children(func() {
+						a.commitFilterBranchField(draft, field, popup, option)
+						a.commitFilterSwapRefsButton(draft)
+						a.commitFilterBaseField(draft, field, popup, option)
+					})
+					a.commitFilterOwnCommitsControls(draft, base, true)
+				})
+			})
 		}
-		a.commitFilterBaseField(draft, field, popup, option)
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			if !a.filterTargetBranches() {
-				preset := navButton(tr("This branch's own commits")).
-					Tooltip(trf("Show the checked-out branch's commits that %s does not have yet", base))
-				preset.Disabled(base == "")
-				preset.OnClick(handler(func() {
-					if branch := a.followedRef(); branch != "" && branch != "HEAD" {
-						draft.Branch = branch
-					}
-					draft.Base, draft.NoMerges = base, true
-					redraw()
-				}))
-			}
-			recordedInput(ui.Checkbox(bind(&draft.NoMerges), tr("Hide merge commits"))).Style(s.Grow(1))
-		})
 		if a.filterTarget == sectionGraph {
 			ui.Watch(live(func() bool { return strings.TrimSpace(draft.Branch) != "" }), func(narrowed, _ bool) {
 				if narrowed && draft.IncludeInternalRefs {
@@ -105,6 +122,48 @@ func (a *app) commitFilterOwnCommits(draft *repository.CommitFilter, titled func
 				})
 			})
 		}
+	})
+}
+
+// commitFilterSwapRefsButton exchanges the branch and base drafts. Both
+// inputs redraw from the same draft fields, as do the two tabs.
+func (a *app) commitFilterSwapRefsButton(draft *repository.CommitFilter) {
+	swap := navButton("").Label(tr("Swap the branch and the base")).
+		Tooltip(tr("Swap the branch and the base"))
+	// Swapping with an unnamed side replaces the branch with the empty side,
+	// which would display as All branches. Both refs must name something.
+	swap.Disabled(live(func() bool {
+		return strings.TrimSpace(draft.Branch) == "" || strings.TrimSpace(draft.Base) == ""
+	}))
+	swap.Style(s.Width(34), s.Height(34), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	swap.Children(func() { ui.Icon(swapIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
+	swap.OnClick(handler(func() {
+		draft.Branch, draft.Base = draft.Base, draft.Branch
+		redraw()
+	}))
+}
+
+// commitFilterOwnCommitsControls is what follows the refs: the button that
+// fills branch and base from the checkout and the default base, and the
+// switch that leaves merges out.
+func (a *app) commitFilterOwnCommitsControls(draft *repository.CommitFilter, base string, preset bool) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		if preset {
+			presetButton := navButton(tr("This branch's own commits")).
+				Tooltip(trf("Show the checked-out branch's commits that %s does not have yet", base))
+			presetButton.Disabled(base == "")
+			presetButton.OnClick(handler(func() {
+				if branch := a.followedRef(); branch != "" && branch != "HEAD" {
+					draft.Branch = branch
+				}
+				draft.Base, draft.NoMerges = base, true
+				redraw()
+			}))
+		}
+		recordedInput(ui.Checkbox(bind(&draft.NoMerges), tr("Hide merge commits"))).Style(s.Grow(1))
 	})
 }
 

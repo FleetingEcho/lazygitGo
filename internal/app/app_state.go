@@ -648,6 +648,9 @@ type app struct {
 	filterOpen     bool
 	savedFilters   savedFilterUI
 	filterTarget   int
+	// ownCommitsTabs holds the selected tab of the own-commits part by commit
+	// filter target, so History and the Graph do not change each other's view.
+	ownCommitsTabs map[int]*ui.Signal[int]
 	// authors are the repository's commit authors the filter offers, read
 	// when the modal opens or is refreshed.
 	authors           []string
