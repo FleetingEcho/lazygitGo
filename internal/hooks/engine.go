@@ -78,6 +78,7 @@ var EnvDocs = []EnvDoc{
 	{"addedLineCount", "how many lines are added"},
 	{"anyOtherAuthor", "true when a commit is by someone other than user"},
 	{"anyCoAuthor", "true when a commit has a Co-authored-by"},
+	{"authorCount", "how many distinct authors wrote the commits"},
 	{"item, commit, line, path, size, person", "the thing the rule is looking at (see targets); size is a file's bytes, 0 when unknown"},
 	{"KB, MB, GB", "1024, 1024*1024 and 1024*1024*1024, for sizes: size > 5 * MB"},
 	{"glob(pattern, text)", "true when text matches the glob (* crosses folders, ? is one character)"},
@@ -119,6 +120,7 @@ func newEngine(f Facts) *engine {
 	}
 	user := strings.ToLower(f.User.Email)
 	other, co := false, false
+	authors := map[string]bool{}
 	for _, c := range f.Commits {
 		cm := map[string]any{
 			"hash": c.Hash, "subject": c.Subject, "body": c.Body, "message": strings.TrimSpace(c.Subject + "\n" + c.Body),
@@ -134,6 +136,11 @@ func newEngine(f Facts) *engine {
 			other = true
 		}
 		co = co || len(c.CoAuthors) > 0
+		key := strings.ToLower(c.Author.Email)
+		if key == "" {
+			key = "name:" + strings.ToLower(c.Author.Name)
+		}
+		authors[key] = true
 	}
 	added := 0
 	for _, l := range e.addedLines() {
@@ -157,7 +164,7 @@ func newEngine(f Facts) *engine {
 		"force": f.Force, "followTags": f.FollowTags, "newBranch": f.NewBranch, "behind": f.Behind,
 		"total": f.Total, "unpublished": f.Unpublished, "user": personMap(f.User), "commits": list,
 		"paths": pathList, "fileCount": len(e.paths), "addedLineCount": added,
-		"anyOtherAuthor": other, "anyCoAuthor": co, "size": 0, "KB": 1 << 10, "MB": 1 << 20, "GB": 1 << 30,
+		"anyOtherAuthor": other, "anyCoAuthor": co, "authorCount": len(authors), "size": 0, "KB": 1 << 10, "MB": 1 << 20, "GB": 1 << 30,
 	}
 	return e
 }
@@ -582,7 +589,7 @@ func sampleEnv() map[string]any {
 	return map[string]any{
 		"event": "", "branch": "", "remoteBranch": "", "remote": "", "force": false, "followTags": false, "newBranch": false,
 		"behind": 0, "total": 0, "unpublished": 0, "user": person, "commits": []any{commit}, "paths": []any{""},
-		"fileCount": 0, "addedLineCount": 0, "anyOtherAuthor": false, "anyCoAuthor": false,
+		"fileCount": 0, "addedLineCount": 0, "anyOtherAuthor": false, "anyCoAuthor": false, "authorCount": 0,
 		"item": "", "commit": commit, "line": "", "path": "", "size": 0, "KB": 1 << 10, "MB": 1 << 20, "GB": 1 << 30, "person": map[string]any{"name": "", "email": "", "authored": 0, "coAuthored": 0},
 	}
 }
