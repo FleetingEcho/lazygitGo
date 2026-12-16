@@ -255,6 +255,10 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		return nil, err
 	}
 	branch = s.qualifyCommitFilterBranch(branch)
+	base := strings.TrimSpace(filter.Base)
+	if strings.HasPrefix(base, "-") {
+		return nil, fmt.Errorf("search commits: invalid base %q", base)
+	}
 	// A query that names a commit puts it first, but is also an ordinary word:
 	// "dead" or "feed" is a valid hash prefix and prose in hundreds of messages.
 	// The message search below always runs, so neither reading hides the other.
@@ -308,6 +312,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	case CommitOrderTopological:
 		args = append(args, "--topo-order")
 	}
+	if filter.NoMerges {
+		args = append(args, "--no-merges")
+	}
 	author := strings.TrimSpace(filter.Author)
 	if query != "" || author != "" {
 		// A commit message and a name are prose, so the words are matched
@@ -333,6 +340,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	}
 	if branch != "" {
 		args = append(args, branch)
+	} else if base != "" {
+		// With a base and no branch, the commits are the checked-out branch's.
+		args = append(args, "HEAD")
 	} else if filter.IncludeInternalRefs {
 		// The Graph exposes private recovery and safety refs only when the user
 		// explicitly asks for them in its all-branches filter.
@@ -340,6 +350,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 	} else {
 		// Match RecentCommits: internal recovery snapshots are not user history.
 		args = append(args, allUserHistoryArgs...)
+	}
+	if base != "" {
+		args = append(args, "^"+base)
 	}
 	args = append(args, "--")
 	args = append(args, paths...)

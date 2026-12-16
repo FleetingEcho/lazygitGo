@@ -418,7 +418,7 @@ func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
 	})
 	keepStopArrows(button)
 	button.Children(func() {
-		ui.Icon(moreIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		ui.Icon(moreIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
 	})
 }
 

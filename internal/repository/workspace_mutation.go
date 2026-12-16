@@ -60,8 +60,11 @@ func (s *gitSession) withWorkspaceMutation(ctx context.Context, kind, summary st
 	if mutate == nil {
 		return fmt.Errorf("%s: missing mutation", kind)
 	}
+	endWait := TraceStep("wait for worktree lock: " + summary)
 	unlock := s.lockWorktreeMutation()
+	endWait()
 	defer unlock()
+	defer TraceStep("workspace mutation " + summary)()
 	return s.runWorkspaceMutation(ctx, kind, summary, movesHead, mutate, captures...)
 }
 

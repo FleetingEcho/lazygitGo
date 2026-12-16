@@ -143,11 +143,13 @@ func (r *backgroundCmdRunner) prepare(command *oscommands.CmdObj) {
 }
 
 func (r *backgroundCmdRunner) Run(command *oscommands.CmdObj) error {
+	defer traceCommand(command.Args())()
 	r.prepare(command)
 	return r.inner.Run(command)
 }
 
 func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string, error) {
+	defer traceCommand(command.Args())()
 	r.prepare(command)
 	if isGitDiff(command.Args()) {
 		stdout, stderr, err := r.inner.RunWithOutputs(command)
@@ -180,11 +182,13 @@ func isGitDiff(args []string) bool {
 }
 
 func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string, string, error) {
+	defer traceCommand(command.Args())()
 	r.prepare(command)
 	return r.inner.RunWithOutputs(command)
 }
 
 func (r *backgroundCmdRunner) RunAndProcessLines(command *oscommands.CmdObj, onLine func(string) (bool, error)) error {
+	defer traceCommand(command.Args())()
 	r.prepare(command)
 	stopped := false
 	err := r.inner.RunAndProcessLines(command, func(line string) (bool, error) {

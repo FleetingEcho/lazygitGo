@@ -48,13 +48,25 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 	if message == "" {
 		message = "Desktop stash"
 	}
+	if s.fastStashEligible(files) {
+		err := s.stashSelectedFast(ctx, message, files)
+		if !errors.Is(err, errFastStashUnavailable) {
+			return err
+		}
+		// The entry could not be written directly: git's own stash goes on.
+	}
 	// A chosen file Git does not track yet can only be stashed with
 	// --include-untracked, and choosing it already says so. The pathspec keeps
 	// the flag from sweeping up any other untracked file.
 	// A staged rename has no old path left in the index for git to match, so
 	// the rename is first taken out of the index: the old name shows as
 	// deleted and the new one as untracked, and both can then be stashed.
+	// --include-untracked makes git walk the whole working tree for untracked
+	// files, which takes seconds in a tree with thousands of changes, so it is
+	// only asked for when a chosen file needs it.
 	var unstageFirst []string
+	_ = includeUntracked // the files chosen decide, not the caller
+	includeUntracked = false
 	for _, file := range files {
 		if !file.Tracked {
 			includeUntracked = true
@@ -96,7 +108,12 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 				return fmt.Errorf("unstage the renamed files: %w: %s", err, strings.TrimSpace(output))
 			}
 		}
-		return s.pushSelectedStash(args, seen)
+		hadMerge := s.mergeHasStagedContent()
+		if err := s.pushSelectedStash(args, seen); err != nil {
+			return err
+		}
+		s.endEmptiedMerge(hadMerge)
+		return nil
 	}, s.changesCapture("Stash "+message, true))
 }
 
@@ -237,6 +254,7 @@ func (s *gitSession) StashStagedChanges(ctx context.Context, message string) err
 		message = "Desktop stash"
 	}
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() error {
+		hadMerge := s.mergeHasStagedContent()
 		before, stateErr := s.changeState()
 		top := s.topStash()
 		if err := s.saveStagedChanges(message); err != nil {
@@ -252,6 +270,7 @@ func (s *gitSession) StashStagedChanges(ctx context.Context, message string) err
 					// again. The stash is built here when no file is in that second
 					// state, from what the index holds.
 					if plumbingErr := s.stashStagedWithPlumbing(message); plumbingErr == nil {
+						s.endEmptiedMerge(hadMerge)
 						return nil
 					} else if !errors.Is(plumbingErr, errStashNeedsGit) {
 						return fmt.Errorf("stash staged changes: %w", plumbingErr)
@@ -264,6 +283,7 @@ func (s *gitSession) StashStagedChanges(ctx context.Context, message string) err
 			}
 			return fmt.Errorf("stash staged changes: %w", err)
 		}
+		s.endEmptiedMerge(hadMerge)
 		return nil
 	}, s.changesCapture("Stash "+message, true))
 }

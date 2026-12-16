@@ -1044,7 +1044,7 @@ func (a *app) changesHeader() {
 func (a *app) changesMoreActions() {
 	more := navButtonBase().Label(tr("More actions")).Tooltip(tr("More actions")).
 		Style(s.Padding(5), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
-	more.Children(func() { ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted)) })
+	more.Children(func() { ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text)) })
 	more.PopoverMenuButton(func(menu *ui.Menu) {
 		if a.canMutateGitWorkspace() {
 			busy := a.actionBusy || a.session == nil

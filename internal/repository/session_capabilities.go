@@ -292,6 +292,9 @@ type StashSession interface {
 	// StashFilesKeepingIndex saves only the chosen files to a stash and leaves
 	// their staged changes in the index and the tree.
 	StashFilesKeepingIndex(context.Context, string, []File) error
+	// SaveFilesToStash records a stash entry holding the chosen files as they
+	// are now, and leaves the index and the working tree untouched.
+	SaveFilesToStash(context.Context, string, []File) error
 	StashUnstagedChanges(context.Context, string) error
 	ApplyStash(context.Context, int, bool) error
 	RenameStash(context.Context, int, string) error

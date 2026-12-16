@@ -83,6 +83,7 @@ func (s *gitSession) captureWorkSnapshot(ctx context.Context, kind, name string)
 // snapshots include ignored files as well; destructive reset passes only the
 // ignored paths its target can overwrite.
 func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, name string, ignored []string, policies ...workspaceArchiveScope) (WorkSnapshot, error) {
+	defer TraceStep("captureWorkSnapshot " + name)()
 	if err := ctx.Err(); err != nil {
 		return WorkSnapshot{}, err
 	}

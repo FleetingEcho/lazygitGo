@@ -50,6 +50,8 @@ func (s *gitSession) MergeBranchWithOptions(ctx context.Context, name string, me
 		methodArgs = []string{"--no-ff"}
 	case MergeSquash:
 		methodArgs = []string{"--squash", "--ff"}
+	case MergeNoCommit:
+		methodArgs = []string{"--no-commit", "--no-ff"}
 	default:
 		return "", fmt.Errorf("merge branch: unknown method %d", method)
 	}

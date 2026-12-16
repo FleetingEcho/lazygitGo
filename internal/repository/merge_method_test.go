@@ -109,6 +109,62 @@ func TestMergeBranchWithEachMethod(t *testing.T) {
 		}
 	})
 
+	t.Run("no commit stages the merge and keeps it pending", func(t *testing.T) {
+		t.Parallel()
+		dir, session := mergeMethodFixture(t)
+		before := gitOutput(t, dir, "rev-parse", "HEAD")
+		if err := session.MergeBranchWith(ctx, "topic", MergeNoCommit); err != nil {
+			t.Fatal(err)
+		}
+		if got := gitOutput(t, dir, "rev-parse", "HEAD"); got != before {
+			t.Fatalf("the merge committed: HEAD is %s", got)
+		}
+		if got := strings.TrimSpace(gitOutput(t, dir, "diff", "--cached", "--name-only")); got != "topic.txt" {
+			t.Fatalf("staged %q, want topic.txt", got)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git", "MERGE_HEAD")); err != nil {
+			t.Fatalf("the merge is not pending: %v", err)
+		}
+		if err := session.Commit(ctx, "merge topic", "", false); err != nil {
+			t.Fatal(err)
+		}
+		if got := parentsOfHead(t, dir); got != 2 {
+			t.Fatalf("the finished merge has %d parents, want 2", got)
+		}
+	})
+
+	t.Run("stashing everything the merge staged ends the merge", func(t *testing.T) {
+		t.Parallel()
+		dir, session := mergeMethodFixture(t)
+		if err := session.MergeBranchWith(ctx, "topic", MergeNoCommit); err != nil {
+			t.Fatal(err)
+		}
+		files := snapshotFiles(t, session)
+		if err := session.StashSelectedFiles(ctx, "all of it", files, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git", "MERGE_HEAD")); !os.IsNotExist(err) {
+			t.Fatalf("the merge is still pending after everything was stashed: %v", err)
+		}
+		if got := strings.TrimSpace(gitOutput(t, dir, "status", "--porcelain")); got != "" {
+			t.Fatalf("changes left:\n%s", got)
+		}
+	})
+
+	t.Run("stashing the staged changes ends the merge they made", func(t *testing.T) {
+		t.Parallel()
+		dir, session := mergeMethodFixture(t)
+		if err := session.MergeBranchWith(ctx, "topic", MergeNoCommit); err != nil {
+			t.Fatal(err)
+		}
+		if err := session.StashStagedChanges(ctx, "staged merge"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git", "MERGE_HEAD")); !os.IsNotExist(err) {
+			t.Fatalf("the merge is still pending: %v", err)
+		}
+	})
+
 	t.Run("squash refuses when something is staged", func(t *testing.T) {
 		t.Parallel()
 		dir, session := mergeMethodFixture(t)

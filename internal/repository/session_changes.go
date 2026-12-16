@@ -333,12 +333,7 @@ func (s *gitSession) DiscardFiles(ctx context.Context, files []File) error {
 		}
 	}
 	if !SafetyJournalEnabled() {
-		for _, file := range files {
-			if err := s.discardFile(ctx, file); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.discardFilesBatched(ctx, files)
 	}
 	summary := fmt.Sprintf("Discard %d changes", len(files))
 	var targets []string
@@ -351,11 +346,9 @@ func (s *gitSession) DiscardFiles(ctx context.Context, files []File) error {
 	if err != nil {
 		return err
 	}
-	for index, file := range files {
-		if err := s.discardFile(ctx, file); err != nil {
-			record.Partial = index > 0
-			return s.failJournalOperation(record, err)
-		}
+	if err := s.discardFilesBatched(ctx, files); err != nil {
+		record.Partial = len(files) > 1
+		return s.failJournalOperation(record, err)
 	}
 	if err := s.completeJournalOperation(record, nil); err != nil {
 		return err
