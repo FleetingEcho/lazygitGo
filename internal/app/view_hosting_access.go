@@ -363,15 +363,15 @@ func (a *app) hostingAccessForm() {
 			projectHint, projectPlaceholder = "Optional: enter owner/repository, or leave empty to use each repository's remote", "owner/repository"
 		}
 		if state.provider == hostingProviderGerrit {
-			serverHint, serverPlaceholder = "Your Gerrit web address; keep a context path such as /gerrit", "https://review.example.com/gerrit"
-			projectHint, projectPlaceholder = "Optional: enter the full Gerrit project path, or leave empty to use each repository's remote", "platform/project"
+			serverHint, serverPlaceholder = "Your Gerrit web address; keep a context path such as /gerrit", example("https://review.example.com/gerrit")
+			projectHint, projectPlaceholder = "Optional: enter the full Gerrit project path, or leave empty to use each repository's remote", example("platform/project")
 		}
 		hostingSettingRow("Server address", serverHint, func() { field("Server address", &state.url, fixed(serverPlaceholder)) })
 		hostingSettingRow("Project", projectHint, func() { field("Project path", &state.project, fixed(projectPlaceholder)) })
 	})
 	ui.Show(live(func() bool { return state.provider == hostingProviderGerrit }), func() {
 		hostingSettingRow("Username", "Gerrit account for HTTP authentication; leave it and the token empty for anonymous reads", func() {
-			field("Username", &state.username, fixed("alice"))
+			field("Username", &state.username, fixed(example("alice")))
 		})
 	})
 	hostingSettingRow("Remote host", "Optional: use this when the Git remote has another host name, such as git.example.com", func() {
