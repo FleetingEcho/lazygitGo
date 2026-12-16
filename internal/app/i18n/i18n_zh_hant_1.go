@@ -568,6 +568,7 @@ var zhHantPart1 = map[string]string{
 	"Commit or stash them first, then come back and check out %s.": "請先提交或儲藏這些變更，再檢出 %s。",
 	"Show changes":                            "檢視變更",
 	"Compact rows":                            "緊湊列",
+	"%d files changed":                        "%d 個檔案有變更",
 	"No commits on protected branches":        "禁止在受保護分支上提交",
 	"Unfinished commit message":               "未完成的提交訊息",
 	"Commit message format before committing": "提交前檢查訊息格式",

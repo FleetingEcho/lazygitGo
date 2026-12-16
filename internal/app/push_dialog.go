@@ -48,6 +48,10 @@ type pushReviewState struct {
 	pull bool
 	// peopleOpen is the contributors list in the header.
 	peopleOpen [2]bool
+	// counts are the lines the outgoing and the incoming changes add and
+	// remove, read after the dialog is shown; counted says they are in.
+	counts  [2]repository.DiffCount
+	counted bool
 	// quiet holds the dialog back while the first read runs: the branch showed
 	// nothing ahead, so a short answer is all there is likely to be.
 	quiet bool
@@ -145,6 +149,31 @@ func (a *app) openPushReview(followTags bool) {
 
 func (a *app) closePushReview() {
 	a.pushReview = pushReviewState{token: a.pushReview.token + 1}
+	// The dialog opens at its usual size each time, whatever it was left at.
+	a.pushMaximized = false
+}
+
+// readPushCounts reads, apart from the review, how many lines it changes. A
+// diff over a long history can take a while, so the dialog does not wait.
+func (a *app) readPushCounts(session repository.PushReviewSession, review repository.PushReview) {
+	counter, ok := session.(repository.PushDiffSession)
+	if !ok || review.Total+review.BehindTotal == 0 {
+		return
+	}
+	token, generation := a.pushReview.token, a.generation
+	ctx := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		cctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		outgoing, incoming, err := counter.PushDiffCounts(cctx, review)
+		a.update(func() {
+			if err != nil || !a.pushReview.open || a.pushReview.token != token || a.generation != generation {
+				return
+			}
+			a.pushReview.counts, a.pushReview.counted = [2]repository.DiffCount{outgoing, incoming}, true
+		})
+	}()
 }
 
 // readPushReview reads the review and, when fetch is set, then asks the remote
@@ -177,6 +206,7 @@ func (a *app) readPushReview(token uint64, session repository.PushReviewSession,
 			}
 			a.showPushReview(review)
 			a.pushReview.fetching = fetch
+			a.readPushCounts(session, review)
 		})
 		if err != nil || clean || !fetch {
 			return
@@ -203,6 +233,8 @@ func (a *app) readPushReview(token uint64, session repository.PushReviewSession,
 				a.pushReview.err = safeError(err)
 			case after.Head != review.Head || after.RemoteHead != review.RemoteHead:
 				a.showPushReview(after)
+				a.pushReview.counted = false
+				a.readPushCounts(session, after)
 			}
 		})
 	}()
@@ -766,6 +798,12 @@ func (a *app) pushHeading() {
 			}
 			return ""
 		}, s.Palette.Accent)
+		a.pushCountChip(func() int {
+			if a.pushReview.pull {
+				return 1
+			}
+			return 0
+		})
 		badge(func() string {
 			if a.pushReview.pull {
 				if n := a.pushReview.review.Total; n > 0 {
@@ -778,6 +816,12 @@ func (a *app) pushHeading() {
 			}
 			return ""
 		}, s.Palette.Warning)
+		a.pushCountChip(func() int {
+			if a.pushReview.pull {
+				return 0
+			}
+			return 1
+		})
 		a.pushContributorsGroups()
 		ui.Show(live(func() bool { return a.pushReview.fetching }), func() {
 			ui.Text(tr("Checking the remote…")).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -786,6 +830,32 @@ func (a *app) pushHeading() {
 			ui.Text(tr("The remote could not be checked; this is as of the last fetch.")).
 				Style(smallText(1), s.TextColor(s.Palette.Warning), s.SingleLine(true), s.MinWidth(0)).
 				Tooltip(live(func() string { return a.pushReview.fetchError }))
+		})
+	})
+}
+
+// pushCountChip is the lines a set of changes adds in green and removes in red,
+// after the badge that counts its commits. which says whether it is the
+// outgoing (0) or the incoming (1) changes; nothing shows until they are read.
+func (a *app) pushCountChip(which func() int) {
+	counts := func() (repository.DiffCount, bool) {
+		p := &a.pushReview
+		if !p.counted {
+			return repository.DiffCount{}, false
+		}
+		c := p.counts[which()]
+		return c, c.Added+c.Removed > 0
+	}
+	ui.Show(live(func() bool { _, ok := counts(); return ok }), func() {
+		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.NoShrink(true), s.Padding(1, 8), s.Radius(999),
+			s.Background(s.Palette.Surface.Alpha(0.6))).Tooltip(live(func() string {
+			c, _ := counts()
+			return trf("%d files changed", c.Files)
+		})).Children(func() {
+			ui.Text(live(func() string { c, _ := counts(); return "+" + strconv.Itoa(c.Added) })).
+				Style(smallText(1), s.FontWeight(s.Bold), s.SingleLine(true), s.TextColor(s.Palette.Success))
+			ui.Text(live(func() string { c, _ := counts(); return "−" + strconv.Itoa(c.Removed) })).
+				Style(smallText(1), s.FontWeight(s.Bold), s.SingleLine(true), s.TextColor(s.Palette.Danger))
 		})
 	})
 }

@@ -152,7 +152,7 @@ func TestWorkspaceResumeMissingAndHidden(t *testing.T) {
 	a.settings.RestoreWorkspace = true
 	a.settingsLoaded = true
 	a.settings.StartSection = "changes"
-	a.settings.VisibleSections = []string{"history", "changes"}
+	a.settings.VisibleSections = []string{"branches", "changes"}
 	a.settings = normalizeSettings(a.settings)
 	p := workspacePosition{Section: "graph", Commit: "gone"}
 	if err := writeWorkspaceData(a.workspaceDataPath("position"), p); err != nil {

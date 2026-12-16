@@ -736,8 +736,8 @@ func (a *app) hookFormFields() {
 		for i, event := range hooks.Events {
 			settingsSwitch(hookStageName(event), hookStageHint(event), bind(&form.stages[i]))
 		}
-		field("Only on branches", "Optional. Patterns such as main or release/*; empty means every branch", "main, release/*", &form.branches)
-		field("Only to remotes", "Optional. Remote names; empty means every remote", "origin", &form.remotes)
+		field("Only on branches", "Optional. Patterns such as main or release/*; empty means every branch", example("main, release/*"), &form.branches)
+		field("Only to remotes", "Optional. Remote names; empty means every remote", example("origin"), &form.remotes)
 		ui.Text(tr("Rules")).Style(s.FontWeight(s.Bold))
 		settingsNote(tr("The hook reports what any of its rules finds. A rule reads parts of the push, the commit or the branch and tests each with a regex, globs, words, an expression or a command."), 1)
 		ui.DynamicOn(live(func() int { trackUI(); return len(a.settingsUI.hookForm.rules) }), func(int) {
@@ -825,21 +825,21 @@ func (a *app) hookRuleCard(i int) {
 		ui.DynamicOn(live(func() string { trackUI(); return d.matcher }), func(matcher string) {
 			switch matcher {
 			case matchRegex:
-				field("Regex", "A regular expression (Go syntax) that matches anywhere in the text", `\b[A-Z]+-\d+\b`, &d.value)
+				field("Regex", "A regular expression (Go syntax) that matches anywhere in the text", example(`\b[A-Z]+-\d+\b`), &d.value)
 			case matchGlob:
-				field("Globs", "Separated by commas. * crosses folders; on paths a glob is tried on the file name too", ".env, *.pem, secrets/*", &d.value)
+				field("Globs", "Separated by commas. * crosses folders; on paths a glob is tried on the file name too", example(".env, *.pem, secrets/*"), &d.value)
 			case matchWords:
-				field("Words", "Separated by commas, any case", "FIXME, XXX", &d.value)
+				field("Words", "Separated by commas, any case", example("FIXME, XXX"), &d.value)
 			case matchExpr:
-				field("Expression", "True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB", "len(item) > 72", &d.value)
+				field("Expression", "True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB", example("len(item) > 72"), &d.value)
 			case matchCommand:
-				field("Command", "Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above", "./scripts/check.sh", &d.value)
+				field("Command", "Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above", example("./scripts/check.sh"), &d.value)
 				field("Time limit", "Seconds before it is stopped", strconv.Itoa(hooks.DefaultCommandTime), &d.timeout)
 			}
 		})
 		settingsSwitch("Report what does not match", "Turn on for a rule that says what everything must look like", bind(&d.not))
-		field("Only when", "Optional expression; the rule runs only when it is true", `event == "pre-commit"`, &d.ifExpr)
-		field("Quick check", "Optional. For added lines: only lines with one of these texts are tested, which keeps big pushes fast", "AKIA, ghp_", &d.hint)
+		field("Only when", "Optional expression; the rule runs only when it is true", example(`event == "pre-commit"`), &d.ifExpr)
+		field("Quick check", "Optional. For added lines: only lines with one of these texts are tested, which keeps big pushes fast", example("AKIA, ghp_"), &d.hint)
 		field("Message", "What is said when it finds something. {count} is how many", tr("Found: {count}"), &d.message)
 	})
 }
@@ -854,7 +854,7 @@ func (a *app) hookRows() {
 			hovered := ui.NewSignal(false)
 			row := ui.Row()
 			row.Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(9, 12),
-				s.Background(s.Palette.Surface.Alpha(0.5)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Background(s.Palette.Surface.Alpha(0.5)), s.Hover(s.Background(s.Palette.SurfaceHover)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
 			row.OnHover(safeEvent(hovered.Set))
 			row.Children(func() {
@@ -1130,3 +1130,7 @@ func hookStageNoun(e hooks.Event) string {
 	}
 	return tr("push")
 }
+
+// example is text written as it would be typed, a pattern or a command: it is
+// the same in every language, so it is not translated.
+func example(text string) string { return strings.Clone(text) }

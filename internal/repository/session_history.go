@@ -883,21 +883,45 @@ func (s *gitSession) AuthorsForScope(ctx context.Context, filter CommitFilter) (
 		if scopeErr != nil {
 			return nil, fmt.Errorf("read commit authors: %w", scopeErr)
 		}
-		args := append([]string{"git", "log"}, walkFlags...)
-		args = append(args, scope...)
-		if filter.NoMerges && filter.Walk != WalkMerges {
-			args = append(args, "--no-merges")
+		noMerges := filter.NoMerges && filter.Walk != WalkMerges
+		read := func(extra ...string) (string, error) {
+			args := append([]string{"git", "log"}, walkFlags...)
+			args = append(args, scope...)
+			args = append(args, extra...)
+			if noMerges {
+				args = append(args, "--no-merges")
+			}
+			args = append(args, "--format=%an%x0a%(trailers:key=Co-authored-by,valueonly=true)")
+			var command *oscommands.CmdObj
+			command, cmdErr := s.commandContext(ctx, args)
+			if cmdErr != nil {
+				return "", cmdErr
+			}
+			return s.runWithOutputContext(ctx, command)
 		}
-		args = append(args, "--format=%an%x0a%(trailers:key=Co-authored-by,valueonly=true)")
-		var command *oscommands.CmdObj
-		command, err = s.commandContext(ctx, args)
+		// A list read before is kept for the history it came from. When the
+		// history has only grown, just the new commits are read.
+		if cached, ok := s.cachedAuthors(ctx, walkFlags, scope, noMerges, read); ok {
+			return cached, nil
+		}
+		// The tips are taken before the read, so a commit made during it is
+		// read again next time rather than missed.
+		tips := s.authorTips(ctx, walkFlags, scope, noMerges)
+		output, err = read()
 		if err == nil {
-			output, err = s.runWithOutputContext(ctx, command)
+			authors := parseAuthors(output)
+			tips.store(authors)
+			return authors, nil
 		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read commit authors: %w", err)
 	}
+	return parseAuthors(output), nil
+}
+
+// parseAuthors is the distinct people in the output of the author read, sorted.
+func parseAuthors(output string) []string {
 	seen := make(map[string]struct{})
 	authors := make([]string, 0, 16)
 	for _, line := range strings.Split(output, "\n") {
@@ -911,12 +935,68 @@ func (s *gitSession) AuthorsForScope(ctx context.Context, filter CommitFilter) (
 		seen[name] = struct{}{}
 		authors = append(authors, name)
 	}
-	sort.Slice(authors, func(i, j int) bool {
-		left, right := strings.ToLower(authors[i]), strings.ToLower(authors[j])
-		if left == right {
-			return authors[i] < authors[j]
-		}
-		return left < right
-	})
-	return authors, nil
+	sortAuthors(authors)
+	return authors
+}
+
+// cachedAuthors answers from the stored list when the history has not changed,
+// or brings it up to date from the commits that are new.
+func (s *gitSession) cachedAuthors(ctx context.Context, flags, revs []string, noMerges bool, read func(...string) (string, error)) ([]string, bool) {
+	if authorCacheDirectory() == "" {
+		return nil, false
+	}
+	key, ok := s.authorCacheKey(ctx, flags, revs, noMerges)
+	if !ok {
+		return nil, false
+	}
+	cache, ok := readAuthorCache(key)
+	if !ok {
+		return nil, false
+	}
+	heads, exclude, ok := s.scopeTips(ctx, revs)
+	if !ok {
+		return nil, false
+	}
+	if slices.Equal(heads, cache.Heads) && slices.Equal(exclude, cache.Exclude) {
+		return cache.Authors, true
+	}
+	// Only a plain walk can be taken up from where it stopped: the others
+	// select commits by their place in the history.
+	if len(flags) > 0 || !slices.Equal(exclude, cache.Exclude) {
+		return nil, false
+	}
+	extra := append([]string{"--not"}, cache.Heads...)
+	output, err := read(extra...)
+	if err != nil {
+		return nil, false
+	}
+	authors := mergeAuthors(cache.Authors, parseAuthors(output))
+	writeAuthorCache(authorCache{Version: authorCacheVersion, Key: key, Heads: heads, Exclude: exclude, Authors: authors})
+	return authors, true
+}
+
+// authorTips are the history an author read is about to start from.
+type authorTips struct {
+	key           string
+	heads, except []string
+	ok            bool
+}
+
+func (s *gitSession) authorTips(ctx context.Context, flags, revs []string, noMerges bool) authorTips {
+	if authorCacheDirectory() == "" {
+		return authorTips{}
+	}
+	key, ok := s.authorCacheKey(ctx, flags, revs, noMerges)
+	if !ok {
+		return authorTips{}
+	}
+	heads, exclude, ok := s.scopeTips(ctx, revs)
+	return authorTips{key: key, heads: heads, except: exclude, ok: ok}
+}
+
+// store keeps a list read in full, with the history it came from.
+func (t authorTips) store(authors []string) {
+	if t.ok {
+		writeAuthorCache(authorCache{Version: authorCacheVersion, Key: t.key, Heads: t.heads, Exclude: t.except, Authors: authors})
+	}
 }

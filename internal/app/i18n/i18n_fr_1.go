@@ -568,6 +568,7 @@ var frenchPart1 = map[string]string{
 	"Commit or stash them first, then come back and check out %s.": "Créez d’abord un commit ou un stash avec ces modifications, puis revenez pour basculer sur %s.",
 	"Show changes":                            "Voir les modifications",
 	"Compact rows":                            "Lignes compactes",
+	"%d files changed":                        "%d fichiers modifiés",
 	"No commits on protected branches":        "Pas de commits sur les branches protégées",
 	"Unfinished commit message":               "Message de commit inachevé",
 	"Commit message format before committing": "Format du message avant commit",

@@ -267,3 +267,14 @@ func TestPullReviewShowsWhatTheRemoteHas(t *testing.T) {
 		t.Fatalf("log after the rebase: %q (%s)", log, a.actionError)
 	}
 }
+
+// The dialog comes back at its usual size, whatever size it was closed at.
+func TestPushDialogForgetsBeingMaximized(t *testing.T) {
+	a := &app{}
+	a.pushMaximized = true
+	a.pushReview.open = true
+	a.closePushReview()
+	if a.pushMaximized {
+		t.Fatal("the dialog stayed maximized")
+	}
+}

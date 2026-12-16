@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -318,6 +319,8 @@ func (s *shell) loadPreferences() {
 		}
 		if dir, err := mygo.App.Path(mygo.PathCache); err == nil {
 			s.pathCache = dir
+			// Reading the authors of a huge history takes long: keep the list.
+			repository.SetAuthorCacheDirectory(filepath.Join(dir, "authors"))
 		}
 	}
 	if s.pathUserData != "" {
