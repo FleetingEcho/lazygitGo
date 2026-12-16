@@ -391,7 +391,9 @@ func (a *app) settingsPages() {
 			// In a short window the pages scroll under the fixed header,
 			// rather than running over the dialog's title.
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.NoShrink(true)).Children(func() {
+				// The focus ring reaches 3 DIPs past a button; the scroll area clips
+				// what goes beyond its edge, so the list keeps that room.
+				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(4), s.NoShrink(true)).Children(func() {
 					a.settingsPageButton(settingsPageAppearance, themeIcon, "Appearance")
 					a.settingsPageButton(settingsPageTypography, fontIcon, "Typography")
 					a.settingsPageButton(settingsPageBehavior, commitIcon, "Behavior")
