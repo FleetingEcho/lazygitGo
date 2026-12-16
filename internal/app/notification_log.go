@@ -113,6 +113,7 @@ func (a *app) notificationLog() {
 	})
 	ui.Divider()
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		a.downloadLogButton()
 		// The count is of what is listed, as the commands' is.
 		ui.Text(live(func() string {
 			if count := len(visible.Get()); count != 1 {

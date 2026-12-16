@@ -476,7 +476,10 @@ func (a *app) commandPromptModal() {
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
 			pressOnBackdrop(back, panel, dismiss)
 			panel.Children(func() {
-				ui.Text(tr("Run a command")).Style(s.FontWeight(s.Bold))
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					ui.Text(tr("Run a command")).Style(s.FontWeight(s.Bold), s.Grow(1))
+					iconButton("Close", "Escape", closeIcon, nil, dismiss)
+				})
 				input := ui.TextInput(bind(&a.commandPromptText)).Placeholder(tr("git log --oneline -10")).
 					OnSubmit(handler(a.submitCommandPrompt))
 				recordedField(input.Element).Label(tr("Command")).AutoFocus()

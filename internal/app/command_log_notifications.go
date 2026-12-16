@@ -82,6 +82,7 @@ func (a *app) openCommandLog() {
 	a.commandLogUser = false
 	a.commandLogKeys = false
 	a.commandLogNotifications = false
+	a.commandLogHooks = false
 	a.notificationQuery = ""
 	a.commandLogQuery = ""
 	a.commandLogExpanded = nil

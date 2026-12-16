@@ -392,12 +392,14 @@ type app struct {
 	// commandLogKeys narrows the user section to the keys pressed.
 	commandLogKeys          bool
 	commandLogNotifications bool
-	notificationQuery       string
-	commandLogQuery         string
-	commandLogStatus        string
-	commandLogSource        string
-	commandLogRange         string
-	commandLogClock         func() time.Time
+	// commandLogHooks shows the history of the push hooks in the command log.
+	commandLogHooks   bool
+	notificationQuery string
+	commandLogQuery   string
+	commandLogStatus  string
+	commandLogSource  string
+	commandLogRange   string
+	commandLogClock   func() time.Time
 	// Pagination controls only how many already-recorded matches are rendered.
 	// Expansion is user-scroll driven and never performs I/O in a frame.
 	commandLogLimit     int

@@ -50,6 +50,7 @@ func (a *app) safetyJournalWarningModal() {
 						ui.Icon(softResetIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Warning))
 					})
 					ui.Text(tr("Turn on the safety journal?")).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+					iconButton("Close", "Escape", closeIcon, nil, closeModal)
 				})
 				ui.Text(tr("Before most actions the app would save a recovery point of your working tree, so they can be undone.")).
 					Style(s.TextColor(s.Palette.TextMuted))

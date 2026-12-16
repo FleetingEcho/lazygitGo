@@ -25,8 +25,8 @@ const (
 	// check that ends sooner never shows one, so the usual push is not slowed
 	// or interrupted by a window that opens and closes.
 	hookDialogDelay = 350 * time.Millisecond
-	// hookLogLimit is how many runs the Hooks page remembers.
-	hookLogLimit = 30
+	// hookLogLimit is how many runs the hook history remembers.
+	hookLogLimit = 500
 	// hookOutputLimit is the most of a command's output that is kept.
 	hookOutputLimit = 64 << 10
 )
@@ -40,6 +40,10 @@ type hookLogEntry struct {
 	branch  string
 	hooks   []string
 	outcome string
+	// source says what ran the hooks: a "Push" or a "Test".
+	source string
+	// lines is what the hooks said, as the push dialog shows it.
+	lines []string
 }
 
 // hooksRuntime is what the hooks keep while the app runs.
@@ -48,12 +52,42 @@ type hooksRuntime struct {
 	checking bool
 	log      []*hookLogEntry
 
-	testing    bool
-	testToken  uint64
-	testLines  []string
-	testError  string
-	testDone   bool
-	testBranch string
+	test hookTestRun
+}
+
+// hookTestRun is the test the hook test dialog shows.
+type hookTestRun struct {
+	running, done bool
+	token         uint64
+	title, branch string
+	outcome       string
+	lines         []string
+	err           string
+	again         func()
+}
+
+// rememberHookRun keeps a run at the top of the history.
+func (a *app) rememberHookRun(entry *hookLogEntry) {
+	a.hooksRun.log = append([]*hookLogEntry{entry}, a.hooksRun.log...)
+	if len(a.hooksRun.log) > hookLogLimit {
+		a.hooksRun.log = a.hooksRun.log[:hookLogLimit]
+	}
+}
+
+// hookOutcomeOf names what a push would do with a result.
+func hookOutcomeOf(result hooks.Result, err error) string {
+	worst := result.Worst()
+	switch {
+	case err != nil:
+		return "Could not run"
+	case worst == hooks.Block:
+		return "Blocked"
+	case worst == "" && len(result.Failures) == 0:
+		return "Passed"
+	case worst == hooks.Info && len(result.Failures) == 0:
+		return "Noted"
+	}
+	return "Asked"
 }
 
 // hookList is the hooks in force: the user's, or the defaults while the user
@@ -162,16 +196,18 @@ func (a *app) guardPush(branch string, force, followTags bool, proceed func()) {
 
 // finishPushHooks acts on what the hooks said.
 func (a *app) finishPushHooks(branch string, facts hooks.Facts, result hooks.Result, err error, proceed func()) {
-	entry := &hookLogEntry{when: time.Now(), branch: branch}
+	entry := &hookLogEntry{when: time.Now(), branch: branch, source: "Push"}
 	for _, f := range result.Findings {
 		entry.hooks = append(entry.hooks, f.HookName)
 	}
+	if err == nil {
+		entry.lines = hookFindingLines(result)
+	} else {
+		entry.lines = []string{safeError(err)}
+	}
 	remember := func(outcome string) {
 		entry.outcome = outcome
-		a.hooksRun.log = append([]*hookLogEntry{entry}, a.hooksRun.log...)
-		if len(a.hooksRun.log) > hookLogLimit {
-			a.hooksRun.log = a.hooksRun.log[:hookLogLimit]
-		}
+		a.rememberHookRun(entry)
 	}
 	worst := result.Worst()
 	switch {
@@ -394,39 +430,48 @@ func (c *cappedBuffer) String() string {
 }
 
 // runHookTest checks the current branch the way a push would, without pushing,
-// and keeps what the hooks said for the Hooks page.
-func (a *app) runHookTest() {
-	state := &a.hooksRun
+// with the hooks given, and keeps what they said for the test dialog and the
+// hook history.
+func (a *app) runHookTest(list []hooks.Hook, title string) {
+	state := &a.hooksRun.test
+	*state = hookTestRun{title: title, branch: a.snapshot.Branch, token: state.token + 1}
 	session, ok := a.session.(repository.PushHookSession)
-	if state.testing || !ok || a.snapshot.Branch == "" || a.jjMode() {
+	switch {
+	case !ok || a.snapshot.Branch == "" || a.jjMode():
+		state.done, state.err = true, tr("Open a repository with a branch checked out to test hooks.")
+		return
+	case len(list) == 0:
+		state.done, state.err = true, tr("No hook is turned on for this branch.")
 		return
 	}
-	var active []hooks.Hook
-	if !a.settings.HooksOff {
-		active = hooks.Active(a.hookList(), a.snapshot.Branch)
-	}
-	state.testing, state.testDone, state.testError, state.testLines = true, false, "", nil
-	state.testBranch = a.snapshot.Branch
-	state.testToken++
-	token, generation, root, remote := state.testToken, a.generation, a.snapshot.Root, a.location.IsRemote()
+	state.running = true
+	token, generation, root, remote, branch := state.token, a.generation, a.snapshot.Root, a.location.IsRemote(), a.snapshot.Branch
 	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), hookCheckTimeout)
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		_, result, err := a.evaluatePushHooks(ctx, session, active, repository.PushHookRequest{}, root, remote)
+		_, result, err := a.evaluatePushHooks(ctx, session, list, repository.PushHookRequest{}, root, remote)
 		a.update(func() {
-			if token != a.hooksRun.testToken || generation != a.generation {
-				return
+			entry := &hookLogEntry{when: time.Now(), branch: branch, source: "Test", outcome: hookOutcomeOf(result, err)}
+			for _, h := range list {
+				entry.hooks = append(entry.hooks, h.Name)
 			}
-			a.hooksRun.testing, a.hooksRun.testDone = false, true
 			if err != nil {
-				a.hooksRun.testError = safeError(err)
+				entry.lines = []string{safeError(err)}
+			} else {
+				entry.lines = hookFindingLines(result)
+			}
+			a.rememberHookRun(entry)
+			if token != a.hooksRun.test.token || generation != a.generation {
 				return
 			}
-			a.hooksRun.testLines = hookFindingLines(result)
-			if len(a.hooksRun.testLines) == 0 {
-				a.hooksRun.testLines = []string{tr("Nothing to report: a push of this branch would go through.")}
+			run := &a.hooksRun.test
+			run.running, run.done, run.outcome = false, true, entry.outcome
+			if err != nil {
+				run.err = safeError(err)
+				return
 			}
+			run.lines = entry.lines
 		})
 	}()
 }
