@@ -417,8 +417,13 @@ func (e *engine) rule(ctx context.Context, h Hook, r Rule, run Runner) (*Finding
 	if count == 0 {
 		return nil, nil
 	}
+	// A rule with no targets lists nothing, so there is nothing left over.
+	more := 0
+	if len(targets) > 0 {
+		more = max(0, count-len(items))
+	}
 	return &Finding{Rule: r.Name, Title: title(h, r, count), Template: template(h, r), Severity: severity, Target: strings.Join(targets, ","),
-		Count: count, Items: items, More: max(0, count-len(items))}, nil
+		Count: count, Items: items, More: more}, nil
 }
 
 func containsAny(text string, list []string) bool {
