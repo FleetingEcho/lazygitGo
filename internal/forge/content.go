@@ -45,6 +45,18 @@ func (c *cliClient) FileAt(ctx context.Context, path, ref string) (string, error
 		endpoint = "{repository}/src/" + url.PathEscape(ref) + "/" + escaped
 	case bitbucketServerTool:
 		endpoint = "{repository}/raw/" + escaped + "?at=" + at
+	case gerritTool:
+		// Gerrit expects the complete file name as one escaped path component.
+		endpoint = "projects/{project}/commits/" + url.PathEscape(ref) + "/files/" + url.PathEscape(path) + "/content"
+		data, err := c.gerritRawAPI(ctx, endpoint)
+		if err != nil {
+			return "", err
+		}
+		decoded, err := gerritBase64(data)
+		if err != nil {
+			return "", fmt.Errorf("decode Gerrit file content: %w", err)
+		}
+		return string(decoded), nil
 	default:
 		return "", fmt.Errorf("unsupported hosting tool %q", tool)
 	}

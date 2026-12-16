@@ -143,7 +143,35 @@ func escapePathKeepingSlashes(value string) string {
 // branch of a fork's request lives in the fork, not in the repository the
 // request is in: its address comes from the provider, and is left empty when
 // the provider did not say, rather than pointing at the wrong repository.
+// gerritRequestParts returns the server root and full project from the
+// canonical change URL constructed by the forge adapter.
+func gerritRequestParts(requestURL string) (root, project string, ok bool) {
+	marker := strings.LastIndex(requestURL, "/c/")
+	if marker <= 0 {
+		return "", "", false
+	}
+	escaped, _, found := strings.Cut(requestURL[marker+3:], "/+/")
+	if !found || escaped == "" {
+		return "", "", false
+	}
+	project, err := url.PathUnescape(escaped)
+	if err != nil || project == "" {
+		return "", "", false
+	}
+	return requestURL[:marker], project, true
+}
+
 func requestBranchURL(item forge.ChangeRequest, branch string, source bool) string {
+	if item.Provider == forge.Gerrit {
+		if source || branch == "" {
+			return ""
+		}
+		root, project, ok := gerritRequestParts(item.URL)
+		if !ok {
+			return ""
+		}
+		return root + "/q/" + url.QueryEscape("project:"+project+" branch:"+branch+" status:open")
+	}
 	if item.Provider == forge.Gitea {
 		base, _ := giteaRequestBase(item.URL)
 		if source && item.CrossRepo {
@@ -180,6 +208,13 @@ func requestBranchURL(item forge.ChangeRequest, branch string, source bool) stri
 }
 
 func requestCommitURL(item forge.ChangeRequest, sha string) string {
+	if item.Provider == forge.Gerrit {
+		marker := strings.LastIndex(item.URL, "/c/")
+		if marker <= 0 || sha == "" {
+			return ""
+		}
+		return item.URL[:marker] + "/q/" + url.QueryEscape("commit:"+sha)
+	}
 	if item.Provider == forge.Gitea {
 		base, _ := giteaRequestBase(item.URL)
 		if base == "" || sha == "" {
@@ -207,6 +242,10 @@ func requestCommitURL(item forge.ChangeRequest, sha string) string {
 func requestSectionURL(item forge.ChangeRequest, section string) string {
 	if item.URL == "" {
 		return ""
+	}
+	if item.Provider == forge.Gerrit {
+		// Gerrit has one change view rather than GitHub-shaped /commits or /files.
+		return item.URL
 	}
 	if _, ok := bitbucketRequestBase(item.URL); ok {
 		if section == "commits" {

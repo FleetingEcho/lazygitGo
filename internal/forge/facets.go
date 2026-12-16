@@ -32,6 +32,11 @@ func (c *cliClient) Facets(ctx context.Context) (Facets, error) {
 	if tool == giteaTool {
 		return c.giteaFacets(ctx)
 	}
+	if tool == gerritTool {
+		// Gerrit's account directory may require privileges unavailable to an
+		// otherwise readable change, so don't make filtering depend on it.
+		return Facets{}, nil
+	}
 	var peoplePath, labelsPath string
 	var personKeys []string
 	switch tool {

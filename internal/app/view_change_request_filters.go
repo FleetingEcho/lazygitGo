@@ -17,6 +17,9 @@ type changeRequestSortChoice struct {
 }
 
 func changeRequestSortChoices(provider forge.Provider) []changeRequestSortChoice {
+	if provider == forge.Gerrit {
+		return []changeRequestSortChoice{{"Updated date", forge.SortUpdated}}
+	}
 	choices := []changeRequestSortChoice{
 		{"Created date", forge.SortCreated},
 		{"Updated date", forge.SortUpdated},
@@ -181,6 +184,13 @@ func recentDate(days int) string {
 	return time.Now().AddDate(0, 0, -days).Format("2006-01-02")
 }
 
+func changeRequestFilterTitle(provider forge.Provider) string {
+	if provider == forge.Gerrit {
+		return "Filter changes"
+	}
+	return "Filter pull requests"
+}
+
 func (a *app) changeRequestFilterModal() {
 	modalOverlay(func() bool { return a.changeRequests.filterOpen }, func() {
 		back := modalBackdrop()
@@ -188,7 +198,7 @@ func (a *app) changeRequestFilterModal() {
 		a.registerTerminalModalShortcuts(back)
 		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeChangeRequestFilters))
 		back.Children(func() {
-			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Filter pull requests"))
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(changeRequestFilterTitle(a.changeRequests.provider)))
 			panel.Style(s.Width(600), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(10),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
@@ -199,9 +209,10 @@ func (a *app) changeRequestFilterModal() {
 }
 
 func (a *app) changeRequestFilterForm() {
+	title := changeRequestFilterTitle(a.changeRequests.provider)
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 		ui.Icon(filterIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-		ui.Text(tr("Filter pull requests")).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
+		ui.Text(tr(title)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
 		iconButton("Close", "Escape", closeIcon, nil, a.closeChangeRequestFilters)
 	})
 	draft := &a.changeRequests.filterDraft
@@ -220,17 +231,29 @@ func (a *app) changeRequestFilterForm() {
 					ui.Text(tr("Loading people and labels…")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 				})
 			})
-			field("Author", "Username of who opened it", &draft.Author, tr("Type or pick a username"), people)
-			// Bitbucket pull requests have neither assignees nor labels.
+			// Bitbucket pull requests have neither assignees nor labels. Gerrit
+			// additionally has no source branch: its destination is Target.
 			bitbucket := a.changeRequests.provider == forge.Bitbucket
-			if !bitbucket {
+			gerrit := a.changeRequests.provider == forge.Gerrit
+			authorHint := "Username of who opened it"
+			if gerrit {
+				authorHint = "Username of the Gerrit change owner"
+			}
+			field("Author", authorHint, &draft.Author, tr("Type or pick a username"), people)
+			if !bitbucket && !gerrit {
 				field("Assignee", "Username it is assigned to", &draft.Assignee, tr("Type or pick a username"), people)
 			}
 			field("Reviewer", "Username asked to review", &draft.Reviewer, tr("Type or pick a username"), people)
-			field("Source branch", "The branch with the changes", &draft.Source, tr("Type or pick a branch"), branches)
+			if !gerrit {
+				field("Source branch", "The branch with the changes", &draft.Source, tr("Type or pick a branch"), branches)
+			}
 			field("Target branch", "The branch it merges into", &draft.Target, tr("Type or pick a branch"), branches)
 			if !bitbucket {
-				field("Label", "One label name", &draft.Label, tr("Type or pick a label"), labels)
+				label, hint, placeholder := "Label", "One label name", tr("Type or pick a label")
+				if gerrit {
+					label, hint, placeholder = "Hashtag", "One Gerrit hashtag", tr("Type or pick a hashtag")
+				}
+				field(label, hint, &draft.Label, placeholder, labels)
 			}
 			hostingSettingRow("Updated after", "Only requests updated on or after this date. Leave unset for no limit.", func() {
 				filterDateField(tr("Updated after"), &a.changeRequests.afterAt, func() {
@@ -285,7 +308,11 @@ func (a *app) changeRequestFilterForm() {
 						draft.Sort = forge.SortAscending
 					}
 				})
-				recordedInput(ui.Select(direction, directions)).Label(tr("Sort direction")).Style(s.Width(150))
+				if !gerrit {
+					recordedInput(ui.Select(direction, directions)).Label(tr("Sort direction")).Style(s.Width(150))
+				} else {
+					ui.Text(tr("Newest first")).Style(s.TextColor(s.Palette.TextMuted))
+				}
 			})
 		})
 	})

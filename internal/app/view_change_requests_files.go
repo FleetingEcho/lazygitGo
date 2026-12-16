@@ -56,6 +56,14 @@ func requestFileURL(item forge.ChangeRequest, path string) string {
 	if item.Provider == forge.Gitea {
 		return section + "#diff-" + sha1Hex(path)
 	}
+	if item.Provider == forge.Gerrit {
+		if item.PatchSet <= 0 {
+			// Older Gerrit servers may omit the current patch-set number; the
+			// change itself is still a valid link, so don't invent a file URL.
+			return section
+		}
+		return section + "/" + strconv.Itoa(item.PatchSet) + "/" + escapePathKeepingSlashes(path)
+	}
 	if _, gitlab := requestWebBase(item.URL); gitlab {
 		return section + "#" + sha1Hex(path)
 	}

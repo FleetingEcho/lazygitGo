@@ -33,6 +33,7 @@ type hostingTransferItem struct {
 	Name      string   `json:"name"`
 	Provider  string   `json:"provider"`
 	URL       string   `json:"url"`
+	Username  string   `json:"username,omitempty"`
 	Project   string   `json:"project"`
 	Aliases   []string `json:"aliases"`
 	IssuesURL string   `json:"issuesURL"`
@@ -124,11 +125,11 @@ func parseHostingTransfer(data []byte) ([]hostingImport, error) {
 func (item hostingTransferItem) parsed() (hostingImport, error) {
 	provider := strings.ToLower(strings.TrimSpace(item.Provider))
 	switch provider {
-	case hostingProviderGitHub, hostingProviderGitLab, hostingProviderBitbucket, hostingProviderGitea:
+	case hostingProviderGitHub, hostingProviderGitLab, hostingProviderBitbucket, hostingProviderGitea, hostingProviderGerrit:
 	default:
-		return hostingImport{}, errors.New(tr(`"provider" must be github, gitlab, bitbucket or gitea.`))
+		return hostingImport{}, errors.New(tr(`"provider" must be github, gitlab, bitbucket, gitea or gerrit.`))
 	}
-	serverURL, ok := normalizeHostingURL(item.URL)
+	serverURL, ok := normalizeHostingAccountURL(provider, item.URL)
 	if !ok {
 		return hostingImport{}, errors.New(tr(`"url" must be a server address such as https://gitlab.example.com.`))
 	}
@@ -139,6 +140,13 @@ func (item hostingTransferItem) parsed() (hostingImport, error) {
 	issuesURL, issueLink := strings.TrimSpace(item.IssuesURL), strings.TrimSpace(item.IssueLink)
 	if strings.IndexFunc(issuesURL+issueLink, func(r rune) bool { return r < ' ' }) >= 0 {
 		return hostingImport{}, errors.New(tr(`"issuesURL" and "issueLink" cannot contain control characters.`))
+	}
+	username := strings.TrimSpace(item.Username)
+	if provider != hostingProviderGerrit {
+		username = ""
+	}
+	if strings.IndexFunc(username, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0 {
+		return hostingImport{}, errors.New(tr(`"username" cannot contain control characters.`))
 	}
 	token := strings.TrimSpace(item.Token)
 	if strings.IndexFunc(token, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0 {
@@ -158,7 +166,7 @@ func (item hostingTransferItem) parsed() (hostingImport, error) {
 	}
 	return hostingImport{
 		account: hostingAccount{
-			Name: normalizeHostingProfileName(item.Name), Provider: provider, URL: serverURL, Project: project,
+			Name: normalizeHostingProfileName(item.Name), Provider: provider, URL: serverURL, Username: username, Project: project,
 			Aliases: normalizeHostingAliases(item.Aliases), IssuesURL: issuesURL, IssueLink: issueLink,
 		},
 		token: token, webAddresses: web,
@@ -193,7 +201,7 @@ var chooseHostingImportPath = func(opts mygo.OpenDialogOptions) ([]string, error
 // web addresses, and the saved token.
 func (a *app) hostingTransferFor(account hostingAccount) hostingTransferItem {
 	item := hostingTransferItem{
-		Name: account.Name, Provider: account.Provider, URL: account.URL, Project: account.Project,
+		Name: account.Name, Provider: account.Provider, URL: account.URL, Username: account.Username, Project: account.Project,
 		Aliases: account.Aliases, IssuesURL: account.IssuesURL, IssueLink: account.IssueLink,
 	}
 	if key := a.hostingAccess.repoKey; key != "" {

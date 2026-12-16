@@ -24,7 +24,8 @@ const (
 	hostingProviderGitHub    = "github"
 	hostingProviderBitbucket = "bitbucket"
 	// hostingProviderGitea covers Gitea and Forgejo.
-	hostingProviderGitea = "gitea"
+	hostingProviderGitea  = "gitea"
+	hostingProviderGerrit = "gerrit"
 )
 
 // hostingAccount is the non-secret part of a connected hosting server. The
@@ -37,8 +38,11 @@ type hostingAccount struct {
 	// Project and the two issue URLs are legacy defaults for repositories
 	// without an explicit binding. A binding keeps its own copies.
 	Provider string `json:"provider"`
-	// URL is the server root, such as https://gitlab.example.com.
+	// URL is the server root, such as https://gitlab.example.com. Gerrit may
+	// have a context path, for example https://review.example.com/gerrit.
 	URL string `json:"url"`
+	// Username is used by Gerrit's HTTP authentication. It is not a secret.
+	Username string `json:"username,omitempty"`
 	// Project optionally pins a project path (group/project) for every
 	// repository on this server. Empty lets the CLI use each repository's remote.
 	Project string `json:"project,omitempty"`
@@ -83,6 +87,7 @@ type hostingAccessUIState struct {
 	repoPath  string
 	provider  string
 	url       string
+	username  string
 	project   string
 	alias     string
 	issuesURL string
@@ -128,6 +133,43 @@ func normalizeHostingURL(raw string) (string, bool) {
 		return "", false
 	}
 	return scheme + "://" + strings.ToLower(parsed.Host), true
+}
+
+// normalizeHostingAccountURL preserves Gerrit's context path. Other providers
+// retain the existing origin-only normalization behavior.
+func normalizeHostingAccountURL(provider, raw string) (string, bool) {
+	if provider != hostingProviderGerrit {
+		return normalizeHostingURL(raw)
+	}
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.IndexFunc(raw, unicode.IsControl) >= 0 || strings.ContainsAny(raw, " \t") {
+		return "", false
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil {
+		return "", false
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", false
+	}
+	parsed.Host = strings.ToLower(parsed.Host)
+	parsed.RawQuery, parsed.Fragment = "", ""
+	return strings.TrimRight(parsed.String(), "/"), true
+}
+
+func normalizeHostingUsername(provider, username string) string {
+	if provider != hostingProviderGerrit {
+		return ""
+	}
+	return strings.TrimSpace(username)
+}
+
+func validHostingUsername(username string) bool {
+	return strings.IndexFunc(username, func(r rune) bool { return r < ' ' || r == 0x7f }) < 0
 }
 
 func normalizeHostingProject(project string) (string, bool) {
@@ -209,12 +251,13 @@ func normalizeHostingAccounts(accounts []hostingAccount) []hostingAccount {
 	seenIDs := map[string]bool{}
 	for _, account := range accounts {
 		account.Provider = strings.ToLower(strings.TrimSpace(account.Provider))
-		if account.Provider != hostingProviderGitLab && account.Provider != hostingProviderGitHub && account.Provider != hostingProviderBitbucket && account.Provider != hostingProviderGitea {
+		if account.Provider != hostingProviderGitLab && account.Provider != hostingProviderGitHub && account.Provider != hostingProviderBitbucket && account.Provider != hostingProviderGitea && account.Provider != hostingProviderGerrit {
 			continue
 		}
-		serverURL, ok := normalizeHostingURL(account.URL)
+		serverURL, ok := normalizeHostingAccountURL(account.Provider, account.URL)
 		project, projectOK := normalizeHostingProject(account.Project)
-		if !ok || !projectOK {
+		account.Username = normalizeHostingUsername(account.Provider, account.Username)
+		if !ok || !projectOK || !validHostingUsername(account.Username) {
 			continue
 		}
 		account.ID = strings.TrimSpace(account.ID)
@@ -232,6 +275,7 @@ func normalizeHostingAccounts(accounts []hostingAccount) []hostingAccount {
 		account.Name = uniqueHostingProfileName(result, account.Name, account.ID)
 		result = append(result, hostingAccount{
 			ID: account.ID, Name: account.Name, Provider: account.Provider, URL: serverURL, Project: project,
+			Username:  account.Username,
 			Aliases:   normalizeHostingAliases(account.Aliases),
 			IssuesURL: strings.TrimSpace(account.IssuesURL), IssueLink: strings.TrimSpace(account.IssueLink),
 		})
@@ -295,6 +339,8 @@ func hostingProviderName(provider string) string {
 		return "Bitbucket"
 	case hostingProviderGitea:
 		return "Gitea"
+	case hostingProviderGerrit:
+		return "Gerrit"
 	}
 	return "GitLab"
 }
@@ -310,6 +356,8 @@ func hostingProviderForName(name string) string {
 		return hostingProviderBitbucket
 	case "Gitea":
 		return hostingProviderGitea
+	case "Gerrit":
+		return hostingProviderGerrit
 	}
 	return ""
 }
@@ -337,6 +385,9 @@ func defaultHostingIssuesURL(provider, projectURL string) string {
 	parsed.Fragment = ""
 	parsed.Path = "/" + project
 	switch provider {
+	case hostingProviderGerrit:
+		// Gerrit does not provide a project issue tracker.
+		return ""
 	case hostingProviderGitHub, hostingProviderGitea:
 		parsed.Path += "/issues"
 	case hostingProviderBitbucket:
@@ -618,6 +669,9 @@ func hostingLoginEnvironment(account hostingAccount, project string) []string {
 	if account.Provider == hostingProviderGitea {
 		return giteaEnvironment(account, "", project)
 	}
+	if account.Provider == hostingProviderGerrit {
+		return gerritEnvironment(account, "", project)
+	}
 	if account.Provider == hostingProviderGitHub {
 		var env []string
 		if host != "github.com" {
@@ -635,6 +689,10 @@ func hostingLoginEnvironment(account hostingAccount, project string) []string {
 }
 
 func hostingEnvironment(account hostingAccount, token, project string) []string {
+	if account.Provider == hostingProviderGerrit {
+		// Unlike the CLI providers, Gerrit can read public changes anonymously.
+		return gerritEnvironment(account, token, project)
+	}
 	if token == "" {
 		return nil
 	}
@@ -688,6 +746,19 @@ func giteaEnvironment(account hostingAccount, token, project string) []string {
 	}
 	if token != "" {
 		env = append(env, "GITEA_TOKEN="+token)
+	}
+	return env
+}
+
+// gerritEnvironment is what the built-in Gerrit client reads. The token is an
+// HTTP access token or legacy HTTP password, kept and redacted as a secret.
+func gerritEnvironment(account hostingAccount, token, project string) []string {
+	env := []string{"GERRIT_URL=" + account.URL}
+	if project != "" {
+		env = append(env, "GERRIT_REPO="+project)
+	}
+	if token != "" {
+		env = append(env, "GERRIT_USERNAME="+strings.TrimSpace(account.Username), "GERRIT_TOKEN="+token)
 	}
 	return env
 }
@@ -865,11 +936,13 @@ func (a *app) openHostingAccessForRepository(path string) {
 				state.provider = hostingProviderBitbucket
 			case repository.GiteaTool:
 				state.provider = hostingProviderGitea
+			case repository.GerritTool:
+				state.provider = hostingProviderGerrit
 			}
 		}
 	}
 	useWebURL := func(webURL string) bool {
-		serverURL, ok := normalizeHostingURL(webURL)
+		serverURL, ok := normalizeHostingAccountURL(state.provider, webURL)
 		if !ok {
 			return false
 		}
@@ -950,6 +1023,7 @@ func (a *app) beginHostingProfile() {
 	state.usageID = ""
 	state.profileID = ""
 	state.name = ""
+	state.username = ""
 	state.project = ""
 	state.alias = ""
 	state.token = ""
@@ -998,6 +1072,7 @@ func (a *app) showHostingAccessList(notice string) {
 func (a *app) loadHostingAccessDraft() {
 	state := &a.hostingAccess
 	state.project = ""
+	state.username = ""
 	state.issuesURL = defaultHostingIssuesURL(state.provider, state.remoteURL)
 	state.issueLink = defaultHostingIssueLink(state.provider, state.remoteURL)
 	state.issuesURL = strings.TrimSpace(state.issuesURL)
@@ -1015,6 +1090,7 @@ func (a *app) loadHostingAccessDraft() {
 	account := a.settings.HostingAccounts[index]
 	state.provider, state.url = account.Provider, account.URL
 	state.name = account.Name
+	state.username = account.Username
 	state.project = account.Project
 	state.issuesURL = account.IssuesURL
 	state.issueLink = account.IssueLink
@@ -1034,7 +1110,10 @@ func (a *app) closeHostingAccess() {
 }
 
 func (a *app) hostingDraft() (hostingAccount, error) {
-	serverURL, ok := normalizeHostingURL(a.hostingAccess.url)
+	if !validHostingUsername(a.hostingAccess.username) {
+		return hostingAccount{}, errors.New(tr("The Gerrit username cannot contain control characters."))
+	}
+	serverURL, ok := normalizeHostingAccountURL(a.hostingAccess.provider, a.hostingAccess.url)
 	if !ok {
 		return hostingAccount{}, errors.New(tr("Enter the server address, such as https://gitlab.example.com."))
 	}
@@ -1050,6 +1129,7 @@ func (a *app) hostingDraft() (hostingAccount, error) {
 	account := hostingAccount{
 		ID: a.hostingAccess.profileID, Name: normalizeHostingProfileName(a.hostingAccess.name),
 		Provider: a.hostingAccess.provider, URL: serverURL, Project: project,
+		Username:  normalizeHostingUsername(a.hostingAccess.provider, a.hostingAccess.username),
 		Aliases:   normalizeHostingAliases(strings.Split(a.hostingAccess.alias, ",")),
 		IssuesURL: strings.TrimSpace(a.hostingAccess.issuesURL),
 		IssueLink: strings.TrimSpace(a.hostingAccess.issueLink),

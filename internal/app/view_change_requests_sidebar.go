@@ -217,6 +217,23 @@ func (a *app) changeRequestSidebar(detail forge.Detail) {
 				})
 			}
 		})
+		if len(detail.Votes) > 0 {
+			ui.Divider()
+			section(tr("Review votes"), func() {
+				for _, vote := range detail.Votes {
+					color := s.Palette.TextMuted
+					if strings.HasPrefix(vote.Score, "+") {
+						color = s.Palette.Success
+					} else if strings.HasPrefix(vote.Score, "-") {
+						color = s.Palette.Danger
+					}
+					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+						person(vote.Person, nil)
+						pill(vote.Label+" "+vote.Score, color, nil)
+					})
+				}
+			})
+		}
 		ui.Divider()
 		section(tr("Labels"), func() {
 			item, _ := a.selectedChangeRequest()

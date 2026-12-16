@@ -63,6 +63,9 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 	if isBitbucketTool(tool) {
 		return errors.New("Bitbucket pull requests are read-only in this app")
 	}
+	if tool == gerritTool {
+		return errors.New("Gerrit changes are read-only in this app")
+	}
 	var args []string
 	switch tool {
 	case "gh":
@@ -190,6 +193,8 @@ func providerMatchesTool(provider Provider, tool string) bool {
 		return provider == Bitbucket
 	case giteaTool:
 		return provider == Gitea
+	case gerritTool:
+		return provider == Gerrit
 	}
 	return true
 }

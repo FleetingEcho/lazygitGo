@@ -300,6 +300,9 @@ var bitbucketIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/s
 // giteaIcon is a tea cup with its handle, the mark Gitea and Forgejo grew from.
 var giteaIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.2h9.2v4.3a3.6 3.6 0 0 1-3.6 3.6H5.6A3.6 3.6 0 0 1 2 9.5z"/><path d="M11.2 6.2h1.2a1.7 1.7 0 0 1 0 3.4h-1.4"/><path d="M5 1.8v1.4M8.2 1.8v1.4"/></svg>`))
 
+// gerritIcon is a document with a review tick, rather than a pull-request arrow.
+var gerritIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.5h5l3 3V14H4zM9 1.5v3h3M6 8l1.4 1.4L10.8 6"/><path d="M6 12h4"/></svg>`))
+
 func hostingProviderIcon(name string) *ui.SVG {
 	switch name {
 	case "GitHub":
@@ -308,6 +311,8 @@ func hostingProviderIcon(name string) *ui.SVG {
 		return bitbucketIcon
 	case "Gitea":
 		return giteaIcon
+	case "Gerrit":
+		return gerritIcon
 	}
 	return gitlabIcon
 }

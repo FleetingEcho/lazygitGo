@@ -417,6 +417,8 @@ func (a *app) loadChangeRequests() {
 				provider = forge.Bitbucket
 			case repository.GiteaTool:
 				provider = forge.Gitea
+			case repository.GerritTool:
+				provider = forge.Gerrit
 			}
 		}
 		caps, capsErr := client.Capabilities(ctx)
@@ -702,13 +704,18 @@ func changeRequestProviderName(provider forge.Provider) string {
 		return "Bitbucket"
 	case forge.Gitea:
 		return "Gitea"
+	case forge.Gerrit:
+		return "Gerrit"
 	}
 	return "GitHub"
 }
 
 func changeRequestKind(provider forge.Provider) string {
-	if provider == forge.GitLab {
+	switch provider {
+	case forge.GitLab:
 		return "MR"
+	case forge.Gerrit:
+		return "Change"
 	}
 	return "PR"
 }

@@ -319,7 +319,7 @@ func checkGiteaAccess(ctx context.Context, env []string) (string, error) {
 // isBuiltInHostingTool reports whether program is one of the app's own
 // clients rather than an external CLI.
 func isBuiltInHostingTool(program string) bool {
-	return isBitbucketTool(program) || program == GiteaTool
+	return isBitbucketTool(program) || program == GiteaTool || program == GerritTool
 }
 
 // giteaOpenPullPages bounds the open-request search for a branch. The API has
