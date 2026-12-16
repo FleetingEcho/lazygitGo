@@ -796,6 +796,14 @@ func (s screenshotSession) SetCommitAuthor(context.Context, repository.Commit, s
 	return nil
 }
 
+func (s screenshotSession) PreviewCommitDates(context.Context, []repository.Commit, repository.CommitDateChange) (repository.CommitDatePreview, error) {
+	return repository.CommitDatePreview{}, nil
+}
+
+func (s screenshotSession) SetCommitDates(context.Context, []repository.Commit, repository.CommitDateChange) error {
+	return nil
+}
+
 func (s screenshotSession) ResetCommitAuthor(context.Context, repository.Commit) error { return nil }
 
 func (s screenshotSession) AddCommitCoAuthor(context.Context, repository.Commit, string) error {

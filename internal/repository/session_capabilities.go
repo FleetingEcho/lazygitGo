@@ -61,6 +61,11 @@ type HistorySession interface {
 	AddCommitCoAuthor(context.Context, Commit, string) error
 	// AmendCommitRange does the same to a consecutive run of commits at once.
 	AmendCommitRange(context.Context, []Commit, CommitAttribute, string) error
+	// PreviewCommitDates says what SetCommitDates would do and disturb, and
+	// changes nothing. SetCommitDates changes the author and committer dates of
+	// a consecutive run: every commit above it gets a new hash.
+	PreviewCommitDates(context.Context, []Commit, CommitDateChange) (CommitDatePreview, error)
+	SetCommitDates(context.Context, []Commit, CommitDateChange) error
 	// DropCommit removes a commit from the current branch's history.
 	DropCommit(context.Context, Commit) error
 	// MoveCommit reorders a commit one place toward newer or older history.

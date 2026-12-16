@@ -200,6 +200,8 @@ Choisissez un commit puis une touche, ou son menu. Tout est confirmé.
 
 Sélectionnez-en plusieurs avec les cases ou `Ctrl+Space`, puis **Actions groupées**. La réécriture exige des commits consécutifs de la branche courante.
 
+
+**Changer les dates** : dans le menu contextuel, ou dans **Actions groupées** pour une série. Décalez les dates d'une durée (`+2h`, `-1d 3h`), fixez une heure, ou répartissez la série avec un intervalle fixe. Vous choisissez la date d'auteur, la date de commit ou les deux. Avant tout changement, vous voyez ce que cela touche : les commits au-dessus reçoivent de nouveaux hachages, une branche déjà publiée demande un force push, les tags et les autres branches restent sur les anciens commits, et les signatures sont perdues.
 ### Bisect
 
 Faites un clic droit sur un commit qui présente le problème et indiquez une révision qui fonctionne. Marquez chaque commit testé **Bon** (`g`), **Mauvais** (`b`) ou **Ignorer** (`k`) ; `R` réinitialise.

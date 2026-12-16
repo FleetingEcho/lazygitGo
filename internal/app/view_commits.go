@@ -197,6 +197,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			item(sub, tr("Change author"), busy, func() { a.openCommitAttributeForm(commit, commitAttributeAuthor) })
 			item(sub, tr("Reset author to me"), busy, func() { a.confirmResetCommitAuthor(commit) })
 			item(sub, tr("Add co-author"), busy, func() { a.openCommitAttributeForm(commit, commitAttributeCoAuthor) })
+			item(sub, tr("Change date"), busy, func() { a.openCommitDateForm([]repository.Commit{commit}) })
 			keyed(item(sub, tr("Drop commit"), busy, func() { a.confirmDropCommit(commit) }), 0, ui.KeyD)
 			sub.Separator()
 			keyed(item(sub, tr("Amend with staged changes"), busy, func() { a.confirmAmendCommit(commit) }), ui.Shift, ui.KeyA)
@@ -481,6 +482,7 @@ func (a *app) beginCommitBranch() {
 // the workspace.
 func (a *app) commitActionModals() {
 	a.commitAttributeModal()
+	a.commitDateModal()
 	a.commitRewordModal()
 	// The question a form's submit asked is drawn over the workspace instead
 	// of the form, so the two overlays never compete for the click that

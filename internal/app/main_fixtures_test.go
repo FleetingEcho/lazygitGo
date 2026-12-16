@@ -1145,6 +1145,26 @@ func (f fakeSession) AmendCommitRange(_ context.Context, commits []repository.Co
 	return nil
 }
 
+func (f fakeSession) PreviewCommitDates(_ context.Context, commits []repository.Commit, change repository.CommitDateChange) (repository.CommitDatePreview, error) {
+	preview := repository.CommitDatePreview{Rewritten: len(commits)}
+	for _, commit := range commits {
+		preview.Lines = append(preview.Lines, repository.CommitDateLine{Hash: commit.Hash, ShortHash: commit.ShortHash, Subject: commit.Subject,
+			AuthorBefore: time.Unix(commit.UnixTimestamp, 0), AuthorAfter: time.Unix(commit.UnixTimestamp, 0).Add(change.Shift),
+			CommitterBefore: time.Unix(commit.UnixTimestamp, 0), CommitterAfter: time.Unix(commit.UnixTimestamp, 0).Add(change.Shift)})
+	}
+	preview.RemoteBranches = []string{"origin/main"}
+	return preview, nil
+}
+
+func (f fakeSession) SetCommitDates(_ context.Context, commits []repository.Commit, change repository.CommitDateChange) error {
+	hashes := make([]string, 0, len(commits))
+	for _, commit := range commits {
+		hashes = append(hashes, commit.Hash)
+	}
+	f.calls.record("set-dates:" + string(change.Mode) + ":" + string(change.Fields) + ":" + change.Shift.String() + ":" + strings.Join(hashes, ","))
+	return nil
+}
+
 func (f fakeSession) RevertCommits(_ context.Context, commits []repository.Commit) error {
 	hashes := make([]string, 0, len(commits))
 	for _, commit := range commits {
