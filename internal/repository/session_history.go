@@ -106,7 +106,21 @@ func (s *gitSession) SearchCommits(ctx context.Context, filter CommitFilter) ([]
 }
 
 func (s *gitSession) SearchCommitsProgressively(ctx context.Context, filter CommitFilter, publish func([]Commit)) ([]Commit, error) {
-	commits, err := s.searchCommits(ctx, filter)
+	// What is known before the whole search ends is shown at once: the commit
+	// a hash names, and the author's own commits while the co-author search,
+	// which reads the whole history when few match, is still going.
+	var early func([]Commit)
+	if publish != nil {
+		early = func(page []Commit) {
+			if len(page) == 0 || ctx.Err() != nil {
+				return
+			}
+			page = slices.Clone(page)
+			markStatsPending(page)
+			publish(page)
+		}
+	}
+	commits, err := s.searchCommits(ctx, filter, early)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +302,7 @@ func (s *gitSession) CommitHistoryPage(ctx context.Context, hashes []string) ([]
 	return parseCommitLog(output), nil
 }
 
-func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]Commit, error) {
+func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, early func([]Commit)) ([]Commit, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -347,6 +361,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		pinned = commits
 		if filter.OnlyCommit && len(pinned) > 0 {
 			return pinned, nil
+		}
+		if early != nil {
+			early(pinned)
 		}
 	}
 
@@ -440,23 +457,44 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter) ([]
 		}
 		return commits, nil
 	}
+	if coAuthorArgs == nil {
+		commits, err := readLog(args)
+		if err != nil {
+			return nil, err
+		}
+		return pinCommitsFirst(pinned, commits, filter.Limit), nil
+	}
+	// The two author searches run side by side: the trailer one reads the whole
+	// history when few commits match, so the other must not wait for it. The
+	// author's own commits are shown as soon as they are in.
+	type read struct {
+		commits []Commit
+		err     error
+	}
+	coAuthoredRead := make(chan read, 1)
+	go func() {
+		commits, err := readLog(coAuthorArgs)
+		coAuthoredRead <- read{commits, err}
+	}()
 	commits, err := readLog(args)
 	if err != nil {
 		return nil, err
 	}
-	if coAuthorArgs != nil {
-		coAuthored, err := readLog(coAuthorArgs)
-		if err != nil {
-			return nil, err
-		}
-		commits = mergeAuthorSearchPages(commits, coAuthored, filter.Skip, filter.Limit)
+	if early != nil && filter.Skip == 0 {
+		early(pinCommitsFirst(pinned, slices.Clone(commits), filter.Limit))
 	}
+	other := <-coAuthoredRead
+	if other.err != nil {
+		return nil, other.err
+	}
+	commits = mergeAuthorSearchPages(commits, other.commits, filter.Skip, filter.Limit)
 	return pinCommitsFirst(pinned, commits, filter.Limit), nil
 }
 
 // commitFilterPathspecs turns what was typed in the path field into Git
 // pathspecs. A path is read from the repository root, and also at any depth, so
-// "session.go" finds the file without its directories. Pathspec magic (":!…")
+// "session.go" finds the file without its directories; one with a "/" is read
+// from the root alone. Pathspec magic (":!…")
 // is passed through as written.
 func commitFilterPathspecs(path string) []string {
 	path = strings.TrimSpace(path)
@@ -466,6 +504,13 @@ func commitFilterPathspecs(path string) []string {
 	path = strings.Trim(path, "/")
 	if path == "" {
 		return nil
+	}
+	if strings.Contains(path, "/") {
+		// A path with directories is read from the root only. Git then
+		// can use its changed-path index, which a ":(glob)" pathspec turns
+		// off: on a large history that is a half-second search against twenty
+		// seconds when nothing matches.
+		return []string{path}
 	}
 	return []string{path, ":(glob)**/" + path, ":(glob)**/" + path + "/**"}
 }

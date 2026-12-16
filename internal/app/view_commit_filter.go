@@ -601,13 +601,17 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 			cancel()
 		}()
 		if progressive, ok := session.(repository.ProgressiveCommitSession); ok {
-			published := false
+			// The last page shown early. The finished list only brings the line
+			// counts in when it is the same commits; otherwise (the co-authored
+			// commits came in, or the hash's commit was joined by the rest) it
+			// is shown in full.
+			var shown []repository.Commit
 			commits, err := progressive.SearchCommitsProgressively(ctx, filter, func(page []repository.Commit) {
-				published = true
+				shown = page
 				publish(page, nil, false)
 			})
-			if !published || err == nil {
-				publish(commits, err, published)
+			if shown == nil || err == nil {
+				publish(commits, err, shown != nil && sameCommitHashes(shown, commits))
 			}
 			return
 		}
@@ -1177,4 +1181,9 @@ func (a *app) openBranchInGraph(ref string) {
 	a.filterTarget = sectionGraph
 	a.graphFilter.draft = repository.CommitFilter{Branch: ref}
 	a.applyCommitFilter()
+}
+
+// sameCommitHashes tells whether two pages list the same commits in the same order.
+func sameCommitHashes(a, b []repository.Commit) bool {
+	return slices.EqualFunc(a, b, func(x, y repository.Commit) bool { return x.Hash == y.Hash })
 }
