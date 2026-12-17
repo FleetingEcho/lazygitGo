@@ -946,6 +946,10 @@ func (s *gitSession) ApplyPatch(ctx context.Context, preview PatchPreview) error
 		return s.applyDiscardedPatchPreview(ctx, preview, source, request)
 	}
 
+	if !safetyRecords() {
+		return s.applyCheckedPatch(source, request)
+	}
+
 	record, err := s.beginOperation(OperationPatchApply, "Apply patch", UndoReversePatch, nil)
 	if err != nil {
 		return fmt.Errorf("apply patch: %w", err)
@@ -1074,6 +1078,9 @@ func (s *gitSession) discardLines(ctx context.Context, preview PatchPreview, sou
 // recovery snapshot before deleting work, again CAS/check after the slower
 // capture, then a restore-work journal entry rather than an index reset.
 func (s *gitSession) applyDiscardedPatchPreview(ctx context.Context, preview PatchPreview, source patchSource, request PatchRequest) error {
+	if !safetyRecords() {
+		return s.applyCheckedPatch(source, request)
+	}
 	if !SafetyJournalEnabled() {
 		if path, info, ok := s.discardedLinesFile(preview, request); ok {
 			return s.discardLines(ctx, preview, source, request, path, info)

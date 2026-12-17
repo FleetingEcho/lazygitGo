@@ -120,7 +120,10 @@ func (s *gitSession) mutateFile(ctx context.Context, kind, summary, path string,
 	unlock := s.lockWorktreeMutation()
 	defer unlock()
 	// Ignore and exclude rules are changes made from the Changes page, so they
-	// are recorded whatever the Safety Journal switch says.
+	// are recorded unless the journal is off.
+	if !safetyRecords() {
+		return mutate()
+	}
 	before, readErr := s.fileService().ReadFile(path)
 	existed := readErr == nil
 	if readErr != nil && !os.IsNotExist(readErr) {

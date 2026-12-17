@@ -22,24 +22,34 @@ func (a *app) openActivityRecovery() {
 }
 
 func (a *app) recoveryModal() {
-	shown := func() bool { return a.showRecoveryModal && a.confirm == nil && !a.showSafetyJournalWarning }
-	modalOverlay(shown, func() {
+	// The dialog stays in view under a question it raised, so Escape and a click
+	// on that question must not dismiss it too.
+	covered := func() bool {
+		trackUI()
+		return a.confirm != nil || a.showSafetyJournalWarning
+	}
+	modalOverlay(func() bool { return a.showRecoveryModal }, func() {
 		closeModal := handler(func() { a.showRecoveryModal = false })
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
-		back.OverlayShortcut(0, ui.KeyEscape, closeModal)
+		dismiss := handler(func() {
+			if !covered() {
+				a.showRecoveryModal = false
+			}
+		})
+		back.OverlayShortcut(0, ui.KeyEscape, dismiss)
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Recovery & checkpoints")).Style(s.Width(680), s.Height(580),
 				s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(88)), s.Padding(20), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
-			panel.OnPressOutside(safeEvent0(closeModal))
+			panel.OnPressOutside(safeEvent0(dismiss))
 			panel.Children(func() {
 				a.recoveryHeader()
 				recordedInput(ui.Tabs(bind(&a.savedWorkPanel), tr("Recovery"), tr("Safety Journal")).Element).
 					Label(tr("Recovery sections"))
-				ui.Show(live(func() bool { return !a.safetyJournalEnabled() }), a.safetyJournalOffNotice)
+				a.safetyJournalNotice()
 				ui.ScrollView().TrackScroll(lazyScroll(&a.journalScroll)).
 					Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
 					ui.Column().Role(ui.RoleRegion).Label(tr("Recovery & checkpoints")).

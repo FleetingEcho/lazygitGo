@@ -95,13 +95,13 @@ func TestCtrlZWithNothingToUndoSaysSoInsteadOfAskingAVagueQuestion(t *testing.T)
 	}
 }
 
-func TestCtrlZExplainsWhyWhenTheSafetyJournalIsOff(t *testing.T) {
+func TestCtrlZExplainsWhyWhenTheSafetyJournalIsEssential(t *testing.T) {
 	a := undoApp(t)
 	enabled := repository.SafetyJournalEnabled()
 	repository.SetSafetyJournalEnabled(false)
 	defer repository.SetSafetyJournalEnabled(enabled)
 	a.offerUndo()
-	if len(a.pendingToasts) == 0 || !strings.Contains(a.pendingToasts[len(a.pendingToasts)-1].description, tr("The safety journal is off, so staging and discarding are not recorded. Turn it on in Settings to use Undo for them.")[:20]) {
+	if len(a.pendingToasts) == 0 || !strings.Contains(a.pendingToasts[len(a.pendingToasts)-1].description, tr("No recent change can be undone safely. Commit, stash, checkout, merge and similar actions are recorded only with the full safety journal.")) {
 		t.Fatalf("toast = %#v", a.pendingToasts)
 	}
 }

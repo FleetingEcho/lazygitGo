@@ -152,11 +152,13 @@ func (s *gitSession) pull(ctx context.Context, strategy PullStrategy) error {
 	if strategy == PullRebase {
 		unlock := s.lockWorktreeMutation()
 		defer unlock()
-		record, recordErr := s.beginOperation(OperationRebase, "Pull with rebase", "", nil)
-		if recordErr != nil {
-			return recordErr
+		if safetyRecords() {
+			record, recordErr := s.beginOperation(OperationRebase, "Pull with rebase", "", nil)
+			if recordErr != nil {
+				return recordErr
+			}
+			journal = &record
 		}
-		journal = &record
 	}
 	var pullErr error
 	if strategy == pullConfigured {

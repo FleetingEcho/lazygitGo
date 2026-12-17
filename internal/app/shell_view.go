@@ -186,7 +186,7 @@ func (s *shell) pullSettings() {
 	s.settingsLoaded = a.settingsLoaded
 	setResourceReadoutVisible(toolbarActionVisible(s.settings.HiddenStatusActions, "resource-usage"))
 	// The safety journal switch is the window's, read by every tab's session.
-	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
+	repository.SetSafetyLevel(a.settings.safetyLevel())
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 }
 

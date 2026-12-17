@@ -7,39 +7,64 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// setSafetyJournal asks to turn the recovery point that precedes most actions on
-// or off. Turning it off is immediate. Turning it on first says what it costs and
-// waits for the answer: it stays off unless the user confirms. With it off,
-// actions run without being backed up or listed for Undo.
-func (a *app) setSafetyJournal(enabled bool) {
-	if enabled && !a.settings.EnableSafetyJournal {
-		// Whoever flips the switch, wherever it is, is told what it costs first.
-		a.showSafetyJournalWarning = true
+// safetyLevel is the Safety Journal level the settings choose.
+func (s appSettings) safetyLevel() repository.SafetyLevel {
+	switch {
+	case s.SafetyJournalOff:
+		return repository.SafetyOff
+	case s.EnableSafetyJournal:
+		return repository.SafetyFull
+	}
+	return repository.SafetyEssential
+}
+
+// setSafetyJournal asks to change the Safety Journal's level. Each level first
+// says what it saves or costs, and waits for the answer.
+func (a *app) setSafetyJournal(level repository.SafetyLevel) {
+	if level == a.settings.safetyLevel() {
 		return
 	}
-	a.applySafetyJournal(enabled)
+	a.safetyJournalAsked = level
+	a.showSafetyJournalWarning = true
 }
 
 // applySafetyJournal puts the choice in force and saves it.
-func (a *app) applySafetyJournal(enabled bool) {
-	a.settings.EnableSafetyJournal = enabled
+func (a *app) applySafetyJournal(level repository.SafetyLevel) {
+	a.settings.EnableSafetyJournal = level == repository.SafetyFull
+	a.settings.SafetyJournalOff = level == repository.SafetyOff
 	a.applySettingsChange()
 }
 
-// safetyJournalWarningModal asks before the journal is turned on, and says it can
-// make some actions very slow. Dismissing it leaves the journal off.
+// safetyJournalWarningModal asks before the journal's level changes, saying what
+// the new one saves or costs. Dismissing it leaves the level as it was.
 func (a *app) safetyJournalWarningModal() {
 	closeModal := func() { a.showSafetyJournalWarning = false }
 	// Its own overlay, opened after the Settings dialog it can be raised from,
 	// so it stays above it and receives the pointer there.
 	modalOverlay(func() bool { return a.showSafetyJournalWarning }, func() {
+		title, body, caution, confirm := "Turn on the full safety journal?",
+			"Before most actions the app would save a recovery point of your working tree, so they can be undone.",
+			"In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.",
+			"Turn it on"
+		switch a.safetyJournalAsked {
+		case repository.SafetyEssential:
+			title, body, caution, confirm = "Switch to the essential safety journal?",
+				"Saves the steps where work is easiest to lose: staging, discarded lines, hard reset, Continue, Skip and Abort.",
+				"Commit, stash, checkout, merge and similar actions are not backed up.",
+				"Switch"
+		case repository.SafetyOff:
+			title, body, caution, confirm = "Turn the safety journal off?",
+				"Nothing will be saved before any action. Entries already recorded are kept.",
+				"Ctrl+Z will not undo staging or discarded lines, and a hard reset cannot be recovered.",
+				"Turn it off"
+		}
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		back.OverlayShortcut(0, ui.KeyEscape, handler(closeModal))
 		back.Children(func() {
 			rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Turn on the safety journal?")).Style(s.Width(500),
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title)).Style(s.Width(500),
 				s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
 			panel.OnPressOutside(handler(closeModal))
@@ -49,21 +74,21 @@ func (a *app) safetyJournalWarningModal() {
 						s.Background(s.Palette.Warning.Alpha(0.16))).Children(func() {
 						ui.Icon(softResetIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Warning))
 					})
-					ui.Text(tr("Turn on the safety journal?")).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+					ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
 					iconButton("Close", "Escape", closeIcon, nil, closeModal)
 				})
-				ui.Text(tr("Before most actions the app would save a recovery point of your working tree, so they can be undone.")).
+				ui.Text(tr(body)).
 					Style(s.TextColor(s.Palette.TextMuted))
 				ui.Row().Style(s.Align(s.Start), s.Gap(8), s.Padding(9, 11), s.Background(s.Palette.Warning.Alpha(0.14)),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5)), rounded).Children(func() {
-					ui.Text(tr("In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.")).
+					ui.Text(tr(caution)).
 						Style(s.Grow(1), s.MinWidth(0))
 				})
 				ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Justify(s.End)).Children(func() {
 					dialogSecondaryButton(tr("Not now")).OnClick(handler(closeModal))
-					navPrimaryButton(tr("Turn it on")).OnClick(handler(func() {
+					navPrimaryButton(tr(confirm)).OnClick(handler(func() {
 						closeModal()
-						a.applySafetyJournal(true)
+						a.applySafetyJournal(a.safetyJournalAsked)
 					}))
 				})
 			})
@@ -71,77 +96,147 @@ func (a *app) safetyJournalWarningModal() {
 	})
 }
 
-// safetyJournalEnabled is the window's current choice.
-func (a *app) safetyJournalEnabled() bool {
-	return a.settings.EnableSafetyJournal
+// safetyJournalLevel is the window's current choice.
+func (a *app) safetyJournalLevel() repository.SafetyLevel { return a.settings.safetyLevel() }
+
+// safetyLevels are the choices in the order the control shows them.
+var safetyLevels = []struct {
+	level      repository.SafetyLevel
+	name, hint string
+}{
+	{repository.SafetyOff, "Off", "Nothing is saved. Discarded changes are gone."},
+	{repository.SafetyEssential, "Essential", "Saves the steps where work is easiest to lose: staging, discarded lines, hard reset, Continue, Skip and Abort."},
+	{repository.SafetyFull, "Full", "Also saves a recovery point before most actions. Can be very slow in large repositories."},
 }
 
-// safetyJournalSetting is the Behavior page's switch for the journal.
-func (a *app) safetyJournalSetting() {
-	ui.Column().Style(s.Gap(6)).Children(func() {
-		settingsSwitch("Safety journal", "Save a recovery point before actions so they can be undone",
-			bindFunc(a.safetyJournalEnabled, a.setSafetyJournal))
-		ui.Text(tr("Commit, amend, stash, rebase, soft and mixed reset, checkout, merge, branch changes and similar actions run faster while it is off, but no recovery point is saved for them. Staging, discarding selected lines, hard reset, Continue, Skip and Abort can still be recovered.")).
-			Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(480))
+// safetyJournalControl is the three-part choice of the journal's level.
+func (a *app) safetyJournalControl() {
+	ui.Row().Role(ui.RoleRadioGroup).Label(tr("Safety journal")).Style(s.Padding(3), s.Gap(2), s.NoShrink(true),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface.Alpha(0.6)),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) })).Children(func() {
+		for _, choice := range safetyLevels {
+			on := func() bool { trackUI(); return a.safetyJournalLevel() == choice.level }
+			segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).
+				Label(trf("Safety journal: %s", tr(choice.name))).Tooltip(tr(choice.hint))
+			segment.Style(s.Padding(4, 12), s.Align(s.Center), s.Justify(s.Center), restyled(func(t *ui.Theme) s.Attr {
+				if !on() {
+					return s.Of(s.Radius(t.Radius+1), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+				}
+				color := safetyLevelColor(t, choice.level)
+				return s.Of(s.Radius(t.Radius+1), s.Background(color.Alpha(0.2)), s.TextColor(color), s.FontWeight(s.Bold))
+			}))
+			segment.OnClick(handler(func() { a.setSafetyJournal(choice.level) }))
+			segment.Children(func() { ui.Text(tr(choice.name)).Style(s.SingleLine(true)) })
+		}
 	})
 }
 
-// safetyJournalToggle is the switch on the Recovery & checkpoints bottom bar,
-// switch first and label after, as the Settings switches read. It turns the
-// journal off or on from the place that shows it.
+// safetyJournalSetting is the Behavior page's choice of the journal's level:
+// the three side by side in a column, each saying what it saves.
+func (a *app) safetyJournalSetting() {
+	ui.Column().Role(ui.RoleRadioGroup).Label(tr("Safety journal")).Style(s.Gap(6)).Children(func() {
+		revealSetting(ui.Text(tr("Safety journal")).Style(s.FontWeight(s.Bold)), "Safety journal")
+		settingsNote(tr("Save a recovery point before actions so they can be undone"), 1)
+		for _, choice := range safetyLevels {
+			a.safetyJournalCard(choice.level, choice.name, choice.hint)
+		}
+	})
+}
+
+// safetyJournalCard is one level on the Behavior page.
+func (a *app) safetyJournalCard(level repository.SafetyLevel, name, hint string) {
+	on := func() bool { trackUI(); return a.safetyJournalLevel() == level }
+	card := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).Label(trf("Safety journal: %s", tr(name)))
+	card.Style(s.Width(s.Fill), s.MaxWidth(520), s.Direction(s.Vertical), s.Align(s.Start), s.Gap(3), s.Padding(9, 12), s.BorderWidth(1),
+		restyled(func(t *ui.Theme) s.Attr {
+			if !on() {
+				return s.Of(s.Radius(t.Radius), s.BorderColor(t.Border), s.Hover(s.Background(t.SurfaceHover)))
+			}
+			color := safetyLevelColor(t, level)
+			return s.Of(s.Radius(t.Radius), s.BorderColor(color), s.Background(color.Alpha(0.12)))
+		}))
+	card.OnClick(handler(func() { a.setSafetyJournal(level) }))
+	card.Children(func() {
+		ui.Text(tr(name)).Style(s.FontWeight(s.Bold))
+		ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+	})
+}
+
+// safetyLevelColor marks the chosen level. Off is the warning color: nothing is
+// protected.
+func safetyLevelColor(t *ui.Theme, level repository.SafetyLevel) s.Color {
+	if level == repository.SafetyOff {
+		return t.Warning
+	}
+	return t.Accent
+}
+
+// safetyJournalToggle is the choice on the Recovery & checkpoints bottom bar.
 func (a *app) safetyJournalToggle() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		ui.DynamicOn(live(a.safetyJournalEnabled), func(enabled bool) {
-			tooltip := "Turn the safety journal off"
-			if !enabled {
-				tooltip = "Turn the safety journal on"
+		ui.Text(tr("Mode"))
+		a.safetyJournalControl()
+	})
+}
+
+// safetyJournalHeaderButton is the Changes header's control of the journal. It
+// shows the level at a glance and opens a menu of the three: a click that
+// cycled through them could turn the journal off by accident.
+func (a *app) safetyJournalHeaderButton() {
+	ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
+		button := navButtonBase()
+		barMember(button)
+		button.Label(tr("Safety journal")).Checked(level == repository.SafetyFull)
+		button.Style(s.Padding(5), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+		color := s.Palette.TextMuted
+		title := tr("Safety journal: essential")
+		switch level {
+		case repository.SafetyOff:
+			// Greyed out, so the bar shows at a glance that nothing is saved.
+			color = s.Palette.TextMuted.Alpha(0.4)
+			title = tr("Safety journal is off")
+		case repository.SafetyFull:
+			color = s.Palette.Accent
+			title = tr("Safety journal: full")
+			button.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
+		}
+		if level != repository.SafetyFull {
+			button.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+		}
+		button.Children(func() { ui.Icon(softResetIcon).Style(s.FontSize(15), s.TextColor(color)) })
+		body := ""
+		for _, choice := range safetyLevels {
+			if choice.level == level {
+				body = tr(choice.hint)
 			}
-			settingsSwitchControl("Safety journal", tooltip, bindFunc(a.safetyJournalEnabled, a.setSafetyJournal))
+		}
+		richTooltip(button, richTip{Title: title, Body: body})
+		button.PopoverMenuButton(func(m *ui.Menu) {
+			for _, choice := range safetyLevels {
+				m.Item(tr(choice.name)).Tooltip(tr(choice.hint)).Checked(a.safetyJournalLevel() == choice.level).
+					OnClick(handler(func() { a.setSafetyJournal(choice.level) }))
+			}
 		})
 	})
 }
 
-// safetyJournalHeaderButton is the Changes header's switch for the journal. It
-// shows the state at a glance (filled while on) and, on hover, says what the
-// journal does and what it costs, so the choice is an informed one.
-func (a *app) safetyJournalHeaderButton() {
-	ui.DynamicOn(live(a.safetyJournalEnabled), func(enabled bool) {
-		button := navButtonBase()
-		barMember(button)
-		button.Label(tr("Safety journal")).Checked(enabled)
-		button.Style(s.Padding(5), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
-		// Off reads as greyed out, so the bar shows at a glance that no recovery
-		// point is being taken; hovering brings it back up to be clicked.
-		color := s.Palette.TextMuted.Alpha(0.4)
-		if enabled {
-			color = s.Palette.Accent
-			button.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
-		} else {
-			button.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+// safetyJournalNotice says what is not being saved: a warning while the journal
+// is off, a quiet note while it is essential, and nothing while it is full.
+func (a *app) safetyJournalNotice() {
+	ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
+		if level == repository.SafetyFull {
+			return
 		}
-		button.Children(func() { ui.Icon(softResetIcon).Style(s.FontSize(15), s.TextColor(color)) })
-		title := tr("Safety journal is off")
-		body := tr("Staging and discarding selected lines can always be undone with Ctrl+Z. With this off, commit, stash, discarding whole files, checkout, merge, revert and branch changes take no recovery point and run faster. Click to turn it on.")
-		if enabled {
-			title = tr("Safety journal is on")
-			body = tr("Staging and discarding selected lines can always be undone with Ctrl+Z. With this on, commit, stash, discarding whole files, checkout, merge, revert and branch changes are also backed up first, which costs time on each of them. Click to turn it off.")
+		color, text := s.Palette.TextMuted, "Essential: staging, discarded lines, hard reset, Continue, Skip and Abort are recorded here. Commit, stash, checkout, merge and similar actions are not."
+		if level == repository.SafetyOff {
+			color, text = s.Palette.Warning, "The safety journal is off. Nothing new is saved: Ctrl+Z will not undo staging or discarded lines, and a hard reset cannot be recovered."
 		}
-		richTooltip(button, richTip{Title: title, Body: body})
-		button.OnClick(handler(func() { a.setSafetyJournal(!enabled) }))
-	})
-}
-
-// safetyJournalOffNotice says plainly that nothing is being backed up, with a
-// button to turn the journal back on.
-func (a *app) safetyJournalOffNotice() {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9, 12), s.NoShrink(true),
-		s.Background(s.Palette.Warning.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.45)),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-		ui.Icon(softResetIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Warning))
-		ui.Text(tr("The safety journal is off. Commit, stash, checkout, merge and similar actions are not backed up. Staging and discarding selected lines can still be undone.")).
-			Style(smallText(1), s.Grow(1), s.MinWidth(0))
-		compactTextButton(navButton(tr("Turn on"))).Label(tr("Turn the safety journal on")).
-			OnClick(handler(func() { a.setSafetyJournal(true) }))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9, 12), s.NoShrink(true),
+			s.Background(color.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.45)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+			ui.Icon(softResetIcon).Style(s.FontSize(15), s.TextColor(color))
+			ui.Text(tr(text)).Style(smallText(1), s.Grow(1), s.MinWidth(0))
+		})
 	})
 }
 

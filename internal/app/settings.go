@@ -144,8 +144,10 @@ type appSettings struct {
 	DisableShortcuts bool `json:"disableShortcuts"`
 	// EnableSafetyJournal takes a recovery point before actions so they can be
 	// undone. Its zero value keeps recovery points opt-in on fresh installs and
-	// older settings files.
+	// older settings files. SafetyJournalOff turns off what is recorded without
+	// it too (repository.SafetyEssential).
 	EnableSafetyJournal bool `json:"enableSafetyJournal,omitempty"`
+	SafetyJournalOff    bool `json:"safetyJournalOff,omitempty"`
 	// DisableShortcutToasts suppresses only shortcut acknowledgement notices.
 	// The audit log and operation results remain visible.
 	DisableShortcutToasts bool `json:"disableShortcutToasts,omitempty"`
@@ -865,7 +867,7 @@ func (a *app) saveSettings() {
 // applySettingsChange mirrors the toggles a settings change carries into the
 // running app and stores the new file.
 func (a *app) applySettingsChange() {
-	repository.SetSafetyJournalEnabled(a.settings.EnableSafetyJournal)
+	repository.SetSafetyLevel(a.settings.safetyLevel())
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	applyHostingToolPaths(a.settings)

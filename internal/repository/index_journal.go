@@ -57,8 +57,11 @@ func (s *gitSession) mutateIndexLocked(ctx context.Context, kind, summary string
 		return err
 	}
 	defer TraceStep("mutateIndex " + summary)()
-	// Staging, unstaging and partial staging are always recorded: the index
-	// holds work that is not in any commit.
+	// Staging, unstaging and partial staging are recorded unless the journal is
+	// off: the index holds work that is not in any commit.
+	if !safetyRecords() {
+		return mutate()
+	}
 	before, err := s.indexTree()
 	if err != nil {
 		return mutate()

@@ -330,7 +330,7 @@ func fillCommitDateRequest(request *confirmRequest, found *confirmNotice, previe
 	if preview.Unchanged > 0 {
 		warnings = append(warnings, trf("%d of the chosen commits already have that date.", preview.Unchanged))
 	}
-	warnings = append(warnings, tr("The old dates are gone from the history afterwards. Undo is in the Safety Journal, if it is on."))
+	warnings = append(warnings, tr("The old dates are gone from the history afterwards. Undo is in the Safety Journal, if it is set to Full."))
 	*found = confirmNotice{title: tr("Before you change them:"), items: warnings, warn: true, rows: len(warnings)}
 	request.disabled, request.settled = false, true
 }

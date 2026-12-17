@@ -22,8 +22,8 @@ const (
 	OperationTransition   = "operation-transition"
 )
 
-// alwaysRecorded names the actions that keep an exact recovery point whatever
-// the Safety Journal switch says: the operation transitions, because Git keeps
+// alwaysRecorded names the actions that keep an exact recovery point unless the
+// Safety Journal is off: the operation transitions, because Git keeps
 // no copy of the unmerged index stages, resolutions and operation metadata an
 // Abort, Continue or Skip throws away. Commits and stashes are not here: what
 // they take is kept by the commit, the reflog or the stash itself.
@@ -84,7 +84,7 @@ func (s *gitSession) runWorkspaceMutation(ctx context.Context, kind, summary str
 		s.denied.reset()
 		return s.denied.wrap(inner())
 	}
-	if !SafetyJournalEnabled() && !alwaysRecorded(kind) {
+	if !safetyRecords() || !SafetyJournalEnabled() && !alwaysRecorded(kind) {
 		// The user turned the safety journal off: the actions that reach beyond
 		// the Changes page (checkout, merge, revert, branch changes) run without
 		// a recovery point. See alwaysRecorded for the ones that never do.
