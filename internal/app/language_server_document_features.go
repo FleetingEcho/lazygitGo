@@ -25,11 +25,16 @@ type languageServerDocumentSymbol struct {
 	Depth          int                            `json:"-"`
 }
 
+// languageServerParameterHint is the protocol's kind of a parameter's name,
+// which leads its argument; other hints follow the text they are about.
+const languageServerParameterHint = 2
+
 type languageServerInlayHint struct {
 	Position     languageServerPosition `json:"position"`
 	Label        json.RawMessage        `json:"label"`
 	PaddingLeft  bool                   `json:"paddingLeft"`
 	PaddingRight bool                   `json:"paddingRight"`
+	Kind         int                    `json:"kind"`
 }
 
 type languageServerSemanticTokens struct {
@@ -266,7 +271,7 @@ func parseLanguageServerInlayHints(raw json.RawMessage, text string) []editor.In
 		if hint.PaddingRight {
 			label += " "
 		}
-		inlays = append(inlays, editor.Inlay{Offset: offset, Text: label})
+		inlays = append(inlays, editor.Inlay{Offset: offset, Text: label, Suffix: hint.Kind != languageServerParameterHint})
 	}
 	return inlays
 }

@@ -34,7 +34,7 @@ func TestParseLanguageServerDocumentSymbolsFlattensHierarchy(t *testing.T) {
 func TestParseLanguageServerInlayHintsSupportsUTF16AndLabelParts(t *testing.T) {
 	raw := json.RawMessage(`[{"position":{"line":0,"character":3},"label":[{"value":": int"}],"paddingLeft":true}]`)
 	got := parseLanguageServerInlayHints(raw, "a😀b")
-	want := []editor.Inlay{{Offset: 5, Text: " : int"}}
+	want := []editor.Inlay{{Offset: 5, Text: " : int", Suffix: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("inlays = %+v, want %+v", got, want)
 	}
@@ -108,7 +108,7 @@ func TestLanguageServerInlayRefreshRequestsTheSameBufferAgain(t *testing.T) {
 	}
 	requests[1](json.RawMessage(`[{"position":{"line":0,"character":5},"label":": i32"}]`), nil)
 	requests[0](json.RawMessage(`[]`), nil)
-	want := []editor.Inlay{{Offset: 5, Text: ": i32"}}
+	want := []editor.Inlay{{Offset: 5, Text: ": i32", Suffix: true}}
 	if !reflect.DeepEqual(document.languageInlays, want) {
 		t.Fatalf("an older response cleared the refreshed hints: %+v", document.languageInlays)
 	}
@@ -152,4 +152,12 @@ func TestRealRustAnalyzerEditorInlayHints(t *testing.T) {
 	h.waitFor(t, "inferred types, elided lifetimes and closing-brace hints without edits", func() bool {
 		return hasLabel(": &str") && hasLabel("'") && hasLabel("mod tests")
 	})
+}
+
+func TestParseLanguageServerInlayHintsLeadsArgumentsWithParameterNames(t *testing.T) {
+	raw := json.RawMessage(`[{"position":{"line":0,"character":2},"label":"name:","kind":2},{"position":{"line":0,"character":1},"label":": int","kind":1}]`)
+	got := parseLanguageServerInlayHints(raw, "f(x)")
+	if len(got) != 2 || got[0].Suffix || !got[1].Suffix {
+		t.Fatalf("inlays = %+v", got)
+	}
 }

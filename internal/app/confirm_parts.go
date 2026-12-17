@@ -54,14 +54,16 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 			confirmSectionLabel(request.choiceLabel)
 			// One segmented control: the four methods share a single frame and the
 			// chosen one is filled, instead of four loose buttons.
-			ui.Row().Style(s.Width(s.Fill), s.Padding(3), s.Gap(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Padding(3), s.Gap(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Background(s.Palette.Surface.Alpha(0.6)),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) })).Children(func() {
 				for i, choice := range request.choices {
 					on := func() bool { trackUI(); return *chosen == i }
 					segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).Label(choice.label).Tooltip(choice.detail)
 					rows[i] = segment
-					segment.Style(s.Grow(1), s.NoShrink(true), s.Height(34), s.Padding(4, 14), s.Align(s.Center), s.Justify(s.Center),
+					// Each is as wide as its label and shares what is left over;
+					// labels too long for one row wrap rather than being cut.
+					segment.Style(s.Grow(1), s.Basis(s.Auto), s.NoShrink(true), s.Height(34), s.Padding(4, 10), s.Align(s.Center), s.Justify(s.Center),
 						restyled(func(t *ui.Theme) s.Attr {
 							if on() {
 								return s.Of(s.Radius(t.Radius+1), s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.FontWeight(s.Bold))
