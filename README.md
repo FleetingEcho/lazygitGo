@@ -52,7 +52,7 @@ layer, so the operations are ones you already trust.
 | 🌳 **Visual history** | Follow the commit graph and file history. Cherry-pick, squash, fix up, drop and reorder commits in batches. |
 | 🧩 **Safer conflicts** | Resolve each hunk beside the diff with Keep HEAD, Take Incoming or Both, compare Base, Current and Incoming, edit the result, and undo or reset before staging. |
 | 🔀 **Review PRs in the app** | List and filter pull and merge requests, then read their discussions, diffs and checks in the app. |
-| 🏢 **Your own Git host** | GitHub, GitLab, Bitbucket and Gitea / Forgejo, including GitHub Enterprise, self-managed GitLab, Bitbucket Data Center and Codeberg. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
+| 🏢 **Your own Git host** | GitHub, GitLab, Bitbucket, Gitea / Forgejo and Gerrit, including GitHub Enterprise, self-managed GitLab, Bitbucket Data Center and Codeberg. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
 | 🪝 **Hooks** | Check a push, a commit or a branch deletion before it happens, in the app and, once installed as Git hooks, on the command line: secrets, large files, message format, protected branches, a co-author policy, or your own rule or command. An AI can write them from a prompt you copy. |
 | 🔎 **Powerful filters** | One filter for Graph, History and Branches: author, co-author, path, time, base, and how history is walked. Saved filters, and the same filter on tags, stashes, worktrees, submodules, the reflog and pull requests. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
@@ -215,7 +215,7 @@ One filter dialog for Graph, History and Branches: message or hash, author or co
 ### Review pull requests on your own Git host
 
 - List, filter and read pull and merge requests with their discussions, diffs and checks. The review is read-only.
-- GitHub, GitLab, Bitbucket, Gitea and Forgejo, self-hosted servers included. Tokens stay in the system keychain.
+- GitHub, GitLab, Bitbucket, Gitea, Forgejo and Gerrit, self-hosted servers included. Tokens stay in the system keychain. Gerrit changes are read through the built-in REST client, no Gerrit CLI required.
 
 ### Code without leaving the app
 
