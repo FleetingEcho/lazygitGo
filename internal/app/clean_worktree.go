@@ -27,7 +27,7 @@ func (a *app) confirmDiscardUnstaged() {
 		title:   "Discard unstaged changes",
 		message: "Discard the unstaged changes of every tracked file?",
 		detail: discardDetail("Staged changes and untracked files stay. One recovery copy is kept for 7 days in Saved work.",
-			"Staged changes and untracked files stay. No recovery copy is kept because the Safety Journal is off."),
+			"Staged changes and untracked files stay. No recovery copy is kept because the Safety Journal is not set to Full."),
 		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
@@ -68,13 +68,13 @@ func (a *app) confirmCleanWorktree(includeIgnored bool) {
 		request.message = tr("Remove the untracked and ignored files and folders?")
 		request.detail = discardDetail(
 			"This also deletes the files .gitignore hides, such as dependencies, build output and local settings. One recovery copy is kept for 7 days in Saved work.",
-			"This also deletes the files .gitignore hides, such as dependencies, build output and local settings. Nothing can be recovered because the Safety Journal is off.")
+			"This also deletes the files .gitignore hides, such as dependencies, build output and local settings. Nothing can be recovered because the Safety Journal is not set to Full.")
 		done = tr("Removed untracked and ignored files")
 	} else {
 		request.title = "Remove untracked files"
 		request.message = tr("Remove the untracked files and folders?")
 		request.detail = discardDetail("Ignored files stay. One recovery copy is kept for 7 days in Saved work.",
-			"Ignored files stay. No recovery copy is kept because the Safety Journal is off.")
+			"Ignored files stay. No recovery copy is kept because the Safety Journal is not set to Full.")
 		done = tr("Removed untracked files")
 	}
 	request.run = func() {

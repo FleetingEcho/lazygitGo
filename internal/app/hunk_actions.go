@@ -309,7 +309,7 @@ func (a *app) confirmDiscardCurrentHunk() {
 	a.askConfirm(confirmRequest{
 		title:   "Discard Hunk",
 		message: trf("Discard hunk %d of %d in %s?", status.hunk+1, status.count, file.Path),
-		detail: discardDetail("Only this hunk's working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
+		detail: discardLinesDetail("Only this hunk's working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
 			"Only this hunk's working-tree changes are removed; the index and staged changes stay untouched. A copy of the file is saved, so Ctrl+Z can bring the hunk back."),
 		confirmLabel: "Discard hunk",
 		destructive:  true,

@@ -930,7 +930,33 @@ func (s *gitSession) completeHistoryPatch(record OperationRecord) error {
 	record.HistoryPatch.Error = ""
 	record.ActiveOperation = OperationTypeNone
 	record.RebasePaused = false
-	return s.completeJournalOperation(record, nil)
+	if err := s.completeJournalOperation(record, nil); err != nil {
+		return err
+	}
+	s.forgetHistoryPatch(record)
+	return nil
+}
+
+// forgetHistoryPatch removes a finished Custom Patch edit's record while the
+// journal is off: it was kept only to continue or abort the edit.
+func (s *gitSession) forgetHistoryPatch(record OperationRecord) {
+	if safetyRecords() {
+		return
+	}
+	// Finishing the record added a recovery point to the stored copy.
+	if stored, err := s.readOperationRecord(s.historyPatchRecordName(record)); err == nil {
+		record = stored
+	}
+	s.discardSmallRecord(record)
+	for _, suffix := range []string{".patch", ".compensation.patch"} {
+		_ = s.fileService().Remove(s.joinPath(s.journalDir(), record.ID+suffix))
+	}
+	_, _ = s.cmd.New([]string{"git", "update-ref", "-d", journalRefPrefix + record.ID + "/copy"}).RunWithOutput()
+	for _, snapshot := range []*WorkSnapshot{record.Snapshot, record.AfterSnapshot} {
+		if snapshot != nil {
+			_ = s.DeleteWorkSnapshot(context.Background(), *snapshot)
+		}
+	}
 }
 
 func (s *gitSession) dropHistoryStash(state HistoryPatchState, allowMissing bool) error {
@@ -1141,7 +1167,11 @@ func (s *gitSession) abortHistoryPatch(record OperationRecord) error {
 	record.FinishedAt = time.Now().Unix()
 	record.HeadAfter = record.HeadBefore
 	record.BranchAfter = record.Branch
-	return s.writeHistoryPatchRecord(record)
+	if err := s.writeHistoryPatchRecord(record); err != nil {
+		return err
+	}
+	s.forgetHistoryPatch(record)
+	return nil
 }
 
 // resumeHistoryPatch runs only transitions whose preconditions are persisted.

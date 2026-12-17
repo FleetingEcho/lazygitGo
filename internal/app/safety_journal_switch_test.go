@@ -17,87 +17,73 @@ func restoreSafetyJournal(t *testing.T) {
 	t.Cleanup(func() { repository.SetSafetyJournalEnabled(false) })
 }
 
-// The Recovery & checkpoints dialog starts with the journal off, and its
-// notice and switch turn the journal on and off while saving each choice.
-func TestRecoveryDialogSwitchTurnsTheSafetyJournalOnAndOff(t *testing.T) {
+// The Recovery & checkpoints dialog starts at the essential level, and its
+// three-part choice changes it, asking first.
+func TestRecoveryDialogChoosesTheSafetyJournalLevel(t *testing.T) {
 	restoreSafetyJournal(t)
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.app.pathUserData = t.TempDir()
 	h.app.setWorkspaceTab(sectionStash)
 	h.refresh()
 	openRecoveryForTest(t, h)
+	level := func(want repository.SafetyLevel) {
+		t.Helper()
+		saved := loadAppSettings(h.app.pathUserData)
+		if h.app.settings.safetyLevel() != want || repository.CurrentSafetyLevel() != want || saved.safetyLevel() != want {
+			t.Fatalf("level: settings %v, in force %v, saved %v; want %v",
+				h.app.settings.safetyLevel(), repository.CurrentSafetyLevel(), saved.safetyLevel(), want)
+		}
+	}
+	choose := func(label string) {
+		t.Helper()
+		if err := h.tester.Click(label); err != nil {
+			t.Fatalf("choose %q: %v; texts %q", label, err, h.texts())
+		}
+		h.refresh()
+	}
 
-	if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
-		t.Fatal("the safety journal should start off")
+	if h.app.settings.safetyLevel() != repository.SafetyEssential {
+		t.Fatal("the journal should start essential")
 	}
-	if !h.tester.HasText("Turn on") {
-		t.Fatalf("the off notice is missing while the journal is off: %q", h.texts())
-	}
-	if err := h.tester.Click("Turn the safety journal on"); err != nil {
-		t.Fatalf("turn the journal on from the notice: %v; texts %q", err, h.texts())
-	}
-	h.refresh()
-	// It asks first, saying what it costs, and stays off until the answer.
-	if !h.app.showSafetyJournalWarning || !h.tester.HasText("In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.") {
-		t.Fatalf("turning the journal on did not ask first and warn that it can be slow: %q", h.texts())
-	}
-	if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
-		t.Fatal("the journal was turned on before the question was answered")
+	choose("Safety journal: Full")
+	// It asks first, saying what it costs, and stays as it was until then.
+	if !h.app.showSafetyJournalWarning || h.app.settings.safetyLevel() != repository.SafetyEssential {
+		t.Fatalf("choosing full did not ask first: %q", h.texts())
 	}
 	h.clickButton(t, "Turn it on")
 	h.refresh()
-	if h.app.showSafetyJournalWarning || !h.app.settings.EnableSafetyJournal || !repository.SafetyJournalEnabled() {
-		t.Fatalf("Turn it on should close the question and turn the journal on: question=%v setting=%v enabled=%v",
-			h.app.showSafetyJournalWarning, h.app.settings.EnableSafetyJournal, repository.SafetyJournalEnabled())
+	level(repository.SafetyFull)
+	choose("Safety journal: Off")
+	if !h.app.showSafetyJournalWarning || !h.tester.HasText("Ctrl+Z will not undo staging or discarded lines, and a hard reset cannot be recovered.") {
+		t.Fatalf("choosing off did not ask first: %q", h.texts())
 	}
-	if saved := loadAppSettings(h.app.pathUserData); !saved.EnableSafetyJournal {
-		t.Fatal("turning the journal on was not saved")
-	}
-	if h.tester.HasText("The safety journal is off. Commit, stash, checkout, merge and similar actions are not backed up. Staging and discarding selected lines can still be undone.") {
-		t.Fatal("the off notice stayed after turning the journal on")
-	}
-
-	if err := h.tester.Click("Safety journal"); err != nil {
-		t.Fatalf("turn the journal back off from the switch: %v; texts %q", err, h.texts())
-	}
+	h.clickButton(t, "Turn it off")
 	h.refresh()
-	if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
-		t.Fatal("the switch did not turn the journal back off")
+	level(repository.SafetyOff)
+	choose("Safety journal: Essential")
+	if !h.app.showSafetyJournalWarning || h.app.settings.safetyLevel() != repository.SafetyOff {
+		t.Fatalf("choosing essential did not ask first: %q", h.texts())
 	}
-	if saved := loadAppSettings(h.app.pathUserData); saved.EnableSafetyJournal {
-		t.Fatal("turning the journal off was not saved")
-	}
-	if !h.tester.HasText("The safety journal is off. Commit, stash, checkout, merge and similar actions are not backed up. Staging and discarding selected lines can still be undone.") {
-		t.Fatalf("the dialog does not say the journal is off: %q", h.texts())
-	}
+	h.clickButton(t, "Switch")
+	h.refresh()
+	level(repository.SafetyEssential)
 }
 
-// Settings has the same opt-in switch, on the Behavior page.
-func TestBehaviorSettingsCanTurnTheSafetyJournalOn(t *testing.T) {
+// Settings has the same choice, on the Behavior page.
+func TestBehaviorSettingsChooseTheSafetyJournalLevel(t *testing.T) {
 	restoreSafetyJournal(t)
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	h.app.openSettingsSection(settingsPageBehavior)
 	h.refresh()
 	scrollSettingIntoView(t, h.tester, h.refresh, "Safety journal")
-	if h.app.settings.EnableSafetyJournal {
-		t.Fatal("the Settings switch should start off")
-	}
-	if err := h.tester.Click("Safety journal"); err != nil {
-		t.Fatalf("switch the journal on in Settings: %v", err)
+	if err := h.tester.Click("Safety journal: Full"); err != nil {
+		t.Fatalf("choose full in Settings: %v", err)
 	}
 	h.refresh()
-	// The switch asks first: nothing is on until the question is answered.
-	if h.app.settings.EnableSafetyJournal || !h.app.showSafetyJournalWarning {
-		t.Fatalf("the Settings switch did not ask first: on=%v question=%v", h.app.settings.EnableSafetyJournal, h.app.showSafetyJournalWarning)
-	}
 	h.clickButton(t, "Turn it on")
 	h.refresh()
-	if !h.app.settings.EnableSafetyJournal || !repository.SafetyJournalEnabled() {
-		t.Fatalf("the Settings switch did not turn the journal on: setting on=%v enabled=%v",
-			h.app.settings.EnableSafetyJournal, repository.SafetyJournalEnabled())
-	}
-	if saved := loadAppSettings(h.app.pathUserData); !saved.EnableSafetyJournal {
+	if saved := loadAppSettings(h.app.pathUserData); saved.safetyLevel() != repository.SafetyFull {
 		t.Fatal("the Settings choice was not saved")
 	}
 }
@@ -148,17 +134,17 @@ func hasTextContaining(texts []string, part string) bool {
 }
 
 // Leaving the question unanswered, by Not now, Escape or a click outside, leaves
-// the journal off: the choice is the user's.
-func TestTheSafetyJournalStaysOffUnlessTheQuestionIsAnswered(t *testing.T) {
+// the journal as it was: the choice is the user's.
+func TestTheSafetyJournalStaysUnlessTheQuestionIsAnswered(t *testing.T) {
 	for _, dismiss := range []string{"Not now", "Escape", "outside"} {
 		t.Run(dismiss, func(t *testing.T) {
 			restoreSafetyJournal(t)
 			h := menuTestApp(t)
 			h.app.pathUserData = t.TempDir()
-			h.app.setSafetyJournal(true)
+			h.app.setSafetyJournal(repository.SafetyFull)
 			h.refresh()
-			if !h.app.showSafetyJournalWarning || h.app.settings.EnableSafetyJournal {
-				t.Fatalf("the journal was not asked about: question=%v on=%v", h.app.showSafetyJournalWarning, h.app.settings.EnableSafetyJournal)
+			if !h.app.showSafetyJournalWarning || (h.app.settings.safetyLevel() != repository.SafetyEssential) {
+				t.Fatalf("the journal was not asked about: question=%v on=%v", h.app.showSafetyJournalWarning, (h.app.settings.safetyLevel() != repository.SafetyEssential))
 			}
 			switch dismiss {
 			case "Not now":
@@ -172,11 +158,45 @@ func TestTheSafetyJournalStaysOffUnlessTheQuestionIsAnswered(t *testing.T) {
 			if h.app.showSafetyJournalWarning {
 				t.Fatalf("%s did not close the question", dismiss)
 			}
-			if h.app.settings.EnableSafetyJournal || repository.SafetyJournalEnabled() {
+			if (h.app.settings.safetyLevel() != repository.SafetyEssential) || repository.SafetyJournalEnabled() {
 				t.Fatalf("%s left the journal on", dismiss)
 			}
-			if saved := loadAppSettings(h.app.pathUserData); saved.EnableSafetyJournal {
+			if saved := loadAppSettings(h.app.pathUserData); saved.safetyLevel() != repository.SafetyEssential {
 				t.Fatalf("%s saved the journal as on", dismiss)
+			}
+		})
+	}
+}
+
+// A question raised from the Recovery dialog sits on top of it: the dialog stays,
+// and answering or dismissing the question does not close it.
+func TestTheRecoveryDialogStaysUnderItsQuestions(t *testing.T) {
+	for _, answer := range []string{"Not now", "Escape", "outside", "Turn it off"} {
+		t.Run(answer, func(t *testing.T) {
+			restoreSafetyJournal(t)
+			h, _ := changesTestApp(t, unstagedTrackedFile())
+			h.app.pathUserData = t.TempDir()
+			h.app.setWorkspaceTab(sectionStash)
+			h.refresh()
+			openRecoveryForTest(t, h)
+			if err := h.tester.Click("Safety journal: Off"); err != nil {
+				t.Fatal(err)
+			}
+			h.refresh()
+			if !h.tester.HasText("Recovery & checkpoints") || !h.tester.HasText("Turn the safety journal off?") {
+				t.Fatalf("both dialogs should show: %q", h.texts())
+			}
+			switch answer {
+			case "Escape":
+				h.press(t, ui.KeyEscape)
+			case "outside":
+				h.tester.ClickAt(ui.Point{X: 5, Y: 5})
+			default:
+				h.clickButton(t, answer)
+			}
+			h.refresh()
+			if h.app.showSafetyJournalWarning || !h.app.showRecoveryModal {
+				t.Fatalf("question=%v recovery=%v", h.app.showSafetyJournalWarning, h.app.showRecoveryModal)
 			}
 		})
 	}

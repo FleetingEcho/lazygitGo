@@ -1320,7 +1320,7 @@ func (a *app) statusBar() {
 			shown(action("terminal"), a.terminalButton)
 			shown(repositoryAction("activity"), func() {
 				iconButton("Activity & recovery", "Review repository operations and safely restore supported actions",
-					historyIcon, nil, a.openActivityRecovery)
+					softResetIcon, nil, a.openActivityRecovery)
 			})
 			shown(repositoryAction("pull-requests"), a.hostingSettingsButton)
 			shown(action("keyboard-shortcuts"), func() {

@@ -9,6 +9,18 @@ lazygitGo has several deliberately separate recovery systems:
 
 Choose **Saved work → Recovery & checkpoints → Safety Journal** to inspect durable operations. A recoverable operation's immediate notification and its journal row both lead to confirmation against its immutable operation ID. A button, menu item, or record never bypasses that confirmation.
 
+## Safety Journal levels
+
+The level is chosen in **Settings → Behavior**, in the Recovery dialog's bottom bar, or from the Changes header.
+
+| Level | What is saved |
+| --- | --- |
+| Off | Nothing. A Custom Patch history edit keeps its record only until it finishes, to continue or abort it. Entries recorded earlier stay usable. |
+| Essential (default) | Stage, unstage, partial staging, ignore rules and discarded lines; recovery points for hard reset, Continue/Skip/Abort, Custom Patch history edits and discarding an imported patch. |
+| Full | The above, and a recovery point before most other actions. It can be very slow in a large repository. |
+
+Changing the level asks first. The operations described below as protected are protected at the Full level.
+
 ## What a protected operation captures
 
 New protected operations retain **both** the before and after restore points, rather than just a reflog name or a textual diff. A restore point includes:

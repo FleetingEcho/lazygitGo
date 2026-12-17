@@ -162,7 +162,7 @@ func (s *gitSession) resetToCommit(ctx context.Context, commit Commit, mode Rese
 	}
 	// Soft and mixed reset leave every file as it is, and the reflog keeps the
 	// commits they step back from. A hard reset overwrites uncommitted work.
-	if mode != ResetHard && !SafetyJournalEnabled() {
+	if !safetyRecords() || mode != ResetHard && !SafetyJournalEnabled() {
 		if err := s.git.Commit.ResetToCommit(commit.Hash, string(mode), nil); err != nil {
 			return fmt.Errorf("%s reset to %s: %w", mode, commit.ShortHash, err)
 		}

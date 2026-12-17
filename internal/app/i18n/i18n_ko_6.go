@@ -596,7 +596,7 @@ func init() {
 		"Tag cannot be merged":                                                                             "태그를 병합할 수 없음",
 		"Working tree: %s. Git will stop before overwriting local files.":                                  "작업 트리: %s. Git은 로컬 파일을 덮어쓰기 전에 멈춥니다.",
 		"A recovery snapshot is created before the merge.":                                                 "병합 전에 복구 스냅샷을 만듭니다.",
-		"The Safety Journal is off, so this merge will not create a recovery snapshot.":                    "안전 저널이 꺼져 있어 이 병합은 복구 스냅샷을 만들지 않습니다.",
+		"The Safety Journal is not set to Full, so this merge will not create a recovery snapshot.":        "안전 저널이 '전체'가 아니어서 이 병합은 복구 스냅샷을 만들지 않습니다.",
 		"Merged tag %s into %s":                                                                            "태그 %s을(를) %s에 병합했습니다",
 		"Fast-forwarded %s to tag %s":                                                                      "%s을(를) 태그 %s(으)로 패스트 포워드했습니다",
 		"Merge tag %s (%s) into %s?":                                                                       "태그 %s (%s)을(를) %s에 병합할까요?",

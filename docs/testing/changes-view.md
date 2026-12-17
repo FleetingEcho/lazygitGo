@@ -39,8 +39,8 @@ open -n --env HOME="$QA/home" "$QA/lazygitGo QA.app" --args "$QA/changes"
 
 - The QA app has its own bundle id (`dev.lazygitgo.qa`) and `HOME`, so the
   installed app and its settings are not touched.
-- The Safety Journal is off by default in the app; `make-app.sh` writes initial
-  settings with it on. Test both states (see section 6).
+- The Safety Journal is Essential by default in the app; `make-app.sh` writes
+  initial settings with it on Full. Test Full and Off (see section 6).
 - Quit the app when done. The scripts never overwrite a repository: start over
   in a new directory.
 

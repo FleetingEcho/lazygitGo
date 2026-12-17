@@ -1037,6 +1037,8 @@ type app struct {
 	pendingStashSelect string
 	// showSafetyJournalWarning is the question asked before the journal is turned on.
 	showSafetyJournalWarning bool
+	// safetyJournalAsked is the level that question asks about.
+	safetyJournalAsked repository.SafetyLevel
 	// actionStarted and actionTitle describe the repository action running now,
 	// for the status bar's tooltip.
 	actionStarted time.Time

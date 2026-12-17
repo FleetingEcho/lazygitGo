@@ -42,13 +42,18 @@ func (a *app) notifyRepositorySuccessDetail(message, detail string, previous map
 
 // notifyUndoable confirms a change the journal records and puts Undo on the
 // notice. The button asks for the latest change when pressed, not for a record
-// found now: the list on screen does not hold the new record yet. Changes-page
-// actions are recorded whether or not the journal switch is on.
+// found now: the list on screen does not hold the new record yet. With the
+// journal off there is no record, and so no button.
 func (a *app) notifyUndoable(title string) {
-	a.pendingToasts = append(a.pendingToasts, appToast{
-		kind: "success", title: title, action: tr("Undo") + " (Ctrl+Z)", timeout: 6 * time.Second,
-		onAction: a.confirmUndo,
-	})
+	a.pendingToasts = append(a.pendingToasts, a.undoableToast(appToast{kind: "success", title: title, timeout: 6 * time.Second}))
+}
+
+// undoableToast puts Undo on a notice of a change the journal recorded.
+func (a *app) undoableToast(toast appToast) appToast {
+	if a.safetyJournalLevel() != repository.SafetyOff {
+		toast.action, toast.onAction = tr("Undo")+" (Ctrl+Z)", a.confirmUndo
+	}
+	return toast
 }
 
 func (a *app) confirmUndoOperationID(id string) {
@@ -209,14 +214,17 @@ func (a *app) safetyJournalBody() {
 		}
 	})
 	ui.DynamicOn(live(func() string {
-		return fmt.Sprintf("%t %q %+v", a.safetyJournalEnabled(), a.journalReveal, a.snapshot.Operations)
+		return fmt.Sprintf("%d %q %+v", a.safetyJournalLevel(), a.journalReveal, a.snapshot.Operations)
 	}), func(string) {
 		reveal := a.journalReveal
 		a.journalReveal = ""
 		if len(a.snapshot.Operations) == 0 {
 			hint := "Discards, resets, rebases, branch deletions, dropped stashes and patch applications appear here. Safe recovery is revalidated before every Undo."
-			if !a.safetyJournalEnabled() {
-				hint = "Commit, stash, checkout, merge and similar actions are not recorded while the safety journal is off. Staging and discarding selected lines still are."
+			switch a.safetyJournalLevel() {
+			case repository.SafetyEssential:
+				hint = "Staging, discarded lines, hard reset, Continue, Skip and Abort appear here."
+			case repository.SafetyOff:
+				hint = "Nothing is recorded while the safety journal is off."
 			}
 			emptyJournalState("Nothing recorded yet", hint)
 			return

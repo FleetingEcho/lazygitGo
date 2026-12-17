@@ -119,6 +119,12 @@ func (s *gitSession) EditCommit(ctx context.Context, commit Commit) error {
 // runPausedEditRebase records an intentional edit-stop rather than
 // finalizing recovery at its transient detached HEAD.
 func (s *gitSession) runPausedEditRebase(summary, stoppedAt string, run func() error) error {
+	if !safetyRecords() {
+		if err := run(); err != nil {
+			return err
+		}
+		return s.requirePausedEdit(stoppedAt)
+	}
 	record, err := s.beginOperation(OperationRebase, summary, UndoResetHead, nil)
 	if err != nil {
 		return err
@@ -129,6 +135,16 @@ func (s *gitSession) runPausedEditRebase(summary, stoppedAt string, run func() e
 	if err := run(); err != nil {
 		return s.finishStartedJournalOperation(record, OperationTypeRebase, err)
 	}
+	if err := s.requirePausedEdit(stoppedAt); err != nil {
+		return err
+	}
+	record.RebasePaused = true
+	record.ActiveOperation = OperationTypeRebase
+	return s.completeJournalOperation(record, nil)
+}
+
+// requirePausedEdit checks that the rebase stopped at the chosen commit.
+func (s *gitSession) requirePausedEdit(stoppedAt string) error {
 	if state := s.workingTreeState(); state.Effective().CommandName() != "rebase" {
 		return fmt.Errorf("expected an edit-stop rebase, but no rebase is active")
 	}
@@ -139,9 +155,7 @@ func (s *gitSession) runPausedEditRebase(summary, stoppedAt string, run func() e
 	if strings.TrimSpace(head) != strings.TrimSpace(stoppedAt) {
 		return fmt.Errorf("rebase stopped at %s instead of the selected commit", strings.TrimSpace(head))
 	}
-	record.RebasePaused = true
-	record.ActiveOperation = OperationTypeRebase
-	return s.completeJournalOperation(record, nil)
+	return nil
 }
 
 // DropCommit removes the selected commit. Lazygit uses a dedicated todo edit

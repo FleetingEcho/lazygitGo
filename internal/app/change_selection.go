@@ -301,7 +301,7 @@ func (a *app) confirmBatchDiscard(files []repository.File) {
 	a.askConfirm(confirmRequest{
 		title:   "Discard Changes",
 		message: trf("Discard all changes to %d selected files?", len(files)),
-		detail: tr(a.discardWarning(files, discardDetail("One recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored."))) +
+		detail: tr(a.discardWarning(files, discardDetail("One recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is not set to Full. The current changes will be removed and cannot be restored."))) +
 			partlyStaged(files, "These files have both staged and unstaged changes, and both are discarded:"),
 		confirmLabel: "Discard",
 		destructive:  true,

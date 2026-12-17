@@ -208,7 +208,7 @@ func (a *app) confirmMergeTag(tag repository.Tag, detail repository.TagDetails) 
 	if repository.SafetyJournalEnabled() {
 		detailText += "\n\n" + tr("A recovery snapshot is created before the merge.")
 	} else {
-		detailText += "\n\n" + tr("The Safety Journal is off, so this merge will not create a recovery snapshot.")
+		detailText += "\n\n" + tr("The Safety Journal is not set to Full, so this merge will not create a recovery snapshot.")
 	}
 	success := trf("Merged tag %s into %s", tag.Name, branch)
 	if detail.Relation == repository.TagRelationFastForward {

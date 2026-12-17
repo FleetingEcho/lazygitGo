@@ -104,7 +104,7 @@ func (a *app) notifyStaged(files []repository.File, done func()) {
 		timeout:     12 * time.Second,
 	}
 	if left < len(asked) {
-		toast.action, toast.onAction = tr("Undo")+" (Ctrl+Z)", a.confirmUndo
+		toast = a.undoableToast(toast)
 	}
 	a.pendingToasts = append(a.pendingToasts, toast)
 }
@@ -119,15 +119,13 @@ func (a *app) notifySkippedFiles(files []string) {
 	if len(files) > skippedFilesNamed {
 		named += "\n…"
 	}
-	a.pendingToasts = append(a.pendingToasts, appToast{
+	a.pendingToasts = append(a.pendingToasts, a.undoableToast(appToast{
 		kind:        "error",
 		title:       trf("Not staged: %d files", len(files)),
 		description: tr("Git could not read these, and staged the others. Change their owner or permissions, then stage again.") + "\n" + named,
-		action:      tr("Undo") + " (Ctrl+Z)",
-		onAction:    a.confirmUndo,
 		moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
 		timeout:     20 * time.Second,
-	})
+	}))
 }
 
 // unstageAllShown is stageAllShown for the staged section.

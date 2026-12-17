@@ -425,7 +425,7 @@ func (a *app) confirmDiscardSelectedLines() {
 	a.askConfirm(confirmRequest{
 		title:   "Discard Lines",
 		message: question,
-		detail: discardDetail("Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
+		detail: discardLinesDetail("Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
 			"Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A copy of the file is saved, so Ctrl+Z can bring the lines back."),
 		confirmLabel: "Discard lines",
 		destructive:  true,
@@ -547,6 +547,15 @@ func discardDetail(withJournal, withoutJournal string) string {
 	return withoutJournal
 }
 
+// discardLinesDetail is discardDetail for a discard of selected lines, which
+// the essential journal can undo and no journal cannot.
+func discardLinesDetail(full, essential string) string {
+	if repository.CurrentSafetyLevel() == repository.SafetyOff {
+		return "No copy is saved because the Safety Journal is off. The lines cannot be restored."
+	}
+	return discardDetail(full, essential)
+}
+
 func (a *app) confirmDiscardFile(file repository.File) {
 	if a.actionBusy || a.session == nil {
 		return
@@ -554,7 +563,7 @@ func (a *app) confirmDiscardFile(file repository.File) {
 	a.askConfirm(confirmRequest{
 		title:   "Discard Changes",
 		message: trf("Discard all changes to %s?", file.Path),
-		detail: a.discardWarning([]repository.File{file}, discardDetail("A recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is off. The current changes will be removed and cannot be restored.")) +
+		detail: a.discardWarning([]repository.File{file}, discardDetail("A recovery copy is kept for 7 days in Saved work. The current changes will be removed.", "No recovery copy is kept because the Safety Journal is not set to Full. The current changes will be removed and cannot be restored.")) +
 			partlyStaged([]repository.File{file}, "These files have both staged and unstaged changes, and both are discarded:"),
 		confirmLabel: "Discard",
 		destructive:  true,
@@ -591,7 +600,7 @@ func (a *app) confirmDiscardAllChanges() {
 	a.askConfirm(confirmRequest{
 		title:        "Discard All Changes",
 		message:      trf("Discard all %d changes?", len(files)),
-		detail:       discardDetail("Staged and unstaged changes are removed. One recovery copy is kept for 7 days in Saved work.", "Staged and unstaged changes are removed. No recovery copy is kept because the Safety Journal is off."),
+		detail:       discardDetail("Staged and unstaged changes are removed. One recovery copy is kept for 7 days in Saved work.", "Staged and unstaged changes are removed. No recovery copy is kept because the Safety Journal is not set to Full."),
 		confirmLabel: "Discard all",
 		destructive:  true,
 		run: func() {
