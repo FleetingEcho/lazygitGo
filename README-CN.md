@@ -5,7 +5,7 @@
 <h1 align="center">lazygitGo</h1>
 
 <p align="center">
-  <strong>极速、功能丰富的原生 Git 与 Jujutsu 客户端：打开 Linux 内核仓库（150 万个提交）只要 29 ms，仅占约 38 MB。</strong>
+  <strong>极速、功能丰富的原生 Git 与 Jujutsu 客户端</strong>
 </p>
 
 <p align="center">
