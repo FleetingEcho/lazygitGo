@@ -1122,26 +1122,28 @@ type app struct {
 	worktreeOrphan          bool
 	worktreeNoCheckout      bool
 	worktreeSparsePaths     string
-	worktreeTemporary       bool
-	showWorktreeMoveForm    bool
-	worktreeMovePath        string
-	worktreeMoveForce       bool
-	showWorktreeLockForm    bool
-	worktreeLockTarget      string
-	worktreeLockTargetName  string
-	showWorktreeRepairForm  bool
-	worktreeRepairPaths     string
-	showWorktreePruneForm   bool
-	worktreePruneExpire     string
-	worktreePrunePreview    []string
-	worktreePruneError      string
-	worktreePruneLoading    bool
-	worktreePruneToken      uint64
-	showSubmoduleForm       bool
-	submoduleName           string
-	submodulePath           string
-	submoduleURL            string
-	showSubmoduleEdit       bool
+	// worktreeOpenAfter opens the worktree the New Worktree form makes.
+	worktreeOpenAfter      bool
+	worktreeTemporary      bool
+	showWorktreeMoveForm   bool
+	worktreeMovePath       string
+	worktreeMoveForce      bool
+	showWorktreeLockForm   bool
+	worktreeLockTarget     string
+	worktreeLockTargetName string
+	showWorktreeRepairForm bool
+	worktreeRepairPaths    string
+	showWorktreePruneForm  bool
+	worktreePruneExpire    string
+	worktreePrunePreview   []string
+	worktreePruneError     string
+	worktreePruneLoading   bool
+	worktreePruneToken     uint64
+	showSubmoduleForm      bool
+	submoduleName          string
+	submodulePath          string
+	submoduleURL           string
+	showSubmoduleEdit      bool
 	// changesBatch and stagedBatch are the files checked in the Changes and
 	// the Staged Changes sections.
 	changesBatch changeBatch

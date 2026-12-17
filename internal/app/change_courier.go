@@ -434,6 +434,7 @@ func (a *app) changeCourierBody() {
 					navButton(tr("Create worktree")).Disabled(liveBool(busy)).OnClick(handler(func() {
 						a.resetChangeCourier()
 						a.showWorktreeForm = true
+						a.worktreeOpenAfter = false
 						a.worktreeBase = "HEAD"
 					}))
 					return

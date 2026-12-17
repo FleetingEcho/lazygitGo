@@ -27,6 +27,12 @@ func (a *app) beginCreateWorktree() {
 	if a.worktreeGuessRemote || a.worktreeOrphan {
 		base = ""
 	}
+	// Git checks a local branch out only by its short name: given the full ref
+	// it detaches.
+	if branch == "" && !detach {
+		base = strings.TrimPrefix(base, "refs/heads/")
+	}
+	openAfter := a.worktreeOpenAfter
 	options := repository.WorktreeCreateOptions{
 		Path: path, Base: base, Branch: branch, Detach: detach,
 		Force: a.worktreeForce, Track: a.worktreeTrack, GuessRemote: a.worktreeGuessRemote,
@@ -53,7 +59,15 @@ func (a *app) beginCreateWorktree() {
 			a.worktreeNoCheckout = false
 			a.worktreeSparsePaths = ""
 			a.worktreeTemporary = false
+			a.worktreeOpenAfter = false
 			a.showWorktreeForm = false
+			if openAfter {
+				checkedOut := options.Branch
+				if checkedOut == "" && !options.Detach {
+					checkedOut = options.Base
+				}
+				a.openWorktree(repository.Worktree{Path: path, Branch: checkedOut})
+			}
 		})
 }
 
@@ -108,6 +122,7 @@ func (a *app) suggestedWorktreePath() string {
 }
 
 func (a *app) beginTemporaryWorktree() {
+	a.worktreeOpenAfter = false
 	a.worktreeBase = "HEAD"
 	a.worktreeTemporary = true
 	a.worktreeDetach = false
@@ -159,6 +174,36 @@ func (a *app) branchWorktreeMenuItem(m *ui.Menu, branch, start string, chosen fu
 		}
 		a.openBranchWorktree(branch, start)
 	}))
+	if _, ok := a.branchWorktree(branch); ok {
+		return
+	}
+	m.Item(tr("Open in new worktree (with config)")).Tooltip(tr("Choose the folder, sparse checkout and other options first")).
+		Disabled(a.actionBusy).OnClick(handler(func() {
+		if chosen != nil {
+			chosen()
+		}
+		a.configureBranchWorktree(branch, start)
+	}))
+}
+
+// configureBranchWorktree opens the New Worktree form filled in for the branch,
+// and opens the worktree once it is made. A non-empty start is the remote ref
+// the branch is created from, tracking it.
+func (a *app) configureBranchWorktree(branch, start string) {
+	if a.actionBusy || a.session == nil || branch == "" {
+		return
+	}
+	// Nothing left over from an earlier, cancelled form applies to this one.
+	a.worktreeDetach, a.worktreeForce, a.worktreeTrack, a.worktreeGuessRemote = false, false, false, false
+	a.worktreeLock, a.worktreeOrphan, a.worktreeNoCheckout, a.worktreeTemporary = false, false, false, false
+	a.worktreeLockReason, a.worktreeSparsePaths = "", ""
+	a.worktreeBase, a.worktreeBranch = "refs/heads/"+branch, ""
+	if start != "" {
+		a.worktreeBase, a.worktreeBranch, a.worktreeTrack = start, branch, true
+	}
+	a.worktreePath = a.freeWorktreePath(branch)
+	a.worktreeOpenAfter = true
+	a.showWorktreeForm = true
 }
 
 // openBranchWorktree opens the worktree that has the branch checked out, first
@@ -750,52 +795,74 @@ func (a *app) worktreeFormModal() {
 				input.OnSubmit(safeEvent0(submit))
 				return recordedField(input.Element).Label(tr(label))
 			}
-			check := func(value *bool, label string, disabled func() bool) {
-				box := recordedInput(ui.Checkbox(bind(value), tr(label)))
-				if disabled != nil {
-					box.Disabled(liveBool(disabled))
-				}
-			}
-			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
-				field(&a.worktreePath, "Worktree path", "/path/to/worktree").AutoFocus().Style(s.Grow(1))
-				navButton(tr("Use suggested path")).OnClick(handler(func() { a.worktreePath = a.suggestedWorktreePath() }))
-			})
-			ui.DynamicOn(live(func() string {
-				if a.worktreeOrphan || a.worktreeGuessRemote {
-					return ""
-				}
-				return strings.Join(a.worktreeRefOptions(), "\x00")
-			}), func(refs string) {
-				if refs == "" {
-					return
-				}
-				if strings.TrimSpace(a.worktreeBase) == "" {
-					a.worktreeBase = "HEAD"
-				}
-				recordedInput(ui.Select(bind(&a.worktreeBase), strings.Split(refs, "\x00"))).Label(tr("Base ref"))
-			})
-			ui.Show(live(func() bool { return !a.worktreeDetach && !a.worktreeTemporary }), func() {
-				field(&a.worktreeBranch, "New branch (optional)", "feature/my-work")
-			})
-			ui.Row().Style(s.Gap(14)).Children(func() {
-				check(&a.worktreeTemporary, "Temporary detached worktree", nil)
-				check(&a.worktreeDetach, "Detached HEAD", func() bool { return a.worktreeTemporary || a.worktreeOrphan })
-				check(&a.worktreeOrphan, "Orphan branch", func() bool { return a.worktreeTemporary || a.worktreeDetach })
-			})
-			ui.Row().Style(s.Gap(14)).Children(func() {
-				check(&a.worktreeGuessRemote, "Guess remote branch", func() bool { return a.worktreeOrphan })
-				check(&a.worktreeTrack, "Track base branch", func() bool { return a.worktreeDetach || a.worktreeTemporary || a.worktreeOrphan })
-				check(&a.worktreeNoCheckout, "Do not checkout files", nil)
-			})
-			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
-				check(&a.worktreeLock, "Lock after creation", nil)
-				ui.Show(live(func() bool { return a.worktreeLock }), func() {
-					field(&a.worktreeLockReason, "Lock reason", "Portable drive or long-running task").Style(s.Grow(1))
+			// described puts a control under its name and what it is for.
+			described := func(label, hint string, control func()) {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+					ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
+					ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+					control()
 				})
-				check(&a.worktreeForce, "Override Git safeguards", nil)
+			}
+			check := func(value *bool, label, hint string, disabled func() bool) {
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+					box := recordedInput(ui.Checkbox(bind(value), tr(label)))
+					if disabled != nil {
+						box.Disabled(liveBool(disabled))
+					}
+					ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(0, 0, 0, 24))
+				})
+			}
+			pair := func(content func()) {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(content)
+			}
+			ui.ScrollView().Style(s.MaxHeight(560), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.NoShrink(true), s.Padding(0, 14, 0, 0)).Children(func() {
+					described("Folder", "Where the worktree's files are created.", func() {
+						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+							field(&a.worktreePath, "Worktree path", "/path/to/worktree").AutoFocus().Style(s.Grow(1))
+							navButton(tr("Use suggested path")).OnClick(handler(func() { a.worktreePath = a.suggestedWorktreePath() }))
+						})
+					})
+					ui.Show(live(func() bool { return !a.worktreeOrphan && !a.worktreeGuessRemote }), func() {
+						if strings.TrimSpace(a.worktreeBase) == "" {
+							a.worktreeBase = "HEAD"
+						}
+						described("Base ref", "The branch, tag or commit the worktree starts from. Type to search.", func() {
+							a.refPicker("Base ref", &a.worktreeBase)
+						})
+					})
+					ui.Show(live(func() bool { return !a.worktreeDetach && !a.worktreeTemporary }), func() {
+						described("New branch (optional)", "Creates this branch at the base ref. Leave empty to use the base ref itself.", func() {
+							field(&a.worktreeBranch, "New branch (optional)", "feature/my-work")
+						})
+					})
+					ui.Divider()
+					pair(func() {
+						check(&a.worktreeTemporary, "Temporary detached worktree", "A throwaway checkout on no branch. The suggested folder name starts with tmp-.", nil)
+						check(&a.worktreeDetach, "Detached HEAD", "Check out the commit without a branch.", func() bool { return a.worktreeTemporary || a.worktreeOrphan })
+					})
+					pair(func() {
+						check(&a.worktreeOrphan, "Orphan branch", "Start a new branch with no history and no files.", func() bool { return a.worktreeTemporary || a.worktreeDetach })
+						check(&a.worktreeGuessRemote, "Guess remote branch", "Start from the remote branch named like the folder, instead of the base ref.", func() bool { return a.worktreeOrphan })
+					})
+					pair(func() {
+						check(&a.worktreeTrack, "Track base branch", "Pull from the base branch and compare with it.", func() bool { return a.worktreeDetach || a.worktreeTemporary || a.worktreeOrphan })
+						check(&a.worktreeNoCheckout, "Do not checkout files", "Create the worktree without writing any files into it.", nil)
+					})
+					pair(func() {
+						check(&a.worktreeLock, "Lock after creation", "Keep Git from pruning or removing it, for example on a removable drive.", nil)
+						check(&a.worktreeForce, "Override Git safeguards", "Create it even if Git refuses, such as for a branch checked out elsewhere.", nil)
+					})
+					ui.Show(live(func() bool { return a.worktreeLock }), func() {
+						field(&a.worktreeLockReason, "Lock reason", "Portable drive or long-running task")
+					})
+					ui.Divider()
+					described("Sparse checkout paths (optional)", "Check out only these folders, one per line, to save disk space. Top-level files are always included. Leave empty for everything.", func() {
+						ui.TextArea(bind(&a.worktreeSparsePaths)).Placeholder(tr("One folder per line, for example:\nsrc/server\ndocs/api")).
+							Lines(3, 6).Label(tr("Sparse checkout paths (optional)")).Style(s.MinHeight(0))
+					})
+				})
 			})
-			ui.TextArea(bind(&a.worktreeSparsePaths)).Placeholder(tr("Enter one repository-relative path per line")).
-				Lines(2, 4).Label(tr("Sparse checkout paths (optional)")).Style(s.MinHeight(0))
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(busy)).
 					OnClick(handler(func() { a.showWorktreeForm = false }))
@@ -915,6 +982,7 @@ func (a *app) worktreeListPane() {
 			a.repositoryRefresh("Refresh worktrees", "Read the worktrees again (F5)"), "New worktree",
 			"Check out another branch beside this one", func() bool { return a.actionBusy }, func() {
 				a.showWorktreeForm = true
+				a.worktreeOpenAfter = false
 				a.worktreeBase = "HEAD"
 			}, func() {
 				a.listFilterButton(&a.worktreeFilterState, a.worktreeFilterSpec())

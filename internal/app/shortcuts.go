@@ -526,6 +526,7 @@ func (a *app) openTagForm() {
 
 func (a *app) beginNewWorktree() {
 	a.showWorktreeForm = true
+	a.worktreeOpenAfter = false
 	a.worktreeBase = "HEAD"
 }
 
