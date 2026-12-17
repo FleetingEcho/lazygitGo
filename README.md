@@ -34,8 +34,6 @@
 
 ## Why lazygitGo?
 
-> **Blazing fast and safe, light on memory.** No account, no telemetry, no cloud: lazygitGo talks only to the Git hosts and remotes you configure, tokens stay in the system keychain, and no command runs unless you configure it.
-
 lazygitGo is a native desktop client for Git and Jujutsu that stays quick and
 light on very large repositories. It opens the Linux kernel (1.5 million
 commits) in 29 ms and holds about 38 MB doing so. Beside the usual staging,
