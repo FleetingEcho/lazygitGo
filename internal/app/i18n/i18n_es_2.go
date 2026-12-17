@@ -408,15 +408,15 @@ var spanishPart12 = map[string]string{
 	"Discarded all changes": "Se descartaron todos los cambios",
 
 	// Time.
-	"just now": "hace un momento",
+	"just now":      "hace un momento",
 	"in the future": "en el futuro",
-	"%d%s ago": "hace %d%s",
-	"min":      " min",
-	"h":        " h",
-	"d":        " d",
-	"w":        " sem",
-	"mo":       " meses",
-	"y":        " años",
+	"%d%s ago":      "hace %d%s",
+	"min":           " min",
+	"h":             " h",
+	"d":             " d",
+	"w":             " sem",
+	"mo":            " meses",
+	"y":             " años",
 
 	// Additional labels and hints.
 	"Diff statistics for %s: %d additions, %d deletions": "Estadísticas del diff de %s: %d adiciones, %d eliminaciones",

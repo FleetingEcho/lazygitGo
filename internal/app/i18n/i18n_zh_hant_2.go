@@ -408,15 +408,15 @@ var zhHantPart12 = map[string]string{
 	"Discarded all changes": "已捨棄所有變更",
 
 	// Time.
-	"just now": "剛剛",
+	"just now":      "剛剛",
 	"in the future": "未來時間",
-	"%d%s ago": "%d%s前",
-	"min":      "分鐘",
-	"h":        "小時",
-	"d":        "天",
-	"w":        "週",
-	"mo":       "個月",
-	"y":        "年",
+	"%d%s ago":      "%d%s前",
+	"min":           "分鐘",
+	"h":             "小時",
+	"d":             "天",
+	"w":             "週",
+	"mo":            "個月",
+	"y":             "年",
 
 	// Additional labels and hints.
 	"Diff statistics for %s: %d additions, %d deletions": "%s 的差異統計：新增 %d 行，刪除 %d 行",

@@ -428,7 +428,7 @@ func (a *app) startTerminalAt(index int) {
 		defer a.recoverBackground()
 		defer cancel()
 		options := terminal.Options{
-			Dir:  dir,
+			Dir:   dir,
 			OnKey: a.terminalTakesKey,
 			OnSearch: func(status terminal.SearchStatus) {
 				a.updateChanged(func() bool {

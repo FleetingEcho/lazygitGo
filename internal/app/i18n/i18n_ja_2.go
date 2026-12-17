@@ -408,15 +408,15 @@ var japanesePart12 = map[string]string{
 	"Discarded all changes": "すべての変更を破棄しました",
 
 	// Time.
-	"just now": "たった今",
+	"just now":      "たった今",
 	"in the future": "未来の日時",
-	"%d%s ago": "%d%s前",
-	"min":      "分",
-	"h":        "時間",
-	"d":        "日",
-	"w":        "週間",
-	"mo":       "か月",
-	"y":        "年",
+	"%d%s ago":      "%d%s前",
+	"min":           "分",
+	"h":             "時間",
+	"d":             "日",
+	"w":             "週間",
+	"mo":            "か月",
+	"y":             "年",
 
 	// Additional labels and hints.
 	"Diff statistics for %s: %d additions, %d deletions": "%s の差分統計: %d 行追加、%d 行削除",

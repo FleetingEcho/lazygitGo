@@ -3,7 +3,6 @@ package app
 import (
 	"strings"
 	"testing"
-
 )
 
 func TestCommandCatalogConflictActionsReuseControlsAndReasons(t *testing.T) {
