@@ -75,11 +75,6 @@ func (a *app) overviewEmpty(o *overviewState, kind string) {
 			if strings.TrimSpace(o.query) != "" || o.filter != "" {
 				ui.Text(tr("No commits match")).Style(s.FontSize(16), s.FontWeight(s.Bold))
 				ui.Text(tr("Try a different search, or show all repositories.")).Style(s.TextColor(s.Palette.TextMuted))
-				iconTextButton("Clear filters", "Show every repository and clear the search", closeIcon, false, func() {
-					o.query, o.filter = "", ""
-					o.resetTimeline()
-					a.overviewSearchChanged(o)
-				})
 				return
 			}
 			ui.Text(tr("No commits in the selected period")).Style(s.FontSize(16), s.FontWeight(s.Bold))
