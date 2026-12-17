@@ -408,15 +408,15 @@ var frenchPart12 = map[string]string{
 	"Discarded all changes": "Toutes les modifications ont été abandonnées",
 
 	// Time.
-	"just now": "à l’instant",
+	"just now":      "à l’instant",
 	"in the future": "dans le futur",
-	"%d%s ago": "il y a %d%s",
-	"min":      "min",
-	"h":        "h",
-	"d":        "j",
-	"w":        "sem",
-	"mo":       "mois",
-	"y":        "an",
+	"%d%s ago":      "il y a %d%s",
+	"min":           "min",
+	"h":             "h",
+	"d":             "j",
+	"w":             "sem",
+	"mo":            "mois",
+	"y":             "an",
 
 	// Additional labels and hints.
 	"Diff statistics for %s: %d additions, %d deletions": "Statistiques du diff pour %s — ajouts : %d · suppressions : %d",

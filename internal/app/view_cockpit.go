@@ -589,7 +589,7 @@ func (a *app) cockpitInput() cockpitInput {
 		Snapshot: a.snapshot, DetailsLoading: a.repositoryDetailsLoading,
 		Crash: a.crash, ActionError: a.actionError, CommandFailure: a.actionError,
 		Reviewed: reviewed, ReviewTotal: reviewTotal, ReviewLoading: a.review.loading,
-		Remote: a.location.IsRemote(),
+		Remote:   a.location.IsRemote(),
 		Indexing: a.code.filesLoading || a.code.searchRunning,
 	}
 	input.DirtyEditors = len(a.dirtyCodePaths())

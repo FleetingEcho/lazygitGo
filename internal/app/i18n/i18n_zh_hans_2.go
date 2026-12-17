@@ -424,15 +424,15 @@ var zhHansPart2 = map[string]string{
 	"Discarded all changes": "已丢弃所有更改",
 
 	// Time.
-	"just now": "刚刚",
+	"just now":      "刚刚",
 	"in the future": "未来时间",
-	"%d%s ago": "%d%s前",
-	"min":      "分钟",
-	"h":        "小时",
-	"d":        "天",
-	"w":        "周",
-	"mo":       "个月",
-	"y":        "年",
+	"%d%s ago":      "%d%s前",
+	"min":           "分钟",
+	"h":             "小时",
+	"d":             "天",
+	"w":             "周",
+	"mo":            "个月",
+	"y":             "年",
 
 	// Additional labels and hints.
 	"Diff statistics for %s: %d additions, %d deletions": "%s 的差异统计：新增 %d 行，删除 %d 行",
