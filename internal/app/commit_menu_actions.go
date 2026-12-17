@@ -91,6 +91,7 @@ func (a *app) beginWorktreeAtCommit(commit repository.Commit) {
 		return
 	}
 	a.worktreeBase = commit.Hash
+	a.worktreeOpenAfter = false
 	a.worktreeTemporary = false
 	a.worktreeDetach = true
 	a.worktreeOrphan = false

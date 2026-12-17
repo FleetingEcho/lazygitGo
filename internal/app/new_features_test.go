@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -591,5 +592,79 @@ func TestBranchWorktreeExistingAndMissing(t *testing.T) {
 	a.openBranchWorktree("gone", "")
 	if a.confirm == nil || a.confirm.message != "/w/gone" || len(opened) != 1 {
 		t.Fatalf("confirm = %+v opened %v", a.confirm, opened)
+	}
+}
+
+// The configured item fills the New Worktree form for the branch, dropping what
+// a cancelled form left, and offers nothing for a branch that has a worktree.
+func TestBranchWorktreeWithConfigFillsTheForm(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.openSection(t, sectionBranches)
+	a := h.app
+	a.worktreeForce, a.worktreeDetach, a.worktreeSparsePaths = true, true, "old"
+	h.rightClick(t, "feature")
+	h.chooseMenuItem(t, "Open in new worktree (with config)")
+	if !a.showWorktreeForm || !a.worktreeOpenAfter || a.worktreeBase != "refs/heads/feature" || a.worktreeBranch != "" ||
+		a.worktreePath != a.freeWorktreePath("feature") || a.worktreeForce || a.worktreeDetach || a.worktreeSparsePaths != "" {
+		t.Fatalf("form: open=%v base=%q branch=%q path=%q force=%v detach=%v sparse=%q", a.showWorktreeForm, a.worktreeBase,
+			a.worktreeBranch, a.worktreePath, a.worktreeForce, a.worktreeDetach, a.worktreeSparsePaths)
+	}
+	a.showWorktreeForm = false
+
+	a.configureBranchWorktree("review/x", "refs/remotes/origin/review/x")
+	if a.worktreeBase != "refs/remotes/origin/review/x" || a.worktreeBranch != "review/x" || !a.worktreeTrack {
+		t.Fatalf("remote: base=%q branch=%q track=%v", a.worktreeBase, a.worktreeBranch, a.worktreeTrack)
+	}
+	a.beginNewWorktree()
+	if a.worktreeOpenAfter {
+		t.Fatal("the plain New Worktree form would open its worktree")
+	}
+}
+
+// Git detaches when handed a full local ref, so the form passes a local branch
+// by its short name.
+func TestNewWorktreeFormChecksOutALocalBranch(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	a := h.app
+	session := &agentProfileCreateSession{fakeSession: fakeSession{snapshot: a.snapshot, calls: &callRecorder{}},
+		options: make(chan repository.WorktreeCreateOptions, 1)}
+	a.session = session
+	a.worktreePath, a.worktreeBase = "/w/feature", "refs/heads/feature"
+	a.beginCreateWorktree()
+	if options := <-session.options; options.Base != "feature" || options.Detach {
+		t.Fatalf("options = %+v", options)
+	}
+}
+
+// The base ref is searched rather than listed whole, which froze the window in a
+// repository with many refs.
+func TestNewWorktreeFormSearchesItsBaseRef(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	for i := range 300 {
+		h.app.snapshot.Tags = append(h.app.snapshot.Tags, repository.Tag{Name: fmt.Sprintf("v-%03d", i)})
+	}
+	h.openSection(t, sectionBranches)
+	h.app.beginNewWorktree()
+	h.refresh()
+	if err := h.tester.Click("Base ref"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if h.tester.HasText("refs/tags/v-299") || !hasTextContaining(h.texts(), "more — type to narrow") {
+		t.Fatalf("the whole list was built: %q", h.texts())
+	}
+	h.press(t, ui.KeyEscape)
+	if !h.app.showWorktreeForm {
+		t.Fatal("Escape on the open list closed the form")
+	}
+	if err := h.tester.Click("Base ref"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Key(ui.Ctrl, ui.KeyA)
+	h.tester.Type("v-299")
+	h.refresh()
+	h.press(t, ui.KeyEnter)
+	if h.app.worktreeBase != "refs/tags/v-299" || !h.app.showWorktreeForm {
+		t.Fatalf("base = %q, form open %v", h.app.worktreeBase, h.app.showWorktreeForm)
 	}
 }

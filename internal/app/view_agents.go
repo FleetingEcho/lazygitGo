@@ -41,7 +41,7 @@ func (a *app) agentTaskForm() {
 
 	field("Task title", "Add repository search", &state.title).AutoFocus()
 	area("Agent request", "Describe the desired result and its acceptance criteria", &state.request, 4, 7)
-	recordedInput(ui.Select(bind(&state.base), live(a.worktreeRefOptions))).Label(tr("Base ref"))
+	a.refPicker("Base ref", &state.base)
 	field("New branch", "agent/repository-search", &state.branch)
 	row(func() {
 		field("Worktree path", "/path/to/agent-worktree", &state.path).Style(grow)
@@ -95,7 +95,7 @@ func (a *app) agentTaskForm() {
 	field("Development/run command (optional)", "go run ./cmd/server --port {port}", &state.runCommand)
 	row(func() {
 		area("Nonsecret environment (KEY=value per line)", "", &state.environment, 2, 4).Style(grow)
-		area("Sparse checkout paths (optional)", "", &state.sparsePaths, 2, 4).Style(grow)
+		area("Sparse checkout paths (optional)", "One folder per line, for example:\nsrc/server\ndocs/api", &state.sparsePaths, 3, 4).Style(grow)
 	})
 	area("Ignored files to copy explicitly (optional)",
 		"One repository-relative file per line; never discovers or implicitly copies .env files", &state.ignoredFiles, 2, 3)
