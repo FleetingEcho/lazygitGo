@@ -5,7 +5,7 @@
 <h1 align="center">lazygitGo</h1>
 
 <p align="center">
-  <strong>A lightning-fast, feature-rich native client for Git and Jujutsu: light on memory, built for very large repositories, with a visual history and a built-in code editor.</strong>
+  <strong>A lightning-fast, feature-rich native client for Git and Jujutsu: opens the Linux kernel (1.5 million commits) in 29 ms and holds just 38 MB doing so.</strong>
 </p>
 
 <p align="center">
@@ -33,6 +33,8 @@
 </p>
 
 ## Why lazygitGo?
+
+> **Blazing fast and safe, light on memory.** No account, no telemetry, no cloud: lazygitGo talks only to the Git hosts and remotes you configure, tokens stay in the system keychain, and no command runs unless you configure it.
 
 lazygitGo is a native desktop client for Git and Jujutsu that stays quick and
 light on very large repositories. It opens the Linux kernel (1.5 million
@@ -142,29 +144,14 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 
 ## Built for AI-assisted work
 
-When an AI writes part of your code, the Git client is where you check it, reshape it and take it back. lazygitGo has no built-in model and sends nothing to any service. It gives you the controls an AI workflow needs.
+When an AI writes part of your code, the Git client is where you check it,
+reshape it and take it back. lazygitGo has no built-in model and sends nothing
+to any service. It gives you the controls an AI workflow needs:
 
-### Hooks: rules that run before you push, commit or delete a branch
-
-Hooks check a **push**, a **commit** or a **branch deletion** made in lazygitGo before it happens. A finding can notify you, ask first or block the action.
-
-> **In the app, and in Git too.** Hooks check what you do in lazygitGo. Install them one by one from the Hooks page as real Git hooks (`pre-push` and `commit-msg`) in the repository, so `git commit` and `git push` typed by you, a script or an agent are checked as well. Each hook has its own **Install in Git** / **Remove from Git** buttons and says whether it is **In Git**, **Can work in Git** or **App only** (Git has no hook for deleting a branch), and every install is checked by running the files once. `--no-verify` still skips Git hooks, so protect important branches on the server too.
-
-- About twenty built-in checks: secrets and key files, conflict markers, debug leftovers, large files and large changes, `wip` and `fixup!` commits, commit message format, protected branches, commits under another email, a remote that has moved on, and unpublished work on a branch you are about to delete.
-- **Co-author policy**: require or forbid a `Co-authored-by` trailer, and list who wrote and who co-wrote what is about to be pushed.
+- **Hooks** check a **push**, a **commit** or a **branch deletion** before it happens — notify, ask first or block. About twenty built-in checks: secrets and key files, conflict markers, large files, `wip` commits, commit message format, protected branches and more.
 - **Your own rules** with a regex, globs, words, an expression (`total > 20 && !newBranch`) or your own command, so a linter or a test run can gate a commit.
-- **Let an AI write them.** *Copy AI prompt* teaches any model every field and target; paste the JSON it returns into *Import hooks*. Nothing is added until it is checked.
-- **Test hooks** runs them on the checked-out branch first. Hooks and their results are kept in the command log.
-
-### Filters that find the change you are looking for
-
-One filter dialog for Graph, History and Branches: message or hash, author or co-author, path, time range, branch, a base to leave out, and the walk (first parent, ancestry path, merges only, hide merges). Search the changed code itself, save filters you reuse, and every filter in force shows as a badge row with a clear button. Tags, stashes, worktrees, submodules, the reflog and pull requests filter the same way.
-
-### Take it back when it goes wrong
-
-- A Safety Journal with restore points around commits, merges, discards and resets, each undoable.
-- Reflog, undo and redo, and per-file recovery of a conflict's original markers.
-- Reshape history: squash, fixup, reorder, change the author or the dates of one commit or a run, with a review of what each rewrite disturbs before anything changes.
+- **Let an AI write them.** *Copy AI prompt* teaches any model every field and target; paste the JSON it returns into *Import hooks*. Nothing is added until it is checked, and **Test hooks** runs them on the current branch first.
+- **In the app, and in Git too.** Install hooks as real Git hooks so `git commit` and `git push` from you, a script or an agent are checked as well. `--no-verify` still skips Git hooks, so protect important branches on the server too.
 
 > **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 
@@ -172,67 +159,53 @@ One filter dialog for Graph, History and Branches: message or hash, author or co
 
 ### Commit exactly what you mean
 
-- Stage, unstage, discard or stash single lines and hunks, in unified, side-by-side or image diffs.
-- Fix code right inside the diff and save, without opening another editor.
-- Be warned before committing a private key, a token, `.env` or a very large file, or run your own [hooks](#hooks-rules-that-run-before-you-push-commit-or-delete-a-branch) before every commit and push.
+- Stage, unstage, discard or stash single lines and hunks, and edit code right inside the diff. Be warned before committing a private key or a very large file, or run your own [hooks](#built-for-ai-assisted-work) before every commit and push.
 - Collect files, hunks or lines from old commits into a **Custom Patch**, or send changes to another worktree. Apply and export patch and mailbox files.
 
 ### Understand history
 
-- Commit list and branch graph with filters by message, author or co-author, branch, path and time, a base to leave out, and how history is walked, plus search through the changed code itself.
-- In Graph, use **Sort graph** to switch between **Date order** (the default) and **Topological order**. Date order shows newer commits first while keeping parents below their children. Topological order keeps each branch’s commits together. The app remembers your choice.
-- **History of these lines:** select lines in the editor and list only the commits that changed them.
-- File history that follows renames, blame in a tab or in the editor, bisect, and Compare refs.
-- Author details: press an author or a contributor for their photo, email address and share of the history, and count their commits over any period.
+- The commit list and branch graph with filters for message, author, path, time and the changed code itself; history of selected lines, file history that follows renames, blame, bisect and Compare refs.
+- Press an author or a contributor for their photo, email and share of the history, and count their commits over any period.
 
 ### Reshape history safely
 
-- Reword, squash, fixup, drop, reorder, edit an older commit, cherry-pick and revert, one commit or many at once.
-- Change the author or the dates of one commit or a run. A review lists what the rewrite disturbs (published branches, tags, signatures) before anything changes.
-- Rebase `--onto`, a real Rebase TODO editor, and push for branches stacked on each other.
-- Move unpushed commits to a new branch when they landed on the wrong one.
+- Reword, squash, fixup, drop, reorder, cherry-pick and revert one commit or many, and change authors or dates — with a review of what each rewrite disturbs before anything changes.
+- `rebase --onto`, a real Rebase TODO editor, stacked-branch pushes, and moving unpushed commits off the wrong branch.
 
 ### Branches, tags, stashes and worktrees
 
-- See before merging whether it can fast-forward and which files would conflict.
-- Batch actions on branches, tags, stashes, commits and reflog entries; background fetch and cleanup of branches whose upstream is gone.
-- Manage remotes, stashes, submodules and linked worktrees: open, lock, move, repair and prune.
-- Clone in full, blobless, treeless or shallow form, with sparse folders if you like.
+- See before merging whether it can fast-forward and which files would conflict; batch actions everywhere.
+- Manage remotes, submodules and linked worktrees, and clone in full, blobless, treeless or shallow form.
 
 ### Resolve conflicts and recover
 
 - A side-by-side resolver with Base, Current and Incoming, a guided mode and checks before you continue.
-- Undo and redo, Reflog, an optional **Safety Journal** with restore points, and recovery of each file's original conflict.
+- Undo, redo, the Reflog, an optional **Safety Journal** with restore points, and per-file conflict recovery.
 
 ### Work with Jujutsu
 
-- Open `.jj`-only and colocated repositories; switch a colocated one between jj and Git from the title bar.
-- Describe and commit the working-copy change; move, split or discard single hunks and lines.
-- Rebase, squash, split, restore, abandon, duplicate, absorb and parallelize changes.
-- Push bookmarks after a dry run, undo and redo from the operation log, and manage workspaces and sparse paths.
-- Over SSH, only colocated repositories open with jj. See the [limits](docs/guide.md#jj-repositories).
+- Open `.jj` and colocated repositories and switch a colocated one between jj and Git from the title bar.
+- Describe, commit, rebase, squash, split and push bookmarks, down to single hunks and lines. Over SSH, only colocated repositories open with [limits](docs/guide.md#jj-repositories).
 
 ### Review pull requests on your own Git host
 
 - List, filter and read pull and merge requests with their discussions, diffs and checks. The review is read-only.
-- GitHub, GitLab, Bitbucket, Gitea, Forgejo and Gerrit, self-hosted servers included. Tokens stay in the system keychain. Gerrit changes are read through the built-in REST client, no Gerrit CLI required.
+- GitHub, GitLab, Bitbucket, Gitea, Forgejo and Gerrit, self-hosted servers included. Tokens stay in the system keychain; Gerrit changes are read through the built-in REST client, no Gerrit CLI required.
 
 ### Code without leaving the app
 
-- An editor with language servers, formatting, Markdown preview and editing, and quick open.
-- Content search through a Zoekt index, ripgrep or a built-in scanner.
+- An editor with language servers, formatting and Markdown preview; content search through a Zoekt index, ripgrep or a built-in scanner.
 - A terminal docked on any side, and SSH workspaces where Git, files, search and terminals run on the remote Linux host.
 
 ### See the state at a glance
 
 - An Overview page with contributors, commit heat map, code changes and branch health, and another that watches several repositories together.
-- A Command Palette (`Ctrl/Cmd+Shift+P`) for commands, branches, commits, files and repositories, an Activity Center, and a log of every Git command.
+- A Command Palette (`Ctrl/Cmd+Shift+P`) for commands, branches, commits, files and repositories, and a log of every Git command.
 
 ### Automate and customize
 
-- Custom commands with placeholders and shortcuts.
-- Rebindable shortcuts, built-in and custom colour themes, and seven interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français.
-- A searchable user guide inside the app: the compass in the status bar.
+- Custom commands with placeholders and shortcuts, rebindable keys and custom colour themes.
+- Seven interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français. A searchable user guide sits in the status bar.
 
 Every workflow is described in the [guide](docs/guide.md).
 
