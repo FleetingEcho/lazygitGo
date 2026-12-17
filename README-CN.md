@@ -49,7 +49,7 @@ Git 操作建立在 [Lazygit](https://github.com/jesseduffield/lazygit) 的命�
 | 🌳 **直观历史** | 沿着提交图和文件历史追踪变化，批量拣选、压缩、修正、丢弃和重排提交。 |
 | 🧩 **更安全的冲突处理** | 在差异旁用 Keep HEAD、Take Incoming 或 Both 逐块解决，对照 Base、Current 和 Incoming，编辑结果，暂存前还能撤销或重置。 |
 | 🔀 **在应用内评审 PR** | 列出和筛选拉取请求与合并请求，在应用内查看讨论、差异和检查。 |
-| 🏢 **你自己的 Git 服务器** | 支持 GitHub、GitLab、Bitbucket 和 Gitea / Forgejo，包括 GitHub Enterprise、自建 GitLab、Bitbucket Data Center 和 Codeberg。一个表单管理服务器、项目、议题链接和网页地址，**测试连接**可检查结果。 |
+| 🏢 **你自己的 Git 服务器** | 支持 GitHub、GitLab、Bitbucket、Gitea / Forgejo 和 Gerrit，包括 GitHub Enterprise、自建 GitLab、Bitbucket Data Center 和 Codeberg。一个表单管理服务器、项目、议题链接和网页地址，**测试连接**可检查结果。 |
 | 🪝 **钩子** | 在应用里、以及安装为 Git 钩子后在命令行里，于推送、提交或删除分支之前先检查：密钥、大文件、提交信息格式、受保护分支、共同作者策略，或你自己的规则和命令。可以复制提示词，让 AI 来写。 |
 | 🔎 **强大的过滤** | Graph、History、Branches 共用一个过滤：作者、共同作者、路径、时间、基准，以及历史的遍历方式。可保存过滤，标签、储藏、工作树、子模块、引用日志和拉取请求也用同样的过滤。 |
 | 🛟 **内置恢复能力** | 引用日志、持久的安全日志和单文件冲突恢复。有风险的操作会先说明后果并请求确认。 |
@@ -196,7 +196,7 @@ Graph、History、Branches 共用一个过滤对话框：消息或哈希、作�
 ### 在自己的 Git 服务器上看拉取请求
 
 - 列出、筛选并查看拉取请求与合并请求的讨论、差异和检查。应用内评审为只读。
-- 支持 GitHub、GitLab、Bitbucket、Gitea 和 Forgejo，含自建服务器。令牌保存在系统钥匙串。
+- 支持 GitHub、GitLab、Bitbucket、Gitea、Forgejo 和 Gerrit，含自建服务器。令牌保存在系统钥匙串。Gerrit 变更通过内置 REST 客户端读取，无需外部 Gerrit CLI。
 
 ### 不离开应用也能写代码
 
