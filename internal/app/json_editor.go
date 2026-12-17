@@ -27,7 +27,7 @@ func (a *app) jsonEditor(text *string, label string, onChange func(), box ...s.A
 	if field == nil {
 		buffer := editor.NewBuffer(*text)
 		buffer.SetLanguage(editor.LanguageFor("data.json"))
-		field = &jsonEditorState{state: &editor.State{Buffer: buffer, SoftWrap: true, LineNumbers: editor.LineNumbersOn, Label: label}}
+		field = &jsonEditorState{state: &editor.State{BracketColors: true, Buffer: buffer, SoftWrap: true, LineNumbers: editor.LineNumbersOn, Label: label}}
 		a.jsonEditors[text] = field
 	}
 	state := field.state

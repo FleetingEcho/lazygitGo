@@ -553,7 +553,7 @@ func (a *app) historyListPane() {
 func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 	marked := live(func() bool { return a.markedBaseCommit.Hash != "" && a.markedBaseCommit.Hash == commit.Hash })
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
-		padding := s.Padding(7, 8+scrollbarGutter(t), 7, 8)
+		padding := s.Padding(8, 8+scrollbarGutter(t), 8, 8)
 		if marked() {
 			return s.Of(padding, s.Background(t.Warning.Alpha(0.12)), s.BorderWidth(1),
 				s.BorderColor(t.Warning.Alpha(0.55)), s.Radius(t.Radius))
@@ -576,7 +576,7 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 // commitRowText is a commit row's subject over its ID, author and age; marks
 // adds what a list says about the commit after the ID.
 func commitRowText(commit repository.Commit, row ui.ListRow, marks func()) {
-	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+	secondary := commitMetaStyle(row)
 	ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 		ui.Text(commitSubject(commit)).Style(s.SingleLine(true))
 		ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {

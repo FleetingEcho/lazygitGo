@@ -478,7 +478,7 @@ func (a *app) diffEditViewer(path string) *editor.DiffState {
 	old := editor.NewBuffer(state.base)
 	old.SetLanguage(editor.LanguageFor(path))
 	state.diff = &editor.DiffState{
-		Old: old, New: document.state.Buffer, Editable: true,
+		BracketColors: true, Old: old, New: document.state.Buffer, Editable: true,
 		// Unchanged lines fold into separators that load more, as in the diff
 		// this editor grew from; a change anywhere is reached by expanding.
 		// With none left, the whole file shows, so there is always text to edit.

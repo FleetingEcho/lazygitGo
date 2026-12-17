@@ -1031,7 +1031,7 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 func newCodeEditorState(name string, content []byte) *editor.State {
 	buffer := editor.NewBuffer(string(content))
 	buffer.SetLanguage(editor.LanguageFor(name))
-	return &editor.State{Buffer: buffer, SoftWrap: true, LineNumbers: editor.LineNumbersOn, Label: name}
+	return &editor.State{BracketColors: true, Buffer: buffer, SoftWrap: true, LineNumbers: editor.LineNumbersOn, Label: name}
 }
 
 func (a *app) requestCodeDocument(document *codeDocument) {

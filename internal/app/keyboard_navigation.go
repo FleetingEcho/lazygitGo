@@ -804,8 +804,8 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 	changesHunks := func() bool { return a.workspaceTab == sectionChanges && state == a.diffState }
 	lastRange, hadRange := state.SelectedLines()
 	lastHunk, _ := state.CurrentHunk()
-	lastExpanded := state.Expanded()
-	lastBarOpen := state.BarOpen()
+	lastExpanded := ui.Untrack(state.Expanded)
+	lastBarOpen := ui.Untrack(state.BarOpen)
 	ui.AfterFrame(safeEvent0(func() {
 		// The corner buttons make way for the find bar.
 		if open := state.BarOpen(); open != lastBarOpen {

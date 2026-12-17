@@ -1632,6 +1632,18 @@ func secondaryRowColor(theme *ui.Theme, row ui.ListRow) s.Color {
 	return theme.TextMuted
 }
 
+// commitMetaStyle is the line under or beside a commit's subject: smaller and
+// fainter than the subject, so the subjects are what a list is scanned by.
+func commitMetaStyle(row ui.ListRow) s.Attr {
+	color := themed(func(t *ui.Theme) s.Attr {
+		if row.Selected() {
+			return s.TextColor(t.AccentText)
+		}
+		return s.TextColor(t.TextMuted.Alpha(0.72))
+	})
+	return s.Of(color, smallText(1))
+}
+
 // rowActionIconSize sizes a row's action glyphs to fit within a line of text.
 // The glyphs appear on hover, so one taller than the line would grow the row
 // the moment the pointer landed on it, and shrink it again on the way out.

@@ -212,7 +212,8 @@ func TestHomeEditorModeStillOpensGitRepositoryWorkspace(t *testing.T) {
 	if a.state != stateReady || a.session == nil || a.editorOnlyWorkspace() {
 		t.Fatalf("Editor request discarded a real Git session: state=%v session=%T", a.state, a.session)
 	}
-	if got := a.visibleSections(); len(got) != len(defaultVisibleSections) {
+	// History is a mode of the Graph page, not a separate sidebar row.
+	if got := a.visibleSections(); len(got) != len(defaultVisibleSections)-1 || slices.Contains(got, sectionHistory) {
 		t.Fatalf("Git workspace did not show the default sections: %v", got)
 	}
 }

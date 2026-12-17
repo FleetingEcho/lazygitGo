@@ -642,7 +642,7 @@ func (a *app) refreshConflictViewer() {
 	}
 	state := a.conflictView
 	if state == nil {
-		state = &editor.State{LineNumbers: editor.LineNumbersOn}
+		state = &editor.State{BracketColors: true, LineNumbers: editor.LineNumbersOn}
 		a.conflictView = state
 	}
 	// The markers wrap as the diffs do: the header's wrap control changes
@@ -686,7 +686,7 @@ func (a *app) refreshConflictDiff() {
 	}
 	state := a.conflictDiffState
 	if state == nil {
-		state = &editor.DiffState{ContextLines: 3, Inline: editor.DiffInlineWordAlt, NoCaretFind: true}
+		state = &editor.DiffState{BracketColors: true, ContextLines: 3, Inline: editor.DiffInlineWordAlt, NoCaretFind: true}
 		a.conflictDiffState = state
 	}
 	// Classic signs make additions and deletions as easy to scan as they are
@@ -764,7 +764,7 @@ func (a *app) conflictStagePane() bool {
 	view := a.conflictStageViews[index]
 	if view == nil {
 		view = &editor.State{
-			Font:       selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize, a.settings.BufferFontWeight),
+			BracketColors: true, Font: selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize, a.settings.BufferFontWeight),
 			LineHeight: float32(a.settings.BufferLineHeight), LineNumbers: editor.LineNumbersOn, ReadOnly: true,
 			Buffer: editor.NewBuffer(stage.Content),
 		}
@@ -824,7 +824,7 @@ func newConflictSides(file repository.File, content string) *conflictSides {
 // scroll survives the frames that draw it.
 func (s *conflictSides) viewState() *editor.State {
 	if s.view == nil {
-		s.view = &editor.State{LineNumbers: editor.LineNumbersOn, ReadOnly: true}
+		s.view = &editor.State{BracketColors: true, LineNumbers: editor.LineNumbersOn, ReadOnly: true}
 		s.view.Buffer = editor.NewBuffer(s.content)
 		s.view.Buffer.SetLanguage(editor.LanguageFor(s.file.Path))
 	}

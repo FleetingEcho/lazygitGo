@@ -22,7 +22,7 @@ const diffExpansionLines = 50
 // wrapped or scrolled sideways.
 func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, diff repository.Diff, options repository.DiffOptions) (*editor.DiffState, error) {
 	state := &editor.DiffState{
-		Layout:         layout,
+		BracketColors: true, Layout: layout,
 		ContextLines:   options.ContextLines,
 		ExpansionLines: diffExpansionLines,
 		Wrap:           wrap,

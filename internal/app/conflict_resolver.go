@@ -290,7 +290,7 @@ func (a *app) conflictSidesDiff() {
 func (a *app) conflictResolverState(path string, result *editor.Buffer, editable bool) (*editor.DiffState, string) {
 	state := a.conflictResolver
 	if state == nil {
-		state = &editor.DiffState{Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffNoIndicators}
+		state = &editor.DiffState{BracketColors: true, Inline: editor.DiffInlineWordAlt, Indicators: editor.DiffNoIndicators}
 		a.conflictResolver = state
 	}
 	title, text := a.conflictResolverOldText()

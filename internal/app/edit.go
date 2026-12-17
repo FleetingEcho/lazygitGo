@@ -176,7 +176,7 @@ func (a *app) requestFileEdit() {
 				buffer := editor.NewBuffer(string(content))
 				buffer.SetLanguage(editor.LanguageFor(path))
 				state = &editor.State{
-					Buffer:      buffer,
+					BracketColors: true, Buffer: buffer,
 					SoftWrap:    true,
 					LineNumbers: editor.LineNumbersOn,
 					Label:       path,
