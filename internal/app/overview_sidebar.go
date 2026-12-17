@@ -88,7 +88,7 @@ func (a *app) overviewSidebar(o *overviewState) {
 			ui.Text(tr("Repositories")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1),
 				s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			flatIconButton("Choose repositories", "Choose which repositories the Overview follows",
-				plusIcon, 14, 5, nil, a.openOverviewSetup)
+				overviewIcon, 14, 5, nil, a.openOverviewSetup)
 		})
 		ui.ScrollView().Label(tr("Followed repositories")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {

@@ -1024,7 +1024,6 @@ func init() {
 		"Follow your repositories in one place":                                     "저장소를 한곳에서 추적하세요",
 		"No commits match":                                                          "일치하는 커밋이 없습니다",
 		"Try a different search, or show all repositories.":                         "다른 검색어를 시도하거나 모든 저장소를 표시하세요.",
-		"Show every repository and clear the search":                                "모든 저장소를 표시하고 검색 지우기",
 		"Nothing was committed in these repositories in that time.":                 "해당 기간에 이 저장소들에는 커밋이 없습니다.",
 		"Look further back":        "더 이전 보기",
 		"Show a longer time range": "더 긴 기간 표시",
