@@ -409,6 +409,7 @@ var zhHantPart12 = map[string]string{
 
 	// Time.
 	"just now": "剛剛",
+	"in the future": "未來時間",
 	"%d%s ago": "%d%s前",
 	"min":      "分鐘",
 	"h":        "小時",

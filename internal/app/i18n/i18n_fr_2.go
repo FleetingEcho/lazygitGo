@@ -409,6 +409,7 @@ var frenchPart12 = map[string]string{
 
 	// Time.
 	"just now": "à l’instant",
+	"in the future": "dans le futur",
 	"%d%s ago": "il y a %d%s",
 	"min":      "min",
 	"h":        "h",

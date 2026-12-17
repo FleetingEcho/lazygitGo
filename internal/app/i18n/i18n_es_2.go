@@ -409,6 +409,7 @@ var spanishPart12 = map[string]string{
 
 	// Time.
 	"just now": "hace un momento",
+	"in the future": "en el futuro",
 	"%d%s ago": "hace %d%s",
 	"min":      " min",
 	"h":        " h",

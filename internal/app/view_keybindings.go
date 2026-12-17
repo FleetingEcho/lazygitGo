@@ -97,7 +97,6 @@ func keyBindingGroupsFor(keys keyResolution, customCommands []customCommandSetti
 		{title: "Stash", icon: stashIcon},
 		{title: "Tags", icon: tagsIcon},
 		{title: "Worktrees", icon: worktreesIcon},
-		{title: "Agent tasks", icon: fileBracesIcon},
 		{title: "Submodules", icon: submodulesIcon},
 
 		{
@@ -534,8 +533,10 @@ func (a *app) keyBindingRow(binding keyBinding) {
 
 func keyBindingDisplayRow(binding keyBinding, editing bool) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Padding(4, 6)).Children(func() {
-		if editing {
-			ui.Box().Style(s.Width(keySwitchColumns), s.MinWidth(keySwitchColumns), s.Height(28))
+		// A row that cannot change shows the same controls, disabled. A note
+		// without a key has none.
+		if editing && binding.keys != "" {
+			keyFixedControls(binding)
 		}
 		if binding.keys == "" {
 			ui.Icon(questionIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
@@ -556,7 +557,8 @@ func keyBindingDisplayRow(binding keyBinding, editing bool) {
 			}
 		})
 		if editing {
-			ui.Box().Style(s.Width(56), s.MinWidth(56), s.Height(28))
+			keyActionCell(func() {})
+			keyActionCell(func() {})
 		}
 		ui.Text(tr(binding.label)).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
 	})
@@ -641,9 +643,18 @@ func (a *app) keyBindingEditRow(ref keyCommandRef, binding keyBinding, recording
 	})
 }
 
-// keySwitchColumns is the room the select box and the on/off switch take at
-// the start of a customizable row, kept empty on the rows that cannot change.
-const keySwitchColumns = 70
+// keyFixedControls are the select box and on/off switch of a built-in key:
+// shown so the row reads like the others, and disabled. The tooltip is on a
+// wrapper, as a disabled control takes no pointer of its own.
+func keyFixedControls(binding keyBinding) {
+	why := tr("This key is built in and cannot be changed yet")
+	ui.Row().Style(s.Cursor(s.CursorNotAllowed)).Tooltip(why).Children(func() {
+		ui.Checkbox(ui.NewSignal(false), "").Disabled(true).Label(trf("Select %s", tr(binding.label)))
+	})
+	ui.Row().Style(s.Cursor(s.CursorNotAllowed)).Tooltip(why).Children(func() {
+		ui.Switch(ui.NewSignal(true), "").Disabled(true).Label(trf("Enable %s", tr(binding.label)))
+	})
+}
 
 // keySlotWidth fits the longest chord and the recording prompt.
 const keySlotWidth = 150
@@ -847,7 +858,7 @@ func (a *app) keybindingsBulkBar() {
 		})).Children(func() {
 			ui.Text(func() string {
 				if allShown(shown()) {
-					return tr("Unselect all")
+					return tr("Deselect all")
 				}
 				return tr("Select all shown")
 			})

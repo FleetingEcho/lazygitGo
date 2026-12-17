@@ -884,6 +884,8 @@ func (a *app) behaviorSettings() {
 				func() bool { return a.settings.RestoreTabs }, func(on bool) { a.settings.RestoreTabs = on })
 			preference("Resume my workspace", "Reopen each repository on its last page with its filters, selection and scroll position",
 				func() bool { return a.settings.RestoreWorkspace }, func(on bool) { a.settings.RestoreWorkspace = on })
+			inverted("Show user banner", "Your Git name and email at the bottom of the workspace sidebar", &a.settings.HideUserBanner)
+			inverted("Show email in user banner", "Show your Git email under your name in the user banner", &a.settings.HideUserBannerEmail)
 			ui.Divider()
 			a.closeBehaviorSetting()
 			ui.Divider()

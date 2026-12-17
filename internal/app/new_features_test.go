@@ -626,7 +626,7 @@ func TestBranchWorktreeWithConfigFillsTheForm(t *testing.T) {
 func TestNewWorktreeFormChecksOutALocalBranch(t *testing.T) {
 	h, _ := menuTestAppWithCalls(t)
 	a := h.app
-	session := &agentProfileCreateSession{fakeSession: fakeSession{snapshot: a.snapshot, calls: &callRecorder{}},
+	session := &worktreeCreateSession{fakeSession: fakeSession{snapshot: a.snapshot, calls: &callRecorder{}},
 		options: make(chan repository.WorktreeCreateOptions, 1)}
 	a.session = session
 	a.worktreePath, a.worktreeBase = "/w/feature", "refs/heads/feature"
@@ -666,5 +666,22 @@ func TestNewWorktreeFormSearchesItsBaseRef(t *testing.T) {
 	h.press(t, ui.KeyEnter)
 	if h.app.worktreeBase != "refs/tags/v-299" || !h.app.showWorktreeForm {
 		t.Fatalf("base = %q, form open %v", h.app.worktreeBase, h.app.showWorktreeForm)
+	}
+}
+
+// The dialog shows the worktree's folders, and saves only a change to them.
+func TestWorktreeSparseFormSavesAChange(t *testing.T) {
+	h, calls := menuTestAppWithCalls(t)
+	a := h.app
+	a.openWorktreeSparseForm(repository.Worktree{Path: "/w/x", Name: "x"})
+	h.waitFor(t, "the folders", func() bool { return !a.worktreeSparse.loading })
+	if a.worktreeSparse.text != "src/server" || a.sparseChanged() {
+		t.Fatalf("text = %q, changed %v", a.worktreeSparse.text, a.sparseChanged())
+	}
+	a.worktreeSparse.text += "\ndocs"
+	a.saveWorktreeSparse()
+	h.waitFor(t, "the save", func() bool { return !a.actionBusy && !a.worktreeSparse.open })
+	if !calls.has("sparse:/w/x:src/server,docs") {
+		t.Fatalf("calls = %q", calls.all())
 	}
 }

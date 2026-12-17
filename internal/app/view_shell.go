@@ -24,7 +24,6 @@ const (
 	sectionStash
 	sectionTags
 	sectionWorktrees
-	sectionAgents
 	sectionSubmodules
 	sectionReflog
 	sectionCompare
@@ -36,7 +35,7 @@ const (
 
 var workspaceSections = []string{
 	"Editor", "Changes", "History", "Graph", "Branches", "Stash", "Tags",
-	"Worktrees", "Agent tasks", "Submodules", "Reflog", "Compare refs", "Overview",
+	"Worktrees", "Submodules", "Reflog", "Compare refs", "Overview",
 	"Pull Request", "Terminal",
 }
 
@@ -45,15 +44,13 @@ var workspaceSections = []string{
 // sections are ever reordered.
 var workspaceSectionIDs = []string{
 	"code", "changes", "history", "graph", "branches", "stash", "tags",
-	"worktrees", "agents", "submodules", "reflog", "compare", "overview",
+	"worktrees", "submodules", "reflog", "compare", "overview",
 	"pull-requests", "terminal-page",
 }
 
-// defaultVisibleSections shows every workspace section on a fresh install
-// except Agents, a specialist task workbench, which Settings turns on. Users can
-// still hide other sections there.
-var defaultVisibleSections = slices.DeleteFunc(slices.Clone(workspaceSectionIDs),
-	func(id string) bool { return id == "agents" })
+// defaultVisibleSections shows every workspace section on a fresh install.
+// Users can hide sections in Settings.
+var defaultVisibleSections = slices.Clone(workspaceSectionIDs)
 
 // defaultSectionOrder places the new Overview first without renumbering or
 // rewriting any pre-existing section enum. Non-empty legacy orders append it
@@ -235,8 +232,8 @@ func (a *app) bodyView(topInset float32) {
 	a.commitPatternModal()
 	a.tagFormModal()
 	a.worktreeFormModal()
-	a.agentTaskFormModal()
 	a.worktreeMoveFormModal()
+	a.worktreeSparseModal()
 	a.worktreeLockFormModal()
 	a.worktreeRepairFormModal()
 	a.worktreePruneFormModal()
@@ -935,7 +932,7 @@ func (a *app) navView() {
 			a.openNavSection(section)
 		}
 	}
-	islandCard(ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(2), s.Padding(10, 6))).Children(func() {
+	islandCard(ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(2), s.Padding(10, 6, 2, 6))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Padding(2, 8)).Children(func() {
 			ui.Text(tr("Workspace")).Style(s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			paneCollapseButton(&a.navPaneCollapsed, "Collapse workspace sidebar")
@@ -955,6 +952,7 @@ func (a *app) navView() {
 					})
 				})
 			}).Style(s.Grow(1), s.MinHeight(0))
+		a.userBannerView()
 	})
 }
 
@@ -975,7 +973,7 @@ func (a *app) setWorkspaceTab(tab int) {
 		return
 	}
 	previous := a.workspaceTab
-	if tab != previous && (previous == sectionWorktrees || previous == sectionAgents) {
+	if tab != previous && previous == sectionWorktrees {
 		a.clearWorktreeStatuses()
 	}
 	// History may show a filtered list while the Graph shows every commit,
@@ -997,9 +995,6 @@ func (a *app) setWorkspaceTab(tab int) {
 	}
 	if tab == sectionGraph {
 		a.readHistoryTopologically()
-	}
-	if tab == sectionAgents && a.agents.loadedRepo != a.agentRepositoryID() && !a.agents.loading {
-		a.refreshAgentTasks()
 	}
 	if tab == sectionOverview && previous != sectionOverview {
 		a.prepareCockpit()
@@ -1040,7 +1035,7 @@ func isCommitSection(tab int) bool {
 
 // countableSections are the sidebar tabs that have a count to show.
 var countableSections = []int{sectionChanges, sectionBranches, sectionStash, sectionTags,
-	sectionWorktrees, sectionAgents, sectionSubmodules}
+	sectionWorktrees, sectionSubmodules}
 
 // Only Changes shows its count unless the user asks for more.
 var defaultCountSections = []string{workspaceSectionIDs[sectionChanges]}
@@ -1089,14 +1084,6 @@ func (a *app) sectionCount(section int) int {
 		return len(a.snapshot.Tags)
 	case sectionWorktrees:
 		return len(a.snapshot.Worktrees)
-	case sectionAgents:
-		count := 0
-		for _, task := range a.agents.tasks {
-			if agentTaskActive(task) {
-				count++
-			}
-		}
-		return count
 	case sectionSubmodules:
 		return len(a.snapshot.Submodules)
 	}
@@ -1175,8 +1162,6 @@ func (a *app) workspaceContentView(section int) {
 		a.tagsView()
 	case sectionWorktrees:
 		a.worktreesView()
-	case sectionAgents:
-		a.agentsView()
 	case sectionSubmodules:
 		a.submodulesView()
 	case sectionReflog:

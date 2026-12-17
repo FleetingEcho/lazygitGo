@@ -55,7 +55,6 @@ layer, so the operations are ones you already trust.
 | 🏢 **Your own Git host** | GitHub, GitLab, Bitbucket and Gitea / Forgejo, including GitHub Enterprise, self-managed GitLab, Bitbucket Data Center and Codeberg. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
 | 🪝 **Hooks** | Check a push, a commit or a branch deletion before it happens, in the app and, once installed as Git hooks, on the command line: secrets, large files, message format, protected branches, a co-author policy, or your own rule or command. An AI can write them from a prompt you copy. |
 | 🔎 **Powerful filters** | One filter for Graph, History and Branches: author, co-author, path, time, base, and how history is walked. Saved filters, and the same filter on tags, stashes, worktrees, submodules, the reflog and pull requests. |
-| 🤖 **Agent-ready** | Agent tasks in isolated worktrees with a local CLI and RPC, a Safety Journal to take mistakes back, and no built-in model sending your code anywhere. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
@@ -161,19 +160,11 @@ Hooks check a **push**, a **commit** or a **branch deletion** made in lazygitGo 
 
 One filter dialog for Graph, History and Branches: message or hash, author or co-author, path, time range, branch, a base to leave out, and the walk (first parent, ancestry path, merges only, hide merges). Search the changed code itself, save filters you reuse, and every filter in force shows as a badge row with a clear button. Tags, stashes, worktrees, submodules, the reflog and pull requests filter the same way.
 
-### Agent tasks in their own worktrees
-
-Give each task a branch and an isolated worktree, so an agent never touches your checkout. A local CLI and newline-delimited JSON RPC let a script or an agent list, create, report on and review tasks, with no socket and no network. Every write needs an exact revision and an explicit `yes`.
-
 ### Take it back when it goes wrong
 
 - A Safety Journal with restore points around commits, merges, discards and resets, each undoable.
 - Reflog, undo and redo, and per-file recovery of a conflict's original markers.
-- Reshape what an agent left behind: squash, fixup, reorder, split with Change Splitter, change the author or the dates of one commit or a run, with a review of what each rewrite disturbs before anything changes.
-
-### Honest about trust
-
-Conflict Assistant and Change Splitter run a helper **you** configure, only when you ask, and only suggest: nothing is staged or committed for you. Helper commands and hook commands are trusted local commands, not a sandbox. See [Agent workspaces](docs/agent-workspaces.md) and [Automation](docs/agent-automation.md).
+- Reshape history: squash, fixup, reorder, change the author or the dates of one commit or a run, with a review of what each rewrite disturbs before anything changes.
 
 > **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 
@@ -239,7 +230,7 @@ Conflict Assistant and Change Splitter run a helper **you** configure, only when
 
 ### Automate and customize
 
-- Agent tasks in isolated worktrees with a local CLI and RPC, and custom commands with placeholders and shortcuts.
+- Custom commands with placeholders and shortcuts.
 - Rebindable shortcuts, built-in and custom colour themes, and seven interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français.
 - A searchable user guide inside the app: the compass in the status bar.
 
@@ -314,7 +305,6 @@ Details: [operation recovery, history and assisted review](docs/guide.md#operati
 | | |
 | --- | --- |
 | [Guide](docs/guide.md) | Common workflows, Command Palette, Overview, recovery, shortcuts, development |
-| [Agent workspaces](docs/agent-workspaces.md) · [Automation](docs/agent-automation.md) | Isolated task worktrees and the local CLI/RPC |
 | [Verification](docs/verification.md) | CI matrix, tested Git versions and their limits |
 | [Performance](docs/performance.md) | Large-repository refresh behaviour and measurements |
 | [Release notes](docs/releases/) | What changed in each version |

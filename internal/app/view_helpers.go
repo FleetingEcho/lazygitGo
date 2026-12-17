@@ -1120,11 +1120,11 @@ func (a *app) closeAllForms() {
 	a.showTagPushForm = false
 	a.showWorktreeForm = false
 	a.showWorktreeMoveForm = false
+	a.worktreeSparse.open = false
 	a.showWorktreeLockForm = false
 	a.showWorktreeRepairForm = false
 	a.showWorktreePruneForm = false
 	a.worktreePruneToken++
-	a.agents.formOpen = false
 	a.showSubmoduleForm = false
 	a.showSubmoduleEdit = false
 	a.showCommitTagForm = false
@@ -1197,10 +1197,10 @@ func (a *app) openFormName(inline bool) string {
 		{a.showTagRemoteDeleteForm, "showTagRemoteDeleteForm"},
 		{a.showWorktreeForm, "showWorktreeForm"},
 		{a.showWorktreeMoveForm, "showWorktreeMoveForm"},
+		{a.worktreeSparse.open, "worktreeSparse"},
 		{a.showWorktreeLockForm, "showWorktreeLockForm"},
 		{a.showWorktreeRepairForm, "showWorktreeRepairForm"},
 		{a.showWorktreePruneForm, "showWorktreePruneForm"},
-		{a.agents.formOpen, "agent task form"},
 		{a.showSubmoduleForm, "showSubmoduleForm"},
 		{a.showSubmoduleEdit, "showSubmoduleEdit"},
 		{a.showCommitTagForm, "showCommitTagForm"},
@@ -1549,16 +1549,19 @@ func repoName(path string) string {
 	return name
 }
 
+// clockSkew is how many seconds ahead of this clock a timestamp may be and
+// still read "just now"; past that it is said to be in the future.
+const clockSkew = 60
+
 // relTime renders a Unix timestamp as a compact age like "3h ago".
 func relTime(unix int64) string {
 	if unix <= 0 {
 		return ""
 	}
-	age := int64(0)
-	if now := timeNow(); now > unix {
-		age = now - unix
-	}
+	age := timeNow() - unix
 	switch {
+	case age < -clockSkew:
+		return tr("in the future")
 	case age < 60:
 		return tr("just now")
 	case age < 3600:

@@ -8,7 +8,7 @@ import (
 // The Terminal page is the dock given a whole page: the same shells, which
 // leaving either one keeps running.
 func TestTerminalPageSharesTheDockShells(t *testing.T) {
-	_, calls := captureAgentTerminalOptions(t)
+	_, calls := captureTerminalOptions(t)
 	h := &harness{}
 	h.app, h.tester, h.updates = realCommandHarness(t)
 	a, tt := h.app, h.tester

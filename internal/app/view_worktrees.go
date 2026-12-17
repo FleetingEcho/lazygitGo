@@ -732,6 +732,10 @@ func (a *app) worktreeRowMenu(m *ui.Menu, at int, services uiServices) {
 	}
 	if !worktree.Missing {
 		m.Separator()
+		m.Item(tr("Edit sparse checkout folders…")).Disabled(a.actionBusy).OnClick(handler(func() {
+			a.selectWorktreeRow(at)
+			a.openWorktreeSparseForm(worktree)
+		}))
 		m.Item(tr("Compare with current worktree")).Disabled(a.actionBusy || worktree.StatusDeferred).OnClick(handler(func() {
 			a.selectWorktreeRow(at)
 			a.compareSelectedWorktree()

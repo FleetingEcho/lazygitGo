@@ -169,6 +169,9 @@ func testControlFullyVisible(tester *ui.Tester, label string) bool {
 // controls, while still reaching both the page and the catalog scroll views.
 func scrollSettingIntoView(t *testing.T, tester *ui.Tester, refresh func(), label string) {
 	t.Helper()
+	// A step that overshoots is halved, so a tall setting is not jumped over
+	// back and forth.
+	step, last := float32(240), float32(0)
 	for range 24 {
 		if testControlFullyVisible(tester, label) {
 			return
@@ -181,10 +184,15 @@ func scrollSettingIntoView(t *testing.T, tester *ui.Tester, refresh func(), labe
 		if dialog, ok := tester.AccessByRole(ui.RoleDialog, tr("Settings")); ok && !dialog.Offscreen && dialog.Bounds.W > 112 {
 			point = ui.Point{X: dialog.Bounds.X + dialog.Bounds.W - 56, Y: dialog.Bounds.Y + dialog.Bounds.H/2}
 		}
-		delta := float32(240)
+		direction := float32(1)
 		if bounds.Y+bounds.H/2 < point.Y {
-			delta = -delta
+			direction = -1
 		}
+		if last != 0 && direction != last {
+			step /= 2
+		}
+		last = direction
+		delta := direction * step
 		tester.Scroll(point, 0, delta)
 		refresh()
 	}
@@ -979,18 +987,6 @@ func (s screenshotSession) ResolveCommit(context.Context, string) (string, error
 	return "0123456789abcdef0123456789abcdef01234567", nil
 }
 
-func (s screenshotSession) CommitRange(context.Context, string, string, int, int) ([]repository.Commit, error) {
-	return nil, nil
-}
-
-func (s screenshotSession) FinalFiles(context.Context, string, repository.DiffOptions) ([]repository.CommitFile, error) {
-	return nil, nil
-}
-
-func (s screenshotSession) FinalFileDiff(context.Context, string, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
-	return repository.Diff{}, nil
-}
-
 func (s screenshotSession) DeleteWorktree(context.Context, string, bool) error { return nil }
 
 func (s screenshotSession) MoveWorktree(context.Context, string, string, bool) error {
@@ -1295,7 +1291,7 @@ func focusedButton(h *harness) (ui.AccessInfo, bool) {
 
 var healthyGit = repository.GitInfo{Installed: true, VersionKnown: true, Version: repository.GitVersionInfo{Major: 2, Minor: 45}}
 
-func captureAgentTerminalOptions(t *testing.T) (<-chan terminal.Options, *atomic.Int32) {
+func captureTerminalOptions(t *testing.T) (<-chan terminal.Options, *atomic.Int32) {
 	t.Helper()
 	original := newTerminal
 	starts := make(chan terminal.Options, terminalSessionLimit+1)
@@ -1322,13 +1318,13 @@ func captureAgentTerminalOptions(t *testing.T) (<-chan terminal.Options, *atomic
 	return starts, &calls
 }
 
-func receiveAgentTerminalOptions(t *testing.T, starts <-chan terminal.Options) terminal.Options {
+func receiveTerminalOptions(t *testing.T, starts <-chan terminal.Options) terminal.Options {
 	t.Helper()
 	select {
 	case options := <-starts:
 		return options
 	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for the agent terminal to start")
+		t.Fatal("timed out waiting for the terminal to start")
 		return terminal.Options{}
 	}
 }

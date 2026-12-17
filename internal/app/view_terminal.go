@@ -14,9 +14,6 @@ import (
 
 // newTerminal is a seam so tests can drive the pane without a real shell.
 var newTerminal = func(options terminal.Options) (*terminal.Terminal, error) {
-	if options.Conn == nil {
-		options.Command, options.Env = terminalProcessCommand(options.Command, options.Env)
-	}
 	return terminal.New(options)
 }
 
@@ -61,11 +58,6 @@ func normalizeTerminalDock(dock string) string {
 // a shell costs one pty and one process, so it is high enough for ordinary use.
 const terminalSessionLimit = 32
 
-// agentTerminalLimit is how many agent test or run commands may hold a
-// terminal at once, so a queued batch never fills the dock or starts every
-// test process together.
-const agentTerminalLimit = 6
-
 // terminalSessionState is one independent shell. Its attempt rejects startup
 // and exit callbacks after Close, including a Close while the shell starts.
 // name is the user's label; shell and directory provide its default identity,
@@ -83,12 +75,6 @@ type terminalSessionState struct {
 	shell     string
 	directory string
 	title     string
-	// Agent launches retain their explicit task/worktree target and command
-	// for this live terminal. They never redirect a user's ordinary shell.
-	agentTaskID string
-	worktree    string
-	command     []string
-	environment []string
 	// pendingInput is typed into the shell once it has started, for a command
 	// line sent from the palette while the terminal was still opening.
 	pendingInput string
@@ -423,9 +409,6 @@ func (a *app) startTerminalAt(index int) {
 	session.loading = true
 	session.err = ""
 	dir := a.snapshot.Root
-	if session.agentTaskID != "" {
-		dir = session.worktree
-	}
 	remote := a.location.IsRemote()
 	var remoteClient remoteWorkspaceClient
 	var remoteErr error
@@ -440,17 +423,13 @@ func (a *app) startTerminalAt(index int) {
 	session.generation = generation
 	ctx, cancel := context.WithCancel(context.Background())
 	session.startCancel = cancel
-	command := append([]string(nil), session.command...)
-	environment := append([]string(nil), session.environment...)
 	open := newTerminal
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
 		options := terminal.Options{
-			Command: command,
-			Dir:     dir,
-			Env:     environment,
-			OnKey:   a.terminalTakesKey,
+			Dir:  dir,
+			OnKey: a.terminalTakesKey,
 			OnSearch: func(status terminal.SearchStatus) {
 				a.updateChanged(func() bool {
 					_, current := a.terminalSessionByID(sessionID)
@@ -503,10 +482,8 @@ func (a *app) startTerminalAt(index int) {
 					visible := a.terminalVisible()
 					// A natural exit is recorded once, with its real exit code, by the
 					// same close path a manual close uses.
-					a.closeTerminalReporting(currentIndex, func(operationID string, generation uint64) {
-						a.agentTerminalExitedAtGeneration(operationID, generation, code)
-					})
-					return visible || a.workspaceTab == sectionAgents
+					a.closeTerminalReporting(currentIndex)
+					return visible
 				})
 			},
 		}
@@ -531,7 +508,7 @@ func (a *app) startTerminalAt(index int) {
 			_ = connection.Close()
 		}
 		a.updateChanged(func() bool {
-			currentIndex, current := a.terminalSessionByID(sessionID)
+			_, current := a.terminalSessionByID(sessionID)
 			if generation != a.generation || current == nil || attempt != current.attempt || current.pane != nil {
 				if pane != nil {
 					_ = pane.Close()
@@ -542,24 +519,13 @@ func (a *app) startTerminalAt(index int) {
 			current.loading = false
 			if err != nil {
 				current.err = safeError(err)
-				if current.agentTaskID != "" {
-					// Agent operations cannot remain Running just because asynchronous
-					// terminal construction failed. Remove the failed session, then
-					// record a failure with no invented process exit code.
-					visible := a.terminalVisible()
-					failure := trf("Terminal startup failed: %s", safeError(err))
-					a.closeTerminalReporting(currentIndex, func(operationID string, generation uint64) {
-						a.agentTerminalFailedAtGeneration(operationID, generation, failure)
-					})
-					return visible || a.workspaceTab == sectionAgents
-				}
 				return a.terminalVisible()
 			}
 			current.pane = pane
 			// Before the first frame draws it, not after in another.
 			current.fixedDark = false
 			a.applyTerminalScheme(current)
-			if !remote && len(current.command) == 0 {
+			if !remote {
 				a.trackTerminalShell(sessionID, attempt, generation, pane)
 			}
 			if current.pendingInput != "" {
@@ -638,31 +604,17 @@ func (a *app) splitTerminal(below bool) {
 // the last Close hides the empty panel, but Hide never terminates a process.
 func (a *app) closeTerminal() { a.closeTerminalAt(a.term.active) }
 
-// closeTerminalAt is a manual or structural close. An agent operation still
-// attached to the shell is finished as failed, since no exit code was seen.
+// closeTerminalAt is a manual or structural close.
 func (a *app) closeTerminalAt(index int) {
-	a.closeTerminalReporting(index, func(operationID string, generation uint64) {
-		a.agentTerminalFailedAtGeneration(operationID, generation, tr("Terminal closed before the process reported an exit code."))
-	})
+	a.closeTerminalReporting(index)
 }
 
-// closeTerminalReporting is the single path that ends a shell. The session
-// gives up its agent operation before anything is torn down, so exactly one
-// outcome is reported for it: the caller's report, run after the shell is
-// gone. Queued work is pumped last, once the released capacity exists.
-func (a *app) closeTerminalReporting(index int, report func(operationID string, generation uint64)) {
+// closeTerminalReporting is the single path that ends a shell: the session is
+// removed before anything else is torn down.
+func (a *app) closeTerminalReporting(index int) {
 	if index < 0 || index >= len(a.term.sessions) {
 		return
 	}
-	session := &a.term.sessions[index]
-	operationID, generation := session.agentTaskID, session.generation
-	session.agentTaskID = ""
-	defer func() {
-		if operationID != "" && report != nil {
-			report(operationID, generation)
-		}
-		a.pumpAgentTestBatch()
-	}()
 	a.removeTerminalSession(index)
 }
 
@@ -732,7 +684,7 @@ func (a *app) requestCloseTerminalThen(index int, then func()) {
 		return
 	}
 	session := &a.term.sessions[index]
-	if session.agentTaskID == "" && !terminalHasRunningProcess(session.pane) {
+	if !terminalHasRunningProcess(session.pane) {
 		a.closeTerminalAt(index)
 		then()
 		return

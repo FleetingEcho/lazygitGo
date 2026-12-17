@@ -92,7 +92,7 @@ func jjWorkspaceFields(action *repository.JJAction) func() {
 			recordedField(ui.TextInput(bind(&action.Name)).Element).Label(tr("Workspace name")).Style(s.Width(s.Fill))
 		})
 		ui.Field(tr("Directory"), func() {
-			input := ui.TextInput(bind(&action.Path)).Placeholder(tr("Empty: beside this repository, named after both"))
+			input := ui.TextInput(bind(&action.Path)).Placeholder(tr("Leave empty to place it beside this repository, named after both"))
 			recordedField(input.Element).Label(tr("Directory")).Style(s.Width(s.Fill))
 		})
 	}

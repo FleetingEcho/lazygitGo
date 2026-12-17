@@ -44,7 +44,7 @@ A private key, token, `.env` or a file over 10 MB is pointed out before you comm
 
 ### Several things at once
 
-**Worktrees** check out branches side by side; **Agent tasks** give each coding agent its own.
+**Worktrees** check out branches side by side.
 
 ### Git and jj
 
@@ -87,7 +87,7 @@ The repository name, branch and state, with the Command Palette, Fetch, Pull, Pu
 Switches between Overview, Editor, Changes, History, Graph, Branches, Stash, Tags, Worktrees, Submodules, Reflog, Compare refs and Pull Request.
 
 - Keys `1`–`9` and `0` jump between them.
-- Choose which pages show in **Settings → Workspace → Workspace sections**. **Agent tasks** is hidden by default.
+- Choose which pages show in **Settings → Workspace → Workspace sections**.
 
 ### Status bar
 
@@ -354,16 +354,6 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 ### SSH workspaces
 
 Add a profile with **Open SSH** on Home: ssh-agent, private key or password. Git, files, search and terminals run on the remote host. A new host key must be confirmed.
-
-## Agent tasks
-
-Give each coding agent its own worktree.
-
-1. Show **Agent tasks** in **Settings → Workspace → Workspace sections**.
-2. `n` creates a task, `r` launches or resumes it, `o` opens its worktree.
-3. Review the changes in the app.
-
-A local CLI and RPC are available for automation.
 
 ## Overview
 

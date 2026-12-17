@@ -1650,7 +1650,7 @@ func (a *app) moveCommitsModal() {
 	a.actionDialog(func() bool { return a.confirm == nil && a.showMoveCommitsForm }, 500, "Move Commits", closeForm, func(_, _ ui.Element) {
 		a.dialogHeader(branchIcon, tr("Move Unpushed Commits"), func() string {
 			if count, known := a.unpushedCommitCount(); known {
-				return trf("%d commit(s) move; %s returns to its fork point.", count, a.snapshot.Branch)
+				return trf("%d commit%s move; %s returns to its fork point.", count, pluralS(count), a.snapshot.Branch)
 			}
 			return tr("The current branch returns to where it forked from its upstream.")
 		}, "Close branch form", closeForm)

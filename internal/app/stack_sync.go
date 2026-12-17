@@ -345,7 +345,7 @@ func stackSyncResultBranchesView(result repository.StackSyncResult) {
 				ui.Text(branch.Driver).Style(s.TextColor(s.Palette.Accent), smallText(1))
 			}
 			if branch.UpdateRefsTODO != "" {
-				stackSyncLine(trf("Driven by actual rebase TODO: %s", branch.UpdateRefsTODO)).Tooltip(branch.UpdateRefsTODO)
+				stackSyncLine(trf("Driven by Git's actual rebase TODO: %s", branch.UpdateRefsTODO)).Tooltip(branch.UpdateRefsTODO)
 			}
 			for _, warning := range branch.Warnings {
 				stackSyncMessageView(warning, false)

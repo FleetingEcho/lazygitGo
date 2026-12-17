@@ -44,7 +44,7 @@ Les clés privées, les jetons, les fichiers `.env` ou les fichiers de plus de 1
 
 ### Plusieurs choses à la fois
 
-Les **arbres de travail** permettent d’extraire plusieurs branches côte à côte ; les **tâches d’agent** en attribuent un à chaque agent de code.
+Les **arbres de travail** permettent d’extraire plusieurs branches côte à côte.
 
 ### Git et jj
 
@@ -87,7 +87,7 @@ Le nom du dépôt, la branche et l’état, avec les boutons de la palette de co
 Elle donne accès à Vue d’ensemble, Éditeur, Modifications, Historique, Graphe, Branches, Stash, Étiquettes, Arbres de travail, Sous-modules, Journal des références, Comparer les références et Pull Request.
 
 - Les touches `1`–`9` et `0` y mènent.
-- Choisissez les pages qui s’affichent dans **Paramètres → Espace de travail → Sections de l’espace de travail**. Les **tâches d’agent** sont masquées par défaut.
+- Choisissez les pages qui s’affichent dans **Paramètres → Espace de travail → Sections de l’espace de travail**.
 
 ### Barre d’état
 
@@ -354,16 +354,6 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 ### Espaces SSH
 
 Ajoutez un profil avec **Se connecter en SSH** sur l’accueil : ssh-agent, clé privée ou mot de passe. Git, fichiers, recherche et terminaux s’exécutent sur l’hôte distant. Une nouvelle clé d’hôte doit être confirmée.
-
-## Tâches d’agent
-
-Un arbre de travail par agent de code.
-
-1. Affichez **Tâches d’agent** dans **Paramètres → Espace de travail → Sections de l’espace de travail**.
-2. `n` crée une tâche, `r` la lance ou la reprend, `o` ouvre son arbre de travail.
-3. Relisez les changements dans l’application.
-
-Une CLI et une RPC locales sont disponibles pour l’automatisation.
 
 ## Vue d’ensemble
 

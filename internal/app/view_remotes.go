@@ -546,10 +546,10 @@ func (a *app) confirmFetchAndCheckoutRemoteBranch(remote repository.Remote, bran
 	}
 	remoteName, branchName := remote.Name, branch.Name
 	a.askConfirm(confirmRequest{
-		title:        "Fetch and Checkout",
+		title:        tr("Fetch and check out"),
 		message:      trf("Fetch %s/%s and check it out?", remoteName, branchName),
-		detail:       "This changes the checked-out branch and working-tree files. Uncommitted changes may be carried across or prevent checkout.",
-		confirmLabel: "Fetch and checkout",
+		detail:       tr("This changes the checked-out branch and working-tree files. Uncommitted changes may be carried across or prevent checkout."),
+		confirmLabel: tr("Fetch and check out"),
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Fetched and checked out %s/%s", remoteName, branchName), "",
 				func(ctx context.Context, session repository.Session) error {

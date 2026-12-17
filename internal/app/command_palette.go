@@ -428,8 +428,6 @@ func commandIconSVG(icon commandKind) *ui.SVG {
 		return continueIcon
 	case commandIconActivity:
 		return historyIcon
-	case commandIconAgent:
-		return appIcon
 	case commandIconCustom:
 		return commandIcon
 	default:

@@ -139,6 +139,12 @@ type appSettings struct {
 	PinnedBranches map[string][]string `json:"pinnedBranches,omitempty"`
 	// RestoreWorkspace remembers the reading position even for a tab opened by hand.
 	RestoreWorkspace bool `json:"restoreWorkspace,omitempty"`
+	// HideUserBanner removes the Git name and email under the workspace
+	// sidebar. It is stored inverted so that the banner shows by default.
+	HideUserBanner bool `json:"hideUserBanner,omitempty"`
+	// HideUserBannerEmail keeps the email out of that banner, as for a
+	// shared screen. It shows by default.
+	HideUserBannerEmail bool `json:"hideUserBannerEmail,omitempty"`
 	// DisableShortcuts switches the window's keyboard shortcuts off. The
 	// header icons keep working, so every action stays reachable.
 	DisableShortcuts bool `json:"disableShortcuts"`

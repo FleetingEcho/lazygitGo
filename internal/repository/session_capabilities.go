@@ -131,14 +131,6 @@ type HistorySession interface {
 	// RestoreCommitFile replaces working-tree content with the commit's
 	// version without changing the index or creating a commit.
 	RestoreCommitFile(context.Context, Commit, CommitFile) error
-	// CommitRange reads base..head, where head is the commit captured when an
-	// agent review started rather than a branch that may have moved since.
-	CommitRange(context.Context, string, string, int, int) ([]Commit, error)
-	// FinalFiles compares base directly with the current index and tracked
-	// worktree, then adds untracked files. FinalFileDiff reads the same final
-	// change for one file without compositing an intermediate HEAD diff.
-	FinalFiles(context.Context, string, DiffOptions) ([]CommitFile, error)
-	FinalFileDiff(context.Context, string, CommitFile, DiffOptions) (Diff, error)
 	// CompareFiles lists the files whose trees differ from the first ref to
 	// the second. CompareDiff reads their whole patch and CompareFileDiff reads
 	// one file without changing the checkout, index, or working tree.
@@ -328,6 +320,8 @@ type WorktreeSession interface {
 	PullWorktree(context.Context, string) error
 	LockWorktree(context.Context, string, string) error
 	UnlockWorktree(context.Context, string) error
+	SparseCheckoutPaths(context.Context, string) ([]string, error)
+	SetSparseCheckout(context.Context, string, []string) error
 	PreviewPruneWorktrees(context.Context, string) ([]string, error)
 	PruneWorktrees(context.Context, string) error
 	RepairWorktrees(context.Context, []string) error

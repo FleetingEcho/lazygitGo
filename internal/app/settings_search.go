@@ -110,6 +110,8 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageBehavior, "Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts"},
 	{settingsPageBehavior, "Read jj repositories with jj", "Changes and file lists"},
 	{settingsPageBehavior, "Resume my workspace", "Reopen each repository on its last page with its filters, selection and scroll position"},
+	{settingsPageBehavior, "Show user banner", "Your Git name and email at the bottom of the workspace sidebar"},
+	{settingsPageBehavior, "Show email in user banner", "Show your Git email under your name in the user banner"},
 	{settingsPageBehavior, "Wrap long diff lines", "Diff reading"},
 	{settingsPageBehavior, "Ignore untracked files", "Changes and file lists"},
 	{settingsPageBehavior, "Fold folders that hold only one folder", "Changes and file lists"},

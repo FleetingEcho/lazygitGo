@@ -1,15 +1,12 @@
 package app
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/agentcli"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo"
 )
@@ -502,14 +499,4 @@ func launchPathFrom(workingDir string, args []string) string {
 		return absolute
 	}
 	return ""
-}
-
-// runAgentCommand handles only the explicit agent subcommand. Dispatching it
-// before daemon, launcher and single-instance setup keeps automation headless
-// and prevents a second lazygitGo window or a forwarded repository-open request.
-func runAgentCommand(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
-	if len(args) == 0 || args[0] != "agent" {
-		return 0, false
-	}
-	return agentcli.Execute(ctx, args[1:], stdin, stdout, stderr), true
 }

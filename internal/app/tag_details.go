@@ -259,11 +259,11 @@ func (a *app) tagRelationText(detail repository.TagDetails) string {
 	case repository.TagRelationSame:
 		return trf("%s points at this tag.", branch)
 	case repository.TagRelationContained:
-		return trf("%s already contains this tag and has %d newer commit(s).", branch, detail.Ahead)
+		return trf("%s already contains this tag and has %d newer commit%s.", branch, detail.Ahead, pluralS(detail.Ahead))
 	case repository.TagRelationFastForward:
-		return trf("%s can fast-forward by %d commit(s) to this tag.", branch, detail.Behind)
+		return trf("%s can fast-forward by %d commit%s to this tag.", branch, detail.Behind, pluralS(detail.Behind))
 	case repository.TagRelationDiverged:
-		return trf("%s and this tag have diverged: %d commit(s) only in the branch, %d only in the tag.", branch, detail.Ahead, detail.Behind)
+		return trf("%s and this tag have diverged: %d commit%s only in the branch, %d only in the tag.", branch, detail.Ahead, pluralS(detail.Ahead), detail.Behind)
 	case repository.TagRelationUnrelated:
 		return trf("%s and this tag have unrelated histories.", branch)
 	default:

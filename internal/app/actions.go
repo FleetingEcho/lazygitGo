@@ -577,6 +577,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.snapshotSeq++
 	a.repositoryDetailsLoading = false
 	a.location = openedLocation(session, snapshot, a.path)
+	a.loadUserIdentity()
 	a.path = a.location.String()
 	if !a.settings.RestoreWorkspace || a.startSectionOnce != 0 || a.overviewCommitTarget.Hash != "" || a.editorOnlyWorkspace() {
 		a.resume = workspaceResume{}
@@ -715,25 +716,6 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	}
 	a.worktreeFilter = ""
 	a.clearWorktreeStatuses()
-	a.resetAgentReview()
-	a.resetAgentOverlap()
-	a.resetAgentIntegration()
-	a.resetAgentUpdates()
-	a.resetAgentBatch()
-	a.agents.loadToken++
-	a.agents.tasks = nil
-	a.agents.loadedRepo = ""
-	a.agents.selectedTaskID = ""
-	a.agents.selectedRow = 0
-	a.agents.activityReveal = ""
-	a.agents.activityNotice = ""
-	a.agents.loading = false
-	a.agents.err = ""
-	a.agents.mutating = nil
-	// Pending terminal outcomes remain quarantined with their originating
-	// generation. Their old mutation callback must still persist them without
-	// admitting the old task into this repository's UI; dropping the entries
-	// here would strand the durable result as Running.
 	a.selectedWorktreeRow, a.selectedWorktree = -1, -1
 	if len(snapshot.Worktrees) > 0 {
 		a.selectedWorktreeRow, a.selectedWorktree = 0, 0
@@ -1197,6 +1179,7 @@ func (a *app) beginRepositoryActionMessage(
 				a.snapshot = snapshot
 				a.snapshotSeq++
 				a.cockpitRepositoryMoved(oldSnapshot)
+				a.loadUserIdentity()
 				checkout := a.refreshCodeAfterCheckout(oldSnapshot, snapshot)
 				a.refreshCleanCodeDocuments()
 				a.refreshCodeBlameAfterRepositoryMutation()

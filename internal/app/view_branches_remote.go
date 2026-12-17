@@ -653,7 +653,7 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 	m.Item(tr("Checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
 	}))
-	m.Item(tr("Fetch and checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Fetch and check out")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmFetchAndCheckoutRemoteBranch(entry.remote, entry.branch)
 	}))
 	m.Item(tr("Fetch to local")).Disabled(a.actionBusy).OnClick(handler(func() {

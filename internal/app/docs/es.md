@@ -44,7 +44,7 @@ La aplicación avisa antes de hacer el commit si detecta una clave privada, un t
 
 ### Varias cosas a la vez
 
-Los **árboles de trabajo** permiten varias ramas a la vez; las **tareas de agente** dan a cada agente el suyo.
+Los **árboles de trabajo** permiten varias ramas a la vez.
 
 ### Git y jj
 
@@ -87,7 +87,7 @@ Nombre, rama y estado, con botones de paleta, Fetch, Pull, Push, actualizar, edi
 Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de trabajo, Submódulos, Reflog, Comparar refs y Pull Request.
 
 - Las teclas `1`–`9` y `0` saltan entre ellas.
-- Elige las visibles en **Configuración → Espacio de trabajo → Secciones del espacio de trabajo**. Las **tareas de agente** están ocultas por defecto.
+- Elige las visibles en **Configuración → Espacio de trabajo → Secciones del espacio de trabajo**.
 
 ### Barra de estado
 
@@ -354,16 +354,6 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 ### Espacios SSH
 
 Añade un perfil con **Conectar por SSH** en Inicio: ssh-agent, clave privada o contraseña. Git, archivos, búsqueda y terminales se ejecutan en el host remoto. Una clave de host nueva debe confirmarse.
-
-## Tareas de agente
-
-Da a cada agente de programación su propio árbol de trabajo.
-
-1. Muestra las **tareas de agente** en **Configuración → Espacio de trabajo → Secciones del espacio de trabajo**.
-2. `n` crea, `r` inicia o reanuda, `o` abre su árbol.
-3. Revisa los cambios en la aplicación.
-
-Hay una CLI y RPC locales para automatizar.
 
 ## Resumen
 

@@ -713,7 +713,7 @@ func (a *app) submitHookJSON() {
 	}
 	normal := hooks.Normalize([]hooks.Hook{h})
 	if len(normal) != 1 {
-		form.err = tr("A hook needs at least one rule, and a stage this version has.")
+		form.err = tr("A hook needs at least one rule at a stage this version has.")
 		return
 	}
 	h = normal[0]

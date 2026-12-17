@@ -803,11 +803,11 @@ func (s *shell) paletteRecentPreview() {
 		ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.NoShrink(true)).Children(func() {
 			ui.Row().Style(st.Align(st.Center), st.Padding(0, 4)).Children(func() {
 				ui.Text(tr("Recent")).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.FontWeight(st.Bold), st.Grow(1))
-				link := compactTextButton(navButtonBase()).Label(tr("Check more")).
+				link := compactTextButton(navButtonBase()).Label(tr("See more")).
 					Style(st.Gap(4), st.Background(st.RGBA(0, 0, 0, 0)), st.TextColor(st.Palette.Accent), smallText(1))
 				link.OnClick(handler(func() { s.togglePaletteHistory(true) }))
 				link.Children(func() {
-					ui.Text(tr("Check more")).Style(st.SingleLine(true))
+					ui.Text(tr("See more")).Style(st.SingleLine(true))
 					ui.Icon(chevronRightIcon).Style(st.FontSize(11))
 				})
 			})

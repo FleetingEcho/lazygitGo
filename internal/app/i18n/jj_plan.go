@@ -70,7 +70,7 @@ func init() {
 		"jj diagnostics":            {"jj 诊断", "jj 診斷", "jj の診断", "Diagnóstico de jj", "Diagnostic jj"},
 		"Workspace name":            {"工作区名称", "工作區名稱", "ワークスペース名", "Nombre del espacio de trabajo", "Nom de l’espace de travail"},
 		"Directory":                 {"目录", "目錄", "ディレクトリ", "Directorio", "Dossier"},
-		"Empty: beside this repository, named after both":                                                                      {"留空：放在本仓库旁边，以两者命名", "留空：放在本倉庫旁邊，以兩者命名", "空欄：このリポジトリの隣に両方の名前で作成", "Vacío: junto a este repositorio, con ambos nombres", "Vide : à côté de ce dépôt, nommé d’après les deux"},
+		"Leave empty to place it beside this repository, named after both":                                                     {"留空：放在本仓库旁边，以两者命名", "留空：放在本倉庫旁邊，以兩者命名", "空欄：このリポジトリの隣に両方の名前で作成", "Vacío: junto a este repositorio, con ambos nombres", "Vide : à côté de ce dépôt, nommé d’après les deux"},
 		"One path on each line. A dot keeps everything. Files outside these paths leave the working copy but stay in history.": {"每行一个路径，一个点表示保留全部。路径之外的文件会从工作副本移除，但仍在历史中。", "每行一個路徑，一個點表示保留全部。路徑之外的檔案會從工作副本移除，但仍在歷史中。", "1 行に 1 パス。ドットはすべてを保持します。対象外のファイルは作業コピーから消えますが、履歴には残ります。", "Una ruta por línea. Un punto conserva todo. Los demás archivos salen de la copia de trabajo, pero siguen en el historial.", "Un chemin par ligne. Un point conserve tout. Les autres fichiers quittent la copie de travail mais restent dans l’historique."},
 		"Paths":                {"路径", "路徑", "パス", "Rutas", "Chemins"},
 		"Version and settings": {"版本和配置", "版本和設定", "バージョンと設定", "Versión y ajustes", "Version et réglages"},

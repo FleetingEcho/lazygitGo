@@ -409,6 +409,7 @@ var japanesePart12 = map[string]string{
 
 	// Time.
 	"just now": "たった今",
+	"in the future": "未来の日時",
 	"%d%s ago": "%d%s前",
 	"min":      "分",
 	"h":        "時間",

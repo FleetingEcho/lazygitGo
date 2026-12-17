@@ -12,8 +12,8 @@ import (
 )
 
 // The Activity Center is the one place that lists what has happened across
-// every open repository: commands, Safety Journal records, Agent task
-// activity, transfers and notices. It only reads the existing activity
+// every open repository: commands, Safety Journal records, transfers and
+// notices. It only reads the existing activity
 // projection; opening a row goes through activityFeed.Open, the same
 // stable-ID navigation the Overview uses.
 
@@ -42,7 +42,7 @@ type activityCenterState struct {
 }
 
 var activityCenterSources = []activitySource{
-	activitySourceCommand, activitySourceJournal, activitySourceAgent, activitySourceTransfer, activitySourceNotice,
+	activitySourceCommand, activitySourceJournal, activitySourceTransfer, activitySourceNotice,
 }
 
 // activityInputs gathers the activity of every open repository tab.
@@ -304,7 +304,7 @@ func (s *shell) activityCenterModal() {
 						if contributorsView() {
 							return tr("Who contributed to the active repository, how much, and what they committed")
 						}
-						return tr("Commands, Safety Journal, Agent tasks, transfers and notices across open repositories")
+						return tr("Commands, Safety Journal, transfers and notices across open repositories")
 					})).Style(muted, smallText(1), st.SingleLine(true))
 				})
 				iconButton("Close Activity Center", "Escape", closeIcon, nil, func() { s.closeActivityCenter(true) })
@@ -475,7 +475,7 @@ func (s *shell) activityFeed() {
 			ui.Column().Style(st.Grow(1), st.Align(st.Center), st.Justify(st.Center), st.Gap(8), st.Padding(24)).Children(func() {
 				ui.Icon(historyIcon).Style(st.FontSize(25), st.TextColor(st.Palette.TextMuted))
 				ui.Text(tr("No activity matches")).Style(st.FontWeight(st.Bold))
-				ui.Text(tr("Activity appears here as you run commands, change history, run Agent tasks and transfer files. Clear a filter to see more.")).
+				ui.Text(tr("Activity appears here as you run commands, change history and transfer files. Clear a filter to see more.")).
 					Style(st.TextColor(st.Palette.TextMuted), st.TextAlign(st.Center), st.MaxWidth(460))
 			})
 			return
