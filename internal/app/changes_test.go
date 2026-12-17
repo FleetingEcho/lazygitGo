@@ -1630,8 +1630,8 @@ func TestAMergeAndAnEmptyStagedSectionFitAboveTheChanges(t *testing.T) {
 	if !ok {
 		t.Fatalf("the staged section has no header: %q", h.texts())
 	}
-	if mergeLast := stagedHeader.Y - changeDividerHeight; mergeLast < body.Y+changeHeaderHeight+2*changeRowHeight {
-		t.Fatalf("the merge rows end at %v, before %v: they are squeezed", mergeLast, body.Y+changeHeaderHeight+2*changeRowHeight)
+	if mergeLast := stagedHeader.Y - changeDividerHeight; mergeLast < body.Y+changeHeaderHeight+2*defaultListRowHeight {
+		t.Fatalf("the merge rows end at %v, before %v: they are squeezed", mergeLast, body.Y+changeHeaderHeight+2*defaultListRowHeight)
 	}
 }
 

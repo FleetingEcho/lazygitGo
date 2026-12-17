@@ -53,8 +53,11 @@ type appSettings struct {
 	DiffFontWeight   int     `json:"diffFontWeight"`
 	DiffLineHeight   float64 `json:"diffLineHeight"`
 	BufferLineHeight float64 `json:"bufferLineHeight"`
-	Spacing          float64 `json:"spacing"`
-	Radius           float64 `json:"radius"`
+	// ListRowHeight is the height of a row in the Changes and Editor file
+	// lists.
+	ListRowHeight float64 `json:"listRowHeight"`
+	Spacing       float64 `json:"spacing"`
+	Radius        float64 `json:"radius"`
 	// DiffSplit opens every diff side by side, DiffWrap wraps long diff
 	// lines instead of scrolling them sideways, and IgnoreUntracked leaves
 	// untracked files out of the Changes list.
@@ -390,6 +393,11 @@ const (
 	defaultBufferFontSize   = 14.0
 	defaultBufferLineHeight = 1.5
 	defaultFontWeight       = 400
+	// A file row holds its actions from the least height, and past the
+	// most a list shows too few files.
+	minListRowHeight     = 24
+	defaultListRowHeight = 26
+	maxListRowHeight     = 40
 )
 
 // defaultSettings starts on the Nord palette, the appearance the app
@@ -409,6 +417,7 @@ func defaultSettings() appSettings {
 		DiffFontWeight:              defaultFontWeight,
 		DiffLineHeight:              defaultBufferLineHeight,
 		BufferLineHeight:            defaultBufferLineHeight,
+		ListRowHeight:               defaultListRowHeight,
 		Spacing:                     float64(base.Spacing),
 		Radius:                      float64(base.Radius),
 		DiffWrap:                    true,
@@ -492,6 +501,9 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	if s.BufferLineHeight < 1 || s.BufferLineHeight > 2.5 {
 		s.BufferLineHeight = defaultBufferLineHeight
+	}
+	if s.ListRowHeight < minListRowHeight || s.ListRowHeight > maxListRowHeight {
+		s.ListRowHeight = defaultListRowHeight
 	}
 	s.BufferFontWeight = normalizeFontWeight(s.BufferFontWeight, defaultFontWeight)
 	s.DiffFontWeight = normalizeFontWeight(s.DiffFontWeight, s.BufferFontWeight)
@@ -1409,6 +1421,16 @@ var themeCache = map[string]*ui.Theme{}
 // themeSignature keys the theme cache by the metrics and colors a frame may
 // differ on. The buffer font is deliberately absent: it does not reach the
 // window theme.
+// listRowHeight is the height of a file row: the one chosen, or what the
+// interface's text needs when that is more.
+func (a *app) listRowHeight() float32 {
+	height := a.settings.ListRowHeight
+	if height == 0 {
+		height = defaultListRowHeight
+	}
+	return float32(max(height, math.Ceil(a.settings.FontSize*1.5)+2))
+}
+
 func themeSignature(s appSettings) string {
 	custom := ""
 	if i := customThemeIndex(s.CustomThemes, s.Theme); i >= 0 {

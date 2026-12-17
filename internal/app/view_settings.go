@@ -786,6 +786,7 @@ func (a *app) typographySettings() {
 				})
 				typographyGroup("Layout", "Button and panel rounding", func() {
 					number("Corner radius", "Button and panel rounding", &a.settings.Radius, 0, 20, 1)
+					number("List row height", "Height of each row in the Changes and Editor file lists", &a.settings.ListRowHeight, minListRowHeight, maxListRowHeight, 1)
 				})
 			})
 		}, func() {

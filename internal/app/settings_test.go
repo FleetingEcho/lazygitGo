@@ -272,6 +272,7 @@ func TestBufferFontUpdatesCodeViewsWithoutChangingTheInterface(t *testing.T) {
 	a.settings.DiffFont = "Buffer Mono"
 	a.settings.DiffLineHeight = 1.8
 	a.settings.BufferLineHeight = 1.8
+	a.settings.ListRowHeight = 32
 	a.diffState = &editor.DiffState{}
 	a.fileEditState = &editor.State{}
 	a.conflictView = &editor.State{}
@@ -324,6 +325,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		DiffFontWeight:              300,
 		DiffLineHeight:              1.4,
 		BufferLineHeight:            1.8,
+		ListRowHeight:               32,
 		Spacing:                     5,
 		Radius:                      3,
 		DiffSplit:                   true,

@@ -97,6 +97,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTypography, "Diff font weight", "Thickness of the text, 400 is regular"},
 	{settingsPageTypography, "Diff line spacing", "Line height as a multiple of font size"},
 	{settingsPageTypography, "Corner radius", "Button and panel rounding"},
+	{settingsPageTypography, "List row height", "Height of each row in the Changes and Editor file lists"},
 
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},
 	{settingsPageBehavior, "Show diffs side by side", "Diff reading"},

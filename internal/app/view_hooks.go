@@ -531,6 +531,16 @@ func (a *app) hookReset() {
 // hookPanel is the dialog the Hooks page opens for what it adds, edits or
 // asks: Escape or a press outside closes it, and only it.
 func (a *app) hookPanel(build func()) {
+	a.hookPanelSized(s.Attr{}, func() {
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(0, 6, 0, 0)).Children(build)
+		})
+	})
+}
+
+// hookPanelSized is hookPanel with a size of its own, whose content lays
+// itself out: what stays in place and what scrolls.
+func (a *app) hookPanelSized(size s.Attr, content func()) {
 	{
 		back := modalBackdrop()
 		modalEnter(back)
@@ -540,12 +550,10 @@ func (a *app) hookPanel(build func()) {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Hooks"))
 			panel.Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }), size)
 			panel.OnPressOutside(handler(a.closeHookForm))
 			panel.Children(func() {
-				ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(0, 6, 0, 0)).Children(build)
-				})
+				content()
 				// Last, so the first focus is the dialog's own, not its corner.
 				iconButton("Close", "Escape", closeIcon, nil, a.closeHookForm).
 					Style(s.Position(s.Absolute), s.Top(14), s.Right(14))
@@ -554,8 +562,11 @@ func (a *app) hookPanel(build func()) {
 	}
 }
 
+// hookGalleryHeight keeps the preset dialog one size on every tab.
+const hookGalleryHeight = 600
+
 func (a *app) hookGallery() {
-	a.hookPanel(func() {
+	a.hookPanelSized(s.Height(hookGalleryHeight), func() {
 		ui.Text(tr("Add a hook")).Style(s.FontWeight(s.Bold), s.Padding(0, 34, 0, 0))
 		recordedInput(ui.Tabs(bindFunc(func() int {
 			trackUI()
@@ -570,9 +581,10 @@ func (a *app) hookGallery() {
 			if event == "" {
 				event = hooks.EventPrePush
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+			// A scroll area of its own for each tab, so a tab starts at its top.
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(12), s.Padding(0, 10, 0, 0)).Children(func() {
 				row := func(name, hint string, add func()) {
-					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(8, 10),
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(8, 10), s.NoShrink(true),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
 						ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 							ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
@@ -879,27 +891,18 @@ func (a *app) hookRows() {
 					revealSetting(recordedInput(ui.Switch(enabled, "")).Label(trf("Turn on %s", tr(h.Name))).Tooltip(tr("Turn this hook on or off")), tr(h.Name))
 					ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 						ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
-							ui.Text(tr(h.Name)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+							ui.Text(tr(h.Name)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0)).TooltipTruncated()
 							hookChip(hookSeverityName(h.Severity), hookSeverityColor(h.Severity))
-							for _, event := range h.Stages() {
-								color := s.Palette.Accent
-								switch event {
-								case hooks.EventPreCommit:
-									color = s.Palette.Success
-								case hooks.EventPreDeleteBranch:
-									color = s.Palette.Warning
-								}
-								hookChip(string(event), color)
-							}
+							hookStagesChip(h.Stages())
 							a.hookGitChip(h)
 						})
-						ui.Text(hookScopeText(h)).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(hookScopeText(h))
+						ui.Text(hookScopeText(h)).Style(muted, smallText(1), s.SingleLine(true)).TooltipTruncated()
 					})
 				})
-				// The actions appear under the pointer. Their room is always kept, so
-				// the row does not change size as the pointer crosses it.
-				ui.Row().Style(s.Width(6*26+5*2), s.NoShrink(true), s.Gap(2), s.Justify(s.End)).Children(func() {
-					ui.Show(hovered.Get, func() {
+				// The actions appear under the pointer, and take no room until
+				// then, so that the hook's text has the whole row.
+				ui.Show(hovered.Get, func() {
+					ui.Row().Style(s.NoShrink(true), s.Gap(2)).Children(func() {
 						flatIconButton("Install in Git", "Run this hook in this repository's Git hooks too, so the command line and agents are checked", gitInitIcon, 14, 5,
 							func() bool { return !a.gitCanInstall(h) }, func() { a.confirmInstallHookInGit(h) })
 						flatIconButton("Remove from Git", "Take this hook out of this repository's Git hooks. It keeps working in lazygitGo.", abortIcon, 14, 5,
@@ -929,6 +932,36 @@ func hookSeverityColor(severity hooks.Severity) s.Color {
 func hookChip(text string, color s.Color) {
 	ui.Text(text).Style(smallText(2), s.TextColor(color), s.SingleLine(true), s.Padding(0, 7), s.Radius(999),
 		s.Background(color.Alpha(0.14)), s.NoShrink(true))
+}
+
+// hookStagesChip says when a hook runs. Several stages take one chip, which
+// lists them in a menu.
+func hookStagesChip(stages []hooks.Event) {
+	color := func(event hooks.Event) s.Color {
+		switch event {
+		case hooks.EventPreCommit:
+			return s.Palette.Success
+		case hooks.EventPreDeleteBranch:
+			return s.Palette.Warning
+		}
+		return s.Palette.Accent
+	}
+	if len(stages) == 1 {
+		hookChip(string(stages[0]), color(stages[0]))
+		return
+	}
+	button := navButtonBase().Label(trf("%d steps", len(stages))).Tooltip(tr("Show the steps this hook runs at"))
+	button.Style(s.Gap(3), s.Align(s.Center), s.Padding(0, 7), s.Radius(999), s.NoShrink(true),
+		s.TextColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.14)), s.Hover(s.Background(s.Palette.Accent.Alpha(0.26))))
+	button.Children(func() {
+		ui.Text(trf("%d steps", len(stages))).Style(smallText(2), s.SingleLine(true))
+		ui.Icon(chevronDownIcon).Style(s.FontSize(10))
+	})
+	button.PopoverMenuButton(func(m *ui.Menu) {
+		for _, event := range stages {
+			m.Item(string(event))
+		}
+	})
 }
 
 // hookScopeText says what a hook does and where it runs.

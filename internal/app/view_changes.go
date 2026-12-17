@@ -664,10 +664,10 @@ func (a *app) changeSectionsBody(sections changeSections) {
 			return fit{size.Get().Height, len(a.mergeRows), len(a.stagedRows), len(a.changesRows)}
 		}), func(now, _ fit) {
 			theme := ui.Untrack(window.Theme)
-			limit, known := changeTopLimit(theme, now.height, now.changes)
+			limit, known := changeTopLimit(theme, now.height, now.changes, a.listRowHeight())
 			next := a.changesTopHeight
 			if a.changesTopAuto {
-				next = changeTopHeight(theme, a.changeSectionsOf(a.changeRows), a.mergeExpanded, a.stagedExpanded)
+				next = changeTopHeight(theme, a.changeSectionsOf(a.changeRows), a.mergeExpanded, a.stagedExpanded, a.listRowHeight())
 			}
 			if known {
 				next = min(next, limit)
@@ -693,7 +693,7 @@ func (a *app) mergeSectionSplit(sections changeSections, available func() float3
 	// The staged section keeps its header and, while it is open, its first
 	// row or the line shown in place of files: the line stops above them
 	// whether it sits at its automatic height or where the user dragged it.
-	stagedMin := changeSectionHeight(ui.Untrack(window.Theme), min(len(sections.staged), 1), 1, a.stagedExpanded)
+	stagedMin := changeSectionHeight(ui.Untrack(window.Theme), min(len(sections.staged), 1), 1, a.stagedExpanded, a.listRowHeight())
 	var applied float32
 	type room struct {
 		available, height float32
@@ -705,7 +705,7 @@ func (a *app) mergeSectionSplit(sections changeSections, available func() float3
 		}
 		next := now.height
 		if a.mergeAuto {
-			next = changeSectionHeight(ui.Untrack(window.Theme), now.conflicts, maxRows, a.mergeExpanded)
+			next = changeSectionHeight(ui.Untrack(window.Theme), now.conflicts, maxRows, a.mergeExpanded, a.listRowHeight())
 		}
 		if now.available > 0 {
 			next = min(next, max(changeHeaderHeight, now.available-changeDividerHeight-stagedMin))
@@ -743,11 +743,6 @@ func (a *app) changesSectionView(fill bool) {
 	a.changeSectionView("Changes", nil, &a.fileList, a.changesExpanded, changeSectionChanges, fill)
 }
 
-// changeRowHeight is the room a file row is given in a section that does not
-// fill its pane. It is the list's measured rows rounded up, so a section
-// sized by its rows does not clip the last one.
-const changeRowHeight float32 = 30
-
 // changeHeaderHeight is the room a section header takes: its title, badge and
 // actions, with the padding around them.
 const changeHeaderHeight float32 = 34
@@ -780,23 +775,23 @@ const changeDividerHeight float32 = 1
 // files when it has some. The sections above it stop growing there, so the
 // changes always have a list of their own to scroll rather than being
 // squeezed out by a long merge or staged list.
-func changeChangesMinHeight(theme *ui.Theme, files int) float32 {
+func changeChangesMinHeight(theme *ui.Theme, files int, row float32) float32 {
 	if files == 0 {
 		// The empty line is a text with padding around it; the text's height
 		// follows the theme's font size.
 		return changeHeaderHeight + changeSectionGap + theme.Rem(1.4) + 8
 	}
-	return changeHeaderHeight + 2*changeRowHeight + changeRowGap + 6
+	return changeHeaderHeight + 2*row + changeRowGap + 6
 }
 
 // changeTopLimit is the tallest the merge and staged sections may be above
 // the changes in a panel of the given height, and whether the height is known
 // yet: the first frame has no panel to measure.
-func changeTopLimit(theme *ui.Theme, panel float32, changes int) (float32, bool) {
+func changeTopLimit(theme *ui.Theme, panel float32, changes int, row float32) (float32, bool) {
 	if panel <= 0 {
 		return 0, false
 	}
-	limit := panel - changeChangesMinHeight(theme, changes) - changeDividerHeight
+	limit := panel - changeChangesMinHeight(theme, changes, row) - changeDividerHeight
 	if limit < 0 {
 		limit = 0
 	}
@@ -806,7 +801,7 @@ func changeTopLimit(theme *ui.Theme, panel float32, changes int) (float32, bool)
 // changeSectionHeight is the room one section above the changes asks for: its
 // header, the gap under it, and its files up to capRows of them, or the line
 // it shows in place of files when it has none and is open.
-func changeSectionHeight(theme *ui.Theme, files, capRows int, open bool) float32 {
+func changeSectionHeight(theme *ui.Theme, files, capRows int, open bool, row float32) float32 {
 	if !open {
 		return changeHeaderHeight
 	}
@@ -817,7 +812,7 @@ func changeSectionHeight(theme *ui.Theme, files, capRows int, open bool) float32
 		return height + theme.Rem(1.4) + 8
 	}
 	shown := float32(min(files, capRows))
-	return height + shown*changeRowHeight + max(shown-1, 0)*changeRowGap
+	return height + shown*row + max(shown-1, 0)*changeRowGap
 }
 
 // changeTopHeight is the room the merge and staged sections take when the
@@ -825,7 +820,7 @@ func changeSectionHeight(theme *ui.Theme, files, capRows int, open bool) float32
 // files, capped as the sections showed before they could be resized. The
 // heights add up to whole rows, so no section is sized to less than the rows
 // it draws.
-func changeTopHeight(theme *ui.Theme, sections changeSections, mergeOpen, stagedOpen bool) float32 {
+func changeTopHeight(theme *ui.Theme, sections changeSections, mergeOpen, stagedOpen bool, row float32) float32 {
 	// With no change left to share the panel, the staged files take the room
 	// the (empty) changes section would only fill with a placeholder; the
 	// caller's limit still keeps the changes header in view.
@@ -833,9 +828,9 @@ func changeTopHeight(theme *ui.Theme, sections changeSections, mergeOpen, staged
 	if len(sections.changes) == 0 {
 		stagedCap = len(sections.staged)
 	}
-	height := changeSectionHeight(theme, len(sections.staged), stagedCap, stagedOpen)
+	height := changeSectionHeight(theme, len(sections.staged), stagedCap, stagedOpen, row)
 	if len(sections.merge) > 0 {
-		height += changeDividerHeight + changeSectionHeight(theme, len(sections.merge), 3, mergeOpen)
+		height += changeDividerHeight + changeSectionHeight(theme, len(sections.merge), 3, mergeOpen, row)
 	}
 	return height
 }
@@ -895,7 +890,8 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 					}
 					return a.changeGuides(section, rows)
 				})
-			}).RowHeight(changeRowHeight)
+			}).RowHeight(a.listRowHeight())
+			ui.Watch(live(a.listRowHeight), func(height, _ float32) { list.RowHeight(height) })
 			list.Style(restyled(func(*ui.Theme) s.Attr {
 				return s.Of(s.Gap(changeRowGap))
 			}))
@@ -909,7 +905,7 @@ func (a *app) changeSectionView(title string, icon *ui.SVG, state *listState, ex
 				list.Style(s.Dynamic(func() s.Attr {
 					trackUI()
 					shown := float32(min(len(items()), limit))
-					return s.Height(shown*changeRowHeight + max(shown-1, 0)*changeRowGap)
+					return s.Height(shown*a.listRowHeight() + max(shown-1, 0)*changeRowGap)
 				}))
 			}
 		}, func() {
@@ -1300,6 +1296,11 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				choose()
 				a.resetFileDiff()
 			})
+			// As low as the file rows, which the list gives one height.
+			directory.Style(s.Dynamic(func() s.Attr {
+				trackUI()
+				return s.Height(a.listRowHeight())
+			}), s.Padding(0, 8, 0, float32(8+treeIndentStep*item.depth)))
 			guides.decorateSpaced(directory, item, row, func() float32 { return changeRowGap })
 			directory.ObserveInput(a.rightClickChooses(handler(func() {
 				choose()
@@ -1315,9 +1316,12 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 	}
 	file := change.file
 	window := ui.Current()
-	element := ui.Row().Label(file.Path).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.MinHeight(changeRowHeight),
+	element := ui.Row().Label(file.Path).Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Dynamic(func() s.Attr {
+		trackUI()
+		return s.MinHeight(a.listRowHeight())
+	}),
 		themed(func(theme *ui.Theme) s.Attr {
-			return s.Padding(3, 8+scrollbarGutter(theme), 3, float32(8+16*change.depth))
+			return s.Padding(1, 8+scrollbarGutter(theme), 1, float32(8+16*change.depth))
 		}))
 	guides.decorateSpaced(element, item, row, func() float32 { return changeRowGap })
 	tintChecked(row, func() bool {

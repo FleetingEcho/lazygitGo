@@ -250,6 +250,28 @@ func (a *app) codeTreeItems(theme *ui.Theme) []codeTreeItem {
 	return items
 }
 
+// codeRemoteRowHeight is the least height of a remote workspace's rows,
+// which hold the buttons of a transfer.
+const codeRemoteRowHeight float32 = 32
+
+// codeRowHeight is the height of a row of the explorer.
+func (a *app) codeRowHeight() float32 {
+	height := a.listRowHeight()
+	if a.remoteTransfersAvailable() {
+		height = max(height, codeRemoteRowHeight)
+	}
+	return height
+}
+
+// codeRowStyle gives an explorer row the chosen height, its content
+// starting indent from the left.
+func (a *app) codeRowStyle(indent float32) s.Attr {
+	return s.Of(s.Padding(1, 8, 1, indent), s.Dynamic(func() s.Attr {
+		trackUI()
+		return s.MinHeight(a.codeRowHeight())
+	}))
+}
+
 func (a *app) codeFileTree(filtered bool) {
 	services := currentServices()
 	a.code.list.Selected = &a.code.selectedRow
@@ -279,12 +301,10 @@ func (a *app) codeFileTree(filtered bool) {
 					// once, on the change that follows.
 					a.code.treeDirty = true
 				})
+				directory.Style(a.codeRowStyle(float32(8 + treeIndentStep*item.depth)))
 				dragging := false
 				guides.decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop).
 					OnDragging(safeEvent(func(on bool) { dragging = on; directory.Repaint() }))
-				if a.remoteTransfersAvailable() {
-					directory.Style(s.MinHeight(38))
-				}
 				directory.ObserveInput(a.rightClickChooses(choose)).PopoverMenu(menu)
 				directory.Children(func() { a.remoteTransferExplorerHover(directory, item) })
 				a.codeMoveDrop(directory, func() string { return item.path })
@@ -292,7 +312,7 @@ func (a *app) codeFileTree(filtered bool) {
 				return
 			}
 			button := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center),
-				s.Padding(6, 8, 6, float32(8+16*item.depth))).
+				a.codeRowStyle(float32(8+16*item.depth))).
 				Label(tr("Open") + " " + item.path)
 			button.Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop)
 			observe := a.rightClickChooses(choose)
@@ -310,9 +330,6 @@ func (a *app) codeFileTree(filtered bool) {
 				choose()
 				a.openCodeFile(item.path, 0)
 			}))
-			if a.remoteTransfersAvailable() {
-				button.Style(s.MinHeight(38))
-			}
 			dragging := false
 			button.OnDragging(safeEvent(func(on bool) { dragging = on; button.Repaint() }))
 			// Dropped on a file, an entry joins that file's folder.
@@ -387,7 +404,7 @@ func (a *app) codeRepositoryRootRow() {
 	// The root row is laid out like a directory row (arrow, icon, name at the
 	// same left edge) so the tree reads as one column, and it folds the lot.
 	services := currentServices()
-	root := navButtonBase().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.Padding(6, 8),
+	root := navButtonBase().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), a.codeRowStyle(8),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	root.Label(live(func() string {
 		action := "Collapse directory"
