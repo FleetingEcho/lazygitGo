@@ -5,7 +5,7 @@
 <h1 align="center">lazygitGo</h1>
 
 <p align="center">
-  <strong>A lightning-fast, feature-rich native client for Git and Jujutsu: opens the Linux kernel (1.5 million commits) in 29 ms and holds just 38 MB doing so.</strong>
+  <strong>A lightning-fast, feature-rich native client for Git and Jujutsu.</strong>
 </p>
 
 <p align="center">
