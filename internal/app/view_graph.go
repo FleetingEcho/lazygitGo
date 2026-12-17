@@ -5,6 +5,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"slices"
+	"time"
 )
 
 // graphView is the Graph section: every branch's history drawn as lanes,
@@ -229,7 +230,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		}
 		return rowLanes{&empty, count}
 	}))
-	pad := float32(5)
+	pad := float32(6)
 	if compact {
 		pad = 3
 	}
@@ -265,7 +266,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	})
 	ui.Watch(lanes.Get, func(_, _ rowLanes) { element.Repaint() })
 	ui.Watch(row.Selected, func(_, _ bool) { element.Repaint() })
-	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
+	secondary := commitMetaStyle(row)
 	element.Children(func() {
 		// A box as wide as this row's own lanes: sizing it from the busiest row
 		// would leave a single-lane commit's text marooned far right.
@@ -395,9 +396,10 @@ func (a *app) commitModeButton() {
 	graph := func() bool { return a.workspaceTab == sectionGraph }
 	segment := func(icon *ui.SVG, name, label string, lit func() bool, tip string) {
 		button := navButton("").Label(tr(label)).Checked(liveBool(lit)).Tooltip(tip)
-		button.Style(s.Padding(3, 8), s.Gap(6), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
+		button.Style(s.Padding(0), restyled(func(t *ui.Theme) s.Attr {
 			if lit() {
-				return s.Of(s.Background(t.Accent), s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
+				// The pill inside is the lit half's fill.
+				return s.Of(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Hover(s.Background(s.Transparent)))
 			}
 			return s.Of(s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
 		}))
@@ -409,9 +411,18 @@ func (a *app) commitModeButton() {
 		// The open half names itself; the other is its icon alone, so the pair
 		// stays as narrow as a title and a button were.
 		button.Children(func() {
-			ui.Icon(icon).Style(s.FontSize(14))
-			ui.Show(liveBool(lit), func() {
-				ui.Text(tr(name)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			// Clipped, not squeezed: in flight the pill is narrower than its
+			// name for a moment.
+			body := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(3, 8), s.Overflow(s.Clip),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+			if lit() {
+				commitModePill(body)
+			}
+			body.Children(func() {
+				ui.Icon(icon).Style(s.FontSize(14))
+				ui.Show(liveBool(lit), func() {
+					ui.Text(tr(name)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+				})
 			})
 		})
 	}
@@ -419,8 +430,27 @@ func (a *app) commitModeButton() {
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
 		segment(graphIcon, "Graph", "Show graph", graph, tr("Show the commit graph with branch lanes"))
-		segment(historyIcon, "Commits", "Show commits", func() bool { return !graph() }, tr("Show the plain commit list"))
+		segment(commitNodeIcon, "Commits", "Show commits", func() bool { return !graph() }, tr("Show the plain commit list"))
 	})
+}
+
+// commitModeGlide is the spring the switch's pill travels on: quick, with a
+// slight overshoot.
+var commitModeGlide = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.25}}
+
+// commitModePill fills the open half of the mode switch. History and Graph each
+// draw the switch anew, so the pill is matched between the two: it flies from
+// where the other page had it, over their cross-fade, stretching to its new
+// size. A desktop that asks for less motion gets no flight.
+func commitModePill(pill ui.Element) {
+	pill.Style(themed(func(t *ui.Theme) s.Attr {
+		return s.Of(s.Background(t.Accent), s.TextColor(t.AccentText))
+	}))
+	if modalMotionEnabled && !modalsRebuilding {
+		pill.Style(ui.Animate(&ui.Transition{
+			Animation: commitModeGlide, Match: "commit-mode-pill", Fly: true, Position: true, Size: true,
+		}))
+	}
 }
 
 // toggleCommitMode moves between History and Graph, keeping the chosen commit,

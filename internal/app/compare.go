@@ -967,7 +967,7 @@ func (a *app) startCompareDiff(key, from, to string, file repository.CommitFile)
 							left, right = baseLines, theirsLines
 						}
 						hunks := len(sides.regions)
-						state := &editor.DiffState{ContextLines: 3, Inline: editor.DiffInlineWordAlt, NoCaretFind: true,
+						state := &editor.DiffState{BracketColors: true, ContextLines: 3, Inline: editor.DiffInlineWordAlt, NoCaretFind: true,
 							Indicators: editor.DiffClassic, Layout: layout, Wrap: wrap,
 							Old: editor.NewBuffer(ours), New: editor.NewBuffer(theirs), Connectors: diffConnectors.Load()}
 						for _, r := range left {

@@ -339,7 +339,7 @@ func (a *app) requestLanguagePeekDefinition(document *codeDocument) {
 					}
 					buffer := editor.NewBuffer(string(content))
 					buffer.SetLanguage(editor.LanguageFor(filename))
-					state := &editor.State{Buffer: buffer, ReadOnly: true, SoftWrap: true, LineNumbers: editor.LineNumbersOn, Label: filename}
+					state := &editor.State{BracketColors: true, Buffer: buffer, ReadOnly: true, SoftWrap: true, LineNumbers: editor.LineNumbersOn, Label: filename}
 					state.ScrollTo(position.Line)
 					a.code.languagePeekState = state
 					return true
