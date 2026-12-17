@@ -589,11 +589,9 @@ func (a *app) cockpitInput() cockpitInput {
 		Snapshot: a.snapshot, DetailsLoading: a.repositoryDetailsLoading,
 		Crash: a.crash, ActionError: a.actionError, CommandFailure: a.actionError,
 		Reviewed: reviewed, ReviewTotal: reviewTotal, ReviewLoading: a.review.loading,
-		Agents: agentTaskClones(a.agents.tasks), AgentsLoading: a.agents.loading,
-		AgentsError: a.agents.err, Remote: a.location.IsRemote(),
+		Remote: a.location.IsRemote(),
 		Indexing: a.code.filesLoading || a.code.searchRunning,
 	}
-	input.AgentsLoaded = a.agents.loadedRepo != "" && a.agents.loadedRepo == a.agentRepositoryID()
 	input.DirtyEditors = len(a.dirtyCodePaths())
 	if a.fileEditState != nil && a.fileEditState.Buffer != nil && a.fileEditState.Buffer.Modified() {
 		input.DirtyEditors++
@@ -662,8 +660,6 @@ func cockpitCommandIcon(id commandID) *ui.SVG {
 		return continueIcon
 	case commandOpenRecovery:
 		return historyIcon
-	case commandOpenAgents:
-		return appIcon
 	case commandOpenChanges, commandOpenCockpit:
 		return folderIcon
 	default:

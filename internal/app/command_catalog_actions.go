@@ -3,7 +3,6 @@ package app
 import (
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/egoist/mygo/style"
 )
 
@@ -209,50 +208,6 @@ func conflictActionControlsForCatalog(a *app) []commandSpec {
 	return specs
 }
 
-func agentActionControlsForCatalog(a *app) []commandSpec {
-	allowed := func(candidate *app) bool { return candidate != nil && candidate.workspaceTab == sectionAgents }
-	test := func(candidate *app) actionControl {
-		if candidate == nil {
-			return actionControl{label: "Run tests"}
-		}
-		task, ok := candidate.selectedAgentTask()
-		if !ok {
-			return actionControl{label: "Run tests", disabled: true, disabledReason: "Select an Agent task with a test command."}
-		}
-		busy := candidate.agents.mutating[task.ID] || candidate.actionBusy
-		testRunning := task.LastTest != nil && task.LastTest.Status == agentwork.TestStatusRunning
-		reason := ""
-		if busy {
-			reason = "Wait for the current Agent operation to finish."
-		} else if testRunning {
-			reason = "Tests are already running for this task."
-		} else if task.Profile.TestCommand == "" {
-			reason = "This task has no test command configured."
-		}
-		return actionControl{label: "Run tests", description: "Run the selected task's profile tests", disabled: reason != "", disabledReason: reason, run: func() { candidate.runAgentTests(task.ID) }}
-	}
-	review := func(candidate *app) actionControl {
-		if candidate == nil {
-			return actionControl{label: "Review changes"}
-		}
-		task, ok := candidate.selectedAgentTask()
-		if !ok {
-			return actionControl{label: "Review changes", disabled: true, disabledReason: "Select an Agent task first."}
-		}
-		reason := ""
-		if candidate.actionBusy {
-			reason = "Wait for the current repository action to finish."
-		} else if task.Status == agentwork.StatusArchived {
-			reason = "Archived tasks cannot be reviewed."
-		}
-		return actionControl{label: "Review changes", description: "Review the fixed-Base final result", disabled: reason != "", disabledReason: reason, run: func() { candidate.openAgentReview(task) }}
-	}
-	return []commandSpec{
-		actionCommandSpec("agents/run-selected-tests", commandGroupAgents, test, allowed, a),
-		actionCommandSpec("agents/review-selected-result", commandGroupAgents, review, allowed, a),
-	}
-}
-
 func workflowActionSpecs(ctx commandContext) []commandSpec {
 	if ctx.App == nil || ctx.App.state != stateReady || ctx.App.editorOnlyWorkspace() {
 		return nil
@@ -260,7 +215,7 @@ func workflowActionSpecs(ctx commandContext) []commandSpec {
 	var specs []commandSpec
 	specs = append(specs, hunkActionControlsForCatalog(ctx.App)...)
 	specs = append(specs, conflictActionControlsForCatalog(ctx.App)...)
-	specs = append(specs, agentActionControlsForCatalog(ctx.App)...)
+
 	return specs
 }
 

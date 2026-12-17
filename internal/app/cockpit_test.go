@@ -11,7 +11,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -52,7 +51,7 @@ func TestCockpitSummaryCleanRepository(t *testing.T) {
 	if !summary.Repository.Clean || len(summary.Attention) != 1 || summary.Attention[0].ID != "clean" {
 		t.Fatalf("clean summary is wrong: %+v", summary)
 	}
-	if summary.Operation != nil || summary.Agents.Loaded {
+	if summary.Operation != nil {
 		t.Fatalf("zero state was misreported as loaded: %+v", summary)
 	}
 }
@@ -102,28 +101,12 @@ func TestCockpitSummaryOperationAndFailurePriority(t *testing.T) {
 	}
 }
 
-func TestCockpitSummaryAgentStatesAndLatestFiveActivity(t *testing.T) {
+func TestCockpitSummaryLatestFiveActivity(t *testing.T) {
 	activities := make([]activityItem, 8)
 	for index := range activities {
 		activities[index] = activityItem{ID: activityID{Source: activitySourceCommand, Repo: "repo", Value: fmt.Sprint(index)}, Title: fmt.Sprint(index)}
 	}
-	summary := buildCockpitSummary(cockpitInput{
-		AgentsLoaded: true,
-		Agents: []agentwork.Task{
-			{ID: "input", Status: agentwork.StatusNeedsInput},
-			{ID: "tests", Status: agentwork.StatusTesting, LastTest: &agentwork.TestResult{Status: agentwork.TestStatusFailed}},
-			{ID: "ready", Status: agentwork.StatusReadyForReview},
-			{ID: "blocked", Status: agentwork.StatusBlocked},
-			{ID: "running", Status: agentwork.StatusRunning},
-		},
-		Recent: activities,
-	})
-	if summary.Agents.NeedsInput != 1 || summary.Agents.Testing != 1 || summary.Agents.ReadyReview != 1 || summary.Agents.Blocked != 1 || summary.Agents.Running != 1 || summary.Agents.FailedTests != 1 {
-		t.Fatalf("agent summary counts are wrong: %+v", summary.Agents)
-	}
-	if summary.Attention[0].ID != "agent-input" {
-		t.Fatalf("needs-input did not outrank the other agent states: %+v", summary.Attention)
-	}
+	summary := buildCockpitSummary(cockpitInput{Recent: activities})
 	if len(summary.Recent) != 8 {
 		t.Fatal("pure summary unexpectedly filtered its supplied recent copy")
 	}
@@ -139,10 +122,10 @@ func TestCockpitSummaryAgentStatesAndLatestFiveActivity(t *testing.T) {
 
 func TestCockpitSummaryLoadingIsNotEmpty(t *testing.T) {
 	summary := buildCockpitSummary(cockpitInput{
-		DetailsLoading: true, AgentsLoading: true,
-		Snapshot: repository.Snapshot{Root: "/work/loading"},
+		DetailsLoading: true,
+		Snapshot:       repository.Snapshot{Root: "/work/loading"},
 	})
-	if !summary.Repository.DetailsLoading || !summary.Agents.Loading {
+	if !summary.Repository.DetailsLoading {
 		t.Fatalf("loading flags were lost: %+v", summary)
 	}
 	if len(summary.Attention) != 2 || summary.Attention[1].ID != "details-loading" {
@@ -153,7 +136,6 @@ func TestCockpitSummaryLoadingIsNotEmpty(t *testing.T) {
 func TestCockpitSummaryAttentionMaximumThree(t *testing.T) {
 	summary := buildCockpitSummary(cockpitInput{
 		ActionError: "failure", DirtyEditors: 2,
-		Agents:    []agentwork.Task{{Status: agentwork.StatusNeedsInput}},
 		Transfers: []activityTransfer{{State: activityStateFailed}},
 		Snapshot: repository.Snapshot{
 			Operation: "merge",
@@ -328,9 +310,6 @@ func BenchmarkCockpitSummaryLargeRepository(b *testing.B) {
 	input := cockpitInput{Snapshot: repository.Snapshot{Root: "/work/large", Branch: "main"}}
 	for index := 0; index < 5000; index++ {
 		input.Snapshot.Files = append(input.Snapshot.Files, repository.File{Path: fmt.Sprintf("file-%d", index), Staged: index%3 == 0, Unstaged: true, Tracked: index%5 != 0})
-	}
-	for index := 0; index < 300; index++ {
-		input.Agents = append(input.Agents, agentwork.Task{ID: fmt.Sprint(index), Status: agentwork.StatusRunning})
 	}
 	for index := 0; index < 500; index++ {
 		input.Recent = append(input.Recent, activityItem{OccurredAt: time.Unix(int64(index), 0)})

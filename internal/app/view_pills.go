@@ -317,6 +317,8 @@ func relativeTime(t time.Time) string {
 		return trf("%d "+many+" ago", n)
 	}
 	switch {
+	case age < -clockSkew*time.Second:
+		return tr("in the future")
 	case age < time.Minute:
 		return tr("just now")
 	case age < time.Hour:

@@ -123,9 +123,9 @@ func TestSSHProfileValidationUsesRealCatalogs(t *testing.T) {
 func TestSSHConnectionNoticesTranslateWithoutTranslatingPayloads(t *testing.T) {
 	const payload = "dial tcp: server-specific failure"
 	stubScopedTranslationCatalog(t, map[string]string{
-		"SSH connection testing is not wired yet.": "translated unavailable notice",
-		"SSH connection failed: %s":                "translated failure: %s",
-		payload:                                    "must not be used",
+		"SSH connection testing is not available yet.": "translated unavailable notice",
+		"SSH connection failed: %s":                    "translated failure: %s",
+		payload:                                        "must not be used",
 	})
 	a := newApp(fakeOpener{})
 	updates := newUpdates()

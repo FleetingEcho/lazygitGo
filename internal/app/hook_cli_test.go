@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/agentcli"
+	"github.com/FleetingEcho/lazygitGo/internal/datadir"
 	"github.com/FleetingEcho/lazygitGo/internal/hooks"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -42,7 +42,7 @@ func gitHookFixture(t *testing.T, list []hooks.Hook) (repo, data string) {
 	hookGit(t, repo, "add", ".")
 	hookGit(t, repo, "commit", "-q", "-m", "first")
 	hookGit(t, repo, "remote", "add", "origin", origin)
-	t.Setenv(agentcli.DataDirEnvironment, data)
+	t.Setenv(datadir.DataDirEnvironment, data)
 	t.Setenv(repository.GitHookJudgedEnv, "")
 	t.Setenv(repository.GitHookProbeEnv, "")
 	t.Setenv(hookAllowEnv, "")

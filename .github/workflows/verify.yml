@@ -60,15 +60,15 @@ jobs:
           test -x /usr/sbin/sshd
           command -v ssh-keygen
       - name: Test the other packages with required OpenSSH coverage
-        # repository, agentwork, agentcli and app run again below under the race
-        # detector, which runs the same tests, so they are not run twice.
+        # repository and app run again below under the race detector, which runs
+        # the same tests, so they are not run twice.
         run: >-
           CGO_ENABLED=0 go test
-          $(go list ./... | grep -v -E '/internal/(repository|agentwork|agentcli|app)$')
+          $(go list ./... | grep -v -E '/internal/(repository|app)$')
       - name: Stress asynchronous UI publication
         run: >-
           go test ./internal/app
-          -run '^(TestRealGitContinueDetectsLengthInvariantChangesBeforeDriver|TestCodeCheckoutRefreshesFilesDocumentsAndSearchWithoutDiscardingEdits|TestAgentUpdateStaleGenerationCannotPublishResult|TestShowingTheWindowRefreshesEveryPage|TestClosingRepositoryCancelsReviewRead|TestReplacingRepositoryCancelsReviewRead|TestWorktreeTerminalWaitsForTargetTabAndKeepsIsolation|TestPushShowsConfirmationBeforeDiscoveryWithoutStartingWork|TestCancelingPushDuringDiscoveryDoesNotReopenConfirmation|TestWaitForUpdateRunsPendingCallbackAfterWakeCoalesces)$'
+          -run '^(TestRealGitContinueDetectsLengthInvariantChangesBeforeDriver|TestCodeCheckoutRefreshesFilesDocumentsAndSearchWithoutDiscardingEdits|TestShowingTheWindowRefreshesEveryPage|TestClosingRepositoryCancelsReviewRead|TestReplacingRepositoryCancelsReviewRead|TestWorktreeTerminalWaitsForTargetTabAndKeepsIsolation|TestPushShowsConfirmationBeforeDiscoveryWithoutStartingWork|TestCancelingPushDuringDiscoveryDoesNotReopenConfirmation|TestWaitForUpdateRunsPendingCallbackAfterWakeCoalesces)$'
           -count=10 -timeout=5m
 
   race:
@@ -85,8 +85,6 @@ jobs:
           - {name: "app 2/4", pkg: ./internal/app, shard: 2, shards: 4}
           - {name: "app 3/4", pkg: ./internal/app, shard: 3, shards: 4}
           - {name: "app 4/4", pkg: ./internal/app, shard: 4, shards: 4}
-          - {name: "agentwork", pkg: ./internal/agentwork, shard: 1, shards: 1}
-          - {name: "agentcli", pkg: ./internal/agentcli, shard: 1, shards: 1}
     env:
       LAZYGITGO_TEST_REQUIRE_OPENSSH: "1"
     steps:
@@ -112,7 +110,7 @@ jobs:
           fi
           test -x /usr/sbin/sshd
           command -v ssh-keygen
-      - name: Race-test shared repository and agent state
+      - name: Race-test shared repository state
         run: scripts/test-shard.sh ${{ matrix.pkg }} ${{ matrix.shard }} ${{ matrix.shards }} -race -timeout=30m
 
   jj:
@@ -174,19 +172,9 @@ jobs:
         run: |
           flags=(-skip-dmg -skip-installer -skip-notarize -sign -)
           go tool mygo build -platform "${{ matrix.platform }}" "${flags[@]}"
-      - name: Smoke the native executable through the headless CLI
+      - name: Check the packaged executable exists
         shell: bash
-        run: |
-          set +e
-          output="$("${{ matrix.executable }}" agent help 2>&1)"
-          status=$?
-          set -e
-          printf '%s\n' "$output"
-          if [ "$status" -ne 0 ]; then
-            exit "$status"
-          fi
-          grep --fixed-strings "lazygitGo agent" <<<"$output"
-          grep --fixed-strings "lazygitGo local agent automation" <<<"$output"
+        run: test -s "${{ matrix.executable }}"
       - name: Verify Debian package identity
         if: matrix.name == 'Linux'
         run: |

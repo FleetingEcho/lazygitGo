@@ -41,7 +41,6 @@ var nativeReviewSpanish = map[string]string{
 	"Keep this command line in your custom commands":                                                                      "Guardar esta línea de comandos en tus comandos personalizados",
 	"Narrow the list by name, remote, author, last commit and state.":                                                     "Filtra la lista por nombre, remoto, autor, último commit y estado.",
 	"Only staged changes are added. The message stays unchanged; amending an older commit rewrites it and later commits.": "Solo se añaden los cambios preparados. El mensaje no cambia; enmendar un commit anterior reescribe ese commit y los posteriores.",
-	"Open this worktree in a separate lazygitGo tab, or focus its existing tab":                                           "Abrir este worktree en otra pestaña de lazygitGo o activar su pestaña existente",
 	"Run only trusted commands. Each checkout runs the command in the repository root.":                                   "Usa solo comandos de confianza. El comando se ejecuta en la raíz del repositorio en cada checkout.",
 	"Source review":      "Revisión del estado de origen",
 	"Squash into parent": "Combinar con el padre",
@@ -59,9 +58,7 @@ var nativeReviewSpanish = map[string]string{
 	"Use bookmark names, change IDs, commit hashes, or revsets such as @--.": "Usa nombres de marcadores, ID de cambio, hashes de commit o revsets como @--.",
 	"branch:name":                       "branch:name",
 	"by:name":                           "by:name",
-	"go run ./cmd/server --port {port}": "go run ./cmd/server --port {port}",
 	"of %d contributors was active":     "de %d colaboradores estaba activo",
 	"of %d contributors were active":    "de %d colaboradores estaban activos",
 	"of 1 contributor was active":       "de 1 colaborador estaba activo",
-	"task_search":                       "task_search",
 }

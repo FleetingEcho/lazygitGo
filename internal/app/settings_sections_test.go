@@ -47,7 +47,7 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 		if section == sectionHistory {
 			continue // a mode of the Graph page, with no chip of its own
 		}
-		wantChecked := section != sectionAgents
+		wantChecked := true
 		if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show "+name); !ok || chip.Checked != wantChecked {
 			t.Fatalf("%s chip exists=%t, checked=%t, want checked=%t", name, ok, chip.Checked, wantChecked)
 		}
@@ -110,7 +110,7 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 	}
 }
 
-func TestDefaultSectionsHideAgentTasks(t *testing.T) {
+func TestDefaultSectionsShowEveryPage(t *testing.T) {
 	h := menuTestApp(t)
 	if !slices.Equal(h.app.settings.VisibleSections, defaultVisibleSections) {
 		t.Fatalf("default sections = %q, want %q", h.app.settings.VisibleSections, defaultVisibleSections)
@@ -120,7 +120,7 @@ func TestDefaultSectionsHideAgentTasks(t *testing.T) {
 		if section == sectionHistory {
 			continue // a mode of the Graph page, with no sidebar row of its own
 		}
-		wantVisible := section != sectionAgents
+		wantVisible := true
 		if shown := slices.Contains(texts, name); shown != wantVisible {
 			t.Errorf("%q sidebar visibility = %t, want %t", name, shown, wantVisible)
 		}
@@ -238,17 +238,6 @@ func TestSettingsSectionPickerTogglesTabs(t *testing.T) {
 		t.Fatalf("open Workspace settings: %v", err)
 	}
 	h.refresh()
-	if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show Agent tasks"); !ok || chip.Checked {
-		t.Fatal("the picker should offer Agent tasks as an unchecked option")
-	}
-	if err := h.tester.Click("Show Agent tasks"); err != nil {
-		t.Fatalf("show Agent tasks: %v", err)
-	}
-	h.refresh()
-	if !h.app.sectionVisible(sectionAgents) {
-		t.Fatal("the picker did not show Agent tasks")
-	}
-
 	// Hide Tags, then show it again.
 	if err := h.tester.Click("Show Tags"); err != nil {
 		t.Fatalf("hide Tags: %v", err)

@@ -8,7 +8,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/FleetingEcho/lazygitGo/internal/agentwork"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -260,10 +259,6 @@ type app struct {
 	// filesToOpenOnReady are files dropped before there was a repository to
 	// open them in.
 	filesToOpenOnReady []string
-	// agents links durable tasks to this repository family's worktrees.
-	agents           agentUIState
-	agentIntegration agentIntegrationUIState
-	agentStore       *agentwork.Store
 
 	// remoteTransfers owns this page's lazy transfer manager and all of its
 	// callbacks. The shell closes it before replacing or shutting down a page.
@@ -1126,6 +1121,8 @@ type app struct {
 	worktreeOpenAfter      bool
 	worktreeTemporary      bool
 	showWorktreeMoveForm   bool
+	worktreeSparse         worktreeSparseState
+	userBanner             userBannerState
 	worktreeMovePath       string
 	worktreeMoveForce      bool
 	showWorktreeLockForm   bool

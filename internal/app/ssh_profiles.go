@@ -516,7 +516,7 @@ func (a *app) cancelSSHProfileTest() {
 
 func (a *app) testSSHProfile() {
 	if a.sshTestConnection == nil {
-		a.ssh.profileFormNotice = tr("SSH connection testing is not wired yet.")
+		a.ssh.profileFormNotice = tr("SSH connection testing is not available yet.")
 		a.ssh.profileFormError = ""
 		return
 	}

@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"github.com/FleetingEcho/lazygitGo/internal/agentcli"
+	"github.com/FleetingEcho/lazygitGo/internal/datadir"
 )
 
 func TestReleaseConfigUsesLazygitGoIdentity(t *testing.T) {
@@ -50,7 +50,7 @@ func TestDefaultDataDirectoryIsNamedAfterTheApp(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(root, "cache"))
-	t.Setenv(agentcli.DataDirEnvironment, "")
+	t.Setenv(datadir.DataDirEnvironment, "")
 	oldName := mygo.App.Name()
 	t.Cleanup(func() { mygo.App.SetName(oldName) })
 	mygo.App.SetName(appName)
@@ -58,7 +58,7 @@ func TestDefaultDataDirectoryIsNamedAfterTheApp(t *testing.T) {
 	if dir, err := mygo.App.Path(mygo.PathUserData); err != nil || dir != want {
 		t.Fatalf("desktop data path = %q (%v), want %q", dir, err, want)
 	}
-	if dir, err := agentcli.ResolveDataDir(""); err != nil || dir != want {
+	if dir, err := datadir.ResolveDataDir(""); err != nil || dir != want {
 		t.Fatalf("CLI data path = %q (%v), want %q", dir, err, want)
 	}
 }

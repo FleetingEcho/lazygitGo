@@ -29,14 +29,13 @@ const (
 	commandGroupStash
 	commandGroupTags
 	commandGroupWorktrees
-	commandGroupAgents
 	commandGroupSubmodules
 	commandGroupCustom
 )
 
 var commandGroupLabels = [...]string{
 	"Application", "Navigation", "Repository", "Changes", "History and graph",
-	"Branches", "Remotes", "Stash", "Tags", "Worktrees", "Agent tasks",
+	"Branches", "Remotes", "Stash", "Tags", "Worktrees",
 	"Submodules", "Custom commands",
 }
 
@@ -63,7 +62,6 @@ const (
 	commandIconCommit
 	commandIconContinue
 	commandIconActivity
-	commandIconAgent
 	commandIconCustom
 )
 
@@ -634,7 +632,6 @@ const (
 	commandOpenHostingAccess commandID = "application/hosting-access"
 	commandOpenCockpit       commandID = "workspace/overview"
 	commandOpenChanges       commandID = "workspace/changes"
-	commandOpenAgents        commandID = "workspace/agents"
 	commandNextUnreviewed    commandID = "git/Changes/Go to the next unreviewed file"
 )
 
@@ -732,7 +729,7 @@ func buildStaticCommandSpecs() []commandSpec {
 			}
 		}},
 	}
-	specs = append(specs, commandSpec{ID: "activity/open", Label: "Open Activity Center", Detail: "Commands, Safety Journal, Agent tasks, transfers and notices across open repositories", Keywords: []string{"activity", "history", "notifications", "log", "recent", "journal"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+A", Glyph: historyIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openActivityCenter() }})
+	specs = append(specs, commandSpec{ID: "activity/open", Label: "Open Activity Center", Detail: "Commands, Safety Journal, transfers and notices across open repositories", Keywords: []string{"activity", "history", "notifications", "log", "recent", "journal"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+A", Glyph: historyIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openActivityCenter() }})
 	specs = append(specs, commandSpec{ID: "activity/contributors", Label: "Show contributors", Detail: "Who contributed to this repository, how much, and what they committed", Keywords: []string{"contributors", "authors", "people", "who", "committers", "team"}, Group: commandGroupApplication, Glyph: personIcon, Resolve: func(ctx commandContext) commandState {
 		state := shellState(ctx)
 		state.ContextScore = 0
@@ -822,7 +819,7 @@ func buildStaticCommandSpecs() []commandSpec {
 	for section := 0; section < workspaceSectionCount; section++ {
 		section := section
 		id := commandID("workspace/" + workspaceSectionIDs[section])
-		if id == commandOpenCockpit || id == commandOpenChanges || id == commandOpenAgents {
+		if id == commandOpenCockpit || id == commandOpenChanges {
 			// The constants above name these same destinations; only one spec is
 			// allowed for each stable ID.
 			continue
@@ -835,7 +832,7 @@ func buildStaticCommandSpecs() []commandSpec {
 	for _, section := range []struct {
 		id    commandID
 		index int
-	}{{commandOpenCockpit, sectionOverview}, {commandOpenChanges, sectionChanges}, {commandOpenAgents, sectionAgents}} {
+	}{{commandOpenCockpit, sectionOverview}, {commandOpenChanges, sectionChanges}} {
 		specs = append(specs, commandSpec{ID: section.id, Label: "Open " + workspaceSections[section.index], Format: "Open %s", FormatArgs: []string{workspaceSections[section.index]}, TranslateArgs: true, Keywords: []string{workspaceSectionIDs[section.index], workspaceSections[section.index], "section", "navigate"}, Group: commandGroupNavigation, Icon: commandIconNavigation, Glyph: workspaceSectionGlyph(section.index), Resolve: workspaceState(section.index), Run: func(ctx commandContext) { ctx.App.setWorkspaceTab(section.index) }})
 	}
 	seenKeyboardIDs := map[commandID]int{}
@@ -1050,8 +1047,6 @@ func commandGroupForKeyboard(group string) commandGroup {
 		return commandGroupTags
 	case "Worktrees":
 		return commandGroupWorktrees
-	case "Agent tasks":
-		return commandGroupAgents
 	case "Submodules":
 		return commandGroupSubmodules
 	default:
@@ -1076,8 +1071,6 @@ func currentKeyboardGroup(a *app) string {
 		return "Tags"
 	case sectionWorktrees:
 		return "Worktrees"
-	case sectionAgents:
-		return "Agent tasks"
 	case sectionSubmodules:
 		return "Submodules"
 	case sectionTerminal:
@@ -1197,8 +1190,6 @@ func workspaceSectionGlyph(section int) *ui.SVG {
 		return tagsIcon
 	case "worktrees":
 		return worktreesIcon
-	case "agents":
-		return appIcon
 	case "submodules":
 		return submodulesIcon
 	case "reflog":
@@ -1235,8 +1226,6 @@ func keyboardCommandGlyph(command keyboardCommand) *ui.SVG {
 		return worktreesIcon
 	case commandGroupSubmodules:
 		return submodulesIcon
-	case commandGroupAgents:
-		return appIcon
 	}
 	return nil
 }

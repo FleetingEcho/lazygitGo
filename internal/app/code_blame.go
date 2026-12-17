@@ -484,10 +484,7 @@ func codeBlameRelativeTime(unix int64) string {
 	if unix <= 0 {
 		return ""
 	}
-	age := int64(0)
-	if now := timeNow(); now > unix {
-		age = now - unix
-	}
+	age := timeNow() - unix
 	unit := func(count int64, singular, plural string) string {
 		word := plural
 		if count == 1 {
@@ -496,6 +493,8 @@ func codeBlameRelativeTime(unix int64) string {
 		return trf("%d %s ago", count, tr(word))
 	}
 	switch {
+	case age < -clockSkew:
+		return tr("in the future")
 	case age < 60:
 		return tr("just now")
 	case age < 3600:

@@ -259,7 +259,7 @@ func TestShortcutListBulkSwitch(t *testing.T) {
 	for _, step := range []struct {
 		button string
 		off    bool
-	}{{"Select all shown", false}, {"Disable selected", true}, {"Enable selected", false}, {"Unselect all", false}} {
+	}{{"Select all shown", false}, {"Disable selected", true}, {"Enable selected", false}, {"Deselect all", false}} {
 		if err := h.tester.Click(step.button); err != nil {
 			t.Fatalf("click %q: %v", step.button, err)
 		}
@@ -269,7 +269,7 @@ func TestShortcutListBulkSwitch(t *testing.T) {
 		}
 	}
 	if len(h.app.keyEdit.selected) != 0 {
-		t.Fatalf("Unselect all left %d ticked", len(h.app.keyEdit.selected))
+		t.Fatalf("Deselect all left %d ticked", len(h.app.keyEdit.selected))
 	}
 	if !h.tester.HasText("Select all shown") {
 		t.Fatal("the button did not go back to Select all shown")

@@ -44,9 +44,6 @@ type workspaceFolderCreator interface {
 
 // Main runs the lazygitGo desktop application or its explicit headless CLI.
 func Main() {
-	if code, handled := runAgentCommand(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
-		os.Exit(code)
-	}
 	// Git's own hooks call back into lazygitGo to run its hooks; no window opens.
 	if code, handled := runHookCommand(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
@@ -103,7 +100,6 @@ func Main() {
 			ensureCLICommand()
 		}()
 	}))
-	deliverAgentDesktopNotification = showAgentDesktopNotification
 	runErr := mygo.App.Run()
 	// OnClosed has already cancelled every page's queue. Let their SFTP
 	// cleanup finish before the opener closes the clients those queues use.

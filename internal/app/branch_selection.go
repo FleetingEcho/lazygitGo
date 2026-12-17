@@ -162,7 +162,7 @@ func branchNameList(names []string) string {
 	if len(names) <= shown {
 		return strings.Join(names, "\n")
 	}
-	return strings.Join(names[:shown], "\n") + "\n" + trf("…and %d more", len(names)-shown)
+	return strings.Join(names[:shown], "\n") + "\n" + trf("… and %d more", len(names)-shown)
 }
 
 func (a *app) confirmDeleteSelectedBranches(force bool) {

@@ -212,7 +212,7 @@ func TestHomeEditorModeStillOpensGitRepositoryWorkspace(t *testing.T) {
 	if a.state != stateReady || a.session == nil || a.editorOnlyWorkspace() {
 		t.Fatalf("Editor request discarded a real Git session: state=%v session=%T", a.state, a.session)
 	}
-	if got := a.visibleSections(); len(got) != len(defaultVisibleSections)-1 || slices.Contains(got, sectionAgents) {
+	if got := a.visibleSections(); len(got) != len(defaultVisibleSections) {
 		t.Fatalf("Git workspace did not show the default sections: %v", got)
 	}
 }
@@ -370,10 +370,10 @@ func TestPlainFolderTerminalUsesWorkspaceRoot(t *testing.T) {
 	updated := newUpdates()
 	a.update = updated.update
 	t.Cleanup(a.shutdown)
-	starts, calls := captureAgentTerminalOptions(t)
+	starts, calls := captureTerminalOptions(t)
 
 	a.openTerminal()
-	options := receiveAgentTerminalOptions(t, starts)
+	options := receiveTerminalOptions(t, starts)
 	if options.Dir != root {
 		t.Fatalf("terminal directory = %q, want %q", options.Dir, root)
 	}

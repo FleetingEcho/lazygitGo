@@ -235,12 +235,12 @@ failed command, customizing commands and opening the Activity Center.
 
 Press **Ctrl/Cmd+Shift+A**, choose **Open Activity Center** in the palette, or
 use **View all activity** on Overview. It lists commands, Safety Journal
-records, Agent task activity, transfers and notices across every open
+records, transfers and notices across every open
 repository, newest first, with their state and time. Search by title,
 repository or state; filter by **Needs attention** (warnings and errors), by
 source, and—when several repositories are open—by repository. Up/Down and
 Enter open a row, and Escape closes the center. A row opens its original viewer
-by stable identity (the command log, Safety Journal record, Agent task or
+by stable identity (the command log, Safety Journal record or
 transfer) and closes the center; an evicted record is reported instead of
 matching similar text. Session items disappear when the session ends; Safety
 Journal records are durable.
@@ -267,7 +267,7 @@ off** lists what needs doing next, each row striped in its severity color with
 one action. Four tiles summarize the working tree (changed files, staged,
 modified, untracked and conflicts, with review progress), collaboration
 (ahead/behind and upstream), the current
-operation and Agent state. A **Contributors** card sits directly under the
+operation. A **Contributors** card sits directly under the
 header and answers who has been working lately for a period you pick: **Last
 week** (the default), **Last month**, **Last 3 months**, **Last 6 months**,
 **Last year** or **All time**, counted for every branch or for one branch you
@@ -313,7 +313,7 @@ group lists up to six branches with their age and distance; a click opens the
 branch in Branches, a merged local branch has a delete button that asks first,
 and "N more" opens the Branches section. Sessions that cannot read these leave
 the cards out. The latest five activity items come last. Attention is ordered from actual failures and Git operations through
-conflicts, unsaved buffers, Agent/transfer issues and ordinary sync or review
+conflicts, unsaved buffers, transfer issues and ordinary sync or review
 work. At most three primary items appear. Every action uses the shared Command
 Catalog and is checked again before execution.
 
@@ -326,8 +326,8 @@ and first, and made its landing page. Overview remains hidden in
 Editor-only folders and can be hidden or reordered like every other Git
 section; your choice is kept afterwards. Its two-column layout
 follows available content width, so sidebars and terminal docks produce a single
-column when necessary. Entering Overview reuses the loaded Git details and requests Agent data as needed.
-Its **Recent activity** links open the original command, Safety Journal, Agent,
+column when necessary. Entering Overview reuses the loaded Git details.
+Its **Recent activity** links open the original command, Safety Journal,
 transfer or workspace viewer by stable identity; an evicted record falls back
 to that viewer with an explanation instead of selecting a similar text match.
 
@@ -474,8 +474,7 @@ The conflict pane groups controls by purpose:
   conflict status.
 - **View**: read immutable **Base** (stage 1), **Current** (stage 2), and
   **Incoming** (stage 3) versions beside the editable working-tree **Result**.
-  **Review both sides** compares Current with Incoming. Conflict Assistant is
-  also in this group.
+  **Review both sides** compares Current with Incoming.
 - **Apply**: in Result, use Current, Base when present, Incoming, or Both for
   the selected region; edit text directly; undo a region choice; or restore the
   initial conflict. Whole-file add/delete conflicts offer meaningful side
@@ -601,60 +600,13 @@ publication. One push failure does not roll back local updates or another
 remote branch. There is no remote stack transaction, and no failed publication
 is reported as success.
 
-### Optional external assist helpers
-
-Conflict Assistant and Change Splitter use the current Agent Profile's optional
-**AssistCommand**. Opening either dialog does not run a helper. Configure a
-trusted command such as the following shape, then explicitly request
-suggestions:
-
-```sh
-advisor {requestFile} {responseFile} {artifactDir}
-```
-
-`{requestFile}` and `{responseFile}` must each occur exactly once;
-`{artifactDir}` is optional and may occur once. lazygitGo writes a versioned JSON
-request to a private per-run directory, runs the expanded command through the
-platform shell in its artifact directory, validates the response's source and
-identity hashes, and removes the temporary directory after the run. This
-helper is an arbitrary user-configured program with the user's normal process
-permissions and may itself use the network. The request also contains the
-conflict text or canonical diff being reviewed. **Private files and response
-validation define the protocol; they are not an OS sandbox.** Use only a helper
-you trust with that source and with your account. There is no built-in model or
-service-provider dependency.
-
-The `agentassist` advisor has no repository or Git write capability:
-
-- Conflict suggestions replace identified regions on a cloned Result. All
-  original regions need validated suggestions before **Accept Result only** is
-  available; exclusions remain visible and make the Result incomplete. Accept
-  rechecks raw path bytes, unmerged stages, and operation fingerprint, then
-  writes Result only with V2 recovery. It does not stage, continue, commit, or
-  run a hook.
-- Change Splitter accepts groups of original file/hunk/line identities, not an
-  AI-authored patch. lazygitGo constructs and Git-previews each generated patch
-  against a frozen source. **Apply group to index** is a separate explicit
-  action using that same CAS preview; it stages one group, leaves the working
-  tree unchanged, and never creates a commit automatically. Uncovered source
-  identities require visible exclusions. Binary input stays local and is only
-  an indivisible whole-file group.
-
-Closing or replacing the owning dialog invalidates late responses. Changed
-bytes, index state, operation state, source selection, or preview ownership
-also prevent an old suggestion from being accepted or applied. For the
-distinction between these previews and task CLI mutations, see
-[Local agent automation](agent-automation.md#relation-to-in-app-assist-helpers).
-
 ### Example normal workflow
 
 A typical interrupted-rebase workflow is:
 
 1. Read the operation card's actual type and current step. With **Guided**
    enabled, use its live checklist, but still compare Base, Current, and
-   Incoming before editing Result with the real conflict controls. Optionally
-   request and inspect Conflict Assistant suggestions; accepting them still
-   writes Result only.
+   Incoming before editing Result with the real conflict controls.
 2. Choose **Mark resolved**, inspect the staged result, and repeat for all
    conflicted files. If necessary, restore the original unresolved file and
    stages from durable Conflict recovery. If a newer same-path edit causes a

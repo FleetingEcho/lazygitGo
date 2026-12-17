@@ -129,7 +129,7 @@ func TestRemoteBranchMenuOffersFetchToLocalFetchAndCheckoutAndCopy(t *testing.T)
 	h, calls := branchSelectionApp(t)
 	h.app.session = branchMenuSession{fakeSession: h.app.session.(fakeSession)}
 	h.rightClick(t, "origin/feature/menus")
-	h.requireMenuLabels(t, "Fetch and checkout", "Fetch to local", "Copy branch name")
+	h.requireMenuLabels(t, "Fetch and check out", "Fetch to local", "Copy branch name")
 	h.chooseMenuItem(t, "Copy branch name")
 	if got := h.tester.Clipboard(); got != "origin/feature/menus" {
 		t.Fatalf("clipboard = %q", got)
@@ -141,12 +141,12 @@ func TestRemoteBranchMenuOffersFetchToLocalFetchAndCheckoutAndCopy(t *testing.T)
 
 	h.waitFor(t, "the action to finish", func() bool { return !h.app.actionBusy })
 	h.rightClick(t, "origin/feature/menus")
-	h.chooseMenuItem(t, "Fetch and checkout")
+	h.chooseMenuItem(t, "Fetch and check out")
 	h.waitFor(t, "the confirmation", func() bool { return h.app.confirm != nil && !h.app.confirm.disabled })
 	if calls.has("fetch-and-checkout:origin/feature/menus") {
 		t.Fatal("fetch and checkout ran before it was confirmed")
 	}
-	h.clickButton(t, "Fetch and checkout")
+	h.clickButton(t, "Fetch and check out")
 	h.waitForCall(t, calls, "fetch-and-checkout:origin/feature/menus")
 }
 

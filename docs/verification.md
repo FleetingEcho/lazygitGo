@@ -19,7 +19,7 @@ go.mod` and runs:
 ```sh
 go tool mygo vet .
 CGO_ENABLED=0 go test ./...
-go test -race -timeout=20m ./internal/repository ./internal/agentwork ./internal/agentcli ./internal/app
+go test -race -timeout=20m ./internal/repository ./internal/app
 ```
 
 The full test command runs with `LAZYGITGO_TEST_REQUIRE_OPENSSH=1`; the race
@@ -70,13 +70,11 @@ key. macOS is ad-hoc signed so its bundled executable can be launched.
 
 | Job | Runner and build target | Smoke check | What a passing run establishes | What it does not establish |
 | --- | --- | --- | --- | --- |
-| Linux | `ubuntu-latest`, `linux/amd64` | Execute `build/linux-amd64/lazygitgo agent help` and check its usage output | MyGo can compile/package the Linux target and its native executable can enter and leave the headless CLI on that runner | GUI behavior, package installation, other Linux distributions/architectures, or external network access |
-| macOS | `macos-latest`, `darwin/arm64` and `darwin/amd64` | Execute `lazygitGo.app/Contents/MacOS/lazygitGo agent help` and check its usage output and bundle identifier | Both macOS architectures compile, the arm64 CLI runs on the runner, and the bundle uses the existing app identifier | Execution of the amd64 build, a DMG, notarization, a Developer ID signature, GUI behavior, or every supported macOS version |
-| Windows | `windows-latest`, `windows/amd64` | Execute `lazygitGo.exe agent help` and check its usage output | MyGo can compile/package the Windows target and its native executable can enter and leave the headless CLI on that runner | The NSIS installer, Windows on ARM, GUI behavior, or every supported Windows version |
+| Linux | `ubuntu-latest`, `linux/amd64` | Check the packaged executable and Debian package identity | MyGo can compile/package the Linux target on that runner | GUI behavior, package installation, other Linux distributions/architectures, or external network access |
+| macOS | `macos-latest`, `darwin/arm64` and `darwin/amd64` | Check the bundle identifier | Both macOS architectures compile, and the bundle uses the existing app identifier | Execution of the amd64 build, a DMG, notarization, a Developer ID signature, GUI behavior, or every supported macOS version |
+| Windows | `windows-latest`, `windows/amd64` | Check the packaged executable | MyGo can compile/package the Windows target on that runner | The NSIS installer, Windows on ARM, GUI behavior, or every supported Windows version |
 
-The `agent help` route returns before single-instance, updater, native-window,
-or terminal initialization. It is a launch and output smoke test, not a native
-UI test. Build jobs depend on the Ubuntu test job, and the three operating
+Build jobs depend on the Ubuntu test job, and the three operating
 systems run independently with fail-fast disabled.
 
 ## Version and capability evidence
@@ -120,9 +118,7 @@ host without the corresponding log.
 | Numstat streaming and refresh publication | [`commit_stats_test.go`](../internal/repository/commit_stats_test.go) checks commit boundaries, renames, binary dashes, cache behavior, and canceled cache waiters; [`performance_regression_test.go`](../internal/app/performance_regression_test.go) checks obsolete-read cancellation, A-B-A publication refusal, no stale repaint, and exact same-patch quiet state/byte reuse | A blanket `CoreSnapshot` speedup, removal of the quiet Git read, or an end-to-end UI percentage. The fixed host/workload and both positive and negative results are in [performance evidence](performance.md#large-repository-performance-evidence) |
 | Visual Rebase TODO and Custom Patch history | `internal/repository/rebase_plan_test.go`, `rebase_plan_safety_test.go`, `history_patch_test.go`, and related app tests cover full-todo identity, marked-base plans, operation CAS, replay/resume, and invalid-source refusal | New-before a root commit, multi-source history replay, merge source/destination editing, or `commit.gpgsign=true`; those are intentional current limitations |
 | Stack Sync plan/apply and publication | `internal/repository/stack_sync_test.go` uses local/bare repositories for expected-old-OID updates, frozen-plan invalidation, real `rebase.updateRefs` TODO ownership, preview-approved publication only, preview-OID lease rejection, and independent push outcomes | Remote stack atomicity, automatic rollback after later failures, or successful publication to external hosting providers |
-| Conflict Assistant and Change Splitter | `internal/agentassist` tests use real controlled helper processes and malformed/late/cross-source responses; app tests check source/index/operation digests, exact private preview consumption, group-only index changes, unchanged HEAD/worktree, and late-dialog invalidation | Correctness or safety of an arbitrary installed helper, model/provider quality, network behavior, or an OS sandbox boundary |
 | Grouped conflict and operation header layouts | `internal/app/responsive_clipping_test.go` and action-control tests exercise wide/compact groups, menus, disabled reasons, and parent geometry in MyGo's headless tester across specified sizes and themes | Manual visual approval on every native OS, font, display scale, or window size |
-| Agent task persistence and coordinated tools | `internal/agentwork`, `internal/agentcli`, and focused app agent tests cover revision guards, task/review identities, checkpoints, isolated integration, coordinated updates, and independent results | Provider-specific agent correctness, remote generic-terminal launch, or automatic review approval/integration |
 
 The recovery fuzz targets are part of the ordinary test inventory, so a normal
 `go test` run exercises their checked-in seeds and corpus. That is different
@@ -142,8 +138,8 @@ Run the complete required suite rather than selecting only these examples when
 validating a release candidate. A focused documentation/source check can use:
 
 ```sh
-CGO_ENABLED=0 go test ./internal/repository ./internal/agentassist ./internal/agentwork ./internal/agentcli ./internal/app
-go test -race ./internal/repository ./internal/agentwork ./internal/agentcli ./internal/app
+CGO_ENABLED=0 go test ./internal/repository ./internal/app
+go test -race ./internal/repository ./internal/app
 ```
 
 These focused checks do not expand the platform/version evidence above. In
@@ -196,9 +192,9 @@ and the local host:
 gofmt -l cmd internal
 go tool mygo vet .
 CGO_ENABLED=0 go test ./...
-go test -race ./internal/repository ./internal/agentwork ./internal/agentcli ./internal/app
+go test -race ./internal/repository ./internal/app
 go tool mygo build -platform linux/amd64 -skip-dmg -skip-installer -skip-notarize
-build/linux-amd64/lazygitgo agent help
+test -s build/linux-amd64/lazygitgo
 ```
 
 On macOS or Windows, select the corresponding native target and executable

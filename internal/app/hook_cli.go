@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/agentcli"
+	"github.com/FleetingEcho/lazygitGo/internal/datadir"
 	"github.com/FleetingEcho/lazygitGo/internal/hooks"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -70,7 +70,7 @@ func runGitHook(ctx context.Context, name string, args []string, stdin io.Reader
 		fmt.Fprintln(stderr, trf("Could not run the hooks (%s); letting this through.", safeError(err)))
 		return 0
 	}
-	dir, err := agentcli.ResolveDataDir("")
+	dir, err := datadir.ResolveDataDir("")
 	if err != nil {
 		return letThrough(err)
 	}

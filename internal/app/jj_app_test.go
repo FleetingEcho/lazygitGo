@@ -224,7 +224,7 @@ func TestJJBookmarkControls(t *testing.T) {
 	}
 	h.rightClick(t, "topic@origin")
 	h.requireMenuLabels(t, "Fetch remote", "Copy branch name")
-	for _, label := range []string{"(no branch)", "New branch", "Sync stack", "Rename", "Checkout", "Fetch and checkout", "Fetch to local", "Rebase onto this", "Merge into current", "Set as upstream", "Delete remote branch", "Select for batch actions"} {
+	for _, label := range []string{"(no branch)", "New branch", "Sync stack", "Rename", "Checkout", "Fetch and check out", "Fetch to local", "Rebase onto this", "Merge into current", "Set as upstream", "Delete remote branch", "Select for batch actions"} {
 		if h.tester.HasText(label) {
 			t.Errorf("unexpected Git action in jj: %s", label)
 		}

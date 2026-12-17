@@ -15,6 +15,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// worktreeCreateSession records the worktree creation options a test drives.
+type worktreeCreateSession struct {
+	fakeSession
+	options chan repository.WorktreeCreateOptions
+}
+
+func (s *worktreeCreateSession) CreateWorktree(_ context.Context, options repository.WorktreeCreateOptions) error {
+	s.options <- options
+	return nil
+}
+
 type openResult struct {
 	snapshot repository.Snapshot
 	err      error
@@ -122,15 +133,6 @@ func (r *callRecorder) has(call string) bool {
 
 func (f fakeSession) Snapshot(context.Context) (repository.Snapshot, error) {
 	return f.snapshot, nil
-}
-
-func (f fakeSession) AgentTargetStatus(context.Context, string) (repository.AgentTargetStatus, error) {
-	return repository.AgentTargetStatus{}, nil
-}
-
-func (f fakeSession) CopyAgentIgnoredFiles(_ context.Context, sourceWorktree string, relativePaths []string) error {
-	f.calls.record("copy-agent-ignored:" + sourceWorktree + ":" + strings.Join(relativePaths, ","))
-	return nil
 }
 
 func (f fakeSession) ReviewedFiles(context.Context, []repository.File) (map[string]bool, error) {
@@ -735,18 +737,6 @@ func (f fakeSession) ResolveCommit(_ context.Context, ref string) (string, error
 	return f.snapshot.HeadHash, nil
 }
 
-func (f fakeSession) CommitRange(context.Context, string, string, int, int) ([]repository.Commit, error) {
-	return append([]repository.Commit(nil), f.snapshot.Commits...), nil
-}
-
-func (f fakeSession) FinalFiles(context.Context, string, repository.DiffOptions) ([]repository.CommitFile, error) {
-	return nil, nil
-}
-
-func (f fakeSession) FinalFileDiff(context.Context, string, repository.CommitFile, repository.DiffOptions) (repository.Diff, error) {
-	return repository.Diff{}, nil
-}
-
 func (f fakeSession) DeleteWorktree(_ context.Context, path string, force bool) error {
 	f.calls.record("delete-worktree:" + path + ":" + strconv.FormatBool(force))
 	return nil
@@ -774,6 +764,15 @@ func (f fakeSession) LockWorktree(_ context.Context, path string, reason string)
 
 func (f fakeSession) UnlockWorktree(_ context.Context, path string) error {
 	f.calls.record("unlock-worktree:" + path)
+	return nil
+}
+
+func (f fakeSession) SparseCheckoutPaths(context.Context, string) ([]string, error) {
+	return []string{"src/server"}, nil
+}
+
+func (f fakeSession) SetSparseCheckout(_ context.Context, path string, paths []string) error {
+	f.calls.record("sparse:" + path + ":" + strings.Join(paths, ","))
 	return nil
 }
 

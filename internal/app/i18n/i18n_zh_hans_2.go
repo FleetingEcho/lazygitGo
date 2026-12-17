@@ -425,6 +425,7 @@ var zhHansPart2 = map[string]string{
 
 	// Time.
 	"just now": "刚刚",
+	"in the future": "未来时间",
 	"%d%s ago": "%d%s前",
 	"min":      "分钟",
 	"h":        "小时",
