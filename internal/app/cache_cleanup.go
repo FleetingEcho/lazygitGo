@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -63,6 +64,9 @@ type repositoryCacheOwnership struct {
 	dataDir  string
 	recents  []recentRepository
 	roots    []string
+	// keepRecovery leaves the editor recovery files alone: forgetting a card
+	// from the Cache page is not a decision about unsaved editor contents.
+	keepRecovery bool
 }
 
 // repositoryCacheOwnership captures what this page must preserve. The shell
@@ -86,10 +90,15 @@ func (a *app) repositoryCacheOwnership() repositoryCacheOwnership {
 // no longer referenced. It returns immediately; filesystem work happens in
 // the background and is strictly best-effort.
 func (a *app) scheduleRepositoryCacheCleanup(paths ...string) {
+	a.scheduleRepositoryCacheCleanupKeeping(false, paths...)
+}
+
+func (a *app) scheduleRepositoryCacheCleanupKeeping(keepRecovery bool, paths ...string) {
 	if len(paths) == 0 || (a.pathCache == "" && a.pathUserData == "") {
 		return
 	}
 	ownership := a.repositoryCacheOwnership()
+	ownership.keepRecovery = keepRecovery
 	removed := append([]string(nil), paths...)
 	cacheCleanupAsync(func() {
 		defer a.recoverBackground()
@@ -100,6 +109,13 @@ func (a *app) scheduleRepositoryCacheCleanup(paths ...string) {
 // cleanupEvictedRecents reclaims caches for cards the history cap dropped.
 // evicted recents still holding a path stay protected through ownership.
 func (a *app) cleanupEvictedRecents(before []recentRepository) {
+	a.cleanupEvictedRecentsKeeping(before, false)
+}
+
+// cleanupEvictedRecentsKeeping also removes what is kept for the dropped
+// repositories besides files: palette history and the settings entries keyed
+// by them. keepRecovery leaves their unsaved editor contents.
+func (a *app) cleanupEvictedRecentsKeeping(before []recentRepository, keepRecovery bool) {
 	stillPresent := make(map[recentHistoryKey]struct{}, len(a.recentRepositories))
 	for _, repo := range a.recentRepositories {
 		stillPresent[recentKey(repo.Path, repo.EditorOnly)] = struct{}{}
@@ -110,7 +126,35 @@ func (a *app) cleanupEvictedRecents(before []recentRepository) {
 			evicted = append(evicted, repo.Path)
 		}
 	}
-	a.scheduleRepositoryCacheCleanup(evicted...)
+	a.scheduleRepositoryCacheCleanupKeeping(keepRecovery, evicted...)
+	if a.forgetRepositoryRecords == nil {
+		return
+	}
+	// A repository another card or an open tab still shows keeps its records.
+	owned := make(map[string]bool)
+	own := func(path string) {
+		for _, variant := range repositoryPathVariants(path) {
+			owned[variant] = true
+		}
+	}
+	for _, repo := range a.recentRepositories {
+		own(repo.Path)
+	}
+	if a.snapshot.Root != "" {
+		own(a.snapshot.Root)
+	}
+	if a.cacheOpenRoots != nil {
+		for _, root := range a.cacheOpenRoots() {
+			own(root)
+		}
+	}
+	var gone []string
+	for _, path := range evicted {
+		if !slices.ContainsFunc(repositoryPathVariants(path), func(variant string) bool { return owned[variant] }) {
+			gone = append(gone, path)
+		}
+	}
+	a.forgetRepositoryRecords(gone)
 }
 
 // cacheHashHex reports whether name is exactly the lowercase hexadecimal form
@@ -233,6 +277,7 @@ func cleanupForgottenRepositories(o repositoryCacheOwnership, removed []string) 
 	}
 	keepSearch := o.keepSearchKeys()
 	keepRecovery := o.keepRecoveryKeys()
+	cleanupForgottenRepositoryFolders(o, removed)
 	for _, path := range removed {
 		if o.cacheDir != "" {
 			for _, key := range codeSearchIndexKeysFor(path) {
@@ -242,7 +287,7 @@ func cleanupForgottenRepositories(o repositoryCacheOwnership, removed []string) 
 				removeCodeSearchIndexDirectory(filepath.Join(o.cacheDir, codeSearchCacheDirName, key))
 			}
 		}
-		if o.dataDir != "" {
+		if o.dataDir != "" && !o.keepRecovery {
 			for _, key := range editorRecoveryKeysFor(path) {
 				if !keepRecovery[key] {
 					removeEditorRecoveryFile(o.dataDir, key)
@@ -267,6 +312,7 @@ func gcRepositoryCaches(o repositoryCacheOwnership, now time.Time) {
 	if o.dataDir != "" {
 		gcEditorRecovery(o, now)
 	}
+	gcRepositoryFolders(o, now)
 }
 
 func gcCodeSearchCache(o repositoryCacheOwnership, now time.Time) {
