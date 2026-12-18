@@ -733,8 +733,8 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	if len(snapshot.Commits) > 0 {
 		a.selectedCommit = 0
 	}
-	// The Graph opens at the top. Only a later checkout moves it to HEAD.
-	a.graphHeadSeen = snapshot.HeadHash
+	// A new repository has not shown its HEAD yet: the Graph scrolls to it and selects it.
+	a.graphHeadSeen = ""
 	a.branchSearch = ""
 	a.selectedBranchRow, a.selectedBranch, a.selectedRemoteRef, a.branchRemoteSel = -1, -1, "", -1
 	a.branchGroupCollapsed = [2]bool{}

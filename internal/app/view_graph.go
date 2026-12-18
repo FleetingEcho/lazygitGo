@@ -535,9 +535,8 @@ func childrenBeforeParents(commits []repository.Commit) bool {
 }
 
 // selectGraphHead chooses the commit HEAD is on and scrolls to it, once for each
-// HEAD, so a checkout shows where it landed even in a graph of every branch.
-// Opening a repository counts as having seen its HEAD: the Graph then starts at
-// the top of the list instead.
+// HEAD, so opening a repository or a checkout shows where HEAD is even in a
+// graph of every branch, and the row is highlighted rather than off screen.
 // Until the commit is among those read, nothing is marked as done.
 func (a *app) selectGraphHead(commits []repository.Commit) {
 	head := a.snapshot.HeadHash
