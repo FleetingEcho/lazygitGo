@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"math"
 	"path/filepath"
 	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -12,6 +14,60 @@ import (
 type openingWorkspace struct {
 	root, restore string
 	choice        int
+	// started is when the open began. The placeholders wait out
+	// openingSkeletonDelay from it, so a fast open never shows them. Zero
+	// means no wait.
+	started time.Time
+}
+
+const (
+	// A small repository opens in less than this, and placeholders that
+	// appear for a few frames only read as a flicker.
+	openingSkeletonDelay = 150 * time.Millisecond
+	openingSkeletonFade  = 100 * time.Millisecond
+	// Once the placeholders are on screen they stay at least this long.
+	openingSkeletonHold = 300 * time.Millisecond
+)
+
+// openingSkeletonProgress is how visible the placeholders are, from 0 while
+// the open is still quick to 1 once they have faded in.
+func openingSkeletonProgress(p *ui.Painter, started time.Time) float32 {
+	if started.IsZero() {
+		return 1
+	}
+	elapsed := p.Now().Sub(started)
+	if elapsed >= openingSkeletonDelay+openingSkeletonFade || (elapsed >= openingSkeletonDelay && p.Preferences().ReduceMotion) {
+		return 1
+	}
+	if elapsed < openingSkeletonDelay {
+		// Nothing else repaints this pane, so ask to be drawn when they are due.
+		p.RepaintAfter(openingSkeletonDelay - elapsed)
+		return 0
+	}
+	p.AnimationFrameRate(30)
+	return float32(elapsed-openingSkeletonDelay) / float32(openingSkeletonFade)
+}
+
+// openingSkeletonRemaining is how much longer a background read that has just
+// finished should wait so that placeholders already on screen are not
+// replaced at once. It is zero when they never appeared.
+func openingSkeletonRemaining(started time.Time) time.Duration {
+	elapsed := time.Since(started)
+	if started.IsZero() || elapsed < openingSkeletonDelay {
+		return 0
+	}
+	return max(0, openingSkeletonDelay+openingSkeletonHold-elapsed)
+}
+
+// waitOpeningSkeleton delays installing an opened repository, off the UI loop,
+// while the placeholders have not been up for openingSkeletonHold.
+func waitOpeningSkeleton(ctx context.Context, started time.Time) {
+	if wait := openingSkeletonRemaining(started); wait > 0 {
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+		}
+	}
 }
 
 // Follow the same precedence as installOpenedRepository. A click during
@@ -33,7 +89,11 @@ func (a *app) openingHeader(preview *openingWorkspace) {
 	islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(6, 14))).Children(func() {
 		ui.Text(filepath.Base(preview.root)).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 		ui.Box().Style(s.Grow(1), s.Height(16), s.MinWidth(0)).Draw(func(p *ui.Painter, r ui.Rect) {
-			c := p.Theme().TextMuted.Alpha(.16)
+			progress := openingSkeletonProgress(p, preview.started)
+			if progress == 0 {
+				return
+			}
+			c := p.Theme().TextMuted.Alpha(.16 * progress)
 			p.Fill(ui.Rect{X: r.X, Y: r.Y + 2, W: min(96, r.W/3), H: 12}, c, 6)
 			for i := float32(1); i <= 5 && r.W > 150+i*30; i++ {
 				p.Fill(ui.Rect{X: r.X + r.W - i*30, Y: r.Y, W: 16, H: 16}, c, 4)
@@ -46,16 +106,27 @@ func (a *app) openingHeader(preview *openingWorkspace) {
 func (a *app) openingWorkspaceView(preview *openingWorkspace) {
 	ui.DynamicOn(func() int { trackUI(); return a.openingSection(preview) }, func(section int) {
 		if section == sectionOverview {
-			a.openingOverview()
+			a.openingOverview(preview)
 			return
 		}
-		islandCard(ui.Box().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0))).Label(tr("Opening repository")).Draw(func(p *ui.Painter, r ui.Rect) {
-			drawOpeningSkeleton(p, r, section)
+		split, paired := openingSplits[section]
+		if !paired {
+			islandCard(ui.Box().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0))).Label(tr("Opening repository")).Draw(func(p *ui.Painter, r ui.Rect) {
+				drawOpeningSkeleton(p, r, section, preview.started)
+			})
+			return
+		}
+		// Two cards side by side, as the real page has.
+		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
+			islandCard(ui.Box().Style(s.Width(split.width), s.Shrink(1), s.MinWidth(160), s.MinHeight(0))).Label(tr("Opening repository")).
+				Draw(func(p *ui.Painter, r ui.Rect) { drawSkeletonPane(p, r, preview.started, split.left) })
+			islandCard(ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0))).
+				Draw(func(p *ui.Painter, r ui.Rect) { drawSkeletonPane(p, r, preview.started, split.right) })
 		})
 	})
 }
 
-func (a *app) openingOverview() {
+func (a *app) openingOverview(preview *openingWorkspace) {
 	scroll := ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(tr("Opening repository"))
 	size := scroll.Size()
 	scroll.Children(func() {
@@ -68,7 +139,7 @@ func (a *app) openingOverview() {
 					} else {
 						box.Style(s.Width(s.Fill), s.Height(height))
 					}
-					islandCard(box).Draw(func(p *ui.Painter, r ui.Rect) { drawOverviewSkeleton(p, r, kind) })
+					islandCard(box).Draw(func(p *ui.Painter, r ui.Rect) { drawOverviewSkeleton(p, r, kind, preview.started) })
 				}
 				pair := func(sideBySide bool, height, ratio float32, left, right overviewSkeleton) {
 					if !sideBySide {
@@ -105,198 +176,323 @@ const (
 	skelRecent
 )
 
-// drawOverviewSkeleton paints the shape of one Overview card's real content:
-// the icon and title row, then bars, a heatmap grid or list rows to match.
-func drawOverviewSkeleton(p *ui.Painter, r ui.Rect, kind overviewSkeleton) {
-	w, h := r.W-24, r.H-20
-	if w < 60 || h < 24 {
-		return
+// skeletonCanvas draws grey placeholders inside one card. Everything fades in
+// with the opening progress and breathes unless motion is reduced.
+type skeletonCanvas struct {
+	p        *ui.Painter
+	r        ui.Rect
+	w, h     float32
+	padX     float32
+	padY     float32
+	progress float32
+	motion   bool
+	phase    float64
+	muted    s.Color
+}
+
+func newSkeletonCanvas(p *ui.Painter, r ui.Rect, started time.Time, padX, padY float32) (*skeletonCanvas, bool) {
+	c := &skeletonCanvas{p: p, r: r, padX: padX, padY: padY, w: r.W - 2*padX, h: r.H - 2*padY}
+	if c.w < 60 || c.h < 24 {
+		return nil, false
 	}
-	motion := !p.Preferences().ReduceMotion
-	phase := float64(p.Now().UnixMilli()%1800) * 2 * math.Pi / 1800
-	if motion {
+	if c.progress = openingSkeletonProgress(p, started); c.progress == 0 {
+		return nil, false
+	}
+	c.motion = !p.Preferences().ReduceMotion
+	c.phase = float64(p.Now().UnixMilli()%1800) * 2 * math.Pi / 1800
+	if c.motion {
 		p.AnimationFrameRate(24)
 	}
-	muted := p.Theme().TextMuted
-	fill := func(x, y, width, height, radius float32, c s.Color) {
-		width = min(width, w-x)
-		if width <= 0 || y+height > h {
-			return
-		}
-		p.Fill(ui.Rect{X: r.X + 12 + x, Y: r.Y + 10 + y, W: width, H: height}, c, radius)
-	}
-	block := func(x, y, width, height float32) {
-		alpha := float32(.16)
-		if motion {
-			alpha += .045 * float32(math.Sin(phase-float64(x+y)*.006))
-		}
-		fill(x, y, width, height, min(4, height/2), muted.Alpha(alpha))
-	}
-	fill(0, 0, 20, 20, 6, p.Theme().Accent.Alpha(.14))
-	block(28, 4, min(110, w*.3), 12)
+	c.muted = p.Theme().TextMuted
+	return c, true
+}
 
-	fractions := [...]float32{.82, .64, .5, .38, .3, .22}
-	// A list row: a leading dot or avatar, a name, then a bar sized to a value.
-	row := func(y, avatar float32, name, bar float32) {
-		x := float32(0)
-		if avatar > 0 {
-			fill(0, y, avatar, avatar, avatar/2, muted.Alpha(.16))
-			x = avatar + 10
-		}
-		block(x, y+(max(avatar, 10)-10)/2, min(name, w*.25), 10)
-		if bar > 0 {
-			bx := x + min(name, w*.25) + 14
-			block(bx, y+(max(avatar, 10)-10)/2, (w-bx)*bar, 10)
-		}
+func (c *skeletonCanvas) fill(x, y, width, height, radius float32, col s.Color) {
+	width = min(width, c.w-x)
+	height = min(height, c.h-y)
+	if width <= 0 || height <= 0 {
+		return
 	}
-	switch kind {
-	case skelContributors:
-		for i, f := range fractions {
-			if y := 40 + float32(i)*34; y+24 <= h {
-				row(y, 24, 110, f)
-			}
-		}
-	case skelHeatmap:
-		// Weeks as columns, seven days each, like the real grid.
-		const cell, gap = 11, 3
-		for col := float32(0); col*(cell+gap)+cell <= w; col++ {
-			for day := float32(0); day < 7; day++ {
-				a := float32(.07) + .1*float32((int(col)*7+int(day)*3)%5)/4
-				fill(col*(cell+gap), 40+day*(cell+gap), cell, cell, 2, muted.Alpha(a))
-			}
-		}
-	case skelLanguages:
-		fill(0, 40, w, 10, 5, muted.Alpha(.12))
-		x := float32(0)
-		for _, f := range [...]float32{.4, .25, .15, .1} {
-			block(x, 40, w*f-2, 10)
-			x += w * f
-		}
-		for i := range 5 {
-			y := 66 + float32(i)*24
-			fill(0, y, 10, 10, 5, muted.Alpha(.2))
-			block(20, y, min(90, w*.4), 10)
-			block(w-34, y, 34, 10)
-		}
-	case skelWorkingTree:
-		// Counts of staged, unstaged and untracked files.
-		for i := range 3 {
-			row(38+float32(i)*26, 0, 80, 0)
-			block(w-30, 38+float32(i)*26, 30, 10)
-		}
-	case skelCommits:
-		for i, f := range [...]float32{.8, .6, .7} {
-			y := 38 + float32(i)*26
-			fill(0, y, 10, 10, 5, muted.Alpha(.2))
-			block(20, y, (w-20)*f*.8, 10)
-		}
-	case skelBranches:
-		for i, f := range [...]float32{.7, .45, .3} {
-			row(38+float32(i)*26, 0, 120, f)
-		}
-	case skelCollaboration:
-		for i := range 4 {
-			fill(float32(i)*18, 38, 24, 24, 12, muted.Alpha(.2))
-		}
-		block(0, 76, w*.6, 10)
-		block(0, 98, w*.4, 10)
-	case skelRecent:
-		for i := range 3 {
-			y := 38 + float32(i)*34
-			fill(0, y, 22, 22, 6, muted.Alpha(.16))
-			block(34, y+1, min(200, w*.3), 10)
-			block(34, y+15, min(320, w*.5), 8)
-		}
+	c.p.Fill(ui.Rect{X: c.r.X + c.padX + x, Y: c.r.Y + c.padY + y, W: width, H: height}, col.Alpha(c.progress), radius)
+}
+
+// block is a breathing bar.
+func (c *skeletonCanvas) block(x, y, width, height float32) {
+	alpha := float32(.16)
+	if c.motion {
+		alpha += .045 * float32(math.Sin(c.phase-float64(x+y)*.006))
+	}
+	c.fill(x, y, width, height, min(4, height/2), c.muted.Alpha(alpha))
+}
+
+// surface is a quiet panel such as a field or a tile.
+func (c *skeletonCanvas) surface(x, y, width, height float32) {
+	c.fill(x, y, width, height, 8, c.muted.Alpha(.08))
+}
+
+func (c *skeletonCanvas) circle(x, y, d float32) { c.fill(x, y, d, d, d/2, c.muted.Alpha(.16)) }
+
+// title is the icon and title every pane starts with, and the controls at its
+// right end.
+func (c *skeletonCanvas) title(titleWidth float32, controls int) {
+	c.fill(0, 0, 18, 18, 5, c.p.Theme().Accent.Alpha(.14))
+	c.block(26, 3, titleWidth, 12)
+	for i := range controls {
+		c.fill(c.w-float32(i+1)*30+6, -3, 24, 24, 6, c.muted.Alpha(.1))
 	}
 }
 
-// Paint the placeholders in one pass, without building a list of fake rows.
-func drawOpeningSkeleton(p *ui.Painter, r ui.Rect, section int) {
-	w, h := r.W-36, r.H-36
-	if w < 60 || h < 24 {
-		return
-	}
-	motion := !p.Preferences().ReduceMotion
-	phase := float64(p.Now().UnixMilli()%1800) * 2 * math.Pi / 1800
-	if motion {
-		p.AnimationFrameRate(24)
-	}
-	block := func(x, y, width, height float32) {
-		width = min(width, w-x)
-		if width <= 0 || y+height > h {
+var skeletonFractions = [...]float32{.82, .6, .72, .5, .66, .44, .58, .7}
+
+// listRows is a short column of rows, each a leading mark and one bar. A tree
+// indents some of them.
+func (c *skeletonCanvas) listRows(x, y, width float32, count int, tree bool) {
+	for i := 0; i < count; i++ {
+		top := y + float32(i)*34
+		if top+14 > c.h {
 			return
 		}
-		alpha := float32(.16)
-		if motion {
-			alpha += .045 * float32(math.Sin(phase-float64(x+y)*.006))
+		indent := float32(0)
+		if tree {
+			indent = float32([...]int{0, 1, 1, 2, 0, 1, 1}[i%7]) * 16
+			c.fill(x+indent, top+1, 12, 12, 3, c.muted.Alpha(.16))
+		} else {
+			c.circle(x, top, 14)
 		}
-		p.Fill(ui.Rect{X: r.X + 18 + x, Y: r.Y + 18 + y, W: width, H: height}, p.Theme().TextMuted.Alpha(alpha), min(4, height/2))
+		mark := indent + 24
+		c.block(x+mark, top+2, max(30, (width-mark)*skeletonFractions[i%len(skeletonFractions)]), 10)
 	}
-	rows := func(x, width, step float32, tree bool) {
-		for i, fraction := range [...]float32{.56, .38, .62, .45} {
-			y := 42 + float32(i)*step
-			indent := float32(0)
-			if tree {
-				indent = float32((i+1)/2) * 12
-				block(x+indent, y, 12, 12)
-				indent += 21
+}
+
+// diffRows is a few lines of a diff or of code: a line number and a bar, with
+// two runs tinted as added and removed when tinted is set.
+func (c *skeletonCanvas) diffRows(x, y, width float32, count int, tinted bool) {
+	for i := 0; i < count; i++ {
+		top := y + float32(i)*26
+		if top+10 > c.h {
+			return
+		}
+		if tinted {
+			switch i {
+			case 2, 3:
+				c.fill(x-6, top-6, width+12, 22, 0, c.p.Theme().Success.Alpha(.13))
+			case 6:
+				c.fill(x-6, top-6, width+12, 22, 0, c.p.Theme().Danger.Alpha(.13))
 			}
-			block(x+indent, y+1, (width-indent)*fraction, 10)
 		}
+		c.block(x, top, 22, 10)
+		indent := float32(i%3) * 18
+		c.block(x+40+indent, top, max(40, (width-40-indent)*skeletonFractions[(i+3)%len(skeletonFractions)]), 10)
 	}
-	block(0, 0, min(120, w*.34), 14)
+}
+
+type skeletonPane int
+
+const (
+	skelPaneTree skeletonPane = iota
+	skelPaneList
+	skelPaneDiff
+	skelPaneDetail
+	skelPaneEditor
+)
+
+// drawSkeletonPane paints one side of a split page: a tree or a list on the
+// left, or the diff, detail or editor beside it.
+func drawSkeletonPane(p *ui.Painter, r ui.Rect, started time.Time, pane skeletonPane) {
+	c, ok := newSkeletonCanvas(p, r, started, 16, 14)
+	if !ok {
+		return
+	}
+	switch pane {
+	case skelPaneTree:
+		c.title(110, 2)
+		c.listRows(0, 44, c.w, 6, true)
+	case skelPaneList:
+		c.title(110, 2)
+		c.surface(0, 34, c.w, 28)
+		c.listRows(0, 82, c.w, 7, false)
+	case skelPaneDiff:
+		c.block(0, 2, c.w*.4, 14)
+		c.block(0, 26, c.w*.2, 9)
+		c.diffRows(0, 62, c.w, 9, true)
+	case skelPaneDetail:
+		c.block(0, 2, c.w*.5, 16)
+		c.block(0, 30, c.w*.3, 10)
+		c.listRows(0, 70, c.w, 4, false)
+	case skelPaneEditor:
+		c.surface(0, 0, 120, 28)
+		c.diffRows(0, 52, c.w, 9, false)
+	}
+}
+
+// openingSplits are the left and right pane of each section laid out as two cards,
+// and the left card's width. Sections that are one card are not here.
+var openingSplits = map[int]struct {
+	left, right skeletonPane
+	width       float32
+}{
+	sectionChanges:      {skelPaneTree, skelPaneDiff, 450},
+	sectionCode:         {skelPaneTree, skelPaneEditor, 280},
+	sectionHistory:      {skelPaneList, skelPaneDetail, 450},
+	sectionGraph:        {skelPaneList, skelPaneDetail, 450},
+	sectionReflog:       {skelPaneList, skelPaneDetail, 450},
+	sectionBranches:     {skelPaneList, skelPaneDetail, 450},
+	sectionStash:        {skelPaneList, skelPaneDiff, 450},
+	sectionTags:         {skelPaneList, skelPaneDetail, 450},
+	sectionWorktrees:    {skelPaneList, skelPaneDetail, 450},
+	sectionSubmodules:   {skelPaneList, skelPaneDetail, 450},
+	sectionPullRequests: {skelPaneList, skelPaneDetail, 480},
+}
+
+// drawOpeningSkeleton paints a section that is a single card.
+func drawOpeningSkeleton(p *ui.Painter, r ui.Rect, section int, started time.Time) {
+	c, ok := newSkeletonCanvas(p, r, started, 16, 14)
+	if !ok {
+		return
+	}
 	switch section {
-	case sectionOverview:
-		block(0, 42, min(225, w*.55), 10)
-		block(0, 66, min(145, w*.38), 10)
 	case sectionTerminal:
-		block(0, 40, w*.33, 12)
-		block(0, 66, 9, 16)
-	case sectionGraph, sectionHistory, sectionReflog:
-		rows(0, min(w, 820), 32, false)
-	default:
-		left := min(265, w*.32)
-		rows(0, left, 29, true)
-		if w > 260 {
-			block(left+12, 0, 1, h)
-			switch section {
-			case sectionCode, sectionChanges, sectionStash, sectionCompare, sectionPullRequests:
-				// These panes show code or a diff: a gutter with line numbers
-				// and, for a diff, rows tinted as added or removed.
-				diff := section != sectionCode
-				x, width := left+24, w-left-24
-				tint := func(y float32, c s.Color) {
-					p.Fill(ui.Rect{X: r.X + 18 + x, Y: r.Y + 18 + y - 4, W: width, H: 18}, c, 0)
-				}
-				fractions := [...]float32{.46, .72, .33, .58, .64, .27, .5, .78, .4, .61, .35, .55, .69, .3}
-				kinds := [...]int{0, 0, 1, 1, 0, 2, 2, 2, 0, 0, 1, 0, 2, 0}
-				th := p.Theme()
-				if diff {
-					block(x, 0, min(width*.4, 260), 12)
-				}
-				for i := 0; ; i++ {
-					y := float32(40+i*22) + 6
-					if y+12 > h {
-						break
-					}
-					if diff {
-						switch kinds[i%len(kinds)] {
-						case 1:
-							tint(y, th.Success.Alpha(.16))
-						case 2:
-							tint(y, th.Danger.Alpha(.16))
-						}
-					}
-					block(x+8, y, 18, 10)
-					if diff && kinds[i%len(kinds)] != 0 {
-						block(x+34, y, 8, 10)
-					}
-					indent := float32(i%4) * 14
-					block(x+54+indent, y, max(24, (width-54-indent)*fractions[i%len(fractions)]*.8), 10)
-				}
-			default:
-				rows(left+32, min(w-left-32, 680), 24, false)
-			}
+		c.block(0, 4, c.w*.33, 12)
+		c.block(0, 30, 9, 16)
+	case sectionCompare:
+		// The title with its mode tabs, the two ref fields with a swap and a
+		// compare button, then the changed files beside their diff.
+		c.title(100, 0)
+		c.surface(150, -2, 150, 24)
+		half := (c.w - 150) / 2
+		c.surface(0, 40, half, 34)
+		c.fill(half+8, 44, 26, 26, 6, c.muted.Alpha(.1))
+		c.surface(half+42, 40, half, 34)
+		c.fill(c.w-90, 40, 90, 34, 8, c.p.Theme().Accent.Alpha(.18))
+		left := min(300, c.w*.3)
+		c.listRows(0, 100, left, 5, true)
+		c.diffRows(left+32, 104, c.w-left-32, 7, true)
+	}
+}
+
+// drawOverviewSkeleton paints the shape of one Overview card's real content:
+// the icon, title and controls row, then the same arrangement the card has
+// once loaded, drawn as a few grey blocks.
+func drawOverviewSkeleton(p *ui.Painter, r ui.Rect, kind overviewSkeleton, started time.Time) {
+	c, ok := newSkeletonCanvas(p, r, started, 14, 9)
+	if !ok {
+		return
+	}
+	w, h := c.w, c.h
+	block, surface, circle, fill, muted := c.block, c.surface, c.circle, c.fill, c.muted
+
+	fill(0, 0, 20, 20, 6, p.Theme().Accent.Alpha(.14))
+	block(28, 4, 64, 12)
+	controls := map[overviewSkeleton][]float32{
+		skelContributors:  {40, 96, 120, 64},
+		skelHeatmap:       {52, 120, 52},
+		skelWorkingTree:   {52, 30},
+		skelCommits:       {60, 56},
+		skelBranches:      {30},
+		skelCollaboration: {30, 30},
+	}[kind]
+	right := w
+	for _, width := range controls {
+		right -= width
+		fill(right, 0, width, 22, 6, muted.Alpha(.1))
+		right -= 8
+	}
+
+	switch kind {
+	case skelContributors:
+		half := w * .5
+		if w < 560 {
+			half = w
+		}
+		// Left: the total, two chips and the daily bars.
+		block(0, 34, 58, 24)
+		block(66, 42, 92, 10)
+		fill(0, 66, 96, 20, 10, muted.Alpha(.12))
+		fill(104, 66, 120, 20, 10, muted.Alpha(.12))
+		top, base := float32(98), h-8
+		bars := [...]float32{.92, .74, .5, .86, .6, .46, .34, .5, .28, .16, .1}
+		const gap = 8
+		bw := min(36, (half-24-gap*float32(len(bars)-1))/float32(len(bars)))
+		for i, f := range bars {
+			bh := max(4, (base-top)*f)
+			fill(float32(i)*(bw+gap), base-bh, bw, bh, 3, muted.Alpha(.16))
+		}
+		if w < 560 {
+			break
+		}
+		// Right: the heading and a 2x2 grid of contributor tiles.
+		fill(half, 8, 1, h-16, 0, muted.Alpha(.1))
+		rx := half + 14
+		rw := w - rx
+		block(rx, 34, min(rw*.7, 360), 12)
+		cw, ch := (rw-8)/2, (h-60)/2-4
+		for i := range 4 {
+			x, y := rx+float32(i%2)*(cw+8), 58+float32(i/2)*(ch+8)
+			surface(x, y, cw, ch)
+			circle(x+14, y+ch/2-18, 36)
+			block(x+60, y+ch/2-12, max(20, min(120, cw-140)), 11)
+			block(x+60, y+ch/2+6, max(20, min(90, cw-140)), 8)
+			block(x+cw-58, y+ch/2-12, 40, 20)
+		}
+	case skelHeatmap:
+		// The grid is one quiet panel with a few month labels above and the
+		// summary chips under it, not 371 cells.
+		for i := range 4 {
+			block(60+float32(i)*w*.22, 34, 28, 9)
+		}
+		surface(52, 54, w-60, h-54-40)
+		for i := range 3 {
+			block(0, 62+float32(i)*34, 34, 9)
+		}
+		chipX := float32(0)
+		for _, width := range [...]float32{156, 104, 150} {
+			fill(chipX, h-26, width, 22, 11, muted.Alpha(.1))
+			chipX += width + 8
+		}
+	case skelLanguages:
+		// A donut and a short legend.
+		d := min(h-52, w*.34)
+		var ring ui.Path
+		ring.Circle(c.r.X+c.padX+d/2+4, c.r.Y+c.padY+36+d/2, d/2-d*.1)
+		p.StrokePath(&ring, d*.2, muted.Alpha(.14*c.progress))
+		lx := d + 36
+		for i := range 5 {
+			y := 38 + float32(i)*max(18, min(26, (h-52)/5))
+			fill(lx, y+1, 10, 10, 5, muted.Alpha(.2))
+			block(lx+20, y, 50+float32((i*37)%40), 10)
+		}
+	case skelWorkingTree:
+		// A big count, and three rows beside it.
+		block(w*.12, 44, 56, 30)
+		block(w*.12-6, 84, 90, 10)
+		for i := range 3 {
+			y := 38 + float32(i)*30
+			block(w*.4, y, 70, 10)
+			block(w*.4+100, y-2, w*.5*(1-.3*float32(i)), 14)
+		}
+	case skelCommits:
+		// Each entry: a glyph, a subject and a dimmer line below it.
+		for i, f := range [...]float32{.86, .8, .5} {
+			y := 34 + float32(i)*(h-36)/3
+			circle(0, y+6, 16)
+			block(28, y, (w-28)*f, 11)
+			block(28, y+16, min(220, w*.4), 9)
+		}
+	case skelBranches:
+		// A centred notice.
+		fill(w/2-120, h/2-4, 14, 14, 7, muted.Alpha(.16))
+		block(w/2-98, h/2-2, 190, 11)
+	case skelCollaboration:
+		// Two counters and a label.
+		fill(w/2-130, h/2-22, 120, 32, 8, muted.Alpha(.1))
+		fill(w/2+4, h/2-22, 140, 32, 8, muted.Alpha(.1))
+		block(w/2-40, h/2+22, 80, 9)
+	case skelRecent:
+		for i := range 3 {
+			y := 36 + float32(i)*34
+			fill(0, y, 22, 22, 6, muted.Alpha(.16))
+			block(34, y+1, min(200, w*.3), 10)
+			block(34, y+15, min(320, w*.5), 8)
 		}
 	}
 }
