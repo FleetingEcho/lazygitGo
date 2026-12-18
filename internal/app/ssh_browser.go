@@ -25,11 +25,13 @@ type sshFolderListing struct {
 type sshBrowserState struct {
 	Listing         sshFolderListing
 	List            listState
-	AllowInit       bool
 	CreateOpen      bool
 	CreateDirectory bool
 	CreateName      string
 	CreateRoot      string
+	// MenuTarget is the entry a right-click landed on, kept highlighted while
+	// its menu is open.
+	MenuTarget string
 }
 
 func (a *app) readSSHFolder(ctx context.Context, profile sshworkspace.Profile, root string, initialize bool) (sshFolderListing, error) {
@@ -50,7 +52,7 @@ func readSSHFolder(ctx context.Context, client *sshworkspace.Client, root string
 	if err != nil {
 		return sshFolderListing{}, err
 	}
-	entries, err := client.ReadDirContext(ctx, resolved)
+	entries, err := client.ReadDirFast(ctx, resolved)
 	if err != nil {
 		return sshFolderListing{}, err
 	}
@@ -110,9 +112,6 @@ func (a *app) startSSHFolderJob(root string, open, initialize bool, delay time.D
 		a.ssh.workspaceError = tr("Enter an absolute remote folder, ~, or a path beginning with ~/.")
 		return
 	}
-	if initialize && !a.ssh.browser.AllowInit {
-		return
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.ssh.workspaceResolveCancel = cancel
 	a.ssh.workspaceResolving = true
@@ -147,7 +146,7 @@ func (a *app) startSSHFolderJob(root string, open, initialize bool, delay time.D
 				if os.IsNotExist(err) {
 					a.ssh.workspaceError = tr("Remote folder does not exist.")
 				} else {
-					a.ssh.workspaceError = statusErrorLine(repository.RedactSecrets(err.Error()))
+					a.ssh.connectError = repository.RedactSecrets(err.Error())
 				}
 				return true
 			}
@@ -157,13 +156,12 @@ func (a *app) startSSHFolderJob(root string, open, initialize bool, delay time.D
 			}
 			a.ssh.browser.Listing = listing
 			a.ssh.workspaceRoot = listing.Root
-			if open && !listing.Repository && !initialize {
-				a.notify("info", "This folder is not a Git repository", tr("Choose a Git-managed folder or enable repository creation, then click Open."))
-			}
-			if open && listing.Repository {
+			if open {
+				// Any folder opens: a repository as one, anything else in the
+				// Editor, with an offer to initialize Git.
 				a.path = (workspace.Location{Kind: workspace.SSH, ProfileID: profile.ID, Root: listing.Root}).String()
 				a.closeSSHWorkspacePicker()
-				a.beginOpen()
+				a.beginOpenWithPolicy(openAllowPlainEditor)
 			}
 			return true
 		})
@@ -235,4 +233,86 @@ func (a *app) refreshSSHBrowserOnSelection() {
 	if _, ok := a.opener.(appSSHRepositoryOpener); ok && a.ssh.workspaceOpen && !a.ssh.profileFormOpen {
 		a.loadSSHFolder(a.ssh.workspaceRoot, false, false)
 	}
+}
+
+// askDeleteSSHBrowserEntry confirms before anything is removed from the server.
+func (a *app) askDeleteSSHBrowserEntry(entry sshBrowserEntry) {
+	if entry.parent || a.ssh.workspaceResolving || a.ssh.browser.Listing.Root == "" {
+		return
+	}
+	name, root := entry.name, a.ssh.browser.Listing.Root
+	if !validRemoteDeleteName(name) {
+		return
+	}
+	title, detail := "Delete remote file", "The file is deleted from the server. This cannot be undone."
+	if entry.target != "" {
+		title, detail = "Delete remote folder", "The folder and everything in it are deleted from the server. This cannot be undone."
+	}
+	if name == ".git" || name == ".jj" {
+		// Not a folder like the others: it is the repository's whole history.
+		title, detail = "Delete repository data", "This holds every commit and branch of the repository. Deleting it removes the history from the server, and this cannot be undone."
+	}
+	a.askConfirm(confirmRequest{
+		title:        title,
+		message:      trf("Delete %s on the server?", path.Join(root, name)),
+		detail:       detail,
+		confirmLabel: "Delete",
+		destructive:  true,
+		run:          func() { a.deleteSSHBrowserEntryNow(root, name) },
+	})
+}
+
+func (a *app) deleteSSHBrowserEntryNow(root, name string) {
+	if a.ssh.workspaceResolving || root != a.ssh.workspaceRoot || root != a.ssh.browser.Listing.Root {
+		return
+	}
+	remove := a.sshDeleteEntry
+	if remove == nil {
+		remove = a.removeSSHBrowserEntry
+	}
+	a.startSSHFolderJob(root, false, false, 0, func(ctx context.Context, profile sshworkspace.Profile, root string, _ bool) (sshFolderListing, error) {
+		return remove(ctx, profile, root, name)
+	})
+}
+
+func (a *app) removeSSHBrowserEntry(ctx context.Context, profile sshworkspace.Profile, root, name string) (sshFolderListing, error) {
+	opener, ok := a.opener.(appSSHRepositoryOpener)
+	if !ok {
+		return sshFolderListing{}, errors.New("SSH folder browsing requires the SSH workspace opener")
+	}
+	lease, err := opener.acquire(ctx, workspace.Location{Kind: workspace.SSH, ProfileID: profile.ID})
+	if err != nil {
+		return sshFolderListing{}, err
+	}
+	defer lease.Close()
+	return removeSSHBrowserEntry(ctx, lease.Client(), root, name)
+}
+
+// removeSSHBrowserEntry deletes one entry of root. A symbolic link is removed
+// itself, never the folder it points to.
+func removeSSHBrowserEntry(ctx context.Context, client *sshworkspace.Client, root, name string) (sshFolderListing, error) {
+	if !validRemoteDeleteName(name) {
+		return sshFolderListing{}, errors.New("invalid file or folder name")
+	}
+	target := path.Join(root, name)
+	info, err := client.Lstat(target)
+	if err != nil {
+		return sshFolderListing{}, err
+	}
+	if info.IsDir() {
+		err = client.RemoveAll(target)
+	} else {
+		err = client.Remove(target)
+	}
+	if err != nil {
+		return sshFolderListing{}, fmt.Errorf("delete %s: %w", name, err)
+	}
+	return readSSHFolder(ctx, client, root, false)
+}
+
+// validRemoteDeleteName accepts exactly one entry of the listed folder. Unlike a
+// name to create, ".git" is allowed: deleting it is the user's choice, and the
+// confirmation says what it is.
+func validRemoteDeleteName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00")
 }

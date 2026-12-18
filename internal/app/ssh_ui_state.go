@@ -12,6 +12,7 @@ type sshUIState struct {
 	workspaceProfileID     string
 	workspaceRoot          string
 	workspaceError         string
+	connectError           string
 	workspaceResolving     bool
 	workspaceResolveSeq    uint64
 	workspaceResolveCancel context.CancelFunc
@@ -66,6 +67,7 @@ func (s *sshUIState) resetWorkspacePicker() {
 	s.clearProfileForm()
 	s.workspaceOpen = false
 	s.workspaceError = ""
+	s.connectError = ""
 }
 
 func (s *sshUIState) cancel() {

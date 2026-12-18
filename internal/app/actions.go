@@ -94,6 +94,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	// Remote implementations use Close to cancel I/O and release SSH channels.
 	closeRepositorySession(a.session)
 	a.session = nil
+	a.closePlainRemote()
 	if location, err := workspace.Parse(path); err == nil {
 		a.location = location
 	} else {
@@ -123,6 +124,10 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 // one-snapshot behavior, including the fakes used by actions and UI tests.
 func (a *app) openRepository(ctx context.Context, path string, generation uint64, policy openPolicy, resumeDir string) {
 	session, err := a.opener.Open(ctx, path)
+	if err != nil && errors.Is(err, repository.ErrNotRepository) && a.openPlainRemote(ctx, path, generation) {
+		// A folder on an SSH host that holds no repository opens in the Editor.
+		return
+	}
 	if err != nil {
 		a.update(func() {
 			plain := policy != openGitOnly && errors.Is(err, repository.ErrNotRepository)
@@ -1805,6 +1810,7 @@ func (a *app) shutdown() {
 	a.commandLogVisible.Store(false)
 	closeRepositorySession(a.session)
 	a.session = nil
+	a.closePlainRemote()
 	a.location = workspace.Location{}
 	a.commandLog = nil
 	a.commandLogOpen = false

@@ -463,10 +463,6 @@ func (a *app) openSSHWorkspacePicker() {
 	a.ssh.workspaceError = ""
 	a.ssh.profileFormError = ""
 	a.ssh.profileFormNotice = ""
-	if len(a.settings.SSHProfiles) == 0 {
-		a.openSSHProfileForm("")
-		return
-	}
 }
 
 func (a *app) cancelSSHWorkspaceResolve() {
@@ -507,7 +503,7 @@ func (a *app) selectedSSHProfile() (sshworkspace.Profile, bool) {
 }
 
 func (a *app) openSelectedSSHWorkspace() {
-	a.loadSSHFolder(a.ssh.workspaceRoot, true, a.ssh.browser.AllowInit)
+	a.loadSSHFolder(a.ssh.workspaceRoot, true, false)
 }
 
 func (a *app) cancelSSHProfileTest() {

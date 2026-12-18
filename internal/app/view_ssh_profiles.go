@@ -169,7 +169,7 @@ func (a *app) sshWorkspaceModal() {
 		// The host-key dialog owns input while a handshake waits. Its separate
 		// overlay is outside this panel, even when it overlaps it.
 		dismiss := handler(func() {
-			if a.ssh.hostKeyPrompt == nil && a.confirm == nil {
+			if a.ssh.hostKeyPrompt == nil && a.confirm == nil && a.ssh.connectError == "" && !a.ssh.profileFormOpen {
 				a.closeSSHWorkspacePicker()
 			}
 		})
@@ -179,9 +179,15 @@ func (a *app) sshWorkspaceModal() {
 			panel.Style(s.Width(760), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+			// The profile list and folder browser need room to be useful, so
+			// they open tall.
+			panel.Style(s.MinHeight(s.Percent(70)))
 			pressOnBackdrop(back, panel, dismiss)
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Show(live(func() bool { _, ok := a.selectedSSHProfile(); return ok }), func() {
+						iconButton("Back", "Choose another profile", backIcon, nil, a.chooseAnotherSSHProfile)
+					})
 					ui.Box().Style(s.Width(36), s.Height(36), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 						ui.Icon(remotesIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
@@ -192,9 +198,9 @@ func (a *app) sshWorkspaceModal() {
 					})
 					iconButton("Close SSH workspace", "Escape", closeIcon, nil, a.closeSSHWorkspacePicker)
 				})
-				ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+				ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(2), s.NoShrink(true)).Children(func() {
-						ui.Show(live(func() bool { return a.ssh.profileFormOpen }), a.sshProfileForm, a.sshWorkspaceProfiles)
+						a.sshWorkspaceProfiles()
 					})
 				})
 			})
@@ -203,38 +209,68 @@ func (a *app) sshWorkspaceModal() {
 }
 
 func (a *app) sshWorkspaceProfiles() {
+	// Two steps: the profiles first, and only once one is chosen, its folders.
+	ui.Show(live(func() bool { return len(a.settings.SSHProfiles) == 0 }), a.sshWorkspaceEmptyState, func() {
+		ui.Show(live(func() bool { _, ok := a.selectedSSHProfile(); return ok }), a.sshWorkspaceFolderStep, a.sshWorkspaceProfileStep)
+	})
+}
+
+// sshWorkspaceProfileStep is the first step: the profiles, and nothing else.
+// Choosing one moves on to its folders.
+func (a *app) sshWorkspaceProfileStep() {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 		ui.Text(tr("SSH profiles")).Style(s.FontWeight(s.Bold), s.Grow(1))
 		iconTextButton("New SSH profile", "Create a profile without leaving Home", plusIcon, false, func() {
 			a.openSSHProfileForm("")
 		})
 	})
-	ui.Show(live(func() bool { return len(a.settings.SSHProfiles) == 0 }), func() {
-		ui.Text(tr("No SSH profiles yet. Create one to continue.")).Style(s.TextColor(s.Palette.TextMuted))
-	}, a.sshWorkspaceChooser)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		ui.For(a.sshProfilesNow, sshProfileRowKey, a.sshWorkspaceChooserRow)
+	})
 }
 
-func (a *app) sshWorkspaceChooser() {
-	ui.For(a.sshProfilesNow, sshProfileRowKey, func(profile sshworkspace.Profile) {
-		selected := func() bool { trackUI(); return profile.ID == a.ssh.workspaceProfileID }
-		button := navButtonBase().Role(ui.RoleRadio).Checked(selected).Label(trf("Use SSH profile %s", profile.Name)).
-			OnClick(handler(func() { a.selectSSHWorkspaceProfile(profile.ID) }))
-		button.Style(s.Width(s.Fill), s.Padding(11, 12), s.Gap(10), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(1),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) }), s.Dynamic(func() s.Attr {
-				if selected() {
-					look := s.Of(s.Background(s.Palette.Accent.Alpha(0.13)), s.BorderColor(s.Palette.Accent.Alpha(0.55)))
-					return s.Of(look, s.Checked(look, s.TextColor(s.Palette.Text)))
+// chooseAnotherSSHProfile goes back from a profile's folders to the list.
+func (a *app) chooseAnotherSSHProfile() {
+	a.cancelSSHWorkspaceResolve()
+	a.ssh.workspaceProfileID = ""
+	a.ssh.workspaceRoot = defaultSSHFolder
+	a.ssh.browser = sshBrowserState{}
+	a.ssh.workspaceError = ""
+}
+
+// sshWorkspaceEmptyState is the picker with no profile yet: one call to action,
+// in the middle of the dialog rather than a line of text and a corner button.
+func (a *app) sshWorkspaceEmptyState() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Percent(100)), s.MinHeight(300), s.Grow(1), s.Gap(10), s.Padding(24),
+		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Box().Style(s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 6) })).Children(func() {
+			ui.Icon(remotesIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
+		})
+		ui.Text(tr("No SSH profiles yet")).Style(s.FontSize(17), s.FontWeight(s.Bold))
+		ui.Text(tr("Add a host to open a Git folder on it from Home.")).
+			Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+		navPrimaryButton(tr("New SSH profile")).Label(tr("New SSH profile")).
+			OnClick(handler(func() { a.openSSHProfileForm("") })).Style(s.Margin(8, 0, 0, 0))
+	})
+}
+
+// sshWorkspaceFolderStep is the second step: the folders of the chosen profile.
+func (a *app) sshWorkspaceFolderStep() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(live(func() string {
+				if selected, ok := a.selectedSSHProfile(); ok {
+					return selected.Name
 				}
-				return s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border),
-					s.Hover(s.Background(s.Palette.SurfaceHover)))
-			}))
-		button.Children(func() {
-			ui.Icon(remotesIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Text(profile.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-				ui.Text(sshProfileSummary(profile)).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true))
-			})
-			ui.Show(selected, func() { ui.Icon(commitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent)) })
+				return ""
+			})).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Text(live(func() string {
+				if selected, ok := a.selectedSSHProfile(); ok {
+					return sshProfileSummary(selected)
+				}
+				return ""
+			})).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true))
 		})
 	})
 	ui.Divider()
@@ -254,12 +290,6 @@ func (a *app) sshWorkspaceChooser() {
 	ui.Show(live(func() bool { return a.ssh.workspaceError != "" }), func() {
 		ui.Text(live(func() string { return a.ssh.workspaceError })).Style(s.TextColor(s.Palette.Danger), smallText(1))
 	})
-	ui.Text(live(func() string {
-		if selected, ok := a.selectedSSHProfile(); ok {
-			return fmt.Sprintf("%s · %s", selected.Name, sshAuthModeName(string(selected.AuthMode)))
-		}
-		return ""
-	})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 		dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel SSH workspace")).OnClick(handler(a.closeSSHWorkspacePicker))
 		navPrimaryButton(tr("Open")).Label(tr("Open selected SSH workspace")).
@@ -269,14 +299,6 @@ func (a *app) sshWorkspaceChooser() {
 }
 
 func (a *app) sshFolderBrowser() {
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		recordedInput(ui.Switch(bind(&a.ssh.browser.AllowInit), "")).Label(tr("Allow creating a Git repository")).
-			Disabled(live(func() bool { return a.ssh.workspaceResolving }))
-		ui.Text(tr("Allow creating a Git repository"))
-	})
-	ui.Show(live(func() bool { return a.ssh.browser.AllowInit }), func() {
-		ui.Text(tr("Open creates a Git repository here if needed.")).Style(s.TextColor(s.Palette.TextMuted))
-	})
 	root := live(func() string { return a.ssh.workspaceRoot })
 	ui.Text(root).Tooltip(root).Style(s.SingleLine(true), s.FontWeight(s.Bold))
 	type shape struct {
@@ -297,13 +319,15 @@ func (a *app) sshFolderBrowser() {
 // walk into, or a file that is only shown.
 type sshBrowserEntry struct {
 	name, label, target string
+	// parent is the ".." line, which can be opened but never deleted.
+	parent bool
 }
 
 func (a *app) sshFolderContents(busy bool) {
 	listing := a.ssh.browser.Listing
 	var entries []sshBrowserEntry
 	if listing.Root != "" && listing.Root != "/" {
-		entries = append(entries, sshBrowserEntry{"..", tr("Parent folder"), path.Dir(listing.Root)})
+		entries = append(entries, sshBrowserEntry{"..", tr("Parent folder"), path.Dir(listing.Root), true})
 	}
 	for _, entry := range listing.Entries {
 		line := sshBrowserEntry{name: entry.Name(), label: entry.Name()}
@@ -328,10 +352,10 @@ func (a *app) sshFolderContents(busy bool) {
 			func(entry sshBrowserEntry) string { return entry.name },
 			func(entry sshBrowserEntry, _ ui.ListRow) {
 				if entry.target != "" {
-					a.sshBrowserFolderRow(entry.name, entry.label, entry.target, busy)
+					a.sshBrowserFolderRow(entry, busy)
 					return
 				}
-				ui.Text(entry.name).Tooltip(entry.name).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted), s.Padding(6, 8))
+				a.sshBrowserFileRow(entry)
 			})
 		browser = list.Element
 		browser.Style(s.Padding(6))
@@ -350,7 +374,7 @@ func (a *app) sshFolderContents(busy bool) {
 		browser.Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(6)).Children(func() {
 				for _, entry := range entries {
-					a.sshBrowserFolderRow(entry.name, entry.label, entry.target, busy)
+					a.sshBrowserFolderRow(entry, busy)
 				}
 				ui.Text(tr("This folder is empty")).Style(s.TextColor(s.Palette.TextMuted))
 			})
@@ -368,24 +392,82 @@ func (a *app) sshFolderContents(busy bool) {
 	}
 }
 
-func (a *app) sshBrowserFolderRow(name, label, target string, busy bool) {
-	button := navButtonBase().Label(label).Tooltip(target).Disabled(busy).
-		OnClick(handler(func() { a.loadSSHFolder(target, false, false) }))
-	button.Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(8), s.Align(s.Center), s.NoShrink(true),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Hover(s.Background(s.Palette.SurfaceHover)))
-	button.Children(func() {
-		ui.Icon(folderOpenIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
-		ui.Text(name).Style(s.SingleLine(true), s.Grow(1))
+// sshBrowserRowLook highlights the entry whose right-click menu is open, so the
+// menu and the highlight never name different entries.
+func (a *app) sshBrowserRowLook(name string) s.Attr {
+	window := ui.Current()
+	return s.Dynamic(func() s.Attr {
+		trackUI()
+		// Read first, always: only a value read here makes this row repaint
+		// when a menu opens or closes.
+		menuOpen := window.PopoverMenuOpen()
+		if menuOpen && a.ssh.browser.MenuTarget == name {
+			return s.Background(s.Palette.Accent.Alpha(0.16))
+		}
+		return s.Hover(s.Background(s.Palette.SurfaceHover))
 	})
 }
 
+// sshBrowserRowMenu attaches the entry's own menu to its row. A right-click
+// chooses the entry before the menu opens.
+func (a *app) sshBrowserRowMenu(row ui.Element, entry sshBrowserEntry) {
+	row.ObserveInput(a.rightClickChooses(func() { a.ssh.browser.MenuTarget = entry.name })).
+		PopoverMenu(func(m *ui.Menu) { a.sshBrowserEntryMenu(m, entry) })
+}
+
+func (a *app) sshBrowserFolderRow(entry sshBrowserEntry, busy bool) {
+	button := navButtonBase().Label(entry.label).Tooltip(entry.target).Disabled(busy).
+		OnClick(handler(func() { a.loadSSHFolder(entry.target, false, false) }))
+	button.Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(8), s.Align(s.Center), s.NoShrink(true),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), a.sshBrowserRowLook(entry.name))
+	a.sshBrowserRowMenu(button, entry)
+	button.Children(func() {
+		ui.Icon(folderOpenIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
+		ui.Text(entry.name).Style(s.SingleLine(true), s.Grow(1))
+	})
+}
+
+// sshBrowserFileRow is a file: shown, never opened, but it has a menu.
+func (a *app) sshBrowserFileRow(entry sshBrowserEntry) {
+	row := ui.Row().Label(entry.label).Style(s.Width(s.Fill), s.Padding(6, 8), s.Align(s.Center), s.NoShrink(true),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), a.sshBrowserRowLook(entry.name))
+	a.sshBrowserRowMenu(row, entry)
+	row.Children(func() {
+		ui.Text(entry.name).Tooltip(entry.name).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+	})
+}
+
+// sshBrowserContextMenu is the menu of the empty part of the list.
 func (a *app) sshBrowserContextMenu(m *ui.Menu) {
+	a.sshBrowserCreateItems(m)
+}
+
+func (a *app) sshBrowserCreateItems(m *ui.Menu) {
 	disabled := a.ssh.workspaceResolving || a.ssh.browser.Listing.Root == "" || a.ssh.workspaceRoot != a.ssh.browser.Listing.Root
 	m.Item(tr("New Folder")).Disabled(disabled).OnClick(handler(func() {
 		a.beginSSHBrowserCreate(true)
 	}))
 	m.Item(tr("New File")).Disabled(disabled).OnClick(handler(func() {
 		a.beginSSHBrowserCreate(false)
+	}))
+}
+
+// sshBrowserEntryMenu is the menu of one entry: open it, create beside it, and
+// delete it after a confirmation.
+func (a *app) sshBrowserEntryMenu(m *ui.Menu, entry sshBrowserEntry) {
+	if entry.target != "" {
+		m.Item(tr("Open")).Disabled(a.ssh.workspaceResolving).OnClick(handler(func() {
+			a.loadSSHFolder(entry.target, false, false)
+		}))
+		m.Separator()
+	}
+	a.sshBrowserCreateItems(m)
+	if entry.parent {
+		return
+	}
+	m.Separator()
+	m.Item(tr("Delete")).Disabled(a.ssh.workspaceResolving).OnClick(handler(func() {
+		a.askDeleteSSHBrowserEntry(entry)
 	}))
 }
 
@@ -409,4 +491,101 @@ func (a *app) sshBrowserCreateForm() {
 			})
 		})
 	})
+}
+
+// sshWorkspaceChooserRow is one profile the picker can open a workspace on.
+// The chosen one carries an accent bar on its left edge; Apply, Edit and Delete
+// appear while the pointer is over the row.
+func (a *app) sshWorkspaceChooserRow(profile sshworkspace.Profile) {
+	selected := func() bool { trackUI(); return profile.ID == a.ssh.workspaceProfileID }
+	over := ui.NewSignal(false)
+	choose := func() { a.selectSSHWorkspaceProfile(profile.ID) }
+	row := ui.Row()
+	row.Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(1),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) }), s.Dynamic(func() s.Attr {
+			if selected() {
+				return s.Of(s.Background(s.Palette.Accent.Alpha(0.13)), s.BorderColor(s.Palette.Accent.Alpha(0.55)))
+			}
+			return s.Of(s.Background(s.Palette.Surface), s.BorderColor(s.Palette.Border),
+				s.Hover(s.Background(s.Palette.SurfaceHover)))
+		}))
+	row.OnHover(safeEvent(func(in bool) { over.Set(in) }))
+	row.Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(5),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) }),
+			s.Dynamic(func() s.Attr {
+				if selected() {
+					return s.Background(s.Palette.Accent)
+				}
+				return s.Background(s.RGBA(0, 0, 0, 0))
+			}))
+		button := navButtonBase().Role(ui.RoleRadio).Checked(selected).Label(trf("Use SSH profile %s", profile.Name)).
+			OnClick(handler(choose))
+		plain := s.Of(s.Background(s.RGBA(0, 0, 0, 0)), s.TextColor(s.Palette.Text))
+		button.Style(s.Grow(1), s.MinWidth(0), s.Padding(11, 12, 11, 18), s.Gap(10), s.Align(s.Center),
+			s.BorderWidth(0), plain, s.Hover(plain), s.Checked(plain))
+		button.Children(func() {
+			ui.Icon(remotesIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(profile.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(sshProfileSummary(profile)).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true))
+			})
+		})
+		ui.Show(live(func() bool { return over.Get() }), func() {
+			ui.Row().Style(s.Gap(2), s.Align(s.Center), s.Padding(0, 8, 0, 0), s.NoShrink(true)).Children(func() {
+				sshRowAction(trf("Edit SSH profile %s", profile.Name), "Edit this profile", editIcon,
+					func() { a.openSSHProfileForm(profile.ID) })
+				sshRowAction(trf("Delete SSH profile %s", profile.Name), "Delete this profile", trashIcon, func() {
+					a.askConfirm(confirmRequest{
+						title:        "Delete SSH profile",
+						message:      trf("Delete SSH profile %s?", profile.Name),
+						detail:       "Its saved password or passphrase is removed too.",
+						confirmLabel: "Delete",
+						destructive:  true,
+						run:          func() { a.deleteSSHProfile(profile.ID) },
+					})
+				})
+			})
+		})
+	})
+}
+
+// sshProfileFormModal is the second dialog, over the picker: adding or editing
+// a profile never replaces the list the user came from. In Settings the same
+// form stays inline.
+func (a *app) sshProfileFormModal() {
+	modalOverlay(func() bool { return a.ssh.workspaceOpen && a.ssh.profileFormOpen }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		dismiss := handler(func() {
+			if a.ssh.hostKeyPrompt == nil && a.confirm == nil {
+				a.closeSSHProfileForm()
+			}
+		})
+		back.OverlayShortcut(0, ui.KeyEscape, dismiss)
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("SSH profiles"))
+			panel.Style(s.Width(600), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(92)), s.Padding(14),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+			pressOnBackdrop(back, panel, dismiss)
+			panel.Children(func() {
+				ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Padding(2), s.NoShrink(true)).Children(a.sshProfileForm)
+				})
+			})
+		})
+	})
+}
+
+// sshRowAction is a profile row's action: a button big enough to hit, which
+// shows only while the pointer is over the row.
+func sshRowAction(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
+	button := navButtonBase().Label(label).Tooltip(tr(tooltip)).OnClick(handler(run))
+	button.Style(s.Width(18), s.Height(18), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	button.Children(func() { ui.Icon(icon).Style(s.FontSize(10)) })
+	return button
 }
