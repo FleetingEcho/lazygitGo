@@ -204,6 +204,17 @@ func (s *gitSession) resetToCommit(ctx context.Context, commit Commit, mode Rese
 	return s.completeJournalOperation(record, nil)
 }
 
+// ForceCheckoutCommit checks out commit detached and overwrites the changes to
+// tracked files, which `git checkout --detach` would refuse to do.
+func (s *gitSession) ForceCheckoutCommit(ctx context.Context, commit Commit) error {
+	return s.withWorkspaceMutation(ctx, OperationCheckout, "Force checkout "+commit.ShortHash, true, func() error {
+		if err := s.cmd.New([]string{"git", "checkout", "--force", "--detach", commit.Hash}).Run(); err != nil {
+			return fmt.Errorf("force checkout commit %s: %w", commit.ShortHash, err)
+		}
+		return nil
+	})
+}
+
 // CheckoutCommit checks out commit without moving or creating a branch.
 func (s *gitSession) CheckoutCommit(ctx context.Context, commit Commit) error {
 	return s.withWorkspaceMutation(ctx, OperationCheckout, "Checkout "+commit.ShortHash, true, func() error {

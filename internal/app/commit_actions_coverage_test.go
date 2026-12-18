@@ -207,7 +207,7 @@ func commitCommands() []commitCommand {
 		},
 		{
 			name:     "checkout detached",
-			controls: []commitControl{menuControl("Checkout to this commit (detached)"), barControl("Checkout this commit")},
+			controls: []commitControl{menuControl("Checkout to this commit"), barControl("Checkout this commit")},
 			// A dirty tree stops at the uncommitted-changes warning instead.
 			prepare: func(h *harness) { h.app.snapshot.Files = nil },
 			verify:  confirmed("Checkout Commit", "checkout-commit:"+coverageHash),

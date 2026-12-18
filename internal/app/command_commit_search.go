@@ -397,8 +397,10 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 			run: func(a *app) { a.confirmMoveCommit(commit, repository.MoveCommitOlder) }},
 		{label: "Drop commit", chord: "D", keywords: []string{"delete", "remove", "drop"}, history: true, disabled: idle,
 			run: func(a *app) { a.confirmDropCommit(commit) }},
-		{label: "Checkout to this commit (detached)", keywords: []string{"checkout", "switch", "detached"}, disabled: busy,
+		{label: "Checkout to this commit", keywords: []string{"checkout", "switch", "detached"}, disabled: busy,
 			run: func(a *app) { a.confirmCheckoutCommit(commit) }},
+		{label: "Force checkout to this commit", keywords: []string{"checkout", "force", "discard", "detached"}, disabled: busy,
+			run: func(a *app) { a.confirmForceCheckoutCommit(commit) }},
 	}
 	if editable && a.canUndoLatestCommit(commit) {
 		items = append(items,
@@ -459,7 +461,7 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 		}
 		if !a.canMutateGitWorkspace() {
 			switch entry.label {
-			case "Checkout to this commit (detached)", "Create a branch here",
+			case "Checkout to this commit", "Force checkout to this commit", "Create a branch here",
 				"Cherry-pick onto current branch", "Revert commit", "Start bisect from this commit",
 				"Mark commit good (bisect)", "Mark commit bad (bisect)", "Skip commit (bisect)",
 				"Add all files to Custom Patch":

@@ -5,7 +5,7 @@ var zhHansPart1 = map[string]string{
 	// Keyboard navigation and commands.
 	"Check out the chosen remote branch":          "检出所选远程分支",
 	"Checkout this commit":                        "检出此提交",
-	"Checkout to this commit (detached)":          "以游离 HEAD 检出此提交",
+	"Checkout to this commit":                     "检出此提交",
 	"Cherry-pick %d commits onto %s?":             "将 %d 个提交拣选到 %s？",
 	"Cherry-pick copied commits":                  "拣选已复制的提交",
 	"Copied commits for cherry-pick":              "已复制提交以供拣选",

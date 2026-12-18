@@ -5,7 +5,7 @@ func init() {
 		"LSP":                                         "LSP",
 		"Check out the chosen remote branch":          "선택한 원격 브랜치 체크아웃",
 		"Checkout this commit":                        "이 커밋 체크아웃",
-		"Checkout to this commit (detached)":          "이 커밋으로 체크아웃(분리된 HEAD)",
+		"Checkout to this commit":                     "이 커밋으로 체크아웃",
 		"Cherry-pick %d commits onto %s?":             "커밋 %d개를 %s에 체리픽할까요?",
 		"Cherry-pick copied commits":                  "복사한 커밋 체리픽",
 		"Copied commits for cherry-pick":              "체리픽할 커밋을 복사했습니다",

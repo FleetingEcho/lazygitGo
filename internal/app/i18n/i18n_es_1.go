@@ -5,7 +5,7 @@ var spanishPart1 = map[string]string{
 	// Keyboard navigation and commands.
 	"Check out the chosen remote branch":          "Cambiar a la rama remota elegida",
 	"Checkout this commit":                        "Cambiar a este commit",
-	"Checkout to this commit (detached)":          "Cambiar a este commit (HEAD desacoplado)",
+	"Checkout to this commit":                     "Cambiar a este commit",
 	"Cherry-pick %d commits onto %s?":             "¿Aplicar los %d commits sobre %s mediante cherry-pick?",
 	"Cherry-pick copied commits":                  "Hacer cherry-pick de los commits copiados",
 	"Copied commits for cherry-pick":              "Commits copiados para cherry-pick",
