@@ -405,7 +405,10 @@ func (a *app) settingsPages() {
 					a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
 					a.settingsPageButton(settingsPageCache, trashIcon, "Cache")
 					a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
-					a.settingsPageButton(settingsPageHooks, hookIcon, "Hooks")
+					// Hooks check a Git push or commit; jj never runs them.
+					ui.Show(liveBool(func() bool { return !a.jjMode() }), func() {
+						a.settingsPageButton(settingsPageHooks, hookIcon, "Hooks")
+					})
 					a.settingsPageButton(settingsPageSSHProfiles, remotesIcon, "SSH profiles")
 					a.settingsPageButton(settingsPageUpdates, updateIcon, "Updates")
 				})
@@ -437,6 +440,10 @@ func (a *app) settingsPage(page int) {
 	case settingsPageCommands:
 		a.commandsSettings()
 	case settingsPageHooks:
+		if a.jjMode() {
+			a.behaviorSettings()
+			return
+		}
 		a.hooksSettings()
 	case settingsPageSSHProfiles:
 		a.sshProfileSettings()
@@ -883,10 +890,15 @@ func (a *app) behaviorSettings() {
 					a.settings.GraphAllBranches = on
 					a.applyGraphDefaultScope()
 				})
-			inverted("Review commits and files before pushing", "Show what a push will send, with its diffs, instead of a plain confirmation", &a.settings.SimplePushConfirm)
+			// What jj does not use is left out while a jj repository is open.
+			ui.Show(liveBool(a.usesGit), func() {
+				inverted("Review commits and files before pushing", "Show what a push will send, with its diffs, instead of a plain confirmation", &a.settings.SimplePushConfirm)
+			})
 			inverted("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &a.settings.NoHighlightChanges)
 			inverted("Fold folders that hold only one folder", "", &a.settings.NoFoldSingleFolders)
-			field("Ignore untracked files", &a.settings.IgnoreUntracked)
+			ui.Show(liveBool(a.usesGit), func() {
+				field("Ignore untracked files", &a.settings.IgnoreUntracked)
+			})
 			a.hotkeysSwitch()
 			preference("Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts",
 				func() bool { return a.settings.RestoreTabs }, func(on bool) { a.settings.RestoreTabs = on })
@@ -917,7 +929,9 @@ func (a *app) behaviorSettings() {
 				a.settings.AutoFetchConfigured = true
 			})
 			ui.Show(live(fetchOn), a.backgroundFetchIntervalChoice)
-			field("Prune stale remote-tracking branches on fetch", &a.settings.FetchPrune)
+			ui.Show(liveBool(a.usesGit), func() {
+				field("Prune stale remote-tracking branches on fetch", &a.settings.FetchPrune)
+			})
 		})
 	})
 }
@@ -1395,7 +1409,7 @@ func (a *app) workspaceSettings() {
 		settingsGroup(appIcon, "Repository start", "Choose the first page for newly opened repositories")
 		a.startSectionSelect()
 		ui.Divider()
-		a.gitLFSSettings()
+		ui.Show(liveBool(a.usesGit), a.gitLFSSettings)
 	})
 }
 
@@ -1513,7 +1527,9 @@ type workspaceSectionDrag struct{ id string }
 func (a *app) workspaceSectionChips() {
 	ui.For(live(func() []int {
 		// History is a mode of the Graph page, not a page of its own.
-		return slices.DeleteFunc(a.orderedSections(), func(section int) bool { return section == sectionHistory })
+		return slices.DeleteFunc(a.orderedSections(), func(section int) bool {
+			return section == sectionHistory || a.jjMode() && jjUnsupportedSection(section)
+		})
 	}), func(section int) string { return workspaceSectionIDs[section] }, func(section int) {
 		id := workspaceSectionIDs[section]
 		shown := func() bool { return a.sectionVisible(section) }
@@ -1560,6 +1576,9 @@ func (a *app) workspaceSectionChips() {
 // sectionCountChips toggles the count beside each sidebar tab that has one.
 func (a *app) sectionCountChips() {
 	for _, section := range countableSections {
+		if a.jjMode() && jjUnsupportedSection(section) {
+			continue
+		}
 		shown := func() bool { return a.sectionCountShown(section) }
 		chip := settingsChoiceChip(trf("Show %s count", tr(workspaceSections[section])), tr("Click to toggle"), shown)
 		chip.Children(func() {
@@ -1773,3 +1792,7 @@ func activeGroupDot() ui.MenuIcon {
 	}
 	return activeGroupDotIcon
 }
+
+// usesGit reports whether a setting about Git applies: it does not while a jj
+// repository is open, where jj runs the history and the pushes.
+func (a *app) usesGit() bool { return !a.jjMode() }

@@ -229,7 +229,7 @@ const (
 
 func (a *app) commandLogTab() int {
 	switch {
-	case a.commandLogHooks:
+	case a.commandLogHooks && !a.jjMode():
 		return commandLogTabHooks
 	case a.commandLogNotifications:
 		return commandLogTabNotifications
@@ -255,9 +255,13 @@ func (a *app) commandLogTabs() {
 				user++
 			}
 		}
-		return fmt.Sprintf("%s (%d)\x00%s (%d)\x00%s (%d)\x00%s (%d)\x00%s (%d)", tr("Background Git commands"), git,
-			tr("Your commands"), user, tr("Shortcuts"), keys, tr("Notifications"), len(a.notificationRecords()),
-			tr("Hooks"), len(a.hooksRun.log))
+		names := fmt.Sprintf("%s (%d)\x00%s (%d)\x00%s (%d)\x00%s (%d)", tr("Background Git commands"), git,
+			tr("Your commands"), user, tr("Shortcuts"), keys, tr("Notifications"), len(a.notificationRecords()))
+		// Hooks check a Git push or commit; a jj repository never runs them.
+		if a.jjMode() {
+			return names
+		}
+		return names + fmt.Sprintf("\x00%s (%d)", tr("Hooks"), len(a.hooksRun.log))
 	})
 	ui.DynamicOn(labels, func(names string) {
 		section := bindFunc(a.commandLogTab, func(section int) {

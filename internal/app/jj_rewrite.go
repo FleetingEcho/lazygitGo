@@ -94,7 +94,7 @@ func (f *jjRewriteForm) chosen() []string {
 
 // destinations are the changes this one can move onto: those listed that are
 // not itself, its parent only, or one of its descendants.
-func (f *jjRewriteForm) destinations(c repository.Commit, commits []repository.Commit) {
+func (f *jjRewriteForm) destinations(c repository.Commit, commits []repository.Commit, view repository.Snapshot) {
 	excluded := map[string]bool{c.Hash: true}
 	for _, row := range f.preview.Affected {
 		excluded[row.Hash] = true
@@ -119,6 +119,33 @@ func (f *jjRewriteForm) destinations(c repository.Commit, commits []repository.C
 		}
 		f.labels = append(f.labels, label)
 		f.hashes[label] = other.Hash
+		excluded[other.Hash] = true
+	}
+	// The loaded commits are few: the bookmarks are the other places a change
+	// is likely to move onto.
+	add := func(name, hash string) {
+		if hash == "" || excluded[hash] {
+			return
+		}
+		label := name + " · " + hash[:min(8, len(hash))]
+		if _, dup := f.hashes[label]; dup {
+			return
+		}
+		excluded[hash] = true
+		f.labels = append(f.labels, label)
+		f.hashes[label] = hash
+	}
+	for _, b := range view.Branches {
+		if b.JJBookmark.ConflictTargets == "" {
+			add(b.Name, b.JJBookmark.Target)
+		}
+	}
+	for _, r := range view.Remotes {
+		for _, b := range r.Branches {
+			if b.JJBookmark.ConflictTargets == "" && !b.JJBookmark.PendingDeletion {
+				add(b.Name+"@"+r.Name, b.JJBookmark.Target)
+			}
+		}
 	}
 }
 
@@ -191,7 +218,7 @@ func (a *app) offerJJRewrite(title string, kind repository.JJActionKind, c repos
 			form.preview, form.loaded = preview, true
 			request.settled = true
 			if kind == repository.JJRebaseRevision {
-				form.destinations(c, commits)
+				form.destinations(c, commits, view)
 				if len(form.labels) > 0 {
 					form.destination = form.labels[0]
 				}

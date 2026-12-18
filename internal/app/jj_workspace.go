@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -35,6 +36,7 @@ func (a *app) jjRepositoryMenu(m *ui.Menu) {
 	}
 	m.Separator()
 	m.Item(tr("Sparse paths")).Disabled(a.actionBusy || a.snapshot.JJStale).OnClick(handler(a.offerJJSparse))
+	m.Item(tr("Set author")).Disabled(a.actionBusy).OnClick(handler(a.offerJJIdentity))
 	m.Item(tr("jj diagnostics")).OnClick(handler(a.showJJDiagnostics))
 	if session, ok := a.session.(interface{ JJColocated() bool }); ok && session.JJColocated() {
 		m.Separator()
@@ -126,6 +128,49 @@ func (a *app) offerJJSparse() {
 						}
 						return writer.ApplyJJAction(view.ReadContext(ctx), repository.JJAction{Kind: repository.JJSparseSet, Paths: keep})
 					}, a.showJJWarnings)
+				},
+			})
+		}, nil
+	})
+}
+
+// offerJJIdentity sets the author jj commits with. jj keeps its own, apart
+// from Git's, so without it every commit reads "(no email set)". The fields
+// start from jj's values, else from Git's.
+func (a *app) offerJJIdentity() {
+	a.readJJ(func(ctx context.Context, reader repository.JJSetupSession) (func(), error) {
+		name, email, err := reader.JJIdentity(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if git, ok := a.session.(interface {
+			UserIdentity(context.Context) (string, string, error)
+		}); ok && (name == "" || email == "") {
+			if gitName, gitEmail, err := git.UserIdentity(ctx); err == nil {
+				name, email = cmp.Or(name, gitName), cmp.Or(email, gitEmail)
+			}
+		}
+		root := a.snapshot.Root
+		return func() {
+			a.askConfirm(confirmRequest{
+				title: "Set author", message: root, confirmLabel: "Save",
+				detail: "jj has its own author, apart from Git's. It is saved in your jj user settings and applies to every jj repository.",
+				fields: func() {
+					ui.Field(tr("Name"), func() {
+						recordedField(ui.TextInput(bind(&name)).Element).Label(tr("Name")).Style(s.Width(s.Fill))
+					})
+					ui.Field(tr("Email"), func() {
+						recordedField(ui.TextInput(bind(&email)).Element).Label(tr("Email")).Style(s.Width(s.Fill))
+					})
+				},
+				run: func() {
+					a.beginRepositoryActionMessage(tr("Set author"), "", func(ctx context.Context, session repository.Session) error {
+						setup, ok := session.(repository.JJSetupSession)
+						if !ok {
+							return repository.ErrJJReadOnly
+						}
+						return setup.SetJJIdentity(ctx, name, email)
+					}, nil)
 				},
 			})
 		}, nil
