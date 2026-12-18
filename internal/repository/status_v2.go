@@ -23,9 +23,12 @@ func (s *gitSession) readStatus(ctx context.Context, options git_commands.GetSta
 			untracked = configured
 		}
 	}
-	args := []string{"git", "status", "--porcelain=v2", "-z", "--untracked-files=" + untracked, s.statusRenameOption(options)}
-	if includeBranch {
-		args = append(args, "--branch", "--ahead-behind")
+	build := func(mode string) []string {
+		args := []string{"git", "status", "--porcelain=v2", "-z", "--untracked-files=" + mode, s.statusRenameOption(options)}
+		if includeBranch {
+			args = append(args, "--branch", "--ahead-behind")
+		}
+		return args
 	}
 
 	run := func(argv []string) (string, string, error) {
@@ -38,17 +41,36 @@ func (s *gitSession) readStatus(ctx context.Context, options git_commands.GetSta
 		}
 		return cmd.RunWithOutputs()
 	}
-	initial := args
-	if s.sshClient != nil {
-		initial = withoutLFSFilters(args)
-	}
-	stdout, stderr, err := run(initial)
 	note := ""
-	if retry, ok := s.filterRetryArgs(args, err, stderr); ok {
-		stdout, stderr, err = run(retry)
-		if s.sshClient == nil {
-			note = lfsUnavailableNote
+	read := func(mode string) (string, string, error) {
+		args := build(mode)
+		initial := args
+		if s.sshClient != nil {
+			initial = withoutLFSFilters(args)
 		}
+		stdout, stderr, err := run(initial)
+		if retry, ok := s.filterRetryArgs(args, err, stderr); ok {
+			stdout, stderr, err = run(retry)
+			if s.sshClient == nil {
+				note = lfsUnavailableNote
+			}
+		}
+		return stdout, stderr, err
+	}
+	// Listing every untracked file makes Git walk each untracked directory,
+	// which costs about half of a status in a large checkout. The default
+	// mode reports a directory with nothing tracked in it as one "dir/" entry.
+	// Without such an entry both modes list the same files, so the full walk
+	// is only repeated when one appears.
+	var stdout, stderr string
+	var err error
+	if untracked == "all" && s.sshClient == nil {
+		stdout, stderr, err = read("normal")
+		if err == nil && hasUntrackedDirectory(stdout) {
+			stdout, stderr, err = read("all")
+		}
+	} else {
+		stdout, stderr, err = read(untracked)
 	}
 	if err != nil {
 		return porcelainStatus{}, "", fmt.Errorf("read working-tree status: %w: %s", err, strings.TrimSpace(stderr))
@@ -66,6 +88,17 @@ func (s *gitSession) readStatus(ctx context.Context, options git_commands.GetSta
 	}
 	s.setConflictMarkerSizes(status.files)
 	return status, note, nil
+}
+
+// hasUntrackedDirectory reports whether porcelain v2 output holds an untracked
+// entry that names a whole directory.
+func hasUntrackedDirectory(output string) bool {
+	for _, record := range strings.Split(output, "\x00") {
+		if strings.HasPrefix(record, "? ") && strings.HasSuffix(record, "/") {
+			return true
+		}
+	}
+	return false
 }
 
 // Porcelain v2 terminates paths, including the source path of a rename or
