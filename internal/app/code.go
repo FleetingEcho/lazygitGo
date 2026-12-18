@@ -65,6 +65,8 @@ type codeDocument struct {
 	// diffBaseToken numbers the reads of the index text the gutter compares
 	// the file with, so a slow one cannot replace a newer one.
 	diffBaseToken uint64
+	historyBase   *editor.Snapshot
+	editVersion   uint64
 	path          string
 	diskPath      string
 	// language is the one chosen for the document, "" to go by its name.
@@ -102,6 +104,7 @@ type codeDocument struct {
 	loadError            string
 	saveError            string
 	branchNotice         string
+	pendingScroll        *float64
 	pendingLine          int
 	pendingColumn        int
 	pendingUTF16         bool
@@ -180,9 +183,11 @@ type codeDocument struct {
 }
 
 type codeNavigationLocation struct {
-	path   string
-	line   int
-	column int
+	columnID int
+	scroll   float64
+	path     string
+	line     int
+	column   int
 }
 
 type shutdownPreparation struct {
@@ -191,6 +196,14 @@ type shutdownPreparation struct {
 }
 
 type codeState struct {
+	scope          editorScope
+	aiFiles        map[string]bool
+	navigating     bool
+	comparison     *editorComparison
+	historyEnabled bool
+
+	lastEdit codeNavigationLocation
+
 	languagePicker      codeLanguagePickerState
 	changeMarks         changeMarks
 	shutdown            shutdownPreparation
@@ -443,6 +456,12 @@ func (a *app) resetCode() {
 	a.code.recoveryInputValid = false
 	a.code.codeColumn, a.code.codeColumns = codeColumn{}, codeColumns{}
 	a.code.lastFileRestored = false
+	a.code.comparison = nil
+	a.code.aiFiles = nil
+	a.code.historyEnabled = false
+	a.code.scope = scopeWorkspace
+
+	a.code.lastEdit = codeNavigationLocation{}
 	a.code.back = nil
 	a.code.forward = nil
 	a.code.sidebar = codeSidebarFiles
@@ -514,6 +533,8 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 	a.code.filesLoading, a.code.filesLoaded = false, false
 	a.code.filesError = ""
 	a.code.back, a.code.forward = nil, nil
+	a.code.comparison = nil
+	a.code.lastEdit = codeNavigationLocation{}
 
 	resubmitSearch := a.code.searchRunning || a.code.searchSubmitted != ""
 	if a.code.searchCancel != nil {
@@ -952,6 +973,13 @@ func (a *app) openCodeLocationMode(path string, line, column int, pinned bool) {
 }
 
 func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, line, column int, pinned bool) {
+	a.code.comparison = nil
+	if !a.code.navigating {
+		source := a.currentCodeNavigationLocation()
+		if source.path != path || line > 0 && (source.line != line || source.column != column) {
+			a.recordEditorJump(source)
+		}
+	}
 	a.pinModifiedCodePreview()
 	// A file open in another column is shown there.
 	if !slices.Contains(a.code.tabs, path) {
@@ -1003,6 +1031,7 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 		}
 	}
 	// A newer ordinary navigation supersedes any queued search selection.
+	document.pendingScroll = nil
 	document.pendingSelection = false
 	document.pendingSearchOptions = workspaceSearchOptions{}
 	a.code.active = path
@@ -1149,6 +1178,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 			}
 			position, scrollY := document.state.CursorPos(), document.state.ScrollY()
 			document.state.Buffer.Reset(string(content))
+			document.historyBase = editorHistoryBase(document)
 			document.state.Buffer.SetLanguage(codeDocumentLanguage(document))
 			document.state.GoTo(position)
 			document.state.SetScrollY(scrollY)
@@ -1191,6 +1221,10 @@ func (a *app) revealCodeLine(document *codeDocument) {
 		}
 	}
 	document.state.ScrollTo(line)
+	if document.pendingScroll != nil {
+		document.state.SetScrollY(*document.pendingScroll)
+		document.pendingScroll = nil
+	}
 }
 
 func (a *app) saveCodeDocument(document *codeDocument) {
@@ -1232,6 +1266,7 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 		}
 		return
 	}
+	a.advanceEditorHistory(document, "Save")
 	document.state.Buffer.MarkSaved()
 	document.localStamp = stampLocalFile(content.Bytes())
 	document.localStampKnown = true
@@ -1320,6 +1355,7 @@ func (a *app) refreshCleanCodeDocuments() {
 				document.localStamp = stampLocalFile(content)
 				document.localStampKnown = true
 				document.state.Buffer.Reset(string(content))
+				a.advanceEditorHistory(document, "External")
 				document.state.GoTo(position)
 				document.state.SetScrollY(scrollY)
 				document.saveError = ""
@@ -1542,6 +1578,7 @@ func (a *app) discardCodeDocument(path string) {
 }
 
 func (a *app) removeCodeDocument(path string) {
+	delete(a.code.aiFiles, path)
 	document := a.code.documents[path]
 	if document == nil {
 		return

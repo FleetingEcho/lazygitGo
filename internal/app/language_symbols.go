@@ -628,6 +628,7 @@ func (a *app) openLanguageSymbol(document *codeDocument, symbol languageServerDo
 	if document == nil {
 		return
 	}
+	a.recordEditorJump(a.currentCodeNavigationLocation())
 	position := symbol.SelectionRange.Start
 	a.closeCodeLanguageDialog()
 	a.openCodeLanguageServerLocation(document.path, position)

@@ -23,6 +23,13 @@ func (a *app) codeView() {
 // file actions, the file index and the tree built from it.
 func (a *app) syncCodePage() {
 	a.code.searchIndexWanted = true
+	if d := a.activeCodeDocument(); d != nil && d.state != nil && d.state.Buffer != nil {
+		v := d.state.Buffer.Version()
+		if codeDocumentModified(d) && v != d.editVersion {
+			a.code.lastEdit = a.currentCodeNavigationLocation()
+		}
+		d.editVersion = v
+	}
 	a.syncCodeRecovery()
 	a.syncCodeAutoSave()
 	a.applyPendingCodeActions()
@@ -474,6 +481,7 @@ func (a *app) codeWorkspaceFolderButton() {
 }
 
 func (a *app) codeSearchSidebar() {
+	a.editorSearchScope()
 	submit := handler(a.beginCodeSearch)
 	ui.Show(live(a.codeSearchIndexStoppedBannerShown), a.codeSearchIndexStoppedBanner)
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
@@ -498,6 +506,10 @@ func (a *app) codeSearchSidebar() {
 			}, func() { a.code.searchFiltersOpen = !a.code.searchFiltersOpen })
 		flatToggleIconButton("Toggle replace", "Show or hide replace", chevronDownIcon, 12, 3,
 			func() bool { return a.code.searchReplaceOpen }, func() {
+				if a.code.scope >= scopeAdded {
+					a.notify("warning", tr("Diff search is read-only"), "")
+					return
+				}
 				a.code.searchReplaceOpen = !a.code.searchReplaceOpen
 				a.code.searchReplaceError = ""
 				a.code.searchReplaceStatus = ""
@@ -722,7 +734,14 @@ func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch) {
 	button := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), s.Padding(4, 7, 4, 26)).
 		Label(tr("Open") + " " + label)
 	button.Children(func() {
-		ui.Textf("%d", match.Line).Style(s.Width(30), s.TextAlign(s.End), smallText(1), rowMuted(row))
+		number := fmt.Sprint(match.Line)
+		if hit := match.diff; hit != nil {
+			number = hit.sign + number
+			if hit.kind == "Staged" {
+				number = "S" + number
+			}
+		}
+		ui.Text(number).Style(s.Width(48), s.TextAlign(s.End), smallText(1), rowMuted(row))
 		theme := ui.Untrack(ui.Current().Theme)
 		ui.RichText(func() {
 			for _, span := range codeSearchMatchHighlightSpansAt(text, a.code.searchSubmittedOptions, theme, column) {
@@ -1058,10 +1077,18 @@ func (a *app) codeEditorPane() {
 	pane.OnShortcut(ui.Cmd|ui.Shift, ui.KeyS, handler(a.saveCodeEdits))
 	pane.OnShortcut(ui.Alt, ui.KeyLeft, handler(func() { a.navigateCodeHistory(true) }))
 	pane.OnShortcut(ui.Alt, ui.KeyRight, handler(func() { a.navigateCodeHistory(false) }))
+	pane.OnShortcut(ui.Ctrl, ui.KeyMinus, handler(func() { a.navigateCodeHistory(true) }))
+	pane.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyMinus, handler(func() { a.navigateCodeHistory(false) }))
 	a.codeEditorOutlineShortcuts(pane)
 	pane.Children(func() {
 		ui.Watch(uiRevision().Get, func(_, _ int) { a.keepActiveCodeTab() })
-		ui.DynamicOn(live(a.codeColumnsKey), func(string) { a.codeColumnsView() })
+		ui.DynamicOn(live(func() *editorComparison { return a.code.comparison }), func(c *editorComparison) {
+			if c != nil {
+				a.editorComparisonView(c)
+				return
+			}
+			ui.DynamicOn(live(a.codeColumnsKey), func(string) { a.codeColumnsView() })
+		})
 	})
 }
 
@@ -1276,6 +1303,9 @@ func (a *app) codeTabs(id int) {
 		type shown struct{ paths, preview string }
 		ui.DynamicOn(live(func() shown { return shown{strings.Join(column().tabs, "\x00"), column().preview} }), func(shown) {
 			selected := bindFunc(func() int { return column().activeTab }, func(index int) {
+				if a.code.id != id || a.code.activeTab != index {
+					a.recordEditorJump(a.currentCodeNavigationLocation())
+				}
 				a.focusCodeColumn(id)
 				a.code.activeTab = index
 				a.keepActiveCodeTab()
@@ -1628,6 +1658,11 @@ func (a *app) focusCodeSearch() {
 }
 
 func (a *app) focusCodeReplace() {
+	if a.code.scope >= scopeAdded {
+		a.focusCodeSearch()
+		a.notify("warning", tr("Diff search is read-only"), "")
+		return
+	}
 	a.code.sidebar = codeSidebarSearch
 	a.workspacePaneCollapsed[sectionCode] = false
 	a.code.searchReplaceOpen = true

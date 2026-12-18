@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	s "github.com/egoist/mygo/style"
 	"net/url"
 	"path/filepath"
 	"runtime"
@@ -12,6 +11,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -409,10 +409,9 @@ func (a *app) openLanguageServerDefinition(source codeNavigationLocation, locati
 	if !ok {
 		return false
 	}
-	if source.path != "" {
-		a.code.back = append(a.code.back, source)
-		a.code.forward = nil
-	}
+	a.recordEditorJump(source)
+	a.code.navigating = true
+	defer func() { a.code.navigating = false }()
 	if path, inside := languageServerPathWithinRepository(a.snapshot.Root, name); inside {
 		a.openCodeLanguageServerLocation(path, location.Range.Start)
 	} else {
@@ -520,10 +519,24 @@ func (a *app) currentCodeNavigationLocation() codeNavigationLocation {
 		return codeNavigationLocation{}
 	}
 	position := document.state.CursorPos()
-	return codeNavigationLocation{path: document.path, line: position.Line + 1, column: position.Col}
+	return codeNavigationLocation{path: document.path, line: position.Line + 1, column: position.Col, columnID: a.code.id, scroll: document.state.ScrollY()}
+}
+
+func (a *app) recordEditorJump(source codeNavigationLocation) {
+	if source.path == "" {
+		return
+	}
+	stack := a.code.back
+	if len(stack) == 0 || stack[len(stack)-1] != source {
+		stack = append(stack, source)
+	}
+	a.code.back = stack[max(0, len(stack)-200):]
+	a.code.forward = nil
 }
 
 func (a *app) navigateCodeHistory(back bool) {
+	a.code.navigating = true
+	defer func() { a.code.navigating = false }()
 	from, to := &a.code.forward, &a.code.back
 	if back {
 		from, to = &a.code.back, &a.code.forward
@@ -533,6 +546,19 @@ func (a *app) navigateCodeHistory(back bool) {
 	}
 	current := a.currentCodeNavigationLocation()
 	target := (*from)[len(*from)-1]
+	if i := a.code.columnIndex(target.columnID); i >= 0 && slices.Contains(a.code.columnAt(i).tabs, target.path) {
+		a.code.setFocus(i)
+		a.adoptFocusedCodeView()
+	}
+	defer func() {
+		if d := a.code.documents[target.path]; d != nil && d.state != nil {
+			if d.loaded {
+				d.state.SetScrollY(target.scroll)
+			} else {
+				d.pendingScroll = &target.scroll
+			}
+		}
+	}()
 	*from = (*from)[:len(*from)-1]
 	if current.path != "" {
 		*to = append(*to, current)

@@ -627,6 +627,21 @@ A typical interrupted-rebase workflow is:
 
 [Verification scope and current limits →](verification.md#feature-specific-evidence-and-limits)
 
+## Reviewing edits in the Editor
+
+- **Navigation** — Use Alt+Left and Alt+Right or Ctrl+- and Ctrl+Shift+- to retrace file, search, symbol and definition jumps. The editor remembers up to 200 positions. Right-click and choose **Go to last edit** to revisit the last recorded edit.
+- **Search scope** — Open workspace search and choose open, changed, staged, unstaged or unreviewed files. These scopes read the current files on disk. **Files changed from main to HEAD** compares the two named revisions to choose paths. Replace All in a restricted scope only considers files returned by that search.
+- **Diff search** — Choose added lines, removed lines or both. Results show the original line number for removals and the new number for additions. An S identifies staged results. Click a result to inspect its patch, including deleted text. Diff search is read-only.
+- **Copy for AI** — Right-click to copy a selection with its location, the file, or its changes against the index. Current function appears when the language server supplies matching symbols. Under **Selected files**, check open tabs and choose **Copy selected files**. These actions only write to the clipboard.
+- **Compare with** — Compare the selection or file with the clipboard, or compare the file with another open text tab or the Git index. Close the comparison to return to editing.
+- **File changes** — Navigate or revert changes against the index. For a saved, tracked local Git file, choose **Review and stage hunk**, inspect the highlighted change, then choose **Stage selected hunk**. Renames and conflicts use the Changes page.
+
+### Local history
+
+Right-click a local workspace file and choose **Local history → Create checkpoint**. To capture previous versions on editor saves and detected external refreshes of clean open files, enable **Record workspace history this session**. Automatic recording starts off. **Show history** opens a comparison. Browse with **Older** and **Newer**, then **Restore to editor** to make one undoable edit. Normal auto-save settings still apply.
+
+Snapshots contain plain text in the application's user data directory under `editor-history`. The editor skips files over 1 MiB and common sensitive names such as `.env` and private keys. Name filtering cannot detect every secret. On history reads and writes, it prunes snapshots older than 30 days and retains at most 30 versions per file and 64 MiB per workspace. History is tied to the workspace and relative file path.
+
 ## Code search backends, index and exclusions
 
 Editor content search (`Ctrl+Shift+F`) picks the fastest backend that can answer

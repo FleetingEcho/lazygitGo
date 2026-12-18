@@ -77,6 +77,7 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 func (a *app) codeDocumentRepositoryMenu(menu *ui.Menu, document *codeDocument) {
 	if document != nil && document.state != nil && document.state.Buffer != nil && !document.readOnly {
 		services := currentServices()
+		a.editorToolsMenu(menu, document, services)
 		menu.Item(tr(copyLineReferenceLabel)).Shortcut(ui.Cmd|ui.Alt, ui.KeyC).OnClick(a.on(func() {
 			a.copyDocumentLineReference(services, document)
 		}))

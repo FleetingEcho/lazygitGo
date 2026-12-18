@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -15,6 +15,9 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui/editor"
 )
 
 const (
@@ -24,6 +27,7 @@ const (
 )
 
 type workspaceSearchMatch struct {
+	diff   *editorPatchMatch
 	Path   string
 	Line   int
 	Column int
@@ -831,8 +835,23 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		return
 	}
 	root := a.snapshot.Root
-	paths := append([]string(nil), a.code.files...)
+	var paths []string
 	options := a.code.searchSubmittedOptions
+	scope := a.code.scope
+	var files []repository.File
+	reader, _ := a.session.(editorDiffReader)
+	compare, _ := a.session.(editorCompareReader)
+	if scope == scopeWorkspace {
+		paths = append(paths, a.code.files...)
+	} else if scope == scopeMain {
+		options.IndexDirectory = ""
+	} else {
+		files = a.scopedEditorFiles(scope)
+		for _, f := range files {
+			paths = append(paths, f.Path)
+		}
+		options.IndexDirectory = ""
+	}
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	a.code.searchCancel = cancel
 	a.code.searchRunning = true
@@ -850,20 +869,31 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		var matches []workspaceSearchMatch
 		var backend workspaceSearchBackend
 		var err error
-		if remote {
-			err = remoteErr
-			if err == nil {
-				paths = scopedCodeSearchPaths(ctx, root, paths, options, remoteClient)
-				matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, paths, options, limit)
+		if scope == scopeMain {
+			paths, err = editorMainPaths(ctx, compare)
+		}
+		if err == nil {
+			if scope >= scopeAdded {
+				matches, err = searchEditorDiff(ctx, reader, files, scope, options, limit)
+			} else if remote {
+				err = remoteErr
+				if err == nil {
+					if scope == scopeWorkspace {
+						paths = scopedCodeSearchPaths(ctx, root, paths, options, remoteClient)
+					}
+					matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, paths, options, limit)
+				}
+			} else {
+				listed := len(paths)
+				if scope == scopeWorkspace {
+					paths = scopedCodeSearchPaths(ctx, root, paths, options, nil)
+				}
+				if len(paths) != listed {
+					// The index covers the Explorer list. Scan the expanded scope directly.
+					options.IndexDirectory = ""
+				}
+				matches, backend, err = runCodeSearch(ctx, root, paths, options, limit)
 			}
-		} else {
-			listed := len(paths)
-			paths = scopedCodeSearchPaths(ctx, root, paths, options, nil)
-			if len(paths) != listed {
-				// The index covers the Explorer list. Scan the expanded scope directly.
-				options.IndexDirectory = ""
-			}
-			matches, backend, err = runCodeSearch(ctx, root, paths, options, limit)
 		}
 		if ctx.Err() == nil {
 			matches = rankWorkspaceSearchMatches(matches, options)
@@ -913,6 +943,13 @@ func (a *app) openCodeSearchMatch(match workspaceSearchMatch) {
 }
 
 func (a *app) openCodeSearchMatchMode(match workspaceSearchMatch, pinned bool) {
+	if hit := match.diff; hit != nil {
+		state := &editor.DiffState{}
+		state.SetPatch(*hit.patch)
+		state.GoToHunk(hit.hunk)
+		a.code.comparison = &editorComparison{title: hit.kind + " · " + match.Path + " " + hit.sign + fmt.Sprint(match.Line), state: state}
+		return
+	}
 	a.openCodeLocationMode(match.Path, match.Line, match.Column-1, pinned)
 	document := a.code.documents[match.Path]
 	if document == nil {
