@@ -45,6 +45,7 @@ func TestOverviewOpenTimings(t *testing.T) {
 		if a.state == stateError {
 			t.Fatal(a.errMessage)
 		}
+		mark("workspace", a.openingPreview != nil || a.state == stateReady)
 		if a.state != stateReady {
 			return false
 		}
@@ -55,7 +56,7 @@ func TestOverviewOpenTimings(t *testing.T) {
 		mark("languages", a.cockpit.insights.langLoaded)
 		mark("contributors", a.cockpit.contributors.loaded)
 		mark("years", a.cockpit.insights.heatFirstKnown)
-		return len(seen) == 7
+		return len(seen) == 8
 	})
 	t.Log("status", a.performance.statusRead, "files", len(a.snapshot.Files))
 }

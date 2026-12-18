@@ -39,6 +39,9 @@ func (a *app) welcomeView(topInset float32) {
 		case stateCloning:
 			return 1
 		case stateLoading:
+			if a.openingPreview != nil {
+				return 3
+			}
 			return 2
 		}
 		return 0
@@ -48,6 +51,8 @@ func (a *app) welcomeView(topInset float32) {
 			a.cloneProgressView()
 		case 2:
 			a.loadingView()
+		case 3:
+			a.openingWorkspaceView(a.openingPreview)
 		default:
 			a.pickerPage(topInset)
 		}

@@ -961,6 +961,7 @@ type app struct {
 	// in the background; there is one at a time, and refreshToken rejects an
 	// obsolete read after shutdown. snapshotSeq names the snapshot the app
 	// holds, so no older read can land after an action and restore it.
+	openingPreview           *openingWorkspace
 	repositoryDetailsLoading bool
 	refreshBusy              bool
 	refreshPending           bool

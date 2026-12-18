@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"testing"
 	"time"
 
@@ -89,5 +91,58 @@ func TestProgressiveOpenShowsHistoryLoadingInsteadOfEmpty(t *testing.T) {
 				t.Fatalf("loaded history did not replace loading state: %q", tester.Texts())
 			}
 		})
+	}
+}
+
+type previewCoreSession struct{ blockedCoreCloseSession }
+
+func (s *previewCoreSession) OpeningPreview() (string, func(context.Context) []repository.Commit) {
+	return s.snapshot.Root, func(context.Context) []repository.Commit {
+		return []repository.Commit{{ShortHash: "abc123", Subject: "preview subject"}}
+	}
+}
+
+func TestProgressiveOpenWorkspaceBeforeStatus(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		session := &previewCoreSession{blockedCoreCloseSession{
+			closeTrackingSession: closeTrackingSession{fakeSession: fakeSession{calls: &callRecorder{}, snapshot: repository.Snapshot{Root: "/work/preview", Branch: "main"}}},
+			started:              make(chan struct{}), release: make(chan struct{}),
+		}}
+		a := newApp(fixtureOpener{session})
+		a.path = session.snapshot.Root
+		a.pathUserData = t.TempDir()
+		a.settings.AutoFetchInterval = 0
+		h := &harness{app: a, updates: newUpdates(), tester: ui.NewTester(a.view, 1280, 800)}
+
+		a.update = h.updates.update
+		h.tester.Frame()
+		a.beginOpen()
+		a.changed()
+		<-session.started
+		h.waitFor(t, "preview", func() bool { return a.openingPreview != nil && len(a.openingPreview.commits) > 0 })
+		if a.session != nil || a.state != stateLoading || !h.tester.HasText("abc123   preview subject") {
+			t.Fatalf("unexpected preview %v", h.texts())
+		}
+		label := "Changes"
+		if cancel {
+			label = "Cancel"
+		}
+		if err := h.tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		close(session.release)
+		if cancel {
+			h.waitFor(t, "cancelled core", func() bool { return session.closeCalls > 0 })
+			if a.state != stateEmpty || a.openingPreview != nil || a.session != nil {
+				t.Fatal("cancelled open installed")
+			}
+		} else {
+			h.waitFor(t, "workspace", func() bool { return a.state == stateReady && !a.repositoryDetailsLoading })
+			if a.workspaceTab != sectionChanges || a.openingPreview != nil {
+				t.Fatalf("lost choice %d", a.workspaceTab)
+			}
+		}
+		a.shutdown()
+		h.tester.Close()
 	}
 }

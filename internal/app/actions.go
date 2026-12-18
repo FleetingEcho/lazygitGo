@@ -105,6 +105,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.cancelOpen = cancel
 	a.generation++
 	generation := a.generation
+	a.openingPreview = nil
 	a.state = stateLoading
 	a.errMessage = ""
 	resumeDir := ""
@@ -191,6 +192,14 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 	if prefetch, ok := session.(repository.CommitPrefetchSession); ok {
 		prefetch.PrefetchCommits(ctx)
 	}
+	if preview, ok := session.(interface {
+		OpeningPreview() (string, func(context.Context) []repository.Commit)
+	}); ok {
+		root, page := preview.OpeningPreview()
+		if root != "" {
+			a.showOpeningWorkspace(ctx, generation, root, page)
+		}
+	}
 	opening, canDeferFileStats := session.(repository.OpeningFileStatsSession)
 	coreStart := time.Now()
 	core, coreErr := readBeforeInstall(session, func() (repository.Snapshot, error) {
@@ -209,6 +218,8 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			coreReady <- 0
 			return
 		}
+		preview := a.openingPreview
+		a.openingPreview = nil
 		if coreErr != nil {
 			closeRepositorySession(session)
 			a.setOpenError(path, generation, coreErr)
@@ -217,6 +228,10 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.performance.statusRead = coreTime
 		a.resume = resume
+		if preview != nil && preview.choice != 0 {
+			a.startSectionOnce = preview.choice
+			a.overviewCommitTarget = repository.Commit{}
+		}
 		a.installOpenedRepository(session, core)
 		if canDeferFileStats && core.FileStatsDeferred {
 			a.loadOpeningFileStats(a.repositoryWork.Context(), opening, core.Files, generation)
@@ -1644,6 +1659,7 @@ func (a *app) browse() {
 // cancelLoading stops the open in flight and puts the picker back, for a read
 // that takes longer than the user wants to wait.
 func (a *app) cancelLoading() {
+	a.openingPreview = nil
 	if a.cancelOpen != nil {
 		a.cancelOpen()
 		a.cancelOpen = nil
