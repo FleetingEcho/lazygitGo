@@ -56,6 +56,12 @@ const (
 )
 
 type codeDocument struct {
+	// editorConfig is what the file's .editorconfig asks of it, once read.
+	editorConfig     editorConfigSettings
+	editorConfigRead bool
+	// autoSaveVersion is the buffer version an auto-save is waiting for or
+	// has already tried, so one edit schedules one save.
+	autoSaveVersion uint64
 	// diffBaseToken numbers the reads of the index text the gutter compares
 	// the file with, so a slow one cannot replace a newer one.
 	diffBaseToken uint64
@@ -185,11 +191,15 @@ type shutdownPreparation struct {
 }
 
 type codeState struct {
-	languagePicker       codeLanguagePickerState
-	changeMarks          changeMarks
-	shutdown             shutdownPreparation
-	languageEditSeq      uint64
-	languageEditRunning  bool
+	languagePicker      codeLanguagePickerState
+	changeMarks         changeMarks
+	shutdown            shutdownPreparation
+	languageEditSeq     uint64
+	languageEditRunning bool
+	// autoSaving is set while auto-save writes a file: such a save leaves the
+	// text as typed, and the trailing-space and final-newline rules of
+	// .editorconfig wait for a save the user asks for.
+	autoSaving           bool
 	languageDialog       codeLanguageDialog
 	languageDocument     *codeDocument
 	languageOffset       int
@@ -1202,6 +1212,7 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 	if a.code.fileOperationBusy || document == nil || document.state == nil || document.state.Buffer == nil || !document.state.Buffer.Modified() {
 		return
 	}
+	a.applyEditorConfigOnSave(document)
 	var content bytes.Buffer
 	if _, err := document.state.Buffer.WriteTo(&content); err != nil {
 		document.saveError = safeError(err)
@@ -1220,6 +1231,9 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 	document.localStampKnown = true
 	document.saveError = ""
 	document.branchNotice = ""
+	if filepath.Base(document.path) == ".editorconfig" {
+		a.forgetEditorConfigs()
+	}
 	if a.lsp.goServer != nil && strings.EqualFold(filepath.Ext(document.path), ".go") {
 		a.syncGoLanguageServerDocument(document.path, document)
 		a.lsp.goServer.DidSave(languageServerFileURI(a.workingFilePath(document.path)))
@@ -1333,6 +1347,7 @@ func (a *app) reloadCodeDocument(document *codeDocument) {
 	document.hoverState, document.hoverBlocks = nil, nil
 	document.languageDiagnostics = nil
 	document.localStampKnown = false
+	document.editorConfigRead = false
 	a.requestCodeDocument(document)
 }
 

@@ -24,6 +24,7 @@ func (a *app) codeView() {
 func (a *app) syncCodePage() {
 	a.code.searchIndexWanted = true
 	a.syncCodeRecovery()
+	a.syncCodeAutoSave()
 	a.applyPendingCodeActions()
 	a.ensureCodeFiles()
 	a.restoreLastCodeFile()
@@ -1438,6 +1439,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 			return
 		}
 		a.applyCodeEditorPreferences(document.state)
+		a.applyEditorConfig(document)
 		document.state.ReadOnly = viewOnly || document.readOnly || document.loading || document.blameRevision != ""
 		a.syncLanguageDocumentFeatures(document)
 		a.syncCodeBlame(document)

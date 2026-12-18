@@ -1102,7 +1102,34 @@ func (a *app) builtInEditorPreferenceSettings() {
 			a.settingsChanged()
 		}))
 	}
+	a.autoSaveSettings()
 	a.zoektSearchSettings()
+}
+
+// autoSaveSettings is the switch for saving changed files by themselves, and
+// the pause in typing, in seconds, after which they are saved.
+func (a *app) autoSaveSettings() {
+	on := func() bool { return a.settings.AutoSaveDelay > 0 }
+	settingsSwitch("Auto-save", "Saves a changed file by itself after a pause in typing. Turn it off to save only with the shortcut.",
+		bindFunc(on, func(enabled bool) {
+			if enabled {
+				a.settings.AutoSaveDelay = defaultAutoSaveDelay
+			} else {
+				a.settings.AutoSaveDelay = 0
+			}
+			a.settings.AutoSaveConfigured = true
+			a.settingsChanged()
+		}))
+	ui.Show(live(on), func() {
+		settingRow("Auto-save delay", "Seconds without typing before the file is saved", func() {
+			seconds := bindFunc(func() float64 { return float64(a.settings.AutoSaveDelay) }, func(v float64) {
+				a.settings.AutoSaveDelay = min(max(int(v), 1), maxAutoSaveDelay)
+				a.settingsChanged()
+			})
+			recordedInput(ui.NumberInput(seconds, 1, maxAutoSaveDelay, 1)).Label(tr("Auto-save delay in seconds")).Style(s.Width(120))
+			ui.Text(tr("sec")).Style(s.TextColor(s.Palette.TextMuted))
+		})
+	})
 }
 
 // zoektSearchSettings is the per-repository opt-out for indexed search.
