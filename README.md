@@ -38,7 +38,7 @@
 
 lazygitGo is a native desktop client for Git and Jujutsu that stays quick and
 light on very large repositories. It opens the Linux kernel (1.5 million
-commits) in 29 ms and holds about 38 MB doing so. Beside the usual staging,
+commits) in 30 ms and holds about 38 MB doing so. Beside the usual staging,
 branches and history it adds what you want to *see*: the commit graph,
 line-by-line staging, conflict resolution next to the diff and pull request
 review, with a code editor and terminal in the same window.
@@ -77,8 +77,8 @@ lazygitGo uses [Lazygit](https://github.com/jesseduffield/lazygit) as a Go libra
 
 ## Performance
 
-We measured a Linux kernel checkout at commit `741be8d29b7e`
-(1,510,586 commits, 97,398 tracked files, 6.7 GiB in `.git`). After one
+We measured a Linux kernel checkout at commit `db76e4b3b62c`
+(1,510,835 commits, 97,399 tracked files, 7.1 GiB in `.git`). After one
 warm-up run, we took the median of five runs with a warm cache.
 
 **What is timed.** The time from asking lazygitGo's repository layer for the
@@ -88,15 +88,15 @@ the window is not included.
 
 | Step | Time |
 | --- | ---: |
-| Open the repository | 29 ms |
-| Load the first 300 commits in History | 43 ms |
-| Scroll to the next 300 commits | 46 ms |
-| Load 300 commits at depth 5,000 | 95 ms |
-| Search commit messages | 38 ms |
-| Load the newest commit, its files and the first file’s diff | 95 ms |
-| Open the Graph (300 commits in topological order) | 693 ms |
-| Load the first 300 commits for `Makefile` | 114 ms |
-| Load the first 300 commits for `Makefile`, following renames | 1.125 s |
+| Open the repository | 30 ms |
+| Load the first 300 commits in History | 31 ms |
+| Scroll to the next 300 commits | 33 ms |
+| Load 300 commits at depth 5,000 | 32 ms |
+| Search commit messages | 37 ms |
+| Load the newest commit, its files and the first file’s diff | 91 ms |
+| Open the Graph (300 commits in topological order, first open) | 737 ms |
+| Load the first 300 commits for `Makefile` | 120 ms |
+| Load the first 300 commits for `Makefile`, following renames | 1.101 s |
 
 Git may need to walk the entire history to order the Graph or follow
 renames. The file history drawer shows results for the current path first,
@@ -124,7 +124,7 @@ the ones shown. Leaving History or the Graph stops the read at once, keeps the
 newest 1,000 rows and gives the rest back, so the memory drops within seconds
 instead of staying at the scrolled depth.
 
-Tested with lazygitGo `519244e`, Git 2.56.0 and Go 1.27.3 on a MacBook
+Timings measured with lazygitGo `dc6492de` (the memory table with `519244e`), Git 2.56.0 and Go 1.27.3 on a MacBook
 with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository
 already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
 
