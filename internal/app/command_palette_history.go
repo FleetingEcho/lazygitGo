@@ -271,7 +271,9 @@ func (s *shell) syncPaletteHistoryRecents() {
 	h := &s.palette.history
 	var commands, shellLines []string
 	uses := make(map[commandID]int)
-	for _, entry := range h.Entries {
+	// The suggestions, the ! recall list and the ranking by use are the active
+	// repository's own: another repository's commands are not offered here.
+	for _, entry := range s.inThisWorkspace(h.Entries) {
 		if entry.Kind == paletteHistoryCommand && entry.Command != "" {
 			uses[entry.Command]++
 			commands = append(commands, string(entry.Command))
@@ -856,7 +858,10 @@ func (s *shell) visibleHistory() []paletteHistoryEntry {
 	return s.inThisWorkspace(s.palette.history.visibleEntries())
 }
 
-// inThisWorkspace keeps the entries of the repository the active tab shows.
+// inThisWorkspace keeps the entries of the repository the active tab shows. An
+// entry that names no workspace was made with no repository open (Home), or
+// before entries named one, and belongs to that same no-repository context
+// rather than to every repository.
 func (s *shell) inThisWorkspace(all []paletteHistoryEntry) []paletteHistoryEntry {
 	a := s.activeApp()
 	if a == nil {
@@ -865,7 +870,7 @@ func (s *shell) inThisWorkspace(all []paletteHistoryEntry) []paletteHistoryEntry
 	workspace := paletteHistoryWorkspace(a)
 	shown := all[:0:0]
 	for _, entry := range all {
-		if entry.Workspace == "" || entry.Workspace == workspace {
+		if entry.Workspace == workspace {
 			shown = append(shown, entry)
 		}
 	}
