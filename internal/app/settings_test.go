@@ -337,6 +337,8 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		DisableShortcutToasts:       true,
 		ShortcutToastsConfigured:    true,
 		AutoFetchConfigured:         true,
+		AutoSaveConfigured:          true,
+		AutoSaveDelay:               7,
 		Language:                    "zh-Hans",
 		EditorCommand:               "zed {{filename}}",
 		EditorPreferencesConfigured: true,

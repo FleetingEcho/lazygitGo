@@ -213,6 +213,12 @@ type appSettings struct {
 	EditorSemanticHighlighting  bool   `json:"editorSemanticHighlighting"`
 	EditorMinimap               bool   `json:"editorMinimap"`
 	EditorStickyScroll          bool   `json:"editorStickyScroll"`
+	// AutoSaveDelay is how many seconds after the last keystroke the Editor
+	// saves a changed file by itself; 0 turns auto-save off. It is meaningful
+	// once AutoSaveConfigured is set, so that settings written before the
+	// feature existed start with the default.
+	AutoSaveDelay      int  `json:"autoSaveDelay"`
+	AutoSaveConfigured bool `json:"autoSaveConfigured,omitempty"`
 	// MarkdownPreview shows the live preview beside every Markdown file in the
 	// code editor.
 	MarkdownPreview bool `json:"markdownPreview,omitempty"`
@@ -441,6 +447,8 @@ func defaultSettings() appSettings {
 		EditorSemanticHighlighting:  true,
 		EditorMinimap:               true,
 		EditorStickyScroll:          true,
+		AutoSaveDelay:               defaultAutoSaveDelay,
+		AutoSaveConfigured:          true,
 		DisableShortcutToasts:       true,
 		ShortcutToastsConfigured:    true,
 		AutoFetchInterval:           5,
@@ -554,6 +562,12 @@ func normalizeSettings(s appSettings) appSettings {
 		s.CodeSearchIndexLimitGiB = 0
 	}
 	s.LanguageServers = normalizeLanguageServerSettings(s.LanguageServers)
+	if !s.AutoSaveConfigured {
+		s.AutoSaveDelay, s.AutoSaveConfigured = defaultAutoSaveDelay, true
+	}
+	if s.AutoSaveDelay < 0 || s.AutoSaveDelay > maxAutoSaveDelay {
+		s.AutoSaveDelay = defaultAutoSaveDelay
+	}
 	if !s.AutoFetchConfigured {
 		if s.AutoFetchInterval == 0 {
 			s.AutoFetchInterval = defaultSettings().AutoFetchInterval
