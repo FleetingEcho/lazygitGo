@@ -587,7 +587,7 @@ func (a *app) fileHistoryDrawer(overlayTopInset s.Attr) {
 // columns.
 func (a *app) fileHistoryPanel() {
 	islandCard(ui.Column().Style(s.Gap(5), s.Padding(10, 12), s.NoShrink(true))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.DynamicOn(liveBool(func() bool { return a.fileHistoryWidth >= fileHistoryMaxWidth }), func(maximized bool) {
 				if maximized {
 					iconButton("Restore file history width", "Show the drawer at the width it had", narrowIcon, nil, a.toggleFileHistoryMaximized)
@@ -608,7 +608,7 @@ func (a *app) fileHistoryPanel() {
 				return trf("%d commits", n)
 			}), func(label string) {
 				if label != "" {
-					ui.Badge(label)
+					pillBadge(label)
 				}
 			})
 			iconButton("Close file history", "Escape", closeIcon, nil, a.closeFileHistory)
@@ -645,7 +645,7 @@ func (a *app) fileHistoryCommitsView() {
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(commitIcon).Style(s.FontSize(13), muted)
 			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold))
 			// Once some commits are listed, more being read shows as a small
@@ -815,12 +815,12 @@ func (a *app) fileHistoryFilesView() {
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(folderIcon).Style(s.FontSize(13), muted)
 			ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.MinWidth(0))
 			ui.DynamicOn(live(func() string { commit, _ := selected(); return commit.ShortHash }), func(hash string) {
 				if hash != "" {
-					ui.Badge(hash)
+					pillBadge(hash)
 				}
 			})
 			a.fileHistoryFilesFinderButton()

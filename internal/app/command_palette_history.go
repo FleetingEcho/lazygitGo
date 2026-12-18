@@ -395,7 +395,7 @@ func (s *shell) paletteHistoryHeader() {
 			if paused {
 				status, tip = tr("Not recording"), tr("New searches and commands are not saved to Recent")
 			}
-			ui.Badge(status).Tooltip(tip)
+			pillBadge(status).Tooltip(tip)
 		})
 		recordedInput(ui.Switch(recording, "")).Label(tr("Record history")).Tooltip(live(func() string {
 			if h.Paused {
@@ -463,7 +463,7 @@ func (s *shell) paletteHistoryToolbar(multi bool) {
 				h.focusList = true
 			})).Children(func() { ui.Icon(selectCommitsIcon).Style(st.FontSize(14)) })
 			ui.Text(tr("Newest first")).Style(st.TextColor(st.Palette.TextMuted))
-			ui.Badge(live(func() string { return trf("%d items", len(s.inThisWorkspace(h.Entries))) })).Tooltip(tr("Entries saved in Recent"))
+			pillBadge(live(func() string { return trf("%d items", len(s.inThisWorkspace(h.Entries))) })).Tooltip(tr("Entries saved in Recent"))
 		}
 		ui.Spacer()
 		if multi {

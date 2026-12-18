@@ -66,17 +66,17 @@ func (a *app) graphListHeader() {
 	chosen := func() bool { return !a.graphFilter.defaulted }
 	userFiltered := func() bool { return chosen() && commitFilterNarrows(a.graphFilter.applied) }
 	ui.Column().Style(s.Gap(6)).Children(func() {
-		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
+		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
 		// A narrow list drops its buttons rather than letting the row run past
 		// the pane's edge.
 		size := header.Size()
 		extra := func() float32 { // space for sort and clear-filter buttons
 			var width float32
 			if !a.jjMode() {
-				width += 32
+				width += iconButtonWidth + 4
 			}
 			if userFiltered() {
-				width += 32
+				width += iconButtonWidth + 4
 			}
 			return width
 		}
@@ -148,10 +148,10 @@ func (a *app) graphListHeader() {
 			}
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
 				if state.all {
-					ui.Badge(tr("All branches")).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+					pillBadge(tr("All branches")).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 				} else if state.ref != "" {
 					// Following the checkout: say which ref the graph is reading.
-					ui.Badge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
+					pillBadge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
 				}
 				if state.traced != "" {
 					a.graphBranchTags()
@@ -174,7 +174,7 @@ func (a *app) graphOrderButton() {
 		}
 		return tr("Date order")
 	}))
-	button.Style(s.Padding(3, 5), themed(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
 		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
 	}))
 	button.Children(func() {
@@ -252,7 +252,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	checked := func() bool { return a.commitSelecting() && a.commitSelection[commit.Hash] }
 	element.Draw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
-		drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, checked(), p.Theme(), traced(), a.graphWindowNow(graph.count))
+		a.drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, checked(), p.Theme(), traced(), a.graphWindowNow(graph.count))
 	})
 	ui.Watch(live(func() graphTraceCache { traced(); return a.graphTrace.cache }), func(_, _ graphTraceCache) { element.Repaint() })
 	ui.Watch(live(a.graphTraceHash), func(_, _ string) { element.Repaint() })
@@ -344,7 +344,7 @@ func (a *app) graphHighlightButton() {
 		}
 		return tr("Highlight the branch of the chosen commit")
 	}))
-	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if a.graphTracing() {
 			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
 				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
@@ -375,7 +375,7 @@ func (a *app) graphRowStyleButton() {
 		}
 		return tr("Show roomy rows with avatars and details")
 	}))
-	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if compact() {
 			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
 				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
@@ -428,7 +428,7 @@ func (a *app) commitModeButton() {
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), s.NoShrink(true),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 		segment(graphIcon, "Graph", "Show graph", graph, tr("Show the commit graph with branch lanes"))
 		segment(commitNodeIcon, "Commits", "Show commits", func() bool { return !graph() }, tr("Show the plain commit list"))
 	})

@@ -25,7 +25,7 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 			panel := ui.Column().Role(ui.RoleDialog).Style(s.Width(width), s.MaxWidth(s.Percent(92)),
 				s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			if label != "" {
 				panel.Label(tr(label))
 			}

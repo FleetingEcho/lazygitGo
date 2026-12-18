@@ -513,7 +513,7 @@ func (a *app) filesView() {
 							ui.OnCleanup(safeEvent0(window.After(remaining+100*time.Millisecond, safeEvent0(func() { shown.Set(false) }))))
 							ui.Show(shown, func() {
 								ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(8, 0, 0, 0)).Children(func() {
-									ui.Badge(tr("Ctrl+Z")).Style(s.Background(s.Palette.Accent.Alpha(0.14)), s.TextColor(s.Palette.Accent))
+									pillBadge(tr("Ctrl+Z")).Style(s.Background(s.Palette.Accent.Alpha(0.14)), s.TextColor(s.Palette.Accent))
 									ui.Text(trf("Undo %s", record.Summary)).Style(s.SingleLine(true),
 										s.TextColor(s.Palette.TextMuted), smallText(1)).Tooltip(record.Summary)
 								})
@@ -979,7 +979,7 @@ func (a *app) conflictBanner() {
 					Tooltip(tr("Continue stays disabled until every conflict is staged"))
 			})
 			ui.Show(live(func() bool { return a.snapshot.Operation != "" }), func() {
-				ui.Badge(live(func() string { return strings.ToUpper(a.snapshot.Operation) }))
+				pillBadge(live(func() string { return strings.ToUpper(a.snapshot.Operation) }))
 			})
 		})
 		ui.Show(live(func() bool { return a.snapshot.Operation != "" }), a.operationControls)
@@ -995,11 +995,11 @@ func plural(n int) string {
 // hover, as VS Code's Source Control view shows them.
 func (a *app) changesHeader() {
 	busy := live(func() bool { return a.actionBusy || a.session == nil })
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true), s.NoShrink(true)).Children(func() {
 		ui.Text(tr("Changes")).Style(s.FontSize(15), s.FontWeight(s.Bold))
 		ui.Show(live(func() bool { return len(a.snapshot.Files) > 0 }), func() {
 			count := func() int { return len(a.snapshot.Files) }
-			ui.Badge(live(func() string {
+			pillBadge(live(func() string {
 				if shown := a.shownChangeFiles(); a.changesNarrowed() && shown != count() {
 					return fmt.Sprintf("%d / %d", shown, count())
 				}
@@ -1039,7 +1039,7 @@ func (a *app) changesHeader() {
 
 func (a *app) changesMoreActions() {
 	more := navButtonBase().Label(tr("More actions")).Tooltip(tr("More actions")).
-		Style(s.Padding(5), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
+		Style(s.Padding(5), cockpitRadius(0), classicFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	more.Children(func() { ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text)) })
 	more.PopoverMenuButton(func(menu *ui.Menu) {
 		if a.canMutateGitWorkspace() {
@@ -1206,13 +1206,13 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 			ui.Show(live(func() bool {
 				return section == changeSectionMerge || !a.changeBatchOf(section == changeSectionStaged).mode
 			}), func() {
-				ui.Badge(live(func() string { return fmt.Sprint(count()) }))
+				pillBadge(live(func() string { return fmt.Sprint(count()) }))
 			})
 		})
 		if section == changeSectionMerge {
 			return
 		}
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(5, 8, 5, 0)).Children(func() {
+		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Padding(5, 8, 5, 0)).Children(func() {
 			staged := section == changeSectionStaged
 			size := header.Size()
 			ui.DynamicOn(func() bool {
@@ -1360,10 +1360,10 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 				rowIconButton(trf("Mark resolved %s", file.Path), "Mark resolved by staging the file as it is", commitIcon,
 					func() { a.beginStageFile(file, true) })
 			}, func() {
-				ui.Badge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+				pillBadge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 			})
 		} else if file.JJConflict {
-			ui.Badge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+			pillBadge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 		} else {
 			size := element.Size()
 			ui.Show(live(func() bool {
@@ -1442,7 +1442,7 @@ func (a *app) changeFileReviewControls(row ui.ListRow, file repository.File) {
 				a.setFileReviewed(file, !a.review.files[file.Path])
 			})
 		} else if state.reviewed {
-			ui.Badge(tr("Reviewed")).Style(s.Background(s.Palette.Success), s.TextColor(s.Palette.Background)).
+			pillBadge(tr("Reviewed")).Style(s.Background(s.Palette.Success), s.TextColor(s.Palette.Background)).
 				Tooltip(tr(reviewLocalStatusMessage))
 		}
 	})

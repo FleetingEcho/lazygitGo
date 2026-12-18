@@ -164,9 +164,50 @@ func (a *app) homeFill(color func(theme *ui.Theme) s.Color) s.Attr {
 	return restyled(func(t *ui.Theme) s.Attr { return s.Background(a.homePanel(color(t))) })
 }
 
-func homeSurface(t *ui.Theme) s.Color      { return t.Surface }
-func homeSurfaceHover(t *ui.Theme) s.Color { return t.SurfaceHover }
+// The Home page's layers are derived from the theme rather than taken from
+// its tokens as they are: most themes put the page, panel and border within a
+// few percent of each other, which reads as one flat slab on Home, where
+// panels sit inside panels. Each layer is nudged toward the text colour until
+// it stands clear of the one beneath it, so every theme gets the same depth.
+func homeLift(base, under s.Color, text s.Color, ratio float64) s.Color {
+	out := base
+	for step := 0; step <= 24; step++ {
+		out = base.Mix(text, float32(step)*0.01)
+		if lighter, darker := colorBrightness(out), colorBrightness(under); math.Max(lighter, darker)+0.05 >= ratio*(math.Min(lighter, darker)+0.05) {
+			break
+		}
+	}
+	return out
+}
+
+func homeSurface(t *ui.Theme) s.Color      { return homeLift(t.Surface, t.Background, t.Text, 1.16) }
+func homeSurfaceHover(t *ui.Theme) s.Color { return homeSurface(t).Mix(t.Text, 0.07) }
 func homeBackdrop(t *ui.Theme) s.Color     { return t.Background }
+
+// homeRowFill is a list row, one step above the panel that holds it.
+func homeRowFill(t *ui.Theme, hovered bool) s.Color {
+	// A light row rises toward the page's own colour, a dark one toward the
+	// text, so neither goes grey.
+	toward, step := t.Text, float32(0.05)
+	if !t.Dark {
+		toward, step = t.Background, 0.55
+	}
+	if hovered {
+		step *= 1.8
+		if !t.Dark {
+			step = 0.2
+			toward = t.Text
+		}
+	}
+	return homeSurface(t).Mix(toward, step)
+}
+
+// homeEdge is a panel's outline, kept visible against the panel in any theme.
+func homeEdge() s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		return s.BorderColor(homeLift(t.Border, homeSurface(t), t.Text, 1.5))
+	})
+}
 
 // homeButtonHover is a borderless button's face under the pointer.
 func homeButtonHover(color s.Color) s.Attr {
@@ -188,7 +229,7 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 				Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), a.homeFill(homeBackdrop),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(7)).Children(func() {
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(7)).Children(func() {
 			a.pickerLayoutButton("Side-by-side layout", splitIcon, false, hasHistory && wide, split)
 			a.pickerLayoutButton("Stacked layout", splitBelowIcon, true, hasHistory, !split && hasHistory)
 		})
@@ -199,8 +240,8 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 		// An element joins its parent where it is made, so the theme button is
 		// made after the one it follows. Its icon takes the full text color like
 		// its neighbours': a muted one reads as disabled.
-		theme := navButtonBase().Style(s.Width(32), s.Height(32), s.Radius(6), s.Padding(0), s.Align(s.Center),
-			s.Justify(s.Center), s.TextColor(s.Palette.Text), homeButtonHover(s.Palette.SurfaceHover))
+		theme := navButtonBase().Style(iconButtonSize(), cornerRadius(6), s.TextColor(s.Palette.Text),
+			s.Hover(s.Background(s.Palette.SurfaceHover)), classicFrame(), classicBevel(true))
 		a.themeMenuButton(theme)
 		flatIconButton("Settings", "Settings (Ctrl+,)", settingsIcon, 16, 8, nil, a.openSettings)
 	})
@@ -222,7 +263,7 @@ func (a *app) recentToggleButton() {
 func (a *app) pickerLayoutButton(label string, icon *ui.SVG, stacked, enabled, selected bool) {
 	button := navButtonBase().Key(label).Label(tr(label)).Tooltip(tr(label)).
 		Disabled(!enabled).Selected(selected).
-		Style(s.Width(24), s.Height(22), s.Radius(5), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
+		Style(s.Width(24), s.Height(22), cornerRadius(5), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
 	switch {
 	case selected:
 		button.Style(s.Background(s.Palette.Accent.Alpha(0.16)), s.TextColor(s.Palette.Accent))
@@ -303,7 +344,7 @@ func (a *app) terminalLaunchTooltip(anchor ui.Element) {
 	})
 	ui.PopoverBase(anchor, open, func(tip ui.Element) {
 		installable := cliCommandSupported() && a.installTerminalCommand != nil
-		tip.Style(s.Padding(10, 12), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
+		tip.Style(s.Padding(10, 12), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }),
 			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 10, Color: s.RGBA(0, 0, 0, 0.25)}), s.Margin(2, 0, 2, 0))
 		tip.OnHover(safeEvent(func(in bool) {
@@ -471,7 +512,7 @@ func (a *app) pickerPathView(split, stack bool) {
 		fields().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
 			bar := ui.Row().Key("workspace-path-field").Style(s.Height(44), s.NoShrink(true), s.Padding(0, 13),
 				s.Align(s.Center), s.Gap(10), a.homeFill(homeSurface),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8))
+				s.BorderWidth(1), homeEdge(), cornerRadius(8), classicBevel(false))
 			if stack {
 				bar.Style(s.Width(s.Fill))
 			} else {
@@ -497,7 +538,7 @@ func (a *app) pickerPathView(split, stack bool) {
 				}
 				return s.Of(s.Background(t.Accent.Alpha(fill)), s.BorderWidth(1), s.BorderColor(t.Accent.Alpha(line)),
 					s.Hover(s.Background(t.Accent.Alpha(hover))))
-			}), s.Height(44), s.NoShrink(true), s.Padding(0, 18), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Gap(9))
+			}), s.Height(44), s.NoShrink(true), s.Padding(0, 18), cornerRadius(8), classicBevel(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(9))
 			browse.Label(tr("Browse folder")).Tooltip(tr("Choose a folder — it opens once you pick it"))
 			if stack {
 				browse.Style(s.Width(s.Fill))
@@ -536,7 +577,7 @@ func (a *app) pickerActionsView(split bool) {
 
 func pickerAction(label, description string, icon *ui.SVG, split bool, run func()) {
 	button := navButtonBase().Key(label).Label(tr(label)).Tooltip(tr(description)).
-		Style(homeButtonHover(s.Palette.SurfaceHover), s.Align(s.Center), s.Padding(0, 12), s.Gap(12), s.Radius(8))
+		Style(homeButtonHover(s.Palette.SurfaceHover), s.Align(s.Center), s.Padding(0, 12), s.Gap(12), cornerRadius(8))
 	if split {
 		button.Style(s.Width(s.Fill), s.Height(50))
 	} else {
@@ -595,7 +636,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 				}
 			}))
 			filter.Style(s.Width(234), s.MaxWidth(s.Percent(100)), s.Height(recentSearchHeight),
-				themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize) }), s.Radius(8), a.homeFill(homeSurface))
+				themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize) }), cornerRadius(8), a.homeFill(homeSurface))
 			// Down chooses among the matching repositories, as it always
 			// has; Up leaves the filter for the header's buttons.
 			field := recordedInput(filter.Element)
@@ -605,7 +646,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 		})
 
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), a.homeFill(homeSurface), s.BorderWidth(1),
-			s.BorderColor(s.Palette.Border), s.Radius(12), s.Overflow(s.Clip)).Children(func() {
+			homeEdge(), cornerRadius(12), classicBevel(true), s.Overflow(s.Clip)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(recentHeaderHeight), s.NoShrink(true),
 				s.Padding(0, 16+recentListPadding+recentScrollbarGap, 0, 16+recentListPadding), s.Align(s.Center),
 				a.homeFill(homeSurfaceHover), s.Gap(8)).Children(func() {
@@ -679,12 +720,14 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 	row := ui.Row().Focusable().Role(ui.RoleButton).Label(trf("Open %s", key.path)).FocusRing(true).
 		AccessSelected(live(selected))
 	row.Style(s.Width(s.Fill), s.Height(height), s.NoShrink(true), s.Align(s.Stretch),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(8), s.Overflow(s.Clip),
+		s.BorderWidth(1), cornerRadius(8), classicBevel(true), s.Overflow(s.Clip),
 		restyled(func(t *ui.Theme) s.Attr {
+			edge := homeLift(t.Border, homeRowFill(t, false), t.Text, 1.3)
 			if selected() {
-				return s.Background(a.homePanel(t.Accent.Alpha(0.12).Over(t.Surface)))
+				return s.Of(s.Background(a.homePanel(t.Accent.Alpha(0.2).Over(homeSurface(t)))), s.BorderColor(t.Accent.Alpha(0.55)))
 			}
-			return s.Of(s.Background(a.homePanel(t.Surface)), s.Hover(s.Background(a.homePanel(t.SurfaceHover))))
+			return s.Of(s.Background(a.homePanel(homeRowFill(t, false))), s.BorderColor(edge),
+				s.Hover(s.Background(a.homePanel(homeRowFill(t, true)))))
 		}))
 	// The list is one stop: the chosen repository. Up and Down choose
 	// another; Right goes on to its actions, Left back to the page's left side.
@@ -732,7 +775,7 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 		}))
 		ui.DynamicOn(live(repository), func(repo recentRepository) {
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 16, 0, 13), s.Gap(8)).Children(func() {
-				ui.Box().Style(s.Width(35), s.Height(35), s.NoShrink(true), s.Radius(9), s.Align(s.Center),
+				ui.Box().Style(s.Width(35), s.Height(35), s.NoShrink(true), cornerRadius(9), s.Align(s.Center),
 					s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 					ui.Icon(folderIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
 				})

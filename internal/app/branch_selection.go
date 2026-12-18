@@ -82,7 +82,7 @@ func (a *app) branchSelectionModeButton() {
 	on := func() bool { return a.branchSelectionMode }
 	button := navButton("").Label(tr("Select multiple branches")).Tooltip(tr("Show or hide branch selection checkboxes")).
 		Disabled(liveBool(func() bool { return a.actionBusy }))
-	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if on() {
 			return s.Background(t.Accent.Alpha(0.14))
 		}
@@ -117,7 +117,7 @@ func (a *app) branchSelectionCheckbox(selected func() bool, toggle func()) {
 // branchSelectionBar counts the chosen branches and offers the batch actions.
 func (a *app) branchSelectionBar() {
 	ui.Show(live(func() bool { return a.branchSelectionMode }), func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Text(live(func() string { return trf("%d selected", a.branchSelectionCount()) })).Style(s.SingleLine(true), s.Grow(1))
 			batch := compactTextButton(navButton(tr("Batch actions")))
 			batch.PopoverMenuButton(a.branchBatchMenu)

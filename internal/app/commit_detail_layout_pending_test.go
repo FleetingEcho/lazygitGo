@@ -43,13 +43,13 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
-	bounds, ok := tt.Find(tr("Diff"))
+	bounds, ok := findDiffPane(tt)
 	if !ok {
 		t.Fatal("the initial diff is missing")
 	}
 	assertStableDiff := func() {
 		t.Helper()
-		if got, ok := tt.Find(tr("Diff")); !ok || got != bounds || a.commitDiffState != previous {
+		if got, ok := findDiffPane(tt); !ok || got != bounds || a.commitDiffState != previous {
 			t.Fatalf("loading replaced or moved the current diff: bounds=%+v, want %+v", got, bounds)
 		}
 	}
@@ -113,7 +113,7 @@ func TestCommitDetailsKeepTheirContentWhileLoading(t *testing.T) {
 	if a.commitDiffState == nil || a.commitDiffState.New.String() != "next changes\n" || tt.HasText(tr("Loading diff…")) {
 		t.Fatal("the finished diff did not replace the retained content")
 	}
-	if got, ok := tt.Find(tr("Diff")); !ok || got != bounds {
+	if got, ok := findDiffPane(tt); !ok || got != bounds {
 		t.Fatalf("loading completion moved the diff: bounds=%+v, want %+v", got, bounds)
 	}
 }

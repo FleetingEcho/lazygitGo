@@ -56,7 +56,7 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 			// chosen one is filled, instead of four loose buttons.
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Padding(3), s.Gap(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Background(s.Palette.Surface.Alpha(0.6)),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) })).Children(func() {
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
 				for i, choice := range request.choices {
 					on := func() bool { trackUI(); return *chosen == i }
 					segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).Label(choice.label).Tooltip(choice.detail)
@@ -66,9 +66,9 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 					segment.Style(s.Grow(1), s.Basis(s.Auto), s.NoShrink(true), s.Height(34), s.Padding(4, 10), s.Align(s.Center), s.Justify(s.Center),
 						restyled(func(t *ui.Theme) s.Attr {
 							if on() {
-								return s.Of(s.Radius(t.Radius+1), s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.FontWeight(s.Bold))
+								return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.FontWeight(s.Bold))
 							}
-							return s.Of(s.Radius(t.Radius+1), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+							return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
 						}))
 					segment.OnFocus(safeEvent(func(focused bool) {
 						if focused {
@@ -97,7 +97,7 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 				}
 			}))
 			row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(9, 12), s.Gap(11), s.Align(s.Center),
-				s.BorderWidth(1), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
+				s.BorderWidth(1), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }),
 				restyled(func(t *ui.Theme) s.Attr {
 					if on() {
 						return s.Of(s.BorderColor(t.Accent), s.Background(t.Accent.Alpha(0.12)))
@@ -106,14 +106,14 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 				}))
 			row.OnClick(handler(func() { *chosen = i }))
 			row.Children(func() {
-				ui.Box().Style(s.Width(16), s.Height(16), s.Radius(8), s.NoShrink(true), s.BorderWidth(1.5),
+				ui.Box().Style(s.Width(16), s.Height(16), cornerRadius(8), s.NoShrink(true), s.BorderWidth(1.5),
 					s.Align(s.Center), s.Justify(s.Center), restyled(func(t *ui.Theme) s.Attr {
 						if on() {
 							return s.BorderColor(t.Accent)
 						}
 						return s.BorderColor(t.TextMuted)
 					})).Children(func() {
-					ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Palette.Accent)).
+					ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.Background(s.Palette.Accent)).
 						Hidden(liveBool(func() bool { return !on() }))
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
@@ -211,9 +211,9 @@ func confirmOptionCard(checked *bool, title string, detail func() string) {
 	card.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Padding(10, 12), s.Gap(11), s.Align(s.Start), s.BorderWidth(1),
 		restyled(func(t *ui.Theme) s.Attr {
 			if on() {
-				return s.Of(s.Radius(t.Radius+2), s.BorderColor(t.Accent.Alpha(0.5)), s.Background(t.Accent.Alpha(0.09)))
+				return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.BorderColor(t.Accent.Alpha(0.5)), s.Background(t.Accent.Alpha(0.09)))
 			}
-			return s.Of(s.Radius(t.Radius+2), s.BorderColor(t.Border), s.Background(t.Surface.Alpha(0.4)),
+			return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.BorderColor(t.Border), s.Background(t.Surface.Alpha(0.4)),
 				s.Hover(s.Background(t.SurfaceHover)))
 		}))
 	card.OnClick(handler(func() { *checked = !*checked }))

@@ -656,18 +656,18 @@ func (a *app) commitRowClick(element ui.Element, commit repository.Commit, row u
 func (a *app) historyListHeader() {
 	filtered := func() bool { return a.historyFilter.narrows() }
 	ui.Column().Style(s.Gap(6)).Children(func() {
-		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8))
+		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
 		size := header.Size()
 		roomy := func() bool {
 			need := commitHeaderRoomyWidth
 			if filtered() {
-				need += 32 // the button that clears the filter is one more
+				need += iconButtonWidth + 4 // the button that clears the filter is one more
 			}
 			return a.headerHasRoom(size, need)
 		}
 		extra := func() float32 { // the clear-filter button is one more
 			if filtered() {
-				return 32
+				return iconButtonWidth + 4
 			}
 			return 0
 		}
@@ -715,7 +715,7 @@ func (a *app) historyListHeader() {
 			return !a.jjMode() && !filtered() && !a.historyFilter.defaulted && !a.historyFilter.pending && a.snapshot.Branch != ""
 		}), func() {
 			ui.Row().Children(func() {
-				ui.Badge(tr("All branches")).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)).
+				pillBadge(tr("All branches")).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)).
 					Tooltip(tr("Showing the commits of every branch. Filter by branch to narrow the list."))
 			})
 		})
@@ -1152,7 +1152,9 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			}
 		})
 		if actionIcons != nil {
-			a.keyboardBar("actions", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.Wrap(true)),
+			// The row wears the same faint band as the hash below it.
+			a.keyboardBar("actions", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.Wrap(true),
+				s.Padding(4, 0), commitFactsBand(false)),
 				func() { actionIcons(commit) })
 		}
 		if !metadataOnly {
@@ -1314,10 +1316,11 @@ func (a *app) commitFilesAndDiff(chosen func() (repository.Commit, bool), state 
 func (a *app) commitFileColumn(commit func() repository.Commit, state commitDetailViewState) {
 	files := func() []repository.CommitFile { return *state.files }
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(6)).Children(func() {
-		a.keyboardBar("files", ui.Row().Style(s.Align(s.Center), s.Gap(7)), func() {
+		a.keyboardBar("files", ui.Row().Style(s.Align(s.Center), s.Gap(4)), func() {
 			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
-			ui.Text(tr(cmp.Or(state.filesTitle, "Commit files"))).Style(s.FontWeight(s.Bold), s.Grow(1))
-			ui.Badge(live(func() string { return strconv.Itoa(len(files())) }))
+			ui.Text(tr(cmp.Or(state.filesTitle, "Diff"))).Style(s.FontWeight(s.Bold))
+			pillBadge(live(func() string { return strconv.Itoa(len(files())) }))
+			ui.Spacer()
 			// Made anew as the files arrive, which can be after the commit
 			// is chosen, and as loading them all counts their lines.
 			type counted struct {
@@ -1633,7 +1636,7 @@ func (a *app) commitInfoToggle() {
 	barMember(button)
 	// Folded, the button shows it, as the diff options show what is on, so
 	// the hidden information is not mistaken for missing.
-	button.Style(s.Padding(3), s.NoShrink(true), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if folded() {
 			return s.Of(s.Radius(t.Radius), s.Background(t.Accent.Alpha(0.22)), s.BorderWidth(1),
 				s.BorderColor(t.Accent.Alpha(0.55)), s.TextColor(t.Accent), s.Hover(s.Background(t.Accent.Alpha(0.32))))

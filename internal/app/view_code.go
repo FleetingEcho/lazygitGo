@@ -45,7 +45,7 @@ func (a *app) syncCodePage() {
 
 func (a *app) codeSidebar() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			a.codeWorkspaceFolderButton()
 			ui.Show(live(func() bool { return a.code.searchFolder != "" }), func() {
 				flatIconButton("Open entire repository", "Clear the workspace folder scope", arrowUpIcon, 14, 4, nil, func() {

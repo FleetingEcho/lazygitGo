@@ -907,7 +907,7 @@ const branchHeaderRoomyWidth = float32(300)
 // columns follow.
 func (a *app) branchListView() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7))
+		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
 		size := header.Size()
 		// A narrow list keeps the refresh, new, filter and collapse buttons and
 		// leaves the rest out, rather than running past the pane's edge.
@@ -1035,12 +1035,13 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 			OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", branchDisplay(branch)) })))
 		// The rename button sits by the name, so a long note after the badges
 		// cannot push it onto a row of its own.
-		flatIconButton("Rename", "Rename", editIcon, 14, 3, busy, func() {
+		// Beside the title, the button is a little smaller than the toolbar's.
+		flatIconButton("Rename", "Rename", editIcon, 12, 3, busy, func() {
 			a.showRenameForm = true
 			a.renameBranch = branch.Name
-		})
+		}).Style(s.Width(22), s.Height(22))
 		if branch.Head {
-			ui.Badge(tr("Current"))
+			pillBadge(tr("Current"))
 		}
 		a.branchDistanceBadges(branch)
 		if branch.Head {
@@ -1432,11 +1433,9 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 	})
 	filtered := func() bool { return a.branchFilterActive() }
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(6)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(0, 6, 0, 0)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 6, 0, 0)).Children(func() {
 			ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
-			a.commitRefreshButton()
-			a.commitSelectionModeButton()
+			ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold))
 			ui.DynamicOn(live(func() int {
 				switch {
 				case a.branchCommitsLoading && len(a.branchCommits) > 0:
@@ -1453,6 +1452,9 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 					commitCountBadge(func() (int, bool) { return len(a.branchCommits), a.branchCommitsMore })
 				}
 			})
+			ui.Spacer().Style(s.Grow(1))
+			a.commitRefreshButton()
+			a.commitSelectionModeButton()
 			commitFilterButton("Search this branch's commits", filtered, func() { a.openCommitFilter(sectionBranches) })
 			paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list")
 		})
@@ -1785,7 +1787,7 @@ func (a *app) branchDistanceBadges(branch repository.Branch) {
 			}
 			branchDistanceBadge(upstream, ahead, behind, tip)
 		} else {
-			ui.Badge(upstream).Tooltip(tip)
+			pillBadge(upstream).Tooltip(tip)
 			if note := upstreamUnknown(branch); note != "" {
 				ui.Text(note).Style(s.TextColor(s.Palette.TextMuted))
 			}
@@ -1840,7 +1842,7 @@ func branchDistanceBadge(ref, ahead, behind, tip string) {
 	}
 	ui.Row().Tooltip(tip).Label(trf("Compared with %s: ahead %s · behind %s", ref, ahead, behind)).
 		Style(s.Align(s.Center), s.Gap(8), s.Padding(3, 9), s.BorderWidth(1), themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Radius(t.Radius+4), s.BorderColor(t.Border.Mix(t.Text, 0.25)))
+			return s.Of(s.Radius(chromeRadius(t.Radius+4)), s.BorderColor(t.Border.Mix(t.Text, 0.25)))
 		})).Children(func() {
 		count(arrowUpIcon, ahead, s.Palette.Success)
 		count(arrowDownIcon, behind, s.Palette.Warning)

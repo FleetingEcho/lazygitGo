@@ -44,7 +44,7 @@ func (a *app) hostingAccessModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Git hosting settings"))
 			panel.Style(s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
 			pressOnBackdrop(back, panel, handler(func() {
 				if a.confirm == nil {
 					a.closeHostingAccess()
@@ -127,7 +127,7 @@ func (a *app) hostingAccessList() {
 func (a *app) hostingAccessCards() {
 	state := &a.hostingAccess
 	rounded := func(add float32) s.Attr {
-		return themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + add) })
+		return themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + add)) })
 	}
 	if state.repoKey != "" && a.session != nil && len(a.snapshot.Remotes) == 0 &&
 		state.repoKey == hostingBindingKey(a.remoteWebRepositoryKey()) {
@@ -208,7 +208,7 @@ func (a *app) hostingAccessCards() {
 func (a *app) hostingAccessCard(account hostingAccount, selected, hostMatch bool, selectionTooltip string) {
 	state := &a.hostingAccess
 	rounded := func(add float32) s.Attr {
-		return themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + add) })
+		return themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + add)) })
 	}
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(10), s.Padding(11, 12)).Children(func() {
 		ui.Box().Style(s.Width(34), s.Height(34), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
@@ -414,7 +414,7 @@ func (a *app) hostingAccessForm() {
 		return tokenShape{hint, state.showToken, state.hasToken}
 	}), func(now tokenShape) {
 		hostingSettingRow("Access token", now.hint, func() {
-			ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(4)).Children(func() {
 				input := ui.TextInput(bind(&state.token)).Placeholder(tr("Optional · not stored in settings"))
 				if !now.shown {
 					input.Password(true)

@@ -797,7 +797,7 @@ func (a *app) changedFileHeader(change changeRow) {
 			ui.Show(func() bool { return !tabbed() }, expand)
 		})
 	})
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 		ui.Show(editing, func() {
 			iconButton("Done", "Close the editor and return to the diff", commitIcon, nil, a.closeFileEdit)
 		}, func() {
@@ -837,14 +837,14 @@ func (a *app) changedFileHeader(change changeRow) {
 		ui.Text(changeStatusLetter(change)).Style(s.Width(30), s.FontWeight(s.Bold),
 			themed(func(t *ui.Theme) s.Attr { return s.TextColor(statusColor(t, file)) }))
 		if file.HasMergeConflicts || file.JJConflict {
-			ui.Badge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+			pillBadge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 		} else if a.jjMode() {
-			ui.Badge(tr("Working copy"))
+			pillBadge(tr("Working copy"))
 		} else {
 			if change.staged {
-				ui.Badge(tr("Staged"))
+				pillBadge(tr("Staged"))
 			} else {
-				ui.Badge(tr("Unstaged"))
+				pillBadge(tr("Unstaged"))
 			}
 		}
 		ui.DynamicOn(live(func() [2]int {
@@ -974,7 +974,7 @@ func (a *app) changedFileBlame(state *editor.State, uncommitted bool) {
 // file whole, while the icons beside it change only what the pane shows.
 func (a *app) fileActionsMenu(file repository.File) {
 	services := currentServices()
-	more := navButtonBase().Style(s.Padding(5), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover))).
+	more := navButtonBase().Style(s.Padding(5), cockpitRadius(0), classicFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		Label(tr("File actions")).Tooltip(tr("File actions"))
 	more.Children(func() {
 		ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text))
@@ -1257,7 +1257,7 @@ func (a *app) conflictSidesToolbar() {
 				}
 				markResolved := a.markResolvedAction()
 				badge := func() {
-					ui.Badge(tr(conflictStatusLabel(sides.file.Status))).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
+					pillBadge(tr(conflictStatusLabel(sides.file.Status))).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 				}
 				if layout.compact {
 					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Label(tr("Hunk") + " group").Children(func() {
@@ -1345,14 +1345,14 @@ func (a *app) conflictToolbar() {
 				mark := a.markResolvedAction()
 				badge := func() {
 					if count == 0 {
-						ui.Row().Style(s.Padding(0, 6), s.Radius(999), s.Background(s.Palette.Success), s.NoShrink(true)).Children(func() {
+						ui.Row().Style(s.Padding(0, 6), cornerRadius(999), s.Background(s.Palette.Success), s.NoShrink(true)).Children(func() {
 							ui.Text(tr("No conflict markers")).Style(smallText(2), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
 								return s.TextColor(conflictSuccessBadgeText(t))
 							}))
 						})
 					} else {
 						label := trf("Conflict %d of %d", state.selected+1, count)
-						ui.Badge(trf("%d / %d", state.selected+1, count)).Label(label).Tooltip(label).
+						pillBadge(trf("%d / %d", state.selected+1, count)).Label(label).Tooltip(label).
 							Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 					}
 				}

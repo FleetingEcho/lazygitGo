@@ -226,7 +226,7 @@ func (a *app) languageServerCatalogRow(profile languageServerProfile) {
 			if system := a.languageServerSystemPath(profile); system != "" {
 				// Running a copy that is not lazygitGo's: say where it is.
 				ui.Text(tr("system")).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.BorderWidth(1),
-					s.BorderColor(s.Palette.Border), s.Radius(8), s.Padding(1, 8)).
+					s.BorderColor(s.Palette.Border), cornerRadius(8), s.Padding(1, 8)).
 					Tooltip(trf("Using the system %s: %s", profile.Name, system))
 			}
 			flatToggleIconButton(toggleLabel, toggleLabel, toggleIcon, 16, 4, func() bool { return enabled }, func() {

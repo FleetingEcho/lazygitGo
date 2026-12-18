@@ -376,7 +376,7 @@ func (a *app) changeRequestFiles(detail forge.Detail, maximized bool) {
 					// The folded file list leaves a slim rail with the way back.
 					ui.Column().Style(s.Width(railWidth), s.NoShrink(true), s.Align(s.Center), s.Padding(6, 0), s.Overflow(s.Clip),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-						themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+						themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
 						flatIconButton("Expand changed files", "Expand changed files", paneCollapsedIcon, 15, 3, nil,
 							func() { cr.filesCollapsed = false })
 					})
@@ -450,8 +450,9 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 	ui.Column().Style(width, s.NoShrink(true), s.Gap(6), s.Padding(0, 4, 0, 0)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Icon(folderIcon).Style(s.FontSize(14), muted)
-			ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
-			ui.Badge(strconv.Itoa(len(detail.Files)))
+			ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			pillBadge(strconv.Itoa(len(detail.Files)))
+			ui.Spacer()
 			open := func() bool { return cr.fileSearchOpen }
 			words := func(on, off string) func() string {
 				return live(func() string {
@@ -671,14 +672,14 @@ func (a *app) requestDiffFullscreen(overlayTopInset s.Attr) {
 						return
 					}
 					islandCard(ui.Column().Style(s.Gap(5), s.Padding(10, 12))).Children(func() {
-						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 							iconButton("Close the changes", "Escape", chevronLeftIcon, nil, closeDrawer)
 							ui.Icon(diffSplitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
 							ui.Text(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number)).
 								Style(s.FontSize(16), s.FontWeight(s.Bold))
 							a.requestTitle(item.Title).Tooltip(item.Title).
 								Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-							ui.Badge(fmt.Sprintf("%d %s", len(shown.detail.Files), tr("Changed files")))
+							pillBadge(fmt.Sprintf("%d %s", len(shown.detail.Files), tr("Changed files")))
 							iconButton("Close the changes", "Escape", closeIcon, nil, closeDrawer)
 						})
 					})

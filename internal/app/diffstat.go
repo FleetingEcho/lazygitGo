@@ -19,7 +19,7 @@ func (a *app) commitDiffStatBlocks(commit repository.Commit, selected func() boo
 		// pinned objects; asking Git for its line totals can take seconds and
 		// hundreds of megabytes. Keep the row explicit without entering the
 		// progressive statistics queue.
-		ui.Badge(tr("Recovery"))
+		pillBadge(tr("Recovery"))
 		return
 	}
 	a.wantCommitLineCounts(commit)
@@ -131,7 +131,7 @@ func commitDiffStatBlocksSized(hash string, added, deleted int, size float32, se
 
 func commitDiffStatTooltip(anchor ui.Element, added, deleted int) {
 	ui.TooltipBase(anchor, "+"+groupedNumber(added)+" −"+groupedNumber(deleted), func(tip ui.Element) {
-		tip.Style(s.Padding(6, 9), s.Radius(5), s.Background(s.Palette.Surface), s.BorderWidth(1),
+		tip.Style(s.Padding(6, 9), cornerRadius(5), s.Background(s.Palette.Surface), s.BorderWidth(1),
 			s.BorderColor(s.Palette.Border), s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: s.RGBA(0, 0, 0, 0.2)}),
 			s.Margin(0, 0, 6, 0))
 		tip.Children(func() {

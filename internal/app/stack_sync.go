@@ -261,10 +261,11 @@ func stackSyncPlanBranchView(branch repository.StackSyncBranch) {
 	stackSyncCard(4).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(branchIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(branch.Name).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.MinWidth(0)).Tooltip(branch.Ref)
-			ui.Badge(stackSyncRelationLabel(branch.Relation))
+			ui.Text(branch.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0)).Tooltip(branch.Ref)
+			pillBadge(stackSyncRelationLabel(branch.Relation))
+			ui.Spacer()
 			if branch.Current {
-				ui.Badge(tr("Current"))
+				pillBadge(tr("Current"))
 			}
 		})
 		action := ui.Text(stackSyncActionLabel(branch)).Style(s.SingleLine(true), s.MinWidth(0))
@@ -422,7 +423,7 @@ func (a *app) stackSyncModal() {
 			a.requestStackSyncPlan()
 		}
 		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-			ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+			ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 				s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 				ui.Icon(branchesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 			})

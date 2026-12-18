@@ -97,6 +97,10 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTypography, "Diff font weight", "Thickness of the text, 400 is regular"},
 	{settingsPageTypography, "Diff line spacing", "Line height as a multiple of font size"},
 	{settingsPageTypography, "Corner radius", "Button and panel rounding"},
+	{settingsPageTypography, "Square corners", "Sharp corners on every control and panel, whatever the corner radius"},
+	{settingsPageTypography, "Raised edges", "A light and a dark edge that make buttons and panels look raised"},
+	{settingsPageTypography, "Button borders", "An outline around every icon button"},
+	{settingsPageTypography, "Panel shadows", "A soft shadow under the panes"},
 	{settingsPageTypography, "List row height", "Height of each row in the Changes and Editor file lists"},
 
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},

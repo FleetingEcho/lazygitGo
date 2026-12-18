@@ -244,7 +244,7 @@ func (s *shell) openSelectedActivity() {
 // activityChip is one of the center's filters.
 func (s *shell) activityChip(label string, active bool, toggle func()) {
 	button := navButtonBase().Label(label).Selected(active)
-	button.Style(st.Padding(3, 10), st.Radius(999), st.BorderWidth(1), st.BorderColor(st.Palette.Border))
+	button.Style(st.Padding(3, 10), cornerRadius(999), st.BorderWidth(1), st.BorderColor(st.Palette.Border))
 	color := st.Palette.TextMuted
 	if active {
 		color = st.Palette.Accent
@@ -287,7 +287,7 @@ func (s *shell) activityCenterModal() {
 	back.Children(func() {
 		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Activity Center")).Style(st.Width(820), st.MaxWidth(st.Percent(94)),
 			st.Height(620), st.MaxHeight(st.Percent(90)), st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
-			st.BorderWidth(1), st.BorderColor(st.Palette.Border), themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 4) }))
+			st.BorderWidth(1), st.BorderColor(st.Palette.Border), themed(func(t *ui.Theme) st.Attr { return st.Radius(chromeRadius(t.Radius + 4)) }))
 		// A press in a dialog over this one is outside this panel too.
 		panel.OnPressOutside(handler(func() {
 			if !s.activity.contributors.showCommits && !s.contributorCardOpen() {

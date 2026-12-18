@@ -470,7 +470,7 @@ func (a *app) commandPromptModal() {
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Run a command"))
 			panel.Style(s.Width(620), s.MaxWidth(s.Percent(92)), s.Padding(14), s.Gap(8), s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			pressOnBackdrop(back, panel, dismiss)
 			panel.Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {

@@ -141,7 +141,7 @@ func (a *app) submoduleFormModal() {
 				field(&a.submodulePath, "Checkout path", "vendor/library").Style(s.Grow(1))
 			})
 			field(&a.submoduleURL, "Repository URL", "git@example.com:team/library.git")
-			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Justify(s.End), s.Gap(4)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 					OnClick(handler(func() { a.showSubmoduleForm = false }))
 				navPrimaryButton(tr("Add submodule")).Disabled(liveBool(addDisabled)).OnClick(handler(a.beginAddSubmodule))
@@ -218,7 +218,7 @@ func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
 			if selected {
 				tint, mark = s.Palette.AccentText.Alpha(0.2), s.Palette.AccentText
 			}
-			ui.Box().Style(s.Width(28), s.Height(28), s.Radius(7), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+			ui.Box().Style(s.Width(28), s.Height(28), cornerRadius(7), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 				s.Background(tint)).Children(func() {
 				ui.Icon(submodulesIcon).Style(s.FontSize(15), s.TextColor(mark))
 			})
@@ -281,7 +281,7 @@ func (a *app) submoduleDetail(submodule repository.Submodule) {
 	services := currentServices()
 	busy := func() bool { return a.actionBusy }
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 			ui.Icon(submodulesIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 		})
@@ -293,7 +293,7 @@ func (a *app) submoduleDetail(submodule repository.Submodule) {
 			ui.Text(tr("Submodule")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		iconTextButtonState("Initialize / update", "Check out the commit the superproject records", pullIcon,
 			true, busy, a.updateSelectedSubmodule)
 		iconTextButtonState("Update to remote", "Move to the tip of the submodule's remote tracking branch", cloudSyncIcon,
@@ -336,7 +336,7 @@ func (a *app) submoduleDetail(submodule repository.Submodule) {
 // submoduleCard groups related facts or actions on a quiet raised surface.
 func (a *app) submoduleCard(content func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).
 		Children(content)
 }
 

@@ -121,15 +121,15 @@ func (a *app) activityEvent(detail forge.Detail, note forge.Discussion, isFirst,
 	}
 	timelineRow(markerSize, isFirst, last, func() {
 		if approved {
-			ui.Box().Style(s.Width(22), s.Height(22), s.Radius(11), s.Background(s.Palette.Background),
+			ui.Box().Style(s.Width(22), s.Height(22), cornerRadius(11), s.Background(s.Palette.Background),
 				s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(22), s.Height(22),
-					s.Radius(11), s.Background(s.Palette.Success.Alpha(0.2)))
+					cornerRadius(11), s.Background(s.Palette.Success.Alpha(0.2)))
 				ui.Icon(checkCircleIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success))
 			})
 			return
 		}
-		ui.Box().Style(s.Width(9), s.Height(9), s.Radius(5), s.Margin(5, 0, 0, 0), s.Background(s.Palette.TextMuted),
+		ui.Box().Style(s.Width(9), s.Height(9), cornerRadius(5), s.Margin(5, 0, 0, 0), s.Background(s.Palette.TextMuted),
 			s.BorderWidth(2), s.BorderColor(s.Palette.Background))
 	}, func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
@@ -177,7 +177,7 @@ func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, las
 		a.personAvatar(d.Author, d.AuthorAvatar, 28)
 	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(10, 12)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 					ui.Text(d.Author).Style(bold)

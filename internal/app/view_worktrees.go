@@ -1159,7 +1159,7 @@ func currentTabBadge(onSelected bool) {
 	if onSelected {
 		fill, text = s.Palette.AccentText, s.Palette.Accent
 	}
-	ui.Row().Style(themed(func(t *ui.Theme) s.Attr { return s.Padding(0, t.Space(1.5)) }), s.Radius(999), s.NoShrink(true),
+	ui.Row().Style(themed(func(t *ui.Theme) s.Attr { return s.Padding(0, t.Space(1.5)) }), cornerRadius(999), s.NoShrink(true),
 		s.Background(fill)).Children(func() {
 		ui.Text(tr("Current")).Style(smallText(2), s.FontWeight(s.Bold), s.TextColor(text), s.SingleLine(true))
 	})
@@ -1187,20 +1187,20 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 				currentTabBadge(false)
 			}
 			if worktree.Main {
-				ui.Badge(tr("Main worktree"))
+				pillBadge(tr("Main worktree"))
 			}
 			if worktree.Locked {
-				ui.Badge(tr("Locked"))
+				pillBadge(tr("Locked"))
 			}
 			if worktree.Prunable {
-				ui.Badge(tr("Stale"))
+				pillBadge(tr("Stale"))
 			}
 			if worktree.Missing {
-				ui.Badge(tr("Missing"))
+				pillBadge(tr("Missing"))
 			}
 		})
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		if !worktree.Current && !worktree.Missing {
 			iconTextButtonState("Open worktree", "Open this worktree in a new lazygitGo tab, or focus its existing tab (O)", folderOpenIcon,
 				true, busy, a.openSelectedWorktree)

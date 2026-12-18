@@ -95,7 +95,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		tooltip = tr("This repository is not indexed, so search uses ripgrep. Click to build the index.")
 		run = a.confirmStartCodeSearchIndex
 	}
-	button := navButtonBase().Style(s.Padding(4), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+	button := navButtonBase().Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 		s.Hover(s.Background(s.Palette.SurfaceHover))).Label(label)
 	tip := richTip{Title: label, Body: tooltip, Notice: notice}
 	if skips != "" {
@@ -120,7 +120,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		// top again and again, slowly, until the index is ready.
 		fill := ui.Keyframes([]ui.Keyframe{{At: 0, Value: 0}, {At: 2600 * time.Millisecond, Value: 1}},
 			ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true})
-		ui.Box().Style(s.Width(size), s.Height(size), s.Radius(4), s.Overflow(s.Clip)).Children(func() {
+		ui.Box().Style(s.Width(size), s.Height(size), cornerRadius(4), s.Overflow(s.Clip)).Children(func() {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Background(color.Alpha(0.4)),
 				s.Dynamic(func() s.Attr { return s.Height(size * fill.Get()) }))
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),

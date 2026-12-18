@@ -138,7 +138,7 @@ func (a *app) terminalSearchBar(id uint64) {
 			case noMatches:
 				ui.Text(tr("No matches")).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			case matches:
-				ui.Badge(live(func() string { return fmt.Sprintf("%d / %d", status().Selected, status().Total) }))
+				pillBadge(live(func() string { return fmt.Sprintf("%d / %d", status().Selected, status().Total) }))
 			}
 		})
 		none := func() bool { return status().Total == 0 }

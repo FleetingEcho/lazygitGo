@@ -35,7 +35,7 @@ func (a *app) commandLogModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Command log")).Style(
 				s.Width(940), s.MaxWidth(s.Percent(94)), s.Height(s.Percent(92)), s.MaxHeight(s.Percent(92)),
 				s.Padding(20), s.Gap(12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(safeEvent0(leave))
 			panel.Children(func() {
 				a.commandLogHeader()
@@ -90,7 +90,7 @@ func (a *app) commandLogHeader() {
 					return strings.Join(blocks, "\n\n")
 				}, func() bool { return len(a.visibleNotifications()) == 0 })
 			}, func() {
-				ui.Badge(live(func() string { return strconv.Itoa(len(a.commandLogVisibleEntries())) })).Label(tr("Matching commands"))
+				pillBadge(live(func() string { return strconv.Itoa(len(a.commandLogVisibleEntries())) })).Label(tr("Matching commands"))
 				iconButton("Copy log", "Copy every command and its output", copyIcon, none, func() {
 					entries := a.commandLogVisibleEntries()
 					services.WriteClipboard(formatCommandLog(entries))
@@ -309,7 +309,7 @@ func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
 		Role(ui.RoleRegion).Label(commandLogEntryText(entry))
 	if entry.Failed {
 		container.Style(s.Background(s.Palette.Danger.Alpha(0.14)), s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.55)),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius - 1) }))
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius - 1)) }))
 	}
 	if len(reveal) > 0 && reveal[0] {
 		container.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
@@ -324,7 +324,7 @@ func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
 				// so all of it can be read and selected.
 				commandLogHighlighted(commandLogEntryText(entry), a.commandLogQuery, s.Palette.Text).Style(s.MinWidth(0))
 			})
-			ui.Badge(status).Style(s.Background(statusColor.Alpha(0.14)), s.TextColor(statusColor), smallText(2)).
+			pillBadge(status).Style(s.Background(statusColor.Alpha(0.14)), s.TextColor(statusColor), smallText(2)).
 				Tooltip(tr("Command status"))
 			// Only a command that took a noticeable time shows how long: it is
 			// what tells a slow repository from a slow command.
@@ -355,7 +355,7 @@ func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(4, 0, 0, 26)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(7, 9), s.Background(s.Palette.Surface),
 					s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius - 1) })).Children(func() {
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius - 1)) })).Children(func() {
 					for line := range strings.SplitSeq(output, "\n") {
 						commandLogHighlighted(line, a.commandLogQuery, s.Palette.TextMuted).Style(s.MinWidth(0))
 					}

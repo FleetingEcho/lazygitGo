@@ -255,8 +255,9 @@ func (a *app) branchGroupHeader(group int, name string, count func() int, folded
 		s.Background(s.Palette.Accent.Alpha(0.12)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 	header.Label(tr(name)).OnClick(handler(func() { a.toggleBranchGroup(group) })).Children(func() {
 		ui.Icon(arrow).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))
-		ui.Text(strings.ToUpper(tr(name))).Style(s.FontWeight(s.Bold), smallText(2), s.Grow(1))
-		ui.Badge(live(func() string { return strconv.Itoa(count()) }))
+		ui.Text(strings.ToUpper(tr(name))).Style(s.FontWeight(s.Bold), smallText(2))
+		pillBadge(live(func() string { return strconv.Itoa(count()) }))
+		ui.Spacer()
 		if group == 0 {
 			a.localManageButtons()
 		} else {
@@ -475,7 +476,7 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 		if branch.Head {
 			// The checked-out branch's dot is green, as in the title bar; on
 			// the selected row a light ring keeps it clear of the highlight.
-			ui.Box().Label(tr("Current branch")).Style(s.Width(10), s.Height(10), s.Radius(5), s.NoShrink(true),
+			ui.Box().Label(tr("Current branch")).Style(s.Width(10), s.Height(10), cornerRadius(5), s.NoShrink(true),
 				s.Background(s.Palette.Success), themed(func(t *ui.Theme) s.Attr {
 					if row.Selected() {
 						return s.Of(s.BorderWidth(2), s.BorderColor(t.AccentText.Alpha(0.85)))
@@ -734,10 +735,10 @@ func (a *app) remoteBranchPage(entry remoteBranchEntry) {
 	services := currentServices()
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(16, 16, 0, 16))).Children(func() {
 		a.branchPagePanes(func() {
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 				ui.Text(entry.ref()).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true)).Tooltip(entry.ref()).
 					OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", entry.ref()) })))
-				ui.Badge(tr("Remote"))
+				pillBadge(tr("Remote"))
 				if a.jjMode() {
 					jjBookmarkBadges(entry.branch.JJBookmark, true, nil)
 				}

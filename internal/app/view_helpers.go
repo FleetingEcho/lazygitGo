@@ -215,23 +215,23 @@ func primaryIconButton(label, tooltip string, icon *ui.SVG, disabled func() bool
 // changing their labels, tooltips, keyboard behavior or button semantics.
 func compactIconButton(button ui.Element) ui.Element {
 	barMember(button)
-	return button.Style(compactIconStyle)
+	return button.Style(compactIconStyle, classicFrame(), classicBevel(true))
 }
 
 // compactTextButton gives labeled actions the same height and vertical rhythm
 // as compactIconButton while letting their translated text choose the width.
 func compactTextButton(button ui.Element) ui.Element {
-	return button.Style(compactTextStyle)
+	return button.Style(compactTextStyle, classicFrame(), classicBevel(true))
 }
 
 // smallIconButton and smallTextButton are one size below the compact pair, for
 // a dense strip such as the conflict toolbar.
 func smallIconButton(button ui.Element) ui.Element {
-	return button.Style(smallIconStyle)
+	return button.Style(smallIconStyle, classicFrame(), classicBevel(true))
 }
 
 func smallTextButton(button ui.Element) ui.Element {
-	return button.Style(smallTextStyle)
+	return button.Style(smallTextStyle, classicFrame(), classicBevel(true))
 }
 
 // flatToggleIconButton keeps a view mode's active state visible and exposes
@@ -272,8 +272,8 @@ func flatIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, disa
 }
 
 const (
-	paneToggleSize     float32 = 24
-	paneToggleHeight   float32 = 20
+	paneToggleSize     float32 = iconButtonWidth
+	paneToggleHeight   float32 = iconButtonHeight
 	paneToggleTopInset float32 = 16
 )
 
@@ -723,7 +723,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 	}
 	rail := s.Of(s.Position(s.Absolute), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Background(collapsedRailBackground(t)), s.Radius(t.Radius+4))
+			return s.Of(s.Background(collapsedRailBackground(t)), s.Radius(chromeRadius(t.Radius+4)))
 		}))
 	// axisRail is how much of the host's length a shut pane's rail takes.
 	const restoreHeight = paneToggleHeight + islandGap
@@ -1066,8 +1066,13 @@ func paneCollapseButton(collapsed *bool, label string) ui.Element {
 // rectangular hit target appears only on hover, like the neighbouring icons.
 func paneToggle(button ui.Element) ui.Element {
 	barMember(button)
-	return button.Style(s.Width(paneToggleSize), s.Height(paneToggleHeight), s.Align(s.Center), s.Justify(s.Center),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(min(t.Radius, 4)) }),
+	return button.Style(iconButtonSize(),
+		themed(func(t *ui.Theme) s.Attr {
+			if currentChrome().square {
+				return s.Radius(0)
+			}
+			return s.Radius(min(t.Radius, 4))
+		}), classicFrame(), classicBevel(true),
 		s.Hover(s.Background(s.Palette.SurfaceHover)))
 }
 
@@ -1306,7 +1311,7 @@ func (a *app) dialogOpen(includeDiffFullscreen, inline bool) bool {
 // icon shows, so the label and tooltip carry its meaning.
 func commitHeaderButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
 	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
-	button.Style(s.Padding(2, 3))
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true))
 	button.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(13))
 	})
@@ -1322,8 +1327,8 @@ const commitHeaderRoomyWidth = float32(330)
 // the refresh button, so the filter and collapse buttons are never pushed past
 // the pane's edge.
 const (
-	commitHeaderCountWidth   = float32(290)
-	commitHeaderRefreshWidth = float32(240)
+	commitHeaderCountWidth   = float32(320)
+	commitHeaderRefreshWidth = float32(270)
 )
 
 // headerHasRoom reports whether row, once laid out, is at least need wide. Until
@@ -1350,7 +1355,7 @@ func filterButton(label, tooltip string, size, rest, pad float32, active func() 
 	// The applied state is exposed as a pressed toggle, so assistive
 	// technology reports it too, while the name stays the control's own.
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
-	button.Style(s.Padding(pad, pad+2), s.Dynamic(func() s.Attr {
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), s.Dynamic(func() s.Attr {
 		if on() {
 			return s.Of(s.Background(s.Palette.Accent), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 				s.Hover(s.Background(s.Palette.AccentHover)))
@@ -1372,7 +1377,7 @@ func filterButton(label, tooltip string, size, rest, pad float32, active func() 
 // waiting below, its tooltip says so, since the number is how far the list has
 // loaded, not how many commits there are.
 func commitCountBadge(state func() (count int, more bool)) ui.Element {
-	return ui.Badge(live(func() string {
+	return pillBadge(live(func() string {
 		count, _ := state()
 		return strconv.Itoa(count)
 	})).Tooltip(live(func() string {
@@ -1455,7 +1460,7 @@ func paneTitle(icon *ui.SVG, title string) {
 // adds more actions after it.
 func paneTitleAction(icon *ui.SVG, title string, refresh listRefresh, actionLabel, tooltip string,
 	disabled func() bool, run func(), extra ...func()) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 		ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.Grow(1))
 		listRefreshButton(refresh)
@@ -1508,7 +1513,7 @@ func (a *app) repositoryFormModalUnder(open *bool, covered func() bool, width fl
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title))
 			panel.Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(func() {
 				if covered == nil || !covered() {
 					closeForm()
@@ -1516,7 +1521,7 @@ func (a *app) repositoryFormModalUnder(open *bool, covered func() bool, width fl
 			}))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+					ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 						ui.Icon(icon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
@@ -1672,9 +1677,16 @@ func collapsedRailBackground(theme *ui.Theme) s.Color {
 // quietButton is a borderless button that takes a face only under the pointer.
 func quietButton(pad float32) ui.Element {
 	button := navButtonBase()
-	button.Style(s.Padding(pad), s.Align(s.Center), s.Justify(s.Center),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	// Every quiet button has the same footprint whatever its glyph, so a bar of
+	// them lines up; the classic themes also give it the frame of a framed one.
+	button.Style(iconButtonSize(),
+		themed(func(t *ui.Theme) s.Attr {
+			if currentChrome().square {
+				return s.Radius(0)
+			}
+			return s.Radius(t.Radius)
+		}),
+		classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	return button
 }
 
@@ -1708,9 +1720,9 @@ func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
 }
 
 var (
-	compactIconStyle = s.Of(s.Width(34), s.Height(26), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
+	compactIconStyle = iconButtonSize()
 	compactTextStyle = s.Of(s.Height(26), s.Padding(2, 8), s.Align(s.Center), s.Justify(s.Center))
-	smallIconStyle   = s.Of(s.Width(28), s.Height(24), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
+	smallIconStyle   = iconButtonSize()
 	smallTextStyle   = s.Of(s.Height(24), s.Padding(1, 6), s.Align(s.Center), s.Justify(s.Center))
 )
 

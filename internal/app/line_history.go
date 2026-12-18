@@ -752,7 +752,7 @@ func (a *app) lineHistoryList() {
 	muted := s.TextColor(s.Palette.TextMuted)
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(8),
 		s.Padding(0, 8, 0, 0)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
 			input := ui.TextInput(bind(&state.query)).Placeholder(tr("Search these commits"))
 			input.OnChange(handler(func() {
 				a.selectVisibleLineChange()
@@ -765,7 +765,7 @@ func (a *app) lineHistoryList() {
 					a.selectVisibleLineChange()
 				})
 			})
-			ui.Badge(live(func() string {
+			pillBadge(live(func() string {
 				text := strconv.Itoa(len(a.lineHistoryVisible()))
 				if a.lineHistoryMayHaveMore() {
 					text += "+"

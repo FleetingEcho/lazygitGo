@@ -158,7 +158,7 @@ func (a *app) editorShortcutSettings() {
 	}
 	mutedNote(tr("Customize shortcuts for the focused code editor. Click a key, then press a new combination."))
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), s.Background(s.Palette.Surface.Alpha(0.55)),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 5) })).Children(func() {
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 			ui.Icon(keyboardIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
 			ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {

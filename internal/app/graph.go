@@ -503,7 +503,7 @@ func graphRowInset(rowLanes, lanes int, window graphWindow) float32 {
 // background. Lines run from the row's top edge to its bottom edge, so
 // consecutive rows connect, and the horizontal runs meet at the commit's dot
 // on the row's centre.
-func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, hovered, checked bool, theme *ui.Theme, traced *graphTraced, window graphWindow) {
+func (a *app) drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, hovered, checked bool, theme *ui.Theme, traced *graphTraced, window graphWindow) {
 	// bend is how much of the row a lane transition
 	// takes: VS Code sweeps 80% of it, so a branch leaves its lane in a
 	// long S rather than a short elbow.
@@ -524,6 +524,11 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 	// highlight is the row's background, and the lanes stay where the eye
 	// follows them.
 	lineWidth := float32(2)
+	colors, ok := profileLanes[a.settings.Theme]
+	if !ok {
+		colors = defaultGraphLanes
+	}
+	graphLaneColor := func(lane int) s.Color { return colors[paletteIndex(lane, len(colors))] }
 	colorOf := func(pipe graphPipe) s.Color {
 		return graphLaneColor(pipe.color)
 	}
@@ -648,21 +653,16 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 	p.Border(disc, bg.Alpha(0.75), 1, radius)
 }
 
-// graphLaneColor is the colour of a lane: a fixed cycle of mid-tone hues, so
-// a lane reads the same in both themes and crossing lines stay tellable
-// apart on either background.
-func graphLaneColor(lane int) s.Color {
-	palette := [...]s.Color{
-		s.Hex("#4f7cf7"), // blue
-		s.Hex("#d9822b"), // orange
-		s.Hex("#8b5cf6"), // violet
-		s.Hex("#2f9e6e"), // green
-		s.Hex("#d9468a"), // pink
-		s.Hex("#0f9bb0"), // teal
-		s.Hex("#dc4c4c"), // red
-		s.Hex("#8a7b2a"), // olive
-	}
-	return palette[paletteIndex(lane, len(palette))]
+// Default lane colors for themes without a graph palette.
+var defaultGraphLanes = [...]s.Color{
+	s.Hex("#4f7cf7"), // blue
+	s.Hex("#d9822b"), // orange
+	s.Hex("#8b5cf6"), // violet
+	s.Hex("#2f9e6e"), // green
+	s.Hex("#d9468a"), // pink
+	s.Hex("#0f9bb0"), // teal
+	s.Hex("#dc4c4c"), // red
+	s.Hex("#8a7b2a"), // olive
 }
 
 // paletteIndex wraps a lane number onto a palette of n colours. A lane is never

@@ -29,7 +29,7 @@ func (a *app) sshProfileList() {
 	ui.Show(live(func() bool { return len(a.settings.SSHProfiles) == 0 }), func() {
 		ui.Column().Style(s.Gap(7), s.Padding(24), s.Align(s.Center), s.Background(s.Palette.Surface.Alpha(0.55)),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.BorderStyle(s.Dashed),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 5) })).Children(func() {
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
 			ui.Icon(remotesIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("No SSH profiles yet")).Style(s.FontWeight(s.Bold))
 			ui.Text(tr("Add a host to open a Git folder on it from Home.")).
@@ -39,9 +39,9 @@ func (a *app) sshProfileList() {
 	ui.For(a.sshProfilesNow, sshProfileRowKey, func(profile sshworkspace.Profile) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(11, 12), s.NoShrink(true),
 			s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) })).Children(func() {
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
 			ui.Box().Style(s.Width(34), s.Height(34), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12)),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 				ui.Icon(remotesIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
 			})
 			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -73,7 +73,7 @@ func sshProfileRowKey(profile sshworkspace.Profile) string {
 func (a *app) sshProfileForm() {
 	draft := &a.ssh.profileDraft
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(14), s.NoShrink(true), s.Background(s.Palette.Surface.Alpha(0.55)),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 5) })).Children(func() {
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
 		ui.Text(live(func() string {
 			if draft.ID != "" {
 				return tr("Edit SSH profile")
@@ -178,17 +178,17 @@ func (a *app) sshWorkspaceModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Open SSH workspace"))
 			panel.Style(s.Width(760), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
 			// The profile list and folder browser need room to be useful, so
 			// they open tall.
 			panel.Style(s.MinHeight(s.Percent(70)))
 			pressOnBackdrop(back, panel, dismiss)
 			panel.Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 					ui.Show(live(func() bool { _, ok := a.selectedSSHProfile(); return ok }), func() {
 						iconButton("Back", "Choose another profile", backIcon, nil, a.chooseAnotherSSHProfile)
 					})
-					ui.Box().Style(s.Width(36), s.Height(36), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+					ui.Box().Style(s.Width(36), s.Height(36), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 						ui.Icon(remotesIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 					})
@@ -244,7 +244,7 @@ func (a *app) sshWorkspaceEmptyState() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Percent(100)), s.MinHeight(300), s.Grow(1), s.Gap(10), s.Padding(24),
 		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Box().Style(s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14)),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 6) })).Children(func() {
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 6)) })).Children(func() {
 			ui.Icon(remotesIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
 		})
 		ui.Text(tr("No SSH profiles yet")).Style(s.FontSize(17), s.FontWeight(s.Bold))
@@ -502,7 +502,7 @@ func (a *app) sshWorkspaceChooserRow(profile sshworkspace.Profile) {
 	choose := func() { a.selectSSHWorkspaceProfile(profile.ID) }
 	row := ui.Row()
 	row.Style(s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(1),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) }), s.Dynamic(func() s.Attr {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) }), s.Dynamic(func() s.Attr {
 			if selected() {
 				return s.Of(s.Background(s.Palette.Accent.Alpha(0.13)), s.BorderColor(s.Palette.Accent.Alpha(0.55)))
 			}
@@ -512,7 +512,7 @@ func (a *app) sshWorkspaceChooserRow(profile sshworkspace.Profile) {
 	row.OnHover(safeEvent(func(in bool) { over.Set(in) }))
 	row.Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(5),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) }),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) }),
 			s.Dynamic(func() s.Attr {
 				if selected() {
 					return s.Background(s.Palette.Accent)
@@ -568,7 +568,7 @@ func (a *app) sshProfileFormModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("SSH profiles"))
 			panel.Style(s.Width(600), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(92)), s.Padding(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
 			pressOnBackdrop(back, panel, dismiss)
 			panel.Children(func() {
 				ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {

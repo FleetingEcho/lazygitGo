@@ -256,7 +256,7 @@ func (a *app) historyChangesModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(historyChangesLabel)).Style(s.Width(720),
 				s.MaxWidth(s.Percent(94)), s.Height(460), s.MaxHeight(s.Percent(94)), s.Padding(18), s.Gap(10),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(safeEvent0(dismiss))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -387,7 +387,7 @@ func (a *app) historyChangesFilterModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Search filters")).Style(s.Width(470),
 				s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(18), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(closeFilters))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -514,7 +514,7 @@ func (a *app) historyChangeHitRow(hit repository.HistoryChangeHit) {
 					}
 					for _, tag := range hit.Commit.Tags() {
 						icon(tagsIcon, 12)
-						ui.Badge(tag).Tooltip(tr("Tag"))
+						pillBadge(tag).Tooltip(tr("Tag"))
 					}
 				})
 			}

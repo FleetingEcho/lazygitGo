@@ -804,7 +804,7 @@ func (a *app) pushHeading() {
 		badge := func(text func() string, color s.Color) {
 			ui.Show(live(func() bool { return text() != "" }), func() {
 				ui.Text(live(text)).Style(smallText(1), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true),
-					s.TextColor(color), s.Padding(1, 8), s.Radius(999), s.Background(color.Alpha(0.16)))
+					s.TextColor(color), s.Padding(1, 8), cornerRadius(999), s.Background(color.Alpha(0.16)))
 			})
 		}
 		badge(func() string {
@@ -874,7 +874,7 @@ func (a *app) pushCountChip(which func() int) {
 		return c, c.Added+c.Removed > 0
 	}
 	ui.Show(live(func() bool { _, ok := counts(); return ok }), func() {
-		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.NoShrink(true), s.Padding(1, 8), s.Radius(999),
+		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.NoShrink(true), s.Padding(1, 8), cornerRadius(999),
 			s.Background(s.Palette.Surface.Alpha(0.6))).Tooltip(live(func() string {
 			c, _ := counts()
 			return trf("%d files changed", c.Files)
@@ -944,7 +944,7 @@ func (a *app) pushDetailPane() {
 func (a *app) pushCommitsPane() {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
 		paneTitle(historyIcon, "Commits")
-		ui.Badge(live(func() string {
+		pillBadge(live(func() string {
 			if a.pushReview.pull {
 				return strconv.Itoa(a.pushReview.review.BehindTotal)
 			}

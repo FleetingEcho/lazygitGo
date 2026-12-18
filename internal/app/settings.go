@@ -58,6 +58,12 @@ type appSettings struct {
 	ListRowHeight float64 `json:"listRowHeight"`
 	Spacing       float64 `json:"spacing"`
 	Radius        float64 `json:"radius"`
+	// SquareCorners, Bevel, ButtonBorders and Shadows switch the surface style
+	// of any theme: "on" (the default), "off", or empty to follow the theme's own look.
+	SquareCorners string `json:"squareCorners"`
+	Bevel         string `json:"bevel"`
+	ButtonBorders string `json:"buttonBorders"`
+	Shadows       string `json:"shadows"`
 	// DiffSplit opens every diff side by side, DiffWrap wraps long diff
 	// lines instead of scrolling them sideways, and IgnoreUntracked leaves
 	// untracked files out of the Changes list.
@@ -397,7 +403,7 @@ const settingsFile = "settings.json"
 
 // defaultTheme is the palette a fresh install starts on and the fallback for
 // a stored name no theme answers to.
-const defaultTheme = "Nord"
+const defaultTheme = "Windows 98 Dark"
 
 const defaultHomeBackgroundOpacity = 0.24
 
@@ -417,8 +423,14 @@ const (
 // defaultSettings starts on the Nord palette, the appearance the app
 // ships with; the settings modal tunes the theme and its metrics from there.
 func defaultSettings() appSettings {
-	base := themeChoices[defaultTheme].build()
+	// The metrics start from a modern palette: a classic one squares its own
+	// corners, which is not the radius a user has set.
+	base := themeChoices["Nord"].build()
 	return appSettings{
+		SquareCorners:               "on",
+		Bevel:                       "on",
+		ButtonBorders:               "on",
+		Shadows:                     "on",
 		Theme:                       defaultTheme,
 		Accent:                      "",
 		FontSize:                    float64(base.FontSize),
@@ -537,6 +549,11 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	if s.Radius < 0 || s.Radius > 20 {
 		s.Radius = defaultSettings().Radius
+	}
+	for _, style := range []*string{&s.SquareCorners, &s.Bevel, &s.ButtonBorders, &s.Shadows} {
+		if *style != "on" && *style != "off" {
+			*style = ""
+		}
 	}
 	s.Language = normalizeLanguage(s.Language)
 	s.EditorCommand = effectiveEditorCommand(s.EditorCommand)
@@ -824,6 +841,16 @@ func loadAppSettings(dir string) appSettings {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return defaultSettings()
 	}
+	// A file written before these switches existed has no say: they are on.
+	// One that holds them, even empty, is the user's own choice.
+	var keys map[string]json.RawMessage
+	_ = json.Unmarshal(data, &keys)
+	for key, style := range map[string]*string{"squareCorners": &s.SquareCorners, "bevel": &s.Bevel,
+		"buttonBorders": &s.ButtonBorders, "shadows": &s.Shadows} {
+		if _, saved := keys[key]; !saved {
+			*style = "on"
+		}
+	}
 	return normalizeSettings(s)
 }
 
@@ -925,18 +952,21 @@ var themeNames = []string{
 	"System",
 	// Light.
 	"GitHub Light",
+	"GitHub Light Colorblind",
 	"Light Modern",
 	"High Contrast Light",
-	"Snow",
-	"Paper",
-	"Cream",
-	"Sage",
-	"Mint",
 	"Sky",
-	"Lavender",
 	"Typewriter",
+	"Everforest Light",
+	"Catppuccin Latte",
+	"Rosé Pine Dawn",
+	"Cyberpunk Light",
+	"Windows 98",
+	"Handheld Clear",
 	// Dark.
 	"GitHub Dark",
+	"GitHub Dark Dimmed",
+	"GitHub Dark Colorblind",
 	"Dark Modern",
 	"High Contrast",
 	"One Dark",
@@ -950,7 +980,8 @@ var themeNames = []string{
 	"Gruvbox Dark",
 	"Ayu Mirage",
 	"Rosé Pine",
-	"Kanagawa Wave",
+	"Cyberpunk Dark",
+	"Windows 98 Dark",
 	"Fleeting Dark",
 	"Fleeting Night",
 	"Typewriter Dark",
@@ -959,14 +990,26 @@ var themeNames = []string{
 // retiredLightThemes maps themes that were replaced to their closest
 // successor, so a saved choice keeps a similar look.
 var retiredLightThemes = map[string]string{
-	"Solarized Dark":   "Nord",
-	"Everforest Dark":  "Gruvbox Dark",
-	"One Light":        "Snow",
-	"Ayu Light":        "Snow",
-	"Catppuccin Latte": "Sky",
-	"Solarized Light":  "Cream",
-	"Gruvbox Light":    "Cream",
-	"Rosé Pine Dawn":   "Lavender",
+	"Solarized Dark":        "Nord",
+	"One Light":             "GitHub Light",
+	"Ayu Light":             "GitHub Light",
+	"Solarized Light":       "GitHub Light",
+	"Gruvbox Light":         "GitHub Light",
+	"Snow":                  "GitHub Light",
+	"Paper":                 "GitHub Light",
+	"Cream":                 "GitHub Light",
+	"Sage":                  "GitHub Light",
+	"Mint":                  "GitHub Light",
+	"Lavender":              "GitHub Light",
+	"Kanagawa Lotus":        "GitHub Light",
+	"Zenbones Light":        "GitHub Light",
+	"Modus Operandi Tinted": "GitHub Light",
+	"Kanagawa Wave":         "Nord",
+	"Kanagawa Dragon":       "Nord",
+	"Zenbones Dark":         "Nord",
+	"Modus Vivendi Tinted":  "Nord",
+	"Everforest Dark":       "Nord",
+	"Handheld Red":          "Nord",
 }
 
 var themeChoices = map[string]themeChoice{
@@ -1040,11 +1083,11 @@ var themeChoices = map[string]themeChoice{
 	"Gruvbox Dark": {build: func() *ui.Theme {
 		return palette(ui.DarkTheme(), paletteColors{
 			background: "#282828", surface: "#3c3836", surfaceHover: "#504945",
-			surfacePressed: "#665c54", border: "#504945", text: "#ebdbb2",
-			textMuted: "#a89984", accent: "#d8a657", accentHover: "#e3b872",
-			accentPressed: "#b98a3e", accentText: "#282828", danger: "#fb4934",
-			warning: "#fe8019", success: "#b8bb26",
-			selection: style.RGBA(216, 166, 87, 0.3), focus: style.RGBA(216, 166, 87, 0.55),
+			surfacePressed: "#665c54", border: "#504945", text: "#ded8cf",
+			textMuted: "#aaa299", accent: "#88aca0", accentHover: "#9bbcb1",
+			accentPressed: "#779a90", accentText: "#282828", danger: "#f07561",
+			warning: "#e49467", success: "#a1b779",
+			selection: style.RGBA(136, 172, 160, 0.3), focus: style.RGBA(136, 172, 160, 0.55),
 		})
 	}},
 	"GitHub Dark": {build: func() *ui.Theme {
@@ -1117,16 +1160,6 @@ var themeChoices = map[string]themeChoice{
 			selection: style.RGBA(196, 167, 231, 0.30), focus: style.RGBA(196, 167, 231, 0.58),
 		})
 	}},
-	"Kanagawa Wave": {build: func() *ui.Theme {
-		return palette(ui.DarkTheme(), paletteColors{
-			background: "#1f1f28", surface: "#2a2a37", surfaceHover: "#363646",
-			surfacePressed: "#54546d", border: "#54546d", text: "#dcd7ba",
-			textMuted: "#938aa9", accent: "#7e9cd8", accentHover: "#9cacca",
-			accentPressed: "#637eaf", accentText: "#16161d", danger: "#e46876",
-			warning: "#dca561", success: "#98bb6c",
-			selection: style.RGBA(45, 79, 103, 0.75), focus: style.RGBA(126, 156, 216, 0.55),
-		})
-	}},
 	// Typewriter Dark: the Typewriter paper turned to a warm, dark brown page with
 	// soft cream ink and a muted sand accent.
 	"Typewriter Dark": {build: func() *ui.Theme {
@@ -1165,27 +1198,7 @@ var themeChoices = map[string]themeChoice{
 		})
 	}},
 	// Snow: clean white page, neutral gray text and a plain blue accent.
-	"Snow": {build: func() *ui.Theme {
-		return palette(ui.LightTheme(), paletteColors{
-			background: "#ffffff", surface: "#f5f5f5", surfaceHover: "#ebebeb",
-			surfacePressed: "#e0e0e0", border: "#d4d4d4", text: "#333333",
-			textMuted: "#666666", accent: "#4a6fa5", accentHover: "#3f6094",
-			accentPressed: "#34507c", accentText: "#ffffff", danger: "#d32f2f",
-			warning: "#b26a00", success: "#2e7d32",
-			selection: style.RGBA(74, 111, 165, 0.2), focus: style.RGBA(74, 111, 165, 0.55),
-		})
-	}},
 	// Paper: warm newsprint paper, near-black ink and an ink-blue accent.
-	"Paper": {build: func() *ui.Theme {
-		return palette(ui.LightTheme(), paletteColors{
-			background: "#f4f1ea", surface: "#ebe6da", surfaceHover: "#e1dbcc",
-			surfacePressed: "#d5ceba", border: "#c9c1ab", text: "#222222",
-			textMuted: "#5f594c", accent: "#3f5f7a", accentHover: "#365269",
-			accentPressed: "#2b4256", accentText: "#ffffff", danger: "#c62828",
-			warning: "#8a5a00", success: "#2e7d32",
-			selection: style.RGBA(63, 95, 122, 0.2), focus: style.RGBA(63, 95, 122, 0.55),
-		})
-	}},
 	// VS Code's Light Modern, its default light theme: a white editor, #3b3b3b
 	// text and VS Code's panel grays, with its #005fb8 button blue softened.
 	"Light Modern": {build: func() *ui.Theme {
@@ -1199,16 +1212,6 @@ var themeChoices = map[string]themeChoice{
 		})
 	}},
 	// Sage: white page, slate text and a muted sage green.
-	"Sage": {build: func() *ui.Theme {
-		return palette(ui.LightTheme(), paletteColors{
-			background: "#ffffff", surface: "#f1f6f4", surfaceHover: "#e4eeea",
-			surfacePressed: "#d6e4de", border: "#c9d9d2", text: "#2c3e50",
-			textMuted: "#5a6b7b", accent: "#437a5c", accentHover: "#3a6b50",
-			accentPressed: "#2f5640", accentText: "#ffffff", danger: "#c62828",
-			warning: "#9a6700", success: "#1f7a52",
-			selection: style.RGBA(67, 122, 92, 0.2), focus: style.RGBA(67, 122, 92, 0.55),
-		})
-	}},
 	// Sky: cool blue-gray page with navy text and a lapis blue accent.
 	"Sky": {build: func() *ui.Theme {
 		return palette(ui.LightTheme(), paletteColors{
@@ -1221,38 +1224,8 @@ var themeChoices = map[string]themeChoice{
 		})
 	}},
 	// Cream: cream page, brown-black text and an amber accent.
-	"Cream": {build: func() *ui.Theme {
-		return palette(ui.LightTheme(), paletteColors{
-			background: "#fffbea", surface: "#f6efcf", surfaceHover: "#eee5bd",
-			surfacePressed: "#e3d7a4", border: "#d8cc9a", text: "#3a3320",
-			textMuted: "#6e6544", accent: "#8f6a2e", accentHover: "#7d5c27",
-			accentPressed: "#664b1f", accentText: "#ffffff", danger: "#b3261e",
-			warning: "#8a6100", success: "#3f7a1f",
-			selection: style.RGBA(143, 106, 46, 0.2), focus: style.RGBA(143, 106, 46, 0.55),
-		})
-	}},
 	// Mint: soft green-white page with deep green-black text and a teal accent.
-	"Mint": {build: func() *ui.Theme {
-		return palette(ui.LightTheme(), paletteColors{
-			background: "#f2f8f5", surface: "#e2efe9", surfaceHover: "#d3e6dd",
-			surfacePressed: "#c3dccf", border: "#b4d0c2", text: "#1d2b26",
-			textMuted: "#4f6660", accent: "#437a73", accentHover: "#3a6b65",
-			accentPressed: "#2f5651", accentText: "#ffffff", danger: "#c62828",
-			warning: "#9a6700", success: "#2e7d32",
-			selection: style.RGBA(67, 122, 115, 0.2), focus: style.RGBA(67, 122, 115, 0.55),
-		})
-	}},
 	// Lavender: pale lavender page with dark violet text and a purple accent.
-	"Lavender": {build: func() *ui.Theme {
-		return palette(ui.LightTheme(), paletteColors{
-			background: "#faf7ff", surface: "#efe8fb", surfaceHover: "#e5dcf7",
-			surfacePressed: "#d8ccf0", border: "#cbbde6", text: "#2b2340",
-			textMuted: "#625a7a", accent: "#7a62ab", accentHover: "#6b559a",
-			accentPressed: "#574679", accentText: "#ffffff", danger: "#c62828",
-			warning: "#9a6700", success: "#2e7d32",
-			selection: style.RGBA(122, 98, 171, 0.2), focus: style.RGBA(122, 98, 171, 0.55),
-		})
-	}},
 	// Typewriter: aged cream paper, soft typewriter-ink brown text and a muted
 	// sepia accent.
 	"Typewriter": {build: func() *ui.Theme {
@@ -1463,10 +1436,12 @@ func themeSignature(s appSettings) string {
 		s.Font + "|" +
 		strconv.FormatFloat(s.Spacing, 'f', -1, 64) + "|" +
 		strconv.FormatFloat(s.Radius, 'f', -1, 64) + "|" +
+		s.SquareCorners + "|" + s.Bevel + "|" + s.ButtonBorders + "|" + s.Shadows + "|" +
 		s.Accent
 }
 
 func themeForSettingsCached(s appSettings, systemDark bool) *ui.Theme {
+	setChrome(resolveChrome(s))
 	key := themeSignature(s)
 	if systemDark {
 		key += "|dark"
@@ -1515,6 +1490,11 @@ func themeForSettings(s appSettings, systemDark bool) *ui.Theme {
 		t.Spacing = float32(s.Spacing)
 	}
 	t.Radius = float32(s.Radius)
+	style := resolveChrome(s)
+	setChrome(style)
+	if s.SquareCorners == "on" || (s.SquareCorners == "" && style.square && s.Radius == defaultSettings().Radius) {
+		t.Radius = 0
+	}
 	if color, ok := accentColor(s.Accent); ok {
 		applyAccent(t, color)
 	}

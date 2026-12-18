@@ -150,6 +150,7 @@ func (a *app) themeMenuItems(m *ui.Menu) {
 		}
 	}
 	m.Separator()
+	m.Item(tr("Corners, edges & shadows")).OnClick(handler(func() { a.openSettingsSection(settingsPageTypography) }))
 	m.Item(tr("Customize theme")).OnClick(handler(a.openThemeEditor))
 }
 
@@ -231,7 +232,7 @@ func (a *app) settingsDialog() {
 			Style(s.Width(960), s.Height(660), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)),
 				s.Padding(22), s.Gap(18), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 10) }),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }),
 				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}), s.Overflow(s.Clip))
 		panel.OnPressOutside(handler(func() {
 			if !covered() {
@@ -283,7 +284,7 @@ func (a *app) settingsHeader() {
 func settingsBadge(icon *ui.SVG, size, glyph, round, tint float32) {
 	ui.Box().Style(s.Width(size), s.Height(size), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.Background(s.Palette.Accent.Alpha(tint)),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + round) })).Children(func() {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + round)) })).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(glyph), s.TextColor(s.Palette.Accent))
 	})
 }
@@ -291,7 +292,7 @@ func settingsBadge(icon *ui.SVG, size, glyph, round, tint float32) {
 // settingsCard is the bordered ground of a group of settings.
 func settingsCard(face, round float32) s.Attr {
 	return s.Of(s.Background(s.Palette.Surface.Alpha(face)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + round) }))
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + round)) }))
 }
 
 // settingsNote is a muted line of explanation.
@@ -365,7 +366,7 @@ func (a *app) settingsPages() {
 		collapsed := func() bool { trackUI(); return a.settingsUI.navCollapsed }
 		ui.Column().Style(s.NoShrink(true), s.MinHeight(0), s.Height(s.Fill), s.Gap(4), s.Padding(7),
 			s.Background(s.Palette.Surface.Alpha(0.55)),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 6) }),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 6)) }),
 			s.Dynamic(func() s.Attr {
 				if collapsed() {
 					return s.Width(58)
@@ -477,10 +478,10 @@ func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 		}),
 		restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
-				return s.Of(s.Radius(t.Radius+2), s.Background(t.Accent), s.TextColor(t.AccentText),
+				return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Background(t.Accent), s.TextColor(t.AccentText),
 					s.Hover(s.Background(t.AccentHover)))
 			}
-			return s.Of(s.Radius(t.Radius+2), s.Hover(s.Background(t.SurfaceHover)))
+			return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Hover(s.Background(t.SurfaceHover)))
 		}))
 	button.OnClick(handler(func() {
 		if a.settingsUI.page != page {
@@ -616,7 +617,7 @@ func cacheInfoBadge(label, description string) {
 	shown := new(bool)
 	open := bind(shown)
 	badge := ui.Box().Role(ui.RoleButton).Label(trf("%s information", tr(label))).Tooltip(tr(description)).
-		Style(s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+		Style(s.Width(20), s.Height(20), cornerRadius(10), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			s.Background(s.Palette.Accent.Alpha(0.08)), s.Hover(s.Background(s.Palette.Accent.Alpha(0.2))))
 	badge.HasPopup(ui.PopupDialog).Expanded(open).OnClick(handler(func() { open.Set(!open.Peek()) }))
 	badge.Children(func() {
@@ -634,7 +635,7 @@ func cacheInfoBadge(label, description string) {
 // border and a soft shadow, not a bare dark box.
 func tipCardStyle() s.Attr {
 	return s.Of(s.Padding(10, 12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		s.TextColor(s.Palette.Text), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }),
+		s.TextColor(s.Palette.Text), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }),
 		s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.28)}))
 }
 
@@ -722,7 +723,7 @@ func (a *app) homeBackgroundPreview() {
 		if image != nil {
 			ui.Image(image).Fit(ui.Cover).Role(ui.RoleImage).Label(tr("Home background preview")).
 				Tooltip(live(func() string { return a.settings.HomeBackgroundPath })).
-				Style(s.Width(138), s.Height(62), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+				Style(s.Width(138), s.Height(62), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
 			return
 		}
 		ui.Row().Style(s.Width(138), s.Height(62), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
@@ -801,6 +802,27 @@ func (a *app) typographySettings() {
 				})
 				typographyGroup("Layout", "Button and panel rounding", func() {
 					number("Corner radius", "Button and panel rounding", &a.settings.Radius, 0, 20, 1)
+					surfaceStyle := func(label, hint string, value *string) {
+						settingRow(label, hint, func() {
+							choice := bindFunc(func() int {
+								switch *value {
+								case "on":
+									return 1
+								case "off":
+									return 2
+								}
+								return 0
+							}, func(v int) {
+								*value = []string{"", "on", "off"}[v]
+								a.settingsChanged()
+							})
+							recordedInput(ui.Segmented(choice, tr("Theme"), tr("On"), tr("Off")).Element).Label(tr(label))
+						})
+					}
+					surfaceStyle("Square corners", "Sharp corners on every control and panel, whatever the corner radius", &a.settings.SquareCorners)
+					surfaceStyle("Raised edges", "A light and a dark edge that make buttons and panels look raised", &a.settings.Bevel)
+					surfaceStyle("Button borders", "An outline around every icon button", &a.settings.ButtonBorders)
+					surfaceStyle("Panel shadows", "A soft shadow under the panes", &a.settings.Shadows)
 					number("List row height", "Height of each row in the Changes and Editor file lists", &a.settings.ListRowHeight, minListRowHeight, maxListRowHeight, 1)
 				})
 			})
@@ -1624,7 +1646,7 @@ func (a *app) languageSelect() {
 func (a *app) accentPicker() {
 	window := ui.Current()
 	palette := func(t *ui.Theme) s.Color {
-		return themeForSettingsCached(appSettings{Theme: a.settings.Theme}, t.Dark).Accent
+		return previewTheme(appSettings{Theme: a.settings.Theme}, t.Dark).Accent
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Wrap(true)).Children(func() {
 		a.accentThemeSwatch(palette)
@@ -1655,16 +1677,16 @@ func (a *app) accentThemeSwatch(color func(t *ui.Theme) s.Color) {
 	button.Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Surface),
 		s.Hover(s.Background(s.Palette.SurfaceHover)), restyled(func(t *ui.Theme) s.Attr {
 			if chosen() {
-				return s.Of(s.Radius(t.Radius+4), s.BorderWidth(2), s.BorderColor(t.Text))
+				return s.Of(s.Radius(chromeRadius(t.Radius+4)), s.BorderWidth(2), s.BorderColor(t.Text))
 			}
-			return s.Of(s.Radius(t.Radius+4), s.BorderWidth(1), s.BorderColor(t.Border))
+			return s.Of(s.Radius(chromeRadius(t.Radius+4)), s.BorderWidth(1), s.BorderColor(t.Border))
 		}))
 	button.OnClick(handler(func() {
 		a.settings.Accent = ""
 		a.settingsChanged()
 	}))
 	button.Children(func() {
-		ui.Box().Style(s.Width(11), s.Height(11), s.Radius(6), restyled(func(t *ui.Theme) s.Attr {
+		ui.Box().Style(s.Width(11), s.Height(11), cornerRadius(6), restyled(func(t *ui.Theme) s.Attr {
 			return s.Background(color(t))
 		}))
 	})
@@ -1679,9 +1701,9 @@ func (a *app) accentSwatch(name string) {
 	button.Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Background(color),
 		restyled(func(t *ui.Theme) s.Attr {
 			if chosen() {
-				return s.Of(s.Radius(t.Radius+4), s.BorderWidth(2), s.BorderColor(t.Text))
+				return s.Of(s.Radius(chromeRadius(t.Radius+4)), s.BorderWidth(2), s.BorderColor(t.Text))
 			}
-			return s.Of(s.Radius(t.Radius+4), s.Hover(s.BorderWidth(2), s.BorderColor(t.Text.Alpha(0.5))))
+			return s.Of(s.Radius(chromeRadius(t.Radius+4)), s.Hover(s.BorderWidth(2), s.BorderColor(t.Text.Alpha(0.5))))
 		}))
 	button.OnClick(handler(func() {
 		a.settings.Accent = name

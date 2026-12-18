@@ -145,10 +145,10 @@ func (a *app) operationCommitRow(view *operationView, index int, commit reposito
 		}
 		ui.Text(subject).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		if commit.Hidden {
-			ui.Badge(tr("Hidden")).Style(s.NoShrink(true))
+			pillBadge(tr("Hidden")).Style(s.NoShrink(true))
 		}
 		if commit.Empty {
-			ui.Badge(tr("Empty")).Style(s.NoShrink(true))
+			pillBadge(tr("Empty")).Style(s.NoShrink(true))
 		}
 	})
 }

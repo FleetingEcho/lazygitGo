@@ -284,7 +284,7 @@ func (a *app) docsNav(chapters []docsChapter) {
 
 // docsRow colors a row of the list when it is the place being read.
 func docsRow(row ui.Element, current func() bool) ui.Element {
-	row.Style(s.Align(s.Center), s.Justify(s.Start), s.Gap(6), s.Width(s.Fill), s.Radius(6),
+	row.Style(s.Align(s.Center), s.Justify(s.Start), s.Gap(6), s.Width(s.Fill), cornerRadius(6),
 		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Dynamic(func() s.Attr {
 			trackUI()
 			if current() {

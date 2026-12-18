@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -362,7 +363,7 @@ func (a *app) changeRequestListPane() {
 	cr := &a.changeRequests
 	muted := s.TextColor(s.Palette.TextMuted)
 	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(pullRequestIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Pull Request")).Style(s.FontWeight(s.Bold))
 			ui.Show(liveBool(func() bool { return len(cr.items) > 0 }), func() {
@@ -442,7 +443,7 @@ func (a *app) changeRequestStateTabs() {
 		for i, entry := range changeRequestFilters {
 			label := live(func() string { return a.changeRequestTabLabel(entry.filter, tr(entry.label)) })
 			tab := tabs.Tab().Label(label)
-			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), s.Radius(6), s.NoShrink(true),
+			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), cornerRadius(6), s.NoShrink(true),
 				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
 				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
 			tab.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -561,7 +562,7 @@ func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 	// would read as a gap between the fill and the card.
 	card := ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Overflow(s.Clip), s.BorderWidth(1),
 		themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Padding(0, 10+scrollbarGutter(t), 0, 0), s.Radius(t.Radius+2))
+			return s.Of(s.Padding(0, 10+scrollbarGutter(t), 0, 0), s.Radius(chromeRadius(t.Radius+2)))
 		}),
 		s.Dynamic(func() s.Attr {
 			if row.Selected() {
@@ -592,7 +593,7 @@ func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 					}
 					who := func() string {
 						who := item.Author
-						if age := relativeTime(item.UpdatedAt); age != "" {
+						if age := requestAge(item); age != "" {
 							who = strings.TrimSpace(who + " · " + age)
 						}
 						return who
@@ -689,7 +690,7 @@ func (a *app) changeRequestDetailPane() {
 }
 
 func changeRequestCountBadge(state func() (count int, more bool)) {
-	ui.Badge(live(func() string {
+	pillBadge(live(func() string {
 		count, _ := state()
 		return strconv.Itoa(count)
 	})).Tooltip(live(func() string { return changeRequestCountTooltip(state()) }))
@@ -711,7 +712,7 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 	if a.changeRequests.detail != nil {
 		approveHead = a.changeRequests.detail.HeadSHA
 	}
-	ui.Row().Style(s.Align(s.Start), s.Gap(8)).Children(func() {
+	ui.Row().Style(s.Align(s.Start), s.Gap(4)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 			a.underlinedLink(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number),
 				tr("Open this request in your browser"), item.URL)
@@ -766,8 +767,8 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 			ui.Text(tr("into")).Style(muted)
 			a.branchChip(item, item.TargetBranch, false)
 		}
-		if age := relativeTime(item.UpdatedAt); age != "" {
-			ui.Text(live(func() string { return relativeTime(item.UpdatedAt) })).Style(muted).Tooltip(requestTime(item.UpdatedAt))
+		if age := requestAge(item); age != "" {
+			ui.Text(live(func() string { return requestAge(item) })).Style(muted).Tooltip(requestTime(requestWhen(item)))
 		}
 	})
 	a.changeRequestUpdateNotice(item)
@@ -841,7 +842,7 @@ func (a *app) changeRequestDisplayOptions() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Display options")).
 				Style(s.Width(380), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12),
 					s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
 			panel.OnPressOutside(handler(closeModal))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
@@ -895,7 +896,7 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 	strip.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Width(s.Fill), s.Align(s.Center), s.NoShrink(true))
 	strip.List.Children(func() {
 		for i, tab := range tabs {
-			element := strip.Tab().Label(tab.label).Style(s.Padding(0, 12), s.Radius(0))
+			element := strip.Tab().Label(tab.label).Style(s.Padding(0, 12), cornerRadius(0))
 			element.Children(func() {
 				ui.Column().Children(func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(8, 0)).Children(func() {
@@ -906,7 +907,7 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 							return s.TextColor(s.Palette.TextMuted)
 						}))
 						if tab.count > 0 {
-							ui.Badge(strconv.Itoa(tab.count))
+							pillBadge(strconv.Itoa(tab.count))
 						}
 					})
 					ui.Box().Style(s.Width(s.Fill), s.Height(2), restyled(func(*ui.Theme) s.Attr {
@@ -974,7 +975,7 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 func (a *app) changeRequestOverview(detail forge.Detail) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	boxed := s.Of(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
 	if a.requestPartVisible(requestPartDescription) {
 		ui.Column().Style(boxed, s.Gap(8), s.Padding(12)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -1016,4 +1017,32 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 	if a.requestPartVisible(requestPartDiscussions) {
 		a.changeRequestDiscussions(detail)
 	}
+}
+
+// requestWhen is the time a request's age counts from: when a merged or
+// closed one ended, which later activity (a deleted branch, a comment) does
+// not move; else its last update.
+func requestWhen(item forge.ChangeRequest) time.Time {
+	if (item.State == forge.StateMerged || item.State == forge.StateClosed) && !item.EndedAt.IsZero() {
+		return item.EndedAt
+	}
+	return item.UpdatedAt
+}
+
+// requestAge words that time, naming what it is for a merged or closed one so
+// it is not read as the time the request was opened or last touched.
+func requestAge(item forge.ChangeRequest) string {
+	age := relativeTime(requestWhen(item))
+	if age == "" {
+		return ""
+	}
+	if !item.EndedAt.IsZero() {
+		switch item.State {
+		case forge.StateMerged:
+			return trf("merged %s", age)
+		case forge.StateClosed:
+			return trf("closed %s", age)
+		}
+	}
+	return age
 }

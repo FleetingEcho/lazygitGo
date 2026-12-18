@@ -494,7 +494,7 @@ func (a *app) changeCourierBody() {
 				ui.Row().Style(s.Gap(8), s.Padding(6, 8), s.Background(s.Palette.Surface)).Children(func() {
 					ui.Text(patchFileLabel(file)).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(patchFileLabel(file))
 					if file.Binary {
-						ui.Badge(tr("Binary"))
+						pillBadge(tr("Binary"))
 					} else {
 						fileDiffStatCounts(file.Path, file.Additions, file.Deletions, false)
 					}

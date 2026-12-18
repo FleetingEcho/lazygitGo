@@ -43,7 +43,7 @@ func (a *app) recoveryModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Recovery & checkpoints")).Style(s.Width(680), s.Height(580),
 				s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(88)), s.Padding(20), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(safeEvent0(dismiss))
 			panel.Children(func() {
 				a.recoveryHeader()
@@ -74,7 +74,7 @@ func (a *app) recoveryModal() {
 func (a *app) recoveryHeader() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 		ui.Box().Style(s.Width(36), s.Height(36), s.Align(s.Center), s.Justify(s.Center),
-			s.Background(s.Palette.Accent.Alpha(0.14)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+			s.Background(s.Palette.Accent.Alpha(0.14)), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 			ui.Icon(softResetIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -130,8 +130,8 @@ func (a *app) recoveryBody() {
 			if snapshot.Kind == repository.CheckpointSnapshotKind {
 				label = tr("Checkpoint")
 			}
-			ui.Row().Style(card, s.Align(s.Center), s.Gap(10), s.Padding(9, 12)).Children(func() {
-				ui.Badge(label)
+			ui.Row().Style(card, s.Align(s.Center), s.Gap(4), s.Padding(9, 12)).Children(func() {
+				pillBadge(label)
 				ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 					ui.Text(snapshot.Name).Style(s.SingleLine(true)).Tooltip(snapshot.Name)
 					ui.Text(time.Unix(snapshot.CreatedAt, 0).Format("2006-01-02 15:04")).
@@ -203,8 +203,9 @@ func (a *app) fileRecoveryList() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(7), s.NoShrink(true)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 				ui.Icon(conflictIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Warning))
-				ui.Text(tr("Conflict recovery")).Style(s.FontWeight(s.Bold), s.Grow(1))
-				ui.Badge(fmt.Sprintf("%d", count))
+				ui.Text(tr("Conflict recovery")).Style(s.FontWeight(s.Bold))
+				pillBadge(fmt.Sprintf("%d", count))
+				ui.Spacer()
 			})
 			mutedNote(tr("Restores saved marker bytes, deletions, executable modes, and exact unmerged index stages."))
 			list := a.keyboardList(&a.fileRecoveryRows, records, func(record repository.FileRecoveryRecord) string {
@@ -231,8 +232,9 @@ func (a *app) fileRecoveryRow(record repository.FileRecoveryRecord, row ui.ListR
 			s.BorderColor(s.Palette.Border.Alpha(0.65)), rounded).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 				ui.Icon(softResetIcon).Style(s.FontSize(14), s.TextColor(statusColor))
-				ui.Text(record.Path).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(record.Path)
-				ui.Badge(status).Style(s.Background(statusColor.Alpha(0.14)), s.TextColor(statusColor)).Tooltip(tr(statusTip))
+				ui.Text(record.Path).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(record.Path)
+				pillBadge(status).Style(s.Background(statusColor.Alpha(0.14)), s.TextColor(statusColor)).Tooltip(tr(statusTip))
+				ui.Spacer()
 			})
 			ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 				ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {

@@ -243,7 +243,7 @@ func (a *app) requestNumberPill(item forge.ChangeRequest, color func() s.Color) 
 		requestRowPill(label, color, nil)
 		return
 	}
-	button := navButtonBase().Style(s.Padding(0), s.NoShrink(true), s.Radius(9)).
+	button := navButtonBase().Style(s.Padding(0), s.NoShrink(true), cornerRadius(9)).
 		Label(label).Tooltip(tr("Open this request in your browser"))
 	button.OnClick(handler(func() { a.openExternalURL(item.URL) }))
 	button.Children(func() { requestRowPill(label, color, nil) })
@@ -252,7 +252,7 @@ func (a *app) requestNumberPill(item forge.ChangeRequest, color func() s.Color) 
 // requestRowPill is pill for a list row, whose colour follows the choice.
 func requestRowPill(text string, color func() s.Color, icon *ui.SVG) {
 	tint := restyled(func(t *ui.Theme) s.Attr { return s.TextColor(color()) })
-	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), s.Radius(9),
+	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), cornerRadius(9),
 		restyled(func(t *ui.Theme) s.Attr {
 			c := t.Resolve(color())
 			return s.Of(s.Background(c.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.5)))

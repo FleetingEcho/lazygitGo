@@ -25,8 +25,28 @@ const islandGap float32 = 4
 func islandCard(pane ui.Element) ui.Element {
 	return recordGroup(pane).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
 		themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Background(t.Background), s.Radius(t.Radius+4),
-				s.Shadow(s.BoxShadow{Y: 3, Blur: 8, Color: islandShadow(t)}))
+			style := currentChrome()
+			radius := t.Radius + 4
+			if style.square {
+				radius = 0
+			}
+			attrs := []s.Attr{s.Background(t.Background), s.Radius(radius)}
+			var shadows []s.BoxShadow
+			if style.bevel {
+				edge, highlight, shadow := s.Hex("#404040"), s.Hex("#ffffff"), t.Border
+				if t.Dark {
+					edge, highlight, shadow = s.Hex("#090c10"), t.Border, s.Hex("#14171b")
+				}
+				attrs = append(attrs, s.BorderColor(edge))
+				shadows = append(shadows, s.BoxShadow{Inset: true, X: 1, Y: 1, Color: highlight}, s.BoxShadow{Inset: true, X: -1, Y: -1, Color: shadow})
+			}
+			if style.shadows {
+				shadows = append(shadows, s.BoxShadow{Y: 3, Blur: 8, Color: islandShadow(t)})
+			}
+			if len(shadows) > 0 {
+				attrs = append(attrs, s.Shadow(shadows[0], shadows[1:]...))
+			}
+			return s.Of(attrs...)
 		}))
 }
 
@@ -44,6 +64,12 @@ func islandShadow(theme *ui.Theme) s.Color {
 // opaque: surfaces that float over the workspace, like the file history
 // drawer, wear it as their own face.
 func islandBackdrop(theme *ui.Theme) s.Color {
+	if classicDesktop(theme) {
+		if theme.Dark {
+			return s.Hex("#005556")
+		}
+		return s.Hex("#008080")
+	}
 	if theme.Dark {
 		return theme.Background.Mix(black, 0.5)
 	}
@@ -51,3 +77,88 @@ func islandBackdrop(theme *ui.Theme) s.Color {
 }
 
 var black = s.RGBA(0, 0, 0, 1)
+
+// Pane styles receive the resolved palette, including any user accent override.
+var classicLight = themeProfiles["Windows 98"].build()
+var classicDark = themeProfiles["Windows 98 Dark"].build()
+
+func classicDesktop(t *ui.Theme) bool {
+	classicColors := classicLight
+	if t.Dark {
+		classicColors = classicDark
+	}
+	return t.Background == classicColors.Background && t.Surface == classicColors.Surface && t.Border == classicColors.Border && t.Text == classicColors.Text
+}
+
+// cornerRadius is a corner radius that the classic themes square off, so a surface
+// with its own radius still looks like the rest of the window.
+func cornerRadius(radius float32) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		if currentChrome().square {
+			return s.Radius(0)
+		}
+		return s.Radius(radius)
+	})
+}
+
+// classicBevel is the raised or sunken edge of a control in the classic
+// themes: a light edge on one side and a dark one on the other. Other themes
+// get nothing.
+func classicBevel(raised bool) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		if !currentChrome().bevel {
+			return s.Of()
+		}
+		highlight, shadow := s.Hex("#ffffff"), t.Border
+		if t.Dark {
+			highlight, shadow = t.Border, s.Hex("#14171b")
+		}
+		if !raised {
+			highlight, shadow = shadow, highlight
+		}
+		return s.Of(s.Shadow(s.BoxShadow{Inset: true, X: 1, Y: 1, Color: highlight}, s.BoxShadow{Inset: true, X: -1, Y: -1, Color: shadow}))
+	})
+}
+
+// classicFrame outlines a button in the classic themes, square and with the
+// same edge as every other button, so a bar of them has no bare member.
+func classicFrame() s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		if !currentChrome().borders {
+			return s.Of()
+		}
+		// A disabled button keeps its outline, only dimmed.
+		// The edge is a little stronger than a panel's, so it shows on a hovered
+		// card too, and lights up under the pointer.
+		edge := t.Border.Mix(t.Text, 0.2)
+		return s.Of(s.BorderWidth(1), s.BorderColor(edge), s.Hover(s.BorderColor(t.Accent)),
+			s.Disabled(s.BorderWidth(1), s.BorderColor(edge)))
+	})
+}
+
+// iconButtonWidth and iconButtonHeight are the one size of an icon button, in
+// every toolbar and every theme.
+const (
+	iconButtonWidth  float32 = 26
+	iconButtonHeight float32 = 26
+)
+
+// iconButtonSize fixes an icon button to that size, whatever its glyph.
+func iconButtonSize() s.Attr {
+	return s.Of(s.Width(iconButtonWidth), s.Height(iconButtonHeight), s.NoShrink(true), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
+}
+
+// pillBadge is a count or short label in a pill that follows the corner radius:
+// square where the surface style is, as every other control then is.
+func pillBadge[V ui.StringValue](text V) ui.Element {
+	return ui.Badge(text).Style(cornerRadius(999))
+}
+
+// chromeRadius is a radius derived from the theme's (its radius plus a few
+// points), flattened to zero where corners are square.
+func chromeRadius(radius float32) float32 {
+	if currentChrome().square {
+		return 0
+	}
+	return radius
+}

@@ -56,7 +56,7 @@ func cockpitWorkChart(parts []cockpitWorkPart, total int, pie bool) {
 				for _, part := range parts {
 					dot, text := quiet(part)
 					ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
-						ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(dot), s.NoShrink(true))
+						ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.Background(dot), s.NoShrink(true))
 						ui.Text(part.label).Style(smallText(1), s.TextColor(text), s.SingleLine(true), s.MinWidth(0))
 						ui.Text(fmt.Sprintf("%d", part.count)).
 							Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(text), s.SingleLine(true), s.NoShrink(true))

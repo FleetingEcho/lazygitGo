@@ -422,7 +422,7 @@ func toastCard(toast ui.ToastParts) {
 	small := themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) })
 	// The toasts are made as they come, outside any view of the app's.
 	toast.Root.Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(10), s.Padding(10, 12), s.MaxWidth(400),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(color.Alpha(0.55)),
 		s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.22)}))
 	toast.Root.Children(func() {

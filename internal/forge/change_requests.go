@@ -56,6 +56,9 @@ type ChangeRequest struct {
 	ReviewDecision string
 	Labels         []string
 	UpdatedAt      time.Time
+	// EndedAt is when a merged or closed request ended; zero while it is open
+	// or when the provider does not say. UpdatedAt moves with any later activity.
+	EndedAt time.Time
 }
 
 // CommandRunner is the internal seam between the forge module and the local or
@@ -132,7 +135,7 @@ func (c *cliClient) Search(ctx context.Context, query Query, limit int) ([]Chang
 	switch tool {
 	case "gh":
 		// gh has no page option: read everything up to this page, drop the rest.
-		args = []string{"pr", "list", "--state", string(filter), "--limit", strconv.Itoa(limit * page), "--json", "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,updatedAt,reviewDecision,labels"}
+		args = []string{"pr", "list", "--state", string(filter), "--limit", strconv.Itoa(limit * page), "--json", "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,updatedAt,mergedAt,closedAt,reviewDecision,labels"}
 		if search := query.githubSearch(); search != "" {
 			args = append(args, "--search", search)
 		}
@@ -184,6 +187,8 @@ type githubRequest struct {
 		Login string `json:"login"`
 	} `json:"headRepositoryOwner"`
 	UpdatedAt      string `json:"updatedAt"`
+	MergedAt       string `json:"mergedAt"`
+	ClosedAt       string `json:"closedAt"`
 	ReviewDecision string `json:"reviewDecision"`
 	Author         struct {
 		Login string `json:"login"`
@@ -216,6 +221,7 @@ func parseGitHub(data []byte) ([]ChangeRequest, error) {
 			State: normalizeState(item.State, false), Draft: item.Draft, URL: safeWebURL(item.URL),
 			Author: item.Author.Login, AuthorAvatar: githubAvatar(item.URL, item.Author.Login), SourceBranch: item.HeadRefName, TargetBranch: item.BaseRefName,
 			ReviewDecision: normalizeWords(item.ReviewDecision), Labels: labels, UpdatedAt: parseTime(item.UpdatedAt),
+			EndedAt: endedTime(item.MergedAt, item.ClosedAt),
 		})
 	}
 	return requests, nil
@@ -245,6 +251,7 @@ func parseGitLab(data []byte) ([]ChangeRequest, error) {
 			SourceBranch: stringField(item, "source_branch", "sourceBranch"), TargetBranch: stringField(item, "target_branch", "targetBranch"),
 			ReviewDecision: normalizeWords(stringField(item, "detailed_merge_status", "merge_status", "mergeStatus")),
 			Labels:         stringSliceField(item, "labels"), UpdatedAt: parseTime(stringField(item, "updated_at", "updatedAt")),
+			EndedAt: endedTime(stringField(item, "merged_at", "mergedAt"), stringField(item, "closed_at", "closedAt")),
 		})
 	}
 	return requests, nil
@@ -346,4 +353,15 @@ func githubRepoURL(requestURL, owner, name string) string {
 		return ""
 	}
 	return safeWebURL(parsed.Scheme + "://" + parsed.Host + "/" + url.PathEscape(owner) + "/" + url.PathEscape(name))
+}
+
+// endedTime is the first of the given times that is set: when a request was
+// merged, else when it was closed.
+func endedTime(values ...string) time.Time {
+	for _, value := range values {
+		if t := parseTime(value); !t.IsZero() {
+			return t
+		}
+	}
+	return time.Time{}
 }

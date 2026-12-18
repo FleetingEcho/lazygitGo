@@ -116,7 +116,7 @@ func (a *app) pushContributorsGroup(side int, people []contributor) {
 		count = tr("1 contributor")
 	}
 	label := name + " · " + count
-	group := ui.Row().Style(s.Align(s.Center), s.Gap(5), s.NoShrink(true), s.Padding(1, 8), s.Radius(999),
+	group := ui.Row().Style(s.Align(s.Center), s.Gap(5), s.NoShrink(true), s.Padding(1, 8), cornerRadius(999),
 		s.Background(color.Alpha(0.16))).
 		Role(ui.RoleButton).Label(label).Tooltip(title)
 	group.Children(func() {

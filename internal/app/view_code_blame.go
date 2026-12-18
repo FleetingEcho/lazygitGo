@@ -152,7 +152,7 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 		ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.Text(author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0)).Tooltip(email)
 			if hover.blame.Current {
-				ui.Badge(tr("You"))
+				pillBadge(tr("You"))
 			}
 			when := date
 			if relative := codeBlameRelativeTime(timestamp); relative != "" {
@@ -178,7 +178,7 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 			badge := func(icon *ui.SVG, name string) {
 				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(13), muted)
-					ui.Badge(name)
+					pillBadge(name)
 				})
 			}
 			if a.snapshot.HeadHash == hash && a.snapshot.Branch != "" {

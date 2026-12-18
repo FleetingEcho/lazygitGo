@@ -583,7 +583,7 @@ func (s *shell) contributorCommitsModal() {
 	back.Children(func() {
 		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Commits")).Style(st.Width(720), st.MaxWidth(st.Percent(92)),
 			st.Height(520), st.MaxHeight(st.Percent(86)), st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
-			st.BorderWidth(1), st.BorderColor(st.Palette.Border), themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 4) }))
+			st.BorderWidth(1), st.BorderColor(st.Palette.Border), themed(func(t *ui.Theme) st.Attr { return st.Radius(chromeRadius(t.Radius + 4)) }))
 		panel.Children(func() {
 			a := state.app
 			if a == nil {

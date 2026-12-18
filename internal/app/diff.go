@@ -738,7 +738,7 @@ func (a *app) diffViewOptionsWith(leading func(), includeExpand bool) {
 	// Own the gap here rather than inheriting each pane's header spacing. Text
 	// buttons keep their natural width, so translations never collide with the
 	// fixed-width icon controls beside them.
-	a.keyboardBar("options", ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)), func() {
+	a.keyboardBar("options", ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)), func() {
 		if leading != nil {
 			leading()
 		}
@@ -1286,8 +1286,9 @@ func (a *app) diffFullscreenFilesView() {
 			islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(10))).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 					ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
-					ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold), s.Grow(1))
-					ui.Badge(live(func() string { return fmt.Sprintf("%d", len(a.fullscreenDiffFiles())) }))
+					ui.Text(tr("Changed files")).Style(s.FontWeight(s.Bold))
+					pillBadge(live(func() string { return fmt.Sprintf("%d", len(a.fullscreenDiffFiles())) }))
+					ui.Spacer()
 					a.fullscreenFileFinderButton()
 					paneCollapseButton(&a.diffFullscreenFilesCollapsed, "Collapse changed files")
 				})
@@ -1391,12 +1392,16 @@ func (a *app) openDiffZen() {
 	a.closeFullscreenFileFinder()
 }
 
+// zenInToolbar is true on Changes, where the zen button sits in the bar beside
+// the file arrows: floating over the diff it would cover the hunk's buttons.
+func (a *app) zenInToolbar() bool { return a.workspaceTab == sectionChanges }
+
 // diffZenButton floats at the top right of an in-pane diff, above its content
 // and clear of its scrollbar, so one click enters zen mode.
 func (a *app) diffZenButton() {
 	button := navButtonBase().Label(tr("Zen mode")).Tooltip(tr("Read this diff on its own in a large window")).
 		OnClick(handler(a.openDiffZen))
-	button.Style(s.Position(s.Absolute), s.Top(6), s.Right(18), s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center),
+	button.Style(s.Position(s.Absolute), s.Top(6), s.Right(18), iconButtonSize(), classicBevel(true),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Of(s.Radius(t.Radius), s.Background(t.Surface.Alpha(0.88))) }))
 	button.Children(func() {
@@ -1480,7 +1485,7 @@ func (a *app) diffEditorTheme() *editor.Theme {
 	// it must not make the viewer's construction depend on Window.Theme too.
 	theme := ui.Untrack(a.keyWindow.Theme)
 	highContrast := dark || a.settings.Theme == "High Contrast Light"
-	if !highContrast && theme.Dark {
+	if _, profile := themeProfiles[a.settings.Theme]; profile || !highContrast && theme.Dark {
 		return a.syntaxTheme()
 	}
 	syntax := a.syntaxTheme()
@@ -1638,8 +1643,9 @@ func (a *app) diffZenFileList() {
 	ui.Column().Style(s.Width(300), s.NoShrink(true), s.Height(s.Fill), s.Gap(6), s.Padding(4, 6, 0, 2)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
-			ui.Text(title).Style(s.FontWeight(s.Bold), s.Grow(1))
-			ui.Badge(live(func() string { return fmt.Sprintf("%d", list().total) }))
+			ui.Text(title).Style(s.FontWeight(s.Bold))
+			pillBadge(live(func() string { return fmt.Sprintf("%d", list().total) }))
+			ui.Spacer()
 			a.fullscreenFileFinderButton()
 			a.fileTreeModeButton()
 		})

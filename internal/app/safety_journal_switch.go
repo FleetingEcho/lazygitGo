@@ -66,11 +66,11 @@ func (a *app) safetyJournalWarningModal() {
 			rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title)).Style(s.Width(500),
 				s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16), s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(closeModal))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+					ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Warning.Alpha(0.16))).Children(func() {
 						ui.Icon(softResetIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Warning))
 					})
@@ -113,17 +113,17 @@ var safetyLevels = []struct {
 func (a *app) safetyJournalControl() {
 	ui.Row().Role(ui.RoleRadioGroup).Label(tr("Safety journal")).Style(s.Padding(3), s.Gap(2), s.NoShrink(true),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface.Alpha(0.6)),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) })).Children(func() {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
 		for _, choice := range safetyLevels {
 			on := func() bool { trackUI(); return a.safetyJournalLevel() == choice.level }
 			segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).
 				Label(trf("Safety journal: %s", tr(choice.name))).Tooltip(tr(choice.hint))
 			segment.Style(s.Padding(4, 12), s.Align(s.Center), s.Justify(s.Center), restyled(func(t *ui.Theme) s.Attr {
 				if !on() {
-					return s.Of(s.Radius(t.Radius+1), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+					return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
 				}
 				color := safetyLevelColor(t, choice.level)
-				return s.Of(s.Radius(t.Radius+1), s.Background(color.Alpha(0.2)), s.TextColor(color), s.FontWeight(s.Bold))
+				return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.Background(color.Alpha(0.2)), s.TextColor(color), s.FontWeight(s.Bold))
 			}))
 			segment.OnClick(handler(func() { a.setSafetyJournal(choice.level) }))
 			segment.Children(func() { ui.Text(tr(choice.name)).Style(s.SingleLine(true)) })
@@ -187,7 +187,12 @@ func (a *app) safetyJournalHeaderButton() {
 		button := navButtonBase()
 		barMember(button)
 		button.Label(tr("Safety journal")).Checked(level == repository.SafetyFull)
-		button.Style(s.Padding(5), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+		button.Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
+			if currentChrome().square {
+				return s.Radius(0)
+			}
+			return s.Radius(t.Radius)
+		}))
 		color := s.Palette.TextMuted
 		title := tr("Safety journal: essential")
 		switch level {
