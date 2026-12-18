@@ -74,7 +74,7 @@ func installJavaLanguageServer(ctx context.Context, toolsDir string, profile lan
 	if runtime.GOOS == "windows" {
 		return languageServerInstallation{}, errors.New("Eclipse JDT Language Server has no managed installation on Windows; install it and set its path")
 	}
-	if err := requireJava(ctx, profile.Name, 21); err != nil {
+	if err := requireJava(ctx, profile.Name, 25); err != nil {
 		return languageServerInstallation{}, err
 	}
 	archive := filepath.Join(toolsDir, ".download.tar.gz")

@@ -189,3 +189,31 @@ func TestSwiftLanguageServerWorks(t *testing.T) {
 		},
 	})
 }
+
+func TestJavaLanguageServerWorks(t *testing.T) {
+	runRealLanguageServer(t, realServerCase{
+		id: "java", file: "src/main/java/App.java", needle: "greet", declaration: 1, timeout: 180 * time.Second,
+		project: map[string]string{
+			"src/main/java/App.java": "public class App {\n    static String greet(String n) { return \"hi \" + n; }\n    public static void main(String[] a) {\n        String m = greet(\"x\");\n        System.out.println(m);\n    }\n}\n",
+		},
+	})
+}
+
+func TestKotlinLanguageServerWorks(t *testing.T) {
+	runRealLanguageServer(t, realServerCase{
+		id: "kotlin", file: "src/main/kotlin/App.kt", needle: "greet", declaration: 0, timeout: 180 * time.Second,
+		project: map[string]string{
+			"src/main/kotlin/App.kt": "fun greet(n: String): String = \"hi \" + n\nfun main() {\n    val m = greet(\"x\")\n    println(m)\n}\n",
+		},
+	})
+}
+
+func TestDartLanguageServerWorks(t *testing.T) {
+	runRealLanguageServer(t, realServerCase{
+		id: "dart", file: "lib/app.dart", needle: "greet", declaration: 0, timeout: 120 * time.Second,
+		project: map[string]string{
+			"pubspec.yaml": "name: app\nenvironment:\n  sdk: ^3.0.0\n",
+			"lib/app.dart": "String greet(String n) => 'hi ' + n;\nvoid main() {\n  var m = greet('x');\n  print(m);\n}\n",
+		},
+	})
+}
