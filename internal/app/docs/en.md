@@ -64,11 +64,11 @@ lazygitGo is a desktop Git client: history, diffs and conflicts are visual, and 
 | Open a plain folder | Open it like a repository. It opens in the **Editor** and offers **Initialize Git**; nothing is created unless you accept |
 | Work on a remote Linux host | **Open SSH** on Home, then choose or edit a profile |
 | Watch several repositories | **Overview** on Home |
-| Open from a system terminal | `lazygitGo .` or `lazygitGo "path/to/repository"` |
+| Open from a system terminal | `lazygitgo .` or `lazygitgo "path/to/repository"` |
 
 **Resume my workspace** in **Settings → Behavior** reopens each repository on its last page, with its filters, selection and scroll position.
 
-On macOS, if the `lazygitGo` command is missing, run **Install the lazygitGo terminal command** from the Command Palette.
+On macOS, if the `lazygitgo` command is missing, run **Install the lazygitGo terminal command** from the Command Palette.
 
 ### Three entry points worth remembering
 
@@ -339,6 +339,10 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 - `Cmd/Ctrl+P` quick open, `Cmd/Ctrl+S` save, `Cmd/Ctrl+W` close the file tab.
 - Syntax highlighting, language servers (**Settings → LSP**), blame, Markdown preview and editing.
 - Right-click the file tree to create, rename or delete; drag to move.
+- Renaming or moving a file in the tree updates the imports that point to it, when a running language server supports it.
+- **Auto-save** saves a changed file 3 seconds after you stop typing. Turn it off or change the delay in **Settings → Editor**.
+- A project's `.editorconfig` is honored: indentation and tab width while you type, and line endings, trailing white space and the final newline when you save with `Cmd/Ctrl+S`.
+- Language servers (**Settings → LSP**) include Java (needs Java 25), Kotlin (needs Java 17), Swift (comes with the Swift toolchain) and Dart (comes with the Dart SDK).
 - Right-click code for **Format Document**; `Cmd/Ctrl+Alt+C` copies a line reference.
 
 ### Search the workspace
@@ -441,7 +445,7 @@ Press `Ctrl+,` or use the title bar button.
 | Appearance | Theme, accent, interface language, Home background |
 | Typography | Fonts, sizes, spacing, radius |
 | Behavior | Diff display, background fetch, shortcuts |
-| Editor | Built-in or external editor |
+| Editor | Built-in or external editor, auto-save |
 | LSP | Language servers |
 | Workspace | Pages and their order, toolbar buttons, terminal position, start page |
 | Cache | Search indexes and avatars |

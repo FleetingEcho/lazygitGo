@@ -55,11 +55,11 @@ Open a new terminal after installing:
 
 ```powershell
 lazygitgo .
-lazygitGo "C:\Projects\Repository with spaces"
+lazygitgo "C:\Projects\Repository with spaces"
 ```
 
-If the command is missing, check `Get-Command lazygitGo` in PowerShell or
-`where lazygitGo` in Command Prompt. You can always launch by its full path:
+If the command is missing, check `Get-Command lazygitgo` in PowerShell or
+`where lazygitgo` in Command Prompt. You can always launch by its full path:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\lazygitGo\lazygitGo.exe" .
@@ -76,12 +76,12 @@ if (($userPath -split ';') -notcontains $dir) {
     [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
 }
 if (($env:Path -split ';') -notcontains $dir) { $env:Path += ";$dir" }
-Get-Command lazygitGo
+Get-Command lazygitgo
 ```
 
 ### Linux
 
-Packages provide `lazygitGo`; the standalone installer uses `~/.local/bin`.
+Packages provide `lazygitgo`; the standalone installer uses `~/.local/bin`.
 If upgrading from v1.0.0 through the in-app updater, reinstall a newer package
 once to install the launcher. System-managed packages should be updated with
 their package installer.
