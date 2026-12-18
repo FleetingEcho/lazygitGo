@@ -116,7 +116,7 @@ var sourceCoverageZhHans = map[string]string{
 	"Cancelling %s":                                    "正在取消 %s",
 	"Check out %s in detached HEAD mode?":              "以游离 HEAD 状态检出 %s？",
 	"Check out this commit in detached HEAD mode":      "以游离 HEAD 状态检出此提交",
-	"Checkout commit (detached)":                       "检出提交（游离 HEAD）",
+	"Checkout commit":                                  "检出提交",
 	"Checkout reflog commit":                           "检出 reflog 提交",
 	"Cherry-pick this commit":                          "拣选此提交",
 	"Cherry-pick this commit onto the current branch":  "将此提交拣选到当前分支",

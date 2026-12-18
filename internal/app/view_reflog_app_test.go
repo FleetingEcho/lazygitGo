@@ -14,7 +14,7 @@ func TestReflogMenuOffersRecoveryActions(t *testing.T) {
 	h.rightClick(t, "reset: moving to HEAD")
 	h.requireMenuLabels(t,
 		"Copy commit hash",
-		"Checkout commit (detached)",
+		"Checkout commit",
 		"Create a branch here",
 		"Soft reset here",
 		"Mixed reset here",
@@ -26,7 +26,7 @@ func TestReflogCheckoutConfirmsAndDetaches(t *testing.T) {
 	h, calls := reflogHarness(t)
 	h.app.snapshot.Files = nil // a dirty tree stops at the uncommitted-changes warning instead
 	h.rightClick(t, "reset: moving to HEAD")
-	h.chooseMenuItem(t, "Checkout commit (detached)")
+	h.chooseMenuItem(t, "Checkout commit")
 	if h.app.confirm == nil {
 		t.Fatal("detached checkout asked no confirmation")
 	}

@@ -52,7 +52,7 @@ func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServ
 		a.showCommitInSection(sectionGraph, entry.ReflogID())
 	}))
 	m.Separator()
-	m.Item(tr("Checkout commit (detached)")).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Checkout commit")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCheckoutCommit(entry)
 	}))
 	m.Item(tr("Create a branch here")).Disabled(a.actionBusy).OnClick(handler(func() {
