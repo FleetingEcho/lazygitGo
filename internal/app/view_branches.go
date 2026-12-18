@@ -761,10 +761,13 @@ func (a *app) branchPageView() {
 	type page struct {
 		remote, local string
 		unborn        bool
+		// bookmark is a remote bookmark's jj state: the page shows it, so a
+		// change of it (tracking) must build the page again.
+		bookmark repository.JJBookmarkState
 	}
 	ui.DynamicOn(live(func() page {
 		if entry, ok := a.chosenTrackingBranch(); ok {
-			return page{remote: entry.ref()}
+			return page{remote: entry.ref(), bookmark: entry.branch.JJBookmark}
 		}
 		if a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches) {
 			branch := a.snapshot.Branches[a.selectedBranch]

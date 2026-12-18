@@ -42,7 +42,7 @@ func (a *app) commandLogModal() {
 				ui.Divider()
 				a.commandLogTabs()
 				ui.Show(live(func() bool { return a.commandLogNotifications }), a.notificationLog, func() {
-					ui.Show(live(func() bool { return a.commandLogHooks }), a.hookHistory, func() {
+					ui.Show(live(func() bool { return a.commandLogHooks && !a.jjMode() }), a.hookHistory, func() {
 						a.commandLogTools()
 						a.commandLogBody()
 						ui.Divider()
@@ -80,7 +80,7 @@ func (a *app) commandLogHeader() {
 				return tr("Git, hosting and custom commands run in this workspace, with what they printed.")
 			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
-		ui.Show(live(func() bool { return a.commandLogHooks }), func() {}, func() {
+		ui.Show(live(func() bool { return a.commandLogHooks && !a.jjMode() }), func() {}, func() {
 			ui.Show(live(func() bool { return a.commandLogNotifications }), func() {
 				notificationCopyButton("Copy notifications", func() string {
 					var blocks []string

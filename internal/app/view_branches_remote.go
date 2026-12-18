@@ -595,7 +595,15 @@ func (a *app) remoteBranchGroup(folded bool) {
 					if a.jjMode() {
 						if e, ok := entry(ref); ok {
 							ui.Text(e.branch.Name+"@"+e.remote.Name).Style(s.Grow(1), s.SingleLine(true)).Tooltip(ref)
-							jjBookmarkBadges(e.branch.JJBookmark, true, row.Selected)
+							// Tracking changes the state under a row that is kept.
+							ui.DynamicOn(live(func() repository.JJBookmarkState {
+								if now, ok := entry(ref); ok {
+									return now.branch.JJBookmark
+								}
+								return e.branch.JJBookmark
+							}), func(state repository.JJBookmarkState) {
+								jjBookmarkBadges(state, true, row.Selected)
+							})
 							return
 						}
 					}

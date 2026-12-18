@@ -193,13 +193,16 @@ var settingsSearchCatalog = []settingsSearchOption{
 
 // settingsSearchMatches matches every word against both source and
 // localized strings, without touching or constructing any settings page.
-func settingsSearchMatches(query string) []settingsSearchOption {
+func settingsSearchMatches(query string, jj bool) []settingsSearchOption {
 	words := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
 	if len(words) == 0 {
 		return nil
 	}
 	matches := make([]settingsSearchOption, 0, len(settingsSearchCatalog))
 	for _, option := range settingsSearchCatalog {
+		if jj && jjHidesSetting(option) {
+			continue
+		}
 		page := settingsPageTitle(option.page)
 		haystack := strings.ToLower(strings.Join([]string{
 			option.label, option.hint, page,
@@ -250,7 +253,7 @@ func (a *app) settingsSearchInput() {
 
 func (a *app) settingsSearchResults() {
 	ui.DynamicOn(live(func() string { return strings.TrimSpace(a.settingsUI.searchQuery) }), func(query string) {
-		matches := settingsSearchMatches(query)
+		matches := settingsSearchMatches(query, a.jjMode())
 		if len(matches) == 0 {
 			listSearchEmpty("No settings match your search")
 			return
@@ -286,4 +289,17 @@ func (a *app) settingsSearchResults() {
 			})
 		})
 	})
+}
+
+// jjHidesSetting reports whether a setting is of no use in a jj repository.
+func jjHidesSetting(option settingsSearchOption) bool {
+	if option.page == settingsPageHooks {
+		return true
+	}
+	switch option.label {
+	case "Review commits and files before pushing", "Ignore untracked files",
+		"Prune stale remote-tracking branches on fetch", "Git LFS", "git-lfs path":
+		return true
+	}
+	return false
 }

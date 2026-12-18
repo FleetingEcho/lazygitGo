@@ -88,7 +88,7 @@ func TestSettingsSearchMatchesTermsAndCatalogPages(t *testing.T) {
 		{"remote login", settingsPageSSHProfiles, "Username"},
 		{"push", settingsPageBehavior, "Review commits and files before pushing"},
 	} {
-		matches := settingsSearchMatches(test.query)
+		matches := settingsSearchMatches(test.query, false)
 		found := false
 		for _, option := range matches {
 			if option.page == test.page && option.label == test.label {
@@ -104,7 +104,7 @@ func TestSettingsSearchMatchesTermsAndCatalogPages(t *testing.T) {
 }
 
 func TestSettingsSearchFindsTheTerminalThemeSwitch(t *testing.T) {
-	for _, option := range settingsSearchMatches("dark terminal") {
+	for _, option := range settingsSearchMatches("dark terminal", false) {
 		if option.label == "Terminal follows the app theme" && option.page == settingsPageWorkspace {
 			return
 		}

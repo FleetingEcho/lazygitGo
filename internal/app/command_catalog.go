@@ -129,6 +129,10 @@ type commandBadge struct {
 
 func (spec commandSpec) resolve(ctx commandContext) commandState {
 	if ctx.App != nil {
+		// Hooks check a Git push or commit; a jj repository never runs them.
+		if ctx.App.jjMode() && strings.HasPrefix(string(spec.ID), "hooks/") {
+			return commandState{}
+		}
 		if !ctx.App.canFetchAndTag() && (spec.ID == commandOpenFetch || strings.HasPrefix(string(spec.ID), "remotes/fetch/") || strings.HasPrefix(string(spec.ID), "tags/")) {
 			return commandState{}
 		}
