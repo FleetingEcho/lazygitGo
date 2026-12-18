@@ -41,6 +41,9 @@ type gitSession struct {
 	// commits instead of walking the whole history first. See
 	// SetTopologicalHistory.
 	topologicalHistory atomic.Bool
+	// recentMemo holds the last all-refs commit read, to hand out again while
+	// no ref has moved.
+	recentMemo recentCommitsMemo
 	// dateOrderCommits reads commits like the session's own loader, but in Git's
 	// default newest-first order.
 	dateOrderCommits *git_commands.CommitLoader

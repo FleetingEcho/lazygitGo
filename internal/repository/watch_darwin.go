@@ -131,7 +131,7 @@ func (w *fsWatch) relevant(path string) bool {
 			continue
 		}
 		first, _, _ := strings.Cut(strings.TrimPrefix(rest, "/"), "/")
-		if first == "objects" || first == fsmonitorDaemonDir {
+		if first == "objects" || first == fsmonitorDaemonDir || strings.HasPrefix(strings.TrimPrefix(rest, "/"), persistentCacheDirName+"/") {
 			return false
 		}
 		inMetadata = true
