@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -671,7 +672,9 @@ func TestHomeMarksOnlyCardsWhoseFolderIsGone(t *testing.T) {
 	a := newApp(nil)
 	a.recentRepositories = []recentRepository{{Path: here}, {Path: gone}, {Path: "ssh://host/work/repo"}}
 	done := make(chan struct{}, 3)
-	a.updateChanged = func(fn func() bool) { fn(); done <- struct{}{} }
+	// The checks run side by side; the real update queue takes them one by one.
+	var turn sync.Mutex
+	a.updateChanged = func(fn func() bool) { turn.Lock(); fn(); turn.Unlock(); done <- struct{}{} }
 
 	a.scanRecentFolders()
 	for range 2 { // the remote card is never checked
