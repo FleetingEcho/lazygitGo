@@ -455,7 +455,9 @@ func (a *app) appView(overlayTopInset s.Attr) {
 		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
 	a.observeClicks(root).Children(func() {
 		// A page covered by a full-window view takes no keys.
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).
+		// The top has a little more: the tab strip above sits close, and the
+		// header should have the same room over it as the cards have under it.
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap*1.5, islandGap/2, islandGap/2)).
 			Hidden(liveBool(func() bool { return a.diffFullscreen && !a.diffZen || a.branchFullscreen })).
 			Children(func() {
 				if preview := a.openingPreview; a.state == stateLoading && preview != nil {
@@ -565,7 +567,6 @@ func (a *app) headerViewWithID(keyboardID string) {
 		a.openExternalURL = currentServices().OpenURL
 	}
 	header := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Padding(3, 7))).Focusable()
-	header.Style(s.Margin(islandGap / 4))
 	a.keyboardPane(keyboardID, header).Label(tr("Repository header"))
 	header.Children(func() {
 		if keyboardID == "fullscreen-toolbar" {
@@ -1327,7 +1328,7 @@ func (a *app) statusBar() {
 				})
 			})
 		})
-		buttons := ui.Row().Style(s.NoShrink(true), s.Justify(s.End), s.Align(s.Center), s.Gap(8)).Focusable()
+		buttons := ui.Row().Style(s.NoShrink(true), s.Justify(s.End), s.Align(s.Center), s.Gap(4)).Focusable()
 		a.keyboardPane("status", buttons).Children(func() {
 			shown := func(when func() bool, button func()) { ui.Show(liveBool(when), button) }
 			action := func(id string) func() bool {
@@ -1368,8 +1369,8 @@ func (a *app) statusBar() {
 				iconButton("Documentation", "Documentation: features and how to use them", compassIcon, nil, a.openDocs)
 			})
 			shown(repositoryAction("command-log"), func() {
-				button := navButtonBase().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7), radius,
-					s.Hover(s.Background(s.Palette.SurfaceHover))).
+				button := navButtonBase().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7), s.Height(iconButtonHeight), radius,
+					classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover))).
 					Label(tr("Command log")).Tooltip(tr("Every Git command and its output (Ctrl+L)")).
 					OnClick(handler(a.openCommandLog))
 				button.Children(func() {

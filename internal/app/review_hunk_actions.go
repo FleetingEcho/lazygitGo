@@ -40,7 +40,7 @@ func (a *app) reviewHunkActions(bar ui.Element, act *editor.DiffHunkActions) {
 			// A solid accent pill: the bar lies over the code, where bare text
 			// is lost in it in some themes, and it must not pass for a button.
 			ui.Row().Style(s.Height(22), s.Padding(0, 8), s.Align(s.Center), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
-				return s.Of(s.Background(t.Accent), s.Radius(11))
+				return s.Of(s.Background(t.Accent), s.Radius(chromeRadius(11)))
 			})).Children(func() {
 				ui.Text(trf("Hunk %d/%d", index+1, count)).Style(s.TextColor(s.Palette.AccentText), s.FontSize(11), s.SingleLine(true))
 			})

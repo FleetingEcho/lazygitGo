@@ -221,9 +221,9 @@ func confirmOptionCard(checked *bool, title string, detail func() string) {
 		ui.Box().Style(s.Width(18), s.Height(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1.5),
 			restyled(func(t *ui.Theme) s.Attr {
 				if on() {
-					return s.Of(s.Radius(4), s.BorderColor(t.Accent), s.Background(t.Accent))
+					return s.Of(s.Radius(chromeRadius(4)), s.BorderColor(t.Accent), s.Background(t.Accent))
 				}
-				return s.Of(s.Radius(4), s.BorderColor(t.TextMuted))
+				return s.Of(s.Radius(chromeRadius(4)), s.BorderColor(t.TextMuted))
 			})).Children(func() {
 			ui.Icon(confirmTickIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Background)).
 				Hidden(liveBool(func() bool { return !on() }))

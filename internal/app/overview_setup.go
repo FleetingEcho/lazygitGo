@@ -328,7 +328,7 @@ func (a *app) overviewView() {
 			return
 		}
 		ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0)).Children(func() {
 				a.overviewHeader(o)
 				// Two island cards with a draggable divider between them, as the
 				// repository page's lists and details have.

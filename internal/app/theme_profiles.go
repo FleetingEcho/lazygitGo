@@ -23,7 +23,7 @@ var themeProfiles = map[string]themeProfile{
 	"Windows 98": {
 		classic:    true,
 		background: "#dededb", surface: "#c0c0c0", hover: "#d2d2d2", pressed: "#adadad", border: "#808080",
-		text: "#111118", muted: "#45454b", accent: "#344e90", danger: "#982929", warning: "#774700", success: "#00634e",
+		text: "#111118", muted: "#45454b", accent: "#46629c", danger: "#982929", warning: "#774700", success: "#00634e",
 		keyword: "#000080", typ: "#00565b", function: "#263f80", number: "#702878", str: "#851f26", property: "#005e60", comment: "#49624a",
 	},
 	"Windows 98 Dark": {

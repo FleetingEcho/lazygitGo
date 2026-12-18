@@ -1369,7 +1369,7 @@ func paletteModeHint(mode paletteMode) {
 		ui.Text(tr(mode.label)).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.SingleLine(true))
 	})
 	ui.TooltipBase(item, tr(mode.description), func(tip ui.Element) {
-		tip.Style(st.Padding(9, 11), st.Radius(6), st.Background(st.Palette.Surface), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
+		tip.Style(st.Padding(9, 11), st.Radius(chromeRadius(6)), st.Background(st.Palette.Surface), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
 			st.MaxWidth(320), st.Shadow(st.BoxShadow{Y: 2, Blur: 8, Color: st.RGBA(0, 0, 0, 0.2)}), st.Margin(0, 0, 6, 0))
 		tip.Children(func() {
 			ui.Column().Style(st.Gap(6)).Children(func() {
@@ -1386,7 +1386,7 @@ func paletteModeHint(mode paletteMode) {
 				}
 				ui.Row().Style(st.Gap(7), st.Align(st.Center)).Children(func() {
 					ui.Text(tr("Try")).Style(st.TextColor(st.Palette.TextMuted))
-					ui.Text(mode.example).Style(st.FontWeight(st.Bold), st.TextColor(st.Palette.Accent), st.Padding(1, 6), st.Radius(4),
+					ui.Text(mode.example).Style(st.FontWeight(st.Bold), st.TextColor(st.Palette.Accent), st.Padding(1, 6), st.Radius(chromeRadius(4)),
 						st.Background(st.Palette.Accent.Alpha(0.1)))
 				})
 			})

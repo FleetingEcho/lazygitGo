@@ -204,7 +204,7 @@ func pendingDiffStatBlocks(hash string, size float32) {
 }
 
 func diffStatBlock(size float32, color s.Attr) ui.Element {
-	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(1), color)
+	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Radius(chromeRadius(1)), color)
 }
 
 var diffStatRow = s.Of(s.Gap(2), s.NoShrink(true), s.Align(s.Center))

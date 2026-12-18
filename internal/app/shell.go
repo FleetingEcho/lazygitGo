@@ -553,7 +553,7 @@ func (s *shell) view() {
 	installWindowKeys()
 	// Every tooltip is a small card: roomy padding, a hairline border, a soft
 	// shadow, and a width that wraps long explanations.
-	window.SetTooltipStyle(st.Of(st.Padding(8, 12), st.Radius(10), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
+	window.SetTooltipStyle(st.Of(st.Padding(8, 12), st.Radius(chromeRadius(10)), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
 		st.Background(st.Palette.Surface), st.TextColor(st.Palette.Text), st.MaxWidth(340),
 		st.Shadow(st.BoxShadow{Y: 8, Blur: 24, Color: st.RGBA(0, 0, 0, 0.28)})))
 	followSettings(s.activeApp)

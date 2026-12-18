@@ -820,7 +820,7 @@ func (a *app) cockpitView() {
 		scroll.Children(func() {
 			// A scroll view measures its content without a height constraint. Use
 			// the viewport as a minimum, so short pages grow and tall ones scroll.
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 2),
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0),
 				s.Dynamic(func() s.Attr { return s.MinHeight(viewport.Get().Height) })).Children(func() {
 				ui.DynamicOn(func() cockpitPageKey { trackUI(); return a.cockpitPageKey(width()) }, func(key cockpitPageKey) {
 					a.cockpitCards(key, width)
