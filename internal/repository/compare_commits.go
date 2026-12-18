@@ -101,7 +101,7 @@ func parseCompareLog(output string) []Commit {
 		at, _ := strconv.ParseInt(fields[4], 10, 64)
 		commit := Commit{
 			Hash: fields[0], ShortHash: fields[1],
-			AuthorName: fields[2], AuthorEmail: fields[3],
+			AuthorName: unsetJJAuthor(fields[2]), AuthorEmail: unsetJJAuthor(fields[3]),
 			UnixTimestamp: at, Subject: fields[6],
 		}
 		if parents := strings.Fields(fields[5]); len(parents) > 0 {
