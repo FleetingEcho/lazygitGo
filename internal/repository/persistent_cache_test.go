@@ -18,6 +18,9 @@ func commitFile(t *testing.T, dir, name, content, message string, at string) {
 
 func TestOverviewReadsAreSavedAndFollowTheRepository(t *testing.T) {
 	ctx := context.Background()
+	cacheDir := t.TempDir()
+	SetPersistentCacheDirectory(cacheDir)
+	t.Cleanup(func() { SetPersistentCacheDirectory("") })
 	dir, full := recoveryRepository(t)
 	session := full.(*gitSession)
 
@@ -25,8 +28,11 @@ func TestOverviewReadsAreSavedAndFollowTheRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".git", filepath.FromSlash(persistentCacheDirName))); err != nil {
-		t.Fatalf("no cache was written: %v", err)
+	if saved, _ := filepath.Glob(filepath.Join(cacheDir, "overview-*.json")); len(saved) == 0 {
+		t.Fatal("no cache was written")
+	}
+	if inside, _ := filepath.Glob(filepath.Join(dir, ".git", "lazygitgo", "cache", "*")); len(inside) != 0 {
+		t.Fatalf("the repository was written to: %v", inside)
 	}
 	again, err := session.LanguageStats(ctx)
 	if err != nil || again.TotalFiles != languages.TotalFiles || len(again.Languages) != len(languages.Languages) {

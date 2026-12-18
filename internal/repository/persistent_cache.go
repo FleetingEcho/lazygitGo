@@ -5,13 +5,23 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 )
 
-// persistentCacheDirName is the folder under the Git directory that keeps the
-// results of reads that scan a whole history, for the Overview. The file watch
-// ignores it, so saving a result never starts a refresh.
-const persistentCacheDirName = "lazygitgo/cache"
+// persistentCacheDir is where the results of reads that scan a whole history
+// are kept between runs, for the Overview; "" keeps none. It lies in the app's
+// own cache folder, so nothing is written into the repository.
+var persistentCacheDir atomic.Value
+
+// SetPersistentCacheDirectory says where those results are cached.
+func SetPersistentCacheDirectory(dir string) { persistentCacheDir.Store(dir) }
+
+func persistentCacheDirectory() string {
+	dir, _ := persistentCacheDir.Load().(string)
+	return dir
+}
 
 // persistentCacheVersion is bumped when a cached value's shape changes.
 const persistentCacheVersion = 1
@@ -22,15 +32,16 @@ type persistentCacheFile struct {
 	Value   json.RawMessage `json:"value"`
 }
 
-// persistentCacheUsable reports whether results can be kept beside the
+// persistentCacheUsable reports whether results can be kept for this
 // repository. A remote repository is read through its own session.
 func (s *gitSession) persistentCacheUsable() bool {
-	return s.sshClient == nil && s.remote == nil && !s.jj.enabled()
+	return persistentCacheDirectory() != "" && s.sshClient == nil && s.remote == nil && !s.jj.enabled()
 }
 
+// persistentCachePath names the file of one result of one repository.
 func (s *gitSession) persistentCachePath(name string) string {
-	digest := sha256.Sum256([]byte(name))
-	return s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), persistentCacheDirName, hex.EncodeToString(digest[:12])+".json")
+	digest := sha256.Sum256([]byte(filepath.Clean(s.git.RepoPaths.WorktreeGitDirPath()) + "\x00" + name))
+	return filepath.Join(persistentCacheDirectory(), "overview-"+hex.EncodeToString(digest[:16])+".json")
 }
 
 // loadPersistentCache fills value from the saved result of name when it was
@@ -64,11 +75,19 @@ func (s *gitSession) savePersistentCache(name, key string, value any) {
 	if err != nil {
 		return
 	}
-	path := s.persistentCachePath(name)
-	if err := s.fileService().MkdirAll(s.joinPath(s.git.RepoPaths.WorktreeGitDirPath(), persistentCacheDirName), 0o700); err != nil {
+	dir := persistentCacheDirectory()
+	if os.MkdirAll(dir, 0o700) != nil {
 		return
 	}
-	_ = s.fileService().WriteFileAtomic(path, data, 0o600)
+	temp, err := os.CreateTemp(dir, "overview-*.tmp")
+	if err != nil {
+		return
+	}
+	_, werr := temp.Write(data)
+	cerr := temp.Close()
+	if werr != nil || cerr != nil || os.Rename(temp.Name(), s.persistentCachePath(name)) != nil {
+		_ = os.Remove(temp.Name())
+	}
 }
 
 // historyCacheKey names the commits a history read depends on: where HEAD and

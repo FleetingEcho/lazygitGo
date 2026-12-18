@@ -321,6 +321,8 @@ func (s *shell) loadPreferences() {
 			s.pathCache = dir
 			// Reading the authors of a huge history takes long: keep the list.
 			repository.SetAuthorCacheDirectory(filepath.Join(dir, "authors"))
+			// So are the language count and the other whole-history reads.
+			repository.SetPersistentCacheDirectory(filepath.Join(dir, "overview"))
 		}
 	}
 	if s.pathUserData != "" {
