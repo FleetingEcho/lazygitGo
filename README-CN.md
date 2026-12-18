@@ -25,12 +25,14 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/graph.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/graph.png">
-    <img src="docs/screenshots/graph.png" alt="lazygitGo graph">
-  </picture>
+  <img src="docs/demo/features.gif" alt="lazygitGo：编辑器、提交图、比较引用和浅色主题，录制于 Linux 内核仓库">
 </p>
+
+<p align="center">
+  <img src="docs/demo/large-repo.gif" alt="打开 Linux 内核仓库，并把提交图从 50 条滚动到数千条">
+</p>
+
+<p align="center"><sub>两段都录制于 Linux 内核仓库。提交图随滚动不断加载更多提交，从 50 条到数千条。</sub></p>
 
 ## 为什么选择 lazygitGo？
 
@@ -185,45 +187,6 @@ Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历�
 - 七种界面语言：English、简体中文、繁體中文、日本語、한국어、Español 和 Français；应用状态栏里有可搜索的使用文档。
 
 各个工作流的说明见[指南](docs/guide.md)（英文）。
-
-## 截图
-
-<table>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="概览：贡献者、提交活动、语言、分支健康和工作区"></a><br><sub>概览</sub></td>
-    <td width="50%"><a href="docs/screenshots/contributor.png"><img src="docs/screenshots/contributor.png" alt="提交上的作者信息：大头像、邮箱地址以及在历史中的占比"></a><br><sub>作者信息</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/changes.png"><img src="docs/screenshots/changes.png" alt="变更：已暂存和未暂存的文件、提交框与左右对照的差异"></a><br><sub>变更</sub></td>
-    <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="历史：提交列表、变更文件与左右对照的差异"></a><br><sub>历史</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/graph.png"><img src="docs/screenshots/graph.png" alt="提交图、变更文件与差异"></a><br><sub>提交图</sub></td>
-    <td width="50%"><a href="docs/screenshots/branches.png"><img src="docs/screenshots/branches.png" alt="分支：本地与远程列表、所选分支的提交和差异"></a><br><sub>分支</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/compare_refs.png"><img src="docs/screenshots/compare_refs.png" alt="比较引用：只在某个引用里的提交、变更文件与差异"></a><br><sub>比较引用</sub></td>
-    <td width="50%"><a href="docs/screenshots/worktree.png"><img src="docs/screenshots/worktree.png" alt="关联工作树及所选工作树的未提交更改与差异"></a><br><sub>工作树</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="带文件树、多标签页和语法高亮的代码编辑器"></a><br><sub>编辑器</sub></td>
-    <td width="50%"><a href="docs/screenshots/blame_in_editor.png"><img src="docs/screenshots/blame_in_editor.png" alt="内置编辑器里的 blame，被追溯的行上方显示提交卡片"></a><br><sub>编辑器内的 blame</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="命令面板"></a><br><sub>命令面板</sub></td>
-    <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="可搜索的快捷键列表"></a><br><sub>快捷键</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/commit_context_menu.png"><img src="docs/screenshots/commit_context_menu.png" alt="提交右键菜单：自定义补丁、复制、改写历史、重置、二分查找、挑选与比较"></a><br><sub>提交菜单</sub></td>
-    <td width="50%"><a href="docs/screenshots/file_context_menu.png"><img src="docs/screenshots/file_context_menu.png" alt="提交文件右键菜单：在编辑器中打开、在标签页或编辑器中 blame、查找文件历史"></a><br><sub>文件菜单</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/github_light_theme.png"><img src="docs/screenshots/github_light_theme.png" alt="GitHub 浅色主题"></a><br><sub>浅色主题</sub></td>
-    <td width="50%"><a href="docs/screenshots/high_contrast_dark_theme.png"><img src="docs/screenshots/high_contrast_dark_theme.png" alt="高对比度深色主题"></a><br><sub>高对比度深色主题</sub></td>
-  </tr>
-</table>
-
-<p align="center"><sub>截图中展示的是 Linux 内核仓库，工作树视图使用它的一个临时工作树。</sub></p>
 
 ## 键盘优先
 

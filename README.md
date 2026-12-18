@@ -25,12 +25,14 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/graph.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/graph.png">
-    <img src="docs/screenshots/graph.png" alt="lazygitGo Graph: contributors, commit activity, languages, branch health, code changes and the working tree">
-  </picture>
+  <img src="docs/demo/features.gif" alt="lazygitGo: the editor, the commit graph, Compare refs and a light theme, recorded on the Linux kernel repository">
 </p>
+
+<p align="center">
+  <img src="docs/demo/large-repo.gif" alt="Opening the Linux kernel repository and scrolling the Graph from 50 commits to thousands">
+</p>
+
+<p align="center"><sub>Both recorded on the Linux kernel repository. The Graph loads more commits as you scroll, from 50 to thousands.</sub></p>
 
 ## Why lazygitGo?
 
@@ -206,45 +208,6 @@ to any service. It gives you the controls an AI workflow needs:
 - Seven interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français. A searchable user guide sits in the status bar.
 
 Every workflow is described in the [guide](docs/guide.md).
-
-## Screenshots
-
-<table>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/overview.png"><img src="docs/screenshots/overview.png" alt="Overview: contributors, commit activity, languages, branch health and the working tree"></a><br><sub>Overview</sub></td>
-    <td width="50%"><a href="docs/screenshots/contributor.png"><img src="docs/screenshots/contributor.png" alt="Author details over a commit: a large photo, the email address and their share of the history"></a><br><sub>Author details</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/changes.png"><img src="docs/screenshots/changes.png" alt="Changes: staged and unstaged files, a commit box and a side-by-side diff"></a><br><sub>Changes</sub></td>
-    <td width="50%"><a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" alt="History with the commit list, changed files and a side-by-side diff"></a><br><sub>History</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/graph.png"><img src="docs/screenshots/graph.png" alt="Commit graph with changed files and diff"></a><br><sub>Commit graph</sub></td>
-    <td width="50%"><a href="docs/screenshots/branches.png"><img src="docs/screenshots/branches.png" alt="Branches: local and remote lists, the chosen branch's commits and a diff"></a><br><sub>Branches</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/compare_refs.png"><img src="docs/screenshots/compare_refs.png" alt="Compare refs: commits only in one ref, changed files and the diff"></a><br><sub>Compare refs</sub></td>
-    <td width="50%"><a href="docs/screenshots/worktree.png"><img src="docs/screenshots/worktree.png" alt="Linked worktrees with the chosen worktree's uncommitted changes and diff"></a><br><sub>Worktrees</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/editor.png"><img src="docs/screenshots/editor.png" alt="Code editor with a file tree, open tabs and syntax highlighting"></a><br><sub>Editor</sub></td>
-    <td width="50%"><a href="docs/screenshots/blame_in_editor.png"><img src="docs/screenshots/blame_in_editor.png" alt="Blame in the built-in editor, with a commit card over the blamed line"></a><br><sub>Blame in the editor</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/command_palette.png"><img src="docs/screenshots/command_palette.png" alt="Command Palette"></a><br><sub>Command Palette</sub></td>
-    <td width="50%"><a href="docs/screenshots/keyboard_shortcuts.png"><img src="docs/screenshots/keyboard_shortcuts.png" alt="Searchable keyboard shortcut list"></a><br><sub>Keyboard shortcuts</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/commit_context_menu.png"><img src="docs/screenshots/commit_context_menu.png" alt="Commit context menu: custom patch, copy, rewrite history, reset, bisect, cherry-pick and compare"></a><br><sub>Commit menu</sub></td>
-    <td width="50%"><a href="docs/screenshots/file_context_menu.png"><img src="docs/screenshots/file_context_menu.png" alt="Commit file context menu: open in the editor, blame in a tab or in the editor, find file histories"></a><br><sub>File menu</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><a href="docs/screenshots/github_light_theme.png"><img src="docs/screenshots/github_light_theme.png" alt="GitHub light theme"></a><br><sub>Light theme</sub></td>
-    <td width="50%"><a href="docs/screenshots/high_contrast_dark_theme.png"><img src="docs/screenshots/high_contrast_dark_theme.png" alt="High-contrast dark theme"></a><br><sub>High-contrast dark theme</sub></td>
-  </tr>
-</table>
-
-<p align="center"><sub>Screenshots show the Linux kernel repository, plus a temporary worktree of it for the Worktrees view.</sub></p>
 
 ## Keyboard first
 
