@@ -388,7 +388,12 @@ func (a *app) pickerErrorView() {
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(abortIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Danger))
-			ui.Text(tr("Could not open repository")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+			ui.Text(tr("Could not open repository")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger)).Style(s.Grow(1))
+			// A folder that is gone can be dropped from the history, with
+			// whatever is kept for it.
+			ui.Show(liveBool(func() bool { return a.errMissingPath != "" && a.recentHas(a.errMissingPath) }), func() {
+				iconButton("Remove from recent", "Remove from recent", trashIcon, nil, a.forgetMissingRepository)
+			})
 		})
 		ui.Text(live(func() string { return a.errMessage })).Style(s.TextColor(s.Palette.TextMuted))
 	})

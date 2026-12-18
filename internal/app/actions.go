@@ -41,6 +41,7 @@ func (a *app) beginOpenWithPolicy(policy openPolicy) {
 }
 
 func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
+	a.errMissingPath = ""
 	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
 	path := strings.TrimSpace(a.path)
 	if path == "" {
@@ -71,6 +72,18 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 				confirmLabel: "OK",
 				warning:      true,
 			})
+			return
+		}
+	}
+
+	// A folder that is gone fails the same way after the workspace has been
+	// shown for a moment, which reads as a flash. Say so at once instead.
+	if _, remote := canonicalRemoteReference(path); !remote {
+		if err := localFolderMissing(path); err != nil {
+			a.openingPreview = nil
+			a.state = stateError
+			a.errMessage = safeError(fmt.Errorf("open repository: %w", err))
+			a.errMissingPath = path
 			return
 		}
 	}
@@ -565,6 +578,10 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 	}
 	a.state = stateError
 	a.errMessage = safeError(err)
+	a.errMissingPath = ""
+	if errors.Is(err, os.ErrNotExist) {
+		a.errMissingPath = path
+	}
 }
 
 // installOpenedRepository establishes the state shared by legacy and core

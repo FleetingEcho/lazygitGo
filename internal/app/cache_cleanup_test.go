@@ -595,3 +595,113 @@ func TestCacheHashHexRejectsForeignNames(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingRepositoryErrorOffersToForgetItWithItsCaches(t *testing.T) {
+	syncCacheCleanup(t)
+	parent := t.TempDir()
+	a := newApp(nil)
+	a.pathCache = filepath.Join(parent, "cache")
+	a.pathUserData = filepath.Join(parent, "data")
+	gone := cacheTestRepository(t, parent, "gone")
+	kept := cacheTestRepository(t, parent, "kept")
+	a.recentRepositories = []recentRepository{{Path: gone}, {Path: kept}}
+	goneIndex, goneRecovery := writeCacheForRepository(t, a, gone)
+	keptIndex, keptRecovery := writeCacheForRepository(t, a, kept)
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	a.setOpenError(gone, a.generation, fmt.Errorf("open repository: %w", &os.PathError{Op: "stat", Path: gone, Err: os.ErrNotExist}))
+	if a.state != stateError || a.errMissingPath != gone || !a.recentHas(gone) {
+		t.Fatalf("a gone folder should offer removal: state=%v path=%q", a.state, a.errMissingPath)
+	}
+
+	a.forgetMissingRepository()
+
+	if len(a.recentRepositories) != 1 || a.recentRepositories[0].Path != kept {
+		t.Fatalf("wrong history after removal: %+v", a.recentRepositories)
+	}
+	if a.state != stateEmpty || a.errMessage != "" || a.errMissingPath != "" {
+		t.Fatalf("the error should be dismissed: state=%v message=%q", a.state, a.errMessage)
+	}
+	assertCachePaths(t, goneIndex, goneRecovery, false)
+	assertCachePaths(t, keptIndex, keptRecovery, true)
+
+	// Any other failure leaves no button behind.
+	a.setOpenError(kept, a.generation, fmt.Errorf("permission denied"))
+	if a.errMissingPath != "" {
+		t.Fatalf("a non-missing failure kept a path: %q", a.errMissingPath)
+	}
+}
+
+func TestOpeningAGoneFolderFailsWithoutShowingTheWorkspace(t *testing.T) {
+	realStat(t)
+	a := newApp(nil)
+	gone := filepath.Join(t.TempDir(), "gone")
+	a.recentRepositories = []recentRepository{{Path: gone}}
+	a.path = gone
+	generation := a.generation
+
+	a.beginOpenWithPolicy(openAllowPlainEditor)
+
+	if a.state != stateError || a.openingPreview != nil || a.generation != generation {
+		t.Fatalf("a gone folder should fail at once: state=%v preview=%v generation %d->%d", a.state, a.openingPreview, generation, a.generation)
+	}
+	if a.errMissingPath != gone || !strings.Contains(a.errMessage, "no such file") {
+		t.Fatalf("error = %q, missing = %q", a.errMessage, a.errMissingPath)
+	}
+}
+
+// realStat lets a test see the disk, which the rest of the suite does not.
+func realStat(t *testing.T) {
+	t.Helper()
+	previous := localFolderMissing
+	localFolderMissing = statFolderMissing
+	t.Cleanup(func() { localFolderMissing = previous })
+}
+
+func TestHomeMarksOnlyCardsWhoseFolderIsGone(t *testing.T) {
+	realStat(t)
+	parent := t.TempDir()
+	here := filepath.Join(parent, "here")
+	gone := filepath.Join(parent, "gone")
+	if err := os.MkdirAll(here, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(nil)
+	a.recentRepositories = []recentRepository{{Path: here}, {Path: gone}, {Path: "ssh://host/work/repo"}}
+	done := make(chan struct{}, 3)
+	a.updateChanged = func(fn func() bool) { fn(); done <- struct{}{} }
+
+	a.scanRecentFolders()
+	for range 2 { // the remote card is never checked
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the folder check never finished")
+		}
+	}
+
+	if a.recentFolderGone(here) || !a.recentFolderGone(gone) || a.recentFolderGone("ssh://host/work/repo") {
+		t.Fatalf("marks = %v", a.recentGone)
+	}
+}
+
+func TestAnUnreadableFolderIsNotMarkedGone(t *testing.T) {
+	realStat(t)
+	parent := t.TempDir()
+	locked := filepath.Join(parent, "locked")
+	if err := os.MkdirAll(filepath.Join(locked, "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	if os.Geteuid() == 0 {
+		t.Skip("root can read it")
+	}
+	if err := localFolderMissing(filepath.Join(locked, "inner")); err != nil {
+		t.Fatalf("a permission error is not a missing folder: %v", err)
+	}
+}
