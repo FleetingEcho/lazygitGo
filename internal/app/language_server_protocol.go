@@ -48,6 +48,10 @@ type languageServerLaunch struct {
 	// section it asks for ("gopls", "Lua", "python.analysis").
 	Settings map[string]any
 	Notify   func(method string, params json.RawMessage)
+	// InitializeTimeout bounds the initialize request. Zero is eight seconds,
+	// which suits servers that start at once; the Java and Kotlin servers
+	// start a JVM and load a project model first and are given longer.
+	InitializeTimeout time.Duration
 }
 
 var connectLanguageServer = connectStdioLanguageServer
@@ -142,6 +146,7 @@ type stdioLanguageServer struct {
 	semanticTokenTypes      []string
 	onNotify                func(method string, params json.RawMessage)
 	settings                map[string]any
+	fileOperations          languageServerFileOperations
 }
 
 func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConnection, error) {
@@ -179,6 +184,10 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		onNotify: launch.Notify,
 		settings: launch.Settings,
 	}
+	initializeTimeout := launch.InitializeTimeout
+	if initializeTimeout <= 0 {
+		initializeTimeout = 8 * time.Second
+	}
 	go server.writeLoop()
 	go server.readLoop()
 
@@ -191,6 +200,9 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				"workspaceFolders": true,
 				"configuration":    true,
 				"inlayHint":        map[string]any{"refreshSupport": launch.Notify != nil},
+				// A file renamed in the Explorer asks the server which
+				// references to update first (workspace/willRenameFiles).
+				"fileOperations": map[string]any{"willRename": true, "didRename": true},
 			},
 			"window": map[string]any{"workDoneProgress": true},
 			"experimental": map[string]any{
@@ -225,7 +237,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 	if launch.InitializationOptions != nil {
 		params["initializationOptions"] = launch.InitializationOptions
 	}
-	initialized, err := server.request("initialize", params, 8*time.Second)
+	initialized, err := server.request("initialize", params, initializeTimeout)
 	if err != nil {
 		server.Close()
 		return nil, fmt.Errorf("initialize language server: %w", err)
@@ -234,6 +246,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 	server.documentRangeFormatting = languageServerRangeFormattingSupported(initialized)
 	server.languageFeatures = languageServerSupportedFeatures(initialized)
 	server.semanticTokenTypes = languageServerSemanticTokenLegend(initialized)
+	server.fileOperations = languageServerFileOperationsFrom(initialized)
 	server.notify("initialized", map[string]any{})
 	return server, nil
 }
