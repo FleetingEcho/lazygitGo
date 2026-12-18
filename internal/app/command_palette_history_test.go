@@ -176,8 +176,35 @@ func TestPaletteHistoryIsKeptPerRepository(t *testing.T) {
 	for _, entry := range s.visibleHistory() {
 		got = append(got, entry.Text)
 	}
-	if len(got) != 2 || got[0] != "old" && got[1] != "old" || got[0] == "elsewhere" || got[1] == "elsewhere" {
-		t.Fatalf("history of this repository = %v", got)
+	// An entry that names no repository was made with none open; it is not
+	// offered in every repository.
+	if len(got) != 1 || got[0] != "here" {
+		t.Fatalf("history of this repository = %v, want only [here]", got)
+	}
+}
+
+// The suggestions, the ! recall list and the ranking by use follow the active
+// repository too, not just the Recent list.
+func TestPaletteSuggestionsAreKeptPerRepository(t *testing.T) {
+	s, _, a := readyPaletteShell(t)
+	here := paletteHistoryWorkspace(a)
+	s.palette.history.Entries = []paletteHistoryEntry{
+		{ID: 1, Kind: paletteHistoryCommand, Text: "Here", Command: "git/here", Workspace: here},
+		{ID: 2, Kind: paletteHistoryCommand, Text: "There", Command: "git/there", Workspace: "/some/other/repo"},
+		{ID: 3, Kind: paletteHistoryCommand, Text: "There", Command: "git/there", Workspace: "/some/other/repo"},
+		{ID: 4, Kind: paletteHistoryShell, Text: "make here", Workspace: here},
+		{ID: 5, Kind: paletteHistoryShell, Text: "make there", Workspace: "/some/other/repo"},
+		{ID: 6, Kind: paletteHistoryShell, Text: "make home"},
+	}
+	s.syncPaletteHistoryRecents()
+	if len(s.palette.recent) != 1 || s.palette.recent[0] != "git/here" {
+		t.Fatalf("recent commands = %v, want only git/here", s.palette.recent)
+	}
+	if s.palette.uses["git/there"] != 0 || s.palette.uses["git/here"] != 1 {
+		t.Fatalf("command uses = %v", s.palette.uses)
+	}
+	if len(s.palette.shellHistory) != 1 || s.palette.shellHistory[0] != "make here" {
+		t.Fatalf("shell history = %v, want only make here", s.palette.shellHistory)
 	}
 }
 
