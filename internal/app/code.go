@@ -581,7 +581,7 @@ func (a *app) requestCodeFiles() {
 	a.code.filesLoading = true
 	a.code.filesError = ""
 	remote := a.location.IsRemote()
-	plain := a.editorOnlyWorkspace() && !remote
+	plain := a.editorOnlyWorkspace()
 	var remoteClient remoteWorkspaceClient
 	var remoteErr error
 	if remote {
@@ -596,20 +596,23 @@ func (a *app) requestCodeFiles() {
 		var plainSkipped int
 		filesTruncated := false
 		var err error
-		if remote {
+		if remoteErr != nil {
 			err = remoteErr
-			if err == nil {
-				paths, err = listRemoteCodeFiles(ctx, remoteClient, root)
-				if err == nil {
-					extraDirectories = listRemoteCodeEmptyDirectories(ctx, remoteClient, root)
-				}
-			}
 		} else if plain {
 			var found plainFileList
-			found, err = listPlainCodeFiles(root)
+			if remote {
+				found, err = listPlainRemoteFiles(ctx, remoteClient, root, plainFileLimit)
+			} else {
+				found, err = listPlainCodeFiles(root)
+			}
 			paths, extraDirectories = found.Paths, found.ExtraDirectories
 			plainSkipped = found.Skipped
 			filesTruncated = found.Truncated
+		} else if remote {
+			paths, err = listRemoteCodeFiles(ctx, remoteClient, root)
+			if err == nil {
+				extraDirectories = listRemoteCodeEmptyDirectories(ctx, remoteClient, root)
+			}
 		} else {
 			paths, err = list(root)
 			if err == nil {
@@ -630,6 +633,9 @@ func (a *app) requestCodeFiles() {
 			if err != nil {
 				a.code.filesError = safeError(err)
 				return a.workspaceTab == sectionCode
+			}
+			if remote && plain {
+				a.code.extraDirectories = nil
 			}
 			a.code.replaceFiles(paths)
 			a.code.ignoredFiles = ignoredFiles

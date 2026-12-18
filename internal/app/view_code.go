@@ -273,6 +273,26 @@ func (a *app) codeRowStyle(indent float32) s.Attr {
 	}))
 }
 
+// Keep the context target visible when focus and hover move into the menu.
+// Mark it on menu creation, which also covers keyboard and Control-click.
+func codeTreeMenu(row ui.Element, build func(*ui.Menu)) {
+	window := ui.Current()
+	active := false
+	row.PopoverMenu(func(m *ui.Menu) {
+		active = true
+		build(m)
+	})
+	row.Style(s.Dynamic(func() s.Attr {
+		if !window.PopoverMenuOpen() {
+			active = false
+		}
+		if active {
+			return themed(func(t *ui.Theme) s.Attr { return s.Background(t.Accent.Mix(t.AccentText, 0.14)) })
+		}
+		return s.Attr{}
+	}))
+}
+
 func (a *app) codeFileTree(filtered bool) {
 	services := currentServices()
 	a.code.list.Selected = &a.code.selectedRow
@@ -306,8 +326,8 @@ func (a *app) codeFileTree(filtered bool) {
 				dragging := false
 				guides.decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).DragSlop(codeExplorerDragSlop).
 					OnDragging(safeEvent(func(on bool) { dragging = on; directory.Repaint() }))
-				directory.ObserveInput(a.rightClickChooses(choose)).PopoverMenu(menu)
-				directory.Children(func() { a.remoteTransferExplorerHover(directory, item) })
+				directory.ObserveInput(a.rightClickChooses(choose))
+				codeTreeMenu(directory, menu)
 				a.codeMoveDrop(directory, func() string { return item.path })
 				a.codeTransferDrop(directory, func() string { return item.path })
 				return
@@ -326,7 +346,8 @@ func (a *app) codeFileTree(filtered bool) {
 				if event.Kind == ui.InputPointerDown && event.Clicks == 2 {
 					pin()
 				}
-			}).PopoverMenu(menu)
+			})
+			codeTreeMenu(button, menu)
 			button.OnClick(handler(func() {
 				choose()
 				a.openCodeFile(item.path, 0)
@@ -359,7 +380,6 @@ func (a *app) codeFileTree(filtered bool) {
 						return s.TextColor(entry.tint)
 					}))
 				}
-				a.remoteTransferExplorerHover(button, item)
 			})
 		})
 	// Under the root row the tree sits one step in, so it reads as the root's
@@ -427,7 +447,7 @@ func (a *app) codeRepositoryRootRow() {
 		ui.Text(live(label)).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 	})
 	root.OnClick(handler(func() { a.code.rootCollapsed = !a.code.rootCollapsed }))
-	root.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+	codeTreeMenu(root, func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
 	folder := func() string { return a.code.searchFolder }
 	a.codeMoveDrop(root, folder)
 	a.codeTransferDrop(root, folder)

@@ -336,20 +336,6 @@ func (a *app) remoteTransferRootMenu(menu *ui.Menu) {
 	}))
 }
 
-func (a *app) remoteTransferExplorerHover(parent ui.Element, item fileTreeRow) {
-	if !a.remoteTransfersAvailable() {
-		return
-	}
-	hovered := ui.NewSignal(false)
-	parent.OnHover(safeEvent(hovered.Set))
-	ui.Show(hovered.Get, func() {
-		label := tr("Download") + " " + item.path
-		button := compactIconButton(navButtonBase()).Label(label).Tooltip(label).
-			OnClick(handler(func() { a.beginRemoteDownload(item.path, item.isDirectory()) }))
-		button.Children(func() { ui.Icon(downloadIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
-	})
-}
-
 func (a *app) beginRemoteUpload(localSources []string, remoteDirectory string) {
 	if len(localSources) == 0 {
 		return

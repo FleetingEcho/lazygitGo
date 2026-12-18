@@ -39,9 +39,6 @@ func (a *app) welcomeView(topInset float32) {
 		case stateCloning:
 			return 1
 		case stateLoading:
-			if a.openingPreview != nil {
-				return 3
-			}
 			return 2
 		}
 		return 0
@@ -51,8 +48,6 @@ func (a *app) welcomeView(topInset float32) {
 			a.cloneProgressView()
 		case 2:
 			a.loadingView()
-		case 3:
-			a.openingWorkspaceView(a.openingPreview)
 		default:
 			a.pickerPage(topInset)
 		}
@@ -754,6 +749,7 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 
 // recentRowIdentity is a row's name, path and branch.
 func (a *app) recentRowIdentity(repo recentRepository) {
+	_, remote := canonicalRemoteReference(repo.Path)
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(0, 0, 0, 4)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
 			title := ui.Text(repo.displayName()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true))
@@ -780,11 +776,16 @@ func (a *app) recentRowIdentity(repo recentRepository) {
 				identity = tr("Worktree") + " · " + identity
 			}
 		}
-		if repo.EditorOnly {
+		if repo.EditorOnly && !remote {
 			a.noGitBadge()
-		}
-		if !repo.EditorOnly && identity != "" {
+		} else if remote || identity != "" {
 			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+				if remote {
+					badgePill(remotesIcon, tr("Remote"), repo.Path, s.Palette.Success)
+				}
+				if repo.EditorOnly || identity == "" {
+					return
+				}
 				a.branchBadge(identity, repo.Worktree)
 				if ownerPath := strings.TrimSpace(repo.RepositoryPath); repo.Worktree && ownerPath != "" {
 					ui.Text(tr("Main worktree")+" · "+repoName(ownerPath)).

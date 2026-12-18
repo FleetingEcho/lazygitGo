@@ -280,3 +280,24 @@ func shownMenu(tt *ui.Tester) []string {
 	}
 	return items
 }
+
+func TestRecentRowRemoteBadge(t *testing.T) {
+	a := newApp(nil)
+	for _, repo := range []recentRepository{
+		{Path: "ssh://tttt/home", Branch: "master"},
+		{Path: "ssh://tttt/home", EditorOnly: true},
+		{Path: "ssh://tttt/home"},
+		{Path: "/work/home", Branch: "master"},
+		{Path: "/work/home", EditorOnly: true},
+	} {
+		for _, width := range []int{220, 500} {
+			tester := ui.NewTester(func() { a.recentRowIdentity(repo) }, float32(width), 80)
+			tester.Frame()
+			remote := repo.Path == "ssh://tttt/home"
+			if tester.HasText(tr("Remote")) != remote || tester.HasText(tr("Local")) != (repo.EditorOnly && !remote) || tester.HasText("master") != (repo.Branch != "") {
+				t.Errorf("%+v at width %d: %v", repo, width, tester.Texts())
+			}
+			tester.Close()
+		}
+	}
+}
