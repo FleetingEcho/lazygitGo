@@ -104,3 +104,48 @@ func TestLocalStatusFlagsCollapsedUntrackedDirectories(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalStatusListsEveryUntrackedFileWithoutTheFullWalk(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "--initial-branch=main")
+	write := func(name string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("contents"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("tracked/keep")
+	runGit(t, dir, "add", "tracked/keep")
+	runGit(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-m", "base")
+	session, err := (Opener{}).Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := func() map[string]bool {
+		t.Helper()
+		status, _, err := session.(*gitSession).readStatus(context.Background(), git_commands.GetStatusFileOptions{}, true)
+		if err != nil || status.partialUntracked {
+			t.Fatalf("status=%#v, err=%v", status, err)
+		}
+		found := map[string]bool{}
+		for _, file := range status.files {
+			found[file.Path] = true
+		}
+		return found
+	}
+	write("tracked/new")
+	if found := paths(); len(found) != 1 || !found["tracked/new"] {
+		t.Fatalf("untracked file in a tracked directory: %v", found)
+	}
+	write("fresh/a")
+	write("fresh/deep/b")
+	found := paths()
+	if len(found) != 3 || !found["tracked/new"] || !found["fresh/a"] || !found["fresh/deep/b"] {
+		t.Fatalf("untracked directory was not expanded: %v", found)
+	}
+}
