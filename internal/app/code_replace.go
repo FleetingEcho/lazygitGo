@@ -38,6 +38,9 @@ type codeSearchReplaceOutcome struct {
 // destructive confirmation. In particular, disk contents must never win over
 // an unsaved editor buffer during a bulk replacement.
 func (a *app) requestCodeSearchReplaceAll() {
+	if a.code.scope >= scopeAdded {
+		return
+	}
 	if a.code.searchReplaceRunning || a.code.fileOperationBusy || a.code.filesLoading ||
 		a.code.searchRunning || a.code.searchSubmitted == "" ||
 		a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery) || a.snapshot.Root == "" {
@@ -66,9 +69,10 @@ func (a *app) requestCodeSearchReplaceAll() {
 func (a *app) codeSearchReplaceDirtyPaths(options workspaceSearchOptions) ([]string, bool) {
 	paths := a.dirtyCodePaths()
 	slices.Sort(paths)
+	allowed := a.editorReplaceTargets()
 	var blocked []string
 	for _, name := range paths {
-		if !isScratchCodePath(name) && options.pathIncluded(name) {
+		if (allowed == nil || allowed[name]) && !isScratchCodePath(name) && options.pathIncluded(name) {
 			blocked = append(blocked, name)
 		}
 	}
@@ -108,12 +112,25 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	generation := a.generation
 	replacement := a.code.searchReplaceQuery
 	preserveCase := a.code.searchPreserveCase
-	paths := append([]string(nil), a.code.files...)
+	scope := a.code.scope
+	if scope >= scopeAdded {
+		return
+	}
+	allowed := a.editorReplaceTargets()
+	var paths []string
+	if allowed == nil {
+		paths = append(paths, a.code.files...)
+	} else {
+		for name := range allowed {
+			paths = append(paths, name)
+		}
+		slices.Sort(paths)
+	}
 	openByPath := make(map[string]codeSearchReplaceOpenDocument)
 	pending := make(map[string]*codeDocument)
 	readOnly := make(map[string]bool)
 	for name, document := range a.code.documents {
-		if document == nil || !options.pathIncluded(name) {
+		if allowed != nil && !allowed[name] || document == nil || !options.pathIncluded(name) {
 			continue
 		}
 		if document.readOnly {
@@ -170,7 +187,7 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	}
 	go func() {
 		defer a.recoverBackground()
-		if remoteErr == nil {
+		if remoteErr == nil && scope == scopeWorkspace {
 			paths = scopedCodeSearchPaths(ctx, root, paths, options, client)
 		}
 		for _, candidate := range paths {
