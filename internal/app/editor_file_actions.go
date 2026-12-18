@@ -446,55 +446,73 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 	sequence, generation := a.code.fileOperationSeq, a.generation
 	a.code.fileFormError = ""
 	ctx := a.repositoryWork.Context()
-	go func() {
-		defer a.recoverBackground()
-		err := remoteErr
-		if remote && err == nil {
-			err = performRemoteCodeFileOperation(ctx, remoteClient, root, kind, source, destination)
-		} else if !remote {
-			err = performCodeFileOperation(root, kind, source, destination)
-		}
-		a.update(func() {
-			if sequence != a.code.fileOperationSeq || generation != a.generation || a.snapshot.Root != root {
-				return
+	run := func(participants []languageServerFileRenamer, files []languageServerRenamedFile) {
+		go func() {
+			defer a.recoverBackground()
+			err := remoteErr
+			if remote && err == nil {
+				err = performRemoteCodeFileOperation(ctx, remoteClient, root, kind, source, destination)
+			} else if !remote {
+				err = performCodeFileOperation(root, kind, source, destination)
 			}
-			if err != nil {
-				a.code.fileOperationBusy = false
-				message := safeError(err)
-				if a.code.fileForm != codeFileFormNone {
-					a.code.fileFormError = message
-				} else {
-					a.notify("error", "File operation failed", message)
+			a.update(func() {
+				if sequence != a.code.fileOperationSeq || generation != a.generation || a.snapshot.Root != root {
+					return
 				}
-				return
-			}
-			a.completeCodeFileOperation(kind, source, destination, a.code.fileOperationDirectory)
-			a.code.fileOperationBusy = false
-			a.closeCodeFileForm()
-			// A pre-operation list read may still be in flight. Invalidate it
-			// instead of refusing the fresh read or accepting stale paths later.
-			a.code.filesToken++
-			a.code.filesLoading = false
-			a.code.filesLoaded = false
-			a.code.filesOperationRefresh = true
-			// A repository read that started before this mutation is stale. Let the
-			// operation queue its replacement rather than applying the old snapshot.
-			a.snapshotSeq++
-			a.requestCodeFiles()
-			a.requestQuietRefresh()
-			title := "Created file"
-			if kind == codeFileCreateFolder {
-				title = "Created folder"
-			} else if kind == codeFileRename {
-				title = "Renamed"
-			} else if kind == codeFileMove {
-				title = "Moved"
-			} else if kind == codeFileDelete {
-				title = "Deleted"
-			}
-			a.notify("success", title, destination)
-		})
-	}()
+				if err != nil {
+					a.code.fileOperationBusy = false
+					message := safeError(err)
+					if a.code.fileForm != codeFileFormNone {
+						a.code.fileFormError = message
+					} else {
+						a.notify("error", "File operation failed", message)
+					}
+					return
+				}
+				directory := a.code.fileOperationDirectory
+				for _, participant := range participants {
+					participant.DidRenameFiles(files, directory)
+				}
+				a.completeCodeFileOperation(kind, source, destination, a.code.fileOperationDirectory)
+				a.code.fileOperationBusy = false
+				a.closeCodeFileForm()
+				// A pre-operation list read may still be in flight. Invalidate it
+				// instead of refusing the fresh read or accepting stale paths later.
+				a.code.filesToken++
+				a.code.filesLoading = false
+				a.code.filesLoaded = false
+				a.code.filesOperationRefresh = true
+				// A repository read that started before this mutation is stale. Let the
+				// operation queue its replacement rather than applying the old snapshot.
+				a.snapshotSeq++
+				a.requestCodeFiles()
+				a.requestQuietRefresh()
+				title := "Created file"
+				if kind == codeFileCreateFolder {
+					title = "Created folder"
+				} else if kind == codeFileRename {
+					title = "Renamed"
+				} else if kind == codeFileMove {
+					title = "Moved"
+				} else if kind == codeFileDelete {
+					title = "Deleted"
+				}
+				a.notify("success", title, destination)
+			})
+		}()
+	}
+	if (kind == codeFileRename || kind == codeFileMove) && !remote {
+		// Language servers get to update the references to the path first.
+		participants := a.languageServerRenameParticipants()
+		files := a.languageServerRenamedFiles(root, source, destination)
+		a.updateReferencesForRename(participants, files, a.code.fileOperationDirectory,
+			func() bool {
+				return sequence == a.code.fileOperationSeq && generation == a.generation && a.snapshot.Root == root
+			},
+			func() { run(participants, files) })
+		return
+	}
+	run(nil, nil)
 }
 
 // syncDiscardedCodeFiles applies untracked-file deletions accepted in Changes
