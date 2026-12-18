@@ -244,6 +244,9 @@ type app struct {
 	// cacheOpenRoots reports every open tab's repository root, so reclaiming
 	// caches for a forgotten card never deletes data another tab is using.
 	cacheOpenRoots func() []string
+	// forgetRepositoryRecords removes the palette history and settings entries
+	// kept for repositories that left the recent list; the shell sets it.
+	forgetRepositoryRecords func(paths []string)
 	// onCachesCleared lets the shell cancel and invalidate every tab's index
 	// when the user clears cache, before or after the affected files are removed.
 	onCachesCleared func()

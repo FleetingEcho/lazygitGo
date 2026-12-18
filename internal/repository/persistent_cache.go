@@ -38,10 +38,23 @@ func (s *gitSession) persistentCacheUsable() bool {
 	return persistentCacheDirectory() != "" && s.sshClient == nil && s.remote == nil && !s.jj.enabled()
 }
 
+// PersistentCacheKey names the folder that holds a repository's saved results,
+// from its working-tree path. The app uses it to remove them when the
+// repository is forgotten, and to find the ones no repository owns any more.
+func PersistentCacheKey(root string) string {
+	digest := sha256.Sum256([]byte(filepath.Clean(root)))
+	return hex.EncodeToString(digest[:16])
+}
+
+// persistentCacheFolder is where one repository's results are kept.
+func (s *gitSession) persistentCacheFolder() string {
+	return filepath.Join(persistentCacheDirectory(), PersistentCacheKey(s.git.RepoPaths.WorktreePath()))
+}
+
 // persistentCachePath names the file of one result of one repository.
 func (s *gitSession) persistentCachePath(name string) string {
-	digest := sha256.Sum256([]byte(filepath.Clean(s.git.RepoPaths.WorktreeGitDirPath()) + "\x00" + name))
-	return filepath.Join(persistentCacheDirectory(), "overview-"+hex.EncodeToString(digest[:16])+".json")
+	digest := sha256.Sum256([]byte(name))
+	return filepath.Join(s.persistentCacheFolder(), hex.EncodeToString(digest[:8])+".json")
 }
 
 // loadPersistentCache fills value from the saved result of name when it was
@@ -75,7 +88,7 @@ func (s *gitSession) savePersistentCache(name, key string, value any) {
 	if err != nil {
 		return
 	}
-	dir := persistentCacheDirectory()
+	dir := s.persistentCacheFolder()
 	if os.MkdirAll(dir, 0o700) != nil {
 		return
 	}

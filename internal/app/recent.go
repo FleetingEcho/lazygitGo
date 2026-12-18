@@ -813,9 +813,7 @@ func (a *app) forgetRecentWithCachePolicy(path string, editorOnly, reclaimCaches
 	a.recentRepositories = kept
 	a.historyRevision++
 	_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
-	if reclaimCaches {
-		a.cleanupEvictedRecents(before)
-	}
+	a.cleanupEvictedRecentsKeeping(before, !reclaimCaches)
 }
 
 // recentWorktree reports the identity already remembered for this card. It

@@ -440,6 +440,7 @@ func (s *shell) newTab(path string) *tab {
 		}
 		return roots
 	}
+	a.forgetRepositoryRecords = s.forgetRepositoryRecords
 	a.onCachesCleared = func() {
 		for _, t := range s.tabs {
 			if t != nil && t.app != nil {
