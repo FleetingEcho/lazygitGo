@@ -64,11 +64,11 @@ lazygitGo est un client Git de bureau : l’historique, les diffs et les conflit
 | Ouvrir un simple dossier | Ouvrez-le comme un dépôt. L’**Éditeur** vous propose d’**initialiser Git**. Le dépôt n’est créé que si vous acceptez |
 | Travailler sur un hôte Linux distant | Sur l’accueil, cliquez sur **Se connecter en SSH**, puis choisissez ou modifiez un profil |
 | Suivre plusieurs dépôts | **Vue d’ensemble** sur l’accueil |
-| Ouvrir depuis un terminal système | `lazygitGo .` ou `lazygitGo "path/to/repository"` |
+| Ouvrir depuis un terminal système | `lazygitgo .` ou `lazygitgo "path/to/repository"` |
 
 Activez **Reprendre mon espace de travail** dans **Paramètres → Comportement** pour retrouver, à la réouverture de chaque dépôt, la dernière page consultée, ses filtres, la sélection et la position de défilement.
 
-Sur macOS, si la commande `lazygitGo` manque, lancez **Installer la commande de terminal lazygitGo** depuis la palette de commandes.
+Sur macOS, si la commande `lazygitgo` manque, lancez **Installer la commande de terminal lazygitGo** depuis la palette de commandes.
 
 ### Trois entrées à retenir
 
@@ -339,6 +339,10 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 - `Cmd/Ctrl+P` ouverture rapide, `Cmd/Ctrl+S` enregistrer, `Cmd/Ctrl+W` fermer l’onglet.
 - Coloration syntaxique, serveurs de langage (**Paramètres → LSP**), blame, aperçu et édition Markdown.
 - Clic droit dans l’arbre pour créer, renommer, supprimer ; glissez pour déplacer.
+- Renommer ou déplacer un fichier dans l’arbre met à jour les imports qui le désignent, si un serveur de langage en cours d’exécution le prend en charge.
+- L’**enregistrement automatique** enregistre un fichier modifié 3 secondes après la dernière frappe. Désactivez-le ou changez le délai dans **Paramètres → Éditeur**.
+- Le `.editorconfig` du projet est respecté : indentation et largeur de tabulation pendant la saisie, fins de ligne, espaces en fin de ligne et saut de ligne final à l’enregistrement avec `Cmd/Ctrl+S`.
+- Les serveurs de langage (**Paramètres → LSP**) incluent Java (nécessite Java 25), Kotlin (nécessite Java 17), Swift (fourni avec la chaîne d’outils Swift) et Dart (fourni avec le SDK Dart).
 - **Mettre le document en forme** dans le menu ; `Cmd/Ctrl+Alt+C` copie une référence de ligne.
 
 ### Recherche dans le projet
@@ -441,7 +445,7 @@ Ce que chaque hook a fait (réussi, trouvé, demandé, bloqué) figure dans le j
 | Apparence | Thème, couleur d’accentuation, langue de l’interface, fond d’accueil |
 | Typographie | Polices, tailles, espacement, rayon |
 | Comportement | Affichage des diffs, récupération en arrière-plan, raccourcis |
-| Éditeur | Intégré ou externe |
+| Éditeur | Intégré ou externe, enregistrement automatique |
 | LSP | Serveurs de langage |
 | Espace de travail | Pages et leur ordre, boutons de la barre d’outils, position du terminal, page de démarrage |
 | Cache | Index de recherche et avatars |

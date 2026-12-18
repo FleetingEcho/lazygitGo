@@ -64,11 +64,11 @@ lazygitGo es un cliente Git de escritorio: historial, diffs y conflictos visuale
 | Abrir una carpeta normal | Ábrela como un repositorio. Se abre en el **Editor** y te ofrece **Inicializar Git**; no se crea nada a menos que aceptes |
 | Trabajar en un Linux remoto | **Conectar por SSH** en Inicio; después, elige o edita un perfil |
 | Ver varios repositorios | **Resumen** en Inicio |
-| Desde una terminal | `lazygitGo .` o `lazygitGo "path/to/repository"` |
+| Desde una terminal | `lazygitgo .` o `lazygitgo "path/to/repository"` |
 
 Activa **Retomar mi espacio de trabajo** en **Configuración → Comportamiento** para volver a la última página de cada repositorio con los mismos filtros, la selección y la posición de desplazamiento.
 
-En macOS, si falta el comando `lazygitGo`, ejecuta **Instalar el comando de terminal lazygitGo** desde la Paleta de comandos.
+En macOS, si falta el comando `lazygitgo`, ejecuta **Instalar el comando de terminal lazygitGo** desde la Paleta de comandos.
 
 ### Tres entradas que conviene recordar
 
@@ -339,6 +339,10 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 - `Cmd/Ctrl+P` apertura rápida, `Cmd/Ctrl+S` guardar, `Cmd/Ctrl+W` cerrar la pestaña.
 - Resaltado de sintaxis, servidores de lenguaje (**Configuración → LSP**), blame, vista previa y edición de Markdown.
 - Clic derecho en el árbol para crear, renombrar o eliminar; arrastra para mover.
+- Al renombrar o mover un archivo en el árbol se actualizan las importaciones que lo usan, si un servidor de lenguaje en ejecución lo admite.
+- El **guardado automático** guarda un archivo modificado 3 segundos después de dejar de escribir. Desactívalo o cambia el retraso en **Configuración → Editor**.
+- Se respeta el `.editorconfig` del proyecto: sangría y ancho de tabulación mientras escribes, y finales de línea, espacios finales y salto de línea final al guardar con `Cmd/Ctrl+S`.
+- Los servidores de lenguaje (**Configuración → LSP**) incluyen Java (requiere Java 25), Kotlin (requiere Java 17), Swift (viene con la cadena de herramientas de Swift) y Dart (viene con el SDK de Dart).
 - Haz clic derecho en el código para **Dar formato al documento**; `Cmd/Ctrl+Alt+C` copia una referencia de línea.
 
 ### Buscar en el proyecto
@@ -441,7 +445,7 @@ Lo que hizo cada hook (pasó, encontró, preguntó, bloqueó) aparece en el regi
 | Apariencia | Tema, color de acento, idioma de la interfaz, fondo de Inicio |
 | Tipografía | Fuentes, tamaños, espaciado y radio |
 | Comportamiento | Presentación de diffs, fetch en segundo plano, atajos |
-| Editor | Integrado o externo |
+| Editor | Integrado o externo, guardado automático |
 | LSP | Servidores de lenguaje |
 | Espacio de trabajo | Páginas y su orden, botones de la barra de herramientas, posición del terminal y página inicial |
 | Caché | Índices de búsqueda y avatares |
