@@ -47,11 +47,18 @@ func TestLineHistoryOnALargeRepository(t *testing.T) {
 	// ours reads every page of the history of the lines.
 	ours := func(file string, first, last int) (hashes []string, pages int, firstPage, total time.Duration, patchless []string) {
 		start := time.Now()
-		for skip := 0; ; {
+		var listed []LineChange
+		for {
 			t0 := time.Now()
-			changes, err := session.LineHistoryFrom(ctx, file, first, last, "", skip, false, nil)
+			var changes []LineChange
+			var err error
+			if pages == 0 {
+				changes, err = session.LineHistoryFrom(ctx, file, first, last, "", 0, false, nil)
+			} else {
+				changes, err = opened.(LineHistoryContinuation).LineHistoryAfter(ctx, listed, nil)
+			}
 			if err != nil {
-				t.Fatalf("%s:%d-%d skip %d: %v", file, first, last, skip, err)
+				t.Fatalf("%s:%d-%d skip %d: %v", file, first, last, len(listed), err)
 			}
 			if pages == 0 {
 				firstPage = time.Since(t0)
@@ -68,7 +75,7 @@ func TestLineHistoryOnALargeRepository(t *testing.T) {
 			if len(changes) < LineHistoryLimit {
 				break
 			}
-			skip += len(changes)
+			listed = append(listed, changes...)
 		}
 		return hashes, pages, firstPage, time.Since(start), patchless
 	}

@@ -555,7 +555,7 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 			query.cancel = cancel
 		}
 	}
-	publish := func(commits []repository.Commit, err error, statsOnly bool) {
+	publish := func(commits []repository.Commit, err error, statsOnly, provisional bool) {
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation {
 				return false
@@ -579,9 +579,15 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 				}
 				if statsOnly {
 					query.matches = page
+					query.loading = false
 					continue
 				}
 				a.publishCommitFilter(target, selectedHash, limit, resetScroll, page, err)
+				// Direct authors can arrive before co-authors. A second page
+				// must not cancel the merge or reuse the provisional order.
+				if provisional {
+					query.loading = true
+				}
 				// Growing a long list leaves the shorter one behind, tens of
 				// megabytes of it.
 				if held > commitPageLimit/2 {
@@ -606,17 +612,18 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 			// commits came in, or the hash's commit was joined by the rest) it
 			// is shown in full.
 			var shown []repository.Commit
+			provisional := filter.Author != "" || repository.IsCommitHashPrefix(filter.Query)
 			commits, err := progressive.SearchCommitsProgressively(ctx, filter, func(page []repository.Commit) {
 				shown = page
-				publish(page, nil, false)
+				publish(page, nil, false, provisional)
 			})
-			if shown == nil || err == nil {
-				publish(commits, err, shown != nil && sameCommitHashes(shown, commits))
+			if shown == nil || err == nil || provisional {
+				publish(commits, err, err == nil && shown != nil && sameCommitHashes(shown, commits), false)
 			}
 			return
 		}
 		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, filter)
-		publish(commits, err, false)
+		publish(commits, err, false, false)
 	}()
 }
 
@@ -635,13 +642,11 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	query.matches = commits
 	query.more = len(commits) >= limit
 	if target == sectionGraph {
-		// A new order can leave both ends of a page unchanged, which the
-		// layout cache does not tell apart, and puts a commit on another
-		// lane: lay out and pan again when its rows arrive. A refresh or a
-		// further page keeps both.
+		// A co-author result or a refresh can replace the middle of the
+		// list while keeping its length and both ends unchanged.
+		a.forgetGraphLayout()
 		if a.graphReordered {
 			a.graphReordered = false
-			a.graphLayoutCache.set = false
 			a.graphFocused = graphFocus{}
 		}
 	}
@@ -697,15 +702,17 @@ const commitPageLimit = 100000
 
 // requestMoreFilteredCommits pages target's filtered history in. The page is
 // read after the commits held, so that they are not all read, and held, twice.
-// jj's log cannot start part of the way down, and a search for words may lead
-// with the commit they name: those are asked again for a larger limit.
+// Ordinary message searches can use Git's skip too. Keep the whole search
+// for jj, a possible pinned hash or messages merged from two author logs.
 func (a *app) requestMoreFilteredCommits(target int) {
 	query := a.commitQueryFor(target)
 	if a.session == nil || query.loading || !query.more {
 		return
 	}
 	held := len(query.matches)
-	if held == 0 || a.jjMode() || query.applied.Query != "" || query.applied.Limit > 0 {
+	filter := query.applied
+	if a.jjMode() || filter.Limit > 0 || repository.IsCommitHashPrefix(filter.Query) ||
+		(filter.Query != "" && filter.Author != "") {
 		held = 0
 	}
 	// Growing by a fixed 50 would walk the history again and again as the user
@@ -1163,7 +1170,11 @@ func (a *app) filterBranchChoices(typed string, filtering bool) []string {
 			if branch.Name == "HEAD" {
 				continue
 			}
-			if !add(remote.Name + "/" + branch.Name) {
+			name := remote.Name + "/" + branch.Name
+			if slices.Contains(names, name) {
+				name = "refs/remotes/" + name
+			}
+			if !add(name) {
 				return names
 			}
 		}

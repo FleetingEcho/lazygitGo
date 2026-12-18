@@ -1083,11 +1083,11 @@ func currentKeyboardGroup(a *app) string {
 func keyboardState(ctx commandContext, command keyboardCommand) commandState {
 	state := repositoryState(ctx)
 	group := currentKeyboardGroup(ctx.App)
-	if command.group != "Everywhere" && command.group != group {
-		state.Visible = false
-		return state
-	}
-	if group == "Remote branches" && command.group == "Remotes" {
+	// The Branches page holds the local branches and, under them, the remote
+	// branches and their remotes, so all three groups belong to it.
+	branchesPage := group == "Branches" &&
+		(command.group == "Remotes" || command.group == "Remote branches")
+	if command.group != "Everywhere" && command.group != group && !branchesPage {
 		state.Visible = false
 		return state
 	}

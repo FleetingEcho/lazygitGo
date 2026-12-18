@@ -94,6 +94,14 @@ func (s *shell) activate(i int) {
 	// of its own once the switch is made.
 	if prev := s.activeApp(); prev != nil {
 		prev.flushEdits()
+		if prev != s.tabs[i].app {
+			// Only the visible tab draws the graph. Keep both commit lists,
+			// their selections and scroll offsets, and rebuild these derived
+			// data on demand. commitKeysFor can retain an entire old list.
+			prev.forgetGraphLayout()
+			prev.commitKeys, prev.commitKeysFor = nil, nil
+			prev.lineHistoryCache, prev.lineHistoryOrder = nil, nil
+		}
 	}
 	s.pullSettings()
 	s.active = i

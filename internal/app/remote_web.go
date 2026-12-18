@@ -257,10 +257,7 @@ func (a *app) webRemote() (repository.Remote, bool) {
 }
 
 func (a *app) selectedRemoteForWeb() (repository.Remote, bool) {
-	if a.selectedRemote < 0 || a.selectedRemote >= len(a.snapshot.Remotes) {
-		return repository.Remote{}, false
-	}
-	return a.snapshot.Remotes[a.selectedRemote], true
+	return a.selectedRemoteForAction()
 }
 
 func (a *app) openSelectedRemoteWebURL() {

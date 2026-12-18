@@ -307,8 +307,7 @@ func (s *gitSession) historyChangeRevisions(ctx context.Context, query HistoryCh
 		if ref == "" || strings.HasPrefix(ref, "-") || strings.HasPrefix(ref, ".") {
 			return "", fmt.Errorf("invalid revision %q", ref)
 		}
-		output, err := s.historyChangeGit(ctx, "", "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
-		return strings.TrimSpace(output), err
+		return s.resolveHistoryRef(ctx, ref)
 	}
 	end, err := resolve(to)
 	if err != nil {
@@ -325,6 +324,22 @@ func (s *gitSession) historyChangeRevisions(ctx context.Context, query HistoryCh
 		return "", err
 	}
 	return end + "\n^" + start + "\n", nil
+}
+
+// A typed remote such as origin/main means the remote-tracking branch,
+// even if a local tag or branch has the same short name. Explicit refs
+// stay explicit. Return the object ID to keep a search on one revision.
+func (s *gitSession) resolveHistoryRef(ctx context.Context, ref string) (string, error) {
+	resolve := func(name string) (string, error) {
+		out, err := s.historyChangeGit(ctx, "", "rev-parse", "--verify", "--end-of-options", name+"^{commit}")
+		return strings.TrimSpace(out), err
+	}
+	if !strings.HasPrefix(ref, "refs/") && strings.Contains(ref, "/") {
+		if tip, err := resolve("refs/remotes/" + ref); err == nil {
+			return tip, nil
+		}
+	}
+	return resolve(ref)
 }
 
 func (s *gitSession) historyChangeGit(ctx context.Context, stdin string, args ...string) (string, error) {

@@ -209,13 +209,6 @@ func newApp(opener repositoryOpener) *app {
 		}
 		return a.commitRowKey(commits, row)
 	}
-	a.commitList.Label = func(row int) string {
-		commits := a.visibleCommits()
-		if row < 0 || row >= len(commits) {
-			return ""
-		}
-		return commits[row].Subject
-	}
 	a.branchList.Selected = &a.selectedBranchRow
 	a.branchList.Key = func(row int) any {
 		if folder, ok := a.branchFolderAt(row); ok {
@@ -260,7 +253,6 @@ func newApp(opener repositoryOpener) *app {
 		}
 	}
 	a.branchCommitList.Key = func(row int) any { return a.commitRowKey(a.branchCommits, row) }
-	a.branchCommitList.Label = func(row int) string { return a.branchCommits[row].Subject }
 	a.branchCommitFileList.Selected = &a.selectedBranchCommitFileRow
 	a.branchCommitFileList.Key = func(row int) any { return fileTreeKey(a.branchCommitFileRows, row) }
 	a.branchCommitFileList.Label = func(row int) string { return fileTreeLabel(a.branchCommitFileRows, row) }

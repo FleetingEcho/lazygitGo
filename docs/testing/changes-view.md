@@ -217,6 +217,9 @@ Safety Journal's final setting.
   conflicts and rebase; basic jj flow.
 - Not clicked in the UI: mailbox patch, batch stage, batch ignore. Section 5 was
   largely untested.
-- Known issues, not fixed: a single-file stash also takes other staged changes;
-  conflict hunk buttons overlap "Hunk 1/1"; the plural "1 commits"; `z` does
-  nothing in jj.
+- Known issues, not fixed: ~~a single-file stash also takes other staged
+  changes~~ (fixed; verified in code 2026-12-17 — selected-file stash now
+  pushes on an index copy without the other staged files); conflict hunk
+  buttons overlap "Hunk 1/1"; ~~the plural "1 commits"~~ (fixed in v1.45.0);
+  ~~`z` does nothing in jj~~ (fixed 2026-12-17: `z`/`Z` offer jj's own
+  undo/redo of the latest operation; needs a running-app round to confirm).

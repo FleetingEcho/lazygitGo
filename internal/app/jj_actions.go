@@ -156,24 +156,34 @@ func (a *app) jjBookmarkMenu(m *ui.Menu, branch repository.Branch) {
 
 func shortJJHead(view repository.Snapshot) string { return view.HeadHash[:min(12, len(view.HeadHash))] }
 
+// jjUndoRedo offers jj's own undo or redo of the latest operation, as the
+// operation log's buttons and the z/Z shortcuts both do. It reports whether
+// there was an operation to offer.
+func (a *app) jjUndoRedo(redo bool) bool {
+	if a.actionBusy || len(a.snapshot.Reflog) == 0 {
+		return false
+	}
+	op := a.snapshot.Reflog[0]
+	if !a.snapshot.CurrentJJOperation(op.OperationID()) {
+		return false
+	}
+	label, kind := "Undo", repository.JJUndo
+	if redo {
+		label, kind = "Redo", repository.JJRedo
+	}
+	a.offerJJAction(label, op.JJWorkspace()+" · "+op.ShortHash+"\n"+op.Subject, repository.JJAction{Kind: kind})
+	return true
+}
+
 func (a *app) jjUndoButtons() {
 	ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-		add := func(label string, kind repository.JJActionKind) {
+		add := func(label string, redo bool) {
 			navButton(tr(label)).Disabled(liveBool(func() bool {
 				return a.actionBusy || len(a.snapshot.Reflog) == 0 || !a.snapshot.CurrentJJOperation(a.snapshot.Reflog[0].OperationID())
-			})).OnClick(handler(func() {
-				if len(a.snapshot.Reflog) == 0 {
-					return
-				}
-				op := a.snapshot.Reflog[0]
-				if !a.snapshot.CurrentJJOperation(op.OperationID()) {
-					return
-				}
-				a.offerJJAction(label, op.JJWorkspace()+" · "+op.ShortHash+"\n"+op.Subject, repository.JJAction{Kind: kind})
-			}))
+			})).OnClick(handler(func() { a.jjUndoRedo(redo) }))
 		}
-		add("Undo", repository.JJUndo)
-		add("Redo", repository.JJRedo)
+		add("Undo", false)
+		add("Redo", true)
 	})
 }
 

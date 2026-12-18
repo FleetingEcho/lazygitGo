@@ -457,6 +457,9 @@ func TestLineHistorySearchReadsEveryCommit(t *testing.T) {
 	if rows := h.app.lineHistoryVisible(); len(rows) != 1 || rows[0] != 215 {
 		t.Fatalf("found %v", rows)
 	}
+	if s := &h.app.lineHistory; s.selected != 215 || s.diffHash != "c215" {
+		t.Fatalf("the only search match is c215 but the detail shows %d %q", s.selected, s.diffHash)
+	}
 	if !calls.has("page:100") || !calls.has("page:200") || calls.has("page:230") {
 		t.Fatalf("read %q", calls.all())
 	}

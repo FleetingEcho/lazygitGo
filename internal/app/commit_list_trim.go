@@ -49,9 +49,6 @@ func (a *app) leaveCommitList(target, tab int) {
 			query.more = true
 			shortened = true
 		}
-		if shortened && section == sectionGraph {
-			a.forgetGraphLayout()
-		}
 		cut = cut || shortened
 	}
 	// History and the Graph share the repository's own list.
@@ -69,6 +66,8 @@ func (a *app) leaveCommitList(target, tab int) {
 	if !cut {
 		return
 	}
+	a.commitKeys, a.commitKeysFor = nil, nil
+	a.forgetGraphLayout()
 	a.forgetCutCommits(target)
 	releaseMemory()
 }

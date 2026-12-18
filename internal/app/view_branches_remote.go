@@ -631,7 +631,7 @@ func (a *app) remoteBranchGroup(folded bool) {
 func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiServices) {
 	branch := remoteLocalBranch(entry.remote, entry.branch)
 	m.Item(tr("Open in graph")).OnClick(handler(func() {
-		a.openBranchInGraph(entry.ref())
+		a.openBranchInGraph("refs/remotes/" + entry.ref())
 	}))
 	if !a.canMutateGitWorkspace() {
 		if a.jjMode() {
@@ -650,7 +650,10 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 		return
 	}
 	m.Separator()
-	m.Item(tr("Checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Checkout as local branch")).Disabled(a.actionBusy).OnClick(handler(func() {
+		a.openRemoteBranchCheckout(entry.remote, entry.branch)
+	}))
+	m.Item(tr("Checkout detached")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
 	}))
 	m.Item(tr("Fetch and check out")).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -675,6 +678,13 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 	m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.beginFetchRemote(entry.remote)
 	}))
+	if len(entry.remote.URLs) > 0 {
+		if _, ok := forkRemoteURL(entry.remote.URLs[0], "owner"); ok {
+			m.Item(tr("Add fork remote")).Disabled(a.actionBusy).OnClick(handler(func() {
+				a.forkRemoteBase, a.forkRemoteOwner, a.showForkRemote = entry.remote.URLs[0], "", true
+			}))
+		}
+	}
 	m.Separator()
 	m.Item(tr("Copy branch name")).OnClick(handler(func() {
 		a.notifyCopied(services, "branch name", entry.ref())
@@ -731,7 +741,7 @@ func (a *app) remoteBranchPage(entry remoteBranchEntry) {
 				iconButton("Rebase onto this", "Rebase onto this", rebaseIcon, busy, func() { a.confirmRebaseOntoBranch(branch) })
 				iconButton("Merge into current", "Merge into current", mergeIcon, busy, func() { a.confirmMergeBranch(branch) })
 				primaryIconButton("Checkout", "Check this branch out as a local branch", branchIcon, busy, func() {
-					a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
+					a.openRemoteBranchCheckout(entry.remote, entry.branch)
 				})
 			})
 		}, func() repository.Branch { return commits })

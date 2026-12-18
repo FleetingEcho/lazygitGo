@@ -166,7 +166,9 @@ func keyboardCommands() []keyboardCommand {
 		{"Remotes", "o", "Open the remote in a browser", 0, ui.KeyO, (*app).openSelectedRemoteWebURL},
 		{"Remotes", "c", "Copy the remote's web URL", 0, ui.KeyC, (*app).copySelectedRemoteWebURL},
 		{"Remotes", "Shift+O", "Edit the remote's web URL", ui.Shift, ui.KeyO, (*app).editSelectedRemoteWebURL},
-		{"Remotes", "d", "Remove remote", 0, ui.KeyD, (*app).confirmRemoveSelectedRemote},
+		// Shift+D, not d: on the Branches page these keys sit alongside the
+		// Remote branches keys, where d deletes the chosen branch.
+		{"Remotes", "Shift+D", "Remove remote", ui.Shift, ui.KeyD, (*app).confirmRemoveSelectedRemote},
 		{"Remote branches", "Space", "Check out the chosen remote branch", 0, ui.KeySpace, (*app).checkoutSelectedRemoteBranch},
 		{"Remote branches", "Shift+Space", "Checkout detached", ui.Shift, ui.KeySpace, (*app).confirmCheckoutSelectedRemoteBranch},
 		{"Remote branches", "u", "Set upstream", 0, ui.KeyU, (*app).setSelectedRemoteBranchUpstream},
@@ -293,7 +295,12 @@ func (a *app) registerGitCommands(bind keyBinder) {
 	group := a.keyboardActionGroup()
 	changesDiff := a.workspaceTab == sectionChanges && group == "Diff review" && a.focusedKeyboardPane() == "diff" && a.diffState != nil
 	inScope := func(command keyboardCommand) bool {
-		return command.group == group || (changesDiff && command.opensChangesCommitForm())
+		// The Branches page lists remote branches, not remotes, so the Remotes
+		// keys ride along with the Remote branches keys and act on the chosen
+		// branch's remote. Without this they would never be registered.
+		return command.group == group ||
+			(group == "Remote branches" && command.group == "Remotes") ||
+			(changesDiff && command.opensChangesCommitForm())
 	}
 	a.keyServices = currentServices()
 	// The blame view is a read-only report on one file. While it is open the

@@ -113,6 +113,9 @@ func (a *app) selectableCommitList(state *listState, items func() []repository.C
 	ui.DynamicOn(live(a.commitSelecting), func(batch bool) {
 		list := a.keyboardList(state, items, commitRowKey,
 			func(item repository.Commit, r ui.ListRow) { row(item, r) })
+		// The list already has the commit. Looking up its index by key for
+		// every accessible row would scan the history on each scroll.
+		list.RowLabel(func(commit repository.Commit) string { return commit.Subject })
 		list.Style(s.Grow(1), s.MinHeight(0))
 		if batch {
 			list.Style(s.Gap(4))

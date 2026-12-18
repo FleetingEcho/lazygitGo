@@ -131,7 +131,13 @@ func moreCommandSpecs() []commandSpec {
 					return "Choose a branch first"
 				}
 				return ""
-			}, func(a *app) { a.openBranchInGraph(a.chosenBranchRef()) }),
+			}, func(a *app) {
+				if a.selectedRemoteRef != "" {
+					a.openBranchInGraph("refs/remotes/" + a.selectedRemoteRef)
+					return
+				}
+				a.openBranchInGraph(a.chosenBranchRef())
+			}),
 
 		// Commit lists.
 		pageCommandSpec("history/filter-commits", commandGroupHistory, "Filter commits",
