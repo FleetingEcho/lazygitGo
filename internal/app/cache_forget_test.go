@@ -5,24 +5,18 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-func writeForgetFixture(t *testing.T, root, path string) (overview, workspace string) {
+func writeForgetFixture(t *testing.T, root, path string) string {
 	t.Helper()
-	cache, data := filepath.Join(root, "cache"), filepath.Join(root, "data")
-	overview = filepath.Join(cache, overviewCacheDirName, overviewCacheKeysFor(path)[0])
-	workspace = filepath.Join(data, workspaceDataDirName, workspaceDataKeysFor(path)[0])
-	for _, dir := range []string{overview, workspace} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "x.json"), []byte("{}"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	dir := filepath.Join(root, "data", workspaceDataDirName, workspaceDataKeysFor(path)[0])
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	return overview, workspace
+	if err := os.WriteFile(filepath.Join(dir, "x.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func exists(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -36,8 +30,8 @@ func TestForgettingARepositoryRemovesItsSavedData(t *testing.T) {
 	s.pathCache, s.pathUserData = a.pathCache, a.pathUserData
 	a.forgetRepositoryRecords = s.forgetRepositoryRecords
 	gone, kept := filepath.Join(root, "gone"), filepath.Join(root, "kept")
-	goneOverview, goneWorkspace := writeForgetFixture(t, root, gone)
-	keptOverview, keptWorkspace := writeForgetFixture(t, root, kept)
+	goneWorkspace := writeForgetFixture(t, root, gone)
+	keptWorkspace := writeForgetFixture(t, root, kept)
 	a.recentRepositories = []recentRepository{{Path: gone}, {Path: kept}}
 
 	for _, st := range []*appSettings{&s.settings, &a.settings} {
@@ -56,10 +50,10 @@ func TestForgettingARepositoryRemovesItsSavedData(t *testing.T) {
 
 	a.forgetRecent(gone, false)
 
-	if exists(goneOverview) || exists(goneWorkspace) {
-		t.Fatal("the saved Overview reads or workspace state of the forgotten repository remain")
+	if exists(goneWorkspace) {
+		t.Fatal("the workspace state of the forgotten repository remain")
 	}
-	if !exists(keptOverview) || !exists(keptWorkspace) {
+	if !exists(keptWorkspace) {
 		t.Fatal("another repository's saved data was removed")
 	}
 	if got := s.palette.history.Entries; len(got) != 1 || got[0].Text != "kept" {
@@ -84,7 +78,7 @@ func TestForgettingACardKeepsDataOfARepositoryStillOpen(t *testing.T) {
 	a.pathCache, a.pathUserData = filepath.Join(root, "cache"), filepath.Join(root, "data")
 	a.forgetRepositoryRecords = s.forgetRepositoryRecords
 	open := a.snapshot.Root
-	overview, workspace := writeForgetFixture(t, root, open)
+	workspace := writeForgetFixture(t, root, open)
 	a.recentRepositories = []recentRepository{{Path: open}}
 	a.settings.PinnedBranches = map[string][]string{open: {"main"}}
 	s.palette.history.loaded = true
@@ -92,7 +86,7 @@ func TestForgettingACardKeepsDataOfARepositoryStillOpen(t *testing.T) {
 
 	a.forgetRecent(open, false)
 
-	if !exists(overview) || !exists(workspace) || len(a.settings.PinnedBranches) != 1 || len(s.palette.history.Entries) != 1 {
+	if !exists(workspace) || len(a.settings.PinnedBranches) != 1 || len(s.palette.history.Entries) != 1 {
 		t.Fatal("the repository is still open in a tab, but its saved data was removed")
 	}
 }
@@ -109,10 +103,10 @@ func TestForgettingFromTheCachePageKeepsEditorRecovery(t *testing.T) {
 	if err := os.WriteFile(recovery, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	overview, workspace := writeForgetFixture(t, root, path)
+	workspace := writeForgetFixture(t, root, path)
 	ownership := repositoryCacheOwnership{cacheDir: filepath.Join(root, "cache"), dataDir: filepath.Join(root, "data"), recents: []recentRepository{}, keepRecovery: true}
 	cleanupForgottenRepositories(ownership, []string{path})
-	if exists(overview) || exists(workspace) {
+	if exists(workspace) {
 		t.Fatal("saved data remains")
 	}
 	if !exists(recovery) {
@@ -124,33 +118,23 @@ func TestForgettingFromTheCachePageKeepsEditorRecovery(t *testing.T) {
 func TestStartupRemovesOrphanedRepositoryFolders(t *testing.T) {
 	root := t.TempDir()
 	owned, orphan := filepath.Join(root, "owned"), filepath.Join(root, "orphan")
-	ownedOverview, ownedWorkspace := writeForgetFixture(t, root, owned)
-	orphanOverview, orphanWorkspace := writeForgetFixture(t, root, orphan)
-	recentOverview, recentWorkspace := writeForgetFixture(t, root, filepath.Join(root, "recent"))
+	ownedWorkspace := writeForgetFixture(t, root, owned)
+	orphanWorkspace := writeForgetFixture(t, root, orphan)
+	recentWorkspace := writeForgetFixture(t, root, filepath.Join(root, "recent"))
 	old := time.Now().Add(-2 * codeSearchOrphanAge)
-	for _, dir := range []string{ownedOverview, ownedWorkspace, orphanOverview, orphanWorkspace} {
+	for _, dir := range []string{ownedWorkspace, orphanWorkspace} {
 		_ = os.Chtimes(dir, old, old)
 	}
 	ownership := repositoryCacheOwnership{cacheDir: filepath.Join(root, "cache"), dataDir: filepath.Join(root, "data"),
 		recents: []recentRepository{{Path: owned}}}
 	gcRepositoryFolders(ownership, time.Now())
-	if exists(orphanOverview) || exists(orphanWorkspace) {
+	if exists(orphanWorkspace) {
 		t.Fatal("old orphaned folders remain")
 	}
-	if !exists(ownedOverview) || !exists(ownedWorkspace) {
+	if !exists(ownedWorkspace) {
 		t.Fatal("a listed repository's folders were removed")
 	}
-	if !exists(recentOverview) || !exists(recentWorkspace) {
+	if !exists(recentWorkspace) {
 		t.Fatal("a recently used orphan was removed before its time")
-	}
-}
-
-func TestOverviewCacheFolderFollowsTheWorktreePath(t *testing.T) {
-	root := "/work/project"
-	if repository.PersistentCacheKey(root) != repository.PersistentCacheKey(root+"/") {
-		t.Fatal("a trailing slash changes the folder")
-	}
-	if len(overviewCacheKeysFor(root)) == 0 || overviewCacheKeysFor(root)[0] != repository.PersistentCacheKey(root) {
-		t.Fatalf("keys %v do not include the key of the path itself", overviewCacheKeysFor(root))
 	}
 }
