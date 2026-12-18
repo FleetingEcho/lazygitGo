@@ -105,7 +105,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.cancelOpen = cancel
 	a.generation++
 	generation := a.generation
-	a.openingPreview = nil
+	a.openingPreview = &openingWorkspace{root: path}
 	a.state = stateLoading
 	a.errMessage = ""
 	resumeDir := ""
@@ -192,12 +192,19 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 	if prefetch, ok := session.(repository.CommitPrefetchSession); ok {
 		prefetch.PrefetchCommits(ctx)
 	}
-	if preview, ok := session.(interface {
-		OpeningPreview() (string, func(context.Context) []repository.Commit)
-	}); ok {
-		root, page := preview.OpeningPreview()
-		if root != "" {
-			a.showOpeningWorkspace(ctx, generation, root, page)
+	var resume workspaceResume
+	var resumeRoot string
+	if identified, ok := session.(workspaceSession); ok && resumeDir != "" {
+		resumeRoot = identified.Workspace().Root
+		resume = loadWorkspacePosition(resumeDir, session, repository.Snapshot{Root: resumeRoot}, path)
+		if resume.active {
+			section := resume.Section
+			a.update(func() {
+				if generation == a.generation && a.openingPreview != nil {
+					a.openingPreview.restore = section
+					a.syncNavSelection()
+				}
+			})
 		}
 	}
 	opening, canDeferFileStats := session.(repository.OpeningFileStatsSession)
@@ -209,7 +216,9 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		return progressive.CoreSnapshot(ctx)
 	})
 	coreTime := time.Since(coreStart)
-	resume := loadWorkspacePosition(resumeDir, session, core, path)
+	if resumeRoot == "" || resumeRoot != core.Root {
+		resume = loadWorkspacePosition(resumeDir, session, core, path)
+	}
 	branchFromCore := core.Head == "" && core.HeadHash != "" && core.Branch != ""
 	coreReady := make(chan uint64, 1)
 	a.update(func() {
@@ -218,8 +227,6 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			coreReady <- 0
 			return
 		}
-		preview := a.openingPreview
-		a.openingPreview = nil
 		if coreErr != nil {
 			closeRepositorySession(session)
 			a.setOpenError(path, generation, coreErr)
@@ -228,10 +235,6 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.performance.statusRead = coreTime
 		a.resume = resume
-		if preview != nil && preview.choice != 0 {
-			a.startSectionOnce = preview.choice
-			a.overviewCommitTarget = repository.Commit{}
-		}
 		a.installOpenedRepository(session, core)
 		if canDeferFileStats && core.FileStatsDeferred {
 			a.loadOpeningFileStats(a.repositoryWork.Context(), opening, core.Files, generation)
@@ -527,6 +530,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 	if generation != a.generation {
 		return
 	}
+	a.openingPreview = nil
 	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
 	a.startSectionOnce = 0
 	a.overviewCommitTarget = repository.Commit{}
@@ -567,6 +571,11 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.stopRepositoryWatch()
 	a.repositoryWatchRetryAt = time.Time{}
 	a.repositoryWork.Replace()
+	if preview := a.openingPreview; preview != nil && preview.choice != 0 && session != nil {
+		a.startSectionOnce = preview.choice
+		a.overviewCommitTarget = repository.Commit{}
+	}
+	a.openingPreview = nil
 	a.state = stateReady
 	a.session = session
 	a.historyTopological = false

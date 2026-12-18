@@ -1,12 +1,12 @@
 package app
 
 import (
-	"context"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestProgressiveOpenShowsCommitPagesBeforeDetailsFinish(t *testing.T) {
@@ -96,12 +96,6 @@ func TestProgressiveOpenShowsHistoryLoadingInsteadOfEmpty(t *testing.T) {
 
 type previewCoreSession struct{ blockedCoreCloseSession }
 
-func (s *previewCoreSession) OpeningPreview() (string, func(context.Context) []repository.Commit) {
-	return s.snapshot.Root, func(context.Context) []repository.Commit {
-		return []repository.Commit{{ShortHash: "abc123", Subject: "preview subject"}}
-	}
-}
-
 func TestProgressiveOpenWorkspaceBeforeStatus(t *testing.T) {
 	for _, cancel := range []bool{false, true} {
 		session := &previewCoreSession{blockedCoreCloseSession{
@@ -119,9 +113,31 @@ func TestProgressiveOpenWorkspaceBeforeStatus(t *testing.T) {
 		a.beginOpen()
 		a.changed()
 		<-session.started
-		h.waitFor(t, "preview", func() bool { return a.openingPreview != nil && len(a.openingPreview.commits) > 0 })
-		if a.session != nil || a.state != stateLoading || !h.tester.HasText("abc123   preview subject") {
+		h.refresh()
+		if a.session != nil || a.state != stateLoading || a.openingPreview == nil || h.tester.HasText("Recent commits") || h.tester.HasText("Reading branches, changes and history…") {
 			t.Fatalf("unexpected preview %v", h.texts())
+		}
+		a.settingsLoaded = true
+		a.settings.StartSection = "changes"
+		if a.openingSection(a.openingPreview) != sectionChanges {
+			t.Fatal("ignored start section")
+		}
+		a.openingPreview.restore = "branches"
+		if a.openingSection(a.openingPreview) != sectionBranches {
+			t.Fatal("ignored restored section")
+		}
+		for section := range workspaceSectionIDs {
+			a.openingPreview.choice = section + 1
+			h.refresh()
+			if a.openingSection(a.openingPreview) != section {
+				t.Fatal(section)
+			}
+		}
+		a.openingPreview.choice = 0
+		h.refresh()
+		before, ok := h.tester.Find("Changes")
+		if !ok {
+			t.Fatal("missing workspace sidebar")
 		}
 		label := "Changes"
 		if cancel {
@@ -138,6 +154,10 @@ func TestProgressiveOpenWorkspaceBeforeStatus(t *testing.T) {
 			}
 		} else {
 			h.waitFor(t, "workspace", func() bool { return a.state == stateReady && !a.repositoryDetailsLoading })
+			after, ok := h.tester.Find("Changes")
+			if !ok || before.X != after.X || before.Y != after.Y || before.W != after.W {
+				t.Errorf("sidebar moved: %+v -> %+v", before, after)
+			}
 			if a.workspaceTab != sectionChanges || a.openingPreview != nil {
 				t.Fatalf("lost choice %d", a.workspaceTab)
 			}

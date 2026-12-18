@@ -332,3 +332,74 @@ func createRemoteCodeFile(ctx context.Context, client remoteWorkspaceClient, roo
 	}
 	return nil
 }
+
+// listPlainRemoteFiles walks shallow folders first, using only the captured
+// SSH connection. Preserve unreadable and empty folders in the explorer.
+func listPlainRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root string, limit int) (plainFileList, error) {
+	var found plainFileList
+	dirs := []string{""}
+	for i := 0; i < len(dirs); i++ {
+		if err := ctx.Err(); err != nil {
+			return plainFileList{}, err
+		}
+		dir := dirs[i]
+		remote := path.Join(root, dir)
+		var entries []os.FileInfo
+		var err error
+		if reader, ok := client.(interface {
+			ReadDirContext(context.Context, string) ([]os.FileInfo, error)
+		}); ok {
+			entries, err = reader.ReadDirContext(ctx, remote)
+		} else {
+			entries, err = client.ReadDir(remote)
+		}
+		if ctx.Err() != nil {
+			return plainFileList{}, ctx.Err()
+		}
+		if err != nil {
+			if dir == "" {
+				return plainFileList{}, err
+			}
+			found.Skipped++
+			found.ExtraDirectories = append(found.ExtraDirectories, dir)
+			continue
+		}
+		empty := true
+		for _, entry := range entries {
+			base := entry.Name()
+			if base == "." || base == ".." || strings.Contains(base, "/") || strings.EqualFold(base, ".git") || strings.EqualFold(base, ".jj") || entry.Mode()&os.ModeSymlink != 0 {
+				continue
+			}
+			name := path.Join(dir, base)
+			if !validCodeManagedPath(name) {
+				continue
+			}
+			if entry.IsDir() {
+				if len(dirs) > 4*limit {
+					found.Truncated = true
+					continue
+				}
+				dirs = append(dirs, name)
+			} else if entry.Mode().IsRegular() {
+				if len(found.Paths) >= limit {
+					found.Truncated = true
+					continue
+				}
+				found.Paths = append(found.Paths, name)
+			} else {
+				continue
+			}
+			empty = false
+		}
+		if empty && dir != "" {
+			found.ExtraDirectories = append(found.ExtraDirectories, dir)
+		}
+		if found.Truncated {
+			found.ExtraDirectories = append(found.ExtraDirectories, dirs[i+1:]...)
+			break
+		}
+	}
+	sort.Strings(found.Paths)
+	sort.Strings(found.ExtraDirectories)
+	return found, nil
+}

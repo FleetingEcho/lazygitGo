@@ -29,6 +29,7 @@ func TestOverviewOpenTimings(t *testing.T) {
 	start := time.Now()
 	a.beginOpen()
 	a.changed()
+	h.refresh()
 	defer func() {
 		a.repositoryWork.Cancel()
 		a.stopRepositoryWatch()

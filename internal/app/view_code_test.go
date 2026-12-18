@@ -2158,3 +2158,30 @@ func testCodeMarkdownDroppedFiles(t *testing.T, settings *mdeditor.ImageSettings
 		}
 	}
 }
+
+func TestCodeExplorerContextMenuHighlightsRow(t *testing.T) {
+	stubCodeWorkspace(t, map[string]string{"alpha.txt": "a", "src/beta.txt": "b"})
+	h := menuTestApp(t)
+	openCodePageForTest(t, h, 2)
+	for _, label := range []string{"Open alpha.txt", "Collapse directory src"} {
+		if _, ok := h.tester.Find(label); !ok && label == "Collapse directory src" {
+			label = "Expand directory src"
+		}
+		row, ok := h.tester.Find(label)
+		if !ok {
+			t.Fatalf("missing %s: %v", label, h.texts())
+		}
+		pixel := func() color.RGBA { h.refresh(); return h.tester.Image().RGBAAt(int(row.X+4), int(row.Y+row.H/2)) }
+		before := pixel()
+		if err := h.tester.RightClick(label); err != nil {
+			t.Fatal(err)
+		}
+		h.tester.MoveTo(ui.Point{X: row.X + row.W + 20, Y: row.Y + row.H})
+		during := pixel()
+		h.tester.Key(0, ui.KeyEscape)
+		after := pixel()
+		if during == before || during == after {
+			t.Errorf("%s background before=%v during=%v after=%v", label, before, during, after)
+		}
+	}
+}

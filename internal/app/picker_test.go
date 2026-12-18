@@ -181,7 +181,7 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 			t.Fatalf("the picker still shows %q while opening: %v", gone, tt.Texts())
 		}
 	}
-	if a.state != stateLoading || !tt.HasText("Opening repository") {
+	if _, found := tt.Find("Opening repository"); a.state != stateLoading || !found || tt.HasText("Reading branches, changes and history…") {
 		t.Fatalf("the loading page is missing: state=%v texts=%v", a.state, tt.Texts())
 	}
 

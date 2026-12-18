@@ -138,6 +138,8 @@ func (a *app) frame(topInset float32) {
 // pageKind is which of the pages an app shows.
 func (a *app) pageKind() int {
 	switch {
+	case a.state == stateLoading && a.openingPreview != nil:
+		return 3
 	case a.state == stateReady:
 		return 1
 	case a.overview != nil:
@@ -197,7 +199,7 @@ func (a *app) bodyView(topInset float32) {
 	root.Children(func() {
 		ui.DynamicOn(func() int { trackUI(); return a.pageKind() }, func(kind int) {
 			switch kind {
-			case 1:
+			case 1, 3:
 				a.appView(overlayTopInset)
 			case 2:
 				a.overviewView()
@@ -451,12 +453,22 @@ func (a *app) appView(overlayTopInset s.Attr) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).
 			Hidden(liveBool(func() bool { return a.diffFullscreen && !a.diffZen || a.branchFullscreen })).
 			Children(func() {
+				if preview := a.openingPreview; a.state == stateLoading && preview != nil {
+					a.openingHeader(preview)
+					a.workspaceView()
+					islandCard(ui.Row().Style(s.Align(s.Center), s.Padding(4, 12))).Children(func() {
+						ui.Text(preview.root).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+					})
+					return
+				}
 				a.headerView()
 				a.mainArea()
 				a.statusBar()
 			})
 	})
-	a.fileHistoryDrawer(overlayTopInset)
+	if a.state == stateReady {
+		a.fileHistoryDrawer(overlayTopInset)
+	}
 }
 
 // mainArea docks the terminal on any workspace edge. Maximizing temporarily
@@ -516,7 +528,11 @@ func (a *app) dockedTerminal(dock string) {
 // set by the divider between them.
 func (a *app) workspaceView() {
 	content := func() {
-		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(a.contentView)
+		body := a.contentView
+		if preview := a.openingPreview; a.state == stateLoading && preview != nil {
+			body = func() { a.openingWorkspaceView(preview) }
+		}
+		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(body)
 	}
 	ui.DynamicOn(func() bool { trackUI(); return a.editorOnlyWorkspace() }, func(editorOnly bool) {
 		// A plain folder has one section, so a sidebar listing it only costs
@@ -897,6 +913,9 @@ func (a *app) navRow(row int) (int, bool) {
 // so a change to the visible sections does not leave it on another one.
 func (a *app) syncNavSelection() {
 	tab := a.workspaceTab
+	if p := a.openingPreview; a.state == stateLoading && p != nil {
+		tab = a.openingSection(p)
+	}
 	if tab == sectionHistory {
 		tab = sectionGraph
 	}
@@ -966,12 +985,16 @@ func (a *app) navView() {
 						return s.TextColor(s.Palette.TextMuted)
 					}))
 					ui.Text(live(func() string { return tr(a.sectionLabel(section)) })).Style(s.Grow(1), s.SingleLine(true))
-					ui.Show(liveBool(func() bool { return a.sectionCountShown(section) && a.sectionCount(section) > 0 }), func() {
+					ui.Show(liveBool(func() bool {
+						return a.state == stateReady && a.sectionCountShown(section) && a.sectionCount(section) > 0
+					}), func() {
 						ui.Badge(live(func() string { return strconv.Itoa(a.sectionCount(section)) }))
 					})
 				})
 			}).Style(s.Grow(1), s.MinHeight(0))
-		a.userBannerView()
+		if a.state == stateReady {
+			a.userBannerView()
+		}
 	})
 }
 
@@ -980,6 +1003,11 @@ func (a *app) navView() {
 func (a *app) openNavSection(section int) {
 	if section == sectionGraph && a.settings.CommitsAsHistory {
 		section = sectionHistory
+	}
+	if p := a.openingPreview; a.state == stateLoading && p != nil {
+		p.choice = section + 1
+		a.syncNavSelection()
+		return
 	}
 	a.setWorkspaceTab(section)
 }
