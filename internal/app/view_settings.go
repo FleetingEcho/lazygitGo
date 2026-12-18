@@ -498,7 +498,7 @@ func (a *app) cacheSettings() {
 		trackUI()
 		return !a.cacheUsage.loaded && !a.cacheUsage.loading && !a.cacheCleanupBusy
 	}, func(_, _ bool) { a.ensureCacheUsage() })
-	totalDescription := "Disk space used by everything the application can recreate: search indexes, avatars, author lists and Overview statistics. Clear cache removes exactly these."
+	totalDescription := "Disk space used by everything the application can recreate: search indexes, avatars and author lists. Clear cache removes exactly these."
 	busy := func() bool { return a.cacheCleanupBusy }
 	settingsSection(func() {
 		settingsGroup(trashIcon, "Cache", "Everything the application keeps on disk, where it is, and what can be cleared", func() {
@@ -508,7 +508,7 @@ func (a *app) cacheSettings() {
 			iconButton("Refresh cache size", "Remeasure every folder listed below", refreshIcon,
 				func() bool { return a.cacheUsage.loading || a.cacheCleanupBusy }, a.refreshCacheUsage)
 		}, func() {
-			iconButton("Clear cache", "Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.",
+			iconButton("Clear cache", "Delete ALL search indexes, avatars and author lists across every project. They are recreated when needed. Your work, settings and safety copies are kept.",
 				trashIcon, busy, a.openCacheCleaner)
 		})
 		ui.DynamicOn(live(func() int {

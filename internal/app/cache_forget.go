@@ -13,16 +13,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// Besides the search index and the editor recovery of cache_cleanup.go, three
-// more kinds of files are kept per repository, and are removed with it:
-//   - the Overview's saved whole-history reads, cache/overview/<32 hex>/;
-//   - the workspace state (saved filters, resume position),
-//     data/workspaces/<64 hex>/;
-//   - the palette history entries, and the settings entries keyed by the
-//     repository (pinned branches, web addresses of remotes, hosting account
-//     choices, saved request searches, Zoekt and jj choices).
-const overviewCacheDirName = "overview"
-
 // repositoryPathVariants are the spellings of path a stored key may use: as
 // given, cleaned, absolute and with symlinks resolved. A repository deleted from
 // disk can no longer be resolved, so the others are kept too.
@@ -49,17 +39,6 @@ func repositoryPathVariants(path string) []string {
 		}
 	}
 	return variants
-}
-
-// overviewCacheKeysFor are the folder names the Overview used for path.
-func overviewCacheKeysFor(path string) []string {
-	var keys []string
-	for _, variant := range repositoryPathVariants(path) {
-		if key := repository.PersistentCacheKey(variant); !slices.Contains(keys, key) {
-			keys = append(keys, key)
-		}
-	}
-	return keys
 }
 
 // workspaceDataKeysFor are the folder names of the workspace state for path,
@@ -92,68 +71,38 @@ func (o repositoryCacheOwnership) keepKeys(keys func(string) []string) map[strin
 	return keep
 }
 
-// cleanupForgottenRepositoryFolders removes the Overview results and the
-// workspace state of the removed repositories that nothing owns any more.
+const workspaceDataDirName = "workspaces"
+
 func cleanupForgottenRepositoryFolders(o repositoryCacheOwnership, removed []string) {
-	type kind struct {
-		root string
-		keys func(string) []string
-	}
-	kinds := []kind{
-		{filepath.Join(o.cacheDir, overviewCacheDirName), overviewCacheKeysFor},
-		{filepath.Join(o.dataDir, workspaceDataDirName), workspaceDataKeysFor},
-	}
-	if o.cacheDir == "" {
-		kinds[0].root = ""
-	}
 	if o.dataDir == "" {
-		kinds[1].root = ""
+		return
 	}
-	for _, k := range kinds {
-		if k.root == "" {
-			continue
-		}
-		keep := o.keepKeys(k.keys)
-		for _, path := range removed {
-			for _, key := range k.keys(path) {
-				if !keep[key] {
-					_ = os.RemoveAll(filepath.Join(k.root, key))
-				}
+	keep := o.keepKeys(workspaceDataKeysFor)
+	for _, path := range removed {
+		for _, key := range workspaceDataKeysFor(path) {
+			if !keep[key] {
+				_ = os.RemoveAll(filepath.Join(o.dataDir, workspaceDataDirName, key))
 			}
 		}
 	}
 }
 
-const workspaceDataDirName = "workspaces"
-
-// gcRepositoryFolders removes the folders of repositories that no card or tab
-// owns, once they have sat unused for as long as an orphaned search index.
 func gcRepositoryFolders(o repositoryCacheOwnership, now time.Time) {
-	type kind struct {
-		root   string
-		length int
-		keys   func(string) []string
+	if o.dataDir == "" {
+		return
 	}
-	var kinds []kind
-	if o.cacheDir != "" {
-		kinds = append(kinds, kind{filepath.Join(o.cacheDir, overviewCacheDirName), 16, overviewCacheKeysFor})
+	root := filepath.Join(o.dataDir, workspaceDataDirName)
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
 	}
-	if o.dataDir != "" {
-		kinds = append(kinds, kind{filepath.Join(o.dataDir, workspaceDataDirName), 32, workspaceDataKeysFor})
-	}
-	for _, k := range kinds {
-		entries, err := os.ReadDir(k.root)
-		if err != nil {
+	keep := o.keepKeys(workspaceDataKeysFor)
+	for _, entry := range entries {
+		if !entry.IsDir() || !cacheHashHex(entry.Name(), 32) || keep[entry.Name()] {
 			continue
 		}
-		keep := o.keepKeys(k.keys)
-		for _, entry := range entries {
-			if !entry.IsDir() || !cacheHashHex(entry.Name(), k.length) || keep[entry.Name()] {
-				continue
-			}
-			if info, err := entry.Info(); err == nil && now.Sub(info.ModTime()) >= codeSearchOrphanAge {
-				_ = os.RemoveAll(filepath.Join(k.root, entry.Name()))
-			}
+		if info, err := entry.Info(); err == nil && now.Sub(info.ModTime()) >= codeSearchOrphanAge {
+			_ = os.RemoveAll(filepath.Join(root, entry.Name()))
 		}
 	}
 }

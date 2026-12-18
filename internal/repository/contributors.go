@@ -97,17 +97,6 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 		args = append(args, ref)
 	}
 	args = append(args, "--")
-	// A period with both ends fixed holds the same commits until a branch moves,
-	// so its result is kept for the next start.
-	cacheName, cacheKey := "", ""
-	if since > 0 && until > 0 {
-		cacheName = fmt.Sprintf("contributors %q %d %d", branch, since, until)
-		cacheKey = s.historyCacheKey(ref)
-		var cached ContributorSummary
-		if s.loadPersistentCache(cacheName, cacheKey, &cached) {
-			return cached, nil
-		}
-	}
 	counted := newContributorCounter()
 	records, err := s.readOverviewRecords(ctx, "\n", counted.add, args...)
 	if err != nil {
@@ -115,9 +104,6 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 	}
 	summary := summarizeCounted(counted.contributors())
 	summary.Truncated = records >= ContributorCommitLimit
-	if cacheName != "" {
-		s.savePersistentCache(cacheName, cacheKey, summary)
-	}
 	return summary, nil
 }
 
@@ -211,13 +197,6 @@ func (s *gitSession) FirstCommitTime(ctx context.Context, branch string) (int64,
 		args = append(args, ref)
 	}
 	args = append(args, "--")
-	// New roots only arrive with new refs, so the answer holds until a branch moves.
-	cacheName := fmt.Sprintf("first commit %q", branch)
-	cacheKey := s.historyCacheKey(ref)
-	var cachedFirst int64
-	if s.loadPersistentCache(cacheName, cacheKey, &cachedFirst) {
-		return cachedFirst, nil
-	}
 	output, err := s.cmd.New(args).RunWithOutput()
 	if err != nil {
 		return 0, fmt.Errorf("read first commit: %w", err)
@@ -229,7 +208,6 @@ func (s *gitSession) FirstCommitTime(ctx context.Context, branch string) (int64,
 			first = at
 		}
 	}
-	s.savePersistentCache(cacheName, cacheKey, first)
 	return first, nil
 }
 

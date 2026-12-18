@@ -16,11 +16,8 @@ func commitFile(t *testing.T, dir, name, content, message string, at string) {
 	runGit(t, dir, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-m", message, "--date="+at)
 }
 
-func TestOverviewReadsAreSavedAndFollowTheRepository(t *testing.T) {
+func TestOverviewReadsFollowTheRepository(t *testing.T) {
 	ctx := context.Background()
-	cacheDir := t.TempDir()
-	SetPersistentCacheDirectory(cacheDir)
-	t.Cleanup(func() { SetPersistentCacheDirectory("") })
 	dir, full := recoveryRepository(t)
 	session := full.(*gitSession)
 
@@ -28,15 +25,12 @@ func TestOverviewReadsAreSavedAndFollowTheRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(session.persistentCachePath("languages")); err != nil {
-		t.Fatal(err)
-	}
 	if inside, _ := filepath.Glob(filepath.Join(dir, ".git", "lazygitgo", "cache", "*")); len(inside) != 0 {
 		t.Fatalf("the repository was written to: %v", inside)
 	}
 	again, err := session.LanguageStats(ctx)
 	if err != nil || again.TotalFiles != languages.TotalFiles || len(again.Languages) != len(languages.Languages) {
-		t.Fatalf("cached languages differ: %#v vs %#v (%v)", again, languages, err)
+		t.Fatalf("repeated languages differ: %#v vs %#v (%v)", again, languages, err)
 	}
 	commitFile(t, dir, "main.go", "package main\n", "add go", "2026-01-02T00:00:00Z")
 	changed, err := session.LanguageStats(ctx)
@@ -48,11 +42,11 @@ func TestOverviewReadsAreSavedAndFollowTheRepository(t *testing.T) {
 	if err != nil || first == 0 {
 		t.Fatalf("first commit = %d, %v", first, err)
 	}
-	cached, err := session.FirstCommitTime(ctx, "")
-	if err != nil || cached != first {
-		t.Fatalf("cached first commit = %d, want %d (%v)", cached, first, err)
+	repeated, err := session.FirstCommitTime(ctx, "")
+	if err != nil || repeated != first {
+		t.Fatalf("repeated first commit = %d, want %d (%v)", repeated, first, err)
 	}
-	// A cached answer must not outlive its branch: a new root commit on a new
+	// A repeated answer must not outlive its branch: a new root commit on a new
 	// branch can be the oldest.
 	runGit(t, dir, "checkout", "--orphan", "older")
 	runGit(t, dir, "rm", "-rf", "--quiet", ".")
@@ -69,7 +63,7 @@ func TestOverviewReadsAreSavedAndFollowTheRepository(t *testing.T) {
 	}
 	same, err := session.ContributorSummaryBetween(ctx, "", since, until)
 	if err != nil || same.TotalCommits != summary.TotalCommits || len(same.Contributors) != len(summary.Contributors) {
-		t.Fatalf("cached summary differs: %#v vs %#v (%v)", same, summary, err)
+		t.Fatalf("repeated summary differs: %#v vs %#v (%v)", same, summary, err)
 	}
 	commitFile(t, dir, "more.txt", "more\n", "more", "2001-06-01T00:00:00Z")
 	next, err := session.ContributorSummaryBetween(ctx, "", since, until)

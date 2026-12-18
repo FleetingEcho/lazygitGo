@@ -22,7 +22,6 @@ func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
 	writeSized(t, filepath.Join(cache, codeSearchCacheDirName, "a", "shard"), 1000)
 	writeSized(t, filepath.Join(cache, avatarCacheDirName, "x.png"), 200)
 	writeSized(t, filepath.Join(cache, authorsCacheDirName, "k.json"), 30)
-	writeSized(t, filepath.Join(cache, overviewCacheDirName, "k", "f.json"), 4)
 	writeSized(t, filepath.Join(data, editorRecoveryDirName, "r.json"), 5)
 	writeSized(t, filepath.Join(data, toolsDirName, "lsp", "bin"), 600)
 	writeSized(t, filepath.Join(data, workspaceDataDirName, "k", "filters.json"), 7)
@@ -32,7 +31,7 @@ func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
 	writeSized(t, filepath.Join(logs, "crash.log"), 3)
 
 	got := cacheRoots{cache: cache, data: data, logs: logs, repositories: []string{repo}}.measure()
-	want := map[string]int64{"zoekt": 1000, "avatars": 200, "authors": 30, "overview": 4,
+	want := map[string]int64{"zoekt": 1000, "avatars": 200, "authors": 30,
 		"recovery": 5, "tools": 600, "workspaces": 7, "settings": 100, "journals": 90, "logs": 3}
 	for id, size := range want {
 		if got[id] != size {
@@ -49,7 +48,7 @@ func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
 func TestClearCacheRemovesOnlyTheRegenerableFolders(t *testing.T) {
 	cache := t.TempDir()
 	writeSized(t, filepath.Join(cache, authorsCacheDirName, "k.json"), 30)
-	writeSized(t, filepath.Join(cache, overviewCacheDirName, "k", "f.json"), 4)
+	writeSized(t, filepath.Join(cache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.zoekt"), 4)
 	writeSized(t, filepath.Join(cache, "unrelated", "keep"), 9)
 	authors, _ := cacheEntryByID("authors")
 	recovery, _ := cacheEntryByID("recovery")
@@ -59,7 +58,7 @@ func TestClearCacheRemovesOnlyTheRegenerableFolders(t *testing.T) {
 	if freed := clearCacheFolder(cache, authors); freed != 30 {
 		t.Fatalf("freed %d, want 30", freed)
 	}
-	if _, err := os.Stat(filepath.Join(cache, overviewCacheDirName)); err != nil {
+	if _, err := os.Stat(filepath.Join(cache, codeSearchCacheDirName)); err != nil {
 		t.Fatal("clearing one store removed another")
 	}
 	if freed := clearRegenerableCaches(cache); freed != 4 {
@@ -72,7 +71,7 @@ func TestClearCacheRemovesOnlyTheRegenerableFolders(t *testing.T) {
 
 func TestCacheTotalsSeparateWhatCanBeClearedFromWhatIsKept(t *testing.T) {
 	usage := cacheUsageState{indexBytes: 10, avatarBytes: 5,
-		bytes: map[string]int64{"authors": 3, "overview": 2, "recovery": 100, "tools": 1000}}
+		bytes: map[string]int64{"authors": 5, "recovery": 100, "tools": 1000}}
 	if usage.totalBytes() != 20 {
 		t.Fatalf("total = %d, want 20", usage.totalBytes())
 	}

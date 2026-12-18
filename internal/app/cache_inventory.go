@@ -81,8 +81,6 @@ var cacheEntries = []cacheEntry{
 		description: "Commit-author images shown next to commits. Caching avoids repeated downloads from Git hosting services."},
 	{id: "authors", label: "Author lists", location: locationCache, folder: authorsCacheDirName, clear: clearFolder,
 		description: "Who has committed to each repository, kept so that opening a very large history does not read all of it again."},
-	{id: "overview", label: "Overview statistics", location: locationCache, folder: overviewCacheDirName, clear: clearFolder,
-		description: "Whole-history figures for the Overview page, such as languages and contributor totals. They are read from Git again when missing."},
 	{id: "recovery", label: "Unsaved editor recovery", location: locationData, folder: editorRecoveryDirName, clear: clearNever,
 		description: "Copies of editor documents that were not saved, so that a crash or a closed window does not lose them. Never cleared here: it is your work."},
 	{id: "tools", label: "Installed tools", location: locationData, folder: toolsDirName, clear: clearNever,

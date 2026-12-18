@@ -86,20 +86,12 @@ func (s *gitSession) LanguageStats(ctx context.Context) (LanguageStats, error) {
 	if err != nil {
 		return LanguageStats{}, nil
 	}
-	key := strings.TrimSpace(tree)
-	var cached LanguageStats
-	if s.loadPersistentCache("languages", key, &cached) {
-		return cached, nil
-	}
-	// Pin the read to the tree used for the cache key, even if HEAD moves.
 	totals := languageTotals{}
-	_, err = s.readOverviewRecords(ctx, "\x00", totals.add, "ls-tree", "-r", "-l", "-z", key)
+	_, err = s.readOverviewRecords(ctx, "\x00", totals.add, "ls-tree", "-r", "-l", "-z", strings.TrimSpace(tree))
 	if err != nil {
 		return LanguageStats{}, fmt.Errorf("read languages: %w", err)
 	}
-	stats := totals.stats()
-	s.savePersistentCache("languages", key, stats)
-	return stats, nil
+	return totals.stats(), nil
 }
 
 type languageTotals map[string]*LanguageShare
