@@ -106,6 +106,9 @@ func (s *gitSession) savePersistentCache(name, key string, value any) {
 // historyCacheKey names the commits a history read depends on: where HEAD and
 // every local and remote branch point. branch limits it to one branch.
 func (s *gitSession) historyCacheKey(branch string) string {
+	if !s.persistentCacheUsable() {
+		return ""
+	}
 	var text string
 	var err error
 	if branch == "" {

@@ -80,10 +80,11 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 	if strings.HasPrefix(branch, "-") {
 		return ContributorSummary{}, fmt.Errorf("read contributors: invalid branch %q", branch)
 	}
-	if !s.historyReadable(branch) {
+	ref := s.qualifyCommitFilterBranch(branch)
+	if !s.historyReadable(ref) {
 		return ContributorSummary{}, nil
 	}
-	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", ContributorCommitLimit), contributorFormat}
+	args := []string{"log", fmt.Sprintf("--max-count=%d", ContributorCommitLimit), contributorFormat}
 	if since > 0 {
 		args = append(args, fmt.Sprintf("--since=%d", since))
 	}
@@ -93,7 +94,7 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 	if branch == "" {
 		args = append(args, overviewHistoryScope...)
 	} else {
-		args = append(args, s.qualifyCommitFilterBranch(branch))
+		args = append(args, ref)
 	}
 	args = append(args, "--")
 	// A period with both ends fixed holds the same commits until a branch moves,
@@ -101,18 +102,19 @@ func (s *gitSession) ContributorSummaryBetween(ctx context.Context, branch strin
 	cacheName, cacheKey := "", ""
 	if since > 0 && until > 0 {
 		cacheName = fmt.Sprintf("contributors %q %d %d", branch, since, until)
-		cacheKey = s.historyCacheKey(branch)
+		cacheKey = s.historyCacheKey(ref)
 		var cached ContributorSummary
 		if s.loadPersistentCache(cacheName, cacheKey, &cached) {
 			return cached, nil
 		}
 	}
-	output, err := s.cmd.New(args).RunWithOutput()
+	counted := newContributorCounter()
+	records, err := s.readOverviewRecords(ctx, "\n", counted.add, args...)
 	if err != nil {
 		return ContributorSummary{}, fmt.Errorf("read contributors: %w", err)
 	}
-	summary := summarizeContributors(output)
-	summary.Truncated = strings.Count(output, "\n")+1 >= ContributorCommitLimit
+	summary := summarizeCounted(counted.contributors())
+	summary.Truncated = records >= ContributorCommitLimit
 	if cacheName != "" {
 		s.savePersistentCache(cacheName, cacheKey, summary)
 	}
@@ -198,19 +200,20 @@ func (s *gitSession) FirstCommitTime(ctx context.Context, branch string) (int64,
 	if strings.HasPrefix(branch, "-") {
 		return 0, fmt.Errorf("read first commit: invalid branch %q", branch)
 	}
-	if !s.historyReadable(branch) {
+	ref := s.qualifyCommitFilterBranch(branch)
+	if !s.historyReadable(ref) {
 		return 0, nil
 	}
 	args := []string{"git", "log", "--max-parents=0", "--format=%at"}
 	if branch == "" {
 		args = append(args, overviewHistoryScope...)
 	} else {
-		args = append(args, s.qualifyCommitFilterBranch(branch))
+		args = append(args, ref)
 	}
 	args = append(args, "--")
 	// New roots only arrive with new refs, so the answer holds until a branch moves.
 	cacheName := fmt.Sprintf("first commit %q", branch)
-	cacheKey := s.historyCacheKey(branch)
+	cacheKey := s.historyCacheKey(ref)
 	var cachedFirst int64
 	if s.loadPersistentCache(cacheName, cacheKey, &cachedFirst) {
 		return cachedFirst, nil

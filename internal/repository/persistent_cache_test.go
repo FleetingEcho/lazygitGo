@@ -28,8 +28,8 @@ func TestOverviewReadsAreSavedAndFollowTheRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved, _ := filepath.Glob(filepath.Join(cacheDir, "overview-*.json")); len(saved) == 0 {
-		t.Fatal("no cache was written")
+	if _, err := os.Stat(session.persistentCachePath("languages")); err != nil {
+		t.Fatal(err)
 	}
 	if inside, _ := filepath.Glob(filepath.Join(dir, ".git", "lazygitgo", "cache", "*")); len(inside) != 0 {
 		t.Fatalf("the repository was written to: %v", inside)
