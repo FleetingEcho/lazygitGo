@@ -555,7 +555,7 @@ func parseLineHistory(output string) []LineChange {
 		}
 		when, _ := strconv.ParseInt(fields[4], 10, 64)
 		changes = append(changes, LineChange{
-			Commit: Commit{Hash: fields[0], ShortHash: fields[1], AuthorName: fields[2], AuthorEmail: fields[3], UnixTimestamp: when, Subject: fields[5]},
+			Commit: Commit{Hash: fields[0], ShortHash: fields[1], AuthorName: unsetJJAuthor(fields[2]), AuthorEmail: unsetJJAuthor(fields[3]), UnixTimestamp: when, Subject: fields[5]},
 			Body:   strings.TrimSpace(fields[6]),
 			Patch:  strings.Trim(fields[7], "\n"),
 		})

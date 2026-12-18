@@ -322,3 +322,12 @@ func (c *contributorCounter) contributors() []Contributor {
 	})
 	return contributors
 }
+
+// unsetJJAuthor blanks the placeholder jj writes into Git for an author
+// nobody configured, so it never reaches the screen as a name.
+func unsetJJAuthor(s string) string {
+	if s == "JJ_EMPTY_STRING" {
+		return ""
+	}
+	return s
+}

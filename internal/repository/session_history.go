@@ -928,8 +928,8 @@ func parseCommitLine(line string) (Commit, bool) {
 	return Commit{
 		Hash:          hash,
 		ShortHash:     short,
-		AuthorName:    unique.Make(fields[2]).Value(),
-		AuthorEmail:   unique.Make(fields[3]).Value(),
+		AuthorName:    unique.Make(unsetJJAuthor(fields[2])).Value(),
+		AuthorEmail:   unique.Make(unsetJJAuthor(fields[3])).Value(),
 		UnixTimestamp: timestamp,
 		Parents:       parents,
 		Marks:         marks,

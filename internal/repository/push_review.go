@@ -258,7 +258,7 @@ func parsePushLog(output string) (commits []PushCommit, blobs, submodules map[st
 			}
 			when, _ := strconv.ParseInt(tokens[i+4], 10, 64)
 			commits = append(commits, PushCommit{Commit: Commit{Hash: hash, ShortHash: hash[:min(len(hash), 7)],
-				Parents: strings.Fields(tokens[i+1]), AuthorName: tokens[i+2], AuthorEmail: tokens[i+3],
+				Parents: strings.Fields(tokens[i+1]), AuthorName: unsetJJAuthor(tokens[i+2]), AuthorEmail: unsetJJAuthor(tokens[i+3]),
 				UnixTimestamp: when, Subject: tokens[i+5]}, CoAuthors: splitCoAuthors(tokens[i+6])})
 			i += 6
 			continue
