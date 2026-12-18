@@ -55,7 +55,7 @@ func (a *app) editorScopeSelector(files bool) {
 	})
 	// Keep the native select trigger and its keyboard and popup behavior.
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
-		recordedInput(ui.Select(choice, names)).Label(label).Style(s.TextColor(s.Transparent))
+		recordedButton(ui.Select(choice, names)).Label(label).Style(s.TextColor(s.Transparent))
 		// Reserve the arrow on the right. The label gives up space before the badge.
 		ui.Row().PassThrough(true).Style(s.Position(s.Absolute), s.Left(34), s.Right(33), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(7)).Children(func() {
 			ui.Text(choice).PassThrough(true).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))

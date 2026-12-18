@@ -185,7 +185,7 @@ func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color 
 		row.Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Start), s.Gap(8), s.Padding(7, 8),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 		row.Children(func() {
-			ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4), s.Dynamic(func() s.Attr {
+			ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(chromeRadius(4)), s.Dynamic(func() s.Attr {
 				trackUI()
 				if color == nil {
 					return s.Background(s.Palette.Accent)

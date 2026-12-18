@@ -166,5 +166,5 @@ func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 // tabCloseFace gives a tab's close button a face under the pointer, a shade of
 // the text's color so that it shows on every theme and on any tab.
 func tabCloseFace() s.Attr {
-	return s.Of(s.Radius(4), s.Hover(s.Background(s.Palette.Text.Alpha(0.14))))
+	return s.Of(s.Radius(chromeRadius(4)), s.Hover(s.Background(s.Palette.Text.Alpha(0.14))))
 }

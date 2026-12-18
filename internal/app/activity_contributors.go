@@ -656,7 +656,7 @@ func (s *shell) contributorRow(contributor repository.Contributor, top int, sele
 				ui.Text(contributor.Email).Style(smallText(1), st.SingleLine(true), st.MinWidth(0), muted)
 			}
 			// A bar against the top contributor, so the spread reads at a glance.
-			ui.Box().Style(st.Height(3), st.Width(float32(max(4, 200*contributor.Commits/top))), st.Radius(2),
+			ui.Box().Style(st.Height(3), st.Width(float32(max(4, 200*contributor.Commits/top))), st.Radius(chromeRadius(2)),
 				st.Background(st.Palette.Accent.Alpha(0.55)))
 		}
 		person.Children(func() {

@@ -114,7 +114,7 @@ func (s *shell) updaterView() {
 				}
 				return st.TextColor(t.TextMuted)
 			}))
-			ui.Box().Style(st.Position(st.Absolute), st.Right(0), st.Top(0), st.Width(7), st.Height(7), st.Radius(4),
+			ui.Box().Style(st.Position(st.Absolute), st.Right(0), st.Top(0), st.Width(7), st.Height(7), st.Radius(chromeRadius(4)),
 				st.Background(st.Palette.Danger)).Hidden(func() bool { return version() == "" })
 		})
 	})
@@ -359,7 +359,7 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 
 // tabCloseButton closes one page from its pill, without also switching to it.
 func (s *shell) tabCloseButton(t *tab, foreground st.Attr) ui.Element {
-	button := ui.ButtonBase().Style(st.Width(16), st.Height(16), st.Radius(4), st.NoShrink(true),
+	button := ui.ButtonBase().Style(st.Width(16), st.Height(16), st.Radius(chromeRadius(4)), st.NoShrink(true),
 		st.Align(st.Center), st.Justify(st.Center), st.Hover(st.Background(st.Palette.SurfacePressed)))
 	button.Label(tr("Close tab") + " " + t.title()).Tooltip(tr("Close tab")).
 		OnClick(handler(func() { s.request(func() { s.closeTab(t) }) }))

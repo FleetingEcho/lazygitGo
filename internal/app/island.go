@@ -10,7 +10,17 @@ import (
 	// designed for; the depth comes from the gap, the corner and the shadow.
 )
 
-const islandGap float32 = 4
+const islandGap float32 = 2
+
+// cardGap is the open window between two islands: islandGap while the raised
+// edges are on, whose own dark edge makes the gap look wider, and twice that
+// while they are off.
+func cardGap() float32 {
+	if currentChrome().bevel {
+		return islandGap
+	}
+	return islandGap * 2
+}
 
 // islandCard dresses a pane as an island: the card's face and outline,
 // a corner a step rounder than the controls', a soft shadow lifting it
@@ -30,7 +40,7 @@ func islandCard(pane ui.Element) ui.Element {
 			if style.square {
 				radius = 0
 			}
-			attrs := []s.Attr{s.Background(t.Background), s.Radius(radius)}
+			attrs := []s.Attr{s.Background(t.Background), s.Radius(radius), s.Margin(cardGap() / 2)}
 			var shadows []s.BoxShadow
 			if style.bevel {
 				edge, highlight, shadow := s.Hex("#404040"), s.Hex("#ffffff"), t.Border
@@ -41,7 +51,7 @@ func islandCard(pane ui.Element) ui.Element {
 				shadows = append(shadows, s.BoxShadow{Inset: true, X: 1, Y: 1, Color: highlight}, s.BoxShadow{Inset: true, X: -1, Y: -1, Color: shadow})
 			}
 			if style.shadows {
-				shadows = append(shadows, s.BoxShadow{Y: 3, Blur: 8, Color: islandShadow(t)})
+				shadows = append(shadows, s.BoxShadow{Y: 1, Blur: 3, Color: islandShadow(t)})
 			}
 			if len(shadows) > 0 {
 				attrs = append(attrs, s.Shadow(shadows[0], shadows[1:]...))
@@ -54,7 +64,7 @@ func islandCard(pane ui.Element) ui.Element {
 // where a light shadow only muddies the cards' edges.
 func islandShadow(theme *ui.Theme) s.Color {
 	if theme.Dark {
-		return s.RGBA(0, 0, 0, 0.5)
+		return s.RGBA(0, 0, 0, 0.35)
 	}
 	return s.RGBA(0, 0, 0, 0.05)
 }
@@ -131,7 +141,9 @@ func classicFrame() s.Attr {
 		// The edge is a little stronger than a panel's, so it shows on a hovered
 		// card too, and lights up under the pointer.
 		edge := t.Border.Mix(t.Text, 0.2)
-		return s.Of(s.BorderWidth(1), s.BorderColor(edge), s.Hover(s.BorderColor(t.Accent)),
+		// One face for every framed button, so a bar of them is not part light
+		// and part dark depending on which helper made each.
+		return s.Of(s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(edge), s.Hover(s.BorderColor(t.Accent)),
 			s.Disabled(s.BorderWidth(1), s.BorderColor(edge)))
 	})
 }

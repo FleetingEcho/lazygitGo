@@ -593,7 +593,7 @@ func (a *app) tintedDirectoryRow(scope string, item fileTreeRow, selected func()
 				}
 				return s.TextColor(*tint)
 			}))
-			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(chromeRadius(4)), s.NoShrink(true), s.Dynamic(func() s.Attr {
 				if selected() {
 					return s.Background(s.Palette.AccentText)
 				}
