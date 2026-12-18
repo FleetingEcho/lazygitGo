@@ -20,5 +20,7 @@ func TestMain(m *testing.M) {
 	spinnerAfter = func(time.Duration, func()) {}
 	// Panes switch at once unless a test asks for the slide.
 	paneCollapseDuration = 0
+	// Most tests open made-up paths through a fake opener.
+	localFolderMissing = func(string) error { return nil }
 	os.Exit(m.Run())
 }

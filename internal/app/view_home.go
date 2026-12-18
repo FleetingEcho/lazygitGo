@@ -776,10 +776,27 @@ func (a *app) recentRowIdentity(repo recentRepository) {
 				identity = tr("Worktree") + " · " + identity
 			}
 		}
-		if repo.EditorOnly && !remote {
-			a.noGitBadge()
-		} else if remote || identity != "" {
+		// The badge for a folder that is gone sits first in the row of the
+		// others, each as wide as its text.
+		missing := func() {
+			if remote {
+				return
+			}
+			ui.Show(liveBool(func() bool { return a.recentFolderGone(repo.Path) }), func() {
+				badgePill(abortIcon, tr("Folder not found"), tr("This folder no longer exists on disk"), s.Palette.Danger)
+			})
+		}
+		chips := func(rest func()) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+				missing()
+				rest()
+			})
+		}
+		switch {
+		case repo.EditorOnly && !remote:
+			chips(a.noGitBadge)
+		case remote || identity != "":
+			chips(func() {
 				if remote {
 					badgePill(remotesIcon, tr("Remote"), repo.Path, s.Palette.Success)
 				}
@@ -793,6 +810,9 @@ func (a *app) recentRowIdentity(repo recentRepository) {
 						Tooltip(tr("Main worktree") + ": " + ownerPath)
 				}
 			})
+		default:
+			// No branch to show: the row exists only while the folder is gone.
+			ui.Show(liveBool(func() bool { return !remote && a.recentFolderGone(repo.Path) }), func() { chips(func() {}) })
 		}
 	})
 }

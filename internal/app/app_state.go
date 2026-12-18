@@ -961,7 +961,13 @@ type app struct {
 	// in the background; there is one at a time, and refreshToken rejects an
 	// obsolete read after shutdown. snapshotSeq names the snapshot the app
 	// holds, so no older read can land after an action and restore it.
-	openingPreview           *openingWorkspace
+	openingPreview *openingWorkspace
+	// errMissingPath is the folder the last open found gone, so the error can
+	// offer to forget it. Empty for any other failure.
+	errMissingPath string
+	// recentGone holds the Home cards whose folder was found gone, by cleaned
+	// path. It is filled off the UI thread after the history loads.
+	recentGone               map[string]bool
 	repositoryDetailsLoading bool
 	refreshBusy              bool
 	refreshPending           bool

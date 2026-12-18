@@ -694,6 +694,7 @@ func (a *app) loadHistory() {
 			a.applyRecentNameOverrides()
 			a.historyLoading = false
 			a.historyLoaded = true
+			a.scanRecentFolders()
 			if changed && revision == a.historyRevision {
 				// Do not let a persistence write undo the responsiveness gained
 				// by moving branch reads off the UI thread. A card edited meanwhile
@@ -814,6 +815,91 @@ func (a *app) forgetRecentWithCachePolicy(path string, editorOnly, reclaimCaches
 	a.historyRevision++
 	_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
 	a.cleanupEvictedRecentsKeeping(before, !reclaimCaches)
+}
+
+// localFolderMissing is non-nil only when a local folder definitively does not
+// exist. A permission error, a drive that is out of reach or anything else
+// uncertain is not "gone", so a card is never marked on a guess. It is a
+// variable so tests, which open made-up paths, can stand in for the disk.
+var localFolderMissing = statFolderMissing
+
+func statFolderMissing(path string) error {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// recentFolderGone reports whether the last check found this card's folder
+// gone. Remote cards are never checked.
+func (a *app) recentFolderGone(path string) bool {
+	return a.recentGone[cleanRecentPath(path)]
+}
+
+// scanRecentFolders checks, off the UI thread and one folder at a time, which
+// cards no longer have a folder. A slow or unreachable drive only delays its
+// own card's mark; Home never waits for it.
+func (a *app) scanRecentFolders() {
+	seen := map[string]bool{}
+	for _, repo := range a.recentRepositories {
+		if _, remote := canonicalRemoteReference(repo.Path); remote {
+			continue
+		}
+		path := cleanRecentPath(repo.Path)
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		go func() {
+			defer a.recoverBackground()
+			gone := localFolderMissing(path) != nil
+			a.updateChanged(func() bool {
+				if a.recentGone[path] == gone {
+					return false
+				}
+				if a.recentGone == nil {
+					a.recentGone = map[string]bool{}
+				}
+				a.recentGone[path] = gone
+				return true
+			})
+		}()
+	}
+}
+
+// recentHas reports whether a card for this folder is in the history, on
+// either Home tab.
+func (a *app) recentHas(path string) bool {
+	want := cleanRecentPath(path)
+	for _, repo := range a.recentRepositories {
+		if cleanRecentPath(repo.Path) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// forgetMissingRepository removes the folder a failed open found gone from the
+// history on both tabs, with the caches kept for it, and leaves the error.
+func (a *app) forgetMissingRepository() {
+	path := a.errMissingPath
+	if path == "" {
+		return
+	}
+	for _, editorOnly := range [...]bool{false, true} {
+		for _, repo := range a.recentRepositories {
+			if cleanRecentPath(repo.Path) == cleanRecentPath(path) && repo.EditorOnly == editorOnly {
+				a.forgetRecent(repo.Path, editorOnly)
+				break
+			}
+		}
+	}
+	a.errMissingPath, a.errMessage = "", ""
+	if a.path == path {
+		a.path = ""
+	}
+	a.state = stateEmpty
+	a.selectedRecent = -1
 }
 
 // recentWorktree reports the identity already remembered for this card. It
