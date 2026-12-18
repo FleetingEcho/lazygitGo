@@ -47,7 +47,7 @@ func (a *app) commitRefBadgesFollowing(commit repository.Commit, selected func()
 			}
 			return s.Of(s.Background(fill), s.BorderWidth(1), s.BorderColor(border), s.TextColor(text))
 		})
-		badge := ui.Row().Style(s.Padding(0, 6), s.Radius(4), s.NoShrink(true), s.Align(s.Center), look).Tooltip(ref.Name)
+		badge := ui.Row().Style(s.Padding(0, 6), cornerRadius(4), s.NoShrink(true), s.Align(s.Center), look).Tooltip(ref.Name)
 		if follow != nil && ref.Kind != repository.CommitRefTag {
 			badge.Style(s.Cursor(s.CursorPointer)).OnClick(handler(follow))
 		}

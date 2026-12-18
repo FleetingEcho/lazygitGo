@@ -64,7 +64,7 @@ func (a *app) commitFilterInternalRefs(draft *repository.CommitFilter) {
 			recordedInput(ui.Checkbox(bind(&draft.IncludeInternalRefs), tr("Include internal recovery refs"))).Style(s.Grow(1))
 			tooltip := tr("Off: show only normal branch, tag, remote and HEAD history. On: also show private refs/lazygitgo recovery and safety commits; the graph becomes denser and may load more slowly.")
 			info := navButtonBase().Label(tr("About internal recovery refs")).Tooltip(tooltip)
-			info.Style(s.Width(22), s.Height(22), s.Radius(11), s.Align(s.Center), s.Justify(s.Center),
+			info.Style(s.Width(22), s.Height(22), cornerRadius(11), s.Align(s.Center), s.Justify(s.Center),
 				s.Hover(s.Background(s.Palette.SurfaceHover)))
 			info.Children(func() { ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
 		})

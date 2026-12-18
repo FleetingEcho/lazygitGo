@@ -157,7 +157,7 @@ func (a *app) commitSelectionModeButton() {
 func batchModeButton(label, tooltip string, mode, busy func() bool, toggle func()) {
 	on := liveBool(mode)
 	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(busy))
-	button.Style(s.Padding(3, 5), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if on() {
 			return s.Background(t.Accent.Alpha(0.14))
 		}
@@ -201,7 +201,7 @@ func (a *app) toggleCommitForBatch(commit repository.Commit) {
 func (a *app) commitSelectionBar() {
 	ui.Show(live(a.commitSelecting), func() {
 		count := func() int { return len(a.selectedCommitsForBatch()) }
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Text(live(func() string { return trf("%d selected", count()) })).Style(s.SingleLine(true), s.Grow(1))
 			services := currentServices()
 			batch := compactTextButton(navButton(tr("Batch actions")))

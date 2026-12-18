@@ -180,7 +180,7 @@ func (a *app) conflictResolverActions(bar ui.Element, index int, regions []confl
 	}
 	picks = append(picks, pick{"Take Incoming", conflictIncoming}, pick{"Both", conflictBoth})
 	bar.Children(func() {
-		ui.Badge(trf("Hunk %d / %d", index+1, len(regions))).Label(trf("Conflict %d of %d", index+1, len(regions))).
+		pillBadge(trf("Hunk %d / %d", index+1, len(regions))).Label(trf("Conflict %d of %d", index+1, len(regions))).
 			Style(s.Dynamic(func() s.Attr {
 				trackUI()
 				if a.conflictState != nil && index == a.conflictState.selected {
@@ -192,7 +192,7 @@ func (a *app) conflictResolverActions(bar ui.Element, index int, regions []confl
 			label := tr(choice.label)
 			navButtonBase().Key(fmt.Sprint("resolve ", index, " ", choice.side)).Label(label).Tooltip(label).
 				Disabled(live(func() bool { return a.actionBusy })).
-				Style(s.Radius(999), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
+				Style(cornerRadius(999), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 					s.Cursor(s.CursorPointer), themed(func(t *ui.Theme) s.Attr { return s.Padding(0, t.Space(1.5)) })).
 				OnClick(handler(func() {
 					if a.conflictState != nil && a.resolveRegionInBuffer(index, choice.side) {

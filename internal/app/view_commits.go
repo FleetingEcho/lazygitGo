@@ -26,7 +26,7 @@ func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trai
 		control := navButtonBase().Label(tr(copyLabel)).Tooltip(tr("Copy the full commit hash")).
 			Disabled(liveBool(func() bool { return a.actionBusy })).
 			OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit.Hash) }))
-		control.Style(s.Padding(3), s.NoShrink(true))
+		control.Style(iconButtonSize(), classicFrame(), classicBevel(true))
 		barMember(control)
 		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
 		if trailing != nil {
@@ -50,7 +50,7 @@ func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEdit
 		b := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).
 			Disabled(liveBool(func() bool { return disabled() || a.actionBusy })).
 			OnClick(handler(run))
-		b.Style(s.Padding(3))
+		b.Style(iconButtonSize(), classicFrame(), classicBevel(true))
 		barMember(b)
 		b.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
 	}
@@ -528,7 +528,7 @@ func (a *app) commitActionModals() {
 			back.Children(func() {
 				panel := ui.Column().Role(ui.RoleDialog).Style(s.Width(480), s.MaxWidth(s.Percent(92)),
 					s.Padding(20), s.Gap(12), s.Background(s.Palette.Background), s.BorderWidth(1),
-					s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+					s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 				panel.OnPressOutside(handler(closeForms))
 				panel.Children(body)
 			})

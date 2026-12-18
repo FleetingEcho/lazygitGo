@@ -525,6 +525,7 @@ func TestNormalizeSettingsRejectsUnknownValues(t *testing.T) {
 		Radius:           -3,
 	})
 	want := defaultSettings()
+	want.SquareCorners, want.Bevel, want.ButtonBorders, want.Shadows = "", "", "", ""
 	// This struct models a legacy file: other invalid values reset to fresh
 	// defaults, and the one-time Overview migration lands it on Overview.
 	if !reflect.DeepEqual(got, want) {
@@ -579,7 +580,7 @@ func TestThemeCatalogAppliesMetricsAndFollowsSystem(t *testing.T) {
 	if !themeForSettings(appSettings{Theme: "Dracula"}, false).Dark {
 		t.Fatal("a dark palette is not dark")
 	}
-	if themeForSettings(appSettings{Theme: "Snow"}, true).Dark {
+	if themeForSettings(appSettings{Theme: "GitHub Light"}, true).Dark {
 		t.Fatal("a light palette is dark")
 	}
 }
@@ -587,7 +588,7 @@ func TestThemeCatalogAppliesMetricsAndFollowsSystem(t *testing.T) {
 func TestPopularThemeAdditionsAreCatalogued(t *testing.T) {
 	dark := []string{
 		"Catppuccin Frappé", "Catppuccin Macchiato",
-		"Rosé Pine", "Kanagawa Wave", "Ayu Mirage", "Dark Modern", "Tokyo Night Storm",
+		"Rosé Pine", "Ayu Mirage", "Dark Modern", "Tokyo Night Storm",
 	}
 	for _, name := range dark {
 		if !slices.Contains(themeNames, name) {
@@ -600,12 +601,6 @@ func TestPopularThemeAdditionsAreCatalogued(t *testing.T) {
 	}
 	if !slices.Contains(themeNames, "Sky") || themeForSettings(appSettings{Theme: "Sky"}, true).Dark {
 		t.Fatal("Sky is missing or was not built as a light palette")
-	}
-	if !slices.Contains(themeNames, "Lavender") {
-		t.Fatal("the theme menu is missing Lavender")
-	}
-	if theme := themeForSettings(appSettings{Theme: "Lavender"}, true); theme.Dark {
-		t.Fatal("Lavender was not built as a light palette")
 	}
 }
 
@@ -706,7 +701,7 @@ func TestHighContrastLightMatchesVSCodeColorRoles(t *testing.T) {
 }
 
 func TestLightThemesAreReadable(t *testing.T) {
-	for _, name := range []string{"Snow", "Paper", "Sage", "Sky", "Cream", "Mint", "Lavender", "Typewriter"} {
+	for _, name := range []string{"Sky", "Typewriter"} {
 		if !slices.Contains(themeNames, name) {
 			t.Errorf("the theme menu is missing %s", name)
 			continue
@@ -770,7 +765,7 @@ func colorContrastRatio(first, second s.Color) float64 {
 func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	a := newApp(fakeOpener{})
 	a.settings = defaultSettings()
-	a.settings.Theme = "Snow"
+	a.settings.Theme = "GitHub Light"
 	tt := ui.NewTester(a.view, 960, 640)
 	t.Cleanup(tt.Close)
 	tt.SetDark(false)
@@ -794,15 +789,15 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 	}
 	redraw()
 	tt.Frame()
-	if !tt.HasText("Lavender") {
-		t.Fatalf("the light themes are missing Lavender: %v", tt.Texts())
+	if !tt.HasText("Sky") {
+		t.Fatalf("the light themes are missing Sky: %v", tt.Texts())
 	}
 	if err := tt.Click("Dark themes"); err != nil {
 		t.Fatalf("open the dark themes: %v", err)
 	}
 	redraw()
 	tt.Frame()
-	for _, want := range []string{"Dracula", "Catppuccin Mocha", "Kanagawa Wave"} {
+	for _, want := range []string{"Dracula", "Catppuccin Mocha"} {
 		if !tt.HasText(want) {
 			t.Fatalf("the dark themes are missing %q: %v", want, tt.Texts())
 		}
@@ -821,7 +816,7 @@ func TestThemeButtonOpensTheThemeList(t *testing.T) {
 // tool in daily use, unlike settings and the shortcut list.
 func TestHeaderBarChoosesATheme(t *testing.T) {
 	h := menuTestApp(t)
-	h.app.settings.Theme = "Snow"
+	h.app.settings.Theme = "GitHub Light"
 	h.refresh()
 
 	if err := h.tester.Click("Theme"); err != nil {
@@ -970,7 +965,7 @@ func TestSettingsTogglesReachTheRunningApp(t *testing.T) {
 // The accent replaces the palette's own in every place the app draws it:
 // the fill of primary buttons, the text on it, and the washes that follow.
 func TestAccentColorRepaintsThePalette(t *testing.T) {
-	for _, theme := range []string{"Tokyo Night", "Snow"} {
+	for _, theme := range []string{"Tokyo Night", "GitHub Light"} {
 		plain := themeForSettings(appSettings{Theme: theme}, true)
 		teal := themeForSettings(appSettings{Theme: theme, Accent: "Teal"}, true)
 		want := accentChoices["Teal"]

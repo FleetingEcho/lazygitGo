@@ -122,7 +122,7 @@ func (s *shell) updaterView() {
 
 // appMarkView is the brand on the left: a quiet way back to the picker.
 func (s *shell) appMarkView() {
-	button := chromeButton().Style(st.Width(28), st.Height(tabPillHeight), st.Background(st.Palette.Accent.Alpha(0.12)),
+	button := chromeButton().Style(st.Width(iconButtonWidth), st.Height(tabPillHeight), st.Background(st.Palette.Accent.Alpha(0.12)),
 		st.Hover(st.Background(st.Palette.SurfaceHover)))
 	button.Label(tr("lazygitGo home")).Tooltip(tr("lazygitGo — open the repository picker")).
 		OnClick(handler(func() { s.request(s.showHome) }))
@@ -470,7 +470,7 @@ func (s *shell) tabColorPanel(t *tab) {
 				color := accentChoices[name]
 				chosen := has && hex == formatCustomAccent(color)
 				swatch := ui.ButtonBase().Style(st.Width(26), st.Height(26), st.Align(st.Center), st.Justify(st.Center),
-					st.Background(color), st.BorderWidth(2), themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 4) }))
+					st.Background(color), st.BorderWidth(2), themed(func(t *ui.Theme) st.Attr { return st.Radius(chromeRadius(t.Radius + 4)) }))
 				if chosen {
 					swatch.Style(st.BorderColor(st.Palette.Text))
 				} else {

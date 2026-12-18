@@ -509,10 +509,11 @@ func (a *app) compareDetailModal() {
 
 func (a *app) compareCommitList() {
 	state := &a.compare.commits
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 		ui.Icon(commitIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
-		ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold), s.Grow(1))
+		ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold))
 		commitCountBadge(func() (int, bool) { return len(a.compareCommitsShown()), a.compareCommitsMore() })
+		ui.Spacer()
 		paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
 	})
 	ui.Watch(uiRevision().Get, func(_, _ int) {

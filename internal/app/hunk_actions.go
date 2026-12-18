@@ -132,6 +132,9 @@ func (a *app) changedFileNavigationControls() {
 			func() { a.changedFileNavigation(-1) })
 		flatIconButton("Next changed file", "Go to the next changed file (Alt+J)", chevronDownIcon, 14, 4, nil,
 			func() { a.changedFileNavigation(1) })
+		if a.zenInToolbar() {
+			flatIconButton("Zen mode", "Read this diff on its own in a large window", zenIcon, 14, 4, nil, a.openDiffZen)
+		}
 	})
 }
 

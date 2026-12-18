@@ -256,7 +256,7 @@ func (a *app) conflictToolbarRow() (row ui.Element, compact, tiny func() bool) {
 	tiny = func() bool { w := size.Get().Width; return w <= 0 || w < conflictTinyPaneWidth }
 	row.Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Wrap(true), s.Padding(10, 12),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }),
 		s.Dynamic(func() s.Attr {
 			if compact() {
 				return s.Gap(8)

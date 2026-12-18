@@ -74,7 +74,7 @@ func (a *app) stashSelectionCheckbox(hash string) {
 func (a *app) stashSelectionBar() {
 	ui.Show(live(func() bool { return a.stashSelectionMode }), func() {
 		count := func() int { return len(a.selectedStashesForBatch()) }
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Text(live(func() string { return trf("%d selected", count()) })).Style(s.SingleLine(true), s.Grow(1))
 			services := currentServices()
 			batch := compactTextButton(navButton(tr("Batch actions")))

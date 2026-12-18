@@ -229,13 +229,13 @@ func (a *app) homeWorktreesBody() {
 										}
 										ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 										if worktree.Main {
-											ui.Badge(tr("Main worktree"))
+											pillBadge(tr("Main worktree"))
 										}
 										if worktree.Branch != "" {
-											ui.Badge(worktree.Branch)
+											pillBadge(worktree.Branch)
 										}
 										if worktree.Missing {
-											ui.Badge(tr("Missing"))
+											pillBadge(tr("Missing"))
 										}
 									})
 									ui.Text(worktree.Path).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).

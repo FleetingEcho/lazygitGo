@@ -71,7 +71,7 @@ func (a *app) tagSelectionCheckbox(name string) {
 func (a *app) tagSelectionBar() {
 	ui.Show(live(func() bool { return a.tagSelectionMode }), func() {
 		count := func() int { return len(a.selectedTagsForBatch()) }
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Text(live(func() string { return trf("%d selected", count()) })).Style(s.SingleLine(true), s.Grow(1))
 			services := currentServices()
 			batch := compactTextButton(navButton(tr("Batch actions")))

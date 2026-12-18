@@ -15,7 +15,7 @@ func (a *app) overviewToolbar(o *overviewState) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12, 20, 4), s.NoShrink(true)).Children(func() {
 		bar := ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Align(s.Center), s.Gap(8), s.Padding(3, 10),
 			s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }), s.Hover(s.BorderColor(s.Palette.Accent.Alpha(0.5))))
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }), s.Hover(s.BorderColor(s.Palette.Accent.Alpha(0.5))))
 		bar.Children(func() {
 			ui.Icon(searchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 			input := ui.TextInputBase(bind(&o.query)).
@@ -63,7 +63,7 @@ func (a *app) overviewEmpty(o *overviewState, kind string) {
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
 		switch kind {
 		case "folder":
-			ui.Box().Style(s.Width(56), s.Height(56), s.Radius(16), s.Align(s.Center), s.Justify(s.Center),
+			ui.Box().Style(s.Width(56), s.Height(56), cornerRadius(16), s.Align(s.Center), s.Justify(s.Center),
 				s.Background(s.Palette.Accent.Alpha(0.12))).Children(func() {
 				ui.Icon(overviewIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
 			})
@@ -223,7 +223,7 @@ func (a *app) overviewCommitHeading(o *overviewState, row overviewCommit, name s
 	}
 	line.Children(func() {
 		muted := s.Of(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true), s.Background(color))
+		ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.NoShrink(true), s.Background(color))
 		ui.Text(made.Format("15:04")).Style(muted, s.Width(40))
 		ui.Row().Style(s.Width(132), s.Align(s.Center)).Children(func() {
 			ui.Row().Style(s.MaxWidth(132), s.Padding(2, 8), rounded, s.Background(color.Alpha(0.16))).Children(func() {
@@ -245,7 +245,7 @@ func (a *app) overviewCommitHeading(o *overviewState, row overviewCommit, name s
 			chip(trf("%d repos", linked), trf("Issue %s appears in %d repositories", row.Issue, linked))
 		}
 		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Box().Style(s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center),
+			ui.Box().Style(s.Width(20), s.Height(20), cornerRadius(10), s.Align(s.Center), s.Justify(s.Center),
 				s.Background(overviewHashColor(commit.AuthorEmail+commit.AuthorName).Alpha(0.22))).Children(func() {
 				ui.Text(overviewInitial(commit.AuthorName, commit.AuthorEmail)).Style(smallText(3), s.FontWeight(s.Bold))
 			})
@@ -310,7 +310,7 @@ func (a *app) overviewRenameModal(o *overviewState) {
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Rename repository"))
 			panel.Style(s.Width(420), s.MaxWidth(s.Percent(94)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(closeModal))
 			panel.Children(func() {
 				ui.Text(tr("Rename repository")).Style(s.FontSize(16), s.FontWeight(s.Bold))
@@ -342,7 +342,7 @@ func (a *app) overviewSetupModal(o *overviewState) {
 			panel.Style(s.Width(640), s.Height(580), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
 				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 10) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
 			panel.OnPressOutside(handler(a.closeOverviewSetup))
 			panel.Children(func() { a.overviewSetupForm(o) })
 		})
@@ -358,7 +358,7 @@ func (a *app) overviewSetupForm(o *overviewState) {
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 		ui.Box().Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12)),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
 			ui.Icon(overviewIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -371,7 +371,7 @@ func (a *app) overviewSetupForm(o *overviewState) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		ui.Text(tr("Name")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1))
 		field := ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Align(s.Center), s.Padding(3, 12), s.Background(s.Palette.Surface),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }),
 			s.Hover(s.BorderColor(s.Palette.Accent.Alpha(0.5))))
 		field.Children(func() {
 			input := ui.TextInputBase(bind(&setup.name)).Placeholder(tr("For example: Backend services")).
@@ -468,7 +468,7 @@ func (a *app) overviewSetupRecents(o *overviewState, local, remote []recentRepos
 		row.Children(func() {
 			value := bindFunc(func() bool { return setup.selected[path] }, func(on bool) { setup.selected[path] = on })
 			recordedInput(ui.Checkbox(value, "")).Label(tr("Follow") + " " + name)
-			ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(overviewRepoColor(path)))
+			ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.Background(overviewRepoColor(path)))
 			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 				ui.Text(path).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -495,7 +495,7 @@ func (a *app) overviewSetupCustom(o *overviewState) {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(8, 10), s.NoShrink(true),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(overviewRepoColor(path)))
+				ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.Background(overviewRepoColor(path)))
 				ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 					ui.Text(repoName(path)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 					ui.Text(path).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))

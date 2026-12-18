@@ -171,11 +171,11 @@ func (a *app) confirmDialog(request *confirmRequest) {
 		panel := ui.Column().Role(ui.RoleDialog).Label(request.title).
 			Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 		panel.OnPressOutside(handler(a.cancelConfirm))
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+				ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 					s.Background(color.Alpha(0.14))).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 				})
@@ -194,9 +194,9 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			if flow := request.flow; flow != nil {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					ui.Text(flow.lead).Style(muted)
-					ui.Badge(flow.source).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).Label(flow.source).Tooltip(flow.source)
+					pillBadge(flow.source).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).Label(flow.source).Tooltip(flow.source)
 					ui.Text(flow.link).Style(muted)
-					ui.Badge(flow.target).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).Label(flow.target).Tooltip(flow.target)
+					pillBadge(flow.target).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).Label(flow.target).Tooltip(flow.target)
 				})
 			}
 			ui.DynamicOn(func() int { trackUI(); return len(request.badges) }, func(n int) {
@@ -206,7 +206,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 				ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 					for _, badge := range request.badges {
 						full := badge.label + ": " + badge.value
-						ui.Badge(full).Style(s.SingleLine(true), s.MaxWidth(420), s.MinWidth(0)).
+						pillBadge(full).Style(s.SingleLine(true), s.MaxWidth(420), s.MinWidth(0)).
 							Label(full).Tooltip(full)
 					}
 				})

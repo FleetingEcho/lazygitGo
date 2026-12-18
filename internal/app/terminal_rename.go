@@ -103,11 +103,11 @@ func (a *app) terminalRenameDialog() {
 		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Rename terminal")).
 			Style(s.Width(440), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 		panel.OnPressOutside(handler(a.closeTerminalRename))
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+				ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 					s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 					ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 				})

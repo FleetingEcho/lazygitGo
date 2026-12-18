@@ -613,7 +613,7 @@ func (d *paletteDialog) keys(bind func(mods ui.Modifiers, key ui.Key, run func()
 
 // paletteRadius is the theme's corner, plus delta.
 func paletteRadius(delta float32) st.Attr {
-	return themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + delta) })
+	return themed(func(t *ui.Theme) st.Attr { return st.Radius(chromeRadius(t.Radius + delta)) })
 }
 
 func (s *shell) commandPaletteDialog() {
@@ -782,7 +782,7 @@ func (d *paletteDialog) listView() {
 				if label := commandModeLabel(h.mode); label != "" {
 					ui.Text(tr(label)).Style(st.TextColor(st.Palette.TextMuted), smallText(1))
 				}
-				ui.Badge(live(func() string { return fmt.Sprintf("%d", len(d.results())) }))
+				pillBadge(live(func() string { return fmt.Sprintf("%d", len(d.results())) }))
 			}
 		})
 		if h.hints {
@@ -968,7 +968,7 @@ func (s *shell) commandPaletteRow(candidate commandCandidate, selected func() bo
 							color = st.Palette.TextMuted
 						}
 						ui.Text(badge.Text).Style(smallText(2), st.TextColor(color), st.SingleLine(true),
-							st.Padding(1, 8), st.Radius(999), st.Background(color.Alpha(0.16)), st.NoShrink(true))
+							st.Padding(1, 8), cornerRadius(999), st.Background(color.Alpha(0.16)), st.NoShrink(true))
 					}
 				})
 			}

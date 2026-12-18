@@ -749,7 +749,7 @@ func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string)
 		// Left of the zen button, or in its place where that one is hidden.
 		ui.DynamicOn(live(func() bool { return a.diffFullscreen }), func(full bool) {
 			right := float32(50)
-			if full {
+			if full || a.zenInToolbar() {
 				right = 18
 			}
 			a.diffResetButton(state, right)
@@ -757,7 +757,7 @@ func (a *app) keyboardDiffViewerWithID(state *editor.DiffState, override string)
 		ui.Show(liveBool(func() bool {
 			target, ok := a.activeDiff()
 			// The find bar takes the same corner.
-			return !a.diffFullscreen && ok && target.state == state && !state.BarOpen()
+			return !a.diffFullscreen && !a.zenInToolbar() && ok && target.state == state && !state.BarOpen()
 		}), a.diffZenButton)
 	})
 	return column

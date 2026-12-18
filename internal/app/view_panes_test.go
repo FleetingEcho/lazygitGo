@@ -34,8 +34,8 @@ func TestPaneTogglesStayAtTheTopRightAndRestoreAtTheZeroEdge(t *testing.T) {
 	if !ok {
 		t.Fatal("the workspace sidebar has no collapse control")
 	}
-	if collapse.W != paneToggleSize || collapse.H != paneToggleHeight || collapse.W <= collapse.H {
-		t.Fatalf("the collapse control is %vx%v, want a consistent rectangle", collapse.W, collapse.H)
+	if collapse.W != paneToggleSize || collapse.H != paneToggleHeight {
+		t.Fatalf("the collapse control is %vx%v, want the standard icon button", collapse.W, collapse.H)
 	}
 	seam := islandGap/2 + h.app.navPaneWidth
 	if got := collapse.X + collapse.W; got >= seam {

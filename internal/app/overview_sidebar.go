@@ -22,7 +22,7 @@ func (a *app) overviewHeader(o *overviewState) {
 			ui.Text(live(func() string { return a.overviewSubtitle(o) })).
 				Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
 		})
-		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(4)).Children(func() {
 			type controls struct{ open, themeButton, settings bool }
 			ui.DynamicOn(live(func() controls {
 				return controls{o.cur() != nil, a.headerActionVisible("theme"), a.headerActionVisible("settings")}
@@ -282,7 +282,7 @@ func (a *app) overviewColorPanel(o *overviewState, path string) {
 				swatch := navButtonBase().Label(tr(name)).Tooltip(tr(name)).
 					OnClick(handler(func() { choose(formatCustomAccent(color)) }))
 				swatch.Style(s.Width(26), s.Height(26), s.Align(s.Center), s.Justify(s.Center), s.Background(color),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }),
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }),
 					s.Hover(s.BorderWidth(2), s.BorderColor(s.Palette.Text.Alpha(0.5))),
 					s.Dynamic(func() s.Attr {
 						if chosen() {

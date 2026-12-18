@@ -366,7 +366,7 @@ func faultScreen(note, fault string, buttons func()) {
 	centered := s.TextAlign(s.Center)
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center),
 		s.Gap(14), s.Padding(28)).Children(func() {
-		ui.Box().Style(s.Width(52), s.Height(52), s.Radius(14), s.Align(s.Center), s.Justify(s.Center),
+		ui.Box().Style(s.Width(52), s.Height(52), cornerRadius(14), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Palette.Danger.Alpha(0.14))).Children(func() {
 			ui.Icon(conflictIcon).Style(s.FontSize(26), s.TextColor(s.Palette.Danger))
 		})
@@ -385,7 +385,7 @@ func (a *app) pickerErrorView() {
 	ui.Column().Style(s.MaxWidth(720), s.Width(s.Fill), s.AlignSelf(s.Center), s.Gap(6),
 		s.Padding(16, 18), s.Background(s.Palette.Danger.Alpha(0.1)),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.45)),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(abortIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Danger))
 			ui.Text(tr("Could not open repository")).Style(s.FontSize(16), s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger)).Style(s.Grow(1))
@@ -428,7 +428,7 @@ func (a *app) loadingView() {
 func (a *app) initPromptView() {
 	ui.Column().Style(s.MaxWidth(720), s.Width(s.Fill), s.AlignSelf(s.Center), s.Gap(10), s.Padding(18),
 		s.Background(s.Palette.Warning.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5)),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(conflictIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Warning))
 			ui.Text(tr("This folder is not a Git repository")).Style(s.FontSize(16), s.FontWeight(s.Bold))
@@ -564,7 +564,8 @@ func (a *app) headerViewWithID(keyboardID string) {
 	if a.openExternalURL == nil {
 		a.openExternalURL = currentServices().OpenURL
 	}
-	header := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(6, 14))).Focusable()
+	header := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Padding(3, 7))).Focusable()
+	header.Style(s.Margin(islandGap / 4))
 	a.keyboardPane(keyboardID, header).Label(tr("Repository header"))
 	header.Children(func() {
 		if keyboardID == "fullscreen-toolbar" {
@@ -660,10 +661,10 @@ func (a *app) headerSummary() {
 				return
 			}
 			if h.linked {
-				ui.Badge(tr("Linked worktree")).Tooltip(h.root)
+				pillBadge(tr("Linked worktree")).Tooltip(h.root)
 				if h.owner != "" {
 					owner := tr("Main worktree") + " · " + repoName(h.owner)
-					badge := ui.Badge(owner).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).
+					badge := pillBadge(owner).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).
 						Label(tr("Main worktree") + ": " + h.owner)
 					richTooltip(badge, richTip{Title: owner, Mono: []string{h.owner}, Font: a.settings.BufferFont})
 				}
@@ -687,14 +688,14 @@ func (a *app) headerSummary() {
 			ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))
 			ui.Text(h.branch).Style(s.FontWeight(s.Bold)).Tooltip(h.branchTooltip)
 			if h.warning != "" {
-				ui.Badge(tr("jj warning")).Style(s.TextColor(s.Palette.Warning)).Tooltip(h.warning)
+				pillBadge(tr("jj warning")).Style(s.TextColor(s.Palette.Warning)).Tooltip(h.warning)
 			} else if h.changes == 0 {
-				ui.Badge(tr("Clean"))
+				pillBadge(tr("Clean"))
 			} else {
-				ui.Badge(trf("%d changed", h.changes))
+				pillBadge(trf("%d changed", h.changes))
 			}
 			if h.operation != "" {
-				ui.Badge(strings.ToUpper(h.operation))
+				pillBadge(strings.ToUpper(h.operation))
 			}
 			_, head := a.headerCheckout()
 			size := ui.Untrack(func() float32 { return ui.Current().Theme().FontSize }) - 1
@@ -993,7 +994,7 @@ func (a *app) navView() {
 					ui.Show(liveBool(func() bool {
 						return a.state == stateReady && a.sectionCountShown(section) && a.sectionCount(section) > 0
 					}), func() {
-						ui.Badge(live(func() string { return strconv.Itoa(a.sectionCount(section)) }))
+						pillBadge(live(func() string { return strconv.Itoa(a.sectionCount(section)) }))
 					})
 				})
 			}).Style(s.Grow(1), s.MinHeight(0))
@@ -1279,7 +1280,7 @@ func (a *app) repositoryPathView() {
 // repositoryPathBadge is the badge itself. Only a shortened path has a tooltip:
 // one shown in full would only be said twice.
 func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath func()) {
-	button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), s.Radius(999),
+	button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), cornerRadius(999),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		Label(tr("Copy repository path")).OnClick(safeEvent0(copyPath))
 	if shortened {
@@ -1430,11 +1431,11 @@ func (a *app) recentRenameModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(titleKey))
 			panel.Style(s.Width(500), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(16),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(handler(closeModal))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+					ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 						ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
@@ -1483,7 +1484,7 @@ func (a *app) jjMode() bool {
 // under the pointer.
 func repoModeButton(label string, color s.Color, tooltip string) ui.Element {
 	button := ui.ButtonBase().Label(label).Tooltip(tooltip).Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6),
-		s.Padding(3, 10, 3, 14), s.Radius(999), s.BorderWidth(1), s.BorderColor(color.Alpha(0.5)),
+		s.Padding(3, 10, 3, 14), cornerRadius(999), s.BorderWidth(1), s.BorderColor(color.Alpha(0.5)),
 		s.Background(color.Alpha(0.12)), s.Hover(s.Background(color.Alpha(0.4)), s.BorderColor(color)))
 	button.Children(func() {
 		ui.Text(label).Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(color), s.SingleLine(true))

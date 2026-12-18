@@ -148,12 +148,12 @@ func (a *app) requestLabel(name string) {
 	text := s.Of(s.FontWeight(s.Bold), smallText(2), s.SingleLine(true))
 	scope, value, scoped := strings.Cut(name, "::")
 	if !scoped || scope == "" || value == "" {
-		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Padding(1, 8), s.Background(fill)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), cornerRadius(9), s.Padding(1, 8), s.Background(fill)).Children(func() {
 			ui.Text(name).Style(text, s.TextColor(textColor))
 		})
 		return
 	}
-	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.BorderWidth(1), s.BorderColor(fill),
+	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), cornerRadius(9), s.BorderWidth(1), s.BorderColor(fill),
 		s.Overflow(s.Clip)).Children(func() {
 		ui.Box().Style(s.Padding(1, 7), s.Background(fill)).Children(func() {
 			ui.Text(scope).Style(text, s.TextColor(textColor))
@@ -211,7 +211,7 @@ func (a *app) changeRequestSidebar(detail forge.Detail) {
 					if r.Approved {
 						ui.Icon(checkCircleIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success)).Tooltip(tr("Approved"))
 					} else {
-						ui.Box().Style(s.Width(14), s.Height(14), s.Radius(7), s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted)).
+						ui.Box().Style(s.Width(14), s.Height(14), cornerRadius(7), s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted)).
 							Tooltip(tr("Not approved yet"))
 					}
 				})

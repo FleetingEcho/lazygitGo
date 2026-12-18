@@ -86,7 +86,7 @@ func (a *app) openingSection(p *openingWorkspace) int {
 }
 
 func (a *app) openingHeader(preview *openingWorkspace) {
-	islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(6, 14))).Children(func() {
+	islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7))).Children(func() {
 		ui.Text(filepath.Base(preview.root)).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 		ui.Box().Style(s.Grow(1), s.Height(16), s.MinWidth(0)).Draw(func(p *ui.Painter, r ui.Rect) {
 			progress := openingSkeletonProgress(p, preview.started)

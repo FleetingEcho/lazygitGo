@@ -257,7 +257,7 @@ const graphTraceDim = 0.38
 // the choice and the close button read as the same thing.
 func (a *app) graphTraceBar() {
 	ui.Show(live(a.graphTracing), func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true), s.MinWidth(0), s.Padding(3, 4, 3, 10), s.Radius(8),
+		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true), s.MinWidth(0), s.Padding(3, 4, 3, 10), cornerRadius(8),
 			tintedChip(s.Palette.Accent, 0.09, 0.28)).Children(func() {
 			// The commit takes what the choice leaves. With too little for it,
 			// the choice and the close button go to a second line.

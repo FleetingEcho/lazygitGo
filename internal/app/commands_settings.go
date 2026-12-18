@@ -14,7 +14,7 @@ import (
 // placeholders expand to the current selection.
 func (a *app) commandsSettings() {
 	rounded := func(add float32) s.Attr {
-		return themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + add) })
+		return themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + add)) })
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
 	settingsSection(func() {
@@ -32,7 +32,7 @@ func (a *app) commandsSettings() {
 			ui.Text(tr("Placeholders")).Style(muted, smallText(1))
 			for _, placeholder := range customCommandPlaceholderHelp() {
 				ui.Text("{{"+placeholder.name+"}}").Tooltip(placeholder.help).Style(smallText(2), s.TextColor(s.Palette.Accent),
-					s.SingleLine(true), s.Padding(1, 8), s.Radius(999), s.Background(s.Palette.Accent.Alpha(0.12)))
+					s.SingleLine(true), s.Padding(1, 8), cornerRadius(999), s.Background(s.Palette.Accent.Alpha(0.12)))
 			}
 		})
 
@@ -57,11 +57,11 @@ func (a *app) commandsSettings() {
 							ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
 								ui.Text(command.Name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 								if key := customCommandDisplayKey(command.Key); key != "" {
-									ui.Text(key).Style(smallText(2), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Padding(0, 7), s.Radius(4),
+									ui.Text(key).Style(smallText(2), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Padding(0, 7), cornerRadius(4),
 										s.Background(s.Palette.SurfaceHover), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.NoShrink(true))
 								}
 								for _, label := range customCommandContextLabels(command) {
-									ui.Text(label).Style(smallText(2), muted, s.SingleLine(true), s.Padding(0, 7), s.Radius(999),
+									ui.Text(label).Style(smallText(2), muted, s.SingleLine(true), s.Padding(0, 7), cornerRadius(999),
 										s.Background(s.Palette.TextMuted.Alpha(0.12)), s.NoShrink(true))
 								}
 							})
@@ -116,7 +116,7 @@ func customCommandContextLabels(command customCommandSetting) []string {
 
 func keyCapsule(key string) {
 	ui.Row().Style(s.Height(22), s.Width(54), s.Padding(0, 8), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(s.Palette.SurfaceHover), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(4)).Children(func() {
+		s.Background(s.Palette.SurfaceHover), s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(4)).Children(func() {
 		ui.Text(key).Style(smallText(2), s.TextColor(s.Palette.Text))
 	})
 }
@@ -219,7 +219,7 @@ func (a *app) customCommandForm() {
 	state := &a.settingsUI
 	editing := func() bool { return state.customCommandFormEdit >= 0 }
 	ui.Column().Style(s.Gap(10), s.Padding(15), s.NoShrink(true), s.Background(s.Palette.Surface.Alpha(0.55)),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 5) })).Children(func() {
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
 		ui.Text(live(func() string {
 			if editing() {
 				return tr("Edit command")

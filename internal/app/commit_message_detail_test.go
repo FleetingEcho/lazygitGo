@@ -155,7 +155,7 @@ func TestCommitMessageDividerKeepsTwoHundredDIPForDiff(t *testing.T) {
 		t.Fatal("the commit body is missing")
 	}
 	dragVerticalPaneGrip(t, h.tester, ui.Rect{X: before.X, W: before.W}, before.Y+before.H, 10000)
-	diff, found := h.tester.Find("Diff")
+	diff, found := findDiffPane(h.tester)
 	if !found || diff.H < 199 {
 		t.Fatalf("dragging gave the diff %.1f DIP, want at least 200: %+v", diff.H, diff)
 	}

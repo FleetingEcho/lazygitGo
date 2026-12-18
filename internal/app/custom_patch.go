@@ -711,7 +711,7 @@ func (a *app) customPatchEntriesBody() {
 					ui.Text(shown.file.Path).Style(s.FontWeight(s.Bold)).Tooltip(shown.file.Path)
 					ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).Tooltip(detail)
 				})
-				ui.Badge(live(func() string {
+				pillBadge(live(func() string {
 					if _, e, ok := entry(key); ok && !e.whole {
 						return tr("Partial")
 					}

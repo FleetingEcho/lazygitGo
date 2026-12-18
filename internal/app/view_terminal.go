@@ -68,13 +68,14 @@ type terminalSessionState struct {
 	pane    *terminal.Terminal
 	// fixedDark records that the pane was given the fixed dark scheme, so the
 	// setting is applied once per change rather than every frame.
-	fixedDark bool
-	loading   bool
-	err       string
-	name      string
-	shell     string
-	directory string
-	title     string
+	fixedDark   bool
+	profileName string
+	loading     bool
+	err         string
+	name        string
+	shell       string
+	directory   string
+	title       string
 	// pendingInput is typed into the shell once it has started, for a command
 	// line sent from the palette while the terminal was still opening.
 	pendingInput string
@@ -524,6 +525,7 @@ func (a *app) startTerminalAt(index int) {
 			current.pane = pane
 			// Before the first frame draws it, not after in another.
 			current.fixedDark = false
+			current.profileName = ""
 			a.applyTerminalScheme(current)
 			if !remote {
 				a.trackTerminalShell(sessionID, attempt, generation, pane)
@@ -927,7 +929,13 @@ func (a *app) terminalPaneView() { a.terminalPane(false) }
 // buttons. The page has no edge to move to, nothing to hide and no size to
 // change, so it has only the one action on all shells.
 func (a *app) terminalPane(page bool) {
-	ui.Watch(func() bool { trackUI(); return a.settings.TerminalFollowTheme }, func(bool, bool) {
+	ui.Watch(func() string {
+		trackUI()
+		if !a.settings.TerminalFollowTheme {
+			return ""
+		}
+		return "follow:" + a.settings.Theme
+	}, func(string, string) {
 		for i := range a.term.sessions {
 			a.applyTerminalScheme(&a.term.sessions[i])
 		}
@@ -1017,7 +1025,7 @@ func (a *app) terminalTabView(group uint64) {
 				return ""
 			})).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 			ui.Show(liveBool(func() bool { return a.terminalGroupSize(group) > 1 }), func() {
-				ui.Badge(live(func() string { return fmt.Sprintf("%d", a.terminalGroupSize(group)) }))
+				pillBadge(live(func() string { return fmt.Sprintf("%d", a.terminalGroupSize(group)) }))
 			})
 		})
 		renameLabel := fmt.Sprintf("%s %d", tr("Rename tab"), group)
@@ -1321,13 +1329,21 @@ var terminalFixedDarkTheme = func() *terminal.Theme {
 // hands it back to the window's theme, when the setting changed.
 func (a *app) applyTerminalScheme(session *terminalSessionState) {
 	dark := !a.settings.TerminalFollowTheme
-	if session == nil || session.pane == nil || session.fixedDark == dark {
+	name := ""
+	if _, ok := themeProfiles[a.settings.Theme]; ok && !dark {
+		name = a.settings.Theme
+	}
+	if session == nil || session.pane == nil || session.fixedDark == dark && session.profileName == name {
 		return
 	}
 	if dark {
 		session.pane.SetTheme(terminalFixedDarkTheme, terminalFixedDarkTheme)
+	} else if name != "" {
+		th := themeProfiles[name].terminalTheme()
+		session.pane.SetTheme(th, th)
 	} else {
 		session.pane.SetTheme(nil, nil)
 	}
 	session.fixedDark = dark
+	session.profileName = name
 }

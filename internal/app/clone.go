@@ -363,7 +363,7 @@ func (a *app) cloneModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Clone remote repository")).Style(
 				s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(safeEvent0(cancel))
 			panel.Children(a.cloneForm)
 		})
@@ -374,7 +374,7 @@ func (a *app) cloneForm() {
 	muted := s.Of(smallText(1), s.TextColor(s.Palette.TextMuted))
 	submit := handler(a.beginClone)
 	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Box().Style(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+		ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 			ui.Icon(downloadIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 		})
@@ -448,7 +448,7 @@ func (a *app) cloneProgressView() {
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		a.homeBackgroundView()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(16), s.Padding(28)).Children(func() {
-			ui.Box().Style(s.Width(64), s.Height(64), s.Radius(18), s.Align(s.Center), s.Justify(s.Center),
+			ui.Box().Style(s.Width(64), s.Height(64), cornerRadius(18), s.Align(s.Center), s.Justify(s.Center),
 				s.Background(s.Palette.Accent.Alpha(0.16))).Children(func() {
 				ui.Icon(downloadIcon).Style(s.FontSize(30), s.TextColor(s.Palette.Accent))
 			})

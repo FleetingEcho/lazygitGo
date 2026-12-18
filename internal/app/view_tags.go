@@ -218,7 +218,7 @@ func (a *app) tagFormModal() {
 		ui.Show(live(func() bool { return a.tagAnnotated }), func() {
 			field(&a.tagMessage, "Tag message", "Describe this release")
 		})
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Justify(s.End), s.Gap(4)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 				OnClick(handler(func() { a.showTagForm = false }))
 			navPrimaryButton(tr("Create tag")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).

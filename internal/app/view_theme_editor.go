@@ -185,7 +185,7 @@ func (a *app) themeEditorModal() {
 			panel.Style(s.Width(940), s.Height(660), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(16),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
 				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 10) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
 			panel.Children(func() {
 				a.themeEditorHeader()
 				mode := bindFunc(func() int { return a.settingsUI.themeEditorMode }, func(mode int) {
@@ -228,7 +228,7 @@ func (a *app) screenTheme() *ui.Theme {
 func (a *app) themeEditorHeader() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 		ui.Box().Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12)),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) })).Children(func() {
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
 			ui.Icon(themeIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
@@ -277,7 +277,7 @@ func (a *app) themeEditorBase() {
 					m.Submenu(tr(group.label), func(sub *ui.Menu) {
 						for _, name := range group.names {
 							sub.Item(name).OnClick(handler(func() {
-								source := themeForSettings(appSettings{Theme: name}, ui.Untrack(window.Theme).Dark)
+								source := previewTheme(appSettings{Theme: name}, ui.Untrack(window.Theme).Dark)
 								a.editedTheme().customThemeSetting = a.customThemeFrom(name, source)
 								a.useCustomTheme()
 							}))
@@ -329,7 +329,7 @@ func (a *app) themeEditorRow(index int) {
 			ui.Text(tr(field.label)).Style(s.FontWeight(s.Bold))
 			ui.Text(tr(field.hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
-		ui.Show(live(func() bool { return field.derived && !set() }), func() { ui.Badge(tr("Auto")) })
+		ui.Show(live(func() bool { return field.derived && !set() }), func() { pillBadge(tr("Auto")) })
 		hex := live(func() string { return formatCustomAccent(current()) })
 		ui.Text(hex).Selectable().Style(s.TextColor(s.Palette.TextMuted))
 		services := currentServices()
@@ -369,7 +369,7 @@ func (a *app) themeEditorSyntaxRow(index int) {
 			ui.Text(tr(field.label)).Style(s.FontWeight(s.Bold))
 			ui.Text(tr(field.hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
-		ui.Show(live(func() bool { return !set() }), func() { ui.Badge(tr("Auto")) })
+		ui.Show(live(func() bool { return !set() }), func() { pillBadge(tr("Auto")) })
 		ui.Text(live(func() string { return formatCustomAccent(current()) })).Selectable().Style(s.TextColor(s.Palette.TextMuted))
 		services := currentServices()
 		flatIconButton("Copy color", "Copy the hex value", copyIcon, 14, 5, nil,

@@ -129,7 +129,7 @@ func (a *app) overviewPickerModal() {
 			panel.Style(s.Width(560), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
 				s.Shadow(s.BoxShadow{Y: 18, Blur: 48, Color: s.RGBA(0, 0, 0, 0.32)}),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }),
 				s.Dynamic(func() s.Attr {
 					trackUI()
 					rows := len(picker.config.Overviews)
@@ -142,7 +142,7 @@ func (a *app) overviewPickerModal() {
 			panel.Children(func() {
 				ui.Row().Style(s.Height(overviewPickerHeaderHeight), s.NoShrink(true), s.Padding(0, 18), s.Align(s.Center), s.Gap(12)).Children(func() {
 					ui.Box().Style(s.Width(36), s.Height(36), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-						s.Background(s.Palette.Accent.Alpha(0.15)), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) })).Children(func() {
+						s.Background(s.Palette.Accent.Alpha(0.15)), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
 						ui.Icon(overviewIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					})
 					ui.Text(tr("Overviews")).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.FontSize(18), s.FontWeight(s.Bold))
@@ -159,7 +159,7 @@ func (a *app) overviewPickerModal() {
 				ui.Divider()
 				ui.Row().Style(s.Height(overviewPickerFooterHeight), s.NoShrink(true), s.Padding(0, 18), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 					button := navPrimaryButton("").Label(tr("New overview")).OnClick(handler(a.newOverviewFromPicker))
-					button.Style(s.Height(36), s.Padding(0, 14), s.Gap(8), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+					button.Style(s.Height(36), s.Padding(0, 14), s.Gap(8), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
 					button.Children(func() {
 						ui.Icon(plusIcon).Style(s.FontSize(15))
 						ui.Text(tr("New overview")).Style(s.FontSize(12), s.SingleLine(true))
@@ -179,7 +179,7 @@ func (a *app) overviewPickerRow(def overviewDef) {
 	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 	ui.Row().Style(s.Width(s.Fill), s.Height(overviewPickerRowHeight), s.NoShrink(true), s.Align(s.Center), s.Gap(4), s.Padding(5, 8),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 3) }), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) }), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
 		open := navButtonBase().Label(trf("Open %s", def.Name)).Tooltip(def.Name + " · " + summary).OnClick(handler(show))
 		open.Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(10), s.Padding(0, 8), rounded)
 		open.Children(func() {

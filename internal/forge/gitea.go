@@ -73,6 +73,8 @@ type giteaPull struct {
 	Merged    bool        `json:"merged"`
 	Mergeable bool        `json:"mergeable"`
 	UpdatedAt string      `json:"updated_at"`
+	MergedAt  string      `json:"merged_at"`
+	ClosedAt  string      `json:"closed_at"`
 }
 
 // giteaDraft reads the draft flag. Older servers have no "draft" field and
@@ -88,6 +90,7 @@ func (p giteaPull) changeRequest() ChangeRequest {
 		Draft: giteaDraft(p.Draft, p.Title), URL: safeWebURL(p.HTMLURL),
 		Author: p.User.Login, AuthorAvatar: safeWebURL(p.User.AvatarURL),
 		SourceBranch: p.Head.Ref, TargetBranch: p.Base.Ref, UpdatedAt: parseTime(p.UpdatedAt),
+		EndedAt: endedTime(p.MergedAt, p.ClosedAt),
 	}
 	// A fork whose repository was deleted leaves head.repo empty.
 	if p.Head.Repo == nil || p.Base.Repo != nil && !strings.EqualFold(p.Head.Repo.FullName, p.Base.Repo.FullName) {

@@ -448,7 +448,7 @@ func (a *app) editorButton() {
 
 func (a *app) repositoryExternalEditorButton() {
 	ui.Show(live(func() bool { return a.snapshot.Root != "" && !a.location.IsRemote() }), func() {
-		button := navButtonBase().Style(s.Padding(4), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+		button := navButtonBase().Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 			s.Hover(s.Background(s.Palette.SurfaceHover))).
 			Label(tr("Open repository in external editor")).
 			Tooltip(tr("Open this repository in VS Code, Zed, or another editor"))

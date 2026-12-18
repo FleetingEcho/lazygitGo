@@ -104,10 +104,10 @@ func (a *app) operationContextView() {
 						ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
 							ui.Text(strings.ToUpper(string(state.Type))).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
 							if progress := operationProgress(*state); progress != "" {
-								ui.Show(func() bool { return !guidedDetail() }, func() { ui.Badge(progress) })
+								ui.Show(func() bool { return !guidedDetail() }, func() { pillBadge(progress) })
 							}
 							if state.HistoryPatch != nil {
-								ui.Badge(tr("Custom Patch") + " · " + string(state.HistoryPatch.Step))
+								pillBadge(tr("Custom Patch") + " · " + string(state.HistoryPatch.Step))
 							}
 							if state.Done > 0 {
 								ui.Show(wide, func() {

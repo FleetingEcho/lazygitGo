@@ -21,7 +21,7 @@ func (a *app) sshHostKeyModal() {
 			back.Children(func() {
 				panel := ui.Column().Role(ui.RoleDialog).Label(tr("Verify SSH host key"))
 				panel.Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.Padding(24), s.Gap(15), s.Background(s.Palette.Background),
-					s.BorderWidth(1), s.BorderColor(s.Palette.Warning), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+					s.BorderWidth(1), s.BorderColor(s.Palette.Warning), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
 				panel.OnPressOutside(safeEvent0(refuse))
 				// Another host waiting takes the dialog's place.
 				info := func() (address, fingerprint string) {
@@ -35,7 +35,7 @@ func (a *app) sshHostKeyModal() {
 				fingerprint := func() string { _, fingerprint := info(); return fingerprint }
 				panel.Children(func() {
 					ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-						ui.Box().Style(s.Width(38), s.Height(38), s.Radius(9), s.Align(s.Center), s.Justify(s.Center),
+						ui.Box().Style(s.Width(38), s.Height(38), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 							s.Background(s.Palette.Warning.Alpha(0.14))).Children(func() {
 							ui.Icon(conflictIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Warning))
 						})

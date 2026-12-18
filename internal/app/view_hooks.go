@@ -439,7 +439,7 @@ func promptView(text, label string, box ...s.Attr) ui.Element {
 	buffer.SetLanguage(editor.LanguageFor("prompt.md"))
 	state := &editor.State{Buffer: buffer, SoftWrap: true, LineNumbers: editor.LineNumbersOn, ReadOnly: true, Label: label}
 	style := append([]s.Attr{s.Width(s.Fill), s.MinWidth(0), s.Background(s.Palette.Surface.Alpha(0.55)),
-		s.Radius(8), s.Padding(4)}, box...)
+		cornerRadius(8), s.Padding(4)}, box...)
 	return ui.Column().Label(label).Style(style...).Children(func() {
 		editor.View(state).Label(label).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
 	})
@@ -620,7 +620,7 @@ func (a *app) hookPanelSized(size s.Attr, content func()) {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Hooks"))
 			panel.Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }), size)
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }), size)
 			panel.OnPressOutside(handler(a.closeHookForm))
 			panel.Children(func() {
 				content()
@@ -655,7 +655,7 @@ func (a *app) hookGallery() {
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(12), s.Padding(0, 10, 0, 0)).Children(func() {
 				row := func(name, hint string, add func()) {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(8, 10), s.NoShrink(true),
-						s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+						s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 						ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 							ui.Text(name).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 							ui.Text(hint).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
@@ -957,7 +957,7 @@ func (a *app) hookRows() {
 			row := ui.Row()
 			row.Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(9, 12),
 				s.Background(s.Palette.Surface.Alpha(0.5)), s.Hover(s.Background(s.Palette.SurfaceHover)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
 			row.OnHover(safeEvent(hovered.Set))
 			row.Children(func() {
 				ui.Row().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
@@ -983,7 +983,7 @@ func (a *app) hookRows() {
 				// The actions appear under the pointer, and take no room until
 				// then, so that the hook's text has the whole row.
 				ui.Show(hovered.Get, func() {
-					ui.Row().Style(s.NoShrink(true), s.Gap(2)).Children(func() {
+					ui.Row().Style(s.NoShrink(true), s.Gap(4)).Children(func() {
 						flatIconButton("Install in Git", "Run this hook in this repository's Git hooks too, so the command line and agents are checked", gitInitIcon, 14, 5,
 							func() bool { return !a.gitCanInstall(h) }, func() { a.confirmInstallHookInGit(h) })
 						flatIconButton("Remove from Git", "Take this hook out of this repository's Git hooks. It keeps working in lazygitGo.", abortIcon, 14, 5,
@@ -1011,7 +1011,7 @@ func hookSeverityColor(severity hooks.Severity) s.Color {
 }
 
 func hookChip(text string, color s.Color) {
-	ui.Text(text).Style(smallText(2), s.TextColor(color), s.SingleLine(true), s.Padding(0, 7), s.Radius(999),
+	ui.Text(text).Style(smallText(2), s.TextColor(color), s.SingleLine(true), s.Padding(0, 7), cornerRadius(999),
 		s.Background(color.Alpha(0.14)), s.NoShrink(true))
 }
 
@@ -1032,7 +1032,7 @@ func hookStagesChip(stages []hooks.Event) {
 		return
 	}
 	button := navButtonBase().Label(trf("%d steps", len(stages))).Tooltip(tr("Show the steps this hook runs at"))
-	button.Style(s.Gap(3), s.Align(s.Center), s.Padding(0, 7), s.Radius(999), s.NoShrink(true),
+	button.Style(s.Gap(3), s.Align(s.Center), s.Padding(0, 7), cornerRadius(999), s.NoShrink(true),
 		s.TextColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.14)), s.Hover(s.Background(s.Palette.Accent.Alpha(0.26))))
 	button.Children(func() {
 		ui.Text(trf("%d steps", len(stages))).Style(smallText(2), s.SingleLine(true))
@@ -1213,7 +1213,7 @@ func (a *app) hookTestDialog() {
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), s.Background(color.Alpha(0.1)),
 				s.BorderWidth(1), s.BorderColor(color.Alpha(0.5)),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(18), s.TextColor(color))
 					ui.Text(hookOutcomeName(outcome)).Style(s.FontWeight(s.Bold), s.TextColor(color))

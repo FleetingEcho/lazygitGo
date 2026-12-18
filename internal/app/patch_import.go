@@ -211,7 +211,7 @@ func (a *app) patchPreviewBody() {
 							})
 							switch {
 							case file.Binary:
-								ui.Badge(tr("Binary"))
+								pillBadge(tr("Binary"))
 							case file.Additions != 0 || file.Deletions != 0:
 								fileDiffStatCounts(file.Path, file.Additions, file.Deletions, false)
 							}

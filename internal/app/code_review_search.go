@@ -61,7 +61,7 @@ func (a *app) editorScopeSelector(files bool) {
 			ui.Text(choice).PassThrough(true).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 			count := ui.NewMemo(live(func() string { return a.editorScopeCount(files) }))
 			ui.Show(func() bool { return count.Get() != "" }, func() {
-				ui.Badge(count.Get).PassThrough(true).Style(s.NoShrink(true))
+				pillBadge(count.Get).PassThrough(true).Style(s.NoShrink(true))
 			})
 		})
 		ui.Row().PassThrough(true).Style(s.Position(s.Absolute), s.Left(11), s.Top(0), s.Bottom(0), s.Align(s.Center)).Children(func() {

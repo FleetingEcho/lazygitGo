@@ -110,7 +110,7 @@ func (s *shell) packageUpdateDialog() {
 		ui.Column().Role(ui.RoleDialog).Label(tr("Software update")).
 			Style(st.Width(460), st.MaxWidth(st.Percent(92)), st.Padding(18), st.Gap(12),
 				st.Background(st.Palette.Background), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
-				themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius + 4) })).Children(func() {
+				themed(func(t *ui.Theme) st.Attr { return st.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
 			ui.Row().Style(st.Gap(10), st.Align(st.Center)).Children(func() {
 				ui.Icon(updateIcon).Style(st.FontSize(20), st.TextColor(st.Palette.Accent))
 				ui.Text(tr("Software update")).Style(st.FontSize(19), st.FontWeight(st.Bold), st.Grow(1))

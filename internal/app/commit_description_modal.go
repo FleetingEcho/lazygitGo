@@ -69,7 +69,7 @@ func (a *app) commitDescriptionModal() {
 // button that copies it.
 func (a *app) commitDescriptionHeader(commit repository.Commit) {
 	services := currentServices()
-	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 		ui.Icon(fileDocIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(commit.Subject).Tooltip(commit.Subject).Style(s.FontSize(17), s.FontWeight(s.Bold))

@@ -112,7 +112,7 @@ func listSearchFieldTip(handle *ui.Element, query *string,
 		})
 		input := ui.SearchField(value).Placeholder(tr(placeholder))
 		recordedField(input.Element).Ref(handle).Label(tr(label)).Style(s.Grow(1))
-		badge := ui.Badge(live(func() string {
+		badge := pillBadge(live(func() string {
 			matches, total := counts()
 			if strings.TrimSpace(*query) == "" {
 				return strconv.Itoa(total)

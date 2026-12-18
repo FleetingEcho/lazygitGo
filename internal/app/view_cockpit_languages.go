@@ -161,7 +161,7 @@ func (a *app) cockpitLanguages() {
 			for _, slice := range shares {
 				tip := slice.Name + " · " + trf("%d files", slice.Files) + " · " + formatBytes(slice.Bytes)
 				ui.Row().Tooltip(tip).Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7), s.Padding(1, 2), s.NoShrink(true)).Children(func() {
-					ui.Box().Style(s.Width(9), s.Height(9), s.Radius(5), s.NoShrink(true),
+					ui.Box().Style(s.Width(9), s.Height(9), cornerRadius(5), s.NoShrink(true),
 						themed(func(t *ui.Theme) s.Attr { return s.Background(colorOf(t, slice)) }))
 					ui.Text(tr(slice.Name)).Style(s.SingleLine(true), s.Width(0), s.Grow(1), s.MinWidth(0))
 					ui.Text(languagePercent(slice.Bytes, stats.TotalBytes)).

@@ -244,7 +244,7 @@ func (a *app) fetchStatusLine() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
 			ui.Text(live(func() string { return a.fetchStatus().before })).Style(muted...).Style(s.NoShrink(true))
 			ui.Show(live(func() bool { return a.fetchStatus().remote != "" }), func() {
-				ui.Badge(live(func() string { return a.fetchStatus().remote })).Style(s.NoShrink(true))
+				pillBadge(live(func() string { return a.fetchStatus().remote })).Style(s.NoShrink(true))
 			})
 			ui.Text(live(func() string { return a.fetchStatus().after })).Style(muted...).Style(s.MinWidth(0))
 		})

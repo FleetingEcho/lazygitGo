@@ -773,10 +773,10 @@ func (a *app) compareFilesView() {
 	collapsiblePaneSplitNested(&a.compare.listWidth, &a.workspacePaneCollapsed[sectionCompare],
 		"Expand list pane", func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(7), s.Padding(0, comparePaneDividerInset, 0, 0)).Children(func() {
-				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 					paneTitle(folderIcon, "Changed files")
 					ui.Spacer()
-					ui.Badge(live(func() string { return strconv.Itoa(len(a.compare.files)) }))
+					pillBadge(live(func() string { return strconv.Itoa(len(a.compare.files)) }))
 					a.fileTreeModeButton()
 					paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
 				})
@@ -898,7 +898,7 @@ func (a *app) compareDiffPane() {
 						}
 						ui.Column().Style(s.MaxWidth(s.Percent(90)), s.Padding(14, 16), s.Gap(10), s.BorderWidth(1),
 							s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface),
-							themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+							themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 							ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 								ui.Icon(conflictIcon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(s.Palette.Warning))
 								ui.Text(tr("No textual diff")).Style(s.FontWeight(s.Bold))

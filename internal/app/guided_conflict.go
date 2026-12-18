@@ -55,7 +55,7 @@ func (a *app) guidedConflictStageGuide() {
 			ui.Icon(historyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 			ui.Text(func() string { return tr(explanation().title) }).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0))
 			ui.Show(live(func() bool { return a.conflictState != nil && len(a.conflictState.regions) > 0 }), func() {
-				ui.Badge(live(func() string {
+				pillBadge(live(func() string {
 					if state := a.conflictState; state != nil {
 						return trf("Hunk %d of %d", state.selected+1, len(state.regions))
 					}
@@ -166,7 +166,7 @@ func (a *app) guidedOperationFile() {
 			return ""
 		}), func(progress string) {
 			if progress != "" {
-				ui.Badge(progress)
+				pillBadge(progress)
 			}
 		})
 		ui.Show(func() bool { return remaining() > 0 }, func() {
@@ -210,7 +210,7 @@ func (a *app) guidedOperationChecklist() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(7)).
 				Label(func() string { return tr(label) + ": " + status() }).Children(func() {
 				ui.Text(tr(label)).Style(s.Grow(1), s.MinWidth(0))
-				ui.Badge(status).Style(smallText(2), s.TextColor(func() s.Color {
+				pillBadge(status).Style(smallText(2), s.TextColor(func() s.Color {
 					switch {
 					case step == current():
 						return s.Palette.Accent
@@ -245,7 +245,7 @@ func (a *app) guidedOperationRecovery() {
 			color, label = s.Palette.Danger, tr("Retry")
 		}
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(7), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			ui.Badge(status).Style(s.Background(color.Alpha(0.14)), s.TextColor(color)).Tooltip(tr(tip))
+			pillBadge(status).Style(s.Background(color.Alpha(0.14)), s.TextColor(color)).Tooltip(tr(tip))
 			compactTextButton(navButton(label)).Label(label).
 				Tooltip(tr("Restore this saved state; newer changes to the same file stop the compare-and-swap")).
 				Disabled(live(func() bool { return a.actionBusy })).OnClick(handler(func() { a.confirmRestoreFileRecovery(record) }))

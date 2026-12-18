@@ -194,7 +194,7 @@ type reflogItem struct {
 
 func (a *app) reflogListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			if a.jjMode() {
 				paneTitle(reflogIcon, "jj operation log")
 			} else {

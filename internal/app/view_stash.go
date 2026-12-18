@@ -651,14 +651,14 @@ func (a *app) stashView() {
 func (a *app) stashListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).
 		Role(ui.RoleRegion).Label(tr("Saved work")).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(stashIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Saved work")).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.MinWidth(0))
 			listRefreshButton(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
 			rowIconButton("Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
 				a.showRecoveryModal = true
-			})
-			rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm)
+			}).Style(iconButtonSize(), classicFrame(), classicBevel(true))
+			rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm).Style(iconButtonSize(), classicFrame(), classicBevel(true))
 			a.stashSelectionModeButton()
 			a.listFilterButton(&a.stashFilterState, a.stashFilterSpec())
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionStash], "Collapse list pane")

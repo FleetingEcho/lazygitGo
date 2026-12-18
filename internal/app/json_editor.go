@@ -54,7 +54,7 @@ func (a *app) jsonEditor(text *string, label string, onChange func(), box ...s.A
 		}
 	})
 	style := append([]s.Attr{s.Width(s.Fill), s.MinWidth(0), s.Background(s.Palette.Surface.Alpha(0.55)),
-		s.Radius(8), s.Padding(4)}, box...)
+		cornerRadius(8), s.Padding(4)}, box...)
 	return ui.Column().Label(label).Style(style...).Children(func() {
 		editor.View(state).Label(label).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
 	})

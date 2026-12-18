@@ -19,7 +19,7 @@ var (
 
 // pill is a tinted rounded mark. color may be a palette token or a colour.
 func pill(text string, color s.Color, icon *ui.SVG) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), s.Radius(9),
+	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), cornerRadius(9),
 		themed(func(t *ui.Theme) s.Attr {
 			c := t.Resolve(color)
 			return s.Of(s.Background(c.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.5)))
@@ -64,14 +64,14 @@ func labelPill(name string) {
 	text := s.Of(s.FontWeight(s.Bold), smallText(2), s.SingleLine(true))
 	if !scoped || scope == "" || value == "" {
 		// A plain label is one solid pill.
-		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Padding(1, 8),
+		ui.Row().Style(s.Align(s.Center), s.NoShrink(true), cornerRadius(9), s.Padding(1, 8),
 			colored(func(c s.Color) s.Attr { return s.Background(c) })).Children(func() {
 			ui.Text(name).Style(text, s.TextColor(s.Palette.AccentText))
 		})
 		return
 	}
 	// A scoped label is a tinted scope beside a plain value, in one outline.
-	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), s.Radius(9), s.Overflow(s.Clip), s.BorderWidth(1),
+	ui.Row().Style(s.Align(s.Center), s.NoShrink(true), cornerRadius(9), s.Overflow(s.Clip), s.BorderWidth(1),
 		colored(func(c s.Color) s.Attr { return s.BorderColor(c.Alpha(0.6)) })).Children(func() {
 		ui.Box().Style(s.Padding(1, 7), colored(func(c s.Color) s.Attr { return s.Background(c.Alpha(0.22)) })).Children(func() {
 			ui.Text(scope).Style(text, s.TextColor(s.Palette.Text))
@@ -272,7 +272,7 @@ func (a *app) branchChip(item forge.ChangeRequest, name string, source bool) {
 	target := requestBranchURL(item, name, source)
 	chip := navButtonBase().Label(trf("Open branch %s", name)).Tooltip(tr("Open branch in browser")).
 		Disabled(liveBool(func() bool { return target == "" || a.openExternalURL == nil }))
-	chip.Style(s.Align(s.Center), s.Padding(0, 7), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(blue.Alpha(0.35)),
+	chip.Style(s.Align(s.Center), s.Justify(s.Center), s.Height(iconButtonHeight), s.Padding(0, 7), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(blue.Alpha(0.35)),
 		s.Background(blue.Alpha(0.14)), s.Hover(s.Background(blue.Alpha(0.26))),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 	chip.OnClick(handler(func() {
@@ -382,7 +382,7 @@ func (a *app) requestStateColor(state forge.State) s.Color {
 // list's Current mark does. selected reports whether the row is chosen; nil is for a
 // badge outside a list.
 func rowBadge[T ui.StringValue](text T, selected func() bool) ui.Element {
-	badge := ui.Badge(text)
+	badge := pillBadge(text)
 	if selected != nil {
 		badge.Style(themed(func(t *ui.Theme) s.Attr {
 			if !selected() {
@@ -403,7 +403,7 @@ func tintedChip(color s.Color, fill, border float32) s.Attr {
 }
 
 func badgePill(icon *ui.SVG, text, tooltip string, color s.Color) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 8), s.MinWidth(0), s.MaxWidth(300), s.Shrink(1), s.Radius(9),
+	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 8), s.MinWidth(0), s.MaxWidth(300), s.Shrink(1), cornerRadius(9),
 		tintedChip(color, 0.07, 0.25)).Tooltip(tooltip).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(11), s.NoShrink(true),
 			themed(func(t *ui.Theme) s.Attr { return s.TextColor(t.Resolve(color).Alpha(0.75)) }))

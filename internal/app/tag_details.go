@@ -282,7 +282,7 @@ func (a *app) tagRelationCard(detail repository.TagDetails) {
 		ui.Text(live(func() string { return a.tagRelationText(detail) })).Style(s.TextColor(color), s.Grow(1))
 		ui.DynamicOn(live(func() string { return tagDirtySummary(a.snapshot.Files) }), func(dirty string) {
 			if dirty != "" {
-				ui.Badge(dirty).Tooltip(tr("Uncommitted working-tree changes will be preserved unless Git reports they would be overwritten."))
+				pillBadge(dirty).Tooltip(tr("Uncommitted working-tree changes will be preserved unless Git reports they would be overwritten."))
 			}
 		})
 	})
@@ -298,7 +298,7 @@ func tagTypeLabel(detail repository.TagDetails) string {
 func (a *app) tagMetadata(detail repository.TagDetails) {
 	muted := s.Of(s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-		ui.Badge(tagTypeLabel(detail))
+		pillBadge(tagTypeLabel(detail))
 		if detail.Annotated && (detail.TaggerName != "" || detail.TaggerEmail != "") {
 			tagger := strings.TrimSpace(detail.TaggerName + " <" + detail.TaggerEmail + ">")
 			tagger = strings.ReplaceAll(tagger, " <>", "")

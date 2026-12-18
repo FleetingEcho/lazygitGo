@@ -246,7 +246,7 @@ func (a *app) safetyJournalRow(record repository.OperationRecord, targeted bool,
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
 	}
 	row.Children(func() {
-		ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(journalStatusColor(ui.Untrack(window.Theme), record)))
+		ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.Background(journalStatusColor(ui.Untrack(window.Theme), record)))
 		ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(record.Summary).Style(s.SingleLine(true)).Tooltip(record.Summary)
 			detail := time.Unix(record.CreatedAt, 0).Format("2006-01-02 15:04")
@@ -267,7 +267,7 @@ func (a *app) safetyJournalRow(record repository.OperationRecord, targeted bool,
 		} else if record.UndoStartedAt != 0 && record.AfterSnapshot != nil {
 			tooltip = tr("Both before and after recovery points remain available for review.")
 		}
-		ui.Badge(operationStatusLabel(record)).Tooltip(tooltip)
+		pillBadge(operationStatusLabel(record)).Tooltip(tooltip)
 		if record.CanUndo() {
 			iconButton(tr("Undo")+" "+record.ID, "Recheck the repository, then undo this exact operation", undoIcon,
 				func() bool { return a.actionBusy }, func() { a.confirmUndoOperation(record) })

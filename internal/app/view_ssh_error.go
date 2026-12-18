@@ -39,7 +39,7 @@ func (a *app) sshConnectErrorModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Could not connect"))
 			panel.Style(s.Width(520), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(80)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			pressOnBackdrop(back, panel, handler(a.closeSSHConnectError))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {

@@ -201,7 +201,7 @@ func (a *app) changeRequestFilterModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(changeRequestFilterTitle(a.changeRequests.provider)))
 			panel.Style(s.Width(600), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(10),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 8) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
 			panel.OnPressOutside(handler(a.closeChangeRequestFilters))
 			panel.Children(a.changeRequestFilterForm)
 		})
@@ -354,7 +354,7 @@ func (a *app) pickerField(label string, value *string, options func() []string, 
 				ui.For(shown, func(option string) string { return option }, func(option string) {
 					item := box.Item(option)
 					item.Style(s.Padding(6, 10), s.Checked(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)),
-						themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius - 2) }))
+						themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius - 2)) }))
 					item.Children(func() { ui.Text(option).Style(s.MaxLines(1)) })
 				})
 			})

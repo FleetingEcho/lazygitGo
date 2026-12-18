@@ -438,7 +438,7 @@ func gitHooksStateName(available bool, st gitHooksState) (string, s.Color) {
 // hookGitChip says in a hook's row where it stands with Git.
 func (a *app) hookGitChip(h hooks.Hook) {
 	chip := func(text string, color s.Color, tip string) {
-		ui.Text(text).Style(smallText(2), s.TextColor(color), s.SingleLine(true), s.Padding(0, 7), s.Radius(999),
+		ui.Text(text).Style(smallText(2), s.TextColor(color), s.SingleLine(true), s.Padding(0, 7), cornerRadius(999),
 			s.Background(color.Alpha(0.14)), s.NoShrink(true)).Tooltip(tip)
 	}
 	ui.DynamicOn(live(func() string { return fmt.Sprintf("%d|%v", a.gitFitOf(h), a.hooksRun.git.loaded) }), func(string) {

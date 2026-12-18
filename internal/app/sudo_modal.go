@@ -200,7 +200,7 @@ func (a *app) sudoModal() {
 			ui.Show(live(func() bool { return state.danger != "" }), func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start), s.Padding(10, 12), s.BorderWidth(1),
 					s.BorderColor(s.Palette.Danger.Alpha(0.45)), s.Background(s.Palette.Danger.Alpha(0.1)),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+					themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 					ui.Icon(conflictIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Danger), s.NoShrink(true))
 					ui.Text(live(func() string { return sudoDangerText(state.danger) })).
 						Style(s.TextColor(s.Palette.Danger), s.Grow(1), s.MinWidth(0))
@@ -208,7 +208,7 @@ func (a *app) sudoModal() {
 			})
 			ui.Text(live(func() string { return state.command })).Style(smallText(1), s.Padding(8, 10),
 				s.Background(s.Palette.Surface.Alpha(0.6)), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) }))
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
 			ui.Show(live(func() bool { return state.direct && (state.previewing || len(state.files) > 0) }), func() {
 				confirmNoticeBox(func() confirmNotice {
 					if state.previewing {

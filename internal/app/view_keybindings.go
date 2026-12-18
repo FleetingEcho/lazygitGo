@@ -437,8 +437,9 @@ func (a *app) keybindingsBody() {
 			section.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 					ui.Icon(group.icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-					ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold), s.Grow(1))
-					ui.Badge(strconv.Itoa(len(group.bindings)))
+					ui.Text(tr(group.title)).Style(s.FontWeight(s.Bold))
+					pillBadge(strconv.Itoa(len(group.bindings)))
+					ui.Spacer()
 				})
 				for _, binding := range group.bindings {
 					a.keyBindingRow(binding)

@@ -315,7 +315,7 @@ func renderGoLanguageHover(panel ui.Element, hover *editor.HoverCard, document *
 			ui.Column().Style(s.Gap(theme.Space(1.5))).Children(func() {
 				for _, diagnostic := range hover.Diagnostics() {
 					ui.Row().Style(s.Gap(theme.Space(1.5))).Children(func() {
-						ui.Box().Style(s.Width(3), s.Radius(1.5), s.Background(codeTheme.SeverityColor(diagnostic.Severity)), s.AlignSelf(s.Stretch))
+						ui.Box().Style(s.Width(3), cornerRadius(1.5), s.Background(codeTheme.SeverityColor(diagnostic.Severity)), s.AlignSelf(s.Stretch))
 						message := diagnostic.Message
 						if diagnostic.Source != "" {
 							message += " (" + diagnostic.Source + ")"

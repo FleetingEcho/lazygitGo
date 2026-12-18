@@ -168,7 +168,7 @@ func (a *app) bisectBanner() {
 				ui.Show(live(func() bool { return state().StepsLeft > 0 }), func() {
 					ui.Text(live(func() string { return trf("Steps left: %d", state().StepsLeft) })).
 						Style(smallText(1), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.SingleLine(true), s.NoShrink(true),
-							s.Padding(1, 8), s.Radius(999), s.Background(s.Palette.Accent.Alpha(0.16))).
+							s.Padding(1, 8), cornerRadius(999), s.Background(s.Palette.Accent.Alpha(0.16))).
 						Tooltip(tr("How many more marks it takes, at most, to find the first bad commit"))
 				})
 				// Once nothing is left to test, say which commit it found.

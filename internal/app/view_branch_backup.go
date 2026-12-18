@@ -231,7 +231,7 @@ func (a *app) selectStashNamed(name string) bool {
 // backupInfoBadge holds what the dialog used to spell out under its field: it
 // opens on hover instead of taking room.
 func (a *app) backupInfoBadge() {
-	badge := ui.Box().Role(ui.RoleImage).Label(tr("About this backup")).Style(s.Width(18), s.Height(18), s.Radius(9),
+	badge := ui.Box().Role(ui.RoleImage).Label(tr("About this backup")).Style(s.Width(18), s.Height(18), cornerRadius(9),
 		s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.10)))
 	badge.Children(func() {
 		ui.Icon(infoIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent))

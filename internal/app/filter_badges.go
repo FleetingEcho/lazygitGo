@@ -30,10 +30,10 @@ func filterBadgesOf(joined string, trailing func()) {
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(4, 4, 4, 8),
 		s.Background(s.Palette.Surface.Alpha(0.55)),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 2) })).Children(func() {
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
 			for _, text := range strings.Split(joined, filterBadgeSeparator) {
-				ui.Badge(text).Tooltip(text).Style(s.MaxWidth(s.Percent(100)))
+				pillBadge(text).Tooltip(text).Style(s.MaxWidth(s.Percent(100)))
 			}
 		})
 		if trailing != nil {
