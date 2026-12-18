@@ -1347,3 +1347,49 @@ func (s *stuckHistorySession) ContributorHistory(ctx context.Context, _ string, 
 	close(s.ended)
 	return repository.ContributorSummary{}, ctx.Err()
 }
+
+type slowRootSession struct {
+	summarySession
+	release chan struct{}
+}
+
+func (s slowRootSession) FirstCommitTime(ctx context.Context, branch string) (int64, error) {
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-s.release:
+		return time.Date(2005, 4, 1, 0, 0, 0, 0, time.UTC).Unix(), nil
+	}
+}
+
+func TestOverviewHeatmapDoesNotWaitForRoots(t *testing.T) {
+	h := menuTestApp(t)
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	var reads []string
+	var mu sync.Mutex
+	h.app.session = slowRootSession{
+		summarySession: summarySession{
+			fakeSession: h.app.session.(fakeSession), reads: &reads, mu: &mu,
+			summary: repository.ContributorSummary{
+				Contributors: []repository.Contributor{{CommitTimes: []int64{time.Now().Unix()}}},
+			},
+		},
+		release: release,
+	}
+	h.app.loadCockpitHeatmap()
+	h.app.loadCockpitHeatmap()
+	state := &h.app.cockpit.insights
+	h.waitFor(t, "activity grid", func() bool { return state.heatLoaded })
+	if state.heatFirstKnown || state.heatTotal != 1 {
+		t.Fatal("grid should show today's commit before the year range arrives")
+	}
+	unblock()
+	h.waitFor(t, "year range", func() bool { return state.heatFirstKnown })
+	mu.Lock()
+	defer mu.Unlock()
+	if state.heatFirstYear != 2005 || len(reads) != 1 {
+		t.Fatalf("first year %d, reads %q", state.heatFirstYear, reads)
+	}
+}
