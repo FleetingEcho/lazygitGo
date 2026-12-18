@@ -220,7 +220,7 @@ func (a *app) syncCodeBlameGutter(document *codeDocument) {
 		annotation.Date, annotation.Text = formatCodeBlameGutter(blame)
 		// Details open from the info button; hovering or clicking the gutter's
 		// text does nothing, so moving across it never pops a card up.
-		annotation.DetailsClick = func() { a.openCodeBlameDetails(document, line) }
+		annotation.DetailsClick = func() { a.toggleCodeBlameDetails(document, line) }
 		annotation.DetailsTooltip = tr("Show commit details")
 		if committedBlameHash(blame.Hash) && blame.PreviousHash != "" && !document.blameNavigationLoading {
 			annotation.ActionClick = func() { a.openPreviousCodeBlame(document, line) }
@@ -605,12 +605,28 @@ func codeBlameAt(document *codeDocument, request editor.HoverRequest) (int, bool
 	return line, ok
 }
 
+// toggleCodeBlameDetails is what the info button does: it shows the card of the
+// line, or puts it away when that line's card is the one showing.
+func (a *app) toggleCodeBlameDetails(document *codeDocument, line int) {
+	hover := &a.codeBlameHover
+	if hover.open && hover.source == document && hover.line == line+1 {
+		a.closeCodeBlameDetails()
+		return
+	}
+	a.openCodeBlameDetails(document, line)
+}
+
 func (a *app) openCodeBlameDetails(document *codeDocument, line int) {
 	defer a.guardCodeBlame(document)
 	if !codeBlameAvailable(document) || line < 0 || line >= len(document.blameLines) {
 		return
 	}
 	blame := document.blameLines[line]
+	// The card is already showing this line: opening it again would build its
+	// content a second time into the same panel, one copy more for each call.
+	if hover := &a.codeBlameHover; hover.open && hover.source == document && hover.line == line+1 && hover.blame.Hash == blame.Hash {
+		return
+	}
 	// Each native card belongs to exactly one source document. Dismiss a
 	// previous document's card rather than letting it render new global data.
 	a.closeCodeBlameDetails()
