@@ -88,7 +88,6 @@ lazygitGo 把 [Lazygit](https://github.com/jesseduffield/lazygit) 当作 Go 库�
 | 读取最新提交、文件列表及首个文件的 diff | 91 ms |
 | 打开 Graph（按拓扑顺序加载 300 条提交，首次打开） | 737 ms |
 | 加载 `Makefile` 的前 300 条历史记录 | 120 ms |
-| 追踪重命名并加载 `Makefile` 的前 300 条历史记录 | 1.101 s |
 
 Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历整个提交历史。为减少等待，文件历史面板会先显示当前路径的记录，等后台追踪完重命名后再更新列表。
 

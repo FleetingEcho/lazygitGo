@@ -96,7 +96,6 @@ the window is not included.
 | Load the newest commit, its files and the first file’s diff | 91 ms |
 | Open the Graph (300 commits in topological order, first open) | 737 ms |
 | Load the first 300 commits for `Makefile` | 120 ms |
-| Load the first 300 commits for `Makefile`, following renames | 1.101 s |
 
 Git may need to walk the entire history to order the Graph or follow
 renames. The file history drawer shows results for the current path first,
