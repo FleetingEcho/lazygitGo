@@ -105,7 +105,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.cancelOpen = cancel
 	a.generation++
 	generation := a.generation
-	a.openingPreview = &openingWorkspace{root: path}
+	a.openingPreview = &openingWorkspace{root: path, started: time.Now()}
 	a.state = stateLoading
 	a.errMessage = ""
 	resumeDir := ""
@@ -124,6 +124,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 // read. Sessions that do not offer the progressive path keep their original
 // one-snapshot behavior, including the fakes used by actions and UI tests.
 func (a *app) openRepository(ctx context.Context, path string, generation uint64, policy openPolicy, resumeDir string) {
+	started := time.Now()
 	session, err := a.opener.Open(ctx, path)
 	if err != nil && errors.Is(err, repository.ErrNotRepository) && a.openPlainRemote(ctx, path, generation) {
 		// A folder on an SSH host that holds no repository opens in the Editor.
@@ -167,6 +168,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		})
 		readTime := time.Since(readStart)
 		resume := loadWorkspacePosition(resumeDir, session, snapshot, path)
+		waitOpeningSkeleton(ctx, started)
 		a.update(func() {
 			if generation != a.generation {
 				closeRepositorySession(session)
@@ -221,6 +223,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 	}
 	branchFromCore := core.Head == "" && core.HeadHash != "" && core.Branch != ""
 	coreReady := make(chan uint64, 1)
+	waitOpeningSkeleton(ctx, started)
 	a.update(func() {
 		if generation != a.generation {
 			closeRepositorySession(session)

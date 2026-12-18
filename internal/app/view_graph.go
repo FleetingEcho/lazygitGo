@@ -534,8 +534,10 @@ func childrenBeforeParents(commits []repository.Commit) bool {
 	return true
 }
 
-// selectGraphHead chooses the commit HEAD is on and scrolls to it, once for each
-// HEAD, so a checkout shows where it landed even in a graph of every branch.
+// selectGraphHead chooses the commit HEAD is on and scrolls it to the top of
+// the list, once for each HEAD, so a checkout shows where it landed even in a
+// graph of every branch. At the top rather than the middle, it reads as where
+// the list begins.
 // Until the commit is among those read, nothing is marked as done.
 func (a *app) selectGraphHead(commits []repository.Commit) {
 	head := a.snapshot.HeadHash
@@ -546,7 +548,7 @@ func (a *app) selectGraphHead(commits []repository.Commit) {
 		if commit.Hash == head {
 			a.graphHeadSeen = head
 			a.selectedCommit = index
-			a.commitList.ScrollTo(index, s.Center)
+			a.commitList.ScrollTo(index, s.Start)
 			return
 		}
 	}
