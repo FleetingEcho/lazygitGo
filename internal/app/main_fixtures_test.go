@@ -443,6 +443,11 @@ func (f fakeSession) CheckoutCommit(_ context.Context, commit repository.Commit)
 	return nil
 }
 
+func (f fakeSession) ForceCheckoutCommit(_ context.Context, commit repository.Commit) error {
+	f.calls.record("force-checkout-commit:" + commit.Hash)
+	return nil
+}
+
 func (f fakeSession) CreateBranch(_ context.Context, name, base string) error {
 	f.calls.record("branch:" + name + ":" + base)
 	return nil

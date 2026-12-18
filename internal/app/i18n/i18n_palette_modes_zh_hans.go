@@ -318,7 +318,7 @@ var paletteModesZhHans = map[string]string{
 	"Filter the actions":  "筛选操作",
 	"Search commands — paste a commit hash, or type > @ # / ^ % ~ !": "搜索命令 — 粘贴提交哈希，或输入 > @ # / ^ % ~ !",
 	"Show in History":                                  "在历史中显示",
-	"Checkout to this commit (detached)":               "以分离 HEAD 检出此提交",
+	"Checkout to this commit":                          "检出此提交",
 	"Reword commit":                                    "修改提交信息",
 	"Amend with staged changes":                        "用已暂存的更改修补提交",
 	"Create fixup commit from staged changes":          "使用已暂存的更改创建 fixup 提交",

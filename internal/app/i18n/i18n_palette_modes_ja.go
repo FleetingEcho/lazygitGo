@@ -318,7 +318,7 @@ var paletteModesJapanese = map[string]string{
 	"Filter the actions":  "操作を絞り込む",
 	"Search commands — paste a commit hash, or type > @ # / ^ % ~ !": "コマンドを検索 — コミットハッシュを貼り付けるか、> @ # / ^ % ~ ! を入力",
 	"Show in History":                                  "履歴で表示",
-	"Checkout to this commit (detached)":               "このコミットをチェックアウト（HEAD 分離状態）",
+	"Checkout to this commit":                          "このコミットをチェックアウト",
 	"Reword commit":                                    "コミットメッセージを編集",
 	"Amend with staged changes":                        "ステージ済みの変更でコミットを修正",
 	"Create fixup commit from staged changes":          "ステージ済みの変更から fixup コミットを作成",

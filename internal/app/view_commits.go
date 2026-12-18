@@ -215,7 +215,8 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	// in a jj repository, so they are left out instead of greyed.
 	jj := a.jjMode()
 	if !jj {
-		item(m, tr("Checkout to this commit (detached)"), busy || !canMutate, func() { a.confirmCheckoutCommit(commit) })
+		item(m, tr("Checkout to this commit"), busy || !canMutate, func() { a.confirmCheckoutCommit(commit) })
+		item(m, tr("Force checkout to this commit"), busy || !canMutate, func() { a.confirmForceCheckoutCommit(commit) })
 		item(m, tr("Checkout as a new branch"), busy || !canMutate, func() { a.checkoutCommitAsBranch(commit) })
 	}
 	if historyEditable {
@@ -370,6 +371,33 @@ func (a *app) confirmCheckoutCommit(commit repository.Commit) {
 			a.beginRepositoryActionMessage(trf("Checked out %s", commit.ShortHash), "",
 				func(ctx context.Context, session repository.Session) error {
 					return requireHistorySession(session).CheckoutCommit(ctx, commit)
+				}, nil)
+		},
+	})
+}
+
+// confirmForceCheckoutCommit asks before checking a commit out over work that
+// is in the way. Unlike the plain checkout it does not stop at uncommitted
+// changes: it says what is lost and goes ahead on confirmation.
+func (a *app) confirmForceCheckoutCommit(commit repository.Commit) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	changed := len(a.snapshot.Files)
+	detail := commit.Subject + "\n\n" + tr("Changes to tracked files are overwritten and cannot be recovered. Untracked files stay. HEAD ends up detached.")
+	if changed > 0 {
+		detail = trf("You have %d changed files that may be lost.", changed) + "\n\n" + detail
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Force Checkout",
+		message:      trf("Check out %s in detached HEAD mode and discard what is in the way?", commit.ShortHash),
+		detail:       detail,
+		confirmLabel: "Force checkout",
+		destructive:  true,
+		run: func() {
+			a.beginRepositoryActionMessage(trf("Force checked out %s", commit.ShortHash), "",
+				func(ctx context.Context, session repository.Session) error {
+					return requireHistorySession(session).ForceCheckoutCommit(ctx, commit)
 				}, nil)
 		},
 	})

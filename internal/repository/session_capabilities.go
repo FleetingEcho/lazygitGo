@@ -45,6 +45,9 @@ type HistorySession interface {
 	UndoExpected(context.Context, string) error
 	RedoExpected(context.Context, string) error
 	CheckoutCommit(context.Context, Commit) error
+	// ForceCheckoutCommit checks the commit out detached even with uncommitted
+	// work, discarding the changes to tracked files that are in the way.
+	ForceCheckoutCommit(context.Context, Commit) error
 	CherryPickCommits(context.Context, []Commit) error
 	EditCommitRange(context.Context, []Commit, CommitRangeAction) error
 	// CommitMessage reads both parts of a commit's message for history editing.

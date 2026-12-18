@@ -68,7 +68,7 @@ func TestCommitRowMenuOffersTheActions(t *testing.T) {
 		"Move commit toward HEAD",
 		"Move commit toward older history",
 		"Drop commit",
-		"Checkout to this commit (detached)",
+		"Checkout to this commit",
 		"Soft reset to this commit",
 		"Mixed reset to this commit",
 		"Hard reset to this commit",
@@ -200,7 +200,7 @@ func TestUndoLatestCommitWarnsAboutUnresolvedConflicts(t *testing.T) {
 
 var safeCommitMenuItems = []string{
 	"Copy commit hash",
-	"Checkout to this commit (detached)",
+	"Checkout to this commit",
 	"Create a tag here",
 	"Create a branch here",
 	"Cherry-pick onto current branch",
@@ -697,7 +697,7 @@ func TestBranchCommitRowMenuActionsAskAndUseTheClickedCommit(t *testing.T) {
 		{menu: "Soft reset to this commit", confirm: "Soft reset", wantCall: "reset-soft:c2c2c2c2"},
 		{menu: "Mixed reset to this commit", confirm: "Mixed reset", wantCall: "reset-mixed:c2c2c2c2"},
 		{menu: "Hard reset to this commit", confirm: "Hard reset", wantCall: "reset-hard:c2c2c2c2"},
-		{other: true, menu: "Checkout to this commit (detached)", confirm: "Checkout commit", wantCall: "checkout-commit:c1c1c1c1"},
+		{other: true, menu: "Checkout to this commit", confirm: "Checkout commit", wantCall: "checkout-commit:c1c1c1c1"},
 		{other: true, menu: "Cherry-pick onto current branch", confirm: "Cherry-pick", wantCall: "cherry-pick:c1c1c1c1"},
 		{other: true, menu: "Revert commit", confirm: "Revert", wantCall: "revert:c1c1c1c1"},
 	}
@@ -866,7 +866,7 @@ func TestCheckoutCommitWithUncommittedChangesWarnsFirst(t *testing.T) {
 		t.Fatal("the fixture must have changed files")
 	}
 	h.rightClick(t, "Initial commit")
-	h.chooseMenuItem(t, "Checkout to this commit (detached)")
+	h.chooseMenuItem(t, "Checkout to this commit")
 	if h.app.confirm == nil || h.app.confirm.title != "Uncommitted Changes" {
 		t.Fatalf("confirmation = %#v, want the uncommitted-changes warning", h.app.confirm)
 	}

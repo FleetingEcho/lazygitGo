@@ -318,7 +318,7 @@ var paletteModesSpanish = map[string]string{
 	"Filter the actions":  "Filtrar las acciones",
 	"Search commands — paste a commit hash, or type > @ # / ^ % ~ !": "Busca comandos — pega un hash de commit o escribe > @ # / ^ % ~ !",
 	"Show in History":                                  "Mostrar en el historial",
-	"Checkout to this commit (detached)":               "Cambiar a este commit (HEAD desacoplado)",
+	"Checkout to this commit":                          "Cambiar a este commit",
 	"Reword commit":                                    "Editar mensaje del commit",
 	"Amend with staged changes":                        "Modificar el commit con los cambios preparados",
 	"Create fixup commit from staged changes":          "Crear un commit fixup con los cambios preparados",

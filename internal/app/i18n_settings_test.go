@@ -89,7 +89,7 @@ func TestTranslationCatalogsAreComplete(t *testing.T) {
 
 func TestDetachedCommitCheckoutLabelIsTranslated(t *testing.T) {
 	t.Cleanup(func() { currentLanguage = i18n.DefaultLanguage })
-	const english = "Checkout to this commit (detached)"
+	const english = "Checkout to this commit"
 	for _, choice := range i18n.Choices {
 		if choice.Code == i18n.DefaultLanguage {
 			continue

@@ -962,6 +962,9 @@ func (s screenshotSession) CherryPickCommit(context.Context, repository.Commit) 
 func (s screenshotSession) RevertCommit(context.Context, repository.Commit) error { return nil }
 
 func (s screenshotSession) CheckoutCommit(context.Context, repository.Commit) error { return nil }
+func (s screenshotSession) ForceCheckoutCommit(context.Context, repository.Commit) error {
+	return nil
+}
 
 func (s screenshotSession) UndoLatestCommit(context.Context, string, repository.Commit, repository.ResetMode) error {
 	return nil
