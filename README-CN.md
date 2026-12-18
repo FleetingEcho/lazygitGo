@@ -91,22 +91,20 @@ lazygitGo 把 [Lazygit](https://github.com/jesseduffield/lazygit) 当作 Go 库�
 
 Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历整个提交历史。为减少等待，文件历史面板会先显示当前路径的记录，等后台追踪完重命名后再更新列表。
 
-**内存。** 同一个仓库，在测试窗口里通过应用自己的页面操作，并使用应用自身的垃圾回收设置（`GOGC=50`）。*RAM* 即状态栏显示的数值：lazygitGo 进程自身占用的内存（Go 堆、栈和运行时）；它启动的 `git` 进程是独立的，不计入。*峰值*是该步骤期间出现过的最高值。
+**内存。** 同一个仓库，在测试窗口里通过应用自己的页面操作，并使用应用自身的垃圾回收设置（`GOGC=50`）。*RAM* 即状态栏显示的数值：lazygitGo 进程自身占用的内存（Go 堆、栈和运行时）；它启动的 `git` 进程是独立的，不计入。
 
-| 步骤 | RAM | 峰值 |
-| --- | ---: | ---: |
-| 进程启动，未打开仓库 | 33 MB | |
-| 打开仓库（代码页） | 38 MB | 37 MB |
-| 概览（含贡献者和活动） | 66 MB | 88 MB |
-| History 首屏 | 49 MB | 88 MB |
-| History 滚动到 102,400 条提交 | 112 MB | 112 MB |
-| History 滚动到 302,400 条提交 | 216 MB | 216 MB |
-| History 滚动到 802,400 条提交 | 334 MB | 452 MB |
-| 离开 History 回到代码页之后 | 39–50 MB | |
+| 步骤 | RAM |
+| --- | ---: |
+| 概览（含贡献者和活动） | 59 MB |
+| 打开仓库（代码页，恢复上次打开的文件） | 74 MB |
+| History 首屏 | 79 MB |
+| History 滚动到 302,400 条提交 | 198 MB |
+| History 滚动到 802,400 条提交 | 345 MB |
+| 离开 History 回到代码页之后 | 116 MB |
 
 继续向下读取历史时不会从头再读：每一页只读取已显示提交之后的部分。离开 History 或 Graph 会立即停止读取，只保留最新的 1,000 行并归还其余内存，所以几秒内内存就会回落，而不是停在滚动到的深度。
 
-耗时测试使用 lazygitGo `dc6492de`（内存表使用 `519244e`）、Git 2.56.0 和 Go 1.27.3，运行于搭载 Apple M3 Pro（12 核、18 GB 内存）的 MacBook 上，系统为 macOS 27.2.1。仓库已有分层 commit-graph。[测试方法与早期结果](docs/performance.md#opening-a-very-large-repository)（英文）。
+耗时测试使用 lazygitGo `dc6492de`（内存表同样，数值取自状态栏）、Git 2.56.0 和 Go 1.27.3，运行于搭载 Apple M3 Pro（12 核、18 GB 内存）的 MacBook 上，系统为 macOS 27.2.1。仓库已有分层 commit-graph。[测试方法与早期结果](docs/performance.md#opening-a-very-large-repository)（英文）。
 
 ## 安装
 
