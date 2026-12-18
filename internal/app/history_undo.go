@@ -96,6 +96,14 @@ func (a *app) confirmUndo() {
 	if a.actionBusy || a.session == nil {
 		return
 	}
+	// In jj the operation log is the undo history; the Git journal and reflog
+	// below know nothing about jj operations.
+	if a.jjMode() {
+		if !a.jjUndoRedo(false) {
+			a.notify("", tr("Nothing to undo"), tr("No recent change can be undone safely. Stage, discard, commit and conflict actions are remembered here."))
+		}
+		return
+	}
 	// The list on screen can trail the change that was just made: its details
 	// load after the action. Deciding from it could offer an older change, or
 	// none, so the journal is read again first.
@@ -167,5 +175,9 @@ func (a *app) offerUndo() {
 }
 
 func (a *app) confirmRedo() {
+	if a.jjMode() {
+		a.jjUndoRedo(true)
+		return
+	}
 	a.confirmReflogReplay(true)
 }

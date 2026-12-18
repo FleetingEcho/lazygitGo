@@ -143,15 +143,29 @@ func (a *app) removeEditedRemote() {
 	}
 }
 
-func (a *app) editSelectedRemote() {
+// selectedRemoteForAction is the remote the Remotes shortcuts act on: the
+// remote of the chosen remote branch, since the Branches page lists remote
+// branches rather than remotes. The old remotes list's selection is the
+// fallback for the places that still set it.
+func (a *app) selectedRemoteForAction() (repository.Remote, bool) {
+	if entry, ok := a.chosenTrackingBranch(); ok {
+		return entry.remote, true
+	}
 	if a.selectedRemote >= 0 && a.selectedRemote < len(a.snapshot.Remotes) {
-		a.openEditRemote(a.snapshot.Remotes[a.selectedRemote])
+		return a.snapshot.Remotes[a.selectedRemote], true
+	}
+	return repository.Remote{}, false
+}
+
+func (a *app) editSelectedRemote() {
+	if remote, ok := a.selectedRemoteForAction(); ok {
+		a.openEditRemote(remote)
 	}
 }
 
 func (a *app) fetchSelectedRemote() {
-	if a.selectedRemote >= 0 && a.selectedRemote < len(a.snapshot.Remotes) {
-		a.beginFetchRemote(a.snapshot.Remotes[a.selectedRemote])
+	if remote, ok := a.selectedRemoteForAction(); ok {
+		a.beginFetchRemote(remote)
 	}
 }
 
@@ -272,9 +286,12 @@ func (a *app) setSelectedRemoteBranchUpstream() {
 }
 
 // checkoutSelectedRemoteBranch does what the Checkout button of the chosen
-// remote branch does.
+// remote branch does: check it out as a local branch. Shift+Space is the
+// detached checkout (confirmCheckoutSelectedRemoteBranch).
 func (a *app) checkoutSelectedRemoteBranch() {
-	a.confirmCheckoutSelectedRemoteBranch()
+	if remote, branch, ok := a.currentRemoteBranchSelection(); ok {
+		a.openRemoteBranchCheckout(remote, branch)
+	}
 }
 
 func (a *app) confirmCheckoutRemoteBranch(remote repository.Remote, branch repository.RemoteBranch) {
@@ -390,10 +407,9 @@ func (a *app) remoteBranchRowMenu(m *ui.Menu, at int, services uiServices, remot
 }
 
 func (a *app) confirmRemoveSelectedRemote() {
-	if a.selectedRemote < 0 || a.selectedRemote >= len(a.snapshot.Remotes) {
-		return
+	if remote, ok := a.selectedRemoteForAction(); ok {
+		a.confirmRemoveRemote(remote)
 	}
-	a.confirmRemoveRemote(a.snapshot.Remotes[a.selectedRemote])
 }
 
 func (a *app) confirmRemoveRemote(remote repository.Remote) {
@@ -464,7 +480,7 @@ func (a *app) remoteRowMenu(m *ui.Menu, at int, services uiServices) {
 		}))
 		m.Separator()
 	}
-	m.Item(tr("Remove remote")).Shortcut(a.menuKey("Remotes", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
+	m.Item(tr("Remove remote")).Shortcut(a.menuKey("Remotes", ui.Shift, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.selectRemoteRow(at)
 		a.confirmRemoveRemote(remote)
 	}))

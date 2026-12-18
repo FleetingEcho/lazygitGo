@@ -2,7 +2,6 @@ package app
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -60,11 +59,14 @@ type graphRow struct {
 //
 // Keeping every row's pipes would cost a line per lane per commit, hundreds of
 // thousands of them on a long, busy history, for the few dozen rows on screen.
-// It keeps the lanes entering every graphBlockRows-th row instead, and makes
-// the rows of a block from them when one is asked for.
+// Save the open lanes at intervals and replay from the nearest checkpoint
+// when a block comes into view.
 type graphLayoutData struct {
-	// entering[k] is what enters row k*graphBlockRows.
-	entering [][]graphPipe
+	// For a filtered list, keep only direct parents visible below the child.
+	// A parent omitted by a search must not run through every remaining row.
+	parents [][]string
+	// entering[k] is what enters row k*graphCheckpointRows.
+	entering [][]graphLane
 	// dots is every row's dot, for what reads rows far from the screen.
 	dots  []graphDot
 	lanes int
@@ -72,7 +74,7 @@ type graphLayoutData struct {
 	blocks []graphBlock
 }
 
-type graphDot struct{ pos, color uint16 }
+type graphDot struct{ pos, color int }
 
 type graphBlock struct {
 	index int
@@ -80,7 +82,10 @@ type graphBlock struct {
 }
 
 const (
-	graphBlockRows = 128
+	// A checkpoint is much cheaper than keeping the pipes for every row.
+	// Replay a few intervening rows so even a jump only builds a small block.
+	graphBlockRows      = 32
+	graphCheckpointRows = 8 * graphBlockRows
 	// graphBlocksKept covers the rows on screen, which may straddle two
 	// blocks, and the next ones either way.
 	graphBlocksKept = 6
@@ -90,25 +95,58 @@ const (
 // topological order, as Git's history does, so a parent is always seen after
 // its children.
 func newGraphLayout(commits []repository.Commit) *graphLayoutData {
+	return layoutGraph(commits, false)
+}
+
+func layoutGraph(commits []repository.Commit, filtered bool) *graphLayoutData {
 	g := &graphLayoutData{dots: make([]graphDot, len(commits)), lanes: 1}
 	if len(commits) == 0 {
 		return g
 	}
-	pipes := []graphPipe{{
-		from: graphStartHash,
-		to:   commits[0].Hash,
-		kind: graphPipeStarts,
-	}}
-	for i, commit := range commits {
-		if i%graphBlockRows == 0 {
-			g.entering = append(g.entering, slices.Clone(pipes))
+	if filtered {
+		g.parents = visibleGraphParents(commits)
+	}
+	walk := graphWalk{lanes: []graphLane{{from: graphStartHash, to: commits[0].Hash}}}
+	for i := range commits {
+		if i%graphCheckpointRows == 0 {
+			g.entering = append(g.entering, slices.Clone(walk.lanes))
 		}
-		pipes = graphNextPipes(pipes, commit)
-		row := graphRowOf(pipes)
-		g.dots[i] = graphDot{pos: uint16(row.pos), color: uint16(row.color)}
+		row := walk.advance(g.commitAt(commits, i))
+		g.dots[i] = graphDot{pos: row.pos, color: row.color}
 		g.lanes = max(g.lanes, row.width)
 	}
 	return g
+}
+
+// Work backwards so a hash pinned at the top cannot open a lane back to a
+// row already passed. Never change the parents used by details or actions.
+func visibleGraphParents(commits []repository.Commit) [][]string {
+	parents := make([][]string, len(commits))
+	below := make(map[string]bool, len(commits))
+	for i := len(commits) - 1; i >= 0; i-- {
+		all := commits[i].Parents
+		if len(all) == 1 {
+			if below[all[0]] {
+				parents[i] = all
+			}
+		} else {
+			for _, hash := range all {
+				if below[hash] {
+					parents[i] = append(parents[i], hash)
+				}
+			}
+		}
+		below[commits[i].Hash] = true
+	}
+	return parents
+}
+
+func (g *graphLayoutData) commitAt(commits []repository.Commit, i int) repository.Commit {
+	c := commits[i]
+	if g.parents != nil {
+		c.Parents = g.parents[i]
+	}
+	return c
 }
 
 func (g *graphLayoutData) len() int { return len(g.dots) }
@@ -120,12 +158,14 @@ func (g *graphLayoutData) row(commits []repository.Commit, i int) *graphRow {
 	if at < 0 {
 		start := index * graphBlockRows
 		rows := make([]graphRow, min(graphBlockRows, len(commits)-start))
-		pipes := g.entering[index]
+		checkpoint := start / graphCheckpointRows
+		walk := graphWalk{lanes: slices.Clone(g.entering[checkpoint])}
+		for j := checkpoint * graphCheckpointRows; j < start; j++ {
+			walk.advance(g.commitAt(commits, j))
+		}
 		for n := range rows {
-			commit := commits[start+n]
-			pipes = graphNextPipes(pipes, commit)
-			rows[n] = graphRowOf(pipes)
-			rows[n].hash = commit.Hash
+			rows[n] = walk.row(g.commitAt(commits, start+n), nil)
+			rows[n].merge = len(commits[start+n].Parents) > 1
 		}
 		if len(g.blocks) == graphBlocksKept {
 			g.blocks = g.blocks[:graphBlocksKept-1]
@@ -136,29 +176,84 @@ func (g *graphLayoutData) row(commits []repository.Commit, i int) *graphRow {
 	return &g.blocks[at].rows[i%graphBlockRows]
 }
 
-// graphNextPipes runs the lanes through commit's row and returns the pipes
-// that leave it towards the commits below.
-func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
-	// A pipe that terminated in the row above, or a root commit's pipe into
-	// nothing, says nothing about this row.
-	current := make([]graphPipe, 0, len(prev))
-	for _, pipe := range prev {
-		if pipe.kind == graphPipeTerminates || pipe.to == "" {
+// A lane only needs its position at the bottom of the preceding row.
+type graphLane struct {
+	from, to   string
+	pos, color int
+}
+
+type graphWalk struct {
+	lanes   []graphLane
+	spots   []bool
+	scratch []graphPipe
+}
+
+// The outgoing lanes are sorted by column and each has its own spot.
+func (w *graphWalk) width() int {
+	if len(w.lanes) == 0 {
+		return 0
+	}
+	return w.lanes[len(w.lanes)-1].pos + 1
+}
+
+// advance computes the dot and width without retaining the row's pipes.
+// With just one parent and at most one incoming line there are no crossings
+// to resolve. The lanes stay in order even when there are gaps.
+func (w *graphWalk) advance(commit repository.Commit) graphRow {
+	if len(commit.Parents) != 1 || commit.Parents[0] == "" {
+		return w.advanceJunction(commit)
+	}
+	at := -1
+	for i := range w.lanes {
+		if w.lanes[i].to != commit.Hash {
 			continue
 		}
-		current = append(current, pipe)
+		if at >= 0 {
+			return w.advanceJunction(commit)
+		}
+		at = i
 	}
+	width := w.width()
+	if at < 0 {
+		at = len(w.lanes)
+		w.lanes = append(w.lanes, graphLane{pos: width, color: width})
+		width++
+	}
+	if width > len(w.lanes) {
+		// The dot stays put. Each other line can move left as far as
+		// the preceding line's original column allows, just as in row.
+		next := 0
+		for i := range w.lanes {
+			pos := w.lanes[i].pos
+			if i != at {
+				w.lanes[i].pos = next
+			}
+			next = pos + 1
+		}
+	}
+	dot := &w.lanes[at]
+	dot.from, dot.to = commit.Hash, commit.Parents[0]
+	return graphRow{pos: dot.pos, color: dot.color, width: width}
+}
 
-	maxPos := -1
-	for _, pipe := range current {
-		maxPos = max(maxPos, pipe.toPos)
-	}
+func (w *graphWalk) advanceJunction(commit repository.Commit) graphRow {
+	row := w.row(commit, w.scratch)
+	w.scratch = row.pipes
+	return row
+}
+
+// row runs the lanes through a commit. A nil buffer gives a cached row its
+// own pipes. The layout pass reuses one buffer across the whole walk.
+func (w *graphWalk) row(commit repository.Commit, buf []graphPipe) graphRow {
+	current := w.lanes
+
+	maxPos := w.width() - 1
 	// A commit no line was waiting for takes a new lane at the far right;
 	// one a line was waiting for takes that line's lane and colour.
 	pos, color := maxPos+1, maxPos+1
 	for _, pipe := range current {
 		if pipe.to == commit.Hash {
-			pos, color = pipe.toPos, pipe.color
+			pos, color = pipe.pos, pipe.color
 			break
 		}
 	}
@@ -168,11 +263,13 @@ func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
 	// runs through, or it would read as that pipe's. No spot lies further
 	// right than every line so far and every new parent together.
 	size := maxPos + len(commit.Parents) + 3
-	spots := make([]bool, 3*size)
+	w.spots = slices.Grow(w.spots[:0], 3*size)[:3*size]
+	spots := w.spots
+	clear(spots)
 	taken, traversed, continuing := spots[:size], spots[size:2*size], spots[2*size:]
 	for _, pipe := range current {
 		if pipe.to != commit.Hash {
-			continuing[pipe.toPos] = true
+			continuing[pipe.pos] = true
 		}
 	}
 	// Spots are only ever filled within a row, so each search for a free one
@@ -206,7 +303,7 @@ func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
 	if len(commit.Parents) > 0 {
 		parent = commit.Parents[0]
 	}
-	pipes := make([]graphPipe, 0, len(current)+len(commit.Parents))
+	pipes := slices.Grow(buf[:0], len(current)+max(1, len(commit.Parents)))
 	pipes = append(pipes, graphPipe{
 		fromPos: pos,
 		toPos:   pos,
@@ -227,25 +324,25 @@ func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
 		switch {
 		case pipe.to == commit.Hash:
 			pipes = append(pipes, graphPipe{
-				fromPos: pipe.toPos,
+				fromPos: pipe.pos,
 				toPos:   pos,
 				from:    pipe.from,
 				to:      pipe.to,
 				kind:    graphPipeTerminates,
 				color:   pipe.color,
 			})
-			traverse(pipe.toPos, pos)
-		case pipe.toPos < pos:
+			traverse(pipe.pos, pos)
+		case pipe.pos < pos:
 			to := freeForContinuing()
 			pipes = append(pipes, graphPipe{
-				fromPos: pipe.toPos,
+				fromPos: pipe.pos,
 				toPos:   to,
 				from:    pipe.from,
 				to:      pipe.to,
 				kind:    graphPipeContinues,
 				color:   pipe.color,
 			})
-			traverse(pipe.toPos, to)
+			traverse(pipe.pos, to)
 		}
 	}
 
@@ -269,25 +366,25 @@ func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
 	// Lines right of the dot move left into the free lanes, so the graph
 	// closes up as branches end instead of keeping the width it once had.
 	for _, pipe := range current {
-		if pipe.to == commit.Hash || pipe.toPos <= pos {
+		if pipe.to == commit.Hash || pipe.pos <= pos {
 			continue
 		}
-		last := pipe.toPos
-		for i := pipe.toPos; i > pos; i-- {
+		last := pipe.pos
+		for i := pipe.pos; i > pos; i-- {
 			if taken[i] || traversed[i] {
 				break
 			}
 			last = i
 		}
 		pipes = append(pipes, graphPipe{
-			fromPos: pipe.toPos,
+			fromPos: pipe.pos,
 			toPos:   last,
 			from:    pipe.from,
 			to:      pipe.to,
 			kind:    graphPipeContinues,
 			color:   pipe.color,
 		})
-		traverse(pipe.toPos, last)
+		traverse(pipe.pos, last)
 	}
 
 	// Left to right, so a line ending on a lane paints before one passing
@@ -298,14 +395,13 @@ func graphNextPipes(prev []graphPipe, commit repository.Commit) []graphPipe {
 		}
 		return cmp.Compare(a.kind, b.kind)
 	})
-	return pipes
-}
-
-// graphRowOf reads the row's dot and width from its pipes.
-func graphRowOf(pipes []graphPipe) graphRow {
-	row := graphRow{width: 1}
+	w.lanes = w.lanes[:0]
+	row := graphRow{hash: commit.Hash, width: 1}
 	starts := 0
 	for _, pipe := range pipes {
+		if pipe.kind != graphPipeTerminates && pipe.to != "" {
+			w.lanes = append(w.lanes, graphLane{from: pipe.from, to: pipe.to, pos: pipe.toPos, color: pipe.color})
+		}
 		switch pipe.kind {
 		case graphPipeStarts:
 			if starts == 0 {
@@ -329,13 +425,7 @@ type graphLayoutCacheState struct {
 	set      bool
 	snapshot uint64
 	narrows  bool
-	query    string
-	author   string
-	branch   string
-	internal bool
-	noMerges bool
-	base     string
-	limit    int
+	filter   repository.CommitFilter
 	length   int
 	first    string
 	last     string
@@ -352,19 +442,15 @@ func (a *app) graphLayoutFor(commits []repository.Commit) (*graphLayoutData, int
 		first, last = commits[0].Hash, commits[len(commits)-1].Hash
 	}
 	if cached := &a.graphLayoutCache; cached.set && cached.snapshot == a.snapshotSeq &&
-		cached.narrows == narrows && cached.query == applied.Query &&
-		cached.author == applied.Author && cached.branch == applied.Branch &&
-		cached.internal == applied.IncludeInternalRefs &&
-		cached.noMerges == applied.NoMerges && cached.base == graphRevisionKey(applied) &&
-		cached.limit == applied.Limit && cached.length == len(commits) &&
+		cached.narrows == narrows && cached.filter == applied && cached.length == len(commits) &&
 		cached.first == first && cached.last == last {
 		return cached.layout, cached.layout.lanes
 	}
-	layout := newGraphLayout(commits)
+	filtered := applied.Query != "" || applied.Author != "" || applied.Path != "" ||
+		!applied.Since.IsZero() || !applied.Until.IsZero() || applied.NoMerges || commitFilterHasRevisions(applied)
+	layout := layoutGraph(commits, filtered)
 	a.graphLayoutCache = graphLayoutCacheState{
-		set: true, snapshot: a.snapshotSeq, narrows: narrows,
-		query: applied.Query, author: applied.Author, branch: applied.Branch,
-		internal: applied.IncludeInternalRefs, noMerges: applied.NoMerges, base: graphRevisionKey(applied), limit: applied.Limit,
+		set: true, snapshot: a.snapshotSeq, narrows: narrows, filter: applied,
 		length: len(commits), first: first, last: last, layout: layout,
 	}
 	return layout, layout.lanes
@@ -486,6 +572,11 @@ func drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, selected, h
 			}
 			lane := laneX(pipe.fromPos)
 			to := laneX(pipe.toPos)
+			// The curve stays between its endpoints. Leave room for the
+			// four-pixel halo and antialiasing, including at either pan edge.
+			if max(lane, to) < column.X-3 || min(lane, to) > column.X+column.W+3 {
+				continue
+			}
 			// Transitions bend through most of the row, so a branch sweeps into
 			// its lane rather than cornering on the commit's line.
 			// Butt caps, as SVG's default and as VS Code draws its graph: a
@@ -606,10 +697,4 @@ func graphDotHit(x, y, height float32, row graphRow, lanes int, window graphWind
 	center, _ := graphDotX(row.pos, lanes, window)
 	reach := max(8, graphPitch(max(1, lanes))/2)
 	return x >= center-reach && x <= center+reach && y >= height/2-10 && y <= height/2+10
-}
-
-// graphRevisionKey stands for everything but the branch that sets which
-// commits a filter reads from the revisions.
-func graphRevisionKey(filter repository.CommitFilter) string {
-	return fmt.Sprintf("%s|%s|%t|%s", filter.Base, filter.Walk, filter.Symmetric, filter.Raw)
 }

@@ -36,6 +36,7 @@ type lineHistoryState struct {
 	sinceSplit bool
 	// exhausted says the last read found nothing past what is listed.
 	exhausted bool
+	cacheKey  string
 	err       string
 	// notice says why there is no history to show when nothing went wrong,
 	// such as a branch without the file.
@@ -160,7 +161,7 @@ func (a *app) rememberLineHistory(key string) {
 		a.lineHistoryOrder = append(a.lineHistoryOrder, key)
 	}
 	selected := ""
-	if state.selected < len(state.changes) {
+	if state.selected >= 0 && state.selected < len(state.changes) {
 		selected = state.changes[state.selected].Commit.Hash
 	}
 	a.lineHistoryCache[key] = lineHistoryCached{changes: state.changes, selected: selected, exhausted: state.exhausted}
@@ -180,21 +181,25 @@ func (a *app) openLineHistoryWith(path string, first, last int, ref string, reco
 	if record && a.recordLineHistory != nil && path != "" {
 		a.recordLineHistory(path, first, last, ref)
 	}
-	a.closeLineHistory()
 	state := &a.lineHistory
+	sinceSplit := state.open && state.sinceSplit && ref != "" && state.ref == ref
+	a.closeLineHistory()
 	// The pane sizes and the fold outlive one opening.
 	width, collapsed := state.listWidth, state.listCollapsed
 	if width == 0 {
 		width = lineHistoryListWidth
 	}
-	*state = lineHistoryState{open: true, path: path, first: first, last: last, ref: ref, refLabel: ref,
+	// Submitting new line numbers in the same dialog keeps its branch scope.
+	label := strings.TrimPrefix(strings.TrimPrefix(ref, "refs/remotes/"), "refs/heads/")
+	*state = lineHistoryState{open: true, path: path, first: first, last: last, ref: ref, refLabel: label, sinceSplit: sinceSplit,
 		token: state.token, generation: a.generation, listWidth: width, listCollapsed: collapsed,
 		pathDraft: path, firstDraft: lineText(first), lastDraft: lineText(last)}
-	if path == "" {
+	if path == "" || first == 0 {
 		// Nothing to read yet: the fields ask for the file and the lines.
 		return
 	}
-	if cached, ok := a.lineHistoryCache[a.lineHistoryKey()]; ok {
+	state.cacheKey = a.lineHistoryKey()
+	if cached, ok := a.lineHistoryCache[state.cacheKey]; ok {
 		state.changes, state.exhausted = cached.changes, cached.exhausted
 		for i, change := range cached.changes {
 			if change.Commit.Hash == cached.selected {
@@ -299,10 +304,8 @@ func (a *app) searchLineHistory() {
 	}
 	files := a.lineReferenceFiles(path)
 	if len(files) == 0 {
-		// Not a name or the end of one: the file fzf ranks first.
-		if choices := a.lineHistoryFileChoices(); len(choices) > 0 {
-			files = choices[:1]
-		}
+		// A fuzzy match must be unambiguous too.
+		files = a.lineHistoryFileChoices()
 	}
 	if len(files) == 1 {
 		path = files[0]
@@ -325,7 +328,7 @@ func (a *app) runLineHistory() { a.readLineHistory(false) }
 func (a *app) readLineHistory(more bool) {
 	state := &a.lineHistory
 	reader, ok := a.session.(repository.LineHistorySession)
-	if !ok {
+	if !ok || state.path == "" || state.first < 1 {
 		return
 	}
 	if _, paged := a.session.(repository.LineHistoryPagedSession); more && (!paged || state.loading) {
@@ -347,17 +350,20 @@ func (a *app) readLineHistory(more bool) {
 	}
 	skip := len(listed)
 	token, path, first, last, ref, sinceSplit := state.token, state.path, state.first, state.last, state.ref, state.sinceSplit
-	current := func() bool { return state.token == token && state.generation == a.generation }
-	show := func(changes []repository.LineChange) {
-		state.changes = append(slices.Clone(listed), changes...)
-		if state.diffHash == "" && len(changes) > 0 {
-			a.selectLineChange(0)
-		}
-	}
+	current := func() bool { return state.open && state.token == token && state.generation == a.generation }
+	show := func(changes []repository.LineChange) { a.showLineChanges(listed, changes) }
 	session := a.session
 	// Taken before Git reads, so a file saved meanwhile is not filed under it.
-	key := a.lineHistoryKey()
+	if !more {
+		state.cacheKey = a.lineHistoryKey()
+	}
+	key := state.cacheKey
+	next, _ := session.(repository.LineHistoryContinuation)
+	resume := more && next != nil && !a.jjMode()
 	read := func(publish func([]repository.LineChange)) ([]repository.LineChange, error) {
+		if resume {
+			return next.LineHistoryAfter(ctx, listed, publish)
+		}
 		if paged, ok := session.(repository.LineHistoryPagedSession); ok {
 			return paged.LineHistoryFrom(ctx, path, first, last, ref, skip, sinceSplit, publish)
 		}
@@ -382,6 +388,10 @@ func (a *app) readLineHistory(more bool) {
 				return
 			}
 			state.loading = false
+			if err != nil && more {
+				// A partial page must not count towards the next Git offset.
+				show(nil)
+			}
 			switch {
 			case errors.Is(err, repository.ErrLinesNotCommitted):
 				state.notice = tr("These lines are not committed yet.")
@@ -410,6 +420,38 @@ func (a *app) readLineHistory(more bool) {
 	}()
 }
 
+// The final page can insert a writer found by blame before the selected
+// commit. Follow the hash so the highlight, actions and patch stay together.
+func (a *app) showLineChanges(listed, page []repository.LineChange) {
+	state := &a.lineHistory
+	state.changes = slices.Concat(listed, page)
+	a.selectVisibleLineChange()
+}
+
+// The right pane and its actions always refer to a visible search result.
+func (a *app) selectVisibleLineChange() {
+	state := &a.lineHistory
+	needle := strings.ToLower(strings.TrimSpace(state.query))
+	if state.diffHash != "" {
+		for i, change := range state.changes {
+			if change.Commit.Hash == state.diffHash {
+				if needle == "" || lineChangeMatches(change, needle) {
+					state.selected = i
+					return
+				}
+				break
+			}
+		}
+	}
+	state.selected, state.diffHash, state.diff, state.diffFault = 0, "", nil, ""
+	for i, change := range state.changes {
+		if needle == "" || lineChangeMatches(change, needle) {
+			a.selectLineChange(i)
+			return
+		}
+	}
+}
+
 // searchRestOfLineHistory reads on while something is being searched for: a
 // search must cover every commit that changed the lines, not the pages that
 // happen to be listed.
@@ -436,9 +478,15 @@ func (a *app) lineHistoryBranchChoices() []contributorBranchChoice {
 		}
 		return choices
 	}
-	for _, choice := range a.contributorBranchChoices() {
-		if choice.branch != "" && choice.branch != a.currentBranchName() {
-			choices = append(choices, choice)
+	for _, branch := range a.snapshot.Branches {
+		if !branch.Head && !branch.DetachedHead {
+			choices = append(choices, contributorBranchChoice{branch: "refs/heads/" + branch.Name, label: branchDisplay(branch)})
+		}
+	}
+	for _, remote := range a.snapshot.Remotes {
+		for _, branch := range remote.Branches {
+			name := remote.Name + "/" + branch.Name
+			choices = append(choices, contributorBranchChoice{branch: "refs/remotes/" + name, label: name})
 		}
 	}
 	return choices
@@ -477,7 +525,7 @@ func lineChangeMatches(change repository.LineChange, needle string) bool {
 			inHunk = true
 		case strings.HasPrefix(line, "diff --git "):
 			inHunk = false
-		case inHunk && len(line) > 0 && strings.Contains(strings.ToLower(line[1:]), needle):
+		case inHunk && len(line) > 0 && (line[0] == '+' || line[0] == '-') && strings.Contains(strings.ToLower(line[1:]), needle):
 			return true
 		}
 	}
@@ -601,7 +649,9 @@ func (a *app) lineHistoryModal() {
 						return
 					}
 					state.ref, state.refLabel = branch, label
-					a.runLineHistory()
+					if state.path != "" {
+						a.runLineHistory()
+					}
 				},
 			})
 			field(&state.pathDraft, tr("File"), 0, pathEnter, func() { state.fileCursor = 0 })
@@ -704,10 +754,16 @@ func (a *app) lineHistoryList() {
 		s.Padding(0, 8, 0, 0)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
 			input := ui.TextInput(bind(&state.query)).Placeholder(tr("Search these commits"))
-			input.OnChange(handler(a.searchRestOfLineHistory))
+			input.OnChange(handler(func() {
+				a.selectVisibleLineChange()
+				a.searchRestOfLineHistory()
+			}))
 			recordedField(input.Element).Label(tr("Search these commits")).Style(s.Grow(1), s.MinWidth(0), s.Height(32))
 			ui.Show(liveBool(func() bool { return state.query != "" }), func() {
-				iconButton("Clear search", "Clear the search", closeIcon, nil, func() { state.query = "" })
+				iconButton("Clear search", "Clear the search", closeIcon, nil, func() {
+					state.query = ""
+					a.selectVisibleLineChange()
+				})
 			})
 			ui.Badge(live(func() string {
 				text := strconv.Itoa(len(a.lineHistoryVisible()))

@@ -10,7 +10,8 @@ import (
 )
 
 // The shortcuts of a remote branch act on the chosen row, and each opens a
-// dialog the user can see.
+// dialog the user can see. Space checks the branch out as a local branch, so
+// it opens that form; Shift+Space is the detached checkout's confirmation.
 func TestRemoteBranchShortcutsActOnTheChosenBranch(t *testing.T) {
 	const chosen = "origin/feature/menus"
 	for _, test := range []struct {
@@ -41,6 +42,13 @@ func TestRemoteBranchShortcutsActOnTheChosenBranch(t *testing.T) {
 			h.tester.Key(test.mods, test.key)
 			h.refresh()
 
+			if test.name == "checkout" {
+				if !h.app.showRemoteCheckoutForm || h.app.remoteLocalBranch != "feature/menus" {
+					t.Fatalf("Space did not open the local-branch checkout form: shown %v, name %q",
+						h.app.showRemoteCheckoutForm, h.app.remoteLocalBranch)
+				}
+				return
+			}
 			if h.app.confirm == nil {
 				t.Fatalf("no confirmation opened; texts %q", h.tester.Texts())
 			}

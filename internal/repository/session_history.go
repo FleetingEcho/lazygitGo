@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -14,10 +15,6 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 )
 
-// qualifyCommitFilterBranch prevents an equally named tag from capturing a
-// short local branch name in git log and merge-base revision resolution.
-// Explicit refs and other commit-ish filters retain their existing meaning;
-// an unborn local branch has no ref to qualify and keeps its special handling.
 // commitFilterScope is what a filter hands to git log besides its conditions:
 // the walk's flags, then the revisions. The values come from text fields, so
 // none may begin with a dash and be read as an option.
@@ -61,6 +58,9 @@ func (s *gitSession) commitFilterScope(filter CommitFilter) (flags, revs []strin
 	default:
 		revs = slices.Clone(allUserHistoryArgs)
 	}
+	for i, base := range bases {
+		bases[i] = s.qualifyCommitFilterBranch(base)
+	}
 	if filter.Symmetric && len(bases) > 0 {
 		return flags, []string{revs[0] + "..." + bases[0]}, nil
 	}
@@ -70,6 +70,7 @@ func (s *gitSession) commitFilterScope(filter CommitFilter) (flags, revs []strin
 	return flags, revs, nil
 }
 
+// A branch picker must not silently resolve a branch to a same-named tag.
 func (s *gitSession) qualifyCommitFilterBranch(branch string) string {
 	if branch == "" || branch == "HEAD" || strings.HasPrefix(branch, "refs/") {
 		return branch
@@ -77,6 +78,12 @@ func (s *gitSession) qualifyCommitFilterBranch(branch string) string {
 	qualified := "refs/heads/" + branch
 	if err := s.cmd.New([]string{"git", "show-ref", "--verify", "--quiet", qualified}).Run(); err == nil {
 		return qualified
+	}
+	if strings.Contains(branch, "/") {
+		remote := "refs/remotes/" + branch
+		if s.cmd.New([]string{"git", "show-ref", "--verify", "--quiet", remote}).Run() == nil {
+			return remote
+		}
 	}
 	return branch
 }
@@ -95,6 +102,27 @@ func commitFilterBounds(filter CommitFilter) (since, until time.Time, err error)
 		return time.Time{}, time.Time{}, fmt.Errorf("search commits: the end time is before the start time")
 	}
 	return since, until, nil
+}
+
+// Keep the walk identical for log, pinned hash membership and the merged
+// author order. --since-as-filter keeps walking through clock skew.
+func commitWalkFlags(filter CommitFilter, flags []string, since, until time.Time) []string {
+	switch filter.Order {
+	case CommitOrderDate:
+		flags = append(flags, "--date-order")
+	case CommitOrderTopological:
+		flags = append(flags, "--topo-order")
+	}
+	if filter.NoMerges && filter.Walk != WalkMerges {
+		flags = append(flags, "--no-merges")
+	}
+	if !since.IsZero() {
+		flags = append(flags, "--since-as-filter="+since.UTC().Format(time.RFC3339))
+	}
+	if !until.IsZero() {
+		flags = append(flags, "--until="+until.UTC().Format(time.RFC3339))
+	}
+	return flags
 }
 
 // SearchCommits reads up to filter.Limit commits matching the filter with
@@ -312,6 +340,9 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 	if filter.Limit <= 0 {
 		return nil, fmt.Errorf("search commits: no limit chosen")
 	}
+	if filter.Skip < 0 || filter.Skip > math.MaxInt-filter.Limit {
+		return nil, fmt.Errorf("search commits: invalid offset")
+	}
 	query := strings.TrimSpace(filter.Query)
 	branch := strings.TrimSpace(filter.Branch)
 	if strings.HasPrefix(branch, "-") {
@@ -321,22 +352,19 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 	if err != nil {
 		return nil, err
 	}
-	branch = s.qualifyCommitFilterBranch(branch)
 	walkFlags, scopeRevs, err := s.commitFilterScope(filter)
 	if err != nil {
 		return nil, fmt.Errorf("search commits: %w", err)
+	}
+	if branch != "" && filter.Raw == "" && !filter.Symmetric {
+		branch = scopeRevs[0]
 	}
 	// A query that names a commit puts it first, but is also an ordinary word:
 	// "dead" or "feed" is a valid hash prefix and prose in hundreds of messages.
 	// The message search below always runs, so neither reading hides the other.
 	var pinned []Commit
 	paths := commitFilterPathspecs(filter.Path)
-	// A commit named by hash says nothing about the files it changes, so a path
-	// filter leaves the search to Git.
 	hashSearch := query
-	if len(paths) > 0 {
-		hashSearch = ""
-	}
 	// The commit a query names leads the first page only.
 	if filter.Skip > 0 {
 		hashSearch = ""
@@ -347,16 +375,6 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 		}
 		if err != nil {
 			return nil, err
-		}
-		if !since.IsZero() || !until.IsZero() {
-			matching := commits[:0]
-			for _, commit := range commits {
-				made := time.Unix(commit.UnixTimestamp, 0)
-				if (since.IsZero() || !made.Before(since)) && (until.IsZero() || !made.After(until)) {
-					matching = append(matching, commit)
-				}
-			}
-			commits = matching
 		}
 		pinned = commits
 		if filter.OnlyCommit && len(pinned) > 0 {
@@ -370,27 +388,35 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 	// An author match can come from the author header or from a co-author
 	// trailer. Git cannot OR those in one log call, so both ways are read up to
 	// the end of the requested page, then merged and paged together.
+	author := strings.TrimSpace(filter.Author)
+	var scan *emptyCoAuthorScan
+	singleLog := author == ""
+	if author != "" && branch != "" && query == "" && len(paths) == 0 &&
+		len(walkFlags) == 0 && !filter.NoMerges && filter.Base == "" && filter.Raw == "" &&
+		since.IsZero() && until.IsZero() && s.remote == nil {
+		// Both reads must start from the very tip whose result we remember.
+		// A fetch, commit or checkout invalidates the answer automatically.
+		out, err := s.cachedGit(ctx, "rev-parse", "--is-shallow-repository", "--glob=refs/replace/*",
+			"--verify", "--end-of-options", scopeRevs[0]+"^{commit}")
+		if parts := strings.Fields(out); err == nil && len(parts) == 2 && parts[0] == "false" {
+			scopeRevs = []string{parts[1]}
+			scan = &emptyCoAuthorScan{tip: parts[1], author: author}
+			if previous := s.noCoAuthors.Load(); previous != nil && *previous == *scan {
+				singleLog = true
+			}
+		}
+	}
 	pageEnd := filter.Limit
-	if author := strings.TrimSpace(filter.Author); author != "" {
+	if !singleLog {
 		pageEnd += filter.Skip
 	}
-	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", pageEnd), "--decorate=full", commitLogFormat}
+	args := []string{"git", "log", fmt.Sprintf("--max-count=%d", pageEnd), "--decorate=full", "--no-show-signature", commitLogFormat}
 	if filter.IncludeInternalRefs {
 		args = appendInternalCommitDecorations(args)
 	}
-	if filter.Skip > 0 && strings.TrimSpace(filter.Author) == "" {
+	if filter.Skip > 0 && singleLog {
 		args = append(args, fmt.Sprintf("--skip=%d", filter.Skip))
 	}
-	switch filter.Order {
-	case CommitOrderDate:
-		args = append(args, "--date-order")
-	case CommitOrderTopological:
-		args = append(args, "--topo-order")
-	}
-	if filter.NoMerges && filter.Walk != WalkMerges {
-		args = append(args, "--no-merges")
-	}
-	author := strings.TrimSpace(filter.Author)
 	if query != "" || author != "" {
 		// A commit message and a name are prose, so the words are matched
 		// literally and without regard to case, never as a regular expression:
@@ -403,7 +429,7 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 		args = append(args, "--grep="+query)
 	}
 	coAuthorArgs := []string(nil)
-	if author != "" {
+	if !singleLog {
 		coAuthorArgs = slices.Clone(args)
 		for i, arg := range coAuthorArgs {
 			switch arg {
@@ -417,18 +443,12 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 		}
 		coAuthorArgs = append(coAuthorArgs, "--all-match",
 			`--grep=(?m)^Co-authored-by:[^\r\n]*`+regexp.QuoteMeta(author))
+	}
+	if author != "" {
 		args = append(args, "--author="+author)
 	}
 	scopeStart := len(args)
-	args = append(args, walkFlags...)
-	if !since.IsZero() {
-		// As a filter, so a commit with a newer clock than its parent is still
-		// found: plain --since stops walking at the first old commit.
-		args = append(args, "--since-as-filter="+since.UTC().Format(time.RFC3339))
-	}
-	if !until.IsZero() {
-		args = append(args, "--until="+until.UTC().Format(time.RFC3339))
-	}
+	args = append(args, commitWalkFlags(filter, walkFlags, since, until)...)
 	// With a base and no branch, the commits are the checked-out branch's. The
 	// Graph exposes private recovery and safety refs only when the user asks
 	// for them in its all-branches filter; otherwise they are not user history.
@@ -487,7 +507,14 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 	if other.err != nil {
 		return nil, other.err
 	}
-	commits = mergeAuthorSearchPages(commits, other.commits, filter.Skip, filter.Limit)
+	if scan != nil && len(other.commits) == 0 && ctx.Err() == nil {
+		s.noCoAuthors.Store(scan)
+	}
+	order := append([]string{"git", "rev-list"}, args[scopeStart:]...)
+	commits, err = s.mergeAuthorSearchPages(ctx, order, commits, other.commits, filter.Skip, filter.Limit)
+	if err != nil {
+		return nil, err
+	}
 	return pinCommitsFirst(pinned, commits, filter.Limit), nil
 }
 
@@ -538,37 +565,71 @@ func pinCommitsFirst(pinned, rest []Commit, limit int) []Commit {
 	return merged
 }
 
-// mergeAuthorSearchPages joins the author-header and co-author searches into
-// one page. Each search reads through skip+limit matches, so discarding the
-// requested number here does not leave holes when a person is both.
-func mergeAuthorSearchPages(byAuthor, coAuthored []Commit, skip, limit int) []Commit {
-	page := func(commits []Commit) []Commit {
-		if skip >= len(commits) {
-			return nil
+type emptyCoAuthorScan struct {
+	tip, author string
+}
+
+// Each search supplied its first skip+limit matches. Only Git knows their
+// interleaving: author dates can go backwards or tie, and a topo walk keeps
+// related commits together. Stop the hash walk as soon as this page is full.
+func (s *gitSession) mergeAuthorSearchPages(ctx context.Context, order []string, direct, shared []Commit, skip, limit int) ([]Commit, error) {
+	if len(direct) == 0 || len(shared) == 0 {
+		if len(direct) == 0 {
+			direct = shared
 		}
-		end := len(commits)
-		if skip+limit < end {
-			end = skip + limit
-		}
-		return commits[skip:end]
+		return direct[min(skip, len(direct)):min(skip+limit, len(direct))], nil
 	}
-	if len(byAuthor) == 0 || len(coAuthored) == 0 {
-		return page(append(byAuthor, coAuthored...))
-	}
-	merged := make([]Commit, 0, len(byAuthor)+len(coAuthored))
-	seen := make(map[string]bool, len(byAuthor)+len(coAuthored))
-	for _, commit := range slices.Concat(byAuthor, coAuthored) {
-		if !seen[commit.Hash] {
-			seen[commit.Hash] = true
-			merged = append(merged, commit)
+	matches := make(map[string]*Commit, len(direct)+len(shared))
+	for _, list := range [][]Commit{shared, direct} {
+		for i := range list {
+			matches[list[i].Hash] = &list[i]
 		}
 	}
-	// Git presents newest commits first; keep that order as the two searches
-	// come together, including when only one person matches both ways.
-	sort.SliceStable(merged, func(i, j int) bool {
-		return merged[i].UnixTimestamp > merged[j].UnixTimestamp
+	page := make([]Commit, 0, min(limit, len(matches)))
+	err := s.walkHistoryHashes(ctx, order, func(hash string) bool {
+		if c := matches[hash]; c != nil {
+			delete(matches, hash)
+			if skip > 0 {
+				skip--
+			} else {
+				page = append(page, *c)
+			}
+		}
+		return len(page) == limit || len(matches) == 0
 	})
-	return page(merged)
+	if err != nil {
+		return nil, err
+	}
+	if len(page) < limit && len(matches) != 0 {
+		return nil, fmt.Errorf("search commits: history changed during the search")
+	}
+	return page, nil
+}
+
+func (s *gitSession) walkHistoryHashes(ctx context.Context, args []string, found func(string) bool) error {
+	cmd, err := s.commandContext(ctx, args)
+	if err != nil {
+		return err
+	}
+	if s.remote != nil {
+		out, err := s.runWithOutputContext(ctx, cmd)
+		if err != nil {
+			return err
+		}
+		for line := range strings.SplitSeq(out, "\n") {
+			if found(strings.TrimSpace(line)) {
+				break
+			}
+		}
+		return ctx.Err()
+	}
+	err = cmd.RunAndProcessLines(func(hash string) (bool, error) {
+		return ctx.Err() != nil || found(hash), nil
+	})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // isUnbornBranch recognizes only the checked-out symbolic branch whose ref
@@ -590,10 +651,6 @@ func (s *gitSession) isUnbornBranch(branch string) bool {
 	return ok && code == 1
 }
 
-// searchCommitHash resolves a hexadecimal query to one commit. Git's --grep
-// only reads messages, so looking up the object separately also supports the
-// abbreviated hashes shown in the commit list. An unknown prefix falls back
-// to a message search: hexadecimal words can be prose too.
 // ReadCommit reads one commit by its full hash with a single `git show`: no
 // history search, no reachability walk and no line counts. A card that already
 // knows the hash (a blame line) needs only the commit's own fields, and the
@@ -603,7 +660,7 @@ func (s *gitSession) ReadCommit(ctx context.Context, hash string) (Commit, error
 		return Commit{}, err
 	}
 	hash = strings.ToLower(strings.TrimSpace(hash))
-	if len(hash) < 4 || len(hash) > 64 || strings.Trim(hash, "0123456789abcdef") != "" {
+	if !IsCommitHashPrefix(hash) {
 		return Commit{}, fmt.Errorf("read commit: %q is not a commit hash", hash)
 	}
 	command, err := s.commandContext(ctx, []string{"git", "show", "--no-patch", "--decorate=full", commitLogFormat, hash + "^{commit}", "--"})
@@ -621,14 +678,27 @@ func (s *gitSession) ReadCommit(ctx context.Context, hash string) (Commit, error
 	return commits[0], nil
 }
 
-func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, query, branch string) (commits []Commit, hashQuery bool, err error) {
+// IsCommitHashPrefix reports whether a message query could put a commit
+// ahead of the ordinary log results. Git accepts both SHA-1 and SHA-256.
+func IsCommitHashPrefix(query string) bool {
 	if len(query) < 4 || len(query) > 64 {
-		return nil, false, nil
+		return false
 	}
 	for _, char := range query {
 		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
-			return nil, false, nil
+			return false
 		}
+	}
+	return true
+}
+
+// searchCommitHash resolves a hexadecimal query to one commit. Git's --grep
+// only reads messages, so looking up the object separately also supports the
+// abbreviated hashes shown in the commit list. An unknown prefix falls back
+// to a message search: hexadecimal words can be prose too.
+func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, query, branch string) (commits []Commit, hashQuery bool, err error) {
+	if !IsCommitHashPrefix(query) {
+		return nil, false, nil
 	}
 
 	output, err := s.cmd.New([]string{"git", "rev-parse", "--verify", "--quiet", strings.ToLower(query) + "^{commit}"}).RunWithOutput()
@@ -640,8 +710,9 @@ func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, 
 		return nil, true, nil
 	}
 
-	// An object can exist without belonging to the history being filtered.
-	inHistory, err := s.commitInHistory(ctx, hash, branch, filter.IncludeInternalRefs)
+	// A pinned object must pass the same walk and committer-time bounds as
+	// ordinary messages, even when its author date is very different.
+	inHistory, err := s.hashInFilter(ctx, hash, branch, filter)
 	if err != nil {
 		return nil, true, fmt.Errorf("search commits: %w", err)
 	}
@@ -649,9 +720,8 @@ func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, 
 		return nil, true, nil
 	}
 
-	args := []string{"git", "show", "--no-patch", commitLogFormat}
+	args := []string{"git", "show", "--no-patch", commitLogFormat, "--decorate=full", "--no-show-signature"}
 	if filter.IncludeInternalRefs {
-		args = append(args, "--decorate=full")
 		args = appendInternalCommitDecorations(args)
 	}
 	author := strings.TrimSpace(filter.Author)
@@ -680,12 +750,37 @@ func (s *gitSession) searchCommitHash(ctx context.Context, filter CommitFilter, 
 	return parseCommitLog(output), true, nil
 }
 
+func (s *gitSession) hashInFilter(ctx context.Context, hash, branch string, filter CommitFilter) (bool, error) {
+	paths := commitFilterPathspecs(filter.Path)
+	if filter.Base == "" && filter.Raw == "" && filter.Walk == WalkAll && !filter.NoMerges &&
+		len(paths) == 0 && filter.Since.IsZero() && filter.Until.IsZero() {
+		return s.commitInHistory(ctx, hash, branch, filter.IncludeInternalRefs)
+	}
+	flags, revs, err := s.commitFilterScope(filter)
+	if err != nil {
+		return false, err
+	}
+	since, until, err := commitFilterBounds(filter)
+	if err != nil {
+		return false, err
+	}
+	args := append([]string{"git", "rev-list"}, commitWalkFlags(filter, flags, since, until)...)
+	args = append(args, revs...)
+	args = append(args, "--")
+	args = append(args, paths...)
+	found := false
+	err = s.walkHistoryHashes(ctx, args, func(id string) bool {
+		found = id == hash
+		return found
+	})
+	return found, err
+}
+
 // commitMatchesAuthorOrCoAuthor matches a name in an author identity or in a
 // Co-authored-by line, as the two-log history search does.
 func commitMatchesAuthorOrCoAuthor(commit Commit, message, author string) bool {
 	needle := strings.ToLower(author)
-	if strings.Contains(strings.ToLower(commit.AuthorName), needle) ||
-		strings.Contains(strings.ToLower(commit.AuthorEmail), needle) {
+	if strings.Contains(strings.ToLower(commit.AuthorName+" <"+commit.AuthorEmail+">"), needle) {
 		return true
 	}
 	for _, line := range strings.Split(message, "\n") {
@@ -730,7 +825,7 @@ func (s *gitSession) commitInHistory(ctx context.Context, hash, branch string, i
 		return false, err
 	}
 	for _, ref := range strings.Fields(output) {
-		if includeInternalRefs || !strings.HasPrefix(ref, "refs/lazygitgo/") {
+		if includeInternalRefs || (!strings.HasPrefix(ref, "refs/lazygitgo/") && !strings.HasPrefix(ref, "refs/jj/")) {
 			return true, nil
 		}
 	}
@@ -801,7 +896,7 @@ func parseCommitLog(output string) []Commit {
 // what it keeps, not the line, and shares the names many commits repeat: a list
 // holds hundreds of thousands of them.
 func parseCommitLine(line string) (Commit, bool) {
-	fields := strings.Split(strings.TrimRight(line, "\r"), "\x1f")
+	fields := strings.SplitN(strings.TrimRight(line, "\r"), "\x1f", 8)
 	if len(fields) < 8 {
 		return Commit{}, false
 	}

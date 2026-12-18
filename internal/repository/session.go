@@ -32,6 +32,8 @@ type gitSession struct {
 	// arrive with StatsPending set, and the caller asks CommitLineStats for the
 	// ones it shows. See SetDeferCommitStats.
 	deferCommitStats atomic.Bool
+	// Only the last complete negative co-author scan is needed by paging.
+	noCoAuthors atomic.Pointer[emptyCoAuthorScan]
 	// lineSeen are the commits the line history read last gave (line_history_blame.go).
 	lineSeen lineHistorySeen
 	// topologicalHistory makes the all-refs commit reads order parents after all
