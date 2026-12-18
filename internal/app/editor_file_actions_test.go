@@ -968,7 +968,7 @@ func TestCodeExplorerBlankAreaMenuCreatesAtTheWorkspaceRoot(t *testing.T) {
 	h.tester.RightClickAt(ui.Point{X: x, Y: below})
 	h.refresh()
 	h.settle(t)
-	h.requireMenuLabels(t, "New File", "New Folder", "Collapse all directories", "Reload", "Copy path")
+	h.requireMenuLabels(t, "New File", "New Folder", "Expand all directories", "Collapse all directories", "Reload", "Copy path")
 	h.chooseMenuItem(t, "New File")
 	if form, directory := h.app.code.fileForm, h.app.code.fileFormDirectory; form != codeFileFormNewFile || directory != "" {
 		t.Fatalf("blank-area New File opened form=%v in %q, want the workspace root", form, directory)
@@ -987,6 +987,27 @@ func TestCodeExplorerBlankAreaMenuCreatesAtTheWorkspaceRoot(t *testing.T) {
 	h.refresh()
 	if _, shown := h.tester.Find("Open source/old.txt"); shown {
 		t.Fatal("Collapse all directories left source/ open")
+	}
+}
+
+func TestCodeExplorerExpandAllDirectories(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"src/nested/one.txt": "one", "src/second/two.txt": "two"})
+	h.app.code.rootCollapsed = true
+	h.refresh()
+	root, ok := h.tester.Find("Expand directory Repository root")
+	if !ok {
+		t.Fatal("missing root")
+	}
+	h.tester.RightClickAt(ui.Point{X: root.X + root.W/2, Y: root.Y + root.H/2})
+	h.refresh()
+	h.settle(t)
+	h.chooseMenuItem(t, "Expand all directories")
+	h.refresh()
+	for _, name := range []string{"src/nested/one.txt", "src/second/two.txt"} {
+		if _, shown := h.tester.Find("Open " + name); !shown {
+			t.Errorf("%s still hidden", name)
+		}
 	}
 }
 

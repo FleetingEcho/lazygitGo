@@ -37,6 +37,7 @@ func (a *app) syncCodePage() {
 	a.restoreLastCodeFile()
 	a.ensureCodeSearchIndex()
 	a.syncGoLanguageServer()
+	a.syncExplorerScope()
 	if a.code.filter != a.code.appliedFilter || a.code.treeDirty {
 		a.syncCodeTree()
 	}
@@ -72,6 +73,7 @@ func (a *app) codeSidebar() {
 }
 
 func (a *app) codeFileExplorer() {
+	a.editorScopeSelector(true)
 	// The filter keeps its own breathing room below; the root row and the
 	// tree rows are consecutive list rows, not another 8-pixel column gap.
 	explorer := ui.Column().Style(s.Grow(1), s.MinHeight(0))
@@ -103,7 +105,7 @@ func (a *app) codeFileExplorer() {
 				folded: !filtered && a.code.rootCollapsed,
 				// Reading the list again, as after a file was added or staged,
 				// keeps the tree on screen where the reader left it.
-				loading: a.code.filesLoading && len(a.code.rows) == 0,
+				loading: a.code.explorer.loading || a.code.filesLoading && len(a.code.rows) == 0,
 				failed:  a.code.filesError, empty: len(a.code.rows) == 0,
 				filtered: filtered, plain: a.editorOnlyWorkspace(),
 			}
@@ -135,7 +137,7 @@ func (a *app) codeFileExplorer() {
 				if state.plain {
 					message = "This folder has no files"
 				}
-				if state.filtered {
+				if state.filtered || a.code.explorer.scope != scopeWorkspace {
 					message = "No files match this filter"
 				}
 				// An empty folder is all blank area: it offers the same menu.
@@ -481,7 +483,7 @@ func (a *app) codeWorkspaceFolderButton() {
 }
 
 func (a *app) codeSearchSidebar() {
-	a.editorSearchScope()
+	a.editorScopeSelector(false)
 	submit := handler(a.beginCodeSearch)
 	ui.Show(live(a.codeSearchIndexStoppedBannerShown), a.codeSearchIndexStoppedBanner)
 	ui.Row().Style(s.Align(s.Center)).Children(func() {

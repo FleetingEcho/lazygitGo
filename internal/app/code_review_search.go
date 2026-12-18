@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -26,14 +28,23 @@ const (
 	scopeBoth
 )
 
-func (a *app) editorSearchScope() {
+func (a *app) editorScopeSelector(files bool) {
 	names := []string{tr("All files"), tr("Open files on disk"), tr("Changed files"), tr("Staged files"), tr("Unstaged files"), tr("Unreviewed files"), tr("Files changed from main to HEAD"), tr("Added lines"), tr("Removed lines"), tr("Added and removed lines")}
+	selected, label := &a.code.scope, tr("Search scope")
+	if files {
+		selected, label = &a.code.explorer.scope, tr("Filter files")
+		names = names[:scopeAdded]
+	}
 	if a.editorOnlyWorkspace() {
 		names = names[:2]
 	}
-	choice := bindFunc(func() string { return names[min(int(a.code.scope), len(names)-1)] }, func(name string) {
+	choice := bindFunc(func() string { return names[min(int(*selected), len(names)-1)] }, func(name string) {
 		i := slices.Index(names, name)
 		if i < 0 {
+			return
+		}
+		if files {
+			a.setExplorerScope(editorScope(i))
 			return
 		}
 		a.code.scope = editorScope(i)
@@ -42,7 +53,26 @@ func (a *app) editorSearchScope() {
 		a.code.searchReplaceStatus = ""
 		a.beginCodeSearch()
 	})
-	recordedInput(ui.Select(choice, names)).Label(tr("Search scope"))
+	// Keep the native select trigger and its keyboard and popup behavior.
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		recordedInput(ui.Select(choice, names)).Label(label).Style(s.TextColor(s.Transparent))
+		// Reserve the arrow on the right. The label gives up space before the badge.
+		ui.Row().PassThrough(true).Style(s.Position(s.Absolute), s.Left(34), s.Right(33), s.Top(0), s.Bottom(0), s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Text(choice).PassThrough(true).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+			count := ui.NewMemo(live(func() string { return a.editorScopeCount(files) }))
+			ui.Show(func() bool { return count.Get() != "" }, func() {
+				ui.Badge(count.Get).PassThrough(true).Style(s.NoShrink(true))
+			})
+		})
+		ui.Row().PassThrough(true).Style(s.Position(s.Absolute), s.Left(11), s.Top(0), s.Bottom(0), s.Align(s.Center)).Children(func() {
+			ui.Icon(filterIcon).PassThrough(true).Style(s.FontSize(15), themed(func(t *ui.Theme) s.Attr {
+				if t.Dark {
+					return s.TextColor(s.RGB(255, 255, 255))
+				}
+				return s.TextColor(s.Palette.Text)
+			}))
+		})
+	})
 }
 
 func (a *app) scopedEditorFiles(scope editorScope) []repository.File {
@@ -58,7 +88,7 @@ func (a *app) scopedEditorFiles(scope editorScope) []repository.File {
 		return files
 	}
 	for _, f := range a.snapshot.Files {
-		if scope == scopeStaged && !f.Staged || scope == scopeUnstaged && !f.Unstaged || scope == scopeUnreviewed && a.review.files[f.Path] {
+		if !a.matchesEditorScope(f, scope) {
 			continue
 		}
 		files = append(files, f)
@@ -197,4 +227,70 @@ func (a *app) editorReplaceTargets() map[string]bool {
 		allowed[match.Path] = true
 	}
 	return allowed
+}
+
+func (a *app) matchesEditorScope(f repository.File, scope editorScope) bool {
+	switch scope {
+	case scopeStaged:
+		return f.Staged
+	case scopeUnstaged:
+		return f.Unstaged
+	case scopeUnreviewed:
+		return !a.review.files[f.Path]
+	default:
+		return true
+	}
+}
+
+// Count files in the selected scope, independently of the typed query.
+func (a *app) editorScopeCount(explorer bool) string {
+	scope := a.code.scope
+	if explorer {
+		scope = a.code.explorer.scope
+	}
+	if scope == scopeWorkspace {
+		return ""
+	}
+	folder := a.code.searchFolder
+	if explorer || scope == scopeMain {
+		paths := a.code.explorer.paths
+		if scope == scopeMain {
+			if a.code.mainScope == nil || !a.code.mainScope.ready {
+				return ""
+			}
+			paths = a.code.mainScope.paths
+		}
+		if folder == "" {
+			return strconv.Itoa(len(paths))
+		}
+		n := 0
+		for _, p := range paths {
+			if codePathWithin(p, folder) {
+				n++
+			}
+		}
+		return strconv.Itoa(n)
+	}
+	files := a.snapshot.Files
+	if scope == scopeOpen {
+		files = a.scopedEditorFiles(scope)
+	}
+	seen := map[string]bool{}
+	for _, f := range files {
+		if !a.matchesEditorScope(f, scope) || folder != "" && !codePathWithin(f.Path, folder) {
+			continue
+		}
+		if scope < scopeAdded && f.Deleted {
+			continue
+		}
+		if scope >= scopeAdded {
+			added := f.LinesAdded+f.StagedLinesAdded+f.UnstagedLinesAdded > 0 || f.Added || !f.Tracked
+			removed := f.LinesDeleted+f.StagedLinesDeleted+f.UnstagedLinesDeleted > 0 || f.Deleted
+			if !(scope != scopeRemoved && added || scope != scopeAdded && removed) {
+				continue
+			}
+		}
+		seen[f.Path] = true
+	}
+	return strconv.Itoa(len(seen))
 }
