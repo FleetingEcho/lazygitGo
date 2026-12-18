@@ -25,7 +25,7 @@ func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, p
 	} else {
 		repositories := map[string]string{
 			"rust": "rust-lang/rust-analyzer", "clangd": "clangd/clangd", "lua": "LuaLS/lua-language-server", "zls": "zigtools/zls",
-			"tombi": "tombi-toml/tombi", "neocmake": "neocmakelsp/neocmakelsp",
+			"tombi": "tombi-toml/tombi", "neocmake": "neocmakelsp/neocmakelsp", "kotlin": "fwcd/kotlin-language-server",
 		}
 		var err error
 		release, err = latestLanguageServerRelease(ctx, repositories[profile.ID])
@@ -172,6 +172,8 @@ func languageServerCatalogReleaseAsset(id string, release languageServerRelease,
 			extension = ".zip"
 		}
 		assetName = "neocmakelsp-" + platform + extension
+	case "kotlin":
+		assetName = "server.zip"
 	case "terraform":
 		if goos != "linux" && goos != "darwin" && goos != "windows" {
 			return languageServerReleaseAsset{}, fmt.Errorf("Terraform Language Server managed installation is unavailable on %s", goos)

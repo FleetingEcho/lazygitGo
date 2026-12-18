@@ -289,7 +289,7 @@ func (a *app) testLanguageServerProfile(id string) {
 		var err error
 		if profile.ProtocolProbe {
 			connection, connectErr := connectLanguageServerCandidates(languageServerLaunch{
-				Program: programs[0], Arguments: arguments, Root: workspaceRoot,
+				Program: programs[0], Arguments: arguments, Root: workspaceRoot, InitializeTimeout: profile.InitializeTimeout,
 				InitializationOptions: languageServerInitializationOptions(profile.ID, dataDir, workspaceRoot),
 				Settings:              languageServerConfiguration(profile.ID),
 			}, programs)
