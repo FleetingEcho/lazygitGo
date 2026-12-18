@@ -190,16 +190,33 @@ func (a *app) codeWorkspaceMenu(m *ui.Menu, services uiServices) {
 		a.openCodeFileForm(codeFileFormNewFolder, folder, "")
 	}))
 	m.Separator()
-	m.Item(tr("Collapse all directories")).Disabled(len(a.code.rows) == 0).OnClick(a.on(func() {
-		// The folders of the files, and the empty folders the tree lists too.
-		a.setAllFileTreeDirectories(codeFileTreeScope, a.code.files, true)
-		for _, row := range a.code.rows {
-			if row.isDirectory() {
-				a.fileTreeCollapsed[fileTreeCollapseKey(codeFileTreeScope, row.path)] = true
+	setFolded := func(collapse bool) func() {
+		return a.on(func() {
+			if !collapse {
+				a.code.rootCollapsed = false
 			}
-		}
-		a.code.treeDirty = true
-	}))
+			a.setAllFileTreeDirectories(codeFileTreeScope, a.code.visiblePaths, collapse)
+			// Empty directories have no file path to supply their ancestors.
+			if a.code.explorer.scope == scopeWorkspace {
+				var dirs []string
+				for dir := range a.code.extraDirectories {
+					if codePathWithin(dir, folder) {
+						dirs = append(dirs, dir+"/")
+					}
+				}
+				for dir := range a.code.ignoredDirs {
+					if codePathWithin(dir, folder) {
+						dirs = append(dirs, dir+"/")
+					}
+				}
+				a.setAllFileTreeDirectories(codeFileTreeScope, dirs, collapse)
+			}
+			a.code.treeDirty = true
+		})
+	}
+	disabled := len(a.code.rows) == 0
+	m.Item(tr("Expand all directories")).Disabled(disabled).OnClick(setFolded(false))
+	m.Item(tr("Collapse all directories")).Disabled(disabled).OnClick(setFolded(true))
 	m.Item(tr("Reload")).Disabled(a.code.filesLoading).OnClick(a.on(func() {
 		a.requestCodeFiles()
 	}))

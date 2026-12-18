@@ -197,6 +197,8 @@ type shutdownPreparation struct {
 
 type codeState struct {
 	scope          editorScope
+	explorer       explorerScopeState
+	mainScope      *explorerComparison
 	aiFiles        map[string]bool
 	navigating     bool
 	comparison     *editorComparison
@@ -459,6 +461,8 @@ func (a *app) resetCode() {
 	a.code.comparison = nil
 	a.code.aiFiles = nil
 	a.code.historyEnabled = false
+	a.code.explorer = explorerScopeState{}
+	a.code.mainScope = nil
 	a.code.scope = scopeWorkspace
 
 	a.code.lastEdit = codeNavigationLocation{}
@@ -659,6 +663,7 @@ func (a *app) requestCodeFiles() {
 				a.code.extraDirectories = nil
 			}
 			a.code.replaceFiles(paths)
+			a.syncExplorerScope()
 			a.code.ignoredFiles = ignoredFiles
 			a.code.ignoredDirs = make(map[string]bool, len(ignoredDirs))
 			for _, directory := range ignoredDirs {
@@ -725,12 +730,18 @@ func (a *app) syncCodeTree() {
 	}
 	filter := strings.TrimSpace(a.code.filter)
 	scope := a.code.searchFolder
-	a.loadOpenedIgnoredDirectories()
+	files := a.code.files
+	restricted := a.code.explorer.scope != scopeWorkspace
+	if restricted {
+		files = a.code.explorer.paths
+	} else {
+		a.loadOpenedIgnoredDirectories()
+	}
 	var scopedFiles []string
 	switch {
 	case filter != "":
 		// Ignored entries are browsed, never searched: a filter leaves them out.
-		matches, ready := a.codeFilterMatches(scope, filter)
+		matches, ready := a.codeFilterMatches(scope, filter, files)
 		if !ready {
 			// The answer is being worked out; the rows stay as they were.
 			a.code.treeDirty = true
@@ -738,6 +749,13 @@ func (a *app) syncCodeTree() {
 		}
 		scopedFiles = matches
 		a.code.visiblePaths = matches
+	case restricted:
+		for _, p := range files {
+			if scope == "" || codePathWithin(p, scope) {
+				scopedFiles = append(scopedFiles, p)
+			}
+		}
+		a.code.visiblePaths = scopedFiles
 	case scope == "" && len(a.code.ignoredFiles) == 0:
 		// The list as it is: nothing to copy or check.
 		scopedFiles = a.code.files
@@ -755,14 +773,16 @@ func (a *app) syncCodeTree() {
 	}
 	a.code.appliedFilter = a.code.filter
 	extraDirectories := make([]string, 0, len(a.code.extraDirectories))
-	for directory := range a.code.extraDirectories {
-		if codePathWithin(directory, scope) {
-			extraDirectories = append(extraDirectories, directory)
+	if !restricted {
+		for directory := range a.code.extraDirectories {
+			if codePathWithin(directory, scope) {
+				extraDirectories = append(extraDirectories, directory)
+			}
 		}
-	}
-	for directory := range a.code.ignoredDirs {
-		if filter == "" && codePathWithin(directory, scope) {
-			extraDirectories = append(extraDirectories, directory)
+		for directory := range a.code.ignoredDirs {
+			if filter == "" && codePathWithin(directory, scope) {
+				extraDirectories = append(extraDirectories, directory)
+			}
 		}
 	}
 	directories := filterCodePathsFzf(extraDirectories, a.code.filter)
