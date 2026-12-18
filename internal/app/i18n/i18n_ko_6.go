@@ -10,7 +10,7 @@ func init() {
 		"Cancelling %s":                                   "%s 취소 중",
 		"Check out %s in detached HEAD mode?":             "%s을(를) 분리된 HEAD 모드로 체크아웃할까요?",
 		"Check out this commit in detached HEAD mode":     "이 커밋을 분리된 HEAD 모드로 체크아웃",
-		"Checkout commit (detached)":                      "커밋 체크아웃(분리)",
+		"Checkout commit":                                 "커밋 체크아웃",
 		"Checkout reflog commit":                          "reflog 커밋 체크아웃",
 		"Cherry-pick this commit onto the current branch": "이 커밋을 현재 브랜치에 체리픽",
 		"Choose a Git-managed folder or enable repository creation, then click Open.": "Git이 관리하는 폴더를 선택하거나 저장소 생성을 허용한 뒤 열기를 클릭하세요.",

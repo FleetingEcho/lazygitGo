@@ -116,7 +116,7 @@ var sourceCoverageFrench = map[string]string{
 	"Cancelling %s":                                    "Annulation de %s",
 	"Check out %s in detached HEAD mode?":              "Basculer sur %s avec HEAD détaché ?",
 	"Check out this commit in detached HEAD mode":      "Basculer sur ce commit avec HEAD détaché",
-	"Checkout commit (detached)":                       "Basculer sur le commit (HEAD détaché)",
+	"Checkout commit":                                  "Basculer sur le commit",
 	"Checkout reflog commit":                           "Basculer sur le commit du reflog",
 	"Cherry-pick this commit":                          "Faire un cherry-pick de ce commit",
 	"Cherry-pick this commit onto the current branch":  "Faire un cherry-pick de ce commit sur la branche actuelle",

@@ -116,7 +116,7 @@ var sourceCoverageJapanese = map[string]string{
 	"Cancelling %s":                                    "%s をキャンセルしています",
 	"Check out %s in detached HEAD mode?":              "HEAD 分離状態で %s をチェックアウトしますか？",
 	"Check out this commit in detached HEAD mode":      "このコミットを HEAD 分離状態でチェックアウト",
-	"Checkout commit (detached)":                       "コミットをチェックアウト（HEAD 分離状態）",
+	"Checkout commit":                                  "コミットをチェックアウト",
 	"Checkout reflog commit":                           "reflog のコミットをチェックアウト",
 	"Cherry-pick this commit":                          "このコミットをチェリーピック",
 	"Cherry-pick this commit onto the current branch":  "このコミットを現在のブランチにチェリーピック",
