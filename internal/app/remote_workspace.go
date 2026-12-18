@@ -58,6 +58,10 @@ func remoteWorkspaceClientFor(session repository.Session, remote bool) (remoteWo
 }
 
 func (a *app) remoteWorkspaceClient() (remoteWorkspaceClient, error) {
+	if a.session == nil && a.location.IsRemote() && a.plainRemote != nil {
+		// A folder opened without Git has no session; it holds the connection.
+		return a.plainRemote.client, nil
+	}
 	return remoteWorkspaceClientFor(a.session, a.location.IsRemote())
 }
 

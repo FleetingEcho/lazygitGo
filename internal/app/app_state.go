@@ -176,6 +176,8 @@ type app struct {
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string
+	// plainRemote is the SSH folder open without Git, while this tab shows one.
+	plainRemote *plainRemoteFolder
 	// createdFolderGitOfferPath is a just-created empty local folder. Once its
 	// Editor workspace opens, a notification offers to initialize Git there.
 	createdFolderGitOfferPath string
@@ -322,6 +324,7 @@ type app struct {
 	// SSH profiles persist in settings, but their credentials never do. These
 	// dependencies and session secrets outlive any individual picker or form.
 	sshCreateEntry    func(context.Context, sshworkspace.Profile, string, string, bool) (sshFolderListing, error)
+	sshDeleteEntry    func(context.Context, sshworkspace.Profile, string, string) (sshFolderListing, error)
 	sshBrowseFolder   func(context.Context, sshworkspace.Profile, string, bool) (sshFolderListing, error)
 	sshSecretBackend  sshKeychain
 	sshSessionSecrets map[string]string

@@ -141,16 +141,12 @@ func (a *app) currentRemoteTransfer(manager *transfer.Manager, generation uint64
 }
 
 func (a *app) remoteTransferManager() (*transfer.Manager, uint64, *sshworkspace.Client, error) {
-	if a.state != stateReady || !a.location.IsRemote() || a.session == nil {
+	if a.state != stateReady || !a.location.IsRemote() || (a.session == nil && a.plainRemote == nil) {
 		return nil, 0, nil, errors.New(tr("transfers are available only in an open SSH workspace"))
 	}
-	provider, ok := a.session.(sshClientSession)
-	if !ok {
-		return nil, 0, nil, errors.New(tr("remote repository session does not provide an SSH client"))
-	}
-	client := provider.SSHClient()
-	if client == nil {
-		return nil, 0, nil, errors.New(tr("remote repository SSH client is not connected"))
+	client, err := a.remoteSSHClient()
+	if err != nil {
+		return nil, 0, nil, err
 	}
 	state := &a.remoteTransfers
 	if state.manager != nil {

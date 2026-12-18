@@ -660,7 +660,7 @@ func TestNewWorktreeFormSearchesItsBaseRef(t *testing.T) {
 	if err := h.tester.Click("Base ref"); err != nil {
 		t.Fatal(err)
 	}
-	h.tester.Key(ui.Ctrl, ui.KeyA)
+	h.tester.Key(ui.Cmd, ui.KeyA)
 	h.tester.Type("v-299")
 	h.refresh()
 	h.press(t, ui.KeyEnter)

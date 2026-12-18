@@ -258,6 +258,8 @@ func (a *app) bodyView(topInset float32) {
 	a.pullDialog()
 	a.exportPatchFormModal()
 	a.sshWorkspaceModal()
+	a.sshProfileFormModal()
+	a.sshConnectErrorModal()
 	a.hostingAccessModal()
 	a.hostingToolPathsModal()
 	a.gitLFSPathModal()

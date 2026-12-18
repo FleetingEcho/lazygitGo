@@ -275,8 +275,19 @@ func TestHomeHasVisibleSSHWorkspaceEntryAndInlineProfileForm(t *testing.T) {
 	}
 	redraw()
 	tester.Frame()
+	if !a.ssh.workspaceOpen || a.ssh.profileFormOpen {
+		t.Fatalf("Open SSH must show the profile list first: open=%v form=%v", a.ssh.workspaceOpen, a.ssh.profileFormOpen)
+	}
+	if !tester.HasText("No SSH profiles yet") {
+		t.Fatalf("empty picker does not say there are no profiles: %q", tester.Texts())
+	}
+	if err := tester.Click("New SSH profile"); err != nil {
+		t.Fatalf("open the profile form from the list: %v", err)
+	}
+	redraw()
+	tester.Frame()
 	if !a.ssh.workspaceOpen || !a.ssh.profileFormOpen {
-		t.Fatalf("empty Home picker did not open its inline profile form: open=%v form=%v", a.ssh.workspaceOpen, a.ssh.profileFormOpen)
+		t.Fatalf("New SSH profile did not open the form over the list: open=%v form=%v", a.ssh.workspaceOpen, a.ssh.profileFormOpen)
 	}
 	for _, label := range []string{"Add SSH profile", "SSH host", "SSH username", "SSH port", "SSH password"} {
 		if !tester.HasText(label) {
