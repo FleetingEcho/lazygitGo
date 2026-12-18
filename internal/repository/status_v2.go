@@ -57,20 +57,17 @@ func (s *gitSession) readStatus(ctx context.Context, options git_commands.GetSta
 		}
 		return stdout, stderr, err
 	}
-	// Listing every untracked file makes Git walk each untracked directory,
-	// which costs about half of a status in a large checkout. The default
-	// mode reports a directory with nothing tracked in it as one "dir/" entry.
-	// Without such an entry both modes list the same files, so the full walk
-	// is only repeated when one appears.
-	var stdout, stderr string
-	var err error
-	if untracked == "all" && s.sshClient == nil {
-		stdout, stderr, err = read("normal")
-		if err == nil && hasUntrackedDirectory(stdout) {
+	mode := untracked
+	if mode == "all" && s.sshClient == nil {
+		mode = "normal"
+	}
+	stdout, stderr, err := read(mode)
+	if err == nil && mode != untracked && strings.Contains(stdout, "/\x00") {
+		if expanded, ok := expandUntracked(stdout, run); ok {
+			stdout = expanded
+		} else {
 			stdout, stderr, err = read("all")
 		}
-	} else {
-		stdout, stderr, err = read(untracked)
 	}
 	if err != nil {
 		return porcelainStatus{}, "", fmt.Errorf("read working-tree status: %w: %s", err, strings.TrimSpace(stderr))
@@ -90,15 +87,55 @@ func (s *gitSession) readStatus(ctx context.Context, options git_commands.GetSta
 	return status, note, nil
 }
 
-// hasUntrackedDirectory reports whether porcelain v2 output holds an untracked
-// entry that names a whole directory.
-func hasUntrackedDirectory(output string) bool {
-	for _, record := range strings.Split(output, "\x00") {
+// Expand only the directories collapsed by -unormal. Keep the branch,
+// tracked files and loose untracked files from the original status.
+// Fall back to a full walk if the paths changed or the command is too long.
+func expandUntracked(output string, run func([]string) (string, string, error)) (string, bool) {
+	args := []string{"git", "--literal-pathspecs", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--"}
+	first := len(args)
+	size := 0
+	for record := range strings.SplitSeq(output, "\x00") {
 		if strings.HasPrefix(record, "? ") && strings.HasSuffix(record, "/") {
-			return true
+			size += len(record) + 1
+			if size > 12000 {
+				return "", false
+			}
+			args = append(args, record[2:])
 		}
 	}
-	return false
+	if len(args) == first {
+		return output, true
+	}
+	extra, _, err := run(args)
+	if err != nil {
+		return "", false
+	}
+	var result strings.Builder
+	for output != "" {
+		record, rest, ok := strings.Cut(output, "\x00")
+		if !ok {
+			return "", false
+		}
+		output = rest
+		if !strings.HasPrefix(record, "? ") || !strings.HasSuffix(record, "/") {
+			result.WriteString(record)
+			result.WriteByte(0)
+			continue
+		}
+		if !strings.HasPrefix(extra, record) {
+			return "", false
+		}
+		for strings.HasPrefix(extra, record) {
+			line, tail, ok := strings.Cut(extra, "\x00")
+			if !ok {
+				return "", false
+			}
+			result.WriteString(line)
+			result.WriteByte(0)
+			extra = tail
+		}
+	}
+	return result.String(), extra == ""
 }
 
 // Porcelain v2 terminates paths, including the source path of a rename or

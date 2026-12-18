@@ -43,8 +43,29 @@ func (s *gitSession) openingCommits(ctx context.Context) ([]Commit, error) {
 			return nil, ctx.Err()
 		}
 		if read.err == nil {
-			return read.commits, nil
+			// Details may annotate these records while the preview is visible.
+			return append([]Commit(nil), read.commits...), nil
 		}
 	}
 	return s.snapshotCommits(ctx, SnapshotCommitLimit, 0)
+}
+
+// OpeningPreview exposes only immutable display data while status is pending.
+// The details reader retains ownership of the prefetched page.
+func (s *gitSession) OpeningPreview() (string, func(context.Context) []Commit) {
+	read := s.prefetched.Load()
+	if read == nil || s.remote != nil || s.sshClient != nil || s.jj.enabled() {
+		return "", nil
+	}
+	return s.git.RepoPaths.WorktreePath(), func(ctx context.Context) []Commit {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-read.done:
+			if read.err != nil {
+				return nil
+			}
+			return read.commits
+		}
+	}
 }

@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -297,6 +299,17 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 	}
 	if hint := s.sshTrackingBranch.Load(); hint != nil {
 		startLookup(*hint)
+	} else if deferFileStats && s.remote == nil && s.sshClient == nil {
+		// Use the local worktree HEAD only as a hint. Git status below is
+		// authoritative if checkout raced the read or HEAD uses another format.
+		path := filepath.Join(s.git.RepoPaths.WorktreeGitDirPath(), "HEAD")
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() < 4096 {
+			if data, err := os.ReadFile(path); err == nil {
+				if name, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "ref: refs/heads/"); ok && name != "" {
+					startLookup(name)
+				}
+			}
+		}
 	}
 	defer upstream.Wait()
 	status, statusNote, err := s.readStatus(ctx, git_commands.GetStatusFileOptions{Background: true}, true)
@@ -388,7 +401,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 	}
 	var headBranch *Branch
 	if !detached {
-		if s.sshClient == nil && status.upstream != "" {
+		if s.sshClient == nil && status.upstream != "" && (lookupBranch != status.branch || upstreamConfig == "") {
 			upstreamConfig = s.readUpstreamConfig(ctx, status.branch)
 		}
 		headBranch = status.headBranch(upstreamConfig)
