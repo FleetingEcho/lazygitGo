@@ -105,25 +105,22 @@ then updates the list when Git finishes following renames in the background.
 window with the app's garbage-collector setting (`GOGC=50`). *RAM* is what the
 status bar shows: the memory the lazygitGo process itself holds (Go heap, stacks
 and runtime). The `git` processes it starts are separate and are not counted.
-*Peak* is the highest value seen while the step ran.
 
-| Step | RAM | Peak |
-| --- | ---: | ---: |
-| Process start, no repository | 33 MB | |
-| Repository open (Code page) | 38 MB | 37 MB |
-| Overview, with contributors and activity | 66 MB | 88 MB |
-| History, first page | 49 MB | 88 MB |
-| History scrolled to 102,400 commits | 112 MB | 112 MB |
-| History scrolled to 302,400 commits | 216 MB | 216 MB |
-| History scrolled to 802,400 commits | 334 MB | 452 MB |
-| After leaving History for Code | 39–50 MB | |
+| Step | RAM |
+| --- | ---: |
+| Overview, with contributors and activity | 59 MB |
+| Repository open (Code page, last file restored) | 74 MB |
+| History, first page | 79 MB |
+| History scrolled to 302,400 commits | 198 MB |
+| History scrolled to 802,400 commits | 345 MB |
+| After leaving History for Code | 116 MB |
 
 Reading more history never starts over: each page reads only the commits after
 the ones shown. Leaving History or the Graph stops the read at once, keeps the
 newest 1,000 rows and gives the rest back, so the memory drops within seconds
 instead of staying at the scrolled depth.
 
-Timings measured with lazygitGo `dc6492de` (the memory table with `519244e`), Git 2.56.0 and Go 1.27.3 on a MacBook
+Timings measured with lazygitGo `dc6492de` (the memory table too, read from the status bar), Git 2.56.0 and Go 1.27.3 on a MacBook
 with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository
 already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
 
