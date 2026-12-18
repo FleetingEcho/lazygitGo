@@ -82,9 +82,10 @@ func addWatchTree(
 func gitMetadataWatchExcluded(root string) func(string, fs.DirEntry) bool {
 	objects := filepath.Join(root, "objects")
 	daemon := filepath.Join(root, fsmonitorDaemonDir)
+	cache := filepath.Join(root, persistentCacheDirName)
 	return func(path string, entry fs.DirEntry) bool {
 		clean := filepath.Clean(path)
-		return entry.IsDir() && (clean == objects || clean == daemon)
+		return entry.IsDir() && (clean == objects || clean == daemon || clean == cache)
 	}
 }
 

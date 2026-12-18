@@ -84,9 +84,14 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 	if !s.headHasCommit() {
 		return nil, nil
 	}
+	topological := s.topologicalHistory.Load()
 	loader := s.dateOrderCommits
-	if loader == nil || s.topologicalHistory.Load() {
+	if loader == nil || topological {
 		loader = s.git.Loaders.CommitLoader
+	}
+	key := s.recentCommitsKey(limit, topological)
+	if commits, ok := s.recentMemo.get(key); ok {
+		return commits, nil
 	}
 	commits, err := loader.GetCommits(git_commands.GetCommitsOptions{
 		Limit:                limit,
@@ -98,6 +103,9 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 		MainBranches: s.commitMainBranches,
 		HashPool:     s.hashPool,
 	})
+	if err == nil && s.sshClient == nil {
+		s.recentMemo.put(key, commits)
+	}
 	if err != nil || s.sshClient == nil {
 		return commits, err
 	}

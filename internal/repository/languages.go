@@ -82,11 +82,21 @@ func (s *gitSession) LanguageStats(ctx context.Context) (LanguageStats, error) {
 		// No commit yet: nothing to count.
 		return LanguageStats{}, nil
 	}
+	// The count depends only on the files of HEAD, which its tree names. Reading
+	// them takes a second in a checkout the size of Linux.
+	tree, _ := s.cmd.New([]string{"git", "rev-parse", "--verify", "--quiet", "HEAD^{tree}"}).DontLog().RunWithOutput()
+	key := strings.TrimSpace(tree)
+	var cached LanguageStats
+	if s.loadPersistentCache("languages", key, &cached) {
+		return cached, nil
+	}
 	output, err := s.cmd.New([]string{"git", "ls-tree", "-r", "-l", "-z", "HEAD"}).RunWithOutput()
 	if err != nil {
 		return LanguageStats{}, fmt.Errorf("read languages: %w", err)
 	}
-	return summarizeLanguages(output), nil
+	stats := summarizeLanguages(output)
+	s.savePersistentCache("languages", key, stats)
+	return stats, nil
 }
 
 // summarizeLanguages aggregates `git ls-tree -r -l -z` output.
