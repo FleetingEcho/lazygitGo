@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type languageServerProfile struct {
@@ -15,11 +16,14 @@ type languageServerProfile struct {
 	VersionArguments []string
 	// ProtocolProbe is for servers whose published CLI has no version flag.
 	// Their Test action performs a bounded real LSP initialize instead.
-	ProtocolProbe    bool
-	PullDiagnostics  bool
-	Extensions       map[string]string
-	Filenames        map[string]string
-	EnabledByDefault bool
+	ProtocolProbe bool
+	// InitializeTimeout is how long the server may take to answer initialize,
+	// for those that start a JVM or an SDK first; zero is eight seconds.
+	InitializeTimeout time.Duration
+	PullDiagnostics   bool
+	Extensions        map[string]string
+	Filenames         map[string]string
+	EnabledByDefault  bool
 	// OfferWhenConfigured is for additional analyzers that overlap a primary
 	// server's file types. They are installed on demand from the catalog.
 	OfferWhenConfigured bool
@@ -59,6 +63,10 @@ var languageServerDownloadURLs = map[string]string{
 	"prisma":       "https://www.npmjs.com/package/@prisma/language-server",
 	"ruby":         "https://rubygems.org/gems/ruby-lsp",
 	"csharp":       "https://www.nuget.org/packages/csharp-ls",
+	"java":         "https://download.eclipse.org/jdtls/snapshots/",
+	"kotlin":       "https://github.com/fwcd/kotlin-language-server/releases/latest",
+	"swift":        "https://www.swift.org/install/",
+	"dart":         "https://dart.dev/get-dart",
 }
 
 var languageServerProfiles = []languageServerProfile{
@@ -107,6 +115,10 @@ var languageServerProfiles = []languageServerProfile{
 	{ID: "prisma", Name: "Prisma Language Server", Category: "optional", Description: "Prisma schema completion, hover, formatting, and diagnostics", Program: "prisma-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{".prisma": "prisma"}},
 	{ID: "ruby", Name: "Ruby LSP", Category: "optional", Description: "Ruby navigation, completion, diagnostics, and inline hints", Program: "ruby-lsp", VersionArguments: []string{"--version"}, Extensions: map[string]string{".rb": "ruby", ".rake": "ruby", ".gemspec": "ruby", ".ru": "ruby"}, Filenames: map[string]string{"gemfile": "ruby", "rakefile": "ruby", "guardfile": "ruby", "vagrantfile": "ruby"}},
 	{ID: "csharp", Name: "C# Language Server", Category: "optional", Description: "C# project navigation, completion, and diagnostics; requires .NET", Program: "csharp-ls", VersionArguments: []string{"--version"}, Extensions: map[string]string{".cs": "csharp", ".csx": "csharp"}},
+	{ID: "java", Name: "Eclipse JDT Language Server", Category: "optional", Description: "Java completion, navigation, refactoring, and diagnostics; requires Java 21", Program: "jdtls", ProtocolProbe: true, InitializeTimeout: 120 * time.Second, Extensions: map[string]string{".java": "java"}},
+	{ID: "kotlin", Name: "Kotlin Language Server", Category: "optional", Description: "Kotlin completion, navigation, and diagnostics; requires Java 17", Program: "kotlin-language-server", ProtocolProbe: true, InitializeTimeout: 120 * time.Second, Extensions: map[string]string{".kt": "kotlin", ".kts": "kotlin"}},
+	{ID: "swift", Name: "SourceKit-LSP", Category: "optional", Description: "Swift completion, navigation, and diagnostics; included with the Swift toolchain", Program: "sourcekit-lsp", ProtocolProbe: true, InitializeTimeout: 30 * time.Second, Extensions: map[string]string{".swift": "swift"}},
+	{ID: "dart", Name: "Dart Language Server", Category: "optional", Description: "Dart and Flutter completion, navigation, and diagnostics; included with the Dart SDK", Program: "dart", Arguments: []string{"language-server", "--protocol=lsp"}, ProtocolProbe: true, InitializeTimeout: 60 * time.Second, Extensions: map[string]string{".dart": "dart"}},
 }
 
 // languageServerProfileDescription is the presentation boundary for catalog

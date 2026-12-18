@@ -218,6 +218,14 @@ func installLanguageServerTool(profile languageServerProfile, dataDir string) (i
 		return installRubyLanguageServer(ctx, toolsDir, profile)
 	case "csharp":
 		return installCSharpLanguageServer(ctx, toolsDir, profile)
+	case "java":
+		return installJavaLanguageServer(ctx, toolsDir, profile)
+	case "kotlin":
+		return installKotlinLanguageServer(ctx, toolsDir, profile)
+	case "swift":
+		return installSwiftLanguageServer(profile)
+	case "dart":
+		return installDartLanguageServer(profile)
 	default:
 		return languageServerInstallation{}, fmt.Errorf("no managed installer for %s", profile.Name)
 	}

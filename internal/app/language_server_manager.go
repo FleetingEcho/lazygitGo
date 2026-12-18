@@ -179,6 +179,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 	}
 	launch := languageServerLaunch{
 		Program: program, Arguments: arguments, Root: root, Env: a.languageServerEnvironmentFor(server.profile),
+		InitializeTimeout: server.profile.InitializeTimeout,
 		Notify: func(method string, params json.RawMessage) {
 			a.handleManagedLanguageServerNotification(server, sequence, method, params)
 		},
