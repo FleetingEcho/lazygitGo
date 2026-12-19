@@ -1711,8 +1711,10 @@ func iconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run f
 
 // rowIconButton is a list row's small action.
 func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
-	button := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
-	button.Style(s.Padding(rowIconButtonPadding))
+	// The same button as the toolbar's icon buttons, only smaller: its face,
+	// border and raised edge follow the theme's settings.
+	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
+	button.Style(s.Padding(rowIconButtonPadding), classicFrame(), classicBevel(true))
 	button.Children(func() {
 		ui.Icon(icon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
 	})

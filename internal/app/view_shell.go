@@ -455,9 +455,17 @@ func (a *app) appView(overlayTopInset s.Attr) {
 		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
 	a.observeClicks(root).Children(func() {
 		// A page covered by a full-window view takes no keys.
-		// The top has a little more: the tab strip above sits close, and the
-		// header should have the same room over it as the cards have under it.
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap*1.5, islandGap/2, islandGap/2)).
+		// Every island sits cardGap from the next, and the window's edges are the
+		// same: half of it here and half in each card's own margin, whatever the
+		// theme's surface style.
+		ui.Column().Style(
+			themed(func(*ui.Theme) s.Attr {
+				// The left, right and bottom islands meet the window's edge: their
+				// own half gap reaches past it, where the window clips it. Only the
+				// top keeps a gap, below the tab strip.
+				edge := cardGap() / 2
+				return s.Of(s.Grow(1), s.Padding(edge, 0, 0), s.Margin(0, -edge, -edge))
+			})).
 			Hidden(liveBool(func() bool { return a.diffFullscreen && !a.diffZen || a.branchFullscreen })).
 			Children(func() {
 				if preview := a.openingPreview; a.state == stateLoading && preview != nil {

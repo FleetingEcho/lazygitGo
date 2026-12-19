@@ -101,9 +101,9 @@ const tabFoot = tabRadius
 // tab of a strip is square on the left, where it meets the strip's end.
 func tabPadding(first bool, top, right, bottom, left float32) s.Attr {
 	if first {
-		return s.Of(s.Padding(top, right, bottom, left), s.Radius(0, tabRadius, 0, 0))
+		return s.Of(s.Padding(top, right, bottom, left), s.Radius(0, chromeRadius(tabRadius), 0, 0))
 	}
-	return s.Of(s.Padding(top, right, bottom, left), s.Radius(tabRadius, tabRadius, 0, 0))
+	return s.Of(s.Padding(top, right, bottom, left), s.Radius(chromeRadius(tabRadius), chromeRadius(tabRadius), 0, 0))
 }
 
 // drawShapedTab paints the chosen tab of a strip in the pane's color, its
@@ -119,26 +119,22 @@ func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 			return
 		}
 		theme := p.Theme()
-		corner := float32(tabRadius)
+		// A square theme gets square tabs: no rounded top and no curve at the foot.
+		tabRadius, tabFoot := chromeRadius(tabRadius), chromeRadius(tabFoot)
+		corner := tabRadius
 		left, right := r.X+0.5, r.X+r.W-0.5
-		// At a pane's edge the top runs just above the strip, on the pane's
-		// border; elsewhere nothing is there, and it is drawn inside.
+		// The top is drawn inside the tab: above the strip there is nothing to
+		// carry it, and the editor's strip clips it away.
 		top, foot := r.Y+0.5, r.Y+r.H-0.5
-		if atCorner != nil {
-			top = r.Y - 0.5
-		}
 		outline := func(path *ui.Path) {
 			if first {
-				switch {
-				case atCorner == nil:
-					path.MoveTo(left, r.Y+r.H).LineTo(left, top+corner).
-						QuadTo(left, top, left+corner, top)
-				case ui.Untrack(atCorner):
-					corner = theme.Radius + 3
-					path.MoveTo(r.X+corner, top)
-				default:
-					path.MoveTo(r.X+corner, top)
+				// The left side is drawn whether or not the strip starts at the
+				// pane's edge: the pane's own border is not always there to show it.
+				if atCorner != nil && ui.Untrack(atCorner) {
+					corner = chromeRadius(theme.Radius + 3)
 				}
+				path.MoveTo(left, r.Y+r.H).LineTo(left, top+corner).
+					QuadTo(left, top, left+corner, top)
 			} else {
 				path.MoveTo(left-tabFoot, foot).QuadTo(left, foot, left, foot-tabFoot).
 					LineTo(left, top+corner).QuadTo(left, top, left+corner, top)
@@ -153,9 +149,6 @@ func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 			start = left - tabFoot
 		}
 		face.LineTo(right+tabFoot, r.Y+r.H).LineTo(start, r.Y+r.H)
-		if first && atCorner != nil {
-			face.LineTo(r.X, top+corner).QuadTo(r.X, top, r.X+corner, top)
-		}
 		face.Close()
 		p.FillPath(&face, theme.Resolve(s.Palette.Background))
 		outline(&edge)
@@ -167,4 +160,12 @@ func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 // the text's color so that it shows on every theme and on any tab.
 func tabCloseFace() s.Attr {
 	return s.Of(s.Radius(chromeRadius(4)), s.Hover(s.Background(s.Palette.Text.Alpha(0.14))))
+}
+
+// tabCloseButton is a tab's close button: the icon button's size with no face
+// or frame of its own, which tabCloseFace gives only under the pointer.
+func tabCloseButton() ui.Element {
+	button := navButtonBase()
+	barMember(button)
+	return button.Style(compactIconStyle)
 }

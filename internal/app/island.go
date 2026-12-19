@@ -10,7 +10,7 @@ import (
 	// designed for; the depth comes from the gap, the corner and the shadow.
 )
 
-const islandGap float32 = 2
+const islandGap float32 = 1
 
 // cardGap is the open window between two islands: islandGap while the raised
 // edges are on, whose own dark edge makes the gap look wider, and twice that
@@ -45,7 +45,9 @@ func islandCard(pane ui.Element) ui.Element {
 			if style.bevel {
 				edge, highlight, shadow := s.Hex("#404040"), s.Hex("#ffffff"), t.Border
 				if t.Dark {
-					edge, highlight, shadow = s.Hex("#090c10"), t.Border, s.Hex("#14171b")
+					// The edge is the backdrop a step darker, so it joins the gap
+					// instead of drawing a black line round every card.
+					edge, highlight, shadow = islandBackdrop(t).Mix(black, 0.35), t.Border, islandBackdrop(t).Mix(black, 0.2)
 				}
 				attrs = append(attrs, s.BorderColor(edge))
 				shadows = append(shadows, s.BoxShadow{Inset: true, X: 1, Y: 1, Color: highlight}, s.BoxShadow{Inset: true, X: -1, Y: -1, Color: shadow})
@@ -64,7 +66,7 @@ func islandCard(pane ui.Element) ui.Element {
 // where a light shadow only muddies the cards' edges.
 func islandShadow(theme *ui.Theme) s.Color {
 	if theme.Dark {
-		return s.RGBA(0, 0, 0, 0.35)
+		return s.RGBA(0, 0, 0, 0.18)
 	}
 	return s.RGBA(0, 0, 0, 0.05)
 }
@@ -81,7 +83,7 @@ func islandBackdrop(theme *ui.Theme) s.Color {
 		return s.Hex("#008080")
 	}
 	if theme.Dark {
-		return theme.Background.Mix(black, 0.5)
+		return theme.Background.Mix(black, 0.28)
 	}
 	return theme.Background.Mix(black, 0.06)
 }

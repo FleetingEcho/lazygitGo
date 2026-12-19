@@ -746,6 +746,10 @@ func TestWindowOptionsFollowThePlatformControls(t *testing.T) {
 
 func TestShellSurfaceClipsAllWindowCorners(t *testing.T) {
 	drawnWindowControls(t)
+	// Rounded corners are the look under test; square corners have their own.
+	previous := currentChrome()
+	setChrome(chromeStyle{shadows: true})
+	t.Cleanup(func() { setChrome(previous) })
 	_, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/rounded")})
 	redraw()
 	tt.Frame()
@@ -970,4 +974,26 @@ func TestShellViewsFollowTheirSignals(t *testing.T) {
 		t.Fatalf("the close-tab shortcut left %v", s.tabTitles())
 	}
 	requireClean(t, tt)
+}
+
+// With square corners on, the window's own outline is square too: its corners
+// are filled, not cut away.
+func TestShellSurfaceIsSquareWithSquareCorners(t *testing.T) {
+	drawnWindowControls(t)
+	previous := currentChrome()
+	setChrome(chromeStyle{square: true, shadows: true})
+	t.Cleanup(func() { setChrome(previous) })
+	_, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/square")})
+	redraw()
+	tt.Frame()
+	image := tt.Image()
+	width, height := image.Bounds().Dx(), image.Bounds().Dy()
+	for name, point := range map[string][2]int{
+		"top left": {0, 0}, "top right": {width - 1, 0},
+		"bottom left": {0, height - 1}, "bottom right": {width - 1, height - 1},
+	} {
+		if alpha := image.RGBAAt(point[0], point[1]).A; alpha != 0xff {
+			t.Errorf("%s corner alpha = %d, want 255", name, alpha)
+		}
+	}
 }

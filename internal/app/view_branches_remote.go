@@ -278,9 +278,9 @@ func (a *app) localManageButtons() {
 		rowIconButton("New branch", "Create a branch from a local branch", stageIcon, func() { a.openBranchForm("") })
 	})
 	ui.Show(live(a.canMutateGitWorkspace), func() {
-		more := navButtonBase().Label(tr("Branch tools")).Tooltip(tr("Update, clean up and arrange branches"))
-		more.Style(s.Padding(rowIconButtonPadding), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-			s.Hover(s.Background(s.Palette.SurfaceHover)))
+		// The same framed button as the "+" beside it.
+		more := navButton("").Label(tr("Branch tools")).Tooltip(tr("Update, clean up and arrange branches"))
+		more.Style(s.Padding(rowIconButtonPadding), classicFrame(), classicBevel(true))
 		more.Children(func() {
 			ui.Icon(settingsIcon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
 		})
