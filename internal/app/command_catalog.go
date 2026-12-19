@@ -655,7 +655,7 @@ func staticCommandSpecs() []commandSpec {
 
 func buildStaticCommandSpecs() []commandSpec {
 	specs := []commandSpec{
-		{ID: "workbench/open", Label: "Open Workbench", Detail: "Find worktrees and branches across your repositories", Keywords: []string{"workbench", "worktree", "branch", "ticket", "repositories", "find"}, Group: commandGroupApplication, Icon: commandIconNavigation, Glyph: worktreesIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.request(ctx.Shell.showWorkbench) }},
+		{ID: "workbench/open", Label: "Open Workbench", Detail: "Find worktrees and branches across your repositories", Keywords: []string{"workbench", "worktree", "branch", "ticket", "repositories", "find"}, Group: commandGroupApplication, Icon: commandIconNavigation, Glyph: workbenchIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.request(ctx.Shell.showWorkbench) }},
 		{ID: "tabs/new-home", Label: "Open a new Home tab", Detail: "Open the repository picker in a new tab", Keywords: []string{"picker", "home", "new tab"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+T", Icon: commandIconNavigation, Glyph: initRepoIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.request(ctx.Shell.showHome) }},
 		{ID: "tabs/close-active", Label: "Close the active tab", Group: commandGroupApplication, Chord: cmdShortcutChord() + "+W", Icon: commandIconNavigation, Glyph: closeIcon, Resolve: func(ctx commandContext) commandState {
 			state := shellState(ctx)

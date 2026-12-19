@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"errors"
-	"path"
+	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workbench"
@@ -18,25 +18,17 @@ const wbListWithDiff float32 = 34
 // wbCommitFilesLimit bounds the files listed for one commit; the count is whole.
 const wbCommitFilesLimit = 300
 
-// wbCommitView is the commit whose diff is open in the Workbench: its files,
-// and the diff of the chosen one drawn by the same viewer the repository tab
-// uses. It is read straight from Git, with no repository session, one file at a
-// time, so a commit of thousands of files costs a list and a single patch.
+// wbCommitView is the commit open in the Workbench. What it shows is drawn by
+// the repository tab's own commit details (title, message, changed files as a
+// tree, the diff and its tools), fed by reads straight from Git: no repository
+// session is opened, and a commit of thousands of files costs a list and one
+// patch at a time. The files, message and diff live in the commit-detail fields
+// of this tab's app, which no repository page uses here.
 type wbCommitView struct {
 	commit repository.Commit
 	dir    string
 	ctx    context.Context
 	cancel context.CancelFunc
-
-	files   workbench.Files
-	loading bool
-	err     string
-
-	sel         int
-	token       int
-	state       *editor.DiffState
-	diffLoading bool
-	diffErr     string
 }
 
 // openWorkbenchCommit shows a commit of the chosen row beside the history.
@@ -54,30 +46,7 @@ func (a *app) openWorkbenchCommit(w *workbenchState, commit repository.Commit) {
 	}
 	a.closeWorkbenchCommit(w)
 	ctx, cancel := context.WithCancel(context.Background())
-	cv := &wbCommitView{commit: commit, dir: dir, ctx: ctx, cancel: cancel, loading: true, sel: -1}
-	w.cv = cv
-	git := w.git
-	go func() {
-		defer a.recoverBackground()
-		files, err := git.ReadCommitFiles(ctx, dir, commit.Hash, wbCommitFilesLimit)
-		if ctx.Err() != nil {
-			return
-		}
-		a.update(func() {
-			if a.workbench != w || w.cv != cv {
-				return
-			}
-			cv.loading = false
-			if err != nil {
-				cv.err = safeError(err)
-				return
-			}
-			cv.files = files
-			if len(files.List) > 0 {
-				a.chooseWorkbenchCommitFile(w, cv, 0)
-			}
-		})
-	}()
+	w.cv = &wbCommitView{commit: commit, dir: dir, ctx: ctx, cancel: cancel}
 }
 
 func (a *app) closeWorkbenchCommit(w *workbenchState) {
@@ -85,6 +54,9 @@ func (a *app) closeWorkbenchCommit(w *workbenchState) {
 		w.cv.cancel()
 		w.cv = nil
 	}
+	// The detail fields are the repository pages' too: leave them as new.
+	a.resetCommitDetails()
+	a.commitDiffOptions = repository.DiffOptions{}
 	// Nothing is left to make room for: both panes come back.
 	w.mem.listCollapsed, w.mem.detailsCollapsed = false, false
 }
@@ -98,137 +70,164 @@ func (a *app) closeWorkbenchDiff(w *workbenchState) {
 	}
 }
 
-// chooseWorkbenchCommitFile reads the patch of one file of the commit.
-func (a *app) chooseWorkbenchCommitFile(w *workbenchState, cv *wbCommitView, i int) {
-	if i < 0 || i >= len(cv.files.List) {
+// workbenchCommitState is the commit details' view of the open commit: the
+// repository tab's state, with its reads pointed at Git directly and what acts
+// on a repository left out.
+func (a *app) workbenchCommitState(w *workbenchState) commitDetailViewState {
+	state := a.historyCommitDetailViewState()
+	state.dialog = true
+	state.toolbarActions = func(commit repository.Commit) {
+		if cv := w.cv; cv != nil && a.openOverviewCommitTab != nil {
+			iconButton("Open commit in its tab", "Open this commit in the repository's tab", openInTabIcon, nil,
+				func() { a.openOverviewCommitTab(cv.dir, commit) })
+		}
+	}
+	state.titleAction = func() {
+		iconButton("Close diff", "Close the diff", closeIcon, nil, func() { a.closeWorkbenchDiff(w) })
+	}
+	state.requestMessage = func(commit repository.Commit) { a.requestWorkbenchMessage(w, commit) }
+	state.requestDetails = func(commit repository.Commit) { a.requestWorkbenchFiles(w, commit) }
+	state.requestDiff = func(commit repository.Commit, file repository.CommitFile) {
+		a.requestWorkbenchFileDiff(w, commit, file)
+	}
+	state.fileMenu = func(m *ui.Menu, _ repository.Commit, file repository.CommitFile, services uiServices) {
+		m.Item(tr("Copy path")).OnClick(handler(func() { a.notifyCopied(services, "path", file.Path) }))
+	}
+	return state
+}
+
+// workbenchCommitDetails draws the open commit.
+func (a *app) workbenchCommitDetails(w *workbenchState) {
+	chosen := func() (repository.Commit, bool) {
+		if w.cv == nil {
+			return repository.Commit{}, false
+		}
+		return w.cv.commit, true
+	}
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(10), s.Padding(16), s.Overflow(s.Clip))).
+		Label(tr("Workbench diff")).Children(func() {
+		a.commitDetailBody(chosen, "Select a commit", nil, a.workbenchCommitState(w))
+	})
+}
+
+// requestWorkbenchMessage reads the message of the open commit.
+func (a *app) requestWorkbenchMessage(w *workbenchState, commit repository.Commit) {
+	state, cv := &a.commitDetailMessage, w.cv
+	if cv == nil || state.hash == commit.Hash {
 		return
 	}
-	cv.sel, cv.state, cv.diffErr, cv.diffLoading = i, nil, "", true
-	cv.token++
-	token, file := cv.token, cv.files.List[i]
-	git, layout, wrap := w.git, a.diffLayout(), a.diffWrap
+	state.resetSelection()
+	state.hash, state.loading = commit.Hash, true
+	generation, git := state.generation, w.git
 	go func() {
 		defer a.recoverBackground()
-		patch, err := git.ReadCommitPatch(cv.ctx, cv.dir, cv.commit.Hash, file.Path)
-		var state *editor.DiffState
-		if err == nil && patch != "" {
-			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, repository.Diff{Patch: patch},
-				repository.DiffOptions{ContextLines: 3})
-		}
+		text, err := git.ReadCommitMessage(cv.ctx, cv.dir, commit.Hash)
 		if cv.ctx.Err() != nil {
 			return
 		}
 		a.update(func() {
-			if a.workbench != w || w.cv != cv || cv.token != token {
+			if a.workbench != w || w.cv != cv || state.generation != generation {
 				return
 			}
-			cv.diffLoading = false
-			switch {
-			case errors.Is(err, workbench.ErrOutputTooLarge):
-				cv.diffErr = tr("This file's diff is too large to show here. Open the commit in its tab.")
-			case err != nil:
-				cv.diffErr = safeError(err)
-			default:
-				cv.state = state
+			state.loading, state.showLoading, state.reserveHeight = false, false, false
+			if err != nil {
+				state.error = safeError(err)
+				return
 			}
+			summary, description, _ := strings.Cut(text, "\n")
+			state.message = repository.CommitMessage{Summary: strings.TrimSpace(summary), Description: strings.TrimSpace(description)}
 		})
 	}()
 }
 
-// workbenchDiffPane is the commit's header, its files and the diff of the one
-// chosen: the viewer is the repository tab's own.
-func (a *app) workbenchDiffPane(w *workbenchState) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(s.Palette.Background)).Children(func() {
-		ui.DynamicOn(live(func() *wbCommitView { return w.cv }), func(cv *wbCommitView) {
-			if cv == nil {
+// requestWorkbenchFiles lists the files of the open commit with their lines.
+func (a *app) requestWorkbenchFiles(w *workbenchState, commit repository.Commit) {
+	cv := w.cv
+	if cv == nil || a.commitFilesHash == commit.Hash {
+		return
+	}
+	a.commitFilesHash, a.commitFilesLoading, a.commitFilesError = commit.Hash, true, ""
+	git := w.git
+	go func() {
+		defer a.recoverBackground()
+		stats, total, skipped, err := git.ReadCommitStats(cv.ctx, cv.dir, commit.Hash, wbCommitFilesLimit)
+		if cv.ctx.Err() != nil {
+			return
+		}
+		a.update(func() {
+			if a.workbench != w || w.cv != cv || a.commitFilesHash != commit.Hash {
 				return
 			}
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(8, 10)).Children(func() {
-				ui.Show(live(func() bool { return w.mem.detailsCollapsed }), func() {
-					bareIconButton("Show the details", "Show the details", paneCollapsedIcon, func() { w.mem.detailsCollapsed = false })
-				})
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-					ui.Text(cv.commit.Subject).Style(s.SingleLine(true), s.FontWeight(s.Semibold)).TooltipTruncated()
-					ui.Text(shortHash(cv.commit.Hash)+"  "+cv.commit.AuthorName).Style(smallText(1), muted, s.SingleLine(true))
-				})
-				if a.openOverviewCommitTab != nil {
-					flatIconButton("Open commit in its tab", "Open this commit in the repository's tab", openInTabIcon, 16, 5, nil,
-						func() { a.openOverviewCommitTab(cv.dir, cv.commit) })
-				}
-				bareIconButton("Close diff", "Close the diff", closeIcon, func() { a.closeWorkbenchDiff(w) })
-			})
-			wbRule()
-			ui.Show(live(func() bool { return cv.loading }), func() {
-				ui.Text(tr("Reading changed files…")).Style(smallText(1), muted, s.Padding(10))
-			}, func() {
-				ui.Show(live(func() bool { return cv.err != "" }), func() {
-					ui.Text(live(func() string { return cv.err })).Style(smallText(1), s.TextColor(s.Palette.Danger), s.Padding(10))
-				}, func() { a.workbenchCommitFiles(w, cv) })
-			})
+			a.commitFilesLoading = false
+			if err != nil {
+				a.commitFilesError = safeError(err)
+				return
+			}
+			files := make([]repository.CommitFile, 0, len(stats))
+			for _, st := range stats {
+				files = append(files, repository.CommitFile{Path: st.Path, Status: st.Status,
+					LinesAdded: st.Added, LinesDeleted: st.Deleted, LinesSkipped: skipped})
+			}
+			_ = total
+			a.commitFiles = files
+			if len(files) == 0 {
+				a.clearCommitDiff()
+				a.selectedCommitFileRow, a.selectedCommitFile = -1, -1
+				return
+			}
+			a.selectedCommitFile = 0
 		})
-	})
+	}()
 }
 
-func (a *app) workbenchCommitFiles(w *workbenchState, cv *wbCommitView) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	rows := len(cv.files.List)
-	ui.ScrollView().Label(tr("Changed files")).Style(s.Width(s.Fill), s.MaxHeight(float32(min(rows, 6)*26+2)), s.NoShrink(true)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			for i, f := range cv.files.List {
-				dir, name := path.Split(f.Path)
-				status := repository.File{Added: f.Status == "A", Deleted: f.Status == "D"}
-				row := ui.Row().Tooltip(f.Path).Style(s.Width(s.Fill), s.Height(26), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(0, 8),
-					s.Hover(s.Background(s.Palette.SurfaceHover)),
-					s.Dynamic(live(func() s.Attr {
-						if cv.sel == i {
-							return s.Background(s.Palette.Accent.Alpha(.14))
-						}
-						return s.Of()
-					})))
-				row.OnClick(handler(func() { a.chooseWorkbenchCommitFile(w, cv, i) }))
-				row.Children(func() {
-					ui.Box().Style(s.Width(22), s.Height(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-						themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-						themed(func(t *ui.Theme) s.Attr { return s.Background(statusColor(t, status).Alpha(0.13)) })).Children(func() {
-						ui.Text(f.Status).Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(statusColor(t, status)) }), smallText(2), s.SingleLine(true))
-					})
-					fileTypeMark(f.Path, 14, nil)
-					ui.Text(name).Style(smallText(1), s.SingleLine(true), s.MinWidth(0))
-					ui.Text(dir).Style(smallText(2), s.SingleLine(true), muted, s.Grow(1), s.MinWidth(0))
-				})
-			}
-			if more := cv.files.Total - rows; more > 0 {
-				ui.Text(trf("and %d more", more)).Style(smallText(1), muted, s.Padding(4, 8))
-			}
-		})
-	})
-	wbRule()
-	type shown struct {
-		loading bool
-		err     string
-		diff    *editor.DiffState
+// requestWorkbenchFileDiff reads the patch of one file of the open commit, and
+// the same patch with the whole file around it, so the viewer can expand the
+// lines between changes.
+func (a *app) requestWorkbenchFileDiff(w *workbenchState, commit repository.Commit, file repository.CommitFile) {
+	cv := w.cv
+	if cv == nil || (a.commitDiffHash == commit.Hash && a.commitDiffPath == file.Path && a.commitDiffOptions == a.diffOptions) {
+		return
 	}
-	ui.DynamicOn(live(func() shown { return shown{cv.diffLoading, cv.diffErr, cv.state} }), func(now shown) {
-		switch {
-		case now.loading:
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(10)).Children(func() {
-				ui.Spinner().Label(tr("Loading diff"))
-				ui.Text(tr("Loading diff…")).Style(muted)
-			})
-		case now.err != "":
-			ui.Text(now.err).Selectable().Style(s.TextColor(s.Palette.Danger), s.Padding(10))
-		case now.diff != nil:
-			a.keyboardDiffViewer(now.diff)
-		default:
-			ui.Text(tr("No textual diff")).Style(muted, s.Padding(10))
+	if a.cancelCommitDiff != nil {
+		a.cancelCommitDiff()
+	}
+	a.commitDiffGeneration++
+	generation := a.commitDiffGeneration
+	ctx, cancel := context.WithCancel(cv.ctx)
+	a.cancelCommitDiff = cancel
+	a.commitDiffHash, a.commitDiffPath, a.commitDiffOptions = commit.Hash, file.Path, a.diffOptions
+	a.commitDiffLoading, a.commitDiffError = true, ""
+	layout, wrap, options, whole, git := a.diffLayout(), a.diffWrap, a.diffOptions, a.diffWholeFile, w.git
+	go func() {
+		defer a.recoverBackground()
+		defer cancel()
+		diff, used, tooLarge, err := readWholeDiff(options, whole, func(o repository.DiffOptions) (repository.Diff, error) {
+			patch, err := git.ReadCommitPatchContext(ctx, cv.dir, commit.Hash, file.Path, o.ContextLines, o.IgnoreWhitespace)
+			return repository.Diff{Patch: patch}, err
+		})
+		var state *editor.DiffState
+		if err == nil {
+			state, err = buildDiffState(layout, wrap, repository.File{Path: file.Path}, diff, used)
 		}
-	})
-}
-
-func shortHash(hash string) string {
-	if len(hash) > 8 {
-		return hash[:8]
-	}
-	return hash
+		if ctx.Err() != nil {
+			return
+		}
+		a.update(func() {
+			if a.workbench != w || w.cv != cv || generation != a.commitDiffGeneration {
+				return
+			}
+			a.cancelCommitDiff = nil
+			a.commitDiffLoading = false
+			switch {
+			case errors.Is(err, workbench.ErrOutputTooLarge):
+				a.commitDiffError = tr("This file's diff is too large to show here. Open the commit in its tab.")
+			case err != nil:
+				a.commitDiffError = safeError(err)
+			default:
+				a.showWholeFileResult(state, used, tooLarge)
+				a.commitDiffPatch, a.commitDiffWhole = diff.Patch, diff.Whole
+				a.commitDiffState = state
+			}
+		})
+	}()
 }

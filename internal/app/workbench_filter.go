@@ -121,7 +121,7 @@ func (a *app) applyWorkbenchFilter(w *workbenchState) {
 // says how many filters are narrowing the rows.
 func (a *app) workbenchFilterButton(w *workbenchState) {
 	active := func() int { return w.mem.flt.count() }
-	button := wbControl("Filter", func() { a.openWorkbenchFilter(w) }).Style(s.Height(37), s.Padding(0, 12), s.BorderWidth(1),
+	button := wbControl("Filter", func() { a.openWorkbenchFilter(w) }).Style(s.Height(iconButtonHeight), s.Padding(0, 10), s.BorderWidth(1),
 		s.Dynamic(live(func() s.Attr {
 			if active() > 0 {
 				return s.Of(s.Background(s.Palette.Accent.Alpha(.14)), s.TextColor(s.Palette.Accent), s.BorderColor(s.Palette.Accent))
@@ -133,7 +133,7 @@ func (a *app) workbenchFilterButton(w *workbenchState) {
 		ui.Icon(filterIcon).Style(s.FontSize(15))
 		ui.Text(tr("Filter")).Style(smallText(1))
 		ui.Show(live(func() bool { return active() > 0 }), func() {
-			ui.Text(live(func() string { return strconv.Itoa(active()) })).Style(smallText(2), s.Radius(8), s.Padding(1, 6),
+			ui.Text(live(func() string { return strconv.Itoa(active()) })).Style(smallText(2), cornerRadius(8), s.Padding(1, 6),
 				s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 		})
 	})
@@ -185,11 +185,13 @@ func (a *app) workbenchFilterModal(w *workbenchState) {
 		})
 		ui.Divider()
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Box().Style(s.Grow(1))
-			iconButton("Clear filters", "Show everything again", closeIcon, nil, func() {
+			// Clearing empties the choices; Apply is what puts them to work.
+			dialogSecondaryButton(tr("Clear filters")).Tooltip(tr("Show everything again")).OnClick(handler(func() {
 				w.filterDraft = wbFilterDraft{}
-			})
-			primaryIconButton("Apply filters", "Apply the filters", filterIcon, func() bool { return false }, func() { a.applyWorkbenchFilter(w) })
+			}))
+			ui.Box().Style(s.Grow(1))
+			dialogSecondaryButton(tr("Cancel")).OnClick(handler(close))
+			navPrimaryButton(tr("Apply")).OnClick(handler(func() { a.applyWorkbenchFilter(w) }))
 		})
 	})
 }

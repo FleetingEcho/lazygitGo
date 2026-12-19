@@ -539,9 +539,14 @@ func TestWorkbenchShowsACommitsDiffInsideTheWorkbench(t *testing.T) {
 	if w.cv == nil {
 		t.Fatal("the commit did not open")
 	}
-	waitWorkbench(t, updated, tt, func() bool { return w.cv.state != nil || w.cv.diffErr != "" || w.cv.err != "" })
-	if w.cv.err != "" || w.cv.diffErr != "" || w.cv.state == nil || len(w.cv.files.List) == 0 {
-		t.Fatalf("commit view: %+v", w.cv)
+	waitWorkbench(t, updated, tt, func() bool {
+		return a.commitDiffState != nil || a.commitDiffError != "" || a.commitFilesError != ""
+	})
+	if a.commitFilesError != "" || a.commitDiffError != "" || a.commitDiffState == nil || len(a.commitFiles) == 0 {
+		t.Fatalf("commit view: files %v (%q), diff %q", a.commitFiles, a.commitFilesError, a.commitDiffError)
+	}
+	if a.commitFiles[0].LinesAdded != 1 {
+		t.Fatalf("the commit's lines were not counted: %+v", a.commitFiles[0])
 	}
 	tt.Frame()
 	// With the diff open each pane can be collapsed, to give the diff room.

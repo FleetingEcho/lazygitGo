@@ -293,6 +293,10 @@ var sectionIcons = []*ui.SVG{
 	terminalIcon,
 }
 
+// workbenchIcon is a table whose second and third rows are indented under the
+// first: the Workbench's list of repositories and what each holds.
+var workbenchIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2" width="13" height="12" rx="1.6"/><path d="M1.5 5.6h13"/><path d="M4 8.4h8"/><path d="M6 11h6"/><path d="M4.6 8.6v2.4h.9"/></svg>`))
+
 var workspaceOverviewIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><rect x="1.5" y="1.5" width="5" height="5" rx=".7"/><rect x="9.5" y="1.5" width="5" height="5" rx=".7"/><rect x="1.5" y="9.5" width="5" height="5" rx=".7"/><rect x="9.5" y="9.5" width="5" height="5" rx=".7"/></svg>`))
 
 // githubIcon and gitlabIcon are the hosting providers' marks, for the provider

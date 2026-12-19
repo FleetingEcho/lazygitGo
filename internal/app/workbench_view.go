@@ -18,19 +18,18 @@ func (a *app) workbenchView() {
 			return
 		}
 		page := func() {
-			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Background(s.Palette.Background)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 				a.workbenchHeader(w)
-				wbRule()
 				ui.Show(live(func() bool { return len(w.repos) == 0 }), func() { a.workbenchEmpty(w) }, func() {
-					a.workbenchToolbar(w)
-					wbRule()
 					size := ui.Current().Size()
-					// The list, with the pane's collapse button over its top right corner
+					// The list, with the pane's collapse button at the end of its toolbar
 					// when it sits beside the details.
 					list := func(corner func()) func() {
 						return func() {
 							ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-								ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+								islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))).Label(tr("Workbench list")).Children(func() {
+									a.workbenchToolbar(w, corner)
+									wbRule()
 									ui.Show(live(func() bool { return w.mem.flt.changes == "changed" && w.results.Unconfirmed > 0 }), func() {
 										ui.Text(live(func() string {
 											return trf("%d worktrees have no confirmed status yet: not read, out of date or failed.", w.results.Unconfirmed)
@@ -38,32 +37,36 @@ func (a *app) workbenchView() {
 									})
 									a.workbenchBody(w)
 								})
-								if corner != nil {
-									corner()
-								}
 							})
 						}
 					}
 					// The details sit beside the list on a wide window, behind a divider
 					// the user drags; the list's share is kept while the tab is closed.
-					// The collapse buttons show only while a commit's diff is open: they
-					// make room for it.
+					// Each pane has a collapse button: the table and the details can be shut
+					// to give the other the room, and a diff takes it from both.
 					diffOpen := live(func() bool { return w.cv != nil })
-					ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+					host := ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+					a.workbenchDetailsSlide(w, host.Size())
+					host.Children(func() {
 						beside := live(func() bool { return size.Get().Width >= 1080 && w.currentKey().kind != 0 })
 						ui.Show(beside, func() {
-							collapsiblePaneSplitPercent(&w.mem.listPercent, &w.mem.listCollapsed, "Show the list",
-								list(func() {
-									ui.Show(diffOpen, func() {
-										wbCornerButton("Collapse the list", "Collapse the list", func() { w.mem.listCollapsed = true })
-									})
-								}), func() {
-									ui.Show(diffOpen, func() {
-										ui.Show(live(func() bool { return w.mem.detailsCollapsed }), func() { a.workbenchDiffPane(w) }, func() {
-											paneSplitPercent(&w.mem.diffPercent, func() { a.workbenchDetails(w) }, func() { a.workbenchDiffPane(w) })
-										})
-									}, func() { a.workbenchDetails(w) })
+							// Shut, with no diff open, the details leave the table the whole width and
+							// a rail on the right for their button.
+							ui.Show(live(func() bool { return w.detailsSliding.Get() || w.mem.infoShut && w.cv == nil }), func() {
+								ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
+									ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(list(nil))
+									a.workbenchDetailsSlot(w)
 								})
+							}, func() {
+								a.collapsibleContentPaneSplitPercent(&w.mem.listPercent, &w.mem.listCollapsed, "Show the list",
+									list(func() { paneCollapseButton(&w.mem.listCollapsed, "Collapse the list") }), func() {
+										ui.Show(diffOpen, func() {
+											// Shut, the details leave a rail for their button, as the list does.
+											a.collapsibleContentPaneSplitPercent(&w.mem.diffPercent, &w.mem.detailsCollapsed, "Show the details",
+												func() { a.workbenchDetails(w) }, func() { a.workbenchCommitDetails(w) })
+										}, func() { a.workbenchDetails(w) })
+									})
+							})
 						}, list(nil))
 					})
 				})
@@ -111,6 +114,88 @@ func (a *app) workbenchStatusBar() {
 	})
 }
 
+// workbenchDetailsSlide makes what the slide of the details needs: the width
+// it eases through and whether it is under way. room is the host's size.
+func (a *app) workbenchDetailsSlide(w *workbenchState, room ui.Reader[ui.Size]) {
+	w.detailsRoom = room
+	w.detailsSliding = ui.NewSignal(false)
+	w.detailsAnim = ui.NewAnimated(0, ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut})
+	ui.Watch(func() bool { return w.detailsAnim.Settled() }, func(settled, _ bool) {
+		if settled && w.detailsSliding.Peek() {
+			w.detailsSliding.Set(false)
+		}
+	})
+}
+
+// toggleWorkbenchDetails shuts or opens the details beside the table. The
+// table and a box of the details' width are laid side by side for the slide,
+// and the split is made again once it is over.
+func (a *app) toggleWorkbenchDetails(w *workbenchState) {
+	shut := !w.mem.infoShut
+	open := (100 - w.mem.listPercent) / 100 * w.detailsRoom.Peek().Width
+	if paneCollapseDuration <= 0 || open <= paneRailWidth*2 {
+		w.mem.infoShut = shut
+		return
+	}
+	w.detailsOpenPx = open
+	from, to := open, paneRailWidth
+	if !shut {
+		from, to = to, from
+	}
+	w.mem.infoShut = shut
+	w.detailsSliding.Set(true)
+	w.detailsAnim.Jump(from)
+	w.detailsAnim.Animate(to, ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut})
+}
+
+// workbenchDetailsSlot is the room the details have beside the table while they
+// slide or are shut: the details while it is wide enough to read, else the rail.
+func (a *app) workbenchDetailsSlot(w *workbenchState) {
+	width := func() float32 {
+		if w.detailsSliding.Get() {
+			return max(w.detailsAnim.Get(), paneRailWidth)
+		}
+		return paneRailWidth
+	}
+	ui.Box().Style(s.NoShrink(true), s.Height(s.Fill), s.Overflow(s.Clip),
+		s.Dynamic(func() s.Attr { return s.Width(width()) })).Children(func() {
+		ui.Show(liveBool(func() bool {
+			return w.detailsSliding.Get() && width() > paneRailWidth+(w.detailsOpenPx-paneRailWidth)*.45
+		}), func() {
+			ui.Box().Style(s.Height(s.Fill), s.Dynamic(func() s.Attr { return s.Width(w.detailsOpenPx) })).Children(func() {
+				a.workbenchDetails(w)
+			})
+		}, func() { a.workbenchDetailsRail(w) })
+	})
+}
+
+// workbenchDetailsRail is what is left of the details when they are shut: a
+// slim rail on the right with the button that opens them again.
+func (a *app) workbenchDetailsRail(w *workbenchState) {
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Padding(wbToolbarTop-1, 0, 4, 0), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			themed(func(t *ui.Theme) s.Attr {
+				return s.Of(s.Background(collapsedRailBackground(t)), s.Radius(chromeRadius(t.Radius+4)))
+			})).Children(func() {
+			button := paneToggle(navButtonBase()).Label(tr("Show the details")).Tooltip(tr("Show the details"))
+			button.OnClick(handler(func() { a.toggleWorkbenchDetails(w) }))
+			button.Children(func() { ui.Icon(paneCollapsedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text)) })
+		})
+	})
+}
+
+// wbRowGap is the open space between two rows of the table. It is padding
+// inside each row, not a gap of the list, so a guide can run through it.
+const wbRowGap float32 = 3
+
+// wbChildIndent is how far a worktree or branch sits in from its repository:
+// past the heading's chevron, and a little under its icon.
+const wbChildIndent float32 = 62
+
+// wbGuideX is where the guide under a repository runs: the middle of its icon,
+// counted from the row's left edge.
+const wbGuideX float32 = 57
+
 // wbDetailsMinWidth is the least width the dragged divider leaves the details.
 const wbDetailsMinWidth float32 = 260
 
@@ -118,76 +203,77 @@ func wbRule() {
 	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(s.Palette.Border.Alpha(.55)))
 }
 
+// wbBranchInk is the colour of a branch's icon.
+var wbBranchInk = s.Hex("#a78bfa")
+
 func wbIcon(icon *ui.SVG, ink s.Color, size float32) {
-	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(8), s.Background(ink.Alpha(.12))).Children(func() {
+	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(8), s.Background(ink.Alpha(.12))).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(size/2+1), s.TextColor(ink))
 	})
 }
 
 func wbControl(label string, run func()) ui.Element {
-	return navButtonBase().Label(tr(label)).Tooltip(tr(label)).OnClick(handler(run)).Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Padding(7, 10), s.Radius(6), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover)), s.Focused(s.BorderColor(s.Palette.Accent)))
+	return navButtonBase().Label(tr(label)).Tooltip(tr(label)).OnClick(handler(run)).Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Padding(3, 8), cornerRadius(6), classicFrame(), classicBevel(true), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover)), s.Focused(s.BorderColor(s.Palette.Accent)))
 }
 
 func (a *app) workbenchHeader(w *workbenchState) {
 	size := ui.Current().Size()
-	ui.Row().Label(tr("Workbench header")).Style(s.Padding(14, 20), s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
-		wbIcon(worktreesIcon, s.Palette.Accent, 32)
-		ui.Text(tr("Workbench")).Style(s.FontSize(19), s.FontWeight(s.Bold), s.SingleLine(true))
+	islandCard(ui.Row().Style(s.Padding(3, 10), s.Align(s.Center), s.Gap(8), s.NoShrink(true))).Label(tr("Workbench header")).Children(func() {
+		wbIcon(workbenchIcon, s.Palette.Accent, 22)
+		ui.Text(tr("Workbench")).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true))
 		ui.Box().Style(s.Grow(1))
+		// The same framed, square-cornered buttons as every other page's bar: a
+		// label while the window is wide, the icon alone when it is not.
 		ui.DynamicOn(live(func() bool { return size.Get().Width >= 800 }), func(wide bool) {
-			button := wbControl("Add recent repositories", a.importWorkbenchRecents)
-			button.Children(func() {
-				ui.Icon(historyIcon).Style(s.FontSize(15))
+			action := func(label, tooltip string, icon *ui.SVG, primary bool, disabled func() bool, run func()) {
 				if wide {
-					ui.Text(tr("Add recent repositories")).Style(smallText(1))
+					iconTextButtonState(label, tooltip, icon, primary, disabled, run)
+				} else {
+					iconButton(label, tooltip, icon, disabled, run)
 				}
-			})
-			wbControl("Scan folder", func() { w.scan = &workbenchScan{} }).Children(func() {
-				ui.Icon(searchIcon).Style(s.FontSize(15))
-				if wide {
-					ui.Text(tr("Scan folder")).Style(smallText(1))
-				}
-			})
-			wbControl("Add folder", a.addWorkbenchFolder).Disabled(live(func() bool { return w.adding })).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText), s.Hover(s.Background(s.Palette.Accent.Alpha(.85)))).Children(func() {
-				ui.Icon(initRepoIcon).Style(s.FontSize(15))
-				if wide {
-					ui.Text(tr("Add folder")).Style(s.FontWeight(s.Semibold), smallText(1))
-				}
-			})
+			}
+			action("Add recent repositories", "Add the repositories you opened recently", historyIcon, false, nil, a.importWorkbenchRecents)
+			action("Scan folder", "Find Git repositories in this folder and its subfolders.", searchIcon, false, nil, func() { w.scan = &workbenchScan{} })
+			action("Add folder", "Add a repository folder to Workbench", initRepoIcon, true, func() bool { return w.adding }, a.addWorkbenchFolder)
 		})
 		toolbarSeparator()
-		wbControl("Refresh Workbench", func() { a.refreshWorkbench(true) }).Disabled(live(func() bool { return len(w.repos) == 0 })).Children(func() { ui.Icon(refreshIcon).Style(s.FontSize(16)) })
-		ui.Show(live(func() bool { return a.headerActionVisible("theme") }), func() {
-			a.themeMenuButton(navButtonBase().Style(s.Padding(7), s.Radius(6), s.Hover(s.Background(s.Palette.SurfaceHover))))
-		})
+		iconButton("Refresh Workbench", "Read the repositories again (does not fetch)", refreshIcon,
+			func() bool { return len(w.repos) == 0 }, func() { a.refreshWorkbench(true) })
+		ui.Show(live(func() bool { return a.headerActionVisible("theme") }), a.themeButton)
 		ui.Show(live(func() bool { return a.headerActionVisible("settings") }), func() {
-			wbControl("Settings", a.openSettings).Children(func() { ui.Icon(settingsIcon).Style(s.FontSize(16)) })
+			iconButton("Settings", "Settings (Ctrl+,)", settingsIcon, nil, a.openSettings)
 		})
 	})
 }
 
 func (a *app) workbenchEmpty(w *workbenchState) {
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Justify(s.Center), s.Align(s.Center), s.Gap(10), s.Padding(24))).Children(func() {
 		ui.Box().Style(s.Width(56), s.Height(56), cornerRadius(16), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Palette.Accent.Alpha(0.12))).Children(func() {
-			ui.Icon(worktreesIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
+			ui.Icon(workbenchIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
 		})
 		ui.Text(tr("Find any worktree or branch from one place")).Style(s.FontSize(18), s.FontWeight(s.Bold))
 		ui.Text(tr("Add the repositories you work in. Workbench reads them in the background and never fetches.")).
 			Style(s.TextColor(s.Palette.TextMuted))
 		ui.Row().Style(s.Gap(8)).Children(func() {
-			iconTextButtonState("Add folder", "Add a repository folder to Workbench", initRepoIcon, true,
-				func() bool { return w.adding }, a.addWorkbenchFolder)
+			iconTextButtonState("Scan folder", "Find Git repositories in a folder and its subfolders", searchIcon, true,
+				func() bool { return w.scan != nil }, func() { w.scan = &workbenchScan{} })
 			iconTextButton("Add recent repositories", "Add the repositories you opened recently", historyIcon, false,
 				a.importWorkbenchRecents)
 		})
 	})
 }
 
-func (a *app) workbenchToolbar(w *workbenchState) {
-	ui.Column().Style(s.Padding(12, 20, 0), s.Gap(10), s.NoShrink(true)).Children(func() {
+// wbToolbarTop is the space above the search and filter row; the rail of a shut
+// pane keeps its button level with that row.
+const wbToolbarTop float32 = 12
+
+// workbenchToolbar is the search, the filter and, at its end, what the page
+// adds for the pane (its collapse button).
+func (a *app) workbenchToolbar(w *workbenchState, trailing func()) {
+	ui.Column().Style(s.Padding(wbToolbarTop, 20), s.Gap(10), s.NoShrink(true)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(9), s.Padding(0, 12), s.Radius(7), s.Height(37),
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(9), s.Padding(0, 10), cornerRadius(7), s.Height(iconButtonHeight),
 				s.Background(s.Palette.Text.Alpha(.035)), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.7)), s.Hover(s.BorderColor(s.Palette.Accent))).Children(func() {
 				ui.Icon(searchIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
 				input := ui.TextInputBase(bind(&w.mem.query)).Placeholder(tr("Search repository, branch, folder or ticket number")).OnChange(handler(w.search)).OnSubmit(handler(func() {
@@ -203,12 +289,14 @@ func (a *app) workbenchToolbar(w *workbenchState) {
 						}
 					}
 				}))
-				recordedField(input.Element).Label(tr("Search Workbench")).Style(s.Height(32), s.MinWidth(0), s.Grow(1)).AutoFocus()
+				recordedField(input.Element).Label(tr("Search Workbench")).Style(s.Height(iconButtonHeight-2), s.MinWidth(0), s.Grow(1)).AutoFocus()
 				ui.Show(live(w.filtering), func() {
 					bareIconButton("Clear search", "Clear search", closeIcon, func() { w.mem.query = ""; w.search() })
 				})
 			})
 			a.workbenchFilterButton(w)
+			batchModeButton("Select multiple repositories", "Show or hide repository checkboxes",
+				func() bool { return w.multi }, func() bool { return false }, func() { a.setWorkbenchMulti(w, !w.multi) })
 			ui.Show(live(func() bool { return w.mem.repoScope != "" }), func() {
 				wbControl("Show every repository", func() { w.mem.repoScope = ""; w.search() }).Style(s.Background(s.Palette.Accent.Alpha(.12))).Children(func() {
 					ui.Text(live(func() string {
@@ -220,7 +308,104 @@ func (a *app) workbenchToolbar(w *workbenchState) {
 					ui.Icon(closeIcon).Style(s.FontSize(12))
 				})
 			})
+			if trailing != nil {
+				trailing()
+			}
 		})
+		a.workbenchPickBar(w)
+	})
+}
+
+// setWorkbenchMulti turns the checkboxes on or off; off forgets every check.
+func (a *app) setWorkbenchMulti(w *workbenchState, on bool) {
+	w.multi = on
+	if !on {
+		w.picked = nil
+	}
+	redraw()
+}
+
+// pick checks or unchecks one repository.
+func (w *workbenchState) pick(repo string) {
+	if w.picked == nil {
+		w.picked = map[string]bool{}
+	}
+	if w.picked[repo] {
+		delete(w.picked, repo)
+	} else {
+		w.picked[repo] = true
+	}
+	redraw()
+}
+
+// pickedRepos are the checked repositories that are listed now, in list order:
+// one a search or filter hides is never acted on.
+func (w *workbenchState) pickedRepos() []*workbench.Repo {
+	var out []*workbench.Repo
+	if !w.multi {
+		return nil
+	}
+	for _, item := range w.nodes() {
+		if item.key.kind == wbRepo && w.picked[item.key.repo] {
+			if r, ok := w.repoAt(item.key.repo); ok {
+				out = append(out, r)
+			}
+		}
+	}
+	return out
+}
+
+// workbenchPickBar is the row under the search while repositories are being
+// checked: how many, check all, and what to do with them.
+func (a *app) workbenchPickBar(w *workbenchState) {
+	ui.Show(live(func() bool { return w.multi }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(live(func() string { return trf("%d selected", len(w.pickedRepos())) })).Style(s.SingleLine(true), s.Grow(1))
+			dialogSecondaryButton(tr("Select all")).OnClick(handler(func() {
+				if w.picked == nil {
+					w.picked = map[string]bool{}
+				}
+				for _, item := range w.nodes() {
+					if item.key.kind == wbRepo {
+						w.picked[item.key.repo] = true
+					}
+				}
+				redraw()
+			}))
+			dialogSecondaryButton(tr("Clear selection")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 })).
+				OnClick(handler(func() { w.picked = nil; redraw() }))
+			dialogSecondaryButton(tr("Remove from Workbench")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 || a.confirm != nil })).
+				OnClick(handler(func() { a.confirmRemoveWorkbenchRepos(w) }))
+		})
+	})
+}
+
+// confirmRemoveWorkbenchRepos asks, then forgets every checked repository; their
+// files stay.
+func (a *app) confirmRemoveWorkbenchRepos(w *workbenchState) {
+	repos := w.pickedRepos()
+	if len(repos) == 0 {
+		return
+	}
+	paths := make([]string, len(repos))
+	for i, r := range repos {
+		paths[i] = r.Path
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Remove repositories",
+		message:      trf("Remove %d repositories from Workbench?", len(paths)),
+		detail:       "The repositories and their files will remain on disk.",
+		confirmLabel: "Remove",
+		destructive:  true,
+		run: func() {
+			if a.workbench != w {
+				return
+			}
+			for _, path := range paths {
+				a.removeWorkbenchRepo(w, path)
+			}
+			a.setWorkbenchMulti(w, false)
+		},
 	})
 }
 
@@ -235,6 +420,7 @@ func (a *app) workbenchBody(w *workbenchState) {
 			ui.Show(live(w.filtering), func() { listSearchEmpty("Nothing matches this search") }, func() { listSearchEmpty("Nothing to show with these filters") })
 		})
 	}, func() {
+		a.workbenchTableHeader(w)
 		a.workbenchTree(w)
 	})
 }
@@ -334,10 +520,9 @@ func (a *app) workbenchInfo(w *workbenchState, key workbenchKey) wbInfo {
 			return wbInfo{}
 		}
 		d.title = wt.Name()
-		d.detail = wt.Path
-		if flags := workbenchFlags(wt); flags != "" {
-			d.detail = wt.Path + flags
-		}
+		// The folder's path is long and the details pane has it; the row keeps
+		// only what is wrong with it (locked, missing).
+		d.detail = strings.TrimPrefix(workbenchFlags(wt), "  ·  ")
 	default:
 		d.title, d.detail = d.repo, workbenchShortPath(d.path)
 		if d.qualifier != "" {
@@ -369,186 +554,156 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 	services := currentServices()
 	size := ui.Current().Size()
 	selected := live(func() bool { return w.currentKey() == key })
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.MinWidth(0), s.Radius(7),
-		s.Dynamic(func() s.Attr {
-			if selected() {
-				return s.Background(s.Palette.Accent.Alpha(.13))
-			}
-			return s.Of()
-		})).Children(func() {
-		ui.Box().Style(s.Width(3), s.Radius(2), s.Height(26), s.Dynamic(func() s.Attr {
-			if selected() {
-				return s.Background(s.Palette.Accent)
-			}
-			return s.Of()
-		}))
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.MinHeight(rowHeight(key)), themed(func(t *ui.Theme) s.Attr {
-			indent := float32(10)
-			if w.mem.view == 0 {
-				indent += float32(key.depth() * 23)
-			}
-			return s.Padding(2, 14+scrollbarGutter(t), 2, indent)
-		})).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.MinWidth(0), s.Padding(wbRowGap/2, 0)).Children(func() {
+		if w.mem.view == 0 {
+			// A guide runs down from the repository's icon, with a tick into each
+			// row it holds, so what belongs to a repository reads at a glance.
+			guide := themed(func(t *ui.Theme) s.Attr { return s.Background(t.Border.Mix(t.Text, .25)) })
 			if key.isGroup() {
-				// The list handles selection and keyboard activation. The entire
-				// heading, including its chevron, has one click target.
-				row.Element().OnClick(handler(func() { w.toggle(key) }))
-				ui.Box().Style(s.Padding(4)).Label(tr("Open or close")).Children(func() {
-					ui.Icon(live(func() *ui.SVG {
-						if w.expanded(key) {
-							return chevronDownIcon
+				// Under an open repository the guide starts at its icon.
+				ui.Show(live(func() bool {
+					items := w.nodes()
+					for i := range items {
+						if items[i].key == key {
+							return w.expanded(key) && i+1 < len(items) && !items[i+1].key.isGroup()
 						}
-						return chevronRightIcon
-					})).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+					}
+					return false
+				}), func() {
+					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Bottom(0), s.Height(14+wbRowGap/2), s.Width(1), guide)
 				})
+			} else {
+				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Bottom(0), s.Width(1), guide)
+				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(s.Percent(50)),
+					s.Width(3+10+wbChildIndent-wbGuideX-2), s.Height(1), guide)
 			}
-			ui.DynamicOn(live(func() wbInfo { return a.workbenchInfo(w, key) }), func(d wbInfo) {
-				icon, ink := folderIcon, s.Palette.Accent
-				if key.kind == wbBranch {
-					icon = branchIcon
-				} else if key.kind == wbWorktree {
-					icon = worktreesIcon
+		}
+		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.MinWidth(0), cornerRadius(7),
+			s.Dynamic(func() s.Attr {
+				if selected() {
+					return s.Background(s.Palette.Accent.Alpha(.13))
 				}
-				if d.problem != "" {
-					icon, ink = warningIcon, s.Palette.Warning
+				return s.Of()
+			})).Children(func() {
+			ui.Box().Style(s.Width(3), cornerRadius(2), s.Height(26), s.Dynamic(func() s.Attr {
+				if selected() {
+					return s.Background(s.Palette.Accent)
 				}
-				// A child's icon is smaller than its parent's.
-				iconSize := float32(20)
-				if key.kind == wbRepo {
-					iconSize = 26
+				return s.Of()
+			}))
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.MinHeight(rowHeight(key)), themed(func(t *ui.Theme) s.Attr {
+				indent := float32(10)
+				if w.mem.view == 0 {
+					indent += float32(key.depth()) * wbChildIndent
 				}
-				wbIcon(icon, ink, iconSize)
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(0)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
-						ui.Text(d.title).Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold)).TooltipTruncated()
-						if key.kind == wbBranch && d.hasTree && d.wt.Main {
-							// The branch the repository's own folder has checked out.
-							ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true), s.Background(s.Palette.Success)).
-								Tooltip(tr("Current branch"))
+				return s.Padding(2, 14+scrollbarGutter(t), 2, indent)
+			})).Children(func() {
+				if key.isGroup() {
+					// The list handles selection and keyboard activation. The entire
+					// heading, including its chevron, has one click target.
+					tintChecked(row, func() bool { return w.multi && w.picked[key.repo] })
+					row.Element().OnClick(handler(func() {
+						if w.multi {
+							w.pick(key.repo)
+							return
 						}
-						if key.kind == wbRepo && d.nick != "" {
-							ui.Text(d.nick).Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.Padding(1, 7), s.Radius(8),
-								s.Background(s.Palette.Accent.Alpha(.14)), s.TextColor(s.Palette.Accent)).Tooltip(tr("Nickname"))
-						}
-						if key.kind == wbRepo && d.problem == "" {
-							ui.Text(d.detail).Style(s.SingleLine(true), s.MinWidth(0), smallText(1), themed(func(t *ui.Theme) s.Attr {
+						w.toggle(key)
+					}))
+					// Checking repositories takes the chevron's place, so nothing moves.
+					ui.Show(live(func() bool { return w.multi }), func() {
+						ui.Box().Style(s.Width(21), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							checked := bindFunc(func() bool { return w.picked[key.repo] }, func(on bool) {
+								if w.picked[key.repo] != on {
+									w.pick(key.repo)
+								}
+							})
+							recordedInput(ui.Checkbox(checked, "")).Label(tr("Select repository"))
+						})
+					}, func() {
+						ui.Box().Style(s.Padding(4)).Label(tr("Open or close")).Children(func() {
+							ui.Icon(live(func() *ui.SVG {
+								if w.expanded(key) {
+									return chevronDownIcon
+								}
+								return chevronRightIcon
+							})).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+						})
+					})
+				}
+				ui.DynamicOn(live(func() wbInfo { return a.workbenchInfo(w, key) }), func(d wbInfo) {
+					icon, ink := folderIcon, s.Palette.Accent
+					// Each kind has its own colour, so the three read apart at a glance:
+					// repositories blue, worktrees green, branches violet.
+					if key.kind == wbBranch {
+						icon, ink = branchIcon, wbBranchInk
+					} else if key.kind == wbWorktree {
+						icon, ink = worktreesIcon, s.Palette.Success
+					}
+					if d.problem != "" {
+						icon, ink = warningIcon, s.Palette.Warning
+					}
+					// A child's icon is smaller than its parent's.
+					iconSize := float32(20)
+					if key.kind == wbRepo {
+						iconSize = 26
+					}
+					wbIcon(icon, ink, iconSize)
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(0)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
+							ui.Text(d.title).Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold)).TooltipTruncated()
+							if key.kind == wbBranch && d.hasTree && d.wt.Main {
+								// The branch the repository's own folder has checked out.
+								ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.NoShrink(true), s.Background(s.Palette.Success)).
+									Tooltip(tr("Current branch"))
+							}
+							if key.kind == wbRepo && d.nick != "" {
+								ui.Text(d.nick).Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.Padding(1, 7), cornerRadius(8),
+									s.Background(s.Palette.Accent.Alpha(.14)), s.TextColor(s.Palette.Accent)).Tooltip(tr("Nickname"))
+							}
+							if key.kind == wbWorktree {
+								ui.Show(func() bool { return !w.colShown("type", size.Get().Width) }, func() {
+									ui.Text(workbenchCheckoutLabel(d.wt)).Style(s.SingleLine(true), smallText(2), s.Padding(1, 6), cornerRadius(4), s.Background(s.Palette.Success.Alpha(.12)), s.TextColor(s.Palette.Success)).TooltipTruncated()
+								})
+							}
+							if d.opened {
+								ui.Text(tr("Open")).Style(smallText(2), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+							}
+						})
+						// A branch or a worktree is one line: what it shows beyond its name has
+						// columns of its own on the right. A list that mixes repositories names
+						// them, and a worktree says what is wrong with it.
+						ui.Show(func() bool {
+							return d.detail != "" || key.kind == wbWorktree && d.branch != "" && !w.colShown("branch", size.Get().Width)
+						}, func() {
+							ui.Text(func() string {
+								if !w.colShown("branch", size.Get().Width) && key.kind != wbBranch && d.branch != "" {
+									if d.detail == "" {
+										return d.branch
+									}
+									return d.branch + " · " + d.detail
+								}
+								return d.detail
+							}).Style(s.SingleLine(true), smallText(1), themed(func(t *ui.Theme) s.Attr {
 								if t.Dark {
 									return s.TextColor(s.Hex("#989898"))
 								}
 								return s.TextColor(s.Hex("#696969"))
-							})).Tooltip(d.path)
-						}
-						if key.kind == wbWorktree {
-							ui.Text(workbenchCheckoutLabel(d.wt)).Style(s.SingleLine(true), smallText(2), s.Padding(1, 6), s.Radius(4), s.Background(s.Palette.Accent.Alpha(.1)), s.TextColor(s.Palette.Accent)).TooltipTruncated()
-						}
-						if d.opened {
-							ui.Text(tr("Open")).Style(smallText(2), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-						}
+							})).TooltipTruncated()
+						})
 					})
-					if key.kind == wbRepo && d.problem == "" {
+					if d.problem != "" {
+						ui.Text(d.problem).Style(s.SingleLine(true), s.MaxWidth(s.Percent(40)), smallText(1),
+							s.Padding(3, 9), cornerRadius(6), s.Background(s.Palette.Danger.Alpha(.11)),
+							themed(func(t *ui.Theme) s.Attr { return s.TextColor(t.Danger.Mix(t.Text, .23)) })).TooltipTruncated()
+						if key.kind == wbRepo {
+							path, name := d.path, d.repo
+							bareIconButton("Remove from Workbench", "Remove this repository from Workbench", closeIcon,
+								func() { a.confirmRemoveWorkbenchRepo(w, path, name) })
+						}
 						return
 					}
-					if key.kind == wbBranch {
-						// A branch is one line: what it shows beyond its name has columns of
-						// its own on the right. Only a list that mixes repositories names them.
-						if d.detail == "" {
-							return
-						}
-					}
-					ui.Text(func() string {
-						if size.Get().Width < 790 && key.kind != wbBranch && d.branch != "" {
-							return d.branch + " · " + d.detail
-						}
-						return d.detail
-					}).Style(s.SingleLine(true), smallText(1), themed(func(t *ui.Theme) s.Attr {
-						if t.Dark {
-							return s.TextColor(s.Hex("#989898"))
-						}
-						return s.TextColor(s.Hex("#696969"))
-					})).TooltipTruncated()
+					a.workbenchCells(w, key, d, func() float32 { return size.Get().Width })
 				})
-				if d.problem != "" {
-					ui.Text(d.problem).Style(s.SingleLine(true), s.MaxWidth(s.Percent(40)), smallText(1),
-						s.Padding(3, 9), s.Radius(6), s.Background(s.Palette.Danger.Alpha(.11)),
-						themed(func(t *ui.Theme) s.Attr { return s.TextColor(t.Danger.Mix(t.Text, .23)) })).TooltipTruncated()
-					if key.kind == wbRepo {
-						path, name := d.path, d.repo
-						bareIconButton("Remove from Workbench", "Remove this repository from Workbench", closeIcon,
-							func() { a.confirmRemoveWorkbenchRepo(w, path, name) })
-					}
-					return
-				}
-				ui.Show(func() bool { return size.Get().Width >= 790 }, func() {
-					// A branch row has its own columns, so its name gets the room; the
-
-					width := s.Percent(31)
-					if key.kind == wbBranch {
-						width = s.Px(170)
-					}
-					ui.Row().Style(s.Width(width), s.MinWidth(0), s.Align(s.Center), s.Gap(7)).Children(func() {
-						if key.kind == wbBranch {
-							value := tr("No worktree")
-							if d.hasTree {
-								value = d.wt.Name()
-								if d.wt.Main {
-									value = workbenchCheckoutLabel(d.wt)
-								}
-							}
-							ui.Icon(worktreesIcon).Style(s.FontSize(14), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
-							ui.Text(value).Style(s.SingleLine(true), smallText(1), s.MinWidth(0)).TooltipTruncated()
-							return
-						}
-						if d.branch == "" {
-							return
-						}
-						ui.Icon(branchIcon).Style(s.FontSize(14), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
-						ui.Text(d.branch).Style(s.SingleLine(true), smallText(1), s.MinWidth(0)).TooltipTruncated()
-					})
-				})
-				if key.kind == wbRepo {
-					// Only a folder with something to say gets a chip; a clean one stays quiet.
-					if d.hasTree && d.status != tr("Clean") {
-						wbStatus(d)
-					}
-					for _, c := range []struct {
-						icon  *ui.SVG
-						count int
-						label string
-					}{{worktreesIcon, d.trees, "Linked worktrees"}, {branchesIcon, d.branches, "Branches"}} {
-						ui.Row().Style(s.Width(56), s.Gap(7), s.Align(s.Center)).Tooltip(tr(c.label)).Children(func() {
-							ui.Icon(c.icon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
-							ui.Text(strconv.Itoa(c.count)).Style(smallText(1))
-						})
-					}
-				} else if key.kind == wbBranch {
-					ui.Show(func() bool { return size.Get().Width >= 790 }, func() {
-						// The upstream: a badge, then what is left to push and pull.
-						ink := s.Palette.TextMuted
-						if d.remoteGone {
-							ink = s.Palette.Danger
-						} else if d.hasUpstream {
-							ink = s.Palette.Accent
-						}
-						ui.Row().Style(s.Width(150), s.Align(s.Center), s.Gap(6)).Children(func() {
-							ui.Text(d.remote).Style(s.SingleLine(true), s.MinWidth(0), smallText(2), s.Padding(1, 6), s.Radius(4),
-								s.Background(ink.Alpha(.1)), s.TextColor(ink)).Tooltip(d.upstream)
-						})
-						ui.Row().Style(s.Width(84), s.Align(s.Center)).Children(func() {
-							if d.hasUpstream {
-								wbDivergence(d.ahead, d.behind, trf("%d to push, %d to pull from %s", d.ahead, d.behind, d.upstream))
-							}
-						})
-						// Against the default branch.
-						ui.Row().Style(s.Width(96), s.Align(s.Center)).Children(func() {
-							if d.baseKnown {
-								wbDivergence(d.baseAhead, d.baseBehind, trf("%d commits ahead of %s, %d behind", d.baseAhead, d.base, d.baseBehind))
-							}
-						})
-					})
-					ui.Text(relTime(d.commit)).Style(s.Width(94), s.TextAlign(s.End), smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-				} else {
-					ui.Row().Style(s.Width(108), s.Justify(s.End)).Children(func() { wbStatus(d) })
-				}
 			})
 		})
 	})
@@ -570,7 +725,7 @@ func rowHeight(key workbenchKey) float32 {
 	}
 	// Group headings, worktrees and branches are all the same height, so the
 	// list never changes height from one row to the next.
-	return 42
+	return 38
 }
 
 // linkedWorktrees counts the worktrees added to a repository, not its own folder.
@@ -622,15 +777,12 @@ func wbStatus(d wbInfo) {
 			ink = s.Palette.Danger
 		}
 	}
-	ui.Text(label).Style(s.SingleLine(true), s.MaxWidth(128), s.TextColor(ink), s.Background(ink.Alpha(.11)), s.Padding(3, 8), s.Radius(6), smallText(1)).TooltipTruncated()
+	ui.Text(label).Style(s.SingleLine(true), s.MaxWidth(128), s.TextColor(ink), s.Background(ink.Alpha(.11)), s.Padding(3, 8), cornerRadius(6), smallText(1)).TooltipTruncated()
 }
 
 func (a *app) workbenchDetails(w *workbenchState) {
 	services := currentServices()
-	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(s.Palette.Text.Alpha(.022))).Children(func() {
-		ui.Show(live(func() bool { return w.cv != nil }), func() {
-			wbCornerButton("Collapse the details", "Collapse the details", func() { w.mem.detailsCollapsed = true })
-		})
+	islandCard(ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))).Label(tr("Workbench details")).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 			top := func() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
@@ -660,7 +812,7 @@ func (a *app) workbenchDetailsBody(w *workbenchState, services uiServices) {
 		column := ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(8))
 		column.Draw(func(_ *ui.Painter, r ui.Rect) { a.fitDetailsTop(w, r.H) })
 		column.Children(func() {
-			card := ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(5), s.Radius(8), s.BorderWidth(1),
+			card := ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(5), cornerRadius(8), s.BorderWidth(1),
 				s.BorderColor(s.Palette.Border.Alpha(.6)), s.Background(s.Palette.Text.Alpha(.035)))
 			card.Children(func() {
 				label, icon := "Repository", folderIcon
@@ -670,10 +822,18 @@ func (a *app) workbenchDetailsBody(w *workbenchState, services uiServices) {
 				case wbWorktree:
 					label, icon = "Worktree", worktreesIcon
 				}
-				ui.Row().Style(s.Align(s.Center), s.Gap(7), s.MinWidth(0), s.Padding(0, 30, 0, 0)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(7), s.MinWidth(0)).Children(func() {
 					ui.Icon(icon).Style(s.FontSize(14), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 					ui.Text(d.title).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0), s.Grow(1)).TooltipTruncated()
 					ui.Text(tr(label)).Style(smallText(2), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+					// While a diff is open the details can shut to make room for it.
+					ui.Show(live(func() bool { return w.cv != nil }), func() {
+						paneCollapseButton(&w.mem.detailsCollapsed, "Collapse the details")
+					}, func() {
+						button := paneToggle(navButtonBase()).Label(tr("Collapse the details")).Tooltip(tr("Collapse the details"))
+						button.OnClick(handler(func() { a.toggleWorkbenchDetails(w) }))
+						button.Children(func() { ui.Icon(paneExpandedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text)) })
+					})
 				})
 				// One line each: a short label, then the value, cut at the end with the
 				// whole of it in the tooltip.
@@ -982,10 +1142,4 @@ func (a *app) fitDetailsTop(w *workbenchState, content float32) {
 			w.topHeight, w.autoTop = want, want
 		}
 	})
-}
-
-// wbCornerButton is a pane's collapse button, over the pane's top right corner.
-func wbCornerButton(label, tooltip string, run func()) {
-	button := bareIconButton(label, tooltip, paneCollapsedIcon, run)
-	button.Style(s.Position(s.Absolute), s.Top(4), s.Right(10), s.Background(s.Palette.Background.Alpha(.85)))
 }

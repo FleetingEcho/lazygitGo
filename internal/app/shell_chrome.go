@@ -322,7 +322,7 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 			icon = overviewIcon
 		}
 		if face.workbench {
-			icon = worktreesIcon
+			icon = workbenchIcon
 		}
 		ui.Icon(icon).Style(st.FontSize(11), foreground)
 		return
@@ -334,7 +334,7 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 		ui.Icon(overviewIcon).Style(st.FontSize(12), linked)
 	}
 	if face.workbench && !face.narrow {
-		ui.Icon(worktreesIcon).Style(st.FontSize(12), linked)
+		ui.Icon(workbenchIcon).Style(st.FontSize(12), linked)
 	}
 	if face.close && face.narrow {
 		// The close control takes the room the title would have, so a crowded
