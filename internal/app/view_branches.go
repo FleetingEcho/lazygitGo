@@ -611,6 +611,9 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 		m.Item(tr("Compare with current branch")).Disabled(branch.Head).OnClick(handler(func() {
 			a.compareBranchWithCurrent(branch.Name)
 		}))
+		m.Item(tr("Check merge conflicts against")).Disabled(branch.DetachedHead).OnClick(handler(func() {
+			a.openBranchMergeCheck(branch.Name)
+		}))
 		if _, ok := a.branchToolsSession(); ok && !branch.DetachedHead {
 			m.Item(tr("Edit note…")).Disabled(a.actionBusy).OnClick(handler(func() { a.openBranchNote(branch.Name) }))
 		}

@@ -74,12 +74,15 @@ func (a *app) sshProfileForm() {
 	draft := &a.ssh.profileDraft
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(14), s.NoShrink(true), s.Background(s.Palette.Surface.Alpha(0.55)),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
-		ui.Text(live(func() string {
-			if draft.ID != "" {
-				return tr("Edit SSH profile")
-			}
-			return tr("Add SSH profile")
-		})).Style(s.FontWeight(s.Bold), s.FontSize(16))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(live(func() string {
+				if draft.ID != "" {
+					return tr("Edit SSH profile")
+				}
+				return tr("Add SSH profile")
+			})).Style(s.FontWeight(s.Bold), s.FontSize(16), s.Grow(1), s.MinWidth(0))
+			iconButton("Close SSH profile form", "Escape", closeIcon, nil, a.closeSSHProfileForm)
+		})
 		field := func(row, hint, label, placeholder string, value *string) (input *ui.TextInputElement) {
 			settingRow(row, hint, func() {
 				input = ui.TextInput(bind(value)).Placeholder(placeholder)

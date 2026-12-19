@@ -420,21 +420,32 @@ func (s *shell) activityViewChips(contributorsView func() bool) {
 			if currentLanguage != defaultLanguage {
 				nameLabel = tr("Contributor name")
 			}
-			// One dropdown, not a chip for each order.
+			// One small menu, not a chip for each order, in the period button's style.
 			sorts := []int{contributorSortCommits, contributorSortRecent, contributorSortName}
 			names := []string{tr("Most commits"), tr("Most recent"), nameLabel}
-			choice := bindFunc(func() string {
+			current := func() int {
 				if i := slices.Index(sorts, s.activity.contributors.sortBy); i >= 0 {
-					return names[i]
+					return i
 				}
-				return names[0]
-			}, func(name string) {
-				if i := slices.Index(names, name); i >= 0 {
-					s.activity.contributors.sortBy = sorts[i]
-					s.activity.contributors.limit = 0
+				return 0
+			}
+			button := navButtonBase().Label(tr("Sort contributors")).
+				Tooltip(live(func() string { return tr("Sort contributors") + " · " + names[current()] }))
+			button.Style(st.Padding(3, 10), st.Gap(6), st.Align(st.Center), cornerRadius(999), st.BorderWidth(1), st.NoShrink(true),
+				st.BorderColor(st.Palette.Accent.Alpha(0.6)), st.Background(st.Palette.Accent.Alpha(0.18)),
+				st.Hover(st.Background(st.Palette.Accent.Alpha(0.28))))
+			button.PopoverMenuButton(func(m *ui.Menu) {
+				for i, name := range names {
+					m.Item(name).Checked(i == current()).OnClick(handler(func() {
+						s.activity.contributors.sortBy = sorts[i]
+						s.activity.contributors.limit = 0
+					}))
 				}
 			})
-			recordedButton(ui.Select(choice, names)).Label(tr("Sort contributors")).Style(st.Width(150))
+			button.Children(func() {
+				ui.Text(live(func() string { return names[current()] })).Style(smallText(1), st.TextColor(st.Palette.Accent), st.SingleLine(true))
+				ui.Icon(chevronDownIcon).Style(st.FontSize(12), st.TextColor(st.Palette.Accent))
+			})
 		})
 	})
 }

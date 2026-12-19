@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,7 +154,8 @@ func TestRemoteBranchMenuOffersFetchToLocalFetchAndCheckoutAndCopy(t *testing.T)
 func TestDeletingAnUnmergedBranchAsksAgainInsteadOfFailing(t *testing.T) {
 	h, calls := branchSelectionApp(t)
 	h.app.session = branchMenuSession{fakeSession: h.app.session.(fakeSession)}
-	h.app.snapshot.Branches = append(h.app.snapshot.Branches, repository.Branch{Name: "unmerged-work", DisplayName: "unmerged-work"})
+	// Near the top of the list, where the whole menu has room below the row.
+	h.app.snapshot.Branches = slices.Insert(h.app.snapshot.Branches, 1, repository.Branch{Name: "unmerged-work", DisplayName: "unmerged-work"})
 	h.app.branchRowsVersion++
 	h.refresh()
 

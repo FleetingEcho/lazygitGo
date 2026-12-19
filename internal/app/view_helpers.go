@@ -1137,6 +1137,7 @@ func (a *app) closeAllForms() {
 	a.showCommitPattern = false
 	a.showBranchForm = false
 	a.branchTools.noteOpen = false
+	a.closeBranchMergeCheck()
 	a.closeCommitDescription()
 	a.showRenameForm = false
 	a.showBackupForm = false
@@ -1211,6 +1212,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.showCommitPattern, "showCommitPattern"},
 		{a.showBranchForm, "showBranchForm"},
 		{a.branchTools.noteOpen, "branchNote"},
+		{a.mergeCheck.open, "branchMergeCheck"},
 		{a.descriptionModal.open, "commitDescription"},
 		{a.showRenameForm, "showRenameForm"},
 		{a.showBackupForm, "showBackupForm"},
@@ -1701,6 +1703,17 @@ func collapsedRailBackground(theme *ui.Theme) s.Color {
 		return theme.Background.Mix(black, 0.15)
 	}
 	return islandBackdrop(theme)
+}
+
+// bareIconButton is an icon button with no border and no face at all, until the
+// pointer is over it: a cancel beside a line of status text.
+func bareIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
+	button := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
+	button.Style(s.Padding(3), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius)) }),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	button.Children(func() { ui.Icon(icon).Style(s.FontSize(12), s.TextColor(s.Palette.Text)) })
+	return button
 }
 
 // quietButton is a borderless button that takes a face only under the pointer.

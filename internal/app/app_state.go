@@ -516,6 +516,7 @@ type app struct {
 	// it as files come and go.
 	mergeHeight  float32
 	mergeAuto    bool
+	mergeCheck   branchMergeCheck
 	navPaneWidth float32
 	// navPaneCollapsed hides the workspace section list while keeping the
 	// active section on screen and a narrow restore rail within reach.
