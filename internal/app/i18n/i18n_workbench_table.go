@@ -193,6 +193,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Good evening":                            "晚上好",
 		"Working late":                            "还在忙吗",
 		"Ready when you are.":                     "准备好了就开始。",
+		"Open Workbench":                          "打开工作台",
 	},
 	"zh-Hant": {
 		"Workbench list": "工作台列表", "Workbench details": "工作台詳情", "Workbench diff": "工作台差異", "Workbench header": "工作台頂列",
@@ -384,6 +385,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Good evening":                            "晚安",
 		"Working late":                            "還在忙嗎",
 		"Ready when you are.":                     "準備好了就開始。",
+		"Open Workbench":                          "開啟工作台",
 	},
 	"ja": {
 		"Workbench list": "ワークベンチの一覧", "Workbench details": "ワークベンチの詳細", "Workbench diff": "ワークベンチの差分", "Workbench header": "ワークベンチのヘッダー",
@@ -575,6 +577,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Good evening":                            "こんばんは",
 		"Working late":                            "遅くまでお疲れさまです",
 		"Ready when you are.":                     "準備ができたら、いつでもどうぞ。",
+		"Open Workbench":                          "ワークベンチを開く",
 	},
 	"ko": {
 		"Workbench list": "워크벤치 목록", "Workbench details": "워크벤치 상세", "Workbench diff": "워크벤치 차이", "Workbench header": "워크벤치 헤더",
@@ -766,6 +769,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Good evening":                            "좋은 저녁이에요",
 		"Working late":                            "늦게까지 고생이 많아요",
 		"Ready when you are.":                     "준비되면 언제든 시작하세요.",
+		"Open Workbench":                          "워크벤치 열기",
 	},
 	"es": {
 		"Workbench list": "Lista del Workbench", "Workbench details": "Detalles del Workbench", "Workbench diff": "Diff del Workbench", "Workbench header": "Encabezado del Workbench",
@@ -957,6 +961,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Good evening":                            "Buenas noches",
 		"Working late":                            "Trabajando hasta tarde",
 		"Ready when you are.":                     "Cuando quieras.",
+		"Open Workbench":                          "Abrir Workbench",
 	},
 	"fr": {
 		"Workbench list": "Liste du Workbench", "Workbench details": "Détails du Workbench", "Workbench diff": "Diff du Workbench", "Workbench header": "En-tête du Workbench",
@@ -1148,6 +1153,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Good evening":                            "Bonsoir",
 		"Working late":                            "Vous travaillez tard",
 		"Ready when you are.":                     "Quand vous voulez.",
+		"Open Workbench":                          "Ouvrir le Workbench",
 	},
 }
 

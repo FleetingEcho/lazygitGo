@@ -105,18 +105,20 @@ func TestCommitTitleTooltipSwitchesToActionTooltip(t *testing.T) {
 	countTitle := func() int {
 		n := 0
 		for _, info := range tt.AccessAll() {
-			if info.Name == commit.Subject {
+			if info.Name == commit.Subject && info.Role == ui.RoleText {
 				n++
 			}
 		}
 		return n
 	}
+	// The title is there before the pointer is: its tooltip adds one more.
+	resting := countTitle()
 	if err := tt.Hover(commit.Subject); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if got := countTitle(); got != 2 {
-		t.Fatalf("the title and its tooltip should give two text occurrences, got %d", got)
+	if got := countTitle(); got != resting+1 {
+		t.Fatalf("the title's tooltip should add one text occurrence to the %d at rest, got %d", resting, got)
 	}
 	if err := tt.Hover("Copy commit hash"); err != nil {
 		t.Fatal(err)
@@ -125,8 +127,8 @@ func TestCommitTitleTooltipSwitchesToActionTooltip(t *testing.T) {
 	if !tt.HasText("Copy the full commit hash") {
 		t.Fatal("the button underneath the pointer did not show its tooltip")
 	}
-	if got := countTitle(); got != 1 {
-		t.Fatalf("the title tooltip persisted after hovering another button: %d matching texts", got)
+	if got := countTitle(); got != resting {
+		t.Fatalf("the title tooltip persisted after hovering another button: %d matching texts, %d at rest", got, resting)
 	}
 }
 

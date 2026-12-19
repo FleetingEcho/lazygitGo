@@ -750,7 +750,12 @@ func TestShellSurfaceClipsAllWindowCorners(t *testing.T) {
 	previous := currentChrome()
 	setChrome(chromeStyle{shadows: true})
 	t.Cleanup(func() { setChrome(previous) })
-	_, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/rounded")})
+	sh, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/rounded")})
+	// Square corners are on by default; this is the look with them off.
+	sh.settings.SquareCorners = "off"
+	if a := sh.activeApp(); a != nil {
+		a.settings.SquareCorners = "off"
+	}
 	redraw()
 	tt.Frame()
 	image := tt.Image()
