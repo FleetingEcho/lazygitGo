@@ -97,6 +97,9 @@ type terminalTabDrag struct{ id uint64 }
 // terminalState owns the shared dock. Hiding, moving or maximizing it keeps
 // every shell running; only an explicit close or a shell's own exit ends one.
 type terminalState struct {
+	// nextDir is the folder the next shell starts in, when it is not the
+	// repository's; it is used once.
+	nextDir        string
 	sessions       []terminalSessionState
 	nextID         uint64
 	nextGroupID    uint64
@@ -325,6 +328,18 @@ func (a *app) showTerminalDock() {
 	}
 }
 
+// openTerminalIn opens the dock of the page it is on with a shell started in
+// dir: the first shell if there is none, else one more tab.
+func (a *app) openTerminalIn(dir string) {
+	fresh := a.activeTerminal() == nil
+	a.term.nextDir = dir
+	a.openTerminal()
+	if !fresh {
+		a.newTerminalTab()
+	}
+	a.term.nextDir = ""
+}
+
 // openTerminal restores the dock and starts its first shell on demand.
 func (a *app) openTerminal() {
 	a.showTerminalDock()
@@ -410,7 +425,10 @@ func (a *app) startTerminalAt(index int) {
 	session.loading = true
 	session.err = ""
 	dir := a.snapshot.Root
-	remote := a.location.IsRemote()
+	if a.term.nextDir != "" {
+		dir, a.term.nextDir = a.term.nextDir, ""
+	}
+	remote := a.location.IsRemote() && dir == a.snapshot.Root
 	var remoteClient remoteWorkspaceClient
 	var remoteErr error
 	if remote {

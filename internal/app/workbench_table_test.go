@@ -166,3 +166,16 @@ func TestWorkbenchReadsLinkedWorktreeStatusOnlyWhenOpened(t *testing.T) {
 		t.Fatal("opening the repository did not read its linked worktree")
 	}
 }
+
+func TestWorkbenchCurrentBranchComesFirst(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	w := showTestWorkbench(t, s, tt, updated, repo)
+	if len(w.results.Branches) < 2 {
+		t.Skip("fixture has too few branches")
+	}
+	_, first := w.index.Branch(w.results.Branches[0])
+	if wt := w.index.BranchWorktree(w.results.Branches[0]); wt == nil || !wt.Main {
+		t.Fatalf("first branch %s is not the current one", first.Name)
+	}
+}
