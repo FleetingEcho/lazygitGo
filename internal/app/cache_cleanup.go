@@ -410,9 +410,43 @@ type cacheUsageState struct {
 	notifyOnCompletion bool
 	indexBytes         int64
 	avatarBytes        int64
+	// bytes is every row of the page, by id (see cacheEntries).
+	bytes map[string]int64
 }
 
-func (s cacheUsageState) totalBytes() int64 { return s.indexBytes + s.avatarBytes }
+// totalBytes is what Clear cache can remove: the reproducible stores.
+func (s cacheUsageState) totalBytes() int64 {
+	total := s.indexBytes + s.avatarBytes
+	for _, entry := range cacheEntries {
+		if entry.clear == clearFolder {
+			total += s.bytes[entry.id]
+		}
+	}
+	return total
+}
+
+// keptBytes is what the page never deletes: work, choices and safety copies.
+func (s cacheUsageState) keptBytes() int64 {
+	var total int64
+	for _, entry := range cacheEntries {
+		if entry.clear == clearNever {
+			total += s.bytes[entry.id]
+		}
+	}
+	return total
+}
+
+// rowBytes is a row's size; the two long-standing figures are kept in their own
+// fields.
+func (s cacheUsageState) rowBytes(id string) int64 {
+	switch id {
+	case "zoekt":
+		return s.indexBytes
+	case "avatars":
+		return s.avatarBytes
+	}
+	return s.bytes[id]
+}
 
 // ensureCacheUsage starts at most one background measurement. Every Settings
 // frame may call it; only the cache page sets requested and causes disk work.
@@ -435,11 +469,13 @@ func (a *app) measureCacheUsage(notifyOnCompletion bool) {
 	a.cacheUsage.loading = true
 	a.cacheUsage.notifyOnCompletion = notifyOnCompletion
 	a.cacheUsage.serial++
-	serial, cacheDir := a.cacheUsage.serial, a.pathCache
+	serial := a.cacheUsage.serial
+	roots := cacheRoots{cache: a.pathCache, data: a.pathUserData, logs: a.pathLogs()}
 	cacheCleanupAsync(func() {
 		defer a.recoverBackground()
-		indexBytes := codeSearchIndexDiskBytes(filepath.Join(cacheDir, codeSearchCacheDirName))
-		avatarBytes := codeSearchIndexDiskBytes(filepath.Join(cacheDir, avatarCacheDirName))
+		roots.repositories = localRecentRepositories(roots.data)
+		sizes := roots.measure()
+		indexBytes, avatarBytes := sizes["zoekt"], sizes["avatars"]
 		// Only the Cache page needs a repaint for this background result.
 		// Every other Settings page or workspace keeps its current frame.
 		a.updateChanged(func() bool {
@@ -448,6 +484,7 @@ func (a *app) measureCacheUsage(notifyOnCompletion bool) {
 			}
 			a.cacheUsage.indexBytes = indexBytes
 			a.cacheUsage.avatarBytes = avatarBytes
+			a.cacheUsage.bytes = sizes
 			a.cacheUsage.loading = false
 			a.cacheUsage.loaded = true
 			notify := a.cacheUsage.notifyOnCompletion
@@ -487,8 +524,14 @@ func regenerableCacheBytes(cacheDir string) int64 {
 	if cacheDir == "" {
 		return 0
 	}
-	return codeSearchIndexDiskBytes(filepath.Join(cacheDir, codeSearchCacheDirName)) +
+	total := codeSearchIndexDiskBytes(filepath.Join(cacheDir, codeSearchCacheDirName)) +
 		codeSearchIndexDiskBytes(filepath.Join(cacheDir, avatarCacheDirName))
+	for _, entry := range cacheEntries {
+		if entry.clear == clearFolder {
+			total += codeSearchIndexDiskBytes(filepath.Join(cacheDir, entry.folder))
+		}
+	}
+	return total
 }
 
 // clearRegenerableCaches removes every search index, including those used by
@@ -518,6 +561,9 @@ func clearRegenerableCaches(cacheDir string) (freed int64) {
 		}
 		if cacheDir != "" {
 			_ = os.RemoveAll(filepath.Join(cacheDir, avatarCacheDirName))
+			for _, entry := range cacheEntries {
+				clearCacheFolder(cacheDir, entry)
+			}
 		}
 		freed = max(before-regenerableCacheBytes(cacheDir), 0)
 	})

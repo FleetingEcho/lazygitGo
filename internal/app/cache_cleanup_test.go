@@ -520,8 +520,10 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 		t.Fatalf("Cache rail selected settings page %d", h.app.settingsUI.page)
 	}
 	for _, text := range []string{
-		"Total cache", "Zoekt search indexes", "Cached avatars", "4.0 MiB", "3.0 MiB", "1.0 MiB",
-		"Only Zoekt indexes and downloaded avatars are included. Unsaved editor recovery and Git safety journals are never cleared.",
+		"Total cache", "Zoekt search indexes", "Cached avatars", "Author lists", "Overview statistics",
+		"Unsaved editor recovery", "Installed tools", "Repository view state", "Settings and history",
+		"Git safety journals", "Logs", "4.0 MiB", "3.0 MiB", "1.0 MiB",
+		"Clear cache removes only the first four rows. Unsaved editor recovery, installed tools, settings and Git safety journals are never cleared from here.",
 	} {
 		if !h.tester.HasText(text) {
 			t.Errorf("Settings cache page misses %q; texts=%v", text, h.tester.Texts())

@@ -1,0 +1,81 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func writeSized(t *testing.T, path string, size int) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, make([]byte, size), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
+	cache, data, logs, repo := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	writeSized(t, filepath.Join(cache, codeSearchCacheDirName, "a", "shard"), 1000)
+	writeSized(t, filepath.Join(cache, avatarCacheDirName, "x.png"), 200)
+	writeSized(t, filepath.Join(cache, authorsCacheDirName, "k.json"), 30)
+	writeSized(t, filepath.Join(cache, overviewCacheDirName, "k", "f.json"), 4)
+	writeSized(t, filepath.Join(data, editorRecoveryDirName, "r.json"), 5)
+	writeSized(t, filepath.Join(data, toolsDirName, "lsp", "bin"), 600)
+	writeSized(t, filepath.Join(data, workspaceDataDirName, "k", "filters.json"), 7)
+	writeSized(t, filepath.Join(data, "settings.json"), 80)
+	writeSized(t, filepath.Join(data, "recent-repositories.json"), 20)
+	writeSized(t, filepath.Join(repo, ".git", "lazygitgo", "journal", "j"), 90)
+	writeSized(t, filepath.Join(logs, "crash.log"), 3)
+
+	got := cacheRoots{cache: cache, data: data, logs: logs, repositories: []string{repo}}.measure()
+	want := map[string]int64{"zoekt": 1000, "avatars": 200, "authors": 30, "overview": 4,
+		"recovery": 5, "tools": 600, "workspaces": 7, "settings": 100, "journals": 90, "logs": 3}
+	for id, size := range want {
+		if got[id] != size {
+			t.Errorf("%s = %d, want %d", id, got[id], size)
+		}
+	}
+	for _, entry := range cacheEntries {
+		if _, ok := want[entry.id]; !ok {
+			t.Errorf("row %q has no expected size in this test", entry.id)
+		}
+	}
+}
+
+func TestClearCacheRemovesOnlyTheRegenerableFolders(t *testing.T) {
+	cache := t.TempDir()
+	writeSized(t, filepath.Join(cache, authorsCacheDirName, "k.json"), 30)
+	writeSized(t, filepath.Join(cache, overviewCacheDirName, "k", "f.json"), 4)
+	writeSized(t, filepath.Join(cache, "unrelated", "keep"), 9)
+	authors, _ := cacheEntryByID("authors")
+	recovery, _ := cacheEntryByID("recovery")
+	if freed := clearCacheFolder(cache, recovery); freed != 0 {
+		t.Fatalf("a kept store was cleared: %d", freed)
+	}
+	if freed := clearCacheFolder(cache, authors); freed != 30 {
+		t.Fatalf("freed %d, want 30", freed)
+	}
+	if _, err := os.Stat(filepath.Join(cache, overviewCacheDirName)); err != nil {
+		t.Fatal("clearing one store removed another")
+	}
+	if freed := clearRegenerableCaches(cache); freed != 4 {
+		t.Fatalf("Clear cache freed %d, want the 4 that remained", freed)
+	}
+	if _, err := os.Stat(filepath.Join(cache, "unrelated", "keep")); err != nil {
+		t.Fatal("Clear cache removed a folder it does not own")
+	}
+}
+
+func TestCacheTotalsSeparateWhatCanBeClearedFromWhatIsKept(t *testing.T) {
+	usage := cacheUsageState{indexBytes: 10, avatarBytes: 5,
+		bytes: map[string]int64{"authors": 3, "overview": 2, "recovery": 100, "tools": 1000}}
+	if usage.totalBytes() != 20 {
+		t.Fatalf("total = %d, want 20", usage.totalBytes())
+	}
+	if usage.keptBytes() != 1100 {
+		t.Fatalf("kept = %d, want 1100", usage.keptBytes())
+	}
+}
