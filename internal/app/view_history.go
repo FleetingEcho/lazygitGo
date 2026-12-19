@@ -968,6 +968,11 @@ type commitDetailViewState struct {
 	// dialog says the panes are in a dialog, which leaves out what acts on
 	// the page behind it.
 	dialog bool
+	// toolbarActions, when set, are icon buttons after the diff options, on
+	// the same row.
+	toolbarActions func(repository.Commit)
+	// titleAction is a button at the right end of the title row.
+	titleAction func()
 }
 
 func (a *app) historyCommitDetailViewState() commitDetailViewState {
@@ -1143,6 +1148,9 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 					}
 				}))
 			})
+			if state.titleAction != nil {
+				state.titleAction()
+			}
 			if !metadataOnly && !state.dialog {
 				if shown.tab == sectionCompare {
 					a.compareDetailMaxButton()
@@ -1158,7 +1166,15 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 				func() { actionIcons(commit) })
 		}
 		if !metadataOnly {
-			a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
+			if state.toolbarActions == nil {
+				a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
+			} else {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+					a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
+					a.keyboardBar("actions", ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)),
+						func() { state.toolbarActions(commit) })
+				})
+			}
 			if !state.dialog {
 				a.customPatchBar()
 			}

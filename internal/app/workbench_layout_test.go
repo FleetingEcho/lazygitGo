@@ -109,7 +109,7 @@ func TestWorkbenchLayout(t *testing.T) {
 			t.Fatal("the filter dialog did not open")
 		}
 		set(&w.filterDraft)
-		click("Apply filters")
+		click("Apply")
 		if w.filterOpen {
 			t.Fatal("applying the filters left the dialog open")
 		}
@@ -161,12 +161,28 @@ func TestWorkbenchLayout(t *testing.T) {
 	if len(w.nodes()) != 1 || w.currentKey().repo != "/tmp/conflict-demo" {
 		t.Fatal("missing repository was not searchable")
 	}
-	// The collapse buttons belong to the diff: with no commit open there are none.
+	// Both panes have a collapse button from the start. Shutting the details
+	// gives the table the whole width and leaves a rail to open them again.
 	tt.Resize(1360, 820)
 	tt.Frame()
 	click("Clear search")
-	if _, ok := tt.Find("Collapse the details"); ok {
-		t.Fatal("a collapse button shows although no diff is open")
+	for _, label := range []string{"Collapse the list", "Collapse the details"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Fatalf("%q is missing with no diff open", label)
+		}
+	}
+	click("Collapse the details")
+	tt.Frame()
+	if !w.mem.infoShut {
+		t.Fatal("the details did not shut")
+	}
+	if _, ok := tt.Find("Show the details"); !ok {
+		t.Fatal("no rail to open the details again")
+	}
+	click("Show the details")
+	tt.Frame()
+	if w.mem.infoShut {
+		t.Fatal("the details did not open again")
 	}
 	if u := tt.Untracked(); len(u) > 0 {
 		t.Errorf("untracked: %v", u)

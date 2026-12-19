@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -47,5 +49,29 @@ func TestDiscoverRepositories(t *testing.T) {
 	}
 	if _, err := (Git{}).Discover(context.Background(), filepath.Join(root, "missing")); err == nil {
 		t.Fatal("missing root")
+	}
+}
+
+func TestDiscoverReportsWhatItFindsAndSkipsDependencies(t *testing.T) {
+	gitAvailable(t)
+	root := t.TempDir()
+	newRepo(t, filepath.Join(root, "work", "app"))
+	newRepo(t, filepath.Join(root, "work", "node_modules", "dep"))
+	var mu sync.Mutex
+	var seen []string
+	var scanned atomic.Int64
+	got, err := (Git{}).DiscoverWith(context.Background(), root, DiscoverOptions{
+		Scanned: &scanned,
+		Found: func(r Repo) {
+			mu.Lock()
+			seen = append(seen, r.Path)
+			mu.Unlock()
+		},
+	})
+	if err != nil || len(got.Repos) != 1 || len(seen) != 1 || seen[0] != got.Repos[0].Path {
+		t.Fatalf("scan: %+v seen %v %v", got, seen, err)
+	}
+	if scanned.Load() < 3 {
+		t.Fatalf("scanned %d folders", scanned.Load())
 	}
 }

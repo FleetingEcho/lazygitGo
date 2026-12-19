@@ -719,3 +719,85 @@ func (g Git) ReadCommitPatch(ctx context.Context, dir, hash, path string) (strin
 	}
 	return string(out), nil
 }
+
+// FileStat is one file of a commit with the lines it adds and removes.
+type FileStat struct {
+	Status         string
+	Path           string
+	Added, Deleted int
+	// Binary files report no line counts.
+	Binary bool
+}
+
+// commitStatLimit is the most files whose lines are counted: past it the
+// counts are skipped, as the repository tab does for a very large commit.
+const commitStatLimit = 2000
+
+// ReadCommitMessage is the full message of a commit.
+func (g Git) ReadCommitMessage(ctx context.Context, dir, hash string) (string, error) {
+	out, err := g.output(ctx, dir, "show", "-s", "--format=%B", "--no-color", hash, "--")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(string(out), "\r\n \t"), nil
+}
+
+// ReadCommitStats lists the files a commit changes against its first parent
+// with the lines each adds and removes. It keeps at most limit files and
+// returns the whole count; skipped says the line counts were left out because
+// the commit changes too many files.
+func (g Git) ReadCommitStats(ctx context.Context, dir, hash string, limit int) (files []FileStat, total int, skipped bool, err error) {
+	names, err := g.ReadCommitFiles(ctx, dir, hash, limit)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	files = make([]FileStat, len(names.List))
+	for i, f := range names.List {
+		files[i] = FileStat{Status: f.Status, Path: f.Path}
+	}
+	if names.Total > commitStatLimit {
+		return files, names.Total, true, nil
+	}
+	out, err := g.output(ctx, dir, "show", "-m", "--first-parent", "--format=", "--numstat", "-z",
+		"--no-renames", "--no-ext-diff", "--no-color", hash, "--")
+	if err != nil {
+		return nil, 0, false, err
+	}
+	at := make(map[string]int, len(files))
+	for i := range files {
+		at[files[i].Path] = i
+	}
+	// With -z and no renames, each record is "added\tdeleted\tpath\0".
+	for _, record := range strings.Split(string(out), "\x00") {
+		fields := strings.SplitN(record, "\t", 3)
+		if len(fields) != 3 {
+			continue
+		}
+		i, ok := at[fields[2]]
+		if !ok {
+			continue
+		}
+		if fields[0] == "-" || fields[1] == "-" {
+			files[i].Binary = true
+			continue
+		}
+		files[i].Added, _ = strconv.Atoi(fields[0])
+		files[i].Deleted, _ = strconv.Atoi(fields[1])
+	}
+	return files, names.Total, false, nil
+}
+
+// ReadCommitPatchContext is ReadCommitPatch with the lines of context around
+// each change, and whitespace ignored when asked.
+func (g Git) ReadCommitPatchContext(ctx context.Context, dir, hash, path string, contextLines int, ignoreWhitespace bool) (string, error) {
+	args := []string{"show", "-m", "--first-parent", "--format=", "-p", "--unified=" + strconv.Itoa(contextLines),
+		"--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--submodule"}
+	if ignoreWhitespace {
+		args = append(args, "-w")
+	}
+	out, err := g.output(ctx, dir, append(args, hash, "--", ":(top,literal)"+path)...)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}

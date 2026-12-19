@@ -37,6 +37,9 @@ func (a *app) commitDiffStatBlocks(commit repository.Commit, selected func() boo
 			pendingDiffStatBlocks(commit.ShortHash, size)
 		case found.skipped:
 			skippedDiffStatBlocks(commit.ShortHash, size)
+		case found.added == 0 && found.deleted == 0:
+			// Nothing in it is text (binary files, a mode change, an empty commit):
+			// no lines to show, so no figure at all.
 		default:
 			commitDiffStatBlocksSized(commit.ShortHash, found.added, found.deleted, size, selected)
 		}
@@ -182,13 +185,23 @@ func onHighlight(deep, pale string) s.Attr {
 
 // pendingDiffStatBlocks runs a light along six blocks while the statistics are
 // read. It animates by repainting itself.
+// pendingStatsDelay is how long a read takes before its waiting light shows.
+const pendingStatsDelay = 600 * time.Millisecond
+
 func pendingDiffStatBlocks(hash string, size float32) {
 	const count = 6
 	const step = 130 * time.Millisecond
 	label := trf("Reading the diff statistics of %s", hash)
+	began := time.Now()
 	ui.Row().Label(label).Description(label).Style(diffStatRow).Children(func() {
 		for i := 0; i < count; i++ {
 			diffStatBlock(size, s.Attr{}).Draw(func(p *ui.Painter, r ui.Rect) {
+				// A read that is quick shows no light at all: it would only flicker
+				// before the figure, or before nothing for a commit without text.
+				if wait := pendingStatsDelay - p.Now().Sub(began); wait > 0 {
+					p.RepaintAfter(wait)
+					return
+				}
 				alpha := float32(0.25)
 				switch int(p.Now().UnixMilli()/step.Milliseconds())%(count+2) - i {
 				case 0:

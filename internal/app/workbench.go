@@ -13,6 +13,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workbench"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 // Workbench finds a working directory without opening a tab for every
@@ -86,13 +87,30 @@ type workbenchMemory struct {
 	// listCollapsed shuts the list to a rail; infoCollapsed shuts the details'
 	// card, leaving the history.
 	listCollapsed, infoCollapsed, detailsCollapsed bool
+	// infoShut shuts the details beside the table when no diff is open, so the
+	// table has the whole width.
+	infoShut bool
 	// diffPercent is the share of the width the details keep beside the diff.
 	diffPercent float32
 	// expanded holds the headings the user opened or closed by hand.
 	expanded map[string]bool
+	// sortBy is the table column the rows are ordered by, empty for the
+	// search's own order; sortDesc reverses it.
+	sortBy   string
+	sortDesc bool
 }
 
 type workbenchState struct {
+	// detailsAnim eases the width of the details while they shut or open beside
+	// the table; detailsOpenPx is the width they open to.
+	detailsAnim    *ui.Animated
+	detailsSliding *ui.Signal[bool]
+	detailsRoom    ui.Reader[ui.Size]
+	detailsOpenPx  float32
+	// multi shows checkboxes on the repositories; picked holds the checked ones
+	// by repository id.
+	multi  bool
+	picked map[string]bool
 	scan   *workbenchScan
 	mem    workbenchMemory
 	store  *workbench.Store
@@ -354,6 +372,7 @@ func (w *workbenchState) search() {
 			add(w.index.RepoOfBranch(i))
 		}
 	}
+	w.sortResults()
 	// The Worktrees tab counts only the worktrees added to a repository.
 	w.linked = 0
 	for _, i := range w.results.Worktrees {
@@ -467,6 +486,9 @@ func (w *workbenchState) nodes() []workbenchItem {
 			touch(i)
 		}
 	}
+	// Under a sort column the repositories follow it, whatever order they were
+	// first touched in.
+	w.sortRepoPositions(order)
 	// Repositories that cannot be read go last, each group in its own order.
 	sort.SliceStable(order, func(i, j int) bool {
 		return !workbenchBroken(w.index.RepoAt(order[i])) && workbenchBroken(w.index.RepoAt(order[j]))
