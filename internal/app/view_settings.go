@@ -1221,6 +1221,8 @@ func (a *app) builtInEditorPreferenceSettings() {
 		{"Semantic highlighting", &a.settings.EditorSemanticHighlighting},
 		{"Minimap", &a.settings.EditorMinimap},
 		{"Sticky symbol header", &a.settings.EditorStickyScroll},
+		{"Error Lens", &a.settings.EditorErrorLens},
+		{"Error Lens: show information and hints", &a.settings.EditorErrorLensHints},
 	} {
 		settingsSwitch(item.label, "", bindFunc(func() bool { return *item.value }, func(on bool) {
 			*item.value = on

@@ -146,6 +146,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageEditor, "Inlay hints", "Built-in editor preferences"},
 	{settingsPageEditor, "Semantic highlighting", "Built-in editor preferences"},
 	{settingsPageEditor, "Minimap", "Built-in editor preferences"},
+	{settingsPageEditor, "Error Lens", "Built-in editor preferences"},
 	{settingsPageEditor, "Sticky symbol header", "Built-in editor preferences"},
 	{settingsPageEditor, "Use Zoekt code search", "Build a local full-text index for repository files"},
 	{settingsPageEditor, "Search exclusions", "Folders skipped by content search and by the search index"},
@@ -266,6 +267,7 @@ var settingsChangedFields = map[string][]string{
 	"Wrap long lines": {"EditorWordWrap"}, "Auto-close brackets and quotes": {"EditorAutoClose"},
 	"Inlay hints": {"EditorInlayHints"}, "Semantic highlighting": {"EditorSemanticHighlighting"},
 	"Minimap": {"EditorMinimap"}, "Sticky symbol header": {"EditorStickyScroll"},
+	"Error Lens": {"EditorErrorLens"}, "Error Lens: show information and hints": {"EditorErrorLensHints"},
 	"Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"},
 }
 

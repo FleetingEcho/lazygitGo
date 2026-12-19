@@ -746,6 +746,7 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 		document.languageDiagnostics[serverID] = diagnostics
 		merged := mergeLanguageServerDiagnostics(document.languageDiagnostics)
 		document.eachView(func(view *editor.State) { view.SetDiagnostics(version, merged) })
+		a.syncErrorLens(document)
 		return a.codeDocumentShown(document)
 	})
 }

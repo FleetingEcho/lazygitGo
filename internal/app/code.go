@@ -139,19 +139,25 @@ type codeDocument struct {
 	formatSeq            uint64
 	formatting           bool
 	languageDiagnostics  map[string][]editor.Diagnostic
-	blameEnabled         bool
-	blameLoading         bool
-	blameLoaded          bool
-	blameError           string
-	blameToken           uint64
-	blameVersion         uint64
-	blameLines           []repository.BlameLine
-	blameInlays          []editor.Inlay
-	blameOffsets         map[int]int
-	blameGutterOffsets   map[int]int
-	blameGutterWidth     float32
-	blameFull            bool
-	blameViews           map[*editor.State]bool
+	// Error Lens: the inlays it shows and what they were made from.
+	lensInlays         []editor.Inlay
+	lensSource         []editor.Diagnostic
+	lensVersion        uint64
+	lensOn             bool
+	lensWorst          editor.Severity
+	blameEnabled       bool
+	blameLoading       bool
+	blameLoaded        bool
+	blameError         string
+	blameToken         uint64
+	blameVersion       uint64
+	blameLines         []repository.BlameLine
+	blameInlays        []editor.Inlay
+	blameOffsets       map[int]int
+	blameGutterOffsets map[int]int
+	blameGutterWidth   float32
+	blameFull          bool
+	blameViews         map[*editor.State]bool
 	// pendingFullBlame asks for the full-file blame once the file has loaded,
 	// for a document opened by the context menu's Blame action.
 	pendingFullBlame bool
