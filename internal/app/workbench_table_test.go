@@ -179,3 +179,16 @@ func TestWorkbenchCurrentBranchComesFirst(t *testing.T) {
 		t.Fatalf("first branch %s is not the current one", first.Name)
 	}
 }
+
+func TestWorkbenchOpensTheFirstRepositoryOnEntry(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	w := showTestWorkbench(t, s, tt, updated, repo)
+	first := w.nodes()[0].key
+	w.mem.expanded[first.expandID()] = false
+	w.itemsOK = false
+	s.activeApp().workbenchShown()
+	if !w.expanded(first) {
+		t.Fatal("the first repository was not opened on entering the page")
+	}
+}

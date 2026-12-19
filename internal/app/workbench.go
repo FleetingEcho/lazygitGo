@@ -106,6 +106,9 @@ type workbenchMemory struct {
 }
 
 type workbenchState struct {
+	// autoPercent is the list share the page set to line the details up with
+	// the header's buttons; a share that differs was dragged by the user.
+	autoPercent float32
 	// visible says the page is in front: only then does it read or rebuild.
 	visible bool
 	// tick fires the silent refresh; rebuildPending says a rebuild is waiting
@@ -262,6 +265,17 @@ func (a *app) workbenchShown() {
 	log := a.commandLog
 	w.git.OnCommand = func(command string) func(string, bool) { return log.Begin(command) }
 	w.wantBranches = a.wantBranchData
+	// The first repository is opened each time the page is entered, so what it
+	// holds is in view at once.
+	if !w.filtering() {
+		for _, item := range w.nodes() {
+			if item.key.kind == wbRepo {
+				w.mem.expanded[item.key.expandID()] = true
+				w.itemsOK = false
+				break
+			}
+		}
+	}
 	a.refreshWorkbench(false)
 	a.wantBranchData()
 }

@@ -568,7 +568,7 @@ func (a *app) pickerActionsView(split bool) {
 	}
 	actions.Children(func() {
 		ui.Show(live(func() bool { return a.openWorkbenchTab != nil }), func() {
-			pickerAction("Workbench", "Find worktrees and branches across your repositories", workbenchIcon, split, func() { a.openWorkbenchTab() })
+			pickerAction("Workbench", "Find worktrees and branches across your repositories", workbenchIcon, split, func() { a.openWorkbenchTab() }, true)
 		})
 		pickerAction("Clone repository", "From a remote Git URL", downloadIcon, split, a.openCloneForm)
 		pickerAction("Open SSH", "Connect to a remote workspace", remotesIcon, split, a.openSSHWorkspacePicker)
@@ -578,13 +578,21 @@ func (a *app) pickerActionsView(split bool) {
 	})
 }
 
-func pickerAction(label, description string, icon *ui.SVG, split bool, run func()) {
+// pickerAction is one button of the picker's actions. featured tints it with
+// the accent so a page the user may not know of is noticed.
+func pickerAction(label, description string, icon *ui.SVG, split bool, run func(), featured ...bool) {
 	button := navButtonBase().Key(label).Label(tr(label)).Tooltip(tr(description)).
 		Style(homeButtonHover(s.Palette.SurfaceHover), s.Align(s.Center), s.Padding(0, 12), s.Gap(12), cornerRadius(8))
 	if split {
 		button.Style(s.Width(s.Fill), s.Height(50))
 	} else {
 		button.Style(s.Height(38), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	}
+	if len(featured) > 0 && featured[0] {
+		button.Style(s.BorderWidth(1), themed(func(t *ui.Theme) s.Attr {
+			return s.Of(s.Background(t.Accent.Alpha(0.12)), s.BorderColor(t.Accent.Alpha(0.5)),
+				s.Hover(s.Background(t.Accent.Alpha(0.2))))
+		}))
 	}
 	button.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
