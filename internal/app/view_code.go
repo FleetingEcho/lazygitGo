@@ -1363,7 +1363,7 @@ func (a *app) codeTabs(id int) {
 						ui.Show(live(func() bool { d := document(); return d != nil && d.saveError != "" }), func() {
 							ui.Icon(conflictIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 						})
-						closeButton = compactIconButton(navButtonBase()).Label(tr("Close") + " " + codePathLabel(path)).
+						closeButton = tabCloseButton().Label(tr("Close") + " " + codePathLabel(path)).
 							Tooltip(tr("Close tab")).Disabled(live(func() bool { return !idle() })).Style(tabCloseFace())
 						hovered := ui.NewSignal(false)
 						closeButton.OnHover(safeEvent(hovered.Set))

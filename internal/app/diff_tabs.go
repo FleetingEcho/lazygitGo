@@ -626,7 +626,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 			onMiddleClick(nil, closeTab, tab)
 			return
 		}
-		closeButton := compactIconButton(navButtonBase()).Label(tr("Close") + " " + label).Tooltip(tr("Close tab")).
+		closeButton := tabCloseButton().Label(tr("Close") + " " + label).Tooltip(tr("Close tab")).
 			OnClick(handler(closeTab)).Style(tabCloseFace())
 		hovered := ui.NewSignal(false)
 		closeButton.OnHover(safeEvent(hovered.Set))
@@ -757,7 +757,7 @@ func (a *app) blameTabView(index int, selected *ui.Signal[int], shown diffTab) {
 					ui.Icon(blameIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 					ui.Text(name).Style(s.SingleLine(true), s.MaxWidth(200))
 				})
-				closeButton := compactIconButton(navButtonBase()).Label(tr("Close blame")).Tooltip(tr("Close blame")).
+				closeButton := tabCloseButton().Label(tr("Close blame")).Tooltip(tr("Close blame")).
 					OnClick(handler(a.closeBlameTab)).Style(tabCloseFace())
 				closeButton.Children(func() {
 					ui.Icon(closeIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))

@@ -58,7 +58,8 @@ func (s *shell) surfaceRadius() st.Attr {
 		if windowCornerRadius > 0 && (s.isFullScreen() || s.isMaximized()) {
 			return st.Radius(0)
 		}
-		return st.Radius(windowCornerRadius)
+		// With square corners on, the window follows: no rounded outline.
+		return st.Radius(chromeRadius(windowCornerRadius))
 	})
 }
 
