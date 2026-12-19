@@ -47,6 +47,7 @@ func effectiveBuiltInEditorPreferences(settings appSettings) appSettings {
 	settings.EditorMinimap = defaults.EditorMinimap
 	settings.EditorStickyScroll = defaults.EditorStickyScroll
 	settings.EditorErrorLens = defaults.EditorErrorLens
+	settings.EditorErrorLensSeverities = defaults.EditorErrorLensSeverities
 	return settings
 }
 

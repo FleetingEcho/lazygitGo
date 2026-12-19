@@ -144,7 +144,7 @@ type codeDocument struct {
 	lensSource         []editor.Diagnostic
 	lensVersion        uint64
 	lensOn             bool
-	lensWorst          editor.Severity
+	lensMask           errorLensMask
 	blameEnabled       bool
 	blameLoading       bool
 	blameLoaded        bool

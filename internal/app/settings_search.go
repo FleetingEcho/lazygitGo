@@ -267,7 +267,7 @@ var settingsChangedFields = map[string][]string{
 	"Wrap long lines": {"EditorWordWrap"}, "Auto-close brackets and quotes": {"EditorAutoClose"},
 	"Inlay hints": {"EditorInlayHints"}, "Semantic highlighting": {"EditorSemanticHighlighting"},
 	"Minimap": {"EditorMinimap"}, "Sticky symbol header": {"EditorStickyScroll"},
-	"Error Lens": {"EditorErrorLens"}, "Error Lens: show information and hints": {"EditorErrorLensHints"},
+	"Error Lens": {"EditorErrorLens"}, "Severities": {"EditorErrorLensSeverities"},
 	"Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"},
 }
 
@@ -353,12 +353,12 @@ func (a *app) settingsSearchInput() {
 	// The common search field: its magnifier and clear action sit inside it.
 	ui.Row().Style(s.Width(285), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 		field := ui.SearchField(bind(&a.settingsUI.searchQuery)).Placeholder(tr("Find an option by name or description"))
-		a.settingsUI.searchInput = recordedField(field.Element).Label(tr("Search settings")).Style(s.Grow(1), s.MinWidth(0))
+		a.settingsUI.searchInput = recordedField(field.Element).Label(tr("Search settings")).Style(s.Grow(1), s.MinWidth(0), s.Height(settingsControlHeight))
 		on := liveBool(func() bool { return a.settingsUI.changedOnly })
 		chip := compactTextButton(navButton(tr("Modified"))).Label(tr("Modified settings")).
 			Tooltip(tr("Show only the settings that differ from the defaults")).
 			Checked(on).OnClick(handler(func() { a.settingsUI.changedOnly = !a.settingsUI.changedOnly }))
-		chip.Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+		chip.Style(s.NoShrink(true), s.Height(settingsControlHeight), s.Dynamic(func() s.Attr {
 			if !on() {
 				return s.Attr{}
 			}
