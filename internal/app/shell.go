@@ -553,6 +553,11 @@ func (s *shell) view() {
 	// keeping the native hidden-title-bar frame preserves its resize edges.
 	window.Root().Style(st.Background(st.Transparent))
 	installWindowKeys()
+	// Every tooltip is a small card: roomy padding, a hairline border, a soft
+	// shadow, and a width that wraps long explanations.
+	window.SetTooltipStyle(st.Of(st.Padding(8, 12), st.Radius(10), st.BorderWidth(1), st.BorderColor(st.Palette.Border),
+		st.Background(st.Palette.Surface), st.TextColor(st.Palette.Text), st.MaxWidth(340),
+		st.Shadow(st.BoxShadow{Y: 8, Blur: 24, Color: st.RGBA(0, 0, 0, 0.28)})))
 	followSettings(s.activeApp)
 	s.registerShortcuts()
 	// The notifications start on the page's own top edge, below the title bar
