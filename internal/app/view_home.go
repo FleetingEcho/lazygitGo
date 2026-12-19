@@ -1181,6 +1181,7 @@ const recentTimeWidth = float32(112)
 // so the gap the list used to keep for it on the right is shared with the left:
 // the rows stand as far from the card's left edge as from its right.
 func recentSidePadding(*ui.Theme) (left, right float32) {
-	side := (2*recentListPadding + recentScrollbarGap) / 2
+	// Half of what the two sides made together, shared out.
+	side := (2*recentListPadding + recentScrollbarGap) / 4
 	return side, side
 }
