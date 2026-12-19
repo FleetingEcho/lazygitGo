@@ -34,7 +34,7 @@ func homeUserName(loaded func()) string {
 	homeNameOnce.Do(func() {
 		go func() {
 			// Only what Git is configured with; without it the page has a plain title.
-			name := firstWord(gitConfiguredName())
+			name := firstWord(gitUserName())
 			homeNameMu.Lock()
 			homeNameValue = name
 			homeNameMu.Unlock()
@@ -47,6 +47,11 @@ func homeUserName(loaded func()) string {
 	defer homeNameMu.Unlock()
 	return homeNameValue
 }
+
+// gitUserName reads the name Git is configured with; tests replace it, so that
+// no test depends on the machine's Git configuration or has a read finish in the
+// middle of another test's window.
+var gitUserName = gitConfiguredName
 
 func gitConfiguredName() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
