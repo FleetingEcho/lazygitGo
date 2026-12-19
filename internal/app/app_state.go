@@ -193,9 +193,11 @@ type app struct {
 	openOverviewCommitTab func(path string, commit repository.Commit)
 	overviewCommitTarget  repository.Commit
 	openTerminalTab       func(path string)
-	openHomeTab           func()
-	claimOpen             func(path string) bool
-	closeTab              func()
+	// openEditorTab opens a repository in a page of its own, on its editor.
+	openEditorTab func(path string)
+	openHomeTab   func()
+	claimOpen     func(path string) bool
+	closeTab      func()
 	// openOverviewTab shows the cross-repository Overview page in a tab of its
 	// own. overview is non-nil only on that tab's app: it is what marks the page
 	// as the Overview rather than the picker, since neither holds a repository.

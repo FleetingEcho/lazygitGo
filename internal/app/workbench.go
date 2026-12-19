@@ -34,6 +34,11 @@ const (
 	// workbenchRepoTimeout bounds one repository's listing, a status its own limit.
 	workbenchRepoTimeout   = 45 * time.Second
 	workbenchStatusTimeout = 25 * time.Second
+	// workbenchAutoRefresh is how often what has gone stale is read again while
+	// the page is open, quietly.
+	workbenchAutoRefresh = 5 * time.Minute
+	// workbenchRebuildDelay gathers the results of a burst into one rebuild.
+	workbenchRebuildDelay = 250 * time.Millisecond
 )
 
 // What a row of the tree is. A repository holds its linked worktrees, then its
@@ -101,6 +106,22 @@ type workbenchMemory struct {
 }
 
 type workbenchState struct {
+	// visible says the page is in front: only then does it read or rebuild.
+	visible bool
+	// tick fires the silent refresh; rebuildPending says a rebuild is waiting
+	// for the results that arrive in a burst to settle.
+	tick           *time.Timer
+	rebuildPending bool
+	lastRebuild    time.Time
+	// pathIdx and wtIdx find a repository by its path and by one of its
+	// worktrees' paths without a scan of every repository; nil means rebuild.
+	pathIdx map[string]int32
+	wtIdx   map[string]int32
+	// layoutDefaulted says the commit detail has been given its first layout.
+	layoutDefaulted bool
+	// recentPick is the dialog that lists the recent repositories about to be
+	// added; nil while it is shut.
+	recentPick *workbenchRecentPick
 	// detailsAnim eases the width of the details while they shut or open beside
 	// the table; detailsOpenPx is the width they open to.
 	detailsAnim    *ui.Animated
@@ -227,9 +248,12 @@ func (a *app) workbenchShown() {
 		w.store = workbench.NewStore(a.dataDir())
 		w.config = w.store.LoadConfig()
 		w.repos = workbench.Merge(w.config, w.store.LoadCache().Repos)
+		w.pathIdx, w.wtIdx = nil, nil
 		w.rebuild()
 	}
 	w.ensureScheduler()
+	w.visible = true
+	a.armWorkbenchTick(w)
 	// Every git command the tab runs is written in the command log, which the
 	// bottom bar opens.
 	if a.commandLog == nil {
@@ -251,6 +275,10 @@ func (a *app) workbenchHidden() {
 		return
 	}
 	w.closeScan()
+	w.visible = false
+	if w.tick != nil {
+		w.tick.Stop()
+	}
 	w.sched.Reset()
 	w.fast.Reset()
 	w.clearRefreshing()
@@ -271,6 +299,10 @@ func (a *app) stopWorkbench() {
 		return
 	}
 	w.closeScan()
+	w.visible = false
+	if w.tick != nil {
+		w.tick.Stop()
+	}
 	if w.sched != nil {
 		w.sched.Close()
 	}
@@ -309,6 +341,7 @@ func (w *workbenchState) clearRefreshing() {
 // rebuild makes a new index after the repositories changed, then repeats the
 // search so the tree follows.
 func (w *workbenchState) rebuild() {
+	w.lastRebuild = time.Now()
 	repos := workbench.Unique(w.repos)
 	w.index = workbench.NewIndex(repos, workbenchTTL)
 	w.qualifiers = workbenchQualifiers(repos)
@@ -489,6 +522,10 @@ func (w *workbenchState) nodes() []workbenchItem {
 	// Under a sort column the repositories follow it, whatever order they were
 	// first touched in.
 	w.sortRepoPositions(order)
+	// Pinned repositories come first, each group in the order it already has.
+	sort.SliceStable(order, func(i, j int) bool {
+		return w.index.RepoAt(order[i]).Pinned && !w.index.RepoAt(order[j]).Pinned
+	})
 	// Repositories that cannot be read go last, each group in its own order.
 	sort.SliceStable(order, func(i, j int) bool {
 		return !workbenchBroken(w.index.RepoAt(order[i])) && workbenchBroken(w.index.RepoAt(order[j]))
@@ -581,8 +618,14 @@ func (w *workbenchState) repoAt(id string) (*workbench.Repo, bool) {
 }
 
 func (w *workbenchState) repoIndexByPath(path string) int {
+	w.indexPaths()
+	if i, ok := w.pathIdx[path]; ok && int(i) < len(w.repos) && w.repos[i].Path == path {
+		return int(i)
+	}
+	// Not indexed: the list changed without the index hearing of it.
 	for i := range w.repos {
 		if w.repos[i].Path == path {
+			w.pathIdx, w.wtIdx = nil, nil
 			return i
 		}
 	}
@@ -593,11 +636,35 @@ func (w *workbenchState) repoIndexByPath(path string) int {
 
 // refreshWorkbench reads what is missing or stale. force reads everything.
 func (a *app) refreshWorkbench(force bool) {
+	a.refreshWorkbenchWith(force, workbench.PriorityVisible, 0)
+}
+
+// armWorkbenchTick schedules the next silent refresh.
+func (a *app) armWorkbenchTick(w *workbenchState) {
+	if w.tick != nil {
+		w.tick.Stop()
+	}
+	w.tick = time.AfterFunc(workbenchAutoRefresh, func() {
+		a.update(func() {
+			if a.workbench != w || !w.visible {
+				return
+			}
+			// Quiet: background priority, no spinners, only what is nearly stale
+			// is read, and the user's own reads go first.
+			a.refreshWorkbenchWith(false, workbench.PriorityBackground, 45)
+			a.armWorkbenchTick(w)
+		})
+	})
+}
+
+// refreshWorkbenchWith is refreshWorkbench at a priority; slack counts a read
+// as stale that many seconds early.
+func (a *app) refreshWorkbenchWith(force bool, repoPriority workbench.Priority, slack int64) {
 	w := a.workbench
 	if w == nil || w.sched == nil {
 		return
 	}
-	now := time.Now().Unix()
+	now := time.Now().Unix() + slack
 	if force {
 		clear(w.baseFailed)
 		w.diffs, w.details, w.logs = nil, nil, nil
@@ -609,12 +676,12 @@ func (a *app) refreshWorkbench(force bool) {
 	for i := range w.repos {
 		repo := &w.repos[i]
 		if force || repo.Meta.State(now, workbenchTTL) != workbench.StateFresh {
-			a.queueWorkbenchRepo(repo.Path, workbench.PriorityVisible)
+			a.queueWorkbenchRepo(repo.Path, repoPriority)
 			continue
 		}
 		for j := range repo.Worktrees {
 			wt := &repo.Worktrees[j]
-			if wt.Missing || wt.Bare {
+			if wt.Missing || wt.Bare || !w.statusWanted(repo, wt) {
 				continue
 			}
 			if wt.Status.State(now, workbenchTTL) != workbench.StateFresh {
@@ -627,7 +694,7 @@ func (a *app) refreshWorkbench(force bool) {
 
 func (a *app) queueWorkbenchRepo(path string, priority workbench.Priority) {
 	w := a.workbench
-	if i := w.repoIndexByPath(path); i >= 0 {
+	if i := w.repoIndexByPath(path); i >= 0 && priority < workbench.PriorityBackground {
 		w.repos[i].Meta.Refreshing = true
 	}
 	git := w.git
@@ -641,7 +708,7 @@ func (a *app) queueWorkbenchRepo(path string, priority workbench.Priority) {
 
 func (a *app) queueWorkbenchStatus(path string, priority workbench.Priority) {
 	w := a.workbench
-	if _, wt := w.findWorktreeByPath(path); wt != nil {
+	if _, wt := w.findWorktreeByPath(path); wt != nil && priority < workbench.PriorityBackground {
 		wt.Status.Refreshing = true
 	}
 	git := w.git
@@ -654,14 +721,64 @@ func (a *app) queueWorkbenchStatus(path string, priority workbench.Priority) {
 }
 
 func (w *workbenchState) findWorktreeByPath(path string) (*workbench.Repo, *workbench.Worktree) {
-	for i := range w.repos {
+	w.indexPaths()
+	if i, ok := w.wtIdx[path]; ok && int(i) < len(w.repos) {
 		for j := range w.repos[i].Worktrees {
 			if w.repos[i].Worktrees[j].Path == path {
 				return &w.repos[i], &w.repos[i].Worktrees[j]
 			}
 		}
 	}
+	for i := range w.repos {
+		for j := range w.repos[i].Worktrees {
+			if w.repos[i].Worktrees[j].Path == path {
+				w.pathIdx, w.wtIdx = nil, nil
+				return &w.repos[i], &w.repos[i].Worktrees[j]
+			}
+		}
+	}
 	return nil, nil
+}
+
+// indexPaths makes the path lookups if they are not there. They are dropped
+// whenever repositories come or go and rebuilt on the next lookup, and a
+// repository whose worktrees were read again updates its own entries.
+func (w *workbenchState) indexPaths() {
+	if w.pathIdx != nil {
+		return
+	}
+	w.pathIdx = make(map[string]int32, len(w.repos))
+	w.wtIdx = make(map[string]int32, len(w.repos))
+	for i := range w.repos {
+		w.pathIdx[w.repos[i].Path] = int32(i)
+		for j := range w.repos[i].Worktrees {
+			w.wtIdx[w.repos[i].Worktrees[j].Path] = int32(i)
+		}
+	}
+}
+
+// scheduleRebuild makes the index and the rows once, shortly after the last of
+// a burst of results, not once per result.
+func (a *app) scheduleWorkbenchRebuild(w *workbenchState) {
+	if w.rebuildPending {
+		return
+	}
+	// The first result after a quiet spell is shown at once; the rest of a
+	// burst follows in one rebuild.
+	// A short list rebuilds in no time and never waits.
+	if len(w.repos) < 100 || time.Since(w.lastRebuild) > workbenchRebuildDelay {
+		w.rebuild()
+		return
+	}
+	w.rebuildPending = true
+	time.AfterFunc(workbenchRebuildDelay, func() {
+		a.update(func() {
+			w.rebuildPending = false
+			if a.workbench == w && w.store != nil {
+				w.rebuild()
+			}
+		})
+	})
 }
 
 func (a *app) workbenchCurrent(w *workbenchState, gen uint64) bool {
@@ -710,11 +827,18 @@ func (a *app) finishWorkbenchRepo(w *workbenchState, gen uint64, path string, da
 		Worktrees: data.Worktrees, Branches: data.Branches}
 	fresh.Meta.Succeeded(time.Now().Unix())
 	fresh.Link()
+	w.indexPaths()
+	for _, wt := range old.Worktrees {
+		delete(w.wtIdx, wt.Path)
+	}
 	w.repos[i] = fresh
-	w.rebuild()
+	for _, wt := range fresh.Worktrees {
+		w.wtIdx[wt.Path] = int32(i)
+	}
+	a.scheduleWorkbenchRebuild(w)
 	for j := range fresh.Worktrees {
 		wt := &w.repos[i].Worktrees[j]
-		if wt.Missing || wt.Bare {
+		if wt.Missing || wt.Bare || !w.statusWanted(&w.repos[i], wt) {
 			continue
 		}
 		a.queueWorkbenchStatus(wt.Path, workbench.PriorityBackground)
@@ -760,7 +884,7 @@ func workbenchErrorText(err error) string {
 // reads settle.
 func (a *app) afterWorkbenchChange(w *workbenchState) {
 	if w.mem.flt.changes != "" {
-		w.search()
+		a.scheduleWorkbenchRebuild(w)
 	}
 	if w.saveTimer != nil {
 		w.saveTimer.Stop()
@@ -818,6 +942,7 @@ func (a *app) addWorkbenchPaths(w *workbenchState, paths []string) int {
 		}
 		added++
 		w.repos = append(w.repos, workbench.Repo{ID: clean, Path: clean})
+		w.pathIdx, w.wtIdx = nil, nil
 	}
 	if added == 0 {
 		return 0
@@ -840,13 +965,21 @@ func (a *app) importWorkbenchRecents() {
 		return
 	}
 	local, _ := a.followableRecents()
-	paths := make([]string, 0, len(local))
+	pick := &workbenchRecentPick{}
 	for _, repo := range local {
-		paths = append(paths, repo.Path)
+		clean := workbench.CleanPath(repo.Path)
+		if clean == "" || w.repoIndexByPath(clean) >= 0 || w.hasRepoID(clean) {
+			pick.existing++
+			continue
+		}
+		pick.choices = append(pick.choices, &scanChoice{id: clean, path: clean, selected: true})
 	}
-	if a.addWorkbenchPaths(w, paths) == 0 {
+	if len(pick.choices) == 0 {
 		a.notify("info", tr("Nothing to add"), tr("Every recent repository is already in Workbench."))
+		return
 	}
+	// What is about to come in is shown first, and added once it is confirmed.
+	w.recentPick = pick
 }
 
 // addWorkbenchFolder asks for a folder and keeps it once Git says it is a
@@ -908,6 +1041,7 @@ func (a *app) removeWorkbenchRepo(w *workbenchState, path string) {
 			}
 		}
 		w.repos = append(w.repos[:i], w.repos[i+1:]...)
+		w.pathIdx, w.wtIdx = nil, nil
 	}
 	if w.mem.repoScope != "" && !w.hasRepoID(w.mem.repoScope) {
 		w.mem.repoScope = ""
@@ -1087,6 +1221,7 @@ func (a *app) wantBranchData() {
 		return
 	}
 	now := time.Now().Unix()
+	a.wantWorktreeStatus(w, now)
 	// The row on screen is the chosen one, even when nobody has clicked it yet:
 	// the first row is shown selected as the page opens.
 	if key := w.currentKey(); key.kind != 0 {
@@ -1126,6 +1261,66 @@ func (a *app) wantBranchData() {
 		return
 	}
 	a.queueWorkbenchDiff(w, key, repo.Path, repo.Base, branch.Name)
+}
+
+// readsAllStatus says the page needs every worktree's status: a filter on
+// changes, or a sort by a column that comes from it. Otherwise only the
+// repositories the user opened are read past their own folder.
+func (w *workbenchState) readsAllStatus() bool {
+	if w.mem.flt.changes != "" {
+		return true
+	}
+	switch w.mem.sortBy {
+	case "status", "changes", "updown":
+		return true
+	}
+	return false
+}
+
+// repoOpen says the user has the repository open, as it starts open when it is
+// the only one.
+func (w *workbenchState) repoOpen(repo *workbench.Repo) bool {
+	if open, ok := w.mem.expanded[workbenchKey{repo.ID, "", wbRepo}.expandID()]; ok {
+		return open
+	}
+	return len(w.repos) == 1
+}
+
+// statusWanted says whether a worktree's status is read: the repository's own
+// folder always (it is the row's own state), the others once the user opens
+// the repository, or while the page needs all of them.
+func (w *workbenchState) statusWanted(repo *workbench.Repo, wt *workbench.Worktree) bool {
+	if wt.Main || w.readsAllStatus() {
+		return true
+	}
+	return w.repoOpen(repo)
+}
+
+// wantWorktreeStatus reads the statuses the page now needs and has not got:
+// what the user just opened or asked to filter by comes first. Nothing is read
+// for a repository nobody opened.
+func (a *app) wantWorktreeStatus(w *workbenchState, now int64) {
+	all := w.readsAllStatus()
+	for i := range w.repos {
+		repo := &w.repos[i]
+		open := w.repoOpen(repo)
+		if !all && !open && len(repo.Worktrees) < 2 {
+			continue
+		}
+		for j := range repo.Worktrees {
+			wt := &repo.Worktrees[j]
+			if wt.Missing || wt.Bare || wt.Status.Refreshing || wt.Status.State(now, workbenchTTL) == workbench.StateFresh {
+				continue
+			}
+			if wt.Main || all || open {
+				prio := workbench.PriorityBackground
+				if open {
+					prio = workbench.PriorityVisible
+				}
+				a.queueWorkbenchStatus(wt.Path, prio)
+			}
+		}
+	}
 }
 
 func (a *app) queueWorkbenchBase(w *workbenchState, path string) {

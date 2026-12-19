@@ -433,6 +433,32 @@ func (s *shell) openTab(path string) {
 	s.openTabWithPolicy(path, openGitOnly)
 }
 
+// openEditorTab opens a repository in a page of its own, starting on the
+// editor. One already open is switched to.
+func (s *shell) openEditorTab(path string) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return
+	}
+	if existing := s.tabForPath(path, nil); existing != nil {
+		s.activateTab(existing)
+		return
+	}
+	if s.repositoryCount() >= maxRepositoryTabs {
+		s.notifyTabLimit(s.activeApp())
+		return
+	}
+	t := s.newTab(path)
+	s.tabs = append(s.tabs, t)
+	s.activate(s.indexOf(t))
+	if !t.app.sectionVisible(sectionCode) {
+		t.app.setSectionVisible(sectionCode, true)
+		t.app.saveSettings()
+	}
+	t.app.startSectionOnce = sectionCode + 1
+	t.app.beginOpenWithPolicy(openAllowPlainEditor)
+}
+
 func (s *shell) openTabWithPolicy(path string, policy openPolicy) {
 	s.openTabWithPolicyAndTerminal(path, policy, false)
 }

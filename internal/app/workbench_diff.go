@@ -40,6 +40,11 @@ func (a *app) openWorkbenchCommit(w *workbenchState, commit repository.Commit) {
 	if w.cv != nil && w.cv.commit.Hash == commit.Hash && w.cv.dir == dir {
 		return
 	}
+	if !w.layoutDefaulted {
+		// The files above and the diff below, until the user picks otherwise:
+		// the page is narrow. Only this page's own choice is set, not the saved one.
+		w.layoutDefaulted, a.commitDetailsLayout = true, commitDetailsTopBottom
+	}
 	if w.cv == nil && w.mem.listPercent > wbListWithDiff {
 		// A diff needs room: the list gives way while it is open.
 		w.listBeforeDiff, w.mem.listPercent = w.mem.listPercent, wbListWithDiff

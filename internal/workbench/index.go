@@ -145,8 +145,24 @@ func NewIndex(repos []Repo, ttl int64) *Index {
 			if ticket == "" {
 				ticket = TicketOf(w.Name())
 			}
+			kind := "linked worktree"
+			if w.Main {
+				kind = "main checkout"
+			}
+			var flags []string
+			for ok, word := range map[bool]string{w.Detached: "detached", w.Bare: "bare", w.Locked: "locked", w.Prunable: "prunable", w.Missing: "missing"} {
+				if ok {
+					flags = append(flags, word)
+				}
+			}
+			upstream := ""
+			for bi := range repo.Branches {
+				if repo.Branches[bi].Name == w.Branch {
+					upstream = repo.Branches[bi].Upstream
+				}
+			}
 			ix.wts = append(ix.wts, wtRow{repo: int32(ri), wt: int32(wi), ticket: ticket,
-				key: key(name, w.Name(), w.Path, w.Branch)})
+				key: key(name, w.Name(), w.Path, w.Branch, w.Head, kind, upstream, strings.Join(flags, " "))})
 		}
 		for bi := range repo.Branches {
 			b := &repo.Branches[bi]
@@ -155,7 +171,7 @@ func NewIndex(repos []Repo, ttl int64) *Index {
 				checkout = repo.Worktrees[b.WT].Name()
 			}
 			ix.brs = append(ix.brs, brRow{repo: int32(ri), br: int32(bi), ticket: TicketOf(b.Name),
-				key: key(name, b.Name, checkout)})
+				key: key(name, b.Name, checkout, b.Upstream, branchWords(b, checkout != ""))})
 		}
 	}
 	return ix
@@ -242,7 +258,7 @@ func (ix *Index) Search(query string, f Filter, out *Results) {
 		if f.RepoID != "" && repo.ID != f.RepoID {
 			continue
 		}
-		if !matchAll(row.key, words) {
+		if wt := &repo.Worktrees[row.wt]; !matchAllState(row.key, words, wt, wt.Status.Ahead, wt.Status.Behind, f.Now, ix.TTL) {
 			continue
 		}
 		if !f.keepWorktree(repo, &repo.Worktrees[row.wt]) {
@@ -271,7 +287,7 @@ func (ix *Index) Search(query string, f Filter, out *Results) {
 		if f.RepoID != "" && repo.ID != f.RepoID {
 			continue
 		}
-		if !matchAll(row.key, words) {
+		if b := &repo.Branches[row.br]; !matchAllState(row.key, words, ix.BranchWorktree(int32(i)), b.Ahead, b.Behind, f.Now, ix.TTL) {
 			continue
 		}
 		branch := &repo.Branches[row.br]
@@ -363,6 +379,69 @@ func (f *Filter) keepWorktree(repo *Repo, w *Worktree) bool {
 		}
 	}
 	return f.Upstream == UpstreamAny && f.Sync == SyncAny && f.keepAge(w.Commit)
+}
+
+// branchWords are the words a branch row can be found by beyond its names.
+func branchWords(b *Branch, checkedOut bool) string {
+	var words []string
+	if checkedOut {
+		words = append(words, "checked out")
+	} else {
+		words = append(words, "not checked out", "no worktree")
+	}
+	switch {
+	case b.Gone:
+		words = append(words, "upstream gone")
+	case b.Upstream == "":
+		words = append(words, "local only", "no upstream")
+	}
+	return strings.Join(words, " ")
+}
+
+// statusMatches says whether a word is one of the words a worktree's state can
+// be found by: what the Status column says. It is worked out when a search
+// needs it, not kept, since the state changes under the index, and it makes
+// no text so that a search allocates nothing.
+func statusMatches(word string, wt *Worktree, ahead, behind int32, now, ttl int64) bool {
+	has := func(text string) bool { return strings.Contains(text, word) }
+	state := wt.Status.State(now, ttl)
+	switch {
+	case wt.Missing:
+		if has("missing") {
+			return true
+		}
+	case state == StateFailed || state == StateTimedOut:
+		if has("error") || has("failed") {
+			return true
+		}
+	case state == StateUnknown:
+		if has("unknown") || has("unread") {
+			return true
+		}
+	case wt.Status.Conflicts > 0:
+		if has("conflicts") || has("changed") || has("dirty") {
+			return true
+		}
+	case wt.Status.Dirty() > 0:
+		if has("changed") || has("dirty") || has("uncommitted") {
+			return true
+		}
+	default:
+		if has("clean") {
+			return true
+		}
+	}
+	return state == StateStale && has("stale") || behind > 0 && has("behind") || ahead > 0 && has("ahead")
+}
+
+// matchAllState is matchAll that also takes a word the worktree's state says.
+func matchAllState(key string, words []string, wt *Worktree, ahead, behind int32, now, ttl int64) bool {
+	for _, word := range words {
+		if !strings.Contains(key, word) && (wt == nil || !statusMatches(word, wt, ahead, behind, now, ttl)) {
+			return false
+		}
+	}
+	return true
 }
 
 func matchAll(key string, words []string) bool {

@@ -47,6 +47,17 @@ func (c *Config) SetNick(path, nick string) error {
 	return nil
 }
 
+// SetPinned keeps a repository at the top of the list, or lets it go back to its
+// place. It reports whether the repository is known.
+func (c *Config) SetPinned(path string, pinned bool) bool {
+	i := c.index(path)
+	if i < 0 {
+		return false
+	}
+	c.Repos[i].Favorite = pinned
+	return true
+}
+
 // NickOf is the nickname of the repository at path, or "".
 func (c *Config) NickOf(path string) string {
 	if i := c.index(path); i >= 0 {

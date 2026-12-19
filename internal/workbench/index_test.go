@@ -346,3 +346,38 @@ func TestBranchFiltersAreAppliedToBranchesAndTheWorktreesThatHaveThem(t *testing
 		t.Fatalf("kept %q", wt.Branch)
 	}
 }
+
+func TestSearchFindsWhatTheRowsShow(t *testing.T) {
+	now := int64(1000)
+	repos := []Repo{{
+		ID: "/r", Path: "/r", Name: "app",
+		Branches: []Branch{{Name: "main", Upstream: "origin/main", WT: 0}, {Name: "topic", WT: -1}},
+		Worktrees: []Worktree{
+			{Path: "/r", Main: true, Branch: "main", Head: "abc1234", Status: Status{Changed: 2, Stamp: Stamp{At: now}}},
+			{Path: "/r-wt", Branch: "topic", Head: "def5678", Status: Status{Stamp: Stamp{At: now}}},
+		},
+	}}
+	ix := NewIndex(repos, 60)
+	var out Results
+	count := func(q string) (int, int) {
+		ix.Search(q, Filter{Now: now}, &out)
+		return len(out.Worktrees), len(out.Branches)
+	}
+	for _, c := range []struct {
+		q        string
+		wts, brs int
+	}{
+		{"abc1234", 1, 0},
+		{"linked", 1, 0},
+		{"main checkout", 1, 0},
+		{"dirty", 1, 1},
+		{"clean", 1, 0},
+		{"origin/main", 1, 1},
+		{"local only", 0, 1},
+		{"not checked out", 0, 1},
+	} {
+		if w, b := count(c.q); w != c.wts || b != c.brs {
+			t.Errorf("%q: %d worktrees, %d branches; want %d, %d", c.q, w, b, c.wts, c.brs)
+		}
+	}
+}
