@@ -458,9 +458,11 @@ func (a *app) settingsPages() {
 
 // The width of the settings page list, and the least and most it can be dragged to.
 const (
-	settingsNavWidth float32 = 176
-	settingsNavMin   float32 = 150
-	settingsNavMax   float32 = 320
+	// The list itself is 176 wide, as it was before it could be dragged; the
+	// pane also holds the 9 of room beside the divider.
+	settingsNavWidth float32 = 176 + 9
+	settingsNavMin   float32 = 150 + 9
+	settingsNavMax   float32 = 320 + 9
 )
 
 func (a *app) settingsPage(page int) {

@@ -1543,6 +1543,7 @@ func init() {
 		"An outline around every icon button": "모든 아이콘 버튼에 테두리를 둘러줍니다",
 		"Panel shadows":                       "패널 그림자",
 		"Panel gap":                           "패널 간격",
+		"Sort contributors":                   "기여자 정렬",
 		"Modified":                            "변경됨",
 		"Modified settings":                   "변경된 설정",
 		"Show only the settings that differ from the defaults": "기본값과 다른 설정만 표시",

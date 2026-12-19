@@ -312,6 +312,7 @@ var frenchPart12 = map[string]string{
 	"An outline around every icon button": "Un contour autour de chaque bouton à icône",
 	"Panel shadows":                       "Ombres des panneaux",
 	"Panel gap":                           "Espace entre panneaux",
+	"Sort contributors":                   "Trier les contributeurs",
 	"Modified":                            "Modifiés",
 	"Modified settings":                   "Réglages modifiés",
 	"Show only the settings that differ from the defaults": "Afficher uniquement les réglages différents des valeurs par défaut",

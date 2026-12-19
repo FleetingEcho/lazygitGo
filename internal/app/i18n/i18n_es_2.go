@@ -312,6 +312,7 @@ var spanishPart12 = map[string]string{
 	"An outline around every icon button": "Un contorno alrededor de cada botón con icono",
 	"Panel shadows":                       "Sombras de paneles",
 	"Panel gap":                           "Espacio entre paneles",
+	"Sort contributors":                   "Ordenar colaboradores",
 	"Modified":                            "Modificados",
 	"Modified settings":                   "Ajustes modificados",
 	"Show only the settings that differ from the defaults": "Mostrar solo los ajustes que difieren de los valores predeterminados",

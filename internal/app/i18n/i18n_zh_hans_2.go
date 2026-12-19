@@ -328,6 +328,7 @@ var zhHansPart2 = map[string]string{
 	"An outline around every icon button": "每个图标按钮都加上外框",
 	"Panel shadows":                       "面板阴影",
 	"Panel gap":                           "面板间距",
+	"Sort contributors":                   "排序贡献者",
 	"Modified":                            "已修改",
 	"Modified settings":                   "已修改的设置",
 	"Show only the settings that differ from the defaults": "仅显示与默认值不同的设置",

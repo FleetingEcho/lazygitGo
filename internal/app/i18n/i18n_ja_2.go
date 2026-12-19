@@ -312,6 +312,7 @@ var japanesePart12 = map[string]string{
 	"An outline around every icon button": "すべてのアイコンボタンを枠で囲みます",
 	"Panel shadows":                       "パネルの影",
 	"Panel gap":                           "パネルの間隔",
+	"Sort contributors":                   "コントリビューターの並べ替え",
 	"Modified":                            "変更済み",
 	"Modified settings":                   "変更した設定",
 	"Show only the settings that differ from the defaults": "既定値と異なる設定だけを表示",
