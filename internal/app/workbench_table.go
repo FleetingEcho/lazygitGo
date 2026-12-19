@@ -292,7 +292,23 @@ func wbColumnValue(col string, kind uint8, r *workbench.Repo, wt *workbench.Work
 // order of the chosen column. Without one the search's own ranking stays.
 func (w *workbenchState) sortResults() {
 	col := w.mem.sortBy
-	if col == "" || w.index == nil {
+	if w.index == nil {
+		return
+	}
+	// Whatever the order, a repository's current branch (the one its own folder
+	// has checked out) comes first among its branches.
+	defer func() {
+		if len(w.results.Branches) > 1 {
+			sort.SliceStable(w.results.Branches, func(i, j int) bool {
+				current := func(pos int32) bool {
+					wt := w.index.BranchWorktree(pos)
+					return wt != nil && wt.Main
+				}
+				return current(w.results.Branches[i]) && !current(w.results.Branches[j])
+			})
+		}
+	}()
+	if col == "" {
 		return
 	}
 	now := time.Now().Unix()

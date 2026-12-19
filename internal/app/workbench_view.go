@@ -219,23 +219,48 @@ func wbControl(label string, run func()) ui.Element {
 
 func (a *app) workbenchHeader(w *workbenchState) {
 	size := ui.Current().Size()
+	// While the details sit beside the list, the actions start where the details
+	// do: the title takes the list's share of the width, the buttons the rest.
+	alignedPx := func() float32 {
+		if size.Get().Width < 1080 || w.currentKey().kind == 0 || w.mem.listCollapsed || w.mem.infoShut ||
+			w.detailsSliding == nil || w.detailsSliding.Get() || w.cv != nil {
+			return 0
+		}
+		return max(w.mem.listPercent/100*size.Get().Width-10, 0)
+	}
+	aligned := liveBool(func() bool { return alignedPx() > 0 })
 	islandCard(ui.Row().Style(s.Padding(3, 10), s.Align(s.Center), s.Gap(8), s.NoShrink(true))).Label(tr("Workbench header")).Children(func() {
-		wbIcon(workbenchIcon, s.Palette.Accent, 22)
-		ui.Text(tr("Workbench")).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true))
-		ui.Box().Style(s.Grow(1))
-		// The same framed, square-cornered buttons as every other page's bar: a
-		// label while the window is wide, the icon alone when it is not.
-		ui.DynamicOn(live(func() bool { return size.Get().Width >= 800 }), func(wide bool) {
-			action := func(label, tooltip string, icon *ui.SVG, primary bool, disabled func() bool, run func()) {
-				if wide {
-					iconTextButtonState(label, tooltip, icon, primary, disabled, run)
-				} else {
-					iconButton(label, tooltip, icon, disabled, run)
-				}
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			if px := alignedPx(); px > 0 {
+				return s.Width(max(px-8, 0))
 			}
-			action("Add recent repositories", "Add the repositories you opened recently", historyIcon, false, nil, a.importWorkbenchRecents)
-			action("Scan folder", "Find Git repositories in this folder and its subfolders.", searchIcon, false, nil, func() { w.scan = &workbenchScan{} })
-			action("Add folder", "Add a repository folder to Workbench", initRepoIcon, true, func() bool { return w.adding }, a.addWorkbenchFolder)
+			return s.Of()
+		})).Children(func() {
+			wbIcon(workbenchIcon, s.Palette.Accent, 22)
+			ui.Text(tr("Workbench")).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true))
+		})
+		actions := func() {
+			// The same framed, square-cornered buttons as every other page's bar: a
+			// label while the window is wide, the icon alone when it is not.
+			ui.DynamicOn(live(func() bool { return size.Get().Width >= 800 }), func(wide bool) {
+				action := func(label, tooltip string, icon *ui.SVG, primary bool, disabled func() bool, run func()) {
+					if wide {
+						iconTextButtonState(label, tooltip, icon, primary, disabled, run)
+					} else {
+						iconButton(label, tooltip, icon, disabled, run)
+					}
+				}
+				action("Add recent repositories", "Add the repositories you opened recently", historyIcon, false, nil, a.importWorkbenchRecents)
+				action("Scan folder", "Find Git repositories in this folder and its subfolders.", searchIcon, false, nil, func() { w.scan = &workbenchScan{} })
+				action("Add folder", "Add a repository folder to Workbench", initRepoIcon, true, func() bool { return w.adding }, a.addWorkbenchFolder)
+			})
+		}
+		ui.Show(aligned, func() {
+			actions()
+			ui.Box().Style(s.Grow(1))
+		}, func() {
+			ui.Box().Style(s.Grow(1))
+			actions()
 		})
 		toolbarSeparator()
 		iconButton("Refresh Workbench", "Read the repositories again (does not fetch)", refreshIcon,
@@ -983,9 +1008,7 @@ func (a *app) workbenchRowMenu(m *ui.Menu, w *workbenchState, key workbenchKey, 
 		if a.openEditorTab != nil {
 			m.Item(tr("Open in editor")).OnClick(handler(func() { a.openEditorTab(path) }))
 		}
-		if a.openTerminalTab != nil {
-			m.Item(tr("Open in terminal")).OnClick(handler(func() { a.openTerminalTab(path) }))
-		}
+		m.Item(tr("Open in terminal")).OnClick(handler(func() { a.openTerminalIn(path) }))
 		m.Item(tr(fileManagerName())).OnClick(handler(func() {
 			if err := revealInFileManager(path); err != nil {
 				a.notify("error", tr("Cannot show this folder"), safeError(err))
