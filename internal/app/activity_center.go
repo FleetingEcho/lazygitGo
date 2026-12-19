@@ -344,13 +344,26 @@ func (s *shell) activityCenterModal() {
 			}))
 			s.activityFilterChips(contributorsView)
 			ui.Divider()
-			ui.ScrollView().TrackScroll(lazyScroll(&s.activity.scroll)).Style(st.Grow(1), st.MinHeight(0)).Children(func() {
-				ui.DynamicOn(live(contributorsView), func(people bool) {
-					if people {
-						s.contributorsList()
-						return
-					}
-					s.activityFeed()
+			// With nothing to list, the message fills the room and sits in its
+			// middle; a scroll view would only be as tall as the message.
+			empty := func() bool { trackUI(); return !contributorsView() && len(s.activityItems()) == 0 }
+			ui.Show(live(empty), func() {
+				ui.Column().Style(st.Grow(1), st.MinHeight(0), st.Align(st.Center), st.Justify(st.Center), st.Gap(8), st.Padding(24)).Children(func() {
+					ui.Icon(historyIcon).Style(st.FontSize(25), st.TextColor(st.Palette.TextMuted))
+					ui.Text(tr("No activity matches")).Style(st.FontWeight(st.Bold))
+					ui.Text(tr("Activity appears here as you run commands, change history and transfer files. Clear a filter to see more.")).
+						Style(st.TextColor(st.Palette.TextMuted), st.TextAlign(st.Center), st.MaxWidth(460))
+				})
+			})
+			ui.Show(live(func() bool { return !empty() }), func() {
+				ui.ScrollView().TrackScroll(lazyScroll(&s.activity.scroll)).Style(st.Grow(1), st.MinHeight(0)).Children(func() {
+					ui.DynamicOn(live(contributorsView), func(people bool) {
+						if people {
+							s.contributorsList()
+							return
+						}
+						s.activityFeed()
+					})
 				})
 			})
 			ui.Divider()
