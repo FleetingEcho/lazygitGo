@@ -474,7 +474,12 @@ func (a *app) pickerLauncher(split, empty, stackPath bool) {
 			greeting := func() string { return homeGreeting(time.Now()) }
 			named := live(func() bool { return name() != "" })
 			if split {
-				ui.Text(live(greeting)).Style(s.SingleLine(true), s.MinWidth(0), s.Dynamic(func() s.Attr {
+				ui.Text(live(func() string {
+					if name() == "" {
+						return tr("Repository")
+					}
+					return greeting()
+				})).Style(s.SingleLine(true), s.MinWidth(0), s.Dynamic(func() s.Attr {
 					if name() == "" {
 						return s.Of(s.FontSize(titleSize), s.FontWeight(s.Bold))
 					}
@@ -488,8 +493,11 @@ func (a *app) pickerLauncher(split, empty, stackPath bool) {
 				ui.Row().Style(s.Align(s.Baseline), s.Gap(titleSize/4), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
 					// The greeting is light and the name semibold, so this reads as a
 					// welcome, not as a heading beside the list's bold one.
-					ui.Text(live(greeting)).Style(s.FontSize(titleSize), s.SingleLine(true), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+					ui.Show(live(func() bool { return name() == "" }), func() {
+						ui.Text(tr("Repository")).Style(s.FontSize(titleSize), s.FontWeight(s.Bold), s.SingleLine(true))
+					})
 					ui.Show(named, func() {
+						ui.Text(live(greeting)).Style(s.FontSize(titleSize), s.SingleLine(true), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 						ui.Text(live(name)).Style(s.FontSize(titleSize), s.FontWeight(s.Semibold), s.SingleLine(true), s.MinWidth(0),
 							s.TextColor(s.Palette.Accent)).TooltipTruncated()
 					})
