@@ -62,3 +62,28 @@ func TestBookmarkStoreRoundTrips(t *testing.T) {
 		t.Fatalf("cleared bookmarks came back: %+v", got)
 	}
 }
+
+func TestNormalizeBookmarksKeepsAStartOverAnEnd(t *testing.T) {
+	got := normalizeBookmarks([]codeBookmark{{Line: 4, End: true}, {Line: 4}, {Line: 9, End: true}})
+	if len(got) != 2 || got[0].End || !got[1].End {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRemovingTheLastBookmarkLeavesTheBookmarkedList(t *testing.T) {
+	stubCodeWorkspace(t, map[string]string{"a.txt": "one\ntwo\n", "b.txt": "x\n"})
+	h := menuTestApp(t)
+	openCodePageForTest(t, h, 2)
+	h.app.openCodeFile("a.txt", 0)
+	doc := waitForCodeDocument(t, h, "a.txt")
+	h.refresh()
+	h.app.toggleCodeBookmark(doc, 1)
+	h.app.setExplorerScope(scopeBookmarked)
+	if got := h.app.code.explorer.paths; len(got) != 1 || got[0] != "a.txt" {
+		t.Fatalf("bookmarked list = %v", got)
+	}
+	h.app.toggleCodeBookmark(doc, 1)
+	if got := h.app.code.explorer.paths; len(got) != 0 {
+		t.Fatalf("the list still shows %v after the bookmark was removed", got)
+	}
+}

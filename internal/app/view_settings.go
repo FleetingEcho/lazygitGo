@@ -1249,6 +1249,18 @@ func (a *app) errorLensSettings() {
 				a.settings.EditorErrorLens = on
 				a.settingsChanged()
 			}))
+		settingsSwitch("Problems in the file explorer", "Color the names of files that have problems and show how many, in the explorer", bindFunc(
+			func() bool { return !a.settings.EditorErrorLensHideInExplorer },
+			func(on bool) {
+				a.settings.EditorErrorLensHideInExplorer = !on
+				a.settingsChanged()
+			}))
+		settingsSwitch("Problems in the status bar", "Show the error, warning and information counts of the open files in the status bar; click them for the list", bindFunc(
+			func() bool { return a.settings.EditorErrorLensStatusBar },
+			func(on bool) {
+				a.settings.EditorErrorLensStatusBar = on
+				a.settingsChanged()
+			}))
 		settingsChoiceCard("Severities", "Choose which diagnostics Error Lens shows", func() {
 			ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(func() {
 				for _, item := range []struct {

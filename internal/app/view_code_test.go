@@ -226,7 +226,7 @@ func TestCodePageOpensFiltersAndClosesPersistentTabs(t *testing.T) {
 	})
 	h := menuTestApp(t)
 	openCodePageForTest(t, h, 2)
-	if !h.tester.HasText("main.go") || !h.tester.HasText("internal") || h.tester.HasText("app") {
+	if !h.tester.HasText("main.go") || !h.tester.HasText("internal/app") || h.tester.HasText("edit.go") {
 		t.Fatalf("the explorer does not start with collapsed directories: %q", h.texts())
 	}
 

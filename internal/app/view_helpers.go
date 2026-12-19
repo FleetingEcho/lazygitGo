@@ -240,21 +240,28 @@ func flatToggleIconButton(label, tooltip string, icon *ui.SVG, size, pad float32
 	button := quietButton(pad)
 	on := liveBool(active)
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
-	button.Style(s.Dynamic(func() s.Attr {
-		if on() {
-			return s.Background(s.Palette.Accent.Alpha(0.14))
-		}
-		return s.Attr{}
-	}))
+	button.Style(selectedButtonLook(on))
 	button.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(size), s.Dynamic(func() s.Attr {
 			if on() {
-				return s.TextColor(s.Palette.Accent)
+				return s.TextColor(s.Palette.AccentText)
 			}
 			return s.TextColor(s.Palette.Text)
 		}))
 	})
 	return button
+}
+
+// selectedButtonLook is how every toggle button shows it is on: filled with the
+// accent, its glyph in the accent's own ink. Off, it is left as it is.
+func selectedButtonLook(on func() bool) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if !on() {
+			return s.Attr{}
+		}
+		return s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
+			s.Hover(s.Background(s.Palette.Accent.Alpha(0.85))))
+	})
 }
 
 // flatIconButton is a borderless icon button for a pane's header and its

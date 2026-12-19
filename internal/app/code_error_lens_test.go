@@ -64,3 +64,73 @@ func TestErrorLensTooltipListsTheWorstFirstAndCapsTheRest(t *testing.T) {
 		t.Fatalf("tooltip = %q, want six lines then a count", got)
 	}
 }
+
+func TestCodeProblemCountsCountErrorsAndWarningsOfAnOpenFile(t *testing.T) {
+	a := &app{}
+	a.code.documents = map[string]*codeDocument{"x.go": {languageDiagnostics: map[string][]editor.Diagnostic{
+		"one": {{Severity: editor.SeverityError}, {Severity: editor.SeverityWarning}},
+		"two": {{Severity: editor.SeverityError}, {Severity: editor.SeverityInfo}},
+	}}}
+	if e, w := a.codeProblemCounts("x.go"); e != 2 || w != 1 {
+		t.Fatalf("errors=%d warnings=%d", e, w)
+	}
+	if e, w := a.codeProblemCounts("other.go"); e != 0 || w != 0 {
+		t.Fatal("a file that is not open has no problems to show")
+	}
+}
+
+func TestProblemsInTheStatusBarAreOffByDefaultAndCounted(t *testing.T) {
+	if defaultSettings().EditorErrorLensStatusBar {
+		t.Fatal("the status bar's problem counts should be off unless chosen")
+	}
+	files := []codeProblemFile{{path: "a.go", problems: []codeProblem{
+		{severity: editor.SeverityError}, {severity: editor.SeverityWarning}, {severity: editor.SeverityInfo}, {severity: editor.SeverityHint},
+	}}, {path: "b.go", problems: []codeProblem{{severity: editor.SeverityError}}}}
+	if e, w, o := codeProblemTotals(files); e != 2 || w != 1 || o != 2 {
+		t.Fatalf("errors=%d warnings=%d other=%d", e, w, o)
+	}
+}
+
+func TestFilterCodeProblemsByTextSeverityAndFile(t *testing.T) {
+	files := []codeProblemFile{
+		{path: "a.go", problems: []codeProblem{{severity: editor.SeverityError, message: "Unused variable"}, {severity: editor.SeverityHint, message: "defined here", source: "ts"}}},
+		{path: "b/c.go", problems: []codeProblem{{severity: editor.SeverityWarning, message: "Deprecated call"}}},
+	}
+	if got := filterCodeProblems(files, "UNUSED", nil, ""); len(got) != 1 || len(got[0].problems) != 1 {
+		t.Fatalf("text filter: %+v", got)
+	}
+	if got := filterCodeProblems(files, "", map[editor.Severity]bool{editor.SeverityError: true, editor.SeverityHint: true}, ""); len(got) != 1 || got[0].path != "b/c.go" {
+		t.Fatalf("severity filter: %+v", got)
+	}
+	if got := filterCodeProblems(files, "", nil, "a.go"); len(got) != 1 || got[0].path != "a.go" {
+		t.Fatalf("file filter: %+v", got)
+	}
+	if got := filterCodeProblems(files, "b/c", nil, ""); len(got) != 1 || got[0].path != "b/c.go" {
+		t.Fatalf("path filter: %+v", got)
+	}
+}
+
+func TestProblemScanWithNothingToLoadFinishesAtOnce(t *testing.T) {
+	a := &app{}
+	a.snapshot.Root = "/repo"
+	a.code.files = []string{"notes.unknown-extension"}
+	a.updateChanged = func(fn func() bool) { fn() }
+	a.startProblemScan()
+	if a.code.scan == nil || a.code.scan.running() {
+		t.Fatal("a scan with no covered files should finish immediately")
+	}
+	a.unloadProblemScan()
+	if a.code.scan != nil {
+		t.Fatal("unloading should forget the scan")
+	}
+}
+
+func TestProblemLevelHidesTheOtherSeverities(t *testing.T) {
+	if problemLevelHidden(0) != nil {
+		t.Fatal("All hides nothing")
+	}
+	hidden := problemLevelHidden(2)
+	if hidden[editor.SeverityWarning] || !hidden[editor.SeverityError] || !hidden[editor.SeverityInfo] || !hidden[editor.SeverityHint] {
+		t.Fatalf("warnings only: %v", hidden)
+	}
+}

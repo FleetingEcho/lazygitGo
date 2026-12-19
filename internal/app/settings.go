@@ -228,6 +228,12 @@ type appSettings struct {
 	// warnings.
 	EditorErrorLens           bool     `json:"editorErrorLens"`
 	EditorErrorLensSeverities []string `json:"editorErrorLensSeverities"`
+	// EditorErrorLensStatusBar adds the status bar's problem counts, which open
+	// a list of them. Off unless chosen.
+	EditorErrorLensStatusBar bool `json:"editorErrorLensStatusBar,omitempty"`
+	// EditorErrorLensHideInExplorer leaves the explorer's file names as they
+	// are, without the problem color and count. Shown unless chosen.
+	EditorErrorLensHideInExplorer bool `json:"editorErrorLensHideInExplorer,omitempty"`
 	// AutoSaveDelay is how many seconds after the last keystroke the Editor
 	// saves a changed file by itself; 0 turns auto-save off. It is meaningful
 	// once AutoSaveConfigured is set, so that settings written before the

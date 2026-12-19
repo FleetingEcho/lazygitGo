@@ -18,9 +18,12 @@ import (
 // changed outside the editor; offset is where the line starts in the open
 // buffer, which edits move.
 type codeBookmark struct {
-	Line   int    `json:"line"`
-	Label  string `json:"label,omitempty"`
-	Text   string `json:"text,omitempty"`
+	Line  int    `json:"line"`
+	Label string `json:"label,omitempty"`
+	Text  string `json:"text,omitempty"`
+	// End marks the last line of a bookmarked selection; the first line is an
+	// ordinary bookmark.
+	End    bool `json:"end,omitempty"`
 	offset int
 }
 
@@ -213,6 +216,7 @@ func normalizeBookmarks(marks []codeBookmark) []codeBookmark {
 			if out[n-1].Label == "" {
 				out[n-1].Label = mark.Label
 			}
+			out[n-1].End = out[n-1].End && mark.End
 			continue
 		}
 		out = append(out, mark)
@@ -231,8 +235,12 @@ func (a *app) applyCodeGutterMarks(document *codeDocument) {
 		if tip == "" {
 			tip = mark.Text
 		}
+		color, kind := style.Palette.Accent, tr("Bookmark")
+		if mark.End {
+			color, kind = style.Palette.Success, tr("Bookmark end")
+		}
 		marks = append(marks, editor.GutterMark{
-			Line: mark.Line, Color: style.Palette.Accent, Icon: editor.GutterBookmark, Tooltip: tr("Bookmark") + ": " + tip,
+			Line: mark.Line, Color: color, Icon: editor.GutterBookmark, Tooltip: kind + ": " + tip,
 		})
 	}
 	document.state.GutterMarks = marks
@@ -253,6 +261,7 @@ func (a *app) toggleCodeBookmark(document *codeDocument, line int) {
 	a.bookmarks().set(a.snapshot.Root, document.path, document.bookmarks)
 	a.applyCodeGutterMarks(document)
 	document.state.Refresh()
+	a.refreshBookmarkedFiles()
 	redraw()
 }
 
@@ -363,4 +372,92 @@ func (a *app) followBookmarkRenames() {
 			document.bookmarks, document.bookmarksReady = nil, false
 		}
 	}
+}
+
+// selectionBookmarkLines are the first and last line a selection covers. A
+// selection that ends at the start of a line does not reach into it.
+func selectionBookmarkLines(snapshot editor.Snapshot, selection editor.Selection) (first, last int) {
+	first = snapshot.LineOf(selection.Start())
+	end := selection.End()
+	last = snapshot.LineOf(end)
+	if end > selection.Start() && end == snapshot.LineStart(last) && last > first {
+		last--
+	}
+	return first, last
+}
+
+// bookmarkSelection bookmarks the first line of the selection and, in another
+// color, its last line; when both are already bookmarked it removes them.
+func (a *app) bookmarkSelection(document *codeDocument, first, last int) {
+	if document == nil || document.state == nil || !document.bookmarksReady || first < 0 || last >= document.state.Buffer.LineCount() || first >= last {
+		return
+	}
+	has := func(line int) bool {
+		return slices.ContainsFunc(document.bookmarks, func(mark codeBookmark) bool { return mark.Line == line })
+	}
+	if has(first) && has(last) {
+		document.bookmarks = slices.DeleteFunc(document.bookmarks, func(mark codeBookmark) bool { return mark.Line == first || mark.Line == last })
+	} else {
+		snapshot := document.state.Buffer.Snapshot()
+		for _, line := range []int{first, last} {
+			if !has(line) {
+				document.bookmarks = append(document.bookmarks, codeBookmark{
+					Line: line, Text: bookmarkLineText(document, line), End: line == last, offset: snapshot.LineStart(line),
+				})
+			}
+		}
+		document.bookmarks = normalizeBookmarks(document.bookmarks)
+	}
+	a.bookmarks().set(a.snapshot.Root, document.path, document.bookmarks)
+	a.applyCodeGutterMarks(document)
+	document.state.Refresh()
+	a.refreshBookmarkedFiles()
+	redraw()
+}
+
+// codeBookmarkMenu is the context menu's bookmark entry: for the line the
+// caret is on, or for the first and last line of a selection over several.
+func (a *app) codeBookmarkMenu(menu *ui.Menu, document *codeDocument) {
+	if document == nil || document.state == nil || document.state.Buffer == nil || !document.bookmarksReady {
+		return
+	}
+	selection := document.state.Selection()
+	first, last := selectionBookmarkLines(document.state.Buffer.Snapshot(), selection)
+	if !selection.Empty() && first < last {
+		set := slices.ContainsFunc(document.bookmarks, func(mark codeBookmark) bool { return mark.Line == first }) &&
+			slices.ContainsFunc(document.bookmarks, func(mark codeBookmark) bool { return mark.Line == last })
+		label := tr("Bookmark Selection (start and end)")
+		if set {
+			label = tr("Remove Selection Bookmarks")
+		}
+		menu.Item(label).OnClick(a.on(func() { a.bookmarkSelection(document, first, last) }))
+		return
+	}
+	line := document.state.CursorPos().Line
+	label := tr("Bookmark This Line")
+	if slices.ContainsFunc(document.bookmarks, func(mark codeBookmark) bool { return mark.Line == line }) {
+		label = tr("Remove Bookmark")
+	}
+	menu.Item(label).Shortcut(ui.Ctrl|ui.Alt, ui.KeyK).OnClick(a.on(func() { a.toggleCodeBookmark(document, line) }))
+}
+
+// refreshBookmarkedFiles quietly redraws the explorer's list when it shows
+// the bookmarked files, so a file whose last bookmark was just removed (or
+// whose first was just set) leaves or joins it at once.
+func (a *app) refreshBookmarkedFiles() {
+	if a.code.explorer.scope != scopeBookmarked {
+		return
+	}
+	a.syncExplorerScope()
+	if a.code.treeDirty {
+		a.syncCodeTree()
+	}
+}
+
+// bookmarkCount is how many bookmarks a file of this workspace has.
+func (a *app) bookmarkCount(path string) int {
+	if a.snapshot.Root == "" {
+		return 0
+	}
+	return len(a.bookmarks().get(a.snapshot.Root, path))
 }

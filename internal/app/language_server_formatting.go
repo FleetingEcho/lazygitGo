@@ -75,6 +75,7 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 // a file: a reference to them, their history and a search of the code changes.
 // Every file in the Editor has these, whether or not a language server reads it.
 func (a *app) codeDocumentRepositoryMenu(menu *ui.Menu, document *codeDocument) {
+	a.codeBookmarkMenu(menu, document)
 	if document != nil && document.state != nil && document.state.Buffer != nil && !document.readOnly {
 		services := currentServices()
 		a.editorToolsMenu(menu, document, services)

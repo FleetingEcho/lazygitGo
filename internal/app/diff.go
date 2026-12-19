@@ -155,13 +155,7 @@ func toggleIconButton(label string, tooltip func() string, on func() bool, run f
 	button := compactIconButton(navButton(""))
 	button.Label(tr(label)).Tooltip(live(func() string { return tr(tooltip()) })).OnClick(handler(run))
 	active := liveBool(on)
-	button.Style(s.Dynamic(func() s.Attr {
-		if !active() {
-			return s.Attr{}
-		}
-		return s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
-			s.Hover(s.Background(s.Palette.Accent.Alpha(0.85))))
-	}))
+	button.Style(selectedButtonLook(active))
 	return button
 }
 
