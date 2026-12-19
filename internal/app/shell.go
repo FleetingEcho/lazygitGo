@@ -427,6 +427,9 @@ func (s *shell) newTab(path string) *tab {
 	a.openTerminalTab = func(path string) {
 		s.request(func() { s.openTabWithPolicyAndTerminal(path, openGitOnly, true) })
 	}
+	a.openEditorTab = func(path string) {
+		s.request(func() { s.openEditorTab(path) })
+	}
 	a.openHomeTab = func() {
 		s.request(s.showHome)
 	}

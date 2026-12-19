@@ -80,6 +80,7 @@ func (a *app) workbenchView() {
 			a.workbenchStatusBar()
 		})
 		a.workbenchScanDialog(w)
+		a.workbenchRecentDialog(w)
 		a.workbenchFilterModal(w)
 		a.workbenchNickModal(w)
 	})
@@ -374,7 +375,7 @@ func (a *app) workbenchPickBar(w *workbenchState) {
 			}))
 			dialogSecondaryButton(tr("Clear selection")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 })).
 				OnClick(handler(func() { w.picked = nil; redraw() }))
-			dialogSecondaryButton(tr("Remove from Workbench")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 || a.confirm != nil })).
+			dialogSecondaryButton(tr("Remove from list")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 || a.confirm != nil })).
 				OnClick(handler(func() { a.confirmRemoveWorkbenchRepos(w) }))
 		})
 	})
@@ -461,7 +462,7 @@ type wbInfo struct {
 	remoteGone                                                                    bool
 	trees, branches                                                               int
 	wt                                                                            workbench.Worktree
-	hasTree, opened                                                               bool
+	hasTree, opened, pinned                                                       bool
 	commit                                                                        int64
 	// Branch numbers: against its upstream, and against the default branch.
 	ahead, behind, baseAhead, baseBehind int32
@@ -480,7 +481,7 @@ func (a *app) workbenchInfo(w *workbenchState, key workbenchKey) wbInfo {
 	if !ok {
 		return wbInfo{}
 	}
-	d := wbInfo{det: w.details[key], repo: r.DisplayName(), qualifier: w.qualifiers[r.ID], path: r.Path, nick: r.Nick, trees: linkedWorktrees(r), branches: len(r.Branches), problem: r.Meta.Err}
+	d := wbInfo{det: w.details[key], repo: r.DisplayName(), qualifier: w.qualifiers[r.ID], path: r.Path, nick: r.Nick, pinned: r.Pinned, trees: linkedWorktrees(r), branches: len(r.Branches), problem: r.Meta.Err}
 	if r.Meta.TimedOut {
 		d.problem = tr("Timed out")
 	}
@@ -656,6 +657,9 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 								ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.NoShrink(true), s.Background(s.Palette.Success)).
 									Tooltip(tr("Current branch"))
 							}
+							if key.kind == wbRepo && d.pinned {
+								ui.Icon(pinIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent)).Tooltip(tr("Pinned to the top"))
+							}
 							if key.kind == wbRepo && d.nick != "" {
 								ui.Text(d.nick).Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.Padding(1, 7), cornerRadius(8),
 									s.Background(s.Palette.Accent.Alpha(.14)), s.TextColor(s.Palette.Accent)).Tooltip(tr("Nickname"))
@@ -708,12 +712,10 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 		})
 	})
 	// A right click shows which row the menu is about.
-	row.Element().ObserveInput(func(event ui.InputEvent) {
-		if event.Kind == ui.InputPointerDown && event.Button == 1 {
-			w.list.chooseRow(row.Index())
-			w.choose(row.Index())
-		}
-	})
+	row.Element().ObserveInput(a.rightClickChooses(handler(func() {
+		w.list.chooseRow(row.Index())
+		w.choose(row.Index())
+	})))
 	row.Element().PopoverMenu(func(m *ui.Menu) { a.workbenchRowMenu(m, w, key, services); redraw() })
 }
 
@@ -942,6 +944,10 @@ func workbenchFlags(wt *workbench.Worktree) string {
 }
 
 func (a *app) workbenchRowMenu(m *ui.Menu, w *workbenchState, key workbenchKey, services uiServices) {
+	if w.multi && key.kind == wbRepo && w.picked[key.repo] {
+		a.workbenchPickedMenu(m, w, services)
+		return
+	}
 	var repo *workbench.Repo
 	path, branch := "", ""
 	switch key.kind {
@@ -972,23 +978,124 @@ func (a *app) workbenchRowMenu(m *ui.Menu, w *workbenchState, key workbenchKey, 
 		label = "Open or close"
 	}
 	m.Item(tr(label)).OnClick(handler(func() { a.activateWorkbenchRow(w, key) }))
+	if path != "" && a.openTab != nil {
+		m.Item(tr("Open in new tab")).OnClick(handler(func() { a.openTab(path, openGitOnly) }))
+		if a.openEditorTab != nil {
+			m.Item(tr("Open in editor")).OnClick(handler(func() { a.openEditorTab(path) }))
+		}
+		if a.openTerminalTab != nil {
+			m.Item(tr("Open in terminal")).OnClick(handler(func() { a.openTerminalTab(path) }))
+		}
+		m.Item(tr(fileManagerName())).OnClick(handler(func() {
+			if err := revealInFileManager(path); err != nil {
+				a.notify("error", tr("Cannot show this folder"), safeError(err))
+			}
+		}))
+	}
 	m.Separator()
 	if path != "" {
-		m.Item(tr("Copy path")).OnClick(handler(func() { a.notifyCopied(services, "path", path) }))
+		m.Item(tr("Copy absolute path")).OnClick(handler(func() { a.notifyCopied(services, "path", path) }))
+		m.Item(tr("Copy relative path")).OnClick(handler(func() { a.notifyCopied(services, "path", workbenchShortPath(path)) }))
 	}
 	if branch != "" {
 		m.Item(tr("Copy branch name")).OnClick(handler(func() { a.notifyCopied(services, "branch name", branch) }))
 	}
+	if key.kind == wbWorktree && path != "" {
+		m.Item(tr("Copy cd command")).OnClick(handler(func() { a.notifyCopied(services, "command", "cd "+shellQuote(path)) }))
+	}
+	if commit := workbenchRowCommit(w, key); commit != "" {
+		m.Item(tr("Copy commit hash")).OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit) }))
+	}
 	id, repoPath, name := repo.ID, repo.Path, repo.DisplayName()
+	pinLabel := "Pin to top"
+	if repo.Pinned {
+		pinLabel = "Unpin from top"
+	}
+	m.Item(tr(pinLabel)).OnClick(handler(func() { a.setWorkbenchPinned(w, []string{repoPath}, !repo.Pinned) }))
+	m.Item(tr("Refresh this repository")).OnClick(handler(func() { a.refreshWorkbenchRepo(w, repoPath) }))
 	m.Item(tr("Nickname…")).OnClick(handler(func() { a.openWorkbenchNick(w, id) }))
 	m.Item(tr("Show only this repository")).OnClick(handler(func() {
 		w.mem.repoScope = id
 		w.search()
 	}))
 	m.Separator()
-	m.Item(tr("Remove repository from Workbench")).Danger().Disabled(a.confirm != nil).OnClick(handler(func() {
+	m.Item(tr("Remove from list")).Danger().Disabled(a.confirm != nil).OnClick(handler(func() {
 		a.confirmRemoveWorkbenchRepo(w, repoPath, name)
 	}))
+}
+
+// workbenchPickedMenu is the menu of a checked repository while several are
+// checked: only what acts on all of them.
+func (a *app) workbenchPickedMenu(m *ui.Menu, w *workbenchState, services uiServices) {
+	repos := w.pickedRepos()
+	if len(repos) == 0 {
+		return
+	}
+	paths := make([]string, len(repos))
+	pinned := true
+	for i, r := range repos {
+		paths[i] = r.Path
+		pinned = pinned && r.Pinned
+	}
+	m.Item(tr("Copy paths")).OnClick(handler(func() { a.notifyCopied(services, "paths", strings.Join(paths, "\n")) }))
+	pinLabel := "Pin to top"
+	if pinned {
+		pinLabel = "Unpin from top"
+	}
+	m.Item(tr(pinLabel)).OnClick(handler(func() { a.setWorkbenchPinned(w, paths, !pinned) }))
+	m.Item(tr("Refresh selected repositories")).OnClick(handler(func() {
+		for _, path := range paths {
+			a.refreshWorkbenchRepo(w, path)
+		}
+	}))
+	m.Separator()
+	m.Item(tr("Remove from list")).Danger().Disabled(a.confirm != nil).OnClick(handler(func() { a.confirmRemoveWorkbenchRepos(w) }))
+}
+
+// workbenchRowCommit is the commit a row stands at, when it has one.
+func workbenchRowCommit(w *workbenchState, key workbenchKey) string {
+	switch key.kind {
+	case wbWorktree:
+		if _, wt, ok := w.worktreeAt(key); ok {
+			return wt.Head
+		}
+	}
+	return ""
+}
+
+// setWorkbenchPinned pins or unpins repositories, by path.
+func (a *app) setWorkbenchPinned(w *workbenchState, paths []string, pinned bool) {
+	changed := false
+	for _, path := range paths {
+		if w.config.SetPinned(path, pinned) {
+			changed = true
+			if i := w.repoIndexByPath(path); i >= 0 {
+				w.repos[i].Pinned = pinned
+			}
+		}
+	}
+	if !changed {
+		return
+	}
+	a.saveWorkbenchConfig(w)
+	w.rebuild()
+}
+
+// refreshWorkbenchRepo reads one repository again, with the status of each of
+// its worktrees. Nothing is fetched.
+func (a *app) refreshWorkbenchRepo(w *workbenchState, path string) {
+	if w.sched == nil || w.repoIndexByPath(path) < 0 {
+		return
+	}
+	a.queueWorkbenchRepo(path, workbench.PriorityVisible)
+	i := w.repoIndexByPath(path)
+	for j := range w.repos[i].Worktrees {
+		wt := &w.repos[i].Worktrees[j]
+		if !wt.Missing && !wt.Bare {
+			a.queueWorkbenchStatus(wt.Path, workbench.PriorityVisible)
+		}
+	}
+	a.afterWorkbenchChange(w)
 }
 
 // confirmRemoveWorkbenchRepo asks, then forgets the repository; its files stay.

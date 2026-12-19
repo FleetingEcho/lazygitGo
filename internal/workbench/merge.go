@@ -22,6 +22,7 @@ func Merge(config Config, cached []Repo) []Repo {
 		}
 		repo.Name = chosen.Name
 		repo.Nick = chosen.Nick
+		repo.Pinned = chosen.Favorite
 		repo.Link()
 		out = append(out, repo)
 	}

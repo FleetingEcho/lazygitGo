@@ -161,6 +161,9 @@ type Repo struct {
 	// Nick is the user's own name for finding the repository (see RepoConfig),
 	// set from the configuration and never saved with the cache.
 	Nick string `json:"-"`
+	// Pinned keeps the repository at the top of the list; set from the
+	// configuration and never saved with the cache.
+	Pinned bool `json:"-"`
 	// Meta stamps the worktree list and the branch list, which are read together.
 	Meta Stamp `json:"m"`
 }

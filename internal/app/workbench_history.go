@@ -96,11 +96,7 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 	// A click reads the commit's files and diff beside the history.
 	element.OnClick(handler(func() { a.openWorkbenchCommit(w, commit) }))
 	// A right click shows which commit the menu is about.
-	element.ObserveInput(func(event ui.InputEvent) {
-		if event.Kind == ui.InputPointerDown && event.Button == 1 {
-			w.logList.chooseRow(row.Index())
-		}
-	})
+	element.ObserveInput(a.rightClickChooses(handler(func() { w.logList.chooseRow(row.Index()) })))
 	services := currentServices()
 	element.PopoverMenu(func(m *ui.Menu) {
 		m.Item(tr("Show diff here")).OnClick(handler(func() { a.openWorkbenchCommit(w, commit) }))
