@@ -108,6 +108,11 @@ type appSettings struct {
 	// SimplePushConfirm asks a plain question before pushing instead of showing
 	// the commits and files.
 	SimplePushConfirm bool `json:"simplePushConfirm,omitempty"`
+	// PullWithoutAsking pulls at once, without the window that lists what the
+	// pull brings in. PushWithoutAsking pushes at once without any window; the
+	// hooks still run before the push.
+	PullWithoutAsking bool `json:"pullWithoutAsking,omitempty"`
+	PushWithoutAsking bool `json:"pushWithoutAsking,omitempty"`
 	// NoHighlightChanges leaves the names in the Code tree uncolored. Changed
 	// files and the folders that hold them are highlighted unless it is set.
 	NoHighlightChanges bool `json:"noHighlightChanges,omitempty"`

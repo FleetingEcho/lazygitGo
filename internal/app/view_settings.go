@@ -1003,6 +1003,8 @@ func (a *app) behaviorSettings() {
 			// What jj does not use is left out while a jj repository is open.
 			ui.Show(liveBool(a.usesGit), func() {
 				inverted("Review commits and files before pushing", "Show what a push will send, with its diffs, instead of a plain confirmation", &a.settings.SimplePushConfirm)
+				inverted("Confirm before pulling", "Show what a pull will bring in before it runs. Off, a pull runs at once", &a.settings.PullWithoutAsking)
+				inverted("Confirm before pushing", "Show a window before a push. Off, a push runs at once; its hooks still run", &a.settings.PushWithoutAsking)
 			})
 			inverted("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &a.settings.NoHighlightChanges)
 			inverted("Fold folders that hold only one folder", "", &a.settings.NoFoldSingleFolders)

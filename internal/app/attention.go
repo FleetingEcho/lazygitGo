@@ -74,6 +74,11 @@ func (a *app) confirmPush() {
 		a.openAddRemote()
 		return
 	}
+	if a.settings.PushWithoutAsking {
+		// No window; the push still goes through the hooks (guardPush).
+		a.pushBranches(nil)
+		return
+	}
 	if a.pushReviewAvailable() {
 		a.openPushReview(false)
 		return
