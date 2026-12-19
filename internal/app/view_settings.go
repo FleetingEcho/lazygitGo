@@ -319,7 +319,7 @@ func settingsRefusable(get func() bool, set func(bool)) *ui.Signal[bool] {
 
 // settingsControlHeight is the one height of the settings dialog's fields and
 // buttons, so a row of them lines up whatever each is made of.
-const settingsControlHeight float32 = 32
+const settingsControlHeight float32 = 26
 
 // settingsOptionButton is one of a row of choices: the chosen one takes the
 // look of a primary button.

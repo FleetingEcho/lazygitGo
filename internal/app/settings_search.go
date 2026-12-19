@@ -360,7 +360,8 @@ func (a *app) settingsSearchInput() {
 			Checked(on).OnClick(handler(func() { a.settingsUI.changedOnly = !a.settingsUI.changedOnly }))
 		chip.Style(s.NoShrink(true), s.Height(settingsControlHeight), s.Dynamic(func() s.Attr {
 			if !on() {
-				return s.Attr{}
+				// Keep the label readable under the pointer.
+				return s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))
 			}
 			return s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 		}))
