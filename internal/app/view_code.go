@@ -1491,6 +1491,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 			return
 		}
 		a.applyCodeEditorPreferences(document.state)
+		a.syncErrorLens(document)
 		a.applyEditorConfig(document)
 		document.state.ReadOnly = viewOnly || document.readOnly || document.loading || document.blameRevision != ""
 		a.syncLanguageDocumentFeatures(document)

@@ -259,14 +259,21 @@ func syncCodeDocumentInlays(document *codeDocument) {
 	if document == nil || document.state == nil {
 		return
 	}
-	inlays := make([]editor.Inlay, 0, len(document.languageInlays)+len(document.blameInlays))
+	inlays := make([]editor.Inlay, 0, len(document.languageInlays)+len(document.lensInlays)+len(document.blameInlays))
 	inlays = append(inlays, document.languageInlays...)
-	inlays = append(inlays, document.blameInlays...)
+	inlays = append(inlays, document.lensInlays...)
+	// A diagnostic outranks the blame note on the same line.
+	for _, blame := range document.blameInlays {
+		if !slices.ContainsFunc(document.lensInlays, func(lens editor.Inlay) bool { return lens.Offset == blame.Offset }) {
+			inlays = append(inlays, blame)
+		}
+	}
+	shared := append(slices.Clone(document.languageInlays), document.lensInlays...)
 	document.eachView(func(view *editor.State) {
 		if view == document.state {
 			view.SetInlays(inlays)
 		} else {
-			view.SetInlays(slices.Clone(document.languageInlays))
+			view.SetInlays(slices.Clone(shared))
 		}
 	})
 }
