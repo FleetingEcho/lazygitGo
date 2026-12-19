@@ -200,6 +200,7 @@ func (r *gitHookRun) commit(ctx context.Context, messageFile string) ([]hooks.Fa
 // stripComments drops the comment lines Git leaves in a message being edited.
 func stripComments(root, text string) string {
 	cmd := exec.Command("git", "stripspace", "--strip-comments")
+	repository.ConfigureBackgroundCommand(cmd)
 	cmd.Dir = root
 	cmd.Stdin = strings.NewReader(text)
 	if out, err := cmd.Output(); err == nil {
@@ -271,6 +272,7 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 // would replace them.
 func isAncestor(root, old, new string) bool {
 	cmd := exec.Command("git", "merge-base", "--is-ancestor", old, new)
+	repository.ConfigureBackgroundCommand(cmd)
 	cmd.Dir = root
 	return cmd.Run() == nil
 }
@@ -364,6 +366,7 @@ var openHookTerminal = func() (*os.File, func()) {
 // gitOutput is the first line Git prints for args in dir, "" when it fails.
 func gitOutput(dir string, args ...string) string {
 	cmd := exec.Command("git", args...)
+	repository.ConfigureBackgroundCommand(cmd)
 	cmd.Dir = dir
 	var out bytes.Buffer
 	cmd.Stdout = &out

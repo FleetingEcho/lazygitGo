@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
 
 var (
@@ -107,7 +109,7 @@ func (g Git) command(ctx context.Context, dir string, args ...string) *exec.Cmd 
 	full := make([]string, 0, len(args)+3)
 	full = append(full, "-C", dir, "--no-optional-locks")
 	full = append(full, args...)
-	cmd := exec.CommandContext(ctx, g.bin(), full...)
+	cmd := executil.CommandContext(ctx, g.bin(), full...)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GIT_PAGER=cat")
 	cmd.WaitDelay = 2 * time.Second
 	return cmd
