@@ -22,6 +22,26 @@ func (a *app) workbenchCommits(w *workbenchState) {
 		k := w.mem.selected
 		return k.kind == wbRepo || k.kind == wbWorktree || k.kind == wbBranch
 	})
+	// The first commit of a history is chosen when it is shown: for each row
+	// chosen, and when its history arrives. With a diff open the diff follows, or
+	// it would go on showing a commit of the row that was left.
+	ui.Watch(live(func() string {
+		l := w.currentLog()
+		if l == nil || len(l.commits) == 0 {
+			return ""
+		}
+		return w.mem.selected.repo + "\x00" + w.mem.selected.name + "\x00" + strconv.Itoa(int(w.mem.selected.kind))
+	}), func(now, _ string) {
+		if now == "" {
+			return
+		}
+		first := w.currentLog().commits[0]
+		w.logSel = 0
+		w.logList.ScrollTo(0, s.Start)
+		if w.cv != nil {
+			a.openWorkbenchCommit(w, first)
+		}
+	})
 	ui.Show(selectable, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 			wbRule()

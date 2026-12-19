@@ -696,3 +696,18 @@ func TestWorkbenchHistoryStartsAtTheTopForEachRow(t *testing.T) {
 		t.Fatalf("another row kept the old commit chosen: %d", w.logSel)
 	}
 }
+
+func TestWorkbenchChoosesTheFirstCommitOfEachHistory(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	w := showTestWorkbench(t, s, tt, updated, repo)
+	w.choose(0)
+	waitWorkbench(t, updated, tt, func() bool { return w.logs[w.mem.selected] != nil && len(w.logs[w.mem.selected].commits) > 0 })
+	tt.Frame()
+	if w.logSel != 0 {
+		t.Fatalf("the first commit was not chosen when its history arrived: %d", w.logSel)
+	}
+	if w.cv != nil {
+		t.Fatal("a diff opened by itself although none was open")
+	}
+}
