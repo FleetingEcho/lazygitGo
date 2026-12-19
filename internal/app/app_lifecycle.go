@@ -91,7 +91,7 @@ func newApp(opener repositoryOpener) *app {
 		// settings file is read.
 		settings:          settings,
 		diffWrap:          settings.DiffWrap,
-		sshSecretBackend:  mygo.Secrets,
+		sshSecretBackend:  mygoKeychain{mygo.Secrets},
 		sshSessionSecrets: map[string]string{},
 		// The file history drawer is wide enough for its three columns.
 		fileHistoryWidth:         80,

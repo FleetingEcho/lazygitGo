@@ -996,6 +996,7 @@ func plural(n int) string {
 func (a *app) changesHeader() {
 	busy := live(func() bool { return a.actionBusy || a.session == nil })
 	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true), s.NoShrink(true)).Children(func() {
+		ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 		ui.Text(tr("Changes")).Style(s.FontSize(15), s.FontWeight(s.Bold))
 		ui.Show(live(func() bool { return len(a.snapshot.Files) > 0 }), func() {
 			count := func() int { return len(a.snapshot.Files) }
