@@ -278,7 +278,7 @@ func (a *app) settingsHeader() {
 				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 		a.settingsSearchInput()
-		iconButton("Close settings", "Escape", closeIcon, nil, a.closeSettings)
+		iconButton("Close settings", "Escape", closeIcon, nil, a.closeSettings).Style(s.Width(settingsControlHeight), s.Height(settingsControlHeight))
 	})
 }
 
@@ -317,10 +317,14 @@ func settingsRefusable(get func() bool, set func(bool)) *ui.Signal[bool] {
 	return signal
 }
 
+// settingsControlHeight is the one height of the settings dialog's fields and
+// buttons, so a row of them lines up whatever each is made of.
+const settingsControlHeight float32 = 32
+
 // settingsOptionButton is one of a row of choices: the chosen one takes the
 // look of a primary button.
 func settingsOptionButton(label string, chosen func() bool) ui.Element {
-	return navButton(label).Style(restyled(func(t *ui.Theme) s.Attr {
+	return navButton(label).Style(s.Height(settingsControlHeight), restyled(func(t *ui.Theme) s.Attr {
 		if !chosen() {
 			return s.Attr{}
 		}
@@ -820,7 +824,7 @@ func (a *app) settingNumber(label, hint string, value *float64, lo, hi, step flo
 		recordedInput(ui.NumberInput(bindFunc(func() float64 { return *value }, func(v float64) {
 			*value = v
 			a.settingsChanged()
-		}), lo, hi, step)).Label(trf("%s settings", tr(label)))
+		}), lo, hi, step)).Label(trf("%s settings", tr(label))).Style(s.Height(settingsControlHeight))
 	})
 }
 
@@ -865,7 +869,7 @@ func (a *app) layoutSettings() {
 						a.settings.IslandGap = int(math.Round(v))
 						a.settingsChanged()
 					})
-					recordedInput(ui.NumberInput(value, 1, maxIslandGap, 1)).Label(trf("%s settings", tr("Panel gap")))
+					recordedInput(ui.NumberInput(value, 1, maxIslandGap, 1)).Label(trf("%s settings", tr("Panel gap"))).Style(s.Height(settingsControlHeight))
 				})
 			})
 			typographyGroup("Density", "How much room controls and lists take", func() {
@@ -883,7 +887,7 @@ func (a *app) typographySettings() {
 			recordedInput(ui.NumberInput(bindFunc(func() float64 { return float64(*value) }, func(v float64) {
 				*value = normalizeFontWeight(int(v), defaultFontWeight)
 				a.settingsChanged()
-			}), 100, 900, 100)).Label(trf("%s settings", tr(label)))
+			}), 100, 900, 100)).Label(trf("%s settings", tr(label))).Style(s.Height(settingsControlHeight))
 		})
 	}
 	font := func(label, hint, name string, value *string) {
@@ -1078,7 +1082,7 @@ func (a *app) backgroundFetchIntervalChoice() {
 				a.settings.AutoFetchConfigured = true
 				a.settingsChanged()
 			})
-			recordedInput(ui.NumberInput(minutes, 1, 24*60, 1)).Label(tr("Custom fetch interval in minutes")).Style(s.Width(140))
+			recordedInput(ui.NumberInput(minutes, 1, 24*60, 1)).Label(tr("Custom fetch interval in minutes")).Style(s.Width(140), s.Height(settingsControlHeight))
 			ui.Text(tr("min")).Style(s.TextColor(s.Palette.TextMuted))
 		})
 	})
@@ -1177,7 +1181,8 @@ func (a *app) editorSettings() {
 				}))
 			})
 			flatIconButton("Add custom editor", "Add a custom external editor", plusIcon, 14, 4,
-				func() bool { return a.settingsUI.customEditorFormOpen }, a.openCustomEditorForm)
+				func() bool { return a.settingsUI.customEditorFormOpen }, a.openCustomEditorForm).
+				Style(s.Width(settingsControlHeight), s.Height(settingsControlHeight))
 		})
 		a.customEditorForm()
 		settingsNote("", 1).Style(s.MaxWidth(480))
@@ -1192,6 +1197,8 @@ func (a *app) codeEditorSettings() {
 		a.editorSettings()
 		ui.Divider()
 		a.builtInEditorPreferenceSettings()
+		ui.Divider()
+		a.errorLensSettings()
 		ui.Divider()
 		a.editorShortcutSettings()
 	})
@@ -1221,8 +1228,6 @@ func (a *app) builtInEditorPreferenceSettings() {
 		{"Semantic highlighting", &a.settings.EditorSemanticHighlighting},
 		{"Minimap", &a.settings.EditorMinimap},
 		{"Sticky symbol header", &a.settings.EditorStickyScroll},
-		{"Error Lens", &a.settings.EditorErrorLens},
-		{"Error Lens: show information and hints", &a.settings.EditorErrorLensHints},
 	} {
 		settingsSwitch(item.label, "", bindFunc(func() bool { return *item.value }, func(on bool) {
 			*item.value = on
@@ -1231,6 +1236,45 @@ func (a *app) builtInEditorPreferenceSettings() {
 	}
 	a.autoSaveSettings()
 	a.zoektSearchSettings()
+}
+
+// errorLensSettings is Error Lens's own area: the switch, and a chip for each
+// severity, any combination of which can be shown.
+func (a *app) errorLensSettings() {
+	settingsSection(func() {
+		settingsGroup(errorIcon, "Error Lens", "Show diagnostics at the end of their lines")
+		settingsSwitch("Error Lens", "Tint the lines that have diagnostics and end them with the message", bindFunc(
+			func() bool { return a.settings.EditorErrorLens },
+			func(on bool) {
+				a.settings.EditorErrorLens = on
+				a.settingsChanged()
+			}))
+		settingsChoiceCard("Severities", "Choose which diagnostics Error Lens shows", func() {
+			ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(func() {
+				for _, item := range []struct {
+					label, key string
+					icon       *ui.SVG
+					tone       func(*ui.Theme) s.Color
+				}{
+					{"Errors", "error", errorIcon, func(t *ui.Theme) s.Color { return t.Danger }},
+					{"Warnings", "warning", warningIcon, func(t *ui.Theme) s.Color { return t.Warning }},
+					{"Information", "info", infoIcon, func(t *ui.Theme) s.Color { return t.Accent }},
+					{"Hints", "hint", hintIcon, func(t *ui.Theme) s.Color { return t.TextMuted }},
+				} {
+					shown := func() bool { return errorLensHas(a.settings.EditorErrorLensSeverities, item.key) }
+					chip := settingsToneChip(trf("Show %s", tr(item.label)), tr("Click to toggle"), item.tone, shown)
+					chip.Children(func() {
+						ui.Icon(item.icon).Style(s.FontSize(14))
+						ui.Text(tr(item.label)).Style(s.SingleLine(true))
+					})
+					chip.OnClick(handler(func() {
+						a.settings.EditorErrorLensSeverities = errorLensToggle(a.settings.EditorErrorLensSeverities, item.key, !shown())
+						a.settingsChanged()
+					}))
+				}
+			})
+		})
+	})
 }
 
 // autoSaveSettings is the switch for saving changed files by themselves, and
@@ -1253,7 +1297,7 @@ func (a *app) autoSaveSettings() {
 				a.settings.AutoSaveDelay = min(max(int(v), 1), maxAutoSaveDelay)
 				a.settingsChanged()
 			})
-			recordedInput(ui.NumberInput(seconds, 1, maxAutoSaveDelay, 1)).Label(tr("Auto-save delay in seconds")).Style(s.Width(120))
+			recordedInput(ui.NumberInput(seconds, 1, maxAutoSaveDelay, 1)).Label(tr("Auto-save delay in seconds")).Style(s.Width(120), s.Height(settingsControlHeight))
 			ui.Text(tr("sec")).Style(s.TextColor(s.Palette.TextMuted))
 		})
 	})

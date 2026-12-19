@@ -223,10 +223,11 @@ type appSettings struct {
 	EditorMinimap               bool   `json:"editorMinimap"`
 	EditorStickyScroll          bool   `json:"editorStickyScroll"`
 	// Error Lens ends the lines that have diagnostics with their message and
-	// tints them; the second setting adds information and hints to the
-	// errors and warnings it shows.
-	EditorErrorLens      bool `json:"editorErrorLens"`
-	EditorErrorLensHints bool `json:"editorErrorLensHints,omitempty"`
+	// tints them. EditorErrorLensSeverities picks which diagnostics it shows,
+	// from "error", "warning", "info" and "hint"; unset means errors and
+	// warnings.
+	EditorErrorLens           bool     `json:"editorErrorLens"`
+	EditorErrorLensSeverities []string `json:"editorErrorLensSeverities"`
 	// AutoSaveDelay is how many seconds after the last keystroke the Editor
 	// saves a changed file by itself; 0 turns auto-save off. It is meaningful
 	// once AutoSaveConfigured is set, so that settings written before the
@@ -468,6 +469,7 @@ func defaultSettings() appSettings {
 		EditorMinimap:               true,
 		EditorStickyScroll:          true,
 		EditorErrorLens:             true,
+		EditorErrorLensSeverities:   []string{"error", "warning"},
 		AutoSaveDelay:               defaultAutoSaveDelay,
 		AutoSaveConfigured:          true,
 		DisableShortcutToasts:       true,

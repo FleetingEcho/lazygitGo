@@ -91,6 +91,6 @@ require (
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
-replace github.com/egoist/mygo => github.com/FleetingEcho/mygo v1.0.0-beta.11.0.20261218204118-d751f708b023
+replace github.com/egoist/mygo => github.com/FleetingEcho/mygo v1.0.0-beta.11.0.20261218210205-46be3c1b99f6
 
 replace github.com/sourcegraph/zoekt => github.com/FleetingEcho/zoekt v0.0.0-20261210063203-845c43e429ea
