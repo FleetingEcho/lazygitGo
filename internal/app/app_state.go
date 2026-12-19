@@ -201,6 +201,14 @@ type app struct {
 	// as the Overview rather than the picker, since neither holds a repository.
 	openOverviewTab func(id string, intent overviewIntent)
 	overview        *overviewState
+	// openWorkbenchTab shows the Workbench page. workbench is non-nil only on
+	// that tab's app, which is what marks the page as Workbench rather than the
+	// picker. workbenchRemember hands the shell what to reopen it with, and
+	// workbenchIsOpen says whether a tab already shows a worktree.
+	openWorkbenchTab  func()
+	workbench         *workbenchState
+	workbenchRemember func(workbenchMemory)
+	workbenchIsOpen   func(path string) bool
 	// overviewPicker is the home page's list of saved Overviews, shown when its
 	// Overview entry is clicked.
 	overviewPicker overviewPickerState

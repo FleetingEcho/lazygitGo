@@ -567,6 +567,9 @@ func (a *app) pickerActionsView(split bool) {
 		actions.Style(s.AlignSelf(s.Center), s.Justify(s.Center), s.Wrap(true))
 	}
 	actions.Children(func() {
+		ui.Show(live(func() bool { return a.openWorkbenchTab != nil }), func() {
+			pickerAction("Workbench", "Find worktrees and branches across your repositories", worktreesIcon, split, func() { a.openWorkbenchTab() })
+		})
 		pickerAction("Clone repository", "From a remote Git URL", downloadIcon, split, a.openCloneForm)
 		pickerAction("Open SSH", "Connect to a remote workspace", remotesIcon, split, a.openSSHWorkspacePicker)
 		ui.Show(live(func() bool { return a.openOverviewTab != nil }), func() {
