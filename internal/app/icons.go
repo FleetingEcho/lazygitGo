@@ -273,7 +273,7 @@ func terminalDockIcon(dock string) *ui.SVG {
 // workspaceSections.
 var sectionIcons = []*ui.SVG{
 	fileCodeIcon,
-	folderIcon,
+	changesIcon,
 	historyIcon,
 	graphIcon,
 	branchesIcon,

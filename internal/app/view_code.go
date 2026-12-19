@@ -44,7 +44,7 @@ func (a *app) syncCodePage() {
 }
 
 func (a *app) codeSidebar() {
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(10))).Children(func() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(4), s.Padding(10))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			a.codeWorkspaceFolderButton()
 			ui.Show(live(func() bool { return a.code.searchFolder != "" }), func() {
@@ -74,8 +74,8 @@ func (a *app) codeSidebar() {
 
 func (a *app) codeFileExplorer() {
 	a.editorScopeSelector(true)
-	// The filter keeps its own breathing room below; the root row and the
-	// tree rows are consecutive list rows, not another 8-pixel column gap.
+	// The filter keeps its own breathing room below, as small as the sidebar's
+	// gaps; the root row and the tree rows are consecutive list rows.
 	explorer := ui.Column().Style(s.Grow(1), s.MinHeight(0))
 	explorer.Children(func() {
 		field := ui.SearchField(bind(&a.code.filter))
@@ -86,7 +86,7 @@ func (a *app) codeFileExplorer() {
 			}
 		}))
 		field.OnSubmit(handler(a.openSelectedCodeFile))
-		a.sectionSearch[sectionCode] = recordedField(field.Element).Label(tr("Quick open")).Style(s.Margin(0, 0, 8, 0))
+		a.sectionSearch[sectionCode] = recordedField(field.Element).Label(tr("Quick open")).Style(s.Margin(0, 0, 4, 0))
 		unfiltered := live(func() bool { return strings.TrimSpace(a.code.filter) == "" })
 		ui.Show(unfiltered, a.codeRepositoryRootRow)
 		ui.Show(live(func() bool { return a.code.filesTruncated }), func() {
