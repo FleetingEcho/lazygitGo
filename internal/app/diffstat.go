@@ -37,9 +37,6 @@ func (a *app) commitDiffStatBlocks(commit repository.Commit, selected func() boo
 			pendingDiffStatBlocks(commit.ShortHash, size)
 		case found.skipped:
 			skippedDiffStatBlocks(commit.ShortHash, size)
-		case found.added == 0 && found.deleted == 0:
-			// Nothing in it is text (binary files, a mode change, an empty commit):
-			// no lines to show, so no figure at all.
 		default:
 			commitDiffStatBlocksSized(commit.ShortHash, found.added, found.deleted, size, selected)
 		}
@@ -183,12 +180,19 @@ func onHighlight(deep, pale string) s.Attr {
 	})
 }
 
-// pendingDiffStatBlocks runs a light along six blocks while the statistics are
-// read. It animates by repainting itself.
-// pendingStatsDelay is how long a read takes before its waiting light shows.
+// pendingStatsDelay is how long a read takes before the Workbench's waiting
+// light shows. The commit lists show it at once.
 const pendingStatsDelay = 600 * time.Millisecond
 
+// pendingDiffStatBlocks runs a light along six blocks while the statistics are
+// read. It animates by repainting itself.
 func pendingDiffStatBlocks(hash string, size float32) {
+	pendingDiffStatBlocksAfter(hash, size, 0)
+}
+
+// pendingDiffStatBlocksAfter is pendingDiffStatBlocks with a wait before the
+// light: a read that ends within it shows none, which would only flicker.
+func pendingDiffStatBlocksAfter(hash string, size float32, delay time.Duration) {
 	const count = 6
 	const step = 130 * time.Millisecond
 	label := trf("Reading the diff statistics of %s", hash)
@@ -196,9 +200,7 @@ func pendingDiffStatBlocks(hash string, size float32) {
 	ui.Row().Label(label).Description(label).Style(diffStatRow).Children(func() {
 		for i := 0; i < count; i++ {
 			diffStatBlock(size, s.Attr{}).Draw(func(p *ui.Painter, r ui.Rect) {
-				// A read that is quick shows no light at all: it would only flicker
-				// before the figure, or before nothing for a commit without text.
-				if wait := pendingStatsDelay - p.Now().Sub(began); wait > 0 {
+				if wait := delay - p.Now().Sub(began); wait > 0 {
 					p.RepaintAfter(wait)
 					return
 				}
