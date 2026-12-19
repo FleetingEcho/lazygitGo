@@ -443,3 +443,23 @@ func (a *app) clearEverything() {
 		})
 	})
 }
+
+// clearEverythingRow is set apart at the foot of the page, in red and away from
+// the header's icons, so that it is not pressed for Clear cache.
+func (a *app) clearEverythingRow() {
+	const description = "Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept."
+	ui.Divider()
+	ui.Row().Style(s.Align(s.Center), s.Gap(12), s.MinHeight(40)).Children(func() {
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				revealSetting(ui.Text(tr("Clear everything")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger)), "Clear everything")
+				cacheInfoBadge("Clear everything", description)
+			})
+			ui.Text(tr("Caches, view state, safety journals and logs")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+		button := iconTextButtonState("Clear everything", description, trashAllIcon, false,
+			func() bool { return a.cacheCleanupBusy || a.confirm != nil }, a.openClearEverything)
+		button.Style(s.TextColor(s.Palette.Danger), s.BorderColor(s.Palette.Danger.Alpha(0.5)),
+			s.Hover(s.Background(s.Palette.Danger.Alpha(0.14))))
+	})
+}
