@@ -856,8 +856,7 @@ func terminalDockName(dock string) string {
 // terminalDockButton moves the existing dock rather than opening another
 // terminal. Its icon always depicts the current workspace edge.
 func (a *app) terminalDockButton() {
-	button := navButtonBase().Style(s.Padding(5), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-		s.Hover(s.Background(s.Palette.SurfaceHover))).
+	button := quietButton(5).
 		Label(tr("Terminal position")).Tooltip(tr("Choose terminal dock position"))
 	button.PopoverMenuButton(func(m *ui.Menu) {
 		for _, dock := range terminalDockChoices {
@@ -869,7 +868,7 @@ func (a *app) terminalDockButton() {
 	keepStopArrows(button)
 	button.Children(func() {
 		ui.DynamicOn(live(a.terminalDock), func(dock string) {
-			ui.Icon(terminalDockIcon(dock)).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(terminalDockIcon(dock)).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
 		})
 	})
 }
