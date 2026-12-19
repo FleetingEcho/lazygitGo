@@ -14,7 +14,7 @@ import (
 func (a *app) sshProfileSettings() {
 	settingsSection(func() {
 		settingsGroup(remotesIcon, "SSH profiles", "Remote Git workspaces, without credentials in settings")
-		ui.Show(live(func() bool { return a.ssh.profileFormOpen }), a.sshProfileForm, a.sshProfileList)
+		a.sshProfileList()
 	})
 }
 
@@ -72,8 +72,8 @@ func sshProfileRowKey(profile sshworkspace.Profile) string {
 // visible field, and an empty field keeps the stored value.
 func (a *app) sshProfileForm() {
 	draft := &a.ssh.profileDraft
-	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(14), s.NoShrink(true), s.Background(s.Palette.Surface.Alpha(0.55)),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
+	// The modal around it is the card: no second border here.
+	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(8), s.NoShrink(true)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(live(func() string {
 				if draft.ID != "" {
@@ -554,10 +554,10 @@ func (a *app) sshWorkspaceChooserRow(profile sshworkspace.Profile) {
 }
 
 // sshProfileFormModal is the second dialog, over the picker: adding or editing
-// a profile never replaces the list the user came from. In Settings the same
-// form stays inline.
+// a profile never replaces the list the user came from. Settings opens it the
+// same way, over itself.
 func (a *app) sshProfileFormModal() {
-	modalOverlay(func() bool { return a.ssh.workspaceOpen && a.ssh.profileFormOpen }, func() {
+	modalOverlay(func() bool { return (a.ssh.workspaceOpen || a.settingsUI.open) && a.ssh.profileFormOpen }, func() {
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)

@@ -801,18 +801,40 @@ func (a *app) cockpitPageKey(width float32) cockpitPageKey {
 	}
 }
 
+// cockpitFadeHeight is how far down from the top the scrolled-away cards fade.
+const (
+	cockpitFadeHeight float32 = 24
+	cockpitFadeStart  float32 = 40
+)
+
 func (a *app) cockpitView() {
 	if a.editorOnlyWorkspace() {
 		return
 	}
 	a.attachUI()
-	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
+	// The scroll view ends a card gap above the window's edge, so a card cut by
+	// it shows the gap too, and not only once the page is scrolled to its end.
+	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0),
+		s.Dynamic(func() s.Attr { return s.Padding(0, 0, cardGap(), 0) }))
 	size := root.Size()
 	root.Children(func() {
 		a.cockpitHeatDayModal()
 		scroll := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).TrackScroll(lazyScroll(&a.cockpit.scroll)).
 			Focusable().Label(tr("Overview"))
 		viewport := scroll.Size()
+		// Cards scrolled off the top fade into the backdrop, to say the page
+		// still goes up.
+		scroll.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			state := lazyScroll(&a.cockpit.scroll)
+			// Nothing near the top: the fade starts once the page has moved
+			// cockpitFadeStart, and takes as far again to reach full strength.
+			if offset := state.Y() - cockpitFadeStart; offset > 0 {
+				backdrop := islandBackdrop(p.Theme())
+				strength := min(offset/cockpitFadeHeight, 1)
+				p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: cockpitFadeHeight},
+					ui.LinearGradient{From: backdrop.Alpha(0.4 * strength), To: backdrop.Alpha(0), Angle: 180}, 0)
+			}
+		})
 		width := func() float32 {
 			a.cockpit.width = size.Get().Width
 			return a.cockpit.width

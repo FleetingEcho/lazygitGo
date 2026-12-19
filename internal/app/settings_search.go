@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"reflect"
 	"strings"
 
@@ -352,69 +351,57 @@ func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 func (a *app) settingsSearchInput() {
 	// The common search field: its magnifier and clear action sit inside it.
 	ui.Row().Style(s.Width(285), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
+		chip := compactTextButton(navButton(tr("Modified"))).Label(tr("Modified settings")).
+			Tooltip(tr("List the settings that differ from the defaults")).
+			OnClick(handler(func() { a.settingsUI.modifiedOpen = true }))
+		chip.Style(s.NoShrink(true), s.Height(settingsControlHeight), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
 		field := ui.SearchField(bind(&a.settingsUI.searchQuery)).Placeholder(tr("Find an option by name or description"))
 		a.settingsUI.searchInput = recordedField(field.Element).Label(tr("Search settings")).Style(s.Grow(1), s.MinWidth(0), s.Height(settingsControlHeight))
-		on := liveBool(func() bool { return a.settingsUI.changedOnly })
-		chip := compactTextButton(navButton(tr("Modified"))).Label(tr("Modified settings")).
-			Tooltip(tr("Show only the settings that differ from the defaults")).
-			Checked(on).OnClick(handler(func() { a.settingsUI.changedOnly = !a.settingsUI.changedOnly }))
-		chip.Style(s.NoShrink(true), s.Height(settingsControlHeight), s.Dynamic(func() s.Attr {
-			if !on() {
-				// Keep the label readable under the pointer.
-				return s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text))
-			}
-			return s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
-		}))
 	})
 }
 
 func (a *app) settingsSearchResults() {
-	ui.DynamicOn(live(func() string {
-		return strings.TrimSpace(a.settingsUI.searchQuery) + "\x00" + fmt.Sprint(a.settingsUI.changedOnly)
-	}), func(key string) {
-		query, _, _ := strings.Cut(key, "\x00")
-		var changed map[string]bool
-		if a.settingsUI.changedOnly {
-			changed = settingsChangedLabels(a.settings)
-		}
-		matches := settingsSearchMatchesChanged(query, a.jjMode(), changed)
+	ui.DynamicOn(live(func() string { return strings.TrimSpace(a.settingsUI.searchQuery) }), func(query string) {
+		matches := settingsSearchMatchesChanged(query, a.jjMode(), nil)
 		if len(matches) == 0 {
-			if changed != nil {
-				listSearchEmpty("No settings differ from the defaults")
-				return
-			}
 			listSearchEmpty("No settings match your search")
 			return
 		}
-		rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-		muted := s.TextColor(s.Palette.TextMuted)
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(2, 8, 8, 2), s.NoShrink(true)).Children(func() {
-				for _, option := range matches {
-					page := settingsPageTitle(option.page)
-					button := navButtonBase().Label(tr(option.label) + " — " + tr(page)).
-						OnClick(handler(func() { a.chooseSettingsSearchResult(option) }))
-					button.Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(10, 12), s.NoShrink(true),
-						rounded, s.Hover(s.Background(s.Palette.SurfaceHover)))
-					if option.hint != "" {
-						button.Tooltip(tr(option.hint))
-					}
-					button.Children(func() {
-						ui.Box().Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center),
-							rounded, s.Background(s.Palette.Accent.Alpha(0.1))).Children(func() {
-							ui.Icon(settingsPageGlyph(option.page)).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
-						})
-						ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
-							ui.Text(tr(option.label)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-							if option.hint != "" {
-								ui.Text(tr(option.hint)).Style(muted, smallText(1), s.SingleLine(true))
-							}
-						})
-						ui.Text(tr(page)).Style(muted, smallText(1), s.SingleLine(true))
-						ui.Icon(chevronRightIcon).Style(s.FontSize(14), muted)
-					})
+		settingsOptionList(matches, a.chooseSettingsSearchResult)
+	})
+}
+
+// settingsOptionList is the scrolling list of settings a search, or the
+// Modified card, shows; choosing one runs choose.
+func settingsOptionList(matches []settingsSearchOption, choose func(settingsSearchOption)) {
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(2, 8, 8, 2), s.NoShrink(true)).Children(func() {
+			for _, option := range matches {
+				page := settingsPageTitle(option.page)
+				button := navButtonBase().Label(tr(option.label) + " — " + tr(page)).
+					OnClick(handler(func() { choose(option) }))
+				button.Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(12), s.Padding(10, 12), s.NoShrink(true),
+					rounded, s.Hover(s.Background(s.Palette.SurfaceHover)))
+				if option.hint != "" {
+					button.Tooltip(tr(option.hint))
 				}
-			})
+				button.Children(func() {
+					ui.Box().Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center),
+						rounded, s.Background(s.Palette.Accent.Alpha(0.1))).Children(func() {
+						ui.Icon(settingsPageGlyph(option.page)).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
+					})
+					ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(tr(option.label)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+						if option.hint != "" {
+							ui.Text(tr(option.hint)).Style(muted, smallText(1), s.SingleLine(true))
+						}
+					})
+					ui.Text(tr(page)).Style(muted, smallText(1), s.SingleLine(true))
+					ui.Icon(chevronRightIcon).Style(s.FontSize(14), muted)
+				})
+			}
 		})
 	})
 }

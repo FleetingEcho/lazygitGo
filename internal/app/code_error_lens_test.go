@@ -134,3 +134,26 @@ func TestProblemLevelHidesTheOtherSeverities(t *testing.T) {
 		t.Fatalf("warnings only: %v", hidden)
 	}
 }
+
+func TestProblemsInTheExplorerAreHiddenByDefault(t *testing.T) {
+	if !defaultSettings().EditorErrorLensHideInExplorer {
+		t.Fatal("the explorer's problem marks should be off unless chosen")
+	}
+}
+
+func TestLimitCodeProblemsCutsTheListAndCountsAll(t *testing.T) {
+	file := func(path string, n int) codeProblemFile {
+		return codeProblemFile{path: path, problems: make([]codeProblem, n)}
+	}
+	files := []codeProblemFile{file("a", 5), file("b", 5), file("c", 5)}
+	out, total := limitCodeProblems(files, 7)
+	if total != 15 || len(out) != 2 || len(out[0].problems) != 5 || len(out[1].problems) != 2 {
+		t.Fatalf("limited to %+v of %d", out, total)
+	}
+	if out, total := limitCodeProblems(files, 15); len(out) != 3 || total != 15 {
+		t.Fatalf("a list within its limit changed: %d files of %d", len(out), total)
+	}
+	if len(files[1].problems) != 5 {
+		t.Fatal("limiting must not cut the cached list")
+	}
+}

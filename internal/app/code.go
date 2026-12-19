@@ -402,7 +402,18 @@ type codeState struct {
 	scan                     *problemScan
 	// The problems list's filters: text, the severities left out, and whether
 	// it lists only the file in front.
-	problemsQuery               string
+	problemsQuery string
+	// problemsApplied is problemsQuery as the list has it: it follows the field
+	// a moment after typing stops, so a long list is not filtered on every key.
+	problemsApplied string
+	problemsSeq     uint64
+	// problemsRev counts changes to the files' diagnostics, and problemsCache is
+	// the list read at the revision it names.
+	problemsRev   uint64
+	problemsCache codeProblemCache
+	// problemsLimit is how many problems the list draws; the rest wait behind
+	// its "Show more" row, since a row costs its widgets.
+	problemsLimit               int
 	problemsLevel               int
 	problemsCurrentOnly         bool
 	languageServersHoverBlocked bool
@@ -600,6 +611,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 		document.branchNotice = ""
 		document.hoverState, document.hoverBlocks = nil, nil
 		document.languageDiagnostics = nil
+		a.code.problemsRev++
 		a.requestCodeDocument(document)
 	}
 	if reloadFiles {
@@ -1434,6 +1446,7 @@ func (a *app) reloadCodeDocument(document *codeDocument) {
 	document.branchNotice = ""
 	document.hoverState, document.hoverBlocks = nil, nil
 	document.languageDiagnostics = nil
+	a.code.problemsRev++
 	document.localStampKnown = false
 	document.editorConfigRead = false
 	a.requestCodeDocument(document)
