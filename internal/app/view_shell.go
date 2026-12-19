@@ -144,6 +144,8 @@ func (a *app) pageKind() int {
 		return 1
 	case a.overview != nil:
 		return 2
+	case a.workbench != nil:
+		return 4
 	}
 	return 0
 }
@@ -203,6 +205,8 @@ func (a *app) bodyView(topInset float32) {
 				a.appView(overlayTopInset)
 			case 2:
 				a.overviewView()
+			case 4:
+				a.workbenchView()
 			default:
 				a.welcomeView(topInset)
 			}
@@ -489,7 +493,11 @@ func (a *app) appView(overlayTopInset s.Attr) {
 
 // mainArea docks the terminal on any workspace edge. Maximizing temporarily
 // gives it the whole content area without changing the size restored later.
-func (a *app) mainArea() {
+func (a *app) mainArea() { a.mainAreaOf(a.workspaceView) }
+
+// mainAreaOf docks the terminal beside any content: the workspace of a
+// repository, or the Workbench.
+func (a *app) mainAreaOf(content func()) {
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.DynamicOn(func() string {
 			trackUI()
@@ -504,11 +512,11 @@ func (a *app) mainArea() {
 		}, func(dock string) {
 			switch dock {
 			case "":
-				a.workspaceView()
+				content()
 			case "max":
 				a.terminalPaneView()
 			default:
-				a.dockedTerminal(dock)
+				a.dockedTerminal(dock, content)
 			}
 		})
 	})
@@ -516,7 +524,7 @@ func (a *app) mainArea() {
 
 // dockedTerminal splits the workspace and the terminal. The split holds the
 // size of its first pane; the settings hold the terminal's.
-func (a *app) dockedTerminal(dock string) {
+func (a *app) dockedTerminal(dock string, content func()) {
 	// Mount the real split at its final size, including while a shell starts,
 	// so the workspace doesn't reflow through an empty intermediate dock.
 	terminalFirst := dock == terminalDockTop || dock == terminalDockLeft
@@ -526,7 +534,7 @@ func (a *app) dockedTerminal(dock string) {
 		}
 		return 100 - v
 	}
-	first, second := a.workspaceView, a.terminalPaneView
+	first, second := content, a.terminalPaneView
 	if terminalFirst {
 		first, second = second, first
 	}

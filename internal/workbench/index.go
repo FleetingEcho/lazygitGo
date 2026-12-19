@@ -1,0 +1,425 @@
+package workbench
+
+import (
+	"slices"
+	"strings"
+)
+
+// CheckoutFilter narrows the branch list by whether a worktree has the branch.
+type CheckoutFilter uint8
+
+const (
+	CheckoutAny CheckoutFilter = iota
+	// CheckedOut keeps branches that a worktree has checked out.
+	CheckedOut
+	// NoWorktree keeps branches that no worktree has checked out.
+	NoWorktree
+)
+
+// UpstreamFilter narrows branches by their remote branch.
+type UpstreamFilter uint8
+
+const (
+	UpstreamAny UpstreamFilter = iota
+	// HasUpstream keeps branches that track a remote branch.
+	HasUpstream
+	// LocalOnly keeps branches that track nothing.
+	LocalOnly
+	// UpstreamGone keeps branches whose remote branch was deleted.
+	UpstreamGone
+)
+
+// SyncFilter narrows branches by how far they are from their upstream.
+type SyncFilter uint8
+
+const (
+	SyncAny SyncFilter = iota
+	// Unpushed keeps branches with commits their upstream lacks.
+	Unpushed
+	// Unpulled keeps branches that lack commits their upstream has.
+	Unpulled
+	// InSync keeps branches that track an upstream and match it.
+	InSync
+)
+
+// AgeFilter narrows rows by the time of their last commit.
+type AgeFilter uint8
+
+const (
+	AgeAny AgeFilter = iota
+	Within7Days
+	Within30Days
+	Older90Days
+)
+
+// Filter scopes a search. The zero value keeps everything.
+type Filter struct {
+	// RepoID limits every view to one repository.
+	RepoID string
+	// DirtyOnly keeps worktrees with changes. A worktree whose status was never
+	// read, or is stale, failed or timed out, cannot be called clean, so it is
+	// counted in Results.Unconfirmed instead of being dropped without a word.
+	DirtyOnly bool
+	Checkout  CheckoutFilter
+	// CleanOnly keeps worktrees whose status is known and has no changes.
+	CleanOnly bool
+	Upstream  UpstreamFilter
+	Sync      SyncFilter
+	Age       AgeFilter
+	// Now is the time the freshness of a status is judged against, in Unix seconds.
+	Now int64
+}
+
+// Results are positions in the index, one list per view. Reusing a Results
+// between searches reuses its slices, so a keystroke allocates almost nothing.
+type Results struct {
+	Worktrees []int32
+	Branches  []int32
+	Repos     []int32
+	// Unconfirmed is how many worktrees matching the query and scope have no
+	// confirmed status. It is only filled when the filter asks for dirty ones.
+	Unconfirmed int
+}
+
+type wtRow struct {
+	repo, wt int32
+	key      string
+	ticket   string
+}
+
+type brRow struct {
+	repo, br int32
+	key      string
+	ticket   string
+}
+
+type repoRow struct {
+	key string
+}
+
+// Index is an immutable, searchable copy of the repositories. Build one when
+// data changes and swap it in; a search never locks and never waits for Git.
+type Index struct {
+	repos []Repo
+	wts   []wtRow
+	brs   []brRow
+	rps   []repoRow
+	// TTL is how many seconds a successful status read stays fresh.
+	TTL int64
+}
+
+// maxTokens is the most words a query uses; later words are ignored.
+const maxTokens = 8
+
+// NewIndex builds the index. The repositories are used as given and must not be
+// changed afterwards. Search keys are lower-cased once here, so a search does no
+// text work beyond comparing.
+func NewIndex(repos []Repo, ttl int64) *Index {
+	ix := &Index{repos: repos, TTL: ttl}
+	var wtN, brN int
+	for i := range repos {
+		wtN += len(repos[i].Worktrees)
+		brN += len(repos[i].Branches)
+	}
+	ix.wts = make([]wtRow, 0, wtN)
+	ix.brs = make([]brRow, 0, brN)
+	ix.rps = make([]repoRow, 0, len(repos))
+	var sb strings.Builder
+	key := func(parts ...string) string {
+		sb.Reset()
+		for i, part := range parts {
+			if i > 0 {
+				sb.WriteByte(0)
+			}
+			sb.WriteString(part)
+		}
+		return strings.ToLower(sb.String())
+	}
+	for ri := range repos {
+		repo := &repos[ri]
+		name := repo.DisplayName() + "\x00" + repo.Nick
+		ix.rps = append(ix.rps, repoRow{key: key(name, repo.Path, repo.ID)})
+		for wi := range repo.Worktrees {
+			w := &repo.Worktrees[wi]
+			ticket := TicketOf(w.Branch)
+			if ticket == "" {
+				ticket = TicketOf(w.Name())
+			}
+			ix.wts = append(ix.wts, wtRow{repo: int32(ri), wt: int32(wi), ticket: ticket,
+				key: key(name, w.Name(), w.Path, w.Branch)})
+		}
+		for bi := range repo.Branches {
+			b := &repo.Branches[bi]
+			checkout := ""
+			if b.WT >= 0 && int(b.WT) < len(repo.Worktrees) {
+				checkout = repo.Worktrees[b.WT].Name()
+			}
+			ix.brs = append(ix.brs, brRow{repo: int32(ri), br: int32(bi), ticket: TicketOf(b.Name),
+				key: key(name, b.Name, checkout)})
+		}
+	}
+	return ix
+}
+
+// Counts is how many repositories, worktrees and branches the index holds.
+func (ix *Index) Counts() (repos, worktrees, branches int) {
+	return len(ix.rps), len(ix.wts), len(ix.brs)
+}
+
+// Repo returns the repository at position i of Results.Repos.
+func (ix *Index) Repo(i int32) *Repo { return &ix.repos[i] }
+
+// Worktree returns the worktree at position i of Results.Worktrees and its repository.
+func (ix *Index) Worktree(i int32) (*Repo, *Worktree) {
+	row := ix.wts[i]
+	repo := &ix.repos[row.repo]
+	return repo, &repo.Worktrees[row.wt]
+}
+
+// Branch returns the branch at position i of Results.Branches and its repository.
+func (ix *Index) Branch(i int32) (*Repo, *Branch) {
+	row := ix.brs[i]
+	repo := &ix.repos[row.repo]
+	return repo, &repo.Branches[row.br]
+}
+
+// RepoOfWorktree and RepoOfBranch give the position, in the order the
+// repositories were indexed, of the repository a result row belongs to.
+func (ix *Index) RepoOfWorktree(i int32) int32 { return ix.wts[i].repo }
+
+// RepoOfBranch is RepoOfWorktree for a branch row.
+func (ix *Index) RepoOfBranch(i int32) int32 { return ix.brs[i].repo }
+
+// RepoAt returns the repository at an indexed position.
+func (ix *Index) RepoAt(pos int32) *Repo { return &ix.repos[pos] }
+
+// BranchWorktree is the worktree that has the branch checked out, or nil.
+func (ix *Index) BranchWorktree(i int32) *Worktree {
+	repo, branch := ix.Branch(i)
+	if branch.WT < 0 || int(branch.WT) >= len(repo.Worktrees) {
+		return nil
+	}
+	return &repo.Worktrees[branch.WT]
+}
+
+// Search finds the rows of all three views that match every word of query, in
+// one pass each, so the counts of the other views are known without switching.
+// Words are matched anywhere in the repository name, the branch, the folder
+// name and the path, ignoring case. An empty query keeps everything in the
+// order it was read; otherwise an exact ticket number comes first, then the
+// most recent work. out is overwritten and its storage reused.
+func (ix *Index) Search(query string, f Filter, out *Results) {
+	out.Worktrees, out.Branches, out.Repos, out.Unconfirmed = out.Worktrees[:0], out.Branches[:0], out.Repos[:0], 0
+
+	var tokens [maxTokens]string
+	n := 0
+	for rest := query; n < maxTokens; {
+		rest = strings.TrimLeft(rest, " \t")
+		if rest == "" {
+			break
+		}
+		end := strings.IndexAny(rest, " \t")
+		if end < 0 {
+			end = len(rest)
+		}
+		tokens[n] = strings.ToLower(rest[:end])
+		n++
+		rest = rest[end:]
+	}
+	words := tokens[:n]
+
+	for i := range ix.rps {
+		if f.RepoID != "" && ix.repos[i].ID != f.RepoID {
+			continue
+		}
+		if matchAll(ix.rps[i].key, words) {
+			out.Repos = append(out.Repos, int32(i))
+		}
+	}
+	for i := range ix.wts {
+		row := &ix.wts[i]
+		repo := &ix.repos[row.repo]
+		if f.RepoID != "" && repo.ID != f.RepoID {
+			continue
+		}
+		if !matchAll(row.key, words) {
+			continue
+		}
+		if !f.keepWorktree(repo, &repo.Worktrees[row.wt]) {
+			continue
+		}
+		if f.CleanOnly {
+			status := &repo.Worktrees[row.wt].Status
+			if status.State(f.Now, ix.TTL) != StateFresh || status.Dirty() != 0 {
+				continue
+			}
+		}
+		if f.DirtyOnly {
+			status := &repo.Worktrees[row.wt].Status
+			if status.State(f.Now, ix.TTL) != StateFresh {
+				out.Unconfirmed++
+			}
+			if status.At == 0 || status.Dirty() == 0 {
+				continue
+			}
+		}
+		out.Worktrees = append(out.Worktrees, int32(i))
+	}
+	for i := range ix.brs {
+		row := &ix.brs[i]
+		repo := &ix.repos[row.repo]
+		if f.RepoID != "" && repo.ID != f.RepoID {
+			continue
+		}
+		if !matchAll(row.key, words) {
+			continue
+		}
+		branch := &repo.Branches[row.br]
+		checked := branch.WT >= 0
+		if (f.Checkout == CheckedOut && !checked) || (f.Checkout == NoWorktree && checked) {
+			continue
+		}
+		if !f.keepBranch(branch) {
+			continue
+		}
+		// A branch has changes when the worktree that has it does.
+		if f.DirtyOnly || f.CleanOnly {
+			if !checked || int(branch.WT) >= len(repo.Worktrees) {
+				continue
+			}
+			status := &repo.Worktrees[branch.WT].Status
+			if status.At == 0 || (f.DirtyOnly && status.Dirty() == 0) || (f.CleanOnly && status.Dirty() != 0) {
+				continue
+			}
+		}
+		out.Branches = append(out.Branches, int32(i))
+	}
+
+	if len(words) > 0 {
+		ix.rank(out, words)
+	}
+}
+
+// branchFiltered says that some filter looks at a branch's own properties.
+func (f *Filter) branchFiltered() bool {
+	return f.Upstream != UpstreamAny || f.Sync != SyncAny || f.Age != AgeAny
+}
+
+// keepBranch applies the filters that concern a branch alone.
+func (f *Filter) keepBranch(b *Branch) bool {
+	switch f.Upstream {
+	case HasUpstream:
+		if b.Upstream == "" {
+			return false
+		}
+	case LocalOnly:
+		if b.Upstream != "" {
+			return false
+		}
+	case UpstreamGone:
+		if !b.Gone {
+			return false
+		}
+	}
+	switch f.Sync {
+	case Unpushed:
+		if b.Ahead == 0 {
+			return false
+		}
+	case Unpulled:
+		if b.Behind == 0 {
+			return false
+		}
+	case InSync:
+		if b.Upstream == "" || b.Gone || b.Ahead != 0 || b.Behind != 0 {
+			return false
+		}
+	}
+	return f.keepAge(b.Commit)
+}
+
+func (f *Filter) keepAge(commit int64) bool {
+	const day = 24 * 3600
+	switch f.Age {
+	case Within7Days:
+		return commit != 0 && f.Now-commit <= 7*day
+	case Within30Days:
+		return commit != 0 && f.Now-commit <= 30*day
+	case Older90Days:
+		return commit != 0 && f.Now-commit > 90*day
+	}
+	return true
+}
+
+// keepWorktree applies the branch filters to a worktree through the branch it
+// has checked out. A detached one has no branch, so only the age can judge it.
+func (f *Filter) keepWorktree(repo *Repo, w *Worktree) bool {
+	if !f.branchFiltered() {
+		return true
+	}
+	for i := range repo.Branches {
+		if repo.Branches[i].Name == w.Branch && w.Branch != "" {
+			return f.keepBranch(&repo.Branches[i])
+		}
+	}
+	return f.Upstream == UpstreamAny && f.Sync == SyncAny && f.keepAge(w.Commit)
+}
+
+func matchAll(key string, words []string) bool {
+	for _, word := range words {
+		if !strings.Contains(key, word) {
+			return false
+		}
+	}
+	return true
+}
+
+// rank puts rows whose ticket number is one of the words first, then the most
+// recent commit, and otherwise keeps the order the rows were read in.
+func (ix *Index) rank(out *Results, words []string) {
+	isTicket := func(ticket string) bool {
+		if ticket == "" {
+			return false
+		}
+		for _, word := range words {
+			if word == ticket {
+				return true
+			}
+		}
+		return false
+	}
+	slices.SortStableFunc(out.Worktrees, func(a, b int32) int {
+		ra, rb := &ix.wts[a], &ix.wts[b]
+		if ta, tb := isTicket(ra.ticket), isTicket(rb.ticket); ta != tb {
+			return boolFirst(ta)
+		}
+		ca := ix.repos[ra.repo].Worktrees[ra.wt].Commit
+		cb := ix.repos[rb.repo].Worktrees[rb.wt].Commit
+		return compareDescending(ca, cb)
+	})
+	slices.SortStableFunc(out.Branches, func(a, b int32) int {
+		ra, rb := &ix.brs[a], &ix.brs[b]
+		if ta, tb := isTicket(ra.ticket), isTicket(rb.ticket); ta != tb {
+			return boolFirst(ta)
+		}
+		return compareDescending(ix.repos[ra.repo].Branches[ra.br].Commit, ix.repos[rb.repo].Branches[rb.br].Commit)
+	})
+}
+
+// boolFirst orders the row whose flag is set before the other.
+func boolFirst(aSet bool) int {
+	if aSet {
+		return -1
+	}
+	return 1
+}
+
+func compareDescending(a, b int64) int {
+	switch {
+	case a > b:
+		return -1
+	case a < b:
+		return 1
+	}
+	return 0
+}

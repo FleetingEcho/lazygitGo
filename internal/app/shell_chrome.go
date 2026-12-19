@@ -211,9 +211,9 @@ func pillRadius(theme *ui.Theme) float32 {
 
 // tabFace is what a pill shows.
 type tabFace struct {
-	active, narrow, tiny, pinned, linked, overview, close, colored bool
-	title                                                          string
-	color                                                          st.Color
+	active, narrow, tiny, pinned, linked, overview, workbench, close, colored bool
+	title                                                                     string
+	color                                                                     st.Color
 }
 
 // tabView is one pill: its name and the close control on the page the pointer
@@ -288,7 +288,7 @@ func (s *shell) tabView(t *tab, width func() float32) {
 			trackUI()
 			w := width()
 			face := tabFace{active: active(), narrow: w < tabNarrowWidth, tiny: w < tabTinyWidth,
-				pinned: t.pinned, linked: t.linkedWorktree(), overview: t.isOverview(), title: t.title()}
+				pinned: t.pinned, linked: t.linkedWorktree(), overview: t.isOverview(), workbench: t.isWorkbench(), title: t.title()}
 			face.close = (face.active || hovered.Get()) && s.canClose(t) && !face.tiny
 			face.color, face.colored = t.tabColor()
 			return face
@@ -321,6 +321,9 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 		if face.overview {
 			icon = overviewIcon
 		}
+		if face.workbench {
+			icon = worktreesIcon
+		}
 		ui.Icon(icon).Style(st.FontSize(11), foreground)
 		return
 	}
@@ -329,6 +332,9 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 	}
 	if face.overview && !face.narrow {
 		ui.Icon(overviewIcon).Style(st.FontSize(12), linked)
+	}
+	if face.workbench && !face.narrow {
+		ui.Icon(worktreesIcon).Style(st.FontSize(12), linked)
 	}
 	if face.close && face.narrow {
 		// The close control takes the room the title would have, so a crowded
@@ -408,10 +414,12 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services uiServices) {
 		entry.OnClick(handler(func() { s.request(run) }))
 		return entry
 	}
-	if t.repository() || t.isOverview() {
-		item("Rename tab", func() { s.renameTab(t) })
-		item("Tab color", func() { s.tabColorTab = t; s.tabColorOpen = true })
-		m.Separator()
+	if t.repository() || t.isOverview() || t.isWorkbench() {
+		if !t.isWorkbench() {
+			item("Rename tab", func() { s.renameTab(t) })
+			item("Tab color", func() { s.tabColorTab = t; s.tabColorOpen = true })
+			m.Separator()
+		}
 		label := "Pin tab"
 		if t.pinned {
 			label = "Unpin tab"

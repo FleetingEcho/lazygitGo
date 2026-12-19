@@ -90,9 +90,10 @@ func (s *shell) activate(i int) {
 	if i < 0 || i >= len(s.tabs) {
 		return
 	}
+	leaving := s.activeApp()
 	// The page leaving saves the keys typed into its panes: it gets no frame
 	// of its own once the switch is made.
-	if prev := s.activeApp(); prev != nil {
+	if prev := leaving; prev != nil {
 		prev.flushEdits()
 		if prev != s.tabs[i].app {
 			// Only the visible tab draws the graph. Keep both commit lists,
@@ -106,6 +107,11 @@ func (s *shell) activate(i int) {
 	s.pullSettings()
 	s.active = i
 	s.pushSettings(s.tabs[i].app)
+	// A hidden Workbench holds no work; the one coming forward reads what is stale.
+	if leaving != nil && leaving != s.tabs[i].app {
+		leaving.workbenchHidden()
+	}
+	s.tabs[i].app.workbenchShown()
 	s.refreshTitle()
 	s.invalidate()
 	// Index reads follow the repository and window lifecycle: switching back
@@ -336,7 +342,7 @@ func enclosingCheckout(path string) string {
 // isPicker reports whether a page is the picker: not reading a repository, and
 // not on its way to one.
 func (s *shell) isPicker(a *app) bool {
-	return a != nil && a.overview == nil && a.state != stateReady && a.state != stateLoading
+	return a != nil && a.overview == nil && a.workbench == nil && a.state != stateReady && a.state != stateLoading
 }
 
 // claimOpen is the hook beginOpen calls first. It reports whether the window
@@ -510,6 +516,7 @@ func (s *shell) shutdownApp(a *app) {
 	if a == nil {
 		return
 	}
+	a.stopWorkbench()
 	a.shutdownRemoteTransfers()
 	a.shutdown()
 }
@@ -527,7 +534,7 @@ func (s *shell) closeTabFor(a *app) {
 // canClose reports whether closing a page would leave the window with a page:
 // the last picker stays, and a lone repository leaves a fresh picker behind.
 func (s *shell) canClose(t *tab) bool {
-	return len(s.tabs) > 1 || t.repository() || t.isOverview()
+	return len(s.tabs) > 1 || t.repository() || t.isOverview() || t.isWorkbench()
 }
 
 // closeTab closes a page. The last page is never dropped to nothing: a lone
@@ -557,7 +564,7 @@ func (s *shell) closeTabConfirmed(t *tab) {
 	if s.indexOf(t) < 0 {
 		return
 	}
-	if len(s.tabs) == 1 && !t.repository() && !t.isOverview() {
+	if len(s.tabs) == 1 && !t.repository() && !t.isOverview() && !t.isWorkbench() {
 		return
 	}
 	s.prepareTabsShutdown([]*tab{t}, func() {

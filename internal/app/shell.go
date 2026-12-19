@@ -103,10 +103,16 @@ func (t *tab) isOverview() bool {
 	return t != nil && t.app != nil && t.app.overview != nil
 }
 
-// isHome reports whether the tab is the picker: neither a repository nor the
-// Overview.
+// isWorkbench reports whether the tab is the Workbench page. Like the Overview
+// it holds no repository and is not the picker.
+func (t *tab) isWorkbench() bool {
+	return t != nil && t.app != nil && t.app.workbench != nil
+}
+
+// isHome reports whether the tab is the picker: neither a repository, the
+// Overview nor Workbench.
 func (t *tab) isHome() bool {
-	return t != nil && !t.repository() && !t.isOverview()
+	return t != nil && !t.repository() && !t.isOverview() && !t.isWorkbench()
 }
 
 // path is the repository the tab reads, or the folder its picker points at:
@@ -146,6 +152,9 @@ func (a *app) openedLinkedWorktree() bool {
 // its folder while it has none, or Home. A linked checkout says so in the
 // title itself rather than relying on an ambiguous icon alone.
 func (t *tab) title() string {
+	if t.isWorkbench() {
+		return tr("Workbench")
+	}
 	if t.isOverview() {
 		if def := t.app.overview.cur(); def != nil && strings.TrimSpace(def.Name) != "" {
 			return def.Name
@@ -170,6 +179,9 @@ func (t *tab) title() string {
 // tooltip names the page under the pointer, so a pinned tab, which hides its
 // title, still says where it goes.
 func (t *tab) tooltip() string {
+	if t.isWorkbench() {
+		return tr("Workbench — find worktrees and branches across your repositories")
+	}
 	if t.isOverview() {
 		return tr("Overview — recent changes across your repositories")
 	}
@@ -234,6 +246,10 @@ type shell struct {
 	tabs      []*tab
 	active    int
 	nextTabID uint64
+
+	// workbenchMemory is what the Workbench page reopens with: its search, view,
+	// filters and chosen rows survive closing the tab.
+	workbenchMemory workbenchMemory
 
 	// tabFocus holds each tab pill's focus handle, so Up from a page's top
 	// row and Left and Right along the strip can move the focus to a pill.
@@ -416,6 +432,16 @@ func (s *shell) newTab(path string) *tab {
 	}
 	a.openOverviewTab = func(id string, intent overviewIntent) {
 		s.request(func() { s.showOverview(id, intent) })
+	}
+	a.openWorkbenchTab = func() { s.request(s.showWorkbench) }
+	a.workbenchRemember = func(m workbenchMemory) { s.workbenchMemory = m }
+	a.workbenchIsOpen = func(path string) bool {
+		for _, t := range s.tabs {
+			if t != nil && t.repository() && t.path() == path {
+				return true
+			}
+		}
+		return false
 	}
 	a.claimOpen = func(path string) bool {
 		if s.claimOpen(a, path) {
