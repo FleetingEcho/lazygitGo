@@ -71,7 +71,7 @@ func TestWorkbenchLayout(t *testing.T) {
 		}
 	}
 	shot("repos")
-	heading, ok := tt.Find(workbenchShortPath(w.repos[0].Path))
+	heading, ok := tt.Find("Night/gadget")
 	if !ok {
 		t.Fatal("missing repository path")
 	}

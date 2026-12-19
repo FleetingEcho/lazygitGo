@@ -1470,6 +1470,12 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 	services := currentServices()
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center),
 		s.Padding(6, 8, 6, float32(8+16*item.tree.depth)))
+	if state.fileActions != nil {
+		// The buttons show on the pointer's row and the chosen one. They are taller
+		// than a line of text, so without room kept for them a row would grow when
+		// they appeared and shrink when they left.
+		element.Style(themed(func(t *ui.Theme) s.Attr { return s.MinHeight(12 + rowIconButtonHeight(t) + 2) }))
+	}
 	hover := ui.NewSignal(false)
 	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	guides.decorate(element, item.tree, row).Children(func() {

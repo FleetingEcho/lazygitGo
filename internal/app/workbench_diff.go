@@ -49,7 +49,10 @@ func (a *app) openWorkbenchCommit(w *workbenchState, commit repository.Commit) {
 		// A diff needs room: the list gives way while it is open.
 		w.listBeforeDiff, w.mem.listPercent = w.mem.listPercent, wbListWithDiff
 	}
+	// Moving to another commit keeps the panes as the user left them.
+	listCollapsed, detailsCollapsed := w.mem.listCollapsed, w.mem.detailsCollapsed
 	a.closeWorkbenchCommit(w)
+	w.mem.listCollapsed, w.mem.detailsCollapsed = listCollapsed, detailsCollapsed
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cv = &wbCommitView{commit: commit, dir: dir, ctx: ctx, cancel: cancel}
 }

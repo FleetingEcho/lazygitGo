@@ -1706,6 +1706,11 @@ func rowActionIconSizeCompact(theme *ui.Theme) float32 {
 // behind. In a dark theme the islands' backdrop is half black, which made the
 // rail read as a hole in the window; here it stays nearer the theme's own color.
 func collapsedRailBackground(theme *ui.Theme) s.Color {
+	// On a classic desktop the backdrop is the teal of the desktop itself: the
+	// rail is a bar of the window, so it takes the panels' own face.
+	if classicDesktop(theme) {
+		return theme.Background
+	}
 	if theme.Dark {
 		return theme.Background.Mix(black, 0.15)
 	}
