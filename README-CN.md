@@ -25,14 +25,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo/features.gif" alt="lazygitGo：编辑器、提交图、比较引用和浅色主题，录制于 Linux 内核仓库">
+  <img src="docs/demo/demo.gif" alt="lazygitGo 使用演示">
 </p>
-
-<p align="center">
-  <img src="docs/demo/large-repo.gif" alt="打开 Linux 内核仓库，并把提交图从 50 条滚动到数千条">
-</p>
-
-<p align="center"><sub>两段都录制于 Linux 内核仓库。提交图随滚动不断加载更多提交，从 50 条到数千条。</sub></p>
 
 ## 为什么选择 lazygitGo？
 
