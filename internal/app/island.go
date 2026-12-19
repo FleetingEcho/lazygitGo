@@ -12,10 +12,16 @@ import (
 
 const islandGap float32 = 1
 
+// maxIslandGap is the widest gap the settings allow between two panels.
+const maxIslandGap = 5
+
 // cardGap is the open window between two islands: islandGap while the raised
 // edges are on, whose own dark edge makes the gap look wider, and twice that
 // while they are off.
 func cardGap() float32 {
+	if gap := currentChrome().gap; gap > 0 {
+		return gap
+	}
 	if currentChrome().bevel {
 		return islandGap
 	}

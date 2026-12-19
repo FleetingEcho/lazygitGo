@@ -1,8 +1,11 @@
 package app
 
 import (
-	s "github.com/egoist/mygo/style"
+	"fmt"
+	"reflect"
 	"strings"
+
+	s "github.com/egoist/mygo/style"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -20,17 +23,19 @@ func settingsPageTitle(page int) string {
 	case settingsPageAppearance:
 		return "Appearance"
 	case settingsPageTypography:
-		return "Typography"
+		return "Text & fonts"
+	case settingsPageLayout:
+		return "Layout & density"
 	case settingsPageBehavior:
 		return "Behavior"
 	case settingsPageEditor, settingsPageCodeEditor:
 		return "Editor"
 	case settingsPageLSP:
-		return "LSP"
+		return "Language servers"
 	case settingsPageWorkspace:
 		return "Workspace"
 	case settingsPageCache:
-		return "Cache"
+		return "Storage & cache"
 	case settingsPageCommands:
 		return "Commands"
 	case settingsPageHooks:
@@ -50,6 +55,8 @@ func settingsPageGlyph(page int) *ui.SVG {
 		return themeIcon
 	case settingsPageTypography:
 		return fontIcon
+	case settingsPageLayout:
+		return layoutIcon
 	case settingsPageBehavior:
 		return commitIcon
 	case settingsPageEditor, settingsPageCodeEditor:
@@ -87,7 +94,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 
 	{settingsPageTypography, "Interface font size", "Text size in controls and panes"},
 	{settingsPageTypography, "Interface font", "System is the desktop's font"},
-	{settingsPageTypography, "Interface spacing", "Padding inside and between controls"},
+	{settingsPageLayout, "Interface spacing", "Padding inside and between controls"},
 	{settingsPageTypography, "Buffer font size", "Text size in source files, conflicts, and blame"},
 	{settingsPageTypography, "Diff font size", "Text size in diffs"},
 	{settingsPageTypography, "Buffer font", "Code buffers; System is monospaced"},
@@ -96,12 +103,13 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTypography, "Diff font", "Diffs; System is monospaced"},
 	{settingsPageTypography, "Diff font weight", "Thickness of the text, 400 is regular"},
 	{settingsPageTypography, "Diff line spacing", "Line height as a multiple of font size"},
-	{settingsPageTypography, "Corner radius", "Button and panel rounding"},
-	{settingsPageTypography, "Square corners", "Sharp corners on every control and panel, whatever the corner radius"},
-	{settingsPageTypography, "Raised edges", "A light and a dark edge that make buttons and panels look raised"},
-	{settingsPageTypography, "Button borders", "An outline around every icon button"},
-	{settingsPageTypography, "Panel shadows", "A soft shadow under the panes"},
-	{settingsPageTypography, "List row height", "Height of each row in the Changes and Editor file lists"},
+	{settingsPageLayout, "Corner radius", "Button and panel rounding"},
+	{settingsPageLayout, "Square corners", "Sharp corners on every control and panel, whatever the corner radius"},
+	{settingsPageLayout, "Raised edges", "A light and a dark edge that make buttons and panels look raised"},
+	{settingsPageLayout, "Button borders", "An outline around every icon button"},
+	{settingsPageLayout, "Panel shadows", "A soft shadow under the panes"},
+	{settingsPageLayout, "Panel gap", "Space between two panels, in pixels"},
+	{settingsPageLayout, "List row height", "Height of each row in the Changes and Editor file lists"},
 
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},
 	{settingsPageBehavior, "Show diffs side by side", "Diff reading"},
@@ -195,11 +203,100 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageUpdates, "Repository", "Project page on GitHub"},
 }
 
+// settingsSearchKeywords are the other words people look a setting up by: what
+// it is called elsewhere, or what it does. They are matched beside the label,
+// the hint and the page, and never shown.
+var settingsSearchKeywords = map[string]string{
+	"Panel gap":                 "margin spacing space between cards islands gutter gap padding",
+	"Corner radius":             "rounded round border radius curve roundness",
+	"Square corners":            "sharp flat rounded radius straight",
+	"Raised edges":              "bevel 3d edge highlight shadow classic",
+	"Button borders":            "outline frame border",
+	"Panel shadows":             "shadow drop elevation depth",
+	"List row height":           "density compact row size lines",
+	"Interface spacing":         "padding density margin gap",
+	"Accent color":              "colour highlight primary brand",
+	"Theme":                     "dark light colour palette skin mode",
+	"Interface font size":       "text zoom bigger smaller scale ui size",
+	"Interface font":            "typeface family text",
+	"Language":                  "locale translation i18n english chinese",
+	"Home background":           "wallpaper image picture start page",
+	"Show diffs side by side":   "split unified two columns layout",
+	"Wrap long diff lines":      "word wrap soft wrap horizontal scroll",
+	"Wrap long lines":           "word wrap soft wrap horizontal scroll",
+	"Mark moved lines in diffs": "moved relocated lines",
+	"Run hooks":                 "pre-commit pre-push git hooks checks",
+	"Background fetch":          "auto fetch refresh remote polling",
+	"Safety journal":            "undo recovery backup restore",
+	"Keep running in the tray when the window is closed": "quit exit close minimize background",
+	"Enable keyboard shortcuts":                          "keys hotkeys keybindings",
+	"Default terminal position":                          "dock bottom right left terminal panel",
+	"Start page":                                         "landing first page section",
+	"Language servers":                                   "lsp completion hover diagnostics",
+	"Clear cache":                                        "delete free disk space storage",
+	"Buffer font":                                        "code editor monospace typeface",
+	"Diff font":                                          "monospace typeface",
+}
+
+// settingsChangedFields are the stored fields behind a setting, for finding
+// the ones that differ from the defaults.
+var settingsChangedFields = map[string][]string{
+	"Language": {"Language"}, "Theme": {"Theme"}, "Accent color": {"Accent"},
+	"Home background": {"HomeBackgroundPath", "HomeBackgroundDisabled"}, "Background opacity": {"HomeBackgroundOpacity"},
+	"Recent repositories": {"HomeRecentHidden"},
+	"Interface font size": {"FontSize"}, "Interface font": {"Font"}, "Interface spacing": {"Spacing"},
+	"Buffer font size": {"BufferFontSize"}, "Buffer font": {"BufferFont"}, "Buffer font weight": {"BufferFontWeight"},
+	"Buffer line spacing": {"BufferLineHeight"}, "Diff font size": {"DiffFontSize"}, "Diff font": {"DiffFont"},
+	"Diff font weight": {"DiffFontWeight"}, "Diff line spacing": {"DiffLineHeight"},
+	"Corner radius": {"Radius"}, "Square corners": {"SquareCorners"}, "Raised edges": {"Bevel"},
+	"Button borders": {"ButtonBorders"}, "Panel shadows": {"Shadows"}, "Panel gap": {"IslandGap"},
+	"List row height":         {"ListRowHeight"},
+	"Show diffs side by side": {"DiffSplit"}, "Wrap long diff lines": {"DiffWrap"}, "Show tabs above diffs": {"HideDiffTabs"},
+	"Mark moved lines in diffs": {"ShowMovedLines"}, "Ignore untracked files": {"IgnoreUntracked"},
+	"Fold folders that hold only one folder": {"NoFoldSingleFolders"},
+	"Enable keyboard shortcuts":              {"DisableShortcuts"}, "Keep running in the tray when the window is closed": {"QuitOnClose"},
+	"Background fetch interval": {"AutoFetchInterval"}, "Prune stale remote-tracking branches on fetch": {"FetchPrune"},
+	"Review commits and files before pushing": {"SimplePushConfirm"},
+	"Show the line ending in the Editor":      {"ShowLineEndings"}, "Open the Graph on every branch": {"GraphAllBranches"},
+	"Highlight changed files and folders":        {"NoHighlightChanges"},
+	"Reopen my repositories when the app starts": {"RestoreTabs"}, "Resume my workspace": {"RestoreWorkspace"},
+	"Show user banner": {"HideUserBanner"}, "Show email in user banner": {"HideUserBannerEmail"},
+	"Shortcut notifications": {"DisableShortcutToasts"}, "Run hooks": {"HooksOff"},
+	"Editor command": {"EditorCommand"}, "Line numbers": {"EditorLineNumbers"}, "Whitespace": {"EditorWhitespace"},
+	"Wrap long lines": {"EditorWordWrap"}, "Auto-close brackets and quotes": {"EditorAutoClose"},
+	"Inlay hints": {"EditorInlayHints"}, "Semantic highlighting": {"EditorSemanticHighlighting"},
+	"Minimap": {"EditorMinimap"}, "Sticky symbol header": {"EditorStickyScroll"},
+	"Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"},
+}
+
+// settingsChangedLabels are the settings whose stored values differ from the
+// defaults, by label.
+func settingsChangedLabels(current appSettings) map[string]bool {
+	now, base := reflect.ValueOf(current), reflect.ValueOf(defaultSettings())
+	changed := map[string]bool{}
+	for label, fields := range settingsChangedFields {
+		for _, name := range fields {
+			a, b := now.FieldByName(name), base.FieldByName(name)
+			if a.IsValid() && b.IsValid() && !reflect.DeepEqual(a.Interface(), b.Interface()) {
+				changed[label] = true
+				break
+			}
+		}
+	}
+	return changed
+}
+
 // settingsSearchMatches matches every word against both source and
 // localized strings, without touching or constructing any settings page.
 func settingsSearchMatches(query string, jj bool) []settingsSearchOption {
+	return settingsSearchMatchesChanged(query, jj, nil)
+}
+
+// settingsSearchMatchesChanged is settingsSearchMatches limited to the
+// settings in changed, when it is not nil; an empty query then lists them all.
+func settingsSearchMatchesChanged(query string, jj bool, changed map[string]bool) []settingsSearchOption {
 	words := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
-	if len(words) == 0 {
+	if len(words) == 0 && changed == nil {
 		return nil
 	}
 	matches := make([]settingsSearchOption, 0, len(settingsSearchCatalog))
@@ -207,9 +304,12 @@ func settingsSearchMatches(query string, jj bool) []settingsSearchOption {
 		if jj && jjHidesSetting(option) {
 			continue
 		}
+		if changed != nil && !changed[option.label] {
+			continue
+		}
 		page := settingsPageTitle(option.page)
 		haystack := strings.ToLower(strings.Join([]string{
-			option.label, option.hint, page,
+			option.label, option.hint, page, settingsSearchKeywords[option.label],
 			tr(option.label), tr(option.hint), tr(page),
 		}, " "))
 		matched := true
@@ -249,16 +349,37 @@ func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 // room from the category rail or pushes its title into the next row.
 func (a *app) settingsSearchInput() {
 	// The common search field: its magnifier and clear action sit inside it.
-	ui.Row().Style(s.Width(285), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(285), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 		field := ui.SearchField(bind(&a.settingsUI.searchQuery)).Placeholder(tr("Find an option by name or description"))
 		a.settingsUI.searchInput = recordedField(field.Element).Label(tr("Search settings")).Style(s.Grow(1), s.MinWidth(0))
+		on := liveBool(func() bool { return a.settingsUI.changedOnly })
+		chip := compactTextButton(navButton(tr("Modified"))).Label(tr("Modified settings")).
+			Tooltip(tr("Show only the settings that differ from the defaults")).
+			Checked(on).OnClick(handler(func() { a.settingsUI.changedOnly = !a.settingsUI.changedOnly }))
+		chip.Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+			if !on() {
+				return s.Attr{}
+			}
+			return s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+		}))
 	})
 }
 
 func (a *app) settingsSearchResults() {
-	ui.DynamicOn(live(func() string { return strings.TrimSpace(a.settingsUI.searchQuery) }), func(query string) {
-		matches := settingsSearchMatches(query, a.jjMode())
+	ui.DynamicOn(live(func() string {
+		return strings.TrimSpace(a.settingsUI.searchQuery) + "\x00" + fmt.Sprint(a.settingsUI.changedOnly)
+	}), func(key string) {
+		query, _, _ := strings.Cut(key, "\x00")
+		var changed map[string]bool
+		if a.settingsUI.changedOnly {
+			changed = settingsChangedLabels(a.settings)
+		}
+		matches := settingsSearchMatchesChanged(query, a.jjMode(), changed)
 		if len(matches) == 0 {
+			if changed != nil {
+				listSearchEmpty("No settings differ from the defaults")
+				return
+			}
 			listSearchEmpty("No settings match your search")
 			return
 		}

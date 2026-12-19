@@ -11,6 +11,8 @@ import (
 // buttons, and shadows under its panes, switched on or off in the settings.
 type chromeStyle struct {
 	square, bevel, borders, shadows bool
+	// gap is the space between two panels in pixels, 0 for the style's own.
+	gap float32
 }
 
 var chrome atomic.Pointer[chromeStyle]
@@ -48,6 +50,7 @@ func resolveChrome(s appSettings) chromeStyle {
 		bevel:   pick(s.Bevel, classic),
 		borders: pick(s.ButtonBorders, classic),
 		shadows: pick(s.Shadows, !classic),
+		gap:     float32(s.IslandGap),
 	}
 }
 

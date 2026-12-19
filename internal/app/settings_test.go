@@ -134,7 +134,7 @@ func TestSettingsSearchableFontsChooseIndependently(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettings()
 	h.refresh()
-	if err := h.tester.Click("Typography settings"); err != nil {
+	if err := h.tester.Click("Text & fonts settings"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
@@ -185,7 +185,7 @@ func TestSettingsBufferFontKeyboardSelection(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettings()
 	h.refresh()
-	if err := h.tester.Click("Typography settings"); err != nil {
+	if err := h.tester.Click("Text & fonts settings"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
@@ -211,7 +211,7 @@ func TestSettingsBufferTypographyControlsAreIndependent(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettings()
 	h.refresh()
-	if err := h.tester.Click("Typography settings"); err != nil {
+	if err := h.tester.Click("Text & fonts settings"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
@@ -872,17 +872,30 @@ func TestSettingsModalOpensAndCloses(t *testing.T) {
 			t.Fatalf("the modal does not show %q: %q", want, h.texts())
 		}
 	}
-	if err := h.tester.Click("Typography settings"); err != nil {
-		t.Fatalf("open Typography settings: %v", err)
+	if err := h.tester.Click("Text & fonts settings"); err != nil {
+		t.Fatalf("open Text & fonts settings: %v", err)
 	}
 	h.refresh()
 	for _, want := range []string{
-		"Interface font size", "Interface font", "Interface spacing", "Corner radius",
+		"Interface font size", "Interface font",
 	} {
 		if !slices.Contains(h.texts(), want) {
-			t.Fatalf("Typography settings do not show %q: %q", want, h.texts())
+			t.Fatalf("Text & fonts settings do not show %q: %q", want, h.texts())
 		}
 	}
+	if err := h.tester.Click("Layout & density settings"); err != nil {
+		t.Fatalf("open Layout & density settings: %v", err)
+	}
+	h.refresh()
+	for _, want := range []string{"Corner radius", "Panel gap", "Interface spacing", "List row height"} {
+		if !slices.Contains(h.texts(), want) {
+			t.Fatalf("Layout & density settings do not show %q: %q", want, h.texts())
+		}
+	}
+	if err := h.tester.Click("Text & fonts settings"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
 	for tab, labels := range map[int][]string{
 		typographyTabCode: {"Buffer font size", "Buffer font", "Buffer line spacing"},
 		typographyTabDiff: {"Diff font size", "Diff font", "Diff line spacing"},
