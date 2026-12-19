@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"os"
 	"path/filepath"
 	"testing"
@@ -77,5 +78,45 @@ func TestCacheTotalsSeparateWhatCanBeClearedFromWhatIsKept(t *testing.T) {
 	}
 	if usage.keptBytes() != 1100 {
 		t.Fatalf("kept = %d, want 1100", usage.keptBytes())
+	}
+}
+
+func TestClearSafetyJournalKeepsRunningOperations(t *testing.T) {
+	gitDir := t.TempDir()
+	dir := filepath.Join(gitDir, "lazygitgo", "journal")
+	done, running := "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
+	writeText := func(name, text string) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeText(done+".json", `{"version":1,"id":"`+done+`","status":"succeeded"}`)
+	writeText(done+".before", "copy")
+	writeText(running+".json", `{"version":1,"id":"`+running+`","status":"running","rebase_paused":true}`)
+	freed, kept := repository.ClearSafetyJournal(gitDir)
+	if freed == 0 || kept != 1 {
+		t.Fatalf("freed %d, kept %d", freed, kept)
+	}
+	if _, err := os.Stat(filepath.Join(dir, done+".json")); err == nil {
+		t.Fatal("a finished entry stayed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, done+".before")); err == nil {
+		t.Fatal("its before copy stayed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, running+".json")); err != nil {
+		t.Fatal("a paused rebase's entry was deleted")
+	}
+}
+
+func TestSafetyJournalDeletionAsksFirst(t *testing.T) {
+	syncCacheCleanup(t)
+	h := menuTestApp(t)
+	h.app.cacheUsage.bytes = map[string]int64{"journals": 2048}
+	h.app.confirmClearJournals()
+	if h.app.confirm == nil || h.app.confirm.title != "Clear Git safety journals" || !h.app.confirm.destructive {
+		t.Fatalf("no destructive confirmation: %+v", h.app.confirm)
 	}
 }

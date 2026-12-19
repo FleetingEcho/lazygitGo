@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -50,6 +51,9 @@ const (
 	clearIndexes
 	clearAvatars
 	clearFolder
+	// clearJournals deletes finished safety-journal entries, after asking: it is
+	// the one store whose loss costs the user an Undo.
+	clearJournals
 )
 
 type cacheEntry struct {
@@ -87,8 +91,8 @@ var cacheEntries = []cacheEntry{
 		description: "The filters and the position each repository was left at. Removed with the repository when it leaves the recent list."},
 	{id: "settings", label: "Settings and history", location: locationData, clear: clearNever,
 		description: "Settings, the recent repositories, the Command Palette history, window state and the updater's notes."},
-	{id: "journals", label: "Git safety journals", location: locationRepositories, folder: journalRelativePath, clear: clearNever,
-		description: "The safety copies taken before an operation that can lose work, kept inside each repository's .git folder so that Undo can restore them. Never cleared here."},
+	{id: "journals", label: "Git safety journals", location: locationRepositories, folder: journalRelativePath, clear: clearJournals,
+		description: "The safety copies taken before an operation that can lose work, kept inside each repository's .git folder so that Undo can restore them. Not part of Clear cache: deleting them removes the Undo of those operations."},
 	{id: "logs", label: "Logs", location: locationLogs, clear: clearNever,
 		description: "The crash log, written only when the application fails."},
 }
@@ -141,7 +145,9 @@ func (r cacheRoots) measure() map[string]int64 {
 			sizes[entry.id] = topLevelFileBytes(r.data)
 		case entry.location == locationRepositories:
 			for _, repository := range r.repositories {
-				sizes[entry.id] += codeSearchIndexDiskBytes(filepath.Join(repository, ".git", filepath.FromSlash(entry.folder)))
+				for _, gitDir := range journalGitDirs(repository) {
+					sizes[entry.id] += codeSearchIndexDiskBytes(filepath.Join(gitDir, filepath.FromSlash(entry.folder)))
+				}
 			}
 		default:
 			if path := r.path(entry); path != "" {
@@ -184,6 +190,23 @@ func clearCacheFolder(cacheDir string, entry cacheEntry) int64 {
 	before := codeSearchIndexDiskBytes(directory)
 	_ = os.RemoveAll(directory)
 	return max(before-codeSearchIndexDiskBytes(directory), 0)
+}
+
+// journalGitDirs are the Git directories whose journals belong to a checkout:
+// its .git, and the folder of each linked worktree in it.
+func journalGitDirs(repository string) []string {
+	gitDir := filepath.Join(repository, ".git")
+	if info, err := os.Stat(gitDir); err != nil || !info.IsDir() {
+		return nil
+	}
+	dirs := []string{gitDir}
+	linked, _ := os.ReadDir(filepath.Join(gitDir, "worktrees"))
+	for _, entry := range linked {
+		if entry.IsDir() {
+			dirs = append(dirs, filepath.Join(gitDir, "worktrees", entry.Name()))
+		}
+	}
+	return dirs
 }
 
 // localRecentRepositories are the checkouts on this computer that were opened.
@@ -230,14 +253,14 @@ func (a *app) cacheInventoryRows(totalDescription string) {
 	}
 	section("Removed by Clear cache")
 	for _, entry := range cacheEntries {
-		if entry.clear != clearNever {
+		if entry.clear != clearNever && entry.clear != clearJournals {
 			draw(entry)
 		}
 	}
 	section("Kept")
-	row("Total kept", "Work, choices and safety copies. The page never deletes these.", func() int64 { return a.cacheUsage.keptBytes() }, nil)
+	row("Total kept", "Work, choices and safety copies. Only the safety journals can be deleted here, after a confirmation.", func() int64 { return a.cacheUsage.keptBytes() }, nil)
 	for _, entry := range cacheEntries {
-		if entry.clear == clearNever {
+		if entry.clear == clearNever || entry.clear == clearJournals {
 			draw(entry)
 		}
 	}
@@ -260,6 +283,10 @@ func (a *app) cacheEntryControls(entry cacheEntry, roots func() cacheRoots) {
 	case clearAvatars:
 		iconButton("Clear avatars", "Clear author-image downloads shared by every repository", trashIcon,
 			func() bool { return a.cacheCleanupBusy || a.confirm != nil || a.cacheUsage.avatarBytes == 0 }, a.confirmAvatarCaches)
+	case clearJournals:
+		iconButton("Clear "+entry.label, "Delete the finished safety-journal entries of every recent repository. Their Undo is lost.", trashIcon,
+			func() bool { return a.cacheCleanupBusy || a.confirm != nil || a.cacheUsage.rowBytes(entry.id) == 0 },
+			a.confirmClearJournals)
 	case clearFolder:
 		iconButton("Clear "+entry.label, "Delete only this store. It is recreated when needed.", trashIcon,
 			func() bool { return a.cacheCleanupBusy || a.confirm != nil || a.cacheUsage.rowBytes(entry.id) == 0 },
@@ -295,6 +322,52 @@ func (a *app) clearCacheEntry(entry cacheEntry) {
 			a.cacheCleanupBusy = false
 			a.invalidateCacheUsage()
 			a.notify("success", trf("%s cleared", tr(entry.label)), trf("Freed %s.", formatRemoteTransferBytes(freed)))
+		})
+	})
+}
+
+// confirmClearJournals asks before deleting safety journals: unlike a cache,
+// what they hold cannot be recreated, and the Undo of those operations goes.
+func (a *app) confirmClearJournals() {
+	if a.cacheCleanupBusy || a.confirm != nil {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:   "Clear Git safety journals",
+		message: "Delete the safety journals of every recent repository?",
+		detail: trf("Approximately %s will be reclaimed. The operations they record can no longer be undone from the journal. An operation still running or a paused rebase keeps its entry. Saved recovery points are not affected.",
+			formatRemoteTransferBytes(a.cacheUsage.rowBytes("journals"))),
+		confirmLabel: "Delete journals",
+		destructive:  true,
+		run:          a.clearSafetyJournals,
+	})
+}
+
+func (a *app) clearSafetyJournals() {
+	if a.cacheCleanupBusy {
+		return
+	}
+	a.cacheCleanupBusy = true
+	a.cacheCleanupSerial++
+	dataDir := a.pathUserData
+	cacheCleanupAsync(func() {
+		defer a.recoverBackground()
+		var freed int64
+		var kept int
+		for _, checkout := range localRecentRepositories(dataDir) {
+			for _, gitDir := range journalGitDirs(checkout) {
+				f, k := repository.ClearSafetyJournal(gitDir)
+				freed, kept = freed+f, kept+k
+			}
+		}
+		a.update(func() {
+			a.cacheCleanupBusy = false
+			a.invalidateCacheUsage()
+			detail := trf("Freed %s.", formatRemoteTransferBytes(freed))
+			if kept > 0 {
+				detail = trf("Freed %s. %d entries of running operations were kept.", formatRemoteTransferBytes(freed), kept)
+			}
+			a.notify("success", "Git safety journals cleared", detail)
 		})
 	})
 }
