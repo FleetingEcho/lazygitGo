@@ -520,7 +520,8 @@ func (a *app) drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, se
 	}
 	top, bottom := r.Y, r.Y+r.H
 	midY := r.Y + r.H/2
-	// A lane keeps its own color on the chosen row, as on any other: the
+	// A lane keeps its own color on the chosen row, as on any other (unless it
+	// would not show on the accent, below): the
 	// highlight is the row's background, and the lanes stay where the eye
 	// follows them.
 	lineWidth := float32(2)
@@ -529,6 +530,15 @@ func (a *app) drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, se
 		colors = defaultGraphLanes
 	}
 	graphLaneColor := func(lane int) s.Color { return colors[paletteIndex(lane, len(colors))] }
+	// On the chosen row the background is the accent, which a lane of nearly
+	// that color (a blue lane on a blue theme) vanishes into. Such a lane keeps
+	// its color and gets a contrasting edge, where the others need none.
+	edgeOf := func(color s.Color) (s.Color, bool) {
+		if selected && !graphColorsApart(color, theme.Accent) {
+			return readableOnFace(theme.Accent), true
+		}
+		return s.Color{}, false
+	}
 	colorOf := func(pipe graphPipe) s.Color {
 		return graphLaneColor(pipe.color)
 	}
@@ -618,6 +628,9 @@ func (a *app) drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, se
 			if !litPipe(pipe) {
 				color = dim
 			}
+			if edge, ok := edgeOf(color); ok {
+				p.StrokePath(path, lineWidth+2, edge.Alpha(0.85))
+			}
 			p.StrokePath(path, lineWidth, color)
 		}
 		// The lines fade out where the column goes on beyond its edge.
@@ -650,7 +663,18 @@ func (a *app) drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, se
 		return
 	}
 	p.Fill(disc, color, radius)
+	if edge, ok := edgeOf(color); ok {
+		p.Border(disc, edge, 1.5, radius)
+		return
+	}
 	p.Border(disc, bg.Alpha(0.75), 1, radius)
+}
+
+// graphColorsApart reports whether two colors differ enough for a line of one
+// to be seen on the other.
+func graphColorsApart(a, b s.Color) bool {
+	dr, dg, db := float64(a.R)-float64(b.R), float64(a.G)-float64(b.G), float64(a.B)-float64(b.B)
+	return dr*dr+dg*dg+db*db >= 100*100
 }
 
 // Default lane colors for themes without a graph palette.

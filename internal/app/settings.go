@@ -64,6 +64,9 @@ type appSettings struct {
 	Bevel         string `json:"bevel"`
 	ButtonBorders string `json:"buttonBorders"`
 	Shadows       string `json:"shadows"`
+	// IslandGap is the space between two panels in pixels, 1 to 5; 0 keeps
+	// the theme's own.
+	IslandGap int `json:"islandGap"`
 	// DiffSplit opens every diff side by side, DiffWrap wraps long diff
 	// lines instead of scrolling them sideways, and IgnoreUntracked leaves
 	// untracked files out of the Changes list.
@@ -549,6 +552,9 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	if s.Radius < 0 || s.Radius > 20 {
 		s.Radius = defaultSettings().Radius
+	}
+	if s.IslandGap < 0 || s.IslandGap > maxIslandGap {
+		s.IslandGap = 0
 	}
 	for _, style := range []*string{&s.SquareCorners, &s.Bevel, &s.ButtonBorders, &s.Shadows} {
 		if *style != "on" && *style != "off" {
@@ -1436,7 +1442,7 @@ func themeSignature(s appSettings) string {
 		s.Font + "|" +
 		strconv.FormatFloat(s.Spacing, 'f', -1, 64) + "|" +
 		strconv.FormatFloat(s.Radius, 'f', -1, 64) + "|" +
-		s.SquareCorners + "|" + s.Bevel + "|" + s.ButtonBorders + "|" + s.Shadows + "|" +
+		s.SquareCorners + "|" + s.Bevel + "|" + s.ButtonBorders + "|" + s.Shadows + "|" + strconv.Itoa(s.IslandGap) + "|" +
 		s.Accent
 }
 

@@ -1303,7 +1303,7 @@ func TestScreenshot(t *testing.T) {
 		a.openSettings()
 		redraw()
 		tt.Frame()
-		if err := tt.Click("Typography settings"); err != nil {
+		if err := tt.Click("Text & fonts settings"); err != nil {
 			t.Fatal(err)
 		}
 		redraw()

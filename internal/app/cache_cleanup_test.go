@@ -511,7 +511,7 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 
 	h.app.openSettings()
 	h.refresh()
-	if err := h.tester.Click("Cache settings"); err != nil {
+	if err := h.tester.Click("Storage & cache settings"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"net/url"
 	"os/exec"
 	"slices"
@@ -28,6 +29,7 @@ const (
 	settingsPageLSP
 	settingsPageCache
 	settingsPageHooks
+	settingsPageLayout
 )
 
 func (a *app) openSettings() {
@@ -150,7 +152,7 @@ func (a *app) themeMenuItems(m *ui.Menu) {
 		}
 	}
 	m.Separator()
-	m.Item(tr("Corners, edges & shadows")).OnClick(handler(func() { a.openSettingsSection(settingsPageTypography) }))
+	m.Item(tr("Corners, edges & shadows")).OnClick(handler(func() { a.openSettingsSection(settingsPageLayout) }))
 	m.Item(tr("Customize theme")).OnClick(handler(a.openThemeEditor))
 }
 
@@ -229,7 +231,7 @@ func (a *app) settingsDialog() {
 	}))
 	back.Children(func() {
 		panel := ui.Column().Role(ui.RoleDialog).Label(tr("Settings")).
-			Style(s.Width(960), s.Height(660), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)),
+			Style(s.Width(960), s.Height(720), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)),
 				s.Padding(22), s.Gap(18), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }),
@@ -351,7 +353,7 @@ func settingsGroup(icon *ui.SVG, title, hint string, actions ...func()) {
 // became hard to scan and the footer disappeared below a long form.
 func (a *app) settingsBody() {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(12)).Children(func() {
-		ui.DynamicOn(live(func() bool { return strings.TrimSpace(a.settingsUI.searchQuery) != "" }), func(searching bool) {
+		ui.DynamicOn(live(func() bool { return strings.TrimSpace(a.settingsUI.searchQuery) != "" || a.settingsUI.changedOnly }), func(searching bool) {
 			if searching {
 				a.settingsSearchResults()
 				return
@@ -397,20 +399,25 @@ func (a *app) settingsPages() {
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 				// The focus ring reaches 3 DIPs past a button; the scroll area clips
 				// what goes beyond its edge, so the list keeps that room.
-				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(4), s.NoShrink(true)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(0), s.Padding(4), s.NoShrink(true)).Children(func() {
+					a.settingsNavHeading("Look")
 					a.settingsPageButton(settingsPageAppearance, themeIcon, "Appearance")
-					a.settingsPageButton(settingsPageTypography, fontIcon, "Typography")
+					a.settingsPageButton(settingsPageLayout, layoutIcon, "Layout & density")
+					a.settingsPageButton(settingsPageTypography, fontIcon, "Text & fonts")
+					a.settingsNavHeading("Work")
+					a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
 					a.settingsPageButton(settingsPageBehavior, commitIcon, "Behavior")
 					a.settingsPageButton(settingsPageEditor, fileCodeIcon, "Editor")
-					a.settingsPageButton(settingsPageLSP, terminalIcon, "LSP")
-					a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
-					a.settingsPageButton(settingsPageCache, trashIcon, "Cache")
-					a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
+					a.settingsPageButton(settingsPageLSP, terminalIcon, "Language servers")
+					a.settingsNavHeading("Git & tools")
 					// Hooks check a Git push or commit; jj never runs them.
 					ui.Show(liveBool(func() bool { return !a.jjMode() }), func() {
 						a.settingsPageButton(settingsPageHooks, hookIcon, "Hooks")
 					})
 					a.settingsPageButton(settingsPageSSHProfiles, remotesIcon, "SSH profiles")
+					a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
+					a.settingsNavHeading("App")
+					a.settingsPageButton(settingsPageCache, trashIcon, "Storage & cache")
 					a.settingsPageButton(settingsPageUpdates, updateIcon, "Updates")
 				})
 			})
@@ -430,6 +437,8 @@ func (a *app) settingsPage(page int) {
 	switch page {
 	case settingsPageTypography:
 		a.typographySettings()
+	case settingsPageLayout:
+		a.layoutSettings()
 	case settingsPageBehavior:
 		a.behaviorSettings()
 	case settingsPageEditor, settingsPageCodeEditor:
@@ -457,6 +466,18 @@ func (a *app) settingsPage(page int) {
 	}
 }
 
+// settingsNavHeading is a small title over a group of pages in the sidebar. A
+// folded sidebar shows only icons, so it shows a thin rule there instead.
+func (a *app) settingsNavHeading(title string) {
+	ui.DynamicOn(live(func() bool { return a.settingsUI.navCollapsed }), func(folded bool) {
+		if folded {
+			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Margin(2, 0), s.Background(s.Palette.Border))
+			return
+		}
+		ui.Text(tr(title)).Style(smallText(3), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(3, 6, 0))
+	})
+}
+
 func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 	selected := func() bool {
 		return a.settingsUI.page == page || page == settingsPageEditor && a.settingsUI.page == settingsPageCodeEditor
@@ -469,7 +490,7 @@ func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 		}
 		return ""
 	}))
-	button.Style(s.Width(s.Fill), s.Height(36), s.Padding(8, 10), s.Gap(10), s.Align(s.Center),
+	button.Style(s.Width(s.Fill), s.Height(32), s.Padding(6, 10), s.Gap(10), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
 			if folded() {
 				return s.Justify(s.Center)
@@ -762,15 +783,70 @@ func (a *app) typographyTabSignal() *ui.Signal[int] {
 	return a.settingsUI.typographyTab
 }
 
-func (a *app) typographySettings() {
-	number := func(label, hint string, value *float64, lo, hi, step float64) {
-		settingRow(label, hint, func() {
-			recordedInput(ui.NumberInput(bindFunc(func() float64 { return *value }, func(v float64) {
-				*value = v
-				a.settingsChanged()
-			}), lo, hi, step)).Label(trf("%s settings", tr(label)))
+// settingNumber is a row with a number stepper bound to a setting.
+func (a *app) settingNumber(label, hint string, value *float64, lo, hi, step float64) {
+	settingRow(label, hint, func() {
+		recordedInput(ui.NumberInput(bindFunc(func() float64 { return *value }, func(v float64) {
+			*value = v
+			a.settingsChanged()
+		}), lo, hi, step)).Label(trf("%s settings", tr(label)))
+	})
+}
+
+// layoutSettings is the page of how panels are shaped and spaced: the surface
+// style, and the density of controls and lists.
+func (a *app) layoutSettings() {
+	number := a.settingNumber
+	settingsSection(func() {
+		settingsGroup(layoutIcon, "Layout & density", "Shape, spacing and edges of the panels and controls")
+		ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
+			typographyGroup("Surface", "Rounding, edges and the space between panels", func() {
+				number("Corner radius", "Button and panel rounding", &a.settings.Radius, 0, 20, 1)
+				surfaceStyle := func(label, hint string, value *string) {
+					settingRow(label, hint, func() {
+						choice := bindFunc(func() int {
+							switch *value {
+							case "on":
+								return 1
+							case "off":
+								return 2
+							}
+							return 0
+						}, func(v int) {
+							*value = []string{"", "on", "off"}[v]
+							a.settingsChanged()
+						})
+						recordedInput(ui.Segmented(choice, tr("Theme"), tr("On"), tr("Off")).Element).Label(tr(label))
+					})
+				}
+				surfaceStyle("Square corners", "Sharp corners on every control and panel, whatever the corner radius", &a.settings.SquareCorners)
+				surfaceStyle("Raised edges", "A light and a dark edge that make buttons and panels look raised", &a.settings.Bevel)
+				surfaceStyle("Button borders", "An outline around every icon button", &a.settings.ButtonBorders)
+				surfaceStyle("Panel shadows", "A soft shadow under the panes", &a.settings.Shadows)
+				settingRow("Panel gap", "Space between two panels, in pixels", func() {
+					// Until it is set, the field shows the gap the theme gives.
+					value := bindFunc(func() float64 {
+						if a.settings.IslandGap > 0 {
+							return float64(a.settings.IslandGap)
+						}
+						return math.Round(float64(cardGap()))
+					}, func(v float64) {
+						a.settings.IslandGap = int(math.Round(v))
+						a.settingsChanged()
+					})
+					recordedInput(ui.NumberInput(value, 1, maxIslandGap, 1)).Label(trf("%s settings", tr("Panel gap")))
+				})
+			})
+			typographyGroup("Density", "How much room controls and lists take", func() {
+				number("Interface spacing", "Padding inside and between controls", &a.settings.Spacing, 2, 10, 1)
+				number("List row height", "Height of each row in the Changes and Editor file lists", &a.settings.ListRowHeight, minListRowHeight, maxListRowHeight, 1)
+			})
 		})
-	}
+	})
+}
+
+func (a *app) typographySettings() {
+	number := a.settingNumber
 	weight := func(label, hint string, value *int) {
 		settingRow(label, hint, func() {
 			recordedInput(ui.NumberInput(bindFunc(func() float64 { return float64(*value) }, func(v float64) {
@@ -790,7 +866,7 @@ func (a *app) typographySettings() {
 		})
 	}
 	settingsSection(func() {
-		settingsGroup(fontIcon, "Typography and layout", "Comfortable text and spacing, everywhere")
+		settingsGroup(fontIcon, "Text & fonts", "Fonts and sizes for the interface, code and diffs")
 		tab := a.typographyTabSignal()
 		recordedInput(ui.Tabs(tab, tr("Interface"), tr("Code buffers"), tr("Diff")).Element).Label(tr("Typography group"))
 		ui.TabPanels(tab, func() {
@@ -798,32 +874,6 @@ func (a *app) typographySettings() {
 				typographyGroup("Interface", "Menus, labels, and controls", func() {
 					number("Interface font size", "Text size in controls and panes", &a.settings.FontSize, 9, 26, 1)
 					font("Interface font", "System is the desktop's font", "Search interface fonts", &a.settings.Font)
-					number("Interface spacing", "Padding inside and between controls", &a.settings.Spacing, 2, 10, 1)
-				})
-				typographyGroup("Layout", "Button and panel rounding", func() {
-					number("Corner radius", "Button and panel rounding", &a.settings.Radius, 0, 20, 1)
-					surfaceStyle := func(label, hint string, value *string) {
-						settingRow(label, hint, func() {
-							choice := bindFunc(func() int {
-								switch *value {
-								case "on":
-									return 1
-								case "off":
-									return 2
-								}
-								return 0
-							}, func(v int) {
-								*value = []string{"", "on", "off"}[v]
-								a.settingsChanged()
-							})
-							recordedInput(ui.Segmented(choice, tr("Theme"), tr("On"), tr("Off")).Element).Label(tr(label))
-						})
-					}
-					surfaceStyle("Square corners", "Sharp corners on every control and panel, whatever the corner radius", &a.settings.SquareCorners)
-					surfaceStyle("Raised edges", "A light and a dark edge that make buttons and panels look raised", &a.settings.Bevel)
-					surfaceStyle("Button borders", "An outline around every icon button", &a.settings.ButtonBorders)
-					surfaceStyle("Panel shadows", "A soft shadow under the panes", &a.settings.Shadows)
-					number("List row height", "Height of each row in the Changes and Editor file lists", &a.settings.ListRowHeight, minListRowHeight, maxListRowHeight, 1)
 				})
 			})
 		}, func() {
