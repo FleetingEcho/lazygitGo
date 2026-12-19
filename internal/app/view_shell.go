@@ -1489,7 +1489,7 @@ func (a *app) recentRenameModal() {
 					ui.Text(trf("Up to %d characters. Leave it empty to show the folder name again.", recentNameLimit)).
 						Style(muted, small, s.Grow(1))
 					dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeModal))
-					navPrimaryButton(tr("Save name")).OnClick(handler(a.beginRenameRecent))
+					navPrimaryButton(tr("Save")).Label(tr("Save name")).OnClick(handler(a.beginRenameRecent))
 				})
 			})
 		})

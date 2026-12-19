@@ -238,7 +238,7 @@ func (a *app) customPatchHistoryModal() {
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 				OnClick(handler(a.closeCustomPatchHistoryReview))
-			navPrimaryButton(tr("Rewrite history")).Disabled(liveBool(func() bool {
+			dangerButton(tr("Rewrite history")).Disabled(liveBool(func() bool {
 				return a.actionBusy || reason() != "" || newCommit && strings.TrimSpace(a.customPatch.history.summary) == ""
 			})).OnClick(handler(a.beginCustomPatchHistoryApply))
 		})

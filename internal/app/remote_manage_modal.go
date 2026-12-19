@@ -228,7 +228,7 @@ func (a *app) remoteManagerForm(remote repository.Remote, name, url string) {
 				dialogSecondaryButton(tr("Restore original")).Disabled(liveBool(busy)).
 					Tooltip(tr("Restore the remote name and fetch URL saved in Git.")).
 					OnClick(handler(func() { a.remoteManager.name, a.remoteManager.url = name, url }))
-				navPrimaryButton(tr("Save changes")).Disabled(liveBool(invalid)).OnClick(safeEvent0(submit))
+				navPrimaryButton(tr("Save")).Label(tr("Save changes")).Disabled(liveBool(invalid)).OnClick(safeEvent0(submit))
 			})
 		})
 		caption("Web page")

@@ -49,7 +49,7 @@ func (a *app) workbenchRecentDialog(w *workbenchState) {
 		wbRule()
 		ui.Row().Style(s.Align(s.Center), s.Justify(s.End), s.NoShrink(true), s.Gap(10)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(close))
-			navPrimaryButton(tr("Add selected")).Tooltip(tr("Add selected repositories to Workbench")).
+			navPrimaryButton(tr("Add")).Label(tr("Add selected")).Tooltip(tr("Add selected repositories to Workbench")).
 				Disabled(liveBool(func() bool { return pick.selected() == 0 })).OnClick(handler(func() {
 				var paths []string
 				for _, c := range pick.choices {

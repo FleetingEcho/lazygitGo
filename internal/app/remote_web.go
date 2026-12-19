@@ -388,7 +388,7 @@ func (a *app) remoteWebURLFormModal() {
 					})).OnClick(handler(a.restoreRemoteWebURLOverride))
 				ui.Spacer()
 				dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { a.showRemoteWebURLForm = false }))
-				navPrimaryButton(tr("Save web URL")).Disabled(liveBool(func() bool {
+				navPrimaryButton(tr("Save")).Label(tr("Save web URL")).Disabled(liveBool(func() bool {
 					return strings.TrimSpace(a.remoteWebURL) == ""
 				})).OnClick(handler(a.saveRemoteWebURLEdit))
 			})

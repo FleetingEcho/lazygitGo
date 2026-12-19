@@ -144,7 +144,7 @@ func (a *app) submoduleFormModal() {
 			ui.Row().Style(s.Justify(s.End), s.Gap(4)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 					OnClick(handler(func() { a.showSubmoduleForm = false }))
-				navPrimaryButton(tr("Add submodule")).Disabled(liveBool(addDisabled)).OnClick(handler(a.beginAddSubmodule))
+				navPrimaryButton(tr("Add")).Label(tr("Add submodule")).Disabled(liveBool(addDisabled)).OnClick(handler(a.beginAddSubmodule))
 			})
 		})
 }
@@ -426,7 +426,7 @@ func (a *app) submoduleEditModal() {
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 					OnClick(handler(func() { a.showSubmoduleEdit = false }))
-				navPrimaryButton(tr("Save URL")).Disabled(liveBool(func() bool {
+				navPrimaryButton(tr("Save")).Label(tr("Save URL")).Disabled(liveBool(func() bool {
 					return a.actionBusy || strings.TrimSpace(a.submoduleEditURL) == ""
 				})).OnClick(handler(save))
 			})

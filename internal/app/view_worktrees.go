@@ -614,7 +614,7 @@ func (a *app) beginPruneWorktrees() {
 		title:        "Prune Worktrees",
 		message:      "Permanently prune the previewed stale worktree records?",
 		detail:       trf("Git will remove %d administrative record%s using expiration %q. This does not delete valid worktrees or their files.", recordCount, pluralS(recordCount), expiration),
-		confirmLabel: "Prune records",
+		confirmLabel: "Prune",
 		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(tr("Pruned stale worktree records"), "",
@@ -870,7 +870,7 @@ func (a *app) worktreeFormModal() {
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(busy)).
 					OnClick(handler(func() { a.showWorktreeForm = false }))
-				navPrimaryButton(tr("Create worktree")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).
+				navPrimaryButton(tr("Create")).Label(tr("Create worktree")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).
 					OnClick(safeEvent0(submit))
 			})
 		})
@@ -887,7 +887,7 @@ func (a *app) worktreeMoveFormModal() {
 			}))
 			recordedField(input.Element).Label(tr("New worktree path")).AutoFocus()
 			recordedInput(ui.Checkbox(bind(&a.worktreeMoveForce), tr("Override locked or stale destination safeguards")))
-			a.worktreeFormButtons(&a.showWorktreeMoveForm, "Move worktree",
+			a.worktreeFormButtons(&a.showWorktreeMoveForm, "Move",
 				func() bool { return a.actionBusy || strings.TrimSpace(a.worktreeMovePath) == "" }, a.beginMoveWorktree)
 		})
 }
@@ -896,7 +896,7 @@ func (a *app) worktreeMoveFormModal() {
 func (a *app) worktreeFormButtons(open *bool, confirm string, disabled func() bool, run func()) {
 	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 		dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { *open = false }))
-		navPrimaryButton(tr(confirm)).Disabled(liveBool(disabled)).OnClick(handler(run))
+		confirmOrDanger(tr(confirm), confirm == "Prune").Disabled(liveBool(disabled)).OnClick(handler(run))
 	})
 }
 
@@ -910,7 +910,7 @@ func (a *app) worktreeLockFormModal() {
 				}
 			}))
 			recordedField(input.Element).Label(tr("Lock reason")).AutoFocus()
-			a.worktreeFormButtons(&a.showWorktreeLockForm, "Lock worktree",
+			a.worktreeFormButtons(&a.showWorktreeLockForm, "Lock",
 				func() bool { return a.actionBusy }, a.beginLockWorktree)
 		})
 }
@@ -920,7 +920,7 @@ func (a *app) worktreeRepairFormModal() {
 		"Repair links after the main repository or linked checkouts were moved.", worktreesIcon, func() {
 			ui.TextArea(bind(&a.worktreeRepairPaths)).Label(tr("Moved worktree paths (optional)"))
 			ui.Text(tr("Enter one new path per line. Leave empty for automatic repair.")).Style(s.TextColor(s.Palette.TextMuted))
-			a.worktreeFormButtons(&a.showWorktreeRepairForm, "Repair worktrees",
+			a.worktreeFormButtons(&a.showWorktreeRepairForm, "Repair",
 				func() bool { return a.actionBusy }, a.beginRepairWorktrees)
 		})
 }
@@ -965,7 +965,7 @@ func (a *app) worktreePruneFormModal() {
 					})
 				}
 			})
-			a.worktreeFormButtons(&a.showWorktreePruneForm, "Prune shown records", func() bool {
+			a.worktreeFormButtons(&a.showWorktreePruneForm, "Prune", func() bool {
 				return a.actionBusy || a.worktreePruneLoading || len(a.worktreePrunePreview) == 0
 			}, a.beginPruneWorktrees)
 		})

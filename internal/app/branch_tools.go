@@ -341,7 +341,7 @@ func (a *app) branchNoteModal() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 			mutedNote(tr("Kept in this repository's Git configuration. An empty note removes it.")).Style(s.Grow(1), s.Shrink(1))
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
-			navPrimaryButton(tr("Save note")).Disabled(liveBool(func() bool { return a.actionBusy })).
+			navPrimaryButton(tr("Save")).Label(tr("Save note")).Disabled(liveBool(func() bool { return a.actionBusy })).
 				OnClick(handler(a.saveBranchNote))
 		})
 	})

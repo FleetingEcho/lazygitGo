@@ -221,7 +221,7 @@ func (a *app) tagFormModal() {
 		ui.Row().Style(s.Justify(s.End), s.Gap(4)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 				OnClick(handler(func() { a.showTagForm = false }))
-			navPrimaryButton(tr("Create tag")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).
+			navPrimaryButton(tr("Create")).Label(tr("Create tag")).Disabled(liveBool(func() bool { return a.actionBusy || invalid() })).
 				OnClick(safeEvent0(submit))
 		})
 	})
@@ -304,6 +304,7 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 	tintChecked(row, func() bool { return a.tagSelectionMode && a.tagSelection[tag.Name] })
 	element.Children(func() {
 		a.tagSelectionCheckbox(tag.Name)
+		ui.Icon(tagsIcon).Style(s.FontSize(14), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(tag.Name)
 			if tag.Message != "" {
@@ -425,13 +426,13 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 				}))
 				recordedField(input.Element).Label(tr("Remote name")).Style(s.Grow(1))
 				navButton(tr(cancel)).Disabled(liveBool(busy)).OnClick(handler(func() { *shown = false }))
-				navPrimaryButton(tr(confirm)).Disabled(liveBool(func() bool {
+				confirmOrDanger(tr(confirm), strings.HasPrefix(confirm, "Delete")).Disabled(liveBool(func() bool {
 					return a.actionBusy || strings.TrimSpace(a.tagRemote) == ""
 				})).OnClick(handler(run))
 			})
 		})
 	}
-	remoteForm(&a.showTagPushForm, "Cancel push", "Push selected tag", a.beginPushTag)
+	remoteForm(&a.showTagPushForm, "Cancel push", "Push", a.beginPushTag)
 	remoteForm(&a.showTagRemoteDeleteForm, "Cancel delete", "Delete remote tag", a.confirmDeleteRemoteTag)
 	type state struct {
 		loading, ready bool

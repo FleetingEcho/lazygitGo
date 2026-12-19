@@ -159,7 +159,7 @@ func TestMissingGitShowsDownloadInsteadOfInitialize(t *testing.T) {
 	}
 	h.a.confirmInitGit()
 	h.settle(t)
-	if h.a.confirm == nil || h.a.confirm.confirmLabel != "Download Git" {
+	if h.a.confirm == nil || h.a.confirm.confirmLabel != "Download" {
 		t.Fatalf("button without Git did not offer the download: %+v", h.a.confirm)
 	}
 	h.a.acceptConfirm()

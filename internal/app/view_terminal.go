@@ -714,7 +714,7 @@ func (a *app) requestCloseTerminalThen(index int, then func()) {
 		title:        "Close terminal",
 		message:      "A process is still running in this terminal.",
 		detail:       "Closing it will stop that process. Any unsaved work may be lost.",
-		confirmLabel: "Close terminal",
+		confirmLabel: "Close",
 		destructive:  true,
 		run: func() {
 			if current, _ := a.terminalSessionByID(sessionID); current >= 0 {
@@ -760,7 +760,7 @@ func (a *app) requestCloseTerminalGroup(group uint64) {
 		title:        "Close terminal tab",
 		message:      trf("%d terminals are still running.", count),
 		detail:       "This closes the selected terminal tab and exits its shells. Unsaved work in those shells will be lost.",
-		confirmLabel: "Close tab",
+		confirmLabel: "Close",
 		destructive:  true,
 		run: func() {
 			a.closeTerminalGroup(group)
@@ -793,7 +793,7 @@ func (a *app) requestCloseAllTerminals() {
 		title:        "Close all terminals",
 		message:      trf("%d terminals are still running.", count),
 		detail:       "This exits every terminal shell. Unsaved work in those shells will be lost.",
-		confirmLabel: "Close all",
+		confirmLabel: "Close",
 		destructive:  true,
 		run: func() {
 			for len(a.term.sessions) > 0 {
@@ -846,7 +846,7 @@ func (a *app) terminalButton() {
 	ui.DynamicOn(live(a.terminalVisible), func(open bool) {
 		var button ui.Element
 		if open {
-			button = compactIconButton(navPrimaryButton(""))
+			button = compactIconButton(navPrimaryButton("")).Style(confirmFace(false))
 		} else {
 			button = compactIconButton(navButton(""))
 		}

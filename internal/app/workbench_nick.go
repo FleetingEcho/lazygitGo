@@ -83,7 +83,7 @@ func (a *app) workbenchNickModal(w *workbenchState) {
 		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Justify(s.End)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(close))
-			navPrimaryButton(tr("Save nickname")).OnClick(handler(save))
+			navPrimaryButton(tr("Save")).Label(tr("Save nickname")).OnClick(handler(save))
 		})
 	})
 }

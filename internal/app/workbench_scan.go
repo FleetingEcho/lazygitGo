@@ -255,7 +255,7 @@ func (a *app) workbenchScanDialog(w *workbenchState) {
 		ui.Row().Style(s.Align(s.Center), s.Justify(s.End), s.NoShrink(true), s.Gap(10)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(w.closeScan))
 			ui.Show(live(func() bool { return len(scan.choices) > 0 }), func() {
-				navPrimaryButton(tr("Add selected")).Tooltip(tr("Add selected repositories to Workbench")).Disabled(liveBool(func() bool { return scan.selected() == 0 })).OnClick(handler(func() {
+				navPrimaryButton(tr("Add")).Label(tr("Add selected")).Tooltip(tr("Add selected repositories to Workbench")).Disabled(liveBool(func() bool { return scan.selected() == 0 })).OnClick(handler(func() {
 					var paths []string
 					for _, c := range scan.choices {
 						if c.selected {

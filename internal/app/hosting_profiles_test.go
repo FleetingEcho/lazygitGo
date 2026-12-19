@@ -548,7 +548,7 @@ func TestHostingProfileListDeleteRequiresConfirmation(t *testing.T) {
 	}
 	redraw()
 	tester.Frame()
-	if a.confirm == nil || !a.confirm.destructive || a.confirm.confirmLabel != "Delete configuration" {
+	if a.confirm == nil || !a.confirm.destructive || a.confirm.confirmLabel != "Delete" {
 		t.Fatalf("delete confirmation = %+v", a.confirm)
 	}
 	if len(a.settings.HostingAccounts) != 1 {

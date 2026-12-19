@@ -477,7 +477,7 @@ func (a *app) comparePage() {
 				compareHeaderIconButton("Swap refs", swapRefsTooltip, swapIcon, unnamed, a.swapCompare)
 				a.compareRefField(func() string { _, to := a.compareRefCaptions(); return to },
 					"To ref", toExample, &a.compare.to, begin)
-				compactTextButton(navPrimaryButton(tr("Compare"))).Style(s.Height(compareControlHeight)).
+				framedConfirm(tr("Compare"), false).Style(s.Height(compareControlHeight)).
 					Tooltip(tr("Read the changed files and their diffs")).
 					Disabled(liveBool(cannot)).OnClick(handler(begin))
 				compareHeaderIconButton("Refresh comparison", "Refresh comparison", refreshIcon, func() bool {

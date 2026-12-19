@@ -92,7 +92,7 @@ func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
 	a.openFromPicker()
 	redraw()
 	tt.Frame()
-	if err := tt.Click("Create folder"); err != nil {
+	if err := tt.Click("Create"); err != nil {
 		t.Fatal(err)
 	}
 	waitForEditorOnlyOpen(t, a, tt, updated)
@@ -103,7 +103,7 @@ func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
 		t.Fatalf("new empty folder has no Git initialization notification: %q", tt.Texts())
 	}
 
-	if err := tt.Click("Initialize Git"); err != nil {
+	if err := tt.Click("Initialize"); err != nil {
 		t.Fatal(err)
 	}
 	for range 12 {
@@ -140,7 +140,7 @@ func TestCreatedFolderDoesNotOfferGitWhenGitIsUnavailable(t *testing.T) {
 	a.openFromPicker()
 	redraw()
 	tt.Frame()
-	if err := tt.Click("Create folder"); err != nil {
+	if err := tt.Click("Create"); err != nil {
 		t.Fatal(err)
 	}
 	waitForEditorOnlyOpen(t, a, tt, updated)

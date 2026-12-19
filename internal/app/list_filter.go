@@ -266,7 +266,7 @@ func (a *app) listFilterModal(state *listFilterState, spec func() listFilterSpec
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Spacer().Style(s.Grow(1))
 					dialogSecondaryButton(tr("Clear")).OnClick(handler(func() { a.clearListFilter(state, spec) }))
-					navPrimaryButton(tr("Apply filter")).OnClick(handler(func() { a.applyListFilter(state, spec) }))
+					navPrimaryButton(tr("Apply")).Label(tr("Apply filter")).OnClick(handler(func() { a.applyListFilter(state, spec) }))
 				})
 			})
 		})

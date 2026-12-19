@@ -108,7 +108,7 @@ func (a *app) recoveryBody() {
 			input := ui.TextInput(bind(&a.checkpointName)).Placeholder(tr("Name a checkpoint"))
 			input.OnSubmit(handler(create))
 			recordedField(input.Element).Label(tr("Checkpoint name")).Style(s.Grow(1))
-			compactTextButton(navPrimaryButton(tr("Create checkpoint"))).Label(tr("Create checkpoint")).
+			framedConfirm(tr("Create"), false).Label(tr("Create checkpoint")).
 				Tooltip(tr("Save all current work without changing it")).
 				Disabled(liveBool(func() bool { return a.actionBusy || strings.TrimSpace(a.checkpointName) == "" })).
 				OnClick(handler(create))

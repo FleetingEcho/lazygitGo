@@ -190,7 +190,7 @@ func (a *app) stashFormModal() {
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				busy := liveBool(func() bool { return a.actionBusy })
 				dialogSecondaryButton(tr("Cancel")).Disabled(busy).OnClick(handler(closeForm))
-				navPrimaryButton(tr("Stash changes")).Disabled(busy).OnClick(handler(a.beginStashChanges))
+				navPrimaryButton(tr("Stash")).Label(tr("Stash changes")).Disabled(busy).OnClick(handler(a.beginStashChanges))
 			})
 		})
 }

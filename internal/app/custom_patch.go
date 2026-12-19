@@ -631,7 +631,7 @@ func (a *app) customPatchSelectionControls() {
 						selectLinesIcon, nil, a.startLineSelection)
 				}
 				if now.chosen {
-					navPrimaryButton(tr("Add selected lines")).Tooltip(tr("Add the selected changed lines to Custom Patch (Space)")).
+					navPrimaryButton(tr("Add")).Label(tr("Add selected lines")).Tooltip(tr("Add the selected changed lines to Custom Patch (Space)")).
 						OnClick(handler(a.addCustomPatchSelectedLines))
 				} else if now.selecting {
 					ui.Text(tr("Click changed line numbers to select them")).
@@ -776,7 +776,7 @@ func (a *app) customPatchEntriesFooter() {
 			navButton(tr("Send to worktree")).Disabled(liveBool(func() bool {
 				return empty() || len(courierDestinations(a.snapshot)) == 0
 			})).OnClick(handler(a.beginCustomPatchCourier))
-			navPrimaryButton(tr("Preview Custom Patch")).Disabled(liveBool(empty)).OnClick(handler(a.beginCustomPatchPreview))
+			navPrimaryButton(tr("Preview")).Label(tr("Preview Custom Patch")).Disabled(liveBool(empty)).OnClick(handler(a.beginCustomPatchPreview))
 		})
 	})
 }
@@ -852,7 +852,7 @@ func (a *app) customPatchPreviewFooter() {
 		})).OnClick(handler(a.beginCustomPatchPreviewCourier))
 		navButton(tr("Export .patch")).Disabled(liveBool(waiting)).OnClick(handler(a.exportCustomPatch))
 		ui.Show(live(func() bool { return a.customPatch.preview != nil && a.customPatch.preview.Clean }), func() {
-			navPrimaryButton(tr("Apply Custom Patch")).Disabled(liveBool(waiting)).OnClick(handler(a.beginCustomPatchApply))
+			navPrimaryButton(tr("Apply")).Label(tr("Apply Custom Patch")).Disabled(liveBool(waiting)).OnClick(handler(a.beginCustomPatchApply))
 		})
 	})
 }

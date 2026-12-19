@@ -302,6 +302,7 @@ func (a *app) confirmClearCacheFolder(entry cacheEntry) {
 		message:      trf("Clear %s?", tr(entry.label)),
 		detail:       trf("Approximately %s will be reclaimed. It is read again when needed.", formatRemoteTransferBytes(a.cacheUsage.rowBytes(entry.id))),
 		confirmLabel: "Clear",
+		destructive:  true,
 		run:          func() { a.clearCacheEntry(entry) },
 	})
 }
@@ -335,7 +336,7 @@ func (a *app) confirmClearJournals() {
 		message: "Delete the safety journals of every recent repository?",
 		detail: trf("Approximately %s will be reclaimed. The operations they record can no longer be undone from the journal. An operation still running or a paused rebase keeps its entry. Saved recovery points are not affected.",
 			formatRemoteTransferBytes(a.cacheUsage.rowBytes("journals"))),
-		confirmLabel: "Delete journals",
+		confirmLabel: "Delete",
 		destructive:  true,
 		run:          a.clearSafetyJournals,
 	})
@@ -393,7 +394,7 @@ func (a *app) openClearEverything() {
 		message: "Delete all caches, view state, safety journals and logs?",
 		detail: trf("Approximately %s will be reclaimed. The operations in the safety journals can no longer be undone. Unsaved editor recovery, installed tools, settings and history are kept.",
 			formatRemoteTransferBytes(total)),
-		confirmLabel: "Delete everything",
+		confirmLabel: "Delete",
 		destructive:  true,
 		run:          a.clearEverything,
 	})

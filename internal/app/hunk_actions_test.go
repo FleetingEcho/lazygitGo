@@ -122,7 +122,7 @@ func TestUnstageHunkUsesReverseIndexPatchOnly(t *testing.T) {
 
 func TestDiscardHunkConfirmsThenReversesOnlyTheWorktreeHunk(t *testing.T) {
 	h, calls := twoHunkChangesApp(t, []repository.File{{Path: "app.go", Status: " M", Unstaged: true, Tracked: true}})
-	if err := h.tester.Click("Discard hunk"); err != nil {
+	if err := h.tester.Click("Discard"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()

@@ -331,7 +331,7 @@ func (a *app) confirmDeleteRemoteBranch(remote repository.Remote, branch reposit
 	}
 	qualifiedName := remote.Name + "/" + branch.Name
 	detail := trf("This deletes the branch on the remote. Local branch %s is kept, but anyone tracking the remote branch will lose it.", branch.Name)
-	label := "Delete remote branch"
+	label := "Delete"
 	if isRemoteDefault(remote, branch) {
 		detail, label = defaultBranchWarning(remote, branch), "Delete anyway"
 	}
@@ -491,7 +491,7 @@ func (a *app) remoteFormModal() {
 	ui.DynamicOn(live(func() bool { return a.remoteOriginalName != "" }), func(editing bool) {
 		title, subtitle, label := "Add Remote", "Connect a repository with a short name. You can add several remotes.", "Add"
 		if editing {
-			title, subtitle, label = "Edit Remote", "Change this remote's name or fetch URL.", "Save changes"
+			title, subtitle, label = "Edit Remote", "Change this remote's name or fetch URL.", "Save"
 		}
 		a.repositoryFormModal(&a.showRemoteForm, 560, title, subtitle, remotesIcon, func() {
 			invalid := func() bool {

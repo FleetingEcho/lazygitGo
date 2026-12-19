@@ -218,7 +218,7 @@ func (a *app) confirmMergeTag(tag repository.Tag, detail repository.TagDetails) 
 		title:        "Merge Tag",
 		message:      trf("Merge tag %s (%s) into %s?", tag.Name, detail.Commit.ShortHash, branch),
 		detail:       detailText,
-		confirmLabel: "Merge tag",
+		confirmLabel: "Merge",
 		run: func() {
 			a.beginRepositoryActionMessage(success, "",
 				func(ctx context.Context, session repository.Session) error {

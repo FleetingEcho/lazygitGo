@@ -427,7 +427,7 @@ func (a *app) confirmDiscardSelectedLines() {
 		message: question,
 		detail: discardLinesDetail("Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
 			"Only these lines' working-tree changes are removed; the index and staged changes stay untouched. A copy of the file is saved, so Ctrl+Z can bring the lines back."),
-		confirmLabel: "Discard lines",
+		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Discarded selected lines in %s", file.Path), file.Path,
@@ -601,7 +601,7 @@ func (a *app) confirmDiscardAllChanges() {
 		title:        "Discard All Changes",
 		message:      trf("Discard all %d changes?", len(files)),
 		detail:       discardDetail("Staged and unstaged changes are removed. One recovery copy is kept for 7 days in Saved work.", "Staged and unstaged changes are removed. No recovery copy is kept because the Safety Journal is not set to Full."),
-		confirmLabel: "Discard all",
+		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(tr("Discarded all changes"), "",

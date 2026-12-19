@@ -420,7 +420,7 @@ func (a *app) historyChangesFilterModal() {
 				ui.Divider()
 				ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 					dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeFilters))
-					navPrimaryButton(tr("Apply filters")).OnClick(handler(applyFilters))
+					navPrimaryButton(tr("Apply")).Label(tr("Apply filters")).OnClick(handler(applyFilters))
 				})
 			})
 		})

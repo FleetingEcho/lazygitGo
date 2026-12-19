@@ -1088,7 +1088,7 @@ func TestDiscardAllChangesConfirmsAndDiscardsEveryFile(t *testing.T) {
 	if !slices.Contains(h.texts(), "Discard All Changes") {
 		t.Fatalf("the confirmation is missing its title: %q", h.texts())
 	}
-	if err := h.tester.Click("Discard all"); err != nil {
+	if err := h.tester.Click("Discard"); err != nil {
 		t.Fatalf("confirm the discard: %v", err)
 	}
 	h.waitFor(t, "every file to be discarded", func() bool {

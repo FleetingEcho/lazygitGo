@@ -89,7 +89,7 @@ func (a *app) exportPatchFormModal() {
 				a.showExportPatchForm = false
 				a.exportPatchCommits = nil
 			}))
-			navPrimaryButton(tr("Export patches")).Disabled(liveBool(func() bool {
+			navPrimaryButton(tr("Export")).Label(tr("Export patches")).Disabled(liveBool(func() bool {
 				return a.actionBusy || strings.TrimSpace(a.exportPatchDir) == ""
 			})).OnClick(handler(a.beginExportPatches))
 		})
@@ -143,7 +143,7 @@ func (a *app) confirmMailboxPatchImport(name string, content []byte) {
 		title:        "Apply Mailbox Patch",
 		message:      trf("Apply %s to the current branch?", name),
 		detail:       tr("Creates commits with original authors and messages, like git am --3way. A three-way fallback handles context drift; conflicts can be resolved and continued."),
-		confirmLabel: "Apply patch",
+		confirmLabel: "Apply",
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Applied %s", name), "",
 				func(ctx context.Context, session repository.Session) error {

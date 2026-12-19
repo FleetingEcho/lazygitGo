@@ -147,12 +147,12 @@ func (s *shell) packageUpdateDialog() {
 				}
 				switch {
 				case p.installed:
-					navPrimaryButton(tr("Restart now")).OnClick(handler(p.restart))
+					navPrimaryButton(tr("Restart")).Label(tr("Restart now")).OnClick(handler(p.restart))
 				case p.checking || p.installing:
 				case p.canInstall() && p.askAgain:
 					navPrimaryButton(tr("Enter password again")).OnClick(handler(s.startPackageInstall))
 				case p.canInstall():
-					navPrimaryButton(tr("Download and install")).OnClick(handler(s.startPackageInstall))
+					navPrimaryButton(tr("Install")).Label(tr("Download and install")).OnClick(handler(s.startPackageInstall))
 				case p.release != nil:
 					page := p.release.Page
 					if page == "" {
@@ -160,7 +160,7 @@ func (s *shell) packageUpdateDialog() {
 					}
 					navPrimaryButton(tr("Release notes and downloads")).OnClick(handler(func() { services.OpenURL(page) }))
 				case p.err != "":
-					navPrimaryButton(tr("Try again")).OnClick(handler(s.checkForUpdates))
+					navPrimaryButton(tr("Retry")).Label(tr("Try again")).OnClick(handler(s.checkForUpdates))
 				}
 			})
 		})

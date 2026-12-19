@@ -436,7 +436,7 @@ func (a *app) cloneForm() {
 	})
 	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 		cloneCancel(tr("Cancel"), "", "Esc", a.closeCloneForm)
-		navPrimaryButton(tr("Clone and open")).Tooltip(tr("Clone and open (C opens this form)")).OnClick(safeEvent0(submit))
+		navPrimaryButton(tr("Clone")).Label(tr("Clone and open")).Tooltip(tr("Clone and open (C opens this form)")).OnClick(safeEvent0(submit))
 	})
 }
 

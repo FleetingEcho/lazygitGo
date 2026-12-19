@@ -241,7 +241,7 @@ func TestRepositoryCacheModalListsProjectsAndConfirmsRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	narrow.Frame()
-	if err := narrow.Click("清理缓存并从最近记录中移除"); err != nil {
+	if err := narrow.Click("清除并移除"); err != nil {
 		t.Fatal(err)
 	}
 	h.updates.runPending()
@@ -402,7 +402,7 @@ func TestRepositoryCacheModalShowsAndClearsUnfinishedIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if h.app.confirm == nil || h.app.confirm.confirmLabel != "Stop builds and clear unfinished indexes" {
+	if h.app.confirm == nil || h.app.confirm.confirmLabel != "Stop & clear" {
 		t.Fatalf("temporary-index cleanup has no explicit stop-build confirmation: %+v", h.app.confirm)
 	}
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
@@ -424,7 +424,7 @@ func TestRepositoryCacheModalShowsAndClearsUnfinishedIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if err := h.tester.Click("Stop builds and clear unfinished indexes"); err != nil {
+	if err := h.tester.Click("Stop & clear"); err != nil {
 		t.Fatal(err)
 	}
 	h.updates.runPending()

@@ -119,7 +119,7 @@ func (a *app) customLanguageServerEditor() {
 		recordedInput(ui.Checkbox(bind(&form.Enabled), tr("Enable custom language server"))).Label(tr("Enable custom language server"))
 		fieldProblem(func() string { return form.Error })
 		ui.Row().Style(s.Gap(8)).Children(func() {
-			navPrimaryButton(tr("Save custom language server")).Label(tr("Save custom language server")).
+			navPrimaryButton(tr("Save")).Label(tr("Save custom language server")).
 				OnClick(handler(a.saveCustomLanguageServer))
 			dialogSecondaryButton(tr("Cancel custom language server")).Label(tr("Cancel")).OnClick(handler(func() {
 				form.Open = false

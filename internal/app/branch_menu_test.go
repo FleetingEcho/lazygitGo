@@ -92,7 +92,7 @@ func TestCurrentBranchMenuBranchFormsAndCopy(t *testing.T) {
 		if h.app.confirm == nil || calls.has("move-unpushed:feature/moved") {
 			t.Fatal("moving commits did not wait for confirmation")
 		}
-		h.clickButton(t, "Move commits")
+		h.clickButton(t, "Move")
 		h.waitForCall(t, calls, "move-unpushed:feature/moved")
 	})
 

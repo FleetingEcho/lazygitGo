@@ -30,7 +30,7 @@ func TestReflogCheckoutConfirmsAndDetaches(t *testing.T) {
 	if h.app.confirm == nil {
 		t.Fatal("detached checkout asked no confirmation")
 	}
-	if err := h.tester.Click("Checkout commit"); err != nil {
+	if err := h.tester.Click("Checkout"); err != nil {
 		t.Fatal(err)
 	}
 	h.waitFor(t, "the reflog commit to be checked out", func() bool {

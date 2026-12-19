@@ -752,7 +752,7 @@ func (a *app) commitEmptyView(target int) {
 				ui.Icon(filterIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Danger))
 				ui.Text(tr("The filter could not read the commits.")).Style(title)
 				ui.Text(state.err).Style(muted)
-				navPrimaryButton(tr("Try again")).OnClick(handler(func() {
+				navPrimaryButton(tr("Retry")).Label(tr("Try again")).OnClick(handler(func() {
 					a.commitQueryFor(target).err = ""
 					a.runCommitFilter(target, "")
 				}))

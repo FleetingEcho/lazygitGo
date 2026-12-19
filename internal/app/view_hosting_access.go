@@ -467,7 +467,7 @@ func (a *app) hostingAccessForm() {
 			if state.repoKey != "" {
 				saveLabel = "Save & use"
 			}
-			iconTextButtonState(saveLabel, "Save the configuration and token, using it for this repository when one is selected", commandSuccessIcon, true, busy, a.saveHostingAccess)
+			confirmTextButton(saveLabel, "Save the configuration and token, using it for this repository when one is selected", false, busy, a.saveHostingAccess)
 		})
 	})
 }
@@ -536,7 +536,7 @@ func (a *app) hostingJSONEditor() {
 		a.jsonFormatButton(&state.jsonText)
 		ui.Spacer()
 		a.hostingCancelButton()
-		iconTextButtonState("Apply", "Check the JSON, add it as a new configuration and apply it", commandSuccessIcon, true,
+		confirmTextButton("Apply", "Check the JSON, add it as a new configuration and apply it", false,
 			func() bool { return strings.TrimSpace(state.jsonText) == "" || state.busy }, a.applyHostingJSON)
 	})
 }

@@ -100,7 +100,7 @@ func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 	if a.codeSearchIndexStopped() || ctx.Err() != nil || !h.tester.HasText("Stop indexing this repository?") {
 		t.Fatal("a click stopped the build without asking")
 	}
-	if err := h.tester.Click("Stop indexing"); err != nil {
+	if err := h.tester.Click("Stop"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
@@ -121,7 +121,7 @@ func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 	if !a.codeSearchIndexStopped() || !h.tester.HasText("Start indexing this repository?") {
 		t.Fatal("a click started indexing without asking")
 	}
-	if err := h.tester.Click("Start indexing"); err != nil {
+	if err := h.tester.Click("Start"); err != nil {
 		t.Fatal(err)
 	}
 	if a.codeSearchIndexStopped() {

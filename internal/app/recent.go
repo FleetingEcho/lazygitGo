@@ -965,7 +965,7 @@ func (a *app) confirmMissingPickerFolder(policy openPolicy) bool {
 		title:        "Create workspace folder?",
 		message:      "This folder does not exist. Create it and open it as a workspace?",
 		detail:       path,
-		confirmLabel: "Create folder",
+		confirmLabel: "Create",
 		run:          func() { a.createWorkspaceFolder(path, policy) },
 	})
 	return true

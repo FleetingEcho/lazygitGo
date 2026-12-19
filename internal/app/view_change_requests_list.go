@@ -861,7 +861,7 @@ func (a *app) changeRequestDisplayOptions() {
 					}
 				})
 				ui.Row().Style(s.Justify(s.End)).Children(func() {
-					iconTextButton("Done", "Close", commandSuccessIcon, true, closeModal)
+					confirmTextButton("Done", "Close", false, nil, closeModal)
 				})
 			})
 		})
@@ -1004,7 +1004,7 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 		ui.Column().Style(boxed, s.Gap(7), s.Padding(10)).Children(func() {
 			ui.TextArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(72))
 			ui.Row().Style(s.Justify(s.End)).Children(func() {
-				navPrimaryButton(tr("Post comment")).
+				navPrimaryButton(tr("Post")).Label(tr("Post comment")).
 					Disabled(liveBool(func() bool {
 						return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.commentDraft) == ""
 					})).

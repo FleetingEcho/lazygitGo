@@ -83,7 +83,7 @@ func (a *app) askUpgradeGit(info repository.GitInfo) {
 		message:      trf("Git %s is older than the minimum supported version %s. Some Git features may fail until you upgrade.", info.Version, repository.MinimumGitVersion),
 		detail:       "Download the latest Git from git-scm.com.",
 		badges:       gitBadges(info),
-		confirmLabel: "Download Git",
+		confirmLabel: "Download",
 		warning:      true,
 		run:          a.openGitDownloadPage,
 	})
@@ -145,7 +145,7 @@ func (a *app) confirmInitGit() {
 				title:        "Git is not installed",
 				message:      "Install Git to unlock the repository features, then reopen this folder.",
 				detail:       "Download Git from git-scm.com.",
-				confirmLabel: "Download Git",
+				confirmLabel: "Download",
 				warning:      true,
 				run:          a.openGitDownloadPage,
 			})
@@ -156,7 +156,7 @@ func (a *app) confirmInitGit() {
 			message:      trf("Create a Git repository in %s. Your files are not changed.", path),
 			detail:       "This runs git init and unlocks changes, history, branches and the other repository features.",
 			badges:       gitBadges(info),
-			confirmLabel: "Initialize Git",
+			confirmLabel: "Initialize",
 			run: func() {
 				a.offerInitPath = path
 				a.initializeRepository()
