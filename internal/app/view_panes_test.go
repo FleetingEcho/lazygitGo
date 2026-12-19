@@ -54,7 +54,7 @@ func TestPaneTogglesStayAtTheTopRightAndRestoreAtTheZeroEdge(t *testing.T) {
 	if !ok {
 		t.Fatal("the collapsed workspace sidebar has no restore control")
 	}
-	zeroEdgeCenter := islandGap + paneToggleSize/2 // host padding plus its lane inset
+	zeroEdgeCenter := paneToggleSize / 2 // the lane runs from the window's own left edge
 	if got := restore.X + restore.W/2; got != zeroEdgeCenter {
 		t.Fatalf("the restore control centers at %v, want zero-edge lane %v", got, zeroEdgeCenter)
 	}

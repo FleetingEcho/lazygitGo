@@ -406,7 +406,7 @@ const settingsFile = "settings.json"
 
 // defaultTheme is the palette a fresh install starts on and the fallback for
 // a stored name no theme answers to.
-const defaultTheme = "Windows 98 Dark"
+const defaultTheme = "Fleeting Dark"
 
 const defaultHomeBackgroundOpacity = 0.24
 

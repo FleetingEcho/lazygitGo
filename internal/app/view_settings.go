@@ -364,8 +364,8 @@ func (a *app) settingsBody() {
 }
 
 func (a *app) settingsPages() {
-	ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18)).Children(func() {
-		collapsed := func() bool { trackUI(); return a.settingsUI.navCollapsed }
+	collapsed := func() bool { trackUI(); return a.settingsUI.navCollapsed }
+	nav := func() {
 		ui.Column().Style(s.NoShrink(true), s.MinHeight(0), s.Height(s.Fill), s.Gap(4), s.Padding(7),
 			s.Background(s.Palette.Surface.Alpha(0.55)),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 6)) }),
@@ -373,7 +373,7 @@ func (a *app) settingsPages() {
 				if collapsed() {
 					return s.Width(58)
 				}
-				return s.Width(176)
+				return s.Width(s.Fill)
 			})).Children(func() {
 			// The same fold as the workspace sidebar: the header's toggle
 			// shrinks the list to its icons and brings the names back.
@@ -408,7 +408,7 @@ func (a *app) settingsPages() {
 					a.settingsPageButton(settingsPageWorkspace, worktreesIcon, "Workspace")
 					a.settingsPageButton(settingsPageBehavior, commitIcon, "Behavior")
 					a.settingsPageButton(settingsPageEditor, fileCodeIcon, "Editor")
-					a.settingsPageButton(settingsPageLSP, terminalIcon, "Language servers")
+					a.settingsPageButton(settingsPageLSP, terminalIcon, "LSP")
 					a.settingsNavHeading("Git & tools")
 					// Hooks check a Git push or commit; jj never runs them.
 					ui.Show(liveBool(func() bool { return !a.jjMode() }), func() {
@@ -422,6 +422,8 @@ func (a *app) settingsPages() {
 				})
 			})
 		})
+	}
+	pages := func() {
 		ui.Box().Style(s.Width(1), s.Background(s.Palette.Border))
 		ui.DynamicOn(live(func() int { return a.settingsUI.page }), func(page int) {
 			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(0), s.Height(s.Fill)).Children(func() {
@@ -430,8 +432,36 @@ func (a *app) settingsPages() {
 				})
 			})
 		})
+	}
+	if a.settingsUI.navWidth == 0 {
+		a.settingsUI.navWidth = settingsNavWidth
+	}
+	// Folded to its icons the list is a fixed strip; open, its width is the
+	// user's to drag.
+	ui.DynamicOn(live(collapsed), func(folded bool) {
+		if folded {
+			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18)).Children(func() {
+				nav()
+				pages()
+			})
+			return
+		}
+		paneSplitLimited(settingsNavMin, settingsNavMax, &a.settingsUI.navWidth, false, false, paneSecondMinWidth, false,
+			func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(0, 9, 0, 0)).Children(nav)
+			},
+			func() {
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(9), s.Padding(0, 0, 0, 0)).Children(pages)
+			})
 	})
 }
+
+// The width of the settings page list, and the least and most it can be dragged to.
+const (
+	settingsNavWidth float32 = 176
+	settingsNavMin   float32 = 150
+	settingsNavMax   float32 = 320
+)
 
 func (a *app) settingsPage(page int) {
 	switch page {
@@ -668,7 +698,6 @@ func (a *app) appearanceSettings() {
 			a.themeSelectButton()
 			iconTextButton("Customize", "Build your own theme with a color picker", themeIcon, false, a.openThemeEditor)
 		})
-		a.themePreview()
 		settingRow("Accent color", "Buttons and highlights", a.accentPicker)
 		ui.Divider()
 		hasImage := live(func() bool { return a.settings.HomeBackgroundPath != "" })
@@ -1764,28 +1793,6 @@ func (a *app) accentSwatch(name string) {
 			ui.Icon(commitIcon).Style(s.FontSize(14), s.TextColor(accentText(color)))
 		})
 	})
-}
-
-// themePreview draws the chosen palette's own colors, so a theme can be
-// judged without leaving the dialog.
-func (a *app) themePreview() {
-	settingRow("Palette", "The theme's own colors", func() {
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Background }, "Background")
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Surface }, "Surface")
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Border }, "Border")
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Text }, "Text")
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Accent }, "Accent")
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Success }, "Success")
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Warning }, "Warning")
-		a.themeSwatch(func(t *ui.Theme) s.Color { return t.Danger }, "Danger")
-	})
-}
-
-func (a *app) themeSwatch(color func(preview *ui.Theme) s.Color, label string) {
-	ui.Box().Tooltip(tr(label)).Style(s.Width(26), s.Height(20), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		restyled(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Radius(t.Radius), s.Background(color(themeForSettingsCached(a.settings, t.Dark))))
-		}))
 }
 
 func (a *app) confirmResetSettingsToDefaults() {

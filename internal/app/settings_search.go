@@ -31,7 +31,7 @@ func settingsPageTitle(page int) string {
 	case settingsPageEditor, settingsPageCodeEditor:
 		return "Editor"
 	case settingsPageLSP:
-		return "Language servers"
+		return "LSP"
 	case settingsPageWorkspace:
 		return "Workspace"
 	case settingsPageCache:
