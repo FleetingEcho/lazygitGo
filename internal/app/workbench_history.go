@@ -89,9 +89,16 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(6, 6+scrollbarGutter(t), 6, 6)
 	}))
+	// The lanes' halo and fade are painted in the row's own background, so they
+	// need to know whether the row is chosen or under the pointer.
+	hovered := false
+	element.OnHover(safeEvent(func(in bool) {
+		hovered = in
+		element.Repaint()
+	}))
 	element.Draw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
-		a.drawGraphRow(p, r, *graph.row, graph.count, false, ui.Untrack(row.Selected), false, p.Theme(), nil, window(graph.count))
+		a.drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, false, p.Theme(), nil, window(graph.count))
 	})
 	// A click reads the commit's files and diff beside the history.
 	element.OnClick(handler(func() { a.openWorkbenchCommit(w, commit) }))
