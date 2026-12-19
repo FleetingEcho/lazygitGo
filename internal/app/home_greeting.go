@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"os/exec"
-	"os/user"
 	"strings"
 	"sync"
 	"time"
@@ -28,18 +27,14 @@ var (
 	homeNameMu    sync.Mutex
 )
 
-// homeUserName is the first name to greet, read once and off the UI thread: the
-// name Git is configured with, else the account's full name. Until it is read
-// it is empty, and loaded runs when it is there.
+// homeUserName is the first name to greet, read once and off the UI thread from
+// the name Git is configured with. Without one it stays empty, and loaded runs
+// when a name is there.
 func homeUserName(loaded func()) string {
 	homeNameOnce.Do(func() {
 		go func() {
+			// Only what Git is configured with; without it the page has a plain title.
 			name := firstWord(gitConfiguredName())
-			if name == "" {
-				if u, err := user.Current(); err == nil {
-					name = firstWord(u.Name)
-				}
-			}
 			homeNameMu.Lock()
 			homeNameValue = name
 			homeNameMu.Unlock()
