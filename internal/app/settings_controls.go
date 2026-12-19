@@ -81,7 +81,7 @@ func settingsSwitch(label, tooltip string, value *ui.Signal[bool]) {
 // settingRowInfo is settingRow with its explanation in an info badge beside the
 // label, so a form stays compact and the label keeps one line.
 func settingRowInfo(label, hint string, control func()) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(48)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(34)).Children(func() {
 		ui.Row().Style(s.Width(154), s.Align(s.Center), s.Gap(6)).Children(func() {
 			revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.MinWidth(0)), label)
 			if hint != "" {
