@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
 
 // jdtlsDownloadURL is the Eclipse project's rolling build of the Java
@@ -28,7 +29,7 @@ func javaMajorVersion(ctx context.Context) (int, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, java, "-version")
+	command := executil.CommandContext(ctx, java, "-version")
 	output, err := command.CombinedOutput()
 	if err != nil {
 		return 0, errors.New("a Java runtime is required")

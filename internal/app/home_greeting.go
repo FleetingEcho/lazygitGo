@@ -2,10 +2,11 @@ package app
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
 
 // homeGreeting is the greeting for the time of day.
@@ -56,7 +57,7 @@ var gitUserName = gitConfiguredName
 func gitConfiguredName() string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "config", "--global", "user.name").Output()
+	out, err := executil.CommandContext(ctx, "git", "config", "--global", "user.name").Output()
 	if err != nil {
 		return ""
 	}
