@@ -218,6 +218,19 @@ func splitWithGrip(label string, value *float32, vertical bool, reset float32, f
 			return s.Attr{}
 		}))
 
+		// While the pointer is on the divider its line takes the accent color,
+		// over the native one.
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.ZIndex(1), s.Dynamic(func() s.Attr {
+			if !lit() {
+				return s.Of(s.Width(0), s.Height(0))
+			}
+			at := shown()
+			if vertical {
+				return s.Of(s.Top(at), s.Left(paneResizeLineInset), s.Right(paneResizeLineInset), s.Height(1), s.Background(s.Palette.Accent))
+			}
+			return s.Of(s.Left(at), s.Top(paneResizeLineInset), s.Bottom(paneResizeLineInset), s.Width(1), s.Background(s.Palette.Accent))
+		}))
+
 		grip := ui.Box().Label(label).Tooltip(tr("Drag to resize"))
 		grip.Style(s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
