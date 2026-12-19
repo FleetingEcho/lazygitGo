@@ -377,3 +377,69 @@ func (a *app) clearSafetyJournals() {
 		})
 	})
 }
+
+// openClearEverything asks before deleting every store that is not the user's
+// work or choices: the caches, the repository view state, the safety journals
+// and the logs. Unsaved editor recovery, installed tools, settings and history
+// stay.
+func (a *app) openClearEverything() {
+	if a.pathCache == "" || a.cacheCleanupBusy || a.confirm != nil {
+		return
+	}
+	total := a.cacheUsage.totalBytes()
+	for _, id := range []string{"workspaces", "journals", "logs"} {
+		total += a.cacheUsage.rowBytes(id)
+	}
+	a.askConfirm(confirmRequest{
+		title:   "Clear everything",
+		message: "Delete all caches, view state, safety journals and logs?",
+		detail: trf("Approximately %s will be reclaimed. The operations in the safety journals can no longer be undone. Unsaved editor recovery, installed tools, settings and history are kept.",
+			formatRemoteTransferBytes(total)),
+		confirmLabel: "Delete everything",
+		destructive:  true,
+		run:          a.clearEverything,
+	})
+}
+
+func (a *app) clearEverything() {
+	if a.pathCache == "" || a.cacheCleanupBusy {
+		return
+	}
+	a.cacheCleanupBusy = true
+	a.cacheCleanupSerial++
+	a.notify("info", "Clearing cache…", "")
+	cacheDir, dataDir, logs := a.pathCache, a.pathUserData, a.pathLogs()
+	a.invalidateSearchIndexBeforeCacheClear()
+	cacheCleanupAsync(func() {
+		defer a.recoverBackground()
+		freed := clearRegenerableCaches(cacheDir)
+		if dataDir != "" {
+			directory := filepath.Join(dataDir, workspaceDataDirName)
+			before := codeSearchIndexDiskBytes(directory)
+			_ = os.RemoveAll(directory)
+			freed += max(before-codeSearchIndexDiskBytes(directory), 0)
+			for _, checkout := range localRecentRepositories(dataDir) {
+				for _, gitDir := range journalGitDirs(checkout) {
+					f, _ := repository.ClearSafetyJournal(gitDir)
+					freed += f
+				}
+			}
+		}
+		if logs != "" {
+			if entries, err := os.ReadDir(logs); err == nil {
+				for _, entry := range entries {
+					if info, infoErr := entry.Info(); infoErr == nil && !entry.IsDir() && os.Remove(filepath.Join(logs, entry.Name())) == nil {
+						freed += info.Size()
+					}
+				}
+			}
+		}
+		a.update(func() {
+			a.cacheCleanupBusy = false
+			a.invalidateCacheUsage()
+			a.snapshot.Operations = nil
+			a.requestQuietRefresh()
+			a.notify("success", "Everything cleared", trf("Freed %s.", formatRemoteTransferBytes(freed)))
+		})
+	})
+}

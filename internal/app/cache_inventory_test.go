@@ -120,3 +120,34 @@ func TestSafetyJournalDeletionAsksFirst(t *testing.T) {
 		t.Fatalf("no destructive confirmation: %+v", h.app.confirm)
 	}
 }
+
+func TestClearEverythingAsksFirstAndKeepsWork(t *testing.T) {
+	syncCacheCleanup(t)
+	h := menuTestApp(t)
+	cache, data := t.TempDir(), t.TempDir()
+	h.app.pathCache, h.app.pathUserData = cache, data
+	writeSized(t, filepath.Join(cache, authorsCacheDirName, "k.json"), 30)
+	writeSized(t, filepath.Join(data, workspaceDataDirName, "k", "filters.json"), 7)
+	writeSized(t, filepath.Join(data, editorRecoveryDirName, "r.json"), 5)
+	writeSized(t, filepath.Join(data, toolsDirName, "lsp", "bin"), 6)
+	writeSized(t, filepath.Join(data, "settings.json"), 8)
+	h.app.openClearEverything()
+	if h.app.confirm == nil || !h.app.confirm.destructive {
+		t.Fatalf("no destructive confirmation: %+v", h.app.confirm)
+	}
+	if _, err := os.Stat(filepath.Join(cache, authorsCacheDirName)); err != nil {
+		t.Fatal("deleted before the confirmation")
+	}
+	h.app.clearEverything()
+	h.waitFor(t, "the clearing to finish", func() bool { return !h.app.cacheCleanupBusy })
+	for _, gone := range []string{filepath.Join(cache, authorsCacheDirName), filepath.Join(data, workspaceDataDirName)} {
+		if _, err := os.Stat(gone); err == nil {
+			t.Errorf("%s was kept", gone)
+		}
+	}
+	for _, kept := range []string{filepath.Join(data, editorRecoveryDirName, "r.json"), filepath.Join(data, toolsDirName, "lsp", "bin"), filepath.Join(data, "settings.json")} {
+		if _, err := os.Stat(kept); err != nil {
+			t.Errorf("%s was deleted", kept)
+		}
+	}
+}

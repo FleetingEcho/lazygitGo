@@ -508,6 +508,9 @@ func (a *app) cacheSettings() {
 			iconButton("Refresh cache size", "Remeasure every folder listed below", refreshIcon,
 				func() bool { return a.cacheUsage.loading || a.cacheCleanupBusy }, a.refreshCacheUsage)
 		}, func() {
+			iconButton("Clear everything", "Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept.",
+				trashAllIcon, busy, a.openClearEverything)
+		}, func() {
 			iconButton("Clear cache", "Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.",
 				trashIcon, busy, a.openCacheCleaner)
 		})
