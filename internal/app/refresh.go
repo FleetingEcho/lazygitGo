@@ -191,8 +191,7 @@ func (a *app) fetchRemotes() {
 			// also announced: nothing will fetch until it is set up.
 			a.updateChanged(func() bool {
 				a.autoFetchStopped = true
-				a.stoppedRemote, a.stoppedByFailure = a.fetchName(run), true
-				a.fetchNoticeClosed = false
+				a.recordFetchFailure(run, err)
 				if errors.Is(err, repository.ErrAuthentication) || errors.Is(err, repository.ErrRemoteNotFound) ||
 					errors.Is(err, repository.ErrHostKeyVerification) {
 					a.notifyError(err)

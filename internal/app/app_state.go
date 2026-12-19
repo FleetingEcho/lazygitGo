@@ -1001,6 +1001,8 @@ type app struct {
 	// was not the user who stopped it.
 	stoppedRemote    string
 	stoppedByFailure bool
+	// fetchError is what the failed fetch said, for the Fetch button's tooltip.
+	fetchError string
 	// fetchNoticeClosed hides the stopped-fetch line until the next fetch.
 	fetchNoticeClosed bool
 	// fetchWhenShown holds a restored background tab's fetch until it is on

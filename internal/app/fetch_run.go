@@ -90,6 +90,40 @@ func (a *app) performFetch(run *fetchRun, session repository.Session, prune bool
 	return err
 }
 
+// recordFetchFailure keeps what a failed fetch said, so the Fetch button can
+// show it and offer to try again. It runs on the UI thread.
+func (a *app) recordFetchFailure(run *fetchRun, err error) {
+	a.autoFetchStopped = true
+	a.stoppedRemote, a.stoppedByFailure = a.fetchName(run), true
+	a.fetchError = safeError(err)
+	a.fetchNoticeClosed = false
+}
+
+// reportFetchFailure notes a fetch that failed, as opposed to one the user
+// stopped, and hands the error on to the caller unchanged.
+func (a *app) reportFetchFailure(run *fetchRun, err error) error {
+	if err != nil && !errors.Is(err, errFetchCancelled) && !errors.Is(err, context.Canceled) {
+		a.updateChanged(func() bool {
+			a.recordFetchFailure(run, err)
+			return true
+		})
+	}
+	return err
+}
+
+// fetchFailure is why the last fetch failed, or "" when it did not: the Fetch
+// button turns to a warning until a fetch works. A fetch the user stopped is
+// not one, and neither is one still running.
+func (a *app) fetchFailure() string {
+	if a.fetching != nil || !a.autoFetchStopped || !a.stoppedByFailure {
+		return ""
+	}
+	if a.fetchError == "" {
+		return tr("Fetch failed.")
+	}
+	return a.fetchError
+}
+
 // cancelFetch stops the fetch in progress. When the user asks, automatic
 // fetching waits for a Fetch by hand, or the timer would start it over.
 func (a *app) cancelFetch(byUser bool) {
@@ -235,4 +269,18 @@ func (a *app) fetchStatusLine() {
 func lineButton(label string) ui.Element {
 	return smallTextButton(dialogSecondaryButton(label)).
 		Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.NoShrink(true), smallText(1))
+}
+
+// fetchErrorSummary shortens an error for a tooltip: its first lines, which
+// is where Git says what went wrong.
+func fetchErrorSummary(message string) string {
+	lines := strings.Split(strings.TrimSpace(message), "\n")
+	if len(lines) > 4 {
+		lines = append(lines[:4], "…")
+	}
+	text := strings.Join(lines, "\n")
+	if runes := []rune(text); len(runes) > 400 {
+		text = string(runes[:400]) + "…"
+	}
+	return text
 }
