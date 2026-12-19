@@ -95,7 +95,7 @@ func TestHomeEditorModeOpensPlainFolderWithoutInitialization(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.Frame()
 
-	if !tt.HasText("Open a workspace") || tt.HasText("Open mode") {
+	if !tt.HasText("Ready when you are.") || tt.HasText("Open mode") {
 		t.Fatalf("Home still offers a Git/Editor mode choice: %q", tt.Texts())
 	}
 	visibleBefore := slices.Clone(a.settings.VisibleSections)
@@ -160,7 +160,7 @@ func TestPickerRecentListMixesRepositoriesAndFolders(t *testing.T) {
 	if tt.HasText("Open mode") {
 		t.Fatalf("Home still splits repositories from folders: %q", tt.Texts())
 	}
-	if !tt.HasText("Recent folders") || !tt.HasText("/work/notes") || !tt.HasText("/work/shared") {
+	if !tt.HasText("Recent repositories") || !tt.HasText("/work/notes") || !tt.HasText("/work/shared") {
 		t.Fatalf("Home did not list every recent workspace: %q", tt.Texts())
 	}
 	if err := tt.Click("More actions /work/notes"); err != nil {
@@ -396,7 +396,7 @@ func TestEditorOnlyHomeStringsAreLocalized(t *testing.T) {
 		"Open mode",
 		"Git repository",
 		"Folder",
-		"Recent folders",
+		"Recent repositories",
 		"Search recent folders",
 		"No folders match your search",
 		"Open this folder in your editor",

@@ -176,7 +176,7 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 	redraw()
 	tt.Frame()
 	texts := strings.Join(tt.Texts(), " ")
-	for _, gone := range []string{"Open a workspace", "Browse folder", "Recent folders"} {
+	for _, gone := range []string{"Ready when you are.", "Browse folder", "Recent repositories"} {
 		if strings.Contains(texts, gone) {
 			t.Fatalf("the picker still shows %q while opening: %v", gone, tt.Texts())
 		}
@@ -194,7 +194,7 @@ func TestPickerShowsOnlyTheLoadingPageWhileOpening(t *testing.T) {
 	if a.state != stateEmpty {
 		t.Fatalf("Cancel left state %v, want the picker", a.state)
 	}
-	if !strings.Contains(strings.Join(tt.Texts(), " "), "Open a workspace") {
+	if !strings.Contains(strings.Join(tt.Texts(), " "), "Ready when you are.") {
 		t.Fatalf("the picker did not come back after Cancel: %v", tt.Texts())
 	}
 
@@ -342,7 +342,7 @@ func TestPlainFolderCanBeLeftAlone(t *testing.T) {
 	if a.state != stateEmpty {
 		t.Fatalf("Not now changed the state: %v", a.state)
 	}
-	if !strings.Contains(strings.Join(tt.Texts(), " "), "Open a workspace") {
+	if !strings.Contains(strings.Join(tt.Texts(), " "), "Ready when you are.") {
 		t.Fatalf("the picker is gone: %v", tt.Texts())
 	}
 }
@@ -400,7 +400,7 @@ func TestClosingRepositoryReturnsToThePicker(t *testing.T) {
 		t.Fatalf("the closed repository's path survived: %q", h.app.path)
 	}
 	texts := strings.Join(h.texts(), " ")
-	for _, want := range []string{"Open a workspace", nativePath("/work/project")} {
+	for _, want := range []string{"Ready when you are.", nativePath("/work/project")} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("the picker does not show %q after closing: %v", want, h.texts())
 		}

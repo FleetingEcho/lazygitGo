@@ -455,21 +455,47 @@ func (a *app) pickerLauncher(split, empty, stackPath bool) {
 	// keys, however their lines meet side by side.
 	launcher := recordGroup(ui.Column().Key("workspace-launcher")).Style(s.Gap(22), s.Width(s.Fill))
 	align := s.Center
-	titleSize := float32(30)
+	titleSize := float32(28)
 	switch {
 	case split:
 		launcher.Style(s.Width(310), s.NoShrink(true), s.AlignSelf(s.Start), s.Padding(6, 0, 0), s.Gap(25))
 		align = s.Start
 	case empty:
 		launcher.Style(s.MaxWidth(650))
-		titleSize = 36
+		titleSize = 32
 	}
 	launcher.Children(func() {
 		ui.Column().Style(s.Align(align), s.Gap(8)).Children(func() {
-			ui.Text(strings.ToUpper(tr("Workspace"))).Style(s.FontSize(10), s.LetterSpacing(1.5),
-				s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
-			ui.Text(tr("Open a workspace")).Style(s.FontSize(titleSize), s.FontWeight(s.Bold))
-			ui.Text(tr("Pick up where you left off, or start something new.")).
+			// Side by side, the column is narrow: the greeting, the name under it
+			// and what to do make three lines. Across the page they are two: the
+			// greeting and the name share a line. A long name is cut with an
+			// ellipsis; the greeting never is.
+			name := func() string { return homeUserName(func() { a.update(redraw) }) }
+			greeting := func() string { return homeGreeting(time.Now()) }
+			named := live(func() bool { return name() != "" })
+			if split {
+				ui.Text(live(greeting)).Style(s.SingleLine(true), s.MinWidth(0), s.Dynamic(func() s.Attr {
+					if name() == "" {
+						return s.Of(s.FontSize(titleSize), s.FontWeight(s.Bold))
+					}
+					return s.Of(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+				}))
+				ui.Show(named, func() {
+					ui.Text(live(name)).Style(s.FontSize(titleSize), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0),
+						s.MaxWidth(s.Percent(100)), s.TextColor(s.Palette.Accent)).TooltipTruncated()
+				})
+			} else {
+				ui.Row().Style(s.Align(s.Baseline), s.Gap(titleSize/4), s.MinWidth(0), s.MaxWidth(s.Percent(100))).Children(func() {
+					// The greeting is light and the name semibold, so this reads as a
+					// welcome, not as a heading beside the list's bold one.
+					ui.Text(live(greeting)).Style(s.FontSize(titleSize), s.SingleLine(true), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+					ui.Show(named, func() {
+						ui.Text(live(name)).Style(s.FontSize(titleSize), s.FontWeight(s.Semibold), s.SingleLine(true), s.MinWidth(0),
+							s.TextColor(s.Palette.Accent)).TooltipTruncated()
+					})
+				})
+			}
+			ui.Text(tr("Ready when you are.")).
 				Style(s.FontSize(14), s.TextAlign(align), s.TextColor(s.Palette.TextMuted))
 		})
 		a.pickerPathView(split, stackPath)
@@ -568,7 +594,7 @@ func (a *app) pickerActionsView(split bool) {
 	}
 	actions.Children(func() {
 		ui.Show(live(func() bool { return a.openWorkbenchTab != nil }), func() {
-			pickerAction("Workbench", "Find worktrees and branches across your repositories", workbenchIcon, split, func() { a.openWorkbenchTab() }, true)
+			pickerAction("Workbench", "Find worktrees and branches across your repositories", workbenchIcon, split, func() { a.openWorkbenchTab() })
 		})
 		pickerAction("Clone repository", "From a remote Git URL", downloadIcon, split, a.openCloneForm)
 		pickerAction("Open SSH", "Connect to a remote workspace", remotesIcon, split, a.openSSHWorkspacePicker)
@@ -578,21 +604,14 @@ func (a *app) pickerActionsView(split bool) {
 	})
 }
 
-// pickerAction is one button of the picker's actions. featured tints it with
-// the accent so a page the user may not know of is noticed.
-func pickerAction(label, description string, icon *ui.SVG, split bool, run func(), featured ...bool) {
+// pickerAction is one button of the picker's actions.
+func pickerAction(label, description string, icon *ui.SVG, split bool, run func()) {
 	button := navButtonBase().Key(label).Label(tr(label)).Tooltip(tr(description)).
 		Style(homeButtonHover(s.Palette.SurfaceHover), s.Align(s.Center), s.Padding(0, 12), s.Gap(12), cornerRadius(8))
 	if split {
 		button.Style(s.Width(s.Fill), s.Height(50))
 	} else {
 		button.Style(s.Height(38), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-	}
-	if len(featured) > 0 && featured[0] {
-		button.Style(s.BorderWidth(1), themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Background(t.Accent.Alpha(0.12)), s.BorderColor(t.Accent.Alpha(0.5)),
-				s.Hover(s.Background(t.Accent.Alpha(0.2))))
-		}))
 	}
 	button.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
@@ -617,7 +636,7 @@ func (a *app) recentIndex(key recentHistoryKey) int {
 
 func (a *app) recentSectionView(split, showTime bool) {
 	services := currentServices()
-	title, searchLabel, noMatches := "Recent folders", "Search recent folders", "No folders match your search"
+	title, searchLabel, noMatches := "Recent repositories", "Search recent folders", "No folders match your search"
 	columnLabel, singular, plural := "Folder", "%d folder", "%d folders"
 	actionWidth := float32(84)
 	rowHeight := recentRowHeight
