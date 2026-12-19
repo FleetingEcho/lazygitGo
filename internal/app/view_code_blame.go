@@ -90,13 +90,25 @@ func (a *app) codeBlameDetailsCard() {
 	})
 }
 
+// codeBlameCloseButton puts the card away, for a pointer that has no other way
+// to dismiss it than moving off it.
+func (a *app) codeBlameCloseButton() {
+	flatIconButton("Close", "Close commit details", closeIcon, 16, 5, nil, func() {
+		a.closeCodeBlameDetails()
+		redraw()
+	})
+}
+
 func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 	defer a.guardCodeBlame(a.codeBlameHover.source)
 	hover := &a.codeBlameHover
 	muted := s.TextColor(s.Palette.TextMuted)
 	location := fmt.Sprintf("%s:%d", hover.path, hover.line)
 	if uncommittedBlameHash(hover.blame.Hash) {
-		ui.Text(tr("Uncommitted changes")).Style(s.FontWeight(s.Bold))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(6)).Children(func() {
+			ui.Text(tr("Uncommitted changes")).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontWeight(s.Bold))
+			a.codeBlameCloseButton()
+		})
 		ui.Text(tr("This line has not been committed yet.")).Style(muted)
 		ui.Text(location).Style(muted, s.SingleLine(true), s.Ellipsis("…"))
 		return
@@ -146,6 +158,7 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 		ui.Text(subject).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontWeight(s.Bold))
 		flatIconButton("Open in History", historyTooltip, historyIcon, 16, 5,
 			func() bool { return historyDisabled }, a.openCodeBlameCommitInHistory)
+		a.codeBlameCloseButton()
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
 		a.authorAvatar(repository.Commit{Hash: hash, AuthorName: author, AuthorEmail: email}, 28)
