@@ -231,22 +231,16 @@ func splitWithGrip(label string, value *float32, vertical bool, reset float32, f
 			return s.Of(s.Left(at), s.Top(paneResizeLineInset), s.Bottom(paneResizeLineInset), s.Width(1), s.Background(s.Palette.Accent))
 		}))
 
+		// The whole divider is the grip, so the pointer anywhere along the line
+		// lights it; the button at its middle shows while it is lit.
 		grip := ui.Box().Label(label).Tooltip(tr("Drag to resize"))
-		grip.Style(s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
-				at := shown() - paneResizeGripWidth/2
-				if vertical {
-					return s.Of(s.Left(s.Percent(50)), s.Top(at), s.Width(paneResizeGripLength), s.Height(paneResizeGripWidth),
-						s.Translate(-paneResizeGripLength/2, 0), s.Cursor(s.CursorResizeNS))
-				}
-				return s.Of(s.Left(at), s.Top(s.Percent(50)), s.Width(paneResizeGripWidth), s.Height(paneResizeGripLength),
-					s.Translate(0, -paneResizeGripLength/2), s.Cursor(s.CursorResizeEW))
-			}), s.Dynamic(func() s.Attr {
-				if lit() {
-					return s.Background(s.Palette.SurfaceHover)
-				}
-				return s.Opacity(0)
-			}))
+		grip.Style(s.Position(s.Absolute), s.ZIndex(2), s.Dynamic(func() s.Attr {
+			at := shown() - paneResizeHitWidth/2
+			if vertical {
+				return s.Of(s.Left(0), s.Right(0), s.Top(at), s.Height(paneResizeHitWidth), s.Cursor(s.CursorResizeNS))
+			}
+			return s.Of(s.Left(at), s.Top(0), s.Bottom(0), s.Width(paneResizeHitWidth), s.Cursor(s.CursorResizeEW))
+		}))
 		grip.OnHover(safeEvent(func(in bool) { hovered.Set(in) }))
 		var from, start float32
 		grip.OnPointer(safeEvent(func(event ui.PointerEvent) {
@@ -280,10 +274,24 @@ func splitWithGrip(label string, value *float32, vertical bool, reset float32, f
 			}
 		}))
 		grip.Children(func() {
-			icon := ui.Icon(moreIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			if !vertical {
-				icon.Style(s.Rotate(90))
-			}
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(s.Percent(50)), s.Top(s.Percent(50)),
+				s.Align(s.Center), s.Justify(s.Center),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
+					width, height := paneResizeGripWidth, paneResizeGripLength
+					if vertical {
+						width, height = height, width
+					}
+					middle := s.Translate(-width/2, -height/2)
+					if !lit() {
+						return s.Of(s.Width(width), s.Height(height), middle, s.Opacity(0))
+					}
+					return s.Of(s.Width(width), s.Height(height), middle, s.Background(s.Palette.SurfaceHover))
+				})).Children(func() {
+				icon := ui.Icon(moreIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+				if !vertical {
+					icon.Style(s.Rotate(90))
+				}
+			})
 		})
 	})
 	return host
