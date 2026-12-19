@@ -53,7 +53,7 @@ func (a *app) offerGitOpen() {
 	}
 	a.askConfirm(confirmRequest{
 		title: "Open with Git", message: a.snapshot.Root, detail: detail,
-		confirmLabel: "Open with Git",
+		confirmLabel: "Open",
 		run:          func() { a.openRepositoryWith(true) },
 	})
 }
@@ -230,7 +230,7 @@ func (a *app) initJJ() {
 		return
 	}
 	a.askConfirm(confirmRequest{
-		title: "Set up jj here", message: a.snapshot.Root, confirmLabel: "Set up jj",
+		title: "Set up jj here", message: a.snapshot.Root, confirmLabel: "Set up",
 		detail: "Runs jj git init --colocate. Git keeps working, and history is then changed with jj.",
 		run: func() {
 			a.beginRepositoryActionMessage(tr("Set up jj here"), "", func(ctx context.Context, session repository.Session) error {

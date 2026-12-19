@@ -55,7 +55,7 @@ func (a *app) changeRequestPatchView(detail forge.Detail, file forge.ChangedFile
 						navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {
 							a.changeRequests.lineTarget, a.changeRequests.lineDraft = nil, ""
 						}))
-						navPrimaryButton(tr("Post line comment")).
+						navPrimaryButton(tr("Post")).Label(tr("Post line comment")).
 							Disabled(liveBool(func() bool {
 								return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.lineDraft) == ""
 							})).

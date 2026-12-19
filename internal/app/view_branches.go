@@ -106,7 +106,7 @@ func (a *app) branchFormModal() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 			mutedNote(tr("The new branch starts at this branch and is checked out.")).Style(s.Grow(1), s.Shrink(1))
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
-			navPrimaryButton(tr("Create branch")).Disabled(liveBool(func() bool { return a.actionBusy || !valid() })).
+			navPrimaryButton(tr("Create")).Label(tr("Create branch")).Disabled(liveBool(func() bool { return a.actionBusy || !valid() })).
 				OnClick(handler(a.beginCreateBranch))
 		})
 	})
@@ -1676,7 +1676,7 @@ func (a *app) moveCommitsModal() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 			mutedNote(tr("Tracked edits must be committed or stashed first. Untracked files stay untouched.")).Style(s.Grow(1), s.Shrink(1))
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(closeForm))
-			navPrimaryButton(tr("Move commits")).Disabled(liveBool(func() bool { return a.actionBusy || !named() })).
+			navPrimaryButton(tr("Move")).Label(tr("Move commits")).Disabled(liveBool(func() bool { return a.actionBusy || !named() })).
 				OnClick(handler(a.beginMoveCommitsToNewBranch))
 		})
 	})
@@ -1692,7 +1692,7 @@ func (a *app) beginMoveCommitsToNewBranch() {
 		title:        "Move Unpushed Commits",
 		message:      trf("Move the unpushed commits from %s to %s?", a.snapshot.Branch, name),
 		detail:       tr("The current branch is reset to where it forked from its upstream; the unpushed commits land on the new branch, which is checked out. Uncommitted changes stay in the working tree."),
-		confirmLabel: "Move commits",
+		confirmLabel: "Move",
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Moved unpushed commits to %s", name), "",
 				func(ctx context.Context, session repository.Session) error {

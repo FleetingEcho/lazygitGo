@@ -484,7 +484,7 @@ func (a *app) hookPromptDialog() {
 		promptView(hooks.Prompt(), tr("AI prompt"), s.Grow(1))
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
 			dialogSecondaryButton(tr("Close")).OnClick(handler(a.closeHookForm))
-			navPrimaryButton(tr("Copy AI prompt")).OnClick(handler(a.copyHookPrompt))
+			navPrimaryButton(tr("Copy")).Label(tr("Copy AI prompt")).OnClick(handler(a.copyHookPrompt))
 		})
 	})
 }
@@ -589,7 +589,7 @@ func (a *app) hookReset() {
 		ui.Text(tr("Replace your hooks with the built-in ones? Hooks you added are removed.")).Style(s.FontWeight(s.Bold))
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeHookForm))
-			navPrimaryButton(tr("Reset")).OnClick(handler(func() {
+			dangerButton(tr("Reset")).OnClick(handler(func() {
 				a.closeHookForm()
 				a.settings.Hooks = nil
 				a.settingsChanged()

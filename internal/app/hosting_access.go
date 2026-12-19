@@ -1283,7 +1283,7 @@ func (a *app) confirmDeleteHostingProfile(id string) {
 		title:        "Delete Git host",
 		message:      trf("Delete the configuration “%s”?", account.Name),
 		detail:       detail,
-		confirmLabel: "Delete configuration",
+		confirmLabel: "Delete",
 		destructive:  true,
 		run:          func() { a.deleteHostingProfileByID(id) },
 	})

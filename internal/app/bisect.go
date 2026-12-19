@@ -133,7 +133,8 @@ func (a *app) confirmBisectReset() {
 		title:        "Reset Bisect",
 		message:      tr("Reset the current bisect and return to your original checkout?"),
 		detail:       tr("The marks are discarded. This does not delete the commits or undo edits you made while testing."),
-		confirmLabel: "Reset bisect",
+		confirmLabel: "Reset",
+		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(tr("Reset bisect"), "",
 				func(ctx context.Context, session repository.Session) error {

@@ -80,7 +80,7 @@ func (a *app) forkRemoteModal() {
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 					OnClick(handler(func() { a.showForkRemote = false }))
-				navPrimaryButton(tr("Add fork remote")).Disabled(liveBool(func() bool {
+				navPrimaryButton(tr("Add")).Label(tr("Add fork remote")).Disabled(liveBool(func() bool {
 					_, ok := preview()
 					return a.actionBusy || !ok
 				})).OnClick(handler(a.beginAddForkRemote))

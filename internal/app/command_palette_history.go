@@ -368,7 +368,7 @@ func (s *shell) paletteHistoryView() {
 		ui.Row().Style(st.Gap(8), st.Align(st.Center), st.Wrap(true)).Children(func() {
 			ui.Text(tr("Clear all command palette history?")).Style(st.Grow(1))
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { h.clear = false }))
-			iconTextButton("Confirm clear history", "Confirm clear history", trashIcon, true, func() { s.deletePaletteHistory(true) })
+			confirmTextButton("Clear", "Clear history", true, nil, func() { s.deletePaletteHistory(true) })
 		})
 	})
 }
@@ -811,6 +811,19 @@ func (s *shell) paletteRecentPreview() {
 				link.Children(func() {
 					ui.Text(tr("See more")).Style(st.SingleLine(true))
 					ui.Icon(chevronRightIcon).Style(st.FontSize(11))
+				})
+				rowIconButton("Clear history", "Clear history", clearHistoryIcon, func() {
+					a := s.activeApp()
+					if a == nil {
+						return
+					}
+					a.askConfirm(confirmRequest{
+						title:        "Clear history",
+						message:      "Clear all command palette history?",
+						confirmLabel: "Clear",
+						destructive:  true,
+						run:          func() { s.deletePaletteHistory(true) },
+					})
 				})
 			})
 			for _, entry := range entries {

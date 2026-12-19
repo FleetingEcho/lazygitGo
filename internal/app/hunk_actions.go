@@ -314,7 +314,7 @@ func (a *app) confirmDiscardCurrentHunk() {
 		message: trf("Discard hunk %d of %d in %s?", status.hunk+1, status.count, file.Path),
 		detail: discardLinesDetail("Only this hunk's working-tree changes are removed; the index and staged changes stay untouched. A recovery copy is kept for 7 days in Saved work.",
 			"Only this hunk's working-tree changes are removed; the index and staged changes stay untouched. A copy of the file is saved, so Ctrl+Z can bring the hunk back."),
-		confirmLabel: "Discard hunk",
+		confirmLabel: "Discard",
 		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Discarded hunk in %s", file.Path), file.Path,

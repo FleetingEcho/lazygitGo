@@ -281,7 +281,7 @@ func (a *app) sayNothingToPush(session repository.PushReviewSession, review repo
 			title:        "No new commits",
 			message:      trf("%s is not on %s yet, but every commit on it already is.", review.Branch, review.Remote),
 			detail:       trf("Pushing only creates %s.", review.Remote+"/"+review.Target),
-			confirmLabel: "Create remote branch",
+			confirmLabel: "Create",
 			icon:         pushIcon,
 			run: func() {
 				a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, _ repository.Session) error {

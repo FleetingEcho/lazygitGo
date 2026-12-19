@@ -593,7 +593,8 @@ func (a *app) openCacheCleaner() {
 				title:        "Clear cache",
 				message:      "Clear all Zoekt search indexes and cached avatars?",
 				detail:       trf("Approximately %s can be reclaimed. Unsaved editor recovery and Git safety journals are kept.", formatRemoteTransferBytes(size)),
-				confirmLabel: "Clear cache",
+				confirmLabel: "Clear",
+				destructive:  true,
 				run:          a.clearApplicationCache,
 			})
 		})

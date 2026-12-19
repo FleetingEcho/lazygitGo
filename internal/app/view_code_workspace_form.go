@@ -28,7 +28,7 @@ func (a *app) codeWorkspaceFolderModal() {
 				navButton(tr("Browse")).OnClick(handler(a.browseCodeSearchFolder))
 				ui.Spacer()
 				dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelCodeWorkspaceFolderForm))
-				navPrimaryButton(tr("Open folder")).OnClick(handler(a.submitCodeWorkspaceFolderForm))
+				navPrimaryButton(tr("Open")).Label(tr("Open folder")).OnClick(handler(a.submitCodeWorkspaceFolderForm))
 			})
 		})
 }

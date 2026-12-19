@@ -261,7 +261,7 @@ func commitCommands() []commitCommand {
 				h.app.commitTagName = "v9.9.9"
 				h.refresh()
 				// The form is the confirmation: its button creates the tag at once.
-				h.clickAndSettle(t, "Create tag")
+				h.clickAndSettle(t, "Create")
 				h.waitForCall(t, calls, "tag:v9.9.9:"+coverageHash)
 			},
 		},

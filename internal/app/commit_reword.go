@@ -114,7 +114,7 @@ func (a *app) commitRewordModal() {
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 				OnClick(handler(a.closeCommitRewordForm))
-			navPrimaryButton(tr("Reword commit")).Disabled(liveBool(func() bool {
+			navPrimaryButton(tr("Reword")).Label(tr("Reword commit")).Disabled(liveBool(func() bool {
 				return locked() || strings.TrimSpace(a.commitRewordSummary) == "" || a.commitRewordError != ""
 			})).OnClick(handler(a.beginCommitReword))
 		})

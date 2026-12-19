@@ -79,7 +79,7 @@ func TestDisableZoektConfirmationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("Disable and clear index"); err != nil {
+	if err := tt.Click("Disable"); err != nil {
 		t.Fatal(err)
 	}
 	updated.runPending()

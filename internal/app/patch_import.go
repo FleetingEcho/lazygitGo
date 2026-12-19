@@ -239,7 +239,7 @@ func (a *app) patchPreviewFooter() {
 		dialogSecondaryButton(tr("Discard Patch")).Tooltip(tr("Close this preview without changing or deleting the patch file")).
 			Disabled(busy).OnClick(handler(a.discardPatchPreview))
 		ui.Show(live(func() bool { return a.patchPreview != nil && a.patchPreview.Clean }), func() {
-			navPrimaryButton(tr("Apply Patch")).Tooltip(tr("Apply all changes atomically to the working tree, leaving them unstaged")).
+			navPrimaryButton(tr("Apply")).Label(tr("Apply Patch")).Tooltip(tr("Apply all changes atomically to the working tree, leaving them unstaged")).
 				Disabled(liveBool(func() bool { return a.actionBusy || a.patchPreviewLoading })).
 				OnClick(handler(a.beginPatchApply))
 		})

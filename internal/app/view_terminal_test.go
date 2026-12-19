@@ -551,7 +551,7 @@ func TestTerminalTopLevelTabsShareHeaderAndCloseWithConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if err := h.tester.Click("Close tab"); err != nil {
+	if err := h.tester.Click("Close"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
@@ -980,7 +980,7 @@ func TestTerminalCloseAllConfirmationExitsEveryShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if err := h.tester.Click("Close all"); err != nil {
+	if err := h.tester.Click("Close"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
@@ -1369,7 +1369,7 @@ func TestTerminalSplitHideAndCloseHaveIndependentLifetimes(t *testing.T) {
 		t.Fatalf("closing the split disturbed the remaining shell: %+v", h.app.term)
 	}
 
-	if err := h.tester.Click("Close terminal"); err != nil {
+	if err := h.tester.Click("Close"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()

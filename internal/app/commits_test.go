@@ -102,7 +102,7 @@ func TestUndoLatestCommitMenuActions(t *testing.T) {
 			if calls.has(wantCall) {
 				t.Fatal("the latest commit was reset before confirmation")
 			}
-			if err := h.tester.Click("Undo commit"); err != nil {
+			if err := h.tester.Click("Undo"); err != nil {
 				t.Fatal(err)
 			}
 			h.waitFor(t, "the latest-commit reset", func() bool { return calls.has(wantCall) })
@@ -245,14 +245,14 @@ func TestCommitHistoryActionsRequireConfirmation(t *testing.T) {
 		confirm  string
 		wantCall string
 	}{
-		{menu: "Amend with staged changes", confirm: "Amend commit", wantCall: "amend-to:c2c2c2c2"},
-		{menu: "Create fixup commit from staged changes", confirm: "Create fixup", wantCall: "fixup-for:c2c2c2c2"},
-		{menu: "Apply fixups from this commit through HEAD", confirm: "Apply fixups", wantCall: "apply-fixups:c2c2c2c2"},
-		{menu: "Squash into older commit", confirm: "Squash commit", wantCall: "combine:0:c2c2c2c2"},
+		{menu: "Amend with staged changes", confirm: "Amend", wantCall: "amend-to:c2c2c2c2"},
+		{menu: "Create fixup commit from staged changes", confirm: "Create", wantCall: "fixup-for:c2c2c2c2"},
+		{menu: "Apply fixups from this commit through HEAD", confirm: "Apply", wantCall: "apply-fixups:c2c2c2c2"},
+		{menu: "Squash into older commit", confirm: "Squash", wantCall: "combine:0:c2c2c2c2"},
 		{menu: "Fixup into older commit", confirm: "Fixup commit", wantCall: "combine:1:c2c2c2c2"},
-		{menu: "Move commit toward HEAD", confirm: "Move commit", wantCall: "move:-1:c2c2c2c2"},
-		{menu: "Move commit toward older history", confirm: "Move commit", wantCall: "move:1:c2c2c2c2"},
-		{menu: "Drop commit", confirm: "Drop commit", wantCall: "drop:c2c2c2c2"},
+		{menu: "Move commit toward HEAD", confirm: "Move", wantCall: "move:-1:c2c2c2c2"},
+		{menu: "Move commit toward older history", confirm: "Move", wantCall: "move:1:c2c2c2c2"},
+		{menu: "Drop commit", confirm: "Drop", wantCall: "drop:c2c2c2c2"},
 	}
 	for _, test := range tests {
 		t.Run(test.menu, func(t *testing.T) {
@@ -585,7 +585,7 @@ func TestCommitRowMenuCreatesATagAtTheCommit(t *testing.T) {
 
 	h.app.commitTagName = "v9.0.0"
 	h.refresh()
-	if err := h.tester.Click("Create tag"); err != nil {
+	if err := h.tester.Click("Create"); err != nil {
 		t.Fatal(err)
 	}
 	h.tester.Frame()
@@ -686,18 +686,18 @@ func TestBranchCommitRowMenuActionsAskAndUseTheClickedCommit(t *testing.T) {
 		confirm  string
 		wantCall string
 	}{
-		{menu: "Amend with staged changes", confirm: "Amend commit", wantCall: "amend-to:c2c2c2c2"},
-		{menu: "Create fixup commit from staged changes", confirm: "Create fixup", wantCall: "fixup-for:c2c2c2c2"},
-		{menu: "Apply fixups from this commit through HEAD", confirm: "Apply fixups", wantCall: "apply-fixups:c2c2c2c2"},
-		{menu: "Squash into older commit", confirm: "Squash commit", wantCall: "combine:0:c2c2c2c2"},
+		{menu: "Amend with staged changes", confirm: "Amend", wantCall: "amend-to:c2c2c2c2"},
+		{menu: "Create fixup commit from staged changes", confirm: "Create", wantCall: "fixup-for:c2c2c2c2"},
+		{menu: "Apply fixups from this commit through HEAD", confirm: "Apply", wantCall: "apply-fixups:c2c2c2c2"},
+		{menu: "Squash into older commit", confirm: "Squash", wantCall: "combine:0:c2c2c2c2"},
 		{menu: "Fixup into older commit", confirm: "Fixup commit", wantCall: "combine:1:c2c2c2c2"},
-		{menu: "Move commit toward HEAD", confirm: "Move commit", wantCall: "move:-1:c2c2c2c2"},
-		{menu: "Move commit toward older history", confirm: "Move commit", wantCall: "move:1:c2c2c2c2"},
-		{menu: "Drop commit", confirm: "Drop commit", wantCall: "drop:c2c2c2c2"},
+		{menu: "Move commit toward HEAD", confirm: "Move", wantCall: "move:-1:c2c2c2c2"},
+		{menu: "Move commit toward older history", confirm: "Move", wantCall: "move:1:c2c2c2c2"},
+		{menu: "Drop commit", confirm: "Drop", wantCall: "drop:c2c2c2c2"},
 		{menu: "Soft reset to this commit", confirm: "Soft reset", wantCall: "reset-soft:c2c2c2c2"},
 		{menu: "Mixed reset to this commit", confirm: "Mixed reset", wantCall: "reset-mixed:c2c2c2c2"},
 		{menu: "Hard reset to this commit", confirm: "Hard reset", wantCall: "reset-hard:c2c2c2c2"},
-		{other: true, menu: "Checkout to this commit", confirm: "Checkout commit", wantCall: "checkout-commit:c1c1c1c1"},
+		{other: true, menu: "Checkout to this commit", confirm: "Checkout", wantCall: "checkout-commit:c1c1c1c1"},
 		{other: true, menu: "Cherry-pick onto current branch", confirm: "Cherry-pick", wantCall: "cherry-pick:c1c1c1c1"},
 		{other: true, menu: "Revert commit", confirm: "Revert", wantCall: "revert:c1c1c1c1"},
 	}
@@ -708,7 +708,7 @@ func TestBranchCommitRowMenuActionsAskAndUseTheClickedCommit(t *testing.T) {
 			if test.other {
 				subject = "Initial commit"
 			}
-			if test.confirm == "Checkout commit" {
+			if test.confirm == "Checkout" {
 				// A dirty tree stops a checkout at its own warning; that is
 				// covered separately, so this case starts from a clean one.
 				h.app.snapshot.Files = nil
@@ -776,7 +776,7 @@ func TestOtherBranchCommitRowMenuCreatesATagAtTheSelectedCommit(t *testing.T) {
 	}
 	h.app.commitTagName = "v9.0.0"
 	h.refresh()
-	if err := h.tester.Click("Create tag"); err != nil {
+	if err := h.tester.Click("Create"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()

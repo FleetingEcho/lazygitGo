@@ -156,7 +156,7 @@ func TestPushDialogShowsAndPushes(t *testing.T) {
 	a.confirmPush()
 	h.waitFor(t, "the question", func() bool { return a.confirm != nil })
 	h.refresh()
-	if err := tt.Click("Create remote branch"); err != nil {
+	if err := tt.Click("Create"); err != nil {
 		t.Fatalf("%v, %q", err, tt.Texts())
 	}
 	h.waitFor(t, "the new branch", func() bool { return !a.actionBusy })

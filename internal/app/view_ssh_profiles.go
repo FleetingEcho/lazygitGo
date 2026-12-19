@@ -129,7 +129,7 @@ func (a *app) sshProfileForm() {
 			navButton(tr("Test connection")).Disabled(live(func() bool { return a.ssh.profileTestBusy })).
 				OnClick(handler(a.testSSHProfile))
 			dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel SSH profile form")).OnClick(handler(a.closeSSHProfileForm))
-			navPrimaryButton(tr("Save SSH profile")).OnClick(handler(a.submitSSHProfileForm))
+			navPrimaryButton(tr("Save")).Label(tr("Save SSH profile")).OnClick(handler(a.submitSSHProfileForm))
 		})
 	})
 }

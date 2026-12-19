@@ -125,7 +125,7 @@ func TestWorktreeMaintenanceActionsReachSession(t *testing.T) {
 	h.app.confirmPruneWorktrees()
 	h.waitFor(t, "worktree prune preview", func() bool { return !h.app.worktreePruneLoading })
 	h.app.beginPruneWorktrees()
-	if h.app.confirm == nil || !h.app.confirm.destructive || h.app.confirm.confirmLabel != "Prune records" {
+	if h.app.confirm == nil || !h.app.confirm.destructive || h.app.confirm.confirmLabel != "Prune" {
 		t.Fatal("prune did not require its explicit destructive confirmation")
 	}
 	if calls.has("prune-worktrees") {

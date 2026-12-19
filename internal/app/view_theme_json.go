@@ -109,7 +109,7 @@ func (a *app) themeEditorJSONView() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			a.jsonFormatButton(&draft.text)
 			navButton(tr("Apply")).OnClick(handler(func() { a.applyThemeJSON(false) }))
-			navPrimaryButton(tr("Save theme")).OnClick(handler(func() { a.applyThemeJSON(true) }))
+			navPrimaryButton(tr("Save")).Label(tr("Save theme")).OnClick(handler(func() { a.applyThemeJSON(true) }))
 			navButton(tr("Discard")).Disabled(live(func() bool { return draft.text == draft.source && draft.preview == nil })).
 				OnClick(handler(func() {
 					*draft = themeJSONDraft{}

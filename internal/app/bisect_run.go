@@ -53,7 +53,7 @@ func (a *app) bisectRunControls() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				input := ui.TextInput(bind(&a.bisectRun.command)).Placeholder(tr("Test command"))
 				recordedField(input.Element).Label(tr("Test command")).Style(s.Grow(1), s.MinWidth(0)).AutoFocus()
-				navPrimaryButton(tr("Run tests")).Disabled(liveBool(func() bool {
+				navPrimaryButton(tr("Run")).Label(tr("Run tests")).Disabled(liveBool(func() bool {
 					return a.actionBusy || a.customCommandRunning || strings.TrimSpace(a.bisectRun.command) == ""
 				})).OnClick(handler(a.startBisectRun))
 			})

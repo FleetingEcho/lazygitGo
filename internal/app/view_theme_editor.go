@@ -151,7 +151,7 @@ func (a *app) confirmDeleteCustomTheme(name string) {
 		title:        "Delete custom theme",
 		message:      trf("Delete the custom theme “%s”?", name),
 		detail:       tr("The colors you chose are removed. Built-in themes are not affected."),
-		confirmLabel: "Delete theme",
+		confirmLabel: "Delete",
 		destructive:  true,
 		run: func() {
 			index := customThemeIndex(a.settings.CustomThemes, customThemeValue(name))

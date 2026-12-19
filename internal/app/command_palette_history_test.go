@@ -100,7 +100,7 @@ func TestPaletteHistoryDeletesSelectedAndClears(t *testing.T) {
 	if !s.palette.history.clear || len(s.palette.history.Entries) != 1 {
 		t.Fatal("clearing should ask for confirmation")
 	}
-	if err := tt.Click("Confirm clear history"); err != nil {
+	if err := tt.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()

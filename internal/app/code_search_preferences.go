@@ -87,7 +87,7 @@ func (a *app) confirmDisableZoekt() {
 		title:        "Disable Zoekt for this repository?",
 		message:      "Code Search will use ripgrep or the built-in search instead. Searches may be slower, especially on large repositories.",
 		detail:       "The current repository's Zoekt index cache will be cleared. Editor recovery and Git history are not affected.",
-		confirmLabel: "Disable and clear index",
+		confirmLabel: "Disable",
 		destructive:  true,
 		run:          func() { a.disableZoekt() },
 	})
@@ -194,7 +194,7 @@ func (a *app) confirmStopCodeSearchIndex() {
 	a.askConfirm(confirmRequest{
 		title:        "Stop indexing this repository?",
 		message:      "Indexing stops now and stays stopped until you start it again from the index button. Code search uses ripgrep meanwhile, which is slower on a large repository. You can clear the index cache anytime in Settings → Cache.",
-		confirmLabel: "Stop indexing",
+		confirmLabel: "Stop",
 		destructive:  true,
 		run:          a.stopCodeSearchIndex,
 	})
@@ -204,7 +204,7 @@ func (a *app) confirmStartCodeSearchIndex() {
 	a.askConfirm(confirmRequest{
 		title:        "Start indexing this repository?",
 		message:      "The code search index is built in the background. On a large repository this can take a while; click the index button to stop it at any time. You can clear the cache anytime in Settings → Cache.",
-		confirmLabel: "Start indexing",
+		confirmLabel: "Start",
 		run:          a.startCodeSearchIndexAgain,
 	})
 }

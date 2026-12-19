@@ -303,7 +303,7 @@ func (a *app) confirmUndoLatestCommit(commit repository.Commit, mode repository.
 		title:        "Undo Latest Commit",
 		message:      trf("Undo only %s and keep its changes?", commit.ShortHash),
 		detail:       commit.Subject + "\n\n" + tr(detail),
-		confirmLabel: "Undo commit",
+		confirmLabel: "Undo",
 		run: func() {
 			a.beginRepositoryActionMessage(success, "", func(ctx context.Context, session repository.Session) error {
 				return requireHistorySession(session).UndoLatestCommit(ctx, branch, commit, mode)
@@ -366,7 +366,7 @@ func (a *app) confirmCheckoutCommit(commit repository.Commit) {
 		title:        "Checkout Commit",
 		message:      trf("Check out %s in detached HEAD mode?", commit.ShortHash),
 		detail:       commit.Subject + "\n\nCreate a branch afterward to keep commits made from this point.",
-		confirmLabel: "Checkout commit",
+		confirmLabel: "Checkout",
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Checked out %s", commit.ShortHash), "",
 				func(ctx context.Context, session repository.Session) error {
@@ -416,7 +416,7 @@ func (a *app) warnUncommittedChanges(commit repository.Commit) bool {
 		title:        "Uncommitted Changes",
 		message:      trf("You have %d changed files.", changed),
 		detail:       trf("Commit or stash them first, then come back and check out %s.", commit.ShortHash),
-		confirmLabel: "Show changes",
+		confirmLabel: "Review",
 		warning:      true,
 		run:          func() { a.setWorkspaceTab(sectionChanges) },
 	})
@@ -563,7 +563,7 @@ func (a *app) commitActionModals() {
 			recordedField(message.Element).Label(tr("Tag message"))
 			message.OnSubmit(handler(a.beginCommitTag))
 		})
-		buttons("Create tag", func() bool {
+		buttons("Create", func() bool {
 			return strings.TrimSpace(a.commitTagName) == "" ||
 				(a.commitTagAnnotated && strings.TrimSpace(a.commitTagMessage) == "")
 		}, a.beginCommitTag)

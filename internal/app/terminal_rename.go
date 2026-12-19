@@ -129,7 +129,7 @@ func (a *app) terminalRenameDialog() {
 				ui.Text(trf("Up to %d characters. Leave it empty to show the default name again.", terminalNameLimit)).
 					Style(muted, s.Grow(1))
 				dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeTerminalRename))
-				navPrimaryButton(tr("Save name")).OnClick(handler(a.beginTerminalRename))
+				navPrimaryButton(tr("Save")).Label(tr("Save name")).OnClick(handler(a.beginTerminalRename))
 			})
 		})
 	})

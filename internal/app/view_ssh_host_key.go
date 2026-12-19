@@ -55,7 +55,7 @@ func (a *app) sshHostKeyModal() {
 						Style(s.TextColor(s.Palette.TextMuted))
 					ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 						dialogSecondaryButton(tr("Cancel connection")).OnClick(safeEvent0(refuse))
-						navPrimaryButton(tr("Trust new host")).OnClick(handler(func() { a.respondSSHHostKey(true) }))
+						navPrimaryButton(tr("Trust")).Label(tr("Trust new host")).OnClick(handler(func() { a.respondSSHHostKey(true) }))
 					})
 				})
 			})

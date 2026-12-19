@@ -226,7 +226,7 @@ func (a *app) confirmRepositoryCache(row cacheRepositoryRow, forget bool) {
 			title:        "Clear unfinished index builds",
 			message:      "Stop index builds and clear their unfinished temporary data?",
 			detail:       trf("Approximately %s will be reclaimed. Completed project indexes and recent entries are kept; indexing can run again on demand.", formatRemoteTransferBytes(row.bytes)),
-			confirmLabel: "Stop builds and clear unfinished indexes",
+			confirmLabel: "Stop & clear",
 			destructive:  true,
 			run:          a.clearUnfinishedIndexes,
 		})
@@ -237,7 +237,8 @@ func (a *app) confirmRepositoryCache(row cacheRepositoryRow, forget bool) {
 			title:        "Clear unlisted search index",
 			message:      trf("Clear the complete search index for %s?", cacheRepositoryRowName(row)),
 			detail:       cacheRepositoryRowPath(row) + "\n" + tr("Only this index directory is removed. Recent entries, repositories, editor recovery and Git safety journals are kept."),
-			confirmLabel: "Clear this index",
+			confirmLabel: "Clear",
+			destructive:  true,
 			run:          func() { a.clearRepositoryCache(row, false) },
 		})
 		return
@@ -250,14 +251,14 @@ func (a *app) confirmRepositoryCache(row cacheRepositoryRow, forget bool) {
 		title:        "Clear repository cache",
 		message:      trf("Clear search cache for %s and remove its Recent repositories entry?", target.displayName()),
 		detail:       target.Path + "\n" + tr("The recent entry is removed. Only indexes that are not used by another recent entry or open tab are deleted. Working files, editor recovery and Git safety journals are kept."),
-		confirmLabel: "Clear cache and remove from recent",
+		confirmLabel: "Clear & remove",
 		destructive:  true,
 		run:          func() { a.clearRepositoryCache(row, forget) },
 	}
 	if !forget {
 		request.message = trf("Clear search cache for %s?", target.displayName())
 		request.detail = target.Path + "\n" + trf("Approximately %s will be reclaimed. Working files, the recent entry, editor recovery and Git safety journals are kept; the index is rebuilt on demand.", formatRemoteTransferBytes(row.bytes))
-		request.confirmLabel = "Clear cache"
+		request.confirmLabel = "Clear"
 		request.destructive = false
 	}
 	a.askConfirm(request)
@@ -408,7 +409,8 @@ func (a *app) confirmAvatarCaches() {
 				title:        "Clear cached avatars",
 				message:      "Clear author avatars shared by all repositories?",
 				detail:       trf("Approximately %s will be reclaimed. No repository index or recent entry is affected.", formatRemoteTransferBytes(size)),
-				confirmLabel: "Clear avatars",
+				confirmLabel: "Clear",
+				destructive:  true,
 				run:          a.clearCachedAvatars,
 			})
 		})

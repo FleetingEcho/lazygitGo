@@ -203,7 +203,7 @@ func toolbarSeparator() {
 // primaryIconButton is iconButton with the theme's primary look, for the
 // action a pane leads with. A nil disabled never disables.
 func primaryIconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run func()) ui.Element {
-	button := compactIconButton(navPrimaryButton(""))
+	button := compactIconButton(navPrimaryButton("")).Style(confirmFace(false))
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
 	button.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(14))
@@ -222,6 +222,50 @@ func compactIconButton(button ui.Element) ui.Element {
 // as compactIconButton while letting their translated text choose the width.
 func compactTextButton(button ui.Element) ui.Element {
 	return button.Style(compactTextStyle, classicFrame(), classicBevel(true))
+}
+
+// confirmFace is the solid fill every confirming button wears, accent for an
+// ordinary action and danger red for one that deletes or discards. It goes on
+// after classicFrame, whose plain face would otherwise cover a primary button's.
+func confirmFace(danger bool) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		face := t.Accent
+		if danger {
+			face = t.Danger
+		}
+		return s.Of(s.Background(face), s.TextColor(accentText(face)), s.BorderColor(face), s.Hover(s.BorderColor(face)))
+	})
+}
+
+// confirmButton is the button that confirms a dialog: solid, a short verb and
+// never an icon.
+func confirmButton(label string) ui.Element {
+	return navPrimaryButton(label).Style(confirmFace(false))
+}
+
+// dangerButton is confirmButton for what deletes, discards or cannot be undone.
+func dangerButton(label string) ui.Element {
+	return navPrimaryButton(label).Style(confirmFace(true))
+}
+
+// framedConfirm sizes a confirming button like the toolbar's text buttons while
+// keeping its solid fill.
+func framedConfirm(label string, danger bool) ui.Element {
+	return compactTextButton(navPrimaryButton(label)).Style(confirmFace(danger))
+}
+
+// confirmOrDanger is confirmButton, red when the action deletes.
+func confirmOrDanger(label string, danger bool) ui.Element {
+	if danger {
+		return dangerButton(label)
+	}
+	return confirmButton(label)
+}
+
+// confirmTextButton is a confirming button for a dialog's footer: the solid
+// face, a short word and no icon. Danger paints it red.
+func confirmTextButton(label, tooltip string, danger bool, disabled func() bool, run func()) ui.Element {
+	return framedConfirm(tr(label), danger).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
 }
 
 // smallIconButton and smallTextButton are one size below the compact pair, for
@@ -1126,6 +1170,9 @@ func iconTextButtonState(label, tooltip string, icon *ui.SVG, primary bool, disa
 		button = navButton("")
 	}
 	button = compactTextButton(button)
+	if primary {
+		button.Style(confirmFace(false))
+	}
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
 	button.Style(s.Gap(6))
 	button.Children(func() {

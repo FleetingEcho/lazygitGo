@@ -1075,7 +1075,7 @@ func (a *app) confirmUndoConflictResolution() {
 		title:        "Undo Conflict Resolution",
 		message:      trf("Undo the last resolution in %s?", state.path),
 		detail:       tr("This replaces the current Result with the text before the last resolution. The index and Git operation are not changed."),
-		confirmLabel: "Undo resolution",
+		confirmLabel: "Undo",
 		destructive:  true,
 		run:          a.undoConflictResolution,
 	})

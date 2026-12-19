@@ -239,7 +239,7 @@ func (a *app) reflogFilterModal() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Spacer()
 				dialogSecondaryButton(tr("Clear")).OnClick(handler(a.clearReflogFilter))
-				navPrimaryButton(tr("Apply filter")).OnClick(handler(a.applyReflogFilter))
+				navPrimaryButton(tr("Apply")).Label(tr("Apply filter")).OnClick(handler(a.applyReflogFilter))
 			})
 		})
 }

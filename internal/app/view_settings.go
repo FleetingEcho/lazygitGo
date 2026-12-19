@@ -1156,7 +1156,7 @@ func (a *app) customEditorForm() {
 			}))
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeCustomEditorForm))
-				navPrimaryButton(tr("Add editor")).OnClick(handler(a.submitCustomEditorForm))
+				navPrimaryButton(tr("Add")).Label(tr("Add editor")).OnClick(handler(a.submitCustomEditorForm))
 			})
 		})
 	})
@@ -1881,7 +1881,7 @@ func (a *app) confirmResetSettingsToDefaults() {
 		title:        "Reset settings to defaults",
 		message:      tr("Reset every setting to its default?"),
 		detail:       tr("Custom themes, custom commands and SSH profiles are removed. Repository files and Git history are not changed."),
-		confirmLabel: "Reset to defaults",
+		confirmLabel: "Reset",
 		destructive:  true,
 		run:          a.resetSettingsToDefaults,
 	})

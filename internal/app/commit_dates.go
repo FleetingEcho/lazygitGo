@@ -215,7 +215,7 @@ func (a *app) reviewCommitDates() {
 	request := confirmRequest{
 		title:         "Change Commit Dates",
 		message:       trf("Change the dates of %d commits?", len(commits)),
-		confirmLabel:  "Change dates",
+		confirmLabel:  "Apply",
 		destructive:   true,
 		disabled:      true,
 		checkingLabel: tr("Checking what this changes…"),
@@ -417,7 +417,7 @@ func (a *app) commitDateModal() {
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
 			dialogSecondaryButton(tr("Cancel")).Disabled(liveBool(func() bool { return a.actionBusy })).
 				OnClick(handler(a.closeCommitDateForm))
-			navPrimaryButton(tr("Review changes")).Disabled(liveBool(func() bool { return a.actionBusy || !a.commitDateReady() })).
+			navPrimaryButton(tr("Review")).Label(tr("Review changes")).Disabled(liveBool(func() bool { return a.actionBusy || !a.commitDateReady() })).
 				OnClick(submit)
 		})
 	})

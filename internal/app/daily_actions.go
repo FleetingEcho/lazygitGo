@@ -44,7 +44,7 @@ func (a *app) confirmRestoreCommitFile(commit repository.Commit, file repository
 		title:        "Restore Historical File",
 		message:      trf("Replace %s with its version from %s?", file.Path, commit.ShortHash),
 		detail:       "Current working-tree content at this path will be overwritten. The index will not change.",
-		confirmLabel: "Restore file",
+		confirmLabel: "Restore",
 		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Restored %s from %s", file.Path, commit.ShortHash), file.Path,
