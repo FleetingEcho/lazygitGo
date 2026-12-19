@@ -429,6 +429,13 @@ func paneSplitVerticalInCardLined(size *float32, first, second func()) ui.Elemen
 // sits inside a card, so its divider's masked ends take the card's color.
 func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 	inCard bool, first, second func(), restLine ...bool) ui.Element {
+	return paneSplitLimited(0, 0, value, vertical, percent, secondMin, inCard, first, second, restLine...)
+}
+
+// paneSplitLimited is paneSplitCore with the first pane kept between firstMin
+// and firstMax while it is dragged; 0 leaves that side to the usual limits.
+func paneSplitLimited(firstMin, firstMax float32, value *float32, vertical, percent bool, secondMin float32,
+	inCard bool, first, second func(), restLine ...bool) ui.Element {
 	atRest := len(restLine) > 0 && restLine[0]
 	if !vertical && !percent && secondMin == 0 {
 		secondMin = paneSecondMinWidth
@@ -458,8 +465,12 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 		default:
 			splitter = ui.Split(size, first, second)
 		}
-		if secondMin > 0 && !percent {
-			splitter.Limits(ui.SplitLimits{SecondMin: secondMin})
+		if secondMin > 0 && !percent || firstMin > 0 || firstMax > 0 {
+			limits := ui.SplitLimits{FirstMin: firstMin, FirstMax: firstMax}
+			if !percent {
+				limits.SecondMin = secondMin
+			}
+			splitter.Limits(limits)
 		}
 		splitter.Style(s.Width(s.Fill), s.Height(s.Fill))
 		// The divider takes no room and draws no line at rest: the panes meet,
@@ -487,6 +498,12 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 			if total > 0 {
 				v = min(max(v, paneMinSize), max(total-paneMinSize, paneMinSize))
 			}
+			if firstMin > 0 {
+				v = max(v, firstMin)
+			}
+			if firstMax > 0 {
+				v = min(v, firstMax)
+			}
 			return v
 		}
 		// The divider reaches the host's full cross-axis, past the rounded
@@ -495,6 +512,12 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 			end := end
 			piece := ui.Box().PassThrough(true)
 			piece.Style(s.Position(s.Absolute), mask, s.Dynamic(func() s.Attr {
+				trackUI()
+				// Square cards have no rounded corner for the line to overshoot, and
+				// the mask would paint over their real border.
+				if currentChrome().square {
+					return s.Of(s.Width(0), s.Height(0))
+				}
 				at := shown()
 				switch {
 				case vertical && !end:
@@ -569,6 +592,12 @@ func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
 				}
 				if secondMin > 0 && total > 0 {
 					next = min(next, max(total-secondMin, paneMinSize))
+				}
+				if firstMin > 0 {
+					next = max(next, firstMin)
+				}
+				if firstMax > 0 {
+					next = min(next, firstMax)
 				}
 				size.Set(next)
 			case ui.PointerRelease, ui.PointerCancel:

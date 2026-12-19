@@ -189,7 +189,7 @@ func TestGoLanguageServerSettingsPersistAndTestWithoutAShell(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.openSettings()
 	h.refresh()
-	if err := h.tester.Click("Language servers settings"); err != nil {
+	if err := h.tester.Click("LSP settings"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()

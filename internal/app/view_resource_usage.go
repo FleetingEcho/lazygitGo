@@ -50,7 +50,7 @@ func (a *app) resourceUsageView() {
 			ui.Text(text).Style(s.SingleLine(true), restyled(func(t *ui.Theme) s.Attr {
 				// Past half of what the app lets itself use, the numbers turn
 				// to a warning.
-				color := t.TextMuted
+				color := t.Text
 				snapshot := read()
 				if snapshot.HaveCPU && snapshot.CPUPercent >= 100*resourceCPUShare ||
 					snapshot.TotalBytes > 0 && float64(snapshot.RSSBytes) >= resourceMemoryShare*float64(snapshot.TotalBytes) {

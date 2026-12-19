@@ -17,7 +17,7 @@ func TestSettingsSeparatesLanguageServersFromEditor(t *testing.T) {
 	if _, found := h.tester.AccessNamed("Code editor settings"); found {
 		t.Error("the settings rail still has a separate Code editor category")
 	}
-	if err := h.tester.Click("Language servers settings"); err != nil {
+	if err := h.tester.Click("LSP settings"); err != nil {
 		t.Fatalf("open the standalone LSP category: %v", err)
 	}
 	h.refresh()

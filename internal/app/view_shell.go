@@ -1307,13 +1307,13 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 				return tr("Copied")
 			}
 			return shortPath(a.snapshot.Root)
-		})).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
-		ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+		})).Style(s.TextColor(s.Palette.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.MaxWidth(520))
+		ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.Text))
 	})
 }
 
 func (a *app) statusBar() {
-	bar := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 12))).PopoverMenu(a.statusBarMenu)
+	bar := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(a.statusBarMenu)
 	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 	bar.Children(func() {
 		a.repositoryPathView()

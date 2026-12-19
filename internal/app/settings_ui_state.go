@@ -9,7 +9,9 @@ import (
 
 type settingsUIState struct {
 	// navCollapsed folds the page list to its icons.
-	navCollapsed              bool
+	navCollapsed bool
+	// navWidth is the dragged width of the page list while it is open.
+	navWidth                  float32
 	open                      bool
 	page                      int
 	typographyTab             *ui.Signal[int]
