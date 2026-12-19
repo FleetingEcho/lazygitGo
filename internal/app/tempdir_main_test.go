@@ -22,5 +22,8 @@ func TestMain(m *testing.M) {
 	paneCollapseDuration = 0
 	// Most tests open made-up paths through a fake opener.
 	localFolderMissing = func(string) error { return nil }
+	// The greeting's name read ends on its own goroutine and redraws: no test
+	// wants it, and with -race it would touch another test's window.
+	gitUserName = func() string { return "" }
 	os.Exit(m.Run())
 }
