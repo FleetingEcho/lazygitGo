@@ -37,12 +37,17 @@ branches and history it adds what you want to *see*: the commit graph,
 line-by-line staging, conflict resolution next to the diff and pull request
 review, with a code editor and terminal in the same window.
 
+**Workbench** manages every Git project on your machine from one page: all your
+repositories with their worktrees and branches, searched, filtered and compared
+at a glance, without opening them one by one.
+
 It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
 layer, so the operations are ones you already trust.
 [Jujutsu (jj)](https://github.com/jj-vcs/jj) repositories open in the same window.
 
 |  |  |
 | --- | --- |
+| 🗂️ **Workbench** | One page for every repository on your machine, with its linked worktrees and branches in a sortable table or a tree. Search by name, branch, folder, ticket number, commit hash or a nickname of your own, filter by changes, upstream or last commit, and see status, ahead and behind in one column. Open any of them in a tab, the editor or a terminal from its right-click menu. Scan a folder to add everything under it. It refreshes quietly in the background, and a linked worktree's status is read only when you need it, so a large collection stays smooth. |
 | 🎯 **Precise commits** | Stage, unstage, discard or stash individual lines across hunks. The rest of your changes stay untouched. |
 | 🥋 **Jujutsu too** | Read and change `.jj` and colocated repositories: working-copy changes, rewrites, bookmarks and the operation log. A colocated repository switches between jj and Git. |
 | 🌳 **Visual history** | Follow the commit graph and file history. Cherry-pick, squash, fix up, drop and reorder commits in batches. |
