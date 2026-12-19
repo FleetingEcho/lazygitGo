@@ -27,7 +27,7 @@ func TestShellStartsOnThePicker(t *testing.T) {
 	}
 	wanted := []string{"Home", "New tab", "Check for updates",
 		"Minimize window", "Maximize window", "Full screen", "Close window"}
-	wanted = append(wanted, "Open a workspace", "lazygitgo <path>")
+	wanted = append(wanted, "Ready when you are.", "lazygitgo <path>")
 	for _, want := range wanted {
 		if _, found := tt.Find(want); !found {
 			t.Errorf("the window chrome lost %q: %v", want, tt.Texts())
@@ -181,7 +181,7 @@ func TestShellTabCloseControlClosesThePage(t *testing.T) {
 	if len(s.tabs) != 1 || s.tabs[0].repository() {
 		t.Fatalf("closing the last page from its pill left %v", s.tabTitles())
 	}
-	if !tt.HasText("Open a workspace") {
+	if !tt.HasText("Ready when you are.") {
 		t.Fatalf("the picker is not on screen after the close: %v", tt.Texts())
 	}
 }
@@ -595,7 +595,7 @@ func TestShellClosingTheLastPageLeavesThePicker(t *testing.T) {
 	if len(s.tabs) != 1 || s.tabs[0].repository() {
 		t.Fatalf("closing the last repository did not leave the picker: %v", s.tabTitles())
 	}
-	if !tt.HasText("Open a workspace") {
+	if !tt.HasText("Ready when you are.") {
 		t.Fatalf("the picker is not on screen after closing: %v", tt.Texts())
 	}
 }

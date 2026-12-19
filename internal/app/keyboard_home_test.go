@@ -153,7 +153,7 @@ func TestKeyboardTabStartsWhereTheUserClicked(t *testing.T) {
 			tt.Frame()
 		}
 	}
-	title, ok := tt.Find("Open a workspace")
+	title, ok := tt.Find("Ready when you are.")
 	if !ok {
 		t.Skip("the heading is not on screen")
 	}
