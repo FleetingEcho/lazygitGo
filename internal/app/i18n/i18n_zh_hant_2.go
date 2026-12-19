@@ -312,6 +312,7 @@ var zhHantPart12 = map[string]string{
 	"An outline around every icon button": "每個圖示按鈕都加上外框",
 	"Panel shadows":                       "面板陰影",
 	"Panel gap":                           "面板間距",
+	"Sort contributors":                   "排序貢獻者",
 	"Modified":                            "已修改",
 	"Modified settings":                   "已修改的設定",
 	"Show only the settings that differ from the defaults": "僅顯示與預設值不同的設定",

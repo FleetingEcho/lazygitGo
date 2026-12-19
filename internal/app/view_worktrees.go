@@ -1278,7 +1278,7 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 		} else {
 			ui.Spacer().Style(s.Grow(1))
 		}
-		control := navButtonBase().Style(s.Padding(3), s.NoShrink(true)).Label(tr("Copy worktree path")).
+		control := compactIconButton(navButton("")).Label(tr("Copy worktree path")).
 			Tooltip(worktree.Path + "\n" + tr("Copy worktree path"))
 		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
 		control.OnClick(handler(func() { a.notifyCopied(services, "worktree path", worktree.Path) }))

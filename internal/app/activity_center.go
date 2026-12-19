@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -379,12 +380,28 @@ func (s *shell) activityFooterCount() string {
 	return contributorsCountLabel(all)
 }
 
+// showActivityView switches between the feed and the contributors. The search
+// belongs to one of them: a name typed for people is no filter on the feed, so
+// changing views starts it empty.
+func (s *shell) showActivityView(view int) {
+	if s.activity.view == view {
+		return
+	}
+	s.activity.view = view
+	s.activity.query = ""
+	s.activity.selected = 0
+	s.activity.contributors.selected = 0
+	s.activity.contributors.limit = 0
+	s.activity.notice = ""
+	s.activity.reveal = true
+}
+
 func (s *shell) activityViewChips(contributorsView func() bool) {
 	ui.Row().Label(tr("Activity views")).Style(st.Align(st.Center), st.Gap(6)).Children(func() {
 		ui.DynamicOn(live(func() [2]int { return [2]int{s.activity.view, s.activity.contributors.sortBy} }), func([2]int) {
 			people := ui.Untrack(contributorsView)
-			s.activityChip(tr("Activity"), !people, func() { s.activity.view = activityViewFeed })
-			s.activityChip(tr("Contributors"), people, func() { s.activity.view = activityViewContributors })
+			s.activityChip(tr("Activity"), !people, func() { s.showActivityView(activityViewFeed) })
+			s.activityChip(tr("Contributors"), people, func() { s.showActivityView(activityViewContributors) })
 			if !people {
 				return
 			}
@@ -403,15 +420,21 @@ func (s *shell) activityViewChips(contributorsView func() bool) {
 			if currentLanguage != defaultLanguage {
 				nameLabel = tr("Contributor name")
 			}
-			for _, order := range []struct {
-				label string
-				sort  int
-			}{{tr("Most commits"), contributorSortCommits}, {tr("Most recent"), contributorSortRecent}, {nameLabel, contributorSortName}} {
-				s.activityChip(order.label, s.activity.contributors.sortBy == order.sort, func() {
-					s.activity.contributors.sortBy = order.sort
+			// One dropdown, not a chip for each order.
+			sorts := []int{contributorSortCommits, contributorSortRecent, contributorSortName}
+			names := []string{tr("Most commits"), tr("Most recent"), nameLabel}
+			choice := bindFunc(func() string {
+				if i := slices.Index(sorts, s.activity.contributors.sortBy); i >= 0 {
+					return names[i]
+				}
+				return names[0]
+			}, func(name string) {
+				if i := slices.Index(names, name); i >= 0 {
+					s.activity.contributors.sortBy = sorts[i]
 					s.activity.contributors.limit = 0
-				})
-			}
+				}
+			})
+			recordedButton(ui.Select(choice, names)).Label(tr("Sort contributors")).Style(st.Width(150))
 		})
 	})
 }

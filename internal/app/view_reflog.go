@@ -82,7 +82,8 @@ func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServ
 
 func (a *app) reflogActionIcons(entry repository.Commit) {
 	button := func(label, tooltip string, icon *ui.SVG, run func()) {
-		control := navButtonBase().Style(s.Padding(3)).Label(tr(label)).Tooltip(tr(tooltip)).
+		// The face and border of every icon button, so the theme settings reach it.
+		control := compactIconButton(navButton("")).Label(tr(label)).Tooltip(tr(tooltip)).
 			Disabled(liveBool(func() bool { return a.actionBusy || a.session == nil }))
 		control.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
 		control.OnClick(handler(run))

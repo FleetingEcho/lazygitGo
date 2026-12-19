@@ -394,8 +394,7 @@ func (a *app) commandLogOutputExpanded(entry repository.CommandEntry) bool {
 func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
 	services := currentServices()
 	hasOutput := strings.TrimSpace(entry.Output) != ""
-	button := navButtonBase().Style(s.Padding(4), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-		s.Hover(s.Background(s.Palette.SurfaceHover))).
+	button := compactIconButton(navButton("")).
 		Label(tr("Command actions")).Tooltip(tr("Copy or inspect this command"))
 	button.PopoverMenuButton(func(menu *ui.Menu) {
 		if hasOutput {
