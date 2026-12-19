@@ -143,9 +143,19 @@ func classicFrame() s.Attr {
 		edge := t.Border.Mix(t.Text, 0.2)
 		// One face for every framed button, so a bar of them is not part light
 		// and part dark depending on which helper made each.
-		return s.Of(s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(edge), s.Hover(s.BorderColor(t.Accent)),
+		return s.Of(s.Background(t.Surface), s.TextColor(readableOnFace(t.Surface)), s.BorderWidth(1), s.BorderColor(edge), s.Hover(s.BorderColor(t.Accent)),
 			s.Disabled(s.BorderWidth(1), s.BorderColor(edge)))
 	})
+}
+
+// readableOnFace is black on a light button face and white on a dark one, so a
+// label never fades into the face whatever the theme.
+func readableOnFace(face s.Color) s.Color {
+	luma := 0.2126*float64(face.R) + 0.7152*float64(face.G) + 0.0722*float64(face.B)
+	if luma >= 128 {
+		return s.Hex("#000000")
+	}
+	return s.Hex("#ffffff")
 }
 
 // iconButtonWidth and iconButtonHeight are the one size of an icon button, in

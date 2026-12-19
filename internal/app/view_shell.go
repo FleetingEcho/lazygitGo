@@ -763,7 +763,7 @@ func (a *app) headerButtons() {
 	group(2, func() {
 		shown(a.canFetchAndTag, func() {
 			// A fetch that failed, as a private repository's does when it needs
-			// a second factor, leaves the button as a warning that says why and
+			// a second factor, leaves the button in the error color, saying why, and
 			// tries again when pressed.
 			ui.DynamicOn(live(func() bool { return a.fetchFailure() != "" }), func(failed bool) {
 				if !failed {
@@ -775,7 +775,9 @@ func (a *app) headerButtons() {
 						Tooltip(live(func() string {
 							return trf("Fetch failed: %s\nClick to try again.", fetchErrorSummary(a.fetchFailure()))
 						})).
-						Style(s.Background(s.Palette.Warning.Alpha(0.22)), s.BorderColor(s.Palette.Warning))
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.Background(s.Palette.Danger.Alpha(0.35)), s.BorderColor(s.Palette.Danger))
+						}))
 				})
 			})
 		})
