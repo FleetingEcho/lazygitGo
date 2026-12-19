@@ -73,7 +73,7 @@ func TestStickySymbolHeaderTracksVisibleScopeAndPreference(t *testing.T) {
 
 func TestBuiltInEditorFeaturesAreEnabledByDefault(t *testing.T) {
 	settings := defaultSettings()
-	if settings.EditorLineNumbers != "on" || settings.EditorWhitespace != "boundary" {
+	if settings.EditorLineNumbers != "on" || settings.EditorWhitespace != "selection" {
 		t.Fatalf("unexpected default editor choices: lineNumbers=%q whitespace=%q", settings.EditorLineNumbers, settings.EditorWhitespace)
 	}
 	features := map[string]bool{

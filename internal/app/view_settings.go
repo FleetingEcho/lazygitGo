@@ -1220,6 +1220,19 @@ func (a *app) builtInEditorPreferenceSettings() {
 		})
 	}
 	choice("Line numbers", "Absolute, relative, or hidden", &a.settings.EditorLineNumbers, []string{"on", "relative", "off"})
+	settingsSwitch("Show whitespace markers", "Draw dots for indentation spaces and arrows for tabs without selecting them; the choice below says which", bindFunc(
+		func() bool {
+			return a.settings.EditorWhitespace != "selection" && a.settings.EditorWhitespace != "none"
+		},
+		func(on bool) {
+			switch {
+			case !on:
+				a.settings.EditorWhitespace = "selection"
+			case a.settings.EditorWhitespace == "selection" || a.settings.EditorWhitespace == "none":
+				a.settings.EditorWhitespace = "boundary"
+			}
+			a.settingsChanged()
+		}))
 	choice("Whitespace", "Choose which spaces and tabs are visible", &a.settings.EditorWhitespace, []string{"selection", "none", "all", "trailing", "boundary"})
 	for _, item := range []struct {
 		label string

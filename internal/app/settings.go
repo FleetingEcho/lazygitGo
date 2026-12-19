@@ -468,7 +468,7 @@ func defaultSettings() appSettings {
 		EditorPreferencesConfigured:   true,
 		EditorWordWrap:                true,
 		EditorLineNumbers:             "on",
-		EditorWhitespace:              "boundary",
+		EditorWhitespace:              "selection",
 		EditorAutoClose:               true,
 		EditorInlayHints:              true,
 		EditorSemanticHighlighting:    true,
@@ -586,7 +586,7 @@ func normalizeSettings(s appSettings) appSettings {
 		s.EditorLineNumbers = "on"
 	}
 	if s.EditorWhitespace != "selection" && s.EditorWhitespace != "none" && s.EditorWhitespace != "all" && s.EditorWhitespace != "trailing" && s.EditorWhitespace != "boundary" {
-		s.EditorWhitespace = "boundary"
+		s.EditorWhitespace = "selection"
 	}
 	s.ExternalEditors = normalizeExternalEditors(s.ExternalEditors)
 	if s.SearchExcludedDirectories == nil {

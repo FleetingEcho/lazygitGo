@@ -1126,43 +1126,60 @@ func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Eleme
 		})
 		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			if worktree.Current {
-				ui.DynamicOn(row.Selected, currentTabBadge)
+				worktreeBadge(tr("Current"), s.Palette.Accent, true, row.Selected)
 			}
 			if worktree.Locked {
 				ui.Icon(lockIcon).Style(s.FontSize(13), muted).Tooltip(tr("Locked"))
 			}
 			if worktree.Prunable {
-				rowBadge(tr("Stale"), row.Selected)
+				worktreeBadge(tr("Stale"), s.Palette.Warning, false, row.Selected)
 			}
 			if worktree.StatusDeferred {
-				rowBadge(live(a.deferredWorktreeStatusLabel), row.Selected)
+				worktreeBadge(live(a.deferredWorktreeStatusLabel), s.Palette.TextMuted, false, row.Selected)
 				return
 			}
 			if dirty := worktree.Staged + worktree.Modified + worktree.Untracked; dirty > 0 {
-				rowBadge(trf("%d changes", dirty), row.Selected)
+				worktreeBadge(trf("%d changes", dirty), s.Palette.Warning, false, row.Selected)
 			}
 			if worktree.Ahead > 0 {
-				rowBadge(trf("↑%d", worktree.Ahead), row.Selected)
+				worktreeBadge(trf("↑%d", worktree.Ahead), s.Palette.Success, false, row.Selected)
 			}
 			if worktree.Behind > 0 {
-				rowBadge(trf("↓%d", worktree.Behind), row.Selected)
+				worktreeBadge(trf("↓%d", worktree.Behind), s.Palette.Accent, false, row.Selected)
 			}
 		})
 	})
 	return element
 }
 
-// currentTabBadge marks the worktree this tab has open, in the accent so it
-// stands out from the state badges beside it.
-func currentTabBadge(onSelected bool) {
-	fill, text := s.Palette.Accent, s.Palette.AccentText
-	if onSelected {
-		fill, text = s.Palette.AccentText, s.Palette.Accent
-	}
-	ui.Row().Style(themed(func(t *ui.Theme) s.Attr { return s.Padding(0, t.Space(1.5)) }), cornerRadius(999), s.NoShrink(true),
-		s.Background(fill)).Children(func() {
-		ui.Text(tr("Current")).Style(smallText(2), s.FontWeight(s.Bold), s.TextColor(text), s.SingleLine(true))
+// worktreeBadgeHeight is the one height of every badge on a worktree's row.
+const worktreeBadgeHeight float32 = 18
+
+// worktreeBadge is a state badge of a worktree's row. They all share one height
+// and shape and differ in tone: a tinted fill and the tone's own text, which on
+// the chosen row, filled with the accent, become a soft white with the row's own text.
+func worktreeBadge[V ui.StringValue](text V, tone s.Color, bold bool, selected func() bool) ui.Element {
+	badge := ui.Row().Style(s.Height(worktreeBadgeHeight), s.Padding(0, 8), s.Align(s.Center), s.Justify(s.Center),
+		s.NoShrink(true), cornerRadius(999))
+	badge.Style(themed(func(t *ui.Theme) s.Attr {
+		if selected != nil && selected() {
+			return s.Of(s.Background(s.RGBA(255, 255, 255, 0.38)), s.BorderWidth(1), s.BorderColor(t.AccentText.Alpha(0.22)))
+		}
+		c := t.Resolve(tone)
+		return s.Of(s.Background(c.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.35)))
+	}))
+	badge.Children(func() {
+		label := ui.Text(text).Style(smallText(2), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
+			if selected != nil && selected() {
+				return s.TextColor(t.AccentText)
+			}
+			return s.TextColor(t.Resolve(tone))
+		}))
+		if bold {
+			label.Style(s.FontWeight(s.Bold))
+		}
 	})
+	return badge
 }
 
 // worktreeDetail is the right-hand card: what the worktree is, the actions on
@@ -1184,19 +1201,19 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 		// The state sits at the right of the title, not on a row of its own.
 		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			if worktree.Current {
-				currentTabBadge(false)
+				worktreeBadge(tr("Current"), s.Palette.Accent, true, nil)
 			}
 			if worktree.Main {
-				pillBadge(tr("Main worktree"))
+				worktreeBadge(tr("Main worktree"), s.Palette.TextMuted, false, nil)
 			}
 			if worktree.Locked {
-				pillBadge(tr("Locked"))
+				worktreeBadge(tr("Locked"), s.Palette.Warning, false, nil)
 			}
 			if worktree.Prunable {
-				pillBadge(tr("Stale"))
+				worktreeBadge(tr("Stale"), s.Palette.Warning, false, nil)
 			}
 			if worktree.Missing {
-				pillBadge(tr("Missing"))
+				worktreeBadge(tr("Missing"), s.Palette.Danger, false, nil)
 			}
 		})
 	})
