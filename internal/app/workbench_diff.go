@@ -45,9 +45,14 @@ func (a *app) openWorkbenchCommit(w *workbenchState, commit repository.Commit) {
 		// the page is narrow. Only this page's own choice is set, not the saved one.
 		w.layoutDefaulted, a.commitDetailsLayout = true, commitDetailsTopBottom
 	}
-	if w.cv == nil && w.mem.listPercent > wbListWithDiff {
-		// A diff needs room: the list gives way while it is open.
-		w.listBeforeDiff, w.mem.listPercent = w.mem.listPercent, wbListWithDiff
+	if w.cv == nil {
+		// A diff needs room: the list gives way while it is open, and the diff
+		// grows from nothing, both over a moment.
+		listTo := w.mem.listPercent
+		if listTo > wbListWithDiff {
+			w.listBeforeDiff, listTo = w.mem.listPercent, wbListWithDiff
+		}
+		w.easeSplit(w.mem.listPercent, listTo, 100, w.mem.diffPercent)
 	}
 	// Moving to another commit keeps the panes as the user left them.
 	listCollapsed, detailsCollapsed := w.mem.listCollapsed, w.mem.detailsCollapsed
@@ -74,7 +79,8 @@ func (a *app) closeWorkbenchCommit(w *workbenchState) {
 func (a *app) closeWorkbenchDiff(w *workbenchState) {
 	a.closeWorkbenchCommit(w)
 	if w.listBeforeDiff > 0 {
-		w.mem.listPercent, w.listBeforeDiff = w.listBeforeDiff, 0
+		w.easeSplit(w.mem.listPercent, w.listBeforeDiff, w.mem.diffPercent, w.mem.diffPercent)
+		w.listBeforeDiff = 0
 	}
 }
 

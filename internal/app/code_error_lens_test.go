@@ -79,9 +79,9 @@ func TestCodeProblemCountsCountErrorsAndWarningsOfAnOpenFile(t *testing.T) {
 	}
 }
 
-func TestProblemsInTheStatusBarAreOffByDefaultAndCounted(t *testing.T) {
-	if defaultSettings().EditorErrorLensStatusBar {
-		t.Fatal("the status bar's problem counts should be off unless chosen")
+func TestProblemsInTheStatusBarAreOnByDefaultAndCounted(t *testing.T) {
+	if !defaultSettings().EditorErrorLensStatusBar {
+		t.Fatal("the status bar's problem counts should be on unless turned off")
 	}
 	files := []codeProblemFile{{path: "a.go", problems: []codeProblem{
 		{severity: editor.SeverityError}, {severity: editor.SeverityWarning}, {severity: editor.SeverityInfo}, {severity: editor.SeverityHint},

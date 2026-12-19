@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workbench"
@@ -598,5 +599,100 @@ func TestWorkbenchRepositoryFieldTakesAPathOrAUniqueMatch(t *testing.T) {
 	}
 	if got := w.resolveRepoText(""); got != "" {
 		t.Fatal("an empty field must mean every repository")
+	}
+}
+
+func TestWorkbenchListKeepsItsNamesWhileADiffIsOpen(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	if err := os.WriteFile(filepath.Join(repo, "shown.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	workbenchGit(t, repo, "add", "shown.txt")
+	workbenchGit(t, repo, "commit", "-q", "-m", "add a file")
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	w := showTestWorkbench(t, s, tt, updated, repo)
+	a := s.activeApp()
+	w.choose(0)
+	waitWorkbench(t, updated, tt, func() bool { return w.logs[w.mem.selected] != nil && len(w.logs[w.mem.selected].commits) > 0 })
+	a.openWorkbenchCommit(w, w.logs[w.mem.selected].commits[0])
+	// A wide window, and the divider dragged a little right of where the diff
+	// puts it: the share of the window is no longer what the list really has.
+	tt.Resize(1100, 800)
+	w.mem.listPercent = 30
+	tt.Frame()
+	tt.Frame()
+	// The list is narrow with the diff beside it: the columns that do not fit
+	// give way, so a name is never squeezed out of its row.
+	width := w.listSize.Get().Width
+	if width <= 0 {
+		t.Fatal("the list's own width was not measured")
+	}
+	taken := float32(wbNameReserve + wbChildIndent)
+	shown := 0
+	for _, id := range wbColumnPriority {
+		if w.colShown(id, 1100) {
+			taken += wbColumnOf(id).width + wbColumnGap
+			shown++
+		}
+	}
+	// Status and the last commit stay whatever the room; no other column may.
+	if taken > width && shown > 2 {
+		t.Fatalf("%d columns take %.0f px of a list %.0f px wide, leaving the names no room", shown, taken, width)
+	}
+}
+
+func TestWorkbenchDiffEasesIntoPlace(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	if err := os.WriteFile(filepath.Join(repo, "shown.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	workbenchGit(t, repo, "add", "shown.txt")
+	workbenchGit(t, repo, "commit", "-q", "-m", "add a file")
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	w := showTestWorkbench(t, s, tt, updated, repo)
+	a := s.activeApp()
+	w.choose(0)
+	waitWorkbench(t, updated, tt, func() bool { return w.logs[w.mem.selected] != nil && len(w.logs[w.mem.selected].commits) > 0 })
+	tt.Frame()
+	paneCollapseDuration = 200 * time.Millisecond
+	t.Cleanup(func() { paneCollapseDuration = 0 })
+	listBefore, diffTarget := w.mem.listPercent, w.mem.diffPercent
+	if listBefore <= wbListWithDiff {
+		t.Fatalf("the list is already narrow: %v", listBefore)
+	}
+	a.openWorkbenchCommit(w, w.logs[w.mem.selected].commits[0])
+	// The first moment still has the list as it was and the diff at nothing.
+	if w.mem.listPercent != listBefore || w.mem.diffPercent != 100 {
+		t.Fatalf("the open jumped: list %v diff %v", w.mem.listPercent, w.mem.diffPercent)
+	}
+	tt.Advance(100 * time.Millisecond)
+	tt.Frame()
+	if w.mem.listPercent >= listBefore || w.mem.listPercent <= wbListWithDiff || w.mem.diffPercent >= 100 || w.mem.diffPercent <= diffTarget {
+		t.Fatalf("half way: list %v diff %v", w.mem.listPercent, w.mem.diffPercent)
+	}
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if w.mem.listPercent != wbListWithDiff || w.mem.diffPercent != diffTarget {
+		t.Fatalf("settled: list %v diff %v, want %v and %v", w.mem.listPercent, w.mem.diffPercent, wbListWithDiff, diffTarget)
+	}
+}
+
+func TestWorkbenchHistoryStartsAtTheTopForEachRow(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	w := showTestWorkbench(t, s, tt, updated, repo)
+	a := s.activeApp()
+	w.choose(0)
+	a.wantDetail(w, time.Now().Unix())
+	// A commit is chosen in this row's history, then another row is chosen.
+	w.logSel = 3
+	a.wantDetail(w, time.Now().Unix())
+	if w.logSel != 3 {
+		t.Fatalf("the same row lost its commit: %d", w.logSel)
+	}
+	w.mem.selected = workbenchKey{repo: w.mem.selected.repo, kind: wbBranch, name: "other"}
+	a.wantDetail(w, time.Now().Unix())
+	if w.logSel != -1 {
+		t.Fatalf("another row kept the old commit chosen: %d", w.logSel)
 	}
 }
