@@ -92,7 +92,7 @@ var cacheEntries = []cacheEntry{
 	{id: "settings", label: "Settings and history", location: locationData, clear: clearNever,
 		description: "Settings, the recent repositories, the Command Palette history, window state and the updater's notes."},
 	{id: "journals", label: "Git safety journals", location: locationRepositories, folder: journalRelativePath, clear: clearJournals,
-		description: "The safety copies taken before an operation that can lose work, kept inside each repository's .git folder so that Undo can restore them. Not part of Clear cache: deleting them removes the Undo of those operations."},
+		description: "The safety copies taken before an operation that can lose work, kept inside each repository's .git folder so that Undo can restore them. The list in Recovery & checkpoints shows them only while the safety journal is on, so space can be used while the list looks empty: entries written earlier stay on disk when the journal is turned off, and nothing deletes them until you do here. Not part of Clear cache: deleting them removes the Undo of those operations."},
 	{id: "logs", label: "Logs", location: locationLogs, clear: clearNever,
 		description: "The crash log, written only when the application fails."},
 }
@@ -367,6 +367,12 @@ func (a *app) clearSafetyJournals() {
 			if kept > 0 {
 				detail = trf("Freed %s. %d entries of running operations were kept.", formatRemoteTransferBytes(freed), kept)
 			}
+			// What the Recovery & checkpoints list shows is what was deleted:
+			// take it off the screen now, and read the repository again.
+			if kept == 0 {
+				a.snapshot.Operations = nil
+			}
+			a.requestQuietRefresh()
 			a.notify("success", "Git safety journals cleared", detail)
 		})
 	})

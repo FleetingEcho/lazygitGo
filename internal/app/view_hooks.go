@@ -11,6 +11,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/hooks"
 )
@@ -18,7 +19,9 @@ import (
 // hookFormState is the Hooks page's add and edit form, and the other panels
 // it opens above the list.
 type hookFormState struct {
-	open, gallery, importing, confirmReset, test bool
+	open, gallery, importing, confirmReset, test, prompt bool
+	// promptFold shows the AI prompt under the JSON field and the import box.
+	promptFold bool
 	// galleryEvent is the stage the gallery lists presets for.
 	galleryEvent hooks.Event
 	// edit is the index of the hook being edited, -1 for a new one.
@@ -423,6 +426,69 @@ func (a *app) copyHookPrompt() {
 	a.notify("success", "Prompt copied", tr("Give it to an AI with what you want the hooks to do, then import what it writes."))
 }
 
+// openHookPrompt shows the prompt for an AI in a dialog.
+func (a *app) openHookPrompt() {
+	a.closeHookForm()
+	a.settingsUI.hookForm.prompt = true
+}
+
+// promptView is the prompt as read-only text: it can be selected and copied,
+// not changed.
+func promptView(text, label string, box ...s.Attr) ui.Element {
+	buffer := editor.NewBuffer(text)
+	buffer.SetLanguage(editor.LanguageFor("prompt.md"))
+	state := &editor.State{Buffer: buffer, SoftWrap: true, LineNumbers: editor.LineNumbersOn, ReadOnly: true, Label: label}
+	style := append([]s.Attr{s.Width(s.Fill), s.MinWidth(0), s.Background(s.Palette.Surface.Alpha(0.55)),
+		s.Radius(8), s.Padding(4)}, box...)
+	return ui.Column().Label(label).Style(style...).Children(func() {
+		editor.View(state).Label(label).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
+	})
+}
+
+// hookPromptFold is a bar that unfolds the prompt for an AI in place, with the
+// way to copy it and to open it larger.
+func (a *app) hookPromptFold() {
+	open := bindFunc(func() bool { trackUI(); return a.settingsUI.hookForm.promptFold }, func(v bool) { a.settingsUI.hookForm.promptFold = v })
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(2, 4), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+			toggle := navButtonBase().Label(tr("AI prompt")).Role(ui.RoleButton).Expanded(open).
+				Style(s.Grow(1), s.Align(s.Center), s.Gap(8), s.Padding(4, 6), s.Justify(s.Start)).
+				OnClick(handler(func() { open.Set(!open.Peek()) }))
+			toggle.Children(func() {
+				ui.Icon(live(func() *ui.SVG {
+					if open.Get() {
+						return chevronDownIcon
+					}
+					return chevronRightIcon
+				})).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+				ui.Icon(sparkIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
+				ui.Text(tr("AI prompt")).Style(s.FontWeight(s.Bold))
+				ui.Text(tr("Teaches an AI to write hooks for this app")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true))
+			})
+			iconButton("Copy AI prompt", "Copy a prompt that teaches an AI to write hooks for this app", copyIcon, nil, a.copyHookPrompt)
+			iconButton("Open AI prompt", "Show the prompt larger", expandIcon, nil, a.openHookPrompt)
+		})
+		ui.Show(live(open.Get), func() {
+			promptView(hooks.Prompt(), tr("AI prompt"), s.Height(220))
+		})
+	})
+}
+
+// hookPromptDialog shows the whole prompt, to read and to copy.
+func (a *app) hookPromptDialog() {
+	a.hookPanelSized(s.Of(s.Width(760), s.Height(640)), func() {
+		ui.Text(tr("AI prompt")).Style(s.FontWeight(s.Bold), s.Padding(0, 34, 0, 0))
+		ui.Text(tr("Give it to an AI with what you want the hooks to do, then import what it writes. It cannot be edited here.")).
+			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		promptView(hooks.Prompt(), tr("AI prompt"), s.Grow(1))
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Close")).OnClick(handler(a.closeHookForm))
+			navPrimaryButton(tr("Copy AI prompt")).OnClick(handler(a.copyHookPrompt))
+		})
+	})
+}
+
 func (a *app) hooksSettings() {
 	muted := s.TextColor(s.Palette.TextMuted)
 	settingsSection(func() {
@@ -437,7 +503,7 @@ func (a *app) hooksSettings() {
 				a.settingsUI.hookForm.importing = true
 			})
 		}, func() {
-			iconButton("Copy AI prompt", "Copy a prompt that teaches an AI to write hooks for this app", sparkIcon, nil, a.copyHookPrompt)
+			iconButton("AI prompt", "Show the prompt that teaches an AI to write hooks for this app", sparkIcon, nil, a.openHookPrompt)
 		}, func() {
 			iconButton("Copy hooks", "Copy every hook to the clipboard as JSON", copyIcon, nil, a.copyHooks)
 		}, func() {
@@ -477,7 +543,7 @@ func (a *app) hooksSettings() {
 func (a *app) hookDialogOpen() bool {
 	trackUI()
 	f := a.settingsUI.hookForm
-	return f.gallery || f.importing || f.open || f.confirmReset || f.test
+	return f.gallery || f.importing || f.open || f.confirmReset || f.test || f.prompt
 }
 
 // hookDialog shows the dialog the Hooks page asked for, over Settings.
@@ -487,6 +553,8 @@ func (a *app) hookDialog() {
 		trackUI()
 		f := a.settingsUI.hookForm
 		switch {
+		case f.prompt:
+			return 5
 		case f.test:
 			return 4
 		case f.open:
@@ -508,6 +576,8 @@ func (a *app) hookDialog() {
 			a.hookForm()
 		case 4:
 			a.hookTestDialog()
+		case 5:
+			a.hookPromptDialog()
 		default:
 			a.hookReset()
 		}
@@ -608,7 +678,7 @@ func (a *app) hookImport() {
 		ui.Text(tr("Import hooks")).Style(s.FontWeight(s.Bold), s.Padding(0, 34, 0, 0))
 		ui.Text(tr("Paste hooks as JSON: copied from another computer, or written by an AI from the prompt. They are checked first, then added to your list.")).
 			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-		iconTextButton("Copy AI prompt", "Copy a prompt that teaches an AI to write hooks for this app", sparkIcon, false, a.copyHookPrompt)
+		a.hookPromptFold()
 		a.jsonEditor(&form.importText, tr("Hooks JSON"), nil, s.Height(240))
 		ui.Show(live(func() bool { return a.settingsUI.hookForm.err != "" }), func() {
 			ui.Text(live(func() string { return a.settingsUI.hookForm.err })).Style(s.TextColor(s.Palette.Danger))
@@ -731,13 +801,13 @@ func (a *app) hookJSONFields() {
 	form := &a.settingsUI.hookForm
 	ui.Text(tr("Everything the hook does is here. Edit it, or have an AI write it from the prompt. It is applied when you save, and only if it is valid; back on Form, nothing has changed.")).
 		Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-	iconTextButton("Copy AI prompt", "Copy a prompt that teaches an AI to write hooks for this app", sparkIcon, false, a.copyHookPrompt)
+	a.hookPromptFold()
 	a.jsonEditor(&form.jsonText, tr("Hook JSON"), nil, s.Height(380))
 }
 
 func (a *app) hookFormFields() {
 	form := &a.settingsUI.hookForm
-	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		field := func(row, hint, placeholder string, value *string) {
 			settingRowInfo(row, tr(hint), func() {
 				input := ui.TextInput(bind(value)).Placeholder(placeholder)
@@ -802,7 +872,7 @@ func (a *app) hookRuleCard(i int) {
 		return
 	}
 	d := form.rules[i]
-	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(12), settingsCard(0.4, 4)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(10), settingsCard(0.4, 4)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(trf("Rule %d", i+1)).Style(s.FontWeight(s.Bold), s.Grow(1))
 			flatIconButton("Remove rule", "Remove this rule", trashIcon, 14, 5, nil, func() {
