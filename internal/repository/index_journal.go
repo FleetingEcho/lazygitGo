@@ -43,9 +43,7 @@ func (s *gitSession) mutateIndex(ctx context.Context, kind, summary string, muta
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	endWait := TraceStep("wait for worktree lock: " + summary)
 	unlock := s.lockWorktreeMutation()
-	endWait()
 	defer unlock()
 	return s.mutateIndexLocked(ctx, kind, summary, mutate)
 }
@@ -56,7 +54,6 @@ func (s *gitSession) mutateIndexLocked(ctx context.Context, kind, summary string
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	defer TraceStep("mutateIndex " + summary)()
 	// Staging, unstaging and partial staging are recorded unless the journal is
 	// off: the index holds work that is not in any commit.
 	if !safetyRecords() {
@@ -97,9 +94,7 @@ func (s *gitSession) mutateIndexLocked(ctx context.Context, kind, summary string
 		return mutate()
 	}
 
-	endMutate := TraceStep("mutateIndex: the action itself")
 	actionErr := mutate()
-	endMutate()
 
 	after, afterErr := s.indexTree()
 	intentAfter, intentErr := s.intentToAddPaths()

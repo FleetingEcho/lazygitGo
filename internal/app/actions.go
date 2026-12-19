@@ -395,9 +395,7 @@ func (a *app) loadActionFileStats(ctx context.Context, session repository.Openin
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		endStats := repository.TraceStep(fmt.Sprintf("app: line counts for %d of %d files", len(need), len(files)))
 		filled, err := session.OpeningFileStats(repository.WithStatPaths(ctx, need), files)
-		endStats()
 		stopped := ctx.Err() != nil
 		a.updateChanged(func() bool {
 			current := a.snapshot.Files
@@ -435,9 +433,7 @@ func (a *app) loadOpeningFileStats(ctx context.Context, session repository.Openi
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		endStats := repository.TraceStep(fmt.Sprintf("app: line counts for all %d files", len(files)))
 		filled, err := session.OpeningFileStats(ctx, files)
-		endStats()
 		// Asked here: the update may run after this goroutine has ended, which
 		// cancels the context.
 		stopped := ctx.Err() != nil
@@ -1147,7 +1143,6 @@ func (a *app) beginRepositoryActionMessage(
 	a.actionError = ""
 	a.actionFailure = nil
 	ctx := a.repositoryWork.Context()
-	endTrace := a.traceAction(message, len(a.snapshot.Files))
 	// Counting the changed lines reads every changed file. With many of them
 	// the list is shown as soon as the status is read, and counted after.
 	opening, deferStats := session.(repository.OpeningFileStatsSession)
@@ -1160,16 +1155,13 @@ func (a *app) beginRepositoryActionMessage(
 		if classifier != nil {
 			classifier.ForgetPermission()
 		}
-		endAction := repository.TraceStep("app: the action's session call")
 		err := action(ctx, session)
-		endAction()
 		if classifier != nil {
 			// A git command refused for ownership becomes an error the window
 			// can offer to repeat with sudo, whichever action ran it.
 			err = classifier.ClassifyPermission(err)
 		}
 		actionEnd := commandLog.Marker()
-		endRead := repository.TraceStep("app: read the snapshot after the action")
 		snapshotFailed := false
 		var snapshot repository.Snapshot
 		read := false
@@ -1200,13 +1192,7 @@ func (a *app) beginRepositoryActionMessage(
 			snapshot = left
 			read = true
 		}
-		endRead()
-		queued := time.Now()
 		a.update(func() {
-			repository.Trace("app: the UI thread took %s to start applying the result", time.Since(queued).Round(time.Millisecond))
-			endApply := repository.TraceStep("app: apply the result on the UI thread")
-			defer endApply()
-			defer endTrace()
 			if repositoryGeneration != a.generation {
 				return
 			}
