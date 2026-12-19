@@ -87,7 +87,7 @@ var themeProfiles = map[string]themeProfile{
 	"Cyberpunk Dark": {
 		dark:       true,
 		background: "#0a0e17", surface: "#121926", hover: "#1c2638", pressed: "#25324a", border: "#3a4a66",
-		text: "#e3eaff", muted: "#9aa6c4", accent: "#78b7c6", danger: "#ff488d", warning: "#ffdb47", success: "#37f6ae",
+		text: "#e3eaff", muted: "#9aa6c4", accent: "#b79cf2", danger: "#ff488d", warning: "#ffdb47", success: "#37f6ae",
 		keyword: "#ff59bc", typ: "#ffdf51", function: "#34ecff", number: "#c693ff", str: "#54efb3", property: "#69bfff", comment: "#7d8aa8",
 	},
 }
