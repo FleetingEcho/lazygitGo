@@ -37,13 +37,13 @@ func (a *app) commitRefBadgesFollowing(commit repository.Commit, selected func()
 		if ref.Head && ref.Kind == repository.CommitRefBranch {
 			label = "HEAD · " + ref.Name
 		}
-		// On the chosen row's accent fill, the label's own color would melt
-		// into it: the text color the row itself uses reads on any accent.
+		// On the chosen row's accent fill a see-through tint melts into it, so
+		// the badge keeps its own color on an opaque face of the page surface.
 		look := themed(func(t *ui.Theme) s.Attr {
 			c := t.Resolve(color)
 			fill, border, text := c.Alpha(0.2), c.Alpha(0.55), c
 			if selected != nil && selected() {
-				fill, border, text = t.AccentText.Alpha(0.16), t.AccentText.Alpha(0.75), t.AccentText
+				fill, border = t.Surface.Mix(c, 0.22), c.Alpha(0.9)
 			}
 			return s.Of(s.Background(fill), s.BorderWidth(1), s.BorderColor(border), s.TextColor(text))
 		})
