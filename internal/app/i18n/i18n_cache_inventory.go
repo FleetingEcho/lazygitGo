@@ -3,6 +3,7 @@ package i18n
 // The Settings cache page, which lists every store the application keeps.
 var cacheInventoryTranslations = map[string]map[string]string{
 	"zh-Hans": {
+		"Caches, view state, safety journals and logs": "缓存、视图状态、安全日志和日志",
 		"Clear everything": "全部清除",
 		"Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept.": "删除缓存，以及仓库视图状态、Git 安全日志和日志。未保存的编辑器恢复文件、已安装的工具、设置和历史会保留。",
 		"Delete all caches, view state, safety journals and logs?": "删除所有缓存、视图状态、安全日志和日志？",
@@ -58,6 +59,7 @@ var cacheInventoryTranslations = map[string]map[string]string{
 		"Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.": "删除所有项目的搜索索引、头像、作者列表和概览统计，需要时会重新生成。你的工作成果、设置和安全副本都会保留。",
 	},
 	"zh-Hant": {
+		"Caches, view state, safety journals and logs": "快取、檢視狀態、安全日誌和記錄",
 		"Clear everything": "全部清除",
 		"Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept.": "刪除快取，以及倉庫檢視狀態、Git 安全日誌和記錄。未儲存的編輯器復原檔、已安裝的工具、設定和歷史會保留。",
 		"Delete all caches, view state, safety journals and logs?": "刪除所有快取、檢視狀態、安全日誌和記錄？",
@@ -113,6 +115,7 @@ var cacheInventoryTranslations = map[string]map[string]string{
 		"Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.": "刪除所有專案的搜尋索引、頭像、作者清單和概覽統計，需要時會重新產生。你的工作成果、設定和安全副本都會保留。",
 	},
 	"ja": {
+		"Caches, view state, safety journals and logs": "キャッシュ、表示状態、安全ジャーナル、ログ",
 		"Clear everything": "すべて消去",
 		"Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept.": "キャッシュに加えて、リポジトリの表示状態、Git 安全ジャーナル、ログも削除します。未保存のエディタ復元データ、インストール済みツール、設定、履歴は残ります。",
 		"Delete all caches, view state, safety journals and logs?": "すべてのキャッシュ、表示状態、安全ジャーナル、ログを削除しますか？",
@@ -168,6 +171,7 @@ var cacheInventoryTranslations = map[string]map[string]string{
 		"Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.": "すべてのプロジェクトの検索インデックス、アバター、作者リスト、概要の統計を削除します。必要な時に再作成されます。作業内容、設定、安全コピーは保持されます。",
 	},
 	"ko": {
+		"Caches, view state, safety journals and logs": "캐시, 보기 상태, 안전 저널, 로그",
 		"Clear everything": "모두 지우기",
 		"Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept.": "캐시와 함께 저장소 보기 상태, Git 안전 저널, 로그도 삭제합니다. 저장되지 않은 편집기 복구 파일, 설치된 도구, 설정, 기록은 유지됩니다.",
 		"Delete all caches, view state, safety journals and logs?": "모든 캐시, 보기 상태, 안전 저널, 로그를 삭제할까요?",
@@ -223,6 +227,7 @@ var cacheInventoryTranslations = map[string]map[string]string{
 		"Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.": "모든 프로젝트의 검색 인덱스, 아바타, 작성자 목록, 개요 통계를 삭제합니다. 필요할 때 다시 만들어집니다. 작업 내용, 설정, 안전 사본은 유지됩니다.",
 	},
 	"es": {
+		"Caches, view state, safety journals and logs": "Cachés, estado de vista, diarios de seguridad y registros",
 		"Clear everything": "Borrar todo",
 		"Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept.": "Borra las cachés y también el estado de vista de los repositorios, los diarios de seguridad de Git y los registros. Se conservan la recuperación del editor, las herramientas instaladas, los ajustes y el historial.",
 		"Delete all caches, view state, safety journals and logs?": "¿Borrar todas las cachés, el estado de vista, los diarios de seguridad y los registros?",
@@ -278,6 +283,7 @@ var cacheInventoryTranslations = map[string]map[string]string{
 		"Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.": "Elimina todos los índices de búsqueda, avatares, listas de autores y estadísticas del resumen de todos los proyectos. Se recrean cuando haga falta. Tu trabajo, ajustes y copias de seguridad se conservan.",
 	},
 	"fr": {
+		"Caches, view state, safety journals and logs": "Caches, état d'affichage, journaux de sécurité et journaux",
 		"Clear everything": "Tout vider",
 		"Delete the caches and also the repository view state, the Git safety journals and the logs. Unsaved editor recovery, installed tools, settings and history are kept.": "Supprime les caches ainsi que l'état d'affichage des dépôts, les journaux de sécurité Git et les journaux. La récupération de l'éditeur, les outils installés, les réglages et l'historique sont conservés.",
 		"Delete all caches, view state, safety journals and logs?": "Supprimer tous les caches, l'état d'affichage, les journaux de sécurité et les journaux ?",
