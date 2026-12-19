@@ -25,14 +25,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo/features.gif" alt="lazygitGo: the editor, the commit graph, Compare refs and a light theme, recorded on the Linux kernel repository">
+  <img src="docs/demo/demo.gif" alt="lazygitGo in use">
 </p>
-
-<p align="center">
-  <img src="docs/demo/large-repo.gif" alt="Opening the Linux kernel repository and scrolling the Graph from 50 commits to thousands">
-</p>
-
-<p align="center"><sub>Both recorded on the Linux kernel repository. The Graph loads more commits as you scroll, from 50 to thousands.</sub></p>
 
 ## Why lazygitGo?
 
