@@ -21,9 +21,9 @@ type settingsUIState struct {
 	autoFetchChoice           int
 	indexLimitChoice          string
 	searchQuery               string
-	// changedOnly lists only the settings that differ from the defaults.
-	changedOnly bool
-	searchInput ui.Element
+	// modifiedOpen shows the card of settings that differ from the defaults.
+	modifiedOpen bool
+	searchInput  ui.Element
 
 	customEditorFormOpen    bool
 	customEditorFormName    string
@@ -81,7 +81,7 @@ func (s *settingsUIState) close() {
 	s.revealShortcuts = false
 	seekSetting("")
 	s.searchQuery = ""
-	s.changedOnly = false
+	s.modifiedOpen = false
 	s.closeCustomEditorForm()
 }
 

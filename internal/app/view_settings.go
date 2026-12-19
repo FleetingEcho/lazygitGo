@@ -191,6 +191,8 @@ func (a *app) settingsModal() {
 	// The Hooks page's dialogs float over Settings, which stays beneath them.
 	modalOverlay(func() bool { return a.settingsUI.open && a.hookDialogOpen() }, a.hookDialog)
 	a.cacheRepositoriesModal()
+	a.settingsModifiedModal()
+	a.customCommandModal()
 }
 
 func (a *app) settingsDialog() {
@@ -213,7 +215,8 @@ func (a *app) settingsDialog() {
 	// dismissal of the parent dialog as well.
 	covered := func() bool {
 		trackUI()
-		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open
+		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open ||
+			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.ssh.profileFormOpen
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
@@ -357,7 +360,7 @@ func settingsGroup(icon *ui.SVG, title, hint string, actions ...func()) {
 // became hard to scan and the footer disappeared below a long form.
 func (a *app) settingsBody() {
 	ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(12)).Children(func() {
-		ui.DynamicOn(live(func() bool { return strings.TrimSpace(a.settingsUI.searchQuery) != "" || a.settingsUI.changedOnly }), func(searching bool) {
+		ui.DynamicOn(live(func() bool { return strings.TrimSpace(a.settingsUI.searchQuery) != "" }), func(searching bool) {
 			if searching {
 				a.settingsSearchResults()
 				return

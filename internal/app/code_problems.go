@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -30,6 +31,58 @@ type codeProblemFile struct {
 // codeProblemFiles lists the problems of every open file the language servers
 // have reported on, files in path order.
 func (a *app) codeProblemFiles() []codeProblemFile {
+	return a.codeProblemsNow().files
+}
+
+// codeProblemCache is the problems of the open files read once, with the
+// counts and what the list shows of them, for as long as nothing they depend on
+// changes: reading a hundred thousand diagnostics for each of the status bar's
+// counts and the list would be most of a frame.
+type codeProblemCache struct {
+	key    codeProblemKey
+	files  []codeProblemFile
+	errors int
+	warns  int
+	other  int
+	// shown is files with the list's filters applied, made for shownKey.
+	shown      []codeProblemFile
+	shownKey   codeProblemShownKey
+	shownValid bool
+	valid      bool
+}
+
+type codeProblemKey struct {
+	rev       uint64
+	documents int
+	versions  uint64
+}
+
+type codeProblemShownKey struct {
+	query string
+	level int
+	only  string
+}
+
+// codeProblemsNow is the cached read of every open file's problems. Edits move
+// the lines problems are on, so the buffers' versions are part of its key.
+func (a *app) codeProblemsNow() *codeProblemCache {
+	key := codeProblemKey{rev: a.code.problemsRev, documents: len(a.code.documents)}
+	for _, document := range a.code.documents {
+		if document != nil && document.state != nil && document.state.Buffer != nil {
+			key.versions += uint64(document.state.Buffer.Version())
+		}
+	}
+	cache := &a.code.problemsCache
+	if cache.valid && cache.key == key {
+		return cache
+	}
+	files := a.readCodeProblemFiles()
+	errors, warnings, other := codeProblemTotals(files)
+	*cache = codeProblemCache{key: key, files: files, errors: errors, warns: warnings, other: other, valid: true}
+	return cache
+}
+
+func (a *app) readCodeProblemFiles() []codeProblemFile {
 	var files []codeProblemFile
 	for path, document := range a.code.documents {
 		if document == nil || document.state == nil || document.state.Buffer == nil || len(document.languageDiagnostics) == 0 {
@@ -110,8 +163,67 @@ func (a *app) shownCodeProblems() []codeProblemFile {
 	if a.code.problemsCurrentOnly {
 		only = a.code.active
 	}
-	return filterCodeProblems(a.codeProblemFiles(), a.code.problemsQuery, problemLevelHidden(a.code.problemsLevel), only)
+	cache := a.codeProblemsNow()
+	key := codeProblemShownKey{query: a.code.problemsApplied, level: a.code.problemsLevel, only: only}
+	if !cache.shownValid || cache.shownKey != key {
+		cache.shown = filterCodeProblems(cache.files, key.query, problemLevelHidden(key.level), only)
+		cache.shownKey, cache.shownValid = key, true
+	}
+	return cache.shown
 }
+
+// problemsPageSize is how many more problems each "Show more" draws.
+const problemsPageSize = 300
+
+func (a *app) problemsDrawLimit() int {
+	return max(a.code.problemsLimit, problemsPageSize)
+}
+
+// limitCodeProblems keeps the first limit problems of files, cutting the file
+// the limit falls in. total is how many there were.
+func limitCodeProblems(files []codeProblemFile, limit int) (out []codeProblemFile, total int) {
+	for _, file := range files {
+		total += len(file.problems)
+	}
+	if total <= limit {
+		return files, total
+	}
+	left := limit
+	for _, file := range files {
+		if left <= 0 {
+			break
+		}
+		if len(file.problems) > left {
+			file = codeProblemFile{path: file.path, problems: file.problems[:left]}
+		}
+		out = append(out, file)
+		left -= len(file.problems)
+	}
+	return out, total
+}
+
+// setProblemsQuery follows the filter field at once and the list a moment
+// later, once typing has stopped.
+func (a *app) setProblemsQuery(query string) {
+	a.code.problemsQuery = query
+	a.code.problemsSeq++
+	sequence := a.code.problemsSeq
+	if query == "" {
+		a.code.problemsApplied, a.code.problemsLimit = "", 0
+		return
+	}
+	scheduleCodeSearch(problemsFilterDelay, func() {
+		a.updateChanged(func() bool {
+			if sequence != a.code.problemsSeq {
+				return false
+			}
+			a.code.problemsApplied, a.code.problemsLimit = a.code.problemsQuery, 0
+			return a.code.problemsOpen
+		})
+	})
+}
+
+const problemsFilterDelay = 180 * time.Millisecond
 
 // codeProblemTotals counts the problems of the open files by kind: errors,
 // warnings, and everything else (information and hints).
@@ -153,7 +265,10 @@ func (a *app) codeProblemsShown() bool {
 // as VS Code has it: error, warning and information counts. Pressed, it lists
 // them all, and a row opens its place.
 func (a *app) codeProblemsButton() {
-	totals := func() (int, int, int) { return codeProblemTotals(a.codeProblemFiles()) }
+	totals := func() (int, int, int) {
+		cache := a.codeProblemsNow()
+		return cache.errors, cache.warns, cache.other
+	}
 	button := compactTextButton(navButtonBase())
 	button.Label(tr("Problems")).Tooltip(tr("Show problems in the open files"))
 	button.Children(func() {
@@ -173,10 +288,23 @@ func (a *app) codeProblemsButton() {
 		})
 	})
 	open := bindFunc(func() bool { return a.code.problemsOpen }, func(v bool) { a.code.problemsOpen = v })
-	button.OnClick(handler(func() { a.code.problemsOpen = !a.code.problemsOpen }))
+	button.OnClick(handler(func() {
+		a.code.problemsOpen = !a.code.problemsOpen
+		a.code.problemsLimit = 0
+	}))
 	ui.Popover(button, open, func(ui.Element) {
 		ui.Column().Style(s.Gap(4), s.Padding(4), s.Width(560), s.Height(460)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(3, 5)).Children(func() {
+				// Off removes the summary from the status bar at once, and with
+				// it this card. A scan in progress is not touched: it runs on
+				// until the user stops it.
+				recordedInput(ui.Switch(bindFunc(func() bool { return a.settings.EditorErrorLensStatusBar }, func(on bool) {
+					a.settings.EditorErrorLensStatusBar = on
+					if !on {
+						a.code.problemsOpen = false
+					}
+					a.settingsChanged()
+				}), "")).Label(tr("Show problems in the status bar")).Tooltip(tr("Turn off to remove the problem counts from the status bar"))
 				ui.Text(tr("Problems")).Style(s.FontWeight(s.Bold))
 				pillBadge(live(func() string {
 					e, w, o := totals()
@@ -184,9 +312,10 @@ func (a *app) codeProblemsButton() {
 				}))
 				ui.Box().Style(s.Grow(1))
 				a.problemScanButton()
+				bareIconButton("Close problems", "Close the list; loading files carries on", closeIcon, func() { a.code.problemsOpen = false })
 			})
 			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(0, 2)).Children(func() {
-				field := recordedField(ui.SearchField(bind(&a.code.problemsQuery)).Placeholder(tr("Filter (e.g. text, source, file)")).Element).
+				field := recordedField(ui.SearchField(bindFunc(func() string { return a.code.problemsQuery }, a.setProblemsQuery)).Placeholder(tr("Filter (e.g. text, source, file)")).Element).
 					Label(tr("Filter problems"))
 				field.Style(s.Grow(1), s.MinWidth(0))
 				levels := []string{"All", "Errors", "Warnings", "Information", "Hints"}
@@ -215,7 +344,24 @@ func (a *app) codeProblemsButton() {
 				})
 			}, func() {
 				ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Scroll)).Children(func() {
-					ui.For(live(a.shownCodeProblems), func(file codeProblemFile) string { return file.path }, a.codeProblemFileView)
+					ui.For(live(func() []codeProblemFile {
+						files, _ := limitCodeProblems(a.shownCodeProblems(), a.problemsDrawLimit())
+						return files
+					}), func(file codeProblemFile) string { return file.path + "\x00" + strconv.Itoa(len(file.problems)) }, a.codeProblemFileView)
+					ui.Show(live(func() bool {
+						_, total := limitCodeProblems(a.shownCodeProblems(), a.problemsDrawLimit())
+						return total > a.problemsDrawLimit()
+					}), func() {
+						more := compactTextButton(navButton("")).Style(s.AlignSelf(s.Center))
+						more.Label(tr("Show more problems"))
+						more.OnClick(handler(func() { a.code.problemsLimit = a.problemsDrawLimit() + problemsPageSize }))
+						more.Children(func() {
+							ui.Text(live(func() string {
+								_, total := limitCodeProblems(a.shownCodeProblems(), a.problemsDrawLimit())
+								return trf("Show more (%d of %d shown)", a.problemsDrawLimit(), total)
+							})).Style(smallText(1), s.SingleLine(true))
+						})
+					})
 				})
 			})
 		})

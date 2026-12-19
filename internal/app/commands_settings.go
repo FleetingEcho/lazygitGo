@@ -25,7 +25,6 @@ func (a *app) commandsSettings() {
 			flatIconButton("Add command", "Add a custom command", plusIcon, 15, 5,
 				func() bool { return a.settingsUI.customCommandFormOpen }, func() { a.openCustomCommandForm(-1) })
 		})
-		ui.Show(live(func() bool { return a.settingsUI.customCommandFormOpen }), a.customCommandForm)
 
 		// Placeholders are small chips; what they stand for is in each tooltip.
 		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
@@ -215,17 +214,39 @@ func (a *app) submitCustomCommandForm() {
 	a.settingsChanged()
 }
 
+// customCommandModal floats the add and edit form over Settings.
+func (a *app) customCommandModal() {
+	modalOverlay(func() bool { return a.settingsUI.open && a.settingsUI.customCommandFormOpen }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("settings/custom-command-close", "Escape", tr("Close the command form")), a.closeCustomCommandForm)
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Custom command"))
+			panel.Style(s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Overflow(s.Scroll),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
+			panel.OnPressOutside(handler(a.closeCustomCommandForm))
+			panel.Children(a.customCommandForm)
+		})
+	})
+}
+
 func (a *app) customCommandForm() {
 	state := &a.settingsUI
 	editing := func() bool { return state.customCommandFormEdit >= 0 }
-	ui.Column().Style(s.Gap(10), s.Padding(15), s.NoShrink(true), s.Background(s.Palette.Surface.Alpha(0.55)),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) })).Children(func() {
-		ui.Text(live(func() string {
-			if editing() {
-				return tr("Edit command")
-			}
-			return tr("Add command")
-		})).Style(s.FontWeight(s.Bold))
+	// The modal around it is the card: no second border here.
+	ui.Column().Style(s.Gap(10), s.Padding(15), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(live(func() string {
+				if editing() {
+					return tr("Edit command")
+				}
+				return tr("Add command")
+			})).Style(s.FontWeight(s.Bold), s.Grow(1))
+			iconButton("Close command form", "Close without saving", closeIcon, nil, a.closeCustomCommandForm)
+		})
 		field := func(row, hint, placeholder string, value *string) (input *ui.TextInputElement) {
 			settingRow(row, hint, func() {
 				input = ui.TextInput(bind(value)).Placeholder(tr(placeholder)).OnSubmit(handler(a.submitCustomCommandForm))

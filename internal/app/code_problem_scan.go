@@ -119,6 +119,7 @@ func (a *app) unloadProblemScan() {
 		return
 	}
 	scan.cancelled = true
+	a.code.problemsRev++
 	for _, path := range scan.paths[:scan.started] {
 		if slices.Contains(a.code.tabs, path) {
 			continue

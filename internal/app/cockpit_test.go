@@ -259,7 +259,7 @@ func TestOverviewFillsTallViewportAndScrollsInShortWindows(t *testing.T) {
 	redraw()
 	tester.Frame()
 	recent := cardBounds("Recent activity")
-	if bottom := recent.Y + recent.H; bottom < 2160-islandGap || bottom > 2160 || recent.H <= initial || a.cockpit.scroll.MaxY() != 0 {
+	if bottom := recent.Y + recent.H; bottom < 2160-2*cardGap() || bottom > 2160-cardGap()/2 || recent.H <= initial || a.cockpit.scroll.MaxY() != 0 {
 		t.Fatalf("recent activity did not grow to the viewport bottom: bounds=%+v max scroll=%g", recent, a.cockpit.scroll.MaxY())
 	}
 	height := cardBounds("Branch health").H
@@ -281,7 +281,7 @@ func TestOverviewFillsTallViewportAndScrollsInShortWindows(t *testing.T) {
 	}
 	tester.Scroll(ui.Point{X: 360, Y: 200}, 0, 10000)
 	recent = cardBounds("Recent activity")
-	if bottom := recent.Y + recent.H; bottom > 400 || bottom < 400-islandGap {
+	if bottom := recent.Y + recent.H; bottom > 400-cardGap()/2 || bottom < 400-2*cardGap() {
 		t.Fatalf("scrolling did not reach the last card: bounds=%+v", recent)
 	}
 }
