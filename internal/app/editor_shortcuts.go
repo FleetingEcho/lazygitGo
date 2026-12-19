@@ -11,6 +11,12 @@ import (
 
 const editorShortcutOutlineID = "editor.outline"
 
+const (
+	editorShortcutBookmarkToggleID   = "editor.bookmark.toggle"
+	editorShortcutBookmarkNextID     = "editor.bookmark.next"
+	editorShortcutBookmarkPreviousID = "editor.bookmark.previous"
+)
+
 // editorShortcutAction is intentionally application data, not an arbitrary
 // command string from a settings file. command is zero only for an app-owned
 // editor action such as Outline; its bindings live on the editor pane.
@@ -28,6 +34,9 @@ func editorShortcutActions() []editorShortcutAction {
 		{id: editor.DuplicateLinesDown.String(), label: "Duplicate line down", command: editor.DuplicateLinesDown},
 		{id: editor.ToggleComment.String(), label: "Toggle line comment", command: editor.ToggleComment},
 		{id: editorShortcutOutlineID, label: "Open Outline"},
+		{id: editorShortcutBookmarkToggleID, label: "Toggle bookmark"},
+		{id: editorShortcutBookmarkNextID, label: "Next bookmark"},
+		{id: editorShortcutBookmarkPreviousID, label: "Previous bookmark"},
 	}
 }
 
@@ -47,6 +56,14 @@ func editorShortcutBaseDefaults(action editorShortcutAction) []editor.Binding {
 	if action.id == editorShortcutOutlineID {
 		// Outline yields Ctrl+Shift+O to the editor's own go to symbol.
 		return []editor.Binding{{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyE}}
+	}
+	switch action.id {
+	case editorShortcutBookmarkToggleID:
+		return []editor.Binding{{Mods: ui.Ctrl | ui.Alt, Key: ui.KeyK}}
+	case editorShortcutBookmarkNextID:
+		return []editor.Binding{{Mods: ui.Ctrl | ui.Alt, Key: ui.KeyBracketRight}}
+	case editorShortcutBookmarkPreviousID:
+		return []editor.Binding{{Mods: ui.Ctrl | ui.Alt, Key: ui.KeyBracketLeft}}
 	}
 	var bindings []editor.Binding
 	for _, binding := range editor.DefaultBindings() {
@@ -369,7 +386,7 @@ func (a *app) editorShortcutHelpGroup() keyBindingGroup {
 	group := keyBindingGroup{title: "Code editor", icon: fileBracesIcon}
 	for _, action := range editorShortcutActions() {
 		bindings := resolution.byID[action.id]
-		if action.id == editorShortcutOutlineID && a.settings.DisableShortcuts {
+		if action.command == editor.NoCommand && a.settings.DisableShortcuts {
 			bindings = nil
 		}
 		labels := editorShortcutDisplayList(bindings)

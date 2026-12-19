@@ -30,6 +30,7 @@ func (a *app) syncCodePage() {
 		}
 		d.editVersion = v
 	}
+	a.followBookmarkRenames()
 	a.syncCodeRecovery()
 	a.syncCodeAutoSave()
 	a.applyPendingCodeActions()
@@ -484,6 +485,7 @@ func (a *app) codeWorkspaceFolderButton() {
 
 func (a *app) codeSearchSidebar() {
 	a.editorScopeSelector(false)
+	a.codeTagMenu()
 	submit := handler(a.beginCodeSearch)
 	ui.Show(live(a.codeSearchIndexStoppedBannerShown), a.codeSearchIndexStoppedBanner)
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
@@ -508,7 +510,7 @@ func (a *app) codeSearchSidebar() {
 			}, func() { a.code.searchFiltersOpen = !a.code.searchFiltersOpen })
 		flatToggleIconButton("Toggle replace", "Show or hide replace", chevronDownIcon, 12, 3,
 			func() bool { return a.code.searchReplaceOpen }, func() {
-				if a.code.scope >= scopeAdded {
+				if a.code.scope.readOnlySearch() {
 					a.notify("warning", tr("Diff search is read-only"), "")
 					return
 				}
@@ -1082,6 +1084,7 @@ func (a *app) codeEditorPane() {
 	pane.OnShortcut(ui.Ctrl, ui.KeyMinus, handler(func() { a.navigateCodeHistory(true) }))
 	pane.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyMinus, handler(func() { a.navigateCodeHistory(false) }))
 	a.codeEditorOutlineShortcuts(pane)
+	a.codeEditorBookmarkShortcuts(pane)
 	pane.Children(func() {
 		ui.Watch(uiRevision().Get, func(_, _ int) { a.keepActiveCodeTab() })
 		ui.DynamicOn(live(func() *editorComparison { return a.code.comparison }), func(c *editorComparison) {
@@ -1492,6 +1495,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 		}
 		a.applyCodeEditorPreferences(document.state)
 		a.syncErrorLens(document)
+		a.syncCodeBookmarks(document)
 		a.applyEditorConfig(document)
 		document.state.ReadOnly = viewOnly || document.readOnly || document.loading || document.blameRevision != ""
 		a.syncLanguageDocumentFeatures(document)
@@ -1661,7 +1665,7 @@ func (a *app) focusCodeSearch() {
 }
 
 func (a *app) focusCodeReplace() {
-	if a.code.scope >= scopeAdded {
+	if a.code.scope.readOnlySearch() {
 		a.focusCodeSearch()
 		a.notify("warning", tr("Diff search is read-only"), "")
 		return

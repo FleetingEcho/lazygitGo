@@ -38,7 +38,7 @@ type codeSearchReplaceOutcome struct {
 // destructive confirmation. In particular, disk contents must never win over
 // an unsaved editor buffer during a bulk replacement.
 func (a *app) requestCodeSearchReplaceAll() {
-	if a.code.scope >= scopeAdded {
+	if a.code.scope.readOnlySearch() {
 		return
 	}
 	if a.code.searchReplaceRunning || a.code.fileOperationBusy || a.code.filesLoading ||
@@ -113,7 +113,7 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	replacement := a.code.searchReplaceQuery
 	preserveCase := a.code.searchPreserveCase
 	scope := a.code.scope
-	if scope >= scopeAdded {
+	if scope.readOnlySearch() {
 		return
 	}
 	allowed := a.editorReplaceTargets()

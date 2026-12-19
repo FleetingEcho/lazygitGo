@@ -23,17 +23,19 @@ const (
 	scopeUnstaged
 	scopeUnreviewed
 	scopeMain
+	scopeBookmarked
+	scopeTags
 	scopeAdded
 	scopeRemoved
 	scopeBoth
 )
 
 func (a *app) editorScopeSelector(files bool) {
-	names := []string{tr("All files"), tr("Open files on disk"), tr("Changed files"), tr("Staged files"), tr("Unstaged files"), tr("Unreviewed files"), tr("Files changed from main to HEAD"), tr("Added lines"), tr("Removed lines"), tr("Added and removed lines")}
+	names := []string{tr("All files"), tr("Open files on disk"), tr("Changed files"), tr("Staged files"), tr("Unstaged files"), tr("Unreviewed files"), tr("Files changed from main to HEAD"), tr("Bookmarked files"), tr("Comment tags (TODO, FIXME…)"), tr("Added lines"), tr("Removed lines"), tr("Added and removed lines")}
 	selected, label := &a.code.scope, tr("Search scope")
 	if files {
 		selected, label = &a.code.explorer.scope, tr("Filter files")
-		names = names[:scopeAdded]
+		names = names[:scopeTags]
 	}
 	if a.editorOnlyWorkspace() {
 		names = names[:2]
@@ -75,8 +77,45 @@ func (a *app) editorScopeSelector(files bool) {
 	})
 }
 
+// readOnlySearch says a scope's results are not the plain text of the query, so
+// they cannot be replaced: diff lines, and comment tags found by a pattern.
+func (s editorScope) readOnlySearch() bool { return s == scopeTags || s >= scopeAdded }
+
+// codeTagMenu is the second menu of the Search tab's tag scope: which tag it
+// looks for, or all of them.
+func (a *app) codeTagMenu() {
+	choices := codeTagChoices()
+	choice := bindFunc(func() string {
+		for i, tag := range codeTags {
+			if tag.name == a.code.searchTag {
+				return choices[i+1]
+			}
+		}
+		return tr(choices[0])
+	}, func(name string) {
+		i := slices.Index(choices, name)
+		if i < 0 {
+			return
+		}
+		a.code.searchTag = ""
+		if i > 0 {
+			a.code.searchTag = codeTags[i-1].name
+		}
+		a.beginCodeSearch()
+	})
+	ui.Show(live(func() bool { return a.code.scope == scopeTags }), func() {
+		recordedButton(ui.Select(choice, choices)).Label(tr("Comment tag")).Style(s.Width(s.Fill))
+	})
+}
+
 func (a *app) scopedEditorFiles(scope editorScope) []repository.File {
 	var files []repository.File
+	if scope == scopeBookmarked {
+		for _, path := range a.bookmarkedFilePaths() {
+			files = append(files, repository.File{Path: path})
+		}
+		return files
+	}
 	if scope == scopeOpen {
 		seen := map[string]bool{}
 		for _, p := range a.code.allTabs() {
@@ -248,7 +287,7 @@ func (a *app) editorScopeCount(explorer bool) string {
 	if explorer {
 		scope = a.code.explorer.scope
 	}
-	if scope == scopeWorkspace {
+	if scope == scopeWorkspace || scope == scopeTags {
 		return ""
 	}
 	folder := a.code.searchFolder
@@ -272,7 +311,7 @@ func (a *app) editorScopeCount(explorer bool) string {
 		return strconv.Itoa(n)
 	}
 	files := a.snapshot.Files
-	if scope == scopeOpen {
+	if scope == scopeOpen || scope == scopeBookmarked {
 		files = a.scopedEditorFiles(scope)
 	}
 	seen := map[string]bool{}

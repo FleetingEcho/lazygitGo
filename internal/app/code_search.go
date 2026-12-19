@@ -759,7 +759,8 @@ func (a *app) beginCodeSearch() {
 func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	a.code.searchDebounceSeq++
 	query := strings.TrimSpace(a.code.searchQuery)
-	if a.code.filesLoading && query != "" {
+	tagging := a.code.scope == scopeTags
+	if a.code.filesLoading && (query != "" || tagging) {
 		a.code.searchAfterFiles = true
 		return
 	}
@@ -807,6 +808,9 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		File:                a.code.searchScopeFile,
 		ExcludedDirectories: a.searchExclusions(),
 	}
+	if tagging {
+		a.code.searchSubmittedOptions = codeTagSearchOptions(a.code.searchSubmittedOptions, a.code.searchTag)
+	}
 	a.code.searchError = ""
 	if !loadingMore {
 		a.code.searchResults, a.code.searchRows = nil, nil
@@ -817,7 +821,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		a.code.searchCollapsed = nil
 		a.code.searchSelected, a.code.searchSelectedRow = -1, -1
 	}
-	if query == "" || a.snapshot.Root == "" {
+	if (query == "" && !tagging) || a.snapshot.Root == "" {
 		if query == "" {
 			a.code.searchCaseSensitive = false
 			a.code.searchWholeWord = false
@@ -841,7 +845,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	var files []repository.File
 	reader, _ := a.session.(editorDiffReader)
 	compare, _ := a.session.(editorCompareReader)
-	if scope == scopeWorkspace {
+	if scope == scopeWorkspace || scope == scopeTags {
 		paths = append(paths, a.code.files...)
 	} else if scope == scopeMain {
 		options.IndexDirectory = ""
@@ -878,14 +882,14 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			} else if remote {
 				err = remoteErr
 				if err == nil {
-					if scope == scopeWorkspace {
+					if scope == scopeWorkspace || scope == scopeTags {
 						paths = scopedCodeSearchPaths(ctx, root, paths, options, remoteClient)
 					}
 					matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, paths, options, limit)
 				}
 			} else {
 				listed := len(paths)
-				if scope == scopeWorkspace {
+				if scope == scopeWorkspace || scope == scopeTags {
 					paths = scopedCodeSearchPaths(ctx, root, paths, options, nil)
 				}
 				if len(paths) != listed {

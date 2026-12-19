@@ -139,7 +139,12 @@ type codeDocument struct {
 	formatSeq            uint64
 	formatting           bool
 	languageDiagnostics  map[string][]editor.Diagnostic
+	// Bookmarks of the file, kept on their lines through edits.
+	bookmarks       []codeBookmark
+	bookmarksReady  bool
+	bookmarkVersion uint64
 	// Error Lens: the inlays it shows and what they were made from.
+	lensMarks          []editor.GutterMark
 	lensInlays         []editor.Inlay
 	lensSource         []editor.Diagnostic
 	lensVersion        uint64
@@ -202,6 +207,10 @@ type shutdownPreparation struct {
 }
 
 type codeState struct {
+	// searchTag is the comment tag the tag scope looks for; empty means any.
+	searchTag string
+	// bookmarkStore holds every workspace's bookmarks, read when first needed.
+	bookmarkStore  *bookmarkStore
 	scope          editorScope
 	explorer       explorerScopeState
 	mainScope      *explorerComparison

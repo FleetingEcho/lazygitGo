@@ -53,8 +53,8 @@ func (a *app) syncExplorerScope() {
 	default:
 		// Compare in source order so ordinary UI updates need no sorting.
 		files := a.snapshot.Files
-		if e.scope == scopeOpen {
-			files = a.scopedEditorFiles(scopeOpen)
+		if e.scope == scopeOpen || e.scope == scopeBookmarked {
+			files = a.scopedEditorFiles(e.scope)
 		}
 		n := 0
 		changed := false

@@ -210,6 +210,7 @@ func (a *app) syncErrorLens(document *codeDocument) {
 	}
 	document.lensInlays = inlays
 	document.state.LineBackgrounds = backgrounds
-	document.state.GutterMarks = marks
+	document.lensMarks = marks
+	a.applyCodeGutterMarks(document)
 	syncCodeDocumentInlays(document)
 }
