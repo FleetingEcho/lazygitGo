@@ -30,6 +30,10 @@ type branchToolsState struct {
 	conflicts        map[string]branchConflict
 	conflictsSeq     uint64
 	conflictsLoading bool
+	// conflictsCancel stops the scan that is running.
+	conflictsCancel context.CancelFunc
+	// conflictsRun tells the scan that is current from one that was stopped.
+	conflictsRun int
 }
 
 // branchConflict is what merging a branch into base would hit. key names the
@@ -46,8 +50,10 @@ type branchFolder struct {
 	closed bool
 }
 
-// conflictCheckLimit bounds how many branches are merged in memory.
-const conflictCheckLimit = 200
+// conflictCheckLimit bounds how many branches are merged in memory in one
+// pass; the rest follow in later passes, so a repository with hundreds of
+// branches never has them all in flight at once.
+const conflictCheckLimit = 25
 
 // branchesGrouped reports whether the local list shows folders now: a search
 // or a filter lists its matches flat.
@@ -350,36 +356,74 @@ func (a *app) loadBranchConflicts() {
 	if !a.settings.BranchConflictMarks || state.conflictsLoading || state.conflictsSeq == a.snapshotSeq || !a.canMutateGitWorkspace() {
 		return
 	}
+	session, generation := a.session, a.generation
+	if session == nil {
+		return
+	}
 	state.conflictsLoading = true
+	state.conflictsRun++
+	run := state.conflictsRun
 	seq, known := a.snapshotSeq, state.conflicts
-	a.branchRead(func(ctx context.Context, session repository.Session) func() {
-		found := checkBranchConflicts(ctx, session, known)
-		return func() {
-			a.branchTools.conflictsLoading, a.branchTools.conflictsSeq = false, seq
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	state.conflictsCancel = cancel
+	go func() {
+		defer a.recoverBackground()
+		defer cancel()
+		// The scan began while the page was drawn: draw again, with its badge.
+		a.update(func() {})
+		found, more := checkBranchConflicts(repository.WithoutMergeCheckLog(ctx), session, known)
+		cancelled := ctx.Err() != nil
+		a.update(func() {
+			if generation != a.generation || run != a.branchTools.conflictsRun {
+				return
+			}
+			a.branchTools.conflictsLoading, a.branchTools.conflictsCancel = false, nil
 			a.branchTools.conflicts = found
-		}
-	})
+			// A pass that left branches unchecked is not the snapshot's last:
+			// the next draw takes the following batch. A stopped scan is left
+			// as it is until the branches change.
+			if !more || cancelled {
+				a.branchTools.conflictsSeq = seq
+			} else {
+				redraw()
+			}
+		})
+	}()
+}
+
+// cancelBranchConflicts stops the scan of the branches for merge conflicts.
+func (a *app) cancelBranchConflicts() {
+	state := &a.branchTools
+	if state.conflictsCancel != nil {
+		state.conflictsCancel()
+	}
+	// The scan is over for the user now, not when its last Git process has
+	// ended: the badge goes, and what the scan finds after this is dropped.
+	state.conflictsRun++
+	state.conflictsLoading, state.conflictsCancel = false, nil
+	state.conflictsSeq = a.snapshotSeq
+	redraw()
 }
 
 // checkBranchConflicts reads known, which the UI only replaces and never
 // writes to.
-func checkBranchConflicts(ctx context.Context, session repository.Session, known map[string]branchConflict) map[string]branchConflict {
+func checkBranchConflicts(ctx context.Context, session repository.Session, known map[string]branchConflict) (map[string]branchConflict, bool) {
 	checker, canCheck := session.(mergeCheckSession)
 	health, canList := session.(branchHealthSession)
 	tipReader, canRead := session.(repository.BranchTipsSession)
 	found := map[string]branchConflict{}
 	if !canCheck || !canList || !canRead {
-		return found
+		return found, false
 	}
 	branches, err := health.BranchHealth(ctx)
 	if err != nil || branches.Default == "" {
-		return found
+		return found, false
 	}
 	tips, err := tipReader.BranchTips(ctx)
 	if err != nil {
-		return found
+		return found, false
 	}
-	checked := 0
+	checked, more := 0, false
 	for _, entry := range branches.Branches {
 		if entry.Remote || entry.Merged || entry.Name == branches.Default {
 			continue
@@ -389,7 +433,11 @@ func checkBranchConflicts(ctx context.Context, session repository.Session, known
 			found[entry.Name] = old
 			continue
 		}
-		if checked >= conflictCheckLimit || ctx.Err() != nil {
+		if checked >= conflictCheckLimit {
+			more = true
+			continue
+		}
+		if ctx.Err() != nil {
 			continue
 		}
 		checked++
@@ -401,7 +449,7 @@ func checkBranchConflicts(ctx context.Context, session repository.Session, known
 			found[entry.Name] = branchConflict{key: key, base: branches.Default, files: len(result.Conflicts)}
 		}
 	}
-	return found
+	return found, more
 }
 
 // The menu on the LOCAL heading.

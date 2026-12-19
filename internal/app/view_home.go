@@ -22,8 +22,8 @@ const (
 	recentFooterHeight   float32 = 36
 	recentRowHeight      float32 = 74
 	recentSplitRowHeight float32 = 86
-	recentRowGap         float32 = 8
-	recentListPadding    float32 = 10
+	recentRowGap         float32 = 4
+	recentListPadding    float32 = 5
 	recentScrollbarGap   float32 = 8
 )
 
@@ -622,9 +622,9 @@ func (a *app) recentSectionView(split, showTime bool) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1)).Children(func() {
 				ui.Text(tr(title)).Style(s.FontSize(20), s.FontWeight(s.Bold))
-				ui.Text(live(func() string {
+				pillBadge(live(func() string {
 					return strconv.Itoa(len(filterRecentMode(a.recentRepositories, "", nil)))
-				})).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+				}))
 			})
 			filter := ui.SearchField(bind(&a.recentFilter))
 			filter.Label(tr(searchLabel))

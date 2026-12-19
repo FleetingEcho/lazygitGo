@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // MergeCheckFileLimit bounds the text read of one conflicted file.
@@ -34,6 +35,15 @@ type MergeCheck struct {
 	Messages []string
 }
 
+type quietMergeCheckKey struct{}
+
+// WithoutMergeCheckLog marks a context whose CheckMerge calls are a background
+// scan of many branches: they are not entered in the command log, which would
+// otherwise keep a line, with its output, for every branch each time.
+func WithoutMergeCheckLog(ctx context.Context) context.Context {
+	return context.WithValue(ctx, quietMergeCheckKey{}, true)
+}
+
 // CheckMerge merges compare into base in memory, as `git merge` would, and
 // reports the conflicts. Nothing in the repository's work or refs changes.
 func (s *gitSession) CheckMerge(ctx context.Context, base, compare string) (MergeCheck, error) {
@@ -52,9 +62,37 @@ func (s *gitSession) CheckMerge(ctx context.Context, base, compare string) (Merg
 			return MergeCheck{}, err
 		}
 	}
-	stdout, stderr, err := s.cmd.New([]string{
+	command := s.cmd.New([]string{
 		"git", "-c", "merge.conflictStyle=diff3", "merge-tree", "--write-tree", "--name-only", "--end-of-options", base, compare,
-	}).RunWithOutputs()
+	})
+	if quiet, _ := ctx.Value(quietMergeCheckKey{}).(bool); quiet {
+		command = command.DontLog()
+	}
+	// The runner takes no context, so a stopped check ends the Git process
+	// itself: closing the dialog must not leave the merge running.
+	finished := make(chan struct{})
+	if process := command.GetCmd(); process != nil && ctx.Done() != nil {
+		go func() {
+			select {
+			case <-finished:
+			case <-ctx.Done():
+				for i := 0; i < 50; i++ {
+					select {
+					case <-finished:
+						return
+					default:
+					}
+					if p := process.Process; p != nil {
+						_ = p.Kill()
+						return
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+		}()
+	}
+	stdout, stderr, err := command.RunWithOutputs()
+	close(finished)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return MergeCheck{}, ctxErr
 	}

@@ -215,6 +215,7 @@ func (a *app) bodyView(topInset float32) {
 	a.rebasePlanModal()
 	a.branchFormModal()
 	a.branchNoteModal()
+	a.branchMergeCheckModal()
 	a.backupBranchModal()
 	a.backupStashedModal()
 	a.stackSyncModal()
@@ -1352,6 +1353,17 @@ func (a *app) statusBar() {
 			// of the file the focused column shows.
 			shown(func() bool { return a.workspaceTab == sectionCode && a.activeCodeDocument() != nil }, a.codeLanguageServersButton)
 			shown(a.codeLanguageModeShown, a.codeLanguageModeButton)
+			shown(func() bool { return a.branchTools.conflictsLoading }, func() {
+				badge := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 6), radius,
+					s.Background(s.Palette.Warning.Alpha(0.14))).Children(func() {
+					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Checking merge conflicts"))
+					ui.Text(tr("Checking branches for merge conflicts…")).Style(s.TextColor(s.Palette.Warning), smallText(1), s.SingleLine(true))
+					bareIconButton("Cancel conflict check", "Stop checking branches for merge conflicts", closeIcon, a.cancelBranchConflicts)
+				})
+				richTooltipFunc(badge, tr("Checking merge conflicts"), func() richTip {
+					return richTip{Body: tr("Each branch is merged into the default branch in memory, nothing in the repository changes.")}
+				})
+			})
 			shown(a.working, func() {
 				// The island's ordinary text is muted by design. Ongoing work
 				// must not disappear into it: use a quiet but clearly tinted
