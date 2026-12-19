@@ -819,7 +819,16 @@ func (a *app) hookFormFields() {
 			for _, severity := range []hooks.Severity{hooks.Info, hooks.Warn, hooks.Block} {
 				severity := severity
 				shown := func() bool { trackUI(); return a.settingsUI.hookForm.severity == severity }
-				chip := settingsChoiceChip(hookSeverityName(severity), hookSeverityHint(severity), shown)
+				tone := func(t *ui.Theme) s.Color {
+					switch severity {
+					case hooks.Block:
+						return t.Danger
+					case hooks.Info:
+						return t.Accent
+					}
+					return t.Warning
+				}
+				chip := settingsToneChip(hookSeverityName(severity), hookSeverityHint(severity), tone, shown)
 				chip.OnClick(handler(func() { a.settingsUI.hookForm.severity = severity }))
 				chip.Children(func() { ui.Text(hookSeverityName(severity)).Style(s.SingleLine(true)) })
 			}
