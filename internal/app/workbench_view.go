@@ -311,7 +311,8 @@ func (a *app) workbenchToolbar(w *workbenchState, trailing func()) {
 					}
 				}))
 				recordedField(input.Element).Label(tr("Search Workbench")).Style(s.Height(iconButtonHeight-2), s.MinWidth(0), s.Grow(1)).AutoFocus()
-				ui.Show(live(w.filtering), func() {
+				// The clear button is for the words typed here, not for a filter.
+				ui.Show(live(func() bool { return w.mem.query != "" }), func() {
 					bareIconButton("Clear search", "Clear search", closeIcon, func() { w.mem.query = ""; w.search() })
 				})
 			})
@@ -394,7 +395,7 @@ func (a *app) workbenchPickBar(w *workbenchState) {
 				}
 				return n > 0
 			}
-			ui.Box().Style(s.Padding(0, 0, 0, 14)).Children(func() {
+			ui.Box().Children(func() {
 				ui.Checkbox(bindFunc(all, func(on bool) {
 					if on {
 						if w.picked == nil {
@@ -412,9 +413,10 @@ func (a *app) workbenchPickBar(w *workbenchState) {
 				}), "").Label(tr("Select all")).Tooltip(tr("Select all"))
 			})
 			ui.Text(live(func() string { return trf("%d selected", len(w.pickedRepos())) })).Style(s.SingleLine(true), s.Grow(1))
-			dialogSecondaryButton(tr("Clear selection")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 })).
-				OnClick(handler(func() { w.picked = nil; redraw() }))
 			dialogSecondaryButton(tr("Remove from list")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 || a.confirm != nil })).
+				Style(restyled(func(t *ui.Theme) s.Attr {
+					return s.Of(s.TextColor(t.Danger), s.BorderColor(t.Danger.Alpha(.6)), s.Hover(s.Background(t.Danger.Alpha(.14))))
+				})).
 				OnClick(handler(func() { a.confirmRemoveWorkbenchRepos(w) }))
 		})
 	})
@@ -485,7 +487,13 @@ func (a *app) workbenchTree(w *workbenchState) {
 	state.Selected = &w.sel
 	state.Chosen = func(row int) { w.choose(row) }
 	items := func() []workbenchItem { return w.nodes() }
-	list := appList(state, items, func(item workbenchItem) workbenchKey { return item.key },
+	// A row is built for the way the rows are listed (as a tree or flat), so a
+	// change of layout makes new rows instead of reusing the old ones.
+	type rowID struct {
+		key  workbenchKey
+		flat uint8
+	}
+	list := appList(state, items, func(item workbenchItem) rowID { return rowID{item.key, w.mem.view} },
 		func(item workbenchItem, row ui.ListRow) { a.workbenchRow(w, item.key, row) })
 	list.Style(s.Grow(1), s.MinHeight(0), s.Gap(0), s.Padding(5, 12))
 	list.RowHighlighted(func(workbenchItem) bool { return false })

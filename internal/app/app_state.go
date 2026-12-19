@@ -444,7 +444,11 @@ type app struct {
 	// pendingForget is a repository whose entry the picker's context menu
 	// removed, applied at the top of the next build pass: a menu must not
 	// rewrite the list a pass is reading.
-	pendingForget           string
+	pendingForget string
+	// recentMulti shows a checkbox on every recent folder; recentPicked holds
+	// the ones checked, for removing them together.
+	recentMulti             bool
+	recentPicked            map[recentHistoryKey]bool
 	pendingForgetEditorOnly bool
 	// pendingRename is the name a card was given, and the repository it
 	// belongs to, applied at the top of the next build pass for the same

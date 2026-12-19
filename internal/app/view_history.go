@@ -842,6 +842,11 @@ func (a *app) commitDetailsLayoutControl() {
 					return
 				}
 				a.commitDetailsLayout = i
+				// The Workbench page's layout is its own: it starts top/bottom and
+				// changing it there does not change the other pages.
+				if a.workbench != nil {
+					return
+				}
 				a.settings.CommitDetailsLayout = i
 				a.saveSettings()
 			}))

@@ -209,7 +209,9 @@ func (s *shell) pushSettings(a *app) {
 	diffConnectors.Store(!s.settings.DiffConnectorsOff)
 	diffMovedLines.Store(s.settings.ShowMovedLines)
 	singleFolderFoldingOff.Store(s.settings.NoFoldSingleFolders)
-	a.commitDetailsLayout = s.settings.CommitDetailsLayout
+	if a.workbench == nil {
+		a.commitDetailsLayout = s.settings.CommitDetailsLayout
+	}
 	a.ignoreUntracked = s.settings.IgnoreUntracked
 	a.ensureVisibleSection()
 }
