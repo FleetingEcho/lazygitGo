@@ -120,17 +120,36 @@ func (a *app) applyWorkbenchFilter(w *workbenchState) {
 // workbenchFilterButton sits beside the search field: it opens the dialog and
 // says how many filters are narrowing the rows.
 func (a *app) workbenchFilterButton(w *workbenchState) {
-	active := func() int { return w.mem.flt.count() }
+	// Whatever narrows or reshapes the list counts: a filter field, the way it is
+	// listed, and a repository it is limited to.
+	active := func() int {
+		n := w.mem.flt.count()
+		if w.mem.flt.layout != "" {
+			n++
+		}
+		if w.mem.repoScope != "" {
+			n++
+		}
+		return n
+	}
+	on := liveBool(func() bool { return active() > 0 })
+	// With a filter set the whole button is tinted, as the batch toggle is while on.
 	button := wbControl("Filter", func() { a.openWorkbenchFilter(w) }).Style(s.Height(iconButtonHeight), s.Padding(0, 10), s.BorderWidth(1),
-		s.Dynamic(live(func() s.Attr {
-			if active() > 0 {
-				return s.Of(s.Background(s.Palette.Accent.Alpha(.14)), s.TextColor(s.Palette.Accent), s.BorderColor(s.Palette.Accent))
+		restyled(func(t *ui.Theme) s.Attr {
+			if on() {
+				return s.Of(s.Background(t.Accent.Alpha(0.28)), s.TextColor(t.Accent), s.BorderColor(t.Accent),
+					s.Hover(s.Background(t.Accent.Alpha(0.38))))
 			}
-			return s.Of(s.BorderColor(s.Palette.Border.Alpha(.7)))
-		})))
+			return s.Of(s.BorderColor(t.Border.Alpha(.7)))
+		}))
 	button.Tooltip(tr("Filter repositories, worktrees and branches"))
 	button.Children(func() {
-		ui.Icon(filterIcon).Style(s.FontSize(15))
+		ui.Icon(filterIcon).Style(s.FontSize(15), s.Dynamic(func() s.Attr {
+			if on() {
+				return s.TextColor(s.Palette.Accent)
+			}
+			return s.Of()
+		}))
 		ui.Text(tr("Filter")).Style(smallText(1))
 		ui.Show(live(func() bool { return active() > 0 }), func() {
 			ui.Text(live(func() string { return strconv.Itoa(active()) })).Style(smallText(2), cornerRadius(8), s.Padding(1, 6),
@@ -153,7 +172,7 @@ func (a *app) workbenchFilterModal(w *workbenchState) {
 				filterField(folderIcon, "Repository", func() { a.workbenchRepoCombo(w, d) })
 				filterField(worktreesIcon, "List as", func() {
 					filterChoice(&d.layout, "How the result is listed", [][2]string{
-						{"", "Repositories, with their worktrees and branches"}, {"worktrees", "Worktrees only"}, {"branches", "Branches only"},
+						{"", "Any"}, {"worktrees", "Worktrees only"}, {"branches", "Branches only"},
 					})
 				})
 				filterField(editIcon, "Changes", func() {

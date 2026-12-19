@@ -158,6 +158,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Tint the lines that have diagnostics and end them with the message": "给有诊断的行着色，并在行尾显示消息",
 		"command": "命令",
 		"paths":   "路径",
+		"Expand":  "展开", "Collapse": "折叠", "Set nickname": "设置昵称",
 	},
 	"zh-Hant": {
 		"Workbench list": "工作台列表", "Workbench details": "工作台詳情", "Workbench diff": "工作台差異", "Workbench header": "工作台頂列",
@@ -314,6 +315,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Tint the lines that have diagnostics and end them with the message": "為有診斷的行著色，並在行尾顯示訊息",
 		"command": "指令",
 		"paths":   "路徑",
+		"Expand":  "展開", "Collapse": "收合", "Set nickname": "設定暱稱",
 	},
 	"ja": {
 		"Workbench list": "ワークベンチの一覧", "Workbench details": "ワークベンチの詳細", "Workbench diff": "ワークベンチの差分", "Workbench header": "ワークベンチのヘッダー",
@@ -470,6 +472,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Tint the lines that have diagnostics and end them with the message": "診断のある行に色を付け、行末にメッセージを表示します",
 		"command": "コマンド",
 		"paths":   "パス",
+		"Expand":  "展開", "Collapse": "折りたたむ", "Set nickname": "ニックネームを設定",
 	},
 	"ko": {
 		"Workbench list": "워크벤치 목록", "Workbench details": "워크벤치 상세", "Workbench diff": "워크벤치 차이", "Workbench header": "워크벤치 헤더",
@@ -626,6 +629,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Tint the lines that have diagnostics and end them with the message": "진단이 있는 줄에 색을 입히고 끝에 메시지를 표시합니다",
 		"command": "명령",
 		"paths":   "경로",
+		"Expand":  "펼치기", "Collapse": "접기", "Set nickname": "별명 설정",
 	},
 	"es": {
 		"Workbench list": "Lista del Workbench", "Workbench details": "Detalles del Workbench", "Workbench diff": "Diff del Workbench", "Workbench header": "Encabezado del Workbench",
@@ -782,6 +786,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Tint the lines that have diagnostics and end them with the message": "Colorea las líneas con diagnósticos y las termina con el mensaje",
 		"command": "comando",
 		"paths":   "rutas",
+		"Expand":  "Expandir", "Collapse": "Contraer", "Set nickname": "Establecer apodo",
 	},
 	"fr": {
 		"Workbench list": "Liste du Workbench", "Workbench details": "Détails du Workbench", "Workbench diff": "Diff du Workbench", "Workbench header": "En-tête du Workbench",
@@ -938,6 +943,7 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Tint the lines that have diagnostics and end them with the message": "Colore les lignes ayant des diagnostics et les termine par le message",
 		"command": "commande",
 		"paths":   "chemins",
+		"Expand":  "Développer", "Collapse": "Réduire", "Set nickname": "Définir un surnom",
 	},
 }
 
