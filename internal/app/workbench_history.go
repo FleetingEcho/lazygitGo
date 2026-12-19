@@ -51,7 +51,6 @@ func (a *app) workbenchCommits(w *workbenchState) {
 				list := appList(state, items, func(c repository.Commit) string { return c.Hash },
 					func(c repository.Commit, row ui.ListRow) { a.workbenchCommitRow(w, c, row) })
 				list.Style(s.Grow(1), s.MinHeight(0))
-				list.RowHighlighted(func(repository.Commit) bool { return false })
 			}, func() {
 				ui.Text(live(func() string {
 					if l := w.currentLog(); l != nil && l.failed {
@@ -101,7 +100,10 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 		a.drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, false, p.Theme(), nil, window(graph.count))
 	})
 	// A click reads the commit's files and diff beside the history.
-	element.OnClick(handler(func() { a.openWorkbenchCommit(w, commit) }))
+	element.OnClick(handler(func() {
+		w.logList.chooseRow(row.Index())
+		a.openWorkbenchCommit(w, commit)
+	}))
 	// A right click shows which commit the menu is about.
 	element.ObserveInput(a.rightClickChooses(handler(func() { w.logList.chooseRow(row.Index()) })))
 	services := currentServices()

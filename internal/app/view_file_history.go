@@ -363,7 +363,10 @@ func (a *app) showCommitInSection(section int, hash string) {
 	for index, commit := range a.visibleCommits() {
 		if commit.Hash == hash {
 			a.commitList.Choose(index)
-			a.commitList.ScrollTo(index, s.Center)
+			// The page was just opened, so its list has not been laid out: a
+			// commit far down is out of reach until it has, and is scrolled to
+			// again after the next frames.
+			scrollAfterFrames(func() { a.commitList.ScrollTo(index, s.Center) })
 			return
 		}
 	}
@@ -1062,4 +1065,21 @@ func (a *app) toggleFileHistoryMaximized() {
 	}
 	a.fileHistoryRestoreWidth = a.fileHistoryWidth
 	a.fileHistoryWidth = fileHistoryMaxWidth
+}
+
+// scrollAfterFrames scrolls now and again after the next two frames. A list that
+// has just been shown only knows how tall its rows are once it is drawn, so a
+// jump to a deep row lands short until then.
+func scrollAfterFrames(scroll func()) {
+	scroll()
+	// Outside a window, as in a test, there is no frame to wait for.
+	defer func() { _ = recover() }()
+	ui.AfterFrame(safeEvent0(func() {
+		scroll()
+		redraw()
+		ui.AfterFrame(safeEvent0(func() {
+			scroll()
+			redraw()
+		}))
+	}))
 }

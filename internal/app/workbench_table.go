@@ -60,7 +60,14 @@ func (w *workbenchState) colShown(id string, window float32) bool {
 	if window >= wbSplitMin && w.currentKey().kind != 0 {
 		avail = window * w.mem.listPercent / 100
 	}
-	budget := avail - wbNameReserve
+	// A tree's children sit in by an indent, which the name column gives up: the
+	// columns are chosen for the deepest row, or its cells would overflow the
+	// right edge and stand off the heading.
+	reserve := float32(wbNameReserve)
+	if w.mem.view == 0 {
+		reserve += wbChildIndent
+	}
+	budget := avail - reserve
 	for n, candidate := range wbColumnPriority {
 		c := wbColumnOf(candidate)
 		cost := c.width + wbColumnGap

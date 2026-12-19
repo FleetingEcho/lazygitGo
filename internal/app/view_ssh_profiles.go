@@ -585,10 +585,6 @@ func (a *app) sshProfileFormModal() {
 // sshRowAction is a profile row's action: a button big enough to hit, which
 // shows only while the pointer is over the row.
 func sshRowAction(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
-	button := navButtonBase().Label(label).Tooltip(tr(tooltip)).OnClick(handler(run))
-	button.Style(s.Width(18), s.Height(18), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-		s.Hover(s.Background(s.Palette.SurfaceHover)))
-	button.Children(func() { ui.Icon(icon).Style(s.FontSize(10)) })
-	return button
+	// The toolbar's icon button, at its size, face and border.
+	return iconButton(label, tooltip, icon, func() bool { return false }, run)
 }

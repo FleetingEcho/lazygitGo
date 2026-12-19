@@ -388,7 +388,7 @@ func (a *app) revealBranch(name string) {
 	for row, source := range a.branchLists().locals {
 		if source >= 0 && a.snapshot.Branches[source].Name == name {
 			a.selectBranchRow(row)
-			a.branchList.ScrollIntoView(row)
+			scrollAfterFrames(func() { a.branchList.ScrollIntoView(row) })
 			return
 		}
 	}
