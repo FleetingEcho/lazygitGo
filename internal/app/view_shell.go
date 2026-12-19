@@ -736,7 +736,24 @@ func (a *app) headerButtons() {
 		})
 	})
 	group(2, func() {
-		shown(a.canFetchAndTag, func() { remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch) })
+		shown(a.canFetchAndTag, func() {
+			// A fetch that failed, as a private repository's does when it needs
+			// a second factor, leaves the button as a warning that says why and
+			// tries again when pressed.
+			ui.DynamicOn(live(func() bool { return a.fetchFailure() != "" }), func(failed bool) {
+				if !failed {
+					remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch)
+					return
+				}
+				shown(action("fetch"), func() {
+					iconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.beginFetch).
+						Tooltip(live(func() string {
+							return trf("Fetch failed: %s\nClick to try again.", fetchErrorSummary(a.fetchFailure()))
+						})).
+						Style(s.Background(s.Palette.Warning.Alpha(0.22)), s.BorderColor(s.Palette.Warning))
+				})
+			})
+		})
 		shown(a.canSyncCurrentBranch, func() {
 			// While the remote is asked, the button itself turns, in place of a
 			// dialog that might only close again.

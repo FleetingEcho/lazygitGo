@@ -99,7 +99,7 @@ func (a *app) beginFetchRemote(remote repository.Remote) {
 	run.manual = true
 	a.beginRepositoryActionMessage(trf("Fetched remote %s", remote.Name), "",
 		func(_ context.Context, session repository.Session) error {
-			return a.performFetch(run, session, false)
+			return a.reportFetchFailure(run, a.performFetch(run, session, false))
 		}, nil)
 }
 

@@ -17,7 +17,7 @@ func (a *app) beginFetch() {
 	run, prune := a.newFetchRun(""), a.settings.FetchPrune
 	run.manual = true
 	a.beginRepositoryActionMessage(tr(a.fetchSuccessMessage()), "", func(_ context.Context, session repository.Session) error {
-		return a.performFetch(run, session, prune)
+		return a.reportFetchFailure(run, a.performFetch(run, session, prune))
 	}, func() {
 		a.lastFetched, a.lastAutoFetch, a.autoFetchStopped = time.Now(), time.Now(), false
 	})
