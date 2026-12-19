@@ -268,3 +268,22 @@ func repositoryChanges(calls []string) []string {
 	}
 	return out
 }
+
+func TestPullAndPushRunAtOnceWhenTheirWindowsAreOff(t *testing.T) {
+	h, calls := historyHarness(t)
+	h.app.session = recordingGitSession{fakeSession{snapshot: h.app.snapshot, calls: calls}}
+	h.app.settings.PullWithoutAsking = true
+	h.app.settings.PushWithoutAsking = true
+
+	h.app.confirmPull()
+	if h.app.confirm != nil || h.app.pushReview.open {
+		t.Fatal("a pull with its window off still asked")
+	}
+	h.waitForCall(t, calls, "pull")
+
+	h.app.confirmPush()
+	if h.app.confirm != nil || h.app.pushReview.open {
+		t.Fatal("a push with its window off still asked")
+	}
+	h.waitForCall(t, calls, "push")
+}

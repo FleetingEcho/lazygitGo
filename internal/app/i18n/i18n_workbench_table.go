@@ -194,6 +194,10 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Working late":                            "还在忙吗",
 		"Ready when you are.":                     "准备好了就开始。",
 		"Open Workbench":                          "打开工作台",
+		"Confirm before pulling":                  "拉取前确认",
+		"Show what a pull will bring in before it runs. Off, a pull runs at once": "在拉取前显示它会带来什么。关闭后，拉取会立即执行",
+		"Confirm before pushing": "推送前确认",
+		"Show a window before a push. Off, a push runs at once; its hooks still run": "推送前显示一个窗口。关闭后，推送会立即执行，它的钩子仍会运行",
 	},
 	"zh-Hant": {
 		"Workbench list": "工作台列表", "Workbench details": "工作台詳情", "Workbench diff": "工作台差異", "Workbench header": "工作台頂列",
@@ -386,6 +390,10 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Working late":                            "還在忙嗎",
 		"Ready when you are.":                     "準備好了就開始。",
 		"Open Workbench":                          "開啟工作台",
+		"Confirm before pulling":                  "拉取前確認",
+		"Show what a pull will bring in before it runs. Off, a pull runs at once": "在拉取前顯示它會帶來什麼。關閉後，拉取會立即執行",
+		"Confirm before pushing": "推送前確認",
+		"Show a window before a push. Off, a push runs at once; its hooks still run": "推送前顯示一個視窗。關閉後，推送會立即執行，它的鉤子仍會執行",
 	},
 	"ja": {
 		"Workbench list": "ワークベンチの一覧", "Workbench details": "ワークベンチの詳細", "Workbench diff": "ワークベンチの差分", "Workbench header": "ワークベンチのヘッダー",
@@ -578,6 +586,10 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Working late":                            "遅くまでお疲れさまです",
 		"Ready when you are.":                     "準備ができたら、いつでもどうぞ。",
 		"Open Workbench":                          "ワークベンチを開く",
+		"Confirm before pulling":                  "プル前に確認",
+		"Show what a pull will bring in before it runs. Off, a pull runs at once": "プルの前に取り込まれる内容を表示します。オフにするとすぐにプルします",
+		"Confirm before pushing": "プッシュ前に確認",
+		"Show a window before a push. Off, a push runs at once; its hooks still run": "プッシュの前にウィンドウを表示します。オフにするとすぐにプッシュしますが、フックは実行されます",
 	},
 	"ko": {
 		"Workbench list": "워크벤치 목록", "Workbench details": "워크벤치 상세", "Workbench diff": "워크벤치 차이", "Workbench header": "워크벤치 헤더",
@@ -770,6 +782,10 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Working late":                            "늦게까지 고생이 많아요",
 		"Ready when you are.":                     "준비되면 언제든 시작하세요.",
 		"Open Workbench":                          "워크벤치 열기",
+		"Confirm before pulling":                  "풀 전에 확인",
+		"Show what a pull will bring in before it runs. Off, a pull runs at once": "풀 전에 가져올 내용을 보여 줍니다. 끄면 바로 풀합니다",
+		"Confirm before pushing": "푸시 전에 확인",
+		"Show a window before a push. Off, a push runs at once; its hooks still run": "푸시 전에 창을 표시합니다. 끄면 바로 푸시하며 훅은 계속 실행됩니다",
 	},
 	"es": {
 		"Workbench list": "Lista del Workbench", "Workbench details": "Detalles del Workbench", "Workbench diff": "Diff del Workbench", "Workbench header": "Encabezado del Workbench",
@@ -962,6 +978,10 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Working late":                            "Trabajando hasta tarde",
 		"Ready when you are.":                     "Cuando quieras.",
 		"Open Workbench":                          "Abrir Workbench",
+		"Confirm before pulling":                  "Confirmar antes de hacer pull",
+		"Show what a pull will bring in before it runs. Off, a pull runs at once": "Muestra lo que traerá un pull antes de ejecutarlo. Desactivado, el pull se ejecuta de inmediato",
+		"Confirm before pushing": "Confirmar antes de hacer push",
+		"Show a window before a push. Off, a push runs at once; its hooks still run": "Muestra una ventana antes de un push. Desactivado, el push se ejecuta de inmediato; sus hooks siguen ejecutándose",
 	},
 	"fr": {
 		"Workbench list": "Liste du Workbench", "Workbench details": "Détails du Workbench", "Workbench diff": "Diff du Workbench", "Workbench header": "En-tête du Workbench",
@@ -1154,6 +1174,10 @@ var workbenchTableTranslations = map[string]map[string]string{
 		"Working late":                            "Vous travaillez tard",
 		"Ready when you are.":                     "Quand vous voulez.",
 		"Open Workbench":                          "Ouvrir le Workbench",
+		"Confirm before pulling":                  "Confirmer avant de tirer",
+		"Show what a pull will bring in before it runs. Off, a pull runs at once": "Affiche ce qu'un pull apportera avant de l'exécuter. Désactivé, le pull s'exécute aussitôt",
+		"Confirm before pushing": "Confirmer avant de pousser",
+		"Show a window before a push. Off, a push runs at once; its hooks still run": "Affiche une fenêtre avant un push. Désactivé, le push s'exécute aussitôt ; ses hooks s'exécutent quand même",
 	},
 }
 

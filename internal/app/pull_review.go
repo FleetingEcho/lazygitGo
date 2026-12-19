@@ -24,6 +24,13 @@ func (a *app) pullReviewAvailable() bool {
 // in does when the branch has commits of its own; when it has none, a plain
 // question stands in.
 func (a *app) confirmPull() {
+	if a.settings.PullWithoutAsking {
+		if a.actionBusy || a.session == nil || a.confirm != nil || a.pushReview.open {
+			return
+		}
+		a.pullNow()
+		return
+	}
 	if a.pullReviewAvailable() {
 		a.openPullReview()
 		return
@@ -35,9 +42,12 @@ func (a *app) confirmPull() {
 // look over.
 func (a *app) confirmPullPlain() {
 	a.confirmAttention("Pull", a.snapshot.Branch,
-		"This integrates upstream changes into the current branch and working tree. Git may merge or rebase, and conflicts may require resolution.", func() {
-			a.beginRepositoryActionMessage(tr("Pulled the latest changes"), "", func(ctx context.Context, s repository.Session) error { return requireBranchRemoteSession(s).Pull(ctx) }, nil)
-		})
+		"This integrates upstream changes into the current branch and working tree. Git may merge or rebase, and conflicts may require resolution.", a.pullNow)
+}
+
+// pullNow pulls as the repository is configured, with nothing asked first.
+func (a *app) pullNow() {
+	a.beginRepositoryActionMessage(tr("Pulled the latest changes"), "", func(ctx context.Context, s repository.Session) error { return requireBranchRemoteSession(s).Pull(ctx) }, nil)
 }
 
 // pullChecking says a pull is asking the remote what it has, before any

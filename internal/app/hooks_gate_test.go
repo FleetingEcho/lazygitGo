@@ -328,3 +328,35 @@ func TestHooksAddButtonOpensTheGallery(t *testing.T) {
 		t.Fatalf("outside: gallery=%v settings open=%v", a.settingsUI.hookForm.gallery, a.settingsUI.open)
 	}
 }
+
+// With the push window off, the push still goes through its hooks: a blocking
+// hook stops it, and a hook that asks is still answered before anything is sent.
+func TestPushWithoutItsWindowStillRunsItsHooks(t *testing.T) {
+	a, h, git := hookRepo(t)
+	a.settings.PushWithoutAsking = true
+	head := git("rev-parse", "HEAD")
+	remoteHead := func() string { return git("ls-remote", "origin", "refs/heads/main") }
+
+	a.settings.Hooks = only(hooks.KindWIP, hooks.Block, nil)
+	a.confirmPush()
+	h.waitFor(t, "the blocking hook's answer", func() bool { return a.confirm != nil && a.confirm.settled })
+	if c := a.confirm; !c.disabled || c.confirmLabel != "Blocked by a hook" {
+		t.Fatalf("the hook did not block: %+v", c)
+	}
+	if strings.Contains(remoteHead(), head) {
+		t.Fatal("a blocked push reached the remote")
+	}
+	a.cancelConfirm()
+
+	a.settings.Hooks = nil // the built-in authors check asks first
+	a.confirmPush()
+	h.waitFor(t, "the question", func() bool { return a.confirm != nil && !a.confirm.disabled })
+	if a.confirm.confirmLabel != "Push anyway" {
+		t.Fatalf("the hook did not ask: %+v", a.confirm)
+	}
+	if strings.Contains(remoteHead(), head) {
+		t.Fatal("the push went out before the hook was answered")
+	}
+	a.acceptConfirm()
+	h.waitFor(t, "the push", func() bool { return strings.Contains(remoteHead(), head) })
+}
