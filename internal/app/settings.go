@@ -229,8 +229,8 @@ type appSettings struct {
 	EditorErrorLens           bool     `json:"editorErrorLens"`
 	EditorErrorLensSeverities []string `json:"editorErrorLensSeverities"`
 	// EditorErrorLensStatusBar adds the status bar's problem counts, which open
-	// a list of them. Off unless chosen.
-	EditorErrorLensStatusBar bool `json:"editorErrorLensStatusBar,omitempty"`
+	// a list of them. On unless turned off, so it is saved either way.
+	EditorErrorLensStatusBar bool `json:"editorErrorLensStatusBar"`
 	// EditorErrorLensHideInExplorer leaves the explorer's file names as they
 	// are, without the problem color and count. Shown unless chosen.
 	EditorErrorLensHideInExplorer bool `json:"editorErrorLensHideInExplorer"`
@@ -476,6 +476,7 @@ func defaultSettings() appSettings {
 		EditorStickyScroll:            true,
 		EditorErrorLens:               true,
 		EditorErrorLensHideInExplorer: true,
+		EditorErrorLensStatusBar:      true,
 		EditorErrorLensSeverities:     []string{"error", "warning"},
 		AutoSaveDelay:                 defaultAutoSaveDelay,
 		AutoSaveConfigured:            true,

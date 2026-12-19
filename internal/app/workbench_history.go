@@ -165,3 +165,11 @@ func (a *app) workbenchCommitStat(w *workbenchState, commit repository.Commit, r
 		}
 	})
 }
+
+// resetHistoryView puts the history back at its top with no commit chosen. It
+// runs when another repository, worktree or branch is chosen: its history is a
+// different one, and the place in the last would only be a place nobody left.
+func (w *workbenchState) resetHistoryView() {
+	w.logSel = -1
+	w.logList.ScrollTo(0, s.Start)
+}

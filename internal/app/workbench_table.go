@@ -60,6 +60,12 @@ func (w *workbenchState) colShown(id string, window float32) bool {
 	if window >= wbSplitMin && w.currentKey().kind != 0 {
 		avail = window * w.mem.listPercent / 100
 	}
+	if w.listSize != nil {
+		// The measure only counts under the divider and window it was made for.
+		if measured := w.listSize.Get().Width; measured > 0 && w.measuredAt == (wbMeasure{w.mem.listPercent, window}) {
+			avail = measured
+		}
+	}
 	// A tree's children sit in by an indent, which the name column gives up: the
 	// columns are chosen for the deepest row, or its cells would overflow the
 	// right edge and stand off the heading.

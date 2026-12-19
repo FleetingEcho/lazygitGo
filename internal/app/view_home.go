@@ -686,7 +686,10 @@ func (a *app) recentSectionView(split, showTime bool) {
 		ui.Column().Style(s.Width(s.Fill), s.Grow(1), a.homeFill(homeSurface), s.BorderWidth(1),
 			homeEdge(), cornerRadius(12), classicBevel(true), s.Overflow(s.Clip)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(recentHeaderHeight), s.NoShrink(true),
-				s.Padding(0, 16+recentListPadding+recentScrollbarGap, 0, 16+recentListPadding), s.Align(s.Center),
+				themed(func(t *ui.Theme) s.Attr {
+					left, right := recentSidePadding(t)
+					return s.Padding(0, 16+right, 0, 16+left)
+				}), s.Align(s.Center),
 				a.homeFill(homeSurfaceHover), s.Gap(8)).Children(func() {
 				// No frame and no face of its own, whatever the theme: it only lights while
 				// the mode is on, and under the pointer.
@@ -737,7 +740,10 @@ func (a *app) recentSectionView(split, showTime bool) {
 				ui.AfterFrame(safeEvent0(func() { a.homeListRect = list.Bounds() }))
 				list.Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(recentRowGap),
-						s.Padding(recentListPadding, recentListPadding+recentScrollbarGap, recentListPadding, recentListPadding)).Children(func() {
+						themed(func(t *ui.Theme) s.Attr {
+							left, right := recentSidePadding(t)
+							return s.Padding(recentListPadding, right, recentListPadding, left)
+						})).Children(func() {
 						ui.For(live(func() []recentHistoryKey {
 							a.syncRecent()
 							keys := make([]recentHistoryKey, 0, len(a.visibleRecent))
@@ -1169,3 +1175,12 @@ func (a *app) openRecentInEditor(path string) {
 // recentTimeWidth is the last-opened column's width, in the header and in every
 // row, wide enough for its title and the sort icon beside it.
 const recentTimeWidth = float32(112)
+
+// recentSidePadding is the room left and right of the rows in the recent list.
+// The scrollbar floats over the list's right edge and keeps no lane of its own,
+// so the gap the list used to keep for it on the right is shared with the left:
+// the rows stand as far from the card's left edge as from its right.
+func recentSidePadding(*ui.Theme) (left, right float32) {
+	side := (2*recentListPadding + recentScrollbarGap) / 2
+	return side, side
+}

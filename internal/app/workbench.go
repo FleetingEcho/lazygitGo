@@ -130,7 +130,14 @@ type workbenchState struct {
 	detailsAnim    *ui.Animated
 	detailsSliding *ui.Signal[bool]
 	detailsRoom    ui.Reader[ui.Size]
-	detailsOpenPx  float32
+	// listSize is the list card's own size, which the table's columns are chosen
+	// for: its share of the window is only an estimate, off by the margins, the
+	// rails of collapsed panes and the panes that open beside it.
+	listSize      ui.Reader[ui.Size]
+	measuredAt    wbMeasure
+	splitAnim     *ui.Animated
+	split         wbSplitMove
+	detailsOpenPx float32
 	// multi shows checkboxes on the repositories; picked holds the checked ones
 	// by repository id.
 	multi  bool
@@ -1541,6 +1548,7 @@ func (a *app) wantDetail(w *workbenchState, now int64) {
 		}
 		w.detailKey, w.detailCtx = key, nil
 		w.detailFiles, w.detailLog = false, false
+		w.resetHistoryView()
 	}
 	dir, ref, base, branch, ok := w.detailTarget(key)
 	if !ok || key.kind == 0 {
@@ -1659,4 +1667,15 @@ func (a *app) loadMoreLog(w *workbenchState) {
 			}
 		})
 	}()
+}
+
+// wbMeasure is the divider and window width a measured list width belongs to.
+type wbMeasure struct{ percent, window float32 }
+
+// wbSplitMove is a change of the panes' shares that eases in: where each divider
+// starts and ends, and whether it is under way.
+type wbSplitMove struct {
+	active           bool
+	listFrom, listTo float32
+	diffFrom, diffTo float32
 }

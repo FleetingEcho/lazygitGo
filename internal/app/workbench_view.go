@@ -27,7 +27,17 @@ func (a *app) workbenchView() {
 					list := func(corner func()) func() {
 						return func() {
 							ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-								islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))).Label(tr("Workbench list")).Children(func() {
+								card := islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))).Label(tr("Workbench list"))
+								// The columns are chosen for the width the list really has.
+								w.listSize = card.Size()
+								// What was measured belongs to the divider and window it was
+								// measured under: after either moves, the estimate leads until
+								// the new measure arrives, so the columns do not jump twice.
+								measured := w.listSize
+								ui.Watch(func() float32 { return measured.Get().Width }, func(_, _ float32) {
+									w.measuredAt = wbMeasure{percent: w.mem.listPercent, window: size.Peek().Width}
+								})
+								card.Children(func() {
 									a.workbenchToolbar(w, corner)
 									wbRule()
 									ui.Show(live(func() bool { return w.mem.flt.changes == "changed" && w.results.Unconfirmed > 0 }), func() {
@@ -121,6 +131,22 @@ func (a *app) workbenchDetailsSlide(w *workbenchState, room ui.Reader[ui.Size]) 
 	w.detailsRoom = room
 	w.detailsSliding = ui.NewSignal(false)
 	w.detailsAnim = ui.NewAnimated(0, ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut})
+	// The dividers ease when a diff opens or closes, so neither the list nor the
+	// diff jumps into its place.
+	w.splitAnim = ui.NewAnimated(1, ui.Animation{Duration: wbSplitDuration(), Ease: ui.EaseInOut})
+	ui.Watch(func() float32 { return w.splitAnim.Get() }, func(at, _ float32) {
+		if !w.split.active {
+			return
+		}
+		m := w.split
+		w.mem.listPercent = m.listFrom + (m.listTo-m.listFrom)*at
+		w.mem.diffPercent = m.diffFrom + (m.diffTo-m.diffFrom)*at
+		if at >= 1 {
+			w.split.active = false
+			w.mem.listPercent, w.mem.diffPercent = m.listTo, m.diffTo
+		}
+		redraw()
+	})
 	ui.Watch(func() bool { return w.detailsAnim.Settled() }, func(settled, _ bool) {
 		if settled && w.detailsSliding.Peek() {
 			w.detailsSliding.Set(false)
@@ -1298,4 +1324,26 @@ func (a *app) fitDetailsTop(w *workbenchState, content float32) {
 			w.topHeight, w.autoTop = want, want
 		}
 	})
+}
+
+// wbSplitDuration is how long the list and the diff take to ease into place.
+func wbSplitDuration() time.Duration {
+	if paneCollapseDuration <= 0 {
+		return 0
+	}
+	return 250 * time.Millisecond
+}
+
+// easeSplit moves the list's and the diff's shares to the given ones over a
+// moment, or at once when motion is off.
+func (w *workbenchState) easeSplit(listFrom, listTo, diffFrom, diffTo float32) {
+	if wbSplitDuration() <= 0 || w.splitAnim == nil || (listFrom == listTo && diffFrom == diffTo) {
+		w.split.active = false
+		w.mem.listPercent, w.mem.diffPercent = listTo, diffTo
+		return
+	}
+	w.mem.listPercent, w.mem.diffPercent = listFrom, diffFrom
+	w.split = wbSplitMove{true, listFrom, listTo, diffFrom, diffTo}
+	w.splitAnim.Jump(0)
+	w.splitAnim.Animate(1, ui.Animation{Duration: wbSplitDuration(), Ease: ui.EaseInOut})
 }
