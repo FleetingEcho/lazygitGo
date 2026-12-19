@@ -1260,6 +1260,24 @@ func settingsChoiceChip(label, tooltip string, shown func() bool) ui.Element {
 	return chip
 }
 
+// settingsToneChip is a choice chip with a colour of its own: tinted a little
+// when it is not chosen, so each choice is told apart at a glance, and strongly
+// when it is.
+func settingsToneChip(label, tooltip string, tone func(*ui.Theme) s.Color, shown func() bool) ui.Element {
+	chip := navButtonBase().Role(ui.RoleCheckBox).Checked(liveBool(shown)).Label(label).Tooltip(tooltip)
+	chip.Style(s.Height(28), s.Padding(3, 8), s.Gap(6), s.Align(s.Center), s.BorderWidth(1),
+		restyled(func(t *ui.Theme) s.Attr {
+			c := tone(t)
+			if shown() {
+				return s.Of(s.Radius(t.Radius), s.Background(c.Alpha(0.24)), s.BorderColor(c.Alpha(0.7)),
+					s.TextColor(c), s.Hover(s.Background(c.Alpha(0.32))))
+			}
+			return s.Of(s.Radius(t.Radius), s.Background(c.Alpha(0.07)), s.BorderColor(c.Alpha(0.25)),
+				s.TextColor(c.Alpha(0.75)), s.Hover(s.Background(c.Alpha(0.16))))
+		}))
+	return chip
+}
+
 // settingsChoiceCard gives each related group of choices its own visual
 // boundary and enough room to scan its heading independently.
 func settingsChoiceCard(title, hint string, build func()) {
