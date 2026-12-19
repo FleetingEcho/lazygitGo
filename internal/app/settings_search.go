@@ -267,7 +267,7 @@ var settingsChangedFields = map[string][]string{
 	"Wrap long lines": {"EditorWordWrap"}, "Auto-close brackets and quotes": {"EditorAutoClose"},
 	"Inlay hints": {"EditorInlayHints"}, "Semantic highlighting": {"EditorSemanticHighlighting"},
 	"Minimap": {"EditorMinimap"}, "Sticky symbol header": {"EditorStickyScroll"},
-	"Error Lens": {"EditorErrorLens"}, "Severities": {"EditorErrorLensSeverities"},
+	"Error Lens": {"EditorErrorLens"}, "Severities": {"EditorErrorLensSeverities"}, "Problems in the status bar": {"EditorErrorLensStatusBar"}, "Problems in the file explorer": {"EditorErrorLensHideInExplorer"},
 	"Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"},
 }
 

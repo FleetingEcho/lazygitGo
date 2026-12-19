@@ -1351,6 +1351,7 @@ func (a *app) statusBar() {
 			a.resourceUsageView()
 			// One for the window, as in VS Code, and not one a column: it tells
 			// of the file the focused column shows.
+			shown(a.codeProblemsShown, a.codeProblemsButton)
 			shown(func() bool { return a.workspaceTab == sectionCode && a.activeCodeDocument() != nil }, a.codeLanguageServersButton)
 			shown(a.codeLanguageModeShown, a.codeLanguageModeButton)
 			shown(func() bool { return a.branchTools.conflictsLoading }, func() {

@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -369,7 +370,17 @@ func (a *app) codeFileTree(filtered bool) {
 			guides.decorateUnless(button, item, row, &dragging).Children(func() {
 				fileTypeMark(item.path, 13, row.Selected)
 				tint := s.Dynamic(func() s.Attr {
-					if !entry.tinted || row.Selected() {
+					if row.Selected() {
+						return s.Attr{}
+					}
+					// Like VS Code: a file with problems is named in their color.
+					if errors, warnings := a.codeProblemCounts(item.path); errors+warnings > 0 {
+						if errors > 0 {
+							return s.TextColor(s.Palette.Danger)
+						}
+						return s.TextColor(s.Palette.Warning)
+					}
+					if !entry.tinted {
 						return s.Attr{}
 					}
 					return s.TextColor(entry.tint)
@@ -382,6 +393,28 @@ func (a *app) codeFileTree(filtered bool) {
 					button.Tooltip(item.path)
 					foundPathLabel(item.path, tint)
 				}
+				ui.Show(live(func() bool {
+					errors, warnings := a.codeProblemCounts(item.path)
+					return errors+warnings > 0
+				}), func() {
+					ui.Text(live(func() string {
+						errors, warnings := a.codeProblemCounts(item.path)
+						return strconv.Itoa(errors + warnings)
+					})).Style(smallText(4), s.FontWeight(s.Bold), s.LineHeight(1), s.NoShrink(true), s.Padding(1, 3), cornerRadius(999), s.Dynamic(func() s.Attr {
+						// A filled pill, so it stays red on a selected row too.
+						if errors, _ := a.codeProblemCounts(item.path); errors > 0 {
+							return s.Of(s.Background(s.Palette.Danger), s.TextColor(s.RGB(255, 255, 255)))
+						}
+						return s.Of(s.Background(s.Palette.Warning), s.TextColor(s.RGB(30, 30, 30)))
+					}))
+				})
+				// The bookmarked-files list says how many each file has.
+				ui.Show(live(func() bool {
+					return a.code.explorer.scope == scopeBookmarked && a.bookmarkCount(item.path) > 0
+				}), func() {
+					pillBadge(live(func() string { return strconv.Itoa(a.bookmarkCount(item.path)) })).
+						Tooltip(live(func() string { return trf("%d bookmarks in this file", a.bookmarkCount(item.path)) }))
+				})
 				if entry.status != "" {
 					ui.Text(entry.status).Style(smallText(1), s.FontWeight(s.Bold), s.Dynamic(func() s.Attr {
 						if row.Selected() {
@@ -680,16 +713,16 @@ func (a *app) codeSearchToggleButton(text, label string, active *bool, rerun boo
 	on := live(func() bool { return *active })
 	button := compactIconButton(navButtonBase()).Style(s.Width(24), s.Height(24)).
 		Label(tr(label)).Tooltip(tr(label)).Checked(on)
-	button.Style(s.Dynamic(func() s.Attr {
+	button.Style(selectedButtonLook(on), s.Dynamic(func() s.Attr {
 		if on() {
-			return s.Background(s.Palette.Accent.Alpha(0.16))
+			return s.Attr{}
 		}
 		return s.Hover(s.Background(s.Palette.SurfaceHover))
 	}))
 	button.Children(func() {
 		ui.Text(text).Style(smallText(1), s.FontWeight(s.Bold), s.Dynamic(func() s.Attr {
 			if on() {
-				return s.TextColor(s.Palette.Accent)
+				return s.TextColor(s.Palette.AccentText)
 			}
 			return s.TextColor(s.Palette.TextMuted)
 		}))

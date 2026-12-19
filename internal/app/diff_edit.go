@@ -58,7 +58,7 @@ func lockedDiff(change changeRow) (title, advice string, locked bool) {
 // staged side, a deleted file or a conflict, which its own pane resolves.
 func diffEditable(change changeRow) bool {
 	file := change.diffFile()
-	return file.Unstaged && !file.Deleted && !file.HasMergeConflicts
+	return file.Unstaged && !file.Deleted && !file.HasMergeConflicts && !binaryByName(file.Path)
 }
 
 // diffEditing is the file the Changes page is editing, if the one chosen is.

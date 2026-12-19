@@ -383,21 +383,28 @@ type codeState struct {
 	searchFolderDraft string
 	workspaceFormOpen bool
 	// rootCollapsed folds the whole file tree into its root row.
-	rootCollapsed               bool
-	workspaceFormError          string
-	searchFiltersOpen           bool
-	searchFolderSelectionSeq    uint64
-	searchError                 string
-	searchRunning               bool
-	searchLoadingMore           bool
-	searchHasMore               bool
-	searchAfterFiles            bool
-	searchResults               []workspaceSearchMatch
-	searchBackend               workspaceSearchBackend
-	searchToken                 uint64
-	searchDebounceSeq           uint64
-	searchCancel                context.CancelFunc
-	languageServersOpen         bool
+	rootCollapsed            bool
+	workspaceFormError       string
+	searchFiltersOpen        bool
+	searchFolderSelectionSeq uint64
+	searchError              string
+	searchRunning            bool
+	searchLoadingMore        bool
+	searchHasMore            bool
+	searchAfterFiles         bool
+	searchResults            []workspaceSearchMatch
+	searchBackend            workspaceSearchBackend
+	searchToken              uint64
+	searchDebounceSeq        uint64
+	searchCancel             context.CancelFunc
+	languageServersOpen      bool
+	problemsOpen             bool
+	scan                     *problemScan
+	// The problems list's filters: text, the severities left out, and whether
+	// it lists only the file in front.
+	problemsQuery               string
+	problemsLevel               int
+	problemsCurrentOnly         bool
 	languageServersHoverBlocked bool
 	markdownPreviewPercent      float32
 	// markdownShown says, by column, whether a column shows the Markdown
@@ -837,7 +844,7 @@ func (a *app) syncCodeTree() {
 		// reaches it, so a huge repository's folders inside folded ones are
 		// never walked.
 		sort.Strings(directories)
-		a.code.rows = buildFileTreeRowsFast(a.code.visiblePaths, directories, func(directory string) bool {
+		a.code.rows = buildFileTreeRowsFast(a.code.visiblePaths, directories, scope == "" && !singleFolderFoldingOff.Load(), func(directory string) bool {
 			key := fileTreeCollapseKey(codeFileTreeScope, directory)
 			if scope != "" && codePathWithin(scope, directory) {
 				// The path to the opened folder is never folded.
@@ -1210,6 +1217,10 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 				document.imagePreview = preview
 				document.loaded = true
 				return a.codeDocumentShown(document)
+			}
+			if binaryByName(document.path) || isLFSPointer(content) {
+				// A binary type, or the text that stands in for one, is shown and not edited.
+				document.readOnly, document.state.ReadOnly = true, true
 			}
 			position, scrollY := document.state.CursorPos(), document.state.ScrollY()
 			document.state.Buffer.Reset(string(content))

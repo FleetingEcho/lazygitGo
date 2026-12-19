@@ -171,9 +171,9 @@ func finderButton(open *bool, query *string, field *ui.Element, label, tooltip, 
 			}
 			return tr(tooltip)
 		})
-	button.Style(restyled(func(t *ui.Theme) s.Attr {
+	button.Style(selectedButtonLook(on), restyled(func(t *ui.Theme) s.Attr {
 		if on() {
-			return s.Of(s.Background(t.Accent.Alpha(0.14)), s.TextColor(t.Accent))
+			return s.Attr{}
 		}
 		return s.TextColor(t.Text)
 	}))

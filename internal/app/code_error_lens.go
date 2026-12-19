@@ -214,3 +214,26 @@ func (a *app) syncErrorLens(document *codeDocument) {
 	a.applyCodeGutterMarks(document)
 	syncCodeDocumentInlays(document)
 }
+
+// codeProblemCounts is how many errors and warnings the language servers
+// report for an open file; a file that is not open has none to show.
+func (a *app) codeProblemCounts(path string) (errors, warnings int) {
+	if a.settings.EditorErrorLensHideInExplorer {
+		return 0, 0
+	}
+	document := a.code.documents[path]
+	if document == nil {
+		return 0, 0
+	}
+	for _, diagnostics := range document.languageDiagnostics {
+		for _, d := range diagnostics {
+			switch d.Severity {
+			case editor.SeverityError:
+				errors++
+			case editor.SeverityWarning:
+				warnings++
+			}
+		}
+	}
+	return errors, warnings
+}

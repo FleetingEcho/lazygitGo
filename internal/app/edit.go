@@ -192,7 +192,7 @@ func (a *app) requestFileEdit() {
 				a.fileEditError = tr("This file is too large to open here.")
 				return
 			}
-			if binary {
+			if binary || binaryByName(file.Path) {
 				a.fileEditBinary = true
 				a.fileEditPreview = preview
 				return
