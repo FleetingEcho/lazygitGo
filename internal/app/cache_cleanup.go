@@ -429,7 +429,7 @@ func (s cacheUsageState) totalBytes() int64 {
 func (s cacheUsageState) keptBytes() int64 {
 	var total int64
 	for _, entry := range cacheEntries {
-		if entry.clear == clearNever {
+		if entry.clear == clearNever || entry.clear == clearJournals {
 			total += s.bytes[entry.id]
 		}
 	}

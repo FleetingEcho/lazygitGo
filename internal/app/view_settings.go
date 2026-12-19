@@ -181,11 +181,10 @@ func (a *app) closeSettings() {
 // settingsModal is the preferences dialog: it sits over whatever page is
 // showing, applies every change to the next frame, and stores it at once.
 func (a *app) settingsModal() {
-	// The theme editor, like cache management, is a child modal: Settings
-	// gives way to it and does not compete for input.
-	modalOverlay(func() bool {
-		return a.settingsUI.open && !a.settingsUI.themeEditorOpen && !a.cacheRepositories.open
-	}, a.settingsDialog)
+	// The theme editor is a child modal: Settings gives way to it and does not
+	// compete for input. Cache management stacks over Settings instead, which
+	// stays beneath it, as the Hooks page's dialogs do.
+	modalOverlay(func() bool { return a.settingsUI.open && !a.settingsUI.themeEditorOpen }, a.settingsDialog)
 	// The Hooks page's dialogs float over Settings, which stays beneath them.
 	modalOverlay(func() bool { return a.settingsUI.open && a.hookDialogOpen() }, a.hookDialog)
 	a.cacheRepositoriesModal()
@@ -211,7 +210,7 @@ func (a *app) settingsDialog() {
 	// dismissal of the parent dialog as well.
 	covered := func() bool {
 		trackUI()
-		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen()
+		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
@@ -531,7 +530,7 @@ func (a *app) cacheSettings() {
 			}
 		})
 		a.indexLimitSelect()
-		settingsNote(tr("Clear cache removes only the first four rows. Unsaved editor recovery, installed tools, settings and Git safety journals are never cleared from here."), 1)
+		settingsNote(tr("Clear cache removes only the first four rows. Unsaved editor recovery, installed tools and settings are never cleared from here; Git safety journals only after you confirm."), 1)
 	})
 }
 
