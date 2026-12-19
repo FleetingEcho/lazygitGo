@@ -253,7 +253,6 @@ func (s *gitSession) detailsFingerprint(ctx context.Context) (string, error) {
 // Snapshot retains the complete read used by actions and refreshes. Opening
 // a real repository uses CoreSnapshot and DetailsSnapshot separately instead.
 func (s *gitSession) Snapshot(ctx context.Context) (Snapshot, error) {
-	defer TraceStep("Snapshot (core + details)")()
 	core, err := s.CoreSnapshot(ctx)
 	if err != nil {
 		return Snapshot{}, err
@@ -283,7 +282,6 @@ func (s *gitSession) OpeningSnapshot(ctx context.Context) (Snapshot, error) {
 }
 
 func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Snapshot, error) {
-	defer TraceStep(fmt.Sprintf("coreSnapshot deferStats=%v", deferFileStats))()
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}

@@ -568,7 +568,6 @@ func hasUnmergedWorkspaceEntries(entries []workspaceIndexEntry) bool {
 }
 
 func (s *gitSession) captureWorkspaceArchive(listing string, scope workspaceArchiveScope) (*workspaceArchive, error) {
-	defer TraceStep("captureWorkspaceArchive")()
 	entries, rawIndex, err := s.captureWorkspaceIndex()
 	if err != nil {
 		return nil, err
