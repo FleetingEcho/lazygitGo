@@ -601,12 +601,33 @@ func (a *app) applyIndexLimitChoice(label string) {
 	}
 }
 
+// cacheInfoBadge is the round (i) beside a title. The explanation shows when the
+// pointer rests on it, and stays on screen when it is clicked, so that it can be
+// read at leisure and on a touch screen.
 func cacheInfoBadge(label, description string) {
-	ui.Box().Role(ui.RoleImage).Label(trf("%s information", tr(label))).Tooltip(tr(description)).
+	shown := new(bool)
+	open := bind(shown)
+	badge := ui.Box().Role(ui.RoleButton).Label(trf("%s information", tr(label))).Tooltip(tr(description)).
 		Style(s.Width(20), s.Height(20), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-			s.Background(s.Palette.Accent.Alpha(0.08))).Children(func() {
+			s.Background(s.Palette.Accent.Alpha(0.08)), s.Hover(s.Background(s.Palette.Accent.Alpha(0.2))))
+	badge.HasPopup(ui.PopupDialog).Expanded(open).OnClick(handler(func() { open.Set(!open.Peek()) }))
+	badge.Children(func() {
 		ui.Icon(infoIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
 	})
+	ui.Popover(badge, open, func(panel ui.Element) {
+		panel.Role(ui.RoleDialog).Label(tr(label)).Style(tipCardStyle(), s.Width(300), s.Gap(6)).Children(func() {
+			ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
+			ui.Text(tr(description)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+	})
+}
+
+// tipCardStyle is the look of the explanations: a raised card with a hairline
+// border and a soft shadow, not a bare dark box.
+func tipCardStyle() s.Attr {
+	return s.Of(s.Padding(10, 12), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		s.TextColor(s.Palette.Text), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius + 4) }),
+		s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.28)}))
 }
 
 func (a *app) appearanceSettings() {

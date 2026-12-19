@@ -739,13 +739,13 @@ func (a *app) hookFormFields() {
 	form := &a.settingsUI.hookForm
 	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 		field := func(row, hint, placeholder string, value *string) {
-			settingRow(row, tr(hint), func() {
+			settingRowInfo(row, tr(hint), func() {
 				input := ui.TextInput(bind(value)).Placeholder(placeholder)
 				recordedField(input.Element).Label(tr(row)).Style(s.Grow(1))
 			})
 		}
 		field("Name", "Shown in the list and in what the hook reports", tr("My hook"), &form.name)
-		settingRow("When it finds something", "What happens to the push, the commit or the deletion", func() {
+		settingRowInfo("When it finds something", "What happens to the push, the commit or the deletion", func() {
 			for _, severity := range []hooks.Severity{hooks.Info, hooks.Warn, hooks.Block} {
 				severity := severity
 				shown := func() bool { trackUI(); return a.settingsUI.hookForm.severity == severity }
@@ -759,8 +759,10 @@ func (a *app) hookFormFields() {
 		}
 		field("Only on branches", "Optional. Patterns such as main or release/*; empty means every branch", example("main, release/*"), &form.branches)
 		field("Only to remotes", "Optional. Remote names; empty means every remote", example("origin"), &form.remotes)
-		ui.Text(tr("Rules")).Style(s.FontWeight(s.Bold))
-		settingsNote(tr("The hook reports what any of its rules finds. A rule reads parts of the push, the commit or the branch and tests each with a regex, globs, words, an expression or a command."), 1)
+		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(tr("Rules")).Style(s.FontWeight(s.Bold))
+			cacheInfoBadge("Rules", "The hook reports what any of its rules finds. A rule reads parts of the push, the commit or the branch and tests each with a regex, globs, words, an expression or a command.")
+		})
 		ui.DynamicOn(live(func() int { trackUI(); return len(a.settingsUI.hookForm.rules) }), func(int) {
 			for i := range a.settingsUI.hookForm.rules {
 				a.hookRuleCard(i)
@@ -808,12 +810,12 @@ func (a *app) hookRuleCard(i int) {
 			})
 		})
 		field := func(row, hint, placeholder string, value *string) {
-			settingRow(row, tr(hint), func() {
+			settingRowInfo(row, tr(hint), func() {
 				recordedField(ui.TextInput(bind(value)).Placeholder(placeholder).Element).Label(tr(row)).Style(s.Grow(1))
 			})
 		}
 		field("Rule name", "Shown when the rule reports a problem", tr("My rule"), &d.name)
-		settingRow("Reads", "What the rule looks at. Each one it reads is tested on its own", func() {
+		settingRowInfo("Reads", "What the rule looks at. Each one it reads is tested on its own", func() {
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 				for _, target := range hooks.TargetDocs {
 					name := target.Name
@@ -832,7 +834,7 @@ func (a *app) hookRuleCard(i int) {
 				}
 			})
 		})
-		settingRow("Tests with", "How each thing it reads is tested", func() {
+		settingRowInfo("Tests with", "How each thing it reads is tested", func() {
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 				for _, m := range hookMatchers {
 					m := m
