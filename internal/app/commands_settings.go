@@ -22,6 +22,11 @@ func (a *app) commandsSettings() {
 			ui.Column().Style(s.Grow(1)).Children(func() {
 				settingsGroup(commandIcon, "Custom commands", "Your own keys for shell commands in this repository")
 			})
+			flatToggleIconButton("Examples", "Show or hide ready-made commands to add", commandIcon, 15, 5,
+				func() bool { return a.settingsUI.customCommandExamplesOpen }, func() {
+					a.settingsUI.customCommandExamplesOpen = !a.settingsUI.customCommandExamplesOpen
+					redraw()
+				})
 			flatIconButton("Add command", "Add a custom command", plusIcon, 15, 5,
 				func() bool { return a.settingsUI.customCommandFormOpen }, func() { a.openCustomCommandForm(-1) })
 		})
@@ -35,6 +40,7 @@ func (a *app) commandsSettings() {
 			}
 		})
 
+		a.customCommandExamplesPanel()
 		ui.Show(live(func() bool { return len(a.settings.CustomCommands) == 0 }), func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(28), s.Align(s.Center), s.Background(s.Palette.Surface.Alpha(0.4)),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded(4)).Children(func() {
@@ -44,6 +50,10 @@ func (a *app) commandsSettings() {
 					Style(muted, smallText(1), s.TextAlign(s.Center), s.MaxWidth(380))
 				ui.Row().Style(s.Gap(8)).Children(func() {
 					iconTextButton("Add command", "Add a custom command", plusIcon, false, func() { a.openCustomCommandForm(-1) })
+					iconTextButton("From examples", "Choose from ready-made commands", commandIcon, false, func() {
+						a.settingsUI.customCommandExamplesOpen = !a.settingsUI.customCommandExamplesOpen
+						redraw()
+					})
 				})
 			})
 		})

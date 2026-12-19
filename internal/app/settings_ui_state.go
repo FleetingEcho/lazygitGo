@@ -31,6 +31,7 @@ type settingsUIState struct {
 	customEditorFormError   string
 
 	customCommandFormOpen     bool
+	customCommandExamplesOpen bool
 	customCommandFormEdit     int
 	customCommandFormName     string
 	customCommandFormCommand  string

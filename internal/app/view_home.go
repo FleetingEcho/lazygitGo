@@ -661,12 +661,38 @@ func (a *app) recentSectionView(split, showTime bool) {
 			ui.Row().Style(s.Width(s.Fill), s.Height(recentHeaderHeight), s.NoShrink(true),
 				s.Padding(0, 16+recentListPadding+recentScrollbarGap, 0, 16+recentListPadding), s.Align(s.Center),
 				a.homeFill(homeSurfaceHover), s.Gap(8)).Children(func() {
+				// No frame and no face of its own, whatever the theme: it only lights while
+				// the mode is on, and under the pointer.
+				multi := liveBool(func() bool { return a.recentMulti })
+				pick := navButtonBase().Label(tr("Select multiple folders")).Tooltip(tr("Show or hide folder checkboxes")).Checked(multi)
+				pick.Style(s.Width(iconButtonWidth), s.Height(iconButtonHeight), s.NoShrink(true), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+					s.BorderWidth(0), cornerRadius(6),
+					restyled(func(t *ui.Theme) s.Attr {
+						if multi() {
+							return s.Of(s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.Hover(s.Background(t.Accent.Alpha(0.3))))
+						}
+						return s.Of(s.Background(s.Transparent), s.Hover(s.Background(t.SurfaceHover)))
+					}))
+				pick.OnClick(handler(func() {
+					a.recentMulti = !a.recentMulti
+					a.recentPicked = nil
+					redraw()
+				}))
+				pick.Children(func() {
+					ui.Icon(selectCommitsIcon).Style(s.FontSize(15), s.Dynamic(func() s.Attr {
+						if multi() {
+							return s.TextColor(s.Palette.Accent)
+						}
+						return s.TextColor(s.Palette.Text)
+					}))
+				})
 				a.recentSortHeader(columnLabel, true, 0)
 				if showTime {
 					a.recentSortHeader("Last opened", false, recentTimeWidth)
 				}
 				ui.Box().Style(s.Width(actionWidth))
 			})
+			a.recentPickBar()
 			ui.Divider()
 			minRowsHeight := 2*rowHeight + recentRowGap + 2*recentListPadding
 			ui.Show(live(func() bool { a.syncRecent(); return len(a.visibleRecent) == 0 }), func() {
@@ -774,6 +800,11 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 		if i := a.recentIndex(key); i >= 0 {
 			a.selectedRecent = i
 		}
+		// Choosing folders to remove, a click checks the row instead of opening it.
+		if a.recentMulti {
+			a.toggleRecentPicked(key)
+			return
+		}
 		a.openRecent(key.path)
 	}))
 	row.PopoverMenu(func(m *ui.Menu) { a.recentRowMenu(m, repository(), services) })
@@ -786,6 +817,13 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 		}))
 		ui.DynamicOn(live(repository), func(repo recentRepository) {
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 16, 0, 13), s.Gap(8)).Children(func() {
+				ui.Show(live(func() bool { return a.recentMulti }), func() {
+					ui.Checkbox(bindFunc(func() bool { return a.recentPicked[key] }, func(on bool) {
+						if a.recentPicked[key] != on {
+							a.toggleRecentPicked(key)
+						}
+					}), "").Label(trf("Select %s", key.path))
+				})
 				ui.Box().Style(s.Width(35), s.Height(35), s.NoShrink(true), cornerRadius(9), s.Align(s.Center),
 					s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
 					ui.Icon(folderIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))

@@ -920,7 +920,9 @@ func (a *app) loadSettings() {
 	quitOnClose = a.settings.QuitOnClose
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap
-	a.commitDetailsLayout = a.settings.CommitDetailsLayout
+	if a.workbench == nil { // the Workbench page keeps its own layout
+		a.commitDetailsLayout = a.settings.CommitDetailsLayout
+	}
 	a.ignoreUntracked = a.settings.IgnoreUntracked
 	a.ensureVisibleSection()
 }
@@ -942,7 +944,9 @@ func (a *app) applySettingsChange() {
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap
-	a.commitDetailsLayout = a.settings.CommitDetailsLayout
+	if a.workbench == nil { // the Workbench page keeps its own layout
+		a.commitDetailsLayout = a.settings.CommitDetailsLayout
+	}
 	a.ignoreUntracked = a.settings.IgnoreUntracked
 	diffMovedLines.Store(a.settings.ShowMovedLines)
 	if singleFolderFoldingOff.Swap(a.settings.NoFoldSingleFolders) != a.settings.NoFoldSingleFolders {

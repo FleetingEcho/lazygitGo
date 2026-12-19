@@ -1047,6 +1047,9 @@ func (a *app) removeWorkbenchRepo(w *workbenchState, path string) {
 		return
 	}
 	a.saveWorkbenchConfig(w)
+	// What the app keeps for the repository goes too, unless a recent card or an
+	// open tab still shows it (the cleanup checks that).
+	a.scheduleRepositoryCacheCleanupKeeping(true, path)
 	if i := w.repoIndexByPath(path); i >= 0 {
 		if w.sched != nil {
 			w.sched.Cancel("repo:" + path)
