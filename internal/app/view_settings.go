@@ -499,19 +499,17 @@ func (a *app) cacheSettings() {
 		trackUI()
 		return !a.cacheUsage.loaded && !a.cacheUsage.loading && !a.cacheCleanupBusy
 	}, func(_, _ bool) { a.ensureCacheUsage() })
-	totalDescription := "Disk space used by Zoekt code-search indexes and downloaded commit-author avatars."
-	indexDescription := "Indexes built and queried by Zoekt. They speed up full-text Code Search across local repository files without rescanning every file for every query."
-	avatarDescription := "Commit-author images shown next to commits. Caching avoids repeated downloads from Git hosting services."
+	totalDescription := "Disk space used by everything the application can recreate: search indexes, avatars, author lists and Overview statistics. Clear cache removes exactly these."
 	busy := func() bool { return a.cacheCleanupBusy }
 	settingsSection(func() {
-		settingsGroup(trashIcon, "Cache", "Storage used by Zoekt code-search indexes and downloaded author avatars", func() {
+		settingsGroup(trashIcon, "Cache", "Everything the application keeps on disk, where it is, and what can be cleared", func() {
 			iconButton("Manage repositories", "Choose which recent repository's search index to clear",
 				searchIcon, busy, a.openRepositoryCaches)
 		}, func() {
-			iconButton("Refresh cache size", "Remeasure the disk space used by Zoekt indexes and cached author avatars", refreshIcon,
+			iconButton("Refresh cache size", "Remeasure every folder listed below", refreshIcon,
 				func() bool { return a.cacheUsage.loading || a.cacheCleanupBusy }, a.refreshCacheUsage)
 		}, func() {
-			iconButton("Clear cache", "Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.",
+			iconButton("Clear cache", "Delete ALL search indexes, avatars, author lists and Overview statistics across every project. They are recreated when needed. Your work, settings and safety copies are kept.",
 				trashIcon, busy, a.openCacheCleaner)
 		})
 		ui.DynamicOn(live(func() int {
@@ -529,22 +527,11 @@ func (a *app) cacheSettings() {
 			case 1:
 				ui.Text(tr("Measuring cache…")).Style(s.TextColor(s.Palette.TextMuted))
 			default:
-				cacheUsageRow := func(label, description string, size func() int64) {
-					ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
-						revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
-						cacheInfoBadge(label, description)
-						ui.Spacer()
-						ui.Text(live(func() string { return formatRemoteTransferBytes(size()) })).
-							Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent)).Tooltip(tr(description))
-					})
-				}
-				cacheUsageRow("Total cache", totalDescription, func() int64 { return a.cacheUsage.totalBytes() })
-				cacheUsageRow("Zoekt search indexes", indexDescription, func() int64 { return a.cacheUsage.indexBytes })
-				cacheUsageRow("Cached avatars", avatarDescription, func() int64 { return a.cacheUsage.avatarBytes })
+				a.cacheInventoryRows(totalDescription)
 			}
 		})
 		a.indexLimitSelect()
-		settingsNote(tr("Only Zoekt indexes and downloaded avatars are included. Unsaved editor recovery and Git safety journals are never cleared."), 1)
+		settingsNote(tr("Clear cache removes only the first four rows. Unsaved editor recovery, installed tools, settings and Git safety journals are never cleared from here."), 1)
 	})
 }
 
