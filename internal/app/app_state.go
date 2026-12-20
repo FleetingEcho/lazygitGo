@@ -970,6 +970,10 @@ type app struct {
 	// obsolete read after shutdown. snapshotSeq names the snapshot the app
 	// holds, so no older read can land after an action and restore it.
 	openingPreview *openingWorkspace
+	// openPlainNext says the folder about to open is known not to be a Git
+	// repository (the remote folder browser has just listed it), so its opening
+	// view is the Editor's.
+	openPlainNext bool
 	// errMissingPath is the folder the last open found gone, so the error can
 	// offer to forget it. Empty for any other failure.
 	errMissingPath string

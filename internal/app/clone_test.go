@@ -424,3 +424,17 @@ func TestQuestionMarkOpensHelpFromTheEmptyHomePath(t *testing.T) {
 		t.Fatalf("? while typing a path was not text: open=%v path=%q", a.keybindingsOpen, a.path)
 	}
 }
+
+// The depth field starts empty with 1 as its hint, so typing a number gives
+// that number, and leaving it empty clones one commit.
+func TestCloneDepthStartsEmptyAndEmptyMeansOne(t *testing.T) {
+	h := cloneTestApp(t, &cloneTestOpener{fakeOpener: fakeOpener{}, started: make(chan cloneAttempt, 1)})
+	h.app.openCloneForm()
+	if h.app.cloneDepth != "" {
+		t.Fatalf("depth starts as %q, want empty", h.app.cloneDepth)
+	}
+	h.app.cloneModeChoice = tr(cloneModeLabels[repository.CloneShallow])
+	if depth, ok := h.app.validateCloneDepthField(); !ok || depth != 1 {
+		t.Fatalf("empty depth = %d, %v; want 1, true", depth, ok)
+	}
+}

@@ -149,7 +149,7 @@ func (a *app) openCloneForm() {
 	a.cloneDestination = ""
 	a.cloneDestinationManual = false
 	a.cloneModeChoice = tr(cloneModeLabels[repository.CloneFull])
-	a.cloneDepth = "1"
+	a.cloneDepth = "" // empty reads as 1; the field shows that as its hint
 	a.cloneSingleBranch = false
 	a.cloneSparse = ""
 	a.resetCloneValidation()

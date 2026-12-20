@@ -227,7 +227,7 @@ const wbGuideX float32 = 57
 // wbPickColumn is the column at the head of every row for the checkboxes that
 // choose several repositories: header, rows and children all keep it, so what
 // follows lines up whether or not the boxes are shown.
-const wbPickColumn float32 = 30
+const wbPickColumn float32 = 18
 
 // wbDetailsMinWidth is the least width the dragged divider leaves the details.
 const wbDetailsMinWidth float32 = 260
@@ -751,19 +751,6 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 				}
 			}
 		}
-		ui.Box().Style(s.Width(wbPickColumn), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			if !key.isGroup() {
-				return
-			}
-			ui.Show(live(func() bool { return w.multi }), func() {
-				checked := bindFunc(func() bool { return w.picked[key.repo] }, func(on bool) {
-					if w.picked[key.repo] != on {
-						w.pick(key.repo)
-					}
-				})
-				recordedInput(ui.Checkbox(checked, "")).Label(tr("Select repository"))
-			})
-		})
 		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.MinWidth(0), cornerRadius(7),
 			s.Dynamic(func() s.Attr {
 				// The chosen row is filled with the theme colour, as the history
@@ -779,6 +766,19 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 				}
 				return s.Of()
 			}))
+			ui.Box().Style(s.Width(wbPickColumn), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				if !key.isGroup() {
+					return
+				}
+				ui.Show(live(func() bool { return w.multi }), func() {
+					checked := bindFunc(func() bool { return w.picked[key.repo] }, func(on bool) {
+						if w.picked[key.repo] != on {
+							w.pick(key.repo)
+						}
+					})
+					recordedInput(ui.Checkbox(checked, "")).Label(tr("Select repository"))
+				})
+			})
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.MinHeight(rowHeight(key)), themed(func(t *ui.Theme) s.Attr {
 				indent := float32(10)
 				if w.mem.view == 0 {
