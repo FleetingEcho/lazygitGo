@@ -1523,7 +1523,7 @@ func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, head boo
 	}))
 	element.Children(func() {
 		a.commitSelectionCheckbox(commit)
-		a.authorAvatar(commit, 18)
+		a.authorAvatarSized(commit, a.avatarSize)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(commit.Subject).Style(s.SingleLine(true))
 			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {

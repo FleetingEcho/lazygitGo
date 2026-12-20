@@ -721,7 +721,7 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 	tintChecked(row, func() bool { return a.stashSelectionMode && a.stashChecked[stash.Hash] })
 	element.Children(func() {
 		a.stashSelectionCheckbox(stash.Hash)
-		a.authorAvatar(stashCommit(stash), 18)
+		a.authorAvatarSized(stashCommit(stash), a.avatarSize)
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		detail := func(text string) ui.Element {
 			return ui.Text(text).Style(secondary, s.SingleLine(true), s.MinWidth(0))

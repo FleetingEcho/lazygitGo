@@ -878,6 +878,7 @@ func (a *app) layoutSettings() {
 			typographyGroup("Density", "How much room controls and lists take", func() {
 				number("Interface spacing", "Padding inside and between controls", &a.settings.Spacing, 2, 10, 1)
 				number("List row height", "Height of each row in the Changes and Editor file lists", &a.settings.ListRowHeight, minListRowHeight, maxListRowHeight, 1)
+				number("Author picture size", "Size of the author's picture in commit, branch and stash lists and the user banner", &a.settings.AvatarSize, minAvatarSize, maxAvatarSize, 1)
 			})
 		})
 	})

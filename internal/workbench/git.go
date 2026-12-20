@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -578,12 +579,32 @@ func (g Git) ReadLog(ctx context.Context, dir, ref string, skip, n int) ([]Commi
 	return commits, nil
 }
 
+// ReadRemoteURL is the address of the repository's remote, origin first, or ""
+// when it has none. The history uses it to find authors' pictures.
+func (g Git) ReadRemoteURL(ctx context.Context, dir string) string {
+	out, err := g.output(ctx, dir, "remote")
+	if err != nil {
+		return ""
+	}
+	names := strings.Fields(string(out))
+	sort.SliceStable(names, func(i, j int) bool { return names[i] == "origin" && names[j] != "origin" })
+	for _, name := range names {
+		if url, err := g.output(ctx, dir, "remote", "get-url", name); err == nil {
+			if u := strings.TrimSpace(string(url)); u != "" {
+				return u
+			}
+		}
+	}
+	return ""
+}
+
 // ReadLogStats counts the lines each commit of the same page added and deleted.
 // It is a second read, so the list shows at once and the squares fill in as the
-// counts arrive. A merge changes nothing of its own and reports zero.
+// counts arrive. A merge is counted against its first parent, as the repository
+// tab and the files of the commit are, so its squares match the diff it opens.
 func (g Git) ReadLogStats(ctx context.Context, dir, ref string, skip, n int) (map[string]DiffSize, error) {
 	args := []string{"log", "--skip", strconv.Itoa(skip), "-n", strconv.Itoa(n), "--no-color", "--no-show-signature",
-		"--no-ext-diff", "--no-renames", "--shortstat", "--format=%x01%H"}
+		"--no-ext-diff", "--no-renames", "--diff-merges=first-parent", "--shortstat", "--format=%x01%H"}
 	if ref != "" {
 		args = append(args, ref)
 	}

@@ -617,3 +617,66 @@ func TestDeleteBranchAndRemoveWorktree(t *testing.T) {
 		t.Fatal("worktree folder is still there")
 	}
 }
+
+func TestReadRemoteURLPrefersOrigin(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	g := Git{}
+	run("init", "-q", "-b", "main")
+	if got := g.ReadRemoteURL(context.Background(), dir); got != "" {
+		t.Fatalf("a repository without remotes gave %q", got)
+	}
+	run("remote", "add", "fork", "https://github.com/someone/fork.git")
+	run("remote", "add", "origin", "https://github.com/team/project.git")
+	if got := g.ReadRemoteURL(context.Background(), dir); got != "https://github.com/team/project.git" {
+		t.Fatalf("remote = %q, want origin's", got)
+	}
+}
+
+// A merge is counted against its first parent, the diff it opens, and not as
+// nothing.
+func TestReadLogStatsCountsAMergeAgainstItsFirstParent(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("init", "-q", "-b", "main")
+	write("base.txt", "base\n")
+	run("add", "-A")
+	run("commit", "-q", "-m", "base")
+	run("checkout", "-q", "-b", "side")
+	write("side.txt", "one\ntwo\nthree\n")
+	run("add", "-A")
+	run("commit", "-q", "-m", "side")
+	run("checkout", "-q", "main")
+	write("main.txt", "m\n")
+	run("add", "-A")
+	run("commit", "-q", "-m", "main")
+	run("merge", "-q", "--no-ff", "-m", "merge side", "side")
+	stats, err := Git{}.ReadLogStats(context.Background(), dir, "", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merge := run("rev-parse", "HEAD")
+	if got := stats[merge]; got.Added != 3 {
+		t.Fatalf("merge counted %+v, want the 3 lines it brings in", got)
+	}
+}

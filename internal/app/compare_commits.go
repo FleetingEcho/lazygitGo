@@ -558,7 +558,7 @@ func (a *app) compareCommitRow(commit repository.Commit, row ui.ListRow) {
 		detail := func(text string) ui.Element {
 			return ui.Text(text).Style(secondary, s.SingleLine(true), s.MinWidth(0))
 		}
-		a.authorAvatar(commit, 18)
+		a.authorAvatarSized(commit, a.avatarSize)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(commit.Subject).Style(s.SingleLine(true)).Tooltip(commit.Subject)
 			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {

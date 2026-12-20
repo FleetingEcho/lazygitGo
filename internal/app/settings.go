@@ -56,8 +56,11 @@ type appSettings struct {
 	// ListRowHeight is the height of a row in the Changes and Editor file
 	// lists.
 	ListRowHeight float64 `json:"listRowHeight"`
-	Spacing       float64 `json:"spacing"`
-	Radius        float64 `json:"radius"`
+	// AvatarSize is the diameter of the author's picture in the Graph and History
+	// lists.
+	AvatarSize float64 `json:"avatarSize"`
+	Spacing    float64 `json:"spacing"`
+	Radius     float64 `json:"radius"`
 	// SquareCorners, Bevel, ButtonBorders and Shadows switch the surface style
 	// of any theme: "on" (the default), "off", or empty to follow the theme's own look.
 	SquareCorners string `json:"squareCorners"`
@@ -438,6 +441,9 @@ const (
 	minListRowHeight     = 24
 	defaultListRowHeight = 26
 	maxListRowHeight     = 40
+	minAvatarSize        = 18
+	defaultAvatarSize    = 26
+	maxAvatarSize        = 30
 )
 
 // defaultSettings starts on the Nord palette, the appearance the app
@@ -464,6 +470,7 @@ func defaultSettings() appSettings {
 		DiffLineHeight:                defaultBufferLineHeight,
 		BufferLineHeight:              defaultBufferLineHeight,
 		ListRowHeight:                 defaultListRowHeight,
+		AvatarSize:                    defaultAvatarSize,
 		Spacing:                       float64(base.Spacing),
 		Radius:                        float64(base.Radius),
 		DiffWrap:                      true,
@@ -556,6 +563,9 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	if s.ListRowHeight < minListRowHeight || s.ListRowHeight > maxListRowHeight {
 		s.ListRowHeight = defaultListRowHeight
+	}
+	if s.AvatarSize < minAvatarSize || s.AvatarSize > maxAvatarSize {
+		s.AvatarSize = defaultAvatarSize
 	}
 	s.BufferFontWeight = normalizeFontWeight(s.BufferFontWeight, defaultFontWeight)
 	s.DiffFontWeight = normalizeFontWeight(s.DiffFontWeight, s.BufferFontWeight)
@@ -1447,6 +1457,14 @@ var themeCache = map[string]*ui.Theme{}
 // themeSignature keys the theme cache by the metrics and colors a frame may
 // differ on. The buffer font is deliberately absent: it does not reach the
 // window theme.
+// avatarSize is the diameter of an author's picture in the commit lists.
+func (a *app) avatarSize() float32 {
+	if size := a.settings.AvatarSize; size >= minAvatarSize && size <= maxAvatarSize {
+		return float32(size)
+	}
+	return defaultAvatarSize
+}
+
 // listRowHeight is the height of a file row: the one chosen, or what the
 // interface's text needs when that is more.
 func (a *app) listRowHeight() float32 {
