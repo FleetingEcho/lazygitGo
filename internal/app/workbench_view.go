@@ -234,9 +234,46 @@ func wbRule() {
 // wbBranchInk is the colour of a branch's icon.
 var wbBranchInk = s.Hex("#a78bfa")
 
-func wbIcon(icon *ui.SVG, ink s.Color, size float32) {
-	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(8), s.Background(ink.Alpha(.12))).Children(func() {
-		ui.Icon(icon).Style(s.FontSize(size/2+1), s.TextColor(ink))
+func wbIcon(icon *ui.SVG, ink s.Color, size float32, selected func() bool) {
+	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(8),
+		wbFill(selected, ink)).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(size/2+1), wbInk(selected, ink))
+	})
+}
+
+// wbInk is the colour of a text or icon in a row. It stays the same on the
+// chosen row: a colour means something, so the fill does not repaint it.
+func wbInk(_ func() bool, normal s.Color) s.Attr { return s.TextColor(normal) }
+
+// wbMutedInk is a grey that gives way to the accent's ink on the chosen row,
+// which is filled with the accent.
+func wbMutedInk(selected func() bool, normal s.Color) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if selected != nil && selected() {
+			return s.TextColor(s.Palette.AccentText)
+		}
+		return s.TextColor(normal)
+	})
+}
+
+// wbOnAccent is the backing of a badge or the arrows on the chosen row, which
+// is filled with the accent. A light theme has a dark accent, so the backing is
+// white. A dark theme has a light accent and light colours, so the backing is a
+// deeper shade of the accent. Either way the colours on it keep their hue.
+func wbOnAccent(t *ui.Theme) s.Color {
+	if t.Dark {
+		return t.Accent.Mix(s.Hex("#000000"), .5)
+	}
+	return s.Hex("#ffffff").Alpha(.82)
+}
+
+// wbFill is the tinted backing of a badge. On the chosen row it is wbOnAccent.
+func wbFill(selected func() bool, tint s.Color) s.Attr {
+	return themed(func(t *ui.Theme) s.Attr {
+		if selected != nil && selected() {
+			return s.Background(wbOnAccent(t))
+		}
+		return s.Background(tint.Alpha(.12))
 	})
 }
 
@@ -640,53 +677,58 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 	size := ui.Current().Size()
 	selected := live(func() bool { return w.currentKey() == key })
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.MinWidth(0), s.Padding(wbRowGap/2, 0)).Children(func() {
-		if w.mem.view == 0 {
-			// A guide runs down from the repository's icon, with a tick into each
-			// row it holds, so what belongs to a repository reads at a glance.
-			guide := themed(func(t *ui.Theme) s.Attr { return s.Background(t.Border.Mix(t.Text, .25)) })
-			if key.isGroup() {
-				// Under an open repository the guide starts at its icon.
-				ui.Show(live(func() bool {
-					items := w.nodes()
-					for i := range items {
-						if items[i].key == key {
-							return w.expanded(key) && i+1 < len(items) && !items[i+1].key.isGroup()
+		// Drawn after the row, so the chosen row's fill does not cover the guide.
+		guides := func() {
+			if w.mem.view == 0 {
+				// A guide runs down from the repository's icon, with a tick into each
+				// row it holds, so what belongs to a repository reads at a glance.
+				guide := themed(func(t *ui.Theme) s.Attr { return s.Background(t.Border.Mix(t.Text, .25)) })
+				if key.isGroup() {
+					// Under an open repository the guide starts at its icon.
+					ui.Show(live(func() bool {
+						items := w.nodes()
+						for i := range items {
+							if items[i].key == key {
+								return w.expanded(key) && i+1 < len(items) && !items[i+1].key.isGroup()
+							}
 						}
-					}
-					return false
-				}), func() {
-					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Bottom(0), s.Height(14+wbRowGap/2), s.Width(1), guide)
-				})
-			} else {
-				// The last row of a repository ends the guide at its own tick, so
-				// no line runs on below the corner.
-				ui.Show(live(func() bool {
-					items := w.nodes()
-					for i := range items {
-						if items[i].key == key {
-							return i+1 >= len(items) || items[i+1].key.isGroup()
+						return false
+					}), func() {
+						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Bottom(0), s.Height(14+wbRowGap/2), s.Width(1), guide)
+					})
+				} else {
+					// The last row of a repository ends the guide at its own tick, so
+					// no line runs on below the corner.
+					ui.Show(live(func() bool {
+						items := w.nodes()
+						for i := range items {
+							if items[i].key == key {
+								return i+1 >= len(items) || items[i+1].key.isGroup()
+							}
 						}
-					}
-					return false
-				}), func() {
-					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Height(s.Percent(50)), s.Width(1), guide)
-				}, func() {
-					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Bottom(0), s.Width(1), guide)
-				})
-				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(s.Percent(50)),
-					s.Width(3+10+wbChildIndent-wbGuideX-2), s.Height(1), guide)
+						return false
+					}), func() {
+						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Height(s.Percent(50)), s.Width(1), guide)
+					}, func() {
+						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Bottom(0), s.Width(1), guide)
+					})
+					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(s.Percent(50)),
+						s.Width(3+10+wbChildIndent-wbGuideX-2), s.Height(1), guide)
+				}
 			}
 		}
 		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.MinWidth(0), cornerRadius(7),
 			s.Dynamic(func() s.Attr {
+				// The chosen row is filled with the theme colour, as the history
+				// list's chosen row is.
 				if selected() {
-					return s.Background(s.Palette.Accent.Alpha(.13))
+					return s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 				}
 				return s.Of()
 			})).Children(func() {
 			ui.Box().Style(s.Width(3), cornerRadius(2), s.Height(26), s.Dynamic(func() s.Attr {
 				if selected() {
-					return s.Background(s.Palette.Accent)
+					return s.Background(s.Palette.AccentText.Alpha(.9))
 				}
 				return s.Of()
 			}))
@@ -725,7 +767,7 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 									return chevronDownIcon
 								}
 								return chevronRightIcon
-							})).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+							})).Style(s.FontSize(13), wbMutedInk(selected, s.Palette.TextMuted))
 						})
 					})
 				}
@@ -751,7 +793,7 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 					if key.kind == wbRepo {
 						iconSize = 26
 					}
-					wbIcon(icon, ink, iconSize)
+					wbIcon(icon, ink, iconSize, selected)
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(0)).Children(func() {
 						ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
 							ui.Text(d.title).Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(s.Semibold)).TooltipTruncated()
@@ -761,19 +803,19 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 									Tooltip(tr("Current branch"))
 							}
 							if key.kind == wbRepo && d.pinned {
-								ui.Icon(pinIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent)).Tooltip(tr("Pinned to the top"))
+								ui.Icon(pinIcon).Style(s.FontSize(12), s.NoShrink(true), wbInk(selected, s.Palette.Accent)).Tooltip(tr("Pinned to the top"))
 							}
 							if key.kind == wbRepo && d.nick != "" {
 								ui.Text(d.nick).Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.Padding(1, 7), cornerRadius(8),
-									s.Background(s.Palette.Accent.Alpha(.14)), s.TextColor(s.Palette.Accent)).Tooltip(tr("Nickname"))
+									wbFill(selected, s.Palette.Accent), wbInk(selected, s.Palette.Accent)).Tooltip(tr("Nickname"))
 							}
 							if key.kind == wbWorktree {
 								ui.Show(func() bool { return !w.colShown("type", size.Get().Width) }, func() {
-									ui.Text(workbenchCheckoutLabel(d.wt)).Style(s.SingleLine(true), smallText(2), s.Padding(1, 6), cornerRadius(4), s.Background(s.Palette.Success.Alpha(.12)), s.TextColor(s.Palette.Success)).TooltipTruncated()
+									ui.Text(workbenchCheckoutLabel(d.wt)).Style(s.SingleLine(true), smallText(2), s.Padding(1, 6), cornerRadius(4), wbFill(selected, s.Palette.Success), wbInk(selected, s.Palette.Success)).TooltipTruncated()
 								})
 							}
 							if d.opened {
-								ui.Text(tr("Open")).Style(smallText(2), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+								ui.Text(tr("Open")).Style(smallText(2), wbInk(selected, s.Palette.Accent), s.NoShrink(true))
 							}
 						})
 						// A branch or a worktree is one line: what it shows beyond its name has
@@ -793,6 +835,9 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 							}).Style(s.SingleLine(true), smallText(1), themed(func(t *ui.Theme) s.Attr {
 								// Fainter than the other muted text, so a column of paths
 								// does not compete with the names above them.
+								if selected() {
+									return s.TextColor(t.AccentText.Alpha(.8))
+								}
 								if t.Dark {
 									return s.TextColor(s.Hex("#7c7c7c"))
 								}
@@ -815,6 +860,7 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 				})
 			})
 		})
+		guides()
 	})
 	// A right click shows which row the menu is about.
 	row.Element().ObserveInput(a.rightClickChooses(handler(func() {
@@ -846,19 +892,40 @@ func linkedWorktrees(r *workbench.Repo) int {
 	return n
 }
 
-// wbDivergence shows commits ahead (green, up) and behind (orange, down). A
+// wbDivergence shows commits ahead (green, up) and behind (orange, down), as
+// every other page of the app does. A
 // side with none is dimmed, so what matters stands out.
-func wbDivergence(ahead, behind int32, tip string) {
+func wbDivergence(ahead, behind int32, tip string) { wbDivergenceOn(ahead, behind, tip, nil) }
+
+// wbDivergenceOn is wbDivergence for a row that may be the chosen one.
+func wbDivergenceOn(ahead, behind int32, tip string, selected func() bool) {
 	one := func(icon *ui.SVG, n int32, ink s.Color) {
 		if n == 0 {
 			ink = s.Palette.TextMuted.Alpha(.5)
 		}
+		face := func() s.Attr {
+			return s.Dynamic(func() s.Attr {
+				// A side with none is dim, but not so dim that it vanishes on the
+				// chosen row's backing.
+				if selected != nil && selected() && n == 0 {
+					return s.TextColor(s.Palette.TextMuted)
+				}
+				return s.TextColor(ink)
+			})
+		}
 		ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
-			ui.Icon(icon).Style(s.FontSize(13), s.TextColor(ink))
-			ui.Text(strconv.Itoa(int(n))).Style(smallText(1), s.TextColor(ink), s.SingleLine(true))
+			ui.Icon(icon).Style(s.FontSize(13), face())
+			ui.Text(strconv.Itoa(int(n))).Style(smallText(1), face(), s.SingleLine(true))
 		})
 	}
-	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Tooltip(tip).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true), s.Padding(2, 6), cornerRadius(5), themed(func(t *ui.Theme) s.Attr {
+		// On the chosen row the arrows sit on wbOnAccent, so green and amber
+		// read on it.
+		if selected != nil && selected() {
+			return s.Background(wbOnAccent(t))
+		}
+		return s.Of()
+	})).Tooltip(tip).Children(func() {
 		one(arrowUpIcon, ahead, s.Palette.Success)
 		one(arrowDownIcon, behind, s.Palette.Warning)
 	})
@@ -878,7 +945,7 @@ func wbStatus(d wbInfo) {
 	} else if d.wt.Status.State(time.Now().Unix(), workbenchTTL) == workbench.StateFresh {
 		ink = s.Palette.Success
 		if d.wt.Status.Dirty() > 0 {
-			ink = s.Palette.Warning
+			ink = s.Palette.Accent
 		}
 		if d.wt.Status.Conflicts > 0 {
 			ink = s.Palette.Danger

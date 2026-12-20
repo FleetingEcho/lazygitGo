@@ -227,7 +227,7 @@ func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color 
 								Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Warning))
 						})
 						ui.Show(live(func() bool { return view().dirty }), func() {
-							ui.Text("*").Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Warning))
+							ui.Text("*").Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Accent))
 						})
 					})
 				})

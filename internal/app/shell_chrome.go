@@ -244,6 +244,9 @@ func (s *shell) tabView(t *tab, width func() float32) {
 			switch {
 			case active() && colored:
 				background, border = color, color.Mix(black, 0.25)
+			case active() && tabGlides():
+				// The tint is a separate fill that glides to the open tab.
+				background, border = st.Transparent, st.Transparent
 			case active():
 				// The open tab is tinted with the accent so it stands out from
 				// the quiet outlines of the others.
@@ -284,6 +287,19 @@ func (s *shell) tabView(t *tab, width func() float32) {
 	}))
 	pill.PopoverMenu(func(m *ui.Menu) { s.tabMenu(m, t, currentServices()) })
 	pill.Children(func() {
+		// The open tab's tint. Each tab draws its own while it is open, matched by
+		// name, so on a switch it flies from the tab that was open to the new one.
+		ui.Show(func() bool {
+			trackUI()
+			_, colored := t.tabColor()
+			return active() && !colored && tabGlides()
+		}, func() {
+			fill := ui.Box().PassThrough(true).Style(st.Position(st.Absolute), st.Top(-1), st.Left(-1), st.Right(-1), st.Bottom(-1),
+				st.BorderWidth(1), restyled(func(theme *ui.Theme) st.Attr {
+					return st.Of(st.Radius(pillRadius(theme)), st.Background(theme.Accent.Alpha(0.2)), st.BorderColor(theme.Accent.Alpha(0.55)))
+				}))
+			fill.Style(ui.Animate(&ui.Transition{Animation: commitModeGlide, Match: "tab-open-fill", Fly: true, Position: true, Size: true}))
+		})
 		ui.DynamicOn(func() tabFace {
 			trackUI()
 			w := width()
@@ -590,3 +606,7 @@ func (s *shell) windowCloseView() {
 func (s *shell) isMaximized() bool {
 	return s.window != nil && s.window.IsMaximized()
 }
+
+// tabGlides says the open tab's tint travels between tabs. A desktop that asks
+// for less motion gets the tint in place at once.
+func tabGlides() bool { return modalMotionEnabled && !modalsRebuilding }

@@ -159,7 +159,7 @@ func TestWorkbenchHeaderStaysPutAcrossViews(t *testing.T) {
 		tt.Resize(float32(width), 800)
 		tt.Frame()
 		before := map[string]ui.Rect{}
-		for _, label := range []string{"Workbench header", "Repository group", "Repositories", "Timeline"} {
+		for _, label := range []string{"Workbench header", "Repository group"} {
 			before[label] = bounds(label)
 		}
 		for _, view := range []string{"Timeline", "Repositories"} {
@@ -179,26 +179,32 @@ func TestWorkbenchHeaderStaysPutAcrossViews(t *testing.T) {
 	}
 }
 
-func TestWorkbenchViewSwitchGrowsToFitItsWordsWhenTheWindowIsWide(t *testing.T) {
+func TestWorkbenchViewSwitchNamesOnlyTheShownView(t *testing.T) {
 	s, tt, _ := newShellTester(t, repository.Snapshot{})
 	s.showWorkbench()
 	t.Cleanup(s.activeApp().stopWorkbench)
-	width := func(label string, window float32) float32 {
+	tt.Resize(1280, 800)
+	tt.Frame()
+	width := func(label string) float32 {
 		t.Helper()
-		tt.Resize(window, 800)
-		tt.Frame()
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("missing %q", label)
 		}
 		return r.W
 	}
-	for _, label := range []string{"Repositories", "Timeline"} {
-		wide, narrow := width(label, 1280), width(label, 800)
-		// A button held to a square has no room for its word, so it cannot be
-		// wider in a wide window than in a narrow one.
-		if wide < narrow+30 {
-			t.Errorf("%s is %v wide with room and %v without: its word is not shown", label, wide, narrow)
-		}
+	// The shown view carries its name, so it is wider than the other, which is
+	// its icon alone.
+	if width("Repositories") <= width("Timeline")+20 {
+		t.Fatalf("Repositories is shown but not named: %v against %v", width("Repositories"), width("Timeline"))
+	}
+	if err := tt.Click("Timeline"); err != nil {
+		t.Fatal(err)
+	}
+	for range 30 {
+		tt.Frame()
+	}
+	if width("Timeline") <= width("Repositories")+20 {
+		t.Fatalf("Timeline is shown but not named: %v against %v", width("Timeline"), width("Repositories"))
 	}
 }

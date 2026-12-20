@@ -394,8 +394,29 @@ func (a *app) graphRowStyleButton() {
 // pointer was.
 func (a *app) commitModeButton() {
 	graph := func() bool { return a.workspaceTab == sectionGraph }
-	segment := func(icon *ui.SVG, name, label string, lit func() bool, tip string) {
-		button := navButton("").Label(tr(label)).Checked(liveBool(lit)).Tooltip(tip)
+	modeSwitch("commit-mode-pill", []modeSegment{
+		{graphIcon, "Graph", "Show graph", tr("Show the commit graph with branch lanes"), graph, func() { a.toggleCommitMode() }},
+		{commitNodeIcon, "Commits", "Show commits", tr("Show the plain commit list"), func() bool { return !graph() }, func() { a.toggleCommitMode() }},
+	})
+}
+
+// modeSegment is one half of a mode switch: its icon, the name the open half
+// shows, its accessible label and tooltip, whether it is the open one, and what
+// opening it does.
+type modeSegment struct {
+	icon             *ui.SVG
+	name, label, tip string
+	lit              func() bool
+	open             func()
+}
+
+// modeSwitch draws segments side by side in one frame, the open one lit. The
+// open one names itself and the others are their icon alone. The lit fill
+// flies between pages that each draw the switch anew, matched by match.
+func modeSwitch(match string, segments []modeSegment) {
+	segment := func(m modeSegment) {
+		lit := m.lit
+		button := navButton("").Label(tr(m.label)).Checked(liveBool(lit)).Tooltip(m.tip)
 		button.Style(s.Padding(0), restyled(func(t *ui.Theme) s.Attr {
 			if lit() {
 				// The pill inside is the lit half's fill.
@@ -405,23 +426,21 @@ func (a *app) commitModeButton() {
 		}))
 		button.OnClick(handler(func() {
 			if !lit() {
-				a.toggleCommitMode()
+				m.open()
 			}
 		}))
-		// The open half names itself; the other is its icon alone, so the pair
-		// stays as narrow as a title and a button were.
 		button.Children(func() {
 			// Clipped, not squeezed: in flight the pill is narrower than its
 			// name for a moment.
 			body := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(3, 8), s.Overflow(s.Clip),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 			if lit() {
-				commitModePill(body)
+				modePill(body, match)
 			}
 			body.Children(func() {
-				ui.Icon(icon).Style(s.FontSize(14))
+				ui.Icon(m.icon).Style(s.FontSize(14))
 				ui.Show(liveBool(lit), func() {
-					ui.Text(tr(name)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+					ui.Text(tr(m.name)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
 				})
 			})
 		})
@@ -429,8 +448,9 @@ func (a *app) commitModeButton() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), s.NoShrink(true),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
-		segment(graphIcon, "Graph", "Show graph", graph, tr("Show the commit graph with branch lanes"))
-		segment(commitNodeIcon, "Commits", "Show commits", func() bool { return !graph() }, tr("Show the plain commit list"))
+		for _, m := range segments {
+			segment(m)
+		}
 	})
 }
 
@@ -438,17 +458,17 @@ func (a *app) commitModeButton() {
 // slight overshoot.
 var commitModeGlide = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.25}}
 
-// commitModePill fills the open half of the mode switch. History and Graph each
+// modePill fills the open half of a mode switch. History and Graph each
 // draw the switch anew, so the pill is matched between the two: it flies from
 // where the other page had it, over their cross-fade, stretching to its new
 // size. A desktop that asks for less motion gets no flight.
-func commitModePill(pill ui.Element) {
+func modePill(pill ui.Element, match string) {
 	pill.Style(themed(func(t *ui.Theme) s.Attr {
 		return s.Of(s.Background(t.Accent), s.TextColor(t.AccentText))
 	}))
 	if modalMotionEnabled && !modalsRebuilding {
 		pill.Style(ui.Animate(&ui.Transition{
-			Animation: commitModeGlide, Match: "commit-mode-pill", Fly: true, Position: true, Size: true,
+			Animation: commitModeGlide, Match: match, Fly: true, Position: true, Size: true,
 		}))
 	}
 }

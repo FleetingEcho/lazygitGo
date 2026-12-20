@@ -177,7 +177,6 @@ func workbenchHeaderBar() ui.Element {
 
 func (a *app) workbenchNavigation(w *workbenchState) {
 	o := w.groups
-	size := ui.Current().Size()
 	group := compactTextButton(navButton("")).Label(tr("Repository group")).Style(s.Gap(5), s.MinWidth(0))
 	group.PopoverMenuButton(func(m *ui.Menu) {
 		m.Item(tr("All repositories")).Checked(o.all).OnClick(handler(func() { a.selectWorkbenchGroup("") }))
@@ -205,38 +204,11 @@ func (a *app) workbenchNavigation(w *workbenchState) {
 		ui.Icon(chevronDownIcon).Style(s.FontSize(13))
 	})
 	toolbarSeparator()
-	// The two views are one switch, framed as a group like the layout switch in
-	// the repository header: the shown one is filled, the other is flat.
-	tab := func(label string, icon *ui.SVG, timeline bool, run func()) {
-		on := liveBool(func() bool { return (a.overview != nil) == timeline })
-		// Not quietButton: that one is a fixed square, which cuts the label off.
-		b := navButtonBase()
-		b.Label(tr(label)).Tooltip(tr(label)).Checked(on).OnClick(handler(run))
-		b.Style(s.Height(iconButtonHeight), s.MinWidth(iconButtonWidth), s.NoShrink(true), s.Padding(0, 7), s.Gap(5),
-			s.Align(s.Center), s.Justify(s.Center),
-			themed(func(t *ui.Theme) s.Attr {
-				if currentChrome().square {
-					return s.Radius(0)
-				}
-				return s.Radius(t.Radius)
-			}),
-			classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover)), selectedButtonLook(on))
-		b.Children(func() {
-			ink := s.Dynamic(func() s.Attr {
-				if on() {
-					return s.TextColor(s.Palette.AccentText)
-				}
-				return s.TextColor(s.Palette.Text)
-			})
-			ui.Icon(icon).Style(s.FontSize(14), ink)
-			ui.Show(func() bool { return size.Get().Width >= 900 }, func() {
-				ui.Text(tr(label)).Style(s.SingleLine(true), smallText(1), ink)
-			})
-		})
-	}
-	cockpitToggleGroup(func() {
-		tab("Repositories", workbenchIcon, false, func() { a.showRepositories("") })
-		tab("Timeline", overviewIcon, true, func() { a.showTimeline(nil) })
+	// The two views are one switch, like Commits and Graph: the shown view names
+	// itself and the other is its icon, and the fill glides across on a switch.
+	modeSwitch("workbench-view-pill", []modeSegment{
+		{workbenchIcon, "Repositories", "Repositories", tr("Repositories"), func() bool { return a.overview == nil }, func() { a.showRepositories("") }},
+		{overviewIcon, "Timeline", "Timeline", tr("Timeline"), func() bool { return a.overview != nil }, func() { a.showTimeline(nil) }},
 	})
 }
 

@@ -160,9 +160,14 @@ func (a *app) refreshWorktreeStatusesAfterMutation() {
 }
 
 func (a *app) deferredWorktreeStatusLabel() string {
-	read := a.worktreeStatuses
-	if read != nil && read.cancel != nil {
+	if a.worktreeStatusReading() {
 		return tr("Loading…")
 	}
 	return tr("Status unavailable")
+}
+
+// worktreeStatusReading says the statuses of the worktrees are being read.
+func (a *app) worktreeStatusReading() bool {
+	read := a.worktreeStatuses
+	return read != nil && read.cancel != nil
 }

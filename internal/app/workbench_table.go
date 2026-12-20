@@ -159,9 +159,12 @@ func wbSummaryInk(id string) s.Color {
 	case "Missing", "Error", "Conflicts":
 		return s.Palette.Danger
 	case "Changed":
-		return s.Palette.Warning
-	case "Behind", "Ahead":
+		// Uncommitted changes are the accent; amber is for behind, as everywhere.
 		return s.Palette.Accent
+	case "Behind":
+		return s.Palette.Warning
+	case "Ahead":
+		return s.Palette.Success
 	case "Clean":
 		return s.Palette.Success
 	}
@@ -431,6 +434,16 @@ func (a *app) workbenchCells(w *workbenchState, key workbenchKey, d wbInfo, widt
 	if d.isBranch {
 		ahead, behind = d.ahead, d.behind
 	}
+	selected := live(func() bool { return w.currentKey() == key })
+	// ink is a text colour that gives way to the accent's ink on the chosen row.
+	ink := func(normal s.Color, strength float32) s.Attr {
+		return s.Dynamic(func() s.Attr {
+			if selected() {
+				return s.TextColor(s.Palette.AccentText.Alpha(strength))
+			}
+			return s.TextColor(normal)
+		})
+	}
 	cell := func(id string, body func()) {
 		column := wbColumnOf(id)
 		ui.Show(func() bool { return w.colShown(id, width()) }, func() {
@@ -439,19 +452,19 @@ func (a *app) workbenchCells(w *workbenchState, key workbenchKey, d wbInfo, widt
 		})
 	}
 	muted := func(text string) {
-		ui.Text(text).Style(s.SingleLine(true), smallText(1), s.TextColor(s.Palette.TextMuted.Alpha(.6)))
+		ui.Text(text).Style(s.SingleLine(true), smallText(1), ink(s.Palette.TextMuted.Alpha(.6), .6))
 	}
 
 	cell("branch", func() {
 		switch {
 		case key.kind == wbBranch:
-			ink := s.Palette.TextMuted
+			colour := s.Palette.TextMuted
 			if d.hasUpstream {
-				ink = s.Palette.Text
+				colour = s.Palette.Text
 			}
-			ui.Text(d.upstream).Style(s.SingleLine(true), smallText(1), s.MinWidth(0), s.TextColor(ink)).TooltipTruncated()
+			ui.Text(d.upstream).Style(s.SingleLine(true), smallText(1), s.MinWidth(0), ink(colour, 1)).TooltipTruncated()
 		case d.branch != "":
-			ui.Icon(branchIcon).Style(s.FontSize(14), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+			ui.Icon(branchIcon).Style(s.FontSize(14), s.NoShrink(true), ink(s.Palette.TextMuted, .85))
 			ui.Text(d.branch).Style(s.SingleLine(true), smallText(1), s.MinWidth(0)).TooltipTruncated()
 		}
 	})
@@ -465,26 +478,26 @@ func (a *app) workbenchCells(w *workbenchState, key workbenchKey, d wbInfo, widt
 		default:
 			text = tr("Branch only")
 		}
-		ui.Text(text).Style(s.SingleLine(true), smallText(1), s.MinWidth(0), s.TextColor(s.Palette.TextMuted)).TooltipTruncated()
+		ui.Text(text).Style(s.SingleLine(true), smallText(1), s.MinWidth(0), ink(s.Palette.TextMuted, .85)).TooltipTruncated()
 	})
 	cell("status", func() {
 		sum := wbSummarize(&wt, d.hasTree, ahead, behind, now)
 		if sum.id == "" {
 			return
 		}
-		ink := wbSummaryInk(sum.id)
+		tone := wbSummaryInk(sum.id)
 		label := tr(sum.id)
 		if sum.id == "Conflicts" {
 			label += " " + strconv.Itoa(int(wt.Status.Conflicts))
 		}
 		if sum.stale {
 			label += " ◷"
-			ink = ink.Alpha(.65)
+			tone = tone.Alpha(.65)
 		}
 		if sum.refreshing {
 			label += " ↻"
 		}
-		chip := ui.Text(label).Style(s.SingleLine(true), s.MaxWidth(s.Percent(100)), s.TextColor(ink), s.Background(ink.Alpha(.11)),
+		chip := ui.Text(label).Style(s.SingleLine(true), s.MaxWidth(s.Percent(100)), wbInk(selected, tone), wbFill(selected, tone),
 			s.Padding(2, 8), cornerRadius(6), smallText(1))
 		switch {
 		case sum.failure != "":
@@ -498,11 +511,11 @@ func (a *app) workbenchCells(w *workbenchState, key workbenchKey, d wbInfo, widt
 			muted("–")
 			return
 		}
-		ink := s.Palette.Warning
+		tone := s.Palette.Accent
 		if wt.Status.Conflicts > 0 {
-			ink = s.Palette.Danger
+			tone = s.Palette.Danger
 		}
-		ui.Text(strconv.Itoa(int(wt.Status.Dirty()))).Style(s.SingleLine(true), smallText(1), s.TextColor(ink)).
+		ui.Text(strconv.Itoa(int(wt.Status.Dirty()))).Style(s.SingleLine(true), smallText(1), wbInk(selected, tone)).
 			Tooltip(trf("%d tracked · %d untracked · %d conflicts", wt.Status.Changed, wt.Status.Untracked, wt.Status.Conflicts))
 	})
 	cell("updown", func() {
@@ -518,7 +531,7 @@ func (a *app) workbenchCells(w *workbenchState, key workbenchKey, d wbInfo, widt
 		if upstream == "" {
 			upstream = tr("Upstream")
 		}
-		wbDivergence(ahead, behind, trf("%d to push, %d to pull from %s", ahead, behind, upstream))
+		wbDivergenceOn(ahead, behind, trf("%d to push, %d to pull from %s", ahead, behind, upstream), selected)
 	})
 	count := func(n int) {
 		if key.kind != wbRepo || n == 0 {
@@ -534,6 +547,6 @@ func (a *app) workbenchCells(w *workbenchState, key workbenchKey, d wbInfo, widt
 			muted("–")
 			return
 		}
-		ui.Text(relTime(d.commit)).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Text(relTime(d.commit)).Style(smallText(1), ink(s.Palette.TextMuted, .85), s.SingleLine(true))
 	})
 }
