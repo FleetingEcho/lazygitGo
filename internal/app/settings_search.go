@@ -355,7 +355,7 @@ func (a *app) chooseSettingsSearchResult(option settingsSearchOption) {
 // room from the category rail or pushes its title into the next row.
 func (a *app) settingsSearchInput() {
 	// The common search field: its magnifier and clear action sit inside it.
-	ui.Row().Style(s.Width(285), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
+	ui.Row().Style(s.Width(400), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
 		chip := compactTextButton(navButton(tr("Modified"))).Label(tr("Modified settings")).
 			Tooltip(tr("List the settings that differ from the defaults")).
 			OnClick(handler(func() { a.settingsUI.modifiedOpen = true }))

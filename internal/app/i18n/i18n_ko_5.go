@@ -940,6 +940,8 @@ func init() {
 		"Turn it off":                        "끄기",
 		"Keep it on":                         "켜 두기",
 		"Code search index is not available": "코드 검색 인덱스를 사용할 수 없습니다",
+		"(All repos)":                        "(모든 저장소)",
+		"Search uses Flit, the built-in index engine.":                                                                         "검색에는 내장 Flit 인덱스 엔진을 사용합니다.",
 		"Indexing is stopped, so search is unavailable. Click the index button to start it.":                                   "인덱싱이 중지되어 검색을 사용할 수 없습니다. 인덱스 버튼을 눌러 시작하세요.",
 		"This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.": "이 저장소는 인덱스 크기 한도를 넘어 검색할 수 없습니다. 설정 → 캐시에서 한도를 올릴 수 있습니다.",
 		"Building the code search index. Your search will run as soon as it is ready.":                                         "코드 검색 인덱스를 만드는 중입니다. 준비되는 대로 검색이 실행됩니다.",
