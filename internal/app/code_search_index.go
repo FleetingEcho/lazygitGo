@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -45,6 +46,19 @@ func init() { codeSearchIndexLimit.Store(defaultCodeSearchIndexLimitGiB << 30) }
 
 // codeSearchIndexSourceBytesLimit is the current per-repository budget in bytes.
 func codeSearchIndexSourceBytesLimit() int64 { return codeSearchIndexLimit.Load() }
+
+// codeSearchIndexForced holds the repositories (by resolved root) whose owner
+// chose to index them past the budget, for this session.
+var codeSearchIndexForced sync.Map
+
+// codeSearchIndexLimitFor is the source budget for one repository: unlimited
+// once the user chose to index it anyway.
+func codeSearchIndexLimitFor(resolvedRoot string) int64 {
+	if _, forced := codeSearchIndexForced.Load(resolvedRoot); forced {
+		return math.MaxInt64
+	}
+	return codeSearchIndexSourceBytesLimit()
+}
 
 // setCodeSearchIndexLimitGiB applies the chosen budget; 0 takes the default.
 func setCodeSearchIndexLimitGiB(gib int) {
@@ -677,7 +691,7 @@ func normalizeCodeSearchIndexExclusions(excluded []string) []string {
 // deliberately conservative: binary files rejected later do not weaken the
 // build-time storage bound.
 func exceedsCodeSearchIndexSourceBudget(ctx context.Context, resolvedRoot string, paths, excluded []string) (bool, error) {
-	return exceedsSourceBytes(ctx, resolvedRoot, paths, excluded, codeSearchIndexSourceBytesLimit())
+	return exceedsSourceBytes(ctx, resolvedRoot, paths, excluded, codeSearchIndexLimitFor(resolvedRoot))
 }
 
 // holdFirstCodeSearchIndex leaves a folder that has no index yet without one
@@ -782,7 +796,7 @@ func inspectCodeSearchIndex(ctx context.Context, root string, paths, excluded []
 		!slices.Equal(normalizeCodeSearchIndexExclusions(excluded), manifest.ExcludedDirectories) {
 		return stale, nil
 	}
-	if manifest.SourceBytes > codeSearchIndexSourceBytesLimit() {
+	if manifest.SourceBytes > codeSearchIndexLimitFor(resolvedRoot) {
 		overBudget, checkErr := exceedsCodeSearchIndexSourceBudget(ctx, resolvedRoot, paths, excluded)
 		if checkErr != nil {
 			return stale, checkErr
