@@ -1,10 +1,12 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -125,7 +127,10 @@ func (a *app) overviewSidebar(o *overviewState) {
 // overviewSideRow is what a row of the repository list shows.
 type overviewSideRow struct {
 	name, branch, badge, problem string
-	selected, searching          bool
+	// ahead, behind and dirty are drawn after the branch, each in its own colour.
+	ahead, behind       int
+	dirty               bool
+	selected, searching bool
 }
 
 func (a *app) overviewSideRowOf(o *overviewState, path string) overviewSideRow {
@@ -153,7 +158,9 @@ func (a *app) overviewSideRowOf(o *overviewState, path string) overviewSideRow {
 		}
 	}
 	if row.branch != "" {
-		row.branch += overviewSyncLabel(o.sync[path])
+		if status := o.sync[path]; status != nil {
+			row.ahead, row.behind, row.dirty = status.Ahead, status.Behind, status.Dirty
+		}
 	}
 	return row
 }
@@ -185,7 +192,7 @@ func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color 
 				now := view()
 				tip := overviewRowTooltip(key, now.name, now.problem)
 				if now.branch != "" {
-					tip += "\n" + now.branch
+					tip += "\n" + now.branch + overviewSyncLabel(&repository.RepoSyncStatus{Ahead: now.ahead, Behind: now.behind, Dirty: now.dirty})
 				}
 				return tip
 			})).OnClick(handler(run))
@@ -207,8 +214,22 @@ func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color 
 					return s.Attr{}
 				}))
 				ui.Show(live(func() bool { return view().branch != "" }), func() {
-					ui.Text(live(func() string { return view().branch })).
-						Style(s.SingleLine(true), smallText(2), s.TextColor(s.Palette.TextMuted))
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5), s.Align(s.Center)).Children(func() {
+						ui.Text(live(func() string { return view().branch })).
+							Style(s.SingleLine(true), s.MinWidth(0), smallText(2), s.TextColor(s.Palette.TextMuted))
+						// Ahead is green and behind is amber, as in the repository list.
+						ui.Show(live(func() bool { return view().ahead > 0 }), func() {
+							ui.Text(live(func() string { return fmt.Sprintf("↑%d", view().ahead) })).
+								Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Success))
+						})
+						ui.Show(live(func() bool { return view().behind > 0 }), func() {
+							ui.Text(live(func() string { return fmt.Sprintf("↓%d", view().behind) })).
+								Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Warning))
+						})
+						ui.Show(live(func() bool { return view().dirty }), func() {
+							ui.Text("*").Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Warning))
+						})
+					})
 				})
 			})
 			ui.Show(live(func() bool { return view().badge != "" }), func() {

@@ -777,10 +777,12 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 								}
 								return d.detail
 							}).Style(s.SingleLine(true), smallText(1), themed(func(t *ui.Theme) s.Attr {
+								// Fainter than the other muted text, so a column of paths
+								// does not compete with the names above them.
 								if t.Dark {
-									return s.TextColor(s.Hex("#989898"))
+									return s.TextColor(s.Hex("#7c7c7c"))
 								}
-								return s.TextColor(s.Hex("#696969"))
+								return s.TextColor(s.Hex("#8f8f8f"))
 							})).TooltipTruncated()
 						})
 					})
@@ -1266,10 +1268,15 @@ func (a *app) workbenchHistory(d wbInfo) {
 		return // the files of a branch are read once the default branch is known
 	}
 	if d.det == nil {
-		wbRule()
-		ui.Text(tr("Reading changed files…")).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+		// Shown only when the read is slow, so a quick one does not flash it.
+		w := a.workbench
+		ui.Show(live(func() bool { return a.wbSlowReading(w, &w.slowFiles, w.mem.selected, true) }), func() {
+			wbRule()
+			ui.Text(tr("Reading changed files…")).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+		})
 		return
 	}
+	a.workbench.slowFiles.reset()
 	det := d.det
 	if det.failed && len(det.files.List) == 0 {
 		return

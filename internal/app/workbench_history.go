@@ -82,7 +82,12 @@ func (a *app) workbenchCommits(w *workbenchState) {
 						return tr("History could not be read")
 					}
 					if w.currentLog() != nil {
+						w.slowLog.reset()
 						return tr("No commits")
+					}
+					// Only a slow read says so; a quick one shows nothing.
+					if !a.wbSlowReading(w, &w.slowLog, w.mem.selected, true) {
+						return ""
 					}
 					return tr("Reading history…")
 				})).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Padding(4, 16))
