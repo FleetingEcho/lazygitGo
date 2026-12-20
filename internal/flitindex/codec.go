@@ -1,4 +1,4 @@
-package trigindex
+package flitindex
 
 import (
 	"encoding/binary"

@@ -7,33 +7,33 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/FleetingEcho/lazygitGo/internal/trigindex"
+	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
 )
 
 func codeSearchIndexingSupported() bool { return true }
 
-type trigramCodeSearchIndexBuilder struct {
+type flitCodeSearchIndexBuilder struct {
 	directory string
-	builder   *trigindex.Builder
+	builder   *flitindex.Builder
 	finished  bool
 }
 
 func newCodeSearchIndexBuilder(directory string) (codeSearchIndexBuilder, error) {
-	return &trigramCodeSearchIndexBuilder{directory: directory, builder: trigindex.NewBuilder(trigindex.Options{})}, nil
+	return &flitCodeSearchIndexBuilder{directory: directory, builder: flitindex.NewBuilder(flitindex.Options{})}, nil
 }
 
-func (b *trigramCodeSearchIndexBuilder) Train(content []byte) { b.builder.Train(content) }
+func (b *flitCodeSearchIndexBuilder) Train(content []byte) { b.builder.Train(content) }
 
-func (b *trigramCodeSearchIndexBuilder) Add(name string, content []byte) error {
+func (b *flitCodeSearchIndexBuilder) Add(name string, content []byte) error {
 	return b.builder.Add(name, content)
 }
 
-func (b *trigramCodeSearchIndexBuilder) Finish() error {
+func (b *flitCodeSearchIndexBuilder) Finish() error {
 	if b.finished {
 		return nil
 	}
 	b.finished = true
-	file, err := os.OpenFile(filepath.Join(b.directory, codeSearchTrigramFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := os.OpenFile(filepath.Join(b.directory, codeSearchFlitFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func (b *trigramCodeSearchIndexBuilder) Finish() error {
 // codeSearchIndexCandidates returns the indexed files that may contain a match.
 // The result is a superset, so callers verify it with the shared matcher.
 func codeSearchIndexCandidates(ctx context.Context, directory string, options workspaceSearchOptions) (map[string]bool, error) {
-	index, err := trigindex.Open(filepath.Join(directory, codeSearchTrigramFile))
+	index, err := flitindex.Open(filepath.Join(directory, codeSearchFlitFile))
 	if err != nil {
 		return nil, err
 	}

@@ -97,7 +97,7 @@ Each repository has its own folder under the application cache, named by a hash 
 
 | File | Contents |
 | --- | --- |
-| `trigram.idx` | The index (format `TRG1`): the frequency table, the file names, the two tiers of lists, and a checksum. |
+| `flit.idx` | The index (format `FLT1`): the frequency table, the file names, the two tiers of lists, and a checksum. |
 | manifest | The repository path, exclusions, size and modification time of every indexed file, counts, and how long the build took. |
 | `delta.idx` | The saved live-update overlay. |
 
@@ -135,4 +135,4 @@ The measured numbers for Flit are in the [README](../README.md#flit-code-search)
 
 ## Source
 
-The index is the small, dependency-free package [`internal/trigindex`](../internal/trigindex): trigram selection, builder, query analysis, and the compact list encodings. How the app drives it (candidate selection, live updates, freshness checks, budget, ranking) is in [`internal/app`](../internal/app) in the files starting with `code_search`.
+The index is the small, dependency-free package [`internal/flitindex`](../internal/flitindex): trigram selection, builder, query analysis, and the compact list encodings. How the app drives it (candidate selection, live updates, freshness checks, budget, ranking) is in [`internal/app`](../internal/app) in the files starting with `code_search`.

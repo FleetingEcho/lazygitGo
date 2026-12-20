@@ -1,4 +1,4 @@
-package trigindex
+package flitindex
 
 import (
 	"bufio"
@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	magic = "TRG1"
+	magic = "FLT1"
 
 	encVarint      = 0
 	encBitmap      = 1
@@ -158,7 +158,7 @@ func (b *Builder) freeze() {
 // Add appends a document. The slice must not be modified afterwards.
 func (b *Builder) Add(name string, content []byte) error {
 	if b.done {
-		return errors.New("trigindex: Add after Finish")
+		return errors.New("flitindex: Add after Finish")
 	}
 	if !b.frozen {
 		b.freeze()
@@ -266,7 +266,7 @@ func (b *Builder) entries(lists map[uint32]*posting, dropCommon bool) []entry {
 // afterwards.
 func (b *Builder) WriteTo(w io.Writer) (int64, error) {
 	if b.done {
-		return 0, errors.New("trigindex: Finish called twice")
+		return 0, errors.New("flitindex: Finish called twice")
 	}
 	b.done = true
 	if !b.frozen {

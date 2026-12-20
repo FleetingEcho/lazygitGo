@@ -78,7 +78,7 @@ func TestForcedFlitRebuildDoesNotAccumulateGenerations(t *testing.T) {
 	shardCount := 0
 	for _, entry := range entries {
 		names = append(names, entry.Name())
-		if entry.Name() == codeSearchTrigramFile {
+		if entry.Name() == codeSearchFlitFile {
 			shardCount++
 		}
 	}
