@@ -150,13 +150,15 @@ type workbenchState struct {
 	detailsOpenPx float32
 	// multi shows checkboxes on the repositories; picked holds the checked ones
 	// by repository id.
-	multi                     bool
-	picked                    map[string]bool
-	scan                      *workbenchScan
-	mem                       workbenchMemory
-	store                     *workbench.Store
-	config                    workbench.Config
-	git                       workbench.Git
+	multi  bool
+	picked map[string]bool
+	scan   *workbenchScan
+	mem    workbenchMemory
+	store  *workbench.Store
+	config workbench.Config
+	git    workbench.Git
+	// slowFiles and slowLog delay the "Reading…" notices of the details pane.
+	slowFiles, slowLog        wbSlow
 	sched                     *workbench.Scheduler
 	reads                     map[string]*wbRead
 	waiting                   []*wbRead
