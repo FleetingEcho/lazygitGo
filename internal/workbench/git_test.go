@@ -562,3 +562,58 @@ func TestReadCommitFilesAndPatchAgainstARealRepository(t *testing.T) {
 		t.Fatalf("patch from a subfolder %q err %v", patch, err)
 	}
 }
+
+func TestDeleteBranchAndRemoveWorktree(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run("init", "-q", "-b", "main")
+	run("commit", "-q", "--allow-empty", "-m", "one")
+	run("branch", "merged")
+	run("checkout", "-q", "-b", "ahead")
+	run("commit", "-q", "--allow-empty", "-m", "two")
+	run("checkout", "-q", "main")
+	g := Git{}
+	ctx := context.Background()
+
+	if _, err := g.DeleteBranch(ctx, dir, "main", false); err == nil {
+		t.Fatal("deleted the checked out branch")
+	}
+	tip, err := g.DeleteBranch(ctx, dir, "merged", false)
+	if err != nil || tip != run("rev-parse", "main") {
+		t.Fatalf("merged branch: tip %q err %v", tip, err)
+	}
+	if _, err := g.DeleteBranch(ctx, dir, "ahead", false); !errors.Is(err, ErrBranchNotMerged) {
+		t.Fatalf("unmerged branch without force: %v", err)
+	}
+	if _, err := g.DeleteBranch(ctx, dir, "ahead", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.DeleteBranch(ctx, dir, "gone", false); err == nil {
+		t.Fatal("deleted a branch that does not exist")
+	}
+
+	wt := filepath.Join(t.TempDir(), "wt")
+	run("worktree", "add", "-q", "-b", "side", wt)
+	if err := os.WriteFile(filepath.Join(wt, "dirty.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("-C", wt, "add", "dirty.txt")
+	if err := g.RemoveWorktree(ctx, dir, wt, false); err == nil {
+		t.Fatal("removed a worktree with changes")
+	}
+	if err := g.RemoveWorktree(ctx, dir, wt, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatal("worktree folder is still there")
+	}
+}

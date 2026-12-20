@@ -1111,6 +1111,7 @@ func (a *app) workbenchRowMenu(m *ui.Menu, w *workbenchState, key workbenchKey, 
 		w.search()
 	}))
 	m.Separator()
+	a.workbenchDeleteItems(m, w, key)
 	m.Item(tr("Remove from list")).Danger().Disabled(a.confirm != nil).OnClick(handler(func() {
 		a.confirmRemoveWorkbenchRepo(w, repoPath, name)
 	}))
