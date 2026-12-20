@@ -1205,16 +1205,19 @@ func worktreeBadge[V ui.StringValue](text V, tone s.Color, bold bool, selected f
 	badge := ui.Row().Style(s.Height(worktreeBadgeHeight), s.Padding(0, 8), s.Align(s.Center), s.Justify(s.Center),
 		s.NoShrink(true), cornerRadius(999))
 	badge.Style(themed(func(t *ui.Theme) s.Attr {
-		if selected != nil && selected() {
-			return s.Of(s.Background(s.RGBA(255, 255, 255, 0.38)), s.BorderWidth(1), s.BorderColor(t.AccentText.Alpha(0.22)))
-		}
 		c := t.Resolve(tone)
+		if selected != nil && selected() {
+			// The chosen row is filled with the accent, so the badge sits on a
+			// backing that suits the theme and keeps its own colour.
+			return s.Of(s.Background(wbOnAccent(t)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.5)))
+		}
 		return s.Of(s.Background(c.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.35)))
 	}))
 	badge.Children(func() {
 		label := ui.Text(text).Style(smallText(2), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
-			if selected != nil && selected() {
-				return s.TextColor(t.AccentText)
+			if selected != nil && selected() && tone == s.Palette.TextMuted {
+				// A grey would sink into the backing; the plain text colour reads.
+				return s.TextColor(t.Text)
 			}
 			return s.TextColor(t.Resolve(tone))
 		}))

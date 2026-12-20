@@ -97,7 +97,7 @@ func TestPaletteHistoryDeletesSelectedAndClears(t *testing.T) {
 	}
 	redraw()
 	tt.Frame()
-	if !s.palette.history.clear || len(s.palette.history.Entries) != 1 {
+	if a.confirm == nil || len(s.palette.history.Entries) != 1 {
 		t.Fatal("clearing should ask for confirmation")
 	}
 	if err := tt.Click("Clear"); err != nil {
@@ -221,5 +221,35 @@ func TestClearingPaletteHistoryKeepsOtherRepositories(t *testing.T) {
 	s.deletePaletteHistory(true)
 	if got := s.palette.history.Entries; len(got) != 1 || got[0].Text != "elsewhere" {
 		t.Fatalf("after clearing, entries = %+v", got)
+	}
+}
+
+// Clearing from the Recent preview asks in a dialog over the palette, and the
+// palette stays open behind it, before and after the answer.
+func TestPaletteRecentPreviewClearsWithoutClosingThePalette(t *testing.T) {
+	s, tt, a := readyPaletteShell(t)
+	a.pathUserData = t.TempDir()
+	s.rememberShellLine("git log")
+	s.openCommandPalette()
+	redraw()
+	tt.Frame()
+	if err := tt.Click("Clear history"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	if a.confirm == nil || !s.palette.open {
+		t.Fatalf("expected a dialog over an open palette: confirm=%v open=%v", a.confirm != nil, s.palette.open)
+	}
+	if err := tt.Click("Clear"); err != nil {
+		t.Fatal(err)
+	}
+	redraw()
+	tt.Frame()
+	if !s.palette.open {
+		t.Fatal("clearing the history closed the palette")
+	}
+	if len(s.palette.history.Entries) != 0 {
+		t.Fatalf("history was not cleared: %+v", s.palette.history.Entries)
 	}
 }

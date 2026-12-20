@@ -1262,6 +1262,16 @@ func (a *app) workingTreeChangesActions(count func() int) {
 	if !a.canMutateGitWorkspace() {
 		return
 	}
+	// Discard comes first and Stage all last, so the common action is the one
+	// at the edge, out of the way of the destructive one.
+	ui.DynamicOn(live(a.changesNarrowed), func(narrowed bool) {
+		tip := "Discard every change"
+		if narrowed {
+			tip = "Discard every change, including the files this filter hides"
+		}
+		a.flatActionButton("Discard all changes", tip, undoIcon, 14, 4,
+			live(func() bool { return a.actionBusy || count() == 0 }), a.confirmDiscardAllChanges)
+	})
 	ui.DynamicOn(live(func() bool {
 		_, narrowed := a.shownSectionFiles(false)
 		return narrowed
@@ -1272,14 +1282,6 @@ func (a *app) workingTreeChangesActions(count func() int) {
 		}
 		a.flatActionButton(label, tip, stageIcon, 14, 4,
 			live(func() bool { return a.actionBusy || !hasUnstagedFiles(a.snapshot.Files) }), a.stageAllShown)
-	})
-	ui.DynamicOn(live(a.changesNarrowed), func(narrowed bool) {
-		tip := "Discard every change"
-		if narrowed {
-			tip = "Discard every change, including the files this filter hides"
-		}
-		a.flatActionButton("Discard all changes", tip, undoIcon, 14, 4,
-			live(func() bool { return a.actionBusy || count() == 0 }), a.confirmDiscardAllChanges)
 	})
 }
 
@@ -1385,7 +1387,9 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		}
 		statusSlot(changeStatusLetter(change), s.Dynamic(func() s.Attr {
 			if row.Selected() {
-				return s.TextColor(s.Palette.AccentText)
+				// Keeps its kind's colour on the chosen row, in a shade that reads
+				// on the highlight, as the +/- counts beside it do.
+				return statusOnHighlight(file)
 			}
 			return s.TextColor(statusColor(window.Theme(), file))
 		}))

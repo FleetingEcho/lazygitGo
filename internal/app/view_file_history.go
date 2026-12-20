@@ -903,7 +903,7 @@ func (a *app) fileHistoryFileListRow(file repository.CommitFile, row ui.ListRow)
 		}
 		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
 			if row.Selected() {
-				return s.TextColor(s.Palette.AccentText)
+				return statusLetterOnHighlight(statusLetter(file.Status))
 			}
 			return s.TextColor(diffFileStyle(window.Theme(), file.Status))
 		}))

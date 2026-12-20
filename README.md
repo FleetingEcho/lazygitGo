@@ -30,24 +30,13 @@
 
 ## Why lazygitGo?
 
-lazygitGo is a native desktop client for Git and Jujutsu that stays quick and
-light on very large repositories. It opens the Linux kernel (1.5 million
-commits) in 30 ms and holds about 38 MB doing so. Beside the usual staging,
-branches and history it adds what you want to *see*: the commit graph,
-line-by-line staging, conflict resolution next to the diff and pull request
-review, with a code editor and terminal in the same window.
+lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in 30 ms and holds about 38 MB doing so. 
+Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
-**Workbench** manages every Git project on your machine from one page: all your
-repositories with their worktrees and branches, searched, filtered and compared
-at a glance, without opening them one by one. Pick a group and switch from
-**Repositories** to **Timeline** to search commits across that group and
-review a diff in place.
+**Workbench** manages every Git project on your machine from one page: all your repositories with their worktrees and branches, searched, filtered and compared at a glance, without opening them one by one. Pick a group and switch from **Repositories** to **Timeline** to search commits across that group and review a diff in place.
 
-It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
-layer, so the operations are ones you already trust.
-[Jujutsu (jj)](https://github.com/jj-vcs/jj) repositories open in the same window.
+It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command layer, so the operations are ones you already trust. [Jujutsu (jj)](https://github.com/jj-vcs/jj) repositories open in the same window.
 
-|  |  |
 | --- | --- |
 | 🗂️ **Workbench** | One page for every repository on your machine, with its linked worktrees and branches in a sortable table or a tree. Search by name, branch, folder, ticket number, commit hash or a nickname of your own, filter by changes, upstream or last commit, and see status, ahead and behind in one column. Open any of them in a tab, the editor or a terminal from its right-click menu. Scan a folder to add everything under it. It refreshes quietly in the background, and a linked worktree's status is read only when you need it, so a large collection stays smooth. |
 | 🎯 **Precise commits** | Stage, unstage, discard or stash individual lines across hunks. The rest of your changes stay untouched. |
@@ -78,17 +67,12 @@ lazygitGo uses [Lazygit](https://github.com/jesseduffield/lazygit) as a Go libra
 
 ## Performance
 
-We measured a Linux kernel checkout at commit `db76e4b3b62c`
-(1,510,835 commits, 97,399 tracked files, 7.1 GiB in `.git`). After one
-warm-up run, we took the median of five runs with a warm cache.
+We measured a Linux kernel checkout at commit `db76e4b3b62c` (1,510,835 commits, 97,399 tracked files, 7.1 GiB in `.git`). After one warm-up run, we took the median of five runs with a warm cache.
 
-**What is timed.** The time from asking lazygitGo's repository layer for the
-data to having it parsed and ready to show. Most of it is Git's own
-time, because lazygitGo runs the `git` command and parses its output. Drawing
-the window is not included.
+**What is timed.** The time from asking lazygitGo's repository layer for the data to having it parsed and ready to show. Most of it is Git's own time, because lazygitGo runs the `git` command and parses its output. Drawing the window is not included.
 
 | Step | Time |
-| --- | ---: |
+| --- | :--- |
 | Open the repository | 30 ms |
 | Load the first 300 commits in History | 31 ms |
 | Scroll to the next 300 commits | 33 ms |
@@ -98,14 +82,9 @@ the window is not included.
 | Open the Graph (300 commits in topological order, first open) | 737 ms |
 | Load the first 300 commits for `Makefile` | 120 ms |
 
-Git may need to walk the entire history to order the Graph or follow
-renames. The file history drawer shows results for the current path first,
-then updates the list when Git finishes following renames in the background.
+Git may need to walk the entire history to order the Graph or follow renames. The file history drawer shows results for the current path first, then updates the list when Git finishes following renames in the background.
 
-**Memory.** The same repository, driven through the app's own pages in a test
-window with the app's garbage-collector setting (`GOGC=50`). *RAM* is what the
-status bar shows: the memory the lazygitGo process itself holds (Go heap, stacks
-and runtime). The `git` processes it starts are separate and are not counted.
+**Memory.** The same repository, driven through the app's own pages in a test window with the app's garbage-collector setting (`GOGC=50`). *RAM* is what the status bar shows: the memory the lazygitGo process itself holds (Go heap, stacks and runtime). The `git` processes it starts are separate and are not counted.
 
 | Step | RAM |
 | --- | ---: |
@@ -116,14 +95,9 @@ and runtime). The `git` processes it starts are separate and are not counted.
 | History scrolled to 802,400 commits | 345 MB |
 | After leaving History for Code | 116 MB |
 
-Reading more history never starts over: each page reads only the commits after
-the ones shown. Leaving History or the Graph stops the read at once, keeps the
-newest 1,000 rows and gives the rest back, so the memory drops within seconds
-instead of staying at the scrolled depth.
+Reading more history never starts over: each page reads only the commits after the ones shown. Leaving History or the Graph stops the read at once, keeps the newest 1,000 rows and gives the rest back, so the memory drops within seconds instead of staying at the scrolled depth.
 
-Timings measured with lazygitGo `dc6492de` (the memory table too, read from the status bar), Git 2.56.0 and Go 1.27.3 on a MacBook
-with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository
-already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
+Timings measured with lazygitGo `dc6492de` (the memory table too, read from the status bar), Git 2.56.0 and Go 1.27.3 on a MacBook with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
 
 ## Install
 

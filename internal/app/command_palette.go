@@ -107,7 +107,7 @@ func (s *shell) openCommandPaletteWithQuery(query string) {
 	if !s.palette.history.loadFailed {
 		s.syncPaletteHistoryRecents()
 	}
-	s.palette.history.open, s.palette.history.clear = false, false
+	s.palette.history.open = false
 	s.palette.history.lastQuery = ""
 	s.palette.target = nil
 	s.palette.historyPos = -1
@@ -517,8 +517,6 @@ func (s *shell) paletteListMode() byte {
 func (s *shell) paletteBack() {
 	if s.palette.history.open {
 		switch {
-		case s.palette.history.clear:
-			s.palette.history.clear = false
 		case s.palette.history.multi:
 			s.palette.history.multi = false
 			s.palette.history.selected = nil
@@ -626,7 +624,14 @@ func (s *shell) commandPaletteDialog() {
 			Style(st.Width(720), st.MaxWidth(st.Percent(94)), st.Height(570), st.MaxHeight(st.Percent(88)),
 				st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
 				st.BorderWidth(1), st.BorderColor(st.Palette.Border), paletteRadius(4))
-		panel.OnPressOutside(handler(func() { s.closeCommandPalette(true) }))
+		panel.OnPressOutside(handler(func() {
+			// A question asked from the palette is a dialog over it: a press in
+			// that dialog is outside the palette's panel but is not meant to close it.
+			if a := s.activeApp(); a != nil && a.confirm != nil {
+				return
+			}
+			s.closeCommandPalette(true)
+		}))
 		panel.Children(func() {
 			ui.DynamicOn(live(func() bool { return s.palette.history.open }), func(history bool) {
 				if history {
