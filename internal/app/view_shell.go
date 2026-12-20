@@ -1224,7 +1224,7 @@ func (a *app) commitModeContentView() {
 func (a *app) workspaceContentView(section int) {
 	switch section {
 	case sectionChanges:
-		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.filePaneCollapsed,
+		a.collapsibleContentPaneSplit(&a.changesPaneWidth, &a.filePaneCollapsed,
 			"Expand file list", a.filesView, a.fileDetailsView)
 	case sectionHistory:
 		a.historyView()

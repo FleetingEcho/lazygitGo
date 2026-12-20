@@ -68,7 +68,7 @@ func TestCacheRefreshBelongsToGroupHeader(t *testing.T) {
 		saveScreenshot(t, dir, "cache-actions-in-group-header", h.tester)
 	}
 
-	shard := filepath.Join(h.app.pathCache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.zoekt")
+	shard := filepath.Join(h.app.pathCache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.flit")
 	if err := os.MkdirAll(filepath.Dir(shard), 0o755); err != nil {
 		t.Fatal(err)
 	}

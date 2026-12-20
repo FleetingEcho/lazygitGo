@@ -1288,7 +1288,7 @@ func (a *app) revealCodeLine(document *codeDocument) {
 			}
 		}
 	}
-	document.state.ScrollTo(line)
+	document.state.ScrollTo(codeRevealTopLine(document.state, line))
 	if document.pendingScroll != nil {
 		document.state.SetScrollY(*document.pendingScroll)
 		document.pendingScroll = nil
@@ -1744,4 +1744,15 @@ func (m *breadcrumbMemo) cachedSymbolBreadcrumb(buffer *editor.Buffer, symbols [
 	value := languageServerSymbolBreadcrumb(symbols, buffer.String(), offset)
 	m.store(version, offset, symbols, value)
 	return value
+}
+
+// codeRevealTopLine is the line to scroll to the top so that line shows with
+// some code above it. Putting the line itself first would leave it under the
+// scope headers sticky scroll pins there, and hide it.
+func codeRevealTopLine(state *editor.State, line int) int {
+	margin := 8
+	if first, last := state.VisibleLines(); last-first > 2*margin {
+		margin = (last - first) / 3
+	}
+	return max(0, line-margin)
 }

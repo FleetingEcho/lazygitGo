@@ -42,7 +42,7 @@ const (
 	workspaceSearchBackendNone workspaceSearchBackend = iota
 	workspaceSearchBackendGo
 	workspaceSearchBackendRipgrep
-	workspaceSearchBackendZoekt
+	workspaceSearchBackendFlit
 )
 
 var workspaceSearchReadFile = readWorkspaceSearchFile
@@ -104,7 +104,7 @@ func searchWorkspaceFilesWithOptions(ctx context.Context, root string, paths []s
 	}
 	if options.IndexDirectory != "" {
 		matches, err := searchWorkspaceFilesIndexed(ctx, root, paths, options, limit)
-		return matches, workspaceSearchBackendZoekt, err
+		return matches, workspaceSearchBackendFlit, err
 	}
 	// No index directory means the caller named the exact files to read: a
 	// comparison against main or a scope the index does not cover.
@@ -827,7 +827,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 				}
 				a.code.searchResults = page
 				a.code.searchRows = rows
-				a.code.searchBackend = workspaceSearchBackendZoekt
+				a.code.searchBackend = workspaceSearchBackendFlit
 				a.code.searchLoadingMore = true
 				a.code.searchHasMore = true
 				a.code.searchSelected = 0

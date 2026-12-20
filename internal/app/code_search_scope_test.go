@@ -114,7 +114,7 @@ func TestScopedCodeSearchFindsGitIgnoredBuildOutput(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	h.app.snapshot.Root = root
-	h.app.settings.ZoektDisabledRepositories = []string{root}
+	h.app.settings.FlitDisabledRepositories = []string{root}
 	h.app.settings.SearchExcludedDirectories = []string{"build"}
 	h.app.code.files, h.app.code.filesLoaded = paths, true
 	h.app.code.searchQuery = "Timeline"

@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-// canonicalZoektRepositoryRoot identifies one local workspace when it exists
+// canonicalFlitRepositoryRoot identifies one local workspace when it exists
 // and retains the absolute spelling when it has since been removed from disk.
 // It is also the identity used to store a disabled Flit preference.
-func canonicalZoektRepositoryRoot(root string) string {
+func canonicalFlitRepositoryRoot(root string) string {
 	cleaned := cleanRepoPath(strings.TrimSpace(root))
 	if cleaned == "" {
 		return ""
@@ -23,11 +23,11 @@ func canonicalZoektRepositoryRoot(root string) string {
 	return filepath.Clean(cleaned)
 }
 
-func normalizeZoektDisabledRepositories(repositories []string) []string {
+func normalizeFlitDisabledRepositories(repositories []string) []string {
 	seen := make(map[string]bool, len(repositories))
 	out := make([]string, 0, len(repositories))
 	for _, repository := range repositories {
-		root := canonicalZoektRepositoryRoot(repository)
+		root := canonicalFlitRepositoryRoot(repository)
 		if root == "" || seen[root] {
 			continue
 		}
@@ -41,47 +41,47 @@ func normalizeZoektDisabledRepositories(repositories []string) []string {
 	return out
 }
 
-func (a *app) currentZoektRepositoryRoot() string {
+func (a *app) currentFlitRepositoryRoot() string {
 	if a.location.IsRemote() || a.snapshot.Root == "" {
 		return ""
 	}
 	// The views ask every frame; resolving the links of the path is a system
 	// call for each of its parts.
-	if a.zoektRootOf != a.snapshot.Root {
-		a.zoektRootOf, a.zoektRoot = a.snapshot.Root, canonicalZoektRepositoryRoot(a.snapshot.Root)
+	if a.flitRootOf != a.snapshot.Root {
+		a.flitRootOf, a.flitRoot = a.snapshot.Root, canonicalFlitRepositoryRoot(a.snapshot.Root)
 	}
-	return a.zoektRoot
+	return a.flitRoot
 }
 
-// zoektCodeSearchEnabled says whether the open repository is indexed. Search
+// flitCodeSearchEnabled says whether the open repository is indexed. Search
 // needs the index, so every local repository has one; the per-repository
 // opt-out of earlier versions is ignored.
-func (a *app) zoektCodeSearchEnabled() bool {
-	return a.currentZoektRepositoryRoot() != ""
+func (a *app) flitCodeSearchEnabled() bool {
+	return a.currentFlitRepositoryRoot() != ""
 }
 
-func (a *app) resetZoektBuildersFor(root string) {
-	if a.onZoektPreferenceChanged != nil {
-		a.onZoektPreferenceChanged(root)
+func (a *app) resetFlitBuildersFor(root string) {
+	if a.onFlitPreferenceChanged != nil {
+		a.onFlitPreferenceChanged(root)
 		return
 	}
 	a.resetCodeSearchIndex()
 }
 
-func (a *app) enableZoekt() {
-	root := a.currentZoektRepositoryRoot()
-	if root == "" || a.zoektCodeSearchEnabled() {
+func (a *app) enableFlit() {
+	root := a.currentFlitRepositoryRoot()
+	if root == "" || a.flitCodeSearchEnabled() {
 		return
 	}
-	kept := make([]string, 0, len(a.settings.ZoektDisabledRepositories))
-	for _, disabled := range a.settings.ZoektDisabledRepositories {
-		if canonicalZoektRepositoryRoot(disabled) != root {
+	kept := make([]string, 0, len(a.settings.FlitDisabledRepositories))
+	for _, disabled := range a.settings.FlitDisabledRepositories {
+		if canonicalFlitRepositoryRoot(disabled) != root {
 			kept = append(kept, disabled)
 		}
 	}
-	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(kept)
+	a.settings.FlitDisabledRepositories = normalizeFlitDisabledRepositories(kept)
 	a.settingsChanged()
-	a.resetZoektBuildersFor(root)
+	a.resetFlitBuildersFor(root)
 	// Rebuilding is on demand and still respects the source-size budget.
 	a.ensureCodeSearchIndex()
 	a.notifyTranslated("success", "Flit enabled for this repository",
@@ -91,12 +91,12 @@ func (a *app) enableZoekt() {
 // codeSearchIndexStopped says the user stopped this repository's indexing. It
 // holds across restarts: nothing starts the index again but the user.
 func (a *app) codeSearchIndexStopped() bool {
-	root := a.currentZoektRepositoryRoot()
+	root := a.currentFlitRepositoryRoot()
 	if root == "" {
 		return false
 	}
-	for _, stopped := range a.settings.ZoektStoppedRepositories {
-		if canonicalZoektRepositoryRoot(stopped) == root {
+	for _, stopped := range a.settings.FlitStoppedRepositories {
+		if canonicalFlitRepositoryRoot(stopped) == root {
 			return true
 		}
 	}
@@ -106,30 +106,30 @@ func (a *app) codeSearchIndexStopped() bool {
 // stopCodeSearchIndex ends the build in progress and keeps indexing off for
 // this repository. Search is unavailable meanwhile.
 func (a *app) stopCodeSearchIndex() {
-	root := a.currentZoektRepositoryRoot()
+	root := a.currentFlitRepositoryRoot()
 	if root == "" || a.codeSearchIndexStopped() {
 		return
 	}
-	a.settings.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(
-		append(a.settings.ZoektStoppedRepositories, root))
+	a.settings.FlitStoppedRepositories = normalizeFlitDisabledRepositories(
+		append(a.settings.FlitStoppedRepositories, root))
 	a.settingsChanged()
-	a.resetZoektBuildersFor(root)
+	a.resetFlitBuildersFor(root)
 }
 
 // startCodeSearchIndexAgain lifts the stop and builds the index.
 func (a *app) startCodeSearchIndexAgain() {
-	root := a.currentZoektRepositoryRoot()
+	root := a.currentFlitRepositoryRoot()
 	if root == "" {
 		return
 	}
-	kept := make([]string, 0, len(a.settings.ZoektStoppedRepositories))
-	for _, stopped := range a.settings.ZoektStoppedRepositories {
-		if canonicalZoektRepositoryRoot(stopped) != root {
+	kept := make([]string, 0, len(a.settings.FlitStoppedRepositories))
+	for _, stopped := range a.settings.FlitStoppedRepositories {
+		if canonicalFlitRepositoryRoot(stopped) != root {
 			kept = append(kept, stopped)
 		}
 	}
 	// Set first: anything below may start the build.
-	a.settings.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(kept)
+	a.settings.FlitStoppedRepositories = normalizeFlitDisabledRepositories(kept)
 	a.settingsChanged()
 	a.startCodeSearchIndex()
 }

@@ -117,7 +117,7 @@ func pruneRepositorySettings(s *appSettings, paths []string) {
 		}
 	}
 	matches := func(key string) bool {
-		return targets[key] || targets[cleanRecentPath(key)] || targets[canonicalZoektRepositoryRoot(key)]
+		return targets[key] || targets[cleanRecentPath(key)] || targets[canonicalFlitRepositoryRoot(key)]
 	}
 	for key := range s.PinnedBranches {
 		if matches(key) {
@@ -145,8 +145,8 @@ func pruneRepositorySettings(s *appSettings, paths []string) {
 		}
 		return slices.DeleteFunc(slices.Clone(list), matches)
 	}
-	s.ZoektDisabledRepositories = drop(s.ZoektDisabledRepositories)
-	s.ZoektStoppedRepositories = drop(s.ZoektStoppedRepositories)
+	s.FlitDisabledRepositories = drop(s.FlitDisabledRepositories)
+	s.FlitStoppedRepositories = drop(s.FlitStoppedRepositories)
 	s.JJGitRepositories = drop(s.JJGitRepositories)
 }
 

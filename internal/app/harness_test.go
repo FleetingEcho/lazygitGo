@@ -1274,7 +1274,7 @@ func writeCacheForRepository(t *testing.T, a *app, root string) (string, string)
 	if err := os.MkdirAll(indexDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(indexDir, "working_00001.zoekt"), []byte("shards"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(indexDir, "working_00001.flit"), []byte("shards"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	recovery := codeRecoveryPath(a.pathUserData, root)

@@ -295,14 +295,14 @@ type appSettings struct {
 	// SmartSearchSkipDisabled turns off the folders skipped automatically, other
 	// people's code and generated files found by name or by content.
 	SmartSearchSkipDisabled bool `json:"smartSearchSkipDisabled,omitempty"`
-	// ZoektDisabledRepositories remembers which local roots use the complete
+	// FlitDisabledRepositories remembers which local roots use the complete
 	// no search instead of a full-text Flit index. An
 	// absent or empty list keeps Flit enabled, including for older settings.
-	ZoektDisabledRepositories []string `json:"zoektDisabledRepositories,omitempty"`
-	// ZoektStoppedRepositories remembers the local roots whose indexing the user
+	FlitDisabledRepositories []string `json:"flitDisabledRepositories,omitempty"`
+	// FlitStoppedRepositories remembers the local roots whose indexing the user
 	// stopped. Indexing stays stopped for them, across restarts, until the user
 	// starts it again from the index button.
-	ZoektStoppedRepositories []string `json:"zoektStoppedRepositories,omitempty"`
+	FlitStoppedRepositories []string `json:"flitStoppedRepositories,omitempty"`
 	// FlitIndexingDefaultOn marks settings that already went through the move to
 	// indexing every repository by default: earlier versions held big
 	// repositories stopped, and that stopped list is cleared once.
@@ -618,11 +618,11 @@ func normalizeSettings(s appSettings) appSettings {
 	} else {
 		s.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(s.SearchExcludedDirectories)
 	}
-	s.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(s.ZoektDisabledRepositories)
-	s.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(s.ZoektStoppedRepositories)
+	s.FlitDisabledRepositories = normalizeFlitDisabledRepositories(s.FlitDisabledRepositories)
+	s.FlitStoppedRepositories = normalizeFlitDisabledRepositories(s.FlitStoppedRepositories)
 	if !s.FlitIndexingDefaultOn {
 		s.FlitIndexingDefaultOn = true
-		s.ZoektStoppedRepositories = nil
+		s.FlitStoppedRepositories = nil
 	}
 	if !slices.Contains(codeSearchIndexLimitChoicesGiB, s.CodeSearchIndexLimitGiB) {
 		s.CodeSearchIndexLimitGiB = 0
@@ -899,6 +899,18 @@ func loadAppSettings(dir string) appSettings {
 		if _, saved := keys[key]; !saved {
 			*style = "on"
 		}
+	}
+	// Settings saved under the engine's earlier name keep their lists.
+	var legacy struct {
+		Disabled []string `json:"zoektDisabledRepositories"`
+		Stopped  []string `json:"zoektStoppedRepositories"`
+	}
+	_ = json.Unmarshal(data, &legacy)
+	if _, saved := keys["flitDisabledRepositories"]; !saved && len(legacy.Disabled) > 0 {
+		s.FlitDisabledRepositories = legacy.Disabled
+	}
+	if _, saved := keys["flitStoppedRepositories"]; !saved && len(legacy.Stopped) > 0 {
+		s.FlitStoppedRepositories = legacy.Stopped
 	}
 	return normalizeSettings(s)
 }

@@ -32,7 +32,7 @@ func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
 	writeSized(t, filepath.Join(logs, "crash.log"), 3)
 
 	got := cacheRoots{cache: cache, data: data, logs: logs, repositories: []string{repo}}.measure()
-	want := map[string]int64{"zoekt": 1000, "avatars": 200, "authors": 30, "legacy-index": 40,
+	want := map[string]int64{"flit": 1000, "avatars": 200, "authors": 30, "legacy-index": 40,
 		"recovery": 5, "tools": 600, "workspaces": 7, "settings": 100, "journals": 90, "logs": 3}
 	for id, size := range want {
 		if got[id] != size {
@@ -49,7 +49,7 @@ func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
 func TestClearCacheRemovesOnlyTheRegenerableFolders(t *testing.T) {
 	cache := t.TempDir()
 	writeSized(t, filepath.Join(cache, authorsCacheDirName, "k.json"), 30)
-	writeSized(t, filepath.Join(cache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.zoekt"), 4)
+	writeSized(t, filepath.Join(cache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.flit"), 4)
 	writeSized(t, filepath.Join(cache, "unrelated", "keep"), 9)
 	authors, _ := cacheEntryByID("authors")
 	recovery, _ := cacheEntryByID("recovery")

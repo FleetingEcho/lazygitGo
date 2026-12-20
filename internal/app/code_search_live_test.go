@@ -18,7 +18,7 @@ func TestFlitLiveUpdatesAndRecovery(t *testing.T) {
 	paths := []string{"first.go", "other.go"}
 	writeWorkspaceSearchTestFile(t, root, paths[0], "original value")
 	writeWorkspaceSearchTestFile(t, root, paths[1], "unrelated")
-	dir := buildZoektSearchTestIndex(t, root, paths, nil)
+	dir := buildFlitSearchTestIndex(t, root, paths, nil)
 	ctx := t.Context()
 	open := func() *liveFlit {
 		l, err := openLiveFlit(ctx, ctx, dir, root, paths, nil)
@@ -91,7 +91,7 @@ func TestFlitExternalAtomicSave(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{"src/main.go"}
 	writeWorkspaceSearchTestFile(t, root, paths[0], "original")
-	dir := buildZoektSearchTestIndex(t, root, paths, nil)
+	dir := buildFlitSearchTestIndex(t, root, paths, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	l, err := openLiveFlit(ctx, ctx, dir, root, paths, nil)
 	if err != nil {
@@ -196,7 +196,7 @@ func TestFlitOverlayBudgetKeepsChangedFilesSearchable(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{"main.go"}
 	writeWorkspaceSearchTestFile(t, root, paths[0], "old value")
-	dir := buildZoektSearchTestIndex(t, root, paths, nil)
+	dir := buildFlitSearchTestIndex(t, root, paths, nil)
 	ctx := t.Context()
 	l, err := openLiveFlit(ctx, ctx, dir, root, paths, nil)
 	if err != nil {

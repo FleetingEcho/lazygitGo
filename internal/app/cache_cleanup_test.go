@@ -166,7 +166,7 @@ func TestStartupGCAgesOrphansAndCapsShardStorage(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		file, err := os.Create(filepath.Join(dir, "working_00001.zoekt"))
+		file, err := os.Create(filepath.Join(dir, "working_00001.flit"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,9 +359,9 @@ func TestClearRegenerableCachesIncludesUnfinishedIndexes(t *testing.T) {
 	cacheDir := t.TempDir()
 	root := filepath.Join(cacheDir, codeSearchCacheDirName)
 	for _, file := range []string{
-		filepath.Join(root, "0123456789abcdef0123456789abcdef", "complete.zoekt"),
-		filepath.Join(root, ".lazygitgo-index-2313360354", "partial.zoekt"),
-		filepath.Join(root, ".lazygitgo-index-428520547-previous", "previous.zoekt"),
+		filepath.Join(root, "0123456789abcdef0123456789abcdef", "complete.flit"),
+		filepath.Join(root, ".lazygitgo-index-2313360354", "partial.flit"),
+		filepath.Join(root, ".lazygitgo-index-428520547-previous", "previous.flit"),
 		filepath.Join(root, "operator-owned", "keep.dat"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -420,7 +420,7 @@ func TestCacheConfirmationCancelKeepsSettingsOpen(t *testing.T) {
 	if err := os.MkdirAll(indexDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(indexDir, "working.zoekt"), []byte("index"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(indexDir, "working.flit"), []byte("index"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h.app.openSettingsSection(settingsPageCache)
@@ -506,7 +506,7 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeSized(filepath.Join(h.app.pathCache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.zoekt"), 3<<20)
+	writeSized(filepath.Join(h.app.pathCache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.flit"), 3<<20)
 	writeSized(filepath.Join(h.app.pathCache, avatarCacheDirName, "author.png"), 1<<20)
 
 	h.app.openSettings()
@@ -544,7 +544,7 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 		}
 	}
 
-	writeSized(filepath.Join(h.app.pathCache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.zoekt"), 5<<20)
+	writeSized(filepath.Join(h.app.pathCache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.flit"), 5<<20)
 	if err := h.tester.Click("Refresh cache size"); err != nil {
 		t.Fatal(err)
 	}

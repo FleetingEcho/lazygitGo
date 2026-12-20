@@ -1254,7 +1254,7 @@ func (a *app) builtInEditorPreferenceSettings() {
 		}))
 	}
 	a.autoSaveSettings()
-	a.zoektSearchSettings()
+	a.flitSearchSettings()
 }
 
 // errorLensSettings is Error Lens's own area: the switch, and a chip for each
@@ -1334,9 +1334,9 @@ func (a *app) autoSaveSettings() {
 	})
 }
 
-// zoektSearchSettings names the search engine. There is no switch: search
+// flitSearchSettings names the search engine. There is no switch: search
 // always uses it.
-func (a *app) zoektSearchSettings() {
+func (a *app) flitSearchSettings() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		revealSetting(ui.Text(tr("Code search engine")).Style(s.FontWeight(s.Bold), smallText(-1)), "Code search engine")
 		cacheInfoBadge("Flit", flitDescription)

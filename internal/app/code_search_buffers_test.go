@@ -14,7 +14,7 @@ func TestCodeSearchUntitledWithoutIndex(t *testing.T) {
 	a := h.app
 	a.resetCodeSearchIndex()
 	a.code.searchIndexWanted = false
-	a.settings.ZoektStoppedRepositories = []string{canonicalZoektRepositoryRoot(root)}
+	a.settings.FlitStoppedRepositories = []string{canonicalFlitRepositoryRoot(root)}
 	codeSearchRequiresIndex = true
 	doubleClickAt(t, h.tester, "Empty editor")
 	h.refresh()

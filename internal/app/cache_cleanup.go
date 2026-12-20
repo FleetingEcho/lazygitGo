@@ -443,7 +443,7 @@ func (s cacheUsageState) keptBytes() int64 {
 // fields.
 func (s cacheUsageState) rowBytes(id string) int64 {
 	switch id {
-	case "zoekt":
+	case "flit":
 		return s.indexBytes
 	case "avatars":
 		return s.avatarBytes
@@ -478,7 +478,7 @@ func (a *app) measureCacheUsage(notifyOnCompletion bool) {
 		defer a.recoverBackground()
 		roots.repositories = localRecentRepositories(roots.data)
 		sizes := roots.measure()
-		indexBytes, avatarBytes := sizes["zoekt"], sizes["avatars"]
+		indexBytes, avatarBytes := sizes["flit"], sizes["avatars"]
 		// Only the Cache page needs a repaint for this background result.
 		// Every other Settings page or workspace keeps its current frame.
 		a.updateChanged(func() bool {
