@@ -823,7 +823,14 @@ func (a *app) branchPageView() {
 func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
 	paneSplitVerticalInCardLined(&a.branchHeaderHeight, func() {
 		ui.ScrollView().Label(tr("Branch summary")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 8, 0)).Children(header)
+			content := ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 8, 0))
+			size := content.Size()
+			// The summary is as high as its content, up to a limit, until the
+			// divider is dragged: a branch with one line does not leave a gap.
+			ui.Watch(func() float32 { return size.Get().Height }, func(height, _ float32) {
+				a.fitBranchHeader(height)
+			})
+			content.Children(header)
 		})
 	}, func() {
 		lower := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Width(s.Fill), s.Padding(10, 0, 0, 0))
@@ -863,6 +870,30 @@ func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
 			})
 		})
 	}).Style(s.Grow(1), s.MinHeight(0))
+}
+
+// branchSummaryMin and branchSummaryMax bound the height the summary fits to.
+const (
+	branchSummaryMin float32 = 56
+	branchSummaryMax float32 = 220
+)
+
+// fitBranchHeader sets the summary's height to its content's, unless the user
+// has set it by dragging the divider.
+func (a *app) fitBranchHeader(content float32) {
+	if content <= 0 || a.branchHeaderManual {
+		return
+	}
+	if a.branchHeaderAuto != 0 && a.branchHeaderHeight != a.branchHeaderAuto {
+		a.branchHeaderManual = true
+		return
+	}
+	want := min(max(content+6, branchSummaryMin), branchSummaryMax)
+	a.branchHeaderAuto = want
+	if want != a.branchHeaderHeight {
+		a.branchHeaderHeight = want
+		redraw()
+	}
 }
 
 func (a *app) branchFullscreenView(topInset s.Attr) {
