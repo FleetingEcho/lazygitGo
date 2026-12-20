@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -217,5 +219,93 @@ func TestCodeSearchReplaceAllConfirmationIsRequiredAndCancellable(t *testing.T) 
 	}
 	if h.app.code.searchReplaceError != "" {
 		t.Fatalf("confirmed replacement reported an error: %q", h.app.code.searchReplaceError)
+	}
+}
+
+func TestSearchReplacePreviewShowsTheMatchAndItsReplacement(t *testing.T) {
+	theme := &ui.Theme{}
+	texts := func(spans []ui.Span) []string {
+		var out []string
+		for _, span := range spans {
+			out = append(out, span.Text)
+		}
+		return out
+	}
+	options := workspaceSearchOptions{Query: "perform"}
+	got := texts(codeSearchReplacePreviewSpansAt("to perform a read", options, "performAAA", false, theme, 3))
+	if !slices.Equal(got, []string{"to ", "perform", "performAAA", " a read"}) {
+		t.Fatalf("literal preview = %q", got)
+	}
+	got = texts(codeSearchReplacePreviewSpansAt("Perform it", options, "do", true, theme, 0))
+	if !slices.Equal(got, []string{"Perform", "Do", " it"}) {
+		t.Fatalf("preserve-case preview = %q", got)
+	}
+	regex := workspaceSearchOptions{Query: `(\w+)\(\)`, RegularExpr: true}
+	got = texts(codeSearchReplacePreviewSpansAt("call foo() now", regex, "$1(1)", false, theme, 5))
+	if !slices.Equal(got, []string{"call ", "foo()", "foo(1)", " now"}) {
+		t.Fatalf("regex preview = %q", got)
+	}
+	got = texts(codeSearchReplacePreviewSpansAt("drop me", options, "", false, theme, -1))
+	if !slices.Equal(got, []string{"drop me"}) {
+		t.Fatalf("a line without a match changed: %q", got)
+	}
+	got = texts(codeSearchReplacePreviewSpansAt("x perform", options, "", false, theme, 2))
+	if !slices.Equal(got, []string{"x ", "perform"}) {
+		t.Fatalf("an empty replacement should only strike the match: %q", got)
+	}
+}
+
+func TestClickingAMatchWithReplaceOpenShowsADiffOfTheReplacement(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "one needle\ntwo needle\n"})
+	h.app.code.searchQuery = "needle"
+	h.app.code.searchReplaceOpen = true
+	h.app.code.searchReplaceQuery = "thread"
+	h.app.beginCodeSearch()
+	h.waitFor(t, "search results", func() bool { return !h.app.code.searchRunning && len(h.app.code.searchResults) == 2 })
+
+	h.app.openCodeSearchMatch(h.app.code.searchResults[0])
+	c := h.app.code.comparison
+	if c == nil || !strings.Contains(c.title, "source.txt") {
+		t.Fatalf("no replacement preview opened: %+v", c)
+	}
+	if c.state.Old.String() != "one needle\ntwo needle\n" || c.state.New.String() != "one thread\ntwo thread\n" {
+		t.Fatalf("preview diff = %q → %q", c.state.Old.String(), c.state.New.String())
+	}
+
+	h.app.code.comparison = nil
+	h.app.code.searchReplaceOpen = false
+	h.app.openCodeSearchMatch(h.app.code.searchResults[0])
+	if h.app.code.comparison != nil {
+		t.Fatal("a click opened the preview while the replace field was closed")
+	}
+}
+
+func TestReplaceAllOnlyReadsTheFilesThatMatched(t *testing.T) {
+	h := menuTestApp(t)
+	files := map[string]string{"hit.txt": "needle\n"}
+	for i := range 40 {
+		files[fmt.Sprintf("other%02d.txt", i)] = "nothing here\n"
+	}
+	root := useRealCodeWorkspace(t, h, files)
+	originalRead := readWorkingFile
+	var read []string
+	readWorkingFile = func(name string) ([]byte, error) {
+		read = append(read, name)
+		return originalRead(name)
+	}
+	t.Cleanup(func() { readWorkingFile = originalRead })
+	prepareCodeSearchReplacement(t, h, "needle", "thread")
+	read = nil
+	h.app.startCodeSearchReplaceAll()
+	h.waitFor(t, "replacement", func() bool { return !h.app.code.searchReplaceRunning })
+	if got := readCodeReplacementTestFile(t, root, "hit.txt"); got != "thread\n" {
+		t.Fatalf("hit.txt = %q", got)
+	}
+	if len(read) > 2 {
+		t.Fatalf("Replace All read %d files for a single match: %v", len(read), read)
+	}
+	if h.app.code.searchError != "" {
+		t.Fatalf("the search after replacing reported %q", h.app.code.searchError)
 	}
 }

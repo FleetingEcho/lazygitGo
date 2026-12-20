@@ -143,7 +143,7 @@ func (a *app) undoCodeSearchReplace() {
 			a.code.searchReplaceCancel = nil
 			a.code.searchReplaceStatus = trf("Restored %d files", len(restored))
 			a.code.searchReplaceError = strings.Join(failures, "; ")
-			a.invalidateCodeSearchIndex()
+			a.flitChanged(restored...)
 			if a.code.searchSubmitted != "" {
 				a.beginCodeSearch()
 			}

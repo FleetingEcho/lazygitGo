@@ -86,11 +86,20 @@ func outermostDirs(dirs []string) []string {
 	return outer
 }
 
-// fsWatch is one repository's stream as its callback sees it. The paths are
-// real and in lower case.
+// WatchTreePaths delivers individual real paths from a recursive stream.
+// An empty path signals dropped events. The callback must return promptly.
+func WatchTreePaths(root string, changed func(path string, structural bool)) (func(), error) {
+	api, err := loadFSEvents()
+	if err != nil {
+		return nil, err
+	}
+	return api.start([]string{root}, &fsWatch{pathChanged: changed})
+}
+
 type fsWatch struct {
-	worktree string
-	metadata []string
+	pathChanged func(string, bool)
+	worktree    string
+	metadata    []string
 
 	mu      sync.Mutex
 	closed  bool
@@ -248,6 +257,16 @@ func fsEventsCallback(_, info uintptr, count int, paths, flags unsafe.Pointer, _
 	watch := value.(*fsWatch)
 	names := unsafe.Slice((**byte)(paths), count)
 	for i, flag := range unsafe.Slice((*uint32)(flags), count) {
+		if watch.pathChanged != nil {
+			const createdRemovedRenamed = 0x100 | 0x200 | 0x800
+			if flag&fsEventRescan != 0 {
+				watch.pathChanged("", true)
+			} else {
+				// cString aliases the stream's buffer, which expires on return.
+				watch.pathChanged(strings.Clone(cString(names[i])), flag&createdRemovedRenamed != 0)
+			}
+			continue
+		}
 		if flag&fsEventRescan != 0 || watch.relevant(cString(names[i])) {
 			watch.notify()
 			return

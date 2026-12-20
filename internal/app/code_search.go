@@ -649,9 +649,7 @@ func (a *app) codeSearchQueryChanged() {
 
 func (a *app) beginCodeSearch() {
 	a.code.searchIndexWanted = true
-	// Query changes do not make repository contents dirty. Search itself
-	// verifies the index before and after consulting it; saves and filesystem
-	// changes invalidate it explicitly without another background stat pass.
+	// A live index includes pending writes in its candidate snapshot.
 	a.ensureCodeSearchIndex()
 	a.code.searchHasMore = false
 	a.code.searchLoadingMore = false
@@ -713,6 +711,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		a.code.searchSubmittedOptions = codeTagSearchOptions(a.code.searchSubmittedOptions, a.code.searchTag)
 	}
 	a.code.searchError = ""
+	a.code.searchNotice = ""
 	if !loadingMore {
 		a.code.searchResults, a.code.searchRows = nil, nil
 		a.code.searchBackend = workspaceSearchBackendNone
@@ -742,6 +741,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	root := a.snapshot.Root
 	var paths []string
 	options := a.code.searchSubmittedOptions
+	options.live = a.code.searchIndex.live
 	scope := a.code.scope
 	var files []repository.File
 	reader, _ := a.session.(editorDiffReader)
@@ -818,8 +818,10 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			a.code.searchLoadingMore = false
 			a.code.searchCancel = nil
 			a.code.searchError = safeError(err)
+			a.code.searchNotice = ""
 			if errors.Is(err, errCodeSearchIndexRequired) {
-				a.code.searchError = tr("Search needs the code search index. Build it with the index button, then search again.")
+				a.code.searchError = ""
+				a.code.searchNotice = a.codeSearchIndexNotice()
 			}
 			a.code.searchResults = matches
 			a.code.searchBackend = backend
@@ -864,6 +866,9 @@ func (a *app) openCodeSearchMatchMode(match workspaceSearchMatch, pinned bool) {
 		a.code.comparison = &editorComparison{title: hit.kind + " · " + match.Path + " " + hit.sign + fmt.Sprint(match.Line), state: state}
 		return
 	}
+	if !pinned && a.previewCodeSearchReplacement(match.Path) {
+		return
+	}
 	a.openCodeLocationMode(match.Path, match.Line, match.Column-1, pinned)
 	document := a.code.documents[match.Path]
 	if document == nil {
@@ -886,4 +891,55 @@ func (a *app) navigateCodeSearch(direction int) {
 	}
 	a.revealCodeSearchMatch(match)
 	a.openCodeSearchMatch(a.code.searchResults[match])
+}
+
+// codeSearchReplacePreviewMaxBytes keeps a click from planning a replacement
+// across a huge file on the interface thread.
+const codeSearchReplacePreviewMaxBytes = 4 << 20
+
+// previewCodeSearchReplacement opens a diff of one file as Replace All would
+// leave it, while the replace field is open. A double click still opens the
+// file. It reports false when there is nothing to preview, so the click opens
+// the file as usual.
+func (a *app) previewCodeSearchReplacement(name string) bool {
+	if !a.code.searchReplaceOpen || a.code.scope.readOnlySearch() || a.location.IsRemote() || a.snapshot.Root == "" {
+		return false
+	}
+	options := a.code.searchSubmittedOptions
+	if options.Query == "" {
+		return false
+	}
+	var content string
+	if document := a.code.documents[name]; document != nil && document.state != nil && document.state.Buffer != nil {
+		content = document.state.Buffer.String()
+	} else {
+		data, err := readWorkingFile(a.workingFilePath(name))
+		if err != nil {
+			return false
+		}
+		content = string(data)
+	}
+	if len(content) > codeSearchReplacePreviewMaxBytes || strings.IndexByte(content, 0) >= 0 {
+		return false
+	}
+	plan, err := planWorkspaceSearchReplacement(content, options, a.code.searchReplaceQuery, a.code.searchPreserveCase)
+	if err != nil || plan.count == 0 {
+		return false
+	}
+	a.compareEditorText(name+" ("+tr("Replace Preview")+")", content, plan.text)
+	return true
+}
+
+// codeSearchIndexNotice says why search cannot run yet and what happens next.
+func (a *app) codeSearchIndexNotice() string {
+	state := a.code.searchIndex
+	switch {
+	case a.codeSearchIndexStopped():
+		return tr("Indexing is stopped, so search is unavailable. Click the index button to start it.")
+	case state.status == codeSearchIndexUnavailable:
+		return tr("This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.")
+	case state.busy || state.status == codeSearchIndexChecking || state.status == codeSearchIndexStale || state.requested:
+		return tr("Building the code search index. Your search will run as soon as it is ready.")
+	}
+	return tr("This repository is not indexed yet. Click the index button to build it; your search will then run.")
 }
