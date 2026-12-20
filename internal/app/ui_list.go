@@ -102,8 +102,13 @@ func (l *listState) Focus() {
 func appList[T any, K comparable](state *listState, items func() []T, key func(T) K,
 	row func(item T, r ui.ListRow),
 ) *ui.ListElement[T, K] {
-	list := ui.List(live(items), key, row)
+	list := ui.List(live(items), key, func(item T, r ui.ListRow) {
+		// The rows' corners follow the theme: sharp where it has no radius.
+		r.Element().Style(cornerRadius(6))
+		row(item, r)
+	})
 	// Every list shows which row the pointer is over.
+	// The rows' corners follow the theme: sharp where it has no radius.
 	list.RowStyle(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	rows := func() []T { return ui.Untrack(items) }
 	indexOf := func(all []T, k K) int {

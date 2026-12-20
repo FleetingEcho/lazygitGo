@@ -433,6 +433,39 @@ func TestMaximizePanelFoldsAndRestoresTheSidePanes(t *testing.T) {
 	}
 }
 
+// With the side panes folded by hand the button reads Restore and opens them,
+// whichever way they were shut; it does not do nothing.
+func TestMaximizePanelFollowsPanesFoldedByHand(t *testing.T) {
+	h := menuTestApp(t)
+	h.waitFor(t, "the diff", func() bool { return h.app.diffState != nil })
+	h.app.navPaneCollapsed = true
+	if paneMaximizes(h.app.workspaceTab) {
+		*h.app.listPaneCollapsed(h.app.workspaceTab) = true
+	}
+	redraw()
+	h.refresh()
+	if err := h.tester.Click("Restore panel"); err != nil {
+		t.Fatalf("with every side pane shut by hand the button should read Restore: %v", err)
+	}
+	h.refresh()
+	if h.app.navPaneCollapsed || (paneMaximizes(h.app.workspaceTab) && *h.app.listPaneCollapsed(h.app.workspaceTab)) {
+		t.Fatalf("the button did not open the panes shut by hand: nav=%v", h.app.navPaneCollapsed)
+	}
+	// Maximized by the button after they were shut by hand, then pressed again:
+	// the remembered state is all shut, and it still opens them.
+	h.app.navPaneCollapsed = true
+	h.app.paneMax = paneMaximize{on: true, section: h.app.workspaceTab, nav: true, list: true}
+	redraw()
+	h.refresh()
+	if err := h.tester.Click("Restore panel"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if h.app.navPaneCollapsed {
+		t.Fatal("restoring to an all-shut memory left the panes shut")
+	}
+}
+
 // A commit with too many files to count shows a dash that explains itself on
 // its changed files, never "+0 −0".
 func TestChangedFilesOfAHugeCommitShowNoZeroCounts(t *testing.T) {

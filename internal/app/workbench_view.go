@@ -1155,44 +1155,55 @@ func (a *app) workbenchRowMenu(m *ui.Menu, w *workbenchState, key workbenchKey, 
 	}
 	m.Item(tr(label)).OnClick(handler(func() { a.activateWorkbenchRow(w, key) }))
 	if path != "" && a.openTab != nil {
-		m.Item(tr("Open in new tab")).OnClick(handler(func() { a.openTab(path, openGitOnly) }))
-		if a.openEditorTab != nil {
-			m.Item(tr("Open in editor")).OnClick(handler(func() { a.openEditorTab(path) }))
-		}
-		m.Item(tr("Open in terminal")).OnClick(handler(func() { a.openTerminalIn(path) }))
-		m.Item(tr(fileManagerName())).OnClick(handler(func() {
-			if err := revealInFileManager(path); err != nil {
-				a.notify("error", tr("Cannot show this folder"), safeError(err))
+		m.Submenu(tr("Open in"), func(sub *ui.Menu) {
+			sub.Item(tr("Open in new tab")).OnClick(handler(func() { a.openTab(path, openGitOnly) }))
+			if a.openEditorTab != nil {
+				sub.Item(tr("Open in editor")).OnClick(handler(func() { a.openEditorTab(path) }))
 			}
-		}))
+			sub.Item(tr("Open in terminal")).OnClick(handler(func() { a.openTerminalIn(path) }))
+			sub.Item(tr(fileManagerName())).OnClick(handler(func() {
+				if err := revealInFileManager(path); err != nil {
+					a.notify("error", tr("Cannot show this folder"), safeError(err))
+				}
+			}))
+		})
+	}
+	commit := workbenchRowCommit(w, key)
+	if path != "" || branch != "" || commit != "" {
+		m.Submenu(tr("Copy"), func(sub *ui.Menu) {
+			if path != "" {
+				sub.Item(tr("Copy absolute path")).OnClick(handler(func() { a.notifyCopied(services, "path", path) }))
+				sub.Item(tr("Copy relative path")).OnClick(handler(func() { a.notifyCopied(services, "path", workbenchShortPath(path)) }))
+			}
+			if branch != "" {
+				sub.Item(tr("Copy branch name")).OnClick(handler(func() { a.notifyCopied(services, "branch name", branch) }))
+			}
+			if key.kind == wbWorktree && path != "" {
+				sub.Item(tr("Copy cd command")).OnClick(handler(func() { a.notifyCopied(services, "command", "cd "+shellQuote(path)) }))
+			}
+			if commit != "" {
+				sub.Item(tr("Copy commit hash")).OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit) }))
+			}
+		})
 	}
 	m.Separator()
-	if path != "" {
-		m.Item(tr("Copy absolute path")).OnClick(handler(func() { a.notifyCopied(services, "path", path) }))
-		m.Item(tr("Copy relative path")).OnClick(handler(func() { a.notifyCopied(services, "path", workbenchShortPath(path)) }))
-	}
-	if branch != "" {
-		m.Item(tr("Copy branch name")).OnClick(handler(func() { a.notifyCopied(services, "branch name", branch) }))
-	}
-	if key.kind == wbWorktree && path != "" {
-		m.Item(tr("Copy cd command")).OnClick(handler(func() { a.notifyCopied(services, "command", "cd "+shellQuote(path)) }))
-	}
-	if commit := workbenchRowCommit(w, key); commit != "" {
-		m.Item(tr("Copy commit hash")).OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit) }))
-	}
 	id, repoPath, name := repo.ID, repo.Path, repo.DisplayName()
-	pinLabel := "Pin to top"
-	if repo.Pinned {
-		pinLabel = "Unpin from top"
-	}
-	m.Item(tr(pinLabel)).OnClick(handler(func() { a.setWorkbenchPinned(w, []string{repoPath}, !repo.Pinned) }))
-	m.Item(tr("Refresh this repository")).OnClick(handler(func() { a.refreshWorkbenchRepo(w, repoPath) }))
+	// What is about the timeline and the groups stays together.
 	a.workbenchTimelineMenu(m, []string{repoPath})
-	m.Item(tr("Set nickname")).OnClick(handler(func() { a.openWorkbenchNick(w, id) }))
-	m.Item(tr("Show only this repository")).OnClick(handler(func() {
-		w.mem.repoScope = id
-		w.search()
-	}))
+	m.Separator()
+	m.Submenu(tr("Repository"), func(sub *ui.Menu) {
+		pinLabel := "Pin to top"
+		if repo.Pinned {
+			pinLabel = "Unpin from top"
+		}
+		sub.Item(tr(pinLabel)).OnClick(handler(func() { a.setWorkbenchPinned(w, []string{repoPath}, !repo.Pinned) }))
+		sub.Item(tr("Refresh this repository")).OnClick(handler(func() { a.refreshWorkbenchRepo(w, repoPath) }))
+		sub.Item(tr("Set nickname")).OnClick(handler(func() { a.openWorkbenchNick(w, id) }))
+		sub.Item(tr("Show only this repository")).OnClick(handler(func() {
+			w.mem.repoScope = id
+			w.search()
+		}))
+	})
 	m.Separator()
 	a.workbenchDeleteItems(m, w, key)
 	m.Item(tr("Remove from list")).Danger().Disabled(a.confirm != nil).OnClick(handler(func() {

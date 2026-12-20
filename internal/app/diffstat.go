@@ -180,10 +180,6 @@ func onHighlight(deep, pale string) s.Attr {
 	})
 }
 
-// pendingStatsDelay is how long a read takes before the Workbench's waiting
-// light shows. The commit lists show it at once.
-const pendingStatsDelay = 600 * time.Millisecond
-
 // pendingDiffStatBlocks runs a light along six blocks while the statistics are
 // read. It animates by repainting itself.
 func pendingDiffStatBlocks(hash string, size float32) {

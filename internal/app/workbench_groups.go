@@ -180,9 +180,14 @@ func (a *app) workbenchNavigation(w *workbenchState) {
 	group := compactTextButton(navButton("")).Label(tr("Repository group")).Style(s.Gap(5), s.MinWidth(0))
 	group.PopoverMenuButton(func(m *ui.Menu) {
 		m.Item(tr("All repositories")).Checked(o.all).OnClick(handler(func() { a.selectWorkbenchGroup("") }))
-		for _, d := range o.config.Overviews {
-			m.Item(d.Name).Checked(!o.all && d.ID == o.config.Active).OnClick(handler(func() { a.selectWorkbenchGroup(d.ID) }))
-		}
+		// The user's own groups sit in a submenu of their own, there from the
+		// start and dimmed until there is one.
+		mine := m.Submenu(tr("My groups"), func(sub *ui.Menu) {
+			for _, d := range o.config.Overviews {
+				sub.Item(d.Name).Checked(!o.all && d.ID == o.config.Active).OnClick(handler(func() { a.selectWorkbenchGroup(d.ID) }))
+			}
+		})
+		mine.Disabled(len(o.config.Overviews) == 0)
 		m.Separator()
 		m.Item(tr("New group")).OnClick(handler(a.newOverview))
 		if len(o.config.Overviews) > 0 {

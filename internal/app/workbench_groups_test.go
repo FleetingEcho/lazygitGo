@@ -34,6 +34,7 @@ func TestWorkbenchTimelineRoundTrip(t *testing.T) {
 		tt.Frame()
 	}
 	click("Repository group")
+	click("My groups")
 	click("Team")
 	if w.groups.all || w.groups.started || w.groups.ctx != nil || len(w.byRepo) != 1 {
 		t.Fatal("group should scope the list without starting timeline reads")
@@ -206,5 +207,71 @@ func TestWorkbenchViewSwitchNamesOnlyTheShownView(t *testing.T) {
 	}
 	if width("Timeline") <= width("Repositories")+20 {
 		t.Fatalf("Timeline is shown but not named: %v against %v", width("Timeline"), width("Repositories"))
+	}
+}
+
+// The user's own groups sit in a "My groups" submenu of the group menu: it is
+// there from the start and dimmed until the user has made a group.
+func TestWorkbenchMyGroupsSubmenuIsDimmedWithoutGroups(t *testing.T) {
+	disabled := func(withGroup bool) bool {
+		repo, _ := workbenchFixture(t)
+		s, tt, updated := newShellTester(t, repository.Snapshot{})
+		if withGroup {
+			group := overviewDef{ID: "team", Name: "Team", Days: 7, Repos: []overviewRepo{{Path: repo}}}
+			if err := saveOverviewConfig(s.pathUserData, overviewConfig{Overviews: []overviewDef{group}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		showTestWorkbench(t, s, tt, updated, repo)
+		t.Cleanup(s.activeApp().stopWorkbench)
+		if err := tt.Click("Repository group"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		for _, info := range tt.AccessAll() {
+			if info.Name == "My groups" {
+				return info.Disabled
+			}
+		}
+		t.Fatalf("no My groups item among %q", tt.Texts())
+		return false
+	}
+	if !disabled(false) {
+		t.Fatal("My groups is usable with no group made")
+	}
+	if disabled(true) {
+		t.Fatal("My groups is dimmed although a group exists")
+	}
+}
+
+// A row's menu keeps its many actions in submenus: the ways to open it, what to
+// copy and what concerns the repository. The copy entries are not loose in it.
+func TestWorkbenchRowMenuGroupsItsActionsInSubmenus(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	showTestWorkbench(t, s, tt, updated, repo)
+	t.Cleanup(s.activeApp().stopWorkbench)
+	s.activeApp().openTab = func(string, openPolicy) {}
+	tt.Resize(1280, 460)
+	tt.Frame()
+	tt.RightClickAt(ui.Point{X: 150, Y: 189})
+	tt.Frame()
+	named := func(label string) bool {
+		for _, info := range tt.AccessAll() {
+			if info.Name == label {
+				return true
+			}
+		}
+		return false
+	}
+	for _, label := range []string{"Open in", "Copy", "Repository", "View timeline", "Remove from list"} {
+		if !named(label) {
+			t.Fatalf("the row's menu has no %q among %q", label, tt.Texts())
+		}
+	}
+	for _, label := range []string{"Copy absolute path", "Pin to top", "Set nickname"} {
+		if named(label) {
+			t.Fatalf("%q is loose in the row's menu, not in a submenu", label)
+		}
 	}
 }
