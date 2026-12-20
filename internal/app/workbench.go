@@ -233,8 +233,20 @@ type workbenchState struct {
 	// it is a branch's; unset follows the default.
 	filesOpen map[bool]bool
 	logSel    int
-	sel       int
-	loaded    time.Time
+	// logFilter is the text the history is narrowed by ("@name" for an author),
+	// logFilterDraft what is typed, logFilterOpen whether the field shows; trace
+	// is the branch lit in the history; logEpoch counts the changes that make
+	// every history read again, so a read begun before one is dropped.
+	logFilter, logFilterDraft string
+	logFilterOpen             bool
+	trace                     graphTraceState
+	logEpoch                  int
+	// historyMax is the history shown alone; beforeHistoryMax is how the list and
+	// the details stood before.
+	historyMax       bool
+	beforeHistoryMax struct{ list, info bool }
+	sel              int
+	loaded           time.Time
 	// saveTimer waits for reads to settle before the cache is written.
 	saveTimer *time.Timer
 	adding    bool
@@ -1566,10 +1578,10 @@ func (l *wbLog) add(page []workbench.Commit) {
 
 // readStats reads the line counts of one page and fills the squares in. The list
 // is already on screen; a page whose counts cannot be read keeps neutral squares.
-func (a *app) readWorkbenchStats(ctx context.Context, w *workbenchState, gen uint64, l *wbLog, git workbench.Git, dir, ref string, skip, n int) {
+func (a *app) readWorkbenchStats(ctx context.Context, w *workbenchState, gen uint64, l *wbLog, git workbench.Git, dir, ref string, skip, n int, opts workbench.LogOptions) {
 	go func() {
 		defer a.recoverBackground()
-		stats, err := git.ReadLogStats(ctx, dir, ref, skip, n)
+		stats, err := git.ReadLogStatsWith(ctx, dir, ref, skip, n, opts)
 		if ctx.Err() != nil {
 			return
 		}
@@ -1699,15 +1711,16 @@ func (a *app) wantDetail(w *workbenchState, now int64) {
 	}
 	if l := w.logs[key]; !w.detailLog && (l == nil || now-l.readAt > workbenchDetailTTL) {
 		w.detailLog = true
+		opts, epoch := a.workbenchLogOptions(w), w.logEpoch
 		go func() {
 			defer a.recoverBackground()
-			commits, err := git.ReadLog(ctx, dir, ref, 0, workbenchLogPage)
+			commits, err := git.ReadLogWith(ctx, dir, ref, 0, workbenchLogPage, opts)
 			web := deriveRemoteWebURL(git.ReadRemoteURL(ctx, dir))
 			if ctx.Err() != nil {
 				return
 			}
 			a.update(func() {
-				if !a.workbenchCurrent(w, gen) {
+				if !a.workbenchCurrent(w, gen) || epoch != w.logEpoch {
 					return
 				}
 				if w.logs == nil || len(w.logs) >= workbenchDetailKeep {
@@ -1717,7 +1730,7 @@ func (a *app) wantDetail(w *workbenchState, now int64) {
 				l.add(commits)
 				w.logs[key] = l
 				if len(commits) > 0 {
-					a.readWorkbenchStats(ctx, w, gen, l, git, dir, ref, 0, workbenchLogPage)
+					a.readWorkbenchStats(ctx, w, gen, l, git, dir, ref, 0, workbenchLogPage, opts)
 				}
 			})
 		}()
@@ -1737,10 +1750,10 @@ func (a *app) loadMoreLog(w *workbenchState) {
 		return
 	}
 	l.loading = true
-	skip, ctx, gen, git := len(l.commits), w.detailCtx, w.sched.Gen(), w.git
+	skip, ctx, gen, git, opts := len(l.commits), w.detailCtx, w.sched.Gen(), w.git, a.workbenchLogOptions(w)
 	go func() {
 		defer a.recoverBackground()
-		more, err := git.ReadLog(ctx, dir, ref, skip, workbenchLogPage)
+		more, err := git.ReadLogWith(ctx, dir, ref, skip, workbenchLogPage, opts)
 		if ctx.Err() != nil {
 			return
 		}
@@ -1757,7 +1770,7 @@ func (a *app) loadMoreLog(w *workbenchState) {
 			l.add(more)
 			l.done = len(more) < workbenchLogPage
 			if len(more) > 0 {
-				a.readWorkbenchStats(ctx, w, gen, l, git, dir, ref, start, workbenchLogPage)
+				a.readWorkbenchStats(ctx, w, gen, l, git, dir, ref, start, workbenchLogPage, opts)
 			}
 		})
 	}()

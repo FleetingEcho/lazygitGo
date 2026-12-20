@@ -556,8 +556,43 @@ type Commit struct {
 // times, parents and subjects are read: no diff, so a page costs the same
 // however large its commits are.
 func (g Git) ReadLog(ctx context.Context, dir, ref string, skip, n int) ([]Commit, error) {
+	return g.ReadLogWith(ctx, dir, ref, skip, n, LogOptions{})
+}
+
+// LogOptions narrow and order a history read. The zero value is Git's default
+// order, with every commit.
+type LogOptions struct {
+	// Topological keeps the commits of a branch together; false orders them by
+	// date, newest first, with parents below their children.
+	Topological bool
+	// Message keeps the commits whose message holds this text, and Author those
+	// whose author name or email does; both ignore case and read as plain text.
+	Message, Author string
+}
+
+// args are the log arguments the options stand for.
+func (o LogOptions) args() []string {
+	args := []string{"--date-order"}
+	if o.Topological {
+		args = []string{"--topo-order"}
+	}
+	if o.Message != "" || o.Author != "" {
+		args = append(args, "--regexp-ignore-case", "--fixed-strings")
+	}
+	if o.Message != "" {
+		args = append(args, "--grep="+o.Message)
+	}
+	if o.Author != "" {
+		args = append(args, "--author="+o.Author)
+	}
+	return args
+}
+
+// ReadLogWith is ReadLog with an order and a filter.
+func (g Git) ReadLogWith(ctx context.Context, dir, ref string, skip, n int, opts LogOptions) ([]Commit, error) {
 	args := []string{"log", "--skip", strconv.Itoa(skip), "-n", strconv.Itoa(n), "--no-color", "--no-show-signature",
 		"--format=%H%x00%h%x00%at%x00%an%x00%ae%x00%P%x00%s"}
+	args = append(args, opts.args()...)
 	if ref != "" {
 		args = append(args, ref)
 	}
@@ -603,8 +638,14 @@ func (g Git) ReadRemoteURL(ctx context.Context, dir string) string {
 // counts arrive. A merge is counted against its first parent, as the repository
 // tab and the files of the commit are, so its squares match the diff it opens.
 func (g Git) ReadLogStats(ctx context.Context, dir, ref string, skip, n int) (map[string]DiffSize, error) {
+	return g.ReadLogStatsWith(ctx, dir, ref, skip, n, LogOptions{})
+}
+
+// ReadLogStatsWith counts the page ReadLogWith reads with the same options.
+func (g Git) ReadLogStatsWith(ctx context.Context, dir, ref string, skip, n int, opts LogOptions) (map[string]DiffSize, error) {
 	args := []string{"log", "--skip", strconv.Itoa(skip), "-n", strconv.Itoa(n), "--no-color", "--no-show-signature",
 		"--no-ext-diff", "--no-renames", "--diff-merges=first-parent", "--shortstat", "--format=%x01%H"}
+	args = append(args, opts.args()...)
 	if ref != "" {
 		args = append(args, ref)
 	}

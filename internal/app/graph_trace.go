@@ -79,8 +79,12 @@ func (a *app) clearGraphTrace() { a.graphTrace.follow, a.graphTrace.hash = false
 // nothing is followed, the followed commit not being in the list included: a
 // filter that left it out must not grey out everything else.
 func (a *app) graphTraceFor(commits []repository.Commit, layout *graphLayoutData) *graphTraced {
-	trace := &a.graphTrace
-	hash := a.graphTraceHash()
+	return traceOf(&a.graphTrace, a.graphTraceHash(), commits, layout)
+}
+
+// traceOf is graphTraceFor for any list that keeps its own trace state, as the
+// Workbench's history does.
+func traceOf(trace *graphTraceState, hash string, commits []repository.Commit, layout *graphLayoutData) *graphTraced {
 	if hash == "" || layout.len() == 0 || layout.len() != len(commits) {
 		return nil
 	}
