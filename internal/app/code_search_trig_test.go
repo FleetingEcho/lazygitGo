@@ -21,7 +21,7 @@ func TestTrigramWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
 	writeWorkspaceSearchTestFile(t, root, "profiles/other/skip.go", "needle\n")
 	writeWorkspaceSearchTestFile(t, root, "binary.dat", "needle before\n\x00needle after")
 	paths := []string{"second.txt", "./profiles/web/first.go", "tiny.go", "profiles/other/skip.go", "binary.dat", "missing.txt"}
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
+	directory := buildFlitSearchTestIndex(t, root, paths, nil)
 	if _, err := os.Stat(filepath.Join(directory, codeSearchTrigramFile)); err != nil {
 		t.Fatalf("the index file is missing: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestTrigramWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
 			}
 			// Queries too general to narrow the candidates still run through
 			// the ready index, over every indexed file.
-			if backend != workspaceSearchBackendZoekt {
+			if backend != workspaceSearchBackendFlit {
 				t.Fatalf("backend = %v, want the index; matches %+v", backend, got)
 			}
 			if !slices.Equal(got, want) {
@@ -82,7 +82,7 @@ func TestTrigramIndexIsSmallAndSelective(t *testing.T) {
 		writeWorkspaceSearchTestFile(t, root, name, body)
 		paths = append(paths, name)
 	}
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
+	directory := buildFlitSearchTestIndex(t, root, paths, nil)
 	candidates, err := codeSearchIndexCandidates(context.Background(), directory,
 		workspaceSearchOptions{Query: "unique_trigram_marker_symbol", CaseSensitive: true})
 	if err != nil || len(candidates) != 1 || !candidates["pkg3/file123.go"] {
@@ -104,7 +104,7 @@ func TestTrigramIndexCorruptionRequiresRebuild(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "a.txt", "some needle here\n")
 	paths := []string{"a.txt"}
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
+	directory := buildFlitSearchTestIndex(t, root, paths, nil)
 	file := filepath.Join(directory, codeSearchTrigramFile)
 	data, err := os.ReadFile(file)
 	if err != nil {

@@ -75,7 +75,7 @@ const (
 
 // cacheEntries is every store, in the order the page shows it.
 var cacheEntries = []cacheEntry{
-	{id: "zoekt", label: "Flit search indexes", location: locationCache, folder: codeSearchCacheDirName, clear: clearIndexes,
+	{id: "flit", label: "Flit search indexes", location: locationCache, folder: codeSearchCacheDirName, clear: clearIndexes,
 		description: "Indexes built and queried by Flit. They speed up full-text Code Search across local repository files without rescanning every file for every query."},
 	{id: "legacy-index", label: "Previous search indexes", location: locationCache, folder: legacyCodeSearchCacheDirName, clear: clearFolder,
 		description: "Search indexes left by an earlier version. This version builds its own indexes, so these are no longer used and can be deleted."},

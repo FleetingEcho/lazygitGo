@@ -212,7 +212,7 @@ func resolvedCodeSearchIndexRoot(root string) (string, error) {
 // invalidation moves it out of Ready before any rebuild starts.
 func (a *app) codeSearchIndexDirectory() string {
 	if a.code.filesTruncated || a.codeSearchIndexStopped() || a.location.IsRemote() ||
-		a.code.searchIndex.status != codeSearchIndexReady || !a.zoektCodeSearchEnabled() {
+		a.code.searchIndex.status != codeSearchIndexReady || !a.flitCodeSearchEnabled() {
 		return ""
 	}
 	return a.code.searchIndex.directory
@@ -222,7 +222,7 @@ func (a *app) codeSearchIndexDirectory() string {
 // so a search should wait for it instead of being refused.
 func (a *app) codeSearchIndexWillRebuild() bool {
 	return !a.location.IsRemote() && a.code.searchIndexWanted && a.code.searchIndex.status == codeSearchIndexStale &&
-		!a.codeSearchIndexStopped() && a.zoektCodeSearchEnabled() && !a.code.filesTruncated
+		!a.codeSearchIndexStopped() && a.flitCodeSearchEnabled() && !a.code.filesTruncated
 }
 
 func (a *app) resetCodeSearchIndex() {
@@ -278,7 +278,7 @@ func (a *app) resumeCodeSearchIndex() {
 func (a *app) ensureCodeSearchIndex() {
 	state := &a.code.searchIndex
 	if a.code.filesTruncated || a.codeSearchIndexStopped() || a.location.IsRemote() ||
-		a.snapshot.Root == "" || !a.code.filesLoaded || !a.zoektCodeSearchEnabled() {
+		a.snapshot.Root == "" || !a.code.filesLoaded || !a.flitCodeSearchEnabled() {
 		return
 	}
 	if state.status == codeSearchIndexUnavailable {

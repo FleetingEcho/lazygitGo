@@ -12,7 +12,7 @@ import (
 )
 
 // Reopening the same unchanged repository must not accumulate index files.
-func makeZoektGrowthRepository(t *testing.T) (string, []string) {
+func makeFlitGrowthRepository(t *testing.T) (string, []string) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "repo")
 	if err := os.MkdirAll(filepath.Join(root, "pkg"), 0o755); err != nil {
@@ -26,9 +26,9 @@ func makeZoektGrowthRepository(t *testing.T) (string, []string) {
 }
 
 // Reopening the same unchanged repository must not accumulate index files.
-func TestRepeatedZoektInspectionDoesNotGrowDiskUsage(t *testing.T) {
+func TestRepeatedFlitInspectionDoesNotGrowDiskUsage(t *testing.T) {
 	requireCodeSearchIndex(t)
-	root, paths := makeZoektGrowthRepository(t)
+	root, paths := makeFlitGrowthRepository(t)
 	directory := filepath.Join(t.TempDir(), "index")
 	ctx := context.Background()
 
@@ -57,9 +57,9 @@ func TestRepeatedZoektInspectionDoesNotGrowDiskUsage(t *testing.T) {
 	}
 }
 
-func TestForcedZoektRebuildDoesNotAccumulateGenerations(t *testing.T) {
+func TestForcedFlitRebuildDoesNotAccumulateGenerations(t *testing.T) {
 	requireCodeSearchIndex(t)
-	root, paths := makeZoektGrowthRepository(t)
+	root, paths := makeFlitGrowthRepository(t)
 	directory := filepath.Join(t.TempDir(), "index")
 	ctx := context.Background()
 	var sizes []int64
@@ -88,7 +88,7 @@ func TestForcedZoektRebuildDoesNotAccumulateGenerations(t *testing.T) {
 	}
 }
 
-func growZoektFixturePastSourceBudget(t *testing.T, root, name string) {
+func growFlitFixturePastSourceBudget(t *testing.T, root, name string) {
 	t.Helper()
 	// A small budget keeps the fixture a small file, under the size at which a
 	// file is left out of the index altogether.
@@ -104,10 +104,10 @@ func growZoektFixturePastSourceBudget(t *testing.T, root, name string) {
 	}
 }
 
-func TestZoektSourceBudgetSkipsIndexWithoutLosingNativeSearch(t *testing.T) {
+func TestFlitSourceBudgetSkipsIndexWithoutLosingNativeSearch(t *testing.T) {
 	requireCodeSearchIndex(t)
-	root, paths := makeZoektGrowthRepository(t)
-	growZoektFixturePastSourceBudget(t, root, "huge.bin")
+	root, paths := makeFlitGrowthRepository(t)
+	growFlitFixturePastSourceBudget(t, root, "huge.bin")
 	paths = append([]string{"huge.bin"}, paths...)
 	directory := filepath.Join(t.TempDir(), "index")
 	ctx := context.Background()
@@ -127,7 +127,7 @@ func TestZoektSourceBudgetSkipsIndexWithoutLosingNativeSearch(t *testing.T) {
 
 func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 	requireCodeSearchIndex(t)
-	root, originalPaths := makeZoektGrowthRepository(t)
+	root, originalPaths := makeFlitGrowthRepository(t)
 	a := newApp(nil)
 	a.pathCache = t.TempDir()
 	directory := codeSearchIndexDirectory(a.pathCache, root)
@@ -135,7 +135,7 @@ func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 	if _, err := buildCodeSearchIndex(ctx, root, originalPaths, nil, directory); err != nil {
 		t.Fatal(err)
 	}
-	growZoektFixturePastSourceBudget(t, root, "huge.bin")
+	growFlitFixturePastSourceBudget(t, root, "huge.bin")
 	manifest, err := loadCodeSearchIndexManifest(directory)
 	if err != nil {
 		t.Fatal(err)
@@ -177,7 +177,7 @@ func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 
 // Big or generated files stay out of the index and are left to the native
 // complement; they must still be found, and cost the budget nothing.
-func TestZoektIndexLeavesBigAndGeneratedFilesToTheNativeSearch(t *testing.T) {
+func TestFlitIndexLeavesBigAndGeneratedFilesToTheNativeSearch(t *testing.T) {
 	requireCodeSearchIndex(t)
 	if codeSearchIndexSkipsFile("src/app.go", 10<<10) {
 		t.Fatal("an ordinary source file is skipped")

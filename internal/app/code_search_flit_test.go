@@ -17,7 +17,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
-func buildZoektSearchTestIndex(t *testing.T, root string, paths, excluded []string) string {
+func buildFlitSearchTestIndex(t *testing.T, root string, paths, excluded []string) string {
 	t.Helper()
 	directory := filepath.Join(t.TempDir(), "index")
 	info, err := buildCodeSearchIndex(context.Background(), root, paths, excluded, directory)
@@ -34,12 +34,12 @@ func buildZoektSearchTestIndex(t *testing.T, root string, paths, excluded []stri
 	return directory
 }
 
-func TestZoektWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *testing.T) {
+func TestFlitWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{"heavy.txt", "later.txt"}
 	writeWorkspaceSearchTestFile(t, root, "heavy.txt", strings.Repeat("needle\n", 300))
 	writeWorkspaceSearchTestFile(t, root, "later.txt", "needle at the end\n")
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
+	directory := buildFlitSearchTestIndex(t, root, paths, nil)
 
 	for _, limit := range []int{1, codeSearchPageSize, 2 * codeSearchPageSize} {
 		t.Run(fmt.Sprintf("limit %d", limit), func(t *testing.T) {
@@ -50,7 +50,7 @@ func TestZoektWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *tes
 			}
 			options.IndexDirectory = directory
 			got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, limit)
-			if err != nil || backend != workspaceSearchBackendZoekt {
+			if err != nil || backend != workspaceSearchBackendFlit {
 				t.Fatalf("indexed page backend = %v, err %v; want Flit", backend, err)
 			}
 			if !slices.Equal(got, want) {
@@ -66,15 +66,15 @@ func TestZoektWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *tes
 	}
 }
 
-func TestZoektWorkspaceSearchHandlesUnicodeLiteralAndRefusesStaleIndex(t *testing.T) {
+func TestFlitWorkspaceSearchHandlesUnicodeLiteralAndRefusesStaleIndex(t *testing.T) {
 
 	root := t.TempDir()
 	paths := []string{"source.txt"}
 	writeWorkspaceSearchTestFile(t, root, "source.txt", "final ς\nneedle\n")
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
+	directory := buildFlitSearchTestIndex(t, root, paths, nil)
 	options := workspaceSearchOptions{Query: "Σ", IndexDirectory: directory}
 	got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 20)
-	if err != nil || backend != workspaceSearchBackendZoekt {
+	if err != nil || backend != workspaceSearchBackendFlit {
 		t.Fatalf("non-ASCII literal search = backend %v, err %v", backend, err)
 	}
 	want := []workspaceSearchMatch{{Path: "source.txt", Line: 1, Column: 7, Text: "final ς"}}
@@ -90,11 +90,11 @@ func TestZoektWorkspaceSearchHandlesUnicodeLiteralAndRefusesStaleIndex(t *testin
 	}
 }
 
-func TestZoektWorkspaceSearchRefusesCorruptIndex(t *testing.T) {
+func TestFlitWorkspaceSearchRefusesCorruptIndex(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{"source.txt"}
 	writeWorkspaceSearchTestFile(t, root, "source.txt", "needle\ninfo\n")
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
+	directory := buildFlitSearchTestIndex(t, root, paths, nil)
 	if err := os.WriteFile(filepath.Join(directory, codeSearchIndexManifestFile), []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestZoektWorkspaceSearchRefusesCorruptIndex(t *testing.T) {
 	}
 }
 
-func TestZoektIndexCancellationDoesNotPublish(t *testing.T) {
+func TestFlitIndexCancellationDoesNotPublish(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{"first.txt", "second.txt"}
 	writeWorkspaceSearchTestFile(t, root, "first.txt", "needle\n")
@@ -146,7 +146,7 @@ func TestZoektIndexCancellationDoesNotPublish(t *testing.T) {
 	}
 }
 
-func TestZoektIndexCacheIdentityUsesCanonicalRepositoryRoot(t *testing.T) {
+func TestFlitIndexCacheIdentityUsesCanonicalRepositoryRoot(t *testing.T) {
 	cache := t.TempDir()
 	root := t.TempDir()
 	alias := filepath.Join(t.TempDir(), "alias")
@@ -185,7 +185,7 @@ func TestCodeSearchIndexBuildsAndRefreshesAutomatically(t *testing.T) {
 	h.app.code.searchQuery = "needle"
 	h.app.beginCodeSearch()
 	h.waitFor(t, "indexed repository search", func() bool {
-		return !h.app.code.searchRunning && h.app.code.searchBackend == workspaceSearchBackendZoekt
+		return !h.app.code.searchRunning && h.app.code.searchBackend == workspaceSearchBackendFlit
 	})
 	if len(h.app.code.searchResults) != 1 || h.app.code.searchSubmittedOptions.IndexDirectory != state.directory {
 		t.Fatalf("indexed search did not capture its ready index: results=%+v options=%+v", h.app.code.searchResults, h.app.code.searchSubmittedOptions)
@@ -269,7 +269,7 @@ func TestCodeSearchQueriesDoNotInvalidateReadyIndex(t *testing.T) {
 		h.waitFor(t, "indexed query "+query, func() bool {
 			return !h.app.code.searchRunning && h.app.code.searchSubmitted == query
 		})
-		if h.app.code.searchBackend != workspaceSearchBackendZoekt {
+		if h.app.code.searchBackend != workspaceSearchBackendFlit {
 			t.Fatalf("query %q used backend %v instead of its ready index", query, h.app.code.searchBackend)
 		}
 		current := h.app.code.searchIndex

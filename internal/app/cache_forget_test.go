@@ -39,7 +39,7 @@ func TestForgettingARepositoryRemovesItsSavedData(t *testing.T) {
 		st.RemoteWebURLs = map[string]map[string]string{gone: {"origin": "https://x"}, kept: {"origin": "https://y"}}
 		st.HostingBindings = map[string]hostingBinding{gone: {Disabled: true}, kept: {Disabled: true}}
 		st.RequestSearches = map[string][]savedRequestSearch{gone: {{}}, kept: {{}}}
-		st.ZoektDisabledRepositories = []string{gone, kept}
+		st.FlitDisabledRepositories = []string{gone, kept}
 		st.JJGitRepositories = []string{gone, kept}
 	}
 	s.palette.history.loaded = true
@@ -61,7 +61,7 @@ func TestForgettingARepositoryRemovesItsSavedData(t *testing.T) {
 	}
 	st := a.settings
 	if len(st.PinnedBranches) != 1 || len(st.RemoteWebURLs) != 1 || len(st.HostingBindings) != 1 || len(st.RequestSearches) != 1 ||
-		len(st.ZoektDisabledRepositories) != 1 || st.ZoektDisabledRepositories[0] != kept ||
+		len(st.FlitDisabledRepositories) != 1 || st.FlitDisabledRepositories[0] != kept ||
 		len(st.JJGitRepositories) != 1 || st.JJGitRepositories[0] != kept {
 		t.Fatalf("settings still hold the forgotten repository: %+v", st)
 	}

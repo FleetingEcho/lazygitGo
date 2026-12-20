@@ -27,10 +27,10 @@ func (a *app) codeSearchIndexButton() {
 	ui.DynamicOn(live(func() state {
 		index := a.code.searchIndex
 		out := state{
-			hidden:      a.currentZoektRepositoryRoot() == "",
+			hidden:      a.currentFlitRepositoryRoot() == "",
 			unsupported: !codeSearchIndexingSupported(),
 			truncated:   a.code.filesTruncated,
-			enabled:     a.zoektCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
+			enabled:     a.flitCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
 			// A check of an index that is already ready (as on switching back to
 			// the tab) is quiet: the icon stays "ready" and does not animate as
 			// though the repository were being indexed again.
@@ -66,10 +66,10 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		color = theme.TextMuted.Alpha(0.5)
 		label = tr("Code search index is not available")
 		tooltip = tr("This platform cannot build the code search index yet, so search is unavailable.")
-	case !a.zoektCodeSearchEnabled():
+	case !a.flitCodeSearchEnabled():
 		label = tr("Code search index is off")
 		tooltip = tr("Code search index is off for this repository. Click to turn it on and build it.")
-		run = a.enableZoekt
+		run = a.enableFlit
 	case a.codeSearchIndexStopped():
 		// Critical: the repository is not being indexed, and will not be until
 		// the user says so.
@@ -164,7 +164,7 @@ func (a *app) startCodeSearchIndex() {
 // index again: the user stopped it, and nothing else will.
 func (a *app) codeSearchIndexStoppedBannerShown() bool {
 	return a.codeSearchIndexStopped() && !a.code.filesTruncated && codeSearchIndexingSupported() &&
-		a.zoektCodeSearchEnabled()
+		a.flitCodeSearchEnabled()
 }
 
 // codeSearchIndexStoppedBanner is the way back from a stopped index, in the

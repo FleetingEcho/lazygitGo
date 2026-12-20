@@ -217,9 +217,9 @@ type app struct {
 	showContributors   func(query string)
 	showCommandPalette func()
 	showFileSearch     func()
-	// zoektRoot is zoektRootOf with its links resolved.
-	zoektRootOf, zoektRoot string
-	recordHistorySearch    func(repository.HistoryChangeQuery)
+	// flitRoot is flitRootOf with its links resolved.
+	flitRootOf, flitRoot string
+	recordHistorySearch  func(repository.HistoryChangeQuery)
 	// recordLineHistory saves a line history in the palette's Recent list, and
 	// showLineHistoryRecent opens that list on the line histories.
 	recordLineHistory     func(path string, first, last int, ref string)
@@ -255,9 +255,9 @@ type app struct {
 	// onCachesCleared lets the shell cancel and invalidate every tab's index
 	// when the user clears cache, before or after the affected files are removed.
 	onCachesCleared func()
-	// onZoektPreferenceChanged cancels every tab's builders for the same local
+	// onFlitPreferenceChanged cancels every tab's builders for the same local
 	// repository before its cache is deleted, including non-visible tabs.
-	onZoektPreferenceChanged func(canonicalRoot string)
+	onFlitPreferenceChanged func(canonicalRoot string)
 
 	// term owns the shared dock's shells, tabs, splits, edge and restored size.
 	term terminalState
@@ -463,6 +463,9 @@ type app struct {
 
 	selectedFile  int
 	filePaneWidth float32
+	// changesPaneWidth is the Changes page's own list width, which starts as
+	// wide as the Editor's file list.
+	changesPaneWidth float32
 	// filePaneCollapsed hides the Changes list so its selected file can use
 	// the full workspace. A narrow restore rail remains at the left edge.
 	filePaneCollapsed bool

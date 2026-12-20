@@ -26,7 +26,7 @@ func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
 	if err := os.MkdirAll(staging, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(staging, "partial.zoekt"), []byte("unfinished"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(staging, "partial.flit"), []byte("unfinished"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -67,7 +67,7 @@ func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
 		t.Fatal("cache cleanup did not wait for the in-flight build lease")
 	case <-time.After(40 * time.Millisecond):
 	}
-	if _, err := os.Stat(filepath.Join(staging, "partial.zoekt")); err != nil {
+	if _, err := os.Stat(filepath.Join(staging, "partial.flit")); err != nil {
 		t.Fatalf("staging was removed while a builder still held the lease: %v", err)
 	}
 	if size := codeSearchIndexDiskBytes(root); size != int64(len("index me")) {

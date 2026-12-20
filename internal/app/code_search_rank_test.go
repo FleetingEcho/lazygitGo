@@ -111,7 +111,7 @@ func TestFlitStreamingGlobalRanking(t *testing.T) {
 		}
 		writeWorkspaceSearchTestFile(t, root, paths[i], body)
 	}
-	dir := buildZoektSearchTestIndex(t, root, paths, nil)
+	dir := buildFlitSearchTestIndex(t, root, paths, nil)
 	ctx := t.Context()
 	live, err := openLiveFlit(ctx, ctx, dir, root, paths, nil)
 	if err != nil {

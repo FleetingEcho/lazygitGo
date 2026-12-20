@@ -1232,12 +1232,31 @@ func TestFontWeightIsSeparateForDiffsAndBuffersAndKeptInRange(t *testing.T) {
 }
 
 func TestStoppedIndexingIsClearedOnceWhenIndexingBecomesDefault(t *testing.T) {
-	legacy := appSettings{ZoektStoppedRepositories: []string{"/work/held-by-an-old-version"}}
-	if got := normalizeSettings(legacy); len(got.ZoektStoppedRepositories) != 0 || !got.FlitIndexingDefaultOn {
-		t.Fatalf("legacy stopped list survived: %+v", got.ZoektStoppedRepositories)
+	legacy := appSettings{FlitStoppedRepositories: []string{"/work/held-by-an-old-version"}}
+	if got := normalizeSettings(legacy); len(got.FlitStoppedRepositories) != 0 || !got.FlitIndexingDefaultOn {
+		t.Fatalf("legacy stopped list survived: %+v", got.FlitStoppedRepositories)
 	}
-	current := appSettings{FlitIndexingDefaultOn: true, ZoektStoppedRepositories: []string{"/work/stopped-by-the-user"}}
-	if got := normalizeSettings(current); len(got.ZoektStoppedRepositories) != 1 {
-		t.Fatalf("a stop made after the move was cleared: %+v", got.ZoektStoppedRepositories)
+	current := appSettings{FlitIndexingDefaultOn: true, FlitStoppedRepositories: []string{"/work/stopped-by-the-user"}}
+	if got := normalizeSettings(current); len(got.FlitStoppedRepositories) != 1 {
+		t.Fatalf("a stop made after the move was cleared: %+v", got.FlitStoppedRepositories)
+	}
+}
+
+func TestSettingsSavedUnderTheEnginesEarlierNameKeepTheirRepositoryLists(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"zoektDisabledRepositories":["/work/off"],"zoektStoppedRepositories":["/work/held"],"flitIndexingDefaultOn":true}`
+	if err := os.WriteFile(settingsStorePath(dir), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded := loadAppSettings(dir)
+	if !slices.Equal(loaded.FlitDisabledRepositories, []string{"/work/off"}) || !slices.Equal(loaded.FlitStoppedRepositories, []string{"/work/held"}) {
+		t.Fatalf("lists were lost: %+v %+v", loaded.FlitDisabledRepositories, loaded.FlitStoppedRepositories)
+	}
+	if err := saveAppSettings(dir, loaded); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(settingsStorePath(dir))
+	if !strings.Contains(string(data), "flitStoppedRepositories") || strings.Contains(string(data), "zoekt") {
+		t.Fatalf("saved file still uses the old keys: %s", data)
 	}
 }

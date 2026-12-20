@@ -479,15 +479,15 @@ func (s *shell) newTab(path string) *tab {
 			}
 		}
 	}
-	a.onZoektPreferenceChanged = func(root string) {
+	a.onFlitPreferenceChanged = func(root string) {
 		for _, t := range s.tabs {
-			if t == nil || t.app == nil || t.app.currentZoektRepositoryRoot() != root {
+			if t == nil || t.app == nil || t.app.currentFlitRepositoryRoot() != root {
 				continue
 			}
 			// propagate the preference here as well as through the next
 			// pushSettings: a non-visible tab must also stop its builders now.
-			t.app.settings.ZoektDisabledRepositories = append([]string(nil), a.settings.ZoektDisabledRepositories...)
-			t.app.settings.ZoektStoppedRepositories = append([]string(nil), a.settings.ZoektStoppedRepositories...)
+			t.app.settings.FlitDisabledRepositories = append([]string(nil), a.settings.FlitDisabledRepositories...)
+			t.app.settings.FlitStoppedRepositories = append([]string(nil), a.settings.FlitStoppedRepositories...)
 			t.app.resetCodeSearchIndex()
 		}
 	}

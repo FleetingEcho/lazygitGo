@@ -25,6 +25,7 @@ func newApp(opener repositoryOpener) *app {
 		review:                      newReviewUIState(),
 		fileTreeMode:                true,
 		filePaneWidth:               450,
+		changesPaneWidth:            defaultSidePaneWidth,
 		navPaneWidth:                navPaneDefault,
 		selectedCommit:              -1,
 		selectedRebaseStep:          -1,
@@ -108,7 +109,7 @@ func newApp(opener repositoryOpener) *app {
 		a.opener = prepared.forApp(a)
 	}
 	a.sshTestConnection = a.testSSHConnection
-	a.code.paneWidth = 300
+	a.code.paneWidth = defaultSidePaneWidth
 	a.code.markdownPreviewPercent = 50
 	a.code.selectedRow, a.code.selectedSource = -1, -1
 	a.code.searchSelected, a.code.searchSelectedRow = -1, -1
@@ -492,3 +493,7 @@ func launchPathFrom(workingDir string, args []string) string {
 	}
 	return ""
 }
+
+// defaultSidePaneWidth is the starting width of the left pane of Changes and of
+// the Editor's file list, kept equal so switching between them does not shift.
+const defaultSidePaneWidth float32 = 370

@@ -66,7 +66,7 @@ func TestTrigramKernelEndToEnd(t *testing.T) {
 		options.IndexDirectory = directory
 		got, backend, searchErr := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 50)
 		indexed := time.Since(start)
-		if searchErr != nil || (backend != workspaceSearchBackendZoekt && backend != workspaceSearchBackendGo) {
+		if searchErr != nil || (backend != workspaceSearchBackendFlit && backend != workspaceSearchBackendGo) {
 			t.Fatalf("%q: backend %v, err %v", options.Query, backend, searchErr)
 		}
 		options.IndexDirectory = ""

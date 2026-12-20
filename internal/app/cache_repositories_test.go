@@ -338,7 +338,7 @@ func TestRepositoryCacheInventoryAccountsForUnlistedAndStaging(t *testing.T) {
 		if err := os.MkdirAll(directory, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(directory, "partial.zoekt"), []byte("unfinished"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(directory, "partial.flit"), []byte("unfinished"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -372,7 +372,7 @@ func TestRepositoryCacheModalShowsAndClearsUnfinishedIndexes(t *testing.T) {
 	if err := os.MkdirAll(staging, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	partial, err := os.Create(filepath.Join(staging, "partial.zoekt"))
+	partial, err := os.Create(filepath.Join(staging, "partial.flit"))
 	if err != nil {
 		t.Fatal(err)
 	}
