@@ -224,6 +224,11 @@ const wbChildIndent float32 = 62
 // counted from the row's left edge.
 const wbGuideX float32 = 57
 
+// wbPickColumn is the column at the head of every row for the checkboxes that
+// choose several repositories: header, rows and children all keep it, so what
+// follows lines up whether or not the boxes are shown.
+const wbPickColumn float32 = 30
+
 // wbDetailsMinWidth is the least width the dragged divider leaves the details.
 const wbDetailsMinWidth float32 = 260
 
@@ -381,8 +386,6 @@ func (a *app) workbenchToolbar(w *workbenchState, trailing func()) {
 				})
 			})
 			a.workbenchFilterButton(w)
-			batchModeButton("Select multiple repositories", "Show or hide repository checkboxes",
-				func() bool { return w.multi }, func() bool { return false }, func() { a.setWorkbenchMulti(w, !w.multi) })
 			ui.Show(live(func() bool { return w.mem.repoScope != "" }), func() {
 				wbControl("Show every repository", func() { w.mem.repoScope = ""; w.search() }).Style(s.Background(s.Palette.Accent.Alpha(.12))).Children(func() {
 					ui.Text(live(func() string {
@@ -441,54 +444,85 @@ func (w *workbenchState) pickedRepos() []*workbench.Repo {
 	return out
 }
 
-// workbenchPickBar is the row under the search while repositories are being
-// checked: how many, check all, and what to do with them.
+// allRepositoriesPicked is whether every listed repository is checked.
+func (w *workbenchState) allRepositoriesPicked() bool {
+	n := 0
+	for _, item := range w.nodes() {
+		if item.key.kind == wbRepo {
+			n++
+			if !w.picked[item.key.repo] {
+				return false
+			}
+		}
+	}
+	return n > 0
+}
+
+// pickAll checks every listed repository, or none.
+func (w *workbenchState) pickAll(on bool) {
+	if !on {
+		w.picked = nil
+		redraw()
+		return
+	}
+	if w.picked == nil {
+		w.picked = map[string]bool{}
+	}
+	for _, item := range w.nodes() {
+		if item.key.kind == wbRepo {
+			w.picked[item.key.repo] = true
+		}
+	}
+	redraw()
+}
+
+// workbenchPickBar is the band above the table while repositories are being
+// checked: how many on the left, what to do with them and Cancel on the right.
+// The box that checks all of them is the table header's own first column.
 func (a *app) workbenchPickBar(w *workbenchState) {
 	ui.Show(live(func() bool { return w.multi }), func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			// One box selects every repository or none, and shows which.
-			all := func() bool {
-				n := 0
-				for _, item := range w.nodes() {
-					if item.key.kind == wbRepo {
-						n++
-						if !w.picked[item.key.repo] {
-							return false
-						}
-					}
-				}
-				return n > 0
-			}
-			ui.Box().Children(func() {
-				ui.Checkbox(bindFunc(all, func(on bool) {
-					if on {
-						if w.picked == nil {
-							w.picked = map[string]bool{}
-						}
-						for _, item := range w.nodes() {
-							if item.key.kind == wbRepo {
-								w.picked[item.key.repo] = true
+		none := liveBool(func() bool { return len(w.pickedRepos()) == 0 })
+		// Plain words on the band, as the bar of a table has them: no button face.
+		action := func(label, tooltip string, danger bool, disabled func() bool, run func()) {
+			off := live(disabled)
+			ui.Row().Role(ui.RoleButton).Label(tr(label)).Tooltip(tr(tooltip)).TabStop(true).Disabled(off).
+				Style(s.Align(s.Center), s.Padding(3, 8), cornerRadius(4), s.Cursor(s.CursorPointer),
+					s.Hover(s.Background(s.Palette.AccentText.Alpha(.16))), s.Dynamic(func() s.Attr {
+						if danger {
+							// Red on the band, as every destructive action is: a solid
+							// danger face, so it reads on any accent colour.
+							face := s.Of(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")), s.Hover(s.Background(s.Palette.Danger.Alpha(.85))))
+							if off() {
+								return s.Of(face, s.Opacity(.45))
 							}
+							return face
 						}
-					} else {
-						w.picked = nil
+						if off() {
+							return s.Opacity(.45)
+						}
+						return s.Of()
+					})).
+				OnClick(handler(func() {
+					if !off() {
+						run()
 					}
-					redraw()
-				}), "").Label(tr("Select all")).Tooltip(tr("Select all"))
-			})
-			ui.Text(live(func() string { return trf("%d selected", len(w.pickedRepos())) })).Style(s.SingleLine(true), s.Grow(1))
-			iconButton("View timeline", "View timeline", overviewIcon, func() bool { return len(w.pickedRepos()) == 0 }, func() {
+				})).Children(func() { ui.Text(tr(label)).Style(s.SingleLine(true)) })
+		}
+		ui.Row().Label(tr("Selected repositories")).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(4, 12),
+			s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)).Children(func() {
+			ui.Text(live(func() string { return trf("%d selected", len(w.pickedRepos())) })).
+				Style(s.SingleLine(true), s.Grow(1), s.FontWeight(s.Semibold))
+			action("View timeline", "View timeline", false, func() bool { return none() }, func() {
 				var paths []string
 				for _, r := range w.pickedRepos() {
 					paths = append(paths, r.Path)
 				}
 				a.showTimeline(paths)
 			})
-			dialogSecondaryButton(tr("Remove from list")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 || a.confirm != nil })).
-				Style(restyled(func(t *ui.Theme) s.Attr {
-					return s.Of(s.TextColor(t.Danger), s.BorderColor(t.Danger.Alpha(.6)), s.Hover(s.Background(t.Danger.Alpha(.14))))
-				})).
-				OnClick(handler(func() { a.confirmRemoveWorkbenchRepos(w) }))
+			action("Remove from list", "Remove the checked repositories from the list", true, func() bool { return none() || a.confirm != nil },
+				func() { a.confirmRemoveWorkbenchRepos(w) })
+			ui.Box().Style(s.Width(1), s.Height(16), s.Margin(0, 4), s.Background(s.Palette.AccentText.Alpha(.5)))
+			action("Cancel", "Leave selecting repositories", false, func() bool { return false }, func() { a.setWorkbenchMulti(w, false) })
 		})
 	})
 }
@@ -694,7 +728,7 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 						}
 						return false
 					}), func() {
-						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Bottom(0), s.Height(14+wbRowGap/2), s.Width(1), guide)
+						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX+wbPickColumn), s.Bottom(0), s.Height(14+wbRowGap/2), s.Width(1), guide)
 					})
 				} else {
 					// The last row of a repository ends the guide at its own tick, so
@@ -708,15 +742,28 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 						}
 						return false
 					}), func() {
-						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Height(s.Percent(50)), s.Width(1), guide)
+						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX+wbPickColumn), s.Top(0), s.Height(s.Percent(50)), s.Width(1), guide)
 					}, func() {
-						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Bottom(0), s.Width(1), guide)
+						ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX+wbPickColumn), s.Top(0), s.Bottom(0), s.Width(1), guide)
 					})
-					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(s.Percent(50)),
+					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX+wbPickColumn), s.Top(s.Percent(50)),
 						s.Width(3+10+wbChildIndent-wbGuideX-2), s.Height(1), guide)
 				}
 			}
 		}
+		ui.Box().Style(s.Width(wbPickColumn), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			if !key.isGroup() {
+				return
+			}
+			ui.Show(live(func() bool { return w.multi }), func() {
+				checked := bindFunc(func() bool { return w.picked[key.repo] }, func(on bool) {
+					if w.picked[key.repo] != on {
+						w.pick(key.repo)
+					}
+				})
+				recordedInput(ui.Checkbox(checked, "")).Label(tr("Select repository"))
+			})
+		})
 		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.MinWidth(0), cornerRadius(7),
 			s.Dynamic(func() s.Attr {
 				// The chosen row is filled with the theme colour, as the history
@@ -750,25 +797,13 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 						}
 						w.toggle(key)
 					}))
-					// Checking repositories takes the chevron's place, so nothing moves.
-					ui.Show(live(func() bool { return w.multi }), func() {
-						ui.Box().Style(s.Width(21), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							checked := bindFunc(func() bool { return w.picked[key.repo] }, func(on bool) {
-								if w.picked[key.repo] != on {
-									w.pick(key.repo)
-								}
-							})
-							recordedInput(ui.Checkbox(checked, "")).Label(tr("Select repository"))
-						})
-					}, func() {
-						ui.Box().Style(s.Padding(4)).Label(tr("Open or close")).Children(func() {
-							ui.Icon(live(func() *ui.SVG {
-								if w.expanded(key) {
-									return chevronDownIcon
-								}
-								return chevronRightIcon
-							})).Style(s.FontSize(13), wbMutedInk(selected, s.Palette.TextMuted))
-						})
+					ui.Box().Style(s.Padding(4)).Label(tr("Open or close")).Children(func() {
+						ui.Icon(live(func() *ui.SVG {
+							if w.expanded(key) {
+								return chevronDownIcon
+							}
+							return chevronRightIcon
+						})).Style(s.FontSize(13), wbMutedInk(selected, s.Palette.TextMuted))
 					})
 				}
 				ui.DynamicOn(live(func() wbInfo { return a.workbenchInfo(w, key) }), func(d wbInfo) {

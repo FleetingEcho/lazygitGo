@@ -172,7 +172,7 @@ func (a *app) themeEditorSavedPicker() {
 		state.themeEditorName = name
 		a.selectThemeEditorName(name)
 	})
-	recordedInput(ui.Select(chosen, names)).Label(tr("Custom theme")).Tooltip(tr("Switch to another saved theme")).Style(s.Grow(1))
+	recordedInput(selectField(chosen, names)).Label(tr("Custom theme")).Tooltip(tr("Switch to another saved theme")).Style(s.Grow(1))
 	flatIconButton("Rename theme", "Rename theme", editIcon, 15, 5, nil, func() {
 		state.themeEditorRenaming = true
 		state.themeEditorName = a.editedTheme().Name

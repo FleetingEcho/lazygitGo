@@ -148,7 +148,7 @@ func confirmNoticeBox(notice func() confirmNotice) {
 			icon, color = conflictIcon, theme.Warning
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(7), s.BorderWidth(1), s.BorderColor(color.Alpha(0.35)),
-			s.Background(color.Alpha(0.09)), s.Radius(theme.Radius+2)).Children(func() {
+			s.Background(color.Alpha(0.09)), s.Radius(chromeRadius(theme.Radius+2))).Children(func() {
 			if now.title != "" {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					if now.busy {

@@ -924,7 +924,7 @@ func (a *app) lineHistoryRow(index int, change repository.LineChange) {
 		// The author's picture is on the left, as in the History list; the
 		// subject and, under it, the hash, name and age are beside it.
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(10)).Children(func() {
-			ui.Box().Style(s.NoShrink(true)).Children(func() { a.authorAvatar(change.Commit, 28) })
+			ui.Box().Style(s.NoShrink(true)).Children(func() { a.authorAvatarSized(change.Commit, a.avatarSize) })
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
 				ui.Text(change.Commit.Subject).Style(s.MinWidth(0), s.SingleLine(true), s.FontWeight(s.Bold), ink(s.Palette.Text)).Tooltip(change.Commit.Subject)
 				ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {

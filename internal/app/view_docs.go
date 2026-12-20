@@ -244,7 +244,7 @@ func (a *app) docsLanguageSelect() {
 			a.docsLanguage = languageChoices[i].Code
 		}
 	})
-	recordedInput(ui.Select(chosen, names)).Label(tr("Documentation language")).Style(s.Width(160))
+	recordedInput(selectField(chosen, names)).Label(tr("Documentation language")).Style(s.Width(160))
 }
 
 // docsShownAs is what the dialog's body is made from.

@@ -33,3 +33,11 @@ func sunken(field ui.Element) ui.Element {
 	field.Style(classicBevel(false))
 	return field
 }
+
+// selectField is a drop-down made through here, so it takes the sunken edge of
+// the theme as the text fields do.
+func selectField[V ui.ListValue[string]](selected *ui.Signal[string], options V) ui.Element {
+	field := ui.Select(selected, options)
+	field.Style(classicBevel(false))
+	return field
+}

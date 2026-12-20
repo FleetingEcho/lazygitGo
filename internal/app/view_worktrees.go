@@ -1102,7 +1102,7 @@ func worktreeMark(worktree repository.Worktree, size float32, selected bool) {
 	if selected {
 		tint, glyph = s.Palette.AccentText.Alpha(0.2), s.Palette.AccentText
 	}
-	ui.Box().Style(s.Width(size), s.Height(size), s.Radius(size/4), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+	ui.Box().Style(s.Width(size), s.Height(size), cornerRadius(size/4), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(tint)).Children(func() {
 		ui.Icon(worktreesIcon).Style(s.FontSize(size*0.55), s.TextColor(glyph))
 	})

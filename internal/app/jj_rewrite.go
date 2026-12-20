@@ -289,7 +289,7 @@ func (a *app) jjRewriteFields(kind repository.JJActionKind, form *jjRewriteForm,
 				form.destination = value
 				update()
 			})
-			recordedInput(ui.Select(to, form.labels)).Label(tr("Move onto")).Style(s.Width(s.Fill))
+			recordedInput(selectField(to, form.labels)).Label(tr("Move onto")).Style(s.Width(s.Fill))
 			follow := bindFunc(func() bool { return form.follow }, func(value bool) { form.follow = value })
 			recordedInput(ui.Checkbox(follow, tr("Move its descendants too")))
 		case repository.JJSplit, repository.JJRestore:

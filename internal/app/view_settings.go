@@ -641,7 +641,7 @@ func (a *app) indexLimitSelect() {
 		revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
 		cacheInfoBadge(label, description)
 		ui.Spacer()
-		recordedInput(ui.Select(choice, options)).Label(tr("Index size limit per repository")).Style(s.Width(130))
+		recordedInput(selectField(choice, options)).Label(tr("Index size limit per repository")).Style(s.Width(130))
 	})
 }
 
@@ -901,7 +901,7 @@ func (a *app) typographySettings() {
 				a.settingsChanged()
 			}), live(func() []string { return fontChoices(*value) }))
 			field.Label(tr(name)).Style(s.Grow(1))
-			recordedInput(field.Element)
+			recordedInput(sunken(field.Element))
 		})
 	}
 	settingsSection(func() {
@@ -1078,7 +1078,7 @@ func (a *app) backgroundFetchIntervalChoice() {
 		a.settings.AutoFetchConfigured = true
 		a.settingsChanged()
 	})
-	recordedInput(ui.Select(chosen, labels)).Label(tr("Background fetch interval")).
+	recordedInput(selectField(chosen, labels)).Label(tr("Background fetch interval")).
 		Tooltip(tr("Choose a preset or enter a custom interval in minutes")).Style(s.Width(170))
 
 	ui.Show(live(func() bool { return a.settingsUI.autoFetchChoice == backgroundFetchCustomChoice }), func() {
@@ -1219,7 +1219,7 @@ func (a *app) builtInEditorPreferenceSettings() {
 				a.settingsChanged()
 			}), options)
 			field.Label(tr(label))
-			recordedInput(field.Element)
+			recordedInput(sunken(field.Element))
 		})
 	}
 	choice("Line numbers", "Absolute, relative, or hidden", &a.settings.EditorLineNumbers, []string{"on", "relative", "off"})
@@ -1662,7 +1662,7 @@ func (a *app) startSectionSelect() {
 		a.settingsChanged()
 	})
 	settingRow("Start page", "The first page of a repository you open", func() {
-		recordedInput(ui.Select(choice, live(labels))).Label(tr("Start page")).Style(s.Grow(1))
+		recordedInput(selectField(choice, live(labels))).Label(tr("Start page")).Style(s.Grow(1))
 	})
 }
 
@@ -1794,7 +1794,7 @@ func (a *app) languageSelect() {
 			}
 		}
 	})
-	recordedInput(ui.Select(chosen, names)).Style(s.Grow(1))
+	recordedInput(selectField(chosen, names)).Style(s.Grow(1))
 }
 
 // accentPicker starts with the palette's own color, then the colors that can

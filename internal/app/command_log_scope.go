@@ -349,7 +349,7 @@ func (a *app) commandLogFilterSelect(name string, value, fallback func() string,
 			}
 		}
 	})
-	recordedInput(ui.Select(chosen, labels)).Label(tr(name)).Tooltip(tr("Choose a filter"))
+	recordedInput(selectField(chosen, labels)).Label(tr(name)).Tooltip(tr("Choose a filter"))
 }
 
 func commandLogEntryText(entry repository.CommandEntry) string {

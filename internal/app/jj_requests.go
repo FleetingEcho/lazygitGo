@@ -126,9 +126,9 @@ func (a *app) openJJRequestForm() {
 				}
 			})
 			mutedNote(tr("Source branch"))
-			recordedInput(ui.Select(selectSource, p.sources)).Label(tr("Source branch")).Style(s.Width(s.Fill))
+			recordedInput(selectField(selectSource, p.sources)).Label(tr("Source branch")).Style(s.Width(s.Fill))
 			mutedNote(tr("Target branch"))
-			recordedInput(ui.Select(bind(&target), live(func() []string { return options }))).Label(tr("Target branch")).Style(s.Width(s.Fill))
+			recordedInput(selectField(bind(&target), live(func() []string { return options }))).Label(tr("Target branch")).Style(s.Width(s.Fill))
 		},
 		run: func() {
 			current, ok := a.jjRequestProject()

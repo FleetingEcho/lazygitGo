@@ -101,7 +101,7 @@ func (a *app) branchFormModal() {
 			if a.newBranchBase != "" && !slices.Contains(names, a.newBranchBase) {
 				names = append([]string{a.newBranchBase}, names...)
 			}
-			recordedInput(ui.Select(bind(&a.newBranchBase), names)).Label(tr("Base branch")).Style(s.Grow(1))
+			recordedInput(selectField(bind(&a.newBranchBase), names)).Label(tr("Base branch")).Style(s.Grow(1))
 		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 			mutedNote(tr("The new branch starts at this branch and is checked out.")).Style(s.Grow(1), s.Shrink(1))

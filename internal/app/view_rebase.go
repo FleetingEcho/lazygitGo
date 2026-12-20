@@ -635,11 +635,11 @@ func (a *app) rebasePlanModal() {
 				dialogSecondaryButton(tr("Back")).Label(tr("Back to the rebase overview")).Disabled(liveBool(busy)).
 					OnClick(handler(a.closeRebasePlanEditor))
 				ui.DynamicOn(live(func() bool { return a.rebasePlan != nil && a.rebasePlan.Active }), func(active bool) {
-					label := tr("Start")
+					label, name := tr("Start"), tr("Start rebase")
 					if active {
-						label = tr("Save")
+						label, name = tr("Save"), tr("Save TODO")
 					}
-					navPrimaryButton(label).Disabled(liveBool(func() bool {
+					navPrimaryButton(label).Label(name).Disabled(liveBool(func() bool {
 						return a.actionBusy || a.rebasePlanLoading || a.rebasePlan == nil
 					})).OnClick(handler(a.saveRebasePlan))
 				})

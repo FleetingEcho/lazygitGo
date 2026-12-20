@@ -443,7 +443,7 @@ func (a *app) stackSyncModal() {
 				a.stackSync.mode = value
 				replan()
 			})
-			recordedInput(ui.Select(mode, []string{string(repository.StackSyncRebase), string(repository.StackSyncMerge)})).
+			recordedInput(selectField(mode, []string{string(repository.StackSyncRebase), string(repository.StackSyncMerge)})).
 				Label(tr("Divergence strategy")).Disabled(liveBool(locked))
 		})
 		ui.Show(live(func() bool { return a.stackSync.publish && a.stackSync.result == nil }), func() {

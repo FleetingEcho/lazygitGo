@@ -147,7 +147,7 @@ func (a *app) sshAuthModeSelect() {
 			a.ssh.profileDraft.AuthMode = modes[index]
 		}
 	})
-	recordedInput(ui.Select(chosen, names)).Label(tr("SSH authentication")).Style(s.Grow(1))
+	recordedInput(selectField(chosen, names)).Label(tr("SSH authentication")).Style(s.Grow(1))
 }
 
 func sshAuthModeName(mode string) string {

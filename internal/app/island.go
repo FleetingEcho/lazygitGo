@@ -42,10 +42,7 @@ func islandCard(pane ui.Element) ui.Element {
 	return recordGroup(pane).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
 		themed(func(t *ui.Theme) s.Attr {
 			style := currentChrome()
-			radius := t.Radius + 4
-			if style.square {
-				radius = 0
-			}
+			radius := chromeRadius(t.Radius + 4)
 			attrs := []s.Attr{s.Background(t.Background), s.Radius(radius), s.Margin(cardGap() / 2)}
 			var shadows []s.BoxShadow
 			if style.bevel {
@@ -115,7 +112,7 @@ func cornerRadius(radius float32) s.Attr {
 	return themed(func(t *ui.Theme) s.Attr {
 		// A theme whose corner radius is 0 has sharp corners, and so has what
 		// asks for a radius of its own: it follows the setting, not a fixed number.
-		if currentChrome().square || t.Radius <= 0 {
+		if c := currentChrome(); c.square || c.sharp || t.Radius <= 0 {
 			return s.Radius(0)
 		}
 		return s.Radius(radius)
@@ -190,7 +187,7 @@ func pillBadge[V ui.StringValue](text V) ui.Element {
 // chromeRadius is a radius derived from the theme's (its radius plus a few
 // points), flattened to zero where corners are square.
 func chromeRadius(radius float32) float32 {
-	if currentChrome().square {
+	if c := currentChrome(); c.square || c.sharp {
 		return 0
 	}
 	return radius

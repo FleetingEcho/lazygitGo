@@ -206,6 +206,9 @@ func (s *shell) tabWidths(available float32) []float32 {
 // pillRadius keeps the pills rounded in every theme, sharp only when the
 // settings ask for sharp corners.
 func pillRadius(theme *ui.Theme) float32 {
+	if currentChrome().sharp {
+		return 0
+	}
 	return min(max(theme.Radius+2, 3), 10)
 }
 
