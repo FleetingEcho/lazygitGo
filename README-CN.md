@@ -30,16 +30,11 @@
 
 ## 为什么选择 lazygitGo？
 
-lazygitGo 是 Git 和 Jujutsu 的原生桌面客户端，在超大仓库上依然轻快、省内存。
-打开 Linux 内核（150 万个提交）只要 30 ms，占用约 38 MB。除了常规的暂存、分支和历史，
-它把适合“看”的部分做成了可视化：提交图、按行暂存、在差异旁解决冲突、评审 PR，
-代码编辑器和终端也在同一个窗口里。
+lazygitGo 是 Git 和 Jujutsu 的原生桌面客户端，在超大仓库上依然轻快、省内存。打开 Linux 内核（150 万个提交）只要 30 ms，占用约 38 MB。除了常规的暂存、分支和历史，它把适合“看”的部分做成了可视化：提交图、按行暂存、在差异旁解决冲突、评审 PR，代码编辑器和终端也在同一个窗口里。
 
-**工作台（Workbench）** 在一个页面里管理本机所有 Git 项目：全部仓库连同它们的
-工作树和分支，一眼就能搜索、筛选和比较，不用一个个打开。选择仓库组后，从**仓库**切换到**时间线**，就能跨仓库搜索提交、直接查看差异。
+**工作台（Workbench）** 在一个页面里管理本机所有 Git 项目：全部仓库连同它们的工作树和分支，一眼就能搜索、筛选和比较，不用一个个打开。选择仓库组后，从**仓库**切换到**时间线**，就能跨仓库搜索提交、直接查看差异。
 
-Git 操作建立在 [Lazygit](https://github.com/jesseduffield/lazygit) 的命令层之上，
-所以做的是你已经信任的那些操作。[Jujutsu（jj）](https://github.com/jj-vcs/jj) 仓库也在同一个窗口里打开。
+Git 操作建立在 [Lazygit](https://github.com/jesseduffield/lazygit) 的命令层之上，所以做的是你已经信任的那些操作。[Jujutsu（jj）](https://github.com/jj-vcs/jj) 仓库也在同一个窗口里打开。
 
 |  |  |
 | --- | --- |
@@ -185,8 +180,7 @@ Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历�
 
 ## 键盘优先
 
-按 `?` 查看当前面板的帮助，按 `F1` 打开可搜索的完整快捷键列表。大写字母表示 **Shift + 字母**。
-Git 快捷键作用于当前聚焦的面板，文本输入框保留正常输入。
+按 `?` 查看当前面板的帮助，按 `F1` 打开可搜索的完整快捷键列表。大写字母表示 **Shift + 字母**。Git 快捷键作用于当前聚焦的面板，文本输入框保留正常输入。
 
 | 按键 | 操作 |
 | --- | --- |
@@ -236,11 +230,9 @@ go tool mygo build -platform windows/amd64   # 构建 Windows 安装包
 make check && make full-test
 ```
 
-新增的界面文字需用 `tr(...)` 包裹，并在 `internal/app/i18n*.go` 的每个语言目录中补充翻译。
-详见[开发](docs/guide.md#development)与[发布签名更新](docs/guide.md#publishing-signed-updates)（英文）。
+新增的界面文字需用 `tr(...)` 包裹，并在 `internal/app/i18n*.go` 的每个语言目录中补充翻译。详见[开发](docs/guide.md#development)与[发布签名更新](docs/guide.md#publishing-signed-updates)（英文）。
 
-**架构概览：** 应用使用 Go 开发，由 [MyGo](https://github.com/egoist/mygo) 渲染原生界面，
-Lazygit 提供 Git 命令层。界面负责发起任务并展示仓库快照；MyGo 的无窗口测试工具可以模拟点击、输入、焦点移动，并检查布局。
+**架构概览：** 应用使用 Go 开发，由 [MyGo](https://github.com/egoist/mygo) 渲染原生界面，Lazygit 提供 Git 命令层。界面负责发起任务并展示仓库快照；MyGo 的无窗口测试工具可以模拟点击、输入、焦点移动，并检查布局。
 
 ---
 

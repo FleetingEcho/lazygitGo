@@ -30,8 +30,7 @@
 
 ## Why lazygitGo?
 
-lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in 30 ms and holds about 38 MB doing so. 
-Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
+lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in 30 ms and holds about 38 MB doing so. Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
 **Workbench** manages every Git project on your machine from one page: all your repositories with their worktrees and branches, searched, filtered and compared at a glance, without opening them one by one. Pick a group and switch from **Repositories** to **Timeline** to search commits across that group and review a diff in place.
 
@@ -115,9 +114,7 @@ Then open a local repository, choose **Open SSH** for a remote Linux one, or **C
 
 ## Built for AI-assisted work
 
-When an AI writes part of your code, the Git client is where you check it,
-reshape it and take it back. lazygitGo has no built-in model and sends nothing
-to any service. It gives you the controls an AI workflow needs:
+When an AI writes part of your code, the Git client is where you check it, reshape it and take it back. lazygitGo has no built-in model and sends nothing to any service. It gives you the controls an AI workflow needs:
 
 - **Hooks** check a **push**, a **commit** or a **branch deletion** before it happens — notify, ask first or block. About twenty built-in checks: secrets and key files, conflict markers, large files, `wip` commits, commit message format, protected branches and more.
 - **Your own rules** with a regex, globs, words, an expression (`total > 20 && !newBranch`) or your own command, so a linter or a test run can gate a commit.
@@ -182,9 +179,7 @@ Every workflow is described in the [guide](docs/guide.md).
 
 ## Keyboard first
 
-Press `?` for help on the current panel and `F1` for the searchable shortcut
-reference. Uppercase means **Shift + letter**. Git keys follow the focused
-panel, and text fields keep normal typing.
+Press `?` for help on the current panel and `F1` for the searchable shortcut reference. Uppercase means **Shift + letter**. Git keys follow the focused panel, and text fields keep normal typing.
 
 | Keys | Action |
 | --- | --- |
@@ -234,14 +229,9 @@ Before opening a pull request:
 make check && make full-test
 ```
 
-New UI strings go through `tr(...)` and need a translation in every catalog under
-`internal/app/i18n*.go`. See [Development](docs/guide.md#development) and
-[Publishing signed updates](docs/guide.md#publishing-signed-updates).
+New UI strings go through `tr(...)` and need a translation in every catalog under `internal/app/i18n*.go`. See [Development](docs/guide.md#development) and [Publishing signed updates](docs/guide.md#publishing-signed-updates).
 
-**Architecture in brief:** the app is written in Go. [MyGo](https://github.com/egoist/mygo)
-renders the native UI, and Lazygit provides the Git command layer. Views schedule
-work and display repository snapshots, and MyGo's headless tester drives clicks,
-typing, focus and layout in tests.
+**Architecture in brief:** the app is written in Go. [MyGo](https://github.com/egoist/mygo) renders the native UI, and Lazygit provides the Git command layer. Views schedule work and display repository snapshots, and MyGo's headless tester drives clicks, typing, focus and layout in tests.
 
 ---
 
