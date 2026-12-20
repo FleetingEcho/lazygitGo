@@ -624,7 +624,7 @@ func (a *app) codeSearchSidebar() {
 				ui.Text(tr("Type to find text across files. Use the options above to refine your search.")).
 					Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.TextAlign(s.Center), s.MaxWidth(300))
 			})
-		case state.noticed:
+		case state.noticed && state.none:
 			// The notice above says why there are no results yet.
 		case state.none:
 			listSearchEmpty("No matches found")
@@ -663,7 +663,7 @@ func (a *app) codeSearchReplaceRow() {
 		ui.Row().Tooltip(tooltip).Children(func() {
 			disabled := live(func() bool {
 				return a.code.searchReplaceRunning || a.code.searchRunning || a.code.filesLoading ||
-					a.code.searchSubmitted == "" || a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery)
+					a.code.searchSubmitted == "" || len(a.code.searchResults) == 0 || a.code.searchError != "" || a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery)
 			})
 			button := compactIconButton(navButtonBase())
 			button.Label(tr("Replace All")).Tooltip(tooltip).Disabled(liveBool(disabled)).OnClick(handler(a.requestCodeSearchReplaceAll))
@@ -780,12 +780,16 @@ func (a *app) codeSearchFileRow(row ui.ListRow, item codeSearchRow, collapsed bo
 		arrow, action = chevronRightIcon, "Expand file results"
 	}
 	muted := rowMuted(row)
+	label := codePathLabel(item.path)
 	button := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(5), s.Align(s.Center), s.Padding(5, 7)).
-		Label(tr(action) + " " + item.path).Tooltip(item.path)
+		Label(tr(action) + " " + label).Tooltip(label)
 	button.Children(func() {
 		ui.Icon(arrow).Style(muted, s.FontSize(14), s.NoShrink(true))
-		fileTypeMark(item.path, 12, row.Selected)
-		ui.Text(filepath.Base(item.path)).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(item.path)
+		fileTypeMark(label, 12, row.Selected)
+		ui.Show(live(func() bool { return codeDocumentModified(a.code.documents[item.path]) }), func() {
+			ui.Text("●").Style(s.FontSize(10), muted).Label(tr("Unsaved changes"))
+		})
+		ui.Text(filepath.Base(label)).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(label)
 		ui.Textf("%d", item.matches).Style(muted, smallText(1))
 	})
 	button.OnClick(handler(func() {
@@ -798,7 +802,7 @@ func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch, ite
 	text := strings.TrimSpace(match.Text)
 	column := match.Column - 1
 	column -= len(match.Text) - len(strings.TrimLeft(match.Text, " \t\r\n"))
-	label := fmt.Sprintf("%s:%d:%d: %s", match.Path, match.Line, match.Column, text)
+	label := fmt.Sprintf("%s:%d:%d: %s", codePathLabel(match.Path), match.Line, match.Column, text)
 	button := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), s.Padding(4, 7, 4, 26)).
 		Label(tr("Open") + " " + label)
 	button.Children(func() {

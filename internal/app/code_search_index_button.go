@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"strings"
@@ -19,6 +20,7 @@ func (a *app) codeSearchIndexButton() {
 		hidden, unsupported, enabled, paused, building, truncated bool
 		status, documents                                         int
 		bytes                                                     int64
+		built                                                     time.Duration
 		skips                                                     string
 	}
 	ui.DynamicOn(live(func() state {
@@ -32,7 +34,7 @@ func (a *app) codeSearchIndexButton() {
 			// the tab) is quiet: the icon stays "ready" and does not animate as
 			// though the repository were being indexed again.
 			building: (index.busy && index.status != codeSearchIndexReady) || index.status == codeSearchIndexChecking,
-			status:   int(index.status), documents: int(index.documents), bytes: int64(index.bytes),
+			status:   int(index.status), documents: int(index.documents), bytes: int64(index.bytes), built: index.built,
 		}
 		if len(a.code.smartSkips) > 0 && !a.settings.SmartSearchSkipDisabled {
 			out.skips = strings.Join(a.code.smartSkips, "\n")
@@ -83,7 +85,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	case index.status == codeSearchIndexReady:
 		color = theme.Success
 		label = tr("Code search index is ready")
-		tooltip = trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + "\n" +
+		tooltip = trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + codeSearchIndexBuildTime(index.built) + "\n" +
 			tr("Search uses Flit, the built-in index engine.")
 		run = a.showCodeSearchIndexReady
 	case index.status == codeSearchIndexUnavailable:
@@ -183,9 +185,27 @@ func (a *app) showCodeSearchIndexReady() {
 	a.askConfirm(confirmRequest{
 		title:   "This repository is already indexed",
 		message: "The code search index is ready, so searching the whole codebase is fast. It keeps itself up to date as files change.",
-		detail: trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + "\n" +
+		detail: trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + codeSearchIndexBuildTime(index.built) + "\n" +
 			tr("Search uses Flit, the built-in index engine.") + "\n" + tr("You can clean up the cache anytime in Settings → Cache."),
 		confirmLabel:  "OK",
 		informational: true,
 	})
+}
+
+// codeSearchIndexBuildTime is the sentence naming how long the build took,
+// with a leading space to follow the sizes; empty when it was not recorded.
+func codeSearchIndexBuildTime(built time.Duration) string {
+	if built <= 0 {
+		return ""
+	}
+	var text string
+	switch {
+	case built < time.Second:
+		text = fmt.Sprintf("%d ms", built.Milliseconds())
+	case built < time.Minute:
+		text = fmt.Sprintf("%.1f s", built.Seconds())
+	default:
+		text = fmt.Sprintf("%d min %d s", int(built.Minutes()), int(built.Seconds())%60)
+	}
+	return " " + trf("Built in %s.", text)
 }

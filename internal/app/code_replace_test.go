@@ -63,27 +63,33 @@ func TestCodeSearchReplaceAllUpdatesCleanBuffersAndClosedFiles(t *testing.T) {
 	}
 }
 
-func TestCodeSearchReplaceAllRefusesInScopeDirtyBuffersBeforeWrites(t *testing.T) {
+func TestCodeSearchReplaceAllEditsDirtyBuffersWithoutSaving(t *testing.T) {
 	h := menuTestApp(t)
-	root := useRealCodeWorkspace(t, h, map[string]string{
-		"dirty.txt": "needle dirty\n",
-		"other.txt": "needle other\n",
-	})
-	document := openRealCodeDocument(t, h, "dirty.txt")
-	document.state.Insert("unsaved ")
+	root := useRealCodeWorkspace(t, h, map[string]string{"dirty.txt": "needle dirty\n", "other.txt": "needle other\n"})
+	d := openRealCodeDocument(t, h, "dirty.txt")
+	d.state.Insert("unsaved ")
 	prepareCodeSearchReplacement(t, h, "needle", "changed")
 	h.app.requestCodeSearchReplaceAll()
-	if h.app.confirm != nil || h.app.code.searchReplaceRunning {
-		t.Fatal("dirty preflight allowed replacement to reach confirmation or disk work")
+	if h.app.confirm == nil || h.app.code.searchReplaceRunning {
+		t.Fatal("expected confirmation before replacement")
 	}
-	if !strings.Contains(h.app.code.searchReplaceError, "dirty.txt") {
-		t.Fatalf("dirty preflight error does not name the protection reason: %q", h.app.code.searchReplaceError)
+	h.refresh()
+	h.tester.Key(0, ui.KeyEnter)
+	h.refresh()
+	h.waitFor(t, "mixed replacement", func() bool {
+		return !h.app.code.searchReplaceRunning && h.app.code.searchReplaceStatus == "2 replacements in 2 files"
+	})
+	if got := readCodeReplacementTestFile(t, root, "dirty.txt"); got != "needle dirty\n" {
+		t.Fatal("dirty file was saved", got)
 	}
-	if got := readCodeReplacementTestFile(t, root, "other.txt"); got != "needle other\n" {
-		t.Fatalf("another file was partially replaced: %q", got)
+	if got := readCodeReplacementTestFile(t, root, "other.txt"); got != "changed other\n" {
+		t.Fatal(got)
 	}
-	if got := document.state.Buffer.String(); got != "unsaved needle dirty\n" {
-		t.Fatalf("unsaved buffer changed: %q", got)
+	if got := d.state.Buffer.String(); got != "unsaved changed dirty\n" || !codeDocumentModified(d) {
+		t.Fatal(got)
+	}
+	if !d.state.Buffer.Undo() || d.state.Buffer.String() != "unsaved needle dirty\n" {
+		t.Fatal("one editor undo should restore the draft")
 	}
 }
 
@@ -188,7 +194,7 @@ func TestCodeSearchReplaceAllConfirmationIsRequiredAndCancellable(t *testing.T) 
 		request.confirmLabel != "Replace All" || !request.destructive {
 		t.Fatalf("Replace All confirmation = %+v", request)
 	}
-	if !h.tester.HasText("This changes files on disk. Open files with unsaved changes must be saved first.") {
+	if !h.tester.HasText("Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.") {
 		t.Fatalf("confirmation omits the disk-write warning: %q", h.texts())
 	}
 	if h.app.code.searchReplaceRunning || readCodeReplacementTestFile(t, root, "source.txt") != "needle needle\n" {
