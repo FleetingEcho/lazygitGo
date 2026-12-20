@@ -945,6 +945,7 @@ func init() {
 		"Turn it off":                        "끄기",
 		"Keep it on":                         "켜 두기",
 		"Code search index is not available": "코드 검색 인덱스를 사용할 수 없습니다",
+		"Reindex":                            "다시 인덱싱",
 		"Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.": "디스크의 파일이 변경됩니다. 저장하지 않은 탭은 저장되지 않은 상태로 유지됩니다. 각 탭에서 실행 취소로 변경을 되돌릴 수 있습니다.",
 		"Only unsaved tabs will change. Use Undo in each tab to revert its edits.":                             "저장하지 않은 탭만 변경됩니다. 각 탭에서 실행 취소로 변경을 되돌릴 수 있습니다.",
 		"Open tabs": "열린 탭",

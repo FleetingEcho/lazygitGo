@@ -255,3 +255,22 @@ func TestRevalidatingAReadyIndexIsNotShownAsBuilding(t *testing.T) {
 		t.Fatal("the build animation shows for a check")
 	}
 }
+
+func TestReindexRemovesTheOldIndexAndBuildsAgain(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.pathCache = t.TempDir()
+	useRealCodeWorkspace(t, h, map[string]string{"a.txt": "needle\n"})
+	a := h.app
+	h.waitFor(t, "index", func() bool { return a.code.searchIndex.status == codeSearchIndexReady })
+	defer a.resetCodeSearchIndex()
+	directory := codeSearchIndexDirectory(a.pathCache, a.snapshot.Root)
+	marker := filepath.Join(directory, "old-generation-marker")
+	if err := os.WriteFile(marker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.reindexCodeSearch()
+	h.waitFor(t, "fresh index", func() bool {
+		_, gone := os.Stat(marker)
+		return os.IsNotExist(gone) && a.code.searchIndex.status == codeSearchIndexReady && a.code.searchIndex.built > 0
+	})
+}

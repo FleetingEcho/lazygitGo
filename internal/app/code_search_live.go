@@ -267,7 +267,8 @@ func (l *liveFlit) apply(name string, d flitChange) {
 func (l *liveFlit) info() codeSearchIndexInfo {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return codeSearchIndexInfo{status: codeSearchIndexReady, documents: l.documents, bytes: l.base.IndexBytes, updated: l.updated}
+	return codeSearchIndexInfo{status: codeSearchIndexReady, documents: l.documents, bytes: l.base.IndexBytes, updated: l.updated,
+		built: time.Duration(l.base.BuildMillis) * time.Millisecond}
 }
 
 // A cache snapshot contains only file stamps and trigram sets. Its generation
