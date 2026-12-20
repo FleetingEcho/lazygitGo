@@ -1,6 +1,7 @@
 package app
 
 import (
+	"sync"
 	"time"
 )
 
@@ -11,6 +12,8 @@ const wbSlowAfter = 300 * time.Millisecond
 // wbSlow tells whether a read of one row has been going on long enough to be
 // announced. It is asked from live() while the row is chosen and unread.
 type wbSlow struct {
+	// mu guards the fields: the timer's update may run beside a frame that asks.
+	mu    sync.Mutex
 	key   workbenchKey
 	since time.Time
 	shown bool
@@ -21,6 +24,8 @@ type wbSlow struct {
 // until the same row has been waiting for wbSlowAfter, and false again once
 // the read is over or another row is chosen.
 func (a *app) wbSlowReading(w *workbenchState, s *wbSlow, key workbenchKey, reading bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !reading {
 		s.reset()
 		return false
@@ -30,6 +35,8 @@ func (a *app) wbSlowReading(w *workbenchState, s *wbSlow, key workbenchKey, read
 		s.key = key
 		s.timer = time.AfterFunc(wbSlowAfter, func() {
 			a.updateChanged(func() bool {
+				s.mu.Lock()
+				defer s.mu.Unlock()
 				if a.workbench != w || s.key != key || s.timer == nil {
 					return false
 				}
@@ -41,9 +48,17 @@ func (a *app) wbSlowReading(w *workbenchState, s *wbSlow, key workbenchKey, read
 	return s.shown
 }
 
+// reset forgets the read; the caller holds the lock.
 func (s *wbSlow) reset() {
 	if s.timer != nil {
 		s.timer.Stop()
 	}
-	*s = wbSlow{}
+	s.key, s.since, s.shown, s.timer = workbenchKey{}, time.Time{}, false, nil
+}
+
+// clear forgets the read, taking the lock itself.
+func (s *wbSlow) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reset()
 }
