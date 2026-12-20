@@ -64,7 +64,7 @@ func (a *app) workbenchNickModal(w *workbenchState) {
 		}, "Close nickname form", close)
 		ui.Divider()
 		ui.Column().Style(s.Gap(6)).Children(func() {
-			input := ui.TextInput(bind(&w.nickText))
+			input := textInput(bind(&w.nickText))
 			input.Placeholder(tr("Nickname"))
 			input.OnChange(handler(func() { w.nickErr = "" }))
 			input.OnSubmit(handler(save))

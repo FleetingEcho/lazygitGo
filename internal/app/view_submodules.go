@@ -128,7 +128,7 @@ func (a *app) submoduleFormModal() {
 					strings.TrimSpace(a.submodulePath) == "" || strings.TrimSpace(a.submoduleURL) == ""
 			}
 			field := func(value *string, label, placeholder string) ui.Element {
-				input := ui.TextInput(bind(value)).Placeholder(tr(placeholder))
+				input := textInput(bind(value)).Placeholder(tr(placeholder))
 				input.OnSubmit(handler(func() {
 					if !addDisabled() {
 						a.beginAddSubmodule()
@@ -416,7 +416,7 @@ func (a *app) submoduleEditModal() {
 						return session.SetSubmoduleURL(ctx, path, url)
 					}, func() { a.showSubmoduleEdit = false })
 			}
-			input := ui.TextInput(bind(&a.submoduleEditURL)).Placeholder(tr("git@example.com:team/library.git"))
+			input := textInput(bind(&a.submoduleEditURL)).Placeholder(tr("git@example.com:team/library.git"))
 			input.OnSubmit(handler(func() {
 				if !a.actionBusy && strings.TrimSpace(a.submoduleEditURL) != "" {
 					save()

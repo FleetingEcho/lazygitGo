@@ -184,7 +184,7 @@ func (a *app) commitAttributeModal() {
 			}
 			return state.commit.ShortHash + " · " + state.commit.Subject
 		}, "Close the form", a.closeCommitAttributeForm)
-		field := ui.TextInput(bind(&a.commitAttribute.value)).Placeholder(placeholder)
+		field := textInput(bind(&a.commitAttribute.value)).Placeholder(placeholder)
 		field.OnSubmit(handler(a.beginCommitAttribute))
 		recordedField(field.Element).Label(label).AutoFocus().Disabled(liveBool(func() bool { return a.actionBusy }))
 		ui.Show(live(func() bool { return a.commitAttributeProblem() != "" }), func() {

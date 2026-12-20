@@ -51,7 +51,7 @@ func (a *app) bisectRunControls() {
 			ui.Text(tr("Run only trusted commands. Each checkout runs the command in the repository root.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 			ui.Text(tr("Exit 0 = good · 1–124 = bad · 125 = skip · other = stop")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				input := ui.TextInput(bind(&a.bisectRun.command)).Placeholder(tr("Test command"))
+				input := textInput(bind(&a.bisectRun.command)).Placeholder(tr("Test command"))
 				recordedField(input.Element).Label(tr("Test command")).Style(s.Grow(1), s.MinWidth(0)).AutoFocus()
 				navPrimaryButton(tr("Run")).Label(tr("Run tests")).Disabled(liveBool(func() bool {
 					return a.actionBusy || a.customCommandRunning || strings.TrimSpace(a.bisectRun.command) == ""

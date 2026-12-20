@@ -491,7 +491,7 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 		})
 		ui.Show(liveBool(func() bool { return cr.fileSearchOpen }), func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
-				input := ui.SearchField(bind(&cr.fileQuery)).Placeholder(tr("Find a file"))
+				input := searchField(bind(&cr.fileQuery)).Placeholder(tr("Find a file"))
 				edit := recordedField(input.Element).Ref(searchRef).AutoFocus().Label(tr("Find a file")).
 					Style(s.Grow(1), s.MinWidth(0))
 				edit.OnKey(safeEventBool(func(key ui.KeyEvent) bool {

@@ -348,7 +348,7 @@ func (a *app) languageSymbolPanel(document *codeDocument, state *languageSymbols
 		iconButton("Close outline", "Escape", closeIcon, nil, a.closeCodeLanguageDialog)
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
-		input := ui.SearchField(bind(&state.query))
+		input := searchField(bind(&state.query))
 		input.Placeholder(tr("Search document symbols"))
 		input.OnTextKey(safeEventBool(func(key ui.TextKey) bool {
 			if document == nil || (key.Key != ui.KeyDown && (key.Key != ui.KeyEnter || key.Mods != 0)) {

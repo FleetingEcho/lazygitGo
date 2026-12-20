@@ -315,7 +315,7 @@ func (a *app) codeProblemsButton() {
 				bareIconButton("Close problems", "Close the list; loading files carries on", closeIcon, func() { a.code.problemsOpen = false })
 			})
 			ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(0, 2)).Children(func() {
-				field := recordedField(ui.SearchField(bindFunc(func() string { return a.code.problemsQuery }, a.setProblemsQuery)).Placeholder(tr("Filter (e.g. text, source, file)")).Element).
+				field := recordedField(searchField(bindFunc(func() string { return a.code.problemsQuery }, a.setProblemsQuery)).Placeholder(tr("Filter (e.g. text, source, file)")).Element).
 					Label(tr("Filter problems"))
 				field.Style(s.Grow(1), s.MinWidth(0))
 				levels := []string{"All", "Errors", "Warnings", "Information", "Hints"}

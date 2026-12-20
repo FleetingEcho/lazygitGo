@@ -117,7 +117,7 @@ func (a *app) listedRemotes() []repository.Remote {
 func (a *app) remoteManagerList() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(8), s.Padding(0, 12, 0, 0)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
-			field := ui.SearchField(bind(&a.remoteManager.query)).Placeholder(tr("Search remotes"))
+			field := searchField(bind(&a.remoteManager.query)).Placeholder(tr("Search remotes"))
 			recordedField(field.Element).Label(tr("Search remotes")).Style(s.Grow(1), s.MinWidth(0))
 			paneCollapseButton(&a.remoteListCollapsed, "Collapse remote list")
 		})
@@ -210,13 +210,13 @@ func (a *app) remoteManagerForm(remote repository.Remote, name, url string) {
 			}
 		})
 		caption("Remote name")
-		nameField := ui.TextInput(bind(&a.remoteManager.name))
+		nameField := textInput(bind(&a.remoteManager.name))
 		nameField.Disabled(!editable)
 		nameField.OnSubmit(safeEvent0(submit))
 		recordedField(nameField.Element).Label(tr("Remote name"))
 		caption("Remote URL")
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-			urlField := ui.TextInput(bind(&a.remoteManager.url))
+			urlField := textInput(bind(&a.remoteManager.url))
 			urlField.Disabled(!editable)
 			urlField.OnSubmit(safeEvent0(submit))
 			recordedField(urlField.Element).Label(tr("Remote URL")).Style(s.Grow(1), s.MinWidth(0))

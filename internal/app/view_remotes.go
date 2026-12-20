@@ -508,10 +508,10 @@ func (a *app) remoteFormModal() {
 				}
 			})
 			ui.Column().Style(s.Gap(10)).Children(func() {
-				name := ui.TextInput(bind(&a.remoteName)).Placeholder(tr("origin"))
+				name := textInput(bind(&a.remoteName)).Placeholder(tr("origin"))
 				name.OnSubmit(safeEvent0(submit))
 				recordedField(name.Element).Label(tr("Remote name")).AutoFocus()
-				address := ui.TextInput(bind(&a.remoteURL)).Placeholder(tr("git@example.com:team/project.git"))
+				address := textInput(bind(&a.remoteURL)).Placeholder(tr("git@example.com:team/project.git"))
 				address.OnSubmit(safeEvent0(submit))
 				recordedField(address.Element).Label(tr("Remote URL"))
 			})

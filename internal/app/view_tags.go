@@ -205,7 +205,7 @@ func (a *app) tagFormModal() {
 			}
 		})
 		field := func(value *string, label, placeholder string) ui.Element {
-			input := ui.TextInput(bind(value)).Placeholder(tr(placeholder))
+			input := textInput(bind(value)).Placeholder(tr(placeholder))
 			input.OnSubmit(safeEvent0(submit))
 			return recordedField(input.Element).Label(tr(label))
 		}
@@ -417,7 +417,7 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 	remoteForm := func(shown *bool, cancel, confirm string, run func()) {
 		ui.Show(live(func() bool { return *shown }), func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
-				input := ui.TextInput(bind(&a.tagRemote))
+				input := textInput(bind(&a.tagRemote))
 				input.AutoFocus()
 				input.OnSubmit(handler(func() {
 					if !a.actionBusy && strings.TrimSpace(a.tagRemote) != "" {

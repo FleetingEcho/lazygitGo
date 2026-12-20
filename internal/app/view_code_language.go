@@ -123,7 +123,7 @@ func (a *app) codeLanguagePickerView() {
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(safeEvent0(dismiss))
 			panel.Children(func() {
-				input := ui.SearchField(bind(&picker.query))
+				input := searchField(bind(&picker.query))
 				input.Placeholder(tr("Select Language Mode"))
 				input.OnTextKey(safeEventBool(func(key ui.TextKey) bool {
 					rows := choices()

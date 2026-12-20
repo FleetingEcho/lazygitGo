@@ -292,7 +292,7 @@ func filterChoice(value *string, label string, choices [][2]string) {
 
 func (a *app) branchListFilterBody(draft *branchListFilter) {
 	search := func(value *string, placeholder string) *ui.TextInputElement {
-		field := ui.SearchField(bind(value)).Placeholder(tr(placeholder))
+		field := searchField(bind(value)).Placeholder(tr(placeholder))
 		recordedField(field.Element).Label(tr(placeholder))
 		return field
 	}
@@ -317,7 +317,7 @@ func (a *app) branchListFilterBody(draft *branchListFilter) {
 		filterField(personIcon, "Author or co-author of the last commit", func() {
 			combo := ui.ComboboxBase(bind(&draft.Author))
 			combo.Input.Placeholder(tr("Any author"))
-			recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(s.Grow(1), s.Padding(7, 10),
+			recordedInput(sunken(combo.Input.Element)).Label(tr("Filter by author")).Style(s.Grow(1), s.Padding(7, 10),
 				s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 			window := ui.Current()

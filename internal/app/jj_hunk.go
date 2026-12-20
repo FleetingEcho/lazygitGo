@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -51,7 +50,7 @@ func (a *app) offerJJPiece(kind repository.JJActionKind, file repository.File, p
 				request.disabled = strings.TrimSpace(value) == ""
 			})
 			mutedNote(tr("Description"))
-			ui.TextArea(text).Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(160)).AutoFocus()
+			textArea(text).Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(160)).AutoFocus()
 		}
 	}
 	a.askConfirm(confirmRequest{

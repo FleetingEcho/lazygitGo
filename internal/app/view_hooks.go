@@ -810,7 +810,7 @@ func (a *app) hookFormFields() {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		field := func(row, hint, placeholder string, value *string) {
 			settingRowInfo(row, tr(hint), func() {
-				input := ui.TextInput(bind(value)).Placeholder(placeholder)
+				input := textInput(bind(value)).Placeholder(placeholder)
 				recordedField(input.Element).Label(tr(row)).Style(s.Grow(1))
 			})
 		}
@@ -890,7 +890,7 @@ func (a *app) hookRuleCard(i int) {
 		})
 		field := func(row, hint, placeholder string, value *string) {
 			settingRowInfo(row, tr(hint), func() {
-				recordedField(ui.TextInput(bind(value)).Placeholder(placeholder).Element).Label(tr(row)).Style(s.Grow(1))
+				recordedField(textInput(bind(value)).Placeholder(placeholder).Element).Label(tr(row)).Style(s.Grow(1))
 			})
 		}
 		field("Rule name", "Shown when the rule reports a problem", tr("My rule"), &d.name)

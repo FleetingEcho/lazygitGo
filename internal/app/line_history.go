@@ -624,7 +624,7 @@ func (a *app) lineHistoryModal() {
 				})
 			}
 			field := func(value *string, label string, width float32, enter func(), change func()) {
-				input := ui.TextInput(bind(value)).Placeholder(label)
+				input := textInput(bind(value)).Placeholder(label)
 				if change != nil {
 					input.OnChange(handler(change))
 				}
@@ -753,7 +753,7 @@ func (a *app) lineHistoryList() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(8),
 		s.Padding(0, 8, 0, 0)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
-			input := ui.TextInput(bind(&state.query)).Placeholder(tr("Search these commits"))
+			input := textInput(bind(&state.query)).Placeholder(tr("Search these commits"))
 			input.OnChange(handler(func() {
 				a.selectVisibleLineChange()
 				a.searchRestOfLineHistory()

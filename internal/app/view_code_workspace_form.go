@@ -12,7 +12,7 @@ func (a *app) codeWorkspaceFolderModal() {
 				"Close", a.cancelCodeWorkspaceFolderForm)
 			ui.Column().Style(s.Gap(4)).Children(func() {
 				ui.Text(tr("Workspace folder")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-				input := ui.TextInput(bind(&a.code.searchFolderDraft))
+				input := textInput(bind(&a.code.searchFolderDraft))
 				input.Placeholder(tr("Repository root"))
 				input.OnSubmit(handler(a.submitCodeWorkspaceFolderForm))
 				recordedField(input.Element).Label(tr("Workspace folder")).AutoFocus()

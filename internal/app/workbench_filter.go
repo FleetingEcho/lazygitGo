@@ -270,7 +270,7 @@ func (a *app) workbenchRepoCombo(w *workbenchState, d *wbFilterDraft) {
 	combo := ui.ComboboxBase(bind(&d.repoText))
 	combo.Input.Placeholder(tr("Every repository: type a name, nickname or path"))
 	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-	recordedInput(combo.Input.Element).Label(tr("Repository")).Style(s.Width(s.Fill), s.MinWidth(0),
+	recordedInput(sunken(combo.Input.Element)).Label(tr("Repository")).Style(s.Width(s.Fill), s.MinWidth(0),
 		s.Padding(7, 10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
 	window := ui.Current()
 	combo.Popup(func(panel ui.Element) {

@@ -186,7 +186,7 @@ func (a *app) themeEditorSavedPicker() {
 
 func (a *app) themeEditorNameForm(rename bool) {
 	state := &a.settingsUI
-	input := ui.TextInput(bind(&state.themeEditorName)).Placeholder(tr("Theme name")).
+	input := textInput(bind(&state.themeEditorName)).Placeholder(tr("Theme name")).
 		OnChange(handler(func() { state.themeEditorNameErr = "" })).OnSubmit(handler(a.saveThemeEditorName))
 	field := recordedField(input.Element).Label(tr("Theme name")).Style(s.Grow(1), s.MinWidth(0))
 	focusOnRequest(field, &state.themeEditorNameFocus)

@@ -357,7 +357,7 @@ func (a *app) settingsSearchInput() {
 			Tooltip(tr("List the settings that differ from the defaults")).
 			OnClick(handler(func() { a.settingsUI.modifiedOpen = true }))
 		chip.Style(s.NoShrink(true), s.Height(settingsControlHeight), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
-		field := ui.SearchField(bind(&a.settingsUI.searchQuery)).Placeholder(tr("Find an option by name or description"))
+		field := searchField(bind(&a.settingsUI.searchQuery)).Placeholder(tr("Find an option by name or description"))
 		a.settingsUI.searchInput = recordedField(field.Element).Label(tr("Search settings")).Style(s.Grow(1), s.MinWidth(0), s.Height(settingsControlHeight))
 	})
 }

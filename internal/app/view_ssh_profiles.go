@@ -85,7 +85,7 @@ func (a *app) sshProfileForm() {
 		})
 		field := func(row, hint, label, placeholder string, value *string) (input *ui.TextInputElement) {
 			settingRow(row, hint, func() {
-				input = ui.TextInput(bind(value)).Placeholder(placeholder)
+				input = textInput(bind(value)).Placeholder(placeholder)
 				input.OnSubmit(handler(a.submitSSHProfileForm))
 				recordedField(input.Element).Label(tr(label)).Style(s.Grow(1))
 			})
@@ -95,7 +95,7 @@ func (a *app) sshProfileForm() {
 		field("Host", "DNS name or IP address, without a port", "SSH host", "server.example.com", &draft.Host)
 		field("Username", "Remote login name", "SSH username", "git", &draft.Username)
 		settingRow("Port", "SSH defaults to 22", func() {
-			input := ui.TextInput(bind(&draft.Port)).Placeholder("22")
+			input := textInput(bind(&draft.Port)).Placeholder("22")
 			input.OnSubmit(handler(a.submitSSHProfileForm))
 			recordedField(input.Element).Label(tr("SSH port")).Style(s.Width(110))
 		})
@@ -281,7 +281,7 @@ func (a *app) sshWorkspaceFolderStep() {
 	ui.Column().Style(s.Gap(5)).Children(func() {
 		ui.Text(tr("Remote folder")).Style(s.FontWeight(s.Bold))
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			input := ui.TextInput(bind(&a.ssh.workspaceRoot)).Placeholder("/home/user/project").
+			input := textInput(bind(&a.ssh.workspaceRoot)).Placeholder("/home/user/project").
 				OnChange(handler(a.editSSHFolderPath)).OnSubmit(handler(browse))
 			recordedField(input.Element).Label(tr("SSH workspace remote folder")).Style(s.Grow(1))
 			flatIconButton("Browse remote folder", "Browse remote folder", folderOpenIcon, 16, 6,
@@ -485,7 +485,7 @@ func (a *app) sshBrowserCreateForm() {
 			})).Style(s.FontWeight(s.Bold))
 			root := live(func() string { return a.ssh.browser.CreateRoot })
 			ui.Text(root).Tooltip(root).Style(s.SingleLine(true))
-			input := ui.TextInput(bind(&a.ssh.browser.CreateName)).OnSubmit(handler(a.submitSSHBrowserCreate))
+			input := textInput(bind(&a.ssh.browser.CreateName)).OnSubmit(handler(a.submitSSHBrowserCreate))
 			recordedField(input.Element).Label(tr("Name")).AutoFocus()
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel creating remote entry")).

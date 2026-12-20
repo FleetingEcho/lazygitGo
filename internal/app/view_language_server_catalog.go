@@ -16,7 +16,7 @@ func (a *app) languageServerCatalog() {
 	})
 	ui.Text(tr("Search, download, update, and configure language servers managed by lazygitGo.")).
 		Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
-	search := ui.SearchField(bind(&a.lsp.catalogQuery))
+	search := searchField(bind(&a.lsp.catalogQuery))
 	search.Placeholder(tr("Search by language, server, or command"))
 	recordedField(search.Element).Label(tr("Search language servers")).Style(s.MaxWidth(560))
 	type form struct {
@@ -96,12 +96,12 @@ func (a *app) customLanguageServerEditor() {
 		title = "Edit custom language server"
 	}
 	field := func(value *string, label, placeholder string) ui.Element {
-		input := ui.TextInput(bind(value))
+		input := textInput(bind(value))
 		input.Placeholder(placeholder)
 		return recordedField(input.Element).Label(tr(label))
 	}
 	area := func(value *string, label, placeholder string) {
-		input := ui.TextArea(bind(value))
+		input := textArea(bind(value))
 		input.Placeholder(placeholder)
 		input.Lines(2, 4).Style(s.MinHeight(0))
 		input.Label(tr(label))
@@ -302,7 +302,7 @@ func (a *app) languageServerCatalogConfiguration(profile languageServerProfile) 
 	})
 	recordedInput(ui.Checkbox(checked, checkLabel)).Label(checkName)
 	field := func(value *string, label, hint, tooltip string) {
-		input := ui.TextInput(bind(value))
+		input := textInput(bind(value))
 		input.Placeholder(hint)
 		input.OnChange(handler(store))
 		recordedField(input.Element).Label(trf(label, profile.Name)).Tooltip(tooltip)
@@ -317,7 +317,7 @@ func (a *app) languageServerCatalogConfiguration(profile languageServerProfile) 
 	} else {
 		ui.Text(tr("No executable found")).Style(smallText(1), s.TextColor(s.Palette.Warning))
 	}
-	area := ui.TextArea(bind(arguments))
+	area := textArea(bind(arguments))
 	area.Placeholder(argumentsHint)
 	area.Lines(2, 5)
 	area.OnChange(handler(store))

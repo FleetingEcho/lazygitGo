@@ -390,7 +390,7 @@ func (a *app) cloneForm() {
 			ui.Text(tr("Use HTTPS, SSH, or scp-like syntax. URLs containing credentials or tokens are rejected; Git uses your credential helper or SSH agent.")).
 				Style(muted)
 			ui.Field(tr("Remote repository URL")+" *", func() {
-				input := ui.TextInput(bind(&a.cloneURL)).
+				input := textInput(bind(&a.cloneURL)).
 					Placeholder(tr("https://example.com/owner/repository.git or git@example.com:owner/repository.git"))
 				input.OnChange(handler(func() {
 					a.updateCloneDestination()
@@ -400,14 +400,14 @@ func (a *app) cloneForm() {
 				recordedField(input.Element).Label(tr("Remote repository URL")).AutoFocus().Style(s.Width(s.Fill))
 			}).Error(live(func() string { return a.cloneURLError }))
 			ui.Field(tr("Branch (optional)"), func() {
-				input := ui.TextInput(bind(&a.cloneBranch)).Placeholder(tr("Default branch"))
+				input := textInput(bind(&a.cloneBranch)).Placeholder(tr("Default branch"))
 				input.OnChange(handler(a.cloneFieldChanged))
 				input.OnSubmit(safeEvent0(submit))
 				recordedField(input.Element).Label(tr("Branch (optional)")).Style(s.Width(s.Fill))
 			}).Error(live(func() string { return a.cloneBranchError }))
 			a.cloneSpeedOptions()
 			ui.Field(tr("Destination folder")+" *", func() {
-				input := ui.TextInput(bind(&a.cloneDestination)).Placeholder(tr("Parent folder / repository name"))
+				input := textInput(bind(&a.cloneDestination)).Placeholder(tr("Parent folder / repository name"))
 				input.OnChange(handler(func() {
 					a.cloneDestinationManual = true
 					a.cloneFieldChanged()
@@ -494,7 +494,7 @@ func (a *app) cloneSpeedOptions() {
 		})
 		ui.Show(live(func() bool { return a.cloneMode() == repository.CloneShallow }), func() {
 			ui.Field(tr("Commits to fetch"), func() {
-				input := ui.TextInput(bind(&a.cloneDepth)).Placeholder("1")
+				input := textInput(bind(&a.cloneDepth)).Placeholder("1")
 				input.OnChange(handler(a.cloneFieldChanged))
 				input.OnSubmit(safeEvent0(submit))
 				recordedField(input.Element).Label(tr("Commits to fetch")).Style(s.Width(130))
@@ -511,7 +511,7 @@ func (a *app) cloneSpeedOptions() {
 		recordedInput(jj).Tooltip(tr("Runs jj git init --colocate in the new repository"))
 	}
 	ui.Field(tr("Sparse checkout folders (optional)"), func() {
-		input := ui.TextInput(bind(&a.cloneSparse)).Placeholder(tr("app, docs/api — empty checks out everything"))
+		input := textInput(bind(&a.cloneSparse)).Placeholder(tr("app, docs/api — empty checks out everything"))
 		input.OnChange(handler(a.cloneFieldChanged))
 		input.OnSubmit(safeEvent0(submit))
 		recordedField(input.Element).Label(tr("Sparse checkout folders (optional)")).Style(s.Width(s.Fill))

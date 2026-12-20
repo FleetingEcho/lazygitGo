@@ -262,7 +262,7 @@ func (a *app) keybindingsFilterField() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		byKey := live(func() bool { return a.keyEdit.searchByKey })
 		ui.Show(byKey, a.keySearchRecorder, func() {
-			input := ui.SearchField(bind(&a.keybindingFilter)).Placeholder(tr("Type to filter shortcuts"))
+			input := searchField(bind(&a.keybindingFilter)).Placeholder(tr("Type to filter shortcuts"))
 			recordedField(input.Element).Label(tr("Filter shortcuts")).Style(s.Grow(1), s.MinWidth(0))
 		})
 		flatToggleIconButton("Find a shortcut by pressing it", "Find a shortcut by pressing it", keyboardIcon, 16, 6,

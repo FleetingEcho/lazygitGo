@@ -110,7 +110,7 @@ func listSearchFieldTip(handle *ui.Element, query *string,
 				onChange()
 			}
 		})
-		input := ui.SearchField(value).Placeholder(tr(placeholder))
+		input := searchField(value).Placeholder(tr(placeholder))
 		recordedField(input.Element).Ref(handle).Label(tr(label)).Style(s.Grow(1))
 		badge := pillBadge(live(func() string {
 			matches, total := counts()

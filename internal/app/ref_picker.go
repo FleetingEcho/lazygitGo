@@ -37,7 +37,7 @@ func (a *app) refPicker(label string, value *string) ui.Element {
 		}
 	}))
 	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-	field := recordedInput(combo.Input.Element).Label(tr(label)).Style(s.Width(s.Fill), s.MinWidth(0),
+	field := recordedInput(sunken(combo.Input.Element)).Label(tr(label)).Style(s.Width(s.Fill), s.MinWidth(0),
 		s.Padding(7, 10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
 	window := ui.Current()
 	combo.Popup(func(panel ui.Element) {

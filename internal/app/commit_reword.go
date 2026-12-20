@@ -91,7 +91,7 @@ func (a *app) commitRewordModal() {
 			return trf("%s · written by %s", a.commitRewordCommit.ShortHash, a.commitRewordCommit.AuthorName)
 		}, "Close the reword form", a.closeCommitRewordForm)
 		locked := func() bool { return a.commitRewordLoading || a.actionBusy }
-		summary := ui.TextInput(bind(&a.commitRewordSummary)).Placeholder(tr("Describe the change"))
+		summary := textInput(bind(&a.commitRewordSummary)).Placeholder(tr("Describe the change"))
 		summary.OnSubmit(handler(a.beginCommitReword))
 		recordedField(summary.Element).Label(tr("Summary")).Disabled(liveBool(locked))
 		// Once the message is read, the keyboard goes to it, after the
@@ -102,7 +102,7 @@ func (a *app) commitRewordModal() {
 				window.After(0, safeEvent0(func() { summary.Focus() }))
 			}
 		})
-		body := ui.TextArea(bind(&a.commitRewordBody)).Placeholder(tr("Optional details"))
+		body := textArea(bind(&a.commitRewordBody)).Placeholder(tr("Optional details"))
 		body.Label(tr("Description")).Style(s.Height(150)).Disabled(liveBool(locked))
 		ui.Show(live(func() bool { return a.commitRewordLoading }), func() {
 			ui.Text(tr("Loading the full commit message…")).Style(s.TextColor(s.Palette.TextMuted))

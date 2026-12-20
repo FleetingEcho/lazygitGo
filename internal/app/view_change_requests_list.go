@@ -401,7 +401,7 @@ func (a *app) changeRequestListPane() {
 					a.chooseChangeRequestFilter()
 				}
 			})
-			input := ui.SearchField(query).
+			input := searchField(query).
 				Placeholder(tr("Search title or description, or @user for an author, then press Enter")).
 				OnSubmit(handler(a.searchChangeRequests))
 			recordedField(input.Element).Label(tr("Search pull requests")).Style(s.Grow(1))
@@ -1002,7 +1002,7 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 	}
 	if !a.requestReadOnly() {
 		ui.Column().Style(boxed, s.Gap(7), s.Padding(10)).Children(func() {
-			ui.TextArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(72))
+			textArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(72))
 			ui.Row().Style(s.Justify(s.End)).Children(func() {
 				navPrimaryButton(tr("Post")).Label(tr("Post comment")).
 					Disabled(liveBool(func() bool {

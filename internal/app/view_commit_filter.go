@@ -870,7 +870,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			ui.Text(tr("Message or hash")).Style(heading)
-			input := ui.SearchField(bind(&draft.Query)).Placeholder(tr("Search messages or commit hashes"))
+			input := searchField(bind(&draft.Query)).Placeholder(tr("Search messages or commit hashes"))
 			input.OnSubmit(handler(a.applyCommitFilter))
 			recordedField(input.Element).Label(tr("Search messages or commit hashes")).AutoFocus()
 		})
@@ -878,7 +878,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 			titled(personIcon, "Author or co-author")
 			combo := ui.ComboboxBase(bind(&draft.Author))
 			combo.Input.Placeholder(tr("Any author"))
-			recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(field)
+			recordedInput(sunken(combo.Input.Element)).Label(tr("Filter by author")).Style(field)
 			combo.Popup(func(panel ui.Element) {
 				panel.Style(popup)
 				filterPopupList(ui.Untrack(window.Theme), func() {
@@ -921,7 +921,7 @@ func (a *app) commitFilterBody(draft *repository.CommitFilter) {
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 			titled(fileIcon, "Path")
-			input := ui.SearchField(bind(&draft.Path)).Placeholder(tr("File or folder, for example src/app or *.go"))
+			input := searchField(bind(&draft.Path)).Placeholder(tr("File or folder, for example src/app or *.go"))
 			input.OnSubmit(handler(a.applyCommitFilter))
 			recordedField(input.Element).Label(tr("Filter by path"))
 		})

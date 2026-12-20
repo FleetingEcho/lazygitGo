@@ -102,7 +102,7 @@ func (a *app) hostingToolPathsModal() {
 		// The checks follow what is typed.
 		ui.Watch(uiRevision().Get, func(_, _ int) { a.refreshHostingToolPathChecks() })
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			input := ui.TextInput(bind(&state.value)).Placeholder(tr(`"/opt/Git Tools/gh", /usr/local/bin/glab`))
+			input := textInput(bind(&state.value)).Placeholder(tr(`"/opt/Git Tools/gh", /usr/local/bin/glab`))
 			recordedField(input.Element).Label(tr("gh and glab paths")).AutoFocus()
 			ui.DynamicOn(live(func() string {
 				var key strings.Builder

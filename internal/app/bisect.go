@@ -406,7 +406,7 @@ func (a *app) bisectSideForm(title string, kind, name, tip *string, submit func(
 				choose: func(branch, _ string) { *name = branch },
 				typed:  typed,
 			})
-			input := ui.TextInput(bind(tip)).Placeholder(tr("Commit on it (optional)"))
+			input := textInput(bind(tip)).Placeholder(tr("Commit on it (optional)"))
 			input.OnSubmit(handler(submit))
 			recordedField(input.Element).Label(tr(title)+" — "+tr("Commit on it (optional)")).Style(s.Grow(1), s.MinWidth(0), s.Height(32))
 		})

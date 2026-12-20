@@ -359,7 +359,7 @@ func (a *app) workbenchToolbar(w *workbenchState, trailing func()) {
 	ui.Column().Style(s.Padding(wbToolbarTop, 20), s.Gap(10), s.NoShrink(true)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(9), s.Padding(0, 10), cornerRadius(7), s.Height(iconButtonHeight),
-				s.Background(s.Palette.Text.Alpha(.035)), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.7)), s.Hover(s.BorderColor(s.Palette.Accent))).Children(func() {
+				s.Background(s.Palette.Text.Alpha(.035)), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.7)), s.Hover(s.BorderColor(s.Palette.Accent)), classicBevel(false)).Children(func() {
 				ui.Icon(searchIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
 				input := ui.TextInputBase(bind(&w.mem.query)).Placeholder(tr("Search repository, branch, folder or ticket number")).OnChange(handler(w.search)).OnSubmit(handler(func() {
 					for i, item := range w.nodes() {

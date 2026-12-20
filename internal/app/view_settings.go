@@ -1133,12 +1133,12 @@ func (a *app) customEditorForm() {
 		ui.Column().Style(s.Gap(12), s.Padding(15), settingsCard(0.55, 5)).Children(func() {
 			ui.Text(tr("New external editor")).Style(s.FontWeight(s.Bold))
 			settingRow("Editor name", "Shown in the external-editor menu", func() {
-				name := ui.TextInput(bind(&a.settingsUI.customEditorFormName))
+				name := textInput(bind(&a.settingsUI.customEditorFormName))
 				name.Placeholder(tr("Editor name")).Label(tr("Custom editor name")).Style(s.Grow(1)).AutoFocus()
 				recordedField(name.Element)
 			})
 			settingRow("Command line", "Command and arguments", func() {
-				input := ui.TextInput(bind(&a.settingsUI.customEditorFormCommand))
+				input := textInput(bind(&a.settingsUI.customEditorFormCommand))
 				input.Placeholder("my-editor --wait {{filename}}").OnSubmit(handler(a.submitCustomEditorForm)).
 					Label(tr("Custom editor command line")).Style(s.Grow(1))
 				recordedField(input.Element)
@@ -1168,7 +1168,7 @@ func (a *app) editorSettings() {
 		settingsGroup(fileCodeIcon, "Editor", "Built-in Code or an external program")
 		ui.Show(live(func() bool { return !builtIn() }), func() {
 			settingRow("Editor command", "Fills in {{filename}} and {{line}}", func() {
-				input := ui.TextInput(bindFunc(func() string { return a.settings.EditorCommand }, func(v string) {
+				input := textInput(bindFunc(func() string { return a.settings.EditorCommand }, func(v string) {
 					a.settings.EditorCommand = v
 					a.settingsChanged()
 				}))
@@ -1388,7 +1388,7 @@ func (a *app) searchExclusionSettings() {
 		a.searchExclusionsChanged()
 	}
 	settingRow("Excluded folder", "A folder name matches at any depth; a path such as docs/archive matches one folder", func() {
-		input := ui.TextInput(bind(&a.settingsUI.searchExcludedDirectoryDraft))
+		input := textInput(bind(&a.settingsUI.searchExcludedDirectoryDraft))
 		input.Placeholder("node_modules").OnSubmit(handler(add)).Label(tr("New excluded folder")).Style(s.Grow(1))
 		recordedField(input.Element)
 		iconTextButtonState("Add", "Add this folder to the search exclusions", plusIcon, false,
@@ -1598,7 +1598,7 @@ func (a *app) workspaceSettings() {
 func (a *app) gitLFSSettings() {
 	settingsGroup(commitIcon, "Git LFS", "Where git finds git-lfs when it is not on the app's PATH")
 	settingRow("git-lfs path", "Executable or its folder; empty uses PATH", func() {
-		input := ui.TextInput(bindFunc(func() string { return a.settings.GitLFSPath }, func(v string) {
+		input := textInput(bindFunc(func() string { return a.settings.GitLFSPath }, func(v string) {
 			a.settings.GitLFSPath = strings.TrimSpace(v)
 			a.settingsChanged()
 			// A half-typed path is not usable yet; reload when it is, or when

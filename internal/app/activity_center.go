@@ -311,7 +311,7 @@ func (s *shell) activityCenterModal() {
 				iconButton("Close Activity Center", "Escape", closeIcon, nil, func() { s.closeActivityCenter(true) })
 			})
 			s.activityViewChips(contributorsView)
-			input := ui.TextInput(bindFunc(func() string { return s.activity.query }, func(query string) {
+			input := textInput(bindFunc(func() string { return s.activity.query }, func(query string) {
 				s.activity.query = query
 				s.activity.contributors.limit = 0
 				s.activity.contributors.selected = 0

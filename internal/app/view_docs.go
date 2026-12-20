@@ -266,7 +266,7 @@ func (a *app) docsBody(shown docsShownAs) {
 func (a *app) docsNav(chapters []docsChapter) {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Gap(8), s.Padding(0, 10, 0, 0)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			input := ui.SearchField(bind(&a.docsQuery)).Placeholder(i18n.Tr("Search documentation", a.docsLanguageCode()))
+			input := searchField(bind(&a.docsQuery)).Placeholder(i18n.Tr("Search documentation", a.docsLanguageCode()))
 			recordedField(input.Element).Label(tr("Search documentation")).Style(s.Grow(1), s.MinWidth(0))
 			paneCollapseButton(&a.docsNavCollapsed, "Collapse chapter list")
 		})

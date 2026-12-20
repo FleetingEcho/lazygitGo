@@ -93,7 +93,7 @@ func (record notificationRecord) copyText() string {
 }
 
 func (a *app) notificationLog() {
-	input := ui.SearchField(bind(&a.notificationQuery))
+	input := searchField(bind(&a.notificationQuery))
 	input.Placeholder(tr("Search notifications"))
 	recordedField(input.Element).Label(tr("Search notifications")).Style(s.Width(s.Fill))
 	visible := ui.NewMemoFunc(live(a.visibleNotifications), slices.Equal[[]notificationRecord])

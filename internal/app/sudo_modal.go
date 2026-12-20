@@ -218,7 +218,7 @@ func (a *app) sudoModal() {
 						items: state.files, warn: true}
 				})
 			})
-			input := ui.TextInput(bind(&state.password)).Password(true).Placeholder(tr("Your password")).
+			input := textInput(bind(&state.password)).Password(true).Placeholder(tr("Your password")).
 				OnSubmit(handler(a.submitSudoPassword))
 			recordedField(input.Element).Label(tr("sudo password")).AutoFocus()
 			ui.Show(live(func() bool { return state.err != "" }), func() {

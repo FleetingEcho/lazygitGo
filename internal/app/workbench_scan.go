@@ -202,7 +202,7 @@ func (a *app) workbenchScanDialog(w *workbenchState) {
 		a.dialogHeader(searchIcon, tr("Scan folder"), func() string { return tr("Find Git repositories in this folder and its subfolders.") }, "Close scan", w.closeScan)
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			submit := func() { a.startWorkbenchScan(w, scan, false) }
-			input := ui.TextInput(bind(&scan.root)).Placeholder(tr("Enter a folder path")).OnSubmit(handler(submit)).OnChange(handler(func() { scan.done = false; scan.choices = nil; scan.problem = "" }))
+			input := textInput(bind(&scan.root)).Placeholder(tr("Enter a folder path")).OnSubmit(handler(submit)).OnChange(handler(func() { scan.done = false; scan.choices = nil; scan.problem = "" }))
 			recordedField(input.Element).Label(tr("Folder path")).Disabled(live(func() bool { return scan.busy })).Style(s.Grow(1), s.MinWidth(0)).AutoFocus()
 			iconTextButtonState("Browse", "Choose a folder to scan", folderIcon, false, func() bool { return scan.busy || scan.choosing }, func() { a.startWorkbenchScan(w, scan, true) })
 			iconTextButtonState("Scan", "Scan this folder and its subfolders", searchIcon, false, func() bool { return scan.busy || strings.TrimSpace(scan.root) == "" }, submit)

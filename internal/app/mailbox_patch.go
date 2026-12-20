@@ -79,7 +79,7 @@ func (a *app) exportPatchFormModal() {
 			return trf("%d commit%s, oldest first", len(a.exportPatchCommits), pluralS(len(a.exportPatchCommits)))
 		}, "Close patch export", closeForm)
 		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
-			folder := ui.TextInput(bind(&a.exportPatchDir)).Placeholder(tr("Local output folder"))
+			folder := textInput(bind(&a.exportPatchDir)).Placeholder(tr("Local output folder"))
 			recordedField(folder.Element).Label(tr("Target folder")).Style(s.Grow(1))
 			navButton(tr("Browse")).OnClick(handler(a.chooseExportPatchFolder))
 		})

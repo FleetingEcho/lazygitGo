@@ -119,7 +119,7 @@ func (a *app) terminalRenameDialog() {
 			})
 			ui.Column().Style(s.Gap(4)).Children(func() {
 				ui.Text(tr("Terminal name")).Style(muted)
-				input := ui.TextInput(bind(&a.term.renameName))
+				input := textInput(bind(&a.term.renameName))
 				recordedField(input.Element).Label(tr("Terminal name"))
 				input.Placeholder(placeholder).AutoFocus()
 				input.OnSubmit(handler(a.beginTerminalRename))

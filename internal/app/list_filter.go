@@ -294,7 +294,7 @@ func (a *app) listFilterBody(state *listFilterState, spec listFilterSpec) {
 			value := bindFunc(func() string { return state.draft.Texts[field.key] }, func(v string) {
 				state.draft.Texts[field.key] = v
 			})
-			input := ui.TextInput(value).Placeholder(tr(field.placeholder)).OnSubmit(handler(func() {
+			input := textInput(value).Placeholder(tr(field.placeholder)).OnSubmit(handler(func() {
 				a.applyListFilter(state, spec)
 			}))
 			recordedField(input.Element).Label(tr(field.label)).Style(s.Width(s.Fill))

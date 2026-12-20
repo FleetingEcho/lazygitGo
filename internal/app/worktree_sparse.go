@@ -84,7 +84,7 @@ func (a *app) worktreeSparseModal() {
 				}
 				return tr("One folder per line. Remove every line to get all files back. Commit or stash changes in a folder before removing it.")
 			}), func(note string) { ui.Text(note).Style(muted) })
-			ui.TextArea(bind(&state.text)).Placeholder(tr("One folder per line, for example:\nsrc/server\ndocs/api")).
+			textArea(bind(&state.text)).Placeholder(tr("One folder per line, for example:\nsrc/server\ndocs/api")).
 				Lines(6, 12).Label(tr("Sparse checkout folders")).
 				Disabled(liveBool(func() bool { return state.loading || state.err != "" }))
 			a.worktreeFormButtons(&state.open, "Save",

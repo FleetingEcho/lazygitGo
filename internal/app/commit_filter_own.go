@@ -109,7 +109,7 @@ func (a *app) commitFilterBranchField(draft *repository.CommitFilter, field, pop
 		})
 		combo := ui.ComboboxBase(text)
 		combo.Input.Placeholder(tr("All branches, or a branch, tag, commit or HEAD~3"))
-		recordedInput(combo.Input.Element).Label(tr("Filter by branch")).Style(field).Disabled(liveBool(func() bool { return rawRevisions(draft) }))
+		recordedInput(sunken(combo.Input.Element)).Label(tr("Filter by branch")).Style(field).Disabled(liveBool(func() bool { return rawRevisions(draft) }))
 		combo.Popup(func(panel ui.Element) {
 			panel.Style(popup)
 			type choices struct {
@@ -153,7 +153,7 @@ func (a *app) commitFilterBaseField(draft *repository.CommitFilter, field, popup
 			Tooltip(tr("Base (to leave out)"))
 		combo := ui.ComboboxBase(bind(&draft.Base))
 		combo.Input.Placeholder(tr("origin/main, a tag, HEAD~3"))
-		recordedInput(combo.Input.Element).Label(tr("Leave out commits already in this branch or ref")).Style(field).Disabled(liveBool(func() bool { return rawRevisions(draft) }))
+		recordedInput(sunken(combo.Input.Element)).Label(tr("Leave out commits already in this branch or ref")).Style(field).Disabled(liveBool(func() bool { return rawRevisions(draft) }))
 		combo.Popup(func(panel ui.Element) {
 			panel.Style(popup)
 			filterPopupList(ui.Untrack(ui.Current().Theme), func() {
@@ -269,7 +269,7 @@ func (a *app) commitFilterRawRevisions(draft *repository.CommitFilter) {
 			toggle.OnClick(handler(func() { a.filterRawOpen = !open() }))
 		})
 		ui.Show(live(open), func() {
-			input := ui.SearchField(bind(&draft.Raw)).Placeholder(tr("main..feature ^hotfix"))
+			input := searchField(bind(&draft.Raw)).Placeholder(tr("main..feature ^hotfix"))
 			recordedField(input.Element).Label(tr("Raw git revisions"))
 			ui.Text(tr("Anything git log accepts before the \"--\". Author, dates and paths still apply.")).
 				Style(s.TextColor(s.Palette.TextMuted), smallText(1))

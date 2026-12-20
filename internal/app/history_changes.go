@@ -284,10 +284,10 @@ func (a *app) historyChangesInput() {
 		ui.DynamicOn(live(func() bool { return strings.Contains(draft.Text, "\n") }), func(lines bool) {
 			grow := s.Of(s.Grow(1), s.MinWidth(0))
 			if lines {
-				ui.TextArea(bind(&draft.Text)).Ref(&search.focus).Label(tr(textLabel)).Style(grow, s.Height(62)).AutoFocus()
+				textArea(bind(&draft.Text)).Ref(&search.focus).Label(tr(textLabel)).Style(grow, s.Height(62)).AutoFocus()
 				return
 			}
-			input := ui.TextInput(bind(&draft.Text)).Placeholder(tr(textLabel))
+			input := textInput(bind(&draft.Text)).Placeholder(tr(textLabel))
 			input.OnSubmit(handler(a.startHistoryChanges))
 			recordedField(input.Element).Ref(&search.focus).Label(tr(textLabel)).Style(grow, s.Height(36)).AutoFocus()
 		})
@@ -398,12 +398,12 @@ func (a *app) historyChangesFilterModal() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
 							ui.Text(tr("File or folder")).Style(s.FontWeight(s.Bold))
-							input := ui.TextInput(bind(&draft.Path)).Placeholder(tr("Whole repository"))
+							input := textInput(bind(&draft.Path)).Placeholder(tr("Whole repository"))
 							recordedField(input.Element).Label(tr("File or folder")).Style(s.Width(s.Fill)).AutoFocus()
 						})
 						ui.Column().Style(s.Width(s.Fill), s.Gap(5)).Children(func() {
 							ui.Text(tr("Branch, tag or range")).Style(s.FontWeight(s.Bold))
-							input := ui.TextInput(bind(&draft.Ref)).Placeholder(tr("HEAD or v1.0..v2.0"))
+							input := textInput(bind(&draft.Ref)).Placeholder(tr("HEAD or v1.0..v2.0"))
 							recordedField(input.Element).Label(tr("Branch, tag or range")).Style(s.Width(s.Fill)).
 								Disabled(liveBool(func() bool { return draft.AllBranches }))
 						})
