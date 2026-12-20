@@ -118,8 +118,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.cancelOpen = cancel
 	a.generation++
 	generation := a.generation
-	a.openingPreview = &openingWorkspace{root: path, started: time.Now(), plain: a.openPlainNext}
-	a.openPlainNext = false
+	a.openingPreview = a.newOpeningPreview(path)
 	a.state = stateLoading
 	a.errMessage = ""
 	resumeDir := ""
@@ -131,6 +130,14 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 		defer a.recoverBackground()
 		a.openRepository(ctx, path, generation, policy, resumeDir)
 	}()
+}
+
+// newOpeningPreview is the placeholder view for a folder being opened. It uses
+// up the hint that the folder is known not to be a Git repository.
+func (a *app) newOpeningPreview(path string) *openingWorkspace {
+	preview := &openingWorkspace{root: path, started: time.Now(), plain: a.openPlainNext}
+	a.openPlainNext = false
+	return preview
 }
 
 // openRepository puts a real repository's working tree on screen as soon as

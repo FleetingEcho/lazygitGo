@@ -113,7 +113,7 @@ func (a *app) workbenchCommits(w *workbenchState) {
 						return tr("History could not be read")
 					}
 					if w.currentLog() != nil {
-						w.slowLog.reset()
+						w.slowLog.clear()
 						return tr("No commits")
 					}
 					// Only a slow read says so; a quick one shows nothing.
