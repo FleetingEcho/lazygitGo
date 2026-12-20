@@ -621,6 +621,16 @@ func (a *app) toggleMaximizePane() {
 	m := &a.paneMax
 	if m.on {
 		a.restoreMaximizedPane()
+		// What was remembered can itself be all shut, when the panes were folded by
+		// hand before the button was pressed: then the button opens them.
+		if a.sidePanesShut() {
+			a.openSidePanes()
+		}
+		return
+	}
+	if a.sidePanesShut() {
+		// Shut by hand, there is nothing left to maximize: the button opens them.
+		a.openSidePanes()
 		return
 	}
 	if a.fileHistoryOpen {
@@ -639,6 +649,36 @@ func (a *app) toggleMaximizePane() {
 	}
 	if a.workspaceTab == sectionBranches {
 		m.commits, a.branchCommitsCollapsed = a.branchCommitsCollapsed, true
+	}
+}
+
+// sidePanesShut says every pane beside the details is folded away, whoever
+// folded them: the maximize button's own press, or the user's by hand.
+func (a *app) sidePanesShut() bool {
+	if a.fileHistoryOpen {
+		return a.fileHistoryCommitsCollapsed && a.fileHistoryFilesCollapsed
+	}
+	if !a.navPaneCollapsed {
+		return false
+	}
+	if paneMaximizes(a.workspaceTab) && !*a.listPaneCollapsed(a.workspaceTab) {
+		return false
+	}
+	return a.workspaceTab != sectionBranches || a.branchCommitsCollapsed
+}
+
+// openSidePanes unfolds them all.
+func (a *app) openSidePanes() {
+	if a.fileHistoryOpen {
+		a.fileHistoryCommitsCollapsed, a.fileHistoryFilesCollapsed = false, false
+		return
+	}
+	a.navPaneCollapsed = false
+	if paneMaximizes(a.workspaceTab) {
+		*a.listPaneCollapsed(a.workspaceTab) = false
+	}
+	if a.workspaceTab == sectionBranches {
+		a.branchCommitsCollapsed = false
 	}
 }
 
@@ -664,7 +704,8 @@ func (a *app) restoreMaximizedPane() {
 
 func (a *app) maximizePaneButton() {
 	window := ui.Current()
-	on := func() bool { return a.paneMax.on }
+	// The button reads what the panes are, not only whether it shut them.
+	on := func() bool { return a.paneMax.on || a.sidePanesShut() }
 	button := compactIconButton(navButton(""))
 	button.Label(live(func() string {
 		if on() {

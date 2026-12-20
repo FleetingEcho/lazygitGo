@@ -414,7 +414,7 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 		iconButton("Delete remote tag", "Delete remote tag", deleteRemoteTagIcon, noRemote, func() { a.openDeleteRemoteTag(tag) })
 		iconButton("Push all tags", "Push all tags", pushAllTagsIcon, noRemote, a.beginPushAllTags)
 	})
-	remoteForm := func(shown *bool, cancel, confirm string, run func()) {
+	remoteForm := func(shown *bool, cancel, confirm, name string, run func()) {
 		ui.Show(live(func() bool { return *shown }), func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
 				input := textInput(bind(&a.tagRemote))
@@ -426,14 +426,16 @@ func (a *app) tagDetail(tag repository.Tag, empty func()) {
 				}))
 				recordedField(input.Element).Label(tr("Remote name")).Style(s.Grow(1))
 				navButton(tr(cancel)).Disabled(liveBool(busy)).OnClick(handler(func() { *shown = false }))
-				confirmOrDanger(tr(confirm), strings.HasPrefix(confirm, "Delete")).Disabled(liveBool(func() bool {
+				// The button says the short verb; assistive technology and the
+				// tests name it for what it does to the selected tag.
+				confirmOrDanger(tr(confirm), strings.HasPrefix(confirm, "Delete")).Label(tr(name)).Disabled(liveBool(func() bool {
 					return a.actionBusy || strings.TrimSpace(a.tagRemote) == ""
 				})).OnClick(handler(run))
 			})
 		})
 	}
-	remoteForm(&a.showTagPushForm, "Cancel push", "Push", a.beginPushTag)
-	remoteForm(&a.showTagRemoteDeleteForm, "Cancel delete", "Delete remote tag", a.confirmDeleteRemoteTag)
+	remoteForm(&a.showTagPushForm, "Cancel push", "Push", "Push selected tag", a.beginPushTag)
+	remoteForm(&a.showTagRemoteDeleteForm, "Cancel delete", "Delete remote tag", "Delete remote tag", a.confirmDeleteRemoteTag)
 	type state struct {
 		loading, ready bool
 		err, hash      string

@@ -108,11 +108,14 @@ func classicDesktop(t *ui.Theme) bool {
 	return t.Background == classicColors.Background && t.Surface == classicColors.Surface && t.Border == classicColors.Border && t.Text == classicColors.Text
 }
 
-// cornerRadius is a corner radius that the classic themes square off, so a surface
-// with its own radius still looks like the rest of the window.
+// cornerRadius is a corner radius that the classic themes, and a theme set to
+// sharp corners, square off, so a surface with its own radius still looks like
+// the rest of the window.
 func cornerRadius(radius float32) s.Attr {
 	return themed(func(t *ui.Theme) s.Attr {
-		if currentChrome().square {
+		// A theme whose corner radius is 0 has sharp corners, and so has what
+		// asks for a radius of its own: it follows the setting, not a fixed number.
+		if currentChrome().square || t.Radius <= 0 {
 			return s.Radius(0)
 		}
 		return s.Radius(radius)

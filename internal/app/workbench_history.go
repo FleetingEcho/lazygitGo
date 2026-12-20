@@ -222,7 +222,7 @@ func (a *app) workbenchCommitStat(w *workbenchState, commit repository.Commit, r
 		size := max(float32(6), ui.Untrack(func() float32 { return ui.Current().Theme().FontSize })/2)
 		switch {
 		case !found.ready:
-			pendingDiffStatBlocksAfter(commit.ShortHash, size, pendingStatsDelay)
+			pendingDiffStatBlocks(commit.ShortHash, size)
 		case found.skipped:
 			skippedDiffStatBlocks(commit.ShortHash, size)
 		default:
