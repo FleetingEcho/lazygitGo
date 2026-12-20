@@ -387,31 +387,21 @@ func (s *shell) showHome() {
 	s.activate(s.indexOf(t))
 }
 
-// showOverview shows the Overview page: the tab that already holds it, or a
-// new one. id names the Overview to show ("" keeps the last one) and intent
-// what to do on arrival. It reads no repository itself, so the repository cap
-// does not apply.
+// Keep existing Overview requests on the single Workbench tab.
 func (s *shell) showOverview(id string, intent overviewIntent) {
-	// Each Overview gets its own tab, so two can be open side by side. One
-	// that is already open is brought forward, not read again.
-	for i, t := range s.tabs {
-		if !t.isOverview() || intent == overviewCreate {
-			continue
-		}
-		shown := t.app.overview.cur()
-		if id == "" || (shown != nil && shown.ID == id) {
-			s.activate(i)
-			if intent == overviewEdit {
-				t.app.applyOverviewRequest(id, intent)
-			}
-			return
-		}
+	s.showWorkbench()
+	a := s.activeApp()
+	o := a.workbench.groups
+	if id != "" && (o.all || id != o.config.Active) {
+		a.selectWorkbenchGroup(id)
 	}
-	t := s.newTab("")
-	t.app.overview = newOverviewState()
-	s.tabs = append(s.tabs, t)
-	s.activate(s.indexOf(t))
-	t.app.applyOverviewRequest(id, intent)
+	a.showTimeline(nil)
+	if intent == overviewCreate {
+		a.newOverview()
+	} else if intent == overviewEdit {
+		a.openOverviewSetup()
+	}
+	s.invalidate()
 }
 
 // openSecondInstance handles a command forwarded to the running app. A plain

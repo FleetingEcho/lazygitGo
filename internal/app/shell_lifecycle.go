@@ -37,14 +37,21 @@ func (s *shell) shutdown() {
 	s.tabs = nil
 }
 
+func (t *tab) groupColors() *overviewState {
+	if t.isWorkbench() {
+		return t.app.workbench.groups
+	}
+	return t.app.overview
+}
+
 // tabColorHex is the background the tab keeps: the repository's remembered one,
 // or the Overview's own.
 func (t *tab) tabColorHex() (string, bool) {
 	if t == nil || t.app == nil {
 		return "", false
 	}
-	if t.isOverview() {
-		if def := t.app.overview.cur(); def != nil && def.TabColor != "" {
+	if o := t.groupColors(); o != nil {
+		if def := o.cur(); def != nil && def.TabColor != "" {
 			return def.TabColor, true
 		}
 		return "", false
@@ -64,8 +71,8 @@ func (t *tab) setTabColor(hex string) {
 	if _, ok := parseCustomAccent(hex); !ok || t == nil || t.app == nil {
 		return
 	}
-	if t.isOverview() {
-		t.app.overview.saveTabColor(t.app, hex)
+	if o := t.groupColors(); o != nil {
+		o.saveTabColor(t.app, hex)
 		return
 	}
 	t.app.rememberTabColor(t.path(), hex)
@@ -75,8 +82,8 @@ func (t *tab) clearTabColor() {
 	if t == nil || t.app == nil {
 		return
 	}
-	if t.isOverview() {
-		t.app.overview.saveTabColor(t.app, "")
+	if o := t.groupColors(); o != nil {
+		o.saveTabColor(t.app, "")
 		return
 	}
 	t.app.forgetTabColor(t.path())

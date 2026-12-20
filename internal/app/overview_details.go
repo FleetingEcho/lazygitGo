@@ -26,6 +26,9 @@ func (a *app) toggleOverviewCommit(row overviewCommit) {
 			return
 		}
 	}
+	if w := a.workbench; w != nil && w.cv != nil {
+		a.openWorkbenchDiffAt(w, row.Repo, row.Commit)
+	}
 	detail := &overviewCommitDetail{row: row}
 	o.detail = detail
 	if o.ctx == nil || a.opener == nil {
@@ -156,6 +159,10 @@ func (a *app) overviewCommitPreview(o *overviewState, detail *overviewCommitDeta
 				quickAction(tr("Same issue"), trf("Search every followed repository for %s", row.Issue), func() { search(row.Issue) })
 			}
 			ui.Box().Style(s.Grow(1))
+			if w := a.workbench; w != nil {
+				quickAction(tr("View diff"), tr("View diff"), func() { a.openWorkbenchDiffAt(w, row.Repo, row.Commit) })
+				flatIconButton("Reveal in Workbench", "Reveal in Workbench", workbenchIcon, 16, 5, nil, func() { a.showRepositories(row.Repo) })
+			}
 			if a.openOverviewCommitTab != nil {
 				flatIconButton("Open commit details", "Open this commit's full details in a tab", openInTabIcon, 16, 5, nil,
 					func() { a.openOverviewCommitTab(row.Repo, row.Commit) })

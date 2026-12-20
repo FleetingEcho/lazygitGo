@@ -35,7 +35,7 @@ func TestPickerUsesASolidThemeBackground(t *testing.T) {
 
 func TestPickerRemoteActionsFollowThePathForm(t *testing.T) {
 	a, tt, _ := recentTester(t, recentRepository{Path: "/work/project"})
-	a.openOverviewTab = func(string, overviewIntent) {}
+	a.openWorkbenchTab = func() {}
 	for _, stacked := range []bool{false, true} {
 		a.pickerStacked = stacked
 		redraw()
@@ -44,7 +44,7 @@ func TestPickerRemoteActionsFollowThePathForm(t *testing.T) {
 		if !found {
 			t.Fatal("the repository path action is missing")
 		}
-		for _, label := range []string{"Clone repository", "Open SSH", "Overview"} {
+		for _, label := range []string{"Clone repository", "Open SSH", "Workbench"} {
 			button, found := tt.Find(label)
 			if !found || button.Y < browse.Y+browse.H || button.H < 38 {
 				t.Errorf("stacked=%t: invalid %s target after Browse: %+v", stacked, label, button)
@@ -103,7 +103,7 @@ func TestPickerCreatesMissingFolderThenOffersGitInitialization(t *testing.T) {
 		t.Fatalf("new empty folder has no Git initialization notification: %q", tt.Texts())
 	}
 
-	if err := tt.Click("Initialize"); err != nil {
+	if err := tt.Click("Initialize Git"); err != nil {
 		t.Fatal(err)
 	}
 	for range 12 {

@@ -222,6 +222,14 @@ func (w *workbenchState) repoMatches(text string) []*workbench.Repo {
 	var out []*workbench.Repo
 	for i := range w.repos {
 		r := &w.repos[i]
+		if !w.inGroup(r.Path) {
+			continue
+		}
+		if member, ok := w.groupPaths[r.Path]; ok && member.Name != "" {
+			copy := *r
+			copy.Name = member.Name
+			r = &copy
+		}
 		hay := strings.ToLower(r.DisplayName() + "\x00" + r.Nick + "\x00" + r.Path)
 		ok := true
 		for _, word := range words {
@@ -245,7 +253,7 @@ func (w *workbenchState) resolveRepoText(text string) string {
 		return ""
 	}
 	for i := range w.repos {
-		if w.repos[i].Path == text {
+		if w.repos[i].Path == text && w.inGroup(text) {
 			return w.repos[i].ID
 		}
 	}

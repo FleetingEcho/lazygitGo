@@ -258,6 +258,27 @@ unavailable for non-Git folders. A repository with hundreds of contributors
 draws 50 at a time (**Show 50 more** adds the next page); search covers the whole
 list, and the list can be ordered by most commits, most recent or name.
 
+### Workbench
+
+Open **Workbench** from Home. Use the group menu at the top left to
+choose **All repositories** or a saved group. Existing multi-repository
+Overviews appear here as groups with their names, colors and time ranges.
+
+- **Repositories** shows local status, worktrees and branches. In **All
+  repositories**, add a folder or scan for repositories. Right-click a
+  repository or a checked selection to create a group, add it to another
+  group or choose **View timeline** for just those folders.
+- **Timeline** combines the group's commits by date. Search across the
+  current scope, narrow by author or choose a time range. Expand a commit
+  and choose **View diff** to read the patch in Workbench. **Reveal in
+  Workbench** selects its repository in the table. Use **Clear selection**
+  to return from a temporary selection to the full group.
+
+Use **Manage groups** to edit or delete groups. Removing a repository
+inside a named group changes only that group. Removing it from **All
+repositories** also removes that folder from its groups after confirmation.
+These actions leave files on disk intact. Neither view fetches from remotes.
+
 ### Overview
 
 **Overview** is a workspace section, not a replacement for Changes or History.

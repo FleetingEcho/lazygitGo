@@ -94,11 +94,12 @@ type brRow struct {
 }
 
 type repoRow struct {
-	key string
+	key              string
+	wtStart, brStart int
 }
 
-// Index is an immutable, searchable copy of the repositories. Build one when
-// data changes and swap it in; a search never locks and never waits for Git.
+// Index holds search keys and positions for one repository listing.
+// Searches use the current worktree statuses and never wait for Git.
 type Index struct {
 	repos []Repo
 	wts   []wtRow
@@ -111,11 +112,19 @@ type Index struct {
 // maxTokens is the most words a query uses; later words are ignored.
 const maxTokens = 8
 
-// NewIndex builds the index. The repositories are used as given and must not be
-// changed afterwards. Search keys are lower-cased once here, so a search does no
-// text work beyond comparing.
+// NewIndex builds lowercase search keys. It shares branch and worktree
+// storage with its caller, which must replace slices when names, paths,
+// checkouts or other indexed fields change.
 func NewIndex(repos []Repo, ttl int64) *Index {
-	ix := &Index{repos: repos, TTL: ttl}
+	return Reindex(nil, repos, ttl)
+}
+
+// Reindex reuses search strings for unchanged repositories. Git refreshes
+// replace whole branch/worktree slices. Status and base counts change in
+// place, but searches read those fields live, never from a search string.
+func Reindex(prev *Index, repos []Repo, ttl int64) *Index {
+	// Keep the old slice headers valid until a batched refresh is applied.
+	ix := &Index{repos: slices.Clone(repos), TTL: ttl}
 	var wtN, brN int
 	for i := range repos {
 		wtN += len(repos[i].Worktrees)
@@ -135,10 +144,37 @@ func NewIndex(repos []Repo, ttl int64) *Index {
 		}
 		return strings.ToLower(sb.String())
 	}
+	// Match old rows by repository ID, so adding, removing, pinning or
+	// reordering repositories only rebuilds the ones that really changed.
+	var prevAt map[string]int
+	if prev != nil {
+		prevAt = make(map[string]int, len(prev.repos))
+		for i := range prev.repos {
+			prevAt[prev.repos[i].ID] = i
+		}
+	}
 	for ri := range repos {
 		repo := &repos[ri]
+		row := repoRow{wtStart: len(ix.wts), brStart: len(ix.brs)}
+		if pi, ok := prevAt[repo.ID]; ok && sameSearchSource(&prev.repos[pi], repo) {
+			old := prev.rps[pi]
+			row.key = old.key
+			ix.rps = append(ix.rps, row)
+			from := len(ix.wts)
+			ix.wts = append(ix.wts, prev.wts[old.wtStart:old.wtStart+len(repo.Worktrees)]...)
+			for i := from; i < len(ix.wts); i++ {
+				ix.wts[i].repo = int32(ri)
+			}
+			from = len(ix.brs)
+			ix.brs = append(ix.brs, prev.brs[old.brStart:old.brStart+len(repo.Branches)]...)
+			for i := from; i < len(ix.brs); i++ {
+				ix.brs[i].repo = int32(ri)
+			}
+			continue
+		}
 		name := repo.DisplayName() + "\x00" + repo.Nick
-		ix.rps = append(ix.rps, repoRow{key: key(name, repo.Path, repo.ID)})
+		row.key = key(name, repo.Path, repo.ID)
+		ix.rps = append(ix.rps, row)
 		for wi := range repo.Worktrees {
 			w := &repo.Worktrees[wi]
 			ticket := TicketOf(w.Branch)
@@ -175,6 +211,12 @@ func NewIndex(repos []Repo, ttl int64) *Index {
 		}
 	}
 	return ix
+}
+
+func sameSearchSource(a, b *Repo) bool {
+	return a.ID == b.ID && a.Path == b.Path && a.Name == b.Name && a.Nick == b.Nick &&
+		len(a.Worktrees) == len(b.Worktrees) && (len(a.Worktrees) == 0 || &a.Worktrees[0] == &b.Worktrees[0]) &&
+		len(a.Branches) == len(b.Branches) && (len(a.Branches) == 0 || &a.Branches[0] == &b.Branches[0])
 }
 
 // Counts is how many repositories, worktrees and branches the index holds.

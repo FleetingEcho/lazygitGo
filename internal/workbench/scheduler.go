@@ -197,6 +197,17 @@ func (s *Scheduler) work() {
 	}
 }
 
+// Promote raises the priority of a waiting read without requesting a
+// second run if a worker has already started it.
+func (s *Scheduler) Promote(key string, priority Priority) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if j := s.jobs[key]; j != nil && j.queued && priority < j.level {
+		j.level = priority
+		s.queues[priority] = append(s.queues[priority], j)
+	}
+}
+
 // Cancel drops a waiting job and cancels a running one. A running job that
 // ignores its context finishes anyway; guard its result with Valid.
 func (s *Scheduler) Cancel(key string) {

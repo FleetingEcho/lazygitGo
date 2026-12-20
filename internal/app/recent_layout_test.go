@@ -237,7 +237,7 @@ func TestHomeLayoutsScreenshot(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			a, tt, _ := recentTester(t, repositories...)
-			a.openOverviewTab = func(string, overviewIntent) {}
+			a.openWorkbenchTab = func() {}
 			a.pickerStacked = tc.stacked
 			if tc.editor {
 				a.recentFilter = "/home"

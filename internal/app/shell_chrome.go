@@ -417,9 +417,9 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services uiServices) {
 	if t.repository() || t.isOverview() || t.isWorkbench() {
 		if !t.isWorkbench() {
 			item("Rename tab", func() { s.renameTab(t) })
-			item("Tab color", func() { s.tabColorTab = t; s.tabColorOpen = true })
-			m.Separator()
 		}
+		item("Tab color", func() { s.tabColorTab = t; s.tabColorOpen = true })
+		m.Separator()
 		label := "Pin tab"
 		if t.pinned {
 			label = "Unpin tab"

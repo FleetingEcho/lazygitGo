@@ -299,14 +299,25 @@ func workspaceExtraSpecs() []commandSpec {
 			})
 		}, Run: func(ctx commandContext) { ctx.App.stashKeepingStaged() }},
 		{ID: "changes/discard-all", Label: "Discard all changes", Detail: "Throw away every change in the working tree, after a confirmation", Keywords: []string{"discard", "reset", "revert", "clean", "undo", "throw away"}, Group: commandGroupChanges, Glyph: undoIcon, Resolve: func(ctx commandContext) commandState { return changes(ctx, noChanges) }, Run: func(ctx commandContext) { ctx.App.confirmDiscardAllChanges() }},
-		{ID: "overview/refresh", Label: "Refresh overview", Detail: "Read the repositories again (does not fetch)", Keywords: []string{"overview", "reload", "refresh", "update"}, Group: commandGroupApplication, Glyph: refreshIcon, Resolve: overview(func(o *overviewState) string {
+		{ID: "workbench/timeline", Label: "View timeline", Detail: "Workbench", Keywords: []string{"overview", "timeline", "workbench", "repositories"}, Group: commandGroupApplication, Glyph: overviewIcon, Resolve: func(ctx commandContext) commandState {
+			if ctx.App == nil || ctx.App.openOverviewTab == nil {
+				return commandState{Visible: false}
+			}
+			return shellState(ctx)
+		}, Run: func(ctx commandContext) { ctx.App.openOverviewTab("", overviewShow) }},
+		{ID: "overview/refresh", Label: "Refresh timeline", Detail: "Read the repositories again (does not fetch)", Keywords: []string{"overview", "reload", "refresh", "update"}, Group: commandGroupApplication, Glyph: refreshIcon, Resolve: overview(func(o *overviewState) string {
 			if len(o.followed()) == 0 {
-				return "This Overview follows no repositories"
+				return "No repositories yet"
 			}
 			return ""
 		}), Run: func(ctx commandContext) { ctx.App.reloadOverview() }},
-		{ID: "overview/edit", Label: "Edit overview", Detail: "Rename this Overview or change its repositories", Keywords: []string{"overview", "rename", "repositories", "choose", "follow"}, Group: commandGroupApplication, Glyph: folderIcon, Resolve: overview(func(*overviewState) string { return "" }), Run: func(ctx commandContext) { ctx.App.openOverviewSetup() }},
-		{ID: "overview/mark-read", Label: "Mark all as read", Detail: "Clear the New badges on the Overview's commits", Keywords: []string{"overview", "read", "new", "badge", "seen"}, Group: commandGroupApplication, Glyph: markReviewedIcon, Resolve: overview(func(o *overviewState) string {
+		{ID: "overview/edit", Label: "Edit group", Detail: "The group is shared by Repositories and Timeline.", Keywords: []string{"overview", "rename", "repositories", "choose", "follow"}, Group: commandGroupApplication, Glyph: folderIcon, Resolve: overview(func(o *overviewState) string {
+			if o.all {
+				return "Choose a group first"
+			}
+			return ""
+		}), Run: func(ctx commandContext) { ctx.App.openOverviewSetup() }},
+		{ID: "overview/mark-read", Label: "Mark all as read", Detail: "Mark all as read", Keywords: []string{"overview", "read", "new", "badge", "seen"}, Group: commandGroupApplication, Glyph: markReviewedIcon, Resolve: overview(func(o *overviewState) string {
 			if o.newCommitCount() == 0 {
 				return "No new commits"
 			}
@@ -318,8 +329,8 @@ func workspaceExtraSpecs() []commandSpec {
 			}
 			return ""
 		}), Run: func(ctx commandContext) { ctx.App.exportOverview(ctx.App.overview) }},
-		{ID: "overview/period", Label: "Custom period", Detail: "Choose the dates the Overview reads", Keywords: []string{"overview", "period", "range", "dates", "time"}, Group: commandGroupApplication, Glyph: historyIcon, Resolve: overview(func(*overviewState) string { return "" }), Run: func(ctx commandContext) { ctx.App.openOverviewPeriod(ctx.App.overview) }},
-		{ID: "overview/period-reset", Label: "Reset period", Detail: "Go back to the Overview's time range instead of a custom period", Keywords: []string{"overview", "period", "range", "reset", "clear"}, Group: commandGroupApplication, Glyph: closeIcon, Resolve: overview(func(o *overviewState) string {
+		{ID: "overview/period", Label: "Custom period", Detail: "Time range", Keywords: []string{"overview", "period", "range", "dates", "time"}, Group: commandGroupApplication, Glyph: historyIcon, Resolve: overview(func(*overviewState) string { return "" }), Run: func(ctx commandContext) { ctx.App.openOverviewPeriod(ctx.App.overview) }},
+		{ID: "overview/period-reset", Label: "Reset period", Detail: "Clear the custom period and use the time range again", Keywords: []string{"overview", "period", "range", "reset", "clear"}, Group: commandGroupApplication, Glyph: closeIcon, Resolve: overview(func(o *overviewState) string {
 			if o.period == nil {
 				return "No custom period is set"
 			}
@@ -336,7 +347,7 @@ func workspaceExtraSpecs() []commandSpec {
 			}
 		}},
 		{ID: "tabs/color", Label: "Tab color", Keywords: []string{"tab", "color", "accent", "paint"}, Group: commandGroupApplication, Glyph: themeIcon, Resolve: tabState(func(_ *shell, t *tab) string {
-			if !t.repository() && !t.isOverview() {
+			if !t.repository() && !t.isOverview() && !t.isWorkbench() {
 				return "This tab has no color"
 			}
 			return ""

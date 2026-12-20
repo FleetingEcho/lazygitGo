@@ -79,3 +79,55 @@ func TestWorkbenchScanFolder(t *testing.T) {
 	}
 	updated.pump(t, tt, "read imported repository", func() bool { return w.repos[1].Meta.At != 0 })
 }
+
+func TestWorkbenchScanHomeInput(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	target := filepath.Join(home, "work")
+	if err := os.Mkdir(target, 0755); err != nil {
+		t.Fatal(err)
+	}
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	s.showWorkbench()
+	w := s.activeApp().workbench
+	t.Cleanup(s.activeApp().stopWorkbench)
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	for _, input := range []string{"~/work", "\u200b~/work", "～/work", "~/missing"} {
+		click("Scan folder")
+		click("Folder path")
+		tt.Type(input)
+		tt.Frame()
+		click("Scan")
+		updated.pump(t, tt, "scan", func() bool { return !w.scan.busy })
+		if input == "~/missing" {
+			if w.scan.problem == "" || w.scan.root != input {
+				t.Fatalf("failed scan must preserve input: %+v", w.scan)
+			}
+		} else if w.scan.problem != "" || !w.scan.done || w.scan.root != workbench.CleanPath(target) {
+			t.Fatalf("scan %q: %+v", input, w.scan)
+		}
+		click("Cancel")
+	}
+}
+
+func TestWorkbenchScanMergesBatchesWithoutResettingSelections(t *testing.T) {
+	w := newWorkbenchState(workbenchMemory{})
+	w.repos = []workbench.Repo{{ID: "known", Path: "/existing"}}
+	w.config.Removed = []string{"/removed"}
+	scan := new(workbenchScan)
+	scan.merge(w, []workbench.Repo{{ID: "known", Path: "/linked"}, {ID: "repo", Path: "/z-linked"}, {ID: "other", Path: "/other"}})
+	choice := scan.choices[1]
+	choice.selected = false
+	scan.merge(w, []workbench.Repo{{ID: "known", Path: "/existing"}, {ID: "repo", Path: "/a-main"}, {ID: "removed", Path: "/removed"}})
+	if scan.existing != 1 || len(scan.choices) != 3 || scan.choices[0] != choice || choice.path != "/a-main" || choice.selected || scan.selected() != 1 {
+		t.Fatalf("inconsistent scan results %+v", scan)
+	}
+}
