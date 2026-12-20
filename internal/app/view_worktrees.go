@@ -360,7 +360,15 @@ func (a *app) revealSelectedWorktree() {
 
 func (a *app) openSelectedWorktreeTerminal() {
 	worktree, ok := a.selectedWorktreeValue()
-	if !ok || worktree.Missing {
+	if !ok {
+		return
+	}
+	a.openWorktreeTerminal(worktree)
+}
+
+// openWorktreeTerminal starts a shell in the worktree's folder.
+func (a *app) openWorktreeTerminal(worktree repository.Worktree) {
+	if worktree.Missing {
 		return
 	}
 	if worktree.Current {

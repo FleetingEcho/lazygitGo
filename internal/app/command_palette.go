@@ -1103,6 +1103,8 @@ func commandModeLabel(mode byte) string {
 		return "Commit actions"
 	case '!':
 		return "Shell command"
+	case ',':
+		return "Settings"
 	}
 	return ""
 }
@@ -1281,6 +1283,8 @@ func paletteTitle(query string, actions bool) string {
 		return tr("Search pull requests")
 	case '!':
 		return tr("Run Shell Command")
+	case ',':
+		return tr("Search settings")
 	}
 	return tr("Command Palette")
 }
@@ -1330,6 +1334,7 @@ var paletteModes = []paletteMode{
 	{"~", "Recent repositories", "Switch to a repository you opened before.", "~lazygit"},
 	{"!", "Shell command", "Run a shell command here. {{branch}}, {{commit}} and {{file}} stand for your selection.", "!git status"},
 	{"%", "Pull requests", "Lists the requests already loaded on the Pull Request page.", "%@alice"},
+	{",", "Settings", "Find a setting by its name and jump to it.", ",wrap"},
 }
 
 // paletteModeToggle folds the mode characters (paletteModeGrid) that sit under

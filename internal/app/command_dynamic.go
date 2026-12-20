@@ -249,6 +249,8 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 		specs = append(specs, s.commitSearchSpecs(a, strings.TrimSpace(rest), '#')...)
 	case '%':
 		specs = append(specs, changeRequestPaletteSpecs(a, rest)...)
+	case ',':
+		specs = append(specs, settingsPaletteSpecs(a, rest)...)
 	case '^':
 		// Every file, fuzzy-ranked like the Editor's quick open; choosing one
 		// opens the file history drawer for it.
@@ -381,6 +383,7 @@ func workspaceObjectSpecs(a *app) []commandSpec {
 				Run: func(ctx commandContext) { ctx.App.confirmStashMutationFor(stash, true) },
 			})
 	}
+	specs = append(specs, worktreeCommandSpecs(a)...)
 	for _, remote := range a.snapshot.Remotes {
 		remote := remote
 		specs = append(specs, commandSpec{
