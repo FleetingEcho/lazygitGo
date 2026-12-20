@@ -127,3 +127,22 @@ func BenchmarkSearchDraft(b *testing.B) {
 		}
 	}
 }
+
+func TestClosingADraftRemovesItsMatchesFromTheList(t *testing.T) {
+	h, _ := newScratchTestApp(t)
+	a := h.app
+	a.newUntitledCodeFile()
+	d := a.activeCodeDocument()
+	d.state.Insert("needle here\n")
+	a.code.scope = scopeOpen
+	prepareCodeSearchReplacement(t, h, "needle", "")
+	if len(a.code.searchResults) != 1 {
+		t.Fatalf("results before closing: %+v", a.code.searchResults)
+	}
+	a.closeCodeFile(d.path)
+	if a.confirm == nil || a.confirm.alternative == nil {
+		t.Fatal("closing unsaved text should ask first")
+	}
+	a.confirm.alternative()
+	h.waitFor(t, "refreshed list", func() bool { return !a.code.searchRunning && len(a.code.searchResults) == 0 })
+}

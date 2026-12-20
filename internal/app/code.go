@@ -1659,9 +1659,15 @@ func (a *app) removeCodeDocument(path string) {
 	document.remoteSave.invalidate()
 	a.closeCodeBlameDetailsFor(document)
 	invalidateCodeBlame(document)
+	_, listed := a.code.searchVersions[path]
 	delete(a.code.documents, path)
 	for _, column := range a.codeColumnsHolding(path) {
 		a.dropCodeTab(path, column)
+	}
+	if listed && a.code.searchSubmitted != "" && !a.code.searchReplaceRunning {
+		// Its matches came from the unsaved text, which is gone: search again
+		// so the list shows what is on disk.
+		a.beginCodeSearch()
 	}
 }
 
