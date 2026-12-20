@@ -115,6 +115,7 @@ type codeSearchIndexState struct {
 	documents        int
 	bytes            int64
 	updated          time.Time
+	built            time.Duration
 	err              string
 	token            uint64
 	cancel           context.CancelFunc
@@ -127,6 +128,9 @@ type codeSearchIndexInfo struct {
 	documents int
 	bytes     int64
 	updated   time.Time
+	// built is how long the index took to build; zero for an index made before
+	// it was recorded.
+	built time.Duration
 }
 
 type codeSearchIndexFile struct {
@@ -145,6 +149,7 @@ type codeSearchIndexManifest struct {
 	SourceBytes         int64                          `json:"sourceBytes"`
 	IndexBytes          int64                          `json:"indexBytes"`
 	Updated             time.Time                      `json:"updated"`
+	BuildMillis         int64                          `json:"buildMillis,omitempty"`
 }
 
 // The platform adapter owns Flit's index API and lets platforms that cannot
@@ -423,6 +428,7 @@ func (a *app) ensureCodeSearchIndex() {
 			current.documents = info.documents
 			current.bytes = info.bytes
 			current.updated = info.updated
+			current.built = info.built
 			current.err = safeError(err)
 			visibleChanged := previous != (codeSearchIndexInfo{
 				status: current.status, documents: current.documents,
@@ -523,6 +529,7 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 	// Staging cleanup is serialized globally in cache GC and explicit cache
 	// clearing. One repository's per-index lock must not imply it owns another
 	// repository's unfinished generation in this shared parent directory.
+	buildStarted := time.Now()
 	staging, err := os.MkdirTemp(parent, codeSearchIndexStagingPrefix)
 	if err != nil {
 		return missing, err
@@ -611,6 +618,7 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 		return missing, err
 	}
 	manifest.IndexBytes = codeSearchIndexDiskBytes(staging)
+	manifest.BuildMillis = time.Since(buildStarted).Milliseconds()
 	encoded, err := json.Marshal(manifest)
 	if err != nil {
 		return missing, err
@@ -634,6 +642,7 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 	return codeSearchIndexInfo{
 		status: codeSearchIndexReady, documents: manifest.Documents,
 		bytes: manifest.IndexBytes, updated: manifest.Updated,
+		built: time.Duration(manifest.BuildMillis) * time.Millisecond,
 	}, nil
 }
 
@@ -795,6 +804,7 @@ func inspectCodeSearchIndex(ctx context.Context, root string, paths, excluded []
 	return codeSearchIndexInfo{
 		status: codeSearchIndexReady, documents: manifest.Documents,
 		bytes: manifest.IndexBytes, updated: manifest.Updated,
+		built: time.Duration(manifest.BuildMillis) * time.Millisecond,
 	}, nil
 }
 

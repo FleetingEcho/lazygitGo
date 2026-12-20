@@ -392,6 +392,8 @@ type codeState struct {
 	searchOrder         searchOrder
 	searchSaved         []string
 	searchInteracted    bool
+	searchVersions      map[string]searchBufferVersion
+	searchBuffersOnly   bool
 	searchHasMore       bool
 	searchAfterFiles    bool
 	searchResults       []workspaceSearchMatch
@@ -486,6 +488,8 @@ func (a *app) resetCode() {
 	a.code.documents = nil
 	a.code.cachedPreviews = nil
 	a.code.searchSaved = nil
+	a.code.searchVersions = nil
+	a.code.searchBuffersOnly = false
 	a.code.recoveryRoot = ""
 	a.code.recoverySignature = localFileStamp{}
 	a.code.recoveryLoaded = false

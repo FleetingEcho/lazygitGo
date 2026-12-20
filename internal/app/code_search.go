@@ -754,7 +754,9 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		a.code.searchCollapsed = nil
 		a.code.searchSelected, a.code.searchSelectedRow = -1, -1
 	}
-	if (query == "" && !tagging) || a.snapshot.Root == "" {
+	a.code.searchVersions = nil
+	a.code.searchBuffersOnly = false
+	if query == "" && !tagging {
 		if query == "" {
 			a.code.searchCaseSensitive = false
 			a.code.searchWholeWord = false
@@ -776,6 +778,8 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	options := a.code.searchSubmittedOptions
 	options.live = a.code.searchIndex.live
 	options.rank = a.searchRanking()
+	buffers := a.captureSearchBuffers(options)
+	var bufferMatches []workspaceSearchMatch
 	if !loadingMore {
 		a.code.searchInteracted = false
 	}
@@ -805,10 +809,16 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		remoteClient, remoteErr = a.remoteWorkspaceClient()
 	}
 	indexReady := a.codeSearchIndexDirectory() != ""
+	buffersOnly := root == "" || (!remote && codeSearchRequiresIndex && !indexReady && (scope == scopeWorkspace || scope == scopeTags))
+	a.code.searchBuffersOnly = buffersOnly
 	collapsed := maps.Clone(a.code.searchCollapsed)
 	collapsedRevision := a.code.searchCollapsedSeq
 	if !loadingMore && options.live != nil && options.IndexDirectory != "" {
 		options.rank.preview = func(page []workspaceSearchMatch) {
+			if len(bufferMatches) > 0 {
+				n := min(len(bufferMatches), codeSearchPageSize)
+				page = append(append([]workspaceSearchMatch(nil), bufferMatches[:n]...), page[:codeSearchPageSize-n]...)
+			}
 			page = rankWorkspaceSearchMatches(page, options)
 			rows := buildCodeSearchRows(page, collapsed)
 			a.updateChanged(func() bool {
@@ -831,10 +841,17 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		var matches []workspaceSearchMatch
 		var backend workspaceSearchBackend
 		var err error
-		if scope == scopeMain {
+		if scope == scopeMain && !buffersOnly {
 			paths, err = editorMainPaths(ctx, compare)
 		}
+		buffers.selectScope(paths, scope)
 		if err == nil {
+			bufferMatches, err = buffers.search(ctx, options)
+		}
+		if err == nil && buffersOnly && len(buffers) == 0 && root != "" {
+			err = errCodeSearchIndexRequired
+		}
+		if err == nil && !buffersOnly {
 			if scope >= scopeAdded {
 				matches, err = searchEditorDiff(ctx, reader, files, scope, options, limit)
 			} else if remote {
@@ -843,14 +860,11 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 					if scope == scopeWorkspace || scope == scopeTags {
 						paths = scopedCodeSearchPaths(ctx, root, paths, options, remoteClient)
 					}
-					matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, paths, options, limit)
+					matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, buffers.diskPaths(paths), options, limit)
 				}
 			} else {
 				listed := len(paths)
-				if codeSearchRequiresIndex && !indexReady && (scope == scopeWorkspace || scope == scopeTags) {
-					// Search reads the repository only through its index.
-					err = errCodeSearchIndexRequired
-				} else if scope == scopeWorkspace || scope == scopeTags {
+				if scope == scopeWorkspace || scope == scopeTags {
 					paths = scopedCodeSearchPaths(ctx, root, paths, options, nil)
 				}
 				if len(paths) != listed {
@@ -858,10 +872,17 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 					options.IndexDirectory = ""
 				}
 				if err == nil {
-					matches, backend, err = runCodeSearch(ctx, root, paths, options, limit)
+					matches, backend, err = runCodeSearch(ctx, root, buffers.diskPaths(paths), options, limit)
 				}
 			}
 		}
+		more := !options.rank.streaming && err == nil && len(matches) == limit
+		if errors.Is(err, errCodeSearchIndexRequired) && len(buffers) > 0 {
+			buffersOnly = true
+			err = nil
+			matches = nil
+		}
+		matches = append(matches, bufferMatches...)
 		var rows []codeSearchRow
 		if ctx.Err() == nil {
 			matches = rankWorkspaceSearchMatches(matches, options)
@@ -876,7 +897,10 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			a.code.searchCancel = nil
 			a.code.searchError = safeError(err)
 			a.code.searchNotice = ""
-			if errors.Is(err, errCodeSearchIndexRequired) {
+			a.code.searchBuffersOnly = buffersOnly
+			if buffersOnly && err == nil {
+				a.code.searchNotice = tr("Searching unsaved tabs only. Workspace search is unavailable.")
+			} else if errors.Is(err, errCodeSearchIndexRequired) {
 				a.code.searchError = ""
 				a.code.searchNotice = a.codeSearchIndexNotice()
 			}
@@ -895,7 +919,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			}
 			a.code.searchResults = matches
 			a.code.searchBackend = backend
-			a.code.searchHasMore = !options.rank.streaming && err == nil && len(matches) == limit
+			a.code.searchHasMore = more
 			selectedFile := ""
 			if a.code.searchSelectedRow >= 0 && a.code.searchSelectedRow < len(a.code.searchRows) &&
 				a.code.searchRows[a.code.searchSelectedRow].isFile() {
@@ -933,10 +957,22 @@ func (a *app) openCodeSearchMatchMode(match workspaceSearchMatch, pinned bool) {
 		a.code.comparison = &editorComparison{title: hit.kind + " · " + match.Path + " " + hit.sign + fmt.Sprint(match.Line), state: state}
 		return
 	}
+	if v, ok := a.code.searchVersions[match.Path]; ok && !v.current(a.code.documents[match.Path]) {
+		a.beginCodeSearch()
+		return
+	}
+	if isScratchCodePath(match.Path) && a.code.documents[match.Path] == nil {
+		return
+	}
 	if !pinned && a.previewCodeSearchReplacement(match.Path) {
 		return
 	}
-	a.openCodeLocationMode(match.Path, match.Line, match.Column-1, pinned)
+	if isScratchCodePath(match.Path) {
+		d := a.code.documents[match.Path]
+		a.openCodeDocumentLocation(match.Path, d.diskPath, d.readOnly, match.Line, match.Column-1, true)
+	} else {
+		a.openCodeLocationMode(match.Path, match.Line, match.Column-1, pinned)
+	}
 	document := a.code.documents[match.Path]
 	if document == nil {
 		return
@@ -969,7 +1005,7 @@ const codeSearchReplacePreviewMaxBytes = 4 << 20
 // file. It reports false when there is nothing to preview, so the click opens
 // the file as usual.
 func (a *app) previewCodeSearchReplacement(name string) bool {
-	if !a.code.searchReplaceOpen || a.code.scope.readOnlySearch() || a.location.IsRemote() || a.snapshot.Root == "" {
+	if !a.code.searchReplaceOpen || a.code.scope.readOnlySearch() || (a.location.IsRemote() || a.snapshot.Root == "") && !codeDocumentModified(a.code.documents[name]) {
 		return false
 	}
 	options := a.code.searchSubmittedOptions
@@ -993,7 +1029,7 @@ func (a *app) previewCodeSearchReplacement(name string) bool {
 	if err != nil || plan.count == 0 {
 		return false
 	}
-	a.compareEditorText(name+" ("+tr("Replace Preview")+")", content, plan.text)
+	a.compareEditorText(codePathLabel(name)+" ("+tr("Replace Preview")+")", content, plan.text)
 	return true
 }
 

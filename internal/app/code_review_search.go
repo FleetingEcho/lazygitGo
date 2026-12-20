@@ -33,6 +33,9 @@ const (
 func (a *app) editorScopeSelector(files bool) {
 	names := []string{tr("All files"), tr("Open files on disk"), tr("Changed files"), tr("Staged files"), tr("Unstaged files"), tr("Unreviewed files"), tr("Files changed from main to HEAD"), tr("Bookmarked files"), tr("Comment tags (TODO, FIXME…)"), tr("Added lines"), tr("Removed lines"), tr("Added and removed lines")}
 	selected, label := &a.code.scope, tr("Search scope")
+	if !files {
+		names[scopeOpen] = tr("Open tabs")
+	}
 	if files {
 		selected, label = &a.code.explorer.scope, tr("Filter files")
 		names = names[:scopeTags]
@@ -309,6 +312,9 @@ func (a *app) editorScopeCount(explorer bool) string {
 			}
 		}
 		return strconv.Itoa(n)
+	}
+	if scope == scopeOpen && folder == "" {
+		return strconv.Itoa(len(a.code.allTabs()))
 	}
 	files := a.snapshot.Files
 	if scope == scopeOpen || scope == scopeBookmarked {

@@ -63,7 +63,7 @@ func (a *app) setCodeDocumentLanguage(document *codeDocument, name string) {
 // newUntitledCodeFile opens an empty tab in the focused column, under the
 // lowest number no open one has.
 func (a *app) newUntitledCodeFile() {
-	if a.snapshot.Root == "" || a.code.fileOperationBusy {
+	if a.code.fileOperationBusy {
 		return
 	}
 	path := ""

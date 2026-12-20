@@ -13,6 +13,7 @@ import (
 )
 
 type codeSearchReplaceOpenDocument struct {
+	unsaved    bool
 	document   *codeDocument
 	state      *editor.State
 	generation uint64
@@ -22,6 +23,7 @@ type codeSearchReplaceOpenDocument struct {
 }
 
 type codeSearchReplaceOutcome struct {
+	savedOpen  bool
 	changed    []string
 	open       []codeSearchReplaceOpenDocument
 	pending    map[*codeDocument]int
@@ -44,17 +46,20 @@ func (a *app) requestCodeSearchReplaceAll() {
 	}
 	if a.code.searchReplaceRunning || a.code.fileOperationBusy || a.code.filesLoading ||
 		a.code.searchRunning || a.code.searchSubmitted == "" ||
-		a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery) || a.snapshot.Root == "" {
+		a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery) || len(a.code.searchResults) == 0 || a.code.searchError != "" {
 		return
 	}
-	options := a.code.searchSubmittedOptions
-	if _, ok := a.codeSearchReplaceDirtyPaths(options); ok {
+	if !a.searchBufferResultsCurrent() {
 		return
+	}
+	detail := tr("Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.")
+	if a.onlyBufferMatches() {
+		detail = tr("Only unsaved tabs will change. Use Undo in each tab to revert its edits.")
 	}
 	searchToken := a.code.searchToken
 	a.askConfirm(confirmRequest{
 		title: tr("Replace All"), message: tr("Replace all matches in the selected files?"),
-		detail:       tr("This changes files on disk. Open files with unsaved changes must be saved first."),
+		detail:       detail,
 		confirmLabel: tr("Replace All"), destructive: true,
 		run: func() {
 			if searchToken == a.code.searchToken {
@@ -62,27 +67,6 @@ func (a *app) requestCodeSearchReplaceAll() {
 			}
 		},
 	})
-}
-
-// codeSearchReplaceDirtyPaths refuses the complete operation before any file
-// is written. The caller's visible error names exactly the unsaved files that
-// need attention; out-of-scope dirty documents do not block replacement.
-func (a *app) codeSearchReplaceDirtyPaths(options workspaceSearchOptions) ([]string, bool) {
-	paths := a.dirtyCodePaths()
-	slices.Sort(paths)
-	allowed := a.editorReplaceTargets()
-	var blocked []string
-	for _, name := range paths {
-		if (allowed == nil || allowed[name]) && !isScratchCodePath(name) && options.pathIncluded(name) {
-			blocked = append(blocked, name)
-		}
-	}
-	if len(blocked) == 0 {
-		return nil, false
-	}
-	a.code.searchReplaceStatus = ""
-	a.code.searchReplaceError = trf("Save unsaved changes before replacing: %s", strings.Join(blocked, ", "))
-	return blocked, true
 }
 
 func (a *app) startCodeSearchReplaceAll() {
@@ -94,14 +78,14 @@ func (a *app) startCodeSearchReplaceAll() {
 // nil resolves the session normally; the explicit form keeps remote tests
 // independent of a live SSH server.
 func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) {
-	if a.code.searchReplaceRunning || a.code.fileOperationBusy || a.code.filesLoading || a.snapshot.Root == "" {
+	if a.code.searchReplaceRunning || a.code.fileOperationBusy || a.code.filesLoading || a.code.searchRunning || a.code.searchHasMore || a.code.searchError != "" || (len(a.code.searchResults) == 0 && client == nil) {
 		return
 	}
 	options := a.code.searchSubmittedOptions
 	if options.Query == "" || options.Query != strings.TrimSpace(a.code.searchQuery) {
 		return
 	}
-	if _, blocked := a.codeSearchReplaceDirtyPaths(options); blocked {
+	if !a.searchBufferResultsCurrent() {
 		return
 	}
 	if _, err := options.regularExpression(); err != nil {
@@ -118,12 +102,22 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 		return
 	}
 	allowed := a.editorReplaceTargets()
+	if allowed == nil && len(a.code.searchResults) > 0 {
+		allowed = make(map[string]bool)
+		for _, m := range a.code.searchResults {
+			if m.diff == nil {
+				allowed[m.Path] = true
+			}
+		}
+	}
 	var paths []string
 	if allowed == nil {
 		paths = append(paths, a.code.files...)
 	} else {
 		for name := range allowed {
-			paths = append(paths, name)
+			if !isScratchCodePath(name) && !a.code.searchBuffersOnly {
+				paths = append(paths, name)
+			}
 		}
 		slices.Sort(paths)
 	}
@@ -131,7 +125,7 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	pending := make(map[string]*codeDocument)
 	readOnly := make(map[string]bool)
 	for name, document := range a.code.documents {
-		if allowed != nil && !allowed[name] || document == nil || !options.pathIncluded(name) {
+		if allowed != nil && !allowed[name] || document == nil || !options.pathIncluded(codePathLabel(name)) {
 			continue
 		}
 		if document.readOnly {
@@ -140,6 +134,7 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 		}
 		if document.state != nil && document.state.Buffer != nil {
 			openByPath[name] = codeSearchReplaceOpenDocument{
+				unsaved:  codeDocumentModified(document),
 				document: document, state: document.state, generation: document.generation,
 				version: document.state.Buffer.Version(), content: document.state.Buffer.String(),
 			}
@@ -181,18 +176,6 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	a.code.searchReplaceError = ""
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	a.code.searchReplaceCancel = cancel
-	matched := !a.code.searchHasMore && !a.code.searchLoadingMore && len(a.code.searchResults) > 0
-	var matchedPaths []string
-	if matched {
-		seen := make(map[string]bool, len(a.code.searchResults))
-		for _, match := range a.code.searchResults {
-			if match.diff == nil && !seen[match.Path] {
-				seen[match.Path] = true
-				matchedPaths = append(matchedPaths, match.Path)
-			}
-		}
-		slices.Sort(matchedPaths)
-	}
 	remote := a.location.IsRemote()
 	var remoteErr error
 	if remote && client == nil {
@@ -200,11 +183,7 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	}
 	go func() {
 		defer a.recoverBackground()
-		if matched {
-			// The search listed every match: only those files can change, so
-			// there is no need to read the rest of the repository again.
-			paths = matchedPaths
-		} else if remoteErr == nil && scope == scopeWorkspace {
+		if allowed == nil && remoteErr == nil && scope == scopeWorkspace {
 			paths = scopedCodeSearchPaths(ctx, root, paths, options, client)
 		}
 		for _, candidate := range paths {
@@ -257,7 +236,7 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	}()
 }
 
-// applyCodeSearchReplaceOpenDocuments verifies each clean buffer again. A late
+// applyCodeSearchReplaceOpenDocuments verifies each buffer again. A late
 // user edit is skipped, never reset or marked saved. Remote saves finish in
 // sequence through the same stamp and pending-save machinery as ordinary saves.
 func (a *app) applyCodeSearchReplaceOpenDocuments(ctx context.Context, token uint64, remote bool, outcome codeSearchReplaceOutcome) {
@@ -275,8 +254,8 @@ func (a *app) applyCodeSearchReplaceOpenDocuments(ctx context.Context, token uin
 		current := a.code.documents[document.path]
 		if current != document || document.readOnly || document.state != planned.state ||
 			document.generation != planned.generation || document.state == nil || document.state.Buffer == nil ||
-			document.state.Buffer.Version() != planned.version || codeDocumentModified(document) {
-			outcome.failures = append(outcome.failures, fmt.Sprintf("%s: %s", document.path, tr("the open file changed during replacement")))
+			document.state.Buffer.Version() != planned.version || codeDocumentModified(document) != planned.unsaved {
+			outcome.failures = append(outcome.failures, fmt.Sprintf("%s: %s", codePathLabel(document.path), tr("the open file changed during replacement")))
 			applyNext(index + 1)
 			return
 		}
@@ -287,6 +266,13 @@ func (a *app) applyCodeSearchReplaceOpenDocuments(ctx context.Context, token uin
 		document.state.Buffer.Edit(planned.changes.edits...)
 		outcome.count += planned.changes.count
 		outcome.files++
+		if planned.unsaved || isScratchCodePath(document.path) {
+			// A queued auto-save for the previous version must not save this edit.
+			document.autoSaveVersion = document.state.Buffer.Version()
+			applyNext(index + 1)
+			return
+		}
+		outcome.savedOpen = true
 		if remote {
 			a.saveRemoteCodeDocumentWithClient(outcome.client, document, func(ok bool) {
 				if !ok {
@@ -353,7 +339,7 @@ func (a *app) finishCodeSearchReplace(token uint64, outcome codeSearchReplaceOut
 			a.beginCodeSearch()
 		}
 	}
-	if outcome.count > 0 {
+	if len(outcome.changed) > 0 || outcome.savedOpen {
 		a.requestQuietRefresh()
 	}
 }
