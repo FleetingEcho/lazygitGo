@@ -1,11 +1,7 @@
 package app
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -15,110 +11,16 @@ func TestZoektPreferenceDefaultsOnAndNormalizesDisabledRoots(t *testing.T) {
 	a := newApp(nil)
 	a.snapshot.Root = root
 	if !a.zoektCodeSearchEnabled() {
-		t.Fatal("a repository with no stored preference must enable Trigram by default")
+		t.Fatal("a repository with no stored preference must enable Flit by default")
 	}
 	disabled := normalizeZoektDisabledRepositories([]string{root, root, ""})
 	if len(disabled) != 1 || disabled[0] != root {
 		t.Fatalf("normalized disabled roots = %v, want only %q", disabled, root)
 	}
+	// Search needs the index: an opt-out saved by an earlier version is ignored.
 	a.settings.ZoektDisabledRepositories = disabled
-	if a.zoektCodeSearchEnabled() {
-		t.Fatal("disabled repository still enables Trigram")
-	}
-	other := cacheTestRepository(t, t.TempDir(), "other")
-	a.snapshot.Root = other
 	if !a.zoektCodeSearchEnabled() {
-		t.Fatal("one repository's opt-out changed another repository's default")
-	}
-}
-
-func TestDisableZoektConfirmationLifecycle(t *testing.T) {
-	syncCacheCleanup(t)
-	parent := t.TempDir()
-	a := newApp(nil)
-	root := cacheTestRepository(t, parent, "current")
-	other := cacheTestRepository(t, parent, "other")
-	if err := os.WriteFile(filepath.Join(root, "search.txt"), []byte("needle in native search\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	a.snapshot.Root = root
-	a.pathCache = filepath.Join(parent, "cache")
-	a.pathUserData = filepath.Join(parent, "data")
-	a.settings = normalizeSettings(defaultSettings())
-	updated := newUpdates()
-	a.update = updated.update
-	currentIndex, currentRecovery := writeCacheForRepository(t, a, root)
-	otherIndex, otherRecovery := writeCacheForRepository(t, a, other)
-	tt := ui.NewTester(func() {
-		a.zoektSearchSettings()
-		a.confirmModal()
-	}, 1100, 700)
-	t.Cleanup(tt.Close)
-	tt.Frame()
-
-	if err := tt.Click("Use Trigram code search"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.confirm == nil || !tt.HasText("Disable Trigram for this repository?") ||
-		!tt.HasText("Code Search will stop working for this repository until you turn the index on again.") {
-		t.Fatalf("disable confirmation lacks its search/cost explanation: %v", tt.Texts())
-	}
-	if err := tt.Click("Cancel"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.confirm != nil || len(a.settings.ZoektDisabledRepositories) != 0 || !a.zoektCodeSearchEnabled() {
-		t.Fatalf("Cancel changed the preference: confirm=%+v disabled=%v", a.confirm, a.settings.ZoektDisabledRepositories)
-	}
-	if _, err := os.Stat(currentIndex); err != nil {
-		t.Fatalf("Cancel deleted the index: %v", err)
-	}
-
-	if err := tt.Click("Use Trigram code search"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if err := tt.Click("Disable"); err != nil {
-		t.Fatal(err)
-	}
-	updated.runPending()
-	tt.Frame()
-	if a.zoektCodeSearchEnabled() {
-		t.Fatal("accepted disable left Trigram enabled")
-	}
-	if _, err := os.Stat(currentIndex); !os.IsNotExist(err) {
-		t.Fatalf("current repository index was not cleared: %v", err)
-	}
-	for _, path := range []string{currentRecovery, otherIndex, otherRecovery} {
-		if _, err := os.Stat(path); err != nil {
-			t.Fatalf("unrelated data %s was touched: %v", path, err)
-		}
-	}
-	reopened := newApp(nil)
-	reopened.snapshot.Root = root
-	reopened.settings = normalizeSettings(loadAppSettings(a.pathUserData))
-	if reopened.zoektCodeSearchEnabled() {
-		t.Fatal("reopening settings forgot this repository's Trigram opt-out")
-	}
-	if a.codeSearchIndexDirectory() != "" {
-		t.Fatal("disabled repository still exposes a Trigram search backend")
-	}
-
-	// Turning Trigram back on needs no confirmation and must not rebuild eagerly
-	// in this fixture (no file list is loaded yet).
-	if err := tt.Click("Use Trigram code search"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if a.confirm != nil {
-		t.Fatalf("re-enabling unexpectedly opened a confirmation: %+v", a.confirm)
-	}
-	if !a.zoektCodeSearchEnabled() || len(a.settings.ZoektDisabledRepositories) != 0 {
-		t.Fatalf("re-enable did not restore the preference: %+v", a.settings.ZoektDisabledRepositories)
-	}
-	if reopenedAgain := normalizeSettings(loadAppSettings(a.pathUserData)); len(reopenedAgain.ZoektDisabledRepositories) != 0 {
-		t.Fatalf("re-enable was not persisted: %v", reopenedAgain.ZoektDisabledRepositories)
+		t.Fatal("an old opt-out still disables the index")
 	}
 }
 

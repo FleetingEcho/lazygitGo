@@ -394,8 +394,9 @@ func TestCodeWorkspaceSearchOpensTheMatchedLine(t *testing.T) {
 	}
 	h.refresh()
 
+	// Shallower files rank first, so main.go leads and F3 moves on to edit.go.
 	h.press(t, ui.KeyF3)
-	waitForCodeDocument(t, h, "main.go")
+	waitForCodeDocument(t, h, "internal/app/edit.go")
 	if err := h.tester.Click("Open internal/app/edit.go:3:4: // needle again"); err != nil {
 		t.Fatalf("click a search match: %v; texts=%q", err, h.texts())
 	}
@@ -482,7 +483,7 @@ func TestCodeSearchEmptyStateShowsHelpfulGuidance(t *testing.T) {
 // fresh search never inherits a stale backend.
 func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 	badgeTexts := []string{
-		"ripgrep", "Trigram", "Go scanner", "Build index", "Update index",
+		"ripgrep", "Flit", "Go scanner", "Build index", "Update index",
 		"Search powered by", "Search index", "at a time",
 	}
 	h := menuTestApp(t)
@@ -603,7 +604,7 @@ func TestCodeSearchHidesBackendsAndExposesVSCodeReplaceControls(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"match.txt": "Needle needle\n"})
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	h.refresh()
-	for _, implementationDetail := range []string{"Build index", "Update index", "Delete search index", "500 at a time", "Trigram"} {
+	for _, implementationDetail := range []string{"Build index", "Update index", "Delete search index", "500 at a time", "Flit"} {
 		if _, found := h.tester.Find(implementationDetail); found || h.tester.HasText(implementationDetail) {
 			t.Fatalf("search exposes implementation detail %q: %q", implementationDetail, h.texts())
 		}

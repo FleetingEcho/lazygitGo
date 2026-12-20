@@ -76,7 +76,7 @@ func TestTruncatedPlainFolderSkipsCodeSearchIndex(t *testing.T) {
 
 func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 	if !codeSearchIndexingSupported() {
-		t.Skip("Trigram is unavailable on this platform")
+		t.Skip("Flit is unavailable on this platform")
 	}
 	h := menuTestApp(t)
 	a := h.app
@@ -130,37 +130,6 @@ func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 	h.waitFor(t, "the restarted index", func() bool { return a.codeSearchIndexDirectory() != "" })
 }
 
-// A huge folder's first index waits for the user: the icon says it is stopped,
-// and starting it by hand builds it.
-func TestHugeFolderIsNotIndexedUnasked(t *testing.T) {
-	requireCodeSearchIndex(t)
-	previous := codeSearchIndexHugeBytes
-	codeSearchIndexHugeBytes = 4
-	t.Cleanup(func() { codeSearchIndexHugeBytes = previous })
-	h := menuTestApp(t)
-	a := h.app
-	a.snapshot.Root = t.TempDir()
-	a.pathCache = t.TempDir()
-	if err := os.WriteFile(filepath.Join(a.snapshot.Root, "main.txt"), []byte("searchable content"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	a.code.replaceFiles([]string{"main.txt"})
-	a.code.filesLoaded = true
-	t.Cleanup(a.resetCodeSearchIndex)
-	a.setWorkspaceTab(sectionCode)
-	h.refresh()
-	h.waitFor(t, "the held index", a.codeSearchIndexStopped)
-	h.refresh()
-	if _, ok := h.tester.Find("Code search indexing is stopped"); !ok {
-		t.Fatal("the icon does not say the folder is not being indexed")
-	}
-	a.startCodeSearchIndexAgain()
-	h.waitFor(t, "the asked-for index", func() bool { return a.code.searchIndex.status == codeSearchIndexReady })
-	if a.codeSearchIndexStopped() {
-		t.Fatal("the index the user asked for was held again")
-	}
-}
-
 // Opening a repository does not read its files or start the search index: that
 // waits until the user enters the Code page, so a codebase nobody searches is
 // never indexed.
@@ -204,7 +173,7 @@ func TestEnteringCodeOrSearchingWantsTheSearchIndex(t *testing.T) {
 // before it starts anything.
 func TestStoppedIndexOffersAStartButtonThatAsks(t *testing.T) {
 	if !codeSearchIndexingSupported() {
-		t.Skip("Trigram is unavailable on this platform")
+		t.Skip("Flit is unavailable on this platform")
 	}
 	h := menuTestApp(t)
 	a := h.app

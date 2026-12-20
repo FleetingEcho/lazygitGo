@@ -669,7 +669,7 @@ Snapshots contain plain text in the application's user data directory under `edi
 
 ## Code search, index and exclusions
 
-Editor content search (`Ctrl+Shift+F`) reads a **Trigram index** of the
+Editor content search (`Ctrl+Shift+F`) reads a **Flit index** of the
 repository. The index records which files can contain a match, so a query
 looks only at those files and returns exact lines and columns. It works for
 local repositories on Windows, macOS and Linux.
@@ -682,7 +682,7 @@ takes longer. SSH workspaces never use the index; their searches run on the
 remote host.
 
 **Indexing is on by default** for each local repository and is built in the
-background after you open it. Under **Settings → Editor → Use Trigram code
+background after you open it. Under **Settings → Editor → Use Flit code
 search**, turn it off for the current repository to save disk space; search then stops working there. Disabling
 asks first because it also deletes that repository's index; Git history and
 unsaved editor recovery are unaffected.

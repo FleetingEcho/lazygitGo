@@ -314,6 +314,7 @@ func TestBufferFontUpdatesCodeViewsWithoutChangingTheInterface(t *testing.T) {
 func TestSettingsStoreRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	want := appSettings{
+		FlitIndexingDefaultOn:       true,
 		Theme:                       "Dracula",
 		Accent:                      "Teal",
 		FontSize:                    16,
@@ -1227,5 +1228,16 @@ func TestFontWeightIsSeparateForDiffsAndBuffersAndKeptInRange(t *testing.T) {
 	h.app.applyBufferFonts()
 	if h.app.diffState.Font.Weight != 700 || h.app.fileEditState.Font.Weight != 500 {
 		t.Fatalf("diff weight %d, buffer weight %d; want 700 and 500", h.app.diffState.Font.Weight, h.app.fileEditState.Font.Weight)
+	}
+}
+
+func TestStoppedIndexingIsClearedOnceWhenIndexingBecomesDefault(t *testing.T) {
+	legacy := appSettings{ZoektStoppedRepositories: []string{"/work/held-by-an-old-version"}}
+	if got := normalizeSettings(legacy); len(got.ZoektStoppedRepositories) != 0 || !got.FlitIndexingDefaultOn {
+		t.Fatalf("legacy stopped list survived: %+v", got.ZoektStoppedRepositories)
+	}
+	current := appSettings{FlitIndexingDefaultOn: true, ZoektStoppedRepositories: []string{"/work/stopped-by-the-user"}}
+	if got := normalizeSettings(current); len(got.ZoektStoppedRepositories) != 1 {
+		t.Fatalf("a stop made after the move was cleared: %+v", got.ZoektStoppedRepositories)
 	}
 }

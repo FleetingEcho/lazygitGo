@@ -27,7 +27,7 @@ var settingsSections = map[string]string{
 	"Background fetch interval": "Background fetch",
 	"Editor command":            "Presets", "Add editor": "Presets",
 	"Manage repositories": "Cache", "Refresh cache size": "Cache", "Clear cache": "Cache",
-	"Trigram search indexes": "Cache", "Cached avatars": "Cache",
+	"Flit search indexes": "Cache", "Cached avatars": "Cache",
 	"Name": "Custom commands", "Command": "Custom commands", "Shortcut": "Custom commands",
 	"Profile name": "SSH profiles", "Host": "SSH profiles", "Username": "SSH profiles", "Port": "SSH profiles",
 	"Authentication": "SSH profiles", "Private key": "SSH profiles", "Key passphrase": "SSH profiles",

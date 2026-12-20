@@ -151,3 +151,19 @@ func TestClearEverythingAsksFirstAndKeepsWork(t *testing.T) {
 		}
 	}
 }
+
+func TestOpeningTheEditorRemovesIndexesFromEarlierVersions(t *testing.T) {
+	original := cacheCleanupAsync
+	cacheCleanupAsync = func(fn func()) { fn() }
+	t.Cleanup(func() { cacheCleanupAsync = original })
+	cache := t.TempDir()
+	writeSized(t, filepath.Join(cache, legacyCodeSearchCacheDirName, "abc", "old.idx"), 50)
+	writeSized(t, filepath.Join(cache, codeSearchCacheDirName, "abc", "trigram.idx"), 50)
+	removeLegacyCodeSearchIndexes(cache)
+	if _, err := os.Stat(filepath.Join(cache, legacyCodeSearchCacheDirName)); !os.IsNotExist(err) {
+		t.Fatalf("the earlier version's indexes were kept: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, codeSearchCacheDirName, "abc", "trigram.idx")); err != nil {
+		t.Fatalf("the current index was removed: %v", err)
+	}
+}

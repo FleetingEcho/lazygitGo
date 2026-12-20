@@ -296,15 +296,19 @@ type appSettings struct {
 	// people's code and generated files found by name or by content.
 	SmartSearchSkipDisabled bool `json:"smartSearchSkipDisabled,omitempty"`
 	// ZoektDisabledRepositories remembers which local roots use the complete
-	// no search instead of a full-text Trigram index. An
-	// absent or empty list keeps Trigram enabled, including for older settings.
+	// no search instead of a full-text Flit index. An
+	// absent or empty list keeps Flit enabled, including for older settings.
 	ZoektDisabledRepositories []string `json:"zoektDisabledRepositories,omitempty"`
 	// ZoektStoppedRepositories remembers the local roots whose indexing the user
 	// stopped. Indexing stays stopped for them, across restarts, until the user
 	// starts it again from the index button.
 	ZoektStoppedRepositories []string `json:"zoektStoppedRepositories,omitempty"`
+	// FlitIndexingDefaultOn marks settings that already went through the move to
+	// indexing every repository by default: earlier versions held big
+	// repositories stopped, and that stopped list is cleared once.
+	FlitIndexingDefaultOn bool `json:"flitIndexingDefaultOn,omitempty"`
 	// CodeSearchIndexLimitGiB is the most source content one repository may feed
-	// into its Trigram index; 0 takes the default.
+	// into its Flit index; 0 takes the default.
 	CodeSearchIndexLimitGiB int `json:"codeSearchIndexLimitGiB,omitempty"`
 	// LanguageServers keeps per-language executable choices. An absent entry
 	// means the built-in default: enabled and discovered on PATH.
@@ -456,6 +460,7 @@ func defaultSettings() appSettings {
 	// corners, which is not the radius a user has set.
 	base := themeChoices["Nord"].build()
 	return appSettings{
+		FlitIndexingDefaultOn:         true,
 		SquareCorners:                 "on",
 		Bevel:                         "on",
 		ButtonBorders:                 "on",
@@ -615,6 +620,10 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	s.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(s.ZoektDisabledRepositories)
 	s.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(s.ZoektStoppedRepositories)
+	if !s.FlitIndexingDefaultOn {
+		s.FlitIndexingDefaultOn = true
+		s.ZoektStoppedRepositories = nil
+	}
 	if !slices.Contains(codeSearchIndexLimitChoicesGiB, s.CodeSearchIndexLimitGiB) {
 		s.CodeSearchIndexLimitGiB = 0
 	}

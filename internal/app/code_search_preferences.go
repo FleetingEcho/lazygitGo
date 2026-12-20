@@ -8,7 +8,7 @@ import (
 
 // canonicalZoektRepositoryRoot identifies one local workspace when it exists
 // and retains the absolute spelling when it has since been removed from disk.
-// It is also the identity used to store a disabled Trigram preference.
+// It is also the identity used to store a disabled Flit preference.
 func canonicalZoektRepositoryRoot(root string) string {
 	cleaned := cleanRepoPath(strings.TrimSpace(root))
 	if cleaned == "" {
@@ -53,20 +53,11 @@ func (a *app) currentZoektRepositoryRoot() string {
 	return a.zoektRoot
 }
 
-// zoektCodeSearchEnabled is the per-repository default-on switch. A missing
-// entry enables indexing; a disabled root never builds or consults Trigram and
-// therefore cannot be searched.
+// zoektCodeSearchEnabled says whether the open repository is indexed. Search
+// needs the index, so every local repository has one; the per-repository
+// opt-out of earlier versions is ignored.
 func (a *app) zoektCodeSearchEnabled() bool {
-	root := a.currentZoektRepositoryRoot()
-	if root == "" {
-		return false
-	}
-	for _, disabled := range a.settings.ZoektDisabledRepositories {
-		if canonicalZoektRepositoryRoot(disabled) == root {
-			return false
-		}
-	}
-	return true
+	return a.currentZoektRepositoryRoot() != ""
 }
 
 func (a *app) resetZoektBuildersFor(root string) {
@@ -75,49 +66,6 @@ func (a *app) resetZoektBuildersFor(root string) {
 		return
 	}
 	a.resetCodeSearchIndex()
-}
-
-// confirmDisableZoekt asks before changing anything. Cancelling therefore
-// leaves both the checkbox and this repository's index exactly as they were.
-func (a *app) confirmDisableZoekt() {
-	if a.currentZoektRepositoryRoot() == "" || !a.zoektCodeSearchEnabled() {
-		return
-	}
-	a.askConfirm(confirmRequest{
-		title:        "Disable Trigram for this repository?",
-		message:      "Code Search will stop working for this repository until you turn the index on again.",
-		detail:       "The current repository's Trigram index cache will be cleared. Editor recovery and Git history are not affected.",
-		confirmLabel: "Disable",
-		destructive:  true,
-		run:          func() { a.disableZoekt() },
-	})
-}
-
-func (a *app) disableZoekt() {
-	root := a.currentZoektRepositoryRoot()
-	if root == "" {
-		return
-	}
-	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(
-		append(a.settings.ZoektDisabledRepositories, root))
-	a.settingsChanged()
-	a.resetZoektBuildersFor(root)
-	directory := codeSearchIndexDirectory(a.pathCache, root)
-	notify := func() {
-		a.notifyTranslated("success", "Trigram disabled for this repository",
-			"Its index cache was cleared. Code Search is unavailable until the index is rebuilt.")
-	}
-	if directory == "" {
-		notify()
-		return
-	}
-	cacheCleanupAsync(func() {
-		defer a.recoverBackground()
-		// The shell cancelled every builder for this root first. Taking the
-		// index lock here also waits for one already publishing its work.
-		removeCodeSearchIndexDirectory(directory)
-		a.update(notify)
-	})
 }
 
 func (a *app) enableZoekt() {
@@ -131,14 +79,13 @@ func (a *app) enableZoekt() {
 			kept = append(kept, disabled)
 		}
 	}
-	a.code.indexAskedRoot = root
 	a.settings.ZoektDisabledRepositories = normalizeZoektDisabledRepositories(kept)
 	a.settingsChanged()
 	a.resetZoektBuildersFor(root)
 	// Rebuilding is on demand and still respects the source-size budget.
 	a.ensureCodeSearchIndex()
-	a.notifyTranslated("success", "Trigram enabled for this repository",
-		"Its index will be rebuilt as needed. Code Search will use Trigram when the index is ready.")
+	a.notifyTranslated("success", "Flit enabled for this repository",
+		"Its index will be rebuilt as needed. Code Search will use Flit when the index is ready.")
 }
 
 // codeSearchIndexStopped says the user stopped this repository's indexing. It
@@ -182,7 +129,6 @@ func (a *app) startCodeSearchIndexAgain() {
 		}
 	}
 	// Set first: anything below may start the build.
-	a.code.indexAskedRoot = root
 	a.settings.ZoektStoppedRepositories = normalizeZoektDisabledRepositories(kept)
 	a.settingsChanged()
 	a.startCodeSearchIndex()
@@ -203,7 +149,7 @@ func (a *app) confirmStopCodeSearchIndex() {
 func (a *app) confirmStartCodeSearchIndex() {
 	a.askConfirm(confirmRequest{
 		title:        "Start indexing this repository?",
-		message:      "The code search index is built in the background. On a large repository this can take a while; click the index button to stop it at any time. You can clear the cache anytime in Settings → Cache.",
+		message:      "The code search index is built in the background, and search works once it is ready. Click the index button to stop it at any time. You can clear the cache anytime in Settings → Cache.",
 		confirmLabel: "Start",
 		run:          a.startCodeSearchIndexAgain,
 	})

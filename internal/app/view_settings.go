@@ -614,7 +614,7 @@ func indexLimitLabel(gib int) string {
 }
 
 // indexLimitSelect chooses how much source one repository may put into its
-// Trigram index. Repositories over it cannot be searched.
+// Flit index. Repositories over it cannot be searched.
 // Choosing again lets a repository that was too large try its index again.
 func (a *app) indexLimitSelect() {
 	options := make([]string, 0, len(codeSearchIndexLimitChoicesGiB))
@@ -1334,26 +1334,18 @@ func (a *app) autoSaveSettings() {
 	})
 }
 
-// zoektSearchSettings is the per-repository opt-out for indexed search.
-// It shares the Settings switch layout; only disabling asks for confirmation
-// because that action also deletes this repository's index cache.
+// zoektSearchSettings names the search engine. There is no switch: search
+// always uses it.
 func (a *app) zoektSearchSettings() {
-	ui.DynamicOn(live(func() bool { return a.currentZoektRepositoryRoot() == "" }), func(none bool) {
-		if none {
-			settingRow("Code search", tr("Open a repository to choose whether it uses Trigram."), func() {})
-			return
-		}
-		settingsSwitch("Use Trigram code search",
-			"Trigram builds a local full-text index of repository files. Code Search needs it: disable it and search stops working for this repository, but disk space is saved.",
-			settingsRefusable(a.zoektCodeSearchEnabled, func(on bool) {
-				if on {
-					a.enableZoekt()
-				} else {
-					a.confirmDisableZoekt()
-				}
-			}))
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		revealSetting(ui.Text(tr("Code search engine")).Style(s.FontWeight(s.Bold), smallText(-1)), "Code search engine")
+		cacheInfoBadge("Flit", flitDescription)
 	})
+	settingsNote(tr("Flit indexes each local repository in the background. Code search needs the index; it is built when you open the editor."), 1).Style(s.MaxWidth(480))
 }
+
+// flitDescription explains the engine's name in its info badge.
+const flitDescription = "Flit is lazygitGo's own ultra-fast code index and search engine, built in-house."
 
 // searchExclusionSettings edits one durable list shared by content search.
 // Entries are folder names rather than globs, which makes their behavior
