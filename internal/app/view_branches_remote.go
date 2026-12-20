@@ -473,21 +473,25 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 		a.branchSelectionCheckbox(func() bool { return a.branchSelection[branch.Name] }, func() {
 			a.toggleBranchForBatch(branch.Name)
 		})
-		if branch.Head {
-			// The checked-out branch's dot is green, as in the title bar; on
-			// the selected row a light ring keeps it clear of the highlight.
-			ui.Box().Label(tr("Current branch")).Style(s.Width(10), s.Height(10), cornerRadius(5), s.NoShrink(true),
-				s.Background(s.Palette.Success), themed(func(t *ui.Theme) s.Attr {
-					if row.Selected() {
-						return s.Of(s.BorderWidth(2), s.BorderColor(t.AccentText.Alpha(0.85)))
-					}
-					return s.BorderWidth(0)
-				}))
-		}
 		name := branchDisplay(branch)
 		if item.foldered {
 			ui.Box().Style(s.Width(12), s.NoShrink(true))
 			name = strings.TrimPrefix(name, branchPrefix(branch.Name)+"/")
+		}
+		// Every branch has the branch mark; the checked-out one's is green, as
+		// the dot in the title bar, and on the chosen row it takes the
+		// highlight's text colour so it stays clear of the fill.
+		mark := ui.Icon(branchIcon).Style(s.FontSize(13), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
+			switch {
+			case row.Selected():
+				return s.TextColor(t.AccentText)
+			case branch.Head:
+				return s.TextColor(t.Resolve(s.Palette.Success))
+			}
+			return s.TextColor(t.TextMuted)
+		}))
+		if branch.Head {
+			mark.Label(tr("Current branch"))
 		}
 		ui.Text(name).Style(s.Grow(1), s.SingleLine(true))
 		if item.pinned {
