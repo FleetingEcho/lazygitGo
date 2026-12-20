@@ -389,6 +389,9 @@ type codeState struct {
 	searchNotice        string
 	searchRunning       bool
 	searchLoadingMore   bool
+	searchOrder         searchOrder
+	searchSaved         []string
+	searchInteracted    bool
 	searchHasMore       bool
 	searchAfterFiles    bool
 	searchResults       []workspaceSearchMatch
@@ -482,6 +485,7 @@ func (a *app) resetCode() {
 	a.code.pendingMoveTarget = ""
 	a.code.documents = nil
 	a.code.cachedPreviews = nil
+	a.code.searchSaved = nil
 	a.code.recoveryRoot = ""
 	a.code.recoverySignature = localFileStamp{}
 	a.code.recoveryLoaded = false
@@ -1327,6 +1331,8 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 		return
 	}
 	a.advanceEditorHistory(document, "Save")
+	saved := slices.DeleteFunc(a.code.searchSaved, func(p string) bool { return p == document.path })
+	a.code.searchSaved = append(saved[max(0, len(saved)-11):], document.path)
 	document.state.Buffer.MarkSaved()
 	document.localStamp = stampLocalFile(content.Bytes())
 	document.localStampKnown = true

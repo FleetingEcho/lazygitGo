@@ -23,6 +23,7 @@ type workspaceSearchOptions struct {
 	// ordinary on-demand backends; remote searches never populate this field.
 	IndexDirectory string
 	live           *liveFlit
+	rank           *searchRanking
 	Include        string
 	Exclude        string
 	// Folder and File are literal repository-relative scopes chosen by the

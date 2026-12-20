@@ -5,6 +5,12 @@ package i18n
 // in every language without disturbing the larger Git catalogs.
 var codeWorkspaceTranslations = map[string]map[string]string{
 	"zh-Hans": {
+		"Sort search results": "搜索结果排序",
+		"Relevance":           "相关性",
+		"Match count":         "匹配次数",
+		"Recently modified":   "最近修改",
+		"Path":                "路径",
+
 		"Current file: %s": "当前文件：%s",
 		"Insertions":       "新增行数",
 		"Deletions":        "删除行数",
@@ -133,6 +139,12 @@ var codeWorkspaceTranslations = map[string]map[string]string{
 		"Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path.": "格式化工具从标准输入读取源代码，并将格式化结果写入标准输出；{{file}} 是当前路径。",
 	},
 	"zh-Hant": {
+		"Sort search results": "搜尋結果排序",
+		"Relevance":           "相關性",
+		"Match count":         "符合次數",
+		"Recently modified":   "最近修改",
+		"Path":                "路徑",
+
 		"Current file: %s": "目前檔案：%s",
 		"Insertions":       "新增行數",
 		"Deletions":        "刪除行數",
@@ -261,6 +273,12 @@ var codeWorkspaceTranslations = map[string]map[string]string{
 		"Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path.": "格式化工具從標準輸入讀取原始碼，並將格式化結果寫入標準輸出；{{file}} 是目前路徑。",
 	},
 	"ja": {
+		"Sort search results": "検索結果の並べ替え",
+		"Relevance":           "関連度",
+		"Match count":         "一致件数",
+		"Recently modified":   "更新日時",
+		"Path":                "パス",
+
 		"Current file: %s": "現在のファイル: %s",
 		"Insertions":       "追加行数",
 		"Deletions":        "削除行数",
@@ -389,6 +407,12 @@ var codeWorkspaceTranslations = map[string]map[string]string{
 		"Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path.": "フォーマッターは標準入力からソースを読み、フォーマット結果を標準出力に書き込みます。{{file}} は現在のパスです。",
 	},
 	"es": {
+		"Sort search results": "Ordenar resultados de búsqueda",
+		"Relevance":           "Relevancia",
+		"Match count":         "Número de coincidencias",
+		"Recently modified":   "Modificados recientemente",
+		"Path":                "Ruta",
+
 		"Current file: %s": "Archivo actual: %s",
 		"Insertions":       "Inserciones",
 		"Deletions":        "Eliminaciones",
@@ -517,6 +541,12 @@ var codeWorkspaceTranslations = map[string]map[string]string{
 		"Formatter reads source from stdin and writes formatted source to stdout; {{file}} is the current path.": "El formateador lee el código fuente por stdin y escribe el resultado por stdout; {{file}} es la ruta actual.",
 	},
 	"fr": {
+		"Sort search results": "Trier les résultats de recherche",
+		"Relevance":           "Pertinence",
+		"Match count":         "Nombre de correspondances",
+		"Recently modified":   "Modification récente",
+		"Path":                "Chemin",
+
 		"Current file: %s": "Fichier actuel : %s",
 		"Insertions":       "Insertions",
 		"Deletions":        "Suppressions",

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestRankWorkspaceSearchMatchesUsesFzfRelevanceWithinFileGroups(t *testing.T) {
+func TestRankWorkspaceSearchMatchesOrdersLocationsWithinFileGroups(t *testing.T) {
 	matches := []workspaceSearchMatch{
 		{Path: "z-prefix.txt", Line: 1, Column: 8, Text: "prefix-needle suffix"},
 		{Path: "a-start.txt", Line: 9, Column: 14, Text: "prefix-prefix-needle"},
@@ -13,10 +13,10 @@ func TestRankWorkspaceSearchMatchesUsesFzfRelevanceWithinFileGroups(t *testing.T
 	}
 	ranked := rankWorkspaceSearchMatches(matches, workspaceSearchOptions{Query: "needle", CaseSensitive: true})
 	if len(ranked) != len(matches) {
-		t.Fatalf("fzf ranking dropped matches: %+v", ranked)
+		t.Fatalf("ranking dropped matches: %+v", ranked)
 	}
 	if ranked[0].Path != "a-start.txt" || ranked[0].Line != 2 || ranked[1].Path != "a-start.txt" || ranked[2].Path != "z-prefix.txt" {
-		t.Fatalf("fzf relevance order = %+v", ranked)
+		t.Fatalf("file and location order = %+v", ranked)
 	}
 }
 
@@ -62,7 +62,7 @@ func TestWorkspaceSearchRanksSourceBeforeDocumentationAndTests(t *testing.T) {
 		{Path: "docs/guide.md", Line: 3, Text: "perform"},
 		{Path: "kernel/deep/nested/dir/core.c", Line: 9, Text: "perform the work"},
 		{Path: "main.c", Line: 2, Text: "perform the work"},
-		{Path: "src/perform.c", Line: 4, Text: "x"},
+		{Path: "src/perform.c", Line: 4, Text: "perform the work"},
 	}
 	var got []string
 	for _, match := range rankWorkspaceSearchMatches(matches, workspaceSearchOptions{Query: "perform", CaseSensitive: true}) {

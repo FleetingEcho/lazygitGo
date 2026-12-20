@@ -536,6 +536,7 @@ func (a *app) codeSearchSidebar() {
 		a.codeSearchOptionButton("ab", "Match whole word", &a.code.searchWholeWord)
 		a.codeSearchOptionButton(".*", "Use regular expression", &a.code.searchRegularExpr)
 		ui.Spacer()
+		a.codeSearchSortButton()
 		filterButton("File filters", "Show or hide include and exclude globs", 12, 12, 3,
 			func() bool {
 				return a.code.searchFiltersOpen || strings.TrimSpace(a.code.searchInclude) != "" ||
@@ -1808,4 +1809,33 @@ func focusOnRequest(e ui.Element, r *focusRequest) {
 			e.Focus()
 		}
 	})
+}
+
+// Share the branch sort control's appearance in both classic and flat themes.
+func (a *app) codeSearchSortButton() {
+	active := func() bool { return a.code.searchOrder != byRelevance }
+	button := navButtonBase().Label(tr("Sort search results")).Tooltip(tr("Sort search results")).Checked(liveBool(active))
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
+		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
+	}))
+	button.Children(func() {
+		ui.Icon(sortDescendingIcon).Style(s.FontSize(14), restyled(func(t *ui.Theme) s.Attr {
+			if active() {
+				return s.TextColor(t.Accent)
+			}
+			return s.TextColor(t.Text)
+		}))
+	})
+	button.PopoverMenuButton(func(m *ui.Menu) {
+		for i, label := range []string{"Relevance", "File name", "Path", "Match count", "Recently modified"} {
+			order := searchOrder(i)
+			if order == byModified && a.code.searchIndex.live == nil {
+				continue
+			}
+			m.Item(tr(label)).Checked(a.code.searchOrder == order).OnClick(handler(func() {
+				a.setSearchOrder(order)
+			}))
+		}
+	})
+	keepStopArrows(button)
 }
