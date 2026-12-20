@@ -234,6 +234,49 @@ func (a *app) fetchStatus() fetchLine {
 	return line
 }
 
+// fetchMark is the kind of state the fetch line is in, for its icon.
+type fetchMark uint8
+
+const (
+	fetchMarkNone fetchMark = iota
+	fetchMarkRunning
+	fetchMarkFailed
+	fetchMarkStopped
+	fetchMarkDone
+)
+
+func (a *app) fetchMarkNow() fetchMark {
+	switch {
+	case a.fetching != nil:
+		return fetchMarkRunning
+	case a.autoFetchStopped && !a.fetchNoticeClosed && a.stoppedByFailure:
+		return fetchMarkFailed
+	case a.autoFetchStopped && !a.fetchNoticeClosed:
+		return fetchMarkStopped
+	case a.lastFetched.IsZero():
+		return fetchMarkNone
+	}
+	return fetchMarkDone
+}
+
+// fetchMarkIcon draws the icon of a fetch line: a download while it runs, a
+// red cross when it failed, a warning when it stopped, a clock for the last
+// time it finished.
+func fetchMarkIcon(mark fetchMark) {
+	icon, color := historyIcon, s.Palette.TextMuted
+	switch mark {
+	case fetchMarkNone:
+		return
+	case fetchMarkRunning:
+		icon, color = fetchIcon, s.Palette.Accent
+	case fetchMarkFailed:
+		icon, color = errorIcon, s.Palette.Danger
+	case fetchMarkStopped:
+		icon, color = warningIcon, s.Palette.Warning
+	}
+	ui.Icon(icon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(color))
+}
+
 // fetchStatusLine draws fetchStatus, with the way to stop a running fetch.
 func (a *app) fetchStatusLine() {
 	// A faint band marks the line off from the list or dialog it sits under.
@@ -242,6 +285,7 @@ func (a *app) fetchStatusLine() {
 	})).Children(func() {
 		muted := []s.Attr{s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true)}
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
+			ui.DynamicOn(live(a.fetchMarkNow), fetchMarkIcon)
 			ui.Text(live(func() string { return a.fetchStatus().before })).Style(muted...).Style(s.NoShrink(true))
 			ui.Show(live(func() bool { return a.fetchStatus().remote != "" }), func() {
 				pillBadge(live(func() string { return a.fetchStatus().remote })).Style(s.NoShrink(true))
