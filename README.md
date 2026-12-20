@@ -36,7 +36,7 @@ lazygitGo is a native desktop client for Git and Jujutsu that stays quick and li
 
 It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command layer, so the operations are ones you already trust. [Jujutsu (jj)](https://github.com/jj-vcs/jj) repositories open in the same window.
 
-| | |
+| Feature | Description |
 | --- | --- |
 | 🗂️ **Workbench** | One page for every repository on your machine, with its linked worktrees and branches in a sortable table or a tree. Search by name, branch, folder, ticket number, commit hash or a nickname of your own, filter by changes, upstream or last commit, and see status, ahead and behind in one column. Open any of them in a tab, the editor or a terminal from its right-click menu. Scan a folder to add everything under it. It refreshes quietly in the background, and a linked worktree's status is read only when you need it, so a large collection stays smooth. |
 | 🎯 **Precise commits** | Stage, unstage, discard or stash individual lines across hunks. The rest of your changes stay untouched. |
