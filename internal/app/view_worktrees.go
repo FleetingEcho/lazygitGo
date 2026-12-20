@@ -1135,7 +1135,11 @@ func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Eleme
 				worktreeBadge(tr("Stale"), s.Palette.Warning, false, row.Selected)
 			}
 			if worktree.StatusDeferred {
-				worktreeBadge(live(a.deferredWorktreeStatusLabel), s.Palette.TextMuted, false, row.Selected)
+				// While the status is being read the row says nothing: the details
+				// show it as soon as it arrives. Only a read that failed is told.
+				ui.Show(live(func() bool { return !a.worktreeStatusReading() }), func() {
+					worktreeBadge(live(a.deferredWorktreeStatusLabel), s.Palette.TextMuted, false, row.Selected)
+				})
 				return
 			}
 			if dirty := worktree.Staged + worktree.Modified + worktree.Untracked; dirty > 0 {
