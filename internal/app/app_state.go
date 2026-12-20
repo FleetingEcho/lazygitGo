@@ -758,44 +758,48 @@ type app struct {
 	performance                performanceUIState
 	branchFullscreen           bool
 	branchHeaderHeight         float32
-	remoteList                 listState
-	remoteFilter               string
-	selectedRemoteRow          int
-	selectedRemote             int
-	remoteBranches             listState
-	remoteBranchFilter         string
-	selectedRemoteBranchRow    int
-	selectedRemoteBranch       int
-	stashList                  listState
-	savedWorkPanel             int
-	journalScroll              *ui.ScrollState
-	journalReveal              string
-	journalNotice              string
-	workSnapshotList           listState
-	selectedWorkSnapshotRow    int
-	fileRecoveryRows           listState
-	stashFilter                string
-	selectedStashRow           int
-	selectedStash              int
-	stashFiles                 []repository.CommitFile
-	stashFileRows              []fileTreeRow
-	stashFilesHash             string
-	stashFilesHeight           float32
-	stashFilesWidth            float32
-	stashFilesCollapsed        bool
-	stashDetailMessage         commitMessageDetailState
-	stashFilesLoading          bool
-	stashFilesError            string
-	stashFileList              listState
-	selectedStashFileRow       int
-	selectedStashFile          int
-	tagList                    listState
-	tagFilter                  string
-	selectedTagRow             int
-	selectedTag                int
-	tagDetails                 tagDetailsUIState
-	worktreeList               listState
-	worktreeFilter             string
+	// branchHeaderAuto is the height the summary last fitted itself to; a height
+	// that differs is one the user dragged to, which is then left alone.
+	branchHeaderAuto        float32
+	branchHeaderManual      bool
+	remoteList              listState
+	remoteFilter            string
+	selectedRemoteRow       int
+	selectedRemote          int
+	remoteBranches          listState
+	remoteBranchFilter      string
+	selectedRemoteBranchRow int
+	selectedRemoteBranch    int
+	stashList               listState
+	savedWorkPanel          int
+	journalScroll           *ui.ScrollState
+	journalReveal           string
+	journalNotice           string
+	workSnapshotList        listState
+	selectedWorkSnapshotRow int
+	fileRecoveryRows        listState
+	stashFilter             string
+	selectedStashRow        int
+	selectedStash           int
+	stashFiles              []repository.CommitFile
+	stashFileRows           []fileTreeRow
+	stashFilesHash          string
+	stashFilesHeight        float32
+	stashFilesWidth         float32
+	stashFilesCollapsed     bool
+	stashDetailMessage      commitMessageDetailState
+	stashFilesLoading       bool
+	stashFilesError         string
+	stashFileList           listState
+	selectedStashFileRow    int
+	selectedStashFile       int
+	tagList                 listState
+	tagFilter               string
+	selectedTagRow          int
+	selectedTag             int
+	tagDetails              tagDetailsUIState
+	worktreeList            listState
+	worktreeFilter          string
 	// worktreeSizes is what each worktree folder weighed when last measured,
 	// worktreeSizing the folders being measured now.
 	worktreeSizes        map[string]worktreeSize
