@@ -347,7 +347,7 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 
 ### Recherche dans le projet
 
-`Cmd/Ctrl+Shift+F` dans l’éditeur, avec les filtres casse, mot entier, expression régulière et dossiers. Les dépôts locaux sont indexés par Trigram par défaut ; désactivez cette indexation ou excluez des dossiers dans **Paramètres → Éditeur**.
+`Cmd/Ctrl+Shift+F` dans l’éditeur, avec les filtres casse, mot entier, expression régulière et dossiers. Les dépôts locaux sont indexés par Flit par défaut ; désactivez cette indexation ou excluez des dossiers dans **Paramètres → Éditeur**.
 
 ## Terminal et SSH
 

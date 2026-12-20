@@ -362,8 +362,6 @@ type codeState struct {
 	// index: opening a repository must not cost the memory and time of indexing
 	// a codebase the user may never search.
 	searchIndexWanted bool
-	// indexAskedRoot is the folder whose index the user started themselves.
-	indexAskedRoot string
 	// searchIndexActive is installed by the shell. Nil means a standalone
 	// window is active; otherwise it checks visibility, focus and tab identity.
 	searchIndexActive      func() bool

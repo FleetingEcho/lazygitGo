@@ -19,7 +19,7 @@ type workspaceSearchOptions struct {
 	// PreferNative bypasses indexed search even when available. The
 	// zero value keeps the automatic indexed/built-in behavior.
 	PreferNative bool
-	// IndexDirectory is an explicitly built local Trigram index. Empty keeps the
+	// IndexDirectory is an explicitly built local Flit index. Empty keeps the
 	// ordinary on-demand backends; remote searches never populate this field.
 	IndexDirectory string
 	Include        string

@@ -163,7 +163,7 @@ When an AI writes part of your code, the Git client is where you check it, resha
 
 ### Code without leaving the app
 
-- An editor with language servers, formatting and Markdown preview; content search through a Trigram index.
+- An editor with language servers, formatting and Markdown preview; content search through a Flit index.
 - A terminal docked on any side, and SSH workspaces where Git, files, search and terminals run on the remote Linux host.
 
 ### See the state at a glance

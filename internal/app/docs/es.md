@@ -347,7 +347,7 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 
 ### Buscar en el proyecto
 
-`Cmd/Ctrl+Shift+F` en el editor, con distinción de mayúsculas y minúsculas, palabra completa, expresiones regulares y carpetas. Los repositorios locales se indexan con Trigram de forma predeterminada; desactívalo o excluye carpetas en **Configuración → Editor**.
+`Cmd/Ctrl+Shift+F` en el editor, con distinción de mayúsculas y minúsculas, palabra completa, expresiones regulares y carpetas. Los repositorios locales se indexan con Flit de forma predeterminada; desactívalo o excluye carpetas en **Configuración → Editor**.
 
 ## Terminal y SSH
 

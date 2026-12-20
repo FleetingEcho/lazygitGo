@@ -78,7 +78,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	case building:
 		color = theme.Warning
 		label = tr("Building the code search index")
-		tooltip = tr("Building the code search index. This can take a while, and it is what makes searching the whole codebase possible. Until it is ready, search is unavailable.") + "\n" + tr("Click to stop indexing.")
+		tooltip = tr("Building the code search index. It is what makes searching the whole codebase possible. Until it is ready, search is unavailable.") + "\n" + tr("Click to stop indexing.")
 		run = a.confirmStopCodeSearchIndex
 	case index.status == codeSearchIndexReady:
 		color = theme.Success

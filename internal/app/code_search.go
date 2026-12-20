@@ -83,7 +83,7 @@ func scopedCodeSearchPaths(ctx context.Context, root string, paths []string, opt
 }
 
 // searchWorkspaceFiles searches paths in their supplied order. An explicitly
-// built Trigram index supplies fresh candidate files when available; ripgrep and
+// built Flit index supplies fresh candidate files when available; ripgrep and
 // the Go scanner retain cold-search and no-index behavior.
 // codeSearchRequiresIndex is false only in editor tests, which read files directly.
 var codeSearchRequiresIndex = true

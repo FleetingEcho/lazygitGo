@@ -22,7 +22,7 @@ func buildZoektSearchTestIndex(t *testing.T, root string, paths, excluded []stri
 	directory := filepath.Join(t.TempDir(), "index")
 	info, err := buildCodeSearchIndex(context.Background(), root, paths, excluded, directory)
 	if err != nil {
-		t.Fatalf("build Trigram index: %v", err)
+		t.Fatalf("build Flit index: %v", err)
 	}
 	if info.status != codeSearchIndexReady {
 		t.Fatalf("built index status = %v, want ready", info.status)
@@ -51,7 +51,7 @@ func TestZoektWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *tes
 			options.IndexDirectory = directory
 			got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, limit)
 			if err != nil || backend != workspaceSearchBackendZoekt {
-				t.Fatalf("indexed page backend = %v, err %v; want Trigram", backend, err)
+				t.Fatalf("indexed page backend = %v, err %v; want Flit", backend, err)
 			}
 			if !slices.Equal(got, want) {
 				t.Fatalf("indexed page = %+v, want native %+v", got, want)
@@ -176,7 +176,7 @@ func TestCodeSearchIndexBuildsAndRefreshesAutomatically(t *testing.T) {
 	if state.directory == "" || state.documents != 1 || state.bytes <= 0 || state.err != "" {
 		t.Fatalf("automatically built index state = %+v", state)
 	}
-	for _, detail := range []string{"Build index", "Update index", "Delete search index", "Trigram", "No local search index"} {
+	for _, detail := range []string{"Build index", "Update index", "Delete search index", "Flit", "No local search index"} {
 		if h.tester.HasText(detail) {
 			t.Fatalf("automatic indexing exposes %q: %q", detail, h.texts())
 		}
