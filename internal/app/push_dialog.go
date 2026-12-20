@@ -976,7 +976,7 @@ func (a *app) pushCommitsPane() {
 // pushCommitRow is a commit as the History list shows it.
 func (a *app) pushCommitRow(commit repository.PushCommit, badge string, listed ui.ListRow) {
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center), s.Padding(7, 8)).Children(func() {
-		a.authorAvatar(commit.Commit, 18)
+		a.authorAvatarSized(commit.Commit, a.avatarSize)
 		commitRowText(commit.Commit, listed, func() {
 			if badge != "" {
 				rowBadge(badge, listed.Selected)

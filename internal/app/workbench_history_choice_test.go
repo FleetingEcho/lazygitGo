@@ -77,3 +77,52 @@ func TestWorkbenchHistoryStaysScrolledWhenACommitOpens(t *testing.T) {
 		t.Fatalf("the list jumped from row %d to row %d when the commit opened", first, after)
 	}
 }
+
+// The open commit's maximize button shuts the list and the details, reads
+// Restore with both shut by hand too, and gives them back.
+func TestWorkbenchCommitMaximizeFollowsTheFoldedPanes(t *testing.T) {
+	repo, _ := workbenchFixture(t)
+	workbenchGit(t, repo, "commit", "-q", "--allow-empty", "-m", "second")
+	s, tt, updated := newShellTester(t, repository.Snapshot{})
+	w := showTestWorkbench(t, s, tt, updated, repo)
+	tt.Resize(1280, 700)
+	if err := tt.Click("main"); err != nil {
+		t.Fatal(err)
+	}
+	updated.pump(t, tt, "history", func() bool { l := w.currentLog(); return l != nil && len(l.commits) >= 2 })
+	a := s.activeApp()
+	a.openWorkbenchCommit(w, w.currentLog().commits[0])
+	settle := func() {
+		for range 20 {
+			updated.flushPending()
+			redraw()
+			tt.Frame()
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	settle()
+	if err := tt.Click("Maximize panel"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if !w.mem.listCollapsed || !w.mem.detailsCollapsed {
+		t.Fatalf("maximize left list=%v details=%v", w.mem.listCollapsed, w.mem.detailsCollapsed)
+	}
+	if err := tt.Click("Restore panel"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	if w.mem.listCollapsed || w.mem.detailsCollapsed {
+		t.Fatalf("restore left list=%v details=%v", w.mem.listCollapsed, w.mem.detailsCollapsed)
+	}
+	// Both shut by hand: the button reads Restore and opens them.
+	w.mem.listCollapsed, w.mem.detailsCollapsed = true, true
+	settle()
+	if err := tt.Click("Restore panel"); err != nil {
+		t.Fatalf("with both panes shut by hand the button should read Restore: %v", err)
+	}
+	settle()
+	if w.mem.listCollapsed || w.mem.detailsCollapsed {
+		t.Fatal("the button did not open the panes shut by hand")
+	}
+}

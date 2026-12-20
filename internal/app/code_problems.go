@@ -328,7 +328,7 @@ func (a *app) codeProblemsButton() {
 						a.code.problemsLevel = i
 					}
 				})
-				recordedButton(ui.Select(level, names)).Label(tr("Severity")).Style(s.Width(130), s.NoShrink(true))
+				recordedButton(selectField(level, names)).Label(tr("Severity")).Style(s.Width(130), s.NoShrink(true))
 				flatToggleIconButton("Current file only", "Show only the problems of the file in front", fileIcon, 14, 5,
 					func() bool { return a.code.problemsCurrentOnly }, func() { a.code.problemsCurrentOnly = !a.code.problemsCurrentOnly })
 			})

@@ -116,7 +116,7 @@ func (a *app) branchMergeCheckModal() {
 					a.startBranchMergeCheck(name)
 				}
 			})
-			recordedButton(ui.Select(choice, names)).Label(tr("Merge target")).Style(s.Width(s.Fill))
+			recordedButton(selectField(choice, names)).Label(tr("Merge target")).Style(s.Width(s.Fill))
 		})
 		ui.DynamicOn(live(func() string { return a.mergeCheckSummary() }), func(string) { a.mergeCheckResult() })
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {

@@ -93,6 +93,9 @@ type workbenchMemory struct {
 	// listCollapsed shuts the list to a rail; infoCollapsed shuts the details'
 	// card, leaving the history.
 	listCollapsed, infoCollapsed, detailsCollapsed bool
+	// beforeMax is how the list and the details stood when the diff was given the
+	// whole window, for the button that gives them back.
+	beforeMax struct{ list, details bool }
 	// infoShut shuts the details beside the table when no diff is open, so the
 	// table has the whole width.
 	infoShut bool

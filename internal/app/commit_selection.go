@@ -154,7 +154,7 @@ func (a *app) commitSelectionModeButton() {
 }
 
 // batchModeButton turns a list's checkboxes on and off.
-func batchModeButton(label, tooltip string, mode, busy func() bool, toggle func()) {
+func batchModeButton(label, tooltip string, mode, busy func() bool, toggle func()) ui.Element {
 	on := liveBool(mode)
 	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(busy))
 	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
@@ -174,6 +174,7 @@ func batchModeButton(label, tooltip string, mode, busy func() bool, toggle func(
 			ui.Icon(selectCommitsIcon).Style(s.FontSize(13))
 		})
 	})
+	return button
 }
 
 func (a *app) commitSelectionCheckbox(commit repository.Commit) {

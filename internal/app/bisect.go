@@ -310,7 +310,7 @@ func (a *app) bisectRevisionLine(ref func() string) {
 		}
 		commit, _ := a.bisectResolve(hash)
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Tooltip(bisectCommitDetail(commit)).Children(func() {
-			a.authorAvatar(commit, 20)
+			a.authorAvatarSized(commit, a.avatarSize)
 			ui.Text(commit.Subject).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 			ui.Text(commit.ShortHash).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.NoShrink(true))
 		})
@@ -371,7 +371,7 @@ func (a *app) bisectSideForm(title string, kind, name, tip *string, submit func(
 				}
 			}
 		})
-		recordedInput(ui.Select(chosen, labels)).Label(tr(title)+" — "+tr("Kind")).Style(s.Width(96), s.Height(32))
+		recordedInput(selectField(chosen, labels)).Label(tr(title)+" — "+tr("Kind")).Style(s.Width(96), s.Height(32))
 		ui.DynamicOn(live(func() string { return *kind }), func(k string) {
 			if k == "Commit" {
 				a.bisectCommitPicker(title, name)
@@ -484,7 +484,7 @@ func (a *app) bisectCommitPicker(title string, name *string) {
 		render: func(choice contributorBranchChoice) {
 			commit := commits[choice.branch]
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Tooltip(bisectCommitDetail(commit)).Children(func() {
-				a.authorAvatar(commit, 22)
+				a.authorAvatarSized(commit, a.avatarSize)
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 					ui.Text(commit.Subject).Style(s.SingleLine(true))
 					ui.Text(commit.AuthorName).Style(muted, smallText(1), s.SingleLine(true))

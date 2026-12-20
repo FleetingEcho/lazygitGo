@@ -535,7 +535,7 @@ func (a *app) languageSymbolsToolbar() {
 		chosen := bindFunc(func() string { return orders[min(max(state.sort, 0), len(orders)-1)] }, func(name string) {
 			state.sort = max(0, slices.Index(orders, name))
 		})
-		recordedInput(ui.Select(chosen, orders)).Label(tr("Sort document symbols")).Tooltip(tr("Sort document symbols"))
+		recordedInput(selectField(chosen, orders)).Label(tr("Sort document symbols")).Tooltip(tr("Sort document symbols"))
 		ui.Spacer()
 		flatIconButton("Expand all symbols", "Expand all symbols", expandIcon, 13, 4, nil, func() { state.collapsed = nil })
 		flatIconButton("Collapse all symbols", "Collapse all symbols", shrinkIcon, 13, 4, nil, func() {

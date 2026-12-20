@@ -542,7 +542,7 @@ func (s *shell) paletteHistoryLimitSelect() {
 		s.syncPaletteHistoryRecents()
 		s.savePaletteState()
 	})
-	recordedInput(ui.Select(chosen, labels)).Label(tr("Entries to keep")).
+	recordedInput(selectField(chosen, labels)).Label(tr("Entries to keep")).
 		Tooltip(live(func() string { return trf("Keep latest %d", h.limit()) })).
 		Style(st.Width(76), st.Height(26)).Disabled(liveBool(func() bool { return h.loadFailed }))
 }

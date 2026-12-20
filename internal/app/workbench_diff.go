@@ -103,6 +103,7 @@ func (a *app) workbenchCommitState(w *workbenchState) commitDetailViewState {
 		}
 	}
 	state.titleAction = func() {
+		a.workbenchMaximizeButton(w)
 		iconButton("Close diff", "Close the diff", closeIcon, nil, func() { a.closeWorkbenchDiff(w) })
 	}
 	state.requestMessage = func(commit repository.Commit) { a.requestWorkbenchMessage(w, commit) }
@@ -250,4 +251,43 @@ func (a *app) requestWorkbenchFileDiff(w *workbenchState, commit repository.Comm
 			}
 		})
 	}()
+}
+
+// workbenchMaximizeButton gives the open commit the whole window by shutting the
+// list and the details, and gives them back. It reads the panes as they are: with
+// both shut by hand it says Restore and opens them.
+func (a *app) workbenchMaximizeButton(w *workbenchState) {
+	on := func() bool { return w.mem.listCollapsed && w.mem.detailsCollapsed }
+	button := compactIconButton(navButton(""))
+	button.Label(live(func() string {
+		if on() {
+			return tr("Restore panel")
+		}
+		return tr("Maximize panel")
+	})).Tooltip(live(func() string {
+		if on() {
+			return tr("Show the side panes again")
+		}
+		return tr("Give this panel the whole window")
+	}))
+	button.OnClick(handler(func() {
+		if on() {
+			list, details := w.mem.beforeMax.list, w.mem.beforeMax.details
+			if list && details {
+				list, details = false, false
+			}
+			w.mem.listCollapsed, w.mem.detailsCollapsed = list, details
+			return
+		}
+		w.mem.beforeMax.list, w.mem.beforeMax.details = w.mem.listCollapsed, w.mem.detailsCollapsed
+		w.mem.listCollapsed, w.mem.detailsCollapsed = true, true
+	}))
+	button.Children(func() {
+		ui.Icon(live(func() *ui.SVG {
+			if on() {
+				return narrowIcon
+			}
+			return widenIcon
+		})).Style(s.FontSize(14))
+	})
 }

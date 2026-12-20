@@ -271,7 +271,7 @@ func (a *app) changeRequestFilterForm() {
 				chosen := bindFunc(func() string { return names[draft.Draft] }, func(v string) {
 					draft.Draft = max(0, slices.Index(names, v))
 				})
-				recordedInput(ui.Select(chosen, names)).Label(tr("Draft filter")).Style(s.Grow(1))
+				recordedInput(selectField(chosen, names)).Label(tr("Draft filter")).Style(s.Grow(1))
 			})
 			hostingSettingRow("Sort by", "Order returned by the hosting provider", func() {
 				choices := changeRequestSortChoices(a.changeRequests.provider)
@@ -295,7 +295,7 @@ func (a *app) changeRequestFilterForm() {
 						draft.OrderBy = choices[i].field
 					}
 				})
-				recordedInput(ui.Select(chosenField, fields)).Label(tr("Sort field")).Style(s.Grow(1))
+				recordedInput(selectField(chosenField, fields)).Label(tr("Sort field")).Style(s.Grow(1))
 				directions := []string{tr("Descending"), tr("Ascending")}
 				direction := bindFunc(func() string {
 					if draft.Sort == forge.SortAscending {
@@ -309,7 +309,7 @@ func (a *app) changeRequestFilterForm() {
 					}
 				})
 				if !gerrit {
-					recordedInput(ui.Select(direction, directions)).Label(tr("Sort direction")).Style(s.Width(150))
+					recordedInput(selectField(direction, directions)).Label(tr("Sort direction")).Style(s.Width(150))
 				} else {
 					ui.Text(tr("Newest first")).Style(s.TextColor(s.Palette.TextMuted))
 				}

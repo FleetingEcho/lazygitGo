@@ -11,6 +11,9 @@ import (
 // buttons, and shadows under its panes, switched on or off in the settings.
 type chromeStyle struct {
 	square, bevel, borders, shadows bool
+	// sharp is a theme whose corner radius is 0: nothing in it is rounded, whatever
+	// a surface adds to the radius for itself.
+	sharp bool
 	// gap is the space between two panels in pixels, 0 for the style's own.
 	gap float32
 }
@@ -46,6 +49,7 @@ func resolveChrome(s appSettings) chromeStyle {
 		return themeDefault
 	}
 	return chromeStyle{
+		sharp:   s.Radius <= 0,
 		square:  pick(s.SquareCorners, classic),
 		bevel:   pick(s.Bevel, classic),
 		borders: pick(s.ButtonBorders, classic),

@@ -490,7 +490,7 @@ func (a *app) cloneSpeedOptions() {
 				a.cloneModeChoice = v
 				a.cloneFieldChanged()
 			})
-			recordedInput(ui.Select(choice, cloneModeOptions())).Label(tr("Clone mode")).Style(s.Width(330))
+			recordedInput(selectField(choice, cloneModeOptions())).Label(tr("Clone mode")).Style(s.Width(330))
 		})
 		ui.Show(live(func() bool { return a.cloneMode() == repository.CloneShallow }), func() {
 			ui.Field(tr("Commits to fetch"), func() {
