@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -240,4 +242,51 @@ func TestWorktreeLockAndMoveFormsTakeEnter(t *testing.T) {
 	h.waitFor(t, "lock by Enter", func() bool {
 		return calls.has("lock-worktree:/work/feature:lazygitGo") && !h.app.actionBusy
 	})
+}
+
+// The detail of a worktree says how much disk its folder takes, measured off the
+// UI loop and shown once known.
+func TestWorktreeDetailShowsItsDiskSize(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.bin"), make([]byte, 3000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sub", "b.bin"), make([]byte, 2500), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, _ := menuTestAppWithCalls(t)
+	h.app.workspaceTab = sectionWorktrees
+	h.app.snapshot.Worktrees = []repository.Worktree{
+		{Name: "root", Path: t.TempDir(), Branch: "main", Main: true, Modified: 3},
+		{Name: "wt", Path: dir, Branch: "feature/x", Current: true},
+	}
+	h.app.selectedWorktreeRow, h.app.selectedWorktree = 1, 1
+	h.tester.Resize(1280, 760)
+	h.refresh()
+	h.waitFor(t, "the worktree size", func() bool {
+		h.refresh()
+		return slices.Contains(h.tester.Texts(), "5.5 kB")
+	})
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "worktree-size", h.tester)
+	}
+}
+
+// The main worktree heads the list wherever it comes in the repository's own
+// order, and the others keep theirs.
+func TestWorktreeListKeepsTheMainWorktreeFirst(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.snapshot.Worktrees = []repository.Worktree{
+		{Name: "a", Path: "/work/a", Branch: "a"},
+		{Name: "b", Path: "/work/b", Branch: "b"},
+		{Name: "root", Path: "/work/root", Branch: "main", Main: true},
+		{Name: "c", Path: "/work/c", Branch: "c"},
+	}
+	got := h.app.visibleWorktrees()
+	if !slices.Equal(got, []int{2, 0, 1, 3}) {
+		t.Fatalf("order = %v, want the main worktree first and the rest as they were", got)
+	}
 }

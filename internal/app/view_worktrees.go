@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -436,6 +438,15 @@ func (a *app) openWorktree(worktree repository.Worktree) {
 	a.beginOpen()
 }
 
+// openMainWorktree opens the main worktree, given by its path, in a tab of its
+// own, or shows the tab it already has.
+func (a *app) openMainWorktree(root string) {
+	if root == "" || a.actionBusy {
+		return
+	}
+	a.openWorktree(repository.Worktree{Path: root})
+}
+
 // worktreeOpenPath keeps a linked worktree on the source repository's host.
 // Snapshot worktree paths are native POSIX paths for SSH repositories, not
 // local paths to pass back to the opener.
@@ -666,12 +677,24 @@ func (a *app) visibleWorktrees() []int {
 		worktree := worktrees[source]
 		return strings.Join([]string{worktree.Name, worktree.Path, worktree.Branch, worktree.Head}, "\x00")
 	})
-	if !a.worktreeFilterState.applied.active() {
-		return rows
+	if a.worktreeFilterState.applied.active() {
+		rows = slicesKeep(rows, func(source int) bool {
+			return worktreePasses(worktrees[source], a.worktreeFilterState.applied)
+		})
 	}
-	return slicesKeep(rows, func(source int) bool {
-		return worktreePasses(worktrees[source], a.worktreeFilterState.applied)
+	// The main worktree is the root of the others: it stays at the top, however
+	// the list is searched or filtered. The rest keep their order.
+	slices.SortStableFunc(rows, func(x, y int) int {
+		return cmp.Compare(boolRank(!worktrees[x].Main), boolRank(!worktrees[y].Main))
 	})
+	return rows
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func (a *app) selectWorktreeRow(row int) {
@@ -1091,6 +1114,9 @@ func (a *app) worktreeDetailPane() {
 
 // worktreeMark is the square at the left of a worktree: green for the one open,
 // the accent for the others, red for one whose folder is gone.
+// mainWorktreeTip says what "Main" means here, as a branch may be called main too.
+const mainWorktreeTip = "The main worktree: the folder that holds the repository's .git, which the other worktrees share. This is not about a branch named main."
+
 func worktreeMark(worktree repository.Worktree, size float32, selected bool) {
 	tint, glyph := s.Palette.Accent.Alpha(0.14), s.Palette.Accent
 	switch {
@@ -1102,9 +1128,19 @@ func worktreeMark(worktree repository.Worktree, size float32, selected bool) {
 	if selected {
 		tint, glyph = s.Palette.AccentText.Alpha(0.2), s.Palette.AccentText
 	}
-	ui.Box().Style(s.Width(size), s.Height(size), cornerRadius(size/4), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(tint)).Children(func() {
-		ui.Icon(worktreesIcon).Style(s.FontSize(size*0.55), s.TextColor(glyph))
+	// The folder Git itself lives in wears a house, the others the stack, so
+	// the root can be told from the checkouts around it at a glance.
+	icon := worktreesIcon
+	if worktree.Main {
+		icon = homeIcon
+	}
+	mark := ui.Box().Style(s.Width(size), s.Height(size), cornerRadius(size/4), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(tint))
+	if worktree.Main {
+		mark.Tooltip(tr(mainWorktreeTip))
+	}
+	mark.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(size*0.55), s.TextColor(glyph))
 	})
 }
 
@@ -1125,6 +1161,9 @@ func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Eleme
 			ui.Text(where).Style(muted, smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(where)
 		})
 		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			if worktree.Main {
+				worktreeBadge(tr("Main"), s.Palette.TextMuted, false, row.Selected).Tooltip(tr(mainWorktreeTip))
+			}
 			if worktree.Current {
 				worktreeBadge(tr("Current"), s.Palette.Accent, true, row.Selected)
 			}
@@ -1199,8 +1238,15 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 				Tooltip(worktree.Name)
 			// The title is text worth taking: a double click copies it.
 			title.OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", worktree.Name) })))
-			ui.Text(worktree.Path).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).
-				Tooltip(worktree.Path)
+			// The copy button sits right after the path it copies.
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0)).Children(func() {
+				ui.Text(worktree.Path).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).
+					Tooltip(worktree.Path)
+				control := compactIconButton(navButton("")).Label(tr("Copy worktree path")).
+					Tooltip(worktree.Path + "\n" + tr("Copy worktree path"))
+				control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
+				control.OnClick(handler(func() { a.notifyCopied(services, "worktree path", worktree.Path) }))
+			})
 		})
 		// The state sits at the right of the title, not on a row of its own.
 		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
@@ -1299,10 +1345,16 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 		} else {
 			ui.Spacer().Style(s.Grow(1))
 		}
-		control := compactIconButton(navButton("")).Label(tr("Copy worktree path")).
-			Tooltip(worktree.Path + "\n" + tr("Copy worktree path"))
-		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
-		control.OnClick(handler(func() { a.notifyCopied(services, "worktree path", worktree.Path) }))
+		// What the folder takes on disk: its files, the repository's own data too
+		// for the main worktree, whose .git holds the history all of them share.
+		if !worktree.Missing {
+			tip := tr("Disk space used by the files in this worktree")
+			if worktree.Main {
+				tip = tr("Disk space used by this folder, including the repository's .git that every worktree shares")
+			}
+			ui.Text(live(func() string { trackUI(); return a.worktreeSizeText(worktree.Path) })).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.NoShrink(true), s.Font(a.settings.BufferFont)).Tooltip(tip)
+		}
 	})
 	// The branch line above is about the worktree; the changes below are what is
 	// in it. A rule between them says where one stops and the other starts.

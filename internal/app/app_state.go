@@ -796,17 +796,21 @@ type app struct {
 	tagDetails                 tagDetailsUIState
 	worktreeList               listState
 	worktreeFilter             string
-	selectedWorktreeRow        int
-	selectedWorktree           int
-	submoduleList              listState
-	submoduleFilter            string
-	selectedSubmoduleRow       int
-	selectedSubmodule          int
-	reflogList                 listState
-	reflogFilter               string
-	selectedReflogRow          int
-	selectedReflog             int
-	operationDetail            operationDetail
+	// worktreeSizes is what each worktree folder weighed when last measured,
+	// worktreeSizing the folders being measured now.
+	worktreeSizes        map[string]worktreeSize
+	worktreeSizing       map[string]bool
+	selectedWorktreeRow  int
+	selectedWorktree     int
+	submoduleList        listState
+	submoduleFilter      string
+	selectedSubmoduleRow int
+	selectedSubmodule    int
+	reflogList           listState
+	reflogFilter         string
+	selectedReflogRow    int
+	selectedReflog       int
+	operationDetail      operationDetail
 	// Reflog pages are appended from Git only after the list reaches its end.
 	reflogMore    bool
 	reflogLoading bool
