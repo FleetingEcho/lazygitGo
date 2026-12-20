@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path"
 	"runtime"
 	"sort"
 	"strings"
@@ -142,6 +143,8 @@ func rankWorkspaceSearchMatches(matches []workspaceSearchMatch, options workspac
 		path    string
 		matches []scoredMatch
 		best    int
+		tier    int
+		depth   int
 	}
 	groups := make([]matchGroup, 0)
 	for _, match := range matches {
@@ -195,9 +198,22 @@ func rankWorkspaceSearchMatches(matches []workspaceSearchMatch, options workspac
 		})
 	}
 
+	// Source files come before documentation, tests and vendored code, and a
+	// file named after the query before both. Then the line's fzf score, then
+	// shallower paths, which are the repository's own central files.
+	for index := range groups {
+		groups[index].tier = workspaceSearchPathTier(groups[index].path, options)
+		groups[index].depth = strings.Count(groups[index].path, "/")
+	}
 	sort.SliceStable(groups, func(i, j int) bool {
+		if groups[i].tier != groups[j].tier {
+			return groups[i].tier < groups[j].tier
+		}
 		if groups[i].best != groups[j].best {
 			return groups[i].best > groups[j].best
+		}
+		if groups[i].depth != groups[j].depth {
+			return groups[i].depth < groups[j].depth
 		}
 		return groups[i].path < groups[j].path
 	})
@@ -208,4 +224,28 @@ func rankWorkspaceSearchMatches(matches []workspaceSearchMatch, options workspac
 		}
 	}
 	return ranked
+}
+
+// workspaceSearchPathTier orders files for the result list: 0 for a file whose
+// name contains the plain query, 1 for ordinary source, 2 for documentation,
+// tests, examples, generated output and vendored code.
+func workspaceSearchPathTier(name string, options workspaceSearchOptions) int {
+	lower := strings.ToLower(name)
+	base := lower[strings.LastIndex(lower, "/")+1:]
+	switch path.Ext(base) {
+	case ".md", ".rst", ".txt", ".adoc", ".svg", ".json", ".lock", ".sum", ".po", ".yaml", ".yml", ".csv":
+		return 2
+	}
+	for _, segment := range strings.Split(lower, "/") {
+		switch segment {
+		case "documentation", "docs", "doc", "test", "tests", "testing", "testdata", "selftests", "examples", "example",
+			"samples", "sample", "vendor", "third_party", "node_modules", "generated", "dist", "build", "fixtures":
+			return 2
+		}
+	}
+	if !options.RegularExpr && options.Query != "" && strings.Contains(base, strings.ToLower(options.Query)) &&
+		!strings.Contains(base, "_test.") && !strings.Contains(base, ".test.") {
+		return 0
+	}
+	return 1
 }

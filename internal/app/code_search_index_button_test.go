@@ -161,23 +161,6 @@ func TestHugeFolderIsNotIndexedUnasked(t *testing.T) {
 	}
 }
 
-// A large repository's first build says it may take a while and how to stop it,
-// once.
-func TestLargeRepositoryIndexNoticeIsShownOnce(t *testing.T) {
-	h := menuTestApp(t)
-	a := h.app
-	a.snapshot.Root = t.TempDir()
-	a.noticeHugeCodeSearchIndex(codeSearchIndexHugeFiles - 1)
-	if len(a.pendingToasts) != 0 {
-		t.Fatal("a small repository got the notice")
-	}
-	a.noticeHugeCodeSearchIndex(codeSearchIndexHugeFiles)
-	a.noticeHugeCodeSearchIndex(codeSearchIndexHugeFiles)
-	if len(a.pendingToasts) != 1 || a.pendingToasts[0].onAction == nil {
-		t.Fatalf("toasts = %+v", a.pendingToasts)
-	}
-}
-
 // Opening a repository does not read its files or start the search index: that
 // waits until the user enters the Code page, so a codebase nobody searches is
 // never indexed.

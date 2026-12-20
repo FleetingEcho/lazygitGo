@@ -361,8 +361,7 @@ type codeState struct {
 	// searched code in this repository. Until then nothing builds the search
 	// index: opening a repository must not cost the memory and time of indexing
 	// a codebase the user may never search.
-	hugeIndexNoticeRoot string
-	searchIndexWanted   bool
+	searchIndexWanted bool
 	// indexAskedRoot is the folder whose index the user started themselves.
 	indexAskedRoot string
 	// searchIndexActive is installed by the shell. Nil means a standalone

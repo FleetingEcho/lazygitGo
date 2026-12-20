@@ -77,6 +77,8 @@ const (
 var cacheEntries = []cacheEntry{
 	{id: "zoekt", label: "Trigram search indexes", location: locationCache, folder: codeSearchCacheDirName, clear: clearIndexes,
 		description: "Indexes built and queried by Trigram. They speed up full-text Code Search across local repository files without rescanning every file for every query."},
+	{id: "legacy-index", label: "Previous search indexes", location: locationCache, folder: legacyCodeSearchCacheDirName, clear: clearFolder,
+		description: "Search indexes left by an earlier version. This version builds its own indexes, so these are no longer used and can be deleted."},
 	{id: "avatars", label: "Cached avatars", location: locationCache, folder: avatarCacheDirName, clear: clearAvatars,
 		description: "Commit-author images shown next to commits. Caching avoids repeated downloads from Git hosting services."},
 	{id: "authors", label: "Author lists", location: locationCache, folder: authorsCacheDirName, clear: clearFolder,
@@ -239,7 +241,21 @@ func (a *app) cacheInventoryRows(totalDescription string) {
 		ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1), s.Margin(8, 0, 0, 0))
 	}
 	roots := func() cacheRoots { return cacheRoots{cache: a.pathCache, data: a.pathUserData, logs: a.pathLogs()} }
+	var drawEntry func(entry cacheEntry)
 	draw := func(entry cacheEntry) {
+		id := entry.id
+		if id == "legacy-index" {
+			// Only a machine upgraded from an earlier version has these.
+			ui.DynamicOn(live(func() bool { return a.cacheUsage.rowBytes(id) > 0 }), func(present bool) {
+				if present {
+					drawEntry(entry)
+				}
+			})
+			return
+		}
+		drawEntry(entry)
+	}
+	drawEntry = func(entry cacheEntry) {
 		id := entry.id
 		ui.Column().Style(s.Width(s.Fill), s.Gap(0)).Children(func() {
 			row(entry.label, entry.description, func() int64 { return a.cacheUsage.rowBytes(id) }, func() { a.cacheEntryControls(entry, roots) })
