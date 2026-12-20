@@ -48,6 +48,7 @@ It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
 | 🪝 **Hooks** | Check a push, a commit or a branch deletion before it happens, in the app and, once installed as Git hooks, on the command line: secrets, large files, message format, protected branches, a co-author policy, or your own rule or command. An AI can write them from a prompt you copy. |
 | 🔎 **Powerful filters** | One filter for Graph, History and Branches: author, co-author, path, time, base, and how history is walked. Saved filters, and the same filter on tags, stashes, worktrees, submodules, the reflog and pull requests. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
+| 🔍 **[Flit code search](#flit-code-search)** | Search local code with plain text or regular expressions. Flit updates its index as you or an AI assistant edit files. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
 | 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, **한국어 (Korean, new)**, Español and Français. Switch any time in **Settings → Appearance**. |
@@ -98,6 +99,21 @@ Git may need to walk the entire history to order the Graph or follow renames. Th
 Reading more history never starts over: each page reads only the commits after the ones shown. Leaving History or the Graph stops the read at once, keeps the newest 1,000 rows and gives the rest back, so the memory drops within seconds instead of staying at the scrolled depth.
 
 Timings measured with lazygitGo `dc6492de` (the memory table too, read from the status bar), Git 2.56.0 and Go 1.27.3 on a MacBook with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
+
+### Flit code search
+
+**Flit** is lazygitGo’s built-in code search engine, written in Go. It uses a trigram index to narrow the search to likely files, then reads those files to verify each match. The first 500 matches appear while Flit finishes searching and ranks files by relevance.
+
+On a Linux kernel worktree (HEAD `93204efc930b`), Flit indexed **97,035 files** in **12.76 s**. The index took **97.6 MB** on disk, including the file manifest.
+
+| Query | Matches | Files | First 500 | All results |
+| --- | ---: | ---: | ---: | ---: |
+| `spin_lock_irqsave` | 15,911 | 3,441 | 17 ms | 185 ms |
+| `dma_alloc_coherent` | 2,024 | 850 | 67 ms | 107 ms |
+| `TODO` | 6,428 | 3,184 | 135 ms | 1,519 ms |
+| `prompt` | 1,120 | 331 | 387 ms | 504 ms |
+
+Measured with lazygitGo `1d045571` on an Apple M3 Pro. Times include verification, ranking and list preparation, excluding typing delay and rendering. Each query ran once to warm the cache, then five times for the median. Only `prompt` ignored case. Searches covered tracked regular files up to 8 MiB.
 
 ## Install
 
