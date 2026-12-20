@@ -127,7 +127,7 @@ func filterCodePathsFzfCancelable(paths []string, query string, cancel *atomic.B
 }
 
 // rankWorkspaceSearchMatches applies fzf's mature relevance scoring only after
-// ripgrep or the native scanner has established the exact result set. This
+// the index or the native scanner has established the exact result set. This
 // keeps case, word, regex, and highlight semantics identical while
 // presenting the most relevant lines first. Groups stay intact for the UI.
 func rankWorkspaceSearchMatches(matches []workspaceSearchMatch, options workspaceSearchOptions) []workspaceSearchMatch {

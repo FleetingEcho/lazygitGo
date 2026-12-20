@@ -50,7 +50,7 @@ var cacheRepositoryTranslations = map[string]map[string]string{
 		"Cached avatars cleared":                                                               "头像缓存已清理",
 		"Approximately %s will be reclaimed. No repository index or recent entry is affected.": "预计可释放 %s。不会影响任何仓库索引或最近记录。",
 		"Freed %s. Repository indexes and recent entries were kept.":                           "已释放 %s。仓库索引和最近记录均已保留。",
-		"Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.": "删除所有项目的 Zoekt 代码搜索索引和作者头像缓存。它们会在需要时重新生成。",
+		"Delete ALL Trigram code-search indexes and cached author avatars across every project. They are recreated when needed.": "删除所有项目的 Trigram 代码搜索索引和作者头像缓存。它们会在需要时重新生成。",
 	},
 	"zh-Hant": {
 		"Manage repositories": "管理儲存庫",
@@ -98,7 +98,7 @@ var cacheRepositoryTranslations = map[string]map[string]string{
 		"Cached avatars cleared":                                                               "頭像快取已清理",
 		"Approximately %s will be reclaimed. No repository index or recent entry is affected.": "預計可釋放 %s。不會影響任何儲存庫索引或最近記錄。",
 		"Freed %s. Repository indexes and recent entries were kept.":                           "已釋放 %s。儲存庫索引和最近記錄均已保留。",
-		"Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.": "刪除所有專案的 Zoekt 程式碼搜尋索引和作者頭像快取。它們會在需要時重新產生。",
+		"Delete ALL Trigram code-search indexes and cached author avatars across every project. They are recreated when needed.": "刪除所有專案的 Trigram 程式碼搜尋索引和作者頭像快取。它們會在需要時重新產生。",
 	},
 	"ja": {
 		"Manage repositories": "リポジトリを管理",
@@ -146,7 +146,7 @@ var cacheRepositoryTranslations = map[string]map[string]string{
 		"Cached avatars cleared":                                                               "アバターキャッシュを削除しました",
 		"Approximately %s will be reclaimed. No repository index or recent entry is affected.": "約 %s を解放できます。リポジトリのインデックスと最近の項目には影響しません。",
 		"Freed %s. Repository indexes and recent entries were kept.":                           "%s を解放しました。リポジトリのインデックスと最近の項目は保持されています。",
-		"Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.": "すべてのプロジェクトにある Zoekt コード検索インデックスと作成者アバターのキャッシュを完全に削除します。必要に応じて再生成されます。",
+		"Delete ALL Trigram code-search indexes and cached author avatars across every project. They are recreated when needed.": "すべてのプロジェクトにある Trigram コード検索インデックスと作成者アバターのキャッシュを完全に削除します。必要に応じて再生成されます。",
 	},
 	"es": {
 		"Manage repositories": "Gestionar repositorios",
@@ -194,7 +194,7 @@ var cacheRepositoryTranslations = map[string]map[string]string{
 		"Cached avatars cleared":                                                               "Avatares en caché eliminados",
 		"Approximately %s will be reclaimed. No repository index or recent entry is affected.": "Se liberarán aproximadamente %s. Esta acción no afecta a ningún índice de repositorio ni a ninguna entrada reciente.",
 		"Freed %s. Repository indexes and recent entries were kept.":                           "Se han liberado %s. Se han conservado los índices de repositorio y las entradas recientes.",
-		"Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.": "Elimina TODOS los índices de búsqueda de código de Zoekt y los avatares de autores en caché de todos los proyectos. Se vuelven a crear cuando sea necesario.",
+		"Delete ALL Trigram code-search indexes and cached author avatars across every project. They are recreated when needed.": "Elimina TODOS los índices de búsqueda de código de Trigram y los avatares de autores en caché de todos los proyectos. Se vuelven a crear cuando sea necesario.",
 	},
 	"fr": {
 		"Manage repositories": "Gérer les dépôts",
@@ -242,6 +242,6 @@ var cacheRepositoryTranslations = map[string]map[string]string{
 		"Cached avatars cleared":                                                               "Avatars en cache effacés",
 		"Approximately %s will be reclaimed. No repository index or recent entry is affected.": "Environ %s seront libérés. Cette action n’affecte aucun index de dépôt ni aucune entrée récente.",
 		"Freed %s. Repository indexes and recent entries were kept.":                           "%s ont été libérés. Les index de dépôts et les entrées récentes ont été conservés.",
-		"Delete ALL Zoekt code-search indexes and cached author avatars across every project. They are recreated when needed.": "Supprime TOUS les index de recherche de code Zoekt et les avatars d’auteurs en cache de tous les projets. Ils sont recréés au besoin.",
+		"Delete ALL Trigram code-search indexes and cached author avatars across every project. They are recreated when needed.": "Supprime TOUS les index de recherche de code Trigram et les avatars d’auteurs en cache de tous les projets. Ils sont recréés au besoin.",
 	},
 }

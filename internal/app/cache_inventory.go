@@ -75,8 +75,8 @@ const (
 
 // cacheEntries is every store, in the order the page shows it.
 var cacheEntries = []cacheEntry{
-	{id: "zoekt", label: "Zoekt search indexes", location: locationCache, folder: codeSearchCacheDirName, clear: clearIndexes,
-		description: "Indexes built and queried by Zoekt. They speed up full-text Code Search across local repository files without rescanning every file for every query."},
+	{id: "zoekt", label: "Trigram search indexes", location: locationCache, folder: codeSearchCacheDirName, clear: clearIndexes,
+		description: "Indexes built and queried by Trigram. They speed up full-text Code Search across local repository files without rescanning every file for every query."},
 	{id: "avatars", label: "Cached avatars", location: locationCache, folder: avatarCacheDirName, clear: clearAvatars,
 		description: "Commit-author images shown next to commits. Caching avoids repeated downloads from Git hosting services."},
 	{id: "authors", label: "Author lists", location: locationCache, folder: authorsCacheDirName, clear: clearFolder,

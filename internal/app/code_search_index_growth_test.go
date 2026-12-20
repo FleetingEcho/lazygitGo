@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Reopening the same unchanged repository must not accumulate Zoekt shards.
+// Reopening the same unchanged repository must not accumulate index files.
 func makeZoektGrowthRepository(t *testing.T) (string, []string) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "repo")
@@ -25,7 +25,7 @@ func makeZoektGrowthRepository(t *testing.T) (string, []string) {
 	return root, []string{"pkg/sample.go"}
 }
 
-// Reopening the same unchanged repository must not accumulate Zoekt shards.
+// Reopening the same unchanged repository must not accumulate index files.
 func TestRepeatedZoektInspectionDoesNotGrowDiskUsage(t *testing.T) {
 	requireCodeSearchIndex(t)
 	root, paths := makeZoektGrowthRepository(t)
@@ -78,7 +78,7 @@ func TestForcedZoektRebuildDoesNotAccumulateGenerations(t *testing.T) {
 	shardCount := 0
 	for _, entry := range entries {
 		names = append(names, entry.Name())
-		if strings.HasPrefix(entry.Name(), "working_") {
+		if entry.Name() == codeSearchTrigramFile {
 			shardCount++
 		}
 	}
@@ -120,12 +120,8 @@ func TestZoektSourceBudgetSkipsIndexWithoutLosingNativeSearch(t *testing.T) {
 		t.Fatalf("oversized repository left index data behind: %v", statErr)
 	}
 	options := workspaceSearchOptions{Query: "needle", IndexDirectory: directory}
-	if _, indexed := searchWorkspaceFilesZoekt(ctx, root, paths, options, 10); indexed {
-		t.Fatal("over-budget repository used a partial Zoekt index")
-	}
-	matches, err := searchWorkspaceFilesGoWithOptions(ctx, root, paths, options, 10)
-	if err != nil || len(matches) == 0 {
-		t.Fatalf("native search fallback lost matches: matches=%d err=%v", len(matches), err)
+	if _, err := searchWorkspaceFilesIndexed(ctx, root, paths, options, 10); !errors.Is(err, errCodeSearchIndexRequired) {
+		t.Fatalf("over-budget repository search error = %v, want the index requirement", err)
 	}
 }
 
@@ -211,9 +207,9 @@ func TestZoektIndexLeavesBigAndGeneratedFilesToTheNativeSearch(t *testing.T) {
 	if info.documents != 1 {
 		t.Fatalf("indexed %d documents, want only the ordinary file", info.documents)
 	}
-	matches, ok := searchWorkspaceFilesZoekt(context.Background(), root, paths,
+	matches, err := searchWorkspaceFilesIndexed(context.Background(), root, paths,
 		workspaceSearchOptions{Query: "findme", IndexDirectory: directory}, 10)
-	if !ok || len(matches) != 2 {
-		t.Fatalf("matches = %+v, ok = %v: the skipped file was not searched", matches, ok)
+	if err != nil || len(matches) != 2 {
+		t.Fatalf("matches = %+v, err = %v: the skipped file was not searched", matches, err)
 	}
 }

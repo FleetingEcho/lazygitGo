@@ -356,7 +356,6 @@ type codeState struct {
 	searchCaseSensitive    bool
 	searchWholeWord        bool
 	searchRegularExpr      bool
-	searchNativeOnly       bool
 	searchIndex            codeSearchIndexState
 	// searchIndexWanted is set once the user has entered the Code page or
 	// searched code in this repository. Until then nothing builds the search
@@ -520,7 +519,6 @@ func (a *app) resetCode() {
 	a.code.searchCaseSensitive = false
 	a.code.searchWholeWord = false
 	a.code.searchRegularExpr = false
-	a.code.searchNativeOnly = false
 	a.code.searchRipgrepKnown = false
 	a.code.searchRipgrepAvailable = false
 	a.code.searchInclude, a.code.searchExclude = "", ""

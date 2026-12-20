@@ -571,7 +571,7 @@ func init() {
 		"Binary changes cannot be divided into hunks. Use the whole-file actions instead.":    "바이너리 변경은 헝크로 나눌 수 없습니다. 파일 전체 작업을 사용하세요.",
 		"This diff has no content hunks to change.":                                           "이 diff에는 변경할 내용 헝크가 없습니다.",
 		"Mode-only changes cannot be divided into hunks. Use the whole-file actions instead.": "모드만 바뀐 변경은 헝크로 나눌 수 없습니다. 파일 전체 작업을 사용하세요.",
-		"Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.": "코드 검색 인덱스를 만드는 중입니다. 시간이 걸릴 수 있으며, 이 인덱스가 코드베이스 전체 검색을 빠르게 합니다. 준비될 때까지 검색은 ripgrep을 사용합니다.",
+		"Building the code search index. This can take a while, and it is what makes searching the whole codebase possible. Until it is ready, search is unavailable.": "코드 검색 인덱스를 만드는 중입니다. 시간이 걸릴 수 있으며, 코드베이스 전체 검색은 이 인덱스에 의존합니다. 준비되기 전에는 검색을 사용할 수 없습니다.",
 		"Double-click to pause indexing.":           "더블클릭하면 인덱싱을 일시 중지합니다.",
 		"Highlight the branch of the chosen commit": "선택한 커밋의 브랜치 강조",
 		"Branch line":             "브랜치 줄",

@@ -276,7 +276,7 @@ type app struct {
 
 	// pathUserData caches the per-user directory the history is stored in,
 	// "" until a window exists to resolve it from. pathCache holds reproducible
-	// data such as Zoekt shards outside every repository working tree.
+	// data such as Trigram shards outside every repository working tree.
 	pathUserData       string
 	pathCache          string
 	cacheCleanupBusy   bool

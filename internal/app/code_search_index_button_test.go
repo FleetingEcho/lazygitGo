@@ -76,7 +76,7 @@ func TestTruncatedPlainFolderSkipsCodeSearchIndex(t *testing.T) {
 
 func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 	if !codeSearchIndexingSupported() {
-		t.Skip("Zoekt is unavailable on this platform")
+		t.Skip("Trigram is unavailable on this platform")
 	}
 	h := menuTestApp(t)
 	a := h.app
@@ -221,7 +221,7 @@ func TestEnteringCodeOrSearchingWantsTheSearchIndex(t *testing.T) {
 // before it starts anything.
 func TestStoppedIndexOffersAStartButtonThatAsks(t *testing.T) {
 	if !codeSearchIndexingSupported() {
-		t.Skip("Zoekt is unavailable on this platform")
+		t.Skip("Trigram is unavailable on this platform")
 	}
 	h := menuTestApp(t)
 	a := h.app

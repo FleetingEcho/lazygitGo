@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -420,7 +421,6 @@ func TestCodeWorkspaceSearchOpensTheMatchedLine(t *testing.T) {
 func TestCodeWorkspaceSearchSelectsTheRequestedRepeatedMatch(t *testing.T) {
 	h := menuTestApp(t)
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle and needle\n"})
-	h.app.code.searchNativeOnly = true
 	h.app.code.searchQuery = "needle"
 	h.app.focusCodeSearch()
 	h.app.beginCodeSearch()
@@ -481,15 +481,9 @@ func TestCodeSearchEmptyStateShowsHelpfulGuidance(t *testing.T) {
 // even when the backend changes mid-session. The state is still tracked so a
 // fresh search never inherits a stale backend.
 func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
-	if _, err := exec.LookPath("rg"); err != nil {
-		t.Skip("ripgrep is not installed")
-	}
-	originalLookPath := workspaceSearchLookPath
-	t.Cleanup(func() { workspaceSearchLookPath = originalLookPath })
-
 	badgeTexts := []string{
-		"ripgrep", "Zoekt", "Go scanner", "Build index", "Update index",
-		"Search powered by", "Use ripgrep", "Search index", "at a time",
+		"ripgrep", "Trigram", "Go scanner", "Build index", "Update index",
+		"Search powered by", "Search index", "at a time",
 	}
 	h := menuTestApp(t)
 	assertNoBadges := func(stage string) {
@@ -508,14 +502,13 @@ func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 	h.app.code.sidebar = codeSidebarSearch
 	h.app.code.searchQuery = "needle"
 	h.app.beginCodeSearch()
-	h.waitFor(t, "the ripgrep search", func() bool { return !h.app.code.searchRunning })
+	h.waitFor(t, "the first search", func() bool { return !h.app.code.searchRunning })
 	h.refresh()
-	if h.app.code.searchBackend != workspaceSearchBackendRipgrep {
-		t.Fatalf("search backend = %v, want ripgrep", h.app.code.searchBackend)
+	if h.app.code.searchBackend != workspaceSearchBackendGo {
+		t.Fatalf("search backend = %v, want Go", h.app.code.searchBackend)
 	}
-	assertNoBadges("the ripgrep-backed search")
+	assertNoBadges("the first search")
 
-	workspaceSearchLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	h.app.beginCodeSearch()
 	if h.app.code.searchBackend != workspaceSearchBackendNone {
 		t.Fatal("a new search retained the previous search's backend")
@@ -610,7 +603,7 @@ func TestCodeSearchHidesBackendsAndExposesVSCodeReplaceControls(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"match.txt": "Needle needle\n"})
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	h.refresh()
-	for _, implementationDetail := range []string{"Use ripgrep", "Build index", "Update index", "Delete search index", "500 at a time", "Zoekt"} {
+	for _, implementationDetail := range []string{"Build index", "Update index", "Delete search index", "500 at a time", "Trigram"} {
 		if _, found := h.tester.Find(implementationDetail); found || h.tester.HasText(implementationDetail) {
 			t.Fatalf("search exposes implementation detail %q: %q", implementationDetail, h.texts())
 		}
@@ -991,14 +984,10 @@ func TestCodeSearchEditingCancelsActiveWorkAndStartsLatestQuery(t *testing.T) {
 }
 
 func TestCodeSearchClearCancelsNativeFileScan(t *testing.T) {
-	originalLookPath, originalRead := workspaceSearchLookPath, workspaceSearchReadFile
-	t.Cleanup(func() {
-		workspaceSearchLookPath = originalLookPath
-		workspaceSearchReadFile = originalRead
-	})
-	workspaceSearchLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	originalRead := workspaceSearchReadFile
+	t.Cleanup(func() { workspaceSearchReadFile = originalRead })
 	started := make(chan struct{})
-	readPaths := make(chan string, 4)
+	readPaths := make(chan string, 64)
 	workspaceSearchReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
 		readPaths <- filename
 		select {
@@ -1011,10 +1000,11 @@ func TestCodeSearchClearCancelsNativeFileScan(t *testing.T) {
 	}
 
 	h := menuTestApp(t)
-	useRealCodeWorkspace(t, h, map[string]string{
-		"first.txt":  "needle\n",
-		"second.txt": "needle\n",
-	})
+	files := map[string]string{}
+	for i := range 50 {
+		files[fmt.Sprintf("file%02d.txt", i)] = "needle\n"
+	}
+	useRealCodeWorkspace(t, h, files)
 	h.tester.Key(ui.Cmd|ui.Shift, ui.KeyF)
 	h.tester.Type("needle")
 	h.tester.Key(0, ui.KeyEnter)
@@ -1023,14 +1013,16 @@ func TestCodeSearchClearCancelsNativeFileScan(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the native search did not reach its first file")
 	}
+	// Give every worker of the parallel scan time to block in its first read.
+	time.Sleep(200 * time.Millisecond)
 
 	if err := h.tester.Click("Clear"); err != nil {
 		t.Fatal(err)
 	}
 	h.updates.waitForUpdate(t)
 	h.refresh()
-	if len(readPaths) != 1 {
-		t.Fatalf("clearing the query allowed the native scan to read %d files", len(readPaths))
+	if got, most := len(readPaths), min(runtime.GOMAXPROCS(0), 8); got < 1 || got > most {
+		t.Fatalf("clearing the query allowed the native scan to read %d files, want at most the %d workers", got, most)
 	}
 	if h.app.code.searchRunning || h.app.code.searchCancel != nil || h.app.code.searchSubmitted != "" || len(h.app.code.searchResults) != 0 {
 		t.Fatalf("the cancelled native search retained work or results: running=%v cancel=%v submitted=%q results=%d",
@@ -2183,5 +2175,28 @@ func TestCodeExplorerContextMenuHighlightsRow(t *testing.T) {
 		if during == before || during == after {
 			t.Errorf("%s background before=%v during=%v after=%v", label, before, during, after)
 		}
+	}
+}
+
+func TestCodeSearchWithoutAnIndexExplainsInsteadOfSearching(t *testing.T) {
+	originalRead := workspaceSearchReadFile
+	t.Cleanup(func() { workspaceSearchReadFile = originalRead })
+	reads := 0
+	workspaceSearchReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
+		reads++
+		return originalRead(ctx, filename)
+	}
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
+	codeSearchRequiresIndex = true
+	h.app.code.searchIndex.status = codeSearchIndexMissing
+	h.app.code.searchQuery = "needle"
+	h.app.beginCodeSearch()
+	h.waitFor(t, "the refused search", func() bool { return !h.app.code.searchRunning })
+	if reads != 0 || len(h.app.code.searchResults) != 0 {
+		t.Fatalf("search without an index read %d files and returned %d matches", reads, len(h.app.code.searchResults))
+	}
+	if !strings.Contains(h.app.code.searchError, "code search index") {
+		t.Fatalf("search error = %q, want an explanation about the index", h.app.code.searchError)
 	}
 }

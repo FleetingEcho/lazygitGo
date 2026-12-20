@@ -56,13 +56,13 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	case a.code.filesTruncated:
 		color = theme.Danger
 		label = tr("Code search index is not available")
-		tooltip = tr("This folder has too many files to index, so search uses ripgrep.")
+		tooltip = tr("This folder has too many files to index, so search is unavailable.")
 	case unsupported:
 		// Where the index cannot be built (Windows) the icon stays, dimmed,
 		// so the missing index reads as a limit of the platform, not a fault.
 		color = theme.TextMuted.Alpha(0.5)
 		label = tr("Code search index is not available")
-		tooltip = tr("This platform cannot build the code search index yet, so search uses ripgrep.")
+		tooltip = tr("This platform cannot build the code search index yet, so search is unavailable.")
 	case !a.zoektCodeSearchEnabled():
 		label = tr("Code search index is off")
 		tooltip = tr("Code search index is off for this repository. Click to turn it on and build it.")
@@ -72,13 +72,13 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		// the user says so.
 		color = theme.Danger
 		label = tr("Code search indexing is stopped")
-		notice = tr("Indexing is stopped for this repository, so search uses ripgrep.")
+		notice = tr("Indexing is stopped for this repository, so search is unavailable.")
 		tooltip = tr("Click to start indexing.")
 		run = a.confirmStartCodeSearchIndex
 	case building:
 		color = theme.Warning
 		label = tr("Building the code search index")
-		tooltip = tr("Building the code search index. This can take a while, and it is what makes searching the whole codebase fast. Until it is ready, search uses ripgrep.") + "\n" + tr("Click to stop indexing.")
+		tooltip = tr("Building the code search index. This can take a while, and it is what makes searching the whole codebase possible. Until it is ready, search is unavailable.") + "\n" + tr("Click to stop indexing.")
 		run = a.confirmStopCodeSearchIndex
 	case index.status == codeSearchIndexReady:
 		color = theme.Success
@@ -88,11 +88,11 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	case index.status == codeSearchIndexUnavailable:
 		color = theme.Warning
 		label = tr("Code search index is too large")
-		tooltip = trf("This repository is over the %d GiB index limit, so search uses ripgrep. Click to change the limit in Settings.", codeSearchIndexSourceBytesLimit()>>30)
+		tooltip = trf("This repository is over the %d GiB index limit, so search is unavailable. Click to change the limit in Settings.", codeSearchIndexSourceBytesLimit()>>30)
 		run = func() { a.openSettingsSection(settingsPageCache) }
 	default:
 		label = tr("Code search is not indexed")
-		tooltip = tr("This repository is not indexed, so search uses ripgrep. Click to build the index.")
+		tooltip = tr("This repository is not indexed, so search is unavailable. Click to build the index.")
 		run = a.confirmStartCodeSearchIndex
 	}
 	button := navButtonBase().Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),

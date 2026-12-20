@@ -16,10 +16,10 @@ type workspaceSearchOptions struct {
 	CaseSensitive bool
 	WholeWord     bool
 	RegularExpr   bool
-	// PreferNative bypasses indexed search and ripgrep even when available. The
-	// zero value keeps the automatic indexed/ripgrep/Go fallback behavior.
+	// PreferNative bypasses indexed search even when available. The
+	// zero value keeps the automatic indexed/built-in behavior.
 	PreferNative bool
-	// IndexDirectory is an explicitly built local Zoekt index. Empty keeps the
+	// IndexDirectory is an explicitly built local Trigram index. Empty keeps the
 	// ordinary on-demand backends; remote searches never populate this field.
 	IndexDirectory string
 	Include        string
@@ -122,7 +122,7 @@ func workspaceSearchWordRune(r rune) bool {
 
 // These are dependency mirrors and generated output, not repository source.
 // Git tracks some of them in large repositories, so gitignore-aware discovery
-// alone does not keep their contents out of ripgrep's expensive file scan.
+// alone does not keep their contents out of the expensive file scan.
 var workspaceSearchDefaultExcludedDirectories = []string{
 	".git", ".jj", ".hg", ".svn",
 	"node_modules", "bower_components",

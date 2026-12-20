@@ -45,9 +45,9 @@ func BenchmarkCodeSearchIndexQueryReuse(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
-				matches, indexed := searchWorkspaceFilesZoekt(context.Background(), root, paths, options, codeSearchPageSize)
-				if !indexed || len(matches) == 0 {
-					b.Fatalf("indexed candidate search = %d matches, available=%v", len(matches), indexed)
+				matches, err := searchWorkspaceFilesIndexed(context.Background(), root, paths, options, codeSearchPageSize)
+				if err != nil || len(matches) == 0 {
+					b.Fatalf("indexed candidate search = %d matches, err=%v", len(matches), err)
 				}
 			}
 		})

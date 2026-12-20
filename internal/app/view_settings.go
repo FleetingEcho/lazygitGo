@@ -614,7 +614,7 @@ func indexLimitLabel(gib int) string {
 }
 
 // indexLimitSelect chooses how much source one repository may put into its
-// Zoekt index. Repositories over it use ripgrep and the native search instead.
+// Trigram index. Repositories over it cannot be searched.
 // Choosing again lets a repository that was too large try its index again.
 func (a *app) indexLimitSelect() {
 	options := make([]string, 0, len(codeSearchIndexLimitChoicesGiB))
@@ -636,7 +636,7 @@ func (a *app) indexLimitSelect() {
 	// The same row as the usage figures above: the title, an info badge that
 	// carries the explanation, and the control at the end.
 	const label = "Index size limit"
-	const description = "The most source content one repository may put into its search index. Larger repositories use ripgrep instead. The index on disk is several times bigger than the source it covers."
+	const description = "The most source content one repository may put into its search index. Larger repositories cannot be searched."
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
 		revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
 		cacheInfoBadge(label, description)
@@ -1340,11 +1340,11 @@ func (a *app) autoSaveSettings() {
 func (a *app) zoektSearchSettings() {
 	ui.DynamicOn(live(func() bool { return a.currentZoektRepositoryRoot() == "" }), func(none bool) {
 		if none {
-			settingRow("Code search", tr("Open a repository to choose whether it uses Zoekt."), func() {})
+			settingRow("Code search", tr("Open a repository to choose whether it uses Trigram."), func() {})
 			return
 		}
-		settingsSwitch("Use Zoekt code search",
-			"Zoekt builds a local full-text index of repository files to speed up Code Search. Disable it to use ripgrep or the built-in search and save disk space.",
+		settingsSwitch("Use Trigram code search",
+			"Trigram builds a local full-text index of repository files. Code Search needs it: disable it and search stops working for this repository, but disk space is saved.",
 			settingsRefusable(a.zoektCodeSearchEnabled, func(on bool) {
 				if on {
 					a.enableZoekt()

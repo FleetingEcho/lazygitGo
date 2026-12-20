@@ -149,7 +149,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageEditor, "Minimap", "Built-in editor preferences"},
 	{settingsPageEditor, "Error Lens", "Built-in editor preferences"},
 	{settingsPageEditor, "Sticky symbol header", "Built-in editor preferences"},
-	{settingsPageEditor, "Use Zoekt code search", "Build a local full-text index for repository files"},
+	{settingsPageEditor, "Use Trigram code search", "Build a local full-text index for repository files"},
 	{settingsPageEditor, "Search exclusions", "Folders skipped by content search and by the search index"},
 	{settingsPageEditor, "Skip dependencies and generated folders automatically", "Search exclusions"},
 	{settingsPageEditor, "Excluded folder", "Add a folder to the search exclusions"},
@@ -170,11 +170,11 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageWorkspace, "git-lfs path", "Executable or its folder; empty uses PATH"},
 	{settingsPageWorkspace, "Start page", "The first page of a repository you open"},
 
-	{settingsPageCache, "Cache", "Zoekt code-search indexes and downloaded author avatars"},
+	{settingsPageCache, "Cache", "Trigram code-search indexes and downloaded author avatars"},
 	{settingsPageCache, "Manage repositories", "Choose a repository's search index to clear"},
 	{settingsPageCache, "Refresh cache size", "Remeasure disk usage"},
-	{settingsPageCache, "Clear cache", "Delete Zoekt indexes and cached avatars"},
-	{settingsPageCache, "Zoekt search indexes", "Full-text Code Search disk usage"},
+	{settingsPageCache, "Clear cache", "Delete Trigram indexes and cached avatars"},
+	{settingsPageCache, "Trigram search indexes", "Full-text Code Search disk usage"},
 	{settingsPageCache, "Cached avatars", "Commit-author images"},
 	{settingsPageCache, "Index size limit", "The most source content one repository may put into its search index"},
 

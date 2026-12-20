@@ -13,7 +13,7 @@ const posixModes = runtime.GOOS != "windows"
 // globNameCharacters are pattern characters a file name can carry besides [].
 var globNameCharacters = map[bool]string{true: "*?", false: ""}[posixModes]
 
-// requireCodeSearchIndex skips a test where Zoekt does not run.
+// requireCodeSearchIndex skips a test where Trigram does not run.
 func requireCodeSearchIndex(t *testing.T) {
 	t.Helper()
 	if !codeSearchIndexingSupported() {

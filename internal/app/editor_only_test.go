@@ -296,6 +296,9 @@ func TestPlainFolderEditorTreeSearchSaveAndChrome(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	originalRequires := codeSearchRequiresIndex
+	codeSearchRequiresIndex = false
+	t.Cleanup(func() { codeSearchRequiresIndex = originalRequires })
 	a := newApp(repository.Opener{})
 	h := &harness{app: a, updates: newUpdates()}
 	a.update = h.updates.update
