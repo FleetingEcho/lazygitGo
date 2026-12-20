@@ -203,10 +203,10 @@ func (s *shell) tabWidths(available float32) []float32 {
 	return widths
 }
 
-// pillRadius keeps the pills rounded in every theme, sharp only when the
-// settings ask for sharp corners.
+// pillRadius keeps the pills rounded in every theme, sharp when the settings
+// ask for sharp corners and square in the classic themes, whose controls are.
 func pillRadius(theme *ui.Theme) float32 {
-	if currentChrome().sharp {
+	if currentChrome().sharp || currentChrome().square {
 		return 0
 	}
 	return min(max(theme.Radius+2, 3), 10)
@@ -260,6 +260,9 @@ func (s *shell) tabView(t *tab, width func() float32) {
 				background, border = theme.SurfaceHover.Alpha(0.6), theme.Border.Alpha(0.8)
 			case colored:
 				background, border = color.Alpha(0.5), color.Mix(black, 0.2).Alpha(0.4)
+			case currentChrome().bevel:
+				// The classic themes give a tab the face of their buttons.
+				background, border = theme.Surface, theme.Border
 			default:
 				// A quiet outline, lighter than the active tab's, so every tab
 				// reads as a tab rather than loose text.
@@ -269,7 +272,9 @@ func (s *shell) tabView(t *tab, width func() float32) {
 			if dragOver.Get() {
 				border, width = theme.Accent, 2
 			}
-			return st.Of(st.Radius(pillRadius(theme)), st.Background(background), st.BorderColor(border), st.BorderWidth(width))
+			// Raised while it waits, sunken while it is the open one.
+			return st.Of(st.Radius(pillRadius(theme)), st.Background(background), st.BorderColor(border), st.BorderWidth(width),
+				classicBevelFor(theme, !active()))
 		}))
 	s.tabKeyboard(pill, t)
 	activate := func() { s.request(func() { s.activateTab(t) }) }
