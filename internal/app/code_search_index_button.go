@@ -83,7 +83,8 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	case index.status == codeSearchIndexReady:
 		color = theme.Success
 		label = tr("Code search index is ready")
-		tooltip = trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes))
+		tooltip = trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + "\n" +
+			tr("Search uses Flit, the built-in index engine.")
 		run = a.showCodeSearchIndexReady
 	case index.status == codeSearchIndexUnavailable:
 		color = theme.Warning
@@ -180,9 +181,10 @@ func (a *app) codeSearchIndexStoppedBanner() {
 func (a *app) showCodeSearchIndexReady() {
 	index := a.code.searchIndex
 	a.askConfirm(confirmRequest{
-		title:         "This repository is already indexed",
-		message:       "The code search index is ready, so searching the whole codebase is fast. It keeps itself up to date as files change.",
-		detail:        trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + "\n" + tr("You can clean up the cache anytime in Settings → Cache."),
+		title:   "This repository is already indexed",
+		message: "The code search index is ready, so searching the whole codebase is fast. It keeps itself up to date as files change.",
+		detail: trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + "\n" +
+			tr("Search uses Flit, the built-in index engine.") + "\n" + tr("You can clean up the cache anytime in Settings → Cache."),
 		confirmLabel:  "OK",
 		informational: true,
 	})

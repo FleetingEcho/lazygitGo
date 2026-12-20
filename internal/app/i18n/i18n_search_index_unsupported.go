@@ -3,7 +3,9 @@ package i18n
 // The code search index button where the index cannot be built (Windows).
 var searchIndexUnsupportedTranslations = map[string]map[string]string{
 	"zh-Hans": {
-		"Code search index is not available":                                                                                   "代码搜索索引不可用",
+		"Code search index is not available":           "代码搜索索引不可用",
+		"(All repos)":                                  "（所有仓库）",
+		"Search uses Flit, the built-in index engine.": "搜索使用内置的 Flit 索引引擎。",
 		"Indexing is stopped, so search is unavailable. Click the index button to start it.":                                   "索引已停止，搜索不可用。点击索引按钮以开始。",
 		"This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.": "此仓库超过索引大小上限，无法搜索。可在“设置 → 缓存”中提高上限。",
 		"Building the code search index. Your search will run as soon as it is ready.":                                         "正在建立代码搜索索引。就绪后会立即运行你的搜索。",
@@ -19,7 +21,9 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 		"This platform cannot build the code search index yet, so search is unavailable.":                                                 "此平台暂时无法建立代码搜索索引，搜索不可用。",
 	},
 	"zh-Hant": {
-		"Code search index is not available":                                                                                   "程式碼搜尋索引無法使用",
+		"Code search index is not available":           "程式碼搜尋索引無法使用",
+		"(All repos)":                                  "（所有儲存庫）",
+		"Search uses Flit, the built-in index engine.": "搜尋使用內建的 Flit 索引引擎。",
 		"Indexing is stopped, so search is unavailable. Click the index button to start it.":                                   "索引已停止，搜尋無法使用。點擊索引按鈕以開始。",
 		"This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.": "此儲存庫超過索引大小上限，無法搜尋。可在「設定 → 快取」中提高上限。",
 		"Building the code search index. Your search will run as soon as it is ready.":                                         "正在建立程式碼搜尋索引。就緒後會立即執行你的搜尋。",
@@ -35,7 +39,9 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 		"This platform cannot build the code search index yet, so search is unavailable.":                                                 "此平台暫時無法建立程式碼搜尋索引，搜尋無法使用。",
 	},
 	"ja": {
-		"Code search index is not available":                                                                                   "コード検索インデックスは利用できません",
+		"Code search index is not available":           "コード検索インデックスは利用できません",
+		"(All repos)":                                  "（すべてのリポジトリ）",
+		"Search uses Flit, the built-in index engine.": "検索には組み込みの Flit インデックスエンジンを使用しています。",
 		"Indexing is stopped, so search is unavailable. Click the index button to start it.":                                   "インデックス作成が停止中のため、検索は利用できません。インデックスボタンで開始してください。",
 		"This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.": "このリポジトリはインデックスのサイズ上限を超えているため検索できません。「設定 → キャッシュ」で上限を上げられます。",
 		"Building the code search index. Your search will run as soon as it is ready.":                                         "コード検索インデックスを作成中です。完成したらすぐに検索を実行します。",
@@ -51,7 +57,9 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 		"This platform cannot build the code search index yet, so search is unavailable.":                                                 "このプラットフォームではまだコード検索インデックスを作成できないため、検索は利用できません。",
 	},
 	"es": {
-		"Code search index is not available":                                                                                   "El índice de búsqueda de código no está disponible",
+		"Code search index is not available":           "El índice de búsqueda de código no está disponible",
+		"(All repos)":                                  "(todos los repositorios)",
+		"Search uses Flit, the built-in index engine.": "La búsqueda usa Flit, el motor de índice integrado.",
 		"Indexing is stopped, so search is unavailable. Click the index button to start it.":                                   "La indexación está detenida, por lo que la búsqueda no está disponible. Haz clic en el botón de índice para iniciarla.",
 		"This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.": "Este repositorio supera el límite de tamaño del índice, por lo que no se puede buscar. Puedes subir el límite en Ajustes → Caché.",
 		"Building the code search index. Your search will run as soon as it is ready.":                                         "Creando el índice de búsqueda de código. Tu búsqueda se ejecutará en cuanto esté listo.",
@@ -67,7 +75,9 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 		"This platform cannot build the code search index yet, so search is unavailable.":                                                 "Esta plataforma aún no puede crear el índice de búsqueda de código, así que la búsqueda no está disponible.",
 	},
 	"fr": {
-		"Code search index is not available":                                                                                   "L'index de recherche de code n'est pas disponible",
+		"Code search index is not available":           "L'index de recherche de code n'est pas disponible",
+		"(All repos)":                                  "(tous les dépôts)",
+		"Search uses Flit, the built-in index engine.": "La recherche utilise Flit, le moteur d'index intégré.",
 		"Indexing is stopped, so search is unavailable. Click the index button to start it.":                                   "L'indexation est arrêtée, la recherche est donc indisponible. Cliquez sur le bouton d'index pour la démarrer.",
 		"This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.": "Ce dépôt dépasse la limite de taille de l'index et ne peut pas être recherché. Vous pouvez relever la limite dans Réglages → Cache.",
 		"Building the code search index. Your search will run as soon as it is ready.":                                         "Création de l'index de recherche de code. Votre recherche s'exécutera dès qu'il sera prêt.",

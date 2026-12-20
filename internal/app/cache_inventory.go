@@ -228,6 +228,9 @@ func (a *app) cacheInventoryRows(totalDescription string) {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
 			revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
 			cacheInfoBadge(label, description)
+			if label == "Total cache" {
+				ui.Text(tr("(All repos)")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			}
 			ui.Spacer()
 			if extra != nil {
 				extra()
