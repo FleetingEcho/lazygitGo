@@ -803,3 +803,42 @@ func (g Git) ReadCommitPatchContext(ctx context.Context, dir, hash, path string,
 	}
 	return string(out), nil
 }
+
+// ErrBranchNotMerged means Git refused to delete a branch whose commits no
+// other branch has. Deleting it anyway needs force.
+var ErrBranchNotMerged = errors.New("branch is not fully merged")
+
+// DeleteBranch deletes a local branch of the repository at dir and returns the
+// commit it pointed at, so the caller can say how to bring it back. Without
+// force, Git refuses a branch that is not merged and ErrBranchNotMerged comes
+// back. Git also refuses a branch that a worktree has checked out.
+func (g Git) DeleteBranch(ctx context.Context, dir, name string, force bool) (tip string, err error) {
+	data, err := g.output(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+name+"^{commit}")
+	if err != nil {
+		return "", fmt.Errorf("%s is not a local branch", name)
+	}
+	tip = strings.TrimSpace(string(data))
+	flag := "-d"
+	if force {
+		flag = "-D"
+	}
+	if _, err = g.output(ctx, dir, "branch", flag, "--", name); err != nil {
+		if strings.Contains(err.Error(), "not fully merged") {
+			return tip, ErrBranchNotMerged
+		}
+		return tip, err
+	}
+	return tip, nil
+}
+
+// RemoveWorktree removes a linked worktree of the repository at dir. Git
+// refuses one with uncommitted changes unless force is set, and a locked one
+// needs force twice.
+func (g Git) RemoveWorktree(ctx context.Context, dir, path string, force bool) error {
+	args := []string{"worktree", "remove"}
+	if force {
+		args = append(args, "--force", "--force")
+	}
+	_, err := g.output(ctx, dir, append(args, "--", path)...)
+	return err
+}
