@@ -92,8 +92,8 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	case index.status == codeSearchIndexUnavailable:
 		color = theme.Warning
 		label = tr("Code search index is too large")
-		tooltip = trf("This repository is over the %d GiB index limit, so search is unavailable. Click to change the limit in Settings.", codeSearchIndexSourceBytesLimit()>>30)
-		run = func() { a.openSettingsSection(settingsPageCache) }
+		tooltip = trf("This repository is over the %d GiB index limit, so search is unavailable. Click to index it anyway.", codeSearchIndexSourceBytesLimit()>>30)
+		run = a.confirmIndexOversizedRepository
 	default:
 		label = tr("Code search is not indexed")
 		tooltip = tr("This repository is not indexed, so search is unavailable. Click to build the index.")
@@ -239,4 +239,24 @@ func codeSearchIndexedSummary(documents int, bytes int64) string {
 	}
 	text := strings.Replace(tr("Indexed: %d files, %s on disk."), "%d", count, 1)
 	return fmt.Sprintf(text, formatRemoteTransferBytes(bytes))
+}
+
+// confirmIndexOversizedRepository lets the user index a repository that is over
+// the budget anyway, and points at the setting that raises the limit for all.
+func (a *app) confirmIndexOversizedRepository() {
+	a.askConfirm(confirmRequest{
+		title:            "Index this large repository anyway?",
+		message:          trf("This repository is over the %d GiB index limit. Indexing it can take a while and use a lot of disk space. To change the limit for every repository, open Settings → Cache.", codeSearchIndexSourceBytesLimit()>>30),
+		confirmLabel:     "Index anyway",
+		run:              a.indexOversizedRepository,
+		alternativeLabel: "Open Settings",
+		alternative:      func() { a.openSettingsSection(settingsPageCache) },
+	})
+}
+
+func (a *app) indexOversizedRepository() {
+	if resolved, err := resolvedCodeSearchIndexRoot(a.snapshot.Root); err == nil {
+		codeSearchIndexForced.Store(resolved, struct{}{})
+	}
+	a.startCodeSearchIndex()
 }

@@ -274,3 +274,26 @@ func TestReindexRemovesTheOldIndexAndBuildsAgain(t *testing.T) {
 		return os.IsNotExist(gone) && a.code.searchIndex.status == codeSearchIndexReady && a.code.searchIndex.built > 0
 	})
 }
+
+func TestIndexingAnOversizedRepositoryAnywayLiftsItsLimitOnly(t *testing.T) {
+	t.Cleanup(func() { setCodeSearchIndexLimitGiB(0) })
+	h := menuTestApp(t)
+	h.app.pathCache = t.TempDir()
+	root := useRealCodeWorkspace(t, h, map[string]string{"a.txt": "needle\n"})
+	resolved, err := resolvedCodeSearchIndexRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { codeSearchIndexForced.Delete(resolved) })
+	codeSearchIndexLimit.Store(1)
+	if got := codeSearchIndexLimitFor(resolved); got != 1 {
+		t.Fatalf("limit before = %d", got)
+	}
+	h.app.indexOversizedRepository()
+	if got := codeSearchIndexLimitFor(resolved); got <= 1<<40 {
+		t.Fatalf("limit after = %d, want it lifted", got)
+	}
+	if got := codeSearchIndexLimitFor(resolved + "-other"); got != 1 {
+		t.Fatalf("another repository's limit = %d, want unchanged", got)
+	}
+}

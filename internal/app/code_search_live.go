@@ -31,6 +31,8 @@ var errCodeSearchUnselective = errors.New("query is not selective enough for the
 // One writer owns a generation. Queries only hold mu while choosing candidates,
 // never while reading source files. A pending write is itself a candidate.
 type liveFlit struct {
+	// limit is this repository's source budget.
+	limit          int64
 	ctx            context.Context
 	cancel         context.CancelFunc
 	dir            string
@@ -94,7 +96,7 @@ func (l *liveFlit) search(ctx context.Context, paths []string, o workspaceSearch
 		l.mu.RUnlock()
 		return next.search(ctx, paths, o, limit)
 	}
-	if l.ctx.Err() != nil || l.source > codeSearchIndexSourceBytesLimit() {
+	if l.ctx.Err() != nil || l.source > l.limit {
 		l.mu.RUnlock()
 		return nil, errCodeSearchIndexRequired
 	}
@@ -150,7 +152,7 @@ func openLiveFlit(parent, ctx context.Context, dir, root string, paths, excluded
 	}
 	life, cancel := context.WithCancel(parent)
 	l := &liveFlit{
-		ctx: life, cancel: cancel, dir: dir, identity: identity, base: m, index: index,
+		ctx: life, cancel: cancel, dir: dir, identity: identity, base: m, index: index, limit: codeSearchIndexLimitFor(resolved),
 		documents: m.Documents, updated: m.Updated,
 		pending: make(map[string]uint64), delta: make(map[string]flitChange),
 		wake: make(chan struct{}, 1), watchPaths: make(chan []string, 1),
@@ -185,7 +187,7 @@ func openLiveFlit(parent, ctx context.Context, dir, root string, paths, excluded
 			l.updated = time.Now().UTC()
 		}
 	}
-	if l.source > codeSearchIndexSourceBytesLimit() {
+	if l.source > l.limit {
 		l.close()
 		return nil, errCodeSearchIndexSourceBudget
 	}
@@ -336,7 +338,7 @@ func (a *app) runLiveFlit(l *liveFlit) {
 	defer a.recoverBackground()
 	l.run(func(relist, compact bool) {
 		info := l.info()
-		over := l.source > codeSearchIndexSourceBytesLimit()
+		over := l.source > l.limit
 		a.updateChanged(func() bool {
 			state := &a.code.searchIndex
 			if state.live != l || l.ctx.Err() != nil {
