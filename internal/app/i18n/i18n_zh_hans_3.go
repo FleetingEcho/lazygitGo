@@ -275,7 +275,7 @@ var zhHansPart3 = map[string]string{
 	"%d copied to %s, %d already there":   "已复制 %d 个到 %s，%d 个原已存在",
 	"Edit in the Markdown preview":        "在 Markdown 预览中编辑",
 	"Make the Markdown preview read-only": "将 Markdown 预览设为只读",
-	"Markdown editor":                     "Markdown 编辑器",
+	"BlockNote Editor":                    "BlockNote Editor",
 	"Could not show the file":             "无法显示该文件",
 	"Could not save the image":            "无法保存图片",
 

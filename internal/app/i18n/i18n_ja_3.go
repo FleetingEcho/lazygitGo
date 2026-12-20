@@ -275,7 +275,7 @@ var japanesePart123 = map[string]string{
 	"%d copied to %s, %d already there":   "%d 件を %s にコピーしました（%d 件はすでにあります）",
 	"Edit in the Markdown preview":        "Markdown プレビューで編集",
 	"Make the Markdown preview read-only": "Markdown プレビューを読み取り専用にする",
-	"Markdown editor":                     "Markdown エディター",
+	"BlockNote Editor":                    "BlockNote Editor",
 	"Could not show the file":             "ファイルを表示できませんでした",
 	"Could not save the image":            "画像を保存できませんでした",
 

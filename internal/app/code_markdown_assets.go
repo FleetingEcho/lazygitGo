@@ -24,7 +24,7 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 )
 
-// The helpers below follow mygo's examples/markdown-editor: images a document
+// The helpers below follow mygo's examples/block-editor: images a document
 // names are loaded off the UI thread and painted into their attachments, files
 // dropped on the preview are copied beside the document, and local links are
 // shown in their folder rather than opened.

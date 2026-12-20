@@ -21,6 +21,10 @@ var japaneseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.MatchCount, m.MatchCountMore = "%d / %d 件", "%d / %d+ 件"
 	m.Formula, m.FormulaPreview, m.EmptyFormula = "数式", "数式プレビュー", "空の数式"
 	m.GoToFootnote, m.GoToReference, m.NoHeadings = "脚注へ移動", "参照元に戻る", "目次：見出しがありません"
+	m.FocusMode, m.TypewriterMode = "集中モード", "タイプライターモード"
+	m.GoToHeading, m.SearchHeadings, m.NoMatchingHeadings = "見出しへ移動", "見出しを検索", "一致する見出しがありません"
+	m.GoBack, m.GoForward = "戻る", "進む"
+	m.PreviewImage, m.PreviousImage, m.NextImage, m.ClosePreview = "画像をプレビュー", "前の画像", "次の画像", "プレビューを閉じる"
 
 	m.Formatting, m.DocumentActions = "書式", "ドキュメント操作"
 	m.CopyMarkdown, m.DownloadMarkdown = "Markdown をコピー", "Markdown をダウンロード"

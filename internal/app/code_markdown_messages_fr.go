@@ -21,6 +21,10 @@ var frenchEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.MatchCount, m.MatchCountMore = "%d sur %d", "%d sur %d+"
 	m.Formula, m.FormulaPreview, m.EmptyFormula = "Formule", "Aperçu de la formule", "Formule vide"
 	m.GoToFootnote, m.GoToReference, m.NoHeadings = "Aller à la note de bas de page", "Retour à la référence", "Table des matières : aucun titre pour le moment"
+	m.FocusMode, m.TypewriterMode = "Mode concentration", "Mode machine à écrire"
+	m.GoToHeading, m.SearchHeadings, m.NoMatchingHeadings = "Aller au titre", "Rechercher des titres", "Aucun titre correspondant"
+	m.GoBack, m.GoForward = "Retour", "Suivant"
+	m.PreviewImage, m.PreviousImage, m.NextImage, m.ClosePreview = "Aperçu de l’image", "Image précédente", "Image suivante", "Fermer l’aperçu"
 
 	m.Formatting, m.DocumentActions = "Mise en forme", "Actions sur le document"
 	m.CopyMarkdown, m.DownloadMarkdown = "Copier le Markdown", "Télécharger le Markdown"

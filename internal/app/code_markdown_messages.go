@@ -41,6 +41,10 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.MatchCount, m.MatchCountMore = "第 %d 个，共 %d 个", "第 %d 个，共 %d+ 个"
 	m.Formula, m.FormulaPreview, m.EmptyFormula = "公式", "公式预览", "空公式"
 	m.GoToFootnote, m.GoToReference, m.NoHeadings = "跳转到脚注", "返回引用处", "目录：还没有标题"
+	m.FocusMode, m.TypewriterMode = "专注模式", "打字机模式"
+	m.GoToHeading, m.SearchHeadings, m.NoMatchingHeadings = "跳转到标题", "搜索标题", "没有匹配的标题"
+	m.GoBack, m.GoForward = "返回", "前进"
+	m.PreviewImage, m.PreviousImage, m.NextImage, m.ClosePreview = "预览图片", "上一张", "下一张", "关闭预览"
 
 	m.Formatting, m.DocumentActions = "格式", "文档操作"
 	m.CopyMarkdown, m.DownloadMarkdown = "复制 Markdown", "下载 Markdown"

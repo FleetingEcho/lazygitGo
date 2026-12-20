@@ -270,7 +270,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 				}
 			},
 			OnError: func(err error) {
-				a.notify("error", "Markdown editor", safeError(err))
+				a.notify("error", "BlockNote Editor", safeError(err))
 			},
 		})
 		view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
