@@ -89,6 +89,7 @@ func (a *app) workbenchCommits(w *workbenchState) {
 				state := &w.logList
 				state.Selected = &w.logSel
 				state.NearEnd = 12
+				state.KeepPlace = true
 				state.EndReached = func(int) { a.loadMoreLog(w) }
 				state.Chosen = func(row int) {
 					// A refresh can drop and read the history again between two

@@ -15,6 +15,9 @@ type listState struct {
 	Key func(row int) any
 	// KeepOffset keeps the list where it is scrolled as its rows move.
 	KeepOffset bool
+	// KeepPlace makes a list made again (its pane was laid out anew) open where
+	// the last one was scrolled, not at its top.
+	KeepPlace bool
 	// RowHighlighted overrides which rows show as chosen.
 	RowHighlighted func(row int) bool
 	// Label is a row's text, for type-ahead and assistive technology.
@@ -34,6 +37,8 @@ type listState struct {
 	// made counts the lists made, so a list that goes knows whether the
 	// three above are still its own.
 	made uint64
+	// place is the first row the last list showed, for KeepPlace.
+	place int
 
 	// A scroll asked for before the list was made.
 	pending      bool
@@ -175,12 +180,19 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 	// is gone, and with it every row it showed.
 	ui.OnCleanup(safeEvent0(func() {
 		if state.made == made {
+			if state.KeepPlace {
+				first, _ := list.Visible()
+				state.place = first
+			}
 			state.visible, state.scroll, state.focus = nil, nil, nil
 		}
 	}))
 	if state.pending {
 		state.pending = false
+		state.place = 0
 		list.ScrollTo(state.pendingRow, state.pendingAlign)
+	} else if state.KeepPlace && state.place > 0 {
+		list.ScrollTo(state.place, style.Start)
 	}
 	return list
 }
