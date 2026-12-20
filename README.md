@@ -39,7 +39,9 @@ review, with a code editor and terminal in the same window.
 
 **Workbench** manages every Git project on your machine from one page: all your
 repositories with their worktrees and branches, searched, filtered and compared
-at a glance, without opening them one by one.
+at a glance, without opening them one by one. Pick a group and switch from
+**Repositories** to **Timeline** to search commits across that group and
+review a diff in place.
 
 It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
 layer, so the operations are ones you already trust.
@@ -194,7 +196,7 @@ to any service. It gives you the controls an AI workflow needs:
 
 ### See the state at a glance
 
-- An Overview page with contributors, commit heat map, code changes and branch health, and another that watches several repositories together.
+- The repository Overview shows contributors, a commit heat map, code changes and branch health. For activity across repositories, use **Workbench → Timeline**.
 - A Command Palette (`Ctrl/Cmd+Shift+P`) for commands, branches, commits, files and repositories, and a log of every Git command.
 
 ### Automate and customize

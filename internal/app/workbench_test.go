@@ -264,7 +264,7 @@ func TestWorkbenchRemovedRepositoryStaysRemoved(t *testing.T) {
 	repo, _ := workbenchFixture(t)
 	s, tt, updated := newShellTester(t, repository.Snapshot{})
 	w := showTestWorkbench(t, s, tt, updated, repo)
-	s.activeApp().removeWorkbenchRepo(w, repo)
+	s.activeApp().removeWorkbenchPaths(w, []string{repo})
 	if len(w.repos) != 0 {
 		t.Fatal("the repository is still listed")
 	}

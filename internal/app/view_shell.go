@@ -248,11 +248,6 @@ func (a *app) bodyView(topInset float32) {
 	a.submoduleEditModal()
 	a.homeWorktreesModal()
 	a.overviewPickerModal()
-	ui.DynamicOn(live(func() *overviewState { return a.pickerEdit }), func(o *overviewState) {
-		if o != nil {
-			a.overviewSetupModal(o)
-		}
-	})
 	a.recentRenameModal()
 	a.codeFileFormModal()
 	a.codeWorkspaceFolderModal()

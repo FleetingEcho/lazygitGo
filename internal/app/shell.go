@@ -100,7 +100,7 @@ func (t *tab) repository() bool {
 // bookkeeping (one per window, replaced by the repository it opens) must not
 // apply to it.
 func (t *tab) isOverview() bool {
-	return t != nil && t.app != nil && t.app.overview != nil
+	return t != nil && t.app != nil && t.app.overview != nil && !t.isWorkbench()
 }
 
 // isWorkbench reports whether the tab is the Workbench page. Like the Overview

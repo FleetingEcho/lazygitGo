@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -378,6 +379,66 @@ func TestSearchFindsWhatTheRowsShow(t *testing.T) {
 	} {
 		if w, b := count(c.q); w != c.wts || b != c.brs {
 			t.Errorf("%q: %d worktrees, %d branches; want %d, %d", c.q, w, b, c.wts, c.brs)
+		}
+	}
+}
+
+func TestReindexMatchesFreshIndexAfterRepositoryChanges(t *testing.T) {
+	repos := fixtureRepos()
+	ix := NewIndex(repos, 60)
+	// The next repository's offsets move even though its own data is unchanged.
+	repos[0].Worktrees = []Worktree{{Path: "/w/alpha", Main: true, Branch: "new-branch"}}
+	repos[0].Branches = []Branch{{Name: "new-branch"}}
+	repos[0].Link()
+	if len(ix.Repo(0).Branches) != 4 {
+		t.Fatal("pending refresh invalidated old branch positions")
+	}
+	repos[2].Nick = "new-nick"
+	ix = Reindex(ix, repos, 60)
+	repos[1].Worktrees[0].Status = Status{Stamp: fresh()}
+	repos[0].Branches = []Branch{{Name: "replacement"}}
+	ix = Reindex(ix, repos, 60)
+	want := NewIndex(repos, 60)
+	for _, q := range []string{"", "main", "new-nick", "new-branch", "replacement", "fix_1234567", "beta"} {
+		for _, f := range []Filter{{}, {DirtyOnly: true}, {CleanOnly: true}} {
+			if !reflect.DeepEqual(search(ix, q, f), search(want, q, f)) {
+				t.Errorf("reindexed results differ for %q %+v", q, f)
+			}
+		}
+	}
+}
+
+func TestReindexFollowsRepositoriesByIDAcrossReorderInsertRemove(t *testing.T) {
+	repos := fixtureRepos()
+	ix := NewIndex(repos, 60)
+	oldKeys := map[string]string{}
+	for i := range repos {
+		oldKeys[repos[i].ID] = ix.rps[i].key
+	}
+	// Pin-style reorder, a removal and an insertion shift every position.
+	added := Repo{ID: "added", Path: "/w/added", Name: "added",
+		Worktrees: []Worktree{{Path: "/w/added", Main: true, Branch: "added-branch"}},
+		Branches:  []Branch{{Name: "added-branch"}}}
+	added.Link()
+	next := []Repo{added, repos[2], repos[0]}
+	next = append(next, repos[3:]...)
+	ix2 := Reindex(ix, next, 60)
+	for i := range next {
+		if k, ok := oldKeys[next[i].ID]; ok && ix2.rps[i].key != k {
+			t.Errorf("repo %s did not reuse its search key", next[i].ID)
+		}
+	}
+	want := NewIndex(next, 60)
+	for _, q := range []string{"", "main", "added", "alpha", "beta", "origin"} {
+		for _, f := range []Filter{{}, {DirtyOnly: true}, {CleanOnly: true}} {
+			if !reflect.DeepEqual(search(ix2, q, f), search(want, q, f)) {
+				t.Errorf("results differ for %q %+v", q, f)
+			}
+		}
+	}
+	for i := range ix2.wts {
+		if ix2.repos[ix2.wts[i].repo].Worktrees[ix2.wts[i].wt].Path != want.repos[want.wts[i].repo].Worktrees[want.wts[i].wt].Path {
+			t.Fatalf("worktree row %d points at the wrong repository", i)
 		}
 	}
 }

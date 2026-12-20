@@ -93,6 +93,7 @@ func (a *app) workbenchView() {
 		a.workbenchRecentDialog(w)
 		a.workbenchFilterModal(w)
 		a.workbenchNickModal(w)
+		a.overviewSetupModal(w.groups)
 	})
 }
 
@@ -245,14 +246,13 @@ func wbControl(label string, run func()) ui.Element {
 
 func (a *app) workbenchHeader(w *workbenchState) {
 	size := ui.Current().Size()
-	islandCard(ui.Row().Style(s.Padding(3, 10), s.Align(s.Center), s.Gap(8), s.NoShrink(true))).Label(tr("Workbench header")).Children(func() {
-		wbIcon(workbenchIcon, s.Palette.Accent, 22)
-		ui.Text(tr("Workbench")).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true))
+	workbenchHeaderBar().Children(func() {
+		a.workbenchNavigation(w)
 		ui.Box().Style(s.Grow(1))
 		actions := func() {
 			// The same framed, square-cornered buttons as every other page's bar: a
 			// label while the window is wide, the icon alone when it is not.
-			ui.DynamicOn(live(func() bool { return size.Get().Width >= 800 }), func(wide bool) {
+			ui.DynamicOn(live(func() bool { return size.Get().Width >= 1250 }), func(wide bool) {
 				action := func(label, tooltip string, icon *ui.SVG, primary bool, disabled func() bool, run func()) {
 					if wide {
 						iconTextButtonState(label, tooltip, icon, primary, disabled, run)
@@ -267,8 +267,9 @@ func (a *app) workbenchHeader(w *workbenchState) {
 		}
 		group := ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true))
 		group.Children(func() {
-			actions()
-			toolbarSeparator()
+			ui.Show(live(func() bool { return w.groups.all }), func() { actions(); toolbarSeparator() }, func() {
+				iconButton("Edit group", "Edit group", folderIcon, nil, a.openOverviewSetup)
+			})
 			iconButton("Refresh Workbench", "Read the repositories again (does not fetch)", refreshIcon,
 				func() bool { return len(w.repos) == 0 }, func() { a.refreshWorkbench(true) })
 			ui.Show(live(func() bool { return a.headerActionVisible("theme") }), a.themeButton)
@@ -439,6 +440,13 @@ func (a *app) workbenchPickBar(w *workbenchState) {
 				}), "").Label(tr("Select all")).Tooltip(tr("Select all"))
 			})
 			ui.Text(live(func() string { return trf("%d selected", len(w.pickedRepos())) })).Style(s.SingleLine(true), s.Grow(1))
+			iconButton("View timeline", "View timeline", overviewIcon, func() bool { return len(w.pickedRepos()) == 0 }, func() {
+				var paths []string
+				for _, r := range w.pickedRepos() {
+					paths = append(paths, r.Path)
+				}
+				a.showTimeline(paths)
+			})
 			dialogSecondaryButton(tr("Remove from list")).Disabled(liveBool(func() bool { return len(w.pickedRepos()) == 0 || a.confirm != nil })).
 				Style(restyled(func(t *ui.Theme) s.Attr {
 					return s.Of(s.TextColor(t.Danger), s.BorderColor(t.Danger.Alpha(.6)), s.Hover(s.Background(t.Danger.Alpha(.14))))
@@ -461,7 +469,7 @@ func (a *app) confirmRemoveWorkbenchRepos(w *workbenchState) {
 	}
 	a.askConfirm(confirmRequest{
 		title:        "Remove repositories",
-		message:      trf("Remove %d repositories from Workbench?", len(paths)),
+		message:      w.removalMessage(paths, trf("Remove %d repositories from Workbench?", len(paths))),
 		detail:       "The repositories and their files will remain on disk.",
 		confirmLabel: "Remove",
 		destructive:  true,
@@ -469,9 +477,7 @@ func (a *app) confirmRemoveWorkbenchRepos(w *workbenchState) {
 			if a.workbench != w {
 				return
 			}
-			for _, path := range paths {
-				a.removeWorkbenchRepo(w, path)
-			}
+			a.removeWorkbenchPaths(w, paths)
 			a.setWorkbenchMulti(w, false)
 		},
 	})
@@ -510,6 +516,11 @@ func (w *workbenchState) loadingNow() bool {
 
 func (a *app) workbenchTree(w *workbenchState) {
 	state := &w.list
+	ui.AfterFrame(safeEvent0(func() {
+		if w.visible && len(w.reads) > 0 {
+			a.updateWorkbenchViewport(w)
+		}
+	}))
 	state.Selected = &w.sel
 	state.Chosen = func(row int) { w.choose(row) }
 	items := func() []workbenchItem { return w.nodes() }
@@ -712,6 +723,11 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 						icon, ink = branchIcon, wbBranchInk
 					} else if key.kind == wbWorktree {
 						icon, ink = worktreesIcon, s.Palette.Success
+					}
+					if key.kind == wbRepo {
+						if color, ok := parseCustomAccent(w.groupPaths[d.path].Color); ok {
+							ink = color
+						}
 					}
 					if d.problem != "" {
 						icon, ink = warningIcon, s.Palette.Warning
@@ -1088,6 +1104,7 @@ func (a *app) workbenchRowMenu(m *ui.Menu, w *workbenchState, key workbenchKey, 
 	}
 	m.Item(tr(pinLabel)).OnClick(handler(func() { a.setWorkbenchPinned(w, []string{repoPath}, !repo.Pinned) }))
 	m.Item(tr("Refresh this repository")).OnClick(handler(func() { a.refreshWorkbenchRepo(w, repoPath) }))
+	a.workbenchTimelineMenu(m, []string{repoPath})
 	m.Item(tr("Set nickname")).OnClick(handler(func() { a.openWorkbenchNick(w, id) }))
 	m.Item(tr("Show only this repository")).OnClick(handler(func() {
 		w.mem.repoScope = id
@@ -1112,6 +1129,7 @@ func (a *app) workbenchPickedMenu(m *ui.Menu, w *workbenchState, services uiServ
 		paths[i] = r.Path
 		pinned = pinned && r.Pinned
 	}
+	a.workbenchTimelineMenu(m, paths)
 	m.Item(tr("Copy paths")).OnClick(handler(func() { a.notifyCopied(services, "paths", strings.Join(paths, "\n")) }))
 	pinLabel := "Pin to top"
 	if pinned {
@@ -1162,11 +1180,13 @@ func (a *app) refreshWorkbenchRepo(w *workbenchState, path string) {
 	if w.sched == nil || w.repoIndexByPath(path) < 0 {
 		return
 	}
+	w.cancelRead("repo:" + path)
 	a.queueWorkbenchRepo(path, workbench.PriorityVisible)
 	i := w.repoIndexByPath(path)
 	for j := range w.repos[i].Worktrees {
 		wt := &w.repos[i].Worktrees[j]
 		if !wt.Missing && !wt.Bare {
+			w.cancelRead("wt:" + wt.Path)
 			a.queueWorkbenchStatus(wt.Path, workbench.PriorityVisible)
 		}
 	}
@@ -1177,13 +1197,13 @@ func (a *app) refreshWorkbenchRepo(w *workbenchState, path string) {
 func (a *app) confirmRemoveWorkbenchRepo(w *workbenchState, repoPath, name string) {
 	a.askConfirm(confirmRequest{
 		title:        "Remove repository",
-		message:      trf("Remove %s from Workbench?", name),
+		message:      w.removalMessage([]string{repoPath}, trf("Remove %s from Workbench?", name)),
 		detail:       "The repository and its files will remain on disk.",
 		confirmLabel: "Remove",
 		destructive:  true,
 		run: func() {
 			if a.workbench == w {
-				a.removeWorkbenchRepo(w, repoPath)
+				a.removeWorkbenchPaths(w, []string{repoPath})
 			}
 		},
 	})

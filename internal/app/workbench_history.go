@@ -35,6 +35,11 @@ func (a *app) workbenchCommits(w *workbenchState) {
 		if now == "" {
 			return
 		}
+		resume := w.resumeLog == w.mem.selected
+		w.resumeLog = workbenchKey{}
+		if resume && w.logSel >= 0 && w.logSel < len(w.currentLog().commits) {
+			return
+		}
 		first := w.currentLog().commits[0]
 		w.logSel = 0
 		w.logList.ScrollTo(0, s.Start)

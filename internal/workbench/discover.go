@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -11,11 +12,14 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode"
 )
 
 // Discovery contains one location per common Git directory. Unreadable
 // subfolders and invalid Git markers don't hide other results.
 type Discovery struct {
+	// Root is the resolved folder actually scanned.
+	Root    string
 	Repos   []Repo
 	Skipped int
 }
@@ -48,6 +52,24 @@ var discoverSkipped = map[string]bool{
 	".Trash": true, "DerivedData": true, "Pods": true, ".terraform": true, ".next": true, ".nuxt": true,
 }
 
+// Resolve home shorthand before CleanPath makes a relative path absolute.
+// Clipboard text may have an invisible prefix, and some input methods
+// produce a full-width tilde or wave dash. Only match a whole first segment.
+func scanRoot(input string) (string, error) {
+	trim := func(r rune) bool { return unicode.IsSpace(r) || r == '\u200b' || r == '\ufeff' }
+	root := strings.TrimFunc(input, trim)
+	first, rest, _ := strings.Cut(filepath.ToSlash(root), "/")
+	switch strings.TrimRight(first, "\u200b\ufeff") {
+	case "~", "～", "〜":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		root = filepath.Join(home, rest)
+	}
+	return CleanPath(root), nil
+}
+
 // Discover checks only candidate roots with Git. Continue walking inside
 // working trees so nested repositories and submodules are included.
 func (g Git) Discover(ctx context.Context, root string) (Discovery, error) {
@@ -58,13 +80,22 @@ func (g Git) Discover(ctx context.Context, root string) (Discovery, error) {
 // read by several workers, so the order repositories are found in is not the
 // order of the tree; the result is sorted by path.
 func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions) (Discovery, error) {
-	root = CleanPath(root)
+	root, err := scanRoot(root)
+	if err != nil {
+		return Discovery{}, err
+	}
 	info, err := os.Stat(root)
 	if err != nil {
 		return Discovery{}, err
 	}
 	if !info.IsDir() {
 		return Discovery{}, &os.PathError{Op: "scan", Path: root, Err: errors.New("expected a directory")}
+	}
+	// Bound pending Git checks as well as running processes when a disk
+	// yields candidates faster than Git can validate them.
+	type candidate struct {
+		dir           string
+		bare, primary bool
 	}
 	var (
 		mu       sync.Mutex
@@ -75,7 +106,7 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 		repos    = map[string]int{}
 		out      Discovery
 		skipped  atomic.Int64
-		checking = make(chan struct{}, discoverChecks)
+		checking = make(chan candidate, 512)
 		checks   sync.WaitGroup
 	)
 	fail := func(err error) {
@@ -107,9 +138,6 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 	}
 	// check asks Git about one folder that carries a marker.
 	check := func(dir string, bare, primary bool) {
-		defer checks.Done()
-		checking <- struct{}{}
-		defer func() { <-checking }()
 		data, e := g.output(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--is-bare-repository")
 		if ctx.Err() != nil {
 			return
@@ -127,39 +155,65 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 			record(Repo{ID: cleanGitDir(common), Path: dir, Bare: bare}, primary || bare)
 		}
 	}
+	for range discoverChecks {
+		checks.Go(func() {
+			for c := range checking {
+				if ctx.Err() != nil {
+					return
+				}
+				check(c.dir, c.bare, c.primary)
+			}
+		})
+	}
+	submit := func(c candidate) {
+		select {
+		case checking <- c:
+		case <-ctx.Done():
+		}
+	}
 	read := func(dir string) {
-		entries, e := os.ReadDir(dir)
+		folder, e := os.Open(dir)
 		if opts.Scanned != nil {
 			opts.Scanned.Add(1)
 		}
-		if e != nil && len(entries) == 0 {
+		if e != nil {
 			skipped.Add(1)
 			return
 		}
+		defer folder.Close()
 		var subdirs []string
 		hasHead, hasObjects := false, false
-		for _, entry := range entries {
-			name := entry.Name()
-			switch name {
-			case ".git":
-				if entry.IsDir() || entry.Type().IsRegular() {
-					checks.Add(1)
-					go check(dir, false, entry.IsDir())
+		// Only the final repository list needs sorting. Limit the number of
+		// directory entries held at once, including in large generated folders.
+		for ctx.Err() == nil {
+			entries, err := folder.ReadDir(512)
+			for _, entry := range entries {
+				name := entry.Name()
+				switch name {
+				case ".git":
+					if entry.IsDir() || entry.Type().IsRegular() {
+						submit(candidate{dir: dir, primary: entry.IsDir()})
+					}
+				case "HEAD":
+					hasHead = entry.Type().IsRegular()
+				case "objects":
+					hasObjects = entry.IsDir()
 				}
-			case "HEAD":
-				hasHead = entry.Type().IsRegular()
-			case "objects":
-				hasObjects = entry.IsDir()
+				if entry.IsDir() && entry.Type()&fs.ModeSymlink == 0 && !discoverSkipped[name] {
+					subdirs = append(subdirs, filepath.Join(dir, name))
+				}
 			}
-			if entry.IsDir() && entry.Type()&fs.ModeSymlink == 0 && !discoverSkipped[name] {
-				subdirs = append(subdirs, filepath.Join(dir, name))
+			if hasHead && hasObjects {
+				// A bare repository: its object database is not walked.
+				submit(candidate{dir: dir, bare: true, primary: true})
+				return
 			}
-		}
-		if hasHead && hasObjects {
-			// A bare repository: its object database is not walked.
-			checks.Add(1)
-			go check(dir, true, true)
-			return
+			if err != nil {
+				if err != io.EOF {
+					skipped.Add(1)
+				}
+				break
+			}
 		}
 		if len(subdirs) > 0 {
 			mu.Lock()
@@ -185,6 +239,7 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 					return
 				}
 				dir := stack[len(stack)-1]
+				stack[len(stack)-1] = ""
 				stack = stack[:len(stack)-1]
 				mu.Unlock()
 				read(dir)
@@ -201,6 +256,7 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 	stop := context.AfterFunc(ctx, func() { mu.Lock(); cond.Broadcast(); mu.Unlock() })
 	defer stop()
 	workers.Wait()
+	close(checking)
 	checks.Wait()
 	if err := ctx.Err(); err != nil {
 		return Discovery{}, err
@@ -208,6 +264,7 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 	if fatal != nil {
 		return Discovery{}, fatal
 	}
+	out.Root = root
 	out.Skipped = int(skipped.Load())
 	sort.Slice(out.Repos, func(i, j int) bool { return out.Repos[i].Path < out.Repos[j].Path })
 	return out, nil

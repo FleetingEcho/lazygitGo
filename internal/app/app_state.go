@@ -198,9 +198,8 @@ type app struct {
 	openHomeTab   func()
 	claimOpen     func(path string) bool
 	closeTab      func()
-	// openOverviewTab shows the cross-repository Overview page in a tab of its
-	// own. overview is non-nil only on that tab's app: it is what marks the page
-	// as the Overview rather than the picker, since neither holds a repository.
+	// Legacy Overview requests open Timeline in the single Workbench tab.
+	// overview points at workbench.groups only while Timeline is selected.
 	openOverviewTab func(id string, intent overviewIntent)
 	overview        *overviewState
 	// openWorkbenchTab shows the Workbench page. workbench is non-nil only on
@@ -211,12 +210,6 @@ type app struct {
 	workbench         *workbenchState
 	workbenchRemember func(workbenchMemory)
 	workbenchIsOpen   func(path string) bool
-	// overviewPicker is the home page's list of saved Overviews, shown when its
-	// Overview entry is clicked.
-	overviewPicker overviewPickerState
-	// pickerEdit holds the setup dialog the picker's Edit button opens, so an
-	// Overview can be renamed without opening its page.
-	pickerEdit *overviewState
 	// Shell-owned workflows are hooked rather than stored MyGo elements or
 	// contexts, keeping standalone app tests independent of window chrome.
 	shellOverlayOpen   func() bool

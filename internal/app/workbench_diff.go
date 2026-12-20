@@ -37,6 +37,10 @@ func (a *app) openWorkbenchCommit(w *workbenchState, commit repository.Commit) {
 	if !ok {
 		return
 	}
+	a.openWorkbenchDiffAt(w, dir, commit)
+}
+
+func (a *app) openWorkbenchDiffAt(w *workbenchState, dir string, commit repository.Commit) {
 	if w.cv != nil && w.cv.commit.Hash == commit.Hash && w.cv.dir == dir {
 		return
 	}
@@ -45,7 +49,7 @@ func (a *app) openWorkbenchCommit(w *workbenchState, commit repository.Commit) {
 		// the page is narrow. Only this page's own choice is set, not the saved one.
 		w.layoutDefaulted, a.commitDetailsLayout = true, commitDetailsTopBottom
 	}
-	if w.cv == nil {
+	if a.overview == nil && w.cv == nil {
 		// A diff needs room: the list gives way while it is open, and the diff
 		// grows from nothing, both over a moment.
 		listTo := w.mem.listPercent
@@ -71,7 +75,9 @@ func (a *app) closeWorkbenchCommit(w *workbenchState) {
 	a.resetCommitDetails()
 	a.commitDiffOptions = repository.DiffOptions{}
 	// Nothing is left to make room for: both panes come back.
-	w.mem.listCollapsed, w.mem.detailsCollapsed = false, false
+	if a.overview == nil {
+		w.mem.listCollapsed, w.mem.detailsCollapsed = false, false
+	}
 }
 
 // closeWorkbenchDiff is the user's way out of the diff: the list takes back the

@@ -68,7 +68,7 @@ func (a *app) overviewEmpty(o *overviewState, kind string) {
 				ui.Icon(overviewIcon).Style(s.FontSize(28), s.TextColor(s.Palette.Accent))
 			})
 			ui.Text(tr("Follow your repositories in one place")).Style(s.FontSize(18), s.FontWeight(s.Bold))
-			iconTextButton("Choose repositories", "Choose which repositories the Overview follows", folderIcon, true,
+			iconTextButton("Choose repositories", "Edit group", folderIcon, true,
 				a.openOverviewSetup)
 		default:
 			ui.Icon(historyIcon).Style(s.FontSize(30), s.TextColor(s.Palette.TextMuted))
@@ -174,7 +174,14 @@ func (a *app) overviewRow(o *overviewState, row overviewCommit, made time.Time) 
 		}
 		return d
 	}
-	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+	card := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true))
+	if w := a.workbench; w != nil {
+		card.PopoverMenu(func(m *ui.Menu) {
+			m.Item(tr("View diff")).OnClick(handler(func() { a.openWorkbenchDiffAt(w, row.Repo, row.Commit) }))
+			m.Item(tr("Reveal in Workbench")).OnClick(handler(func() { a.showRepositories(row.Repo) }))
+		})
+	}
+	card.Children(func() {
 		ui.DynamicOn(live(func() shape {
 			now := shape{color: o.repoColor(row.Repo), fresh: o.seenBefore > 0 && row.Commit.UnixTimestamp > o.seenBefore}
 			for _, repo := range o.followed() {
@@ -232,7 +239,7 @@ func (a *app) overviewCommitHeading(o *overviewState, row overviewCommit, name s
 		})
 		ui.Text(commit.ShortHash).Style(muted, s.Width(64))
 		if o.seenBefore > 0 && commit.UnixTimestamp > o.seenBefore {
-			ui.Row().Tooltip(tr("New since you last opened this Overview")).
+			ui.Row().Tooltip(tr("New since you last opened this timeline")).
 				Style(s.Padding(0, 6), s.NoShrink(true), rounded, s.Background(s.Palette.Accent.Alpha(0.18))).Children(func() {
 				ui.Text(tr("New")).Style(smallText(3), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.SingleLine(true))
 			})
@@ -272,7 +279,7 @@ func (a *app) saveOverviewRepoName(o *overviewState) {
 	}
 	for _, repo := range def.Repos {
 		if repo.Path != o.rename.Path && strings.EqualFold(repo.displayName(), want) {
-			o.renameErr = trf("Another repository in this Overview is already named \"%s\".", want)
+			o.renameErr = trf("Another repository in this group is already named \"%s\".", want)
 			return
 		}
 	}
@@ -352,9 +359,9 @@ func (a *app) overviewSetupModal(o *overviewState) {
 func (a *app) overviewSetupForm(o *overviewState) {
 	setup := &o.setup
 	isNew := setup.isNew
-	title, confirmLabel := tr("Edit overview"), tr("Save")
+	title, confirmLabel := tr("Edit group"), tr("Save")
 	if isNew {
-		title, confirmLabel = tr("New overview"), tr("Create")
+		title, confirmLabel = tr("New group"), tr("Create")
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 		ui.Box().Style(s.Width(38), s.Height(38), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.12)),
@@ -363,7 +370,7 @@ func (a *app) overviewSetupForm(o *overviewState) {
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(title).Style(s.FontSize(21), s.FontWeight(s.Bold))
-			ui.Text(tr("The Overview reads these for recent commits. Nothing is changed or fetched.")).
+			ui.Text(tr("The group is shared by Repositories and Timeline.")).
 				Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 		iconButton("Close", "Close (Esc)", closeIcon, nil, a.closeOverviewSetup)
@@ -380,7 +387,7 @@ func (a *app) overviewSetupForm(o *overviewState) {
 						a.applyOverviewSetup()
 					}
 				}))
-			name := recordedField(input.Element).Label(tr("Overview name")).Style(s.Height(30), s.Grow(1))
+			name := recordedField(input.Element).Label(tr("Group name")).Style(s.Height(30), s.Grow(1))
 			if isNew {
 				name.AutoFocus()
 			}
@@ -482,7 +489,7 @@ func (a *app) overviewSetupRecents(o *overviewState, local, remote []recentRepos
 		})
 	}
 	if len(remote) > 0 {
-		ui.Text(trf("%d SSH workspaces are not supported by the Overview yet", len(remote))).
+		ui.Text(trf("%d SSH workspaces are not supported by Workbench yet", len(remote))).
 			Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.Padding(4, 2))
 	}
 }

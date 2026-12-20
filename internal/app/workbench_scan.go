@@ -2,10 +2,10 @@ package app
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -77,18 +77,18 @@ func (a *app) startWorkbenchScan(w *workbenchState, scan *workbenchScan, browse 
 	*scan = workbenchScan{root: root, busy: true, cancel: cancel}
 	git := w.git
 	var scanned atomic.Int64
-	// Each repository is listed as it is found, while the scan goes on.
+	// Collect Git callbacks off the UI thread. Publish one batch per tick,
+	// even if hundreds of candidates arrive between frames.
+	var mu sync.Mutex
+	var pending []workbench.Repo
 	found := func(r workbench.Repo) {
-		a.update(func() {
-			if a.workbench != w || w.scan != scan || ctx.Err() != nil {
-				return
-			}
-			scan.add(w, r)
-		})
+		mu.Lock()
+		pending = append(pending, r)
+		mu.Unlock()
 	}
 	go func() {
 		defer a.recoverBackground()
-		tick := time.NewTicker(250 * time.Millisecond)
+		tick := time.NewTicker(100 * time.Millisecond)
 		defer tick.Stop()
 		for {
 			select {
@@ -96,9 +96,16 @@ func (a *app) startWorkbenchScan(w *workbenchState, scan *workbenchScan, browse 
 				return
 			case <-tick.C:
 				n := scanned.Load()
+				mu.Lock()
+				batch := pending
+				pending = nil
+				mu.Unlock()
 				a.update(func() {
-					if a.workbench == w && w.scan == scan {
+					if a.workbench == w && w.scan == scan && ctx.Err() == nil {
 						scan.read = n
+						if len(batch) > 0 {
+							scan.merge(w, batch)
+						}
 					}
 				})
 			}
@@ -107,21 +114,7 @@ func (a *app) startWorkbenchScan(w *workbenchState, scan *workbenchScan, browse 
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		var err error
-		var result workbench.Discovery
-		if root != "" && err == nil && ctx.Err() == nil {
-			if root == "~" || strings.HasPrefix(root, "~/") {
-				var home string
-				home, err = os.UserHomeDir()
-				if err == nil {
-					root = filepath.Join(home, strings.TrimPrefix(root, "~"))
-				}
-			}
-			if err == nil {
-				root = workbench.CleanPath(root)
-				result, err = git.DiscoverWith(ctx, root, workbench.DiscoverOptions{Found: found, Scanned: &scanned})
-			}
-		}
+		result, err := git.DiscoverWith(ctx, root, workbench.DiscoverOptions{Found: found, Scanned: &scanned})
 		if ctx.Err() != nil {
 			return
 		}
@@ -130,51 +123,65 @@ func (a *app) startWorkbenchScan(w *workbenchState, scan *workbenchScan, browse 
 				return
 			}
 			scan.busy = false
-			if root != "" {
-				scan.root = root
-			}
 			if err != nil {
 				scan.problem = err.Error()
 				return
 			}
-			if root == "" {
-				return
-			}
+			scan.root = result.Root
 			scan.done = true
 			scan.skipped = result.Skipped
 			scan.read = scanned.Load()
 			// What the scan settled on, in case a repository was reported under a
 			// linked worktree first.
-			for _, r := range result.Repos {
-				scan.add(w, r)
-			}
+			scan.merge(w, result.Repos)
 		})
 	}()
 }
 
-// add lists a repository the scan found, or moves an entry already listed to
-// the better path the scan has since found for it.
-func (scan *workbenchScan) add(w *workbenchState, r workbench.Repo) {
-	if w.hasRepoID(r.ID) || w.repoIndexByPath(r.Path) >= 0 {
-		if !scan.counted[r.ID] {
-			if scan.counted == nil {
-				scan.counted = map[string]bool{}
-			}
-			scan.counted[r.ID] = true
-			scan.existing++
-		}
-		return
+// merge keeps checkbox bindings and user selections across batches and
+// replaces a linked checkout with the primary path when one turns up.
+func (scan *workbenchScan) merge(w *workbenchState, repos []workbench.Repo) {
+	w.indexPaths()
+	known := make(map[string]bool, len(w.repos))
+	for _, r := range w.repos {
+		known[r.ID] = true
 	}
+	removed := make(map[string]bool, len(w.config.Removed))
+	for _, path := range w.config.Removed {
+		removed[path] = true
+	}
+	if scan.counted == nil {
+		scan.counted = map[string]bool{}
+	}
+	byID := make(map[string]*scanChoice, len(scan.choices)+len(repos))
 	for _, c := range scan.choices {
-		if c.id == r.ID {
+		byID[c.id] = c
+	}
+	for _, r := range repos {
+		_, listed := w.pathIdx[r.Path]
+		if listed || known[r.ID] {
+			scan.counted[r.ID] = true
+			delete(byID, r.ID)
+			continue
+		}
+		if scan.counted[r.ID] {
+			continue
+		}
+		if c := byID[r.ID]; c != nil {
+			if c.path != r.Path && removed[r.Path] {
+				c.selected = false
+			}
 			c.path = r.Path
-			return
+		} else {
+			byID[r.ID] = &scanChoice{id: r.ID, path: r.Path, selected: !removed[r.Path]}
 		}
 	}
-	// Previously removed folders require an explicit opt-in.
-	choice := &scanChoice{id: r.ID, path: r.Path, selected: !slices.Contains(w.config.Removed, r.Path)}
-	at, _ := slices.BinarySearchFunc(scan.choices, choice, func(a, b *scanChoice) int { return strings.Compare(a.path, b.path) })
-	scan.choices = slices.Insert(scan.choices, at, choice)
+	scan.existing = len(scan.counted)
+	scan.choices = scan.choices[:0]
+	for _, c := range byID {
+		scan.choices = append(scan.choices, c)
+	}
+	slices.SortFunc(scan.choices, func(a, b *scanChoice) int { return strings.Compare(a.path, b.path) })
 }
 
 func (scan *workbenchScan) selected() int {

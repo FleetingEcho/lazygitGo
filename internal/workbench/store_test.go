@@ -272,3 +272,21 @@ func TestNicknamesAreUniqueIgnoringCaseAndSurviveAMerge(t *testing.T) {
 		t.Fatalf("merged nick %q", got)
 	}
 }
+
+func TestConfigAddPaths(t *testing.T) {
+	root := CleanPath(t.TempDir())
+	a, b, c := filepath.Join(root, "a"), filepath.Join(root, "b"), filepath.Join(root, "c")
+	cfg := Config{Repos: []RepoConfig{{Path: a, Nick: "alpha"}}, Removed: []string{b, c}}
+	added := cfg.AddPaths([]string{"", a, b, b + "/.", a})
+	if len(added) != 1 || added[0].Path != b || len(cfg.Repos) != 2 || cfg.Repos[0].Nick != "alpha" || len(cfg.Removed) != 1 || cfg.Removed[0] != c {
+		t.Fatalf("added %v config %+v", added, cfg)
+	}
+}
+
+func TestConfigRemovePaths(t *testing.T) {
+	cfg := Config{Repos: []RepoConfig{{Path: "a"}, {Path: "b", Favorite: true}, {Path: "c"}}, Removed: []string{"d"}}
+	removed := cfg.RemovePaths(map[string]bool{"a": true, "c": true, "missing": true})
+	if strings.Join(removed, ",") != "a,c" || strings.Join(cfg.Removed, ",") != "d,a,c" || len(cfg.Repos) != 1 || !cfg.Repos[0].Favorite {
+		t.Fatalf("removed %v config %+v", removed, cfg)
+	}
+}

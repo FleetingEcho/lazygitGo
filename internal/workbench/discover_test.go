@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -73,5 +74,45 @@ func TestDiscoverReportsWhatItFindsAndSkipsDependencies(t *testing.T) {
 	}
 	if scanned.Load() < 3 {
 		t.Fatalf("scanned %d folders", scanned.Load())
+	}
+}
+
+func TestDiscoverHomeShorthand(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	work := filepath.Join(home, "work")
+	if err := os.Mkdir(work, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []string{"~/work", "~/work/", "  ~/work  ", "\u200b~/work", "\ufeff~\u200b/work", "～/work", "〜/work", work} {
+		result, err := (Git{}).Discover(context.Background(), input)
+		if err != nil || result.Root != CleanPath(work) {
+			t.Errorf("scan %q: root %q, error %v", input, result.Root, err)
+		}
+	}
+	for input, want := range map[string]string{"~": home, "~/": home, "~other/work": "~other/work", "./~/work": "./~/work", filepath.Join(home, "~", "work"): filepath.Join(home, "~", "work")} {
+		got, err := scanRoot(input)
+		if err != nil || got != CleanPath(want) {
+			t.Errorf("%q: got %q, %v; want %q", input, got, err, CleanPath(want))
+		}
+	}
+}
+
+func TestDiscoverReadsPastFirstDirectoryBatch(t *testing.T) {
+	gitAvailable(t)
+	root := t.TempDir()
+	for i := range 520 {
+		path := filepath.Join(root, fmt.Sprint(i))
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"a", "z"} {
+		newRepo(t, filepath.Join(root, name))
+	}
+	got, err := (Git{}).Discover(context.Background(), root)
+	if err != nil || len(got.Repos) != 2 || filepath.Base(got.Repos[0].Path) != "a" || filepath.Base(got.Repos[1].Path) != "z" {
+		t.Fatalf("scan %+v %v", got, err)
 	}
 }

@@ -218,3 +218,22 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+func TestSchedulerPromoteNeverRerunsActiveJob(t *testing.T) {
+	s := NewScheduler(1, 0)
+	gate, started := make(chan struct{}), make(chan struct{})
+	var runs atomic.Int32
+	s.Submit(Job{Key: "read", Priority: PriorityBackground, Run: func(context.Context, uint64) {
+		if runs.Add(1) == 1 {
+			close(started)
+			<-gate
+		}
+	}})
+	<-started
+	s.Promote("read", PrioritySelected)
+	close(gate)
+	s.Wait()
+	if runs.Load() != 1 {
+		t.Fatal("promotion repeated an active job")
+	}
+}

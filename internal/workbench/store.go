@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -114,11 +115,12 @@ func (c *Config) Normalize() {
 	clear(c.Repos[len(repos):])
 	c.Repos = repos
 
+	known := seen
 	seen = make(map[string]bool, len(c.Removed))
 	removed := c.Removed[:0]
 	for _, path := range c.Removed {
 		path = strings.TrimSpace(path)
-		if path == "" || seen[path] || c.index(path) >= 0 {
+		if path == "" || seen[path] || known[path] {
 			continue
 		}
 		seen[path] = true
@@ -152,6 +154,32 @@ func (c *Config) Add(path string) bool {
 	return true
 }
 
+// AddPaths appends new repositories in input order, resolving each new path
+// once. Explicit additions also restore previously removed repositories.
+func (c *Config) AddPaths(paths []string) []RepoConfig {
+	if len(paths) == 0 {
+		return nil
+	}
+	start := len(c.Repos)
+	known := make(map[string]bool, start+len(paths))
+	for _, repo := range c.Repos {
+		known[repo.Path] = true
+	}
+	for _, raw := range paths {
+		if known[raw] {
+			continue
+		}
+		path := CleanPath(raw)
+		if path == "" || known[path] {
+			continue
+		}
+		known[path] = true
+		c.Repos = append(c.Repos, RepoConfig{Path: path})
+	}
+	c.Removed = slices.DeleteFunc(c.Removed, func(path string) bool { return known[path] })
+	return c.Repos[start:]
+}
+
 // Remove takes a repository out of Workbench and remembers that it was
 // removed. Nothing on disk is touched.
 func (c *Config) Remove(path string) bool {
@@ -163,6 +191,20 @@ func (c *Config) Remove(path string) bool {
 	c.Repos = append(c.Repos[:i], c.Repos[i+1:]...)
 	c.Removed = append(c.Removed, path)
 	return true
+}
+
+// RemovePaths removes a selection of already canonical config paths and
+// returns the ones that actually left the list.
+func (c *Config) RemovePaths(paths map[string]bool) []string {
+	start := len(c.Removed)
+	c.Repos = slices.DeleteFunc(c.Repos, func(r RepoConfig) bool {
+		if !paths[r.Path] {
+			return false
+		}
+		c.Removed = append(c.Removed, r.Path)
+		return true
+	})
+	return c.Removed[start:]
 }
 
 // IsRemoved reports whether the user took the path out.
