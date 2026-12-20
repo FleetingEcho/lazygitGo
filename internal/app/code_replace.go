@@ -367,7 +367,7 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 		return 0, undo, 0, nil
 	}
 	before, err := os.Stat(filename)
-	if err != nil || !before.Mode().IsRegular() || before.Size() > workspaceSearchMaxFileSize {
+	if err != nil || !before.Mode().IsRegular() || before.Size() > workspaceSearchSizeLimit(cleaned) {
 		return 0, undo, 0, nil
 	}
 	data, err := readWorkingFile(filename)
@@ -378,7 +378,7 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 	if err != nil || !sameCodeSearchReplaceFile(before, after) {
 		return fail(errors.New("file changed while it was being read"))
 	}
-	if len(data) == 0 || len(data) > workspaceSearchMaxFileSize || bytes.IndexByte(data, 0) >= 0 || ctx.Err() != nil {
+	if len(data) == 0 || int64(len(data)) > workspaceSearchSizeLimit(cleaned) || bytes.IndexByte(data, 0) >= 0 || ctx.Err() != nil {
 		return 0, undo, 0, nil
 	}
 	changes, err := planWorkspaceSearchReplacement(string(data), options, replacement, preserveCase)

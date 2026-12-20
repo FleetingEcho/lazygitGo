@@ -266,14 +266,14 @@ func TestWorkspaceSearchOrderingMultipleLinesAndLimit(t *testing.T) {
 func TestWorkspaceSearchSkipsBinaryMissingNonregularAndOversizeFiles(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "binary.dat", "needle before\n\x00needle after")
-	writeWorkspaceSearchTestFile(t, root, "oversize.txt", "needle\n"+strings.Repeat("b", workspaceSearchMaxFileSize))
+	writeWorkspaceSearchTestFile(t, root, "oversize.dat", "needle\n"+strings.Repeat("b", workspaceSearchMaxFileSize))
 	exactContent := "needle\n" + strings.Repeat("a", workspaceSearchMaxFileSize-len("needle\n"))
 	writeWorkspaceSearchTestFile(t, root, "exact.txt", exactContent)
 	if err := os.Mkdir(filepath.Join(root, "directory"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	paths := []string{"missing.txt", "binary.dat", "oversize.txt", "directory", "exact.txt"}
+	paths := []string{"missing.txt", "binary.dat", "oversize.dat", "directory", "exact.txt"}
 	matches := searchWorkspaceFiles(context.Background(), root, paths, "needle", true, 20)
 	want := []workspaceSearchMatch{{Path: "exact.txt", Line: 1, Column: 1, Text: "needle"}}
 	if !slices.Equal(matches, want) {

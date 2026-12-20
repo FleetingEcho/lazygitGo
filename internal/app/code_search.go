@@ -23,7 +23,10 @@ import (
 )
 
 const (
-	workspaceSearchMaxFileSize     = 8 << 20
+	workspaceSearchMaxFileSize = 8 << 20
+	// Data files such as JSON and SVG are searched whatever their size, up to
+	// this, because what is in them is worth finding.
+	workspaceSearchMaxDataFileSize = 128 << 20
 	workspaceSearchMaxText         = 240
 	workspaceSearchMaxArgumentSize = 16 << 10
 )
@@ -411,16 +414,69 @@ func readWorkspaceSearchFile(ctx context.Context, filename string) ([]byte, bool
 	}
 	defer file.Close()
 
+	limit := workspaceSearchSizeLimit(filename)
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > workspaceSearchMaxFileSize {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, false
 	}
+	if info.Size() > workspaceSearchMaxFileSize {
+		// Only a couple of very large files are held in memory at once.
+		select {
+		case largeSearchReads <- struct{}{}:
+			defer func() { <-largeSearchReads }()
+		case <-ctx.Done():
+			return nil, false
+		}
+	}
 	reader := workspaceSearchContextReader{ctx: ctx, r: file}
-	data, err := io.ReadAll(io.LimitReader(reader, workspaceSearchMaxFileSize+1))
-	if err != nil || len(data) > workspaceSearchMaxFileSize || bytes.IndexByte(data, 0) >= 0 {
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil || int64(len(data)) > limit || bytes.IndexByte(data, 0) >= 0 {
 		return nil, false
 	}
 	return data, true
+}
+
+var largeSearchReads = make(chan struct{}, 2)
+
+// workspaceSearchSizeLimit is the largest file the search reads: data files
+// (JSON, SVG, CSV and the like) are text however big they grow; everything
+// else stops at workspaceSearchMaxFileSize.
+func workspaceSearchSizeLimit(name string) int64 {
+	if workspaceSearchDataExtensions[strings.ToLower(filepath.Ext(name))] {
+		return workspaceSearchMaxDataFileSize
+	}
+	return workspaceSearchMaxFileSize
+}
+
+var workspaceSearchDataExtensions = map[string]bool{
+	".json": true, ".jsonl": true, ".ndjson": true, ".geojson": true, ".svg": true, ".xml": true,
+	".csv": true, ".tsv": true, ".yaml": true, ".yml": true, ".toml": true, ".sql": true,
+	".txt": true, ".log": true, ".md": true, ".html": true, ".htm": true, ".css": true,
+	".js": true, ".map": true, ".lock": true, ".ipynb": true, ".graphql": true, ".proto": true,
+}
+
+// workspaceSearchBinaryExtension names files that hold no text to find, so
+// they are neither indexed nor read by a search.
+func workspaceSearchBinaryExtension(name string) bool {
+	return workspaceSearchBinaryExtensions[strings.ToLower(filepath.Ext(name))]
+}
+
+var workspaceSearchBinaryExtensions = map[string]bool{
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".ico": true, ".webp": true, ".bmp": true,
+	".tif": true, ".tiff": true, ".psd": true, ".heic": true, ".mp3": true, ".mp4": true, ".mov": true,
+	".avi": true, ".mkv": true, ".wav": true, ".flac": true, ".ogg": true, ".zip": true, ".gz": true,
+	".tgz": true, ".bz2": true, ".xz": true, ".7z": true, ".rar": true, ".jar": true, ".war": true,
+	".class": true, ".o": true, ".a": true, ".so": true, ".dylib": true, ".dll": true, ".exe": true,
+	".bin": true, ".pdf": true, ".woff": true, ".woff2": true, ".ttf": true, ".otf": true, ".eot": true,
+	".wasm": true, ".pyc": true, ".sqlite": true, ".sqlite3": true, ".db": true, ".db3": true,
+	".avif": true, ".jxl": true, ".jpe": true, ".svgz": true, ".m4a": true, ".m4v": true, ".webm": true,
+	".aac": true, ".wma": true, ".wmv": true, ".flv": true, ".mpg": true, ".mpeg": true, ".iso": true,
+	".dmg": true, ".img": true, ".tar": true, ".zst": true, ".lz": true, ".lzma": true, ".z": true,
+	".cab": true, ".deb": true, ".rpm": true, ".apk": true, ".ipa": true, ".msi": true, ".lib": true,
+	".obj": true, ".pdb": true, ".nupkg": true, ".ko": true, ".elf": true, ".dex": true, ".docx": true,
+	".xlsx": true, ".pptx": true, ".odt": true, ".ods": true, ".epub": true, ".mdb": true, ".parquet": true,
+	".npy": true, ".npz": true, ".pkl": true, ".pickle": true, ".h5": true, ".onnx": true, ".pt": true,
+	".safetensors": true, ".ckpt": true, ".xcf": true, ".ai": true, ".sketch": true, ".fig": true,
 }
 
 func workspaceSearchIndex(line, query, foldedQuery string, queryASCII, caseSensitive bool) int {

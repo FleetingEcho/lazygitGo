@@ -297,3 +297,17 @@ func TestIndexingAnOversizedRepositoryAnywayLiftsItsLimitOnly(t *testing.T) {
 		t.Fatalf("another repository's limit = %d, want unchanged", got)
 	}
 }
+
+func TestAlreadyIndexedDialogListsTheFilesLeftOut(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.code.smartSkips = []string{"third_party"}
+	h.app.code.searchIndex.status = codeSearchIndexReady
+	h.app.code.searchIndex.oversized = "data/huge.json (200 MiB)\nlogs/all.log (150 MiB)"
+	h.app.showCodeSearchIndexReady()
+	h.refresh()
+	for _, want := range []string{"third_party", "data/huge.json (200 MiB)", "logs/all.log (150 MiB)"} {
+		if !h.tester.HasText(want) {
+			t.Fatalf("the dialog does not list %q: %q", want, h.texts())
+		}
+	}
+}
