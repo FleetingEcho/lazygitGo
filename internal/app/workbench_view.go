@@ -658,7 +658,21 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Bottom(0), s.Height(14+wbRowGap/2), s.Width(1), guide)
 				})
 			} else {
-				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Bottom(0), s.Width(1), guide)
+				// The last row of a repository ends the guide at its own tick, so
+				// no line runs on below the corner.
+				ui.Show(live(func() bool {
+					items := w.nodes()
+					for i := range items {
+						if items[i].key == key {
+							return i+1 >= len(items) || items[i+1].key.isGroup()
+						}
+					}
+					return false
+				}), func() {
+					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Height(s.Percent(50)), s.Width(1), guide)
+				}, func() {
+					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(0), s.Bottom(0), s.Width(1), guide)
+				})
 				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(wbGuideX), s.Top(s.Percent(50)),
 					s.Width(3+10+wbChildIndent-wbGuideX-2), s.Height(1), guide)
 			}
