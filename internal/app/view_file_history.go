@@ -730,7 +730,7 @@ func (a *app) fileHistoryCommitRow(commit repository.Commit, row ui.ListRow) {
 	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	element.Children(func() {
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
-		a.authorAvatar(commit, 18)
+		a.authorAvatarSized(commit, a.avatarSize)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(commit.Subject).Style(s.SingleLine(true))
 			ui.Row().Style(s.Gap(8)).Children(func() {

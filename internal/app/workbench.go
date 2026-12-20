@@ -113,7 +113,11 @@ type workbenchState struct {
 	timelineSplit     float32
 	timelineCollapsed bool
 	resumeLog         workbenchKey
-	manageGroups      bool
+	// historyRow and historyHash are the row whose history is shown and the commit
+	// chosen in it, kept when a refresh drops the history and reads it again, so
+	// the same commit is chosen again and not the first.
+	historyRow, historyHash string
+	manageGroups            bool
 
 	// autoPercent is the list share the page set to line the details up with
 	// the header's buttons; a share that differs was dragged by the user.
@@ -1534,6 +1538,8 @@ type wbLog struct {
 	// done says the history has no more commits to read.
 	done, loading, failed bool
 	readAt                int64
+	// web is the repository's address on its host, where authors' pictures are.
+	web string
 }
 
 // wbCommit is a commit of the log as the repository tab knows it. Its line
@@ -1693,6 +1699,7 @@ func (a *app) wantDetail(w *workbenchState, now int64) {
 		go func() {
 			defer a.recoverBackground()
 			commits, err := git.ReadLog(ctx, dir, ref, 0, workbenchLogPage)
+			web := deriveRemoteWebURL(git.ReadRemoteURL(ctx, dir))
 			if ctx.Err() != nil {
 				return
 			}
@@ -1703,7 +1710,7 @@ func (a *app) wantDetail(w *workbenchState, now int64) {
 				if w.logs == nil || len(w.logs) >= workbenchDetailKeep {
 					w.logs = make(map[workbenchKey]*wbLog)
 				}
-				l := &wbLog{done: err == nil && len(commits) < workbenchLogPage, failed: err != nil, readAt: time.Now().Unix()}
+				l := &wbLog{done: err == nil && len(commits) < workbenchLogPage, failed: err != nil, readAt: time.Now().Unix(), web: web}
 				l.add(commits)
 				w.logs[key] = l
 				if len(commits) > 0 {

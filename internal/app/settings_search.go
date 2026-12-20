@@ -109,6 +109,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageLayout, "Panel shadows", "A soft shadow under the panes"},
 	{settingsPageLayout, "Panel gap", "Space between two panels, in pixels"},
 	{settingsPageLayout, "List row height", "Height of each row in the Changes and Editor file lists"},
+	{settingsPageLayout, "Author picture size", "Size of the author's picture in commit, branch and stash lists and the user banner"},
 
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},
 	{settingsPageBehavior, "Show diffs side by side", "Diff reading"},
@@ -215,6 +216,7 @@ var settingsSearchKeywords = map[string]string{
 	"Button borders":            "outline frame border",
 	"Panel shadows":             "shadow drop elevation depth",
 	"List row height":           "density compact row size lines",
+	"Author picture size":       "avatar icon user photo author picture size small large",
 	"Interface spacing":         "padding density margin gap",
 	"Accent color":              "colour highlight primary brand",
 	"Theme":                     "dark light colour palette skin mode",
@@ -252,6 +254,7 @@ var settingsChangedFields = map[string][]string{
 	"Corner radius": {"Radius"}, "Square corners": {"SquareCorners"}, "Raised edges": {"Bevel"},
 	"Button borders": {"ButtonBorders"}, "Panel shadows": {"Shadows"}, "Panel gap": {"IslandGap"},
 	"List row height":         {"ListRowHeight"},
+	"Author picture size":     {"AvatarSize"},
 	"Show diffs side by side": {"DiffSplit"}, "Wrap long diff lines": {"DiffWrap"}, "Show tabs above diffs": {"HideDiffTabs"},
 	"Mark moved lines in diffs": {"ShowMovedLines"}, "Ignore untracked files": {"IgnoreUntracked"},
 	"Fold folders that hold only one folder": {"NoFoldSingleFolders"},

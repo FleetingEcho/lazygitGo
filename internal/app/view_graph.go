@@ -290,7 +290,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 			return
 		}
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), faded).Children(func() {
-			a.authorAvatar(commit, 18)
+			a.authorAvatarSized(commit, a.avatarSize)
 			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					a.commitRefBadgesFollowing(commit, row.Selected, follow)

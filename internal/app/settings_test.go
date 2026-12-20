@@ -273,6 +273,7 @@ func TestBufferFontUpdatesCodeViewsWithoutChangingTheInterface(t *testing.T) {
 	a.settings.DiffLineHeight = 1.8
 	a.settings.BufferLineHeight = 1.8
 	a.settings.ListRowHeight = 32
+	a.settings.AvatarSize = 20
 	a.diffState = &editor.DiffState{}
 	a.fileEditState = &editor.State{}
 	a.conflictView = &editor.State{}
@@ -326,6 +327,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		DiffLineHeight:              1.4,
 		BufferLineHeight:            1.8,
 		ListRowHeight:               32,
+		AvatarSize:                  20,
 		Spacing:                     5,
 		Radius:                      3,
 		DiffSplit:                   true,

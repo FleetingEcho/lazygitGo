@@ -35,6 +35,18 @@ func (a *app) workbenchCommits(w *workbenchState) {
 		if now == "" {
 			return
 		}
+		if now != w.historyRow {
+			w.historyRow, w.historyHash = now, ""
+		} else if w.historyHash != "" {
+			// The same row's history came back after a refresh: the commit that
+			// was chosen stays chosen, and the open diff is still its own.
+			for i, c := range w.currentLog().commits {
+				if c.Hash == w.historyHash {
+					w.logSel = i
+					return
+				}
+			}
+		}
 		resume := w.resumeLog == w.mem.selected
 		w.resumeLog = workbenchKey{}
 		if resume && w.logSel >= 0 && w.logSel < len(w.currentLog().commits) {
@@ -45,6 +57,17 @@ func (a *app) workbenchCommits(w *workbenchState) {
 		w.logList.ScrollTo(0, s.Start)
 		if w.cv != nil {
 			a.openWorkbenchCommit(w, first)
+		}
+	})
+	// The commit chosen is remembered by its hash, which a refreshed history keeps.
+	ui.Watch(live(func() string {
+		if l := w.currentLog(); l != nil && w.logSel >= 0 && w.logSel < len(l.commits) {
+			return l.commits[w.logSel].Hash
+		}
+		return ""
+	}), func(now, _ string) {
+		if now != "" {
+			w.historyHash = now
 		}
 	})
 	ui.Show(selectable, func() {
@@ -67,6 +90,13 @@ func (a *app) workbenchCommits(w *workbenchState) {
 				state.Selected = &w.logSel
 				state.NearEnd = 12
 				state.EndReached = func(int) { a.loadMoreLog(w) }
+				state.Chosen = func(row int) {
+					// A refresh can drop and read the history again between two
+					// looks at the selection, so the choice is noted as it is made.
+					if l := w.currentLog(); l != nil && row >= 0 && row < len(l.commits) {
+						w.historyHash = l.commits[row].Hash
+					}
+				}
 				items := func() []repository.Commit {
 					if l := w.currentLog(); l != nil {
 						return l.commits
@@ -159,7 +189,12 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 			trackUI()
 			return s.Px(graphRowInset(graph.row.width, graph.count, window(graph.count)))
 		}))
-		drawAuthorAvatar(commit.AuthorName, commit.AuthorEmail, 18, nil)
+		a.authorAvatarAt(func() string {
+			if l := w.currentLog(); l != nil {
+				return l.web
+			}
+			return ""
+		}, commit, a.avatarSize)
 		commitRowText(commit, row, func() {})
 		a.workbenchCommitStat(w, commit, row)
 	})

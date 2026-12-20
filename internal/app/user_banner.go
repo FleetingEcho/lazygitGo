@@ -76,7 +76,7 @@ func (a *app) userBannerView() {
 				button.Children(func() {
 					// The same photo the commit rows load from the repository's host,
 					// with the initial until it arrives or when there is none.
-					a.authorAvatar(commit, 28)
+					a.authorAvatarSized(commit, a.avatarSize)
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						// While the buttons show, the name makes room for them.
 						ui.Text(who.name).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.GroupHover(s.Padding(0, 44, 0, 0)))

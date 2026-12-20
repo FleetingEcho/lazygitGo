@@ -562,7 +562,7 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 	}))
 	element.Children(func() {
 		a.commitSelectionCheckbox(commit)
-		a.authorAvatar(commit, 18)
+		a.authorAvatarSized(commit, a.avatarSize)
 		commitRowText(commit, row, func() {
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 		})
