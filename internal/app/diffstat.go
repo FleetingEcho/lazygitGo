@@ -219,3 +219,28 @@ func diffStatBlock(size float32, color s.Attr) ui.Element {
 }
 
 var diffStatRow = s.Of(s.Gap(2), s.NoShrink(true), s.Align(s.Center))
+
+// statusOnHighlight colors a file's status letter on a highlighted row: green
+// for added, red for deleted or conflicted, amber for the rest, each in the deep
+// or the pale shade the highlight calls for.
+func statusOnHighlight(file repository.File) s.Attr {
+	switch {
+	case file.HasMergeConflicts || file.Deleted:
+		return onHighlight("#8a0f1f", "#ffe1e1")
+	case file.Added:
+		return onHighlight("#1c7c3c", "#d6fbe0")
+	}
+	return onHighlight("#7a4a00", "#fff0c8")
+}
+
+// statusLetterOnHighlight is the same for a status letter alone: A and U (new)
+// green, D red, the rest amber.
+func statusLetterOnHighlight(letter string) s.Attr {
+	switch letter {
+	case "A", "U":
+		return onHighlight("#1c7c3c", "#d6fbe0")
+	case "D":
+		return onHighlight("#8a0f1f", "#ffe1e1")
+	}
+	return onHighlight("#7a4a00", "#fff0c8")
+}

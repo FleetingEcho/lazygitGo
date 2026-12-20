@@ -823,7 +823,7 @@ func (a *app) compareFileListRow(item commitFileRow, row ui.ListRow) {
 		}
 		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
 			if row.Selected() {
-				return s.TextColor(s.Palette.AccentText)
+				return statusLetterOnHighlight(statusLetter(file.Status))
 			}
 			return s.TextColor(window.Theme().Warning)
 		}))

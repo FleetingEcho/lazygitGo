@@ -70,7 +70,6 @@ type paletteHistoryState struct {
 	path       string
 	nextID     uint64
 	open       bool
-	clear      bool
 	filter     string
 	// kind narrows the list to one kind of entry, such as the line histories a
 	// dialog asked to see; empty shows every kind.
@@ -314,14 +313,30 @@ func (s *shell) deletePaletteHistory(clearAll bool) {
 		h.err = safeError(err)
 		return
 	}
-	h.err, h.clear, h.multi, h.selected = "", false, false, nil
+	h.err, h.multi, h.selected = "", false, nil
 	s.syncPaletteHistoryRecents()
 	s.savePaletteState()
 }
 
+// confirmClearPaletteHistory asks, in a dialog over the palette, before the
+// history is emptied. The palette stays open behind it.
+func (s *shell) confirmClearPaletteHistory() {
+	a := s.activeApp()
+	if a == nil {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Clear history",
+		message:      "Clear all command palette history?",
+		confirmLabel: "Clear",
+		destructive:  true,
+		run:          func() { s.deletePaletteHistory(true) },
+	})
+}
+
 func (s *shell) togglePaletteHistory(open bool) {
 	h := &s.palette.history
-	h.open, h.clear, h.multi, h.selected, h.kind = open, false, false, nil, ""
+	h.open, h.multi, h.selected, h.kind = open, false, nil, ""
 	if open {
 		h.filter, h.cursor, h.focusList = "", 0, true
 		h.list.ScrollTo(0, st.Start)
@@ -362,14 +377,6 @@ func (s *shell) paletteHistoryView() {
 			return
 		}
 		s.paletteHistoryList()
-	})
-	ui.Show(liveBool(func() bool { return h.clear }), func() {
-		ui.Divider()
-		ui.Row().Style(st.Gap(8), st.Align(st.Center), st.Wrap(true)).Children(func() {
-			ui.Text(tr("Clear all command palette history?")).Style(st.Grow(1))
-			dialogSecondaryButton(tr("Cancel")).OnClick(handler(func() { h.clear = false }))
-			confirmTextButton("Clear", "Clear history", true, nil, func() { s.deletePaletteHistory(true) })
-		})
 	})
 }
 
@@ -455,7 +462,7 @@ func (s *shell) paletteHistoryToolbar(multi bool) {
 			ui.Text(live(func() string { return trf("%d selected", len(h.selected)) })).Style(st.TextColor(st.Palette.TextMuted))
 		} else {
 			selectButton := compactIconButton(navButtonBase()).Label(tr("Select history entries")).Tooltip(tr("Select history entries")).
-				Disabled(liveBool(func() bool { return len(h.Entries) == 0 || h.clear }))
+				Disabled(liveBool(func() bool { return len(h.Entries) == 0 }))
 			selectButton.Style(paletteRadius(0), st.Background(st.Palette.Surface))
 			selectButton.OnClick(handler(func() {
 				h.multi = true
@@ -475,8 +482,8 @@ func (s *shell) paletteHistoryToolbar(multi bool) {
 			return
 		}
 		s.paletteHistoryLimitSelect()
-		iconButton("Clear history", "Clear history", clearHistoryIcon,
-			func() bool { return len(h.Entries) == 0 || h.loadFailed || h.clear }, func() { h.clear = true })
+		iconButton("Clear history", "Clear history", trashIcon,
+			func() bool { return len(h.Entries) == 0 || h.loadFailed }, s.confirmClearPaletteHistory)
 	})
 }
 
@@ -493,10 +500,8 @@ func (s *shell) paletteHistoryList() {
 		})
 	list.Label(tr("Recent")).Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0))
 	list.OnActivate(safeEvent(func(entry paletteHistoryEntry) {
-		if !h.clear {
-			s.activatePaletteHistoryRow(entry)
-			redraw()
-		}
+		s.activatePaletteHistoryRow(entry)
+		redraw()
 	}))
 	if h.focusList {
 		h.focusList = false
@@ -594,7 +599,7 @@ func (s *shell) paletteHistoryRow(row ui.ListRow, entry paletteHistoryEntry, lis
 	h := &s.palette.history
 	text := paletteHistoryText(entry)
 	selected := liveBool(func() bool { return h.selected[entry.ID] })
-	button := navButtonBase().Label(text).Disabled(liveBool(func() bool { return h.clear }))
+	button := navButtonBase().Label(text)
 	button.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.Align(st.Center), st.Gap(10), st.Padding(7, 9),
 		st.Height(54), st.Margin(0, 0, 4, 0), paletteRadius(0), st.Dynamic(func() st.Attr {
 			if row.Selected() && listFocused() {
@@ -803,28 +808,18 @@ func (s *shell) paletteRecentPreview() {
 			return
 		}
 		ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.NoShrink(true)).Children(func() {
-			ui.Row().Style(st.Align(st.Center), st.Padding(0, 4)).Children(func() {
+			ui.Row().Style(st.Align(st.Center), st.Gap(6), st.Padding(0, 4, 6)).Children(func() {
 				ui.Text(tr("Recent")).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.FontWeight(st.Bold), st.Grow(1))
-				link := compactTextButton(navButtonBase()).Label(tr("See more")).
-					Style(st.Gap(4), st.Background(st.RGBA(0, 0, 0, 0)), st.TextColor(st.Palette.Accent), smallText(1))
+				link := compactTextButton(navButtonBase()).Label(tr("More")).
+					Style(st.Gap(4), st.Background(st.RGBA(0, 0, 0, 0)), st.TextColor(st.Palette.Accent), smallText(1),
+						// As tall as the icon button beside it, so the two read as a pair.
+						themed(func(t *ui.Theme) st.Attr { return st.Of(st.Height(rowIconButtonHeight(t)), st.Padding(0, 6)) }))
 				link.OnClick(handler(func() { s.togglePaletteHistory(true) }))
 				link.Children(func() {
-					ui.Text(tr("See more")).Style(st.SingleLine(true))
+					ui.Text(tr("More")).Style(st.SingleLine(true))
 					ui.Icon(chevronRightIcon).Style(st.FontSize(11))
 				})
-				rowIconButton("Clear history", "Clear history", clearHistoryIcon, func() {
-					a := s.activeApp()
-					if a == nil {
-						return
-					}
-					a.askConfirm(confirmRequest{
-						title:        "Clear history",
-						message:      "Clear all command palette history?",
-						confirmLabel: "Clear",
-						destructive:  true,
-						run:          func() { s.deletePaletteHistory(true) },
-					})
-				})
+				rowIconButton("Clear history", "Clear history", trashIcon, s.confirmClearPaletteHistory)
 			})
 			for _, entry := range entries {
 				text := paletteHistoryText(entry)
@@ -838,7 +833,7 @@ func (s *shell) paletteRecentPreview() {
 					glyph = historyIcon
 				}
 				row := navButtonBase().Label(text)
-				row.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.Align(st.Center), st.Gap(8), st.Padding(4, 8),
+				row.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.Align(st.Center), st.Gap(8), st.Padding(8, 8),
 					paletteRadius(0), st.Hover(st.Background(st.Palette.SurfaceHover)))
 				row.OnClick(handler(func() { s.recallPaletteHistory(entry) }))
 				row.Children(func() {

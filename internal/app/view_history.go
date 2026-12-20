@@ -1492,7 +1492,7 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 		ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
 		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
 			if row.Selected() {
-				return s.TextColor(s.Palette.AccentText)
+				return statusLetterOnHighlight(statusLetter(file.Status))
 			}
 			return s.TextColor(window.Theme().Warning)
 		}))

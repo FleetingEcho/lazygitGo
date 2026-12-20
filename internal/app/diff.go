@@ -1346,7 +1346,7 @@ func (a *app) diffFullscreenFilesView() {
 								}
 								statusSlot(statusLetter(file.status), themed(func(t *ui.Theme) s.Attr {
 									if row.Selected() {
-										return s.TextColor(t.AccentText)
+										return statusLetterOnHighlight(statusLetter(file.status))
 									}
 									return s.TextColor(diffFileStyle(t, file.status))
 								}))
@@ -1733,7 +1733,7 @@ func (a *app) diffZenFileList() {
 						commitFileDiffStat(item.file, on)
 						statusSlot(statusLetter(item.file.Status), themed(func(t *ui.Theme) s.Attr {
 							if on {
-								return s.TextColor(t.AccentText)
+								return statusLetterOnHighlight(statusLetter(item.file.Status))
 							}
 							return s.TextColor(fileStatusColor(t, item.file.Status))
 						}))
