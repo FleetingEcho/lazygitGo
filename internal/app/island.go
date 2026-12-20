@@ -138,6 +138,22 @@ func classicBevel(raised bool) s.Attr {
 	})
 }
 
+// classicBevelFor is classicBevel for a control whose edge changes while the
+// edge is read: a tab, raised or sunken as it is open or not.
+func classicBevelFor(t *ui.Theme, raised bool) s.Attr {
+	if !currentChrome().bevel {
+		return s.Of()
+	}
+	highlight, shadow := s.Hex("#ffffff"), t.Border
+	if t.Dark {
+		highlight, shadow = t.Border, s.Hex("#14171b")
+	}
+	if !raised {
+		highlight, shadow = shadow, highlight
+	}
+	return s.Of(s.Shadow(s.BoxShadow{Inset: true, X: 1, Y: 1, Color: highlight}, s.BoxShadow{Inset: true, X: -1, Y: -1, Color: shadow}))
+}
+
 // classicFrame outlines a button in the classic themes, square and with the
 // same edge as every other button, so a bar of them has no bare member.
 func classicFrame() s.Attr {
