@@ -4,6 +4,7 @@ package i18n
 var searchIndexUnsupportedTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Code search index is not available": "代码搜索索引不可用",
+		"Reindex":                            "重新索引",
 		"Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.": "磁盘上的文件会被修改。未保存的标签页仍保持未保存。可在各标签页中使用撤销来还原其修改。",
 		"Only unsaved tabs will change. Use Undo in each tab to revert its edits.":                             "只有未保存的标签页会被修改。可在各标签页中使用撤销来还原其修改。",
 		"Open tabs": "已打开的标签页",
@@ -28,6 +29,7 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Code search index is not available": "程式碼搜尋索引無法使用",
+		"Reindex":                            "重新索引",
 		"Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.": "磁碟上的檔案會被修改。未儲存的分頁仍保持未儲存。可在各分頁中使用復原來還原其修改。",
 		"Only unsaved tabs will change. Use Undo in each tab to revert its edits.":                             "只有未儲存的分頁會被修改。可在各分頁中使用復原來還原其修改。",
 		"Open tabs": "已開啟的分頁",
@@ -52,6 +54,7 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 	},
 	"ja": {
 		"Code search index is not available": "コード検索インデックスは利用できません",
+		"Reindex":                            "再インデックス",
 		"Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.": "ディスク上のファイルが変更されます。未保存のタブは未保存のままです。各タブの元に戻すで変更を取り消せます。",
 		"Only unsaved tabs will change. Use Undo in each tab to revert its edits.":                             "未保存のタブだけが変更されます。各タブの元に戻すで変更を取り消せます。",
 		"Open tabs": "開いているタブ",
@@ -76,6 +79,7 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 	},
 	"es": {
 		"Code search index is not available": "El índice de búsqueda de código no está disponible",
+		"Reindex":                            "Reindexar",
 		"Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.": "Se modificarán los archivos en disco. Las pestañas sin guardar seguirán sin guardar. Usa Deshacer en cada pestaña para revertir sus cambios.",
 		"Only unsaved tabs will change. Use Undo in each tab to revert its edits.":                             "Solo cambiarán las pestañas sin guardar. Usa Deshacer en cada pestaña para revertir sus cambios.",
 		"Open tabs": "Pestañas abiertas",
@@ -100,6 +104,7 @@ var searchIndexUnsupportedTranslations = map[string]map[string]string{
 	},
 	"fr": {
 		"Code search index is not available": "L'index de recherche de code n'est pas disponible",
+		"Reindex":                            "Réindexer",
 		"Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.": "Les fichiers sur disque seront modifiés. Les onglets non enregistrés le resteront. Utilisez Annuler dans chaque onglet pour revenir en arrière.",
 		"Only unsaved tabs will change. Use Undo in each tab to revert its edits.":                             "Seuls les onglets non enregistrés seront modifiés. Utilisez Annuler dans chaque onglet pour revenir en arrière.",
 		"Open tabs": "Onglets ouverts",

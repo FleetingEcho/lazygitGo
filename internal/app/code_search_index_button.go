@@ -4,6 +4,7 @@ import (
 	"fmt"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -85,7 +86,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	case index.status == codeSearchIndexReady:
 		color = theme.Success
 		label = tr("Code search index is ready")
-		tooltip = trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + codeSearchIndexBuildTime(index.built) + "\n" +
+		tooltip = codeSearchIndexedSummary(index.documents, index.bytes) + codeSearchIndexBuildTime(index.built) + "\n" +
 			tr("Search uses Flit, the built-in index engine.")
 		run = a.showCodeSearchIndexReady
 	case index.status == codeSearchIndexUnavailable:
@@ -185,11 +186,30 @@ func (a *app) showCodeSearchIndexReady() {
 	a.askConfirm(confirmRequest{
 		title:   "This repository is already indexed",
 		message: "The code search index is ready, so searching the whole codebase is fast. It keeps itself up to date as files change.",
-		detail: trf("Indexed: %d files, %s on disk.", index.documents, formatRemoteTransferBytes(index.bytes)) + codeSearchIndexBuildTime(index.built) + "\n" +
+		detail: codeSearchIndexedSummary(index.documents, index.bytes) + codeSearchIndexBuildTime(index.built) + "\n" +
 			tr("Search uses Flit, the built-in index engine.") + "\n" + tr("You can clean up the cache anytime in Settings → Cache."),
-		confirmLabel:  "OK",
-		informational: true,
+		confirmLabel:     "OK",
+		informational:    true,
+		alternativeLabel: "Reindex",
+		alternative:      a.reindexCodeSearch,
 	})
+}
+
+// reindexCodeSearch throws the repository's index away and builds a fresh one
+// from scratch, which also records how long the build takes.
+func (a *app) reindexCodeSearch() {
+	if a.location.IsRemote() || a.snapshot.Root == "" {
+		return
+	}
+	directory := codeSearchIndexDirectory(a.pathCache, a.snapshot.Root)
+	a.resetCodeSearchIndex()
+	go func() {
+		removeCodeSearchIndexDirectory(directory)
+		a.updateChanged(func() bool {
+			a.ensureCodeSearchIndex()
+			return true
+		})
+	}()
 }
 
 // codeSearchIndexBuildTime is the sentence naming how long the build took,
@@ -208,4 +228,15 @@ func codeSearchIndexBuildTime(built time.Duration) string {
 		text = fmt.Sprintf("%d min %d s", int(built.Minutes()), int(built.Seconds())%60)
 	}
 	return " " + trf("Built in %s.", text)
+}
+
+// codeSearchIndexedSummary is the "Indexed: N files, S on disk." sentence, with
+// the count grouped in thousands so a large number reads at a glance.
+func codeSearchIndexedSummary(documents int, bytes int64) string {
+	count := strconv.Itoa(documents)
+	for i := len(count) - 3; i > 0; i -= 3 {
+		count = count[:i] + "," + count[i:]
+	}
+	text := strings.Replace(tr("Indexed: %d files, %s on disk."), "%d", count, 1)
+	return fmt.Sprintf(text, formatRemoteTransferBytes(bytes))
 }
