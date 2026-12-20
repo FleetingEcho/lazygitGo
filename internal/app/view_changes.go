@@ -1202,13 +1202,14 @@ func (a *app) changeHeaderRow(title string, icon *ui.SVG, count func() int, open
 				ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Danger))
 			}
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
-			ui.Spacer()
-			// The count of files makes way for the count of checked ones.
+			// The count of files sits by the title, and makes way for the count
+			// of checked ones.
 			ui.Show(live(func() bool {
 				return section == changeSectionMerge || !a.changeBatchOf(section == changeSectionStaged).mode
 			}), func() {
-				pillBadge(live(func() string { return fmt.Sprint(count()) }))
+				pillBadge(live(func() string { return fmt.Sprint(count()) })).Style(s.NoShrink(true))
 			})
+			ui.Spacer()
 		})
 		if section == changeSectionMerge {
 			return
@@ -1338,19 +1339,31 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		fileTypeMark(file.Path, 13, row.Selected)
 		secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+			// A renamed file shows where it came from beside its name, on the
+			// same line: the list gives every row one height, so a second line
+			// would be cut off.
 			ui.DynamicOn(live(func() bool { return a.fileTreeMode }), func(tree bool) {
-				if directory := path.Dir(file.Path); !tree && directory != "." {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
-						ui.Text(path.Base(file.Path)).Style(s.SingleLine(true), s.NoShrink(true)).Tooltip(file.Path)
-						ui.Text(directory).Style(secondary, s.SingleLine(true), smallText(1)).Tooltip(file.Path)
-					})
-				} else {
-					ui.Text(displayPathFor(tree, file.Path)).Style(s.SingleLine(true)).Tooltip(file.Path)
+				directory := path.Dir(file.Path)
+				beside := ""
+				switch {
+				case file.PreviousPath != "":
+					beside = trf("from %s", file.PreviousPath)
+				case !tree && directory != ".":
+					beside = directory
 				}
+				if beside == "" {
+					ui.Text(displayPathFor(tree, file.Path)).Style(s.SingleLine(true)).Tooltip(file.Path)
+					return
+				}
+				name := displayPathFor(tree, file.Path)
+				if !tree {
+					name = path.Base(file.Path)
+				}
+				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+					ui.Text(name).Style(s.SingleLine(true), s.NoShrink(true)).Tooltip(file.Path)
+					ui.Text(beside).Style(secondary, s.SingleLine(true), smallText(1)).Tooltip(beside)
+				})
 			})
-			if file.PreviousPath != "" {
-				ui.Text(trf("from %s", file.PreviousPath)).Style(secondary, s.SingleLine(true))
-			}
 		})
 		a.changeFileReviewControls(row, file)
 		reveal := func() bool { return hover.Get() || row.Selected() }

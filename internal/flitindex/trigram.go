@@ -1,4 +1,4 @@
-// Package trigindex is a small file-level trigram index for code search.
+// Package flitindex is a small file-level trigram index for code search.
 //
 // The index answers one question: which files could contain a literal or a
 // regular expression? Answers are always a superset of the true matches, so the
@@ -12,7 +12,7 @@
 // lists for the most common identifier trigrams, which serve literals of three
 // to six bytes. All matching is ASCII case-insensitive, so one index serves
 // both case modes.
-package trigindex
+package flitindex
 
 const (
 	rankBuckets = 1 << 17

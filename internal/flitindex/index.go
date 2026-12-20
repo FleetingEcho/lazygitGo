@@ -1,4 +1,4 @@
-package trigindex
+package flitindex
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 )
 
 // ErrCorrupt reports an index file that fails its structural checks.
-var ErrCorrupt = errors.New("trigindex: corrupt index")
+var ErrCorrupt = errors.New("flitindex: corrupt index")
 
 type list struct {
 	key    uint32

@@ -1,4 +1,4 @@
-package trigindex
+package flitindex
 
 import (
 	"bytes"
@@ -16,12 +16,12 @@ import (
 	"time"
 )
 
-// TestKernel measures a real tree. It is skipped unless TRIG_ROOT names a
-// checked-out Git worktree, for example TRIG_ROOT=$PWD/../linux.
+// TestKernel measures a real tree. It is skipped unless FLIT_ROOT names a
+// checked-out Git worktree, for example FLIT_ROOT=$PWD/../linux.
 func TestKernel(t *testing.T) {
-	root := os.Getenv("TRIG_ROOT")
+	root := os.Getenv("FLIT_ROOT")
 	if root == "" {
-		t.Skip("TRIG_ROOT is not set")
+		t.Skip("FLIT_ROOT is not set")
 	}
 	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
 	if err != nil {

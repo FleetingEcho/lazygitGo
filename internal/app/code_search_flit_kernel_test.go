@@ -13,13 +13,13 @@ import (
 	"time"
 )
 
-// TestTrigramKernelEndToEnd builds the trigram index of a real worktree through
+// TestFlitKernelEndToEnd builds the trigram index of a real worktree through
 // the app's own code path and compares first pages with the built-in matcher.
-// It is skipped unless TRIG_ROOT names a checked-out Git worktree.
-func TestTrigramKernelEndToEnd(t *testing.T) {
-	root := os.Getenv("TRIG_ROOT")
+// It is skipped unless FLIT_ROOT names a checked-out Git worktree.
+func TestFlitKernelEndToEnd(t *testing.T) {
+	root := os.Getenv("FLIT_ROOT")
 	if root == "" {
-		t.Skip("TRIG_ROOT is not set")
+		t.Skip("FLIT_ROOT is not set")
 	}
 	listing, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
 	if err != nil {

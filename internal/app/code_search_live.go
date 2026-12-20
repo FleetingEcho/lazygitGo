@@ -15,14 +15,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/trigindex"
+	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
 )
 
-// Code search indexes are file-level trigram indexes (internal/trigindex). An
+// Code search indexes are file-level trigram indexes (internal/flitindex). An
 // index stores no positions, so it is a few percent of the size of the source,
 // and it answers only which files may match. The shared matcher still finds
 // every line and column, so jumping to a result behaves as it does without one.
-const codeSearchTrigramFile = "trigram.idx"
+const codeSearchFlitFile = "flit.idx"
 const flitOverlayLimit = 64 << 20
 
 // errCodeSearchUnselective means the query names too little text to narrow the
@@ -39,7 +39,7 @@ type liveFlit struct {
 	dir            string
 	identity       os.FileInfo
 	base           codeSearchIndexManifest
-	index          *trigindex.Index
+	index          *flitindex.Index
 	next           atomic.Pointer[liveFlit]
 	mu             sync.RWMutex
 	queue          sync.Mutex
@@ -143,11 +143,11 @@ func openLiveFlit(parent, ctx context.Context, dir, root string, paths, excluded
 		!slices.Equal(m.ExcludedDirectories, normalizeCodeSearchIndexExclusions(excluded)) {
 		return nil, errCodeSearchIndexRequired
 	}
-	identity, err := os.Stat(filepath.Join(dir, codeSearchTrigramFile))
+	identity, err := os.Stat(filepath.Join(dir, codeSearchFlitFile))
 	if err != nil {
 		return nil, err
 	}
-	index, err := trigindex.Open(filepath.Join(dir, codeSearchTrigramFile))
+	index, err := flitindex.Open(filepath.Join(dir, codeSearchFlitFile))
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +227,7 @@ func (l *liveFlit) refresh(name string, force bool) {
 			after, err := os.Stat(filename)
 			if err == nil && after.Size() == entry.Size && after.ModTime().UnixNano() == entry.ModTime {
 				change.Entry.Indexed = true
-				change.Keys = trigindex.Prepare(data)
+				change.Keys = flitindex.Prepare(data)
 			}
 		}
 	}
@@ -311,7 +311,7 @@ func (l *liveFlit) persist() error {
 		return err
 	}
 	// A compaction in another window may have replaced the base.
-	info, err := os.Stat(filepath.Join(l.dir, codeSearchTrigramFile))
+	info, err := os.Stat(filepath.Join(l.dir, codeSearchFlitFile))
 	if err != nil {
 		return err
 	}
@@ -360,12 +360,12 @@ func (a *app) runLiveFlit(l *liveFlit) {
 	})
 }
 
-func flitCandidates(ctx context.Context, index *trigindex.Index, options workspaceSearchOptions) (map[string]bool, error) {
+func flitCandidates(ctx context.Context, index *flitindex.Index, options workspaceSearchOptions) (map[string]bool, error) {
 	if !options.CaseSensitive && !options.RegularExpr && !workspaceSearchASCII(options.Query) {
 		return nil, errCodeSearchUnselective
 	}
 	var (
-		query trigindex.Query
+		query flitindex.Query
 		err   error
 	)
 	if options.RegularExpr {
@@ -373,9 +373,9 @@ func flitCandidates(ctx context.Context, index *trigindex.Index, options workspa
 		if !options.CaseSensitive {
 			pattern = "(?i)" + pattern
 		}
-		query, err = trigindex.Regexp("(?m)" + pattern)
+		query, err = flitindex.Regexp("(?m)" + pattern)
 	} else {
-		query = trigindex.Literal(options.Query)
+		query = flitindex.Literal(options.Query)
 	}
 	if err != nil {
 		return nil, err

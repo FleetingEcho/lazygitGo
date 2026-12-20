@@ -97,7 +97,7 @@ Flit 索引的是磁盘上的内容。你输入了但还没保存的文字在编
 
 | 文件 | 内容 |
 | --- | --- |
-| `trigram.idx` | 索引本体（格式 `TRG1`）：频率表、文件名、两层列表和校验和。 |
+| `flit.idx` | 索引本体（格式 `FLT1`）：频率表、文件名、两层列表和校验和。 |
 | 清单 | 仓库路径、排除项、每个已索引文件的大小和修改时间、数量，以及构建耗时。 |
 | `delta.idx` | 保存下来的实时更新叠加层。 |
 
@@ -135,4 +135,4 @@ Flit 的实测数据见 [README](../README-CN.md#flit-代码搜索)。
 
 ## 源码
 
-索引本身是一个小而无依赖的包 [`internal/trigindex`](../internal/trigindex)：三元组选择、构建器、查询分析和紧凑的列表编码。应用如何驱动它（候选选择、实时更新、新鲜度检查、大小上限、排序）在 [`internal/app`](../internal/app) 下以 `code_search` 开头的文件里。
+索引本身是一个小而无依赖的包 [`internal/flitindex`](../internal/flitindex)：三元组选择、构建器、查询分析和紧凑的列表编码。应用如何驱动它（候选选择、实时更新、新鲜度检查、大小上限、排序）在 [`internal/app`](../internal/app) 下以 `code_search` 开头的文件里。

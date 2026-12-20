@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestTrigramWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
+func TestFlitWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "second.txt", "short NEEDLE\r\nlast needle\nκόσμε cafe\n")
 	writeWorkspaceSearchTestFile(t, root, "profiles/web/first.go", "Alpha needle needle\nécat cat\né Kelvin\nfinal ς\nra_playbook(\"one\")\n")
@@ -22,7 +22,7 @@ func TestTrigramWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
 	writeWorkspaceSearchTestFile(t, root, "binary.dat", "needle before\n\x00needle after")
 	paths := []string{"second.txt", "./profiles/web/first.go", "tiny.go", "profiles/other/skip.go", "binary.dat", "missing.txt"}
 	directory := buildFlitSearchTestIndex(t, root, paths, nil)
-	if _, err := os.Stat(filepath.Join(directory, codeSearchTrigramFile)); err != nil {
+	if _, err := os.Stat(filepath.Join(directory, codeSearchFlitFile)); err != nil {
 		t.Fatalf("the index file is missing: %v", err)
 	}
 
@@ -70,7 +70,7 @@ func TestTrigramWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
 	}
 }
 
-func TestTrigramIndexIsSmallAndSelective(t *testing.T) {
+func TestFlitIndexIsSmallAndSelective(t *testing.T) {
 	root := t.TempDir()
 	var paths []string
 	for i := range 200 {
@@ -100,12 +100,12 @@ func TestTrigramIndexIsSmallAndSelective(t *testing.T) {
 	}
 }
 
-func TestTrigramIndexCorruptionRequiresRebuild(t *testing.T) {
+func TestFlitIndexCorruptionRequiresRebuild(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "a.txt", "some needle here\n")
 	paths := []string{"a.txt"}
 	directory := buildFlitSearchTestIndex(t, root, paths, nil)
-	file := filepath.Join(directory, codeSearchTrigramFile)
+	file := filepath.Join(directory, codeSearchFlitFile)
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
