@@ -345,12 +345,14 @@ func (a *app) commitLanguageServerWorkspaceEdit(sequence, generation uint64, roo
 			done(false)
 			return true
 		}
+		var changed []string
 		for i := range targets {
 			target := &targets[i]
 			if target.state != nil && target.state.Buffer != nil {
 				target.state.Buffer.Edit(target.edits...)
 				continue
 			}
+			changed = append(changed, target.path)
 			if document := a.code.documents[target.path]; document != nil {
 				if codeDocumentModified(document) {
 					document.saveError = tr("The file changed while a language server edit was being applied")
@@ -359,7 +361,7 @@ func (a *app) commitLanguageServerWorkspaceEdit(sequence, generation uint64, roo
 				a.reloadCodeDocument(document)
 			}
 		}
-		a.invalidateCodeSearchIndex()
+		a.flitChanged(changed...)
 		a.requestQuietRefresh()
 		if strings.TrimSpace(label) != "" {
 			a.notify("success", label, trf("Updated %d files", len(targets)))

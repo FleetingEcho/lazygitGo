@@ -22,6 +22,7 @@ type codeSearchReplaceOpenDocument struct {
 }
 
 type codeSearchReplaceOutcome struct {
+	changed    []string
 	open       []codeSearchReplaceOpenDocument
 	pending    map[*codeDocument]int
 	client     remoteWorkspaceClient
@@ -180,6 +181,18 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	a.code.searchReplaceError = ""
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	a.code.searchReplaceCancel = cancel
+	matched := !a.code.searchHasMore && !a.code.searchLoadingMore && len(a.code.searchResults) > 0
+	var matchedPaths []string
+	if matched {
+		seen := make(map[string]bool, len(a.code.searchResults))
+		for _, match := range a.code.searchResults {
+			if match.diff == nil && !seen[match.Path] {
+				seen[match.Path] = true
+				matchedPaths = append(matchedPaths, match.Path)
+			}
+		}
+		slices.Sort(matchedPaths)
+	}
 	remote := a.location.IsRemote()
 	var remoteErr error
 	if remote && client == nil {
@@ -187,7 +200,11 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	}
 	go func() {
 		defer a.recoverBackground()
-		if remoteErr == nil && scope == scopeWorkspace {
+		if matched {
+			// The search listed every match: only those files can change, so
+			// there is no need to read the rest of the repository again.
+			paths = matchedPaths
+		} else if remoteErr == nil && scope == scopeWorkspace {
 			paths = scopedCodeSearchPaths(ctx, root, paths, options, client)
 		}
 		for _, candidate := range paths {
@@ -222,6 +239,7 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 				continue
 			}
 			if count > 0 {
+				outcome.changed = append(outcome.changed, candidate)
 				outcome.count += count
 				outcome.files++
 				if document := pending[candidate]; document != nil {
@@ -317,9 +335,23 @@ func (a *app) finishCodeSearchReplace(token uint64, outcome codeSearchReplaceOut
 		a.code.searchReplaceStatus = tr("No matches to replace")
 	}
 	a.code.searchReplaceError = strings.Join(outcome.failures, "; ")
-	a.invalidateCodeSearchIndex()
+	a.flitChanged(outcome.changed...)
 	if a.code.searchSubmitted != "" {
-		a.beginCodeSearch()
+		if a.codeSearchIndexWillRebuild() {
+			// The files changed, so the index is out of date and a search now
+			// would be refused. The rebuild reruns the search when it is done.
+			if a.code.searchCancel != nil {
+				a.code.searchCancel()
+				a.code.searchCancel = nil
+			}
+			a.code.searchToken++
+			a.code.searchResults, a.code.searchRows = nil, nil
+			a.code.searchHasMore, a.code.searchLoadingMore = false, false
+			a.code.searchError = ""
+			a.code.searchRunning = true
+		} else {
+			a.beginCodeSearch()
+		}
 	}
 	if outcome.count > 0 {
 		a.requestQuietRefresh()

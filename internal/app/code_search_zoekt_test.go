@@ -408,12 +408,20 @@ func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
 	}
 	rebuilds[before+2]()
 	h.updates.waitForUpdate(t)
-	h.waitFor(t, "the one coalesced rebuild", func() bool {
+	h.waitFor(t, "the coalesced incremental refresh", func() bool {
 		state := h.app.code.searchIndex
 		return !state.busy && state.status == codeSearchIndexReady
 	})
-	if got := getReadCalls(); got != 3 {
-		t.Fatalf("coalesced changes caused %d builds, want one", got-2)
+	if got := getReadCalls(); got != 2 {
+		t.Fatalf("coalesced changes caused %d full builds, want zero", got-2)
+	}
+	live := h.app.code.searchIndex.live
+	if live == nil || live.index.Overlay() != 1 {
+		t.Fatal("expected one overlay entry")
+	}
+	matches, err := live.search(t.Context(), []string{"source.txt"}, workspaceSearchOptions{Query: "version 5"}, 10)
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("latest version missing: %v, %v", matches, err)
 	}
 }
 

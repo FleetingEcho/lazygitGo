@@ -198,7 +198,7 @@ func (a *app) adoptSavedCodeDocument(document *codeDocument, chosen string, cont
 	if !external {
 		a.rememberCodeFile(destination)
 		a.requestCodeFiles()
-		a.invalidateCodeSearchIndex()
+		a.flitChanged(destination)
 	}
 	redraw()
 }

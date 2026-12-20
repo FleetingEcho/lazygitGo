@@ -395,6 +395,11 @@ func (n *node) matches(trigrams []uint32) bool {
 // Update records new content for name, adding the file if it is unknown.
 // The base index is untouched, so the overlay lives only as long as x does.
 func (x *Index) Update(name string, content []byte) {
+	x.Apply(name, Prepare(content))
+}
+
+// Prepare computes a sorted trigram set for a persistent overlay.
+func Prepare(content []byte) []uint32 {
 	set := map[uint32]struct{}{}
 	forEachTrigram(content, func(k uint32) { set[k] = struct{}{} })
 	trigrams := make([]uint32, 0, len(set))
@@ -405,6 +410,11 @@ func (x *Index) Update(name string, content []byte) {
 	if trigrams == nil {
 		trigrams = []uint32{}
 	}
+	return trigrams
+}
+
+// Apply takes ownership of the immutable slice returned by Prepare.
+func (x *Index) Apply(name string, trigrams []uint32) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	x.overlay[x.idLocked(name, true)] = trigrams

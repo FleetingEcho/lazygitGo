@@ -22,6 +22,7 @@ type workspaceSearchOptions struct {
 	// IndexDirectory is an explicitly built local Flit index. Empty keeps the
 	// ordinary on-demand backends; remote searches never populate this field.
 	IndexDirectory string
+	live           *liveFlit
 	Include        string
 	Exclude        string
 	// Folder and File are literal repository-relative scopes chosen by the

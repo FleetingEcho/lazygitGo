@@ -23,7 +23,7 @@ import (
 const (
 	codeSearchIndexVersion                   = 2
 	codeSearchIndexManifestFile              = "lazygitgo-index.json"
-	codeSearchIndexRefreshInterval           = 30 * time.Second
+	codeSearchIndexRefreshInterval           = 10 * time.Minute
 	codeSearchIndexBackgroundRefreshInterval = 5 * time.Minute
 	codeSearchIndexRebuildDelay              = 1500 * time.Millisecond
 	codeSearchIndexStagingMaxAge             = 24 * time.Hour
@@ -74,7 +74,7 @@ var errCodeSearchIndexUnavailable = errors.New("indexed search is unavailable on
 var errCodeSearchIndexSourceBudget = errors.New("repository contents exceed the Flit source budget set in Settings")
 
 // scheduleCodeSearchIndexRefresh keeps periodic freshness checks off the UI
-// thread. Tests can invoke the callback directly instead of waiting 30 seconds.
+// thread. Tests invoke the callback directly.
 var scheduleCodeSearchIndexRefresh = func(delay time.Duration, run func()) func() bool {
 	timer := time.AfterFunc(delay, run)
 	return timer.Stop
@@ -101,6 +101,8 @@ const (
 )
 
 type codeSearchIndexState struct {
+	live             *liveFlit
+	compact          bool
 	status           codeSearchIndexStatus
 	directory        string
 	requested        bool
@@ -197,7 +199,17 @@ func (a *app) codeSearchIndexDirectory() string {
 	return a.code.searchIndex.directory
 }
 
+// codeSearchIndexWillRebuild says an out-of-date index is about to be rebuilt,
+// so a search should wait for it instead of being refused.
+func (a *app) codeSearchIndexWillRebuild() bool {
+	return !a.location.IsRemote() && a.code.searchIndexWanted && a.code.searchIndex.status == codeSearchIndexStale &&
+		!a.codeSearchIndexStopped() && a.zoektCodeSearchEnabled() && !a.code.filesTruncated
+}
+
 func (a *app) resetCodeSearchIndex() {
+	if l := a.code.searchIndex.live; l != nil {
+		l.cancel()
+	}
 	if a.code.searchIndex.cancel != nil {
 		a.code.searchIndex.cancel()
 	}
@@ -242,8 +254,8 @@ func (a *app) resumeCodeSearchIndex() {
 }
 
 // ensureCodeSearchIndex validates and, when necessary, rebuilds the local
-// index without blocking rendering. Missing, stale, and unsupported indexes all
-// leave search free to use its ordinary fallback backends.
+// index without blocking rendering. During compaction the old live generation
+// continues to serve queries until its replacement has caught up.
 func (a *app) ensureCodeSearchIndex() {
 	state := &a.code.searchIndex
 	if a.code.filesTruncated || a.codeSearchIndexStopped() || a.location.IsRemote() ||
@@ -300,6 +312,9 @@ func (a *app) ensureCodeSearchIndex() {
 					return false
 				}
 				if a.codeSearchIndexActiveNow() {
+					if current.live != nil {
+						a.requestCodeFiles()
+					}
 					current.requested = false
 					if current.busy {
 						current.refreshQueued = true
@@ -328,33 +343,47 @@ func (a *app) ensureCodeSearchIndex() {
 	state.refreshScheduled = false
 	directory, paths := state.directory, append([]string(nil), a.code.files...)
 	excluded := a.searchExclusions()
-	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	parent := a.repositoryWork.Context()
+	compact := state.compact
+	state.compact = false
+	ctx, cancel := context.WithCancel(parent)
 	state.cancel = cancel
 	progress := &codeSearchBuildProgress{}
 	state.progress = progress
 	ctx = withCodeSearchBuildProgress(ctx, progress)
 	go func() {
 		defer a.recoverBackground()
-		unlock := lockCodeSearchIndex(directory)
-		info, err := inspectCodeSearchIndex(ctx, root, paths, excluded, directory)
-		unlock()
-		if info.status == codeSearchIndexUnavailable && errors.Is(err, errCodeSearchIndexSourceBudget) {
-			// Indexes published by older releases may exceed the new budget.
-			// Reclaim them under the build lock instead of leaving several GiB
-			// on disk merely because the repository is still in recents.
-			removeCodeSearchIndexDirectory(directory)
-			info.bytes = 0
+		open := func() (*liveFlit, error) {
+			unlock := lockCodeSearchIndex(directory)
+			defer unlock()
+			return openLiveFlit(parent, ctx, directory, root, paths, excluded)
 		}
+		var live *liveFlit
+		var err error
+		if !compact {
+			live, _ = open() // Missing or incompatible cache: build a new generation.
+		}
+		var info codeSearchIndexInfo
 		rebuilt := false
-		if ctx.Err() == nil && (info.status == codeSearchIndexMissing || info.status == codeSearchIndexStale) {
+		if live == nil && ctx.Err() == nil {
 			info, err = buildCodeSearchIndex(ctx, root, paths, excluded, directory)
-			rebuilt = err == nil && info.status == codeSearchIndexReady
-			// The build's documents and postings are garbage now; hand the
-			// pages back instead of leaving them in the window's memory.
+			if err == nil && info.status == codeSearchIndexReady {
+				rebuilt = true
+				live, err = open()
+				if err != nil {
+					info.status = codeSearchIndexStale
+				}
+			}
 			debug.FreeOSMemory()
+		}
+		if live != nil {
+			info = live.info()
 		}
 		a.updateChanged(func() bool {
 			current := &a.code.searchIndex
+			if live != nil && (token != current.token || root != a.snapshot.Root || ctx.Err() != nil) {
+				live.close()
+			}
 			if token != current.token || root != a.snapshot.Root {
 				return false
 			}
@@ -368,6 +397,22 @@ func (a *app) ensureCodeSearchIndex() {
 				// cancellation came from elsewhere, respect that gate as well.
 				a.ensureCodeSearchIndex()
 				return false
+			}
+			if live != nil {
+				if old := current.live; old != nil {
+					old.next.Store(live)
+					old.cancel()
+				}
+				current.live = live
+				if !slices.Equal(paths, a.code.files) {
+					live.setPaths(slices.Clone(a.code.files))
+				}
+				go a.runLiveFlit(live)
+			} else if compact && current.live != nil && info.status != codeSearchIndexUnavailable {
+				info = current.live.info()
+			} else if current.live != nil {
+				current.live.cancel()
+				current.live = nil
 			}
 			previous := codeSearchIndexInfo{
 				status: current.status, documents: current.documents,
@@ -389,7 +434,7 @@ func (a *app) ensureCodeSearchIndex() {
 				current.requested = false
 			}
 			a.ensureCodeSearchIndex()
-			if rebuilt && a.code.searchSubmitted != "" && !a.code.searchReplaceRunning {
+			if (rebuilt || (info.status == codeSearchIndexReady && a.code.searchNotice != "")) && a.code.searchSubmitted != "" && !a.code.searchReplaceRunning {
 				a.beginCodeSearch()
 			}
 			return visibleChanged && a.workspaceTab == sectionCode
@@ -855,6 +900,9 @@ var errCodeSearchIndexRequired = errors.New("build the code search index to sear
 func searchWorkspaceFilesIndexed(ctx context.Context, root string, paths []string, options workspaceSearchOptions, limit int) ([]workspaceSearchMatch, error) {
 	if options.IndexDirectory == "" || !codeSearchIndexingSupported() {
 		return nil, errCodeSearchIndexRequired
+	}
+	if l := options.live; l != nil && l.dir == options.IndexDirectory {
+		return l.search(ctx, paths, options, limit)
 	}
 	unlock := lockCodeSearchIndex(options.IndexDirectory)
 	defer unlock()

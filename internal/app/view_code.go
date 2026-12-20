@@ -589,17 +589,23 @@ func (a *app) codeSearchSidebar() {
 			}
 		})
 	})
+	ui.DynamicOn(live(func() string { return a.code.searchNotice }), func(notice string) {
+		if notice != "" {
+			ui.Text(notice).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		}
+	})
 	ui.DynamicOn(live(func() string { return a.code.searchError }), func(failed string) {
 		if failed != "" {
 			ui.Text(failed).Style(s.TextColor(s.Palette.Danger), smallText(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(failed)
 		}
 	})
 	type results struct {
-		busy                    string
-		idle, none, loadingMore bool
+		busy                             string
+		idle, none, loadingMore, noticed bool
 	}
 	ui.DynamicOn(live(func() results {
-		state := results{idle: a.code.searchSubmitted == "", none: len(a.code.searchResults) == 0, loadingMore: a.code.searchLoadingMore}
+		state := results{idle: a.code.searchSubmitted == "", none: len(a.code.searchResults) == 0, loadingMore: a.code.searchLoadingMore,
+			noticed: a.code.searchNotice != ""}
 		if a.code.filesLoading {
 			state.busy = "Loading files"
 		} else if a.code.searchRunning && !a.code.searchLoadingMore {
@@ -617,6 +623,8 @@ func (a *app) codeSearchSidebar() {
 				ui.Text(tr("Type to find text across files. Use the options above to refine your search.")).
 					Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.TextAlign(s.Center), s.MaxWidth(300))
 			})
+		case state.noticed:
+			// The notice above says why there are no results yet.
 		case state.none:
 			listSearchEmpty("No matches found")
 		default:
@@ -629,25 +637,38 @@ func (a *app) codeSearchReplaceRow() {
 	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border), s.Margin(2, 0))
 	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
 		ui.Icon(replaceAllIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-		input := textInput(bind(&a.code.searchReplaceQuery))
-		input.Placeholder(tr("Replace with"))
-		input.OnSubmit(handler(a.requestCodeSearchReplaceAll))
-		a.code.searchReplaceFocus = recordedField(input.Element).Label(tr("Replace in files")).Style(s.Grow(1))
-		focusOnRequest(a.code.searchReplaceFocus, &a.code.searchReplaceFocusWanted)
-		ui.Show(live(func() bool { return a.code.searchReplaceRunning }), func() {
-			ui.Spinner().Label(tr("Replacing matches"))
+		// The field is a frame holding the bare input and, at its end, the
+		// preserve-case toggle, as the match options sit in editors' fields.
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Padding(0, 3, 0, 8),
+			s.Height(30), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius)) }),
+			s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+			input := ui.TextInputBase(bind(&a.code.searchReplaceQuery))
+			input.Placeholder(tr("Replace with"))
+			input.OnSubmit(handler(a.requestCodeSearchReplaceAll))
+			a.code.searchReplaceFocus = recordedField(input.Element).Label(tr("Replace in files")).
+				Style(s.Grow(1), s.MinWidth(0), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(0), s.Height(26))
+			focusOnRequest(a.code.searchReplaceFocus, &a.code.searchReplaceFocusWanted)
+			ui.Show(live(func() bool { return a.code.searchReplaceRunning }), func() {
+				ui.Spinner().Label(tr("Replacing matches"))
+			})
+			a.codeSearchToggleButton("AB", "Preserve case", &a.code.searchPreserveCase, false)
 		})
-		a.codeSearchToggleButton("AB", "Preserve case", &a.code.searchPreserveCase, false)
 		tooltip := tr("Replace all matches in the selected files")
 		// A disabled anchor suppresses its own tooltip. The enabled,
 		// non-interactive wrapper preserves the explanation without
-		// making the replacement action itself clickable.
+		// making the replacement action itself clickable. Clicking asks for
+		// confirmation before any file is written.
 		ui.Row().Tooltip(tooltip).Children(func() {
-			primaryIconButton("Replace All", "Replace all matches in the selected files", replaceAllIcon,
-				live(func() bool {
-					return a.code.searchReplaceRunning || a.code.searchRunning || a.code.filesLoading ||
-						a.code.searchSubmitted == "" || a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery)
-				}), a.requestCodeSearchReplaceAll)
+			disabled := live(func() bool {
+				return a.code.searchReplaceRunning || a.code.searchRunning || a.code.filesLoading ||
+					a.code.searchSubmitted == "" || a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery)
+			})
+			button := compactIconButton(navButtonBase())
+			button.Label(tr("Replace All")).Tooltip(tooltip).Disabled(liveBool(disabled)).OnClick(handler(a.requestCodeSearchReplaceAll))
+			button.Children(func() {
+				ui.Icon(replaceAllIcon).Style(s.FontSize(14))
+			})
 		})
 	})
 }
@@ -658,6 +679,12 @@ type codeSearchItem struct {
 	row       codeSearchRow
 	match     workspaceSearchMatch
 	collapsed bool
+	// previewing is true while the replace field is open: a match then shows
+	// what its text becomes. It is part of the item so that typing a new
+	// replacement rebuilds the rows.
+	previewing  bool
+	replacement string
+	preserve    bool
 }
 
 func (a *app) codeSearchItems() []codeSearchItem {
@@ -668,6 +695,9 @@ func (a *app) codeSearchItems() []codeSearchItem {
 			item.collapsed = a.code.searchCollapsed[row.path]
 		} else if row.match >= 0 && row.match < len(a.code.searchResults) {
 			item.match = a.code.searchResults[row.match]
+			if a.code.searchReplaceOpen && !a.code.scope.readOnlySearch() && item.match.diff == nil {
+				item.previewing, item.replacement, item.preserve = true, a.code.searchReplaceQuery, a.code.searchPreserveCase
+			}
 		}
 		items = append(items, item)
 	}
@@ -700,7 +730,7 @@ func (a *app) codeSearchResultList(loadingMore bool) {
 				a.codeSearchFileRow(row, item.row, item.collapsed)
 				return
 			}
-			a.codeSearchMatchRow(row, item.match)
+			a.codeSearchMatchRow(row, item.match, item)
 		})
 	list.Element.Style(s.Grow(1), s.MinHeight(0))
 }
@@ -763,7 +793,7 @@ func (a *app) codeSearchFileRow(row ui.ListRow, item codeSearchRow, collapsed bo
 	}))
 }
 
-func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch) {
+func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch, item codeSearchItem) {
 	text := strings.TrimSpace(match.Text)
 	column := match.Column - 1
 	column -= len(match.Text) - len(strings.TrimLeft(match.Text, " \t\r\n"))
@@ -781,7 +811,11 @@ func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch) {
 		ui.Text(number).Style(s.Width(48), s.TextAlign(s.End), smallText(1), rowMuted(row))
 		theme := ui.Untrack(ui.Current().Theme)
 		ui.RichText(func() {
-			for _, span := range codeSearchMatchHighlightSpansAt(text, a.code.searchSubmittedOptions, theme, column) {
+			spans := codeSearchMatchHighlightSpansAt(text, a.code.searchSubmittedOptions, theme, column)
+			if item.previewing {
+				spans = codeSearchReplacePreviewSpansAt(text, a.code.searchSubmittedOptions, item.replacement, item.preserve, theme, column)
+			}
+			for _, span := range spans {
 				ui.Text(span.Text).Style(span.Style)
 			}
 		}).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
@@ -836,6 +870,52 @@ func codeSearchMatchHighlightSpansAt(text string, options workspaceSearchOptions
 		spans = append(spans, ui.Span{Text: text[end:]})
 	}
 	return spans
+}
+
+// codeSearchReplacePreviewSpansAt is the line as Replace All would leave it:
+// the matched text struck through in red, the text that replaces it in green.
+// It uses the planner Replace All itself uses, so the preview cannot differ
+// from the result.
+func codeSearchReplacePreviewSpansAt(text string, options workspaceSearchOptions, replacement string, preserveCase bool, theme *ui.Theme, column int) []ui.Span {
+	spans := codeSearchMatchHighlightSpansAt(text, options, theme, column)
+	start, end := -1, -1
+	if column >= 0 && column <= len(text) {
+		if a, b := workspaceSearchRangeWithOptions(text[column:], options); a >= 0 {
+			start, end = a+column, b+column
+		}
+	}
+	if start < 0 {
+		start, end = workspaceSearchRangeWithOptions(text, options)
+	}
+	if start < 0 {
+		return spans
+	}
+	value := replacement
+	if expression, err := options.regularExpression(); err != nil {
+		return spans
+	} else if options.RegularExpr && expression != nil {
+		for _, match := range workspaceSearchLineAllRanges(text, options, expression) {
+			if match[0] == start && match[1] == end {
+				value = string(expression.ExpandString(nil, replacement, text, match))
+				break
+			}
+		}
+	}
+	if preserveCase && !options.CaseSensitive {
+		value = preserveWorkspaceSearchCase(text[start:end], value)
+	}
+	out := make([]ui.Span, 0, 4)
+	if start > 0 {
+		out = append(out, ui.Span{Text: text[:start]})
+	}
+	out = append(out, ui.Span{Text: text[start:end], Style: s.Of(s.Background(theme.Danger.Alpha(0.3)), s.Strikethrough(true))})
+	if value != "" {
+		out = append(out, ui.Span{Text: value, Style: s.Background(theme.Success.Alpha(0.3))})
+	}
+	if end < len(text) {
+		out = append(out, ui.Span{Text: text[end:]})
+	}
+	return out
 }
 
 type codeLanguageServerStatus struct {

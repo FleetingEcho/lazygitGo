@@ -2197,7 +2197,7 @@ func TestCodeSearchWithoutAnIndexExplainsInsteadOfSearching(t *testing.T) {
 	if reads != 0 || len(h.app.code.searchResults) != 0 {
 		t.Fatalf("search without an index read %d files and returned %d matches", reads, len(h.app.code.searchResults))
 	}
-	if !strings.Contains(h.app.code.searchError, "code search index") {
-		t.Fatalf("search error = %q, want an explanation about the index", h.app.code.searchError)
+	if h.app.code.searchError != "" || !strings.Contains(h.app.code.searchNotice, "index") {
+		t.Fatalf("search error = %q, notice = %q; want a calm explanation about the index", h.app.code.searchError, h.app.code.searchNotice)
 	}
 }

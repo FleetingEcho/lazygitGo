@@ -384,18 +384,21 @@ type codeState struct {
 	searchFiltersOpen        bool
 	searchFolderSelectionSeq uint64
 	searchError              string
-	searchRunning            bool
-	searchLoadingMore        bool
-	searchHasMore            bool
-	searchAfterFiles         bool
-	searchResults            []workspaceSearchMatch
-	searchBackend            workspaceSearchBackend
-	searchToken              uint64
-	searchDebounceSeq        uint64
-	searchCancel             context.CancelFunc
-	languageServersOpen      bool
-	problemsOpen             bool
-	scan                     *problemScan
+	// searchNotice is a calm explanation shown in place of results, such as
+	// that the index is still being built. It is not a failure.
+	searchNotice        string
+	searchRunning       bool
+	searchLoadingMore   bool
+	searchHasMore       bool
+	searchAfterFiles    bool
+	searchResults       []workspaceSearchMatch
+	searchBackend       workspaceSearchBackend
+	searchToken         uint64
+	searchDebounceSeq   uint64
+	searchCancel        context.CancelFunc
+	languageServersOpen bool
+	problemsOpen        bool
+	scan                *problemScan
 	// The problems list's filters: text, the severities left out, and whether
 	// it lists only the file in front.
 	problemsQuery string
@@ -525,6 +528,7 @@ func (a *app) resetCode() {
 	a.code.searchFiltersOpen = false
 	a.code.searchFolderSelectionSeq++
 	a.code.searchError = ""
+	a.code.searchNotice = ""
 	a.code.searchRunning = false
 	a.code.searchLoadingMore = false
 	a.code.searchHasMore = false
@@ -690,6 +694,9 @@ func (a *app) requestCodeFiles() {
 			}
 			if remote && plain {
 				a.code.extraDirectories = nil
+			}
+			if live := a.code.searchIndex.live; live != nil && !slices.Equal(paths, a.code.files) {
+				live.setPaths(slices.Clone(paths))
 			}
 			a.code.replaceFiles(paths)
 			a.syncExplorerScope()
@@ -1337,7 +1344,7 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 		server.connection.DidSave(languageServerFileURI(a.workingFilePath(document.path)))
 	}
 	a.requestCodeBlame(document)
-	a.invalidateCodeSearchIndex()
+	a.flitChanged(document.path)
 }
 
 func (a *app) confirmCodeDocumentConflict(document *codeDocument) {
