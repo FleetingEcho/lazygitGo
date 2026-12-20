@@ -127,6 +127,9 @@ type appSettings struct {
 	// unless it is set. (The older graphRowsRoomy key is ignored: it made the
 	// compact rows the default.)
 	GraphRowsCompact bool `json:"graphRowsCompact"`
+	// HistoryRowsCompact is the same for the plain commit list: one line a row,
+	// the author at its right, instead of the roomy rows with avatars.
+	HistoryRowsCompact bool `json:"historyRowsCompact,omitempty"`
 	// CommitsAsHistory is the mode the commit page was last left in: the
 	// plain History list when set, the lane Graph otherwise.
 	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`

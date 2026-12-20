@@ -540,7 +540,9 @@ func (a *app) historyListPane() {
 					ui.Text(err).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(err)
 				}
 			})
-			a.commitListElement(a.historyRow)
+			ui.DynamicOn(live(func() bool { return a.settings.HistoryRowsCompact }), func(compact bool) {
+				a.commitListElement(func(commit repository.Commit, row ui.ListRow) { a.historyRow(commit, row, compact) })
+			})
 			a.commitListFooter(sectionHistory)
 		}, func() {
 			a.commitEmptyView(sectionHistory)
@@ -550,10 +552,13 @@ func (a *app) historyListPane() {
 
 // historyRow is one commit of the History list. It is made once for its
 // commit; the marks that change without it are bound.
-func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
+func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool) {
 	marked := live(func() bool { return a.markedBaseCommit.Hash != "" && a.markedBaseCommit.Hash == commit.Hash })
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
 		padding := s.Padding(8, 8+scrollbarGutter(t), 8, 8)
+		if compact {
+			padding = s.Padding(6, 8+scrollbarGutter(t), 6, 8)
+		}
 		if marked() {
 			return s.Of(padding, s.Background(t.Warning.Alpha(0.12)), s.BorderWidth(1),
 				s.BorderColor(t.Warning.Alpha(0.55)), s.Radius(t.Radius))
@@ -562,6 +567,13 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow) {
 	}))
 	element.Children(func() {
 		a.commitSelectionCheckbox(commit)
+		if compact {
+			// One line: the subject, then who, at the right.
+			ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commitSubject(commit))
+			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
+			ui.Text(commit.AuthorName).Style(commitMetaStyle(row), s.SingleLine(true), s.Width(130), s.NoShrink(true))
+			return
+		}
 		a.authorAvatarSized(commit, a.avatarSize)
 		commitRowText(commit, row, func() {
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
@@ -693,6 +705,7 @@ func (a *app) historyListHeader() {
 				commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
 			})
 			ui.Show(live(func() bool { return roomy() || a.commitSelecting() }), a.commitSelectionModeButton)
+			ui.Show(live(roomy), a.historyRowStyleButton)
 			ui.Show(live(func() bool { return roomy() && a.historyChangesAvailable() }), func() {
 				commitHeaderButton(historyChangesLabel, "Find text added or removed in commit history", fileCodeIcon, func() {
 					a.openHistoryChanges(nil)
