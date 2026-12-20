@@ -168,8 +168,13 @@ func (a *app) graphListHeader() {
 // graphOrderButton picks the order of the Git walk independently of which
 // branches or filters the Graph is showing.
 func (a *app) graphOrderButton() {
+	orderButton(func() bool { return a.settings.GraphTopological }, a.setGraphTopological)
+}
+
+// orderButton chooses between date order and topological order.
+func orderButton(topological func() bool, set func(bool)) {
 	button := navButtonBase().Label(tr("Sort graph")).Tooltip(live(func() string {
-		if a.settings.GraphTopological {
+		if topological() {
 			return tr("Topological order")
 		}
 		return tr("Date order")
@@ -181,12 +186,12 @@ func (a *app) graphOrderButton() {
 		ui.Icon(sortAscendingIcon).Style(s.FontSize(14))
 	})
 	button.PopoverMenuButton(func(m *ui.Menu) {
-		m.Item(tr("Date order")).Radio(!a.settings.GraphTopological).
+		m.Item(tr("Date order")).Radio(!topological()).
 			Tooltip(tr("Show newer commits first, keeping parents below their children")).
-			OnClick(handler(func() { a.setGraphTopological(false) }))
-		m.Item(tr("Topological order")).Radio(a.settings.GraphTopological).
+			OnClick(handler(func() { set(false) }))
+		m.Item(tr("Topological order")).Radio(topological()).
 			Tooltip(tr("Keep commits on the same branch together")).
-			OnClick(handler(func() { a.setGraphTopological(true) }))
+			OnClick(handler(func() { set(true) }))
 	})
 	keepStopArrows(button)
 }
@@ -336,28 +341,33 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 // graphHighlightButton makes the highlight follow the chosen commit, and
 // takes any highlight off again.
 func (a *app) graphHighlightButton() {
-	on := liveBool(a.graphTracing)
-	button := navButton("").Label(tr("Highlight this branch")).Checked(on)
-	button.Tooltip(live(func() string {
-		if a.graphTracing() {
-			return tr("Stop highlighting (Esc)")
-		}
-		return tr("Highlight the branch of the chosen commit")
-	}))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
-		if a.graphTracing() {
-			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
-				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
-		}
-		return s.Hover(s.Background(t.SurfaceHover))
-	}))
-	button.OnClick(handler(func() {
+	highlightButton(a.graphTracing, func() {
 		if a.graphTracing() {
 			a.clearGraphTrace()
 			return
 		}
 		a.graphTrace.follow = true
+	})
+}
+
+// highlightButton lights the branch of the chosen commit, and puts it out.
+func highlightButton(tracing func() bool, toggle func()) {
+	on := liveBool(tracing)
+	button := navButton("").Label(tr("Highlight this branch")).Checked(on)
+	button.Tooltip(live(func() string {
+		if tracing() {
+			return tr("Stop highlighting (Esc)")
+		}
+		return tr("Highlight the branch of the chosen commit")
 	}))
+	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
+		if tracing() {
+			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
+				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
+		}
+		return s.Hover(s.Background(t.SurfaceHover))
+	}))
+	button.OnClick(handler(toggle))
 	button.Children(func() {
 		ui.Icon(branchIcon).Style(s.FontSize(13))
 	})
@@ -367,7 +377,15 @@ func (a *app) graphHighlightButton() {
 // two-line ones. It is the size of its neighbours, the selection and filter
 // buttons, and filled with the accent while the rows are compact.
 func (a *app) graphRowStyleButton() {
-	compact := func() bool { return a.settings.GraphRowsCompact }
+	rowStyleButton(func() bool { return a.settings.GraphRowsCompact }, a.toggleGraphRows)
+}
+
+// historyRowStyleButton is the same switch for the commit list.
+func (a *app) historyRowStyleButton() {
+	rowStyleButton(func() bool { return a.settings.HistoryRowsCompact }, a.toggleHistoryRows)
+}
+
+func rowStyleButton(compact func() bool, toggle func()) {
 	button := navButton("").Label(tr("Compact rows")).Checked(liveBool(compact))
 	button.Tooltip(live(func() string {
 		if compact() {
@@ -382,7 +400,7 @@ func (a *app) graphRowStyleButton() {
 		}
 		return s.Hover(s.Background(t.SurfaceHover))
 	}))
-	button.OnClick(handler(a.toggleGraphRows))
+	button.OnClick(handler(toggle))
 	button.Children(func() {
 		ui.Icon(diffUnifiedIcon).Style(s.FontSize(13))
 	})

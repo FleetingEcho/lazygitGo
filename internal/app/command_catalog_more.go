@@ -71,6 +71,14 @@ func (a *app) toggleGraphRows() {
 	a.saveSettings()
 }
 
+// toggleHistoryRows switches the commit list between compact one-line rows and
+// roomy ones.
+func (a *app) toggleHistoryRows() {
+	a.commitList.keepPlace()
+	a.settings.HistoryRowsCompact = !a.settings.HistoryRowsCompact
+	a.saveSettings()
+}
+
 // toggleGraphAllBranches switches the Graph's default between every branch and
 // the one checked out, and puts the Graph on the new default.
 func (a *app) toggleGraphAllBranches() {
