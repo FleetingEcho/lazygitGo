@@ -5,6 +5,9 @@ import "testing"
 // The preview's toolbar steps the height of its lines, which the settings keep.
 func TestMarkdownPreviewLineHeight(t *testing.T) {
 	h := menuTestApp(t)
+	// The preview's toolbar drops its line height buttons when the editor is
+	// squeezed, so give it the room a narrower file list leaves.
+	h.app.code.paneWidth = 300
 	useRealCodeWorkspace(t, h, map[string]string{"a.md": "one\n\ntwo\n"})
 	openRealCodeDocument(t, h, "a.md")
 	h.tester.Click("Toggle Markdown preview")
