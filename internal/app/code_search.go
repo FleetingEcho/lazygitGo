@@ -144,17 +144,47 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 	batchSize := workers * 4
 	pending := make([]string, 0, batchSize)
 	var matches []workspaceSearchMatch
+	var preview func([]workspaceSearchMatch)
+	if options.rank != nil && options.rank.streaming {
+		preview = options.rank.preview
+	}
 	flush := func() bool {
+		// Bound time to first paint even for a file with millions of hits.
+		scanLimit := limit - len(matches)
+		if preview != nil {
+			scanLimit = codeSearchPageSize + 1
+		}
 		results := make([][]workspaceSearchMatch, len(pending))
 		var wg sync.WaitGroup
 		for worker := range min(workers, len(pending)) {
 			wg.Go(func() {
 				for i := worker; i < len(pending) && ctx.Err() == nil; i += workers {
-					results[i] = scanner.scan(ctx, pending[i], limit-len(matches))
+					results[i] = scanner.scan(ctx, pending[i], scanLimit)
 				}
 			})
 		}
 		wg.Wait()
+		if preview != nil && ctx.Err() == nil {
+			total := len(matches)
+			for _, found := range results {
+				total += len(found)
+			}
+			if total > codeSearchPageSize {
+				page := make([]workspaceSearchMatch, 0, codeSearchPageSize)
+				page = append(page, matches...)
+				for _, found := range results {
+					page = append(page, found[:min(len(found), codeSearchPageSize-len(page))]...)
+				}
+				preview(page)
+				preview = nil
+				// Only an individually truncated file needs another read.
+				for i, found := range results {
+					if len(found) == scanLimit {
+						results[i] = scanner.scan(ctx, pending[i], limit)
+					}
+				}
+			}
+		}
 		pending = pending[:0]
 		for _, found := range results {
 			matches = append(matches, found...)
@@ -580,6 +610,7 @@ func (a *app) selectCodeSearchRow(row int) {
 	if row < 0 || row >= len(a.code.searchRows) {
 		return
 	}
+	a.code.searchInteracted = true
 	a.code.searchSelectedRow = row
 	if match := a.code.searchRows[row].match; match >= 0 {
 		a.code.searchSelected = match
@@ -587,6 +618,7 @@ func (a *app) selectCodeSearchRow(row int) {
 }
 
 func (a *app) toggleCodeSearchFile(path string) {
+	a.code.searchInteracted = true
 	if a.code.searchCollapsed == nil {
 		a.code.searchCollapsed = make(map[string]bool)
 	}
@@ -596,6 +628,7 @@ func (a *app) toggleCodeSearchFile(path string) {
 }
 
 func (a *app) revealCodeSearchMatch(match int) {
+	a.code.searchInteracted = true
 	if match < 0 || match >= len(a.code.searchResults) {
 		return
 	}
@@ -742,6 +775,10 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	var paths []string
 	options := a.code.searchSubmittedOptions
 	options.live = a.code.searchIndex.live
+	options.rank = a.searchRanking()
+	if !loadingMore {
+		a.code.searchInteracted = false
+	}
 	scope := a.code.scope
 	var files []repository.File
 	reader, _ := a.session.(editorDiffReader)
@@ -770,6 +807,25 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	indexReady := a.codeSearchIndexDirectory() != ""
 	collapsed := maps.Clone(a.code.searchCollapsed)
 	collapsedRevision := a.code.searchCollapsedSeq
+	if !loadingMore && options.live != nil && options.IndexDirectory != "" {
+		options.rank.preview = func(page []workspaceSearchMatch) {
+			page = rankWorkspaceSearchMatches(page, options)
+			rows := buildCodeSearchRows(page, collapsed)
+			a.updateChanged(func() bool {
+				if token != a.code.searchToken || !a.code.searchRunning || ctx.Err() != nil {
+					return false
+				}
+				a.code.searchResults = page
+				a.code.searchRows = rows
+				a.code.searchBackend = workspaceSearchBackendZoekt
+				a.code.searchLoadingMore = true
+				a.code.searchHasMore = true
+				a.code.searchSelected = 0
+				a.syncCodeSearchSelection("")
+				return a.workspaceTab == sectionCode
+			})
+		}
+	}
 	go func() {
 		defer a.recoverBackground()
 		var matches []workspaceSearchMatch
@@ -806,12 +862,13 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 				}
 			}
 		}
+		var rows []codeSearchRow
 		if ctx.Err() == nil {
 			matches = rankWorkspaceSearchMatches(matches, options)
+			rows = buildCodeSearchRows(matches, collapsed)
 		}
-		rows := buildCodeSearchRows(matches, collapsed)
 		a.updateChanged(func() bool {
-			if token != a.code.searchToken {
+			if token != a.code.searchToken || ctx.Err() != nil {
 				return false
 			}
 			a.code.searchRunning = false
@@ -823,12 +880,22 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 				a.code.searchError = ""
 				a.code.searchNotice = a.codeSearchIndexNotice()
 			}
-			a.code.searchResults = matches
-			a.code.searchBackend = backend
-			a.code.searchHasMore = err == nil && len(matches) == limit
-			if !loadingMore {
+			if a.code.searchInteracted && a.code.searchSelected >= 0 && a.code.searchSelected < len(a.code.searchResults) {
+				// Global ranking may move a file between the first paint and completion.
+				selected := a.code.searchResults[a.code.searchSelected]
+				for i := range matches {
+					m := &matches[i]
+					if m.Path == selected.Path && m.Line == selected.Line && m.Column == selected.Column {
+						a.code.searchSelected = i
+						break
+					}
+				}
+			} else if !loadingMore {
 				a.code.searchSelected = 0
 			}
+			a.code.searchResults = matches
+			a.code.searchBackend = backend
+			a.code.searchHasMore = !options.rank.streaming && err == nil && len(matches) == limit
 			selectedFile := ""
 			if a.code.searchSelectedRow >= 0 && a.code.searchSelectedRow < len(a.code.searchRows) &&
 				a.code.searchRows[a.code.searchSelectedRow].isFile() {
@@ -843,7 +910,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			a.code.searchRows = rows
 			a.syncCodeSearchSelection(selectedFile)
 			if !loadingMore && a.code.searchHasMore {
-				// Publish the first useful page, then complete the query in one
+				// Backends without streaming complete the query in one
 				// second scan. Repeatedly enlarging a cap would rescan every
 				// earlier match once per page and leave the count incomplete
 				// until the user reached the end of the result list.

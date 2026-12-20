@@ -122,6 +122,11 @@ func (l *liveFlit) search(ctx context.Context, paths []string, o workspaceSearch
 		}
 	}
 	l.mu.RUnlock()
+	if o.rank != nil && o.rank.preview != nil && limit == codeSearchPageSize {
+		o.rank.streaming = true
+		o.rank.prioritize(ordered, o)
+		limit = codeSearchAllResults
+	}
 	return searchWorkspaceFilesGoWithOptions(ctx, l.base.Root, ordered, o, limit)
 }
 

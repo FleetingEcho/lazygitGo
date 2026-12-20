@@ -1,7 +1,6 @@
 package app
 
 import (
-	"path"
 	"runtime"
 	"sort"
 	"strings"
@@ -19,7 +18,7 @@ const (
 )
 
 // fzf's scoring scheme is process-global. Keep scheme switches and their
-// scoring calls together so Quick open and content ranking can safely run on
+// scoring calls together so concurrent Quick open requests can run on
 // different workers without racing in the upstream algorithm.
 var fzfSchemeMutex sync.Mutex
 
@@ -125,127 +124,4 @@ func filterCodePathsFzfCancelable(paths []string, query string, cancel *atomic.B
 		filtered[index] = match.path
 	}
 	return filtered, true
-}
-
-// rankWorkspaceSearchMatches applies fzf's mature relevance scoring only after
-// the index or the native scanner has established the exact result set. This
-// keeps case, word, regex, and highlight semantics identical while
-// presenting the most relevant lines first. Groups stay intact for the UI.
-func rankWorkspaceSearchMatches(matches []workspaceSearchMatch, options workspaceSearchOptions) []workspaceSearchMatch {
-	if len(matches) < 2 {
-		return matches
-	}
-	type scoredMatch struct {
-		match workspaceSearchMatch
-		score int
-	}
-	type matchGroup struct {
-		path    string
-		matches []scoredMatch
-		best    int
-		tier    int
-		depth   int
-	}
-	groups := make([]matchGroup, 0)
-	for _, match := range matches {
-		if len(groups) == 0 || groups[len(groups)-1].path != match.Path {
-			groups = append(groups, matchGroup{path: match.Path})
-		}
-		group := &groups[len(groups)-1]
-		group.matches = append(group.matches, scoredMatch{match: match})
-	}
-
-	// fzf's scoring scheme is process-global. Score in bounded batches so a
-	// worker ranking one huge file cannot hold the scheme lock against Quick
-	// Open for the entire result set. Sorting stays outside the global lock.
-	const scoreBatch = 256
-	for groupIndex := range groups {
-		group := &groups[groupIndex]
-		group.best = -1
-		for first := 0; first < len(group.matches); first += scoreBatch {
-			end := min(first+scoreBatch, len(group.matches))
-			withFzfScheme("default", func(slab *util.Slab) {
-				for matchIndex := first; matchIndex < end; matchIndex++ {
-					scored := &group.matches[matchIndex]
-					query := options.Query
-					caseSensitive := options.CaseSensitive
-					if options.RegularExpr {
-						// Regex syntax is not literal fzf input. Score the text selected by
-						// the shared matcher instead, including zero-width expressions.
-						start, end := workspaceSearchRangeWithOptions(scored.match.Text, options)
-						if start < 0 || end < start {
-							continue
-						}
-						query = scored.match.Text[start:end]
-						caseSensitive = true
-					}
-					if query == "" {
-						scored.score = 0
-					} else {
-						pattern, normalize := fzfPattern(query, caseSensitive)
-						chars := util.ToChars([]byte(scored.match.Text))
-						result, _ := algo.ExactMatchNaive(caseSensitive, normalize, true, &chars, pattern, false, slab)
-						scored.score = result.Score
-					}
-					if scored.score > group.best {
-						group.best = scored.score
-					}
-				}
-			})
-		}
-		sort.SliceStable(group.matches, func(i, j int) bool {
-			return group.matches[i].score > group.matches[j].score
-		})
-	}
-
-	// Source files come before documentation, tests and vendored code, and a
-	// file named after the query before both. Then the line's fzf score, then
-	// shallower paths, which are the repository's own central files.
-	for index := range groups {
-		groups[index].tier = workspaceSearchPathTier(groups[index].path, options)
-		groups[index].depth = strings.Count(groups[index].path, "/")
-	}
-	sort.SliceStable(groups, func(i, j int) bool {
-		if groups[i].tier != groups[j].tier {
-			return groups[i].tier < groups[j].tier
-		}
-		if groups[i].best != groups[j].best {
-			return groups[i].best > groups[j].best
-		}
-		if groups[i].depth != groups[j].depth {
-			return groups[i].depth < groups[j].depth
-		}
-		return groups[i].path < groups[j].path
-	})
-	ranked := make([]workspaceSearchMatch, 0, len(matches))
-	for _, group := range groups {
-		for _, match := range group.matches {
-			ranked = append(ranked, match.match)
-		}
-	}
-	return ranked
-}
-
-// workspaceSearchPathTier orders files for the result list: 0 for a file whose
-// name contains the plain query, 1 for ordinary source, 2 for documentation,
-// tests, examples, generated output and vendored code.
-func workspaceSearchPathTier(name string, options workspaceSearchOptions) int {
-	lower := strings.ToLower(name)
-	base := lower[strings.LastIndex(lower, "/")+1:]
-	switch path.Ext(base) {
-	case ".md", ".rst", ".txt", ".adoc", ".svg", ".json", ".lock", ".sum", ".po", ".yaml", ".yml", ".csv":
-		return 2
-	}
-	for _, segment := range strings.Split(lower, "/") {
-		switch segment {
-		case "documentation", "docs", "doc", "test", "tests", "testing", "testdata", "selftests", "examples", "example",
-			"samples", "sample", "vendor", "third_party", "node_modules", "generated", "dist", "build", "fixtures":
-			return 2
-		}
-	}
-	if !options.RegularExpr && options.Query != "" && strings.Contains(base, strings.ToLower(options.Query)) &&
-		!strings.Contains(base, "_test.") && !strings.Contains(base, ".test.") {
-		return 0
-	}
-	return 1
 }

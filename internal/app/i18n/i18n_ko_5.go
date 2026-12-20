@@ -2,6 +2,11 @@ package i18n
 
 func init() {
 	addKorean(map[string]string{
+		"Sort search results": "검색 결과 정렬",
+		"Relevance":           "관련성",
+		"Match count":         "일치 횟수",
+		"Recently modified":   "최근 수정",
+
 		"Sorted by %s. Click to reverse.":           "%s 기준으로 정렬됨. 클릭하면 순서가 뒤집힙니다.",
 		"Sorted by %s, reversed. Click to restore.": "%s 기준으로 역순 정렬됨. 클릭하면 되돌립니다.",
 		"Open this Overview":                        "이 개요 열기",
