@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -270,7 +271,7 @@ func (l *liveFlit) info() codeSearchIndexInfo {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	return codeSearchIndexInfo{status: codeSearchIndexReady, documents: l.documents, bytes: l.base.IndexBytes, updated: l.updated,
-		built: time.Duration(l.base.BuildMillis) * time.Millisecond}
+		built: time.Duration(l.base.BuildMillis) * time.Millisecond, oversized: strings.Join(codeSearchOversizedFiles(l.base), "\n")}
 }
 
 // A cache snapshot contains only file stamps and trigram sets. Its generation

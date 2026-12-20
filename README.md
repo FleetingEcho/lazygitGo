@@ -102,7 +102,7 @@ Timings measured with lazygitGo `dc6492de` (the memory table too, read from the 
 
 ### Flit code search
 
-**Flit** is lazygitGo’s built-in code search engine, written in Go. It uses a trigram index to narrow the search to likely files, then reads those files to verify each match. The first 500 matches appear while Flit finishes searching and ranks files by relevance.
+**Flit** is lazygitGo’s built-in code search engine, written in Go. **[How Flit works →](docs/flit.md)** It uses a trigram index to narrow the search to likely files, then reads those files to verify each match. The first 500 matches appear while Flit finishes searching and ranks files by relevance.
 
 On a Linux kernel worktree (HEAD `93204efc930b`), Flit indexed **97,035 files** in **12.76 s**. The index took **97.6 MB** on disk, including the file manifest.
 

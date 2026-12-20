@@ -113,6 +113,9 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 			tip.Mono = append(tip.Mono, trf("+%d more", len(folders)-shown))
 		}
 	}
+	if oversized := a.code.searchIndex.oversized; oversized != "" {
+		tip.Body += "\n\n" + trf("%d files are too large to search. Click to see them.", strings.Count(oversized, "\n")+1)
+	}
 	richTooltip(button, tip)
 	button.Children(func() {
 		const size = 18
@@ -188,6 +191,7 @@ func (a *app) showCodeSearchIndexReady() {
 		message: "The code search index is ready, so searching the whole codebase is fast. It keeps itself up to date as files change.",
 		detail: codeSearchIndexedSummary(index.documents, index.bytes) + codeSearchIndexBuildTime(index.built) + "\n" +
 			tr("Search uses Flit, the built-in index engine.") + "\n" + tr("You can clean up the cache anytime in Settings → Cache."),
+		fields:           a.codeSearchIndexSkippedLists,
 		confirmLabel:     "OK",
 		informational:    true,
 		alternativeLabel: "Reindex",
@@ -259,4 +263,45 @@ func (a *app) indexOversizedRepository() {
 		codeSearchIndexForced.Store(resolved, struct{}{})
 	}
 	a.startCodeSearchIndex()
+}
+
+// codeSearchIndexSkippedLists shows, under the already-indexed dialog, what the
+// search leaves out: the folders it skips and the files too big to search. The
+// lists can be long, so they scroll.
+func (a *app) codeSearchIndexSkippedLists() {
+	var folders []string
+	if !a.settings.SmartSearchSkipDisabled {
+		folders = a.code.smartSkips
+	}
+	var files []string
+	if oversized := a.code.searchIndex.oversized; oversized != "" {
+		files = strings.Split(oversized, "\n")
+	}
+	if len(folders) == 0 && len(files) == 0 {
+		return
+	}
+	const shown = 500
+	section := func(title string, items []string) {
+		if len(items) == 0 {
+			return
+		}
+		ui.Text(title).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Margin(6, 0, 0, 0))
+		for _, item := range items[:min(len(items), shown)] {
+			ui.Box().Style(s.Padding(2, 7), s.Background(s.Palette.Accent.Alpha(0.12)), s.BorderWidth(1),
+				s.BorderColor(s.Palette.Accent.Alpha(0.3)),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
+				ui.Text(item).Style(smallText(1)).Label(item)
+			})
+		}
+		if len(items) > shown {
+			ui.Text(trf("+%d more", len(items)-shown)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		}
+	}
+	ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(260), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Children(func() {
+			section(trf("Skipping %d folders:", len(folders)), folders)
+			section(trf("Not searched, too large (over %d MiB, or %d MiB for data files such as JSON):",
+				workspaceSearchMaxFileSize>>20, workspaceSearchMaxDataFileSize>>20), files)
+		})
+	})
 }

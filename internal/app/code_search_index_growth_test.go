@@ -107,8 +107,8 @@ func growFlitFixturePastSourceBudget(t *testing.T, root, name string) {
 func TestFlitSourceBudgetSkipsIndexWithoutLosingNativeSearch(t *testing.T) {
 	requireCodeSearchIndex(t)
 	root, paths := makeFlitGrowthRepository(t)
-	growFlitFixturePastSourceBudget(t, root, "huge.bin")
-	paths = append([]string{"huge.bin"}, paths...)
+	growFlitFixturePastSourceBudget(t, root, "huge.dat")
+	paths = append([]string{"huge.dat"}, paths...)
 	directory := filepath.Join(t.TempDir(), "index")
 	ctx := context.Background()
 
@@ -135,7 +135,7 @@ func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 	if _, err := buildCodeSearchIndex(ctx, root, originalPaths, nil, directory); err != nil {
 		t.Fatal(err)
 	}
-	growFlitFixturePastSourceBudget(t, root, "huge.bin")
+	growFlitFixturePastSourceBudget(t, root, "huge.dat")
 	manifest, err := loadCodeSearchIndexManifest(directory)
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 	a.update = updated.update
 	a.snapshot.Root = root
 	a.code.filesLoaded = true
-	a.code.files = []string{"huge.bin", "pkg/sample.go"}
+	a.code.files = []string{"huge.dat", "pkg/sample.go"}
 
 	a.ensureCodeSearchIndex()
 	for attempts := 0; attempts < 4 && (a.code.searchIndex.busy || a.code.searchIndex.status == codeSearchIndexChecking); attempts++ {
@@ -175,20 +175,36 @@ func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 	}
 }
 
-// Big or generated files stay out of the index and are left to the native
-// complement; they must still be found, and cost the budget nothing.
-func TestFlitIndexLeavesBigAndGeneratedFilesToTheNativeSearch(t *testing.T) {
+// Binary and oversized files stay out of the index; data files of any
+// reasonable size go in, and the ones that are left out are reported.
+func TestFlitIndexSkipsOnlyBinaryAndOversizedFiles(t *testing.T) {
 	requireCodeSearchIndex(t)
 	if codeSearchIndexSkipsFile("src/app.go", 10<<10) {
 		t.Fatal("an ordinary source file is skipped")
 	}
 	for _, name := range []string{"dist/app.min.js", "web/package-lock.json", "icons/logo.svg", "build/app.js.map"} {
-		if !codeSearchIndexSkipsFile(name, 10) {
-			t.Errorf("%s should be left out of the index", name)
+		if codeSearchIndexSkipsFile(name, 100<<20) {
+			t.Errorf("%s is a text file and should be indexed", name)
 		}
 	}
-	if !codeSearchIndexSkipsFile("include/registers.h", codeSearchIndexMaxFileBytes+1) {
-		t.Error("a file over the size limit should be left out of the index")
+	for _, name := range []string{"img/photo.png", "bin/tool.exe", "lib/libx.so"} {
+		if !codeSearchIndexSkipsFile(name, 10) {
+			t.Errorf("%s is binary and should be left out", name)
+		}
+	}
+	if !codeSearchIndexSkipsFile("include/registers.h", workspaceSearchMaxFileSize+1) || codeSearchIndexSkipsFile("include/registers.h", workspaceSearchMaxFileSize) {
+		t.Error("a source file is limited to 8 MiB")
+	}
+	if !codeSearchIndexSkipsFile("data/dump.json", workspaceSearchMaxDataFileSize+1) || codeSearchIndexSkipsFile("data/dump.json", workspaceSearchMaxDataFileSize) {
+		t.Error("a data file is limited to 128 MiB")
+	}
+	big := codeSearchOversizedFiles(codeSearchIndexManifest{Files: map[string]codeSearchIndexFile{
+		"a/huge.json": {Present: true, Size: workspaceSearchMaxDataFileSize + 10},
+		"b/big.png":   {Present: true, Size: 1 << 30},
+		"c/ok.json":   {Present: true, Size: 1 << 20},
+	}})
+	if len(big) != 1 || !strings.HasPrefix(big[0], "a/huge.json (") {
+		t.Fatalf("oversized = %q", big)
 	}
 
 	root := t.TempDir()
@@ -204,8 +220,8 @@ func TestFlitIndexLeavesBigAndGeneratedFilesToTheNativeSearch(t *testing.T) {
 	if err != nil || info.status != codeSearchIndexReady {
 		t.Fatalf("build = %+v, %v", info, err)
 	}
-	if info.documents != 1 {
-		t.Fatalf("indexed %d documents, want only the ordinary file", info.documents)
+	if info.documents != 2 {
+		t.Fatalf("indexed %d documents, want both text files", info.documents)
 	}
 	matches, err := searchWorkspaceFilesIndexed(context.Background(), root, paths,
 		workspaceSearchOptions{Query: "findme", IndexDirectory: directory}, 10)

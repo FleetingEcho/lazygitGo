@@ -681,18 +681,27 @@ candidates, such as `TODO`, still work: they check every indexed file, which
 takes longer. SSH workspaces never use the index; their searches run on the
 remote host.
 
-**Indexing is on by default** for each local repository and is built in the
-background after you open it. Under **Settings → Editor → Use Flit code
-search**, turn it off for the current repository to save disk space; search then stops working there. Disabling
-asks first because it also deletes that repository's index; Git history and
-unsaved editor recovery are unaffected.
+**Indexing is automatic.** Every local repository is indexed in the background
+after you open it, and the index follows your edits as you save. There is no
+switch to turn it off: search always uses Flit. Click the index button in the
+repository header to see its state, stop or restart indexing, or **Reindex**
+(delete the index and build it again). Git history and unsaved editor recovery
+are unaffected by any of this.
+
+**What is searched.** Binary files (images, archives, executables and the like)
+are not. Data files such as `.json`, `.svg`, `.xml`, `.csv` and `.log` are
+searched up to 128 MiB, and every other file up to 8 MiB. Files past their
+limit are not searched; the index button's dialog lists them, so you can open
+one and search inside it in the editor. Unsaved tabs, `Untitled` ones included,
+are searched from memory. [How Flit works](flit.md) explains it in detail.
 
 **Settings → Cache** shows how much disk the indexes and cached author avatars
 use, and offers:
 
 - **Index size limit**: the most source one repository may put into its index
   (default 10 GiB; choices from 1 to 50 GiB). A repository over the limit
-  cannot be searched; choosing a limit again lets it try the index again.
+  cannot be searched until you raise the limit, or click the index button and
+  choose to index that repository anyway (this lasts until the app restarts).
 - **Manage repositories**: clear the index of one recent repository, or an
   unlisted one, without forgetting the project.
 - **Clear cache**: delete every index and cached avatar. They are recreated
