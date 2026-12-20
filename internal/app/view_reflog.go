@@ -244,7 +244,7 @@ func (a *app) reflogListPane() {
 				listSearchEmpty("No reflog entries match this search")
 			}, func() {
 				a.reflogList.Chosen = a.selectReflogRow
-				// Every entry is two lines tall, with a gap between entries: a long
+				// Every entry is two lines tall, closed by a faint line: a long
 				// message ends in an ellipsis, and the whole of it shows on hover.
 				items := func() []reflogItem {
 					rows := a.visibleReflog()
@@ -255,7 +255,7 @@ func (a *app) reflogListPane() {
 					return items
 				}
 				list := a.keyboardList(&a.reflogList, items, func(item reflogItem) reflogItemIdentity { return item.id }, a.reflogListRow)
-				list.Style(s.Grow(1), s.MinHeight(0), s.Gap(4))
+				list.Style(s.Grow(1), s.MinHeight(0), s.Gap(0))
 			})
 			a.reflogListFooter()
 		})
@@ -270,26 +270,45 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 			a.selectReflogRow(row.Index())
 		}
 	}
-	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.MinWidth(0), themed(func(t *ui.Theme) s.Attr {
-		return s.Padding(7, 8+scrollbarGutter(t), 7, 8)
+	element := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.MinWidth(0), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
 	}))
 	tintChecked(row, func() bool {
 		return entry.OperationID() == "" && a.commitSelecting() && a.commitSelection[entry.Hash]
 	})
+	operation, detail := reflogParts(entry.Subject)
 	element.Children(func() {
 		if entry.OperationID() == "" {
 			a.commitSelectionCheckbox(entry)
 		}
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(entry.Subject).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(entry.Subject)
+		// What kind of operation wrote the entry, told apart by colour. On the
+		// chosen row it takes the accent's own ink so it still reads.
+		if operation != "" {
+			tone := reflogTone(operation)
+			ui.Text(operation).Style(s.Width(74), s.NoShrink(true), s.TextAlign(s.Center), s.SingleLine(true), smallText(2),
+				s.FontWeight(s.Semibold), s.Padding(2, 4), cornerRadius(5), s.Dynamic(func() s.Attr {
+					if row.Selected() {
+						return s.Of(s.Background(s.Palette.AccentText.Alpha(.18)), s.TextColor(s.Palette.AccentText))
+					}
+					return s.Of(s.Background(tone.Alpha(.14)), s.TextColor(tone))
+				}))
+		}
+		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Text(detail).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(entry.Subject)
 			secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Text(entry.ShortHash).Style(secondary)
-				if entry.UnixTimestamp != 0 {
-					ui.Text(live(func() string { return relTime(entry.UnixTimestamp) })).Style(secondary)
-				}
-			})
+			ui.Text(entry.ShortHash).Style(secondary, smallText(1), s.Font(a.settings.BufferFont), s.SingleLine(true))
 		})
+		if entry.UnixTimestamp != 0 {
+			ui.Text(live(func() string { return relTime(entry.UnixTimestamp) })).
+				Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }), smallText(1), s.NoShrink(true), s.SingleLine(true))
+		}
+		// A faint line closes the entry, unless the entry is the chosen one.
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(8), s.Right(8), s.Bottom(0), s.Height(1), s.Dynamic(func() s.Attr {
+			if row.Selected() {
+				return s.Of()
+			}
+			return s.Background(s.Palette.Border.Alpha(.45))
+		}))
 	})
 	element.OnClick(handler(func() {
 		choose()
