@@ -22,6 +22,7 @@ func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
 	writeSized(t, filepath.Join(cache, codeSearchCacheDirName, "a", "shard"), 1000)
 	writeSized(t, filepath.Join(cache, avatarCacheDirName, "x.png"), 200)
 	writeSized(t, filepath.Join(cache, authorsCacheDirName, "k.json"), 30)
+	writeSized(t, filepath.Join(cache, legacyCodeSearchCacheDirName, "old.idx"), 40)
 	writeSized(t, filepath.Join(data, editorRecoveryDirName, "r.json"), 5)
 	writeSized(t, filepath.Join(data, toolsDirName, "lsp", "bin"), 600)
 	writeSized(t, filepath.Join(data, workspaceDataDirName, "k", "filters.json"), 7)
@@ -31,7 +32,7 @@ func TestCacheInventoryMeasuresEveryStore(t *testing.T) {
 	writeSized(t, filepath.Join(logs, "crash.log"), 3)
 
 	got := cacheRoots{cache: cache, data: data, logs: logs, repositories: []string{repo}}.measure()
-	want := map[string]int64{"zoekt": 1000, "avatars": 200, "authors": 30,
+	want := map[string]int64{"zoekt": 1000, "avatars": 200, "authors": 30, "legacy-index": 40,
 		"recovery": 5, "tools": 600, "workspaces": 7, "settings": 100, "journals": 90, "logs": 3}
 	for id, size := range want {
 		if got[id] != size {

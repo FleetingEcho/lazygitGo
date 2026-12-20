@@ -176,7 +176,7 @@ func codeSearchIndexDirectory(cacheDir, root string) string {
 		return ""
 	}
 	digest := sha256.Sum256([]byte(canonical))
-	return filepath.Join(cacheDir, "code-search-zoekt", hex.EncodeToString(digest[:16]))
+	return filepath.Join(cacheDir, codeSearchCacheDirName, hex.EncodeToString(digest[:16]))
 }
 
 func resolvedCodeSearchIndexRoot(root string) (string, error) {
@@ -187,9 +187,11 @@ func resolvedCodeSearchIndexRoot(root string) (string, error) {
 	return filepath.EvalSymlinks(absolute)
 }
 
+// A ready index that is only being revalidated (busy) still answers searches:
+// invalidation moves it out of Ready before any rebuild starts.
 func (a *app) codeSearchIndexDirectory() string {
 	if a.code.filesTruncated || a.codeSearchIndexStopped() || a.location.IsRemote() ||
-		a.code.searchIndex.status != codeSearchIndexReady || a.code.searchIndex.busy || !a.zoektCodeSearchEnabled() {
+		a.code.searchIndex.status != codeSearchIndexReady || !a.zoektCodeSearchEnabled() {
 		return ""
 	}
 	return a.code.searchIndex.directory
@@ -326,9 +328,6 @@ func (a *app) ensureCodeSearchIndex() {
 	directory, paths := state.directory, append([]string(nil), a.code.files...)
 	// The user asked for this folder's index, however large it is.
 	asked := a.code.indexAskedRoot == a.currentZoektRepositoryRoot()
-	if asked {
-		a.noticeHugeCodeSearchIndex(len(paths))
-	}
 	excluded := a.searchExclusions()
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	state.cancel = cancel
@@ -938,29 +937,8 @@ func searchWorkspaceFilesIndexed(ctx context.Context, root string, paths []strin
 	return matches, nil
 }
 
-// codeSearchIndexHugeFiles is how many files make the first index build of a
-// repository worth a notice: it can take a long while.
+// codeSearchIndexHugeFiles is how many files make a first index wait for the user.
 const codeSearchIndexHugeFiles = 20000
-
-// noticeHugeCodeSearchIndex tells the user, once per repository and session,
-// that a big repository's index may take a while and how to stop it.
-func (a *app) noticeHugeCodeSearchIndex(files int) {
-	root := a.currentZoektRepositoryRoot()
-	if files < codeSearchIndexHugeFiles || root == "" || a.code.searchIndex.status == codeSearchIndexReady ||
-		a.code.hugeIndexNoticeRoot == root {
-		return
-	}
-	a.code.hugeIndexNoticeRoot = root
-	a.notifyToast(appToast{
-		kind:        "info",
-		title:       tr("Indexing a large repository"),
-		description: tr("Indexing may take a while. You can stop it by clicking the index icon in the Code sidebar, and clear the cache anytime in Settings → Cache."),
-		action:      "Stop indexing",
-		onAction:    a.confirmStopCodeSearchIndex,
-		moreActions: []appToastAction{{label: tr("Cache settings"), onAction: func() { a.openSettingsSection(settingsPageCache) }}},
-		timeout:     12 * time.Second,
-	})
-}
 
 // trainCodeSearchIndex shows a builder a sample of at most about a thousand of
 // the files it is about to receive.

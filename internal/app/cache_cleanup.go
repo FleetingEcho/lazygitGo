@@ -12,7 +12,7 @@ import (
 )
 
 // Repository-bound caches live outside every working tree, keyed by a digest
-// of the repository path: Trigram shards under code-search-zoekt/<32 hex> and
+// of the repository path: Trigram indexes under code-search/<32 hex> and
 // editor recovery under editor-recovery/<64 hex>.json. Forgetting a card or
 // letting the history cap evict one therefore has to remove those files
 // explicitly; otherwise every opened repository caches forever.
@@ -30,8 +30,11 @@ import (
 //     sight, so two app instances with different histories cannot race one
 //     another into deleting actively used shard files.
 const (
-	codeSearchCacheDirName = "code-search-zoekt"
-	editorRecoveryDirName  = "editor-recovery"
+	codeSearchCacheDirName = "code-search"
+	// legacyCodeSearchCacheDirName is where releases before the built-in search
+	// engine kept their indexes. Nothing reads it any more.
+	legacyCodeSearchCacheDirName = "code-search-zoekt"
+	editorRecoveryDirName        = "editor-recovery"
 
 	// codeSearchOrphanAge keeps orphaned indexes around for a while. Reopening
 	// a repository whose card has just aged out of the history should not

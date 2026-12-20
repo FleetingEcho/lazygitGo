@@ -283,7 +283,7 @@ func TestCodeSearchQueriesDoNotInvalidateReadyIndex(t *testing.T) {
 	}
 }
 
-func TestCodeSearchIndexBusyBuildDoesNotDelaySearch(t *testing.T) {
+func TestCodeSearchWaitsForABusyIndexInsteadOfFailing(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathCache = t.TempDir()
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
@@ -293,21 +293,22 @@ func TestCodeSearchIndexBusyBuildDoesNotDelaySearch(t *testing.T) {
 	})
 
 	unlock := lockCodeSearchIndex(h.app.code.searchIndex.directory)
-	defer unlock()
-	// Simulate a generation build holding the shard lock. Search must select
-	// a fallback instead of waiting for this lock to be released.
+	// Simulate a revalidation holding the shard lock: a ready index is still
+	// offered, and the query waits for the lock instead of reporting an error.
 	h.app.code.searchIndex.busy = true
-	if got := h.app.codeSearchIndexDirectory(); got != "" {
-		t.Fatalf("busy index was offered to a new query: %q", got)
+	if h.app.codeSearchIndexDirectory() == "" {
+		t.Fatal("a ready index that is revalidating was withheld from a new query")
 	}
 	h.app.code.searchQuery = "needle"
 	h.app.beginCodeSearch()
-	h.waitFor(t, "query completed while index is busy", func() bool { return !h.app.code.searchRunning })
-	if h.app.code.searchBackend == workspaceSearchBackendZoekt {
-		t.Fatal("a query reached Trigram while its generation was rebuilding")
+	time.Sleep(100 * time.Millisecond)
+	if !h.app.code.searchRunning {
+		t.Fatalf("the query did not wait for the index lock; error %q", h.app.code.searchError)
 	}
-	if len(h.app.code.searchResults) != 1 {
-		t.Fatalf("busy-index fallback returned %+v, want the match", h.app.code.searchResults)
+	unlock()
+	h.waitFor(t, "query completed after the index lock was released", func() bool { return !h.app.code.searchRunning })
+	if h.app.code.searchError != "" || len(h.app.code.searchResults) != 1 {
+		t.Fatalf("results %+v, error %q; want the match", h.app.code.searchResults, h.app.code.searchError)
 	}
 }
 
