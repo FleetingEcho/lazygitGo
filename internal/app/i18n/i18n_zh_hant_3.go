@@ -275,7 +275,7 @@ var zhHantPart123 = map[string]string{
 	"%d copied to %s, %d already there":   "已複製 %d 個到 %s，%d 個原已存在",
 	"Edit in the Markdown preview":        "在 Markdown 預覽中編輯",
 	"Make the Markdown preview read-only": "將 Markdown 預覽設為唯讀",
-	"Markdown editor":                     "Markdown 編輯器",
+	"BlockNote Editor":                    "BlockNote Editor",
 	"Could not show the file":             "無法顯示該檔案",
 	"Could not save the image":            "無法儲存圖片",
 

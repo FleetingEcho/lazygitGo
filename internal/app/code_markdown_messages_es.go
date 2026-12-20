@@ -21,6 +21,10 @@ var spanishEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.MatchCount, m.MatchCountMore = "%d de %d", "%d de %d+"
 	m.Formula, m.FormulaPreview, m.EmptyFormula = "Fórmula", "Vista previa de la fórmula", "Fórmula vacía"
 	m.GoToFootnote, m.GoToReference, m.NoHeadings = "Ir a la nota al pie", "Volver a la referencia", "Tabla de contenido: aún no hay encabezados"
+	m.FocusMode, m.TypewriterMode = "Modo de concentración", "Modo máquina de escribir"
+	m.GoToHeading, m.SearchHeadings, m.NoMatchingHeadings = "Ir al encabezado", "Buscar encabezados", "No hay encabezados coincidentes"
+	m.GoBack, m.GoForward = "Volver", "Avanzar"
+	m.PreviewImage, m.PreviousImage, m.NextImage, m.ClosePreview = "Vista previa de la imagen", "Imagen anterior", "Imagen siguiente", "Cerrar vista previa"
 
 	m.Formatting, m.DocumentActions = "Formato", "Acciones del documento"
 	m.CopyMarkdown, m.DownloadMarkdown = "Copiar Markdown", "Descargar Markdown"

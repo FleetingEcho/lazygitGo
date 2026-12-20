@@ -482,7 +482,7 @@ func init() {
 		"%d copied to %s, %d already there":   "%d개를 %s에 복사했고, %d개는 이미 있습니다",
 		"Edit in the Markdown preview":        "Markdown 미리보기에서 편집",
 		"Make the Markdown preview read-only": "Markdown 미리보기를 읽기 전용으로",
-		"Markdown editor":                     "Markdown 편집기",
+		"BlockNote Editor":                    "BlockNote Editor",
 		"Could not show the file":             "파일을 표시할 수 없습니다",
 		"Could not save the image":            "이미지를 저장할 수 없습니다",
 		"Could not deliver changes":           "변경 사항을 전달할 수 없습니다",

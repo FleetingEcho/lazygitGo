@@ -275,7 +275,7 @@ var spanishPart123 = map[string]string{
 	"%d copied to %s, %d already there":   "%d copiados en %s, %d ya estaban",
 	"Edit in the Markdown preview":        "Editar en la vista previa de Markdown",
 	"Make the Markdown preview read-only": "Poner la vista previa de Markdown en solo lectura",
-	"Markdown editor":                     "Editor de Markdown",
+	"BlockNote Editor":                    "BlockNote Editor",
 	"Could not show the file":             "No se pudo mostrar el archivo",
 	"Could not save the image":            "No se pudo guardar la imagen",
 

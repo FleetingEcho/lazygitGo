@@ -21,6 +21,10 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.MatchCount, m.MatchCountMore = "%d / %d", "%d / %d+"
 	m.Formula, m.FormulaPreview, m.EmptyFormula = "수식", "수식 미리보기", "빈 수식"
 	m.GoToFootnote, m.GoToReference, m.NoHeadings = "각주로 이동", "참조 위치로 돌아가기", "목차: 아직 제목이 없습니다"
+	m.FocusMode, m.TypewriterMode = "집중 모드", "타자기 모드"
+	m.GoToHeading, m.SearchHeadings, m.NoMatchingHeadings = "제목으로 이동", "제목 검색", "일치하는 제목이 없습니다"
+	m.GoBack, m.GoForward = "뒤로", "앞으로"
+	m.PreviewImage, m.PreviousImage, m.NextImage, m.ClosePreview = "이미지 미리 보기", "이전 이미지", "다음 이미지", "미리 보기 닫기"
 
 	m.Formatting, m.DocumentActions = "서식", "문서 작업"
 	m.CopyMarkdown, m.DownloadMarkdown = "Markdown 복사", "Markdown 다운로드"
