@@ -402,6 +402,7 @@ func (a *app) workbenchTableHeader(w *workbenchState) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Padding(2, 12, 2, 12)).Children(func() {
+			ui.Box().Style(s.Width(3), s.NoShrink(true))
 			// The first column is the one that chooses several repositories: its
 			// switch is here, and the checkboxes it opens are below it.
 			ui.Box().Style(s.Width(wbPickColumn), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -414,10 +415,9 @@ func (a *app) workbenchTableHeader(w *workbenchState) {
 					// classic themes' bevel included), which would sit as a box on the
 					// header line and out of tune with the column titles beside it.
 					bareIconButton("Select multiple repositories", "Show or hide repository checkboxes", selectCommitsIcon,
-						func() { a.setWorkbenchMulti(w, true) }).Style(s.Width(22), s.Height(22), s.TextColor(s.Palette.TextMuted))
+						func() { a.setWorkbenchMulti(w, true) }).Style(s.Width(18), s.Height(20), s.Padding(1), s.TextColor(s.Palette.TextMuted))
 				})
 			})
-			ui.Box().Style(s.Width(3), s.NoShrink(true))
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(wbColumnGap), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 				return s.Padding(0, 14+scrollbarGutter(t), 0, 10)
 			})).Children(func() {

@@ -553,7 +553,12 @@ func (a *app) workspaceView() {
 		}
 		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(body)
 	}
-	ui.DynamicOn(func() bool { trackUI(); return a.editorOnlyWorkspace() }, func(editorOnly bool) {
+	ui.DynamicOn(func() bool {
+		trackUI()
+		// A folder known to have no Git opens as a plain one from the first frame.
+		opening := a.openingPreview
+		return a.editorOnlyWorkspace() || (a.state == stateLoading && opening != nil && opening.plain)
+	}, func(editorOnly bool) {
 		// A plain folder has one section, so a sidebar listing it only costs
 		// width. It appears as soon as the folder becomes a repository.
 		if editorOnly {

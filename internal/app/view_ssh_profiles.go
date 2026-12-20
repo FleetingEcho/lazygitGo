@@ -182,9 +182,16 @@ func (a *app) sshWorkspaceModal() {
 			panel.Style(s.Width(760), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
-			// The profile list and folder browser need room to be useful, so
-			// they open tall.
-			panel.Style(s.MinHeight(s.Percent(70)))
+			// The profile list needs room to be useful, so it opens tall. Once a
+			// profile is chosen the folder browser has a height of its own, and a
+			// tall panel would only leave an empty band under the buttons.
+			panel.Style(s.MinHeight(func() s.Length {
+				trackUI()
+				if _, chosen := a.selectedSSHProfile(); chosen {
+					return s.Px(0)
+				}
+				return s.Percent(70)
+			}))
 			pressOnBackdrop(back, panel, dismiss)
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {

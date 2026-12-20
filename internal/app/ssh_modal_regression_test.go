@@ -67,3 +67,28 @@ func TestSSHHostKeyModalKeepsParentOpen(t *testing.T) {
 		}
 	}
 }
+
+// A remote folder known to hold no Git repository opens in the Editor from the
+// first frame: its opening view has no sidebar of repository pages and shows the
+// Editor's placeholders. A repository keeps the usual opening view.
+func TestOpeningPlainRemoteFolderShowsTheEditorOnly(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.path = "ssh://server/home/test"
+	a.openPlainNext = true
+	a.beginOpenWithPolicy(openAllowPlainEditor)
+	if a.openingPreview == nil || !a.openingPreview.plain {
+		t.Fatalf("a folder known not to be Git did not open as a plain one: %+v", a.openingPreview)
+	}
+	if a.openPlainNext {
+		t.Fatal("the hint outlived the open it was for")
+	}
+	if a.openingSection(a.openingPreview) != sectionCode {
+		t.Fatal("the opening view of a plain folder is not the Editor's")
+	}
+	b := newApp(fakeOpener{})
+	b.path = "ssh://server/home/test"
+	b.beginOpenWithPolicy(openAllowPlainEditor)
+	if b.openingPreview != nil && b.openingPreview.plain {
+		t.Fatal("an ordinary open was treated as a plain folder")
+	}
+}

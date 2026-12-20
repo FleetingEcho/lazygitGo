@@ -118,7 +118,8 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.cancelOpen = cancel
 	a.generation++
 	generation := a.generation
-	a.openingPreview = &openingWorkspace{root: path, started: time.Now()}
+	a.openingPreview = &openingWorkspace{root: path, started: time.Now(), plain: a.openPlainNext}
+	a.openPlainNext = false
 	a.state = stateLoading
 	a.errMessage = ""
 	resumeDir := ""

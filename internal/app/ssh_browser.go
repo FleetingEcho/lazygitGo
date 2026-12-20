@@ -161,6 +161,7 @@ func (a *app) startSSHFolderJob(root string, open, initialize bool, delay time.D
 				// Editor, with an offer to initialize Git.
 				a.path = (workspace.Location{Kind: workspace.SSH, ProfileID: profile.ID, Root: listing.Root}).String()
 				a.closeSSHWorkspacePicker()
+				a.openPlainNext = !listing.Repository
 				a.beginOpenWithPolicy(openAllowPlainEditor)
 			}
 			return true

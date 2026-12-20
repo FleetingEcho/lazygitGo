@@ -12,6 +12,9 @@ import (
 )
 
 type openingWorkspace struct {
+	// plain is a folder known to hold no Git repository: it opens in the Editor,
+	// so the placeholders show the Editor, not the pages of a repository.
+	plain         bool
 	root, restore string
 	choice        int
 	// started is when the open began. The placeholders wait out
@@ -73,6 +76,9 @@ func waitOpeningSkeleton(ctx context.Context, started time.Time) {
 // Follow the same precedence as installOpenedRepository. A click during
 // loading takes priority over both the saved position and the default.
 func (a *app) openingSection(p *openingWorkspace) int {
+	if p.plain {
+		return sectionCode
+	}
 	if p.choice != 0 {
 		return p.choice - 1
 	}
