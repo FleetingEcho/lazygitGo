@@ -554,12 +554,12 @@ func (a *app) commitActionModals() {
 	}
 	dialog(func() bool { return a.showCommitTagForm }, func() {
 		header(tagsIcon, "Create a tag", "at %s · %s", a.commitTagCommit, "Close the tag form")
-		name := ui.TextInput(bind(&a.commitTagName)).Placeholder(tr("v1.2.0"))
+		name := textInput(bind(&a.commitTagName)).Placeholder(tr("v1.2.0"))
 		recordedField(name.Element).Label(tr("Tag name")).AutoFocus()
 		name.OnSubmit(handler(a.beginCommitTag))
 		recordedInput(ui.Checkbox(bind(&a.commitTagAnnotated), tr("Annotated tag")))
 		ui.Show(live(func() bool { return a.commitTagAnnotated }), func() {
-			message := ui.TextInput(bind(&a.commitTagMessage))
+			message := textInput(bind(&a.commitTagMessage))
 			recordedField(message.Element).Label(tr("Tag message"))
 			message.OnSubmit(handler(a.beginCommitTag))
 		})
@@ -570,7 +570,7 @@ func (a *app) commitActionModals() {
 	})
 	dialog(func() bool { return !a.showCommitTagForm && a.showCommitBranchForm }, func() {
 		header(branchIcon, "Create a branch here", "start at %s · %s", a.commitBranchCommit, "Close the branch form")
-		name := ui.TextInput(bind(&a.commitBranchName)).Placeholder(tr("feature/my-work"))
+		name := textInput(bind(&a.commitBranchName)).Placeholder(tr("feature/my-work"))
 		recordedField(name.Element).Label(tr("Branch name")).AutoFocus()
 		name.OnSubmit(handler(a.beginCommitBranch))
 		ui.Text(tr("The branch is created at this commit and checked out.")).

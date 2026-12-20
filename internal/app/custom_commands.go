@@ -477,7 +477,7 @@ func (a *app) commandPromptModal() {
 					ui.Text(tr("Run a command")).Style(s.FontWeight(s.Bold), s.Grow(1))
 					iconButton("Close", "Escape", closeIcon, nil, dismiss)
 				})
-				input := ui.TextInput(bind(&a.commandPromptText)).Placeholder(tr("git log --oneline -10")).
+				input := textInput(bind(&a.commandPromptText)).Placeholder(tr("git log --oneline -10")).
 					OnSubmit(handler(a.submitCommandPrompt))
 				recordedField(input.Element).Label(tr("Command")).AutoFocus()
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {

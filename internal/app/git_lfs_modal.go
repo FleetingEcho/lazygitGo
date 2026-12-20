@@ -90,7 +90,7 @@ func (a *app) gitLFSPathModal() {
 	state := &a.gitLFSPathDialog
 	a.repositoryFormModal(&state.open, 600, "git-lfs path", "", folderIcon, func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			input := ui.TextInput(bind(&state.value)).Placeholder(tr("/home/linuxbrew/.linuxbrew/bin/git-lfs")).OnSubmit(handler(a.saveGitLFSPath))
+			input := textInput(bind(&state.value)).Placeholder(tr("/home/linuxbrew/.linuxbrew/bin/git-lfs")).OnSubmit(handler(a.saveGitLFSPath))
 			recordedField(input.Element).Label(tr("git-lfs path")).AutoFocus()
 			ui.DynamicOn(live(func() string {
 				text, ok := gitLFSPathStatus(state.value)

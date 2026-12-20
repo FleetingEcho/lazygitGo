@@ -103,7 +103,7 @@ func (a *app) terminalSearchBar(id uint64) {
 		return ""
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 4)).Label(tr("Terminal search")).Children(func() {
-		input := ui.SearchField(bindFunc(query, func(text string) {
+		input := searchField(bindFunc(query, func(text string) {
 			if _, current := a.terminalSessionByID(id); current != nil {
 				current.searchText = text
 				pane.Search(text)

@@ -500,7 +500,7 @@ func (a *app) codeLanguageDialogBody() {
 	}
 	switch a.code.languageDialog {
 	case codeLanguageDialogRename:
-		input := ui.TextInput(bind(&a.code.languageRename))
+		input := textInput(bind(&a.code.languageRename))
 		input.OnSubmit(handler(a.submitLanguageRename))
 		recordedField(input.Element).Label(tr("New symbol name")).AutoFocus()
 		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {

@@ -105,7 +105,7 @@ func (a *app) recoveryBody() {
 	ui.Column().Style(card, s.Gap(8), s.Padding(12)).Children(func() {
 		ui.Text(tr("Save all current work without changing it")).Style(s.FontWeight(s.Bold), smallText(1))
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			input := ui.TextInput(bind(&a.checkpointName)).Placeholder(tr("Name a checkpoint"))
+			input := textInput(bind(&a.checkpointName)).Placeholder(tr("Name a checkpoint"))
 			input.OnSubmit(handler(create))
 			recordedField(input.Element).Label(tr("Checkpoint name")).Style(s.Grow(1))
 			framedConfirm(tr("Create"), false).Label(tr("Create checkpoint")).

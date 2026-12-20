@@ -1474,7 +1474,7 @@ func (a *app) recentRenameModal() {
 				})
 				ui.Column().Style(s.Gap(4)).Children(func() {
 					ui.Text(tr(fieldKey)).Style(muted, small)
-					input := ui.TextInput(bind(&a.renameRecentName))
+					input := textInput(bind(&a.renameRecentName))
 					input.Placeholder(repoName(a.renameRecentPath))
 					input.OnSubmit(handler(a.beginRenameRecent))
 					recordedField(input.Label(tr(fieldKey))).AutoFocus()

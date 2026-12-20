@@ -91,10 +91,10 @@ func (a *app) offerJJUpdateStale() {
 func jjWorkspaceFields(action *repository.JJAction) func() {
 	return func() {
 		ui.Field(tr("Workspace name"), func() {
-			recordedField(ui.TextInput(bind(&action.Name)).Element).Label(tr("Workspace name")).Style(s.Width(s.Fill))
+			recordedField(textInput(bind(&action.Name)).Element).Label(tr("Workspace name")).Style(s.Width(s.Fill))
 		})
 		ui.Field(tr("Directory"), func() {
-			input := ui.TextInput(bind(&action.Path)).Placeholder(tr("Leave empty to place it beside this repository, named after both"))
+			input := textInput(bind(&action.Path)).Placeholder(tr("Leave empty to place it beside this repository, named after both"))
 			recordedField(input.Element).Label(tr("Directory")).Style(s.Width(s.Fill))
 		})
 	}
@@ -157,10 +157,10 @@ func (a *app) offerJJIdentity() {
 				detail: "jj has its own author, apart from Git's. It is saved in your jj user settings and applies to every jj repository.",
 				fields: func() {
 					ui.Field(tr("Name"), func() {
-						recordedField(ui.TextInput(bind(&name)).Element).Label(tr("Name")).Style(s.Width(s.Fill))
+						recordedField(textInput(bind(&name)).Element).Label(tr("Name")).Style(s.Width(s.Fill))
 					})
 					ui.Field(tr("Email"), func() {
-						recordedField(ui.TextInput(bind(&email)).Element).Label(tr("Email")).Style(s.Width(s.Fill))
+						recordedField(textInput(bind(&email)).Element).Label(tr("Email")).Style(s.Width(s.Fill))
 					})
 				},
 				run: func() {

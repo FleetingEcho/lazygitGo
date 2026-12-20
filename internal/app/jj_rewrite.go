@@ -275,7 +275,7 @@ func (a *app) jjRewriteFields(kind repository.JJActionKind, form *jjRewriteForm,
 			update()
 		})
 		mutedNote(tr("Description"))
-		ui.TextArea(text).Label(tr("Description")).
+		textArea(text).Label(tr("Description")).
 			Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(160))
 	}
 	ui.DynamicOn(live(func() bool { return form.loaded }), func(loaded bool) {

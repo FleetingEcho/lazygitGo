@@ -554,7 +554,7 @@ func (a *app) compareRefInput(label, placeholder string, value *string, submit f
 		submit()
 	}))
 	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-	recordedInput(combo.Input.Element).Label(tr(label)).Style(s.Grow(1), s.MinWidth(0), s.Height(compareControlHeight),
+	recordedInput(sunken(combo.Input.Element)).Label(tr(label)).Style(s.Grow(1), s.MinWidth(0), s.Height(compareControlHeight),
 		s.Padding(7, 10), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
 	window := ui.Current()
 	combo.Popup(func(panel ui.Element) {
@@ -781,7 +781,7 @@ func (a *app) compareFilesView() {
 					paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
 				})
 				ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
-					search := ui.SearchField(bind(&a.compare.fileSearch)).Placeholder(tr("Search files"))
+					search := searchField(bind(&a.compare.fileSearch)).Placeholder(tr("Search files"))
 					a.sectionSearch[sectionCompare] = recordedField(search.Element).Label(tr("Search files")).Style(s.Grow(1))
 					a.searchNavigationButtons(func() bool { return strings.TrimSpace(a.compare.fileSearch) != "" })
 					a.exportCompareDiffButton()

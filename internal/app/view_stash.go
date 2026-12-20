@@ -180,7 +180,7 @@ func (a *app) stashFormModal() {
 		func(_, _ ui.Element) {
 			a.dialogHeader(stashIcon, tr("Stash Changes"), func() string { return tr(a.stashFormDescription()) },
 				"Close stash form", closeForm)
-			input := ui.TextInput(bind(&a.stashMessage)).Placeholder(tr("Optional — a timestamped message is used"))
+			input := textInput(bind(&a.stashMessage)).Placeholder(tr("Optional — a timestamped message is used"))
 			input.OnSubmit(handler(a.beginStashChanges))
 			recordedField(input.Element).Label(tr("Stash message")).AutoFocus()
 			ui.Show(live(func() bool { return a.stashPatch == "" }), func() {
@@ -208,7 +208,7 @@ func (a *app) stashRenameModal() {
 					a.beginRenameStash()
 				}
 			})
-			input := ui.TextInput(bind(&a.stashRename))
+			input := textInput(bind(&a.stashRename))
 			input.OnSubmit(safeEvent0(submit))
 			recordedField(input.Element).Label(tr("New stash name")).AutoFocus()
 			ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {

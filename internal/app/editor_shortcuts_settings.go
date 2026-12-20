@@ -170,7 +170,7 @@ func (a *app) editorShortcutSettings() {
 				Disabled(live(func() bool { return len(a.settings.EditorKeyBindings) == 0 })).
 				OnClick(handler(a.restoreEditorShortcutDefaults))
 		})
-		filter := ui.SearchField(bind(&a.code.shortcutQuery))
+		filter := searchField(bind(&a.code.shortcutQuery))
 		filter.Placeholder(tr("Filter editor shortcuts"))
 		filter.OnChange(handler(func() {
 			a.code.shortcutRecording = ""

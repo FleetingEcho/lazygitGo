@@ -192,7 +192,7 @@ func finderRow(open *bool, query *string, focus *ui.Element, label, clearLabel, 
 	ui.Show(live(func() bool { return *open }), func() {
 		row := ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Margin(0, 8, 0, 0))
 		row.Children(func() {
-			input := ui.SearchField(bind(query)).Placeholder(tr(label))
+			input := searchField(bind(query)).Placeholder(tr(label))
 			field := recordedField(input.Element).Label(tr(label)).AutoFocus()
 			field.Style(s.Grow(1), s.MinWidth(0))
 			*focus = field

@@ -86,7 +86,7 @@ func (a *app) commitPatternModal() {
 	a.repositoryFormModal(&a.showCommitPattern, 620, "Commit format check",
 		"Warn when a summary does not match this repository's pattern. It never blocks a commit.", filterIcon, func() {
 			valid := func() bool { _, err := compileCommitPattern(a.commitPatternDraft); return err == nil }
-			field := ui.TextInput(bind(&a.commitPatternDraft)).Placeholder(conventionalCommitPattern)
+			field := textInput(bind(&a.commitPatternDraft)).Placeholder(conventionalCommitPattern)
 			field.OnSubmit(handler(a.applyCommitPattern))
 			recordedField(field.Element).Label(tr("Pattern")).AutoFocus()
 			ui.DynamicOn(live(func() int {

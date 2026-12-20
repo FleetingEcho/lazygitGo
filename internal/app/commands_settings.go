@@ -259,7 +259,7 @@ func (a *app) customCommandForm() {
 		})
 		field := func(row, hint, placeholder string, value *string) (input *ui.TextInputElement) {
 			settingRow(row, hint, func() {
-				input = ui.TextInput(bind(value)).Placeholder(tr(placeholder)).OnSubmit(handler(a.submitCustomCommandForm))
+				input = textInput(bind(value)).Placeholder(tr(placeholder)).OnSubmit(handler(a.submitCustomCommandForm))
 				recordedField(input.Element).Label(tr(row)).Style(s.Grow(1))
 			})
 			return input

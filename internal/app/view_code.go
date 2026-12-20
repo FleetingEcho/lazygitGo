@@ -80,7 +80,7 @@ func (a *app) codeFileExplorer() {
 	// gaps; the root row and the tree rows are consecutive list rows.
 	explorer := ui.Column().Style(s.Grow(1), s.MinHeight(0))
 	explorer.Children(func() {
-		field := ui.SearchField(bind(&a.code.filter))
+		field := searchField(bind(&a.code.filter))
 		field.Placeholder(tr("Filter files"))
 		field.OnChange(handler(func() {
 			if a.code.treeDirty || a.code.appliedFilter != a.code.filter {
@@ -522,7 +522,7 @@ func (a *app) codeSearchSidebar() {
 	submit := handler(a.beginCodeSearch)
 	ui.Show(live(a.codeSearchIndexStoppedBannerShown), a.codeSearchIndexStoppedBanner)
 	ui.Row().Style(s.Align(s.Center)).Children(func() {
-		input := ui.SearchField(bind(&a.code.searchQuery))
+		input := searchField(bind(&a.code.searchQuery))
 		input.Placeholder(tr("Search in files"))
 		input.OnChange(handler(a.codeSearchQueryChanged))
 		input.OnSubmit(safeEvent0(submit))
@@ -553,11 +553,11 @@ func (a *app) codeSearchSidebar() {
 			})
 	})
 	ui.Show(live(func() bool { return a.code.searchFiltersOpen }), func() {
-		include := ui.TextInput(bind(&a.code.searchInclude))
+		include := textInput(bind(&a.code.searchInclude))
 		include.Placeholder(tr("files to include"))
 		include.OnSubmit(safeEvent0(submit))
 		recordedField(include.Element).Label(tr("Files to include"))
-		exclude := ui.TextInput(bind(&a.code.searchExclude))
+		exclude := textInput(bind(&a.code.searchExclude))
 		exclude.Placeholder(tr("files to exclude"))
 		exclude.OnSubmit(safeEvent0(submit))
 		recordedField(exclude.Element).Label(tr("Files to exclude"))
@@ -629,7 +629,7 @@ func (a *app) codeSearchReplaceRow() {
 	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border), s.Margin(2, 0))
 	ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
 		ui.Icon(replaceAllIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
-		input := ui.TextInput(bind(&a.code.searchReplaceQuery))
+		input := textInput(bind(&a.code.searchReplaceQuery))
 		input.Placeholder(tr("Replace with"))
 		input.OnSubmit(handler(a.requestCodeSearchReplaceAll))
 		a.code.searchReplaceFocus = recordedField(input.Element).Label(tr("Replace in files")).Style(s.Grow(1))

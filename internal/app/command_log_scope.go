@@ -281,7 +281,7 @@ func (a *app) commandLogTabs() {
 func (a *app) commandLogTools() {
 	// The search field of the other tabs: its magnifier and its clear button
 	// are inside the field.
-	input := ui.SearchField(bind(&a.commandLogQuery)).Placeholder(tr("Command or output"))
+	input := searchField(bind(&a.commandLogQuery)).Placeholder(tr("Command or output"))
 	input.OnChange(handler(a.resetCommandLogPaging))
 	recordedField(input.Element).Label(tr("Search commands")).AutoFocus().Style(s.Width(s.Fill))
 	statusOptions := []commandLogFilterOption{

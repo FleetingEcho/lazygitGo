@@ -50,7 +50,7 @@ func (a *app) changeRequestPatchView(detail forge.Detail, file forge.ChangedFile
 				return target != nil && target.Path == file.Path && target.OldLine == line.oldLine && target.NewLine == line.newLine
 			}), func() {
 				ui.Column().Style(s.Gap(6), s.Margin(3, 6, 6, 82)).Children(func() {
-					ui.TextArea(bind(&a.changeRequests.lineDraft)).Placeholder(tr("Write a line comment using Markdown")).Label(tr("Comment on line")).Style(s.Height(64)).AutoFocus()
+					textArea(bind(&a.changeRequests.lineDraft)).Placeholder(tr("Write a line comment using Markdown")).Label(tr("Comment on line")).Style(s.Height(64)).AutoFocus()
 					ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
 						navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {
 							a.changeRequests.lineTarget, a.changeRequests.lineDraft = nil, ""

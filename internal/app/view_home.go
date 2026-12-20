@@ -17,7 +17,7 @@ const (
 	pickerFooterHeight   float32 = 32
 	pickerContentWidth   float32 = 1200
 	pickerSplitMinWidth  float32 = 780
-	recentSearchHeight   float32 = 42
+	recentSearchHeight   float32 = 30
 	recentHeaderHeight   float32 = 39
 	recentFooterHeight   float32 = 36
 	recentRowHeight      float32 = 74
@@ -228,10 +228,13 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 			ui.Text(tr("A lightning-fast, feature-rich native client for Git and Jujutsu")).
 				Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), a.homeFill(homeBackdrop),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(7)).Children(func() {
-			a.pickerLayoutButton("Side-by-side layout", splitIcon, false, hasHistory && wide, split)
-			a.pickerLayoutButton("Stacked layout", splitBelowIcon, true, hasHistory, !split && hasHistory)
+		// With the recent list hidden there is nothing to lay out.
+		ui.Show(live(func() bool { return !a.settings.HomeRecentHidden }), func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), a.homeFill(homeBackdrop),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(7)).Children(func() {
+				a.pickerLayoutButton("Side-by-side layout", splitIcon, false, hasHistory && wide, split)
+				a.pickerLayoutButton("Stacked layout", splitBelowIcon, true, hasHistory, !split && hasHistory)
+			})
 		})
 		if anyHistory {
 			a.recentToggleButton()
@@ -616,7 +619,10 @@ func pickerAction(label, description string, icon *ui.SVG, split bool, run func(
 	if split {
 		button.Style(s.Width(s.Fill), s.Height(50))
 	} else {
-		button.Style(s.Height(38), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+		// The frame, face and bevel come from the theme, as on Browse folder, so a
+		// classic theme gets its raised buttons and a flat one stays flat.
+		button.Style(s.Height(38), s.BorderWidth(1), s.BorderColor(s.Palette.Border), classicFrame(), classicBevel(true),
+			s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	button.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
@@ -661,7 +667,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 					return strconv.Itoa(len(filterRecentMode(a.recentRepositories, "", nil)))
 				}))
 			})
-			filter := ui.SearchField(bind(&a.recentFilter))
+			filter := searchField(bind(&a.recentFilter))
 			filter.Label(tr(searchLabel))
 			filter.Placeholder(tr("Filter by name or path"))
 			filter.OnSubmit(handler(func() {
@@ -670,8 +676,10 @@ func (a *app) recentSectionView(split, showTime bool) {
 					a.openRecent(a.recentRepositories[a.selectedRecent].Path)
 				}
 			}))
-			filter.Style(s.Width(234), s.MaxWidth(s.Percent(100)), s.Height(recentSearchHeight),
-				themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize) }), cornerRadius(8), a.homeFill(homeSurface))
+			// The frame, radius and sunken edge follow the theme, like the folder path field.
+			filter.Style(s.Width(200), s.MaxWidth(s.Percent(100)), s.Height(recentSearchHeight),
+				themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) }), cornerRadius(8), a.homeFill(homeSurface),
+				s.BorderWidth(1), homeEdge(), classicBevel(false))
 			// Down chooses among the matching repositories, as it always
 			// has; Up leaves the filter for the header's buttons.
 			field := recordedInput(filter.Element)

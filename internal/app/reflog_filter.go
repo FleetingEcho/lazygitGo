@@ -288,7 +288,7 @@ func (a *app) reflogFilterBody(draft *reflogFilter, counts func() map[string]int
 		})
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			label(nil, "Message or branch")
-			input := ui.SearchField(bind(&draft.Text)).Placeholder(tr("Words in the entry, such as a branch name"))
+			input := searchField(bind(&draft.Text)).Placeholder(tr("Words in the entry, such as a branch name"))
 			input.OnSubmit(handler(a.applyReflogFilter))
 			recordedField(input.Element).Label(tr("Words in the entry, such as a branch name"))
 		})
@@ -298,7 +298,7 @@ func (a *app) reflogFilterBody(draft *reflogFilter, counts func() map[string]int
 				label(personIcon, "Author")
 				combo := ui.ComboboxBase(bind(&draft.Author))
 				combo.Input.Placeholder(tr("Any author"))
-				recordedInput(combo.Input.Element).Label(tr("Filter by author")).Style(field)
+				recordedInput(sunken(combo.Input.Element)).Label(tr("Filter by author")).Style(field)
 				combo.Popup(func(panel ui.Element) {
 					panel.Style(popup)
 					filterPopupList(ui.Untrack(window.Theme), func() {
@@ -319,7 +319,7 @@ func (a *app) reflogFilterBody(draft *reflogFilter, counts func() map[string]int
 			})
 			ui.Column().Style(column).Children(func() {
 				label(nil, "Commit hash")
-				input := ui.TextInput(bind(&draft.Hash)).Placeholder(tr("Any part of a hash"))
+				input := textInput(bind(&draft.Hash)).Placeholder(tr("Any part of a hash"))
 				recordedField(input.Element).Label(tr("Commit hash")).Style(s.Width(s.Fill))
 			})
 		})

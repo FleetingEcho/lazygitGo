@@ -319,7 +319,7 @@ func (a *app) rebaseDraftControls() {
 		ui.Column().Style(s.Gap(7), s.Padding(9, 10), s.Background(s.Palette.Surface), rounded).Children(func() {
 			if !now.prepared {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
-					input := ui.TextInput(bind(&a.rebaseTargetRef)).Placeholder(tr("target-branch"))
+					input := textInput(bind(&a.rebaseTargetRef)).Placeholder(tr("target-branch"))
 					recordedField(input.Element).Label(tr("Rebase target ref")).Style(s.Grow(1), s.MinWidth(220)).Disabled(busy).AutoFocus()
 					input.OnSubmit(handler(a.prepareRebasePlan))
 					navPrimaryButton(tr("Prepare plan")).Disabled(liveBool(func() bool {
@@ -668,7 +668,7 @@ func (a *app) rebasePlanEditorBody(editorHeight float32) {
 			} else {
 				pillBadge(tr("Draft · captured from Git"))
 			}
-			ui.TextArea(bind(&a.rebasePlanText)).Label(tr("Complete Git rebase todo")).
+			textArea(bind(&a.rebasePlanText)).Label(tr("Complete Git rebase todo")).
 				Style(s.Height(editorHeight)).Disabled(liveBool(func() bool { return a.actionBusy }))
 			mutedNote(tr("Change pick/reword/edit/squash/fixup/drop or reorder lines. Do not delete or duplicate lines; exec, update-ref, reset, label and merge directives are preserved."))
 		}

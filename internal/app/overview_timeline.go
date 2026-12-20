@@ -321,7 +321,7 @@ func (a *app) overviewRenameModal(o *overviewState) {
 			panel.OnPressOutside(handler(closeModal))
 			panel.Children(func() {
 				ui.Text(tr("Rename repository")).Style(s.FontSize(16), s.FontWeight(s.Bold))
-				input := ui.TextInput(bind(&o.rename.Name)).Placeholder(repoName(o.rename.Path)).OnSubmit(handler(save))
+				input := textInput(bind(&o.rename.Name)).Placeholder(repoName(o.rename.Path)).OnSubmit(handler(save))
 				recordedField(input.Element).Label(tr("Repository name")).AutoFocus()
 				ui.Show(live(func() bool { return o.renameErr != "" }), func() {
 					ui.Text(live(func() string { return o.renameErr })).Style(s.TextColor(s.Palette.Danger))

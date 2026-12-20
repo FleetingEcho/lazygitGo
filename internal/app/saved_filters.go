@@ -88,7 +88,7 @@ func (a *app) loadSavedFilter(item savedCommitFilter) {
 func (a *app) savedFilterPanel() {
 	ui.Text(tr("Save the current filter or choose one to edit before searching.")).Style(s.TextColor(s.Palette.TextMuted))
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-		input := ui.TextInput(bind(&a.savedFilters.name)).Placeholder(tr("Filter name"))
+		input := textInput(bind(&a.savedFilters.name)).Placeholder(tr("Filter name"))
 		recordedField(input.Element).Label(tr("Filter name")).AutoFocus().Style(s.Grow(1), s.MinWidth(0))
 		ui.DynamicOn(live(func() bool { return a.findSavedFilter() >= 0 }), func(exists bool) {
 			label := tr("Save filter")

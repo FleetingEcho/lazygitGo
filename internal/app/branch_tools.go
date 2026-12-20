@@ -335,7 +335,7 @@ func (a *app) branchNoteModal() {
 	a.actionDialog(func() bool { return a.confirm == nil && a.branchTools.noteOpen }, 500, "Branch note", closeForm, func(_, _ ui.Element) {
 		a.dialogHeader(branchIcon, tr("Branch note"), func() string { return a.branchTools.noteName },
 			"Close branch note", closeForm)
-		input := ui.TextInput(bind(&a.branchTools.noteText)).Placeholder(tr("What is this branch for?"))
+		input := textInput(bind(&a.branchTools.noteText)).Placeholder(tr("What is this branch for?"))
 		input.OnSubmit(handler(a.saveBranchNote))
 		recordedField(input.Element).Label(tr("Branch note")).AutoFocus()
 		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {

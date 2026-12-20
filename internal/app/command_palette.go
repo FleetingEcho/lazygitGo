@@ -687,7 +687,7 @@ func (d *paletteDialog) searchView(back ui.Element) {
 		s.palette.query = v
 		s.paletteQueryEdited()
 	})
-	input := ui.TextInput(query).Placeholder(live(func() string { return searchPlaceholder(s.palette.target != nil) })).Search()
+	input := textInput(query).Placeholder(live(func() string { return searchPlaceholder(s.palette.target != nil) })).Search()
 	input.OnSubmit(handler(d.invokeSelected))
 	field := recordedField(input.Element)
 	field.Label(tr("Search commands")).AutoFocus().Ref(&s.palette.search)

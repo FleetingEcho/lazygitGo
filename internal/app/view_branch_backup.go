@@ -162,7 +162,7 @@ func (a *app) backupBranchModal() {
 				mutedNote(field)
 				a.backupInfoBadge()
 			})
-			input := ui.TextInput(bind(&a.backupName)).Placeholder(placeholder)
+			input := textInput(bind(&a.backupName)).Placeholder(placeholder)
 			input.OnSubmit(handler(a.beginBackupBranch))
 			recordedField(input.Element).Label(field).AutoFocus()
 			fieldProblem(problem)

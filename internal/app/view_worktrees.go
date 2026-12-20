@@ -795,7 +795,7 @@ func (a *app) worktreeFormModal() {
 				}
 			})
 			field := func(value *string, label, placeholder string) ui.Element {
-				input := ui.TextInput(bind(value)).Placeholder(tr(placeholder))
+				input := textInput(bind(value)).Placeholder(tr(placeholder))
 				input.OnSubmit(safeEvent0(submit))
 				return recordedField(input.Element).Label(tr(label))
 			}
@@ -862,7 +862,7 @@ func (a *app) worktreeFormModal() {
 					})
 					ui.Divider()
 					described("Sparse checkout paths (optional)", "Check out only these folders, one per line, to save disk space. Top-level files are always included. Leave empty for everything.", func() {
-						ui.TextArea(bind(&a.worktreeSparsePaths)).Placeholder(tr("One folder per line, for example:\nsrc/server\ndocs/api")).
+						textArea(bind(&a.worktreeSparsePaths)).Placeholder(tr("One folder per line, for example:\nsrc/server\ndocs/api")).
 							Lines(3, 6).Label(tr("Sparse checkout paths (optional)")).Style(s.MinHeight(0))
 					})
 				})
@@ -879,7 +879,7 @@ func (a *app) worktreeFormModal() {
 func (a *app) worktreeMoveFormModal() {
 	a.repositoryFormModal(&a.showWorktreeMoveForm, 600, "Move Worktree",
 		"Move the linked checkout and update Git's administrative metadata.", worktreesIcon, func() {
-			input := ui.TextInput(bind(&a.worktreeMovePath)).Placeholder(tr("/new/path/to/worktree"))
+			input := textInput(bind(&a.worktreeMovePath)).Placeholder(tr("/new/path/to/worktree"))
 			input.OnSubmit(handler(func() {
 				if !a.actionBusy && strings.TrimSpace(a.worktreeMovePath) != "" {
 					a.beginMoveWorktree()
@@ -903,7 +903,7 @@ func (a *app) worktreeFormButtons(open *bool, confirm string, disabled func() bo
 func (a *app) worktreeLockFormModal() {
 	a.repositoryFormModal(&a.showWorktreeLockForm, 560, "Lock Worktree",
 		"Protect this worktree from pruning, moving, or removal.", worktreesIcon, func() {
-			input := ui.TextInput(bind(&a.worktreeLockReason)).Placeholder(tr("Portable drive or long-running task"))
+			input := textInput(bind(&a.worktreeLockReason)).Placeholder(tr("Portable drive or long-running task"))
 			input.OnSubmit(handler(func() {
 				if !a.actionBusy {
 					a.beginLockWorktree()
@@ -918,7 +918,7 @@ func (a *app) worktreeLockFormModal() {
 func (a *app) worktreeRepairFormModal() {
 	a.repositoryFormModal(&a.showWorktreeRepairForm, 620, "Repair Worktrees",
 		"Repair links after the main repository or linked checkouts were moved.", worktreesIcon, func() {
-			ui.TextArea(bind(&a.worktreeRepairPaths)).Label(tr("Moved worktree paths (optional)"))
+			textArea(bind(&a.worktreeRepairPaths)).Label(tr("Moved worktree paths (optional)"))
 			ui.Text(tr("Enter one new path per line. Leave empty for automatic repair.")).Style(s.TextColor(s.Palette.TextMuted))
 			a.worktreeFormButtons(&a.showWorktreeRepairForm, "Repair",
 				func() bool { return a.actionBusy }, a.beginRepairWorktrees)
@@ -931,7 +931,7 @@ func (a *app) worktreePruneFormModal() {
 			// Every way of closing the dialog retires a preview still being read.
 			ui.OnCleanup(safeEvent0(func() { a.worktreePruneToken++ }))
 			ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
-				input := ui.TextInput(bind(&a.worktreePruneExpire)).Placeholder(tr("now, 30.days.ago, or never"))
+				input := textInput(bind(&a.worktreePruneExpire)).Placeholder(tr("now, 30.days.ago, or never"))
 				input.OnSubmit(handler(func() {
 					if !a.worktreePruneLoading {
 						a.beginWorktreePrunePreview()

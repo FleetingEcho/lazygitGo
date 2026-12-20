@@ -698,14 +698,14 @@ func (a *app) commitFormModal() {
 				if jj {
 					title, body = bindFunc(a.jjTitle, a.editJJTitle), bindFunc(a.jjBody, a.editJJBody)
 				}
-				summary = ui.TextInput(title).Placeholder(tr("Describe the change"))
+				summary = textInput(title).Placeholder(tr("Describe the change"))
 				recordedField(summary.Element).Label(tr("Summary")).AutoFocus().
 					DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
 				summary.OnSubmit(handler(func() {
 					a.commitFromForm()
 				}))
 				a.commitSummaryCounter()
-				ui.TextArea(body).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240))
+				textArea(body).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240))
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(tr("Esc closes this form")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					ui.Spacer()

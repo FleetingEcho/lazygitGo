@@ -774,7 +774,7 @@ func (a *app) shownBranchName() string {
 func (a *app) branchSearchField(onChange func()) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		// The magnifier sits inside the field, as the filter dialog's do.
-		field := ui.SearchField(bindFunc(func() string { return a.branchSearch }, func(v string) {
+		field := searchField(bindFunc(func() string { return a.branchSearch }, func(v string) {
 			a.branchSearch = v
 			onChange()
 		})).Placeholder(tr("Filter by name, upstream, or commit"))

@@ -340,7 +340,7 @@ func (a *app) hostingProviderSelect() {
 func (a *app) hostingAccessForm() {
 	state := &a.hostingAccess
 	field := func(label string, value *string, placeholder func() string) ui.Element {
-		input := ui.TextInput(bind(value)).Placeholder(live(placeholder))
+		input := textInput(bind(value)).Placeholder(live(placeholder))
 		return recordedField(input.Element).Label(tr(label)).Style(s.Grow(1))
 	}
 	fixed := func(placeholder string) func() string { return func() string { return tr(placeholder) } }
@@ -383,7 +383,7 @@ func (a *app) hostingAccessForm() {
 			label = "Web · " + state.webRemotes[i].name
 		}
 		hostingSettingRow(label, "Optional: the repository page used by Open on remote and Copy web URL. Leave it empty to derive it from the Git remote", func() {
-			input := ui.TextInput(bind(&state.webRemotes[i].url)).Placeholder(tr("https://git.example.com/group/project"))
+			input := textInput(bind(&state.webRemotes[i].url)).Placeholder(tr("https://git.example.com/group/project"))
 			recordedField(input.Element).Label(trf("Web address of remote %s", state.webRemotes[i].name)).Style(s.Grow(1))
 		})
 	}
@@ -415,7 +415,7 @@ func (a *app) hostingAccessForm() {
 	}), func(now tokenShape) {
 		hostingSettingRow("Access token", now.hint, func() {
 			ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(4)).Children(func() {
-				input := ui.TextInput(bind(&state.token)).Placeholder(tr("Optional · not stored in settings"))
+				input := textInput(bind(&state.token)).Placeholder(tr("Optional · not stored in settings"))
 				if !now.shown {
 					input.Password(true)
 				}

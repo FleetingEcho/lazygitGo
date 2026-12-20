@@ -186,7 +186,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			})
 			ui.Text(live(func() string { return request.message })).Style(s.FontSize(15))
 			if request.input != nil {
-				ui.TextArea(bind(request.input)).Label(tr(request.inputLabel)).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(200))
+				textArea(bind(request.input)).Label(tr(request.inputLabel)).Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(200))
 			}
 			if request.fields != nil {
 				request.fields()

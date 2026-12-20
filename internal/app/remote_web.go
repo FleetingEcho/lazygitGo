@@ -373,7 +373,7 @@ func (a *app) remoteWebURLFormModal() {
 	a.repositoryFormModal(&a.showRemoteWebURLForm, 600, "Edit web URL",
 		"Use the repository page for any hosting provider.", externalLinkIcon, func() {
 			ui.Column().Style(s.Gap(10)).Children(func() {
-				address := ui.TextInput(bind(&a.remoteWebURL)).Placeholder(tr("https://example.com/team/project"))
+				address := textInput(bind(&a.remoteWebURL)).Placeholder(tr("https://example.com/team/project"))
 				recordedField(address.Element).Label(tr("Remote web URL")).AutoFocus()
 				mutedNote(tr("Only HTTP(S) addresses without credentials are allowed."))
 				mutedNote(trf("Remote: %s", a.remoteWebOriginalName))

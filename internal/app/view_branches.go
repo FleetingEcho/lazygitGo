@@ -78,7 +78,7 @@ func (a *app) branchFormModal() {
 		}
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			mutedNote(tr("Branch name"))
-			input := ui.TextInput(bind(&a.newBranchName)).Placeholder(tr("feature/my-branch"))
+			input := textInput(bind(&a.newBranchName)).Placeholder(tr("feature/my-branch"))
 			input.OnSubmit(handler(func() {
 				if valid() {
 					a.beginCreateBranch()
@@ -1064,7 +1064,7 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 			return a.actionBusy || strings.TrimSpace(a.renameBranch) == "" || refNameProblem(a.renameBranch) != ""
 		}
 		ui.Row().Style(s.Gap(8), s.Align(s.End)).Children(func() {
-			field := ui.TextInput(bind(&a.renameBranch))
+			field := textInput(bind(&a.renameBranch))
 			field.AutoFocus()
 			field.OnSubmit(handler(func() {
 				if !invalid() {
@@ -1665,7 +1665,7 @@ func (a *app) moveCommitsModal() {
 		named := func() bool { return strings.TrimSpace(a.moveCommitsName) != "" }
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			mutedNote(tr("New branch name"))
-			input := ui.TextInput(bind(&a.moveCommitsName)).Placeholder(tr("feature/my-branch"))
+			input := textInput(bind(&a.moveCommitsName)).Placeholder(tr("feature/my-branch"))
 			input.OnSubmit(handler(func() {
 				if named() {
 					a.beginMoveCommitsToNewBranch()
