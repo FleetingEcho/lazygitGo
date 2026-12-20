@@ -12,7 +12,7 @@ import (
 )
 
 // Repository-bound caches live outside every working tree, keyed by a digest
-// of the repository path: Zoekt shards under code-search-zoekt/<32 hex> and
+// of the repository path: Trigram shards under code-search-zoekt/<32 hex> and
 // editor recovery under editor-recovery/<64 hex>.json. Forgetting a card or
 // letting the history cap evict one therefore has to remove those files
 // explicitly; otherwise every opened repository caches forever.
@@ -591,7 +591,7 @@ func (a *app) openCacheCleaner() {
 			}
 			a.askConfirm(confirmRequest{
 				title:        "Clear cache",
-				message:      "Clear all Zoekt search indexes and cached avatars?",
+				message:      "Clear all Trigram search indexes and cached avatars?",
 				detail:       trf("Approximately %s can be reclaimed. Unsaved editor recovery and Git safety journals are kept.", formatRemoteTransferBytes(size)),
 				confirmLabel: "Clear",
 				destructive:  true,
@@ -619,7 +619,7 @@ func (a *app) clearApplicationCache() {
 			a.cacheCleanupBusy = false
 			a.invalidateCacheUsage()
 			a.notify("success", "Cache cleared",
-				trf("Freed %s. Zoekt indexes and avatars will be recreated as needed.", formatRemoteTransferBytes(freed)))
+				trf("Freed %s. Trigram indexes and avatars will be recreated as needed.", formatRemoteTransferBytes(freed)))
 		})
 	})
 }

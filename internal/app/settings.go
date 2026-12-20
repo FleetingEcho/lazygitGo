@@ -296,15 +296,15 @@ type appSettings struct {
 	// people's code and generated files found by name or by content.
 	SmartSearchSkipDisabled bool `json:"smartSearchSkipDisabled,omitempty"`
 	// ZoektDisabledRepositories remembers which local roots use the complete
-	// ripgrep/native search fallback instead of a full-text Zoekt index. An
-	// absent or empty list keeps Zoekt enabled, including for older settings.
+	// no search instead of a full-text Trigram index. An
+	// absent or empty list keeps Trigram enabled, including for older settings.
 	ZoektDisabledRepositories []string `json:"zoektDisabledRepositories,omitempty"`
 	// ZoektStoppedRepositories remembers the local roots whose indexing the user
 	// stopped. Indexing stays stopped for them, across restarts, until the user
 	// starts it again from the index button.
 	ZoektStoppedRepositories []string `json:"zoektStoppedRepositories,omitempty"`
 	// CodeSearchIndexLimitGiB is the most source content one repository may feed
-	// into its Zoekt index; 0 takes the default.
+	// into its Trigram index; 0 takes the default.
 	CodeSearchIndexLimitGiB int `json:"codeSearchIndexLimitGiB,omitempty"`
 	// LanguageServers keeps per-language executable choices. An absent entry
 	// means the built-in default: enabled and discovered on PATH.

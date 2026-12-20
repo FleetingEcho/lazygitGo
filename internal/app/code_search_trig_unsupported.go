@@ -10,6 +10,6 @@ func newCodeSearchIndexBuilder(string) (codeSearchIndexBuilder, error) {
 	return nil, errCodeSearchIndexUnavailable
 }
 
-func codeSearchIndexCandidates(context.Context, string, int, workspaceSearchOptions) (map[string]bool, error) {
+func codeSearchIndexCandidates(context.Context, string, workspaceSearchOptions) (map[string]bool, error) {
 	return nil, errCodeSearchIndexUnavailable
 }

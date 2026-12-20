@@ -521,7 +521,7 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 		t.Fatalf("Cache rail selected settings page %d", h.app.settingsUI.page)
 	}
 	for _, text := range []string{
-		"Total cache", "Zoekt search indexes", "Cached avatars", "Author lists",
+		"Total cache", "Trigram search indexes", "Cached avatars", "Author lists",
 		"Unsaved editor recovery", "Installed tools", "Repository view state", "Settings and history",
 		"Git safety journals", "Logs", "4.0 MiB", "3.0 MiB", "1.0 MiB",
 		"Clear cache removes only the first four rows. Unsaved editor recovery, installed tools and settings are never cleared from here; Git safety journals only after you confirm.",
@@ -530,13 +530,13 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 			t.Errorf("Settings cache page misses %q; texts=%v", text, h.tester.Texts())
 		}
 	}
-	for _, label := range []string{"Total cache information", "Zoekt search indexes information", "Cached avatars information"} {
+	for _, label := range []string{"Total cache information", "Trigram search indexes information", "Cached avatars information"} {
 		if _, found := h.tester.AccessNamed(label); !found {
 			t.Errorf("cache row %q is missing its hover-info badge", label)
 		}
 	}
 	for _, description := range []string{
-		"Indexes built and queried by Zoekt. They speed up full-text Code Search across local repository files without rescanning every file for every query.",
+		"Indexes built and queried by Trigram. They speed up full-text Code Search across local repository files without rescanning every file for every query.",
 		"Commit-author images shown next to commits. Caching avoids repeated downloads from Git hosting services.",
 	} {
 		if h.tester.HasText(description) {

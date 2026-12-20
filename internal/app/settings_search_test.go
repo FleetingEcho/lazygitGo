@@ -84,7 +84,7 @@ func TestSettingsSearchMatchesTermsAndCatalogPages(t *testing.T) {
 	}{
 		{"FONT SIZE", settingsPageTypography, "Interface font size"},
 		{"prune", settingsPageBehavior, "Prune stale remote-tracking branches on fetch"},
-		{"zoekt", settingsPageCache, "Zoekt search indexes"},
+		{"trigram", settingsPageCache, "Trigram search indexes"},
 		{"remote login", settingsPageSSHProfiles, "Username"},
 		{"push", settingsPageBehavior, "Review commits and files before pushing"},
 	} {

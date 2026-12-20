@@ -188,7 +188,7 @@ func (a *app) refreshSmartSkips() {
 
 // searchExclusionsChanged applies an edit of the excluded folders at once: the
 // automatic folders are worked out again, the repository's search index, which
-// was built for the old list, is rebuilt in the background (search uses ripgrep
+// was built for the old list, is rebuilt in the background (search is unavailable
 // until it is), and a search that is showing results runs again so that they
 // follow the new list.
 func (a *app) searchExclusionsChanged() {

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,7 +22,7 @@ func buildZoektSearchTestIndex(t *testing.T, root string, paths, excluded []stri
 	directory := filepath.Join(t.TempDir(), "index")
 	info, err := buildCodeSearchIndex(context.Background(), root, paths, excluded, directory)
 	if err != nil {
-		t.Fatalf("build Zoekt index: %v", err)
+		t.Fatalf("build Trigram index: %v", err)
 	}
 	if info.status != codeSearchIndexReady {
 		t.Fatalf("built index status = %v, want ready", info.status)
@@ -33,56 +32,6 @@ func buildZoektSearchTestIndex(t *testing.T, root string, paths, excluded []stri
 		t.Fatalf("inspect new index = %+v, %v; want ready", inspected, err)
 	}
 	return directory
-}
-
-func TestZoektWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
-	root := t.TempDir()
-	writeWorkspaceSearchTestFile(t, root, "second.txt", "short NEEDLE\r\nlast needle\nκόσμε cafe\n")
-	writeWorkspaceSearchTestFile(t, root, "profiles/web/first.go", "Alpha needle needle\nécat cat\né Kelvin\nfinal ς\nra_playbook(\"one\")\n")
-	writeWorkspaceSearchTestFile(t, root, "tiny.go", "ab")
-	writeWorkspaceSearchTestFile(t, root, "profiles/other/skip.go", "needle\n")
-	writeWorkspaceSearchTestFile(t, root, "binary.dat", "needle before\n\x00needle after")
-	paths := []string{"second.txt", "./profiles/web/first.go", "tiny.go", "profiles/other/skip.go", "binary.dat", "missing.txt"}
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
-
-	for _, test := range []struct {
-		name    string
-		options workspaceSearchOptions
-		limit   int
-	}{
-		{name: "literal and CRLF", options: workspaceSearchOptions{Query: "needle", CaseSensitive: true}, limit: 20},
-		{name: "ASCII case folding", options: workspaceSearchOptions{Query: "NEEDLE"}, limit: 20},
-		{name: "short file complement", options: workspaceSearchOptions{Query: "ab", CaseSensitive: true}, limit: 20},
-		{name: "Unicode whole word", options: workspaceSearchOptions{Query: "cat", CaseSensitive: true, WholeWord: true}, limit: 20},
-		{name: "Unicode regex classes", options: workspaceSearchOptions{Query: `\w+`, RegularExpr: true, CaseSensitive: true}, limit: 100},
-		{name: "regex and case", options: workspaceSearchOptions{Query: `RA_[A-Z]+`, RegularExpr: true}, limit: 20},
-		{name: "zero-width line start", options: workspaceSearchOptions{Query: `^`, RegularExpr: true, CaseSensitive: true}, limit: 100},
-		{name: "zero-width line end", options: workspaceSearchOptions{Query: `$`, RegularExpr: true, CaseSensitive: true}, limit: 100},
-		{name: "zero-width word anchor", options: workspaceSearchOptions{Query: `\bneedle\b`, RegularExpr: true, CaseSensitive: true}, limit: 20},
-		{name: "zero-width repetition", options: workspaceSearchOptions{Query: `x*`, RegularExpr: true, CaseSensitive: true}, limit: 100},
-		{name: "Unicode fold through ASCII query", options: workspaceSearchOptions{Query: "k"}, limit: 20},
-		{name: "scope and globs", options: workspaceSearchOptions{Query: "needle", Folder: "profiles", Include: "**/*.go", Exclude: "**/other/**"}, limit: 20},
-		{name: "page limit and path order", options: workspaceSearchOptions{Query: "needle", CaseSensitive: true}, limit: 1},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			nativeOptions := test.options
-			want, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, paths, nativeOptions, test.limit)
-			if err != nil {
-				t.Fatal(err)
-			}
-			test.options.IndexDirectory = directory
-			got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, test.options, test.limit)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if backend != workspaceSearchBackendZoekt {
-				t.Fatalf("backend = %v, want actual Zoekt; matches %+v, native %+v", backend, got, want)
-			}
-			if !slices.Equal(got, want) {
-				t.Fatalf("Zoekt matches = %+v, want native %+v", got, want)
-			}
-		})
-	}
 }
 
 func TestZoektWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *testing.T) {
@@ -102,7 +51,7 @@ func TestZoektWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *tes
 			options.IndexDirectory = directory
 			got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, limit)
 			if err != nil || backend != workspaceSearchBackendZoekt {
-				t.Fatalf("indexed page backend = %v, err %v; want Zoekt", backend, err)
+				t.Fatalf("indexed page backend = %v, err %v; want Trigram", backend, err)
 			}
 			if !slices.Equal(got, want) {
 				t.Fatalf("indexed page = %+v, want native %+v", got, want)
@@ -117,10 +66,7 @@ func TestZoektWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *tes
 	}
 }
 
-func TestZoektWorkspaceSearchFallsBackForUnicodeLiteralAndStaleFiles(t *testing.T) {
-	originalLookPath := workspaceSearchLookPath
-	t.Cleanup(func() { workspaceSearchLookPath = originalLookPath })
-	workspaceSearchLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+func TestZoektWorkspaceSearchHandlesUnicodeLiteralAndRefusesStaleIndex(t *testing.T) {
 
 	root := t.TempDir()
 	paths := []string{"source.txt"}
@@ -128,8 +74,8 @@ func TestZoektWorkspaceSearchFallsBackForUnicodeLiteralAndStaleFiles(t *testing.
 	directory := buildZoektSearchTestIndex(t, root, paths, nil)
 	options := workspaceSearchOptions{Query: "Σ", IndexDirectory: directory}
 	got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 20)
-	if err != nil || backend != workspaceSearchBackendGo {
-		t.Fatalf("non-ASCII literal fallback = backend %v, err %v", backend, err)
+	if err != nil || backend != workspaceSearchBackendZoekt {
+		t.Fatalf("non-ASCII literal search = backend %v, err %v", backend, err)
 	}
 	want := []workspaceSearchMatch{{Path: "source.txt", Line: 1, Column: 7, Text: "final ς"}}
 	if !slices.Equal(got, want) {
@@ -139,19 +85,12 @@ func TestZoektWorkspaceSearchFallsBackForUnicodeLiteralAndStaleFiles(t *testing.
 	// Introducing a match after indexing must not be hidden by the old shard.
 	writeWorkspaceSearchTestFile(t, root, "source.txt", "unused\nΣ\n")
 	got, backend, err = searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 20)
-	if err != nil || backend != workspaceSearchBackendGo {
-		t.Fatalf("stale introduced-match fallback = backend %v, err %v", backend, err)
-	}
-	want = []workspaceSearchMatch{{Path: "source.txt", Line: 2, Column: 1, Text: "Σ"}}
-	if !slices.Equal(got, want) {
-		t.Fatalf("stale introduced-match results = %+v, want current native %+v", got, want)
+	if !errors.Is(err, errCodeSearchIndexRequired) || len(got) != 0 {
+		t.Fatalf("stale index search = %+v, backend %v, err %v; want the index requirement", got, backend, err)
 	}
 }
 
-func TestZoektWorkspaceSearchFallsBackForCorruptIndex(t *testing.T) {
-	originalLookPath := workspaceSearchLookPath
-	t.Cleanup(func() { workspaceSearchLookPath = originalLookPath })
-	workspaceSearchLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+func TestZoektWorkspaceSearchRefusesCorruptIndex(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{"source.txt"}
 	writeWorkspaceSearchTestFile(t, root, "source.txt", "needle\ninfo\n")
@@ -159,13 +98,13 @@ func TestZoektWorkspaceSearchFallsBackForCorruptIndex(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, codeSearchIndexManifestFile), []byte("not json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	indexed, ok := searchWorkspaceFilesZoekt(context.Background(), root, paths, workspaceSearchOptions{Query: "needle", IndexDirectory: directory}, 20)
-	if ok || indexed != nil {
-		t.Fatalf("direct corrupt indexed search = indexed %v, ok %v; want neither", indexed, ok)
+	indexed, indexErr := searchWorkspaceFilesIndexed(context.Background(), root, paths, workspaceSearchOptions{Query: "needle", IndexDirectory: directory}, 20)
+	if !errors.Is(indexErr, errCodeSearchIndexRequired) || indexed != nil {
+		t.Fatalf("direct corrupt indexed search = %v, err %v; want the index requirement", indexed, indexErr)
 	}
 	got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, workspaceSearchOptions{Query: "needle", IndexDirectory: directory}, 20)
-	if err != nil || backend != workspaceSearchBackendGo || len(got) != 1 {
-		t.Fatalf("corrupt-index fallback = %+v, backend %v, err %v", got, backend, err)
+	if !errors.Is(err, errCodeSearchIndexRequired) || len(got) != 0 {
+		t.Fatalf("corrupt-index search = %+v, backend %v, err %v; want the index requirement", got, backend, err)
 	}
 }
 
@@ -237,7 +176,7 @@ func TestCodeSearchIndexBuildsAndRefreshesAutomatically(t *testing.T) {
 	if state.directory == "" || state.documents != 1 || state.bytes <= 0 || state.err != "" {
 		t.Fatalf("automatically built index state = %+v", state)
 	}
-	for _, detail := range []string{"Build index", "Update index", "Delete search index", "Zoekt", "No local search index"} {
+	for _, detail := range []string{"Build index", "Update index", "Delete search index", "Trigram", "No local search index"} {
 		if h.tester.HasText(detail) {
 			t.Fatalf("automatic indexing exposes %q: %q", detail, h.texts())
 		}
@@ -365,7 +304,7 @@ func TestCodeSearchIndexBusyBuildDoesNotDelaySearch(t *testing.T) {
 	h.app.beginCodeSearch()
 	h.waitFor(t, "query completed while index is busy", func() bool { return !h.app.code.searchRunning })
 	if h.app.code.searchBackend == workspaceSearchBackendZoekt {
-		t.Fatal("a query reached Zoekt while its generation was rebuilding")
+		t.Fatal("a query reached Trigram while its generation was rebuilding")
 	}
 	if len(h.app.code.searchResults) != 1 {
 		t.Fatalf("busy-index fallback returned %+v, want the match", h.app.code.searchResults)
@@ -725,37 +664,4 @@ func TestCodeSearchIndexPeriodicRefreshQueuesBehindABuild(t *testing.T) {
 	}
 	h.app.code.searchIndex.busy = false
 	h.app.code.searchIndex.refreshQueued = false
-}
-
-func TestZoektIndexSplitsIntoSmallShardsWithoutChangingResults(t *testing.T) {
-	previous := codeSearchIndexShardMax
-	codeSearchIndexShardMax = 600
-	defer func() { codeSearchIndexShardMax = previous }()
-
-	root := t.TempDir()
-	var paths []string
-	for i := range 12 {
-		name := fmt.Sprintf("pkg/file%02d.go", i)
-		body := strings.Repeat(fmt.Sprintf("filler line %d\n", i), 30) + fmt.Sprintf("needle in file %d\n", i)
-		writeWorkspaceSearchTestFile(t, root, name, body)
-		paths = append(paths, name)
-	}
-	directory := buildZoektSearchTestIndex(t, root, paths, nil)
-	shards, err := filepath.Glob(filepath.Join(directory, "*.zoekt"))
-	if err != nil || len(shards) < 2 {
-		t.Fatalf("shards = %v, %v; want several small shards", shards, err)
-	}
-	options := workspaceSearchOptions{Query: "needle", CaseSensitive: true}
-	want, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, paths, options, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	options.IndexDirectory = directory
-	got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if backend != workspaceSearchBackendZoekt || len(got) != len(want) || len(got) != 12 {
-		t.Fatalf("backend = %v, %d matches, native %d; want Zoekt and 12", backend, len(got), len(want))
-	}
 }

@@ -3,16 +3,18 @@ package app
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -43,7 +45,6 @@ const (
 	workspaceSearchBackendZoekt
 )
 
-var workspaceSearchLookPath = exec.LookPath
 var workspaceSearchReadFile = readWorkspaceSearchFile
 
 // Scoped searches can opt into generated files by naming a path or glob.
@@ -82,8 +83,11 @@ func scopedCodeSearchPaths(ctx context.Context, root string, paths []string, opt
 }
 
 // searchWorkspaceFiles searches paths in their supplied order. An explicitly
-// built Zoekt index supplies fresh candidate files when available; ripgrep and
+// built Trigram index supplies fresh candidate files when available; ripgrep and
 // the Go scanner retain cold-search and no-index behavior.
+// codeSearchRequiresIndex is false only in editor tests, which read files directly.
+var codeSearchRequiresIndex = true
+
 func searchWorkspaceFiles(ctx context.Context, root string, paths []string, query string, caseSensitive bool, limit int) []workspaceSearchMatch {
 	matches, _, _ := searchWorkspaceFilesWithOptions(ctx, root, paths, workspaceSearchOptions{
 		Query: query, CaseSensitive: caseSensitive,
@@ -98,21 +102,12 @@ func searchWorkspaceFilesWithOptions(ctx context.Context, root string, paths []s
 	if _, err := options.regularExpression(); err != nil {
 		return nil, workspaceSearchBackendNone, err
 	}
-	if !options.PreferNative {
-		if options.IndexDirectory != "" {
-			if matches, ok := searchWorkspaceFilesZoekt(ctx, root, paths, options, limit); ok {
-				return matches, workspaceSearchBackendZoekt, nil
-			}
-			if ctx.Err() != nil {
-				return nil, workspaceSearchBackendNone, nil
-			}
-		}
-		if executable, err := workspaceSearchLookPath("rg"); err == nil {
-			if matches, ok := searchWorkspaceFilesRipgrepWithOptions(ctx, executable, root, paths, options, limit); ok {
-				return matches, workspaceSearchBackendRipgrep, nil
-			}
-		}
+	if options.IndexDirectory != "" {
+		matches, err := searchWorkspaceFilesIndexed(ctx, root, paths, options, limit)
+		return matches, workspaceSearchBackendZoekt, err
 	}
+	// No index directory means the caller named the exact files to read: a
+	// comparison against main or a scope the index does not cover.
 	matches, err := searchWorkspaceFilesGoWithOptions(ctx, root, paths, options, limit)
 	return matches, workspaceSearchBackendGo, err
 }
@@ -140,8 +135,36 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 	if err != nil {
 		return nil, nil
 	}
+	scanner := newWorkspaceFileScanner(resolvedRoot, options, expression)
 
+	// Files are scanned in parallel batches whose results are joined in path
+	// order, so the first matches are the same as a sequential scan finds and
+	// the scan stops soon after the limit is reached.
+	workers := min(runtime.GOMAXPROCS(0), 8)
+	batchSize := workers * 4
+	pending := make([]string, 0, batchSize)
 	var matches []workspaceSearchMatch
+	flush := func() bool {
+		results := make([][]workspaceSearchMatch, len(pending))
+		var wg sync.WaitGroup
+		for worker := range min(workers, len(pending)) {
+			wg.Go(func() {
+				for i := worker; i < len(pending) && ctx.Err() == nil; i += workers {
+					results[i] = scanner.scan(ctx, pending[i], limit-len(matches))
+				}
+			})
+		}
+		wg.Wait()
+		pending = pending[:0]
+		for _, found := range results {
+			matches = append(matches, found...)
+			if len(matches) >= limit {
+				matches = matches[:limit]
+				return true
+			}
+		}
+		return ctx.Err() != nil
+	}
 	for _, candidate := range paths {
 		if ctx.Err() != nil {
 			return matches, nil
@@ -155,41 +178,106 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 		if !ok {
 			continue
 		}
-		filename, ok := resolveWorkspaceSearchPath(resolvedRoot, cleaned)
-		if !ok {
-			continue
+		if pending = append(pending, cleaned); len(pending) == batchSize && flush() {
+			return matches, nil
 		}
-		data, ok := workspaceSearchReadFile(ctx, filename)
-		if !ok || ctx.Err() != nil || len(data) == 0 {
-			continue
-		}
+	}
+	if len(pending) > 0 {
+		flush()
+	}
+	return matches, nil
+}
 
-		lines := bytes.Split(data, []byte{'\n'})
-		for lineIndex, rawLine := range lines {
-			// A final newline terminates the preceding line; it does not add an
-			// extra empty document line for anchors such as ^ and $.
-			if lineIndex == len(lines)-1 && len(rawLine) == 0 && len(data) > 0 {
-				continue
-			}
-			if ctx.Err() != nil {
-				return matches, nil
-			}
-			line := strings.TrimSuffix(string(rawLine), "\r")
-			for _, match := range workspaceSearchLineAllRanges(line, options, expression) {
-				column := match[0]
-				matches = append(matches, workspaceSearchMatch{
-					Path:   cleaned,
-					Line:   lineIndex + 1,
-					Column: column + 1,
-					Text:   workspaceSearchSnippet(line, column),
-				})
-				if len(matches) == limit {
-					return matches, nil
-				}
+// workspaceFileScanner finds the matches in single files for the built-in
+// search. It is safe for concurrent use.
+type workspaceFileScanner struct {
+	root       string
+	options    workspaceSearchOptions
+	expression *regexp.Regexp
+	// needle is the folded literal that every matching file must contain, or nil
+	// when no cheap whole-file test applies (regular expressions, non-ASCII).
+	needle []byte
+	pool   sync.Pool
+}
+
+func newWorkspaceFileScanner(root string, options workspaceSearchOptions, expression *regexp.Regexp) *workspaceFileScanner {
+	scanner := &workspaceFileScanner{root: root, options: options, expression: expression}
+	switch {
+	case expression != nil:
+	case options.CaseSensitive:
+		scanner.needle = []byte(options.Query)
+	case workspaceSearchASCII(options.Query):
+		scanner.needle = []byte(lowerWorkspaceSearchASCII(options.Query))
+	}
+	return scanner
+}
+
+// cannotMatch reports whether data certainly holds no match, so the file need
+// not be split into lines. A case-insensitive test is exact only for ASCII
+// content, because other text may fold onto ASCII letters.
+func (s *workspaceFileScanner) cannotMatch(data []byte) bool {
+	if s.needle == nil {
+		return false
+	}
+	if s.options.CaseSensitive {
+		return !bytes.Contains(data, s.needle)
+	}
+	buffer, _ := s.pool.Get().(*[]byte)
+	if buffer == nil {
+		buffer = new([]byte)
+	}
+	defer s.pool.Put(buffer)
+	folded := append((*buffer)[:0], data...)
+	*buffer = folded
+	var high byte
+	for i, c := range folded {
+		high |= c
+		if c-'A' < 26 {
+			folded[i] = c + 32
+		}
+	}
+	return high < utf8.RuneSelf && !bytes.Contains(folded, s.needle)
+}
+
+// scan returns at most limit matches of one file, or none if it cannot be read.
+func (s *workspaceFileScanner) scan(ctx context.Context, cleaned string, limit int) []workspaceSearchMatch {
+	if limit <= 0 {
+		return nil
+	}
+	filename, ok := resolveWorkspaceSearchPath(s.root, cleaned)
+	if !ok {
+		return nil
+	}
+	data, ok := workspaceSearchReadFile(ctx, filename)
+	if !ok || ctx.Err() != nil || len(data) == 0 || s.cannotMatch(data) {
+		return nil
+	}
+	var matches []workspaceSearchMatch
+	lines := bytes.Split(data, []byte{'\n'})
+	for lineIndex, rawLine := range lines {
+		// A final newline terminates the preceding line; it does not add an
+		// extra empty document line for anchors such as ^ and $.
+		if lineIndex == len(lines)-1 && len(rawLine) == 0 && len(data) > 0 {
+			continue
+		}
+		if ctx.Err() != nil {
+			return matches
+		}
+		line := strings.TrimSuffix(string(rawLine), "\r")
+		for _, match := range workspaceSearchLineAllRanges(line, s.options, s.expression) {
+			column := match[0]
+			matches = append(matches, workspaceSearchMatch{
+				Path:   cleaned,
+				Line:   lineIndex + 1,
+				Column: column + 1,
+				Text:   workspaceSearchSnippet(line, column),
+			})
+			if len(matches) == limit {
+				return matches
 			}
 		}
 	}
-	return matches, nil
+	return matches
 }
 
 // Ripgrep encodes valid UTF-8 as text and arbitrary file names or contents as
@@ -219,78 +307,6 @@ type workspaceSearchRipgrepMessage struct {
 	} `json:"data"`
 }
 
-func searchWorkspaceFilesRipgrep(ctx context.Context, executable, root string, paths []string, query string, caseSensitive bool, limit int) ([]workspaceSearchMatch, bool) {
-	return searchWorkspaceFilesRipgrepWithOptions(ctx, executable, root, paths, workspaceSearchOptions{
-		Query: query, CaseSensitive: caseSensitive,
-	}, limit)
-}
-
-func searchWorkspaceFilesRipgrepWithOptions(ctx context.Context, executable, root string, paths []string, options workspaceSearchOptions, limit int) ([]workspaceSearchMatch, bool) {
-	if options.Query == "" || limit <= 0 || ctx.Err() != nil {
-		return nil, true
-	}
-	if _, err := options.regularExpression(); err != nil {
-		return nil, false
-	}
-	resolvedRoot, err := filepath.Abs(root)
-	if err != nil {
-		return nil, false
-	}
-	resolvedRoot, err = filepath.EvalSymlinks(resolvedRoot)
-	if err != nil {
-		return nil, false
-	}
-
-	paths = filterWorkspaceSearchPaths(paths, options)
-	filenames := make([]string, 0, len(paths))
-	logicalPaths := make(map[string]string, len(paths))
-	for _, candidate := range paths {
-		if ctx.Err() != nil {
-			return nil, true
-		}
-		cleaned, ok := cleanWorkspaceSearchPath(candidate)
-		if !ok {
-			continue
-		}
-		// Do not stat or resolve every repository file before starting rg:
-		// that serial filesystem walk dominated large searches. Only the much
-		// smaller set of files that actually matches needs the full check.
-		// Relative operands also keep command lines substantially shorter.
-		filenames = append(filenames, cleaned)
-		logicalPaths[cleaned] = cleaned
-	}
-	if len(filenames) == 0 {
-		return nil, true
-	}
-
-	baseArgumentSize := workspaceSearchArgumentSize(workspaceSearchRipgrepArguments(options, limit, nil))
-	var matches []workspaceSearchMatch
-	for start := 0; start < len(filenames); {
-		// Beyond the operating system's argument limit rg cannot start at all,
-		// which used to send large repositories through the native scanner.
-		// Ordered batches retain both ripgrep and the original result order.
-		argumentSize, end := baseArgumentSize, start
-		for end < len(filenames) {
-			pathSize := len(filenames[end]) + 1
-			if end > start && argumentSize+pathSize > workspaceSearchMaxArgumentSize {
-				break
-			}
-			argumentSize += pathSize
-			end++
-		}
-		batch, ok := searchWorkspaceFilesRipgrepBatch(ctx, executable, resolvedRoot, options, filenames[start:end], logicalPaths, limit-len(matches))
-		matches = append(matches, batch...)
-		if !ok {
-			return nil, false
-		}
-		if ctx.Err() != nil || len(matches) == limit {
-			return matches, true
-		}
-		start = end
-	}
-	return matches, true
-}
-
 func workspaceSearchRipgrepArguments(options workspaceSearchOptions, limit int, filenames []string) []string {
 	caseOption := "--ignore-case"
 	if options.CaseSensitive {
@@ -316,120 +332,6 @@ func workspaceSearchArgumentSize(arguments []string) int {
 		size += len(argument) + 1
 	}
 	return size
-}
-
-func searchWorkspaceFilesRipgrepBatch(ctx context.Context, executable, resolvedRoot string, options workspaceSearchOptions, filenames []string, logicalPaths map[string]string, limit int) ([]workspaceSearchMatch, bool) {
-	expression, expressionErr := options.regularExpression()
-	if expressionErr != nil {
-		return nil, false
-	}
-	arguments := workspaceSearchRipgrepArguments(options, limit, filenames)
-	command := exec.CommandContext(ctx, executable, arguments...)
-	repository.ConfigureBackgroundCommand(command)
-	command.Dir = resolvedRoot
-	command.Stderr = io.Discard
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		return nil, false
-	}
-	if err = command.Start(); err != nil {
-		return nil, false
-	}
-
-	decoder := json.NewDecoder(stdout)
-	var matches []workspaceSearchMatch
-	var matchFiles []string
-	searchableFiles := make(map[string]bool)
-	valid, limited, sawSummary := true, false, false
-	for !limited {
-		var message workspaceSearchRipgrepMessage
-		if decodeErr := decoder.Decode(&message); decodeErr != nil {
-			if decodeErr != io.EOF {
-				valid = false
-			}
-			break
-		}
-		filename := filepath.ToSlash(message.Data.Path.String())
-		logicalPath, knownPath := logicalPaths[filename]
-		if message.Type == "summary" {
-			sawSummary = true
-		}
-		switch message.Type {
-		case "match":
-			if !knownPath || message.Data.LineNumber <= 0 || len(message.Data.Submatches) == 0 {
-				continue
-			}
-			searchable, checked := searchableFiles[filename]
-			if !checked {
-				resolvedFilename, resolveOK := resolveWorkspaceSearchPath(resolvedRoot, logicalPath)
-				info, statErr := os.Stat(resolvedFilename)
-				searchable = resolveOK && statErr == nil && info.Mode().IsRegular() && info.Size() <= workspaceSearchMaxFileSize
-				searchableFiles[filename] = searchable
-			}
-			if !searchable {
-				continue
-			}
-			line := strings.TrimSuffix(message.Data.Lines.String(), "\n")
-			line = strings.TrimSuffix(line, "\r")
-			// Return each match on the line, as VS Code does, while retaining
-			// the shared literal/regex and Unicode word-boundary semantics.
-			for _, match := range workspaceSearchLineAllRanges(line, options, expression) {
-				column := match[0]
-				matches = append(matches, workspaceSearchMatch{
-					Path:   logicalPath,
-					Line:   message.Data.LineNumber,
-					Column: column + 1,
-					Text:   workspaceSearchSnippet(line, column),
-				})
-				matchFiles = append(matchFiles, filename)
-			}
-		case "end":
-			if !knownPath {
-				continue
-			}
-			if message.Data.BinaryOffset != nil {
-				keptMatches := matches[:0]
-				keptFiles := matchFiles[:0]
-				for index, matchFile := range matchFiles {
-					if matchFile == filename {
-						continue
-					}
-					keptMatches = append(keptMatches, matches[index])
-					keptFiles = append(keptFiles, matchFile)
-				}
-				matches, matchFiles = keptMatches, keptFiles
-			}
-			// Wait for the end record before applying the global cap so a
-			// binary file's earlier matches can still be discarded.
-			limited = len(matches) >= limit
-		}
-		if !valid {
-			break
-		}
-	}
-	if limited || !valid {
-		_ = command.Process.Kill()
-	}
-	waitErr := command.Wait()
-	if ctx.Err() != nil {
-		return matches, true
-	}
-	if !valid {
-		return nil, false
-	}
-	if limited {
-		return matches[:limit], true
-	}
-	if waitErr != nil {
-		// A missing indexed file makes rg finish with status 2 after writing a
-		// complete summary. That is the native scanner's ordinary skip-missing
-		// behavior, not a reason to repeat the entire repository search in Go.
-		exitError, exited := waitErr.(*exec.ExitError)
-		if !exited || (exitError.ExitCode() != 1 && (exitError.ExitCode() != 2 || !sawSummary)) {
-			return nil, false
-		}
-	}
-	return matches, true
 }
 
 func cleanWorkspaceSearchPath(name string) (string, bool) {
@@ -800,7 +702,6 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		CaseSensitive:       a.code.searchCaseSensitive,
 		WholeWord:           a.code.searchWholeWord,
 		RegularExpr:         a.code.searchRegularExpr,
-		PreferNative:        a.code.searchNativeOnly,
 		IndexDirectory:      a.codeSearchIndexDirectory(),
 		Include:             a.code.searchInclude,
 		Exclude:             a.code.searchExclude,
@@ -866,6 +767,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	if remote {
 		remoteClient, remoteErr = a.remoteWorkspaceClient()
 	}
+	indexReady := a.codeSearchIndexDirectory() != ""
 	collapsed := maps.Clone(a.code.searchCollapsed)
 	collapsedRevision := a.code.searchCollapsedSeq
 	go func() {
@@ -889,14 +791,19 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 				}
 			} else {
 				listed := len(paths)
-				if scope == scopeWorkspace || scope == scopeTags {
+				if codeSearchRequiresIndex && !indexReady && (scope == scopeWorkspace || scope == scopeTags) {
+					// Search reads the repository only through its index.
+					err = errCodeSearchIndexRequired
+				} else if scope == scopeWorkspace || scope == scopeTags {
 					paths = scopedCodeSearchPaths(ctx, root, paths, options, nil)
 				}
 				if len(paths) != listed {
 					// The index covers the Explorer list. Scan the expanded scope directly.
 					options.IndexDirectory = ""
 				}
-				matches, backend, err = runCodeSearch(ctx, root, paths, options, limit)
+				if err == nil {
+					matches, backend, err = runCodeSearch(ctx, root, paths, options, limit)
+				}
 			}
 		}
 		if ctx.Err() == nil {
@@ -911,6 +818,9 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			a.code.searchLoadingMore = false
 			a.code.searchCancel = nil
 			a.code.searchError = safeError(err)
+			if errors.Is(err, errCodeSearchIndexRequired) {
+				a.code.searchError = tr("Search needs the code search index. Build it with the index button, then search again.")
+			}
 			a.code.searchResults = matches
 			a.code.searchBackend = backend
 			a.code.searchHasMore = err == nil && len(matches) == limit

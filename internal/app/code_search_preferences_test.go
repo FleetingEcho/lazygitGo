@@ -15,7 +15,7 @@ func TestZoektPreferenceDefaultsOnAndNormalizesDisabledRoots(t *testing.T) {
 	a := newApp(nil)
 	a.snapshot.Root = root
 	if !a.zoektCodeSearchEnabled() {
-		t.Fatal("a repository with no stored preference must enable Zoekt by default")
+		t.Fatal("a repository with no stored preference must enable Trigram by default")
 	}
 	disabled := normalizeZoektDisabledRepositories([]string{root, root, ""})
 	if len(disabled) != 1 || disabled[0] != root {
@@ -23,7 +23,7 @@ func TestZoektPreferenceDefaultsOnAndNormalizesDisabledRoots(t *testing.T) {
 	}
 	a.settings.ZoektDisabledRepositories = disabled
 	if a.zoektCodeSearchEnabled() {
-		t.Fatal("disabled repository still enables Zoekt")
+		t.Fatal("disabled repository still enables Trigram")
 	}
 	other := cacheTestRepository(t, t.TempDir(), "other")
 	a.snapshot.Root = other
@@ -56,12 +56,12 @@ func TestDisableZoektConfirmationLifecycle(t *testing.T) {
 	t.Cleanup(tt.Close)
 	tt.Frame()
 
-	if err := tt.Click("Use Zoekt code search"); err != nil {
+	if err := tt.Click("Use Trigram code search"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.confirm == nil || !tt.HasText("Disable Zoekt for this repository?") ||
-		!tt.HasText("Code Search will use ripgrep or the built-in search instead. Searches may be slower, especially on large repositories.") {
+	if a.confirm == nil || !tt.HasText("Disable Trigram for this repository?") ||
+		!tt.HasText("Code Search will stop working for this repository until you turn the index on again.") {
 		t.Fatalf("disable confirmation lacks its search/cost explanation: %v", tt.Texts())
 	}
 	if err := tt.Click("Cancel"); err != nil {
@@ -75,7 +75,7 @@ func TestDisableZoektConfirmationLifecycle(t *testing.T) {
 		t.Fatalf("Cancel deleted the index: %v", err)
 	}
 
-	if err := tt.Click("Use Zoekt code search"); err != nil {
+	if err := tt.Click("Use Trigram code search"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -85,7 +85,7 @@ func TestDisableZoektConfirmationLifecycle(t *testing.T) {
 	updated.runPending()
 	tt.Frame()
 	if a.zoektCodeSearchEnabled() {
-		t.Fatal("accepted disable left Zoekt enabled")
+		t.Fatal("accepted disable left Trigram enabled")
 	}
 	if _, err := os.Stat(currentIndex); !os.IsNotExist(err) {
 		t.Fatalf("current repository index was not cleared: %v", err)
@@ -99,15 +99,15 @@ func TestDisableZoektConfirmationLifecycle(t *testing.T) {
 	reopened.snapshot.Root = root
 	reopened.settings = normalizeSettings(loadAppSettings(a.pathUserData))
 	if reopened.zoektCodeSearchEnabled() {
-		t.Fatal("reopening settings forgot this repository's Zoekt opt-out")
+		t.Fatal("reopening settings forgot this repository's Trigram opt-out")
 	}
 	if a.codeSearchIndexDirectory() != "" {
-		t.Fatal("disabled repository still exposes a Zoekt search backend")
+		t.Fatal("disabled repository still exposes a Trigram search backend")
 	}
 
-	// Turning Zoekt back on needs no confirmation and must not rebuild eagerly
+	// Turning Trigram back on needs no confirmation and must not rebuild eagerly
 	// in this fixture (no file list is loaded yet).
-	if err := tt.Click("Use Zoekt code search"); err != nil {
+	if err := tt.Click("Use Trigram code search"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

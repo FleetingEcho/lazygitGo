@@ -221,7 +221,7 @@ func init() {
 		"Create remote branch":                                                                         "원격 브랜치 만들기",
 		"Nothing to push":                                                                              "푸시할 내용 없음",
 		"All clean. %s already has every commit of %s.":                                                "모두 최신입니다. %s에는 이미 %s의 모든 커밋이 있습니다.",
-		"This folder has too many files to index, so search uses ripgrep.":                             "이 폴더는 파일이 너무 많아 인덱스를 만들 수 없으므로 검색에 ripgrep을 사용합니다.",
+		"This folder has too many files to index, so search is unavailable.":                           "이 폴더는 파일이 너무 많아 인덱싱할 수 없어 검색을 사용할 수 없습니다.",
 		"All %d previous terminals were killed. A new one has been opened.":                            "이전 터미널 %d개를 모두 종료하고 새 터미널을 열었습니다.",
 		"The previous terminal was killed. A new one has been opened.":                                 "이전 터미널을 종료하고 새 터미널을 열었습니다.",
 		"Terminals killed":                                                                             "터미널 종료됨",

@@ -253,6 +253,10 @@ func menuTestApp(t *testing.T) *harness {
 func menuTestAppWithCalls(t *testing.T) (*harness, *callRecorder) {
 	t.Helper()
 	calls := &callRecorder{}
+	// Most tests exercise the interface, not the index: let them read files.
+	originalRequires := codeSearchRequiresIndex
+	codeSearchRequiresIndex = false
+	t.Cleanup(func() { codeSearchRequiresIndex = originalRequires })
 	a := newApp(fakeOpener{calls: calls, result: openResult{snapshot: repository.Snapshot{
 		Root:     "/work/project",
 		Branch:   "main",

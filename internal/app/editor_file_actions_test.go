@@ -52,10 +52,12 @@ func useRealCodeWorkspace(t *testing.T, h *harness, files map[string]string) str
 	for name, content := range files {
 		writeCodeTestFile(t, root, name, content)
 	}
-	originalList, originalRead, originalWrite := listCodeFiles, readWorkingFile, writeWorkingFile
+	originalList, originalRead, originalWrite, originalRequires := listCodeFiles, readWorkingFile, writeWorkingFile, codeSearchRequiresIndex
 	t.Cleanup(func() {
-		listCodeFiles, readWorkingFile, writeWorkingFile = originalList, originalRead, originalWrite
+		listCodeFiles, readWorkingFile, writeWorkingFile, codeSearchRequiresIndex = originalList, originalRead, originalWrite, originalRequires
 	})
+	// These tests exercise the editor, not the index: read the files directly.
+	codeSearchRequiresIndex = false
 	listCodeFiles = func(root string) ([]string, error) {
 		var paths []string
 		err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {

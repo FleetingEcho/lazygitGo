@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,16 +45,9 @@ func TestWorkspaceSearchCountsEveryMatchOnALine(t *testing.T) {
 
 	native, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, []string{"source.txt"}, options, 20)
 	assertMatches("native", native, err)
-	if _, lookErr := exec.LookPath("rg"); lookErr == nil {
-		matches, backend, searchErr := searchWorkspaceFilesWithOptions(context.Background(), root, []string{"source.txt"}, options, 20)
-		if backend != workspaceSearchBackendRipgrep {
-			t.Fatalf("search backend = %v, want actual ripgrep", backend)
-		}
-		assertMatches("ripgrep", matches, searchErr)
-	}
 }
 
-func TestWorkspaceSearchExcludesConfiguredDirectoriesBeforeBothBackends(t *testing.T) {
+func TestWorkspaceSearchExcludesConfiguredDirectories(t *testing.T) {
 	root := t.TempDir()
 	paths := []string{
 		"source/main.go",
@@ -91,13 +83,6 @@ func TestWorkspaceSearchExcludesConfiguredDirectoriesBeforeBothBackends(t *testi
 	}
 	native, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, paths, options, 20)
 	assertMatches("native", native, err)
-	if _, lookErr := exec.LookPath("rg"); lookErr == nil {
-		matches, backend, searchErr := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 20)
-		if backend != workspaceSearchBackendRipgrep {
-			t.Fatalf("search backend = %v, want actual ripgrep", backend)
-		}
-		assertMatches("ripgrep", matches, searchErr)
-	}
 
 	// Clearing the setting is meaningful: no hidden defaults are put back.
 	options.ExcludedDirectories = []string{}
@@ -105,19 +90,9 @@ func TestWorkspaceSearchExcludesConfiguredDirectoriesBeforeBothBackends(t *testi
 	if err != nil || len(native) != len(paths) {
 		t.Fatalf("empty exclusions native matches = %+v, err %v; want every file", native, err)
 	}
-	if _, lookErr := exec.LookPath("rg"); lookErr == nil {
-		matches, _, searchErr := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 20)
-		if searchErr != nil || len(matches) != len(paths) {
-			t.Fatalf("empty exclusions ripgrep matches = %+v, err %v; want every file", matches, searchErr)
-		}
-	}
 }
 
-func TestWorkspaceSearchFallsBackWhenRipgrepIsUnavailable(t *testing.T) {
-	originalLookPath := workspaceSearchLookPath
-	t.Cleanup(func() { workspaceSearchLookPath = originalLookPath })
-	workspaceSearchLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
-
+func TestWorkspaceSearchUsesTheBuiltInScannerWithoutAnIndex(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "source.txt", "before Needle after\n")
 	want := []workspaceSearchMatch{{Path: "source.txt", Line: 1, Column: 8, Text: "before Needle after"}}
@@ -133,90 +108,7 @@ func TestWorkspaceSearchFallsBackWhenRipgrepIsUnavailable(t *testing.T) {
 	}
 }
 
-func TestWorkspaceSearchNativePreferenceDoesNotLookForRipgrep(t *testing.T) {
-	originalLookPath := workspaceSearchLookPath
-	t.Cleanup(func() { workspaceSearchLookPath = originalLookPath })
-	lookedUp := false
-	workspaceSearchLookPath = func(string) (string, error) {
-		lookedUp = true
-		return "rg", nil
-	}
-	root := t.TempDir()
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "needle\n")
-	matches, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, []string{"source.txt"}, workspaceSearchOptions{
-		Query: "needle", PreferNative: true,
-	}, 20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lookedUp || backend != workspaceSearchBackendGo || len(matches) != 1 {
-		t.Fatalf("native-only search looked up rg = %v, backend = %v, matches = %v", lookedUp, backend, matches)
-	}
-}
-
-func TestWorkspaceSearchRipgrepMatchesTheNativeScanner(t *testing.T) {
-	executable, err := exec.LookPath("rg")
-	if err != nil {
-		t.Skip("ripgrep is not installed")
-	}
-	root := t.TempDir()
-	writeWorkspaceSearchTestFile(t, root, "first.txt", "Alpha needle needle\né Kelvin\nfinal ς\n")
-	writeWorkspaceSearchTestFile(t, root, "second.txt", "short NEEDLE\r\nlast needle\n")
-	writeWorkspaceSearchTestFile(t, root, "binary.dat", "needle before\n\x00needle after")
-	paths := []string{"second.txt", "first.txt", "binary.dat", "missing.txt"}
-
-	for _, test := range []struct {
-		query         string
-		caseSensitive bool
-		limit         int
-	}{
-		{query: "needle", caseSensitive: true, limit: 20},
-		{query: "NEEDLE", caseSensitive: false, limit: 20},
-		{query: "k", caseSensitive: false, limit: 20},
-		{query: "Σ", caseSensitive: false, limit: 20},
-		{query: "needle", caseSensitive: false, limit: 2},
-	} {
-		ctx := context.Background()
-		want := searchWorkspaceFilesGo(ctx, root, paths, test.query, test.caseSensitive, test.limit)
-		got, ok := searchWorkspaceFilesRipgrep(ctx, executable, root, paths, test.query, test.caseSensitive, test.limit)
-		if !ok || !slices.Equal(got, want) {
-			t.Errorf("ripgrep query %q (case sensitive %v, limit %d) = %+v, ok %v; native = %+v", test.query, test.caseSensitive, test.limit, got, ok, want)
-		}
-	}
-}
-
-func TestWorkspaceSearchRipgrepAcceptsLargePathLists(t *testing.T) {
-	executable, err := exec.LookPath("rg")
-	if err != nil {
-		t.Skip("ripgrep is not installed")
-	}
-	paths := make([]string, 40_000)
-	for index := range paths {
-		paths[index] = fmt.Sprintf("a/long/repository/path/with/many/components/file-%05d.go", index)
-	}
-	root := t.TempDir()
-	want := make([]workspaceSearchMatch, 0, 3)
-	for _, index := range []int{0, len(paths) / 2, len(paths) - 1} {
-		writeWorkspaceSearchTestFile(t, root, paths[index], "needle\n")
-		want = append(want, workspaceSearchMatch{Path: paths[index], Line: 1, Column: 1, Text: "needle"})
-	}
-	matches, ok := searchWorkspaceFilesRipgrep(context.Background(), executable, root, paths, "needle", true, 500)
-	if !ok {
-		t.Fatal("ripgrep could not accept the large repository file list")
-	}
-	if !slices.Equal(matches, want) {
-		t.Fatalf("matches across path batches = %+v, want %+v", matches, want)
-	}
-	limited, ok := searchWorkspaceFilesRipgrep(context.Background(), executable, root, paths, "needle", true, 2)
-	if !ok || !slices.Equal(limited, want[:2]) {
-		t.Fatalf("two-match limit across path batches = %+v, ok %v; want %+v", limited, ok, want[:2])
-	}
-}
-
-func TestWorkspaceSearchOptionsMatchAcrossRipgrepAndNative(t *testing.T) {
-	if _, err := exec.LookPath("rg"); err != nil {
-		t.Skip("ripgrep is not installed")
-	}
+func TestWorkspaceSearchOptionsOnTheBuiltInScanner(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "profiles/web/first.go", "needle Needle needlefish\nprefixNeedle suffix\nra_playbook(\"one\") RA_PLAYBOOK\n")
 	writeWorkspaceSearchTestFile(t, root, "profiles/web/second.txt", "needle\nra_other\n")
@@ -239,8 +131,8 @@ func TestWorkspaceSearchOptionsMatchAcrossRipgrepAndNative(t *testing.T) {
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("options %+v = %+v, err %v; native = %+v", options, got, err, want)
 		}
-		if backend != workspaceSearchBackendRipgrep {
-			t.Errorf("options %+v backend = %v, want ripgrep", options, backend)
+		if backend != workspaceSearchBackendGo {
+			t.Errorf("options %+v backend = %v, want the built-in scanner", options, backend)
 		}
 		if len(got) == 0 {
 			t.Errorf("options %+v fixture returned no matches", options)
@@ -286,7 +178,7 @@ func TestWorkspaceSearchUnicodeRegexAndWholeWordParity(t *testing.T) {
 	}
 }
 
-func TestWorkspaceSearchZeroWidthAnchorsMatchNativeAndRipgrep(t *testing.T) {
+func TestWorkspaceSearchZeroWidthAnchors(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "anchors.txt", "alpha\r\n\r\nbeta\n")
 	writeWorkspaceSearchTestFile(t, root, "empty.txt", "")
@@ -468,5 +360,79 @@ func TestWorkspaceSearchCRLFAndLongLineSnippet(t *testing.T) {
 	wantSecond := workspaceSearchMatch{Path: "windows.txt", Line: 2, Column: 7, Text: "short needle"}
 	if matches[1] != wantSecond {
 		t.Errorf("CRLF match = %+v, want no carriage return %+v", matches[1], wantSecond)
+	}
+}
+
+// scanWithoutPrefilter is the reference: every file is split into lines.
+func scanWithoutPrefilter(t *testing.T, root string, paths []string, options workspaceSearchOptions, limit int) []workspaceSearchMatch {
+	t.Helper()
+	expression, err := options.regularExpression()
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanner := newWorkspaceFileScanner(root, options, expression)
+	scanner.needle = nil
+	var matches []workspaceSearchMatch
+	for _, name := range paths {
+		matches = append(matches, scanner.scan(context.Background(), name, limit-len(matches))...)
+		if len(matches) >= limit {
+			break
+		}
+	}
+	return matches
+}
+
+func TestWorkspaceSearchWholeFilePrefilterNeverChangesResults(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"ascii.txt":   "Alpha needle\nNEEDLE again\nplain\n",
+		"kelvin.txt":  "temperature \u212a here\nk lower\n",
+		"unicode.txt": "κόσμε needle Σ\nfinal ς\n",
+		"none.txt":    "nothing to see\n",
+		"empty.txt":   "",
+	}
+	var paths []string
+	for name, content := range files {
+		writeWorkspaceSearchTestFile(t, root, name, content)
+		paths = append(paths, name)
+	}
+	slices.Sort(paths)
+	for _, options := range []workspaceSearchOptions{
+		{Query: "needle"}, {Query: "NEEDLE"}, {Query: "needle", CaseSensitive: true}, {Query: "Needle", CaseSensitive: true},
+		{Query: "k"}, {Query: "K", CaseSensitive: true}, {Query: "Σ"}, {Query: "σ"}, {Query: "ς", CaseSensitive: true},
+		{Query: "absent"}, {Query: "needle", WholeWord: true}, {Query: "e.d", RegularExpr: true},
+	} {
+		want := scanWithoutPrefilter(t, root, paths, options, 100)
+		got, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, paths, options, 100)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("options %+v = %+v, err %v; reference %+v", options, got, err, want)
+		}
+	}
+}
+
+func TestWorkspaceSearchParallelScanKeepsPathOrderAndLimit(t *testing.T) {
+	root := t.TempDir()
+	var paths []string
+	for i := range 300 {
+		name := fmt.Sprintf("dir%d/file%03d.txt", i%9, i)
+		body := "nothing here\n"
+		if i%7 == 0 {
+			body = fmt.Sprintf("needle one %d\nmore needle needle\n", i)
+		}
+		writeWorkspaceSearchTestFile(t, root, name, body)
+		paths = append(paths, name)
+	}
+	options := workspaceSearchOptions{Query: "needle", CaseSensitive: true}
+	for _, limit := range []int{1, 2, 3, 50, 131, 10_000} {
+		want := scanWithoutPrefilter(t, root, paths, options, limit)
+		got, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, paths, options, limit)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("limit %d: %d matches, want %d; err %v", limit, len(got), len(want), err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got, _ := searchWorkspaceFilesGoWithOptions(ctx, root, paths, options, 50); len(got) != 0 {
+		t.Fatalf("canceled search returned %d matches", len(got))
 	}
 }

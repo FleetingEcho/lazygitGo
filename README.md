@@ -111,7 +111,7 @@ Install [Git](https://git-scm.com/), then download the package for your system f
 
 **macOS first launch.** The app is not yet notarized, so macOS may say it cannot be verified or is damaged. It is not damaged. Drag it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/lazygitGo.app` once. A build you make yourself shows no prompt: see [Build from source](#build-from-source).
 
-Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)). [ripgrep](https://github.com/BurntSushi/ripgrep) is optional and speeds up content search.
+Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
 ## Built for AI-assisted work
 
@@ -163,7 +163,7 @@ When an AI writes part of your code, the Git client is where you check it, resha
 
 ### Code without leaving the app
 
-- An editor with language servers, formatting and Markdown preview; content search through a Zoekt index, ripgrep or a built-in scanner.
+- An editor with language servers, formatting and Markdown preview; content search through a Trigram index.
 - A terminal docked on any side, and SSH workspaces where Git, files, search and terminals run on the remote Linux host.
 
 ### See the state at a glance

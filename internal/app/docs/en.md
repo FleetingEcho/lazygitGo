@@ -347,7 +347,7 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 ### Search the workspace
 
-`Cmd/Ctrl+Shift+F` in the editor, with case, whole word, regular expression and folder filters. Local repositories are indexed with Zoekt by default; turn it off or exclude folders in **Settings → Editor**.
+`Cmd/Ctrl+Shift+F` in the editor, with case, whole word, regular expression and folder filters. Local repositories are indexed with Trigram by default; turn it off or exclude folders in **Settings → Editor**.
 
 ## Terminal and SSH
 
