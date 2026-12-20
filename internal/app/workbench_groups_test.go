@@ -178,3 +178,27 @@ func TestWorkbenchHeaderStaysPutAcrossViews(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkbenchViewSwitchGrowsToFitItsWordsWhenTheWindowIsWide(t *testing.T) {
+	s, tt, _ := newShellTester(t, repository.Snapshot{})
+	s.showWorkbench()
+	t.Cleanup(s.activeApp().stopWorkbench)
+	width := func(label string, window float32) float32 {
+		t.Helper()
+		tt.Resize(window, 800)
+		tt.Frame()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return r.W
+	}
+	for _, label := range []string{"Repositories", "Timeline"} {
+		wide, narrow := width(label, 1280), width(label, 800)
+		// A button held to a square has no room for its word, so it cannot be
+		// wider in a wide window than in a narrow one.
+		if wide < narrow+30 {
+			t.Errorf("%s is %v wide with room and %v without: its word is not shown", label, wide, narrow)
+		}
+	}
+}

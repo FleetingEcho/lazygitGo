@@ -205,16 +205,39 @@ func (a *app) workbenchNavigation(w *workbenchState) {
 		ui.Icon(chevronDownIcon).Style(s.FontSize(13))
 	})
 	toolbarSeparator()
+	// The two views are one switch, framed as a group like the layout switch in
+	// the repository header: the shown one is filled, the other is flat.
 	tab := func(label string, icon *ui.SVG, timeline bool, run func()) {
-		b := compactTextButton(navButton("")).Label(tr(label)).Tooltip(tr(label)).OnClick(handler(run))
-		b.Style(s.Gap(5), s.When(liveBool(func() bool { return (a.overview != nil) == timeline }), s.Background(s.Palette.Accent.Alpha(.16)), s.BorderColor(s.Palette.Accent)))
+		on := liveBool(func() bool { return (a.overview != nil) == timeline })
+		// Not quietButton: that one is a fixed square, which cuts the label off.
+		b := navButtonBase()
+		b.Label(tr(label)).Tooltip(tr(label)).Checked(on).OnClick(handler(run))
+		b.Style(s.Height(iconButtonHeight), s.MinWidth(iconButtonWidth), s.NoShrink(true), s.Padding(0, 7), s.Gap(5),
+			s.Align(s.Center), s.Justify(s.Center),
+			themed(func(t *ui.Theme) s.Attr {
+				if currentChrome().square {
+					return s.Radius(0)
+				}
+				return s.Radius(t.Radius)
+			}),
+			classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover)), selectedButtonLook(on))
 		b.Children(func() {
-			ui.Icon(icon).Style(s.FontSize(14))
-			ui.Show(func() bool { return size.Get().Width >= 900 }, func() { ui.Text(tr(label)).Style(s.SingleLine(true)) })
+			ink := s.Dynamic(func() s.Attr {
+				if on() {
+					return s.TextColor(s.Palette.AccentText)
+				}
+				return s.TextColor(s.Palette.Text)
+			})
+			ui.Icon(icon).Style(s.FontSize(14), ink)
+			ui.Show(func() bool { return size.Get().Width >= 900 }, func() {
+				ui.Text(tr(label)).Style(s.SingleLine(true), smallText(1), ink)
+			})
 		})
 	}
-	tab("Repositories", workbenchIcon, false, func() { a.showRepositories("") })
-	tab("Timeline", overviewIcon, true, func() { a.showTimeline(nil) })
+	cockpitToggleGroup(func() {
+		tab("Repositories", workbenchIcon, false, func() { a.showRepositories("") })
+		tab("Timeline", overviewIcon, true, func() { a.showTimeline(nil) })
+	})
 }
 
 func (a *app) showTimeline(paths []string) {
