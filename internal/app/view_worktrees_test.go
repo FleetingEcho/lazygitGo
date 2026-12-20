@@ -312,3 +312,30 @@ func TestNewWorktreeFromHereStartsAtTheRow(t *testing.T) {
 		t.Fatalf("detached row: base=%q branch=%q detach=%v", a.worktreeBase, a.worktreeBranch, a.worktreeDetach)
 	}
 }
+
+// Tag rows keep one height whatever their messages say: a long message is cut
+// short on its row, not wrapped onto more lines.
+func TestTagRowsKeepOneHeightForLongMessages(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.workspaceTab = sectionTags
+	h.app.filePaneWidth = 300
+	h.app.snapshot.Tags = []repository.Tag{
+		{Name: "v1.0"},
+		{Name: "v1.1", Message: "short"},
+		{Name: "v1.2", Message: strings.Repeat("a long release message that would wrap onto several lines ", 4)},
+	}
+	h.app.selectedTagRow, h.app.selectedTag = 0, 0
+	h.tester.Resize(900, 600)
+	h.refresh()
+	var heights []float32
+	for _, tag := range h.app.snapshot.Tags {
+		row, ok := h.tester.AccessByRole(ui.RoleListItem, tag.Name)
+		if !ok {
+			t.Fatalf("missing tag row %q", tag.Name)
+		}
+		heights = append(heights, row.Bounds.H)
+	}
+	if heights[1] != heights[2] {
+		t.Fatalf("a long message changed the row height: %v", heights)
+	}
+}

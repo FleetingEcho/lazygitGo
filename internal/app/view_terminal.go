@@ -1046,9 +1046,9 @@ func (a *app) terminalTabView(group uint64) {
 			})
 		})
 		renameLabel := fmt.Sprintf("%s %d", tr("Rename tab"), group)
-		rename := flatIconButton(renameLabel, renameLabel, editIcon, 12, 2, nil, func() { a.openTerminalGroupRename(group) })
+		rename := tabIconButton(renameLabel, renameLabel, editIcon, 12, nil, func() { a.openTerminalGroupRename(group) })
 		closeLabel := fmt.Sprintf("%s %d", tr("Close terminal tab"), group)
-		closer := flatIconButton(closeLabel, closeLabel, closeIcon, 12, 2, nil, closeGroup)
+		closer := tabIconButton(closeLabel, closeLabel, closeIcon, 12, nil, closeGroup)
 		onMiddleClick(nil, closeGroup, tab, button, rename, closer)
 	})
 }
@@ -1171,14 +1171,14 @@ func (a *app) terminalSessionHeader(id uint64) {
 				ui.Text(text(terminalSessionDetail)).Style(s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
 			})
 			searchLabel := fmt.Sprintf("%s %d", tr("Search terminal"), number)
-			search := flatIconButton(searchLabel, "Search terminal scrollback", searchIcon, 13, 4, func() bool {
+			search := tabIconButton(searchLabel, "Search terminal scrollback", searchIcon, 13, func() bool {
 				_, session := a.terminalSessionByID(id)
 				return session == nil || session.pane == nil
 			}, func() { a.openTerminalSearchByID(id) })
 			renameLabel := fmt.Sprintf("%s %d", tr("Rename terminal"), number)
-			rename := flatIconButton(renameLabel, renameLabel, editIcon, 13, 4, nil, func() { a.openTerminalRename(id) })
+			rename := tabIconButton(renameLabel, renameLabel, editIcon, 13, nil, func() { a.openTerminalRename(id) })
 			closeLabel := fmt.Sprintf("%s %d", tr("Close terminal"), number)
-			closer := flatIconButton(closeLabel, closeLabel, closeIcon, 13, 4, nil, closeSession)
+			closer := tabIconButton(closeLabel, closeLabel, closeIcon, 13, nil, closeSession)
 			onMiddleClick(nil, closeSession, tab, button, search, rename, closer)
 		})
 	})
