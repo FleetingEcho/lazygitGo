@@ -935,9 +935,7 @@ func (a *app) recentRowIdentity(repo recentRepository) {
 				}
 				a.branchBadge(identity, repo.Worktree)
 				if ownerPath := strings.TrimSpace(repo.RepositoryPath); repo.Worktree && ownerPath != "" {
-					ui.Text(tr("Main worktree")+" · "+repoName(ownerPath)).
-						Style(s.MinWidth(0), s.SingleLine(true), smallText(1), s.TextColor(s.Palette.TextMuted)).
-						Tooltip(tr("Main worktree") + ": " + ownerPath)
+					badgePill(homeIcon, tr("Main worktree")+" · "+repoName(ownerPath), tr("Main worktree")+": "+ownerPath, s.Palette.TextMuted)
 				}
 			})
 		default:

@@ -364,7 +364,7 @@ func utf8DecodeRuneInString(value string) (rune, int) {
 }
 
 // commandQueryMode splits a leading palette mode character from the query:
-// '>' commands only, '%' pull/merge requests, '@' branches, '#' commits, '/' files and '!' a shell
+// '>' commands only, ',' settings, '%' pull/merge requests, '@' branches, '#' commits, '/' files and '!' a shell
 // command line. Everything else is the default mode.
 func commandQueryMode(query string) (byte, string) {
 	query = strings.TrimLeftFunc(query, unicode.IsSpace)
@@ -372,7 +372,7 @@ func commandQueryMode(query string) (byte, string) {
 		return 0, ""
 	}
 	switch query[0] {
-	case '>', '@', '#', '/', '!', '~', '^', '%':
+	case '>', '@', '#', '/', '!', '~', '^', '%', ',':
 		rest := query[1:]
 		if query[0] != '!' {
 			rest = strings.TrimSpace(rest)
