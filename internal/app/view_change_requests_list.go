@@ -506,13 +506,15 @@ func (a *app) changeRequestListBody(state requestListState) {
 		})
 		return
 	case requestListEmpty:
-		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+			// A green tick says the host answered, in place of the word "Connected".
+			ui.Icon(checkCircleIcon).Style(s.FontSize(26), s.TextColor(s.Palette.Success)).Label(tr("Connected")).Tooltip(tr("Connected"))
 			ui.Text(live(func() string {
 				if changeRequestFilters[cr.filter].filter == forge.FilterOpen &&
 					cr.searchApplied == "" && cr.filters.active() == 0 {
-					return tr("Connected · No open pull requests")
+					return tr("No open pull requests")
 				}
-				return tr("Connected · No matching pull requests")
+				return tr("No matching pull requests")
 			})).Style(muted, s.TextAlign(s.Center))
 		})
 		return

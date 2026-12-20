@@ -819,6 +819,16 @@ func TestLinkedWorktreeTabAndHeaderShowTheirIdentity(t *testing.T) {
 		!tester.HasText("Main worktree · project") {
 		t.Fatalf("linked-worktree owner is not visible: tooltip=%q texts=%v", repositoryTab.tooltip(), tester.Texts())
 	}
+	// The Main worktree badge opens that worktree in a tab of its own.
+	var openedMain string
+	h.app.openTab = func(path string, _ openPolicy) { openedMain = path }
+	if err := tester.Click("Main worktree: " + nativePath("/work/project")); err != nil {
+		t.Fatal(err)
+	}
+	if openedMain != nativePath("/work/project") {
+		t.Fatalf("clicking the main worktree badge opened %q", openedMain)
+	}
+	h.app.openTab = nil
 	repositoryTab.pinned = true
 	if tooltip := repositoryTab.tooltip(); !strings.Contains(tooltip, "Linked worktree") || !strings.Contains(tooltip, "Pinned") {
 		t.Fatalf("pinned linked-worktree tooltip = %q", tooltip)

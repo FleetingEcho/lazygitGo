@@ -682,9 +682,12 @@ func (a *app) headerSummary() {
 				pillBadge(tr("Linked worktree")).Tooltip(h.root)
 				if h.owner != "" {
 					owner := tr("Main worktree") + " · " + repoName(h.owner)
-					badge := pillBadge(owner).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0)).
+					// Clicking it opens the main worktree in a tab of its own.
+					badge := pillBadge(owner).Style(s.SingleLine(true), s.MaxWidth(240), s.MinWidth(0),
+						s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.Accent.Alpha(0.28)))).
 						Label(tr("Main worktree") + ": " + h.owner)
-					richTooltip(badge, richTip{Title: owner, Mono: []string{h.owner}, Font: a.settings.BufferFont})
+					badge.OnClick(handler(func() { a.openMainWorktree(h.owner) }))
+					richTooltip(badge, richTip{Title: owner, Mono: []string{h.owner, tr("Click to open it in a new tab")}, Font: a.settings.BufferFont})
 				}
 			}
 			if h.jj {

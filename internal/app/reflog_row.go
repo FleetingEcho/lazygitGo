@@ -14,9 +14,16 @@ var reflogFullHash = regexp.MustCompile(`\b[0-9a-f]{40}\b`)
 // full hashes cut to eight characters and a "from A to B" move shown as
 // "A → B". A message with no operation in front gives an empty operation.
 func reflogParts(subject string) (operation, detail string) {
+	if strings.TrimSpace(subject) == "" {
+		// Git writes an entry with no message when it makes the reference: the
+		// first of a new worktree's log, for one. It still says what it is.
+		return "created", tr("Reference created")
+	}
 	head, rest, ok := strings.Cut(subject, ": ")
 	if !ok || strings.TrimSpace(head) == "" || len(head) > 60 {
-		return "", shortenReflogHashes(subject)
+		// No operation named before a colon (Git's own "initial pull"): the
+		// whole line is the detail, under a badge like every other row has.
+		return "other", shortenReflogHashes(subject)
 	}
 	// "pull --no-edit origin refs/heads/master", "rebase (finish)", "commit (amend)".
 	words := strings.Fields(head)

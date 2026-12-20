@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -66,8 +67,11 @@ func TestEmptyGitHubPullRequestListKeepsToolbarLinks(t *testing.T) {
 	h.app.setWorkspaceTab(sectionPullRequests)
 	h.waitFor(t, "the empty pull request list", func() bool { return h.app.changeRequests.loaded })
 	h.refresh()
-	if !h.tester.HasText("Connected · No open pull requests") || !h.tester.HasText("github.com/octo/project") {
+	if !h.tester.HasText("No open pull requests") || !h.tester.HasText("github.com/octo/project") {
 		t.Fatalf("expected the empty state, got %q", h.texts())
+	}
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "pr-empty", h.tester)
 	}
 	for _, button := range []struct{ label, address string }{
 		{"New pull request", "https://github.com/octo/project/compare"},
@@ -83,7 +87,7 @@ func TestEmptyGitHubPullRequestListKeepsToolbarLinks(t *testing.T) {
 	h.app.changeRequests.search = "no matches"
 	h.app.chooseChangeRequestFilter()
 	h.waitFor(t, "the filtered result", func() bool { return !h.app.changeRequests.loading })
-	if !h.tester.HasText("Connected · No matching pull requests") {
+	if !h.tester.HasText("No matching pull requests") {
 		t.Fatalf("expected the filtered empty state, got %q", h.texts())
 	}
 }

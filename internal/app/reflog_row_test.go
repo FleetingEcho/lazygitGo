@@ -12,7 +12,9 @@ func TestReflogPartsSplitOperationFromWhatItSays(t *testing.T) {
 		{"branch: Reset to origin/master", "branch", "Reset to origin/master"},
 		{"rebase (finish): refs/heads/x onto " + a, "rebase", "refs/heads/x onto 01501348"},
 		{"commit (amend): fix: the thing", "commit", "fix: the thing"},
-		{"an operation with no prefix", "", "an operation with no prefix"},
+		{"an operation with no prefix", "other", "an operation with no prefix"},
+		// Git writes no message for the first entry of a new worktree's log.
+		{"", "created", "Reference created"},
 	} {
 		if op, detail := reflogParts(c.in); op != c.op || detail != c.detail {
 			t.Errorf("%q: got (%q, %q), want (%q, %q)", c.in, op, detail, c.op, c.detail)
