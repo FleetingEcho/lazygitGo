@@ -1300,12 +1300,18 @@ func (a *app) repositoryPathView() {
 	})
 }
 
+// pathChipButton is the face of a path that copies itself when clicked: a
+// bordered pill, a folder at its start and the copy mark at its end. The status
+// bar's repository path and a worktree's path both wear it.
+func pathChipButton() ui.Element {
+	return navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), cornerRadius(999),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)))
+}
+
 // repositoryPathBadge is the badge itself. Only a shortened path has a tooltip:
 // one shown in full would only be said twice.
 func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath func()) {
-	button := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.Padding(2, 9), cornerRadius(999),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover))).
-		Label(tr("Copy repository path")).OnClick(safeEvent0(copyPath))
+	button := pathChipButton().Label(tr("Copy repository path")).OnClick(safeEvent0(copyPath))
 	if shortened {
 		// Only the path: with no title, the icon gives the tip its colour alone.
 		richTooltipFunc(button, tr("Repo path"), func() richTip {

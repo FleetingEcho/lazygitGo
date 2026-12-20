@@ -306,9 +306,12 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 		a.tagSelectionCheckbox(tag.Name)
 		ui.Icon(tagsIcon).Style(s.FontSize(14), themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(tag.Name)
+			// One line each, like every other list's rows: a long message cut
+			// short (its whole text on hover) keeps the rows one height.
+			ui.Text(tag.Name).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).Tooltip(tag.Name)
 			if tag.Message != "" {
-				ui.Text(tag.Message).Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }))
+				ui.Text(tag.Message).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0),
+					themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })).Tooltip(tag.Message)
 			}
 		})
 	})

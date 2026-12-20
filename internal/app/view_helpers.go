@@ -1775,6 +1775,26 @@ func bareIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element 
 	return button
 }
 
+// tabIconButton is flatIconButton without the frame and face the classic
+// themes give a quiet button: only the glyph, with a tint under the pointer. A
+// tab's own rename, search and close buttons wear it, so a row of tabs does not
+// read as a row of boxed buttons.
+func tabIconButton(label, tooltip string, icon *ui.SVG, size float32, disabled func() bool, run func()) ui.Element {
+	button := navButtonBase().Style(iconButtonSize(),
+		themed(func(t *ui.Theme) s.Attr {
+			if currentChrome().square {
+				return s.Radius(0)
+			}
+			return s.Radius(t.Radius)
+		}),
+		s.Hover(s.Background(s.Palette.SurfaceHover)))
+	button.Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(disabled)).OnClick(handler(run))
+	button.Children(func() {
+		ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.Text))
+	})
+	return button
+}
+
 // quietButton is a borderless button that takes a face only under the pointer.
 func quietButton(pad float32) ui.Element {
 	button := navButtonBase()

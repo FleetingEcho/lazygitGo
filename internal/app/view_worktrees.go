@@ -1286,14 +1286,17 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 				Tooltip(worktree.Name)
 			// The title is text worth taking: a double click copies it.
 			title.OnPointer(safeEvent(onDoubleClick(func() { a.notifyCopied(services, "title", worktree.Name) })))
-			// The copy button sits right after the path it copies.
-			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.MinWidth(0)).Children(func() {
-				ui.Text(worktree.Path).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0)).
-					Tooltip(worktree.Path)
-				control := compactIconButton(navButton("")).Label(tr("Copy worktree path")).
+			// The path is one chip that copies itself, as the status bar's is. A row
+			// around it keeps it as wide as its path, at the start of the line.
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start)).Children(func() {
+				chip := pathChipButton().Style(s.Shrink(1), s.Justify(s.Start)).Label(tr("Copy worktree path")).
 					Tooltip(worktree.Path + "\n" + tr("Copy worktree path"))
-				control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text)) })
-				control.OnClick(handler(func() { a.notifyCopied(services, "worktree path", worktree.Path) }))
+				chip.OnClick(handler(func() { a.notifyCopied(services, "worktree path", worktree.Path) }))
+				chip.Children(func() {
+					ui.Icon(folderIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+					ui.Text(worktree.Path).Style(s.TextColor(s.Palette.Text), smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+					ui.Icon(copyIcon).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(s.Palette.Text))
+				})
 			})
 		})
 		// The state sits at the right of the title, not on a row of its own.
