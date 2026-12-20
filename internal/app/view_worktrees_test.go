@@ -290,3 +290,25 @@ func TestWorktreeListKeepsTheMainWorktreeFirst(t *testing.T) {
 		t.Fatalf("order = %v, want the main worktree first and the rest as they were", got)
 	}
 }
+
+// "New worktree from here" opens the create form at what the row has out: a new
+// branch off its branch, named so that no local branch has the name, or the
+// commit of a detached one.
+func TestNewWorktreeFromHereStartsAtTheRow(t *testing.T) {
+	h, _ := menuTestAppWithCalls(t)
+	h.app.snapshot.Root = "/work/project"
+	h.app.snapshot.Branches = []repository.Branch{{Name: "feature"}, {Name: "feature-2"}}
+	h.app.beginWorktreeFrom(repository.Worktree{Name: "feature", Path: "/work/feature", Branch: "feature", Head: "abc1234"})
+	a := h.app
+	if !a.showWorktreeForm || a.worktreeBase != "refs/heads/feature" || a.worktreeBranch != "feature-3" || a.worktreeDetach {
+		t.Fatalf("branch row: form=%v base=%q branch=%q detach=%v", a.showWorktreeForm, a.worktreeBase, a.worktreeBranch, a.worktreeDetach)
+	}
+	if !strings.Contains(a.worktreePath, "feature-3") {
+		t.Fatalf("path %q does not follow the new branch", a.worktreePath)
+	}
+	a.showWorktreeForm = false
+	a.beginWorktreeFrom(repository.Worktree{Name: "det", Path: "/work/det", Head: "abc1234"})
+	if a.worktreeBase != "abc1234" || a.worktreeBranch != "" || !a.worktreeDetach {
+		t.Fatalf("detached row: base=%q branch=%q detach=%v", a.worktreeBase, a.worktreeBranch, a.worktreeDetach)
+	}
+}

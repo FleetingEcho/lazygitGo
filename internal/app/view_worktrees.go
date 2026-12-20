@@ -123,6 +123,44 @@ func (a *app) suggestedWorktreePath() string {
 	return filepath.Join(filepath.Dir(root), filepath.Base(root)+"-"+name)
 }
 
+// beginWorktreeFrom opens the create form starting at what a worktree has out.
+// A branch is already checked out there and Git allows it in one place, so the
+// form offers a new branch off it, named after it; a detached worktree gives
+// its commit, for another detached one.
+func (a *app) beginWorktreeFrom(from repository.Worktree) {
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	a.worktreeDetach, a.worktreeForce, a.worktreeTrack, a.worktreeGuessRemote = false, false, false, false
+	a.worktreeLock, a.worktreeOrphan, a.worktreeNoCheckout, a.worktreeTemporary = false, false, false, false
+	a.worktreeLockReason, a.worktreeSparsePaths = "", ""
+	a.worktreeOpenAfter = false
+	if from.Branch == "" {
+		a.worktreeBase, a.worktreeBranch, a.worktreeDetach = from.Head, "", true
+	} else {
+		a.worktreeBase, a.worktreeBranch = "refs/heads/"+from.Branch, a.freeBranchName(from.Branch)
+	}
+	a.worktreePath = a.suggestedWorktreePath()
+	a.showWorktreeForm = true
+}
+
+// freeBranchName is name with a number after it that no local branch has.
+func (a *app) freeBranchName(name string) string {
+	taken := func(candidate string) bool {
+		for _, branch := range a.snapshot.Branches {
+			if branch.Name == candidate {
+				return true
+			}
+		}
+		return false
+	}
+	for n := 2; ; n++ {
+		if candidate := fmt.Sprintf("%s-%d", name, n); !taken(candidate) {
+			return candidate
+		}
+	}
+}
+
 func (a *app) beginTemporaryWorktree() {
 	a.worktreeOpenAfter = false
 	a.worktreeBase = "HEAD"
@@ -329,17 +367,18 @@ func (a *app) openSelectedWorktreeTerminal() {
 		a.openTerminal()
 		return
 	}
+	// A local worktree's shell opens in this page's own dock, started in the
+	// worktree's folder: no tab is opened for it.
+	if !a.location.IsRemote() {
+		a.openTerminalIn(worktree.Path)
+		return
+	}
+	// A shell on another remote folder needs that folder's own tab.
 	if a.openTerminalTab != nil {
 		a.openTerminalTab(a.worktreeOpenPath(worktree.Path))
 		return
 	}
-	// Standalone local apps retain the system-terminal fallback due to no
-	// owning tab. Remote opens keep their previous in-app behavior.
-	if a.location.IsRemote() {
-		a.openWorktree(worktree)
-		return
-	}
-	a.openWorktreeSystemTerminal(worktree)
+	a.openWorktree(worktree)
 }
 
 func (a *app) openSelectedWorktreeSystemTerminal() {
@@ -789,8 +828,14 @@ func (a *app) worktreeRowMenu(m *ui.Menu, at int, services uiServices) {
 			a.confirmRemoveWorktree(worktree, true)
 		}))
 	}
-	// The upkeep of every worktree at once.
+	// A new worktree starting where this one is. Any worktree can make one:
+	// they all share the repository.
 	m.Separator()
+	m.Item(tr("New worktree from here")).Disabled(a.actionBusy || worktree.Missing || (worktree.Branch == "" && worktree.Head == "")).
+		OnClick(handler(func() {
+			a.selectWorktreeRow(at)
+			a.beginWorktreeFrom(worktree)
+		}))
 	m.Item(tr("New temporary worktree")).Disabled(a.actionBusy).OnClick(handler(func() {
 		a.beginTemporaryWorktree()
 	}))
@@ -1282,6 +1327,9 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 			iconButton("Compare worktree", "Compare the current worktree with this worktree, including its uncommitted changes", compareIcon,
 				func() bool { return a.actionBusy || worktree.StatusDeferred || worktree.Head == "" }, a.compareSelectedWorktree)
 		}
+		iconButton("New worktree from here", "Make a new worktree starting at what this one has out", plusIcon,
+			func() bool { return a.actionBusy || worktree.Missing || (worktree.Branch == "" && worktree.Head == "") },
+			func() { a.beginWorktreeFrom(worktree) })
 		if !worktree.Current && !worktree.Main && !worktree.Missing {
 			iconButton("Move worktree", "Move this worktree to another path", moveWorktreeIcon, busy, a.openSelectedWorktreeMoveForm)
 		}
