@@ -190,8 +190,8 @@ func TestWorkbenchFindsATicketAndOpensItsWorktree(t *testing.T) {
 	a.activateWorkbenchRow(w, withTree)
 	redraw()
 	tt.Frame()
-	if len(s.tabs) != before+1 || s.activeTab().app.path != linked {
-		t.Fatalf("the worktree did not open: tabs %d, path %q", len(s.tabs), s.activeTab().app.path)
+	if len(s.tabs) != before+1 || filepath.Clean(s.activeTab().app.path) != filepath.Clean(linked) {
+		t.Fatalf("the worktree did not open as %q: tabs %d, path %q", linked, len(s.tabs), s.activeTab().app.path)
 	}
 }
 

@@ -97,7 +97,9 @@ func (s *gitSession) moveUntrackedAside(ctx context.Context, paths []string) (st
 			return backup, err
 		}
 		clean := filepath.Clean(filepath.FromSlash(path))
-		if clean == "." || filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		if clean == "." || filepath.IsAbs(clean) || filepath.VolumeName(clean) != "" ||
+			strings.HasPrefix(clean, string(filepath.Separator)) ||
+			clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 			return backup, fmt.Errorf("refusing to move %q: not inside the repository", path)
 		}
 		// Tracked files are the user's committed work; never move those.

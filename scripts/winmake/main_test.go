@@ -74,7 +74,7 @@ func TestMakeTargets(t *testing.T) {
 	}
 	run([]string{"dev", "build", "GO=custom"}, "[] custom [tool mygo dev]", "[] custom [tool mygo build]")
 	run([]string{"fmt", "vet"}, "[] gofmt [-w cmd internal]", "[] go [tool mygo vet .]")
-	run([]string{"check", "full-test"}, "[] gofmt [-l cmd internal]", "[] go [tool mygo vet .]", "[CGO_ENABLED=0 GOWORK=off] go [test -count=1 -timeout=20m ./...]")
+	run([]string{"check", "full-test"}, "[] gofmt [-l cmd internal]", "[] go [tool mygo vet .]", "[CGO_ENABLED=0 GOWORK=off] go [test -count=1 -timeout=60m ./...]")
 	run([]string{"test", "PKG=./internal/app", "RUN=Theme|Flit"}, "[CGO_ENABLED=0] go [test -count=1 -timeout=10m -run Theme|Flit ./internal/app]")
 	git := []string{"[] git [diff --name-only -z HEAD --]", "[] git [ls-files --others --exclude-standard -z]"}
 	run([]string{"test"}, git...)

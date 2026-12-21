@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestGitHooksCarryTheIdsOfTheHooksTheyRun(t *testing.T) {
 			t.Fatalf("pre-push lacks %q:\n%s", want, text)
 		}
 	}
-	if info, _ := os.Stat(filepath.Join(root, ".git", "hooks", "pre-push")); info.Mode()&0o111 == 0 {
+	if info, _ := os.Stat(filepath.Join(root, ".git", "hooks", "pre-push")); runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
 		t.Fatal("pre-push is not runnable")
 	}
 	st, _ = s.GitHooksStatus(ctx, bin)
