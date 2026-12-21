@@ -117,7 +117,9 @@ func (s *gitSession) removeStashedFiles(files []File) error {
 			return err
 		}
 	}
-	root := s.git.RepoPaths.WorktreePath()
+	// Git reports Windows paths with forward slashes; clean to native form so
+	// the folder walk below compares like with like.
+	root := filepath.Clean(s.git.RepoPaths.WorktreePath())
 	for _, path := range untracked {
 		full := filepath.Join(root, filepath.FromSlash(path))
 		if err := os.Remove(full); err != nil && !os.IsNotExist(err) {
