@@ -17,6 +17,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -988,14 +989,11 @@ func TestCodeSearchClearCancelsNativeFileScan(t *testing.T) {
 	originalRead := workspaceSearchReadFile
 	t.Cleanup(func() { workspaceSearchReadFile = originalRead })
 	started := make(chan struct{})
+	var firstRead sync.Once
 	readPaths := make(chan string, 64)
 	workspaceSearchReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
 		readPaths <- filename
-		select {
-		case <-started:
-		default:
-			close(started)
-		}
+		firstRead.Do(func() { close(started) })
 		<-ctx.Done()
 		return nil, false
 	}
