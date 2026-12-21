@@ -18,15 +18,15 @@ func TestWorkbenchLayout(t *testing.T) {
 		"/home/dev/work/Acme/Group/Night/gadget",
 		"/home/dev/work/Tools/lazygitGo",
 		"/home/dev/work/Acme/Group/Alpha/gadget",
-		"/home/dev/work/Acme/FAZ/gadget",
-		"/home/dev/work/Suite/case-engine-v2",
+		"/home/dev/work/Acme/Sample/gadget",
+		"/home/dev/work/Suite/demo-app",
 		"/home/dev/work/Tools/mygo",
-		"/home/dev/work/Tools/sendlog",
+		"/home/dev/work/Tools/notes",
 		"/tmp/conflict-demo",
 	} {
 		branch := "main"
 		if i == 0 {
-			branch = "eco_8-0_alpha-watch-research_new"
+			branch = "feature_alpha_research"
 		}
 		r := workbench.Repo{
 			ID: path, Path: path,
@@ -145,7 +145,7 @@ func TestWorkbenchLayout(t *testing.T) {
 	var opened string
 	a.openTab = func(path string, _ openPolicy) { opened = path }
 	click("Search Workbench")
-	tt.Type("watch-research")
+	tt.Type("alpha_research")
 	tt.Frame()
 	if len(w.results.Repos) != 1 || len(w.results.Worktrees) != 1 {
 		t.Fatal("missing search results")
