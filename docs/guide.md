@@ -944,9 +944,29 @@ cd lazygitGo
 go tool mygo dev
 ```
 
-To build Windows installers and updates, run
-`bash scripts/build-windows.sh windows/amd64,windows/arm64`. The wrapper
-includes the launcher used by older installations during an in-place update.
+### Development shortcuts
+
+On Windows, double-click [make.cmd](../make.cmd) for live reload or run `.\make.cmd` in PowerShell or Command Prompt. The script switches to the repository root and runs the [Go command helper](../scripts/winmake/main.go). It requires Go and Git. On macOS and Linux use `make`. Both accept multiple targets and stop at the first failure.
+
+| Windows | macOS / Linux | Action |
+| --- | --- | --- |
+| `.\make.cmd dev` | `make dev` | Start live reload. This is the default when no target is given. |
+| `.\make.cmd build` | `make build` | Build into `build/`. |
+| `.\make.cmd test` | `make test` | Test packages with staged, unstaged or untracked Go changes. |
+| `.\make.cmd full-test` | `make full-test` | Run the full Go test suite. |
+| `.\make.cmd fmt` | `make fmt` | Format Go sources in `cmd` and `internal`. |
+| `.\make.cmd vet` | `make vet` | Run MyGo vet. |
+| `.\make.cmd check` | `make check` | Check formatting, then run vet. |
+| `.\make.cmd clean` | `make clean` | Remove build output, `.mygo` and generated Windows resources, then clear Go test results. |
+| `.\make.cmd clean-cache` | `make clean-cache` | Run clean and clear the **Go build cache shared by all projects**. |
+| `.\make.cmd size` | `make size` | Show sizes for `build/`, `.mygo/` and the Go build cache. Windows sums file lengths in MiB. |
+| `.\make.cmd help` | `make help` | List the shortcuts. |
+
+Use `.\make.cmd test PKG=./internal/app RUN=Theme` to test specific names in one package. Quote a filter containing shell characters, for example `.\make.cmd test PKG=./internal/app "RUN=Theme|Flit"`. Before a pull request, run `.\make.cmd check full-test` or `make check full-test`.
+
+### Building packages
+
+Use `go tool mygo build -platform windows/amd64` for a Windows AMD64 installer or `windows/arm64` for ARM64.
 For locally built Debian packages, run
 `bash scripts/prepare-debian-upgrade.sh build build/linux-*/lazygitgo_*.deb`
 to add the package replacement metadata. Release CI applies it before publication.
