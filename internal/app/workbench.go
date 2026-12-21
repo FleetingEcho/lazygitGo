@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -249,7 +250,9 @@ type workbenchState struct {
 	loaded           time.Time
 	// saveTimer waits for reads to settle before the cache is written.
 	saveTimer *time.Timer
-	adding    bool
+	// saveWG joins detached cache writes when the page closes for good.
+	saveWG sync.WaitGroup
+	adding bool
 }
 
 func newWorkbenchState(mem workbenchMemory) *workbenchState {
@@ -1017,10 +1020,13 @@ func (a *app) saveWorkbench(wait bool) {
 	cache := workbench.Cache{SavedAt: time.Now().Unix(), Repos: workbench.CloneRepos(w.repos)}
 	store := w.store
 	if wait {
+		w.saveWG.Wait()
 		_ = store.SaveCache(cache)
 		return
 	}
+	w.saveWG.Add(1)
 	go func() {
+		defer w.saveWG.Done()
 		defer a.recoverBackground()
 		_ = store.SaveCache(cache)
 	}()

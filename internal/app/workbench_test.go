@@ -485,6 +485,8 @@ func TestWorkbenchChangedFilesAppearOnTheFirstEntryAndAfterLeaving(t *testing.T)
 	s, tt, updated := newShellTester(t, repository.Snapshot{})
 	w := showTestWorkbench(t, s, tt, updated, repo)
 	a := s.activeApp()
+	// Join the final reads and cache write before the test removes its TempDir.
+	t.Cleanup(a.stopWorkbench)
 	// Nothing is clicked: the first row is shown selected as the page opens.
 	a.wantBranchData()
 	for round := 0; round < 2; round++ {
