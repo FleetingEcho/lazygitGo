@@ -85,3 +85,11 @@ func TestWorkspaceSearchReplacementRejectsInvalidRegexBeforeEditing(t *testing.T
 		t.Fatal("invalid regular expression produced a replacement plan")
 	}
 }
+
+func TestWorkspaceSearchWholeWordAlternatives(t *testing.T) {
+	o := workspaceSearchOptions{Query: "(foo|foobar)", RegularExpr: true, WholeWord: true}
+	plan, err := planWorkspaceSearchReplacement("foobar foo foobarx", o, "[$1]", false)
+	if err != nil || plan.text != "[foobar] [foo] foobarx" {
+		t.Fatalf("%q %v", plan.text, err)
+	}
+}

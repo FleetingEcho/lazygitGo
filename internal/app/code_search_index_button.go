@@ -22,11 +22,12 @@ func (a *app) codeSearchIndexButton() {
 		status, documents                                         int
 		bytes                                                     int64
 		built                                                     time.Duration
-		skips                                                     string
+		skips, large, omitted                                     string
 	}
 	ui.DynamicOn(live(func() state {
 		index := a.code.searchIndex
 		out := state{
+			large: index.largeFiles, omitted: index.oversized,
 			hidden:      a.currentFlitRepositoryRoot() == "",
 			unsupported: !codeSearchIndexingSupported(),
 			truncated:   a.code.filesTruncated,
@@ -112,6 +113,9 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		if len(folders) > shown {
 			tip.Mono = append(tip.Mono, trf("+%d more", len(folders)-shown))
 		}
+	}
+	if index.largeFiles != "" {
+		tip.Body += "\n" + trf("Large files (read-only): %d", strings.Count(index.largeFiles, "\n")+1)
 	}
 	if oversized := a.code.searchIndex.oversized; oversized != "" {
 		tip.Body += "\n\n" + trf("%d files are too large to search. Click to see them.", strings.Count(oversized, "\n")+1)
@@ -277,7 +281,11 @@ func (a *app) codeSearchIndexSkippedLists() {
 	if oversized := a.code.searchIndex.oversized; oversized != "" {
 		files = strings.Split(oversized, "\n")
 	}
-	if len(folders) == 0 && len(files) == 0 {
+	var large []string
+	if names := a.code.searchIndex.largeFiles; names != "" {
+		large = strings.Split(names, "\n")
+	}
+	if len(folders) == 0 && len(files) == 0 && len(large) == 0 {
 		return
 	}
 	const shown = 500
@@ -300,8 +308,8 @@ func (a *app) codeSearchIndexSkippedLists() {
 	ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(260), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Gap(4), s.Width(s.Fill)).Children(func() {
 			section(trf("Skipping %d folders:", len(folders)), folders)
-			section(trf("Not searched, too large (over %d MiB, or %d MiB for data files such as JSON):",
-				workspaceSearchMaxFileSize>>20, workspaceSearchMaxDataFileSize>>20), files)
+			section(trf("Large files (read-only): %d", len(large)), large)
+			section(tr("Not searched (file limit or repository budget)"), files)
 		})
 	})
 }

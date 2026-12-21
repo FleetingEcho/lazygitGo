@@ -46,6 +46,12 @@ type liveFlit struct {
 	pending        map[string]uint64
 	revision       uint64
 	delta          map[string]flitChange
+	oversized      map[string]codeSearchIndexFile
+	large          map[string]*largeSearchFile
+	largeSlot      chan struct{}
+	largeChanged   chan struct{}
+	largeWorkers   sync.WaitGroup
+	largeLimit     int64
 	memory, source int64
 	saturated      bool
 	documents      int
@@ -111,6 +117,12 @@ func (l *liveFlit) search(ctx context.Context, paths []string, o workspaceSearch
 	pending := maps.Clone(l.pending)
 	l.queue.Unlock()
 	var ordered []string
+	var jobs []*largeSearchFile
+	var scoped []string
+	remaining := l.limit - l.source
+	for _, job := range l.large {
+		remaining -= job.stamp.Size
+	}
 	for _, path := range paths {
 		name, ok := cleanWorkspaceSearchPath(path)
 		if !ok {
@@ -119,6 +131,19 @@ func (l *liveFlit) search(ctx context.Context, paths []string, o workspaceSearch
 		e, known := l.base.Files[name]
 		if d, ok := l.delta[name]; ok {
 			e, known = d.Entry, true
+		}
+		if !known && l.largeLimit > 0 && (o.Include != "" || o.File != "" || o.Folder != "") && o.pathIncluded(name) && !workspaceSearchBinaryExtension(name) {
+			scoped = append(scoped, name)
+		}
+		if known && e.Present && e.Size > workspaceSearchMaxFileSize {
+			if o.pathIncluded(name) {
+				if job := l.large[name]; job != nil {
+					jobs = append(jobs, job)
+				} else if o.rank != nil && !workspaceSearchBinaryExtension(name) {
+					o.rank.largeExcluded = true
+				}
+			}
+			continue
 		}
 		if all || candidates[name] || pending[name] != 0 || !known || (e.Present && !e.Indexed) {
 			ordered = append(ordered, path)
@@ -130,10 +155,52 @@ func (l *liveFlit) search(ctx context.Context, paths []string, o workspaceSearch
 		o.rank.prioritize(ordered, o)
 		limit = codeSearchAllResults
 	}
-	return searchWorkspaceFilesGoWithOptions(ctx, l.base.Root, ordered, o, limit)
+	matches, err := searchWorkspaceFilesGoWithOptions(ctx, l.base.Root, ordered, o, limit)
+	// Explicit scopes may add Git-ignored logs. Never persist these private
+	// files in the repository cache or add them to a later unscoped search.
+	for _, name := range scoped {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		f, openErr := openLargeSource(l.base.Root, name)
+		if openErr != nil {
+			continue
+		}
+		st, statErr := f.Stat()
+		f.Close()
+		if statErr != nil || st.Size() <= workspaceSearchMaxFileSize {
+			continue
+		}
+		if st.Size() > l.largeLimit || st.Size() > remaining {
+			if o.rank != nil {
+				o.rank.largeExcluded = true
+			}
+			continue
+		}
+		remaining -= st.Size()
+		jobs = append(jobs, &largeSearchFile{name: name, stamp: largeStamp(st)})
+	}
+	if err != nil || len(jobs) == 0 || len(matches) >= limit {
+		return matches, err
+	}
+	if o.rank != nil && o.rank.streaming && o.rank.preview != nil && len(matches) > 0 && len(matches) <= codeSearchPageSize {
+		o.rank.preview(slices.Clone(matches))
+	}
+	extra, err := l.searchLarge(ctx, jobs, o, min(limit-len(matches), largeResultLimit+1))
+	if len(extra) > largeResultLimit {
+		extra = extra[:largeResultLimit]
+		if o.rank != nil {
+			o.rank.largeTruncated = true
+		}
+	}
+	return append(matches, extra...), err
 }
 
 func openLiveFlit(parent, ctx context.Context, dir, root string, paths, excluded []string) (*liveFlit, error) {
+	return openLiveFlitWithLimit(parent, ctx, dir, root, paths, excluded, largeLimitBytes(0))
+}
+
+func openLiveFlitWithLimit(parent, ctx context.Context, dir, root string, paths, excluded []string, largeLimit int64) (*liveFlit, error) {
 	m, err := loadCodeSearchIndexManifest(dir)
 	if err != nil {
 		return nil, err
@@ -153,14 +220,15 @@ func openLiveFlit(parent, ctx context.Context, dir, root string, paths, excluded
 	}
 	life, cancel := context.WithCancel(parent)
 	l := &liveFlit{
-		ctx: life, cancel: cancel, dir: dir, identity: identity, base: m, index: index, limit: codeSearchIndexLimitFor(resolved),
+		ctx: life, cancel: cancel, dir: dir, largeLimit: largeLimit, identity: identity, base: m, index: index, limit: codeSearchIndexLimitFor(resolved),
 		documents: m.Documents, updated: m.Updated,
 		pending: make(map[string]uint64), delta: make(map[string]flitChange),
-		wake: make(chan struct{}, 1), watchPaths: make(chan []string, 1),
+		largeChanged: make(chan struct{}, 1), wake: make(chan struct{}, 1), watchPaths: make(chan []string, 1),
 	}
 	l.files = l.members(paths)
-	// Include skipped binary files in the source budget just like the build preflight.
+	l.oversized = make(map[string]codeSearchIndexFile)
 	for name, entry := range m.Files {
+		l.trackOversized(name, entry)
 		if entry.Present && !codeSearchIndexSkipsFile(name, entry.Size) {
 			l.source += entry.Size
 		}
@@ -192,14 +260,16 @@ func openLiveFlit(parent, ctx context.Context, dir, root string, paths, excluded
 		l.close()
 		return nil, errCodeSearchIndexSourceBudget
 	}
+	l.scheduleLarge()
 	return l, nil
 }
 
 func (l *liveFlit) close() {
 	l.cancel()
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	_ = l.index.Close()
+	l.mu.Unlock()
+	l.largeWorkers.Wait()
 }
 
 func (l *liveFlit) entry(name string) codeSearchIndexFile {
@@ -214,18 +284,18 @@ func (l *liveFlit) refresh(name string, force bool) {
 	var entry codeSearchIndexFile
 	if ok {
 		if info, err := os.Stat(filename); err == nil && info.Mode().IsRegular() {
-			entry = codeSearchIndexFile{Present: true, Size: info.Size(), ModTime: info.ModTime().UnixNano()}
+			entry = codeSearchIndexFile{Present: true, Size: info.Size(), ModTime: info.ModTime().UnixNano(), ChangeTime: searchChangeTime(info)}
 		}
 	}
 	old := l.entry(name)
-	if !force && entry.Present == old.Present && entry.Size == old.Size && entry.ModTime == old.ModTime {
+	if !force && entry.Present == old.Present && entry.Size == old.Size && entry.ModTime == old.ModTime && entry.ChangeTime == old.ChangeTime {
 		return
 	}
 	change := flitChange{Entry: entry}
 	if !l.saturated && entry.Present && !codeSearchIndexSkipsFile(name, entry.Size) {
 		if data, ok := readWorkspaceSearchFile(l.ctx, filename); ok && len(data) >= 3 {
 			after, err := os.Stat(filename)
-			if err == nil && after.Size() == entry.Size && after.ModTime().UnixNano() == entry.ModTime {
+			if err == nil && after.Size() == entry.Size && after.ModTime().UnixNano() == entry.ModTime && searchChangeTime(after) == entry.ChangeTime {
 				change.Entry.Indexed = true
 				change.Keys = flitindex.Prepare(data)
 			}
@@ -237,9 +307,19 @@ func (l *liveFlit) refresh(name string, force bool) {
 	l.mu.Unlock()
 }
 
+// Keep only oversized files here so a save never rescans the full manifest.
+func (l *liveFlit) trackOversized(name string, entry codeSearchIndexFile) {
+	if entry.Present && entry.Size > workspaceSearchMaxFileSize && !workspaceSearchBinaryExtension(name) {
+		l.oversized[name] = entry
+	} else {
+		delete(l.oversized, name)
+	}
+}
+
 // apply is called by the single writer, under mu once the index is published.
 func (l *liveFlit) apply(name string, d flitChange) {
 	old := l.entry(name)
+	l.trackOversized(name, d.Entry)
 	if old.Indexed {
 		l.documents--
 	}
@@ -270,8 +350,34 @@ func (l *liveFlit) apply(name string, d flitChange) {
 func (l *liveFlit) info() codeSearchIndexInfo {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	return codeSearchIndexInfo{status: codeSearchIndexReady, documents: l.documents, bytes: l.base.IndexBytes, updated: l.updated,
-		built: time.Duration(l.base.BuildMillis) * time.Millisecond, oversized: strings.Join(codeSearchOversizedFiles(l.base), "\n")}
+	skipped := make(map[string]codeSearchIndexFile)
+	var large []string
+	docs, size := l.documents, l.base.IndexBytes
+	for name, entry := range l.oversized {
+		suffix := ""
+		if job := l.large[name]; job != nil {
+			select {
+			case <-job.ready:
+				if errors.Is(job.err, flitindex.ErrBinary) {
+					continue
+				}
+				if job.err != nil {
+					skipped[name] = entry
+					continue
+				}
+				docs++
+				size += job.blocks.DiskBytes()
+			default:
+				suffix = " …"
+			}
+			large = append(large, name+" ("+formatRemoteTransferBytes(entry.Size)+")"+suffix)
+		} else {
+			skipped[name] = entry
+		}
+	}
+	slices.Sort(large)
+	return codeSearchIndexInfo{status: codeSearchIndexReady, documents: docs, largeFiles: strings.Join(large, "\n"), bytes: size, updated: l.updated,
+		built: time.Duration(l.base.BuildMillis) * time.Millisecond, oversized: strings.Join(codeSearchOversizedFiles(codeSearchIndexManifest{Files: skipped}), "\n")}
 }
 
 // A cache snapshot contains only file stamps and trigram sets. Its generation
@@ -347,6 +453,9 @@ func (a *app) runLiveFlit(l *liveFlit) {
 			}
 			state.updated = info.updated
 			state.documents = info.documents
+			state.bytes = info.bytes
+			state.oversized = info.oversized
+			state.largeFiles = info.largeFiles
 			if relist {
 				a.requestCodeFiles()
 			}

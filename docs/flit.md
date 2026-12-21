@@ -1,23 +1,25 @@
 # How Flit works
 
-Flit is lazygitGo's built-in code search engine. It is written in Go, runs on Windows, macOS and Linux, and has no dependency on another search tool. Search in the Editor (`Ctrl+Shift+F`) always goes through it. This page explains what it does, why the index is small, and what happens between typing a query and seeing a result.
+Flit is lazygitGo's built-in code search engine. It is written in Go, runs on Windows, macOS and Linux, and has no dependency on another search tool. Local workspace search (`Ctrl+Shift+F`) uses Flit. This page explains what it does, why the index is small, and what happens between typing a query and seeing a result.
 
 [中文版](flit-CN.md) · [Back to the README](../README.md#flit-code-search)
 
 ## The idea in one paragraph
 
-Flit does not search the repository. It keeps a small index that answers one question: **which files could contain this text?** The answer is always a superset of the true matches. lazygitGo then reads only those candidate files and runs an exact matcher over them, which finds every line and column. Because the index never stores positions, it stays a few percent of the size of the source it covers.
+Flit narrows the search before checking exact matches. Trigram lists rule out ordinary files. For text over 8 MiB, a separate index can rule out individual blocks. The matcher reads candidate content from disk and computes line numbers and byte columns. Unsaved tabs are searched in memory and shadow their on-disk files.
 
-```
- query ──► analyse ──► index lookup ──► candidate files ──► exact matcher ──► results
-            (literals)   (trigram lists)   (a superset)       (line, column)    (ranked)
+```text
+Ordinary text (≤ 8 MiB) → trigram index → candidate files  ┐
+Large file, literal     → block index   → candidate blocks ├→ verify → merge and rank
+Large file, regex       → stream complete lines ───────────┤
+Unsaved tab             → editor buffer ───────────────────┘
 ```
 
 ## 1. Trigrams
 
 A trigram is any three consecutive bytes. The text `spin_lock` contains `spi`, `pin`, `in_`, `n_l`, `_lo`, `loc` and `ock`. If a file contains `spin_lock`, it must contain all seven of those trigrams, so any file missing one of them can be ruled out without being read.
 
-All trigrams are stored case-folded (ASCII `A–Z` become `a–z`). One index therefore serves both case-sensitive and case-insensitive searches. The case-sensitive search checks the exact case later, in the matcher.
+All trigrams are stored case-folded (ASCII `A–Z` become `a–z`). For K and ſ, Flit also indexes a version with k and s. One index therefore serves both case-sensitive and case-insensitive searches. The case-sensitive search checks the exact case later, in the matcher.
 
 ## 2. Keeping the index small
 
@@ -29,7 +31,7 @@ A classic trigram index stores a list of files for every trigram in the reposito
 
 **Compact lists.** Each list of file numbers is stored in whichever of four forms is smallest: varint gaps, a bitmap, bit-packed blocks of 128 gaps, or a marker that says the trigram appears in nearly every file and so says nothing. The index file carries a checksum, and a query reads only the lists it needs.
 
-On a Linux kernel worktree (97,035 files) the index takes about 97.6 MB, including the file manifest, and builds in about 13 seconds. See the [README](../README.md#flit-code-search) for the measured query times.
+On the Linux kernel worktree, the main index covered 97,235 files and the block indexes covered 11 more. Median time until all indexes were ready was **13.64 s**. The entire cache directory took **103.5 MB**. See the [query results](../README.md#flit-code-search) and [measurement method](performance.md#flit-code-search).
 
 ## 3. Turning a query into a lookup
 
@@ -43,7 +45,7 @@ If a query cannot narrow anything down because it is shorter than three bytes, i
 
 The index only names candidates. For each one the matcher reads the file, applies your options (case, whole word, regular expression, include and exclude globs, folder scope) and finds every line and column. Files are read in parallel. A file past its size limit (see below), or containing a NUL byte, is skipped.
 
-Since the matcher reads the file at that moment, a result is never based on an old copy. A match that no longer exists on disk is dropped. Jumping to a result opens the file at the matched line and selects the text, with some code left above it so sticky scroll headers do not cover it.
+Clicking an ordinary result opens the file and selects the matched text. A large-file result opens a read-only preview of the surrounding text. If the file has changed since the search, the preview asks you to search again.
 
 ## 5. What is and is not indexed
 
@@ -52,23 +54,34 @@ Indexing is on by default for each local repository and starts in the background
 Not indexed and not searched:
 
 - **Binary files**, recognised by extension: images, audio and video, archives, executables and libraries, fonts, PDFs, office documents, databases, model weights and the like. They hold no text to find, and a file that turns out to contain NUL bytes is treated as binary too.
-- **Files that are too big.** A data file (`.json`, `.jsonl`, `.svg`, `.xml`, `.csv`, `.yaml`, `.sql`, `.log`, `.md`, `.html`, `.js`, `.lock` and similar) is searched up to **128 MiB**. Any other file is searched up to **8 MiB**. A file past its limit is skipped whatever it holds, and the index button's tooltip lists it as "Not searched". To look inside one, open it and search in the editor.
-- Folders that hold other people's code or generated output, found by well-known names (`third_party`, `Pods`, `generated`, caches and virtual environments) and by what they contain. The list appears in the index button's tooltip as "Skipping N folders".
-- Anything you list in your own search exclusions, and files Git ignores.
+- **Files over the per-file limit or remaining repository budget.** Click the index button to see skipped files and those searched in blocks.
+- Folders that hold other people's code or generated output, found by well-known names (`third_party`, `Pods`, `generated`, caches and virtual environments) and by what they contain. The list appears in the index button's dialog as "Skipping N folders".
+- Your own exclusions. Git-ignored files are skipped by default. Explicit file, folder or include filters can opt them into a search.
 
-Everything else is indexed, including minified files, lock files and very large JSON. Only a couple of files bigger than 8 MiB are read into memory at the same time.
+Minified scripts and lock files within this limit are also indexed.
 
-**Size limit.** A repository may put at most a set amount of source into its index (default 10 GiB, adjustable from 1 to 50 GiB in **Settings → Cache**). Over the limit, search is unavailable until you raise it, or you can click the index button and choose to index that repository anyway.
+**Size limit.** A repository may put at most a set amount of source into its index (default 10 GiB, adjustable from 1 to 50 GiB in **Settings → Cache**). If ordinary files alone exceed the limit, search is unavailable until you raise it, or you can click the index button and choose to index that repository anyway.
 
 SSH workspaces do not use Flit. Their searches run on the remote host.
+
+### Large logs and JSON
+
+Local workspace searches use the main index for text files up to **8 MiB**. Larger files get a separate index in path order within the remaining repository budget. The default per-file limit is **2 GiB**. In **Settings → Cache → Large file search** you can choose 1 GiB or turn it off. Normal results can appear first while a background worker indexes large files one at a time. An ellipsis in the index dialog means work is pending.
+
+For example, to search fourteen 150 MiB logs, set the include filter to `logs/**/*.log` and search for `ConnectionTimeoutException`. Explicitly included Git-ignored files get temporary indexes for that query only.
+
+- **Literal search.** Each 1 MiB block records its starting line and byte column and a bit filter for four-byte sequences. The index includes 128 bytes of lookahead. The matcher reads enough extra bytes for the query and assigns each match to its starting block. This works even for single-line JSON. Literal queries in large files can be up to 16 KiB.
+- **Regex search.** Flit streams complete lines, skips lines over 1 MiB with a warning and continues with the rest. Use literal search for longer lines.
+- **Preview and replacement.** Up to 10,000 large-file matches are shown per search. Narrow the scope for more specific results. Clicking a result reads a small window around the hit and shows the original line and byte column. Replace All skips these read-only matches.
+- **Append and rotation.** The `flit-large.idx/` cache stores a separate index per file. When a file changes, Flit rereads it to verify block digests and rebuilds filters only for changed and new blocks. This detects edits in the middle of a growing log. A file that changes during a search may require another query.
 
 ## 6. Keeping it current
 
 The index does not need to be rebuilt every time a file changes.
 
-- **Live updates.** After the first build, Flit watches the working tree (FSEvents on macOS, file system notifications elsewhere). A changed file is re-read and its trigrams are held in a small in-memory overlay on top of the index file: new contents are added, deleted files are removed. Queries consult the base index and the overlay together, so a saved edit is searchable almost at once. The overlay is saved to disk so a restart does not lose it.
+- **Live updates.** After the first build, Flit watches the working tree (FSEvents on macOS, file system notifications elsewhere). A changed ordinary file is re-read and its trigrams are held in a small in-memory overlay on top of the index file: new contents are added, deleted files are removed. Queries consult the base index and the overlay together, so a saved edit is searchable almost at once. The overlay is saved to disk so a restart does not lose it.
 - **Compaction.** When the overlay grows past 64 MiB, Flit rebuilds the index in the background and replaces it atomically. Searches keep working on the old one meanwhile.
-- **Freshness checks.** Every ten minutes while you are in the Editor, and whenever you return to a repository, Flit compares each file's size and modification time with what it recorded. Anything that changed behind its back is picked up.
+- **Freshness checks.** Every ten minutes while you are in the Editor, and whenever you return to a repository, Flit compares each file's size and modification time with what it recorded. On macOS and Linux it also checks the status change time to detect same-size rewrites that restore the original modification time.
 - **Atomic builds.** A build happens in a staging folder and is renamed into place only when complete, under a per-repository lock. A crash, a cancelled build or a full disk never leaves a half-written index.
 
 Replacing text in many files (Replace All) re-reads only the files that matched, then lets the live update catch up.
@@ -83,13 +96,7 @@ Flit indexes what is on disk. Text you have typed but not saved lives in the Edi
 
 ## 8. Ordering results
 
-The first 500 matches appear while Flit is still searching. Files are ranked, not just listed by path:
-
-1. Files whose name contains the query and are not tests.
-2. Other source files.
-3. Documentation, tests, vendored and generated files.
-
-Within a tier, a fuzzy score on the path decides, then shallower paths, then alphabetical order. Unsaved buffers get a boost, because they are usually what you are working on.
+When ordinary files yield many hits, Flit shows the first 500 before finishing the search. It merges large-file and buffer matches and ranks the combined results. Relevance scoring uses declaration and call patterns, identifier boundaries, paths, editor context, file types and match density. Unsaved tabs get a boost. Scoring uses existing snippets and context without starting a language server for each query.
 
 ## 9. Files on disk
 
@@ -98,7 +105,8 @@ Each repository has its own folder under the application cache, named by a hash 
 | File | Contents |
 | --- | --- |
 | `flit.idx` | The index (format `FLT1`): the frequency table, the file names, the two tiers of lists, and a checksum. |
-| manifest | The repository path, exclusions, size and modification time of every indexed file, counts, and how long the build took. |
+| `flit-large.idx/` | One cache per large file with block locations, digests, bit filters and a checksum. |
+| `lazygitgo-index.json` | The repository path, exclusions, size and modification time of every indexed file, counts, and how long the build took. |
 | `delta.idx` | The saved live-update overlay. |
 
 **Settings → Cache** shows their size and can clear them. They are recreated when needed. The index button in the repository header shows the state (building, ready, stopped, too large), and the dialog behind it has **Reindex**, which deletes the index and builds a new one.
@@ -109,19 +117,19 @@ lazygitGo used [Zoekt](https://github.com/sourcegraph/zoekt) for search before F
 
 | | Zoekt | Flit |
 | --- | --- | --- |
-| What the index stores | Trigrams with the position of every occurrence, and a compressed copy of the file contents | Which files contain a trigram, and only the rarest trigram per seven-byte window. No positions and no copy of the contents |
-| Index size | Of the same order as the source, because it holds positions and contents | A few percent of the source (97.6 MB for the 97,035-file Linux kernel tree) |
-| Reading a result | From the index's copy of the file | From the file on disk at that moment, so it is never stale and the index holds no duplicate of your code |
+| What the index stores | Trigrams with the position of every occurrence, and a compressed copy of the file contents | Trigram lists for ordinary files, block locations and bit filters for large files. No per-match positions or copies of source content |
+| Index size | Of the same order as the source, because it holds positions and contents | 103.5 MB for 97,246 Linux kernel files, including the manifest and block indexes |
+| Reading a result | From the index's copy of the file | Candidate content from disk at query time, or editor buffers for unsaved tabs |
 | Process model | Separate indexing and web server programs | A package inside the app. No extra process, port or install |
-| Keeping current | Re-index a repository or shard when it changes | Watch the working tree and apply each saved file to an in-memory overlay, so an edit is searchable at once without a rebuild |
+| Keeping current | Re-index a repository or shard when it changes | Update ordinary files in an in-memory overlay and verify changed blocks in large files |
 | Unsaved text | Not part of the index | Unsaved tabs and `Untitled` tabs are searched from memory and shadow the disk copy |
 | Where it works | A tool you set up and run | Windows, macOS and Linux, on by default, with no setup |
 | Building the index | Built as indexing shards | One streaming pass that is atomic and cancellable, using a frequency sample of your own repository to choose trigrams |
 
 **Where Flit is more efficient:**
 
-- **Disk and memory.** Dropping positions and file contents is what makes the index small, so there is less to write on a build and less to map when searching. It is also why an index for a very large repository is practical to keep for every repository you open.
-- **Staying current.** A Zoekt-style flow re-indexes when a repository changes. Flit applies a single saved file in milliseconds and compacts later, so editing and searching do not fight each other.
+- **Disk and memory.** Omitting per-match positions and file contents is what makes the index small, so there is less to write on a build and less to map when searching. It is also why an index for a very large repository is practical to keep for every repository you open.
+- **Staying current.** A Zoekt-style flow re-indexes when a repository changes. Flit can update one saved file and compact the overlay later.
 - **What you are editing.** Searching reads your unsaved buffers, and Replace All can change them without saving, which a server index cannot offer.
 - **Nothing to run.** No daemon, port, configuration or separate update step.
 
@@ -129,7 +137,7 @@ lazygitGo used [Zoekt](https://github.com/sourcegraph/zoekt) for search before F
 
 - **Reading results without touching files.** Zoekt can build results from the index's own copy of the contents. Flit reads each candidate file from disk, so a query with a huge number of candidate files costs more I/O. Unselective queries (very short or very general ones) make Flit check every indexed file, which is slower than a positional index.
 - **Many repositories and branches.** Zoekt is made to serve thousands of repositories and indexes branches. Flit indexes the checked-out working tree of one repository at a time.
-- **Symbol-aware ranking.** Zoekt can rank using symbols from a code parser. Flit ranks by file name, path, and source versus tests, not by symbol definitions.
+- **Symbol-aware ranking.** Zoekt can rank using symbols from a code parser. Flit estimates declarations and calls using text patterns.
 
 The measured numbers for Flit are in the [README](../README.md#flit-code-search).
 

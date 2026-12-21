@@ -180,19 +180,25 @@ func (b *Builder) work() {
 	var keys, shorts []uint32
 	for j := range b.jobs {
 		keys, shorts = keys[:0], shorts[:0]
-		forEachSelected(j.data, &b.ranks, func(k uint32) {
-			if m := uint64(1) << (k & 63); seen[k>>6]&m == 0 {
-				seen[k>>6] |= m
-				keys = append(keys, k)
-			}
-		})
-		forEachTrigram(j.data, func(k uint32) {
-			m := uint64(1) << (k & 63)
-			if b.shortSet[k>>6]&m != 0 && seenShort[k>>6]&m == 0 {
-				seenShort[k>>6] |= m
-				shorts = append(shorts, k)
-			}
-		})
+		collect := func(data []byte) {
+			forEachSelected(data, &b.ranks, func(k uint32) {
+				if m := uint64(1) << (k & 63); seen[k>>6]&m == 0 {
+					seen[k>>6] |= m
+					keys = append(keys, k)
+				}
+			})
+			forEachTrigram(data, func(k uint32) {
+				m := uint64(1) << (k & 63)
+				if b.shortSet[k>>6]&m != 0 && seenShort[k>>6]&m == 0 {
+					seenShort[k>>6] |= m
+					shorts = append(shorts, k)
+				}
+			})
+		}
+		collect(j.data)
+		if alt := asciiVariant(j.data); alt != nil {
+			collect(alt)
+		}
 		for _, k := range keys {
 			seen[k>>6] = 0
 		}

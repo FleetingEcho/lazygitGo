@@ -266,6 +266,7 @@ func TestWorkspaceSearchOrderingMultipleLinesAndLimit(t *testing.T) {
 func TestWorkspaceSearchSkipsBinaryMissingNonregularAndOversizeFiles(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "binary.dat", "needle before\n\x00needle after")
+	writeWorkspaceSearchTestFile(t, root, "image.png", "needle")
 	writeWorkspaceSearchTestFile(t, root, "oversize.dat", "needle\n"+strings.Repeat("b", workspaceSearchMaxFileSize))
 	exactContent := "needle\n" + strings.Repeat("a", workspaceSearchMaxFileSize-len("needle\n"))
 	writeWorkspaceSearchTestFile(t, root, "exact.txt", exactContent)
@@ -273,7 +274,7 @@ func TestWorkspaceSearchSkipsBinaryMissingNonregularAndOversizeFiles(t *testing.
 		t.Fatal(err)
 	}
 
-	paths := []string{"missing.txt", "binary.dat", "oversize.dat", "directory", "exact.txt"}
+	paths := []string{"missing.txt", "binary.dat", "image.png", "oversize.dat", "directory", "exact.txt"}
 	matches := searchWorkspaceFiles(context.Background(), root, paths, "needle", true, 20)
 	want := []workspaceSearchMatch{{Path: "exact.txt", Line: 1, Column: 1, Text: "needle"}}
 	if !slices.Equal(matches, want) {
@@ -434,5 +435,34 @@ func TestWorkspaceSearchParallelScanKeepsPathOrderAndLimit(t *testing.T) {
 	cancel()
 	if got, _ := searchWorkspaceFilesGoWithOptions(ctx, root, paths, options, 50); len(got) != 0 {
 		t.Fatalf("canceled search returned %d matches", len(got))
+	}
+}
+
+func TestWorkspaceSearchDenseLinePage(t *testing.T) {
+	root := t.TempDir()
+	writeWorkspaceSearchTestFile(t, root, "dense.json", strings.Repeat("Id", workspaceSearchMaxFileSize/2))
+	for _, regex := range []bool{false, true} {
+		got, err := searchWorkspaceFilesGoWithOptions(t.Context(), root, []string{"dense.json"}, workspaceSearchOptions{Query: "id", RegularExpr: regex}, 500)
+		if err != nil || len(got) != 500 || got[499].Column != 999 || len(got[499].Text) > workspaceSearchMaxText+6 {
+			t.Fatalf("got %d matches, err=%v", len(got), err)
+		}
+	}
+}
+
+func BenchmarkWorkspaceSearchDenseLinePage(b *testing.B) {
+	line := strings.Repeat("Id", workspaceSearchMaxFileSize/2)
+	o := workspaceSearchOptions{Query: "id"}
+	ctx := b.Context()
+	b.ReportAllocs()
+	for b.Loop() {
+		count := 0
+		visitWorkspaceMatches(ctx, line, o, nil, 500, func(start, end int, _ []int) {
+			if workspaceSearchSnippet(line, start) != "" {
+				count++
+			}
+		})
+		if count != 500 {
+			b.Fatal(count)
+		}
 	}
 }

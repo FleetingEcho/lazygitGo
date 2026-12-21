@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	codeSearchIndexVersion                   = 3
+	codeSearchIndexVersion                   = 4
 	codeSearchIndexManifestFile              = "lazygitgo-index.json"
 	codeSearchIndexRefreshInterval           = 10 * time.Minute
 	codeSearchIndexBackgroundRefreshInterval = 5 * time.Minute
@@ -66,10 +66,9 @@ func setCodeSearchIndexLimitGiB(gib int) {
 }
 
 // codeSearchIndexSkipsFile says whether a file stays out of the Flit index: a
-// binary file, or one too big for a search to read. Everything else is
-// indexed, a large JSON or SVG file included.
+// binary file or one too big for a search to read.
 func codeSearchIndexSkipsFile(path string, size int64) bool {
-	return workspaceSearchBinaryExtension(path) || size > workspaceSearchSizeLimit(path)
+	return workspaceSearchBinaryExtension(path) || size > workspaceSearchMaxFileSize
 }
 
 var errCodeSearchIndexUnavailable = errors.New("indexed search is unavailable on this platform")
@@ -119,6 +118,7 @@ type codeSearchIndexState struct {
 	updated          time.Time
 	built            time.Duration
 	oversized        string
+	largeFiles       string
 	err              string
 	token            uint64
 	cancel           context.CancelFunc
@@ -135,14 +135,16 @@ type codeSearchIndexInfo struct {
 	// it was recorded.
 	built time.Duration
 	// oversized lists the files too big to search, with their sizes.
-	oversized string
+	oversized  string
+	largeFiles string
 }
 
 type codeSearchIndexFile struct {
-	Present bool  `json:"present"`
-	Size    int64 `json:"size"`
-	ModTime int64 `json:"modTime"`
-	Indexed bool  `json:"indexed"`
+	Present    bool  `json:"present"`
+	Size       int64 `json:"size"`
+	ModTime    int64 `json:"modTime"`
+	ChangeTime int64 `json:"ctime,omitempty"`
+	Indexed    bool  `json:"indexed"`
 }
 
 type codeSearchIndexManifest struct {
@@ -361,12 +363,13 @@ func (a *app) ensureCodeSearchIndex() {
 	progress := &codeSearchBuildProgress{}
 	state.progress = progress
 	ctx = withCodeSearchBuildProgress(ctx, progress)
+	largeLimit := largeLimitBytes(a.settings.FlitLargeFileGiB)
 	go func() {
 		defer a.recoverBackground()
 		open := func() (*liveFlit, error) {
 			unlock := lockCodeSearchIndex(directory)
 			defer unlock()
-			return openLiveFlit(parent, ctx, directory, root, paths, excluded)
+			return openLiveFlitWithLimit(parent, ctx, directory, root, paths, excluded, largeLimit)
 		}
 		var live *liveFlit
 		var err error
@@ -435,6 +438,7 @@ func (a *app) ensureCodeSearchIndex() {
 			current.updated = info.updated
 			current.built = info.built
 			current.oversized = info.oversized
+			current.largeFiles = info.largeFiles
 			current.err = safeError(err)
 			visibleChanged := previous != (codeSearchIndexInfo{
 				status: current.status, documents: current.documents,
@@ -446,7 +450,7 @@ func (a *app) ensureCodeSearchIndex() {
 				current.requested = false
 			}
 			a.ensureCodeSearchIndex()
-			if (rebuilt || (info.status == codeSearchIndexReady && a.code.searchNotice != "")) && a.code.searchSubmitted != "" && !a.code.searchReplaceRunning {
+			if (rebuilt || (info.status == codeSearchIndexReady && a.code.searchNotice != "" && a.code.searchBuffersOnly)) && a.code.searchSubmitted != "" && !a.code.searchReplaceRunning {
 				a.beginCodeSearch()
 			}
 			return visibleChanged && a.workspaceTab == sectionCode
@@ -592,7 +596,7 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 			manifest.Files[cleaned] = codeSearchIndexFile{}
 			continue
 		}
-		entry := codeSearchIndexFile{Present: true, Size: before.Size(), ModTime: before.ModTime().UnixNano()}
+		entry := codeSearchIndexFile{Present: true, Size: before.Size(), ModTime: before.ModTime().UnixNano(), ChangeTime: searchChangeTime(before)}
 		if codeSearchIndexSkipsFile(cleaned, before.Size()) {
 			// Left to the native complement: present, never read, not indexed.
 			manifest.Files[cleaned] = entry
@@ -600,7 +604,7 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 		}
 		data, readOK := workspaceSearchReadFile(ctx, filename)
 		after, afterErr := os.Stat(filename)
-		stable := afterErr == nil && after.Mode().IsRegular() && after.Size() == entry.Size && after.ModTime().UnixNano() == entry.ModTime
+		stable := afterErr == nil && after.Mode().IsRegular() && after.Size() == entry.Size && after.ModTime().UnixNano() == entry.ModTime && searchChangeTime(after) == entry.ChangeTime
 		if readOK && stable && ctx.Err() == nil {
 			// Flit's high-level Builder writes NOT-INDEXED for files shorter
 			// than three bytes. Keep those (and any rejected file) in the small
@@ -883,7 +887,7 @@ func codeSearchIndexFresh(ctx context.Context, resolvedRoot string, paths, exclu
 				return
 			}
 		}
-		if !file.entry.Present || file.entry.Size != info.Size() || file.entry.ModTime != info.ModTime().UnixNano() {
+		if !file.entry.Present || file.entry.Size != info.Size() || file.entry.ModTime != info.ModTime().UnixNano() || file.entry.ChangeTime != searchChangeTime(info) {
 			stale.Store(true)
 		}
 	}
@@ -958,6 +962,13 @@ func searchWorkspaceFilesIndexed(ctx context.Context, root string, paths []strin
 	if ctx.Err() != nil {
 		return nil, nil
 	}
+	if info.oversized != "" && len(matches) < limit {
+		extra, err := searchLargeSnapshot(ctx, manifest, paths, options, limit-len(matches))
+		matches = append(matches, extra...)
+		if err != nil {
+			return matches, err
+		}
+	}
 	// A source change during the query invalidates the candidate snapshot;
 	// refuse rather than miss a newly introduced match in an old file. The
 	// rebuild that follows reruns the search.
@@ -1025,7 +1036,7 @@ func codeSearchOversizedFiles(m codeSearchIndexManifest) []string {
 	}
 	var found []big
 	for name, entry := range m.Files {
-		if entry.Present && !workspaceSearchBinaryExtension(name) && entry.Size > workspaceSearchSizeLimit(name) {
+		if entry.Present && entry.Size > workspaceSearchMaxFileSize && !workspaceSearchBinaryExtension(name) {
 			found = append(found, big{name, entry.Size})
 		}
 	}

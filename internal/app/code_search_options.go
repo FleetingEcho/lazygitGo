@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"path"
 	"regexp"
 	"sort"
@@ -48,56 +49,9 @@ func (options workspaceSearchOptions) regularExpression() (*regexp.Regexp, error
 
 // workspaceSearchLineRange returns the first match on one line. Literal
 // matching keeps the repository search's Unicode-aware byte columns.
-func workspaceSearchLineRange(line string, options workspaceSearchOptions, expression *regexp.Regexp) (int, int, bool) {
-	if options.Query == "" {
-		return 0, 0, false
-	}
-	if options.RegularExpr {
-		if expression == nil {
-			return 0, 0, false
-		}
-		for _, match := range expression.FindAllStringSubmatchIndex(line, -1) {
-			if !workspaceSearchWordBoundary(line, match[0], match[1], options.WholeWord) {
-				continue
-			}
-			return match[0], match[1], true
-		}
-		return 0, 0, false
-	}
-
-	queryASCII := workspaceSearchASCII(options.Query)
-	foldedQuery := options.Query
-	if !options.CaseSensitive {
-		if queryASCII {
-			foldedQuery = strings.ToLower(options.Query)
-		} else {
-			foldedQuery = foldWorkspaceSearchText(options.Query).text
-		}
-	}
-	for base := 0; base <= len(line); {
-		column := workspaceSearchIndex(line[base:], options.Query, foldedQuery, queryASCII, options.CaseSensitive)
-		if column < 0 {
-			break
-		}
-		start := base + column
-		end := start
-		for range utf8.RuneCountInString(options.Query) {
-			if end >= len(line) {
-				break
-			}
-			_, size := utf8.DecodeRuneInString(line[end:])
-			end += size
-		}
-		if workspaceSearchWordBoundary(line, start, end, options.WholeWord) {
-			return start, end, true
-		}
-		if start >= len(line) {
-			break
-		}
-		_, size := utf8.DecodeRuneInString(line[start:])
-		base = start + size
-	}
-	return 0, 0, false
+func workspaceSearchLineRange(line string, options workspaceSearchOptions, expression *regexp.Regexp) (start, end int, found bool) {
+	visitWorkspaceMatches(context.Background(), line, options, expression, 1, func(i, j int, _ []int) { start, end, found = i, j, true })
+	return
 }
 
 func workspaceSearchWordBoundary(text string, start, end int, required bool) bool {

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,16 +24,14 @@ import (
 )
 
 const (
-	workspaceSearchMaxFileSize = 8 << 20
-	// Data files such as JSON and SVG are searched whatever their size, up to
-	// this, because what is in them is worth finding.
-	workspaceSearchMaxDataFileSize = 128 << 20
+	workspaceSearchMaxFileSize     = 8 << 20
 	workspaceSearchMaxText         = 240
 	workspaceSearchMaxArgumentSize = 16 << 10
 )
 
 type workspaceSearchMatch struct {
 	diff   *editorPatchMatch
+	large  *largeLocation
 	Path   string
 	Line   int
 	Column int
@@ -259,9 +258,14 @@ func (s *workspaceFileScanner) cannotMatch(data []byte) bool {
 	if buffer == nil {
 		buffer = new([]byte)
 	}
-	defer s.pool.Put(buffer)
-	folded := append((*buffer)[:0], data...)
-	*buffer = folded
+	if len(data) <= 256<<10 {
+		defer s.pool.Put(buffer)
+	}
+	if cap(*buffer) < len(data) {
+		*buffer = make([]byte, len(data))
+	}
+	folded := (*buffer)[:len(data)]
+	copy(folded, data)
 	var high byte
 	for i, c := range folded {
 		high |= c
@@ -274,7 +278,7 @@ func (s *workspaceFileScanner) cannotMatch(data []byte) bool {
 
 // scan returns at most limit matches of one file, or none if it cannot be read.
 func (s *workspaceFileScanner) scan(ctx context.Context, cleaned string, limit int) []workspaceSearchMatch {
-	if limit <= 0 {
+	if limit <= 0 || workspaceSearchBinaryExtension(cleaned) {
 		return nil
 	}
 	filename, ok := resolveWorkspaceSearchPath(s.root, cleaned)
@@ -286,28 +290,18 @@ func (s *workspaceFileScanner) scan(ctx context.Context, cleaned string, limit i
 		return nil
 	}
 	var matches []workspaceSearchMatch
-	lines := bytes.Split(data, []byte{'\n'})
-	for lineIndex, rawLine := range lines {
-		// A final newline terminates the preceding line; it does not add an
-		// extra empty document line for anchors such as ^ and $.
-		if lineIndex == len(lines)-1 && len(rawLine) == 0 && len(data) > 0 {
-			continue
-		}
+	for lineIndex := 1; len(data) > 0; lineIndex++ {
 		if ctx.Err() != nil {
-			return matches
+			break
 		}
-		line := strings.TrimSuffix(string(rawLine), "\r")
-		for _, match := range workspaceSearchLineAllRanges(line, s.options, s.expression) {
-			column := match[0]
-			matches = append(matches, workspaceSearchMatch{
-				Path:   cleaned,
-				Line:   lineIndex + 1,
-				Column: column + 1,
-				Text:   workspaceSearchSnippet(line, column),
-			})
-			if len(matches) == limit {
-				return matches
-			}
+		var raw []byte
+		raw, data, _ = bytes.Cut(data, []byte{'\n'})
+		line := strings.TrimSuffix(string(raw), "\r")
+		visitWorkspaceMatches(ctx, line, s.options, s.expression, limit-len(matches), func(column, end int, groups []int) {
+			matches = append(matches, workspaceSearchMatch{Path: cleaned, Line: lineIndex, Column: column + 1, Text: workspaceSearchSnippet(line, column)})
+		})
+		if len(matches) == limit {
+			break
 		}
 	}
 	return matches
@@ -401,7 +395,7 @@ func (r workspaceSearchContextReader) Read(p []byte) (int, error) {
 	if err := r.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return r.r.Read(p)
+	return r.r.Read(p[:min(len(p), 256<<10)])
 }
 
 func readWorkspaceSearchFile(ctx context.Context, filename string) ([]byte, bool) {
@@ -414,45 +408,20 @@ func readWorkspaceSearchFile(ctx context.Context, filename string) ([]byte, bool
 	}
 	defer file.Close()
 
-	limit := workspaceSearchSizeLimit(filename)
+	const limit int64 = workspaceSearchMaxFileSize
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, false
 	}
-	if info.Size() > workspaceSearchMaxFileSize {
-		// Only a couple of very large files are held in memory at once.
-		select {
-		case largeSearchReads <- struct{}{}:
-			defer func() { <-largeSearchReads }()
-		case <-ctx.Done():
-			return nil, false
-		}
-	}
 	reader := workspaceSearchContextReader{ctx: ctx, r: file}
-	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	var buf bytes.Buffer
+	buf.Grow(int(info.Size()) + bytes.MinRead)
+	_, err = buf.ReadFrom(io.LimitReader(reader, limit+1))
+	data := buf.Bytes()
 	if err != nil || int64(len(data)) > limit || bytes.IndexByte(data, 0) >= 0 {
 		return nil, false
 	}
 	return data, true
-}
-
-var largeSearchReads = make(chan struct{}, 2)
-
-// workspaceSearchSizeLimit is the largest file the search reads: data files
-// (JSON, SVG, CSV and the like) are text however big they grow; everything
-// else stops at workspaceSearchMaxFileSize.
-func workspaceSearchSizeLimit(name string) int64 {
-	if workspaceSearchDataExtensions[strings.ToLower(filepath.Ext(name))] {
-		return workspaceSearchMaxDataFileSize
-	}
-	return workspaceSearchMaxFileSize
-}
-
-var workspaceSearchDataExtensions = map[string]bool{
-	".json": true, ".jsonl": true, ".ndjson": true, ".geojson": true, ".svg": true, ".xml": true,
-	".csv": true, ".tsv": true, ".yaml": true, ".yml": true, ".toml": true, ".sql": true,
-	".txt": true, ".log": true, ".md": true, ".html": true, ".htm": true, ".css": true,
-	".js": true, ".map": true, ".lock": true, ".ipynb": true, ".graphql": true, ".proto": true,
 }
 
 // workspaceSearchBinaryExtension names files that hold no text to find, so
@@ -477,25 +446,6 @@ var workspaceSearchBinaryExtensions = map[string]bool{
 	".xlsx": true, ".pptx": true, ".odt": true, ".ods": true, ".epub": true, ".mdb": true, ".parquet": true,
 	".npy": true, ".npz": true, ".pkl": true, ".pickle": true, ".h5": true, ".onnx": true, ".pt": true,
 	".safetensors": true, ".ckpt": true, ".xcf": true, ".ai": true, ".sketch": true, ".fig": true,
-}
-
-func workspaceSearchIndex(line, query, foldedQuery string, queryASCII, caseSensitive bool) int {
-	if caseSensitive {
-		return strings.Index(line, query)
-	}
-	if queryASCII && workspaceSearchASCII(line) {
-		return strings.Index(strings.ToLower(line), foldedQuery)
-	}
-	if !utf8.ValidString(line) || !utf8.ValidString(query) {
-		return strings.Index(lowerWorkspaceSearchASCII(line), lowerWorkspaceSearchASCII(query))
-	}
-	foldedLine := foldWorkspaceSearchText(line)
-	index := strings.Index(foldedLine.text, foldedQuery)
-	if index < 0 {
-		return -1
-	}
-	foldedRune := utf8.RuneCountInString(foldedLine.text[:index])
-	return foldedLine.sourceOffsets[foldedRune]
 }
 
 // workspaceSearchRange returns byte offsets for the source text that produced
@@ -536,50 +486,61 @@ func lowerWorkspaceSearchASCII(value string) string {
 	return string(lowered)
 }
 
-type workspaceSearchFoldedText struct {
-	text          string
-	sourceOffsets []int
-}
-
 // foldWorkspaceSearchText uses the same simple Unicode folding classes as
-// strings.EqualFold and retains source byte offsets for UI columns.
-func foldWorkspaceSearchText(value string) workspaceSearchFoldedText {
+// strings.EqualFold without retaining a per-rune offset table.
+func foldWorkspaceSearchText(value string) string {
 	var folded strings.Builder
 	folded.Grow(len(value))
-	offsets := make([]int, 0, utf8.RuneCountInString(value))
-	for offset, char := range value {
-		offsets = append(offsets, offset)
+	for _, char := range value {
+		if char < utf8.RuneSelf {
+			if char >= 'A' && char <= 'Z' {
+				char += 32
+			}
+			folded.WriteByte(byte(char))
+			continue
+		}
 		canonical := char
 		for next := unicode.SimpleFold(char); next != char; next = unicode.SimpleFold(next) {
 			if next < canonical {
 				canonical = next
 			}
 		}
-		folded.WriteRune(unicode.ToLower(canonical))
+		// SimpleFold classes are disjoint. Lowercasing non-ASCII singletons
+		// (notably U+0130) would merge classes that EqualFold keeps separate.
+		if canonical >= 'A' && canonical <= 'Z' {
+			canonical += 'a' - 'A'
+		}
+		folded.WriteRune(canonical)
 	}
-	return workspaceSearchFoldedText{text: folded.String(), sourceOffsets: offsets}
+	return folded.String()
 }
 
 func workspaceSearchSnippet(line string, matchByte int) string {
-	total := utf8.RuneCountInString(line)
-	if total <= workspaceSearchMaxText {
+	if len(line) <= workspaceSearchMaxText {
 		return line
 	}
-	matchRune := utf8.RuneCountInString(line[:matchByte])
-	start := 0
-	if matchRune > workspaceSearchMaxText*3/4 {
-		start = matchRune - workspaceSearchMaxText/2
+	// Walk only the visible window, even on multi-megabyte minified lines.
+	start, end := matchByte, matchByte
+	count := 0
+	back := func(n int) {
+		for start > 0 && count < n {
+			_, size := utf8.DecodeLastRuneInString(line[:start])
+			start -= size
+			count++
+		}
 	}
-	if start+workspaceSearchMaxText > total {
-		start = total - workspaceSearchMaxText
+	back(workspaceSearchMaxText / 2)
+	for end < len(line) && count < workspaceSearchMaxText {
+		_, size := utf8.DecodeRuneInString(line[end:])
+		end += size
+		count++
 	}
-	end := start + workspaceSearchMaxText
-	runes := []rune(line)
-	snippet := string(runes[start:end])
+	back(workspaceSearchMaxText)
+	snippet := line[start:end]
 	if start > 0 {
 		snippet = "…" + snippet
 	}
-	if end < total {
+	if end < len(line) {
 		snippet += "…"
 	}
 	return snippet
@@ -873,7 +834,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		options.rank.preview = func(page []workspaceSearchMatch) {
 			if len(bufferMatches) > 0 {
 				n := min(len(bufferMatches), codeSearchPageSize)
-				page = append(append([]workspaceSearchMatch(nil), bufferMatches[:n]...), page[:codeSearchPageSize-n]...)
+				page = append(append([]workspaceSearchMatch(nil), bufferMatches[:n]...), page[:min(len(page), codeSearchPageSize-n)]...)
 			}
 			page = rankWorkspaceSearchMatches(page, options)
 			rows := buildCodeSearchRows(page, collapsed)
@@ -923,8 +884,8 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 				if scope == scopeWorkspace || scope == scopeTags {
 					paths = scopedCodeSearchPaths(ctx, root, paths, options, nil)
 				}
-				if len(paths) != listed {
-					// The index covers the Explorer list. Scan the expanded scope directly.
+				if len(paths) != listed && options.live == nil {
+					// A live index also handles explicitly scoped, ignored files.
 					options.IndexDirectory = ""
 				}
 				if err == nil {
@@ -954,11 +915,18 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			a.code.searchError = safeError(err)
 			a.code.searchNotice = ""
 			a.code.searchBuffersOnly = buffersOnly
-			if buffersOnly && err == nil {
+			if options.rank.largeTruncated {
+				a.code.searchNotice = tr("Showing the first 10,000 large-file matches. Narrow the search to see others.")
+			} else if slices.ContainsFunc(matches, func(m workspaceSearchMatch) bool { return m.large != nil }) {
+				a.code.searchNotice = tr("Large files are read-only. Replace All skips them.")
+			} else if buffersOnly && err == nil {
 				a.code.searchNotice = tr("Searching unsaved tabs only. Workspace search is unavailable.")
 			} else if errors.Is(err, errCodeSearchIndexRequired) {
 				a.code.searchError = ""
 				a.code.searchNotice = a.codeSearchIndexNotice()
+			}
+			if options.rank.largeExcluded {
+				a.code.searchNotice = strings.TrimSpace(a.code.searchNotice + " " + tr("Some large files exceed the search limits. Check Settings → Cache."))
 			}
 			if a.code.searchInteracted && a.code.searchSelected >= 0 && a.code.searchSelected < len(a.code.searchResults) {
 				// Global ranking may move a file between the first paint and completion.
@@ -1006,6 +974,11 @@ func (a *app) openCodeSearchMatch(match workspaceSearchMatch) {
 }
 
 func (a *app) openCodeSearchMatchMode(match workspaceSearchMatch, pinned bool) {
+	a.code.largePreviewToken++
+	if match.large != nil {
+		a.previewLargeSearchMatch(match)
+		return
+	}
 	if hit := match.diff; hit != nil {
 		state := &editor.DiffState{}
 		state.SetPatch(*hit.patch)

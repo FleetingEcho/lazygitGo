@@ -52,6 +52,7 @@ func (l *liveFlit) members(paths []string) map[string]bool {
 }
 
 func (l *liveFlit) flush() {
+	defer l.scheduleLarge()
 	l.queue.Lock()
 	paths, changed := l.nextPaths, l.pathsChanged
 	l.nextPaths = nil
@@ -120,6 +121,9 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 		select {
 		case <-l.ctx.Done():
 			return
+		case <-l.largeChanged:
+			notify(false, false)
+			continue
 		case <-l.wake:
 			quiet = time.After(300 * time.Millisecond)
 			if deadline == nil {
@@ -147,6 +151,7 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 				}
 				l.refresh(name, false)
 			}
+			l.scheduleLarge()
 			if save == nil && !before.Equal(l.updated) {
 				idle = time.After(time.Minute)
 				save = time.After(5 * time.Second)

@@ -663,7 +663,7 @@ func (a *app) codeSearchReplaceRow() {
 		ui.Row().Tooltip(tooltip).Children(func() {
 			disabled := live(func() bool {
 				return a.code.searchReplaceRunning || a.code.searchRunning || a.code.filesLoading ||
-					a.code.searchSubmitted == "" || len(a.code.searchResults) == 0 || a.code.searchError != "" || a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery)
+					a.code.searchSubmitted == "" || !a.hasWritableSearchResults() || a.code.searchError != "" || a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery)
 			})
 			button := compactIconButton(navButtonBase())
 			button.Label(tr("Replace All")).Tooltip(tooltip).Disabled(liveBool(disabled)).OnClick(handler(a.requestCodeSearchReplaceAll))
@@ -696,7 +696,7 @@ func (a *app) codeSearchItems() []codeSearchItem {
 			item.collapsed = a.code.searchCollapsed[row.path]
 		} else if row.match >= 0 && row.match < len(a.code.searchResults) {
 			item.match = a.code.searchResults[row.match]
-			if a.code.searchReplaceOpen && !a.code.scope.readOnlySearch() && item.match.diff == nil {
+			if a.code.searchReplaceOpen && !a.code.scope.readOnlySearch() && item.match.diff == nil && item.match.large == nil {
 				item.previewing, item.replacement, item.preserve = true, a.code.searchReplaceQuery, a.code.searchPreserveCase
 			}
 		}

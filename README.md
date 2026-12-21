@@ -102,18 +102,25 @@ Timings measured with lazygitGo `dc6492de` (the memory table too, read from the 
 
 ### Flit code search
 
-**Flit** is lazygitGo’s built-in code search engine, written in Go. **[How Flit works →](docs/flit.md)** It uses a trigram index to narrow the search to likely files, then reads those files to verify each match. The first 500 matches appear while Flit finishes searching and ranks files by relevance.
+**Flit** is lazygitGo’s built-in Go search engine. It uses trigram lists for ordinary files and 1 MiB blocks for text over 8 MiB. Results from ordinary files can appear while Flit finishes searching large files. [How Flit works](docs/flit.md)
 
-On a Linux kernel worktree (HEAD `93204efc930b`), Flit indexed **97,035 files** in **12.76 s**. The index took **97.6 MB** on disk, including the file manifest.
+**Linux kernel worktree** (HEAD `93204efc930b`). Flit indexed **97,246 files**, including 11 large files. All indexes were ready in **13.64 s** and used **103.5 MB** including the manifest and block indexes. Only `prompt` ignored case in this table.
 
 | Query | Matches | Files | First 500 | All results |
 | --- | ---: | ---: | ---: | ---: |
-| `spin_lock_irqsave` | 15,911 | 3,441 | 17 ms | 185 ms |
-| `dma_alloc_coherent` | 2,024 | 850 | 67 ms | 107 ms |
-| `TODO` | 6,428 | 3,184 | 135 ms | 1,519 ms |
-| `prompt` | 1,120 | 331 | 387 ms | 504 ms |
+| `spin_lock_irqsave` | 15,911 | 3,441 | 14.5 ms | 122.4 ms |
+| `dma_alloc_coherent` | 2,024 | 850 | 36.5 ms | 68.7 ms |
+| `TODO` | 6,429 | 3,185 | 124.2 ms | 1,304.6 ms |
+| `prompt` | 1,120 | 331 | 338.3 ms | 439.8 ms |
 
-Measured with lazygitGo `1d045571` on an Apple M3 Pro. Times include verification, ranking and list preparation, excluding typing delay and rendering. Each query ran once to warm the cache, then five times for the median. Only `prompt` ignored case. Searches covered tracked regular files up to 8 MiB.
+**Large-file search** supports files up to 2 GiB each by default. Each synthetic file below contains one occurrence of `ConnectionTimeoutException`. Query times cover all results with the index ready.
+
+| Fixture | Build | Cache | Match case | Ignore case |
+| --- | ---: | ---: | ---: | ---: |
+| 14 logs, 2.05 GiB total | 2.53 s | 34.9 MB | 25.2 ms | 110.3 ms |
+| 150 MiB single-line JSON | 394 ms | 2.61 MB | 0.26 ms | 2.92 ms |
+
+Medians of five runs after one warm-up on an Apple M3 Pro. Queries include verification, ranking and list preparation, excluding typing delay and rendering. These synthetic files are repetitive. Frequent terms and regexes can require much more I/O. [Method, append latency and peak memory](docs/performance.md#flit-code-search)
 
 ## Install
 

@@ -310,6 +310,8 @@ type appSettings struct {
 	// CodeSearchIndexLimitGiB is the most source content one repository may feed
 	// into its Flit index; 0 takes the default.
 	CodeSearchIndexLimitGiB int `json:"codeSearchIndexLimitGiB,omitempty"`
+	// FlitLargeFileGiB disables block indexing at -1 and uses 2 GiB at zero.
+	FlitLargeFileGiB int `json:"flitLargeFileGiB,omitempty"`
 	// LanguageServers keeps per-language executable choices. An absent entry
 	// means the built-in default: enabled and discovered on PATH.
 	LanguageServers map[string]languageServerSettings `json:"languageServers,omitempty"`
@@ -623,6 +625,9 @@ func normalizeSettings(s appSettings) appSettings {
 	if !s.FlitIndexingDefaultOn {
 		s.FlitIndexingDefaultOn = true
 		s.FlitStoppedRepositories = nil
+	}
+	if s.FlitLargeFileGiB != 1 && s.FlitLargeFileGiB != -1 {
+		s.FlitLargeFileGiB = 0
 	}
 	if !slices.Contains(codeSearchIndexLimitChoicesGiB, s.CodeSearchIndexLimitGiB) {
 		s.CodeSearchIndexLimitGiB = 0

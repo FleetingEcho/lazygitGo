@@ -131,6 +131,9 @@ func TestCacheIndexLimitSelector(t *testing.T) {
 	if got := codeSearchIndexSourceBytesLimit(); got != 10<<30 {
 		t.Fatalf("the default limit is %d, want 10 GiB", got)
 	}
+	if _, ok := h.tester.Find("Large file search"); !ok {
+		t.Fatal("missing large file search setting")
+	}
 	if _, ok := h.tester.Find("Index size limit"); !ok {
 		t.Fatal("the index size limit row is missing")
 	}

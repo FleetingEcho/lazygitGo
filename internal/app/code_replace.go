@@ -37,6 +37,15 @@ type codeSearchReplaceOutcome struct {
 	generation uint64
 }
 
+func (a *app) hasWritableSearchResults() bool {
+	for _, m := range a.code.searchResults {
+		if m.large == nil && m.diff == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // requestCodeSearchReplaceAll validates the entire scope before opening the
 // destructive confirmation. In particular, disk contents must never win over
 // an unsaved editor buffer during a bulk replacement.
@@ -46,7 +55,7 @@ func (a *app) requestCodeSearchReplaceAll() {
 	}
 	if a.code.searchReplaceRunning || a.code.fileOperationBusy || a.code.filesLoading ||
 		a.code.searchRunning || a.code.searchSubmitted == "" ||
-		a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery) || len(a.code.searchResults) == 0 || a.code.searchError != "" {
+		a.code.searchSubmitted != strings.TrimSpace(a.code.searchQuery) || !a.hasWritableSearchResults() || a.code.searchError != "" {
 		return
 	}
 	if !a.searchBufferResultsCurrent() {
@@ -55,6 +64,9 @@ func (a *app) requestCodeSearchReplaceAll() {
 	detail := tr("Files on disk will change. Unsaved tabs will stay unsaved. Use Undo in each tab to revert its edits.")
 	if a.onlyBufferMatches() {
 		detail = tr("Only unsaved tabs will change. Use Undo in each tab to revert its edits.")
+	}
+	if slices.ContainsFunc(a.code.searchResults, func(m workspaceSearchMatch) bool { return m.large != nil }) {
+		detail += "\n" + tr("Large files are read-only. Replace All skips them.")
 	}
 	searchToken := a.code.searchToken
 	a.askConfirm(confirmRequest{
@@ -105,10 +117,18 @@ func (a *app) startCodeSearchReplaceAllWithClient(client remoteWorkspaceClient) 
 	if allowed == nil && len(a.code.searchResults) > 0 {
 		allowed = make(map[string]bool)
 		for _, m := range a.code.searchResults {
-			if m.diff == nil {
+			if m.diff == nil && m.large == nil {
 				allowed[m.Path] = true
 			}
 		}
+	}
+	for _, match := range a.code.searchResults {
+		if match.large != nil {
+			delete(allowed, match.Path)
+		}
+	}
+	if allowed != nil && len(allowed) == 0 {
+		return
 	}
 	var paths []string
 	if allowed == nil {
@@ -355,7 +375,7 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 	undoSize := 0
 	fail := func(err error) (int, codeSearchReplaceUndoFile, int, error) { return 0, undo, 0, err }
 	cleaned, ok := cleanWorkspaceSearchPath(name)
-	if !ok || !options.pathIncluded(cleaned) {
+	if !ok || workspaceSearchBinaryExtension(cleaned) || !options.pathIncluded(cleaned) {
 		return 0, undo, 0, nil
 	}
 	resolvedRoot, err := resolvedCodeSearchIndexRoot(root)
@@ -367,7 +387,7 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 		return 0, undo, 0, nil
 	}
 	before, err := os.Stat(filename)
-	if err != nil || !before.Mode().IsRegular() || before.Size() > workspaceSearchSizeLimit(cleaned) {
+	if err != nil || !before.Mode().IsRegular() || before.Size() > workspaceSearchMaxFileSize {
 		return 0, undo, 0, nil
 	}
 	data, err := readWorkingFile(filename)
@@ -378,7 +398,7 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 	if err != nil || !sameCodeSearchReplaceFile(before, after) {
 		return fail(errors.New("file changed while it was being read"))
 	}
-	if len(data) == 0 || int64(len(data)) > workspaceSearchSizeLimit(cleaned) || bytes.IndexByte(data, 0) >= 0 || ctx.Err() != nil {
+	if len(data) == 0 || int64(len(data)) > workspaceSearchMaxFileSize || bytes.IndexByte(data, 0) >= 0 || ctx.Err() != nil {
 		return 0, undo, 0, nil
 	}
 	changes, err := planWorkspaceSearchReplacement(string(data), options, replacement, preserveCase)
@@ -404,6 +424,7 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 
 func sameCodeSearchReplaceFile(left, right os.FileInfo) bool {
 	return left != nil && right != nil && right.Mode().IsRegular() &&
+		os.SameFile(left, right) && searchChangeTime(left) == searchChangeTime(right) &&
 		left.Size() == right.Size() && left.ModTime().UnixNano() == right.ModTime().UnixNano()
 }
 

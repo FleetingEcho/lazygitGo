@@ -27,6 +27,8 @@ type searchRanking struct {
 	boost          map[string]int
 	preview        func([]workspaceSearchMatch)
 	streaming      bool
+	largeTruncated bool
+	largeExcluded  bool
 }
 
 func (a *app) searchRanking() *searchRanking {
