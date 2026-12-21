@@ -302,7 +302,10 @@ type codeState struct {
 	ignoredDirs  map[string]bool
 	// smartSkips are folders left out of search and indexing because they are
 	// probably other people's code or generated files.
-	smartSkips             []string
+	smartSkips []string
+	// remoteAttributes is an SSH repository's root .gitattributes, read with its
+	// file list.
+	remoteAttributes       []byte
 	pendingRevealDirectory string
 
 	fileForm               codeFileFormKind
@@ -670,6 +673,7 @@ func (a *app) requestCodeFiles() {
 		defer a.recoverBackground()
 		var paths, extraDirectories, ignoredFiles, ignoredDirs []string
 		var plainSkipped int
+		var attributes []byte
 		filesTruncated := false
 		var err error
 		if remoteErr != nil {
@@ -695,6 +699,10 @@ func (a *app) requestCodeFiles() {
 				extraDirectories = listCodeEmptyDirectories(root)
 				ignoredFiles, ignoredDirs = listCodeIgnored(root)
 			}
+		}
+		if remote && err == nil {
+			// Says which folders are not the repository's own; most have none.
+			attributes, _ = remoteClient.ReadFile(path.Join(root, ".gitattributes"))
 		}
 		a.updateChanged(func() bool {
 			if token != a.code.filesToken {
@@ -722,6 +730,7 @@ func (a *app) requestCodeFiles() {
 				live.setPaths(slices.Clone(paths))
 			}
 			a.code.replaceFiles(paths)
+			a.code.remoteAttributes = attributes
 			a.syncExplorerScope()
 			a.code.ignoredFiles = ignoredFiles
 			a.code.ignoredDirs = make(map[string]bool, len(ignoredDirs))

@@ -18,11 +18,11 @@ var indexIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 // large, the text color while there is none.
 func (a *app) codeSearchIndexButton() {
 	type state struct {
-		hidden, unsupported, enabled, paused, building, truncated bool
-		status, documents                                         int
-		bytes                                                     int64
-		built                                                     time.Duration
-		skips, large, omitted                                     string
+		hidden, unsupported, enabled, paused, building, opening, truncated bool
+		status, documents                                                  int
+		bytes                                                              int64
+		built                                                              time.Duration
+		skips, large, omitted                                              string
 	}
 	ui.DynamicOn(live(func() state {
 		index := a.code.searchIndex
@@ -35,7 +35,8 @@ func (a *app) codeSearchIndexButton() {
 			// A check of an index that is already ready (as on switching back to
 			// the tab) is quiet: the icon stays "ready" and does not animate as
 			// though the repository were being indexed again.
-			building: (index.busy && index.status != codeSearchIndexReady) || index.status == codeSearchIndexChecking,
+			building: !index.opening && ((index.busy && index.status != codeSearchIndexReady) || index.status == codeSearchIndexChecking),
+			opening:  index.opening,
 			status:   int(index.status), documents: int(index.documents), bytes: int64(index.bytes), built: index.built,
 		}
 		if len(a.code.smartSkips) > 0 && !a.settings.SmartSearchSkipDisabled {
@@ -68,13 +69,25 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		color = theme.TextMuted.Alpha(0.5)
 		label = tr("Code search index is not available")
 		tooltip = tr("This platform cannot build the code search index yet, so search is unavailable.")
+	case a.codeSearchIndexStopped():
+		// Critical: the repository is not being indexed, and will not be until
+		// the user says so.
+		color = theme.Danger
+		label = tr("Code search indexing is stopped")
+		notice = tr("Indexing is stopped for this repository, so search is unavailable.")
+		tooltip = tr("Click to start indexing.")
+		run = a.confirmStartCodeSearchIndex
+	case remote && index.opening:
+		label = tr("Loading the saved code search index")
+		tooltip = tr("This folder is already indexed. Search is available in a moment.")
 	case remote && building:
 		color = theme.Warning
 		label = tr("Building the code search index")
-		tooltip = tr("Downloading the remote files to build the search index on this computer. Search works meanwhile, only slower.")
+		tooltip = tr("Downloading the remote files to build the search index on this computer. Search is available once it is ready.") + "\n" + tr("Click to stop indexing.")
+		run = a.confirmStopCodeSearchIndex
 	case remote && index.status != codeSearchIndexReady:
 		label = tr("Code search is not indexed")
-		tooltip = tr("The remote files are not indexed, so search reads all of them. Click to build the index on this computer.")
+		tooltip = tr("The remote files are not indexed, so search is unavailable. Click to build the index on this computer.")
 		if index.err != "" {
 			color = theme.Danger
 			notice = index.err
@@ -84,14 +97,6 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		label = tr("Code search index is off")
 		tooltip = tr("Code search index is off for this repository. Click to turn it on and build it.")
 		run = a.enableFlit
-	case a.codeSearchIndexStopped():
-		// Critical: the repository is not being indexed, and will not be until
-		// the user says so.
-		color = theme.Danger
-		label = tr("Code search indexing is stopped")
-		notice = tr("Indexing is stopped for this repository, so search is unavailable.")
-		tooltip = tr("Click to start indexing.")
-		run = a.confirmStartCodeSearchIndex
 	case building:
 		color = theme.Warning
 		label = tr("Building the code search index")
@@ -173,7 +178,8 @@ func (a *app) startCodeSearchIndex() {
 	if state.busy {
 		return
 	}
-	state.requested = false
+	// A failed SSH build is not retried by itself; asking again does.
+	state.requested, state.err = false, ""
 	if state.status == codeSearchIndexUnavailable {
 		state.status = codeSearchIndexMissing
 	}
@@ -184,7 +190,7 @@ func (a *app) startCodeSearchIndex() {
 // index again: the user stopped it, and nothing else will.
 func (a *app) codeSearchIndexStoppedBannerShown() bool {
 	return a.codeSearchIndexStopped() && !a.code.filesTruncated && codeSearchIndexingSupported() &&
-		a.flitCodeSearchEnabled()
+		(a.location.IsRemote() || a.flitCodeSearchEnabled())
 }
 
 // codeSearchIndexStoppedBanner is the way back from a stopped index, in the

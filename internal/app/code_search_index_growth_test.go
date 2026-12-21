@@ -158,6 +158,12 @@ func TestEnsureCodeSearchIndexRemovesLegacyOverBudgetIndex(t *testing.T) {
 	a.code.filesLoaded = true
 	a.code.files = []string{"huge.dat", "pkg/sample.go"}
 
+	// Nothing indexes before the Editor page is opened.
+	a.ensureCodeSearchIndex()
+	if a.code.searchIndex.busy || a.code.searchIndex.status != codeSearchIndexMissing {
+		t.Fatalf("indexing started without the Editor page: status=%d", a.code.searchIndex.status)
+	}
+	a.code.searchIndexWanted = true
 	a.ensureCodeSearchIndex()
 	for attempts := 0; attempts < 4 && (a.code.searchIndex.busy || a.code.searchIndex.status == codeSearchIndexChecking); attempts++ {
 		updated.waitForUpdate(t)

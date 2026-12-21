@@ -10,6 +10,10 @@ import (
 // and retains the absolute spelling when it has since been removed from disk.
 // It is also the identity used to store a disabled Flit preference.
 func canonicalFlitRepositoryRoot(root string) string {
+	// An SSH workspace is named by its address, not by a path on this computer.
+	if address := strings.TrimSpace(root); strings.HasPrefix(address, "ssh://") {
+		return address
+	}
 	cleaned := cleanRepoPath(strings.TrimSpace(root))
 	if cleaned == "" {
 		return ""
@@ -88,10 +92,19 @@ func (a *app) enableFlit() {
 		"Its index will be rebuilt as needed. Code Search will use Flit when the index is ready.")
 }
 
+// codeSearchIndexKey names the open repository in the list of stopped ones: a
+// local root, or an SSH workspace's address.
+func (a *app) codeSearchIndexKey() string {
+	if a.location.IsRemote() && a.snapshot.Root != "" {
+		return a.location.String()
+	}
+	return a.currentFlitRepositoryRoot()
+}
+
 // codeSearchIndexStopped says the user stopped this repository's indexing. It
 // holds across restarts: nothing starts the index again but the user.
 func (a *app) codeSearchIndexStopped() bool {
-	root := a.currentFlitRepositoryRoot()
+	root := a.codeSearchIndexKey()
 	if root == "" {
 		return false
 	}
@@ -106,19 +119,23 @@ func (a *app) codeSearchIndexStopped() bool {
 // stopCodeSearchIndex ends the build in progress and keeps indexing off for
 // this repository. Search is unavailable meanwhile.
 func (a *app) stopCodeSearchIndex() {
-	root := a.currentFlitRepositoryRoot()
+	root := a.codeSearchIndexKey()
 	if root == "" || a.codeSearchIndexStopped() {
 		return
 	}
 	a.settings.FlitStoppedRepositories = normalizeFlitDisabledRepositories(
 		append(a.settings.FlitStoppedRepositories, root))
 	a.settingsChanged()
+	if a.location.IsRemote() {
+		a.resetCodeSearchIndex()
+		return
+	}
 	a.resetFlitBuildersFor(root)
 }
 
 // startCodeSearchIndexAgain lifts the stop and builds the index.
 func (a *app) startCodeSearchIndexAgain() {
-	root := a.currentFlitRepositoryRoot()
+	root := a.codeSearchIndexKey()
 	if root == "" {
 		return
 	}

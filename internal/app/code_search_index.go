@@ -114,15 +114,18 @@ type codeSearchIndexState struct {
 	rebuildSeq       uint64
 	refreshCancel    func() bool
 	busy             bool
-	documents        int
-	bytes            int64
-	updated          time.Time
-	built            time.Duration
-	oversized        string
-	largeFiles       string
-	err              string
-	token            uint64
-	cancel           context.CancelFunc
+	// opening is set while a saved SSH index is being loaded, which is not
+	// shown as indexing.
+	opening    bool
+	documents  int
+	bytes      int64
+	updated    time.Time
+	built      time.Duration
+	oversized  string
+	largeFiles string
+	err        string
+	token      uint64
+	cancel     context.CancelFunc
 	// progress is the build in flight, for the memory panel; nil otherwise.
 	progress *codeSearchBuildProgress
 }
@@ -274,6 +277,11 @@ func (a *app) resumeCodeSearchIndex() {
 // index without blocking rendering. During compaction the old live generation
 // continues to serve queries until its replacement has caught up.
 func (a *app) ensureCodeSearchIndex() {
+	// Indexing starts only once the user has opened the Editor page or asked
+	// for a code search, whatever else asks to check the index.
+	if !a.code.searchIndexWanted {
+		return
+	}
 	state := &a.code.searchIndex
 	if a.location.IsRemote() {
 		a.ensureRemoteSearchIndex()
