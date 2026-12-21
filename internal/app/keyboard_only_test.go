@@ -602,6 +602,13 @@ func TestKeyboardChangesHeaderButtonsAreReachable(t *testing.T) {
 	}
 }
 
+func traceKeyboardFocusForCI(t *testing.T, h *harness, step int) {
+	t.Helper()
+	focused, ok := focusedButton(h)
+	t.Logf("[DEBUG-focus-ci] up=%d focused=%q role=%v bounds=%+v ok=%v region=%q pending=%q",
+		step, focused.Name, focused.Role, focused.Bounds, ok, h.app.focusedRegion(), h.app.keyboardFocus)
+}
+
 // Up climbs from a file row of the tree, through the section headers and the
 // commit box, to the page's top row of icons, and past it never drops the
 // focus: the toolbar's frame around rows of buttons has nothing to focus
@@ -627,6 +634,7 @@ func TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus(t *testing.T) {
 	frames()
 	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
 		h.press(t, ui.KeyUp)
+		traceKeyboardFocusForCI(t, h, i+1)
 	}
 	if !h.tester.Focused("Refresh changes") {
 		t.Fatal("Up did not climb to the page's top row of icons")
@@ -658,6 +666,7 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 	frames()
 	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
 		h.press(t, ui.KeyUp)
+		traceKeyboardFocusForCI(t, h, i+1)
 	}
 	button, found := h.tester.Find("Refresh changes")
 	if !found || !h.tester.Focused("Refresh changes") {
