@@ -186,9 +186,7 @@ func (a *app) codeMoveDrop(element ui.Element, target func() string) {
 		if codeMoveIsNoop(dragged.path, target()) {
 			return
 		}
-		a.code.pendingMoveSource = dragged.path
-		a.code.pendingMoveTarget = target()
-		a.applyPendingCodeActions()
+		a.moveDraggedCodeItem(dragged.path, target())
 		a.changed()
 	}))
 	over := ui.NewSignal(false)

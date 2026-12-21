@@ -514,6 +514,11 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 	if !codeSearchIndexingSupported() {
 		return missing, errCodeSearchIndexUnavailable
 	}
+	releaseSlot, ok := acquireCodeSearchIndexSlot(ctx)
+	if !ok {
+		return missing, context.Canceled
+	}
+	defer releaseSlot()
 	releaseBuild, ok := acquireCodeSearchIndexBuild()
 	if !ok {
 		return missing, context.Canceled

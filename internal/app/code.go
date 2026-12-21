@@ -357,6 +357,10 @@ type codeState struct {
 	searchWholeWord        bool
 	searchRegularExpr      bool
 	searchIndex            codeSearchIndexState
+	// released says a hidden tab gave up its file list; releaseSeq cancels a
+	// pending release. See code_release.go.
+	released   bool
+	releaseSeq uint64
 	// searchIndexWanted is set once the user has entered the Code page or
 	// searched code in this repository. Until then nothing builds the search
 	// index: opening a repository must not cost the memory and time of indexing

@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
@@ -76,6 +77,47 @@ func (a *app) applyPendingCodeActions() {
 			a.beginCodeFileOperation(codeFileMove, source, destination)
 		}
 	}
+}
+
+// moveDraggedCodeItem carries out a drop in the explorer, after asking: a slip
+// of the pointer would move a file, or a folder and everything inside it.
+func (a *app) moveDraggedCodeItem(source, directory string) {
+	move := func() {
+		a.code.pendingMoveSource, a.code.pendingMoveTarget = source, directory
+		a.applyPendingCodeActions()
+	}
+	title := "Move file"
+	if slices.ContainsFunc(a.code.rows, func(row fileTreeRow) bool { return row.path == source && row.isDirectory() }) {
+		title = "Move folder"
+	}
+	into := directory
+	if into == "" {
+		into = tr("the workspace root")
+	}
+	root := a.snapshot.Root
+	a.askConfirm(confirmRequest{
+		title: title, message: trf("Move %s into %s?", source, into),
+		detail: "You can undo the move from its notification.", confirmLabel: "Move",
+		run: func() {
+			if a.snapshot.Root == root {
+				move()
+			}
+		},
+	})
+}
+
+// notifyCodeMoved reports a finished move with the way back.
+func (a *app) notifyCodeMoved(source, destination string) {
+	root := a.snapshot.Root
+	a.notifyToast(appToast{
+		kind: "success", title: "Moved", description: trf("From: %s\nTo: %s", source, destination), action: "Undo",
+		onAction: func() {
+			if a.snapshot.Root == root {
+				a.beginCodeFileOperation(codeFileMove, destination, source)
+			}
+		},
+		timeout: 15 * time.Second,
+	})
 }
 
 func (a *app) queueCodeTabClose(kind codeTabCloseKind, path string) {
@@ -514,7 +556,11 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 				} else if kind == codeFileDelete {
 					title = "Deleted"
 				}
-				a.notify("success", title, destination)
+				if kind == codeFileMove {
+					a.notifyCodeMoved(source, destination)
+				} else {
+					a.notify("success", title, destination)
+				}
 			})
 		}()
 	}
@@ -586,6 +632,14 @@ func (a *app) completeCodeFileOperation(kind codeFileOperationKind, source, dest
 				a.rekeyCodeDocument(candidate, relocateCodePath(candidate, source, destination))
 			}
 		}
+		// A moved file is not a folder: listing it as one would draw it as
+		// one until the file list is read again.
+		if directory {
+			if a.code.extraDirectories == nil {
+				a.code.extraDirectories = make(map[string]bool)
+			}
+			a.code.extraDirectories[destination] = true
+		}
 		a.rekeyCodeDirectories(source, destination)
 	}
 	// Removing the final entry does not remove its real parent directory. Keep
@@ -655,12 +709,6 @@ func (a *app) rekeyCodeDocument(source, destination string) {
 }
 
 func (a *app) rekeyCodeDirectories(source, destination string) {
-	if destination != "" {
-		if a.code.extraDirectories == nil {
-			a.code.extraDirectories = make(map[string]bool)
-		}
-		a.code.extraDirectories[destination] = true
-	}
 	for directory := range a.code.extraDirectories {
 		if codePathWithin(directory, source) {
 			delete(a.code.extraDirectories, directory)
