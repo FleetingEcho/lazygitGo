@@ -29,7 +29,7 @@ import (
 // on the host, which then searches just the files the index picks.
 
 const (
-	remoteIndexVersion  = 1
+	remoteIndexVersion  = 2
 	remoteIndexBase     = "base.flit"
 	remoteIndexManifest = "manifest.gob"
 	// remoteIndexSample is how much content the builder is tuned on.
@@ -51,11 +51,19 @@ type remoteIndexFile struct {
 	// Changed files are not in the base index; Trigrams stands in for them.
 	Changed  bool
 	Trigrams []uint32
+	// Binary files have no text to find. They are kept, unindexed, so that a
+	// search does not take them for new ones and read them.
+	Binary bool
 }
 
 type remoteIndexData struct {
 	Version int
-	Files   map[string]remoteIndexFile
+	// Excluded are the folders left out. An index made for another list is built
+	// again.
+	Excluded []string
+	// Large names the files too big for a search to read, with their sizes.
+	Large map[string]int64
+	Files map[string]remoteIndexFile
 }
 
 // remoteSearchIndex is one SSH workspace's index. mu is held while it is
@@ -120,12 +128,29 @@ func (x *remoteSearchIndex) info() (documents int, size int64) {
 	if info, err := os.Stat(filepath.Join(x.directory, remoteIndexBase)); err == nil {
 		size = info.Size()
 	}
-	return len(x.data.Files), size
+	for _, file := range x.data.Files {
+		if !file.Binary {
+			documents++
+		}
+	}
+	return documents, size
+}
+
+// largeFiles lists the files too big to search, as the local index does.
+func (x *remoteSearchIndex) largeFiles() string {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	files := map[string]codeSearchIndexFile{}
+	for name, size := range x.data.Large {
+		files[name] = codeSearchIndexFile{Present: true, Size: size}
+	}
+	return strings.Join(codeSearchOversizedFiles(codeSearchIndexManifest{Files: files}), "\n")
 }
 
 // statRemoteFiles asks the host, in one command, about every path the index
-// could hold. A path it cannot stat is left out.
-func statRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root string, paths []string) (map[string]remoteIndexFile, error) {
+// could hold. A path it cannot stat is left out, and so is one too big to
+// search, which is put in large when that is not nil.
+func statRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, large map[string]int64) (map[string]remoteIndexFile, error) {
 	var input, output, problems bytes.Buffer
 	for _, name := range paths {
 		if !strings.ContainsAny(name, "\n\x00") && !workspaceSearchBinaryExtension(name) {
@@ -146,7 +171,13 @@ func statRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root str
 			continue
 		}
 		size, err := strconv.ParseInt(parts[0], 10, 64)
-		if err != nil || size > workspaceSearchMaxFileSize {
+		if err != nil {
+			continue
+		}
+		if size > workspaceSearchMaxFileSize {
+			if large != nil {
+				large[strings.TrimPrefix(parts[3], "./")] = size
+			}
 			continue
 		}
 		found[strings.TrimPrefix(parts[3], "./")] = remoteIndexFile{Size: size, Stamp: parts[1] + " " + parts[2]}
@@ -222,10 +253,11 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 }
 
 // build downloads everything and publishes a new base index.
-func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, limit int64) error {
+func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceClient, root string, paths, excluded []string, limit int64) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	found, err := statRemoteFiles(ctx, client, root, paths)
+	large := map[string]int64{}
+	found, err := statRemoteFiles(ctx, client, root, filterWorkspaceSearchPaths(paths, workspaceSearchOptions{ExcludedDirectories: excluded}), large)
 	if err != nil {
 		return err
 	}
@@ -242,6 +274,12 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 
 	if err := os.MkdirAll(x.directory, 0o700); err != nil {
 		return err
+	}
+	// A build cut short, as by closing the app, leaves its scratch files.
+	if stale, err := filepath.Glob(filepath.Join(x.directory, "flit-build-*")); err == nil {
+		for _, name := range stale {
+			_ = os.RemoveAll(name)
+		}
 	}
 	builder := flitindex.NewBuilder(flitindex.Options{TempDir: x.directory})
 	type document struct {
@@ -266,6 +304,11 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 		// The builder cannot index under three bytes; such a file stays
 		// unknown, so every search reads it.
 		if !ok || len(content) < 3 {
+			return nil
+		}
+		if bytes.IndexByte(content, 0) >= 0 {
+			file.Binary = true
+			files[name] = file
 			return nil
 		}
 		files[name] = file
@@ -297,7 +340,7 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 	}); err != nil {
 		return err
 	}
-	x.data = remoteIndexData{Version: remoteIndexVersion, Files: files}
+	x.data = remoteIndexData{Version: remoteIndexVersion, Excluded: excluded, Large: large, Files: files}
 	if err := x.save(); err != nil {
 		return err
 	}
@@ -352,7 +395,7 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 	if _, err := flitCandidates(ctx, x.base, options); errors.Is(err, errCodeSearchUnselective) {
 		return paths, false, false
 	}
-	found, err := statRemoteFiles(ctx, client, root, paths)
+	found, err := statRemoteFiles(ctx, client, root, paths, nil)
 	if err != nil {
 		return paths, false, false
 	}
@@ -373,7 +416,12 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 			if !exists {
 				return nil
 			}
-			file.Changed, file.Trigrams = true, flitindex.Prepare(content)
+			file.Changed = true
+			if bytes.IndexByte(content, 0) >= 0 {
+				file.Binary = true
+			} else {
+				file.Trigrams = flitindex.Prepare(content)
+			}
 			x.base.Apply(name, file.Trigrams)
 			x.data.Files[name] = file
 			return nil
@@ -391,6 +439,9 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 	for _, name := range paths {
 		file, known := x.data.Files[name]
 		current, exists := found[name]
+		if _, big := x.data.Large[name]; big && !exists {
+			continue
+		}
 		// Whatever the index does not hold as it is now gets read.
 		if !known || !exists || current.Stamp != file.Stamp || candidates[name] {
 			kept = append(kept, name)
@@ -403,7 +454,7 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 // background. Searches read every file until it is ready.
 func (a *app) ensureRemoteSearchIndex() {
 	state := &a.code.searchIndex
-	if !a.code.filesLoaded || a.code.filesTruncated || state.busy ||
+	if !a.code.filesLoaded || a.code.filesTruncated || state.busy || a.codeSearchIndexStopped() ||
 		state.status == codeSearchIndexReady || state.status == codeSearchIndexUnavailable || state.err != "" {
 		return
 	}
@@ -418,16 +469,27 @@ func (a *app) ensureRemoteSearchIndex() {
 	index, rebuild := state.remote, state.compact
 	state.compact = false
 	state.busy, state.status = true, codeSearchIndexChecking
+	_, saved := os.Stat(filepath.Join(directory, remoteIndexManifest))
+	state.opening = saved == nil && !rebuild
 	state.token++
 	token, root := state.token, a.snapshot.Root
 	paths := slices.Clone(a.code.files)
+	excluded := a.searchExclusions()
 	limit := codeSearchIndexSourceBytesLimit()
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	state.cancel = cancel
 	go func() {
 		defer a.recoverBackground()
 		var err error
-		if rebuild || !index.open() {
+		if rebuild || !index.open() || !index.covers(excluded) {
+			// The saved index will not do, so this is indexing after all.
+			a.updateChanged(func() bool {
+				if token != a.code.searchIndex.token {
+					return false
+				}
+				a.code.searchIndex.opening = false
+				return a.workspaceTab == sectionCode
+			})
 			releaseSlot, ok := acquireCodeSearchIndexSlot(ctx)
 			if !ok {
 				err = context.Canceled
@@ -435,20 +497,21 @@ func (a *app) ensureRemoteSearchIndex() {
 				releaseSlot()
 				err = context.Canceled
 			} else {
-				err = index.build(ctx, client, root, paths, limit)
+				err = index.build(ctx, client, root, paths, excluded, limit)
 				release()
 				releaseSlot()
 				debug.FreeOSMemory()
 			}
 		}
 		documents, size := index.info()
+		large := index.largeFiles()
 		a.updateChanged(func() bool {
 			current := &a.code.searchIndex
 			if token != current.token {
 				return false
 			}
-			current.busy, current.cancel = false, nil
-			current.documents, current.bytes = documents, size
+			current.busy, current.cancel, current.opening = false, nil, false
+			current.documents, current.bytes, current.oversized = documents, size, large
 			switch {
 			case err == nil:
 				current.status = codeSearchIndexReady
@@ -460,9 +523,38 @@ func (a *app) ensureRemoteSearchIndex() {
 					current.err = safeError(err)
 				}
 			}
+			// A search asked for while the index was being built runs now.
+			if err == nil && a.code.searchNotice != "" && a.code.searchBuffersOnly && a.code.searchSubmitted != "" && !a.code.searchReplaceRunning {
+				a.beginCodeSearch()
+			}
 			return a.workspaceTab == sectionCode
 		})
 	}()
+}
+
+// covers reports whether the index was built leaving out these folders.
+func (x *remoteSearchIndex) covers(excluded []string) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return slices.Equal(x.data.Excluded, excluded)
+}
+
+// reindexRemoteExclusions applies an edited list of excluded folders to an SSH
+// workspace's index, stopping a build made for the old list.
+func (a *app) reindexRemoteExclusions() {
+	state := &a.code.searchIndex
+	if !a.code.searchIndexWanted {
+		return
+	}
+	if state.busy {
+		if state.cancel != nil {
+			state.cancel()
+		}
+		state.token++
+		state.busy, state.cancel, state.opening = false, nil, false
+	}
+	state.status, state.err = codeSearchIndexStale, ""
+	a.ensureRemoteSearchIndex()
 }
 
 // rebuildRemoteSearchIndex makes a new index after too much changed.

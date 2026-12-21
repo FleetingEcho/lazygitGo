@@ -124,7 +124,20 @@ func (a *app) sshProfileForm() {
 			return tr("Use an absolute POSIX path, ~, or a path beginning with ~/.")
 		})
 		note(s.Palette.Danger, func() string { return a.ssh.profileFormError })
-		note(s.Palette.TextMuted, func() string { return a.ssh.profileFormNotice })
+		// A passed test gets a check mark, so it reads at a glance.
+		passed := func() bool { return a.ssh.profileFormNotice == tr("SSH connection succeeded.") }
+		note(s.Palette.TextMuted, func() string {
+			if passed() {
+				return ""
+			}
+			return a.ssh.profileFormNotice
+		})
+		ui.Show(live(passed), func() {
+			ui.Row().Role(ui.RoleStatus).Style(s.Align(s.Center), s.Gap(7)).Children(func() {
+				ui.Icon(checkCircleIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Success))
+				ui.Text(tr("SSH connection succeeded.")).Style(s.TextColor(s.Palette.Success), smallText(1))
+			})
+		})
 		ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
 			navButton(tr("Test connection")).Disabled(live(func() bool { return a.ssh.profileTestBusy })).
 				OnClick(handler(a.testSSHProfile))

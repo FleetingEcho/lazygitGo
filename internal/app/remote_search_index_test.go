@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +43,13 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	write("-dash.txt", "needle two\n")
 	write("other.txt", "nothing to see\n")
 	write("tiny", "x")
+	// Binary and oversized files are not indexed; the oversized one is listed.
+	write("blob", "needle\x00blob\n")
+	write("huge.log", strings.Repeat("needle\n", workspaceSearchMaxFileSize/7+1))
+	// Skipped by name and by .gitattributes, as in a local repository.
+	write("third_party/lib.go", "needle vendored\n")
+	write("gen/out.go", "needle generated\n")
+	write(".gitattributes", "gen/** linguist-generated\n")
 	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
@@ -60,8 +69,26 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	for a.code.filesLoading || a.code.searchIndex.busy {
 		updates.waitForUpdate(t)
 	}
-	if state := a.code.searchIndex; state.status != codeSearchIndexReady || state.documents != 3 {
+	if state := a.code.searchIndex; state.status != codeSearchIndexReady || state.documents != 4 {
 		t.Fatalf("index status=%d documents=%d err=%q", state.status, state.documents, state.err)
+	}
+
+	// Stopping holds until the user starts it again.
+	a.confirmStopCodeSearchIndex()
+	a.stopCodeSearchIndex()
+	a.ensureCodeSearchIndex()
+	if !a.codeSearchIndexStopped() || !a.codeSearchIndexStoppedBannerShown() || a.code.searchIndex.busy || a.code.searchIndex.status == codeSearchIndexReady {
+		t.Fatalf("the index was not stopped: status=%d busy=%v", a.code.searchIndex.status, a.code.searchIndex.busy)
+	}
+	if kept := normalizeFlitDisabledRepositories(a.settings.FlitStoppedRepositories); !slices.Equal(kept, []string{a.location.String()}) {
+		t.Fatalf("stopped list = %q", kept)
+	}
+	a.startCodeSearchIndexAgain()
+	for a.code.searchIndex.busy {
+		updates.waitForUpdate(t)
+	}
+	if a.codeSearchIndexStopped() || a.code.searchIndex.status != codeSearchIndexReady {
+		t.Fatalf("the index did not start again: status=%d err=%q", a.code.searchIndex.status, a.code.searchIndex.err)
 	}
 
 	search := func(query string, want ...string) {
@@ -79,6 +106,27 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 		if a.code.searchError != "" || a.code.searchBackend != workspaceSearchBackendFlit || !slices.Equal(got, want) {
 			t.Fatalf("search %q = %q backend=%d err=%q", query, got, a.code.searchBackend, a.code.searchError)
 		}
+	}
+	if big := a.code.searchIndex.oversized; !strings.HasPrefix(big, "huge.log (") {
+		t.Fatalf("oversized files = %q", big)
+	}
+	// Without a ready index nothing is read over the connection; the search
+	// waits, and runs once the index is there.
+	a.code.searchIndex.status = codeSearchIndexChecking
+	a.code.searchQuery = "needle"
+	a.beginCodeSearch()
+	for a.code.searchRunning {
+		updates.waitForUpdate(t)
+	}
+	if len(a.code.searchResults) != 0 || !a.code.searchBuffersOnly || a.code.searchNotice == "" {
+		t.Fatalf("searched without an index: %d results, notice %q", len(a.code.searchResults), a.code.searchNotice)
+	}
+	a.ensureRemoteSearchIndex()
+	for a.code.searchIndex.busy || a.code.searchRunning {
+		updates.waitForUpdate(t)
+	}
+	if len(a.code.searchResults) != 2 {
+		t.Fatalf("the waiting search did not run: %d results, notice %q", len(a.code.searchResults), a.code.searchNotice)
 	}
 	search("needle", "-dash.txt", "子 目录/it's here.go")
 	// Changed, new and deleted files, none of them indexed yet.
@@ -102,6 +150,24 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	kept, ok, _ := reopened.narrow(ctx, client, root, a.code.files, workspaceSearchOptions{Query: "appeared"})
 	if !ok || !slices.Contains(kept, "other.txt") || slices.Contains(kept, "new.txt") || slices.Contains(kept, "子 目录/it's here.go") {
 		t.Fatalf("narrowed to %q ok=%v", kept, ok)
+	}
+	// As after switching to a very different branch: too much changed to patch,
+	// so the search waits for a new index and then runs.
+	for i := range remoteIndexOverlayMin + 100 {
+		write(fmt.Sprintf("branch/%04d.txt", i), "another branch\n")
+	}
+	write("branch/found.txt", "needle on the branch\n")
+	a.requestCodeFiles()
+	for a.code.filesLoading {
+		updates.waitForUpdate(t)
+	}
+	a.code.searchQuery = "needle on the branch"
+	a.beginCodeSearch()
+	for a.code.searchRunning || a.code.searchIndex.busy {
+		updates.waitForUpdate(t)
+	}
+	if got := a.code.searchResults; len(got) != 1 || got[0].Path != "branch/found.txt" || a.code.searchIndex.documents < remoteIndexOverlayMin {
+		t.Fatalf("after the rebuild: %d results, %d documents, notice %q", len(got), a.code.searchIndex.documents, a.code.searchNotice)
 	}
 	if keys := codeSearchIndexKeysFor(a.location.String()); len(keys) != 1 || keys[0] != filepath.Base(reopened.directory) {
 		t.Fatalf("cache cleanup keys %q do not name %q", keys, reopened.directory)

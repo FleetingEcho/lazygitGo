@@ -588,6 +588,7 @@ func (a *app) codeSearchSidebar() {
 			}
 		})
 	})
+	a.codeSearchIndexingAlert()
 	ui.DynamicOn(live(func() string { return a.code.searchNotice }), func(notice string) {
 		if notice != "" {
 			ui.Text(notice).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
@@ -1840,4 +1841,27 @@ func (a *app) codeSearchSortButton() {
 		}
 	})
 	keepStopArrows(button)
+}
+
+// codeSearchIndexingAlert says on the Search tab that the index is still being
+// built, which the index button's animation alone does not.
+func (a *app) codeSearchIndexingAlert() {
+	ui.DynamicOn(live(func() bool {
+		index := a.code.searchIndex
+		return !index.opening && ((index.busy && index.status != codeSearchIndexReady) || index.status == codeSearchIndexChecking)
+	}), func(building bool) {
+		if !building {
+			return
+		}
+		ui.Row().Role(ui.RoleStatus).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(9), s.Padding(9, 11),
+			s.Background(s.Palette.Warning.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius)) })).Children(func() {
+			ui.Spinner().Label(tr("Building the code search index"))
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(tr("The search index is not ready yet")).Style(s.FontWeight(s.Bold), smallText(1))
+				ui.Text(tr("Indexing usually takes a few seconds, longer for a large repository.")+" "+tr("Search is available once it is ready.")).
+					Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			})
+		})
+	})
 }

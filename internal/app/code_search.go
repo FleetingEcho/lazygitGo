@@ -830,7 +830,12 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	if remote && a.code.searchIndex.status == codeSearchIndexReady && (scope == scopeWorkspace || scope == scopeTags) {
 		remoteIndex = a.code.searchIndex.remote
 	}
-	buffersOnly := root == "" || (!remote && codeSearchRequiresIndex && !indexReady && (scope == scopeWorkspace || scope == scopeTags))
+	// An SSH workspace waits for its index like a local one: without it a
+	// search would read every file over the connection.
+	if remote {
+		indexReady = !codeSearchIndexingSupported() || a.code.searchIndex.status == codeSearchIndexReady
+	}
+	buffersOnly := root == "" || (codeSearchRequiresIndex && !indexReady && (scope == scopeWorkspace || scope == scopeTags))
 	a.code.searchBuffersOnly = buffersOnly
 	collapsed := maps.Clone(a.code.searchCollapsed)
 	collapsedRevision := a.code.searchCollapsedSeq
@@ -886,7 +891,13 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 					if remoteIndex != nil && !options.PreferNative {
 						disk, narrowed, rebuildRemote = remoteIndex.narrow(ctx, remoteClient, root, disk, options)
 					}
-					matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, disk, options, limit)
+					if rebuildRemote {
+						// Too much changed, as after switching branches: wait for
+						// the new index instead of reading every file.
+						buffersOnly, err = true, errCodeSearchIndexRequired
+					} else {
+						matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, disk, options, limit)
+					}
 					if narrowed {
 						backend = workspaceSearchBackendFlit
 					}
