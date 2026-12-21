@@ -62,6 +62,8 @@ func showTestWorkbench(t *testing.T, s *shell, tt *ui.Tester, updated *updates, 
 	if w == nil {
 		t.Fatal("Workbench did not open")
 	}
+	// Join background Git reads and cache writes before each fixture's TempDir cleanup.
+	t.Cleanup(a.stopWorkbench)
 	for range 40 {
 		if w.sched != nil && w.sched.Pending() == 0 && len(w.repos) > 0 && len(w.repos[0].Worktrees) > 0 {
 			break
@@ -485,8 +487,6 @@ func TestWorkbenchChangedFilesAppearOnTheFirstEntryAndAfterLeaving(t *testing.T)
 	s, tt, updated := newShellTester(t, repository.Snapshot{})
 	w := showTestWorkbench(t, s, tt, updated, repo)
 	a := s.activeApp()
-	// Join the final reads and cache write before the test removes its TempDir.
-	t.Cleanup(a.stopWorkbench)
 	// Nothing is clicked: the first row is shown selected as the page opens.
 	a.wantBranchData()
 	for round := 0; round < 2; round++ {
