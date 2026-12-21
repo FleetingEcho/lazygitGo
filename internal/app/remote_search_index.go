@@ -1,0 +1,476 @@
+package app
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/gob"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
+	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
+)
+
+// The search index of an SSH workspace is kept on this computer. The files are
+// downloaded once as a compressed stream; every search first asks the host for
+// their sizes and times and downloads only what changed. Nothing is installed
+// on the host, which then searches just the files the index picks.
+
+const (
+	remoteIndexVersion  = 1
+	remoteIndexBase     = "base.flit"
+	remoteIndexManifest = "manifest.gob"
+	// remoteIndexSample is how much content the builder is tuned on.
+	remoteIndexSample = 8 << 20
+	// remoteIndexOverlayMin is how many changed files are always patched in
+	// before a large enough share of them calls for a new index.
+	remoteIndexOverlayMin = 1000
+)
+
+// remoteStatScript prints "size mtime ctime name" for each NUL-ended name on
+// its input, with GNU or BSD stat.
+const remoteStatScript = `if stat -c %s . >/dev/null 2>&1; then xargs -0 stat -c '%s %.Y %.Z %n' 2>/dev/null
+else xargs -0 stat -f '%z %Fm %Fc %N' 2>/dev/null; fi
+true`
+
+type remoteIndexFile struct {
+	Size  int64
+	Stamp string
+	// Changed files are not in the base index; Trigrams stands in for them.
+	Changed  bool
+	Trigrams []uint32
+}
+
+type remoteIndexData struct {
+	Version int
+	Files   map[string]remoteIndexFile
+}
+
+// remoteSearchIndex is one SSH workspace's index. mu is held while it is
+// built, synced or asked.
+type remoteSearchIndex struct {
+	mu        sync.Mutex
+	directory string
+	base      *flitindex.Index
+	data      remoteIndexData
+}
+
+// remoteSearchIndexDirectory keys the cache by the workspace's ssh:// address,
+// which is also what the history cards hold, so cleanup finds it.
+func remoteSearchIndexDirectory(cacheDir, location string) string {
+	if cacheDir == "" || location == "" {
+		return ""
+	}
+	digest := sha256.Sum256([]byte(location))
+	return filepath.Join(cacheDir, codeSearchCacheDirName, hex.EncodeToString(digest[:16]))
+}
+
+// open loads the index a previous session left, if any.
+func (x *remoteSearchIndex) open() bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.base != nil {
+		return true
+	}
+	encoded, err := os.ReadFile(filepath.Join(x.directory, remoteIndexManifest))
+	if err != nil {
+		return false
+	}
+	var data remoteIndexData
+	if gob.NewDecoder(bytes.NewReader(encoded)).Decode(&data) != nil || data.Version != remoteIndexVersion {
+		return false
+	}
+	base, err := flitindex.Open(filepath.Join(x.directory, remoteIndexBase))
+	if err != nil {
+		return false
+	}
+	for name, file := range data.Files {
+		if file.Changed {
+			base.Apply(name, file.Trigrams)
+		}
+	}
+	x.base, x.data = base, data
+	return true
+}
+
+func (x *remoteSearchIndex) close() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.base != nil {
+		x.base.Close()
+		x.base = nil
+	}
+}
+
+func (x *remoteSearchIndex) info() (documents int, size int64) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if info, err := os.Stat(filepath.Join(x.directory, remoteIndexBase)); err == nil {
+		size = info.Size()
+	}
+	return len(x.data.Files), size
+}
+
+// statRemoteFiles asks the host, in one command, about every path the index
+// could hold. A path it cannot stat is left out.
+func statRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root string, paths []string) (map[string]remoteIndexFile, error) {
+	var input, output, problems bytes.Buffer
+	for _, name := range paths {
+		if !strings.ContainsAny(name, "\n\x00") && !workspaceSearchBinaryExtension(name) {
+			input.WriteString("./" + name + "\x00")
+		}
+	}
+	found := map[string]remoteIndexFile{}
+	if input.Len() == 0 {
+		return found, nil
+	}
+	if _, err := client.RunStreaming(ctx, sshworkspace.ExecOptions{Dir: root, Stdin: &input, Stdout: &output, Stderr: &problems},
+		"sh", "-c", remoteStatScript); err != nil {
+		return nil, fmt.Errorf("read remote file times: %w", err)
+	}
+	for line := range strings.SplitSeq(output.String(), "\n") {
+		parts := strings.SplitN(line, " ", 4)
+		if len(parts) != 4 {
+			continue
+		}
+		size, err := strconv.ParseInt(parts[0], 10, 64)
+		if err != nil || size > workspaceSearchMaxFileSize {
+			continue
+		}
+		found[strings.TrimPrefix(parts[3], "./")] = remoteIndexFile{Size: size, Stamp: parts[1] + " " + parts[2]}
+	}
+	return found, nil
+}
+
+// downloadRemoteFiles hands each named file to add, from one tar stream. A
+// file that vanished or could not be read is simply not handed over.
+func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root string, names []string, add func(string, []byte) error) error {
+	if len(names) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var input bytes.Buffer
+	for _, name := range names {
+		input.WriteString("./" + name + "\x00")
+	}
+	reader, writer := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		defer recoverBackgroundLog()
+		result, err := client.RunStreaming(ctx, sshworkspace.ExecOptions{Dir: root, Stdin: &input, Stdout: writer, Stderr: io.Discard},
+			"tar", "-czf", "-", "--null", "-T", "-")
+		// tar answers 1 or 2 for files that changed or vanished meanwhile.
+		if result.ExitCode == 1 || result.ExitCode == 2 {
+			err = nil
+		}
+		writer.CloseWithError(err)
+		done <- err
+	}()
+	read := func() error {
+		unzipped, err := gzip.NewReader(reader)
+		if err != nil {
+			return err
+		}
+		archive := tar.NewReader(unzipped)
+		for {
+			header, err := archive.Next()
+			if errors.Is(err, io.EOF) {
+				// Drain the padding, so the command can end.
+				_, err = io.Copy(io.Discard, unzipped)
+				return err
+			}
+			if err != nil {
+				return err
+			}
+			if header.Typeflag != tar.TypeReg || header.Size > workspaceSearchMaxFileSize {
+				continue
+			}
+			content, err := io.ReadAll(archive)
+			if err != nil {
+				return err
+			}
+			if err := add(strings.TrimPrefix(header.Name, "./"), content); err != nil {
+				return err
+			}
+		}
+	}
+	err := read()
+	if err != nil {
+		cancel()
+	}
+	reader.CloseWithError(err)
+	if runErr := <-done; err == nil {
+		err = runErr
+	}
+	if err != nil {
+		return fmt.Errorf("download remote files: %w", err)
+	}
+	return ctx.Err()
+}
+
+// build downloads everything and publishes a new base index.
+func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, limit int64) error {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	found, err := statRemoteFiles(ctx, client, root, paths)
+	if err != nil {
+		return err
+	}
+	var total int64
+	names := make([]string, 0, len(found))
+	for name, file := range found {
+		total += file.Size
+		names = append(names, name)
+	}
+	if total > limit {
+		return errCodeSearchIndexSourceBudget
+	}
+	slices.Sort(names)
+
+	builder := flitindex.NewBuilder(flitindex.Options{})
+	type document struct {
+		name    string
+		content []byte
+	}
+	var sample []document
+	sampled, training := 0, true
+	files := map[string]remoteIndexFile{}
+	train := func() error {
+		training = false
+		for _, held := range sample {
+			if err := builder.Add(held.name, held.content); err != nil {
+				return err
+			}
+		}
+		sample = nil
+		return nil
+	}
+	err = downloadRemoteFiles(ctx, client, root, names, func(name string, content []byte) error {
+		file, ok := found[name]
+		// The builder cannot index under three bytes; such a file stays
+		// unknown, so every search reads it.
+		if !ok || len(content) < 3 {
+			return nil
+		}
+		files[name] = file
+		if !training {
+			return builder.Add(name, content)
+		}
+		builder.Train(content)
+		sample = append(sample, document{name, content})
+		if sampled += len(content); sampled >= remoteIndexSample {
+			return train()
+		}
+		return nil
+	})
+	if err == nil {
+		err = train()
+	}
+	// WriteTo also stops the builder's workers, so it runs on failure too.
+	var encoded bytes.Buffer
+	_, writeErr := builder.WriteTo(&encoded)
+	if err != nil {
+		return err
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+	if x.base != nil {
+		x.base.Close()
+		x.base = nil
+	}
+	if err := writeRemoteIndexFile(x.directory, remoteIndexBase, encoded.Bytes()); err != nil {
+		return err
+	}
+	x.data = remoteIndexData{Version: remoteIndexVersion, Files: files}
+	if err := x.save(); err != nil {
+		return err
+	}
+	x.base, err = flitindex.Open(filepath.Join(x.directory, remoteIndexBase))
+	return err
+}
+
+func (x *remoteSearchIndex) save() error {
+	var encoded bytes.Buffer
+	if err := gob.NewEncoder(&encoded).Encode(x.data); err != nil {
+		return err
+	}
+	return writeRemoteIndexFile(x.directory, remoteIndexManifest, encoded.Bytes())
+}
+
+// writeRemoteIndexFile replaces a cache file, readable by this user only: it
+// is derived from the host's source.
+func writeRemoteIndexFile(directory, name string, content []byte) error {
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(directory, name+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(content)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), filepath.Join(directory, name))
+}
+
+// narrow drops the paths that cannot match, after bringing the index up to
+// date. ok is false when the index cannot help and every path must be read.
+// rebuild says so much changed that a new index is due.
+func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options workspaceSearchOptions) (kept []string, ok, rebuild bool) {
+	if !x.mu.TryLock() {
+		return paths, false, false
+	}
+	defer x.mu.Unlock()
+	if x.base == nil {
+		return paths, false, false
+	}
+	// Skip the round trip for a query the index cannot narrow.
+	if _, err := flitCandidates(ctx, x.base, options); errors.Is(err, errCodeSearchUnselective) {
+		return paths, false, false
+	}
+	found, err := statRemoteFiles(ctx, client, root, paths)
+	if err != nil {
+		return paths, false, false
+	}
+	var changed []string
+	for name, file := range found {
+		if known, exists := x.data.Files[name]; (!exists && file.Size >= 3) || (exists && known.Stamp != file.Stamp) {
+			changed = append(changed, name)
+		}
+	}
+	overlay := x.base.Overlay() + len(changed)
+	if overlay > max(remoteIndexOverlayMin, len(x.data.Files)/10) {
+		return paths, false, true
+	}
+	if len(changed) > 0 {
+		slices.Sort(changed)
+		err = downloadRemoteFiles(ctx, client, root, changed, func(name string, content []byte) error {
+			file, exists := found[name]
+			if !exists {
+				return nil
+			}
+			file.Changed, file.Trigrams = true, flitindex.Prepare(content)
+			x.base.Apply(name, file.Trigrams)
+			x.data.Files[name] = file
+			return nil
+		})
+		if err != nil {
+			return paths, false, false
+		}
+		// A failed save only means the same files are fetched again later.
+		_ = x.save()
+	}
+	candidates, err := flitCandidates(ctx, x.base, options)
+	if err != nil {
+		return paths, false, false
+	}
+	for _, name := range paths {
+		file, known := x.data.Files[name]
+		current, exists := found[name]
+		// Whatever the index does not hold as it is now gets read.
+		if !known || !exists || current.Stamp != file.Stamp || candidates[name] {
+			kept = append(kept, name)
+		}
+	}
+	return kept, true, false
+}
+
+// ensureRemoteSearchIndex opens the SSH workspace's index, or builds it in the
+// background. Searches read every file until it is ready.
+func (a *app) ensureRemoteSearchIndex() {
+	state := &a.code.searchIndex
+	if !a.code.filesLoaded || a.code.filesTruncated || state.busy ||
+		state.status == codeSearchIndexReady || state.status == codeSearchIndexUnavailable || state.err != "" {
+		return
+	}
+	client, err := a.remoteWorkspaceClient()
+	directory := remoteSearchIndexDirectory(a.pathCache, a.location.String())
+	if err != nil || directory == "" {
+		return
+	}
+	if state.remote == nil {
+		state.remote = &remoteSearchIndex{directory: directory}
+	}
+	index, rebuild := state.remote, state.compact
+	state.compact = false
+	state.busy, state.status = true, codeSearchIndexChecking
+	state.token++
+	token, root := state.token, a.snapshot.Root
+	paths := slices.Clone(a.code.files)
+	limit := codeSearchIndexSourceBytesLimit()
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	state.cancel = cancel
+	go func() {
+		defer a.recoverBackground()
+		var err error
+		if rebuild || !index.open() {
+			release, ok := acquireCodeSearchIndexBuild()
+			if !ok {
+				err = context.Canceled
+			} else {
+				err = index.build(ctx, client, root, paths, limit)
+				release()
+			}
+		}
+		documents, size := index.info()
+		a.updateChanged(func() bool {
+			current := &a.code.searchIndex
+			if token != current.token {
+				return false
+			}
+			current.busy, current.cancel = false, nil
+			current.documents, current.bytes = documents, size
+			switch {
+			case err == nil:
+				current.status = codeSearchIndexReady
+			case errors.Is(err, errCodeSearchIndexSourceBudget):
+				current.status = codeSearchIndexUnavailable
+			default:
+				current.status = codeSearchIndexMissing
+				if ctx.Err() == nil {
+					current.err = safeError(err)
+				}
+			}
+			return a.workspaceTab == sectionCode
+		})
+	}()
+}
+
+// rebuildRemoteSearchIndex makes a new index after too much changed.
+func (a *app) rebuildRemoteSearchIndex() {
+	state := &a.code.searchIndex
+	if state.busy {
+		return
+	}
+	state.status, state.compact, state.err = codeSearchIndexStale, true, ""
+	a.ensureRemoteSearchIndex()
+}
+
+// retryRemoteSearchIndex is the index button's way to start or try again.
+func (a *app) retryRemoteSearchIndex() {
+	a.code.searchIndexWanted = true
+	a.code.searchIndex.err, a.code.searchIndex.status = "", codeSearchIndexMissing
+	if !a.code.filesLoaded {
+		a.requestCodeFiles()
+		return
+	}
+	a.ensureRemoteSearchIndex()
+}

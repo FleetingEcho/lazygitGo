@@ -134,18 +134,22 @@ func parseRemoteGitNames(output []byte) []string {
 	return names
 }
 
+// remoteGitFilesScript prints Git's files that are regular files on disk, not
+// links, submodules or deleted ones. It checks them all on the remote host: one
+// round trip per file made a large repository load for hours.
+const remoteGitFilesScript = `t=$(mktemp) || exit
+trap 'rm -f "$t"' EXIT
+git ls-files -z --cached --others --exclude-standard >"$t" || exit
+xargs -0 sh -c 'for f; do if [ -f "$f" ] && [ ! -L "$f" ]; then printf "%s\\0" "$f"; fi; done' sh <"$t"`
+
+// listRemoteCodeFiles only lists. Reading or writing a file still checks it and
+// its parent directories for links.
 func listRemoteCodeFiles(ctx context.Context, client remoteWorkspaceClient, root string) ([]string, error) {
-	result, err := client.Run(ctx, root, "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	result, err := client.Run(ctx, root, "sh", "-c", remoteGitFilesScript)
 	if err != nil {
 		return nil, err
 	}
-	names := parseRemoteGitNames(result.Output)
-	paths := make([]string, 0, len(names))
-	for _, name := range names {
-		if _, _, statErr := remoteRegularFile(client, root, name); statErr == nil {
-			paths = append(paths, name)
-		}
-	}
+	paths := parseRemoteGitNames(result.Output)
 	sort.Strings(paths)
 	return paths, nil
 }
@@ -156,7 +160,15 @@ func listRemoteCodeEmptyDirectories(ctx context.Context, client remoteWorkspaceC
 		return nil
 	}
 	var directories []string
-	for _, name := range parseRemoteGitNames(result.Output) {
+	// Only the names ending in "/" are directories; asking the host about every
+	// untracked file would cost a round trip each.
+	var listed []byte
+	for _, name := range strings.SplitAfter(string(result.Output), "\x00") {
+		if strings.HasSuffix(name, "/\x00") {
+			listed = append(listed, name...)
+		}
+	}
+	for _, name := range parseRemoteGitNames(listed) {
 		filename, pathErr := remoteWorkspacePath(root, name)
 		if pathErr != nil {
 			continue

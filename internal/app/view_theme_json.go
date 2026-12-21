@@ -102,7 +102,7 @@ func (a *app) themeEditorJSONView() {
 	}
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Height(s.Fill), s.Gap(8)).Children(func() {
 		a.themeEditorNamePicker()
-		a.jsonEditor(&draft.text, tr("Theme JSON"), func() { draft.problem = ""; redraw() }, s.Grow(1), s.MinHeight(0))
+		a.jsonEditor(&draft.text, tr("Theme JSON"), func() { draft.problem = "" }, s.Grow(1), s.MinHeight(0))
 		ui.Show(live(func() bool { return draft.problem != "" }), func() {
 			ui.Text(live(func() string { return draft.problem })).Style(s.TextColor(s.Palette.Danger))
 		})

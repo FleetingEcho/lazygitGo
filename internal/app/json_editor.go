@@ -51,6 +51,8 @@ func (a *app) jsonEditor(text *string, label string, onChange func(), box ...s.A
 			if onChange != nil {
 				onChange()
 			}
+			// Buttons and hints that follow the text read it only on a redraw.
+			redraw()
 		}
 	})
 	style := append([]s.Attr{s.Width(s.Fill), s.MinWidth(0), s.Background(s.Palette.Surface.Alpha(0.55)),
