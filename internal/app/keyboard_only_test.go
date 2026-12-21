@@ -626,15 +626,13 @@ func TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus(t *testing.T) {
 	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
 	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
-		h.tester.Key(0, ui.KeyUp)
-		frames()
+		h.press(t, ui.KeyUp)
 	}
 	if !h.tester.Focused("Refresh changes") {
 		t.Fatal("Up did not climb to the page's top row of icons")
 	}
 	for i := 0; i < 3; i++ {
-		h.tester.Key(0, ui.KeyUp)
-		frames()
+		h.press(t, ui.KeyUp)
 		if _, ok := focusedButton(h); !ok {
 			t.Fatalf("Up %d past the top row dropped the focus", i+1)
 		}
@@ -659,8 +657,7 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
 	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
-		h.tester.Key(0, ui.KeyUp)
-		frames()
+		h.press(t, ui.KeyUp)
 	}
 	button, found := h.tester.Find("Refresh changes")
 	if !found || !h.tester.Focused("Refresh changes") {
@@ -681,10 +678,8 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 	}
 	ringed := band()
 	// The same button without the focus: only the ring differs.
-	h.tester.Key(0, ui.KeyLeft)
-	frames()
-	h.tester.Key(0, ui.KeyDown)
-	frames()
+	h.press(t, ui.KeyLeft)
+	h.press(t, ui.KeyDown)
 	if h.tester.Focused("Refresh changes") {
 		t.Fatal("the focus did not leave Refresh changes")
 	}

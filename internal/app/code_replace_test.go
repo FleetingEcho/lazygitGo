@@ -285,6 +285,8 @@ func TestClickingAMatchWithReplaceOpenShowsADiffOfTheReplacement(t *testing.T) {
 	if h.app.code.comparison != nil {
 		t.Fatal("a click opened the preview while the replace field was closed")
 	}
+	// Keep the asynchronous read inside this test's workspace-stub lifetime.
+	waitForCodeDocument(t, h, "source.txt")
 }
 
 func TestReplaceAllOnlyReadsTheFilesThatMatched(t *testing.T) {
