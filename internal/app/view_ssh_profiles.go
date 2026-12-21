@@ -208,9 +208,11 @@ func (a *app) sshWorkspaceModal() {
 					})
 					iconButton("Close SSH workspace", "Escape", closeIcon, nil, a.closeSSHWorkspacePicker)
 				})
-				ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(2), s.NoShrink(true)).Children(func() {
-						a.sshWorkspaceProfiles()
+				// The empty state sits outside the scroll view, so that it can
+				// take the room under the header and center itself in it.
+				ui.Show(live(func() bool { return len(a.settings.SSHProfiles) == 0 }), a.sshWorkspaceEmptyState, func() {
+					ui.ScrollView().Style(s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.Padding(2), s.NoShrink(true)).Children(a.sshWorkspaceProfiles)
 					})
 				})
 			})
@@ -220,9 +222,7 @@ func (a *app) sshWorkspaceModal() {
 
 func (a *app) sshWorkspaceProfiles() {
 	// Two steps: the profiles first, and only once one is chosen, its folders.
-	ui.Show(live(func() bool { return len(a.settings.SSHProfiles) == 0 }), a.sshWorkspaceEmptyState, func() {
-		ui.Show(live(func() bool { _, ok := a.selectedSSHProfile(); return ok }), a.sshWorkspaceFolderStep, a.sshWorkspaceProfileStep)
-	})
+	ui.Show(live(func() bool { _, ok := a.selectedSSHProfile(); return ok }), a.sshWorkspaceFolderStep, a.sshWorkspaceProfileStep)
 }
 
 // sshWorkspaceProfileStep is the first step: the profiles, and nothing else.
@@ -251,7 +251,7 @@ func (a *app) chooseAnotherSSHProfile() {
 // sshWorkspaceEmptyState is the picker with no profile yet: one call to action,
 // in the middle of the dialog rather than a line of text and a corner button.
 func (a *app) sshWorkspaceEmptyState() {
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Percent(100)), s.MinHeight(300), s.Grow(1), s.Gap(10), s.Padding(24),
+	ui.Column().Style(s.Width(s.Fill), s.MinHeight(300), s.Grow(1), s.Gap(10), s.Padding(24),
 		s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		ui.Box().Style(s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14)),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 6)) })).Children(func() {

@@ -179,7 +179,7 @@ func orderButton(topological func() bool, set func(bool)) {
 		}
 		return tr("Date order")
 	}))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
 		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
 	}))
 	button.Children(func() {
@@ -360,7 +360,7 @@ func highlightButton(tracing func() bool, toggle func()) {
 		}
 		return tr("Highlight the branch of the chosen commit")
 	}))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if tracing() {
 			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
 				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
@@ -393,7 +393,7 @@ func rowStyleButton(compact func() bool, toggle func()) {
 		}
 		return tr("Show roomy rows with avatars and details")
 	}))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if compact() {
 			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
 				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))

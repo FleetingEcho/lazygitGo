@@ -438,7 +438,7 @@ const swapRefsTooltip = "Swap the From and To refs.\nBranch changes: shows what 
 
 func compareHeaderIconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run func()) {
 	button := navButton("").Style(s.Width(compareControlHeight), s.Height(compareControlHeight), s.Padding(0),
-		s.Align(s.Center), s.Justify(s.Center)).Label(tr(label)).Tooltip(tr(tooltip))
+		s.Align(s.Center), s.Justify(s.Center), iconFrame(), classicBevel(true)).Label(tr(label)).Tooltip(tr(tooltip))
 	if disabled != nil {
 		button.Disabled(liveBool(disabled))
 	}
@@ -480,13 +480,15 @@ func (a *app) comparePage() {
 				framedConfirm(tr("Compare"), false).Style(s.Height(compareControlHeight)).
 					Tooltip(tr("Read the changed files and their diffs")).
 					Disabled(liveBool(cannot)).OnClick(handler(begin))
-				compareHeaderIconButton("Refresh comparison", "Refresh comparison", refreshIcon, func() bool {
-					return a.compare.appliedFrom == "" || a.compare.filesLoading
-				}, a.refreshAppliedCompare)
-				compareHeaderIconButton("Fetch and compare again", fetchAndCompareTooltip, fetchIcon, func() bool {
-					return a.compare.appliedFrom == "" || a.compare.filesLoading || a.actionBusy || len(a.snapshot.Remotes) == 0
-				}, a.fetchAndCompare)
-				compareHeaderIconButton("Cancel comparison", "Cancel comparison", closeIcon, nil, a.resetComparePage)
+				ui.Row().Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(func() {
+					compareHeaderIconButton("Refresh comparison", "Refresh comparison", refreshIcon, func() bool {
+						return a.compare.appliedFrom == "" || a.compare.filesLoading
+					}, a.refreshAppliedCompare)
+					compareHeaderIconButton("Fetch and compare again", fetchAndCompareTooltip, fetchIcon, func() bool {
+						return a.compare.appliedFrom == "" || a.compare.filesLoading || a.actionBusy || len(a.snapshot.Remotes) == 0
+					}, a.fetchAndCompare)
+					compareHeaderIconButton("Cancel comparison", "Cancel comparison", closeIcon, nil, a.resetComparePage)
+				})
 			})
 			ui.DynamicOn(live(a.compareDirection), func(direction string) {
 				if direction != "" {

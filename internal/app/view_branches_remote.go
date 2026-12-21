@@ -259,9 +259,9 @@ func (a *app) branchGroupHeader(group int, name string, count func() int, folded
 		pillBadge(live(func() string { return strconv.Itoa(count()) }))
 		ui.Spacer()
 		if group == 0 {
-			a.localManageButtons()
+			ui.Row().Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.localManageButtons)
 		} else {
-			a.remoteManageButtons()
+			ui.Row().Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.remoteManageButtons)
 		}
 	})
 }
@@ -280,7 +280,7 @@ func (a *app) localManageButtons() {
 	ui.Show(live(a.canMutateGitWorkspace), func() {
 		// The same framed button as the "+" beside it.
 		more := navButton("").Label(tr("Branch tools")).Tooltip(tr("Update, clean up and arrange branches"))
-		more.Style(s.Padding(rowIconButtonPadding), classicFrame(), classicBevel(true))
+		more.Style(s.Padding(rowIconButtonPadding), iconFrame(), classicBevel(true))
 		more.Children(func() {
 			ui.Icon(settingsIcon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
 		})

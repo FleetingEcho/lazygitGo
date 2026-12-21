@@ -223,6 +223,8 @@ type appSettings struct {
 	// ExternalEditors contains additional named commands offered by Settings
 	// and the Editor header's direct-launch menu.
 	ExternalEditors []editorPreset `json:"externalEditors,omitempty"`
+	// RemovedEditorPresets names the offered editors the user has deleted.
+	RemovedEditorPresets []string `json:"removedEditorPresets,omitempty"`
 	// Built-in editor presentation and language intelligence preferences.
 	EditorPreferencesConfigured bool   `json:"editorPreferencesConfigured,omitempty"`
 	EditorWordWrap              bool   `json:"editorWordWrap"`
@@ -463,10 +465,10 @@ func defaultSettings() appSettings {
 	base := themeChoices["Nord"].build()
 	return appSettings{
 		FlitIndexingDefaultOn:         true,
-		SquareCorners:                 "on",
+		SquareCorners:                 "off",
 		Bevel:                         "on",
-		ButtonBorders:                 "on",
-		Shadows:                       "on",
+		ButtonBorders:                 "off",
+		Shadows:                       "off",
 		Theme:                         defaultTheme,
 		Accent:                        "",
 		FontSize:                      float64(base.FontSize),
@@ -614,7 +616,7 @@ func normalizeSettings(s appSettings) appSettings {
 	if s.EditorWhitespace != "selection" && s.EditorWhitespace != "none" && s.EditorWhitespace != "all" && s.EditorWhitespace != "trailing" && s.EditorWhitespace != "boundary" {
 		s.EditorWhitespace = "selection"
 	}
-	s.ExternalEditors = normalizeExternalEditors(s.ExternalEditors)
+	s.ExternalEditors = normalizeExternalEditors(s.ExternalEditors, s.RemovedEditorPresets...)
 	if s.SearchExcludedDirectories == nil {
 		s.SearchExcludedDirectories = defaultWorkspaceSearchExcludedDirectories()
 	} else {

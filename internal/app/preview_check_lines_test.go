@@ -235,7 +235,7 @@ func TestLineHistoryIsRememberedRecordedAndHasAContextMenu(t *testing.T) {
 	h.refresh()
 	h.rightClick(t, "a1 Add upload")
 	menu := h.texts()
-	for _, want := range []string{"Show in History", "Show in Graph", "Open file in Editor", "Copy", "Compare"} {
+	for _, want := range []string{"Show in History", "Show in Graph", "Open in built-in editor", "Copy", "Compare"} {
 		if !slices.Contains(menu, want) {
 			t.Errorf("the commit menu has no %q: %q", want, menu)
 		}

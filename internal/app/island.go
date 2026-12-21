@@ -172,6 +172,34 @@ func classicFrame() s.Attr {
 	})
 }
 
+// iconButtonGap is the room between neighboring icon buttons, everywhere.
+const iconButtonGap float32 = 4
+
+// iconFrame is classicFrame for a button that is only an icon. With Button
+// borders off it also takes away the outline and face the framework gives a
+// button, so every icon button looks alike. A button with no raised edge either
+// is bare: its glyph takes the color of what it sits on, which keeps it
+// readable on a selected row.
+func iconFrame() s.Attr {
+	return s.Of(cockpitRadius(0), classicFrame(), themed(func(t *ui.Theme) s.Attr {
+		c := currentChrome()
+		// The glyph is the theme's text color, as on the toolbars that set it
+		// themselves, so a row's buttons do not differ from theirs.
+		if c.borders {
+			return s.TextColor(t.Text)
+		}
+		// A raised edge needs a face of its own to be the edge of: see-through,
+		// it would take a selected row's color and look unlike its neighbors.
+		if c.bevel {
+			return s.Of(s.Background(t.Surface), s.TextColor(t.Text), s.BorderWidth(0), s.Disabled(s.BorderWidth(0)),
+				s.Hover(s.Background(t.SurfaceHover)))
+		}
+		none := s.RGBA(0, 0, 0, 0)
+		return s.Of(s.Background(none), s.BorderWidth(0), s.Disabled(s.BorderWidth(0), s.Background(none)),
+			s.Hover(s.Background(t.Text.Alpha(0.14))), s.Pressed(s.Background(t.Text.Alpha(0.22))))
+	}))
+}
+
 // readableOnFace is black on a light button face and white on a dark one, so a
 // label never fades into the face whatever the theme.
 func readableOnFace(face s.Color) s.Color {

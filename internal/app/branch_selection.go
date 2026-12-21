@@ -82,7 +82,7 @@ func (a *app) branchSelectionModeButton() {
 	on := func() bool { return a.branchSelectionMode }
 	button := navButton("").Label(tr("Select multiple branches")).Tooltip(tr("Show or hide branch selection checkboxes")).
 		Disabled(liveBool(func() bool { return a.actionBusy }))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if on() {
 			return s.Background(t.Accent.Alpha(0.14))
 		}

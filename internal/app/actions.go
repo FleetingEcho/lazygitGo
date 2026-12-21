@@ -666,6 +666,10 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 			a.setWorkspaceTab(start)
 		}
 		a.startSectionOnce = 0
+		if file := a.startFileOnce; file != "" {
+			a.startFileOnce = ""
+			a.openGitFileInBuiltInEditor(a.snapshot.Root, file)
+		}
 		a.syncRepositoryWatch()
 		a.suggestRepositoryPerformance()
 	}

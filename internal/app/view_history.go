@@ -1676,7 +1676,7 @@ func (a *app) commitInfoToggle() {
 	barMember(button)
 	// Folded, the button shows it, as the diff options show what is on, so
 	// the hidden information is not mistaken for missing.
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if folded() {
 			return s.Of(s.Radius(t.Radius), s.Background(t.Accent.Alpha(0.22)), s.BorderWidth(1),
 				s.BorderColor(t.Accent.Alpha(0.55)), s.TextColor(t.Accent), s.Hover(s.Background(t.Accent.Alpha(0.32))))

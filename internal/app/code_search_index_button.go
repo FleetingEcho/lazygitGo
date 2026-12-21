@@ -113,7 +113,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		tooltip = tr("This repository is not indexed, so search is unavailable. Click to build the index.")
 		run = a.confirmStartCodeSearchIndex
 	}
-	button := navButtonBase().Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+	button := navButtonBase().Style(iconButtonSize(), iconFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 		s.Hover(s.Background(s.Palette.SurfaceHover))).Label(label)
 	tip := richTip{Title: label, Body: tooltip, Notice: notice}
 	if skips != "" {

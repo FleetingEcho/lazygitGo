@@ -534,6 +534,14 @@ func (a *app) pushDetailViewState() commitDetailViewState {
 		selectFileRow:  a.selectPushFileRow,
 		filesTitle:     "Files",
 		fileMenu: func(m *ui.Menu, _ repository.Commit, file repository.CommitFile, services uiServices) {
+			root := a.snapshot.Root
+			m.Item(tr("Open in built-in editor")).OnClick(handler(func() {
+				// The dialog would cover the editor.
+				a.closePushReview()
+				a.openGitFileInBuiltInEditor(root, file.Path)
+			}))
+			a.openInExternalEditorMenu(m, file.Path, 0)
+			m.Separator()
 			m.Item(tr("Copy path")).OnClick(handler(func() {
 				services.WriteClipboard(file.Path)
 				a.notifyCopied(services, "path", file.Path)

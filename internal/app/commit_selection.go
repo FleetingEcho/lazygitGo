@@ -157,7 +157,7 @@ func (a *app) commitSelectionModeButton() {
 func batchModeButton(label, tooltip string, mode, busy func() bool, toggle func()) ui.Element {
 	on := liveBool(mode)
 	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).Disabled(liveBool(busy))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if on() {
 			return s.Background(t.Accent.Alpha(0.14))
 		}

@@ -646,6 +646,11 @@ func (a *app) requestCodeFiles() {
 	if a.snapshot.Root == "" || a.code.filesLoading {
 		return
 	}
+	// The list on screen stays as it is under an open menu.
+	if a.menuShowing && a.code.files != nil {
+		a.codeFilesDeferred = true
+		return
+	}
 	root := a.snapshot.Root
 	a.code.filesToken++
 	token := a.code.filesToken
@@ -697,6 +702,11 @@ func (a *app) requestCodeFiles() {
 			}
 			a.code.filesLoading = false
 			a.code.filesLoaded = true
+			// A menu opened while the list was read: read it again later.
+			if a.menuShowing && a.code.files != nil {
+				a.codeFilesDeferred = true
+				return false
+			}
 			if filesTruncated && !a.code.filesTruncated {
 				a.resetCodeSearchIndex()
 			}
