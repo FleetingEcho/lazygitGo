@@ -657,8 +657,8 @@ func (a *app) stashListPane() {
 			listRefreshButton(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
 			rowIconButton("Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
 				a.showRecoveryModal = true
-			}).Style(iconButtonSize(), classicFrame(), classicBevel(true))
-			rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm).Style(iconButtonSize(), classicFrame(), classicBevel(true))
+			}).Style(iconButtonSize(), iconFrame(), classicBevel(true))
+			rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm).Style(iconButtonSize(), iconFrame(), classicBevel(true))
 			a.stashSelectionModeButton()
 			a.listFilterButton(&a.stashFilterState, a.stashFilterSpec())
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionStash], "Collapse list pane")
@@ -741,13 +741,15 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 			})
 		})
 		ui.Show(func() bool { trackUI(); return !a.stashSelectionMode && (hover.Get() || row.Selected()) }, func() {
-			rowIconButton("Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, func() {
-				a.selectStashRow(row.Index())
-				a.applyStash(stash)
-			})
-			rowIconButton("Discard "+stash.Name, "Discard this saved work", undoIcon, func() {
-				a.selectStashRow(row.Index())
-				a.confirmStashMutationFor(stash, false)
+			ui.Row().Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(func() {
+				rowIconButton("Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, func() {
+					a.selectStashRow(row.Index())
+					a.applyStash(stash)
+				})
+				rowIconButton("Discard "+stash.Name, "Discard this saved work", undoIcon, func() {
+					a.selectStashRow(row.Index())
+					a.confirmStashMutationFor(stash, false)
+				})
 			})
 		})
 	})

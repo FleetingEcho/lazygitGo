@@ -1014,7 +1014,7 @@ func (a *app) changesHeader() {
 		})
 		ui.Spacer()
 		a.fileMutationIndicator()
-		ui.Row().Key("changes-header-actions").Style(s.Align(s.Center), s.Gap(3)).Children(func() {
+		ui.Row().Key("changes-header-actions").Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(func() {
 			listRefreshButton(a.repositoryRefresh("Refresh changes", "Read the changes again (F5)"))
 			ui.DynamicOn(live(func() bool { return a.fileTreeMode }), func(tree bool) {
 				label, tip := "Show files as tree", "Group files by directory"
@@ -1040,7 +1040,7 @@ func (a *app) changesHeader() {
 
 func (a *app) changesMoreActions() {
 	more := navButtonBase().Label(tr("More actions")).Tooltip(tr("More actions")).
-		Style(s.Padding(5), cockpitRadius(0), classicFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover)))
+		Style(s.Padding(5), cockpitRadius(0), iconFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	more.Children(func() { ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text)) })
 	more.PopoverMenuButton(func(menu *ui.Menu) {
 		if a.canMutateGitWorkspace() {

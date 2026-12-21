@@ -244,7 +244,7 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 		// made after the one it follows. Its icon takes the full text color like
 		// its neighbours': a muted one reads as disabled.
 		theme := navButtonBase().Style(iconButtonSize(), cornerRadius(6), s.TextColor(s.Palette.Text),
-			s.Hover(s.Background(s.Palette.SurfaceHover)), classicFrame(), classicBevel(true))
+			s.Hover(s.Background(s.Palette.SurfaceHover)), iconFrame(), classicBevel(true))
 		a.themeMenuButton(theme)
 		flatIconButton("Settings", "Settings (Ctrl+,)", settingsIcon, 16, 8, nil, a.openSettings)
 	})

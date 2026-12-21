@@ -998,7 +998,9 @@ func TestShellSurfaceIsSquareWithSquareCorners(t *testing.T) {
 	previous := currentChrome()
 	setChrome(chromeStyle{square: true, shadows: true})
 	t.Cleanup(func() { setChrome(previous) })
-	_, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/square")})
+	s, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/square")})
+	s.activeApp().settings.SquareCorners = "on"
+	s.activeApp().settingsChanged()
 	redraw()
 	tt.Frame()
 	image := tt.Image()

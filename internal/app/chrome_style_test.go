@@ -6,10 +6,11 @@ import "testing"
 func TestPreviewThemeKeepsTheSurfaceStyle(t *testing.T) {
 	s := defaultSettings()
 	s.Theme = "Cyberpunk Dark"
+	s.ButtonBorders = "on"
 	themeForSettingsCached(s, true)
 	want := currentChrome()
 	if !want.borders {
-		t.Fatalf("defaults should have borders on: %+v", want)
+		t.Fatalf("the chosen surface style has borders on: %+v", want)
 	}
 	previewTheme(appSettings{Theme: "Nord"}, true)
 	if got := currentChrome(); got != want {

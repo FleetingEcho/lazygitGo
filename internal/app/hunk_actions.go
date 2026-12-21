@@ -124,7 +124,7 @@ func (a *app) hunkModeButton() {
 // loads, so repeated next/previous actions never depend on network-speed work.
 func (a *app) changedFileNavigationControls() {
 	window := ui.Current()
-	ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(2)).Children(func() {
+	ui.Row().Style(s.Justify(s.End), s.Align(s.Center), s.Gap(iconButtonGap)).Children(func() {
 		ui.Show(func() bool { return window.Size().Get().Width >= 1000 }, func() {
 			ui.Text(tr("File")).Style(s.TextColor(s.Palette.Text), smallText(2), s.Margin(0, 4, 0, 0))
 		})

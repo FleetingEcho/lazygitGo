@@ -430,6 +430,9 @@ func (s *shell) newTab(path string) *tab {
 	a.openEditorTab = func(path string) {
 		s.request(func() { s.openEditorTab(path) })
 	}
+	a.openEditorFile = func(path, file string) {
+		s.request(func() { s.openEditorFile(path, file) })
+	}
 	a.openHomeTab = func() {
 		s.request(s.showHome)
 	}

@@ -724,6 +724,8 @@ func (a *app) diffTabMenu(m *ui.Menu, label string, services uiServices) {
 		a.closeDiffTab(src, "all", label, staged)
 	}))
 	m.Separator()
+	a.openInEditorItems(m, label)
+	m.Separator()
 	m.Item(tr("Copy relative path")).OnClick(handler(func() {
 		a.notifyCopied(services, "relative path", label)
 	}))

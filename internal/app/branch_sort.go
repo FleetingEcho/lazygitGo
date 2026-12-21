@@ -123,7 +123,7 @@ func sortByNumberDescending[T any](rows []T, key func(T) int64) {
 func (a *app) branchSortButton() {
 	active := func() bool { return a.branchSortKey() != branchSortGit }
 	button := navButtonBase().Label(tr("Sort branches")).Tooltip(tr("Choose the order the branches are listed in")).Checked(liveBool(active))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
 		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
 	}))
 	button.Children(func() {

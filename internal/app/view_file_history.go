@@ -20,7 +20,7 @@ const fileHistoryPage = 100
 // history, and copy either of its paths.
 func (a *app) commitFileMenu(m *ui.Menu, commit *repository.Commit, file repository.CommitFile, services uiServices) {
 	root := a.snapshot.Root
-	m.Item(tr("Open in built-in editor")).OnClick(handler(func() { a.openGitFileInBuiltInEditor(root, file.Path) }))
+	a.openInEditorItems(m, file.Path)
 	if commit != nil {
 		m.Item(tr("Blame in a tab")).OnClick(handler(func() { a.beginCommitBlame(*commit, file.Path) }))
 		m.Item(tr("Blame in built-in editor")).OnClick(handler(func() { a.openGitFileBlameInBuiltInEditor(root, file.Path) }))

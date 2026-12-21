@@ -156,6 +156,7 @@ func (a *app) codeTabMenu(m *ui.Menu, id int, path string, index int, services u
 	// A new file has no path to copy yet.
 	if !isScratchCodePath(path) {
 		m.Separator()
+		a.openInExternalEditorMenu(m, path, 0)
 		a.codeCopyPathItems(m, path, services)
 	}
 }
@@ -194,6 +195,10 @@ func (a *app) codeExplorerMenu(m *ui.Menu, item fileTreeRow, services uiServices
 		a.openCodeItemInExplorer(item)
 	}))
 	m.Separator()
+	if !item.isDirectory() {
+		a.openInEditorItems(m, item.path)
+		m.Separator()
+	}
 	if !a.editorOnlyWorkspace() && !item.isDirectory() {
 		m.Item(tr("View File History")).OnClick(a.on(func() {
 			a.openFileHistory(item.path)

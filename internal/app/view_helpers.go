@@ -215,7 +215,7 @@ func primaryIconButton(label, tooltip string, icon *ui.SVG, disabled func() bool
 // changing their labels, tooltips, keyboard behavior or button semantics.
 func compactIconButton(button ui.Element) ui.Element {
 	barMember(button)
-	return button.Style(compactIconStyle, classicFrame(), classicBevel(true))
+	return button.Style(compactIconStyle, iconFrame(), classicBevel(true))
 }
 
 // compactTextButton gives labeled actions the same height and vertical rhythm
@@ -271,7 +271,7 @@ func confirmTextButton(label, tooltip string, danger bool, disabled func() bool,
 // smallIconButton and smallTextButton are one size below the compact pair, for
 // a dense strip such as the conflict toolbar.
 func smallIconButton(button ui.Element) ui.Element {
-	return button.Style(smallIconStyle, classicFrame(), classicBevel(true))
+	return button.Style(smallIconStyle, iconFrame(), classicBevel(true))
 }
 
 func smallTextButton(button ui.Element) ui.Element {
@@ -1152,7 +1152,7 @@ func paneToggle(button ui.Element) ui.Element {
 				return s.Radius(0)
 			}
 			return s.Radius(min(t.Radius, 4))
-		}), classicFrame(), classicBevel(true),
+		}), iconFrame(), classicBevel(true),
 		s.Hover(s.Background(s.Palette.SurfaceHover)))
 }
 
@@ -1396,7 +1396,7 @@ func (a *app) dialogOpen(includeDiffFullscreen, inline bool) bool {
 // icon shows, so the label and tooltip carry its meaning.
 func commitHeaderButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
 	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true))
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true))
 	button.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(13))
 	})
@@ -1440,7 +1440,7 @@ func filterButton(label, tooltip string, size, rest, pad float32, active func() 
 	// The applied state is exposed as a pressed toggle, so assistive
 	// technology reports it too, while the name stays the control's own.
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), s.Dynamic(func() s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), s.Dynamic(func() s.Attr {
 		if on() {
 			return s.Of(s.Background(s.Palette.Accent), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
 				s.Hover(s.Background(s.Palette.AccentHover)))
@@ -1807,7 +1807,7 @@ func quietButton(pad float32) ui.Element {
 			}
 			return s.Radius(t.Radius)
 		}),
-		classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover)))
+		iconFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	return button
 }
 
@@ -1835,7 +1835,7 @@ func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
 	// The same button as the toolbar's icon buttons, only smaller: its face,
 	// border and raised edge follow the theme's settings.
 	button := navButton("").Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
-	button.Style(s.Padding(rowIconButtonPadding), classicFrame(), classicBevel(true))
+	button.Style(s.Padding(rowIconButtonPadding), iconFrame(), classicBevel(true))
 	button.Children(func() {
 		ui.Icon(icon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
 	})

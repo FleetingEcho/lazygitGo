@@ -26,7 +26,7 @@ func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trai
 		control := navButtonBase().Label(tr(copyLabel)).Tooltip(tr("Copy the full commit hash")).
 			Disabled(liveBool(func() bool { return a.actionBusy })).
 			OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit.Hash) }))
-		control.Style(iconButtonSize(), classicFrame(), classicBevel(true))
+		control.Style(iconButtonSize(), iconFrame(), classicBevel(true))
 		barMember(control)
 		control.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
 		if trailing != nil {
@@ -50,7 +50,7 @@ func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEdit
 		b := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).
 			Disabled(liveBool(func() bool { return disabled() || a.actionBusy })).
 			OnClick(handler(run))
-		b.Style(iconButtonSize(), classicFrame(), classicBevel(true))
+		b.Style(iconButtonSize(), iconFrame(), classicBevel(true))
 		barMember(b)
 		b.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
 	}

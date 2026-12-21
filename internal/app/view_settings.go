@@ -1196,6 +1196,39 @@ func (a *app) customEditorForm() {
 	})
 }
 
+// editorPresetButton chooses an editor. One that can be deleted carries its own
+// × inside the button: a bare glyph, without a border or a face, so the two read
+// as one control.
+func (a *app) editorPresetButton(preset editorPreset) {
+	chosen := func() bool { return effectiveEditorCommand(a.settings.EditorCommand) == preset.Command }
+	removable := preset.Command != builtInEditorCommand
+	ui.Row().Children(func() {
+		button := settingsOptionButton(tr(preset.Name), chosen)
+		button.Tooltip(preset.Command).OnClick(handler(func() {
+			a.settings.EditorCommand = preset.Command
+			a.settingsChanged()
+		}))
+		if !removable {
+			return
+		}
+		button.Style(s.Padding(0, 28, 0, 12))
+		// Laid over the button's own padding, after it, so it takes its own clicks.
+		ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Right(5), s.Align(s.Center)).Children(func() {
+			remove := navButtonBase().Label(trf("Remove %s", preset.Name)).Tooltip(tr("Remove this editor"))
+			remove.Style(s.Padding(3), s.Align(s.Center), s.Justify(s.Center))
+			remove.OnClick(handler(func() { a.removeEditorPreset(preset) }))
+			remove.Children(func() {
+				ui.Icon(closeIcon).Style(s.FontSize(12), restyled(func(t *ui.Theme) s.Attr {
+					if chosen() {
+						return s.TextColor(t.AccentText)
+					}
+					return s.TextColor(t.Text)
+				}))
+			})
+		})
+	})
+}
+
 func (a *app) editorSettings() {
 	builtIn := func() bool { return effectiveEditorCommand(a.settings.EditorCommand) == builtInEditorCommand }
 	settingsSection(func() {
@@ -1212,12 +1245,7 @@ func (a *app) editorSettings() {
 		})
 		settingRow("Presets", "Choose the editor buttons' destination", func() {
 			ui.For(live(a.allEditorPresets), func(preset editorPreset) string { return preset.Name }, func(preset editorPreset) {
-				settingsOptionButton(tr(preset.Name), func() bool {
-					return effectiveEditorCommand(a.settings.EditorCommand) == preset.Command
-				}).Tooltip(preset.Command).OnClick(handler(func() {
-					a.settings.EditorCommand = preset.Command
-					a.settingsChanged()
-				}))
+				a.editorPresetButton(preset)
 			})
 			flatIconButton("Add custom editor", "Add a custom external editor", plusIcon, 14, 4,
 				func() bool { return a.settingsUI.customEditorFormOpen }, a.openCustomEditorForm).

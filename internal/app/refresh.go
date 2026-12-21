@@ -33,6 +33,10 @@ func (a *app) requestQuietRefresh() {
 		}
 		return
 	}
+	if a.menuShowing {
+		a.refreshPending = a.session != nil && a.state == stateReady
+		return
+	}
 	if !a.quietRefreshReady() {
 		return
 	}
@@ -76,6 +80,10 @@ func (a *app) requestQuietRefresh() {
 			if gone && a.quietRefreshAllowed() {
 				a.repositoryRemoved()
 				return true
+			}
+			// A menu opened while this read ran: read again once it closes.
+			if a.menuShowing {
+				a.refreshPending = true
 			}
 			if err != nil || !a.quietRefreshAllowed() {
 				// A repository that cannot be read is not the user's problem
@@ -226,6 +234,17 @@ func (a *app) recoverQuietRefresh(refreshToken uint64) {
 	})
 }
 
+// menuClosed runs what waited for a context menu to close.
+func (a *app) menuClosed() {
+	if a.codeFilesDeferred {
+		a.codeFilesDeferred = false
+		a.requestCodeFiles()
+	}
+	if a.refreshPending && !a.refreshBusy {
+		a.requestQuietRefresh()
+	}
+}
+
 // quietRefreshReady reports whether a quiet refresh may start now: there is a
 // repository to read, and the user is not in the middle of something.
 func (a *app) quietRefreshReady() bool {
@@ -240,7 +259,7 @@ func (a *app) quietRefreshAllowed() bool {
 	if a.session == nil || a.state != stateReady || a.actionBusy || a.repositoryDetailsLoading {
 		return false
 	}
-	if a.fileEditing || a.modalOpenExceptDiffFullscreen() {
+	if a.menuShowing || a.fileEditing || a.modalOpenExceptDiffFullscreen() {
 		return false
 	}
 	if a.blameState != nil || a.blameLoading {

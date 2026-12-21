@@ -195,9 +195,11 @@ type app struct {
 	openTerminalTab       func(path string)
 	// openEditorTab opens a repository in a page of its own, on its editor.
 	openEditorTab func(path string)
-	openHomeTab   func()
-	claimOpen     func(path string) bool
-	closeTab      func()
+	// openEditorFile opens a file of another repository in its tab's editor.
+	openEditorFile func(repository, file string)
+	openHomeTab    func()
+	claimOpen      func(path string) bool
+	closeTab       func()
 	// Legacy Overview requests open Timeline in the single Workbench tab.
 	// overview points at workbench.groups only while Timeline is selected.
 	openOverviewTab func(id string, intent overviewIntent)
@@ -304,7 +306,14 @@ type app struct {
 	// startSectionOnce is the section the next opened repository starts on, as
 	// section+1, 0 for none: the Open in editor buttons use it once to land on
 	// the Code page instead of the start page the settings choose.
-	startSectionOnce   int
+	startSectionOnce int
+	// startFileOnce is the file the next opened repository shows in the editor.
+	startFileOnce string
+	// menuShowing is set while a context menu is open. A refresh landing then
+	// would rebuild the row the menu belongs to and close it, so refreshes
+	// wait; codeFilesDeferred says the file list is owed one.
+	menuShowing        bool
+	codeFilesDeferred  bool
 	recentSortByName   bool
 	recentSortReversed bool
 	visibleRecent      []int

@@ -386,7 +386,7 @@ var (
 func markdownIconButton(icon *ui.SVG, label string, disabled func() bool, run func()) ui.Element {
 	off := liveBool(disabled)
 	button := ui.Button("").KeepFocus().Label(label).Tooltip(label).Disabled(off).
-		Style(s.Padding(3, 7), s.MinWidth(28)).OnClick(handler(run))
+		Style(s.Padding(3, 7), s.MinWidth(28), iconFrame(), classicBevel(true)).OnClick(handler(run))
 	button.Children(func() {
 		ui.Icon(icon).Style(s.Width(16), s.Height(16), s.Dynamic(func() s.Attr {
 			if off() {
@@ -489,7 +489,7 @@ func (a *app) markdownLineHeightControl() {
 
 func markdownStepButton(text, label string, disabled bool, run func()) {
 	ui.Button(text).KeepFocus().Label(label).Tooltip(label).Disabled(disabled).
-		Style(s.Padding(3, 7), s.MinWidth(28)).OnClick(handler(run))
+		Style(s.Padding(3, 7), s.MinWidth(28), iconFrame(), classicBevel(true)).OnClick(handler(run))
 }
 
 // The sizes of the preview's text.

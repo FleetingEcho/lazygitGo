@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -271,15 +270,7 @@ func (a *app) requestFileMenu(m *ui.Menu, services uiServices, item forge.Change
 	m.Item(tr("Open in browser")).Disabled(address == "" || a.openExternalURL == nil).OnClick(handler(func() {
 		a.openExternalURL(address)
 	}))
-	m.Item(tr("Open in editor")).Disabled(a.snapshot.Root == "" || a.location.IsRemote()).OnClick(handler(func() {
-		path := a.repositoryPath(file.Path)
-		if info, err := os.Stat(path); err != nil || info.IsDir() {
-			a.notify("error", tr("Could not open the file"),
-				trf("%s is not in the checked out repository. Switch to the request's branch first.", file.Path))
-		} else {
-			a.launchEditor(path, 0)
-		}
-	}))
+	a.openInEditorItems(m, file.Path)
 	m.Separator()
 	m.Item(tr("Copy path")).OnClick(handler(func() {
 		a.notifyCopied(services, "path", file.Path)

@@ -452,6 +452,21 @@ func (s *shell) openEditorTab(path string) {
 	t.app.beginOpenWithPolicy(openAllowPlainEditor)
 }
 
+// openEditorFile shows a file in the editor of its repository's tab, opening
+// the tab first when there is none.
+func (s *shell) openEditorFile(path, file string) {
+	s.openEditorTab(path)
+	t := s.tabForPath(path, nil)
+	if t == nil {
+		return
+	}
+	if a := t.app; a.state == stateReady {
+		a.openGitFileInBuiltInEditor(a.snapshot.Root, file)
+	} else {
+		a.startFileOnce = file
+	}
+}
+
 func (s *shell) openTabWithPolicy(path string, policy openPolicy) {
 	s.openTabWithPolicyAndTerminal(path, policy, false)
 }

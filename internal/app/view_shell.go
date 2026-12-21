@@ -92,6 +92,14 @@ func followSettings(current func() *app) {
 		}
 		return ""
 	})
+	ui.Watch(window.PopoverMenuOpen, func(open, _ bool) {
+		if a := current(); a != nil {
+			a.menuShowing = open
+			if !open {
+				a.menuClosed()
+			}
+		}
+	})
 	ui.Watch(func() string {
 		trackUI()
 		if a := current(); a != nil {
@@ -591,7 +599,7 @@ func (a *app) headerViewWithID(keyboardID string) {
 			iconButton("Restore diff view", "Restore diff view", chevronLeftIcon, nil, a.closeDiffFullscreen)
 		}
 		a.headerSummary()
-		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(6)).Children(a.headerButtons)
+		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.headerButtons)
 	})
 }
 

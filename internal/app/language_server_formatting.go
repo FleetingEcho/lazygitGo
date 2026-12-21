@@ -76,6 +76,13 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 // Every file in the Editor has these, whether or not a language server reads it.
 func (a *app) codeDocumentRepositoryMenu(menu *ui.Menu, document *codeDocument) {
 	a.codeBookmarkMenu(menu, document)
+	if document != nil && !document.readOnly && !isScratchCodePath(document.path) {
+		line := 0
+		if document.state != nil && document.state.Buffer != nil {
+			line = document.state.CursorPos().Line + 1
+		}
+		a.openInExternalEditorMenu(menu, document.path, line)
+	}
 	if document != nil && document.state != nil && document.state.Buffer != nil && !document.readOnly {
 		services := currentServices()
 		a.editorToolsMenu(menu, document, services)

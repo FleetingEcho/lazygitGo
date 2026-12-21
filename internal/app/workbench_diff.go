@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -112,6 +113,13 @@ func (a *app) workbenchCommitState(w *workbenchState) commitDetailViewState {
 		a.requestWorkbenchFileDiff(w, commit, file)
 	}
 	state.fileMenu = func(m *ui.Menu, _ repository.Commit, file repository.CommitFile, services uiServices) {
+		if cv := w.cv; cv != nil {
+			dir := cv.dir
+			m.Item(tr("Open in built-in editor")).Disabled(a.openEditorFile == nil).
+				OnClick(handler(func() { a.openEditorFile(dir, file.Path) }))
+			a.editorSubmenu(m, filepath.Join(dir, filepath.FromSlash(file.Path)), 0)
+			m.Separator()
+		}
 		m.Item(tr("Copy path")).OnClick(handler(func() { a.notifyCopied(services, "path", file.Path) }))
 	}
 	return state

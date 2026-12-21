@@ -1817,7 +1817,7 @@ func focusOnRequest(e ui.Element, r *focusRequest) {
 func (a *app) codeSearchSortButton() {
 	active := func() bool { return a.code.searchOrder != byRelevance }
 	button := navButtonBase().Label(tr("Sort search results")).Tooltip(tr("Sort search results")).Checked(liveBool(active))
-	button.Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
+	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
 		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
 	}))
 	button.Children(func() {

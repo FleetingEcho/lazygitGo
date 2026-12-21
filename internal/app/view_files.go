@@ -620,8 +620,8 @@ func (a *app) fileRowMenu(m *ui.Menu, index int, services uiServices) {
 		return
 	}
 	change := a.changeRows[index]
-	file, root := change.file, a.snapshot.Root
-	m.Item(tr("Open in built-in editor")).OnClick(handler(func() { a.openGitFileInBuiltInEditor(root, file.Path) }))
+	file := change.file
+	a.openInEditorItems(m, file.Path)
 	if !file.HasMergeConflicts {
 		a.wholeFileMenuItem(m)
 	}
@@ -974,7 +974,7 @@ func (a *app) changedFileBlame(state *editor.State, uncommitted bool) {
 // file whole, while the icons beside it change only what the pane shows.
 func (a *app) fileActionsMenu(file repository.File) {
 	services := currentServices()
-	more := navButtonBase().Style(s.Padding(5), cockpitRadius(0), classicFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover))).
+	more := navButtonBase().Style(s.Padding(5), cockpitRadius(0), iconFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		Label(tr("File actions")).Tooltip(tr("File actions"))
 	more.Children(func() {
 		ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text))

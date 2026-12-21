@@ -957,13 +957,11 @@ func (a *app) lineHistoryRowMenu(m *ui.Menu, change repository.LineChange, servi
 	item(m, tr("Show in Graph"), !a.sectionVisible(sectionGraph), leave(func() { a.showCommitInSection(sectionGraph, commit.Hash) }))
 	item(m, tr("Show in Branches"), a.session == nil || !a.sectionVisible(sectionBranches), leave(func() { a.showCommitInBranches(commit) }))
 	m.Separator()
-	item(m, tr("Open file in Editor"), a.session == nil || !a.sectionVisible(sectionCode), leave(func() {
+	item(m, tr("Open in built-in editor"), a.session == nil || !a.sectionVisible(sectionCode), leave(func() {
 		a.setWorkspaceTab(sectionCode)
 		a.openCodeFile(state.path, state.first)
 	}))
-	item(m, tr("Open in external editor"), a.snapshot.Root == "" || a.location.IsRemote(), func() {
-		a.launchEditor(a.repositoryPath(state.path), state.first)
-	})
+	a.openInExternalEditorMenu(m, state.path, state.first)
 	webURL := a.commitWebURL(commit)
 	m.Separator()
 	m.Submenu(tr("Copy"), func(sub *ui.Menu) {

@@ -187,7 +187,7 @@ func (a *app) safetyJournalHeaderButton() {
 		button := navButtonBase()
 		barMember(button)
 		button.Label(tr("Safety journal")).Checked(level == repository.SafetyFull)
-		button.Style(iconButtonSize(), classicFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
+		button.Style(iconButtonSize(), iconFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
 			if currentChrome().square {
 				return s.Radius(0)
 			}
