@@ -135,6 +135,7 @@ func (s *shell) startResourceMonitor() {
 	stop := make(chan struct{})
 	s.resourceStop = stop
 	post := s.postMain
+	s.startMemoryLog(stop, post)
 	publish := func(snapshot *resourceSnapshot) {
 		post(func() {
 			select {

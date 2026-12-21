@@ -19,7 +19,7 @@ type flitCodeSearchIndexBuilder struct {
 }
 
 func newCodeSearchIndexBuilder(directory string) (codeSearchIndexBuilder, error) {
-	return &flitCodeSearchIndexBuilder{directory: directory, builder: flitindex.NewBuilder(flitindex.Options{})}, nil
+	return &flitCodeSearchIndexBuilder{directory: directory, builder: flitindex.NewBuilder(flitindex.Options{TempDir: directory})}, nil
 }
 
 func (b *flitCodeSearchIndexBuilder) Train(content []byte) { b.builder.Train(content) }

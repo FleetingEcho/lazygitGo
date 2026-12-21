@@ -2,6 +2,7 @@ package flitindex
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"encoding/binary"
 	"errors"
@@ -34,6 +35,11 @@ type Options struct {
 	ShortKeys int
 	// Workers is the number of goroutines extracting trigrams.
 	Workers int
+	// SpillBytes is roughly how much stays in memory before it moves to a
+	// temporary file. Zero selects DefaultSpillBytes.
+	SpillBytes int
+	// TempDir is where that file goes; empty is the system's.
+	TempDir string
 }
 
 type posting struct {
@@ -72,6 +78,10 @@ type Builder struct {
 	short   map[uint32]*posting
 	err     error
 	done    bool
+	// held estimates what the maps take; spill is where earlier runs went.
+	held  int
+	spill *scratch
+	runs  []run
 }
 
 // NewBuilder returns an empty Builder.
@@ -81,6 +91,9 @@ func NewBuilder(opts Options) *Builder {
 	}
 	if opts.Workers <= 0 {
 		opts.Workers = min(runtime.GOMAXPROCS(0), 8)
+	}
+	if opts.SpillBytes <= 0 {
+		opts.SpillBytes = DefaultSpillBytes
 	}
 	b := &Builder{opts: opts, scores: map[uint32]int32{}, sampled: map[uint32]*posting{}, short: map[uint32]*posting{}}
 	b.turn = sync.NewCond(&b.mu)
@@ -209,25 +222,32 @@ func (b *Builder) work() {
 		for b.next != j.id {
 			b.turn.Wait()
 		}
-		add(b.sampled, keys, j.id)
-		add(b.short, shorts, j.id)
+		b.held += add(b.sampled, keys, j.id) + add(b.short, shorts, j.id)
+		if b.held >= b.opts.SpillBytes && b.err == nil {
+			b.err = b.spillLocked()
+		}
 		b.next++
 		b.turn.Broadcast()
 		b.mu.Unlock()
 	}
 }
 
-func add(lists map[uint32]*posting, keys []uint32, id uint32) {
+// add returns about how much more memory the lists take.
+func add(lists map[uint32]*posting, keys []uint32, id uint32) (grown int) {
 	for _, k := range keys {
 		p := lists[k]
 		if p == nil {
 			p = &posting{}
 			lists[k] = p
+			grown += postingCost
 		}
+		before := len(p.data)
 		p.data = binary.AppendUvarint(p.data, uint64(id-p.last))
+		grown += len(p.data) - before
 		p.count++
 		p.last = id
 	}
+	return grown
 }
 
 // Len returns the number of documents added so far.
@@ -236,36 +256,36 @@ func (b *Builder) Len() int { return len(b.names) }
 type entry struct {
 	key  uint32
 	meta uint32
-	data []byte
 }
 
-func (b *Builder) entries(lists map[uint32]*posting, dropCommon bool) []entry {
+// entries encodes each list of a tier into data, in key order.
+func (b *Builder) entries(lists map[uint32]*posting, short bool, data io.Writer) ([]entry, error) {
 	n := len(b.names)
 	bitmap := (n + 7) / 8
 	limit := max(256, n/6)
-	out := make([]entry, 0, len(lists))
-	for _, k := range slices.Sorted(maps.Keys(lists)) {
-		p := lists[k]
-		switch {
-		case dropCommon && int(p.count) > limit:
-			out = append(out, entry{k, encUnselective << metaShift, nil})
-		default:
-			ids := decodeVarints(p.data, int(p.count))
-			best, enc := p.data, uint32(encVarint)
-			if packed := packIDs(ids); len(packed) < len(best) {
-				best, enc = packed, encPacked
-			}
-			if bitmap < len(best) {
-				bm := make([]byte, bitmap)
-				for _, id := range ids {
-					bm[id/8] |= 1 << (id % 8)
-				}
-				best, enc = bm, encBitmap
-			}
-			out = append(out, entry{k, uint32(len(best)) | enc<<metaShift, best})
+	var out []entry
+	err := b.merge(lists, short, func(k uint32, p posting) error {
+		if !short && int(p.count) > limit {
+			out = append(out, entry{k, encUnselective << metaShift})
+			return nil
 		}
-	}
-	return out
+		ids := decodeVarints(p.data, int(p.count))
+		best, enc := p.data, uint32(encVarint)
+		if packed := packIDs(ids); len(packed) < len(best) {
+			best, enc = packed, encPacked
+		}
+		if bitmap < len(best) {
+			bm := make([]byte, bitmap)
+			for _, id := range ids {
+				bm[id/8] |= 1 << (id % 8)
+			}
+			best, enc = bm, encBitmap
+		}
+		out = append(out, entry{k, uint32(len(best)) | enc<<metaShift})
+		_, err := data.Write(best)
+		return err
+	})
+	return out, err
 }
 
 // WriteTo finishes the build and writes the index. The Builder is unusable
@@ -280,7 +300,33 @@ func (b *Builder) WriteTo(w io.Writer) (int64, error) {
 	}
 	close(b.jobs)
 	b.wg.Wait()
-	sampled, short := b.entries(b.sampled, true), b.entries(b.short, false)
+	defer b.spill.close()
+	if b.err != nil {
+		return 0, b.err
+	}
+	// The lists follow their table in the file, so they wait here until the
+	// table is written: on disk too, if the postings went there.
+	var (
+		memory bytes.Buffer
+		data   io.Writer = &memory
+		stored *scratch
+	)
+	if b.spill != nil {
+		var err error
+		if stored, err = newScratch(b.opts.TempDir); err != nil {
+			return 0, err
+		}
+		defer stored.close()
+		data = stored
+	}
+	sampled, err := b.entries(b.sampled, false, data)
+	if err != nil {
+		return 0, err
+	}
+	short, err := b.entries(b.short, true, data)
+	if err != nil {
+		return 0, err
+	}
 	b.sampled, b.short = nil, nil
 
 	var blob []byte
@@ -312,12 +358,17 @@ func (b *Builder) WriteTo(w io.Writer) (int64, error) {
 	if _, err := out.Write(head); err != nil {
 		return 0, err
 	}
-	for _, e := range slices.Concat(sampled, short) {
-		n, err := out.Write(e.data)
-		total += int64(n)
-		if err != nil {
+	var lists io.Reader = &memory
+	if stored != nil {
+		if err := stored.out.Flush(); err != nil {
 			return total, err
 		}
+		lists = io.NewSectionReader(stored.file, 0, stored.size)
+	}
+	n, err := io.Copy(out, lists)
+	total += n
+	if err != nil {
+		return total, err
 	}
 	return total, out.Flush()
 }

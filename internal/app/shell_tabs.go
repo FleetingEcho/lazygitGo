@@ -102,6 +102,7 @@ func (s *shell) activate(i int) {
 			prev.forgetGraphLayout()
 			prev.commitKeys, prev.commitKeysFor = nil, nil
 			prev.lineHistoryCache, prev.lineHistoryOrder = nil, nil
+			prev.hideCodeFiles()
 		}
 	}
 	s.pullSettings()
@@ -114,6 +115,7 @@ func (s *shell) activate(i int) {
 	s.tabs[i].app.workbenchShown()
 	s.refreshTitle()
 	s.invalidate()
+	s.tabs[i].app.showCodeFiles()
 	// Index reads follow the repository and window lifecycle: switching back
 	// to a hidden page revalidates its index before it is offered to search.
 	s.tabs[i].app.resumeCodeSearchIndex()
@@ -231,6 +233,7 @@ func (s *shell) refreshActiveTab() {
 // An in-flight snapshot may have read the repository before the switch back.
 func (s *shell) refreshForegroundTab() {
 	if a := s.activeApp(); a != nil {
+		a.showCodeFiles()
 		if a.cancelRepositoryWatch == nil && a.foregroundRepositoryWatcher() != nil {
 			a.requestQuietRefresh()
 		} else {
@@ -739,6 +742,7 @@ func (s *shell) reindex(active *tab) {
 		s.active = 0
 	}
 	s.pushSettings(s.activeApp())
+	s.activeApp().showCodeFiles()
 	s.refreshTitle()
 }
 

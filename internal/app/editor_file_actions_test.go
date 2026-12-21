@@ -568,6 +568,7 @@ func TestCodeExplorerDragMovesFileAndPreservesOpenDocument(t *testing.T) {
 	h.refresh()
 	h.tester.Release(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
 	h.refresh()
+	h.app.acceptConfirm()
 	h.waitFor(t, "the dragged file", func() bool {
 		_, err := os.Stat(filepath.Join(root, "destination", "note.txt"))
 		return err == nil && !h.app.code.fileOperationBusy && h.app.code.filesLoaded
@@ -874,6 +875,7 @@ func TestCodeRepositoryRootCreatesAndAcceptsDrops(t *testing.T) {
 	h.refresh()
 	h.tester.Release(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
 	h.refresh()
+	h.app.acceptConfirm()
 	waitForCodeFileOperation(t, h)
 	assertCodeFileMissing(t, root, "source/note.txt")
 	assertCodeFileContent(t, root, "note.txt", "note\n")
@@ -917,6 +919,7 @@ func TestCodeNestedWorkspaceRootCreatesAndAcceptsDrops(t *testing.T) {
 	h.refresh()
 	h.tester.Release(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
 	h.refresh()
+	h.app.acceptConfirm()
 	waitForCodeFileOperation(t, h)
 	assertCodeFileMissing(t, root, "nested/deep/sub/note.txt")
 	assertCodeFileContent(t, root, "nested/deep/note.txt", "note\n")

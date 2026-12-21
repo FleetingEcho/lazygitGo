@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 )
@@ -14,6 +15,21 @@ var codeSearchIndexMaintenance = struct {
 	sync.RWMutex
 	requested atomic.Bool
 }{}
+
+// codeSearchIndexSlot lets one index build at a time, across every tab: a build
+// holds the postings of a whole repository in memory.
+var codeSearchIndexSlot = make(chan struct{}, 1)
+
+// acquireCodeSearchIndexSlot waits for the turn to build; ok is false when ctx
+// ends first.
+func acquireCodeSearchIndexSlot(ctx context.Context) (release func(), ok bool) {
+	select {
+	case codeSearchIndexSlot <- struct{}{}:
+		return func() { <-codeSearchIndexSlot }, true
+	case <-ctx.Done():
+		return nil, false
+	}
+}
 
 // acquireCodeSearchIndexBuild prevents writers while a generation is built.
 // Nil means a cache-clear operation has suspended new index construction.

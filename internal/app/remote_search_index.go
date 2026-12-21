@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -239,7 +240,10 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 	}
 	slices.Sort(names)
 
-	builder := flitindex.NewBuilder(flitindex.Options{})
+	if err := os.MkdirAll(x.directory, 0o700); err != nil {
+		return err
+	}
+	builder := flitindex.NewBuilder(flitindex.Options{TempDir: x.directory})
 	type document struct {
 		name    string
 		content []byte
@@ -278,20 +282,19 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 	if err == nil {
 		err = train()
 	}
-	// WriteTo also stops the builder's workers, so it runs on failure too.
-	var encoded bytes.Buffer
-	_, writeErr := builder.WriteTo(&encoded)
 	if err != nil {
+		// WriteTo is what stops the builder's workers.
+		_, _ = builder.WriteTo(io.Discard)
 		return err
-	}
-	if writeErr != nil {
-		return writeErr
 	}
 	if x.base != nil {
 		x.base.Close()
 		x.base = nil
 	}
-	if err := writeRemoteIndexFile(x.directory, remoteIndexBase, encoded.Bytes()); err != nil {
+	if err := writeRemoteIndexFile(x.directory, remoteIndexBase, func(w io.Writer) error {
+		_, err := builder.WriteTo(w)
+		return err
+	}); err != nil {
 		return err
 	}
 	x.data = remoteIndexData{Version: remoteIndexVersion, Files: files}
@@ -307,12 +310,15 @@ func (x *remoteSearchIndex) save() error {
 	if err := gob.NewEncoder(&encoded).Encode(x.data); err != nil {
 		return err
 	}
-	return writeRemoteIndexFile(x.directory, remoteIndexManifest, encoded.Bytes())
+	return writeRemoteIndexFile(x.directory, remoteIndexManifest, func(w io.Writer) error {
+		_, err := w.Write(encoded.Bytes())
+		return err
+	})
 }
 
 // writeRemoteIndexFile replaces a cache file, readable by this user only: it
 // is derived from the host's source.
-func writeRemoteIndexFile(directory, name string, content []byte) error {
+func writeRemoteIndexFile(directory, name string, write func(io.Writer) error) error {
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return err
 	}
@@ -321,7 +327,7 @@ func writeRemoteIndexFile(directory, name string, content []byte) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	_, err = file.Write(content)
+	err = write(file)
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
@@ -422,12 +428,17 @@ func (a *app) ensureRemoteSearchIndex() {
 		defer a.recoverBackground()
 		var err error
 		if rebuild || !index.open() {
-			release, ok := acquireCodeSearchIndexBuild()
+			releaseSlot, ok := acquireCodeSearchIndexSlot(ctx)
 			if !ok {
+				err = context.Canceled
+			} else if release, ok := acquireCodeSearchIndexBuild(); !ok {
+				releaseSlot()
 				err = context.Canceled
 			} else {
 				err = index.build(ctx, client, root, paths, limit)
 				release()
+				releaseSlot()
+				debug.FreeOSMemory()
 			}
 		}
 		documents, size := index.info()
