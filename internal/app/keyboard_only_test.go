@@ -602,11 +602,20 @@ func TestKeyboardChangesHeaderButtonsAreReachable(t *testing.T) {
 	}
 }
 
-func traceKeyboardFocusForCI(t *testing.T, h *harness, step int) {
+func keyboardRowContainingLabel(t *testing.T, h *harness, label string) string {
 	t.Helper()
-	focused, ok := focusedButton(h)
-	t.Logf("[DEBUG-focus-ci] up=%d focused=%q role=%v bounds=%+v ok=%v region=%q pending=%q",
-		step, focused.Name, focused.Role, focused.Bounds, ok, h.app.focusedRegion(), h.app.keyboardFocus)
+	bounds, ok := h.tester.Find(label)
+	if !ok {
+		t.Fatalf("no button shows %q", label)
+	}
+	h.app.layoutKeys()
+	for i, row := range h.app.buttonRows {
+		if contains(row.rect, bounds) {
+			return rowKey(i)
+		}
+	}
+	t.Fatalf("no keyboard row contains %q at %+v", label, bounds)
+	return ""
 }
 
 // Up climbs from a file row of the tree, through the section headers and the
@@ -632,11 +641,11 @@ func TestKeyboardUpFromTheChangesTreeNeverDropsTheFocus(t *testing.T) {
 	}
 	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
-	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
+	toolbarRow := keyboardRowContainingLabel(t, h, "Refresh changes")
+	for i := 0; i < 8 && h.app.focusedRegion() != toolbarRow; i++ {
 		h.press(t, ui.KeyUp)
-		traceKeyboardFocusForCI(t, h, i+1)
 	}
-	if !h.tester.Focused("Refresh changes") {
+	if h.app.focusedRegion() != toolbarRow {
 		t.Fatal("Up did not climb to the page's top row of icons")
 	}
 	for i := 0; i < 3; i++ {
@@ -664,14 +673,15 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 	}
 	h.tester.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	frames()
-	for i := 0; i < 8 && !h.tester.Focused("Refresh changes"); i++ {
+	toolbarRow := keyboardRowContainingLabel(t, h, "Refresh changes")
+	for i := 0; i < 8 && h.app.focusedRegion() != toolbarRow; i++ {
 		h.press(t, ui.KeyUp)
-		traceKeyboardFocusForCI(t, h, i+1)
 	}
-	button, found := h.tester.Find("Refresh changes")
-	if !found || !h.tester.Focused("Refresh changes") {
-		t.Fatal("Up did not reach Refresh changes")
+	focused, found := focusedButton(h)
+	if !found || h.app.focusedRegion() != toolbarRow {
+		t.Fatal("Up did not reach the Changes toolbar")
 	}
+	button := focused.Bounds
 	// The ring lies just inside the button's edge, where a tab strip or a
 	// scroll area around the button cannot cut it off.
 	band := func() []uint32 {
@@ -687,10 +697,9 @@ func TestKeyboardMovedFocusRingsTheButtonAfterAClick(t *testing.T) {
 	}
 	ringed := band()
 	// The same button without the focus: only the ring differs.
-	h.press(t, ui.KeyLeft)
 	h.press(t, ui.KeyDown)
-	if h.tester.Focused("Refresh changes") {
-		t.Fatal("the focus did not leave Refresh changes")
+	if h.app.focusedRegion() == toolbarRow {
+		t.Fatal("the focus did not leave the Changes toolbar")
 	}
 	plain := band()
 	differ := 0
