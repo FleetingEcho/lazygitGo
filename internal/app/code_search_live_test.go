@@ -5,8 +5,10 @@ package app
 import (
 	"context"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -213,5 +215,130 @@ func TestFlitOverlayBudgetKeepsChangedFilesSearchable(t *testing.T) {
 	got, err := l.search(ctx, paths, workspaceSearchOptions{Query: "needle"}, 10)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("missing match under memory pressure: %v %v", got, err)
+	}
+}
+
+// Simulate a save after the builder read this file and before the new
+// generation is opened. No watcher event is available for this edit.
+func TestFlitFreshnessWithRestoredTimestamp(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("no stat change time")
+	}
+	root := t.TempDir()
+	paths := []string{"data.json"}
+	name := filepath.Join(root, paths[0])
+	writeWorkspaceSearchTestFile(t, root, paths[0], "originalMarker")
+	dir := buildFlitSearchTestIndex(t, root, paths, nil)
+	m, err := loadCodeSearchIndexManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Unix(0, m.Files[paths[0]].ModTime)
+	writeWorkspaceSearchTestFile(t, root, paths[0], "modifiedMarker")
+	if err := os.Chtimes(name, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := codeSearchIndexFresh(t.Context(), m.Root, paths, nil, m)
+	if err != nil || fresh {
+		t.Fatalf("fresh = %v, err = %v", fresh, err)
+	}
+	live, err := openLiveFlit(t.Context(), t.Context(), dir, root, paths, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.close()
+	got, err := live.search(t.Context(), paths, workspaceSearchOptions{Query: "modifiedMarker"}, 5)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
+
+func TestFlitDifferentialAcrossEdits(t *testing.T) {
+	root := t.TempDir()
+	rng := rand.New(rand.NewSource(42))
+	words := []string{"KelvinValue", "ſystemCall", "paſſword", "password", "foobar", "foo", "cat", "écat", "sYstEmCall", "Σ", "abc", "\xffMarker"}
+	var paths []string
+	write := func(name string) {
+		var b strings.Builder
+		for range 15 {
+			b.WriteString(words[rng.Intn(len(words))])
+			b.WriteString([]string{" ", "_", "\r\n"}[rng.Intn(3)])
+		}
+		writeWorkspaceSearchTestFile(t, root, name, b.String())
+	}
+	for i := range 12 {
+		name := fmt.Sprintf("%d.json", i)
+		paths = append(paths, name)
+		write(name)
+	}
+	ctx := t.Context()
+	check := func(l *liveFlit) {
+		t.Helper()
+		for _, o := range []workspaceSearchOptions{{Query: "kelvinValue"}, {Query: "password", WholeWord: true}, {Query: "systemCall", RegularExpr: true}, {Query: "(?i:systemCall)|password", RegularExpr: true, CaseSensitive: true}, {Query: "�Marker", RegularExpr: true, CaseSensitive: true}, {Query: "foo|foobar", RegularExpr: true, WholeWord: true}, {Query: "Σ"}, {Query: "ab", CaseSensitive: true}} {
+			want, err := searchWorkspaceFilesGoWithOptions(ctx, root, paths, o, 1000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := l.search(ctx, paths, o, 1000)
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("query %q: got %v want %v (%v)", o.Query, got, want, err)
+			}
+		}
+	}
+	for gen := range 2 {
+		dir := buildFlitSearchTestIndex(t, root, paths, nil)
+		l, err := openLiveFlit(ctx, ctx, dir, root, paths, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.close()
+		check(l)
+		if gen == 0 {
+			for i := range 5 {
+				write(paths[i])
+				l.mark(paths[i], false)
+			}
+			if err := os.Remove(filepath.Join(root, paths[5])); err != nil {
+				t.Fatal(err)
+			}
+			l.mark(paths[5], false)
+			check(l)
+			l.flush()
+			check(l)
+			write(paths[5])
+			l.mark(paths[5], false)
+			l.flush()
+			check(l)
+		}
+	}
+}
+
+func TestFlitLiveOversizeTransitions(t *testing.T) {
+	root := t.TempDir()
+	paths := []string{"data.json"}
+	writeWorkspaceSearchTestFile(t, root, paths[0], "original")
+	dir := buildFlitSearchTestIndex(t, root, paths, nil)
+	ctx := t.Context()
+	l, err := openLiveFlit(ctx, ctx, dir, root, paths, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	writeWorkspaceSearchTestFile(t, root, paths[0], strings.Repeat("x", workspaceSearchMaxFileSize)+"largeMarker")
+	l.mark(paths[0], false)
+	l.flush()
+	<-l.large[paths[0]].ready
+	if info := l.info(); info.documents != 1 || !strings.Contains(info.largeFiles, paths[0]) || info.oversized != "" {
+		t.Fatal(info)
+	}
+	writeWorkspaceSearchTestFile(t, root, paths[0], "searchableAgain")
+	l.mark(paths[0], false)
+	l.flush()
+	if info := l.info(); info.documents != 1 || info.oversized != "" || info.largeFiles != "" {
+		t.Fatal(info)
+	}
+	got, err := l.search(ctx, paths, workspaceSearchOptions{Query: "searchableAgain"}, 1)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %v, %v", got, err)
 	}
 }

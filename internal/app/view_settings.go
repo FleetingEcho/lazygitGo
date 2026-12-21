@@ -598,6 +598,7 @@ func (a *app) cacheSettings() {
 			}
 		})
 		a.indexLimitSelect()
+		a.largeFileIndexSelect()
 		a.clearEverythingRow()
 		settingsNote(tr("Clear cache removes only the first four rows. Unsaved editor recovery, installed tools and settings are never cleared from here; Git safety journals only after you confirm."), 1)
 	})
@@ -645,6 +646,37 @@ func (a *app) indexLimitSelect() {
 	})
 }
 
+func (a *app) largeFileIndexSelect() {
+	labels := []string{tr("Off"), indexLimitLabel(1), indexLimitLabel(2)}
+	values := []int{-1, 1, 0}
+	choice := bindFunc(func() string { return labels[max(0, slices.Index(values, a.settings.FlitLargeFileGiB))] }, func(label string) {
+		i := slices.Index(labels, label)
+		if i < 0 || values[i] == a.settings.FlitLargeFileGiB {
+			return
+		}
+		a.settings.FlitLargeFileGiB = values[i]
+		a.settingsChanged()
+		a.refreshLargeFileSettings()
+	})
+	const label = "Large file search"
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
+		revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
+		cacheInfoBadge(label, "Files over 8 MiB use a separate read-only block index within the repository budget.")
+		ui.Spacer()
+		recordedInput(selectField(choice, labels)).Label(tr(label)).Style(s.Width(130))
+	})
+}
+
+func (a *app) refreshLargeFileSettings() {
+	if a.code.searchIndex.live != nil || a.code.searchIndex.busy {
+		a.resetCodeSearchIndex()
+		a.ensureCodeSearchIndex()
+		if a.code.searchSubmitted != "" {
+			a.beginCodeSearch()
+		}
+	}
+}
+
 // applyIndexLimitChoice makes a chosen size the budget and stores it.
 func (a *app) applyIndexLimitChoice(label string) {
 	gib := -1
@@ -662,6 +694,7 @@ func (a *app) applyIndexLimitChoice(label string) {
 	a.settings.CodeSearchIndexLimitGiB = gib
 	setCodeSearchIndexLimitGiB(gib)
 	a.settingsChanged()
+	a.refreshLargeFileSettings()
 	// A repository that was over the old budget may fit this one: look again.
 	if state := &a.code.searchIndex; state.status == codeSearchIndexUnavailable {
 		state.status = codeSearchIndexMissing

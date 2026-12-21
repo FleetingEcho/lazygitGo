@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"unicode"
@@ -19,34 +20,120 @@ type workspaceSearchReplacement struct {
 // every non-overlapping match on a line. Search results and replacement use the
 // same occurrence granularity, matching VS Code's result counts.
 func workspaceSearchLineAllRanges(line string, options workspaceSearchOptions, expression *regexp.Regexp) [][]int {
-	if options.Query == "" {
-		return nil
-	}
-	if options.RegularExpr {
-		if expression == nil {
-			return nil
+	var matches [][]int
+	visitWorkspaceMatches(context.Background(), line, options, expression, codeSearchAllResults, func(start, end int, groups []int) {
+		if groups == nil {
+			groups = []int{start, end}
 		}
-		matches := expression.FindAllStringSubmatchIndex(line, -1)
-		filtered := matches[:0]
-		for _, match := range matches {
-			if workspaceSearchWordBoundary(line, match[0], match[1], options.WholeWord) {
-				filtered = append(filtered, match)
+		matches = append(matches, groups)
+	})
+	return matches
+}
+
+// visitWorkspaceMatches folds a line once and stops at the requested page.
+// The callback receives original byte positions, including for width-changing folds.
+func visitWorkspaceMatches(ctx context.Context, line string, o workspaceSearchOptions, re *regexp.Regexp, limit int, visit func(int, int, []int)) {
+	if limit <= 0 || o.Query == "" || ctx.Err() != nil {
+		return
+	}
+	if o.RegularExpr {
+		if re == nil {
+			return
+		}
+		// Filtering may discard arbitrarily many earlier matches. Keep the full
+		// line for anchors and word boundaries, including zero-width expressions.
+		n := limit
+		if o.WholeWord {
+			n = -1
+		}
+		var longest [][]int
+		last := 0
+		for _, m := range re.FindAllStringSubmatchIndex(line, n) {
+			if ctx.Err() != nil {
+				return
+			}
+			if m[0] < last {
+				continue
+			}
+			if o.WholeWord && !workspaceSearchWordBoundary(line, m[0], m[1], true) {
+				if m[0] > 0 && workspaceSearchWordRuneBefore(line, m[0]) {
+					continue
+				}
+				// A shorter alternative (foo|foobar) can end inside a word. Retry
+				// only rejected matches, preserving ordinary branch and capture priority.
+				if longest == nil {
+					alt := re.Copy()
+					alt.Longest()
+					longest = alt.FindAllStringSubmatchIndex(line, -1)
+				}
+				for len(longest) > 0 && longest[0][0] < m[0] {
+					longest = longest[1:]
+				}
+				if len(longest) == 0 || longest[0][0] != m[0] || !workspaceSearchWordBoundary(line, m[0], longest[0][1], true) {
+					continue
+				}
+				m = longest[0]
+			}
+			visit(m[0], m[1], m)
+			last = m[1]
+			limit--
+			if limit == 0 {
+				return
 			}
 		}
-		return filtered
+		return
 	}
-	var matches [][]int
-	for base := 0; base <= len(line); {
-		start, end, found := workspaceSearchLineRange(line[base:], options, nil)
-		if !found {
-			break
+	text, query := line, o.Query
+	mapped := false
+	if !o.CaseSensitive {
+		switch {
+		case workspaceSearchASCII(line) && workspaceSearchASCII(query):
+			text, query = strings.ToLower(line), strings.ToLower(query)
+		case !utf8.ValidString(line) || !utf8.ValidString(query):
+			text, query = lowerWorkspaceSearchASCII(line), lowerWorkspaceSearchASCII(query)
+		default:
+			text, query = foldWorkspaceSearchText(line), foldWorkspaceSearchText(query)
+			mapped = true
 		}
-		start += base
-		end += base
-		matches = append(matches, []int{start, end})
-		base = end
 	}
-	return matches
+	// Translate offsets monotonically. Even a line with millions of matches
+	// needs at most one additional pass over its original UTF-8 bytes.
+	foldedPos, sourcePos := 0, 0
+	source := func(pos int) int {
+		if !mapped {
+			return pos
+		}
+		for foldedPos < pos {
+			_, n := utf8.DecodeRuneInString(text[foldedPos:])
+			foldedPos += n
+			_, n = utf8.DecodeRuneInString(line[sourcePos:])
+			sourcePos += n
+		}
+		return sourcePos
+	}
+	for base := 0; base < len(text) && ctx.Err() == nil; {
+		at := strings.Index(text[base:], query)
+		if at < 0 {
+			return
+		}
+		at += base
+		start := source(at)
+		// A rejected whole word can overlap the next occurrence.
+		savedFold, savedSource := foldedPos, sourcePos
+		end := source(at + len(query))
+		if workspaceSearchWordBoundary(line, start, end, o.WholeWord) {
+			visit(start, end, nil)
+			limit--
+			if limit == 0 {
+				return
+			}
+			base = at + len(query)
+		} else {
+			foldedPos, sourcePos = savedFold, savedSource
+			_, size := utf8.DecodeRuneInString(text[at:])
+			base = at + size
+		}
+	}
 }
 
 // planWorkspaceSearchReplacement constructs all edits against the original
@@ -78,10 +165,8 @@ func planWorkspaceSearchReplacement(content string, options workspaceSearchOptio
 			textEnd--
 		}
 		line := content[lineStart:textEnd]
-		matches := workspaceSearchLineAllRanges(line, options, expression)
 		previous := 0
-		for _, match := range matches {
-			start, end := match[0], match[1]
+		visitWorkspaceMatches(context.Background(), line, options, expression, codeSearchAllResults, func(start, end int, match []int) {
 			value := replacement
 			if options.RegularExpr {
 				value = string(expression.ExpandString(nil, replacement, line, match))
@@ -94,7 +179,7 @@ func planWorkspaceSearchReplacement(content string, options workspaceSearchOptio
 			edits = append(edits, editor.Edit{Start: lineStart + start, End: lineStart + end, Text: value})
 			previous = end
 			count++
-		}
+		})
 		output.WriteString(line[previous:])
 		output.WriteString(content[textEnd:next])
 		lineStart = next

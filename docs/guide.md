@@ -688,18 +688,21 @@ repository header to see its state, stop or restart indexing, or **Reindex**
 (delete the index and build it again). Git history and unsaved editor recovery
 are unaffected by any of this.
 
-**What is searched.** Binary files (images, archives, executables and the like)
-are not. Data files such as `.json`, `.svg`, `.xml`, `.csv` and `.log` are
-searched up to 128 MiB, and every other file up to 8 MiB. Files past their
-limit are not searched; the index button's dialog lists them, so you can open
-one and search inside it in the editor. Unsaved tabs, `Untitled` ones included,
-are searched from memory. [How Flit works](flit.md) explains it in detail.
+**What is searched.** Local workspace searches use the main index for text
+files up to 8 MiB. Larger logs, JSON and other text use a separate block
+index within the remaining repository budget. Click the index button to
+see which files are included or skipped. Large-file matches open in a
+read-only preview and Replace All skips them. Unsaved tabs, including
+`Untitled` tabs, are searched in memory. See [How Flit works](flit.md)
+for query limits, Git-ignored logs and incremental updates.
 
 **Settings → Cache** shows how much disk the indexes and cached author avatars
 use, and offers:
 
+- **Large file search** controls the per-file limit for block indexing.
+  Choose 2 GiB (default), 1 GiB or Off.
 - **Index size limit**: the most source one repository may put into its index
-  (default 10 GiB; choices from 1 to 50 GiB). A repository over the limit
+  (default 10 GiB; choices from 1 to 50 GiB). If ordinary files alone exceed the limit, the repository
   cannot be searched until you raise the limit, or click the index button and
   choose to index that repository anyway (this lasts until the app restarts).
 - **Manage repositories**: clear the index of one recent repository, or an

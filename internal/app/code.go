@@ -399,6 +399,7 @@ type codeState struct {
 	searchResults       []workspaceSearchMatch
 	searchBackend       workspaceSearchBackend
 	searchToken         uint64
+	largePreviewToken   uint64
 	searchDebounceSeq   uint64
 	searchCancel        context.CancelFunc
 	languageServersOpen bool

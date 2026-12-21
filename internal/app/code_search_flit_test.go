@@ -484,6 +484,30 @@ func TestCodeSearchIndexUnchangedRefreshDoesNotRepaint(t *testing.T) {
 
 	h := menuTestApp(t)
 	h.app.pathCache = t.TempDir()
+	// Install the observer before starting any background work. The timer
+	// also requests a file listing, which publishes on the same UI queue.
+	var observing, timerRan, inspectionRan bool
+	h.app.updateChanged = func(fn func() bool) {
+		h.updates.update(func() {
+			busy := h.app.code.searchIndex.busy
+			repaint := fn()
+			if !observing {
+				return
+			}
+			if !busy && h.app.code.searchIndex.busy {
+				timerRan = true
+				if repaint {
+					t.Error("the periodic timer callback itself requested a repaint")
+				}
+			}
+			if busy && !h.app.code.searchIndex.busy {
+				inspectionRan = true
+				if repaint {
+					t.Error("an unchanged index inspection requested a repaint")
+				}
+			}
+		})
+	}
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "unchanged needle\n"})
 	h.waitFor(t, "the initial index", func() bool {
 		state := h.app.code.searchIndex
@@ -493,16 +517,12 @@ func TestCodeSearchIndexUnchangedRefreshDoesNotRepaint(t *testing.T) {
 		t.Fatal("periodic refresh was not scheduled")
 	}
 	h.app.workspaceTab = sectionCode
-	acknowledged := make(chan bool, 4)
-	h.app.updateChanged = func(fn func() bool) { acknowledged <- fn() }
-
+	observing = true
 	refreshes[len(refreshes)-1]()
-	if <-acknowledged {
-		t.Fatal("the periodic timer callback itself requested a repaint")
-	}
-	if <-acknowledged {
-		t.Fatal("an unchanged index inspection requested a repaint")
-	}
+	h.waitFor(t, "the periodic inspection and file list", func() bool {
+		return timerRan && inspectionRan && !h.app.code.filesLoading
+	})
+	observing = false
 	if state := h.app.code.searchIndex; state.status != codeSearchIndexReady || state.busy || state.err != "" {
 		t.Fatalf("the unchanged index did not remain ready: %+v", state)
 	}

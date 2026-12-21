@@ -14,6 +14,8 @@
 // both case modes.
 package flitindex
 
+import "bytes"
+
 const (
 	rankBuckets = 1 << 17
 	window      = 7
@@ -76,4 +78,14 @@ func foldBytes(s string) []byte {
 		b[i] = fold(c)
 	}
 	return b
+}
+
+// ASCII searches can also match Kelvin signs and long s under Unicode
+// simple folding. Keep the original keys too, for exact byte searches.
+func asciiVariant(data []byte) []byte {
+	if !bytes.Contains(data, []byte("K")) && !bytes.Contains(data, []byte("ſ")) {
+		return nil
+	}
+	data = bytes.ReplaceAll(data, []byte("K"), []byte("k"))
+	return bytes.ReplaceAll(data, []byte("ſ"), []byte("s"))
 }

@@ -123,6 +123,16 @@ func analyze(re *syntax.Regexp) analysis {
 			switch {
 			case c < utf8.RuneSelf:
 				b = append(b, fold(byte(c)))
+			case c == utf8.RuneError:
+				// Go regexps also match invalid UTF-8 bytes as RuneError.
+				return unknown(all)
+			case c == 'K' || c == 'ſ':
+				// Mixed exact and folded groups must use the same variant.
+				if c == 'K' {
+					b = append(b, 'k')
+				} else {
+					b = append(b, 's')
+				}
 			case re.Flags&syntax.FoldCase != 0:
 				// Unicode case folding is not mirrored by the index.
 				return unknown(all)

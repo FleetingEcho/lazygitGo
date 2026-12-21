@@ -100,9 +100,9 @@ func (b searchBuffers) search(ctx context.Context, o workspaceSearchOptions) ([]
 			if i == n-1 && line == "" {
 				break
 			}
-			for _, hit := range workspaceSearchLineAllRanges(line, o, expr) {
-				out = append(out, workspaceSearchMatch{Path: name, Line: i + 1, Column: hit[0] + 1, Text: workspaceSearchSnippet(line, hit[0])})
-			}
+			visitWorkspaceMatches(ctx, line, o, expr, codeSearchAllResults, func(column, _ int, _ []int) {
+				out = append(out, workspaceSearchMatch{Path: name, Line: i + 1, Column: column + 1, Text: workspaceSearchSnippet(line, column)})
+			})
 		}
 	}
 	return out, nil

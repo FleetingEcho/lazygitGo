@@ -183,7 +183,7 @@ func TestFlitIndexSkipsOnlyBinaryAndOversizedFiles(t *testing.T) {
 		t.Fatal("an ordinary source file is skipped")
 	}
 	for _, name := range []string{"dist/app.min.js", "web/package-lock.json", "icons/logo.svg", "build/app.js.map"} {
-		if codeSearchIndexSkipsFile(name, 100<<20) {
+		if codeSearchIndexSkipsFile(name, workspaceSearchMaxFileSize) {
 			t.Errorf("%s is a text file and should be indexed", name)
 		}
 	}
@@ -195,11 +195,11 @@ func TestFlitIndexSkipsOnlyBinaryAndOversizedFiles(t *testing.T) {
 	if !codeSearchIndexSkipsFile("include/registers.h", workspaceSearchMaxFileSize+1) || codeSearchIndexSkipsFile("include/registers.h", workspaceSearchMaxFileSize) {
 		t.Error("a source file is limited to 8 MiB")
 	}
-	if !codeSearchIndexSkipsFile("data/dump.json", workspaceSearchMaxDataFileSize+1) || codeSearchIndexSkipsFile("data/dump.json", workspaceSearchMaxDataFileSize) {
-		t.Error("a data file is limited to 128 MiB")
+	if !codeSearchIndexSkipsFile("data/dump.json", workspaceSearchMaxFileSize+1) || codeSearchIndexSkipsFile("data/dump.json", workspaceSearchMaxFileSize) {
+		t.Error("a data file is limited to 8 MiB")
 	}
 	big := codeSearchOversizedFiles(codeSearchIndexManifest{Files: map[string]codeSearchIndexFile{
-		"a/huge.json": {Present: true, Size: workspaceSearchMaxDataFileSize + 10},
+		"a/huge.json": {Present: true, Size: workspaceSearchMaxFileSize + 10},
 		"b/big.png":   {Present: true, Size: 1 << 30},
 		"c/ok.json":   {Present: true, Size: 1 << 20},
 	}})

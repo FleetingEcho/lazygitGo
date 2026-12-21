@@ -401,7 +401,11 @@ func (x *Index) Update(name string, content []byte) {
 // Prepare computes a sorted trigram set for a persistent overlay.
 func Prepare(content []byte) []uint32 {
 	set := map[uint32]struct{}{}
-	forEachTrigram(content, func(k uint32) { set[k] = struct{}{} })
+	add := func(k uint32) { set[k] = struct{}{} }
+	forEachTrigram(content, add)
+	if alt := asciiVariant(content); alt != nil {
+		forEachTrigram(alt, add)
+	}
 	trigrams := make([]uint32, 0, len(set))
 	for k := range set {
 		trigrams = append(trigrams, k)

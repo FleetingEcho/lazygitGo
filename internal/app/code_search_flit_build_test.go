@@ -16,7 +16,7 @@ import (
 func TestFlitWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
 	root := t.TempDir()
 	writeWorkspaceSearchTestFile(t, root, "second.txt", "short NEEDLE\r\nlast needle\nκόσμε cafe\n")
-	writeWorkspaceSearchTestFile(t, root, "profiles/web/first.go", "Alpha needle needle\nécat cat\né Kelvin\nfinal ς\nra_playbook(\"one\")\n")
+	writeWorkspaceSearchTestFile(t, root, "profiles/web/first.go", "Alpha needle needle\nécat cat\né Kelvin\nKelvinValue ſystemCall paſſword\nfinal ς\nra_playbook(\"one\")\n")
 	writeWorkspaceSearchTestFile(t, root, "tiny.go", "ab")
 	writeWorkspaceSearchTestFile(t, root, "profiles/other/skip.go", "needle\n")
 	writeWorkspaceSearchTestFile(t, root, "binary.dat", "needle before\n\x00needle after")
@@ -33,6 +33,9 @@ func TestFlitWorkspaceSearchMatchesNativeSemantics(t *testing.T) {
 		indexed  bool
 		selector string
 	}{
+		{name: "Kelvin", options: workspaceSearchOptions{Query: "kelvinValue"}, limit: 20},
+		{name: "long s", options: workspaceSearchOptions{Query: "systemCall"}, limit: 20},
+		{name: "mixed case regexp", options: workspaceSearchOptions{Query: "(?i)password", RegularExpr: true, CaseSensitive: true}, limit: 20},
 		{name: "literal and CRLF", options: workspaceSearchOptions{Query: "needle", CaseSensitive: true}, limit: 20, indexed: true},
 		{name: "ASCII case folding", options: workspaceSearchOptions{Query: "NEEDLE"}, limit: 20, indexed: true},
 		{name: "case sensitive miss", options: workspaceSearchOptions{Query: "NEEDLE", CaseSensitive: true}, limit: 20, indexed: true},
