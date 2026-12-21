@@ -393,9 +393,11 @@ func (a *app) stopWorkbench() {
 		w.cancelRebuild()
 		w.reads, w.waiting, w.front = nil, nil, nil
 		w.sched.Close()
+		w.sched.Wait()
 	}
 	if w.fast != nil {
 		w.fast.Close()
+		w.fast.Wait()
 	}
 	a.saveWorkbench(true)
 	if w.saveTimer != nil {
