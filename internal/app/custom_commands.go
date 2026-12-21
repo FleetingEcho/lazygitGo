@@ -462,7 +462,6 @@ func commandTitle(command string) string {
 func (a *app) commandPromptModal() {
 	modalOverlay(func() bool { return a.commandPromptOpen }, func() {
 		back := modalBackdrop()
-		back.Style(s.Align(s.Start), s.Padding(0, 0, 0, 96))
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
 		dismiss := handler(a.closeCommandPrompt)

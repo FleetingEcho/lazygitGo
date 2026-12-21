@@ -695,7 +695,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 					left, right := recentSidePadding(t)
 					return s.Padding(0, 16+right, 0, 16+left)
 				}), s.Align(s.Center),
-				a.homeFill(homeSurfaceHover), s.Gap(8)).Children(func() {
+				a.homeFill(homeSurfaceHover), classicBevel(true), s.Gap(8)).Children(func() {
 				// No frame and no face of its own, whatever the theme: it only lights while
 				// the mode is on, and under the pointer.
 				multi := liveBool(func() bool { return a.recentMulti })
@@ -949,12 +949,17 @@ func (a *app) recentRowIdentity(repo recentRepository) {
 func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected func() bool, services uiServices) ui.Element {
 	window := ui.Current()
 	var first ui.Element
-	action := func(label, tooltip string, icon *ui.SVG) ui.Element {
+	action := func(label, tooltip string, icon *ui.SVG, grey ...func() bool) ui.Element {
 		button := navButtonBase().Label(label).Tooltip(tooltip).
 			Style(s.Width(28), s.Height(30), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), homeButtonHover(s.Palette.SurfacePressed))
 		button.Children(func() {
-			ui.Icon(icon).Style(s.FontSize(16), s.TextColor(s.Palette.Text))
+			ui.Icon(icon).Style(s.FontSize(16), restyled(func(t *ui.Theme) s.Attr {
+				if len(grey) > 0 && grey[0]() {
+					return s.TextColor(t.TextMuted.Alpha(0.35))
+				}
+				return s.TextColor(t.Text)
+			}))
 		})
 		// Only the chosen repository's actions are stops. Up and Down on
 		// them choose the repository above or below, as on the row.
@@ -983,14 +988,34 @@ func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected f
 		} else {
 			// Existing checkouts are one click away from the row, without
 			// opening the source repository first or replacing the whole row.
-			worktrees := action(tr("Open worktree")+" "+repo.Path, tr("Choose a main or linked worktree to open"), worktreesIcon)
+			gone := func() bool { return a.recentFolderGone(repo.Path) }
+			none := func() bool { return gone() || a.recentNoWorktrees[cleanRecentPath(repo.Path)] }
+			worktrees := action(tr("Open worktree")+" "+repo.Path, "", worktreesIcon, none).
+				Tooltip(live(func() string {
+					if gone() {
+						return tr("Repository folder no longer exists")
+					}
+					if none() {
+						return tr("No linked worktrees")
+					}
+					return tr("Choose a main or linked worktree to open")
+				})).
+				Disabled(liveBool(func() bool {
+					// Not under the menu that has just found there are none.
+					state := &a.homeWorktrees
+					return gone() || none() && !(state.dropdown && state.menuOpen && state.source == repo.Path)
+				}))
 			a.recentWorktreeMenu(window, worktrees, repo.Path)
 		}
-		editorTooltip := "Open this repository in the editor"
-		if repo.EditorOnly {
-			editorTooltip = "Open this folder in the editor"
-		}
-		action(trf("Open %s in editor", repo.Path), tr(editorTooltip), fileCodeIcon).
+		editorTooltip := "Open in built-in editor"
+		gone := func() bool { return a.recentFolderGone(repo.Path) }
+		action(trf("Open %s in editor", repo.Path), "", fileCodeIcon, gone).
+			Tooltip(live(func() string {
+				if gone() {
+					return tr("Repository folder no longer exists")
+				}
+				return tr(editorTooltip)
+			})).Disabled(liveBool(gone)).
 			OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
 		more := action(tr("More actions")+" "+repo.Path, tr("More actions"), moreIcon).
 			PopoverMenuButton(func(m *ui.Menu) { a.recentRowMenu(m, repo, services) },
@@ -1036,7 +1061,19 @@ func (a *app) recentWorktreeMenu(window *ui.Context, button ui.Element, source s
 // recentRowMenu is shared by the More button and the row’s context menu.
 func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServices) {
 	m.Item(tr("Open")).OnClick(handler(func() { a.openRecent(repo.Path) }))
-	m.Item(tr("Open in editor")).OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
+	m.Item(tr("Open in built-in editor")).OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
+	// An SSH repository's folder is not on this computer, so no editor
+	// installed here can open it.
+	_, remote := canonicalRemoteReference(repo.Path)
+	m.Submenu(tr("Open in editor"), func(sub *ui.Menu) {
+		a.externalEditorItems(sub, func(command string) {
+			if localFolderMissing(repo.Path) != nil {
+				a.notify("error", tr("Could not open the editor"), tr("Repository folder no longer exists"))
+				return
+			}
+			a.launchEditorCommand(command, repo.Path, 0)
+		})
+	}).Disabled(remote)
 	if !repo.EditorOnly && a.openTab != nil {
 		m.Item(tr("Open in new tab")).OnClick(handler(func() { a.openTab(repo.Path, a.pickerOpenPolicy()) }))
 	}

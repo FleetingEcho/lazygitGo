@@ -231,8 +231,8 @@ var (
 	// languageServerOnlineIcon is a compact server mark. Its color
 	// carries running, starting and error states without a persistent text label.
 	languageServerOnlineIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2" width="11" height="4" rx="1.2"/><rect x="1.5" y="8" width="11" height="4" rx="1.2"/><path d="M4 4h.01M4 10h.01"/><circle cx="12.2" cy="12.2" r="2.2" fill="currentColor" stroke="none"/></svg>`))
-	// logIcon leads the command log: a terminal with the commands it ran.
-	logIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.6" y="2.8" width="12.8" height="10.4" rx="1.6"/><path d="m4.2 6.4 1.9 1.8-1.9 1.8"/><path d="M8.2 10.2h3.4"/></svg>`))
+	// logIcon leads the command log: code over the lines it printed.
+	logIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 800 800" fill="none" stroke="currentColor" stroke-width="75" stroke-linecap="round" stroke-linejoin="round"><path d="M237.5 87.5 137.5 175l100 87.5M387.5 87.5l100 87.5-100 87.5M137.5 412.5h525M137.5 562.5h525M137.5 712.5h325"/></svg>`))
 	// infoIcon marks a compact hover target for optional explanatory text.
 	errorIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.9"/><path d="M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2"/></svg>`))
 	warningIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2L14.3 13H1.7z"/><path d="M8 6.5v3"/><circle cx="8" cy="11.2" r=".7" fill="currentColor" stroke="none"/></svg>`))
