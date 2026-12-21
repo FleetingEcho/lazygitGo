@@ -99,9 +99,6 @@ func asciiLower(s string) string {
 
 func loadConformanceRepo(t *testing.T) *conformanceRepo {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("large-history conformance stress tests are skipped on Windows")
-	}
 	conformanceOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "lazygitgo-conformance-*")
 		if err != nil {
@@ -121,7 +118,8 @@ func loadConformanceRepo(t *testing.T) *conformanceRepo {
 			}
 		} else {
 			commits := 2500
-			if testing.Short() {
+			// Git is slow to start on Windows, so it builds the short history.
+			if testing.Short() || runtime.GOOS == "windows" {
 				commits = 500
 			}
 			buildConformanceRepository(t, root, commits)
