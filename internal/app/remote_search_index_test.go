@@ -112,7 +112,9 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	}
 	// Without a ready index nothing is read over the connection; the search
 	// waits, and runs once the index is there.
-	a.code.searchIndex.status = codeSearchIndexChecking
+	// A build in flight: beginCodeSearch would otherwise start one itself,
+	// whose completion could land before the search's and skip the rerun.
+	a.code.searchIndex.status, a.code.searchIndex.busy = codeSearchIndexChecking, true
 	a.code.searchQuery = "needle"
 	a.beginCodeSearch()
 	for a.code.searchRunning {
@@ -121,12 +123,13 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	if len(a.code.searchResults) != 0 || !a.code.searchBuffersOnly || a.code.searchNotice == "" {
 		t.Fatalf("searched without an index: %d results, notice %q", len(a.code.searchResults), a.code.searchNotice)
 	}
+	a.code.searchIndex.busy = false
 	a.ensureRemoteSearchIndex()
 	for a.code.searchIndex.busy || a.code.searchRunning {
 		updates.waitForUpdate(t)
 	}
 	if len(a.code.searchResults) != 2 {
-		t.Fatalf("the waiting search did not run: %d results, notice %q", len(a.code.searchResults), a.code.searchNotice)
+		t.Fatalf("the waiting search did not run: %d results, notice %q, idx err %q status %d submitted %q buffersOnly %v", len(a.code.searchResults), a.code.searchNotice, a.code.searchIndex.err, a.code.searchIndex.status, a.code.searchSubmitted, a.code.searchBuffersOnly)
 	}
 	search("needle", "-dash.txt", "子 目录/it's here.go")
 	// Changed, new and deleted files, none of them indexed yet.

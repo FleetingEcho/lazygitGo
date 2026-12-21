@@ -359,6 +359,10 @@ func TestRecentRepositoryMenuOffersBothEditors(t *testing.T) {
 // With no linked worktree the card's button cannot be clicked, until there is one.
 func TestRecentRepositoryWithoutWorktreesDisablesButton(t *testing.T) {
 	a := newApp(&recordedOpener{snapshot: homeWorktreeSnapshot()})
+	// The read's result must reach the UI goroutine through the queue, as it
+	// does in the app, instead of running inline on the reading goroutine.
+	updated := newUpdates()
+	a.update = updated.update
 	a.recentRepositories = []recentRepository{{Path: "/work/project", LastOpened: timeNow()}}
 	a.noteRecentWorktrees("/work/project", false)
 	tt := ui.NewTester(a.view, 1280, 800)
@@ -379,6 +383,7 @@ func TestRecentRepositoryWithoutWorktreesDisablesButton(t *testing.T) {
 	if !a.homeWorktrees.dropdown {
 		t.Fatal("the button stayed disabled")
 	}
+	updated.waitForUpdate(t)
 }
 
 // A card whose folder is gone has nothing to open: both buttons are disabled.
