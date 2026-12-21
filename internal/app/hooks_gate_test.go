@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -271,7 +272,12 @@ func TestGuardPushRunsACommandHookWithTheFacts(t *testing.T) {
 	a, h, _ := hookRepo(t)
 	hk := hooks.Template(hooks.KindCommand)
 	hk.ID, hk.Enabled, hk.Severity = "cmd", true, hooks.Block
-	hk.Rules = []hooks.Rule{{Name: "cmd", Timeout: 10, Command: `echo "branch=$LAZYGITGO_BRANCH"; cat >/dev/null; exit 2`}}
+	branchCommand, slowCommand := `echo "branch=$LAZYGITGO_BRANCH"; cat >/dev/null; exit 2`, `sleep 5`
+	if runtime.GOOS == "windows" {
+		branchCommand = `echo branch=%LAZYGITGO_BRANCH%& exit /b 2`
+		slowCommand = `ping -n 6 127.0.0.1 >nul`
+	}
+	hk.Rules = []hooks.Rule{{Name: "cmd", Timeout: 10, Command: branchCommand}}
 	a.settings.Hooks = []hooks.Hook{hk}
 	ran := false
 	a.guardPush("main", false, false, func() { ran = true })
@@ -281,7 +287,7 @@ func TestGuardPushRunsACommandHookWithTheFacts(t *testing.T) {
 	}
 	// A command that cannot finish in time fails closed on running, not on the push.
 	a.cancelConfirm()
-	hk.Rules = []hooks.Rule{{Name: "cmd", Timeout: 1, Command: `sleep 5`}}
+	hk.Rules = []hooks.Rule{{Name: "cmd", Timeout: 1, Command: slowCommand}}
 	a.settings.Hooks = []hooks.Hook{hk}
 	a.guardPush("main", false, false, func() { ran = true })
 	h.waitFor(t, "the answer", func() bool { return a.confirm != nil && !a.confirm.disabled })

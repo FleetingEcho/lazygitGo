@@ -8,7 +8,6 @@ import (
 	"hash/crc32"
 	"io"
 	"math/bits"
-	"os"
 	"slices"
 	"sort"
 	"sync"
@@ -46,7 +45,7 @@ type Index struct {
 
 // Open opens the index file at path. The file is not read beyond its header.
 func Open(path string) (*Index, error) {
-	f, err := os.Open(path)
+	f, err := openIndexFile(path)
 	if err != nil {
 		return nil, err
 	}

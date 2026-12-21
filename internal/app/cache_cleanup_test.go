@@ -648,7 +648,7 @@ func TestOpeningAGoneFolderFailsWithoutShowingTheWorkspace(t *testing.T) {
 	if a.state != stateError || a.openingPreview != nil || a.generation != generation {
 		t.Fatalf("a gone folder should fail at once: state=%v preview=%v generation %d->%d", a.state, a.openingPreview, generation, a.generation)
 	}
-	if a.errMissingPath != gone || !strings.Contains(a.errMessage, "no such file") {
+	if a.errMissingPath != gone || !strings.Contains(a.errMessage, "open repository:") {
 		t.Fatalf("error = %q, missing = %q", a.errMessage, a.errMissingPath)
 	}
 }

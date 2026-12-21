@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
@@ -1244,12 +1245,20 @@ func TestStoppedIndexingIsClearedOnceWhenIndexingBecomesDefault(t *testing.T) {
 
 func TestSettingsSavedUnderTheEnginesEarlierNameKeepTheirRepositoryLists(t *testing.T) {
 	dir := t.TempDir()
-	old := `{"zoektDisabledRepositories":["/work/off"],"zoektStoppedRepositories":["/work/held"],"flitIndexingDefaultOn":true}`
+	off, held := nativePath("/work/off"), nativePath("/work/held")
+	old, err := json.Marshal(map[string]any{
+		"zoektDisabledRepositories": []string{off},
+		"zoektStoppedRepositories":  []string{held},
+		"flitIndexingDefaultOn":     true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(settingsStorePath(dir), []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loaded := loadAppSettings(dir)
-	if !slices.Equal(loaded.FlitDisabledRepositories, []string{"/work/off"}) || !slices.Equal(loaded.FlitStoppedRepositories, []string{"/work/held"}) {
+	if !slices.Equal(loaded.FlitDisabledRepositories, []string{off}) || !slices.Equal(loaded.FlitStoppedRepositories, []string{held}) {
 		t.Fatalf("lists were lost: %+v %+v", loaded.FlitDisabledRepositories, loaded.FlitStoppedRepositories)
 	}
 	if err := saveAppSettings(dir, loaded); err != nil {

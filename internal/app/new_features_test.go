@@ -354,7 +354,7 @@ func TestCustomShortcutOverridesBuiltInBinding(t *testing.T) {
 	root := t.TempDir()
 	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
-		Name: "local marker", Command: "touch local-marker", Key: "p", Contexts: []string{"everywhere"},
+		Name: "local marker", Command: "echo marker>local-marker", Key: "p", Contexts: []string{"everywhere"},
 	}}
 	h.press(t, ui.KeyP)
 	marker := filepath.Join(root, "local-marker")
@@ -440,7 +440,7 @@ func TestCustomF5OverridesGlobalRefresh(t *testing.T) {
 	root := t.TempDir()
 	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
-		Name: "custom refresh key", Command: "touch custom-f5", Key: "f5", Contexts: []string{"everywhere"},
+		Name: "custom refresh key", Command: "echo marker>custom-f5", Key: "f5", Contexts: []string{"everywhere"},
 	}}
 	before := h.app.refreshToken
 	h.press(t, ui.KeyF5)
@@ -459,7 +459,7 @@ func TestCustomCtrlLOpensUserCommandNotBuiltinLog(t *testing.T) {
 	root := t.TempDir()
 	h.app.snapshot.Root = root
 	h.app.settings.CustomCommands = []customCommandSetting{{
-		Name: "custom ctrl-l", Command: "touch custom-ctrl-l", Key: "ctrl+l", Contexts: []string{"everywhere"},
+		Name: "custom ctrl-l", Command: "echo marker>custom-ctrl-l", Key: "ctrl+l", Contexts: []string{"everywhere"},
 	}}
 	h.tester.Key(ui.Ctrl, ui.KeyL)
 	h.tester.Frame()
