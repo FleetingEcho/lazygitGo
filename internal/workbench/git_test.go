@@ -15,6 +15,16 @@ import (
 
 func unsafeStringData(s string) *byte { return unsafe.StringData(s) }
 
+// TestMain lets the timeout test use this test executable as a deliberately
+// slow Git, without relying on a POSIX shell or an executable bit.
+func TestMain(m *testing.M) {
+	if os.Getenv("WORKBENCH_TEST_SLOW_GIT") == "1" {
+		time.Sleep(5 * time.Second)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 // run executes a command in dir with a Git that reads no user configuration.
 func run(t *testing.T, dir string, name string, args ...string) string {
 	t.Helper()
@@ -368,13 +378,16 @@ func TestReadStatusTimesOutAndSaysSo(t *testing.T) {
 	repo := filepath.Join(root, "repo")
 	newRepo(t, repo)
 	// A Git that waits longer than the limit stands in for a huge working tree.
-	script := filepath.Join(root, "slow-git")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nexec sleep 5\n"), 0o755); err != nil {
+	// Re-running the test executable works on Windows too, where a shell script
+	// without an executable extension cannot be started.
+	exe, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
-	g := Git{Bin: script, Timeout: 100 * time.Millisecond}
+	t.Setenv("WORKBENCH_TEST_SLOW_GIT", "1")
+	g := Git{Bin: exe, Timeout: 100 * time.Millisecond}
 	started := time.Now()
-	_, err := g.ReadStatus(context.Background(), repo)
+	_, err = g.ReadStatus(context.Background(), repo)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("want deadline exceeded, got %v", err)
 	}

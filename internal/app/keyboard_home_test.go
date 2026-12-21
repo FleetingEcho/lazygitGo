@@ -11,10 +11,10 @@ func homeKeyboardHarness(t *testing.T) (*ui.Tester, *app) {
 	a := newApp(fakeOpener{})
 	a.settings = defaultSettings()
 	a.recentRepositories = []recentRepository{
-		{Path: "/w/one", LastOpened: timeNow()},
-		{Path: "/w/two", LastOpened: timeNow() - 10},
-		{Path: "/w/three", LastOpened: timeNow() - 20},
-		{Path: "/w/four", LastOpened: timeNow() - 30},
+		{Path: nativePath("/w/one"), LastOpened: timeNow()},
+		{Path: nativePath("/w/two"), LastOpened: timeNow() - 10},
+		{Path: nativePath("/w/three"), LastOpened: timeNow() - 20},
+		{Path: nativePath("/w/four"), LastOpened: timeNow() - 30},
 	}
 	tt := ui.NewTester(a.view, 1280, 800)
 	t.Cleanup(tt.Close)
@@ -30,6 +30,7 @@ func homeKeyboardHarness(t *testing.T) (*ui.Tester, *app) {
 // them.
 func TestKeyboardHomeArrowsBetweenLauncherAndRecent(t *testing.T) {
 	tt, _ := homeKeyboardHarness(t)
+	one, two := "Open "+nativePath("/w/one"), "Open "+nativePath("/w/two")
 	press := func(mods ui.Modifiers, key ui.Key) {
 		tt.Key(mods, key)
 		for i := 0; i < 8; i++ {
@@ -52,39 +53,39 @@ func TestKeyboardHomeArrowsBetweenLauncherAndRecent(t *testing.T) {
 	}
 	press(0, ui.KeyUp)
 	press(0, ui.KeyRight)
-	if !tt.Focused("Open /w/one") {
+	if !tt.Focused(one) {
 		t.Fatal("Right from the launcher did not reach the chosen recent repository")
 	}
 	press(0, ui.KeyDown)
-	if !tt.Focused("Open /w/two") {
+	if !tt.Focused(two) {
 		t.Fatal("Down did not move to the next repository")
 	}
 	press(0, ui.KeyRight)
-	if !tt.Focused("Open worktree /w/two") {
+	if !tt.Focused("Open worktree " + nativePath("/w/two")) {
 		t.Fatal("Right from a repository did not reach its first action")
 	}
 	press(0, ui.KeyRight)
-	if !tt.Focused("Open /w/two in editor") {
+	if !tt.Focused(two + " in editor") {
 		t.Fatal("Right did not walk the repository's actions")
 	}
 	press(0, ui.KeyLeft)
 	press(0, ui.KeyLeft)
-	if !tt.Focused("Open /w/two") {
+	if !tt.Focused(two) {
 		t.Fatal("Left did not come back to the repository")
 	}
 	press(0, ui.KeyLeft)
-	if tt.Focused("Open /w/two") || tt.Focused("Open worktree /w/two") {
+	if tt.Focused(two) || tt.Focused("Open worktree "+nativePath("/w/two")) {
 		t.Fatal("Left from a repository did not go back to the launcher")
 	}
 	// Up from the first repository leaves the list for the filter and sort row.
 	toBrowse()
 	press(0, ui.KeyRight)
 	press(0, ui.KeyUp)
-	if !tt.Focused("Open /w/one") {
+	if !tt.Focused(one) {
 		t.Fatal("Up did not return to the first repository")
 	}
 	press(0, ui.KeyUp)
-	if tt.Focused("Open /w/one") {
+	if tt.Focused(one) {
 		t.Fatal("Up from the first repository did not leave the list")
 	}
 }
@@ -92,6 +93,7 @@ func TestKeyboardHomeArrowsBetweenLauncherAndRecent(t *testing.T) {
 // Tab visits the recent list as one stop, not one per repository.
 func TestKeyboardHomeTabTreatsRecentListAsOneStop(t *testing.T) {
 	tt, _ := homeKeyboardHarness(t)
+	paths := []string{nativePath("/w/one"), nativePath("/w/two"), nativePath("/w/three"), nativePath("/w/four")}
 	rows := 0
 	for i := 0; i < 40; i++ {
 		tt.Key(0, ui.KeyTab)
@@ -99,7 +101,7 @@ func TestKeyboardHomeTabTreatsRecentListAsOneStop(t *testing.T) {
 			redraw()
 			tt.Frame()
 		}
-		for _, p := range []string{"/w/one", "/w/two", "/w/three", "/w/four"} {
+		for _, p := range paths {
 			if tt.Focused("Open " + p) {
 				rows++
 			}
@@ -130,11 +132,12 @@ func TestKeyboardHomeEnterOnMoreActionsOpensMenuNotRepository(t *testing.T) {
 	press(ui.KeyRight) // its first action
 	press(ui.KeyRight) // editor
 	press(ui.KeyRight) // More actions
-	if !tt.Focused("More actions /w/one") {
+	first := nativePath("/w/one")
+	if !tt.Focused("More actions " + first) {
 		t.Fatal("Right did not reach More actions")
 	}
 	press(ui.KeyEnter)
-	if a.state == stateLoading || a.path == "/w/one" {
+	if a.state == stateLoading || a.path == first {
 		t.Fatal("Enter on More actions opened the repository")
 	}
 	// The menu is drawn in the window.

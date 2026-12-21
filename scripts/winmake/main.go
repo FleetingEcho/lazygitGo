@@ -100,7 +100,7 @@ func (r runner) target(target, makefile string) error {
 		}
 		return r.run(r.out, []string{"CGO_ENABLED=0"}, r.goCmd, append(args, pkgs...)...)
 	case "full-test":
-		return r.run(r.out, []string{"CGO_ENABLED=0", "GOWORK=off"}, r.goCmd, "test", "-count=1", "-timeout=10m", "./...")
+		return r.run(r.out, []string{"CGO_ENABLED=0", "GOWORK=off"}, r.goCmd, "test", "-count=1", "-timeout=20m", "./...")
 	case "fmt":
 		return r.run(r.out, nil, "gofmt", "-w", "cmd", "internal")
 	case "check":

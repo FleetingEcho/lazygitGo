@@ -109,10 +109,7 @@ func TestDiscardSkipsAFileItCannotRemoveAndDoesTheRest(t *testing.T) {
 	write("b.txt", "b changed\n")
 	write("locked/stuck.txt", "stuck\n")
 	write("free.txt", "free\n")
-	if err := os.Chmod(filepath.Join(dir, "locked"), 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(filepath.Join(dir, "locked"), 0o700) })
+	lockDiscardTestFile(t, filepath.Join(dir, "locked", "stuck.txt"))
 
 	err = session.DiscardFiles(ctx, snapshotFiles(t, session))
 	if err == nil || !strings.Contains(err.Error(), "locked/stuck.txt") || !strings.Contains(err.Error(), "1 could not be changed") {

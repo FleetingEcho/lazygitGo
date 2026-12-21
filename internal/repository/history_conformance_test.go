@@ -27,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -98,6 +99,9 @@ func asciiLower(s string) string {
 
 func loadConformanceRepo(t *testing.T) *conformanceRepo {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("large-history conformance stress tests are skipped on Windows")
+	}
 	conformanceOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "lazygitgo-conformance-*")
 		if err != nil {

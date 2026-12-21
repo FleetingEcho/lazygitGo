@@ -639,16 +639,10 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 	if err = ctx.Err(); err != nil {
 		return missing, err
 	}
-	backup := staging + "-previous"
-	if err = os.Rename(directory, backup); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return missing, err
-	}
-	if err = os.Rename(staging, directory); err != nil {
-		_ = os.Rename(backup, directory)
+	if err = publishCodeSearchIndex(staging, directory); err != nil {
 		return missing, err
 	}
 	published = true
-	_ = os.RemoveAll(backup)
 	return codeSearchIndexInfo{
 		status: codeSearchIndexReady, documents: manifest.Documents,
 		bytes: manifest.IndexBytes, updated: manifest.Updated,

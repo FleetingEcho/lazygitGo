@@ -99,8 +99,10 @@ func TestKeyboardStagesConsecutiveHunksReviewsAndCommits(t *testing.T) {
 }
 
 func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
-	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{Root: "/w/project", Branch: "main"}}})
-	a.recentRepositories = []recentRepository{{Path: "/w/project", LastOpened: timeNow()}}
+	root := nativePath("/w/project")
+	label := "Open " + root
+	a := newApp(fakeOpener{result: openResult{snapshot: repository.Snapshot{Root: root, Branch: "main"}}})
+	a.recentRepositories = []recentRepository{{Path: root, LastOpened: timeNow()}}
 	h := &harness{app: a, updates: newUpdates()}
 	a.update = h.updates.update
 	h.tester = ui.NewTester(a.view, 1280, 800)
@@ -109,19 +111,19 @@ func TestKeyboardLaunchOpensRecentRepositoryWithoutMouse(t *testing.T) {
 	if !h.tester.Focused("Folder path") {
 		t.Fatal("launch does not focus repository path")
 	}
-	for i := 0; i < 40 && !h.tester.Focused("Open /w/project"); i++ {
+	for i := 0; i < 40 && !h.tester.Focused(label); i++ {
 		h.tester.Key(0, ui.KeyTab)
 		h.refresh()
 		h.refresh()
 		h.refresh()
 	}
-	if !h.tester.Focused("Open /w/project") {
+	if !h.tester.Focused(label) {
 		t.Fatal("Tab never reaches recent repository Open action")
 	}
 	h.tester.Key(0, ui.KeyEnter)
 	h.refresh()
 	h.waitFor(t, "recent repository open", func() bool { return a.state == stateReady })
-	if a.snapshot.Root != "/w/project" {
+	if a.snapshot.Root != root {
 		t.Fatal("keyboard opened the wrong repository")
 	}
 }

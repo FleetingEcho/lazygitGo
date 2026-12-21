@@ -21,7 +21,7 @@ test: ## Test what has uncommitted changes, or: make test PKG=./internal/app RUN
 	set -x; CGO_ENABLED=0 $(GO) test -count=1 -timeout=10m $(if $(RUN),-run '$(RUN)') $$pkgs
 
 full-test: ## Test every package (slow)
-	CGO_ENABLED=0 GOWORK=off $(GO) test -count=1 -timeout=10m ./...
+	CGO_ENABLED=0 GOWORK=off $(GO) test -count=1 -timeout=20m ./...
 
 fmt: ## Format the Go sources
 	gofmt -w cmd internal

@@ -118,7 +118,7 @@ func TestCustomCtrlSPrecedesCodeSaveAndDoesNotSave(t *testing.T) {
 		binding = "super+s"
 	}
 	h.app.settings.CustomCommands = []customCommandSetting{{
-		Name: "custom save key", Command: "touch custom-ctrl-s", Key: binding, Contexts: []string{"everywhere"},
+		Name: "custom save key", Command: "echo marker>custom-ctrl-s", Key: binding, Contexts: []string{"everywhere"},
 	}}
 	h.refresh()
 	h.tester.Key(ui.Cmd, ui.KeyS)

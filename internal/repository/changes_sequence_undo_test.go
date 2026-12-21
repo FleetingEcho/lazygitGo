@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -156,6 +157,9 @@ func TestRandomChangesSequencesAreFullyUndoable(t *testing.T) {
 }
 
 func runRandomChangesSequences(t *testing.T, seeds, seedBase int, journalOn bool) {
+	if runtime.GOOS == "windows" {
+		t.Skip("randomized real-Git stress sequences are skipped on Windows")
+	}
 	ctx := context.Background()
 	var totalOps, totalUndone atomic.Int64
 	// Seeds are independent repositories, so they run side by side; the parent

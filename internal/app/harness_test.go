@@ -202,7 +202,13 @@ func scrollSettingIntoView(t *testing.T, tester *ui.Tester, refresh func(), labe
 // waitFor runs updates and builds frames until cond holds.
 func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	wait := 10 * time.Second
+	if runtime.GOOS == "windows" {
+		// Full-workspace recovery proves checksums with many short Git commands;
+		// process startup is slower here than on the other test platforms.
+		wait = time.Minute
+	}
+	deadline := time.Now().Add(wait)
 	for !cond() {
 		if !time.Now().Before(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
