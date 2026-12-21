@@ -804,46 +804,68 @@ func (s *shell) paletteRecentPreview() {
 		return strings.Join(ids, ",")
 	}), func(string) {
 		entries := ui.Untrack(latest)
-		if len(entries) == 0 {
-			return
-		}
 		ui.Column().Style(st.Width(st.Fill), st.Gap(2), st.NoShrink(true)).Children(func() {
-			ui.Row().Style(st.Align(st.Center), st.Gap(6), st.Padding(0, 4, 6)).Children(func() {
-				ui.Text(tr("Recent")).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.FontWeight(st.Bold), st.Grow(1))
-				link := compactTextButton(navButtonBase()).Label(tr("More")).
-					Style(st.Gap(4), st.Background(st.RGBA(0, 0, 0, 0)), st.TextColor(st.Palette.Accent), smallText(1),
-						// As tall as the icon button beside it, so the two read as a pair.
-						themed(func(t *ui.Theme) st.Attr { return st.Of(st.Height(rowIconButtonHeight(t)), st.Padding(0, 6)) }))
-				link.OnClick(handler(func() { s.togglePaletteHistory(true) }))
-				link.Children(func() {
-					ui.Text(tr("More")).Style(st.SingleLine(true))
-					ui.Icon(chevronRightIcon).Style(st.FontSize(11))
+			// The bar is the Commands bar's: the same height, face and chevron, with
+			// the buttons for the list at its end.
+			ui.Row().Style(st.Width(st.Fill), st.Align(st.Center), st.Gap(6), st.Padding(0, 6), st.Height(paletteBarHeight), paletteRadius(0),
+				st.Hover(st.Background(st.Palette.SurfaceHover))).Children(func() {
+				toggle := navButtonBase().Label(tr("Recent")).Tooltip(tr("Show or hide this section")).
+					Expanded(liveBool(func() bool { return s.palette.recentOpen }))
+				toggle.Style(st.Direction(st.Horizontal), st.Align(st.Center), st.Justify(st.Start), st.Grow(1), st.Gap(4), st.Padding(0))
+				toggle.OnClick(handler(func() { s.palette.recentOpen = !s.palette.recentOpen }))
+				toggle.Children(func() {
+					ui.Icon(live(func() *ui.SVG {
+						if !s.palette.recentOpen {
+							return chevronRightIcon
+						}
+						return chevronDownIcon
+					})).Style(st.FontSize(14), st.TextColor(st.Palette.TextMuted))
+					ui.Text(tr("Recent")).Style(st.FontWeight(st.Bold))
 				})
-				rowIconButton("Clear history", "Clear history", trashIcon, s.confirmClearPaletteHistory)
-			})
-			for _, entry := range entries {
-				text := paletteHistoryText(entry)
-				glyph := searchIcon
-				switch entry.Kind {
-				case paletteHistoryShell:
-					glyph = terminalIcon
-				case paletteHistoryCommand:
-					glyph = commandIcon
-				case paletteHistoryLines:
-					glyph = historyIcon
+				if len(entries) > 0 {
+					link := compactTextButton(navButtonBase()).Label(tr("All")).Tooltip(tr("Show everything run or searched here")).
+						Style(st.Gap(4), iconFrame(), classicBevel(true), smallText(1),
+							themed(func(t *ui.Theme) st.Attr { return st.Radius(t.Radius) }),
+							// As tall as the icon button beside it, so the two read as a pair.
+							themed(func(t *ui.Theme) st.Attr { return st.Of(st.Height(rowIconButtonHeight(t)), st.Padding(0, 6)) }))
+					link.OnClick(handler(func() { s.togglePaletteHistory(true) }))
+					link.Children(func() {
+						ui.Text(tr("All")).Style(st.SingleLine(true))
+						ui.Icon(chevronRightIcon).Style(st.FontSize(11))
+					})
 				}
-				row := navButtonBase().Label(text)
-				row.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.Align(st.Center), st.Gap(8), st.Padding(8, 8),
-					paletteRadius(0), st.Hover(st.Background(st.Palette.SurfaceHover)))
-				row.OnClick(handler(func() { s.recallPaletteHistory(entry) }))
-				row.Children(func() {
-					ui.Icon(glyph).Style(st.FontSize(13), st.TextColor(st.Palette.TextMuted))
-					ui.Text(text).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true)).Tooltip(text)
-					if !entry.At.IsZero() {
-						ui.Text(relTime(entry.At.Unix())).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.SingleLine(true))
+				if len(entries) > 0 {
+					rowIconButton("Clear history", "Clear history", trashIcon, s.confirmClearPaletteHistory)
+				}
+			})
+			ui.Show(liveBool(func() bool { return s.palette.recentOpen }), func() {
+				if len(entries) == 0 {
+					ui.Text(tr("No recent history")).Style(st.Width(st.Fill), st.TextAlign(st.Center), st.TextColor(st.Palette.TextMuted), st.Padding(10, 0))
+				}
+				for _, entry := range entries {
+					text := paletteHistoryText(entry)
+					glyph := searchIcon
+					switch entry.Kind {
+					case paletteHistoryShell:
+						glyph = terminalIcon
+					case paletteHistoryCommand:
+						glyph = commandIcon
+					case paletteHistoryLines:
+						glyph = historyIcon
 					}
-				})
-			}
+					row := navButtonBase().Label(text)
+					row.Style(st.Direction(st.Horizontal), st.Width(st.Fill), st.Align(st.Center), st.Gap(8), st.Padding(0, 8), st.Height(paletteBarHeight),
+						paletteRadius(0), st.Hover(st.Background(st.Palette.SurfaceHover)))
+					row.OnClick(handler(func() { s.recallPaletteHistory(entry) }))
+					row.Children(func() {
+						ui.Icon(glyph).Style(st.FontSize(13), st.TextColor(st.Palette.TextMuted))
+						ui.Text(text).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true)).Tooltip(text)
+						if !entry.At.IsZero() {
+							ui.Text(relTime(entry.At.Unix())).Style(st.TextColor(st.Palette.TextMuted), smallText(1), st.SingleLine(true))
+						}
+					})
+				}
+			})
 		})
 	})
 }

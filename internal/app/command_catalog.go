@@ -192,6 +192,13 @@ type commandCandidate struct {
 	contextRank int
 	recentRank  int
 	emptyRank   int
+	// suggestRank is the place among the fixed suggestions.
+	suggestRank int
+}
+
+// suggestedCommands are the empty palette's suggestions, in this order.
+var suggestedCommands = []commandID{
+	"history/search-line-history", "history/search-file-history", "files/find", "history/find-commits", "commands/run",
 }
 
 type commandInvokeStatus uint8
@@ -481,7 +488,7 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 			switch {
 			case pinnedSet[spec.ID]:
 				emptyRank = -1
-			case state.ContextScore >= 15:
+			case slices.Contains(suggestedCommands, spec.ID):
 				emptyRank = 0
 			case isRecent:
 				emptyRank = 1
@@ -490,6 +497,10 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 			default:
 				continue
 			}
+		}
+		suggestRank := 0
+		if emptyRank == 0 {
+			suggestRank = slices.Index(suggestedCommands, spec.ID)
 		}
 		actionLabels := commandActionLabels(spec.Actions)
 		if !state.Enabled && state.FixID != "" {
@@ -508,7 +519,7 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 			ActionLabels: actionLabels,
 			FixID:        state.FixID,
 			matchRank:    match.rank, contextRank: state.ContextScore,
-			recentRank: recentRank, emptyRank: emptyRank,
+			recentRank: recentRank, emptyRank: emptyRank, suggestRank: suggestRank,
 		})
 	}
 	// What cannot run now comes after what can, however well it matches; a
@@ -525,6 +536,7 @@ func (c *commandCatalog) SearchWith(ctx commandContext, query string, hints comm
 		for _, comparison := range []int{
 			unusable(a) - unusable(b),
 			a.emptyRank - b.emptyRank,
+			a.suggestRank - b.suggestRank,
 			a.matchRank - b.matchRank,
 			b.contextRank - a.contextRank,
 			b.uses - a.uses,
@@ -724,6 +736,18 @@ func buildStaticCommandSpecs() []commandSpec {
 		{ID: "history/search-file-history", Label: "Search file history", Detail: "Find a file and open its history (type ^ in the palette)", Keywords: []string{"file history", "log", "blame", "history", "file"}, Group: commandGroupHistory, Glyph: historyIcon, KeepOpen: true, Resolve: repositoryStateAllowBusy,
 			Run: func(ctx commandContext) {
 				ctx.Shell.palette.query = "^"
+				ctx.Shell.palette.selected = 0
+				ctx.Shell.palette.actionIndex = 0
+			}},
+		{ID: "files/find", Label: "Find files", Detail: "Find a file of the repository and open it in the Editor.", Keywords: []string{"file", "open", "go to file", "quick open"}, Group: commandGroupNavigation, Glyph: fileCodeIcon, KeepOpen: true, Resolve: repositoryStateAllowBusy,
+			Run: func(ctx commandContext) {
+				ctx.Shell.palette.query = "/"
+				ctx.Shell.palette.selected = 0
+				ctx.Shell.palette.actionIndex = 0
+			}},
+		{ID: "history/find-commits", Label: "Find commits", Detail: "Find a commit by its message or hash (type # in the palette)", Keywords: []string{"commit", "hash", "message", "log", "search"}, Group: commandGroupHistory, Glyph: historyIcon, KeepOpen: true, Resolve: repositoryStateAllowBusy,
+			Run: func(ctx commandContext) {
+				ctx.Shell.palette.query = "#"
 				ctx.Shell.palette.selected = 0
 				ctx.Shell.palette.actionIndex = 0
 			}},

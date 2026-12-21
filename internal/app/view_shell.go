@@ -1422,7 +1422,7 @@ func (a *app) statusBar() {
 					Label(tr("Command log")).Tooltip(tr("Every Git command and its output (Ctrl+L)")).
 					OnClick(handler(a.openCommandLog))
 				button.Children(func() {
-					ui.Icon(logIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+					ui.Icon(logIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text))
 					ui.Text(tr("Command log")).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) }))
 				})
 			})

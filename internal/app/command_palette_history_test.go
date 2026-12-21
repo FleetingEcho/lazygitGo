@@ -31,7 +31,7 @@ func TestPaletteHistoryPersistsSearchesCommandsAndPause(t *testing.T) {
 	s.openCommandPalette()
 	redraw()
 	tt.Frame()
-	if err := tt.Click("Recent"); err != nil {
+	if err := tt.Click("All"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
@@ -251,5 +251,19 @@ func TestPaletteRecentPreviewClearsWithoutClosingThePalette(t *testing.T) {
 	}
 	if len(s.palette.history.Entries) != 0 {
 		t.Fatalf("history was not cleared: %+v", s.palette.history.Entries)
+	}
+}
+
+// With nothing recorded the Recent bar has no All button, and says so when open.
+func TestPaletteRecentBarSaysWhenEmpty(t *testing.T) {
+	s, tt, _ := readyPaletteShell(t)
+	s.openCommandPalette()
+	s.palette.recentOpen = true
+	for range 3 {
+		redraw()
+		tt.Frame()
+	}
+	if _, found := tt.Find("All"); found || !tt.HasText("No recent history") {
+		t.Fatalf("empty Recent bar: texts=%v", tt.Texts())
 	}
 }

@@ -234,6 +234,11 @@ func (s *shell) refreshActiveTab() {
 func (s *shell) refreshForegroundTab() {
 	if a := s.activeApp(); a != nil {
 		a.showCodeFiles()
+		if a.state == stateEmpty {
+			// A worktree added meanwhile has to restore its card's button,
+			// which cannot be clicked to find out while it is disabled.
+			a.scanRecentFolders()
+		}
 		if a.cancelRepositoryWatch == nil && a.foregroundRepositoryWatcher() != nil {
 			a.requestQuietRefresh()
 		} else {

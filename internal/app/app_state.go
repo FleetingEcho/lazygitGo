@@ -999,7 +999,9 @@ type app struct {
 	errMissingPath string
 	// recentGone holds the Home cards whose folder was found gone, by cleaned
 	// path. It is filled off the UI thread after the history loads.
-	recentGone               map[string]bool
+	recentGone map[string]bool
+	// recentNoWorktrees are cards whose repository has no linked worktree.
+	recentNoWorktrees        map[string]bool
 	repositoryDetailsLoading bool
 	refreshBusy              bool
 	refreshPending           bool

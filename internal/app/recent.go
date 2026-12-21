@@ -836,6 +836,65 @@ func (a *app) recentFolderGone(path string) bool {
 	return a.recentGone[cleanRecentPath(path)]
 }
 
+// noteRecentWorktrees remembers whether a card's repository has a linked
+// worktree to open, and reports whether that is news.
+func (a *app) noteRecentWorktrees(path string, linked bool) bool {
+	path = cleanRecentPath(path)
+	if a.recentNoWorktrees[path] == !linked {
+		return false
+	}
+	if a.recentNoWorktrees == nil {
+		a.recentNoWorktrees = map[string]bool{}
+	}
+	a.recentNoWorktrees[path] = !linked
+	return true
+}
+
+// localLinkedWorktrees says whether a repository has a linked worktree whose
+// folder is there, from Git's own records, without running Git. known is false
+// where they cannot be read.
+func localLinkedWorktrees(root string) (linked, known bool) {
+	gitDir := filepath.Join(root, ".git")
+	info, err := os.Stat(gitDir)
+	if err != nil {
+		return false, false
+	}
+	if !info.IsDir() {
+		content, err := os.ReadFile(gitDir)
+		target, found := strings.CutPrefix(strings.TrimSpace(string(content)), "gitdir:")
+		if err != nil || !found {
+			return false, false
+		}
+		gitDir = strings.TrimSpace(target)
+		if !filepath.IsAbs(gitDir) {
+			gitDir = filepath.Join(root, gitDir)
+		}
+		// A linked worktree is itself one; a submodule keeps its own records.
+		if _, err := os.Stat(filepath.Join(gitDir, "commondir")); err == nil {
+			return true, true
+		}
+	}
+	records := filepath.Join(gitDir, "worktrees")
+	entries, err := os.ReadDir(records)
+	if err != nil {
+		return false, os.IsNotExist(err)
+	}
+	for _, entry := range entries {
+		content, err := os.ReadFile(filepath.Join(records, entry.Name(), "gitdir"))
+		if err != nil {
+			continue
+		}
+		link := strings.TrimSpace(string(content))
+		if !filepath.IsAbs(link) {
+			link = filepath.Join(records, entry.Name(), link)
+		}
+		if _, err := os.Stat(link); err == nil {
+			return true, true
+		}
+	}
+	return false, true
+}
+
 // scanRecentFolders checks, off the UI thread and one folder at a time, which
 // cards no longer have a folder. A slow or unreachable drive only delays its
 // own card's mark; Home never waits for it.
@@ -853,9 +912,11 @@ func (a *app) scanRecentFolders() {
 		go func() {
 			defer a.recoverBackground()
 			gone := localFolderMissing(path) != nil
+			linked, known := localLinkedWorktrees(path)
 			a.updateChanged(func() bool {
+				changed := known && a.noteRecentWorktrees(path, linked)
 				if a.recentGone[path] == gone {
-					return false
+					return changed
 				}
 				if a.recentGone == nil {
 					a.recentGone = map[string]bool{}
