@@ -251,6 +251,15 @@ func TestGoLanguageServerBackgroundDocumentCompletionDoesNotRetainPopup(t *testi
 	h.app.code.preview = ""
 	h.app.openPinnedCodeFile("other.go", 0)
 	waitForCodeDocument(t, h, "other.go")
+	// Blame reads call updateChanged from their own goroutines. Let every queued
+	// result consume the original function before replacing it for this test.
+	for _, document := range h.app.code.documents {
+		document := document
+		if document.blameLoading {
+			h.waitFor(t, "the background blame read", func() bool { return !document.blameLoading })
+		}
+	}
+	h.settle(t)
 	repaint := true
 	h.app.updateChanged = func(fn func() bool) {
 		h.app.update(func() { repaint = fn() })
