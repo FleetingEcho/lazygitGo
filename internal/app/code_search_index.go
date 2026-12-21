@@ -103,6 +103,7 @@ const (
 
 type codeSearchIndexState struct {
 	live             *liveFlit
+	remote           *remoteSearchIndex
 	compact          bool
 	status           codeSearchIndexStatus
 	directory        string
@@ -228,6 +229,10 @@ func (a *app) resetCodeSearchIndex() {
 	if a.code.searchIndex.refreshCancel != nil {
 		a.code.searchIndex.refreshCancel()
 	}
+	if remote := a.code.searchIndex.remote; remote != nil {
+		// A build may hold it; closing waits, so not on this thread.
+		go remote.close()
+	}
 	token := a.code.searchIndex.token + 1
 	a.code.searchIndex = codeSearchIndexState{token: token}
 }
@@ -270,7 +275,11 @@ func (a *app) resumeCodeSearchIndex() {
 // continues to serve queries until its replacement has caught up.
 func (a *app) ensureCodeSearchIndex() {
 	state := &a.code.searchIndex
-	if a.code.filesTruncated || a.codeSearchIndexStopped() || a.location.IsRemote() ||
+	if a.location.IsRemote() {
+		a.ensureRemoteSearchIndex()
+		return
+	}
+	if a.code.filesTruncated || a.codeSearchIndexStopped() ||
 		a.snapshot.Root == "" || !a.code.filesLoaded || !a.flitCodeSearchEnabled() {
 		return
 	}

@@ -28,7 +28,7 @@ func (a *app) codeSearchIndexButton() {
 		index := a.code.searchIndex
 		out := state{
 			large: index.largeFiles, omitted: index.oversized,
-			hidden:      a.currentFlitRepositoryRoot() == "",
+			hidden:      a.currentFlitRepositoryRoot() == "" && !a.location.IsRemote(),
 			unsupported: !codeSearchIndexingSupported(),
 			truncated:   a.code.filesTruncated,
 			enabled:     a.flitCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
@@ -56,6 +56,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	color := theme.TextMuted
 	var label, tooltip, notice string
 	var run func()
+	remote := a.location.IsRemote()
 	switch {
 	case a.code.filesTruncated:
 		color = theme.Danger
@@ -67,7 +68,19 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		color = theme.TextMuted.Alpha(0.5)
 		label = tr("Code search index is not available")
 		tooltip = tr("This platform cannot build the code search index yet, so search is unavailable.")
-	case !a.flitCodeSearchEnabled():
+	case remote && building:
+		color = theme.Warning
+		label = tr("Building the code search index")
+		tooltip = tr("Downloading the remote files to build the search index on this computer. Search works meanwhile, only slower.")
+	case remote && index.status != codeSearchIndexReady:
+		label = tr("Code search is not indexed")
+		tooltip = tr("The remote files are not indexed, so search reads all of them. Click to build the index on this computer.")
+		if index.err != "" {
+			color = theme.Danger
+			notice = index.err
+		}
+		run = a.retryRemoteSearchIndex
+	case !remote && !a.flitCodeSearchEnabled():
 		label = tr("Code search index is off")
 		tooltip = tr("Code search index is off for this repository. Click to turn it on and build it.")
 		run = a.enableFlit
@@ -206,10 +219,13 @@ func (a *app) showCodeSearchIndexReady() {
 // reindexCodeSearch throws the repository's index away and builds a fresh one
 // from scratch, which also records how long the build takes.
 func (a *app) reindexCodeSearch() {
-	if a.location.IsRemote() || a.snapshot.Root == "" {
+	if a.snapshot.Root == "" {
 		return
 	}
 	directory := codeSearchIndexDirectory(a.pathCache, a.snapshot.Root)
+	if a.location.IsRemote() {
+		directory = remoteSearchIndexDirectory(a.pathCache, a.location.String())
+	}
 	a.resetCodeSearchIndex()
 	go func() {
 		removeCodeSearchIndexDirectory(directory)

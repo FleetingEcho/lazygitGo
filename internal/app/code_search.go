@@ -826,6 +826,10 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		remoteClient, remoteErr = a.remoteWorkspaceClient()
 	}
 	indexReady := a.codeSearchIndexDirectory() != ""
+	var remoteIndex *remoteSearchIndex
+	if remote && a.code.searchIndex.status == codeSearchIndexReady && (scope == scopeWorkspace || scope == scopeTags) {
+		remoteIndex = a.code.searchIndex.remote
+	}
 	buffersOnly := root == "" || (!remote && codeSearchRequiresIndex && !indexReady && (scope == scopeWorkspace || scope == scopeTags))
 	a.code.searchBuffersOnly = buffersOnly
 	collapsed := maps.Clone(a.code.searchCollapsed)
@@ -858,6 +862,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 		var matches []workspaceSearchMatch
 		var backend workspaceSearchBackend
 		var err error
+		rebuildRemote := false
 		if scope == scopeMain && !buffersOnly {
 			paths, err = editorMainPaths(ctx, compare)
 		}
@@ -877,7 +882,14 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 					if scope == scopeWorkspace || scope == scopeTags {
 						paths = scopedCodeSearchPaths(ctx, root, paths, options, remoteClient)
 					}
-					matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, buffers.diskPaths(paths), options, limit)
+					disk, narrowed := buffers.diskPaths(paths), false
+					if remoteIndex != nil && !options.PreferNative {
+						disk, narrowed, rebuildRemote = remoteIndex.narrow(ctx, remoteClient, root, disk, options)
+					}
+					matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, disk, options, limit)
+					if narrowed {
+						backend = workspaceSearchBackendFlit
+					}
 				}
 			} else {
 				listed := len(paths)
@@ -912,6 +924,9 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			a.code.searchRunning = false
 			a.code.searchLoadingMore = false
 			a.code.searchCancel = nil
+			if rebuildRemote {
+				a.rebuildRemoteSearchIndex()
+			}
 			a.code.searchError = safeError(err)
 			a.code.searchNotice = ""
 			a.code.searchBuffersOnly = buffersOnly

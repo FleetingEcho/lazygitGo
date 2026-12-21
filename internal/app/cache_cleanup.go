@@ -183,6 +183,11 @@ func codeSearchIndexKeysFor(path string) []string {
 	if cleaned == "" {
 		return nil
 	}
+	// An SSH workspace's index is keyed by its address alone.
+	if strings.HasPrefix(cleaned, "ssh://") {
+		digest := sha256.Sum256([]byte(cleaned))
+		return []string{hex.EncodeToString(digest[:16])}
+	}
 	seen := map[string]bool{}
 	keys := make([]string, 0, 2)
 	add := func(root string) {
