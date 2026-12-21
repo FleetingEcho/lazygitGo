@@ -255,6 +255,7 @@ func (a *app) reflogListPane() {
 					return items
 				}
 				list := a.keyboardList(&a.reflogList, items, func(item reflogItem) reflogItemIdentity { return item.id }, a.reflogListRow)
+				list.RowHeight(52)
 				list.Style(s.Grow(1), s.MinHeight(0), s.Gap(0))
 			})
 			a.reflogListFooter()
