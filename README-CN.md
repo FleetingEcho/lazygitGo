@@ -240,18 +240,22 @@ Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历�
 ```sh
 git clone https://github.com/FleetingEcho/lazygitGo.git
 cd lazygitGo
-make                  # macOS 和 Linux：开发模式运行
-make build            # macOS 和 Linux：构建到 build/
-go tool mygo build -platform windows/amd64   # 构建 Windows 安装包
 ```
 
-没有 `make` 时用 `go tool mygo dev` 和 `go tool mygo build`。`make help` 列出其他命令，例如 `make test`（测试有未提交改动的包）和 `make clean`。
+**Windows**：双击仓库根目录的 [make.cmd](make.cmd) 启动开发模式，或在 PowerShell、命令提示符中运行以下命令。首次运行会下载 Go 依赖。开发时请保持终端开启。
 
-提交拉取请求之前：
-
-```sh
-make check && make full-test
+```powershell
+.\make.cmd
+.\make.cmd help
+.\make.cmd build
+.\make.cmd test PKG=./internal/app RUN=Theme
 ```
+
+**macOS 和 Linux**：运行 `make` 启动开发模式，`make help` 查看命令，`make build` 构建到 `build/`。
+
+Windows 无需安装 Make。把 `make` 换成 `.\make.cmd` 即可使用[全部 11 个目标](docs/guide.md#development-shortcuts)，包括自动测试改动包的 `test`。提交拉取请求前，Windows 运行 `.\make.cmd check full-test`，macOS 和 Linux 运行 `make check full-test`。
+
+所有平台都可直接用 `go tool mygo dev` 启动，或用 `go tool mygo build` 构建。构建 Windows AMD64 安装包可用 `go tool mygo build -platform windows/amd64`。
 
 新增的界面文字需用 `tr(...)` 包裹，并在 `internal/app/i18n*.go` 的每个语言目录中补充翻译。详见[开发](docs/guide.md#development)与[发布签名更新](docs/guide.md#publishing-signed-updates)（英文）。
 

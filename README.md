@@ -240,18 +240,22 @@ Requires Go **1.27.3** and Git. On Linux, packages use GTK 3 and AppIndicator.
 ```sh
 git clone https://github.com/FleetingEcho/lazygitGo.git
 cd lazygitGo
-make                  # macOS and Linux: run in development mode
-make build            # macOS and Linux: build into build/
-go tool mygo build -platform windows/amd64   # build the Windows installer
 ```
 
-Without `make`, use `go tool mygo dev` and `go tool mygo build`. `make help` lists the other commands, such as `make test` (packages with uncommitted changes) and `make clean`.
+**Windows** — Double-click [make.cmd](make.cmd) in the repository root to start development mode, or use PowerShell or Command Prompt. The first run downloads Go dependencies. Keep the terminal open for live reload.
 
-Before opening a pull request:
-
-```sh
-make check && make full-test
+```powershell
+.\make.cmd
+.\make.cmd help
+.\make.cmd build
+.\make.cmd test PKG=./internal/app RUN=Theme
 ```
+
+**macOS and Linux** — Run `make` for live reload, `make help` to list commands and `make build` to build into `build/`.
+
+Windows supports [all 11 targets](docs/guide.md#development-shortcuts) without installing Make. Replace `make` with `.\make.cmd`, including for `test` to test changed packages. Before opening a pull request, run `.\make.cmd check full-test` on Windows or `make check full-test` on macOS and Linux.
+
+You can also use `go tool mygo dev` and `go tool mygo build` on all platforms. Use `go tool mygo build -platform windows/amd64` for a Windows AMD64 installer.
 
 New UI strings go through `tr(...)` and need a translation in every catalog under `internal/app/i18n*.go`. See [Development](docs/guide.md#development) and [Publishing signed updates](docs/guide.md#publishing-signed-updates).
 
