@@ -31,8 +31,10 @@ func TestEditorOffersEachBuiltInLanguageServer(t *testing.T) {
 			h.app.pendingToasts, h.app.lsp.installPrompted = nil, nil
 			path := languageServerOfferTestFile(profile)
 			h.app.offerLanguageServerInstall(path)
-			if !hasToastTitle(h.app.pendingToasts, "Install "+profile.Name+"?") {
-				t.Fatalf("%s did not offer to download %s: %#v", path, profile.Name, h.app.pendingToasts)
+			// Only a server that can be downloaded for this system is offered.
+			offered, want := hasToastTitle(h.app.pendingToasts, "Install "+profile.Name+"?"), languageServerInstallable(profile.ID)
+			if offered != want {
+				t.Fatalf("%s offered to download %s = %v, want %v: %#v", path, profile.Name, offered, want, h.app.pendingToasts)
 			}
 		})
 	}

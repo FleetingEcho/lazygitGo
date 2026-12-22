@@ -232,7 +232,7 @@ func (a *app) languageServerCatalogRow(profile languageServerProfile) {
 			flatToggleIconButton(toggleLabel, toggleLabel, toggleIcon, 16, 4, func() bool { return enabled }, func() {
 				a.toggleLanguageServerProfile(profile, !enabled)
 			})
-			if !profile.Custom {
+			if !profile.Custom && languageServerInstallable(profile.ID) {
 				installLabel, installIcon := "Download", downloadIcon
 				if enabled && a.languageServerExecutableAvailable(profile) {
 					installLabel, installIcon = "Update", updateIcon

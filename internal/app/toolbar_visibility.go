@@ -25,6 +25,8 @@ var headerToolbarActions = []toolbarAction{
 }
 
 var statusToolbarActions = []toolbarAction{
+	{id: "problems", label: "Problems"},
+	{id: "language-servers", label: "Language servers"},
 	{id: "terminal", label: "Toggle terminal"},
 	{id: "activity", label: "Activity & recovery"},
 	{id: "pull-requests", label: "Git hosting settings"},

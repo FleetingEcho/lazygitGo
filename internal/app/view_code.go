@@ -1005,7 +1005,8 @@ func (a *app) codeLanguageServerRows() []codeLanguageServerStatus {
 	if !status.installing && !status.removing {
 		status.missing = !a.languageServerExecutableAvailable(profile)
 		status.canEnable = !status.missing && !languageServerProfileEnabled(a.settings.LanguageServers, profile)
-		if !status.missing && !status.canEnable {
+		// A server that is neither here nor downloadable has nothing to offer.
+		if !status.missing && !status.canEnable || status.missing && !languageServerInstallable(profile.ID) {
 			return statuses
 		}
 	}
@@ -1177,7 +1178,8 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 				}))
 		}
 		if !status.stopped && !status.custom && !status.installing && !status.removing &&
-			(status.missing || status.failed || status.canEnable) && !a.wslDistroLanguageServer(status.id) {
+			(status.missing || status.failed || status.canEnable) && languageServerInstallable(status.id) &&
+			!a.wslDistroLanguageServer(status.id) {
 			action := tr("Install managed")
 			if status.missing || status.canEnable {
 				action = tr("Download")
