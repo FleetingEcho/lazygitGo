@@ -1783,6 +1783,7 @@ func (a *app) prepareShutdown(done func(bool)) {
 	a.respondSSHHostKey(false)
 	if !a.location.IsRemote() {
 		a.flushEdits()
+		a.waitConflictWrite()
 		done(true)
 		return
 	}
@@ -1838,6 +1839,7 @@ func (a *app) shutdown() {
 	// The pane's editors are written before their state goes, as closing the
 	// window leaves no frame to save them.
 	a.flushEdits()
+	a.waitConflictWrite()
 	a.actionBusy = false
 	a.actionError = ""
 	a.actionFailure = nil
