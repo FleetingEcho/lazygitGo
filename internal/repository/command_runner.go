@@ -5,7 +5,10 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
@@ -15,9 +18,9 @@ import (
 // while applying the platform's GUI-safe child-process attributes immediately
 // before every run. Doing this in the runner also covers commands that Git
 // loaders construct internally after a repository has opened.
-func backgroundCmdBuilder(builder *oscommands.CmdObjBuilder, dir string) *oscommands.CmdObjBuilder {
+func backgroundCmdBuilder(builder *oscommands.CmdObjBuilder, dir string, logCommand func(string, bool)) *oscommands.CmdObjBuilder {
 	return builder.CloneWithNewRunner(func(inner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		r := &backgroundCmdRunner{inner: inner}
+		r := &backgroundCmdRunner{inner: inner, logCommand: logCommand}
 		if isWSLDir(dir) {
 			r.wslDir = dir
 		}
@@ -65,7 +68,9 @@ func (s *gitSession) runWithOutputContext(ctx context.Context, command *oscomman
 	if s.remote != nil {
 		output, err = s.remote.runWithOutputContext(ctx, command)
 	} else {
-		output, err = runLocalWithOutput(ctx, command)
+		wslContexts.Store(command, ctx)
+		defer wslContexts.Delete(command)
+		output, err = command.RunWithOutput()
 	}
 	if contextErr := ctx.Err(); contextErr != nil {
 		return "", contextErr
@@ -139,8 +144,27 @@ func (s *gitSession) combinedOutput(command *oscommands.CmdObj) ([]byte, error) 
 }
 
 type backgroundCmdRunner struct {
-	wslDir string
-	inner  oscommands.ICmdObjRunner
+	wslDir     string
+	inner      oscommands.ICmdObjRunner
+	logCommand func(string, bool)
+}
+
+// wslContexts holds what can cancel a command while it runs, which a command
+// on a shell in WSL has to be told: the runner is handed only the command.
+var wslContexts sync.Map // *oscommands.CmdObj to context.Context
+
+// read answers a prepared command from a shell running in WSL, and writes it to
+// the command log as lazygit's runner would have.
+func (r *backgroundCmdRunner) read(command *oscommands.CmdObj, merge bool) (wslResult, bool) {
+	ctx := context.Background()
+	if value, ok := wslContexts.Load(command); ok {
+		ctx = value.(context.Context)
+	}
+	result, ran := wslRead(ctx, command, merge)
+	if ran && command.ShouldLog() && r.logCommand != nil {
+		r.logCommand(command.ToString(), true)
+	}
+	return result, ran
 }
 
 func (r *backgroundCmdRunner) prepare(command *oscommands.CmdObj) {
@@ -161,33 +185,17 @@ func (r *backgroundCmdRunner) prepare(command *oscommands.CmdObj) {
 
 func (r *backgroundCmdRunner) Run(command *oscommands.CmdObj) error {
 	r.prepare(command)
-	return r.inner.Run(command)
-}
-
-// runLocalWithOutput is RunWithOutput for a command that ctx can cancel, which
-// a shell running in WSL has to be told about.
-func runLocalWithOutput(ctx context.Context, command *oscommands.CmdObj) (string, error) {
-	args := command.Args()
-	cmd := command.GetCmd()
-	routeWSLGit(cmd)
-	// diff keeps its warnings apart, as below.
-	diff := isGitDiff(args)
-	result, ran := wslRead(ctx, command, !diff)
-	switch {
-	case !ran:
-		return command.RunWithOutput()
-	case diff:
-		stdout, stderr, err := result.separate()
-		return diffText(stdout, stderr), err
+	if result, ran := r.read(command, true); ran {
+		_, err := result.combined()
+		return err
 	}
-	out, err := result.combined()
-	return wslGitOutput(cmd.Dir, args, out), err
+	return r.inner.Run(command)
 }
 
 func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string, error) {
 	args := command.Args()
 	r.prepare(command)
-	if result, ran := wslRead(context.Background(), command, !isGitDiff(args)); ran {
+	if result, ran := r.read(command, !isGitDiff(args)); ran {
 		if isGitDiff(args) {
 			stdout, stderr, err := result.separate()
 			return diffText(stdout, stderr), err
@@ -201,6 +209,17 @@ func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string,
 	}
 	out, err := r.inner.RunWithOutput(command)
 	return wslGitOutput(command.GetCmd().Dir, args, out), err
+}
+
+// isBoundedLog reports a log command that names how many commits it reads.
+func isBoundedLog(args []string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool {
+		if count, ok := strings.CutPrefix(arg, "--max-count="); ok {
+			arg = "-" + count
+		}
+		count, err := strconv.Atoi(arg)
+		return err == nil && count < 0 && count >= -wslBoundedLogLimit
+	})
 }
 
 // diffText is what a diff printed. Its stderr only matters when there is nothing
@@ -229,7 +248,7 @@ func isGitDiff(args []string) bool {
 func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string, string, error) {
 	args := command.Args()
 	r.prepare(command)
-	if result, ran := wslRead(context.Background(), command, false); ran {
+	if result, ran := r.read(command, false); ran {
 		out, stderr, err := result.separate()
 		return wslGitOutput(command.GetCmd().Dir, args, out), stderr, err
 	}
@@ -239,6 +258,19 @@ func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string
 
 func (r *backgroundCmdRunner) RunAndProcessLines(command *oscommands.CmdObj, onLine func(string) (bool, error)) error {
 	r.prepare(command)
+	// The refs are all read anyway, and a log of a bounded length can be held;
+	// an unbounded one is streamed so that reading can stop early.
+	if args := command.Args(); slices.Contains(args, "for-each-ref") || isBoundedLog(args) {
+		if result, ran := r.read(command, false); ran {
+			for line := range strings.Lines(string(result.stdout)) {
+				stop, err := onLine(strings.TrimRight(line, "\r\n"))
+				if err != nil || stop {
+					return err
+				}
+			}
+			return result.err()
+		}
+	}
 	stopped := false
 	err := r.inner.RunAndProcessLines(command, func(line string) (bool, error) {
 		stop, err := onLine(line)

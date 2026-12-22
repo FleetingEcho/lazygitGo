@@ -21,6 +21,8 @@ func TestWSLReadOnlyGit(t *testing.T) {
 		"stash list":                          true,
 		"worktree list --porcelain":           true,
 		"cat-file blob HEAD:a":                true,
+		"tag --list -n":                       true,
+		"tag v1":                              false,
 		"cat-file --batch":                    false,
 		"diff --output=x":                     false,
 		"config user.name Test":               false,

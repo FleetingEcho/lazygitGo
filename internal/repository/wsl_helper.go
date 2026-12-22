@@ -55,6 +55,8 @@ done`
 const (
 	wslHelpersPerDistro = 4
 	wslHelperRetryAfter = time.Minute
+	// wslBoundedLogLimit is the longest log whose answer is held whole.
+	wslBoundedLogLimit = 5000
 )
 
 type wslHelper struct {
@@ -279,6 +281,8 @@ func wslReadOnlyGit(args []string) bool {
 		return first == "list" || first == "show"
 	case "worktree":
 		return first == "list"
+	case "tag":
+		return slices.Contains(rest, "--list") || slices.Contains(rest, "-l")
 	case "reflog":
 		return first == "show"
 	case "remote":
@@ -300,26 +304,42 @@ func (r wslResult) err() error {
 	return &wslExitError{r.code}
 }
 
+// wslShellArgs takes apart a command that routeWSLGit has sent to a
+// distribution: wsl.exe --distribution D --cd DIR --exec env NAME=value... git
+// and its arguments. git is where "git" stands in argv.
+func wslShellArgs(cmd *exec.Cmd) (distro, dir string, argv []string, git int, ok bool) {
+	a := cmd.Args
+	if cmd.Err != nil || len(a) < 7 || a[1] != "--distribution" || a[3] != "--cd" || a[5] != "--exec" {
+		return "", "", nil, 0, false
+	}
+	git = slices.Index(a[6:], "git")
+	return a[2], a[4], a[6:], git, git >= 0
+}
+
+// countInWSLShell runs a diff-tree that is told its commits on its input, which
+// runWSLCommand leaves alone because a Git command given input may write.
+func countInWSLShell(ctx context.Context, cmd *exec.Cmd, input string) (wslResult, bool) {
+	distro, dir, argv, git, ok := wslShellArgs(cmd)
+	if !ok || git+1 >= len(argv) || argv[git+1] != "diff-tree" {
+		return wslResult{}, false
+	}
+	return runInWSLHelper(ctx, distro, dir, false, argv, input)
+}
+
 // runWSLCommand runs on a running shell a command that routeWSLGit has sent to
 // a distribution, when it only reads.
 func runWSLCommand(ctx context.Context, cmd *exec.Cmd, merge bool) (wslResult, bool) {
-	// wsl.exe --distribution D --cd DIR --exec env NAME=value... git arguments
-	a := cmd.Args
-	if cmd.Err != nil || cmd.Stdin != nil || cmd.Stdout != nil || cmd.Stderr != nil || len(a) < 7 ||
-		a[1] != "--distribution" || a[3] != "--cd" || a[5] != "--exec" {
+	distro, dir, argv, git, ok := wslShellArgs(cmd)
+	if !ok || cmd.Stdin != nil || cmd.Stdout != nil || cmd.Stderr != nil || !wslReadOnlyGit(argv[git+1:]) {
 		return wslResult{}, false
 	}
-	git := slices.Index(a[6:], "git")
-	if git < 0 || !wslReadOnlyGit(a[6+git+1:]) {
-		return wslResult{}, false
-	}
-	return runInWSLHelper(ctx, a[2], a[4], merge, a[6:], "")
+	return runInWSLHelper(ctx, distro, dir, merge, argv, "")
 }
 
-// wslRead answers a lazygit command from a running shell. A command that shows
-// in the command log, asks for a password or streams is left to lazygit.
+// wslRead answers a lazygit command from a running shell. A command that asks
+// for a password or streams its output is left to lazygit.
 func wslRead(ctx context.Context, command *oscommands.CmdObj, merge bool) (wslResult, bool) {
-	if command.ShouldLog() || command.ShouldStreamOutput() || command.GetCredentialStrategy() != oscommands.NONE {
+	if command.ShouldStreamOutput() || command.GetCredentialStrategy() != oscommands.NONE {
 		return wslResult{}, false
 	}
 	return runWSLCommand(ctx, command.GetCmd(), merge)

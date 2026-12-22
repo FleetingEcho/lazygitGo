@@ -603,7 +603,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	// otherwise allocate a console, steal focus, and return it when it exits.
 	// The focus callback schedules a refresh, so a snapshot's own Git commands
 	// can keep the app in an endless refresh/console-flash loop.
-	osCommand.Cmd = backgroundCmdBuilder(osCommand.Cmd, path)
+	osCommand.Cmd = backgroundCmdBuilder(osCommand.Cmd, path, commandLog.logCommand)
 	jj := &jjState{own: own}
 	if own != nil {
 		jjOwnRoots.Store(own.root, own.env())
