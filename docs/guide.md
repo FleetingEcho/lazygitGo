@@ -6,6 +6,14 @@
 [Recovery and assisted review](#operation-recovery-history-and-assisted-review) ·
 [Shortcuts](#keyboard) · [Development](#development)
 
+## Repositories inside WSL
+
+On Windows, a repository opened through `\\wsl.localhost\...` (or `\\wsl$\...`)
+uses the user name and email that WSL's Git has for that folder, both in the
+user banner and in commits. Everything else, including hooks, signing and SSH
+keys, still comes from Windows. If WSL or its Git cannot be asked, the Windows
+identity is used.
+
 ## Open a repository from the terminal
 
 After setup, run `lazygitgo .` or `lazygitgo "path/to/repository"`.
