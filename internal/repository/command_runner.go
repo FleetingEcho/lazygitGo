@@ -65,7 +65,7 @@ func (s *gitSession) runWithOutputContext(ctx context.Context, command *oscomman
 	if s.remote != nil {
 		output, err = s.remote.runWithOutputContext(ctx, command)
 	} else {
-		output, err = command.RunWithOutput()
+		output, err = runLocalWithOutput(ctx, command)
 	}
 	if contextErr := ctx.Err(); contextErr != nil {
 		return "", contextErr
@@ -87,6 +87,9 @@ func (s *gitSession) output(command *oscommands.CmdObj) ([]byte, []byte, error) 
 		return stdout.Bytes(), stderr.Bytes(), err
 	}
 	cmd := backgroundExec(command)
+	if result, ran := runWSLCommand(context.Background(), cmd, false); ran {
+		return result.stdout, result.stderr, result.err()
+	}
 	stdout, err := cmd.Output()
 	if exit, ok := err.(*exec.ExitError); ok {
 		return stdout, exit.Stderr, err
@@ -128,7 +131,11 @@ func (s *gitSession) combinedOutput(command *oscommands.CmdObj) ([]byte, error) 
 		err := s.remote.execute(context.Background(), command, command.GetCmd().Stdin, &stdout, &stderr)
 		return append(stdout.Bytes(), stderr.Bytes()...), err
 	}
-	return backgroundExec(command).CombinedOutput()
+	cmd := backgroundExec(command)
+	if result, ran := runWSLCommand(context.Background(), cmd, true); ran {
+		return result.stdout, result.err()
+	}
+	return cmd.CombinedOutput()
 }
 
 type backgroundCmdRunner struct {
@@ -157,9 +164,37 @@ func (r *backgroundCmdRunner) Run(command *oscommands.CmdObj) error {
 	return r.inner.Run(command)
 }
 
+// runLocalWithOutput is RunWithOutput for a command that ctx can cancel, which
+// a shell running in WSL has to be told about.
+func runLocalWithOutput(ctx context.Context, command *oscommands.CmdObj) (string, error) {
+	args := command.Args()
+	cmd := command.GetCmd()
+	routeWSLGit(cmd)
+	// diff keeps its warnings apart, as below.
+	diff := isGitDiff(args)
+	result, ran := wslRead(ctx, command, !diff)
+	switch {
+	case !ran:
+		return command.RunWithOutput()
+	case diff:
+		stdout, stderr, err := result.separate()
+		return diffText(stdout, stderr), err
+	}
+	out, err := result.combined()
+	return wslGitOutput(cmd.Dir, args, out), err
+}
+
 func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string, error) {
 	args := command.Args()
 	r.prepare(command)
+	if result, ran := wslRead(context.Background(), command, !isGitDiff(args)); ran {
+		if isGitDiff(args) {
+			stdout, stderr, err := result.separate()
+			return diffText(stdout, stderr), err
+		}
+		out, err := result.combined()
+		return wslGitOutput(command.GetCmd().Dir, args, out), err
+	}
 	if isGitDiff(args) {
 		stdout, stderr, err := r.inner.RunWithOutputs(command)
 		return diffText(stdout, stderr), err
@@ -194,6 +229,10 @@ func isGitDiff(args []string) bool {
 func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string, string, error) {
 	args := command.Args()
 	r.prepare(command)
+	if result, ran := wslRead(context.Background(), command, false); ran {
+		out, stderr, err := result.separate()
+		return wslGitOutput(command.GetCmd().Dir, args, out), stderr, err
+	}
 	out, stderr, err := r.inner.RunWithOutputs(command)
 	return wslGitOutput(command.GetCmd().Dir, args, out), stderr, err
 }

@@ -25,6 +25,12 @@ shell's `PATH` has them, else the Windows ones. Windows cannot watch a folder on
 the share, so the app checks it from inside WSL every two seconds. Pushing and
 pulling use the credential helper or SSH agent set up inside WSL.
 
+Starting `wsl.exe` takes about 100 ms, so the app keeps up to four `bash` shells
+running in the distribution for the Git commands that only read and for the
+files a search reads. They end after five idle minutes or when the app closes.
+Commands that change the repository, and everything when a shell cannot run,
+start `wsl.exe` as usual.
+
 ## Open a repository from the terminal
 
 After setup, run `lazygitgo .` or `lazygitgo "path/to/repository"`.
@@ -691,14 +697,18 @@ Snapshots contain plain text in the application's user data directory under `edi
 Editor content search (`Ctrl+Shift+F`) reads a **Flit index** of the
 repository. The index records which files can contain a match, so a query
 looks only at those files and returns exact lines and columns. It works for
-local repositories on Windows, macOS and Linux.
+local repositories on Windows, macOS and Linux, and for SSH workspaces.
 
 **Search needs the index.** Until the index is ready (it is missing, still being
 built, stopped, or the repository is over the size limit), searching shows a
 message instead of results. Queries too short or too general to narrow the
 candidates, such as `TODO`, still work: they check every indexed file, which
-takes longer. SSH workspaces never use the index; their searches run on the
-remote host.
+takes longer.
+
+**SSH workspaces** keep their index on this computer. The files are downloaded
+once, compressed, when the index is first built; each search then asks the host
+which files changed, downloads only those, and has the host search just the
+files the index picks. Nothing is installed on the host.
 
 **Indexing is automatic.** Every local repository is indexed in the background
 after you open it, and the index follows your edits as you save. There is no
