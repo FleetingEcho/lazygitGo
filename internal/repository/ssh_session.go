@@ -75,7 +75,7 @@ func OpenSSHWorkspace(ctx context.Context, client *sshworkspace.Client, location
 		return nil, ErrNotRepository
 	}
 
-	cmn := common.NewDummyCommon()
+	cmn := sessionCommon()
 	appConfig := config.NewDummyAppConfig()
 	commandLog := NewCommandLog()
 	guiIO := oscommands.NewGuiIO(

@@ -178,7 +178,10 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 		_ = stdin.Close()
 		return nil, err
 	}
-	command.Stderr = io.Discard
+	stderr := &languageServerStderr{}
+	command.Stderr = stderr
+	// A process the server started may keep stderr open after the server ends.
+	command.WaitDelay = time.Second
 	if err := command.Start(); err != nil {
 		_ = stdin.Close()
 		return nil, err
@@ -252,6 +255,14 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 	initialized, err := server.request("initialize", params, initializeTimeout)
 	if err != nil {
 		server.Close()
+		// All of stderr has arrived once the process has been waited for.
+		select {
+		case <-server.done:
+		case <-time.After(2 * time.Second):
+		}
+		if said := stderr.lastLines(); said != "" {
+			return nil, fmt.Errorf("initialize language server: %w\n%s", err, said)
+		}
 		return nil, fmt.Errorf("initialize language server: %w", err)
 	}
 	server.documentFormatting = languageServerDocumentFormattingSupported(initialized)
