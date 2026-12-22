@@ -527,6 +527,8 @@ func (a *app) requestConflictFileReadMode(file repository.File, generation uint6
 	if !remote {
 		localPath = a.workingFilePath(path)
 	}
+	// Taken here: a test restores the seam while a late read may still run.
+	read := readWorkingFile
 	go func() {
 		defer a.recoverBackground()
 		var content []byte
@@ -539,7 +541,7 @@ func (a *app) requestConflictFileReadMode(file repository.File, generation uint6
 				content, stamp, err = readRemoteWorkingFile(client, root, path)
 			}
 		} else {
-			content, err = readWorkingFile(localPath)
+			content, err = read(localPath)
 		}
 		stages := repository.ConflictStages{}
 		if session != nil {
