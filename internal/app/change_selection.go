@@ -136,7 +136,11 @@ func (a *app) changeSelectionControls(staged, roomy bool) {
 	})
 	// The close button comes last, as in every other selection bar.
 	navButton("").Label(tr(label)).Tooltip(tr("Show or hide file selection checkboxes")).Checked(on).
-		Disabled(live(func() bool { return a.actionBusy })).Style(iconButtonSize(), iconFrame(), classicBevel(true),
+		// With nothing to check there is no mode to turn on; one already on
+		// can still be closed.
+		Disabled(live(func() bool {
+			return a.actionBusy || (!a.changeBatchOf(staged).mode && len(a.checkableChangePaths(staged)) == 0)
+		})).Style(iconButtonSize(), iconFrame(), classicBevel(true),
 		s.Checked(s.Background(s.Palette.Accent.Alpha(0.14))), s.Hover(s.Background(s.Palette.SurfaceHover))).
 		OnClick(handler(func() {
 			if a.changeBatchOf(staged).mode {

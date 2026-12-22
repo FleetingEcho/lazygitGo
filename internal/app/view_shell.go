@@ -1345,7 +1345,22 @@ func (a *app) statusBar() {
 		a.repositoryPathView()
 		// The error has only the room the path and the buttons leave, so a
 		// long one is cut short instead of pushing the buttons off the window.
-		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+			// Running work is told beside the repository, where its error would
+			// show, and not among the buttons.
+			ui.Show(liveBool(a.working), func() {
+				// The island's ordinary text is muted by design. Ongoing work
+				// must not disappear into it: use a quiet but clearly tinted
+				// patch for both the shape and the high-contrast text/spinner.
+				badge := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6), s.Padding(2, 6), radius,
+					s.Background(s.Palette.Warning.Alpha(0.14))).Children(func() {
+					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
+					ui.Text(tr("Working…")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning))
+				})
+				// What is running is read only as the tip shows: the command
+				// log is copied for it.
+				richTooltipFunc(badge, tr("Working in the background"), a.workingTip)
+			})
 			ui.DynamicOn(func() string { trackUI(); return a.actionError }, func(message string) {
 				if message == "" {
 					return
@@ -1376,8 +1391,10 @@ func (a *app) statusBar() {
 			a.resourceUsageView()
 			// One for the window, as in VS Code, and not one a column: it tells
 			// of the file the focused column shows.
-			shown(a.codeProblemsShown, a.codeProblemsButton)
-			shown(func() bool { return a.workspaceTab == sectionCode && a.activeCodeDocument() != nil }, a.codeLanguageServersButton)
+			shown(func() bool { return a.statusActionVisible("problems") && a.codeProblemsShown() }, a.codeProblemsButton)
+			shown(func() bool {
+				return a.statusActionVisible("language-servers") && a.workspaceTab == sectionCode && a.activeCodeDocument() != nil
+			}, a.codeLanguageServersButton)
 			shown(a.codeLanguageModeShown, a.codeLanguageModeButton)
 			shown(func() bool { return a.branchTools.conflictsLoading }, func() {
 				badge := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 6), radius,
@@ -1389,19 +1406,6 @@ func (a *app) statusBar() {
 				richTooltipFunc(badge, tr("Checking merge conflicts"), func() richTip {
 					return richTip{Body: tr("Each branch is merged into the default branch in memory, nothing in the repository changes.")}
 				})
-			})
-			shown(a.working, func() {
-				// The island's ordinary text is muted by design. Ongoing work
-				// must not disappear into it: use a quiet but clearly tinted
-				// patch for both the shape and the high-contrast text/spinner.
-				badge := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 6), radius,
-					s.Background(s.Palette.Warning.Alpha(0.14))).Children(func() {
-					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
-					ui.Text(tr("Working…")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning))
-				})
-				// What is running is read only as the tip shows: the command
-				// log is copied for it.
-				richTooltipFunc(badge, tr("Working in the background"), a.workingTip)
 			})
 			// What is used while working comes first; setting up and help after.
 			shown(action("terminal"), a.terminalButton)

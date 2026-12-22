@@ -42,6 +42,25 @@ var runLanguageServerInstallCommand = func(ctx context.Context, program string, 
 	return command.CombinedOutput()
 }
 
+// managedLanguageServerInstallable reports that lazygitGo can download the
+// server for this system. The others are never offered for download; one the
+// user installed themself is still found, enabled and configured.
+func managedLanguageServerInstallable(id, goos, goarch string) bool {
+	switch id {
+	case "swift", "dart": // part of their SDKs on every system
+		return false
+	case "java", "kotlin": // their launchers are Unix only
+		return goos != "windows"
+	case "clangd", "lua": // no Windows release but x64
+		return goos != "windows" || goarch == "amd64"
+	}
+	return true
+}
+
+func languageServerInstallable(id string) bool {
+	return managedLanguageServerInstallable(id, runtime.GOOS, runtime.GOARCH)
+}
+
 func (a *app) offerLanguageServerInstall(path string) {
 	if a.location.IsRemote() || a.settingsUI.open {
 		return
@@ -66,14 +85,20 @@ func (a *app) offerLanguageServerInstall(path string) {
 			action:      tr("Download"), onAction: func() { a.installLanguageServer(profile.ID) },
 			timeout: 12 * time.Second, keepTimeout: true,
 		}
-		if a.languageServerExecutableAvailable(profile) {
+		available, installable := a.languageServerExecutableAvailable(profile), languageServerInstallable(profile.ID)
+		if !available && !installable {
+			continue
+		}
+		if available {
 			if languageServerProfileEnabled(a.settings.LanguageServers, profile) {
 				continue
 			}
 			toast.title = trf("Enable %s?", profile.Name)
 			toast.description = tr("Use the installed language server for code intelligence.")
 			toast.action = tr("Enable")
-			toast.moreActions = []appToastAction{{label: tr("Download"), onAction: toast.onAction}}
+			if installable {
+				toast.moreActions = []appToastAction{{label: tr("Download"), onAction: toast.onAction}}
+			}
 			toast.onAction = func() {
 				if a.settings.LanguageServers[profile.ID].Disabled || a.settingsUI.open {
 					return
@@ -308,6 +333,20 @@ func findFirstExecutable(names ...string) (string, error) {
 	return "", exec.ErrNotFound
 }
 
+// marksmanAssetName is the release file for a system. The Windows one is named
+// by its extension alone, and is x64 only.
+func marksmanAssetName(goos, goarch string) string {
+	switch {
+	case goos == "windows":
+		return "marksman.exe"
+	case goos == "darwin":
+		return "marksman-macos"
+	case goarch == "arm64":
+		return "marksman-linux-arm64"
+	}
+	return "marksman-linux-x64"
+}
+
 func installMarksman(ctx context.Context, toolsDir string) (languageServerInstallation, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/artempyanykh/marksman/releases/latest", nil)
 	if err != nil {
@@ -332,16 +371,10 @@ func installMarksman(ctx context.Context, toolsDir string) (languageServerInstal
 	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&release); err != nil {
 		return languageServerInstallation{}, err
 	}
-	want := "linux"
-	if runtime.GOOS == "windows" {
-		want = "windows"
-	} else if runtime.GOOS == "darwin" {
-		want = "macos"
-	}
+	want := marksmanAssetName(runtime.GOOS, runtime.GOARCH)
 	assetURL := ""
 	for _, asset := range release.Assets {
-		name := strings.ToLower(asset.Name)
-		if strings.Contains(name, want) && !strings.HasSuffix(name, ".sha256") && !strings.HasSuffix(name, ".txt") {
+		if asset.Name == want {
 			assetURL = asset.URL
 			break
 		}
