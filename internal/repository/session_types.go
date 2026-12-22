@@ -604,8 +604,10 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	}
 	staging := &stagingKeeper{}
 	denied := &permissionTracker{}
+	wsl := newWSLIdentity(path)
+	wsl.refresh(ctx)
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(runner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging, denied: denied}
+		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging, denied: denied, wsl: wsl}
 	})
 	version, err := git_commands.GetGitVersion(osCommand)
 	if err != nil {
@@ -635,6 +637,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	commitCommon.UserConfig().Git.MainBranches = []string{}
 
 	session := &gitSession{
+		wsl:                       wsl,
 		jj:                        jj,
 		dateOrderCommits:          newDateOrderCommitLoader(git.Loaders.CommitLoader),
 		git:                       git,

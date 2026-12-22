@@ -23,6 +23,8 @@ import (
 )
 
 type gitSession struct {
+	// wsl is nil unless the repository was opened from inside WSL.
+	wsl *wslIdentity
 	// jj is set when the repository is a colocated jj repository and the user
 	// lets jj read it. Nil in sessions that tests build by hand.
 	jj                *jjState
