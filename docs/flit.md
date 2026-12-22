@@ -1,6 +1,6 @@
 # How Flit works
 
-Flit is lazygitGo's built-in code search engine. It is written in Go, runs on Windows, macOS and Linux, and has no dependency on another search tool. Local workspace search (`Ctrl+Shift+F`) uses Flit. This page explains what it does, why the index is small, and what happens between typing a query and seeing a result.
+Flit is lazygitGo's built-in code search engine. It is written in Go, runs on Windows, macOS and Linux, and has no dependency on another search tool. Workspace search (`Ctrl+Shift+F`) uses Flit, for local repositories and SSH workspaces. This page explains what it does, why the index is small, and what happens between typing a query and seeing a result.
 
 [中文版](flit-CN.md) · [Back to the README](../README.md#flit-code-search)
 
@@ -62,7 +62,7 @@ Minified scripts and lock files within this limit are also indexed.
 
 **Size limit.** A repository may put at most a set amount of source into its index (default 10 GiB, adjustable from 1 to 50 GiB in **Settings → Cache**). If ordinary files alone exceed the limit, search is unavailable until you raise it, or you can click the index button and choose to index that repository anyway.
 
-SSH workspaces do not use Flit. Their searches run on the remote host.
+SSH workspaces use Flit too, with the index kept on this computer. The files are downloaded once as a compressed stream. Every search then asks the host for their sizes and times, downloads only what changed, and has the host search just the files the index picks. Nothing is installed on the host.
 
 ### Large logs and JSON
 

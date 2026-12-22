@@ -48,7 +48,7 @@ It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
 | 🪝 **Hooks** | Check a push, a commit or a branch deletion before it happens, in the app and, once installed as Git hooks, on the command line: secrets, large files, message format, protected branches, a co-author policy, or your own rule or command. An AI can write them from a prompt you copy. |
 | 🔎 **Powerful filters** | One filter for Graph, History and Branches: author, co-author, path, time, base, and how history is walked. Saved filters, and the same filter on tags, stashes, worktrees, submodules, the reflog and pull requests. |
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
-| 🔍 **[Flit code search](#flit-code-search)** | Search local code with plain text or regular expressions. Flit updates its index as you or an AI assistant edit files. |
+| 🔍 **[Flit code search](#flit-code-search)** | Search local and SSH code with plain text or regular expressions. Flit updates its index as you or an AI assistant edit files. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🐧 **WSL on Windows** | Open a folder inside WSL and Git runs in that distribution, with its own identity, signing, SSH keys, credential helper and hooks ([details](docs/guide.md#repositories-inside-wsl)). |
 | 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
