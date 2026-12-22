@@ -37,6 +37,10 @@ var ErrPullRequestSetup = errors.New("pull request hosting setup is incomplete")
 // authentication error and should offer PR creation rather than setup help.
 var ErrPullRequestMissing = errors.New("no pull request exists for this branch")
 
+// ErrNoRemote reports that gh or glab found no remote to tell them which
+// repository to ask about.
+var ErrNoRemote = errors.New("This repository has no remote yet. Add one in Remotes first.")
+
 // runLocalHostingCommand is a seam for tests: host CLIs must never be invoked
 // by the unit suite. Remote sessions go through their own connected client.
 var runLocalHostingCommand = func(ctx context.Context, directory, program string, arguments []string) (string, error) {
@@ -412,6 +416,9 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		}
 		if strings.Contains(details, "no pull requests found") || strings.Contains(details, "no merge requests found") {
 			return output, ErrPullRequestMissing
+		}
+		if strings.Contains(details, "no git remotes found") {
+			return output, ErrNoRemote
 		}
 		return output, fmt.Errorf("%s: %w%s", program, err, commandOutputSummary(output))
 	}

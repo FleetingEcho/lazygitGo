@@ -341,7 +341,7 @@ func (a *app) failChangeRequests(err error) {
 		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a bitbucket access token"),
 		errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(detail, "add a gitea access token"):
 		a.changeRequests.errorTitle = "Sign in to view pull requests"
-	case errors.Is(err, repository.ErrPullRequestSetup), unsupportedHost(err):
+	case errors.Is(err, repository.ErrPullRequestSetup), errors.Is(err, repository.ErrNoRemote), unsupportedHost(err):
 		a.changeRequests.errorTitle = "Git hosting setup required"
 	default:
 		a.changeRequests.errorTitle = "Unable to load pull requests"

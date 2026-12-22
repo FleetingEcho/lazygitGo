@@ -112,6 +112,18 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		a.notifyPullRequestMissing()
 		return
 	}
+	// Nor is one without a remote: there is nothing to ask the host about.
+	if errors.Is(err, repository.ErrNoRemote) {
+		a.notifyToast(appToast{
+			kind:        "info",
+			title:       "Set up Git hosting",
+			description: tr(repository.ErrNoRemote.Error()),
+			action:      "View log",
+			onAction:    a.openGitCommandLog,
+			timeout:     8 * time.Second,
+		})
+		return
+	}
 	// A repository nothing is set up for is not a failure: say what to set up.
 	if unsupportedHost(err) {
 		a.notifyToast(appToast{
@@ -278,6 +290,9 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 func safeError(err error) string {
 	if err == nil {
 		return ""
+	}
+	if errors.Is(err, repository.ErrNoRemote) {
+		return tr(repository.ErrNoRemote.Error())
 	}
 	if errors.Is(err, repository.ErrJJLineConflict) {
 		return tr("Resolve jj conflicts before viewing line history.")
