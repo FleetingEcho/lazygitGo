@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"net"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -609,11 +611,14 @@ type headerCheckout struct {
 	warning                                                      string
 	editorOnly, linked, jj, jjGit                                bool
 	changes                                                      int
+	// ssh is set for an SSH workspace, and names the connection it goes over.
+	ssh, sshTarget string
 }
 
 func (a *app) headerCheckout() (headerCheckout, repository.Branch) {
 	h := headerCheckout{root: a.snapshot.Root, editorOnly: a.editorOnlyWorkspace()}
 	var head repository.Branch
+	h.ssh, h.sshTarget = a.sshConnectionBadge()
 	if h.editorOnly {
 		return h, head
 	}
@@ -683,6 +688,12 @@ func (a *app) headerSummary() {
 				base = h.root
 			}
 			ui.Text(base).Style(s.FontSize(16), s.FontWeight(s.Bold)).Tooltip(h.root)
+			if h.ssh != "" {
+				// A remote folder looks like a local one otherwise.
+				pillBadge(h.ssh).Style(s.SingleLine(true), s.MaxWidth(220), s.MinWidth(0),
+					s.Background(s.Palette.Accent.Alpha(0.18)), s.TextColor(s.Palette.Accent), s.FontWeight(s.Bold)).
+					Tooltip(h.sshTarget)
+			}
 			if h.editorOnly {
 				return
 			}
@@ -736,6 +747,30 @@ func (a *app) headerSummary() {
 			}
 		})
 	})
+}
+
+// sshConnectionBadge names the SSH connection of the open workspace: the badge
+// and, for its tooltip, the account and host. Both are empty for a local one.
+func (a *app) sshConnectionBadge() (badge, target string) {
+	if !a.location.IsRemote() {
+		return "", ""
+	}
+	for _, profile := range a.settings.SSHProfiles {
+		if profile.ID != a.location.ProfileID {
+			continue
+		}
+		port := profile.Port
+		if port == 0 {
+			port = sshworkspace.DefaultPort
+		}
+		badge = "SSH"
+		if profile.Name != "" {
+			badge += " · " + profile.Name
+		}
+		return badge, profile.Username + "@" + net.JoinHostPort(profile.Host, strconv.Itoa(port))
+	}
+	// The profile was deleted while its workspace stayed open.
+	return "SSH", a.location.String()
 }
 
 // headerButtons are the toolbar's actions. The command palette leads, then the
@@ -1328,6 +1363,17 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 	}
 	button.Children(func() {
 		ui.Icon(folderIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+		// A path on another machine reads like a local one: say where it is.
+		ui.Show(liveBool(func() bool { return a.location.IsRemote() }), func() {
+			ui.Text(live(func() string {
+				badge, _ := a.sshConnectionBadge()
+				return badge
+			})).Style(s.SingleLine(true), s.NoShrink(true), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent)).
+				Tooltip(live(func() string {
+					_, target := a.sshConnectionBadge()
+					return target
+				}))
+		})
 		ui.Text(live(func() string {
 			if copied() {
 				return tr("Copied")
