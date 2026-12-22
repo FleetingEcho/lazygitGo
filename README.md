@@ -50,6 +50,7 @@ It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
 | 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
 | 🔍 **[Flit code search](#flit-code-search)** | Search local code with plain text or regular expressions. Flit updates its index as you or an AI assistant edit files. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
+| 🐧 **WSL on Windows** | Open a folder inside WSL and Git runs in that distribution, with its own identity, signing, SSH keys, credential helper and hooks ([details](docs/guide.md#repositories-inside-wsl)). |
 | 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
 | 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, **한국어 (Korean, new)**, Español and Français. Switch any time in **Settings → Appearance**. |
 
@@ -134,7 +135,7 @@ Install [Git](https://git-scm.com/), then download the package for your system f
 
 **macOS first launch.** The app is not yet notarized, so macOS may say it cannot be verified or is damaged. It is not damaged. Drag it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/lazygitGo.app` once. A build you make yourself shows no prompt: see [Build from source](#build-from-source).
 
-Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
+Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
 ## Built for AI-assisted work
 

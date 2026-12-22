@@ -50,6 +50,7 @@ Git 操作建立在 [Lazygit](https://github.com/jesseduffield/lazygit) 的命�
 | 🛟 **内置恢复能力** | 引用日志、持久的安全日志和单文件冲突恢复。有风险的操作会先说明后果并请求确认。 |
 | 🔍 **[Flit 代码搜索](#flit-代码搜索)** | 用文本或正则表达式搜索本地代码。你或 AI 助手修改文件时，Flit 会增量更新索引。 |
 | 💻 **一个工作区** | 代码编辑器、搜索、终端和 SSH 工作区，与仓库标签页并排使用。 |
+| 🐧 **Windows 上的 WSL** | 打开 WSL 里的目录，Git 就在那个发行版里运行，使用它自己的身份、签名、SSH 密钥、凭据助手和钩子（[详情（英文）](docs/guide.md#repositories-inside-wsl)）。 |
 | 🪶 **占用内存低** | 原生 Go 应用，不是浏览器套壳。打开 Linux 内核仓库后只占约 40 MB，上百万条提交的历史也只在几百 MB 之内。见[性能](#性能)。 |
 | 🌏 **你的语言** | 整个界面已翻译成七种语言：English、简体中文、繁體中文、日本語、**한국어（韩语，新增）**、Español 和 Français，可随时在 **设置 → 外观** 中切换。 |
 
@@ -134,7 +135,7 @@ Git 按拓扑顺序排列提交或追踪文件重命名时，可能需要遍历�
 
 **macOS 首次打开。** 应用目前还没有经过 Apple 公证，macOS 可能提示无法验证或已损坏，实际并没有损坏。把它拖进“应用程序”后，到 **系统设置 → 隐私与安全性** 点击 **仍要打开**，或在终端执行一次 `xattr -cr /Applications/lazygitGo.app`。自己编译的应用不会弹出提示，见[从源码构建](#从源码构建)。
 
-然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，或在首页点击 **克隆**。在终端里用 `lazygitgo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
+然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，或在首页点击 **克隆**。在 Windows 上，WSL 里的仓库用它的 `\\wsl.localhost\...` 路径像本地文件夹一样打开（[详情（英文）](docs/guide.md#repositories-inside-wsl)）。在终端里用 `lazygitgo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
 
 ## 为 AI 协作而生
 
