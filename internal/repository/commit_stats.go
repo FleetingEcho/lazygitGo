@@ -211,7 +211,13 @@ func (s *gitSession) commitStatsGit(ctx context.Context, stdin string, args ...s
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		routeWSLGit(cmd)
 		configureBackgroundCommand(cmd)
-		err = cmd.Run()
+		if result, ran := countInWSLShell(ctx, cmd, stdin); ran {
+			stdout.Write(result.stdout)
+			stderr.Write(result.stderr)
+			err = result.err()
+		} else {
+			err = cmd.Run()
+		}
 	}
 	if ctx.Err() != nil {
 		return "", ctx.Err()
