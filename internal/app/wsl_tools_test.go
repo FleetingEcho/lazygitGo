@@ -93,3 +93,43 @@ func TestWSLCopyKeepsMode(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWSLCopyKeepsLinks(t *testing.T) {
+	root := os.Getenv("TEST_WSL_REPO")
+	if root == "" {
+		t.Skip("set TEST_WSL_REPO to a WSL repository")
+	}
+	distro, dir, _ := repository.WSLLocation(root)
+	in := func(line string) string {
+		out, err := exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	t.Cleanup(func() { in("rm -rf copy-links copy-links-2 copy-link-3") })
+	in("mkdir -p copy-links/sub && cd copy-links && echo hi >sub/f && ln -s sub/f file && ln -s sub folder && ln -s nowhere broken")
+	if err := copyLocalTransferEntry(filepath.Join(root, "copy-links"), filepath.Join(root, "copy-links-2")); err != nil {
+		t.Fatal(err)
+	}
+	if got := in("cd copy-links-2 && readlink file folder broken"); got != "sub/f\nsub\nnowhere" {
+		t.Fatal(got)
+	}
+	// A link given by itself, as a drop does.
+	if err := copyLocalTransferEntry(filepath.Join(root, "copy-links", "folder"), filepath.Join(root, "copy-link-3")); err != nil {
+		t.Fatal(err)
+	}
+	if got := in("readlink copy-link-3"); got != "sub" {
+		t.Fatal(got)
+	}
+	if err := copyLocalTransferEntry(filepath.Join(root, "copy-links", "file"), filepath.Join(t.TempDir(), "file")); err == nil {
+		t.Fatal("a WSL link was copied out of WSL")
+	}
+	// A cancelled copy is removed this way.
+	if err := repository.RemoveAll(filepath.Join(root, "copy-links-2")); err != nil {
+		t.Fatal(err)
+	}
+	if got := in("ls copy-links/sub; test -e copy-links-2 || echo gone"); got != "f\ngone" {
+		t.Fatal(got)
+	}
+}

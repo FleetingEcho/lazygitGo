@@ -237,10 +237,28 @@ func openLiveFlitWithLimit(parent, ctx context.Context, dir, root string, paths,
 	ready := make(chan struct{})
 	go l.watch(paths, ready)
 	<-ready
+	// Inside WSL only the files that differ are worth visiting one by one.
+	var current map[string]codeSearchIndexFile
+	if isWSLSearchRoot(m.Root) {
+		names := make([]string, 0, len(l.files))
+		for name := range l.files {
+			names = append(names, name)
+		}
+		if current, err = wslSearchStats(ctx, m.Root, names); err != nil {
+			l.close()
+			return nil, err
+		}
+	}
 	for name := range l.files {
 		if ctx.Err() != nil || life.Err() != nil {
 			l.close()
 			return nil, context.Canceled
+		}
+		if current != nil {
+			now, old := current[name], l.entry(name)
+			if now.Present == old.Present && now.Size == old.Size && now.ModTime == old.ModTime {
+				continue
+			}
 		}
 		l.refresh(name, false)
 	}

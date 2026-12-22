@@ -3,6 +3,7 @@ package repository
 import (
 	"io/fs"
 	"os"
+	"strings"
 )
 
 // Windows cannot follow a symbolic link on the WSL share, nor read a path that
@@ -54,4 +55,35 @@ type wslLinkInfo struct{ os.FileInfo }
 
 func (i wslLinkInfo) Mode() fs.FileMode {
 	return i.FileInfo.Mode()&^os.ModeIrregular | os.ModeSymlink
+}
+
+// RemoveAll is os.RemoveAll. Windows cannot delete the links of a folder
+// inside WSL, so the distribution removes one there.
+func RemoveAll(name string) error {
+	distro, path, ok := WSLLocation(name)
+	// Never a distribution's root or a folder directly under it.
+	if !ok || strings.Count(path, "/") < 2 {
+		return os.RemoveAll(name)
+	}
+	if _, err := wslFile(distro, "rm", "-rf", "--", path); err != nil {
+		return &os.PathError{Op: "remove", Path: name, Err: err}
+	}
+	return nil
+}
+
+// Lstat, Readlink and Symlink are those of os, understanding links inside WSL.
+func Lstat(name string) (os.FileInfo, error) { return wslLstat(name) }
+
+func Readlink(name string) (string, error) { return wslReadlink(name) }
+
+func Symlink(target, name string) error {
+	distro, path, ok := WSLLocation(name)
+	if !ok {
+		return os.Symlink(target, name)
+	}
+	// -T: never make the link inside a directory that has its name.
+	if _, err := wslFile(distro, "ln", "-s", "-T", "--", target, path); err != nil {
+		return &os.LinkError{Op: "symlink", Old: target, New: name, Err: err}
+	}
+	return nil
 }
