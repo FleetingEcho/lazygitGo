@@ -209,6 +209,7 @@ func (s *gitSession) commitStatsGit(ctx context.Context, stdin string, args ...s
 		cmd := exec.CommandContext(ctx, built.Path, built.Args[1:]...)
 		cmd.Dir, cmd.Env, cmd.Stdin = built.Dir, built.Env, built.Stdin
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		routeWSLGit(cmd)
 		configureBackgroundCommand(cmd)
 		err = cmd.Run()
 	}
