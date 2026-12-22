@@ -1,43 +1,15 @@
 package repository
 
 import (
-	"context"
-	"errors"
-	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
-	"sync"
-	"time"
-
-	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
 
-// wslIdentityTimeout covers a WSL distribution that has to start first.
-const wslIdentityTimeout = 5 * time.Second
-
-// wslIdentity is who WSL's Git would commit as in a repository opened through
-// \\wsl.localhost. Git for Windows runs the commands there and reads only the
-// Windows configuration, so the two settings are read inside the distribution
-// and handed to every Git command. A nil value is any other repository.
-type wslIdentity struct {
-	distribution, directory string
-
-	mu          sync.Mutex
-	name, email string
-}
-
-// newWSLIdentity is nil unless path is inside a WSL distribution on Windows.
-func newWSLIdentity(path string) *wslIdentity {
-	if runtime.GOOS != "windows" {
-		return nil
-	}
-	distribution, directory, ok := parseWSLPath(path)
-	if !ok {
-		return nil
-	}
-	return &wslIdentity{distribution: distribution, directory: directory}
+func isWSLDir(dir string) bool {
+	_, _, ok := parseWSLPath(dir)
+	return runtime.GOOS == "windows" && ok
 }
 
 // parseWSLPath splits \\wsl.localhost\Ubuntu\home\me into the distribution and
@@ -58,71 +30,47 @@ func parseWSLPath(path string) (distribution, directory string, ok bool) {
 	return distribution, "/" + strings.TrimRight(directory, "/"), true
 }
 
-// runWSLGitConfig asks the distribution's own Git, in the repository's folder,
-// so its global, local and conditional settings apply as they do in its shell.
-// Tests replace it.
-var runWSLGitConfig = func(ctx context.Context, distribution, directory string) (string, error) {
-	// CommandContext keeps wsl.exe from flashing a console window.
-	output, err := executil.CommandContext(ctx, "wsl.exe", "--distribution", distribution,
-		"--cd", directory, "--exec", "git", "config", "--null", "--get-regexp", `^user\.(name|email)$`).Output()
-	var exit *exec.ExitError
-	// Git exits 1 when neither is set.
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return "", nil
-	}
-	return string(output), err
-}
-
-// refresh rereads the identity. A failed read keeps the last answer.
-func (w *wslIdentity) refresh(ctx context.Context) {
-	if w == nil {
+// Route the existing command in place to preserve its context and I/O.
+// Only forward Git options that make sense in the Linux process.
+func routeWSLGit(cmd *exec.Cmd) {
+	if !isWSLDir(cmd.Dir) || len(cmd.Args) == 0 {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, wslIdentityTimeout)
-	defer cancel()
-	output, err := runWSLGitConfig(ctx, w.distribution, w.directory)
-	if err != nil {
+	base := filepath.Base(cmd.Args[0])
+	if !strings.EqualFold(base, "git") && !strings.EqualFold(base, "git.exe") {
 		return
 	}
-	var name, email string
-	for entry := range strings.SplitSeq(output, "\x00") {
-		// The last value of a key wins, as it does for Git.
-		switch key, value, _ := strings.Cut(entry, "\n"); key {
-		case "user.name":
-			name = strings.TrimSpace(value)
-		case "user.email":
-			email = strings.TrimSpace(value)
+	distro, dir, _ := parseWSLPath(cmd.Dir)
+	args := []string{"--distribution", distro, "--cd", dir, "--exec", "env", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0"}
+	for _, entry := range cmd.Env {
+		key, value, _ := strings.Cut(entry, "=")
+		switch key {
+		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR":
+			if d, path, ok := parseWSLPath(value); ok && strings.EqualFold(d, distro) {
+				args = append(args, key+"="+path)
+			}
+		case "GIT_LITERAL_PATHSPECS", "GIT_OPTIONAL_LOCKS", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE", "GIT_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR":
+			args = append(args, entry)
 		}
 	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.name, w.email = name, email
+	args = append(args, "git")
+	for _, arg := range cmd.Args[1:] {
+		if d, path, ok := parseWSLPath(arg); ok && strings.EqualFold(d, distro) {
+			arg = path
+		}
+		args = append(args, arg)
+	}
+	wsl := exec.Command("wsl.exe", args...)
+	cmd.Path, cmd.Args, cmd.Err = wsl.Path, wsl.Args, wsl.Err
 }
 
-// env gives Git the identity as command-line configuration, which outranks the
-// Windows files, after any such configuration the app inherited. A setting WSL
-// does not have is left to Windows.
-func (w *wslIdentity) env() []string {
-	if w == nil {
-		return nil
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	count, err := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
-	if err != nil || count < 0 {
-		count = 0
-	}
-	var env []string
-	for _, setting := range [...][2]string{{"user.name", w.name}, {"user.email", w.email}} {
-		if setting[1] == "" {
-			continue
+// Lazygit uses these absolute paths for Windows filesystem access.
+func wslRevParsePaths(dir, output string) string {
+	lines := strings.Split(output, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "/") {
+			lines[i] = filepath.Join(filepath.VolumeName(dir), filepath.FromSlash(line))
 		}
-		index := strconv.Itoa(count)
-		env = append(env, "GIT_CONFIG_KEY_"+index+"="+setting[0], "GIT_CONFIG_VALUE_"+index+"="+setting[1])
-		count++
 	}
-	if env == nil {
-		return nil
-	}
-	return append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(count))
+	return strings.Join(lines, "\n")
 }

@@ -507,10 +507,12 @@ var ErrNotRepository = errors.New("not a Git repository")
 // InitRepository makes path a Git repository, as git init does, so a folder
 // the user pointed at can be adopted instead of rejected.
 func InitRepository(ctx context.Context, path string) error {
-	if _, err := exec.LookPath("git"); err != nil {
+	if _, err := exec.LookPath("git"); err != nil && !isWSLDir(path) {
 		return ErrGitNotInstalled
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", path, "init")
+	cmd := exec.CommandContext(ctx, "git", "init")
+	cmd.Dir = path
+	routeWSLGit(cmd)
 	configureBackgroundCommand(cmd)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("initialize repository: %w: %s", err, strings.TrimSpace(string(out)))
@@ -537,16 +539,19 @@ func isRepository(ctx context.Context, path string) (bool, error) {
 	} else if !info.IsDir() {
 		return false, fmt.Errorf("%s is not a folder", path)
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", path, "rev-parse", "--git-dir")
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--git-dir")
+	cmd.Dir = path
+	routeWSLGit(cmd)
 	configureBackgroundCommand(cmd)
-	if err := cmd.Run(); err != nil {
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	if out, err := cmd.CombinedOutput(); err != nil {
 		var exit *exec.ExitError
 		// Git exits 128 for a folder outside any repository; anything
 		// else is a failure worth showing.
-		if errors.As(err, &exit) && exit.ExitCode() == 128 {
+		if errors.As(err, &exit) && exit.ExitCode() == 128 && strings.Contains(string(out), "not a git repository") {
 			return false, nil
 		}
-		return false, err
+		return false, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return true, nil
 }
@@ -559,7 +564,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := exec.LookPath("git"); err != nil {
+	if _, err := exec.LookPath("git"); err != nil && !isWSLDir(path) {
 		return nil, ErrGitNotInstalled
 	}
 
@@ -597,17 +602,15 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	// otherwise allocate a console, steal focus, and return it when it exits.
 	// The focus callback schedules a refresh, so a snapshot's own Git commands
 	// can keep the app in an endless refresh/console-flash loop.
-	osCommand.Cmd = backgroundCmdBuilder(osCommand.Cmd)
+	osCommand.Cmd = backgroundCmdBuilder(osCommand.Cmd, path)
 	jj := &jjState{own: own}
 	if own != nil {
 		jjOwnRoots.Store(own.root, own.env())
 	}
 	staging := &stagingKeeper{}
 	denied := &permissionTracker{}
-	wsl := newWSLIdentity(path)
-	wsl.refresh(ctx)
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(runner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging, denied: denied, wsl: wsl}
+		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging, denied: denied}
 	})
 	version, err := git_commands.GetGitVersion(osCommand)
 	if err != nil {
@@ -637,7 +640,6 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	commitCommon.UserConfig().Git.MainBranches = []string{}
 
 	session := &gitSession{
-		wsl:                       wsl,
 		jj:                        jj,
 		dateOrderCommits:          newDateOrderCommitLoader(git.Loaders.CommitLoader),
 		git:                       git,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,9 +16,13 @@ import (
 // while applying the platform's GUI-safe child-process attributes immediately
 // before every run. Doing this in the runner also covers commands that Git
 // loaders construct internally after a repository has opened.
-func backgroundCmdBuilder(builder *oscommands.CmdObjBuilder) *oscommands.CmdObjBuilder {
+func backgroundCmdBuilder(builder *oscommands.CmdObjBuilder, dir string) *oscommands.CmdObjBuilder {
 	return builder.CloneWithNewRunner(func(inner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
-		return &backgroundCmdRunner{inner: inner}
+		r := &backgroundCmdRunner{inner: inner}
+		if isWSLDir(dir) {
+			r.wslDir = dir
+		}
+		return r
 	})
 }
 
@@ -26,6 +31,7 @@ func backgroundCmdBuilder(builder *oscommands.CmdObjBuilder) *oscommands.CmdObjB
 // commands intentionally bypass CmdObjRunner, so configure them at extraction.
 func backgroundExec(command *oscommands.CmdObj) *exec.Cmd {
 	cmd := command.GetCmd()
+	routeWSLGit(cmd)
 	configureBackgroundCommand(cmd)
 	return cmd
 }
@@ -127,11 +133,16 @@ func (s *gitSession) combinedOutput(command *oscommands.CmdObj) ([]byte, error) 
 }
 
 type backgroundCmdRunner struct {
-	inner oscommands.ICmdObjRunner
+	wslDir string
+	inner  oscommands.ICmdObjRunner
 }
 
 func (r *backgroundCmdRunner) prepare(command *oscommands.CmdObj) {
+	if command.GetCmd().Dir == "" && r.wslDir != "" {
+		command.GetCmd().Dir = r.wslDir
+	}
 	cmd := command.GetCmd()
+	routeWSLGit(cmd)
 	configureBackgroundCommand(cmd)
 	if cmd.Cancel != nil {
 		// gitCmdObjRunner clones exec.Cmd before retrying. exec.CommandContext's
@@ -148,12 +159,17 @@ func (r *backgroundCmdRunner) Run(command *oscommands.CmdObj) error {
 }
 
 func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string, error) {
+	args := command.Args()
 	r.prepare(command)
-	if isGitDiff(command.Args()) {
+	if isGitDiff(args) {
 		stdout, stderr, err := r.inner.RunWithOutputs(command)
 		return diffText(stdout, stderr), err
 	}
-	return r.inner.RunWithOutput(command)
+	out, err := r.inner.RunWithOutput(command)
+	if err == nil && isWSLDir(command.GetCmd().Dir) && slices.Contains(args, "rev-parse") && (slices.Contains(args, "--path-format=absolute") || slices.Contains(args, "--show-toplevel")) {
+		out = wslRevParsePaths(command.GetCmd().Dir, out)
+	}
+	return out, err
 }
 
 // diffText is what a diff printed. Its stderr only matters when there is nothing

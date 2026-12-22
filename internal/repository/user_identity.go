@@ -9,9 +9,6 @@ import (
 // UserIdentity is the name and email Git would commit with here. Either is
 // empty when the configuration does not set it.
 func (s *gitSession) UserIdentity(ctx context.Context) (name, email string, err error) {
-	// The commands below carry what this finds, so the banner and the next
-	// commit agree.
-	s.wsl.refresh(ctx)
 	read := func(key string) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", err

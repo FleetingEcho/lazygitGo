@@ -22,15 +22,10 @@ type registeredCommandRunner struct {
 	staging *stagingKeeper
 	// denied notes git commands the operating system refused for ownership.
 	denied *permissionTracker
-	// wsl is the identity a repository inside WSL commits with.
-	wsl *wslIdentity
 }
 
 func (r *registeredCommandRunner) start(cmd *oscommands.CmdObj) func() {
 	useLiteralPathspecs(cmd)
-	if args := cmd.Args(); len(args) > 0 && args[0] == "git" {
-		cmd.AddEnvVars(r.wsl.env()...)
-	}
 	if r.jj != nil && r.jj.own != nil {
 		if args := cmd.Args(); len(args) > 0 && args[0] == "git" {
 			cmd.AddEnvVars(r.jj.own.env()...)
