@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -443,10 +442,10 @@ func hookCommandRunner(root string, remote bool) hooks.Runner {
 		}
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		cmd := repository.ShellCommand(ctx, h.Command)
-		cmd.Dir = root
-		repository.ConfigureBackgroundCommand(cmd)
-		proc.ConfigureCustomCancellation(cmd)
+		hookRoot := root
+		if _, dir, ok := repository.WSLLocation(root); ok {
+			hookRoot = dir
+		}
 		force := "0"
 		if f.Force {
 			force = "1"
@@ -455,11 +454,13 @@ func hookCommandRunner(root string, remote bool) hooks.Runner {
 		if stage == "" {
 			stage = string(hooks.EventPrePush)
 		}
-		cmd.Env = append(os.Environ(),
-			"LAZYGITGO_HOOK="+stage, "LAZYGITGO_ROOT="+root,
+		cmd := repository.WorkspaceShell(ctx, root, h.Command,
+			"LAZYGITGO_HOOK="+stage, "LAZYGITGO_ROOT="+hookRoot,
 			"LAZYGITGO_BRANCH="+f.Branch, "LAZYGITGO_REMOTE="+f.Remote, "LAZYGITGO_TARGET="+f.Target,
 			"LAZYGITGO_HEAD="+f.Head, "LAZYGITGO_REMOTE_HEAD="+f.RemoteHead,
 			"LAZYGITGO_COMMITS="+strconv.Itoa(f.Total), "LAZYGITGO_FORCE="+force)
+		repository.ConfigureBackgroundCommand(cmd)
+		proc.ConfigureCustomCancellation(cmd)
 		cmd.Stdin = bytes.NewReader(hookFactsJSON(f))
 		out := &cappedBuffer{limit: hookOutputLimit}
 		cmd.Stdout, cmd.Stderr = out, out

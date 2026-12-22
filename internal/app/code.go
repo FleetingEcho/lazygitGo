@@ -1204,6 +1204,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 		// and is not read: an archive or an image can be gigabytes.
 		var content []byte
 		binary, unread := false, false
+		onDisk := repository.ResolveWSLLink(onDisk)
 		tooLarge, err := editorFileSize(onDisk, editorLimit(path))
 		if err != nil || tooLarge > 0 {
 			unread = true

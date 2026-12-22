@@ -23,6 +23,9 @@ import (
 // outside the working tree, and a Git directory can be a junction.
 func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{}, error) {
 	paths := s.git.RepoPaths
+	if distro, dir, ok := WSLLocation(paths.WorktreePath()); ok {
+		return watchWSLRepository(ctx, distro, dir)
+	}
 	worktree := cleanWatchPath(paths.WorktreePath())
 	gitDir := cleanWatchPath(paths.WorktreeGitDirPath())
 	commonDir := cleanWatchPath(paths.RepoGitDirPath())

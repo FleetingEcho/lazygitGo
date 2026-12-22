@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"context"
 	"errors"
 	"fmt"
@@ -462,5 +463,8 @@ func copyLocalTransferFileContext(ctx context.Context, source, destination strin
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return output.Close()
+	if err := output.Close(); err != nil {
+		return err
+	}
+	return repository.CopyWSLMode(source, destination)
 }

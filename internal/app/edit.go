@@ -19,25 +19,37 @@ import (
 // readWorkingFile and writeWorkingFile are how the pane reaches the working
 // tree. They are seams so a test can edit a file it holds in memory, as
 // chooseSavePath is for the diff export.
-var readWorkingFile = os.ReadFile
+var readWorkingFile = func(path string) ([]byte, error) {
+	return os.ReadFile(repository.ResolveWSLLink(path))
+}
 
 var writeWorkingFile = func(path string, data []byte) error {
-	return mygo.WriteFileSafely(path, func(w io.Writer) error {
+	path = repository.ResolveWSLLink(path)
+	restore := repository.KeepWSLMode(path)
+	if err := mygo.WriteFileSafely(path, func(w io.Writer) error {
 		_, err := w.Write(data)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	return restore()
 }
 
 var writeWorkingFileChecked = func(path string, data []byte, expected localFileStamp, known bool) error {
 	if !known {
 		return writeWorkingFile(path, data)
 	}
-	return mygo.WriteFileSafelyChecked(path, func() error {
+	path = repository.ResolveWSLLink(path)
+	restore := repository.KeepWSLMode(path)
+	if err := mygo.WriteFileSafelyChecked(path, func() error {
 		return checkLocalFileStamp(path, expected, true)
 	}, func(w io.Writer) error {
 		_, err := w.Write(data)
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	return restore()
 }
 
 type localFileStamp [sha256.Size]byte
@@ -151,6 +163,7 @@ func (a *app) requestFileEdit() {
 		// A binary file that is no image is not read (see sniffBinaryFile).
 		var content []byte
 		binary, unread := false, false
+		onDisk := repository.ResolveWSLLink(onDisk)
 		tooLarge, err := editorFileSize(onDisk, editorLimit(path))
 		if err != nil || tooLarge > 0 {
 			unread = true

@@ -1,15 +1,19 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestFilterCodePathsMatchesRepositoryPathsCaseInsensitively(t *testing.T) {
@@ -78,6 +82,23 @@ func TestListCodeEmptyDirectoriesIncludesExternalFoldersButNotIgnoredOrNonempty(
 	}
 	if got, want := listCodeEmptyDirectories(root), []string{"empty", "tracked-parent/empty"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("listCodeEmptyDirectories() = %v, want %v", got, want)
+	}
+}
+
+func TestListCodeFilesWSL(t *testing.T) {
+	root := os.Getenv("TEST_WSL_REPO")
+	if root == "" {
+		t.Skip("set TEST_WSL_REPO to a WSL repository")
+	}
+	files, err := listCodeFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("listed %d files", len(files))
+	for _, name := range files {
+		if _, err := os.Stat(filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -287,4 +308,71 @@ func TestListPlainCodeFilesStopsAtTheLimit(t *testing.T) {
 		}
 	}
 	t.Logf("indexed the limit in %s", elapsed)
+}
+
+func TestWSLWorkspaceTools(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	root := "\\\\wsl.localhost\\Ubuntu\\home\\me\\my repo"
+	args, err := editorCommandArgs(vsCodeEditorCommand, root, 0)
+	if err != nil || !reflect.DeepEqual(args, []string{"code", "--remote", "wsl+Ubuntu", "--wait", "/home/me/my repo"}) {
+		t.Fatalf("%v %v", args, err)
+	}
+	starts, _ := captureTerminalOptions(t)
+	a := newApp(fakeOpener{})
+	a.state = stateReady
+	a.snapshot.Root = root
+	a.location.Root = root
+	a.path = root
+	a.update = newUpdates().update
+	t.Cleanup(a.shutdown)
+	a.openTerminal()
+	options := receiveTerminalOptions(t, starts)
+	if !reflect.DeepEqual(options.Command, []string{"wsl.exe", "--distribution", "Ubuntu", "--cd", "/home/me/my repo"}) {
+		t.Fatal(options.Command)
+	}
+}
+func TestWSLCustomCommand(t *testing.T) {
+	root := os.Getenv("TEST_WSL_REPO")
+	if root == "" {
+		t.Skip("set TEST_WSL_REPO to a WSL repository")
+	}
+	line := customCommandPlaceholders("test \"$PWD\" = {{root}} && printf %s {{branch}}", map[string]string{"root": root, "branch": "a'b $HOME"})
+	out, err := runTrustedShellCommand(context.Background(), root, line)
+	if err != nil || out != "a'b $HOME" {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+func TestWSLSaveKeepsMode(t *testing.T) {
+	root := os.Getenv("TEST_WSL_REPO")
+	if root == "" {
+		t.Skip("set TEST_WSL_REPO to a WSL repository")
+	}
+	distro, dir, ok := repository.WSLLocation(root)
+	if !ok {
+		t.Skip("Windows only")
+	}
+	const name = "lazygitgo-mode-test.sh"
+	in := func(args ...string) string {
+		out, err := exec.Command("wsl.exe", append([]string{"--distribution", distro, "--cd", dir, "--exec"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	in("touch", name)
+	t.Cleanup(func() { _ = os.Remove(filepath.Join(root, name)) })
+	in("chmod", "750", name)
+	path := filepath.Join(root, name)
+	if err := writeWorkingFile(path, []byte("one\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeWorkingFileChecked(path, []byte("two\n"), stampLocalFile([]byte("one\n")), true); err != nil {
+		t.Fatal(err)
+	}
+	if got := in("stat", "-c", "%a", name); got != "750" {
+		t.Fatalf("mode %s", got)
+	}
 }

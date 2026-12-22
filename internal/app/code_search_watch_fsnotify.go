@@ -5,10 +5,15 @@ package app
 import (
 	"path/filepath"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/fsnotify/fsnotify"
 )
 
 func (l *liveFlit) watch(paths []string, ready chan struct{}) {
+	if _, _, ok := repository.WSLLocation(l.base.Root); ok {
+		l.watchWSL(ready)
+		return
+	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		l.watchFailed()
@@ -80,6 +85,33 @@ func (l *liveFlit) watch(paths []string, ready chan struct{}) {
 				delete(dirs, rel)
 			}
 			l.fileEvent(name, structural)
+		}
+	}
+}
+
+// watchWSL follows a workspace inside WSL, which Windows cannot watch.
+func (l *liveFlit) watchWSL(ready chan struct{}) {
+	changes, err := repository.WatchWSLFiles(l.ctx, l.base.Root)
+	close(ready)
+	if err != nil {
+		l.watchFailed()
+	}
+	for {
+		select {
+		case <-l.ctx.Done():
+			return
+		case <-l.watchPaths:
+			// Git already reports every file of the workspace.
+		case change, ok := <-changes:
+			if !ok {
+				if l.ctx.Err() != nil {
+					return
+				}
+				changes = nil
+				l.watchFailed()
+				continue
+			}
+			l.fileEvent(change.Name, change.Structural)
 		}
 	}
 }

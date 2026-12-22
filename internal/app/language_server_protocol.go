@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"bufio"
 	"encoding/json"
 	"errors"
@@ -146,18 +147,28 @@ type stdioLanguageServer struct {
 	semanticTokenTypes      []string
 	onNotify                func(method string, params json.RawMessage)
 	settings                map[string]any
+	uris                    *wslURIs // set for a server inside WSL
 	fileOperations          languageServerFileOperations
 }
 
 func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConnection, error) {
-	program, err := languageServerLookPath(launch.Program)
-	if err != nil {
-		return nil, err
+	// A server that outlives this process stops itself by its process id,
+	// which one inside WSL cannot see.
+	var processID any = os.Getpid()
+	var uris *wslURIs
+	command, inWSL := wslToolCommand(context.Background(), launch.Root, launch.Program, launch.Arguments)
+	if inWSL {
+		processID, uris = nil, newWSLURIs(launch.Root)
+	} else {
+		program, err := languageServerLookPath(launch.Program)
+		if err != nil {
+			return nil, err
+		}
+		command = exec.Command(program, launch.Arguments...)
+		repository.ConfigureBackgroundCommand(command)
+		command.Dir = launch.Root
+		command.Env = languageServerCommandEnvironment(command.Environ(), program, launch.Env)
 	}
-	command := exec.Command(program, launch.Arguments...)
-	repository.ConfigureBackgroundCommand(command)
-	command.Dir = launch.Root
-	command.Env = languageServerCommandEnvironment(command.Environ(), program, launch.Env)
 	stdin, err := command.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -175,6 +186,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 	excludeProcess(command.Process.Pid)
 	server := &stdioLanguageServer{
 		command:  command,
+		uris:     uris,
 		stdin:    stdin,
 		reader:   bufio.NewReader(stdout),
 		pending:  make(map[int64]chan languageServerResponse),
@@ -193,7 +205,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 
 	rootURI := languageServerFileURI(launch.Root)
 	params := map[string]any{
-		"processId": os.Getpid(),
+		"processId": processID,
 		"rootUri":   rootURI,
 		"capabilities": map[string]any{
 			"workspace": map[string]any{
@@ -480,6 +492,9 @@ func (s *stdioLanguageServer) writeLoop() {
 }
 
 func (s *stdioLanguageServer) writeData(data []byte) error {
+	if s.uris != nil {
+		data = s.uris.toLinux(data)
+	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if _, err := fmt.Fprintf(s.stdin, "Content-Length: %d\r\n\r\n", len(data)); err != nil {
@@ -504,6 +519,9 @@ func (s *stdioLanguageServer) readLoop() {
 		if err != nil {
 			s.finish(err)
 			return
+		}
+		if s.uris != nil {
+			message = s.uris.toHost(message)
 		}
 		var envelope languageServerEnvelope
 		if err := json.Unmarshal(message, &envelope); err != nil {
