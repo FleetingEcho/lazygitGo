@@ -27,6 +27,13 @@ var runLanguageServerVersion = func(program string, arguments []string) (string,
 var languageServerLookPath = lookPathLanguageServerProgram
 
 func (a *app) languageServerExecutableAvailable(profile languageServerProfile) bool {
+	if distro, _, ok := repository.WSLLocation(a.snapshot.Root); ok {
+		for _, program := range a.languageServerCandidates(profile) {
+			if _, found := wslProgram(distro, program); found {
+				return true
+			}
+		}
+	}
 	executable := false
 	for _, program := range a.languageServerCandidates(profile) {
 		if _, err := languageServerLookPath(program); err == nil {

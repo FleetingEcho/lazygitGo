@@ -9,10 +9,15 @@
 ## Repositories inside WSL
 
 On Windows, a repository opened through `\\wsl.localhost\...` (or `\\wsl$\...`)
-uses the user name and email that WSL's Git has for that folder, both in the
-user banner and in commits. Everything else, including hooks, signing and SSH
-keys, still comes from Windows. If WSL or its Git cannot be asked, the Windows
-identity is used.
+runs Git inside that distribution, so its identity, configuration, signing, SSH
+keys, credential helper and hooks are WSL's own. Saving a file keeps its Linux
+permissions. The Git hooks installed from the Hooks page start the Windows app
+from WSL, which needs WSL interop (on by default).
+
+Language servers and formatters are the distribution's own when its login
+shell's `PATH` has them, else the Windows ones. Windows cannot watch a folder on
+the share, so the app checks it from inside WSL every two seconds. Pushing and
+pulling use the credential helper or SSH agent set up inside WSL.
 
 ## Open a repository from the terminal
 

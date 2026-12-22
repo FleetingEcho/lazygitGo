@@ -56,17 +56,28 @@ func runCodeFormatterCommandWithinTimeout(commandLine, filePath, root, input str
 	if err != nil {
 		return "", err
 	}
-	program, err := languageServerLookPath(arguments[0])
-	if err != nil {
-		return "", err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	command := exec.CommandContext(ctx, program, arguments[1:]...)
-	repository.ConfigureBackgroundCommand(command)
-	command.Dir = root
+	var command *exec.Cmd
+	inWSL := false
+	if _, linux, ok := repository.WSLLocation(filePath); ok {
+		linuxArguments, err := parseCodeFormatterCommand(commandLine, linux)
+		if err != nil {
+			return "", err
+		}
+		command, inWSL = wslToolCommand(ctx, root, linuxArguments[0], linuxArguments[1:])
+	}
+	if !inWSL {
+		program, err := languageServerLookPath(arguments[0])
+		if err != nil {
+			return "", err
+		}
+		command = exec.CommandContext(ctx, program, arguments[1:]...)
+		repository.ConfigureBackgroundCommand(command)
+		command.Dir = root
+		command.Env = languageServerCommandEnvironment(command.Environ(), program, nil)
+	}
 	command.Stdin = strings.NewReader(input)
-	command.Env = languageServerCommandEnvironment(command.Environ(), program, nil)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
 	command.Stderr = &stderr

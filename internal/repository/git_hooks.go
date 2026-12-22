@@ -176,7 +176,7 @@ func (s *gitSession) GitHooksStatus(ctx context.Context, binary string) (GitHook
 				file.State = GitHookForeign
 			} else {
 				file.Hooks = gitHookIDsOf(text)
-				if text == gitHookScript(name, binary, file.Hooks) {
+				if text == gitHookScript(name, binary, file.Hooks, isWSLDir(dir)) {
 					file.State = GitHookOurs
 				} else {
 					file.State = GitHookStale
@@ -240,7 +240,7 @@ func (s *gitSession) SetGitHooks(ctx context.Context, binary string, plan GitHoo
 			if err := os.MkdirAll(st.Dir, 0o755); err != nil {
 				return err
 			}
-			if err := writeGitHook(f.Path, gitHookScript(f.Name, binary, ids)); err != nil {
+			if err := writeGitHook(f.Path, gitHookScript(f.Name, binary, ids, isWSLDir(st.Dir))); err != nil {
 				return err
 			}
 		case f.State == GitHookOurs || f.State == GitHookStale:
@@ -271,25 +271,38 @@ func (s *gitSession) gitHooksDir() (string, error) {
 
 // gitHookScript is the file Git runs. It hands over to the app with the ids of
 // the hooks it is for, and when the app is gone it does nothing, so a removed or
-// moved app never stops a commit.
-func gitHookScript(name, binary string, ids []string) string {
+// moved app never stops a commit. In WSL the file is run by Linux, which names
+// the app's drive differently and hands a Windows program only the variables
+// WSLENV lists.
+func gitHookScript(name, binary string, ids []string, wsl bool) string {
 	path := binary
 	if runtime.GOOS == "windows" {
 		path = filepath.ToSlash(path)
 	}
-	quoted := "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	quoted := posixQuote(path)
+	bin, forward := quoted, ""
+	if wsl {
+		bin = "\"$(wslpath -u " + quoted + ")\""
+		forward = "export WSLENV=\"" + strings.Join([]string{GitHookIDsEnv, GitHookJudgedEnv, GitHookProbeEnv,
+			"LAZYGITGO_HOOKS", "GIT_INDEX_FILE"}, ":") + "${WSLENV:+:$WSLENV}\"\n"
+	}
 	return "#!/bin/sh\n" +
 		"# " + gitHookMarker + " v2\n" +
 		"# Written by lazygitGo, which runs its hooks here too. Change which hooks run on the\n" +
 		"# Hooks page of lazygitGo, or delete this file.\n" +
 		gitHookIDsPrefix + strings.Join(ids, ",") + "\n" +
-		"bin=" + quoted + "\n" +
+		"bin=" + bin + "\n" +
 		"if [ ! -x \"$bin\" ]; then\n" +
 		"  echo \"lazygitGo was not found at $bin, so its hooks did not run.\" >&2\n" +
 		"  exit 0\n" +
 		"fi\n" +
 		"export " + GitHookIDsEnv + "='" + strings.Join(ids, ",") + "'\n" +
+		forward +
 		"exec \"$bin\" hook run " + name + " \"$@\"\n"
+}
+
+func posixQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
 // writeGitHook writes the file whole or not at all, and marks it runnable.
@@ -301,6 +314,13 @@ func writeGitHook(path, script string) error {
 	if err := os.Chmod(tmp, 0o755); err != nil {
 		_ = os.Remove(tmp)
 		return err
+	}
+	// Git in WSL ignores a hook that is not executable there.
+	if distro, linux, ok := WSLLocation(tmp); ok {
+		if _, err := wslFile(distro, "chmod", "755", "--", linux); err != nil {
+			_ = os.Remove(tmp)
+			return fmt.Errorf("make %s executable: %w", path, err)
+		}
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
@@ -314,9 +334,12 @@ func (s *gitSession) VerifyGitHooks(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		return errors.New("there is no sh to run Git hooks with on this computer")
+	wsl := isWSLDir(st.Dir)
+	var sh string
+	if !wsl {
+		if sh, err = exec.LookPath("sh"); err != nil {
+			return errors.New("there is no sh to run Git hooks with on this computer")
+		}
 	}
 	root, err := s.gitText("rev-parse", "--show-toplevel")
 	if err != nil {
@@ -326,9 +349,16 @@ func (s *gitSession) VerifyGitHooks(ctx context.Context) error {
 		if f.State != GitHookOurs && f.State != GitHookStale {
 			continue
 		}
-		cmd := exec.CommandContext(ctx, sh, f.Path, "probe")
-		cmd.Dir = root
-		cmd.Env = append(os.Environ(), GitHookProbeEnv+"=1")
+		var cmd *exec.Cmd
+		if wsl {
+			// Run the file itself, as Git does, so a lost executable bit shows.
+			_, linux, _ := WSLLocation(f.Path)
+			cmd = WorkspaceShell(ctx, root, posixQuote(linux)+" probe", GitHookProbeEnv+"=1")
+		} else {
+			cmd = exec.CommandContext(ctx, sh, f.Path, "probe")
+			cmd.Dir = root
+			cmd.Env = append(os.Environ(), GitHookProbeEnv+"=1")
+		}
 		configureBackgroundCommand(cmd)
 		out, err := cmd.CombinedOutput()
 		if err != nil || !strings.Contains(string(out), GitHookProbeReply) {

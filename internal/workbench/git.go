@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 var (
@@ -113,6 +114,11 @@ func (g Git) command(ctx context.Context, dir string, args ...string) *exec.Cmd 
 	cmd := executil.CommandContext(ctx, g.bin(), full...)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GIT_PAGER=cat")
 	cmd.WaitDelay = 2 * time.Second
+	// A repository inside WSL is read by the distribution's own Git.
+	if _, _, ok := repository.WSLLocation(dir); ok {
+		cmd.Dir = dir
+		repository.RouteWSLGit(cmd)
+	}
 	return cmd
 }
 
@@ -196,7 +202,7 @@ func (g Git) ReadRepo(ctx context.Context, path string) (RepoData, error) {
 	if len(lines) < 2 || lines[0] == "" {
 		return RepoData{}, ErrNotRepository
 	}
-	data := RepoData{ID: cleanGitDir(lines[0]), Bare: strings.TrimSpace(lines[1]) == "true"}
+	data := RepoData{ID: cleanGitDir(repository.HostPath(path, lines[0])), Bare: strings.TrimSpace(lines[1]) == "true"}
 
 	list, err := g.output(ctx, path, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
@@ -205,6 +211,7 @@ func (g Git) ReadRepo(ctx context.Context, path string) (RepoData, error) {
 	data.Worktrees = ParseWorktrees(list)
 	for i := range data.Worktrees {
 		w := &data.Worktrees[i]
+		w.Path = repository.HostPath(path, w.Path)
 		if _, err := os.Lstat(w.Path); err != nil && errors.Is(err, os.ErrNotExist) {
 			w.Missing = true
 		}

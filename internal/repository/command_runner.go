@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"slices"
 	"strings"
 	"time"
 
@@ -166,10 +165,7 @@ func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string,
 		return diffText(stdout, stderr), err
 	}
 	out, err := r.inner.RunWithOutput(command)
-	if err == nil && isWSLDir(command.GetCmd().Dir) && slices.Contains(args, "rev-parse") && (slices.Contains(args, "--path-format=absolute") || slices.Contains(args, "--show-toplevel")) {
-		out = wslRevParsePaths(command.GetCmd().Dir, out)
-	}
-	return out, err
+	return wslGitOutput(command.GetCmd().Dir, args, out), err
 }
 
 // diffText is what a diff printed. Its stderr only matters when there is nothing
@@ -196,8 +192,10 @@ func isGitDiff(args []string) bool {
 }
 
 func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string, string, error) {
+	args := command.Args()
 	r.prepare(command)
-	return r.inner.RunWithOutputs(command)
+	out, stderr, err := r.inner.RunWithOutputs(command)
+	return wslGitOutput(command.GetCmd().Dir, args, out), stderr, err
 }
 
 func (r *backgroundCmdRunner) RunAndProcessLines(command *oscommands.CmdObj, onLine func(string) (bool, error)) error {

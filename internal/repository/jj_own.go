@@ -98,10 +98,16 @@ var jjOwnRoots sync.Map
 // GitCommand is git run in root, told where the repository is when Git cannot
 // find that out itself.
 func GitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = root
 	if env, ok := jjOwnRoots.Load(filepath.Clean(root)); ok {
 		cmd.Env = append(os.Environ(), env.([]string)...)
 	}
+	// A Git hook's process hands GIT_INDEX_FILE on to the Git it runs.
+	if cmd.Env == nil && isWSLDir(root) {
+		cmd.Env = os.Environ()
+	}
+	routeWSLGit(cmd)
 	configureBackgroundCommand(cmd)
 	return cmd
 }

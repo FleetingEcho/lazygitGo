@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -434,6 +435,8 @@ func (a *app) startTerminalAt(index int) {
 	if remote {
 		remoteClient, remoteErr = a.remoteWorkspaceClient()
 		session.shell = "SSH"
+	} else if distro, _, ok := repository.WSLLocation(dir); ok {
+		session.shell = "WSL · " + distro
 	} else {
 		session.shell = terminalDefaultShellName()
 	}
@@ -505,6 +508,10 @@ func (a *app) startTerminalAt(index int) {
 					return visible
 				})
 			},
+		}
+		if distro, path, ok := repository.WSLLocation(dir); ok && !remote {
+			options.Command = []string{"wsl.exe", "--distribution", distro, "--cd", path}
+			options.Dir = ""
 		}
 		var connection remoteTerminalConnection
 		err := remoteErr

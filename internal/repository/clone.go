@@ -331,6 +331,10 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 	}
 	args := append(cloneArguments(options), "--", options.URL, options.Destination)
 	command := exec.CommandContext(ctx, "git", args...)
+	if isWSLDir(options.Destination) {
+		command.Dir = filepath.VolumeName(options.Destination) + string(filepath.Separator)
+		routeWSLGit(command)
+	}
 	configureBackgroundCommand(command)
 	configureCloneCommand(command)
 	// A transport helper can inherit Git's output pipes. Bound their lifetime
@@ -363,9 +367,8 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 // clone itself already succeeded, so a failure here leaves a usable
 // repository with only the top-level files checked out.
 func setSparseCheckout(ctx context.Context, destination string, paths []string) error {
-	args := append([]string{"-C", destination, "sparse-checkout", "set", "--cone"}, paths...)
-	command := exec.CommandContext(ctx, "git", args...)
-	configureBackgroundCommand(command)
+	args := append([]string{"sparse-checkout", "set", "--cone"}, paths...)
+	command := GitCommand(ctx, destination, args...)
 	configureCloneCommand(command)
 	command.WaitDelay = 2 * time.Second
 	diagnostics := &boundedDiagnostic{limit: cloneDiagnosticLimit}

@@ -144,6 +144,10 @@ func editorCommandArgs(command, path string, line int) ([]string, error) {
 	if line <= 0 {
 		line = 1
 	}
+	if distro, linux, ok := repository.WSLLocation(path); ok && (args[0] == "code" || args[0] == "code-insiders") && !slices.Contains(args, "--remote") {
+		args = slices.Insert(args, 1, "--remote", "wsl+"+distro)
+		path = linux
+	}
 	named := false
 	for i, arg := range args {
 		if strings.Contains(arg, filenamePlaceholder) {

@@ -118,7 +118,7 @@ func (s *gitSession) WorktreeStateCommit(ctx context.Context, worktreePath strin
 
 // gitLFSAvailable reports whether git-lfs can be run where the worktree is.
 func (s *gitSession) gitLFSAvailable(worktreePath string) bool {
-	if s.sshClient != nil {
+	if s.sshClient != nil || isWSLDir(worktreePath) {
 		_, err := s.cmd.New([]string{"git", "-C", worktreePath, "lfs", "version"}).RunWithOutput()
 		return err == nil
 	}
@@ -142,5 +142,5 @@ func (s *gitSession) worktreeStateDir() (string, error) {
 		}
 		return dir, nil
 	}
-	return os.MkdirTemp("", "lazygitgo-worktree-state-")
+	return os.MkdirTemp(s.gitTempDir(), "lazygitgo-worktree-state-")
 }

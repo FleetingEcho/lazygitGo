@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -99,7 +98,7 @@ func runGitHook(ctx context.Context, name string, args []string, stdin io.Reader
 	if err != nil {
 		return letThrough(err)
 	}
-	if root := gitOutput(cwd, "rev-parse", "--show-toplevel"); root != "" {
+	if root := repository.HostPath(cwd, gitOutput(cwd, "rev-parse", "--show-toplevel")); root != "" {
 		run.root = root
 	} else {
 		run.root = cwd
@@ -154,7 +153,7 @@ func anyHookAt(list []hooks.Hook, e hooks.Event) bool {
 // during a rebase or a merge the hooks would judge messages nobody is typing.
 func commitIsReplay(root string) bool {
 	for _, name := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD"} {
-		path := gitOutput(root, "rev-parse", "--git-path", name)
+		path := repository.HostPath(root, gitOutput(root, "rev-parse", "--git-path", name))
 		if path == "" {
 			continue
 		}
@@ -171,7 +170,8 @@ func commitIsReplay(root string) bool {
 // commit judges the commit being made: the message in the file Git passes, and
 // the staged changes.
 func (r *gitHookRun) commit(ctx context.Context, messageFile string) ([]hooks.Facts, hooks.Result, error) {
-	raw, err := os.ReadFile(messageFile)
+	// Git in WSL names a linked worktree's message file as Linux does.
+	raw, err := os.ReadFile(repository.HostPath(r.root, messageFile))
 	if err != nil {
 		return nil, hooks.Result{}, err
 	}
@@ -199,9 +199,7 @@ func (r *gitHookRun) commit(ctx context.Context, messageFile string) ([]hooks.Fa
 
 // stripComments drops the comment lines Git leaves in a message being edited.
 func stripComments(root, text string) string {
-	cmd := exec.Command("git", "stripspace", "--strip-comments")
-	repository.ConfigureBackgroundCommand(cmd)
-	cmd.Dir = root
+	cmd := repository.GitCommand(context.Background(), root, "stripspace", "--strip-comments")
 	cmd.Stdin = strings.NewReader(text)
 	if out, err := cmd.Output(); err == nil {
 		return strings.TrimSpace(string(out))
@@ -239,10 +237,22 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 		}
 		localRef, localSHA, remoteRef, remoteSHA := fields[0], fields[1], fields[2], fields[3]
 		// Deleting a ref, or pushing a tag, is not a branch of commits to judge.
-		if localSHA == zeroHash || !strings.HasPrefix(localRef, "refs/heads/") || !strings.HasPrefix(remoteRef, "refs/heads/") {
+		if localSHA == zeroHash || !strings.HasPrefix(remoteRef, "refs/heads/") {
 			continue
 		}
-		branch := strings.TrimPrefix(localRef, "refs/heads/")
+		// "git push origin HEAD" or a commit's name is a push of commits too,
+		// though no local branch is named.
+		branch, named := strings.CutPrefix(localRef, "refs/heads/")
+		head := ""
+		if !named {
+			head = localSHA
+			if branch = ""; localRef == "HEAD" {
+				branch = gitOutput(r.root, "symbolic-ref", "--short", "-q", "HEAD")
+			}
+			if branch == "" {
+				branch = strings.TrimPrefix(remoteRef, "refs/heads/")
+			}
+		}
 		active := hooks.Active(r.list, branch)
 		if len(active) == 0 {
 			continue
@@ -252,6 +262,9 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 			Paths: needs.Paths, Sizes: needs.Sizes, Force: remoteSHA != zeroHash && !isAncestor(r.root, remoteSHA, localSHA)}
 		if remote != "" {
 			req.Remote, req.Target = remote, strings.TrimPrefix(remoteRef, "refs/heads/")
+		}
+		if head != "" {
+			req.Head, req.Target = head, strings.TrimPrefix(remoteRef, "refs/heads/")
 		}
 		facts, err := session.PushHookFacts(ctx, req)
 		if err != nil {
@@ -271,10 +284,7 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 // lacks is not: a remote that moved on to commits never fetched is a push that
 // would replace them.
 func isAncestor(root, old, new string) bool {
-	cmd := exec.Command("git", "merge-base", "--is-ancestor", old, new)
-	repository.ConfigureBackgroundCommand(cmd)
-	cmd.Dir = root
-	return cmd.Run() == nil
+	return repository.GitCommand(context.Background(), root, "merge-base", "--is-ancestor", old, new).Run() == nil
 }
 
 // answer prints what the hooks found, decides for Git and keeps the run for the
@@ -365,9 +375,7 @@ var openHookTerminal = func() (*os.File, func()) {
 
 // gitOutput is the first line Git prints for args in dir, "" when it fails.
 func gitOutput(dir string, args ...string) string {
-	cmd := exec.Command("git", args...)
-	repository.ConfigureBackgroundCommand(cmd)
-	cmd.Dir = dir
+	cmd := repository.GitCommand(context.Background(), dir, args...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if cmd.Run() != nil {

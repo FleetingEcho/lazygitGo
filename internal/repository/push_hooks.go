@@ -27,6 +27,10 @@ type PushHookRequest struct {
 	// says in its own pre-push hook. Without them they come from the branch's
 	// settings, which is where the app's own push sends it.
 	Remote, Target string
+	// Head is the commit being sent when it is not named by a local branch, as
+	// in "git push origin HEAD". Branch is then only what the hooks are scoped
+	// by, and Target says where it goes.
+	Head string
 }
 
 // PushHookSession reads the facts a push is judged by, for the app's own
@@ -56,19 +60,26 @@ func (s *gitSession) PushHookFacts(ctx context.Context, req PushHookRequest) (ho
 	if err := ctx.Err(); err != nil {
 		return f, err
 	}
-	branch, err := s.hookBranch(req.Branch)
-	if err != nil {
+	var branch *models.Branch
+	var err error
+	if req.Head != "" {
+		branch = &models.Branch{Name: req.Branch}
+	} else if branch, err = s.hookBranch(req.Branch); err != nil {
 		return f, err
 	}
 	to := pushDestination{remote: req.Remote, target: req.Target}
-	if req.Remote == "" || req.Target == "" {
+	if req.Head == "" && (req.Remote == "" || req.Target == "") {
 		if to, err = s.pushDestinationOf(branch.Name, branch.PushRemote, branch.PushBranch, branch.UpstreamRemote); err != nil {
 			return f, err
 		}
 	}
 	f.Branch, f.Remote, f.Target = branch.Name, to.remote, to.target
 	f.Force, f.FollowTags = req.Force, req.FollowTags
-	if f.Head, err = s.gitText("rev-parse", "--verify", "refs/heads/"+branch.Name); err != nil {
+	tip := "refs/heads/" + branch.Name
+	if req.Head != "" {
+		tip = req.Head
+	}
+	if f.Head, err = s.gitText("rev-parse", "--verify", tip); err != nil {
 		return f, errors.New("the branch has no commits yet")
 	}
 	f.RemoteHead, _ = s.gitText("rev-parse", "--verify", "--quiet", "refs/remotes/"+f.Remote+"/"+f.Target)

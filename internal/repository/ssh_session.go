@@ -188,7 +188,7 @@ type sessionFiles interface {
 	OpenAppend(string, os.FileMode) (io.WriteCloser, error)
 }
 
-type localSessionFiles struct{}
+type localSessionFiles struct{ tempDir string }
 
 func (localSessionFiles) ReadFile(name string) ([]byte, error) { return os.ReadFile(name) }
 func (localSessionFiles) ReadDir(name string) ([]os.FileInfo, error) {
@@ -207,14 +207,15 @@ func (localSessionFiles) ReadDir(name string) ([]os.FileInfo, error) {
 	return result, nil
 }
 func (localSessionFiles) Stat(name string) (os.FileInfo, error)   { return os.Stat(name) }
-func (localSessionFiles) Lstat(name string) (os.FileInfo, error)  { return os.Lstat(name) }
-func (localSessionFiles) Readlink(name string) (string, error)    { return os.Readlink(name) }
+func (localSessionFiles) Lstat(name string) (os.FileInfo, error)  { return wslLstat(name) }
+func (localSessionFiles) Readlink(name string) (string, error)    { return wslReadlink(name) }
 func (localSessionFiles) Symlink(target, name string) error       { return os.Symlink(target, name) }
 func (localSessionFiles) Open(name string) (io.ReadCloser, error) { return os.Open(name) }
 func (localSessionFiles) WriteFileAtomic(name string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		return err
 	}
+	restore := KeepWSLMode(name)
 	file, err := os.CreateTemp(filepath.Dir(name), ".lazygitgo-write-")
 	if err != nil {
 		return err
@@ -236,7 +237,10 @@ func (localSessionFiles) WriteFileAtomic(name string, data []byte, mode os.FileM
 	if err := file.Close(); err != nil {
 		return err
 	}
-	return os.Rename(temporary, name)
+	if err := os.Rename(temporary, name); err != nil {
+		return err
+	}
+	return restore()
 }
 func (localSessionFiles) MkdirAll(name string, mode os.FileMode) error {
 	return os.MkdirAll(name, mode)
@@ -247,8 +251,8 @@ func (localSessionFiles) Rename(oldName, newName string) error { return os.Renam
 func (localSessionFiles) Chmod(name string, mode os.FileMode) error {
 	return os.Chmod(name, mode)
 }
-func (localSessionFiles) WriteTemp(pattern string, data []byte, mode os.FileMode) (string, error) {
-	file, err := os.CreateTemp("", pattern)
+func (local localSessionFiles) WriteTemp(pattern string, data []byte, mode os.FileMode) (string, error) {
+	file, err := os.CreateTemp(local.tempDir, pattern)
 	if err != nil {
 		return "", err
 	}
@@ -390,7 +394,17 @@ func (s *gitSession) fileService() sessionFiles {
 	if s.files != nil {
 		return s.files
 	}
-	return localSessionFiles{}
+	return localSessionFiles{tempDir: s.gitTempDir()}
+}
+
+// Keep temporary indexes on the same Linux filesystem as the real index.
+func (s *gitSession) gitTempDir() string {
+	if s.git != nil && s.git.RepoPaths != nil {
+		if dir := s.git.RepoPaths.WorktreeGitDirPath(); isWSLDir(dir) {
+			return dir
+		}
+	}
+	return ""
 }
 
 func (s *gitSession) joinPath(elements ...string) string {

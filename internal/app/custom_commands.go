@@ -169,6 +169,10 @@ func shellQuote(value string) string {
 	if runtime.GOOS == "windows" {
 		return cmdQuote(value)
 	}
+	return posixShellQuote(value)
+}
+
+func posixShellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
@@ -214,8 +218,16 @@ func cmdQuote(value string) string {
 // could turn a quoted value into executable text.
 func customCommandPlaceholders(command string, values map[string]string) string {
 	parts := make([]string, 0, 2*len(values))
+	quote := shellQuote
+	_, dir, wsl := repository.WSLLocation(values["root"])
+	if wsl {
+		quote = posixShellQuote
+	}
 	for key, value := range values {
-		parts = append(parts, "{{"+key+"}}", shellQuote(value))
+		if wsl && key == "root" {
+			value = dir
+		}
+		parts = append(parts, "{{"+key+"}}", quote(value))
 	}
 	return strings.NewReplacer(parts...).Replace(command)
 }
@@ -311,8 +323,7 @@ func runTrustedShellCommandStream(ctx context.Context, root, command string, emi
 }
 
 func runShellWithOutput(ctx context.Context, root, command string, output *lockedOutput) (string, error) {
-	cmd := repository.ShellCommand(ctx, command)
-	cmd.Dir = root
+	cmd := repository.WorkspaceShell(ctx, root, command)
 	repository.ConfigureBackgroundCommand(cmd)
 	proc.ConfigureCustomCancellation(cmd)
 	cmd.Stdout = output
