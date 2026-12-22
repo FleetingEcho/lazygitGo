@@ -24,7 +24,7 @@ func TestWSLWatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := func(line string) {
-		if out, err := exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line).CombinedOutput(); err != nil {
+		if out, err := hidden(exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line)).CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
 	}
@@ -62,7 +62,7 @@ func TestWSLWatchFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := func(line string) {
-		if out, err := exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line).CombinedOutput(); err != nil {
+		if out, err := hidden(exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line)).CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
 	}

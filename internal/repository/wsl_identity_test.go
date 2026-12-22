@@ -86,7 +86,7 @@ func TestWSLOpen(t *testing.T) {
 	}
 	distro, dir, _ := parseWSLPath(path)
 	for key, got := range map[string]string{"user.name": name, "user.email": email} {
-		out, err := exec.Command("wsl.exe", "-d", distro, "--cd", dir, "--exec", "git", "config", "--default", "", "--get", key).Output()
+		out, err := hidden(exec.Command("wsl.exe", "-d", distro, "--cd", dir, "--exec", "git", "config", "--default", "", "--get", key)).Output()
 		if err != nil || strings.TrimSpace(string(out)) != got {
 			t.Errorf("%s: got %q, WSL returned %q (%v)", key, got, out, err)
 		}
@@ -200,5 +200,20 @@ func TestWSLGitHookScript(t *testing.T) {
 		if !strings.Contains(script, want) {
 			t.Fatalf("missing %s in\n%s", want, script)
 		}
+	}
+}
+
+func TestWSLEditor(t *testing.T) {
+	if got := wslEditor("'//wsl.localhost/Ubuntu/tmp/a dir/edit'"); got != "sh '/tmp/a dir/edit'" {
+		t.Fatal(got)
+	}
+	for _, same := range []string{":", "true", "vim", `"C:/not closed.exe`, "'C:/script'"} {
+		if got := wslEditor(same); got != same {
+			t.Fatal(got)
+		}
+	}
+	want := `f() { "$(wslpath -u 'C:/it'\''s here/app.exe')" "$(wslpath -w "$1")"; }; f`
+	if got := wslEditor(`"C:/it's here/app.exe"`); got != want {
+		t.Fatal(got)
 	}
 }

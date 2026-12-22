@@ -44,6 +44,10 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.errMissingPath = ""
 	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
 	path := strings.TrimSpace(a.path)
+	if _, remote := canonicalRemoteReference(path); !remote && path != "" {
+		path = repository.CanonicalWorkspacePath(path)
+		a.path = path
+	}
 	if path == "" {
 		a.state = stateError
 		a.errMessage = "Choose a repository folder first."

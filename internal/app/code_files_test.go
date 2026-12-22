@@ -356,7 +356,7 @@ func TestWSLSaveKeepsMode(t *testing.T) {
 	}
 	const name = "lazygitgo-mode-test.sh"
 	in := func(args ...string) string {
-		out, err := exec.Command("wsl.exe", append([]string{"--distribution", distro, "--cd", dir, "--exec"}, args...)...).CombinedOutput()
+		out, err := hidden(exec.Command("wsl.exe", append([]string{"--distribution", distro, "--cd", dir, "--exec"}, args...)...)).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}

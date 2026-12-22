@@ -62,19 +62,80 @@ func routeWSLGit(cmd *exec.Cmd) {
 				cmd.Err = fmt.Errorf("cannot use %s outside WSL distribution %s", key, distro)
 				return
 			}
-		case "GIT_NO_LAZY_FETCH", GitHookJudgedEnv, "GIT_REFLOG_ACTION", "GIT_LITERAL_PATHSPECS", "GIT_OPTIONAL_LOCKS", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE", "GIT_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR":
+		case "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "EDITOR", "VISUAL":
+			args = append(args, key+"="+wslEditor(value))
+		case "GIT_NO_LAZY_FETCH", GitHookJudgedEnv, "GIT_REFLOG_ACTION", "GIT_LITERAL_PATHSPECS", "GIT_OPTIONAL_LOCKS", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_AUTHOR_DATE", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_COMMITTER_DATE", "GIT_PAGER":
 			args = append(args, entry)
 		}
 	}
 	args = append(args, "git")
 	for _, arg := range cmd.Args[1:] {
-		if d, path, ok := parseWSLPath(arg); ok && strings.EqualFold(d, distro) {
-			arg = path
+		// A path is an argument of its own or an option's value.
+		option, value := "", arg
+		if strings.HasPrefix(arg, "--") {
+			if name, rest, found := strings.Cut(arg, "="); found {
+				option, value = name+"=", rest
+			}
+		}
+		if d, path, ok := parseWSLPath(value); ok && strings.EqualFold(d, distro) {
+			arg = option + path
 		}
 		args = append(args, arg)
 	}
+	forwardDaemonEnv(cmd)
 	wsl := exec.Command("wsl.exe", args...)
 	cmd.Path, cmd.Args, cmd.Err = wsl.Path, wsl.Args, wsl.Err
+	configureBackgroundCommand(cmd)
+}
+
+// wslEditor turns an editor that is a Windows program, as this app is when a
+// rebase calls it back, into one Git inside WSL can run. Git gives it a Linux
+// path, which is handed over as Windows names it. Other editors are unchanged.
+func wslEditor(value string) string {
+	// A script written through the share has no execute bit, so sh reads it.
+	if script, quoted := strings.CutPrefix(value, "'"); quoted {
+		if _, linux, ok := parseWSLPath(strings.TrimSuffix(script, "'")); ok {
+			return "sh " + posixQuote(linux)
+		}
+	}
+	program, quoted := strings.CutPrefix(value, `"`)
+	program, closed := strings.CutSuffix(program, `"`)
+	if !quoted || !closed || len(program) < 3 || program[1] != ':' || !strings.EqualFold(filepath.Ext(program), ".exe") {
+		return value
+	}
+	return `f() { "$(wslpath -u ` + posixQuote(program) + `)" "$(wslpath -w "$1")"; }; f`
+}
+
+// scriptPath is a file as a script run by Git names it.
+func scriptPath(name string) string {
+	if _, linux, ok := WSLLocation(name); ok {
+		return linux
+	}
+	return name
+}
+
+// forwardDaemonEnv carries what the rebase callback reads through WSL and back
+// out to Windows. It goes by WSLENV, as a todo list is too long for arguments.
+func forwardDaemonEnv(cmd *exec.Cmd) {
+	daemon := false
+	existing := os.Getenv("WSLENV")
+	for _, entry := range cmd.Env {
+		key, value, _ := strings.Cut(entry, "=")
+		switch key {
+		case "LAZYGIT_DAEMON_KIND":
+			daemon = true
+		case "WSLENV":
+			existing = value
+		}
+	}
+	if !daemon {
+		return
+	}
+	list := "LAZYGIT_DAEMON_KIND:LAZYGIT_DAEMON_INSTRUCTION:DEBUG"
+	if existing != "" {
+		list += ":" + existing
+	}
+	cmd.Env = append(cmd.Env, "WSLENV="+list)
 }
 
 // HostPath is a path Git printed for dir, as this computer names it.
@@ -109,7 +170,9 @@ func WorkspaceShell(ctx context.Context, root, line string, env ...string) *exec
 	if distro, dir, ok := WSLLocation(root); ok {
 		args := []string{"--distribution", distro, "--cd", dir, "--exec", "env"}
 		args = append(args, env...)
-		return exec.CommandContext(ctx, "wsl.exe", append(args, "sh", "-c", line)...)
+		cmd := exec.CommandContext(ctx, "wsl.exe", append(args, "sh", "-c", line)...)
+		configureBackgroundCommand(cmd)
+		return cmd
 	}
 	cmd := ShellCommand(ctx, line)
 	cmd.Dir = root
