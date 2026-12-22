@@ -215,12 +215,18 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 		if err != nil {
 			return err
 		}
+		// BSD tar pads the compressed stream with zeros, which are not
+		// another gzip member.
+		unzipped.Multistream(false)
 		archive := tar.NewReader(unzipped)
 		for {
 			header, err := archive.Next()
 			if errors.Is(err, io.EOF) {
 				// Drain the padding, so the command can end.
-				_, err = io.Copy(io.Discard, unzipped)
+				if _, err = io.Copy(io.Discard, unzipped); err != nil {
+					return err
+				}
+				_, err = io.Copy(io.Discard, reader)
 				return err
 			}
 			if err != nil {
