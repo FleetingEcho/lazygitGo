@@ -296,6 +296,7 @@ func cleanRepoPath(path string) string {
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
+	path = repository.CanonicalWorkspacePath(path)
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}

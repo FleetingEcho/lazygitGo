@@ -78,7 +78,7 @@ func TestWSLCopyKeepsMode(t *testing.T) {
 	}
 	distro, dir, _ := repository.WSLLocation(root)
 	in := func(line string) string {
-		out, err := exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line).CombinedOutput()
+		out, err := hidden(exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line)).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
@@ -101,7 +101,7 @@ func TestWSLCopyKeepsLinks(t *testing.T) {
 	}
 	distro, dir, _ := repository.WSLLocation(root)
 	in := func(line string) string {
-		out, err := exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line).CombinedOutput()
+		out, err := hidden(exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line)).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}

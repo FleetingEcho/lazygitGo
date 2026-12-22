@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/launch"
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -53,6 +54,8 @@ func Main() {
 	// Handle their short-lived todo-file instructions before any GUI or updater
 	// initialization, or Git would open another lazygitGo window and hang the rebase.
 	if daemon.InDaemonMode() {
+		// It runs `git config` itself, which must not flash a window.
+		defer executil.HideChildConsoles()()
 		daemon.Handle(logrus.New().WithField("component", "git-editor"))
 		return
 	}

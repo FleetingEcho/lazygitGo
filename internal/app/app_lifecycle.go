@@ -483,13 +483,13 @@ func launchPathFrom(workingDir string, args []string) string {
 		// A second instance supplies its working directory explicitly because
 		// the existing app's working directory is unrelated to the caller's.
 		if workingDir != "" && !filepath.IsAbs(arg) {
-			return filepath.Join(workingDir, arg)
+			return repository.CanonicalWorkspacePath(filepath.Join(workingDir, arg))
 		}
 		absolute, err := filepath.Abs(arg)
 		if err != nil {
 			return arg
 		}
-		return absolute
+		return repository.CanonicalWorkspacePath(absolute)
 	}
 	return ""
 }

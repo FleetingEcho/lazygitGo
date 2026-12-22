@@ -564,6 +564,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	path = CanonicalWorkspacePath(path)
 	if _, err := exec.LookPath("git"); err != nil && !isWSLDir(path) {
 		return nil, ErrGitNotInstalled
 	}

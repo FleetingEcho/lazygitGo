@@ -12,7 +12,13 @@ On Windows, a repository opened through `\\wsl.localhost\...` (or `\\wsl$\...`)
 runs Git inside that distribution, so its identity, configuration, signing, SSH
 keys, credential helper and hooks are WSL's own. Saving a file keeps its Linux
 permissions. The Git hooks installed from the Hooks page start the Windows app
-from WSL, which needs WSL interop (on by default).
+from WSL, which needs WSL interop (on by default), as does editing earlier
+commits.
+
+A drive letter that stands for a WSL folder, as `pushd \\wsl.localhost\...` in
+Command Prompt or `net use` makes, opens the same way. A folder under `/mnt/c`
+opens as the Windows folder it is. Names Windows does not allow, such as ones
+containing `:` or `?`, show in Git but cannot be opened in the editor.
 
 Language servers and formatters are the distribution's own when its login
 shell's `PATH` has them, else the Windows ones. Windows cannot watch a folder on
