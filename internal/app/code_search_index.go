@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"bytes"
 	"cmp"
 	"context"
@@ -10,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"io/fs"
 	"math"
 	"os"

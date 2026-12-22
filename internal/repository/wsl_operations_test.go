@@ -100,8 +100,10 @@ func (r *opsRepo) commit(name, data, subject string) {
 	r.git("add", "-A")
 	r.git("commit", "-qm", subject)
 }
-func (r *opsRepo) log() string    { return strings.ReplaceAll(r.git("log", "--format=%s"), "\n", ",") }
-func (r *opsRepo) status() string { return r.git("-c", "core.quotepath=false", "status", "--porcelain") }
+func (r *opsRepo) log() string { return strings.ReplaceAll(r.git("log", "--format=%s"), "\n", ",") }
+func (r *opsRepo) status() string {
+	return r.git("-c", "core.quotepath=false", "status", "--porcelain")
+}
 
 func (r *opsRepo) snapshot() Snapshot {
 	r.t.Helper()
@@ -158,7 +160,10 @@ func TestOperations(t *testing.T) {
 			snapshot := r.snapshot()
 			r.is("files", fmt.Sprint(len(snapshot.Files)), "3")
 			r.ok("diff", func() error { _, err := r.s.Diff(r.ctx, r.file("a.txt"), DiffOptions{ContextLines: 3}); return err }())
-			r.ok("diff untracked", func() error { _, err := r.s.Diff(r.ctx, r.file("new file.txt"), DiffOptions{ContextLines: 3}); return err }())
+			r.ok("diff untracked", func() error {
+				_, err := r.s.Diff(r.ctx, r.file("new file.txt"), DiffOptions{ContextLines: 3})
+				return err
+			}())
 			r.ok("stage", r.s.Stage(r.ctx, r.file("dir with space/中文.txt")))
 			r.ok("unstage", r.s.Unstage(r.ctx, r.file("dir with space/中文.txt")))
 			r.ok("stage all", r.s.StageAll(r.ctx))
