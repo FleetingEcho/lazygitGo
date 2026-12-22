@@ -916,7 +916,13 @@ func (a *app) syncConflictEdits() {
 	if state == nil || view == nil || view.Buffer == nil || !view.Buffer.Modified() {
 		return
 	}
-	if a.location.IsRemote() && (state.remoteSave.running || a.actionBusy) {
+	remote := a.location.IsRemote()
+	background := a.conflictSavesInBackground()
+	if remote && (state.remoteSave.running || a.actionBusy) {
+		return
+	}
+	if background && state.remoteSave.running {
+		a.queueConflictEdits()
 		return
 	}
 	version := view.Buffer.Version()
@@ -927,13 +933,15 @@ func (a *app) syncConflictEdits() {
 
 	state.adoptText(view.Buffer.String())
 	a.invalidateConflictRead()
-	if a.location.IsRemote() {
+	if background {
 		var envelope func(func() error) error
-		if !state.recoveryBaseline {
+		if !state.recoveryBaseline && remote {
 			session, ctx := a.session, a.repositoryWork.Context()
 			envelope = func(write func() error) error { return runFileRecoveryMutation(ctx, session, state.path, write) }
+		} else if !state.recoveryBaseline {
+			envelope = a.localConflictRecovery(state.path)
 		}
-		a.startRemoteConflictWriteWithMutation(state, state.text(), version, envelope, func(err error) {
+		saved := func(written uint64, err error) {
 			if err == nil && envelope != nil {
 				state.recoveryBaseline = true
 				a.refreshFileRecoveries()
@@ -946,7 +954,7 @@ func (a *app) syncConflictEdits() {
 				return
 			}
 			a.conflictSaveError = ""
-			if a.conflictView == view && view.Buffer.Version() == version {
+			if a.conflictView == view && view.Buffer.Version() == written {
 				view.Buffer.MarkSaved()
 			}
 			// Keystrokes that arrived on the wire's wait remain modified. They
@@ -954,7 +962,12 @@ func (a *app) syncConflictEdits() {
 			if a.conflictView == view && view.Buffer.Modified() {
 				a.syncConflictEdits()
 			}
-		})
+		}
+		if remote {
+			a.startRemoteConflictWriteWithMutation(state, state.text(), version, envelope, func(err error) { saved(version, err) })
+		} else {
+			a.startLocalConflictWrite(state, state.text(), version, envelope, saved)
+		}
 		return
 	}
 	write := a.writeConflictFileToDisk
@@ -1009,7 +1022,7 @@ func (a *app) invalidateConflictRead() {
 // and moves the pane to the next conflict. A failed write puts the previous
 // content back, so the pane never claims a resolution the file does not hold.
 func (a *app) resolveConflictSide(side conflictSide) {
-	if a.conflictState == nil || a.actionBusy {
+	if a.conflictState == nil || a.actionBusy || a.conflictState.remoteSave.running {
 		return
 	}
 	if a.conflictResolverActive() {
@@ -1021,10 +1034,10 @@ func (a *app) resolveConflictSide(side conflictSide) {
 		return
 	}
 	a.invalidateConflictRead()
-	if a.location.IsRemote() {
+	if a.conflictSavesInBackground() {
 		view := a.conflictView
 		lockRemoteConflictResolution(view)
-		started := a.startRemoteConflictRecoveryWrite(state, state.text(), func(err error) {
+		started := a.startConflictRecoveryWrite(state, state.text(), func(err error) {
 			unlockRemoteConflictResolution(view)
 			if err != nil {
 				state.undoResolution()
@@ -1085,7 +1098,7 @@ func (a *app) confirmUndoConflictResolution() {
 // availability when the modal is accepted and keeps the existing write-failure
 // recovery behavior for both local and SSH conflicts.
 func (a *app) undoConflictResolution() {
-	if a.conflictState == nil || a.actionBusy {
+	if a.conflictState == nil || a.actionBusy || a.conflictState.remoteSave.running {
 		return
 	}
 	state := a.conflictState
@@ -1102,10 +1115,10 @@ func (a *app) undoConflictResolution() {
 		state.clampSelection()
 		a.notify("error", "Could not write the resolved file", safeError(err))
 	}
-	if a.location.IsRemote() {
+	if a.conflictSavesInBackground() {
 		view := a.conflictView
 		lockRemoteConflictResolution(view)
-		started := a.startRemoteConflictRecoveryWrite(state, state.text(), func(err error) {
+		started := a.startConflictRecoveryWrite(state, state.text(), func(err error) {
 			unlockRemoteConflictResolution(view)
 			if err != nil {
 				writeFailed(err)
@@ -1148,7 +1161,7 @@ func (a *app) confirmRestoreInitialConflict() {
 // selects its first region. As with a hunk pick, this only changes this file's
 // working-tree text: it neither stages it nor aborts the repository operation.
 func (a *app) restoreInitialConflict() {
-	if a.conflictState == nil || a.actionBusy {
+	if a.conflictState == nil || a.actionBusy || a.conflictState.remoteSave.running {
 		return
 	}
 	if a.conflictResolverActive() {
@@ -1178,10 +1191,10 @@ func (a *app) restoreInitialConflict() {
 		state.undo = state.undo[:undoLen]
 		a.notify("error", "Could not write the resolved file", safeError(err))
 	}
-	if a.location.IsRemote() {
+	if a.conflictSavesInBackground() {
 		view := a.conflictView
 		lockRemoteConflictResolution(view)
-		started := a.startRemoteConflictRecoveryWrite(state, state.text(), func(err error) {
+		started := a.startConflictRecoveryWrite(state, state.text(), func(err error) {
 			unlockRemoteConflictResolution(view)
 			if err != nil {
 				writeFailed(err)

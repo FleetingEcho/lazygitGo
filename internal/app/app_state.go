@@ -879,6 +879,8 @@ type app struct {
 	// conflictScrollTo is the line to bring into view on the next frame, or
 	// -1 when the view should stay where the user left it.
 	conflictScrollTo int
+	// conflictWrite is the latest background save of a local conflict.
+	conflictWrite *localConflictWrite
 	// conflictSaveError is the last failed write of an edited conflict, and
 	// conflictSaveVersion the buffer version it failed on, so the pane tries
 	// again when the text changes rather than on every frame.
