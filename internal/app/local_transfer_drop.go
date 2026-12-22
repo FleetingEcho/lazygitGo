@@ -236,7 +236,7 @@ func performLocalTransferDropContext(ctx context.Context, root, directory string
 			return nil, fmt.Errorf("source %q is not an absolute path", source)
 		}
 		source = filepath.Clean(source)
-		info, err := os.Lstat(source)
+		info, err := repository.Lstat(source)
 		if err != nil {
 			return nil, err
 		}
@@ -305,7 +305,7 @@ func performLocalTransferDropContext(ctx context.Context, root, directory string
 				// successfully created. A destination that appeared independently,
 				// including one belonging to another input, is never removed.
 				for _, copied := range createdDestinations {
-					cleanupErr = errors.Join(cleanupErr, os.RemoveAll(copied))
+					cleanupErr = errors.Join(cleanupErr, repository.RemoveAll(copied))
 				}
 				if cleanupErr != nil {
 					return nil, fmt.Errorf("%w; could not remove every incomplete item: %v", err, cleanupErr)
@@ -322,7 +322,7 @@ func measureLocalTransferEntry(ctx context.Context, source string, progress *loc
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	info, err := os.Lstat(source)
+	info, err := repository.Lstat(source)
 	if err != nil {
 		return err
 	}
@@ -367,17 +367,23 @@ func copyLocalTransferEntryContext(ctx context.Context, source, destination stri
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	info, err := os.Lstat(source)
+	info, err := repository.Lstat(source)
 	if err != nil {
 		return err
 	}
 	switch {
 	case info.Mode()&os.ModeSymlink != 0:
-		target, err := os.Readlink(source)
+		// A link made in WSL names a Linux path, which means nothing elsewhere.
+		if _, _, ok := repository.WSLLocation(source); ok {
+			if _, _, ok := repository.WSLLocation(destination); !ok {
+				return fmt.Errorf("%q is a symbolic link inside WSL and can only be copied within WSL", source)
+			}
+		}
+		target, err := repository.Readlink(source)
 		if err != nil {
 			return err
 		}
-		if err := os.Symlink(target, destination); err != nil {
+		if err := repository.Symlink(target, destination); err != nil {
 			return err
 		}
 		if created != nil {

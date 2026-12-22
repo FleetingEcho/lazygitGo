@@ -1,6 +1,8 @@
 package app
 
 import (
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -593,6 +595,30 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 	progress := codeSearchBuildProgressFrom(ctx)
 	progress.begin(len(paths))
 	defer progress.end()
+	// A file read before it was added, or changed while it was, stays
+	// unindexed and is matched by reading it.
+	add := func(cleaned string, entry codeSearchIndexFile, data []byte) error {
+		// Flit's high-level Builder writes NOT-INDEXED for files shorter
+		// than three bytes. Keep those (and any rejected file) in the small
+		// native complement instead of accepting silent false negatives.
+		entry.Indexed = len(data) >= 3
+		if entry.Indexed {
+			if err := builder.Add(cleaned, data); err != nil {
+				return err
+			}
+			manifest.Documents++
+		}
+		manifest.SourceBytes += int64(len(data))
+		manifest.Files[cleaned] = entry
+		return nil
+	}
+	var wslStats map[string]codeSearchIndexFile
+	var wslNames []string // files left to read from the distribution
+	if isWSLSearchRoot(resolvedRoot) {
+		if wslStats, err = wslSearchStats(ctx, resolvedRoot, wslSearchNames(paths, excluded)); err != nil {
+			return missing, err
+		}
+	}
 	for _, candidate := range paths {
 		if err = ctx.Err(); err != nil {
 			return missing, err
@@ -607,6 +633,14 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 		}
 		if _, duplicate := manifest.Files[cleaned]; duplicate {
 			return missing, fmt.Errorf("duplicate search path %q", cleaned)
+		}
+		if wslStats != nil {
+			entry := wslStats[cleaned]
+			manifest.Files[cleaned] = entry
+			if entry.Present && !codeSearchIndexSkipsFile(cleaned, entry.Size) {
+				wslNames = append(wslNames, cleaned)
+			}
+			continue
 		}
 		filename, ok := resolveWorkspaceSearchPath(resolvedRoot, cleaned)
 		if !ok {
@@ -628,19 +662,26 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 		after, afterErr := os.Stat(filename)
 		stable := afterErr == nil && after.Mode().IsRegular() && after.Size() == entry.Size && after.ModTime().UnixNano() == entry.ModTime && searchChangeTime(after) == entry.ChangeTime
 		if readOK && stable && ctx.Err() == nil {
-			// Flit's high-level Builder writes NOT-INDEXED for files shorter
-			// than three bytes. Keep those (and any rejected file) in the small
-			// native complement instead of accepting silent false negatives.
-			entry.Indexed = len(data) >= 3
-			if entry.Indexed {
-				if err = builder.Add(cleaned, data); err != nil {
-					return missing, err
-				}
-				manifest.Documents++
+			if err = add(cleaned, entry, data); err != nil {
+				return missing, err
 			}
-			manifest.SourceBytes += int64(len(data))
+			continue
 		}
 		manifest.Files[cleaned] = entry
+	}
+	if len(wslNames) > 0 {
+		progress.begin(len(wslNames))
+		err = repository.WSLReadFiles(ctx, resolvedRoot, wslNames, func(name string, file repository.WSLFile, data []byte) error {
+			progress.advance()
+			entry := manifest.Files[name]
+			if seen := wslSearchEntry(file); seen != entry || bytes.IndexByte(data, 0) >= 0 {
+				return nil
+			}
+			return add(name, entry, data)
+		})
+		if err != nil {
+			return missing, err
+		}
 	}
 	if err = ctx.Err(); err != nil {
 		return missing, err
@@ -724,6 +765,22 @@ func (a *app) holdFirstCodeSearchIndex() {
 func exceedsSourceBytes(ctx context.Context, resolvedRoot string, paths, excluded []string, limit int64) (bool, error) {
 	filter := workspaceSearchOptions{ExcludedDirectories: excluded}
 	var sourceBytes int64
+	if isWSLSearchRoot(resolvedRoot) {
+		stats, err := wslSearchStats(ctx, resolvedRoot, wslSearchNames(paths, excluded))
+		if err != nil {
+			return false, err
+		}
+		for name, entry := range stats {
+			if codeSearchIndexSkipsFile(name, entry.Size) {
+				continue
+			}
+			if entry.Size > limit-sourceBytes {
+				return true, nil
+			}
+			sourceBytes += entry.Size
+		}
+		return false, nil
+	}
 	for _, candidate := range paths {
 		if err := ctx.Err(); err != nil {
 			return false, err
@@ -862,6 +919,23 @@ func codeSearchIndexFresh(ctx context.Context, resolvedRoot string, paths, exclu
 	}
 	if len(seen) != len(manifest.Files) {
 		return false, nil
+	}
+	if isWSLSearchRoot(resolvedRoot) {
+		names := make([]string, len(files))
+		for i, file := range files {
+			names[i] = file.cleaned
+		}
+		stats, err := wslSearchStats(ctx, resolvedRoot, names)
+		if err != nil {
+			return false, err
+		}
+		for _, file := range files {
+			current := stats[file.cleaned]
+			if current.Present != file.entry.Present || current.Size != file.entry.Size || current.ModTime != file.entry.ModTime {
+				return false, nil
+			}
+		}
+		return true, nil
 	}
 	// Resolving and statting every file dominates a query on a large
 	// repository, and the files are independent, so check them concurrently.
@@ -1003,6 +1077,22 @@ func searchWorkspaceFilesIndexed(ctx context.Context, root string, paths []strin
 // the files it is about to receive.
 func trainCodeSearchIndex(ctx context.Context, trainer codeSearchIndexBuilder, resolvedRoot string, paths []string, filter workspaceSearchOptions) {
 	stride := max(1, min(len(paths)/1000, 100))
+	if isWSLSearchRoot(resolvedRoot) {
+		var sample []string
+		for i := 0; i < len(paths); i += stride {
+			if cleaned, ok := cleanWorkspaceSearchPath(paths[i]); ok && filter.pathIncluded(paths[i]) {
+				sample = append(sample, cleaned)
+			}
+		}
+		// Training only improves compression; a failed read shows in the build.
+		contents, _ := wslSearchRead(ctx, resolvedRoot, sample)
+		for _, name := range sample {
+			if data, ok := contents[name]; ok {
+				trainer.Train(data)
+			}
+		}
+		return
+	}
 	for i := 0; i < len(paths) && ctx.Err() == nil; i += stride {
 		if !filter.pathIncluded(paths[i]) {
 			continue

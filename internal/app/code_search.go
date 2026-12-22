@@ -144,6 +144,11 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 	// the scan stops soon after the limit is reached.
 	workers := min(runtime.GOMAXPROCS(0), 8)
 	batchSize := workers * 4
+	inWSL := isWSLSearchRoot(resolvedRoot)
+	if inWSL {
+		// Each batch is one command there; make it worth starting.
+		batchSize = 256
+	}
 	pending := make([]string, 0, batchSize)
 	var matches []workspaceSearchMatch
 	var preview func([]workspaceSearchMatch)
@@ -155,6 +160,10 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 		scanLimit := limit - len(matches)
 		if preview != nil {
 			scanLimit = codeSearchPageSize + 1
+		}
+		if inWSL {
+			// On failure each file is still read through the share.
+			scanner.prefetched, _ = wslSearchRead(ctx, resolvedRoot, pending)
 		}
 		results := make([][]workspaceSearchMatch, len(pending))
 		var wg sync.WaitGroup
@@ -230,6 +239,8 @@ type workspaceFileScanner struct {
 	// when no cheap whole-file test applies (regular expressions, non-ASCII).
 	needle []byte
 	pool   sync.Pool
+	// prefetched holds the current batch of a workspace inside WSL.
+	prefetched map[string][]byte
 }
 
 func newWorkspaceFileScanner(root string, options workspaceSearchOptions, expression *regexp.Regexp) *workspaceFileScanner {
@@ -281,11 +292,13 @@ func (s *workspaceFileScanner) scan(ctx context.Context, cleaned string, limit i
 	if limit <= 0 || workspaceSearchBinaryExtension(cleaned) {
 		return nil
 	}
-	filename, ok := resolveWorkspaceSearchPath(s.root, cleaned)
-	if !ok {
-		return nil
+	data, ok := s.prefetched[cleaned]
+	if s.prefetched == nil {
+		var filename string
+		if filename, ok = resolveWorkspaceSearchPath(s.root, cleaned); ok {
+			data, ok = workspaceSearchReadFile(ctx, filename)
+		}
 	}
-	data, ok := workspaceSearchReadFile(ctx, filename)
 	if !ok || ctx.Err() != nil || len(data) == 0 || s.cannotMatch(data) {
 		return nil
 	}
