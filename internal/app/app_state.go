@@ -565,6 +565,7 @@ type app struct {
 	actionSource      string
 	actionSourceStart time.Time
 	gitLFSNoticeShown bool
+	wslNoticeShown    bool
 	// code owns the repository explorer, persistent editor documents and
 	// workspace search independently of the diff-specific file editor.
 	code codeState

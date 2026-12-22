@@ -216,6 +216,9 @@ type appSettings struct {
 	// GitLFSNoticeHidden records "Never show again" on the notification that
 	// says a repository uses Git LFS while git-lfs cannot be found.
 	GitLFSNoticeHidden bool `json:"gitLFSNoticeHidden,omitempty"`
+	// WSLNoticeHidden records "Never show again" on the notification that
+	// suggests SSH for a repository inside WSL.
+	WSLNoticeHidden bool `json:"wslNoticeHidden,omitempty"`
 	// EditorCommand is the command the editor buttons run, with
 	// {{filename}} where the file goes and {{line}} where the line does.
 	// An empty value keeps the default editor.
