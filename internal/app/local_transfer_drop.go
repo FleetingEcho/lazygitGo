@@ -1,10 +1,10 @@
 package app
 
 import (
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"io"
 	"io/fs"
 	"os"
