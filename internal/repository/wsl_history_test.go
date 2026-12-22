@@ -53,6 +53,14 @@ func TestWSLHistoryRewrite(t *testing.T) {
 		git("add", name)
 		git("commit", "-qm", "add "+name)
 	}
+	// A repository that signs its commits rewrites history too.
+	_, linux, _ := parseWSLPath(base)
+	if out, err := WorkspaceShell(ctx, base, "ssh-keygen -q -t ed25519 -N '' -f .git/signkey").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	git("config", "gpg.format", "ssh")
+	git("config", "user.signingkey", linux+"/.git/signkey")
+	git("config", "commit.gpgsign", "true")
 	session, err := Opener{}.Open(ctx, base)
 	if err != nil {
 		t.Fatal(err)

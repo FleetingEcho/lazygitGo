@@ -66,6 +66,26 @@ func findWSLProgram(distro, name, key string) (string, bool) {
 	return found, found != ""
 }
 
+// wslDistroLanguageServer reports that the open repository's distribution has
+// the server itself. It is then the one started, so downloading a Windows copy
+// would change nothing.
+func (a *app) wslDistroLanguageServer(id string) bool {
+	distro, _, ok := repository.WSLLocation(a.snapshot.Root)
+	if !ok {
+		return false
+	}
+	profile, ok := languageServerProfileByID(id)
+	if !ok {
+		return false
+	}
+	for _, program := range a.languageServerCandidates(profile) {
+		if _, found := wslProgram(distro, program); found {
+			return true
+		}
+	}
+	return false
+}
+
 // wslToolCommand runs program in the distribution of root, when it is there and
 // no argument names a file only Windows has, as a managed installation's do.
 func wslToolCommand(ctx context.Context, root, program string, arguments []string) (*exec.Cmd, bool) {

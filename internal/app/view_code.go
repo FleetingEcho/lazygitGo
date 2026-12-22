@@ -1177,7 +1177,7 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 				}))
 		}
 		if !status.stopped && !status.custom && !status.installing && !status.removing &&
-			(status.missing || status.failed || status.canEnable) {
+			(status.missing || status.failed || status.canEnable) && !a.wslDistroLanguageServer(status.id) {
 			action := tr("Install managed")
 			if status.missing || status.canEnable {
 				action = tr("Download")

@@ -580,7 +580,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		}
 	}
 
-	cmn := common.NewDummyCommon()
+	cmn := sessionCommon()
 	appConfig := config.NewDummyAppConfig()
 	// Every Git command is written to the session's log, and the commands
 	// that stream their output write it there too, so the window can show
