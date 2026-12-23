@@ -2054,7 +2054,7 @@ func (a *app) sceneSettings() {
 			func() float64 { return tune().lie() }, func(tune *backdropTune, v float64) { tune.Lie = &v })
 	})
 	ui.Show(live(func() bool { return scene() != nil && scene().gathers }), func() {
-		slider("Snow depth", "How high the snow piles up, 0 for none", 0, maxDeep, 4,
+		slider("Snow depth", "How high the snow piles up, 0 for none", 0, maxDeep, 5,
 			func(v float64) string { return fmt.Sprintf("%.0f", v) },
 			func() float64 { return tune().deep() }, func(tune *backdropTune, v float64) { tune.Deep = &v })
 	})
