@@ -1426,7 +1426,7 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 }
 
 func (a *app) statusBar() {
-	bar := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(a.statusBarMenu)
+	bar := statusCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(a.statusBarMenu)
 	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 	bar.Children(func() {
 		a.repositoryPathView()

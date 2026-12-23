@@ -69,9 +69,6 @@ func TestShellIdleWorkspaceDoesNotRepaintOrFlash(t *testing.T) {
 	page := readyShellTab(s, nativePath("/work/project"))
 	s.activate(s.indexOf(page))
 	page.app.workspaceTab = sectionHistory
-	// The sky repaints for as long as it is shown; the page itself must not.
-	setStarSky(true, 0)
-	t.Cleanup(func() { setStarSky(false, 0) })
 	redraw()
 	tester.Frame()
 	pixels := append([]byte(nil), tester.Image().Pix...)

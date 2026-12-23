@@ -101,7 +101,7 @@ func (a *app) workbenchView() {
 // repository tab's has that does not need a repository.
 func (a *app) workbenchStatusBar() {
 	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-	islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(a.statusBarMenu).Children(func() {
+	statusCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(a.statusBarMenu).Children(func() {
 		ui.Text(live(func() string {
 			if a.working() {
 				return tr("Working…")

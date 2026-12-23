@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -744,14 +745,9 @@ func (a *app) appearanceSettings() {
 			iconTextButton("Customize", "Build your own theme with a color picker", themeIcon, false, a.openThemeEditor)
 		})
 		settingRow("Accent color", "Buttons and highlights", a.accentPicker)
-		settingRow("Starry sky", "Twinkling, drifting stars behind the window", func() {
-			settingsSwitch("Show stars", "In any theme; they rest when the system asks for less motion",
-				bindFunc(func() bool { return !a.settings.HideStarSky }, func(on bool) {
-					a.settings.HideStarSky = !on
-					a.settingsChanged()
-				}))
-		})
-		ui.Show(live(func() bool { return !a.settings.HideStarSky }), func() {
+		ui.Divider()
+		settingRow("Background effect", "An animated scene behind the window", a.backdropSelect)
+		ui.Show(live(func() bool { return a.settings.BackdropEffect == "stars" }), func() {
 			settingRow("Star speed", "How fast the stars drift and twinkle", func() {
 				ui.Text(live(func() string { return fmt.Sprintf("%.2f×", normalizeStarSpeed(a.settings.StarSpeed)) })).
 					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
@@ -759,6 +755,66 @@ func (a *app) appearanceSettings() {
 					a.settings.StarSpeed = v
 					a.settingsChanged()
 				}), minStarSpeed, maxStarSpeed)).Step(0.25).Label(tr("Star speed")).Style(s.Width(180))
+			})
+			settingRow("Star direction", "Which way the stars drift", func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
+					for _, way := range starDirections {
+						chosen := func() bool { return starDirectionFor(a.settings.StarDirection).id == way.id }
+						face := way.arrow
+						if way.random {
+							face = tr(way.name)
+						}
+						button := settingsOptionButton(face, chosen)
+						button.Label(tr(way.name)).Tooltip(tr(way.name)).OnClick(handler(func() {
+							a.settings.StarDirection = way.id
+							a.settingsChanged()
+						}))
+					}
+				})
+			})
+		})
+		ui.Show(live(func() bool { return a.settings.BackdropEffect == "rain" }), func() {
+			settingRow("Rain speed", "How fast the drops fall", func() {
+				ui.Text(live(func() string {
+					return fmt.Sprintf("%.2f×", normalizeRain(a.settings.RainSpeed, minRainSpeed, maxRainSpeed))
+				})).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				recordedInput(ui.Slider(bindFunc(func() float64 { return normalizeRain(a.settings.RainSpeed, minRainSpeed, maxRainSpeed) }, func(v float64) {
+					a.settings.RainSpeed = v
+					a.settingsChanged()
+				}), minRainSpeed, maxRainSpeed)).Step(0.25).Label(tr("Rain speed")).Style(s.Width(180))
+			})
+			settingRow("Rain amount", "How many drops fall at once", func() {
+				ui.Text(live(func() string {
+					return fmt.Sprintf("%.2f×", normalizeRainAmount(a.settings.RainAmount))
+				})).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				recordedInput(ui.Slider(bindFunc(func() float64 { return normalizeRainAmount(a.settings.RainAmount) }, func(v float64) {
+					a.settings.RainAmount = v
+					a.settingsChanged()
+				}), minRainAmount, maxRainAmount)).Step(0.25).Label(tr("Rain amount")).Style(s.Width(180))
+			})
+			settingRow("Rain bounce", "How high the drops splash", func() {
+				ui.Text(live(func() string {
+					return fmt.Sprintf("%.2f×", normalizeRainBounce(a.settings.RainBounce))
+				})).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				recordedInput(ui.Slider(bindFunc(func() float64 { return normalizeRainBounce(a.settings.RainBounce) }, func(v float64) {
+					a.settings.RainBounce = v
+					a.settingsChanged()
+				}), minRainBounce, maxRainBounce)).Step(0.25).Label(tr("Rain bounce")).Style(s.Width(180))
+			})
+			a.rippleSlider("Ripple size", "How far the rings spread", &a.settings.RippleSize, normalizeRipple, maxRipple)
+			a.rippleSlider("Ripple height", "How open the rings look", &a.settings.RippleHeight, normalizeRipple, maxRipple)
+			a.rippleSlider("Ripple brightness", "How clearly the rings show", &a.settings.RippleBrightness, normalizeRipple, maxRipple)
+			a.rippleSlider("Ripple depth", "How far the rings sink into the floor", &a.settings.RippleDepth, normalizeRippleDepth, maxRippleDepth)
+			settingRow("Ripple rings", "How many rings follow one another", func() {
+				ui.Text(live(func() string { return strconv.Itoa(normalizeRippleRings(a.settings.RippleRings)) })).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				recordedInput(ui.Slider(bindFunc(func() float64 { return float64(normalizeRippleRings(a.settings.RippleRings)) }, func(v float64) {
+					a.settings.RippleRings = int(math.Round(v))
+					a.settingsChanged()
+				}), 1, maxRippleRings)).Step(1).Label(tr("Ripple rings")).Style(s.Width(180))
 			})
 		})
 		ui.Divider()
@@ -1897,6 +1953,33 @@ func (a *app) languageSelect() {
 		}
 	})
 	recordedInput(selectField(chosen, names)).Style(s.Grow(1))
+}
+
+// rippleSlider sets one multiplier of the ripples' look.
+func (a *app) rippleSlider(label, hint string, value *float64, normalize func(float64) float64, hi float64) {
+	settingRow(label, hint, func() {
+		ui.Text(live(func() string { return fmt.Sprintf("%.2f×", normalize(*value)) })).
+			Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+		recordedInput(ui.Slider(bindFunc(func() float64 { return normalize(*value) }, func(v float64) {
+			*value = v
+			a.settingsChanged()
+		}), minRipple, hi)).Step(0.05).Label(tr(label)).Style(s.Width(180))
+	})
+}
+
+// backdropSelect chooses the animated background, or none.
+func (a *app) backdropSelect() {
+	effects := [...]string{"", "stars", "rain"}
+	names := []string{tr("None"), tr("Stars"), tr("Rain")}
+	chosen := bindFunc(func() string {
+		return names[max(slices.Index(effects[:], a.settings.BackdropEffect), 0)]
+	}, func(name string) {
+		if i := slices.Index(names, name); i >= 0 {
+			a.settings.BackdropEffect = effects[i]
+			a.settingsChanged()
+		}
+	})
+	recordedInput(selectField(chosen, names)).Label(tr("Background effect")).Style(s.Grow(1))
 }
 
 // accentPicker starts with the palette's own color, then the colors that can
