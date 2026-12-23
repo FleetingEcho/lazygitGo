@@ -2,14 +2,17 @@
 
 GO ?= go
 
+# macOS builds take a runtime that hands freed memory back (scripts/macoverlay).
+MAC_RUNTIME = if [ "$$(uname)" = Darwin ]; then overlay=$$($(GO) run ./scripts/macoverlay) || exit 1; export GOFLAGS="$$GOFLAGS $$overlay"; fi;
+
 .DEFAULT_GOAL := dev
 .PHONY: dev build test full-test search-test fmt vet check clean clean-cache size help
 
 dev: ## Run the app with live reload (the default)
-	$(GO) tool mygo dev
+	@$(MAC_RUNTIME) set -x; $(GO) tool mygo dev
 
 build: ## Build the app into build/
-	$(GO) tool mygo build
+	@$(MAC_RUNTIME) set -x; $(GO) tool mygo build
 
 test: ## Test what has uncommitted changes, or: make test PKG=./internal/app RUN=Theme
 	@pkgs="$(PKG)"; \
