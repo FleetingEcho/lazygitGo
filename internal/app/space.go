@@ -331,8 +331,33 @@ func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
 // them would crowd out the frames of whatever the user is doing.
 const backdropRate = 30
 
-// backdropClock is the moment every panel shows, and when the clock started.
-var backdropClock struct{ start, now time.Time }
+// backdropClock is the moment every panel shows, in seconds of the effect
+// having run, and when it last moved.
+var backdropClock struct {
+	seconds float64
+	at      time.Time
+}
+
+// backdropPaused is set while a window without the user's attention paints.
+var backdropPaused bool
+
+// withBackdrop has draw paint a part of the effect on el. The effect rests
+// while the window is not the active one, on the picture it had, and goes on
+// from there: each picture has the whole window shown anew, which costs far
+// more than the effect does.
+func withBackdrop(el ui.Element, draw func(p *ui.Painter, r ui.Rect)) ui.Element {
+	active := ui.Current().WindowActive()
+	el.Draw(func(p *ui.Painter, r ui.Rect) {
+		backdropPaused = !active.Peek()
+		draw(p, r)
+	})
+	ui.Effect(func() {
+		if active.Get() {
+			el.Repaint()
+		}
+	})
+	return el
+}
 
 // backdropSeconds is the effect's clock, and asks for the next picture. It
 // moves once for each picture, so that a panel painted alone in between still
@@ -342,15 +367,21 @@ func backdropSeconds(p *ui.Painter) float64 {
 	if p.ReduceMotion() {
 		return 0
 	}
+	clock := &backdropClock
+	if backdropPaused {
+		return clock.seconds
+	}
 	p.AnimationFrameRate(backdropRate)
-	clock, now := &backdropClock, p.Now()
-	if clock.start.IsZero() || now.Before(clock.now) {
-		clock.start, clock.now = now, now
+	now := p.Now()
+	// After a rest, or in the window of another clock, it takes one step.
+	const step = time.Second / backdropRate
+	if since := now.Sub(clock.at); since >= step*3/4 || since < 0 {
+		if since < 0 || since > 4*step {
+			since = step
+		}
+		clock.seconds, clock.at = clock.seconds+since.Seconds(), now
 	}
-	if now.Sub(clock.now) >= time.Second/backdropRate*3/4 {
-		clock.now = now
-	}
-	return clock.now.Sub(clock.start).Seconds()
+	return clock.seconds
 }
 
 // spaceMoment is all that the look of the sky depends on.
@@ -368,9 +399,9 @@ type spaceSeen struct {
 
 // spaceSky is the moment last drawn, which every panel shows a part of.
 var spaceSky struct {
-	of     spaceMoment
-	stars  []spaceSeen
-	meteor []backdropMark
+	of      spaceMoment
+	stars   []spaceSeen
+	meteors []backdropMark
 }
 
 // drawSpaceStars paints the stars that fall inside r. They are placed from the
@@ -381,7 +412,7 @@ func drawSpaceStars(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	if spaceSky.of != now {
 		spaceSky.of = now
 		spaceSky.stars = now.layOut(spaceSky.stars[:0])
-		spaceSky.meteor = now.meteor(spaceSky.meteor[:0])
+		spaceSky.meteors = now.meteors(spaceSky.meteors[:0])
 	}
 	tints := spaceTints[dark]
 	fast := p.Accelerated()
@@ -409,8 +440,8 @@ func drawSpaceStars(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 				shader.Options{Uniforms: map[string]any{"Tints": colors[:], "Strength": strength}})
 		}
 	})
-	if len(spaceSky.meteor) > 0 {
-		drawMarks(p, r, spaceSky.meteor, tints[0].Alpha(strength))
+	if len(spaceSky.meteors) > 0 {
+		drawMarks(p, r, spaceSky.meteors, tints[0].Alpha(strength))
 	}
 }
 
@@ -451,28 +482,42 @@ func (now spaceMoment) layOut(seen []spaceSeen) []spaceSeen {
 	return seen
 }
 
-// A shooting star crosses the sky now and then: at most one in each
-// meteorEvery seconds, for meteorTime.
-const meteorEvery, meteorTime = 14.0, 0.9
+// meteorTurns are the seconds between the shooting stars of each of a few
+// series that run side by side, so that they come at no regular time, about one
+// every three seconds and now and then two together. Each lasts meteorTime.
+var meteorTurns = [...]float64{6, 8.5, 13}
 
-// meteor adds the shooting star of the moment, if there is one, to marks.
-func (now spaceMoment) meteor(marks []backdropMark) []backdropMark {
-	turn := int(now.seconds / meteorEvery)
-	noise := func(k int) float64 { return rainNoise(turn, 100+k) }
-	gone := (now.seconds - float64(turn)*meteorEvery - noise(0)*(meteorEvery-meteorTime)) / meteorTime
-	// None at rest, nor in every turn.
-	if now.seconds == 0 || gone <= 0 || gone >= 1 || noise(1) > 0.7 {
+const meteorTime = 0.9
+
+// meteors adds the shooting stars of the moment to marks.
+func (now spaceMoment) meteors(marks []backdropMark) []backdropMark {
+	// None while the sky rests.
+	if now.seconds == 0 {
 		return marks
 	}
-	sin, cos := math.Sincos((18 + 20*noise(2)) * math.Pi / 180)
-	if noise(3) < 0.5 {
-		cos = -cos
+	for series, every := range meteorTurns {
+		turn := int(now.seconds / every)
+		noise := func(k int) float64 { return rainNoise(turn, 100+20*series+k) }
+		began := (float64(turn) + noise(0)*(1-meteorTime/every)) * every
+		gone := (now.seconds - began) / meteorTime
+		if gone <= 0 || gone >= 1 || noise(1) > 0.85 {
+			continue
+		}
+		sin, cos := math.Sincos((18 + 20*noise(2)) * math.Pi / 180)
+		// Those of the same time fall the same way, as in a shower.
+		if rainNoise(int(began/45), 99) < 0.5 {
+			cos = -cos
+		}
+		// Most are slight, a few long and bright.
+		might := noise(3) * noise(3)
+		path := 300 + 320*might
+		head := path * gone
+		tail := max(head-(125+95*might)*math.Sin(math.Pi*min(gone+0.2, 1)), 0)
+		x := float64(now.sheet.X) + float64(now.sheet.W)*(0.5-0.12*math.Copysign(1, cos)+0.8*(noise(4)-0.5))
+		y := float64(now.sheet.Y) + float64(now.sheet.H)*0.6*noise(5)
+		marks = append(marks, backdropMark{kind: markTrail, ax: float32(x + tail*cos), ay: float32(y + tail*sin),
+			bx: float32(x + head*cos), by: float32(y + head*sin), width: float32(1.2 + 0.6*might),
+			alpha: float32((0.85 + 0.15*might) * math.Sin(math.Pi*gone))})
 	}
-	path := 300 + 220*noise(4)
-	head := path * gone
-	tail := max(head-130*math.Sin(math.Pi*min(gone+0.2, 1)), 0)
-	x := float64(now.sheet.X) + float64(now.sheet.W)*(0.5-0.35*math.Copysign(1, cos)+0.3*(noise(5)-0.5))
-	y := float64(now.sheet.Y) + float64(now.sheet.H)*0.45*noise(6)
-	return append(marks, backdropMark{kind: markTrail, ax: float32(x + tail*cos), ay: float32(y + tail*sin),
-		bx: float32(x + head*cos), by: float32(y + head*sin), width: 1.2, alpha: float32(0.9 * math.Sin(math.Pi*gone))})
+	return marks
 }

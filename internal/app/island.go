@@ -39,7 +39,7 @@ func cardGap() float32 {
 // Grow leaves the margins their room, and the column's stretch gives the
 // width the same way.
 func islandCard(pane ui.Element) ui.Element {
-	return recordGroup(pane).Draw(drawSpaceCard).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
+	return withBackdrop(recordGroup(pane), drawSpaceCard).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
 		themed(func(t *ui.Theme) s.Attr {
 			style := currentChrome()
 			radius := chromeRadius(t.Radius + 4)
@@ -76,7 +76,7 @@ func islandShadow(theme *ui.Theme) s.Color {
 
 // statusCard is the island of a status bar, a step the rain can land on.
 func statusCard(bar ui.Element) ui.Element {
-	return islandCard(bar).Draw(func(p *ui.Painter, r ui.Rect) {
+	return withBackdrop(islandCard(bar), func(p *ui.Painter, r ui.Rect) {
 		noteRainStep(p, r)
 		drawSpaceCard(p, r)
 	})

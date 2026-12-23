@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"sync/atomic"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -177,14 +176,15 @@ func rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
 // it, the rest fall by to the window's edge.
 var rainStepTop struct {
 	y, left, right float32
-	at             time.Time
+	// at is the effect's own time, which rests when the rain does.
+	at float64
 }
 
 // noteRainStep records where the bar it is drawn for begins.
 func noteRainStep(p *ui.Painter, r ui.Rect) {
 	// Its round corners have no edge to land on.
 	const corner = 8
-	rainStepTop.y, rainStepTop.left, rainStepTop.right, rainStepTop.at = r.Y, r.X+corner, r.X+r.W-corner, p.Now()
+	rainStepTop.y, rainStepTop.left, rainStepTop.right, rainStepTop.at = r.Y, r.X+corner, r.X+r.W-corner, backdropClock.seconds
 	// A bar that does not change is not painted again unless it asks, and the
 	// step it noted would lapse.
 	if backdropRain.Load() {
@@ -221,7 +221,7 @@ func drawRain(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	now := rainMoment{sheet: backdropSheetOr(r), seconds: seconds, look: currentRippleLook(), slant: float64(rainSlant())}
 	now.speed, now.amount, now.bounce = rainChoice()
 	top := rainStepTop
-	if top.y > now.sheet.Y && top.y < now.sheet.Y+now.sheet.H && p.Now().Sub(top.at) < time.Second {
+	if top.y > now.sheet.Y && top.y < now.sheet.Y+now.sheet.H && seconds-top.at < 1 {
 		now.step, now.stepY, now.stepL, now.stepR = true, top.y, top.left, top.right
 	}
 	if rainMarks.of != now {
