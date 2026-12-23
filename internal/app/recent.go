@@ -998,11 +998,7 @@ func (a *app) openFromPicker() {
 		a.openRecent(selected.Path)
 		return
 	}
-	policy := a.pickerOpenPolicy()
-	if a.confirmMissingPickerFolder(policy) {
-		return
-	}
-	a.beginOpenWithPolicy(policy)
+	a.openAddress(a.pickerOpenPolicy())
 }
 
 // confirmMissingPickerFolder turns a typed, nonexistent local path into an

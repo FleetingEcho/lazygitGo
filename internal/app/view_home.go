@@ -562,7 +562,10 @@ func (a *app) pickerLauncher(split, empty, stackPath bool) {
 }
 
 func (a *app) pickerPathView(split, stack bool) {
-	label, placeholder := "Folder path", "/path/to/folder"
+	label, placeholder := "Folder path", tr("Folder, ssh:// or docker://")
+	if runtime.GOOS == "windows" {
+		placeholder = tr("Folder, ssh://, docker:// or wsl://")
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		ui.Text(tr(label)).Style(s.AlignSelf(s.Start), s.FontSize(12), s.FontWeight(s.Bold)).
 			OnClick(safeEvent0(func() {
@@ -584,10 +587,16 @@ func (a *app) pickerPathView(split, stack bool) {
 				bar.Style(s.Grow(1), s.MinWidth(0))
 			}
 			bar.Children(func() {
-				ui.Icon(folderIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+				ui.DynamicOn(live(func() *ui.SVG { return addressIcon(a.path) }), func(icon *ui.SVG) {
+					color := s.Palette.TextMuted
+					if icon != folderIcon {
+						color = s.Palette.Accent
+					}
+					ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(color))
+				})
 				input := ui.TextInputBase(bind(&a.path))
 				input.Label(tr(label))
-				input.Placeholder(tr(placeholder)).AutoFocus()
+				input.Placeholder(placeholder).AutoFocus()
 				input.OnSubmit(handler(a.openFromPicker))
 				input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
 				a.pickerPathFocus = recordedInput(input.Element)

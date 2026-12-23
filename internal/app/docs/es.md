@@ -395,6 +395,8 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 
 Añade un perfil con **Conectar por SSH** en Inicio: ssh-agent, clave privada o contraseña. Git, archivos, búsqueda y terminales se ejecutan en el host remoto. Una clave de host nueva debe confirmarse.
 
+También puedes escribir una dirección en Inicio: `ssh://user@host/path`, `docker://container/path`, `podman://container/path` o, en Windows, `wsl://Ubuntu/path`. El comando `lazygitgo` acepta las mismas. Si el host no tiene perfil guardado, se abre el formulario ya rellenado.
+
 Una insignia SSH con el nombre del perfil, junto al nombre del repositorio, indica que trabajas en un host remoto.
 
 ### Repositorios dentro de WSL

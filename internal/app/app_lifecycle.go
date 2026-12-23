@@ -474,11 +474,17 @@ func launchPathFrom(workingDir string, args []string) string {
 		if arg == "" || strings.HasPrefix(arg, "-") {
 			continue
 		}
-		if address, ok := launchAddress(arg); ok {
-			if _, remote := canonicalRemoteReference(address); remote {
-				return address
+		// What only the SSH dialog or an error can answer goes on as typed: the
+		// window reads it again with the saved profiles (openLaunchAddress).
+		address := readAddress(arg)
+		if address.path == "" {
+			return strings.TrimSpace(arg)
+		}
+		if address.path != strings.TrimSpace(arg) {
+			if _, remote := canonicalRemoteReference(address.path); remote {
+				return address.path
 			}
-			return repository.CanonicalWorkspacePath(address)
+			return repository.CanonicalWorkspacePath(address.path)
 		}
 		if inside, ok := wslArgument(workingDir, arg); ok {
 			return repository.CanonicalWorkspacePath(inside)
