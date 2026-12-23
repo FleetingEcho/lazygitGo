@@ -101,6 +101,7 @@ func (s *shell) activate(i int) {
 			// data on demand. commitKeysFor can retain an entire old list.
 			prev.forgetGraphLayout()
 			prev.commitKeys, prev.commitKeysFor = nil, nil
+			prev.hideCommitLists()
 			prev.lineHistoryCache, prev.lineHistoryOrder = nil, nil
 			prev.hideCodeFiles()
 		}

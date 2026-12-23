@@ -7,6 +7,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 	"github.com/stefanhaller/git-todo-parser/todo"
 )
 
@@ -418,7 +419,7 @@ func (s *gitSession) editableHeadHistory(hash string) ([]*models.Commit, int, er
 	commits, err := s.git.Loaders.CommitLoader.GetCommits(git_commands.GetCommitsOptions{
 		RefName:      "HEAD",
 		MainBranches: s.commitMainBranches,
-		HashPool:     s.hashPool,
+		HashPool:     &utils.StringPool{},
 	})
 	if err != nil {
 		return nil, -1, fmt.Errorf("load HEAD history: %w", err)

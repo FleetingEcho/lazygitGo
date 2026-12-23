@@ -10,6 +10,11 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 )
 
+// recentMemoLimit is the largest read kept for reuse. A list paged far down is
+// read once and held by the page showing it; a second copy here would outlive
+// that page.
+const recentMemoLimit = 1000
+
 // recentCommitsMemo keeps the newest commits last read from every ref. Reading
 // them in topological order walks the whole history, which takes about a second
 // in a repository the size of Linux, and the app asks again after each refresh
@@ -36,7 +41,10 @@ func (m *recentCommitsMemo) put(key string, commits []*models.Commit) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.key, m.commits = key, commits
-	if key == "" {
+	if len(commits) > recentMemoLimit {
+		m.key = ""
+	}
+	if m.key == "" {
 		m.commits = nil
 	}
 }

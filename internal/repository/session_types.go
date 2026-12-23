@@ -16,7 +16,6 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
 	"github.com/jesseduffield/lazygit/pkg/config"
-	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 type File struct {
@@ -651,7 +650,6 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		cmd:                       cmd,
 		mainBranches:              git_commands.NewMainBranches(cmn, cmd),
 		commitMainBranches:        git_commands.NewMainBranches(commitCommon, cmd),
-		hashPool:                  &utils.StringPool{},
 		renameSimilarityThreshold: cmn.UserConfig().Git.RenameSimilarityThreshold,
 	}
 	staging.session = session

@@ -12,6 +12,7 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
 	"github.com/jesseduffield/lazygit/pkg/config"
+	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 // newGitCommand builds the library's command layer for the repository at dir.
@@ -101,7 +102,7 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 		RefName:      loaderRefExclusion,
 		All:          true,
 		MainBranches: s.commitMainBranches,
-		HashPool:     s.hashPool,
+		HashPool:     &utils.StringPool{},
 	})
 	if err == nil && s.sshClient == nil {
 		s.recentMemo.put(key, commits)
@@ -191,7 +192,7 @@ func (s *gitSession) recentReflogPage(limit, skip int) ([]*models.Commit, error)
 		if fields[3] != "" {
 			parents = strings.Split(fields[3], " ")
 		}
-		commits = append(commits, models.NewCommit(s.hashPool, models.NewCommitOpts{
+		commits = append(commits, models.NewCommit(&utils.StringPool{}, models.NewCommitOpts{
 			Hash:          fields[0],
 			UnixTimestamp: timestamp,
 			Name:          fields[2],
@@ -223,7 +224,7 @@ func (s *gitSession) branchCommits(branch string, limit int) ([]*models.Commit, 
 		Limit:        limit,
 		RefName:      branch,
 		MainBranches: s.commitMainBranches,
-		HashPool:     s.hashPool,
+		HashPool:     &utils.StringPool{},
 	})
 }
 
