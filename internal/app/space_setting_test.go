@@ -3,8 +3,11 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestBackdropChoiceDrawsInNord(t *testing.T) {
@@ -127,5 +130,91 @@ func TestBackdropRestsInAnInactiveWindow(t *testing.T) {
 	}
 	if !moves() {
 		t.Error("the rain did not go on")
+	}
+	a.settings.BackdropUnfocused = true
+	a.settingsChanged()
+	tt.SetWindowActive(false)
+	if !moves() {
+		t.Error("the rain rests in an inactive window though the user has it go on")
+	}
+}
+
+func TestBackdropScenesDrawAndRest(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	a, tt, _ := newScreenshotHarness(t, true)
+	shot := func(effect string) []byte {
+		a.settings.BackdropEffect = effect
+		a.settingsChanged()
+		redraw()
+		for range 40 {
+			tt.Advance(time.Second / 30)
+		}
+		return bytes.Clone(tt.Image().Pix)
+	}
+	plain := shot("")
+	for name := range backdropScenes {
+		if bytes.Equal(plain, shot(name)) {
+			t.Errorf("%s draws nothing", name)
+		}
+	}
+	if !bytes.Equal(plain, shot("")) {
+		t.Error("something is left of the last scene")
+	}
+}
+
+func TestBackdropScenesStayInTheWindow(t *testing.T) {
+	sheet := ui.Rect{W: 1280, H: 800}
+	for name, scene := range backdropScenes {
+		if scene.layOut == nil {
+			continue
+		}
+		for _, slant := range []float64{-1, 0, 1} {
+			now := sceneMoment{sheet: sheet, floor: backdropFloor{step: true, y: 766, left: 8, right: 1272}}
+			now.choice = sceneChoice{name: name, scene: scene, speed: 1, amount: 1}
+			if scene.windy {
+				now.choice.slant = slant
+			}
+			for now.seconds = 0; now.seconds < 60; now.seconds += 1.7 {
+				sprites := scene.layOut(now, nil)
+				if len(sprites) == 0 || len(sprites) > 600 {
+					t.Fatalf("%s has %d things at %.1f", name, len(sprites), now.seconds)
+				}
+				seen := 0
+				for _, m := range sprites {
+					x0, y0, x1, y1 := m.bounds()
+					if m.alpha < 0 || m.alpha > 1 || !(x1 >= x0) || !(y1 >= y0) {
+						t.Fatalf("%s: %+v", name, m)
+					}
+					if scene.lands && m.y > sheet.H {
+						t.Fatalf("%s fell through the floor: %+v", name, m)
+					}
+					if x1 > 0 && x0 < sheet.W && y1 > 0 && y0 < sheet.H {
+						seen++
+					}
+				}
+				// Wind at 45 degrees needs a sky much wider than the window.
+				if seen < len(sprites)/3 {
+					t.Errorf("%s shows %d of %d at %.1f, slant %.0f", name, seen, len(sprites), now.seconds, slant)
+				}
+			}
+		}
+	}
+}
+
+func TestLightningIsSoftAndRare(t *testing.T) {
+	lit, last := 0, 0.0
+	const step = 1.0 / 30
+	for i := range 30 * 600 {
+		bright := lightningAt(float64(i) * step)
+		if bright < 0 || bright > 1 || math.Abs(bright-last) > 0.5 {
+			t.Fatalf("from %.2f to %.2f in one picture at %.2f", last, bright, float64(i)*step)
+		}
+		if bright > 0 {
+			lit++
+		}
+		last = bright
+	}
+	if share := float64(lit) / (30 * 600); share < 0.03 || share > 0.12 {
+		t.Errorf("lit for %.0f%% of the time", share*100)
 	}
 }

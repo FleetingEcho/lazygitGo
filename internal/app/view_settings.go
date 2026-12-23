@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"os/exec"
@@ -747,6 +748,16 @@ func (a *app) appearanceSettings() {
 		settingRow("Accent color", "Buttons and highlights", a.accentPicker)
 		ui.Divider()
 		settingRow("Background effect", "An animated scene behind the window", a.backdropSelect)
+		ui.Show(live(func() bool { return knownBackdrop(a.settings.BackdropEffect) }), func() {
+			settingRow("Animate when unfocused", "Keep the effect moving while you work in another window", func() {
+				settingsSwitch("Keep moving", "Off saves power: the effect pauses until you come back",
+					bindFunc(func() bool { return a.settings.BackdropUnfocused }, func(on bool) {
+						a.settings.BackdropUnfocused = on
+						a.settingsChanged()
+					}))
+			})
+		})
+		a.sceneSettings()
 		ui.Show(live(func() bool { return a.settings.BackdropEffect == "stars" }), func() {
 			settingRow("Star speed", "How fast the stars drift and twinkle", func() {
 				ui.Text(live(func() string { return fmt.Sprintf("%.2f×", normalizeStarSpeed(a.settings.StarSpeed)) })).
@@ -781,6 +792,13 @@ func (a *app) appearanceSettings() {
 					a.settings.RainAngle = &v
 					a.settingsChanged()
 				}), -maxRainAngle, maxRainAngle)).Step(1).Label(tr("Rain direction")).Style(s.Width(180))
+			})
+			settingRow("Lightning", "A soft light far off in the clouds now and then", func() {
+				settingsSwitch("Show lightning", "Leave it off if flickering light bothers you",
+					bindFunc(func() bool { return a.settings.RainLightning }, func(on bool) {
+						a.settings.RainLightning = on
+						a.settingsChanged()
+					}))
 			})
 			settingRow("Rain speed", "How fast the drops fall", func() {
 				ui.Text(live(func() string {
@@ -1977,8 +1995,8 @@ func (a *app) rippleSlider(label, hint string, value *float64, normalize func(fl
 
 // backdropSelect chooses the animated background, or none.
 func (a *app) backdropSelect() {
-	effects := [...]string{"", "stars", "rain"}
-	names := []string{tr("None"), tr("Stars"), tr("Rain")}
+	effects := [...]string{"", "stars", "rain", "snow", "petals", "leaves", "bubbles", "fireflies", "aurora", "neon"}
+	names := []string{tr("None"), tr("Stars"), tr("Rain"), tr("Snow"), tr("Cherry blossom"), tr("Falling leaves"), tr("Bubbles"), tr("Fireflies"), tr("Aurora"), tr("Cyberpunk")}
 	chosen := bindFunc(func() string {
 		return names[max(slices.Index(effects[:], a.settings.BackdropEffect), 0)]
 	}, func(name string) {
@@ -1988,6 +2006,50 @@ func (a *app) backdropSelect() {
 		}
 	})
 	recordedInput(selectField(chosen, names)).Label(tr("Background effect")).Style(s.Grow(1))
+}
+
+// sceneSettings are the controls of the backdropScenes, which each scene keeps
+// a choice of its own for.
+func (a *app) sceneSettings() {
+	tune := func() backdropTune { return a.settings.BackdropTunes[a.settings.BackdropEffect] }
+	change := func(set func(tune *backdropTune)) {
+		next := tune()
+		set(&next)
+		// The settings on their way to the disk may still hold the old map.
+		tunes := maps.Clone(a.settings.BackdropTunes)
+		if tunes == nil {
+			tunes = map[string]backdropTune{}
+		}
+		tunes[a.settings.BackdropEffect] = next
+		a.settings.BackdropTunes = tunes
+		a.settingsChanged()
+	}
+	slider := func(title, about string, least, most, step float64, text func(v float64) string, get func() float64, set func(tune *backdropTune, v float64)) {
+		settingRow(title, about, func() {
+			ui.Text(live(func() string { return text(get()) })).Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+			recordedInput(ui.Slider(bindFunc(get, func(v float64) {
+				change(func(tune *backdropTune) { set(tune, v) })
+			}), least, most)).Step(step).Label(tr(title)).Style(s.Width(180))
+		})
+	}
+	times := func(v float64) string { return fmt.Sprintf("%.2f×", v) }
+	scene := func() *backdropScene { return backdropScenes[a.settings.BackdropEffect] }
+	ui.Show(live(func() bool { return scene() != nil && scene().windy }), func() {
+		slider("Wind direction", "Which way the wind blows what falls", -maxRainAngle, maxRainAngle, 1, rainAngleText,
+			func() float64 {
+				if scene() == nil {
+					return 0
+				}
+				return tune().wind(scene())
+			},
+			func(tune *backdropTune, v float64) { tune.Wind = &v })
+	})
+	ui.Show(live(func() bool { return scene() != nil }), func() {
+		slider("Effect speed", "How fast the scene moves", minTune, maxTune, 0.25, times,
+			func() float64 { return tune().speed() }, func(tune *backdropTune, v float64) { tune.Speed = v })
+		slider("Effect amount", "How much of it there is at once", minTune, maxTune, 0.25, times,
+			func() float64 { return tune().amount() }, func(tune *backdropTune, v float64) { tune.Amount = v })
+	})
 }
 
 // accentPicker starts with the palette's own color, then the colors that can
