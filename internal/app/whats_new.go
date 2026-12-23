@@ -1,0 +1,188 @@
+package app
+
+import (
+	"slices"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// What's new tells of the features worth a try where the user is anyway: a card
+// on Home after an update, and a dialog that keeps them all. It is not the
+// release notes, and knows nothing of versions: a feature is added to the list
+// in the commit that brings it, and each user is told of it once, in whatever
+// release it reaches them.
+
+// featureNews is one feature worth telling of.
+type featureNews struct {
+	// id is what the settings remember it by. It must never change.
+	id          string
+	title, text string
+	icon        *ui.SVG
+	// try takes the user there, nil when there is no one place to go.
+	try func(a *app)
+	// inRepository is set for what can only be tried in an open repository.
+	inRepository bool
+}
+
+// maxNews is how long the list may grow: the oldest make room for new ones.
+const maxNews = 8
+
+// whatsNew has the features in the order Home tells of them: new ones go first.
+func whatsNew() []featureNews {
+	return []featureNews{
+		{id: "containers", title: "Repositories in containers", text: "Open a folder inside Docker or Podman and work on it like a local one.",
+			icon: remotesIcon, try: func(a *app) { a.openRemotePicker() }},
+		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
+			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "absorb", title: "Absorb staged changes", text: "Puts staged fixes into the commits that wrote those lines, after a preview.",
+			icon: stageIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
+		{id: "request-writes", title: "Act on pull requests", text: "Comment, approve and merge without leaving the app. Turn it on in Settings.",
+			icon: pullRequestIcon, try: func(a *app) { a.trySetting(settingsPageWorkspace, requestWritesLabel) }},
+		{id: "issues", title: "A page for issues", text: "Read, write and comment on issues beside the code. Turn it on in Settings.",
+			icon: issueIcon, try: func(a *app) { a.trySetting(settingsPageWorkspace, issuesSwitchLabel) }},
+		{id: "worktree-setup", title: "Worktrees ready to work in", text: "A new worktree can bring your ignored files along and run a setup command.",
+			icon: worktreesIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionWorktrees) }},
+	}
+}
+
+// whatsNewCardSize is how many features the card on Home shows.
+const whatsNewCardSize = 3
+
+// unseenNews are the features not among those seen, as many as the card shows.
+func unseenNews(news []featureNews, seen []string) []featureNews {
+	news = slices.DeleteFunc(news, func(feature featureNews) bool { return slices.Contains(seen, feature.id) })
+	return news[:min(len(news), whatsNewCardSize)]
+}
+
+// whatsNewUnseen reports whether Home has news for this user.
+func (a *app) whatsNewUnseen() bool {
+	return a.historyLoaded && len(a.recentRepositories) > 0 && len(unseenNews(whatsNew(), a.settings.NewsSeen)) > 0
+}
+
+// whatsNewDone puts the card away until there is another feature to tell of.
+// Those that did not fit on it are in the dialog, and are not brought up later.
+func (a *app) whatsNewDone() {
+	if len(unseenNews(whatsNew(), a.settings.NewsSeen)) == 0 {
+		return
+	}
+	var ids []string
+	for _, feature := range whatsNew() {
+		ids = append(ids, feature.id)
+	}
+	a.settings.NewsSeen = ids
+	a.saveSettings()
+}
+
+// skipNewsForNewUser marks the news as seen on the first run: everything is new
+// to someone who has just installed the app.
+func (a *app) skipNewsForNewUser() {
+	if len(a.settings.NewsSeen) == 0 && len(a.recentRepositories) == 0 {
+		a.whatsNewDone()
+	}
+}
+
+func (a *app) openWhatsNew() {
+	a.whatsNewDone()
+	a.whatsNewOpen = true
+}
+
+func (a *app) closeWhatsNew() { a.whatsNewOpen = false }
+
+// trySetting opens settings at one of them, over the dialog if that is open.
+func (a *app) trySetting(page int, label string) {
+	seekSetting(label)
+	a.openSettingsSection(page)
+}
+
+// tryPage goes to a page of the repository, which the dialog would cover.
+func (a *app) tryPage(section int) {
+	a.closeWhatsNew()
+	a.setWorkspaceTab(section)
+}
+
+// canTry reports whether the feature can be tried from here.
+func (a *app) canTry(feature featureNews) bool {
+	return feature.try != nil && (!feature.inRepository || a.state == stateReady)
+}
+
+// whatsNewCard is the card on Home, under the ways to open a repository.
+func (a *app) whatsNewCard(split bool) {
+	ui.Show(live(a.whatsNewUnseen), func() {
+		card := recordGroup(ui.Column().Key("whats-new")).Label(tr("What's new")).Style(s.Width(s.Fill), s.Gap(4), s.Padding(10, 8, 8),
+			a.homeFill(homeSurface), s.BorderWidth(1), homeEdge(), cornerRadius(8))
+		if !split {
+			card.Style(s.MaxWidth(650), s.AlignSelf(s.Center))
+		}
+		card.Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(0, 0, 2, 8)).Children(func() {
+				ui.Text(tr("What's new")).Style(s.FontSize(13), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
+				link := navButtonBase().Style(homeButtonHover(s.Palette.SurfaceHover), s.Padding(2, 6), cornerRadius(5))
+				link.Children(func() {
+					ui.Text(tr("See all")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				}).OnClick(handler(a.openWhatsNew))
+				rowIconButton("Close what's new", "Close. It stays at the foot of Home.", closeIcon, a.whatsNewDone)
+			})
+			for _, feature := range unseenNews(whatsNew(), ui.Untrack(func() []string { return a.settings.NewsSeen })) {
+				a.featureNewsRow(feature)
+			}
+		})
+	})
+}
+
+// featureNewsRow is one feature: a button that takes the user there, or plain
+// text where there is nothing to open.
+func (a *app) featureNewsRow(feature featureNews) {
+	ui.DynamicOn(live(func() bool { return a.canTry(feature) }), func(open bool) {
+		row := ui.Row()
+		if open {
+			row = navButtonBase().Label(trf("Try %s", tr(feature.title))).Style(homeButtonHover(s.Palette.SurfaceHover)).
+				OnClick(handler(func() { feature.try(a) }))
+		}
+		row.Key(feature.title).Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(6, 8), cornerRadius(6)).Children(func() {
+			ui.Icon(feature.icon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(tr(feature.title)).Style(s.FontSize(13), s.TextAlign(s.Start))
+				ui.Text(tr(feature.text)).Style(s.FontSize(11), s.TextAlign(s.Start), s.TextColor(s.Palette.TextMuted))
+			})
+			if open {
+				ui.Text(tr("Try it")).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.SingleLine(true), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+			}
+		})
+	})
+}
+
+// whatsNewModal lists every feature still told of.
+func (a *app) whatsNewModal() {
+	modalOverlay(func() bool { return a.whatsNewOpen }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("whats-new/close", "Escape", tr("Close a dialog or cancel the current step")), a.closeWhatsNew)
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("What's new")).Style(s.Width(520), s.MaxWidth(s.Percent(94)),
+				s.MaxHeight(s.Percent(86)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4))
+			panel.OnPressOutside(handler(a.closeWhatsNew))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Icon(sparkIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
+					ui.Text(tr("What's new")).Style(s.FontSize(17), s.FontWeight(s.Bold), s.Grow(1))
+					iconButton("Close what's new", "Escape", closeIcon, nil, a.closeWhatsNew)
+				})
+				ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+						for _, feature := range whatsNew() {
+							a.featureNewsRow(feature)
+						}
+					})
+				})
+				ui.Row().Style(s.Justify(s.End)).Children(func() {
+					dialogSecondaryButton(tr("All release notes")).OnClick(handler(func() {
+						currentServices().OpenURL(projectRepositoryURL + "/releases")
+					}))
+				})
+			})
+		})
+	})
+}

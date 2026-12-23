@@ -345,6 +345,8 @@ type appSettings struct {
 	// HomeRecentHidden hides the recent-repositories list on Home so a chosen
 	// image shows unobstructed. False, the zero value, keeps the list.
 	HomeRecentHidden bool `json:"homeRecentHidden"`
+	// NewsSeen are the features Home has told of (whatsNew).
+	NewsSeen []string `json:"newsSeen,omitempty"`
 	// BackdropEffect is the animated background: "stars", "rain" or one of
 	// backdropScenes. Empty, the default, or unknown, is none.
 	BackdropEffect string `json:"backdropEffect,omitempty"`
