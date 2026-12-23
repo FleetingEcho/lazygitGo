@@ -1976,3 +1976,15 @@ func TestFileHistoryKeepsAChosenCommitTheFollowedLogLeavesOut(t *testing.T) {
 		t.Fatalf("the chosen commit lost its files or diff: files %q", h.app.fileHistoryFilesHash)
 	}
 }
+
+// A commit from before a rename shows the file under the name it had then,
+// not whichever file of the commit is listed first.
+func TestFileHistoryChoosesTheFileUnderItsOldName(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.fileHistoryPath = "new.txt"
+	a.fileHistoryNames = []string{"new.txt", "old.txt"}
+	files := []repository.CommitFile{{Path: "aaa.txt"}, {Path: "old.txt"}}
+	if choice, found := a.fileHistoryFileChoice(files); !found || choice != 1 {
+		t.Fatalf("choice = %d, %v, want old.txt", choice, found)
+	}
+}

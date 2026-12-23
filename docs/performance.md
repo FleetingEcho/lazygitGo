@@ -168,11 +168,12 @@ runs, same machine): first 300 commits 60 ms, 300 at depth 5,000 44 ms,
 `--topo-order` 758 ms, `git log -300 -- Makefile` 79 ms. The rows after
 `e9f4c7fd` were measured at commit `4d0ba8f2`; the file history rows are new.
 
-**File history.** Git cannot use its changed-path shortcuts with `--follow`, so
-the followed log walks the whole history: for `Makefile` 1.1 s, for `kernel/workqueue.c`
-3.8 s and for `drivers/extcon/devres.c` 146 s in Git itself (300 commits, one run each),
-against 0.1, 0.2 and 1.1 s without it. The drawer therefore opens with the quick
-list and replaces it with the followed one in the background.
+**File history.** The drawer no longer uses `--follow`, which loses older names
+where branches cross and took 400 s for one renamed documentation file. It opens
+with the exact-path log and, in the background, traces the file's earlier names
+and logs all of them together. On a Linux kernel clone of 1.5 million commits
+that second read took 4 to 12 s for the files tried (macOS, one run each).
+The two `Makefile` rows above were measured before this change.
 
 **What dominated.** Git has to walk the whole history to put every parent
 after its children (`--topo-order`). That walk, not parsing or drawing, was
