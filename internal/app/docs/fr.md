@@ -291,6 +291,20 @@ Plusieurs extractions d’un dépôt pour mener des branches de front.
 
 **Envoyer le fichier vers l’arbre de travail** copie un changement vers un autre arbre de travail. Les conflits sont vérifiés avant toute écriture.
 
+**Nouvel arbre de travail** demande un dossier, un point de départ et, au besoin, une nouvelle branche. Il peut aussi :
+
+- **Déplacer** ou **Copier** les modifications non validées de l’arbre actuel dans le nouveau. Si elles ne s’appliquent pas là-bas, elles restent où elles sont.
+- **Copier les fichiers ignorés** comme `.env`, un motif par ligne. Rien n’est écrasé.
+- **Exécuter une commande** comme `npm install` dans un terminal du nouvel arbre.
+
+Les motifs et la commande sont mémorisés pour le dépôt, et **Ouvrir dans un nouvel arbre** sur une branche les utilise aussi. Les extractions temporaires ou détachées, les dossiers partiels, le verrouillage et le reste sont dans **Options avancées**.
+
+**Fusionner dans la branche actuelle** apporte le travail validé de l’arbre dans la branche extraite ici.
+
+**Supprimer** peut aussi supprimer la branche. Il indique d’abord si des commits ni fusionnés ni poussés seraient perdus.
+
+La page d’un arbre montre ses modifications non validées, son avance ou son retard et sa taille sur disque ; **Comparer** le confronte à l’arbre actuel, modifications non validées comprises.
+
 ### Sous-modules
 
 `n` ajoute, `u` met à jour, `d` supprime.

@@ -193,6 +193,10 @@ type app struct {
 	openOverviewCommitTab func(path string, commit repository.Commit)
 	overviewCommitTarget  repository.Commit
 	openTerminalTab       func(path string)
+	// openTabRunning opens a repository in a page and runs command in its
+	// terminal; runOnReady holds that command until the page is open.
+	openTabRunning func(path, command string)
+	runOnReady     string
 	// openEditorTab opens a repository in a page of its own, on its editor.
 	openEditorTab func(path string)
 	// openEditorFile opens a file of another repository in its tab's editor.
@@ -1170,6 +1174,10 @@ type app struct {
 	worktreeOrphan          bool
 	worktreeNoCheckout      bool
 	worktreeSparsePaths     string
+	worktreeCopy            string
+	worktreeCommand         string
+	worktreeCarry           int
+	worktreeAdvanced        bool
 	// worktreeOpenAfter opens the worktree the New Worktree form makes.
 	worktreeOpenAfter      bool
 	worktreeTemporary      bool

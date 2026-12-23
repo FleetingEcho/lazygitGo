@@ -291,6 +291,20 @@ Several checkouts of one repository, for working on branches side by side.
 
 **Send file to worktree** copies a change to another worktree. Conflicts are checked before anything is written.
 
+**New worktree** asks for a folder, a starting point and, if you like, a new branch. It can also:
+
+- **Move** or **Copy** the uncommitted changes of the current worktree into the new one. If they do not apply there, they stay where they are.
+- **Copy ignored files** such as `.env`, one pattern per line. Nothing already there is overwritten.
+- **Run a command** such as `npm install` in a terminal in the new worktree.
+
+The patterns and the command are remembered for the repository, and **Open in new worktree** on a branch uses them too. Temporary and detached checkouts, sparse folders, locking and the rest are under **Advanced options**.
+
+**Merge into current** brings the worktree's committed work into the branch you have checked out here.
+
+**Remove** can delete the branch with the worktree. It says first whether that would drop commits that are neither merged nor pushed.
+
+A worktree's page shows its uncommitted changes, how far it is ahead or behind and its size on disk; **Compare** sets it against the current worktree, uncommitted changes included.
+
 ### Submodules
 
 `n` adds, `u` updates, `d` deletes.

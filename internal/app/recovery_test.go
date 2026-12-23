@@ -11,8 +11,13 @@ import (
 
 func openRecoveryForTest(t *testing.T, h *harness) {
 	t.Helper()
+	// A narrow list pane keeps the button in its header's More menu.
 	if err := h.tester.Click("Recovery & checkpoints"); err != nil {
-		t.Fatal(err)
+		if err := h.tester.Click("More actions"); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		h.chooseMenuItem(t, "Recovery & checkpoints")
 	}
 	h.refresh()
 	if _, found := h.tester.AccessByRole(ui.RoleDialog, "Recovery & checkpoints"); !found {

@@ -790,6 +790,17 @@ func (f fakeSession) PruneWorktrees(context.Context, string) error {
 	return nil
 }
 
+func (f fakeSession) CopyIgnoredFiles(context.Context, string, []string) (repository.WorktreeCopyResult, error) {
+	return repository.WorktreeCopyResult{}, nil
+}
+
+func (f fakeSession) TransferChanges(context.Context, string, bool) error {
+	f.calls.record("transfer-changes")
+	return nil
+}
+
+func (f fakeSession) BranchUnmergedCommits(context.Context, string) (int, error) { return 0, nil }
+
 func (f fakeSession) RepairWorktrees(context.Context, []string) error {
 	f.calls.record("repair-worktrees")
 	return nil

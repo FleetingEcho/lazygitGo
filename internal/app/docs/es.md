@@ -291,6 +291,20 @@ Varias copias de un repositorio para trabajar en ramas en paralelo.
 
 **Enviar archivo al worktree** copia un cambio a otro árbol, comprobando conflictos antes de escribir.
 
+**Nuevo árbol de trabajo** pide una carpeta, un punto de partida y, si quieres, una rama nueva. Además puede:
+
+- **Mover** o **Copiar** los cambios sin confirmar del árbol actual al nuevo. Si no se pueden aplicar allí, se quedan donde están.
+- **Copiar archivos ignorados** como `.env`, un patrón por línea. No se sobrescribe nada.
+- **Ejecutar un comando** como `npm install` en un terminal del árbol nuevo.
+
+Los patrones y el comando se recuerdan para el repositorio, y también los usa **Abrir en un nuevo árbol** de una rama. Las copias temporales o separadas, las carpetas parciales, el bloqueo y lo demás están en **Opciones avanzadas**.
+
+**Fusionar en la actual** trae el trabajo confirmado del árbol a la rama extraída aquí.
+
+**Eliminar** puede borrar la rama junto con el árbol. Antes avisa si se perderían commits ni fusionados ni enviados.
+
+La página de un árbol muestra sus cambios sin confirmar, cuánto va por delante o por detrás y su tamaño en disco; **Comparar** lo enfrenta al árbol actual, incluidos los cambios sin confirmar.
+
 ### Submódulos
 
 `n` añade, `u` actualiza, `d` elimina.

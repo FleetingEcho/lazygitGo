@@ -288,13 +288,17 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 		// chosen row it takes the accent's own ink so it still reads.
 		if operation != "" {
 			tone := reflogTone(operation)
-			ui.Text(operation).Style(s.Width(74), s.NoShrink(true), s.TextAlign(s.Center), s.SingleLine(true), smallText(2),
-				s.FontWeight(s.Semibold), s.Padding(2, 4), cornerRadius(5), s.Dynamic(func() s.Attr {
-					if row.Selected() {
-						return s.Of(s.Background(s.Palette.AccentText.Alpha(.18)), s.TextColor(s.Palette.AccentText))
-					}
-					return s.Of(s.Background(tone.Alpha(.14)), s.TextColor(tone))
-				}))
+			// The column keeps the details in line; the badge in it is only as
+			// wide as its word, and names it in full on hover when cut.
+			ui.Row().Style(s.Width(74), s.NoShrink(true), s.Justify(s.Center)).Children(func() {
+				ui.Text(operation).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), smallText(2),
+					s.FontWeight(s.Semibold), s.Padding(2, 6), cornerRadius(5), s.Dynamic(func() s.Attr {
+						if row.Selected() {
+							return s.Of(s.Background(s.Palette.AccentText.Alpha(.18)), s.TextColor(s.Palette.AccentText))
+						}
+						return s.Of(s.Background(tone.Alpha(.14)), s.TextColor(tone))
+					})).Tooltip(operation)
+			})
 		}
 		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(detail).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(entry.Subject)

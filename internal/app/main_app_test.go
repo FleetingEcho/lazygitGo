@@ -86,7 +86,7 @@ func TestViewOpensRepository(t *testing.T) {
 	}
 	redraw()
 	tt.Frame()
-	if err := tt.Click("Commit with a description"); err != nil {
+	if err := chooseMenuPath(tt, "Commit with a description"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
@@ -205,6 +205,13 @@ func TestViewOpensRepository(t *testing.T) {
 		t.Fatalf("worktree actions not shown in texts %q", tt.Texts())
 	}
 	if err := tt.Click("New worktree"); err != nil {
+		t.Fatal(err)
+	}
+	// The less used choices stay folded until asked for.
+	if tt.HasText("Detached HEAD") {
+		t.Fatal("the advanced worktree options started open")
+	}
+	if err := tt.Click("Advanced options"); err != nil {
 		t.Fatal(err)
 	}
 	if !tt.HasText("Worktree path") || !tt.HasText("Base ref") || !tt.HasText("Detached HEAD") {

@@ -42,7 +42,7 @@ func (a *app) beginOpenWithPolicy(policy openPolicy) {
 
 func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 	a.errMissingPath = ""
-	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
+	a.openTerminalOnReady, a.filesToOpenOnReady, a.runOnReady = false, nil, ""
 	path := strings.TrimSpace(a.path)
 	if _, remote := canonicalRemoteReference(path); !remote && path != "" {
 		path = repository.CanonicalWorkspacePath(path)
@@ -555,7 +555,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 		return
 	}
 	a.openingPreview = nil
-	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
+	a.openTerminalOnReady, a.filesToOpenOnReady, a.runOnReady = false, nil, ""
 	a.startSectionOnce = 0
 	a.overviewCommitTarget = repository.Commit{}
 	a.cancelOpen = nil
@@ -1805,7 +1805,7 @@ func (a *app) prepareShutdown(done func(bool)) {
 func (a *app) shutdown() {
 	a.saveWorkspacePosition()
 	a.resume = workspaceResume{}
-	a.openTerminalOnReady, a.filesToOpenOnReady = false, nil
+	a.openTerminalOnReady, a.filesToOpenOnReady, a.runOnReady = false, nil, ""
 	a.stopOverview()
 	a.generation++
 	a.repositoryWork.Cancel()
@@ -1878,6 +1878,12 @@ func (a *app) shutdown() {
 // finishOpeningTerminalIfRequested starts the shell only after the requested
 // worktree has supplied a real root. Failed, replaced and closed opens clear it.
 func (a *app) finishOpeningTerminalIfRequested() {
+	if command := a.runOnReady; command != "" {
+		a.runOnReady, a.openTerminalOnReady = "", false
+		a.openTerminal()
+		a.sendTerminalLine(command)
+		return
+	}
 	if !a.openTerminalOnReady {
 		return
 	}

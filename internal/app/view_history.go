@@ -696,6 +696,7 @@ func (a *app) historyListHeader() {
 					commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
 				},
 				menu: menuAction("Open Rebase TODO", nil, a.openRebaseWorkspace),
+				icon: rebaseIcon,
 			}
 			changes := headerAction{
 				rank: 3,
@@ -706,6 +707,7 @@ func (a *app) historyListHeader() {
 					})
 				},
 				menu: menuAction(historyChangesLabel, nil, func() { a.openHistoryChanges(nil) }),
+				icon: fileCodeIcon,
 			}
 			headerActions([]headerAction{
 				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),

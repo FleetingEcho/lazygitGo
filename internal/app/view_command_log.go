@@ -337,11 +337,12 @@ func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
 				ui.Text(entry.At.Local().Format("15:04")).Style(s.TextColor(s.Palette.TextMuted), smallText(1)).
 					Tooltip(absolute).Label(absolute)
 			}
+			// Before the copy button, which so stays at the edge on every record.
+			a.commandLogOutputToggle(entry)
 			flatIconButton("Copy command and output", "Copy the command and its output", copyIcon, 14, 4, nil, func() {
 				currentServices().WriteClipboard(commandLogEntryFullText(entry))
 				a.notify("", "Copied", "The command and its output are on the clipboard.")
 			})
-			a.commandLogEntryMenu(entry)
 		})
 		ui.Row().Style(s.Padding(0, 26), s.Width(s.Fill)).Children(func() {
 			ui.Text(a.commandLogEntrySourceText(entry)).
@@ -391,40 +392,42 @@ func (a *app) commandLogOutputExpanded(entry repository.CommandEntry) bool {
 	return strings.TrimSpace(a.commandLogQuery) != ""
 }
 
-func (a *app) commandLogEntryMenu(entry repository.CommandEntry) {
-	services := currentServices()
-	hasOutput := strings.TrimSpace(entry.Output) != ""
-	button := compactIconButton(navButton("")).
-		Label(tr("Command actions")).Tooltip(tr("Copy or inspect this command"))
-	button.PopoverMenuButton(func(menu *ui.Menu) {
-		if hasOutput {
-			label := tr("Show output")
-			if a.commandLogOutputExpanded(entry) {
-				label = tr("Hide output")
-			}
-			menu.Item(label).OnClick(handler(func() {
-				if a.commandLogCollapsed == nil {
-					a.commandLogCollapsed = make(map[uint64]bool)
-				}
-				if a.commandLogOutputExpanded(entry) {
-					a.commandLogCollapsed[entry.ID()] = true
-					return
-				}
-				delete(a.commandLogCollapsed, entry.ID())
-				if a.commandLogExpanded == nil {
-					a.commandLogExpanded = make(map[uint64]bool)
-				}
-				a.commandLogExpanded[entry.ID()] = true
-			}))
+// commandLogOutputToggle opens and folds a record's output, if it has any.
+func (a *app) commandLogOutputToggle(entry repository.CommandEntry) {
+	if strings.TrimSpace(entry.Output) == "" {
+		return
+	}
+	expanded := func() bool { return a.commandLogOutputExpanded(entry) }
+	label := live(func() string {
+		if expanded() {
+			return tr("Hide output")
 		}
-		menu.Item(tr("Copy command")).OnClick(handler(func() { services.WriteClipboard(commandLogEntryText(entry)) }))
-		if hasOutput {
-			menu.Item(tr("Copy output")).OnClick(handler(func() { services.WriteClipboard(entry.Output) }))
-		}
+		return tr("Show output")
 	})
+	button := compactIconButton(navButton("")).Label(label).Tooltip(label)
+	button.OnClick(handler(func() {
+		if a.commandLogCollapsed == nil {
+			a.commandLogCollapsed = make(map[uint64]bool)
+		}
+		if expanded() {
+			a.commandLogCollapsed[entry.ID()] = true
+			return
+		}
+		delete(a.commandLogCollapsed, entry.ID())
+		if a.commandLogExpanded == nil {
+			a.commandLogExpanded = make(map[uint64]bool)
+		}
+		a.commandLogExpanded[entry.ID()] = true
+	}))
 	keepStopArrows(button)
 	button.Children(func() {
-		ui.Icon(moreIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+		ui.DynamicOn(live(expanded), func(open bool) {
+			icon := chevronDownIcon
+			if open {
+				icon = chevronUpIcon
+			}
+			ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.Text))
+		})
 	})
 }
 

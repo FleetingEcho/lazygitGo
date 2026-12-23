@@ -433,6 +433,7 @@ func (a *app) changeCourierBody() {
 					ui.Text(tr("No other available worktrees. Create a worktree for the destination branch first.")).Style(muted)
 					navButton(tr("Create worktree")).Disabled(liveBool(busy)).OnClick(handler(func() {
 						a.resetChangeCourier()
+						a.loadWorktreeSetup()
 						a.showWorktreeForm = true
 						a.worktreeOpenAfter = false
 						a.worktreeBase = "HEAD"

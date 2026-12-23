@@ -297,6 +297,8 @@ type appSettings struct {
 	// summaries are checked against. A summary that misses it is warned about,
 	// never blocked. A repository without an entry has no check.
 	CommitPatterns map[string]string `json:"commitPatterns,omitempty"`
+	// WorktreeSetups maps a repository root to what its new worktrees get.
+	WorktreeSetups map[string]worktreeSetup `json:"worktreeSetups,omitempty"`
 	// SmartSearchSkipDisabled turns off the folders skipped automatically, other
 	// people's code and generated files found by name or by content.
 	SmartSearchSkipDisabled bool `json:"smartSearchSkipDisabled,omitempty"`
