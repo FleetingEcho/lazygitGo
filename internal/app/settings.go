@@ -353,6 +353,9 @@ type appSettings struct {
 	// BackdropUnfocused keeps the effect moving while the window is not the
 	// active one. False, the default, rests it to save power.
 	BackdropUnfocused bool `json:"backdropUnfocused,omitempty"`
+	// BackdropInLight shows the effect in light themes too. The scenes are made
+	// for the dark, so it is off unless the user asks for it.
+	BackdropInLight bool `json:"backdropInLight,omitempty"`
 	// BackdropTunes are the speed, amount and wind of the backdropScenes the
 	// user has changed, by their names.
 	BackdropTunes map[string]backdropTune `json:"backdropTunes,omitempty"`

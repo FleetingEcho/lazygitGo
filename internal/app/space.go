@@ -26,6 +26,7 @@ func setBackdrop(settings appSettings) {
 	backdropStars.Store(settings.BackdropEffect == "stars")
 	backdropRain.Store(settings.BackdropEffect == "rain")
 	backdropUnfocused.Store(settings.BackdropUnfocused)
+	backdropInLight.Store(settings.BackdropInLight)
 	setScene(settings)
 	scene := currentScene.Load()
 	backdropLands.Store(settings.BackdropEffect == "rain" || scene != nil && scene.scene.lands)
@@ -42,9 +43,10 @@ func setBackdrop(settings appSettings) {
 	backdropChoices.Add(1)
 }
 
-// backdropShows reports whether there is an effect.
-func backdropShows() bool {
-	return backdropStars.Load() || backdropRain.Load() || currentScene.Load() != nil
+// backdropShows reports whether there is an effect to see in a dark or a light
+// theme.
+func backdropShows(dark bool) bool {
+	return (dark || backdropInLight.Load()) && (backdropStars.Load() || backdropRain.Load() || currentScene.Load() != nil)
 }
 
 // backdropChoices counts the times the effect was set, for the parts that show
@@ -318,7 +320,7 @@ func noteBackdropStep(p *ui.Painter, r ui.Rect) {
 	backdropStep.y, backdropStep.left, backdropStep.right, backdropStep.at = r.Y, r.X+corner, r.X+r.W-corner, backdropClock.seconds
 	// A bar that does not change is not painted again unless it asks, and the
 	// step it noted would lapse.
-	if backdropLands.Load() {
+	if backdropLands.Load() && backdropShows(p.Theme().Dark) {
 		backdropSeconds(p)
 	}
 }
@@ -370,11 +372,11 @@ func drawSpaceCard(p *ui.Painter, r ui.Rect) { drawBackdrop(p, r, 0.6, 0.3) }
 
 // drawBackdrop paints the chosen effect, at the strength for night or day.
 func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
-	if !backdropShows() {
+	dark := p.Theme().Dark
+	if !backdropShows(dark) {
 		return
 	}
 	scene := currentScene.Load()
-	dark := p.Theme().Dark
 	strength := night
 	if !dark {
 		strength = day
@@ -406,6 +408,9 @@ var backdropClock struct {
 // backdropUnfocused is the user's choice to keep the effect moving in a window
 // that is not the active one.
 var backdropUnfocused atomic.Bool
+
+// backdropInLight is the user's choice to have the effect in light themes too.
+var backdropInLight atomic.Bool
 
 // backdropPaused is set while a window whose effect rests paints.
 var backdropPaused bool

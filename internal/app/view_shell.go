@@ -1321,7 +1321,7 @@ func (a *app) commitModeContentView() {
 		return sectionHistory
 	}, func(section int) {
 		page := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
-		if modalMotionEnabled && !modalsRebuilding && !backdropShows() {
+		if modalMotionEnabled && !modalsRebuilding && !backdropShows(ui.Current().Theme().Dark) {
 			if entered {
 				page.Style(s.Enter(s.Opacity(0)))
 			}

@@ -315,3 +315,51 @@ func TestSnowPilesUpAsDeepAsChosen(t *testing.T) {
 		t.Error("the depth is not kept within its bounds")
 	}
 }
+
+func TestBackdropStaysOutOfLightThemes(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	for _, effect := range []string{"stars", "rain", "snow", "circuit"} {
+		a, tt, _ := newScreenshotHarness(t, true)
+		// moves reports whether the effect runs, which it does only if drawn.
+		moves := func() bool {
+			redraw()
+			tt.Frame()
+			before := backdropClock.seconds
+			for range 60 {
+				tt.Advance(time.Second / 60)
+			}
+			return backdropClock.seconds > before+0.5
+		}
+		a.settings.BackdropEffect = effect
+		a.settingsChanged()
+		if !moves() {
+			t.Errorf("%s does not run in a dark theme", effect)
+		}
+		tt.SetDark(false)
+		if moves() {
+			t.Errorf("%s runs in a light theme", effect)
+		}
+		hidden := bytes.Clone(tt.Image().Pix)
+		a.settings.BackdropEffect = ""
+		a.settingsChanged()
+		redraw()
+		tt.Frame()
+		if !bytes.Equal(hidden, tt.Image().Pix) {
+			t.Errorf("%s shows in a light theme", effect)
+		}
+		a.settings.BackdropEffect, a.settings.BackdropInLight = effect, true
+		a.settingsChanged()
+		if !moves() {
+			t.Errorf("%s does not run in a light theme though the user asked for it", effect)
+		}
+		a.settings.BackdropInLight = false
+		a.settingsChanged()
+		if moves() {
+			t.Errorf("%s goes on in a light theme after it is switched off", effect)
+		}
+		tt.SetDark(true)
+		if !moves() {
+			t.Errorf("%s does not come back with the dark theme", effect)
+		}
+	}
+}
