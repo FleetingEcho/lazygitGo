@@ -91,6 +91,8 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Background effect", "An animated scene behind the window"},
 	{settingsPageAppearance, "Animate when unfocused", "Keep the effect moving while you work in another window"},
 	{settingsPageAppearance, "Wind direction", "Which way the wind blows what falls"},
+	{settingsPageAppearance, "Time on the ground", "How long what has fallen stays before it fades"},
+	{settingsPageAppearance, "Snow depth", "How high the snow piles up, 0 for none"},
 	{settingsPageAppearance, "Effect speed", "How fast the scene moves"},
 	{settingsPageAppearance, "Effect amount", "How much of it there is at once"},
 	{settingsPageAppearance, "Lightning", "A soft light far off in the clouds now and then"},

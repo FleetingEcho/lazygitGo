@@ -89,6 +89,8 @@ func TestBackdropShadersCompile(t *testing.T) {
 	starShader()
 	spriteShader()
 	auroraShader()
+	auroraShow()
+	circuitShader()
 }
 
 func TestSpaceMomentFillsItsWindow(t *testing.T) {

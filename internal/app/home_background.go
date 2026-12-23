@@ -259,28 +259,30 @@ func (a *app) homePanel(fill s.Color) s.Color {
 	return fill.Alpha(float32(normalizeHomePanelOpacity(a.settings.HomePanelOpacity)))
 }
 
-// homeBackgroundView is the picture behind Home and the loading page. A space
-// theme draws its sky there, under any picture the user chose.
+// homeBackgroundView is the picture behind Home and the loading page,
+// with the background effect over it.
 func (a *app) homeBackgroundView() {
-	withBackdrop(ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.ZIndex(-2)).
-		PassThrough(true), drawSpaceBackdrop)
 	type picture struct {
 		image   *ui.Bitmap
 		opacity float64
 	}
-	ui.DynamicOn(func() picture {
-		trackUI()
-		if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil || a.settingsUI.homeBackgroundPath == "" ||
-			a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
-			return picture{}
-		}
-		return picture{a.settingsUI.homeBackground, float64(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))}
-	}, func(p picture) {
-		if p.image == nil {
-			return
-		}
-		ui.Image(p.image).Fit(ui.Cover).
-			Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(float32(p.opacity)), s.ZIndex(-1)).
-			PassThrough(true).Role(ui.RoleImage).Label(tr("Home background"))
+	// One box holds both, as they are painted in the order they are written.
+	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.ZIndex(-1)).PassThrough(true).Children(func() {
+		ui.DynamicOn(func() picture {
+			trackUI()
+			if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil || a.settingsUI.homeBackgroundPath == "" ||
+				a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
+				return picture{}
+			}
+			return picture{a.settingsUI.homeBackground, float64(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))}
+		}, func(p picture) {
+			if p.image == nil {
+				return
+			}
+			ui.Image(p.image).Fit(ui.Cover).
+				Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(float32(p.opacity))).
+				PassThrough(true).Role(ui.RoleImage).Label(tr("Home background"))
+		})
+		withBackdrop(ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true), drawSpaceBackdrop)
 	})
 }

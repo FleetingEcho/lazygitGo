@@ -20,21 +20,14 @@ const (
 	// squash goes to 0.
 	spritePetal
 	spriteLeaf
+	// spriteBlossom is a whole flower of five petals, turned and seen aslant
+	// as they are.
+	spriteBlossom
 	// spriteBubble is a clear ball, or only its skin with a squash of 0.
 	spriteBubble
 	// spriteBank is snow lying on a floor at y, from x for angle DIPs, up to
 	// size deep.
 	spriteBank
-	// spriteTower stands on a floor at y, from x for angle DIPs, size high. Its
-	// windows are lit unless squash, which tells it from others, is 0.
-	spriteTower
-	// spriteTube is a neon tube with its middle at x and y, size to each end
-	// along angle and squash to each side; spriteComet is one that fades from
-	// its head.
-	spriteTube
-	spriteComet
-	// spriteHaze is light over a floor at y, from x for angle DIPs, size high.
-	spriteHaze
 )
 
 // backdropSprite is one thing that floats in a scene, in the window's DIPs.
@@ -42,23 +35,28 @@ type backdropSprite struct {
 	kind                             spriteKind
 	x, y, size, angle, squash, alpha float32
 	tint                             int
+	// soft is how blurred a petal or a flower is, in DIPs.
+	soft float32
+}
+
+// top is how high a bank of snow is at x, as spriteShader draws it.
+func (m backdropSprite) top(x float32) float32 {
+	at := float64(x - m.x)
+	front := 0.62 + 0.17*math.Sin(at*0.0071+0.6) + 0.07*math.Sin(at*0.0163+1) + 0.02*math.Sin(at*0.043+2.1)
+	back := 0.8 + 0.14*math.Sin(at*0.0092+3.5) + 0.05*math.Sin(at*0.021+0.4)
+	return m.size * float32(max(front, back))
 }
 
 // bounds is the box the sprite shows in.
 func (m backdropSprite) bounds() (x0, y0, x1, y1 float32) {
 	reach := m.size + 1
 	switch m.kind {
-	case spriteBank, spriteTower, spriteHaze:
+	case spriteBank:
 		return m.x, m.y - m.size - 1, m.x + m.angle, m.y
 	case spriteGlow:
 		reach = 6 * m.size
-	case spriteTube, spriteComet:
-		sin, cos := math.Sincos(float64(m.angle))
-		glow := 6 * m.squash
-		across, down := m.size*abs32(float32(cos))+glow, m.size*abs32(float32(sin))+glow
-		return m.x - across, m.y - down, m.x + across, m.y + down
-	case spritePetal, spriteLeaf:
-		reach = 1.5*m.size + 1
+	case spritePetal, spriteLeaf, spriteBlossom:
+		reach = 1.5*m.size + m.soft + 1
 	}
 	return m.x - reach, m.y - reach, m.x + reach, m.y + reach
 }
@@ -68,10 +66,28 @@ var spriteShader = sync.OnceValue(func() *shader.Shader {
 
 var Tints [4]vec4
 var Strength float
-var Seconds float
 
 func edge(d float) float {
 	return clamp(0.5-d*pixelScale(), 0, 1)
+}
+
+// petal is how much of a petal is at u, which runs from its foot at x -1 to its
+// notched tip at 1, and its color. unit is u's length in DIPs.
+func petal(u vec2, unit, soft float, tint vec3) vec4 {
+	h := clamp((u.x+1)/2, 0, 1)
+	side := abs(u.y)
+	wide := 0.74 * pow(h, 0.62) * sqrt(max(1-pow(h, 6), 0))
+	notch := 1 - 0.26*(1-smoothstep(0, 0.24, side))
+	blur := 0.6/pixelScale() + soft
+	v := 1 - smoothstep(-blur, blur, (side-wide)*unit*0.8)
+	v *= 1 - smoothstep(-blur, blur, (u.x-notch)*unit)
+	v *= smoothstep(-blur, blur, (u.x+1)*unit)
+	// Deep at the foot, pale to the rim, with faint veins and a fold.
+	color := mix(tint*vec3(0.96, 0.6, 0.72), tint, smoothstep(0.02, 0.5, h))
+	color = mix(color, vec3(1), 0.4*smoothstep(0.55, 1, h)+0.25*smoothstep(0.55, 1, side/max(wide, 0.01)))
+	color *= 1 - 0.07*smoothstep(0.8, 1, cos(atan2(u.y, u.x+1.5)*42))*smoothstep(4, 9, unit)
+	color *= 0.93 + 0.07*smoothstep(-0.05, 0.05, u.y)
+	return vec4(color, v)
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
@@ -82,60 +98,27 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	p := pos - vec2(instanceData(1), instanceData(2))
 	d := length(p)
 	shade := 1.0
-	ink := int(instanceData(7) + 0.5)
 	v := 0.0
+	color := vec3(0)
 	if kind == 0 {
 		v = 1 - smoothstep(size*0.35, size, d)
 	} else if kind == 1 {
 		v = exp(-d*d/(size*size)) + 0.3*exp(-d*d/(size*size*6))
 		v *= 1 - smoothstep(4.5*size, 6*size, d)
-	} else if kind == 4 {
+	} else if kind == 5 {
 		rim := 1 - smoothstep(0.2, 1.1, abs(d-size+0.6))
 		lit := 0.55 - 0.45*dot(p, vec2(0.6, 0.8))/max(d, 0.01)
 		spot := length(p + vec2(0.36, 0.42)*size)
 		v = rim*(0.35+0.65*lit) + squash*(0.08*edge(d-size)+0.9*exp(-spot*spot/(0.03*size*size+0.1)))
-	} else if kind == 5 {
-		deep := 0.55 + 0.25*sin(pos.x*0.021+1) + 0.2*sin(pos.x*0.057+2.1)
-		deep *= smoothstep(0, 26, pos.x) * (1 - smoothstep(turn-26, turn, pos.x))
-		v = edge(-p.y - size*deep) * smoothstep(0, 0.4, size*deep)
 	} else if kind == 6 {
-		at := vec2(p.x, p.y+size)
-		inside := step(0, at.x) * step(at.x, turn) * step(0, at.y)
-		rim := max(1-smoothstep(0, 1.2, at.y), 0.5*(1-smoothstep(0, 1, min(at.x, turn-at.x))))
-		v = inside * (0.1 + 0.3*rim) * (0.5 + 0.5*smoothstep(size, 0, at.y))
-		cell := floor((at - vec2(5, 8)) / vec2(6, 8))
-		corner := vec2(5, 8) + cell*vec2(6, 8)
-		in := at - corner
-		if squash > 0 && corner.x > 4 && corner.x < turn-7 && corner.y > 7 && corner.y < size-8 && in.x < 2.6 && in.y < 3.6 {
-			luck := fract(sin(dot(cell+squash, vec2(12.9898, 78.233))) * 43758.5453)
-			// Now and then somebody turns a light on or off.
-			lit := fract(luck*17 + Seconds*(0.004+0.01*luck))
-			if lit < 0.42 {
-				v = 0.75 * smoothstep(0, 0.01, lit) * smoothstep(0.42, 0.41, lit)
-				ink = 3
-				if luck > 0.8 {
-					ink = 0
-				} else if luck > 0.5 {
-					ink = 1
-				}
-			}
-		}
-	} else if kind == 7 || kind == 8 {
-		c := cos(turn)
-		k := sin(turn)
-		q := vec2(c*p.x+k*p.y, c*p.y-k*p.x)
-		far := length(vec2(max(abs(q.x)-size, 0), q.y))
-		v = 1 - smoothstep(squash-0.5, squash+0.5, far)
-		v += 0.4 * exp(-far*far/(squash*squash*5)) * (1 - smoothstep(4*squash, 6*squash, far))
-		if kind == 8 {
-			head := clamp(q.x/size*0.5+0.5, 0, 1)
-			v *= head * head
-		} else {
-			shade = 1 + 0.5*(1-smoothstep(0, squash, far))
-		}
-	} else if kind == 9 {
-		up := clamp(-p.y/size, 0, 1)
-		v = (1 - up) * (1 - up) * (0.7 + 0.3*sin(pos.x*0.006+1))
+		// Two drifts, one behind the other. The top is bright and the snow below
+		// it dim, for what is written over it to stay easy to read.
+		front := (0.62 + 0.17*sin(p.x*0.0071+0.6) + 0.07*sin(p.x*0.0163+1) + 0.02*sin(p.x*0.043+2.1)) * size
+		back := (0.8 + 0.14*sin(p.x*0.0092+3.5) + 0.05*sin(p.x*0.021+0.4)) * size
+		under := vec2(front, back) + p.y
+		v = edge(-under.y) * (0.2 + 0.3*exp(-max(under.y, 0)/9))
+		v = max(v, edge(-under.x)*(0.36+0.64*exp(-max(under.x, 0)/10)))
+		v *= smoothstep(0, 0.6, back)
 	} else {
 		c := cos(turn)
 		k := sin(turn)
@@ -144,10 +127,27 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		u := vec2(q.x, q.y/flat) / size
 		side := abs(u.y)
 		if kind == 2 {
-			wide := 0.62 * sqrt(max(1-u.x*u.x, 0)) * (0.8 + 0.3*u.x)
-			tip := 1 - 0.3*(1-smoothstep(0, 0.28, side))
-			v = edge((side-wide)*size*flat) * edge((u.x-tip)*size) * step(-1, u.x)
-			shade = 0.86 + 0.14*smoothstep(-1, 0.6, u.x)
+			// Seen from the side it is a bent sliver.
+			u.y = (q.y - (1-flat)*0.22*size*(u.x*u.x-0.35)) / size / flat
+			got := petal(u, size, instanceData(8), Tints[int(instanceData(7)+0.5)].rgb)
+			color = got.rgb * (0.86 + 0.14*flat)
+			v = got.a
+		} else if kind == 4 {
+			turnBy := atan2(u.y, u.x)
+			fifth := 6.2831853 / 5
+			near := turnBy - fifth*floor(turnBy/fifth+0.5)
+			r := length(u)
+			got := petal(vec2(cos(near)*r*2.1-1.12, sin(near)*r*1.75), size*0.5, instanceData(8), Tints[int(instanceData(7)+0.5)].rgb)
+			color = got.rgb
+			v = got.a
+			// The threads in its middle, each with a dot at its end.
+			thread := abs(fract(turnBy/6.2831853*13)-0.5) * r * 0.48
+			lines := (1 - smoothstep(0.01, 0.035, thread)) * step(r, 0.34)
+			color = mix(color, vec3(0.86, 0.3, 0.46), 0.6*lines)
+			color = mix(color, vec3(1, 0.82, 0.4), 1-smoothstep(0.03, 0.07, length(vec2(thread, r-0.36))))
+			middle := 1 - smoothstep(0.06, 0.11, r)
+			color = mix(color, vec3(0.8, 0.28, 0.42), middle)
+			v = max(v, middle)
 		} else {
 			wide := 0.45 * max(1-u.x*u.x, 0) * (1 - 0.3*u.x)
 			v = edge((side-wide)*size*flat) * step(abs(u.x), 1)
@@ -156,14 +156,17 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			shade = 0.72 + 0.28*smoothstep(0, 0.12, side)
 		}
 	}
-	tint := Tints[ink]
+	tint := Tints[int(instanceData(7)+0.5)]
+	if kind == 2 || kind == 4 {
+		tint = vec4(color, 1)
+	}
 	return vec4(min(tint.rgb*shade, vec3(1)), 1) * min(v, 1) * min(instanceData(6)*Strength, 1)
 }
 `)
 })
 
 // drawSprites paints the sprites that show in r.
-func drawSprites(p *ui.Painter, r ui.Rect, sprites []backdropSprite, tints [4]s.Color, strength float32, seconds float64) {
+func drawSprites(p *ui.Painter, r ui.Rect, sprites []backdropSprite, tints [4]s.Color, strength float32) {
 	fast := p.Accelerated()
 	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
 	p.Clip(r, panelRadius(p, r, backdropSheetOr(r)), func() {
@@ -177,11 +180,11 @@ func drawSprites(p *ui.Painter, r ui.Rect, sprites []backdropSprite, tints [4]s.
 				continue
 			}
 			x, y := batchQuad(p.Scale(), x0, y0, x1, y1)
-			markBatch.data = append(markBatch.data, float32(m.kind), m.x-x, m.y-y, m.size, m.angle, m.squash, m.alpha, float32(m.tint))
+			markBatch.data = append(markBatch.data, float32(m.kind), m.x-x, m.y-y, m.size, m.angle, m.squash, m.alpha, float32(m.tint), m.soft)
 		}
 		if len(markBatch.rects) > 0 {
-			spriteShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 8},
-				shader.Options{Uniforms: map[string]any{"Tints": tintValues(tints), "Strength": strength, "Seconds": float32(seconds)}})
+			spriteShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 9},
+				shader.Options{Uniforms: map[string]any{"Tints": tintValues(tints), "Strength": strength}})
 		}
 	})
 }
@@ -209,15 +212,17 @@ func (m backdropSprite) draw(p *ui.Painter, ink s.Color) {
 	case spriteBubble:
 		p.Border(ui.Rect{X: m.x - m.size, Y: m.y - m.size, W: 2 * m.size, H: 2 * m.size}, ink.Alpha(0.7), 1, m.size)
 	case spriteBank:
-		p.Fill(ui.Rect{X: m.x + 13, Y: m.y - m.size*0.55, W: m.angle - 26, H: m.size * 0.55}, ink, 1)
-	case spriteTower:
-		p.Fill(ui.Rect{X: m.x, Y: m.y - m.size, W: m.angle, H: m.size}, ink.Alpha(0.14), 0)
-	case spriteTube, spriteComet:
-		sin, cos := math.Sincos(float64(m.angle))
-		dx, dy := float32(cos)*m.size, float32(sin)*m.size
-		p.StrokePolyline([][2]float32{{m.x - dx, m.y - dy}, {m.x + dx, m.y + dy}}, 2*m.squash, ink.Alpha(0.6))
-	case spriteHaze:
-		p.FillGradient(ui.Rect{X: m.x, Y: m.y - m.size, W: m.angle, H: m.size}, ui.LinearGradient{From: ink.Alpha(0), To: ink.Alpha(0.6), Angle: 180}, 0)
+		const wide = 3
+		for x := m.x; x < m.x+m.angle; x += wide {
+			top := m.top(x + wide/2)
+			p.Fill(ui.Rect{X: x, Y: m.y - top, W: wide, H: top}, ink.Alpha(0.3), 0)
+		}
+	case spriteBlossom:
+		for i := range 5 {
+			sin, cos := math.Sincos(float64(m.angle) + 2*math.Pi/5*float64(i))
+			size := m.size * 0.36
+			p.Fill(ui.Rect{X: m.x + float32(cos)*m.size*0.5 - size, Y: m.y + (float32(sin)*m.size*0.5-size)*m.squash, W: 2 * size, H: 2 * size * m.squash}, ink, size*m.squash)
+		}
 	default:
 		sin, cos := math.Sincos(float64(m.angle))
 		dx, dy := float32(cos)*m.size*0.6, float32(sin)*m.size*0.6

@@ -9,7 +9,7 @@ import (
 )
 
 // The background effects besides stars and rain: snow, petals and leaves that
-// fall, bubbles that rise, fireflies that wander, an aurora and a neon city. Where each thing is follows from its
+// fall, bubbles that rise, fireflies that wander, an aurora and power lines. Where each thing is follows from its
 // number and the time alone, so nothing is kept between pictures.
 
 // backdropScene is what sets one of these effects apart.
@@ -19,6 +19,10 @@ type backdropScene struct {
 	wind  float64
 	// lands is set for what comes to rest on the bar at the window's foot.
 	lands bool
+	// settles is set where the user chooses how long that stays.
+	settles bool
+	// gathers is set where it piles up, as deep as the user chooses.
+	gathers bool
 	// faint scenes cover more of a panel, so they stay further behind its text.
 	faint bool
 	// rate is how many pictures show in a second, backdropRate when 0.
@@ -34,16 +38,16 @@ func sceneTints(a, b, c, d string) [4]s.Color {
 }
 
 var backdropScenes = map[string]*backdropScene{
-	"snow": {windy: true, wind: 6, lands: true, layOut: layOutSnow,
+	"snow": {windy: true, wind: 6, lands: true, gathers: true, layOut: layOutSnow,
 		night: sceneTints("#ffffff", "#e6eefb", "#d3e0f5", "#ffffff"), day: sceneTints("#7f9cc4", "#8fa9cc", "#6d8cb8", "#8fa9cc")},
-	"petals": {windy: true, wind: 22, lands: true, layOut: layOutPetals,
-		night: sceneTints("#ffc4d6", "#ffd9e4", "#f9a8c0", "#ffeaf0"), day: sceneTints("#ee8fae", "#f3a9c0", "#e2749a", "#f0b6c8")},
-	"leaves": {windy: true, wind: 16, lands: true, layOut: layOutLeaves,
+	"petals": {windy: true, wind: 22, lands: true, settles: true, layOut: layOutPetals,
+		night: sceneTints("#ffc6d6", "#ffd6e2", "#ffb1c8", "#ffe6ee"), day: sceneTints("#f79bb8", "#f9aec6", "#f286a8", "#fabdd0")},
+	"leaves": {windy: true, wind: 16, lands: true, settles: true, layOut: layOutLeaves,
 		night: sceneTints("#d98a3d", "#c9632f", "#e3b34d", "#a9603a"), day: sceneTints("#c4702a", "#b04a22", "#c98f1f", "#8a4a2a")},
 	"aurora": {faint: true, rate: auroraRate, paint: paintAurora,
-		night: sceneTints("#3dffa8", "#8a5cff", "#35d6e8", "#ff6bc8"), day: sceneTints("#2fbf86", "#8d6be0", "#38a9c4", "#d870b4")},
-	"neon": {windy: true, wind: 5, lands: true, faint: true, layOut: layOutNeon,
-		night: sceneTints("#ff3fa4", "#22e0ff", "#a66bff", "#ffd35a"), day: sceneTints("#d6207f", "#0b8fb0", "#7a45d0", "#b57a10")},
+		night: sceneTints("#5dffa0", "#2fe6b0", "#4a8cff", "#b45cff"), day: sceneTints("#1fbf78", "#22b5a0", "#5a86e8", "#a56be0")},
+	"circuit": {faint: true, rate: circuitRate, paint: paintCircuit,
+		night: sceneTints("#2fe0ff", "#8f7bff", "#ffffff", "#ffffff"), day: sceneTints("#0a94c4", "#6a55e0", "#123a6e", "#123a6e")},
 	"bubbles": {layOut: layOutBubbles,
 		night: sceneTints("#cfe6ff", "#d9f3ff", "#e2dcff", "#d5fff4"), day: sceneTints("#4f86c0", "#4a9bb8", "#7a76c4", "#4aa091")},
 	"fireflies": {layOut: layOutFireflies,
@@ -61,6 +65,28 @@ type backdropTune struct {
 	Speed  float64  `json:"speed,omitempty"`
 	Amount float64  `json:"amount,omitempty"`
 	Wind   *float64 `json:"wind,omitempty"`
+	// Lie is how many seconds what has landed stays, defaultLie when missing.
+	Lie *float64 `json:"lie,omitempty"`
+	// Deep is how high the snow piles up, in DIPs, defaultDeep when missing.
+	Deep *float64 `json:"deep,omitempty"`
+}
+
+const defaultLie, maxLie = 30.0, 120.0
+
+func (tune backdropTune) lie() float64 {
+	if tune.Lie == nil || math.IsNaN(*tune.Lie) {
+		return defaultLie
+	}
+	return min(max(*tune.Lie, 0), maxLie)
+}
+
+const defaultDeep, maxDeep = 16.0, 80.0
+
+func (tune backdropTune) deep() float64 {
+	if tune.Deep == nil || math.IsNaN(*tune.Deep) {
+		return defaultDeep
+	}
+	return min(max(*tune.Deep, 0), maxDeep)
 }
 
 const minTune, maxTune = 0.25, 3.0
@@ -82,6 +108,10 @@ type sceneChoice struct {
 	scene         *backdropScene
 	speed, amount float64
 	slant         float64
+	// lie is how long what has landed stays, in seconds.
+	lie float64
+	// deep is how high the snow piles up.
+	deep float64
 }
 
 var currentScene atomic.Pointer[sceneChoice]
@@ -93,7 +123,7 @@ func setScene(settings appSettings) {
 		return
 	}
 	tune := settings.BackdropTunes[settings.BackdropEffect]
-	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount()}
+	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep()}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
@@ -128,7 +158,9 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 		tints = choice.scene.day
 	}
 	if choice.scene.faint {
-		strength = max(strength, 0.5)
+		if r != sheet {
+			strength = max(strength*0.75, 0.4)
+		}
 	} else {
 		strength = max(strength, 0.85)
 	}
@@ -139,7 +171,7 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 	if sceneSprites.of != now {
 		sceneSprites.of, sceneSprites.sprites = now, choice.scene.layOut(now, sceneSprites.sprites[:0])
 	}
-	drawSprites(p, r, sceneSprites.sprites, tints, strength, seconds)
+	drawSprites(p, r, sceneSprites.sprites, tints, strength)
 }
 
 // perArea is how many things the scene has when each takes area square DIPs.
@@ -185,6 +217,15 @@ func (now sceneMoment) lies(f sceneFall) bool {
 }
 
 func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
+	// Snow gathers where it lands, in a minute or two. Under the bar at the
+	// foot, whose text it would hide, there is only a little.
+	deep := now.choice.deep * (1 - math.Exp(-now.seconds/40*now.choice.amount))
+	foot := backdropSprite{kind: spriteBank, x: now.sheet.X, y: now.sheet.Y + now.sheet.H, size: float32(deep), angle: now.sheet.W, alpha: 0.9, tint: 1}
+	var ledge backdropSprite
+	if now.floor.step {
+		foot.size = min(foot.size, 4)
+		ledge = backdropSprite{kind: spriteBank, x: now.sheet.X, y: now.floor.y + 1, size: float32(deep), angle: now.sheet.W, alpha: 0.9, tint: 1}
+	}
 	for i := range now.perArea(2300) {
 		// Most flakes are far off: small, faint and slow.
 		near := rainNoise(i, 1)
@@ -197,40 +238,59 @@ func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 			}
 			alpha *= 1 - f.rest/0.7
 		}
+		// It is lost in the snow that lies there already.
+		bank := foot
+		if f.step {
+			bank = ledge
+		}
+		if sunk := float32(f.y) - bank.y + bank.top(float32(f.x)); bank.size > 0 && sunk > 0 {
+			if alpha *= 1 - float64(sunk)/4; alpha <= 0 {
+				continue
+			}
+		}
 		sprites = append(sprites, backdropSprite{kind: spriteFlake, x: float32(f.x), y: float32(f.y), size: float32(1.2 + 3*near), alpha: float32(alpha), tint: i % 4})
 	}
-	// Snow gathers where it lands, in a minute or so.
-	deep := float32(3.6 * (1 - math.Exp(-now.seconds/40*now.choice.amount)))
-	foot := now.sheet.Y + now.sheet.H
-	sprites = append(sprites, backdropSprite{kind: spriteBank, x: now.sheet.X - 26, y: foot, size: deep, angle: now.sheet.W + 52, alpha: 0.7})
-	if now.floor.step {
-		sprites = append(sprites, backdropSprite{kind: spriteBank, x: now.floor.left - 4, y: now.floor.y + 1, size: deep, angle: now.floor.right - now.floor.left + 8, alpha: 0.7})
+	for _, bank := range [...]backdropSprite{foot, ledge} {
+		if bank.size > 0 {
+			sprites = append(sprites, bank)
+		}
 	}
 	return sprites
 }
 
 func layOutPetals(now sceneMoment, sprites []backdropSprite) []backdropSprite {
-	return now.flutter(sprites, spritePetal, 12000, 5, 3, 30)
+	return now.flutter(sprites, spritePetal, 12500, 4.6, 7, 34)
 }
 
 func layOutLeaves(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 	return now.flutter(sprites, spriteLeaf, 20000, 7, 4.5, 42)
 }
 
-// flutter lays out petals or leaves, one for each area square DIPs, which tumble
-// down swinging from side to side and lie a while where they land.
+// maxFlutter bounds how many petals or leaves there are, on the ground and off.
+const maxFlutter = 1500
+
+// flutter lays out petals or leaves, which tumble down swinging from side to
+// side and lie a while where they land. One is in the air for each area square
+// DIPs, however many lie on the ground.
 func (now sceneMoment) flutter(sprites []backdropSprite, kind spriteKind, area, small, more, swing float64) []backdropSprite {
-	const lie = 2.6
-	for i := range now.perArea(area) {
+	const fade = 2.5
+	lie := now.choice.lie + fade
+	aloft := float64(now.sheet.H) / (43 * now.choice.speed)
+	for i := range min(int(float64(now.perArea(area))*(aloft+lie)/aloft), maxFlutter) {
 		beat := 0.7 + 0.6*rainNoise(i, 6)
-		f := now.fall(i, 30+26*rainNoise(i, 2), lie, swing*(0.5+0.5*rainNoise(i, 3)), beat)
+		near := rainNoise(i, 12)
+		if kind == spritePetal {
+			// Petals are at all distances, most of them far.
+			near *= near
+		}
+		f := now.fall(i, 28+18*rainNoise(i, 2)+16*near, lie, swing*(0.5+0.5*rainNoise(i, 3)), beat)
 		pace := math.Sqrt(now.choice.speed)
 		phase := 2 * math.Pi * rainNoise(i, 8)
 		// It leans into its swing, turns slowly round and shows now its face
 		// and now its edge.
 		angle := 0.8*math.Cos(beat*f.aloft*pace+phase) + (0.5+0.7*rainNoise(i, 9))*f.aloft*pace*math.Copysign(1, rainNoise(i, 10)-0.5)
 		face := 0.3 + 0.7*math.Abs(math.Cos((0.9+rainNoise(i, 11))*f.aloft*pace+phase))
-		size := small + more*rainNoise(i, 12)
+		size := small + more*near
 		alpha := 0.7 + 0.25*rainNoise(i, 13)
 		// Near the floor it settles flat.
 		if settle := 1 - f.above/36; settle > 0 {
@@ -238,13 +298,27 @@ func (now sceneMoment) flutter(sprites []backdropSprite, kind spriteKind, area, 
 			angle += (level - angle) * settle
 			face += (0.34 - face) * settle
 		}
+		shape, soft := kind, 0.0
+		if kind == spritePetal {
+			// All sway together as the wind comes and goes, the near ones more.
+			f.x += (10 + 22*near) * math.Sin(now.seconds*0.5*pace-f.y*0.006) * min(f.above/140, 1)
+			soft = 0.9 * max(0.35-near, 0)
+			alpha = 0.8 + 0.18*near
+			if i%13 == 4 {
+				// A whole flower now and then.
+				shape, size, face = spriteBlossom, 8+4*near, max(face, 0.42)
+			}
+		}
 		if f.rest > 0 {
 			if !now.lies(f) {
 				continue
 			}
-			alpha *= min(1, 2*(1-f.rest/lie))
+			alpha *= min(1, (lie-f.rest)/fade)
+			// Those on the ground lie each its own way, some on others.
+			angle += (rainNoise(i, 14+f.turn) - 0.5) * 0.7 * min(f.rest*3, 1)
+			f.y -= 2.5 * rainNoise(i, 15+f.turn) * min(f.rest*3, 1)
 		}
-		sprites = append(sprites, backdropSprite{kind: kind, x: float32(f.x), y: float32(f.y) - 1, size: float32(size),
+		sprites = append(sprites, backdropSprite{kind: shape, soft: float32(soft), x: float32(f.x), y: float32(f.y) - 1, size: float32(size),
 			angle: float32(math.Mod(angle, 2*math.Pi)), squash: float32(face), alpha: float32(alpha), tint: i % 4})
 	}
 	return sprites
