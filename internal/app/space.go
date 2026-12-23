@@ -12,17 +12,24 @@ import (
 )
 
 // A sky behind the page: stars that twinkle and drift over a flat ground. The
-// workspace's panels carry the same stars, dimmed. It is one of two background
-// effects, with rain.go's, either of which the user can choose for any theme. It rests when the desktop asks for less motion.
+// workspace's panels carry the same stars, dimmed. It is one of the background
+// effects, with those of rain.go and backdrop_scenes.go, any of which the user
+// can choose for any theme. All rest when the desktop asks for less motion.
 
 // backdropStars and backdropRain are the user's choice, set when the settings
-// are loaded or changed.
-var backdropStars, backdropRain atomic.Bool
+// are loaded or changed; currentScene is any other. backdropLands is set for an
+// effect that lands on the step.
+var backdropStars, backdropRain, backdropLands atomic.Bool
 
 // setBackdrop takes the background's choices from the settings.
 func setBackdrop(settings appSettings) {
 	backdropStars.Store(settings.BackdropEffect == "stars")
 	backdropRain.Store(settings.BackdropEffect == "rain")
+	backdropUnfocused.Store(settings.BackdropUnfocused)
+	setScene(settings)
+	scene := currentScene.Load()
+	backdropLands.Store(settings.BackdropEffect == "rain" || scene != nil && scene.scene.lands)
+	rainLightning.Store(settings.RainLightning)
 	way := starDirectionFor(settings.StarDirection)
 	starWay.Store(&way)
 	starPaceBits.Store(math.Float64bits(normalizeStarSpeed(settings.StarSpeed)))
@@ -286,6 +293,49 @@ func (star *spaceStar) shine(t float64) float32 {
 	return star.alpha * (1 - star.depth*float32(0.5+0.5*wave))
 }
 
+// The step is the top of the bar along the window's foot: some of what falls
+// lands on it, the rest goes by to the window's edge.
+var backdropStep struct {
+	y, left, right float32
+	// at is the effect's own time, which rests when the effect does.
+	at float64
+}
+
+// noteBackdropStep records where the bar it is drawn for begins.
+func noteBackdropStep(p *ui.Painter, r ui.Rect) {
+	// Its round corners have no edge to land on.
+	const corner = 8
+	backdropStep.y, backdropStep.left, backdropStep.right, backdropStep.at = r.Y, r.X+corner, r.X+r.W-corner, backdropClock.seconds
+	// A bar that does not change is not painted again unless it asks, and the
+	// step it noted would lapse.
+	if backdropLands.Load() {
+		backdropSeconds(p)
+	}
+}
+
+// backdropFloor is what there is to land on besides the window's edge: the step
+// while a page has drawn one, and its ends.
+type backdropFloor struct {
+	step           bool
+	y, left, right float32
+}
+
+func floorNow(sheet ui.Rect, seconds float64) backdropFloor {
+	top := backdropStep
+	if top.y <= sheet.Y || top.y >= sheet.Y+sheet.H || seconds-top.at >= 1 {
+		return backdropFloor{}
+	}
+	return backdropFloor{true, top.y, top.left, top.right}
+}
+
+// under is where thing i lands: every other one on the step.
+func (f backdropFloor) under(i int, sheet ui.Rect) (y float32, step bool) {
+	if f.step && i%2 == 0 {
+		return f.y, true
+	}
+	return sheet.Y + sheet.H, false
+}
+
 // backdropSheet is the window the effect fills, as it last found it. It is
 // painted before the panels over it, so each window's panels read their own.
 var backdropSheet ui.Rect
@@ -310,13 +360,18 @@ func drawSpaceCard(p *ui.Painter, r ui.Rect) { drawBackdrop(p, r, 0.6, 0.3) }
 
 // drawBackdrop paints the chosen effect, at the strength for night or day.
 func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
-	if !backdropStars.Load() && !backdropRain.Load() {
+	scene := currentScene.Load()
+	if !backdropStars.Load() && !backdropRain.Load() && scene == nil {
 		return
 	}
 	dark := p.Theme().Dark
 	strength := night
 	if !dark {
 		strength = day
+	}
+	if scene != nil {
+		drawScene(p, dark, r, scene, strength)
+		return
 	}
 	if backdropRain.Load() {
 		// Rain keeps more of its strength by day, being thin.
@@ -338,17 +393,21 @@ var backdropClock struct {
 	at      time.Time
 }
 
-// backdropPaused is set while a window without the user's attention paints.
+// backdropUnfocused is the user's choice to keep the effect moving in a window
+// that is not the active one.
+var backdropUnfocused atomic.Bool
+
+// backdropPaused is set while a window whose effect rests paints.
 var backdropPaused bool
 
-// withBackdrop has draw paint a part of the effect on el. The effect rests
-// while the window is not the active one, on the picture it had, and goes on
-// from there: each picture has the whole window shown anew, which costs far
+// withBackdrop has draw paint a part of the effect on el. Unless the
+// user has it go on, the effect rests while the window is not the active one,
+// on the picture it had, and goes on from there: each picture has the whole window shown anew, which costs far
 // more than the effect does.
 func withBackdrop(el ui.Element, draw func(p *ui.Painter, r ui.Rect)) ui.Element {
 	active := ui.Current().WindowActive()
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
-		backdropPaused = !active.Peek()
+		backdropPaused = !active.Peek() && !backdropUnfocused.Load()
 		draw(p, r)
 	})
 	ui.Effect(func() {
@@ -371,10 +430,14 @@ func backdropSeconds(p *ui.Painter) float64 {
 	if backdropPaused {
 		return clock.seconds
 	}
-	p.AnimationFrameRate(backdropRate)
+	rate := float32(backdropRate)
+	if choice := currentScene.Load(); choice != nil && choice.scene.rate > 0 {
+		rate = choice.scene.rate
+	}
+	p.AnimationFrameRate(rate)
 	now := p.Now()
 	// After a rest, or in the window of another clock, it takes one step.
-	const step = time.Second / backdropRate
+	step := time.Duration(float32(time.Second) / rate)
 	if since := now.Sub(clock.at); since >= step*3/4 || since < 0 {
 		if since < 0 || since > 4*step {
 			since = step
@@ -432,12 +495,8 @@ func drawSpaceStars(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 			markBatch.data = append(markBatch.data, seen.x-x, seen.y-y, star.size, star.halo, star.cross, seen.alpha, float32(star.tint))
 		}
 		if len(markBatch.rects) > 0 {
-			var colors [16]float32
-			for i, c := range tints {
-				colors[4*i], colors[4*i+1], colors[4*i+2], colors[4*i+3] = float32(c.R)/255, float32(c.G)/255, float32(c.B)/255, 1
-			}
 			starShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 7},
-				shader.Options{Uniforms: map[string]any{"Tints": colors[:], "Strength": strength}})
+				shader.Options{Uniforms: map[string]any{"Tints": tintValues(tints), "Strength": strength}})
 		}
 	})
 	if len(spaceSky.meteors) > 0 {

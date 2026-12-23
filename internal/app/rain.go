@@ -172,34 +172,12 @@ func rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
 	return drop
 }
 
-// The step is the top of the bar along the window's foot: some drops land on
-// it, the rest fall by to the window's edge.
-var rainStepTop struct {
-	y, left, right float32
-	// at is the effect's own time, which rests when the rain does.
-	at float64
-}
-
-// noteRainStep records where the bar it is drawn for begins.
-func noteRainStep(p *ui.Painter, r ui.Rect) {
-	// Its round corners have no edge to land on.
-	const corner = 8
-	rainStepTop.y, rainStepTop.left, rainStepTop.right, rainStepTop.at = r.Y, r.X+corner, r.X+r.W-corner, backdropClock.seconds
-	// A bar that does not change is not painted again unless it asks, and the
-	// step it noted would lapse.
-	if backdropRain.Load() {
-		backdropSeconds(p)
-	}
-}
-
 // rainMoment is all that the look of the rain depends on.
 type rainMoment struct {
 	sheet                                 ui.Rect
 	seconds, speed, amount, bounce, slant float64
 	look                                  rippleLook
-	// step is the bar's top while there is one, and its ends.
-	step                bool
-	stepY, stepL, stepR float32
+	floor                                 backdropFloor
 }
 
 // rainMarks are the marks of the moment last drawn, which every panel shows a
@@ -220,12 +198,12 @@ func drawRain(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	}
 	now := rainMoment{sheet: backdropSheetOr(r), seconds: seconds, look: currentRippleLook(), slant: float64(rainSlant())}
 	now.speed, now.amount, now.bounce = rainChoice()
-	top := rainStepTop
-	if top.y > now.sheet.Y && top.y < now.sheet.Y+now.sheet.H && seconds-top.at < 1 {
-		now.step, now.stepY, now.stepL, now.stepR = true, top.y, top.left, top.right
-	}
+	now.floor = floorNow(now.sheet, seconds)
 	if rainMarks.of != now {
 		rainMarks.of, rainMarks.marks = now, now.layOut(rainMarks.marks[:0])
+	}
+	if rainLightning.Load() {
+		drawLightning(p, dark, r, seconds, strength)
 	}
 	drawMarks(p, r, rainMarks.marks, ink)
 }
@@ -240,11 +218,7 @@ func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
 	count := rainCount(sheet.W+sheet.H*abs32(slant), now.amount)
 	ripples := rippleShare(count)
 	for i := range count {
-		// Every other drop lands on the step, while a page has drawn one.
-		floor, step := sheet.Y+sheet.H, now.step && i%2 == 0
-		if step {
-			floor = now.stepY
-		}
+		floor, step := now.floor.under(i, sheet)
 		drop := rainDropAt(i, sheet.W, floor-sheet.Y, now.seconds, now.speed, splash)
 		// The wind carries every drop sideways as it falls, so they start as
 		// far upwind as that takes to cover the whole foot.
@@ -262,7 +236,7 @@ func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
 			continue
 		}
 		// Past the ends of the step there is nothing to strike.
-		if drop.splash >= splash || step && (x < now.stepL || x > now.stepR) {
+		if drop.splash >= splash || step && (x < now.floor.left || x > now.floor.right) {
 			continue
 		}
 		at := splashAt{x: x, y: floor + 0.5, age: drop.splash, gone: drop.splash / splash,

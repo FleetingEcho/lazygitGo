@@ -87,6 +87,8 @@ func TestSpaceListSelectionIsGray(t *testing.T) {
 func TestBackdropShadersCompile(t *testing.T) {
 	markShader()
 	starShader()
+	spriteShader()
+	auroraShader()
 }
 
 func TestSpaceMomentFillsItsWindow(t *testing.T) {

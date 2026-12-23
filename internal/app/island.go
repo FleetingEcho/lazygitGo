@@ -77,7 +77,7 @@ func islandShadow(theme *ui.Theme) s.Color {
 // statusCard is the island of a status bar, a step the rain can land on.
 func statusCard(bar ui.Element) ui.Element {
 	return withBackdrop(islandCard(bar), func(p *ui.Painter, r ui.Rect) {
-		noteRainStep(p, r)
+		noteBackdropStep(p, r)
 		drawSpaceCard(p, r)
 	})
 }

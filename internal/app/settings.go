@@ -345,9 +345,17 @@ type appSettings struct {
 	// HomeRecentHidden hides the recent-repositories list on Home so a chosen
 	// image shows unobstructed. False, the zero value, keeps the list.
 	HomeRecentHidden bool `json:"homeRecentHidden"`
-	// BackdropEffect is the animated background: "stars" or "rain". Empty,
-	// the default, or unknown, is none.
+	// BackdropEffect is the animated background: "stars", "rain" or one of
+	// backdropScenes. Empty, the default, or unknown, is none.
 	BackdropEffect string `json:"backdropEffect,omitempty"`
+	// BackdropUnfocused keeps the effect moving while the window is not the
+	// active one. False, the default, rests it to save power.
+	BackdropUnfocused bool `json:"backdropUnfocused,omitempty"`
+	// BackdropTunes are the speed, amount and wind of the backdropScenes the
+	// user has changed, by their names.
+	BackdropTunes map[string]backdropTune `json:"backdropTunes,omitempty"`
+	// RainLightning has the sky light up now and then while it rains.
+	RainLightning bool `json:"rainLightning,omitempty"`
 	// RainSpeed, RainAmount and RainBounce multiply how fast and how thick the
 	// rain falls, and how high it splashes. Zero is the default: 1 for the
 	// speed, and 2 for the amount and the bounce.
