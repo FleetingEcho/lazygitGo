@@ -37,7 +37,7 @@ esac
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	found, err := list(context.Background(), Podman, filepath.Join(dir, Podman))
+	found, err := list(context.Background(), Podman, filepath.Join(dir, Podman), "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,19 +20,19 @@ const folders = `/tmp "$HOME" /var/tmp /dev/shm`
 // Dial copies the helper into a running container, unless it is there already,
 // and starts it. The connection is the helper's input and output; closing it
 // ends the helper and everything it started.
-func Dial(ctx context.Context, engine, name string) (net.Conn, error) {
-	if !ValidEngine(engine) || !ValidName(name) {
+func Dial(ctx context.Context, engine, place, name string) (net.Conn, error) {
+	if !ValidEngine(engine) || !ValidName(name) || place != "" && !ValidContext(place) {
 		return nil, fmt.Errorf("invalid container %q of %q", name, engine)
 	}
 	path, ok := Find(engine)
 	if !ok {
 		return nil, fmt.Errorf("%s is not installed on this machine", engine)
 	}
-	program, err := install(ctx, engine, path, name)
+	program, err := install(ctx, engine, place, path, name)
 	if err != nil {
 		return nil, err
 	}
-	command := exec.Command(path, "exec", "-i", name, program, "serve")
+	command := exec.Command(path, at(engine, place, "exec", "-i", name, program, "serve")...)
 	executil.ConfigureBackgroundCommand(command)
 	stdin, err := command.StdinPipe()
 	if err != nil {
@@ -51,8 +51,8 @@ func Dial(ctx context.Context, engine, name string) (net.Conn, error) {
 }
 
 // install is the helper's path inside the container.
-func install(ctx context.Context, engine, path, name string) (string, error) {
-	machine, err := run(ctx, engine, path, nil, "exec", name, "/bin/sh", "-c", "uname -m")
+func install(ctx context.Context, engine, place, path, name string) (string, error) {
+	machine, err := run(ctx, engine, path, nil, at(engine, place, "exec", name, "/bin/sh", "-c", "uname -m")...)
 	if err != nil {
 		return "", fmt.Errorf("cannot run a command in %s, which needs to be running and have /bin/sh: %w", name, err)
 	}
@@ -72,7 +72,7 @@ func install(ctx context.Context, engine, path, name string) (string, error) {
 	// Only a copy this user owns is run: /tmp is shared.
 	present := `for d in ` + folders + `; do p="$d/` + program.name + `"; ` +
 		`if [ -O "$p" ] && "$p" version >/dev/null 2>&1; then echo "$p"; exit 0; fi; done`
-	found, err := run(ctx, engine, path, nil, "exec", name, "/bin/sh", "-c", present)
+	found, err := run(ctx, engine, path, nil, at(engine, place, "exec", name, "/bin/sh", "-c", present)...)
 	if err != nil {
 		return "", err
 	}
@@ -90,7 +90,7 @@ func install(ctx context.Context, engine, path, name string) (string, error) {
 		`for d in ` + folders + `; do q="$d/` + program.name + `"; ` +
 		`if [ "$q" != "$p" ] && [ -O "$q" ] && ! "$q" version >/dev/null 2>&1; then rm -f "$q"; fi; done; ` +
 		`[ -n "$have" ] && "$have" version >/dev/null 2>&1 || { rm -f "$have"; exit 3; }`
-	copied, err := run(ctx, engine, path, program.data, "exec", "-i", name, "/bin/sh", "-c", copyIn)
+	copied, err := run(ctx, engine, path, program.data, at(engine, place, "exec", "-i", name, "/bin/sh", "-c", copyIn)...)
 	if err != nil {
 		return "", fmt.Errorf("copy the helper into %s, which needs a writable folder that runs programs: %w", name, err)
 	}

@@ -33,7 +33,10 @@ type Container struct {
 	// ID tells one container from another: both engines may hold one of a name.
 	ID string
 	// Paused takes no command until it is unpaused.
-	Paused                      bool
+	Paused bool
+	// Context is the Docker context or Podman connection it was found through,
+	// when it has to be remembered; empty follows the engine's current one.
+	Context                     string
 	Engine, Name, Image, Status string
 	// Workdir is where the image says work starts; often the repository.
 	Workdir string
@@ -111,7 +114,7 @@ func List(ctx context.Context) ([]Container, error) {
 			continue
 		}
 		installed = true
-		asking.Go(func() { lists[i], failures[i] = list(ctx, engine, path) })
+		asking.Go(func() { lists[i], failures[i] = list(ctx, engine, path, remoteCurrent(ctx, engine, path)) })
 	}
 	asking.Wait()
 	var all []Container
@@ -142,9 +145,9 @@ func List(ctx context.Context) ([]Container, error) {
 	return all, errors.Join(problems...)
 }
 
-func list(ctx context.Context, engine, path string) ([]Container, error) {
-	output, err := run(ctx, engine, path, nil, "ps", "-a", "--filter", "status=running", "--filter", "status=paused",
-		"--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}")
+func list(ctx context.Context, engine, path, place string) ([]Container, error) {
+	output, err := run(ctx, engine, path, nil, at(engine, place, "ps", "-a", "--filter", "status=running", "--filter", "status=paused",
+		"--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}")...)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +158,7 @@ func list(ctx context.Context, engine, path string) ([]Container, error) {
 		if len(fields) != 4 || !ValidName(fields[1]) {
 			continue
 		}
-		found = append(found, Container{Engine: engine, ID: fields[0], Name: fields[1], Image: fields[2], Status: fields[3],
+		found = append(found, Container{Engine: engine, Context: place, ID: fields[0], Name: fields[1], Image: fields[2], Status: fields[3],
 			// Both engines list a paused one as running, and say so here.
 			Paused: strings.Contains(strings.ToLower(fields[3]), "paused")})
 		names = append(names, fields[1])
@@ -164,7 +167,7 @@ func list(ctx context.Context, engine, path string) ([]Container, error) {
 		return found, nil
 	}
 	// The folder is a convenience: the list is good without it.
-	output, err = run(ctx, engine, path, nil, append([]string{"inspect", "--type", "container", "--format", "{{.Name}}\t{{.Config.WorkingDir}}"}, names...)...)
+	output, err = run(ctx, engine, path, nil, at(engine, place, append([]string{"inspect", "--type", "container", "--format", "{{.Name}}\t{{.Config.WorkingDir}}"}, names...)...)...)
 	if err != nil {
 		return found, nil
 	}

@@ -251,3 +251,89 @@ func TestContainerPickerPaused(t *testing.T) {
 	}
 	issueShot(t, h, "ctr-paused")
 }
+
+// Choosing a context lists it, and what is opened there remembers it.
+func TestContainerPickerContexts(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.listContainers = func(context.Context) ([]container.Container, error) {
+		return []container.Container{{Engine: container.Docker, ID: "a", Name: "near", Image: "golang:1", Status: "Up"}}, nil
+	}
+	away := container.Place{Engine: container.Docker, Context: "server", Remote: true}
+	h.app.listPlaces = func(context.Context) []container.Place {
+		return []container.Place{{Engine: container.Docker, Context: "default", Current: true}, away}
+	}
+	fail := false
+	h.app.listContainersAt = func(_ context.Context, place container.Place) ([]container.Container, error) {
+		if fail {
+			return nil, errors.New("docker: ssh: connect to host server: timed out")
+		}
+		return []container.Container{{Engine: place.Engine, Context: place.Context, ID: "b", Name: "far", Image: "golang:1", Status: "Up"}}, nil
+	}
+	load := func() {
+		h.waitFor(t, "the containers", func() bool { return !h.app.ssh.containers.loading })
+		h.refresh()
+	}
+	h.app.openContainerPicker()
+	load()
+	if !h.tester.HasText("Current context") || !h.tester.HasText("near") {
+		t.Fatalf("the switcher: %q", h.texts())
+	}
+	issueShot(t, h, "ctr-context")
+	h.app.choosePlace("Docker · server")
+	load()
+	if !h.tester.HasText("far") || h.tester.HasText("near") {
+		t.Fatalf("the other machine: %q", h.texts())
+	}
+	issueShot(t, h, "ctr-context-remote")
+	fail = true
+	h.app.loadContainers()
+	load()
+	if !h.tester.HasText("Could not reach server") {
+		t.Errorf("unreachable: %q", h.texts())
+	}
+	fail = false
+	h.app.loadContainers()
+	load()
+	h.app.chooseContainer(h.app.ssh.containers.found[0])
+	profile, ok := sshworkspace.ContainerProfileFromID(h.app.ssh.workspaceProfileID)
+	if !ok || profile.Context != "server" {
+		t.Errorf("the profile forgot where: %+v", profile)
+	}
+}
+
+// One dialog holds both ways in, and opens on the tab used last.
+func TestRemotePickerTabs(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.listContainers = func(context.Context) ([]container.Container, error) {
+		return []container.Container{{Engine: container.Docker, ID: "a", Name: "web", Image: "golang:1", Status: "Up"}}, nil
+	}
+	h.app.openRemotePicker()
+	h.refresh()
+	if h.app.ssh.containers.open || !h.tester.HasText("Docker / Podman") {
+		t.Fatalf("the first tab: %q", h.texts())
+	}
+	issueShot(t, h, "tabs-ssh")
+	if err := h.tester.Click("Docker / Podman"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.waitFor(t, "the containers", func() bool { return !h.app.ssh.containers.loading })
+	h.refresh()
+	if !h.app.ssh.containers.open || !h.tester.HasText("web") {
+		t.Fatalf("the containers tab: %q", h.texts())
+	}
+	issueShot(t, h, "tabs-containers")
+	if err := h.tester.Click("SSH"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if h.app.ssh.containers.open || h.tester.HasText("web") {
+		t.Fatalf("back on SSH: %q", h.texts())
+	}
+	h.app.showRemoteTab(true)
+	h.app.closeSSHWorkspacePicker()
+	h.app.openRemotePicker()
+	if !h.app.ssh.containers.open {
+		t.Error("the last tab was not remembered")
+	}
+}

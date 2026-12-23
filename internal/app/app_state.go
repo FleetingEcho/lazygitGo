@@ -549,6 +549,11 @@ type app struct {
 	cockpit          cockpitUIState
 	changeRequests   changeRequestsUIState
 	issues           issuesUIState
+	// lastRemoteContainers is the tab of the remote dialog used last.
+	lastRemoteContainers bool
+	// listPlaces and listContainersAt replace the engines' contexts in tests.
+	listPlaces       func(context.Context) []container.Place
+	listContainersAt func(context.Context, container.Place) ([]container.Container, error)
 	// containersAfterSettings reopens Open container once Settings closes.
 	containersAfterSettings bool
 	// listContainers replaces asking Docker and Podman, in tests.

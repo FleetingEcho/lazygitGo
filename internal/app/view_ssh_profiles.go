@@ -191,10 +191,7 @@ func (a *app) sshWorkspaceModal() {
 		})
 		back.OverlayShortcut(0, ui.KeyEscape, dismiss)
 		back.Children(func() {
-			title := "Open SSH workspace"
-			if a.ssh.containers.open {
-				title = "Open container"
-			}
+			const title = "Open remote workspace"
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title))
 			panel.Style(s.Width(760), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
@@ -207,32 +204,32 @@ func (a *app) sshWorkspaceModal() {
 				if _, chosen := a.selectedSSHProfile(); chosen {
 					return s.Px(0)
 				}
-				// Both lists are short in the main: a low dialog that grows.
-				return s.Px(380)
+				// One height for both tabs, so switching does not move them.
+				return s.Px(500)
 			}))
 			pressOnBackdrop(back, panel, dismiss)
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 					ui.Show(live(func() bool { _, ok := a.selectedSSHProfile(); return ok }), func() {
-						hint := "Choose another profile"
-						if a.ssh.containers.open {
-							hint = "Choose another container"
-						}
-						iconButton("Back", hint, backIcon, nil, a.chooseAnotherSSHProfile)
+						ui.DynamicOn(live(func() bool { return a.ssh.containers.open }), func(containers bool) {
+							hint := "Choose another profile"
+							if containers {
+								hint = "Choose another container"
+							}
+							iconButton("Back", hint, backIcon, nil, a.chooseAnotherSSHProfile)
+						})
 					})
 					ui.Box().Style(s.Width(36), s.Height(36), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),
 						s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
-						icon := remotesIcon
-						if a.ssh.containers.open {
-							icon = containerIcon
-						}
-						ui.Icon(icon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
+						ui.DynamicOn(live(func() bool { return a.ssh.containers.open }), func(containers bool) {
+							icon := remotesIcon
+							if containers {
+								icon = containerIcon
+							}
+							ui.Icon(icon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
+						})
 					})
 					ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
-						subtitle := "Choose a profile and a remote Git folder"
-						if a.ssh.containers.open {
-							subtitle = "Choose a running container and a Git folder in it"
-						}
 						// Once one is chosen, the heading is its name.
 						ui.Text(live(func() string {
 							if selected, ok := a.selectedSSHProfile(); ok {
@@ -244,11 +241,16 @@ func (a *app) sshWorkspaceModal() {
 							if selected, ok := a.selectedSSHProfile(); ok {
 								return sshProfileSummary(selected)
 							}
-							return tr(subtitle)
+							if a.ssh.containers.open {
+								return tr("Choose a running container and a Git folder in it")
+							}
+							return tr("Choose a profile and a remote Git folder")
 						})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"))
 					})
 					iconButton("Close SSH workspace", "Escape", closeIcon, nil, a.closeSSHWorkspacePicker)
 				})
+				// Which way in, until one is taken.
+				ui.Show(live(func() bool { _, chosen := a.selectedSSHProfile(); return !chosen }), a.remoteTabs, nil)
 				// The empty state sits outside the scroll view, so that it can
 				// take the room under the header and center itself in it.
 				// The containers too: what stands for an empty list is centered in

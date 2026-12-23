@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -33,8 +34,12 @@ type containerPickerState struct {
 	query string
 	// showHidden lists the hidden containers, to bring them back.
 	showHidden bool
-	seq        uint64
-	cancel     context.CancelFunc
+	// places is where the engines can look, and place the one chosen; zero is
+	// each engine's current one.
+	places []container.Place
+	place  container.Place
+	seq    uint64
+	cancel context.CancelFunc
 }
 
 func (p *containerPickerState) stop() {
@@ -48,8 +53,53 @@ func (p *containerPickerState) stop() {
 
 func (a *app) openContainerPicker() {
 	a.openSSHWorkspacePicker()
-	a.ssh.containers.open = true
-	a.loadContainers()
+	a.showRemoteTab(true)
+}
+
+// openRemotePicker opens the dialog on the tab used last.
+func (a *app) openRemotePicker() {
+	a.openSSHWorkspacePicker()
+	a.showRemoteTab(a.lastRemoteContainers)
+}
+
+// showRemoteTab turns the dialog to SSH profiles or to containers. What the
+// containers tab listed stays while the dialog is open.
+func (a *app) showRemoteTab(containers bool) {
+	a.ssh.containers.open = containers
+	a.lastRemoteContainers = containers
+	if containers && a.ssh.containers.found == nil && !a.ssh.containers.loading {
+		a.loadContainers()
+	}
+}
+
+// remoteTabs are the two ways to a workspace elsewhere.
+func (a *app) remoteTabs() {
+	selected := bindFunc(func() int {
+		if a.ssh.containers.open {
+			return 1
+		}
+		return 0
+	}, func(v int) { a.showRemoteTab(v == 1) })
+	tabs := ui.TabsBase(selected)
+	recordedInput(tabs.List).Label(tr("Connection type"))
+	tabs.List.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Gap(4), s.Padding(3), s.NoShrink(true), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) }))
+	tabs.List.Children(func() {
+		for _, one := range []struct {
+			label string
+			icon  *ui.SVG
+		}{{"SSH", remotesIcon}, {"Docker / Podman", containerIcon}} {
+			tab := tabs.Tab().Label(one.label)
+			tab.Style(s.Direction(s.Horizontal), s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(7, 11), cornerRadius(7),
+				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
+				s.Checked(s.Background(s.Palette.Accent.Alpha(0.22)), s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
+			tab.Children(func() {
+				ui.Icon(one.icon).Style(s.FontSize(14), s.NoShrink(true))
+				ui.Text(one.label).Style(s.SingleLine(true))
+			})
+		}
+	})
 }
 
 // loadContainers asks the engines what runs now.
@@ -60,23 +110,46 @@ func (a *app) loadContainers() {
 	sequence := picker.seq
 	ctx, cancel := context.WithTimeout(context.Background(), containerListTimeout)
 	picker.cancel = cancel
-	list := a.listContainers
+	list, places := a.listContainers, a.listPlaces
+	if places == nil && list == nil {
+		places = container.Places
+	}
 	if list == nil {
 		list = container.List
+	}
+	place := picker.place
+	if place.Context != "" {
+		listAt := a.listContainersAt
+		if listAt == nil {
+			listAt = container.ListAt
+		}
+		list = func(ctx context.Context) ([]container.Container, error) { return listAt(ctx, place) }
 	}
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
+		var around []container.Place
+		var asking sync.WaitGroup
+		if places != nil {
+			asking.Go(func() { around = places(ctx) })
+		}
 		found, err := list(ctx)
+		asking.Wait()
 		a.updateChanged(func() bool {
 			if sequence != a.ssh.containers.seq || !a.ssh.workspaceOpen {
 				return false
 			}
 			a.ssh.containers.loading, a.ssh.containers.cancel = false, nil
 			a.ssh.containers.found = found
+			a.ssh.containers.places = around
 			a.ssh.containers.noEngine = errors.Is(err, container.ErrNoEngine)
 			if err != nil {
 				a.ssh.containers.err, a.ssh.containers.hint = containerProblem(err)
+				if far := remotePlace(place, around); far != "" && !a.ssh.containers.noEngine {
+					text := strings.TrimSpace(err.Error())
+					a.ssh.containers.err = trf("Could not reach %s", far)
+					a.ssh.containers.hint = text[strings.LastIndexByte(text, '\n')+1:]
+				}
 			}
 			return true
 		})
@@ -88,7 +161,7 @@ func (a *app) loadContainers() {
 func (a *app) chooseContainer(found container.Container) {
 	a.cancelSSHWorkspaceResolve()
 	a.ssh.browser = sshBrowserState{}
-	a.ssh.workspaceProfileID = sshworkspace.ContainerProfile(found.Engine, found.Name).ID
+	a.ssh.workspaceProfileID = sshworkspace.ContainerProfileAt(found.Engine, found.Context, found.Name).ID
 	a.ssh.workspaceRoot = defaultSSHFolder
 	if validSSHRoot(found.Workdir) && found.Workdir != "/" {
 		a.ssh.workspaceRoot = found.Workdir
@@ -103,11 +176,14 @@ func (a *app) containerStep() {
 
 func (a *app) containerList() {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-		// Nothing to search, nothing to type into.
-		ui.Show(live(func() bool { return len(a.ssh.containers.found) > 0 }), func() {
-			input := searchField(bind(&a.ssh.containers.query)).Placeholder(tr("Search containers"))
-			input.Label(tr("Search containers")).Style(s.Grow(1), s.MinWidth(0))
-		}, func() { ui.Spacer() })
+		// Always here, so the toolbar does not change shape under the pointer.
+		input := searchField(bind(&a.ssh.containers.query)).Placeholder(tr("Search containers"))
+		input.Label(tr("Search containers")).Style(s.Grow(1), s.MinWidth(0))
+		// Only with somewhere else to look.
+		ui.Show(live(func() bool {
+			p := &a.ssh.containers
+			return p.place.Context != "" || slices.ContainsFunc(p.places, func(c container.Place) bool { return !c.Current })
+		}), a.placeSwitcher, nil)
 		// The hidden ones have a list of their own, once there are any.
 		ui.Show(live(func() bool { return a.ssh.containers.showHidden || a.hiddenContainerCount() > 0 }), a.containerTabs, nil)
 		flatIconButton("Refresh containers", "Refresh containers", refreshIcon, 15, 5,
@@ -181,7 +257,58 @@ func (a *app) containerTabs() {
 
 const containerRowHeight = 58
 
-func containerKey(c container.Container) string { return c.Engine + "/" + c.Name }
+func containerKey(c container.Container) string {
+	if c.Context != "" {
+		return c.Engine + "@" + c.Context + "/" + c.Name
+	}
+	return c.Engine + "/" + c.Name
+}
+
+func placeLabel(place container.Place) string {
+	if place.Context == "" {
+		return tr("Current context")
+	}
+	return engineName(place.Engine) + " · " + place.Context
+}
+
+// remotePlace names the other machine that was asked, if it was one.
+func remotePlace(chosen container.Place, around []container.Place) string {
+	for _, place := range around {
+		if place.Remote && (chosen.Context == "" && place.Current || chosen.Context == place.Context && chosen.Engine == place.Engine) {
+			return place.Context
+		}
+	}
+	return ""
+}
+
+// placeSwitcher chooses whose containers are listed.
+func (a *app) placeSwitcher() {
+	labels := func() []string {
+		all := []string{placeLabel(container.Place{})}
+		for _, place := range a.ssh.containers.places {
+			all = append(all, placeLabel(place))
+		}
+		return all
+	}
+	chosen := bindFunc(func() string { return placeLabel(a.ssh.containers.place) }, a.choosePlace)
+	recordedInput(selectField(chosen, live(labels))).Label(tr("Docker context or Podman connection")).Style(s.Width(290), s.NoShrink(true))
+}
+
+func (a *app) choosePlace(label string) {
+	picker := &a.ssh.containers
+	next := container.Place{}
+	for _, place := range picker.places {
+		if placeLabel(place) == label {
+			next = place
+		}
+	}
+	if next == picker.place {
+		return
+	}
+	// What is shown belongs to the place being left.
+	picker.place, picker.found, picker.query, picker.showHidden = next, nil, "", false
+	a.loadContainers()
+}
 
 func (a *app) containerHidden(c container.Container) bool {
 	return slices.Contains(a.settings.HiddenContainers, containerKey(c))
@@ -328,7 +455,17 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 	return row
 }
 
-func unpauseCommand(c container.Container) string { return c.Engine + " unpause " + c.Name }
+func unpauseCommand(c container.Container) string {
+	flag := ""
+	switch {
+	case c.Context == "":
+	case c.Engine == container.Podman:
+		flag = " --connection " + c.Context
+	default:
+		flag = " --context " + c.Context
+	}
+	return c.Engine + flag + " unpause " + c.Name
+}
 
 // applyContainerPaths gives the container lookup the saved locations.
 func applyContainerPaths(settings appSettings) {

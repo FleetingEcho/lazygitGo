@@ -636,8 +636,7 @@ func (a *app) pickerActionsView(split bool) {
 			pickerAction("Workbench", "Find worktrees and branches across your repositories", workbenchIcon, split, func() { a.openWorkbenchTab() })
 		})
 		pickerAction("Clone repository", "From a remote Git URL", downloadIcon, split, a.openCloneForm)
-		pickerAction("Open SSH", "Connect to a remote workspace", remotesIcon, split, a.openSSHWorkspacePicker)
-		pickerAction("Open container", "Docker or Podman", containerIcon, split, a.openContainerPicker)
+		pickerAction("SSH or Docker", "Connect to a remote workspace", remotesIcon, split, a.openRemotePicker)
 	})
 }
 
