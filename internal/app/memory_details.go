@@ -2,39 +2,41 @@ package app
 
 import (
 	"runtime"
-	"runtime/debug"
 	"time"
 )
 
 // memoryDetails is where the app's memory is, measured at one moment.
 type memoryDetails struct {
 	At time.Time
-	// Held is what the system says the app holds for itself, shared libraries
-	// left out: the number the status bar shows, for this process alone.
+	// Held is what the status bar shows: the process's memory without the
+	// graphics driver's part.
 	Held uint64
-	// HeapLive is the Go heap's live data after a collection; HeapIdle is memory
-	// the collector has freed that the app has not given back yet.
-	HeapLive, HeapIdle, Stacks uint64
-	Goroutines                 int
+	// GoHeap is what the system charges the app for the Go heap, and HeapLive
+	// the part of it holding data the app can still reach.
+	GoHeap, HeapLive uint64
+	// WindowBuffers is the pictures of the window, and GraphicsDriver what the
+	// system's graphics driver holds for it. Both are zero off macOS.
+	WindowBuffers, GraphicsDriver uint64
+	Goroutines                    int
 	// IndexBuild is what an index build in this tab holds beyond what the tab
 	// held before it began. It is zero when no build is running.
 	IndexBuild uint64
 	// LanguageServers is what the language servers hold. It is listed in the
-	// panel but is not part of Held or the status bar's figure.
+	// panel but is not part of Held or Total.
 	LanguageServers uint64
-	// GraphicsDriver is what the system's graphics driver holds for the window.
-	// It is left out of Held and of the status bar's figure.
-	GraphicsDriver uint64
 }
 
-// Other is what is held beyond the Go heap and the thread stacks: the window's
-// buffers, the runtime's own tables and cgo allocations.
+// Total is all the system counts for this process.
+func (d memoryDetails) Total() uint64 { return d.Held + d.GraphicsDriver }
+
+// GPU is what is held to draw the window.
+func (d memoryDetails) GPU() uint64 { return d.WindowBuffers + d.GraphicsDriver }
+
+// Other is what is neither the Go heap, the window nor the driver: system
+// libraries and their data.
 func (d memoryDetails) Other() uint64 {
-	used := d.HeapLive + d.HeapIdle + d.Stacks
-	if d.Held <= used {
-		return 0
-	}
-	return d.Held - used
+	total := d.Total()
+	return total - min(total, d.GoHeap+d.WindowBuffers+d.GraphicsDriver)
 }
 
 // collectMemoryDetails measures the process. It collects garbage first, so the
@@ -44,12 +46,17 @@ func collectMemoryDetails(build *codeSearchBuildProgress) memoryDetails {
 	runtime.GC()
 	var stats runtime.MemStats
 	runtime.ReadMemStats(&stats)
+	goHeap, buffers := chargedRegions()
+	if goHeap == 0 {
+		// The system does not tell the heap apart: the runtime's own count.
+		goHeap = stats.HeapSys - stats.HeapReleased
+	}
 	details := memoryDetails{
 		At: time.Now(), Held: ownPrivateMemory(),
-		HeapLive: stats.HeapAlloc, HeapIdle: stats.HeapIdle - stats.HeapReleased,
-		Stacks: stats.StackInuse, Goroutines: runtime.NumGoroutine(),
+		GoHeap: goHeap, HeapLive: stats.HeapAlloc,
+		WindowBuffers: buffers, GraphicsDriver: graphicsDriverMemory(),
+		Goroutines:      runtime.NumGoroutine(),
 		LanguageServers: languageServerMemory(),
-		GraphicsDriver:  graphicsDriverMemory(),
 	}
 	if build.building() {
 		details.IndexBuild = build.held(stats.HeapAlloc)
@@ -99,29 +106,6 @@ func (a *app) refreshMemoryDetails() {
 	}()
 }
 
-// returnIdleMemory hands the heap the collector has freed back to the system,
-// then measures again.
-func (a *app) returnIdleMemory() {
-	if a.memoryDetails.loading {
-		return
-	}
-	a.memoryDetails.loading = true
-	update := a.update
-	build := a.code.searchIndex.progress
-	go func() {
-		defer a.recoverBackground()
-		debug.FreeOSMemory()
-		details := collectMemoryDetails(build)
-		if update != nil {
-			update(func() {
-				a.memoryDetails.loading = false
-				a.memoryDetails.data = &details
-				a.followMemoryDetails()
-			})
-		}
-	}()
-}
-
 // ownPrivateMemory is this process's own memory, without shared libraries.
 func ownPrivateMemory() uint64 {
 	if held := privateMemoryOfSelf(); held > 0 {
@@ -132,12 +116,14 @@ func ownPrivateMemory() uint64 {
 }
 
 // memoryDetailsRefresh is how often the panel measures again while it is open.
-const memoryDetailsRefresh = time.Second
+// Each time draws a frame, and the driver and spare window buffers are only
+// freed after a couple of seconds without one.
+const memoryDetailsRefresh = 5 * time.Second
 
 // indexBuilding reports whether this tab is building its code search index.
 func (a *app) indexBuilding() bool { return a.code.searchIndex.progress.building() }
 
-// followMemoryDetails measures again a second after each measurement, for as
+// followMemoryDetails measures again a while after each measurement, for as
 // long as the panel is open. It stops by itself when the panel closes or the
 // readout it hangs from is hidden, and never keeps two timers pending.
 func (a *app) followMemoryDetails() {

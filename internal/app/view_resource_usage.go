@@ -65,36 +65,41 @@ func (a *app) resourceUsageView() {
 	})
 }
 
-// memoryDetailsPanel says where the memory is: the system's figure for the app
-// against what the Go heap, the stacks and the rest account for, the biggest
-// allocations still in use. Its figures are read again
-// as they are measured, about once a second.
+// memoryDetailsPanel says where the memory is: the system's total for the app
+// and the parts that add up to it. Its figures change as they are measured
+// again.
 func (a *app) memoryDetailsPanel() {
 	state := &a.memoryDetails
 	muted := s.TextColor(s.Palette.TextMuted)
-	small := themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) })
 	bold := s.FontWeight(s.Bold)
-	row := func(label string, value func() uint64, tip string) {
-		line := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(16))
-		if tip != "" {
-			line.Tooltip(tip)
+	// info is the mark that says what a figure is when pointed at.
+	info := func(about string) {
+		if about == "" {
+			return
 		}
-		line.Children(func() {
-			ui.Text(label).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), muted)
+		ui.Row().Style(s.Shrink(0)).Label(about).Tooltip(about).Children(func() {
+			ui.Icon(infoIcon).Style(s.FontSize(13), muted)
+		})
+	}
+	row := func(label string, value func() uint64, about string, attrs ...s.Attr) {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(16)).Style(attrs...).Children(func() {
+			ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
+				ui.Text(label).Style(s.Shrink(1), s.MinWidth(0))
+				info(about)
+			})
 			ui.Text(live(func() string { return formatBytes(int64(value())) })).Style(bold)
 		})
 	}
 	ui.Column().Style(s.Width(420), s.Gap(8), s.Padding(12)).Role(ui.RoleDialog).Label(tr("Memory details")).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(tr("Memory details")).Style(bold, themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize + 1) }), s.Grow(1))
-			// Only the first measurement shows a spinner. Later ones run every
-			// second under the figures already on screen, which just change.
+			// Only the first measurement shows a spinner. Later ones run under
+			// the figures already on screen, which just change.
 			ui.Show(liveBool(func() bool { return state.loading && state.data == nil }), func() {
 				ui.Spinner().Label(tr("Measuring…"))
 			})
 			iconButton("Close", "Escape", closeIcon, nil, func() { a.memoryDetails.open = false })
 		})
-		ui.Text(tr("What the app holds right now. The Go heap is its own data; the rest is the window and the runtime.")).Style(muted, small)
 		ui.Show(liveBool(func() bool { return state.data == nil }), func() {
 			ui.Text(tr("Measuring…")).Style(muted)
 		}, func() {
@@ -106,17 +111,24 @@ func (a *app) memoryDetailsPanel() {
 					return read()
 				}
 			}
-			ui.Divider()
-			row(tr("Held by the app"), held(func() uint64 { return state.data.Held }), tr("What the system counts for this process, without shared libraries."))
-			row("  "+tr("Go heap, live data"), held(func() uint64 { return state.data.HeapLive }), tr("Data the app can still reach: its files, commits, diffs, caches and pictures."))
-			row("  "+tr("Go heap, freed but not yet returned"), held(func() uint64 { return state.data.HeapIdle }), tr("Memory the app is done with but has not given back to the system. \"Return idle memory\" gives it back."))
-			row("  "+tr("Thread stacks"), held(func() uint64 { return state.data.Stacks }), "")
-			row("  "+tr("Everything else (window, runtime)"), held(func() uint64 { return state.data.Other() }), tr("The window's buffers, the runtime's tables and libraries the app uses."))
-			ui.Show(liveBool(func() bool { return state.data != nil && state.data.GraphicsDriver > 0 }), func() {
+			// group heads the figures of one kind of memory with their sum. All of
+			// it is system memory: Apple silicon has no separate video memory.
+			group := func(label, about string, value func() uint64) {
 				ui.Divider()
-				row(tr("Apple graphics driver (not counted)"), held(func() uint64 { return state.data.GraphicsDriver }), "")
-				ui.Text(tr("macOS holds this for any window that is drawing, about 100 MB however little changes, and frees it a few seconds after drawing stops. It is left out of the figures above and the status bar; Activity Monitor includes it.")).Style(muted, small)
+				row(label, held(value), about, bold)
+			}
+			sub := []s.Attr{s.PaddingLeft(12), muted}
+			group(tr("CPU memory"), "", func() uint64 { return state.data.Total() - state.data.GPU() })
+			row(tr("Go heap"), held(func() uint64 { return state.data.GoHeap }), tr("The app's own memory: files, commits, diffs and caches."), sub...)
+			row(tr("System libraries and other"), held(func() uint64 { return state.data.Other() }), tr("Code and data of macOS and the libraries the app uses."), sub...)
+			ui.Show(liveBool(func() bool { return state.data != nil && state.data.GPU() > 0 }), func() {
+				group(tr("GPU memory"), tr("Held in the computer's own memory: Apple chips have no separate video memory."), func() uint64 { return state.data.GPU() })
+				row(tr("Window buffers"), held(func() uint64 { return state.data.WindowBuffers }), tr("The picture of the window. It grows with the window's size."), sub...)
+				row(tr("Graphics driver"), held(func() uint64 { return state.data.GraphicsDriver }), tr("Apple's driver. About 100 MB while the window is drawing, freed a few seconds after."), sub...)
 			})
+			ui.Divider()
+			row(tr("Total"), held(func() uint64 { return state.data.Total() }), "", bold)
+			row(tr("Shown in the status bar"), held(func() uint64 { return state.data.Held }), tr("The system total without the graphics driver."), muted)
 			ui.Show(liveBool(func() bool { return state.data != nil && state.data.LanguageServers > 0 }), func() {
 				line := navButtonBase().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(16), s.Padding(2, 0)).
 					Label(tr("Language servers (not counted above)")).
@@ -140,8 +152,11 @@ func (a *app) memoryDetailsPanel() {
 			})
 			ui.Show(liveBool(func() bool { return a.code.searchIndex.progress.building() }), func() {
 				ui.Divider()
-				ui.Text(tr("Search index build (temporary)")).Style(bold)
-				row(tr("Held by the build"), held(func() uint64 { return state.data.IndexBuild }), tr("What building this tab's code search index holds on top of what the tab held before it began. Estimated from the Go heap."))
+				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
+					ui.Text(tr("Search index build (temporary)")).Style(bold)
+					info(tr("Shown only while the index is being built. When it finishes this memory is freed and given back to the system, and this section disappears."))
+				})
+				row(tr("Held by the build"), held(func() uint64 { return state.data.IndexBuild }), tr("What building this tab's code search index holds on top of what the tab held before it began. Estimated from the Go heap."), muted)
 				ui.Row().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
 					ui.Text(tr("Files processed")).Style(s.Grow(1), muted)
 					ui.Text(live(func() string {
@@ -152,11 +167,13 @@ func (a *app) memoryDetailsPanel() {
 						return fmt.Sprintf("%d / %d", progress.done.Load(), progress.total.Load())
 					})).Style(bold)
 				})
-				ui.Text(tr("Shown only while the index is being built. When it finishes this memory is freed and given back to the system, and this section disappears.")).Style(muted, small)
 			})
 			ui.Divider()
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(16)).Children(func() {
-				ui.Text(tr("Status bar refresh")).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), muted)
+				ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
+					ui.Text(tr("Status bar refresh")).Style(s.Shrink(1), s.MinWidth(0), muted)
+					info(tr("Follow activity updates while the app is drawing anyway. Live updates on every change and keeps the graphics driver's memory held."))
+				})
 				choice := bindFunc(func() int {
 					if a.settings.ResourceRefresh == resourceRefreshLive {
 						return 1
@@ -167,16 +184,6 @@ func (a *app) memoryDetailsPanel() {
 					a.settingsChanged()
 				})
 				ui.Segmented(choice, tr("Follow activity"), tr("Live")).Label(tr("Status bar refresh"))
-			})
-			ui.Text(live(func() string {
-				if a.settings.ResourceRefresh == resourceRefreshLive {
-					return tr("Updates whenever a figure changes. This keeps the window drawing, so the graphics driver holds its memory.")
-				}
-				return tr("Updates while the app is drawing anyway. When idle it shows the last figures.")
-			})).Style(muted, small)
-			ui.Divider()
-			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
-				iconTextButtonState("Return idle memory", "Give the memory the app is done with back to the system", clearHistoryIcon, true, nil, a.returnIdleMemory)
 			})
 		})
 	})

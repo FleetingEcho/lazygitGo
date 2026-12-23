@@ -53,8 +53,9 @@ func (s *shell) startMemoryLog(stop <-chan struct{}, post func(func())) {
 			metrics.Read(live)
 			held := ownPrivateMemory()
 			graphics := graphicsDriverMemory()
-			line := fmt.Sprintf("%s held=%dMB graphics=%dMB live=%dMB heap=%dMB idle=%dMB released=%dMB stacks=%dMB goroutines=%d%s\n",
-				time.Now().Format("15:04:05"), held>>20, graphics>>20, live[0].Value.Uint64()>>20, stats.HeapAlloc>>20,
+			charged, buffers := chargedRegions()
+			line := fmt.Sprintf("%s held=%dMB graphics=%dMB goheap=%dMB buffers=%dMB inuse=%dMB live=%dMB heap=%dMB idle=%dMB released=%dMB stacks=%dMB goroutines=%d%s\n",
+				time.Now().Format("15:04:05"), held>>20, graphics>>20, charged>>20, buffers>>20, stats.HeapInuse>>20, live[0].Value.Uint64()>>20, stats.HeapAlloc>>20,
 				(stats.HeapIdle-stats.HeapReleased)>>20, stats.HeapReleased>>20, stats.StackInuse>>20,
 				runtime.NumGoroutine(), tabs)
 			file, err := os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
