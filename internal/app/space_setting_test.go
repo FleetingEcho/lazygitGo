@@ -370,58 +370,54 @@ func TestBackdropStaysOutOfLightThemes(t *testing.T) {
 func backdropPictures(a *app, tt *ui.Tester, step func()) (pictures, moved float64) {
 	first, start := backdropClock.seconds, a.keyWindow.Now()
 	for a.keyWindow.Now().Sub(start) < 1500*time.Millisecond {
-		before := backdropClock.seconds
-		step()
-		tt.Advance(time.Millisecond)
-		if backdropClock.seconds != before {
-			pictures++
+		for _, frame := range []func(){step, func() { tt.Advance(time.Millisecond) }} {
+			before := backdropClock.seconds
+			frame()
+			if backdropClock.seconds != before {
+				pictures++
+			}
 		}
 	}
 	took := a.keyWindow.Now().Sub(start).Seconds()
 	return pictures / took, (backdropClock.seconds - first) / took
 }
 
-func TestBackdropGivesWay(t *testing.T) {
-	t.Cleanup(func() { setBackdrop(appSettings{}); backdropBusyUntil = time.Time{} })
+func TestBackdropKeepsUpWithScrolling(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}); backdropScrollsUntil = time.Time{} })
 	for _, effect := range []string{"snow", "aurora", "circuit"} {
 		a, tt, _ := newScreenshotHarness(t, true)
 		a.settings.BackdropEffect, a.settings.BackdropUnfocused = effect, true
 		a.settingsChanged()
 		redraw()
 		tt.Frame()
-		check := func(what string, slow bool, step func()) {
+		check := func(what string, least, most float64, step func()) {
 			t.Helper()
 			backdropPictures(a, tt, step)
 			pictures, moved := backdropPictures(a, tt, step)
-			if slow != (pictures <= backdropSlowRate+1) || pictures < backdropSlowRate-4 {
-				t.Errorf("%s %s: %.1f pictures a second", effect, what, pictures)
+			if pictures < least || pictures > most {
+				t.Errorf("%s %s: %.1f pictures a second, want %v to %v", effect, what, pictures, least, most)
 			}
 			// It goes at its own pace all the same.
 			if moved < 0.8 || moved > 1.2 {
 				t.Errorf("%s %s: moved %.2f seconds in one", effect, what, moved)
 			}
 		}
-		n := 0
-		every := func(frames int, do func()) func() {
-			return func() {
-				if n++; n%frames == 0 {
-					do()
-				}
-			}
-		}
 		rest := func() {}
-		check("at rest", false, rest)
-		check("while scrolling", true, every(3, func() { tt.Scroll(ui.Point{X: 640, Y: 400}, 0, 4) }))
-		check("after scrolling", false, rest)
+		scroll := func() { tt.Scroll(ui.Point{X: 640, Y: 400}, 0, 4) }
+		// The Tester's display refreshes some 60 times a second.
+		check("while scrolling", 50, 70, scroll)
+		check("after scrolling", 10, 63, rest)
+		if now := a.keyWindow.Now(); now.Before(backdropScrollsUntil) {
+			t.Errorf("%s: still scrolling at rest", effect)
+		}
 		tt.SetWindowActive(false)
-		check("in a window left alone", true, rest)
+		check("in a window left alone", 6, 11, rest)
+		check("scrolling in it", 50, 70, scroll)
 		tt.SetWindowActive(true)
-		check("back in the window", false, rest)
 		a.openSettings()
 		redraw()
 		tt.Frame()
-		check("while typing in a dialog", true, every(10, func() { tt.Type("a") }))
-		check("after typing", false, rest)
+		check("while scrolling in a dialog", 50, 70, scroll)
 	}
 }
 

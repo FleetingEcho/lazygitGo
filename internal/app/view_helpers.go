@@ -1796,7 +1796,7 @@ func modalOverlay(shown func() bool, content func()) {
 
 // modalBackdrop is the dimmed, input-blocking ground a dialog centers on.
 func modalBackdrop() ui.Element {
-	return yieldBackdrop(ui.Row()).Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
+	return smoothBackdrop(ui.Row()).Modal().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
 		s.Justify(s.Center), s.Align(s.Center), s.Background(s.RGBA(0, 0, 0, 0.35)))
 }
 
