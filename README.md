@@ -30,7 +30,7 @@
 
 ## Why lazygitGo?
 
-lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in 30 ms and holds about 38 MB doing so. Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
+lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in about 120 ms and holds about 30 MB doing so. Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
 **Workbench** manages every Git project on your machine from one page: all your repositories with their worktrees and branches, searched, filtered and compared at a glance, without opening them one by one. Pick a group and switch from **Repositories** to **Timeline** to search commits across that group and review a diff in place.
 
@@ -51,7 +51,7 @@ It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
 | 🔍 **[Flit code search](#flit-code-search)** | Search local and SSH code with plain text or regular expressions. Flit updates its index as you or an AI assistant edit files. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🐧 **WSL on Windows** | Open a folder inside WSL and Git runs in that distribution, with its own identity, signing, SSH keys, credential helper and hooks ([details](docs/guide.md#repositories-inside-wsl)). |
-| 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 40 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
+| 🪶 **Light on memory** | A native Go app, not a browser shell. It holds about 30 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
 | 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, **한국어 (Korean, new)**, Español and Français. Switch any time in **Settings → Appearance**. |
 
 ### What Lazygit does for us
@@ -69,20 +69,20 @@ lazygitGo uses [Lazygit](https://github.com/jesseduffield/lazygit) as a Go libra
 
 ## Performance
 
-We measured a Linux kernel checkout at commit `db76e4b3b62c` (1,510,835 commits, 97,399 tracked files, 7.1 GiB in `.git`). After one warm-up run, we took the median of five runs with a warm cache.
+We measured a Linux kernel checkout at commit `204d9a62039b` (1,528,142 commits, 98,139 tracked files, 6.7 GiB in `.git`). After one warm-up run, we took the median of five runs with a warm cache.
 
 **What is timed.** The time from asking lazygitGo's repository layer for the data to having it parsed and ready to show. Most of it is Git's own time, because lazygitGo runs the `git` command and parses its output. Drawing the window is not included.
 
 | Step | Time |
 | --- | :--- |
-| Open the repository | 30 ms |
-| Load the first 300 commits in History | 31 ms |
-| Scroll to the next 300 commits | 33 ms |
-| Load 300 commits at depth 5,000 | 32 ms |
-| Search commit messages | 37 ms |
-| Load the newest commit, its files and the first file’s diff | 91 ms |
-| Open the Graph (300 commits in topological order, first open) | 737 ms |
-| Load the first 300 commits for `Makefile` | 120 ms |
+| Open the repository | 121 ms |
+| Load the first 300 commits in History | 113 ms |
+| Scroll to the next 300 commits | 114 ms |
+| Load 300 commits at depth 5,000 | 267 ms |
+| Search commit messages | 75 ms |
+| Load the newest commit, its files and the first file’s diff | 270 ms |
+| Open the Graph (300 commits in topological order, first open) | 1.02 s |
+| Load the first 300 commits for `Makefile` | 263 ms |
 
 Git may need to walk the entire history to order the Graph or follow renames. The file history drawer shows results for the current path first, then updates the list when Git finishes following renames in the background.
 
@@ -90,38 +90,38 @@ Git may need to walk the entire history to order the Graph or follow renames. Th
 
 | Step | RAM |
 | --- | ---: |
-| Overview, with contributors and activity | 59 MB |
-| Repository open (Code page, last file restored) | 74 MB |
-| History, first page | 79 MB |
-| History scrolled to 302,400 commits | 198 MB |
-| History scrolled to 802,400 commits | 345 MB |
-| After leaving History for Code | 116 MB |
+| Overview, with contributors and activity | 31 MB |
+| Repository open (Code page, last file restored) | 79 MB |
+| History, first page | 88 MB |
+| History scrolled to 351,200 commits | 117 MB |
+| History scrolled to 851,200 commits | 118 MB |
+| After leaving History for Code | 90 MB |
 
 Reading more history never starts over: each page reads only the commits after the ones shown. Leaving History or the Graph stops the read at once, keeps the newest 1,000 rows and gives the rest back, so the memory drops within seconds instead of staying at the scrolled depth.
 
-Timings measured with lazygitGo `dc6492de` (the memory table too, read from the status bar), Git 2.56.0 and Go 1.27.3 on a MacBook with an Apple M3 Pro (12 cores, 18 GB) running macOS 27.2.1. The repository already had a split commit-graph. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
+Timings and memory measured with lazygitGo `bd6f4a4a` (the memory table with `584821ae`), Git 2.51.0 and Go 1.27.3 on a Windows 11 PC with an AMD Ryzen 7 9800X3D (8 cores, 32 GB). The repository had a commit-graph written with `git commit-graph write --reachable`. [Benchmark method and earlier results](docs/performance.md#opening-a-very-large-repository).
 
 ### Flit code search
 
 **Flit** is lazygitGo’s built-in Go search engine. It uses trigram lists for ordinary files and 1 MiB blocks for text over 8 MiB. Results from ordinary files can appear while Flit finishes searching large files. [How Flit works](docs/flit.md)
 
-**Linux kernel worktree** (HEAD `93204efc930b`). Flit indexed **97,246 files**, including 11 large files. All indexes were ready in **13.64 s** and used **103.5 MB** including the manifest and block indexes. Only `prompt` ignored case in this table.
+**Linux kernel worktree** (HEAD `204d9a62039b`). Flit indexed **98,091 files**, including 11 large files. All indexes were ready in **84.4 s** and used **100.8 MB** including the manifest and block indexes. Only `prompt` ignored case in this table.
 
 | Query | Matches | Files | First 500 | All results |
 | --- | ---: | ---: | ---: | ---: |
-| `spin_lock_irqsave` | 15,911 | 3,441 | 14.5 ms | 122.4 ms |
-| `dma_alloc_coherent` | 2,024 | 850 | 36.5 ms | 68.7 ms |
-| `TODO` | 6,429 | 3,185 | 124.2 ms | 1,304.6 ms |
-| `prompt` | 1,120 | 331 | 338.3 ms | 439.8 ms |
+| `spin_lock_irqsave` | 16,000 | 3,456 | 27.1 ms | 315.8 ms |
+| `dma_alloc_coherent` | 2,010 | 849 | 84.9 ms | 175.4 ms |
+| `TODO` | 6,467 | 3,201 | 694.9 ms | 6,941.0 ms |
+| `prompt` | 1,118 | 329 | 701.4 ms | 954.6 ms |
 
 **Large-file search** supports files up to 2 GiB each by default. Each synthetic file below contains one occurrence of `ConnectionTimeoutException`. Query times cover all results with the index ready.
 
 | Fixture | Build | Cache | Match case | Ignore case |
 | --- | ---: | ---: | ---: | ---: |
-| 14 logs, 2.05 GiB total | 2.53 s | 34.9 MB | 25.2 ms | 110.3 ms |
-| 150 MiB single-line JSON | 394 ms | 2.61 MB | 0.26 ms | 2.92 ms |
+| 14 logs, 2.05 GiB total | 2.95 s | 34.9 MB | 34.5 ms | 96.0 ms |
+| 150 MiB single-line JSON | 414 ms | 2.61 MB | 2.07 ms | 4.10 ms |
 
-Medians of five runs after one warm-up on an Apple M3 Pro. Queries include verification, ranking and list preparation, excluding typing delay and rendering. These synthetic files are repetitive. Frequent terms and regexes can require much more I/O. [Method, append latency and peak memory](docs/performance.md#flit-code-search)
+Medians of five runs after one warm-up on the same Windows PC. Queries include verification, ranking and list preparation, excluding typing delay and rendering. These synthetic files are repetitive. Frequent terms and regexes can require much more I/O. Refreshing a log after a 1 MiB append took 91.0 ms. [Method and earlier macOS results](docs/performance.md#flit-code-search)
 
 ## Install
 
