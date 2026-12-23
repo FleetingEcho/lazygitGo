@@ -416,32 +416,28 @@ var backdropInLight atomic.Bool
 // backdropAway while one that is not the active one does.
 var backdropPaused, backdropAway bool
 
-// backdropSlowRate is how many pictures show in a second while the effect gives
-// way: in a window the user has left, and while they scroll or type. Each
-// picture has the whole window drawn anew, whatever little of it the effect is.
+// backdropSlowRate is how many pictures show in a second in a window the user
+// has left. Each has the whole window drawn anew, whatever little of it the
+// effect is.
 const backdropSlowRate = 10
 
-// backdropYield is how long after a scroll or a key the effect gives way, which
-// is longer than the pause between two of them.
-const backdropYield = 400 * time.Millisecond
+// backdropScrolling is how long after the last scroll the effect goes on in
+// every frame, which is longer than the pause between two of them.
+const backdropScrolling = 400 * time.Millisecond
 
-// backdropBusyUntil is when the effect no longer gives way to the user.
-var backdropBusyUntil time.Time
+// backdropScrollsUntil is when the user no longer scrolls.
+var backdropScrollsUntil time.Time
 
-// yieldBackdrop has the effect give way to scrolling and typing in el. It only
-// listens: whatever takes the scroll or the key still does.
-func yieldBackdrop(el ui.Element) ui.Element {
+// smoothBackdrop has the effect move in every frame while the user scrolls in
+// el. The window is drawn anew in each of them as it is, so that costs next to
+// nothing, while an effect that moved in only some would seem to stutter beside
+// what glides. A lower rate would also have the display refresh less often
+// between two scrolls. It only listens: whatever takes the scroll still does.
+func smoothBackdrop(el ui.Element) ui.Element {
 	window := ui.Current()
-	yield := func() { backdropBusyUntil = window.Now().Add(backdropYield) }
-	el.OnScroll(func(ui.ScrollEvent) bool {
-		yield()
+	return el.OnScroll(func(ui.ScrollEvent) bool {
+		backdropScrollsUntil = window.Now().Add(backdropScrolling)
 		return false
-	})
-	return el.ObserveInput(func(event ui.InputEvent) {
-		switch event.Kind {
-		case ui.InputKeyDown, ui.InputText, ui.InputCompose:
-			yield()
-		}
 	})
 }
 
@@ -488,13 +484,20 @@ func backdropSeconds(p *ui.Painter) float64 {
 	if choice := currentScene.Load(); choice != nil && choice.scene.rate > 0 {
 		rate = choice.scene.rate
 	}
-	now := p.Now()
-	if backdropAway || now.Before(backdropBusyUntil) {
+	if backdropAway {
 		rate = min(rate, backdropSlowRate)
 	}
-	p.AnimationFrameRate(rate)
-	// After a rest, or in the window of another clock, it takes one step.
+	now := p.Now()
 	step := time.Duration(float32(time.Second) / rate)
+	if now.Before(backdropScrollsUntil) {
+		p.AnimationFrame()
+		// No display shows frames closer than this: a panel painted again in
+		// the same frame agrees with its neighbors.
+		step = 2 * time.Millisecond
+	} else {
+		p.AnimationFrameRate(rate)
+	}
+	// After a rest, or in the window of another clock, it takes one step.
 	if since := now.Sub(clock.at); since >= step*3/4 || since < 0 {
 		if since < 0 || since > max(4*step, 2*time.Second/backdropSlowRate) {
 			since = step
