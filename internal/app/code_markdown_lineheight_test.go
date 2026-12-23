@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	"testing"
+)
 
 // The preview's toolbar sets the height of its lines, which the settings keep.
 func TestMarkdownPreviewLineHeight(t *testing.T) {
@@ -46,7 +50,8 @@ func TestMarkdownPreviewFontSize(t *testing.T) {
 	if got := h.app.settings.MarkdownFontSize; got != 20 {
 		t.Fatalf("font size %v", got)
 	}
-	chooseMarkdownOption(t, h, "Font size", "Aa 14") // the theme's size and one
+	// The theme's text is 13 points on macOS and 14 elsewhere.
+	chooseMarkdownOption(t, h, "Font size", fmt.Sprintf("Aa %d", int(ui.LightTheme().FontSize)+1))
 	if got := h.app.settings.MarkdownFontSize; got != 0 {
 		t.Fatalf("reset to %v", got)
 	}

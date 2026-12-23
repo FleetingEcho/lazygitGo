@@ -917,7 +917,7 @@ func (a *app) worktreeFormModal() {
 			pair := func(content func()) {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(14)).Children(content)
 			}
-			ui.ScrollView().Style(s.MaxHeight(560), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.ScrollView().Style(s.MaxHeight(640), s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.NoShrink(true), s.Padding(0, 14, 0, 0)).Children(func() {
 					described("Folder", "Where the worktree's files are created.", func() {
 						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {

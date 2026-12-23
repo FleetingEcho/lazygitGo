@@ -56,7 +56,7 @@ func TestViewOpensRepository(t *testing.T) {
 	a.workspaceTab = sectionChanges
 	a.update = updated.update
 	a.path = "/work/project"
-	tt := ui.NewTester(a.view, 960, 640)
+	tt := ui.NewTester(a.view, 960, 900) // the worktree form is tall where text is 14 points
 	t.Cleanup(tt.Close)
 
 	openFixture(t, tt)

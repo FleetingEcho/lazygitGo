@@ -60,7 +60,7 @@ func TestANarrowListKeepsItsButtonsInTheMoreMenu(t *testing.T) {
 		t.Error("wide: there is a More button with nothing to hold")
 	}
 
-	layout(240, "tags-narrow")
+	layout(260, "tags-narrow")
 	if !shown("More actions") || !shown("Collapse list pane") || shown("Select multiple tags") {
 		t.Fatal("narrow: want the More and collapse buttons, with the selection button put away")
 	}
@@ -75,7 +75,7 @@ func TestANarrowListKeepsItsButtonsInTheMoreMenu(t *testing.T) {
 	if !a.tagSelectionMode {
 		t.Fatal("the menu entry did not start selecting tags")
 	}
-	layout(240, "tags-selecting")
+	layout(260, "tags-selecting")
 	if !shown("Select multiple tags") {
 		t.Error("the way out of selecting is not on the row")
 	}
