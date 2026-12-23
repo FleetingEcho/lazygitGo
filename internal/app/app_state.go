@@ -360,7 +360,6 @@ type app struct {
 	docsQuery              string
 	docsNavWidth           float32
 	docsNavCollapsed       bool
-	docsOpenChapters       map[int]*ui.Signal[bool]
 	keybindingsCurrentOnly bool
 	// keybindingsFocusFilter takes the keyboard into the list's filter as it
 	// opens, from the Home folder path, whose focus would else stay behind it.
