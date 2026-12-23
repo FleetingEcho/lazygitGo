@@ -379,6 +379,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 	for i, modelFile := range status.files {
 		files[i] = snapshotFile(modelFile)
 	}
+	s.markReplayed(ctx, files)
 	countFiles := len(files) > 0 && len(files) <= MaxLineStatsFiles
 	if countFiles && !deferFileStats {
 		err = s.fillFileLineStats(ctx, files)

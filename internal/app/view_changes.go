@@ -1059,6 +1059,7 @@ func (a *app) changesMoreActions() {
 			menu.Item(tr("Commit (amend last)")).Disabled(!a.canCommit()).OnClick(handler(func() {
 				a.beginAmendLastCommit()
 			}))
+			menu.Item(tr(rememberResolutionsLabel + "…")).Disabled(busy).OnClick(handler(a.openRememberResolutions))
 			menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
 				Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
 			menu.Item(tr("Stash unstaged changes")).Tooltip(tr("Stash the unstaged changes of tracked files, leaving the staged ones in the index")).

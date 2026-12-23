@@ -94,6 +94,9 @@ func (a *app) codeDocumentRepositoryMenu(menu *ui.Menu, document *codeDocument) 
 		menu.Item(tr(lineHistoryLabel)).OnClick(a.on(func() {
 			a.openLineHistory(document)
 		}))
+		menu.Item(tr(functionHistoryLabel)).OnClick(a.on(func() {
+			a.openFunctionHistory(document)
+		}))
 	}
 	if a.historyChangesAvailable() && document != nil && document.state != nil && document.state.Buffer != nil {
 		selection := document.state.Selection()

@@ -50,6 +50,10 @@ func (a *app) dialogCoveredBy(label string) bool {
 		return false
 	case "Commit description":
 		return a.authorCard.open
+	case "Push":
+		if a.rangeDiff.open {
+			return true
+		}
 	}
 	return a.authorCard.open || a.descriptionModal.open
 }
