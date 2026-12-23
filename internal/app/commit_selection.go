@@ -397,7 +397,7 @@ func (a *app) confirmForcePushWithLease() {
 			a.guardPush(branch, true, false, func() {
 				a.beginRepositoryActionMessage(tr("Force-pushed the branch with a lease"), "", func(ctx context.Context, s repository.Session) error {
 					return requireBranchRemoteSession(s).ForcePushWithLease(ctx)
-				}, nil)
+				}, a.requestPushed)
 			})
 		},
 	})

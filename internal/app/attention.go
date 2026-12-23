@@ -145,7 +145,7 @@ func (a *app) pushBranches(stack []string) {
 
 func (a *app) pushBranchesNow(stack []string) {
 	if len(stack) == 0 {
-		a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, s repository.Session) error { return requireBranchRemoteSession(s).Push(ctx) }, nil)
+		a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, s repository.Session) error { return requireBranchRemoteSession(s).Push(ctx) }, a.requestPushed)
 		return
 	}
 	a.beginRepositoryActionMessage(trf("Pushed %s and %d stacked branch%s", a.snapshot.Branch, len(stack), pluralS(len(stack))), "", func(ctx context.Context, s repository.Session) error {
@@ -153,7 +153,7 @@ func (a *app) pushBranchesNow(stack []string) {
 			return err
 		}
 		return requireBranchRemoteSession(s).Push(ctx)
-	}, nil)
+	}, a.requestPushed)
 }
 
 // confirmPushFollowTags pushes the branch carrying the tags that point at the
@@ -168,7 +168,7 @@ func (a *app) confirmPushFollowTags() {
 			a.guardPush(a.snapshot.Branch, false, true, func() {
 				a.beginRepositoryActionMessage(tr("Pushed the branch with its tags"), "", func(ctx context.Context, s repository.Session) error {
 					return requireBranchRemoteSession(s).PushFollowTags(ctx)
-				}, nil)
+				}, a.requestPushed)
 			})
 		})
 }

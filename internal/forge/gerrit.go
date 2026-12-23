@@ -233,6 +233,7 @@ func (change gerritChange) changeRequest(root string) ChangeRequest {
 		TargetBranch:   change.Branch,
 		ReviewDecision: gerritReviewDecision(change.Labels),
 		Labels:         append([]string(nil), change.Hashtags...),
+		CreatedAt:      gerritTime(change.Created),
 		UpdatedAt:      gerritTime(change.Updated),
 	}
 }

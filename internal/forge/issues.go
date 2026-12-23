@@ -492,7 +492,7 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 		if tool != "gh" {
 			return c.api(ctx, tool, endpoint)
 		}
-		output, err := c.runner.RunHostingCommand(ctx, tool, []string{"api", endpoint, "-H", "Accept: application/vnd.github.full+json"})
+		output, err := c.runner.RunHostingCommand(ctx, tool, append([]string{"api", endpoint}, githubRendered...))
 		return []byte(output), err
 	}
 	data, err := read1(base)
@@ -535,7 +535,15 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 	case giteaTool:
 		comments = base + "/comments"
 	}
-	data, err = read1(comments)
+	switch tool {
+	case giteaTool:
+		// Its answer holds every comment.
+		data, err = read1(comments)
+	case "gh":
+		data, err = c.readPages(ctx, tool, comments, githubRendered...)
+	default:
+		data, err = c.readPages(ctx, tool, comments)
+	}
 	if err != nil {
 		return IssueDetail{}, fmt.Errorf("load the issue's comments: %w", err)
 	}

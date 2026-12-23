@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,6 +17,9 @@ import (
 // Provider-specific identities remain attached to discussions for later reply
 // and resolve operations, but callers do not need to understand their shape.
 type Detail struct {
+	// State is where the request stands, or empty when the reading of the
+	// detail does not say.
+	State       State
 	Description string
 	MergeStatus string
 	BaseSHA     string
@@ -195,6 +199,32 @@ func (c *cliClient) api(ctx context.Context, tool, endpoint string) ([]byte, err
 	return []byte(output), nil
 }
 
+// readPages reads every page of a list and returns them as one JSON list. gh
+// and glab follow the server's own links to the next page: a short page is not
+// the last one, as GitLab leaves out what the reader may not see. glab prints
+// the pages one after another, each a list of its own.
+func (c *cliClient) readPages(ctx context.Context, tool, endpoint string, options ...string) ([]byte, error) {
+	args := append(append([]string{"api", endpoint}, options...), "--paginate")
+	output, err := c.runner.RunHostingCommand(ctx, tool, args)
+	if err != nil {
+		return nil, err
+	}
+	items := []json.RawMessage{}
+	for pages := json.NewDecoder(strings.NewReader(output)); ; {
+		var page []json.RawMessage
+		if err := pages.Decode(&page); errors.Is(err, io.EOF) {
+			return json.Marshal(items)
+		} else if err != nil {
+			return nil, err
+		}
+		items = append(items, page...)
+	}
+}
+
+// githubRendered also asks for bodies rendered, which is where the signed
+// addresses of a private repository's pictures are.
+var githubRendered = []string{"-H", "Accept: application/vnd.github.full+json"}
+
 type githubUser struct {
 	Login     string `json:"login"`
 	AvatarURL string `json:"avatar_url"`
@@ -202,6 +232,13 @@ type githubUser struct {
 
 func (u githubUser) person() Person {
 	return Person{Username: u.Login, Name: u.Login, Avatar: safeWebURL(u.AvatarURL)}
+}
+
+func detailState(state string, merged bool) State {
+	if state == "" && !merged {
+		return ""
+	}
+	return normalizeState(state, merged)
 }
 
 type githubPull struct {
@@ -217,6 +254,8 @@ type githubPull struct {
 	} `json:"milestone"`
 	Body           string `json:"body"`
 	MergeableState string `json:"mergeable_state"`
+	State          string `json:"state"`
+	Merged         bool   `json:"merged"`
 	Base           struct {
 		SHA string `json:"sha"`
 	} `json:"base"`
@@ -276,13 +315,17 @@ type githubReview struct {
 	} `json:"user"`
 }
 
-const githubThreadsQuery = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{id isResolved isOutdated viewerCanResolve viewerCanUnresolve comments(first:1){nodes{fullDatabaseId}}}}}}}`
+const githubThreadsQuery = `query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id isResolved isOutdated viewerCanResolve viewerCanUnresolve comments(first:1){nodes{fullDatabaseId}}}}}}}`
 
 type githubThreadsResponse struct {
 	Data struct {
 		Repository struct {
 			PullRequest struct {
 				ReviewThreads struct {
+					PageInfo struct {
+						HasNextPage bool   `json:"hasNextPage"`
+						EndCursor   string `json:"endCursor"`
+					} `json:"pageInfo"`
 					Nodes []struct {
 						ID                 string `json:"id"`
 						IsResolved         bool   `json:"isResolved"`
@@ -311,25 +354,32 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 		base + "/comments?per_page=100",
 		base + "/reviews?per_page=100",
 	}
+	// Read at once, as GitLab's are.
 	responses := make([][]byte, len(paths))
+	failures := make([]error, len(paths))
+	var reading sync.WaitGroup
 	for i, endpoint := range paths {
-		args := []string{"api", endpoint}
-		// The request and its comments also come rendered, which is where the
-		// signed addresses of a private repository's pictures are.
+		// The files and the commits have no bodies to render.
+		var options []string
 		if i != 1 && i != 2 {
-			args = append(args, "-H", "Accept: application/vnd.github.full+json")
+			options = githubRendered
 		}
-		output, err := c.runner.RunHostingCommand(ctx, "gh", args)
-		data := []byte(output)
+		reading.Go(func() {
+			if i == 0 {
+				var output string
+				output, failures[i] = c.runner.RunHostingCommand(ctx, "gh", append([]string{"api", endpoint}, options...))
+				responses[i] = []byte(output)
+			} else {
+				responses[i], failures[i] = c.readPages(ctx, "gh", endpoint, options...)
+			}
+		})
+	}
+	reading.Wait()
+	for _, err := range failures {
 		if err != nil {
 			return Detail{}, fmt.Errorf("load GitHub pull request detail: %w", err)
 		}
-		responses[i] = data
 	}
-	threadsOutput, threadsErr := c.runner.RunHostingCommand(ctx, "gh", []string{
-		"api", "graphql", "--field", "owner={owner}", "--field", "name={repo}",
-		"--field", "number=" + strconv.Itoa(number), "--raw-field", "query=" + githubThreadsQuery,
-	})
 	var pull githubPull
 	var files []githubFile
 	var commits []githubCommit
@@ -340,7 +390,7 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 			return Detail{}, fmt.Errorf("decode GitHub pull request detail: %w", err)
 		}
 	}
-	detail := Detail{Description: pull.Body, MergeStatus: normalizeWords(pull.MergeableState), BaseSHA: pull.Base.SHA, StartSHA: pull.Base.SHA, HeadSHA: pull.Head.SHA}
+	detail := Detail{State: detailState(pull.State, pull.Merged), Description: pull.Body, MergeStatus: normalizeWords(pull.MergeableState), BaseSHA: pull.Base.SHA, StartSHA: pull.Base.SHA, HeadSHA: pull.Head.SHA}
 	for _, file := range files {
 		detail.Files = append(detail.Files, ChangedFile{
 			Path: file.Filename, PreviousPath: file.PreviousFilename, Status: normalizeWords(file.Status),
@@ -373,18 +423,41 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 	}
 	detail.Discussions = append(detail.Discussions, githubReviewDiscussions(reviews)...)
 	codeDiscussions := groupGitHubReviewComments(reviewComments)
-	if threadsErr == nil {
-		var threads githubThreadsResponse
-		if err := json.Unmarshal([]byte(threadsOutput), &threads); err == nil {
-			applyGitHubThreadIdentity(codeDiscussions, threads)
-		}
+	if len(codeDiscussions) > 0 {
+		c.identifyGitHubThreads(ctx, number, codeDiscussions)
 	}
 	detail.Discussions = append(detail.Discussions, codeDiscussions...)
 	return detail, nil
 }
 
+// identifyGitHubThreads gives the code discussions their thread's identity and
+// state. Without them they still read, but cannot be resolved.
+func (c *cliClient) identifyGitHubThreads(ctx context.Context, number int, discussions []Discussion) {
+	args := []string{
+		"api", "graphql", "--field", "owner={owner}", "--field", "name={repo}",
+		"--field", "number=" + strconv.Itoa(number), "--raw-field", "query=" + githubThreadsQuery,
+	}
+	after := ""
+	for {
+		page := args
+		if after != "" {
+			page = append(args[:len(args):len(args)], "--raw-field", "after="+after)
+		}
+		var threads githubThreadsResponse
+		if c.run(ctx, "gh", page, &threads) != nil {
+			return
+		}
+		applyGitHubThreadIdentity(discussions, threads)
+		info := threads.Data.Repository.PullRequest.ReviewThreads.PageInfo
+		if !info.HasNextPage || info.EndCursor == "" || info.EndCursor == after {
+			return
+		}
+		after = info.EndCursor
+	}
+}
+
 // githubSidebar lists the people and labels GitHub gives with a pull request. A
-// reviewer is approved when their latest review says so.
+// reviewer is approved when their latest verdict says so.
 func githubSidebar(pull githubPull, reviews []githubReview, comments, reviewComments []githubComment) Sidebar {
 	side := Sidebar{ApprovalsLeft: -1}
 	if pull.Milestone != nil {
@@ -402,7 +475,11 @@ func githubSidebar(pull githubPull, reviews []githubReview, comments, reviewComm
 	latest := map[string]string{}
 	avatars := map[string]string{}
 	for _, review := range reviews {
-		latest[review.User.Login] = strings.ToUpper(review.State)
+		// A comment after a verdict leaves the verdict standing.
+		switch state := strings.ToUpper(review.State); state {
+		case "APPROVED", "CHANGES_REQUESTED", "DISMISSED":
+			latest[review.User.Login] = state
+		}
 		avatars[review.User.Login] = review.User.AvatarURL
 	}
 	seen := map[string]bool{}
@@ -411,7 +488,7 @@ func githubSidebar(pull githubPull, reviews []githubReview, comments, reviewComm
 		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person()})
 	}
 	for login, state := range latest {
-		if !seen[login] && state != "COMMENTED" {
+		if !seen[login] {
 			side.Reviewers = append(side.Reviewers, Reviewer{
 				Person:   Person{Username: login, Name: login, Avatar: safeWebURL(avatars[login])},
 				Approved: state == "APPROVED",
@@ -532,6 +609,7 @@ func groupGitHubReviewComments(comments []githubComment) []Discussion {
 }
 
 type gitlabMergeRequest struct {
+	State               string       `json:"state"`
 	Description         string       `json:"description"`
 	DetailedMergeStatus string       `json:"detailed_merge_status"`
 	Assignees           []gitlabUser `json:"assignees"`
@@ -591,7 +669,7 @@ func (c *cliClient) gitlabSidebar(ctx context.Context, base string, mr gitlabMer
 	for _, user := range mr.Reviewers {
 		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person(), Approved: approved[user.Username]})
 	}
-	if data, err := c.api(ctx, "glab", base+"/participants"); err == nil {
+	if data, err := c.readPages(ctx, "glab", base+"/participants?per_page=100"); err == nil {
 		var users []gitlabUser
 		if json.Unmarshal(data, &users) == nil {
 			for _, user := range users {
@@ -599,6 +677,7 @@ func (c *cliClient) gitlabSidebar(ctx context.Context, base string, mr gitlabMer
 			}
 		}
 	}
+	// One page only: these are just colours, and a large project has thousands.
 	if data, err := c.api(ctx, "glab", "projects/:fullpath/labels?per_page=100"); err == nil {
 		var labels []struct {
 			Name      string `json:"name"`
@@ -676,7 +755,13 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 	failures := make([]error, len(paths))
 	var reading sync.WaitGroup
 	for i, endpoint := range paths {
-		reading.Go(func() { responses[i], failures[i] = c.api(ctx, "glab", endpoint) })
+		reading.Go(func() {
+			if i == 0 {
+				responses[i], failures[i] = c.api(ctx, "glab", endpoint)
+			} else {
+				responses[i], failures[i] = c.readPages(ctx, "glab", endpoint)
+			}
+		})
 	}
 	reading.Wait()
 	for _, err := range failures {
@@ -685,7 +770,7 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 		}
 	}
 	labelNames := map[int64]string{}
-	if data, err := c.api(ctx, "glab", base+"/resource_label_events?per_page=100"); err == nil {
+	if data, err := c.readPages(ctx, "glab", base+"/resource_label_events?per_page=100"); err == nil {
 		var events []struct {
 			Label *struct {
 				ID   int64  `json:"id"`
@@ -710,6 +795,7 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 		}
 	}
 	detail := Detail{
+		State:       detailState(mergeRequest.State, false),
 		Description: mergeRequest.Description, MergeStatus: normalizeWords(mergeRequest.DetailedMergeStatus),
 		BaseSHA: mergeRequest.DiffRefs.BaseSHA, StartSHA: mergeRequest.DiffRefs.StartSHA, HeadSHA: mergeRequest.DiffRefs.HeadSHA,
 		LabelNames: labelNames,

@@ -287,7 +287,7 @@ func (a *app) sayNothingToPush(session repository.PushReviewSession, review repo
 			run: func() {
 				a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, _ repository.Session) error {
 					return session.PushReviewed(ctx, review, repository.PushOptions{})
-				}, nil)
+				}, a.requestPushed)
 			},
 		})
 		return
@@ -585,7 +585,7 @@ func (a *app) pushTheReview(options repository.PushOptions, done string) {
 	a.guardPush(review.Branch, options.Force, options.FollowTags, func() {
 		a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
 			return session.(repository.PushReviewSession).PushReviewed(ctx, review, options)
-		}, nil)
+		}, a.requestPushed)
 	})
 }
 
@@ -613,7 +613,7 @@ func (a *app) pullThenPush() {
 				return branch.(interface{ PushFollowTags(context.Context) error }).PushFollowTags(ctx)
 			}
 			return branch.Push(ctx)
-		}, nil)
+		}, a.requestPushed)
 	}
 	if !push {
 		pull()

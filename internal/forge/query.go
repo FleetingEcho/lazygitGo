@@ -102,6 +102,7 @@ func (q Query) gitlabEndpoint(filter StateFilter, limit int) string {
 	}
 	values.Set("state", state)
 	values.Set("per_page", strconv.Itoa(limit))
+	values.Set("with_labels_details", "true")
 	if q.Page > 1 {
 		values.Set("page", strconv.Itoa(q.Page))
 	}

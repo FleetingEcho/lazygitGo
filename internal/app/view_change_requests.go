@@ -44,6 +44,15 @@ type changeRequestsUIState struct {
 	// detailRereading says the shown request is being read again, after a
 	// comment or a refresh; what is shown stays until the answer is in.
 	detailRereading bool
+	// quiet says that what is being read or changed leaves the merge card as
+	// it is until the answer is in: a comment, or a look for news.
+	quiet bool
+	// checking is a look for what is new, checkedAt the last one, and news
+	// what it found of the conversation on screen.
+	checking   bool
+	checkedAt  time.Time
+	news       *requestNews
+	shownQuery forge.Query
 	// standingPending says what can be done to the request is being read.
 	standingPending bool
 	// pageScroll is how far down the request's page is, of pageScrollFor.
@@ -58,8 +67,15 @@ type changeRequestsUIState struct {
 	mutationBusy  bool
 	mutationErr   string
 	mutationToken uint64
-	lineTarget    *forge.LineTarget
-	lineDraft     string
+	// draftFor is the request the drafts above and below belong to; drafts
+	// keeps those of the others, so none is posted to the wrong one.
+	draftFor   string
+	drafts     map[string]requestDrafts
+	lineTarget *forge.LineTarget
+	lineDraft  string
+	// putAway holds the unsent text of the threads and lines whose box is
+	// closed because another was opened.
+	putAway map[string]string
 	// mdDetail is the detail md loads the pictures of.
 	mdDetail  *forge.Detail
 	lineSide  editor.DiffSide
@@ -122,6 +138,10 @@ type changeRequestsUIState struct {
 	drawerWidth    float32
 	// threadFlip holds threads whose folded state differs from the default.
 	threadFlip map[string]bool
+	// threadHeights is the room each discussion takes in the diff, threadAt
+	// the one stepped to, and threadReveal the one still to scroll to.
+	threadHeights          map[string]float32
+	threadAt, threadReveal string
 	// fileSearchOpen shows the changed files' search field.
 	fileSearchOpen bool
 	// waitingDetails marks a load postponed until the repository's remotes are known.
@@ -157,6 +177,96 @@ type requestActivityCache struct {
 	entries []forge.Discussion
 }
 
+// requestDrafts is what is being written to one request, and why its last
+// change failed.
+type requestDrafts struct {
+	comment, reply, replyFor, line string
+	lineTarget                     *forge.LineTarget
+	lineSide                       editor.DiffSide
+	err                            string
+}
+
+func (cr *changeRequestsUIState) draftsOf(key string) requestDrafts {
+	if key != cr.draftFor {
+		return cr.drafts[key]
+	}
+	return requestDrafts{
+		comment: cr.commentDraft, reply: cr.replyDraft, replyFor: cr.replyFor, line: cr.lineDraft,
+		lineTarget: cr.lineTarget, lineSide: cr.lineSide, err: cr.mutationErr,
+	}
+}
+
+func (cr *changeRequestsUIState) setDraftsOf(key string, d requestDrafts) {
+	if key != cr.draftFor {
+		if cr.drafts == nil {
+			cr.drafts = map[string]requestDrafts{}
+		}
+		cr.drafts[key] = d
+		return
+	}
+	cr.commentDraft, cr.replyDraft, cr.replyFor, cr.lineDraft = d.comment, d.reply, d.replyFor, d.line
+	cr.lineTarget, cr.lineSide, cr.mutationErr = d.lineTarget, d.lineSide, d.err
+}
+
+func lineDraftKey(request string, target *forge.LineTarget, side editor.DiffSide) string {
+	return fmt.Sprintf("%s\x00line\x00%s\x00%d\x00%d\x00%d", request, target.Path, target.OldLine, target.NewLine, side)
+}
+
+func replyDraftKey(request, id string) string { return request + "\x00reply\x00" + id }
+
+// swapDraft keeps text, what is written in the box being closed, and returns
+// what was left in the one being opened.
+func (cr *changeRequestsUIState) swapDraft(closing, text, opening string) string {
+	if closing == opening {
+		return text
+	}
+	if cr.putAway == nil {
+		cr.putAway = map[string]string{}
+	}
+	if closing != "" && strings.TrimSpace(text) != "" {
+		cr.putAway[closing] = text
+	}
+	kept := cr.putAway[opening]
+	delete(cr.putAway, opening)
+	return kept
+}
+
+// openReply opens the reply box of a thread.
+func (cr *changeRequestsUIState) openReply(id string) {
+	closing := ""
+	if cr.replyFor != "" {
+		closing = replyDraftKey(cr.draftFor, cr.replyFor)
+	}
+	cr.replyDraft = cr.swapDraft(closing, cr.replyDraft, replyDraftKey(cr.draftFor, id))
+	cr.replyFor = id
+}
+
+// openLine opens the comment box of a line.
+func (cr *changeRequestsUIState) openLine(target *forge.LineTarget, side editor.DiffSide) {
+	closing := ""
+	if cr.lineTarget != nil {
+		closing = lineDraftKey(cr.draftFor, cr.lineTarget, cr.lineSide)
+	}
+	cr.lineDraft = cr.swapDraft(closing, cr.lineDraft, lineDraftKey(cr.draftFor, target, side))
+	cr.lineTarget, cr.lineSide = target, side
+}
+
+// showDraftsOf puts away the drafts of the request shown before and takes out
+// those of the one shown now.
+func (cr *changeRequestsUIState) showDraftsOf(key string) {
+	if key == cr.draftFor {
+		return
+	}
+	before, left := cr.draftFor, cr.draftsOf(cr.draftFor)
+	next := cr.drafts[key]
+	delete(cr.drafts, key)
+	cr.draftFor = key
+	cr.setDraftsOf(key, next)
+	if before != "" {
+		cr.setDraftsOf(before, left)
+	}
+}
+
 type forgeCommandSession interface {
 	PullRequestTool(context.Context) (string, error)
 	RunHostingCommand(context.Context, string, []string) (string, error)
@@ -184,7 +294,8 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.commentDraft = ""
 	a.changeRequests.replyDraft = ""
 	a.changeRequests.replyFor = ""
-	a.changeRequests.threadFlip = nil
+	a.changeRequests.threadFlip, a.changeRequests.threadHeights = nil, nil
+	a.changeRequests.threadAt, a.changeRequests.threadReveal = "", ""
 	a.changeRequests.fileSearchOpen = false
 	a.changeRequests.fileQuery = ""
 	a.changeRequests.expandedFile = ""
@@ -193,6 +304,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.mutationToken++
 	a.changeRequests.lineTarget = nil
 	a.changeRequests.lineDraft = ""
+	a.changeRequests.draftFor, a.changeRequests.drafts, a.changeRequests.putAway = "", nil, nil
 	a.changeRequests.readOnly = false
 	a.changeRequests.creating = false
 	a.changeRequests.created = nil
@@ -229,6 +341,7 @@ func (a *app) resetChangeRequestDetail() {
 	a.changeRequests.detailRereading = false
 	a.changeRequests.standingPending = false
 	a.changeRequests.detailErr = ""
+	a.changeRequests.news, a.changeRequests.quiet = nil, false
 }
 
 // newChangeRequestURL is the page that starts a request, worked out from the
@@ -290,6 +403,10 @@ func (a *app) setRequestWrites(on bool) {
 		// A box left open would still offer to post.
 		cr.lineTarget, cr.lineDraft = nil, ""
 		cr.replyFor, cr.replyDraft = "", ""
+		for key, d := range cr.drafts {
+			d.lineTarget, d.line, d.replyFor, d.reply = nil, "", "", ""
+			cr.drafts[key] = d
+		}
 	}
 	a.placeLineCommentBox()
 	// The request on screen is read again, with what can be done to it.
@@ -458,7 +575,7 @@ func (a *app) loadChangeRequests() {
 	ctx := a.changeRequestWorkContext()
 	query := a.changeRequestQuery()
 	key := a.changeRequestListKey(query)
-	a.changeRequests.loading = true
+	a.changeRequests.loading, a.changeRequests.checking = true, false
 	a.changeRequests.err = ""
 	a.resetChangeRequestDetail()
 	go func() {
@@ -510,7 +627,8 @@ func (a *app) loadChangeRequests() {
 			if address := issuesURL(items); address != "" {
 				a.changeRequests.issuesURL = address
 			}
-			a.changeRequests.shownKey = key
+			a.changeRequests.shownKey, a.changeRequests.shownQuery = key, query
+			a.changeRequests.checkedAt = time.Now()
 			a.storeChangeRequestListing(time.Now())
 			a.loadChangeRequestCounts(query)
 			if len(items) == 0 {
@@ -647,6 +765,7 @@ func changeRequestKey(item forge.ChangeRequest) string {
 
 func (a *app) loadSelectedChangeRequestDetail(force bool) {
 	if item, ok := a.selectedChangeRequest(); ok {
+		a.changeRequests.quiet = false
 		a.loadChangeRequestDetail(item, force)
 	}
 }
@@ -656,6 +775,7 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 		return
 	}
 	key := changeRequestKey(item)
+	a.changeRequests.showDraftsOf(key)
 	if !force && a.changeRequests.detailFor == key && (a.changeRequests.detailLoading || a.changeRequests.detail != nil) {
 		return
 	}
@@ -674,6 +794,10 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 	cacheKey := a.changeRequestCacheScope() + key
 	a.changeRequests.detailFor = key
 	a.changeRequests.detailErr = ""
+	a.changeRequests.news = nil
+	if !reread {
+		a.changeRequests.quiet = false
+	}
 	a.loadChangeRequestStanding(item, client, reread)
 	if entry, ok := a.changeRequests.cache.details[cacheKey]; ok && !force && cacheFresh(entry.at) && entry.updated.Equal(item.UpdatedAt) {
 		cached := entry.detail
@@ -703,10 +827,7 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 				a.changeRequests.detailErr = safeError(err)
 				return true
 			}
-			a.changeRequests.detail = &detail
-			putBounded(&a.changeRequests.cache.details, cacheKey,
-				changeRequestDetailEntry{detail: detail, updated: item.UpdatedAt, at: time.Now()},
-				func(e changeRequestDetailEntry) time.Time { return e.at })
+			a.showRequestDetail(item, detail)
 			return true
 		})
 	}()
@@ -726,11 +847,28 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	token := a.changeRequests.mutationToken
 	generation := a.generation
 	key := changeRequestKey(item)
+	cacheKey := a.changeRequestCacheScope() + key
 	client := forge.NewCLIClient(runner)
 	ctx := a.changeRequestWorkContext()
-	a.changeRequests.mutationBusy = true
-	a.changeRequests.mutationErr = ""
+	cr := &a.changeRequests
+	cr.showDraftsOf(key)
+	cr.mutationBusy, cr.mutationErr = true, ""
+	cr.quiet = mutation.Kind != forge.MutationResolve && mutation.Kind != forge.MutationApprove
 	uploader := a.uploader()
+	// It shows at once, and its box is free again.
+	drafts := cr.draftsOf(key)
+	sent := drafts.take(mutation.Kind)
+	cr.setDraftsOf(key, drafts)
+	before := cr.detail
+	var expected *forge.Detail
+	if before != nil && cr.detailFor == key {
+		viewer, avatar := a.requestViewer(*before)
+		if detail, ok := optimisticDetail(*before, mutation, viewer, avatar); ok {
+			expected = &detail
+			cr.detail = expected
+		}
+	}
+	a.placeLineCommentBox()
 	go func() {
 		defer a.recoverBackground()
 		var err error
@@ -742,13 +880,25 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 			if token != a.changeRequests.mutationToken || generation != a.generation {
 				return false
 			}
-			a.changeRequests.mutationBusy = false
+			cr := &a.changeRequests
+			cr.mutationBusy = false
+			// The reader may have moved on to another request meanwhile.
 			selected, selectedOK := a.selectedChangeRequest()
-			if !selectedOK || changeRequestKey(selected) != key {
-				return true
-			}
+			shown := selectedOK && changeRequestKey(selected) == key
+			drafts := cr.draftsOf(key)
 			if err != nil {
-				a.changeRequests.mutationErr = safeError(err)
+				if expected != nil && cr.detail == expected {
+					cr.detail = before
+				}
+				cr.giveBack(key, &drafts, sent)
+				drafts.err = safeError(err)
+				cr.setDraftsOf(key, drafts)
+				if shown {
+					a.placeLineCommentBox()
+				}
+				if !shown {
+					a.notify("error", "The request was not changed", requestNumberText(item)+" "+item.Title+": "+drafts.err)
+				}
 				return true
 			}
 			switch mutation.Kind {
@@ -759,16 +909,10 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 			case forge.MutationApprove:
 				a.notify("success", tr("Request approved"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
 			}
-			switch mutation.Kind {
-			case forge.MutationComment:
-				a.changeRequests.commentDraft = ""
-			case forge.MutationReply:
-				a.changeRequests.replyDraft = ""
-				a.changeRequests.replyFor = ""
-			case forge.MutationLineComment:
-				a.changeRequests.lineTarget = nil
-				a.changeRequests.lineDraft = ""
-				a.placeLineCommentBox()
+			if !shown {
+				// Going back to it reads what was just written.
+				delete(cr.cache.details, cacheKey)
+				return true
 			}
 			a.loadChangeRequestDetail(item, true)
 			return true

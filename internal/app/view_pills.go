@@ -43,7 +43,7 @@ func requestStateIcon(state forge.State) *ui.SVG {
 
 // requestStatePill is the Open / Merged / Closed badge with its glyph.
 func (a *app) requestStatePill(item forge.ChangeRequest) {
-	pill(requestStateLabel(item), a.requestStateColor(item.State), requestStateIcon(item.State))
+	statePill(requestStateLabel(item), a.requestStateColor(item.State), requestStateIcon(item.State))
 }
 
 // labelColor gives a label the same theme color every time it is drawn.

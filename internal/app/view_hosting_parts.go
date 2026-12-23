@@ -1,0 +1,529 @@
+package app
+
+import (
+	"fmt"
+	"html"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+)
+
+// What the Pull Request and the Issues pages are both made of, laid out as
+// GitLab's pages are: the state badge, the conversation down one line, the
+// panel beside it, and the rows of the lists.
+
+const (
+	hostingTitleSize   = 20
+	hostingPanelWidth  = 236
+	hostingColumnWidth = 880
+)
+
+func hostingRadius() s.Attr {
+	return themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })
+}
+
+// statePill is the badge saying where a request or an issue stands.
+func statePill(label string, color s.Color, icon *ui.SVG) {
+	ui.Row().Style(s.Gap(5), s.Align(s.Center), s.Padding(3, 11), cornerRadius(12), s.Background(color), s.NoShrink(true)).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.AccentText))
+		ui.Text(label).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.TextColor(s.Palette.AccentText))
+	})
+}
+
+// markdownSourceButton turns every text of the page to its source and back.
+func (a *app) markdownSourceButton() {
+	flatIconButton("Show Markdown source", "Show the Markdown source", fileCodeIcon, 15, 4,
+		nil, func() { a.changeRequests.rawMarkdown = !a.changeRequests.rawMarkdown })
+}
+
+// stateTabRow is the row of state tabs over a list. The tabs stay as their
+// numbers change, so one keeps the focus.
+func stateTabRow(label string, selected *ui.Signal[int], count int, text func(int) string) {
+	tabs := ui.TabsBase(selected)
+	recordedInput(tabs.List).Label(label)
+	tabs.List.Style(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(4), s.NoShrink(true))
+	tabs.List.Children(func() {
+		for i := range count {
+			label := live(func() string { return text(i) })
+			tab := tabs.Tab().Label(label)
+			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), cornerRadius(6), s.NoShrink(true),
+				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
+				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
+			tab.Draw(func(p *ui.Painter, r ui.Rect) {
+				if selected.Peek() == i {
+					p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, s.Palette.Accent, 1)
+				}
+			})
+			tab.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
+		}
+	})
+}
+
+// hostingRowCard is the card of a listed request or issue. The chosen one has
+// a tint and a bar at its edge, so its badges and labels keep their colors.
+func hostingRowCard(row ui.ListRow) ui.Element {
+	fill := func(t *ui.Theme) s.Color { return t.Resolve(s.Palette.Accent).Alpha(0.13).Over(t.Background) }
+	row.Element().Style(restyled(func(t *ui.Theme) s.Attr {
+		if !row.Selected() {
+			return s.Attr{}
+		}
+		return s.Of(s.Background(fill(t)), s.TextColor(s.Palette.Text), s.Hover(s.Background(fill(t))))
+	}))
+	card := ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Overflow(s.Clip), s.BorderWidth(1),
+		themed(func(t *ui.Theme) s.Attr {
+			return s.Of(s.Padding(0, 10+scrollbarGutter(t), 0, 0), s.Radius(chromeRadius(t.Radius+2)))
+		}),
+		s.Dynamic(func() s.Attr {
+			if row.Selected() {
+				return s.BorderColor(s.Palette.Accent.Alpha(0.6))
+			}
+			return s.BorderColor(s.Palette.Border.Alpha(0.6))
+		}))
+	card.Draw(func(p *ui.Painter, r ui.Rect) {
+		if row.Selected() {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 3, H: r.H}, s.Palette.Accent, 0)
+		}
+	})
+	return card
+}
+
+// timelineCard is one comment of a conversation.
+type timelineCard struct {
+	author, avatar string
+	said           string // what follows the name, as "commented 2 days ago"
+	when           time.Time
+	mine           bool // the reader's own, which is tinted
+	first, last    bool
+	badges         func() // at the right of the head
+	under          func() // a line below the head's
+	body           func() // pads itself
+}
+
+func (a *app) timelineComment(c timelineCard) {
+	muted := s.TextColor(s.Palette.TextMuted)
+	timelineRow(timelineAvatarSize, c.first, c.last, func() {
+		a.timelineAvatar(c.author, c.avatar)
+	}, func() {
+		border, head := s.Palette.Border, s.Palette.Surface
+		if c.mine {
+			border, head = s.Palette.Accent.Alpha(0.45), s.Palette.Accent.Alpha(0.10)
+		}
+		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.Overflow(s.Clip), s.BorderColor(border), hostingRadius()).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(7, 8, 7, 14), s.Background(head)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.MinHeight(22)).Children(func() {
+					ui.Text(c.author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+					if c.said != "" {
+						ui.Text(c.said).Style(muted, s.SingleLine(true), s.MinWidth(0)).Tooltip(requestTime(c.when))
+					}
+					ui.Spacer()
+					if c.badges != nil {
+						c.badges()
+					}
+				})
+				if c.under != nil {
+					c.under()
+				}
+			})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
+			c.body()
+		})
+	})
+}
+
+// saidAgo words when something was said, or nothing where that is not known.
+func saidAgo(format string, when time.Time) string {
+	if age := relativeTime(when); age != "" {
+		return trf(format, age)
+	}
+	return ""
+}
+
+// pageProblem is why the last change failed, above the page so that it shows
+// however far down the reader is.
+func pageProblem(message func() string) {
+	ui.Show(liveBool(func() bool { return message() != "" }), func() {
+		ui.Text(live(message)).Selectable().Style(s.TextColor(s.Palette.Danger), s.NoShrink(true))
+	})
+}
+
+// rowLabels are the first labels of a listed request or issue.
+func rowLabels(names []string, styles map[string]forge.LabelStyle) {
+	const most = 4
+	if len(names) == 0 {
+		return
+	}
+	ui.Row().Style(s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
+		for i, name := range names {
+			if i == most && len(names) > most+1 {
+				ui.Text(fmt.Sprintf("+%d", len(names)-most)).Style(s.TextColor(s.Palette.TextMuted), smallText(2)).
+					Tooltip(strings.Join(names[most:], "\n"))
+				break
+			}
+			styledLabel(name, styles[name])
+		}
+	})
+}
+
+// timelineBody pads what a comment says.
+func timelineBody(content func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12, 14)).Children(content)
+}
+
+// timelineAvatarSize is the timeline column's own width: any wider and the
+// left edge is cut off.
+const timelineAvatarSize = 28
+
+// timelineAvatar is a person on the timeline. A picture with see-through parts
+// gets a disc behind it, or the line would cross it and it would not look round.
+func (a *app) timelineAvatar(name, avatar string) {
+	ui.Column().Style(s.Width(timelineAvatarSize), s.Height(timelineAvatarSize), s.Radius(timelineAvatarSize/2), s.Overflow(s.Clip),
+		s.Background(s.Palette.Surface)).Children(func() {
+		if name != "" {
+			a.personAvatar(name, avatar, timelineAvatarSize)
+		}
+	})
+}
+
+// timelineEvent is one line of what happened, as GitLab records it. labels
+// names the labels it gives by number; more shows what follows the first line.
+func (a *app) timelineEvent(note forge.Discussion, isFirst, last bool, labels map[int64]string, more func(string)) {
+	muted := s.TextColor(s.Palette.TextMuted)
+	first, rest, _ := strings.Cut(strings.TrimSpace(htmlNoteToMarkdown(note.Body)), "\n")
+	first = strings.ReplaceAll(first, "**", "")
+	first = eventLink.ReplaceAllString(first, "$1")
+	approved := strings.HasPrefix(first, "approved this merge request")
+	markerSize := float32(9)
+	if approved {
+		markerSize = 22
+	}
+	timelineRow(markerSize, isFirst, last, func() {
+		if approved {
+			ui.Box().Style(s.Width(22), s.Height(22), cornerRadius(11), s.Background(s.Palette.Background),
+				s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(22), s.Height(22),
+					cornerRadius(11), s.Background(s.Palette.Success.Alpha(0.2)))
+				ui.Icon(checkCircleIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success))
+			})
+			return
+		}
+		ui.Box().Style(s.Width(9), s.Height(9), cornerRadius(5), s.Margin(5, 0, 0, 0), s.Background(s.Palette.TextMuted),
+			s.BorderWidth(2), s.BorderColor(s.Palette.Background))
+	}, func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			ui.Text(note.Author).Style(s.FontWeight(s.Bold), smallText(1))
+			if ids := activityLabelIDs.FindAllStringSubmatch(first, -1); len(ids) > 0 && activityLabelNote.MatchString(first) {
+				verb, _, _ := strings.Cut(first, " ")
+				ui.Text(verb).Style(muted, smallText(1))
+				for _, id := range ids {
+					number, _ := strconv.ParseInt(id[1], 10, 64)
+					name := labels[number]
+					if name == "" {
+						name = "~" + id[1]
+					}
+					a.requestLabel(name)
+				}
+				ui.Text(tr("label")).Style(muted, smallText(1))
+			} else {
+				ui.Text(first).Selectable().Style(muted, s.MinWidth(0), smallText(1))
+			}
+			if age := relativeTime(note.CreatedAt); age != "" {
+				ui.Text(age).Style(muted, smallText(1)).Tooltip(requestTime(note.CreatedAt))
+			}
+		})
+		if more != nil && strings.TrimSpace(rest) != "" {
+			more(rest)
+		}
+	})
+}
+
+// timelineComposer is the box at the end of a conversation.
+type timelineComposer struct {
+	id             string
+	draft          *string
+	page           func() string
+	viewer, avatar string
+	busy           func() bool
+	extra          func() // buttons before Post
+	post           func()
+}
+
+func (a *app) timelineWriter(c timelineComposer) {
+	timelineRow(timelineAvatarSize, false, true, func() { a.timelineAvatar(c.viewer, c.avatar) }, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(9), s.Padding(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border), hostingRadius()).Children(func() {
+			a.writingBox(c.id, c.draft, c.page, 140, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() {
+				textArea(bind(c.draft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(176), s.Width(s.Fill))
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(tr("Markdown is supported")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+				if c.extra != nil {
+					c.extra()
+				}
+				navPrimaryButton(tr("Post comment")).Label(tr("Post comment")).
+					Disabled(liveBool(func() bool { return c.busy() || strings.TrimSpace(*c.draft) == "" })).
+					OnClick(handler(c.post))
+			})
+		})
+	})
+}
+
+// conversationPage is a conversation with a panel beside it, or under it where
+// there is no room.
+func conversationPage(conversation, panel func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(20), s.Wrap(true), s.Align(s.Start), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(360), s.MinWidth(0), s.MaxWidth(hostingColumnWidth)).Children(conversation)
+		if panel != nil {
+			ui.Column().Style(s.Width(hostingPanelWidth), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Overflow(s.Clip), hostingRadius()).Children(panel)
+		}
+	})
+}
+
+// panelSection is one part of the panel; all but the first have a line above.
+func panelSection(title string, first bool, body func()) {
+	if !first {
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(0.6)))
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(11, 12)).Children(func() {
+		ui.Text(title).Style(s.TextColor(s.Palette.TextMuted), s.FontWeight(s.Bold), smallText(1))
+		body()
+	})
+}
+
+func panelNone() { ui.Text(tr("None")).Style(s.TextColor(s.Palette.TextMuted)) }
+
+func (a *app) panelPerson(p forge.Person, trailing func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+		a.personAvatar(p.Username, p.Avatar, 22)
+		name := p.Name
+		if name == "" {
+			name = p.Username
+		}
+		ui.Text(name).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip("@" + p.Username)
+		if trailing != nil {
+			trailing()
+		}
+	})
+}
+
+func (a *app) panelAssignees(people []forge.Person, first bool) {
+	panelSection(tr("Assignee"), first, func() {
+		if len(people) == 0 {
+			panelNone()
+		}
+		for _, p := range people {
+			a.panelPerson(p, nil)
+		}
+	})
+}
+
+func panelLabels(names []string, draw func(string)) {
+	panelSection(tr("Labels"), false, func() {
+		if len(names) == 0 {
+			panelNone()
+			return
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Wrap(true)).Children(func() {
+			for _, name := range names {
+				draw(name)
+			}
+		})
+	})
+}
+
+func panelMilestone(title string) {
+	panelSection(tr("Milestone"), false, func() {
+		if title == "" {
+			panelNone()
+			return
+		}
+		ui.Text(title)
+	})
+}
+
+func (a *app) panelParticipants(people []forge.Person) {
+	if len(people) == 0 {
+		return
+	}
+	panelSection(fmt.Sprintf("%d %s", len(people), tr("Participants")), false, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Wrap(true)).Children(func() {
+			for _, p := range people {
+				name := "@" + p.Username
+				if p.Name != "" && p.Name != p.Username {
+					name = p.Name + " (" + name + ")"
+				}
+				ui.Row().Tooltip(name).Children(func() { a.personAvatar(p.Username, p.Avatar, 24) })
+			}
+		})
+	})
+}
+
+// hostingMarkdown shows a text of a request or an issue rendered, or its
+// source when the reader asked for that.
+func (a *app) hostingMarkdown(text string, options func() *markdown.Options) {
+	ui.DynamicOn(live(func() bool { return a.changeRequests.rawMarkdown }), func(raw bool) {
+		if raw {
+			ui.Text(text).Selectable().Style(restyled(func(*ui.Theme) s.Attr {
+				return s.Of(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
+			}))
+			return
+		}
+		if opts := options(); opts != nil {
+			a.foldedMarkdown(text, opts)
+		}
+	})
+}
+
+// foldedMarkdown renders text, each <details> of it as a line that opens.
+func (a *app) foldedMarkdown(text string, options *markdown.Options) {
+	for _, part := range splitDetails(withoutHTMLComments(text)) {
+		if !part.folds {
+			if strings.TrimSpace(part.text) != "" {
+				markdown.View(linkIssueNumbers(htmlImagesToMarkdown(part.text), a.requestIssueLink()), options)
+			}
+			continue
+		}
+		summary := part.summary
+		if summary == "" {
+			summary = tr("Details")
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+			open := ui.NewSignal(part.open)
+			toggle := navButtonBase().Label(summary).Style(s.Width(s.Fill), s.Justify(s.Start), s.Gap(6), s.Align(s.Center), s.Padding(3, 0))
+			toggle.OnClick(handler(func() { open.Set(!open.Peek()) }))
+			toggle.Children(func() {
+				ui.DynamicOn(open.Get, func(shown bool) {
+					icon := chevronRightIcon
+					if shown {
+						icon = chevronDownIcon
+					}
+					ui.Icon(icon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				})
+				ui.Text(summary).Style(s.FontWeight(s.Bold), s.MinWidth(0))
+			})
+			ui.Show(open.Get, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(0, 0, 0, 18)).Children(func() {
+					a.foldedMarkdown(part.text, options)
+				})
+			})
+		})
+	}
+}
+
+// markdownPart is a stretch of Markdown, or the inside of a <details>.
+type markdownPart struct {
+	text, summary string
+	folds, open   bool
+}
+
+var (
+	detailsTag  = regexp.MustCompile(`(?i)<details(\s[^>]*)?>|</details\s*>`)
+	summaryTag  = regexp.MustCompile(`(?is)^\s*<summary[^>]*>(.*?)</summary\s*>`)
+	anyHTMLTag  = regexp.MustCompile(`<[^>]+>`)
+	codeSpan    = regexp.MustCompile("`[^`\n]*`")
+	detailsOpen = regexp.MustCompile(`(?i)\sopen\b`)
+)
+
+// withoutCode is text with its code blanked, byte for byte, to look for tags in.
+func withoutCode(text string) []byte {
+	masked, fence := []byte(text), ""
+	for start := 0; start < len(text); {
+		end := len(text)
+		if at := strings.IndexByte(text[start:], '\n'); at >= 0 {
+			end = start + at + 1
+		}
+		line := strings.TrimSpace(text[start:end])
+		blank := fence != ""
+		marker := ""
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+			marker = line[:len(line)-len(strings.TrimLeft(line, line[:1]))]
+		}
+		switch {
+		case fence == "" && marker != "":
+			fence, blank = marker, true
+		case fence != "" && strings.HasPrefix(marker, fence) && marker == line:
+			fence = ""
+		}
+		if blank {
+			for i := start; i < end; i++ {
+				masked[i] = ' '
+			}
+		} else {
+			for _, span := range codeSpan.FindAllStringIndex(text[start:end], -1) {
+				for i := start + span[0]; i < start+span[1]; i++ {
+					masked[i] = ' '
+				}
+			}
+		}
+		start = end
+	}
+	return masked
+}
+
+// withoutHTMLComments leaves out what a page never shows: the marks bots leave
+// in what they write. Those in code are text.
+func withoutHTMLComments(text string) string {
+	if !strings.Contains(text, "<!--") {
+		return text
+	}
+	masked, kept, at := string(withoutCode(text)), "", 0
+	for {
+		from := strings.Index(masked[at:], "<!--")
+		if from < 0 {
+			break
+		}
+		from += at
+		end := strings.Index(masked[from:], "-->")
+		if end < 0 {
+			break
+		}
+		kept += text[at:from]
+		at = from + end + len("-->")
+	}
+	return strings.TrimLeft(kept+text[at:], "\n")
+}
+
+// eventLink is a Markdown link in a line that is shown as plain text.
+var eventLink = regexp.MustCompile(`\[([^\]\n]+)\]\([^)\s]+\)`)
+
+// splitDetails takes the outermost <details> out of Markdown. Those in code
+// are text, and one that is never closed is left as written.
+func splitDetails(text string) []markdownPart {
+	if !detailsTag.MatchString(text) {
+		return []markdownPart{{text: text}}
+	}
+	masked := withoutCode(text)
+	var parts []markdownPart
+	at, depth, from := 0, 0, 0
+	var opening string
+	begin := 0
+	for _, tag := range detailsTag.FindAllIndex(masked, -1) {
+		word := text[tag[0]:tag[1]]
+		if !strings.HasPrefix(word, "</") {
+			if depth == 0 {
+				opening, begin, from = word, tag[0], tag[1]
+			}
+			depth++
+			continue
+		}
+		if depth == 0 {
+			continue
+		}
+		if depth--; depth > 0 {
+			continue
+		}
+		part := markdownPart{text: text[from:tag[0]], folds: true, open: detailsOpen.MatchString(opening)}
+		if found := summaryTag.FindStringSubmatchIndex(part.text); found != nil {
+			part.summary = strings.Join(strings.Fields(html.UnescapeString(anyHTMLTag.ReplaceAllString(part.text[found[2]:found[3]], ""))), " ")
+			part.text = part.text[found[1]:]
+		}
+		parts = append(parts, markdownPart{text: text[at:begin]}, part)
+		at = tag[1]
+	}
+	return append(parts, markdownPart{text: text[at:]})
+}

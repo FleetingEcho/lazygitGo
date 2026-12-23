@@ -326,19 +326,7 @@ func (a *app) openRequestLink(link string) {
 	}
 }
 
-// requestMarkdown shows text rendered, or as the raw source when the user
-// switched the code toggle on. Links are clickable in the rendered form.
-func (a *app) requestMarkdown(text string) {
-	ui.DynamicOn(live(func() bool { return a.changeRequests.rawMarkdown }), func(raw bool) {
-		if raw {
-			ui.Text(text).Selectable().Style(restyled(func(*ui.Theme) s.Attr {
-				return s.Of(s.Font(a.settings.BufferFont), s.FontSize(float32(a.settings.BufferFontSize)))
-			}))
-			return
-		}
-		markdown.View(linkIssueNumbers(htmlImagesToMarkdown(text), a.requestIssueLink()), a.requestMarkdownOptions())
-	})
-}
+func (a *app) requestMarkdown(text string) { a.hostingMarkdown(text, a.requestMarkdownOptions) }
 
 // chosenRequestURL is the address of the request being read, or none.
 func (a *app) chosenRequestURL() string {
@@ -389,8 +377,12 @@ func (a *app) changeRequestListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(pullRequestIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("Pull Request")).Style(s.FontWeight(s.Bold))
-			ui.Show(liveBool(func() bool { return len(cr.items) > 0 }), func() {
+			ui.Text(live(func() string { return tr(a.sectionLabel(sectionPullRequests)) })).Style(s.FontWeight(s.Bold))
+			// The tabs give the totals once those are known.
+			ui.Show(liveBool(func() bool {
+				_, known := cr.counts[changeRequestFilters[cr.filter].filter]
+				return len(cr.items) > 0 && !known
+			}), func() {
 				changeRequestCountBadge(func() (int, bool) { return len(cr.items), cr.more })
 			})
 			create := func() string { create, _ := a.changeRequestToolbarURLs(); return create }
@@ -471,29 +463,14 @@ func (a *app) requestPageAction(label, tooltip string, icon *ui.SVG, rank int, a
 }
 
 // changeRequestStateTabs is the row of state tabs, each with its number once
-// known. The tabs stay as their numbers change, so one keeps the focus.
+// known.
 func (a *app) changeRequestStateTabs() {
 	selected := bindFunc(func() int { return a.changeRequests.filter }, func(v int) {
 		a.changeRequests.filter = v
 		a.chooseChangeRequestFilter()
 	})
-	tabs := ui.TabsBase(selected)
-	recordedInput(tabs.List).Label(tr("Request state"))
-	tabs.List.Style(s.Direction(s.Horizontal), s.Align(s.Stretch), s.Gap(4), s.NoShrink(true))
-	tabs.List.Children(func() {
-		for i, entry := range changeRequestFilters {
-			label := live(func() string { return a.changeRequestTabLabel(entry.filter, tr(entry.label)) })
-			tab := tabs.Tab().Label(label)
-			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), cornerRadius(6), s.NoShrink(true),
-				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
-				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
-			tab.Draw(func(p *ui.Painter, r ui.Rect) {
-				if selected.Peek() == i {
-					p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, s.Palette.Accent, 1)
-				}
-			})
-			tab.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
-		}
+	stateTabRow(tr("Request state"), selected, len(changeRequestFilters), func(i int) string {
+		return a.changeRequestTabLabel(changeRequestFilters[i].filter, tr(changeRequestFilters[i].label))
 	})
 }
 
@@ -553,9 +530,9 @@ func (a *app) changeRequestListBody(state requestListState) {
 			ui.Text(live(func() string {
 				if changeRequestFilters[cr.filter].filter == forge.FilterOpen &&
 					cr.searchApplied == "" && cr.filters.active() == 0 {
-					return tr("No open pull requests")
+					return tr(a.requestWord("No open pull requests", "No open merge requests"))
 				}
-				return tr("No matching pull requests")
+				return tr(a.requestWord("No matching pull requests", "No matching merge requests"))
 			})).Style(muted, s.TextAlign(s.Center))
 		})
 		return
@@ -589,46 +566,24 @@ func (a *app) changeRequestListBody(state requestListState) {
 // belongs to the list.
 func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 	services := currentServices()
-	// On the chosen row the accent fill is the background, so the badges
-	// take its contrast color instead of their own.
-	tone := func(own s.Color) func() s.Color {
-		return func() s.Color {
-			if row.Selected() {
-				return s.Palette.AccentText
-			}
-			return own
-		}
-	}
-	primary := s.Dynamic(func() s.Attr { return s.TextColor(tone(s.Palette.Text)()) })
-	muted := s.Dynamic(func() s.Attr { return s.TextColor(tone(s.Palette.TextMuted)()) })
-	// The chosen row's fill reaches the card's edge: a dark outline there
-	// would read as a gap between the fill and the card.
-	card := ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Overflow(s.Clip), s.BorderWidth(1),
-		themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Padding(0, 10+scrollbarGutter(t), 0, 0), s.Radius(chromeRadius(t.Radius+2)))
-		}),
-		s.Dynamic(func() s.Attr {
-			if row.Selected() {
-				return s.BorderColor(s.Palette.Accent)
-			}
-			return s.BorderColor(s.Palette.Border.Alpha(0.6))
-		}))
+	tone := func(own s.Color) func() s.Color { return func() s.Color { return own } }
+	muted := s.TextColor(s.Palette.TextMuted)
+	card := hostingRowCard(row)
 	card.Children(func() {
 		// On the All tab a colored bar fills the card's left edge and is
 		// clipped by its rounded corners, so there is no gap around it.
-		// The other tabs already say the state, so they have no bar. It
-		// keeps its own color on the chosen row, where a contrast color
-		// would vanish.
+		// The other tabs already say the state, so they have no bar.
 		ui.Show(liveBool(func() bool { return changeRequestFilters[a.changeRequests.filter].filter == forge.FilterAll }), func() {
 			ui.Box().Style(s.Width(4), s.NoShrink(true), s.Background(a.requestStateColor(item.State))).
 				Tooltip(requestStateLabel(item))
 		})
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(9), s.Align(s.Start), s.Padding(7, 0, 7, 10)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(9), s.Align(s.Start), s.Padding(9, 0, 9, 10)).Children(func() {
 			if item.Author != "" {
 				a.personAvatar(item.Author, item.AuthorAvatar, 26)
 			}
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-				ui.Text(requestListTitle(item)).Style(s.FontWeight(s.Bold), s.SingleLine(true), primary).Tooltip(item.Title)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Text(requestListTitle(item)).Style(s.FontWeight(s.Bold), s.MaxLines(2)).Tooltip(item.Title)
+				rowLabels(item.Labels, item.LabelStyles)
 				ui.Row().Style(s.Gap(5), s.Wrap(true), s.Align(s.Center)).Children(func() {
 					a.requestNumberPill(item, tone(s.Palette.TextMuted))
 					if item.Draft {
@@ -678,7 +633,26 @@ type requestHeaderSignature struct {
 	detail                                                                         *forge.Detail
 	standing                                                                       *forge.Standing
 	standingErr                                                                    string
-	readOnly, reading                                                              bool
+	readOnly, reading, compact                                                     bool
+}
+
+// compactRequestPage says the page on screen is not the Overview, and needs the
+// height more than the header does.
+func (a *app) compactRequestPage() bool {
+	return a.changeRequests.detail != nil && a.changeRequests.tab > 0
+}
+
+func (a *app) requestHeaderFace() requestHeaderSignature {
+	item, _ := a.selectedChangeRequest()
+	return requestHeaderSignature{
+		key: changeRequestKey(item), title: item.Title, labels: strings.Join(item.Labels, "\x00"),
+		source: item.SourceBranch, target: item.TargetBranch, author: item.Author, avatar: item.AuthorAvatar,
+		url: item.URL, sourceRepo: item.SourceRepoURL, issueLink: a.requestIssueLink(), state: item.State,
+		draft: item.Draft, crossRepo: item.CrossRepo, updated: item.UpdatedAt.UnixNano(),
+		detail: a.changeRequests.detail, standing: a.changeRequests.standing, standingErr: a.changeRequests.standingErr,
+		readOnly: a.requestReadOnly(), reading: a.requestCardReading(),
+		compact: a.compactRequestPage(),
+	}
 }
 
 type requestBodySignature struct {
@@ -698,18 +672,13 @@ func (a *app) changeRequestDetailPane() {
 				})
 				return
 			}
-			ui.DynamicOn(live(func() requestHeaderSignature {
-				item, _ := a.selectedChangeRequest()
-				return requestHeaderSignature{
-					key: changeRequestKey(item), title: item.Title, labels: strings.Join(item.Labels, "\x00"),
-					source: item.SourceBranch, target: item.TargetBranch, author: item.Author, avatar: item.AuthorAvatar,
-					url: item.URL, sourceRepo: item.SourceRepoURL, issueLink: a.requestIssueLink(), state: item.State,
-					draft: item.Draft, crossRepo: item.CrossRepo, updated: item.UpdatedAt.UnixNano(),
-					detail: a.changeRequests.detail, standing: a.changeRequests.standing, standingErr: a.changeRequests.standingErr,
-					readOnly: a.requestReadOnly(), reading: a.requestCardReading(),
-				}
-			}), func(requestHeaderSignature) {
-				if item, ok := a.selectedChangeRequest(); ok {
+			ui.DynamicOn(live(a.requestHeaderFace), func(requestHeaderSignature) {
+				item, ok := a.selectedChangeRequest()
+				switch {
+				case !ok:
+				case a.compactRequestPage():
+					a.compactRequestHeader(item)
+				default:
 					a.changeRequestHeader(item)
 				}
 			})
@@ -760,23 +729,20 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 			a.underlinedLink(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number),
 				tr("Open this request in your browser"), item.URL)
-			a.requestTitle(item.Title).Selectable().Style(s.FontSize(19), s.FontWeight(s.Bold))
+			a.requestTitle(item.Title).Selectable().Style(s.FontSize(hostingTitleSize), s.FontWeight(s.Bold))
 		})
-		flatIconButton("Open in browser", "Open this request on "+changeRequestProviderName(item.Provider), externalLinkIcon, 15, 4,
-			func() bool { return item.URL == "" || a.openExternalURL == nil }, func() { a.openExternalURL(item.URL) })
-		flatIconButton("Refresh request details", "Reload files, commits and discussions", refreshIcon, 15, 4,
-			func() bool { return a.changeRequests.detailLoading || a.changeRequests.detailRereading },
-			func() { a.loadSelectedChangeRequestDetail(true) })
-		flatIconButton("Display options", "Choose which parts to show", settingsIcon, 15, 4,
-			nil, func() { a.changeRequests.showDisplay = !a.changeRequests.showDisplay })
+		a.requestHeaderButtons(item)
 	})
 	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		a.requestStatePill(item)
 		if item.Draft {
 			pill(tr("Draft"), s.Palette.TextMuted, requestDraftIcon)
 		}
-		for _, label := range item.Labels {
-			a.requestLabel(label)
+		// The panel beside the page lists the labels.
+		if !a.requestPartVisible(requestPartSidebar) {
+			for _, label := range item.Labels {
+				a.requestLabel(label)
+			}
 		}
 		if item.Provider == forge.Gerrit {
 			if detail := a.changeRequests.detail; detail != nil {
@@ -807,7 +773,21 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 			ui.Text(live(func() string { return requestAge(item) })).Style(muted).Tooltip(requestTime(requestWhen(item)))
 		}
 	})
-	a.changeRequestCard(item)
+	// With the page read, the card stands in it, after the description.
+	if a.changeRequests.detail == nil && !a.changeRequests.detailLoading {
+		a.changeRequestCard(item)
+	}
+}
+
+func (a *app) requestHeaderButtons(item forge.ChangeRequest) {
+	flatIconButton("Open in browser", "Open this request on "+changeRequestProviderName(item.Provider), externalLinkIcon, 15, 4,
+		func() bool { return item.URL == "" || a.openExternalURL == nil }, func() { a.openExternalURL(item.URL) })
+	flatIconButton("Refresh request details", "Reload files, commits and discussions", refreshIcon, 15, 4,
+		func() bool { return a.changeRequests.detailLoading || a.changeRequests.detailRereading },
+		func() { a.loadSelectedChangeRequestDetail(true) })
+	a.markdownSourceButton()
+	flatIconButton("Display options", "Choose which parts to show", settingsIcon, 15, 4,
+		nil, func() { a.changeRequests.showDisplay = !a.changeRequests.showDisplay })
 }
 
 // requestNeedsUpdate reports whether the provider says the source branch has
@@ -938,11 +918,12 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 		}
 	})
 	ui.Divider()
-	mutationError := func() {
-		ui.Show(liveBool(func() bool { return a.changeRequests.mutationErr != "" }), func() {
-			ui.Text(live(func() string { return a.changeRequests.mutationErr })).Style(s.TextColor(s.Palette.Danger))
-		})
-	}
+	pageProblem(func() string { return a.changeRequests.mutationErr })
+	newContentNotice(func() bool { return a.changeRequests.news != nil }, "There is new activity on this request", func() {
+		if news := a.changeRequests.news; news != nil {
+			a.showRequestNews(*news)
+		}
+	})
 	type shown struct {
 		id      string
 		diffMax bool
@@ -952,7 +933,6 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 		return shown{id, id == requestPartChanges && a.changeRequests.diffMax}
 	}), func(page shown) {
 		if page.id == requestPartChanges {
-			mutationError()
 			if page.diffMax {
 				// One diff state is drawn at a time: the full-window view has it now.
 				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
@@ -975,72 +955,106 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 		}
 		ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(2, 0, 12)).Children(func() {
-				mutationError()
 				switch page.id {
 				case requestPartCommits:
 					a.changeRequestCommits(detail)
 				case requestPartChecks:
 					a.changeRequestChecks(detail)
 				default:
-					ui.Row().Style(s.Width(s.Fill), s.Gap(16), s.Align(s.Start)).Children(func() {
-						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(14)).Children(func() { a.changeRequestOverview(detail) })
-						if a.requestPartVisible(requestPartSidebar) {
-							a.changeRequestSidebar(detail)
-						}
-					})
+					var panel func()
+					if a.requestPartVisible(requestPartSidebar) {
+						panel = func() { a.changeRequestSidebar(detail) }
+					}
+					conversationPage(func() { a.changeRequestOverview(detail) }, panel)
 				}
 			})
 		})
 	})
 }
 
+// changeRequestOverview is the conversation, as the Issues page has it: the
+// description, whether the request can be merged, what was said and done since,
+// and the box for the next comment.
 func (a *app) changeRequestOverview(detail forge.Detail) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	boxed := s.Of(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
-	if a.requestPartVisible(requestPartDescription) {
-		ui.Column().Style(boxed, s.Gap(8), s.Padding(12)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-				ui.Text(tr("Description")).Style(s.FontWeight(s.Bold), s.Grow(1))
-				rendered := func(on, off string) func() string {
-					return live(func() string {
-						if a.changeRequests.rawMarkdown {
-							return tr(on)
-						}
-						return tr(off)
-					})
-				}
-				flatIconButton("Show raw Markdown", "Show the Markdown source", rawMarkdownIcon, 15, 4, nil,
-					func() { a.changeRequests.rawMarkdown = !a.changeRequests.rawMarkdown }).
-					Label(rendered("Show rendered Markdown", "Show raw Markdown")).
-					Tooltip(rendered("Show the rendered description", "Show the Markdown source"))
-			})
-			if strings.TrimSpace(detail.Description) == "" {
-				ui.Text(tr("No description provided")).Style(muted)
-			} else {
-				a.requestMarkdown(detail.Description)
-			}
-		})
-	}
-	if !a.requestReadOnly() {
-		ui.Column().Style(boxed, s.Gap(7), s.Padding(10)).Children(func() {
-			a.writingBox("request", &a.changeRequests.commentDraft, a.chosenRequestURL, 120, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() {
-				textArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(156))
-			})
-			ui.Row().Style(s.Justify(s.End)).Children(func() {
-				navPrimaryButton(tr("Post")).Label(tr("Post comment")).
-					Disabled(liveBool(func() bool {
-						return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.commentDraft) == ""
-					})).
-					OnClick(handler(func() {
-						a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationComment, Body: a.changeRequests.commentDraft})
-					}))
-			})
-		})
-	}
+	item, _ := a.selectedChangeRequest()
+	writable := !a.requestReadOnly()
+	var entries []forge.Discussion
 	if a.requestPartVisible(requestPartDiscussions) {
-		a.changeRequestDiscussions(detail)
+		entries = a.requestActivityEntries(detail)
 	}
+	described := a.requestPartVisible(requestPartDescription)
+	if described {
+		said := tr("Description")
+		if !item.CreatedAt.IsZero() {
+			said = saidAgo("opened %s", item.CreatedAt)
+		}
+		a.timelineComment(timelineCard{
+			author: item.Author, avatar: item.AuthorAvatar, said: said, when: item.CreatedAt, mine: a.requestCommentMine(item.Author),
+			first: true, last: len(entries) == 0 && !writable,
+			badges: func() { pill(tr("Author"), s.Palette.TextMuted, nil) },
+			body: func() {
+				timelineBody(func() {
+					if strings.TrimSpace(detail.Description) == "" {
+						ui.Text(tr("No description provided")).Style(s.TextColor(s.Palette.TextMuted))
+						return
+					}
+					a.requestMarkdown(detail.Description)
+				})
+			},
+		})
+	}
+	ui.DynamicOn(live(a.requestHeaderFace), func(requestHeaderSignature) {
+		if item, ok := a.selectedChangeRequest(); ok && a.requestCardShown(item) {
+			timelineRow(timelineAvatarSize, !described, len(entries) == 0 && !writable, func() {
+				ui.Row().Style(s.Width(timelineAvatarSize), s.Height(timelineAvatarSize), s.Radius(timelineAvatarSize/2), s.Align(s.Center),
+					s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+					ui.Icon(mergeIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
+				})
+			}, func() { a.changeRequestCard(item) })
+		}
+	})
+	for i, entry := range entries {
+		first, last := i == 0 && !described, i == len(entries)-1 && !writable
+		if entry.System {
+			a.timelineEvent(entry, first, last, detail.LabelNames, a.requestMarkdown)
+		} else {
+			a.activityThread(detail, entry, first, last)
+		}
+	}
+	if writable {
+		viewer, avatar := a.requestViewer(detail)
+		a.timelineWriter(timelineComposer{
+			id: "request", draft: &a.changeRequests.commentDraft, page: a.chosenRequestURL, viewer: viewer, avatar: avatar,
+			busy: func() bool { return a.changeRequests.mutationBusy },
+			post: func() {
+				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationComment, Body: a.changeRequests.commentDraft})
+			},
+		})
+	}
+}
+
+// requestViewer is who the comments are posted as, with their picture where
+// the request shows one of them already.
+func (a *app) requestViewer(detail forge.Detail) (name, avatar string) {
+	standing := a.changeRequests.standing
+	if standing == nil || standing.Viewer == "" {
+		return "", ""
+	}
+	name = standing.Viewer
+	if item, ok := a.selectedChangeRequest(); ok && strings.EqualFold(item.Author, name) {
+		return name, item.AuthorAvatar
+	}
+	for _, person := range detail.Side.Participants {
+		if strings.EqualFold(person.Username, name) && person.Avatar != "" {
+			return name, person.Avatar
+		}
+	}
+	for _, d := range detail.Discussions {
+		if strings.EqualFold(d.Author, name) && d.AuthorAvatar != "" {
+			return name, d.AuthorAvatar
+		}
+	}
+	return name, ""
 }
 
 // requestWhen is the time a request's age counts from: when a merged or

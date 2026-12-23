@@ -227,6 +227,7 @@ func (s *shell) refreshActiveTab() {
 	if a := s.activeApp(); a != nil {
 		a.fetchInBackground()
 		a.requestAmbientRefresh()
+		a.checkHostingPage(false)
 	}
 }
 
@@ -247,6 +248,7 @@ func (s *shell) refreshForegroundTab() {
 		}
 		a.fetchWhenShown = false
 		a.fetchInBackground()
+		a.checkHostingPage(true)
 	}
 	s.syncRepositoryWatches()
 }
