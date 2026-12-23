@@ -158,13 +158,12 @@ func (a *app) submodulesView() {
 
 func (a *app) submoduleListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		paneTitleAction(submodulesIcon, "Configured submodules",
-			a.repositoryRefresh("Refresh submodules", "Read the submodules again (F5)"), "Add submodule",
-			"Vendor another repository", func() bool { return a.actionBusy }, func() { a.showSubmoduleForm = true }, func() {
-				a.listFilterButton(&a.submoduleFilterState, a.submoduleFilterSpec())
-			}, func() {
-				paneCollapseButton(&a.workspacePaneCollapsed[sectionSubmodules], "Collapse list pane")
-			})
+		paneHeader(submodulesIcon, "Configured submodules", []headerAction{
+			refreshAction(a.repositoryRefresh("Refresh submodules", "Read the submodules again (F5)"), 2),
+			buttonAction("Add submodule", "Vendor another repository", plusIcon, 14, 3, 1,
+				func() bool { return a.actionBusy }, func() { a.showSubmoduleForm = true }),
+			a.listFilterAction(&a.submoduleFilterState, a.submoduleFilterSpec()),
+		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionSubmodules], "Collapse list pane") })
 		a.listFilterChip(&a.submoduleFilterState, a.submoduleFilterSpec())
 		ui.Show(live(func() bool { return len(a.snapshot.Submodules) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {

@@ -49,14 +49,16 @@ func (a *app) toggleStashForBatch(hash string) {
 
 func (a *app) stashSelectionModeButton() {
 	batchModeButton("Select multiple stashes", "Show or hide stash selection checkboxes",
-		func() bool { return a.stashSelectionMode }, func() bool { return a.actionBusy }, func() {
-			if a.stashSelectionMode {
-				a.cancelStashSelection()
-			} else {
-				a.stashList.keepPlace()
-				a.stashSelectionMode = true
-			}
-		})
+		func() bool { return a.stashSelectionMode }, func() bool { return a.actionBusy }, a.toggleStashSelectionMode)
+}
+
+func (a *app) toggleStashSelectionMode() {
+	if a.stashSelectionMode {
+		a.cancelStashSelection()
+	} else {
+		a.stashList.keepPlace()
+		a.stashSelectionMode = true
+	}
 }
 
 func (a *app) stashSelectionCheckbox(hash string) {

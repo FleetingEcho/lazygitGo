@@ -670,25 +670,14 @@ func (a *app) historyListHeader() {
 	ui.Column().Style(s.Gap(6)).Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
 		size := header.Size()
-		roomy := func() bool {
-			need := commitHeaderRoomyWidth
-			if filtered() {
-				need += iconButtonWidth + 4 // the button that clears the filter is one more
-			}
-			return a.headerHasRoom(size, need)
-		}
-		extra := func() float32 { // the clear-filter button is one more
-			if filtered() {
-				return iconButtonWidth + 4
-			}
-			return 0
-		}
 		header.Children(func() {
-			a.commitModeButton()
+			a.commitModeButton(func() bool {
+				width := size.Get().Width
+				return width > 0 && width < historyHeaderNameWidth
+			})
 			type status struct{ filtered, loading, failed, room bool }
 			ui.DynamicOn(live(func() status {
-				return status{filtered(), a.historyFilter.loading, a.historyFilter.err != "",
-					a.headerHasRoom(size, commitHeaderCountWidth+extra())}
+				return status{filtered(), a.historyFilter.loading, a.historyFilter.err != "", headerHasRoomForCount(size)}
 			}), func(state status) {
 				switch {
 				case !state.room:
@@ -699,20 +688,32 @@ func (a *app) historyListHeader() {
 					commitCountBadge(func() (int, bool) { return len(a.historyFilter.matches), a.historyFilter.more })
 				}
 			})
-			ui.Spacer().Style(s.Grow(1))
-			ui.Show(live(func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }), a.commitRefreshButton)
-			ui.Show(live(func() bool { return roomy() && a.canMutateGitWorkspace() }), func() {
-				commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
-			})
-			ui.Show(live(func() bool { return roomy() || a.commitSelecting() }), a.commitSelectionModeButton)
-			ui.Show(live(roomy), a.historyRowStyleButton)
-			ui.Show(live(func() bool { return roomy() && a.historyChangesAvailable() }), func() {
-				commitHeaderButton(historyChangesLabel, "Find text added or removed in commit history", fileCodeIcon, func() {
-					a.openHistoryChanges(nil)
-				})
-			})
-			commitFilterButton("Search and filter the commit list", filtered, func() { a.openCommitFilter(sectionHistory) })
-			paneCollapseButton(&a.workspacePaneCollapsed[sectionHistory], "Collapse list pane")
+			rebase := headerAction{
+				rank: 5,
+				show: a.canMutateGitWorkspace,
+				button: func() {
+					commitHeaderButton("Open Rebase TODO", "Start or inspect a real Git rebase plan", rebaseIcon, a.openRebaseWorkspace)
+				},
+				menu: menuAction("Open Rebase TODO", nil, a.openRebaseWorkspace),
+			}
+			changes := headerAction{
+				rank: 3,
+				show: a.historyChangesAvailable,
+				button: func() {
+					commitHeaderButton(historyChangesLabel, "Find text added or removed in commit history", fileCodeIcon, func() {
+						a.openHistoryChanges(nil)
+					})
+				},
+				menu: menuAction(historyChangesLabel, nil, func() { a.openHistoryChanges(nil) }),
+			}
+			headerActions([]headerAction{
+				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),
+				rebase,
+				a.commitSelectionAction(2),
+				rowStyleAction(4, func() bool { return a.settings.HistoryRowsCompact }, a.toggleHistoryRows),
+				changes,
+				filterAction("Search and filter the commit list", filtered, func() { a.openCommitFilter(sectionHistory) }),
+			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionHistory], "Collapse list pane") })
 		})
 		filterBadgeRow(func() []string {
 			if filtered() {

@@ -46,14 +46,16 @@ func (a *app) toggleTagForBatch(name string) {
 
 func (a *app) tagSelectionModeButton() {
 	batchModeButton("Select multiple tags", "Show or hide tag selection checkboxes",
-		func() bool { return a.tagSelectionMode }, func() bool { return a.actionBusy }, func() {
-			if a.tagSelectionMode {
-				a.cancelTagSelection()
-			} else {
-				a.tagList.keepPlace()
-				a.tagSelectionMode = true
-			}
-		})
+		func() bool { return a.tagSelectionMode }, func() bool { return a.actionBusy }, a.toggleTagSelectionMode)
+}
+
+func (a *app) toggleTagSelectionMode() {
+	if a.tagSelectionMode {
+		a.cancelTagSelection()
+	} else {
+		a.tagList.keepPlace()
+		a.tagSelectionMode = true
+	}
 }
 
 func (a *app) tagSelectionCheckbox(name string) {
