@@ -171,6 +171,11 @@ jobs:
         # NSIS, signing identities, Apple credentials and updater secrets.
         run: |
           flags=(-skip-dmg -skip-installer -skip-notarize -sign -)
+          # Build macOS as a release does, with its runtime overlay.
+          if [ "${{ matrix.name }}" = macOS ]; then
+            overlay="$(go run ./scripts/macoverlay)"
+            export GOFLAGS="$overlay"
+          fi
           go tool mygo build -platform "${{ matrix.platform }}" "${flags[@]}"
       - name: Check the packaged executable exists
         shell: bash

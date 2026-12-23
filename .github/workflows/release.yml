@@ -126,6 +126,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
+          # macOS takes a runtime that hands freed memory back.
+          if [ "${{ matrix.name }}" = macOS ]; then
+            overlay="$(go run ./scripts/macoverlay)"
+            export GOFLAGS="$overlay"
+          fi
           go tool mygo build -platform "${{ matrix.platform }}" -upload
 
   publish:
