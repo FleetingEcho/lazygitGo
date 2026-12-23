@@ -83,6 +83,8 @@ func TestWorkbenchIsOneTabAndNotThePicker(t *testing.T) {
 	s, _, _ := newShellTester(t, repository.Snapshot{})
 	before := len(s.tabs)
 	s.showWorkbench()
+	// Its cache is written in the background: join that before the TempDir goes.
+	t.Cleanup(s.activeApp().stopWorkbench)
 	first := s.activeTab()
 	if !first.isWorkbench() || first.isHome() || first.repository() || first.isOverview() {
 		t.Fatalf("the Workbench tab is mistaken for another page: %+v", first)
@@ -109,6 +111,8 @@ func TestWorkbenchIsOneTabAndNotThePicker(t *testing.T) {
 func TestWorkbenchPageKindIsItsOwn(t *testing.T) {
 	s, _, _ := newShellTester(t, repository.Snapshot{})
 	s.showWorkbench()
+	// Its cache is written in the background: join that before the TempDir goes.
+	t.Cleanup(s.activeApp().stopWorkbench)
 	if kind := s.activeApp().pageKind(); kind != 4 {
 		t.Fatalf("page kind %d", kind)
 	}
