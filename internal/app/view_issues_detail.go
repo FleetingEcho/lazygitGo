@@ -18,13 +18,14 @@ func (a *app) issueDetailPane() {
 			detail *forge.IssueDetail
 			err    string
 			write  bool
+			rules  issueRules
 		}
 		ui.DynamicOn(live(func() face {
 			issue, ok := a.selectedIssue()
 			if !ok {
 				return face{}
 			}
-			now := face{number: issue.Number, err: st.detailErr, write: a.canWriteIssues()}
+			now := face{number: issue.Number, err: st.detailErr, write: a.canWriteIssues(), rules: a.issueRules()}
 			if st.detail != nil && st.detail.Issue.Number == issue.Number {
 				now.detail = st.detail
 			}

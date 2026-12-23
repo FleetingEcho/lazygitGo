@@ -384,7 +384,7 @@ func (a *app) foldedMarkdown(text string, options *markdown.Options) {
 	for _, part := range splitDetails(withoutHTMLComments(text)) {
 		if !part.folds {
 			if strings.TrimSpace(part.text) != "" {
-				markdown.View(linkIssueNumbers(htmlImagesToMarkdown(part.text), a.requestIssueLink()), options)
+				markdown.View(linkIssueNumbers(htmlImagesToMarkdown(part.text), a.issueRules()), options)
 			}
 			continue
 		}

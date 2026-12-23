@@ -277,6 +277,7 @@ func (a *app) bodyView(topInset float32) {
 	a.sshConnectErrorModal()
 	a.hostingAccessModal()
 	a.hostingAccessEditorModal()
+	a.issueTrackerEditorModal()
 	a.hostingToolPathsModal()
 	a.gitLFSPathModal()
 	a.jjPathModal()
@@ -939,7 +940,8 @@ func (a *app) sectionVisible(section int) bool {
 		return false
 	}
 	// The Issues page is in beta: it is there only while switched on.
-	if section == sectionIssues && !a.settings.Issues {
+	// Even then a repository whose issues are in another tracker has none.
+	if section == sectionIssues && (!a.settings.Issues || !a.issuesPageFits()) {
 		return false
 	}
 	if isCommitSection(section) {

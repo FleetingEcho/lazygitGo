@@ -453,6 +453,10 @@ type appSettings struct {
 	// project-specific fields. Repositories choosing one profile share its host
 	// settings and credentials without sharing its Project or issue URLs.
 	HostingBindings map[string]hostingBinding `json:"hostingBindings,omitempty"`
+	// IssueTrackers are the places for issues besides the Git hosts, and
+	// IssueChoices which of them each repository uses.
+	IssueTrackers []issueTracker         `json:"issueTrackers,omitempty"`
+	IssueChoices  map[string]issueChoice `json:"issueChoices,omitempty"`
 	// RequestSearches are the pinned and recent pull request searches of each
 	// repository.
 	RequestSearches map[string][]savedRequestSearch `json:"requestSearches,omitempty"`
@@ -767,6 +771,9 @@ func normalizeSettings(s appSettings) appSettings {
 	s.SSHProfiles = normalizeSSHProfiles(s.SSHProfiles)
 	s.HostingAccounts = normalizeHostingAccounts(s.HostingAccounts)
 	s.HostingBindings = normalizeHostingBindings(s.HostingBindings)
+	s.IssueTrackers = normalizeIssueTrackers(s.IssueTrackers)
+	s.IssueChoices = normalizeIssueChoices(s.IssueChoices, s.IssueTrackers)
+	migrateIssueAddresses(&s)
 	return s
 }
 
