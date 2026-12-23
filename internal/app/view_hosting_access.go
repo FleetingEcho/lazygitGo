@@ -53,70 +53,73 @@ func hostingSettingRow(label, explanation string, control func()) {
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
 func (a *app) hostingAccessModal() {
 	state := &a.hostingAccess
-	// The tool path dialogs open on top of this one, which stays.
-	modalOverlay(func() bool { return state.open }, func() {
-		back := modalBackdrop()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.OverlayShortcut(0, ui.KeyEscape, handler(func() {
-			switch {
-			case a.confirm != nil:
-			case state.editing:
-				a.closeHostingAccessEditor()
-			default:
-				a.closeHostingAccess()
-			}
-		}))
-		back.Children(func() {
-			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Git hosting settings"))
-			panel.Style(s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12),
-				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
-			pressOnBackdrop(back, panel, handler(func() {
-				if a.confirm == nil {
-					a.closeHostingAccess()
-				}
-			}))
-			panel.Children(func() {
-				type shape struct {
-					editing   bool
-					profileID string
-				}
-				ui.DynamicOn(live(func() shape { return shape{state.editing, state.profileID} }), func(now shape) {
-					a.hostingAccessHeader()
-					if now.editing {
-						ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-							ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.NoShrink(true)).Children(a.hostingAccessEditor)
-						})
-						return
-					}
-					// The list takes the room there is; the folded sections stay
-					// under it however many configurations are saved.
-					a.hostingAccessList()
-					a.foldedSection("Beta features", &state.betaOpen, func() {
-						a.requestWritesSwitch()
-						a.issuesSwitch()
-					})
-					a.foldedSection("Command-line tools", &state.toolsOpen, a.hostingToolRows)
-				})
+	// The editor and the tool path dialogs open on top of this one, which stays.
+	a.hostingDialog(func() bool { return state.open }, 620, func() string { return "Git hosting settings" }, a.closeHostingAccess, func() {
+		type shape struct {
+			editing   bool
+			profileID string
+		}
+		// Rebuilt when the editor closes, so the list shows what was saved.
+		ui.DynamicOn(live(func() shape { return shape{state.editing, state.profileID} }), func(shape) {
+			a.hostingAccessHeader("Git hosting settings", "Close", a.closeHostingAccess)
+			// The list takes the room there is; the folded sections stay
+			// under it however many configurations are saved.
+			a.hostingAccessList()
+			a.foldedSection("Beta features", &state.betaOpen, func() {
+				a.requestWritesSwitch()
+				a.issuesSwitch()
+			})
+			a.foldedSection("Command-line tools", &state.toolsOpen, a.hostingToolRows)
+		})
+	})
+}
+
+// hostingAccessEditorModal adds or edits one configuration, over the list.
+func (a *app) hostingAccessEditorModal() {
+	state := &a.hostingAccess
+	title := func() string {
+		if state.profileID == "" {
+			return "Add Git host"
+		}
+		return "Edit Git host"
+	}
+	a.hostingDialog(func() bool { return state.open && state.editing }, 580, title, a.closeHostingAccessEditor, func() {
+		ui.DynamicOn(live(func() string { return state.profileID }), func(string) {
+			a.hostingAccessHeader(title(), "Close editor and return to configurations", a.closeHostingAccessEditor)
+			ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.NoShrink(true)).Children(a.hostingAccessEditor)
 			})
 		})
 	})
 }
 
-func (a *app) hostingAccessHeader() {
-	state := &a.hostingAccess
-	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-		title, closeTooltip, closeAction := "Git hosting settings", "Close", a.closeHostingAccess
-		if state.editing {
-			title, closeTooltip, closeAction = "Edit Git host", "Close editor and return to configurations", a.closeHostingAccessEditor
-			if state.profileID == "" {
-				title = "Add Git host"
+// hostingDialog is the frame the two share. Escape and a press outside close
+// only the dialog on top.
+func (a *app) hostingDialog(shown func() bool, width float32, title func() string, dismiss func(), content func()) {
+	modalOverlay(shown, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		leave := handler(func() {
+			if a.confirm == nil {
+				dismiss()
 			}
-			iconButton("Back to configurations", "Back to configurations", backIcon, nil, a.closeHostingAccessEditor)
-		} else {
-			ui.Icon(settingsIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
-		}
+		})
+		back.OverlayShortcut(0, ui.KeyEscape, leave)
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title()))
+			panel.Style(s.Width(width), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
+			pressOnBackdrop(back, panel, leave)
+			panel.Children(content)
+		})
+	})
+}
+
+func (a *app) hostingAccessHeader(title, closeTooltip string, closeAction func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Icon(settingsIcon).Style(s.FontSize(19), s.TextColor(s.Palette.Accent))
 		ui.Column().Style(s.Gap(2), s.Grow(1)).Children(func() {
 			ui.Text(tr(title)).Style(s.FontSize(18), s.FontWeight(s.Bold))
 			ui.Text(tr("The token is kept in your system keychain, not in settings.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
