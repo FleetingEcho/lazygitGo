@@ -47,9 +47,28 @@ type LineChange struct {
 	Patch string
 	// Body is the commit message after its subject.
 	Body string
+	// Source says how a commit Git's line log did not reach was found.
+	Source LineChangeSource
+	// From is the file that held the lines, for LineFromBeforeMove.
+	From string
 	// Only the last record of a full Git page carries the continuation.
 	next *lineHistoryRange
 }
+
+// LineChangeSource tells apart the commits of a line history by how surely
+// they are about the lines.
+type LineChangeSource uint8
+
+const (
+	// LineLogged changed the lines where they are, or wrote them as blame says.
+	LineLogged LineChangeSource = iota
+	// LineFromBeforeMove changed the code before it was moved or copied to
+	// where the lines are.
+	LineFromBeforeMove
+	// LinePossiblyRelated is named by blame for so little text that it may
+	// only look like the lines.
+	LinePossiblyRelated
+)
 
 type lineHistoryRange struct {
 	path, revisions string
@@ -336,7 +355,7 @@ func (s *gitSession) readLinePage(ctx context.Context, r lineHistoryRange, skip 
 	if len(page) == LineHistoryLimit {
 		page[len(page)-1].next = &r
 	}
-	page = s.withBlameWriters(ctx, r, skip, listed, page)
+	page = s.completeLineHistory(ctx, r, skip, listed, page, publish)
 	return page, ctx.Err()
 }
 
