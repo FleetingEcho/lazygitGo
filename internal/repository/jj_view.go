@@ -342,7 +342,7 @@ func (s *gitSession) jjHistoryChangeCandidates(ctx context.Context, query Histor
 			scope = jjRefRevset(ref)
 		}
 	}
-	parts := []string{"(" + scope + ")", "visible()", "~root()", "~merges()"}
+	parts := []string{"(" + scope + ")", "visible()", "~root()"}
 	if !query.Since.IsZero() {
 		parts = append(parts, "committer_date(after:"+jjQuote(query.Since.UTC().Format(time.RFC3339))+")")
 	}

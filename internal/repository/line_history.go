@@ -348,7 +348,7 @@ func (s *gitSession) readLinePage(ctx context.Context, r lineHistoryRange, skip 
 		"--max-count="+strconv.Itoa(LineHistoryLimit), "--skip="+strconv.Itoa(max(skip, 0)),
 		"--format=%x01%x01%H%x02%h%x02%an%x02%ae%x02%at%x02%s%x02%b%x02",
 		fmt.Sprintf("-L%d,%d:%s", r.first, r.last, r.path), r.revisions, "--")
-	if err := s.historyChangeGitTo(ctx, "", stream, args...); err != nil {
+	if err := s.historyChangeGitTo(ctx, nil, "", stream, args...); err != nil {
 		return nil, fmt.Errorf("line history: %w", err)
 	}
 	page := parseLineHistory(stream.output.String())

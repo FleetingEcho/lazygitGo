@@ -101,6 +101,7 @@ func (a *app) codeDocumentRepositoryMenu(menu *ui.Menu, document *codeDocument) 
 			selected := document.state.SelectedText()
 			a.openHistoryChanges(&repository.HistoryChangeQuery{
 				Text: selected, Path: document.path, Occurrences: strings.Contains(selected, "\n"),
+				IgnoreSpace: true,
 			})
 		}))
 	}
