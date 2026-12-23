@@ -599,11 +599,16 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 				if file.Truncated {
 					ui.Text(tr("This diff is shortened.")).Style(s.TextColor(s.Palette.Warning), smallText(1))
 				}
-				view := editor.DiffView(state).Style(s.Grow(1), s.MinHeight(0))
-				ui.AfterFrame(safeEvent0(func() {
-					a.restoreReadingPlace(state, view)
-					revealChange(state, view)
-				}))
+				a.attachLineComments(state, detail, file, shown)
+				// Hosted, so that it is made anew when the layout turns
+				// between unified and side by side.
+				a.hostDiffView(state, nil, func() {
+					view := editor.DiffView(state).Style(s.Grow(1), s.MinHeight(0))
+					ui.AfterFrame(safeEvent0(func() {
+						a.restoreReadingPlace(state, view)
+						revealChange(state, view)
+					}))
+				})
 			} else if a.changeRequests.diffErr != "" {
 				ui.Text(a.changeRequests.diffErr).Style(s.TextColor(s.Palette.Danger))
 			}

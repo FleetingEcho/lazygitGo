@@ -41,6 +41,12 @@ type changeRequestsUIState struct {
 	detail        *forge.Detail
 	detailFor     string
 	detailLoading bool
+	// detailRereading says the shown request is being read again, after a
+	// comment or a refresh; what is shown stays until the answer is in.
+	detailRereading bool
+	// pageScroll is how far down the request's page is, of pageScrollFor.
+	pageScroll    *ui.ScrollState
+	pageScrollFor string
 	detailErr     string
 	detailToken   uint64
 	commentDraft  string
@@ -52,6 +58,8 @@ type changeRequestsUIState struct {
 	mutationToken uint64
 	lineTarget    *forge.LineTarget
 	lineDraft     string
+	lineSide      editor.DiffSide
+	diffLines     requestDiffLines
 	// readOnly is set when the token is known not to allow changes; every
 	// control that would write is then hidden.
 	readOnly bool
@@ -209,6 +217,7 @@ func (a *app) resetChangeRequestDetail() {
 	a.changeRequests.standing, a.changeRequests.standingErr = nil, ""
 	a.changeRequests.detailFor = ""
 	a.changeRequests.detailLoading = false
+	a.changeRequests.detailRereading = false
 	a.changeRequests.detailErr = ""
 }
 
@@ -615,6 +624,8 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 		a.changeRequests.detailErr = "This repository session cannot access hosting request details."
 		return
 	}
+	reread := force && a.changeRequests.detailFor == key && a.changeRequests.detail != nil
+	a.changeRequests.detailRereading = reread
 	a.changeRequests.detailToken++
 	token := a.changeRequests.detailToken
 	generation := a.generation
@@ -623,15 +634,17 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 	cacheKey := a.changeRequestCacheScope() + key
 	a.changeRequests.detailFor = key
 	a.changeRequests.detailErr = ""
-	a.loadChangeRequestStanding(item, client)
+	a.loadChangeRequestStanding(item, client, reread)
 	if entry, ok := a.changeRequests.cache.details[cacheKey]; ok && !force && cacheFresh(entry.at) && entry.updated.Equal(item.UpdatedAt) {
 		cached := entry.detail
 		a.changeRequests.detail = &cached
 		a.changeRequests.detailLoading = false
 		return
 	}
-	a.changeRequests.detail = nil
-	a.changeRequests.detailLoading = true
+	if !reread {
+		a.changeRequests.detail = nil
+		a.changeRequests.detailLoading = true
+	}
 	a.changeRequests.detailErr = ""
 	go func() {
 		defer a.recoverBackground()
@@ -641,6 +654,11 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 				return false
 			}
 			a.changeRequests.detailLoading = false
+			a.changeRequests.detailRereading = false
+			if err != nil && reread {
+				a.notify("warning", tr("Could not reload the request"), safeError(err))
+				return true
+			}
 			if err != nil {
 				a.changeRequests.detailErr = safeError(err)
 				return true
@@ -689,6 +707,12 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 				return true
 			}
 			switch mutation.Kind {
+			case forge.MutationComment, forge.MutationReply, forge.MutationLineComment:
+				a.notify("success", tr("Comment posted"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
+			case forge.MutationApprove:
+				a.notify("success", tr("Request approved"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
+			}
+			switch mutation.Kind {
 			case forge.MutationComment:
 				a.changeRequests.commentDraft = ""
 			case forge.MutationReply:
@@ -697,6 +721,7 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 			case forge.MutationLineComment:
 				a.changeRequests.lineTarget = nil
 				a.changeRequests.lineDraft = ""
+				a.placeLineCommentBox()
 			}
 			a.loadChangeRequestDetail(item, true)
 			return true

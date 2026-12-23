@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -138,16 +139,50 @@ func TestChosenMergeMethodIsTheOneSent(t *testing.T) {
 	}
 }
 
-func TestDiffLinePlusOpensTheCommentBox(t *testing.T) {
-	h, _ := actionTestApp(t)
+// The + is reached the way a reader reaches it: the Changes tab of the whole
+// window, with the pointer beside a line's number.
+func TestChangesTabCommentsOnALine(t *testing.T) {
+	h, session := actionTestApp(t)
 	cr := &h.app.changeRequests
-	detail := forge.Detail{HeadSHA: "abc", Files: []forge.ChangedFile{{Path: "notes.txt", Patch: "@@ -1 +1 @@\n-old\n+new"}}}
-	h.tester = ui.NewTester(func() { h.app.changeRequestPatchView(detail, detail.Files[0]) }, 600, 300)
-	h.tester.Frame()
-	if err := h.tester.Click("Add a line comment"); err != nil {
-		t.Fatal(err)
+	cr.detail = &forge.Detail{HeadSHA: "abc", Files: []forge.ChangedFile{{
+		Path: "notes.txt", Status: "modified", Patch: "@@ -1,3 +1,3 @@\n alpha\n-beta\n+beta from branch\n gamma\n",
+	}}}
+	cr.detailLoading = false
+	h.refresh()
+	// The request's third tab; the sidebar has a "Changes" of its own.
+	cr.tab = 2
+	h.refresh()
+	h.refresh()
+	state := cr.diffState
+	if state == nil || state.OnGutterButton == nil {
+		t.Fatalf("the diff takes no comments: %q", h.texts())
 	}
-	if cr.lineTarget == nil || cr.lineTarget.OldLine != 1 {
-		t.Fatalf("line target = %+v, want the removed line", cr.lineTarget)
+	state.OnGutterButton(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1})
+	if cr.lineTarget == nil || cr.lineTarget.NewLine != 2 || cr.lineTarget.OldLine != 0 {
+		t.Fatalf("line target = %+v, want the added line", cr.lineTarget)
+	}
+	h.refresh()
+	h.refresh()
+	h.tester.Type("looks good")
+	h.refresh()
+	if cr.lineDraft != "looks good" {
+		t.Fatalf("draft = %q: %q", cr.lineDraft, h.texts())
+	}
+	if err := h.tester.Click("Post line comment"); err != nil {
+		t.Fatalf("%v: %q", err, h.texts())
+	}
+	h.waitFor(t, "the comment", func() bool {
+		// The page stays up while the request is read again.
+		if cr.detailLoading || cr.detail == nil {
+			t.Fatal("posting a comment emptied the page")
+		}
+		return !cr.mutationBusy && cr.lineTarget == nil && !cr.detailRereading
+	})
+	h.refresh()
+	if !h.tester.HasText("Comment posted") {
+		t.Fatalf("no notice of the posted comment: %q", h.texts())
+	}
+	if !session.called("api", "--method", "POST", "repos/{owner}/{repo}/pulls/42/comments") {
+		t.Fatalf("calls = %q", session.recorded())
 	}
 }

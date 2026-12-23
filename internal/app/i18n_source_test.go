@@ -360,7 +360,7 @@ func loadI18nSourceFiles(t testing.TB) ([]i18nSourceFile, *token.FileSet) {
 		}
 		if entry.IsDir() {
 			switch entry.Name() {
-			case ".git", ".agents", "third_party", "vendor", "node_modules":
+			case ".git", ".agents", ".claude", "third_party", "vendor", "node_modules":
 				return filepath.SkipDir
 			}
 			return nil
