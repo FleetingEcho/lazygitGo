@@ -1,0 +1,82 @@
+package app
+
+import (
+	"errors"
+	neturl "net/url"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/video"
+)
+
+// markdownMedia opens the videos and sounds the preview's document names, for
+// mdeditor to show with their controls. base is the document's folder and root
+// the repository's, empty without one.
+func markdownMedia(base, root string) func(string) (*ui.VideoPlayer, error) {
+	return func(link string) (*ui.VideoPlayer, error) {
+		name, sound, ok := markdownMediaFile(base, root, link)
+		switch {
+		case !ok:
+			// The paragraph stays as it is written.
+			return nil, nil
+		case sound:
+			return video.OpenAudio(name)
+		}
+		return video.Open(name)
+	}
+}
+
+// markdownMediaFile returns the file a link to a video or a sound plays. A
+// document is shown as soon as it is opened, so it reaches less than a picture
+// does: a relative link to a file of the repository, or of its own folder
+// outside one, links followed. Nothing is fetched, and a playlist, which can
+// name addresses to fetch, is not played.
+func markdownMediaFile(base, root, link string) (name string, sound, ok bool) {
+	if base == "" || strings.Contains(link, ":") || filepath.IsAbs(link) || strings.HasPrefix(link, "/") {
+		return "", false, false
+	}
+	local, _, _ := strings.Cut(link, "#")
+	local, _, _ = strings.Cut(local, "?")
+	if unescaped, err := neturl.PathUnescape(local); err == nil {
+		local = unescaped
+	}
+	switch strings.ToLower(filepath.Ext(local)) {
+	case ".mp4", ".m4v", ".mov", ".webm", ".mkv":
+	case ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus":
+		sound = true
+	default:
+		return "", false, false
+	}
+	found, err := markdownLocalPath(base, link)
+	if err != nil {
+		return "", false, false
+	}
+	bound := base
+	if root != "" && markdownWithin(root, base) == nil {
+		bound = root
+	}
+	name, err = filepath.EvalSymlinks(found)
+	if err != nil || markdownWithin(bound, name) != nil {
+		return "", false, false
+	}
+	return name, sound, true
+}
+
+// markdownWithin returns an error unless name, its links followed, is folder or
+// inside it.
+func markdownWithin(folder, name string) error {
+	folder, err := filepath.EvalSymlinks(folder)
+	if err != nil {
+		return err
+	}
+	name, err = filepath.EvalSymlinks(name)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(folder, name)
+	if err != nil || rel != "." && !filepath.IsLocal(rel) {
+		return errors.New("outside the folder")
+	}
+	return nil
+}
