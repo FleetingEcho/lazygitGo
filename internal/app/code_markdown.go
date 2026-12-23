@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -475,21 +476,51 @@ func (a *app) setMarkdownLineTenths(tenths int) {
 	a.saveSettings()
 }
 
-// markdownLineHeightControl is a number between the buttons that step it; the
-// number itself returns to the default.
+// markdownLineHeights are the heights, in tenths of an em, that the preview's
+// toolbar offers.
+var markdownLineHeights = []int{10, 12, 14, 15, 16, markdownLineHeightDefault, 20, 22, 25, markdownLineHeightMax}
+
 func (a *app) markdownLineHeightControl() {
-	tenths := a.markdownLineTenths()
-	markdownStepButton("−", tr("Decrease line height"), tenths <= markdownLineHeightMin,
-		func() { a.setMarkdownLineTenths(a.markdownLineTenths() - 1) })
-	markdownStepButton(fmt.Sprintf("↕ %.1f", float32(tenths)/10), tr("Line height"), false,
-		func() { a.setMarkdownLineTenths(markdownLineHeightDefault) })
-	markdownStepButton("+", tr("Increase line height"), tenths >= markdownLineHeightMax,
-		func() { a.setMarkdownLineTenths(a.markdownLineTenths() + 1) })
+	markdownNumberSelect(tr("Line height"), markdownLineHeights, a.markdownLineTenths,
+		func(tenths int) string { return fmt.Sprintf("↕ %.1f", float32(tenths)/10) },
+		a.setMarkdownLineTenths)
 }
 
-func markdownStepButton(text, label string, disabled bool, run func()) {
-	ui.Button(text).KeepFocus().Label(label).Tooltip(label).Disabled(disabled).
-		Style(s.Padding(3, 7), s.MinWidth(28), iconFrame(), classicBevel(true)).OnClick(handler(run))
+// markdownNumberSelect is a drop-down of the preview's toolbar choosing one of
+// choices, ascending. A value kept from before that is not one of them is
+// offered beside them.
+func markdownNumberSelect(label string, choices []int, value func() int, name func(int) string, choose func(int)) {
+	current := func() string {
+		trackUI()
+		return name(value())
+	}
+	selected := ui.NewSignal(name(value())).OwnedWrite()
+	ui.Watch(current, func(now, _ string) { selected.Set(now) })
+	offered := func() []int {
+		if v := value(); !slices.Contains(choices, v) {
+			all := append(slices.Clone(choices), v)
+			slices.Sort(all)
+			return all
+		}
+		return choices
+	}
+	names := func() []string {
+		var names []string
+		for _, v := range offered() {
+			names = append(names, name(v))
+		}
+		return names
+	}
+	ui.Select(selected, names).Label(label).Tooltip(label).
+		Style(s.MinWidth(0), s.Gap(4), s.Padding(3, 7), s.NoShrink(true), classicBevel(false)).
+		OnChange(handler(func() {
+			for _, v := range offered() {
+				if name(v) == selected.Peek() {
+					choose(v)
+					return
+				}
+			}
+		}))
 }
 
 // The sizes of the preview's text.
@@ -507,19 +538,22 @@ func (a *app) markdownFontSize() float32 {
 	return min(max(size, markdownFontSizeMin), markdownFontSizeMax)
 }
 
+// markdownFontSizes are the sizes that the preview's toolbar offers.
+var markdownFontSizes = []int{markdownFontSizeMin, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, markdownFontSizeMax}
+
 // markdownFontSizeControl is the like of the height of lines for the size of
-// the text.
+// the text. Choosing the theme's size follows the theme again.
 func (a *app) markdownFontSizeControl() {
-	size := a.markdownFontSize()
-	set := func(size float32) {
-		a.settings.MarkdownFontSize = size
-		a.saveSettings()
-	}
-	markdownStepButton("−", tr("Decrease font size"), size <= markdownFontSizeMin,
-		func() { set(max(a.markdownFontSize()-1, markdownFontSizeMin)) })
-	markdownStepButton(fmt.Sprintf("Aa %.0f", size), tr("Font size"), false, func() { set(0) })
-	markdownStepButton("+", tr("Increase font size"), size >= markdownFontSizeMax,
-		func() { set(min(a.markdownFontSize()+1, markdownFontSizeMax)) })
+	markdownNumberSelect(tr("Font size"), markdownFontSizes,
+		func() int { return int(math.Round(float64(a.markdownFontSize()))) },
+		func(size int) string { return fmt.Sprintf("Aa %d", size) },
+		func(size int) {
+			a.settings.MarkdownFontSize = float32(size)
+			if float32(size) == ui.Untrack(ui.Current().Theme).FontSize+1 {
+				a.settings.MarkdownFontSize = 0
+			}
+			a.saveSettings()
+		})
 }
 
 func (a *app) downloadCodeMarkdown(path, markdown string) {

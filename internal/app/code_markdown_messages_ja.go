@@ -38,8 +38,8 @@ var japaneseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AlignLeft, m.AlignCenter, m.AlignRight, m.Justify = "左揃え", "中央揃え", "右揃え", "両端揃え"
 	m.AddImage, m.Add = "画像を追加", "追加"
 	m.ZoomOut, m.ZoomLevel, m.ResetZoom, m.ZoomIn = "縮小", "ズーム倍率", "ズームをリセット", "拡大"
-	m.LineHeight, m.DecreaseLineHeight, m.IncreaseLineHeight = "行間", "行間を狭める", "行間を広げる"
-	m.FontSize, m.DecreaseFontSize, m.IncreaseFontSize = "フォントサイズ", "フォントサイズを小さく", "フォントサイズを大きく"
+	m.LineHeight = "行間"
+	m.FontSize = "フォントサイズ"
 	m.ContentWidth, m.ContentWidthDefault, m.ResetContentWidth = "本文の幅", "自動", "本文の幅をリセット"
 
 	m.LinkURL, m.Apply, m.Open, m.Remove, m.Cancel = "URL", "適用", "開く", "削除", "キャンセル"

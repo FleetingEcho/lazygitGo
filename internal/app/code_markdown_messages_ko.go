@@ -38,8 +38,8 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AlignLeft, m.AlignCenter, m.AlignRight, m.Justify = "왼쪽 맞춤", "가운데 맞춤", "오른쪽 맞춤", "양쪽 맞춤"
 	m.AddImage, m.Add = "이미지 추가", "추가"
 	m.ZoomOut, m.ZoomLevel, m.ResetZoom, m.ZoomIn = "축소", "확대 비율", "확대 비율 초기화", "확대"
-	m.LineHeight, m.DecreaseLineHeight, m.IncreaseLineHeight = "줄 높이", "줄 높이 줄이기", "줄 높이 늘리기"
-	m.FontSize, m.DecreaseFontSize, m.IncreaseFontSize = "글꼴 크기", "글꼴 크기 줄이기", "글꼴 크기 늘리기"
+	m.LineHeight = "줄 높이"
+	m.FontSize = "글꼴 크기"
 
 	m.LinkURL, m.Apply, m.Open, m.Remove, m.Cancel = "URL", "적용", "열기", "제거", "취소"
 

@@ -58,8 +58,8 @@ var chineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AlignLeft, m.AlignCenter, m.AlignRight, m.Justify = "左对齐", "居中", "右对齐", "两端对齐"
 	m.AddImage, m.Add = "添加图片", "添加"
 	m.ZoomOut, m.ZoomLevel, m.ResetZoom, m.ZoomIn = "缩小", "缩放比例", "重置缩放", "放大"
-	m.LineHeight, m.DecreaseLineHeight, m.IncreaseLineHeight = "行高", "减小行高", "增大行高"
-	m.FontSize, m.DecreaseFontSize, m.IncreaseFontSize = "字体大小", "减小字号", "增大字号"
+	m.LineHeight = "行高"
+	m.FontSize = "字体大小"
 
 	m.LinkURL, m.Apply, m.Open, m.Remove, m.Cancel = "网址", "应用", "打开", "移除", "取消"
 
