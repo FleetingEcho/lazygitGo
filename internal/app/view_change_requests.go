@@ -44,6 +44,8 @@ type changeRequestsUIState struct {
 	// detailRereading says the shown request is being read again, after a
 	// comment or a refresh; what is shown stays until the answer is in.
 	detailRereading bool
+	// standingPending says what can be done to the request is being read.
+	standingPending bool
 	// pageScroll is how far down the request's page is, of pageScrollFor.
 	pageScroll    *ui.ScrollState
 	pageScrollFor string
@@ -143,8 +145,10 @@ type requestDiffEntry struct {
 // requestActivityCache holds the Activity entries in display order. It is valid
 // while the loaded detail, and whether system events show, stay the same.
 type requestActivityCache struct {
-	valid   bool
-	token   uint64
+	valid bool
+	// of is the detail the entries were taken from. A read's number would
+	// not do: the old detail stays on screen while the next is read.
+	of      *forge.Detail
 	system  bool
 	entries []forge.Discussion
 }
@@ -218,6 +222,7 @@ func (a *app) resetChangeRequestDetail() {
 	a.changeRequests.detailFor = ""
 	a.changeRequests.detailLoading = false
 	a.changeRequests.detailRereading = false
+	a.changeRequests.standingPending = false
 	a.changeRequests.detailErr = ""
 }
 
@@ -255,7 +260,26 @@ func projectPageURL(items []forge.ChangeRequest, gitlab, github string) string {
 // provider this app only reads, a read-only token, or a read-only workspace.
 func (a *app) requestReadOnly() bool {
 	item, ok := a.selectedChangeRequest()
-	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canMutateGitWorkspace()
+	return !ok || !a.settings.RequestWrites || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canMutateGitWorkspace()
+}
+
+// The switch that turns writing to requests on, where it is offered.
+const (
+	requestWritesLabel = "Pull and merge request actions (Beta)"
+	requestWritesHint  = "Merge, comment, approve and open requests from the app. Off, requests are read only."
+)
+
+func (a *app) requestWritesSwitch() {
+	settingsSwitch(requestWritesLabel, requestWritesHint, bindFunc(
+		func() bool { return a.settings.RequestWrites },
+		func(on bool) {
+			a.settings.RequestWrites = on
+			a.applySettingsChange()
+			// The request on screen is read again, with what can be done to it.
+			if _, ok := a.selectedChangeRequest(); ok {
+				a.loadSelectedChangeRequestDetail(true)
+			}
+		}))
 }
 
 // requestNumberPill is the #number badge of a list row; it opens the request's
@@ -709,6 +733,8 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 			switch mutation.Kind {
 			case forge.MutationComment, forge.MutationReply, forge.MutationLineComment:
 				a.notify("success", tr("Comment posted"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
+			case forge.MutationDelete:
+				a.notify("success", tr("Comment deleted"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
 			case forge.MutationApprove:
 				a.notify("success", tr("Request approved"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
 			}

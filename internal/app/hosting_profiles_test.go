@@ -306,7 +306,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	if !a.hostingAccess.open || a.hostingAccess.editing || a.hostingAccess.repoKey != "" || !tester.HasText("No Git hosts yet") {
 		t.Fatal("Homepage did not open the global configuration list first")
 	}
-	if err := tester.Click("Add configuration"); err != nil {
+	if err := tester.Click("Add"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
@@ -323,7 +323,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	if !a.hostingAccess.open || a.hostingAccess.editing || !tester.HasText("Saved configurations") {
 		t.Fatal("editor close did not return to the configuration list")
 	}
-	if err := tester.Click("Add configuration"); err != nil {
+	if err := tester.Click("Add"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()

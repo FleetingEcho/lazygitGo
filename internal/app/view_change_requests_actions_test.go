@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -21,6 +22,7 @@ func actionTestApp(t *testing.T) (*harness, *changeRequestListSession) {
 	}
 	h.app.session = session
 	h.app.state = stateReady
+	h.app.settings.RequestWrites = true
 	h.app.setWorkspaceTab(sectionPullRequests)
 	h.waitFor(t, "the pull request standing", func() bool {
 		cr := &h.app.changeRequests
@@ -184,5 +186,74 @@ func TestChangesTabCommentsOnALine(t *testing.T) {
 	}
 	if !session.called("api", "--method", "POST", "repos/{owner}/{repo}/pulls/42/comments") {
 		t.Fatalf("calls = %q", session.recorded())
+	}
+}
+
+// A request read again, as after a comment, shows on the page already open.
+func TestOpenPageShowsTheRequestReadAgain(t *testing.T) {
+	h, _ := actionTestApp(t)
+	cr := &h.app.changeRequests
+	if !h.tester.HasText("No discussions yet") {
+		t.Fatalf("the Overview is not open: %q", h.texts())
+	}
+	next := *cr.detail
+	next.Discussions = []forge.Discussion{{Author: "me", Body: "a new comment"}}
+	cr.detail = &next
+	h.refresh()
+	h.refresh()
+	if h.tester.HasText("No discussions yet") {
+		t.Fatalf("the open page kept the old request: %q", h.texts())
+	}
+}
+
+type commitBranchSession struct{ *changeRequestListSession }
+
+func (commitBranchSession) BranchesContaining(context.Context, repository.Commit) ([]string, error) {
+	return []string{"main", "feature"}, nil
+}
+
+func (commitBranchSession) BranchCommits(context.Context, string, int) ([]repository.Commit, error) {
+	return []repository.Commit{{Hash: "newer"}, {Hash: "wanted"}}, nil
+}
+
+// A request's commit opens in Branches, on the request's own branch.
+func TestRequestCommitOpensInBranches(t *testing.T) {
+	h, session := actionTestApp(t)
+	h.app.session = commitBranchSession{session}
+	item, _ := h.app.selectedChangeRequest()
+	h.app.openRequestCommit(item, "wanted")
+	h.waitFor(t, "the commit in Branches", func() bool {
+		a := h.app
+		return a.workspaceTab == sectionBranches && a.selectedBranchCommit == 1 && a.branchCommitReveal == ""
+	})
+	if got := h.app.snapshot.Branches[h.app.selectedBranch].Name; got != "feature" {
+		t.Fatalf("branch = %q, want the request's own", got)
+	}
+}
+
+// Only the viewer's own comment can be deleted, and it asks first.
+func TestDeleteOwnComment(t *testing.T) {
+	h, _ := actionTestApp(t)
+	cr := &h.app.changeRequests
+	next := *cr.detail
+	next.Discussions = []forge.Discussion{
+		{ID: "1", CommentID: "1", Author: "someone", Body: "theirs"},
+		{ID: "2", CommentID: "2", Author: "me", Body: "mine"},
+	}
+	standing := *cr.standing
+	standing.Viewer = "me"
+	cr.detail, cr.standing = &next, &standing
+	h.refresh()
+	h.refresh()
+	// The activity is below the fold.
+	for range 3 {
+		h.tester.Scroll(ui.Point{X: 900, Y: 700}, 0, 600)
+		h.refresh()
+	}
+	if err := h.tester.Click("Delete comment"); err != nil {
+		t.Fatalf("no single delete button: %v", err)
+	}
+	if h.app.confirm == nil || h.app.confirm.message != "mine" {
+		t.Fatalf("confirm = %+v, want one for the viewer's comment", h.app.confirm)
 	}
 }

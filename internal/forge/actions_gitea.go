@@ -59,7 +59,9 @@ func (a giteaAdapter) standing(ctx context.Context, request ChangeRequest) (Stan
 	if err := a.get(ctx, "user", &viewer); err != nil && !accessForbidden(err) {
 		return Standing{}, err
 	}
-	return giteaStanding(repo, pull, viewer.Login), nil
+	standing := giteaStanding(repo, pull, viewer.Login)
+	standing.Viewer = viewer.Login
+	return standing, nil
 }
 
 func giteaStanding(repo giteaRepoSettings, pull giteaPull, viewer string) Standing {

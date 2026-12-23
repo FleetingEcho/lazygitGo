@@ -1260,6 +1260,7 @@ func (a *app) requestBranchCommits(branch string) {
 			if a.selectedBranchCommit < 0 && len(commits) > 0 {
 				a.selectedBranchCommit = 0
 			}
+			a.showRevealedBranchCommit(commits)
 			if a.workspaceTab == sectionBranches && keep == "" {
 				// Only a newly chosen branch or filter set starts at its top.
 				a.branchCommitList.ScrollTo(0, s.Start)

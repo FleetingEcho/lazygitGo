@@ -85,7 +85,9 @@ func (a gitlabAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 	if a.get(ctx, gitlabRequestPath(request.Number)+"/approvals", &read) == nil {
 		approvals = &read
 	}
-	return gitlabStanding(project, merge, approvals, viewer.Username), nil
+	standing := gitlabStanding(project, merge, approvals, viewer.Username)
+	standing.Viewer = viewer.Username
+	return standing, nil
 }
 
 func gitlabStanding(project gitlabProjectSettings, merge gitlabState, approvals *gitlabApprovalState, viewer string) Standing {

@@ -743,7 +743,9 @@ type app struct {
 	// branchCommitsKeep is the commit a quiet refresh keeps chosen when it
 	// reads the branch's commits again, and branchCommitFilesKeepPath the
 	// file it keeps chosen within that commit. They are empty otherwise.
-	branchCommitsKeep           string
+	branchCommitsKeep string
+	// branchCommitReveal is a commit to scroll to once the branch is read.
+	branchCommitReveal          string
 	branchCommitFilesKeepPath   string
 	branchCommitDetailMessage   commitMessageDetailState
 	branchCommitFiles           []repository.CommitFile

@@ -159,7 +159,7 @@ func (a *app) changeRequestCommits(detail forge.Detail) {
 	// for its sections, and a long history would otherwise be mostly empty space.
 	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		for _, commit := range detail.Commits {
-			a.requestLinkCard("Open commit in browser", requestCommitURL(item, commit.SHA), 5, func() {
+			a.requestCommitCard(item, commit.SHA, func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 					ui.Text(commit.Title).Style(s.SingleLine(true)).Tooltip(commit.Title)
 					ui.Text(commit.Author).Style(muted, smallText(1))
@@ -168,7 +168,7 @@ func (a *app) changeRequestCommits(detail forge.Detail) {
 					ui.Text(commit.SHA[:8]).Style(muted, smallText(1),
 						restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
 				}
-				ui.Icon(externalLinkIcon).Style(s.FontSize(12), muted)
+				ui.Icon(branchIcon).Style(s.FontSize(12), muted)
 			})
 		}
 	})

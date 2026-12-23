@@ -74,6 +74,10 @@ type appSettings struct {
 	// lines instead of scrolling them sideways, and IgnoreUntracked leaves
 	// untracked files out of the Changes list.
 	DiffSplit bool `json:"diffSplit"`
+	// RequestWrites lets the app change pull and merge requests: merge, close,
+	// comment, approve and open them. Off unless the user turns it on, as this
+	// is still in beta.
+	RequestWrites bool `json:"requestWrites"`
 	// DiffConnectorsOff turns off the bands that join the changed lines of a
 	// side-by-side diff; they show unless it is set.
 	DiffConnectorsOff bool `json:"diffConnectorsOff"`

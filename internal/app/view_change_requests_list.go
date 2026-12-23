@@ -654,7 +654,7 @@ type requestHeaderSignature struct {
 	detail                                                                         *forge.Detail
 	standing                                                                       *forge.Standing
 	standingErr                                                                    string
-	readOnly                                                                       bool
+	readOnly, reading                                                              bool
 }
 
 type requestBodySignature struct {
@@ -681,7 +681,7 @@ func (a *app) changeRequestDetailPane() {
 					url: item.URL, sourceRepo: item.SourceRepoURL, issueLink: a.requestIssueLink(), state: item.State,
 					draft: item.Draft, crossRepo: item.CrossRepo, updated: item.UpdatedAt.UnixNano(),
 					detail: a.changeRequests.detail, standing: a.changeRequests.standing, standingErr: a.changeRequests.standingErr,
-					readOnly: a.requestReadOnly(),
+					readOnly: a.requestReadOnly(), reading: a.requestCardReading(),
 				}
 			}), func(requestHeaderSignature) {
 				if item, ok := a.selectedChangeRequest(); ok {
@@ -782,8 +782,7 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 			ui.Text(live(func() string { return requestAge(item) })).Style(muted).Tooltip(requestTime(requestWhen(item)))
 		}
 	})
-	a.changeRequestActions(item)
-	a.changeRequestUpdateNotice(item)
+	a.changeRequestCard(item)
 }
 
 // requestNeedsUpdate reports whether the provider says the source branch has
@@ -807,31 +806,6 @@ func (a *app) requestHasUpdateNotice(item forge.ChangeRequest) bool {
 	}
 	_, needs := requestNeedsUpdate(detail.MergeStatus)
 	return needs
-}
-
-// changeRequestUpdateNotice points a request that conflicts or is behind at
-// the one-step branch update. The page itself stays read-only: the update runs
-// on the local repository, the same as the Branches menu, and the forge only
-// sees the push the user makes afterwards.
-func (a *app) changeRequestUpdateNotice(item forge.ChangeRequest) {
-	if !a.requestHasUpdateNotice(item) {
-		return
-	}
-	conflicts, _ := requestNeedsUpdate(a.changeRequests.detail.MergeStatus)
-	message, color := tr("This request is behind its target branch."), s.Palette.Warning
-	if conflicts {
-		message, color = tr("This request has conflicts with its target branch."), s.Palette.Danger
-	}
-	ui.Row().Style(s.Gap(10), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		ui.Text(message).Style(s.TextColor(color), s.FontWeight(s.Bold))
-		if !a.canMutateGitWorkspace() {
-			return
-		}
-		navButton(tr("Update branch")).
-			Disabled(liveBool(func() bool { return a.actionBusy || a.session == nil || a.requestRemoteName() == "" })).
-			Tooltip(tr("Check the branch out and rebase it onto the target branch")).
-			OnClick(handler(func() { a.confirmUpdateRequestBranch(item, a.requestRemoteName()) }))
-	})
 }
 
 // requestRemoteName is the remote the request's branches live on: origin when
@@ -936,11 +910,6 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 					}))
 				})
 			})
-		}
-		// A merged or closed request has nothing left to merge.
-		if item, ok := a.selectedChangeRequest(); ok && item.State == forge.StateOpen && detail.MergeStatus != "" {
-			ui.Box().Style(s.Grow(1))
-			pill(decisionLabel(detail.MergeStatus), decisionColor(detail.MergeStatus), nil)
 		}
 	})
 	ui.Divider()

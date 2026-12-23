@@ -1040,6 +1040,7 @@ func (a *app) behaviorSettings() {
 				inverted("Confirm before pulling", "Show what a pull will bring in before it runs. Off, a pull runs at once", &a.settings.PullWithoutAsking)
 				inverted("Confirm before pushing", "Show a window before a push. Off, a push runs at once; its hooks still run", &a.settings.PushWithoutAsking)
 			})
+			a.requestWritesSwitch()
 			inverted("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &a.settings.NoHighlightChanges)
 			inverted("Fold folders that hold only one folder", "", &a.settings.NoFoldSingleFolders)
 			ui.Show(liveBool(a.usesGit), func() {

@@ -67,7 +67,9 @@ func (a githubAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 	if err := a.get(ctx, "user", &viewer); err != nil {
 		return Standing{}, err
 	}
-	return githubStanding(repo, pull, viewer.Login), nil
+	standing := githubStanding(repo, pull, viewer.Login)
+	standing.Viewer = viewer.Login
+	return standing, nil
 }
 
 func githubStanding(repo githubRepoSettings, pull githubPullState, viewer string) Standing {
