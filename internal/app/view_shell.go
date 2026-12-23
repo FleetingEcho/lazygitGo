@@ -290,6 +290,7 @@ func (a *app) bodyView(topInset float32) {
 	a.changeCourierModal()
 	a.commandLogModal()
 	a.commandPromptModal()
+	a.whatsNewModal()
 	a.settingsModal()
 	a.sshProfileFormModal()
 	a.themeEditorModal()

@@ -694,6 +694,7 @@ func (a *app) loadHistory() {
 			a.applyRecentNameOverrides()
 			a.historyLoading = false
 			a.historyLoaded = true
+			a.skipNewsForNewUser()
 			a.scanRecentFolders()
 			if changed && revision == a.historyRevision {
 				// Do not let a persistence write undo the responsiveness gained

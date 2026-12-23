@@ -2164,7 +2164,9 @@ func (a *app) resetSettingsToDefaults() {
 	a.invalidateHomeBackgroundWork()
 	a.clearSSHProfileSecrets()
 	a.closeSSHProfileForm()
+	seen := a.settings.NewsSeen
 	a.settings = defaultSettings()
+	a.settings.NewsSeen = seen
 	a.settingsUI.conflictActionStyleChoice = conflictActionStyleChoice(a.settings.ConflictActionStyle)
 	a.settingsUI.hunkWordingChoice = hunkWordingChoice(a.settings.HunkButtonWording)
 	a.loadGoLanguageServerDraft()

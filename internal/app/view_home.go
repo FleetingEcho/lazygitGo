@@ -296,10 +296,15 @@ func (a *app) pickerFooterView() {
 		homeButtonHover(s.Palette.SurfaceHover))
 	withBackdrop(ui.Row().Style(s.Width(s.Fill), s.Height(pickerFooterHeight), s.NoShrink(true), s.Padding(0, 20),
 		s.Align(s.Center), s.Gap(10)), noteBackdropStep).Children(func() {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start), s.Gap(4)).Children(func() {
 			navButtonBase().Label(tr("Git hosting settings")).Tooltip(tr("Create, edit and load named Git hosting settings")).
 				Style(quiet, s.Padding(0, 7)).
 				Children(func() { ui.Icon(gitIcon).Style(s.FontSize(15)) }).OnClick(handler(a.openHostingAccess))
+			navButtonBase().Key("whats-new-link").Label(tr("What's new")).Tooltip(tr("Recent features worth a try")).
+				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
+				ui.Icon(sparkIcon).Style(s.FontSize(13))
+				ui.Text(tr("What's new")).Style(s.FontSize(11), s.SingleLine(true))
+			}).OnClick(handler(a.openWhatsNew))
 		})
 		navButtonBase().Label(tr("Keyboard shortcuts")).Style(quiet, s.Padding(0, 6), s.Gap(7)).Children(func() {
 			ui.Icon(keyboardIcon).Style(s.FontSize(12))
@@ -552,6 +557,7 @@ func (a *app) pickerLauncher(split, empty, stackPath bool) {
 			ui.Divider()
 		}
 		a.pickerActionsView(split)
+		a.whatsNewCard(split)
 	})
 }
 

@@ -356,6 +356,8 @@ type app struct {
 	// keybindingsOpen shows the shortcut reference, with the switch that
 	// turns every shortcut off; keybindingFilter narrows its list.
 	keybindingsOpen bool
+	// whatsNewOpen shows the features worth a try.
+	whatsNewOpen bool
 	// docsOpen shows the documentation, at docsPage, in docsLanguage (empty
 	// follows the interface). The rest is the state of its chapter list.
 	docsOpen  bool
