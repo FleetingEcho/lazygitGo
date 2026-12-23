@@ -3,7 +3,7 @@
 GO ?= go
 
 .DEFAULT_GOAL := dev
-.PHONY: dev build test full-test fmt vet check clean clean-cache size help
+.PHONY: dev build test full-test search-test fmt vet check clean clean-cache size help
 
 dev: ## Run the app with live reload (the default)
 	$(GO) tool mygo dev
@@ -22,6 +22,11 @@ test: ## Test what has uncommitted changes, or: make test PKG=./internal/app RUN
 
 full-test: ## Test every package (slow)
 	CGO_ENABLED=0 GOWORK=off $(GO) test -count=1 -timeout=60m ./...
+
+search-test: ## Check code change search on a big repository: make search-test REPO=/path/to/linux (hours)
+	@if [ -z "$(REPO)" ]; then echo "Set REPO to a Linux kernel checkout: make search-test REPO=/path/to/linux"; exit 1; fi
+	@repo=$$(cd "$(REPO)" && pwd) || exit 1; set -x; \
+	LAZYGITGO_SEARCH_REPO="$$repo" CGO_ENABLED=0 GOWORK=off $(GO) test -v -count=1 -timeout=4h -run '^TestHistoryChangeSearchOnALargeRepository$$' ./internal/repository
 
 fmt: ## Format the Go sources
 	gofmt -w cmd internal

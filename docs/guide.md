@@ -989,6 +989,7 @@ On Windows, double-click [make.cmd](../make.cmd) for live reload or run `.\make.
 | `.\make.cmd build` | `make build` | Build into `build/`. |
 | `.\make.cmd test` | `make test` | Test packages with staged, unstaged or untracked Go changes. |
 | `.\make.cmd full-test` | `make full-test` | Run the full Go test suite. |
+| `.\make.cmd search-test REPO=…` | `make search-test REPO=…` | Check code change search against Git on a Linux kernel checkout. Takes hours; `full-test` skips it. |
 | `.\make.cmd fmt` | `make fmt` | Format Go sources in `cmd` and `internal`. |
 | `.\make.cmd vet` | `make vet` | Run MyGo vet. |
 | `.\make.cmd check` | `make check` | Check formatting, then run vet. |

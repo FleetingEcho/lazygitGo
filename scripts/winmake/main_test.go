@@ -78,6 +78,18 @@ func TestMakeTargets(t *testing.T) {
 	run([]string{"test", "PKG=./internal/app", "RUN=Theme|Flit"}, "[CGO_ENABLED=0] go [test -count=1 -timeout=10m -run Theme|Flit ./internal/app]")
 	git := []string{"[] git [diff --name-only -z HEAD --]", "[] git [ls-files --others --exclude-standard -z]"}
 	run([]string{"test"}, git...)
+	repo, err := filepath.Abs("kernel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("kernel/Makefile", nil)
+	run([]string{"search-test", "REPO=kernel"}, "[LAZYGITGO_SEARCH_REPO="+repo+" CGO_ENABLED=0 GOWORK=off] go [test -v -count=1 -timeout=4h -run ^TestHistoryChangeSearchOnALargeRepository$ ./internal/repository]")
+	for _, args := range [][]string{{"search-test", "REPO="}, {"search-test", "REPO=missing"}} {
+		calls = nil
+		if err := r.dispatch(args); err == nil || len(calls) != 0 {
+			t.Fatal(args, "ran", calls)
+		}
+	}
 	write("a/b.go", nil)
 	write("new pkg/x.go", nil)
 	run([]string{"test"}, append(git, "[CGO_ENABLED=0] go [test -count=1 -timeout=10m ./a ./new pkg]")...)
