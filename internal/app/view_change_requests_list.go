@@ -353,8 +353,13 @@ func (a *app) requestMarkdownOptions() *markdown.Options {
 	if item, ok := a.selectedChangeRequest(); ok {
 		page = item.URL
 	}
-	if cr.md == nil || cr.mdPage != page {
-		images := a.commentImages(a.changeRequestWorkContext(), page, nil)
+	if cr.md == nil || cr.mdPage != page || cr.mdDetail != cr.detail {
+		var signed map[string]string
+		if cr.detail != nil {
+			signed = cr.detail.Images
+		}
+		images := a.commentImages(a.changeRequestWorkContext(), page, signed)
+		cr.mdDetail = cr.detail
 		cr.md, cr.mdPage = &markdown.Options{OnLink: a.openRequestLink, LoadImage: images.load}, page
 	}
 	return cr.md
@@ -1019,8 +1024,8 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 	}
 	if !a.requestReadOnly() {
 		ui.Column().Style(boxed, s.Gap(7), s.Padding(10)).Children(func() {
-			a.writingBox("request", &a.changeRequests.commentDraft, a.chosenRequestURL, 72, func() {
-				textArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(72))
+			a.writingBox("request", &a.changeRequests.commentDraft, a.chosenRequestURL, 120, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() {
+				textArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(156))
 			})
 			ui.Row().Style(s.Justify(s.End)).Children(func() {
 				navPrimaryButton(tr("Post")).Label(tr("Post comment")).

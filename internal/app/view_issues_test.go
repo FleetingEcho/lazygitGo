@@ -239,28 +239,37 @@ func TestIssuesRowClickChoosesAndTabsCount(t *testing.T) {
 	})
 }
 
-// Preview shows the draft in the block editor; Write goes back to it.
+// The draft shows in the block editor, and as source in the Markdown tab,
+// without either one rewriting it.
 func TestIssueCommentPreview(t *testing.T) {
 	h, _ := openIssuesHarness(t)
-	h.app.issues.comment = "## Plan\n\n- [x] reproduce\n- [ ] fix\n\nUse `git init`, then **open** it.\n\n```go\nfmt.Println(1)\n```"
+	const draft = "## Plan\n\n* [x] reproduce\n* [ ] fix\n\nSee @mira and #11 about some_name, then **open** `git init`.\n\n```go\nfmt.Println(1)\n```"
+	h.app.issues.comment = draft
 	h.refresh()
 	h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 4000)
 	h.refresh()
-	if err := h.tester.Click("Preview"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	h.tester.Scroll(ui.Point{X: 700, Y: 700}, 0, 4000)
-	h.refresh()
 	issueShot(t, h, "issues-preview")
-	if _, ok := h.tester.Find("Markdown preview"); !ok {
-		t.Fatalf("no preview: %q", h.texts())
+	for _, tab := range []string{"Markdown", "Rich text"} {
+		if err := h.tester.Click(tab); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 4000)
+		h.refresh()
 	}
-	if err := h.tester.Click("Write"); err != nil {
+	if h.app.issues.comment != draft {
+		t.Errorf("changing tabs rewrote the draft: %q", h.app.issues.comment)
+	}
+	// What the editor writes after a change keeps what a server reads.
+	if err := h.tester.Click("Add comment"); err != nil {
 		t.Fatal(err)
 	}
+	h.tester.Key(ui.Cmd, ui.KeyEnd)
+	h.tester.Type("x")
 	h.refresh()
-	if _, ok := h.tester.Find("Markdown preview"); ok || h.app.issues.comment == "" {
-		t.Error("Write did not return to the draft")
+	for _, want := range []string{"@mira", "#11", "some_name", "**open**", "`git init`", "[x] reproduce", "fmt.Println(1)"} {
+		if !strings.Contains(h.app.issues.comment, want) {
+			t.Errorf("editing lost %q: %q", want, h.app.issues.comment)
+		}
 	}
 }

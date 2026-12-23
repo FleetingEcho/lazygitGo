@@ -60,8 +60,10 @@ type changeRequestsUIState struct {
 	mutationToken uint64
 	lineTarget    *forge.LineTarget
 	lineDraft     string
-	lineSide      editor.DiffSide
-	diffLines     requestDiffLines
+	// mdDetail is the detail md loads the pictures of.
+	mdDetail  *forge.Detail
+	lineSide  editor.DiffSide
+	diffLines requestDiffLines
 	// readOnly is set when the token is known not to allow changes; every
 	// control that would write is then hidden.
 	readOnly bool
@@ -728,9 +730,14 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	ctx := a.changeRequestWorkContext()
 	a.changeRequests.mutationBusy = true
 	a.changeRequests.mutationErr = ""
+	uploader := a.uploader()
 	go func() {
 		defer a.recoverBackground()
-		err := client.Mutate(ctx, item, mutation)
+		var err error
+		mutation.Body, err = a.draftImages.postedBody(ctx, uploader, mutation.Body)
+		if err == nil {
+			err = client.Mutate(ctx, item, mutation)
+		}
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.mutationToken || generation != a.generation {
 				return false

@@ -560,8 +560,12 @@ type app struct {
 	containersAfterSettings bool
 	// listContainers replaces asking Docker and Podman, in tests.
 	listContainers func(context.Context) ([]container.Container, error)
-	// commentPreviews are the writing boxes' Preview tabs, by box.
-	commentPreviews map[string]*commentPreview
+	// draftEditors are the writing boxes' block editors, by box, and
+	// writingSource says they show the Markdown instead.
+	draftEditors  map[string]*draftEditor
+	writingSource bool
+	// draftImages are the pictures pasted into drafts not yet posted.
+	draftImages draftImageStore
 	// smallToolbarActions makes the buttons drawn through renderActionControl
 	// smaller while the conflict toolbar is being built.
 	smallToolbarActions bool

@@ -584,15 +584,17 @@ var (
 
 // addImages notes the signed addresses in a body GitHub rendered, under the
 // address the body itself writes.
-func (d *IssueDetail) addImages(rendered string) {
+func (d *IssueDetail) addImages(rendered string) { addSignedImages(&d.Images, rendered) }
+
+func addSignedImages(images *map[string]string, rendered string) {
 	for _, match := range signedImage.FindAllStringSubmatch(rendered, -1) {
 		signed := html.UnescapeString(match[1])
 		path, _, _ := strings.Cut(signed, "?")
 		if id := assetID.FindString(path); id != "" {
-			if d.Images == nil {
-				d.Images = map[string]string{}
+			if *images == nil {
+				*images = map[string]string{}
 			}
-			d.Images["https://github.com/user-attachments/assets/"+id] = signed
+			(*images)["https://github.com/user-attachments/assets/"+id] = signed
 		}
 	}
 }

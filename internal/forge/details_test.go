@@ -31,6 +31,8 @@ func (r *detailRunner) PullRequestTool(context.Context) (string, error) { return
 
 func (r *detailRunner) RunHostingCommand(_ context.Context, tool string, args []string) (string, error) {
 	key := tool + " " + strings.Join(args, " ")
+	// Asking for the rendered bodies too is the same request.
+	key = strings.TrimSuffix(key, " -H Accept: application/vnd.github.full+json")
 	r.calls = append(r.calls, key)
 	response, ok := r.responses[key]
 	if !ok {
