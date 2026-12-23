@@ -3,15 +3,46 @@ package app
 import (
 	"math"
 	"math/rand/v2"
+	"sync/atomic"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-// The Grok themes put a sky behind the page: stars that twinkle and drift over a
-// flat ground. The workspace's panels carry the same stars, dimmed. The sky
-// rests when the desktop asks for less motion.
+// A sky behind the page: stars that twinkle and drift over a flat ground. The
+// workspace's panels carry the same stars, dimmed. Every theme has it unless
+// the user switches it off. It rests when the desktop asks for less motion.
+
+// starsHidden is the user's choice, set when the settings are loaded or changed.
+var starsHidden atomic.Bool
+
+// starsShown reports whether windows have the sky.
+func starsShown() bool { return !starsHidden.Load() }
+
+func setStarSky(hidden bool, speed float64) {
+	starsHidden.Store(hidden)
+	starPaceBits.Store(math.Float64bits(normalizeStarSpeed(speed)))
+}
+
+var starPaceBits atomic.Uint64
+
+// starPace is the user's speed, the default until the settings are loaded.
+func starPace() float64 {
+	if bits := starPaceBits.Load(); bits != 0 {
+		return math.Float64frombits(bits)
+	}
+	return defaultStarSpeed
+}
+
+const minStarSpeed, defaultStarSpeed, maxStarSpeed = 0.25, 3.0, 5.0
+
+func normalizeStarSpeed(speed float64) float64 {
+	if speed <= 0 || math.IsNaN(speed) {
+		return defaultStarSpeed
+	}
+	return min(max(speed, minStarSpeed), maxStarSpeed)
+}
 
 var (
 	spaceDark  = themeProfiles["Grok Dark"].build()
@@ -113,9 +144,12 @@ type spaceStar struct {
 	pulse, phase float32
 }
 
-// spaceStep is the time between two pictures of the sky: often enough for a
-// slow drift, and far less work than the display's own rate.
-const spaceStep = time.Second / 12
+// spaceStep is the time between two pictures of the sky: often enough for the
+// drift to read as smooth, and less work than the display's own rate.
+const spaceStep = time.Second / 24
+
+// spaceDrift is how much faster than a star's own speed it travels at 1.
+const spaceDrift = 3
 
 // The field the stars are laid out on, larger than common windows.
 const spaceWidth, spaceHeight = 3840, 2400
@@ -164,7 +198,7 @@ func (star spaceStar) at(t float64) (x, y, alpha float32) {
 // drawSpaceBackdrop paints the stars over r.
 func drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
 	t := p.Theme()
-	if !spaceTheme(t) {
+	if !starsShown() {
 		return
 	}
 	strength := float32(1)
@@ -178,7 +212,7 @@ func drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
 // under text.
 func drawSpaceCard(p *ui.Painter, r ui.Rect) {
 	t := p.Theme()
-	if !spaceTheme(t) {
+	if !starsShown() {
 		return
 	}
 	strength := float32(0.6)
@@ -205,8 +239,11 @@ func drawSpaceStars(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	if !dark {
 		tints = [3]s.Color{s.Hex("#404040"), s.Hex("#666666"), s.Hex("#8a8a8a")}
 	}
+	pace := starPace()
 	for _, star := range spaceStars {
-		x, y, alpha := star.at(seconds)
+		// The drift runs ahead of the twinkle, which would flicker at its rate.
+		x, y, _ := star.at(seconds * pace * spaceDrift)
+		_, _, alpha := star.at(seconds * pace)
 		if x < r.X || y < r.Y || x+star.size > r.X+r.W || y+star.size > r.Y+r.H {
 			continue
 		}

@@ -345,6 +345,11 @@ type appSettings struct {
 	// HomeRecentHidden hides the recent-repositories list on Home so a chosen
 	// image shows unobstructed. False, the zero value, keeps the list.
 	HomeRecentHidden bool `json:"homeRecentHidden"`
+	// HideStarSky turns off the drifting stars, which every theme otherwise has.
+	HideStarSky bool `json:"hideStarSky,omitempty"`
+	// StarSpeed multiplies how fast the stars drift and twinkle. Zero, until
+	// the user chooses, is defaultStarSpeed.
+	StarSpeed float64 `json:"starSpeed,omitempty"`
 	// VisibleSections names the workspace sections the sidebar lists, by the
 	// ids of workspaceSectionIDs. A file without the choice, or one naming no
 	// known section, starts from defaultVisibleSections.
@@ -991,6 +996,7 @@ func (a *app) loadSettings() {
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
+	setStarSky(a.settings.HideStarSky, a.settings.StarSpeed)
 	repository.SetJJPath(a.settings.JJPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
@@ -1022,6 +1028,7 @@ func (a *app) applySettingsChange() {
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
+	setStarSky(a.settings.HideStarSky, a.settings.StarSpeed)
 	repository.SetJJPath(a.settings.JJPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.diffSplit = a.settings.DiffSplit

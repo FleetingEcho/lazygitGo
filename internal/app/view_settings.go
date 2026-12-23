@@ -744,6 +744,23 @@ func (a *app) appearanceSettings() {
 			iconTextButton("Customize", "Build your own theme with a color picker", themeIcon, false, a.openThemeEditor)
 		})
 		settingRow("Accent color", "Buttons and highlights", a.accentPicker)
+		settingRow("Starry sky", "Twinkling, drifting stars behind the window", func() {
+			settingsSwitch("Show stars", "In any theme; they rest when the system asks for less motion",
+				bindFunc(func() bool { return !a.settings.HideStarSky }, func(on bool) {
+					a.settings.HideStarSky = !on
+					a.settingsChanged()
+				}))
+		})
+		ui.Show(live(func() bool { return !a.settings.HideStarSky }), func() {
+			settingRow("Star speed", "How fast the stars drift and twinkle", func() {
+				ui.Text(live(func() string { return fmt.Sprintf("%.2f×", normalizeStarSpeed(a.settings.StarSpeed)) })).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				recordedInput(ui.Slider(bindFunc(func() float64 { return normalizeStarSpeed(a.settings.StarSpeed) }, func(v float64) {
+					a.settings.StarSpeed = v
+					a.settingsChanged()
+				}), minStarSpeed, maxStarSpeed)).Step(0.25).Label(tr("Star speed")).Style(s.Width(180))
+			})
+		})
 		ui.Divider()
 		hasImage := live(func() bool { return a.settings.HomeBackgroundPath != "" })
 		settingRow("Home background", "An image behind the repository picker", func() {
