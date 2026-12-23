@@ -8,9 +8,32 @@ import (
 )
 
 const (
-	hostingAccessListHeight  float32 = 232
-	hostingAccessEmptyHeight float32 = 140
+	hostingAccessListHeight  float32 = 440
+	hostingAccessEmptyHeight float32 = 180
 )
+
+// foldedSection is a heading that shows and hides what is under it.
+func (a *app) foldedSection(title string, open *bool, body func()) {
+	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
+		head := navButtonBase().Label(tr(title)).OnClick(handler(func() { *open = !*open }))
+		head.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(8), s.Padding(9, 12), cornerRadius(7),
+			s.Hover(s.Background(s.Palette.SurfaceHover)))
+		head.Children(func() {
+			ui.DynamicOn(live(func() bool { return *open }), func(shown bool) {
+				icon := chevronRightIcon
+				if shown {
+					icon = chevronDownIcon
+				}
+				ui.Icon(icon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+			})
+			ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
+		})
+		ui.Show(live(func() bool { return *open }), func() {
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(8), s.Padding(4, 12, 10)).Children(body)
+		}, nil)
+	})
+}
 
 // hostingSettingRow keeps the form compact: explanations live in an info
 // badge instead of permanently taking several lines beside each control.
@@ -30,7 +53,9 @@ func hostingSettingRow(label, explanation string, control func()) {
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
 func (a *app) hostingAccessModal() {
 	state := &a.hostingAccess
-	modalOverlay(func() bool { return state.open && !a.hostingToolPaths.open && !a.gitLFSPathDialog.open && !a.jjPathDialog.open }, func() {
+	modalOverlay(func() bool {
+		return state.open && !a.hostingToolPaths.open && !a.gitLFSPathDialog.open && !a.jjPathDialog.open
+	}, func() {
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
@@ -66,18 +91,14 @@ func (a *app) hostingAccessModal() {
 						})
 						return
 					}
-					// A short window scrolls the whole page under the header.
-					ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-						ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.NoShrink(true)).Children(func() {
-							a.hostingAccessList()
-							ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(10), s.Padding(12, 14), s.BorderWidth(1),
-								s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
-								a.requestWritesSwitch()
-								a.issuesSwitch()
-							})
-							a.hostingToolRows()
-						})
+					// The list takes the room there is; the folded sections stay
+					// under it however many configurations are saved.
+					a.hostingAccessList()
+					a.foldedSection("Beta features", &state.betaOpen, func() {
+						a.requestWritesSwitch()
+						a.issuesSwitch()
 					})
+					a.foldedSection("Command-line tools", &state.toolsOpen, a.hostingToolRows)
 				})
 			})
 		})
@@ -160,7 +181,7 @@ func (a *app) hostingAccessCards() {
 		ui.Text(tr(hint)).Style(s.TextColor(s.Palette.Accent), smallText(1))
 	}
 	if len(a.settings.HostingAccounts) == 0 {
-		ui.Column().Style(s.Width(s.Fill), s.Height(hostingAccessEmptyHeight), s.NoShrink(true), s.Gap(7), s.Padding(20), s.Align(s.Center), s.Justify(s.Center),
+		ui.Column().Style(s.Width(s.Fill), s.Height(hostingAccessEmptyHeight), s.Shrink(1), s.MinHeight(110), s.Gap(7), s.Padding(20), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.BorderStyle(s.Dashed), rounded(5)).
 			Children(func() {
 				ui.Icon(settingsIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Accent))
@@ -170,7 +191,7 @@ func (a *app) hostingAccessCards() {
 			})
 		return
 	}
-	ui.ScrollView().Label(tr("Git hosting list")).Style(s.Height(hostingAccessListHeight), s.NoShrink(true), s.Width(s.Fill)).Children(func() {
+	ui.ScrollView().Label(tr("Git hosting list")).Style(s.Shrink(1), s.MinHeight(120), s.MaxHeight(hostingAccessListHeight), s.Width(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(2), s.NoShrink(true)).Children(func() {
 			for _, account := range a.settings.HostingAccounts {
 				// The card's own configuration is kept, not looked up again by ID, so a

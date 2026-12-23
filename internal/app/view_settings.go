@@ -1649,6 +1649,11 @@ func (a *app) workspaceSettings() {
 		ui.Divider()
 		ui.Show(liveBool(a.usesGit), a.gitLFSSettings)
 		ui.Divider()
+		// The same switches as in the Git hosting dialog.
+		settingsGroup(pullRequestIcon, "Beta features", "Off until you turn them on")
+		a.requestWritesSwitch()
+		a.issuesSwitch()
+		ui.Divider()
 		a.jjSettings()
 		ui.Divider()
 		a.containerSettings()
