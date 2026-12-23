@@ -262,7 +262,7 @@ func (a *app) issueComposer(issue forge.Issue, viewer, avatar string) {
 					label = "Reopen issue"
 				}
 				navButton(tr(label)).Disabled(liveBool(busy)).OnClick(handler(func() { a.confirmIssueState(issue) }))
-				navPrimaryButton(tr("Comment")).Label(tr("Post comment")).
+				navPrimaryButton(tr("Post comment")).Label(tr("Post comment")).
 					Disabled(liveBool(func() bool { return busy() || strings.TrimSpace(st.comment) == "" })).
 					OnClick(handler(a.postIssueComment))
 			})
