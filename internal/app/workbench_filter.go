@@ -153,7 +153,7 @@ func (a *app) workbenchFilterButton(w *workbenchState) {
 		ui.Text(tr("Filter")).Style(smallText(1))
 		ui.Show(live(func() bool { return active() > 0 }), func() {
 			ui.Text(live(func() string { return strconv.Itoa(active()) })).Style(smallText(2), cornerRadius(8), s.Padding(1, 6),
-				s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+				onBackground(), s.TextColor(s.Palette.AccentText))
 		})
 	})
 }

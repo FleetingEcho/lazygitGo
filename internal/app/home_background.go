@@ -259,8 +259,11 @@ func (a *app) homePanel(fill s.Color) s.Color {
 	return fill.Alpha(float32(normalizeHomePanelOpacity(a.settings.HomePanelOpacity)))
 }
 
-// homeBackgroundView is the picture behind Home and the loading page.
+// homeBackgroundView is the picture behind Home and the loading page. A space
+// theme draws its sky there, under any picture the user chose.
 func (a *app) homeBackgroundView() {
+	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.ZIndex(-2)).
+		PassThrough(true).Draw(drawSpaceBackdrop)
 	type picture struct {
 		image   *ui.Bitmap
 		opacity float64

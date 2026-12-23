@@ -1058,6 +1058,7 @@ var themeNames = []string{
 	"Catppuccin Latte",
 	"Rosé Pine Dawn",
 	"Cyberpunk Light",
+	"Grok Light",
 	"Windows 98",
 	"Handheld Clear",
 	// Dark.
@@ -1078,6 +1079,7 @@ var themeNames = []string{
 	"Ayu Mirage",
 	"Rosé Pine",
 	"Cyberpunk Dark",
+	"Grok Dark",
 	"Windows 98 Dark",
 	"Fleeting Dark",
 	"Fleeting Night",
@@ -1107,6 +1109,9 @@ var retiredLightThemes = map[string]string{
 	"Modus Vivendi Tinted":  "Nord",
 	"Everforest Dark":       "Nord",
 	"Handheld Red":          "Nord",
+	// The Grok themes were first named for X.
+	"X Light": "Grok Light",
+	"X Dark":  "Grok Dark",
 }
 
 var themeChoices = map[string]themeChoice{
@@ -1602,6 +1607,10 @@ func themeForSettings(s appSettings, systemDark bool) *ui.Theme {
 	}
 	if color, ok := accentColor(s.Accent); ok {
 		applyAccent(t, color)
+	}
+	// A Grok theme draws chosen rows in gray, with the page's own ink on them.
+	if spaceTheme(t) {
+		t.AccentText = spaceInk(t)
 	}
 	// Preserve selected rows and the active navigation when another app owns
 	// the keyboard. MyGo otherwise replaces the accent with a neutral gray.

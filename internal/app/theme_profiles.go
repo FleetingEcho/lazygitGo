@@ -20,6 +20,19 @@ type themeProfile struct {
 // Accents fill whole rows and buttons. Keep them softer than the small
 // syntax and status marks that share their hue.
 var themeProfiles = map[string]themeProfile{
+	// The Grok themes are near black or white with neutral grays, over a sky of
+	// stars (space.go). Chosen rows are gray and the accent marks actions.
+	"Grok Light": {
+		background: "#eeeeee", surface: "#f5f5f5", hover: "#e6e6e6", pressed: "#dedede", border: "#dedede",
+		text: "#262626", muted: "#626262", accent: "#4a6fbd", danger: "#cd3048", warning: "#a27612", success: "#378e23",
+		keyword: "#8a3fc0", typ: "#14748a", function: "#756a14", number: "#46762f", str: "#b0541f", property: "#2f5fa8", comment: "#767676",
+	},
+	"Grok Dark": {
+		dark:       true,
+		background: "#181818", surface: "#1c1c1c", hover: "#222222", pressed: "#2a2a2a", border: "#242424",
+		text: "#e1e1e1", muted: "#858585", accent: "#7aa2f7", danger: "#f7768e", warning: "#e0af68", success: "#9ece6a",
+		keyword: "#c792ea", typ: "#7cc7d6", function: "#dcdcaa", number: "#b5cea8", str: "#e8a57c", property: "#9cc4f8", comment: "#6c6c6c",
+	},
 	"Windows 98": {
 		classic:    true,
 		background: "#dededb", surface: "#c0c0c0", hover: "#d2d2d2", pressed: "#adadad", border: "#808080",
@@ -125,6 +138,18 @@ func (p themeProfile) syntax() map[string]string {
 	}
 }
 
+// grokSyntax are the code colors of the Grok themes that a profile does not name.
+var grokSyntax = map[string]map[string]string{
+	"Grok Light": {
+		"variable": "#2f5fa8", "constant": "#8a3fc0", "operator": "#555555", "tag": "#2f5fa8",
+		"attribute": "#2f5fa8", "escape": "#756a14", "link": "#14748a",
+	},
+	"Grok Dark": {
+		"variable": "#9cc4f8", "constant": "#c792ea", "operator": "#b4b4b4", "tag": "#9cc4f8",
+		"attribute": "#9cc4f8", "escape": "#dcdcaa", "link": "#7cc7d6",
+	},
+}
+
 // Cache lanes once, outside the graph's per-row paint loop.
 var profileLanes = map[string][8]s.Color{}
 
@@ -132,6 +157,10 @@ func init() {
 	for name, p := range themeProfiles {
 		themeChoices[name] = themeChoice{build: p.build}
 		themeSyntax[name] = p.syntax()
+		// Grok's code colors part operators and tags from keywords.
+		for field, hex := range grokSyntax[name] {
+			themeSyntax[name][field] = hex
+		}
 		// Retain distinct lane hues even for nearly monochrome editor palettes.
 		hues := [8]string{p.accent, p.warning, p.function, p.success, p.keyword, p.property, p.danger, p.number}
 		lanes := defaultGraphLanes

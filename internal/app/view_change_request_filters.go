@@ -353,7 +353,7 @@ func (a *app) pickerField(label string, value *string, options func() []string, 
 			ui.Column().Children(func() {
 				ui.For(shown, func(option string) string { return option }, func(option string) {
 					item := box.Item(option)
-					item.Style(s.Padding(6, 10), s.Checked(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)),
+					item.Style(s.Padding(6, 10), themed(func(t *ui.Theme) s.Attr { return s.Checked(s.Background(onColor(t)), s.TextColor(t.AccentText)) }),
 						themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius - 2)) }))
 					item.Children(func() { ui.Text(option).Style(s.MaxLines(1)) })
 				})

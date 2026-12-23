@@ -728,8 +728,9 @@ func (a *app) conflictStageSelector() {
 				compactTextButton(button)
 			}
 			button.Label(label).Tooltip(tr(conflictStageTooltip(tab))).Checked(active).
-				Style(style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
-					style.BorderColor(style.Palette.Accent))).
+				Style(themed(func(t *ui.Theme) style.Attr {
+					return style.Checked(style.Background(onColor(t)), style.TextColor(t.AccentText), style.BorderColor(onColor(t)))
+				})).
 				OnClick(handler(func() { a.conflictStageTab = tab }))
 		}
 	})

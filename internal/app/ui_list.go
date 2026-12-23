@@ -109,7 +109,15 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 ) *ui.ListElement[T, K] {
 	list := ui.List(live(items), key, func(item T, r ui.ListRow) {
 		// The rows' corners follow the theme: sharp where it has no radius.
-		r.Element().Style(cornerRadius(6))
+		r.Element().Style(cornerRadius(6), restyled(func(t *ui.Theme) style.Attr {
+			// A Grok theme marks the chosen row in gray; the others keep the
+			// list's own accent.
+			if !spaceTheme(t) || !r.Selected() {
+				return style.Of()
+			}
+			fill := spaceSelection(t)
+			return style.Of(style.Background(fill), style.TextColor(t.AccentText), style.Hover(style.Background(fill)))
+		}))
 		row(item, r)
 	})
 	// Every list shows which row the pointer is over.

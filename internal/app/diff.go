@@ -1708,7 +1708,7 @@ func (a *app) diffZenFileList() {
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 				s.Dynamic(func() s.Attr {
 					if selected() {
-						return s.Background(s.Palette.Accent)
+						return s.Background(onFill())
 					}
 					return s.Hover(s.Background(s.Palette.SurfaceHover))
 				}))

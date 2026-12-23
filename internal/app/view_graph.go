@@ -155,7 +155,7 @@ func (a *app) graphListHeader() {
 			}
 			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
 				if state.all {
-					pillBadge(tr("All branches")).Style(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+					pillBadge(tr("All branches")).Style(onBackground(), s.TextColor(s.Palette.AccentText))
 				} else if state.ref != "" {
 					// Following the checkout: say which ref the graph is reading.
 					pillBadge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
@@ -373,8 +373,8 @@ func highlightButton(tracing func() bool, toggle func()) {
 	}))
 	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if tracing() {
-			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
-				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
+			return s.Of(s.Background(onColor(t)), s.BorderWidth(1), s.BorderColor(onColor(t)),
+				s.TextColor(t.AccentText), s.Hover(s.Background(onHover(t))))
 		}
 		return s.Hover(s.Background(t.SurfaceHover))
 	}))
@@ -406,8 +406,8 @@ func rowStyleButton(compact func() bool, toggle func()) {
 	}))
 	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if compact() {
-			return s.Of(s.Background(t.Accent), s.BorderWidth(1), s.BorderColor(t.Accent),
-				s.TextColor(t.AccentText), s.Hover(s.Background(t.AccentHover)))
+			return s.Of(s.Background(onColor(t)), s.BorderWidth(1), s.BorderColor(onColor(t)),
+				s.TextColor(t.AccentText), s.Hover(s.Background(onHover(t))))
 		}
 		return s.Hover(s.Background(t.SurfaceHover))
 	}))
@@ -502,7 +502,7 @@ var commitModeGlide = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time
 // size. A desktop that asks for less motion gets no flight.
 func modePill(pill ui.Element, match string) {
 	pill.Style(themed(func(t *ui.Theme) s.Attr {
-		return s.Of(s.Background(t.Accent), s.TextColor(t.AccentText))
+		return s.Of(s.Background(onColor(t)), s.TextColor(t.AccentText))
 	}))
 	if modalMotionEnabled && !modalsRebuilding {
 		pill.Style(ui.Animate(&ui.Transition{

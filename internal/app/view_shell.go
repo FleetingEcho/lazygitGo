@@ -467,7 +467,7 @@ func (a *app) initPromptView() {
 // each an island floating on the window's backdrop with the rest of the panes.
 func (a *app) appView(overlayTopInset s.Attr) {
 	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1),
-		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) }))
+		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })).Draw(drawSpaceBackdrop)
 	a.observeClicks(root).Children(func() {
 		// A page covered by a full-window view takes no keys.
 		// Every island sits cardGap from the next, and the window's edges are the
