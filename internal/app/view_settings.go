@@ -1669,23 +1669,32 @@ func (a *app) gitLFSSettings() {
 				_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 			}
 		}))
-		input.Placeholder(tr("/home/linuxbrew/.linuxbrew/bin/git-lfs")).Label(tr("git-lfs path")).Style(s.Grow(1))
+		// Empty follows PATH, so what is found there shows in the empty field.
+		input.Placeholder(live(func() string {
+			if path, err := exec.LookPath("git-lfs"); err == nil {
+				return path
+			}
+			return tr("Not found")
+		})).Label(tr("git-lfs path")).Style(s.Grow(1))
 		recordedField(input.Element)
 	})
-	ui.Text(live(func() string {
+	// Only trouble needs a line of its own.
+	problem := func() string {
 		entry := strings.TrimSpace(a.settings.GitLFSPath)
 		if entry != "" {
-			path, err := repository.CheckGitLFSPath(entry)
-			if err != nil {
+			if _, err := repository.CheckGitLFSPath(entry); err != nil {
 				return tr("Cannot be used") + ": " + entry + " " + err.Error()
 			}
-			return trf("Using %s", path)
+			return ""
 		}
-		if path, err := exec.LookPath("git-lfs"); err == nil {
-			return trf("Using %s", path)
+		if _, err := exec.LookPath("git-lfs"); err != nil {
+			return tr("git-lfs was not found. Merges and checkouts of LFS files will fail until a path is set.")
 		}
-		return tr("git-lfs was not found. Merges and checkouts of LFS files will fail until a path is set.")
-	})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
+		return ""
+	}
+	ui.Show(live(func() bool { return problem() != "" }), func() {
+		ui.Text(live(problem)).Style(s.TextColor(s.Palette.Warning), smallText(1), s.MaxWidth(560))
+	}, nil)
 }
 
 // startSectionSelect chooses the page a newly opened repository starts on, among

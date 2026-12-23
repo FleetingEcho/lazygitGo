@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -32,5 +34,31 @@ func TestGivenEnginePath(t *testing.T) {
 	detected, detectedOK := Detect(Docker)
 	if found != detected || ok != detectedOK {
 		t.Errorf("a path that is gone: %q, %v; detected %q, %v", found, ok, detected, detectedOK)
+	}
+}
+
+// Every system is searched in absolute folders only, its usual ones among them.
+func TestInstallFolders(t *testing.T) {
+	home := t.TempDir()
+	env := func(name string) string {
+		if name == "ProgramData" {
+			return ""
+		}
+		return filepath.Join(home, name)
+	}
+	for goos, want := range map[string]string{
+		"darwin":  "/Applications/Docker.app/Contents/Resources/bin",
+		"linux":   "/snap/bin",
+		"windows": filepath.Join(home, "scoop", "shims"),
+	} {
+		folders := installFolders(goos, home, env)
+		if !slices.Contains(folders, filepath.FromSlash(want)) {
+			t.Errorf("%s: no %s in %q", goos, want, folders)
+		}
+		for _, folder := range folders {
+			if strings.Contains(folder, "chocolatey") {
+				t.Errorf("%s: a folder under an unset variable: %q", goos, folder)
+			}
+		}
 	}
 }
