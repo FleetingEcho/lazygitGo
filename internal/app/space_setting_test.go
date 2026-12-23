@@ -170,13 +170,13 @@ func TestBackdropScenesStayInTheWindow(t *testing.T) {
 		}
 		for _, slant := range []float64{-1, 0, 1} {
 			now := sceneMoment{sheet: sheet, floor: backdropFloor{step: true, y: 766, left: 8, right: 1272}}
-			now.choice = sceneChoice{name: name, scene: scene, speed: 1, amount: 1}
+			now.choice = sceneChoice{name: name, scene: scene, speed: 1, amount: 1, lie: defaultLie}
 			if scene.windy {
 				now.choice.slant = slant
 			}
 			for now.seconds = 0; now.seconds < 60; now.seconds += 1.7 {
 				sprites := scene.layOut(now, nil)
-				if len(sprites) == 0 || len(sprites) > 600 {
+				if len(sprites) == 0 || len(sprites) > maxFlutter {
 					t.Fatalf("%s has %d things at %.1f", name, len(sprites), now.seconds)
 				}
 				seen := 0
@@ -184,6 +184,9 @@ func TestBackdropScenesStayInTheWindow(t *testing.T) {
 					x0, y0, x1, y1 := m.bounds()
 					if m.alpha < 0 || m.alpha > 1 || !(x1 >= x0) || !(y1 >= y0) {
 						t.Fatalf("%s: %+v", name, m)
+					}
+					if name == "petals" && m.size > 12 {
+						t.Fatalf("a petal %.0f across", 2*m.size)
 					}
 					if scene.lands && m.y > sheet.H {
 						t.Fatalf("%s fell through the floor: %+v", name, m)
@@ -216,5 +219,99 @@ func TestLightningIsSoftAndRare(t *testing.T) {
 	}
 	if share := float64(lit) / (30 * 600); share < 0.03 || share > 0.12 {
 		t.Errorf("lit for %.0f%% of the time", share*100)
+	}
+}
+
+// The effect shows over the Home picture, however solid the user made it.
+func TestBackdropShowsOverTheHomePicture(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	a, tt := newBackgroundPickerShot(t)
+	a.settings.HomeBackgroundOpacity = 1
+	shot := func(effect string) []byte {
+		a.settings.BackdropEffect = effect
+		a.settingsChanged()
+		redraw()
+		for range 40 {
+			tt.Advance(time.Second / 30)
+		}
+		return bytes.Clone(tt.Image().Pix)
+	}
+	plain := shot("")
+	for _, effect := range []string{"stars", "rain", "snow", "aurora", "circuit"} {
+		if bytes.Equal(plain, shot(effect)) {
+			t.Errorf("the picture hides %s", effect)
+		}
+	}
+	if !bytes.Equal(plain, shot("")) {
+		t.Error("something is left of the last effect")
+	}
+}
+
+func TestThemeMenuLeadsToTheBackgroundEffect(t *testing.T) {
+	_, tt, _ := newScreenshotHarness(t, true)
+	button, ok := tt.Find("Theme")
+	if !ok {
+		t.Fatalf("no theme button: %q", tt.Texts())
+	}
+	tt.ClickAt(ui.Point{X: button.X + button.W/2, Y: button.Y + button.H/2})
+	redraw()
+	tt.Frame()
+	if err := tt.Click("Background effect"); err != nil {
+		t.Fatal(err)
+	}
+	for range 30 {
+		redraw()
+		tt.Advance(time.Second / 30)
+	}
+	at, ok := tt.Find("Background effect")
+	if !ok || at.Y < 100 || at.Y+at.H > 700 {
+		t.Fatalf("Settings does not show the background effect: %+v %v", at, ok)
+	}
+	if soughtSetting != "" {
+		t.Error("the setting was not looked for on the page")
+	}
+}
+
+func TestSnowPilesUpAsDeepAsChosen(t *testing.T) {
+	sheet := ui.Rect{W: 1280, H: 800}
+	deepest := func(seconds, deep float64, step bool) (ledge, foot float32) {
+		now := sceneMoment{sheet: sheet, seconds: seconds, choice: sceneChoice{scene: backdropScenes["snow"], speed: 1, amount: 1, deep: deep}}
+		if step {
+			now.floor = backdropFloor{step: true, y: 766, left: 8, right: 1272}
+		}
+		for _, m := range layOutSnow(now, nil) {
+			if m.kind != spriteBank {
+				continue
+			}
+			for x := m.x; x < m.x+m.angle; x++ {
+				if top := m.top(x); top < 0 || top > m.size {
+					t.Fatalf("snow %v high in a bank of %v", top, m.size)
+				}
+			}
+			if m.y == sheet.H {
+				foot = m.size
+			} else {
+				ledge = m.size
+			}
+		}
+		return ledge, foot
+	}
+	if ledge, foot := deepest(600, 0, true); ledge != 0 || foot != 0 {
+		t.Error("snow lies though none was asked for:", ledge, foot)
+	}
+	early, _ := deepest(10, 40, true)
+	late, foot := deepest(600, 40, true)
+	if early <= 0 || early >= late || late < 39 || late > 40 {
+		t.Errorf("40 deep: %v soon and %v later", early, late)
+	}
+	if foot > 4 {
+		t.Error("snow hides the bar at the foot:", foot)
+	}
+	if _, foot := deepest(600, 40, false); foot < 39 {
+		t.Error("no snow at the foot of a window without a bar:", foot)
+	}
+	none, far := 0.0, 500.0
+	if (backdropTune{}).deep() != defaultDeep || (backdropTune{Deep: &none}).deep() != 0 || (backdropTune{Deep: &far}).deep() != maxDeep {
+		t.Error("the depth is not kept within its bounds")
 	}
 }

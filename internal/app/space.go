@@ -39,7 +39,12 @@ func setBackdrop(settings appSettings) {
 	rainAngleChoice.Store(settings.RainAngle)
 	look := rippleLookFor(settings)
 	rippleChoice.Store(&look)
+	backdropChoices.Add(1)
 }
+
+// backdropChoices counts the times the effect was set, for the parts that show
+// it to be painted again: at rest nothing else would have them start.
+var backdropChoices atomic.Int64
 
 var starPaceBits atomic.Uint64
 
@@ -410,8 +415,16 @@ func withBackdrop(el ui.Element, draw func(p *ui.Painter, r ui.Rect)) ui.Element
 		backdropPaused = !active.Peek() && !backdropUnfocused.Load()
 		draw(p, r)
 	})
+	shown := backdropChoices.Load()
 	ui.Effect(func() {
 		if active.Get() {
+			el.Repaint()
+		}
+	})
+	ui.Effect(func() {
+		trackUI()
+		if chosen := backdropChoices.Load(); chosen != shown {
+			shown = chosen
 			el.Repaint()
 		}
 	})

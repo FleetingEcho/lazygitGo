@@ -155,6 +155,10 @@ func (a *app) themeMenuItems(m *ui.Menu) {
 	}
 	m.Separator()
 	m.Item(tr("Corners, edges & shadows")).OnClick(handler(func() { a.openSettingsSection(settingsPageLayout) }))
+	m.Item(tr("Background effect")).OnClick(handler(func() {
+		seekSetting("Background effect")
+		a.openSettingsSection(settingsPageAppearance)
+	}))
 	m.Item(tr("Customize theme")).OnClick(handler(a.openThemeEditor))
 }
 
@@ -1995,8 +1999,8 @@ func (a *app) rippleSlider(label, hint string, value *float64, normalize func(fl
 
 // backdropSelect chooses the animated background, or none.
 func (a *app) backdropSelect() {
-	effects := [...]string{"", "stars", "rain", "snow", "petals", "leaves", "bubbles", "fireflies", "aurora", "neon"}
-	names := []string{tr("None"), tr("Stars"), tr("Rain"), tr("Snow"), tr("Cherry blossom"), tr("Falling leaves"), tr("Bubbles"), tr("Fireflies"), tr("Aurora"), tr("Cyberpunk")}
+	effects := [...]string{"", "stars", "rain", "snow", "petals", "leaves", "bubbles", "fireflies", "aurora", "circuit"}
+	names := []string{tr("None"), tr("Stars"), tr("Rain"), tr("Snow"), tr("Cherry blossom"), tr("Falling leaves"), tr("Bubbles"), tr("Fireflies"), tr("Aurora"), tr("Power lines")}
 	chosen := bindFunc(func() string {
 		return names[max(slices.Index(effects[:], a.settings.BackdropEffect), 0)]
 	}, func(name string) {
@@ -2043,6 +2047,16 @@ func (a *app) sceneSettings() {
 				return tune().wind(scene())
 			},
 			func(tune *backdropTune, v float64) { tune.Wind = &v })
+	})
+	ui.Show(live(func() bool { return scene() != nil && scene().settles }), func() {
+		slider("Time on the ground", "How long what has fallen stays before it fades", 0, maxLie, 5,
+			func(v float64) string { return fmt.Sprintf("%.0fs", v) },
+			func() float64 { return tune().lie() }, func(tune *backdropTune, v float64) { tune.Lie = &v })
+	})
+	ui.Show(live(func() bool { return scene() != nil && scene().gathers }), func() {
+		slider("Snow depth", "How high the snow piles up, 0 for none", 0, maxDeep, 4,
+			func(v float64) string { return fmt.Sprintf("%.0f", v) },
+			func() float64 { return tune().deep() }, func(tune *backdropTune, v float64) { tune.Deep = &v })
 	})
 	ui.Show(live(func() bool { return scene() != nil }), func() {
 		slider("Effect speed", "How fast the scene moves", minTune, maxTune, 0.25, times,
