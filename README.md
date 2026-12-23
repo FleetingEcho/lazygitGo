@@ -254,7 +254,7 @@ cd lazygitGo
 
 **macOS and Linux** — Run `make` for live reload, `make help` to list commands and `make build` to build into `build/`.
 
-Windows supports [all 11 targets](docs/guide.md#development-shortcuts) without installing Make. Replace `make` with `.\make.cmd`, including for `test` to test changed packages. Before opening a pull request, run `.\make.cmd check full-test` on Windows or `make check full-test` on macOS and Linux.
+Windows supports [all 12 targets](docs/guide.md#development-shortcuts) without installing Make. Replace `make` with `.\make.cmd`, including for `test` to test changed packages. Before opening a pull request, run `.\make.cmd check full-test` on Windows or `make check full-test` on macOS and Linux.
 
 You can also use `go tool mygo dev` and `go tool mygo build` on all platforms. Use `go tool mygo build -platform windows/amd64` for a Windows AMD64 installer.
 

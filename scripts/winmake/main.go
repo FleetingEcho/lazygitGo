@@ -16,13 +16,13 @@ import (
 )
 
 type runner struct {
-	goCmd, pkg, filter string
-	out                io.Writer
-	run                func(io.Writer, []string, string, ...string) error
+	goCmd, pkg, filter, repo string
+	out                      io.Writer
+	run                      func(io.Writer, []string, string, ...string) error
 }
 
 func main() {
-	r := runner{goCmd: os.Getenv("GO"), pkg: os.Getenv("PKG"), filter: os.Getenv("RUN"), out: os.Stdout, run: execute}
+	r := runner{goCmd: os.Getenv("GO"), pkg: os.Getenv("PKG"), filter: os.Getenv("RUN"), repo: os.Getenv("REPO"), out: os.Stdout, run: execute}
 	if err := r.dispatch(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "make.cmd:", err)
 		os.Exit(1)
@@ -59,6 +59,8 @@ func (r runner) dispatch(args []string) error {
 			r.filter = v
 		case "PKG":
 			r.pkg = v
+		case "REPO":
+			r.repo = v
 		default:
 			return fmt.Errorf("unknown variable %q", k)
 		}
@@ -101,6 +103,20 @@ func (r runner) target(target, makefile string) error {
 		return r.run(r.out, []string{"CGO_ENABLED=0"}, r.goCmd, append(args, pkgs...)...)
 	case "full-test":
 		return r.run(r.out, []string{"CGO_ENABLED=0", "GOWORK=off"}, r.goCmd, "test", "-count=1", "-timeout=60m", "./...")
+	case "search-test":
+		if r.repo == "" {
+			return errors.New(`set REPO to a Linux kernel checkout: make.cmd search-test REPO=C:\path\to\linux`)
+		}
+		// The test runs in its package's folder, so the path must be absolute.
+		repo, err := filepath.Abs(r.repo)
+		if err != nil {
+			return err
+		}
+		if info, err := os.Stat(repo); err != nil || !info.IsDir() {
+			return fmt.Errorf("no repository folder at %s", repo)
+		}
+		return r.run(r.out, []string{"LAZYGITGO_SEARCH_REPO=" + repo, "CGO_ENABLED=0", "GOWORK=off"}, r.goCmd,
+			"test", "-v", "-count=1", "-timeout=4h", "-run", "^TestHistoryChangeSearchOnALargeRepository$", "./internal/repository")
 	case "fmt":
 		return r.run(r.out, nil, "gofmt", "-w", "cmd", "internal")
 	case "check":
@@ -170,7 +186,7 @@ func (r runner) target(target, makefile string) error {
 			rule, desc, ok := strings.Cut(line, "## ")
 			name, _, hasColon := strings.Cut(rule, ":")
 			if ok && hasColon && !strings.HasPrefix(line, "\t") {
-				fmt.Fprintf(r.out, "  .\\make.cmd %-12s %s\n", name, strings.ReplaceAll(strings.TrimSpace(desc), "make test", `.\make.cmd test`))
+				fmt.Fprintf(r.out, "  .\\make.cmd %-12s %s\n", name, strings.NewReplacer("make test", `.\make.cmd test`, "make search-test", `.\make.cmd search-test`).Replace(strings.TrimSpace(desc)))
 			}
 		}
 		return nil

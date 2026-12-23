@@ -50,13 +50,38 @@ func TestHistoryChangeSearchOnALargeRepository(t *testing.T) {
 			}
 		}
 		changes := map[string][]changedBlob{}
+		// The listed parents are rewritten; ask for the true ones, and for the
+		// copies each merge holds, in one git each: a large history lists far
+		// too many merges to start a process for every one.
+		trueParents := map[string][]string{}
+		for line := range strings.Lines(absorbRawGit(t, dir, strings.Join(commits, "\n")+"\n",
+			"rev-list", "--no-walk=unsorted", "--parents", "--stdin")) {
+			fields := strings.Fields(line)
+			trueParents[fields[0]] = fields[1:]
+		}
+		var merges []string
+		var asked strings.Builder
 		for _, commit := range commits {
-			parents := strings.Fields(truth.git("log", "-1", "--format=%P", commit))
+			if parents := trueParents[commit]; len(parents) == 2 && len(names) == 1 {
+				merges = append(merges, commit)
+				for _, revision := range []string{commit, parents[0], parents[1]} {
+					asked.WriteString(revision + ":" + path + "\n")
+				}
+			}
+		}
+		copies := map[string][]string{}
+		if len(merges) > 0 {
+			blobs := strings.Split(absorbRawGit(t, dir, asked.String(), "cat-file", "--batch-check=%(objectname)"), "\n")
+			for i, commit := range merges {
+				copies[commit] = blobs[i*3 : i*3+3]
+			}
+		}
+		for _, commit := range commits {
+			parents := trueParents[commit]
 			// Merging two copies of the file that are alike gives that copy,
 			// so such a merge needs no merging to compare with.
 			if len(parents) == 2 && len(names) == 1 {
-				blobs := strings.Split(absorbRawGit(t, dir, commit+":"+path+"\n"+parents[0]+":"+path+"\n"+parents[1]+":"+path+"\n",
-					"cat-file", "--batch-check=%(objectname)"), "\n")
+				blobs := copies[commit]
 				same := func(a, b string) bool {
 					return strings.TrimSuffix(a, " missing") == strings.TrimSuffix(b, " missing") ||
 						strings.HasSuffix(a, " missing") && strings.HasSuffix(b, " missing")
