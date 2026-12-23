@@ -517,11 +517,7 @@ func parseCloneProgress(line string) (CloneProgress, bool) {
 var ErrCloneJJ = errors.New("the repository was cloned, but jj could not be set up in it")
 
 func colocateJJ(ctx context.Context, directory string) error {
-	program := "jj"
-	if path, err := findHostingProgram("jj", jjDirectories()); err == nil {
-		program = path
-	}
-	command := exec.CommandContext(ctx, program, "--no-pager", "--color=never", "git", "init", "--colocate")
+	command := exec.CommandContext(ctx, jjProgram(), "--no-pager", "--color=never", "git", "init", "--colocate")
 	command.Dir = directory
 	configureBackgroundCommand(command)
 	if output, err := command.CombinedOutput(); err != nil {

@@ -7,7 +7,10 @@ import (
 	"strings"
 )
 
-const hostingAccessListHeight float32 = 280
+const (
+	hostingAccessListHeight  float32 = 232
+	hostingAccessEmptyHeight float32 = 140
+)
 
 // hostingSettingRow keeps the form compact: explanations live in an info
 // badge instead of permanently taking several lines beside each control.
@@ -27,7 +30,7 @@ func hostingSettingRow(label, explanation string, control func()) {
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
 func (a *app) hostingAccessModal() {
 	state := &a.hostingAccess
-	modalOverlay(func() bool { return state.open && !a.hostingToolPaths.open && !a.gitLFSPathDialog.open }, func() {
+	modalOverlay(func() bool { return state.open && !a.hostingToolPaths.open && !a.gitLFSPathDialog.open && !a.jjPathDialog.open }, func() {
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
@@ -63,12 +66,17 @@ func (a *app) hostingAccessModal() {
 						})
 						return
 					}
-					a.hostingAccessList()
-					a.requestWritesSwitch()
-					a.issuesSwitch()
-					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(0, 0, 4)).Children(func() {
-						iconTextButton("Set gh/glab path", "Set gh/glab path", folderIcon, false, a.openHostingToolPaths)
-						iconTextButton("Set git-lfs path", "Where git finds git-lfs when it is not on the app's PATH", folderIcon, false, a.openGitLFSPath)
+					// A short window scrolls the whole page under the header.
+					ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.NoShrink(true)).Children(func() {
+							a.hostingAccessList()
+							ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(10), s.Padding(12, 14), s.BorderWidth(1),
+								s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
+								a.requestWritesSwitch()
+								a.issuesSwitch()
+							})
+							a.hostingToolRows()
+						})
 					})
 				})
 			})
@@ -152,7 +160,7 @@ func (a *app) hostingAccessCards() {
 		ui.Text(tr(hint)).Style(s.TextColor(s.Palette.Accent), smallText(1))
 	}
 	if len(a.settings.HostingAccounts) == 0 {
-		ui.Column().Style(s.Width(s.Fill), s.Height(hostingAccessListHeight), s.Gap(7), s.Padding(28), s.Align(s.Center), s.Justify(s.Center),
+		ui.Column().Style(s.Width(s.Fill), s.Height(hostingAccessEmptyHeight), s.NoShrink(true), s.Gap(7), s.Padding(20), s.Align(s.Center), s.Justify(s.Center),
 			s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.BorderStyle(s.Dashed), rounded(5)).
 			Children(func() {
 				ui.Icon(settingsIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Accent))

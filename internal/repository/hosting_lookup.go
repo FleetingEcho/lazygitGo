@@ -12,17 +12,28 @@ import (
 	"unicode"
 )
 
-// hostingToolDirectories lists where package managers install gh and glab.
+// hostingToolDirectories lists where package managers install gh, glab and jj.
 // A desktop app launched from Finder, the Dock or a desktop shortcut does not
 // inherit the shell PATH, so a CLI the user installed and signed in to would
 // otherwise look missing. These are fallbacks: PATH entries always win.
-func hostingToolDirectories(goos, home string) []string {
+func hostingToolDirectories(goos, home string, env func(string) string) []string {
 	var dirs []string
 	switch goos {
 	case "darwin":
 		dirs = []string{"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"}
 	case "windows":
-		return nil
+		// WinGet, Chocolatey and Scoop. A folder under an unset variable
+		// would be a relative one.
+		if root := env("LOCALAPPDATA"); root != "" {
+			dirs = append(dirs, filepath.Join(root, "Microsoft", "WinGet", "Links"))
+		}
+		if root := env("ProgramData"); root != "" {
+			dirs = append(dirs, filepath.Join(root, "chocolatey", "bin"))
+		}
+		if home != "" {
+			dirs = append(dirs, filepath.Join(home, "scoop", "shims"))
+		}
+		return dirs
 	default:
 		dirs = []string{"/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin", "/snap/bin"}
 	}
@@ -36,7 +47,7 @@ func hostingToolDirectories(goos, home string) []string {
 
 func currentHostingToolDirectories() []string {
 	home, _ := os.UserHomeDir()
-	return hostingToolDirectories(runtime.GOOS, home)
+	return hostingToolDirectories(runtime.GOOS, home, os.Getenv)
 }
 
 // findHostingProgram resolves a bare program name through PATH first, then

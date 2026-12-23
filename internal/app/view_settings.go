@@ -179,6 +179,7 @@ func (a *app) closeSettings() {
 	a.settingsUI.close()
 	a.closeSSHProfileForm()
 	a.saveSettings()
+	a.reopenAfterJJPath()
 	a.returnToContainers()
 }
 
@@ -1647,6 +1648,8 @@ func (a *app) workspaceSettings() {
 		a.startSectionSelect()
 		ui.Divider()
 		ui.Show(liveBool(a.usesGit), a.gitLFSSettings)
+		ui.Divider()
+		a.jjSettings()
 		ui.Divider()
 		a.containerSettings()
 	})

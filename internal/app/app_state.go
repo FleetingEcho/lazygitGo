@@ -244,6 +244,8 @@ type app struct {
 	// onHostingAccessChanged shares edited named profiles and bindings across
 	// open tabs without writing tokens into their settings.
 	onHostingAccessChanged func()
+	// jjPathEdited is set by the settings until they are closed.
+	jjPathEdited bool
 	// onGitToolsChanged shares the git-lfs location with every tab and has
 	// them reload, so a new path works on any page at once.
 	onGitToolsChanged func()
@@ -566,6 +568,7 @@ type app struct {
 	hostingAccess       hostingAccessUIState
 	hostingToolPaths    hostingToolPathsUIState
 	gitLFSPathDialog    gitLFSPathUIState
+	jjPathDialog        jjPathUIState
 	sudo                sudoUIState
 	// detailPin is the last file the detail pane showed, kept while a folder is
 	// selected so folding folders does not clear the diff.

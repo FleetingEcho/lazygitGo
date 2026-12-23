@@ -277,6 +277,7 @@ func (a *app) bodyView(topInset float32) {
 	a.hostingAccessModal()
 	a.hostingToolPathsModal()
 	a.gitLFSPathModal()
+	a.jjPathModal()
 	a.sudoModal()
 	a.changeRequestFilterModal()
 	a.requestSearchModal()

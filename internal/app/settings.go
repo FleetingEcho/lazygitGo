@@ -404,6 +404,8 @@ type appSettings struct {
 	// DockerPath and PodmanPath are the engines' commands, or their folders,
 	// for when the app cannot find them on its own.
 	DockerPath string `json:"dockerPath,omitempty"`
+	// JJPath is the jj command, or its folder, for when the app cannot find it.
+	JJPath     string `json:"jjPath,omitempty"`
 	PodmanPath string `json:"podmanPath,omitempty"`
 	// HostingAccounts are named global profiles. Only non-secret connection
 	// fields live here; tokens remain in the system keychain under profile IDs.
@@ -989,6 +991,7 @@ func (a *app) loadSettings() {
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
+	repository.SetJJPath(a.settings.JJPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
@@ -1019,6 +1022,7 @@ func (a *app) applySettingsChange() {
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
+	repository.SetJJPath(a.settings.JJPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap

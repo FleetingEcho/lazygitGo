@@ -67,10 +67,7 @@ func (s *gitSession) jjOutput(ctx context.Context, args ...string) (string, erro
 func (s *gitSession) jjOutputs(ctx context.Context, args ...string) (string, string, error) {
 	program := "jj"
 	if s.remote == nil {
-		// An app started from Finder or the Dock has no shell PATH.
-		if path, err := findHostingProgram("jj", jjDirectories()); err == nil {
-			program = path
-		}
+		program = jjProgram()
 	}
 	command, err := s.commandContext(ctx, append([]string{program, "--no-pager", "--color=never"}, args...))
 	if err != nil {
