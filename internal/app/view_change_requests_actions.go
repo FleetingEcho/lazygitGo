@@ -468,8 +468,10 @@ func (a *app) askNewRequest(client forge.Client, draft *newRequestDraft) {
 		title := textInput(bindFunc(func() string { return draft.title }, func(v string) { draft.title = v; check() })).
 			Placeholder(tr("Title"))
 		recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
-		textArea(bind(&draft.body)).Placeholder(tr("Describe the change using Markdown")).
-			Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(110), s.MaxHeight(220))
+		a.writingBox("new-request", &draft.body, func() string { return "" }, 160, func() {
+			textArea(bind(&draft.body)).Placeholder(tr("Describe the change using Markdown")).
+				Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(110), s.MaxHeight(220))
+		})
 		recordedInput(ui.Checkbox(bind(&draft.draft), tr("Create as draft")))
 	}
 	a.askConfirm(request)

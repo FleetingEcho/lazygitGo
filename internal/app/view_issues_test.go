@@ -238,3 +238,29 @@ func TestIssuesRowClickChoosesAndTabsCount(t *testing.T) {
 		return h.app.issues.detail != nil && h.app.issues.detail.Issue.Number == 11
 	})
 }
+
+// Preview shows the draft in the block editor; Write goes back to it.
+func TestIssueCommentPreview(t *testing.T) {
+	h, _ := openIssuesHarness(t)
+	h.app.issues.comment = "## Plan\n\n- [x] reproduce\n- [ ] fix\n\nUse `git init`, then **open** it.\n\n```go\nfmt.Println(1)\n```"
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 4000)
+	h.refresh()
+	if err := h.tester.Click("Preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 700}, 0, 4000)
+	h.refresh()
+	issueShot(t, h, "issues-preview")
+	if _, ok := h.tester.Find("Markdown preview"); !ok {
+		t.Fatalf("no preview: %q", h.texts())
+	}
+	if err := h.tester.Click("Write"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if _, ok := h.tester.Find("Markdown preview"); ok || h.app.issues.comment == "" {
+		t.Error("Write did not return to the draft")
+	}
+}
