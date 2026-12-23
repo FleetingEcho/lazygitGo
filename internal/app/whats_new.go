@@ -178,7 +178,10 @@ func (a *app) whatsNewModal() {
 					})
 				})
 				ui.Row().Style(s.Justify(s.End)).Children(func() {
-					dialogSecondaryButton(tr("All release notes")).OnClick(handler(func() {
+					dialogSecondaryButton("").Label(tr("All release notes")).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
+						ui.Icon(githubIcon).Style(s.FontSize(15), s.NoShrink(true))
+						ui.Text(tr("All release notes")).Style(s.SingleLine(true))
+					}).OnClick(handler(func() {
 						currentServices().OpenURL(projectRepositoryURL + "/releases")
 					}))
 				})
