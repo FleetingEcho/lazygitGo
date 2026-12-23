@@ -1282,8 +1282,11 @@ func (a *app) contentView() {
 const commitModeFade = 180 * time.Millisecond
 
 // commitModeContentView shows History or Graph. The one left fades out where
-// it was while the other fades in over it.
+// it was while the other fades in over it. Coming from another section there is
+// nothing to fade from, and a background effect would go out with the panels it
+// shows on: there the page is simply put in place.
 func (a *app) commitModeContentView() {
+	entered := false
 	ui.DynamicOn(func() int {
 		trackUI()
 		if a.workspaceTab == sectionGraph {
@@ -1292,11 +1295,15 @@ func (a *app) commitModeContentView() {
 		return sectionHistory
 	}, func(section int) {
 		page := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
-		if modalMotionEnabled && !modalsRebuilding {
-			page.Style(s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{
+		if modalMotionEnabled && !modalsRebuilding && !backdropShows() {
+			if entered {
+				page.Style(s.Enter(s.Opacity(0)))
+			}
+			page.Style(s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{
 				Animation: ui.Animation{Duration: commitModeFade, Ease: ui.EaseOut}, Opacity: true,
 			}))
 		}
+		entered = true
 		page.Children(func() { a.workspaceContentView(section) })
 	})
 }

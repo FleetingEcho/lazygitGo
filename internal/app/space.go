@@ -42,6 +42,11 @@ func setBackdrop(settings appSettings) {
 	backdropChoices.Add(1)
 }
 
+// backdropShows reports whether there is an effect.
+func backdropShows() bool {
+	return backdropStars.Load() || backdropRain.Load() || currentScene.Load() != nil
+}
+
 // backdropChoices counts the times the effect was set, for the parts that show
 // it to be painted again: at rest nothing else would have them start.
 var backdropChoices atomic.Int64
@@ -365,10 +370,10 @@ func drawSpaceCard(p *ui.Painter, r ui.Rect) { drawBackdrop(p, r, 0.6, 0.3) }
 
 // drawBackdrop paints the chosen effect, at the strength for night or day.
 func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
-	scene := currentScene.Load()
-	if !backdropStars.Load() && !backdropRain.Load() && scene == nil {
+	if !backdropShows() {
 		return
 	}
+	scene := currentScene.Load()
 	dark := p.Theme().Dark
 	strength := night
 	if !dark {

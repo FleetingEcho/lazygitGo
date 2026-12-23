@@ -80,7 +80,7 @@ func (tune backdropTune) lie() float64 {
 	return min(max(*tune.Lie, 0), maxLie)
 }
 
-const defaultDeep, maxDeep = 16.0, 80.0
+const defaultDeep, maxDeep = 30.0, 80.0
 
 func (tune backdropTune) deep() float64 {
 	if tune.Deep == nil || math.IsNaN(*tune.Deep) {
