@@ -103,12 +103,18 @@ func (a *app) containerStep() {
 
 func (a *app) containerList() {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-		input := searchField(bind(&a.ssh.containers.query)).Placeholder(tr("Search containers"))
-		input.Label(tr("Search containers")).Style(s.Grow(1), s.MinWidth(0))
+		// Nothing to search, nothing to type into.
+		ui.Show(live(func() bool { return len(a.ssh.containers.found) > 0 }), func() {
+			input := searchField(bind(&a.ssh.containers.query)).Placeholder(tr("Search containers"))
+			input.Label(tr("Search containers")).Style(s.Grow(1), s.MinWidth(0))
+		}, func() { ui.Spacer() })
 		// The hidden ones have a list of their own, once there are any.
 		ui.Show(live(func() bool { return a.ssh.containers.showHidden || a.hiddenContainerCount() > 0 }), a.containerTabs, nil)
 		flatIconButton("Refresh containers", "Refresh containers", refreshIcon, 15, 5,
 			func() bool { return a.ssh.containers.loading }, a.loadContainers)
+		// Always here: an engine may be missed with others listed, or none.
+		flatIconButton("Container settings", "Container settings", settingsIcon, 15, 5,
+			func() bool { return false }, a.openContainerPathSettings)
 	})
 	type shape struct {
 		loading bool
@@ -128,7 +134,10 @@ func (a *app) containerList() {
 				ui.Text(tr("Looking for containers…")).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		case now.count == 0 && a.ssh.containers.noEngine:
-			containerNotice(containerIcon, s.Palette.TextMuted, now.err, a.ssh.containers.hint)
+			// Installed somewhere unusual is the other way to get here.
+			containerNotice(containerIcon, s.Palette.TextMuted, now.err, a.ssh.containers.hint, func() {
+				navButton(tr("Set path")).Label(tr("Set path")).OnClick(handler(a.openContainerPathSettings))
+			})
 		case now.count == 0 && now.err != "":
 			containerNotice(warningIcon, s.Palette.Warning, now.err, a.ssh.containers.hint)
 		case now.count == 0:
@@ -268,6 +277,7 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(containerRowHeight), s.Align(s.Center), s.Gap(8), s.Padding(0, 8, 0, 0)).Children(func() {
 		open := navButtonBase().Key(containerKey(found)).Label(trf("Open container %s", found.Name)).
 			OnClick(handler(func() { a.chooseContainer(found) }))
+		open.Disabled(found.Paused)
 		open.Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(containerRowHeight), s.Align(s.Center),
 			s.Padding(0, 10), s.Gap(12))
 		open.Children(func() {
@@ -281,9 +291,12 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 					pickerBadge(engineName(found.Engine))
 				})
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-					ui.Box().Style(s.Width(6), s.Height(6), s.NoShrink(true), s.Background(s.Palette.Success), s.Radius(3))
-					ui.Text(found.Status+" · "+found.Image).Style(s.TextColor(s.Palette.TextMuted), smallText(2),
-						s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+					dot, line := s.Palette.Success, found.Status+" · "+found.Image
+					if found.Paused {
+						dot, line = s.Palette.Warning, trf("Paused · unpause it with %s", unpauseCommand(found))
+					}
+					ui.Box().Style(s.Width(6), s.Height(6), s.NoShrink(true), s.Background(dot), s.Radius(3))
+					ui.Text(line).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 				})
 			})
 		})
@@ -298,7 +311,10 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 		toggle.Children(func() { ui.Icon(icon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted)) })
 	})
 	row.PopoverMenu(func(m *ui.Menu) {
-		m.Item(tr("Open")).OnClick(handler(func() { a.chooseContainer(found) }))
+		m.Item(tr("Open")).Disabled(found.Paused).OnClick(handler(func() { a.chooseContainer(found) }))
+		if found.Paused {
+			m.Item(tr("Copy unpause command")).OnClick(handler(func() { a.notifyCopied(services, "command", unpauseCommand(found)) }))
+		}
 		m.Separator()
 		m.Item(tr("Copy name")).OnClick(handler(func() { a.notifyCopied(services, "container name", found.Name) }))
 		m.Item(tr("Copy image name")).OnClick(handler(func() { a.notifyCopied(services, "image name", found.Image) }))
@@ -312,8 +328,74 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 	return row
 }
 
+func unpauseCommand(c container.Container) string { return c.Engine + " unpause " + c.Name }
+
+// applyContainerPaths gives the container lookup the saved locations.
+func applyContainerPaths(settings appSettings) {
+	container.SetPath(container.Docker, settings.DockerPath)
+	container.SetPath(container.Podman, settings.PodmanPath)
+}
+
+// openContainerPathSettings goes from the picker to where the paths are set.
+func (a *app) openContainerPathSettings() {
+	a.closeSSHWorkspacePicker()
+	a.openSettingsSection(settingsPageWorkspace)
+	soughtSetting = "Docker path"
+	a.containersAfterSettings = true
+}
+
+// returnToContainers brings the picker back, listing afresh with the paths just
+// set, when the settings were opened from it.
+func (a *app) returnToContainers() {
+	if !a.containersAfterSettings {
+		return
+	}
+	a.containersAfterSettings = false
+	a.openContainerPicker()
+}
+
+// containerSettings lets the user say where Docker and Podman are when the app,
+// started outside a shell, cannot find them.
+func (a *app) containerSettings() {
+	settingsGroup(containerIcon, "Containers", "Where Docker and Podman are when the app cannot find them")
+	a.containerPathRow(container.Docker, "Docker path", &a.settings.DockerPath)
+	a.containerPathRow(container.Podman, "Podman path", &a.settings.PodmanPath)
+}
+
+func (a *app) containerPathRow(engine, label string, value *string) {
+	settingRow(label, "Executable or its folder; empty looks for it", func() {
+		input := textInput(bindFunc(func() string { return *value }, func(v string) {
+			*value = strings.TrimSpace(v)
+			applyContainerPaths(a.settings)
+			a.settingsChanged()
+		}))
+		input.Label(tr(label)).Style(s.Grow(1))
+		recordedField(input.Element)
+	})
+	// What is used, so a typo shows at once.
+	ui.Text(live(func() string {
+		entry := *value
+		if entry != "" {
+			path, err := container.CheckPath(engine, entry)
+			switch {
+			case err == nil:
+				return trf("Using %s", path)
+			case errors.Is(err, container.ErrPathEmptyFolder):
+				return trf("This folder does not contain %s", engine)
+			case errors.Is(err, container.ErrPathNotExecutable):
+				return tr("The file is not executable")
+			}
+			return tr("Not found") + ": " + entry
+		}
+		if path, ok := container.Detect(engine); ok {
+			return trf("Using %s", path)
+		}
+		return tr("Not found")
+	})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
+}
+
 // containerNotice is the list with nothing in it, and why.
-func containerNotice(icon *ui.SVG, color s.Color, title, hint string) {
+func containerNotice(icon *ui.SVG, color s.Color, title, hint string, action ...func()) {
 	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(28)).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(26), s.TextColor(color))
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
@@ -321,6 +403,9 @@ func containerNotice(icon *ui.SVG, color s.Color, title, hint string) {
 			return
 		}
 		ui.Text(hint).Selectable().Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(560))
+		for _, add := range action {
+			ui.Row().Style(s.Padding(6, 0, 0, 0)).Children(add)
+		}
 	})
 }
 
@@ -329,12 +414,17 @@ func containerNotice(icon *ui.SVG, color s.Color, title, hint string) {
 func containerProblem(err error) (title, hint string) {
 	text := strings.TrimSpace(err.Error())
 	lower := strings.ToLower(text)
+	podmanStopped := strings.Contains(lower, "cannot connect to podman")
+	dockerStopped := strings.Contains(lower, "cannot connect to the docker daemon") || strings.Contains(lower, "failed to connect to the docker api")
 	switch {
 	case errors.Is(err, container.ErrNoEngine):
 		return tr("Docker or Podman is not installed"), tr("Install either one to work in a container, then refresh.")
-	case strings.Contains(lower, "cannot connect to podman"):
+	// Both are installed and neither answers: name both ways to go on.
+	case podmanStopped && dockerStopped:
+		return tr("Docker and Podman are not running"), trf("Start Docker, or run %s, then refresh.", "podman machine start")
+	case podmanStopped:
 		return tr("Podman is not running"), trf("Run %s, then refresh.", "podman machine start")
-	case strings.Contains(lower, "cannot connect to the docker daemon"), strings.Contains(lower, "failed to connect to the docker api"):
+	case dockerStopped:
 		return tr("Docker is not running"), tr("Start Docker, then refresh.")
 	case strings.Contains(lower, "permission denied") && strings.Contains(lower, "docker.sock"):
 		return tr("No permission to use Docker"), tr("Add your account to the docker group, then sign in again.")

@@ -40,6 +40,21 @@ func TestContainerPicker(t *testing.T) {
 		t.Fatalf("no engine: %q", h.texts())
 	}
 	issueShot(t, h, "ctr-noengine")
+	if err := h.tester.Click("Set path"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.refresh()
+	if !h.app.settingsUI.open || h.app.ssh.workspaceOpen || !h.tester.HasText("Docker path") || !h.tester.HasText("Podman path") {
+		t.Fatalf("the path settings: open=%v picker=%v %q", h.app.settingsUI.open, h.app.ssh.workspaceOpen, h.texts())
+	}
+	issueShot(t, h, "ctr-paths")
+	// Closing them brings the picker back and lists afresh.
+	h.app.closeSettings()
+	load("the list again")
+	if h.app.settingsUI.open || !h.app.ssh.workspaceOpen || !h.app.ssh.containers.open {
+		t.Fatalf("not back in the picker: settings=%v picker=%v", h.app.settingsUI.open, h.app.ssh.workspaceOpen)
+	}
 	problem = errors.New("podman: Cannot connect to Podman. Please verify your connection")
 	h.app.loadContainers()
 	load("the failure")
@@ -47,6 +62,16 @@ func TestContainerPicker(t *testing.T) {
 		t.Errorf("a stopped engine: %q", h.texts())
 	}
 	issueShot(t, h, "ctr-stopped")
+	problem = errors.Join(errors.New("docker: failed to connect to the docker API at unix:///x"),
+		errors.New("podman: Cannot connect to Podman. Please verify your connection"))
+	h.app.loadContainers()
+	load("both failures")
+	if !h.tester.HasText("Container settings") {
+		t.Errorf("no way to the settings: %q", h.texts())
+	}
+	if !h.tester.HasText("Docker and Podman are not running") || !h.tester.HasText("Start Docker, or run podman machine start, then refresh.") {
+		t.Errorf("both engines stopped: %q", h.texts())
+	}
 
 	problem = nil
 	found = []container.Container{{Engine: container.Podman, Name: "web", Image: "golang:1", Status: "Up 2 hours", Workdir: "/src/app"}}
@@ -205,4 +230,24 @@ func TestSSHProfilePicker(t *testing.T) {
 	if h.tester.HasText("Use SSH profile Build box") || !h.tester.HasText("Use SSH profile Web") {
 		t.Errorf("a search: %q", h.texts())
 	}
+}
+
+// A paused container is shown with the way to resume it, and does not open.
+func TestContainerPickerPaused(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.listContainers = func(context.Context) ([]container.Container, error) {
+		return []container.Container{{Engine: container.Docker, ID: "a", Name: "web", Image: "golang:1", Status: "Up (Paused)", Paused: true}}, nil
+	}
+	h.app.openContainerPicker()
+	h.waitFor(t, "the containers", func() bool { return !h.app.ssh.containers.loading })
+	h.refresh()
+	if !h.tester.HasText("Paused · unpause it with docker unpause web") {
+		t.Fatalf("a paused container: %q", h.texts())
+	}
+	_ = h.tester.Click("Open container web")
+	h.refresh()
+	if h.app.ssh.workspaceProfileID != "" {
+		t.Error("a paused container opened")
+	}
+	issueShot(t, h, "ctr-paused")
 }

@@ -29,7 +29,7 @@ func TestListReadsBothCommands(t *testing.T) {
 	dir := t.TempDir()
 	script := `#!/bin/sh
 case "$1" in
-ps) printf 'web\tgolang:1\tUp 2 hours\n-bad\tx\ty\ndb\tpostgres\tUp 1 day\n' ;;
+ps) printf 'a1\tweb\tgolang:1\tUp 2 hours\nb2\t-bad\tx\ty\nc3\tdb\tpostgres\tUp 1 day (Paused)\n' ;;
 inspect) printf '/web\t/src/app\ndb\t\n' ;;
 esac
 `
@@ -42,8 +42,8 @@ esac
 		t.Fatal(err)
 	}
 	want := []Container{
-		{Engine: Podman, Name: "web", Image: "golang:1", Status: "Up 2 hours", Workdir: "/src/app"},
-		{Engine: Podman, Name: "db", Image: "postgres", Status: "Up 1 day"},
+		{ID: "a1", Engine: Podman, Name: "web", Image: "golang:1", Status: "Up 2 hours", Workdir: "/src/app"},
+		{ID: "c3", Paused: true, Engine: Podman, Name: "db", Image: "postgres", Status: "Up 1 day (Paused)"},
 	}
 	if len(found) != len(want) || found[0] != want[0] || found[1] != want[1] {
 		t.Errorf("listed %+v", found)
@@ -63,7 +63,7 @@ func TestListSpeaksOfAFailingEngineOnlyWhenNoneWorks(t *testing.T) {
 		}
 	}
 	write(Podman, "echo 'Cannot connect to Podman' >&2; exit 125")
-	write(Docker, `[ "$1" = ps ] && printf 'web\tgolang:1\tUp\n'; exit 0`)
+	write(Docker, `[ "$1" = ps ] && printf 'a1\tweb\tgolang:1\tUp\n'; exit 0`)
 	if found, err := List(context.Background()); err != nil || len(found) != 1 || found[0].Engine != Docker {
 		t.Errorf("one engine works: %+v, %v", found, err)
 	}
@@ -74,5 +74,30 @@ func TestListSpeaksOfAFailingEngineOnlyWhenNoneWorks(t *testing.T) {
 	write(Docker, "echo 'Cannot connect to the Docker daemon' >&2; exit 1")
 	if _, err := List(context.Background()); err == nil {
 		t.Error("neither engine works, and nothing says why")
+	}
+}
+
+// Two containers of one name and image are two; one that both commands reach
+// is one.
+func TestListTellsContainersApartByID(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in engines are shell scripts")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	write := func(engine, id string) {
+		script := "#!/bin/sh\n[ \"$1\" = ps ] && printf '" + id + "\\tweb\\tgolang:1\\tUp\\n'; exit 0\n"
+		if err := os.WriteFile(filepath.Join(dir, engine), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(Docker, "a1")
+	write(Podman, "b2")
+	if found, err := List(context.Background()); err != nil || len(found) != 2 {
+		t.Errorf("each engine's own: %+v, %v", found, err)
+	}
+	write(Podman, "a1")
+	if found, err := List(context.Background()); err != nil || len(found) != 1 {
+		t.Errorf("one seen twice: %+v, %v", found, err)
 	}
 }

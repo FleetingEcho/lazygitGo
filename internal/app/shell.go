@@ -346,6 +346,7 @@ func (s *shell) loadPreferences() {
 		s.settings = normalizeSettings(loadAppSettings(s.pathUserData))
 		setCodeSearchIndexLimitGiB(s.settings.CodeSearchIndexLimitGiB)
 		applyHostingToolPaths(s.settings)
+		applyContainerPaths(s.settings)
 		_ = repository.SetGitLFSPath(s.settings.GitLFSPath)
 	}
 	s.settingsLoaded = true
