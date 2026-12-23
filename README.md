@@ -191,7 +191,7 @@ Install [Git](https://git-scm.com/), then download the package for your system f
 
 **macOS first launch.** The app is not yet notarized, so macOS may say it cannot be verified or is damaged. It is not damaged. Drag it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/lazygitGo.app` once. A build you make yourself shows no prompt: see [Build from source](#build-from-source).
 
-Then open a local repository, choose **Open SSH** for a remote Linux one, **Open container** for one in Docker or Podman ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
+Then open a local repository, choose **SSH or Docker** for a remote Linux one or one in a Docker or Podman container ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
 > **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 

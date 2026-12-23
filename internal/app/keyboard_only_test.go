@@ -119,7 +119,7 @@ func TestKeyboardOnlyHomePageTabReachesEveryAction(t *testing.T) {
 	t.Cleanup(tt.Close)
 	redraw()
 	tt.Frame()
-	want := []string{"Browse folder", "Clone repository", "Open SSH", "Keyboard shortcuts"}
+	want := []string{"Browse folder", "Clone repository", "SSH or Docker", "Keyboard shortcuts"}
 	reached := map[string]bool{}
 	note := func() {
 		for _, label := range want {

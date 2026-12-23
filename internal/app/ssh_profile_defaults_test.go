@@ -41,7 +41,7 @@ func TestNewSSHProfileDefaultsAndContentHeight(t *testing.T) {
 	small := ui.NewTester(a.view, 800, 500)
 	t.Cleanup(small.Close)
 	small.Frame()
-	bounds, ok := small.Find("Open SSH workspace")
+	bounds, ok := small.Find("Open remote workspace")
 	if !ok || bounds.Y < 0 || bounds.Y+bounds.H > 500 {
 		t.Fatalf("small-window modal overflows: %+v", bounds)
 	}
@@ -58,7 +58,7 @@ func TestEmptySSHPickerCentersItsAction(t *testing.T) {
 	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
-	panel, ok := tester.Find("Open SSH workspace")
+	panel, ok := tester.Find("Open remote workspace")
 	if !ok {
 		t.Fatal("SSH picker missing")
 	}
@@ -96,7 +96,7 @@ func TestSSHPickerChoosesAProfileBeforeItsFolders(t *testing.T) {
 	if !tester.HasText("Remote folder") {
 		t.Fatalf("choosing a profile must show its folders: %q", tester.Texts())
 	}
-	panel, _ := tester.Find("Open SSH workspace")
+	panel, _ := tester.Find("Open remote workspace")
 	back, ok := tester.Find("Back")
 	if !ok || back.Y > panel.Y+40 || back.X > panel.X+60 {
 		t.Fatalf("Back must sit at the dialog's top-left: panel=%+v back=%+v", panel, back)

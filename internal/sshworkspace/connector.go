@@ -125,7 +125,7 @@ func (c *Connector) Connect(ctx context.Context, profile Profile) (*Client, erro
 
 // connectContainer reaches a container through its helper.
 func connectContainer(ctx context.Context, profile Profile) (*Client, error) {
-	conn, err := container.Dial(ctx, profile.Engine, profile.Container)
+	conn, err := container.Dial(ctx, profile.Engine, profile.Context, profile.Container)
 	if err != nil {
 		return nil, err
 	}

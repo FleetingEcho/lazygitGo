@@ -761,7 +761,11 @@ func (a *app) sshConnectionBadge() (badge, target string) {
 		return "", ""
 	}
 	if profile, ok := sshworkspace.ContainerProfileFromID(a.location.ProfileID); ok {
-		return engineName(profile.Engine) + " · " + profile.Container, profile.Engine + " exec " + profile.Container
+		name := profile.Container
+		if profile.Context != "" {
+			name += " @ " + profile.Context
+		}
+		return engineName(profile.Engine) + " · " + name, profile.Engine + " exec " + name
 	}
 	for _, profile := range a.settings.SSHProfiles {
 		if profile.ID != a.location.ProfileID {

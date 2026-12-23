@@ -267,16 +267,16 @@ func TestHomeHasVisibleSSHWorkspaceEntryAndInlineProfileForm(t *testing.T) {
 	t.Cleanup(tester.Close)
 	redraw()
 	tester.Frame()
-	if !tester.HasText("Open SSH") {
+	if !tester.HasText("SSH or Docker") {
 		t.Fatalf("Home has no SSH workspace entry: %q", tester.Texts())
 	}
-	if err := tester.Click("Open SSH"); err != nil {
+	if err := tester.Click("SSH or Docker"); err != nil {
 		t.Fatalf("open SSH workspace picker: %v", err)
 	}
 	redraw()
 	tester.Frame()
 	if !a.ssh.workspaceOpen || a.ssh.profileFormOpen {
-		t.Fatalf("Open SSH must show the profile list first: open=%v form=%v", a.ssh.workspaceOpen, a.ssh.profileFormOpen)
+		t.Fatalf("SSH or Docker must show the profile list first: open=%v form=%v", a.ssh.workspaceOpen, a.ssh.profileFormOpen)
 	}
 	if !tester.HasText("No SSH profiles yet") {
 		t.Fatalf("empty picker does not say there are no profiles: %q", tester.Texts())

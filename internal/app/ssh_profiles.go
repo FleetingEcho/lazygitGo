@@ -602,6 +602,9 @@ func validSSHRoot(root string) bool {
 
 func sshProfileSummary(profile sshworkspace.Profile) string {
 	if profile.Container != "" {
+		if profile.Context != "" {
+			return trf("%s container", engineName(profile.Engine)) + " · " + profile.Context
+		}
 		return trf("%s container", engineName(profile.Engine))
 	}
 	userHost := profile.Username + "@" + profile.Host
