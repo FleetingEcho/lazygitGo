@@ -84,16 +84,12 @@ func (a *app) jjToolStatus() toolStatus {
 
 // hostingToolRows is the framed list of tools below the configurations.
 func (a *app) hostingToolRows() {
-	ui.Column().Style(s.Gap(2)).Children(func() {
-		ui.Text(tr("Command-line tools")).Style(s.FontWeight(s.Bold))
-		ui.Text(tr("Your own path wins over the one the app finds.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-	})
+	ui.Text(tr("Your own path wins over the one the app finds.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 	type chosen struct{ hosting, lfs, jj string }
 	ui.DynamicOn(live(func() chosen {
 		return chosen{a.settings.HostingToolPaths, a.settings.GitLFSPath, a.settings.JJPath}
 	}), func(chosen) {
-		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(4), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 			hostingToolRow("Set gh/glab path", "gh · glab", remotesIcon, a.hostingToolStatus(), a.openHostingToolPaths)
 			hostingToolRow("Set git-lfs path", "git-lfs", folderIcon, a.gitLFSToolStatus(), a.openGitLFSPath)
 			hostingToolRow("Set jj path", "Jujutsu (jj)", branchIcon, a.jjToolStatus(), a.openJJPath)

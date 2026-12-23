@@ -75,6 +75,10 @@ func TestCommandMenusShareTheBottomIsland(t *testing.T) {
 			t.Errorf("Git hosting settings still has %q", label)
 		}
 	}
+	if err := h.tester.Click("Command-line tools"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
 	if err := h.tester.Click("Set gh/glab path"); err != nil {
 		t.Fatalf("choose Set gh/glab path: %v", err)
 	}
