@@ -198,7 +198,7 @@ type commandCandidate struct {
 
 // suggestedCommands are the empty palette's suggestions, in this order.
 var suggestedCommands = []commandID{
-	"history/search-line-history", "history/search-file-history", "files/find", "history/find-commits", "commands/run",
+	"history/search-line-history", "history/search-file-history", "history/search-code-changes", "files/find", "history/find-commits", "commands/run",
 }
 
 type commandInvokeStatus uint8
@@ -717,7 +717,7 @@ func buildStaticCommandSpecs() []commandSpec {
 				return state
 			},
 			Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
-		{ID: "history/search-code-changes", Label: historyChangesLabel, Keywords: []string{"git log", "pickaxe", "diff", "history", "code", "bisect", "regression", "introduced", "find commit"}, Group: commandGroupHistory, Glyph: searchIcon, Resolve: historyChangesCommandState, Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
+		{ID: "history/search-code-changes", Label: historyChangesLabel, Detail: "Find the commits that added, changed or removed a piece of code.", Keywords: []string{"git log", "pickaxe", "diff", "history", "code", "bisect", "regression", "introduced", "find commit"}, Group: commandGroupHistory, Glyph: searchIcon, Resolve: historyChangesCommandState, Run: func(ctx commandContext) { ctx.App.openHistoryChanges(nil) }},
 		{ID: "editor/line-endings-lf", Label: "Convert line endings to LF", Detail: "Every line of the open file ends in LF, as on macOS and Linux", Keywords: []string{"line ending", "eol", "newline", "lf", "unix"}, Group: commandGroupNavigation, Glyph: editIcon,
 			Resolve: lineEndingCommandState, Run: func(ctx commandContext) { ctx.App.convertCodeLineEndings(ctx.App.activeCodeDocument(), "\n") }},
 		{ID: "editor/line-endings-crlf", Label: "Convert line endings to CRLF", Detail: "Every line of the open file ends in CRLF, as on Windows", Keywords: []string{"line ending", "eol", "newline", "crlf", "windows"}, Group: commandGroupNavigation, Glyph: editIcon,

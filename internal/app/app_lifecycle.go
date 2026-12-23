@@ -21,6 +21,7 @@ func newApp(opener repositoryOpener) *app {
 		repositoryWork:              newRepositoryScope(),
 		checkForUpdates:             func() {},
 		updateInfo:                  func() appUpdateInfo { return appUpdateInfo{} },
+		historyChanges:              newHistoryChangesState(0),
 		selectedFile:                -1,
 		review:                      newReviewUIState(),
 		fileTreeMode:                true,
