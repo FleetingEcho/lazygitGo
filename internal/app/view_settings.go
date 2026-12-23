@@ -453,7 +453,8 @@ func (a *app) settingsPages() {
 			})
 			return
 		}
-		paneSplitLimited(settingsNavMin, settingsNavMax, &a.settingsUI.navWidth, false, false, paneSecondMinWidth, false,
+		// inCard: the dialog, not the backdrop, is behind the divider.
+		paneSplitLimited(settingsNavMin, settingsNavMax, &a.settingsUI.navWidth, false, false, paneSecondMinWidth, true,
 			func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(0, 9, 0, 0)).Children(nav)
 			},
@@ -1763,12 +1764,13 @@ func (a *app) workspaceSectionChips() {
 	ui.For(live(func() []int {
 		// History is a mode of the Graph page, not a page of its own.
 		return slices.DeleteFunc(a.orderedSections(), func(section int) bool {
-			return section == sectionHistory || section == sectionIssues && !a.settings.Issues ||
-				a.jjMode() && jjUnsupportedSection(section)
+			return section == sectionHistory || a.jjMode() && jjUnsupportedSection(section)
 		})
 	}), func(section int) string { return workspaceSectionIDs[section] }, func(section int) {
 		id := workspaceSectionIDs[section]
 		shown := func() bool { return a.sectionVisible(section) }
+		// Issues is in beta: its chip is also the way to switch it on.
+		off := func() bool { return section == sectionIssues && !a.settings.Issues }
 		last := func() bool { return shown() && len(a.visibleSections()) == 1 }
 		over := ui.NewSignal(false)
 		chip := settingsChoiceChip(trf("Show %s", tr(workspaceSections[section])),
@@ -1779,6 +1781,9 @@ func (a *app) workspaceSectionChips() {
 			}
 			if last() {
 				return tr("The workspace keeps at least one section")
+			}
+			if off() {
+				return tr("Click to turn on Issues (Beta)")
 			}
 			return tr("Click to toggle; drag to reorder")
 		}))
@@ -1801,6 +1806,10 @@ func (a *app) workspaceSectionChips() {
 		})
 		chip.OnClick(handler(func() {
 			if last() {
+				return
+			}
+			if off() {
+				a.setIssuesShown(true)
 				return
 			}
 			a.setSectionVisible(section, !shown())

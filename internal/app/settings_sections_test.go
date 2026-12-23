@@ -44,10 +44,10 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 	h.app.openSettings()
 	h.refresh()
 	for section, name := range workspaceSections {
-		if section == sectionHistory || section == sectionIssues {
-			continue // a mode of the Graph page, and a page behind its beta switch
+		if section == sectionHistory {
+			continue // a mode of the Graph page, with no chip of its own
 		}
-		wantChecked := true
+		wantChecked := section != sectionIssues // off until its beta switch
 		if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show "+name); !ok || chip.Checked != wantChecked {
 			t.Fatalf("%s chip exists=%t, checked=%t, want checked=%t", name, ok, chip.Checked, wantChecked)
 		}

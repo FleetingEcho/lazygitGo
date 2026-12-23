@@ -94,6 +94,7 @@ func (a *app) issueListPane() {
 			default:
 				st.list.NearEnd = 2
 				st.list.EndReached = func(int) { a.loadMoreIssues() }
+				st.list.Selected = &st.selected
 				st.list.Chosen = func(int) { a.loadIssueDetail(false) }
 				a.keyboardList(&st.list, func() []forge.Issue { return st.items },
 					func(i forge.Issue) int { return i.Number }, a.issueRow).
@@ -153,7 +154,8 @@ func (a *app) issueStateTabRow() {
 	tabs.List.Style(s.Direction(s.Horizontal), s.Gap(4), s.NoShrink(true))
 	tabs.List.Children(func() {
 		for i, entry := range issueStateTabs {
-			tab := tabs.Tab().Label(tr(entry.label))
+			label := live(func() string { return a.issueTabLabel(entry.filter, tr(entry.label)) })
+			tab := tabs.Tab().Label(label)
 			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), cornerRadius(6), s.NoShrink(true),
 				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
 				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
@@ -162,7 +164,7 @@ func (a *app) issueStateTabRow() {
 					p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, s.Palette.Accent, 1)
 				}
 			})
-			tab.Children(func() { ui.Text(tr(entry.label)).Style(s.SingleLine(true)) })
+			tab.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
 		}
 	})
 }

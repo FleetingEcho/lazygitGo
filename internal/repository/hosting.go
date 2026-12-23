@@ -340,7 +340,10 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 	}
 	var output string
 	var err error
-	complete := s.commandLog.Begin(program + " " + strings.Join(arguments, " "))
+	complete := func(string, bool) {}
+	if ctx.Value(quietHostingKey{}) == nil {
+		complete = s.commandLog.Begin(program + " " + strings.Join(arguments, " "))
+	}
 	var secrets []string
 	if s.sshClient == nil {
 		s.hostingHintsMu.Lock()

@@ -3,8 +3,9 @@ package i18n
 // Changing and creating pull and merge requests.
 var requestActionTranslations = map[string]map[string]string{
 	"zh-Hans": {
-		"Comment posted":   "评论已发表",
-		"Request approved": "请求已批准",
+		"Comment posted":                 "评论已发表",
+		"Request approved":               "请求已批准",
+		"Click to turn on Issues (Beta)": "点击开启议题（测试版）",
 		"Read only. To comment or close issues, give Git hosting settings a token that may write.": "只读。如需评论或关闭议题，请在 Git 托管设置中提供有写权限的 token。",
 		"Describe it using Markdown":                          "使用 Markdown 描述",
 		"This repository session cannot read hosting issues.": "此仓库会话无法读取托管平台的议题。",
@@ -136,8 +137,9 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "已创建请求",
 	},
 	"zh-Hant": {
-		"Comment posted":   "留言已發表",
-		"Request approved": "請求已核准",
+		"Comment posted":                 "留言已發表",
+		"Request approved":               "請求已核准",
+		"Click to turn on Issues (Beta)": "點擊開啟議題（測試版）",
 		"Read only. To comment or close issues, give Git hosting settings a token that may write.": "唯讀。如需留言或關閉議題，請在 Git 託管設定中提供有寫入權限的 token。",
 		"Describe it using Markdown":                          "使用 Markdown 描述",
 		"This repository session cannot read hosting issues.": "此儲存庫工作階段無法讀取託管平台的議題。",
@@ -269,8 +271,9 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "已建立請求",
 	},
 	"ja": {
-		"Comment posted":   "コメントを投稿しました",
-		"Request approved": "リクエストを承認しました",
+		"Comment posted":                 "コメントを投稿しました",
+		"Request approved":               "リクエストを承認しました",
+		"Click to turn on Issues (Beta)": "クリックして課題（ベータ）を有効にする",
 		"Read only. To comment or close issues, give Git hosting settings a token that may write.": "読み取り専用です。コメントやクローズには、Git ホスティング設定に書き込み可能なトークンを指定してください。",
 		"Describe it using Markdown":                          "Markdown で説明を記入",
 		"This repository session cannot read hosting issues.": "このリポジトリセッションではホスティングの課題を読み込めません。",
@@ -402,8 +405,9 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "リクエストを作成しました",
 	},
 	"ko": {
-		"Comment posted":   "댓글을 게시했습니다",
-		"Request approved": "요청을 승인했습니다",
+		"Comment posted":                 "댓글을 게시했습니다",
+		"Request approved":               "요청을 승인했습니다",
+		"Click to turn on Issues (Beta)": "클릭하여 이슈(베타) 켜기",
 		"Read only. To comment or close issues, give Git hosting settings a token that may write.": "읽기 전용입니다. 댓글을 달거나 닫으려면 Git 호스팅 설정에 쓰기 가능한 토큰을 지정하세요.",
 		"Describe it using Markdown":                          "Markdown으로 설명하세요",
 		"This repository session cannot read hosting issues.": "이 저장소 세션에서는 호스팅 이슈를 읽을 수 없습니다.",
@@ -535,8 +539,9 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "요청을 만들었습니다",
 	},
 	"es": {
-		"Comment posted":   "Comentario publicado",
-		"Request approved": "Solicitud aprobada",
+		"Comment posted":                 "Comentario publicado",
+		"Request approved":               "Solicitud aprobada",
+		"Click to turn on Issues (Beta)": "Haz clic para activar Incidencias (beta)",
 		"Read only. To comment or close issues, give Git hosting settings a token that may write.": "Solo lectura. Para comentar o cerrar incidencias, indica en el alojamiento Git un token con permiso de escritura.",
 		"Describe it using Markdown":                          "Descríbelo con Markdown",
 		"This repository session cannot read hosting issues.": "Esta sesión del repositorio no puede leer incidencias del servidor.",
@@ -668,8 +673,9 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "Solicitud creada",
 	},
 	"fr": {
-		"Comment posted":   "Commentaire publié",
-		"Request approved": "Demande approuvée",
+		"Comment posted":                 "Commentaire publié",
+		"Request approved":               "Demande approuvée",
+		"Click to turn on Issues (Beta)": "Cliquez pour activer Tickets (bêta)",
 		"Read only. To comment or close issues, give Git hosting settings a token that may write.": "Lecture seule. Pour commenter ou fermer des tickets, indiquez dans l’hébergement Git un jeton autorisé à écrire.",
 		"Describe it using Markdown":                          "Décrivez-le en Markdown",
 		"This repository session cannot read hosting issues.": "Cette session de dépôt ne peut pas lire les tickets de l’hébergeur.",
