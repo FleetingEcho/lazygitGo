@@ -38,8 +38,8 @@ var frenchEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AlignLeft, m.AlignCenter, m.AlignRight, m.Justify = "Aligner à gauche", "Centrer", "Aligner à droite", "Justifier"
 	m.AddImage, m.Add = "Ajouter une image", "Ajouter"
 	m.ZoomOut, m.ZoomLevel, m.ResetZoom, m.ZoomIn = "Zoom arrière", "Niveau de zoom", "Réinitialiser le zoom", "Zoom avant"
-	m.LineHeight, m.DecreaseLineHeight, m.IncreaseLineHeight = "Hauteur de ligne", "Réduire la hauteur de ligne", "Augmenter la hauteur de ligne"
-	m.FontSize, m.DecreaseFontSize, m.IncreaseFontSize = "Taille de police", "Réduire la taille de police", "Augmenter la taille de police"
+	m.LineHeight = "Hauteur de ligne"
+	m.FontSize = "Taille de police"
 	m.ContentWidth, m.ContentWidthDefault, m.ResetContentWidth = "Largeur du texte", "Auto", "Rétablir la largeur de texte par défaut"
 
 	m.LinkURL, m.Apply, m.Open, m.Remove, m.Cancel = "URL", "Appliquer", "Ouvrir", "Retirer", "Annuler"

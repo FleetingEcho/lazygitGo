@@ -38,8 +38,8 @@ var spanishEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.AlignLeft, m.AlignCenter, m.AlignRight, m.Justify = "Alinear a la izquierda", "Centrar", "Alinear a la derecha", "Justificar"
 	m.AddImage, m.Add = "Añadir imagen", "Añadir"
 	m.ZoomOut, m.ZoomLevel, m.ResetZoom, m.ZoomIn = "Alejar", "Nivel de zoom", "Restablecer zoom", "Acercar"
-	m.LineHeight, m.DecreaseLineHeight, m.IncreaseLineHeight = "Interlineado", "Reducir interlineado", "Aumentar interlineado"
-	m.FontSize, m.DecreaseFontSize, m.IncreaseFontSize = "Tamaño de fuente", "Reducir tamaño de fuente", "Aumentar tamaño de fuente"
+	m.LineHeight = "Interlineado"
+	m.FontSize = "Tamaño de fuente"
 	m.ContentWidth, m.ContentWidthDefault, m.ResetContentWidth = "Ancho del texto", "Automático", "Restablecer ancho del texto"
 
 	m.LinkURL, m.Apply, m.Open, m.Remove, m.Cancel = "URL", "Aplicar", "Abrir", "Quitar", "Cancelar"
