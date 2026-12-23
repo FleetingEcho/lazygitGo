@@ -760,6 +760,9 @@ func (a *app) sshConnectionBadge() (badge, target string) {
 	if !a.location.IsRemote() {
 		return "", ""
 	}
+	if profile, ok := sshworkspace.ContainerProfileFromID(a.location.ProfileID); ok {
+		return engineName(profile.Engine) + " · " + profile.Container, profile.Engine + " exec " + profile.Container
+	}
 	for _, profile := range a.settings.SSHProfiles {
 		if profile.ID != a.location.ProfileID {
 			continue

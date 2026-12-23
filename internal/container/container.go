@@ -1,0 +1,188 @@
+// Package container finds the running containers of Docker and Podman and opens
+// a connection into one: it copies a small helper there and talks to it over
+// "exec -i". Nothing is installed in the image and no port is opened.
+//
+// Everything goes through the engine's own command, so a remote host set up as
+// a Docker context or in DOCKER_HOST works as it does in a terminal.
+package container
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
+)
+
+// The engines that can be reached.
+const (
+	Docker = "docker"
+	Podman = "podman"
+)
+
+// Container is one running container.
+type Container struct {
+	Engine, Name, Image, Status string
+	// Workdir is where the image says work starts; often the repository.
+	Workdir string
+}
+
+// ErrNoEngine means neither engine's command is on this machine.
+var ErrNoEngine = errors.New("neither Docker nor Podman is installed")
+
+// ValidEngine reports whether engine is one of the two.
+func ValidEngine(engine string) bool { return engine == Docker || engine == Podman }
+
+var validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+// ValidName reports whether name is a container name as both engines allow one,
+// which also keeps it from being read as an option.
+func ValidName(name string) bool { return validName.MatchString(name) }
+
+// Find is the path of an engine's command. An app started from the desktop has
+// a short PATH, so the usual install folders are searched as well.
+func Find(engine string) (string, bool) {
+	if !ValidEngine(engine) {
+		return "", false
+	}
+	if path, err := exec.LookPath(engine); err == nil {
+		return path, true
+	}
+	name := engine
+	var folders []string
+	home, _ := os.UserHomeDir()
+	switch runtime.GOOS {
+	case "windows":
+		name += ".exe"
+		for _, root := range []string{os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA")} {
+			if root != "" {
+				folders = append(folders, filepath.Join(root, "Docker", "Docker", "resources", "bin"),
+					filepath.Join(root, "RedHat", "Podman"), filepath.Join(root, "Programs", "Podman"))
+			}
+		}
+	default:
+		folders = []string{"/usr/local/bin", "/opt/homebrew/bin", "/opt/podman/bin", "/usr/bin",
+			filepath.Join(home, ".docker", "bin"), filepath.Join(home, ".orbstack", "bin"), filepath.Join(home, ".rd", "bin")}
+	}
+	for _, folder := range folders {
+		path := filepath.Join(folder, name)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return path, true
+		}
+	}
+	return "", false
+}
+
+// List is the running containers of the engines that answer. One that is not
+// installed or not running is not mentioned while another works: only when
+// none answers does the error say why.
+func List(ctx context.Context) ([]Container, error) {
+	// Both are asked at once, so a slow one does not add to the other.
+	engines := []string{Docker, Podman}
+	lists := make([][]Container, len(engines))
+	failures := make([]error, len(engines))
+	installed := false
+	var asking sync.WaitGroup
+	for i, engine := range engines {
+		path, ok := Find(engine)
+		if !ok {
+			continue
+		}
+		installed = true
+		asking.Go(func() { lists[i], failures[i] = list(ctx, engine, path) })
+	}
+	asking.Wait()
+	var all []Container
+	var problems []error
+	answered := false
+	for i, engine := range engines {
+		if _, ok := Find(engine); !ok {
+			continue
+		}
+		if failures[i] != nil {
+			problems = append(problems, failures[i])
+		} else {
+			answered = true
+		}
+		// "docker" may be Podman under another name: one list is enough.
+		for _, one := range lists[i] {
+			if !slices.ContainsFunc(all, func(c Container) bool { return c.Name == one.Name && c.Image == one.Image }) {
+				all = append(all, one)
+			}
+		}
+	}
+	if !installed {
+		return nil, ErrNoEngine
+	}
+	if answered {
+		return all, nil
+	}
+	return all, errors.Join(problems...)
+}
+
+func list(ctx context.Context, engine, path string) ([]Container, error) {
+	output, err := run(ctx, engine, path, nil, "ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}")
+	if err != nil {
+		return nil, err
+	}
+	var found []Container
+	var names []string
+	for line := range strings.Lines(output) {
+		fields := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
+		if len(fields) != 3 || !ValidName(fields[0]) {
+			continue
+		}
+		found = append(found, Container{Engine: engine, Name: fields[0], Image: fields[1], Status: fields[2]})
+		names = append(names, fields[0])
+	}
+	if len(names) == 0 {
+		return found, nil
+	}
+	// The folder is a convenience: the list is good without it.
+	output, err = run(ctx, engine, path, nil, append([]string{"inspect", "--type", "container", "--format", "{{.Name}}\t{{.Config.WorkingDir}}"}, names...)...)
+	if err != nil {
+		return found, nil
+	}
+	for line := range strings.Lines(output) {
+		name, folder, _ := strings.Cut(strings.TrimRight(line, "\r\n"), "\t")
+		for i := range found {
+			if found[i].Name == strings.TrimPrefix(name, "/") {
+				found[i].Workdir = folder
+			}
+		}
+	}
+	return found, nil
+}
+
+// run is one command of an engine, its complaint being the error.
+func run(ctx context.Context, engine, path string, stdin []byte, args ...string) (string, error) {
+	command := executil.CommandContext(ctx, path, args...)
+	var stdout, stderr strings.Builder
+	command.Stdout, command.Stderr = &stdout, &stderr
+	if stdin != nil {
+		command.Stdin = strings.NewReader(string(stdin))
+	}
+	if err := command.Run(); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
+		if message := strings.TrimSpace(stderr.String()); message != "" {
+			return "", fmt.Errorf("%s: %s", engine, lastLines(message, 4))
+		}
+		return "", fmt.Errorf("%s: %w", engine, err)
+	}
+	return stdout.String(), nil
+}
+
+func lastLines(text string, n int) string {
+	lines := strings.Split(text, "\n")
+	return strings.Join(lines[max(0, len(lines)-n):], "\n")
+}

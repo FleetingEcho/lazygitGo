@@ -8,6 +8,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/FleetingEcho/lazygitGo/internal/container"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -548,6 +549,8 @@ type app struct {
 	cockpit          cockpitUIState
 	changeRequests   changeRequestsUIState
 	issues           issuesUIState
+	// listContainers replaces asking Docker and Podman, in tests.
+	listContainers func(context.Context) ([]container.Container, error)
 	// commentPreviews are the writing boxes' Preview tabs, by box.
 	commentPreviews map[string]*commentPreview
 	// smallToolbarActions makes the buttons drawn through renderActionControl

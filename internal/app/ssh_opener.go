@@ -130,6 +130,10 @@ func (o appSSHRepositoryOpener) profile(ctx context.Context, id string) (sshwork
 	if o.app == nil || o.app.update == nil {
 		return sshworkspace.Profile{}, errors.New("SSH opener has no owning workspace")
 	}
+	// A container's profile is its ID: nothing is saved for it.
+	if profile, ok := sshworkspace.ContainerProfileFromID(id); ok {
+		return profile, nil
+	}
 	// Settings are UI-owned and can be edited while an earlier open is still in
 	// flight. Read the selected immutable value on that thread rather than
 	// racing the form from the connection goroutine.
@@ -171,6 +175,9 @@ func (o appSSHRepositoryOpener) acquire(ctx context.Context, location workspace.
 	}
 	lease, err := o.base.pool.Acquire(connectionContext, profile)
 	if err != nil {
+		if profile.Container != "" {
+			return nil, fmt.Errorf("open container %s: %w", profile.Container, err)
+		}
 		return nil, fmt.Errorf("connect SSH workspace: %w", err)
 	}
 	return lease, nil

@@ -398,6 +398,9 @@ type appSettings struct {
 	// SSHProfiles contains connection settings only. Passwords and private-key
 	// passphrases live under SecretRef accounts in the system keychain instead.
 	SSHProfiles []sshworkspace.Profile `json:"sshProfiles,omitempty"`
+	// HiddenContainers are left out of the Open container list, as
+	// "engine/name"; one stays hidden across restarts of the container.
+	HiddenContainers []string `json:"hiddenContainers,omitempty"`
 	// HostingAccounts are named global profiles. Only non-secret connection
 	// fields live here; tokens remain in the system keychain under profile IDs.
 	HostingAccounts []hostingAccount `json:"hostingAccounts,omitempty"`

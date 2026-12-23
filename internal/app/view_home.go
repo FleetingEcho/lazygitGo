@@ -609,6 +609,7 @@ func (a *app) pickerActionsView(split bool) {
 		})
 		pickerAction("Clone repository", "From a remote Git URL", downloadIcon, split, a.openCloneForm)
 		pickerAction("Open SSH", "Connect to a remote workspace", remotesIcon, split, a.openSSHWorkspacePicker)
+		pickerAction("Open container", "Docker or Podman", containerIcon, split, a.openContainerPicker)
 	})
 }
 

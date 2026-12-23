@@ -128,8 +128,9 @@ func redactHostingSecrets(text string, secrets []string) string {
 }
 
 // SetHostingEnvironment installs credentials (KEY=VALUE) for the hosting CLI.
-// They apply to local repositories only: an SSH workspace runs the CLI on the
-// remote machine and keeps using that machine's own authentication.
+// They apply where the CLI runs on this machine: local repositories and
+// containers. An SSH workspace runs the CLI on the remote machine and keeps
+// using that machine's own authentication.
 func (s *gitSession) SetHostingEnvironment(provider PullRequestProvider, env []string) {
 	s.hostingHintsMu.Lock()
 	s.hostingProvider = provider
@@ -328,6 +329,13 @@ func (s *gitSession) PullRequestTool(ctx context.Context) (string, error) {
 	return "", errors.New("pull request actions support GitHub (gh), GitLab (glab), Bitbucket, Gitea and Gerrit repositories; configure one of those remotes")
 }
 
+// containerWorkspace reports whether the session is a repository in a
+// container, which the engine reaches, not an SSH host.
+func (s *gitSession) containerWorkspace() bool {
+	_, ok := sshworkspace.ContainerProfileFromID(s.location.ProfileID)
+	return ok
+}
+
 // runHosting executes gh, glab or a built-in client in the repository without prefixing it with
 // Git. Output and failure are recorded in the command log just like a Git
 // action, so users can diagnose authentication, missing CLIs and API errors.
@@ -345,7 +353,10 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		complete = s.commandLog.Begin(program + " " + strings.Join(arguments, " "))
 	}
 	var secrets []string
-	if s.sshClient == nil {
+	// A container rarely has gh or glab, or an account for them: they run on
+	// this machine, told which project the container's remotes name.
+	here := s.sshClient == nil || s.containerWorkspace()
+	if here {
 		s.hostingHintsMu.Lock()
 		env := append([]string(nil), s.hostingEnv...)
 		s.hostingHintsMu.Unlock()
@@ -354,10 +365,10 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 			secrets = hostingSecretValues(env)
 		}
 	}
-	if program == "glab" && s.sshClient == nil {
+	if program == "glab" && here {
 		ctx = context.WithValue(ctx, gitlabRemotesKey{}, s.bitbucketRemoteURLs())
 	}
-	if (program == "gh" || program == "glab") && s.sshClient == nil && isWSLDir(s.git.RepoPaths.WorktreePath()) {
+	if (program == "gh" || program == "glab") && here && (s.sshClient != nil || isWSLDir(s.git.RepoPaths.WorktreePath())) {
 		ctx = context.WithValue(ctx, wslRemotesKey{}, s.upstreamFirstRemoteURLs())
 	}
 	if isBitbucketTool(program) {
@@ -385,14 +396,20 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 			secrets = append(secrets, target.token)
 		}
 		output, err = runGerrit(ctx, target, arguments)
-	} else if s.sshClient != nil {
+	} else if !here {
 		var stdout, stderr bytes.Buffer
 		_, err = s.sshClient.RunStreaming(ctx, sshworkspace.ExecOptions{
 			Dir: s.git.RepoPaths.WorktreePath(), Stdout: &stdout, Stderr: &stderr,
 		}, program, arguments...)
 		output = hostingText(stdout.String(), stderr.String(), err)
 	} else {
-		output, err = runLocalHostingCommand(ctx, s.git.RepoPaths.WorktreePath(), program, arguments)
+		directory := s.git.RepoPaths.WorktreePath()
+		if s.sshClient != nil {
+			// The path is the container's. Elsewhere on this machine it could
+			// name another repository, which gh would then ask about.
+			directory = os.TempDir()
+		}
+		output, err = runLocalHostingCommand(ctx, directory, program, arguments)
 	}
 	output = redactHostingSecrets(output, secrets)
 	if err != nil && len(secrets) > 0 {

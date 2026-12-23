@@ -31,6 +31,19 @@ files a search reads. They end after five idle minutes or when the app closes.
 Commands that change the repository, and everything when a shell cannot run,
 start `wsl.exe` as usual.
 
+## Repositories in containers
+
+**Open container** on Home lists the running containers of Docker and Podman. Choose one, then a folder in it. Git, the Editor, search, file transfer and the terminal work as they do in an SSH workspace.
+
+The list can be searched by name or image. The eye button beside a container hides it, which helps on a machine running many; **hidden** at the top lists the hidden ones, where the same button brings one back. A hidden container stays hidden after it restarts. Right-click a container to open it, copy its name or image, or hide it. Choosing folders, those that hold a repository are marked **Git**, and the filter narrows the folder by name; SSH workspaces show the same.
+
+- The app copies a small helper into the container and talks to it through `docker exec -i` or `podman exec -i`. Nothing is installed in the image, no port is opened, and the helper stops with the connection.
+- The container needs Linux on amd64 or arm64, `/bin/sh`, Git, and one folder where programs can be written and run (`/tmp`, the home folder, `/var/tmp` or `/dev/shm`).
+- A remote host set up as a Docker context or in `DOCKER_HOST` works as it does in a terminal.
+- Pull requests and Issues run `gh` and `glab` on your machine, naming the project from the container's remotes.
+- Push and fetch use the credentials inside the container.
+- A repository mounted into the container from a Mac or Windows folder is slower to read there; open the folder itself instead.
+
 ## Open a repository from the terminal
 
 After setup, run `lazygitgo .` or `lazygitgo "path/to/repository"`.
@@ -971,6 +984,8 @@ also offers dependent branches stacked below the current branch, oldest first.
 
 ## Development
 
+The helper for containers is embedded in the app. `make` and `make.cmd` build it first; with `go tool mygo` directly, run `go run ./scripts/containerhelper` once, and again after changing it. A build without it does everything but open containers.
+
 Requires Go **1.27.3** and Git. Dependencies are downloaded from `go.mod`.
 macOS builds require macOS 12 or newer; Linux packages use GTK 3 and AppIndicator.
 
@@ -986,6 +1001,7 @@ On Windows, double-click [make.cmd](../make.cmd) for live reload or run `.\make.
 
 | Windows | macOS / Linux | Action |
 | --- | --- | --- |
+| `.\make.cmd helper` | `make helper` | Build the helper the app copies into containers. |
 | `.\make.cmd dev` | `make dev` | Start live reload. This is the default when no target is given. |
 | `.\make.cmd build` | `make build` | Build into `build/`. |
 | `.\make.cmd test` | `make test` | Test packages with staged, unstaged or untracked Go changes. |

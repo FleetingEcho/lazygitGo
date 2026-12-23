@@ -13,6 +13,8 @@ import (
 
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/FleetingEcho/lazygitGo/internal/container"
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
@@ -59,6 +61,9 @@ func NewConnector(secrets SecretStore, knownHostsPath string, confirm HostKeyCon
 func (c *Connector) Connect(ctx context.Context, profile Profile) (*Client, error) {
 	if err := profile.Validate(); err != nil {
 		return nil, err
+	}
+	if profile.Container != "" {
+		return connectContainer(ctx, profile)
 	}
 	if err := c.ensureKnownHosts(); err != nil {
 		return nil, err
@@ -115,7 +120,51 @@ func (c *Connector) Connect(ctx context.Context, profile Profile) (*Client, erro
 		_ = sshConn.Close()
 		return nil, ctxErr
 	}
-	sshClient := ssh.NewClient(sshConn, channels, requests)
+	return openFiles(ctx, ssh.NewClient(sshConn, channels, requests), profile)
+}
+
+// connectContainer reaches a container through its helper.
+func connectContainer(ctx context.Context, profile Profile) (*Client, error) {
+	conn, err := container.Dial(ctx, profile.Engine, profile.Container)
+	if err != nil {
+		return nil, err
+	}
+	client, err := NewStreamClient(ctx, conn, profile)
+	if said, ok := conn.(interface{ Complaint() string }); err != nil && ok && said.Complaint() != "" {
+		err = fmt.Errorf("%w: %s", err, said.Complaint())
+	}
+	return client, err
+}
+
+// NewStreamClient speaks SSH over a connection that is already private to this
+// process, as the pipes of a container's helper are: there is no host to
+// verify and nothing to authenticate. ctx bounds the handshake only. The
+// client owns conn.
+func NewStreamClient(ctx context.Context, conn net.Conn, profile Profile) (*Client, error) {
+	stopCancellation := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	sshConn, channels, requests, err := ssh.NewClientConn(conn, "container", &ssh.ClientConfig{
+		User:            "container",
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+	})
+	if !stopCancellation() {
+		_ = conn.Close()
+	}
+	if err != nil {
+		_ = conn.Close()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return nil, fmt.Errorf("connect to the container: %w", err)
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		_ = sshConn.Close()
+		return nil, ctxErr
+	}
+	return openFiles(ctx, ssh.NewClient(sshConn, channels, requests), profile)
+}
+
+// openFiles adds the SFTP subsystem to a connection, closing it on failure.
+func openFiles(ctx context.Context, sshClient *ssh.Client, profile Profile) (*Client, error) {
 	stopSFTP := context.AfterFunc(ctx, func() { _ = sshClient.Close() })
 	sftpClient, err := sftp.NewClient(sshClient)
 	if !stopSFTP() {
