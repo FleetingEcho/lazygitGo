@@ -677,6 +677,7 @@ type app struct {
 	// branch's commit list; filterTarget is the section it was opened from.
 	historyChanges historyChangesState
 	lineHistory    lineHistoryState
+	absorb         absorbState
 	filterOpen     bool
 	// filterRawOpen unfolds the filter's raw revisions field.
 	filterRawOpen bool

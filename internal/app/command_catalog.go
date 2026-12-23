@@ -142,7 +142,7 @@ func (spec commandSpec) resolve(ctx commandContext) commandState {
 				return commandState{}
 			}
 		case commandCommitStaged, commandContinue, commandOpenPerformance,
-			"changes/apply-patch", "changes/apply-mailbox-patch", "changes/discard-all", "changes/discard-unstaged",
+			"changes/absorb", "changes/apply-patch", "changes/apply-mailbox-patch", "changes/discard-all", "changes/discard-unstaged",
 			"changes/stash-staged", "changes/stash-unstaged", "changes/stash-keep-staged",
 			"changes/hunk-stage-stage-or-unstage", "changes/hunk-discard",
 			"branches/backup", "branches/delete-stale", "branches/move-commits", "history/rebase-plan",
@@ -696,6 +696,7 @@ func buildStaticCommandSpecs() []commandSpec {
 		{ID: commandOpenRefresh, Label: "Refresh the repository", Keywords: []string{"reload", "refresh", "status"}, Group: commandGroupRepository, Chord: "F5", Icon: commandIconRefresh, Resolve: repositoryState, Run: func(ctx commandContext) { ctx.App.beginRefresh() }},
 		{ID: commandOpenTerminal, Label: "Toggle Terminal", Keywords: []string{"terminal", "shell", "console"}, Group: commandGroupApplication, Chord: "Ctrl+`", Icon: commandIconTerminal, Resolve: readyAppState, Run: func(ctx commandContext) { ctx.App.toggleTerminalPanel() }},
 		{ID: commandOpenLog, Label: "Open Command Log", Keywords: []string{"commands", "output", "errors", "git log"}, Group: commandGroupApplication, Chord: "Ctrl+L", Icon: commandIconLog, Resolve: repositoryStateAllowBusy, Run: func(ctx commandContext) { ctx.App.openCommandLog() }},
+		{ID: "changes/absorb", Label: "Absorb staged changes", Detail: "Put each staged change into the commit that last touched those lines, after a preview", Keywords: []string{"absorb", "fixup", "amend", "autosquash"}, Group: commandGroupChanges, Icon: commandIconCommit, Resolve: commitState, Run: func(ctx commandContext) { ctx.App.openAbsorb() }},
 		{ID: commandCommitStaged, Label: "Commit staged changes", Detail: "Write a commit message for the current staged changes", Keywords: []string{"commit", "save", "staged"}, Group: commandGroupChanges, Chord: "c", Icon: commandIconCommit, Resolve: commitState, Run: func(ctx commandContext) { ctx.App.openCommitForm(false) }},
 		{ID: commandContinue, Label: "Continue the interrupted operation", Keywords: []string{"continue", "merge", "rebase", "cherry-pick"}, Group: commandGroupRepository, Icon: commandIconContinue, Resolve: continueState, Run: func(ctx commandContext) { ctx.App.confirmContinueOperation() }},
 		{ID: commandOpenRecovery, Label: "Open Safety Journal", Keywords: []string{"recovery", "undo", "journal", "operations"}, Group: commandGroupRepository, Icon: commandIconActivity, Glyph: reflogIcon, Resolve: repositoryStateAllowBusy, Run: func(ctx commandContext) { ctx.App.openActivityRecovery() }},
