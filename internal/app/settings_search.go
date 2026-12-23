@@ -89,6 +89,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Recent repositories", "Show the recently opened list on Home"},
 	{settingsPageAppearance, "Accent color", "Buttons and highlights"},
 	{settingsPageAppearance, "Background effect", "An animated scene behind the window"},
+	{settingsPageAppearance, "Effect in light themes", "The effects are made for dark themes"},
 	{settingsPageAppearance, "Animate when unfocused", "Keep the effect moving while you work in another window"},
 	{settingsPageAppearance, "Wind direction", "Which way the wind blows what falls"},
 	{settingsPageAppearance, "Time on the ground", "How long what has fallen stays before it fades"},

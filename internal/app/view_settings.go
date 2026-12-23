@@ -753,6 +753,13 @@ func (a *app) appearanceSettings() {
 		ui.Divider()
 		settingRow("Background effect", "An animated scene behind the window", a.backdropSelect)
 		ui.Show(live(func() bool { return knownBackdrop(a.settings.BackdropEffect) }), func() {
+			settingRow("Effect in light themes", "The effects are made for dark themes", func() {
+				settingsSwitch("Show in light themes", "Off hides the effect while the theme is light",
+					bindFunc(func() bool { return a.settings.BackdropInLight }, func(on bool) {
+						a.settings.BackdropInLight = on
+						a.settingsChanged()
+					}))
+			})
 			settingRow("Animate when unfocused", "Keep the effect moving while you work in another window", func() {
 				settingsSwitch("Keep moving", "Off saves power: the effect pauses until you come back",
 					bindFunc(func() bool { return a.settings.BackdropUnfocused }, func(on bool) {
