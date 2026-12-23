@@ -94,7 +94,7 @@ The two columns differ in lazygitGo version and kernel commit as well as in syst
 | Open the Graph (300 commits in topological order, first open) | 737 ms | 1.02 s |
 | Load the first 300 commits for `Makefile` | 120 ms | 263 ms |
 
-Git may need to walk the entire history to order the Graph or follow renames. The file history drawer shows results for the current path first, then updates the list when Git finishes following renames in the background.
+Git may need to walk the entire history to order the Graph or to list a file’s history under all its names. The file history drawer shows results for the current path first, then updates the list in the background once the earlier names are traced.
 
 **Memory.** The same repository, driven through the app's own pages in a test window with the app's garbage-collector setting (`GOGC=50`). *RAM* is what the status bar shows: the memory the lazygitGo process itself holds (Go heap, stacks and runtime). The `git` processes it starts are separate and are not counted.
 

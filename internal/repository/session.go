@@ -37,6 +37,8 @@ type gitSession struct {
 	noCoAuthors atomic.Pointer[emptyCoAuthorScan]
 	// lineSeen are the commits the line history read last gave (line_history_blame.go).
 	lineSeen lineHistorySeen
+	// fileTrace holds the names of the file whose history was read last.
+	fileTrace fileTraceMemo
 	// topologicalHistory makes the all-refs commit reads order parents after all
 	// their children, which the Graph needs. Off, Git stops after the newest
 	// commits instead of walking the whole history first. See

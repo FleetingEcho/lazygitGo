@@ -1365,6 +1365,10 @@ type app struct {
 	// fetched from Git, including duplicates dropped from the keyed list.
 	fileHistoryMore        bool
 	fileHistoryLoadingMore bool
+	// fileHistoryNames are the names the file has gone by, once read, and
+	// fileHistoryRenameError why they could not be.
+	fileHistoryNames       []string
+	fileHistoryRenameError string
 	fileHistoryMoreError   string
 	fileHistoryReadContext context.Context
 	fileHistoryRead        int
