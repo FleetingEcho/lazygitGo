@@ -419,12 +419,29 @@ func (s *shell) showOverview(id string, intent overviewIntent) {
 // and opens the repository once in the existing tab set.
 func (s *shell) openSecondInstance(args []string, workingDir string) {
 	if path := launchPathFrom(workingDir, args); path != "" {
-		s.openTabWithPolicy(path, openAllowPlainEditor)
+		if resolved := s.launchAddress(path); resolved != "" {
+			s.openTabWithPolicy(resolved, openAllowPlainEditor)
+		} else {
+			s.showHome()
+			if t := s.activeTab(); t.isHome() {
+				t.app.path = path
+				t.app.openAddress(openAllowPlainEditor)
+			}
+		}
 	}
 	if s.window != nil {
 		s.window.Show()
 		s.window.Focus()
 	}
+}
+
+// launchAddress is the workspace a path from launchPathFrom names, or empty
+// when it takes Home to say what is wrong with it or to ask how to connect.
+func (s *shell) launchAddress(path string) string {
+	if !strings.Contains(path, "://") {
+		return path
+	}
+	return resolveAddress(path, s.settings.SSHProfiles).path
 }
 
 // openTab opens a repository in a page of its own, for the picker's "Open in

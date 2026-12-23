@@ -395,6 +395,8 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 
 Ajoutez un profil avec **Se connecter en SSH** sur l’accueil : ssh-agent, clé privée ou mot de passe. Git, fichiers, recherche et terminaux s’exécutent sur l’hôte distant. Une nouvelle clé d’hôte doit être confirmée.
 
+Vous pouvez aussi saisir une adresse sur l’accueil : `ssh://user@host/path`, `docker://container/path`, `podman://container/path` ou, sous Windows, `wsl://Ubuntu/path`. La commande `lazygitgo` accepte les mêmes. Pour un hôte sans profil enregistré, le formulaire s’ouvre prérempli.
+
 Un badge SSH portant le nom du profil, à côté du nom du dépôt, indique que vous travaillez sur un hôte distant.
 
 ### Dépôts dans WSL

@@ -369,8 +369,11 @@ func (s *shell) start(path string) {
 	s.tabs = []*tab{t}
 	s.active = 0
 	s.pushSettings(t.app)
-	if path != "" {
+	if resolved := s.launchAddress(path); resolved != "" {
+		t.app.path = resolved
 		t.app.beginOpenWithPolicy(openAllowPlainEditor)
+	} else if path != "" {
+		t.app.openAddress(openAllowPlainEditor)
 	}
 	s.startCacheGC()
 }

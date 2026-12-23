@@ -395,6 +395,8 @@ macOS 上如果找不到 `lazygitgo` 命令，打开命令面板运行 **安装 
 
 首页 **连接 SSH** 添加连接，支持 ssh-agent、私钥和密码。Git、文件、搜索和终端都直接在远程主机上执行。连接新主机时需要确认主机指纹。
 
+也可以在首页直接输入地址：`ssh://user@host/path`、`docker://container/path`、`podman://container/path`，Windows 上还有 `wsl://Ubuntu/path`。`lazygitgo` 命令支持同样的写法。主机还没有保存过时，会打开已填好的连接表单。
+
 仓库名旁带连接名称的 SSH 标记，表示你正在远程主机上操作。
 
 ### WSL 里的仓库
