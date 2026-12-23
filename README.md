@@ -18,7 +18,8 @@
 <p align="center">
   <a href="https://github.com/FleetingEcho/lazygitGo/releases"><b>Download</b></a> ·
   <a href="#install">Install</a> ·
-  <a href="#what-you-can-do">Features</a> ·
+  <a href="#lazygitgo-and-lazygit">lazygitGo and Lazygit</a> ·
+  <a href="#features">Features</a> ·
   <a href="#keyboard-first">Shortcuts</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="README-CN.md">简体中文</a>
@@ -28,48 +29,71 @@
   <img src="docs/demo/demo.gif" alt="lazygitGo in use">
 </p>
 
-## Why lazygitGo?
+## What is lazygitGo?
 
-lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in 25 ms on macOS and about 120 ms on Windows, holding under 100 MB. Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
+A native desktop client for Git and [Jujutsu (jj)](https://github.com/jj-vcs/jj) that stays quick and light on very large repositories: it opens the Linux kernel (1.5 million commits) in 25 ms on macOS and about 120 ms on Windows, holding under 100 MB.
 
-**Workbench** manages every Git project on your machine from one page: all your repositories with their worktrees and branches, searched, filtered and compared at a glance, without opening them one by one. Pick a group and switch from **Repositories** to **Timeline** to search commits across that group and review a diff in place.
+You get the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
-It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command layer, so the operations are ones you already trust. [Jujutsu (jj)](https://github.com/jj-vcs/jj) repositories open in the same window.
+## lazygitGo and Lazygit
 
-| Feature | Description |
-| --- | --- |
-| 🗂️ **Workbench** | One page for every repository on your machine, with its linked worktrees and branches in a sortable table or a tree. Search by name, branch, folder, ticket number, commit hash or a nickname of your own, filter by changes, upstream or last commit, and see status, ahead and behind in one column. Open any of them in a tab, the editor or a terminal from its right-click menu. Scan a folder to add everything under it. It refreshes quietly in the background, and a linked worktree's status is read only when you need it, so a large collection stays smooth. |
-| 🎯 **Precise commits** | Stage, unstage, discard or stash individual lines across hunks. The rest of your changes stay untouched. |
-| 🥋 **Jujutsu too** | Read and change `.jj` and colocated repositories: working-copy changes, rewrites, bookmarks and the operation log. A colocated repository switches between jj and Git. |
-| 🌳 **Visual history** | Follow the commit graph and file history. Cherry-pick, squash, fix up, drop and reorder commits in batches. |
-| 🧩 **Safer conflicts** | Resolve each hunk beside the diff with Keep HEAD, Take Incoming or Both, compare Base, Current and Incoming, edit the result, and undo or reset before staging. |
-| 🔀 **Review PRs in the app** | List and filter pull and merge requests, then read their discussions, diffs and checks in the app. |
-| 🏢 **Your own Git host** | GitHub, GitLab, Bitbucket, Gitea / Forgejo and Gerrit, including GitHub Enterprise, self-managed GitLab, Bitbucket Data Center and Codeberg. One form holds the server, project, issue links and web address, and **Test connection** checks it. |
-| 🪝 **Hooks** | Check a push, a commit or a branch deletion before it happens, in the app and, once installed as Git hooks, on the command line: secrets, large files, message format, protected branches, a co-author policy, or your own rule or command. An AI can write them from a prompt you copy. |
-| 🔎 **Powerful filters** | One filter for Graph, History and Branches: author, co-author, path, time, base, and how history is walked. Saved filters, and the same filter on tags, stashes, worktrees, submodules, the reflog and pull requests. |
-| 🛟 **Recovery built in** | Reflog, a durable Safety Journal and per-file conflict recovery. Risky actions explain themselves and ask first. |
-| 🔍 **[Flit code search](#flit-code-search)** | Search local and SSH code with plain text or regular expressions. Flit updates its index as you or an AI assistant edit files. |
-| 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
-| 🐧 **WSL on Windows** | Open a folder inside WSL and Git runs in that distribution, with its own identity, signing, SSH keys, credential helper and hooks ([details](docs/guide.md#repositories-inside-wsl)). |
-| 🪶 **Light on memory** | A native Go app, not a browser shell. It holds under 100 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
-| 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, **한국어 (Korean, new)**, Español and Français. Switch any time in **Settings → Appearance**. |
+[Lazygit](https://github.com/jesseduffield/lazygit) is a popular terminal interface for Git. **lazygitGo is a separate desktop app that uses Lazygit's code as a Go library to carry out many Git operations.** It does not show or wrap Lazygit's terminal interface, and you do not need to install Lazygit.
 
-### What Lazygit does for us
+```text
+lazygitGo          the window and every feature you see
+  ├─ Lazygit       Go library, compiled in: staging, history rewriting, branches, stashes …
+  └─ git           the Git installed on your system, run by both
+```
 
-lazygitGo uses [Lazygit](https://github.com/jesseduffield/lazygit) as a Go library for Git work. Its terminal interface is not used; the window, graph, filters, hooks and everything you see are lazygitGo's own.
-
-| Where | What comes from Lazygit | What you get |
+| Area | From Lazygit | Written by lazygitGo |
 | --- | --- | --- |
-| Changes and commits | Stage, unstage, discard, commit, amend, fixup and revert | Everyday operations that Lazygit users already rely on |
-| Line-by-line staging | Patch parsing and rewriting | Exactly the chosen lines are staged or discarded |
-| History editing | Interactive rebase: reword, squash, drop, reorder, author and co-author changes | Rewrites without writing a rebase TODO by hand |
-| Branches, tags, remotes | Checkout, merge, fast-forward, push, pull and fetch | One well-used command path for risky steps |
-| Stash, worktrees, submodules | Their create, apply and delete commands | The same behaviour as in Lazygit |
-| Reading the repository | Commit, branch and remote loaders, repository paths and Git version checks | A proven base, tuned here for very large repositories |
+| Changes and commits | Stage, unstage, discard, amend, fixup, revert | Status reading, new commits, the diff view and editor |
+| Line-by-line staging | Patch parsing and rewriting | Selecting lines across hunks, Custom Patch |
+| History rewriting | Interactive rebase (reword, squash, drop, reorder, authors), cherry-pick | Preview of what a rewrite disturbs, Rebase TODO editor, undo and Safety Journal |
+| Branches and sync | Checkout, merge, fast-forward, rename, fetch, pull | Push, batch actions, merge previews, confirmations |
+| Stashes, worktrees, submodules, tags | Their core Git commands | The pages, filters and Workbench |
+| Reading the repository | Loaders for commits, branches, tags, stashes, remotes and worktrees | Graph drawing, file history, blame, bisect, large-repository tuning |
+| Everything else | — | The window, hooks, pull request review, Flit search, terminal, SSH, WSL |
+
+Jujutsu repositories are handled by `jj` itself, not by Lazygit.
+
+## Features
+
+| Area | What you can do |
+| --- | --- |
+| 🗂️ **Workbench** | See every repository on your machine, with its worktrees and branches, on one page. Search, filter and compare them without opening each one; **Timeline** searches commits across a group. |
+| 🎯 **Commit precisely** | Stage, unstage, discard or stash single lines and hunks, and edit code inside the diff. A private key or very large file is flagged before you commit. |
+| 🌳 **Understand history** | Commit graph, filters by message, author, path, time or changed code, history of selected lines, file history that follows renames, blame, bisect and Compare refs. |
+| ✂️ **Reshape history** | Reword, squash, fixup, drop, reorder, cherry-pick and revert, one commit or many; change authors and dates; `rebase --onto`, stacked-branch pushes, and moving unpushed commits to the right branch. |
+| 🌿 **Branches and more** | See before merging whether it fast-forwards and which files would conflict. Manage tags, stashes, remotes, submodules and linked worktrees; clone full, blobless, treeless or shallow. |
+| 🧩 **Conflicts and recovery** | Resolve beside the diff with Base, Current and Incoming. Undo, redo, Reflog, an optional **Safety Journal** and per-file conflict recovery. |
+| 🔀 **Pull requests** | Read discussions, diffs and checks (read-only) on GitHub, GitLab, Bitbucket, Gitea / Forgejo and Gerrit, self-hosted servers included. Tokens stay in the system keychain. |
+| 🔍 **[Flit code search](#flit-code-search)** | Plain text or regular expressions across local and SSH code; the index updates as you or an AI assistant edit. |
+| 💻 **One workspace** | Editor with language servers, formatting and Markdown preview; a terminal on any side; SSH workspaces that run Git, files and search on the remote Linux host. |
+| 🥋 **Jujutsu** | Open `.jj` and colocated repositories: describe, commit, rebase, squash, split and push bookmarks ([limits over SSH](docs/guide.md#jj-repositories)). |
+| 🐧 **WSL on Windows** | Git runs inside the distribution, with its own identity, SSH keys, credential helper and hooks ([details](docs/guide.md#repositories-inside-wsl)). |
+| 🎛️ **Make it yours** | Command Palette, custom commands, rebindable keys, colour themes, and seven languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français. |
+
+Every workflow is described in the [guide](docs/guide.md).
+
+## Built for AI-assisted work
+
+When an AI writes part of your code, the Git client is where you check it, reshape it and take it back. lazygitGo has no built-in model and sends nothing to any service.
+
+| Hooks | |
+| --- | --- |
+| **When** | Before a push, a commit or a branch deletion: notify, ask first or block |
+| **Built-in checks** | About twenty: secrets and key files, conflict markers, large files, `wip` commits, message format, protected branches and more |
+| **Your own rules** | A regex, globs, words, an expression (`total > 20 && !newBranch`) or your own command, such as a linter or test run |
+| **Written by AI** | *Copy AI prompt*, paste the returned JSON into *Import hooks*, then **Test hooks** on the current branch |
+| **Outside the app** | Install them as Git hooks so scripts and agents are checked too. `--no-verify` still skips them, so protect important branches on the server |
 
 ## Performance
 
 We measured Linux kernel checkouts on two machines. After one warm-up run, we took the median of five runs with a warm cache.
+
+<details>
+<summary>Test environment (machines, versions, kernel commits)</summary>
 
 | | macOS | Windows |
 | --- | --- | --- |
@@ -80,6 +104,8 @@ We measured Linux kernel checkouts on two machines. After one warm-up run, we to
 | Commit-graph | `git commit-graph write --reachable` | `git commit-graph write --reachable` |
 
 The two columns differ in lazygitGo version and kernel commit as well as in system, so they do not compare the systems alone.
+
+</details>
 
 **What is timed.** The time from asking lazygitGo's repository layer for the data to having it parsed and ready to show. Most of it is Git's own time, because lazygitGo runs the `git` command and parses its output. Drawing the window is not included.
 
@@ -124,6 +150,9 @@ Reading more history never starts over: each page reads only the commits after t
 | All indexes ready | 14.17 s | 21.3 s |
 | Index size, with manifest and block indexes | 103.6 MB | 100.8 MB |
 
+<details>
+<summary>Query times</summary>
+
 Only `prompt` ignored case in this table.
 
 | Query | Matches (macOS / Windows) | Files (macOS / Windows) | First 500: macOS | First 500: Windows | All results: macOS | All results: Windows |
@@ -133,6 +162,11 @@ Only `prompt` ignored case in this table.
 | `TODO` | 6,425 / 6,467 | 3,184 / 3,201 | 143.9 ms | 270.4 ms | 1,482.7 ms | 3,224.4 ms |
 | `prompt` | 1,120 / 1,118 | 331 / 329 | 345.5 ms | 597.0 ms | 452.1 ms | 796.3 ms |
 
+</details>
+
+<details>
+<summary>Large-file search (logs, single-line JSON)</summary>
+
 **Large-file search** supports files up to 2 GiB each by default. Each synthetic file below contains one occurrence of `ConnectionTimeoutException`. Query times cover all results with the index ready.
 
 | Fixture | Cache | Build: macOS | Build: Windows | Match case: macOS | Match case: Windows | Ignore case: macOS | Ignore case: Windows |
@@ -141,6 +175,8 @@ Only `prompt` ignored case in this table.
 | 150 MiB single-line JSON | 2.61 MB | 394 ms | 405 ms | 0.26 ms | 1.57 ms | 2.92 ms | 4.09 ms |
 
 Medians of five runs after one warm-up on the machines above. Queries include verification, ranking and list preparation, excluding typing delay and rendering. These synthetic files are repetitive. Frequent terms and regexes can require much more I/O. [Method, append latency and peak memory on macOS](docs/performance.md#flit-code-search)
+
+</details>
 
 ## Install
 
@@ -156,70 +192,7 @@ Install [Git](https://git-scm.com/), then download the package for your system f
 
 Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
-## Built for AI-assisted work
-
-When an AI writes part of your code, the Git client is where you check it, reshape it and take it back. lazygitGo has no built-in model and sends nothing to any service. It gives you the controls an AI workflow needs:
-
-- **Hooks** check a **push**, a **commit** or a **branch deletion** before it happens — notify, ask first or block. About twenty built-in checks: secrets and key files, conflict markers, large files, `wip` commits, commit message format, protected branches and more.
-- **Your own rules** with a regex, globs, words, an expression (`total > 20 && !newBranch`) or your own command, so a linter or a test run can gate a commit.
-- **Let an AI write them.** *Copy AI prompt* teaches any model every field and target; paste the JSON it returns into *Import hooks*. Nothing is added until it is checked, and **Test hooks** runs them on the current branch first.
-- **In the app, and in Git too.** Install hooks as real Git hooks so `git commit` and `git push` from you, a script or an agent are checked as well. `--no-verify` still skips Git hooks, so protect important branches on the server too.
-
 > **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
-
-## What you can do
-
-### Commit exactly what you mean
-
-- Stage, unstage, discard or stash single lines and hunks, and edit code right inside the diff. Be warned before committing a private key or a very large file, or run your own [hooks](#built-for-ai-assisted-work) before every commit and push.
-- Collect files, hunks or lines from old commits into a **Custom Patch**, or send changes to another worktree. Apply and export patch and mailbox files.
-
-### Understand history
-
-- The commit list and branch graph with filters for message, author, path, time and the changed code itself; history of selected lines, file history that follows renames, blame, bisect and Compare refs.
-- Press an author or a contributor for their photo, email and share of the history, and count their commits over any period.
-
-### Reshape history safely
-
-- Reword, squash, fixup, drop, reorder, cherry-pick and revert one commit or many, and change authors or dates — with a review of what each rewrite disturbs before anything changes.
-- `rebase --onto`, a real Rebase TODO editor, stacked-branch pushes, and moving unpushed commits off the wrong branch.
-
-### Branches, tags, stashes and worktrees
-
-- See before merging whether it can fast-forward and which files would conflict; batch actions everywhere.
-- Manage remotes, submodules and linked worktrees, and clone in full, blobless, treeless or shallow form.
-
-### Resolve conflicts and recover
-
-- A side-by-side resolver with Base, Current and Incoming, a guided mode and checks before you continue.
-- Undo, redo, the Reflog, an optional **Safety Journal** with restore points, and per-file conflict recovery.
-
-### Work with Jujutsu
-
-- Open `.jj` and colocated repositories and switch a colocated one between jj and Git from the title bar.
-- Describe, commit, rebase, squash, split and push bookmarks, down to single hunks and lines. Over SSH, only colocated repositories open with [limits](docs/guide.md#jj-repositories).
-
-### Review pull requests on your own Git host
-
-- List, filter and read pull and merge requests with their discussions, diffs and checks. The review is read-only.
-- GitHub, GitLab, Bitbucket, Gitea, Forgejo and Gerrit, self-hosted servers included. Tokens stay in the system keychain; Gerrit changes are read through the built-in REST client, no Gerrit CLI required.
-
-### Code without leaving the app
-
-- An editor with language servers, formatting and Markdown preview; content search through a Flit index.
-- A terminal docked on any side, and SSH workspaces where Git, files, search and terminals run on the remote Linux host.
-
-### See the state at a glance
-
-- The repository Overview shows contributors, a commit heat map, code changes and branch health. For activity across repositories, use **Workbench → Timeline**.
-- A Command Palette (`Ctrl/Cmd+Shift+P`) for commands, branches, commits, files and repositories, and a log of every Git command.
-
-### Automate and customize
-
-- Custom commands with placeholders and shortcuts, rebindable keys and custom colour themes.
-- Seven interface languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français. A searchable user guide sits in the status bar.
-
-Every workflow is described in the [guide](docs/guide.md).
 
 ## Keyboard first
 
