@@ -2,6 +2,7 @@ package forge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -64,7 +65,7 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 		return errors.New("Bitbucket pull requests are read-only in this app")
 	}
 	if tool == gerritTool {
-		return errors.New("Gerrit changes are read-only in this app")
+		return explainAccess(Gerrit, c.mutateGerrit(ctx, request, mutation))
 	}
 	var args []string
 	switch tool {
@@ -81,7 +82,7 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 		return err
 	}
 	_, err = c.runner.RunHostingCommand(ctx, tool, args)
-	return err
+	return explainAccess(request.Provider, err)
 }
 
 func githubMutationArgs(request ChangeRequest, mutation Mutation) ([]string, error) {
@@ -116,10 +117,12 @@ func githubMutationArgs(request ChangeRequest, mutation Mutation) ([]string, err
 		if line <= 0 {
 			line, side = mutation.Line.OldLine, "LEFT"
 		}
-		return writeAPIFields("POST", base+"/comments", [][2]string{
+		args := writeAPIFields("POST", base+"/comments", [][2]string{
 			{"body", mutation.Body}, {"commit_id", mutation.Line.HeadSHA}, {"path", mutation.Line.Path},
-			{"line", strconv.Itoa(line)}, {"side", side},
-		}), nil
+			{"side", side},
+		})
+		// --field sends a number; GitHub refuses the line as a string.
+		return append(args, "--field", "line="+strconv.Itoa(line)), nil
 	case MutationResolve:
 		if mutation.Discussion.Kind != DiscussionCode || mutation.Discussion.ID == "" || !mutation.Discussion.Resolvable {
 			return nil, errors.New("GitHub discussion is not resolvable")
@@ -164,18 +167,24 @@ func gitlabMutationArgs(request ChangeRequest, mutation Mutation) ([]string, err
 		if oldPath == "" {
 			oldPath = line.Path
 		}
-		fields := [][2]string{
-			{"body", mutation.Body}, {"position[position_type]", "text"},
-			{"position[base_sha]", line.BaseSHA}, {"position[start_sha]", line.StartSHA}, {"position[head_sha]", line.HeadSHA},
-			{"position[old_path]", oldPath}, {"position[new_path]", line.Path},
+		// glab sends a JSON body, so the position goes as one object.
+		position := map[string]any{
+			"position_type": "text",
+			"base_sha":      line.BaseSHA, "start_sha": line.StartSHA, "head_sha": line.HeadSHA,
+			"old_path": oldPath, "new_path": line.Path,
 		}
 		if line.OldLine > 0 {
-			fields = append(fields, [2]string{"position[old_line]", strconv.Itoa(line.OldLine)})
+			position["old_line"] = line.OldLine
 		}
 		if line.NewLine > 0 {
-			fields = append(fields, [2]string{"position[new_line]", strconv.Itoa(line.NewLine)})
+			position["new_line"] = line.NewLine
 		}
-		return writeAPIFields("POST", base+"/discussions", fields), nil
+		encoded, err := json.Marshal(position)
+		if err != nil {
+			return nil, err
+		}
+		args := writeAPIArgs(base+"/discussions", "body", mutation.Body)
+		return append(args, "--field", "position="+string(encoded)), nil
 	default:
 		return nil, fmt.Errorf("unsupported mutation %q", mutation.Kind)
 	}

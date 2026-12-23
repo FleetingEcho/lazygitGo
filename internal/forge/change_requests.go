@@ -78,6 +78,11 @@ type Client interface {
 	Get(context.Context, ChangeRequest) (Detail, error)
 	Mutate(context.Context, ChangeRequest, Mutation) error
 	Capabilities(context.Context) (Capabilities, error)
+	// Standing says what can be done to a request now; Perform does it.
+	Standing(context.Context, ChangeRequest) (Standing, error)
+	Perform(context.Context, ChangeRequest, Action) error
+	CreateOptions(context.Context) (CreateOptions, error)
+	Create(context.Context, NewRequest) (ChangeRequest, error)
 	Facets(context.Context) (Facets, error)
 }
 

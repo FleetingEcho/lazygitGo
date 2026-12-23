@@ -347,7 +347,7 @@ GitHub、GitLab、Bitbucket、Gitea / Forgejo（セルフホスト含む）に�
 2. サイドバーの **プルリクエスト** で絞り込み、議論、差分、チェックを確認。
 3. ブランチで `Shift+G` を押すとブラウザーで開きます。
 
-アプリ内では主に閲覧とレビューを行います。
+GitHub、GitLab、Gitea / Forgejo、Gerrit では、アプリ内でコメント、返信、承認に加え、マージ、クローズ、再オープン、レビュー可能への切り替えができます。前の三つでは新しいリクエストも作成できます。書き込み権限のあるトークンが必要です（GitLab は `api`、Gitea は `write:repository` と `write:issue`）。読み取り専用の場合はページに理由が表示されます。Bitbucket は読み取り専用です。
 
 ## Jujutsu（jj）
 
