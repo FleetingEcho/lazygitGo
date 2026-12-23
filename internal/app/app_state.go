@@ -244,6 +244,8 @@ type app struct {
 	// onHostingAccessChanged shares edited named profiles and bindings across
 	// open tabs without writing tokens into their settings.
 	onHostingAccessChanged func()
+	// onIssueTrackersChanged shares the issue trackers and choices likewise.
+	onIssueTrackersChanged func()
 	// jjPathEdited is set by the settings until they are closed.
 	jjPathEdited bool
 	// onGitToolsChanged shares the git-lfs location with every tab and has
@@ -570,6 +572,7 @@ type app struct {
 	// smaller while the conflict toolbar is being built.
 	smallToolbarActions bool
 	hostingAccess       hostingAccessUIState
+	issueTrackerEdit    issueTrackerEditState
 	hostingToolPaths    hostingToolPathsUIState
 	gitLFSPathDialog    gitLFSPathUIState
 	jjPathDialog        jjPathUIState

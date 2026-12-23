@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -138,6 +139,10 @@ func pruneRepositorySettings(s *appSettings, paths []string) {
 		if matches(key) {
 			delete(s.HostingBindings, key)
 		}
+	}
+	if slices.ContainsFunc(slices.Collect(maps.Keys(s.IssueChoices)), matches) {
+		s.IssueChoices = maps.Clone(s.IssueChoices)
+		maps.DeleteFunc(s.IssueChoices, func(key string, _ issueChoice) bool { return matches(key) })
 	}
 	for key := range s.RequestSearches {
 		if matches(key) {

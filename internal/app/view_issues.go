@@ -80,6 +80,7 @@ type issuesUIState struct {
 	submitting bool
 	createErr  string
 	created    *forge.Issue // just made, and maybe not yet listed
+	opening    int          // the issue being read to open it from a link
 
 	workContext context.Context
 	cancelWork  context.CancelFunc

@@ -65,6 +65,7 @@ func (a *app) hostingAccessModal() {
 			// The list takes the room there is; the folded sections stay
 			// under it however many configurations are saved.
 			a.hostingAccessList()
+			a.foldedSection("Issue trackers", &state.trackersOpen, a.issueTrackerRows)
 			a.foldedSection("Beta features", &state.betaOpen, func() {
 				a.requestWritesSwitch()
 				a.issuesSwitch()
@@ -193,7 +194,7 @@ func (a *app) hostingAccessCards() {
 			})
 		return
 	}
-	ui.ScrollView().Label(tr("Git hosting list")).Style(s.Shrink(1), s.MinHeight(120), s.MaxHeight(hostingAccessListHeight), s.Width(s.Fill)).Children(func() {
+	ui.ScrollView().Label(tr("Git hosting list")).Style(s.Shrink(1), s.MinHeight(min(120, float32(len(a.settings.HostingAccounts))*76)), s.MaxHeight(hostingAccessListHeight), s.Width(s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(2), s.NoShrink(true)).Children(func() {
 			for _, account := range a.settings.HostingAccounts {
 				// The card's own configuration is kept, not looked up again by ID, so a
@@ -420,12 +421,6 @@ func (a *app) hostingAccessForm() {
 			recordedField(input.Element).Label(trf("Web address of remote %s", state.webRemotes[i].name)).Style(s.Grow(1))
 		})
 	}
-	hostingSettingRow("Issue link", "The project issue-list page opened by the Issues toolbar button", func() {
-		field("Issue link", &state.issuesURL, fixed("https://github.example.com/group/project/issues"))
-	})
-	hostingSettingRow("Description issue link", "Turns #1234 in descriptions into a link; use {id} for the issue number", func() {
-		field("Issue link in descriptions", &state.issueLink, fixed("https://tracker.example.com/view?id={id}"))
-	})
 	type tokenShape struct {
 		hint            string
 		shown, hasToken bool

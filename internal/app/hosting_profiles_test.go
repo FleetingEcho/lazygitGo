@@ -156,21 +156,16 @@ func TestRepositoryBindingsShareProfileButKeepProjectFields(t *testing.T) {
 		a.openHostingAccessForRepository(repo.path)
 		a.selectHostingProfile("shared")
 		a.hostingAccess.project = repo.project
-		a.hostingAccess.issuesURL = "https://issues.example.com/" + repo.project
-		a.hostingAccess.issueLink = "https://issues.example.com/" + repo.project + "/{id}"
 		a.saveHostingAccess()
 	}
 	account := a.settings.HostingAccounts[0]
-	if account.Project != "legacy/default" || account.IssuesURL != "https://issues.example.com/default" {
+	if account.Project != "legacy/default" {
 		t.Fatalf("repository save overwrote legacy defaults: %+v", account)
 	}
 	for _, repo := range []struct{ path, project string }{{nativePath("/work/one"), "group/one"}, {nativePath("/work/two"), "group/two"}} {
 		binding, ok := a.hostingBindingForRepository(repo.path)
 		if !ok || binding.ProfileID != "shared" || binding.Project != repo.project {
 			t.Fatalf("binding for %s = %+v, %v", repo.path, binding, ok)
-		}
-		if !strings.Contains(binding.IssueLink, repo.project) {
-			t.Fatalf("binding issue link = %q", binding.IssueLink)
 		}
 	}
 	if count := a.hostingBindingCount("shared"); count != 2 {
@@ -208,21 +203,17 @@ func TestProfileCreatedFromRepositoryKeepsProjectFieldsInBinding(t *testing.T) {
 	a.hostingAccess.provider = hostingProviderGitLab
 	a.hostingAccess.url = "https://gitlab.example.com"
 	a.hostingAccess.project = "group/repository"
-	a.hostingAccess.issuesURL = "https://issues.example.com/group/repository"
-	a.hostingAccess.issueLink = "https://issues.example.com/group/repository/{id}"
 	a.hostingAccess.token = "token"
 	a.saveHostingAccess()
 	if len(a.settings.HostingAccounts) != 1 {
 		t.Fatalf("accounts = %+v", a.settings.HostingAccounts)
 	}
 	account := a.settings.HostingAccounts[0]
-	if account.Project != "" || account.IssuesURL != "" || account.IssueLink != "" {
+	if account.Project != "" || account.Issues != nil {
 		t.Fatalf("repository fields leaked into global defaults: %+v", account)
 	}
 	binding := a.settings.HostingBindings[nativePath("/work/new")]
-	if binding.ProfileID != account.ID || binding.Project != "group/repository" ||
-		binding.IssuesURL != "https://issues.example.com/group/repository" ||
-		binding.IssueLink != "https://issues.example.com/group/repository/{id}" {
+	if binding.ProfileID != account.ID || binding.Project != "group/repository" {
 		t.Fatalf("repository binding = %+v", binding)
 	}
 }
@@ -248,6 +239,7 @@ func TestExplicitBindingDrivesCredentialsAndIssueLinks(t *testing.T) {
 		ProfileID: "bound", Project: "group/bound",
 		IssuesURL: "https://issues.example.com/bound", IssueLink: "https://issues.example.com/bound/{id}",
 	}}
+	migrateIssueAddresses(&a.settings)
 	session := &hostingBindingSession{}
 	a.session = session
 	a.snapshot.Root = nativePath("/work/project")
@@ -256,8 +248,8 @@ func TestExplicitBindingDrivesCredentialsAndIssueLinks(t *testing.T) {
 	if session.provider != repository.PullRequestGitLab || !slices.Contains(session.env, "GITLAB_TOKEN=bound-token") || !slices.Contains(session.env, "GITLAB_REPO=https://gitlab.example.com/group/bound") {
 		t.Fatalf("bound hosting environment = %q %q", session.provider, session.env)
 	}
-	if a.requestIssuesURL() != "https://issues.example.com/bound" || a.requestIssueLink() != "https://issues.example.com/bound/{id}" {
-		t.Fatalf("bound issue links = %q %q", a.requestIssuesURL(), a.requestIssueLink())
+	if a.requestIssuesURL() != "https://issues.example.com/bound" || a.issueRules().number != "https://issues.example.com/bound/{id}" {
+		t.Fatalf("bound issue links = %q %q", a.requestIssuesURL(), a.issueRules().number)
 	}
 
 	a.settings.HostingBindings = nil
@@ -312,7 +304,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	redraw()
 	tester.Frame()
 	if !a.hostingAccess.editing || !tester.HasText("Add Git host") ||
-		!tester.HasText("Project path") || !tester.HasText("Issue link") || !tester.HasText("Description issue link") {
+		!tester.HasText("Project path") {
 		t.Fatal("Homepage did not open the complete global add form from the list")
 	}
 	if err := tester.Click("Close editor and return to configurations"); err != nil {
@@ -336,8 +328,6 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	for _, step := range []struct{ label, text string }{
 		{"Server address", "https://gitlab.example.com"},
 		{"Project path", "group/global"},
-		{"Issue link", "https://issues.example.com/group/global"},
-		{"Issue link in descriptions", "https://issues.example.com/group/global/{id}"},
 		{"Access token", "home-token"},
 	} {
 		clickHostingControl(t, tester, step.label)
@@ -357,9 +347,7 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 		t.Fatal("saved token remained in the list UI state")
 	}
 	profile := a.settings.HostingAccounts[0]
-	if profile.Name != "Shared profile" || profile.ID == "" || profile.Project != "group/global" ||
-		profile.IssuesURL != "https://issues.example.com/group/global" ||
-		profile.IssueLink != "https://issues.example.com/group/global/{id}" || len(a.settings.HostingBindings) != 0 {
+	if profile.Name != "Shared profile" || profile.ID == "" || profile.Project != "group/global" || len(a.settings.HostingBindings) != 0 {
 		t.Fatalf("Homepage profile = %+v bindings=%+v", profile, a.settings.HostingBindings)
 	}
 	if token, found, err := a.hostingToken(profile); err != nil || !found || token != "home-token" {
@@ -412,12 +400,12 @@ func TestHostingSettingsSavesDetectedDefaultForEachRepository(t *testing.T) {
 	if account.Name != "GitHub · github.com" || account.Provider != hostingProviderGitHub || account.URL != "https://github.com" || account.Project != "" {
 		t.Fatalf("saved profile = %+v", account)
 	}
-	want := hostingBinding{ProfileID: account.ID, Project: "octo/one", IssuesURL: "https://github.com/octo/one/issues", IssueLink: "https://github.com/octo/one/issues/{id}"}
+	want := hostingBinding{ProfileID: account.ID, Project: "octo/one"}
 	if got := settings.HostingBindings[nativePath("/work/one")]; got != want || a.hostingAccess.profileID != account.ID {
 		t.Fatalf("saved binding = %+v, want %+v", got, want)
 	}
 	openFor(nativePath("/work/two"), "octo/two")
-	if got := a.settings.HostingBindings[nativePath("/work/two")]; len(a.settings.HostingAccounts) != 1 || got.ProfileID != account.ID || got.Project != "octo/two" || got.IssuesURL != "https://github.com/octo/two/issues" {
+	if got := a.settings.HostingBindings[nativePath("/work/two")]; len(a.settings.HostingAccounts) != 1 || got.ProfileID != account.ID || got.Project != "octo/two" {
 		t.Fatalf("second repository binding = %+v, profiles = %+v", got, a.settings.HostingAccounts)
 	}
 	a.settings.HostingBindings[nativePath("/work/one")] = hostingBinding{Disabled: true}
@@ -444,11 +432,13 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 		nativePath("/work/beta"):  {ProfileID: "profile-a"},
 	}
 	a.openHostingAccessForRepository(nativePath("/work/alpha"))
+	a.hostingAccess.trackersOpen = false
 	redraw()
 	tester.Frame()
 
 	list, ok := tester.Find("Git hosting list")
-	if !ok || list.H != hostingAccessListHeight {
+	// It takes the room the folded sections leave, and scrolls.
+	if !ok || list.H < 400 || list.H > hostingAccessListHeight {
 		t.Fatalf("configuration list bounds = %+v, found=%v", list, ok)
 	}
 	edit, editOK := tester.Find("Edit configuration Profile 1")

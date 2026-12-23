@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,22 +75,6 @@ func (a *app) requestHostingAccount() (hostingAccount, bool) {
 	return hostingAccount{}, false
 }
 
-// requestIssueLink is the description-link template configured separately
-// from the toolbar's project issue-list page.
-func (a *app) requestIssueLink() string {
-	if account, ok := a.requestHostingAccount(); ok {
-		return account.IssueLink
-	}
-	return ""
-}
-
-func (a *app) requestIssuesURL() string {
-	if account, ok := a.requestHostingAccount(); ok && account.IssuesURL != "" {
-		return account.IssuesURL
-	}
-	return a.changeRequests.issuesURL
-}
-
 // changeRequestToolbarURLs falls back to the repository address when the list
 // has no request URLs, such as a project with no open requests.
 func (a *app) changeRequestToolbarURLs() (create, issues string) {
@@ -105,9 +88,6 @@ func (a *app) changeRequestToolbarURLs() (create, issues string) {
 	provider, project := a.changeRequestRemoteProject()
 	if create == "" {
 		create = defaultNewChangeRequestURL(provider, project)
-	}
-	if issues == "" && project != "" {
-		issues = defaultHostingIssuesURL(provider, project)
 	}
 	return create, issues
 }
@@ -232,80 +212,22 @@ func (a *app) changeRequestProjectLabel() string {
 	return parsed.Host + strings.TrimRight(parsed.Path, "/")
 }
 
-var issueNumberPattern = regexp.MustCompile(`(^|[^\w&/#\[(])#(\d{3,})\b`)
-
-// issueAddress is the address of issue id under template, and whether it is one
-// to open.
-func issueAddress(template, id string) (string, bool) {
-	address := template + id
-	if strings.Contains(template, "{id}") {
-		address = strings.ReplaceAll(template, "{id}", id)
-	}
-	address = strings.NewReplacer("(", "%28", ")", "%29", " ", "%20").Replace(address)
-	return address, ui.SafeToOpen(address)
-}
-
-// titleIssuePattern is issueNumberPattern for a title, which is plain text:
-// "(#1234)" and "[#1234]" name an issue there, with no Markdown link to spare.
-var titleIssuePattern = regexp.MustCompile(`(^|[^\w&/#])(#(\d{3,}))\b`)
-
-// requestTitle shows a request's title with each #1234 in it a link, as in its
-// description. Without the account's template, or a number, it is plain text.
+// requestTitle shows a request's title with each issue in it a link, as in its
+// description.
 func (a *app) requestTitle(title string) ui.Element {
-	template := a.requestIssueLink()
-	var matches [][]int
-	if template != "" {
-		matches = titleIssuePattern.FindAllStringSubmatchIndex(title, -1)
-	}
-	if len(matches) == 0 {
+	issues := a.issueRules().find(title)
+	if len(issues) == 0 {
 		return ui.Text(title)
 	}
 	return ui.RichText(func() {
 		done := 0
-		for _, m := range matches {
-			from, to := m[4], m[5]
-			address, ok := issueAddress(template, title[m[6]:m[7]])
-			if !ok {
-				continue
-			}
-			ui.Text(title[done:from])
-			ui.Link(title[from:to], "").Tooltip(address).OnClick(handler(func() { a.openRequestLink(address) }))
-			done = to
+		for _, issue := range issues {
+			ui.Text(title[done:issue.from])
+			ui.Link(title[issue.from:issue.to], "").Tooltip(issue.address).OnClick(handler(func() { a.openRequestLink(issue.address) }))
+			done = issue.to
 		}
 		ui.Text(title[done:])
 	})
-}
-
-// linkIssueNumbers turns each bare #1234 outside code into a Markdown link
-// built from template. Without a template the text is left alone.
-func linkIssueNumbers(text, template string) string {
-	if template == "" || !strings.Contains(text, "#") {
-		return text
-	}
-	lines := strings.Split(text, "\n")
-	fenced := false
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") || strings.HasPrefix(strings.TrimSpace(line), "~~~") {
-			fenced = !fenced
-			continue
-		}
-		if fenced {
-			continue
-		}
-		parts := strings.Split(line, "`")
-		for j := 0; j < len(parts); j += 2 { // odd parts are inline code
-			parts[j] = issueNumberPattern.ReplaceAllStringFunc(parts[j], func(match string) string {
-				sub := issueNumberPattern.FindStringSubmatch(match)
-				address, ok := issueAddress(template, sub[2])
-				if !ok {
-					return match
-				}
-				return sub[1] + "[#" + sub[2] + "](" + address + ")"
-			})
-		}
-		lines[i] = strings.Join(parts, "`")
-	}
-	return strings.Join(lines, "\n")
 }
 
 func (a *app) openRequestLink(link string) {
@@ -322,6 +244,10 @@ func (a *app) openRequestLink(link string) {
 		}
 	}
 	if resolved := target.String(); ui.SafeToOpen(resolved) {
+		if number, ok := a.hostIssueNumber(resolved); ok && a.sectionVisible(sectionIssues) {
+			a.openIssueHere(number, resolved)
+			return
+		}
 		a.openExternalURL(resolved)
 	}
 }
@@ -395,13 +321,15 @@ func (a *app) changeRequestListPane() {
 			appCreate := buttonAction("New pull request", "Open a pull or merge request for the current branch", plusIcon, 14, 3, 2,
 				func() bool { return a.actionBusy || cr.creating }, a.openNewRequest)
 			appCreate.show = a.requestCreateInApp
+			openIssues := a.requestPageAction("Issues", "Open this project's issues in your browser", issueIcon, 3, issues)
+			openIssues.show = func() bool { return issues() != "" }
 			headerActions([]headerAction{
 				refreshAction(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
 					busy: func() bool { return cr.loading }, run: a.refreshChangeRequests}, 1),
 				jjCreate,
 				gitCreate,
 				appCreate,
-				a.requestPageAction("Issues", "Open this project's issues in your browser", issueIcon, 3, issues),
+				openIssues,
 				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
 				filterAction("Filter by author, branch, label or date",
 					func() bool { return cr.filters.active() > 0 }, a.openChangeRequestFilters),
@@ -626,14 +554,15 @@ func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 // requestHeaderSignature is what of the chosen request its header shows; the
 // header is made again when it changes.
 type requestHeaderSignature struct {
-	key, title, labels, source, target, author, avatar, url, sourceRepo, issueLink string
-	state                                                                          forge.State
-	draft, crossRepo                                                               bool
-	updated                                                                        int64
-	detail                                                                         *forge.Detail
-	standing                                                                       *forge.Standing
-	standingErr                                                                    string
-	readOnly, reading, compact                                                     bool
+	issues                                                              issueRules
+	key, title, labels, source, target, author, avatar, url, sourceRepo string
+	state                                                               forge.State
+	draft, crossRepo                                                    bool
+	updated                                                             int64
+	detail                                                              *forge.Detail
+	standing                                                            *forge.Standing
+	standingErr                                                         string
+	readOnly, reading, compact                                          bool
 }
 
 // compactRequestPage says the page on screen is not the Overview, and needs the
@@ -647,7 +576,7 @@ func (a *app) requestHeaderFace() requestHeaderSignature {
 	return requestHeaderSignature{
 		key: changeRequestKey(item), title: item.Title, labels: strings.Join(item.Labels, "\x00"),
 		source: item.SourceBranch, target: item.TargetBranch, author: item.Author, avatar: item.AuthorAvatar,
-		url: item.URL, sourceRepo: item.SourceRepoURL, issueLink: a.requestIssueLink(), state: item.State,
+		url: item.URL, sourceRepo: item.SourceRepoURL, issues: a.issueRules(), state: item.State,
 		draft: item.Draft, crossRepo: item.CrossRepo, updated: item.UpdatedAt.UnixNano(),
 		detail: a.changeRequests.detail, standing: a.changeRequests.standing, standingErr: a.changeRequests.standingErr,
 		readOnly: a.requestReadOnly(), reading: a.requestCardReading(),
@@ -656,9 +585,10 @@ func (a *app) requestHeaderFace() requestHeaderSignature {
 }
 
 type requestBodySignature struct {
-	key, err, hidden, issueLink string
-	loading                     bool
-	detail                      *forge.Detail
+	key, err, hidden string
+	issues           issueRules
+	loading          bool
+	detail           *forge.Detail
 }
 
 func (a *app) changeRequestDetailPane() {
@@ -687,7 +617,7 @@ func (a *app) changeRequestDetailPane() {
 				cr := &a.changeRequests
 				return requestBodySignature{
 					key: changeRequestKey(item), err: cr.detailErr, loading: cr.detailLoading, detail: cr.detail,
-					hidden: strings.Join(a.settings.HiddenRequestParts, ","), issueLink: a.requestIssueLink(),
+					hidden: strings.Join(a.settings.HiddenRequestParts, ","), issues: a.issueRules(),
 				}
 			}), func(body requestBodySignature) {
 				switch {
@@ -919,6 +849,7 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 	})
 	ui.Divider()
 	pageProblem(func() string { return a.changeRequests.mutationErr })
+	a.issueSuggestion()
 	newContentNotice(func() bool { return a.changeRequests.news != nil }, "There is new activity on this request", func() {
 		if news := a.changeRequests.news; news != nil {
 			a.showRequestNews(*news)

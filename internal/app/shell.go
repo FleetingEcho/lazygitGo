@@ -474,6 +474,7 @@ func (s *shell) newTab(path string) *tab {
 	a.closeTab = func() { s.closeTabFor(a) }
 	a.onRecentRenamed = func(path, name string) { s.spreadRecentName(a, path, name) }
 	a.onHostingAccessChanged = func() { s.spreadHostingAccess(a) }
+	a.onIssueTrackersChanged = func() { s.spreadIssueTrackers(a) }
 	a.onGitToolsChanged = func() { s.spreadGitTools(a) }
 	a.cacheOpenRoots = func() []string {
 		roots := make([]string, 0, len(s.tabs))
