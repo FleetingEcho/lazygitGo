@@ -181,7 +181,7 @@ func (s *gitSession) replayReflog(ctx context.Context, redo bool, expected *stri
 		return nil
 
 	case reflogCommit:
-		// Undoing a commit, reset, or pull is soft so its changes remain in the
+		// Undoing a commit, absorb, reset, or pull is soft so its changes remain in the
 		// index. Reapplying it is a hard reset to the recorded post-action hash.
 		target, mode := action.from, ResetSoft
 		if redo {
@@ -282,6 +282,7 @@ func findReflogAction(entries []reflogEntry, redo bool) (reflogAction, bool) {
 
 func isCommitResetOrPull(name string) bool {
 	return strings.HasPrefix(name, "commit") ||
+		strings.HasPrefix(name, "absorb:") ||
 		strings.HasPrefix(name, "reset: moving to") ||
 		strings.HasPrefix(name, "pull")
 }

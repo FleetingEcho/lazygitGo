@@ -20,6 +20,7 @@ const (
 	OperationDiscard      = "discard"
 	OperationReset        = "reset"
 	OperationRebase       = "rebase"
+	OperationAbsorb       = "absorb"
 	OperationBranchDelete = "branch-delete"
 	OperationStashDrop    = "stash-drop"
 	OperationPatchApply   = "patch-apply"

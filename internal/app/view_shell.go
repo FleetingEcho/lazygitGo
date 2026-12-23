@@ -293,6 +293,7 @@ func (a *app) bodyView(topInset float32) {
 	a.branchListFilterModal()
 	a.historyChangesModal()
 	a.lineHistoryModal()
+	a.absorbModal()
 	a.commitDescriptionModal()
 	a.authorCardModal(false)
 	a.confirmModal()
