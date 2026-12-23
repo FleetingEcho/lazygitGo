@@ -779,6 +779,7 @@ func (a *app) lineHistoryList() {
 			}))
 			paneCollapseButton(&state.listCollapsed, "Hide the commit list")
 		})
+		a.lineHistorySources()
 		// What stands in the list's place changes rarely: the wait for the first
 		// commit, a word of why there is none, or the scrolling rows. The rows
 		// inside are made again as more come, but the scroll view stays, so
@@ -939,24 +940,69 @@ func (a *app) lineHistoryRow(index int, change repository.LineChange) {
 	})
 }
 
+// lineSourceMark is how the commits of one source are marked: a name and a
+// fill that stands out on a row, the chosen one too. It reports false for the
+// commits that are not marked.
+func lineSourceMark(source repository.LineChangeSource) (string, s.Color, bool) {
+	switch source {
+	case repository.LineFromBeforeMove:
+		return tr("Before move"), s.Hex("#7048c6"), true
+	case repository.LinePossiblyRelated:
+		return tr("Possibly related"), s.Hex("#a35200"), true
+	}
+	return "", s.Color{}, false
+}
+
+func lineSourceBadge[V ui.StringValue](text V, fill s.Color) ui.Element {
+	return pillBadge(text).Style(s.Background(fill), s.TextColor(s.Hex("#ffffff")), smallText(1), s.NoShrink(true))
+}
+
 // lineChangeBadge marks a commit that Git's line log did not reach, so that a
 // change to another file or place does not read as a mistake.
 func lineChangeBadge(change repository.LineChange) {
-	var label, tip string
-	switch change.Source {
-	case repository.LineFromBeforeMove:
-		label = tr("Before move")
+	label, fill, marked := lineSourceMark(change.Source)
+	if !marked {
+		return
+	}
+	tip := tr("Git blame names this commit for only a line or two, which may just look alike.")
+	if change.Source == repository.LineFromBeforeMove {
 		tip = tr("This changed the code before it was moved or copied here.")
 		if change.From != "" {
 			tip = trf("The code was in %s then, and was moved or copied here later.", change.From)
 		}
-	case repository.LinePossiblyRelated:
-		label = tr("Possibly related")
-		tip = tr("Git blame names this commit for only a line or two, which may just look alike.")
-	default:
-		return
 	}
-	pillBadge(label).Label(label).Tooltip(tip).Style(smallText(1), s.NoShrink(true))
+	lineSourceBadge(label, fill).Label(label).Tooltip(tip)
+}
+
+// lineSourceCount is how many of the listed commits have source.
+func (a *app) lineSourceCount(source repository.LineChangeSource) int {
+	n := 0
+	for _, i := range a.lineHistoryVisible() {
+		if a.lineHistory.changes[i].Source == source {
+			n++
+		}
+	}
+	return n
+}
+
+// lineHistorySources counts, under the search, the marked commits listed.
+func (a *app) lineHistorySources() {
+	sources := []repository.LineChangeSource{repository.LineFromBeforeMove, repository.LinePossiblyRelated}
+	marked := func() bool {
+		return slices.ContainsFunc(sources, func(source repository.LineChangeSource) bool { return a.lineSourceCount(source) > 0 })
+	}
+	ui.Show(liveBool(marked), func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(6), s.Wrap(true), s.Padding(6, 8),
+			s.Background(s.Palette.Surface),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
+			for _, source := range sources {
+				ui.Show(liveBool(func() bool { return a.lineSourceCount(source) > 0 }), func() {
+					label, fill, _ := lineSourceMark(source)
+					lineSourceBadge(live(func() string { return fmt.Sprintf("%s  %d", label, a.lineSourceCount(source)) }), fill)
+				})
+			}
+		})
+	})
 }
 
 // lineHistoryRowMenu is the menu of a commit in the list: where to see it, what
