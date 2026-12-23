@@ -22,10 +22,13 @@ type memoryDetails struct {
 	// LanguageServers is what the language servers hold. It is listed in the
 	// panel but is not part of Held or the status bar's figure.
 	LanguageServers uint64
+	// GraphicsDriver is what the system's graphics driver holds for the window.
+	// It is left out of Held and of the status bar's figure.
+	GraphicsDriver uint64
 }
 
-// Other is what is held beyond the Go heap and the thread stacks: the graphics
-// stack, the runtime's own tables and cgo allocations.
+// Other is what is held beyond the Go heap and the thread stacks: the window's
+// buffers, the runtime's own tables and cgo allocations.
 func (d memoryDetails) Other() uint64 {
 	used := d.HeapLive + d.HeapIdle + d.Stacks
 	if d.Held <= used {
@@ -46,6 +49,7 @@ func collectMemoryDetails(build *codeSearchBuildProgress) memoryDetails {
 		HeapLive: stats.HeapAlloc, HeapIdle: stats.HeapIdle - stats.HeapReleased,
 		Stacks: stats.StackInuse, Goroutines: runtime.NumGoroutine(),
 		LanguageServers: languageServerMemory(),
+		GraphicsDriver:  graphicsDriverMemory(),
 	}
 	if build.building() {
 		details.IndexBuild = build.held(stats.HeapAlloc)

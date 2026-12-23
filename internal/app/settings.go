@@ -372,6 +372,9 @@ type appSettings struct {
 	// buttons. Nil, including in older settings files, shows every action.
 	HiddenHeaderActions []string `json:"hiddenHeaderActions,omitempty"`
 	HiddenStatusActions []string `json:"hiddenStatusActions,omitempty"`
+	// ResourceRefresh is when the status bar's CPU and memory readout updates:
+	// empty with the frames drawn anyway, "live" every second.
+	ResourceRefresh string `json:"resourceRefresh,omitempty"`
 	// PinnedCommands, RecentCommands and ShellHistory are the command
 	// palette's pinned and recently run commands (by ID) and the shell lines
 	// run with its ! mode, newest first.
@@ -704,6 +707,9 @@ func normalizeSettings(s appSettings) appSettings {
 	s.HunkButtonWording = normalizeHunkButtonWording(s.HunkButtonWording)
 	s.HiddenHeaderActions = normalizeHiddenToolbarActions(s.HiddenHeaderActions, headerToolbarActions)
 	s.HiddenStatusActions = normalizeHiddenToolbarActions(s.HiddenStatusActions, statusToolbarActions)
+	if s.ResourceRefresh != resourceRefreshLive {
+		s.ResourceRefresh = resourceFollowsActivity
+	}
 	s.PinnedCommands = normalizeCommandList(s.PinnedCommands, 50)
 	s.RecentCommands = normalizeCommandList(s.RecentCommands, 20)
 	s.ShellHistory = normalizeCommandList(s.ShellHistory, 50)

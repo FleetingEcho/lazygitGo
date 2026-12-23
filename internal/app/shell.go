@@ -278,6 +278,8 @@ type shell struct {
 	refreshStop chan struct{}
 	// resourceStop ends the resource monitor with the window.
 	resourceStop chan struct{}
+	// resourceFollow refreshes the readout along with the window's frames.
+	resourceFollow resourceFollow
 	// traySignature is what the tray menu last showed.
 	traySignature string
 	// availableUpdate is the version the updater's last automatic check
@@ -347,7 +349,7 @@ func (s *shell) loadPreferences() {
 		_ = repository.SetGitLFSPath(s.settings.GitLFSPath)
 	}
 	s.settingsLoaded = true
-	setResourceReadoutVisible(toolbarActionVisible(s.settings.HiddenStatusActions, "resource-usage"))
+	applyResourceReadout(s.settings)
 	currentLanguage = normalizeLanguage(s.settings.Language)
 	quitOnClose = s.settings.QuitOnClose
 }
@@ -590,6 +592,7 @@ func (s *shell) view() {
 		st.Background(st.Palette.Surface), st.TextColor(st.Palette.Text), st.MaxWidth(340),
 		st.Shadow(st.BoxShadow{Y: 8, Blur: 24, Color: st.RGBA(0, 0, 0, 0.28)})))
 	followSettings(s.activeApp)
+	ui.AfterFrame(s.followResourceFrame)
 	s.registerShortcuts()
 	// The notifications start on the page's own top edge, below the title bar
 	// and its divider.

@@ -27,19 +27,9 @@ func TestHiddenLargeTabReleasesItsFilesAndReadsThemAgain(t *testing.T) {
 	}
 	load()
 
-	// Shown again before the time is up: nothing is given away.
+	// A hidden tab gives its files up at once.
 	a.hideCodeFiles()
-	a.showCodeFiles()
-	go release[0]()
-	updates.waitForUpdate(t)
-	if len(a.code.files) != len(paths) {
-		t.Fatal("a tab shown again still gave up its files")
-	}
-
-	a.hideCodeFiles()
-	go release[1]()
-	updates.waitForUpdate(t)
-	if a.code.files != nil || a.code.rows != nil || a.code.filesLoaded {
+	if a.code.files != nil || a.code.rows != nil || a.code.filesLoaded || len(release) != 0 {
 		t.Fatalf("the hidden tab kept %d files and %d rows", len(a.code.files), len(a.code.rows))
 	}
 	a.showCodeFiles()
@@ -47,4 +37,32 @@ func TestHiddenLargeTabReleasesItsFilesAndReadsThemAgain(t *testing.T) {
 		t.Fatal("showing the tab did not read its files again")
 	}
 	updates.waitForUpdate(t)
+
+	// A busy tab keeps them, and gives them up once the work is over.
+	load()
+	a.code.searchRunning = true
+	a.hideCodeFiles()
+	if len(a.code.files) != len(paths) || len(release) != 1 {
+		t.Fatal("a searching tab gave up its files")
+	}
+	a.code.searchRunning = false
+	go release[0]()
+	updates.waitForUpdate(t)
+	if a.code.files != nil {
+		t.Fatal("the files were kept after the search ended")
+	}
+	a.showCodeFiles()
+	updates.waitForUpdate(t)
+
+	// Shown again before the retry: nothing is given away.
+	load()
+	a.code.searchRunning = true
+	a.hideCodeFiles()
+	a.showCodeFiles()
+	a.code.searchRunning = false
+	go release[1]()
+	updates.waitForUpdate(t)
+	if len(a.code.files) != len(paths) {
+		t.Fatal("a tab shown again still gave up its files")
+	}
 }

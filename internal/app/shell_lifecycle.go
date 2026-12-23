@@ -126,7 +126,7 @@ func (s *shell) moveTab(src, dst *tab) {
 }
 
 // startResourceMonitor measures what the app and the git processes below it use,
-// publishes the average of each resourcePublishEvery for the status bar, and
+// keeps the average of each resourcePublishEvery for the status bar, and
 // watches for a stuck window or an overloaded machine.
 func (s *shell) startResourceMonitor() {
 	if s.window == nil || s.postMain == nil || s.resourceStop != nil {
@@ -158,44 +158,19 @@ func (s *shell) startResourceMonitor() {
 		total := systemMemoryBytes()
 		published := time.Now()
 		lastFree := time.Now()
+		// sent is what the live readout was last told, empty when nothing.
+		sent, hidden := "", false
 		for {
-			if resourceReadoutHidden.Load() {
-				// The readout is hidden: stop measuring altogether. Nothing
-				// below runs and the ticker is off, so the goroutine sleeps
-				// until the readout returns or the window closes. Only the
-				// cheap check for idle heap to hand back keeps its own slow
-				// timer, as it does not depend on the readout.
-				ticker.Stop()
-				averager = resourceAverager{}
-				publish(nil)
-				idle := time.NewTimer(freeIdleHeapEvery)
-				resumed := false
-				for !resumed {
-					select {
-					case <-stop:
-						idle.Stop()
-						return
-					case <-resourceReadoutWake:
-						resumed = true
-					case <-idle.C:
-						freeIdleHeap()
-						idle.Reset(freeIdleHeapEvery)
-					}
-				}
-				idle.Stop()
-				if resourceReadoutHidden.Load() {
-					continue
-				}
-				guard.reset()
-				published = time.Now()
-				ticker.Reset(resourceSampleEvery)
-			}
 			select {
 			case <-stop:
 				return
 			case now := <-ticker.C:
-				if resourceReadoutHidden.Load() {
-					continue
+				if resourceReadoutHidden.Load() != hidden {
+					hidden = !hidden
+					sent = ""
+					if hidden {
+						publish(nil)
+					}
 				}
 				var fresh *resourceSnapshot
 				if cpu, rss, ok := readProcessTree(); ok {
@@ -203,7 +178,18 @@ func (s *shell) startResourceMonitor() {
 					if now.Sub(published) >= resourcePublishEvery {
 						published = now
 						snapshot := averager.average(runtime.NumCPU(), total)
-						publish(&snapshot)
+						resourceLatest.Store(&snapshot)
+						// A message to the window draws a frame, so only the
+						// live readout sends one; otherwise the window takes
+						// the figures when it draws anyway.
+						if !hidden && resourceLive.Load() {
+							if as := resourceShownAs(snapshot); as != sent {
+								sent = as
+								publish(&snapshot)
+							}
+						} else {
+							sent = ""
+						}
 						fresh = &snapshot
 						// Go keeps memory it no longer needs for a long time; give
 						// it back when a lot is idle, so a spike does not linger.

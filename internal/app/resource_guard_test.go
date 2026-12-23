@@ -278,7 +278,7 @@ func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 	h.waitFor(t, "the measurement", func() bool { return h.app.memoryDetails.data != nil && !h.app.memoryDetails.loading })
 	h.refresh()
 	for _, want := range []string{"Memory details", "Held by the app", "Go heap, live data", "Go heap, freed but not yet returned",
-		"Thread stacks", "Everything else (graphics, runtime)", "Return idle memory"} {
+		"Thread stacks", "Everything else (window, runtime)", "Status bar refresh", "Follow activity", "Return idle memory"} {
 		if !h.tester.HasText(want) {
 			t.Errorf("the panel has no %q: %q", want, h.texts())
 		}
@@ -401,26 +401,10 @@ func TestMemoryPanelMeasuresAgainEverySecondWhileOpen(t *testing.T) {
 }
 
 // Hiding the readout closes the panel and ends the measuring that hangs from
-// it; showing it again wakes the monitor once.
+// it.
 func TestHidingTheReadoutStopsTheMeasuring(t *testing.T) {
 	defer setResourceReadoutVisible(true)
 	setResourceReadoutVisible(true)
-	for len(resourceReadoutWake) > 0 {
-		<-resourceReadoutWake
-	}
-	setResourceReadoutVisible(true)
-	if len(resourceReadoutWake) != 0 {
-		t.Fatal("a readout that was never hidden must not wake the monitor")
-	}
-	setResourceReadoutVisible(false)
-	if !resourceReadoutHidden.Load() {
-		t.Fatal("hiding the readout did not stop the monitor")
-	}
-	setResourceReadoutVisible(true)
-	if resourceReadoutHidden.Load() || len(resourceReadoutWake) != 1 {
-		t.Fatalf("showing the readout must wake the sleeping monitor once, queued %d", len(resourceReadoutWake))
-	}
-	<-resourceReadoutWake
 
 	h := menuTestApp(t)
 	h.app.memoryDetails.open = true
