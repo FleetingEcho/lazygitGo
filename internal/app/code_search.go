@@ -233,6 +233,7 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 // search. It is safe for concurrent use.
 type workspaceFileScanner struct {
 	root       string
+	resolver   *searchPathResolver // one search's, so it never goes stale
 	options    workspaceSearchOptions
 	expression *regexp.Regexp
 	// needle is the folded literal that every matching file must contain, or nil
@@ -244,7 +245,7 @@ type workspaceFileScanner struct {
 }
 
 func newWorkspaceFileScanner(root string, options workspaceSearchOptions, expression *regexp.Regexp) *workspaceFileScanner {
-	scanner := &workspaceFileScanner{root: root, options: options, expression: expression}
+	scanner := &workspaceFileScanner{root: root, resolver: newSearchPathResolver(root), options: options, expression: expression}
 	switch {
 	case expression != nil:
 	case options.CaseSensitive:
@@ -295,7 +296,7 @@ func (s *workspaceFileScanner) scan(ctx context.Context, cleaned string, limit i
 	data, ok := s.prefetched[cleaned]
 	if s.prefetched == nil {
 		var filename string
-		if filename, ok = resolveWorkspaceSearchPath(s.root, cleaned); ok {
+		if filename, _, ok = s.resolver.resolve(cleaned); ok {
 			data, ok = workspaceSearchReadFile(ctx, filename)
 		}
 	}

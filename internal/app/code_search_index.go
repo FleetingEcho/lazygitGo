@@ -13,7 +13,6 @@ import (
 	"io/fs"
 	"math"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -619,6 +618,7 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 			return missing, err
 		}
 	}
+	resolver := newSearchPathResolver(resolvedRoot)
 	for _, candidate := range paths {
 		if err = ctx.Err(); err != nil {
 			return missing, err
@@ -642,13 +642,8 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 			}
 			continue
 		}
-		filename, ok := resolveWorkspaceSearchPath(resolvedRoot, cleaned)
-		if !ok {
-			manifest.Files[cleaned] = codeSearchIndexFile{}
-			continue
-		}
-		before, statErr := os.Stat(filename)
-		if statErr != nil || !before.Mode().IsRegular() {
+		filename, before, ok := resolver.resolve(cleaned)
+		if !ok || before == nil || !before.Mode().IsRegular() {
 			manifest.Files[cleaned] = codeSearchIndexFile{}
 			continue
 		}
@@ -781,6 +776,7 @@ func exceedsSourceBytes(ctx context.Context, resolvedRoot string, paths, exclude
 		}
 		return false, nil
 	}
+	resolver := newSearchPathResolver(resolvedRoot)
 	for _, candidate := range paths {
 		if err := ctx.Err(); err != nil {
 			return false, err
@@ -792,12 +788,8 @@ func exceedsSourceBytes(ctx context.Context, resolvedRoot string, paths, exclude
 		if !ok {
 			continue
 		}
-		filename, ok := resolveWorkspaceSearchPath(resolvedRoot, cleaned)
-		if !ok {
-			continue
-		}
-		info, err := os.Stat(filename)
-		if err != nil || !info.Mode().IsRegular() {
+		_, info, ok := resolver.resolve(cleaned)
+		if !ok || info == nil || !info.Mode().IsRegular() {
 			continue
 		}
 		if codeSearchIndexSkipsFile(cleaned, info.Size()) {
@@ -940,42 +932,14 @@ func codeSearchIndexFresh(ctx context.Context, resolvedRoot string, paths, exclu
 	// Resolving and statting every file dominates a query on a large
 	// repository, and the files are independent, so check them concurrently.
 	var stale atomic.Bool
-	// Most files are plain regular files, so resolve each directory once and
-	// Lstat the file inside it. Anything else takes the full symlink resolution.
-	var directories sync.Map
-	resolveDirectory := func(directory string) (string, bool) {
-		if directory == "." {
-			return resolvedRoot, true
-		}
-		if cached, ok := directories.Load(directory); ok {
-			resolved, _ := cached.(string)
-			return resolved, resolved != ""
-		}
-		resolved, ok := resolveWorkspaceSearchPath(resolvedRoot, directory)
-		directories.Store(directory, resolved)
-		return resolved, ok
-	}
+	resolver := newSearchPathResolver(resolvedRoot)
 	check := func(file checked) {
-		var info fs.FileInfo
-		var err error
-		if directory, ok := resolveDirectory(path.Dir(file.cleaned)); ok {
-			info, err = os.Lstat(filepath.Join(directory, path.Base(file.cleaned)))
-		}
-		if info == nil || err != nil || !info.Mode().IsRegular() {
-			filename, ok := resolveWorkspaceSearchPath(resolvedRoot, file.cleaned)
-			if !ok {
-				if file.entry.Present {
-					stale.Store(true)
-				}
-				return
+		_, info, ok := resolver.resolve(file.cleaned)
+		if !ok || info == nil || !info.Mode().IsRegular() {
+			if file.entry.Present {
+				stale.Store(true)
 			}
-			info, err = os.Stat(filename)
-			if err != nil || !info.Mode().IsRegular() {
-				if file.entry.Present {
-					stale.Store(true)
-				}
-				return
-			}
+			return
 		}
 		if !file.entry.Present || file.entry.Size != info.Size() || file.entry.ModTime != info.ModTime().UnixNano() || file.entry.ChangeTime != searchChangeTime(info) {
 			stale.Store(true)
@@ -1093,6 +1057,7 @@ func trainCodeSearchIndex(ctx context.Context, trainer codeSearchIndexBuilder, r
 		}
 		return
 	}
+	resolver := newSearchPathResolver(resolvedRoot)
 	for i := 0; i < len(paths) && ctx.Err() == nil; i += stride {
 		if !filter.pathIncluded(paths[i]) {
 			continue
@@ -1101,12 +1066,8 @@ func trainCodeSearchIndex(ctx context.Context, trainer codeSearchIndexBuilder, r
 		if !ok {
 			continue
 		}
-		filename, ok := resolveWorkspaceSearchPath(resolvedRoot, cleaned)
-		if !ok {
-			continue
-		}
-		info, err := os.Stat(filename)
-		if err != nil || !info.Mode().IsRegular() || codeSearchIndexSkipsFile(cleaned, info.Size()) {
+		filename, info, ok := resolver.resolve(cleaned)
+		if !ok || info == nil || !info.Mode().IsRegular() || codeSearchIndexSkipsFile(cleaned, info.Size()) {
 			continue
 		}
 		// A separate reader keeps the sample out of the build's per-file reads.

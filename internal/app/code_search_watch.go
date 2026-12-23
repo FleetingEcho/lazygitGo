@@ -93,12 +93,13 @@ func (l *liveFlit) flush() {
 			l.watchFailed()
 		}
 	}
+	resolver := newSearchPathResolver(l.base.Root)
 	for name, seq := range pending {
 		if l.ctx.Err() != nil {
 			return
 		}
 		if l.files[name] {
-			l.refresh(name, true)
+			l.refresh(resolver, name, true)
 		} else if l.entry(name).Present {
 			l.mu.Lock()
 			l.apply(name, flitChange{})
@@ -159,11 +160,12 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 			}
 			l.queue.Unlock()
 			before := l.updated
+			resolver := newSearchPathResolver(l.base.Root)
 			for name := range l.files {
 				if l.ctx.Err() != nil {
 					return
 				}
-				l.refresh(name, false)
+				l.refresh(resolver, name, false)
 			}
 			l.scheduleLarge()
 			if save == nil && !before.Equal(l.updated) {
