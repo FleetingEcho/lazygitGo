@@ -119,7 +119,7 @@ func (a *app) issueListProblem(message string) {
 	case a.hostingNotApplied():
 		issueEmpty(settingsIcon, s.Palette.TextMuted, tr("Git hosting is turned off"),
 			tr("Select a Git hosting configuration for this repository to see its issues."),
-			func() { navPrimaryButton(tr("Set up configuration")).OnClick(handler(a.openHostingAccess)) })
+			func() { navPrimaryButton(tr("Add")).OnClick(handler(a.openHostingAccess)) })
 	default:
 		issueEmpty(warningIcon, s.Palette.Warning, tr("Could not load issues"), message, func() {
 			navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
