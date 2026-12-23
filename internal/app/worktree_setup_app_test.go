@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -134,9 +135,19 @@ func TestWorktreeCommandRunsInItsTerminal(t *testing.T) {
 	a := h.app
 	a.openPreparedWorktree(repository.Worktree{Path: dir}, "echo ready > ran.txt", false)
 	t.Cleanup(a.shutdown)
-	h.waitFor(t, "the command to run", func() bool {
+	// A shell writing a file sends the app no update, so look for the file
+	// itself. The first terminal on a machine may download its library.
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		h.updates.flushPending()
 		h.refresh()
 		data, _ := os.ReadFile(filepath.Join(dir, "ran.txt"))
-		return strings.TrimSpace(string(data)) == "ready"
-	})
+		if strings.TrimSpace(string(data)) == "ready" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the command did not run")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
