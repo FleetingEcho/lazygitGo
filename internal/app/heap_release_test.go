@@ -19,3 +19,21 @@ func TestTheHeapIsReleasedOnceQuiet(t *testing.T) {
 		t.Fatal("a lot of idle heap was kept while busy")
 	}
 }
+
+// Parts read while the total moved are read again, but not for ever.
+func TestMemoryPartsAreReadUntilTheTotalHolds(t *testing.T) {
+	totals := []uint64{100 << 20, 142 << 20}
+	reads := 0
+	readSteadily(func() uint64 { return totals[min(reads, 1)] }, func() uint64 {
+		reads++
+		return totals[1]
+	})
+	if reads != 2 {
+		t.Fatalf("read %d times after the total moved once, want 2", reads)
+	}
+	reads = 0
+	readSteadily(func() uint64 { return 0 }, func() uint64 { reads++; return 100 << 20 })
+	if reads != 4 {
+		t.Fatalf("read %d times from a total that never holds, want 4", reads)
+	}
+}

@@ -284,7 +284,7 @@ func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 		}
 	}
 	details := h.app.memoryDetails.data
-	if details.HeapLive == 0 || details.Held == 0 || details.Goroutines == 0 {
+	if details.GoHeap == 0 || details.Held == 0 || details.Goroutines == 0 {
 		t.Fatalf("the measurement is empty: %+v", details)
 	}
 	if h.tester.HasText("Biggest allocations in use, by the code that made them") {
@@ -394,6 +394,12 @@ func TestMemoryPanelMeasuresAgainEverySecondWhileOpen(t *testing.T) {
 		data := h.app.memoryDetails.data
 		return data != nil && data.At.After(first)
 	})
+	// The status bar shows what the open panel measured.
+	h.refresh()
+	want := resourceUsageText(resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: h.app.memoryDetails.data.Held, TotalBytes: 16 << 30})
+	if !h.tester.HasText(want) {
+		t.Errorf("the status bar does not say %q with the panel open: %q", want, h.texts())
+	}
 	// Measuring again under the figures on screen shows no spinner.
 	if h.tester.HasText("Measuring…") {
 		t.Fatal("a repeated measurement showed the loading spinner")

@@ -11,9 +11,8 @@ type memoryDetails struct {
 	// Held is what the status bar shows: the process's memory without the
 	// graphics driver's part.
 	Held uint64
-	// GoHeap is what the system charges the app for the Go heap, and HeapLive
-	// the part of it holding data the app can still reach.
-	GoHeap, HeapLive uint64
+	// GoHeap is what the system charges the app for the Go heap.
+	GoHeap uint64
 	// WindowBuffers is the pictures of the window, and GraphicsDriver what the
 	// system's graphics driver holds for it. Both are zero off macOS.
 	WindowBuffers, GraphicsDriver uint64
@@ -39,22 +38,31 @@ func (d memoryDetails) Other() uint64 {
 	return total - min(total, d.GoHeap+d.WindowBuffers+d.GraphicsDriver)
 }
 
-// collectMemoryDetails measures the process. It collects garbage first, so the
-// live figure describes data that is still reachable, which takes a moment: it
-// runs off the UI thread.
+// collectMemoryDetails measures the process, off the UI thread.
 func collectMemoryDetails(build *codeSearchBuildProgress) memoryDetails {
-	runtime.GC()
+	// What an index build holds is read from the live heap, which needs the
+	// garbage collected first.
+	if build.building() {
+		runtime.GC()
+	}
 	var stats runtime.MemStats
 	runtime.ReadMemStats(&stats)
-	goHeap, buffers := chargedRegions()
+	// Drawing allocates and frees the window's buffers in the middle of a
+	// measurement, so the parts are read again until the total held still.
+	var goHeap, buffers, held, driver uint64
+	readSteadily(func() uint64 { return privateMemoryOfSelf() + graphicsDriverMemory() }, func() uint64 {
+		goHeap, buffers = chargedRegions()
+		held, driver = ownPrivateMemory(), graphicsDriverMemory()
+		return held + driver
+	})
 	if goHeap == 0 {
 		// The system does not tell the heap apart: the runtime's own count.
 		goHeap = stats.HeapSys - stats.HeapReleased
 	}
 	details := memoryDetails{
-		At: time.Now(), Held: ownPrivateMemory(),
-		GoHeap: goHeap, HeapLive: stats.HeapAlloc,
-		WindowBuffers: buffers, GraphicsDriver: graphicsDriverMemory(),
+		At: time.Now(), Held: held,
+		GoHeap:        goHeap,
+		WindowBuffers: buffers, GraphicsDriver: driver,
 		Goroutines:      runtime.NumGoroutine(),
 		LanguageServers: languageServerMemory(),
 	}
@@ -62,6 +70,23 @@ func collectMemoryDetails(build *codeSearchBuildProgress) memoryDetails {
 		details.IndexBuild = build.held(stats.HeapAlloc)
 	}
 	return details
+}
+
+// steadyWithin is how much the total may move during a measurement for its
+// parts to be taken as belonging together.
+const steadyWithin = 4 << 20
+
+// readSteadily reads the parts, which returns the total as of after them, until
+// that total is what it was before. It gives up after a few tries: the next
+// measurement is a second away.
+func readSteadily(total, parts func() uint64) {
+	for range 4 {
+		before := total()
+		after := parts()
+		if max(before, after)-min(before, after) <= steadyWithin {
+			return
+		}
+	}
 }
 
 // memoryDetailsState is the panel the status bar's readout opens.
@@ -116,9 +141,7 @@ func ownPrivateMemory() uint64 {
 }
 
 // memoryDetailsRefresh is how often the panel measures again while it is open.
-// Each time draws a frame, and the driver and spare window buffers are only
-// freed after a couple of seconds without one.
-const memoryDetailsRefresh = 5 * time.Second
+const memoryDetailsRefresh = time.Second
 
 // indexBuilding reports whether this tab is building its code search index.
 func (a *app) indexBuilding() bool { return a.code.searchIndex.progress.building() }
