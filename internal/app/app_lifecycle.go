@@ -474,6 +474,15 @@ func launchPathFrom(workingDir string, args []string) string {
 		if arg == "" || strings.HasPrefix(arg, "-") {
 			continue
 		}
+		if address, ok := launchAddress(arg); ok {
+			if _, remote := canonicalRemoteReference(address); remote {
+				return address
+			}
+			return repository.CanonicalWorkspacePath(address)
+		}
+		if inside, ok := wslArgument(workingDir, arg); ok {
+			return repository.CanonicalWorkspacePath(inside)
+		}
 		// SSH references are already absolute workspace identities. Resolving
 		// them as native paths would turn ssh:// into a local ssh:/ path.
 		if remote, ok := canonicalRemoteReference(arg); ok {

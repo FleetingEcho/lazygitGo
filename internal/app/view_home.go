@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"cmp"
 	"math"
 	"slices"
@@ -376,7 +377,7 @@ func (a *app) terminalLaunchTooltip(anchor ui.Element) {
 					}
 				})
 				ui.Column().Style(s.Gap(5)).Children(func() {
-					for _, command := range []string{"lazygitgo .", "lazygitgo ~/work/project", "lazygitgo ssh://user@host/path"} {
+					for _, command := range terminalExamples() {
 						ui.Box().Style(s.Padding(3, 8), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 							s.Background(s.Palette.Accent.Alpha(0.12)), s.BorderWidth(1),
 							s.BorderColor(s.Palette.Accent.Alpha(0.3))).Children(func() {
@@ -390,6 +391,16 @@ func (a *app) terminalLaunchTooltip(anchor ui.Element) {
 			})
 		})
 	})
+}
+
+// terminalExamples are the command lines the terminal card shows.
+func terminalExamples() []string {
+	examples := []string{"lazygitgo .", "lazygitgo ~/work/project", "lazygitgo ssh://user@host/path",
+		"lazygitgo docker://container/path", "lazygitgo podman://container/path"}
+	if runtime.GOOS == "windows" {
+		examples = append(examples, "lazygitgo wsl://Ubuntu/home/me/project")
+	}
+	return examples
 }
 
 // terminalInstallButton installs the terminal command in one click. Once it
