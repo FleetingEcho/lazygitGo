@@ -250,6 +250,7 @@ func openLiveFlitWithLimit(parent, ctx context.Context, dir, root string, paths,
 			return nil, err
 		}
 	}
+	resolver := newSearchPathResolver(l.base.Root)
 	for name := range l.files {
 		if ctx.Err() != nil || life.Err() != nil {
 			l.close()
@@ -261,7 +262,7 @@ func openLiveFlitWithLimit(parent, ctx context.Context, dir, root string, paths,
 				continue
 			}
 		}
-		l.refresh(name, false)
+		l.refresh(resolver, name, false)
 	}
 	for name := range m.Files {
 		if !l.files[name] && l.entry(name).Present {
@@ -298,11 +299,13 @@ func (l *liveFlit) entry(name string) codeSearchIndexFile {
 	return l.base.Files[name]
 }
 
-func (l *liveFlit) refresh(name string, force bool) {
-	filename, ok := resolveWorkspaceSearchPath(l.base.Root, name)
+// refresh reads name again if it changed, or in any case when forced. resolver
+// is shared by the files of one pass.
+func (l *liveFlit) refresh(resolver *searchPathResolver, name string, force bool) {
+	filename, info, ok := resolver.resolve(name)
 	var entry codeSearchIndexFile
 	if ok {
-		if info, err := os.Stat(filename); err == nil && info.Mode().IsRegular() {
+		if info != nil && info.Mode().IsRegular() {
 			entry = codeSearchIndexFile{Present: true, Size: info.Size(), ModTime: info.ModTime().UnixNano(), ChangeTime: searchChangeTime(info)}
 		}
 	}
