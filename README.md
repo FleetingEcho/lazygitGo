@@ -191,7 +191,7 @@ Install [Git](https://git-scm.com/), then download the package for your system f
 
 **macOS first launch.** The app is not yet notarized, so macOS may say it cannot be verified or is damaged. It is not damaged. Drag it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/lazygitGo.app` once. A build you make yourself shows no prompt: see [Build from source](#build-from-source).
 
-Then open a local repository, choose **Open SSH** for a remote Linux one, or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
+Then open a local repository, choose **Open SSH** for a remote Linux one, **Open container** for one in Docker or Podman ([details](docs/guide.md#repositories-in-containers)), or **Clone** on Home. On Windows, a repository inside WSL opens like any local folder, from its `\\wsl.localhost\...` path ([details](docs/guide.md#repositories-inside-wsl)). From a terminal, `lazygitgo .` opens a folder in the running window ([details](docs/guide.md#open-a-repository-from-the-terminal)).
 
 > **Compatibility.** Verification is tied to the Git and SSH versions in its logs. **Git 2.32 has not been verified.** See [version and capability evidence](docs/verification.md#version-and-capability-evidence).
 
@@ -249,7 +249,7 @@ cd lazygitGo
 
 Windows supports [all 12 targets](docs/guide.md#development-shortcuts) without installing Make. Replace `make` with `.\make.cmd`, including for `test` to test changed packages. Before opening a pull request, run `.\make.cmd check full-test` on Windows or `make check full-test` on macOS and Linux.
 
-You can also use `go tool mygo dev` and `go tool mygo build` on all platforms. Use `go tool mygo build -platform windows/amd64` for a Windows AMD64 installer.
+You can also use `go tool mygo dev` and `go tool mygo build` on all platforms, after `go run ./scripts/containerhelper` (the helper embedded for containers). Use `go tool mygo build -platform windows/amd64` for a Windows AMD64 installer.
 
 New UI strings go through `tr(...)` and need a translation in every catalog under `internal/app/i18n*.go`. See [Development](docs/guide.md#development) and [Publishing signed updates](docs/guide.md#publishing-signed-updates).
 

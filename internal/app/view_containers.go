@@ -1,0 +1,352 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/container"
+	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
+)
+
+// containerListTimeout bounds asking the engines, one of which may be a remote
+// host that does not answer.
+const containerListTimeout = 30 * time.Second
+
+// containerPickerState is the first step of "Open container": the running
+// containers. Its folders are browsed as an SSH profile's are.
+type containerPickerState struct {
+	// open makes the workspace picker choose among containers, not profiles.
+	open    bool
+	loading bool
+	found   []container.Container
+	// err is why an engine could not be asked, and hint what to do about it.
+	err, hint string
+	// noEngine is a machine without either: nothing went wrong.
+	noEngine bool
+	// query narrows the list by name or image.
+	query string
+	// showHidden lists the hidden containers, to bring them back.
+	showHidden bool
+	seq        uint64
+	cancel     context.CancelFunc
+}
+
+func (p *containerPickerState) stop() {
+	p.seq++
+	p.loading = false
+	if p.cancel != nil {
+		p.cancel()
+		p.cancel = nil
+	}
+}
+
+func (a *app) openContainerPicker() {
+	a.openSSHWorkspacePicker()
+	a.ssh.containers.open = true
+	a.loadContainers()
+}
+
+// loadContainers asks the engines what runs now.
+func (a *app) loadContainers() {
+	picker := &a.ssh.containers
+	picker.stop()
+	picker.loading, picker.err, picker.hint, picker.noEngine = true, "", "", false
+	sequence := picker.seq
+	ctx, cancel := context.WithTimeout(context.Background(), containerListTimeout)
+	picker.cancel = cancel
+	list := a.listContainers
+	if list == nil {
+		list = container.List
+	}
+	go func() {
+		defer a.recoverBackground()
+		defer cancel()
+		found, err := list(ctx)
+		a.updateChanged(func() bool {
+			if sequence != a.ssh.containers.seq || !a.ssh.workspaceOpen {
+				return false
+			}
+			a.ssh.containers.loading, a.ssh.containers.cancel = false, nil
+			a.ssh.containers.found = found
+			a.ssh.containers.noEngine = errors.Is(err, container.ErrNoEngine)
+			if err != nil {
+				a.ssh.containers.err, a.ssh.containers.hint = containerProblem(err)
+			}
+			return true
+		})
+	}()
+}
+
+// chooseContainer goes on to the folders of one container, starting where its
+// image says work starts.
+func (a *app) chooseContainer(found container.Container) {
+	a.cancelSSHWorkspaceResolve()
+	a.ssh.browser = sshBrowserState{}
+	a.ssh.workspaceProfileID = sshworkspace.ContainerProfile(found.Engine, found.Name).ID
+	a.ssh.workspaceRoot = defaultSSHFolder
+	if validSSHRoot(found.Workdir) && found.Workdir != "/" {
+		a.ssh.workspaceRoot = found.Workdir
+	}
+	a.ssh.workspaceError, a.ssh.connectError = "", ""
+	a.refreshSSHBrowserOnSelection()
+}
+
+func (a *app) containerStep() {
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Gap(10)).Children(a.containerList)
+}
+
+func (a *app) containerList() {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+		input := searchField(bind(&a.ssh.containers.query)).Placeholder(tr("Search containers"))
+		input.Label(tr("Search containers")).Style(s.Grow(1), s.MinWidth(0))
+		// The hidden ones have a list of their own, once there are any.
+		ui.Show(live(func() bool { return a.ssh.containers.showHidden || a.hiddenContainerCount() > 0 }), a.containerTabs, nil)
+		flatIconButton("Refresh containers", "Refresh containers", refreshIcon, 15, 5,
+			func() bool { return a.ssh.containers.loading }, a.loadContainers)
+	})
+	type shape struct {
+		loading bool
+		count   int
+		err     string
+		seq     uint64
+		hidden  bool
+	}
+	ui.DynamicOn(live(func() shape {
+		p := &a.ssh.containers
+		return shape{p.loading, len(p.found), p.err, p.seq, p.showHidden}
+	}), func(now shape) {
+		switch {
+		case now.loading:
+			ui.Row().Style(s.Grow(1), s.Justify(s.Center), s.Align(s.Center), s.Gap(8), s.Padding(24)).Children(func() {
+				ui.Spinner().Label(tr("Looking for containers…"))
+				ui.Text(tr("Looking for containers…")).Style(s.TextColor(s.Palette.TextMuted))
+			})
+		case now.count == 0 && a.ssh.containers.noEngine:
+			containerNotice(containerIcon, s.Palette.TextMuted, now.err, a.ssh.containers.hint)
+		case now.count == 0 && now.err != "":
+			containerNotice(warningIcon, s.Palette.Warning, now.err, a.ssh.containers.hint)
+		case now.count == 0:
+			containerNotice(containerIcon, s.Palette.TextMuted, tr("No running containers"), tr("Start a container, then refresh."))
+		default:
+			a.containerRows(now.hidden)
+		}
+	})
+}
+
+// containerTabs switches between the listed containers and the hidden ones.
+func (a *app) containerTabs() {
+	selected := bindFunc(func() int {
+		if a.ssh.containers.showHidden {
+			return 1
+		}
+		return 0
+	}, func(v int) { a.ssh.containers.showHidden = v == 1 })
+	tabs := ui.TabsBase(selected)
+	recordedInput(tabs.List).Label(tr("Container list"))
+	tabs.List.Style(s.Direction(s.Horizontal), s.Gap(2), s.Padding(2), s.NoShrink(true), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
+	tabs.List.Children(func() {
+		for _, hidden := range []bool{false, true} {
+			label := live(func() string {
+				count := a.hiddenContainerCount()
+				if hidden {
+					return trf("Hidden %d", count)
+				}
+				return trf("Running %d", len(a.ssh.containers.found)-count)
+			})
+			tab := tabs.Tab().Label(label)
+			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(4, 11), cornerRadius(6), s.NoShrink(true),
+				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
+				s.Checked(s.Background(s.Palette.Background), s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
+			tab.Children(func() { ui.Text(label).Style(s.SingleLine(true), smallText(1)) })
+		}
+	})
+}
+
+const containerRowHeight = 58
+
+func containerKey(c container.Container) string { return c.Engine + "/" + c.Name }
+
+func (a *app) containerHidden(c container.Container) bool {
+	return slices.Contains(a.settings.HiddenContainers, containerKey(c))
+}
+
+// hiddenContainerCount counts the running containers that are hidden.
+func (a *app) hiddenContainerCount() int {
+	count := 0
+	for _, one := range a.ssh.containers.found {
+		if a.containerHidden(one) {
+			count++
+		}
+	}
+	return count
+}
+
+// setContainerHidden takes a container off the list, or brings it back.
+func (a *app) setContainerHidden(c container.Container, hidden bool) {
+	kept := slices.DeleteFunc(slices.Clone(a.settings.HiddenContainers), func(key string) bool { return key == containerKey(c) })
+	if hidden {
+		kept = append(kept, containerKey(c))
+	}
+	a.settings.HiddenContainers = kept
+	// Nothing is left to bring back: the list is what there is to see.
+	if a.hiddenContainerCount() == 0 {
+		a.ssh.containers.showHidden = false
+	}
+	a.saveSettings()
+}
+
+// containerRows lists the containers, hidden or not, that match the search, in
+// one framed list. Only the rows in view are built, so a machine with thousands
+// costs no more than one with ten.
+func (a *app) containerRows(hidden bool) {
+	matching := func() []container.Container {
+		query := strings.ToLower(strings.TrimSpace(a.ssh.containers.query))
+		var found []container.Container
+		for _, one := range a.ssh.containers.found {
+			if a.containerHidden(one) == hidden &&
+				(strings.Contains(strings.ToLower(one.Name), query) || strings.Contains(strings.ToLower(one.Image), query)) {
+				found = append(found, one)
+			}
+		}
+		return found
+	}
+	// Why there is no row, when there is none.
+	nothing := func() string {
+		switch {
+		case len(matching()) > 0:
+			return ""
+		case strings.TrimSpace(a.ssh.containers.query) != "":
+			return "No matching containers"
+		}
+		return "All running containers are hidden"
+	}
+	ui.DynamicOn(live(nothing), func(why string) {
+		if why != "" {
+			containerNotice(containerIcon, s.Palette.TextMuted, tr(why), "")
+			return
+		}
+		framedList(matching, containerKey, containerRowHeight, tr("Running containers"),
+			func(c container.Container) ui.Element { return a.containerRow(c, hidden) })
+	})
+}
+
+// framedList is a picker's list: one frame, a hairline between the rows, the
+// row under the pointer lit. It is as tall as what it holds, scrolls once the
+// dialog is full, and builds only the rows in view.
+func framedList[T any](items func() []T, key func(T) string, rowHeight float32, label string, row func(T) ui.Element) {
+	frame := ui.Column().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0), s.Padding(4), s.BorderWidth(1),
+		s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
+	frame.Children(func() {
+		list := ui.List(live(items), key, func(item T, r ui.ListRow) {
+			r.Element().Style(cornerRadius(6))
+			row(item).Draw(func(p *ui.Painter, box ui.Rect) {
+				// A hairline under every row but the last, from where the text starts.
+				if rows := items(); len(rows) > 0 && key(rows[len(rows)-1]) != key(item) {
+					p.Fill(ui.Rect{X: box.X + 56, Y: box.Y + box.H - 1, W: box.W - 66, H: 1}, s.Palette.Border, 0)
+				}
+			})
+		}).RowHeight(rowHeight)
+		list.RowStyle(s.Hover(s.Background(s.Palette.SurfaceHover)))
+		list.Label(label).Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0), s.Height(func() s.Length {
+			trackUI()
+			return s.Px(float32(len(items())) * rowHeight)
+		}))
+	})
+}
+
+// containerRow is one container: what opens it, and what hides it.
+func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
+	services := currentServices()
+	row := ui.Row().Style(s.Width(s.Fill), s.Height(containerRowHeight), s.Align(s.Center), s.Gap(8), s.Padding(0, 8, 0, 0)).Children(func() {
+		open := navButtonBase().Key(containerKey(found)).Label(trf("Open container %s", found.Name)).
+			OnClick(handler(func() { a.chooseContainer(found) }))
+		open.Style(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(containerRowHeight), s.Align(s.Center),
+			s.Padding(0, 10), s.Gap(12))
+		open.Children(func() {
+			ui.Box().Style(s.Width(34), s.Height(34), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+				s.Background(s.Palette.Accent.Alpha(0.12)), cornerRadius(8)).Children(func() {
+				ui.Icon(containerIcon).Style(s.FontSize(17), s.TextColor(s.Palette.Accent))
+			})
+			ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Text(found.Name).Style(s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+					pickerBadge(engineName(found.Engine))
+				})
+				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+					ui.Box().Style(s.Width(6), s.Height(6), s.NoShrink(true), s.Background(s.Palette.Success), s.Radius(3))
+					ui.Text(found.Status+" · "+found.Image).Style(s.TextColor(s.Palette.TextMuted), smallText(2),
+						s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+				})
+			})
+		})
+		label, icon := "Hide container %s", eyeOffIcon
+		if hidden {
+			label, icon = "Show container %s", eyeIcon
+		}
+		toggle := navButtonBase().Label(trf(label, found.Name)).Tooltip(trf(label, found.Name)).
+			OnClick(handler(func() { a.setContainerHidden(found, !hidden) }))
+		toggle.Style(s.Width(30), s.Height(30), s.NoShrink(true), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+			cornerRadius(6), s.Hover(s.Background(s.Palette.Border)))
+		toggle.Children(func() { ui.Icon(icon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted)) })
+	})
+	row.PopoverMenu(func(m *ui.Menu) {
+		m.Item(tr("Open")).OnClick(handler(func() { a.chooseContainer(found) }))
+		m.Separator()
+		m.Item(tr("Copy name")).OnClick(handler(func() { a.notifyCopied(services, "container name", found.Name) }))
+		m.Item(tr("Copy image name")).OnClick(handler(func() { a.notifyCopied(services, "image name", found.Image) }))
+		m.Separator()
+		item := "Hide from list"
+		if hidden {
+			item = "Show in list"
+		}
+		m.Item(tr(item)).OnClick(handler(func() { a.setContainerHidden(found, !hidden) }))
+	})
+	return row
+}
+
+// containerNotice is the list with nothing in it, and why.
+func containerNotice(icon *ui.SVG, color s.Color, title, hint string) {
+	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(28)).Children(func() {
+		ui.Icon(icon).Style(s.FontSize(26), s.TextColor(color))
+		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
+		if hint == "" {
+			return
+		}
+		ui.Text(hint).Selectable().Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(560))
+	})
+}
+
+// containerProblem is why the containers could not be listed, in a few words,
+// and what to do, in place of an engine's long complaint.
+func containerProblem(err error) (title, hint string) {
+	text := strings.TrimSpace(err.Error())
+	lower := strings.ToLower(text)
+	switch {
+	case errors.Is(err, container.ErrNoEngine):
+		return tr("Docker or Podman is not installed"), tr("Install either one to work in a container, then refresh.")
+	case strings.Contains(lower, "cannot connect to podman"):
+		return tr("Podman is not running"), trf("Run %s, then refresh.", "podman machine start")
+	case strings.Contains(lower, "cannot connect to the docker daemon"), strings.Contains(lower, "failed to connect to the docker api"):
+		return tr("Docker is not running"), tr("Start Docker, then refresh.")
+	case strings.Contains(lower, "permission denied") && strings.Contains(lower, "docker.sock"):
+		return tr("No permission to use Docker"), tr("Add your account to the docker group, then sign in again.")
+	}
+	// An engine's last line says the most.
+	return tr("Could not list containers"), text[strings.LastIndexByte(text, '\n')+1:]
+}
+
+// engineName is an engine as it writes itself.
+func engineName(engine string) string {
+	if engine == container.Podman {
+		return "Podman"
+	}
+	return "Docker"
+}

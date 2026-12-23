@@ -479,6 +479,18 @@ func (a *app) selectSSHWorkspaceProfile(profileID string) {
 
 func (a *app) selectSSHWorkspaceProfileAndBrowse(profileID string, browse bool) {
 	a.cancelSSHWorkspaceResolve()
+	// A container's workspace, reopened to offer to start Git there.
+	if profile, ok := sshworkspace.ContainerProfileFromID(profileID); ok {
+		a.ssh.containers.open = true
+		a.ssh.browser = sshBrowserState{}
+		a.ssh.workspaceProfileID = profile.ID
+		a.ssh.workspaceError = ""
+		a.loadContainers()
+		if browse {
+			a.refreshSSHBrowserOnSelection()
+		}
+		return
+	}
 	for _, profile := range a.settings.SSHProfiles {
 		if profile.ID == profileID {
 			a.ssh.browser = sshBrowserState{}
@@ -494,6 +506,9 @@ func (a *app) selectSSHWorkspaceProfileAndBrowse(profileID string, browse bool) 
 }
 
 func (a *app) selectedSSHProfile() (sshworkspace.Profile, bool) {
+	if profile, ok := sshworkspace.ContainerProfileFromID(a.ssh.workspaceProfileID); ok {
+		return profile, true
+	}
 	for _, profile := range a.settings.SSHProfiles {
 		if profile.ID == a.ssh.workspaceProfileID {
 			return profile, true
@@ -586,6 +601,9 @@ func validSSHRoot(root string) bool {
 }
 
 func sshProfileSummary(profile sshworkspace.Profile) string {
+	if profile.Container != "" {
+		return trf("%s container", engineName(profile.Engine))
+	}
 	userHost := profile.Username + "@" + profile.Host
 	if profile.Port != 0 && profile.Port != sshworkspace.DefaultPort {
 		userHost = fmt.Sprintf("%s:%d", userHost, profile.Port)

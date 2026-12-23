@@ -20,6 +20,8 @@ type sshFolderListing struct {
 	Root       string
 	Entries    []os.FileInfo
 	Repository bool
+	// Repositories are the folders in Root that are repositories themselves.
+	Repositories map[string]bool
 }
 
 type sshBrowserState struct {
@@ -29,6 +31,8 @@ type sshBrowserState struct {
 	CreateDirectory bool
 	CreateName      string
 	CreateRoot      string
+	// Filter narrows the listed folder by name.
+	Filter string
 	// MenuTarget is the entry a right-click landed on, kept highlighted while
 	// its menu is open.
 	MenuTarget string
@@ -56,6 +60,9 @@ func readSSHFolder(ctx context.Context, client *sshworkspace.Client, root string
 	if err != nil {
 		return sshFolderListing{}, err
 	}
+	// Asked beside the rest, so marking them adds no wait of its own.
+	marked := make(chan map[string]bool, 1)
+	go func() { marked <- sshRepositoryFolders(ctx, client, resolved) }()
 	_, managed, err := client.GitRoot(ctx, resolved)
 	if err != nil {
 		return sshFolderListing{}, err
@@ -79,7 +86,26 @@ func readSSHFolder(ctx context.Context, client *sshworkspace.Client, root string
 		}
 		return entries[i].Name() < entries[j].Name()
 	})
-	return sshFolderListing{Root: resolved, Entries: entries, Repository: managed}, nil
+	return sshFolderListing{Root: resolved, Entries: entries, Repository: managed, Repositories: <-marked}, nil
+}
+
+// sshRepositoryFolders is which folders in root hold a repository, found in one
+// command. It only decorates the list, so a host that cannot say marks none.
+func sshRepositoryFolders(ctx context.Context, client *sshworkspace.Client, root string) map[string]bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	result, err := client.Run(ctx, root, "sh", "-c",
+		`for d in */ .[!.]*/; do if [ -e "$d.git" ] || [ -e "$d.jj" ]; then printf '%s\0' "${d%/}"; fi; done`)
+	if err != nil {
+		return nil
+	}
+	found := map[string]bool{}
+	for name := range strings.SplitSeq(string(result.Output), "\x00") {
+		if name != "" {
+			found[name] = true
+		}
+	}
+	return found
 }
 
 func (a *app) loadSSHFolder(root string, open, initialize bool) {
@@ -105,6 +131,7 @@ func (a *app) startSSHFolderJob(root string, open, initialize bool, delay time.D
 	if a.ssh.browser.Listing.Root != root {
 		a.ssh.browser.Listing = sshFolderListing{}
 		a.ssh.browser.List = listState{}
+		a.ssh.browser.Filter = ""
 	}
 	a.ssh.browser.CreateOpen = false
 	a.ssh.workspaceError = ""

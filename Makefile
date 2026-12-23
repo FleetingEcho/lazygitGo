@@ -6,12 +6,15 @@ GO ?= go
 MAC_RUNTIME = if [ "$$(uname)" = Darwin ]; then overlay=$$($(GO) run ./scripts/macoverlay) || exit 1; export GOFLAGS="$$GOFLAGS $$overlay"; fi;
 
 .DEFAULT_GOAL := dev
-.PHONY: dev build test full-test search-test fmt vet check clean clean-cache size help
+.PHONY: helper dev build test full-test search-test fmt vet check clean clean-cache size help
 
-dev: ## Run the app with live reload (the default)
+helper: ## Build the helper the app copies into containers
+	$(GO) run ./scripts/containerhelper
+
+dev: helper ## Run the app with live reload (the default)
 	@$(MAC_RUNTIME) set -x; $(GO) tool mygo dev
 
-build: ## Build the app into build/
+build: helper ## Build the app into build/
 	@$(MAC_RUNTIME) set -x; $(GO) tool mygo build
 
 test: ## Test what has uncommitted changes, or: make test PKG=./internal/app RUN=Theme

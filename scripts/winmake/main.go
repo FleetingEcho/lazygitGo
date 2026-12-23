@@ -81,7 +81,13 @@ func (r runner) dispatch(args []string) error {
 
 func (r runner) target(target, makefile string) error {
 	switch target {
+	case "helper":
+		return r.run(r.out, nil, r.goCmd, "run", "./scripts/containerhelper")
 	case "dev", "build":
+		// The helper for containers is embedded in the app.
+		if err := r.target("helper", makefile); err != nil {
+			return err
+		}
 		return r.run(r.out, nil, r.goCmd, "tool", "mygo", target)
 	case "test":
 		pkgs := strings.Fields(r.pkg)

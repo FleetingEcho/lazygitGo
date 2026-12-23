@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/FleetingEcho/lazygitGo/internal/container"
 )
 
 const DefaultPort = 22
@@ -33,6 +35,32 @@ type Profile struct {
 	AuthMode       AuthMode `json:"authMode"`
 	PrivateKeyPath string   `json:"privateKeyPath,omitempty"`
 	DefaultRoot    string   `json:"defaultRoot,omitempty"`
+	// Engine and Container are set for a container, which has no host or
+	// account. Such a profile is made from its ID and never saved.
+	Engine    string `json:"-"`
+	Container string `json:"-"`
+}
+
+// containerPrefix starts the ID of a container's profile, so that a
+// container's workspace has an ssh:// address like any remote one.
+const containerPrefix = "container."
+
+// ContainerProfile is the profile of a container of Docker or Podman.
+func ContainerProfile(engine, name string) Profile {
+	return Profile{ID: containerPrefix + engine + "." + name, Name: name, Engine: engine, Container: name}
+}
+
+// ContainerProfileFromID is the container profile an ID names, if it does.
+func ContainerProfileFromID(id string) (Profile, bool) {
+	rest, ok := strings.CutPrefix(id, containerPrefix)
+	if !ok {
+		return Profile{}, false
+	}
+	engine, name, _ := strings.Cut(rest, ".")
+	if !container.ValidEngine(engine) || !container.ValidName(name) {
+		return Profile{}, false
+	}
+	return ContainerProfile(engine, name), true
 }
 
 // Validate checks the stable workspace identity and connection fields. Port
@@ -40,6 +68,12 @@ type Profile struct {
 func (p Profile) Validate() error {
 	if !ValidProfileID(p.ID) {
 		return fmt.Errorf("invalid SSH profile ID %q", p.ID)
+	}
+	if p.Engine != "" || p.Container != "" {
+		if p != ContainerProfile(p.Engine, p.Container) || !container.ValidEngine(p.Engine) || !container.ValidName(p.Container) {
+			return fmt.Errorf("invalid container profile %q", p.ID)
+		}
+		return nil
 	}
 	if err := validateHost(p.Host); err != nil {
 		return err

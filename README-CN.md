@@ -191,7 +191,7 @@ Git 按拓扑顺序排列提交或按文件用过的所有名字列出历史时�
 
 **macOS 首次打开。** 应用目前还没有经过 Apple 公证，macOS 可能提示无法验证或已损坏，实际并没有损坏。把它拖进“应用程序”后，到 **系统设置 → 隐私与安全性** 点击 **仍要打开**，或在终端执行一次 `xattr -cr /Applications/lazygitGo.app`。自己编译的应用不会弹出提示，见[从源码构建](#从源码构建)。
 
-然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，或在首页点击 **克隆**。在 Windows 上，WSL 里的仓库用它的 `\\wsl.localhost\...` 路径像本地文件夹一样打开（[详情（英文）](docs/guide.md#repositories-inside-wsl)）。在终端里用 `lazygitgo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
+然后打开本地仓库，点击 **打开 SSH** 操作远程 Linux 仓库，点击 **打开容器** 操作 Docker 或 Podman 里的仓库（[详情（英文）](docs/guide.md#repositories-in-containers)），或在首页点击 **克隆**。在 Windows 上，WSL 里的仓库用它的 `\\wsl.localhost\...` 路径像本地文件夹一样打开（[详情（英文）](docs/guide.md#repositories-inside-wsl)）。在终端里用 `lazygitgo .` 可以在已运行的窗口中打开目录（[详情（英文）](docs/guide.md#open-a-repository-from-the-terminal)）。
 
 > **兼容性。** 验证结论只适用于日志中记录的 Git 和 SSH 版本。**Git 2.32 目前尚未验证。** 详见[版本与能力验证范围（英文）](docs/verification.md#version-and-capability-evidence)。
 
@@ -249,7 +249,7 @@ cd lazygitGo
 
 Windows 无需安装 Make。把 `make` 换成 `.\make.cmd` 即可使用[全部 12 个目标](docs/guide.md#development-shortcuts)，包括自动测试改动包的 `test`。提交拉取请求前，Windows 运行 `.\make.cmd check full-test`，macOS 和 Linux 运行 `make check full-test`。
 
-所有平台都可直接用 `go tool mygo dev` 启动，或用 `go tool mygo build` 构建。构建 Windows AMD64 安装包可用 `go tool mygo build -platform windows/amd64`。
+所有平台都可直接用 `go tool mygo dev` 启动，或用 `go tool mygo build` 构建（先运行一次 `go run ./scripts/containerhelper`，生成嵌入应用的容器辅助程序）。构建 Windows AMD64 安装包可用 `go tool mygo build -platform windows/amd64`。
 
 新增的界面文字需用 `tr(...)` 包裹，并在 `internal/app/i18n*.go` 的每个语言目录中补充翻译。详见[开发](docs/guide.md#development)与[发布签名更新](docs/guide.md#publishing-signed-updates)（英文）。
 
