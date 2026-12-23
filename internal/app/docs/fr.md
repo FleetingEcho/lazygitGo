@@ -4,7 +4,15 @@ Voici les fonctionnalités à retenir. Les chapitres suivants en donnent le dét
 
 ### L’historique de ces seules lignes
 
-Dans l’**Éditeur**, sélectionnez quelques lignes, faites un clic droit et choisissez **Historique de ces lignes**. Seuls les commits qui les ont modifiées apparaissent, avec le détail des modifications. C’est plus rapide qu’un blame du fichier entier pour comprendre pourquoi ce code est ainsi.
+Sélectionnez des lignes dans l’**Éditeur**, faites un clic droit et choisissez **Historique de ces lignes**, ou lancez **Chercher l’historique de lignes** dans la palette de commandes et choisissez un fichier et des lignes, ou collez `path/to/file.go:12-30`. Vous n’obtenez que les commits qui ont modifié ces lignes, chacun avec son changement. C’est plus rapide qu’un blame du fichier entier pour comprendre pourquoi ce code est ainsi.
+
+### Rechercher l’historique d’un fichier
+
+Lancez **Rechercher l’historique d’un fichier** dans la palette de commandes, ou tapez-y `^`, puis choisissez un fichier : tous les commits qui l’ont modifié, chacun avec son diff, y compris avant un renommage.
+
+### Chercher dans le code modifié
+
+**Rechercher dans les changements de code** trouve les commits qui ont ajouté, modifié ou supprimé un morceau de code. Collez une ou plusieurs lignes ; les différences d’espaces sont ignorées sauf demande contraire, et vous pouvez limiter la recherche à un chemin, suivi à travers les renommages.
 
 ### Indexer et abandonner ligne par ligne
 
@@ -29,10 +37,6 @@ Faites un clic droit sur la branche actuelle et choisissez **Déplacer les commi
 ### Une palette pour tout
 
 Appuyez sur `Cmd/Ctrl+Shift+P` pour rechercher des commandes, des branches, des commits, des fichiers et des dépôts.
-
-### Chercher dans le code modifié
-
-**Rechercher dans les changements de code** trouve le commit qui a ajouté ou retiré du code.
 
 ### Patchs sur mesure
 
@@ -92,7 +96,7 @@ Elle donne accès à Vue d’ensemble, Éditeur, Modifications, Historique, Grap
 ### Barre d’état
 
 - À gauche, cliquez sur le badge du dossier pour copier le chemin du dépôt. Survolez un chemin abrégé pour le voir en entier. En cas d’échec, cliquez sur le résumé de l’erreur pour afficher la sortie complète.
-- À droite : les ressources et les tâches en cours, puis le terminal, l’activité et la récupération, les réglages de l’hébergement Git, les raccourcis, la documentation (la boussole) et le journal des commandes.
+- À droite : les ressources et les tâches en cours, puis le terminal, l’activité et la récupération, les réglages de l’hébergement Git, les raccourcis, la documentation (la boussole) et le journal des commandes. Cliquez sur la mémoire affichée pour le détail, mémoire CPU et mémoire GPU à part. **Actualisation de la barre d’état** y vaut **Selon l’activité** (moins de mémoire au repos) ou **En direct**.
 
 Un clic droit sur la barre d’état masque ou rétablit ses boutons.
 
@@ -114,6 +118,7 @@ Utilisez les préfixes suivants pour modifier la portée de la recherche :
 | `@` | Branches locales et distantes ; Entrée bascule dessus |
 | `#` | Commits par message, hash, auteur, branche, chemin, ex. `#fix by:alice branch:main` |
 | `/` | Fichiers modifiés et fichiers indexés par l’éditeur |
+| `^` | Fichiers, pour ouvrir leur historique |
 | `~` | Dépôts récents |
 | `!` | Commande shell exécutée à la racine du dépôt |
 
@@ -169,7 +174,13 @@ Cliquez dans le code de la nouvelle version d’un diff non indexé et saisissez
 
 Cocher plusieurs fichiers affiche la barre d’actions groupées.
 
+Le menu `⋯` de Modifications regroupe le reste : **Commit**, **Stash**, **Patchs et téléchargements**, **Nettoyer et abandonner** et **Sections et fichiers**.
+
 Si les changements indexés ressemblent à une clé ou à un jeton, incluent un `.env` ou un fichier de plus de 10 Mo, une confirmation vous est demandée avant le commit.
+
+### Absorber les modifications indexées
+
+Un commit précédent contient une erreur ? Indexez la correction, puis choisissez **Absorber les modifications indexées** dans **⋯ → Commit** ou dans la palette de commandes. L’aperçu montre le commit qui a touché en dernier les lignes de chaque bloc ; vous pouvez l’envoyer vers un commit plus récent ou le laisser indexé. Seuls les commits non poussés sont proposés, sauf si vous cochez **Inclure les commits poussés (nécessite un push forcé)**. Les fichiers sur disque ne changent pas et l’opération peut être annulée.
 
 ## Historique et graphe
 
@@ -179,6 +190,8 @@ Si les changements indexés ressemblent à une clé ou à un jeton, incluent un 
 Les fichiers ouverts restent en onglets au-dessus du diff : un clic affiche un aperçu, un double-clic le conserve. **Mode zen**, le bouton en haut à droite du diff, l’affiche seul dans une grande fenêtre. Désactivez **Paramètres → Comportement → Afficher les onglets au-dessus des diffs** pour gagner de la place.
 
 Filtrez les commits par message, auteur, branche et chemin. Conservez vos critères habituels dans **Filtres enregistrés**. Avec **Rechercher dans les changements de code**, recherchez directement dans le code ajouté ou supprimé.
+
+**Rechercher dans les changements de code** ignore les espaces par défaut (désactivez **Ignorer les espaces** pour une correspondance exacte), accepte plusieurs lignes collées et, avec un chemin, suit le fichier à travers les renommages. Les fichiers UTF-16 et aux anciens encodages sont aussi examinés. Une liste de commits filtrée garde au plus 100 000 lignes. Au-delà, **Charger les plus récents** et **Revenir aux plus récents** apparaissent.
 
 ### Réécrire l’historique
 
@@ -220,6 +233,8 @@ Ouvrez **Comparer les références** (ou appuyez sur `W`) et choisissez deux bra
 
 Le menu d’un fichier propose l’historique et le blame. Dans l’éditeur, sélectionnez des lignes, faites un clic droit et choisissez **Historique de ces lignes**.
 
+**Historique de la fonction**, dans le menu contextuel de l’éditeur, montre les commits qui ont modifié la fonction autour du curseur, sans sélectionner de lignes. Dans un historique de lignes, **Avant déplacement** signale un commit qui a modifié le code avant qu’il soit déplacé ou copié ici, et **Peut-être lié** un commit auquel blame n’attribue qu’une ou deux lignes. Blame ignore les commits listés dans `.git-blame-ignore-revs`.
+
 ## Branches, dépôts distants et étiquettes
 
 ### Branches
@@ -246,9 +261,13 @@ Le menu contextuel d’une branche propose aussi les actions suivantes.
 
 En haut de la liste, **Sélectionner plusieurs branches** permet de supprimer plusieurs branches locales ou distantes à la fois. Avec **Synchroniser la pile de branches**, vous pouvez prévisualiser les mises à jour des branches empilées et les appliquer ensemble. Si une branche amont disparaît, l’option **Supprimer les branches dont la branche amont a disparu** apparaît.
 
+Quand le dépôt distant a des commits que vous n’avez pas, la fenêtre de push propose **Comparer les anciennes et nouvelles versions** : ce qu’un push forcé ferait à chaque commit distant.
+
 ### Dépôts distants
 
 Dans **Branches**, le bouton à côté de **Distant** permet d’ajouter un dépôt distant. Le menu `⋯` permet de récupérer ses modifications, de le modifier, de l’ouvrir ou de le retirer.
+
+Si le dépôt n’a pas encore de dépôt distant, le bouton **Récupérer** devient rouge ; cliquez pour en ajouter un.
 
 Sur une branche distante, appuyez sur `Space` et confirmez pour passer en mode HEAD détachée. Pour une branche locale, utilisez **Récupérer la branche et basculer dessus** dans son menu. Appuyez sur `u` pour définir cette branche distante comme branche amont.
 
@@ -294,6 +313,8 @@ En cas de conflit lors d’une fusion, d’un rebase ou d’un cherry-pick :
 
 Choisissez le mode icônes, libellés ou guidé dans **Paramètres → Comportement**.
 
+**Mémoriser les résolutions de conflits…**, dans le menu `⋯` de Modifications, est le rerere de Git : une fois activé, un même conflit est résolu comme la fois précédente, par exemple lors d’un rebase répété. Vérifiez le fichier et marquez-le résolu, ou choisissez **Réafficher le conflit**.
+
 ## Annuler et récupérer
 
 - **Annuler / rétablir** : `z` / `Z` pour la dernière opération Git réversible. Dans un dépôt jj, utilisez **Annuler** et **Rétablir** dans le **Journal des opérations**.
@@ -338,6 +359,7 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 
 - `Cmd/Ctrl+P` ouverture rapide, `Cmd/Ctrl+S` enregistrer, `Cmd/Ctrl+W` fermer l’onglet.
 - Coloration syntaxique, serveurs de langage (**Paramètres → LSP**), blame, aperçu et édition Markdown.
+- L’aperçu Markdown dessine les diagrammes Mermaid, lit les vidéos et les sons liés par un chemin relatif, replie les sections et permet de choisir la taille de police et la hauteur de ligne.
 - Clic droit dans l’arbre pour créer, renommer, supprimer ; glissez pour déplacer.
 - Renommer ou déplacer un fichier dans l’arbre met à jour les imports qui le désignent, si un serveur de langage en cours d’exécution le prend en charge.
 - L’**enregistrement automatique** enregistre un fichier modifié 3 secondes après la dernière frappe. Désactivez-le ou changez le délai dans **Paramètres → Éditeur**.
@@ -347,7 +369,7 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 
 ### Recherche dans le projet
 
-`Cmd/Ctrl+Shift+F` dans l’éditeur, avec les filtres casse, mot entier, expression régulière et dossiers. La recherche utilise Flit, le moteur d’index intégré, qui indexe automatiquement chaque dépôt local. Excluez des dossiers dans **Paramètres → Éditeur**.
+`Cmd/Ctrl+Shift+F` dans l’éditeur, avec les filtres casse, mot entier, expression régulière et dossiers. La recherche utilise Flit, le moteur d’index intégré, qui indexe automatiquement chaque dépôt local. Excluez des dossiers dans **Paramètres → Éditeur**. Les espaces SSH sont aussi indexés : l’index reste sur cet ordinateur et rien n’est installé sur l’hôte.
 
 ## Terminal et SSH
 
@@ -358,6 +380,12 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 ### Espaces SSH
 
 Ajoutez un profil avec **Se connecter en SSH** sur l’accueil : ssh-agent, clé privée ou mot de passe. Git, fichiers, recherche et terminaux s’exécutent sur l’hôte distant. Une nouvelle clé d’hôte doit être confirmée.
+
+Un badge SSH portant le nom du profil, à côté du nom du dépôt, indique que vous travaillez sur un hôte distant.
+
+### Dépôts dans WSL
+
+Sous Windows, ouvrez un dossier par `\\wsl.localhost\...` comme un dossier local. Git s’exécute alors dans cette distribution, avec son identité, sa signature, ses clés SSH, son gestionnaire d’identifiants et ses hooks. Si c’est lent, l’application propose de l’ouvrir en SSH vers WSL.
 
 ## Vue d’ensemble
 

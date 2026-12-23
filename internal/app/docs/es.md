@@ -4,7 +4,15 @@ Estas son las funciones que conviene recordar. En los capítulos siguientes enco
 
 ### La historia de solo unas líneas
 
-En el **Editor**, selecciona unas líneas, haz clic derecho y elige **Historial de estas líneas**. Verás solo los commits que las modificaron y qué cambió en cada uno. Así entenderás el porqué del código más rápido que con un blame de todo el archivo.
+Selecciona líneas en el **Editor**, haz clic derecho y elige **Historial de estas líneas**, o ejecuta **Buscar historial de líneas** en la paleta de comandos y elige archivo y líneas, o pega `path/to/file.go:12-30`. Obtienes solo los commits que cambiaron esas líneas, cada uno con su cambio. Responde "por qué este código es así" antes que hacer blame de todo el archivo.
+
+### Buscar el historial de un archivo
+
+Ejecuta **Buscar el historial de un archivo** en la paleta de comandos, o escribe `^` en ella, y elige un archivo: todos los commits que lo cambiaron, cada uno con su diff, también los anteriores a un cambio de nombre.
+
+### Buscar en el código cambiado
+
+**Buscar cambios de código** encuentra los commits que añadieron, modificaron o eliminaron un fragmento. Pega una línea o varias; las diferencias de espacios se ignoran salvo que pidas lo contrario, y puedes limitar la búsqueda a una ruta, que se sigue a través de los cambios de nombre.
 
 ### Preparar y descartar por línea
 
@@ -29,10 +37,6 @@ Haz clic derecho en la rama actual y elige **Mover commits sin publicar a una ra
 ### Una paleta para todo
 
 Pulsa `Cmd/Ctrl+Shift+P` para buscar comandos, ramas, commits, archivos y repositorios.
-
-### Buscar en el código cambiado
-
-**Buscar cambios de código** en el filtro del historial encuentra el commit que añadió o quitó cierto código.
 
 ### Parches personalizados
 
@@ -92,7 +96,7 @@ Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de
 ### Barra de estado
 
 - A la izquierda, haz clic en el distintivo de la carpeta para copiar la ruta. Las rutas largas se abrevian. Pasa el puntero por encima para verlas completas. Si falla una acción, aparece una línea; haz clic en ella para ver la salida completa.
-- A la derecha: uso de recursos y tareas en curso; después terminal, actividad y recuperación, ajustes del alojamiento Git, atajos de teclado, documentación (la brújula) y registro de comandos.
+- A la derecha: uso de recursos y tareas en curso; después terminal, actividad y recuperación, ajustes del alojamiento Git, atajos de teclado, documentación (la brújula) y registro de comandos. Pulsa la cifra de memoria para ver el detalle, con la memoria de CPU y la de GPU por separado. Allí, **Actualización de la barra de estado** puede ser **Con la actividad** (menos memoria en reposo) o **En vivo**.
 
 Clic derecho para ocultar o restaurar botones.
 
@@ -114,6 +118,7 @@ Usa estos prefijos para buscar otros elementos:
 | `@` | Ramas locales y remotas; Enter cambia a esa rama |
 | `#` | Commits por mensaje, hash, autor, rama y ruta, p. ej. `#fix by:alice branch:main` |
 | `/` | Archivos cambiados y archivos indexados por el editor |
+| `^` | Archivos, para abrir su historial |
 | `~` | Repositorios recientes |
 | `!` | Comando de shell en la raíz del repositorio |
 
@@ -169,7 +174,13 @@ Haz clic en el código del lado nuevo de un diff sin preparar y escribe. `Cmd/Ct
 
 Al marcar varios archivos aparece la barra de lote.
 
+El menú `⋯` de Cambios agrupa el resto: **Commit**, **Stash**, **Parches y descargas**, **Limpiar y descartar** y **Secciones y archivos**.
+
 Si entre lo preparado hay algo que parece una clave o un token, un archivo `.env` o un archivo de más de 10 MB, se te pregunta antes de hacer el commit.
+
+### Absorber los cambios preparados
+
+¿Corriges algo que un commit anterior hizo mal? Prepara la corrección y elige **Absorber los cambios preparados** en **⋯ → Commit** o en la paleta de comandos. La vista previa muestra el commit que tocó por última vez las líneas de cada bloque; puedes enviarlo a un commit más reciente o dejarlo preparado. Solo se ofrecen commits sin enviar salvo que marques **Incluir commits enviados (requiere push forzado)**. Los archivos del disco no cambian y se puede deshacer.
 
 ## Historial y grafo
 
@@ -179,6 +190,8 @@ Si entre lo preparado hay algo que parece una clave o un token, un archivo `.env
 Los archivos que abres quedan como pestañas sobre el diff: un clic muestra la vista previa y un doble clic la conserva. **Modo zen**, el botón de arriba a la derecha del diff, lo muestra solo en una ventana grande. Desactiva **Configuración → Comportamiento → Mostrar pestañas sobre los diffs** para tener más espacio.
 
 Filtra por mensaje, autor, rama y ruta. Guarda las combinaciones que uses a menudo en **Filtros guardados**. Con **Buscar cambios de código** puedes buscar directamente en el código añadido o eliminado.
+
+**Buscar cambios de código** ignora los espacios por defecto (desactiva **Ignorar espacios en blanco** para una coincidencia exacta), admite varias líneas pegadas y, con una ruta, sigue el archivo a través de los cambios de nombre. También busca en archivos UTF-16 y con codificaciones antiguas. Una lista de commits filtrada guarda como máximo 100 000 filas. Al superarlas aparecen **Cargar más recientes** y **Volver a los más recientes**.
 
 ### Reescribir la historia
 
@@ -220,6 +233,8 @@ Abre **Comparar refs** (o `W`) y elige dos ramas, etiquetas o commits.
 
 El menú de un archivo ofrece historial y blame. En el editor, selecciona líneas, haz clic derecho y elige **Historial de estas líneas**.
 
+**Historial de la función**, en el menú contextual del editor, muestra los commits que cambiaron la función donde está el cursor, sin seleccionar líneas. En un historial de líneas, **Antes de moverse** marca un commit que cambió el código antes de moverlo o copiarlo aquí, y **Quizá relacionado**, uno al que blame atribuye solo una o dos líneas. Blame omite los commits de `.git-blame-ignore-revs`.
+
 ## Ramas, remotos y etiquetas
 
 ### Ramas
@@ -246,9 +261,13 @@ El menú contextual de una rama ofrece otras opciones.
 
 En la parte superior de la lista, **Seleccionar varias ramas** permite eliminar varias ramas locales o remotas a la vez. Con **Sincronizar la pila de ramas** puedes revisar y actualizar en conjunto las ramas apiladas. Cuando una rama se queda sin upstream, aparece **Eliminar ramas cuyo upstream ya no existe**.
 
+Cuando el remoto tiene commits que tú no, la ventana de push ofrece **Comparar versiones antigua y nueva**: qué haría un push forzado con cada commit del remoto.
+
 ### Remotos
 
 En el encabezado **Remoto** de la página Ramas, un botón añade un remoto; el menú `⋯` permite hacer fetch, editar, abrir o eliminar cada uno.
+
+Si el repositorio aún no tiene remoto, el botón **Fetch** se pone rojo; púlsalo para añadir uno.
 
 En una rama remota, pulsa `Space` y confirma para pasar al estado de HEAD separado. Si quieres trabajar en una rama local, elige **Hacer fetch y cambiar de rama** en el menú. Pulsa `u` para establecer la rama remota como upstream.
 
@@ -294,6 +313,8 @@ Cuando una fusión, un rebase o un cherry-pick genera conflictos:
 
 Elige iconos, etiquetas o modo guiado en **Configuración → Comportamiento**.
 
+**Recordar resoluciones de conflictos…**, en el menú `⋯` de Cambios, es el rerere de Git: activado, el mismo conflicto se resuelve como la vez anterior, por ejemplo al repetir un rebase. Revisa el archivo y márcalo como resuelto, o elige **Volver a mostrar el conflicto**.
+
 ## Deshacer y recuperar
 
 - **Deshacer / rehacer**. Pulsa `z` para deshacer la última operación de Git que lo permita y `Z` para rehacerla. En jj, usa **Deshacer** y **Rehacer** en el **Registro de operaciones**.
@@ -338,6 +359,7 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 
 - `Cmd/Ctrl+P` apertura rápida, `Cmd/Ctrl+S` guardar, `Cmd/Ctrl+W` cerrar la pestaña.
 - Resaltado de sintaxis, servidores de lenguaje (**Configuración → LSP**), blame, vista previa y edición de Markdown.
+- La vista previa de Markdown dibuja diagramas Mermaid, reproduce vídeos y sonidos enlazados con rutas relativas, pliega secciones y permite elegir el tamaño de fuente y la altura de línea.
 - Clic derecho en el árbol para crear, renombrar o eliminar; arrastra para mover.
 - Al renombrar o mover un archivo en el árbol se actualizan las importaciones que lo usan, si un servidor de lenguaje en ejecución lo admite.
 - El **guardado automático** guarda un archivo modificado 3 segundos después de dejar de escribir. Desactívalo o cambia el retraso en **Configuración → Editor**.
@@ -347,7 +369,7 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 
 ### Buscar en el proyecto
 
-`Cmd/Ctrl+Shift+F` en el editor, con distinción de mayúsculas y minúsculas, palabra completa, expresiones regulares y carpetas. La búsqueda usa Flit, el motor de índice integrado, que indexa automáticamente cada repositorio local. Excluye carpetas en **Configuración → Editor**.
+`Cmd/Ctrl+Shift+F` en el editor, con distinción de mayúsculas y minúsculas, palabra completa, expresiones regulares y carpetas. La búsqueda usa Flit, el motor de índice integrado, que indexa automáticamente cada repositorio local. Excluye carpetas en **Configuración → Editor**. Los espacios SSH también se indexan: el índice se guarda en este equipo y no se instala nada en el host.
 
 ## Terminal y SSH
 
@@ -358,6 +380,12 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 ### Espacios SSH
 
 Añade un perfil con **Conectar por SSH** en Inicio: ssh-agent, clave privada o contraseña. Git, archivos, búsqueda y terminales se ejecutan en el host remoto. Una clave de host nueva debe confirmarse.
+
+Una insignia SSH con el nombre del perfil, junto al nombre del repositorio, indica que trabajas en un host remoto.
+
+### Repositorios dentro de WSL
+
+En Windows, abre una carpeta mediante `\\wsl.localhost\...` como cualquier carpeta local. Git se ejecuta dentro de esa distribución, con su identidad, firma, claves SSH, gestor de credenciales y hooks. Si va lento, la aplicación propone abrirlo por SSH a WSL.
 
 ## Resumen
 

@@ -4,7 +4,15 @@ The features worth remembering. The later chapters have the details.
 
 ### The history of just these lines
 
-In the **Editor**, select a few lines, right-click and choose **History of these lines**: only the commits that changed them, each with its change. It answers "why is this code like this" faster than blaming the whole file.
+Select lines in the **Editor**, right-click and choose **History of these lines**, or run **Search line history** from the Command Palette and pick a file and lines, or paste `path/to/file.go:12-30`. You get only the commits that changed those lines, each with its change. It answers "why is this code like this" faster than blaming the whole file.
+
+### Search file history
+
+Run **Search file history** from the Command Palette, or type `^` in it, and choose a file: every commit that changed it, each with its diff, also from before it was renamed.
+
+### Search the changed code
+
+**Search code changes** finds the commits that added, changed or removed a piece of code. Paste one line or several; differences in whitespace are ignored unless you ask otherwise, and you can limit the search to a path, which is followed back through renames.
 
 ### Stage and discard by line
 
@@ -29,10 +37,6 @@ Right-click the current branch, **Move unpushed commits to new branch**.
 ### One palette for everything
 
 `Cmd/Ctrl+Shift+P` finds commands, branches, commits, files and repositories.
-
-### Search the changed code
-
-**Search code changes** finds the commit that added or removed some code.
 
 ### Custom patches
 
@@ -92,7 +96,7 @@ Switches between Overview, Editor, Changes, History, Graph, Branches, Stash, Tag
 ### Status bar
 
 - Left: a repository folder badge; click to copy the path. A deep path is shortened, and hovering it shows all of it. A failed action shows one line here; click it for the full output.
-- Right: resource use and running work, then terminal, activity and recovery, Git host settings, keyboard shortcuts, documentation (the compass) and the command log.
+- Right: resource use and running work, then terminal, activity and recovery, Git host settings, keyboard shortcuts, documentation (the compass) and the command log. Click the memory figure for details, with CPU and GPU memory listed apart. **Status bar refresh** there is **Follow activity** (less memory when idle) or **Live**.
 
 Right-click the status bar to hide or restore its buttons.
 
@@ -114,6 +118,7 @@ Start with a symbol to search something else:
 | `@` | Local and remote branches; Enter checks out |
 | `#` | Commits by message, hash, author, branch and path, for example `#fix by:alice branch:main` |
 | `/` | Changed files and files the editor has indexed |
+| `^` | Files, to open their history |
 | `~` | Recent repositories |
 | `!` | A shell command run in the repository root |
 
@@ -169,7 +174,13 @@ Click the code on the new side of an unstaged diff and type. `Cmd/Ctrl+S` saves,
 
 Checking several files brings up the batch bar.
 
+The `⋯` menu of Changes groups everything else: **Commit**, **Stash**, **Patches and downloads**, **Clean up and discard** and **Sections and files**.
+
 If the staged changes look like a key or token, include `.env`, or a file over 10 MB, you are asked before the commit.
+
+### Absorb staged changes
+
+Fixing something an earlier commit got wrong? Stage the fix, then choose **Absorb staged changes** under **⋯ → Commit** or from the Command Palette. A preview shows the commit that last touched each hunk's lines; you can send a hunk to a newer commit or keep it staged. Only unpushed commits are offered unless you tick **Include pushed commits (needs a force push)**. Files on disk are not changed, and Undo takes it back.
 
 ## History and graph
 
@@ -179,6 +190,8 @@ If the staged changes look like a key or token, include `.env`, or a file over 1
 The files you open stay as tabs above the diff: a click previews a file, a double click keeps it. **Zen mode**, the button at the top right of a diff, shows the diff on its own in a large window. Turn off **Settings → Behavior → Show tabs above diffs** for more room.
 
 The filter takes message, author, branch and path; keep the ones you repeat under **Saved filters**. **Search code changes** searches the changed code itself.
+
+**Search code changes** ignores whitespace by default (turn **Ignore whitespace** off to match exactly), takes several pasted lines, and with a path follows the file back through renames. Files in UTF-16 and legacy encodings are searched too. A filtered commit list holds at most 100,000 rows. Past that, **Load newer** and **Back to newest** appear.
 
 ### Rewrite history
 
@@ -220,6 +233,8 @@ Open **Compare refs** (or press `W`) and choose two branches, tags or commits.
 
 File context menus offer history and blame. In the editor, select lines, right-click and choose **History of these lines**.
 
+**Function history** in the editor's context menu shows the commits that changed the function around the cursor, with no need to select its lines. In a line history, **Before move** marks a commit that changed the code before it was moved or copied here, and **Possibly related** one that blame names for only a line or two. Blame skips the commits listed in `.git-blame-ignore-revs`.
+
 ## Branches, remotes and tags
 
 ### Branches
@@ -246,9 +261,13 @@ Also in a branch's menu:
 
 At the top of the list, **Select multiple branches** deletes several local or remote branches at once, **Sync stack** previews and updates stacked branches together, and **Delete stale branches** appears when an upstream is gone.
 
+When the remote has commits you do not, the push window offers **Compare old and new versions**: what a force push would do to each commit on the remote.
+
 ### Remotes
 
 On the **Remote** heading of the Branches page, one button adds a remote and `⋯` fetches, edits, opens or removes each one.
+
+If a repository has no remote yet, the **Fetch** button turns red; click it to add one.
 
 On a remote branch, `Space` asks and then checks out a detached HEAD; for a local branch use **Fetch and checkout** in its menu. `u` sets it as the upstream.
 
@@ -294,6 +313,8 @@ When a merge, rebase or cherry-pick conflicts:
 
 Choose icons, labels or guided mode in **Settings → Behavior**.
 
+**Remember conflict resolutions…** in the `⋯` menu of Changes is Git's rerere: once on, the same conflict is resolved the way you did before, as in a repeated rebase. The file is left for you to check and mark resolved, or choose **Show the conflict again**.
+
 ## Undo and recovery
 
 - **Undo / redo**: `z` / `Z` for the latest eligible Git operation. In a jj repository use **Undo** and **Redo** in the **Operation log**.
@@ -338,6 +359,7 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 - `Cmd/Ctrl+P` quick open, `Cmd/Ctrl+S` save, `Cmd/Ctrl+W` close the file tab.
 - Syntax highlighting, language servers (**Settings → LSP**), blame, Markdown preview and editing.
+- The Markdown preview draws Mermaid diagrams, plays videos and sounds linked by a relative path, folds sections and lets you choose its font size and line height.
 - Right-click the file tree to create, rename or delete; drag to move.
 - Renaming or moving a file in the tree updates the imports that point to it, when a running language server supports it.
 - **Auto-save** saves a changed file 3 seconds after you stop typing. Turn it off or change the delay in **Settings → Editor**.
@@ -347,7 +369,7 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 ### Search the workspace
 
-`Cmd/Ctrl+Shift+F` in the editor, with case, whole word, regular expression and folder filters. Search uses Flit, the built-in index engine, which indexes every local repository automatically. Exclude folders in **Settings → Editor**.
+`Cmd/Ctrl+Shift+F` in the editor, with case, whole word, regular expression and folder filters. Search uses Flit, the built-in index engine, which indexes every local repository automatically. Exclude folders in **Settings → Editor**. SSH workspaces are indexed too: the index is kept on this computer and nothing is installed on the host.
 
 ## Terminal and SSH
 
@@ -358,6 +380,12 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 ### SSH workspaces
 
 Add a profile with **Open SSH** on Home: ssh-agent, private key or password. Git, files, search and terminals run on the remote host. A new host key must be confirmed.
+
+An SSH badge with the profile's name beside the repository name shows that you are working on a remote host.
+
+### Repositories inside WSL
+
+On Windows, open a folder through `\\wsl.localhost\...` like any local one. Git then runs inside that distribution, with its own identity, signing, SSH keys, credential helper and hooks. If it is slow, the app suggests opening it over SSH to WSL instead.
 
 ## Overview
 
