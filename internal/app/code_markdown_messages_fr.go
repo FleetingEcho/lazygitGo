@@ -58,6 +58,7 @@ var frenchEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.BlockMenu, m.BlockMenuTip = "Menu du bloc et déplacement", "Cliquez pour afficher les options. Maintenez le bouton enfoncé pour faire glisser."
 	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "Couleur", "Convertir en", "Effacer la mise en forme"
 	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "Dupliquer le bloc", "Copier dans le presse-papiers", "Copier le lien d’ancrage"
+	m.CopyCode, m.CodeCopied = "Copier le code", "Copié"
 	m.Delete, m.InsertBlockBelow = "Supprimer", "Insérer un bloc en dessous"
 	m.SlashStyle, m.SlashFilterHint, m.SlashFilter = "Style", "Filtrer…", "Filtrer"
 	m.TableOfContents, m.DocumentOutline, m.InsertBlock = "Table des matières", "Plan du document", "Insérer un bloc"

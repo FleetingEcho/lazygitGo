@@ -58,6 +58,7 @@ var japaneseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.BlockMenu, m.BlockMenuTip = "ブロックメニューとドラッグ", "クリックでオプション、長押しでドラッグ"
 	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "色", "変換", "書式をクリア"
 	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "ブロックを複製", "クリップボードにコピー", "アンカーリンクをコピー"
+	m.CopyCode, m.CodeCopied = "コードをコピー", "コピーしました"
 	m.Delete, m.InsertBlockBelow = "削除", "下にブロックを挿入"
 	m.SlashStyle, m.SlashFilterHint, m.SlashFilter = "スタイル", "フィルター…", "フィルター"
 	m.TableOfContents, m.DocumentOutline, m.InsertBlock = "目次", "ドキュメントのアウトライン", "ブロックを挿入"

@@ -58,6 +58,7 @@ var spanishEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.BlockMenu, m.BlockMenuTip = "Menú de bloque y arrastre", "Haz clic para ver las opciones. Mantén pulsado para arrastrar."
 	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "Color", "Convertir en", "Restablecer formato"
 	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "Duplicar bloque", "Copiar al portapapeles", "Copiar enlace de anclaje"
+	m.CopyCode, m.CodeCopied = "Copiar código", "Copiado"
 	m.Delete, m.InsertBlockBelow = "Eliminar", "Insertar bloque debajo"
 	m.SlashStyle, m.SlashFilterHint, m.SlashFilter = "Estilo", "Filtrar…", "Filtrar"
 	m.TableOfContents, m.DocumentOutline, m.InsertBlock = "Tabla de contenido", "Esquema del documento", "Insertar bloque"
