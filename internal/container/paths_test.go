@@ -52,7 +52,9 @@ func TestInstallFolders(t *testing.T) {
 		"windows": filepath.Join(home, "scoop", "shims"),
 	} {
 		folders := installFolders(goos, home, env)
-		if !slices.Contains(folders, filepath.FromSlash(want)) {
+		// Fixed folders keep their slashes on Windows; joined ones do not.
+		same := func(folder string) bool { return filepath.ToSlash(folder) == filepath.ToSlash(want) }
+		if !slices.ContainsFunc(folders, same) {
 			t.Errorf("%s: no %s in %q", goos, want, folders)
 		}
 		for _, folder := range folders {

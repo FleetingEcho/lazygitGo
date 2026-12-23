@@ -440,7 +440,12 @@ func (a *app) startTerminalAt(index int) {
 	} else {
 		session.shell = terminalDefaultShellName()
 	}
-	session.directory = terminalDisplayDirectory(dir)
+	if remote {
+		// A path on the remote side keeps its slashes, also on Windows.
+		session.directory = dir
+	} else {
+		session.directory = terminalDisplayDirectory(dir)
+	}
 	generation := a.generation
 	session.generation = generation
 	ctx, cancel := context.WithCancel(context.Background())
