@@ -65,6 +65,7 @@ func (a *app) hostingAccessModal() {
 					}
 					a.hostingAccessList()
 					a.requestWritesSwitch()
+					a.issuesSwitch()
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(0, 0, 4)).Children(func() {
 						iconTextButton("Set gh/glab path", "Set gh/glab path", folderIcon, false, a.openHostingToolPaths)
 						iconTextButton("Set git-lfs path", "Where git finds git-lfs when it is not on the app's PATH", folderIcon, false, a.openGitLFSPath)

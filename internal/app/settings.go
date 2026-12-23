@@ -78,6 +78,8 @@ type appSettings struct {
 	// comment, approve and open them. Off unless the user turns it on, as this
 	// is still in beta.
 	RequestWrites bool `json:"requestWrites"`
+	// Issues shows the Issues page, which is in beta.
+	Issues bool `json:"issues"`
 	// DiffConnectorsOff turns off the bands that join the changed lines of a
 	// side-by-side diff; they show unless it is set.
 	DiffConnectorsOff bool `json:"diffConnectorsOff"`
@@ -884,6 +886,11 @@ func normalizeSectionOrder(order []string) []string {
 	}
 	for _, id := range workspaceSectionIDs {
 		if !slices.Contains(kept, id) {
+			// Issues joins an order saved before it beside Pull Request.
+			if at := slices.Index(kept, "pull-requests"); id == "issues" && at >= 0 {
+				kept = slices.Insert(kept, at+1, id)
+				continue
+			}
 			kept = append(kept, id)
 		}
 	}

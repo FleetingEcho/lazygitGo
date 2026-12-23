@@ -152,6 +152,7 @@ func (s *shell) spreadHostingAccess(source *app) {
 			} else {
 				tab.app.applyHostingAccess(tab.app.session)
 			}
+			tab.app.reloadIssuesAfterAccessChange()
 		}
 	}
 }

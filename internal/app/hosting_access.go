@@ -917,6 +917,7 @@ func (a *app) ensureDefaultHostingBinding(repoKey string) {
 	if a.changeRequests.loaded || a.workspaceTab == sectionPullRequests {
 		a.reloadChangeRequestsAfterAccessChange()
 	}
+	a.reloadIssuesAfterAccessChange()
 }
 
 func (a *app) openHostingAccessForRepository(path string) {

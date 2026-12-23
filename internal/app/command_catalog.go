@@ -1318,6 +1318,9 @@ func sectionKeywords(section int) []string {
 	if section == sectionPullRequests {
 		words = append(words, "pull request", "pull requests", "merge request", "merge requests", "pr", "mr", "github", "gitlab", "review")
 	}
+	if section == sectionIssues {
+		words = append(words, "issue", "bug", "ticket", "github", "gitlab")
+	}
 	return words
 }
 

@@ -803,6 +803,7 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	a.performance.reset()
 	a.resetComparison()
 	a.resetChangeRequests()
+	a.resetIssues()
 	a.resetCustomPatch()
 	a.resetChangeCourier()
 }

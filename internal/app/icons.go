@@ -292,6 +292,7 @@ var sectionIcons = []*ui.SVG{
 	compareIcon,
 	workspaceOverviewIcon,
 	pullRequestIcon,
+	issueIcon,
 	terminalIcon,
 }
 

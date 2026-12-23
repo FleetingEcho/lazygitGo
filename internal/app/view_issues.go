@@ -1,0 +1,422 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui/markdown"
+)
+
+// The Issues page: the project's issues beside the one being read. It is in
+// beta, behind its own switch.
+
+const (
+	issueDefaultListWidth = 380
+	issuePage             = 50
+
+	issuesSwitchLabel = "Issues (Beta)"
+	issuesSwitchHint  = "Read, comment on, close and open this project's issues on GitHub, GitLab and Gitea / Forgejo."
+)
+
+var issueStateTabs = []struct {
+	label  string
+	filter forge.StateFilter
+}{{"Open", forge.FilterOpen}, {"Closed", forge.FilterClosed}, {"All", forge.FilterAll}}
+
+type issuesUIState struct {
+	listWidth float32
+	list      listState
+
+	loaded, loading bool
+	items           []forge.Issue
+	limit           int
+	more            bool
+	err             string
+	unsupported     bool
+	selected        int
+	filter          int
+	search, applied string
+	readOnly        bool
+	token           uint64
+
+	// detail is of the issue numbered detailFor. It stays on screen while
+	// reading says it is being read again.
+	detail      *forge.IssueDetail
+	detailFor   int
+	reading     bool
+	detailErr   string
+	detailToken uint64
+	busy        string // the change being made, for the page to say
+	writeErr    string
+	comment     string
+	md          markdown.Options
+	creating    bool // the new-issue dialog is open
+	newTitle    string
+	newBody     string
+	submitting  bool
+	createErr   string
+	created     *forge.Issue // just made, and maybe not yet listed
+
+	workContext context.Context
+	cancelWork  context.CancelFunc
+}
+
+func (a *app) resetIssues() {
+	st := &a.issues
+	if st.cancelWork != nil {
+		st.cancelWork()
+	}
+	// The tokens carry on, so that a read still in flight is not taken for a
+	// new one.
+	*st = issuesUIState{listWidth: st.listWidth, token: st.token + 1, detailToken: st.detailToken + 1, selected: -1}
+}
+
+func (a *app) issueWorkContext() context.Context {
+	st := &a.issues
+	if st.workContext == nil {
+		st.workContext, st.cancelWork = context.WithCancel(a.repositoryWork.Context())
+	}
+	return st.workContext
+}
+
+// issueClient is the repository's issue side, or nil where the session has no
+// hosting server to ask.
+func (a *app) issueClient() forge.IssueClient {
+	runner, ok := a.session.(forgeCommandSession)
+	if !ok {
+		return nil
+	}
+	return forge.NewIssueClient(runner)
+}
+
+func (a *app) issuesSwitch() {
+	settingsSwitch(issuesSwitchLabel, issuesSwitchHint, bindFunc(
+		func() bool { return a.settings.Issues },
+		a.setIssuesShown))
+}
+
+func (a *app) setIssuesShown(on bool) {
+	a.settings.Issues = on
+	id := workspaceSectionIDs[sectionIssues]
+	if on && !slices.Contains(a.settings.VisibleSections, id) {
+		a.settings.VisibleSections = normalizeVisibleSections(append(slices.Clone(a.settings.VisibleSections), id))
+	}
+	if !on && a.workspaceTab == sectionIssues {
+		a.setWorkspaceTab(sectionChanges)
+	}
+	a.applySettingsChange()
+	a.syncNavSelection()
+}
+
+// reloadIssuesAfterAccessChange drops what was read under the old access and
+// reads the page again if it is showing.
+func (a *app) reloadIssuesAfterAccessChange() {
+	a.resetIssues()
+	if a.session != nil && a.settings.Issues && a.workspaceTab == sectionIssues {
+		a.applyHostingAccess(a.session)
+		a.loadIssues()
+	}
+}
+
+// --- reading ---
+
+// loadIssues reads the list the filter asks for.
+func (a *app) loadIssues() {
+	st := &a.issues
+	if a.session == nil {
+		return
+	}
+	if a.hostingNotApplied() {
+		st.loaded, st.err = true, tr(hostingNotAppliedMessage)
+		return
+	}
+	client := a.issueClient()
+	if client == nil {
+		st.loaded, st.err = true, tr("This repository session cannot read hosting issues.")
+		return
+	}
+	if st.limit == 0 {
+		st.limit = issuePage
+	}
+	st.token++
+	token, generation, limit := st.token, a.generation, st.limit
+	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
+	st.loading, st.err, st.unsupported = true, "", false
+	runner := a.session.(forgeCommandSession)
+	ctx := a.issueWorkContext()
+	go func() {
+		defer a.recoverBackground()
+		items, more, err := client.ListIssues(ctx, query, limit)
+		caps, capsErr := forge.NewCLIClient(runner).Capabilities(ctx)
+		a.updateChanged(func() bool {
+			st := &a.issues
+			if token != st.token || generation != a.generation {
+				return false
+			}
+			st.loading, st.loaded = false, true
+			if err != nil {
+				st.items, st.detail = nil, nil
+				st.unsupported = errors.Is(err, forge.ErrNoIssues)
+				st.err = safeError(err)
+				return true
+			}
+			st.readOnly = capsErr == nil && !caps.CanWrite
+			chosen := 0
+			if current, ok := a.selectedIssue(); ok {
+				chosen = current.Number
+			}
+			if made := st.created; made != nil {
+				chosen, st.created = made.Number, nil
+				// A server's list may trail what it was just told.
+				if !slices.ContainsFunc(items, func(i forge.Issue) bool { return i.Number == made.Number }) {
+					items = append([]forge.Issue{*made}, items...)
+				}
+			}
+			st.items, st.more = items, more
+			st.selected = max(0, slices.IndexFunc(items, func(i forge.Issue) bool { return i.Number == chosen }))
+			if len(items) == 0 {
+				st.selected, st.detail = -1, nil
+				return true
+			}
+			st.list.Choose(st.selected)
+			a.loadIssueDetail(false)
+			return true
+		})
+	}()
+}
+
+func (a *app) refreshIssues() {
+	if a.issues.loading {
+		return
+	}
+	a.issues.detailFor = 0
+	a.loadIssues()
+}
+
+func (a *app) chooseIssueFilter() {
+	st := &a.issues
+	st.items, st.selected, st.detail, st.limit, st.detailFor = nil, -1, nil, issuePage, 0
+	st.applied = strings.TrimSpace(st.search)
+	st.list.ScrollTo(0, s.Start)
+	a.loadIssues()
+}
+
+func (a *app) loadMoreIssues() {
+	st := &a.issues
+	if st.loading || !st.more {
+		return
+	}
+	st.limit += issuePage
+	a.loadIssues()
+}
+
+func (a *app) selectedIssue() (forge.Issue, bool) {
+	st := &a.issues
+	if st.selected < 0 || st.selected >= len(st.items) {
+		return forge.Issue{}, false
+	}
+	return st.items[st.selected], true
+}
+
+func (a *app) chooseIssueRow(index int) {
+	if a.issues.selected != index {
+		a.issues.selected = index
+		a.loadIssueDetail(false)
+	}
+}
+
+// loadIssueDetail reads the chosen issue's conversation. again re-reads the
+// one on screen, which stays there meanwhile.
+func (a *app) loadIssueDetail(again bool) {
+	st := &a.issues
+	issue, ok := a.selectedIssue()
+	client := a.issueClient()
+	if !ok || client == nil || (!again && st.detailFor == issue.Number && (st.reading || st.detail != nil)) {
+		return
+	}
+	if st.detailFor != issue.Number {
+		st.detail, st.comment, st.writeErr = nil, "", ""
+	}
+	st.detailFor, st.reading, st.detailErr = issue.Number, true, ""
+	st.detailToken++
+	token, generation := st.detailToken, a.generation
+	ctx := a.issueWorkContext()
+	go func() {
+		defer a.recoverBackground()
+		detail, err := client.GetIssue(ctx, issue)
+		a.updateChanged(func() bool {
+			st := &a.issues
+			if token != st.detailToken || generation != a.generation {
+				return false
+			}
+			st.reading, st.busy = false, ""
+			if err != nil {
+				st.detailErr = safeError(err)
+				return true
+			}
+			st.detail = &detail
+			// The row says what was just read.
+			if at := slices.IndexFunc(st.items, func(i forge.Issue) bool { return i.Number == detail.Issue.Number }); at >= 0 {
+				st.items[at] = detail.Issue
+			}
+			return true
+		})
+	}()
+}
+
+// --- writing ---
+
+func (a *app) canWriteIssues() bool { return !a.issues.readOnly && a.canMutateGitWorkspace() }
+
+// changeIssue runs one change and reads the issue again. saying is what the
+// page shows meanwhile, done the notice afterwards.
+func (a *app) changeIssue(saying, done string, run func(context.Context, forge.IssueClient, forge.Issue) error, after func()) {
+	st := &a.issues
+	issue, ok := a.selectedIssue()
+	client := a.issueClient()
+	if !ok || client == nil || st.busy != "" || !a.canWriteIssues() {
+		return
+	}
+	st.busy, st.writeErr = saying, ""
+	generation := a.generation
+	ctx := context.WithoutCancel(a.issueWorkContext())
+	go func() {
+		defer a.recoverBackground()
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		err := run(ctx, client, issue)
+		a.updateChanged(func() bool {
+			if generation != a.generation {
+				return false
+			}
+			st := &a.issues
+			if current, ok := a.selectedIssue(); !ok || current.Number != issue.Number {
+				st.busy = ""
+				if err != nil {
+					a.notify("error", "The issue was not changed", safeError(err))
+				}
+				return true
+			}
+			if err != nil {
+				st.busy, st.writeErr = "", safeError(err)
+				return true
+			}
+			a.notify("success", done, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
+			if after != nil {
+				after()
+			}
+			a.loadIssueDetail(true)
+			return true
+		})
+	}()
+}
+
+func (a *app) postIssueComment() {
+	body := strings.TrimSpace(a.issues.comment)
+	if body == "" {
+		return
+	}
+	a.changeIssue("Posting the comment…", "Comment posted",
+		func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+			return c.CommentIssue(ctx, issue, body)
+		},
+		func() { a.issues.comment = "" })
+}
+
+func (a *app) confirmIssueState(issue forge.Issue) {
+	open := issue.State == forge.StateClosed
+	title, detail, done := "Close issue", "It can be opened again later.", "Closed the issue"
+	if open {
+		title, detail, done = "Reopen issue", "It is listed with the open issues again.", "Reopened the issue"
+	}
+	a.askConfirm(confirmRequest{
+		title:        title,
+		message:      fmt.Sprintf("#%d %s", issue.Number, issue.Title),
+		detail:       detail,
+		confirmLabel: title,
+		destructive:  !open,
+		run: func() {
+			a.changeIssue("Applying the change…", done,
+				func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+					return c.SetIssueOpen(ctx, issue, open)
+				}, nil)
+		},
+	})
+}
+
+func (a *app) confirmDeleteIssueComment(comment forge.Discussion) {
+	excerpt, _, _ := strings.Cut(strings.TrimSpace(comment.Body), "\n")
+	if runes := []rune(excerpt); len(runes) > 80 {
+		excerpt = string(runes[:80]) + "…"
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Delete comment",
+		message:      excerpt,
+		detail:       "The comment is removed from the server. This cannot be undone.",
+		confirmLabel: "Delete comment",
+		destructive:  true,
+		run: func() {
+			a.changeIssue("Deleting the comment…", "Comment deleted",
+				func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+					return c.DeleteIssueComment(ctx, issue, comment)
+				}, nil)
+		},
+	})
+}
+
+func (a *app) openNewIssue() {
+	if a.canWriteIssues() && a.issueClient() != nil {
+		a.issues.creating, a.issues.createErr = true, ""
+	}
+}
+
+func (a *app) submitNewIssue() {
+	st := &a.issues
+	client := a.issueClient()
+	title, body := strings.TrimSpace(st.newTitle), st.newBody
+	if client == nil || st.submitting || title == "" || !a.canWriteIssues() {
+		return
+	}
+	st.submitting, st.createErr = true, ""
+	generation := a.generation
+	ctx := context.WithoutCancel(a.issueWorkContext())
+	go func() {
+		defer a.recoverBackground()
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		created, err := client.CreateIssue(ctx, title, body)
+		a.updateChanged(func() bool {
+			if generation != a.generation {
+				return false
+			}
+			st := &a.issues
+			st.submitting = false
+			if err != nil {
+				st.createErr = safeError(err)
+				return true
+			}
+			st.creating, st.newTitle, st.newBody = false, "", ""
+			st.filter, st.search, st.applied = 0, "", ""
+			st.created, st.detail, st.detailFor = &created, nil, 0
+			a.notify("success", "Created the issue", fmt.Sprintf("#%d %s", created.Number, created.Title))
+			a.loadIssues()
+			return true
+		})
+	}()
+}
+
+// issuesWebURL is the tracker's page, as one listed issue's address gives it.
+func (a *app) issuesWebURL() string {
+	for _, issue := range a.issues.items {
+		if at := strings.LastIndex(issue.URL, "/"); at > 0 {
+			return issue.URL[:at]
+		}
+	}
+	return ""
+}

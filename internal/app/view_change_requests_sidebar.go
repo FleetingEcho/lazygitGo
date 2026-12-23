@@ -77,6 +77,11 @@ func (a *app) requestLabel(name string) {
 	if detail := a.changeRequests.detail; detail != nil {
 		style = detail.Side.Labels[name]
 	}
+	styledLabel(name, style)
+}
+
+// styledLabel is a label in the server's colors, or the theme's without them.
+func styledLabel(name string, style forge.LabelStyle) {
 	fill, ok := requestColor(style.Color)
 	if !ok {
 		labelPill(name)
@@ -84,7 +89,7 @@ func (a *app) requestLabel(name string) {
 	}
 	textColor, hasText := requestColor(style.TextColor)
 	if !hasText {
-		textColor = s.Palette.AccentText
+		textColor = textOn(style.Color)
 	}
 	text := s.Of(s.FontWeight(s.Bold), smallText(2), s.SingleLine(true))
 	scope, value, scoped := strings.Cut(name, "::")
@@ -416,4 +421,17 @@ func parseChangeRequestSearch(search string) (text string, typed changeRequestFi
 		words = append(words, word)
 	}
 	return strings.Join(words, " "), typed
+}
+
+// textOn is black or white, whichever reads on a label of the given color.
+func textOn(color string) s.Color {
+	value, err := strconv.ParseUint(strings.TrimPrefix(color, "#"), 16, 32)
+	if err != nil || len(strings.TrimPrefix(color, "#")) != 6 {
+		return s.Palette.AccentText
+	}
+	r, g, b := float64(value>>16&0xff), float64(value>>8&0xff), float64(value&0xff)
+	if 0.299*r+0.587*g+0.114*b > 150 {
+		return s.RGBA(20, 20, 20, 1)
+	}
+	return s.RGBA(255, 255, 255, 1)
 }
