@@ -84,8 +84,11 @@ func (s *gitSession) WorktreeStateCommit(ctx context.Context, worktreePath strin
 	// git read every tracked file, which takes tens of seconds in a big tree.
 	seeded := false
 	if indexPath, err := git(nil, "rev-parse", "--path-format=absolute", "--git-path", "index"); err == nil && indexPath != "" {
-		if data, err := files.ReadFile(indexPath); err == nil && files.WriteFileAtomic(indexCopy, data, 0o600) == nil {
-			seeded = true
+		// The time is read first; see keepIndexTime.
+		if info, err := files.Stat(indexPath); err == nil {
+			if data, err := files.ReadFile(indexPath); err == nil && files.WriteFileAtomic(indexCopy, data, 0o600) == nil {
+				seeded = s.keepIndexTime(indexCopy, info) == nil
+			}
 		}
 	}
 	if !seeded {
@@ -114,6 +117,15 @@ func (s *gitSession) WorktreeStateCommit(ctx context.Context, worktreePath strin
 		return "", fmt.Errorf("record the worktree's state: %w", err)
 	}
 	return commit, nil
+}
+
+// keepIndexTime gives a copy of the index the original's time. Git reads a
+// file again when it is no older than the index, so a newer copy would hide an
+// edit that kept the file's size, made in the second the index was written. The
+// original's time is read before its content: an index rewritten in between
+// then only makes Git look at more files.
+func (s *gitSession) keepIndexTime(name string, original os.FileInfo) error {
+	return s.fileService().Chtimes(name, original.ModTime(), original.ModTime())
 }
 
 // gitLFSAvailable reports whether git-lfs can be run where the worktree is.
