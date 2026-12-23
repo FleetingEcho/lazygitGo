@@ -1041,6 +1041,7 @@ func (a *app) behaviorSettings() {
 				inverted("Confirm before pushing", "Show a window before a push. Off, a push runs at once; its hooks still run", &a.settings.PushWithoutAsking)
 			})
 			a.requestWritesSwitch()
+			a.issuesSwitch()
 			inverted("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &a.settings.NoHighlightChanges)
 			inverted("Fold folders that hold only one folder", "", &a.settings.NoFoldSingleFolders)
 			ui.Show(liveBool(a.usesGit), func() {
@@ -1762,7 +1763,8 @@ func (a *app) workspaceSectionChips() {
 	ui.For(live(func() []int {
 		// History is a mode of the Graph page, not a page of its own.
 		return slices.DeleteFunc(a.orderedSections(), func(section int) bool {
-			return section == sectionHistory || a.jjMode() && jjUnsupportedSection(section)
+			return section == sectionHistory || section == sectionIssues && !a.settings.Issues ||
+				a.jjMode() && jjUnsupportedSection(section)
 		})
 	}), func(section int) string { return workspaceSectionIDs[section] }, func(section int) {
 		id := workspaceSectionIDs[section]

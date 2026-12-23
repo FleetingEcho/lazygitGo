@@ -1,0 +1,583 @@
+package forge
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Issue is one tracked issue of a hosting project.
+type Issue struct {
+	Provider     Provider
+	Number       int
+	Title        string
+	Body         string
+	State        State
+	URL          string
+	Author       string
+	AuthorAvatar string
+	Labels       []string
+	LabelStyles  map[string]LabelStyle
+	Assignees    []Person
+	Milestone    string
+	// Comments is how many comments people wrote.
+	Comments  int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	ClosedAt  time.Time
+}
+
+// IssueDetail is an issue with its conversation.
+type IssueDetail struct {
+	Issue Issue
+	// Comments are oldest first; System marks the server's own events.
+	Comments []Discussion
+	// Viewer is the account the token belongs to; empty when unknown.
+	Viewer string
+}
+
+// IssueQuery narrows a list of issues.
+type IssueQuery struct {
+	// State is FilterOpen, FilterClosed or FilterAll.
+	State StateFilter
+	// Text is searched for in titles and descriptions.
+	Text string
+}
+
+// IssueClient reads and changes the issues of the repository's project.
+type IssueClient interface {
+	// ListIssues returns up to limit issues, and whether there are more.
+	ListIssues(ctx context.Context, query IssueQuery, limit int) ([]Issue, bool, error)
+	GetIssue(ctx context.Context, issue Issue) (IssueDetail, error)
+	CommentIssue(ctx context.Context, issue Issue, body string) error
+	DeleteIssueComment(ctx context.Context, issue Issue, comment Discussion) error
+	// SetIssueOpen closes the issue or opens it again.
+	SetIssueOpen(ctx context.Context, issue Issue, open bool) error
+	CreateIssue(ctx context.Context, title, body string) (Issue, error)
+}
+
+// HasIssues says the app can read a provider's issues. Bitbucket Cloud removed
+// its tracker in 2026, and neither Bitbucket Data Center nor Gerrit has one.
+func HasIssues(provider Provider) bool {
+	return provider == GitHub || provider == GitLab || provider == Gitea
+}
+
+// NewIssueClient returns the issue side of the repository's hosting server.
+func NewIssueClient(runner CommandRunner) IssueClient { return &cliClient{runner: runner} }
+
+// issuePages bounds how many pages one list reads.
+const issuePages = 10
+
+const issuePageSize = 50
+
+// ErrNoIssues is the answer for a hosting service without an issue tracker.
+var ErrNoIssues = errors.New("this hosting service has no issue tracker")
+
+// issueTool is the hosting tool, for the providers that track issues.
+func (c *cliClient) issueTool(ctx context.Context) (string, error) {
+	if c == nil || c.runner == nil {
+		return "", errors.New("forge command runner is unavailable")
+	}
+	tool, err := c.runner.PullRequestTool(ctx)
+	if err != nil {
+		return "", err
+	}
+	if tool != "gh" && tool != "glab" && tool != giteaTool {
+		return "", ErrNoIssues
+	}
+	return tool, nil
+}
+
+func (c *cliClient) issueToolFor(ctx context.Context, issue Issue) (string, error) {
+	if issue.Number <= 0 {
+		return "", errors.New("issue number is required")
+	}
+	tool, err := c.issueTool(ctx)
+	if err == nil && !providerMatchesTool(issue.Provider, tool) {
+		err = errors.New("the issue's provider does not match the repository")
+	}
+	return tool, err
+}
+
+func issueBase(tool string) string {
+	switch tool {
+	case "gh":
+		return "repos/{owner}/{repo}/issues"
+	case "glab":
+		return "projects/:fullpath/issues"
+	}
+	return "{repository}/issues"
+}
+
+// --- wire shapes ---
+
+type githubIssue struct {
+	Number      int             `json:"number"`
+	Title       string          `json:"title"`
+	Body        string          `json:"body"`
+	State       string          `json:"state"`
+	HTMLURL     string          `json:"html_url"`
+	User        githubUser      `json:"user"`
+	Assignees   []githubUser    `json:"assignees"`
+	Comments    int             `json:"comments"`
+	CreatedAt   string          `json:"created_at"`
+	UpdatedAt   string          `json:"updated_at"`
+	ClosedAt    string          `json:"closed_at"`
+	PullRequest json.RawMessage `json:"pull_request"`
+	Labels      []giteaLabel    `json:"labels"`
+	Milestone   *issueMilestone `json:"milestone"`
+}
+
+type issueMilestone struct {
+	Title string `json:"title"`
+}
+
+type gitlabIssue struct {
+	IID         int             `json:"iid"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	State       string          `json:"state"`
+	WebURL      string          `json:"web_url"`
+	Author      gitlabUser      `json:"author"`
+	Assignees   []gitlabUser    `json:"assignees"`
+	Comments    int             `json:"user_notes_count"`
+	CreatedAt   string          `json:"created_at"`
+	UpdatedAt   string          `json:"updated_at"`
+	ClosedAt    string          `json:"closed_at"`
+	Labels      []gitlabLabel   `json:"labels"`
+	Milestone   *issueMilestone `json:"milestone"`
+}
+
+// gitlabLabel is a name, or with with_labels_details its colors too.
+type gitlabLabel struct {
+	Name      string `json:"name"`
+	Color     string `json:"color"`
+	TextColor string `json:"text_color"`
+}
+
+func (l *gitlabLabel) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		return json.Unmarshal(data, &l.Name)
+	}
+	type shape gitlabLabel
+	return json.Unmarshal(data, (*shape)(l))
+}
+
+type giteaIssue struct {
+	Number    int             `json:"number"`
+	Title     string          `json:"title"`
+	Body      string          `json:"body"`
+	State     string          `json:"state"`
+	HTMLURL   string          `json:"html_url"`
+	User      giteaUser       `json:"user"`
+	Assignees []giteaUser     `json:"assignees"`
+	Comments  int             `json:"comments"`
+	CreatedAt string          `json:"created_at"`
+	UpdatedAt string          `json:"updated_at"`
+	ClosedAt  string          `json:"closed_at"`
+	Labels    []giteaLabel    `json:"labels"`
+	Milestone *issueMilestone `json:"milestone"`
+}
+
+func issueState(state string) State {
+	if strings.EqualFold(state, "closed") {
+		return StateClosed
+	}
+	return StateOpen
+}
+
+// addLabels records names and, where the server gave one, their colors.
+func (i *Issue) addLabel(name, color, textColor string) {
+	i.Labels = append(i.Labels, name)
+	if color == "" {
+		return
+	}
+	if i.LabelStyles == nil {
+		i.LabelStyles = map[string]LabelStyle{}
+	}
+	i.LabelStyles[name] = LabelStyle{Color: "#" + strings.TrimPrefix(color, "#"), TextColor: textColor}
+}
+
+func (w githubIssue) issue() Issue {
+	issue := Issue{
+		Provider: GitHub, Number: w.Number, Title: w.Title, Body: w.Body, State: issueState(w.State), URL: safeWebURL(w.HTMLURL),
+		Author: w.User.Login, AuthorAvatar: safeWebURL(w.User.AvatarURL), Comments: w.Comments,
+		CreatedAt: parseTime(w.CreatedAt), UpdatedAt: parseTime(w.UpdatedAt), ClosedAt: parseTime(w.ClosedAt),
+	}
+	for _, user := range w.Assignees {
+		issue.Assignees = append(issue.Assignees, user.person())
+	}
+	for _, label := range w.Labels {
+		issue.addLabel(label.Name, label.Color, "")
+	}
+	if w.Milestone != nil {
+		issue.Milestone = w.Milestone.Title
+	}
+	return issue
+}
+
+func (w gitlabIssue) issue() Issue {
+	issue := Issue{
+		Provider: GitLab, Number: w.IID, Title: w.Title, Body: w.Description, State: issueState(w.State), URL: safeWebURL(w.WebURL),
+		Author: w.Author.Username, AuthorAvatar: safeWebURL(w.Author.AvatarURL), Comments: w.Comments,
+		CreatedAt: parseTime(w.CreatedAt), UpdatedAt: parseTime(w.UpdatedAt), ClosedAt: parseTime(w.ClosedAt),
+	}
+	for _, user := range w.Assignees {
+		issue.Assignees = append(issue.Assignees, user.person())
+	}
+	for _, label := range w.Labels {
+		issue.addLabel(label.Name, label.Color, label.TextColor)
+	}
+	if w.Milestone != nil {
+		issue.Milestone = w.Milestone.Title
+	}
+	return issue
+}
+
+func (w giteaIssue) issue() Issue {
+	issue := Issue{
+		Provider: Gitea, Number: w.Number, Title: w.Title, Body: w.Body, State: issueState(w.State), URL: safeWebURL(w.HTMLURL),
+		Author: w.User.Login, AuthorAvatar: safeWebURL(w.User.AvatarURL), Comments: w.Comments,
+		CreatedAt: parseTime(w.CreatedAt), UpdatedAt: parseTime(w.UpdatedAt), ClosedAt: parseTime(w.ClosedAt),
+	}
+	for _, user := range w.Assignees {
+		issue.Assignees = append(issue.Assignees, user.person())
+	}
+	for _, label := range w.Labels {
+		issue.addLabel(label.Name, label.Color, "")
+	}
+	if w.Milestone != nil {
+		issue.Milestone = w.Milestone.Title
+	}
+	return issue
+}
+
+// decodeIssues reads one page, leaving out the pull requests GitHub lists
+// among the issues, and says how many entries the page held.
+func decodeIssues(tool string, data []byte) ([]Issue, int, error) {
+	var issues []Issue
+	var count int
+	var err error
+	switch tool {
+	case "gh":
+		var page []githubIssue
+		err = json.Unmarshal(data, &page)
+		count = len(page)
+		for _, w := range page {
+			if len(w.PullRequest) == 0 {
+				issues = append(issues, w.issue())
+			}
+		}
+	case "glab":
+		var page []gitlabIssue
+		err = json.Unmarshal(data, &page)
+		count = len(page)
+		for _, w := range page {
+			issues = append(issues, w.issue())
+		}
+	default:
+		var page []giteaIssue
+		err = json.Unmarshal(data, &page)
+		count = len(page)
+		for _, w := range page {
+			issues = append(issues, w.issue())
+		}
+	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("decode issues: %w", err)
+	}
+	return issues, count, nil
+}
+
+func decodeIssue(tool string, data []byte) (Issue, error) {
+	var issue Issue
+	var err error
+	switch tool {
+	case "gh":
+		var w githubIssue
+		err = json.Unmarshal(data, &w)
+		issue = w.issue()
+	case "glab":
+		var w gitlabIssue
+		err = json.Unmarshal(data, &w)
+		issue = w.issue()
+	default:
+		var w giteaIssue
+		err = json.Unmarshal(data, &w)
+		issue = w.issue()
+	}
+	if err != nil {
+		return Issue{}, fmt.Errorf("decode issue: %w", err)
+	}
+	return issue, nil
+}
+
+// issueListPath is the address of one page of a list.
+func issueListPath(tool string, query IssueQuery, page int) string {
+	state := "open"
+	switch query.State {
+	case FilterClosed:
+		state = "closed"
+	case FilterAll:
+		state = "all"
+	}
+	text := strings.TrimSpace(query.Text)
+	values := url.Values{"page": {strconv.Itoa(page)}}
+	switch tool {
+	case "gh":
+		if text != "" {
+			// Only the search endpoint looks into the text.
+			q := "is:issue " + text
+			if state != "all" {
+				q = "state:" + state + " " + q
+			}
+			return "search/issues?q=repo:{owner}/{repo}+" + url.QueryEscape(q) +
+				"&sort=updated&per_page=" + strconv.Itoa(issuePageSize) + "&page=" + strconv.Itoa(page)
+		}
+		values.Set("state", state)
+		values.Set("sort", "updated")
+		values.Set("per_page", strconv.Itoa(issuePageSize))
+	case "glab":
+		if state == "open" {
+			state = "opened"
+		}
+		if state != "all" {
+			values.Set("state", state)
+		}
+		values.Set("order_by", "updated_at")
+		values.Set("with_labels_details", "true")
+		values.Set("per_page", strconv.Itoa(issuePageSize))
+		if text != "" {
+			values.Set("search", text)
+		}
+	default:
+		values.Set("type", "issues")
+		values.Set("state", state)
+		values.Set("limit", strconv.Itoa(issuePageSize))
+		if text != "" {
+			values.Set("q", text)
+		}
+	}
+	return issueBase(tool) + "?" + values.Encode()
+}
+
+func (c *cliClient) ListIssues(ctx context.Context, query IssueQuery, limit int) ([]Issue, bool, error) {
+	tool, err := c.issueTool(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	var issues []Issue
+	for page := 1; page <= issuePages; page++ {
+		data, err := c.api(ctx, tool, issueListPath(tool, query, page))
+		if err != nil {
+			return nil, false, fmt.Errorf("load issues: %w", err)
+		}
+		if tool == "gh" && strings.TrimSpace(query.Text) != "" {
+			var found struct {
+				Items json.RawMessage `json:"items"`
+			}
+			if err := json.Unmarshal(data, &found); err != nil {
+				return nil, false, fmt.Errorf("decode issues: %w", err)
+			}
+			data = found.Items
+		}
+		read, count, err := decodeIssues(tool, data)
+		if err != nil {
+			return nil, false, err
+		}
+		issues = append(issues, read...)
+		// A Gitea server may cap a page below what was asked for.
+		full := count >= issuePageSize || tool == giteaTool && count > 0
+		if len(issues) >= limit {
+			return issues[:limit], full || len(issues) > limit, nil
+		}
+		if !full {
+			return issues, false, nil
+		}
+	}
+	return issues, true, nil
+}
+
+func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, error) {
+	tool, err := c.issueToolFor(ctx, issue)
+	if err != nil {
+		return IssueDetail{}, err
+	}
+	base := issueBase(tool) + "/" + strconv.Itoa(issue.Number)
+	data, err := c.api(ctx, tool, base)
+	if err != nil {
+		return IssueDetail{}, fmt.Errorf("load the issue: %w", err)
+	}
+	read, err := decodeIssue(tool, data)
+	if err != nil {
+		return IssueDetail{}, err
+	}
+	// A single GitLab issue names its labels only; keep the listing's colors.
+	if len(read.LabelStyles) == 0 {
+		read.LabelStyles = issue.LabelStyles
+	}
+	detail := IssueDetail{Issue: read}
+	var viewer struct {
+		Login    string `json:"login"`
+		Username string `json:"username"`
+	}
+	// Without it no comment is offered for deletion, which is all it decides.
+	if data, err := c.api(ctx, tool, "user"); err == nil && json.Unmarshal(data, &viewer) == nil {
+		detail.Viewer = viewer.Login
+		if tool == "glab" {
+			detail.Viewer = viewer.Username
+		}
+	}
+	comments := base + "/comments?per_page=100"
+	switch tool {
+	case "glab":
+		comments = base + "/notes?sort=asc&order_by=created_at&per_page=100"
+	case giteaTool:
+		comments = base + "/comments"
+	}
+	data, err = c.api(ctx, tool, comments)
+	if err != nil {
+		return IssueDetail{}, fmt.Errorf("load the issue's comments: %w", err)
+	}
+	switch tool {
+	case "gh":
+		var list []githubComment
+		err = json.Unmarshal(data, &list)
+		for _, comment := range list {
+			detail.Comments = append(detail.Comments, githubDiscussion(comment))
+		}
+	case "glab":
+		var list []gitlabNote
+		err = json.Unmarshal(data, &list)
+		for _, note := range list {
+			detail.Comments = append(detail.Comments, gitlabComment(note))
+		}
+	default:
+		var list []giteaComment
+		err = json.Unmarshal(data, &list)
+		for _, comment := range list {
+			id := strconv.FormatInt(comment.ID, 10)
+			detail.Comments = append(detail.Comments, Discussion{
+				ID: id, CommentID: id, Kind: DiscussionGeneral, Author: comment.User.Login,
+				AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body, CreatedAt: parseTime(comment.CreatedAt),
+			})
+		}
+	}
+	if err != nil {
+		return IssueDetail{}, fmt.Errorf("decode the issue's comments: %w", err)
+	}
+	return detail, nil
+}
+
+// issueWrite sends one change and explains a refusal.
+func (c *cliClient) issueWrite(ctx context.Context, tool string, args []string) (string, error) {
+	output, err := c.runner.RunHostingCommand(ctx, tool, args)
+	providers := map[string]Provider{"gh": GitHub, "glab": GitLab, giteaTool: Gitea}
+	return output, explainAccess(providers[tool], err)
+}
+
+// issueSend builds a write with the given fields, in the shape tool takes.
+func issueSend(tool, method, endpoint string, fields [][2]string) ([]string, error) {
+	if tool != giteaTool {
+		return writeAPIFields(method, endpoint, fields), nil
+	}
+	body := map[string]string{}
+	for _, field := range fields {
+		body[field[0]] = field[1]
+	}
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	return []string{"api", "--method", method, endpoint, "--body", string(data)}, nil
+}
+
+func (c *cliClient) send(ctx context.Context, tool, method, endpoint string, fields [][2]string) (string, error) {
+	args, err := issueSend(tool, method, endpoint, fields)
+	if err != nil {
+		return "", err
+	}
+	return c.issueWrite(ctx, tool, args)
+}
+
+func (c *cliClient) CommentIssue(ctx context.Context, issue Issue, body string) error {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return errors.New("comment body is required")
+	}
+	tool, err := c.issueToolFor(ctx, issue)
+	if err != nil {
+		return err
+	}
+	endpoint := issueBase(tool) + "/" + strconv.Itoa(issue.Number) + "/comments"
+	if tool == "glab" {
+		endpoint = issueBase(tool) + "/" + strconv.Itoa(issue.Number) + "/notes"
+	}
+	_, err = c.send(ctx, tool, "POST", endpoint, [][2]string{{"body", body}})
+	return err
+}
+
+// issueCommentPath is the address of one comment on an issue.
+func issueCommentPath(tool string, number int, comment string) string {
+	if tool == "glab" {
+		return issueBase(tool) + "/" + strconv.Itoa(number) + "/notes/" + comment
+	}
+	return issueBase(tool) + "/comments/" + comment
+}
+
+func (c *cliClient) DeleteIssueComment(ctx context.Context, issue Issue, comment Discussion) error {
+	if id, err := strconv.ParseInt(comment.CommentID, 10, 64); err != nil || id <= 0 {
+		return errors.New("this comment cannot be deleted")
+	}
+	tool, err := c.issueToolFor(ctx, issue)
+	if err != nil {
+		return err
+	}
+	_, err = c.issueWrite(ctx, tool, []string{"api", "--method", "DELETE", issueCommentPath(tool, issue.Number, comment.CommentID)})
+	return err
+}
+
+func (c *cliClient) SetIssueOpen(ctx context.Context, issue Issue, open bool) error {
+	tool, err := c.issueToolFor(ctx, issue)
+	if err != nil {
+		return err
+	}
+	endpoint := issueBase(tool) + "/" + strconv.Itoa(issue.Number)
+	method, field := "PATCH", [2]string{"state", "closed"}
+	if open {
+		field[1] = "open"
+	}
+	if tool == "glab" {
+		method, field = "PUT", [2]string{"state_event", "close"}
+		if open {
+			field[1] = "reopen"
+		}
+	}
+	_, err = c.send(ctx, tool, method, endpoint, [][2]string{field})
+	return err
+}
+
+func (c *cliClient) CreateIssue(ctx context.Context, title, body string) (Issue, error) {
+	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
+	if title == "" {
+		return Issue{}, errors.New("a title is required")
+	}
+	tool, err := c.issueTool(ctx)
+	if err != nil {
+		return Issue{}, err
+	}
+	text := "body"
+	if tool == "glab" {
+		text = "description"
+	}
+	output, err := c.send(ctx, tool, "POST", issueBase(tool), [][2]string{{"title", title}, {text, body}})
+	if err != nil {
+		return Issue{}, err
+	}
+	return decodeIssue(tool, []byte(output))
+}

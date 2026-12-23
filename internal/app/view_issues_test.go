@@ -1,0 +1,179 @@
+package app
+
+import (
+	"context"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
+)
+
+// issueSession is a GitHub server with two open issues and a pull request
+// listed among them.
+type issueSession struct {
+	fakeSession
+	mu     sync.Mutex
+	writes []string
+	posted bool
+}
+
+func (s *issueSession) PullRequestTool(context.Context) (string, error) { return "gh", nil }
+
+func (s *issueSession) RunHostingCommand(_ context.Context, _ string, args []string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	const one = `{"number":12,"title":"Crash when a repository has no commits yet","state":"open","html_url":"https://github.com/octo/project/issues/12",
+		"body":"Opening a fresh repository closes the window.\n\n**Steps**\n\n1. ` + "`git init demo`" + `\n2. Open ` + "`demo`" + ` in the app\n\nExpected the Changes page. Seen on macOS 26 and Windows 11.",
+		"user":{"login":"mira"},"assignees":[{"login":"octo"},{"login":"mira"}],"comments":2,"created_at":"2026-12-19T10:00:00Z","updated_at":"2026-12-22T08:00:00Z",
+		"labels":[{"name":"bug","color":"d73a4a"},{"name":"help wanted","color":"008672"},{"name":"good first issue","color":"c5def5"}],"milestone":{"title":"v1.52"}}`
+	if len(args) > 2 && args[0] == "api" && args[1] == "--method" {
+		s.writes = append(s.writes, strings.Join(args[2:], " "))
+		s.posted = true
+		return `{"number":14,"title":"New one","state":"open"}`, nil
+	}
+	if len(args) < 2 || args[0] != "api" {
+		return "", nil
+	}
+	switch path := args[1]; {
+	case path == "user":
+		return `{"login":"octo"}`, nil
+	case path == "repos/{owner}/{repo}/issues/12":
+		return one, nil
+	case strings.HasPrefix(path, "repos/{owner}/{repo}/issues/12/comments"):
+		return `[{"id":501,"body":"I can reproduce it. The history walk fails on an unborn branch.","user":{"login":"sam"},"created_at":"2026-12-20T09:00:00Z"},
+			{"id":502,"body":"Thanks, I will take this one. A fix is on the way.","user":{"login":"octo"},"created_at":"2026-12-21T09:00:00Z"}]`, nil
+	case strings.HasPrefix(path, "repos/{owner}/{repo}/issues?"):
+		if strings.Contains(path, "state=closed") {
+			return `[]`, nil
+		}
+		return `[` + one + `,
+			{"number":11,"title":"Make the sidebar width adjustable and remember it for every repository that is opened","state":"open","html_url":"https://github.com/octo/project/issues/11","user":{"login":"lee"},"comments":0,"updated_at":"2026-12-15T08:00:00Z","labels":[{"name":"enhancement","color":"a2eeef"}]},
+			{"number":10,"title":"A pull request","state":"open","pull_request":{}},
+			{"number":9,"title":"Japanese input loses the last character","state":"open","user":{"login":"aki"},"assignees":[{"login":"sam"}],"comments":5,"updated_at":"2026-12-01T08:00:00Z"}]`, nil
+	}
+	return "", nil
+}
+
+func (s *issueSession) written() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.writes)
+}
+
+func openIssuesHarness(t *testing.T) (*harness, *issueSession) {
+	t.Helper()
+	h := menuTestApp(t)
+	snapshot := repository.Snapshot{Branch: "main", Remotes: []repository.Remote{{Name: "origin", URLs: []string{"git@github.com:octo/project.git"}}}}
+	session := &issueSession{fakeSession: fakeSession{snapshot: snapshot}}
+	h.app.snapshot, h.app.session, h.app.state = snapshot, session, stateReady
+	h.app.openExternalURL = func(string) {}
+	h.app.setIssuesShown(true)
+	h.app.setWorkspaceTab(sectionIssues)
+	h.waitFor(t, "the first issue", func() bool { return h.app.issues.detail != nil && !h.app.issues.reading })
+	h.refresh()
+	return h, session
+}
+
+func issueShot(t *testing.T, h *harness, name string) {
+	t.Helper()
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		h.refresh()
+		saveScreenshot(t, shots, name, h.tester)
+	}
+}
+
+func TestIssuesPageNeedsItsSwitch(t *testing.T) {
+	h := menuTestApp(t)
+	if h.app.sectionVisible(sectionIssues) {
+		t.Fatal("Issues is shown with the beta switch off")
+	}
+	h.app.setIssuesShown(true)
+	if !h.app.sectionVisible(sectionIssues) {
+		t.Fatalf("Issues is not shown once switched on: %v", h.app.settings.VisibleSections)
+	}
+	h.app.setIssuesShown(false)
+	if h.app.sectionVisible(sectionIssues) {
+		t.Fatal("Issues is still shown once switched off")
+	}
+	got := normalizeSectionOrder([]string{"code", "pull-requests", "changes"})
+	if at := slices.Index(got, "issues"); at < 1 || got[at-1] != "pull-requests" {
+		t.Errorf("an order saved before Issues puts it at %v", got)
+	}
+}
+
+func TestIssuesPageReadsAndComments(t *testing.T) {
+	h, session := openIssuesHarness(t)
+	issueShot(t, h, "issues-detail")
+	if len(h.app.issues.items) != 3 {
+		t.Fatalf("listed %d issues, want 3 without the pull request", len(h.app.issues.items))
+	}
+	for _, want := range []string{"Crash when a repository has no commits yet", "bug", "v1.52", "Thanks, I will take this one. A fix is on the way.", "3 Participants"} {
+		if !h.tester.HasText(want) {
+			t.Errorf("the page lacks %q: %q", want, h.texts())
+		}
+	}
+	// Scroll to the composer, which only then takes a click.
+	h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 2000)
+	h.refresh()
+	issueShot(t, h, "issues-composer")
+	h.app.issues.comment = "Fixed in the next build."
+	h.refresh()
+	if err := h.tester.Click("Post comment"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "the comment to be posted", func() bool { return h.app.issues.busy == "" && h.app.issues.comment == "" })
+	if got := session.written(); len(got) != 1 || !strings.HasPrefix(got[0], "POST repos/{owner}/{repo}/issues/12/comments") {
+		t.Errorf("wrote %v", got)
+	}
+
+	// Closing asks first.
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 2000)
+	h.refresh()
+	if err := h.tester.Click("Close issue"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	issueShot(t, h, "issues-confirm")
+	if h.app.confirm == nil || len(session.written()) != 1 {
+		t.Fatalf("closing did not ask first: %v", session.written())
+	}
+	h.app.confirm = nil
+
+	h.app.openNewIssue()
+	h.app.issues.newTitle = "Remember the window size"
+	h.refresh()
+	issueShot(t, h, "issues-new")
+	if err := h.tester.Click("Create issue"); err != nil {
+		t.Fatal(err)
+	}
+	// The server's list does not have it yet; the page shows it all the same.
+	h.waitFor(t, "the new issue to be listed", func() bool {
+		made, ok := h.app.selectedIssue()
+		return ok && made.Number == 14 && !h.app.issues.loading
+	})
+}
+
+func TestIssuesPageReadOnlyAndEmpty(t *testing.T) {
+	h, _ := openIssuesHarness(t)
+	h.app.issues.readOnly = true
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 2000)
+	h.refresh()
+	issueShot(t, h, "issues-readonly")
+	if h.tester.HasText("Markdown is supported") {
+		t.Error("a read-only token still has the composer")
+	}
+	h.app.issues.filter = 1
+	h.app.chooseIssueFilter()
+	h.waitFor(t, "the closed list", func() bool { return !h.app.issues.loading })
+	h.refresh()
+	issueShot(t, h, "issues-empty")
+	if !h.tester.HasText("No matching issues") {
+		t.Errorf("no empty state: %q", h.texts())
+	}
+}

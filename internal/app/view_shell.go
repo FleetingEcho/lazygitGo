@@ -31,6 +31,7 @@ const (
 	sectionCompare
 	sectionOverview
 	sectionPullRequests
+	sectionIssues
 	sectionTerminal
 	workspaceSectionCount
 )
@@ -38,7 +39,7 @@ const (
 var workspaceSections = []string{
 	"Editor", "Changes", "History", "Graph", "Branches", "Stash", "Tags",
 	"Worktrees", "Submodules", "Reflog", "Compare refs", "Overview",
-	"Pull Request", "Terminal",
+	"Pull Request", "Issues", "Terminal",
 }
 
 // workspaceSectionIDs are the stable names of the sections the settings
@@ -47,12 +48,13 @@ var workspaceSections = []string{
 var workspaceSectionIDs = []string{
 	"code", "changes", "history", "graph", "branches", "stash", "tags",
 	"worktrees", "submodules", "reflog", "compare", "overview",
-	"pull-requests", "terminal-page",
+	"pull-requests", "issues", "terminal-page",
 }
 
 // defaultVisibleSections shows every workspace section on a fresh install.
 // Users can hide sections in Settings.
-var defaultVisibleSections = slices.Clone(workspaceSectionIDs)
+// Issues joins them when its beta switch is turned on.
+var defaultVisibleSections = slices.DeleteFunc(slices.Clone(workspaceSectionIDs), func(id string) bool { return id == "issues" })
 
 // defaultSectionOrder places the new Overview first without renumbering or
 // rewriting any pre-existing section enum. Non-empty legacy orders append it
@@ -279,6 +281,7 @@ func (a *app) bodyView(topInset float32) {
 	a.changeRequestFilterModal()
 	a.requestSearchModal()
 	a.changeRequestDisplayOptions()
+	a.newIssueModal()
 	a.patchPreviewModal()
 	a.customPatchModal()
 	a.customPatchHistoryModal()
@@ -925,6 +928,10 @@ func (a *app) sectionVisible(section int) bool {
 	if a.jjMode() && jjUnsupportedSection(section) {
 		return false
 	}
+	// The Issues page is in beta: it is there only while switched on.
+	if section == sectionIssues && !a.settings.Issues {
+		return false
+	}
 	if isCommitSection(section) {
 		// History and Graph are one sidebar page in two modes, so either
 		// stored id (an older settings file may hold only one) shows both.
@@ -938,7 +945,7 @@ func (a *app) sectionVisible(section int) bool {
 // counterpart for, and Pull Request, which jj repositories do not offer.
 func jjUnsupportedSection(section int) bool {
 	return section == sectionStash || section == sectionWorktrees || section == sectionSubmodules ||
-		section == sectionPullRequests
+		section == sectionPullRequests || section == sectionIssues
 }
 
 // sectionLabel is the untranslated sidebar name of a page. A jj repository
@@ -1141,6 +1148,9 @@ func (a *app) setWorkspaceTab(tab int) {
 	if tab == sectionPullRequests && !a.changeRequests.loaded && !a.changeRequests.loading {
 		a.showChangeRequests()
 	}
+	if tab == sectionIssues && !a.issues.loaded && !a.issues.loading {
+		a.loadIssues()
+	}
 	if tab == sectionTerminal && previous != sectionTerminal && a.terminalPageShown() {
 		a.ensureTerminalSession()
 	}
@@ -1313,6 +1323,8 @@ func (a *app) workspaceContentView(section int) {
 		a.cockpitView()
 	case sectionPullRequests:
 		a.changeRequestsView()
+	case sectionIssues:
+		a.issuesView()
 	case sectionTerminal:
 		a.terminalPageView()
 	}

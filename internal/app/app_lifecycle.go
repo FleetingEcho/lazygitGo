@@ -162,6 +162,7 @@ func newApp(opener repositoryOpener) *app {
 	}
 	a.changeRequests.selected = -1
 	a.changeRequests.listWidth = changeRequestDefaultListWidth
+	a.issues.listWidth = issueDefaultListWidth
 	a.changeRequests.list.Selected = &a.changeRequests.selected
 	a.changeRequests.list.Key = func(row int) any {
 		if row < 0 || row >= len(a.changeRequests.items) {

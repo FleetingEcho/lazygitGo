@@ -348,6 +348,7 @@ var openingSplits = map[int]struct {
 	sectionWorktrees:    {skelPaneList, skelPaneDetail, 450},
 	sectionSubmodules:   {skelPaneList, skelPaneDetail, 450},
 	sectionPullRequests: {skelPaneList, skelPaneDetail, 480},
+	sectionIssues:       {skelPaneList, skelPaneDetail, 420},
 }
 
 // drawOpeningSkeleton paints a section that is a single card.
