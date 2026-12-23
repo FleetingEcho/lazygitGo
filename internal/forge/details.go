@@ -36,6 +36,8 @@ type Detail struct {
 	Side Sidebar
 	// Checks are the CI runs on the request's head commit (GitHub).
 	Checks []Check
+	// Images is as IssueDetail's.
+	Images map[string]string
 }
 
 // Check is one CI run: its name, where it stands, and its page.
@@ -311,7 +313,14 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 	}
 	responses := make([][]byte, len(paths))
 	for i, endpoint := range paths {
-		data, err := c.api(ctx, "gh", endpoint)
+		args := []string{"api", endpoint}
+		// The request and its comments also come rendered, which is where the
+		// signed addresses of a private repository's pictures are.
+		if i != 1 && i != 2 {
+			args = append(args, "-H", "Accept: application/vnd.github.full+json")
+		}
+		output, err := c.runner.RunHostingCommand(ctx, "gh", args)
+		data := []byte(output)
 		if err != nil {
 			return Detail{}, fmt.Errorf("load GitHub pull request detail: %w", err)
 		}
@@ -351,6 +360,9 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 	}
 	for _, comment := range comments {
 		detail.Discussions = append(detail.Discussions, githubDiscussion(comment))
+	}
+	for _, i := range []int{0, 3, 4, 5} {
+		addRenderedImages(&detail.Images, responses[i])
 	}
 	detail.Side = githubSidebar(pull, reviews, comments, reviewComments)
 	if pull.Head.SHA != "" {
@@ -820,4 +832,22 @@ func parseGitHubChecks(data []byte) []Check {
 		})
 	}
 	return checks
+}
+
+// addRenderedImages reads the body_html of an answer, one object or a list.
+func addRenderedImages(images *map[string]string, answer []byte) {
+	type rendered struct {
+		BodyHTML string `json:"body_html"`
+	}
+	var list []rendered
+	if json.Unmarshal(answer, &list) != nil {
+		var one rendered
+		if json.Unmarshal(answer, &one) != nil {
+			return
+		}
+		list = []rendered{one}
+	}
+	for _, item := range list {
+		addSignedImages(images, item.BodyHTML)
+	}
 }

@@ -4,57 +4,62 @@ import (
 	"context"
 	"strings"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/ui/richtext"
 )
 
-// commentPreview is one writing box's Preview tab: the draft as the block
-// editor shows it, read only.
-type commentPreview struct {
-	// source is the draft doc was made of; a draft that has since changed, as
-	// one that was posted, is being written again.
-	source string
-	doc    *mdeditor.Document
+// draftEditor is one writing box's block editor. The draft stays Markdown: the
+// editor reads it, and writes it back only when the user changes something.
+type draftEditor struct {
+	doc *mdeditor.Document
+	// synced is the draft that doc and the app last agreed on.
+	synced string
 	images *markdownImages
 }
 
-func (p *commentPreview) shows(draft string) bool { return p.doc != nil && p.source == draft }
-
-// showCommentPreview makes the preview of draft. page places the pictures, as
-// the address of the issue or request written on.
-func (a *app) showCommentPreview(p *commentPreview, draft, page string) {
+func (a *app) draftEditorFor(id, draft string, page func() string) *draftEditor {
+	if a.draftEditors == nil {
+		a.draftEditors = map[string]*draftEditor{}
+	}
+	e := a.draftEditors[id]
+	if e != nil && e.synced == draft {
+		return e
+	}
 	ctx := context.Background()
 	if a.session != nil {
 		ctx = a.repositoryWork.Context()
 	}
-	loader := a.commentImages(ctx, page, nil)
+	loader := a.commentImages(ctx, page(), nil)
+	store := &a.draftImages
 	images := newMarkdownImages()
 	images.fetch = func(_, address string) ([]byte, error) {
+		if data, ok := store.get(address); ok {
+			return data, nil
+		}
 		ctx, cancel := context.WithTimeout(loader.ctx, commentImageTimeout)
 		defer cancel()
 		return loader.read(ctx, address)
 	}
+	// A new document for a draft the app replaced, as one that was posted:
+	// undo does not bring the old text back.
 	doc := mdeditor.NewDocument(htmlImagesToMarkdown(draft))
-	images.pump(currentServices(), doc, "")
-	p.source, p.doc, p.images = draft, doc, images
+	// Pictures go to the store at once, with no dialog asking for a folder.
+	doc.SetImageSettings(mdeditor.ImageSettings{Folder: "upload", CopyDropped: true, AddWithoutAsking: true})
+	e = &draftEditor{doc: doc, synced: draft, images: images}
+	a.draftEditors[id] = e
+	return e
 }
 
-// commentPreviewHeight is the least room a preview has, which scrolls past it.
-const commentPreviewHeight = 220
+// draftToolbarHeight is what the tabs' row and the frame take of a box.
+const draftToolbarHeight = 36
 
-// writingBox is a Markdown draft with Write and Preview tabs. write builds the
-// input.
-func (a *app) writingBox(id string, draft *string, page func() string, height float32, write func()) {
-	if a.commentPreviews == nil {
-		a.commentPreviews = map[string]*commentPreview{}
-	}
-	preview := a.commentPreviews[id]
-	if preview == nil {
-		preview = &commentPreview{}
-		a.commentPreviews[id] = preview
-	}
-	previewing := func() bool { return preview.shows(*draft) }
+// writingBox is a Markdown draft, written in the block editor or as source.
+// write builds the source's input.
+func (a *app) writingBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, write func()) {
+	source := func() bool { return a.writingSource }
 	tab := func(label string, on func() bool, choose func()) {
 		button := navButtonBase().Label(tr(label)).OnClick(handler(choose))
 		button.Style(s.Padding(3, 10), cornerRadius(6), s.NoShrink(true), s.Dynamic(func() s.Attr {
@@ -67,47 +72,177 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 		button.Children(func() { ui.Text(tr(label)).Style(s.SingleLine(true)) })
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
-		ui.Row().Style(s.Gap(4), s.NoShrink(true)).Children(func() {
-			tab("Write", func() bool { return !previewing() }, func() { preview.doc = nil })
-			tab("Preview", previewing, func() { a.showCommentPreview(preview, *draft, page()) })
+		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			tab("Rich text", func() bool { return !source() }, func() { a.writingSource = false })
+			tab("Markdown", source, func() { a.writingSource = true })
+			ui.Box().Style(s.Grow(1))
+			ui.Show(liveBool(func() bool { return !source() && a.uploader() != nil }), func() {
+				ui.Text(tr("Paste or drop images")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.MinWidth(0))
+			})
 		})
-		ui.DynamicOn(live(func() *mdeditor.Document {
-			if previewing() {
-				return preview.doc
-			}
-			return nil
-		}), func(doc *mdeditor.Document) {
-			if doc == nil {
+		ui.DynamicOn(live(source), func(asSource bool) {
+			if asSource {
 				write()
 				return
 			}
-			// The line box is a row of the diff, whose height is set.
-			room := height
-			if id != "line" {
-				room = max(room, commentPreviewHeight)
-			}
-			ui.Column().Style(s.Width(s.Fill), s.Height(room), s.NoShrink(true), s.Overflow(s.Clip), s.BorderWidth(1),
-				s.BorderColor(s.Palette.Border), cornerRadius(6)).Children(func() {
-				if strings.TrimSpace(preview.source) == "" {
-					ui.Text(tr("Nothing to preview")).Style(s.TextColor(s.Palette.TextMuted), s.Padding(10))
-					return
-				}
-				images, services := preview.images, currentServices()
-				ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, doc, "") })
-				view := mdeditor.Editor(doc, mdeditor.Options{
-					Preset:     mdeditor.Simple,
-					ReadOnly:   true,
-					Toolbar:    &mdeditor.ToolbarOptions{},
-					NoFind:     true,
-					Label:      tr("Markdown preview"),
-					FontSize:   a.markdownFontSize(),
-					LineHeight: a.markdownLineHeight(),
-					Messages:   markdownEditorMessages(),
-				})
-				// The editor pads its page for a whole window; a box this
-				// small takes most of that back.
-				view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Margin(-20, -14, 0, -14))
-			})
+			a.draftBox(id, draft, page, height, placeholder, label, autofocus)
 		})
 	})
+}
+
+// draftBox is the block editor of a draft, with a short toolbar above it.
+func (a *app) draftBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool) {
+	// The app may clear or replace the draft; typing changes it through the
+	// editor, which the document already has.
+	current := func() *draftEditor { return a.draftEditorFor(id, *draft, page) }
+	ui.DynamicOn(live(current), func(e *draftEditor) {
+		if e == nil {
+			return
+		}
+		uploads := a.uploader() != nil
+		options := mdeditor.Options{
+			Preset:      mdeditor.Simple,
+			Toolbar:     &mdeditor.ToolbarOptions{},
+			Bubble:      true,
+			NoFind:      true,
+			Label:       label,
+			Placeholder: placeholder,
+			FontSize:    a.markdownFontSize(),
+			LineHeight:  a.markdownLineHeight(),
+			Messages:    markdownEditorMessages(),
+			OnChange: func() {
+				text := e.doc.Markdown()
+				text = markdownWithoutNewEmpties(e.synced, markdownWithoutNewEdgeSpaces(e.synced, text))
+				if strings.TrimSpace(text) == "" {
+					text = ""
+				}
+				if text == e.synced {
+					return
+				}
+				e.synced, *draft = text, text
+				redraw()
+			},
+			OnError: func(err error) { a.notify("error", "The picture was not added", safeError(err)) },
+		}
+		options.Slash = draftSlashItems(markdownEditorMessages(), uploads)
+		if uploads {
+			options.ImageStore = a.draftImages.store
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Height(max(height, 96)+draftToolbarHeight), s.NoShrink(true), s.Overflow(s.Clip),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8)).Children(func() {
+			a.draftToolbar(e.doc, uploads)
+			images, services := e.images, currentServices()
+			images.pump(services, e.doc, "")
+			ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, e.doc, "") })
+			view := mdeditor.Editor(e.doc, options)
+			// The editor pads its page for a whole window; a box this small
+			// takes most of that back.
+			view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Margin(-20, -14, 0, -14))
+			if autofocus {
+				view.Text().AutoFocus()
+			}
+		})
+	})
+}
+
+// draftSlashItems are the blocks a comment can hold.
+func draftSlashItems(m *mdeditor.Messages, uploads bool) []mdeditor.SlashItem {
+	var items []mdeditor.SlashItem
+	if m != nil {
+		items = m.Blocks
+	}
+	if len(items) == 0 {
+		items = mdeditor.DefaultSlashItems()
+	}
+	var kept []mdeditor.SlashItem
+	for _, item := range items {
+		// An image needs the upload, which pasting and the toolbar do.
+		if item.Kind != mdeditor.SlashImage && item.Kind != mdeditor.SlashContents {
+			kept = append(kept, item)
+		}
+	}
+	return kept
+}
+
+var (
+	draftHeadingIcon = markdownToolbarIcon(`<path d="M6 4v16"/><path d="M18 4v16"/><path d="M6 12h12"/>`)
+	draftBoldIcon    = markdownToolbarIcon(`<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>`)
+	draftItalicIcon  = markdownToolbarIcon(`<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>`)
+	draftStrikeIcon  = markdownToolbarIcon(`<path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/>`)
+	draftCodeIcon    = markdownToolbarIcon(`<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>`)
+	draftBulletIcon  = markdownToolbarIcon(`<line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/>`)
+	draftNumberIcon  = markdownToolbarIcon(`<line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>`)
+	draftTaskIcon    = markdownToolbarIcon(`<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>`)
+	draftQuoteIcon   = markdownToolbarIcon(`<path d="M17 6H3"/><path d="M21 12H8"/><path d="M21 18H8"/><path d="M3 12v6"/>`)
+	draftBlockIcon   = markdownToolbarIcon(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m10 10-2 2 2 2"/><path d="m14 14 2-2-2-2"/>`)
+	draftImageIcon   = markdownToolbarIcon(`<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>`)
+)
+
+// draftToolbar is the formatting a comment uses. "/" in the text and the menu
+// over a selection have the rest.
+func (a *app) draftToolbar(doc *mdeditor.Document, uploads bool) {
+	m := markdownEditorMessages()
+	if m == nil {
+		english := mdeditor.DefaultMessages()
+		m = &english
+	}
+	rich := doc.Rich()
+	button := func(icon *ui.SVG, label string, on func(richtext.Formatting) bool, run func()) {
+		b := ui.Button("").KeepFocus().Label(label).Tooltip(label).OnClick(handler(run))
+		b.Style(s.Padding(4, 6), s.MinWidth(26), cornerRadius(5), s.BorderWidth(0), s.Background(s.Transparent), s.Hover(s.Background(s.Palette.Surface)))
+		if on != nil {
+			b.Style(s.When(func() bool { return on(rich.Formatting()) }, s.Background(s.Palette.Accent.Alpha(0.18))))
+		}
+		b.Children(func() { ui.Icon(icon).Style(s.Width(15), s.Height(15), s.TextColor(s.Palette.TextMuted)) })
+	}
+	divider := func() { ui.Box().Style(s.Width(1), s.Height(16), s.Margin(0, 4), s.Background(s.Palette.Border)) }
+	formatOn := func(state richtext.FormatState) bool { return state == richtext.FormatOn }
+	list := func(kind richtext.ListKind) func(richtext.Formatting) bool {
+		return func(f richtext.Formatting) bool { return !f.ParagraphsMixed && f.Paragraph.List == kind }
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(1), s.Padding(3, 6), s.NoShrink(true), s.Wrap(true),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(s.Palette.Border)).Children(func() {
+		button(draftHeadingIcon, m.ParagraphStyle, func(f richtext.Formatting) bool { return f.Paragraph.Heading > 0 }, func() {
+			if rich.Formatting().Paragraph.Heading > 0 {
+				rich.SetHeading(0)
+			} else {
+				rich.SetHeading(3)
+			}
+		})
+		button(draftBoldIcon, m.Bold, func(f richtext.Formatting) bool { return formatOn(f.Bold) }, rich.ToggleBold)
+		button(draftItalicIcon, m.Italic, func(f richtext.Formatting) bool { return formatOn(f.Italic) }, rich.ToggleItalic)
+		button(draftStrikeIcon, m.Strikethrough, func(f richtext.Formatting) bool { return formatOn(f.Strikethrough) }, rich.ToggleStrikethrough)
+		button(draftCodeIcon, m.InlineCode, func(f richtext.Formatting) bool { return formatOn(f.Code) }, rich.ToggleCode)
+		divider()
+		button(draftBulletIcon, m.BulletList, list(richtext.Bullets), func() { rich.ToggleList(richtext.Bullets) })
+		button(draftNumberIcon, m.NumberedList, list(richtext.Numbers), func() { rich.ToggleList(richtext.Numbers) })
+		button(draftTaskIcon, m.TaskList, list(richtext.Tasks), func() { rich.ToggleList(richtext.Tasks) })
+		divider()
+		button(draftQuoteIcon, m.Blockquote, func(f richtext.Formatting) bool { return f.Paragraph.Quote }, rich.ToggleQuote)
+		button(draftBlockIcon, m.CodeBlock, func(f richtext.Formatting) bool { return f.Paragraph.CodeBlock }, rich.ToggleCodeBlock)
+		if uploads {
+			button(draftImageIcon, m.AddImage, nil, func() { a.chooseDraftImage(doc) })
+		}
+	})
+}
+
+// chooseDraftImage asks for a picture file and puts it at the caret.
+func (a *app) chooseDraftImage(doc *mdeditor.Document) {
+	title := tr("Add image")
+	go func() {
+		defer a.recoverBackground()
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: title,
+			Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg", "gif", "webp", "svg"}}}})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		image, err := a.draftImages.file(paths[0])
+		a.update(func() {
+			if err != nil {
+				a.notify("error", "The picture was not added", safeError(err))
+				return
+			}
+			doc.Rich().InsertAttachment(&richtext.Attachment{Name: image.Name, URL: image.URL, Image: image.Source, Width: image.Width, Height: image.Height})
+		})
+	}()
 }

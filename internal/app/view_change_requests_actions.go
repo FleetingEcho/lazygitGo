@@ -468,9 +468,9 @@ func (a *app) askNewRequest(client forge.Client, draft *newRequestDraft) {
 		title := textInput(bindFunc(func() string { return draft.title }, func(v string) { draft.title = v; check() })).
 			Placeholder(tr("Title"))
 		recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
-		a.writingBox("new-request", &draft.body, func() string { return "" }, 160, func() {
+		a.writingBox("new-request", &draft.body, func() string { return "" }, 170, tr("Describe the change"), tr("Description"), false, func() {
 			textArea(bind(&draft.body)).Placeholder(tr("Describe the change using Markdown")).
-				Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(110), s.MaxHeight(220))
+				Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(206), s.MaxHeight(206))
 		})
 		recordedInput(ui.Checkbox(bind(&draft.draft), tr("Create as draft")))
 	}
@@ -507,13 +507,18 @@ func (a *app) createRequest(client forge.Client, draft newRequestDraft) {
 	cr.creating = true
 	generation := a.generation
 	ctx := context.WithoutCancel(a.changeRequestWorkContext())
+	uploader := a.uploader()
 	go func() {
 		defer a.recoverBackground()
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		created, err := client.Create(ctx, forge.NewRequest{
-			Source: draft.source, Target: draft.target, Title: draft.title, Body: draft.body, Draft: draft.draft,
-		})
+		var created forge.ChangeRequest
+		body, err := a.draftImages.postedBody(ctx, uploader, draft.body)
+		if err == nil {
+			created, err = client.Create(ctx, forge.NewRequest{
+				Source: draft.source, Target: draft.target, Title: draft.title, Body: body, Draft: draft.draft,
+			})
+		}
 		a.updateChanged(func() bool {
 			if generation != a.generation {
 				return false

@@ -388,8 +388,13 @@ func (a *app) postIssueComment() {
 	if body == "" {
 		return
 	}
+	uploader := a.uploader()
 	a.changeIssue("Posting the comment…", "Comment posted",
 		func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+			body, err := a.draftImages.postedBody(ctx, uploader, body)
+			if err != nil {
+				return err
+			}
 			return c.CommentIssue(ctx, issue, body)
 		},
 		func() { a.issues.comment = "" })
@@ -458,11 +463,16 @@ func (a *app) submitNewIssue() {
 	st.submitting, st.createErr = true, ""
 	generation := a.generation
 	ctx := context.WithoutCancel(a.issueWorkContext())
+	uploader := a.uploader()
 	go func() {
 		defer a.recoverBackground()
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		created, err := client.CreateIssue(ctx, title, body)
+		var created forge.Issue
+		body, err := a.draftImages.postedBody(ctx, uploader, body)
+		if err == nil {
+			created, err = client.CreateIssue(ctx, title, body)
+		}
 		a.updateChanged(func() bool {
 			if generation != a.generation {
 				return false

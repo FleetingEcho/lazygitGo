@@ -248,8 +248,8 @@ func (a *app) issueComposer(issue forge.Issue, viewer, avatar string) {
 	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(9), s.Padding(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
-			a.writingBox("issue", &st.comment, func() string { return issue.URL }, 96, func() {
-				textArea(bind(&st.comment)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(96), s.Width(s.Fill))
+			a.writingBox("issue", &st.comment, func() string { return issue.URL }, 140, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() {
+				textArea(bind(&st.comment)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(176), s.Width(s.Fill))
 			})
 			ui.Show(liveBool(func() bool { return st.writeErr != "" }), func() {
 				ui.Text(live(func() string { return st.writeErr })).Style(s.TextColor(s.Palette.Danger))
@@ -373,8 +373,8 @@ func (a *app) newIssueModal() {
 				title.AutoFocus()
 				recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
 				ui.Text(tr("Description")).Style(s.FontWeight(s.Bold))
-				a.writingBox("new-issue", &st.newBody, a.issuesWebURL, 220, func() {
-					textArea(bind(&st.newBody)).Placeholder(tr("Describe it using Markdown")).Label(tr("Description")).Style(s.Width(s.Fill), s.Height(220))
+				a.writingBox("new-issue", &st.newBody, a.issuesWebURL, 220, tr("Describe it, / for blocks"), tr("Description"), false, func() {
+					textArea(bind(&st.newBody)).Placeholder(tr("Describe it using Markdown")).Label(tr("Description")).Style(s.Width(s.Fill), s.Height(256))
 				})
 				ui.Show(liveBool(func() bool { return st.createErr != "" }), func() {
 					ui.Text(live(func() string { return st.createErr })).Style(s.TextColor(s.Palette.Danger))
