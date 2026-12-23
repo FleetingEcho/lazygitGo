@@ -25,7 +25,7 @@ var themeProfiles = map[string]themeProfile{
 	"Grok Light": {
 		background: "#eeeeee", surface: "#f5f5f5", hover: "#e6e6e6", pressed: "#dedede", border: "#dedede",
 		text: "#262626", muted: "#626262", accent: "#4a6fbd", danger: "#cd3048", warning: "#a27612", success: "#378e23",
-		keyword: "#8a3fc0", typ: "#14748a", function: "#756a14", number: "#46762f", str: "#b0541f", property: "#2f5fa8", comment: "#767676",
+		keyword: "#8a3fc0", typ: "#14748a", function: "#756a14", number: "#46762f", str: "#a84f1b", property: "#2f5fa8", comment: "#767676",
 	},
 	"Grok Dark": {
 		dark:       true,

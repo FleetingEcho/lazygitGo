@@ -50,6 +50,7 @@ func TestPullRequestCommentMutationClearsDraftAndRefreshesDetail(t *testing.T) {
 	}
 	h.app.session = session
 	h.app.state = stateReady
+	h.app.settings.RequestWrites = true
 	h.app.setWorkspaceTab(sectionPullRequests)
 	h.waitFor(t, "the pull request detail", func() bool { return h.app.changeRequests.detail != nil })
 

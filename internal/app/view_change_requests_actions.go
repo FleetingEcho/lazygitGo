@@ -501,7 +501,7 @@ func requestTargetSelect(value *string, targets []string) {
 
 func (a *app) createRequest(client forge.Client, draft newRequestDraft) {
 	cr := &a.changeRequests
-	if cr.creating {
+	if cr.creating || !a.requestCreateInApp() {
 		return
 	}
 	cr.creating = true

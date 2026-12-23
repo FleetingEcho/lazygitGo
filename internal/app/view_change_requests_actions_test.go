@@ -257,3 +257,38 @@ func TestDeleteOwnComment(t *testing.T) {
 		t.Fatalf("confirm = %+v, want one for the viewer's comment", h.app.confirm)
 	}
 }
+
+// Turning the beta switch off takes every write away, the boxes already open
+// among them.
+func TestSwitchingRequestWritesOffStopsOpenComments(t *testing.T) {
+	h, session := actionTestApp(t)
+	cr := &h.app.changeRequests
+	cr.detail = &forge.Detail{HeadSHA: "abc", Files: []forge.ChangedFile{{
+		Path: "notes.txt", Status: "modified", Patch: "@@ -1,3 +1,3 @@\n alpha\n-beta\n+beta from branch\n gamma\n",
+	}}}
+	cr.detailLoading = false
+	h.refresh()
+	cr.tab = 2
+	h.refresh()
+	h.refresh()
+	cr.diffState.OnGutterButton(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1})
+	cr.lineDraft, cr.replyFor, cr.replyDraft = "half typed", "1", "also half"
+	h.refresh()
+	h.refresh()
+	if !h.tester.HasText("Post line comment") && cr.lineTarget == nil {
+		t.Fatalf("no line comment box: %q", h.texts())
+	}
+	h.app.setRequestWrites(false)
+	h.refresh()
+	h.refresh()
+	if cr.lineTarget != nil || cr.replyFor != "" || h.tester.Click("Post line comment") == nil {
+		t.Errorf("a comment box stayed open: %+v %q", cr.lineTarget, cr.replyFor)
+	}
+	if cr.diffState.OnGutterButton != nil {
+		t.Error("lines can still be commented on")
+	}
+	h.app.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationComment, Body: "no"})
+	if cr.mutationBusy || session.called("api", "--method", "POST") || session.called("pr", "comment") {
+		t.Errorf("a write went out with the switch off: %q", session.recorded())
+	}
+}

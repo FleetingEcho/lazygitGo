@@ -275,14 +275,25 @@ const (
 func (a *app) requestWritesSwitch() {
 	settingsSwitch(requestWritesLabel, requestWritesHint, bindFunc(
 		func() bool { return a.settings.RequestWrites },
-		func(on bool) {
-			a.settings.RequestWrites = on
-			a.applySettingsChange()
-			// The request on screen is read again, with what can be done to it.
-			if _, ok := a.selectedChangeRequest(); ok {
-				a.loadSelectedChangeRequestDetail(true)
-			}
-		}))
+		a.setRequestWrites))
+}
+
+// setRequestWrites turns writing to requests on or off, at once for the page
+// already open.
+func (a *app) setRequestWrites(on bool) {
+	a.settings.RequestWrites = on
+	a.applySettingsChange()
+	cr := &a.changeRequests
+	if !on {
+		// A box left open would still offer to post.
+		cr.lineTarget, cr.lineDraft = nil, ""
+		cr.replyFor, cr.replyDraft = "", ""
+	}
+	a.placeLineCommentBox()
+	// The request on screen is read again, with what can be done to it.
+	if _, ok := a.selectedChangeRequest(); ok {
+		a.loadSelectedChangeRequestDetail(true)
+	}
 }
 
 // requestNumberPill is the #number badge of a list row; it opens the request's
@@ -701,7 +712,7 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 
 func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	item, ok := a.selectedChangeRequest()
-	if !ok || a.session == nil || !a.canMutateGitWorkspace() || a.changeRequests.mutationBusy {
+	if !ok || a.session == nil || a.requestReadOnly() || a.changeRequests.mutationBusy {
 		return
 	}
 	runner, ok := a.session.(forgeCommandSession)

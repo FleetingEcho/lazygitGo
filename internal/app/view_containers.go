@@ -422,7 +422,7 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 					if found.Paused {
 						dot, line = s.Palette.Warning, trf("Paused · unpause it with %s", unpauseCommand(found))
 					}
-					ui.Box().Style(s.Width(6), s.Height(6), s.NoShrink(true), s.Background(dot), s.Radius(3))
+					ui.Box().Style(s.Width(6), s.Height(6), s.NoShrink(true), s.Background(dot), cornerRadius(3))
 					ui.Text(line).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 				})
 			})
