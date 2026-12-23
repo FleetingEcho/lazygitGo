@@ -830,7 +830,25 @@ func (a *app) headerButtons() {
 			// A fetch that failed, as a private repository's does when it needs
 			// a second factor, leaves the button in the error color, saying why, and
 			// tries again when pressed.
-			ui.DynamicOn(live(func() bool { return a.fetchFailure() != "" }), func(failed bool) {
+			ui.DynamicOn(live(func() [2]bool {
+				// Not before the remotes have been read.
+				missing := a.canMutateGitWorkspace() && !a.repositoryDetailsLoading && len(a.snapshot.Remotes) == 0
+				return [2]bool{missing, a.fetchFailure() != ""}
+			}), func(state [2]bool) {
+				missing, failed := state[0], state[1]
+				if missing {
+					// With nothing to fetch from, the button asks for the
+					// remote, in the error color so that its lack is seen.
+					shown(action("fetch"), func() {
+						iconButton("Fetch", "This repository has no remote yet. Click to add one.", fetchIcon,
+							func() bool { return a.actionBusy }, a.openAddRemote).
+							Style(s.Dynamic(func() s.Attr {
+								return s.Of(s.Background(s.Palette.Danger.Alpha(0.55)), s.BorderColor(s.Palette.Danger),
+									s.Hover(s.Background(s.Palette.Danger.Alpha(0.75))))
+							}))
+					})
+					return
+				}
 				if !failed {
 					remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch)
 					return
