@@ -11,18 +11,25 @@ import (
 )
 
 // A sky behind the page: stars that twinkle and drift over a flat ground. The
-// workspace's panels carry the same stars, dimmed. Every theme has it unless
-// the user switches it off. It rests when the desktop asks for less motion.
+// workspace's panels carry the same stars, dimmed. It is one of two background
+// effects, with rain.go's, either of which the user can choose for any theme. It rests when the desktop asks for less motion.
 
-// starsHidden is the user's choice, set when the settings are loaded or changed.
-var starsHidden atomic.Bool
+// backdropStars and backdropRain are the user's choice, set when the settings
+// are loaded or changed.
+var backdropStars, backdropRain atomic.Bool
 
-// starsShown reports whether windows have the sky.
-func starsShown() bool { return !starsHidden.Load() }
-
-func setStarSky(hidden bool, speed float64) {
-	starsHidden.Store(hidden)
-	starPaceBits.Store(math.Float64bits(normalizeStarSpeed(speed)))
+// setBackdrop takes the background's choices from the settings.
+func setBackdrop(settings appSettings) {
+	backdropStars.Store(settings.BackdropEffect == "stars")
+	backdropRain.Store(settings.BackdropEffect == "rain")
+	way := starDirectionFor(settings.StarDirection)
+	starWay.Store(&way)
+	starPaceBits.Store(math.Float64bits(normalizeStarSpeed(settings.StarSpeed)))
+	rainSpeedBits.Store(math.Float64bits(normalizeRain(settings.RainSpeed, minRainSpeed, maxRainSpeed)))
+	rainAmountBits.Store(math.Float64bits(normalizeRainAmount(settings.RainAmount)))
+	rainBounceBits.Store(math.Float64bits(normalizeRainBounce(settings.RainBounce)))
+	look := rippleLookFor(settings)
+	rippleChoice.Store(&look)
 }
 
 var starPaceBits atomic.Uint64
@@ -33,6 +40,48 @@ func starPace() float64 {
 		return math.Float64frombits(bits)
 	}
 	return defaultStarSpeed
+}
+
+// starDirection is a way for the sky to drift: x and y are the share of a
+// star's speed along the window. Random has no way of its own: every star takes
+// one and bends as it goes.
+type starDirection struct {
+	id, arrow, name string
+	x, y            float64
+	random          bool
+}
+
+// starDirections are in the order Settings lists them, round the compass.
+var starDirections = []starDirection{
+	{"up", "↑", "Drift up", 0, -1, false},
+	{"up-right", "↗", "Drift up and right", 0.9, -0.45, false},
+	{"right", "→", "Drift right", 1, 0, false},
+	{"down-right", "↘", "Drift down and right", 0.9, 0.45, false},
+	{"down", "↓", "Drift down", 0, 1, false},
+	{"down-left", "↙", "Drift down and left", -0.9, 0.45, false},
+	{"left", "←", "Drift left", -1, 0, false},
+	{"up-left", "↖", "Drift up and left", -0.9, -0.45, false},
+	{"random", "", "Random", 0, 0, true},
+}
+
+var defaultStarDirection = starDirections[5]
+
+func starDirectionFor(id string) starDirection {
+	for _, way := range starDirections {
+		if way.id == id {
+			return way
+		}
+	}
+	return defaultStarDirection
+}
+
+var starWay atomic.Pointer[starDirection]
+
+func currentStarDirection() starDirection {
+	if way := starWay.Load(); way != nil {
+		return *way
+	}
+	return defaultStarDirection
 }
 
 const minStarSpeed, defaultStarSpeed, maxStarSpeed = 0.25, 3.0, 5.0
@@ -179,9 +228,12 @@ var spaceStars = func() []spaceStar {
 	return stars
 }()
 
+// wander is how far, in DIPs, a random star swings off its heading.
+const wander = 18.0
+
 // at is where the star is and how bright it shines t seconds into the drift,
-// which runs down and to the left and comes round at the field's edges.
-func (star spaceStar) at(t float64) (x, y, alpha float32) {
+// which runs the way given and comes round at the field's edges.
+func (star spaceStar) at(t float64, way starDirection) (x, y, alpha float32) {
 	wrap := func(v, size float64) float32 {
 		if v = math.Mod(v, size); v < 0 {
 			v += size
@@ -189,61 +241,77 @@ func (star spaceStar) at(t float64) (x, y, alpha float32) {
 		return float32(v)
 	}
 	travel := t * float64(star.speed)
-	x = wrap(float64(star.x)-travel*0.9, spaceWidth)
-	y = wrap(float64(star.y)+travel*0.45, spaceHeight)
+	dx, dy := travel*way.x, travel*way.y
+	if way.random {
+		// A heading of the star's own, and two slow swings that bend its path.
+		phase := float64(star.phase)
+		sin, cos := math.Sincos(phase * 7.13)
+		dx = travel*cos + wander*(math.Sin(t*0.21+phase)-math.Sin(phase))
+		dy = travel*sin + wander*(math.Sin(t*0.17+phase*3)-math.Sin(phase*3))
+	}
+	x = wrap(float64(star.x)+dx, spaceWidth)
+	y = wrap(float64(star.y)+dy, spaceHeight)
 	wave := math.Sin(t*float64(star.pulse) + float64(star.phase))
 	return x, y, star.alpha * float32(0.6+0.4*wave)
 }
 
-// drawSpaceBackdrop paints the stars over r.
+// drawSpaceBackdrop paints the background effect over r.
 func drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
-	t := p.Theme()
-	if !starsShown() {
-		return
-	}
-	strength := float32(1)
-	if !t.Dark {
-		strength = 0.55
-	}
-	drawSpaceStars(p, t.Dark, r, strength)
+	rainSheet = r
+	drawBackdrop(p, r, 1, 0.55)
 }
 
-// drawSpaceCard lets the sky show on a panel's own face, faint enough to sit
+// drawSpaceCard lets the effect show on a panel's own face, faint enough to sit
 // under text.
-func drawSpaceCard(p *ui.Painter, r ui.Rect) {
-	t := p.Theme()
-	if !starsShown() {
+func drawSpaceCard(p *ui.Painter, r ui.Rect) { drawBackdrop(p, r, 0.6, 0.3) }
+
+// drawBackdrop paints the chosen effect, at the strength for night or day.
+func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
+	if !backdropStars.Load() && !backdropRain.Load() {
 		return
 	}
-	strength := float32(0.6)
-	if !t.Dark {
-		strength = 0.3
+	dark := p.Theme().Dark
+	strength := night
+	if !dark {
+		strength = day
 	}
-	drawSpaceStars(p, t.Dark, r, strength)
+	if backdropRain.Load() {
+		// Rain keeps more of its strength by day, being thin.
+		drawRain(p, dark, r, max(strength, 0.8))
+		return
+	}
+	drawSpaceStars(p, dark, r, strength)
+}
+
+// backdropSeconds is the effect's clock, moving in whole steps so every panel
+// agrees on the moment, and asks for the next picture. It stands at zero when
+// the desktop asks for less motion.
+func backdropSeconds(p *ui.Painter, every time.Duration) float64 {
+	if p.ReduceMotion() {
+		return 0
+	}
+	now := p.Now()
+	step := now.Truncate(every)
+	p.RepaintAfter(step.Add(every).Sub(now))
+	// Kept within an hour, where float32 positions stay exact.
+	return float64(step.UnixMilli()%time.Hour.Milliseconds()) / 1000
 }
 
 // drawSpaceStars paints the stars that fall inside r. They are placed from the
 // window's corner, so every panel shows its own part of one sky, and timed by
 // the clock in whole steps, so the panels agree on where each star is.
 func drawSpaceStars(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
-	var seconds float64
-	if !p.ReduceMotion() {
-		now := p.Now()
-		step := now.Truncate(spaceStep)
-		// Kept within an hour, where float32 positions stay exact.
-		seconds = float64(step.UnixMilli()%time.Hour.Milliseconds()) / 1000
-		p.RepaintAfter(step.Add(spaceStep).Sub(now))
-	}
+	seconds := backdropSeconds(p, spaceStep)
 	// White and gray stars at night; gray inks by day.
 	tints := [3]s.Color{s.Hex("#ffffff"), s.Hex("#d4d4d4"), s.Hex("#a3a3a3")}
 	if !dark {
 		tints = [3]s.Color{s.Hex("#404040"), s.Hex("#666666"), s.Hex("#8a8a8a")}
 	}
-	pace := starPace()
+	pace, way := starPace(), currentStarDirection()
 	for _, star := range spaceStars {
 		// The drift runs ahead of the twinkle, which would flicker at its rate.
-		x, y, _ := star.at(seconds * pace * spaceDrift)
-		_, _, alpha := star.at(seconds * pace)
+		x, y, _ := star.at(seconds*pace*spaceDrift, way)
+		_, _, alpha := star.at(seconds*pace, way)
 		if x < r.X || y < r.Y || x+star.size > r.X+r.W || y+star.size > r.Y+r.H {
 			continue
 		}

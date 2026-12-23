@@ -74,6 +74,14 @@ func islandShadow(theme *ui.Theme) s.Color {
 	return s.RGBA(0, 0, 0, 0.05)
 }
 
+// statusCard is the island of a status bar, a step the rain can land on.
+func statusCard(bar ui.Element) ui.Element {
+	return islandCard(bar).Draw(func(p *ui.Painter, r ui.Rect) {
+		noteRainStep(p, r)
+		drawSpaceCard(p, r)
+	})
+}
+
 // islandBackdrop is the wash the islands float over, the window's own
 // background pushed a step darker so the cards read as lifted. It is
 // opaque: surfaces that float over the workspace, like the file history

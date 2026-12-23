@@ -345,11 +345,28 @@ type appSettings struct {
 	// HomeRecentHidden hides the recent-repositories list on Home so a chosen
 	// image shows unobstructed. False, the zero value, keeps the list.
 	HomeRecentHidden bool `json:"homeRecentHidden"`
-	// HideStarSky turns off the drifting stars, which every theme otherwise has.
-	HideStarSky bool `json:"hideStarSky,omitempty"`
+	// BackdropEffect is the animated background: "stars" or "rain". Empty,
+	// the default, or unknown, is none.
+	BackdropEffect string `json:"backdropEffect,omitempty"`
+	// RainSpeed, RainAmount and RainBounce multiply how fast and how thick the
+	// rain falls, and how high it splashes. Zero is the default: 1 for the
+	// speed, and 2 for the amount and the bounce.
+	RainSpeed  float64 `json:"rainSpeed,omitempty"`
+	RainAmount float64 `json:"rainAmount,omitempty"`
+	RainBounce float64 `json:"rainBounce,omitempty"`
+	// The Ripple fields shape the rings where drops land; see rippleLook. Zero
+	// is the default.
+	RippleSize       float64 `json:"rippleSize,omitempty"`
+	RippleHeight     float64 `json:"rippleHeight,omitempty"`
+	RippleBrightness float64 `json:"rippleBrightness,omitempty"`
+	RippleDepth      float64 `json:"rippleDepth,omitempty"`
+	RippleRings      int     `json:"rippleRings,omitempty"`
 	// StarSpeed multiplies how fast the stars drift and twinkle. Zero, until
 	// the user chooses, is defaultStarSpeed.
 	StarSpeed float64 `json:"starSpeed,omitempty"`
+	// StarDirection is the id of the way the stars drift, one of
+	// starDirections. Empty, or unknown, is down and to the left.
+	StarDirection string `json:"starDirection,omitempty"`
 	// VisibleSections names the workspace sections the sidebar lists, by the
 	// ids of workspaceSectionIDs. A file without the choice, or one naming no
 	// known section, starts from defaultVisibleSections.
@@ -996,7 +1013,7 @@ func (a *app) loadSettings() {
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
-	setStarSky(a.settings.HideStarSky, a.settings.StarSpeed)
+	setBackdrop(a.settings)
 	repository.SetJJPath(a.settings.JJPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
@@ -1028,7 +1045,7 @@ func (a *app) applySettingsChange() {
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
-	setStarSky(a.settings.HideStarSky, a.settings.StarSpeed)
+	setBackdrop(a.settings)
 	repository.SetJJPath(a.settings.JJPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.diffSplit = a.settings.DiffSplit

@@ -11,7 +11,7 @@ func (a *app) settingsChanged() {
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
 	applyResourceReadout(a.settings)
-	setStarSky(a.settings.HideStarSky, a.settings.StarSpeed)
+	setBackdrop(a.settings)
 	refreshTrayMenu()
 	a.changed()
 }
@@ -24,7 +24,9 @@ var soughtSetting, soughtSection string
 // settingsSections names the heading above each option that may be absent, or
 // that has no label of its own to find.
 var settingsSections = map[string]string{
-	"Customize theme": "Theme", "Background opacity": "Home background", "Star speed": "Starry sky",
+	"Customize theme": "Theme", "Background opacity": "Home background", "Star speed": "Background effect", "Star direction": "Background effect",
+	"Rain speed": "Background effect", "Rain amount": "Background effect", "Rain bounce": "Background effect",
+	"Ripple size": "Background effect", "Ripple height": "Background effect", "Ripple brightness": "Background effect", "Ripple depth": "Background effect", "Ripple rings": "Background effect",
 	"Background fetch interval": "Background fetch",
 	"Editor command":            "Presets", "Add editor": "Presets",
 	"Manage repositories": "Cache", "Refresh cache size": "Cache", "Clear cache": "Cache",
