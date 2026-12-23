@@ -152,6 +152,7 @@ func (a *app) openPushReviewFor(followTags, force bool) {
 }
 
 func (a *app) closePushReview() {
+	a.closeRangeDiff()
 	a.pushReview = pushReviewState{token: a.pushReview.token + 1}
 	// The dialog opens at its usual size each time, whatever it was left at.
 	a.pushMaximized = false
@@ -1049,6 +1050,9 @@ func (a *app) pushFooter() {
 		})
 		dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closePushReview))
 		ui.Show(live(func() bool { return ready() && behind() }), func() {
+			ui.Show(live(a.pushCanCompare), func() {
+				dialogSecondaryButton(tr(rangeDiffLabel)).OnClick(handler(a.openRangeDiff))
+			})
 			dialogSecondaryButton(tr("Force push…")).OnClick(handler(a.confirmReviewedForcePush))
 			ui.Show(live(func() bool { return a.pushReview.review.CanPull }), func() {
 				ui.Show(live(func() bool { return a.pushReview.review.Total == 0 }), func() {

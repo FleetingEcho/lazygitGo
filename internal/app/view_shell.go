@@ -268,6 +268,7 @@ func (a *app) bodyView(topInset float32) {
 	a.bisectFormModal()
 	a.pushDialog()
 	a.pullDialog()
+	a.rangeDiffModal()
 	a.exportPatchFormModal()
 	a.sshWorkspaceModal()
 	a.sshConnectErrorModal()

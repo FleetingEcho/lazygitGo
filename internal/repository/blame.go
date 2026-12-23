@@ -191,6 +191,10 @@ func (s *gitSession) jjAnnotate(ctx context.Context, revision, path string) ([]B
 // an archive) cost gigabytes of memory for an annotation nobody reads.
 const blameMaxFileBytes = 4 << 20
 
+// blameIgnoreRevsFile is where a repository lists the commits blame looks
+// past, at its root.
+const blameIgnoreRevsFile = ".git-blame-ignore-revs"
+
 // ErrBlameTooLarge reports a file too big to blame.
 var ErrBlameTooLarge = errors.New("file is too large to blame")
 
@@ -217,12 +221,20 @@ func (s *gitSession) blameRevision(ctx context.Context, revision, path string) (
 	if !s.blameSizeAllowed(revision, path) {
 		return nil, ErrBlameTooLarge
 	}
-	args := []string{"git", "blame", "--line-porcelain"}
-	if revision != "" {
-		args = append(args, revision)
+	blame := func(options ...string) (string, error) {
+		args := append([]string{"git", "blame", "--line-porcelain"}, options...)
+		if revision != "" {
+			args = append(args, revision)
+		}
+		return s.cmd.New(append(args, "--", path)).DontLog().RunWithOutput()
 	}
-	args = append(args, "--", path)
-	output, err := s.cmd.New(args).DontLog().RunWithOutput()
+	// The commits a repository lists as noise, such as reformattings, are
+	// looked past, as hosting services do. Git refuses the whole blame when
+	// the file is missing or names something that is not a commit here.
+	output, err := blame("--ignore-revs-file=" + blameIgnoreRevsFile)
+	if err != nil && ctx.Err() == nil {
+		output, err = blame()
+	}
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr

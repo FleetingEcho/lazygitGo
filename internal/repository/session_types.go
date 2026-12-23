@@ -39,6 +39,9 @@ type File struct {
 	// markers. A conflict where one side deleted the file has none: Git
 	// leaves the surviving side in the working tree instead.
 	HasInlineMergeConflicts bool
+	// Replayed says rerere already wrote the resolution used before into this
+	// conflicted file.
+	Replayed bool
 	// ConflictMarkerSize is how many characters Git wrote the markers with,
 	// from the file's conflict-marker-size attribute; 0 when it is unset.
 	ConflictMarkerSize int

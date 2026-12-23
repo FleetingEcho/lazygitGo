@@ -127,6 +127,7 @@ type codeDocument struct {
 	symbolSeq            uint64
 	symbolVersion        uint64
 	symbolsRequested     bool
+	functionHistorySeq   uint64
 	symbolsLoading       bool
 	symbols              []languageServerDocumentSymbol
 	inlaySeq             uint64

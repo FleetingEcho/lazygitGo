@@ -846,6 +846,9 @@ func hasInlineConflict(file repository.File) bool {
 // keeps the other side instead, and claiming markers would send the user
 // looking for text that is not there.
 func conflictExplanation(file repository.File) string {
+	if file.Replayed {
+		return "Git wrote the resolution you used before. Check the file, then mark it resolved."
+	}
 	if hasInlineConflict(file) {
 		return "Git left conflict markers in this file. Choose a side, or edit them away and mark it resolved."
 	}

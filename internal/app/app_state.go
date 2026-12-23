@@ -678,6 +678,7 @@ type app struct {
 	historyChanges historyChangesState
 	lineHistory    lineHistoryState
 	absorb         absorbState
+	rangeDiff      rangeDiffState
 	filterOpen     bool
 	// filterRawOpen unfolds the filter's raw revisions field.
 	filterRawOpen bool

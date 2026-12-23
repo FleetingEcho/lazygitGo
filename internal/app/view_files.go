@@ -1089,6 +1089,7 @@ func (a *app) conflictPane() {
 		if current.guided {
 			a.guidedConflictStageGuide()
 		}
+		a.replayedConflictBanner()
 		switch {
 		case current.resolver:
 			a.conflictResolverPane()
