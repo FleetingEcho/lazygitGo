@@ -740,7 +740,8 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 		flatIconButton("Open in browser", "Open this request on "+changeRequestProviderName(item.Provider), externalLinkIcon, 15, 4,
 			func() bool { return item.URL == "" || a.openExternalURL == nil }, func() { a.openExternalURL(item.URL) })
 		flatIconButton("Refresh request details", "Reload files, commits and discussions", refreshIcon, 15, 4,
-			func() bool { return a.changeRequests.detailLoading }, func() { a.loadSelectedChangeRequestDetail(true) })
+			func() bool { return a.changeRequests.detailLoading || a.changeRequests.detailRereading },
+			func() { a.loadSelectedChangeRequestDetail(true) })
 		flatIconButton("Display options", "Choose which parts to show", settingsIcon, 15, 4,
 			nil, func() { a.changeRequests.showDisplay = !a.changeRequests.showDisplay })
 	})
@@ -969,7 +970,16 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 			a.changeRequestFiles(detail, false)
 			return
 		}
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		// The place is kept while the same page is read again, as after a
+		// comment, and starts at the top for another one.
+		scroll := lazyScroll(&a.changeRequests.pageScroll)
+		if item, ok := a.selectedChangeRequest(); ok {
+			if at := changeRequestKey(item) + "\x00" + page.id; at != a.changeRequests.pageScrollFor {
+				a.changeRequests.pageScrollFor = at
+				scrollToTop(scroll)
+			}
+		}
+		ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(2, 0, 12)).Children(func() {
 				mutationError()
 				switch page.id {

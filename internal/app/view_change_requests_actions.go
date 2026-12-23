@@ -22,9 +22,12 @@ var changeRequestCheckingPause = 2 * time.Second
 
 // loadChangeRequestStanding reads what can be done to a request. It is never
 // cached: whether it can merge changes with every push and check.
-func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.Client) {
+func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.Client, keep bool) {
 	cr := &a.changeRequests
-	cr.standing, cr.standingErr = nil, ""
+	// While the same request is read again its buttons stay where they are.
+	if !keep {
+		cr.standing, cr.standingErr = nil, ""
+	}
 	if !forge.CanWrite(item.Provider) || cr.readOnly || !a.canMutateGitWorkspace() {
 		return
 	}
@@ -47,7 +50,7 @@ func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.C
 				if err != nil {
 					a.changeRequests.standingErr = safeError(err)
 				} else {
-					a.changeRequests.standing = &standing
+					a.changeRequests.standing, a.changeRequests.standingErr = &standing, ""
 				}
 				return true
 			})
