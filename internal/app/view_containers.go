@@ -506,29 +506,35 @@ func (a *app) containerPathRow(engine, label string, value *string) {
 			applyContainerPaths(a.settings)
 			a.settingsChanged()
 		}))
-		input.Label(tr(label)).Style(s.Grow(1))
+		// Empty follows what is found, so that is what the empty field shows.
+		input.Placeholder(live(func() string {
+			if path, ok := container.Detect(engine); ok {
+				return path
+			}
+			return tr("Not found")
+		})).Label(tr(label)).Style(s.Grow(1))
 		recordedField(input.Element)
 	})
-	// What is used, so a typo shows at once.
-	ui.Text(live(func() string {
+	// Only a path that cannot be used needs saying.
+	problem := func() string {
 		entry := *value
-		if entry != "" {
-			path, err := container.CheckPath(engine, entry)
-			switch {
-			case err == nil:
-				return trf("Using %s", path)
-			case errors.Is(err, container.ErrPathEmptyFolder):
-				return trf("This folder does not contain %s", engine)
-			case errors.Is(err, container.ErrPathNotExecutable):
-				return tr("The file is not executable")
-			}
-			return tr("Not found") + ": " + entry
+		if entry == "" {
+			return ""
 		}
-		if path, ok := container.Detect(engine); ok {
-			return trf("Using %s", path)
+		_, err := container.CheckPath(engine, entry)
+		switch {
+		case err == nil:
+			return ""
+		case errors.Is(err, container.ErrPathEmptyFolder):
+			return trf("This folder does not contain %s", engine)
+		case errors.Is(err, container.ErrPathNotExecutable):
+			return tr("The file is not executable")
 		}
-		return tr("Not found")
-	})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
+		return tr("Not found") + ": " + entry
+	}
+	ui.Show(live(func() bool { return problem() != "" }), func() {
+		ui.Text(live(problem)).Style(s.TextColor(s.Palette.Warning), smallText(1), s.MaxWidth(560))
+	}, nil)
 }
 
 // containerNotice is the list with nothing in it, and why.

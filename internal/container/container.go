@@ -75,27 +75,64 @@ func Detect(engine string) (string, bool) {
 		return path, true
 	}
 	name := commandName(engine)
-	var folders []string
 	home, _ := os.UserHomeDir()
-	switch runtime.GOOS {
-	case "windows":
-		for _, root := range []string{os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA")} {
-			if root != "" {
-				folders = append(folders, filepath.Join(root, "Docker", "Docker", "resources", "bin"),
-					filepath.Join(root, "RedHat", "Podman"), filepath.Join(root, "Programs", "Podman"))
-			}
-		}
-	default:
-		folders = []string{"/usr/local/bin", "/opt/homebrew/bin", "/opt/podman/bin", "/usr/bin",
-			filepath.Join(home, ".docker", "bin"), filepath.Join(home, ".orbstack", "bin"), filepath.Join(home, ".rd", "bin")}
-	}
-	for _, folder := range folders {
+	for _, folder := range installFolders(runtime.GOOS, home, os.Getenv) {
 		path := filepath.Join(folder, name)
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		info, err := os.Stat(path)
+		if err == nil && info.Mode().IsRegular() && (runtime.GOOS == "windows" || info.Mode().Perm()&0o111 != 0) {
 			return path, true
 		}
 	}
 	return "", false
+}
+
+// installFolders are where Docker and Podman are known to put their commands,
+// the likelier first.
+func installFolders(goos, home string, env func(string) string) []string {
+	var folders []string
+	// A folder under an unset variable would be a relative one.
+	under := func(root string, parts ...string) {
+		if root != "" {
+			folders = append(folders, filepath.Join(append([]string{root}, parts...)...))
+		}
+	}
+	if goos == "windows" {
+		for _, root := range []string{env("ProgramFiles"), env("LOCALAPPDATA")} {
+			under(root, "Docker", "Docker", "resources", "bin")
+			under(root, "RedHat", "Podman")
+			under(root, "Programs", "Podman")
+			under(root, "Rancher Desktop", "resources", "resources", "win32", "bin")
+			under(root, "Programs", "Rancher Desktop", "resources", "resources", "win32", "bin")
+		}
+		under(env("LOCALAPPDATA"), "Microsoft", "WinGet", "Links")
+		under(env("ProgramData"), "chocolatey", "bin")
+		under(home, "scoop", "shims")
+		under(home, ".rd", "bin")
+		return folders
+	}
+	// Homebrew, the engines' own installers and the system.
+	folders = append(folders, "/usr/local/bin", "/opt/homebrew/bin", "/opt/podman/bin", "/usr/bin")
+	// Docker Desktop for one user, OrbStack, Rancher Desktop.
+	under(home, ".docker", "bin")
+	under(home, ".orbstack", "bin")
+	under(home, ".rd", "bin")
+	if goos == "darwin" {
+		// Inside the apps, for when their links were never made or were lost.
+		for _, apps := range []string{"/Applications", filepath.Join(home, "Applications")} {
+			under(apps, "Docker.app", "Contents", "Resources", "bin")
+			under(apps, "OrbStack.app", "Contents", "MacOS", "xbin")
+			under(apps, "Rancher Desktop.app", "Contents", "Resources", "resources", "darwin", "bin")
+		}
+		folders = append(folders, "/opt/local/bin") // MacPorts
+	} else {
+		folders = append(folders, "/snap/bin", "/home/linuxbrew/.linuxbrew/bin")
+		under(home, ".linuxbrew", "bin")
+	}
+	// Rootless Docker and hand installs, then Nix.
+	under(home, "bin")
+	under(home, ".local", "bin")
+	under(home, ".nix-profile", "bin")
+	return append(folders, "/run/current-system/sw/bin", "/nix/var/nix/profiles/default/bin")
 }
 
 // List is the running containers of the engines that answer. One that is not
