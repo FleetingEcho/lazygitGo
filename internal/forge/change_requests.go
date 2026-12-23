@@ -55,10 +55,29 @@ type ChangeRequest struct {
 	SourceRepoURL  string
 	ReviewDecision string
 	Labels         []string
-	UpdatedAt      time.Time
+	// LabelStyles are the labels' colors, where the listing gives them.
+	LabelStyles map[string]LabelStyle
+	// CreatedAt is when it was opened, zero when the provider does not say.
+	CreatedAt time.Time
+	UpdatedAt time.Time
 	// EndedAt is when a merged or closed request ended; zero while it is open
 	// or when the provider does not say. UpdatedAt moves with any later activity.
 	EndedAt time.Time
+}
+
+// addLabel records a label and, where the server gave one, its color.
+func (r *ChangeRequest) addLabel(name, color, textColor string) {
+	if name = strings.TrimSpace(name); name == "" {
+		return
+	}
+	r.Labels = append(r.Labels, name)
+	if color == "" {
+		return
+	}
+	if r.LabelStyles == nil {
+		r.LabelStyles = map[string]LabelStyle{}
+	}
+	r.LabelStyles[name] = LabelStyle{Color: "#" + strings.TrimPrefix(color, "#"), TextColor: textColor}
 }
 
 // CommandRunner is the internal seam between the forge module and the local or
@@ -140,7 +159,7 @@ func (c *cliClient) Search(ctx context.Context, query Query, limit int) ([]Chang
 	switch tool {
 	case "gh":
 		// gh has no page option: read everything up to this page, drop the rest.
-		args = []string{"pr", "list", "--state", string(filter), "--limit", strconv.Itoa(limit * page), "--json", "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,updatedAt,mergedAt,closedAt,reviewDecision,labels"}
+		args = []string{"pr", "list", "--state", string(filter), "--limit", strconv.Itoa(limit * page), "--json", "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,createdAt,updatedAt,mergedAt,closedAt,reviewDecision,labels"}
 		if search := query.githubSearch(); search != "" {
 			args = append(args, "--search", search)
 		}
@@ -198,9 +217,8 @@ type githubRequest struct {
 	Author         struct {
 		Login string `json:"login"`
 	} `json:"author"`
-	Labels []struct {
-		Name string `json:"name"`
-	} `json:"labels"`
+	CreatedAt string       `json:"createdAt"`
+	Labels    []giteaLabel `json:"labels"`
 }
 
 func parseGitHub(data []byte) ([]ChangeRequest, error) {
@@ -210,24 +228,23 @@ func parseGitHub(data []byte) ([]ChangeRequest, error) {
 	}
 	requests := make([]ChangeRequest, 0, len(raw))
 	for _, item := range raw {
-		labels := make([]string, 0, len(item.Labels))
-		for _, label := range item.Labels {
-			if name := strings.TrimSpace(label.Name); name != "" {
-				labels = append(labels, name)
-			}
-		}
 		sourceRepo := ""
 		if item.IsCrossRepo && item.HeadRepository != nil && item.HeadOwner != nil {
 			sourceRepo = githubRepoURL(item.URL, item.HeadOwner.Login, item.HeadRepository.Name)
 		}
-		requests = append(requests, ChangeRequest{
+		request := ChangeRequest{
 			CrossRepo: item.IsCrossRepo, SourceRepoURL: sourceRepo,
 			Provider: GitHub, Number: item.Number, Title: item.Title,
 			State: normalizeState(item.State, false), Draft: item.Draft, URL: safeWebURL(item.URL),
 			Author: item.Author.Login, AuthorAvatar: githubAvatar(item.URL, item.Author.Login), SourceBranch: item.HeadRefName, TargetBranch: item.BaseRefName,
-			ReviewDecision: normalizeWords(item.ReviewDecision), Labels: labels, UpdatedAt: parseTime(item.UpdatedAt),
+			ReviewDecision: normalizeWords(item.ReviewDecision), Labels: []string{},
+			CreatedAt: parseTime(item.CreatedAt), UpdatedAt: parseTime(item.UpdatedAt),
 			EndedAt: endedTime(item.MergedAt, item.ClosedAt),
-		})
+		}
+		for _, label := range item.Labels {
+			request.addLabel(label.Name, label.Color, "")
+		}
+		requests = append(requests, request)
 	}
 	return requests, nil
 }
@@ -246,7 +263,7 @@ func parseGitLab(data []byte) ([]ChangeRequest, error) {
 		title := stringField(item, "title")
 		stateText := stringField(item, "state")
 		sourceProject, targetProject := intField(item, "source_project_id"), intField(item, "target_project_id")
-		requests = append(requests, ChangeRequest{
+		request := ChangeRequest{
 			CrossRepo: sourceProject != 0 && targetProject != 0 && sourceProject != targetProject,
 			Provider:  GitLab, Number: number, Title: title,
 			State: normalizeState(stateText, boolField(item, "merged")),
@@ -255,9 +272,16 @@ func parseGitLab(data []byte) ([]ChangeRequest, error) {
 			AuthorAvatar: safeWebURL(nestedStringField(item, "author", "avatar_url", "avatarUrl")),
 			SourceBranch: stringField(item, "source_branch", "sourceBranch"), TargetBranch: stringField(item, "target_branch", "targetBranch"),
 			ReviewDecision: normalizeWords(stringField(item, "detailed_merge_status", "merge_status", "mergeStatus")),
-			Labels:         stringSliceField(item, "labels"), UpdatedAt: parseTime(stringField(item, "updated_at", "updatedAt")),
-			EndedAt: endedTime(stringField(item, "merged_at", "mergedAt"), stringField(item, "closed_at", "closedAt")),
-		})
+			CreatedAt:      parseTime(stringField(item, "created_at", "createdAt")),
+			UpdatedAt:      parseTime(stringField(item, "updated_at", "updatedAt")),
+			EndedAt:        endedTime(stringField(item, "merged_at", "mergedAt"), stringField(item, "closed_at", "closedAt")),
+		}
+		var labels []gitlabLabel
+		_ = json.Unmarshal(item["labels"], &labels)
+		for _, label := range labels {
+			request.addLabel(label.Name, label.Color, label.TextColor)
+		}
+		requests = append(requests, request)
 	}
 	return requests, nil
 }
@@ -330,14 +354,6 @@ func nestedStringField(item map[string]json.RawMessage, object string, names ...
 		return ""
 	}
 	return stringField(nested, names...)
-}
-
-func stringSliceField(item map[string]json.RawMessage, name string) []string {
-	var values []string
-	if raw, ok := item[name]; ok {
-		_ = json.Unmarshal(raw, &values)
-	}
-	return values
 }
 
 // githubAvatar is the picture GitHub serves for a login, on the same server as

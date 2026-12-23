@@ -72,6 +72,7 @@ type giteaPull struct {
 	MergeBase string      `json:"merge_base"`
 	Merged    bool        `json:"merged"`
 	Mergeable bool        `json:"mergeable"`
+	CreatedAt string      `json:"created_at"`
 	UpdatedAt string      `json:"updated_at"`
 	MergedAt  string      `json:"merged_at"`
 	ClosedAt  string      `json:"closed_at"`
@@ -89,7 +90,7 @@ func (p giteaPull) changeRequest() ChangeRequest {
 		Provider: Gitea, Number: p.Number, Title: p.Title, State: normalizeState(p.State, p.Merged),
 		Draft: giteaDraft(p.Draft, p.Title), URL: safeWebURL(p.HTMLURL),
 		Author: p.User.Login, AuthorAvatar: safeWebURL(p.User.AvatarURL),
-		SourceBranch: p.Head.Ref, TargetBranch: p.Base.Ref, UpdatedAt: parseTime(p.UpdatedAt),
+		SourceBranch: p.Head.Ref, TargetBranch: p.Base.Ref, CreatedAt: parseTime(p.CreatedAt), UpdatedAt: parseTime(p.UpdatedAt),
 		EndedAt: endedTime(p.MergedAt, p.ClosedAt),
 	}
 	// A fork whose repository was deleted leaves head.repo empty.
@@ -100,9 +101,7 @@ func (p giteaPull) changeRequest() ChangeRequest {
 		}
 	}
 	for _, label := range p.Labels {
-		if name := strings.TrimSpace(label.Name); name != "" {
-			request.Labels = append(request.Labels, name)
-		}
+		request.addLabel(label.Name, label.Color, "")
 	}
 	return request
 }
@@ -448,6 +447,7 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 	}
 
 	detail := Detail{
+		State:       detailState(pull.State, pull.Merged),
 		Description: pull.Body, MergeStatus: giteaMergeStatus(pull),
 		BaseSHA: pull.MergeBase, StartSHA: pull.MergeBase, HeadSHA: pull.Head.SHA,
 		Side: giteaSidebar(pull, reviews, comments, codeComments),

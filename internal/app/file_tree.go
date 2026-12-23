@@ -23,6 +23,7 @@ const (
 	fileTreeBranchScope  = "branch-commit"
 	fileTreeStashScope   = "stash"
 	fileTreeCompareScope = "compare"
+	fileTreeRequestScope = "request"
 )
 
 func changeFilePaths(files []repository.File) []string {

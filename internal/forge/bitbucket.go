@@ -90,6 +90,7 @@ type bitbucketCloudPull struct {
 	Author      bitbucketCloudUser     `json:"author"`
 	Source      bitbucketCloudEndpoint `json:"source"`
 	Destination bitbucketCloudEndpoint `json:"destination"`
+	CreatedOn   string                 `json:"created_on"`
 	UpdatedOn   string                 `json:"updated_on"`
 	Links       struct {
 		HTML struct {
@@ -128,7 +129,7 @@ func (p bitbucketCloudPull) changeRequest() ChangeRequest {
 	request := ChangeRequest{
 		Provider: Bitbucket, Number: p.ID, Title: p.Title, State: bitbucketState(p.State), Draft: p.Draft,
 		URL: safeWebURL(p.Links.HTML.Href), Author: p.Author.name(), AuthorAvatar: safeWebURL(p.Author.Links.Avatar.Href),
-		SourceBranch: p.Source.Branch.Name, TargetBranch: p.Destination.Branch.Name, UpdatedAt: parseTime(p.UpdatedOn),
+		SourceBranch: p.Source.Branch.Name, TargetBranch: p.Destination.Branch.Name, CreatedAt: parseTime(p.CreatedOn), UpdatedAt: parseTime(p.UpdatedOn),
 	}
 	if p.Source.Repository != nil && p.Destination.Repository != nil &&
 		!strings.EqualFold(p.Source.Repository.FullName, p.Destination.Repository.FullName) {
@@ -198,6 +199,7 @@ type bitbucketServerPull struct {
 	Description  string                       `json:"description"`
 	State        string                       `json:"state"`
 	Draft        bool                         `json:"draft"`
+	CreatedDate  int64                        `json:"createdDate"`
 	UpdatedDate  int64                        `json:"updatedDate"`
 	FromRef      bitbucketServerRef           `json:"fromRef"`
 	ToRef        bitbucketServerRef           `json:"toRef"`
@@ -259,7 +261,7 @@ func (p bitbucketServerPull) changeRequest() ChangeRequest {
 	request := ChangeRequest{
 		Provider: Bitbucket, Number: p.ID, Title: p.Title, State: bitbucketState(p.State), Draft: p.Draft,
 		URL: link, Author: p.Author.User.username(), AuthorAvatar: bitbucketServerAvatar(root, p.Author.User.AvatarURL),
-		SourceBranch: p.FromRef.DisplayID, TargetBranch: p.ToRef.DisplayID, UpdatedAt: millisTime(p.UpdatedDate),
+		SourceBranch: p.FromRef.DisplayID, TargetBranch: p.ToRef.DisplayID, CreatedAt: millisTime(p.CreatedDate), UpdatedAt: millisTime(p.UpdatedDate),
 	}
 	if p.FromRef.Repository.Slug != "" && p.FromRef.repositoryKey() != p.ToRef.repositoryKey() {
 		request.CrossRepo = true
@@ -486,9 +488,9 @@ func splitUnifiedDiff(diff string) map[string]string {
 				path = after
 			}
 		case !inHunks && strings.HasPrefix(line, "--- "):
-			oldPath = strings.TrimPrefix(strings.TrimPrefix(line, "--- "), "a/")
+			oldPath = diffHeaderPath(line, "--- ", "a/")
 		case !inHunks && strings.HasPrefix(line, "+++ "):
-			path = strings.TrimPrefix(strings.TrimPrefix(line, "+++ "), "b/")
+			path = diffHeaderPath(line, "+++ ", "b/")
 		case strings.HasPrefix(line, "@@"):
 			inHunks = true
 			body = append(body, line)
@@ -498,6 +500,18 @@ func splitUnifiedDiff(diff string) map[string]string {
 	}
 	flush()
 	return patches
+}
+
+// diffHeaderPath is the file a "--- a/x" or "+++ b/x" line names. Git ends a
+// name with spaces in it with a tab, and quotes one with unusual characters.
+func diffHeaderPath(line, marker, side string) string {
+	name := strings.TrimSuffix(strings.TrimPrefix(line, marker), "\t")
+	if strings.HasPrefix(name, `"`) {
+		if unquoted, err := strconv.Unquote(name); err == nil {
+			name = unquoted
+		}
+	}
+	return strings.TrimPrefix(name, side)
 }
 
 // bitbucketThread is one comment with the comments that answer it.
