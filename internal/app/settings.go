@@ -339,9 +339,11 @@ type appSettings struct {
 	// in an older file takes the original subtle default.
 	HomeBackgroundOpacity float64 `json:"homeBackgroundOpacity"`
 	// HomePanelOpacity is how solid the launcher's cards are while a Home
-	// image shows, from 10% to 100%. Zero in an older file means fully solid,
-	// the look before the preference existed.
+	// image or a background effect shows, from 0% to 100%.
 	HomePanelOpacity float64 `json:"homePanelOpacity"`
+	// HomePanelOpacityConfigured marks a file from after see-through panels
+	// became the default.
+	HomePanelOpacityConfigured bool `json:"homePanelOpacityConfigured"`
 	// HomeRecentHidden hides the recent-repositories list on Home so a chosen
 	// image shows unobstructed. False, the zero value, keeps the list.
 	HomeRecentHidden bool `json:"homeRecentHidden"`
@@ -506,7 +508,7 @@ const defaultTheme = "Fleeting Dark"
 
 const defaultHomeBackgroundOpacity = 0.24
 
-const defaultHomePanelOpacity = 1.0
+const defaultHomePanelOpacity = 0.0
 
 const (
 	defaultBufferFontSize   = 14.0
@@ -576,6 +578,7 @@ func defaultSettings() appSettings {
 		SearchExcludedDirectories:     defaultWorkspaceSearchExcludedDirectories(),
 		HomeBackgroundOpacity:         defaultHomeBackgroundOpacity,
 		HomePanelOpacity:              defaultHomePanelOpacity,
+		HomePanelOpacityConfigured:    true,
 		VisibleSections:               slices.Clone(defaultVisibleSections),
 		CountSections:                 slices.Clone(defaultCountSections),
 		SectionOrder:                  defaultSectionOrder(),
@@ -722,6 +725,18 @@ func normalizeSettings(s appSettings) appSettings {
 		s.Hooks, s.HooksSeed = hooks.AddNewDefaults(s.Hooks), 3
 	}
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
+	if !s.HomePanelOpacityConfigured {
+		// Older files hold the solid panels that were the default, or nothing,
+		// which meant the same. Over a picture they stay as they looked; with
+		// none the value showed nowhere, so the new default takes its place.
+		if s.HomePanelOpacity == 0 {
+			s.HomePanelOpacity = 1
+		}
+		if s.HomePanelOpacity == 1 && s.HomeBackgroundPath == "" {
+			s.HomePanelOpacity = defaultHomePanelOpacity
+		}
+		s.HomePanelOpacityConfigured = true
+	}
 	s.HomePanelOpacity = normalizeHomePanelOpacity(s.HomePanelOpacity)
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
 	s.CountSections = normalizeCountSections(s.CountSections)
@@ -897,10 +912,10 @@ func normalizeHomeBackgroundOpacity(value float64) float64 {
 	return value
 }
 
-// normalizeHomePanelOpacity keeps the slider's range; anything else, including
-// the zero of an older file, is the original fully solid panel.
+// normalizeHomePanelOpacity keeps the slider's range; anything else is the
+// default.
 func normalizeHomePanelOpacity(value float64) float64 {
-	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0.1 || value > 1 {
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1 {
 		return defaultHomePanelOpacity
 	}
 	return value

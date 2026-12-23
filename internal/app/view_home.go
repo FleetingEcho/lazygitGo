@@ -160,9 +160,9 @@ func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
 	a.revealRecent = true
 }
 
-// homeFill is a launcher panel's background, thinned over a Home image.
+// homeFill is a launcher panel's background, thinned over a Home image or an effect.
 func (a *app) homeFill(color func(theme *ui.Theme) s.Color) s.Attr {
-	return restyled(func(t *ui.Theme) s.Attr { return s.Background(a.homePanel(color(t))) })
+	return restyled(func(t *ui.Theme) s.Attr { return s.Background(a.homePanel(t, color(t))) })
 }
 
 // The Home page's layers are derived from the theme rather than taken from
@@ -860,20 +860,18 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 			// A Grok theme's rows are outlined on the page's own color, with a
 			// faint wash under the pointer and a stronger gray for the chosen one.
 			if spaceTheme(t) {
-				wash := func(share float32) s.Attr {
-					return s.Background(a.homePanel(t.Text.Alpha(share).Over(t.Background)))
-				}
 				flat := s.BorderColor(t.Border)
 				if selected() {
-					return s.Of(flat, s.Background(a.homePanel(spaceSelection(t))))
+					return s.Of(flat, s.Background(a.homeMarkedRow(t, spaceSelection(t))))
 				}
-				return s.Of(flat, wash(0), s.Hover(wash(0.05)))
+				return s.Of(flat, s.Background(a.homePanel(t, t.Background)),
+					s.Hover(s.Background(a.homeMarkedRow(t, t.Text.Alpha(0.05).Over(t.Background)))))
 			}
 			if selected() {
-				return s.Of(s.Background(a.homePanel(t.Accent.Alpha(0.2).Over(homeSurface(t)))), s.BorderColor(t.Accent.Alpha(0.55)))
+				return s.Of(s.Background(a.homeMarkedRow(t, t.Accent.Alpha(0.2).Over(homeSurface(t)))), s.BorderColor(t.Accent.Alpha(0.55)))
 			}
-			return s.Of(s.Background(a.homePanel(homeRowFill(t, false))), s.BorderColor(edge),
-				s.Hover(s.Background(a.homePanel(homeRowFill(t, true)))))
+			return s.Of(s.Background(a.homePanel(t, homeRowFill(t, false))), s.BorderColor(edge),
+				s.Hover(s.Background(a.homeMarkedRow(t, homeRowFill(t, true)))))
 		}))
 	// The list is one stop: the chosen repository. Up and Down choose
 	// another; Right goes on to its actions, Left back to the page's left side.

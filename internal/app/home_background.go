@@ -248,15 +248,34 @@ func (a *app) releaseHomeBackground() {
 	releaseMemory()
 }
 
-// homePanel is a launcher panel's fill. While a Home image is on screen the
-// fill is thinned by the panel-opacity setting so the picture shows through;
-// without an image the theme's solid color is kept.
-func (a *app) homePanel(fill s.Color) s.Color {
-	if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil ||
-		a.settingsUI.homeBackgroundPath == "" || a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
-		return fill
+// homePictureShows reports whether there is a Home image on screen.
+func (a *app) homePictureShows() bool {
+	return !a.settings.HomeBackgroundDisabled && a.settingsUI.homeBackground != nil &&
+		a.settingsUI.homeBackgroundPath != "" && a.settingsUI.homeBackgroundPath == a.settings.HomeBackgroundPath
+}
+
+// homePanelSolid is how solid the launcher's panels are. Over a Home image or a
+// background effect the panel-opacity setting thins them, so that they show
+// through; otherwise the theme's solid colors are kept.
+func (a *app) homePanelSolid(t *ui.Theme) float32 {
+	if !a.homePictureShows() && !backdropShows(t.Dark) {
+		return 1
 	}
-	return fill.Alpha(float32(normalizeHomePanelOpacity(a.settings.HomePanelOpacity)))
+	return float32(normalizeHomePanelOpacity(a.settings.HomePanelOpacity))
+}
+
+// homePanel is a launcher panel's fill.
+func (a *app) homePanel(t *ui.Theme, fill s.Color) s.Color {
+	return fill.Alpha(a.homePanelSolid(t))
+}
+
+// homeRowMark is the least solid a row's fill gets while the pointer is on it
+// or it is the chosen one, so that it stands out where the panels are clear.
+const homeRowMark = 0.4
+
+// homeMarkedRow is homePanel for such a row.
+func (a *app) homeMarkedRow(t *ui.Theme, fill s.Color) s.Color {
+	return fill.Alpha(max(a.homePanelSolid(t), homeRowMark))
 }
 
 // homeBackgroundView is the picture behind Home and the loading page,
@@ -270,8 +289,7 @@ func (a *app) homeBackgroundView() {
 	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.ZIndex(-1)).PassThrough(true).Children(func() {
 		ui.DynamicOn(func() picture {
 			trackUI()
-			if a.settings.HomeBackgroundDisabled || a.settingsUI.homeBackground == nil || a.settingsUI.homeBackgroundPath == "" ||
-				a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
+			if !a.homePictureShows() {
 				return picture{}
 			}
 			return picture{a.settingsUI.homeBackground, float64(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))}

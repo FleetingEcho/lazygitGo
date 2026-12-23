@@ -353,18 +353,19 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		LanguageServers: map[string]languageServerSettings{
 			"go": {Path: "/tools/gopls", Arguments: []string{"-remote=auto"}},
 		},
-		HomeBackgroundPath:        "/Pictures/home.png",
-		HomeBackgroundDisabled:    true,
-		HomeBackgroundOpacity:     0.42,
-		HomePanelOpacity:          1,
-		VisibleSections:           []string{"changes", "graph"},
-		SectionOrder:              normalizeSectionOrder([]string{"graph", "changes"}),
-		OverviewStartConfigured:   true,
-		OverviewPlacementMigrated: true,
-		TerminalDock:              terminalDockRight,
-		HiddenHeaderActions:       []string{"pull", "theme"},
-		HiddenStatusActions:       []string{"activity", "command-log"},
-		CountSections:             []string{},
+		HomeBackgroundPath:         "/Pictures/home.png",
+		HomeBackgroundDisabled:     true,
+		HomeBackgroundOpacity:      0.42,
+		HomePanelOpacity:           1,
+		HomePanelOpacityConfigured: true,
+		VisibleSections:            []string{"changes", "graph"},
+		SectionOrder:               normalizeSectionOrder([]string{"graph", "changes"}),
+		OverviewStartConfigured:    true,
+		OverviewPlacementMigrated:  true,
+		TerminalDock:               terminalDockRight,
+		HiddenHeaderActions:        []string{"pull", "theme"},
+		HiddenStatusActions:        []string{"activity", "command-log"},
+		CountSections:              []string{},
 
 		PullRequestsPlacementMigrated: true,
 		TerminalPageMigrated:          true,
@@ -1267,5 +1268,31 @@ func TestSettingsSavedUnderTheEnginesEarlierNameKeepTheirRepositoryLists(t *test
 	data, _ := os.ReadFile(settingsStorePath(dir))
 	if !strings.Contains(string(data), "flitStoppedRepositories") || strings.Contains(string(data), "zoekt") {
 		t.Fatalf("saved file still uses the old keys: %s", data)
+	}
+}
+
+func TestHomePanelOpacityFromOlderSettings(t *testing.T) {
+	if got := normalizeSettings(defaultSettings()).HomePanelOpacity; got != 0 {
+		t.Errorf("a fresh install has %v", got)
+	}
+	for _, test := range []struct {
+		name, file string
+		want       float64
+	}{
+		{"never chosen, no picture", `{"homePanelOpacity":1}`, 0},
+		{"no such setting, no picture", `{}`, 0},
+		{"solid over a picture", `{"homePanelOpacity":1,"homeBackgroundPath":"/p.png"}`, 1},
+		{"no such setting, a picture", `{"homeBackgroundPath":"/p.png"}`, 1},
+		{"chosen", `{"homePanelOpacity":0.6}`, 0.6},
+		{"solid chosen since", `{"homePanelOpacity":1,"homePanelOpacityConfigured":true}`, 1},
+		{"clear chosen over a picture", `{"homePanelOpacity":0,"homePanelOpacityConfigured":true,"homeBackgroundPath":"/p.png"}`, 0},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, settingsFile), []byte(test.file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := loadAppSettings(dir).HomePanelOpacity; got != test.want {
+			t.Errorf("%s: %v, want %v", test.name, got, test.want)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"image"
 	"math"
 	"testing"
 	"time"
@@ -421,5 +422,49 @@ func TestBackdropGivesWay(t *testing.T) {
 		tt.Frame()
 		check("while typing in a dialog", true, every(10, func() { tt.Type("a") }))
 		check("after typing", false, rest)
+	}
+}
+
+// Home's panels let the effect through as far as the user set, with no picture
+// chosen, or one that is switched off.
+func TestHomePanelsLetTheEffectThrough(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	a, tt := newBackgroundPickerShot(t)
+	a.settings.HomeBackgroundDisabled = true
+	// lit is how much of the list's empty part the effect changes.
+	lit := func(opacity float64, dark bool) int {
+		tt.SetDark(dark)
+		a.settings.HomePanelOpacity = opacity
+		shot := func(effect string) *image.RGBA {
+			a.settings.BackdropEffect = effect
+			a.settingsChanged()
+			redraw()
+			for range 20 {
+				tt.Advance(time.Second / 30)
+			}
+			return tt.Image()
+		}
+		plain, with := shot(""), shot("snow")
+		scale := with.Bounds().Dx() / 1280
+		changed := 0
+		for y := 480 * scale; y < 640*scale; y++ {
+			for x := 500 * scale; x < 1100*scale; x++ {
+				if plain.RGBAAt(x, y) != with.RGBAAt(x, y) {
+					changed++
+				}
+			}
+		}
+		return changed
+	}
+	if n := lit(1, true); n != 0 {
+		t.Errorf("solid panels let the effect through: %d pixels", n)
+	}
+	for _, opacity := range []float64{0, 0.1} {
+		if n := lit(opacity, true); n < 100 {
+			t.Errorf("panels at %v hide the effect: %d pixels changed", opacity, n)
+		}
+	}
+	if n := lit(0.1, false); n != 0 {
+		t.Errorf("a light theme without the effect thins its panels: %d pixels", n)
 	}
 }
