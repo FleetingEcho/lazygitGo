@@ -73,6 +73,9 @@ func TestEmptyGitHubPullRequestListKeepsToolbarLinks(t *testing.T) {
 	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
 		saveScreenshot(t, shots, "pr-empty", h.tester)
 	}
+	// A token that only reads keeps the web page for a new request.
+	h.app.changeRequests.readOnly = true
+	h.refresh()
 	for _, button := range []struct{ label, address string }{
 		{"New pull request", "https://github.com/octo/project/compare"},
 		{"Issues", "https://github.com/octo/project/issues"},

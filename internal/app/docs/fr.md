@@ -347,7 +347,7 @@ GitHub, GitLab, Bitbucket et Gitea / Forgejo, serveurs auto-hébergés compris.
 2. Ouvrez **Pull Request** dans la barre latérale pour filtrer les requêtes et lire leurs discussions, diffs et vérifications.
 3. `Shift+G` sur une branche ouvre sa pull request dans le navigateur.
 
-Dans l’application, il s’agit surtout de lecture et de relecture.
+Sur GitHub, GitLab, Gitea / Forgejo et Gerrit, l’application permet de commenter, répondre et approuver, ainsi que de fusionner, fermer, rouvrir ou marquer une demande comme prête ; les trois premiers permettent aussi d’en ouvrir une. Le jeton doit avoir un droit d’écriture : `api` sur GitLab, `write:repository` et `write:issue` sur Gitea. Avec un jeton en lecture seule, la page l’indique. Bitbucket reste en lecture seule.
 
 ## Jujutsu (jj)
 

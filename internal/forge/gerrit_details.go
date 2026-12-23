@@ -271,6 +271,32 @@ func specialGerritCommentPath(path string) string {
 	return ""
 }
 
+// parentsFirst keeps the order of time but never puts a reply before the
+// comment it answers: Gerrit's times are whole seconds, so they tie.
+func parentsFirst(comments []gerritCommentWithPath) []gerritCommentWithPath {
+	index := make(map[string]int, len(comments))
+	for i, c := range comments {
+		index[c.ID] = i
+	}
+	placed := make([]bool, len(comments))
+	ordered := make([]gerritCommentWithPath, 0, len(comments))
+	var place func(int)
+	place = func(i int) {
+		if placed[i] {
+			return
+		}
+		placed[i] = true
+		if parent, ok := index[comments[i].InReplyTo]; ok {
+			place(parent)
+		}
+		ordered = append(ordered, comments[i])
+	}
+	for i := range comments {
+		place(i)
+	}
+	return ordered
+}
+
 func gerritDiscussions(input map[string][]gerritComment, currentPatch int, headSHA, root string) []Discussion {
 	var comments []gerritCommentWithPath
 	paths := make([]string, 0, len(input))
@@ -286,6 +312,7 @@ func gerritDiscussions(input map[string][]gerritComment, currentPatch int, headS
 	sort.SliceStable(comments, func(i, j int) bool {
 		return gerritTime(comments[i].Updated).Before(gerritTime(comments[j].Updated))
 	})
+	comments = parentsFirst(comments)
 	var result []Discussion
 	roots := map[string]int{}
 	for _, item := range comments {
@@ -317,6 +344,7 @@ func gerritDiscussions(input map[string][]gerritComment, currentPatch int, headS
 			if special != "" {
 				discussion.State = special
 			}
+			discussion.Resolvable = !discussion.System
 			result = append(result, discussion)
 			rootIndex = len(result) - 1
 			roots[comment.ID] = rootIndex

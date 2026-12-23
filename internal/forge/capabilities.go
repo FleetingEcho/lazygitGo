@@ -24,6 +24,21 @@ func (c *cliClient) Capabilities(ctx context.Context) (Capabilities, error) {
 		return unknown, errors.New("forge command runner is unavailable")
 	}
 	tool, err := c.runner.PullRequestTool(ctx)
+	// Gerrit and Gitea are read without an account too, but not written.
+	if err == nil && (tool == gerritTool || tool == giteaTool) {
+		self := "accounts/self"
+		if tool == giteaTool {
+			self = "user"
+		}
+		if _, err := c.runner.RunHostingCommand(ctx, tool, []string{"api", self}); err != nil {
+			// Gerrit answers an anonymous account request with 403; Gitea's
+			// 403 only means the token may not read the account.
+			if credentialsRejected(err) || tool == gerritTool && accessForbidden(err) {
+				return Capabilities{}, nil
+			}
+		}
+		return unknown, nil
+	}
 	if err != nil || tool != "glab" {
 		return unknown, err
 	}

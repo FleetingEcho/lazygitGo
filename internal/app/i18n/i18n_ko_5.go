@@ -777,7 +777,7 @@ func init() {
 		"The destination is not deleted.":                                                            "대상은 삭제되지 않습니다.",
 		"Cancel cloning":                                                                             "클론 취소",
 		"Commits on '%s'":                                                                            "'%s'의 커밋",
-		"Optional: paste a personal access token (read_api is enough to browse). Leave it empty to use the login of gh or glab": "선택 사항: 개인 액세스 토큰을 붙여넣으세요(탐색에는 read_api면 충분합니다). 비워 두면 gh나 glab의 로그인을 사용합니다",
+		"Optional: paste a personal access token. read_api is enough to browse; commenting and merging need api. Leave it empty to use the login of gh or glab": "선택 사항: 개인 액세스 토큰을 붙여넣으세요. 탐색에는 read_api면 충분하고 댓글과 병합에는 api가 필요합니다. 비워 두면 gh나 glab의 로그인을 사용합니다",
 		"Optional · not stored in settings": "선택 · 설정에 저장되지 않음",
 		"Only commits on the checked-out branch can be edited. Check out the branch that contains this commit first.": "체크아웃한 브랜치의 커밋만 편집할 수 있습니다. 먼저 이 커밋이 있는 브랜치를 체크아웃하세요.",
 		"Finish or abort the operation in progress first.":                                                            "먼저 진행 중인 작업을 마치거나 중단하세요.",

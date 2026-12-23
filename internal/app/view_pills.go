@@ -270,23 +270,29 @@ func requestSectionURL(item forge.ChangeRequest, section string) string {
 func (a *app) branchChip(item forge.ChangeRequest, name string, source bool) {
 	blue := s.Palette.Accent
 	target := requestBranchURL(item, name, source)
-	chip := navButtonBase().Label(trf("Open branch %s", name)).Tooltip(tr("Open branch in browser")).
-		Disabled(liveBool(func() bool { return target == "" || a.openExternalURL == nil }))
-	chip.Style(s.Align(s.Center), s.Justify(s.Center), s.Height(iconButtonHeight), s.Padding(0, 7), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(blue.Alpha(0.35)),
-		s.Background(blue.Alpha(0.14)), s.Hover(s.Background(blue.Alpha(0.26))),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
-	chip.OnClick(handler(func() {
-		if target != "" && a.openExternalURL != nil {
-			a.openExternalURL(target)
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	// One badge holds the branch and its copy icon, each its own button.
+	ui.Row().Style(s.Align(s.Center), s.Height(iconButtonHeight), s.Padding(0, 2, 0, 0), s.Gap(1), s.NoShrink(true),
+		s.BorderWidth(1), s.BorderColor(blue.Alpha(0.35)), s.Background(blue.Alpha(0.14)), rounded).Children(func() {
+		part := func(left, right float32) ui.Element {
+			return navButtonBase().Style(s.Align(s.Center), s.Justify(s.Center), s.Height(iconButtonHeight-6), s.Padding(0, right, 0, left),
+				s.NoShrink(true), s.Hover(s.Background(blue.Alpha(0.20))), rounded)
 		}
-	}))
-	chip.Children(func() {
-		ui.Text(name).Style(s.SingleLine(true), smallText(2), s.TextColor(blue),
-			restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
-	})
-	services := currentServices()
-	flatIconButton("Copy branch name", "Copy branch name", copyIcon, 11, 2, nil, func() {
-		a.notifyCopied(services, "branch name", name)
+		open := part(7, 4).Label(trf("Open branch %s", name)).Tooltip(tr("Open branch in browser")).
+			Disabled(liveBool(func() bool { return target == "" || a.openExternalURL == nil }))
+		open.OnClick(handler(func() {
+			if target != "" && a.openExternalURL != nil {
+				a.openExternalURL(target)
+			}
+		}))
+		open.Children(func() {
+			ui.Text(name).Style(s.SingleLine(true), smallText(2), s.TextColor(blue),
+				restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
+		})
+		services := currentServices()
+		copyName := part(4, 4).Label(tr("Copy branch name")).Tooltip(tr("Copy branch name"))
+		copyName.OnClick(handler(func() { a.notifyCopied(services, "branch name", name) }))
+		copyName.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(11), s.TextColor(blue)) })
 	})
 }
 

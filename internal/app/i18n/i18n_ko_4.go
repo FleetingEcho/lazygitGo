@@ -321,7 +321,7 @@ func init() {
 		"https://gitea.example.com": "https://gitea.example.com",
 		"Optional: enter owner/repository, or leave empty to use each repository's remote": "선택 사항: owner/repository를 입력하거나, 비워 두면 각 저장소의 원격을 사용합니다",
 		"owner/repository": "owner/repository",
-		"Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes": "Gitea와 Forgejo는 CLI 로그인이 없으므로 read:repository 및 read:user 범위의 액세스 토큰을 추가하세요",
+		"Gitea and Forgejo have no CLI login, so add an access token: read:repository and read:user to browse, write:repository and write:issue to comment and merge": "Gitea와 Forgejo는 CLI 로그인이 없으므로 액세스 토큰을 추가하세요. 탐색에는 read:repository와 read:user, 댓글과 병합에는 write:repository와 write:issue가 필요합니다",
 		"Open the Graph on every branch": "모든 브랜치로 그래프 열기",
 		"The Graph shows all branches when it opens, not only the one checked out. History always shows the checked-out branch.": "그래프를 열 때 체크아웃한 브랜치만이 아니라 모든 브랜치를 표시합니다. 기록은 항상 체크아웃한 브랜치를 표시합니다.",
 		"Toggle opening the Graph on every branch":                     "모든 브랜치로 그래프 열기 전환",

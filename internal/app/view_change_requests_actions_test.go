@@ -1,0 +1,153 @@
+package app
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+)
+
+func actionTestApp(t *testing.T) (*harness, *changeRequestListSession) {
+	t.Helper()
+	h := menuTestApp(t)
+	session := &changeRequestListSession{
+		fakeSession: fakeSession{snapshot: repository.Snapshot{Branch: "feature"}},
+		tool:        "gh",
+		output:      `[{"number":42,"title":"Ship it","state":"OPEN","url":"https://github.com/octo/project/pull/42","author":{"login":"octo"},"headRefName":"feature","baseRefName":"main"}]`,
+	}
+	h.app.session = session
+	h.app.state = stateReady
+	h.app.setWorkspaceTab(sectionPullRequests)
+	h.waitFor(t, "the pull request standing", func() bool {
+		cr := &h.app.changeRequests
+		return len(cr.items) > 0 && !cr.detailLoading && (cr.standing != nil || cr.standingErr != "")
+	})
+	h.app.changeRequests.standingErr = ""
+	h.app.changeRequests.standing = &forge.Standing{
+		Offers:          []forge.Offer{{Kind: forge.ActionMerge}, {Kind: forge.ActionClose}, {Kind: forge.ActionDraft}},
+		Methods:         []forge.MergeMethod{forge.MergeSquash},
+		CanDeleteBranch: true,
+		Head:            "abc",
+	}
+	h.refresh()
+	return h, session
+}
+
+func (s *changeRequestListSession) called(want ...string) bool {
+	return slices.ContainsFunc(s.recorded(), func(args []string) bool {
+		return len(args) >= len(want) && slices.Equal(args[:len(want)], want)
+	})
+}
+
+func TestMergeAsksBeforeItMerges(t *testing.T) {
+	h, session := actionTestApp(t)
+	merge := []string{"api", "--method", "PUT", "repos/{owner}/{repo}/pulls/42/merge"}
+	if err := h.tester.Click("Merge…"); err != nil {
+		t.Fatalf("%v: %q", err, h.texts())
+	}
+	h.refresh()
+	if h.app.confirm == nil || session.called(merge...) {
+		t.Fatal("merge did not ask first")
+	}
+	h.app.acceptConfirm()
+	h.waitFor(t, "the merge", func() bool {
+		return !h.app.changeRequests.mutationBusy && session.called(append(merge, "--raw-field", "merge_method=squash", "--raw-field", "sha=abc")...)
+	})
+	if got := h.app.changeRequests.items[0].State; got != forge.StateMerged {
+		t.Fatalf("row state = %s", got)
+	}
+}
+
+func TestCloseAsksBeforeItCloses(t *testing.T) {
+	h, session := actionTestApp(t)
+	closeCall := []string{"api", "--method", "PATCH", "repos/{owner}/{repo}/pulls/42", "--raw-field", "state=closed"}
+	if err := h.tester.Click("Close request"); err != nil {
+		t.Fatalf("%v: %q", err, h.texts())
+	}
+	h.refresh()
+	if h.app.confirm == nil || session.called(closeCall...) {
+		t.Fatal("close did not ask first")
+	}
+	h.app.cancelConfirm()
+	if session.called(closeCall...) {
+		t.Fatal("a cancelled close still closed")
+	}
+}
+
+func TestReadOnlyTokenHidesActions(t *testing.T) {
+	h, _ := actionTestApp(t)
+	h.app.changeRequests.readOnly = true
+	h.refresh()
+	for _, label := range []string{"Merge…", "Close request", "Convert to draft"} {
+		if h.tester.HasText(label) {
+			t.Errorf("%q shown with a read-only token", label)
+		}
+	}
+}
+
+// A host's listing can lag behind a request just opened.
+func TestCreatedRequestShowsBeforeTheListingHasIt(t *testing.T) {
+	h, _ := actionTestApp(t)
+	h.app.changeRequests.created = &forge.ChangeRequest{Provider: forge.GitHub, Number: 43, Title: "Just opened"}
+	h.app.refreshChangeRequests()
+	h.waitFor(t, "the listing", func() bool { return !h.app.changeRequests.loading })
+	item, ok := h.app.selectedChangeRequest()
+	if !ok || item.Number != 43 || len(h.app.changeRequests.items) != 2 {
+		t.Fatalf("selected %+v of %d", item, len(h.app.changeRequests.items))
+	}
+}
+
+func TestEnterInTheNewRequestDescriptionDoesNotCreate(t *testing.T) {
+	h, session := actionTestApp(t)
+	h.app.askNewRequest(forge.NewCLIClient(session), &newRequestDraft{source: "feature", target: "main", title: "Title"})
+	h.refresh()
+	if err := h.tester.Click("Description"); err != nil {
+		t.Fatalf("%v: %q", err, h.texts())
+	}
+	h.tester.Type("one")
+	h.tester.Key(0, ui.KeyEnter)
+	h.tester.Type("two")
+	h.refresh()
+	if h.app.confirm == nil {
+		t.Fatal("Enter closed the form")
+	}
+	if session.called("api", "--method", "POST", "repos/{owner}/{repo}/pulls") {
+		t.Fatal("Enter created the request")
+	}
+}
+
+func TestChosenMergeMethodIsTheOneSent(t *testing.T) {
+	h, session := actionTestApp(t)
+	h.app.changeRequests.standing.Methods = []forge.MergeMethod{forge.MergeCommit, forge.MergeSquash}
+	h.refresh()
+	if err := h.tester.Click("Merge…"); err != nil {
+		t.Fatalf("%v: %q", err, h.texts())
+	}
+	h.refresh()
+	if err := h.tester.Click("Squash"); err != nil {
+		t.Fatalf("%v: %q", err, h.texts())
+	}
+	h.refresh()
+	h.app.acceptConfirm()
+	h.waitFor(t, "the merge", func() bool { return !h.app.changeRequests.mutationBusy })
+	if !session.called("api", "--method", "PUT", "repos/{owner}/{repo}/pulls/42/merge", "--raw-field", "merge_method=squash") {
+		t.Fatalf("calls = %q", session.recorded())
+	}
+}
+
+func TestDiffLinePlusOpensTheCommentBox(t *testing.T) {
+	h, _ := actionTestApp(t)
+	cr := &h.app.changeRequests
+	detail := forge.Detail{HeadSHA: "abc", Files: []forge.ChangedFile{{Path: "notes.txt", Patch: "@@ -1 +1 @@\n-old\n+new"}}}
+	h.tester = ui.NewTester(func() { h.app.changeRequestPatchView(detail, detail.Files[0]) }, 600, 300)
+	h.tester.Frame()
+	if err := h.tester.Click("Add a line comment"); err != nil {
+		t.Fatal(err)
+	}
+	if cr.lineTarget == nil || cr.lineTarget.OldLine != 1 {
+		t.Fatalf("line target = %+v, want the removed line", cr.lineTarget)
+	}
+}

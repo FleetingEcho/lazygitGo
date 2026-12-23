@@ -252,6 +252,8 @@ type githubComment struct {
 	Line         *int   `json:"line"`
 	OriginalLine *int   `json:"original_line"`
 	InReplyToID  int64  `json:"in_reply_to_id"`
+	// Side is LEFT for a line of the old version.
+	Side string `json:"side"`
 }
 
 type githubReview struct {
@@ -464,6 +466,7 @@ func githubDiscussion(comment githubComment) Discussion {
 		ID: strconv.FormatInt(comment.ID, 10), Kind: DiscussionGeneral, Author: comment.User.Login, AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body,
 		CreatedAt: parseTime(comment.CreatedAt), Path: comment.Path, Line: line,
 		Outdated: comment.Path != "" && comment.Line == nil,
+		OldSide:  comment.Side == "LEFT",
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -302,6 +303,10 @@ func safeError(err error) string {
 	}
 	if errors.Is(err, repository.ErrJJWorkingCopyChanged) {
 		return tr("The working copy changed. Review your draft before applying it.")
+	}
+	var access *forge.AccessError
+	if errors.As(err, &access) {
+		return tr(access.Hint) + " " + safeError(access.Err)
 	}
 	return repository.RedactSecrets(dropRepeatedOutput(err.Error()))
 }

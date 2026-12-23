@@ -135,7 +135,7 @@ func TestGerritClosedExcludesMergedAndRejectsUnsupportedFilters(t *testing.T) {
 	}
 }
 
-func TestGerritFacetsAndMutationsStayReadOnly(t *testing.T) {
+func TestGerritHasNoFacetsAndNeedsTheApprovedCommit(t *testing.T) {
 	runner := &gerritForgeRunner{root: "https://review.example.com", project: "p"}
 	client := NewCLIClient(runner)
 	facets, err := client.Facets(context.Background())
@@ -143,7 +143,7 @@ func TestGerritFacetsAndMutationsStayReadOnly(t *testing.T) {
 		t.Fatalf("facets = %#v, calls = %d, error = %v", facets, runner.calls, err)
 	}
 	err = client.Mutate(context.Background(), ChangeRequest{Provider: Gerrit, Number: 42}, Mutation{Kind: MutationApprove})
-	if err == nil || !strings.Contains(err.Error(), "read-only") {
+	if err == nil || !strings.Contains(err.Error(), "commit being approved") || runner.calls != 0 {
 		t.Fatalf("mutation error = %v", err)
 	}
 	if !providerMatchesTool(Gerrit, gerritTool) || providerMatchesTool(GitHub, gerritTool) {

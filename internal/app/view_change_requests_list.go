@@ -375,12 +375,16 @@ func (a *app) changeRequestListPane() {
 				func() bool { return a.actionBusy || a.openExternalURL == nil }, a.openJJRequestForm)
 			jjCreate.show = a.jjMode
 			gitCreate := a.requestPageAction("New pull request", "Open the page that creates a pull or merge request", plusIcon, 2, create)
-			gitCreate.show = func() bool { return !a.jjMode() && a.canMutateGitWorkspace() }
+			gitCreate.show = func() bool { return !a.jjMode() && a.canMutateGitWorkspace() && !a.requestCreateInApp() }
+			appCreate := buttonAction("New pull request", "Open a pull or merge request for the current branch", plusIcon, 14, 3, 2,
+				func() bool { return a.actionBusy || cr.creating }, a.openNewRequest)
+			appCreate.show = a.requestCreateInApp
 			headerActions([]headerAction{
 				refreshAction(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
 					busy: func() bool { return cr.loading }, run: a.refreshChangeRequests}, 1),
 				jjCreate,
 				gitCreate,
+				appCreate,
 				a.requestPageAction("Issues", "Open this project's issues in your browser", issueIcon, 3, issues),
 				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
 				filterAction("Filter by author, branch, label or date",
@@ -648,6 +652,9 @@ type requestHeaderSignature struct {
 	draft, crossRepo                                                               bool
 	updated                                                                        int64
 	detail                                                                         *forge.Detail
+	standing                                                                       *forge.Standing
+	standingErr                                                                    string
+	readOnly                                                                       bool
 }
 
 type requestBodySignature struct {
@@ -673,7 +680,8 @@ func (a *app) changeRequestDetailPane() {
 					source: item.SourceBranch, target: item.TargetBranch, author: item.Author, avatar: item.AuthorAvatar,
 					url: item.URL, sourceRepo: item.SourceRepoURL, issueLink: a.requestIssueLink(), state: item.State,
 					draft: item.Draft, crossRepo: item.CrossRepo, updated: item.UpdatedAt.UnixNano(),
-					detail: a.changeRequests.detail,
+					detail: a.changeRequests.detail, standing: a.changeRequests.standing, standingErr: a.changeRequests.standingErr,
+					readOnly: a.requestReadOnly(),
 				}
 			}), func(requestHeaderSignature) {
 				if item, ok := a.selectedChangeRequest(); ok {
@@ -723,10 +731,6 @@ func changeRequestCountTooltip(count int, more bool) string {
 // title, a row of status badges, then who, from where, and when.
 func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 	muted := s.TextColor(s.Palette.TextMuted)
-	approveHead := ""
-	if a.changeRequests.detail != nil {
-		approveHead = a.changeRequests.detail.HeadSHA
-	}
 	ui.Row().Style(s.Align(s.Start), s.Gap(4)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 			a.underlinedLink(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number),
@@ -739,15 +743,6 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 			func() bool { return a.changeRequests.detailLoading }, func() { a.loadSelectedChangeRequestDetail(true) })
 		flatIconButton("Display options", "Choose which parts to show", settingsIcon, 15, 4,
 			nil, func() { a.changeRequests.showDisplay = !a.changeRequests.showDisplay })
-		if !a.requestReadOnly() {
-			navPrimaryButton(tr("Approve")).
-				Disabled(liveBool(func() bool {
-					return a.changeRequests.mutationBusy || item.State != forge.StateOpen || approveHead == ""
-				})).
-				OnClick(handler(func() {
-					a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: approveHead})
-				}))
-		}
 	})
 	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		a.requestStatePill(item)
@@ -786,6 +781,7 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 			ui.Text(live(func() string { return requestAge(item) })).Style(muted).Tooltip(requestTime(requestWhen(item)))
 		}
 	})
+	a.changeRequestActions(item)
 	a.changeRequestUpdateNotice(item)
 }
 
@@ -802,19 +798,25 @@ func requestNeedsUpdate(status string) (conflicts, needs bool) {
 	return false, false
 }
 
+// requestHasUpdateNotice says the update line shows under the request.
+func (a *app) requestHasUpdateNotice(item forge.ChangeRequest) bool {
+	detail := a.changeRequests.detail
+	if detail == nil || item.State != forge.StateOpen || item.CrossRepo || item.SourceBranch == "" || item.TargetBranch == "" {
+		return false
+	}
+	_, needs := requestNeedsUpdate(detail.MergeStatus)
+	return needs
+}
+
 // changeRequestUpdateNotice points a request that conflicts or is behind at
 // the one-step branch update. The page itself stays read-only: the update runs
 // on the local repository, the same as the Branches menu, and the forge only
 // sees the push the user makes afterwards.
 func (a *app) changeRequestUpdateNotice(item forge.ChangeRequest) {
-	detail := a.changeRequests.detail
-	if detail == nil || item.State != forge.StateOpen || item.CrossRepo || item.SourceBranch == "" || item.TargetBranch == "" {
+	if !a.requestHasUpdateNotice(item) {
 		return
 	}
-	conflicts, needs := requestNeedsUpdate(detail.MergeStatus)
-	if !needs {
-		return
-	}
+	conflicts, _ := requestNeedsUpdate(a.changeRequests.detail.MergeStatus)
 	message, color := tr("This request is behind its target branch."), s.Palette.Warning
 	if conflicts {
 		message, color = tr("This request has conflicts with its target branch."), s.Palette.Danger
@@ -934,7 +936,8 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 				})
 			})
 		}
-		if detail.MergeStatus != "" {
+		// A merged or closed request has nothing left to merge.
+		if item, ok := a.selectedChangeRequest(); ok && item.State == forge.StateOpen && detail.MergeStatus != "" {
 			ui.Box().Style(s.Grow(1))
 			pill(decisionLabel(detail.MergeStatus), decisionColor(detail.MergeStatus), nil)
 		}

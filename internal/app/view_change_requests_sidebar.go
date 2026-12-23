@@ -31,13 +31,28 @@ func (a *app) changeRequestPatchView(detail forge.Detail, file forge.ChangedFile
 			case '-':
 				button.Style(s.Background(s.Palette.Danger.Alpha(0.10)))
 			}
+			// A hunk header has no line to comment on.
+			commentable := canComment && (line.oldLine > 0 || line.newLine > 0)
+			if commentable {
+				button.Group()
+			}
 			button.Children(func() {
+				if canComment {
+					// The slot is there on every row, so the text does not move.
+					slot := ui.Row().Style(s.Width(18), s.Height(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
+					if commentable {
+						slot.Label(tr("Add a line comment")).Tooltip(tr("Comment on line")).
+							Style(s.Radius(4), s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
+								s.Opacity(0), s.GroupHover(s.Opacity(1))).
+							Children(func() { ui.Icon(plusIcon).Style(s.Size(11, 11)) })
+					}
+				}
 				ui.Text(fmt.Sprintf("%4s %4s", patchLineNumber(line.oldLine), patchLineNumber(line.newLine))).
 					Style(s.Width(74), s.NoShrink(true), s.TextColor(s.Palette.TextMuted), code)
 				ui.Text(line.text).Selectable().Style(s.Grow(1), code)
 			})
 			button.OnClick(handler(func() {
-				if canComment && (line.oldLine > 0 || line.newLine > 0) {
+				if commentable {
 					a.changeRequests.lineTarget = &forge.LineTarget{
 						Path: file.Path, PreviousPath: file.PreviousPath, OldLine: line.oldLine, NewLine: line.newLine,
 						BaseSHA: detail.BaseSHA, StartSHA: detail.StartSHA, HeadSHA: detail.HeadSHA,

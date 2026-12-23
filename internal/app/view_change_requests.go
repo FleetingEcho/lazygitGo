@@ -55,6 +55,14 @@ type changeRequestsUIState struct {
 	// readOnly is set when the token is known not to allow changes; every
 	// control that would write is then hidden.
 	readOnly bool
+	// standing is what can be done to the selected request; nil until read.
+	standing    *forge.Standing
+	standingErr string
+	// creating is set while a new request's form is prepared or sent.
+	creating bool
+	// created is a request just opened here. A host's listing can lag behind
+	// it (GitHub's goes through search), so it is added until listed.
+	created *forge.ChangeRequest
 	// filter picks the list tab: 0 Open, 1 Merged, 2 Closed, 3 All.
 	filter int
 	// search is the box above the list; filters is what the Filter dialog applied.
@@ -169,6 +177,8 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.lineTarget = nil
 	a.changeRequests.lineDraft = ""
 	a.changeRequests.readOnly = false
+	a.changeRequests.creating = false
+	a.changeRequests.created = nil
 	a.changeRequests.search, a.changeRequests.searchApplied = "", ""
 	a.changeRequests.filters = changeRequestFilterValues{}
 	a.changeRequests.filterOpen = false
@@ -196,6 +206,7 @@ func (a *app) changeRequestWorkContext() context.Context {
 func (a *app) resetChangeRequestDetail() {
 	a.changeRequests.detailToken++
 	a.changeRequests.detail = nil
+	a.changeRequests.standing, a.changeRequests.standingErr = nil, ""
 	a.changeRequests.detailFor = ""
 	a.changeRequests.detailLoading = false
 	a.changeRequests.detailErr = ""
@@ -231,9 +242,12 @@ func projectPageURL(items []forge.ChangeRequest, gitlab, github string) string {
 	return ""
 }
 
-// requestReadOnly: the first phase only reads. Nothing here changes the
-// remote, whatever the token allows.
-func (a *app) requestReadOnly() bool { return true }
+// requestReadOnly hides every control that would change the remote: for a
+// provider this app only reads, a read-only token, or a read-only workspace.
+func (a *app) requestReadOnly() bool {
+	item, ok := a.selectedChangeRequest()
+	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canMutateGitWorkspace()
+}
 
 // requestNumberPill is the #number badge of a list row; it opens the request's
 // page in the browser.
@@ -436,6 +450,7 @@ func (a *app) loadChangeRequests() {
 				a.failChangeRequests(err)
 				return true
 			}
+			items = a.withCreatedRequest(items)
 			a.changeRequests.items = items
 			a.changeRequests.page = 1
 			a.changeRequests.more = len(items) >= changeRequestPage
@@ -608,6 +623,7 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 	cacheKey := a.changeRequestCacheScope() + key
 	a.changeRequests.detailFor = key
 	a.changeRequests.detailErr = ""
+	a.loadChangeRequestStanding(item, client)
 	if entry, ok := a.changeRequests.cache.details[cacheKey]; ok && !force && cacheFresh(entry.at) && entry.updated.Equal(item.UpdatedAt) {
 		cached := entry.detail
 		a.changeRequests.detail = &cached

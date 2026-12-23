@@ -140,8 +140,8 @@ type giteaRequest struct {
 }
 
 // parseGiteaArguments accepts "api [--method METHOD] ENDPOINT [--body JSON]".
-// Only GET and POST are allowed: the app reads, comments, reviews and
-// resolves, and never edits or deletes anything on the server.
+// GET, POST and PATCH are allowed: the app reads, comments, reviews, merges and
+// edits a pull request's state and title, and never deletes anything directly.
 func parseGiteaArguments(arguments []string) (giteaRequest, error) {
 	request := giteaRequest{method: http.MethodGet}
 	if len(arguments) < 2 || arguments[0] != "api" {
@@ -172,7 +172,7 @@ func parseGiteaArguments(arguments []string) (giteaRequest, error) {
 	if strings.Contains(request.endpoint, "://") || strings.HasPrefix(request.endpoint, "//") {
 		return request, errors.New("gitea: endpoints are relative to the configured server")
 	}
-	if request.method != http.MethodGet && request.method != http.MethodPost {
+	if request.method != http.MethodGet && request.method != http.MethodPost && request.method != http.MethodPatch {
 		return request, fmt.Errorf("gitea: method %s is not supported", request.method)
 	}
 	if request.body != nil && !json.Valid(request.body) {
@@ -253,7 +253,7 @@ func runGitea(ctx context.Context, target giteaTarget, arguments []string) (stri
 		// Gitea hides private repositories from anonymous requests.
 		return string(data), fmt.Errorf("gitea: %s (HTTP %d). If the repository is private, add a Gitea access token in Git hosting settings",
 			message, response.StatusCode)
-	case response.StatusCode == http.StatusMethodNotAllowed:
+	case response.StatusCode == http.StatusMethodNotAllowed && giteaErrorMessage(data) == "":
 		return string(data), fmt.Errorf("gitea: this server does not support the request (HTTP %d)", response.StatusCode)
 	}
 	return string(data), fmt.Errorf("gitea: %s (HTTP %d)", message, response.StatusCode)

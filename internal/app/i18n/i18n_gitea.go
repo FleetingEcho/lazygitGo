@@ -10,7 +10,7 @@ var giteaTranslations = map[string]map[string]string{
 		"https://gitea.example.com": "https://gitea.example.com",
 		"Optional: enter owner/repository, or leave empty to use each repository's remote": "可选：填写 owner/repository，留空则使用各仓库的远程地址",
 		"owner/repository": "owner/repository",
-		"Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes": "Gitea 和 Forgejo 没有 CLI 登录，请添加具有 read:repository 和 read:user 权限的访问令牌",
+		"Gitea and Forgejo have no CLI login, so add an access token: read:repository and read:user to browse, write:repository and write:issue to comment and merge": "Gitea 和 Forgejo 没有 CLI 登录，请添加访问令牌：浏览需要 read:repository 和 read:user，评论和合并需要 write:repository 和 write:issue",
 	},
 	"zh-Hant": {
 		"Set up Gitea access": "設定 Gitea 存取",
@@ -20,7 +20,7 @@ var giteaTranslations = map[string]map[string]string{
 		"https://gitea.example.com": "https://gitea.example.com",
 		"Optional: enter owner/repository, or leave empty to use each repository's remote": "選填：輸入 owner/repository，留空則使用各儲存庫的遠端",
 		"owner/repository": "owner/repository",
-		"Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes": "Gitea 與 Forgejo 沒有 CLI 登入，請加入具有 read:repository 與 read:user 權限的存取權杖",
+		"Gitea and Forgejo have no CLI login, so add an access token: read:repository and read:user to browse, write:repository and write:issue to comment and merge": "Gitea 與 Forgejo 沒有 CLI 登入，請加入存取權杖：瀏覽需要 read:repository 與 read:user，留言和合併需要 write:repository 與 write:issue",
 	},
 	"ja": {
 		"Set up Gitea access": "Gitea へのアクセスを設定",
@@ -30,7 +30,7 @@ var giteaTranslations = map[string]map[string]string{
 		"https://gitea.example.com": "https://gitea.example.com",
 		"Optional: enter owner/repository, or leave empty to use each repository's remote": "任意：owner/repository を入力。空欄なら各リポジトリのリモートを使います",
 		"owner/repository": "owner/repository",
-		"Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes": "Gitea と Forgejo には CLI ログインがないため、read:repository と read:user スコープを持つアクセストークンを追加してください",
+		"Gitea and Forgejo have no CLI login, so add an access token: read:repository and read:user to browse, write:repository and write:issue to comment and merge": "Gitea と Forgejo には CLI ログインがないため、アクセストークンを追加してください。閲覧には read:repository と read:user、コメントとマージには write:repository と write:issue が必要です",
 	},
 	"es": {
 		"Set up Gitea access": "Configura el acceso a Gitea",
@@ -40,7 +40,7 @@ var giteaTranslations = map[string]map[string]string{
 		"https://gitea.example.com": "https://gitea.example.com",
 		"Optional: enter owner/repository, or leave empty to use each repository's remote": "Opcional: escribe owner/repository, o déjalo vacío para usar el remoto de cada repositorio",
 		"owner/repository": "owner/repository",
-		"Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes": "Gitea y Forgejo no tienen inicio de sesión por CLI: añade un token de acceso con los permisos read:repository y read:user",
+		"Gitea and Forgejo have no CLI login, so add an access token: read:repository and read:user to browse, write:repository and write:issue to comment and merge": "Gitea y Forgejo no tienen inicio de sesión por CLI: añade un token de acceso con read:repository y read:user para explorar, y write:repository y write:issue para comentar y fusionar",
 	},
 	"fr": {
 		"Set up Gitea access": "Configurer l’accès à Gitea",
@@ -50,7 +50,7 @@ var giteaTranslations = map[string]map[string]string{
 		"https://gitea.example.com": "https://gitea.example.com",
 		"Optional: enter owner/repository, or leave empty to use each repository's remote": "Facultatif : saisissez owner/repository, ou laissez vide pour utiliser le dépôt distant de chaque dépôt",
 		"owner/repository": "owner/repository",
-		"Gitea and Forgejo have no CLI login, so add an access token with the read:repository and read:user scopes": "Gitea et Forgejo n’ont pas de connexion par CLI : ajoutez un jeton d’accès avec les droits read:repository et read:user",
+		"Gitea and Forgejo have no CLI login, so add an access token: read:repository and read:user to browse, write:repository and write:issue to comment and merge": "Gitea et Forgejo n’ont pas de connexion par CLI : ajoutez un jeton avec read:repository et read:user pour consulter, write:repository et write:issue pour commenter et fusionner",
 	},
 }
 

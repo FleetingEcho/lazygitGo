@@ -347,7 +347,7 @@ GitHub, GitLab, Bitbucket y Gitea / Forgejo, incluidos servidores propios.
 2. Abre **Pull Request** en la barra lateral para filtrar solicitudes y leer sus conversaciones, diffs y comprobaciones.
 3. `Shift+G` en una rama abre su solicitud en el navegador.
 
-Dentro de la aplicación sirven sobre todo para leer y revisar.
+En GitHub, GitLab, Gitea / Forgejo y Gerrit puedes comentar, responder y aprobar desde la aplicación, y también fusionar, cerrar, reabrir o marcar una solicitud como lista; en los tres primeros además puedes abrir una nueva. El token necesita permiso de escritura: `api` en GitLab, `write:repository` y `write:issue` en Gitea. Con un token de solo lectura la página lo indica. Bitbucket es de solo lectura.
 
 ## Jujutsu (jj)
 

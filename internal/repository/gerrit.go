@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -107,19 +108,31 @@ func resolveGerritTarget(env []string, remoteURLs []string) gerritTarget {
 }
 
 type gerritRequest struct {
-	endpoint string
-	raw      bool
+	method, endpoint string
+	body             []byte
+	raw              bool
 }
 
-// parseGerritArguments accepts only read-only requests. Raw responses are
+// parseGerritArguments accepts "api [--raw] ENDPOINT" reads and
+// "api --method POST ENDPOINT --body JSON" writes. Raw responses are
 // needed for Gerrit's base64 patch and file-content endpoints; all other
 // responses have the XSSI prefix removed before they reach a JSON decoder.
 func parseGerritArguments(arguments []string) (gerritRequest, error) {
-	request := gerritRequest{}
+	request := gerritRequest{method: http.MethodGet}
 	if len(arguments) < 2 || arguments[0] != "api" {
 		return request, errors.New("gerrit: only api requests are supported")
 	}
-	for _, argument := range arguments[1:] {
+	for i := 1; i < len(arguments); i++ {
+		argument := arguments[i]
+		if (argument == "--method" || argument == "--body") && i+1 < len(arguments) {
+			i++
+			if argument == "--method" {
+				request.method = strings.ToUpper(arguments[i])
+			} else {
+				request.body = []byte(arguments[i])
+			}
+			continue
+		}
 		if argument == "--raw" && request.endpoint == "" && !request.raw {
 			request.raw = true
 			continue
@@ -134,6 +147,12 @@ func parseGerritArguments(arguments []string) (gerritRequest, error) {
 	}
 	if strings.Contains(request.endpoint, "://") || strings.HasPrefix(request.endpoint, "//") || strings.Contains(request.endpoint, "#") {
 		return request, errors.New("gerrit: endpoints are relative to the configured server")
+	}
+	if request.method != http.MethodGet && request.method != http.MethodPost {
+		return request, fmt.Errorf("gerrit: method %s is not supported", request.method)
+	}
+	if request.body != nil && (request.method == http.MethodGet || !json.Valid(request.body)) {
+		return request, errors.New("gerrit: a request body needs POST and valid JSON")
 	}
 	return request, nil
 }
@@ -174,7 +193,7 @@ func validateGerritTarget(target gerritTarget) error {
 	return nil
 }
 
-// runGerrit performs one GET request. Authentication uses /a/ after the
+// runGerrit performs one request. Authentication uses /a/ after the
 // configured context path, which is both Gerrit's routing rule and necessary
 // to avoid accidentally sending credentials to a different URL root.
 func runGerrit(ctx context.Context, target gerritTarget, arguments []string) (string, error) {
@@ -193,11 +212,14 @@ func runGerrit(ctx context.Context, target gerritTarget, arguments []string) (st
 	if target.authenticated() {
 		root += "/a"
 	}
-	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, root+"/"+endpoint, nil)
+	httpRequest, err := http.NewRequestWithContext(ctx, request.method, root+"/"+endpoint, bytes.NewReader(request.body))
 	if err != nil {
 		return "", fmt.Errorf("gerrit: %w", err)
 	}
 	httpRequest.Header.Set("User-Agent", "lazygitGo")
+	if request.body != nil {
+		httpRequest.Header.Set("Content-Type", "application/json")
+	}
 	if request.raw {
 		httpRequest.Header.Set("Accept", "text/plain, application/octet-stream;q=0.9, */*;q=0.1")
 	} else {

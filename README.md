@@ -67,7 +67,7 @@ Jujutsu repositories are handled by `jj` itself, not by Lazygit.
 | ✂️ **Reshape history** | Reword, squash, fixup, drop, reorder, cherry-pick and revert, one commit or many; change authors and dates; `rebase --onto`, stacked-branch pushes, and moving unpushed commits to the right branch. |
 | 🌿 **Branches and more** | See before merging whether it fast-forwards and which files would conflict. Manage tags, stashes, remotes, submodules and linked worktrees; clone full, blobless, treeless or shallow. |
 | 🧩 **Conflicts and recovery** | Resolve beside the diff with Base, Current and Incoming. Undo, redo, Reflog, an optional **Safety Journal** and per-file conflict recovery. |
-| 🔀 **Pull requests** | Read discussions, diffs and checks (read-only) on GitHub, GitLab, Bitbucket, Gitea / Forgejo and Gerrit, self-hosted servers included. Tokens stay in the system keychain. |
+| 🔀 **Pull requests** | Read, review and merge on GitHub, GitLab, Gitea / Forgejo and Gerrit, and open new requests on the first three; Bitbucket is read-only. Self-hosted servers included. Tokens stay in the system keychain. |
 | 🔍 **[Flit code search](#flit-code-search)** | Plain text or regular expressions across local and SSH code; the index updates as you or an AI assistant edit. |
 | 💻 **One workspace** | Editor with language servers, formatting and Markdown preview; a terminal on any side; SSH workspaces that run Git, files and search on the remote Linux host. |
 | 🥋 **Jujutsu** | Open `.jj` and colocated repositories: describe, commit, rebase, squash, split and push bookmarks ([limits over SSH](docs/guide.md#jj-repositories)). |

@@ -38,6 +38,9 @@ type confirmRequest struct {
 	input      *string
 	inputLabel string
 	fields     func()
+	// multiline says fields or options hold a text area, so Enter types a new
+	// line there and Ctrl/Cmd+Enter confirms.
+	multiline bool
 	// choice, when set, adds the choices under the message, bound to the
 	// chosen index that run reads.
 	choice      *int
@@ -156,7 +159,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 	// including Cancel, can consume it as that button's click.
 	back := modalBackdrop()
 	modalEnter(back)
-	if request.input == nil {
+	if request.input == nil && !request.multiline {
 		a.onElementShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), a.acceptConfirm)
 	} else {
 		a.onElementShortcut(back, ui.Cmd, ui.KeyEnter, shortcut("confirmation/accept-input", cmdShortcutChord()+"+Enter", request.confirmLabel), a.acceptConfirm)
@@ -172,7 +175,10 @@ func (a *app) confirmDialog(request *confirmRequest) {
 			Style(s.Width(width), s.MaxWidth(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-		panel.OnPressOutside(handler(a.cancelConfirm))
+		// A stray press must not throw away a long text being written.
+		if !request.multiline {
+			panel.OnPressOutside(handler(a.cancelConfirm))
+		}
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),

@@ -76,7 +76,12 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 							redraw()
 						}
 					}))
-					segment.OnClick(handler(func() { *chosen = i }))
+					// The choice follows the focus, so a press that does not move
+					// it, as VoiceOver's does not, moves it here.
+					segment.OnClick(handler(func() {
+						*chosen = i
+						segment.Focus()
+					}))
 					segment.Children(func() { ui.Text(choice.label).Style(s.SingleLine(true)) })
 				}
 			})
@@ -104,7 +109,10 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 					}
 					return s.Of(s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)))
 				}))
-			row.OnClick(handler(func() { *chosen = i }))
+			row.OnClick(handler(func() {
+				*chosen = i
+				row.Focus()
+			}))
 			row.Children(func() {
 				ui.Box().Style(s.Width(16), s.Height(16), cornerRadius(8), s.NoShrink(true), s.BorderWidth(1.5),
 					s.Align(s.Center), s.Justify(s.Center), restyled(func(t *ui.Theme) s.Attr {

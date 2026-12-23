@@ -79,7 +79,7 @@ func TestParseGiteaArguments(t *testing.T) {
 		{"api"},
 		{"pr", "list"},
 		{"api", "--method", "DELETE", "{repository}/pulls/1"},
-		{"api", "--method", "PATCH", "{repository}/pulls/1", "--body", `{}`},
+		{"api", "--method", "PUT", "{repository}/pulls/1", "--body", `{}`},
 		{"api", "https://evil.example/api"},
 		{"api", "//evil.example/api"},
 		{"api", "--body", "not json", "user"},
