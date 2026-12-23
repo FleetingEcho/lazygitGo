@@ -21,6 +21,9 @@ type mergeBlocker struct {
 // requestCardReading says the card's facts are being read or changed.
 func (a *app) requestCardReading() bool {
 	cr := &a.changeRequests
+	if cr.quiet && cr.standing != nil {
+		return cr.detailLoading
+	}
 	return cr.detailLoading || cr.detailRereading || cr.standingPending || cr.mutationBusy
 }
 
@@ -57,6 +60,32 @@ func (a *app) mergeBlockers(item forge.ChangeRequest) (blockers []mergeBlocker, 
 		}
 	}
 	return blockers, checking
+}
+
+// requestCardShown says there is something for the card to say.
+func (a *app) requestCardShown(item forge.ChangeRequest) bool {
+	cr := &a.changeRequests
+	if a.settings.RequestWrites && cr.readOnly && forge.CanWrite(item.Provider) && a.canMutateGitWorkspace() {
+		return true
+	}
+	reading, writable := a.requestCardReading(), !a.requestReadOnly()
+	if writable && cr.standingErr != "" && !reading {
+		return true
+	}
+	open := item.State == forge.StateOpen
+	_, canReopen := a.requestOffer(forge.ActionReopen)
+	switch {
+	case item.State == forge.StateMerged, reading && !writable:
+		return false
+	case reading:
+		return true
+	case !open:
+		return writable && canReopen
+	case writable:
+		return true
+	}
+	blockers, _ := a.mergeBlockers(item)
+	return len(blockers) > 0
 }
 
 // changeRequestCard is what can be done to the request, under its header.

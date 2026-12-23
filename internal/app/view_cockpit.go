@@ -1249,7 +1249,7 @@ func (a *app) confirmPushBranch(branch repository.Branch) {
 			a.guardPush(name, false, false, func() {
 				a.beginRepositoryActionMessage(tr("Pushed the branch"), "", func(ctx context.Context, s repository.Session) error {
 					return requireBranchRemoteSession(s).PushStack(ctx, []string{name})
-				}, nil)
+				}, a.requestPushed)
 			})
 		})
 }

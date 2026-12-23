@@ -73,8 +73,9 @@ func requestColor(value string) (s.Color, bool) {
 // requestLabel draws a label in the colours the service gives it, falling back
 // to the theme's when it gave none.
 func (a *app) requestLabel(name string) {
-	var style forge.LabelStyle
-	if detail := a.changeRequests.detail; detail != nil {
+	item, _ := a.selectedChangeRequest()
+	style, ok := item.LabelStyles[name]
+	if detail := a.changeRequests.detail; !ok && detail != nil {
 		style = detail.Side.Labels[name]
 	}
 	styledLabel(name, style)
@@ -110,121 +111,57 @@ func styledLabel(name string, style forge.LabelStyle) {
 	})
 }
 
-// changeRequestSidebar is the column beside the Overview: assignees, reviewers
+// changeRequestSidebar is the panel beside the Overview: assignees, reviewers
 // with their approvals, labels, milestone, time and participants.
 func (a *app) changeRequestSidebar(detail forge.Detail) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	side := detail.Side
-	section := func(title string, body func()) {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(7), s.Padding(0, 0, 12, 0)).Children(func() {
-			ui.Text(title).Style(s.FontWeight(s.Bold))
-			body()
-		})
-	}
-	none := func() { ui.Text(tr("None")).Style(muted) }
-	person := func(p forge.Person, trailing func()) {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			a.personAvatar(p.Username, p.Avatar, 24)
-			name := p.Name
-			if name == "" {
-				name = p.Username
-			}
-			ui.Text(name).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip("@" + p.Username)
-			if trailing != nil {
-				trailing()
-			}
-		})
-	}
-	ui.Column().Style(s.Width(250), s.NoShrink(true), s.Gap(10), s.Padding(0, 18, 0, 14)).Children(func() {
-		section(tr("Assignee"), func() {
-			if len(side.Assignees) == 0 {
-				none()
-			}
-			for _, p := range side.Assignees {
-				person(p, nil)
-			}
-		})
-		ui.Divider()
-		section(fmt.Sprintf("%d %s", len(side.Reviewers), tr("Reviewers")), func() {
-			if side.ApprovalsLeft == 0 {
-				ui.Text(tr("All required approvals given")).Style(muted, smallText(1))
-			}
-			if len(side.Reviewers) == 0 {
-				none()
-			}
-			for _, r := range side.Reviewers {
-				person(r.Person, func() {
-					if r.Approved {
-						ui.Icon(checkCircleIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success)).Tooltip(tr("Approved"))
-					} else {
-						ui.Box().Style(s.Width(14), s.Height(14), cornerRadius(7), s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted)).
-							Tooltip(tr("Not approved yet"))
-					}
-				})
-			}
-		})
-		if len(detail.Votes) > 0 {
-			ui.Divider()
-			section(tr("Review votes"), func() {
-				for _, vote := range detail.Votes {
-					color := s.Palette.TextMuted
-					if strings.HasPrefix(vote.Score, "+") {
-						color = s.Palette.Success
-					} else if strings.HasPrefix(vote.Score, "-") {
-						color = s.Palette.Danger
-					}
-					ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
-						person(vote.Person, nil)
-						pill(vote.Label+" "+vote.Score, color, nil)
-					})
-				}
-			})
+	a.panelAssignees(side.Assignees, true)
+	panelSection(fmt.Sprintf("%d %s", len(side.Reviewers), tr("Reviewers")), false, func() {
+		if side.ApprovalsLeft == 0 {
+			ui.Text(tr("All required approvals given")).Style(muted, smallText(1))
 		}
-		ui.Divider()
-		section(tr("Labels"), func() {
-			item, _ := a.selectedChangeRequest()
-			if len(item.Labels) == 0 {
-				none()
-				return
-			}
-			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-				for _, label := range item.Labels {
-					a.requestLabel(label)
-				}
-			})
-		})
-		ui.Divider()
-		section(tr("Milestone"), func() {
-			if side.Milestone == "" {
-				none()
-				return
-			}
-			ui.Text(side.Milestone)
-		})
-		if side.TimeSpent != "" || side.TimeEstimate != "" {
-			ui.Divider()
-			section(tr("Time tracking"), func() {
-				if side.TimeSpent != "" {
-					ui.Text(tr("Spent") + ": " + side.TimeSpent)
-				}
-				if side.TimeEstimate != "" {
-					ui.Text(tr("Estimate") + ": " + side.TimeEstimate).Style(muted)
-				}
-			})
+		if len(side.Reviewers) == 0 {
+			panelNone()
 		}
-		if len(side.Participants) > 0 {
-			ui.Divider()
-			section(fmt.Sprintf("%d %s", len(side.Participants), tr("Participants")), func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Wrap(true)).Children(func() {
-					for _, p := range side.Participants {
-						ui.Row().Tooltip(p.Name + " (@" + p.Username + ")").Children(func() {
-							a.personAvatar(p.Username, p.Avatar, 24)
-						})
-					}
-				})
+		for _, r := range side.Reviewers {
+			a.panelPerson(r.Person, func() {
+				if r.Approved {
+					ui.Icon(checkCircleIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success)).Tooltip(tr("Approved"))
+				} else {
+					ui.Box().Style(s.Width(14), s.Height(14), cornerRadius(7), s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted)).
+						Tooltip(tr("Not approved yet"))
+				}
 			})
 		}
 	})
+	if len(detail.Votes) > 0 {
+		panelSection(tr("Review votes"), false, func() {
+			for _, vote := range detail.Votes {
+				color := s.Palette.TextMuted
+				if strings.HasPrefix(vote.Score, "+") {
+					color = s.Palette.Success
+				} else if strings.HasPrefix(vote.Score, "-") {
+					color = s.Palette.Danger
+				}
+				a.panelPerson(vote.Person, func() { pill(vote.Label+" "+vote.Score, color, nil) })
+			}
+		})
+	}
+	item, _ := a.selectedChangeRequest()
+	panelLabels(item.Labels, a.requestLabel)
+	panelMilestone(side.Milestone)
+	if side.TimeSpent != "" || side.TimeEstimate != "" {
+		panelSection(tr("Time tracking"), false, func() {
+			if side.TimeSpent != "" {
+				ui.Text(tr("Spent") + ": " + side.TimeSpent)
+			}
+			if side.TimeEstimate != "" {
+				ui.Text(tr("Estimate") + ": " + side.TimeEstimate).Style(muted)
+			}
+		})
+	}
+	a.panelParticipants(side.Participants)
 }
 
 // chooseChangeRequestRow makes the request on index the chosen one and reads

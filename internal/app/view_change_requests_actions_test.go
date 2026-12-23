@@ -193,7 +193,7 @@ func TestChangesTabCommentsOnALine(t *testing.T) {
 func TestOpenPageShowsTheRequestReadAgain(t *testing.T) {
 	h, _ := actionTestApp(t)
 	cr := &h.app.changeRequests
-	if !h.tester.HasText("No discussions yet") {
+	if h.app.changeRequests.tab != 0 || h.tester.HasText("a new comment") {
 		t.Fatalf("the Overview is not open: %q", h.texts())
 	}
 	next := *cr.detail
@@ -201,7 +201,7 @@ func TestOpenPageShowsTheRequestReadAgain(t *testing.T) {
 	cr.detail = &next
 	h.refresh()
 	h.refresh()
-	if h.tester.HasText("No discussions yet") {
+	if !h.tester.HasText("a new comment") {
 		t.Fatalf("the open page kept the old request: %q", h.texts())
 	}
 }
@@ -245,11 +245,6 @@ func TestDeleteOwnComment(t *testing.T) {
 	cr.detail, cr.standing = &next, &standing
 	h.refresh()
 	h.refresh()
-	// The activity is below the fold.
-	for range 3 {
-		h.tester.Scroll(ui.Point{X: 900, Y: 700}, 0, 600)
-		h.refresh()
-	}
 	if err := h.tester.Click("Delete comment"); err != nil {
 		t.Fatalf("no single delete button: %v", err)
 	}

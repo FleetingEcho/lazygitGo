@@ -639,6 +639,10 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	if !a.settings.RestoreWorkspace || a.startSectionOnce != 0 || a.overviewCommitTarget.Hash != "" || a.editorOnlyWorkspace() {
 		a.resume = workspaceResume{}
 	}
+	// The repository just opened may have its issues elsewhere.
+	if a.workspaceTab == sectionIssues && !a.sectionVisible(sectionIssues) {
+		a.workspaceTab = sectionChanges
+	}
 	a.ensureVisibleSection()
 	if a.editorOnlyWorkspace() {
 		a.rememberOpenedFolder(a.path)

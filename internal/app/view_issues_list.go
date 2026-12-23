@@ -36,7 +36,8 @@ func (a *app) issueListPane() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(issueIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Issues")).Style(s.FontWeight(s.Bold))
-			ui.Show(liveBool(func() bool { return len(st.items) > 0 }), func() {
+			// The tabs give the totals once those are known.
+			ui.Show(liveBool(func() bool { return len(st.items) > 0 && st.counts == nil }), func() {
 				pillBadge(live(func() string {
 					if st.more {
 						return strconv.Itoa(len(st.items)) + "+"
@@ -146,23 +147,8 @@ func (a *app) issueStateTabRow() {
 		a.issues.filter = v
 		a.chooseIssueFilter()
 	})
-	tabs := ui.TabsBase(selected)
-	recordedInput(tabs.List).Label(tr("Issue state"))
-	tabs.List.Style(s.Direction(s.Horizontal), s.Gap(4), s.NoShrink(true))
-	tabs.List.Children(func() {
-		for i, entry := range issueStateTabs {
-			label := live(func() string { return a.issueTabLabel(entry.filter, tr(entry.label)) })
-			tab := tabs.Tab().Label(label)
-			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), cornerRadius(6), s.NoShrink(true),
-				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
-				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
-			tab.Draw(func(p *ui.Painter, r ui.Rect) {
-				if selected.Peek() == i {
-					p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, s.Palette.Accent, 1)
-				}
-			})
-			tab.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
-		}
+	stateTabRow(tr("Issue state"), selected, len(issueStateTabs), func(i int) string {
+		return a.issueTabLabel(issueStateTabs[i].filter, tr(issueStateTabs[i].label))
 	})
 }
 
@@ -170,41 +156,16 @@ func (a *app) issueStateTabRow() {
 // on it.
 func (a *app) issueRow(issue forge.Issue, row ui.ListRow) {
 	services := currentServices()
-	tone := func(own s.Color) func() s.Color {
-		return func() s.Color {
-			if row.Selected() {
-				return s.Palette.AccentText
-			}
-			return own
-		}
-	}
-	primary := s.Dynamic(func() s.Attr { return s.TextColor(tone(s.Palette.Text)()) })
-	muted := s.Dynamic(func() s.Attr { return s.TextColor(tone(s.Palette.TextMuted)()) })
+	muted := s.TextColor(s.Palette.TextMuted)
 	label, color, icon := issueStateLook(issue.State)
-	card := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start), s.BorderWidth(1),
-		themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Padding(10, 10+scrollbarGutter(t), 10, 10), s.Radius(chromeRadius(t.Radius+2)))
-		}),
-		s.Dynamic(func() s.Attr {
-			if row.Selected() {
-				return s.BorderColor(s.Palette.Accent)
-			}
-			return s.BorderColor(s.Palette.Border.Alpha(0.6))
-		}))
+	card := hostingRowCard(row).Style(s.Gap(10), s.Align(s.Start))
 	card.Children(func() {
-		ui.Box().Style(s.NoShrink(true), s.Padding(1, 0, 0, 0)).Children(func() {
-			ui.Icon(icon).Style(s.FontSize(16), restyled(func(*ui.Theme) s.Attr { return s.TextColor(tone(color)()) })).
-				Label(label)
+		ui.Box().Style(s.NoShrink(true), s.Padding(11, 0, 0, 11)).Children(func() {
+			ui.Icon(icon).Style(s.FontSize(16), s.TextColor(color)).Label(label)
 		})
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
-			ui.Text(issue.Title).Style(s.FontWeight(s.Bold), s.MaxLines(2), primary).Tooltip(issue.Title)
-			if len(issue.Labels) > 0 {
-				ui.Row().Style(s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
-					for _, name := range issue.Labels {
-						styledLabel(name, issue.LabelStyles[name])
-					}
-				})
-			}
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5), s.Padding(10, 0)).Children(func() {
+			ui.Text(issue.Title).Style(s.FontWeight(s.Bold), s.MaxLines(2)).Tooltip(issue.Title)
+			rowLabels(issue.Labels, issue.LabelStyles)
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				meta := func() string {
 					parts := []string{fmt.Sprintf("#%d", issue.Number), issue.Author, relativeTime(issue.UpdatedAt)}

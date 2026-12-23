@@ -129,6 +129,26 @@ func cloneHostingConfiguration(accounts []hostingAccount, bindings map[string]ho
 	return accounts, clonedBindings
 }
 
+// spreadIssueTrackers shares the issue trackers and which repository uses
+// which. The slices and maps are replaced on every change, never written to.
+func (s *shell) spreadIssueTrackers(source *app) {
+	if source == nil {
+		return
+	}
+	s.settings.IssueTrackers, s.settings.IssueChoices = source.settings.IssueTrackers, source.settings.IssueChoices
+	s.settings.HostingAccounts, _ = cloneHostingConfiguration(source.settings.HostingAccounts, nil)
+	for _, tab := range s.tabs {
+		if tab == nil || tab.app == nil || tab.app == source {
+			continue
+		}
+		tab.app.settings.IssueTrackers, tab.app.settings.IssueChoices = source.settings.IssueTrackers, source.settings.IssueChoices
+		tab.app.settings.HostingAccounts, _ = cloneHostingConfiguration(source.settings.HostingAccounts, nil)
+		if tab.app.session != nil {
+			tab.app.leaveHiddenIssues()
+		}
+	}
+}
+
 // spreadHostingAccess shares profile edits with every open page. Tokens never
 // pass through settings; the keychain is addressed by the same profile ID.
 func (s *shell) spreadHostingAccess(source *app) {
@@ -139,6 +159,7 @@ func (s *shell) spreadHostingAccess(source *app) {
 	s.settings.HostingAccounts, s.settings.HostingBindings = accounts, bindings
 	s.settings.HostingToolPaths = source.settings.HostingToolPaths
 	s.settings.GitLFSPath = source.settings.GitLFSPath
+	s.spreadIssueTrackers(source)
 	for _, tab := range s.tabs {
 		if tab == nil || tab.app == nil || tab.app == source {
 			continue

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	s "github.com/egoist/mygo/style"
@@ -276,6 +277,7 @@ func (a *app) bodyView(topInset float32) {
 	a.sshConnectErrorModal()
 	a.hostingAccessModal()
 	a.hostingAccessEditorModal()
+	a.issueTrackerEditorModal()
 	a.hostingToolPathsModal()
 	a.gitLFSPathModal()
 	a.jjPathModal()
@@ -939,7 +941,8 @@ func (a *app) sectionVisible(section int) bool {
 		return false
 	}
 	// The Issues page is in beta: it is there only while switched on.
-	if section == sectionIssues && !a.settings.Issues {
+	// Even then a repository whose issues are in another tracker has none.
+	if section == sectionIssues && (!a.settings.Issues || !a.issuesPageFits()) {
 		return false
 	}
 	if isCommitSection(section) {
@@ -969,7 +972,26 @@ func (a *app) sectionLabel(section int) string {
 			return "Operation log"
 		}
 	}
+	if section == sectionPullRequests {
+		return a.requestWord(workspaceSections[section], "Merge Request")
+	}
 	return workspaceSections[section]
+}
+
+// requestWord is the hosting service's own word: GitLab merges what the others
+// pull.
+func (a *app) requestWord(pull, merge string) string {
+	gitlab := false
+	if items := a.changeRequests.items; len(items) > 0 {
+		gitlab = items[0].Provider == forge.GitLab
+	} else {
+		provider, _ := a.changeRequestRemoteProject()
+		gitlab = provider == hostingProviderGitLab
+	}
+	if gitlab {
+		return merge
+	}
+	return pull
 }
 
 // orderedSections lists every page in the user's chosen order.
@@ -1160,6 +1182,9 @@ func (a *app) setWorkspaceTab(tab int) {
 	}
 	if tab == sectionIssues && !a.issues.loaded && !a.issues.loading {
 		a.loadIssues()
+	}
+	if tab != previous {
+		a.checkHostingPage(true)
 	}
 	if tab == sectionTerminal && previous != sectionTerminal && a.terminalPageShown() {
 		a.ensureTerminalSession()
