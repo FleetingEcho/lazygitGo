@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -69,6 +70,9 @@ func TestAbsorbChangesNothingWhenItCannotFinish(t *testing.T) {
 			git("checkout", "-b", "other")
 		},
 		"the object store is read only": func(t *testing.T, dir string, _ func(...string), _ func(string, ...string)) {
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows still writes into a read-only folder")
+			}
 			objects := filepath.Join(dir, ".git", "objects")
 			var shut []string
 			if err := filepath.WalkDir(objects, func(path string, entry os.DirEntry, err error) error {
