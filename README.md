@@ -30,7 +30,7 @@
 
 ## Why lazygitGo?
 
-lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in 30 ms on macOS and about 120 ms on Windows, holding 30 to 60 MB. Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
+lazygitGo is a native desktop client for Git and Jujutsu that stays quick and light on very large repositories. It opens the Linux kernel (1.5 million commits) in 25 ms on macOS and about 120 ms on Windows, holding under 100 MB. Beside the usual staging, branches and history it adds what you want to *see*: the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window.
 
 **Workbench** manages every Git project on your machine from one page: all your repositories with their worktrees and branches, searched, filtered and compared at a glance, without opening them one by one. Pick a group and switch from **Repositories** to **Timeline** to search commits across that group and review a diff in place.
 
@@ -51,7 +51,7 @@ It is built on [Lazygit](https://github.com/jesseduffield/lazygit)'s Git command
 | 🔍 **[Flit code search](#flit-code-search)** | Search local and SSH code with plain text or regular expressions. Flit updates its index as you or an AI assistant edit files. |
 | 💻 **One workspace** | A code editor, search, terminal and SSH workspaces sit beside your repository tabs. |
 | 🐧 **WSL on Windows** | Open a folder inside WSL and Git runs in that distribution, with its own identity, signing, SSH keys, credential helper and hooks ([details](docs/guide.md#repositories-inside-wsl)). |
-| 🪶 **Light on memory** | A native Go app, not a browser shell. It holds 30 to 60 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
+| 🪶 **Light on memory** | A native Go app, not a browser shell. It holds under 100 MB after opening the Linux kernel repository, and a million-commit history stays in the hundreds of megabytes. See [Performance](#performance). |
 | 🌏 **Your language** | The whole interface is translated into seven languages: English, 简体中文, 繁體中文, 日本語, **한국어 (Korean, new)**, Español and Français. Switch any time in **Settings → Appearance**. |
 
 ### What Lazygit does for us
@@ -74,10 +74,10 @@ We measured Linux kernel checkouts on two machines. After one warm-up run, we to
 | | macOS | Windows |
 | --- | --- | --- |
 | Machine | MacBook, Apple M3 Pro (12 cores, 18 GB), macOS 27.2.1 | PC, AMD Ryzen 7 9800X3D (8 cores, 32 GB), Windows 11 |
-| lazygitGo | `dc6492de` | `bd6f4a4a`; memory table `584821ae`; Flit `7994e33e` |
+| lazygitGo | `2811a02c`; Flit `7994e33e` | `bd6f4a4a`; memory table `584821ae`; Flit `7994e33e` |
 | Git, Go | 2.56.0, 1.27.3 | 2.51.0, 1.27.3 |
-| Kernel commit | `db76e4b3b62c` (1,510,835 commits, 97,399 tracked files) | `204d9a62039b` (1,528,142 commits, 98,139 tracked files) |
-| Commit-graph | Split | `git commit-graph write --reachable` |
+| Kernel commit | `ce2a5e4ba8a6` (1,513,565 commits, 97,555 tracked files) | `204d9a62039b` (1,528,142 commits, 98,139 tracked files) |
+| Commit-graph | `git commit-graph write --reachable` | `git commit-graph write --reachable` |
 
 The two columns differ in lazygitGo version and kernel commit as well as in system, so they do not compare the systems alone.
 
@@ -85,14 +85,14 @@ The two columns differ in lazygitGo version and kernel commit as well as in syst
 
 | Step | macOS | Windows |
 | --- | ---: | ---: |
-| Open the repository | 30 ms | 121 ms |
+| Open the repository | 25 ms | 121 ms |
 | Load the first 300 commits in History | 31 ms | 113 ms |
-| Scroll to the next 300 commits | 33 ms | 114 ms |
-| Load 300 commits at depth 5,000 | 32 ms | 267 ms |
-| Search commit messages | 37 ms | 75 ms |
-| Load the newest commit, its files and the first file’s diff | 91 ms | 270 ms |
-| Open the Graph (300 commits in topological order, first open) | 737 ms | 1.02 s |
-| Load the first 300 commits for `Makefile` | 120 ms | 263 ms |
+| Scroll to the next 300 commits | 31 ms | 114 ms |
+| Load 300 commits at depth 5,000 | 140 ms | 267 ms |
+| Search commit messages | 64 ms | 75 ms |
+| Load the newest commit, its files and the first file’s diff | 165 ms | 270 ms |
+| Open the Graph (300 commits in topological order, first open) | 726 ms | 1.02 s |
+| Load the first 300 commits for `Makefile` | 150 ms | 263 ms |
 
 Git may need to walk the entire history to order the Graph or to list a file’s history under all its names. The file history drawer shows results for the current path first, then updates the list in the background once the earlier names are traced.
 
@@ -100,12 +100,12 @@ Git may need to walk the entire history to order the Graph or to list a file’s
 
 | Step | macOS | Windows |
 | --- | ---: | ---: |
-| Overview, with contributors and activity | 59 MB | 31 MB |
-| Repository open (Code page, last file restored) | 74 MB | 79 MB |
-| History, first page | 79 MB | 88 MB |
-| History scrolled to 302,400 commits | 198 MB | 117 MB (at 351,200) |
-| History scrolled to 802,400 commits | 345 MB | 118 MB (at 851,200) |
-| After leaving History for Code | 116 MB | 90 MB |
+| Overview, with contributors and activity | 88 MB | 31 MB |
+| Repository open (Code page, last file restored) | 96 MB | 79 MB |
+| History, first page | 99 MB | 88 MB |
+| History scrolled to 351,200 commits | 142 MB | 117 MB |
+| History scrolled to 851,200 commits | 142 MB | 118 MB |
+| After leaving History for Code | 103 MB | 90 MB |
 
 Reading more history never starts over: each page reads only the commits after the ones shown. Leaving History or the Graph stops the read at once, keeps the newest 1,000 rows and gives the rest back, so the memory drops within seconds instead of staying at the scrolled depth.
 
@@ -119,19 +119,19 @@ Reading more history never starts over: each page reads only the commits after t
 
 | | macOS | Windows |
 | --- | ---: | ---: |
-| Kernel commit | `93204efc930b` | `204d9a62039b` |
-| Files indexed (11 of them large) | 97,246 | 98,091 |
-| All indexes ready | 13.64 s | 21.3 s |
-| Index size, with manifest and block indexes | 103.5 MB | 100.8 MB |
+| Kernel commit | `ce2a5e4ba8a6` | `204d9a62039b` |
+| Files indexed (11 of them large) | 97,402 | 98,091 |
+| All indexes ready | 14.17 s | 21.3 s |
+| Index size, with manifest and block indexes | 103.6 MB | 100.8 MB |
 
 Only `prompt` ignored case in this table.
 
 | Query | Matches (macOS / Windows) | Files (macOS / Windows) | First 500: macOS | First 500: Windows | All results: macOS | All results: Windows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `spin_lock_irqsave` | 15,911 / 16,000 | 3,441 / 3,456 | 14.5 ms | 23.5 ms | 122.4 ms | 271.1 ms |
-| `dma_alloc_coherent` | 2,024 / 2,010 | 850 / 849 | 36.5 ms | 81.6 ms | 68.7 ms | 169.2 ms |
-| `TODO` | 6,429 / 6,467 | 3,185 / 3,201 | 124.2 ms | 270.4 ms | 1,304.6 ms | 3,224.4 ms |
-| `prompt` | 1,120 / 1,118 | 331 / 329 | 338.3 ms | 597.0 ms | 439.8 ms | 796.3 ms |
+| `spin_lock_irqsave` | 15,920 / 16,000 | 3,444 / 3,456 | 14.8 ms | 23.5 ms | 126.6 ms | 271.1 ms |
+| `dma_alloc_coherent` | 2,028 / 2,010 | 852 / 849 | 37.7 ms | 81.6 ms | 70.8 ms | 169.2 ms |
+| `TODO` | 6,425 / 6,467 | 3,184 / 3,201 | 143.9 ms | 270.4 ms | 1,482.7 ms | 3,224.4 ms |
+| `prompt` | 1,120 / 1,118 | 331 / 329 | 345.5 ms | 597.0 ms | 452.1 ms | 796.3 ms |
 
 **Large-file search** supports files up to 2 GiB each by default. Each synthetic file below contains one occurrence of `ConnectionTimeoutException`. Query times cover all results with the index ready.
 
