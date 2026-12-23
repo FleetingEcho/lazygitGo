@@ -104,6 +104,8 @@ func installFolders(goos, home string, env func(string) string) []string {
 			under(root, "Rancher Desktop", "resources", "resources", "win32", "bin")
 			under(root, "Programs", "Rancher Desktop", "resources", "resources", "win32", "bin")
 		}
+		// Docker Desktop installed for one user.
+		under(env("LOCALAPPDATA"), "Programs", "DockerDesktop", "resources", "bin")
 		under(env("LOCALAPPDATA"), "Microsoft", "WinGet", "Links")
 		under(env("ProgramData"), "chocolatey", "bin")
 		under(home, "scoop", "shims")

@@ -46,6 +46,10 @@ func TestInstallFolders(t *testing.T) {
 		}
 		return filepath.Join(home, name)
 	}
+	perUser := filepath.Join(home, "LOCALAPPDATA", "Programs", "DockerDesktop", "resources", "bin")
+	if !slices.Contains(installFolders("windows", home, env), perUser) {
+		t.Errorf("windows: Docker Desktop for one user is not searched")
+	}
 	for goos, want := range map[string]string{
 		"darwin":  "/Applications/Docker.app/Contents/Resources/bin",
 		"linux":   "/snap/bin",
