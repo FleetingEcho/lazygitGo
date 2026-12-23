@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,6 +87,10 @@ func (s *gitSession) absorbState(ctx context.Context) (ref, head, index string, 
 	}
 	if state := s.workingTreeState(); state.Any() {
 		return "", "", "", fmt.Errorf("cannot absorb while a %s is in progress", state.Effective().CommandName())
+	}
+	// A replaced object reads as its replacement, which a rewrite would keep.
+	if replaced, err := s.absorbID(ctx, "for-each-ref", "--count=1", "refs/replace"); err != nil || replaced != "" {
+		return "", "", "", fmt.Errorf("absorb: the repository has replaced objects (git replace)")
 	}
 	if head, err = s.absorbID(ctx, "rev-parse", "--verify", "HEAD^{commit}"); err != nil {
 		return "", "", "", ErrNothingToAbsorbInto
@@ -391,6 +396,13 @@ func (s *gitSession) Absorb(ctx context.Context, plan AbsorbPlan, targets []int)
 		if err != nil {
 			return fmt.Errorf("absorb: %w", err)
 		}
+		// With nothing left out, the new branch must hold exactly what was
+		// staged.
+		if count == len(plan.Hunks) && len(plan.Skipped) == 0 {
+			if tree, err := s.absorbID(ctx, "rev-parse", tip+"^{tree}"); err != nil || tree != plan.index {
+				return fmt.Errorf("absorb: the rewritten history does not hold the staged files; nothing was changed")
+			}
+		}
 		if err := unchanged(); err != nil {
 			return err
 		}
@@ -409,6 +421,9 @@ func (s *gitSession) rewriteAbsorbed(ctx context.Context, plan AbsorbPlan, targe
 	if parents := plan.Commits[oldest].Parents; len(parents) > 0 {
 		parent = parents[0]
 	}
+	// Most files are the same in one commit as in the next, and a repository
+	// has many of them: what was made once is not made again.
+	blobs, trees := map[string]string{}, map[string]string{}
 	for n := oldest; n >= 0; n-- {
 		commit := plan.Commits[n]
 		// The hunks this commit holds: its own and those of older ones.
@@ -418,15 +433,15 @@ func (s *gitSession) rewriteAbsorbed(ctx context.Context, plan AbsorbPlan, targe
 				edits[plan.Hunks[i].Path] = append(edits[plan.Hunks[i].Path], i)
 			}
 		}
+		ids, err := s.blobsAt(ctx, commit.Hash, slices.Sorted(maps.Keys(edits)))
+		if err != nil {
+			return "", err
+		}
 		files := map[string]string{}
 		for path, hunks := range edits {
-			id, err := s.absorbID(ctx, "rev-parse", "--verify", commit.Hash+":"+path)
-			if err != nil {
-				return "", err
-			}
-			lines, _, err := s.fileLines(ctx, id)
-			if err != nil {
-				return "", err
+			id, ok := ids[path]
+			if !ok {
+				return "", fmt.Errorf("%s is not in %s", path, commit.ShortHash)
 			}
 			// From the end, so that earlier positions stay true.
 			slices.SortFunc(hunks, func(a, b int) int {
@@ -436,6 +451,17 @@ func (s *gitSession) rewriteAbsorbed(ctx context.Context, plan AbsorbPlan, targe
 				}
 				return len(y.Removed) - len(x.Removed)
 			})
+			key := id
+			for _, i := range hunks {
+				key += " " + strconv.Itoa(i) + "@" + strconv.Itoa(plan.Hunks[i].at[n])
+			}
+			if files[path], ok = blobs[key]; ok {
+				continue
+			}
+			lines, _, err := s.fileLines(ctx, id)
+			if err != nil {
+				return "", err
+			}
 			for _, i := range hunks {
 				h := plan.Hunks[i]
 				from, to := h.at[n], h.at[n]+len(h.Removed)
@@ -449,8 +475,13 @@ func (s *gitSession) rewriteAbsorbed(ctx context.Context, plan AbsorbPlan, targe
 				return "", err
 			}
 			files[path] = strings.TrimSpace(blob)
+			blobs[key] = files[path]
 		}
-		tree, err := s.treeWith(ctx, commit.Hash+"^{tree}", files)
+		root, err := s.absorbID(ctx, "rev-parse", "--verify", commit.Hash+"^{tree}")
+		if err != nil {
+			return "", err
+		}
+		tree, err := s.treeWith(ctx, root, files, trees)
 		if err != nil {
 			return "", err
 		}
@@ -461,8 +492,33 @@ func (s *gitSession) rewriteAbsorbed(ctx context.Context, plan AbsorbPlan, targe
 	return parent, nil
 }
 
+// blobsAt are the blobs a commit holds at paths.
+func (s *gitSession) blobsAt(ctx context.Context, commit string, paths []string) (map[string]string, error) {
+	args := []string{"--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit, "--"}
+	out, err := s.absorbGit(ctx, "", append(args, paths...)...)
+	if err != nil {
+		return nil, err
+	}
+	ids := map[string]string{}
+	for entry := range strings.SplitSeq(out, "\x00") {
+		header, path, ok := strings.Cut(entry, "\t")
+		if fields := strings.Fields(header); ok && len(fields) == 3 {
+			ids[path] = fields[2]
+		}
+	}
+	return ids, nil
+}
+
 // treeWith is tree with the files at the given paths holding the given blobs.
-func (s *gitSession) treeWith(ctx context.Context, tree string, files map[string]string) (string, error) {
+// made keeps the trees written, by what they were made from.
+func (s *gitSession) treeWith(ctx context.Context, tree string, files, made map[string]string) (string, error) {
+	key := tree
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		key += "\x00" + path + "\x00" + files[path]
+	}
+	if id, ok := made[key]; ok {
+		return id, nil
+	}
 	out, err := s.absorbGit(ctx, "", "ls-tree", "-z", "--full-tree", tree)
 	if err != nil {
 		return "", err
@@ -486,14 +542,18 @@ func (s *gitSession) treeWith(ctx context.Context, tree string, files map[string
 		if blob, ok := files[name]; ok {
 			fields[2] = blob
 		} else if inside, ok := below[name]; ok {
-			if fields[2], err = s.treeWith(ctx, fields[2], inside); err != nil {
+			if fields[2], err = s.treeWith(ctx, fields[2], inside, made); err != nil {
 				return "", err
 			}
 		}
 		entries.WriteString(fields[0] + " " + fields[1] + " " + fields[2] + "\t" + name + "\x00")
 	}
 	id, err := s.absorbGit(ctx, entries.String(), "mktree", "-z")
-	return strings.TrimSpace(id), err
+	if err != nil {
+		return "", err
+	}
+	made[key] = strings.TrimSpace(id)
+	return made[key], nil
 }
 
 // commitAgain writes original's message and author on another tree and parent.
