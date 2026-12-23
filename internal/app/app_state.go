@@ -548,6 +548,8 @@ type app struct {
 	cockpit          cockpitUIState
 	changeRequests   changeRequestsUIState
 	issues           issuesUIState
+	// commentPreviews are the writing boxes' Preview tabs, by box.
+	commentPreviews map[string]*commentPreview
 	// smallToolbarActions makes the buttons drawn through renderActionControl
 	// smaller while the conflict toolbar is being built.
 	smallToolbarActions bool

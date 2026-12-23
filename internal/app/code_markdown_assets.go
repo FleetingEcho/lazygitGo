@@ -66,6 +66,8 @@ type markdownImages struct {
 	images   map[markdownImageKey]markdownPicture
 	state    map[markdownImageKey]markdownLoadState
 	revision *ui.Signal[int]
+	// fetch reads a picture's bytes, in place of fetchMarkdownImage.
+	fetch func(base, url string) ([]byte, error)
 }
 
 func newMarkdownImages() *markdownImages {
@@ -114,7 +116,11 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 				}()
 			}
 		}()
-		data, err := fetchMarkdownImage(key.base, key.url)
+		fetch := s.fetch
+		if fetch == nil {
+			fetch = fetchMarkdownImage
+		}
+		data, err := fetch(key.base, key.url)
 		var picture markdownPicture
 		if err == nil {
 			picture, err = decodeMarkdownPicture(data)

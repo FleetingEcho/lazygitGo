@@ -340,6 +340,12 @@ func (a *app) requestMarkdown(text string) {
 	})
 }
 
+// chosenRequestURL is the address of the request being read, or none.
+func (a *app) chosenRequestURL() string {
+	item, _ := a.selectedChangeRequest()
+	return item.URL
+}
+
 // requestMarkdownOptions are the chosen request's, with its pictures.
 func (a *app) requestMarkdownOptions() *markdown.Options {
 	cr := &a.changeRequests
@@ -419,7 +425,7 @@ func (a *app) changeRequestListPane() {
 				}
 			})
 			input := searchField(query).
-				Placeholder(tr("Search title or description, or @user for an author, then press Enter")).
+				Placeholder(tr("Search title, description or @author")).
 				OnSubmit(handler(a.searchChangeRequests))
 			recordedField(input.Element).Label(tr("Search pull requests")).Style(s.Grow(1))
 			iconButton("Recent searches", "Show your recent searches", historyIcon, nil, a.openRequestSearches)
@@ -681,7 +687,8 @@ func (a *app) changeRequestDetailPane() {
 		ui.DynamicOn(live(func() bool { _, ok := a.selectedChangeRequest(); return ok }), func(ok bool) {
 			if !ok {
 				a.emptyRegion("empty-change-request", tr("Select a pull or merge request"),
-					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center))).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8))).Children(func() {
+					ui.Icon(pullRequestIcon).Style(s.FontSize(26), s.TextColor(s.Palette.TextMuted))
 					ui.Text(tr("Select a pull or merge request")).Style(s.TextColor(s.Palette.TextMuted))
 				})
 				return
@@ -1012,7 +1019,9 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 	}
 	if !a.requestReadOnly() {
 		ui.Column().Style(boxed, s.Gap(7), s.Padding(10)).Children(func() {
-			textArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(72))
+			a.writingBox("request", &a.changeRequests.commentDraft, a.chosenRequestURL, 72, func() {
+				textArea(bind(&a.changeRequests.commentDraft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(72))
+			})
 			ui.Row().Style(s.Justify(s.End)).Children(func() {
 				navPrimaryButton(tr("Post")).Label(tr("Post comment")).
 					Disabled(liveBool(func() bool {

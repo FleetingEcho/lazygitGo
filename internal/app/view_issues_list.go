@@ -63,7 +63,7 @@ func (a *app) issueListPane() {
 				a.chooseIssueFilter()
 			}
 		})
-		input := searchField(query).Placeholder(tr("Search issues, then press Enter")).OnSubmit(handler(a.chooseIssueFilter))
+		input := searchField(query).Placeholder(tr("Search title or description")).OnSubmit(handler(a.chooseIssueFilter))
 		recordedField(input.Element).Label(tr("Search issues")).Style(s.Width(s.Fill), s.NoShrink(true))
 		type face struct {
 			kind int
@@ -128,14 +128,11 @@ func (a *app) issueListProblem(message string) {
 	}
 }
 
-// issueEmpty is a page with nothing to list: a glyph in a disc, what that
-// means, and what to do about it.
+// issueEmpty is a page with nothing to list: a glyph, as on the requests page,
+// what that means, and what to do about it.
 func issueEmpty(icon *ui.SVG, color s.Color, title, hint string, actions func()) {
 	ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
-		ui.Row().Style(s.Width(56), s.Height(56), cornerRadius(28), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-			themed(func(t *ui.Theme) s.Attr { return s.Background(t.Resolve(color).Alpha(0.13)) })).Children(func() {
-			ui.Icon(icon).Style(s.FontSize(26), s.TextColor(color))
-		})
+		ui.Icon(icon).Style(s.FontSize(26), s.TextColor(color))
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center), themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize + 2) }))
 		ui.Text(hint).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(360))
 		if actions != nil {
