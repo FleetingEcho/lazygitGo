@@ -275,6 +275,7 @@ func (a *app) bodyView(topInset float32) {
 	a.sshWorkspaceModal()
 	a.sshConnectErrorModal()
 	a.hostingAccessModal()
+	a.hostingAccessEditorModal()
 	a.hostingToolPathsModal()
 	a.gitLFSPathModal()
 	a.jjPathModal()

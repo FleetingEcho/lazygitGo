@@ -37,3 +37,24 @@ func TestToolPathDialogsStackOverHostingSettings(t *testing.T) {
 		}
 	}
 }
+
+// Adding or editing a host opens over the list, which stays.
+func TestHostingEditorStacksOverTheList(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.openHostingAccess()
+	h.refresh()
+	if err := h.tester.Click("Add"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.refresh()
+	if !h.app.hostingAccess.editing || !h.tester.HasText("Add Git host") || !h.tester.HasText("Saved configurations") {
+		t.Fatalf("over the list: %q", h.texts())
+	}
+	issueShot(t, h, "stack-editor")
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	if h.app.hostingAccess.editing || !h.app.hostingAccess.open || h.tester.HasText("Add Git host") {
+		t.Fatalf("Escape closes the editor only: %+v %q", h.app.hostingAccess.open, h.texts())
+	}
+}
