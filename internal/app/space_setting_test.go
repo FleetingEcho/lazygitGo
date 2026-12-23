@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 func TestBackdropChoiceDrawsInNord(t *testing.T) {
@@ -88,5 +90,42 @@ func TestRainAngleKeepsStraightDownApartFromUnset(t *testing.T) {
 		if slant := rainSlant(); (slant > 0) != (c.want > 0) || (slant < 0) != (c.want < 0) {
 			t.Errorf("%v degrees slants %v", c.want, slant)
 		}
+	}
+}
+
+func TestBackdropRestsInAnInactiveWindow(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	a, tt, _ := newScreenshotHarness(t, true)
+	a.settings.BackdropEffect = "rain"
+	a.settingsChanged()
+	redraw()
+	tt.Frame()
+	moves := func() bool {
+		before := backdropClock.seconds
+		for range 90 {
+			tt.Advance(time.Second / 60)
+		}
+		return backdropClock.seconds > before+1
+	}
+	if !moves() {
+		t.Fatal("the rain does not fall")
+	}
+	tt.SetWindowActive(false)
+	at, still := backdropClock.seconds, tt.Image()
+	if moves() || backdropClock.seconds != at {
+		t.Fatal("the rain falls in an inactive window")
+	}
+	// Whatever else paints there leaves the picture as it was.
+	redraw()
+	tt.Frame()
+	if !bytes.Equal(still.Pix, tt.Image().Pix) {
+		t.Error("the resting picture changed")
+	}
+	tt.SetWindowActive(true)
+	if jump := backdropClock.seconds - at; jump > 0.2 {
+		t.Errorf("the rain jumped %.2f seconds on", jump)
+	}
+	if !moves() {
+		t.Error("the rain did not go on")
 	}
 }

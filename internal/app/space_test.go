@@ -91,10 +91,12 @@ func TestBackdropShadersCompile(t *testing.T) {
 
 func TestSpaceMomentFillsItsWindow(t *testing.T) {
 	sheet := ui.Rect{W: 1400, H: 900}
-	meteors := 0
+	meteors, showing := 0, 0
 	for step := range 4000 {
 		now := spaceMoment{sheet: sheet, seconds: float64(step) / 20, pace: 3, way: defaultStarDirection}
-		meteors += len(now.meteor(nil))
+		seen := len(now.meteors(nil))
+		meteors += max(seen-showing, 0)
+		showing = seen
 		if step%1000 != 0 {
 			continue
 		}
@@ -116,8 +118,9 @@ func TestSpaceMomentFillsItsWindow(t *testing.T) {
 			t.Errorf("part of the sky is bare at step %d: %v", step, quarters)
 		}
 	}
-	// 200 seconds: a few, each under a second long.
-	if meteors == 0 || meteors > 15*20 {
-		t.Errorf("shooting stars show in %d of 4000 pictures", meteors)
+	// About one every three seconds.
+	t.Log("shooting stars in 200 seconds:", meteors)
+	if meteors < 40 || meteors > 75 {
+		t.Errorf("%d shooting stars in 200 seconds", meteors)
 	}
 }

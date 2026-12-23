@@ -1,9 +1,9 @@
 package app
 
 import (
-	"runtime"
 	"cmp"
 	"math"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -294,8 +294,8 @@ func (a *app) pickerLayoutButton(label string, icon *ui.SVG, stacked, enabled, s
 func (a *app) pickerFooterView() {
 	quiet := s.Of(s.Height(26), s.Align(s.Center), s.TextColor(s.Palette.TextMuted),
 		homeButtonHover(s.Palette.SurfaceHover))
-	ui.Row().Style(s.Width(s.Fill), s.Height(pickerFooterHeight), s.NoShrink(true), s.Padding(0, 20),
-		s.Align(s.Center), s.Gap(10)).Draw(noteRainStep).Children(func() {
+	withBackdrop(ui.Row().Style(s.Width(s.Fill), s.Height(pickerFooterHeight), s.NoShrink(true), s.Padding(0, 20),
+		s.Align(s.Center), s.Gap(10)), noteRainStep).Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start)).Children(func() {
 			navButtonBase().Label(tr("Git hosting settings")).Tooltip(tr("Create, edit and load named Git hosting settings")).
 				Style(quiet, s.Padding(0, 7)).
