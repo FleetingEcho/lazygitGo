@@ -18,7 +18,6 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 	"github.com/jesseduffield/lazygit/pkg/common"
 	"github.com/jesseduffield/lazygit/pkg/config"
-	"github.com/jesseduffield/lazygit/pkg/utils"
 
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
@@ -121,7 +120,6 @@ func OpenSSHWorkspace(ctx context.Context, client *sshworkspace.Client, location
 		git: git, commandLog: commandLog, cmd: cmd, jj: jj,
 		mainBranches:              git_commands.NewMainBranches(cmn, cmd),
 		commitMainBranches:        git_commands.NewMainBranches(commitCommon, cmd),
-		hashPool:                  &utils.StringPool{},
 		renameSimilarityThreshold: cmn.UserConfig().Git.RenameSimilarityThreshold,
 		sshClient:                 client, remote: runner, location: location, owner: owner,
 	}

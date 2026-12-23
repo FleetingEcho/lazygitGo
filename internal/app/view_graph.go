@@ -48,6 +48,7 @@ func (a *app) graphListPane() {
 					ui.Text(err).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(err)
 				}
 			})
+			a.commitWindowBar(sectionGraph)
 			ui.DynamicOn(live(func() bool { return a.settings.GraphRowsCompact }), func(compact bool) {
 				a.commitListElement(func(commit repository.Commit, row ui.ListRow) { a.graphCommitRow(commit, row, compact) })
 			})
@@ -85,7 +86,7 @@ func (a *app) graphListHeader() {
 				case state.filtered && state.loading:
 					afterDelay(func() { ui.Spinner().Label(tr("Searching commits")) })
 				case state.filtered && !state.failed:
-					commitCountBadge(func() (int, bool) { return len(a.visibleCommits()), a.graphFilter.more })
+					commitCountBadge(func() (int, bool) { return a.graphFilter.base + len(a.visibleCommits()), a.graphFilter.more })
 				case !state.filtered && state.some:
 					commitCountBadge(func() (int, bool) { return len(a.visibleCommits()), a.commitsMore })
 				}
@@ -545,7 +546,7 @@ func (a *app) toggleCommitMode() {
 // cannot be drawn from.
 func (a *app) reuseCommitResults(from, to int, filter repository.CommitFilter) bool {
 	source := a.commitQueryFor(from)
-	if source.loading || source.err != "" || source.matches == nil || !source.narrows() || filter.IncludeInternalRefs {
+	if source.loading || source.err != "" || source.base > 0 || source.matches == nil || !source.narrows() || filter.IncludeInternalRefs {
 		return false
 	}
 	if to == sectionGraph && !childrenBeforeParents(source.matches) {

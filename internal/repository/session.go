@@ -19,7 +19,6 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
-	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
 type gitSession struct {
@@ -69,10 +68,9 @@ type gitSession struct {
 	cmd oscommands.ICmdObjBuilder
 	// mainBranches supports branch metadata. commitMainBranches is deliberately
 	// empty: the commit loaders otherwise calculate reachability statuses the
-	// app's Commit model does not retain. hashPool interns their commit hashes.
+	// app's Commit model does not retain.
 	mainBranches       *git_commands.MainBranches
 	commitMainBranches *git_commands.MainBranches
-	hashPool           *utils.StringPool
 	// prefetched is the history being read ahead of the first details.
 	prefetched atomic.Pointer[commitPrefetch]
 	// reviewMu keeps a read-modify-write of the repository's review file together.

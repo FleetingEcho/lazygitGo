@@ -48,6 +48,12 @@ type commitQuery struct {
 	headHash string
 	// cancel ends the read in flight, where it is this list's alone.
 	cancel context.CancelFunc
+	// base is how many newer commits of the history are no longer held above
+	// matches[0]. A list read very far down keeps only a window of it.
+	base int
+	// shift is how many newer rows the read in flight puts above matches, for
+	// the list to be scrolled by so that its rows stay where they are.
+	shift int
 }
 
 // stop ends the read in flight, and Git with it.
@@ -71,7 +77,7 @@ func (q *commitQuery) narrows() bool {
 func (q *commitQuery) reset() {
 	q.applied = repository.CommitFilter{}
 	q.draft = repository.CommitFilter{}
-	q.matches = nil
+	q.matches, q.base = nil, 0
 	q.loading = false
 	q.err = ""
 	q.token++
@@ -535,9 +541,18 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 		filter.Limit = repository.SnapshotCommitLimit
 	}
 	limit := filter.Limit
-	if held > 0 {
-		filter.Skip, filter.Limit = held-1, limit-held+1
+	switch {
+	case held > 0:
+		filter.Skip, filter.Limit = query.base+held-1, limit-held+1
+	case len(targets) == 1 && query.base > 0 && query.matches != nil:
+		// A refresh reads the window held again, where it is.
+		filter.Skip = query.base
+	default:
+		for _, target := range targets {
+			a.commitQueryFor(target).base = 0
+		}
 	}
+	baseRead := query.base
 	session := a.session
 	repositoryGeneration := a.generation
 	ctx, cancel := context.WithCancel(a.snapshot.ReadContext(a.repositoryWork.Context()))
@@ -568,21 +583,35 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 				}
 				changed = true
 				page := commits
+				// The window may have slid since this read began.
+				kept := held
+				if held > 0 {
+					kept = held - (query.base - baseRead)
+				}
 				if held > 0 && err == nil {
 					// The page starts at the last commit held. Another one there
 					// means the history has moved: read it again from the top.
-					if len(query.matches) < held || len(page) == 0 || page[0].Hash != query.matches[held-1].Hash {
+					if kept <= 0 || len(query.matches) < kept || len(page) == 0 || page[0].Hash != query.matches[kept-1].Hash {
+						query.matches, query.base = nil, 0
 						a.readCommitQueries(selectedHash, resetScroll, 0, target)
 						continue
 					}
-					page = append(query.matches[:held], page[1:]...)
+					page = append(query.matches[:kept], page[1:]...)
 				}
 				if statsOnly {
 					query.matches = page
 					query.loading = false
 					continue
 				}
-				a.publishCommitFilter(target, selectedHash, limit, resetScroll, page, err)
+				a.publishCommitFilter(target, selectedHash, limit-(query.base-baseRead), resetScroll, page, err)
+				if held > 0 && err == nil {
+					a.slideCommitWindow(target)
+				}
+				if query.shift > 0 && err == nil && a.workspaceTab == target {
+					first, _ := a.commitList.Visible()
+					a.commitList.ScrollTo(first+query.shift, s.Start)
+				}
+				query.shift = 0
 				// Direct authors can arrive before co-authors. A second page
 				// must not cancel the merge or reuse the provisional order.
 				if provisional {
@@ -698,7 +727,7 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 }
 
 // commitPageLimit bounds a further page of a long history.
-const commitPageLimit = 100000
+const commitPageLimit = 50000
 
 // requestMoreFilteredCommits pages target's filtered history in. The page is
 // read after the commits held, so that they are not all read, and held, twice.

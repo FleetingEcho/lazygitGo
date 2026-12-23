@@ -540,6 +540,7 @@ func (a *app) historyListPane() {
 					ui.Text(err).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(err)
 				}
 			})
+			a.commitWindowBar(sectionHistory)
 			ui.DynamicOn(live(func() bool { return a.settings.HistoryRowsCompact }), func(compact bool) {
 				a.commitListElement(func(commit repository.Commit, row ui.ListRow) { a.historyRow(commit, row, compact) })
 			})
@@ -685,7 +686,7 @@ func (a *app) historyListHeader() {
 				case state.loading:
 					afterDelay(func() { ui.Spinner().Label(tr("Searching commits")) })
 				case !state.failed:
-					commitCountBadge(func() (int, bool) { return len(a.historyFilter.matches), a.historyFilter.more })
+					commitCountBadge(func() (int, bool) { return a.historyFilter.base + len(a.historyFilter.matches), a.historyFilter.more })
 				}
 			})
 			rebase := headerAction{

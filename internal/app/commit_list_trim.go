@@ -6,12 +6,19 @@ import (
 	"time"
 
 	s "github.com/egoist/mygo/style"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // commitListKept is how many commits a commit page holds on to once it is left.
 // A list scrolled to its end holds every commit of the history, tens of
 // megabytes of them, for a page no longer on screen.
 const commitListKept = 1000
+
+// hiddenCommitListKept is how many commits a hidden tab's page holds on to.
+// It is more than a page left for good keeps, so that switching tabs brings
+// back the same place in all but a very deep list.
+const hiddenCommitListKept = 10_000
 
 // releaseMemory hands freed memory back to the system after a list is cut. It
 // waits for the page that showed the list to be taken down.
@@ -29,12 +36,43 @@ func (a *app) leaveCommitList(target, tab int) {
 		return
 	}
 	clear(a.commitPlaces)
+	if !a.cutCommitLists(commitListKept) {
+		return
+	}
+	a.forgetCutCommits(target)
+	// From the top: the end of what is kept would read further at once.
+	a.commitList.ScrollTo(0, s.Start)
+	releaseMemory()
+}
+
+// hideCommitLists is called as the app's tab is hidden. Lists paged very deep
+// are cut; a reader above the cut comes back to the same rows.
+func (a *app) hideCommitLists() {
+	first, _ := a.commitList.Visible()
+	if !a.cutCommitLists(hiddenCommitListKept) {
+		return
+	}
+	target := sectionHistory
+	if a.workspaceTab == sectionGraph {
+		target = sectionGraph
+	}
+	a.forgetCutCommits(target)
+	// Rows near the cut would read further as soon as the tab is shown.
+	if first >= hiddenCommitListKept-repository.SnapshotCommitLimit {
+		a.commitList.ScrollTo(0, s.Start)
+	}
+	releaseMemory()
+}
+
+// cutCommitLists cuts History's and Graph's lists to their newest kept commits
+// and ends the reads going past them. It reports whether anything was let go.
+func (a *app) cutCommitLists(kept int) bool {
 	cut := false
 	for _, section := range []int{sectionHistory, sectionGraph} {
 		query := a.commitQueryFor(section)
 		shortened := false
 		// A first read, with nothing yet to show, is left to finish.
-		if query.loading && query.limit > commitListKept && len(query.matches) > 0 {
+		if query.loading && query.limit > kept && len(query.matches) > 0 {
 			query.stop()
 			query.token++
 			query.loading = false
@@ -42,34 +80,36 @@ func (a *app) leaveCommitList(target, tab int) {
 			query.more = true
 			shortened = true
 		}
-		if len(query.matches) > commitListKept {
+		if query.base > 0 {
+			// The newest commits were let go from the window: read them again.
+			a.restartCommitList(section, kept)
+			shortened = true
+		} else if len(query.matches) > kept {
 			// A copy, so that the longer array can be collected.
-			query.matches = slices.Clone(query.matches[:commitListKept])
-			query.limit = commitListKept
+			query.matches = slices.Clone(query.matches[:kept])
+			query.limit = kept
 			query.more = true
 			shortened = true
 		}
 		cut = cut || shortened
 	}
 	// History and the Graph share the repository's own list.
-	if len(a.snapshot.Commits) >= commitListKept {
+	if len(a.snapshot.Commits) >= kept {
 		if a.commitsLoading {
 			a.stopMoreCommits()
 			cut = true
 		}
-		if len(a.snapshot.Commits) > commitListKept {
-			a.snapshot.Commits = slices.Clone(a.snapshot.Commits[:commitListKept])
+		if len(a.snapshot.Commits) > kept {
+			a.snapshot.Commits = slices.Clone(a.snapshot.Commits[:kept])
 			a.commitsMore = true
 			cut = true
 		}
 	}
-	if !cut {
-		return
+	if cut {
+		a.commitKeys, a.commitKeysFor = nil, nil
+		a.forgetGraphLayout()
 	}
-	a.commitKeys, a.commitKeysFor = nil, nil
-	a.forgetGraphLayout()
-	a.forgetCutCommits(target)
-	releaseMemory()
+	return cut
 }
 
 func (a *app) forgetGraphLayout() {
@@ -140,6 +180,4 @@ func (a *app) forgetCutCommits(target int) {
 	if a.selectedCommit >= len(commits) {
 		a.selectedCommit = -1
 	}
-	// From the top: the end of what is kept would read further at once.
-	a.commitList.ScrollTo(0, s.Start)
 }
