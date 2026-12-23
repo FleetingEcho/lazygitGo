@@ -513,7 +513,7 @@ func markdownNumberSelect(label string, choices []int, value func() int, name fu
 		}
 		return names
 	}
-	ui.Select(selected, names).Label(label).Tooltip(label).
+	selectField(selected, names).Label(label).Tooltip(label).
 		Style(s.MinWidth(0), s.Gap(4), s.Padding(3, 7), s.NoShrink(true), classicBevel(false)).
 		OnChange(handler(func() {
 			for _, v := range offered() {

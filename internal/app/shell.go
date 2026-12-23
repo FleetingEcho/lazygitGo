@@ -429,6 +429,14 @@ func (s *shell) newTab(path string) *tab {
 	a.openTerminalTab = func(path string) {
 		s.request(func() { s.openTabWithPolicyAndTerminal(path, openGitOnly, true) })
 	}
+	a.openTabRunning = func(path, command string) {
+		s.request(func() {
+			s.openTabWithPolicy(path, openGitOnly)
+			if t := s.tabForPath(path, nil); t != nil {
+				t.app.runWhenReady(command)
+			}
+		})
+	}
 	a.openEditorTab = func(path string) {
 		s.request(func() { s.openEditorTab(path) })
 	}

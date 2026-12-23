@@ -328,6 +328,9 @@ type WorktreeSession interface {
 	PreviewPruneWorktrees(context.Context, string) ([]string, error)
 	PruneWorktrees(context.Context, string) error
 	RepairWorktrees(context.Context, []string) error
+	CopyIgnoredFiles(context.Context, string, []string) (WorktreeCopyResult, error)
+	TransferChanges(context.Context, string, bool) error
+	BranchUnmergedCommits(context.Context, string) (int, error)
 }
 
 // HostingSession provides the hosting CLI's pull-request and merge-request workflows.

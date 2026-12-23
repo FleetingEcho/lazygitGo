@@ -1039,19 +1039,22 @@ func (a *app) changesHeaderActions(busy func() bool) {
 						func() { a.fileTreeMode = !tree })
 				})
 			},
-			menu: menuToggle("Show files as tree", func() bool { return a.fileTreeMode },
-				func() { a.fileTreeMode = !a.fileTreeMode }),
+			menu: menuToggle("Show files as tree", func() { a.fileTreeMode = !a.fileTreeMode }),
+			on:   func() bool { return a.fileTreeMode },
+			icon: folderIcon,
 		},
-		{rank: 6, button: a.safetyJournalHeaderButton, menu: func(m *ui.Menu) {
-			m.Submenu(tr("Safety journal"), a.safetyJournalMenu)
-		}},
+		{rank: 6, button: a.safetyJournalHeaderButton, menu: func(m *ui.Menu) *ui.MenuItem {
+			return m.Submenu(tr("Safety journal"), a.safetyJournalMenu)
+		}, icon: softResetIcon},
 		{
 			rank: 3,
 			button: func() {
 				flatToggleIconButton("Review mode", "Show review progress and mark files reviewed", markReviewedIcon, 15, 5,
 					live(func() bool { return a.review.mode }), a.toggleReviewMode)
 			},
-			menu: menuToggle("Review mode", func() bool { return a.review.mode }, a.toggleReviewMode),
+			menu: menuToggle("Review mode", a.toggleReviewMode),
+			on:   func() bool { return a.review.mode },
+			icon: markReviewedIcon,
 		},
 		patch,
 		stash,

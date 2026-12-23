@@ -2,7 +2,9 @@ package app
 
 import (
 	"slices"
+	"sync"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -19,7 +21,14 @@ type headerAction struct {
 	keep func() bool
 	// button draws the action on the row, and menu its entry in the "⋯" menu.
 	button func()
-	menu   func(*ui.Menu)
+	// menu adds the entry and returns it; icon is drawn beside it, the same
+	// one the button has.
+	menu func(*ui.Menu) *ui.MenuItem
+	icon *ui.SVG
+	// on, when set, reports whether a toggle is on. Its entry then shows a
+	// check mark where its icon was: a checkable item would give the whole
+	// menu a second empty column beside the icons.
+	on func() bool
 }
 
 // headerActionsShown picks the actions that fit in room buttons. The others, and
@@ -89,7 +98,12 @@ func headerActions(actions []headerAction, more func(*ui.Menu), last func()) {
 				now, hidden := fitted(), false
 				for i, action := range actions {
 					if now.shown&(1<<i) == 0 && (action.show == nil || action.show()) && action.menu != nil {
-						action.menu(m)
+						item := action.menu(m)
+						if action.on != nil && action.on() {
+							item.Icon(headerMenuIcon(menuCheckIcon))
+						} else if action.icon != nil {
+							item.Icon(headerMenuIcon(action.icon))
+						}
 						hidden = true
 					}
 				}
@@ -115,17 +129,34 @@ func headerMoreButton(build func(*ui.Menu)) {
 	keepStopArrows(more)
 }
 
+// headerMenuIcons keeps each icon's menu image, made once.
+var headerMenuIcons sync.Map // *ui.SVG to ui.MenuIcon
+
+func headerMenuIcon(icon *ui.SVG) ui.MenuIcon {
+	if made, ok := headerMenuIcons.Load(icon); ok {
+		return made.(ui.MenuIcon)
+	}
+	made, err := mygo.NewMenuIconSVG(icon, true)
+	if err != nil {
+		return nil
+	}
+	headerMenuIcons.Store(icon, made)
+	return made
+}
+
 // menuAction is the "⋯" entry of a button that does one thing.
-func menuAction(label string, disabled func() bool, run func()) func(*ui.Menu) {
-	return func(m *ui.Menu) {
-		m.Item(tr(label)).Disabled(disabled != nil && disabled()).OnClick(handler(run))
+func menuAction(label string, disabled func() bool, run func()) func(*ui.Menu) *ui.MenuItem {
+	return func(m *ui.Menu) *ui.MenuItem {
+		item := m.Item(tr(label)).Disabled(disabled != nil && disabled()).OnClick(handler(run))
+		return item
 	}
 }
 
 // menuToggle is the "⋯" entry of a button that stays pressed.
-func menuToggle(label string, on func() bool, toggle func()) func(*ui.Menu) {
-	return func(m *ui.Menu) {
-		m.Item(tr(label)).Checked(on()).OnClick(handler(toggle))
+func menuToggle(label string, toggle func()) func(*ui.Menu) *ui.MenuItem {
+	return func(m *ui.Menu) *ui.MenuItem {
+		item := m.Item(tr(label)).OnClick(handler(toggle))
+		return item
 	}
 }
 
@@ -135,6 +166,7 @@ func refreshAction(r listRefresh, rank int) headerAction {
 		rank: rank, show: func() bool { return r.run != nil },
 		button: func() { listRefreshButton(r) },
 		menu:   menuAction(r.label, r.busy, r.run),
+		icon:   refreshIcon,
 	}
 }
 
@@ -144,6 +176,7 @@ func buttonAction(label, tooltip string, icon *ui.SVG, size, pad float32, rank i
 		rank:   rank,
 		button: func() { flatIconButton(label, tooltip, icon, size, pad, disabled, run) },
 		menu:   menuAction(label, disabled, run),
+		icon:   icon,
 	}
 }
 
@@ -151,14 +184,16 @@ func buttonAction(label, tooltip string, icon *ui.SVG, size, pad float32, rank i
 func filterAction(tooltip string, active func() bool, open func()) headerAction {
 	return headerAction{
 		button: func() { commitFilterButton(tooltip, active, open) },
-		menu:   menuToggle("Filter commits", active, open),
+		menu:   menuToggle("Filter commits", open),
+		icon:   filterIcon,
+		on:     active,
 	}
 }
 
 func (a *app) listFilterAction(state *listFilterState, spec listFilterSpec) headerAction {
 	action := filterAction(spec.tooltip, func() bool { return state.applied.active() }, nil)
 	action.button = func() { a.listFilterButton(state, spec) }
-	action.menu = menuToggle("Filter commits", func() bool { return state.applied.active() }, func() {
+	action.menu = menuToggle("Filter commits", func() {
 		state.draft = state.applied.clone()
 		state.open = true
 	})
@@ -170,9 +205,12 @@ func (a *app) listFilterAction(state *listFilterState, spec listFilterSpec) head
 func selectionAction(label string, rank int, on, busy func() bool, button func(), toggle func()) headerAction {
 	return headerAction{
 		rank: rank, keep: on, button: button,
-		menu: func(m *ui.Menu) {
-			m.Item(tr(label)).Checked(on()).Disabled(busy()).OnClick(handler(toggle))
+		menu: func(m *ui.Menu) *ui.MenuItem {
+			item := m.Item(tr(label)).Disabled(busy()).OnClick(handler(toggle))
+			return item
 		},
+		icon: selectCommitsIcon,
+		on:   on,
 	}
 }
 
@@ -195,6 +233,8 @@ func rowStyleAction(rank int, compact func() bool, toggle func()) headerAction {
 	return headerAction{
 		rank:   rank,
 		button: func() { rowStyleButton(compact, toggle) },
-		menu:   menuToggle("Compact rows", compact, toggle),
+		menu:   menuToggle("Compact rows", toggle),
+		icon:   diffUnifiedIcon,
+		on:     compact,
 	}
 }

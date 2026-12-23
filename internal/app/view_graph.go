@@ -100,18 +100,20 @@ func (a *app) graphListHeader() {
 			}
 			maximize := headerAction{
 				rank: 3, keep: func() bool { return a.graphMax.on }, button: a.maximizeGraphButton,
-				menu: menuToggle("Maximize graph", func() bool { return a.graphMax.on }, a.toggleMaximizeGraph),
+				menu: menuToggle("Maximize graph", a.toggleMaximizeGraph),
+				on:   func() bool { return a.graphMax.on },
+				icon: fullscreenIcon,
 			}
 			topological := func() bool { return a.settings.GraphTopological }
 			headerActions([]headerAction{
 				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),
 				{rank: 2, keep: a.graphTracing, button: a.graphHighlightButton,
-					menu: menuToggle("Highlight this branch", a.graphTracing, trace)},
+					menu: menuToggle("Highlight this branch", trace), icon: branchIcon, on: a.graphTracing},
 				a.commitSelectionAction(4),
 				rowStyleAction(6, func() bool { return a.settings.GraphRowsCompact }, a.toggleGraphRows),
-				{rank: 5, show: func() bool { return !a.jjMode() }, button: a.graphOrderButton, menu: func(m *ui.Menu) {
-					m.Submenu(tr("Sort graph"), orderMenu(topological, a.setGraphTopological))
-				}},
+				{rank: 5, show: func() bool { return !a.jjMode() }, button: a.graphOrderButton, menu: func(m *ui.Menu) *ui.MenuItem {
+					return m.Submenu(tr("Sort graph"), orderMenu(topological, a.setGraphTopological))
+				}, icon: sortAscendingIcon},
 				filterAction("Search and filter the commit graph", func() bool { return chosen() && filtered() },
 					func() { a.openCommitFilter(sectionGraph) }),
 				maximize,

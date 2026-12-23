@@ -661,6 +661,7 @@ func (a *app) stashListPane() {
 					}).Style(iconButtonSize(), iconFrame(), classicBevel(true))
 				},
 				menu: menuAction("Recovery & checkpoints", nil, func() { a.showRecoveryModal = true }),
+				icon: softResetIcon,
 			},
 			{
 				rank: 2,
@@ -668,6 +669,7 @@ func (a *app) stashListPane() {
 					rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm).Style(iconButtonSize(), iconFrame(), classicBevel(true))
 				},
 				menu: menuAction("Stash changes", nil, a.openStashForm),
+				icon: stashIcon,
 			},
 			selectionAction("Select multiple stashes", 4, func() bool { return a.stashSelectionMode },
 				func() bool { return a.actionBusy }, a.stashSelectionModeButton, a.toggleStashSelectionMode),

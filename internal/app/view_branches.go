@@ -200,17 +200,32 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 		if len(options.MoveAside) > 0 {
 			done += " " + trf("%d untracked files were moved to .git/%s", len(options.MoveAside), repository.MergeBackupDirName)
 		}
+		var squashed string
+		merge := func(ctx context.Context, session repository.Session) error {
+			if withOptions, ok := session.(repository.MergeOptionsSession); ok && (options.AutoStash || len(options.MoveAside) > 0) {
+				_, err := withOptions.MergeBranchWithOptions(ctx, branch.Name, method, options)
+				return err
+			}
+			if methods, ok := session.(repository.MergeMethodSession); ok && method != repository.MergeDefault {
+				return methods.MergeBranchWith(ctx, branch.Name, method)
+			}
+			return requireBranchRemoteSession(session).MergeBranch(ctx, branch.Name)
+		}
 		a.beginRepositoryActionMessage(done, "",
 			func(ctx context.Context, session repository.Session) error {
-				if withOptions, ok := session.(repository.MergeOptionsSession); ok && (options.AutoStash || len(options.MoveAside) > 0) {
-					_, err := withOptions.MergeBranchWithOptions(ctx, branch.Name, method, options)
+				if err := merge(ctx, session); err != nil {
 					return err
 				}
-				if methods, ok := session.(repository.MergeMethodSession); ok && method != repository.MergeDefault {
-					return methods.MergeBranchWith(ctx, branch.Name, method)
+				if messages, ok := session.(repository.SquashMessageSession); ok && method == repository.MergeSquash {
+					// A message that cannot be read only leaves the box empty.
+					squashed, _ = messages.SquashMessage(ctx)
 				}
-				return requireBranchRemoteSession(session).MergeBranch(ctx, branch.Name)
-			}, nil)
+				return nil
+			}, func() {
+				if squashed != "" {
+					a.seedSquashMessage(branch.Name, squashed)
+				}
+			})
 	}
 	var preview func()
 	if previews, ok := a.session.(repository.MergePreviewSession); ok {
@@ -260,6 +275,11 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 				a.update(func() {
 					result, failure, previewDone = found, err, true
 					*stash, *moveAside = len(found.LocalChanges) > 0, len(found.Untracked) > 0
+					// With nothing to merge there is nothing to confirm. The
+					// dialog on screen is this one: closing it cancels ctx.
+					if a.confirm != nil && err == nil && found.Incoming == 0 {
+						a.confirm.disabled, a.confirm.settled = true, true
+					}
 				})
 			}()
 		}
@@ -967,16 +987,17 @@ func (a *app) branchListView() {
 							}
 						})
 					},
-					menu: func(m *ui.Menu) {
-						m.Item(trf("Delete %d stale branch%s", stale(), pluralS(stale()))).Disabled(busy()).
+					menu: func(m *ui.Menu) *ui.MenuItem {
+						return m.Item(trf("Delete %d stale branch%s", stale(), pluralS(stale()))).Disabled(busy()).
 							OnClick(handler(a.confirmDeleteStaleBranches))
 					},
+					icon: trashIcon,
 				},
 				sync,
 				selection,
-				{rank: 5, button: a.branchSortButton, menu: func(m *ui.Menu) {
-					m.Submenu(tr("Sort branches"), a.branchSortMenu)
-				}},
+				{rank: 5, button: a.branchSortButton, menu: func(m *ui.Menu) *ui.MenuItem {
+					return m.Submenu(tr("Sort branches"), a.branchSortMenu)
+				}, icon: sortAscendingIcon},
 				filterAction("Filter branches by name, remote, author, last commit and state",
 					func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter),
 			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane") })

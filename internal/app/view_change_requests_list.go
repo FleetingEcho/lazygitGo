@@ -438,6 +438,7 @@ func (a *app) requestPageAction(label, tooltip string, icon *ui.SVG, rank int, a
 				a.openExternalURL(target)
 			}
 		}),
+		icon: icon,
 	}
 }
 

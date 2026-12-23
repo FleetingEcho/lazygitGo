@@ -97,6 +97,7 @@ func (a *app) beginWorktreeAtCommit(commit repository.Commit) {
 	a.worktreeOrphan = false
 	a.worktreeBranch = ""
 	a.worktreePath = a.suggestedWorktreePath()
+	a.loadWorktreeSetup()
 	a.showWorktreeForm = true
 }
 

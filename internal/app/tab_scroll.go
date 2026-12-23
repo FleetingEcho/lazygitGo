@@ -78,8 +78,15 @@ func tabStripColor(t *ui.Theme) s.Color {
 // paintTabStrip fills a strip of tabs and rules it off from what is under it.
 // The chosen tab is painted over the rule, which opens it downwards.
 func paintTabStrip(strip ui.Element) {
+	paintTabStripRounded(strip, func(*ui.Theme) float32 { return 0 })
+}
+
+// paintTabStripRounded is paintTabStrip for a strip inside a card, whose top
+// corners round as radius says so no square of the strip's color shows there.
+func paintTabStripRounded(strip ui.Element, radius func(*ui.Theme) float32) {
 	strip.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Fill(r, tabStripColor(p.Theme()), 0)
+		corner := radius(p.Theme())
+		p.FillRadii(r, [4]float32{corner, corner, 0, 0}, tabStripColor(p.Theme()))
 		p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, p.Theme().Resolve(s.Palette.Border), 0)
 	})
 }

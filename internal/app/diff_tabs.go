@@ -473,7 +473,14 @@ func (a *app) diffTabStripBody(trailing func(), corner ...float32) {
 		if trailing != nil {
 			row.Style(s.Padding(0, 8, 0, 0))
 		}
-		paintTabStrip(row)
+		// At its card's top the strip rounds as the card does; further down, as
+		// its tabs do.
+		paintTabStripRounded(row, func(t *ui.Theme) float32 {
+			if flush {
+				return chromeRadius(t.Radius + 3)
+			}
+			return chromeRadius(tabRadius)
+		})
 		a.keyboardBar("tabs", row, func() {
 			tabScroller(&st.scroll).Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0)).Children(func() {
 				selected := bindFunc(func() int {
@@ -554,9 +561,9 @@ func (a *app) openChangeAncestors(file string, staged bool) {
 	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
 }
 
-// diffTabHeight is a tab's height: the close button's 26 and the padding
-// around it, kept when a lone tab has no button.
-const diffTabHeight = 43
+// diffTabHeight is a tab's height, the same as an editor tab's: the close
+// button's 26 and the padding around it, kept when a lone tab has no button.
+const diffTabHeight = 35
 
 func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], shown diffTab, name string, flush bool) {
 	label, staged, kept := shown.label, shown.staged, shown.kept
@@ -573,7 +580,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 		end = 10
 	}
 	tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true), s.Gap(6), s.MinHeight(diffTabHeight),
-		tabPadding(index == 0, 1, end, 2, 10),
+		tabPadding(index == 0, 4, end, 5, 10),
 		s.Dynamic(func() s.Attr {
 			trackUI()
 			face := stripTabFace(selected.Get() == index && !a.blameTabShown)
