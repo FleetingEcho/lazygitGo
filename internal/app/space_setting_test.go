@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"testing"
 )
 
@@ -59,5 +60,33 @@ func TestRainFallsAndSplashesAtTheFoot(t *testing.T) {
 	}
 	if falling == 0 || splashing == 0 {
 		t.Fatalf("falling %d, splashing %d", falling, splashing)
+	}
+}
+
+func TestRainAngleKeepsStraightDownApartFromUnset(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	down, left, far := 0.0, -20.0, 90.0
+	for _, c := range []struct {
+		angle *float64
+		want  float64
+		text  string
+	}{{nil, defaultRainAngle, "↘ 7°"}, {&down, 0, "↓ 0°"}, {&left, -20, "↙ 20°"}, {&far, maxRainAngle, "↘ 45°"}} {
+		// As the settings file keeps it.
+		data, err := json.Marshal(appSettings{RainAngle: c.angle})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var kept appSettings
+		if err := json.Unmarshal(data, &kept); err != nil {
+			t.Fatal(err)
+		}
+		got := normalizeRainAngle(kept.RainAngle)
+		if got != c.want || rainAngleText(got) != c.text {
+			t.Errorf("angle %v %q, want %v %q", got, rainAngleText(got), c.want, c.text)
+		}
+		setBackdrop(kept)
+		if slant := rainSlant(); (slant > 0) != (c.want > 0) || (slant < 0) != (c.want < 0) {
+			t.Errorf("%v degrees slants %v", c.want, slant)
+		}
 	}
 }

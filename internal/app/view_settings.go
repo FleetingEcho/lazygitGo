@@ -774,6 +774,14 @@ func (a *app) appearanceSettings() {
 			})
 		})
 		ui.Show(live(func() bool { return a.settings.BackdropEffect == "rain" }), func() {
+			settingRow("Rain direction", "Which way the wind blows the rain", func() {
+				ui.Text(live(func() string { return rainAngleText(normalizeRainAngle(a.settings.RainAngle)) })).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				recordedInput(ui.Slider(bindFunc(func() float64 { return normalizeRainAngle(a.settings.RainAngle) }, func(v float64) {
+					a.settings.RainAngle = &v
+					a.settingsChanged()
+				}), -maxRainAngle, maxRainAngle)).Step(1).Label(tr("Rain direction")).Style(s.Width(180))
+			})
 			settingRow("Rain speed", "How fast the drops fall", func() {
 				ui.Text(live(func() string {
 					return fmt.Sprintf("%.2f×", normalizeRain(a.settings.RainSpeed, minRainSpeed, maxRainSpeed))

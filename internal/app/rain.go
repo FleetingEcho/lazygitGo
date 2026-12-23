@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"math"
 	"sync/atomic"
 	"time"
@@ -13,22 +14,13 @@ import (
 // window, where they break into droplets that hop up and fall apart, over
 // ripples on the wet floor. Like the sky it rests when the desktop asks for less motion.
 
-// rainStep is the time between two pictures of the rain, which moves too fast
-// for the sky's pace.
-const rainStep = time.Second / 30
-
 const (
 	// rainSpacing is the width, in DIPs, that holds one drop at amount 1.
 	rainSpacing = 24.0
 	// rainFall is how fast a drop falls at speed 1, in DIPs a second.
 	rainFall = 760.0
-	// rainSlant is how far the wind carries a drop sideways for each DIP it
-	// falls.
-	rainSlant = 0.12
 	// rainSplash is how long the droplets of a landed drop last, in seconds.
 	rainSplash = 0.45
-	// rainReach is more than a splash spreads or rises.
-	rainReach = 30
 	// rainGravity pulls the droplets back down, in DIPs a second squared.
 	rainGravity = 800.0
 	// rippleReach is how far a ripple spreads at size 1, in DIPs, and
@@ -53,6 +45,39 @@ const defaultRainAmount, defaultRainBounce = 2.0, 2.0
 // rainSplash. It is apart from the default, which may change without changing
 // what each bounce looks like.
 const evenRainBounce = 3.0
+
+// maxRainAngle is how far from straight down the rain can fall, in degrees to
+// either side, and defaultRainAngle a light wind to the right.
+const maxRainAngle, defaultRainAngle = 45.0, 7.0
+
+// normalizeRainAngle is the angle in whole degrees, to the right when positive;
+// nil, until the user chooses, is the default, as 0 is straight down.
+func normalizeRainAngle(v *float64) float64 {
+	if v == nil || math.IsNaN(*v) {
+		return defaultRainAngle
+	}
+	return math.Round(min(max(*v, -maxRainAngle), maxRainAngle))
+}
+
+// rainAngleText writes an angle with an arrow the way the rain falls.
+func rainAngleText(angle float64) string {
+	arrow := "↓"
+	if angle < 0 {
+		arrow = "↙"
+	} else if angle > 0 {
+		arrow = "↘"
+	}
+	return fmt.Sprintf("%s %.0f°", arrow, math.Abs(angle))
+}
+
+// rainAngleChoice is the user's angle, nil until the settings are loaded.
+var rainAngleChoice atomic.Pointer[float64]
+
+// rainSlant is how far the wind carries a drop to the right for each DIP it
+// falls, negative to the left.
+func rainSlant() float32 {
+	return float32(math.Tan(normalizeRainAngle(rainAngleChoice.Load()) * math.Pi / 180))
+}
 
 // normalizeRainBounce is normalizeRain for the bounce.
 func normalizeRainBounce(v float64) float64 {
@@ -148,11 +173,6 @@ func rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
 	return drop
 }
 
-// rainSheet is the window the rain falls down, as its backdrop last found it.
-// The backdrop is painted before the panels over it, so each window's panels
-// read their own.
-var rainSheet ui.Rect
-
 // The step is the top of the bar along the window's foot: some drops land on
 // it, the rest fall by to the window's edge.
 var rainStepTop struct {
@@ -168,80 +188,93 @@ func noteRainStep(p *ui.Painter, r ui.Rect) {
 	// A bar that does not change is not painted again unless it asks, and the
 	// step it noted would lapse.
 	if backdropRain.Load() {
-		backdropSeconds(p, rainStep)
+		backdropSeconds(p)
 	}
 }
 
-// rainFloorFor is where drop i lands on a sheet: every other one on the step,
-// while a page has drawn one.
-func rainFloorFor(i int, sheet ui.Rect, now time.Time) (floor float32, step bool) {
-	floor = sheet.Y + sheet.H
-	if y := rainStepTop.y; i%2 == 0 && y > sheet.Y && y < floor && now.Sub(rainStepTop.at) < time.Second {
-		return y, true
-	}
-	return floor, false
+// rainMoment is all that the look of the rain depends on.
+type rainMoment struct {
+	sheet                                 ui.Rect
+	seconds, speed, amount, bounce, slant float64
+	look                                  rippleLook
+	// step is the bar's top while there is one, and its ends.
+	step                bool
+	stepY, stepL, stepR float32
+}
+
+// rainMarks are the marks of the moment last drawn, which every panel shows a
+// part of.
+var rainMarks struct {
+	of    rainMoment
+	marks []backdropMark
 }
 
 // drawRain paints the part of the window's rain that falls in r. It is one
 // sheet: drops pass the panels by and land at its foot, on the window's edge or
 // the step above it.
 func drawRain(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
-	seconds := backdropSeconds(p, rainStep)
+	seconds := backdropSeconds(p)
 	ink := s.Hex("#a9bfe0").Alpha(0.55 * strength)
 	if !dark {
 		ink = s.Hex("#3f5f92").Alpha(0.6 * strength)
 	}
-	speed, amount, bounce := rainChoice()
-	bounce = splashBounce(bounce, amount)
-	splash := splashTime(bounce)
-	look := currentRippleLook()
-	// How far a splash spreads or rises.
-	reach := float32(max(rainReach*max(bounce, 1), rippleWidth(splashForce(bounce), look)))
-	sheet := rainSheet
-	if sheet.W <= 0 || sheet.H <= 0 {
-		sheet = r
+	now := rainMoment{sheet: backdropSheetOr(r), seconds: seconds, look: currentRippleLook(), slant: float64(rainSlant())}
+	now.speed, now.amount, now.bounce = rainChoice()
+	top := rainStepTop
+	if top.y > now.sheet.Y && top.y < now.sheet.Y+now.sheet.H && p.Now().Sub(top.at) < time.Second {
+		now.step, now.stepY, now.stepL, now.stepR = true, top.y, top.left, top.right
 	}
-	now := p.Now()
-	p.Clip(r, 0, func() {
-		count := rainCount(sheet.W, amount)
-		ripples := rippleShare(count)
-		for i := range count {
-			floor, step := rainFloorFor(i, sheet, now)
-			drop := rainDropAt(i, sheet.W, floor-sheet.Y, seconds, speed, splash)
-			// The wind carries every drop to the right as it falls, so they start
-			// as far to the left as that takes to cover the whole foot.
-			drift := (floor - sheet.Y) * rainSlant
-			start := sheet.X + drop.x*(sheet.W+drift)/sheet.W - drift
-			y := sheet.Y + drop.y
-			x := start + drop.y*rainSlant
-			// Too far to the side for any of it, splash and all, to show.
-			if x < r.X-reach || x > r.X+r.W+reach {
-				continue
-			}
-			switch {
-			case drop.splash < 0:
-				top := y - drop.length
-				if y < r.Y || top > r.Y+r.H {
-					continue
-				}
-				// One thin, even streak, as a falling drop looks to the eye. A
-				// bright head with a fading tail reads as a shooting star.
-				p.StrokePolyline([][2]float32{{x - drop.length*rainSlant, top}, {x, y}}, 0.8,
-					ink.Alpha(float32(0.75+0.35*rainNoise(i, 6))))
-			case step && (x < rainStepTop.left || x > rainStepTop.right):
-				// Past the ends of the step there is nothing to strike.
-			case drop.splash < splash && floor-reach < r.Y+r.H && floor+reach > r.Y:
-				at := splashAt{x: x, y: floor + 0.5, age: drop.splash, gone: drop.splash / splash,
-					force: splashForce(bounce), size: 1 - 0.35*rainNoise(i, 7), seed: i + drop.turn*7}
-				if !step {
-					// Nothing shows below the window's edge, so the ripple lies
-					// just within it.
-					at.y = floor - 1 - float32(rippleWidth(at.force, look)*rippleFlat*look.height)
-				}
-				drawSplash(p, at, look, ripples, ink)
-			}
+	if rainMarks.of != now {
+		rainMarks.of, rainMarks.marks = now, now.layOut(rainMarks.marks[:0])
+	}
+	drawMarks(p, r, rainMarks.marks, ink)
+}
+
+// layOut adds the marks of the moment to marks.
+func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
+	sheet, slant := now.sheet, float32(now.slant)
+	bounce := splashBounce(now.bounce, now.amount)
+	splash, force := splashTime(bounce), splashForce(bounce)
+	// Slanting rain comes from a wider sky, so it needs more drops to fall as
+	// thick.
+	count := rainCount(sheet.W+sheet.H*abs32(slant), now.amount)
+	ripples := rippleShare(count)
+	for i := range count {
+		// Every other drop lands on the step, while a page has drawn one.
+		floor, step := sheet.Y+sheet.H, now.step && i%2 == 0
+		if step {
+			floor = now.stepY
 		}
-	})
+		drop := rainDropAt(i, sheet.W, floor-sheet.Y, now.seconds, now.speed, splash)
+		// The wind carries every drop sideways as it falls, so they start as
+		// far upwind as that takes to cover the whole foot.
+		drift := (floor - sheet.Y) * slant
+		start := sheet.X + drop.x*(sheet.W+abs32(drift))/sheet.W - max(drift, 0)
+		// The head stops at the floor while the tail catches up.
+		y := min(sheet.Y+drop.y, floor)
+		x := start + (y-sheet.Y)*slant
+		if drop.splash < 0 {
+			top := sheet.Y + drop.y - drop.length
+			// One thin, even streak, as a falling drop looks to the eye. A
+			// bright head with a fading tail reads as a shooting star.
+			marks = append(marks, backdropMark{ax: start + (top-sheet.Y)*slant, ay: top, bx: x, by: y,
+				width: 0.8, alpha: float32(0.75 + 0.35*rainNoise(i, 6))})
+			continue
+		}
+		// Past the ends of the step there is nothing to strike.
+		if drop.splash >= splash || step && (x < now.stepL || x > now.stepR) {
+			continue
+		}
+		at := splashAt{x: x, y: floor + 0.5, age: drop.splash, gone: drop.splash / splash,
+			force: force, wind: 60 * now.slant, size: 1 - 0.35*rainNoise(i, 7), seed: i + drop.turn*7}
+		if !step {
+			// Nothing shows below the window's edge, so the ripple lies just
+			// within it.
+			at.y = floor - 1 - float32(rippleWidth(force, now.look)*rippleFlat*now.look.height)
+		}
+		marks = at.layOut(marks, now.look, ripples)
+	}
+	return marks
 }
 
 // rippleLook is how ripples are drawn: size, height (how open the ring looks),
@@ -311,52 +344,55 @@ type splashAt struct {
 	// splash's life.
 	age, gone float64
 	force     float64
+	// wind carries the droplets on the way the rain was going, in DIPs a second.
+	wind float64
 	// size is the drop's own, 1 for the largest.
 	size float64
 	seed int
 }
 
-// drawSplash is what a drop breaks into: droplets thrown up and to the sides,
+// layOut adds what a drop breaks into: droplets thrown up and to the sides,
 // which fall back and fade, a finer spray low over the floor, and a ripple.
-func drawSplash(p *ui.Painter, at splashAt, look rippleLook, ripples float64, ink s.Color) {
+func (at splashAt) layOut(marks []backdropMark, look rippleLook, ripples float64) []backdropMark {
 	if rainNoise(at.seed, 32) < ripples {
-		drawRipples(p, at, look, ink)
+		marks = at.ripples(marks, look)
 	}
 	// The water jumps where the drop strikes, for a moment.
 	if flash := 1 - at.age/0.07; flash > 0 {
 		half := float32((1 + 25*at.age) * at.size)
-		p.StrokePolyline([][2]float32{{at.x - half, at.y}, {at.x + half, at.y}}, 0.7, ink.Alpha(float32(flash*at.size)))
+		marks = append(marks, backdropMark{ax: at.x - half, ay: at.y, bx: at.x + half, by: at.y, width: 0.7, alpha: float32(flash * at.size)})
 	}
 	for k := range 4 {
-		vx := (rainNoise(at.seed, k) - 0.5) * 120 * at.force
+		vx := (rainNoise(at.seed, k)-0.5)*120*at.force + at.wind
 		vy := (110 + 80*rainNoise(at.seed, k+8)) * at.force
-		drawDroplet(p, at, vx, vy, 1+0.7*rainNoise(at.seed, k+16), (1-at.gone*at.gone)*1.2, ink)
+		marks = at.droplet(marks, vx, vy, 1+0.7*rainNoise(at.seed, k+16), (1-at.gone*at.gone)*1.2)
 	}
 	for k := range 3 {
-		vx := (rainNoise(at.seed, k+40) - 0.5) * 150
+		vx := (rainNoise(at.seed, k+40)-0.5)*150 + at.wind
 		vy := 45 + 45*rainNoise(at.seed, k+44)
-		drawDroplet(p, at, vx, vy, 0.7, 0.8, ink)
+		marks = at.droplet(marks, vx, vy, 0.7, 0.8)
 	}
+	return marks
 }
 
-// drawDroplet paints a droplet thrown at vx and vy, drawn out along the way it
-// moves while it is fast, until it is back on the floor.
-func drawDroplet(p *ui.Painter, at splashAt, vx, vy, size, alpha float64, ink s.Color) {
+// droplet adds a droplet thrown at vx and vy, drawn out along the way it moves
+// while it is fast, until it is back on the floor.
+func (at splashAt) droplet(marks []backdropMark, vx, vy, size, alpha float64) []backdropMark {
 	rise := vy*at.age - rainGravity*at.age*at.age/2
 	if rise < 0 {
-		return
+		return marks
 	}
 	size *= math.Sqrt(at.size)
 	// Where it was a moment ago: the shutter's share of its flight.
 	const trail = 0.006
 	x, y := at.x+float32(vx*at.age*at.size), at.y-float32(rise*at.size)
 	dx, dy := float32(vx*trail*at.size), float32((vy-rainGravity*at.age)*trail*at.size)
-	p.StrokePolyline([][2]float32{{x - dx, y + dy}, {x, y}}, float32(size), ink.Alpha(float32(alpha*at.size)))
+	return append(marks, backdropMark{ax: x - dx, ay: y + dy, bx: x, by: y, width: float32(size), alpha: float32(alpha * at.size)})
 }
 
-// drawRipples paints the rings that set out from a drop one after another, each
+// ripples adds the rings that set out from a drop one after another, each
 // smaller and fainter than the one before.
-func drawRipples(p *ui.Painter, at splashAt, look rippleLook, ink s.Color) {
+func (at splashAt) ripples(marks []backdropMark, look rippleLook) []backdropMark {
 	for n := range look.rings {
 		later := float64(n) / float64(look.rings)
 		start := 0.5 * later
@@ -366,48 +402,12 @@ func drawRipples(p *ui.Painter, at splashAt, look rippleLook, ink s.Color) {
 		}
 		// Quick at first and slowing, and losing its height as it widens.
 		grown := 1 - (1-spread)*(1-spread)
-		rx := 1.5 + rippleWidth(at.force, look)*(1-0.5*later)*grown
+		rx := (1.5 + rippleWidth(at.force, look)*(1-0.5*later)*grown) * at.size
+		ry := rx * rippleFlat * look.height
 		alpha := (1 - spread) * math.Sqrt(1-spread) * (1.9 - 0.9*later) * look.brightness * at.size
-		drawRipple(p, at, look, float32(rx*at.size), float32(rx*at.size*rippleFlat*look.height), n, ink, float32(alpha))
+		// The ring lies round where the drop struck, unless the user moved it.
+		marks = append(marks, backdropMark{kind: markRipple, ax: at.x, ay: at.y + float32(ry*0.6*(look.depth-1)), bx: float32(rx), by: float32(ry),
+			width: float32(2 * math.Pi * rainNoise(at.seed, 48+n)), alpha: float32(alpha)})
 	}
-}
-
-// rippleRing is the points of a circle, round which a ripple is drawn.
-var rippleRing = func() (points [21][2]float32) {
-	for i := range points {
-		sin, cos := math.Sincos(2 * math.Pi * float64(i) / float64(len(points)-1))
-		points[i] = [2]float32{float32(cos), float32(sin)}
-	}
-	return points
-}()
-
-// drawRipple paints a ring lying on the floor. Water shows only where its slope
-// catches the light: along the near side, less along the far one, and not at
-// the ends, where the slope faces neither way. An even outline reads as a hoop.
-func drawRipple(p *ui.Painter, at splashAt, look rippleLook, rx, ry float32, n int, ink s.Color, alpha float32) {
-	phase := 2 * math.Pi * rainNoise(at.seed, 48+n)
-	// The ring lies round where the drop struck, unless the user moved it.
-	y := at.y + ry*float32(0.6*(look.depth-1))
-	for i := 1; i < len(rippleRing); i++ {
-		a, b := rippleRing[i-1], rippleRing[i]
-		facing := (a[1] + b[1]) / 2
-		light := facing * facing
-		if facing < 0 {
-			light *= 0.55
-		}
-		// No ripple is even all the way round.
-		light *= 0.75 + 0.25*float32(math.Sin(2*math.Pi*float64(i)/float64(len(rippleRing)-1)*3+phase))
-		if light *= alpha; light < 0.03 {
-			continue
-		}
-		// A segment at a time: the GPU draws each smoothly without a mask. They
-		// stop short of each other by their round ends, which would show as
-		// beads where they overlap.
-		width := 0.6 + 0.4*max(facing, 0)
-		x0, y0, x1, y1 := at.x+rx*a[0], y+ry*a[1], at.x+rx*b[0], y+ry*b[1]
-		length := float32(math.Hypot(float64(x1-x0), float64(y1-y0)))
-		short := min(0.4*width/max(length, 0.01), 0.4)
-		dx, dy := (x1-x0)*short, (y1-y0)*short
-		p.StrokePolyline([][2]float32{{x0 + dx, y0 + dy}, {x1 - dx, y1 - dy}}, width, ink.Alpha(light))
-	}
+	return marks
 }
