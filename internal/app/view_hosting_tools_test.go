@@ -47,7 +47,8 @@ func TestHostingToolRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if !h.app.jjPathDialog.open || h.tester.HasText("Saved configurations") {
+	// It opens over the settings, which stay.
+	if !h.app.jjPathDialog.open || !h.tester.HasText("Saved configurations") {
 		t.Fatalf("the second dialog: %q", h.texts())
 	}
 	h.app.jjPathDialog.value = command

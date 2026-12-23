@@ -556,7 +556,7 @@ type app struct {
 	// listPlaces and listContainersAt replace the engines' contexts in tests.
 	listPlaces       func(context.Context) []container.Place
 	listContainersAt func(context.Context, container.Place) ([]container.Container, error)
-	// containersAfterSettings reopens Open container once Settings closes.
+	// containersAfterSettings lists the containers again once Settings closes.
 	containersAfterSettings bool
 	// listContainers replaces asking Docker and Podman, in tests.
 	listContainers func(context.Context) ([]container.Container, error)

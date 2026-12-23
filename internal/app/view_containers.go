@@ -38,8 +38,13 @@ type containerPickerState struct {
 	// each engine's current one.
 	places []container.Place
 	place  container.Place
-	seq    uint64
-	cancel context.CancelFunc
+	// all lists every place together. pending counts those still to answer,
+	// and failed names those that could not.
+	all     bool
+	pending int
+	failed  []string
+	seq     uint64
+	cancel  context.CancelFunc
 }
 
 func (p *containerPickerState) stop() {
@@ -107,6 +112,7 @@ func (a *app) loadContainers() {
 	picker := &a.ssh.containers
 	picker.stop()
 	picker.loading, picker.err, picker.hint, picker.noEngine = true, "", "", false
+	picker.pending, picker.failed = 0, nil
 	sequence := picker.seq
 	ctx, cancel := context.WithTimeout(context.Background(), containerListTimeout)
 	picker.cancel = cancel
@@ -116,6 +122,10 @@ func (a *app) loadContainers() {
 	}
 	if list == nil {
 		list = container.List
+	}
+	if picker.all {
+		a.loadAllContainers(ctx, cancel, sequence, list, places)
+		return
 	}
 	place := picker.place
 	if place.Context != "" {
@@ -182,7 +192,7 @@ func (a *app) containerList() {
 		// Only with somewhere else to look.
 		ui.Show(live(func() bool {
 			p := &a.ssh.containers
-			return p.place.Context != "" || slices.ContainsFunc(p.places, func(c container.Place) bool { return !c.Current })
+			return p.all || p.place.Context != "" || slices.ContainsFunc(p.places, func(c container.Place) bool { return !c.Current })
 		}), a.placeSwitcher, nil)
 		// The hidden ones have a list of their own, once there are any.
 		ui.Show(live(func() bool { return a.ssh.containers.showHidden || a.hiddenContainerCount() > 0 }), a.containerTabs, nil)
@@ -198,10 +208,12 @@ func (a *app) containerList() {
 		err     string
 		seq     uint64
 		hidden  bool
+		pending int
+		failed  int
 	}
 	ui.DynamicOn(live(func() shape {
 		p := &a.ssh.containers
-		return shape{p.loading, len(p.found), p.err, p.seq, p.showHidden}
+		return shape{p.loading, len(p.found), p.err, p.seq, p.showHidden, p.pending, len(p.failed)}
 	}), func(now shape) {
 		switch {
 		case now.loading:
@@ -220,6 +232,9 @@ func (a *app) containerList() {
 			containerNotice(containerIcon, s.Palette.TextMuted, tr("No running containers"), tr("Start a container, then refresh."))
 		default:
 			a.containerRows(now.hidden)
+		}
+		if !now.loading && (now.pending > 0 || now.failed > 0) {
+			a.containerPlacesStatus()
 		}
 	})
 }
@@ -284,29 +299,34 @@ func remotePlace(chosen container.Place, around []container.Place) string {
 // placeSwitcher chooses whose containers are listed.
 func (a *app) placeSwitcher() {
 	labels := func() []string {
-		all := []string{placeLabel(container.Place{})}
+		all := []string{tr("All"), placeLabel(container.Place{})}
 		for _, place := range a.ssh.containers.places {
 			all = append(all, placeLabel(place))
 		}
 		return all
 	}
-	chosen := bindFunc(func() string { return placeLabel(a.ssh.containers.place) }, a.choosePlace)
+	chosen := bindFunc(func() string {
+		if a.ssh.containers.all {
+			return tr("All")
+		}
+		return placeLabel(a.ssh.containers.place)
+	}, a.choosePlace)
 	recordedInput(selectField(chosen, live(labels))).Label(tr("Docker context or Podman connection")).Style(s.Width(290), s.NoShrink(true))
 }
 
 func (a *app) choosePlace(label string) {
 	picker := &a.ssh.containers
-	next := container.Place{}
+	next, all := container.Place{}, label == tr("All")
 	for _, place := range picker.places {
 		if placeLabel(place) == label {
 			next = place
 		}
 	}
-	if next == picker.place {
+	if next == picker.place && all == picker.all {
 		return
 	}
 	// What is shown belongs to the place being left.
-	picker.place, picker.found, picker.query, picker.showHidden = next, nil, "", false
+	picker.place, picker.all, picker.found, picker.query, picker.showHidden = next, all, nil, "", false
 	a.loadContainers()
 }
 
@@ -415,7 +435,12 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 			ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(found.Name).Style(s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
-					pickerBadge(engineName(found.Engine))
+					where := engineName(found.Engine)
+					// Found somewhere other than where the command goes by itself.
+					if found.Context != "" {
+						where += " · " + found.Context
+					}
+					pickerBadge(where)
 				})
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 					dot, line := s.Palette.Success, found.Status+" · "+found.Image
@@ -473,22 +498,23 @@ func applyContainerPaths(settings appSettings) {
 	container.SetPath(container.Podman, settings.PodmanPath)
 }
 
-// openContainerPathSettings goes from the picker to where the paths are set.
+// openContainerPathSettings opens where the paths are set, over the picker.
 func (a *app) openContainerPathSettings() {
-	a.closeSSHWorkspacePicker()
 	a.openSettingsSection(settingsPageWorkspace)
 	soughtSetting = "Docker path"
 	a.containersAfterSettings = true
 }
 
-// returnToContainers brings the picker back, listing afresh with the paths just
-// set, when the settings were opened from it.
+// returnToContainers lists afresh with the paths just set, when the settings
+// were opened over the picker.
 func (a *app) returnToContainers() {
 	if !a.containersAfterSettings {
 		return
 	}
 	a.containersAfterSettings = false
-	a.openContainerPicker()
+	if a.ssh.workspaceOpen && a.ssh.containers.open {
+		a.loadContainers()
+	}
 }
 
 // containerSettings lets the user say where Docker and Podman are when the app,

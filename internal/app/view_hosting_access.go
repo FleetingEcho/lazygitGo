@@ -53,9 +53,8 @@ func hostingSettingRow(label, explanation string, control func()) {
 // separate add/edit layer. Tokens remain in the keychain rather than settings.
 func (a *app) hostingAccessModal() {
 	state := &a.hostingAccess
-	modalOverlay(func() bool {
-		return state.open && !a.hostingToolPaths.open && !a.gitLFSPathDialog.open && !a.jjPathDialog.open
-	}, func() {
+	// The tool path dialogs open on top of this one, which stays.
+	modalOverlay(func() bool { return state.open }, func() {
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
