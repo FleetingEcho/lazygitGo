@@ -894,22 +894,24 @@ func (a *app) appearanceSettings() {
 					a.settingsChanged()
 				}))
 		})
+		opacity := func(label, hint, name, tooltip string, lo float64, value *float64, shown func() float64) {
+			settingRow(label, hint, func() {
+				ui.Text(live(func() string { return fmt.Sprintf("%.0f%%", shown()*100) })).
+					Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+				recordedInput(ui.Slider(bindFunc(func() float64 { return *value }, func(v float64) {
+					*value = v
+					a.settingsChanged()
+				}), lo, 1)).Step(0.01).Label(tr(name)).Tooltip(tr(tooltip)).Style(s.Width(180))
+			})
+		}
 		ui.Show(hasImage, func() {
-			opacity := func(label, hint, name, tooltip string, lo float64, value *float64, shown func() float64) {
-				settingRow(label, hint, func() {
-					ui.Text(live(func() string { return fmt.Sprintf("%.0f%%", shown()*100) })).
-						Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
-					recordedInput(ui.Slider(bindFunc(func() float64 { return *value }, func(v float64) {
-						*value = v
-						a.settingsChanged()
-					}), lo, 1)).Step(0.01).Label(tr(name)).Tooltip(tr(tooltip)).Style(s.Width(180))
-				})
-			}
 			opacity("Background opacity", "How strongly the Home image shows", "Home image opacity",
 				"Adjust the Home image's opacity", 0.05, &a.settings.HomeBackgroundOpacity,
 				func() float64 { return a.settings.HomeBackgroundOpacity })
-			opacity("Panel opacity", "How solid the Home panels are over the image", "Home panel opacity",
-				"Adjust the Home panels' opacity", 0.1, &a.settings.HomePanelOpacity,
+		})
+		ui.Show(live(func() bool { return hasImage() || knownBackdrop(a.settings.BackdropEffect) }), func() {
+			opacity("Panel opacity", "How solid the Home panels are over the image or effect", "Home panel opacity",
+				"Adjust the Home panels' opacity", 0, &a.settings.HomePanelOpacity,
 				func() float64 { return normalizeHomePanelOpacity(a.settings.HomePanelOpacity) })
 		})
 	})
