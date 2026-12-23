@@ -24,7 +24,7 @@ var hostingTransferTranslations = map[string]map[string]string{
 		"The file had no token; open Edit and add it to finish.": "文件中没有令牌。请打开“编辑”并添加令牌以完成配置。",
 		"ahead":  "领先",
 		"behind": "落后",
-		"Give the memory the app is done with back to the system":                                 "把应用不再使用的内存还给系统",
+
 		"Read the memory figures again":                                                           "重新读取内存数据",
 		"Reopen my repositories when the app starts":                                              "应用启动时重新打开我的仓库",
 		"Remember the open repository tabs, and open them all again the next time the app starts": "记住已打开的仓库标签页，下次启动应用时全部重新打开",
@@ -76,7 +76,7 @@ var hostingTransferTranslations = map[string]map[string]string{
 		"The file had no token; open Edit and add it to finish.": "檔案中沒有權杖。請開啟「編輯」並新增權杖以完成設定。",
 		"ahead":  "領先",
 		"behind": "落後",
-		"Give the memory the app is done with back to the system":                                 "把應用程式不再使用的記憶體還給系統",
+
 		"Read the memory figures again":                                                           "重新讀取記憶體數據",
 		"Reopen my repositories when the app starts":                                              "應用程式啟動時重新開啟我的儲存庫",
 		"Remember the open repository tabs, and open them all again the next time the app starts": "記住已開啟的儲存庫分頁，下次啟動應用程式時全部重新開啟",
@@ -128,7 +128,7 @@ var hostingTransferTranslations = map[string]map[string]string{
 		"The file had no token; open Edit and add it to finish.": "ファイルにトークンがありません。編集を開いて追加してください。",
 		"ahead":  "先行",
 		"behind": "遅れ",
-		"Give the memory the app is done with back to the system":                                 "アプリが使い終えたメモリをシステムに返します",
+
 		"Read the memory figures again":                                                           "メモリの数値を再取得します",
 		"Reopen my repositories when the app starts":                                              "アプリの起動時にリポジトリを開き直す",
 		"Remember the open repository tabs, and open them all again the next time the app starts": "開いているリポジトリのタブを記憶し、次回の起動時にすべて開き直します",
@@ -180,7 +180,7 @@ var hostingTransferTranslations = map[string]map[string]string{
 		"The file had no token; open Edit and add it to finish.": "El archivo no tenía token; abre Editar y añádelo para terminar.",
 		"ahead":  "adelantada",
 		"behind": "atrasada",
-		"Give the memory the app is done with back to the system":                                 "Devuelve al sistema la memoria que la app ya no usa",
+
 		"Read the memory figures again":                                                           "Vuelve a leer las cifras de memoria",
 		"Reopen my repositories when the app starts":                                              "Reabrir mis repositorios al iniciar la app",
 		"Remember the open repository tabs, and open them all again the next time the app starts": "Recuerda las pestañas de repositorio abiertas y las abre todas de nuevo la próxima vez que se inicie la app",
@@ -232,7 +232,7 @@ var hostingTransferTranslations = map[string]map[string]string{
 		"The file had no token; open Edit and add it to finish.": "Le fichier n’avait pas de jeton ; ouvrez Modifier et ajoutez-le pour terminer.",
 		"ahead":  "en avance",
 		"behind": "en retard",
-		"Give the memory the app is done with back to the system":                                 "Rend au système la mémoire dont l’application n’a plus besoin",
+
 		"Read the memory figures again":                                                           "Relit les chiffres de mémoire",
 		"Reopen my repositories when the app starts":                                              "Rouvrir mes dépôts au démarrage de l’application",
 		"Remember the open repository tabs, and open them all again the next time the app starts": "Mémorise les onglets de dépôt ouverts et les rouvre tous au prochain démarrage de l’application",

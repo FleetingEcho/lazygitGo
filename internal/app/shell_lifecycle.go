@@ -158,6 +158,7 @@ func (s *shell) startResourceMonitor() {
 		total := systemMemoryBytes()
 		published := time.Now()
 		lastFree := time.Now()
+		var releaser heapReleaser
 		// sent is what the live readout was last told, empty when nothing.
 		sent, hidden := "", false
 		for {
@@ -192,10 +193,10 @@ func (s *shell) startResourceMonitor() {
 						}
 						fresh = &snapshot
 						// Go keeps memory it no longer needs for a long time; give
-						// it back when a lot is idle, so a spike does not linger.
+						// it back once the app is quiet, so a spike does not linger.
 						if now.Sub(lastFree) >= freeIdleHeapEvery {
 							lastFree = now
-							freeIdleHeap()
+							releaser.free(snapshot.HaveCPU && snapshot.CPUPercent < quietCPUPercent)
 						}
 					}
 				}
@@ -208,16 +209,42 @@ func (s *shell) startResourceMonitor() {
 // freeIdleHeapEvery is how often the app checks for heap it can hand back.
 const freeIdleHeapEvery = 10 * time.Second
 
-// idleHeapToFree is how much idle heap is worth handing back to the system.
-const idleHeapToFree = 48 << 20
+const (
+	// idleHeapToFree is how much idle heap is handed back even while the app
+	// is busy.
+	idleHeapToFree = 48 << 20
+	// churnToFree is how much the app must have allocated since the last
+	// release for a quiet moment to be worth another: it covers both freed
+	// spans and garbage not collected yet, which nothing else collects while
+	// the app sits still.
+	churnToFree = 16 << 20
+	// quietCPUPercent is the share of the machine under which the app is quiet.
+	quietCPUPercent = 1.0
+)
 
-// freeIdleHeap returns the heap the collector has freed but still holds to the
-// operating system, when there is a lot of it.
-func freeIdleHeap() {
+// heapReleaser decides when to hand freed heap back to the system.
+type heapReleaser struct {
+	// allocated is the runtime's running total at the last release.
+	allocated uint64
+}
+
+// due reports whether to release now, given the idle heap held, the total
+// ever allocated and whether the app is quiet.
+func (r *heapReleaser) due(idle, allocated uint64, quiet bool) bool {
+	if idle < idleHeapToFree && (!quiet || allocated-r.allocated < churnToFree) {
+		return false
+	}
+	r.allocated = allocated
+	return true
+}
+
+// free returns the heap the collector has freed to the operating system, when
+// it is time to.
+func (r *heapReleaser) free(quiet bool) {
 	var memory runtime.MemStats
 	runtime.ReadMemStats(&memory)
 	fitMemoryLimit(int64(memory.HeapAlloc))
-	if memory.HeapIdle-memory.HeapReleased >= idleHeapToFree {
+	if r.due(memory.HeapIdle-memory.HeapReleased, memory.TotalAlloc, quiet) {
 		debug.FreeOSMemory()
 	}
 }
