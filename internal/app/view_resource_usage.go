@@ -21,10 +21,16 @@ func resourceUsageText(s resourceSnapshot) string {
 func (a *app) resourceUsageView() {
 	ui.Show(liveBool(func() bool { return resourceUsage.Get() != nil && a.statusActionVisible("resource-usage") }), func() {
 		read := func() resourceSnapshot {
+			var shown resourceSnapshot
 			if snapshot := resourceUsage.Get(); snapshot != nil {
-				return *snapshot
+				shown = *snapshot
 			}
-			return resourceSnapshot{}
+			// While the panel is open its measurement is the newer one, and
+			// the two must not disagree.
+			if state := &a.memoryDetails; state.open && state.data != nil {
+				shown.RSSBytes = state.data.Held
+			}
+			return shown
 		}
 		text := live(func() string { return resourceUsageText(read()) })
 		item := navButtonBase().Style(s.Align(s.Center), s.Padding(2, 6), s.Hover(s.Background(s.Palette.SurfaceHover)),
