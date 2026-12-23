@@ -12,27 +12,41 @@ import (
 // The aurora is curtains of light that stand on winding lines high over the
 // ground, seen from below: each point of the sky gathers the light of many
 // heights along the line of sight. That is a good deal of work for each point,
-// so it is done on a canvas far smaller than the window, once for a picture,
-// which the window and its panels then show enlarged. Nothing in it is sharp
-// enough to miss the rest. As it moves slowly it is also drawn half as often as
-// the other effects.
+// so it is done on a canvas far smaller than the window, which the window and
+// its panels then show enlarged. Nothing in it is sharp enough to miss the rest.
+// It also moves so slowly that a few canvases a second are enough: a picture is
+// a blend of the one before it and the one after.
 
 // auroraRate is how many pictures of it show in a second.
 const auroraRate = 15
 
+// auroraCanvases is how many canvases are worked out for a second of it,
+// however many pictures show.
+const auroraCanvases = 5
+
 // auroraTall is the share of the window's height it takes up.
 const auroraTall = 0.8
 
+// auroraFoot is the share of that where the last of its light is gone. The
+// shader has it too.
+const auroraFoot = 0.86
+
 const auroraW, auroraH = 448, 160
 
-var auroraSky = sync.OnceValue(func() *ui.Canvas { return ui.NewCanvas(auroraW, auroraH) })
+// auroraSkies are two canvases, for the moments before and after a picture.
+var auroraSkies = sync.OnceValue(func() [2]*ui.Canvas {
+	return [2]*ui.Canvas{ui.NewCanvas(auroraW, auroraH), ui.NewCanvas(auroraW, auroraH)}
+})
 
-// auroraShown is what the canvas holds.
-var auroraShown struct {
+// auroraMoment is what a canvas shows.
+type auroraMoment struct {
 	seconds float64
 	aspect  float32
 	tints   [4]s.Color
 }
+
+// auroraShown is what each canvas holds.
+var auroraShown [2]auroraMoment
 
 var auroraShader = sync.OnceValue(func() *shader.Shader {
 	return shader.MustCompile(`package main
@@ -93,15 +107,17 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 })
 
-// auroraShow enlarges the canvas, with a grain finer than one step of color
+// auroraShow enlarges the canvases, blended by On, with a grain finer than one step of color
 // that keeps the dark from banding.
 var auroraShow = sync.OnceValue(func() *shader.Shader {
 	return shader.MustCompile(`package main
 
 var Strength float
+var On float
 
 func Fragment(dst vec4, pos vec2) vec4 {
-	c := image0Sample(pos / rectSize() * image0Size())
+	at := pos / rectSize()
+	c := mix(image0Sample(at*image0Size()), image1Sample(at*image1Size()), On)
 	grain := (fract(sin(dot(dst.xy, vec2(12.9898, 78.233)))*43758.5453) - 0.5) / 200
 	return clamp(c*Strength+grain*min(c.a*12, 1), 0, 1)
 }
@@ -111,7 +127,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 func paintAurora(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, strength float32) {
 	sky := now.sheet
 	sky.H *= auroraTall
-	if r.Y >= sky.Y+sky.H {
+	if r.Y >= sky.Y+sky.H*auroraFoot {
 		return
 	}
 	strength *= float32(math.Sqrt(now.choice.amount))
@@ -120,16 +136,30 @@ func paintAurora(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, st
 			paintAuroraSimply(p, sky, now.seconds*now.choice.speed, tints, strength)
 			return
 		}
-		shown := auroraShown
-		shown.seconds, shown.aspect, shown.tints = 60+math.Mod(now.seconds*now.choice.speed*1.6, 7200), sky.W/sky.H, tints
-		if auroraShown != shown {
-			auroraShown = shown
-			auroraSky().Draw(p, func(cp *ui.Painter) {
-				auroraShader().Draw(cp, ui.Rect{W: auroraW, H: auroraH}, shader.Options{Uniforms: map[string]any{
-					"Tints": tintValues(tints), "Seconds": float32(shown.seconds), "Aspect": shown.aspect}})
-			})
+		// The even moments are on the first canvas and the odd on the second, so
+		// that one is worked out as each moment passes.
+		before, on := math.Modf(now.seconds * auroraCanvases)
+		var skies [2]*ui.Bitmap
+		for _, moment := range [2]float64{before, before + 1} {
+			n := int(math.Mod(moment, 2))
+			shown := auroraMoment{60 + math.Mod(moment/auroraCanvases*now.choice.speed*1.6, 7200), sky.W / sky.H, tints}
+			if auroraShown[n] != shown {
+				auroraShown[n] = shown
+				auroraSkies()[n].Draw(p, func(cp *ui.Painter) {
+					auroraShader().Draw(cp, ui.Rect{W: auroraW, H: auroraH}, shader.Options{Uniforms: map[string]any{
+						"Tints": tintValues(tints), "Seconds": float32(shown.seconds), "Aspect": shown.aspect}})
+				})
+			}
+			skies[n] = auroraSkies()[n].Bitmap()
 		}
-		auroraShow().Draw(p, sky, shader.Options{Images: [4]*ui.Bitmap{auroraSky().Bitmap()}, Uniforms: map[string]any{"Strength": strength}})
+		if math.Mod(before, 2) == 1 {
+			on = 1 - on
+		}
+		lit := sky
+		lit.H *= auroraFoot
+		p.Clip(lit, 0, func() {
+			auroraShow().Draw(p, sky, shader.Options{Images: [4]*ui.Bitmap{skies[0], skies[1]}, Uniforms: map[string]any{"Strength": strength, "On": float32(on)}})
+		})
 	})
 }
 

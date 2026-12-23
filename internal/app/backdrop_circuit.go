@@ -92,48 +92,66 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	tint := Tints[int(instanceData(9)+0.5)].rgb
 	x := at.x
 	high := abs(rise)
-	aside := ramp(x-bend, 2) - ramp(x-bend-high, 2)
-	slope := 1/(1+exp(clamp(-(x-bend)/2, -30, 30))) - 1/(1+exp(clamp(-(x-bend-high)/2, -30, 30)))
+	// Away from the bend, which is most of it, the cable lies flat.
+	aside := 0.0
+	slope := 0.0
+	if x > bend+high+24 {
+		aside = high
+	} else if x > bend-24 {
+		aside = ramp(x-bend, 2) - ramp(x-bend-high, 2)
+		slope = 1/(1+exp(clamp(-(x-bend)/2, -30, 30))) - 1/(1+exp(clamp(-(x-bend-high)/2, -30, 30)))
+	}
 	off := (at.y - aside*sign(rise)) / sqrt(1+slope*slope)
 	d := abs(off)
+	p := vec2(x-station, at.y)
+	r := length(p)
+	relay := station > 0 && r < 34
+	// No light reaches further.
+	if d >= 34 && !relay {
+		return vec4(0)
+	}
 	// Quads meet without a seam, each with half of the pixel they share.
 	inside := clamp(x*pixelScale()+0.5, 0, 1) * clamp((long-x)*pixelScale()+0.5, 0, 1)
 	along := instanceData(5) + x + aside*0.4142
 	flow := instanceData(7) - Seconds*instanceData(6)
 	place := along/900 + flow
 	one := lit(fract(place))
-	soft := smoothstep(34, 14, d)
-	// The two rails of the conduit, with the bolt between them.
-	rail := exp(-(d-5) * (d-5) / 0.3)
-	v := (0.15 + 0.55*one.x) * rail
-	v += one.x * (0.8*exp(-d*d/(1.2+2.4*one.x)) + 0.2*exp(-d*0.12)*soft)
-	v += one.y * 0.5 * exp(-d*d/40)
-	// A faint stream runs on between the bolts.
-	wave := 0.5 + 0.5*sin(6.2831853*6*place)
-	v += 0.2 * wave * wave * wave * exp(-d*d/1.2)
-	// Two strands wind round the bolt, the far side of each dimmer.
-	turn := along*0.115 - Seconds*2.4
-	wide := 11 * smoothstep(0.02, 0.5, one.x)
-	first := off - sin(turn)*wide
-	second := off + sin(turn)*wide
-	lean := 1 + wide*wide*0.0132*cos(turn)*cos(turn)
-	depth := 0.5 + 0.35*cos(turn)
-	v += one.x * 0.75 * (depth*exp(-first*first/(0.7*lean)) + (1-depth)*exp(-second*second/(0.7*lean)))
+	v := one.x * 0.2 * exp(-d*0.12) * smoothstep(34, 14, d)
+	// All but the glow keeps close to the cable.
+	if d < 18 {
+		// The two rails of the conduit, with the bolt between them.
+		v += (0.15 + 0.55*one.x) * exp(-(d-5)*(d-5)/0.3)
+		v += one.x * 0.8 * exp(-d*d/(1.2+2.4*one.x))
+		v += one.y * 0.5 * exp(-d*d/40)
+		// A faint stream runs on between the bolts.
+		wave := 0.5 + 0.5*sin(6.2831853*6*place)
+		v += 0.2 * wave * wave * wave * exp(-d*d/1.2)
+		// Two strands wind round the bolt, the far side of each dimmer.
+		if one.x > 0.003 {
+			turn := along*0.115 - Seconds*2.4
+			wide := 11 * smoothstep(0.02, 0.5, one.x)
+			first := off - sin(turn)*wide
+			second := off + sin(turn)*wide
+			lean := 1 + wide*wide*0.0132*cos(turn)*cos(turn)
+			depth := 0.5 + 0.35*cos(turn)
+			v += one.x * 0.75 * (depth*exp(-first*first/(0.7*lean)) + (1-depth)*exp(-second*second/(0.7*lean)))
+		}
+	}
 	v *= inside
 	white := one.y * exp(-d*d/9) * 0.9
-	if station > 0 {
+	if relay {
 		// A relay: a core, with rings turning about it either way. A bolt
 		// charges it, and leaves a ring that spreads.
 		here := fract((instanceData(5)+station)/900 + flow)
 		near := here * 900
 		gone := (1 - here) * 900
 		charge := max(exp(-near/70), exp(-gone/110))
-		p := vec2(x-station, at.y)
-		r := length(p)
 		v *= smoothstep(9, 12, r)
-		v += (0.3 + 0.6*charge) * arc(p, r, 11, 3, Seconds*0.9)
-		v += (0.16 + 0.5*charge) * arc(p, r, 17, 2, -Seconds*0.6)
-		v += (0.22 + 0.7*charge) * exp(-(r-5)*(r-5)/0.6)
+		if r < 21 {
+			v += (0.3 + 0.6*charge) * arc(p, r, 11, 3, Seconds*0.9)
+			v += (0.16 + 0.5*charge) * arc(p, r, 17, 2, -Seconds*0.6)
+			v += (0.22 + 0.7*charge) * exp(-(r-5)*(r-5)/0.6)
+		}
 		v += (0.2 + 0.8*charge) * exp(-r*r/(2+7*charge))
 		v += charge * 0.22 * exp(-r*0.1) * smoothstep(34, 18, r)
 		ring := 11 + gone*0.12
