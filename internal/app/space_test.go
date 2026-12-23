@@ -21,12 +21,14 @@ func TestSpaceThemeSurvivesAccentOverride(t *testing.T) {
 
 func TestSpaceStarsDriftAndTwinkle(t *testing.T) {
 	for _, star := range spaceStars[:50] {
-		x0, y0, a0 := star.at(0, defaultStarDirection)
-		x1, y1, a1 := star.at(1, defaultStarDirection)
+		x0, y0 := star.at(0, defaultStarDirection)
+		x1, y1 := star.at(1, defaultStarDirection)
+		a0, a1 := star.shine(0), star.shine(1)
 		if x0 == x1 || y0 == y1 || a0 == a1 {
 			t.Fatalf("a star rested: %v,%v,%v then %v,%v,%v", x0, y0, a0, x1, y1, a1)
 		}
-		x, y, alpha := star.at(3599, defaultStarDirection)
+		x, y := star.at(3599, defaultStarDirection)
+		alpha := star.shine(3599)
 		if x < 0 || x > spaceWidth || y < 0 || y > spaceHeight || alpha < 0 || alpha > 1 {
 			t.Fatalf("a star left the field: %v,%v,%v", x, y, alpha)
 		}
@@ -37,11 +39,11 @@ func TestRandomStarsGoTheirOwnWays(t *testing.T) {
 	random := starDirectionFor("random")
 	headings := map[[2]bool]bool{}
 	for _, star := range spaceStars[:50] {
-		x0, y0, _ := star.at(0, random)
+		x0, y0 := star.at(0, random)
 		if x0 != star.x || y0 != star.y {
 			t.Fatalf("a star jumped at the start: %v,%v from %v,%v", x0, y0, star.x, star.y)
 		}
-		x1, y1, _ := star.at(1, random)
+		x1, y1 := star.at(1, random)
 		headings[[2]bool{x1 > x0, y1 > y0}] = true
 	}
 	if len(headings) != 4 {
@@ -77,5 +79,45 @@ func TestSpaceListSelectionIsGray(t *testing.T) {
 		if got.R != want.R || got.G != want.G || got.B != want.B {
 			t.Errorf("%s chosen row is %v, want %v", name, got, want)
 		}
+	}
+}
+
+// The shaders run only on a GPU, which tests do not have, and a mistake in one
+// would show as a panic when the user picks an effect.
+func TestBackdropShadersCompile(t *testing.T) {
+	markShader()
+	starShader()
+}
+
+func TestSpaceMomentFillsItsWindow(t *testing.T) {
+	sheet := ui.Rect{W: 1400, H: 900}
+	meteors := 0
+	for step := range 4000 {
+		now := spaceMoment{sheet: sheet, seconds: float64(step) / 20, pace: 3, way: defaultStarDirection}
+		meteors += len(now.meteor(nil))
+		if step%1000 != 0 {
+			continue
+		}
+		var quarters [4]int
+		for _, seen := range now.layOut(nil) {
+			if seen.x < -16 || seen.y < -16 || seen.x > sheet.W+16 || seen.y > sheet.H+16 {
+				t.Fatalf("a star outside the window: %v,%v", seen.x, seen.y)
+			}
+			quarter := 0
+			if seen.x > sheet.W/2 {
+				quarter++
+			}
+			if seen.y > sheet.H/2 {
+				quarter += 2
+			}
+			quarters[quarter]++
+		}
+		if min(quarters[0], quarters[1], quarters[2], quarters[3]) < 40 {
+			t.Errorf("part of the sky is bare at step %d: %v", step, quarters)
+		}
+	}
+	// 200 seconds: a few, each under a second long.
+	if meteors == 0 || meteors > 15*20 {
+		t.Errorf("shooting stars show in %d of 4000 pictures", meteors)
 	}
 }

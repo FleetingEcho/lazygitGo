@@ -91,6 +91,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Background effect", "An animated scene behind the window"},
 	{settingsPageAppearance, "Star speed", "How fast the stars drift and twinkle"},
 	{settingsPageAppearance, "Star direction", "Which way the stars drift"},
+	{settingsPageAppearance, "Rain direction", "Which way the wind blows the rain"},
 	{settingsPageAppearance, "Rain speed", "How fast the drops fall"},
 	{settingsPageAppearance, "Rain amount", "How many drops fall at once"},
 	{settingsPageAppearance, "Rain bounce", "How high the drops splash"},

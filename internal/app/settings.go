@@ -354,6 +354,9 @@ type appSettings struct {
 	RainSpeed  float64 `json:"rainSpeed,omitempty"`
 	RainAmount float64 `json:"rainAmount,omitempty"`
 	RainBounce float64 `json:"rainBounce,omitempty"`
+	// RainAngle is how far from straight down the rain falls, in degrees, to
+	// the right when positive. Nil is defaultRainAngle.
+	RainAngle *float64 `json:"rainAngle,omitempty"`
 	// The Ripple fields shape the rings where drops land; see rippleLook. Zero
 	// is the default.
 	RippleSize       float64 `json:"rippleSize,omitempty"`

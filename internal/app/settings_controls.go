@@ -25,7 +25,7 @@ var soughtSetting, soughtSection string
 // that has no label of its own to find.
 var settingsSections = map[string]string{
 	"Customize theme": "Theme", "Background opacity": "Home background", "Star speed": "Background effect", "Star direction": "Background effect",
-	"Rain speed": "Background effect", "Rain amount": "Background effect", "Rain bounce": "Background effect",
+	"Rain direction": "Background effect", "Rain speed": "Background effect", "Rain amount": "Background effect", "Rain bounce": "Background effect",
 	"Ripple size": "Background effect", "Ripple height": "Background effect", "Ripple brightness": "Background effect", "Ripple depth": "Background effect", "Ripple rings": "Background effect",
 	"Background fetch interval": "Background fetch",
 	"Editor command":            "Presets", "Add editor": "Presets",
