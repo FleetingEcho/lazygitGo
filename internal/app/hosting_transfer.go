@@ -404,7 +404,7 @@ func (a *app) addImportedHostingProfiles(imports []hostingImport) {
 	}
 }
 
-// hostingImportButton sits beside "Add configuration".
+// hostingImportButton sits beside "Add".
 func (a *app) hostingImportButton() {
 	iconTextButton("Import", "Add a configuration from a JSON file", folderOpenIcon, false, a.importHostingProfile)
 }

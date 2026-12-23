@@ -347,7 +347,7 @@ macOS 上若找不到 `lazygitgo` 命令，在命令面板執行 **安裝 lazygi
 2. 開啟 **拉取請求** 頁，篩選、查看討論、差異和檢查結果。
 3. 在分支上按 `Shift+G` 直接在瀏覽器開啟。
 
-在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上，應用程式內可以留言、回覆、核准，也可以合併、關閉、重新開啟或標記為可審閱；前三者還能建立新請求。這些操作需要 token 有寫入權限：GitLab 需要 `api`，Gitea 需要 `write:repository` 與 `write:issue`。使用唯讀 token 時頁面會說明原因。Bitbucket 為唯讀。
+在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上，應用程式內可以留言、回覆、核准，也可以合併、關閉、重新開啟或標記為可審閱；前三者還能建立新請求。這些操作需要 token 有寫入權限：GitLab 需要 `api`，Gitea 需要 `write:repository` 與 `write:issue`。使用唯讀 token 時頁面會說明原因。Bitbucket 為唯讀。 這些操作仍是測試版，預設關閉，需要在 Git 託管設定或應用程式設定中開啟「拉取/合併請求寫入操作（測試版）」。
 
 ## Jujutsu（jj）
 

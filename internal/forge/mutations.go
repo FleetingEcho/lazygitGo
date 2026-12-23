@@ -18,6 +18,8 @@ const (
 	MutationLineComment MutationKind = "line-comment"
 	MutationResolve     MutationKind = "resolve"
 	MutationApprove     MutationKind = "approve"
+	// MutationDelete removes the one comment Discussion.CommentID names.
+	MutationDelete MutationKind = "delete"
 )
 
 // Mutation describes one review-side effect without exposing provider command
@@ -64,6 +66,14 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 	if isBitbucketTool(tool) {
 		return errors.New("Bitbucket pull requests are read-only in this app")
 	}
+	if mutation.Kind == MutationDelete {
+		if id, err := strconv.ParseInt(mutation.Discussion.CommentID, 10, 64); err != nil || id <= 0 || tool == gerritTool {
+			return errors.New("this comment cannot be deleted")
+		}
+		if tool == giteaTool {
+			return explainAccess(Gitea, c.deleteGiteaComment(ctx, request, mutation.Discussion))
+		}
+	}
 	if tool == gerritTool {
 		return explainAccess(Gerrit, c.mutateGerrit(ctx, request, mutation))
 	}
@@ -88,6 +98,13 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 func githubMutationArgs(request ChangeRequest, mutation Mutation) ([]string, error) {
 	base := fmt.Sprintf("repos/{owner}/{repo}/pulls/%d", request.Number)
 	switch mutation.Kind {
+	case MutationDelete:
+		// Comments on the diff and on the conversation are different objects.
+		kind := "issues"
+		if mutation.Discussion.Kind == DiscussionCode {
+			kind = "pulls"
+		}
+		return []string{"api", "--method", "DELETE", "repos/{owner}/{repo}/" + kind + "/comments/" + mutation.Discussion.CommentID}, nil
 	case MutationComment:
 		return writeAPIArgs(fmt.Sprintf("repos/{owner}/{repo}/issues/%d/comments", request.Number), "body", mutation.Body), nil
 	case MutationReply:
@@ -141,6 +158,8 @@ func githubMutationArgs(request ChangeRequest, mutation Mutation) ([]string, err
 func gitlabMutationArgs(request ChangeRequest, mutation Mutation) ([]string, error) {
 	base := fmt.Sprintf("projects/:fullpath/merge_requests/%d", request.Number)
 	switch mutation.Kind {
+	case MutationDelete:
+		return []string{"api", "--method", "DELETE", base + "/notes/" + mutation.Discussion.CommentID}, nil
 	case MutationComment:
 		return writeAPIArgs(base+"/notes", "body", mutation.Body), nil
 	case MutationReply:

@@ -74,6 +74,9 @@ type Standing struct {
 	// Head is the source commit this standing was read at. A merge or an
 	// approval names it, so the server refuses if the branch has moved.
 	Head string
+	// Viewer is the account the token belongs to, as comments name their
+	// authors; empty when unknown.
+	Viewer string
 	// ServerMerges says the server decides how a merge lands and writes its
 	// own commit, so there is no method or message to choose.
 	ServerMerges bool

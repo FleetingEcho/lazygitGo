@@ -371,6 +371,7 @@ type giteaReviewComment struct {
 	OriginalPosition int        `json:"original_position"`
 	CreatedAt        string     `json:"created_at"`
 	UpdatedAt        string     `json:"updated_at"`
+	ReviewID         int64      `json:"pull_request_review_id"`
 }
 
 // giteaPaged reads an endpoint page by page until a short page.
@@ -484,7 +485,8 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 	}
 	for _, comment := range comments {
 		detail.Discussions = append(detail.Discussions, Discussion{
-			ID: strconv.FormatInt(comment.ID, 10), Kind: DiscussionGeneral, Author: comment.User.Login,
+			ID: strconv.FormatInt(comment.ID, 10), CommentID: strconv.FormatInt(comment.ID, 10),
+			Kind: DiscussionGeneral, Author: comment.User.Login,
 			AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body, CreatedAt: parseTime(comment.CreatedAt),
 		})
 	}
@@ -591,7 +593,7 @@ func groupGiteaCodeComments(comments []giteaReviewComment, resolvable bool) []Di
 			id := strconv.FormatInt(comment.ID, 10)
 			index[k] = len(threads)
 			threads = append(threads, Discussion{
-				ID: id, ReplyID: id, Kind: DiscussionCode, Author: comment.User.Login,
+				ID: id, ReplyID: id, CommentID: id, ReviewID: strconv.FormatInt(comment.ReviewID, 10), Kind: DiscussionCode, Author: comment.User.Login,
 				AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body,
 				CreatedAt: parseTime(comment.CreatedAt), Path: comment.Path, Line: line, OldSide: oldSide,
 				Resolvable: resolvable,
@@ -599,7 +601,7 @@ func groupGiteaCodeComments(comments []giteaReviewComment, resolvable bool) []Di
 			position = len(threads) - 1
 		} else {
 			threads[position].Replies = append(threads[position].Replies, Comment{
-				ID: strconv.FormatInt(comment.ID, 10), Author: comment.User.Login,
+				ID: strconv.FormatInt(comment.ID, 10), ReviewID: strconv.FormatInt(comment.ReviewID, 10), Author: comment.User.Login,
 				AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body, CreatedAt: parseTime(comment.CreatedAt),
 			})
 		}
@@ -800,6 +802,25 @@ func giteaWrite(endpoint string, body any) ([]string, error) {
 		return nil, err
 	}
 	return append(args, "--body", string(data)), nil
+}
+
+// deleteGiteaComment deletes one comment. Forgejo removes a comment on the
+// diff only through its review; Gitea has no such address, and removes it as
+// any other comment, which Forgejo answers without deleting.
+func (c *cliClient) deleteGiteaComment(ctx context.Context, request ChangeRequest, comment Discussion) error {
+	remove := func(endpoint string) error {
+		_, err := c.runner.RunHostingCommand(ctx, giteaTool, []string{"api", "--method", "DELETE", endpoint})
+		return err
+	}
+	if review, err := strconv.ParseInt(comment.ReviewID, 10, 64); comment.Kind == DiscussionCode && err == nil && review > 0 {
+		err = remove(fmt.Sprintf("{repository}/pulls/%d/reviews/%d/comments/%s", request.Number, review, comment.CommentID))
+		// A server without that address says it was not found, or, as
+		// Gitea with the path half matching, that the method is not allowed.
+		if err == nil || !strings.Contains(err.Error(), "(HTTP 404)") && !strings.Contains(err.Error(), "(HTTP 405)") {
+			return err
+		}
+	}
+	return remove("{repository}/issues/comments/" + comment.CommentID)
 }
 
 // giteaMutationArgs builds the request for one review action. A reply to a

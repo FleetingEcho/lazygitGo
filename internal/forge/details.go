@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -107,7 +108,12 @@ type ReviewCommit struct {
 }
 
 type Discussion struct {
-	ID        string
+	ID string
+	// CommentID names the comment itself where it can be deleted, as ID names
+	// the thread on some providers. ReviewID is the review it was posted in,
+	// which Forgejo asks for.
+	CommentID string
+	ReviewID  string
 	ReplyID   string
 	Kind      DiscussionKind
 	Author    string
@@ -140,6 +146,7 @@ const (
 
 type Comment struct {
 	ID           string
+	ReviewID     string
 	AuthorAvatar string
 	Author       string
 	Body         string
@@ -463,7 +470,8 @@ func githubDiscussion(comment githubComment) Discussion {
 		line = *comment.OriginalLine
 	}
 	return Discussion{
-		ID: strconv.FormatInt(comment.ID, 10), Kind: DiscussionGeneral, Author: comment.User.Login, AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body,
+		ID: strconv.FormatInt(comment.ID, 10), CommentID: strconv.FormatInt(comment.ID, 10),
+		Kind: DiscussionGeneral, Author: comment.User.Login, AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body,
 		CreatedAt: parseTime(comment.CreatedAt), Path: comment.Path, Line: line,
 		Outdated: comment.Path != "" && comment.Line == nil,
 		OldSide:  comment.Side == "LEFT",
@@ -651,13 +659,18 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 		base + "/commits?per_page=100",
 		base + "/discussions?per_page=100",
 	}
+	// Read at once: one after another, the reader waits for the sum of them.
 	responses := make([][]byte, len(paths))
+	failures := make([]error, len(paths))
+	var reading sync.WaitGroup
 	for i, endpoint := range paths {
-		data, err := c.api(ctx, "glab", endpoint)
+		reading.Go(func() { responses[i], failures[i] = c.api(ctx, "glab", endpoint) })
+	}
+	reading.Wait()
+	for _, err := range failures {
 		if err != nil {
 			return Detail{}, fmt.Errorf("load GitLab merge request detail: %w", err)
 		}
-		responses[i] = data
 	}
 	labelNames := map[int64]string{}
 	if data, err := c.api(ctx, "glab", base+"/resource_label_events?per_page=100"); err == nil {
@@ -742,7 +755,7 @@ func gitlabComment(note gitlabNote) Discussion {
 		author = note.Author.Name
 	}
 	discussion := Discussion{
-		ID: strconv.FormatInt(note.ID, 10), Kind: DiscussionThread, Author: author, Body: note.Body,
+		ID: strconv.FormatInt(note.ID, 10), CommentID: strconv.FormatInt(note.ID, 10), Kind: DiscussionThread, Author: author, Body: note.Body,
 		CreatedAt: parseTime(note.CreatedAt), AuthorAvatar: safeWebURL(note.Author.AvatarURL), Resolved: note.Resolved,
 		Resolvable: note.Resolvable, System: note.System,
 	}

@@ -45,7 +45,7 @@ var (
 func (a *app) requestActivityEntries(detail forge.Detail) []forge.Discussion {
 	cache := &a.changeRequests.activity
 	system := a.requestPartVisible(requestPartActivity)
-	if cache.valid && cache.token == a.changeRequests.detailToken && cache.system == system {
+	if cache.valid && cache.of == a.changeRequests.detail && cache.system == system {
 		return cache.entries
 	}
 	entries := make([]forge.Discussion, 0, len(detail.Discussions))
@@ -59,7 +59,7 @@ func (a *app) requestActivityEntries(detail forge.Detail) []forge.Discussion {
 		x, y := entries[i].CreatedAt, entries[j].CreatedAt
 		return !x.IsZero() && !y.IsZero() && x.Before(y)
 	})
-	*cache = requestActivityCache{valid: true, token: a.changeRequests.detailToken, system: system, entries: entries}
+	*cache = requestActivityCache{valid: true, of: a.changeRequests.detail, system: system, entries: entries}
 	return entries
 }
 
@@ -195,6 +195,7 @@ func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, las
 					if d.State != "" {
 						pill(tr(d.State), decisionColor(d.State), nil)
 					}
+					a.deleteCommentButton(d)
 				})
 				if d.Resolved {
 					line := tr("Resolved")
@@ -271,12 +272,44 @@ func (a *app) activityThreadBody(detail forge.Detail, d forge.Discussion) {
 						ui.Text(reply.Author).Style(s.FontWeight(s.Bold), smallText(1))
 						ui.Text(relativeTime(reply.CreatedAt)).Style(s.TextColor(s.Palette.TextMuted), smallText(1)).
 							Tooltip(requestTime(reply.CreatedAt))
+						a.deleteCommentButton(forge.Discussion{Kind: d.Kind, Author: reply.Author, Body: reply.Body,
+							CommentID: reply.ID, ReviewID: reply.ReviewID})
 					})
 					a.requestMarkdown(reply.Body)
 				})
 			})
 		}
 		a.discussionActions(d)
+	})
+}
+
+// deleteCommentButton removes a comment of the viewer's own, after asking.
+func (a *app) deleteCommentButton(d forge.Discussion) {
+	standing := a.changeRequests.standing
+	if d.CommentID == "" || d.System || standing == nil || standing.Viewer == "" ||
+		!strings.EqualFold(standing.Viewer, d.Author) || a.requestReadOnly() {
+		return
+	}
+	ui.Spacer()
+	iconButton("Delete comment", "Delete comment", trashIcon,
+		liveBool(func() bool { return a.changeRequests.mutationBusy }),
+		func() { a.confirmDeleteComment(d) })
+}
+
+func (a *app) confirmDeleteComment(d forge.Discussion) {
+	excerpt, _, _ := strings.Cut(strings.TrimSpace(d.Body), "\n")
+	if runes := []rune(excerpt); len(runes) > 80 {
+		excerpt = string(runes[:80]) + "…"
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Delete comment",
+		message:      excerpt,
+		detail:       "The comment is removed from the server. This cannot be undone.",
+		confirmLabel: "Delete comment",
+		destructive:  true,
+		run: func() {
+			a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationDelete, Discussion: d})
+		},
 	})
 }
 

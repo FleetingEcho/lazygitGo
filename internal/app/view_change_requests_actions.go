@@ -24,13 +24,15 @@ var changeRequestCheckingPause = 2 * time.Second
 // cached: whether it can merge changes with every push and check.
 func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.Client, keep bool) {
 	cr := &a.changeRequests
-	// While the same request is read again its buttons stay where they are.
+	cr.standingPending = false
+	// The answer for the request being read again replaces the one held.
 	if !keep {
 		cr.standing, cr.standingErr = nil, ""
 	}
-	if !forge.CanWrite(item.Provider) || cr.readOnly || !a.canMutateGitWorkspace() {
+	if !a.settings.RequestWrites || !forge.CanWrite(item.Provider) || cr.readOnly || !a.canMutateGitWorkspace() {
 		return
 	}
+	cr.standingPending = true
 	token, generation := cr.detailToken, a.generation
 	ctx := a.changeRequestWorkContext()
 	go func() {
@@ -47,6 +49,7 @@ func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.C
 				if !ok {
 					return false
 				}
+				a.changeRequests.standingPending = false
 				if err != nil {
 					a.changeRequests.standingErr = safeError(err)
 				} else {
@@ -83,24 +86,8 @@ func (a *app) requestOffer(kind forge.ActionKind) (forge.Offer, bool) {
 	return a.changeRequests.standing.Offer(kind)
 }
 
-// changeRequestActions is the header's row of buttons that change the request.
+// changeRequestActions is the card's row of buttons that change the request.
 func (a *app) changeRequestActions(item forge.ChangeRequest) {
-	// Say why there are no buttons when the credentials are the reason.
-	if a.changeRequests.readOnly && forge.CanWrite(item.Provider) && a.canMutateGitWorkspace() {
-		hint := forge.HintAnonymousAccess
-		if item.Provider == forge.GitLab {
-			hint = forge.HintGitLabReadOnly
-		}
-		ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-		return
-	}
-	if a.requestReadOnly() {
-		return
-	}
-	if message := a.changeRequests.standingErr; message != "" {
-		ui.Text(trf("Actions are unavailable: %s", message)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-		return
-	}
 	merge, canMerge := a.requestOffer(forge.ActionMerge)
 	approve, canApprove := a.requestOffer(forge.ActionApprove)
 	_, canReady := a.requestOffer(forge.ActionReady)
@@ -109,55 +96,57 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 	_, canReopen := a.requestOffer(forge.ActionReopen)
 	// Nobody approves their own request, so the button would never work.
 	canApprove = canApprove && approve.Blocked != forge.BlockedOwnRequest
-	if !canMerge && !canApprove && !canReady && !canDraft && !canClose && !canReopen {
-		return
+	if canMerge {
+		button := navPrimaryButton(tr("Merge…")).
+			Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || merge.Blocked != "" })).
+			OnClick(handler(func() { a.confirmMergeRequest(item) }))
+		if merge.Blocked != "" {
+			button.Tooltip(tr(merge.Blocked))
+		}
 	}
-	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
-	perform := func(kind forge.ActionKind, done string) func() {
-		return func() { a.beginChangeRequestAction(item, forge.Action{Kind: kind}, done) }
+	if canApprove {
+		button := navButton(tr("Approve")).
+			Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || approve.Blocked != "" })).
+			OnClick(handler(func() {
+				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: a.requestHead()})
+			}))
+		if approve.Blocked != "" {
+			button.Tooltip(tr(approve.Blocked))
+		}
 	}
-	ui.Row().Style(s.Gap(8), s.Wrap(true), s.Align(s.Center)).Children(func() {
-		if canMerge {
-			button := navPrimaryButton(tr("Merge…")).
-				Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || merge.Blocked != "" })).
-				OnClick(handler(func() { a.confirmMergeRequest(item) }))
-			if merge.Blocked != "" {
-				button.Tooltip(tr(merge.Blocked))
-			}
-		}
-		if canApprove {
-			button := navButton(tr("Approve")).
-				Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || approve.Blocked != "" })).
-				OnClick(handler(func() {
-					a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: a.requestHead()})
-				}))
-			if approve.Blocked != "" {
-				button.Tooltip(tr(approve.Blocked))
-			}
-		}
-		if canReady {
-			navButton(tr("Ready for review")).Disabled(busy).
-				OnClick(handler(perform(forge.ActionReady, "Marked as ready for review")))
-		}
-		if canDraft {
-			navButton(tr("Convert to draft")).Disabled(busy).
-				OnClick(handler(perform(forge.ActionDraft, "Converted to draft")))
-		}
-		if canClose {
-			navButton(tr("Close request")).Disabled(busy).OnClick(handler(func() { a.confirmCloseRequest(item) }))
-		}
-		if canReopen {
-			navButton(tr("Reopen request")).Disabled(busy).
-				OnClick(handler(perform(forge.ActionReopen, "Reopened the request")))
-		}
-		ui.Show(busy, func() {
-			ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
-		})
-		// Conflicts and a stale branch have their own line below, with the fix.
-		if canMerge && merge.Blocked != "" && !a.requestHasUpdateNotice(item) {
-			ui.Text(tr(merge.Blocked)).Style(s.TextColor(s.Palette.Warning), smallText(1))
-		}
+	if canReopen {
+		navButton(tr("Reopen request")).OnClick(handler(func() {
+			a.confirmRequestState(item, "Reopen request", "It is open for review and merging again.", forge.ActionReopen, "Reopened the request")
+		}))
+	}
+	ui.Spacer()
+	// A draft's way to ready is beside the check that says it is one.
+	if canReady && !item.Draft {
+		navButton(tr("Ready for review")).OnClick(handler(func() { a.confirmReadyRequest(item) }))
+	}
+	if canDraft {
+		navButton(tr("Convert to draft")).OnClick(handler(func() {
+			a.confirmRequestState(item, "Convert to draft", "It cannot be merged until it is marked as ready again.", forge.ActionDraft, "Converted to draft")
+		}))
+	}
+	if canClose {
+		navButton(tr("Close request")).OnClick(handler(func() { a.confirmCloseRequest(item) }))
+	}
+}
+
+// confirmRequestState asks before a change of the request's own state.
+func (a *app) confirmRequestState(item forge.ChangeRequest, title, detail string, kind forge.ActionKind, done string) {
+	a.askConfirm(confirmRequest{
+		title:        title,
+		message:      requestNumberText(item) + " " + item.Title,
+		detail:       detail,
+		confirmLabel: title,
+		run:          func() { a.beginChangeRequestAction(item, forge.Action{Kind: kind}, done) },
 	})
+}
+
+func (a *app) confirmReadyRequest(item forge.ChangeRequest) {
+	a.confirmRequestState(item, "Mark as ready", "Reviewers can merge it from then on.", forge.ActionReady, "Marked as ready for review")
 }
 
 // requestHead is the commit the reader is looking at: the loaded detail's,
@@ -345,7 +334,7 @@ func (a *app) newRequestTitle() string {
 // requestCreateInApp says the New pull request button opens the app's own form.
 func (a *app) requestCreateInApp() bool {
 	cr := &a.changeRequests
-	return !a.jjMode() && forge.CanCreate(cr.provider) && !cr.readOnly && a.canMutateGitWorkspace()
+	return a.settings.RequestWrites && !a.jjMode() && forge.CanCreate(cr.provider) && !cr.readOnly && a.canMutateGitWorkspace()
 }
 
 // newRequestDraft is the form of a request being opened.

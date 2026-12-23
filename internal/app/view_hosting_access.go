@@ -64,6 +64,7 @@ func (a *app) hostingAccessModal() {
 						return
 					}
 					a.hostingAccessList()
+					a.requestWritesSwitch()
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(0, 0, 4)).Children(func() {
 						iconTextButton("Set gh/glab path", "Set gh/glab path", folderIcon, false, a.openHostingToolPaths)
 						iconTextButton("Set git-lfs path", "Where git finds git-lfs when it is not on the app's PATH", folderIcon, false, a.openGitLFSPath)
@@ -104,7 +105,7 @@ func (a *app) hostingAccessList() {
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Text(tr("Saved configurations")).Style(s.FontWeight(s.Bold), s.Grow(1))
 		a.hostingImportButton()
-		iconTextButton("Add configuration", "Add a Git host", plusIcon, true, a.beginHostingProfile)
+		iconTextButton("Add", "Add a Git host", plusIcon, true, a.beginHostingProfile)
 	})
 	note := func(color s.Color, text func() string) {
 		ui.Show(live(func() bool { return text() != "" }), func() {
