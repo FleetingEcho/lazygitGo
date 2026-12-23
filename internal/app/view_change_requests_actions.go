@@ -244,7 +244,7 @@ func (a *app) beginChangeRequestAction(item forge.ChangeRequest, action forge.Ac
 	}
 	cr.mutationToken++
 	token, generation := cr.mutationToken, a.generation
-	cr.mutationBusy, cr.mutationErr = true, ""
+	cr.mutationBusy, cr.mutationErr, cr.quiet = true, "", false
 	client := forge.NewCLIClient(runner)
 	ctx := a.changeRequestWorkContext()
 	go func() {
@@ -264,6 +264,10 @@ func (a *app) beginChangeRequestAction(item forge.ChangeRequest, action forge.Ac
 				a.notify("success", done, requestNumberText(item)+" "+item.Title)
 			}
 			changed := err == nil || errors.Is(err, forge.ErrBranchNotDeleted)
+			if changed && action.Kind == forge.ActionMerge && a.canFetchAndTag() && len(a.snapshot.Remotes) > 0 {
+				// The target has moved on the server; the graph should show it.
+				a.fetchRemotes()
+			}
 			a.showChangedRequest(item, action.Kind, changed)
 			return true
 		})

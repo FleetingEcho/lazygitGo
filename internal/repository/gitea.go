@@ -224,7 +224,7 @@ func runGitea(ctx context.Context, target giteaTarget, arguments []string) (stri
 	if target.token != "" {
 		httpRequest.Header.Set("Authorization", "token "+target.token)
 	}
-	response, err := giteaHTTPClient.Do(httpRequest)
+	response, err := doHostingRequest(giteaHTTPClient, httpRequest)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr

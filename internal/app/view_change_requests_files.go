@@ -162,7 +162,11 @@ func (a *app) changeRequestCommits(detail forge.Detail) {
 			a.requestCommitCard(item, commit.SHA, func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 					ui.Text(commit.Title).Style(s.SingleLine(true)).Tooltip(commit.Title)
-					ui.Text(commit.Author).Style(muted, smallText(1))
+					who := commit.Author
+					if age := relativeTime(commit.AuthoredAt); age != "" {
+						who = strings.TrimPrefix(who+" · "+age, " · ")
+					}
+					ui.Text(who).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(requestTime(commit.AuthoredAt))
 				})
 				if len(commit.SHA) >= 8 {
 					ui.Text(commit.SHA[:8]).Style(muted, smallText(1),
@@ -427,15 +431,40 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 	if maximized {
 		searchRef, fileList = &cr.drawerSearch, &cr.drawerFileList
 	}
-	shown := func() []int {
+	type rowsFor struct {
+		query     string
+		tree      bool
+		collapsed uint64
+	}
+	var builtFor rowsFor
+	var rows []fileTreeRow
+	matches := 0
+	// shown are the rows, laid out again only when what they depend on changes.
+	shown := func() []fileTreeRow {
 		query := strings.ToLower(strings.TrimSpace(cr.fileQuery))
-		indices := make([]int, 0, len(detail.Files))
+		wanted := rowsFor{query, a.fileTreeMode, collapsedSignature(a.fileTreeCollapsed)}
+		if rows != nil && wanted == builtFor {
+			return rows
+		}
+		var paths []string
+		var sources []int
 		for i, entry := range detail.Files {
 			if query == "" || strings.Contains(strings.ToLower(entry.Path+"\n"+entry.PreviousPath), query) {
-				indices = append(indices, i)
+				paths, sources = append(paths, entry.Path), append(sources, i)
 			}
 		}
-		return indices
+		folded := a.fileTreeCollapsed
+		if query != "" {
+			folded = nil
+		}
+		rows = buildFileTreeRows(paths, a.fileTreeMode, folded, fileTreeRequestScope)
+		for i := range rows {
+			if !rows[i].isDirectory() {
+				rows[i].source = sources[rows[i].source]
+			}
+		}
+		matches, builtFor = len(paths), wanted
+		return rows
 	}
 	width := restyled(func(*ui.Theme) s.Attr { return s.Width(cr.filesWidth) })
 	ui.Column().Style(width, s.NoShrink(true), s.Gap(6), s.Padding(0, 4, 0, 0)).Children(func() {
@@ -477,6 +506,7 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 					return s.TextColor(s.Palette.Text)
 				}))
 			})
+			a.fileTreeModeButton()
 			flatIconButton("Collapse changed files", "Collapse changed files", paneExpandedIcon, 15, 3, nil,
 				func() { cr.filesCollapsed = true })
 		})
@@ -494,7 +524,7 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 					return true
 				}))
 				ui.Show(liveBool(func() bool { return strings.TrimSpace(cr.fileQuery) != "" }), func() {
-					ui.Text(live(func() string { return fmt.Sprintf("%d / %d", len(shown()), len(detail.Files)) })).
+					ui.Text(live(func() string { shown(); return fmt.Sprintf("%d / %d", matches, len(detail.Files)) })).
 						Style(muted, smallText(1))
 				})
 			})
@@ -505,28 +535,15 @@ func (a *app) changeRequestFileList(detail forge.Detail, item forge.ChangeReques
 			// Only the rows in view are built: a change of hundreds of files
 			// would otherwise lay out all of them.
 			services := currentServices()
-			appList(fileList, shown, func(i int) int { return i }, func(i int, _ ui.ListRow) {
-				entry := detail.Files[i]
-				// The room around a row keeps the highlights of neighbors apart.
-				ui.Column().Style(s.Width(s.Fill), s.Padding(2, 0)).Children(func() {
-					button := navButtonBase().Style(s.Width(s.Fill), s.Gap(7), s.Padding(5, 8), s.Align(s.Center),
-						s.Hover(s.Background(s.Palette.SurfaceHover)),
-						themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
-						restyled(func(*ui.Theme) s.Attr {
-							if _, chosen := a.requestChosenFile(detail); chosen == i {
-								return s.Background(s.Palette.Accent.Alpha(0.16))
-							}
-							return s.Attr{}
-						}))
-					button.OnClick(handler(func() { cr.expandedFile = entry.Path }))
-					button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, services, item, entry) })
-					button.Children(func() {
-						pill(fileStatusInitial(entry.Status), requestFileStatusColor(entry.Status), nil)
-						ui.Text(entry.Path).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(entry.Path)
-						ui.Text(fmt.Sprintf("+%d", entry.Additions)).Style(s.TextColor(s.Palette.Success), smallText(2))
-						ui.Text(fmt.Sprintf("−%d", entry.Deletions)).Style(s.TextColor(s.Palette.Danger), smallText(2))
-					})
-				})
+			guides := treeGuidesOf(shown)
+			key := func(row fileTreeRow) string {
+				if row.isDirectory() {
+					return "d\x00" + row.path
+				}
+				return "f\x00" + row.path
+			}
+			appList(fileList, shown, key, func(row fileTreeRow, r ui.ListRow) {
+				a.requestFileRow(detail, item, row, guides, r, services)
 			}).Label(tr("Changed files")).Style(s.Grow(1), s.MinHeight(0))
 		})
 	})
@@ -553,10 +570,11 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 		file := detail.Files[chosen]
 		muted := s.TextColor(s.Palette.TextMuted)
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			ui.Text(file.Path).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
+			nameThenFolder(file.Path, s.FontWeight(s.Bold)).Tooltip(file.Path)
 			if file.Status != "" {
 				pill(file.Status, requestFileStatusColor(file.Status), nil)
 			}
+			a.threadStepper()
 			if file.Patch != "" && !file.Truncated {
 				toggleIconButton("Show whole file", func() string { return requestWholeFileTooltip },
 					func() bool { return a.diffWholeFile }, a.toggleWholeFile).Children(func() {
@@ -607,6 +625,7 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 					ui.AfterFrame(safeEvent0(func() {
 						a.restoreReadingPlace(state, view)
 						revealChange(state, view)
+						a.revealThread(state, view)
 					}))
 				})
 			} else if a.changeRequests.diffErr != "" {

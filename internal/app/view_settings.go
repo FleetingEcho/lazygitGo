@@ -1891,7 +1891,13 @@ func (a *app) workspaceSectionChips() {
 		})
 	}), func(section int) string { return workspaceSectionIDs[section] }, func(section int) {
 		id := workspaceSectionIDs[section]
-		shown := func() bool { return a.sectionVisible(section) }
+		shown := func() bool {
+			if section == sectionIssues {
+				// Shown is the user's wish here, not what this repository has.
+				return a.settings.Issues && slices.Contains(a.settings.VisibleSections, id)
+			}
+			return a.sectionVisible(section)
+		}
 		// Issues is in beta: its chip is also the way to switch it on.
 		off := func() bool { return section == sectionIssues && !a.settings.Issues }
 		last := func() bool { return shown() && len(a.visibleSections()) == 1 }

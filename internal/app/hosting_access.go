@@ -35,8 +35,8 @@ type hostingAccount struct {
 	// than the display name, which may be renamed without moving credentials.
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// Project and the two issue URLs are legacy defaults for repositories
-	// without an explicit binding. A binding keeps its own copies.
+	// Project is a legacy default for repositories without an explicit
+	// binding. A binding keeps its own copy.
 	Provider string `json:"provider"`
 	// URL is the server root, such as https://gitlab.example.com. Gerrit may
 	// have a context path, for example https://review.example.com/gerrit.
@@ -49,19 +49,22 @@ type hostingAccount struct {
 	// Aliases are other host names this server's repositories use in their git
 	// remotes, such as git.example.com for gitlab.example.com.
 	Aliases []string `json:"aliases,omitempty"`
-	// IssuesURL is the project issue-list page opened by the Pull Request toolbar.
+	// Issues is where the issues of a repository that has not said so are,
+	// nil for on this server.
+	Issues *issueChoice `json:"issues,omitempty"`
+	// IssuesURL and IssueLink are what Issues was before there were trackers;
+	// they are read from older settings and moved there.
 	IssuesURL string `json:"issuesURL,omitempty"`
-	// IssueLink turns a bare #1234 in a request's text into a link. {id} stands
-	// for the number; a link without it gets the number appended.
 	IssueLink string `json:"issueLink,omitempty"`
 }
 
-// hostingBinding selects one global profile for one repository. Project and
-// issue URLs stay here so sharing a profile never points another repository at
-// the first repository's project.
+// hostingBinding selects one global profile for one repository. Project stays
+// here so sharing a profile never points another repository at the first
+// repository's project.
 type hostingBinding struct {
 	ProfileID string `json:"profileId"`
 	Project   string `json:"project,omitempty"`
+	// IssuesURL and IssueLink are read from older settings only.
 	IssuesURL string `json:"issuesURL,omitempty"`
 	IssueLink string `json:"issueLink,omitempty"`
 	// Disabled records that the user chose no configuration for this
@@ -83,21 +86,19 @@ type hostingAccessUIState struct {
 	usageID   string
 	// betaOpen and toolsOpen unfold the sections below the configurations,
 	// which start folded so the list has the room.
-	betaOpen  bool
-	toolsOpen bool
-	profileID string
-	name      string
-	repoKey   string
-	repoPath  string
-	provider  string
-	url       string
-	username  string
-	project   string
-	alias     string
-	issuesURL string
-	issueLink string
-	// remoteURL is the open repository's web URL. It seeds a provider-specific
-	// issue link for a new account without replacing a value already saved.
+	betaOpen     bool
+	toolsOpen    bool
+	trackersOpen bool
+	profileID    string
+	name         string
+	repoKey      string
+	repoPath     string
+	provider     string
+	url          string
+	username     string
+	project      string
+	alias        string
+	// remoteURL is the open repository's web URL.
 	remoteURL string
 	// webRemotes are the editable web addresses of this repository's remotes,
 	// saved as the same per-repository overrides the Remotes panel edits.
@@ -281,6 +282,7 @@ func normalizeHostingAccounts(accounts []hostingAccount) []hostingAccount {
 			ID: account.ID, Name: account.Name, Provider: account.Provider, URL: serverURL, Project: project,
 			Username:  account.Username,
 			Aliases:   normalizeHostingAliases(account.Aliases),
+			Issues:    account.Issues,
 			IssuesURL: strings.TrimSpace(account.IssuesURL), IssueLink: strings.TrimSpace(account.IssueLink),
 		})
 	}
@@ -487,8 +489,6 @@ const hostingNotAppliedMessage = "No Git hosting configuration is applied to thi
 
 func hostingAccountWithBinding(account hostingAccount, binding hostingBinding) hostingAccount {
 	account.Project = binding.Project
-	account.IssuesURL = binding.IssuesURL
-	account.IssueLink = binding.IssueLink
 	return account
 }
 
@@ -604,9 +604,7 @@ func (a *app) toggleHostingBinding(profileID string) {
 		return
 	}
 	if !found {
-		binding = hostingBinding{
-			Project: account.Project, IssuesURL: account.IssuesURL, IssueLink: account.IssueLink,
-		}
+		binding = hostingBinding{Project: account.Project}
 	}
 	binding.ProfileID = profileID
 	if a.settings.HostingBindings == nil {
@@ -902,15 +900,9 @@ func (a *app) ensureDefaultHostingBinding(repoKey string) {
 		account.Name = uniqueHostingProfileName(a.settings.HostingAccounts, defaultHostingProfileName(account), "")
 		a.settings.HostingAccounts = append(a.settings.HostingAccounts, account)
 	}
-	binding := hostingBinding{ProfileID: account.ID, Project: account.Project, IssuesURL: account.IssuesURL, IssueLink: account.IssueLink}
+	binding := hostingBinding{ProfileID: account.ID, Project: account.Project}
 	if binding.Project == "" {
 		binding.Project = project
-		if binding.IssuesURL == "" {
-			binding.IssuesURL = defaultHostingIssuesURL(provider, projectURL)
-		}
-		if binding.IssueLink == "" {
-			binding.IssueLink = defaultHostingIssueLink(provider, projectURL)
-		}
 	}
 	if a.settings.HostingBindings == nil {
 		a.settings.HostingBindings = make(map[string]hostingBinding)
@@ -931,7 +923,7 @@ func (a *app) openHostingAccessForRepository(path string) {
 	if repoKey != "" && a.session != nil && !a.location.IsRemote() && repoKey == hostingBindingKey(a.remoteWebRepositoryKey()) {
 		a.ensureDefaultHostingBinding(repoKey)
 	}
-	state := hostingAccessUIState{open: true, provider: hostingProviderGitLab, repoPath: path, repoKey: repoKey}
+	state := hostingAccessUIState{open: true, provider: hostingProviderGitLab, repoPath: path, repoKey: repoKey, trackersOpen: repoKey != ""}
 	if runner, ok := a.session.(forgeCommandSession); ok {
 		if tool, err := runner.PullRequestTool(context.Background()); err == nil {
 			switch tool {
@@ -1078,10 +1070,6 @@ func (a *app) loadHostingAccessDraft() {
 	state := &a.hostingAccess
 	state.project = ""
 	state.username = ""
-	state.issuesURL = defaultHostingIssuesURL(state.provider, state.remoteURL)
-	state.issueLink = defaultHostingIssueLink(state.provider, state.remoteURL)
-	state.issuesURL = strings.TrimSpace(state.issuesURL)
-	state.issueLink = strings.TrimSpace(state.issueLink)
 	state.token, state.hasToken = "", false
 	state.showToken = false
 	state.alias = ""
@@ -1097,12 +1085,8 @@ func (a *app) loadHostingAccessDraft() {
 	state.name = account.Name
 	state.username = account.Username
 	state.project = account.Project
-	state.issuesURL = account.IssuesURL
-	state.issueLink = account.IssueLink
 	if binding, ok := a.hostingBindingForRepository(state.repoKey); ok && binding.ProfileID == account.ID {
 		state.project = binding.Project
-		state.issuesURL = binding.IssuesURL
-		state.issueLink = binding.IssueLink
 	}
 	state.alias = strings.Join(account.Aliases, ", ")
 	// The saved token fills the field, hidden until the eye is pressed.
@@ -1112,6 +1096,7 @@ func (a *app) loadHostingAccessDraft() {
 func (a *app) closeHostingAccess() {
 	a.hostingAccess.seq++
 	a.hostingAccess = hostingAccessUIState{seq: a.hostingAccess.seq}
+	a.issueTrackerEdit = issueTrackerEditState{}
 }
 
 func (a *app) hostingDraft() (hostingAccount, error) {
@@ -1134,10 +1119,8 @@ func (a *app) hostingDraft() (hostingAccount, error) {
 	account := hostingAccount{
 		ID: a.hostingAccess.profileID, Name: normalizeHostingProfileName(a.hostingAccess.name),
 		Provider: a.hostingAccess.provider, URL: serverURL, Project: project,
-		Username:  normalizeHostingUsername(a.hostingAccess.provider, a.hostingAccess.username),
-		Aliases:   normalizeHostingAliases(strings.Split(a.hostingAccess.alias, ",")),
-		IssuesURL: strings.TrimSpace(a.hostingAccess.issuesURL),
-		IssueLink: strings.TrimSpace(a.hostingAccess.issueLink),
+		Username: normalizeHostingUsername(a.hostingAccess.provider, a.hostingAccess.username),
+		Aliases:  normalizeHostingAliases(strings.Split(a.hostingAccess.alias, ",")),
 	}
 	if account.Name == "" {
 		account.Name = uniqueHostingProfileName(a.settings.HostingAccounts, defaultHostingProfileName(account), account.ID)
@@ -1181,15 +1164,16 @@ func (a *app) saveHostingAccess() {
 	}
 	if index := a.hostingAccountIndexByID(account.ID); index >= 0 {
 		previous := a.settings.HostingAccounts[index]
+		account.Issues = previous.Issues
 		if state.repoKey != "" {
-			account.Project, account.IssuesURL, account.IssueLink = previous.Project, previous.IssuesURL, previous.IssueLink
+			account.Project = previous.Project
 		}
 		a.settings.HostingAccounts[index] = account
 	} else {
 		if state.repoKey != "" {
 			// A profile created from one repository gets that repository's project
-			// fields in its binding, not as defaults inherited by every repository.
-			account.Project, account.IssuesURL, account.IssueLink = "", "", ""
+			// in its binding, not as a default inherited by every repository.
+			account.Project = ""
 		}
 		a.settings.HostingAccounts = append(a.settings.HostingAccounts, account)
 	}
@@ -1198,10 +1182,7 @@ func (a *app) saveHostingAccess() {
 			a.settings.HostingBindings = map[string]hostingBinding{}
 		}
 		project, _ := normalizeHostingProject(state.project)
-		a.settings.HostingBindings[state.repoKey] = hostingBinding{
-			ProfileID: account.ID, Project: project,
-			IssuesURL: strings.TrimSpace(state.issuesURL), IssueLink: strings.TrimSpace(state.issueLink),
-		}
+		a.settings.HostingBindings[state.repoKey] = hostingBinding{ProfileID: account.ID, Project: project}
 	}
 	a.applyHostingWebAddresses(webChanges)
 	persistent := true
@@ -1295,6 +1276,9 @@ func (a *app) confirmDeleteHostingProfile(id string) {
 }
 
 func (a *app) notifyHostingAccessChanged() {
+	if a.session != nil {
+		a.leaveHiddenIssues()
+	}
 	if a.onHostingAccessChanged != nil {
 		a.onHostingAccessChanged()
 	}

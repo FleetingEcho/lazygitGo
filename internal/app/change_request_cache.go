@@ -147,7 +147,8 @@ func (a *app) showChangeRequests() {
 		return
 	}
 	cr.token++ // an answer still on its way belongs to another list
-	cr.shownKey = key
+	cr.shownKey, cr.shownQuery = key, query
+	cr.checkedAt, cr.checking = listing.at, false
 	cr.items = slices.Clone(listing.items)
 	cr.page, cr.more, cr.readOnly = listing.page, listing.more, listing.readOnly
 	cr.provider, cr.newURL, cr.issuesURL = listing.provider, listing.newURL, listing.issuesURL

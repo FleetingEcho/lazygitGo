@@ -63,28 +63,6 @@ func (a *app) requestActivityEntries(detail forge.Detail) []forge.Discussion {
 	return entries
 }
 
-// changeRequestDiscussions is GitLab's Activity: system events and discussion
-// threads on one timeline, oldest first.
-func (a *app) changeRequestDiscussions(detail forge.Detail) {
-	entries := a.requestActivityEntries(detail)
-	ui.Text(tr("Activity")).Style(s.FontWeight(s.Bold), themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize + 4) }))
-	if len(entries) == 0 {
-		ui.Text(tr("No discussions yet")).Style(s.TextColor(s.Palette.TextMuted))
-		return
-	}
-	// No gap between entries, so the timeline line stays unbroken.
-	ui.Column().Style(s.Width(s.Fill)).Children(func() {
-		for i, entry := range entries {
-			first, last := i == 0, i == len(entries)-1
-			if entry.System {
-				a.activityEvent(detail, entry, first, last)
-			} else {
-				a.activityThread(detail, entry, first, last)
-			}
-		}
-	})
-}
-
 // timelineRow draws one entry beside the timeline's vertical line. node is the
 // marker on the line; content fills the rest.
 func timelineRow(size float32, first, last bool, node, content func()) {
@@ -110,55 +88,6 @@ func timelineRow(size float32, first, last bool, node, content func()) {
 	})
 }
 
-func (a *app) activityEvent(detail forge.Detail, note forge.Discussion, isFirst, last bool) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	first, rest, _ := strings.Cut(strings.TrimSpace(htmlNoteToMarkdown(note.Body)), "\n")
-	first = strings.ReplaceAll(first, "**", "")
-	approved := strings.HasPrefix(first, "approved this merge request")
-	markerSize := float32(9)
-	if approved {
-		markerSize = 22
-	}
-	timelineRow(markerSize, isFirst, last, func() {
-		if approved {
-			ui.Box().Style(s.Width(22), s.Height(22), cornerRadius(11), s.Background(s.Palette.Background),
-				s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(22), s.Height(22),
-					cornerRadius(11), s.Background(s.Palette.Success.Alpha(0.2)))
-				ui.Icon(checkCircleIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success))
-			})
-			return
-		}
-		ui.Box().Style(s.Width(9), s.Height(9), cornerRadius(5), s.Margin(5, 0, 0, 0), s.Background(s.Palette.TextMuted),
-			s.BorderWidth(2), s.BorderColor(s.Palette.Background))
-	}, func() {
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-			ui.Text(note.Author).Style(s.FontWeight(s.Bold))
-			if ids := activityLabelIDs.FindAllStringSubmatch(first, -1); len(ids) > 0 && activityLabelNote.MatchString(first) {
-				verb, _, _ := strings.Cut(first, " ")
-				ui.Text(verb).Style(muted)
-				for _, id := range ids {
-					number, _ := strconv.ParseInt(id[1], 10, 64)
-					name := detail.LabelNames[number]
-					if name == "" {
-						name = "~" + id[1]
-					}
-					a.requestLabel(name)
-				}
-				ui.Text(tr("label")).Style(muted)
-			} else {
-				ui.Text(first).Selectable().Style(muted, s.MinWidth(0))
-			}
-			if age := relativeTime(note.CreatedAt); age != "" {
-				ui.Text(age).Style(muted).Tooltip(requestTime(note.CreatedAt))
-			}
-		})
-		if strings.TrimSpace(rest) != "" {
-			a.requestMarkdown(rest)
-		}
-	})
-}
-
 // threadOpen says whether a thread's replies are shown: resolved threads start
 // folded, open ones expanded, and a click flips either.
 func (a *app) threadOpen(d forge.Discussion) bool {
@@ -170,52 +99,65 @@ func (a *app) threadOpen(d forge.Discussion) bool {
 }
 
 func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, last bool) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	bold := s.FontWeight(s.Bold)
 	onDiff := d.Path != ""
-	timelineRow(28, first, last, func() {
-		a.personAvatar(d.Author, d.AuthorAvatar, 28)
-	}, func() {
-		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(10, 12)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-					ui.Text(d.Author).Style(bold)
-					if onDiff {
-						where := tr("the diff")
-						if d.Outdated {
-							where = tr("an old version of the diff")
-						}
-						ui.Text(tr("started a thread on")).Style(muted)
-						ui.Text(where).Style(bold)
-					}
-					if age := relativeTime(d.CreatedAt); age != "" {
-						ui.Text(age).Style(muted).Tooltip(requestTime(d.CreatedAt))
-					}
-					if d.State != "" {
-						pill(tr(d.State), decisionColor(d.State), nil)
-					}
-					a.deleteCommentButton(d)
-				})
-				if d.Resolved {
-					line := tr("Resolved")
-					if age := relativeTime(d.ResolvedAt); age != "" {
-						line += " " + age
-					}
-					if d.ResolvedBy != "" {
-						line += " " + tr("by") + " " + d.ResolvedBy
-					}
-					ui.Text(line).Style(muted, smallText(1))
-				}
-			})
-			if onDiff && len(d.Replies) > 0 || onDiff && d.Resolved {
+	said := saidAgo("commented %s", d.CreatedAt)
+	if onDiff {
+		where := tr("the diff")
+		if d.Outdated {
+			where = tr("an old version of the diff")
+		}
+		said = strings.TrimSpace(tr("started a thread on") + " " + where + " " + relativeTime(d.CreatedAt))
+	}
+	item, _ := a.selectedChangeRequest()
+	card := timelineCard{
+		author: d.Author, avatar: d.AuthorAvatar, said: said, when: d.CreatedAt, mine: a.requestCommentMine(d.Author),
+		first: first, last: last,
+		badges: func() {
+			if d.ID == pendingComment {
+				postingMark()
+				return
+			}
+			if d.State != "" {
+				pill(tr(d.State), decisionColor(d.State), nil)
+			}
+			if strings.EqualFold(d.Author, item.Author) {
+				pill(tr("Author"), s.Palette.TextMuted, nil)
+			}
+			a.deleteCommentButton(d)
+		},
+		body: func() {
+			if onDiff && (len(d.Replies) > 0 || d.Resolved) {
 				a.activityThreadToggle(d)
 				ui.Show(liveBool(func() bool { return a.threadOpen(d) }), func() { a.activityThreadBody(detail, d) })
 				return
 			}
 			a.activityThreadBody(detail, d)
-		})
+		},
+	}
+	if d.Resolved {
+		card.under = func() { ui.Text(resolvedLine(d)).Style(s.TextColor(s.Palette.TextMuted), smallText(1)) }
+	}
+	a.timelineComment(card)
+}
+
+// postingMark is on a comment the server does not have yet.
+func postingMark() {
+	ui.Row().Style(s.Gap(5), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Spinner().Style(s.FontSize(12), s.TextColor(s.Palette.Accent)).Label(tr("Working"))
+		ui.Text(tr("Posting…")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 	})
+}
+
+// resolvedLine says when a thread was resolved, and by whom.
+func resolvedLine(d forge.Discussion) string {
+	line := tr("Resolved")
+	if age := relativeTime(d.ResolvedAt); age != "" {
+		line += " " + age
+	}
+	if d.ResolvedBy != "" {
+		line += " " + tr("by") + " " + d.ResolvedBy
+	}
+	return line
 }
 
 // activityThreadToggle folds and unfolds the replies of a thread on the diff.
@@ -223,10 +165,7 @@ func (a *app) activityThreadToggle(d forge.Discussion) {
 	toggle := navButtonBase().Style(s.Width(s.Fill), s.Justify(s.Start), s.Gap(8), s.Padding(8, 12), s.Align(s.Center),
 		s.Background(s.Palette.Surface))
 	toggle.OnClick(handler(func() {
-		if a.changeRequests.threadFlip == nil {
-			a.changeRequests.threadFlip = map[string]bool{}
-		}
-		a.changeRequests.threadFlip[d.ID] = !a.changeRequests.threadFlip[d.ID]
+		a.flipThread(d.ID)
 	}))
 	toggle.Children(func() {
 		ui.DynamicOn(live(func() bool { return a.threadOpen(d) }), func(shown bool) {
@@ -259,6 +198,11 @@ func (a *app) activityThreadBody(detail forge.Detail, d forge.Discussion) {
 	if d.Path != "" {
 		a.discussionSnippet(detail, d)
 	}
+	a.threadMessages(d)
+}
+
+// threadMessages is what was said in a thread, and the way to answer.
+func (a *app) threadMessages(d forge.Discussion) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12)).Children(func() {
 		if strings.TrimSpace(d.Body) != "" {
 			a.requestMarkdown(d.Body)
@@ -268,10 +212,14 @@ func (a *app) activityThreadBody(detail forge.Detail, d forge.Discussion) {
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
 				a.personAvatar(reply.Author, reply.AuthorAvatar, 24)
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 						ui.Text(reply.Author).Style(s.FontWeight(s.Bold), smallText(1))
 						ui.Text(relativeTime(reply.CreatedAt)).Style(s.TextColor(s.Palette.TextMuted), smallText(1)).
 							Tooltip(requestTime(reply.CreatedAt))
+						ui.Spacer()
+						if reply.ID == pendingComment {
+							postingMark()
+						}
 						a.deleteCommentButton(forge.Discussion{Kind: d.Kind, Author: reply.Author, Body: reply.Body,
 							CommentID: reply.ID, ReviewID: reply.ReviewID})
 					})
@@ -283,14 +231,17 @@ func (a *app) activityThreadBody(detail forge.Detail, d forge.Discussion) {
 	})
 }
 
+// requestCommentMine says the comment is the viewer's own.
+func (a *app) requestCommentMine(author string) bool {
+	standing := a.changeRequests.standing
+	return standing != nil && standing.Viewer != "" && strings.EqualFold(standing.Viewer, author)
+}
+
 // deleteCommentButton removes a comment of the viewer's own, after asking.
 func (a *app) deleteCommentButton(d forge.Discussion) {
-	standing := a.changeRequests.standing
-	if d.CommentID == "" || d.System || standing == nil || standing.Viewer == "" ||
-		!strings.EqualFold(standing.Viewer, d.Author) || a.requestReadOnly() {
+	if d.CommentID == "" || d.System || !a.requestCommentMine(d.Author) || a.requestReadOnly() {
 		return
 	}
-	ui.Spacer()
 	iconButton("Delete comment", "Delete comment", trashIcon,
 		liveBool(func() bool { return a.changeRequests.mutationBusy }),
 		func() { a.confirmDeleteComment(d) })
@@ -316,7 +267,7 @@ func (a *app) confirmDeleteComment(d forge.Discussion) {
 // discussionActions are the write controls under a thread: resolve, reply and
 // the reply box. A read-only token has none of them.
 func (a *app) discussionActions(d forge.Discussion) {
-	if a.requestReadOnly() {
+	if a.requestReadOnly() || d.ID == pendingComment {
 		return
 	}
 	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
@@ -332,7 +283,7 @@ func (a *app) discussionActions(d forge.Discussion) {
 			}))
 		}
 		navButton(tr("Reply")).Disabled(busy).OnClick(handler(func() {
-			a.changeRequests.replyFor, a.changeRequests.replyDraft = d.ID, ""
+			a.changeRequests.openReply(d.ID)
 		}))
 	})
 	ui.Show(liveBool(func() bool { return a.changeRequests.replyFor == d.ID }), func() {
@@ -405,8 +356,6 @@ func (a *app) discussionSnippet(detail forge.Detail, d forge.Discussion) {
 		})
 	})
 }
-
-var rawMarkdownIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4 2 8l3.5 4M10.5 4 14 8l-3.5 4M9 3 7 13"/></svg>`))
 
 type reviewPatchLine struct {
 	text    string

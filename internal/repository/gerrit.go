@@ -228,7 +228,7 @@ func runGerrit(ctx context.Context, target gerritTarget, arguments []string) (st
 	if target.authenticated() {
 		httpRequest.SetBasicAuth(target.username, target.token)
 	}
-	response, err := gerritHTTPClient.Do(httpRequest)
+	response, err := doHostingRequest(gerritHTTPClient, httpRequest)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr

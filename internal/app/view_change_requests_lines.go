@@ -96,7 +96,9 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 			}
 		}
 		for _, note := range state.Annotations {
-			if _, box := note.Key.(requestCommentBox); !box {
+			switch note.Key.(type) {
+			case requestCommentBox, requestThreadNote:
+			default:
 				lines.notes = append(lines.notes, note)
 			}
 		}
@@ -116,16 +118,16 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 				a.notify("warning", tr("No comment on this line"), tr("Only lines of the request's diff can be commented on."))
 				return
 			}
-			cr.lineTarget = &forge.LineTarget{
+			cr.openLine(&forge.LineTarget{
 				Path: file.Path, PreviousPath: file.PreviousPath, OldLine: at.old, NewLine: at.new,
 				BaseSHA: detail.BaseSHA, StartSHA: detail.StartSHA, HeadSHA: detail.HeadSHA,
-			}
-			cr.lineSide, cr.lineDraft = r.Side, ""
+			}, r.Side)
 			a.placeLineCommentBox()
 		})
 	}
 
-	var annotations []editor.DiffAnnotation
+	annotations := a.threadNotes(lines, file)
+	threads := len(annotations) > 0
 	moved := diffMovedLines.Load() && len(lines.notes) > 0
 	if moved {
 		annotations = append(annotations, lines.notes...)
@@ -144,19 +146,19 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 		}
 	}
 	state.Annotations = annotations
-	switch {
-	case box:
-		state.RenderAnnotation = func(note editor.DiffAnnotation) {
-			if _, ok := note.Key.(requestCommentBox); ok {
-				a.lineCommentBox()
-			} else if moved {
-				renderMovedLine(note)
-			}
-		}
-	case moved:
-		state.RenderAnnotation = renderMovedLine
-	default:
+	if !box && !moved && !threads {
 		state.RenderAnnotation = nil
+		return
+	}
+	state.RenderAnnotation = func(note editor.DiffAnnotation) {
+		switch key := note.Key.(type) {
+		case requestCommentBox:
+			a.lineCommentBox()
+		case requestThreadNote:
+			a.lineThread(key.id)
+		default:
+			renderMovedLine(note)
+		}
 	}
 }
 

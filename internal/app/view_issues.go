@@ -10,6 +10,7 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
@@ -57,9 +58,20 @@ type issuesUIState struct {
 	reading     bool
 	detailErr   string
 	detailToken uint64
-	busy        string // the change being made, for the page to say
-	writeErr    string
-	comment     string
+	// checking is a look for what is new, checkedAt the last one, and news
+	// what it found of the conversation on screen.
+	checking      bool
+	checkedAt     time.Time
+	news          *forge.IssueDetail
+	pageScroll    *ui.ScrollState
+	pageScrollFor int
+	busy          string // the change being made, for the page to say
+	writeErr      string
+	comment       string
+	// draftFor is the issue comment is being written to; drafts keeps those
+	// of the others.
+	draftFor int
+	drafts   map[int]string
 	// md holds the pictures loaded for the conversation on screen.
 	md         *markdown.Options
 	creating   bool // the new-issue dialog is open
@@ -68,6 +80,7 @@ type issuesUIState struct {
 	submitting bool
 	createErr  string
 	created    *forge.Issue // just made, and maybe not yet listed
+	opening    int          // the issue being read to open it from a link
 
 	workContext context.Context
 	cancelWork  context.CancelFunc
@@ -153,7 +166,7 @@ func (a *app) loadIssues() {
 	st.token++
 	token, generation, limit := st.token, a.generation, st.limit
 	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
-	st.loading, st.err, st.unsupported = true, "", false
+	st.loading, st.err, st.unsupported, st.checking = true, "", false, false
 	a.countIssues(client, query.Text)
 	runner := a.session.(forgeCommandSession)
 	ctx := a.issueWorkContext()
@@ -166,7 +179,7 @@ func (a *app) loadIssues() {
 			if token != st.token || generation != a.generation {
 				return false
 			}
-			st.loading, st.loaded = false, true
+			st.loading, st.loaded, st.checkedAt = false, true, time.Now()
 			if err != nil {
 				st.items, st.detail = nil, nil
 				st.unsupported = errors.Is(err, forge.ErrNoIssues)
@@ -206,6 +219,11 @@ func (a *app) countIssues(client forge.IssueClient, text string) {
 		return
 	}
 	st.counts, st.countsFor = nil, key
+	a.readIssueCounts(client, text)
+}
+
+func (a *app) readIssueCounts(client forge.IssueClient, text string) {
+	st := &a.issues
 	st.countsToken++
 	token, generation := st.countsToken, a.generation
 	ctx := a.issueWorkContext()
@@ -304,7 +322,14 @@ func (a *app) loadIssueDetail(again bool) {
 		return
 	}
 	if st.detailFor != issue.Number {
-		st.detail, st.comment, st.writeErr = nil, "", ""
+		st.detail, st.news, st.writeErr = nil, nil, ""
+	}
+	if st.draftFor != issue.Number {
+		if st.drafts == nil {
+			st.drafts = map[int]string{}
+		}
+		st.drafts[st.draftFor] = st.comment
+		st.draftFor, st.comment = issue.Number, st.drafts[issue.Number]
 	}
 	st.detailFor, st.reading, st.detailErr = issue.Number, true, ""
 	st.detailToken++
@@ -323,14 +348,7 @@ func (a *app) loadIssueDetail(again bool) {
 				st.detailErr = safeError(err)
 				return true
 			}
-			st.detail = &detail
-			// Another reading may sign its pictures again, and retries those
-			// that failed.
-			st.md = a.issueMarkdownOptions(detail)
-			// The row says what was just read.
-			if at := slices.IndexFunc(st.items, func(i forge.Issue) bool { return i.Number == detail.Issue.Number }); at >= 0 {
-				st.items[at] = detail.Issue
-			}
+			a.showIssueDetail(detail)
 			return true
 		})
 	}()
@@ -340,42 +358,71 @@ func (a *app) loadIssueDetail(again bool) {
 
 func (a *app) canWriteIssues() bool { return !a.issues.readOnly && a.canMutateGitWorkspace() }
 
+// issueChange is one change to an issue.
+type issueChange struct {
+	saying, done string
+	run          func(context.Context, forge.IssueClient, forge.Issue) error
+	expect       func([]forge.Discussion, forge.IssueDetail) []forge.Discussion
+	after        func()
+	failed       func()
+}
+
 // changeIssue runs one change and reads the issue again. saying is what the
 // page shows meanwhile, done the notice afterwards.
-func (a *app) changeIssue(saying, done string, run func(context.Context, forge.IssueClient, forge.Issue) error, after func()) {
+// expect is what the conversation will be, shown meanwhile in place of saying;
+// after runs once the server has it, failed when it refused.
+func (a *app) changeIssue(change issueChange) {
 	st := &a.issues
 	issue, ok := a.selectedIssue()
 	client := a.issueClient()
 	if !ok || client == nil || st.busy != "" || !a.canWriteIssues() {
 		return
 	}
-	st.busy, st.writeErr = saying, ""
+	st.busy, st.writeErr = change.saying, ""
+	before := st.detail
+	var expected *forge.IssueDetail
+	if change.expect != nil && before != nil && before.Issue.Number == issue.Number {
+		detail := *before
+		detail.Comments = change.expect(slices.Clone(detail.Comments), detail)
+		expected = &detail
+		st.detail = expected
+	}
 	generation := a.generation
 	ctx := context.WithoutCancel(a.issueWorkContext())
 	go func() {
 		defer a.recoverBackground()
 		ctx, cancel := context.WithTimeout(ctx, time.Minute)
 		defer cancel()
-		err := run(ctx, client, issue)
+		err := change.run(ctx, client, issue)
 		a.updateChanged(func() bool {
 			if generation != a.generation {
 				return false
 			}
 			st := &a.issues
-			if current, ok := a.selectedIssue(); !ok || current.Number != issue.Number {
+			current, ok := a.selectedIssue()
+			shown := ok && current.Number == issue.Number
+			if err != nil {
 				st.busy = ""
-				if err != nil {
+				if expected != nil && st.detail == expected {
+					st.detail = before
+				}
+				if change.failed != nil {
+					change.failed()
+				}
+				if shown {
+					st.writeErr = safeError(err)
+				} else {
 					a.notify("error", "The issue was not changed", safeError(err))
 				}
 				return true
 			}
-			if err != nil {
-				st.busy, st.writeErr = "", safeError(err)
-				return true
+			a.notify("success", change.done, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
+			if change.after != nil {
+				change.after()
 			}
-			a.notify("success", done, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
-			if after != nil {
-				after()
+			if !shown {
+				st.busy = ""
+				return true
 			}
 			a.loadIssueDetail(true)
 			return true
@@ -384,20 +431,47 @@ func (a *app) changeIssue(saying, done string, run func(context.Context, forge.I
 }
 
 func (a *app) postIssueComment() {
-	body := strings.TrimSpace(a.issues.comment)
-	if body == "" {
+	st := &a.issues
+	written := st.comment
+	body := strings.TrimSpace(written)
+	if _, ok := a.selectedIssue(); body == "" || st.busy != "" || !ok || !a.canWriteIssues() {
 		return
 	}
 	uploader := a.uploader()
-	a.changeIssue("Posting the comment…", "Comment posted",
-		func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+	number := st.draftFor
+	// The box is free for the next one, and has the text again if this fails.
+	st.comment = ""
+	a.changeIssue(issueChange{
+		saying: "Posting the comment…", done: "Comment posted",
+		run: func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
 			body, err := a.draftImages.postedBody(ctx, uploader, body)
 			if err != nil {
 				return err
 			}
 			return c.CommentIssue(ctx, issue, body)
 		},
-		func() { a.issues.comment = "" })
+		expect: func(comments []forge.Discussion, detail forge.IssueDetail) []forge.Discussion {
+			viewer := detail.Viewer
+			if viewer == "" {
+				viewer = tr("You")
+			}
+			return append(comments, forge.Discussion{ID: pendingComment, Author: viewer, AuthorAvatar: detail.ViewerAvatar,
+				Body: body, CreatedAt: time.Now()})
+		},
+		failed: func() {
+			back := func(now string) string {
+				if strings.TrimSpace(now) == "" {
+					return written
+				}
+				return written + "\n\n" + now
+			}
+			if a.issues.draftFor == number {
+				a.issues.comment = back(a.issues.comment)
+			} else {
+				a.issues.drafts[number] = back(a.issues.drafts[number])
+			}
+		},
+	})
 }
 
 func (a *app) confirmIssueState(issue forge.Issue) {
@@ -413,16 +487,19 @@ func (a *app) confirmIssueState(issue forge.Issue) {
 		confirmLabel: title,
 		destructive:  !open,
 		run: func() {
-			a.changeIssue("Applying the change…", done,
-				func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+			a.changeIssue(issueChange{
+				saying: "Applying the change…", done: done,
+				run: func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
 					return c.SetIssueOpen(ctx, issue, open)
-				}, func() {
+				},
+				after: func() {
 					if open {
 						a.recount(1, -1)
 					} else {
 						a.recount(-1, 1)
 					}
-				})
+				},
+			})
 		},
 	})
 }
@@ -439,10 +516,15 @@ func (a *app) confirmDeleteIssueComment(comment forge.Discussion) {
 		confirmLabel: "Delete comment",
 		destructive:  true,
 		run: func() {
-			a.changeIssue("Deleting the comment…", "Comment deleted",
-				func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+			a.changeIssue(issueChange{
+				saying: "Deleting the comment…", done: "Comment deleted",
+				run: func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
 					return c.DeleteIssueComment(ctx, issue, comment)
-				}, nil)
+				},
+				expect: func(comments []forge.Discussion, _ forge.IssueDetail) []forge.Discussion {
+					return slices.DeleteFunc(comments, func(other forge.Discussion) bool { return other.CommentID == comment.CommentID })
+				},
+			})
 		},
 	})
 }
