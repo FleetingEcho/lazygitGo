@@ -6,33 +6,38 @@ import (
 )
 
 // A large repository's file list, explorer rows and open index take tens of
-// megabytes. A tab hidden for a while gives them up and reads them again when
-// it is shown; open documents, searches and folder choices stay.
+// megabytes. A tab gives them up as soon as it is hidden and reads them again
+// when it is shown; open documents, searches and folder choices stay.
 const (
-	codeReleaseAfter = 30 * time.Second
+	// codeReleaseRetryAfter is when a hidden tab that was busy tries again.
+	codeReleaseRetryAfter = 30 * time.Second
 	// codeReleaseMinFiles leaves small repositories loaded: they cost little and
 	// would only be slower to come back to.
 	codeReleaseMinFiles = 20000
 )
 
 // scheduleCodeRelease is replaced by tests.
-var scheduleCodeRelease = func(run func()) { time.AfterFunc(codeReleaseAfter, run) }
+var scheduleCodeRelease = func(run func()) { time.AfterFunc(codeReleaseRetryAfter, run) }
 
 // hideCodeFiles is called when the tab stops being the one shown.
 func (a *app) hideCodeFiles() {
 	a.code.releaseSeq++
-	sequence := a.code.releaseSeq
+	if !a.releaseCodeFiles() {
+		a.releaseCodeFilesLater(a.code.releaseSeq)
+	}
+}
+
+// releaseCodeFilesLater covers a tab hidden while it was still listing,
+// indexing or searching. Showing the tab again moves sequence on.
+func (a *app) releaseCodeFilesLater(sequence uint64) {
 	scheduleCodeRelease(func() {
 		a.updateChanged(func() bool {
 			if sequence != a.code.releaseSeq || a.repositoryWork.Context().Err() != nil {
 				return false
 			}
-			if a.releaseCodeFiles() {
-				return false
-			}
-			// Busy indexing or searching: look again later.
-			if len(a.code.files) >= codeReleaseMinFiles {
-				a.hideCodeFiles()
+			// Still busy: look again later.
+			if !a.releaseCodeFiles() && (a.code.filesLoading || len(a.code.files) >= codeReleaseMinFiles) {
+				a.releaseCodeFilesLater(sequence)
 			}
 			return false
 		})

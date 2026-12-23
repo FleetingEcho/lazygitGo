@@ -18,3 +18,12 @@ func TestDarwinFootprintIsRead(t *testing.T) {
 	}
 	block[0]++
 }
+
+// The graphics driver's memory is read from the same measurement and stays
+// within the footprint.
+func TestDarwinGraphicsMemoryIsApart(t *testing.T) {
+	footprint, graphics := selfMemory()
+	if footprint == 0 || graphics > footprint {
+		t.Fatalf("footprint = %d, graphics = %d", footprint, graphics)
+	}
+}

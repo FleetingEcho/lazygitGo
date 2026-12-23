@@ -10,7 +10,7 @@ func (a *app) settingsChanged() {
 	a.saveSettings()
 	currentLanguage = normalizeLanguage(a.settings.Language)
 	quitOnClose = a.settings.QuitOnClose
-	setResourceReadoutVisible(a.statusActionVisible("resource-usage"))
+	applyResourceReadout(a.settings)
 	refreshTrayMenu()
 	a.changed()
 }
