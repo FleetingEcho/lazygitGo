@@ -351,7 +351,9 @@ func (a *app) sshWorkspaceFolderStep() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(7)).Children(a.sshFolderStatus)
 		dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel SSH workspace")).OnClick(handler(a.closeSSHWorkspacePicker))
 		navPrimaryButton(tr("Open")).Label(tr("Open selected SSH workspace")).
-			Disabled(live(func() bool { return a.ssh.workspaceResolving || a.ssh.workspaceProfileID == "" })).
+			Disabled(live(func() bool {
+				return a.ssh.workspaceResolving || a.ssh.workspaceProfileID == "" || a.ssh.browser.Listing.Untrusted != ""
+			})).
 			OnClick(handler(a.openSelectedSSHWorkspace))
 	})
 }
@@ -363,13 +365,23 @@ func (a *app) sshFolderStatus() {
 		ui.Icon(checkCircleIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success), s.NoShrink(true))
 		ui.Text(tr("This folder is managed by Git")).Style(s.SingleLine(true))
 	}, nil)
-	ui.Show(live(func() bool { return listed() && !a.ssh.browser.Listing.Repository }), func() {
+	ui.Show(live(func() bool { return listed() && a.ssh.browser.Listing.Untrusted != "" }), func() {
+		ui.Icon(warningIcon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.Warning))
+		ui.Text(tr("Git does not trust this folder")).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+		navButton(tr("Trust folder")).Label(tr("Trust folder")).OnClick(handler(a.askTrustSSHFolder)).Style(s.NoShrink(true))
+	}, nil)
+	ui.Show(live(func() bool {
+		return listed() && !a.ssh.browser.Listing.Repository && a.ssh.browser.Listing.Untrusted == ""
+	}), func() {
 		// Not a fault: a folder without Git opens too, in the Editor alone.
 		ui.Icon(fileCodeIcon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
 		ui.Column().Style(s.Gap(1), s.MinWidth(0)).Children(func() {
 			ui.Text(tr("Open in Editor mode")).Style(s.SingleLine(true))
 			// The list marks the repositories it has; say so when it has one.
 			ui.Text(live(func() string {
+				if a.ssh.browser.Listing.NoGit {
+					return tr("Git is not installed there.")
+				}
 				if len(a.ssh.browser.Listing.Repositories) > 0 {
 					return tr("For Git features, choose a folder marked Git.")
 				}

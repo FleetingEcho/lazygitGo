@@ -179,6 +179,7 @@ func (a *app) closeSettings() {
 	a.settingsUI.close()
 	a.closeSSHProfileForm()
 	a.saveSettings()
+	a.returnToContainers()
 }
 
 // settingsModal is the preferences dialog: it sits over whatever page is
@@ -1646,6 +1647,8 @@ func (a *app) workspaceSettings() {
 		a.startSectionSelect()
 		ui.Divider()
 		ui.Show(liveBool(a.usesGit), a.gitLFSSettings)
+		ui.Divider()
+		a.containerSettings()
 	})
 }
 

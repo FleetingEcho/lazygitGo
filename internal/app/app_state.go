@@ -549,6 +549,8 @@ type app struct {
 	cockpit          cockpitUIState
 	changeRequests   changeRequestsUIState
 	issues           issuesUIState
+	// containersAfterSettings reopens Open container once Settings closes.
+	containersAfterSettings bool
 	// listContainers replaces asking Docker and Podman, in tests.
 	listContainers func(context.Context) ([]container.Container, error)
 	// commentPreviews are the writing boxes' Preview tabs, by box.

@@ -30,6 +30,10 @@ const (
 
 // Container is one running container.
 type Container struct {
+	// ID tells one container from another: both engines may hold one of a name.
+	ID string
+	// Paused takes no command until it is unpaused.
+	Paused                      bool
 	Engine, Name, Image, Status string
 	// Workdir is where the image says work starts; often the repository.
 	Workdir string
@@ -47,21 +51,31 @@ var validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
 // which also keeps it from being read as an option.
 func ValidName(name string) bool { return validName.MatchString(name) }
 
-// Find is the path of an engine's command. An app started from the desktop has
-// a short PATH, so the usual install folders are searched as well.
+// Find is the path of an engine's command: the one the user gave, if it works,
+// or else the one found.
 func Find(engine string) (string, bool) {
+	if entry, ok := given.Load(engine); ok && entry != "" {
+		if path, err := CheckPath(engine, entry.(string)); err == nil {
+			return path, true
+		}
+	}
+	return Detect(engine)
+}
+
+// Detect looks for an engine's command. An app started from the desktop has
+// a short PATH, so the usual install folders are searched as well.
+func Detect(engine string) (string, bool) {
 	if !ValidEngine(engine) {
 		return "", false
 	}
 	if path, err := exec.LookPath(engine); err == nil {
 		return path, true
 	}
-	name := engine
+	name := commandName(engine)
 	var folders []string
 	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {
 	case "windows":
-		name += ".exe"
 		for _, root := range []string{os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA")} {
 			if root != "" {
 				folders = append(folders, filepath.Join(root, "Docker", "Docker", "resources", "bin"),
@@ -114,7 +128,7 @@ func List(ctx context.Context) ([]Container, error) {
 		}
 		// "docker" may be Podman under another name: one list is enough.
 		for _, one := range lists[i] {
-			if !slices.ContainsFunc(all, func(c Container) bool { return c.Name == one.Name && c.Image == one.Image }) {
+			if !slices.ContainsFunc(all, func(c Container) bool { return c.ID == one.ID }) {
 				all = append(all, one)
 			}
 		}
@@ -129,7 +143,8 @@ func List(ctx context.Context) ([]Container, error) {
 }
 
 func list(ctx context.Context, engine, path string) ([]Container, error) {
-	output, err := run(ctx, engine, path, nil, "ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}")
+	output, err := run(ctx, engine, path, nil, "ps", "-a", "--filter", "status=running", "--filter", "status=paused",
+		"--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}")
 	if err != nil {
 		return nil, err
 	}
@@ -137,11 +152,13 @@ func list(ctx context.Context, engine, path string) ([]Container, error) {
 	var names []string
 	for line := range strings.Lines(output) {
 		fields := strings.Split(strings.TrimRight(line, "\r\n"), "\t")
-		if len(fields) != 3 || !ValidName(fields[0]) {
+		if len(fields) != 4 || !ValidName(fields[1]) {
 			continue
 		}
-		found = append(found, Container{Engine: engine, Name: fields[0], Image: fields[1], Status: fields[2]})
-		names = append(names, fields[0])
+		found = append(found, Container{Engine: engine, ID: fields[0], Name: fields[1], Image: fields[2], Status: fields[3],
+			// Both engines list a paused one as running, and say so here.
+			Paused: strings.Contains(strings.ToLower(fields[3]), "paused")})
+		names = append(names, fields[1])
 	}
 	if len(names) == 0 {
 		return found, nil

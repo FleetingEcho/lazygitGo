@@ -69,7 +69,10 @@ func OpenSSHWorkspace(ctx context.Context, client *sshworkspace.Client, location
 		return nil, fmt.Errorf("open SSH workspace: %s is not a folder", location.Root)
 	}
 
-	if _, managed, err := client.GitRoot(ctx, location.Root); err != nil {
+	// Without Git the folder is still one to edit.
+	if _, managed, err := client.GitRoot(ctx, location.Root); errors.Is(err, sshworkspace.ErrNoGit) {
+		return nil, ErrNotRepository
+	} else if err != nil {
 		return nil, err
 	} else if !managed {
 		return nil, ErrNotRepository

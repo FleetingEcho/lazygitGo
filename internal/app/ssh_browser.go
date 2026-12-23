@@ -20,6 +20,10 @@ type sshFolderListing struct {
 	Root       string
 	Entries    []os.FileInfo
 	Repository bool
+	// NoGit is a host without Git, and Untrusted the repository Git refuses
+	// to read until the user says so.
+	NoGit     bool
+	Untrusted string
 	// Repositories are the folders in Root that are repositories themselves.
 	Repositories map[string]bool
 }
@@ -64,7 +68,13 @@ func readSSHFolder(ctx context.Context, client *sshworkspace.Client, root string
 	marked := make(chan map[string]bool, 1)
 	go func() { marked <- sshRepositoryFolders(ctx, client, resolved) }()
 	_, managed, err := client.GitRoot(ctx, resolved)
-	if err != nil {
+	// Neither stops the folder being listed.
+	noGit, untrusted := errors.Is(err, sshworkspace.ErrNoGit), ""
+	var refused *sshworkspace.UntrustedError
+	if errors.As(err, &refused) {
+		untrusted = refused.Path
+	}
+	if err != nil && (initialize || !noGit && untrusted == "") {
 		return sshFolderListing{}, err
 	}
 	if initialize && !managed {
@@ -86,7 +96,7 @@ func readSSHFolder(ctx context.Context, client *sshworkspace.Client, root string
 		}
 		return entries[i].Name() < entries[j].Name()
 	})
-	return sshFolderListing{Root: resolved, Entries: entries, Repository: managed, Repositories: <-marked}, nil
+	return sshFolderListing{Root: resolved, Entries: entries, Repository: managed, NoGit: noGit, Untrusted: untrusted, Repositories: <-marked}, nil
 }
 
 // sshRepositoryFolders is which folders in root hold a repository, found in one
@@ -261,6 +271,48 @@ func (a *app) refreshSSHBrowserOnSelection() {
 	if _, ok := a.opener.(appSSHRepositoryOpener); ok && a.ssh.workspaceOpen && !a.ssh.profileFormOpen {
 		a.loadSSHFolder(a.ssh.workspaceRoot, false, false)
 	}
+}
+
+// askTrustSSHFolder confirms before Git is told to read another user's
+// repository, which it refuses for the sake of whoever asks.
+func (a *app) askTrustSSHFolder() {
+	repo, root := a.ssh.browser.Listing.Untrusted, a.ssh.browser.Listing.Root
+	if repo == "" || a.ssh.workspaceResolving {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Trust folder",
+		message:      trf("Let Git work in %s?", repo),
+		detail:       "Another user owns it, so its hooks and settings could run commands as you. This adds it to Git's safe.directory list there.",
+		confirmLabel: "Trust",
+		run:          func() { a.trustSSHFolderNow(root, repo) },
+	})
+}
+
+func (a *app) trustSSHFolderNow(root, repo string) {
+	if a.ssh.workspaceResolving || root != a.ssh.workspaceRoot || root != a.ssh.browser.Listing.Root {
+		return
+	}
+	a.startSSHFolderJob(root, false, false, 0, func(ctx context.Context, profile sshworkspace.Profile, root string, _ bool) (sshFolderListing, error) {
+		opener, ok := a.opener.(appSSHRepositoryOpener)
+		if !ok {
+			return sshFolderListing{}, errors.New("SSH folder browsing requires the SSH workspace opener")
+		}
+		lease, err := opener.acquire(ctx, workspace.Location{Kind: workspace.SSH, ProfileID: profile.ID})
+		if err != nil {
+			return sshFolderListing{}, err
+		}
+		defer lease.Close()
+		return trustSSHFolder(ctx, lease.Client(), root, repo)
+	})
+}
+
+func trustSSHFolder(ctx context.Context, client *sshworkspace.Client, root, repo string) (sshFolderListing, error) {
+	result, err := client.Run(ctx, root, "git", "config", "--global", "--add", "safe.directory", repo)
+	if err != nil {
+		return sshFolderListing{}, fmt.Errorf("trust %s: %s: %w", repo, strings.TrimSpace(string(result.Output)), err)
+	}
+	return readSSHFolder(ctx, client, root, false)
 }
 
 // askDeleteSSHBrowserEntry confirms before anything is removed from the server.

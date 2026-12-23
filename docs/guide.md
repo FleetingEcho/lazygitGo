@@ -40,6 +40,7 @@ The list can be searched by name or image. The eye button beside a container hid
 - The app copies a small helper into the container and talks to it through `docker exec -i` or `podman exec -i`. Nothing is installed in the image, no port is opened, and the helper stops with the connection.
 - The container needs Linux on amd64 or arm64, `/bin/sh`, Git, and one folder where programs can be written and run (`/tmp`, the home folder, `/var/tmp` or `/dev/shm`).
 - A remote host set up as a Docker context or in `DOCKER_HOST` works as it does in a terminal.
+- When Docker or Podman is installed somewhere the app does not look, set its path under **Settings → Workspace → Containers**.
 - Pull requests and Issues run `gh` and `glab` on your machine, naming the project from the container's remotes.
 - Push and fetch use the credentials inside the container.
 - A repository mounted into the container from a Mac or Windows folder is slower to read there; open the folder itself instead.

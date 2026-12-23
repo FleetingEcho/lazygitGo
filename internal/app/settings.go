@@ -401,6 +401,10 @@ type appSettings struct {
 	// HiddenContainers are left out of the Open container list, as
 	// "engine/name"; one stays hidden across restarts of the container.
 	HiddenContainers []string `json:"hiddenContainers,omitempty"`
+	// DockerPath and PodmanPath are the engines' commands, or their folders,
+	// for when the app cannot find them on its own.
+	DockerPath string `json:"dockerPath,omitempty"`
+	PodmanPath string `json:"podmanPath,omitempty"`
 	// HostingAccounts are named global profiles. Only non-secret connection
 	// fields live here; tokens remain in the system keychain under profile IDs.
 	HostingAccounts []hostingAccount `json:"hostingAccounts,omitempty"`
@@ -984,6 +988,7 @@ func (a *app) loadSettings() {
 	a.settings = normalizeSettings(loadAppSettings(dir))
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
+	applyContainerPaths(a.settings)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
@@ -1013,6 +1018,7 @@ func (a *app) applySettingsChange() {
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
 	applyHostingToolPaths(a.settings)
+	applyContainerPaths(a.settings)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap

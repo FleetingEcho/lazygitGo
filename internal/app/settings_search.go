@@ -168,6 +168,9 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageWorkspace, "Repository start", "Choose the first page for newly opened repositories"},
 	{settingsPageWorkspace, "Git LFS", "Where git finds git-lfs when it is not on the app's PATH"},
 	{settingsPageWorkspace, "git-lfs path", "Executable or its folder; empty uses PATH"},
+	{settingsPageWorkspace, "Containers", "Where Docker and Podman are when the app cannot find them"},
+	{settingsPageWorkspace, "Docker path", "Executable or its folder; empty looks for it"},
+	{settingsPageWorkspace, "Podman path", "Executable or its folder; empty looks for it"},
 	{settingsPageWorkspace, "Start page", "The first page of a repository you open"},
 
 	{settingsPageCache, "Cache", "Flit code-search indexes and downloaded author avatars"},
