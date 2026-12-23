@@ -74,7 +74,7 @@ We measured Linux kernel checkouts on two machines. After one warm-up run, we to
 | | macOS | Windows |
 | --- | --- | --- |
 | Machine | MacBook, Apple M3 Pro (12 cores, 18 GB), macOS 27.2.1 | PC, AMD Ryzen 7 9800X3D (8 cores, 32 GB), Windows 11 |
-| lazygitGo | `dc6492de` | `bd6f4a4a`; memory table `584821ae` |
+| lazygitGo | `dc6492de` | `bd6f4a4a`; memory table `584821ae`; Flit `7994e33e` |
 | Git, Go | 2.56.0, 1.27.3 | 2.51.0, 1.27.3 |
 | Kernel commit | `db76e4b3b62c` (1,510,835 commits, 97,399 tracked files) | `204d9a62039b` (1,528,142 commits, 98,139 tracked files) |
 | Commit-graph | Split | `git commit-graph write --reachable` |
@@ -121,24 +121,24 @@ Reading more history never starts over: each page reads only the commits after t
 | --- | ---: | ---: |
 | Kernel commit | `93204efc930b` | `204d9a62039b` |
 | Files indexed (11 of them large) | 97,246 | 98,091 |
-| All indexes ready | 13.64 s | 84.4 s |
+| All indexes ready | 13.64 s | 21.3 s |
 | Index size, with manifest and block indexes | 103.5 MB | 100.8 MB |
 
 Only `prompt` ignored case in this table.
 
 | Query | Matches (macOS / Windows) | Files (macOS / Windows) | First 500: macOS | First 500: Windows | All results: macOS | All results: Windows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `spin_lock_irqsave` | 15,911 / 16,000 | 3,441 / 3,456 | 14.5 ms | 27.1 ms | 122.4 ms | 315.8 ms |
-| `dma_alloc_coherent` | 2,024 / 2,010 | 850 / 849 | 36.5 ms | 84.9 ms | 68.7 ms | 175.4 ms |
-| `TODO` | 6,429 / 6,467 | 3,185 / 3,201 | 124.2 ms | 694.9 ms | 1,304.6 ms | 6,941.0 ms |
-| `prompt` | 1,120 / 1,118 | 331 / 329 | 338.3 ms | 701.4 ms | 439.8 ms | 954.6 ms |
+| `spin_lock_irqsave` | 15,911 / 16,000 | 3,441 / 3,456 | 14.5 ms | 23.5 ms | 122.4 ms | 271.1 ms |
+| `dma_alloc_coherent` | 2,024 / 2,010 | 850 / 849 | 36.5 ms | 81.6 ms | 68.7 ms | 169.2 ms |
+| `TODO` | 6,429 / 6,467 | 3,185 / 3,201 | 124.2 ms | 270.4 ms | 1,304.6 ms | 3,224.4 ms |
+| `prompt` | 1,120 / 1,118 | 331 / 329 | 338.3 ms | 597.0 ms | 439.8 ms | 796.3 ms |
 
 **Large-file search** supports files up to 2 GiB each by default. Each synthetic file below contains one occurrence of `ConnectionTimeoutException`. Query times cover all results with the index ready.
 
 | Fixture | Cache | Build: macOS | Build: Windows | Match case: macOS | Match case: Windows | Ignore case: macOS | Ignore case: Windows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 14 logs, 2.05 GiB total | 34.9 MB | 2.53 s | 2.95 s | 25.2 ms | 34.5 ms | 110.3 ms | 96.0 ms |
-| 150 MiB single-line JSON | 2.61 MB | 394 ms | 414 ms | 0.26 ms | 2.07 ms | 2.92 ms | 4.10 ms |
+| 14 logs, 2.05 GiB total | 34.9 MB | 2.53 s | 2.90 s | 25.2 ms | 34.2 ms | 110.3 ms | 95.8 ms |
+| 150 MiB single-line JSON | 2.61 MB | 394 ms | 405 ms | 0.26 ms | 1.57 ms | 2.92 ms | 4.09 ms |
 
 Medians of five runs after one warm-up on the machines above. Queries include verification, ranking and list preparation, excluding typing delay and rendering. These synthetic files are repetitive. Frequent terms and regexes can require much more I/O. [Method, append latency and peak memory on macOS](docs/performance.md#flit-code-search)
 
