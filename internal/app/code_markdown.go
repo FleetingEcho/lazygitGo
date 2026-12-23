@@ -259,6 +259,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 			Messages:      markdownEditorMessages(),
 			ImageBase:     state.base,
 			Media:         markdownMedia(state.base, a.snapshot.Root),
+			FullScreen:    a.markdownFullScreen(),
 			ImageStore:    a.markdownImageStore(state.base, !editing),
 			FileStore:     a.markdownFileStore(state.base, !editing),
 			OpenLocalLink: a.openMarkdownLocalLink(state.base),

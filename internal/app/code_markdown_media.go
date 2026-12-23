@@ -27,6 +27,23 @@ func markdownMedia(base, root string) func(string) (*ui.VideoPlayer, error) {
 	}
 }
 
+// markdownFullScreen follows a video filling the preview with the window, and
+// leaves full screen after it only when it was this that entered it.
+func (a *app) markdownFullScreen() func(bool) {
+	entered := false
+	return func(on bool) {
+		switch {
+		case a.window == nil:
+		case on && !a.window.IsFullScreen():
+			entered = true
+			a.window.SetFullScreen(true)
+		case !on && entered:
+			entered = false
+			a.window.SetFullScreen(false)
+		}
+	}
+}
+
 // markdownMediaFile returns the file a link to a video or a sound plays. A
 // document is shown as soon as it is opened, so it reaches less than a picture
 // does: a relative link to a file of the repository, or of its own folder
