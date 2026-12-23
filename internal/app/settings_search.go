@@ -88,6 +88,8 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Customize theme", "Build your own theme with a color picker"},
 	{settingsPageAppearance, "Recent repositories", "Show the recently opened list on Home"},
 	{settingsPageAppearance, "Accent color", "Buttons and highlights"},
+	{settingsPageAppearance, "Starry sky", "Twinkling, drifting stars behind the window"},
+	{settingsPageAppearance, "Star speed", "How fast the stars drift and twinkle"},
 	{settingsPageAppearance, "Home background", "An image behind the repository picker"},
 	{settingsPageAppearance, "Background opacity", "How strongly the Home image shows"},
 

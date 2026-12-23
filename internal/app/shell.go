@@ -347,6 +347,7 @@ func (s *shell) loadPreferences() {
 		setCodeSearchIndexLimitGiB(s.settings.CodeSearchIndexLimitGiB)
 		applyHostingToolPaths(s.settings)
 		applyContainerPaths(s.settings)
+		setStarSky(s.settings.HideStarSky, s.settings.StarSpeed)
 		repository.SetJJPath(s.settings.JJPath)
 		_ = repository.SetGitLFSPath(s.settings.GitLFSPath)
 	}
