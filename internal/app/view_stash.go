@@ -651,18 +651,28 @@ func (a *app) stashView() {
 func (a *app) stashListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).
 		Role(ui.RoleRegion).Label(tr("Saved work")).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-			ui.Icon(stashIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(tr("Saved work")).Style(s.FontWeight(s.Bold), s.Grow(1), s.SingleLine(true), s.MinWidth(0))
-			listRefreshButton(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"))
-			rowIconButton("Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
-				a.showRecoveryModal = true
-			}).Style(iconButtonSize(), iconFrame(), classicBevel(true))
-			rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm).Style(iconButtonSize(), iconFrame(), classicBevel(true))
-			a.stashSelectionModeButton()
-			a.listFilterButton(&a.stashFilterState, a.stashFilterSpec())
-			paneCollapseButton(&a.workspacePaneCollapsed[sectionStash], "Collapse list pane")
-		})
+		paneHeader(stashIcon, "Saved work", []headerAction{
+			refreshAction(a.repositoryRefresh("Refresh stashes", "Read the stashes again (F5)"), 1),
+			{
+				rank: 3,
+				button: func() {
+					rowIconButton("Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
+						a.showRecoveryModal = true
+					}).Style(iconButtonSize(), iconFrame(), classicBevel(true))
+				},
+				menu: menuAction("Recovery & checkpoints", nil, func() { a.showRecoveryModal = true }),
+			},
+			{
+				rank: 2,
+				button: func() {
+					rowIconButton("Stash changes", "Save the working tree away", stashIcon, a.openStashForm).Style(iconButtonSize(), iconFrame(), classicBevel(true))
+				},
+				menu: menuAction("Stash changes", nil, a.openStashForm),
+			},
+			selectionAction("Select multiple stashes", 4, func() bool { return a.stashSelectionMode },
+				func() bool { return a.actionBusy }, a.stashSelectionModeButton, a.toggleStashSelectionMode),
+			a.listFilterAction(&a.stashFilterState, a.stashFilterSpec()),
+		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionStash], "Collapse list pane") })
 		a.listFilterChip(&a.stashFilterState, a.stashFilterSpec())
 		a.stashSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Stashes) == 0 }), func() {

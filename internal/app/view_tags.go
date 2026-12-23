@@ -237,15 +237,15 @@ func (a *app) tagsView() {
 func (a *app) tagListPane() {
 	busy := func() bool { return a.actionBusy || !a.canFetchAndTag() }
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		paneTitleAction(tagsIcon, "Repository tags", a.repositoryRefresh("Refresh tags", "Read the tags again (F5)"),
-			"Create tag", "Tag a commit", busy, a.openTagForm, func() {
-				flatIconButton("Fetch tags", "Fetch every tag the remotes have (git fetch --tags)", fetchIcon, 14, 3,
-					func() bool { return a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0 }, a.beginFetchTags)
-			}, a.tagSelectionModeButton, func() {
-				a.listFilterButton(&a.tagFilterState, a.tagFilterSpec())
-			}, func() {
-				paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane")
-			})
+		paneHeader(tagsIcon, "Repository tags", []headerAction{
+			refreshAction(a.repositoryRefresh("Refresh tags", "Read the tags again (F5)"), 2),
+			buttonAction("Create tag", "Tag a commit", plusIcon, 14, 3, 1, busy, a.openTagForm),
+			buttonAction("Fetch tags", "Fetch every tag the remotes have (git fetch --tags)", fetchIcon, 14, 3, 3,
+				func() bool { return a.actionBusy || !a.canFetchAndTag() || len(a.snapshot.Remotes) == 0 }, a.beginFetchTags),
+			selectionAction("Select multiple tags", 4, func() bool { return a.tagSelectionMode },
+				func() bool { return a.actionBusy }, a.tagSelectionModeButton, a.toggleTagSelectionMode),
+			a.listFilterAction(&a.tagFilterState, a.tagFilterSpec()),
+		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionTags], "Collapse list pane") })
 		a.listFilterChip(&a.tagFilterState, a.tagFilterSpec())
 		a.tagSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Tags) == 0 }), func() {

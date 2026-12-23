@@ -1058,17 +1058,16 @@ func (a *app) worktreesView() {
 
 func (a *app) worktreeListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		paneTitleAction(worktreesIcon, "Linked worktrees",
-			a.repositoryRefresh("Refresh worktrees", "Read the worktrees again (F5)"), "New worktree",
-			"Check out another branch beside this one", func() bool { return a.actionBusy }, func() {
-				a.showWorktreeForm = true
-				a.worktreeOpenAfter = false
-				a.worktreeBase = "HEAD"
-			}, func() {
-				a.listFilterButton(&a.worktreeFilterState, a.worktreeFilterSpec())
-			}, func() {
-				paneCollapseButton(&a.workspacePaneCollapsed[sectionWorktrees], "Collapse list pane")
-			})
+		paneHeader(worktreesIcon, "Linked worktrees", []headerAction{
+			refreshAction(a.repositoryRefresh("Refresh worktrees", "Read the worktrees again (F5)"), 2),
+			buttonAction("New worktree", "Check out another branch beside this one", plusIcon, 14, 3, 1,
+				func() bool { return a.actionBusy }, func() {
+					a.showWorktreeForm = true
+					a.worktreeOpenAfter = false
+					a.worktreeBase = "HEAD"
+				}),
+			a.listFilterAction(&a.worktreeFilterState, a.worktreeFilterSpec()),
+		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionWorktrees], "Collapse list pane") })
 		a.listFilterChip(&a.worktreeFilterState, a.worktreeFilterSpec())
 		ui.Show(live(func() bool { return len(a.snapshot.Worktrees) == 0 }), func() {
 			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {

@@ -88,13 +88,7 @@ func (a *app) branchSelectionModeButton() {
 		}
 		return s.Hover(s.Background(t.SurfaceHover))
 	}))
-	button.OnClick(handler(func() {
-		if a.branchSelectionMode {
-			a.cancelBranchSelection()
-		} else {
-			a.branchSelectionMode = true
-		}
-	}))
+	button.OnClick(handler(a.toggleBranchSelectionMode))
 	button.Children(func() {
 		// While the mode is on, the button leaves it: an X says so.
 		ui.Show(live(on), func() {
@@ -312,4 +306,12 @@ func batchDeleteError(kind string, total int, failures []string) error {
 	}
 	return fmt.Errorf("could not delete %d of %d %s; the rest were deleted:\n%s",
 		len(failures), total, plural, strings.Join(failures, "\n"))
+}
+
+func (a *app) toggleBranchSelectionMode() {
+	if a.branchSelectionMode {
+		a.cancelBranchSelection()
+	} else {
+		a.branchSelectionMode = true
+	}
 }

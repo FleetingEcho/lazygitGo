@@ -1403,26 +1403,21 @@ func commitHeaderButton(label, tooltip string, icon *ui.SVG, run func()) ui.Elem
 	return button
 }
 
-// commitHeaderRoomyWidth is the width a commit list's title row needs to carry
-// every button; narrower, the buttons that only tune the view are left out and
-// the refresh, filter and collapse buttons stay.
-const commitHeaderRoomyWidth = float32(330)
+// commitHeaderCountWidth is the title row width below which a commit list
+// leaves out its count, which is not a button and so has no "⋯" entry.
+const commitHeaderCountWidth = float32(250)
 
-// Narrower than these the title row also gives up the commit count and then
-// the refresh button, so the filter and collapse buttons are never pushed past
-// the pane's edge.
-const (
-	commitHeaderCountWidth   = float32(320)
-	commitHeaderRefreshWidth = float32(270)
-)
-
-// headerHasRoom reports whether row, once laid out, is at least need wide. Until
-// it has been measured it says yes. Read it in a binding, which follows the size.
-// size is the row's own reader, taken once as the row is made.
-func (a *app) headerHasRoom(size ui.Reader[ui.Size], need float32) bool {
-	width := size.Get().Width
-	return width <= 0 || width >= need
+func headerHasRoomForCount(row ui.Reader[ui.Size]) bool {
+	width := row.Get().Width
+	return width <= 0 || width >= commitHeaderCountWidth
 }
+
+// The narrowest title rows that fit the mode switch with its open half named
+// beside the "⋯" and collapse buttons.
+const (
+	graphHeaderNameWidth   = float32(176)
+	historyHeaderNameWidth = float32(192)
+)
 
 // commitFilterButton opens a commit list's filter. While a filter narrows the
 // list it is filled with the accent, so a short list says why it is short at a
@@ -1536,23 +1531,6 @@ func paneTitle(icon *ui.SVG, title string) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(7)).Children(func() {
 		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
 		ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
-	})
-}
-
-// paneTitleAction adds a compact create action to a list pane's own heading.
-// Its wordy label stays in accessibility and the tooltip; the pane only shows
-// the plus glyph so the action does not consume a separate toolbar row. Extra
-// adds more actions after it.
-func paneTitleAction(icon *ui.SVG, title string, refresh listRefresh, actionLabel, tooltip string,
-	disabled func() bool, run func(), extra ...func()) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-		ui.Icon(icon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-		ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.Grow(1))
-		listRefreshButton(refresh)
-		flatIconButton(actionLabel, tooltip, plusIcon, 14, 3, disabled, run)
-		for _, action := range extra {
-			action()
-		}
 	})
 }
 

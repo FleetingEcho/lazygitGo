@@ -211,7 +211,7 @@ func (a *app) workbenchNavigation(w *workbenchState) {
 	toolbarSeparator()
 	// The two views are one switch, like Commits and Graph: the shown view names
 	// itself and the other is its icon, and the fill glides across on a switch.
-	modeSwitch("workbench-view-pill", []modeSegment{
+	modeSwitch("workbench-view-pill", nil, []modeSegment{
 		{workbenchIcon, "Repositories", "Repositories", tr("Repositories"), func() bool { return a.overview == nil }, func() { a.showRepositories("") }},
 		{overviewIcon, "Timeline", "Timeline", tr("Timeline"), func() bool { return a.overview != nil }, func() { a.showTimeline(nil) }},
 	})

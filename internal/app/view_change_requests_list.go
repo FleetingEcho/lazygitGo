@@ -369,23 +369,23 @@ func (a *app) changeRequestListPane() {
 			ui.Show(liveBool(func() bool { return len(cr.items) > 0 }), func() {
 				changeRequestCountBadge(func() (int, bool) { return len(cr.items), cr.more })
 			})
-			ui.Box().Style(s.Grow(1))
-			listRefreshButton(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
-				busy: func() bool { return cr.loading }, run: a.refreshChangeRequests})
-			if a.jjMode() {
-				flatIconButton("New pull request", "Open the page that creates a pull or merge request", plusIcon, 14, 3,
-					func() bool { return a.actionBusy || a.openExternalURL == nil }, a.openJJRequestForm)
-			} else if a.canMutateGitWorkspace() {
-				a.requestPageButton("New pull request", "Open the page that creates a pull or merge request", plusIcon,
-					func() string { create, _ := a.changeRequestToolbarURLs(); return create })
-			}
-			a.requestPageButton("Issues", "Open this project's issues in your browser", issueIcon,
-				func() string { _, issues := a.changeRequestToolbarURLs(); return issues })
-			flatIconButton("Connect host", "Set the server address and access token", settingsIcon, 14, 3,
-				nil, a.openHostingAccess)
-			commitFilterButton("Filter by author, branch, label or date",
-				func() bool { return cr.filters.active() > 0 }, a.openChangeRequestFilters)
-			paneCollapseButton(&a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane")
+			create := func() string { create, _ := a.changeRequestToolbarURLs(); return create }
+			issues := func() string { _, issues := a.changeRequestToolbarURLs(); return issues }
+			jjCreate := buttonAction("New pull request", "Open the page that creates a pull or merge request", plusIcon, 14, 3, 2,
+				func() bool { return a.actionBusy || a.openExternalURL == nil }, a.openJJRequestForm)
+			jjCreate.show = a.jjMode
+			gitCreate := a.requestPageAction("New pull request", "Open the page that creates a pull or merge request", plusIcon, 2, create)
+			gitCreate.show = func() bool { return !a.jjMode() && a.canMutateGitWorkspace() }
+			headerActions([]headerAction{
+				refreshAction(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
+					busy: func() bool { return cr.loading }, run: a.refreshChangeRequests}, 1),
+				jjCreate,
+				gitCreate,
+				a.requestPageAction("Issues", "Open this project's issues in your browser", issueIcon, 3, issues),
+				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
+				filterAction("Filter by author, branch, label or date",
+					func() bool { return cr.filters.active() > 0 }, a.openChangeRequestFilters),
+			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane") })
 		})
 		project := ui.NewMemo(live(a.changeRequestProjectLabel))
 		ui.Show(func() bool { return project.Get() != "" }, func() {
@@ -427,6 +427,18 @@ func (a *app) requestPageButton(label, tooltip string, icon *ui.SVG, address fun
 				a.openExternalURL(target)
 			}
 		})
+}
+
+func (a *app) requestPageAction(label, tooltip string, icon *ui.SVG, rank int, address func() string) headerAction {
+	return headerAction{
+		rank:   rank,
+		button: func() { a.requestPageButton(label, tooltip, icon, address) },
+		menu: menuAction(label, func() bool { return address() == "" || a.openExternalURL == nil }, func() {
+			if target := address(); target != "" && a.openExternalURL != nil {
+				a.openExternalURL(target)
+			}
+		}),
+	}
 }
 
 // changeRequestStateTabs is the row of state tabs, each with its number once

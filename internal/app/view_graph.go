@@ -67,27 +67,18 @@ func (a *app) graphListHeader() {
 	userFiltered := func() bool { return chosen() && commitFilterNarrows(a.graphFilter.applied) }
 	ui.Column().Style(s.Gap(6)).Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
-		// A narrow list drops its buttons rather than letting the row run past
-		// the pane's edge.
 		size := header.Size()
-		extra := func() float32 { // space for sort and clear-filter buttons
-			var width float32
-			if !a.jjMode() {
-				width += iconButtonWidth + 4
-			}
-			if userFiltered() {
-				width += iconButtonWidth + 4
-			}
-			return width
-		}
 		header.Children(func() {
 			// The mode switch leads both headers, so it stays under the pointer
 			// while the buttons after the title come and go.
-			a.commitModeButton()
+			a.commitModeButton(func() bool {
+				width := size.Get().Width
+				return width > 0 && width < graphHeaderNameWidth
+			})
 			type status struct{ filtered, loading, failed, some, room bool }
 			ui.DynamicOn(live(func() status {
 				return status{filtered(), a.graphFilter.loading, a.graphFilter.err != "", len(a.visibleCommits()) > 0,
-					a.headerHasRoom(size, commitHeaderCountWidth+extra())}
+					headerHasRoomForCount(size)}
 			}), func(state status) {
 				switch {
 				case !state.room:
@@ -99,22 +90,35 @@ func (a *app) graphListHeader() {
 					commitCountBadge(func() (int, bool) { return len(a.visibleCommits()), a.commitsMore })
 				}
 			})
-			ui.Spacer().Style(s.Grow(1))
-			fits := func() bool { return a.headerHasRoom(size, commitHeaderRefreshWidth+extra()) }
-			ui.Show(live(fits), a.commitRefreshButton)
-			ui.Show(live(func() bool { return fits() || a.graphTracing() }), a.graphHighlightButton)
-			// A narrow list drops the buttons that only tune the view; a mode
-			// that is on keeps its way out.
-			roomy := func() bool { return a.headerHasRoom(size, commitHeaderRoomyWidth+extra()) }
-			ui.Show(live(func() bool { return roomy() || a.commitSelecting() }), a.commitSelectionModeButton)
-			ui.Show(live(roomy), a.graphRowStyleButton)
-			ui.Show(live(func() bool { return !a.jjMode() }), a.graphOrderButton)
-			commitFilterButton("Search and filter the commit graph", func() bool { return chosen() && filtered() },
-				func() { a.openCommitFilter(sectionGraph) })
-			ui.Show(live(func() bool { return roomy() || a.graphMax.on }), func() { a.maximizeGraphButton() })
-			// With the details folded away the list is all there is to show.
-			ui.Show(live(func() bool { return !a.graphDetailCollapsed }), func() {
-				paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
+			trace := func() {
+				if a.graphTracing() {
+					a.clearGraphTrace()
+					return
+				}
+				a.graphTrace.follow = true
+			}
+			maximize := headerAction{
+				rank: 3, keep: func() bool { return a.graphMax.on }, button: a.maximizeGraphButton,
+				menu: menuToggle("Maximize graph", func() bool { return a.graphMax.on }, a.toggleMaximizeGraph),
+			}
+			topological := func() bool { return a.settings.GraphTopological }
+			headerActions([]headerAction{
+				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),
+				{rank: 2, keep: a.graphTracing, button: a.graphHighlightButton,
+					menu: menuToggle("Highlight this branch", a.graphTracing, trace)},
+				a.commitSelectionAction(4),
+				rowStyleAction(6, func() bool { return a.settings.GraphRowsCompact }, a.toggleGraphRows),
+				{rank: 5, show: func() bool { return !a.jjMode() }, button: a.graphOrderButton, menu: func(m *ui.Menu) {
+					m.Submenu(tr("Sort graph"), orderMenu(topological, a.setGraphTopological))
+				}},
+				filterAction("Search and filter the commit graph", func() bool { return chosen() && filtered() },
+					func() { a.openCommitFilter(sectionGraph) }),
+				maximize,
+			}, nil, func() {
+				// With the details folded away the list is all there is to show.
+				ui.Show(live(func() bool { return !a.graphDetailCollapsed }), func() {
+					paneCollapseButton(&a.workspacePaneCollapsed[sectionGraph], "Collapse list pane")
+				})
 			})
 		})
 		// What the graph reads, and the filter narrowing it, have a line of
@@ -185,15 +189,19 @@ func orderButton(topological func() bool, set func(bool)) {
 	button.Children(func() {
 		ui.Icon(sortAscendingIcon).Style(s.FontSize(14))
 	})
-	button.PopoverMenuButton(func(m *ui.Menu) {
+	button.PopoverMenuButton(orderMenu(topological, set))
+	keepStopArrows(button)
+}
+
+func orderMenu(topological func() bool, set func(bool)) func(*ui.Menu) {
+	return func(m *ui.Menu) {
 		m.Item(tr("Date order")).Radio(!topological()).
 			Tooltip(tr("Show newer commits first, keeping parents below their children")).
 			OnClick(handler(func() { set(false) }))
 		m.Item(tr("Topological order")).Radio(topological()).
 			Tooltip(tr("Keep commits on the same branch together")).
 			OnClick(handler(func() { set(true) }))
-	})
-	keepStopArrows(button)
+	}
 }
 
 func (a *app) setGraphTopological(on bool) {
@@ -410,9 +418,9 @@ func rowStyleButton(compact func() bool, toggle func()) {
 // them: Commits and Graph side by side in one frame, the open one lit. Both
 // modes carry it in the same place, so the other half is always where the
 // pointer was.
-func (a *app) commitModeButton() {
+func (a *app) commitModeButton(compact func() bool) {
 	graph := func() bool { return a.workspaceTab == sectionGraph }
-	modeSwitch("commit-mode-pill", []modeSegment{
+	modeSwitch("commit-mode-pill", compact, []modeSegment{
 		{graphIcon, "Graph", "Show graph", tr("Show the commit graph with branch lanes"), graph, func() { a.toggleCommitMode() }},
 		{commitNodeIcon, "Commits", "Show commits", tr("Show the plain commit list"), func() bool { return !graph() }, func() { a.toggleCommitMode() }},
 	})
@@ -431,7 +439,10 @@ type modeSegment struct {
 // modeSwitch draws segments side by side in one frame, the open one lit. The
 // open one names itself and the others are their icon alone. The lit fill
 // flies between pages that each draw the switch anew, matched by match.
-func modeSwitch(match string, segments []modeSegment) {
+func modeSwitch(match string, compact func() bool, segments []modeSegment) {
+	// A compact switch is its two icons alone, for a row with no room to name
+	// the open half.
+	small := func() bool { return compact != nil && compact() }
 	segment := func(m modeSegment) {
 		lit := m.lit
 		button := navButton("").Label(tr(m.label)).Checked(liveBool(lit)).Tooltip(m.tip)
@@ -450,14 +461,20 @@ func modeSwitch(match string, segments []modeSegment) {
 		button.Children(func() {
 			// Clipped, not squeezed: in flight the pill is narrower than its
 			// name for a moment.
-			body := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Padding(3, 8), s.Overflow(s.Clip),
+			body := ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Overflow(s.Clip),
+				s.Dynamic(func() s.Attr {
+					if small() {
+						return s.Padding(3, 5)
+					}
+					return s.Padding(3, 8)
+				}),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 			if lit() {
 				modePill(body, match)
 			}
 			body.Children(func() {
 				ui.Icon(m.icon).Style(s.FontSize(14))
-				ui.Show(liveBool(lit), func() {
+				ui.Show(liveBool(func() bool { return lit() && !small() }), func() {
 					ui.Text(tr(m.name)).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
 				})
 			})

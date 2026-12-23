@@ -995,9 +995,9 @@ func plural(n int) string {
 // hover, as VS Code's Source Control view shows them.
 func (a *app) changesHeader() {
 	busy := live(func() bool { return a.actionBusy || a.session == nil })
-	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
 		ui.Icon(changesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-		ui.Text(tr("Changes")).Style(s.FontSize(15), s.FontWeight(s.Bold))
+		ui.Text(tr("Changes")).Style(s.FontSize(15), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 		ui.Show(live(func() bool { return len(a.snapshot.Files) > 0 }), func() {
 			count := func() int { return len(a.snapshot.Files) }
 			pillBadge(live(func() string {
@@ -1012,91 +1012,105 @@ func (a *app) changesHeader() {
 				return trf("%d changed files", count())
 			}))
 		})
-		ui.Spacer()
 		a.fileMutationIndicator()
-		ui.Row().Key("changes-header-actions").Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(func() {
-			listRefreshButton(a.repositoryRefresh("Refresh changes", "Read the changes again (F5)"))
-			ui.DynamicOn(live(func() bool { return a.fileTreeMode }), func(tree bool) {
-				label, tip := "Show files as tree", "Group files by directory"
-				if tree {
-					label, tip = "Show files as a flat list", "Show every full file path"
-				}
-				flatToggleIconButton(label, tip, folderIcon, 15, 5, func() bool { return tree },
-					func() { a.fileTreeMode = !tree })
-			})
-			a.safetyJournalHeaderButton()
-			flatToggleIconButton("Review mode", "Show review progress and mark files reviewed", markReviewedIcon, 15, 5,
-				live(func() bool { return a.review.mode }), a.toggleReviewMode)
-			ui.Show(live(a.canMutateGitWorkspace), func() {
-				flatIconButton("Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", importIcon, 15, 5, busy, a.beginPatchImport)
-				flatIconButton("Stash changes", "Stash the working tree", stashIcon, 15, 5,
-					live(func() bool { return a.actionBusy || len(a.snapshot.Files) == 0 }), a.openStashForm)
-			})
-			a.changesMoreActions()
-			paneCollapseButton(&a.filePaneCollapsed, "Collapse file list")
-		})
+		a.changesHeaderActions(busy)
 	})
 }
 
-func (a *app) changesMoreActions() {
-	more := navButtonBase().Label(tr("More actions")).Tooltip(tr("More actions")).
-		Style(s.Padding(5), cockpitRadius(0), iconFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover)))
-	more.Children(func() { ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text)) })
-	more.PopoverMenuButton(func(menu *ui.Menu) {
-		if a.canMutateGitWorkspace() {
-			busy := a.actionBusy || a.session == nil
-			staged := hasStagedFiles(a.snapshot.Files)
-			stashUnavailable := a.actionBusy || !staged
-			menu.Item(tr("Undo the latest eligible Git operation")).Shortcut(ui.Ctrl, ui.KeyZ).Disabled(busy).
-				OnClick(handler(a.confirmUndo))
-			menu.Separator()
-			menu.Item(tr("Apply patch")).Disabled(busy).OnClick(handler(a.beginPatchImport))
-			menu.Item(tr("Apply mailbox patch")).Disabled(busy).OnClick(handler(a.beginMailboxPatchImport))
-			a.downloadMenu(menu)
-			menu.Separator()
-			menu.Item(tr("Commit with a description")).Disabled(stashUnavailable).
-				OnClick(handler(func() { a.openCommitForm(false) }))
-			menu.Item(tr("Commit (amend last)")).Disabled(!a.canCommit()).OnClick(handler(func() {
-				a.beginAmendLastCommit()
-			}))
-			menu.Item(tr(rememberResolutionsLabel + "…")).Disabled(busy).OnClick(handler(a.openRememberResolutions))
-			menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
-				Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
-			menu.Item(tr("Stash unstaged changes")).Tooltip(tr("Stash the unstaged changes of tracked files, leaving the staged ones in the index")).
-				Disabled(stashUnavailable || !hasUnstagedFiles(a.snapshot.Files)).OnClick(handler(a.stashUnstagedChanges))
-			menu.Item(tr("Stash staged changes")).Tooltip(tr("Stash the staged files, leaving the rest in the tree")).
-				Disabled(stashUnavailable).OnClick(handler(a.stashStagedChanges))
-			menu.Item(tr("Stash and keep staged changes")).Tooltip(tr("Stash the changes but leave the staged ones in the index and the working tree")).
-				Disabled(stashUnavailable).OnClick(handler(a.stashKeepingStaged))
-			menu.Item(tr("Commit without hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
-				Disabled(!a.canCommit()).OnClick(handler(a.beginCommitWithoutHooks))
-			menu.Separator()
-			menu.Item(tr("Discard unstaged changes")).Disabled(busy).OnClick(handler(a.confirmDiscardUnstaged))
-			menu.Item(tr("Remove untracked files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(false) }))
-			menu.Item(tr("Remove untracked and ignored files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(true) }))
-			menu.Separator()
-			// For files another user owns, such as ones a container created.
-			noSudo := !a.sudoMenuAvailable()
-			menu.Item(tr("Remove untracked files (sudo)")).Tooltip(tr("Remove untracked files that belong to another user, asking for your password")).
-				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fd"}) }))
-			menu.Item(tr("Remove untracked and ignored files (sudo)")).Tooltip(tr("Remove untracked and ignored files that belong to another user, asking for your password")).
-				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fdx"}) }))
-			menu.Item(tr("Discard unstaged changes (sudo)")).Tooltip(tr("Discard unstaged changes in files that belong to another user, asking for your password")).
-				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"restore", "--", "."}) }))
-			menu.Item(tr("Hard reset to HEAD (sudo)")).Tooltip(tr("Reset the tracked files to HEAD, including files that belong to another user, asking for your password")).
-				Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"reset", "--hard", "HEAD"}) }))
-			menu.Separator()
-		}
-		menu.Item(tr("Expand all sections")).OnClick(handler(func() {
-			a.mergeExpanded, a.stagedExpanded, a.changesExpanded = true, true, true
-		}))
-		menu.Item(tr("Collapse all sections")).OnClick(handler(func() {
-			a.mergeExpanded, a.stagedExpanded, a.changesExpanded = false, false, false
-		}))
+// changesHeaderActions are the buttons of the Changes title row. Its "⋯" menu
+// is always there, and takes in the buttons a narrow list has no room for.
+func (a *app) changesHeaderActions(busy func() bool) {
+	stashBusy := func() bool { return a.actionBusy || len(a.snapshot.Files) == 0 }
+	patch := buttonAction("Apply patch", "Preview and apply a patch or diff file (Ctrl+I)", importIcon, 15, 5, 5, busy, a.beginPatchImport)
+	patch.show, patch.menu = a.canMutateGitWorkspace, nil // the menu has it already
+	stash := buttonAction("Stash changes", "Stash the working tree", stashIcon, 15, 5, 2, stashBusy, a.openStashForm)
+	stash.show = a.canMutateGitWorkspace
+	headerActions([]headerAction{
+		refreshAction(a.repositoryRefresh("Refresh changes", "Read the changes again (F5)"), 1),
+		{
+			rank: 4,
+			button: func() {
+				ui.DynamicOn(live(func() bool { return a.fileTreeMode }), func(tree bool) {
+					label, tip := "Show files as tree", "Group files by directory"
+					if tree {
+						label, tip = "Show files as a flat list", "Show every full file path"
+					}
+					flatToggleIconButton(label, tip, folderIcon, 15, 5, func() bool { return tree },
+						func() { a.fileTreeMode = !tree })
+				})
+			},
+			menu: menuToggle("Show files as tree", func() bool { return a.fileTreeMode },
+				func() { a.fileTreeMode = !a.fileTreeMode }),
+		},
+		{rank: 6, button: a.safetyJournalHeaderButton, menu: func(m *ui.Menu) {
+			m.Submenu(tr("Safety journal"), a.safetyJournalMenu)
+		}},
+		{
+			rank: 3,
+			button: func() {
+				flatToggleIconButton("Review mode", "Show review progress and mark files reviewed", markReviewedIcon, 15, 5,
+					live(func() bool { return a.review.mode }), a.toggleReviewMode)
+			},
+			menu: menuToggle("Review mode", func() bool { return a.review.mode }, a.toggleReviewMode),
+		},
+		patch,
+		stash,
+	}, a.changesMoreMenu, func() { paneCollapseButton(&a.filePaneCollapsed, "Collapse file list") })
+}
+
+func (a *app) changesMoreMenu(menu *ui.Menu) {
+	if a.canMutateGitWorkspace() {
+		busy := a.actionBusy || a.session == nil
+		staged := hasStagedFiles(a.snapshot.Files)
+		stashUnavailable := a.actionBusy || !staged
+		menu.Item(tr("Undo the latest eligible Git operation")).Shortcut(ui.Ctrl, ui.KeyZ).Disabled(busy).
+			OnClick(handler(a.confirmUndo))
 		menu.Separator()
-		a.fileTreeMenuItems(menu, changeFilePaths(a.snapshot.Files), fileTreeMergeScope, fileTreeStagedScope, fileTreeChangesScope)
-	})
-	keepStopArrows(more)
+		menu.Item(tr("Apply patch")).Disabled(busy).OnClick(handler(a.beginPatchImport))
+		menu.Item(tr("Apply mailbox patch")).Disabled(busy).OnClick(handler(a.beginMailboxPatchImport))
+		a.downloadMenu(menu)
+		menu.Separator()
+		menu.Item(tr("Commit with a description")).Disabled(stashUnavailable).
+			OnClick(handler(func() { a.openCommitForm(false) }))
+		menu.Item(tr("Commit (amend last)")).Disabled(!a.canCommit()).OnClick(handler(func() {
+			a.beginAmendLastCommit()
+		}))
+		menu.Item(tr(rememberResolutionsLabel + "…")).Disabled(busy).OnClick(handler(a.openRememberResolutions))
+		menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
+			Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
+		menu.Item(tr("Stash unstaged changes")).Tooltip(tr("Stash the unstaged changes of tracked files, leaving the staged ones in the index")).
+			Disabled(stashUnavailable || !hasUnstagedFiles(a.snapshot.Files)).OnClick(handler(a.stashUnstagedChanges))
+		menu.Item(tr("Stash staged changes")).Tooltip(tr("Stash the staged files, leaving the rest in the tree")).
+			Disabled(stashUnavailable).OnClick(handler(a.stashStagedChanges))
+		menu.Item(tr("Stash and keep staged changes")).Tooltip(tr("Stash the changes but leave the staged ones in the index and the working tree")).
+			Disabled(stashUnavailable).OnClick(handler(a.stashKeepingStaged))
+		menu.Item(tr("Commit without hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
+			Disabled(!a.canCommit()).OnClick(handler(a.beginCommitWithoutHooks))
+		menu.Separator()
+		menu.Item(tr("Discard unstaged changes")).Disabled(busy).OnClick(handler(a.confirmDiscardUnstaged))
+		menu.Item(tr("Remove untracked files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(false) }))
+		menu.Item(tr("Remove untracked and ignored files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(true) }))
+		menu.Separator()
+		// For files another user owns, such as ones a container created.
+		noSudo := !a.sudoMenuAvailable()
+		menu.Item(tr("Remove untracked files (sudo)")).Tooltip(tr("Remove untracked files that belong to another user, asking for your password")).
+			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fd"}) }))
+		menu.Item(tr("Remove untracked and ignored files (sudo)")).Tooltip(tr("Remove untracked and ignored files that belong to another user, asking for your password")).
+			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fdx"}) }))
+		menu.Item(tr("Discard unstaged changes (sudo)")).Tooltip(tr("Discard unstaged changes in files that belong to another user, asking for your password")).
+			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"restore", "--", "."}) }))
+		menu.Item(tr("Hard reset to HEAD (sudo)")).Tooltip(tr("Reset the tracked files to HEAD, including files that belong to another user, asking for your password")).
+			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"reset", "--hard", "HEAD"}) }))
+		menu.Separator()
+	}
+	menu.Item(tr("Expand all sections")).OnClick(handler(func() {
+		a.mergeExpanded, a.stagedExpanded, a.changesExpanded = true, true, true
+	}))
+	menu.Item(tr("Collapse all sections")).OnClick(handler(func() {
+		a.mergeExpanded, a.stagedExpanded, a.changesExpanded = false, false, false
+	}))
+	menu.Separator()
+	a.fileTreeMenuItems(menu, changeFilePaths(a.snapshot.Files), fileTreeMergeScope, fileTreeStagedScope, fileTreeChangesScope)
 }
 
 // commitBox keeps the commit message and action on one line. The destination

@@ -195,18 +195,20 @@ type reflogItem struct {
 
 func (a *app) reflogListPane() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-			if a.jjMode() {
-				paneTitle(reflogIcon, "jj operation log")
-			} else {
-				paneTitle(reflogIcon, "Reflog")
-			}
-			ui.Spacer()
-			listRefreshButton(a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"))
-			// The operation log's entries are not commits to act on.
-			ui.Show(live(func() bool { return !a.jjMode() }), a.commitSelectionModeButton)
-			commitFilterButton("Filter reflog by operation, text, author, hash and time",
-				func() bool { return a.reflogFilterApplied.active() }, a.openReflogFilter)
+		// The operation log's entries are not commits to act on.
+		selection := a.commitSelectionAction(2)
+		selection.show = func() bool { return !a.jjMode() }
+		actions := []headerAction{
+			refreshAction(a.repositoryRefresh("Refresh reflog", "Read the reflog again (F5)"), 1),
+			selection,
+			filterAction("Filter reflog by operation, text, author, hash and time",
+				func() bool { return a.reflogFilterApplied.active() }, a.openReflogFilter),
+		}
+		title := "Reflog"
+		if a.jjMode() {
+			title = "jj operation log"
+		}
+		paneHeader(reflogIcon, title, actions, func() {
 			paneCollapseButton(&a.workspacePaneCollapsed[sectionReflog], "Collapse list pane")
 		})
 		ui.Show(live(a.jjMode), a.jjUndoButtons)

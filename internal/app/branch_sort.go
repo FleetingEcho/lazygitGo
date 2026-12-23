@@ -134,11 +134,13 @@ func (a *app) branchSortButton() {
 			return s.TextColor(t.Text)
 		}))
 	})
-	button.PopoverMenuButton(func(m *ui.Menu) {
-		for _, choice := range branchSortChoices {
-			m.Item(tr(choice.label)).Tooltip(tr(choice.tooltip)).Checked(a.branchSortKey() == choice.key).
-				OnClick(handler(func() { a.setBranchSort(choice.key) }))
-		}
-	})
+	button.PopoverMenuButton(a.branchSortMenu)
 	keepStopArrows(button)
+}
+
+func (a *app) branchSortMenu(m *ui.Menu) {
+	for _, choice := range branchSortChoices {
+		m.Item(tr(choice.label)).Tooltip(tr(choice.tooltip)).Checked(a.branchSortKey() == choice.key).
+			OnClick(handler(func() { a.setBranchSort(choice.key) }))
+	}
 }

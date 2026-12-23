@@ -216,13 +216,15 @@ func (a *app) safetyJournalHeaderButton() {
 			}
 		}
 		richTooltip(button, richTip{Title: title, Body: body})
-		button.PopoverMenuButton(func(m *ui.Menu) {
-			for _, choice := range safetyLevels {
-				m.Item(tr(choice.name)).Tooltip(tr(choice.hint)).Checked(a.safetyJournalLevel() == choice.level).
-					OnClick(handler(func() { a.setSafetyJournal(choice.level) }))
-			}
-		})
+		button.PopoverMenuButton(a.safetyJournalMenu)
 	})
+}
+
+func (a *app) safetyJournalMenu(m *ui.Menu) {
+	for _, choice := range safetyLevels {
+		m.Item(tr(choice.name)).Tooltip(tr(choice.hint)).Checked(a.safetyJournalLevel() == choice.level).
+			OnClick(handler(func() { a.setSafetyJournal(choice.level) }))
+	}
 }
 
 // safetyJournalNotice says what is not being saved: a warning while the journal

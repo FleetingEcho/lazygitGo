@@ -143,14 +143,16 @@ func (a *app) cancelCommitSelection() {
 // commits can never be acted on accidentally.
 func (a *app) commitSelectionModeButton() {
 	batchModeButton("Select multiple commits", "Show or hide commit selection checkboxes", a.commitSelecting,
-		func() bool { return a.actionBusy }, func() {
-			if a.commitSelecting() {
-				a.cancelCommitSelection()
-			} else {
-				a.batchList().keepPlace()
-				a.startCommitSelection()
-			}
-		})
+		func() bool { return a.actionBusy }, a.toggleCommitSelectionMode)
+}
+
+func (a *app) toggleCommitSelectionMode() {
+	if a.commitSelecting() {
+		a.cancelCommitSelection()
+	} else {
+		a.batchList().keepPlace()
+		a.startCommitSelection()
+	}
 }
 
 // batchModeButton turns a list's checkboxes on and off.

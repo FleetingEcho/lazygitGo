@@ -932,60 +932,54 @@ func (a *app) escapeBranchFullscreen() {
 	}
 }
 
-// branchHeaderRoomyWidth is the width the Branches title row needs for every
-// button.
-const branchHeaderRoomyWidth = float32(300)
-
 // branchListView is the first column: the local branches. It takes the
 // keyboard as the section opens, so the arrows choose a branch and the other
 // columns follow.
 func (a *app) branchListView() {
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
-		size := header.Size()
-		// A narrow list keeps the refresh, new, filter and collapse buttons and
-		// leaves the rest out, rather than running past the pane's edge.
-		roomy := func() bool {
-			need := branchHeaderRoomyWidth
-			if len(a.staleGoneBranches()) > 0 {
-				need += 32 // the stale-branch button is one more
-			}
-			if a.branchListFilterApplied.active() {
-				need += 32 // and so is the one that clears the filter
-			}
-			return a.headerHasRoom(size, need)
-		}
 		busy := func() bool { return a.actionBusy }
 		header.Children(func() {
-			ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
-			ui.Text(tr(a.sectionLabel(sectionBranches))).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-			listRefreshButton(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
-				busy: busy, run: func() {
-					a.beginRefresh()
-					a.requestBranchTips(true)
-				}})
-			ui.Show(live(a.canMutateGitWorkspace), func() {
-				ui.DynamicOn(live(func() int {
-					if !roomy() {
-						return 0
-					}
-					return len(a.staleGoneBranches())
-				}), func(stale int) {
-					if stale > 0 {
-						flatIconButton(trf("Delete %d stale branch%s", stale, pluralS(stale)),
-							tr("Delete branches whose upstream is gone"), trashIcon, 14, 6, busy, a.confirmDeleteStaleBranches)
-					}
-				})
-				ui.Show(live(roomy), func() {
-					flatIconButton(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6,
-						func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }, a.openStackSync)
-				})
-				a.branchSelectionModeButton()
-			})
-			ui.Show(live(roomy), a.branchSortButton)
-			commitFilterButton("Filter branches by name, remote, author, last commit and state",
-				func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter)
-			paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane")
+			ui.Icon(branchesIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent), s.NoShrink(true))
+			ui.Text(tr(a.sectionLabel(sectionBranches))).Style(s.FontWeight(s.Bold), s.MinWidth(0), s.SingleLine(true))
+			stale := func() int { return len(a.staleGoneBranches()) }
+			syncUnavailable := func() bool { return a.actionBusy || len(a.snapshot.Branches) == 0 }
+			sync := buttonAction(tr("Sync stack"), tr("Preview frozen per-branch updates and preview-OID-leased publishes"), cloudSyncIcon, 14, 6, 4,
+				syncUnavailable, a.openStackSync)
+			sync.show = a.canMutateGitWorkspace
+			selection := selectionAction("Select multiple branches", 3, func() bool { return a.branchSelectionMode },
+				busy, a.branchSelectionModeButton, a.toggleBranchSelectionMode)
+			selection.show = a.canMutateGitWorkspace
+			headerActions([]headerAction{
+				refreshAction(listRefresh{label: "Refresh branches", tooltip: "Read the branches again; the remote ones only change with a fetch",
+					busy: busy, run: func() {
+						a.beginRefresh()
+						a.requestBranchTips(true)
+					}}, 1),
+				{
+					rank: 6,
+					show: func() bool { return a.canMutateGitWorkspace() && stale() > 0 },
+					button: func() {
+						ui.DynamicOn(live(stale), func(n int) {
+							if n > 0 {
+								flatIconButton(trf("Delete %d stale branch%s", n, pluralS(n)),
+									tr("Delete branches whose upstream is gone"), trashIcon, 14, 6, busy, a.confirmDeleteStaleBranches)
+							}
+						})
+					},
+					menu: func(m *ui.Menu) {
+						m.Item(trf("Delete %d stale branch%s", stale(), pluralS(stale()))).Disabled(busy()).
+							OnClick(handler(a.confirmDeleteStaleBranches))
+					},
+				},
+				sync,
+				selection,
+				{rank: 5, button: a.branchSortButton, menu: func(m *ui.Menu) {
+					m.Submenu(tr("Sort branches"), a.branchSortMenu)
+				}},
+				filterAction("Filter branches by name, remote, author, last commit and state",
+					func() bool { return a.branchListFilterApplied.active() }, a.openBranchListFilter),
+			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionBranches], "Collapse list pane") })
 		})
 		ui.Show(live(func() bool {
 			if len(a.snapshot.Branches) > 0 {
@@ -1486,11 +1480,11 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 					commitCountBadge(func() (int, bool) { return len(a.branchCommits), a.branchCommitsMore })
 				}
 			})
-			ui.Spacer().Style(s.Grow(1))
-			a.commitRefreshButton()
-			a.commitSelectionModeButton()
-			commitFilterButton("Search this branch's commits", filtered, func() { a.openCommitFilter(sectionBranches) })
-			paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list")
+			headerActions([]headerAction{
+				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),
+				a.commitSelectionAction(2),
+				filterAction("Search this branch's commits", filtered, func() { a.openCommitFilter(sectionBranches) }),
+			}, nil, func() { paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list") })
 		})
 		filterBadgeRow(func() []string {
 			if filtered() {
