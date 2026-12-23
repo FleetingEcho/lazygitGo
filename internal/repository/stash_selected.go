@@ -41,6 +41,11 @@ func (s *gitSession) pushSelectedStash(args []string, selected map[string]bool) 
 	if err != nil {
 		return fmt.Errorf("stash selected files: find the index: %w", err)
 	}
+	// Read before the index itself; see keepIndexTime.
+	indexInfo, err := s.fileService().Stat(indexPath)
+	if err != nil {
+		return fmt.Errorf("stash selected files: read the index: %w", err)
+	}
 	index, err := s.fileService().ReadFile(indexPath)
 	if err != nil {
 		return fmt.Errorf("stash selected files: read the index: %w", err)
@@ -50,6 +55,9 @@ func (s *gitSession) pushSelectedStash(args []string, selected map[string]bool) 
 		return err
 	}
 	defer removeCopy()
+	if err := s.keepIndexTime(copyName, indexInfo); err != nil {
+		return fmt.Errorf("stash selected files: copy the index: %w", err)
+	}
 	env := "GIT_INDEX_FILE=" + copyName
 	reset := func(paths []string, env ...string) error {
 		command := append([]string{"git", "--literal-pathspecs", "reset", "-q", "HEAD", "--"}, paths...)

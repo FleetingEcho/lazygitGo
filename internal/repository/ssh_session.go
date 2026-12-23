@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
@@ -174,6 +175,7 @@ type sessionFiles interface {
 	Stat(string) (os.FileInfo, error)
 	Lstat(string) (os.FileInfo, error)
 	Chmod(string, os.FileMode) error
+	Chtimes(string, time.Time, time.Time) error
 	Readlink(string) (string, error)
 	Symlink(string, string) error
 	Open(string) (io.ReadCloser, error)
@@ -246,6 +248,9 @@ func (localSessionFiles) MkdirAll(name string, mode os.FileMode) error {
 func (localSessionFiles) Remove(name string) error             { return os.Remove(name) }
 func (localSessionFiles) RemoveAll(name string) error          { return os.RemoveAll(name) }
 func (localSessionFiles) Rename(oldName, newName string) error { return os.Rename(oldName, newName) }
+func (localSessionFiles) Chtimes(name string, atime, mtime time.Time) error {
+	return os.Chtimes(name, atime, mtime)
+}
 func (localSessionFiles) Chmod(name string, mode os.FileMode) error {
 	return os.Chmod(name, mode)
 }
@@ -317,6 +322,9 @@ func (f *sshSessionFiles) Remove(name string) error    { return f.client.Remove(
 func (f *sshSessionFiles) RemoveAll(name string) error { return f.client.RemoveAll(name) }
 func (f *sshSessionFiles) Rename(oldName, newName string) error {
 	return f.client.Rename(oldName, newName)
+}
+func (f *sshSessionFiles) Chtimes(name string, atime, mtime time.Time) error {
+	return f.client.Chtimes(name, atime, mtime)
 }
 func (f *sshSessionFiles) Chmod(name string, mode os.FileMode) error {
 	return f.client.Chmod(name, mode)
