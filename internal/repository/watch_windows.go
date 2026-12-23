@@ -100,6 +100,37 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 }
 
 func readDirectoryTree(ctx context.Context, root string, relevant func(string) bool, changes chan<- struct{}, ready chan<- error) {
+	_ = readDirectory(ctx, root, ready, func(batch []byte) {
+		// An empty batch lost its names, so it warrants a quiet refresh.
+		if len(batch) == 0 || hasRepositoryChange(batch, relevant) {
+			select {
+			case changes <- struct{}{}:
+			default:
+			}
+		}
+	})
+}
+
+// FollowDirectoryTree reports what changes under root until ctx ends, with one
+// buffer for the whole tree. changed gets a name relative to root, and whether
+// an entry appeared, vanished or was renamed. lost says that names were dropped,
+// so the tree has to be compared again. ready gets the result of arming the
+// watch. The error says why a watch that armed stopped before ctx ended.
+func FollowDirectoryTree(ctx context.Context, root string, ready chan<- error, changed func(name string, structural bool), lost func()) error {
+	return readDirectory(ctx, root, ready, func(batch []byte) {
+		complete := len(batch) > 0 && eachDirectoryChange(batch, func(action uint32, name string) bool {
+			changed(name, action != windows.FILE_ACTION_MODIFIED)
+			return true
+		})
+		if !complete {
+			lost()
+		}
+	})
+}
+
+// readDirectory passes each batch of notifications to deliver, and an empty one
+// when Windows dropped them.
+func readDirectory(ctx context.Context, root string, ready chan<- error, deliver func([]byte)) error {
 	// Windows can abort a pending directory read if its issuing thread exits.
 	// Keep the reader on that thread until its last read completes.
 	runtime.LockOSThread()
@@ -108,20 +139,21 @@ func readDirectoryTree(ctx context.Context, root string, relevant func(string) b
 	path, err := windows.UTF16PtrFromString(root)
 	if err != nil {
 		ready <- err
-		return
+		return err
 	}
 	dir, err := windows.CreateFile(path, windows.FILE_LIST_DIRECTORY,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING,
 		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OVERLAPPED, 0)
 	if err != nil {
-		ready <- &os.PathError{Op: "watch", Path: root, Err: err}
-		return
+		err = &os.PathError{Op: "watch", Path: root, Err: err}
+		ready <- err
+		return err
 	}
 	defer windows.CloseHandle(dir)
 	event, err := windows.CreateEvent(nil, 1, 0, nil)
 	if err != nil {
 		ready <- err
-		return
+		return err
 	}
 	defer windows.CloseHandle(event)
 
@@ -165,47 +197,54 @@ func readDirectoryTree(ctx context.Context, root string, relevant func(string) b
 			ready = nil
 		}
 		if err != nil {
-			return
+			return err
 		}
 		var n uint32
 		err = windows.GetOverlappedResult(dir, &op, &n, true)
 		if ctx.Err() != nil {
-			return
+			return ctx.Err()
 		}
 		// An overflow loses the names. A terminal error can mean the
-		// directory was removed. Both warrant a quiet refresh.
-		if err != nil || n == 0 || hasRepositoryChange(buf[:n], relevant) {
-			select {
-			case changes <- struct{}{}:
-			default:
-			}
+		// directory was removed.
+		if err != nil {
+			n = 0
 		}
+		deliver(buf[:n])
 		if err != nil && err != windows.ERROR_NOTIFY_ENUM_DIR && err != windows.ERROR_MORE_DATA {
-			return
+			return err
 		}
 	}
 }
 
-// FILE_NOTIFY_INFORMATION records have a 12-byte header and a UTF-16 name.
-// Any incomplete record is handled like an overflow.
+// A record that is incomplete is handled like an overflow.
 func hasRepositoryChange(batch []byte, relevant func(string) bool) bool {
+	found := false
+	complete := eachDirectoryChange(batch, func(_ uint32, name string) bool {
+		found = relevant(name)
+		return !found
+	})
+	return found || !complete
+}
+
+// FILE_NOTIFY_INFORMATION records have a 12-byte header and a UTF-16 name.
+// eachDirectoryChange stops when visit returns false, and reports false for a
+// batch it cannot read to its end.
+func eachDirectoryChange(batch []byte, visit func(action uint32, name string) bool) bool {
 	for len(batch) >= 12 {
 		next := binary.LittleEndian.Uint32(batch)
+		action := binary.LittleEndian.Uint32(batch[4:])
 		size := binary.LittleEndian.Uint32(batch[8:])
 		if size == 0 || size%2 != 0 || uint64(size) > uint64(len(batch)-12) {
-			return true
-		}
-		name := unsafe.Slice((*uint16)(unsafe.Pointer(&batch[12])), size/2)
-		if relevant(windows.UTF16ToString(name)) {
-			return true
-		}
-		if next == 0 {
 			return false
 		}
-		if next%4 != 0 || uint64(next) < uint64(size)+12 || uint64(next) > uint64(len(batch)) {
+		name := unsafe.Slice((*uint16)(unsafe.Pointer(&batch[12])), size/2)
+		if !visit(action, windows.UTF16ToString(name)) || next == 0 {
 			return true
+		}
+		if next%4 != 0 || uint64(next) < uint64(size)+12 || uint64(next) > uint64(len(batch)) {
+			return false
 		}
 		batch = batch[next:]
 	}
-	return true
+	return false
 }

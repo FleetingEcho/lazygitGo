@@ -37,6 +37,15 @@ func (l *liveFlit) watchFailed() {
 	}
 }
 
+// watchLost is for a watch that dropped some names but goes on: every file is
+// compared once, where watchFailed keeps comparing them.
+func (l *liveFlit) watchLost() {
+	l.queue.Lock()
+	l.rescan = true
+	l.queue.Unlock()
+	l.mark("", true)
+}
+
 func (l *liveFlit) included(name string) bool {
 	return (workspaceSearchOptions{ExcludedDirectories: l.base.ExcludedDirectories}).pathIncluded(name)
 }
@@ -143,7 +152,12 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 			}
 			continue
 		case <-recheck:
-			recheck = time.After(30 * time.Second)
+			recheck = nil
+			l.queue.Lock()
+			if l.degraded {
+				recheck = time.After(30 * time.Second)
+			}
+			l.queue.Unlock()
 			before := l.updated
 			for name := range l.files {
 				if l.ctx.Err() != nil {
@@ -163,10 +177,10 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 		}
 		quiet, deadline = nil, nil
 		l.queue.Lock()
-		relist, degraded := l.relist, l.degraded
-		l.relist = false
+		relist, compare := l.relist, l.rescan || l.degraded && recheck == nil
+		l.relist, l.rescan = false, false
 		l.queue.Unlock()
-		if degraded && recheck == nil {
+		if compare {
 			recheck = time.After(0)
 		}
 		before := l.updated
