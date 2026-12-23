@@ -92,7 +92,9 @@ type changeRequestsUIState struct {
 	tab               int
 	rawMarkdown       bool
 	showDisplay       bool
-	md                markdown.Options
+	// md is kept per request, whose address places its pictures.
+	md     *markdown.Options
+	mdPage string
 	// diffState draws the chosen file with the same viewer History uses.
 	diffState *editor.DiffState
 	diffKey   string
@@ -165,6 +167,7 @@ func (a *app) resetChangeRequests() {
 	}
 	a.changeRequests.waitingDetails = false
 	a.changeRequests.shownKey = ""
+	a.changeRequests.md = nil
 	a.changeRequests.counts, a.changeRequests.countsKey = nil, ""
 	a.changeRequests.provider = ""
 	a.changeRequests.newURL, a.changeRequests.issuesURL = "", ""

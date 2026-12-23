@@ -126,7 +126,7 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 					a.issueComment(issue, detail.Viewer, comment, false, last)
 				}
 				if writable {
-					a.issueComposer(issue, detail.Viewer)
+					a.issueComposer(issue, detail.Viewer, detail.ViewerAvatar)
 					return
 				}
 				if a.issues.readOnly {
@@ -139,14 +139,16 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 	})
 }
 
-const issueAvatar = 30
+// issueAvatar is the timeline column's own width: any wider and the left edge
+// is cut off.
+const issueAvatar = 28
 
 // issueComment is one comment as a card under its author's name.
 func (a *app) issueComment(issue forge.Issue, viewer string, comment forge.Discussion, description, last bool) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	mine := viewer != "" && strings.EqualFold(viewer, comment.Author)
 	timelineRow(issueAvatar, description, last, func() {
-		a.personAvatar(comment.Author, comment.AuthorAvatar, issueAvatar)
+		a.timelineAvatar(comment.Author, comment.AuthorAvatar)
 	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.Overflow(s.Clip),
 			themed(func(t *ui.Theme) s.Attr {
@@ -191,6 +193,15 @@ func (a *app) issueComment(issue forge.Issue, viewer string, comment forge.Discu
 	})
 }
 
+// timelineAvatar is a person on the timeline. A picture with see-through parts
+// gets a disc behind it, or the line would cross it and it would not look round.
+func (a *app) timelineAvatar(name, avatar string) {
+	ui.Column().Style(s.Width(issueAvatar), s.Height(issueAvatar), s.Radius(issueAvatar/2), s.Overflow(s.Clip),
+		s.Background(s.Palette.Surface)).Children(func() {
+		a.personAvatar(name, avatar, issueAvatar)
+	})
+}
+
 // issueEvent is one line of what happened, as GitLab records it.
 func issueEvent(note forge.Discussion, last bool) {
 	muted := s.TextColor(s.Palette.TextMuted)
@@ -217,18 +228,20 @@ func (a *app) issueMarkdown(text string) {
 			}))
 			return
 		}
-		a.issues.md.OnLink = a.openRequestLink
-		markdown.View(linkIssueNumbers(text, a.requestIssueLink()), &a.issues.md)
+		if a.issues.md == nil {
+			return
+		}
+		markdown.View(linkIssueNumbers(htmlImagesToMarkdown(text), a.requestIssueLink()), a.issues.md)
 	})
 }
 
 // issueComposer writes the next comment, and closes or reopens the issue.
-func (a *app) issueComposer(issue forge.Issue, viewer string) {
+func (a *app) issueComposer(issue forge.Issue, viewer, avatar string) {
 	st := &a.issues
 	muted := s.TextColor(s.Palette.TextMuted)
 	timelineRow(issueAvatar, false, true, func() {
 		if viewer != "" {
-			a.personAvatar(viewer, "", issueAvatar)
+			a.timelineAvatar(viewer, avatar)
 			return
 		}
 		ui.Box().Style(s.Width(issueAvatar), s.Height(issueAvatar), cornerRadius(issueAvatar/2), s.Background(s.Palette.Surface))

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -38,7 +40,11 @@ type IssueDetail struct {
 	// Comments are oldest first; System marks the server's own events.
 	Comments []Discussion
 	// Viewer is the account the token belongs to; empty when unknown.
-	Viewer string
+	Viewer       string
+	ViewerAvatar string
+	// Images gives, for an image address in a body that only a signed-in
+	// browser can open, one that opens without, for a few minutes.
+	Images map[string]string
 }
 
 // IssueQuery narrows a list of issues.
@@ -49,10 +55,19 @@ type IssueQuery struct {
 	Text string
 }
 
+// IssueCounts is how many issues are open and closed. A server that cannot
+// count is read page by page, and More says that gave up.
+type IssueCounts struct {
+	Open, Closed         int
+	MoreOpen, MoreClosed bool
+}
+
 // IssueClient reads and changes the issues of the repository's project.
 type IssueClient interface {
 	// ListIssues returns up to limit issues, and whether there are more.
 	ListIssues(ctx context.Context, query IssueQuery, limit int) ([]Issue, bool, error)
+	// CountIssues counts the issues a search finds, or all with no text.
+	CountIssues(ctx context.Context, text string) (IssueCounts, error)
 	GetIssue(ctx context.Context, issue Issue) (IssueDetail, error)
 	CommentIssue(ctx context.Context, issue Issue, body string) error
 	DeleteIssueComment(ctx context.Context, issue Issue, comment Discussion) error
@@ -403,13 +418,84 @@ func (c *cliClient) ListIssues(ctx context.Context, query IssueQuery, limit int)
 	return issues, true, nil
 }
 
+// issueCountLimit is how far a server without a count is read.
+const issueCountLimit = 500
+
+func (c *cliClient) CountIssues(ctx context.Context, text string) (IssueCounts, error) {
+	tool, err := c.issueTool(ctx)
+	if err != nil {
+		return IssueCounts{}, err
+	}
+	text = strings.TrimSpace(text)
+	var counts IssueCounts
+	switch tool {
+	case "gh":
+		for state, into := range map[string]*int{"open": &counts.Open, "closed": &counts.Closed} {
+			q := strings.TrimSpace("is:issue state:" + state + " " + text)
+			data, err := c.api(ctx, tool, "search/issues?q=repo:{owner}/{repo}+"+url.QueryEscape(q)+"&per_page=1")
+			if err != nil {
+				return IssueCounts{}, fmt.Errorf("count issues: %w", err)
+			}
+			var found struct {
+				Total *int `json:"total_count"`
+			}
+			if err := json.Unmarshal(data, &found); err != nil || found.Total == nil {
+				return IssueCounts{}, errors.New("count issues: the server did not say")
+			}
+			*into = *found.Total
+		}
+	case "glab":
+		endpoint := "projects/:fullpath/issues_statistics"
+		if text != "" {
+			endpoint += "?" + url.Values{"search": {text}}.Encode()
+		}
+		data, err := c.api(ctx, tool, endpoint)
+		if err != nil {
+			return IssueCounts{}, fmt.Errorf("count issues: %w", err)
+		}
+		var found struct {
+			Statistics struct {
+				Counts *struct {
+					Opened int `json:"opened"`
+					Closed int `json:"closed"`
+				} `json:"counts"`
+			} `json:"statistics"`
+		}
+		if err := json.Unmarshal(data, &found); err != nil || found.Statistics.Counts == nil {
+			return IssueCounts{}, errors.New("count issues: the server did not say")
+		}
+		counts.Open, counts.Closed = found.Statistics.Counts.Opened, found.Statistics.Counts.Closed
+	default:
+		open, more, err := c.ListIssues(ctx, IssueQuery{State: FilterOpen, Text: text}, issueCountLimit)
+		if err != nil {
+			return IssueCounts{}, err
+		}
+		counts.Open, counts.MoreOpen = len(open), more
+		closed, more, err := c.ListIssues(ctx, IssueQuery{State: FilterClosed, Text: text}, issueCountLimit)
+		if err != nil {
+			return IssueCounts{}, err
+		}
+		counts.Closed, counts.MoreClosed = len(closed), more
+	}
+	return counts, nil
+}
+
 func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, error) {
 	tool, err := c.issueToolFor(ctx, issue)
 	if err != nil {
 		return IssueDetail{}, err
 	}
 	base := issueBase(tool) + "/" + strconv.Itoa(issue.Number)
-	data, err := c.api(ctx, tool, base)
+	// GitHub renders a body with addresses for its attachments that need no
+	// login, which a private project's are otherwise unreadable without.
+	read1 := func(endpoint string) ([]byte, error) {
+		if tool != "gh" {
+			return c.api(ctx, tool, endpoint)
+		}
+		output, err := c.runner.RunHostingCommand(ctx, tool, []string{"api", endpoint, "-H", "Accept: application/vnd.github.full+json"})
+		return []byte(output), err
+	}
+	data, err := read1(base)
 	if err != nil {
 		return IssueDetail{}, fmt.Errorf("load the issue: %w", err)
 	}
@@ -422,13 +508,22 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 		read.LabelStyles = issue.LabelStyles
 	}
 	detail := IssueDetail{Issue: read}
+	if tool == "gh" {
+		var rendered struct {
+			BodyHTML string `json:"body_html"`
+		}
+		if json.Unmarshal(data, &rendered) == nil {
+			detail.addImages(rendered.BodyHTML)
+		}
+	}
 	var viewer struct {
-		Login    string `json:"login"`
-		Username string `json:"username"`
+		Login     string `json:"login"`
+		Username  string `json:"username"`
+		AvatarURL string `json:"avatar_url"`
 	}
 	// Without it no comment is offered for deletion, which is all it decides.
 	if data, err := c.api(ctx, tool, "user"); err == nil && json.Unmarshal(data, &viewer) == nil {
-		detail.Viewer = viewer.Login
+		detail.Viewer, detail.ViewerAvatar = viewer.Login, safeWebURL(viewer.AvatarURL)
 		if tool == "glab" {
 			detail.Viewer = viewer.Username
 		}
@@ -440,7 +535,7 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 	case giteaTool:
 		comments = base + "/comments"
 	}
-	data, err = c.api(ctx, tool, comments)
+	data, err = read1(comments)
 	if err != nil {
 		return IssueDetail{}, fmt.Errorf("load the issue's comments: %w", err)
 	}
@@ -450,6 +545,14 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 		err = json.Unmarshal(data, &list)
 		for _, comment := range list {
 			detail.Comments = append(detail.Comments, githubDiscussion(comment))
+		}
+		var rendered []struct {
+			BodyHTML string `json:"body_html"`
+		}
+		if json.Unmarshal(data, &rendered) == nil {
+			for _, comment := range rendered {
+				detail.addImages(comment.BodyHTML)
+			}
 		}
 	case "glab":
 		var list []gitlabNote
@@ -472,6 +575,26 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 		return IssueDetail{}, fmt.Errorf("decode the issue's comments: %w", err)
 	}
 	return detail, nil
+}
+
+var (
+	signedImage = regexp.MustCompile(`src="(https://private-user-images\.githubusercontent\.com/[^"]+)"`)
+	assetID     = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+)
+
+// addImages notes the signed addresses in a body GitHub rendered, under the
+// address the body itself writes.
+func (d *IssueDetail) addImages(rendered string) {
+	for _, match := range signedImage.FindAllStringSubmatch(rendered, -1) {
+		signed := html.UnescapeString(match[1])
+		path, _, _ := strings.Cut(signed, "?")
+		if id := assetID.FindString(path); id != "" {
+			if d.Images == nil {
+				d.Images = map[string]string{}
+			}
+			d.Images["https://github.com/user-attachments/assets/"+id] = signed
+		}
+	}
 }
 
 // issueWrite sends one change and explains a refusal.

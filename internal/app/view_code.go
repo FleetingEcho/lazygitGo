@@ -1678,7 +1678,8 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 		return a.codeMarkdownEditing(column) && !document.readOnly && !document.loading && document.blameRevision == ""
 	}), func(editing bool) {
 		if !editing {
-			paneSplitPercent(&a.code.markdownPreviewPercent, content, func() {
+			// inCard: the editor's card, not the backdrop, is behind the divider.
+			paneSplitCore(&a.code.markdownPreviewPercent, false, true, 0, true, content, func() {
 				a.codeMarkdownPreview(document, column)
 			}).Style(s.Grow(1), s.MinHeight(0))
 			return

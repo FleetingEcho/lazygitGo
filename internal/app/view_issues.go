@@ -45,6 +45,11 @@ type issuesUIState struct {
 	readOnly        bool
 	token           uint64
 
+	// counts are of the search countsFor; nil until the server said.
+	counts      *forge.IssueCounts
+	countsFor   string
+	countsToken uint64
+
 	// detail is of the issue numbered detailFor. It stays on screen while
 	// reading says it is being read again.
 	detail      *forge.IssueDetail
@@ -55,13 +60,14 @@ type issuesUIState struct {
 	busy        string // the change being made, for the page to say
 	writeErr    string
 	comment     string
-	md          markdown.Options
-	creating    bool // the new-issue dialog is open
-	newTitle    string
-	newBody     string
-	submitting  bool
-	createErr   string
-	created     *forge.Issue // just made, and maybe not yet listed
+	// md holds the pictures loaded for the conversation on screen.
+	md         *markdown.Options
+	creating   bool // the new-issue dialog is open
+	newTitle   string
+	newBody    string
+	submitting bool
+	createErr  string
+	created    *forge.Issue // just made, and maybe not yet listed
 
 	workContext context.Context
 	cancelWork  context.CancelFunc
@@ -148,6 +154,7 @@ func (a *app) loadIssues() {
 	token, generation, limit := st.token, a.generation, st.limit
 	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
 	st.loading, st.err, st.unsupported = true, "", false
+	a.countIssues(client, query.Text)
 	runner := a.session.(forgeCommandSession)
 	ctx := a.issueWorkContext()
 	go func() {
@@ -191,11 +198,67 @@ func (a *app) loadIssues() {
 	}()
 }
 
+// countIssues asks how many issues each tab holds, once per search.
+func (a *app) countIssues(client forge.IssueClient, text string) {
+	st := &a.issues
+	key := "search:" + text
+	if st.countsFor == key {
+		return
+	}
+	st.counts, st.countsFor = nil, key
+	st.countsToken++
+	token, generation := st.countsToken, a.generation
+	ctx := a.issueWorkContext()
+	go func() {
+		defer a.recoverBackground()
+		counts, err := client.CountIssues(ctx, text)
+		a.updateChanged(func() bool {
+			// Without them the tabs are just names.
+			if token != a.issues.countsToken || generation != a.generation || err != nil {
+				return false
+			}
+			a.issues.counts = &counts
+			return true
+		})
+	}()
+}
+
+// recount moves an issue between the tabs' numbers, ahead of a server whose
+// own count trails what it was just told.
+func (a *app) recount(open, closed int) {
+	if c := a.issues.counts; c != nil {
+		moved := *c
+		moved.Open, moved.Closed = max(moved.Open+open, 0), max(moved.Closed+closed, 0)
+		a.issues.counts = &moved
+	}
+}
+
+// issueTabLabel is a state tab's name, with its number when known.
+func (a *app) issueTabLabel(state forge.StateFilter, name string) string {
+	c := a.issues.counts
+	if c == nil {
+		return name
+	}
+	count, more := c.Open+c.Closed, c.MoreOpen || c.MoreClosed
+	switch state {
+	case forge.FilterOpen:
+		count, more = c.Open, c.MoreOpen
+	case forge.FilterClosed:
+		count, more = c.Closed, c.MoreClosed
+	}
+	suffix := ""
+	if more {
+		suffix = "+"
+	}
+	return fmt.Sprintf("%s (%d%s)", name, count, suffix)
+}
+
 func (a *app) refreshIssues() {
 	if a.issues.loading {
 		return
 	}
-	a.issues.detailFor = 0
+	a.issues.detailFor, a.issues.counts, a.issues.countsFor = 0, nil, ""
+	a.issues.countsToken++
 	a.loadIssues()
 }
 
@@ -261,6 +324,9 @@ func (a *app) loadIssueDetail(again bool) {
 				return true
 			}
 			st.detail = &detail
+			// Another reading may sign its pictures again, and retries those
+			// that failed.
+			st.md = a.issueMarkdownOptions(detail)
 			// The row says what was just read.
 			if at := slices.IndexFunc(st.items, func(i forge.Issue) bool { return i.Number == detail.Issue.Number }); at >= 0 {
 				st.items[at] = detail.Issue
@@ -345,7 +411,13 @@ func (a *app) confirmIssueState(issue forge.Issue) {
 			a.changeIssue("Applying the change…", done,
 				func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
 					return c.SetIssueOpen(ctx, issue, open)
-				}, nil)
+				}, func() {
+					if open {
+						a.recount(1, -1)
+					} else {
+						a.recount(-1, 1)
+					}
+				})
 		},
 	})
 }
@@ -404,6 +476,10 @@ func (a *app) submitNewIssue() {
 			st.creating, st.newTitle, st.newBody = false, "", ""
 			st.filter, st.search, st.applied = 0, "", ""
 			st.created, st.detail, st.detailFor = &created, nil, 0
+			// The new issue is listed without the search it may not match.
+			if st.countsFor == "search:" {
+				a.recount(1, 0)
+			}
 			a.notify("success", "Created the issue", fmt.Sprintf("#%d %s", created.Number, created.Title))
 			a.loadIssues()
 			return true
@@ -419,4 +495,9 @@ func (a *app) issuesWebURL() string {
 		}
 	}
 	return ""
+}
+
+func (a *app) issueMarkdownOptions(detail forge.IssueDetail) *markdown.Options {
+	images := a.commentImages(a.issueWorkContext(), detail.Issue.URL, detail.Images)
+	return &markdown.Options{OnLink: a.openRequestLink, LoadImage: images.load}
 }

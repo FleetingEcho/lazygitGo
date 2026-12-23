@@ -336,9 +336,22 @@ func (a *app) requestMarkdown(text string) {
 			}))
 			return
 		}
-		a.changeRequests.md.OnLink = a.openRequestLink
-		markdown.View(linkIssueNumbers(text, a.requestIssueLink()), &a.changeRequests.md)
+		markdown.View(linkIssueNumbers(htmlImagesToMarkdown(text), a.requestIssueLink()), a.requestMarkdownOptions())
 	})
+}
+
+// requestMarkdownOptions are the chosen request's, with its pictures.
+func (a *app) requestMarkdownOptions() *markdown.Options {
+	cr := &a.changeRequests
+	page := ""
+	if item, ok := a.selectedChangeRequest(); ok {
+		page = item.URL
+	}
+	if cr.md == nil || cr.mdPage != page {
+		images := a.commentImages(a.changeRequestWorkContext(), page, nil)
+		cr.md, cr.mdPage = &markdown.Options{OnLink: a.openRequestLink, LoadImage: images.load}, page
+	}
+	return cr.md
 }
 
 func requestStateLabel(item forge.ChangeRequest) string {

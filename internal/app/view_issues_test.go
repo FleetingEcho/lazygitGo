@@ -39,6 +39,15 @@ func (s *issueSession) RunHostingCommand(_ context.Context, _ string, args []str
 		return "", nil
 	}
 	switch path := args[1]; {
+	case strings.HasPrefix(path, "search/issues"):
+		if strings.Contains(path, "closed") {
+			return `{"total_count":7}`, nil
+		}
+		return `{"total_count":3}`, nil
+	case path == "repos/{owner}/{repo}/issues/11":
+		return `{"number":11,"title":"Make the sidebar width adjustable","state":"open","body":"The second one.","user":{"login":"lee"}}`, nil
+	case strings.HasPrefix(path, "repos/{owner}/{repo}/issues/11/comments"):
+		return `[]`, nil
 	case path == "user":
 		return `{"login":"octo"}`, nil
 	case path == "repos/{owner}/{repo}/issues/12":
@@ -176,4 +185,56 @@ func TestIssuesPageReadOnlyAndEmpty(t *testing.T) {
 	if !h.tester.HasText("No matching issues") {
 		t.Errorf("no empty state: %q", h.texts())
 	}
+}
+
+func TestIssuesChipTurnsTheBetaOn(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.pathUserData = t.TempDir()
+	h.app.settingsUI.page = settingsPageWorkspace
+	h.app.openSettings()
+	h.refresh()
+	if err := h.tester.Click("Show Issues"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !h.app.settings.Issues || !h.app.sectionVisible(sectionIssues) {
+		t.Fatalf("the chip left Issues off: %v", h.app.settings.VisibleSections)
+	}
+}
+
+func TestHTMLImagesBecomeMarkdown(t *testing.T) {
+	for in, want := range map[string]string{
+		`<img width="7" alt="shot [1]" src="https://x.test/a.png?x=1&amp;y=2" />`: "![shot (1)](<https://x.test/a.png?x=1&y=2>)",
+		`<p align="center"><img src='/uploads/a.png'></p>`:                        "![image](</uploads/a.png>)",
+		"`<img src=a>` and\n```\n<img src=\"b\">\n```":                            "`<img src=a>` and\n```\n<img src=\"b\">\n```",
+		"a < b": "a < b",
+	} {
+		if got := htmlImagesToMarkdown(in); got != want {
+			t.Errorf("%q became %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A plain click on a row shows that issue, and the tabs say how many each has.
+func TestIssuesRowClickChoosesAndTabsCount(t *testing.T) {
+	h, _ := openIssuesHarness(t)
+	h.waitFor(t, "the counts", func() bool { return h.app.issues.counts != nil })
+	h.refresh()
+	for _, want := range []string{"Open (3)", "Closed (7)", "All (10)"} {
+		if !h.tester.HasText(want) {
+			t.Errorf("no %q tab: %q", want, h.texts())
+		}
+	}
+	rect, ok := h.tester.Find("#11 · lee")
+	if !ok {
+		rect, ok = h.tester.Find("Make the sidebar width adjustable and remember it for every repository that is opened")
+	}
+	if !ok {
+		t.Fatal("no second row")
+	}
+	h.tester.ClickAt(ui.Point{X: rect.X + 4, Y: rect.Y + 4})
+	h.refresh()
+	h.waitFor(t, "the second issue", func() bool {
+		return h.app.issues.detail != nil && h.app.issues.detail.Issue.Number == 11
+	})
 }
