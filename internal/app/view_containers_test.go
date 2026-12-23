@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"slices"
 	"testing"
 
@@ -45,12 +46,13 @@ func TestContainerPicker(t *testing.T) {
 	}
 	h.refresh()
 	h.refresh()
-	if !h.app.settingsUI.open || h.app.ssh.workspaceOpen || !h.tester.HasText("Docker path") || !h.tester.HasText("Podman path") {
+	if !h.app.settingsUI.open || !h.app.ssh.workspaceOpen || !h.tester.HasText("Docker path") || !h.tester.HasText("Podman path") {
 		t.Fatalf("the path settings: open=%v picker=%v %q", h.app.settingsUI.open, h.app.ssh.workspaceOpen, h.texts())
 	}
 	issueShot(t, h, "ctr-paths")
-	// Closing them brings the picker back and lists afresh.
-	h.app.closeSettings()
+	// Escape closes only the settings, and the picker under them lists afresh.
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
 	load("the list again")
 	if h.app.settingsUI.open || !h.app.ssh.workspaceOpen || !h.app.ssh.containers.open {
 		t.Fatalf("not back in the picker: settings=%v picker=%v", h.app.settingsUI.open, h.app.ssh.workspaceOpen)
@@ -336,4 +338,41 @@ func TestRemotePickerTabs(t *testing.T) {
 	if !h.app.ssh.containers.open {
 		t.Error("the last tab was not remembered")
 	}
+}
+
+// All lists every place, showing each as it answers.
+func TestContainerPickerAll(t *testing.T) {
+	h := menuTestApp(t)
+	one := func(name, context string) []container.Container {
+		return []container.Container{{Engine: container.Podman, Context: context, ID: name, Name: name, Image: "golang:1", Status: "Up"}}
+	}
+	h.app.listContainers = func(context.Context) ([]container.Container, error) { return one("near", ""), nil }
+	h.app.listPlaces = func(context.Context) []container.Place {
+		return []container.Place{{Engine: container.Podman, Context: "machine", Current: true},
+			{Engine: container.Podman, Context: "rootful"}, {Engine: container.Docker, Context: "away", Remote: true}}
+	}
+	slow := make(chan struct{})
+	h.app.listContainersAt = func(_ context.Context, place container.Place) ([]container.Container, error) {
+		if place.Context == "away" {
+			<-slow
+			return nil, errors.New("docker: ssh: timed out")
+		}
+		return one("root-one", place.Context), nil
+	}
+	h.app.openContainerPicker()
+	h.waitFor(t, "the first list", func() bool { return !h.app.ssh.containers.loading })
+	h.app.choosePlace("All")
+	// The one that hangs holds nothing else up.
+	h.waitFor(t, "those that answer", func() bool { return h.app.ssh.containers.pending == 1 })
+	h.refresh()
+	if !h.tester.HasText("near") || !h.tester.HasText("root-one") || !h.tester.HasText("Podman · rootful") || !h.tester.HasText("Looking for containers…") {
+		t.Fatalf("while one is pending: %q", h.texts())
+	}
+	close(slow)
+	h.waitFor(t, "the last", func() bool { return h.app.ssh.containers.pending == 0 })
+	h.refresh()
+	if !h.tester.HasText("Could not read Docker · away") || !h.tester.HasText("near") {
+		t.Fatalf("after it failed: %q", h.texts())
+	}
+	issueShot(t, h, "ctr-all")
 }
