@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,16 +23,17 @@ type lineHistorySeen struct {
 	mu     sync.Mutex
 	key    string
 	hashes map[string]bool
-	// writers is set once the writers the log lacked were added.
-	writers bool
+	// changes are those the pages gave, whose moves are followed at the end.
+	changes []LineChange
+	// completed is set once what the log lacked was added.
+	completed bool
 }
 
-// withBlameWriters adds to the page of the line history that ends it the
-// commits that blame says wrote the lines and the log did not give.
-func (s *gitSession) withBlameWriters(ctx context.Context, r lineHistoryRange, skip int, listed, page []LineChange) []LineChange {
-	if strings.Contains(r.revisions, "..") {
-		return page
-	}
+// completeLineHistory adds to the page of the line history that ends it what
+// the log did not give: the commits that blame says wrote the lines, and the
+// history of code that was moved to them. The page is published first, as the
+// rest takes longer.
+func (s *gitSession) completeLineHistory(ctx context.Context, r lineHistoryRange, skip int, listed, page []LineChange, publish func([]LineChange)) []LineChange {
 	key := fmt.Sprintf("%s\x00%s\x00%d\x00%d", r.revisions, r.path, r.first, r.last)
 	// Offset-only callers rely on the preceding reads on this session.
 	// A continuation can be resumed after an unrelated search or a cache hit.
@@ -40,7 +42,7 @@ func (s *gitSession) withBlameWriters(ctx context.Context, r lineHistoryRange, s
 		if len(page) == LineHistoryLimit {
 			return page
 		}
-		seen = &lineHistorySeen{key: key, hashes: make(map[string]bool, len(listed)+len(page))}
+		seen = &lineHistorySeen{key: key, hashes: map[string]bool{}, changes: slices.Clone(listed)}
 		for _, change := range listed {
 			seen.hashes[change.Commit.Hash] = true
 		}
@@ -51,25 +53,36 @@ func (s *gitSession) withBlameWriters(ctx context.Context, r lineHistoryRange, s
 			seen.mu.Unlock()
 			return page
 		}
-		seen.key, seen.hashes, seen.writers = key, map[string]bool{}, false
+		seen.key, seen.hashes, seen.changes, seen.completed = key, map[string]bool{}, nil, false
 	}
 	for _, change := range page {
-		seen.hashes[change.Commit.Hash] = true
+		if !seen.hashes[change.Commit.Hash] {
+			seen.hashes[change.Commit.Hash] = true
+			seen.changes = append(seen.changes, change)
+		}
 	}
-	final := len(page) < LineHistoryLimit && !seen.writers
-	if !final {
+	if len(page) == LineHistoryLimit || seen.completed {
 		seen.mu.Unlock()
 		return page
 	}
-	known := make(map[string]bool, len(seen.hashes))
-	for hash := range seen.hashes {
-		known[hash] = true
-	}
+	known := maps.Clone(seen.hashes)
+	found := slices.Clone(seen.changes)
 	seen.mu.Unlock()
-	extras := s.blameWriters(ctx, r.path, r.first, r.last, r.revisions, known)
+	if publish != nil && len(page) > 0 {
+		publish(slices.Clone(page))
+	}
+	var extras []LineChange
+	// A branch searched since the split is not blamed: blame would go past it.
+	if !strings.Contains(r.revisions, "..") {
+		extras = s.blameWriters(ctx, r.path, r.first, r.last, r.revisions, known)
+	}
+	extras = append(extras, s.movedHistory(ctx, r, append(found, extras...))...)
+	if ctx.Err() != nil {
+		return page
+	}
 	seen.mu.Lock()
 	if seen.key == key {
-		seen.writers = true
+		seen.completed = true
 		for _, change := range extras {
 			seen.hashes[change.Commit.Hash] = true
 		}
@@ -84,9 +97,7 @@ func (s *gitSession) withBlameWriters(ctx context.Context, r lineHistoryRange, s
 				break
 			}
 		}
-		page = append(page, LineChange{})
-		copy(page[at+1:], page[at:])
-		page[at] = extra
+		page = slices.Insert(page, at, extra)
 	}
 	return page
 }

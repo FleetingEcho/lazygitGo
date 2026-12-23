@@ -929,6 +929,7 @@ func (a *app) lineHistoryRow(index int, change repository.LineChange) {
 				ui.Text(change.Commit.Subject).Style(s.MinWidth(0), s.SingleLine(true), s.FontWeight(s.Bold), ink(s.Palette.Text)).Tooltip(change.Commit.Subject)
 				ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
 					ui.Text(change.Commit.ShortHash).Style(muted, smallText(1), s.SingleLine(true), s.NoShrink(true))
+					lineChangeBadge(change)
 					ui.Text(change.Commit.AuthorName).Style(muted, smallText(1), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).
 						Tooltip(change.Commit.AuthorEmail)
 					ui.Text(relTime(change.Commit.UnixTimestamp)).Style(muted, smallText(1), s.SingleLine(true), s.NoShrink(true))
@@ -936,6 +937,26 @@ func (a *app) lineHistoryRow(index int, change repository.LineChange) {
 			})
 		})
 	})
+}
+
+// lineChangeBadge marks a commit that Git's line log did not reach, so that a
+// change to another file or place does not read as a mistake.
+func lineChangeBadge(change repository.LineChange) {
+	var label, tip string
+	switch change.Source {
+	case repository.LineFromBeforeMove:
+		label = tr("Before move")
+		tip = tr("This changed the code before it was moved or copied here.")
+		if change.From != "" {
+			tip = trf("The code was in %s then, and was moved or copied here later.", change.From)
+		}
+	case repository.LinePossiblyRelated:
+		label = tr("Possibly related")
+		tip = tr("Git blame names this commit for only a line or two, which may just look alike.")
+	default:
+		return
+	}
+	pillBadge(label).Label(label).Tooltip(tip).Style(smallText(1), s.NoShrink(true))
 }
 
 // lineHistoryRowMenu is the menu of a commit in the list: where to see it, what
