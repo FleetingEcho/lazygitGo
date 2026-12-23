@@ -57,6 +57,7 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.BlockMenu, m.BlockMenuTip = "블록 메뉴와 끌기", "클릭하면 옵션이 열리고, 누른 채로 끌면 이동합니다."
 	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "색", "전환", "서식 지우기"
 	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "블록 복제", "클립보드에 복사", "앵커 링크 복사"
+	m.CopyCode, m.CodeCopied = "코드 복사", "복사됨"
 	m.Delete, m.InsertBlockBelow = "삭제", "아래에 블록 삽입"
 	m.SlashStyle, m.SlashFilterHint, m.SlashFilter = "스타일", "필터…", "필터"
 	m.TableOfContents, m.DocumentOutline, m.InsertBlock = "목차", "문서 개요", "블록 삽입"

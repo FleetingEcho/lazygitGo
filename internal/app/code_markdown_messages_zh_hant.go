@@ -57,6 +57,7 @@ var traditionalChineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages 
 	m.BlockMenu, m.BlockMenuTip = "區塊選單和拖曳", "按一下開啟選項，按住拖曳。"
 	m.BlockColor, m.BlockTurnInto, m.ResetFormatting = "色彩", "轉換成", "清除格式"
 	m.DuplicateNode, m.CopyToClipboard, m.CopyAnchorLink = "複製區塊", "複製到剪貼簿", "複製錨點連結"
+	m.CopyCode, m.CodeCopied = "複製程式碼", "已複製"
 	m.Delete, m.InsertBlockBelow = "刪除", "在下方插入區塊"
 	m.SlashStyle, m.SlashFilterHint, m.SlashFilter = "樣式", "篩選…", "篩選"
 	m.TableOfContents, m.DocumentOutline, m.InsertBlock = "目錄", "文件大綱", "插入區塊"
