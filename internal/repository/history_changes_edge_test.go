@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -218,8 +219,13 @@ func TestHistoryChangeSearchTakesLongBlocks(t *testing.T) {
 	} {
 		expectHits(t, "100 lines", search(query), "unix block", "dos block")
 	}
-	commit("big", block(1200)+"\n", "big")
-	expectHits(t, "1200 lines exactly", search(HistoryChangeQuery{Text: block(1200), Occurrences: true}), "big")
+	// Windows takes a much shorter command line.
+	long := 1200
+	if runtime.GOOS == "windows" {
+		long = 500
+	}
+	commit("big", block(long)+"\n", "big")
+	expectHits(t, "a long block exactly", search(HistoryChangeQuery{Text: block(long), Occurrences: true}), "big")
 }
 
 func TestHistoryChangeSearchRefusesTooMuchText(t *testing.T) {

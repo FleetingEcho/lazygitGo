@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/binary"
+	"runtime"
 	"testing"
 	"unicode/utf16"
 
@@ -81,6 +82,14 @@ func TestHistoryChangeSearchReadsOtherEncodings(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
+			// Git on Windows cannot be handed bytes that are not UTF-8, so
+			// these encodings are not searched there.
+			switch test.name {
+			case "gbk", "big5", "sjis", "eucjp", "euckr", "latin1":
+				if runtime.GOOS == "windows" {
+					t.Skip("legacy encodings are not searched on Windows")
+				}
+			}
 			_, _, commit, search := edgeRepo(t)
 			encode := test.encode
 			if encode == nil {
