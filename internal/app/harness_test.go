@@ -368,6 +368,12 @@ var commitMenuGroups = func() map[string]string {
 		"Bisect": {"Mark commit good (bisect)", "Mark commit bad (bisect)", "Skip commit (bisect)",
 			"Start bisect from this commit"},
 		"Compare": {"Compare commit with HEAD", "Compare first parent with commit"},
+		// The Changes list's More menu.
+		"Commit":                {"Commit with a description", "Commit (amend last)", "Commit without hooks", "Absorb staged changes"},
+		"Stash":                 {"Stash unstaged changes", "Stash staged changes", "Stash and keep staged changes"},
+		"Patches and downloads": {"Apply patch", "Apply mailbox patch", "Download"},
+		"Clean up and discard":  {"Discard unstaged changes", "Remove untracked files", "Remove untracked and ignored files"},
+		"Sections and files":    {"Expand all sections", "Collapse all sections", "Expand all directories", "Collapse all directories"},
 	}
 	out := map[string]string{}
 	for group, labels := range groups {

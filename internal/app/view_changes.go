@@ -1060,49 +1060,73 @@ func (a *app) changesHeaderActions(busy func() bool) {
 
 func (a *app) changesMoreMenu(menu *ui.Menu) {
 	if a.canMutateGitWorkspace() {
-		busy := a.actionBusy || a.session == nil
-		staged := hasStagedFiles(a.snapshot.Files)
-		stashUnavailable := a.actionBusy || !staged
-		menu.Item(tr("Undo the latest eligible Git operation")).Shortcut(ui.Ctrl, ui.KeyZ).Disabled(busy).
-			OnClick(handler(a.confirmUndo))
+		menu.Item(tr("Undo the latest eligible Git operation")).Shortcut(ui.Ctrl, ui.KeyZ).
+			Disabled(a.actionBusy || a.session == nil).OnClick(handler(a.confirmUndo))
 		menu.Separator()
-		menu.Item(tr("Apply patch")).Disabled(busy).OnClick(handler(a.beginPatchImport))
-		menu.Item(tr("Apply mailbox patch")).Disabled(busy).OnClick(handler(a.beginMailboxPatchImport))
-		a.downloadMenu(menu)
+		menu.Submenu(tr("Commit"), a.changesCommitMenu)
+		menu.Submenu(tr("Stash"), a.changesStashMenu)
+		menu.Submenu(tr("Patches and downloads"), a.changesPatchMenu)
+		menu.Item(tr(rememberResolutionsLabel + "…")).Disabled(a.actionBusy || a.session == nil).
+			OnClick(handler(a.openRememberResolutions))
 		menu.Separator()
-		menu.Item(tr("Commit with a description")).Disabled(stashUnavailable).
-			OnClick(handler(func() { a.openCommitForm(false) }))
-		menu.Item(tr("Commit (amend last)")).Disabled(!a.canCommit()).OnClick(handler(func() {
-			a.beginAmendLastCommit()
-		}))
-		menu.Item(tr(rememberResolutionsLabel + "…")).Disabled(busy).OnClick(handler(a.openRememberResolutions))
-		menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
-			Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
-		menu.Item(tr("Stash unstaged changes")).Tooltip(tr("Stash the unstaged changes of tracked files, leaving the staged ones in the index")).
-			Disabled(stashUnavailable || !hasUnstagedFiles(a.snapshot.Files)).OnClick(handler(a.stashUnstagedChanges))
-		menu.Item(tr("Stash staged changes")).Tooltip(tr("Stash the staged files, leaving the rest in the tree")).
-			Disabled(stashUnavailable).OnClick(handler(a.stashStagedChanges))
-		menu.Item(tr("Stash and keep staged changes")).Tooltip(tr("Stash the changes but leave the staged ones in the index and the working tree")).
-			Disabled(stashUnavailable).OnClick(handler(a.stashKeepingStaged))
-		menu.Item(tr("Commit without hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
-			Disabled(!a.canCommit()).OnClick(handler(a.beginCommitWithoutHooks))
-		menu.Separator()
-		menu.Item(tr("Discard unstaged changes")).Disabled(busy).OnClick(handler(a.confirmDiscardUnstaged))
-		menu.Item(tr("Remove untracked files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(false) }))
-		menu.Item(tr("Remove untracked and ignored files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(true) }))
-		menu.Separator()
-		// For files another user owns, such as ones a container created.
-		noSudo := !a.sudoMenuAvailable()
-		menu.Item(tr("Remove untracked files (sudo)")).Tooltip(tr("Remove untracked files that belong to another user, asking for your password")).
-			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fd"}) }))
-		menu.Item(tr("Remove untracked and ignored files (sudo)")).Tooltip(tr("Remove untracked and ignored files that belong to another user, asking for your password")).
-			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fdx"}) }))
-		menu.Item(tr("Discard unstaged changes (sudo)")).Tooltip(tr("Discard unstaged changes in files that belong to another user, asking for your password")).
-			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"restore", "--", "."}) }))
-		menu.Item(tr("Hard reset to HEAD (sudo)")).Tooltip(tr("Reset the tracked files to HEAD, including files that belong to another user, asking for your password")).
-			Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"reset", "--hard", "HEAD"}) }))
+		menu.Submenu(tr("Clean up and discard"), a.changesDiscardMenu)
 		menu.Separator()
 	}
+	menu.Submenu(tr("Sections and files"), a.changesViewMenu)
+}
+
+func (a *app) changesCommitMenu(menu *ui.Menu) {
+	stashUnavailable := a.actionBusy || !hasStagedFiles(a.snapshot.Files)
+	menu.Item(tr("Commit with a description")).Disabled(stashUnavailable).
+		OnClick(handler(func() { a.openCommitForm(false) }))
+	menu.Item(tr("Commit (amend last)")).Disabled(!a.canCommit()).OnClick(handler(func() {
+		a.beginAmendLastCommit()
+	}))
+	menu.Item(tr("Commit without hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
+		Disabled(!a.canCommit()).OnClick(handler(a.beginCommitWithoutHooks))
+	menu.Separator()
+	menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
+		Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
+}
+
+func (a *app) changesStashMenu(menu *ui.Menu) {
+	stashUnavailable := a.actionBusy || !hasStagedFiles(a.snapshot.Files)
+	menu.Item(tr("Stash unstaged changes")).Tooltip(tr("Stash the unstaged changes of tracked files, leaving the staged ones in the index")).
+		Disabled(stashUnavailable || !hasUnstagedFiles(a.snapshot.Files)).OnClick(handler(a.stashUnstagedChanges))
+	menu.Item(tr("Stash staged changes")).Tooltip(tr("Stash the staged files, leaving the rest in the tree")).
+		Disabled(stashUnavailable).OnClick(handler(a.stashStagedChanges))
+	menu.Item(tr("Stash and keep staged changes")).Tooltip(tr("Stash the changes but leave the staged ones in the index and the working tree")).
+		Disabled(stashUnavailable).OnClick(handler(a.stashKeepingStaged))
+}
+
+func (a *app) changesPatchMenu(menu *ui.Menu) {
+	busy := a.actionBusy || a.session == nil
+	menu.Item(tr("Apply patch")).Disabled(busy).OnClick(handler(a.beginPatchImport))
+	menu.Item(tr("Apply mailbox patch")).Disabled(busy).OnClick(handler(a.beginMailboxPatchImport))
+	a.downloadMenu(menu)
+}
+
+// changesDiscardMenu holds everything that throws work away, apart from the
+// entries used every day.
+func (a *app) changesDiscardMenu(menu *ui.Menu) {
+	busy := a.actionBusy || a.session == nil
+	menu.Item(tr("Discard unstaged changes")).Disabled(busy).OnClick(handler(a.confirmDiscardUnstaged))
+	menu.Item(tr("Remove untracked files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(false) }))
+	menu.Item(tr("Remove untracked and ignored files")).Disabled(busy).OnClick(handler(func() { a.confirmCleanWorktree(true) }))
+	menu.Separator()
+	// For files another user owns, such as ones a container created.
+	noSudo := !a.sudoMenuAvailable()
+	menu.Item(tr("Remove untracked files (sudo)")).Tooltip(tr("Remove untracked files that belong to another user, asking for your password")).
+		Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fd"}) }))
+	menu.Item(tr("Remove untracked and ignored files (sudo)")).Tooltip(tr("Remove untracked and ignored files that belong to another user, asking for your password")).
+		Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"clean", "-fdx"}) }))
+	menu.Item(tr("Discard unstaged changes (sudo)")).Tooltip(tr("Discard unstaged changes in files that belong to another user, asking for your password")).
+		Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"restore", "--", "."}) }))
+	menu.Item(tr("Hard reset to HEAD (sudo)")).Tooltip(tr("Reset the tracked files to HEAD, including files that belong to another user, asking for your password")).
+		Disabled(noSudo).OnClick(handler(func() { a.openSudoRun([]string{"reset", "--hard", "HEAD"}) }))
+}
+
+func (a *app) changesViewMenu(menu *ui.Menu) {
 	menu.Item(tr("Expand all sections")).OnClick(handler(func() {
 		a.mergeExpanded, a.stagedExpanded, a.changesExpanded = true, true, true
 	}))

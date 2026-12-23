@@ -214,10 +214,12 @@ func TestCommitWithDescriptionRequiresStagedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
+	h.chooseMenuItem(t, "Commit")
 	item, ok := h.tester.AccessNamed("Commit with a description")
 	if !ok || !item.Disabled {
 		t.Fatalf("description commit is enabled without staged files: %+v, found=%v", item, ok)
 	}
+	h.press(t, ui.KeyEscape)
 	h.press(t, ui.KeyEscape)
 
 	h.app.snapshot.Files = []repository.File{{Path: "changed.txt", Status: "M ", Staged: true, Tracked: true}}
@@ -226,6 +228,7 @@ func TestCommitWithDescriptionRequiresStagedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
+	h.chooseMenuItem(t, "Commit")
 	item, ok = h.tester.AccessNamed("Commit with a description")
 	if !ok || item.Disabled {
 		t.Fatalf("description commit is disabled with staged files: %+v, found=%v", item, ok)

@@ -62,6 +62,9 @@ var absorbTranslations = []struct {
 	{"Back to the search", "返回搜索", "返回搜尋", "検索に戻る", "검색으로 돌아가기", "Volver a la búsqueda", "Revenir à la recherche"},
 	{"%d lines", "%d 行", "%d 行", "%d 行", "%d줄", "%d líneas", "%d lignes"},
 	{"This repository has no remote yet. Click to add one.", "此仓库还没有远端，点击添加。", "此儲存庫還沒有遠端，點擊新增。", "このリポジトリにはリモートがありません。クリックして追加します。", "이 저장소에는 아직 원격이 없습니다. 클릭하여 추가하세요.", "Este repositorio aún no tiene remoto. Haz clic para añadir uno.", "Ce dépôt n’a pas encore de dépôt distant. Cliquez pour en ajouter un."},
+	{"Patches and downloads", "补丁与下载", "修補檔與下載", "パッチとダウンロード", "패치 및 다운로드", "Parches y descargas", "Patchs et téléchargements"},
+	{"Clean up and discard", "清理与丢弃", "清理與捨棄", "整理と破棄", "정리 및 버리기", "Limpiar y descartar", "Nettoyer et abandonner"},
+	{"Sections and files", "分组与文件", "分組與檔案", "セクションとファイル", "섹션 및 파일", "Secciones y archivos", "Sections et fichiers"},
 }
 
 func init() {
