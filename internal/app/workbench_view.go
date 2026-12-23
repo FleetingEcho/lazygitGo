@@ -509,7 +509,7 @@ func (a *app) workbenchPickBar(w *workbenchState) {
 				})).Children(func() { ui.Text(tr(label)).Style(s.SingleLine(true)) })
 		}
 		ui.Row().Label(tr("Selected repositories")).Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(4, 12),
-			s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)).Children(func() {
+			onBackground(), s.TextColor(s.Palette.AccentText)).Children(func() {
 			ui.Text(live(func() string { return trf("%d selected", len(w.pickedRepos())) })).
 				Style(s.SingleLine(true), s.Grow(1), s.FontWeight(s.Semibold))
 			action("View timeline", "View timeline", false, func() bool { return none() }, func() {
@@ -756,7 +756,7 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 				// The chosen row is filled with the theme colour, as the history
 				// list's chosen row is.
 				if selected() {
-					return s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+					return s.Of(s.Background(onFill()), s.TextColor(s.Palette.AccentText))
 				}
 				return s.Of()
 			})).Children(func() {

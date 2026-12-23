@@ -39,7 +39,7 @@ func cardGap() float32 {
 // Grow leaves the margins their room, and the column's stretch gives the
 // width the same way.
 func islandCard(pane ui.Element) ui.Element {
-	return recordGroup(pane).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
+	return recordGroup(pane).Draw(drawSpaceCard).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Margin(islandGap/2),
 		themed(func(t *ui.Theme) s.Attr {
 			style := currentChrome()
 			radius := chromeRadius(t.Radius + 4)
@@ -84,6 +84,13 @@ func islandBackdrop(theme *ui.Theme) s.Color {
 			return s.Hex("#005556")
 		}
 		return s.Hex("#008080")
+	}
+	// The Grok themes part their panels with a step of neutral gray.
+	if spaceTheme(theme) {
+		if theme.Dark {
+			return s.Hex("#0e0e0e")
+		}
+		return s.Hex("#e2e2e2")
 	}
 	if theme.Dark {
 		return theme.Background.Mix(black, 0.28)

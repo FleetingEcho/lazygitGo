@@ -2,6 +2,7 @@ package app
 
 import (
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"testing"
 )
 
@@ -17,7 +18,7 @@ func TestThemeProfileIntegration(t *testing.T) {
 				t.Fatal("incomplete theme")
 			}
 			for role, pair := range map[string][2]s.Color{
-				"text": {page.Text, page.Background}, "surface": {page.Text, page.Surface}, "muted": {page.TextMuted, page.Background}, "accent": {page.AccentText, page.Accent},
+				"text": {page.Text, page.Background}, "surface": {page.Text, page.Surface}, "muted": {page.TextMuted, page.Background}, "accent": accentPair(page),
 			} {
 				if r := colorContrastRatio(pair[0], pair[1]); r < 4.5 {
 					t.Errorf("%s contrast %.2f", role, r)
@@ -58,4 +59,13 @@ func TestClassicThemeBackdrop(t *testing.T) {
 			t.Errorf("%s lost its classic desktop with an accent override", name)
 		}
 	}
+}
+
+// accentPair is the ink drawn on the accent: a Grok theme's buttons write in
+// the page's color, and keep AccentText for their gray chosen rows.
+func accentPair(page *ui.Theme) [2]s.Color {
+	if spaceTheme(page) {
+		return [2]s.Color{spaceButtonInk(page), page.Accent}
+	}
+	return [2]s.Color{page.AccentText, page.Accent}
 }

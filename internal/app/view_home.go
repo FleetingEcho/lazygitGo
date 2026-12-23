@@ -184,6 +184,17 @@ func homeSurface(t *ui.Theme) s.Color      { return homeLift(t.Surface, t.Backgr
 func homeSurfaceHover(t *ui.Theme) s.Color { return homeSurface(t).Mix(t.Text, 0.07) }
 func homeBackdrop(t *ui.Theme) s.Color     { return t.Background }
 
+// homeListFill is the recent list's face. A space theme lays the list flat on
+// the page's own color, as a timeline is, in place of a raised panel.
+func homeListFill(raised func(t *ui.Theme) s.Color) func(t *ui.Theme) s.Color {
+	return func(t *ui.Theme) s.Color {
+		if spaceTheme(t) {
+			return t.Background
+		}
+		return raised(t)
+	}
+}
+
 // homeRowFill is a list row, one step above the panel that holds it.
 func homeRowFill(t *ui.Theme, hovered bool) s.Color {
 	// A light row rises toward the page's own colour, a dark one toward the
@@ -576,6 +587,13 @@ func (a *app) pickerPathView(split, stack bool) {
 				return s.Of(s.Background(t.Accent.Alpha(fill)), s.BorderWidth(1), s.BorderColor(t.Accent.Alpha(line)),
 					s.Hover(s.Background(t.Accent.Alpha(hover))))
 			}), s.Height(44), s.NoShrink(true), s.Padding(0, 18), cornerRadius(8), classicBevel(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(9))
+			// Grok's main button is a solid pill.
+			browse.Style(themed(func(t *ui.Theme) s.Attr {
+				if !spaceTheme(t) {
+					return s.Of()
+				}
+				return s.Of(spaceButton(t), s.Radius(chromeRadius(22)))
+			}))
 			browse.Label(tr("Browse folder")).Tooltip(tr("Choose a folder — it opens once you pick it"))
 			if stack {
 				browse.Style(s.Width(s.Fill))
@@ -583,8 +601,18 @@ func (a *app) pickerPathView(split, stack bool) {
 				browse.Style(s.MinWidth(162))
 			}
 			browse.Children(func() {
-				ui.Icon(folderIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
-				ui.Text(tr("Browse folder")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.TextColor(s.Palette.Text))
+				ui.Icon(folderIcon).Style(s.FontSize(16), themed(func(t *ui.Theme) s.Attr {
+					if spaceTheme(t) {
+						return s.TextColor(spaceButtonInk(t))
+					}
+					return s.TextColor(t.Accent)
+				}))
+				ui.Text(tr("Browse folder")).Style(s.FontWeight(s.Bold), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
+					if spaceTheme(t) {
+						return s.TextColor(spaceButtonInk(t))
+					}
+					return s.TextColor(t.Text)
+				}))
 			}).OnClick(handler(a.browse))
 		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
@@ -689,14 +717,19 @@ func (a *app) recentSectionView(split, showTime bool) {
 			})
 		})
 
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1), a.homeFill(homeSurface), s.BorderWidth(1),
-			homeEdge(), cornerRadius(12), classicBevel(true), s.Overflow(s.Clip)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1), a.homeFill(homeListFill(homeSurface)), s.BorderWidth(1),
+			themed(func(t *ui.Theme) s.Attr {
+				if spaceTheme(t) {
+					return s.BorderColor(t.Border)
+				}
+				return s.BorderColor(homeLift(t.Border, homeSurface(t), t.Text, 1.5))
+			}), cornerRadius(12), classicBevel(true), s.Overflow(s.Clip)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(recentHeaderHeight), s.NoShrink(true),
 				themed(func(t *ui.Theme) s.Attr {
 					left, right := recentSidePadding(t)
 					return s.Padding(0, 16+right, 0, 16+left)
 				}), s.Align(s.Center),
-				a.homeFill(homeSurfaceHover), classicBevel(true), s.Gap(8)).Children(func() {
+				a.homeFill(homeListFill(homeSurfaceHover)), classicBevel(true), s.Gap(8)).Children(func() {
 				// No frame and no face of its own, whatever the theme: it only lights while
 				// the mode is on, and under the pointer.
 				multi := liveBool(func() bool { return a.recentMulti })
@@ -799,6 +832,18 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 		s.BorderWidth(1), cornerRadius(8), classicBevel(true), s.Overflow(s.Clip),
 		restyled(func(t *ui.Theme) s.Attr {
 			edge := homeLift(t.Border, homeRowFill(t, false), t.Text, 1.3)
+			// A Grok theme's rows are outlined on the page's own color, with a
+			// faint wash under the pointer and a stronger gray for the chosen one.
+			if spaceTheme(t) {
+				wash := func(share float32) s.Attr {
+					return s.Background(a.homePanel(t.Text.Alpha(share).Over(t.Background)))
+				}
+				flat := s.BorderColor(t.Border)
+				if selected() {
+					return s.Of(flat, s.Background(a.homePanel(spaceSelection(t))))
+				}
+				return s.Of(flat, wash(0), s.Hover(wash(0.05)))
+			}
 			if selected() {
 				return s.Of(s.Background(a.homePanel(t.Accent.Alpha(0.2).Over(homeSurface(t)))), s.BorderColor(t.Accent.Alpha(0.55)))
 			}
@@ -864,8 +909,17 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 					}), "").Label(trf("Select %s", key.path))
 				})
 				ui.Box().Style(s.Width(35), s.Height(35), s.NoShrink(true), cornerRadius(9), s.Align(s.Center),
-					s.Justify(s.Center), s.Background(s.Palette.Accent.Alpha(0.14))).Children(func() {
-					ui.Icon(folderIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
+					s.Justify(s.Center), restyled(func(t *ui.Theme) s.Attr {
+						if !spaceTheme(t) {
+							return s.Background(t.Accent.Alpha(0.14))
+						}
+						// Round like an avatar, filled blue on the chosen row.
+						if selected() {
+							return s.Of(s.Radius(chromeRadius(18)), s.Background(t.Accent), s.TextColor(spaceButtonInk(t)))
+						}
+						return s.Of(s.Radius(chromeRadius(18)), s.Background(t.Text.Alpha(0.08)), s.TextColor(t.Accent))
+					})).Children(func() {
+					ui.Icon(folderIcon).Style(s.FontSize(16))
 				})
 				a.recentRowIdentity(repo)
 				if showTime {

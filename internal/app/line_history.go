@@ -908,7 +908,7 @@ func (a *app) lineHistoryRow(index int, change repository.LineChange) {
 		trackUI()
 		if a.lineHistory.selected == index {
 			// Pointing at it does not change it: the text on it is the accent's.
-			return s.Of(s.Background(s.Palette.Accent), s.Hover(s.Background(s.Palette.Accent)))
+			return s.Of(s.Background(onFill()), s.Hover(s.Background(onFill())))
 		}
 		return s.Of(s.Background(s.Palette.Surface), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}))
@@ -1073,7 +1073,7 @@ func (a *app) lineHistoryFileList() {
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 				s.Dynamic(func() s.Attr {
 					if chosen() {
-						return s.Background(s.Palette.Accent)
+						return s.Background(onFill())
 					}
 					return s.Hover(s.Background(s.Palette.SurfaceHover))
 				}))

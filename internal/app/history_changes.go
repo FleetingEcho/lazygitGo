@@ -498,7 +498,7 @@ func (a *app) historyChangesScope() {
 		button.Style(themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.Dynamic(func() s.Attr {
 			trackUI()
 			if active() {
-				return s.Of(s.Background(s.Palette.Accent), s.Hover(s.Background(s.Palette.AccentHover)))
+				return s.Of(s.Background(onFill()), s.Hover(s.Background(onFillHover())))
 			}
 			return s.Of(s.Background(s.Palette.Surface), s.Hover(s.Background(s.Palette.SurfaceHover)))
 		}))

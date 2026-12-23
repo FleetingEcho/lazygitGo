@@ -303,8 +303,8 @@ func selectedButtonLook(on func() bool) s.Attr {
 		if !on() {
 			return s.Attr{}
 		}
-		return s.Of(s.Background(s.Palette.Accent), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.AccentText),
-			s.Hover(s.Background(s.Palette.Accent.Alpha(0.85))))
+		return s.Of(s.Background(onFill()), s.BorderColor(onFill()), s.TextColor(s.Palette.AccentText),
+			s.Hover(s.Background(onFillHover())))
 	})
 }
 
@@ -1437,8 +1437,8 @@ func filterButton(label, tooltip string, size, rest, pad float32, active func() 
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
 	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), s.Dynamic(func() s.Attr {
 		if on() {
-			return s.Of(s.Background(s.Palette.Accent), s.BorderWidth(1), s.BorderColor(s.Palette.Accent),
-				s.Hover(s.Background(s.Palette.AccentHover)))
+			return s.Of(s.Background(onFill()), s.BorderWidth(1), s.BorderColor(onFill()),
+				s.Hover(s.Background(onFillHover())))
 		}
 		return s.Hover(s.Background(s.Palette.SurfaceHover))
 	}))

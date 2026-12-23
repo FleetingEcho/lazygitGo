@@ -331,8 +331,8 @@ func settingsOptionButton(label string, chosen func() bool) ui.Element {
 		if !chosen() {
 			return s.Attr{}
 		}
-		return s.Of(s.Background(t.Accent), s.TextColor(t.AccentText), s.BorderColor(t.Accent),
-			s.Hover(s.Background(t.AccentHover)), s.Pressed(s.Background(t.AccentPressed)))
+		return s.Of(s.Background(onColor(t)), s.TextColor(t.AccentText), s.BorderColor(onColor(t)),
+			s.Hover(s.Background(onHover(t))), s.Pressed(s.Background(onHover(t))))
 	}))
 }
 
@@ -539,8 +539,8 @@ func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 		}),
 		restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
-				return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Background(t.Accent), s.TextColor(t.AccentText),
-					s.Hover(s.Background(t.AccentHover)))
+				return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Background(onColor(t)), s.TextColor(t.AccentText),
+					s.Hover(s.Background(onHover(t))))
 			}
 			return s.Of(s.Radius(chromeRadius(t.Radius+2)), s.Hover(s.Background(t.SurfaceHover)))
 		}))
