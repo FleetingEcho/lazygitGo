@@ -59,6 +59,7 @@ type liveFlit struct {
 	wake           chan struct{}
 	relist         bool
 	degraded       bool
+	rescan         bool
 	files          map[string]bool
 	nextPaths      []string
 	pathsChanged   bool
