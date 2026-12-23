@@ -412,8 +412,38 @@ var backdropUnfocused atomic.Bool
 // backdropInLight is the user's choice to have the effect in light themes too.
 var backdropInLight atomic.Bool
 
-// backdropPaused is set while a window whose effect rests paints.
-var backdropPaused bool
+// backdropPaused is set while a window whose effect rests paints, and
+// backdropAway while one that is not the active one does.
+var backdropPaused, backdropAway bool
+
+// backdropSlowRate is how many pictures show in a second while the effect gives
+// way: in a window the user has left, and while they scroll or type. Each
+// picture has the whole window drawn anew, whatever little of it the effect is.
+const backdropSlowRate = 10
+
+// backdropYield is how long after a scroll or a key the effect gives way, which
+// is longer than the pause between two of them.
+const backdropYield = 400 * time.Millisecond
+
+// backdropBusyUntil is when the effect no longer gives way to the user.
+var backdropBusyUntil time.Time
+
+// yieldBackdrop has the effect give way to scrolling and typing in el. It only
+// listens: whatever takes the scroll or the key still does.
+func yieldBackdrop(el ui.Element) ui.Element {
+	window := ui.Current()
+	yield := func() { backdropBusyUntil = window.Now().Add(backdropYield) }
+	el.OnScroll(func(ui.ScrollEvent) bool {
+		yield()
+		return false
+	})
+	return el.ObserveInput(func(event ui.InputEvent) {
+		switch event.Kind {
+		case ui.InputKeyDown, ui.InputText, ui.InputCompose:
+			yield()
+		}
+	})
+}
 
 // withBackdrop has draw paint a part of the effect on el. Unless the
 // user has it go on, the effect rests while the window is not the active one,
@@ -422,7 +452,8 @@ var backdropPaused bool
 func withBackdrop(el ui.Element, draw func(p *ui.Painter, r ui.Rect)) ui.Element {
 	active := ui.Current().WindowActive()
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
-		backdropPaused = !active.Peek() && !backdropUnfocused.Load()
+		backdropAway = !active.Peek()
+		backdropPaused = backdropAway && !backdropUnfocused.Load()
 		draw(p, r)
 	})
 	shown := backdropChoices.Load()
@@ -457,12 +488,15 @@ func backdropSeconds(p *ui.Painter) float64 {
 	if choice := currentScene.Load(); choice != nil && choice.scene.rate > 0 {
 		rate = choice.scene.rate
 	}
-	p.AnimationFrameRate(rate)
 	now := p.Now()
+	if backdropAway || now.Before(backdropBusyUntil) {
+		rate = min(rate, backdropSlowRate)
+	}
+	p.AnimationFrameRate(rate)
 	// After a rest, or in the window of another clock, it takes one step.
 	step := time.Duration(float32(time.Second) / rate)
 	if since := now.Sub(clock.at); since >= step*3/4 || since < 0 {
-		if since < 0 || since > 4*step {
+		if since < 0 || since > max(4*step, 2*time.Second/backdropSlowRate) {
 			since = step
 		}
 		clock.seconds, clock.at = clock.seconds+since.Seconds(), now

@@ -129,7 +129,7 @@ func followSettings(current func() *app) {
 // close the window: the safe screen takes the page's place.
 func (a *app) frame(topInset float32) {
 	a.attachUI()
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+	yieldBackdrop(ui.Column()).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.DynamicOn(func() bool { trackUI(); return a.crash != "" }, func(crashed bool) {
 			if crashed {
 				a.crashView(nil)
