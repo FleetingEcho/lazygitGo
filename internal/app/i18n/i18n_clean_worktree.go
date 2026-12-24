@@ -48,7 +48,7 @@ var cleanWorktreeTranslations = map[string]map[string]string{
 		"There are no untracked files.":                      "沒有未追蹤的檔案。",
 		"There are no untracked or ignored files.":           "沒有未追蹤或被忽略的檔案。",
 		"Permission denied":                                  "權限被拒絕",
-		"Some files cannot be changed with your permissions. Run the same command with sudo in a terminal, where you can type your password.": "有些檔案無法以你目前的權限修改。請在終端機中以 sudo 執行同一個指令，你可以在那裡輸入密碼。",
+		"Some files cannot be changed with your permissions. Run the same command with sudo in a terminal, where you can type your password.": "有些檔案無法以你目前的權限修改。請在終端機中以 sudo 執行同一個命令，你可以在那裡輸入密碼。",
 		"Run as sudo": "以 sudo 執行",
 	},
 	"ja": {

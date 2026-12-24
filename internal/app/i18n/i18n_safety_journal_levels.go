@@ -4,7 +4,7 @@ package i18n
 var safetyJournalLevelTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Switch to the essential safety journal?":                               "切换到基本安全日志？",
-		"Commit, stash, checkout, merge and similar actions are not backed up.": "提交、贮藏、检出、合并等操作不会备份。",
+		"Commit, stash, checkout, merge and similar actions are not backed up.": "提交、储藏、检出、合并等操作不会备份。",
 		"Switch":    "切换",
 		"Mode":      "模式",
 		"Essential": "基本",
@@ -19,11 +19,11 @@ var safetyJournalLevelTranslations = map[string]map[string]string{
 		"Turn the safety journal off?":     "关闭安全日志？",
 		"Nothing will be saved before any action. Entries already recorded are kept.":                                                                              "任何操作前都不会保存内容。已记录的条目会保留。",
 		"Ctrl+Z will not undo staging or discarded lines, and a hard reset cannot be recovered.":                                                                   "Ctrl+Z 将无法撤销暂存或丢弃的行，硬重置也无法恢复。",
-		"Essential: staging, discarded lines, hard reset, Continue, Skip and Abort are recorded here. Commit, stash, checkout, merge and similar actions are not.": "基本：此处记录暂存、丢弃的行、硬重置、继续、跳过和中止。提交、贮藏、检出、合并等操作不记录。",
+		"Essential: staging, discarded lines, hard reset, Continue, Skip and Abort are recorded here. Commit, stash, checkout, merge and similar actions are not.": "基本：此处记录暂存、丢弃的行、硬重置、继续、跳过和中止。提交、储藏、检出、合并等操作不记录。",
 		"The safety journal is off. Nothing new is saved: Ctrl+Z will not undo staging or discarded lines, and a hard reset cannot be recovered.":                  "安全日志已关闭。不会保存任何新内容：Ctrl+Z 无法撤销暂存或丢弃的行，硬重置也无法恢复。",
 		"Staging, discarded lines, hard reset, Continue, Skip and Abort appear here.":                                                                              "暂存、丢弃的行、硬重置、继续、跳过和中止会显示在这里。",
 		"Nothing is recorded while the safety journal is off.":                                                                                                     "安全日志关闭时不记录任何内容。",
-		"No recent change can be undone safely. Commit, stash, checkout, merge and similar actions are recorded only with the full safety journal.":                "没有可安全撤销的最近更改。只有完整安全日志才会记录提交、贮藏、检出、合并等操作。",
+		"No recent change can be undone safely. Commit, stash, checkout, merge and similar actions are recorded only with the full safety journal.":                "没有可安全撤销的最近更改。只有完整安全日志才会记录提交、储藏、检出、合并等操作。",
 		"No recent change can be undone safely. The safety journal is off, so nothing is recorded.":                                                                "没有可安全撤销的最近更改。安全日志已关闭，因此不记录任何内容。",
 		"No copy is saved because the Safety Journal is off. The lines cannot be restored.":                                                                        "安全日志已关闭，不会保存副本。这些行无法恢复。",
 	},

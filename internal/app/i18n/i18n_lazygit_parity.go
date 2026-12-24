@@ -90,11 +90,11 @@ func init() {
 var lazygitParityHookTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Commit without hooks": "提交（跳过钩子）", "Commit the staged changes without running the pre-commit and commit-msg hooks": "提交已暂存的更改，不运行 pre-commit 和 commit-msg 钩子",
-		"This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.": "这会跳过 pre-commit 和 commit-msg 钩子，它们所做的检查不会对这次提交运行。",
+		"This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.": "这会跳过 pre-commit 和 commit-msg 钩子，本次提交将不会运行其中的检查。",
 	},
 	"zh-Hant": {
-		"Commit without hooks": "提交（略過掛鉤）", "Commit the staged changes without running the pre-commit and commit-msg hooks": "提交已暫存的變更，不執行 pre-commit 與 commit-msg 掛鉤",
-		"This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.": "這會略過 pre-commit 與 commit-msg 掛鉤，它們所做的檢查不會對這次提交執行。",
+		"Commit without hooks": "提交（略過鉤子）", "Commit the staged changes without running the pre-commit and commit-msg hooks": "提交已暫存的變更，不執行 pre-commit 與 commit-msg 鉤子",
+		"This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.": "這會略過 pre-commit 與 commit-msg 鉤子，它們所做的檢查不會對這次提交執行。",
 	},
 	"ja": {
 		"Commit without hooks": "フックなしでコミット", "Commit the staged changes without running the pre-commit and commit-msg hooks": "pre-commit と commit-msg フックを実行せずに、ステージ済みの変更をコミットします",
@@ -170,7 +170,7 @@ var lazygitParityStashTranslations = map[string]map[string]string{
 		"Stash unstaged changes": "储藏未暂存的更改", "Stash the unstaged changes of tracked files, leaving the staged ones in the index": "仅储藏已跟踪文件中未暂存的更改，已暂存的更改仍保留在暂存区",
 		"Stash and keep staged changes": "储藏并保留已暂存的更改", "Stash the changes but leave the staged ones in the index and the working tree": "储藏更改，同时在暂存区和工作区保留已暂存的更改",
 		"Stashed unstaged changes": "已储藏未暂存的更改", "Stashed, keeping staged changes": "已储藏，并保留已暂存的更改",
-		"Only the unstaged changes are saved and removed. The staged changes stay in the index.":                "只保存并移除未暂存的更改，已暂存的更改留在索引中。",
+		"Only the unstaged changes are saved and removed. The staged changes stay in the index.":                "只保存并移除未暂存的更改，已暂存的更改保留在暂存区中。",
 		"The changes are saved to a stash, but the staged changes also stay in the index and the working tree.": "所有更改都会储藏，已暂存的更改还会保留在暂存区和工作区中。",
 		"Nothing is staged, so every change is unstaged: stash all changes instead":                             "暂存区为空，请改为储藏全部更改",
 		"No unstaged changes to stash": "没有可储藏的未暂存更改", "No staged changes to keep": "没有可保留的已暂存更改",
@@ -179,7 +179,7 @@ var lazygitParityStashTranslations = map[string]map[string]string{
 		"Stash unstaged changes": "儲藏未暫存的變更", "Stash the unstaged changes of tracked files, leaving the staged ones in the index": "僅儲藏已追蹤檔案中未暫存的變更，已暫存的變更仍保留在暫存區",
 		"Stash and keep staged changes": "儲藏並保留已暫存的變更", "Stash the changes but leave the staged ones in the index and the working tree": "儲藏變更，同時在暫存區和工作區保留已暫存的變更",
 		"Stashed unstaged changes": "已儲藏未暫存的變更", "Stashed, keeping staged changes": "已儲藏，並保留已暫存的變更",
-		"Only the unstaged changes are saved and removed. The staged changes stay in the index.":                "只儲存並移除未暫存的變更，已暫存的變更留在索引中。",
+		"Only the unstaged changes are saved and removed. The staged changes stay in the index.":                "只儲存並移除未暫存的變更，已暫存的變更保留在暫存區中。",
 		"The changes are saved to a stash, but the staged changes also stay in the index and the working tree.": "所有變更都會儲藏，已暫存的變更也會保留在暫存區和工作區中。",
 		"Nothing is staged, so every change is unstaged: stash all changes instead":                             "暫存區為空，請改為儲藏全部變更",
 		"No unstaged changes to stash": "沒有可儲藏的未暫存變更", "No staged changes to keep": "沒有可保留的已暫存變更",

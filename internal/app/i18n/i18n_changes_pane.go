@@ -11,7 +11,7 @@ var changesPaneTranslations = map[string]map[string]string{
 	"zh-Hant": {
 		"Discard the selected line in %s?":                           "捨棄 %s 中所選的行？",
 		"Only whitespace changed, and whitespace changes are hidden": "僅有空白變更，且空白變更已隱藏",
-		"Custom Patch · 1 file":                                      "自訂修補程式 · 1 個檔案",
+		"Custom Patch · 1 file":                                      "自訂修補檔 · 1 個檔案",
 	},
 	"ja": {
 		"Discard the selected line in %s?":                           "%s の選択した行を破棄しますか？",
