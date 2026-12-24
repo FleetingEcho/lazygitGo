@@ -47,19 +47,17 @@ func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, p
 
 func installLanguageServerReleaseFor(ctx context.Context, toolsDir string, profile languageServerProfile, platform languageServerPlatform) (languageServerInstallation, error) {
 	var release languageServerRelease
-	if profile.ID == "terraform" {
+	if profile.ID == "terraform" && profile.Version != "" {
+		release = terraformLanguageServerRelease(profile.Version, platform.goos, platform.goarch)
+	} else if profile.ID == "terraform" {
 		var err error
 		release, err = latestTerraformLanguageServerRelease(ctx, platform.goos, platform.goarch)
 		if err != nil {
 			return languageServerInstallation{}, err
 		}
 	} else {
-		repositories := map[string]string{
-			"rust": "rust-lang/rust-analyzer", "clangd": "clangd/clangd", "lua": "LuaLS/lua-language-server", "zls": "zigtools/zls",
-			"tombi": "tombi-toml/tombi", "neocmake": "neocmakelsp/neocmakelsp", "kotlin": "fwcd/kotlin-language-server",
-		}
 		var err error
-		release, err = latestLanguageServerRelease(ctx, repositories[profile.ID])
+		release, err = languageServerReleaseOf(ctx, releaseLanguageServerRepositories[profile.ID], profile.Version)
 		if err != nil {
 			return languageServerInstallation{}, err
 		}
@@ -261,11 +259,14 @@ func latestTerraformLanguageServerRelease(ctx context.Context, goos, goarch stri
 	if !languageServerSemanticVersion(checkpoint.CurrentVersion) {
 		return languageServerRelease{}, errors.New("Terraform release service returned an invalid version")
 	}
-	version := checkpoint.CurrentVersion
+	return terraformLanguageServerRelease(checkpoint.CurrentVersion, goos, goarch), nil
+}
+
+func terraformLanguageServerRelease(version, goos, goarch string) languageServerRelease {
 	name := "terraform-ls_" + version + "_" + goos + "_" + goarch + ".zip"
 	return languageServerRelease{Tag: version, Assets: []languageServerReleaseAsset{{
 		Name: name, URL: "https://releases.hashicorp.com/terraform-ls/" + version + "/" + name,
-	}}}, nil
+	}}}
 }
 
 func languageServerSemanticVersion(version string) bool {
@@ -292,7 +293,7 @@ func installRubyLanguageServer(ctx context.Context, toolsDir string, profile lan
 	}
 	gemHome := filepath.Join(toolsDir, "gems")
 	launcherDir := filepath.Join(toolsDir, "launcher")
-	if err := runLanguageServerInstaller(ctx, gem, []string{"install", "ruby-lsp", "--no-document", "--install-dir", gemHome, "--bindir", launcherDir}, nil); err != nil {
+	if err := runLanguageServerInstaller(ctx, gem, []string{"install", versionedLanguageServerPackage("ruby-lsp", ":", profile.Version, ""), "--no-document", "--install-dir", gemHome, "--bindir", launcherDir}, nil); err != nil {
 		return languageServerInstallation{}, err
 	}
 	installed := filepath.Join(launcherDir, "ruby-lsp")
@@ -340,7 +341,11 @@ func installCSharpLanguageServer(ctx context.Context, toolsDir string, profile l
 		return languageServerInstallation{}, fmt.Errorf("the .NET 11 SDK or newer is required to install C# Language Server; found %s", version)
 	}
 	binDir := filepath.Join(toolsDir, "bin")
-	if err := runLanguageServerInstaller(ctx, dotnet, []string{"tool", "install", "csharp-ls", "--tool-path", binDir}, nil); err != nil {
+	arguments := []string{"tool", "install", "csharp-ls", "--tool-path", binDir}
+	if profile.Version != "" {
+		arguments = append(arguments, "--version", profile.Version)
+	}
+	if err := runLanguageServerInstaller(ctx, dotnet, arguments, nil); err != nil {
 		return languageServerInstallation{}, err
 	}
 	program := filepath.Join(binDir, executableName("csharp-ls"))

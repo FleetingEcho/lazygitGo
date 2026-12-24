@@ -29,17 +29,6 @@ type remoteLanguageFolderUploader interface {
 	UploadFolder(ctx context.Context, localRoot, remoteRoot string, progress sshworkspace.ProgressFunc) error
 }
 
-// remoteLanguagePackages are the npm packages of the servers that are some.
-var remoteLanguagePackages = map[string][]string{
-	"typescript": {"typescript@7"}, "tailwind": {"@tailwindcss/language-server"}, "oxlint": {"oxlint"},
-	"html": {"@t1ckbase/vscode-langservers-extracted"}, "css": {"@t1ckbase/vscode-langservers-extracted"},
-	"json": {"@t1ckbase/vscode-langservers-extracted"}, "eslint": {"@t1ckbase/vscode-langservers-extracted"},
-	"basedpyright": {"basedpyright"}, "yaml": {"yaml-language-server"}, "vue": {"@vue/language-server"},
-	"svelte": {"svelte-language-server"}, "astro": {"@astrojs/language-server", "typescript@6"},
-	"bash": {"bash-language-server"}, "docker": {"dockerfile-language-server-nodejs"},
-	"intelephense": {"intelephense"}, "prisma": {"@prisma/language-server"},
-}
-
 // remoteLanguageInstallScript installs a server with a package manager. Its
 // arguments are the folder, the kind, the program and the packages.
 const remoteLanguageInstallScript = `dest=$1 kind=$2 program=$3
@@ -78,7 +67,7 @@ END
 	;;
 dotnet)
 	need dotnet "The .NET SDK"
-	dotnet tool install "$1" --tool-path "$dest/bin" >&2
+	dotnet tool install "$@" --tool-path "$dest/bin" >&2
 	;;
 esac
 `
@@ -104,7 +93,7 @@ func (a *app) canInstallLanguageServer(id string) bool {
 	if host == nil {
 		return false
 	}
-	if remoteLanguagePackages[id] != nil {
+	if nodeLanguageServerPackages[id] != nil {
 		return true
 	}
 	switch id {
@@ -186,15 +175,19 @@ func installLanguageServerOnHost(client remoteWorkspaceClient, tools remoteLangu
 	}
 	switch id := profile.ID; {
 	case id == goLanguageServerID:
-		err = install("go", "golang.org/x/tools/gopls@latest")
-	case remoteLanguagePackages[id] != nil:
-		err = install("npm", remoteLanguagePackages[id]...)
+		err = install("go", versionedLanguageServerPackage("golang.org/x/tools/gopls", "@", profile.Version, "@latest"))
+	case nodeLanguageServerPackages[id] != nil:
+		err = install("npm", nodeLanguageServerPackageSpecs(profile, nodeLanguageServerPackages[id])...)
 	case id == "ty" || id == "ruff":
-		err = install("python", id)
+		err = install("python", versionedLanguageServerPackage(id, "==", profile.Version, ""))
 	case id == "ruby":
-		err = install("ruby", "ruby-lsp")
+		err = install("ruby", versionedLanguageServerPackage("ruby-lsp", ":", profile.Version, ""))
 	case id == "csharp":
-		err = install("dotnet", "csharp-ls")
+		packages := []string{"csharp-ls"}
+		if profile.Version != "" {
+			packages = append(packages, "--version", profile.Version)
+		}
+		err = install("dotnet", packages...)
 	default:
 		err = uploadLanguageServerRelease(ctx, client, run, tools, profile, target)
 	}
@@ -242,7 +235,7 @@ func uploadLanguageServerRelease(ctx context.Context, client remoteWorkspaceClie
 	var installation languageServerInstallation
 	switch profile.ID {
 	case "marksman":
-		installation, err = installMarksmanFor(ctx, local, platform)
+		installation, err = installMarksmanFor(ctx, local, platform, profile.Version)
 	case "java":
 		installation, err = downloadJavaLanguageServer(ctx, local)
 	default:

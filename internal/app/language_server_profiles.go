@@ -28,7 +28,9 @@ type languageServerProfile struct {
 	// server's file types. They are installed on demand from the catalog.
 	OfferWhenConfigured bool
 	DownloadURL         string
-	Custom              bool
+	// Version is the one to download; empty is the usual one.
+	Version string
+	Custom  bool
 }
 
 // languageServerDownloadURLs identifies the upstream package or release used
@@ -82,7 +84,7 @@ var languageServerProfiles = []languageServerProfile{
 		".svelte": "svelte", ".astro": "astro", ".js": "javascript", ".jsx": "javascriptreact",
 		".ts": "typescript", ".tsx": "typescriptreact",
 	}},
-	{ID: "eslint", OfferWhenConfigured: true, Name: "VS Code ESLint Language Server", Category: "core", Description: "ESLint diagnostics and fixes", Program: "vscode-eslint-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{
+	{ID: "eslint", OfferWhenConfigured: true, Name: "VS Code ESLint Language Server", Category: "core", Description: "ESLint diagnostics and fixes", PullDiagnostics: true, Program: "vscode-eslint-language-server", Arguments: []string{"--stdio"}, ProtocolProbe: true, Extensions: map[string]string{
 		".js": "javascript", ".jsx": "javascriptreact", ".mjs": "javascript", ".cjs": "javascript",
 		".ts": "typescript", ".tsx": "typescriptreact", ".vue": "vue", ".svelte": "svelte", ".astro": "astro",
 	}},

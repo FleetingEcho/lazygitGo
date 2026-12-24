@@ -21,6 +21,7 @@ type languageServerUIState struct {
 	uninstalling    map[string]bool
 	catalogQuery    string
 	catalogSelected string
+	versions        map[string]*languageServerVersionList
 	customForm      customLanguageServerForm
 
 	goServer         languageServerConnection

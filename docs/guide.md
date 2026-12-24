@@ -771,6 +771,22 @@ to those files.
 
 **Column rulers** draws lines at the columns you list, such as `80, 120`.
 
+### Language server versions
+
+A language server is downloaded in its latest version at that time, and stays so
+until you update it. To use another one, open its gear in **Settings → LSP →
+Language Server Catalog**, choose a **Version**, and press **Install this
+version**. The list is asked for from where the server is downloaded, and the
+version installed now is shown below it. The choice is kept: **Update** then
+installs that version again, until you go back to **Latest**. Vue is downloaded
+in 2.2.12 unless you choose otherwise, the last that knows the types of scripts
+without a TypeScript server beside it. Java's server is a rolling build with no
+versions to choose from.
+
+A Rust workspace may hold others, at any depth: opening a file of one that is
+independent has rust-analyzer read it too. Files of the same workspace do not
+start it over.
+
 ### Symbols and tags
 
 Where the caret rests on a name, the places the same symbol is used are lit, those
@@ -778,6 +794,15 @@ that write it in another color. Files whose language server cannot tell light th
 same word instead. Typing in the name of an HTML or JSX tag changes its other end
 too, with a language server that can; **Settings → Editor → Change a tag's start
 and end together** turns it off.
+
+### Problems
+
+Rest the pointer on underlined code to read its problem: how severe it is, the
+rule it breaks, and links to the places the server names. TypeScript's messages
+show their types as code, laid out over lines, with each reason under what it
+explains, in JavaScript, Vue, Svelte and Astro files too. The first button opens
+the page about the rule in the browser, where there is one: for TypeScript,
+typescript.tv, which gets the error's number alone. The other copies the message.
 
 ### Compare with the saved file
 

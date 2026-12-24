@@ -514,6 +514,8 @@ type languageServerSettings struct {
 	// Formatter is an optional user-installed command for Format Document and
 	// Format Selection. It reads source from stdin and prints the replacement.
 	Formatter string `json:"formatter,omitempty"`
+	// Version is the one to download the server in; empty is the usual one.
+	Version string `json:"version,omitempty"`
 	// PythonEnvironment is the virtual environment a Python server runs in:
 	// a folder, absolute or relative to the workspace. Empty uses the
 	// workspace's .venv when there is one.
@@ -874,6 +876,9 @@ func normalizeLanguageServerSettings(servers map[string]languageServerSettings) 
 		}
 		server.Path = strings.TrimSpace(server.Path)
 		server.Formatter = strings.TrimSpace(server.Formatter)
+		if server.Version = strings.TrimSpace(server.Version); !languageServerVersionPattern.MatchString(server.Version) {
+			server.Version = ""
+		}
 		arguments := make([]string, 0, len(server.Arguments))
 		for _, argument := range server.Arguments {
 			if argument = strings.TrimSpace(argument); argument != "" {
@@ -913,7 +918,7 @@ func normalizeLanguageServerSettings(servers map[string]languageServerSettings) 
 		profile, knownProfile := languageServerProfileByID(language)
 		server.Managed = normalizeManagedLanguageServerSettings(language, profile, knownProfile, server)
 		if server.Custom == nil && !server.Disabled && server.Path == "" && len(server.Arguments) == 0 &&
-			server.Formatter == "" && (!knownProfile || profile.EnabledByDefault) {
+			server.Formatter == "" && server.Version == "" && (!knownProfile || profile.EnabledByDefault) {
 			continue
 		}
 		normalized[language] = server

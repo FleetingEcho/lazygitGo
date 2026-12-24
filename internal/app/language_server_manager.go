@@ -3,9 +3,11 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +36,11 @@ type managedLanguageServer struct {
 	restartUsed    bool
 	documents      map[string]uint64
 	workspaceKey   string
+	// rustProjects are the manifests and loose files rust-analyzer was started
+	// for, and rustLinked the projects it was told.
+	rustProjects map[string]bool
+	rustLinked   []string
+	rustChecking bool
 	// workspaceInputs is what workspaceKey was worked out from.
 	workspaceInputs string
 }
@@ -87,23 +94,7 @@ func (a *app) syncAdditionalLanguageServers() {
 				// once it is read would cost a second look at all of them.
 				continue
 			}
-			var inputs []string
-			for path := range documents {
-				inputs = append(inputs, path)
-			}
-			for _, path := range a.code.files {
-				if filepath.Base(path) == "Cargo.toml" || filepath.Base(path) == "rust-project.json" {
-					inputs = append(inputs, path)
-				}
-			}
-			sort.Strings(inputs)
-			key := strings.Join(inputs, "\x00")
-			if key != server.workspaceKey {
-				if server.workspaceKey != "" {
-					a.stopManagedLanguageServer(server)
-				}
-				server.workspaceKey = key
-			}
+			a.followRustProjects(server, documents)
 		}
 		if id == oxlintLanguageServerID {
 			a.followOxlintProject(server, documents)
@@ -175,6 +166,9 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 			openFiles = append(openFiles, path)
 		}
 	}
+	if id == "rust" && len(server.rustProjects) > 0 {
+		openFiles = slices.Sorted(maps.Keys(server.rustProjects))
+	}
 	server.sequence++
 	sequence := server.sequence
 	server.starting = true
@@ -230,6 +224,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 				return a.codeLanguageServerPresentationChanged(before)
 			}
 			server.connection = connection
+			server.rustLinked, _ = launch.InitializationOptions["linkedProjects"].([]string)
 			server.documents = make(map[string]uint64)
 			a.invalidateLanguageServerInlays(server.profile)
 			a.watchManagedLanguageServer(server, connection, sequence)
@@ -246,13 +241,17 @@ var languageServerStat = os.Stat
 // A repository can contain independent Cargo workspaces even when it has a
 // root manifest. Link the nearest project for each open document.
 func rustLanguageServerInitializationOptions(root string, files, openFiles []string) map[string]any {
-	return rustLanguageServerOptionsOn(rustWorkspaceDisk{
+	return rustLanguageServerOptionsOn(localRustWorkspaceDisk(), root, files, openFiles)
+}
+
+func localRustWorkspaceDisk() rustWorkspaceDisk {
+	return rustWorkspaceDisk{
 		regular: func(name string) bool {
 			info, err := languageServerStat(name)
 			return err == nil && info.Mode().IsRegular()
 		},
 		workspaces: resolveRustCargoWorkspaces,
-	}, root, files, openFiles)
+	}
 }
 
 // rustWorkspaceDisk is where the projects are: this computer or a remote host.
@@ -398,8 +397,8 @@ func languageServerInitializationOptions(id, dataDir, workspaceRoot string) map[
 		}}
 	case "neocmake":
 		return map[string]any{"lint": map[string]any{"enable": true}}
-	case "astro":
-		// Astro's Volar backend requires the TypeScript JavaScript SDK. Use
+	case "astro", "vue":
+		// Their Volar backend requires the TypeScript JavaScript SDK. Use
 		// the project's SDK when present, with the managed dependency as a fallback.
 		var roots []string
 		if workspaceRoot != "" {
@@ -413,11 +412,22 @@ func languageServerInitializationOptions(id, dataDir, workspaceRoot string) map[
 			sdk := filepath.Join(root, "node_modules", "typescript", "lib")
 			if regularLanguageServerFile(filepath.Join(sdk, "typescript.js")) ||
 				regularLanguageServerFile(filepath.Join(sdk, "tsserverlibrary.js")) {
-				return map[string]any{"typescript": map[string]any{"tsdk": sdk}}
+				return volarLanguageServerOptions(id, sdk)
 			}
 		}
 	}
 	return nil
+}
+
+// volarLanguageServerOptions are the options of the Astro and Vue servers, with
+// the folder of TypeScript's own library.
+func volarLanguageServerOptions(id, sdk string) map[string]any {
+	options := map[string]any{"typescript": map[string]any{"tsdk": sdk}}
+	if id == "vue" {
+		// It reads the scripts itself, not a TypeScript server beside it.
+		options["vue"] = map[string]any{"hybridMode": false}
+	}
+	return options
 }
 
 func (a *app) watchManagedLanguageServer(server *managedLanguageServer, connection languageServerConnection, sequence uint64) {
@@ -499,7 +509,16 @@ func (a *app) requestManagedLanguageServerDiagnostics(server *managedLanguageSer
 	sequence := server.sequence
 	version := document.state.Buffer.Version()
 	uri := languageServerFileURI(a.workingFilePath(path))
-	connection.Request("textDocument/diagnostic", languageServerDiagnosticParams{TextDocument: languageServerTextDocument{URI: uri}}, func(raw json.RawMessage, err error) {
+	request := connection.Request
+	if patient, ok := connection.(interface {
+		RequestWithin(time.Duration, string, any, func(json.RawMessage, error))
+	}); ok {
+		// The first check loads the project's own linter and its plugins.
+		request = func(method string, params any, result func(json.RawMessage, error)) {
+			patient.RequestWithin(time.Minute, method, params, result)
+		}
+	}
+	request("textDocument/diagnostic", languageServerDiagnosticParams{TextDocument: languageServerTextDocument{URI: uri}}, func(raw json.RawMessage, err error) {
 		if err != nil {
 			return
 		}
