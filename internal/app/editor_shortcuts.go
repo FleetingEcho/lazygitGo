@@ -15,6 +15,12 @@ const (
 	editorShortcutBookmarkToggleID   = "editor.bookmark.toggle"
 	editorShortcutBookmarkNextID     = "editor.bookmark.next"
 	editorShortcutBookmarkPreviousID = "editor.bookmark.previous"
+
+	editorShortcutWorkspaceSymbolsID = "editor.workspaceSymbols"
+	editorShortcutReferencesID       = "editor.references"
+	editorShortcutImplementationID   = "editor.implementation"
+	editorShortcutTypeDefinitionID   = "editor.typeDefinition"
+	editorShortcutCallHierarchyID    = "editor.callHierarchy"
 )
 
 // editorShortcutAction is intentionally application data, not an arbitrary
@@ -34,6 +40,11 @@ func editorShortcutActions() []editorShortcutAction {
 		{id: editor.DuplicateLinesDown.String(), label: "Duplicate line down", command: editor.DuplicateLinesDown},
 		{id: editor.ToggleComment.String(), label: "Toggle line comment", command: editor.ToggleComment},
 		{id: editorShortcutOutlineID, label: "Open Outline"},
+		{id: editorShortcutWorkspaceSymbolsID, label: "Go to symbol in the workspace"},
+		{id: editorShortcutReferencesID, label: "Find References"},
+		{id: editorShortcutImplementationID, label: "Go to Implementation"},
+		{id: editorShortcutTypeDefinitionID, label: "Go to Type Definition"},
+		{id: editorShortcutCallHierarchyID, label: "Show Call Hierarchy"},
 		{id: editorShortcutBookmarkToggleID, label: "Toggle bookmark"},
 		{id: editorShortcutBookmarkNextID, label: "Next bookmark"},
 		{id: editorShortcutBookmarkPreviousID, label: "Previous bookmark"},
@@ -58,6 +69,16 @@ func editorShortcutBaseDefaults(action editorShortcutAction) []editor.Binding {
 		return []editor.Binding{{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyE}}
 	}
 	switch action.id {
+	case editorShortcutWorkspaceSymbolsID:
+		return []editor.Binding{{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyT}}
+	case editorShortcutReferencesID:
+		return []editor.Binding{{Mods: ui.Shift, Key: ui.KeyF12}}
+	case editorShortcutImplementationID:
+		return []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyF12}}
+	case editorShortcutTypeDefinitionID:
+		return nil // free for the user to choose
+	case editorShortcutCallHierarchyID:
+		return []editor.Binding{{Mods: ui.Ctrl | ui.Alt, Key: ui.KeyH}}
 	case editorShortcutBookmarkToggleID:
 		return []editor.Binding{{Mods: ui.Ctrl | ui.Alt, Key: ui.KeyK}}
 	case editorShortcutBookmarkNextID:

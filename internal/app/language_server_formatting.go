@@ -47,12 +47,28 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	menu.Item(tr("Quick Fix")).Disabled(disabled).OnClick(a.on(func() {
 		a.requestLanguageCodeActions(document)
 	}))
-	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled || a.location.IsRemote()).OnClick(a.on(func() {
+	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled).OnClick(a.on(func() {
 		a.openLanguageRename(document)
 	}))
-	menu.Item(tr("Find References")).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
-		a.requestLanguageReferences(document)
-	}))
+	navigate := func(label, id, method string, run func()) {
+		item := menu.Item(tr(label))
+		if binding, ok := a.editorShortcutHint(id); ok {
+			item.Shortcut(binding.Mods, binding.Key)
+		}
+		supported := document != nil && document.state != nil
+		if supported && method != "" {
+			_, _, supported = a.documentLanguageServerFor(document, method)
+		}
+		item.Disabled(!supported).OnClick(a.on(run))
+	}
+	navigate("Go to Implementation", editorShortcutImplementationID, languageImplementationJump.method, func() {
+		a.requestLanguageServerJump(document, languageImplementationJump)
+	})
+	navigate("Go to Type Definition", editorShortcutTypeDefinitionID, languageTypeDefinitionJump.method, func() {
+		a.requestLanguageServerJump(document, languageTypeDefinitionJump)
+	})
+	navigate("Find References", editorShortcutReferencesID, "", func() { a.requestLanguageReferences(document) })
+	navigate("Show Call Hierarchy", editorShortcutCallHierarchyID, languageCallsMethod, func() { a.openLanguageCalls(document) })
 	menu.Item(tr("Peek Definition")).Shortcut(ui.Alt, ui.KeyF12).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
 		a.requestLanguagePeekDefinition(document)
 	}))
@@ -172,7 +188,7 @@ func (a *app) formatCodeRange(request codeFormattingRequest) {
 		go func() {
 			defer a.recoverBackground()
 			input := request.text[request.start:request.end]
-			output, err := runCodeFormatter(formatter.command, request.filename, request.root, input)
+			output, err := formatter.run(formatter.command, request.filename, request.root, input)
 			var edits []editor.Edit
 			if err == nil && input != "" && output == "" {
 				err = errCodeFormatterEmptyOutput

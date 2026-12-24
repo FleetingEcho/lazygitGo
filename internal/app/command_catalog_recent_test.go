@@ -10,7 +10,7 @@ func TestPaletteListsPageOnlyFeatures(t *testing.T) {
 	}
 	for _, id := range []commandID{
 		"app/check-updates", "command-log/notifications", "command-log/clear", "diff/fullscreen", "diff/zen",
-		"terminal/new", "terminal/search", "code/search-in-files", "code/go-to-symbol", "tags/fetch",
+		"terminal/new", "terminal/search", "code/search-in-files", "code/go-to-symbol", "code/go-to-workspace-symbol", "tags/fetch",
 		"branches/force-push-lease", "branches/backup", "branches/delete-stale", "branches/move-commits",
 		"history/export-patches", "history/rebase-plan", "history/filter-reflog", "changes/discard-unstaged",
 	} {

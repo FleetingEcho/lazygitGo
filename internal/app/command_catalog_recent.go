@@ -109,6 +109,14 @@ func recentCommandSpecs() []commandSpec {
 				}
 				return ""
 			}), Run: run(func(a *app) { a.openLanguageSymbols(a.activeCodeDocument()) })},
+		{ID: "code/go-to-workspace-symbol", Label: "Go to symbol in the workspace", Detail: "Find a function, type or other symbol of any file by name",
+			Keywords: []string{"symbol", "symbols", "workspace", "project", "function", "type", "go to", "language server"}, Group: commandGroupNavigation, Glyph: searchIcon,
+			Resolve: window(func(a *app) string {
+				if a.workspaceTab != sectionCode {
+					return "Open the Editor first"
+				}
+				return ""
+			}), Run: run((*app).openWorkspaceSymbols)},
 
 		// Git.
 		{ID: "tags/fetch", Label: "Fetch tags", Detail: "Fetch every tag the remotes have (git fetch --tags)",

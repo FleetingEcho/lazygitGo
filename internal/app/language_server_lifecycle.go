@@ -209,6 +209,10 @@ func (a *app) languageServerLifecycleBusy() bool {
 
 func (a *app) ownedManagedLanguageServer(id string) bool {
 	profile, ok := languageServerProfileByID(id)
+	if a.location.IsRemote() {
+		host := a.remoteLanguageHostReady()
+		return host != nil && host.owns(id)
+	}
 	server := a.settings.LanguageServers[id]
 	dataDir := a.dataDir()
 	return ok && !profile.Custom && server.Custom == nil && server.Managed != nil && dataDir != "" &&
@@ -219,6 +223,10 @@ func (a *app) ownedManagedLanguageServer(id string) bool {
 func (a *app) removeManagedLanguageServer(id string) {
 	profile, ok := languageServerProfileByID(id)
 	if !ok || !a.ownedManagedLanguageServer(id) || a.lsp.installing[id] || a.lsp.uninstalling[id] {
+		return
+	}
+	if a.location.IsRemote() {
+		a.removeRemoteLanguageServer(profile)
 		return
 	}
 	root := a.settings.LanguageServers[id].Managed.Root
@@ -236,7 +244,7 @@ func (a *app) removeManagedLanguageServer(id string) {
 func (a *app) beginManagedLanguageServerRemoval(id, root string) {
 	profile, ok := languageServerProfileByID(id)
 	server := a.settings.LanguageServers[id]
-	if !ok || a.lsp.installing[id] || a.lsp.uninstalling[id] || !a.ownedManagedLanguageServer(id) ||
+	if !ok || a.location.IsRemote() || a.lsp.installing[id] || a.lsp.uninstalling[id] || !a.ownedManagedLanguageServer(id) ||
 		server.Managed.Root != root {
 		return
 	}

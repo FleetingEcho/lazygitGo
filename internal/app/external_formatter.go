@@ -23,12 +23,13 @@ var (
 type externalCodeFormatter struct {
 	name    string
 	command string
+	run     func(commandLine, filePath, root, input string) (string, error)
 }
 
 // externalCodeFormatter deliberately ignores the language server's enabled
 // state: a user-installed formatter is an independent language preference.
 func (a *app) externalCodeFormatter(document *codeDocument) (externalCodeFormatter, bool) {
-	if document == nil || a.location.IsRemote() {
+	if document == nil {
 		return externalCodeFormatter{}, false
 	}
 	for _, profile := range languageServerProfilesWithSettings(a.settings.LanguageServers) {
@@ -36,7 +37,15 @@ func (a *app) externalCodeFormatter(document *codeDocument) (externalCodeFormatt
 			continue
 		}
 		if command := strings.TrimSpace(a.settings.LanguageServers[profile.ID].Formatter); command != "" {
-			return externalCodeFormatter{name: profile.Name, command: command}, true
+			if a.location.IsRemote() && a.remoteLanguageServerProgram(remoteFormatterID+profile.ID) == "" {
+				// The host does not have it; the language server may format.
+				continue
+			}
+			formatter := externalCodeFormatter{name: profile.Name, command: command, run: runCodeFormatter}
+			if a.location.IsRemote() {
+				formatter.run = a.remoteCodeFormatter(profile.ID)
+			}
+			return formatter, true
 		}
 	}
 	return externalCodeFormatter{}, false

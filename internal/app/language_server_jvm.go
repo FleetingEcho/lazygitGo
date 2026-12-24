@@ -34,7 +34,12 @@ func javaMajorVersion(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, errors.New("a Java runtime is required")
 	}
-	match := javaVersionPattern.FindStringSubmatch(string(output))
+	return javaMajorVersionFrom(string(output))
+}
+
+// javaMajorVersionFrom reads what java -version prints.
+func javaMajorVersionFrom(output string) (int, error) {
+	match := javaVersionPattern.FindStringSubmatch(output)
 	if match == nil {
 		return 0, errors.New("could not read the Java version")
 	}
@@ -78,6 +83,10 @@ func installJavaLanguageServer(ctx context.Context, toolsDir string, profile lan
 	if err := requireJava(ctx, profile.Name, 25); err != nil {
 		return languageServerInstallation{}, err
 	}
+	return downloadJavaLanguageServer(ctx, toolsDir)
+}
+
+func downloadJavaLanguageServer(ctx context.Context, toolsDir string) (languageServerInstallation, error) {
 	archive := filepath.Join(toolsDir, ".download.tar.gz")
 	if err := downloadLanguageServerRelease(ctx, jdtlsDownloadURL, archive); err != nil {
 		return languageServerInstallation{}, err

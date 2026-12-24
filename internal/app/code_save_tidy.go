@@ -13,6 +13,14 @@ const organizeImportsKind = "source.organizeImports"
 // after it. Auto-save, and a save on closing a file, leave the text as it is.
 func (a *app) saveCodeDocumentByUser(document *codeDocument) {
 	changed := codeDocumentModified(document)
+	if changed && a.location.IsRemote() && !isScratchCodePath(document.path) {
+		a.saveRemoteCodeDocument(document, func(saved bool) {
+			if saved {
+				a.tidySavedCodeDocument(document)
+			}
+		})
+		return
+	}
 	a.saveCodeDocument(document)
 	if changed && !codeDocumentModified(document) {
 		a.tidySavedCodeDocument(document)
@@ -21,7 +29,7 @@ func (a *app) saveCodeDocumentByUser(document *codeDocument) {
 
 func (a *app) tidySavedCodeDocument(document *codeDocument) {
 	organize, format := a.settings.EditorOrganizeImportsOnSave, a.settings.EditorFormatOnSave
-	if !organize && !format || a.location.IsRemote() || document.readOnly || isScratchCodePath(document.path) ||
+	if !organize && !format || document.readOnly || isScratchCodePath(document.path) ||
 		a.code.documents[document.path] != document || document.state == nil || document.state.Buffer == nil {
 		return
 	}

@@ -86,7 +86,7 @@ func (a *app) workingFilePath(path string) string {
 	if isExternalCodePath(path) {
 		return codePathLabel(path)
 	}
-	if a.snapshot.Root == "" || filepath.IsAbs(path) {
+	if a.snapshot.Root == "" || a.absoluteCodePath(path) {
 		return path
 	}
 	return filepath.Join(a.snapshot.Root, path)
