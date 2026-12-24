@@ -374,7 +374,7 @@ func TestWorkspaceResumeStartsAtTheTopFromDeepInAList(t *testing.T) {
 			{499, 490, 499, 490, true},
 			{500, 490, 0, 0, false},
 			{10000, 9990, 0, 0, false},
-			{3, 10000, 3, 3, true}, // scrolled away from the chosen commit
+			{3, 10000, 0, 0, false}, // scrolled away from the chosen commit
 		} {
 			h := menuTestApp(t)
 			a := h.app
@@ -428,5 +428,144 @@ func TestWorkspaceResumeDeepHistoryOpensOnTheNewestCommit(t *testing.T) {
 	}
 	if a.historyFilter.limit > repository.SnapshotCommitLimit {
 		t.Fatalf("it read %d commits", a.historyFilter.limit)
+	}
+}
+
+// What the last visit showed may be gone: the page then opens on the main
+// branch, or on the branch checked out, at its newest commit.
+func TestWorkspaceResumeWhenWhatWasOpenIsGone(t *testing.T) {
+	root := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := gitRun(t, root, "", args...)
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(out)
+	}
+	git("init", "-q", "-b", "main")
+	git("config", "user.name", "Test")
+	git("config", "user.email", "a@example.org")
+	git("commit", "--allow-empty", "-qm", "base")
+	git("commit", "--allow-empty", "-qm", "main tip")
+	mainTip := git("rev-parse", "HEAD")
+	git("checkout", "-qb", "work")
+	git("commit", "--allow-empty", "-qm", "work one")
+	git("commit", "--allow-empty", "-qm", "work two")
+	workTip := git("rev-parse", "HEAD")
+	gone := strings.Repeat("ab", 20)
+
+	for _, test := range []struct {
+		name   string
+		saved  workspacePosition
+		commit string
+	}{
+		{"branch", workspacePosition{Section: "branches", Branch: "deleted", BranchSearch: "deleted", BranchFilter: repository.CommitFilter{Author: "Nobody"},
+			Commit: gone, Row: 3, BranchCommit: gone, BranchCommitRow: 3}, mainTip},
+		{"remote branch", workspacePosition{Section: "branches", RemoteBranch: "origin/deleted", BranchCommit: gone, Commit: gone}, mainTip},
+		{"commit of a branch", workspacePosition{Section: "branches", Branch: "work", BranchCommit: gone, BranchCommitRow: 2, Commit: gone, Row: 2}, workTip},
+		{"history branch", workspacePosition{Section: "history", History: repository.CommitFilter{Branch: "deleted"}, GraphDefault: true, Commit: gone, Row: 2}, workTip},
+		{"history base", workspacePosition{Section: "history", History: repository.CommitFilter{Branch: "work", Base: "deleted"}, GraphDefault: true}, workTip},
+		{"graph branch", workspacePosition{Section: "graph", Graph: repository.CommitFilter{Branch: "deleted"}, HistoryDefault: true, Commit: gone}, workTip},
+		{"history commit", workspacePosition{Section: "history", HistoryDefault: true, GraphDefault: true, Commit: gone, Row: 2, FirstRow: 2, FirstCommit: gone}, workTip},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := newApp(repository.Opener{})
+			a.pathUserData = quietTempDir(t)
+			a.path = root
+			a.settings.RestoreWorkspace = true
+			h := &harness{app: a, updates: newUpdates()}
+			a.update = h.updates.update
+			h.tester = ui.NewTester(a.view, 1280, 800)
+			defer h.tester.Close()
+			defer a.shutdown()
+			reopenForResume(t, h)
+			file := a.workspaceDataPath("position")
+			// The reopen writes where the page is; closed, it leaves the file.
+			a.shutdown()
+			if err := writeWorkspaceData(file, test.saved); err != nil {
+				t.Fatal(err)
+			}
+			a.path = root
+			reopenForResume(t, h)
+			if got := workspaceSectionIDs[a.workspaceTab]; got != test.saved.Section {
+				t.Fatalf("page = %s", got)
+			}
+			chosen := func() string {
+				if a.workspaceTab == sectionBranches {
+					return commitHashAt(a.branchCommits, a.selectedBranchCommit)
+				}
+				return commitHashAt(a.visibleCommits(), a.selectedCommit)
+			}
+			h.waitFor(t, "a commit", func() bool { return chosen() != "" })
+			h.refresh()
+			if got := chosen(); got != test.commit {
+				t.Errorf("opened on %s, want %s", got, test.commit)
+			}
+			if a.workspaceTab == sectionBranches {
+				if a.selectedBranchCommit != 0 || a.branchCommitsError != "" || a.branchSearch != "" || commitFilterNarrows(a.branchFilter) {
+					t.Errorf("row %d, error %q, search %q, filter %+v", a.selectedBranchCommit, a.branchCommitsError, a.branchSearch, a.branchFilter)
+				}
+				return
+			}
+			first, _ := a.commitList.Visible()
+			if q := a.commitQueryFor(a.workspaceTab); first != 0 || a.selectedCommit != 0 || q.err != "" || !q.defaulted || q.applied.Branch != "work" {
+				t.Errorf("top %d, row %d, error %q, following %v %+v", first, a.selectedCommit, q.err, q.defaulted, q.applied)
+			}
+		})
+	}
+}
+
+// Closing a repository before its lists were read keeps the place for next time.
+func TestWorkspacePositionSurvivesAnEarlyClose(t *testing.T) {
+	h := menuTestApp(t)
+	a := h.app
+	a.pathUserData = t.TempDir()
+	a.settings.RestoreWorkspace = true
+	a.setWorkspaceTab(sectionHistory)
+	a.historyFilter.matches = nil
+	want := workspacePosition{Section: "history", Branch: "topic", BranchCommit: "b", BranchCommitRow: 4, Commit: "c", CommitFile: "f", Row: 7, FirstCommit: "d", FirstRow: 5}
+	a.resume = workspaceResume{workspacePosition: want, active: true, branchPending: true, commitToken: a.historyFilter.token}
+	if want := a.resume.commitToken; want == 0 {
+		t.Fatal("no read to wait for")
+	}
+	a.saveWorkspacePosition()
+	got := loadWorkspacePosition(a.pathUserData, a.session, a.snapshot, a.path)
+	if got.Branch != "topic" || got.BranchCommit != "b" || got.BranchCommitRow != 4 || got.Commit != "c" || got.CommitFile != "f" || got.Row != 7 || got.FirstCommit != "d" || got.FirstRow != 5 {
+		t.Fatalf("saved %+v", got.workspacePosition)
+	}
+}
+
+// Rows of a list that let its newest commits go count from the list's top.
+func TestWorkspacePositionCountsTheCommitsLetGo(t *testing.T) {
+	h := menuTestApp(t)
+	a := h.app
+	a.pathUserData = t.TempDir()
+	a.settings.RestoreWorkspace = true
+	a.setWorkspaceTab(sectionHistory)
+	h.waitFor(t, "commits", func() bool { return len(a.historyFilter.matches) > 0 && !a.historyFilter.loading })
+	a.commitList.Choose(0)
+	a.historyFilter.base = 60_000
+	a.saveWorkspacePosition()
+	if got := loadWorkspacePosition(a.pathUserData, a.session, a.snapshot, a.path); !got.active || got.Commit != "" || got.Row != 0 {
+		t.Fatalf("came back to %+v", got.workspacePosition)
+	}
+}
+
+func TestMainBranchIndex(t *testing.T) {
+	branches := []repository.Branch{{Name: "work", Head: true}, {Name: "main"}, {Name: "develop"}}
+	remotes := []repository.Remote{{Name: "fork", DefaultBranch: "main"}, {Name: "origin", DefaultBranch: "develop"}}
+	for _, test := range []struct {
+		snapshot repository.Snapshot
+		want     int
+	}{
+		{repository.Snapshot{Branches: branches, Remotes: remotes}, 2},
+		{repository.Snapshot{Branches: branches}, 1},
+		{repository.Snapshot{Branches: []repository.Branch{{Name: "topic"}, {Name: "work", Head: true}}}, 1},
+		{repository.Snapshot{}, -1},
+	} {
+		if got := mainBranchIndex(test.snapshot); got != test.want {
+			t.Errorf("%+v: branch %d, want %d", test.snapshot, got, test.want)
+		}
 	}
 }
