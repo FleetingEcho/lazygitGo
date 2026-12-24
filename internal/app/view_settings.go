@@ -1897,7 +1897,7 @@ func (a *app) updatesSettings() {
 		}))
 	})
 	settingRow("Diagnostics", "Crash logs and version details in one text file, to read or attach to an issue. Nothing is sent.", func() {
-		navButton(tr("Export diagnostics")).OnClick(handler(a.exportDiagnostics))
+		iconTextButton("Export diagnostics", "Export diagnostics", exportIcon, false, a.exportDiagnostics)
 	})
 }
 

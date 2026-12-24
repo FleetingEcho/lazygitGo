@@ -109,4 +109,20 @@ func TestDiagnosticsInSettings(t *testing.T) {
 	if !h.tester.HasText("Export diagnostics") {
 		t.Fatalf("no button: %q", h.texts())
 	}
+	// What a row is about is in its badge, not under its label.
+	const about = "Crash logs and version details in one text file, to read or attach to an issue. Nothing is sent."
+	if h.tester.HasText(about) {
+		t.Error("the explanation is on the page")
+	}
+	hostedShot(t, "settings-diagnostics", h.tester)
+	if err := h.tester.Click("Diagnostics information"); err != nil {
+		t.Fatalf("%v: %q", err, h.texts())
+	}
+	h.refresh()
+	if !h.tester.HasText(about) {
+		t.Errorf("the badge does not explain: %q", h.texts())
+	}
+	h.app.settingsUI.page = settingsPageAppearance
+	h.refresh()
+	hostedShot(t, "settings-appearance", h.tester)
 }

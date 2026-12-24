@@ -79,28 +79,24 @@ func settingsSwitch(label, tooltip string, value *ui.Signal[bool]) {
 	})
 }
 
-// settingRow is one labelled control, with its label and hint on the left and
-// the control on the right.
-// settingRowInfo is settingRow with its explanation in an info badge beside the
-// label, so a form stays compact and the label keeps one line.
-func settingRowInfo(label, hint string, control func()) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(34)).Children(func() {
-		ui.Row().Style(s.Width(154), s.Align(s.Center), s.Gap(6)).Children(func() {
-			revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.MinWidth(0)), label)
-			if hint != "" {
-				cacheInfoBadge(label, hint)
-			}
-		})
-		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(control)
-	})
+// settingRow is one labelled control, with its label on the left and the control
+// on the right. Its explanation is in an info badge beside the label, so the page
+// stays compact.
+func settingRow(label, hint string, control func()) {
+	settingRowOf(42, label, hint, control)
 }
 
-func settingRow(label, hint string, control func()) {
-	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(48)).Children(func() {
-		ui.Column().Style(s.Gap(3), s.Width(154)).Children(func() {
-			revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold)), label)
+// settingRowInfo is settingRow for a form, where the rows are closer.
+func settingRowInfo(label, hint string, control func()) {
+	settingRowOf(34, label, hint, control)
+}
+
+func settingRowOf(height float32, label, hint string, control func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinHeight(height)).Children(func() {
+		ui.Row().Style(s.Width(154), s.NoShrink(true), s.Align(s.Center), s.Gap(6)).Children(func() {
+			revealSetting(ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.Shrink(1), s.MinWidth(0)), label)
 			if hint != "" {
-				ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+				ui.Box().Style(s.NoShrink(true)).Children(func() { cacheInfoBadge(label, hint) })
 			}
 		})
 		ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(control)
