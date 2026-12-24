@@ -236,15 +236,14 @@ func (a *app) rerunChecks(item forge.ChangeRequest, checks []forge.Check, action
 	}
 	go func() {
 		defer a.recoverBackground()
-		err := ci.RerunChecks(ctx, item, checks, action)
+		writing, cancel := hostingWriteContext(ctx)
+		defer cancel()
+		err := ci.RerunChecks(writing, item, checks, action)
 		a.updateChanged(func() bool {
-			if generation != a.generation {
-				return false
+			if generation != a.generation || ctx.Err() != nil {
+				return a.notifyLeftWrite("The checks were not all re-run", requestNumberText(item)+" "+item.Title, err)
 			}
 			a.changeRequests.rerunBusy = false
-			if ctx.Err() != nil {
-				return true
-			}
 			switch {
 			case errors.Is(err, forge.ErrNoCheckRerun):
 				a.notifyTranslated("info", "These checks cannot be re-run from here", "Open the check in the browser to run it again there.")

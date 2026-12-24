@@ -43,6 +43,30 @@ type Detail struct {
 	Checks []Check
 	// Images is as IssueDetail's.
 	Images map[string]string
+	// Unread are the parts that could not be read, which would otherwise look
+	// as if the request had none.
+	Unread []UnreadPart
+}
+
+// UnreadPart is a part of a request that could not be read, and why.
+type UnreadPart struct {
+	Part string
+	Err  error
+}
+
+// The parts a request can be shown without.
+const (
+	PartChecks  = "Checks"
+	PartCommits = "Commits"
+	PartChanges = "Changes"
+)
+
+// miss records that a part could not be read. A server that has no such part
+// says so, which is not a failure.
+func (d *Detail) miss(part string, err error) {
+	if err != nil && !serverLacks(err) {
+		d.Unread = append(d.Unread, UnreadPart{part, err})
+	}
 }
 
 // Check is one CI run: its name, where it stands, and its page.
@@ -427,10 +451,11 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 	}
 	detail.Side = githubSidebar(pull, reviews, comments, reviewComments)
 	if pull.Head.SHA != "" {
-		// Checks are a bonus: a token without access to them leaves the tab out.
-		if data, err := c.api(ctx, "gh", "repos/{owner}/{repo}/commits/"+pull.Head.SHA+"/check-runs?per_page=100"); err == nil {
-			detail.Checks = parseGitHubChecks(data)
+		data, err := c.api(ctx, "gh", "repos/{owner}/{repo}/commits/"+pull.Head.SHA+"/check-runs?per_page=100")
+		if err == nil {
+			detail.Checks, err = parseGitHubChecks(data)
 		}
+		detail.miss(PartChecks, err)
 	}
 	detail.Discussions = append(detail.Discussions, githubReviewDiscussions(reviews)...)
 	codeDiscussions := groupGitHubReviewComments(reviewComments)
@@ -815,8 +840,10 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 		BaseSHA: mergeRequest.DiffRefs.BaseSHA, StartSHA: mergeRequest.DiffRefs.StartSHA, HeadSHA: mergeRequest.DiffRefs.HeadSHA,
 		LabelNames: labelNames,
 		Side:       c.gitlabSidebar(ctx, base, mergeRequest),
-		Checks:     c.gitlabChecks(ctx, mergeRequest.HeadPipeline),
 	}
+	var checksErr error
+	detail.Checks, checksErr = c.gitlabChecks(ctx, mergeRequest.HeadPipeline)
+	detail.miss(PartChecks, checksErr)
 	for _, diff := range diffs {
 		status := "Modified"
 		switch {
@@ -928,10 +955,10 @@ type githubCheckRuns struct {
 	} `json:"check_runs"`
 }
 
-func parseGitHubChecks(data []byte) []Check {
+func parseGitHubChecks(data []byte) ([]Check, error) {
 	var raw githubCheckRuns
-	if json.Unmarshal(data, &raw) != nil {
-		return nil
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("decode the checks: %w", err)
 	}
 	checks := make([]Check, 0, len(raw.CheckRuns))
 	for _, run := range raw.CheckRuns {
@@ -943,7 +970,7 @@ func parseGitHubChecks(data []byte) []Check {
 		checks = append(checks, check)
 	}
 	holdRunningRuns(checks)
-	return checks
+	return checks, nil
 }
 
 // addRenderedImages reads the body_html of an answer, one object or a list.

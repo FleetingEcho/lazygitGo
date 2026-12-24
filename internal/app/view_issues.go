@@ -373,7 +373,7 @@ func (a *app) changeIssue(change issueChange) {
 		err := change.run(ctx, client, issue)
 		a.updateChanged(func() bool {
 			if generation != a.generation {
-				return false
+				return a.notifyLeftWrite("The issue was not changed", fmt.Sprintf("#%d %s", issue.Number, issue.Title), err)
 			}
 			st := &a.issues
 			current, ok := a.selectedIssue()
@@ -388,9 +388,9 @@ func (a *app) changeIssue(change issueChange) {
 				}
 				if shown {
 					st.writeErr = safeError(err)
-				} else {
-					a.notify("error", "The issue was not changed", safeError(err))
 				}
+				// The page says it too, but it may be behind another one.
+				a.notify("error", "The issue was not changed", fmt.Sprintf("#%d %s: %s", issue.Number, issue.Title, safeError(err)))
 				return true
 			}
 			a.notify("success", change.done, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
@@ -534,13 +534,14 @@ func (a *app) submitNewIssue() {
 		}
 		a.updateChanged(func() bool {
 			if generation != a.generation {
-				return false
+				return a.notifyLeftWrite("The issue was not created", title, err)
 			}
 			st := &a.issues
 			st.submitting = false
 			lost := errors.Is(err, forge.ErrPicturesNotAttached)
 			if err != nil && !lost {
 				st.createErr = safeError(err)
+				a.notify("error", "The issue was not created", st.createErr)
 				return true
 			}
 			st.creating, st.newTitle, st.newBody = false, "", ""

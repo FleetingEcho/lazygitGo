@@ -66,6 +66,8 @@ type changeRequestsUIState struct {
 	expandedFile  string
 	mutationBusy  bool
 	mutationErr   string
+	// unreadTold is what the last notice of unread parts said.
+	unreadTold    string
 	mutationToken uint64
 	// checkLog is the log of a check being read; rerunBusy says checks are
 	// being started again.
@@ -824,6 +826,7 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 				return true
 			}
 			a.showRequestDetail(item, detail)
+			a.notifyUnreadParts(item, detail)
 			return true
 		})
 	}()
@@ -845,7 +848,7 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	key := changeRequestKey(item)
 	cacheKey := a.changeRequestCacheScope() + key
 	client := forge.NewCLIClient(runner)
-	ctx := a.changeRequestWorkContext()
+	writing := a.changeRequestWorkContext()
 	cr := &a.changeRequests
 	cr.showDraftsOf(key)
 	cr.mutationBusy, cr.mutationErr = true, ""
@@ -868,14 +871,15 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	go func() {
 		defer a.recoverBackground()
 		var err error
-		ctx := ctx
+		ctx, cancel := hostingWriteContext(writing)
+		defer cancel()
 		ctx, mutation.Body, err = a.draftImages.postedBody(ctx, uploader, mutation.Body)
 		if err == nil {
 			err = client.Mutate(ctx, item, mutation)
 		}
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.mutationToken || generation != a.generation {
-				return false
+				return a.notifyLeftWrite("The request was not changed", requestNumberText(item)+" "+item.Title, err)
 			}
 			cr := &a.changeRequests
 			cr.mutationBusy = false
@@ -893,9 +897,8 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 				if shown {
 					a.placeLineCommentBox()
 				}
-				if !shown {
-					a.notify("error", "The request was not changed", requestNumberText(item)+" "+item.Title+": "+drafts.err)
-				}
+				// The page says it too, but it may be behind another one.
+				a.notify("error", "The request was not changed", requestNumberText(item)+" "+item.Title+": "+drafts.err)
 				return true
 			}
 			switch mutation.Kind {

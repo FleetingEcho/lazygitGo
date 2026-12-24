@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -299,30 +300,32 @@ type gitlabJob struct {
 var gitlabRerunSources = []string{"merge_request_event", "push", "web", "api", "schedule", "trigger"}
 
 // gitlabChecks reads the jobs of a request's pipeline and those that start
-// pipelines elsewhere. A part that cannot be read is left out.
-func (c *cliClient) gitlabChecks(ctx context.Context, pipeline *gitlabPipeline) []Check {
+// pipelines elsewhere. The error is of a part that is left out.
+func (c *cliClient) gitlabChecks(ctx context.Context, pipeline *gitlabPipeline) ([]Check, error) {
 	if pipeline == nil || pipeline.ID <= 0 || pipeline.ProjectID <= 0 {
-		return nil
+		return nil, nil
 	}
 	base := fmt.Sprintf("projects/%d/pipelines/%d", pipeline.ProjectID, pipeline.ID)
 	kinds := []string{"jobs", "bridges"}
-	read := make([][]gitlabJob, len(kinds))
+	read, failed := make([][]gitlabJob, len(kinds)), make([]error, len(kinds))
 	var reading safego.Group
 	for i, kind := range kinds {
 		reading.Go(func() {
-			if data, err := c.readPages(ctx, "glab", base+"/"+kind+"?per_page=100"); err == nil {
-				_ = json.Unmarshal(data, &read[i])
+			data, err := c.readPages(ctx, "glab", base+"/"+kind+"?per_page=100")
+			if err == nil {
+				err = json.Unmarshal(data, &read[i])
 			}
+			failed[i] = err
 		})
 	}
-	_ = reading.Wait()
+	fault := reading.Wait()
 	var checks []Check
 	for i, jobs := range read {
 		for _, job := range jobs {
 			checks = append(checks, gitlabCheck(*pipeline, job, kinds[i] == "bridges"))
 		}
 	}
-	return checks
+	return checks, cmp.Or(fault, failed[0], failed[1])
 }
 
 func gitlabCheck(pipeline gitlabPipeline, job gitlabJob, bridge bool) Check {

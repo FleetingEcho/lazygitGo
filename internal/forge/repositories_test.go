@@ -72,7 +72,7 @@ func TestOwnersKeepTheAccountWithoutItsGroups(t *testing.T) {
 		return "", errors.New("gh: HTTP 403")
 	}}
 	owners, err := NewRepositoryHost(runner).Owners(context.Background())
-	if err != nil || len(owners) != 1 || owners[0].Name != "me" || !owners[0].Self {
+	if err == nil || len(owners) != 1 || owners[0].Name != "me" || !owners[0].Self {
 		t.Fatalf("owners = %+v, %v", owners, err)
 	}
 }

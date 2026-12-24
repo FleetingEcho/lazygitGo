@@ -320,10 +320,12 @@ func (a *app) beginChangeRequestAction(item forge.ChangeRequest, action forge.Ac
 	ctx := a.changeRequestWorkContext()
 	go func() {
 		defer a.recoverBackground()
+		ctx, cancel := hostingWriteContext(ctx)
+		defer cancel()
 		err := client.Perform(ctx, item, action)
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.mutationToken || generation != a.generation {
-				return false
+				return a.notifyLeftWrite("The request was not changed", requestNumberText(item)+" "+item.Title, err)
 			}
 			a.changeRequests.mutationBusy = false
 			switch {
@@ -598,7 +600,7 @@ func (a *app) createRequest(client forge.Client, draft newRequestDraft) {
 		}
 		a.updateChanged(func() bool {
 			if generation != a.generation {
-				return false
+				return a.notifyLeftWrite("The request was not created", draft.title, err)
 			}
 			a.changeRequests.creating = false
 			lost := errors.Is(err, forge.ErrPicturesNotAttached)

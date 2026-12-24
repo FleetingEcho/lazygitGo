@@ -650,9 +650,11 @@ func (c *cliClient) getBitbucketCloud(ctx context.Context, number int) (Detail, 
 		return Detail{}, fmt.Errorf("decode Bitbucket changed files: %w", err)
 	}
 	patches := map[string]string{}
-	if data, err := c.bitbucketAPI(ctx, bitbucketCloudTool, base+"/diff"); err == nil {
-		patches = splitUnifiedDiff(string(data))
+	diff, diffErr := c.bitbucketAPI(ctx, bitbucketCloudTool, base+"/diff")
+	if diffErr == nil {
+		patches = splitUnifiedDiff(string(diff))
 	}
+	detail.miss(PartChanges, diffErr)
 	for _, entry := range diffstat.Values {
 		file := ChangedFile{Status: normalizeWords(entry.Status), Additions: entry.LinesAdded, Deletions: entry.LinesRemoved}
 		if entry.New != nil {
@@ -786,7 +788,12 @@ func (c *cliClient) getBitbucketCloud(ctx context.Context, number int) (Detail, 
 			Description string `json:"description"`
 		} `json:"values"`
 	}
-	if data, err := c.bitbucketAPI(ctx, bitbucketCloudTool, base+"/statuses?pagelen=100"); err == nil && json.Unmarshal(data, &statuses) == nil {
+	data, err = c.bitbucketAPI(ctx, bitbucketCloudTool, base+"/statuses?pagelen=100")
+	if err == nil {
+		err = json.Unmarshal(data, &statuses)
+	}
+	detail.miss(PartChecks, err)
+	if err == nil {
 		for _, status := range statuses.Values {
 			detail.Checks = append(detail.Checks, bitbucketCheck(status.State, status.Key, status.Name, status.URL, status.Description))
 		}
@@ -911,9 +918,11 @@ func (c *cliClient) getBitbucketServer(ctx context.Context, number int) (Detail,
 		return Detail{}, fmt.Errorf("decode Bitbucket changed files: %w", err)
 	}
 	patches := map[string]string{}
-	if data, err := c.bitbucketAPI(ctx, bitbucketServerTool, base+".diff?contextLines=3"); err == nil {
-		patches = splitUnifiedDiff(string(data))
+	diff, diffErr := c.bitbucketAPI(ctx, bitbucketServerTool, base+".diff?contextLines=3")
+	if diffErr == nil {
+		patches = splitUnifiedDiff(string(diff))
 	}
+	detail.miss(PartChanges, diffErr)
 	for _, change := range changes.Values {
 		file := ChangedFile{Path: change.Path.ToString}
 		if change.SrcPath != nil && change.SrcPath.ToString != file.Path {

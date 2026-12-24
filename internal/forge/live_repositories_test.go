@@ -175,3 +175,109 @@ func TestLiveAutoMerge(t *testing.T) {
 		})
 	}
 }
+
+// TestLiveAutoMergeGitLab has GitLab merge a request once its pipeline, which
+// takes a moment on purpose, succeeds. It merges into a branch of its own.
+func TestLiveAutoMergeGitLab(t *testing.T) {
+	for _, target := range liveTargets(t) {
+		if target.Provider != repository.PullRequestGitLab {
+			continue
+		}
+		t.Run(target.Name, func(t *testing.T) {
+			l := openLive(t, target)
+			base, branch := "auto-base/"+l.stamp, "auto/"+l.stamp
+			l.git("checkout", "-q", "-b", base)
+			l.write(".gitlab-ci.yml", "workflow:\n  rules:\n    - if: $CI_PIPELINE_SOURCE == \"merge_request_event\"\nslow:\n  script: sleep 45\n")
+			l.commit("ci: take a moment")
+			l.git("push", "-q", "origin", base)
+			t.Cleanup(func() { l.git("push", "-q", "origin", "--delete", base) })
+			l.git("checkout", "-q", "-b", branch)
+			l.write("auto-"+l.stamp+".txt", "auto\n")
+			sha := l.commit("feat: merge by itself")
+			l.git("push", "-q", "origin", branch)
+			request, err := l.client.Create(l.ctx, forge.NewRequest{Source: branch, Target: base, Title: "Merge by itself " + l.stamp})
+			l.must("create", err)
+			until := func(what string, limit time.Duration, done func(forge.Standing) bool) {
+				t.Helper()
+				start := time.Now()
+				for {
+					standing, err := l.client.Standing(l.ctx, request)
+					if err == nil && done(standing) {
+						t.Logf("%s after %s", what, time.Since(start).Round(time.Second))
+						return
+					}
+					if time.Since(start) > limit {
+						t.Fatalf("%s never came: %+v, %v", what, standing, err)
+					}
+					time.Sleep(time.Second)
+				}
+			}
+			has := func(kind forge.ActionKind) func(forge.Standing) bool {
+				return func(s forge.Standing) bool { _, ok := s.Offer(kind); return ok }
+			}
+			auto := forge.Action{Kind: forge.ActionAutoMerge, Method: forge.MergeSquash, Message: "By itself " + l.stamp, ExpectedHead: sha, DeleteBranch: true}
+			until("the offer", time.Minute, has(forge.ActionAutoMerge))
+			l.perform(request, auto)
+			until("the wait", 20*time.Second, func(s forge.Standing) bool { return s.AutoMerging && has(forge.ActionCancelAutoMerge)(s) })
+			l.perform(request, forge.Action{Kind: forge.ActionCancelAutoMerge})
+			until("the offer after taking it back", 20*time.Second, func(s forge.Standing) bool { return !s.AutoMerging && has(forge.ActionAutoMerge)(s) })
+			l.perform(request, auto)
+			until("the merge", 5*time.Minute, func(s forge.Standing) bool { return !has(forge.ActionClose)(s) })
+			l.git("fetch", "-q", "--prune", "origin")
+			if subjects := l.git("log", "-3", "--format=%s", "origin/"+base); !strings.Contains(subjects, "By itself "+l.stamp) {
+				t.Errorf("merged as %q", subjects)
+			}
+			l.eventually("the branch's deletion", func() (bool, string) {
+				l.git("fetch", "-q", "--prune", "origin")
+				left := l.git("branch", "-r", "--list", "origin/"+branch)
+				return left == "", left
+			})
+			if err := l.client.Perform(l.ctx, request, auto); err == nil {
+				t.Error("a merged request was told to merge later")
+			}
+		})
+	}
+}
+
+// TestLiveAutoMergeGitHub sends both calls to a private repository of a free
+// account, which has no auto-merge. GitHub checks a call's fields and types
+// before it refuses, so the refusal shows that they are right.
+func TestLiveAutoMergeGitHub(t *testing.T) {
+	for _, target := range liveTargets(t) {
+		if target.Provider != repository.PullRequestGitHub {
+			continue
+		}
+		t.Run(target.Name, func(t *testing.T) {
+			l := openLive(t, target)
+			// It conflicts with its target, so nothing could merge it.
+			request, ok := l.find(forge.Query{Text: "conflict-me"}, 4)
+			if !ok {
+				t.Skip("the request that conflicts is gone")
+			}
+			standing := l.standing(request)
+			if _, offered := standing.Offer(forge.ActionAutoMerge); offered || standing.AutoMerging {
+				t.Fatalf("offered where the repository has no auto-merge: %+v", standing)
+			}
+			for _, action := range []forge.Action{
+				{Kind: forge.ActionAutoMerge, Method: forge.MergeSquash, Message: "Title\n\nBody", ExpectedHead: standing.Head},
+				{Kind: forge.ActionAutoMerge, Method: forge.MergeRebase, ExpectedHead: standing.Head},
+				{Kind: forge.ActionCancelAutoMerge},
+			} {
+				err := l.client.Perform(l.ctx, request, action)
+				// There is nothing to take back, which GitHub does not mind.
+				if (err == nil) != (action.Kind == forge.ActionCancelAutoMerge) {
+					t.Fatalf("%s gave %v", action.Kind, err)
+				}
+				if err == nil {
+					continue
+				}
+				t.Logf("%s: %v", action.Kind, err)
+				for _, fault := range []string{"doesn't exist", "Type mismatch", "invalid value", "Parse error", "Variable"} {
+					if strings.Contains(err.Error(), fault) {
+						t.Errorf("GitHub does not understand the call: %v", err)
+					}
+				}
+			}
+		})
+	}
+}

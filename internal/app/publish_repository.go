@@ -109,9 +109,12 @@ func (a *app) loadPublishOwners() {
 				return false
 			}
 			state.loading, state.cancel = false, nil
-			if err != nil {
+			if err != nil && len(owners) == 0 {
 				state.err = safeError(err)
 				return true
+			}
+			if err != nil {
+				a.notify("warning", "Your organizations could not be read", safeError(err))
 			}
 			state.owners = owners
 			if len(owners) > 0 {

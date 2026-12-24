@@ -66,7 +66,7 @@ func requestDetailChanged(before, after forge.Detail) (changed, conversation boo
 		len(before.Commits) != len(after.Commits) || len(before.Files) != len(after.Files) ||
 		discussionsChanged(before.Discussions, after.Discussions)
 	side := func(d forge.Detail) forge.Sidebar { d.Side.Labels = nil; return d.Side }
-	return conversation || before.MergeStatus != after.MergeStatus || !slices.Equal(before.Checks, after.Checks) ||
+	return conversation || len(before.Unread) != len(after.Unread) || before.MergeStatus != after.MergeStatus || !slices.Equal(before.Checks, after.Checks) ||
 		!slices.Equal(before.Votes, after.Votes) || !reflect.DeepEqual(side(before), side(after)), conversation
 }
 
@@ -138,7 +138,8 @@ func (a *app) checkChangeRequests(returned bool) {
 				}
 				if returned || at < 0 || !latest.UpdatedAt.Equal(selected.UpdatedAt) || checksRunning(shown.Checks) {
 					detail, err = client.Get(ctx, latest)
-					read, err = err == nil, nil
+					// One that misses more would take away what is on screen.
+					read, err = err == nil && len(detail.Unread) <= len(shown.Unread), nil
 				}
 			}
 		}
