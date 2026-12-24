@@ -166,7 +166,7 @@ func NewStreamClient(ctx context.Context, conn net.Conn, profile Profile) (*Clie
 // openFiles adds the SFTP subsystem to a connection, closing it on failure.
 func openFiles(ctx context.Context, sshClient *ssh.Client, profile Profile) (*Client, error) {
 	stopSFTP := context.AfterFunc(ctx, func() { _ = sshClient.Close() })
-	sftpClient, err := sftp.NewClient(sshClient)
+	sftpClient, err := sftp.NewClient(sshClient, sftp.UseConcurrentWrites(true))
 	if !stopSFTP() {
 		_ = sshClient.Close()
 	}
