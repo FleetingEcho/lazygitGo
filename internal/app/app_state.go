@@ -368,6 +368,7 @@ type app struct {
 	keybindingsOpen bool
 	// whatsNewOpen shows the features worth a try.
 	whatsNewOpen bool
+	newsIntro    newsMotion
 	// docsOpen shows the documentation, at docsPage, in docsLanguage (empty
 	// follows the interface). The rest is the state of its chapter list.
 	docsOpen  bool

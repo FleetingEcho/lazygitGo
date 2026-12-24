@@ -70,6 +70,7 @@ func newsPicker(t *testing.T, recents bool) (*app, *ui.Tester) {
 }
 
 func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
+	(&fakeHost{}).use(t)
 	first := whatsNew()[0]
 	a, tt := newsPicker(t, true)
 	if !tt.HasText(first.title) {
@@ -79,10 +80,10 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	if err := tt.Click("Try " + first.title); err != nil {
 		t.Fatal(err)
 	}
-	if !a.settingsUI.open || a.settingsUI.page != settingsPageAppearance {
-		t.Fatal("Try did not open the setting")
+	if !a.requestInbox.open {
+		t.Fatal("Try did not open the inbox")
 	}
-	a.closeSettings()
+	a.closeRequestInbox()
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Close what's new"); err != nil {
@@ -164,7 +165,7 @@ func TestShortHomeScrollsToTheNews(t *testing.T) {
 	last := unseenNews(whatsNew(), nil)
 	title := last[len(last)-1].title
 	for name, setup := range map[string]struct{ recents, stacked bool }{
-		"side by side": {true, false}, "stacked": {true, true}, "no recent": {false, false},
+		"stacked": {true, true}, "no recent": {false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, tt := newsPicker(t, true)
@@ -191,5 +192,82 @@ func TestShortHomeScrollsToTheNews(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Beside the recent repositories, the launcher and its news fit the window: the
+// page has no scroll bar of its own.
+func TestHomeNewsDoesNotMakeThePageScroll(t *testing.T) {
+	a, tt := newsPicker(t, true)
+	a.openWorkbenchTab = func() {}
+	for _, language := range []string{"en", "zh-Hans", "ja", "es", "fr"} {
+		a.settings.Language = language
+		a.settingsChanged()
+		for _, height := range []float32{700, 749, 750, 799, 800, 849, 850, 1000} {
+			tt.Resize(1280, height)
+			for range 3 {
+				redraw()
+				tt.Frame()
+			}
+			before, ok := tt.Find(tr("Browse folder"))
+			if !ok {
+				t.Fatalf("%s: Home is not drawn", language)
+			}
+			tt.Scroll(ui.Point{X: before.X + 20, Y: before.Y + 80}, 0, 500)
+			tt.Frame()
+			if after, _ := tt.Find(tr("Browse folder")); after.Y != before.Y {
+				t.Errorf("%s at %v high: Home scrolls by %v", language, height, before.Y-after.Y)
+				tt.Scroll(ui.Point{X: before.X + 20, Y: before.Y + 80}, 0, -500)
+				tt.Frame()
+			}
+			if shown := tt.HasText(tr(whatsNew()[0].title)); shown != (height >= 750) {
+				t.Errorf("%s at %v high: news shown %v", language, height, shown)
+			}
+			if language == "zh-Hans" && height == 800 {
+				hostedShot(t, "home-zh", tt)
+			}
+		}
+	}
+	a.settings.Language = "en"
+	a.settingsChanged()
+}
+
+// The card's motion plays, ends by itself and is played again by the pointer.
+func TestWhatsNewMotionEnds(t *testing.T) {
+	before := modalMotionEnabled
+	modalMotionEnabled = true
+	t.Cleanup(func() { modalMotionEnabled = before })
+	a, tt := newsPicker(t, true)
+	card := func() ui.Rect {
+		first, ok := tt.Find(whatsNew()[0].title)
+		if !ok {
+			t.Fatalf("no news on Home: %q", tt.Texts())
+		}
+		return first
+	}
+	tt.Advance(1100 * time.Millisecond)
+	tt.Frame()
+	if a.newsIntro.start.IsZero() || a.newsIntro.over {
+		t.Fatalf("the motion is not under way: %+v", a.newsIntro)
+	}
+	hostedShot(t, "whats-new-motion", tt)
+	tt.Advance(newsLaps * newsLap)
+	tt.Frame()
+	if !a.newsIntro.over {
+		t.Fatalf("the motion did not end: %+v", a.newsIntro)
+	}
+	hostedShot(t, "whats-new-rest", tt)
+	rect := card()
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: rect.X + 5, Y: rect.Y + 5})
+	tt.Frame()
+	if a.newsIntro.over || a.newsIntro.laps != 1 {
+		t.Fatalf("the pointer did not play it again: %+v", a.newsIntro)
+	}
+	tt.Advance(2 * newsLap)
+	tt.Frame()
+	if !a.newsIntro.over {
+		t.Fatal("the second motion did not end")
 	}
 }

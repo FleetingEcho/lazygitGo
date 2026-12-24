@@ -116,18 +116,18 @@ func (a *app) pickerPage(topInset float32) {
 					case !l.hasHistory:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), viewport, s.Padding(24, 20),
 							s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							a.pickerLauncher(false, true, l.stackPath)
+							a.pickerLauncher(false, true, l.stackPath, topInset)
 						})
 					case l.split:
 						ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Align(s.Stretch), s.Padding(48, 20, 28), s.Gap(40)).Children(func() {
-							a.pickerLauncher(true, false, l.stackPath)
+							a.pickerLauncher(true, false, l.stackPath, topInset)
 							a.recentSectionView(true, l.showTime)
 						})
 					default:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Padding(26, 30, 24), s.Gap(28)).Children(func() {
-							a.pickerLauncher(false, false, l.stackPath)
+							a.pickerLauncher(false, false, l.stackPath, topInset)
 							a.recentSectionView(false, l.showTime)
 						})
 					}
@@ -486,7 +486,7 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 	}))
 }
 
-func (a *app) pickerLauncher(split, empty, stackPath bool) {
+func (a *app) pickerLauncher(split, empty, stackPath bool, topInset float32) {
 	// The launcher and the recent list are read one after the other by the
 	// keys, however their lines meet side by side.
 	launcher := recordGroup(ui.Column().Key("workspace-launcher")).Style(s.Gap(22), s.Width(s.Fill))
@@ -563,7 +563,7 @@ func (a *app) pickerLauncher(split, empty, stackPath bool) {
 			ui.Divider()
 		}
 		a.pickerActionsView(split)
-		a.whatsNewCard(split)
+		a.whatsNewCard(split, topInset)
 	})
 }
 
