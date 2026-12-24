@@ -942,7 +942,7 @@ func (a *app) sectionVisible(section int) bool {
 		return false
 	}
 	// A repository whose issues are in another tracker has no page of them.
-	if section == sectionIssues && !a.issuesPageFits() {
+	if section == sectionIssues && (!a.issuesPageFits() || a.issuesHiddenHere()) {
 		return false
 	}
 	if isCommitSection(section) {

@@ -160,7 +160,7 @@ func (a *app) loadIssues() {
 			if err != nil {
 				st.items, st.detail = nil, nil
 				st.unsupported = errors.Is(err, forge.ErrNoIssues)
-				st.err = safeError(err)
+				st.err = issueListErrorMessage(err)
 				return true
 			}
 			st.readOnly = capsErr == nil && !caps.CanWrite

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -111,20 +112,43 @@ func (a *app) issueListPane() {
 	})
 }
 
+// serverUnreachable are the words gh, glab and Go's own client have for a
+// server that did not answer at all.
+var serverUnreachable = regexp.MustCompile(`(?i)error connecting to|no such host|dial tcp|connection refused|connection reset|i/o timeout|network is unreachable|no route to host|Client\.Timeout|TLS handshake timeout`)
+
+// issueListErrorMessage puts what to do ahead of a failure's own words.
+func issueListErrorMessage(err error) string {
+	message := changeRequestErrorMessage(err)
+	if serverUnreachable.MatchString(message) {
+		return tr("The server did not answer. Check its address in Git hosting settings, and your network or VPN.") +
+			"\n\n" + strings.Join(strings.Fields(message), " ")
+	}
+	return message
+}
+
+// hideIssuesButton drops the page from this repository's sidebar.
+func (a *app) hideIssuesButton() {
+	navButton(tr("Hide Issues")).Tooltip(tr("Leave Issues out of this repository's sidebar")).OnClick(handler(a.hideIssuesHere))
+}
+
 // issueListProblem says why there is no list, with the way out of it.
 func (a *app) issueListProblem(message string) {
 	switch {
 	case a.issues.unsupported:
 		issueEmpty(issueIcon, s.Palette.TextMuted, tr("No issue tracker here"),
-			tr("Issues are read from GitHub, GitLab and Gitea / Forgejo. Bitbucket and Gerrit have none."), nil)
+			tr("Issues are read from GitHub, GitLab and Gitea / Forgejo. Bitbucket and Gerrit have none."), a.hideIssuesButton)
 	case a.hostingNotApplied():
 		issueEmpty(settingsIcon, s.Palette.TextMuted, tr("Git hosting is turned off"),
 			tr("Select a Git hosting configuration for this repository to see its issues."),
-			func() { navPrimaryButton(tr("Add")).OnClick(handler(a.openHostingAccess)) })
+			func() {
+				a.hideIssuesButton()
+				navPrimaryButton(tr("Add")).OnClick(handler(a.openHostingAccess))
+			})
 	default:
 		issueEmpty(warningIcon, s.Palette.Warning, tr("Could not load issues"), message, func() {
 			navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
 			navPrimaryButton(tr("Retry")).OnClick(handler(a.refreshIssues))
+			a.hideIssuesButton()
 		})
 	}
 }
@@ -137,7 +161,7 @@ func issueEmpty(icon *ui.SVG, color s.Color, title, hint string, actions func())
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center), themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize + 2) }))
 		ui.Text(hint).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center), s.MaxWidth(360))
 		if actions != nil {
-			ui.Row().Style(s.Gap(8), s.Padding(6, 0, 0)).Children(actions)
+			ui.Row().Style(s.Gap(8), s.Padding(6, 0, 0), s.Wrap(true), s.Justify(s.Center)).Children(actions)
 		}
 	})
 }

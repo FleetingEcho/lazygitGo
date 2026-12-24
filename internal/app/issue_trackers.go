@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/egoist/mygo/ui"
@@ -305,6 +306,47 @@ func (a *app) hostHasIssues() bool {
 func (a *app) issuesPageFits() bool {
 	choice, _ := a.issueChoice()
 	return choice.usesHost() && a.hostHasIssues()
+}
+
+// issuesHiddenHere says the user hid the Issues page for this repository.
+func (a *app) issuesHiddenHere() bool {
+	return a.session != nil && len(a.settings.HiddenIssuePages) > 0 &&
+		slices.Contains(a.settings.HiddenIssuePages, hostingBindingKey(a.remoteWebRepositoryKey()))
+}
+
+// hideIssuesOf leaves the Issues page out of a repository's sidebar, or puts
+// it back. Links to its issues stay as they are.
+func (a *app) hideIssuesOf(repoKey string, hide bool) {
+	if repoKey == "" {
+		return
+	}
+	hidden := slices.DeleteFunc(slices.Clone(a.settings.HiddenIssuePages), func(key string) bool { return key == repoKey })
+	if hide {
+		hidden = append(hidden, repoKey)
+	}
+	a.settings.HiddenIssuePages = hidden
+	a.issueSettingsChanged()
+}
+
+// hideIssuesHere is the way out of an Issues page that has nothing to read.
+func (a *app) hideIssuesHere() {
+	key := hostingBindingKey(a.remoteWebRepositoryKey())
+	if key == "" || len(a.visibleSections()) <= 1 {
+		return
+	}
+	a.hideIssuesOf(key, true)
+	a.notifyToast(appToast{
+		id: "issues-hidden", kind: "success", title: "Issues is hidden for this repository",
+		description: tr("Settings can show it again."),
+		action:      "Undo",
+		onAction:    func() { a.hideIssuesOf(key, false) },
+		moreActions: []appToastAction{{label: "Hide in all repositories", onAction: func() {
+			a.hideIssuesOf(key, false)
+			a.setSectionVisible(sectionIssues, false)
+			a.settingsChanged()
+		}}},
+		timeout: 10 * time.Second,
+	})
 }
 
 // leaveHiddenIssues goes to Changes from an Issues page that is gone.

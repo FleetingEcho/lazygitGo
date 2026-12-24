@@ -158,6 +158,7 @@ func pruneRepositorySettings(s *appSettings, paths []string) {
 	s.FlitDisabledRepositories = drop(s.FlitDisabledRepositories)
 	s.FlitStoppedRepositories = drop(s.FlitStoppedRepositories)
 	s.JJGitRepositories = drop(s.JJGitRepositories)
+	s.HiddenIssuePages = drop(s.HiddenIssuePages)
 }
 
 // forgetRepositoryRecords is the part of forgetting a repository that changes
