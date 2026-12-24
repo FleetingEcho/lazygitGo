@@ -139,6 +139,25 @@ func recentCommandSpecs() []commandSpec {
 				a.code.sidebar = codeSidebarSearch
 				a.code.searchFocus.Focus()
 			})},
+		{ID: "code/reopen-closed-tab", Label: "Reopen Closed Tab", Detail: "Open the editor tab closed last, where it was",
+			Keywords: []string{"reopen", "closed", "tab", "undo close", "editor"}, Group: commandGroupNavigation, Glyph: fileCodeIcon,
+			Resolve: window(func(a *app) string {
+				if len(a.code.closedTabs) == 0 {
+					return "No closed tab to reopen"
+				}
+				return ""
+			}), Run: run(func(a *app) {
+				a.setWorkspaceTab(sectionCode)
+				a.reopenClosedCodeTab()
+			})},
+		{ID: "code/compare-with-saved", Label: "Compare with Saved File", Detail: "Show the unsaved text of the open file beside the file on disk",
+			Keywords: []string{"compare", "diff", "saved", "disk", "unsaved", "editor"}, Group: commandGroupNavigation, Glyph: fileCodeIcon,
+			Resolve: window(func(a *app) string {
+				if a.workspaceTab != sectionCode || !codeSavedComparable(a.activeCodeDocument()) {
+					return "Open a file in the Editor first"
+				}
+				return ""
+			}), Run: run(func(a *app) { a.compareWithSaved(a.activeCodeDocument()) })},
 		{ID: "code/go-to-symbol", Label: "Go to symbol in the open file", Detail: "List the functions, types and other symbols of the open file",
 			Keywords: []string{"symbol", "symbols", "outline", "function", "go to", "language server"}, Group: commandGroupNavigation, Glyph: fileBracesIcon,
 			Resolve: window(func(a *app) string {

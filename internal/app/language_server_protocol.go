@@ -212,14 +212,16 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				"serverStatusNotification": true,
 			},
 			"textDocument": map[string]any{
-				"synchronization": map[string]any{"didSave": true},
-				"hover":           map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
-				"definition":      map[string]any{"linkSupport": true},
-				"implementation":  map[string]any{"linkSupport": true},
-				"typeDefinition":  map[string]any{"linkSupport": true},
-				"callHierarchy":   map[string]any{},
-				"references":      map[string]any{},
-				"rename":          map[string]any{"prepareSupport": false},
+				"synchronization":    map[string]any{"didSave": true},
+				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
+				"definition":         map[string]any{"linkSupport": true},
+				"implementation":     map[string]any{"linkSupport": true},
+				"typeDefinition":     map[string]any{"linkSupport": true},
+				"callHierarchy":      map[string]any{},
+				"references":         map[string]any{},
+				"documentHighlight":  map[string]any{},
+				"linkedEditingRange": map[string]any{},
+				"rename":             map[string]any{"prepareSupport": false},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{
 						"", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", organizeImportsKind, "source.fixAll",
@@ -340,6 +342,8 @@ func languageServerSupportedFeatures(raw json.RawMessage) map[string]bool {
 		"textDocument/semanticTokens/full": "semanticTokensProvider",
 		"textDocument/rename":              "renameProvider",
 		"textDocument/references":          "referencesProvider",
+		languageHighlightMethod:            "documentHighlightProvider",
+		languageLinkedMethod:               "linkedEditingRangeProvider",
 	}
 	features := make(map[string]bool, len(providers))
 	for method, provider := range providers {

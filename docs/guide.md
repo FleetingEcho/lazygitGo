@@ -208,7 +208,7 @@ their package installer.
 | Add custom commands | Use **Settings → Commands**. Each command runs in the repository root and can have an optional shortcut and workspace scopes. Placeholders such as `{{branch}}`, `{{commit}}`, `{{file}}`, `{{tag}}`, `{{stash}}`, `{{remote}}`, and `{{root}}` expand to shell-quoted values. Press `:` for a one-off command (locally, not for an SSH workspace); output is recorded in the command log. |
 | Edit files in lazygitGo | Open **Editor**, select or quick-open a file, and edit its persistent tab. Use Ctrl/Cmd+S to save; a dot marks unsaved tabs. Closing asks whether to save or discard changes. Right-click the code editor and choose **Format Document**, or select one non-empty range and choose **Format Selection**. Configure an optional **Formatter command** for the file's language in **Settings → Editor**—for example, `gofmt` or `prettier --stdin-filepath {{file}}`. Install the formatter yourself; lazygitGo never downloads it implicitly. The command is parsed without a shell, receives the document or selection on stdin, and replaces that range with stdout. `{{file}}` expands to the current absolute path for parser and configuration discovery. Formatter settings remain available when the language server is disabled. An external command takes precedence; otherwise lazygitGo uses an enabled language server advertising document or range formatting. Formatting runs asynchronously with a 10-second timeout. Errors, unexpected empty output, and further edits leave the buffer unchanged; successful formatting is one undoable edit. External commands run only in local workspaces. **Settings → Editor → Format on save** formats a file each time you save it with the shortcut, and **Organize imports on save** has its language server sort the imports, removing unused ones where the server does that. Both are off at first and apply to local workspaces. The file is saved before it is tidied, so a slow or failing formatter never holds a save back; auto-save does neither. Choosing a completion also adds the import it needs, and **Quick Fix** runs the server's own commands, when the server offers them. The right-click menu goes to implementations and type definitions and shows the call hierarchy; `Ctrl+Shift+T` finds a symbol of any file by name. |
 | Search the workspace | Press `Ctrl+Shift+F` in **Editor**. Results appear after the first scan page, then continue loading in the background until all matching files and occurrences are included. Partial counts carry `+`; completed counts are exact. Use case, whole-word, regular-expression, folder, and include/exclude filters to narrow the search. Right-click a folder and choose **Search in folder** to scope the search to it. See [Code search, index and exclusions](#code-search-index-and-exclusions). |
-| Manage editor tabs | Right-click a file tab to close it, other tabs, tabs to the right, or all tabs, or to copy its absolute or repository-relative path. |
+| Manage editor tabs | Right-click a file tab to close it, other tabs, tabs to the right, or all tabs, or to copy its absolute or repository-relative path. `Ctrl/Cmd+Shift+W` reopens the tab closed last, at the line it was on. |
 | Manage files and folders | Use **Editor → New File / New Folder**, or right-click an explorer row to create, rename, delete, view Git file history, or copy paths. Creation starts in the selected folder; deleting asks for confirmation. **Open in explorer** uses the host file manager locally and launches `Narwhal` with `DISPLAY=:0` on an SSH host. |
 | Move, copy, and transfer files and folders | Drag an explorer file or folder onto another folder to move it. Drop native files or folders anywhere in the Explorer: local workspaces copy sources recursively without overwriting; SSH workspaces upload through SFTP. Both show aggregate byte/item progress and **Cancel**. Cancelling a local import stops between I/O chunks and removes only incomplete outputs owned by that import; closing the workspace also cancels its imports. Remote files and folders can be downloaded from their context menus, with progress, collision choices, cancellation, and retries. Open editor tabs and unsaved buffers follow renamed or moved files. |
 | Use and position the terminal | Open the status-bar terminal icon. Its toolbar position menu docks the same live terminal at the **Bottom**, **Left**, **Right**, or **Top**, including beside the Editor. Choose the default for new docks in **Settings → Workspace**. Moving the dock preserves running shells, tabs, splits, search, and scrollback. Use **+** for an independent tab or the split buttons for panes within a tab. Use the pencil or right-click menu to rename; the menu also closes the selected tab. Closing a tab asks for confirmation only when that tab contains multiple shells. An individual terminal’s **X** asks whenever any other terminal exists; the last terminal closes directly. Maximize fills the content area and hides redundant per-shell title bars; restore returns to the previous dock width or height. |
@@ -770,6 +770,46 @@ the cursor ends. **Snippet file types**, such as `.go, .ts, Dockerfile`, limits 
 to those files.
 
 **Column rulers** draws lines at the columns you list, such as `80, 120`.
+
+### Symbols and tags
+
+Where the caret rests on a name, the places the same symbol is used are lit, those
+that write it in another color. Files whose language server cannot tell light the
+same word instead. Typing in the name of an HTML or JSX tag changes its other end
+too, with a language server that can; **Settings → Editor → Change a tag's start
+and end together** turns it off.
+
+### Compare with the saved file
+
+**Compare with Saved File**, in the menu of a tab with unsaved text, in **Compare
+with** and in the command palette, shows the text beside the file as it is on disk
+now. The questions about closing an unsaved file, and about a file another program
+changed, have a **Compare** button for it.
+
+### Your own formatters
+
+**Settings → Editor → Formatters** chooses what formats which files. **Start from**
+fills in a known tool: Prettier, Biome, Ruff, Black, gofmt, goimports, rustfmt,
+clang-format, shfmt, StyLua or Taplo. Any program works that reads a file from its
+standard input and writes the result to its standard output; `{{file}}` in the
+command is the file's path. It is not run by a shell, so pipes and `&&` are not
+available. lazygitGo does not install formatters.
+
+- The first rule that matches the file is used; the arrow moves a rule up. After
+  the rules come the formatter command set in **Settings → LSP**, then the language
+  server.
+- **Format with** can also be the language server, or nothing at all, for files that
+  must stay as they are.
+- **Prefer the project's own copy** looks in `node_modules/.bin`, `.venv`, `venv` and
+  `vendor/bin` of the file's folder and those above it, then on the `PATH`. This runs
+  a program that came with the project, so turn it off for projects you do not trust.
+- **When saving** overrides **Format on save** for these files. The file is saved
+  first; a formatter that fails leaves it as it is, and says so once.
+- **Only in projects with** limits a rule to projects with a file such as
+  `.prettierrc` or `ruff.toml`.
+
+**Format Document With**, in the editor's context menu, lists every way the file can
+be formatted. In an SSH workspace the program runs on the host.
 
 ### Editor shortcuts
 

@@ -28,7 +28,7 @@ func (a *app) saveCodeDocumentByUser(document *codeDocument) {
 }
 
 func (a *app) tidySavedCodeDocument(document *codeDocument) {
-	organize, format := a.settings.EditorOrganizeImportsOnSave, a.settings.EditorFormatOnSave
+	organize, format := a.settings.EditorOrganizeImportsOnSave, a.codeFormatsOnSave(document)
 	if !organize && !format || document.readOnly || isScratchCodePath(document.path) ||
 		a.code.documents[document.path] != document || document.state == nil || document.state.Buffer == nil {
 		return

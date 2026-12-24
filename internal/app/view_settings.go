@@ -1390,6 +1390,8 @@ func (a *app) codeEditorSettings() {
 		ui.Divider()
 		a.errorLensSettings()
 		ui.Divider()
+		a.editorFormatterSettings()
+		ui.Divider()
 		a.editorSnippetSettings()
 		ui.Divider()
 		a.editorShortcutSettings()
@@ -1443,6 +1445,11 @@ func (a *app) builtInEditorPreferenceSettings() {
 	settingsSwitch("Complete words without a language server", "Suggests the words of the open files where no language server completes. Text and Markdown files wait for the completion shortcut.",
 		bindFunc(func() bool { return !a.settings.EditorWordCompletionOff }, func(on bool) {
 			a.settings.EditorWordCompletionOff = !on
+			a.settingsChanged()
+		}))
+	settingsSwitch("Change a tag's start and end together", "Renames the matching HTML or JSX tag as you type, when the file's language server can.",
+		bindFunc(func() bool { return !a.settings.EditorLinkedEditingOff }, func(on bool) {
+			a.settings.EditorLinkedEditingOff = !on
 			a.settingsChanged()
 		}))
 	a.autoSaveSettings()

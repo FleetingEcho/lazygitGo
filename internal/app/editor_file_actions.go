@@ -154,6 +154,15 @@ func (a *app) codeTabMenu(m *ui.Menu, id int, path string, index int, services u
 	m.Item(tr("Close All Tabs")).Disabled(a.code.fileOperationBusy || len(a.code.tabs) == 0).OnClick(a.on(func() {
 		a.queueCodeTabClose(codeTabCloseAll, path)
 	}))
+	reopen := m.Item(tr("Reopen Closed Tab"))
+	if binding, ok := a.editorShortcutHint(editorShortcutReopenTabID); ok {
+		reopen.Shortcut(binding.Mods, binding.Key)
+	}
+	reopen.Disabled(a.code.fileOperationBusy || len(a.code.closedTabs) == 0).OnClick(a.on(a.reopenClosedCodeTab))
+	if document := a.code.documents[path]; codeSavedComparable(document) && codeDocumentModified(document) {
+		m.Separator()
+		m.Item(tr("Compare with Saved File")).OnClick(a.on(func() { a.compareWithSaved(document) }))
+	}
 	// A new file has no path to copy yet.
 	if !isScratchCodePath(path) {
 		m.Separator()

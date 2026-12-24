@@ -387,6 +387,10 @@ func (a *app) pageKeys(bind keyBinder) {
 			}
 			a.closeCodeFile(a.code.active)
 		})
+		// Closing the last tab leaves no editor to hear the key.
+		for _, key := range resolveEditorShortcutOverrides(a.settings.EditorKeyBindings).byID[editorShortcutReopenTabID] {
+			bind(key.Mods, key.Key, shortcut("code/reopen-tab", editorShortcutDisplay(key), tr("Reopen Closed Tab")), a.reopenClosedCodeTab)
+		}
 		bind(ui.Cmd, ui.KeyBackslash, shortcut("code/split-right", cmdShortcutChord()+"+\\", tr("Split the editor right")), func() {
 			a.splitCodeRight()
 			a.focusPane("code-editor")

@@ -30,8 +30,11 @@ type confirmRequest struct {
 	cancelCheck      func()
 	alternativeLabel string
 	alternative      func()
-	destructive      bool
-	run              func()
+	// compare, when set, adds a button that leaves the question to look at what
+	// it is about.
+	compare     func()
+	destructive bool
+	run         func()
 	// input, when set, adds a text area under the message, bound to it, that
 	// run reads: the merge commit's message, for one. Enter then types a new
 	// line, and Ctrl/Cmd+Enter confirms.
@@ -246,6 +249,13 @@ func (a *app) confirmDialog(request *confirmRequest) {
 						a.confirm = nil
 						request.alternative()
 					}))
+				}
+				if request.compare != nil {
+					dialogSecondaryButton(tr("Compare")).Tooltip(tr("Close this question and compare the text with the file on disk")).
+						OnClick(handler(func() {
+							a.cancelConfirm()
+							request.compare()
+						}))
 				}
 				ui.Spacer().Style(s.Grow(1))
 				// A statement has one way out besides its close button.

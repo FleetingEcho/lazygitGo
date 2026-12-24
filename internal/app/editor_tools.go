@@ -116,6 +116,7 @@ func (a *app) editorToolsMenu(menu *ui.Menu, d *codeDocument, services uiService
 			}
 			a.compareEditorText(tr("Clipboard")+" → "+d.path, text, current)
 		}))
+		m.Item(tr("Saved file")).Disabled(!codeSavedComparable(d)).OnClick(a.on(func() { a.compareWithSaved(d) }))
 		if st.DiffBase != nil {
 			m.Item(tr("Index")).OnClick(a.on(func() { a.compareEditorText(tr("Index")+" → "+d.path, st.DiffBase.String(), st.Buffer.String()) }))
 		}

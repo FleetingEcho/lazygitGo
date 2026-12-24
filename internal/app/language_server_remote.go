@@ -584,24 +584,34 @@ func (a *app) remoteCodeFormatter(id string) func(commandLine, filePath, root, i
 		if err != nil {
 			return "", err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*codeFormatterTimeout)
-		defer cancel()
-		var stdout bytes.Buffer
-		stderr := &languageServerStderr{}
 		name, arguments := remoteToolCommand(environment, program, words[1:])
-		_, err = client.RunStreaming(ctx, sshworkspace.ExecOptions{Dir: root, Stdin: strings.NewReader(input), Stdout: &stdout, Stderr: stderr}, name, arguments...)
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return "", fmt.Errorf("%w after %s", errCodeFormatterTimedOut, 2*codeFormatterTimeout)
-		}
-		if err != nil {
-			if said := stderr.lastLines(); said != "" {
-				return "", fmt.Errorf("%s: %w", said, err)
-			}
-			return "", err
-		}
-		if input != "" && stdout.Len() == 0 {
-			return "", errCodeFormatterEmptyOutput
-		}
-		return stdout.String(), nil
+		return runRemoteCodeFormatter(func(ctx context.Context, options sshworkspace.ExecOptions) error {
+			options.Dir = root
+			_, err := client.RunStreaming(ctx, options, name, arguments...)
+			return err
+		}, input)
 	}
+}
+
+// runRemoteCodeFormatter gives a formatter on the host its input and reads what
+// it writes.
+func runRemoteCodeFormatter(run func(context.Context, sshworkspace.ExecOptions) error, input string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*codeFormatterTimeout)
+	defer cancel()
+	var stdout bytes.Buffer
+	stderr := &languageServerStderr{}
+	err := run(ctx, sshworkspace.ExecOptions{Stdin: strings.NewReader(input), Stdout: &stdout, Stderr: stderr})
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "", fmt.Errorf("%w after %s", errCodeFormatterTimedOut, 2*codeFormatterTimeout)
+	}
+	if err != nil {
+		if said := terminalColors.ReplaceAllString(stderr.lastLines(), ""); said != "" {
+			return "", fmt.Errorf("%s: %w", said, err)
+		}
+		return "", err
+	}
+	if input != "" && stdout.Len() == 0 {
+		return "", errCodeFormatterEmptyOutput
+	}
+	return stdout.String(), nil
 }
