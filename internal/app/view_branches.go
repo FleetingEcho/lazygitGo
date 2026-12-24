@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -358,7 +357,7 @@ func (a *app) deleteBranchOrAskForce(branch repository.Branch) {
 		a.guardDeleteBranch(branch.Name, func() {
 			a.beginRepositoryActionMessage(trf("Deleted branch %s", branchDisplay(branch)), "",
 				func(ctx context.Context, session repository.Session) error {
-					return requireBranchRemoteSession(session).DeleteBranch(ctx, branch.Name, false)
+					return deleteMergedBranch(ctx, session, branch.Name)
 				}, nil)
 		})
 	}
@@ -372,6 +371,9 @@ func (a *app) deleteBranchOrAskForce(branch repository.Branch) {
 	go func() {
 		defer a.recoverBackground()
 		unmerged, err := checker.BranchUnmerged(ctx, branch.Name)
+		if err == nil && unmerged && branchSquashMerged(ctx, checker, branch.Name) {
+			unmerged = false // its changes are in the default branch
+		}
 		a.update(func() {
 			if generation != a.generation {
 				return
@@ -1048,6 +1050,7 @@ func (a *app) branchListView() {
 			ui.DynamicOn(live(func() uint64 { return a.snapshotSeq }), func(uint64) {
 				a.loadBranchNotes()
 				a.loadBranchConflicts()
+				a.loadSquashMerged()
 			})
 			// A chosen local branch that is still listed keeps its highlight when
 			// a search or a refresh changes the rows.
@@ -1788,22 +1791,7 @@ func (a *app) confirmDeleteStaleBranches() {
 		detail:       strings.Join(names, ", ") + "\n\n" + tr("Branches that are not fully merged are skipped; deletions can be undone from the Safety Journal."),
 		confirmLabel: "Delete",
 		destructive:  true,
-		run: func() {
-			a.guardDeleteBranches(names, func(names []string) {
-				a.beginRepositoryActionMessage(trf("Deleted stale branches"), "", func(ctx context.Context, session repository.Session) error {
-					var failed []string
-					for _, name := range names {
-						if err := requireBranchRemoteSession(session).DeleteBranch(ctx, name, false); err != nil {
-							failed = append(failed, name)
-						}
-					}
-					if len(failed) > 0 {
-						return fmt.Errorf("could not delete: %s (not fully merged or checked out elsewhere)", strings.Join(failed, ", "))
-					}
-					return nil
-				}, nil)
-			})
-		},
+		run:          func() { a.deleteMergedBranches(names, tr("Deleted stale branches")) },
 	})
 }
 

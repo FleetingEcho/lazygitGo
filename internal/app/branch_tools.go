@@ -34,6 +34,11 @@ type branchToolsState struct {
 	conflictsCancel context.CancelFunc
 	// conflictsRun tells the scan that is current from one that was stopped.
 	conflictsRun int
+
+	squashed         map[string]branchSquash
+	squashSeq        uint64
+	squashGeneration uint64
+	squashLoading    bool
 }
 
 // branchConflict is what merging a branch into base would hit. key names the
@@ -457,6 +462,8 @@ func checkBranchConflicts(ctx context.Context, session repository.Session, known
 func (a *app) branchToolsMenu(m *ui.Menu) {
 	_, tools := a.branchToolsSession()
 	m.Item(tr("Update all branches")).Disabled(a.actionBusy || !tools).OnClick(handler(a.confirmUpdateAllBranches))
+	m.Item(tr("Delete squash-merged branches")).Disabled(a.actionBusy || len(a.squashMergedBranches()) == 0).
+		Tooltip(tr("Delete the branches whose changes the default branch already has")).OnClick(handler(a.confirmDeleteSquashMerged))
 	m.Separator()
 	m.Item(tr("Group by prefix")).Checked(a.settings.GroupBranches).OnClick(handler(func() {
 		a.settings.GroupBranches = !a.settings.GroupBranches

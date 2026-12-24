@@ -52,7 +52,8 @@ func (a *app) branchLists() *branchGroups {
 	filter := a.branchListFilterApplied
 	cache.locals = cache.locals[:0]
 	for _, source := range a.visibleBranches() {
-		if !filter.active() || filter.matchesLocal(a.snapshot.Branches[source], a.branchTips) {
+		if !filter.active() || filter.matchesLocal(a.snapshot.Branches[source], a.branchTips) &&
+			(filter.Status != branchStatusSquashed || a.squashMergedInto(a.snapshot.Branches[source].Name) != "") {
 			cache.locals = append(cache.locals, source)
 		}
 	}
@@ -433,6 +434,8 @@ type localBranchItem struct {
 	folder           branchFolder
 	pinned, foldered bool
 	conflict         branchConflict
+	// squashed names the branch that has this one's changes, "" for none.
+	squashed string
 }
 
 func (a *app) localBranchItem(branch repository.Branch) localBranchItem {
@@ -440,7 +443,8 @@ func (a *app) localBranchItem(branch repository.Branch) localBranchItem {
 	if prefix := branchPrefix(branch.Name); prefix != "" && !item.pinned && a.branchesGrouped() {
 		item.foldered = slices.ContainsFunc(a.branchLists().folders, func(f branchFolder) bool { return f.name == prefix })
 	}
-	if a.settings.BranchConflictMarks {
+	item.squashed = a.squashMergedInto(branch.Name)
+	if a.settings.BranchConflictMarks && item.squashed == "" {
 		item.conflict = a.branchTools.conflicts[branch.Name]
 	}
 	return item
@@ -502,6 +506,9 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 			ui.Icon(pinMarkIcon).Label(tr("Pinned")).Style(s.FontSize(12), themed(func(t *ui.Theme) s.Attr {
 				return markInk(row, s.Palette.TextMuted, t.AccentText)
 			}))
+		}
+		if item.squashed != "" {
+			squashMergedBadge(item.squashed, row)
 		}
 		if found := item.conflict; found.files > 0 {
 			ui.Box().Label(tr("Merge conflicts")).Tooltip(trf("Merging into %s would conflict in %d files", found.base, found.files)).Children(func() {
