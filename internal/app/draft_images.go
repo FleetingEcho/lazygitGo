@@ -14,6 +14,8 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/ui/mdeditor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 )
 
 // The pictures pasted into a draft are held here and named in its Markdown by
@@ -128,6 +130,9 @@ func (d *draftImageStore) store(ctx context.Context, files []mdeditor.ImageFile,
 type hostingUploader interface {
 	HostingUploads(context.Context) bool
 	HostingUpload(context.Context, string, []byte) (string, error)
+	// HostingAttaches says the server takes a picture only onto what is
+	// already posted, so the client adds it.
+	HostingAttaches(context.Context) bool
 }
 
 // uploader is the open repository's, or nil where pictures cannot be uploaded.
@@ -141,8 +146,11 @@ func (a *app) uploader() hostingUploader {
 
 // postedBody uploads the pictures body names and puts their addresses in place
 // of the stand-ins. It runs off the UI thread. Without all of them nothing is
-// to be posted.
-func (d *draftImageStore) postedBody(ctx context.Context, session hostingUploader, body string) (string, error) {
+// to be posted. The context returned is the one to post with: it holds the
+// pictures where the client is to add them.
+func (d *draftImageStore) postedBody(ctx context.Context, session hostingUploader, body string) (context.Context, string, error) {
+	attached := map[string][]byte{}
+	attaches := session != nil && session.HostingAttaches(ctx)
 	uploaded := map[string]string{}
 	for _, address := range draftImageAddress.FindAllString(body, -1) {
 		if uploaded[address] != "" {
@@ -150,16 +158,24 @@ func (d *draftImageStore) postedBody(ctx context.Context, session hostingUploade
 		}
 		data, ok := d.get(address)
 		if !ok {
-			return "", errors.New("a pasted picture is no longer available; paste it again")
+			return ctx, "", errors.New("a pasted picture is no longer available; paste it again")
 		}
 		if session == nil {
-			return "", errors.New("pictures cannot be uploaded from this repository")
+			return ctx, "", errors.New("pictures cannot be uploaded from this repository")
+		}
+		if attaches {
+			attached[address] = data
+			uploaded[address] = address
+			continue
 		}
 		stored, err := session.HostingUpload(ctx, strings.TrimPrefix(address, draftImagePrefix), data)
 		if err != nil {
-			return "", fmt.Errorf("the picture was not uploaded, so nothing was posted: %w", err)
+			return ctx, "", fmt.Errorf("the picture was not uploaded, so nothing was posted: %w", err)
 		}
 		uploaded[address] = stored
 	}
-	return draftImageAddress.ReplaceAllStringFunc(body, func(address string) string { return uploaded[address] }), nil
+	if len(attached) > 0 {
+		ctx = forge.WithPictures(ctx, attached)
+	}
+	return ctx, draftImageAddress.ReplaceAllStringFunc(body, func(address string) string { return uploaded[address] }), nil
 }

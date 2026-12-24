@@ -274,8 +274,10 @@ func (a *app) timelineWriter(c timelineComposer) {
 		}), func(p person) { a.timelineAvatar(p.name, p.avatar) })
 	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(9), s.Padding(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border), hostingRadius()).Children(func() {
-			a.writingBox(c.id, c.draft, c.page, 140, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() {
-				textArea(bind(c.draft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(176), s.Width(s.Fill))
+			a.writingBox(c.id, c.draft, c.page, 140, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() *ui.TextAreaElement {
+				field := textArea(bind(c.draft)).Placeholder(tr("Write a comment using Markdown"))
+				field.Label(tr("Add comment")).Style(s.Height(176), s.Width(s.Fill))
+				return field
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(tr("Markdown is supported")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
@@ -419,7 +421,7 @@ func (a *app) foldedMarkdown(text string, options *markdown.Options) {
 	for _, part := range splitDetails(withoutHTMLComments(text)) {
 		if !part.folds {
 			if strings.TrimSpace(part.text) != "" {
-				markdown.View(linkIssueNumbers(htmlImagesToMarkdown(part.text), a.issueRules()), options)
+				markdown.View(linkIssueNumbers(picturesApart(htmlImagesToMarkdown(part.text)), a.issueRules()), options)
 			}
 			continue
 		}

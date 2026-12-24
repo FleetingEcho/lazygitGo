@@ -20,6 +20,8 @@ type uploadingSession struct {
 
 func (s *uploadingSession) HostingUploads(context.Context) bool { return true }
 
+func (s *uploadingSession) HostingAttaches(context.Context) bool { return false }
+
 func (s *uploadingSession) HostingUpload(_ context.Context, name string, data []byte) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -106,5 +108,79 @@ func TestCommentEditorPastesAndUploadsPictures(t *testing.T) {
 	issueShot(t, h, "draft-source")
 	if h.app.issues.comment != "# Title\n\n- one" {
 		t.Fatalf("the source tab changed the draft: %q", h.app.issues.comment)
+	}
+}
+
+func TestPicturesWithinTextGetAParagraph(t *testing.T) {
+	for in, want := range map[string]string{
+		"no picture":                     "no picture",
+		"![a](u)":                        "![a](u)",
+		"text ![a](u)":                   "text\n\n![a](u)",
+		"text\n![a](u)\nafter":           "text\n\n![a](u)\n\nafter",
+		"text\n\n![a](u)\n\nafter":       "text\n\n![a](u)\n\nafter",
+		"see ![a](u) ![b](v \"t\") here": "see\n\n![a](u) ![b](v \"t\")\n\nhere",
+		"- one ![a](u)\n- two":           "- one\n\n  ![a](u)\n\n- two",
+		"> said ![a](<u v>)":             "> said\n>\n> ![a](<u v>)",
+		"| ![a](u) | b |":                "| ![a](u) | b |",
+		"[![badge](u)](link) text":       "[![badge](u)](link) text",
+		"`![a](u)` as code":              "`![a](u)` as code",
+		"```\nx ![a](u)\n```":            "```\nx ![a](u)\n```",
+		"# Title ![a](u)":                "# Title\n\n![a](u)",
+		"    x ![a](u)":                  "    x ![a](u)",
+	} {
+		if got := picturesApart(in); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+func TestBareLinksStayBare(t *testing.T) {
+	const page = "https://github.com/o/r/pull/3"
+	self := "[" + page + "](" + page + ")"
+	for in, want := range map[string]string{
+		self:                    page,
+		"see " + self + " now":  "see " + page + " now",
+		"see " + self + ", now": "see " + self + ", now",
+		"[text](" + page + ")":  "[text](" + page + ")",
+		"`" + self + "`":        "`" + self + "`",
+		self + "\n" + self:      page + "\n" + page,
+		"!" + self:              "!" + self,
+	} {
+		if got := bareLinks(in); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+// The Markdown tab takes a picture as the block editor does.
+func TestMarkdownTabTakesAPicture(t *testing.T) {
+	h, issues := openIssuesHarness(t)
+	h.app.session = &uploadingSession{issueSession: issues}
+	h.app.writingSource = true
+	h.app.issues.comment = "before after"
+	h.refresh()
+	h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 2000)
+	h.refresh()
+	if err := h.tester.Click("Add comment"); err != nil {
+		t.Fatal(err)
+	}
+	h.tester.Key(ui.Cmd, ui.KeyA)
+	h.tester.Key(0, ui.KeyLeft)
+	picture, err := os.ReadFile("testdata/paste.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.tester.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, picture))))
+	h.tester.Key(ui.Cmd, ui.KeyV)
+	h.waitFor(t, "the picture", func() bool { return strings.HasPrefix(h.app.issues.comment, "![image]("+draftImagePrefix) })
+	if !strings.HasSuffix(h.app.issues.comment, ")before after") {
+		t.Fatalf("draft = %q", h.app.issues.comment)
+	}
+	// Text still pastes as text, and undo takes the picture out again.
+	h.tester.SetClipboard("words")
+	h.tester.Key(ui.Cmd, ui.KeyV)
+	h.refresh()
+	if !strings.Contains(h.app.issues.comment, ")wordsbefore") {
+		t.Fatalf("draft = %q", h.app.issues.comment)
 	}
 }

@@ -195,5 +195,8 @@ func (a giteaAdapter) create(ctx context.Context, request NewRequest) (ChangeReq
 	if result.UpdatedAt.IsZero() {
 		result.UpdatedAt = time.Now()
 	}
+	if err := a.c.attachGitea(ctx, fmt.Sprintf("issues/%d", created.Number), request.Body); err != nil {
+		return result, fmt.Errorf("%w: %w", ErrPicturesNotAttached, err)
+	}
 	return result, nil
 }

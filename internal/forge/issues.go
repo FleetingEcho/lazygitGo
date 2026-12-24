@@ -651,7 +651,10 @@ func (c *cliClient) CommentIssue(ctx context.Context, issue Issue, body string) 
 	if tool == "glab" {
 		endpoint = issueBase(tool) + "/" + strconv.Itoa(issue.Number) + "/notes"
 	}
-	_, err = c.send(ctx, tool, "POST", endpoint, [][2]string{{"body", body}})
+	output, err := c.send(ctx, tool, "POST", endpoint, [][2]string{{"body", body}})
+	if err == nil && tool == giteaTool {
+		err = c.attachGiteaComment(ctx, ChangeRequest{Provider: Gitea, Number: issue.Number}, DiscussionGeneral, output, body)
+	}
 	return err
 }
 
@@ -712,5 +715,11 @@ func (c *cliClient) CreateIssue(ctx context.Context, title, body string) (Issue,
 	if err != nil {
 		return Issue{}, err
 	}
-	return decodeIssue(tool, []byte(output))
+	issue, err := decodeIssue(tool, []byte(output))
+	if err == nil && tool == giteaTool {
+		if lost := c.attachGitea(ctx, "issues/"+strconv.Itoa(issue.Number), body); lost != nil {
+			err = fmt.Errorf("%w: %w", ErrPicturesNotAttached, lost)
+		}
+	}
+	return issue, err
 }

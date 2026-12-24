@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -77,6 +78,158 @@ func htmlImagesToMarkdown(text string) string {
 	return out.String()
 }
 
+var (
+	writtenPicture = regexp.MustCompile(`!\[[^\[\]]*\]\((?:<[^<>\n]*>|[^\s()<>]+(?:\([^\s()]*\)[^\s()]*)*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)`)
+	writtenPrefix  = regexp.MustCompile(`^((?:[ \t]*>)*[ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]+)?`)
+)
+
+// picturesApart gives each picture written within text a paragraph of its own:
+// the Markdown view shows only the description of one that shares its paragraph.
+// It is for reading; the text it is made from stays as written.
+func picturesApart(text string) string {
+	if !strings.Contains(text, "![") {
+		return text
+	}
+	var out []string
+	// open says the last line is a paragraph that the next one would join.
+	open := false
+	apart := func(prefix string) {
+		if open {
+			out = append(out, strings.TrimRight(prefix, " \t"))
+		}
+		open = false
+	}
+	afterPicture := false
+	convert := func(line string) {
+		prefix := writtenPrefix.FindStringSubmatch(line)
+		rest := line[len(prefix[0]):]
+		next := prefix[1] + strings.Repeat(" ", len(prefix[2]))
+		plain := func() {
+			if afterPicture && strings.TrimSpace(rest) != "" {
+				apart(prefix[1])
+			}
+			afterPicture = false
+			out = append(out, line)
+			open = strings.TrimSpace(rest) != ""
+		}
+		pictures := writtenPicture.FindAllStringIndex(rest, -1)
+		indented := prefix[2] == "" && (strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t"))
+		if len(pictures) == 0 || strings.HasPrefix(rest, "|") || indented && !open || strings.HasPrefix(rest, "#") && strings.HasPrefix(strings.TrimLeft(rest, "# "), "![") {
+			plain()
+			return
+		}
+		type piece struct {
+			text    string
+			picture bool
+		}
+		var pieces []piece
+		add := func(text string, picture bool) {
+			text = strings.TrimSpace(text)
+			if text == "" {
+				return
+			}
+			if last := len(pieces) - 1; last >= 0 && pieces[last].picture == picture {
+				pieces[last].text += " " + text
+				return
+			}
+			pieces = append(pieces, piece{text, picture})
+		}
+		at := 0
+		for _, found := range pictures {
+			// One that is a link's text, as a badge, stays with its link.
+			if found[0] > 0 && rest[found[0]-1] == '[' || found[0] > 0 && rest[found[0]-1] == '\\' {
+				continue
+			}
+			add(rest[at:found[0]], false)
+			add(rest[found[0]:found[1]], true)
+			at = found[1]
+		}
+		if at == 0 {
+			plain()
+			return
+		}
+		add(rest[at:], false)
+		for i, piece := range pieces {
+			lead := next
+			if i == 0 {
+				lead = prefix[0]
+			}
+			if i > 0 || piece.picture || afterPicture {
+				apart(prefix[1])
+			}
+			out = append(out, lead+piece.text)
+			open, afterPicture = true, piece.picture
+		}
+	}
+	var fence string
+	for line := range strings.SplitSeq(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		start := strings.TrimLeft(line[len(writtenPrefix.FindString(line)):], " \t")
+		switch {
+		case fence != "":
+			out = append(out, line)
+			if strings.HasPrefix(start, fence) && strings.Trim(start, fence[:1]+" \t") == "" {
+				fence, open = "", false
+			}
+			continue
+		case strings.HasPrefix(start, "```") || strings.HasPrefix(start, "~~~"):
+			fence = start[:len(start)-len(strings.TrimLeft(start, start[:1]))]
+			out = append(out, line)
+			afterPicture = false
+			continue
+		case strings.Contains(line, "`") && len(codeSpans.FindAllString(line, -1)) > 0:
+			// A picture written as code is not one.
+			hidden := codeSpans.ReplaceAllStringFunc(line, func(code string) string { return strings.Repeat("x", len(code)) })
+			if len(writtenPicture.FindAllString(hidden, -1)) != len(writtenPicture.FindAllString(line, -1)) {
+				out, open, afterPicture = append(out, line), true, false
+				continue
+			}
+		}
+		convert(line)
+	}
+	return strings.Join(out, "\n")
+}
+
+// pictureCache holds the pictures read last, up to pictureCacheLimit bytes.
+type pictureCache struct {
+	mu   sync.Mutex
+	data map[string][]byte
+	// order has the oldest first.
+	order []string
+	size  int
+}
+
+const pictureCacheLimit = 32 << 20
+
+func (p *pictureCache) get(key string) ([]byte, bool) {
+	if p == nil {
+		return nil, false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	data, ok := p.data[key]
+	return data, ok
+}
+
+func (p *pictureCache) add(key string, data []byte) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.data == nil {
+		p.data = map[string][]byte{}
+	}
+	if _, ok := p.data[key]; ok {
+		return
+	}
+	p.data[key] = data
+	p.order = append(p.order, key)
+	for p.size += len(data); p.size > pictureCacheLimit; p.order = p.order[1:] {
+		p.size -= len(p.data[p.order[0]])
+		delete(p.data, p.order[0])
+	}
+}
+
 // hostingAttachments is the session that can read a server's attached files.
 type hostingAttachments interface {
 	HostingAttachment(context.Context, string) ([]byte, error)
@@ -92,6 +245,11 @@ type commentImages struct {
 	// signed gives an address that needs no login in place of one that does.
 	signed map[string]string
 	client *http.Client
+	// drafts has the pictures of a comment that is still being posted.
+	drafts *draftImageStore
+	// seen keeps those already read: a conversation is read again after every
+	// comment, and its pictures do not change.
+	seen *pictureCache
 }
 
 var commentImageClient = &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -104,9 +262,14 @@ var commentImageClient = &http.Client{CheckRedirect: func(req *http.Request, via
 func (c commentImages) load(address string) (ui.ImageSource, error) {
 	ctx, cancel := context.WithTimeout(c.ctx, commentImageTimeout)
 	defer cancel()
-	data, err := c.read(ctx, address)
-	if err != nil {
-		return nil, err
+	key := c.page + "\n" + address
+	data, known := c.seen.get(key)
+	if !known {
+		var err error
+		if data, err = c.read(ctx, address); err != nil {
+			return nil, err
+		}
+		c.seen.add(key, data)
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err == nil && int64(config.Width)*int64(config.Height) > commentImagePixels {
@@ -116,6 +279,11 @@ func (c commentImages) load(address string) (ui.ImageSource, error) {
 }
 
 func (c commentImages) read(ctx context.Context, address string) ([]byte, error) {
+	if c.drafts != nil {
+		if data, ok := c.drafts.get(address); ok {
+			return data, nil
+		}
+	}
 	if signed := c.signed[address]; signed != "" {
 		return c.fetch(ctx, signed)
 	}
@@ -180,5 +348,5 @@ func (c commentImages) fetch(ctx context.Context, address string) ([]byte, error
 
 func (a *app) commentImages(ctx context.Context, page string, signed map[string]string) commentImages {
 	session, _ := a.session.(hostingAttachments)
-	return commentImages{ctx: ctx, session: session, page: page, signed: signed}
+	return commentImages{ctx: ctx, session: session, page: page, signed: signed, drafts: &a.draftImages, seen: &a.commentPictures}
 }

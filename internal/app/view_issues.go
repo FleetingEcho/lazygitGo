@@ -444,7 +444,7 @@ func (a *app) postIssueComment() {
 	a.changeIssue(issueChange{
 		saying: "Posting the comment…", done: "Comment posted",
 		run: func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
-			body, err := a.draftImages.postedBody(ctx, uploader, body)
+			ctx, body, err := a.draftImages.postedBody(ctx, uploader, body)
 			if err != nil {
 				return err
 			}
@@ -548,10 +548,10 @@ func (a *app) submitNewIssue() {
 	uploader := a.uploader()
 	go func() {
 		defer a.recoverBackground()
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		var created forge.Issue
-		body, err := a.draftImages.postedBody(ctx, uploader, body)
+		ctx, body, err := a.draftImages.postedBody(ctx, uploader, body)
 		if err == nil {
 			created, err = client.CreateIssue(ctx, title, body)
 		}
@@ -561,7 +561,8 @@ func (a *app) submitNewIssue() {
 			}
 			st := &a.issues
 			st.submitting = false
-			if err != nil {
+			lost := errors.Is(err, forge.ErrPicturesNotAttached)
+			if err != nil && !lost {
 				st.createErr = safeError(err)
 				return true
 			}
@@ -572,7 +573,11 @@ func (a *app) submitNewIssue() {
 			if st.countsFor == "search:" {
 				a.recount(1, 0)
 			}
-			a.notify("success", "Created the issue", fmt.Sprintf("#%d %s", created.Number, created.Title))
+			if lost {
+				a.notify("error", "Created, but its pictures were not added", safeError(err))
+			} else {
+				a.notify("success", "Created the issue", fmt.Sprintf("#%d %s", created.Number, created.Title))
+			}
 			a.loadIssues()
 			return true
 		})

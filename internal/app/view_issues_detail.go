@@ -251,8 +251,10 @@ func (a *app) newIssueModal() {
 				title.AutoFocus()
 				recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
 				ui.Text(tr("Description")).Style(s.FontWeight(s.Bold))
-				a.writingBox("new-issue", &st.newBody, a.issuesWebURL, 220, tr("Describe it, / for blocks"), tr("Description"), false, func() {
-					textArea(bind(&st.newBody)).Placeholder(tr("Describe it using Markdown")).Label(tr("Description")).Style(s.Width(s.Fill), s.Height(256))
+				a.writingBox("new-issue", &st.newBody, a.issuesWebURL, 220, tr("Describe it, / for blocks"), tr("Description"), false, func() *ui.TextAreaElement {
+					field := textArea(bind(&st.newBody)).Placeholder(tr("Describe it using Markdown"))
+					field.Label(tr("Description")).Style(s.Width(s.Fill), s.Height(256))
+					return field
 				})
 				ui.Show(liveBool(func() bool { return st.createErr != "" }), func() {
 					ui.Text(live(func() string { return st.createErr })).Style(s.TextColor(s.Palette.Danger))
