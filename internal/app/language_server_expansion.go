@@ -69,12 +69,7 @@ func installLanguageServerReleaseFor(ctx context.Context, toolsDir string, profi
 			return languageServerInstallation{}, err
 		}
 	}
-	asset, err := languageServerCatalogReleaseAsset(profile.ID, release, platform.goos, platform.goarch)
-	if err == nil && profile.ID == "rust" && platform.musl {
-		if static, missing := languageServerAsset(release, strings.Replace(asset.Name, "-linux-gnu", "-linux-musl", 1)); missing == nil {
-			asset = static
-		}
-	}
+	asset, err := languageServerPlatformAsset(profile.ID, release, platform)
 	if err != nil {
 		return languageServerInstallation{}, err
 	}
@@ -131,6 +126,21 @@ func validateZLSLanguageServerRuntimeOn(platform languageServerPlatform, zlsVers
 		return fmt.Errorf("Zig %s is not compatible with ZLS %s; install the matching Zig toolchain", strings.TrimSpace(output), strings.TrimPrefix(zlsVersion, "v"))
 	}
 	return nil
+}
+
+// languageServerPlatformAsset is the release's file for a platform. Rust
+// Analyzer's usual Linux build needs glibc, which a musl system such as Alpine
+// does not have, and its static one is not made for every processor.
+func languageServerPlatformAsset(id string, release languageServerRelease, platform languageServerPlatform) (languageServerReleaseAsset, error) {
+	asset, err := languageServerCatalogReleaseAsset(id, release, platform.goos, platform.goarch)
+	if err != nil || id != "rust" || !platform.musl {
+		return asset, err
+	}
+	static, err := languageServerAsset(release, strings.Replace(asset.Name, "-linux-gnu", "-linux-musl", 1))
+	if err != nil {
+		return languageServerReleaseAsset{}, fmt.Errorf("Rust Analyzer has no official release for Alpine (musl) on %s; install it with the system's packages, such as: apk add rust-analyzer", platform.goarch)
+	}
+	return static, nil
 }
 
 func languageServerCatalogReleaseAsset(id string, release languageServerRelease, goos, goarch string) (languageServerReleaseAsset, error) {
