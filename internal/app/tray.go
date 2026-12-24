@@ -303,15 +303,11 @@ func (s *shell) bindWindowClose(win interface {
 		}
 		quitting = false
 		closing := append([]*tab(nil), s.tabs...)
-		dirty := false
-		for _, page := range closing {
-			dirty = dirty || len(page.app.dirtyCodePaths()) > 0
-		}
-		if dirty {
+		if tabsNeedAnswer(closing) {
 			win.Show()
 			win.Focus()
 		}
-		s.confirmCodeTabs(closing, func() {
+		s.confirmClosingTabs(closing, func() {
 			// OnClosed is too late to flush remote Changes edits: the window and
 			// its event loop may already be gone. Prepare first, then close for real.
 			s.prepareTabsShutdown(closing, func() {
