@@ -525,7 +525,7 @@ func TestInkLandscapeTellsItsStory(t *testing.T) {
 		for round := range 12 {
 			night := inkNightOf(round)
 			plans := night.plans(count)
-			if len(plans) != count {
+			if len(plans) != max(count-1, 1) {
 				t.Fatalf("%d plans for %d boats", len(plans), count)
 			}
 			last := map[float32]inkFigure{}
@@ -577,8 +577,8 @@ func TestInkLandscapeTellsItsStory(t *testing.T) {
 						big++
 					}
 				}
-				if len(boats) != count+1 {
-					t.Fatalf("%d boats for %d anglers", len(boats), count)
+				if len(boats) != count {
+					t.Fatalf("%d boats are there, want %d", len(boats), count)
 				}
 				// Two that pass or meet do not run into each other.
 				inSight := func(f inkFigure) bool { return f.x > 0 && f.x < sheet.W }
@@ -591,7 +591,7 @@ func TestInkLandscapeTellsItsStory(t *testing.T) {
 				}
 				last = boats
 			}
-			if gave < 20 || drank < 40 || fought < 80 || big > 0 != night.won || egret > 0 != night.egret || leaper > 0 != night.leaps || egret > 0 && leaper > 0 {
+			if count > 1 && (gave < 20 || drank < 40) || count == 1 && gave+drank > 0 || fought < 80 || big > 0 != night.won || egret > 0 != night.egret || leaper > 0 != night.leaps || egret > 0 && leaper > 0 {
 				t.Errorf("%d boats, night %d %+v: gave %d, drank %d, fought %d, big %d, egret %d, leaper %d", count, round, night, gave, drank, fought, big, egret, leaper)
 			}
 			if night.won {
@@ -616,6 +616,26 @@ func TestInkLandscapeTellsItsStory(t *testing.T) {
 	}
 }
 
+// A boat is behind the hills whose feet are nearer than it, and before the others.
+func TestInkHillsHideTheBoatsBehindThem(t *testing.T) {
+	feet := inkFeet()
+	for k, foot := range feet {
+		if k > 0 && foot <= feet[k-1] {
+			t.Fatalf("the feet %v are not in order, the farthest first", feet)
+		}
+		near := float32(k+4) / 6
+		if inkBehind(foot-0.001) > near {
+			t.Errorf("a boat beyond the foot at %v is not hidden", foot)
+		}
+		if inkBehind(foot+0.001) <= near {
+			t.Errorf("a boat before the foot at %v is hidden", foot)
+		}
+	}
+	if inkBehind(0) < 1 {
+		t.Error("what is on no row is hidden")
+	}
+}
+
 func TestFishingBoatsSetting(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
 	for _, c := range []struct{ kept, want int }{{0, 3}, {1, 1}, {5, 5}, {9, 5}, {-3, 1}} {
@@ -623,6 +643,64 @@ func TestFishingBoatsSetting(t *testing.T) {
 		if got := currentScene.Load().boats; got != c.want {
 			t.Errorf("%d boats kept shows %d, want %d", c.kept, got, c.want)
 		}
+	}
+}
+
+// The effect waits for the first page: while the app opens the last workspace
+// nothing of it shows, and then it plays from its beginning, also in a window that
+// is not the active one yet. A window that was put away starts it again.
+func TestBackdropWaitsForTheFirstPage(t *testing.T) {
+	t.Cleanup(func() { backdropOpen = true; setBackdrop(appSettings{}) })
+	a, tt, _ := newScreenshotHarness(t, true)
+	run := func(seconds int) {
+		for end := a.keyWindow.Now().Add(time.Duration(seconds) * time.Second); a.keyWindow.Now().Before(end); {
+			tt.Advance(time.Second / 60)
+		}
+	}
+	ready := a.state
+	setBackdrop(appSettings{})
+	backdropOpen = false
+	a.state = stateLoading
+	a.settings.BackdropEffect = "fireworks"
+	a.settingsChanged()
+	redraw()
+	tt.Frame()
+	before := backdropClock.seconds
+	run(5)
+	if backdropOpen || backdropClock.seconds != before || backdropClock.turn == backdropTurn.Load() {
+		t.Fatal("the effect plays while the app opens")
+	}
+	a.state = ready
+	redraw()
+	run(1)
+	if at := backdropClock.seconds; !backdropOpen || at <= 0 || at > 1.2 {
+		t.Fatalf("the effect is at %.2f seconds a second after the page came", at)
+	}
+	run(4)
+	if at := backdropClock.seconds; at < 4 {
+		t.Fatalf("the effect does not play: %.2f", at)
+	}
+
+	// Chosen while the window is not the active one, it waits at its beginning,
+	// and not at zero, which shows it well under way.
+	tt.SetWindowActive(false)
+	a.settings.BackdropEffect = "lanterns"
+	a.settingsChanged()
+	redraw()
+	run(3)
+	if at := backdropClock.seconds; at <= 0 || at > 0.1 {
+		t.Errorf("an effect that rests waits at %.2f seconds", at)
+	}
+	tt.SetWindowActive(true)
+	run(3)
+	if at := backdropClock.seconds; at < 2 || at > 3.2 {
+		t.Errorf("it is at %.2f seconds, 3 after the window became active", at)
+	}
+
+	hideWindowForTray(&trayCloseTestWindow{})
+	run(1)
+	if at := backdropClock.seconds; at > 1.2 {
+		t.Errorf("a window opened again goes on at %.2f seconds", at)
 	}
 }
 

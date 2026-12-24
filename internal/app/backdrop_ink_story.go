@@ -17,7 +17,8 @@ import (
 // lands it, or loses it and is laughed at. Those who have enough go home. Now and
 // then a fish leaps, or an egret steals one out of a basket.
 
-// inkBoatsLeast, inkBoatsMost and inkBoatsUsual are how many go out to fish.
+// inkBoatsLeast, inkBoatsMost and inkBoatsUsual are how many boats there are. From
+// two on, one of them is the ferry.
 const inkBoatsLeast, inkBoatsMost, inkBoatsUsual = 1, 5, 3
 
 // The kinds of inkFigure.
@@ -73,6 +74,7 @@ var inkFigureShader = sync.OnceValue(func() *shader.Shader {
 var Ink vec4
 var Lamp vec4
 var Sheet vec2
+var Feet vec3
 ` + inkNoise + `
 func stroke(p, a, b vec2, from, to float) float {
 	along := b - a
@@ -232,12 +234,18 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	kind := instanceData(0)
 	size := instanceData(3)
 	p := (pos - vec2(instanceData(1), instanceData(2))) / size
-	// A hill whose foot is nearer than the boat hides it.
+	// A hill whose foot is nearer than the boat hides it, and what of the boat and
+	// its image would lie on the water below that foot too.
 	behind := instanceData(11)
 	open := 1.0
 	if behind < 1.5 {
-		hills := image0Sample((vec2(instanceData(12), instanceData(13)) + p*size) / Sheet * image0Size())
-		open = 1 - hills.b*step(behind, hills.g)
+		at := (vec2(instanceData(12), instanceData(13)) + p*size) / Sheet
+		for k := 0; k < 3; k++ {
+			if (float(k)+4)/6 > behind {
+				hills := image0Sample(vec2(at.x, min(at.y, Feet[k]-0.004)) * image0Size())
+				open = min(open, 1-hills.b*step(behind, hills.g))
+			}
+		}
 		if open < 0.01 {
 			return vec4(0, 0, 0, 0)
 		}
@@ -391,10 +399,14 @@ func inkNightOf(round int) inkTale {
 	return night
 }
 
-// plans are the nights of so many anglers. They keep to places and rows of their
+// plans are the nights of the anglers among so many boats. They keep to places and rows of their
 // own, so that none is in another's way.
 func (night inkTale) plans(count int) []inkPlan {
-	plans := night.anglers(count)
+	plans := night.anglers(max(count-1, 1))
+	if count == 1 {
+		// He is alone, and nobody comes to trade.
+		plans[0].meets = false
+	}
 	for i := range plans {
 		// All are gone before the night is over.
 		plans[i].home = min(inkHome/inkNearness(plans[i].y), inkRound-6-inkAbout-plans[i].leaves)
@@ -427,7 +439,7 @@ func (night inkTale) anglers(count int) []inkPlan {
 		return []inkPlan{first}
 	}
 	plans := []inkPlan{first, second}
-	for k, at := range [...]struct{ side, x, y float64 }{{-side, 0.6, 0.73}, {-side, 0.76, 0.856}, {side, 0.6, 0.932}} {
+	for k, at := range [...]struct{ side, x, y float64 }{{-side, 0.6, 0.73}, {-side, 0.74, 0.92}} {
 		if len(plans) >= count {
 			break
 		}
@@ -446,7 +458,7 @@ func (night inkTale) anglers(count int) []inkPlan {
 }
 
 // inkBehind is how near a hill must be, as inkHillShader has it in green, to stand
-// before a boat in the row. More than 1 is none.
+// before what meets the water at the row. More than 1 is none.
 func inkBehind(row float32) float32 {
 	last := len(inkRanges)/4 - 1
 	for l := range last + 1 {
@@ -455,6 +467,11 @@ func inkBehind(row float32) float32 {
 		}
 	}
 	return 2
+}
+
+// inkFeet are where the three ranges that rise from the water have their feet.
+func inkFeet() [3]float32 {
+	return [3]float32{inkRanges[4*4+3], inkRanges[4*5+3], inkRanges[4*6+3]}
 }
 
 // inkCome is how far something is on its way that it ends slowly, and inkLeave
@@ -669,7 +686,7 @@ func (at inkScene) leapers(figures []inkFigure) []inkFigure {
 }
 
 // inkBoats are the boats of the moment, the farthest first, and what goes on about
-// them. The ferry is one more than the anglers.
+// them.
 func (now sceneMoment) inkBoats() []inkFigure {
 	t := now.seconds * now.choice.speed
 	if now.seconds == 0 {
@@ -717,7 +734,7 @@ func (now sceneMoment) inkBoats() []inkFigure {
 	return append(figures, over...)
 }
 
-// normalizeInkBoats is how many go out to fish, the usual number when 0.
+// normalizeInkBoats is how many boats there are, the usual number when 0.
 func normalizeInkBoats(count int) int {
 	if count == 0 {
 		return inkBoatsUsual

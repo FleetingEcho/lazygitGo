@@ -301,6 +301,6 @@ func (a *app) homeBackgroundView() {
 				Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(float32(p.opacity))).
 				PassThrough(true).Role(ui.RoleImage).Label(tr("Home background"))
 		})
-		withBackdrop(ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true), drawSpaceBackdrop)
+		withBackdrop(ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true), a.drawSpaceBackdrop)
 	})
 }

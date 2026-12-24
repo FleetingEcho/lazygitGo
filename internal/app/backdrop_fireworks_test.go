@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -106,6 +107,46 @@ func TestRandomFireworksNeverEndOrRepeat(t *testing.T) {
 			t.Error("a shell came again")
 		}
 	})
+}
+
+// Both shows begin with an empty sky at any speed, and the first shell climbs
+// before anything is open. At random too, none is left from before the beginning.
+func TestFireworksBeginWithAnEmptySky(t *testing.T) {
+	scene := backdropScenes["fireworks"]
+	for _, random := range []bool{false, true} {
+		for _, amount := range []float64{minTune, 1, maxTune} {
+			for _, speed := range []float64{minTune, 1, maxTune} {
+				for seed := range 30 {
+					now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, choice: sceneChoice{scene: scene, speed: speed, amount: amount, random: random, seed: seed}}
+					lit := func(seconds float64) (sparks, open int) {
+						now.seconds = seconds
+						for _, spark := range now.layOutFireworks(nil, scene.night) {
+							if spark.glow {
+								open++
+							}
+							sparks++
+						}
+						return sparks, open
+					}
+					name := fmt.Sprintf("random %v, amount %v, speed %v", random, amount, speed)
+					for _, at := range []float64{0.03, 0.4, 0.8} {
+						if sparks, _ := lit(at); sparks != 0 {
+							t.Fatalf("%s: %d sparks after %v seconds", name, sparks, at)
+						}
+					}
+					if _, open := lit(1.3); open != 0 {
+						t.Fatalf("%s: a shell is open after 1.3 seconds", name)
+					}
+					if sparks, _ := lit(2); sparks == 0 {
+						t.Fatalf("%s: nothing in the sky after 2 seconds", name)
+					}
+					if sparks, _ := lit(0); sparks == 0 {
+						t.Fatalf("%s: standing still, it shows nothing", name)
+					}
+				}
+			}
+		}
+	}
 }
 
 // The festival opens when it is chosen, however long another effect has run, and

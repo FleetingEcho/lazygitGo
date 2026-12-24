@@ -98,7 +98,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Wind direction", "Which way the wind blows what falls"},
 	{settingsPageAppearance, "Time on the ground", "How long what has fallen stays before it fades"},
 	{settingsPageAppearance, "Snow depth", "How high the snow piles up, 0 for none"},
-	{settingsPageAppearance, "Fishing boats", "How many go out to fish at night"},
+	{settingsPageAppearance, "Boats on the water", "How many there are; from two on, one is a ferry"},
 	{settingsPageAppearance, "Fireworks display", "A festival with a finale, or an endless random sky"},
 	{settingsPageAppearance, "Effect speed", "How fast the scene moves"},
 	{settingsPageAppearance, "Effect amount", "How much of it there is at once"},

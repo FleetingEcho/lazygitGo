@@ -27,7 +27,7 @@ var fireworkSeed = rand.IntN(1 << 30)
 
 // The program, in seconds from the start of a show.
 const (
-	fireworkOpening = 2.0
+	fireworkOpening = 2.6
 	fireworkRun     = 46.0
 	fireworkGreat   = 63.0
 	fireworkFinale  = 77.0
@@ -173,10 +173,22 @@ func (m fireworkSpark) draw(p *ui.Painter, strength float32) {
 	p.StrokePolyline([][2]float32{{m.ax, m.ay}, {m.bx, m.by}}, 1.5*m.width, ink.Alpha(min((m.tail+m.head)/2*strength, 1)))
 }
 
+// fireworkDark is how long the sky stays dark at first, at any speed.
+const fireworkDark = 0.9
+
+// fireworkTime is how far the show is. The first shell leaves the ground at
+// fireworkDark.
+func (now sceneMoment) fireworkTime() float64 {
+	if now.seconds == 0 {
+		return 0
+	}
+	return fireworkDark + (now.seconds-fireworkDark)*now.choice.speed
+}
+
 // layOutFireworks adds the light of every shell in the sky to sparks.
 func (now sceneMoment) layOutFireworks(sparks []fireworkSpark, tints [4]s.Color) []fireworkSpark {
 	if now.choice.random {
-		at := now.seconds * now.choice.speed
+		at := now.fireworkTime()
 		now.fireworksAtRandom(at, tints, func(opens float64, shell fireworkShell) {
 			if since := at - opens + shell.climbs; since > 0 && since < fireworkLongest {
 				sparks = shell.light(sparks, since)
@@ -185,7 +197,7 @@ func (now sceneMoment) layOutFireworks(sparks []fireworkSpark, tints [4]s.Color)
 		return sparks
 	}
 	// The show opens as the user chooses it.
-	seconds := now.seconds * now.choice.speed
+	seconds := now.fireworkTime()
 	if now.seconds == 0 {
 		seconds = fireworkStill
 	}
@@ -205,16 +217,27 @@ func (now sceneMoment) layOutFireworks(sparks []fireworkSpark, tints [4]s.Color)
 func (now sceneMoment) fireworksAtRandom(at float64, tints [4]s.Color, fire func(opens float64, shell fireworkShell)) {
 	every := 2.3 / now.choice.amount
 	h := float64(now.sheet.H)
-	for turn := int(math.Floor((at - fireworkLongest) / every)); float64(turn)*every < at+3; turn++ {
+	first := int(math.Floor((at - fireworkLongest) / every))
+	if now.seconds > 0 {
+		// Nothing was fired before the show began.
+		first = max(first, 0)
+	}
+	for turn := first; float64(turn)*every < at+3; turn++ {
 		// Eight shells at most in a turn, each with a number of its own.
 		seed := turn * 8
 		noise := func(k int) float64 { return rainNoise(now.choice.seed+seed, 400+k) }
 		opens := (float64(turn) + noise(0)) * every
 		chance := noise(1)
 		if turn == 0 {
-			// There is a flower in the sky where the clock starts, for when it
-			// stands still.
-			opens, chance = -1.2, 0
+			// One shell opens the show. When the clock stands still, it is a flower
+			// in the sky.
+			opens, chance = fireworkOpening, 0
+			if now.seconds == 0 {
+				opens = -1.2
+			}
+		} else if now.seconds > 0 && opens < fireworkOpening+0.8 {
+			// Great shells climb longer, and would leave the ground before it.
+			continue
 		}
 		across := 0.07 + 0.86*noise(2)
 		kind := fireworkKind(4 * noise(3))
@@ -286,7 +309,12 @@ func (now sceneMoment) fireworkProgram(show int, tints [4]s.Color, fire func(ope
 	for i := range n {
 		_, across := math.Modf(0.2 + 0.618*float64(i) + 0.31*float64(show))
 		shell, noise := next(kinds[(i+show)%len(kinds)], 0.1+0.8*across, 0, 0)
-		fire(fireworkOpening+(fireworkRun-fireworkOpening-3)*(float64(i)+0.7*noise(20))/float64(n), shell)
+		late := 0.7 * noise(20)
+		if i == 0 {
+			// The first opens the show, however few there are.
+			late = 0
+		}
+		fire(fireworkOpening+(fireworkRun-fireworkOpening-3)*(float64(i)+late)/float64(n), shell)
 	}
 	// The run: small shells in quick order sweep across the sky and back, over
 	// fans of comets.

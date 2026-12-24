@@ -383,14 +383,18 @@ func paintInk(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, stren
 				f.draw(p, ink.Alpha(f.alpha))
 				continue
 			}
+			waterline := f.row
+			if f.kind == inkFerry || f.kind == inkAngler {
+				waterline += 0.14 * f.size / sheet.H
+			}
 			x, y := batchQuad(p.Scale(), f.x-left, f.y-up, f.x+right, f.y+down)
 			markBatch.data = append(markBatch.data, float32(f.kind), f.x-x, f.y-y, f.size, f.turn, f.alpha, f.beat, f.act, float32(f.load), f.lamp, f.mood,
-				inkBehind(f.row), f.x-sheet.X, f.y-sheet.Y)
+				inkBehind(waterline), f.x-sheet.X, f.y-sheet.Y)
 		}
 		if len(markBatch.rects) > 0 {
 			inkFigureShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 14},
 				shader.Options{Images: [4]*ui.Bitmap{inkHills().Bitmap()},
-					Uniforms: map[string]any{"Ink": ink, "Lamp": lamp, "Sheet": [2]float32{sheet.W, sheet.H}}})
+					Uniforms: map[string]any{"Ink": ink, "Lamp": lamp, "Sheet": [2]float32{sheet.W, sheet.H}, "Feet": inkFeet()}})
 		}
 	})
 }

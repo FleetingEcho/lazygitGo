@@ -85,7 +85,7 @@ type backdropTune struct {
 	Deep *float64 `json:"deep,omitempty"`
 	// Random has fireworks come by chance and not in a program.
 	Random bool `json:"random,omitempty"`
-	// Boats is how many go out to fish, inkBoatsUsual when 0.
+	// Boats is how many boats there are, inkBoatsUsual when 0.
 	Boats int `json:"boats,omitempty"`
 }
 
@@ -133,7 +133,7 @@ type sceneChoice struct {
 	// random has fireworks come by chance, and seed sets which there are.
 	random bool
 	seed   int
-	// boats is how many go out to fish.
+	// boats is how many boats there are.
 	boats int
 }
 
