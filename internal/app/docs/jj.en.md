@@ -141,6 +141,6 @@ Run **Set up jj here** from the Command Palette, or tick **Set up jj beside Git*
 
 ### What is different here
 
-**Stash**, **Worktrees**, **Submodules** and **Issues** are hidden, and Git branch and index writes are turned off. Tag actions still work. Over SSH, only repositories that also have `.git` open with jj. **jj diagnostics** in the badge menu shows the version and the settings the app relies on.
+**Stash**, **Worktrees** and **Submodules** are hidden, and Git branch and index writes are turned off. Tag actions still work. Over SSH, only repositories that also have `.git` open with jj. **jj diagnostics** in the badge menu shows the version and the settings the app relies on.
 
-**Pull Request** works as in Git. **New pull request** opens the form of GitHub or GitLab in the browser, for a bookmark that is already pushed.
+**Issues** and **Pull Request** work as in Git: comment, approve, merge and close on the server. What changes local Git branches, such as **Update branch**, needs the Git view. **New pull request** opens the form of GitHub or GitLab in the browser, for a bookmark that is already pushed.

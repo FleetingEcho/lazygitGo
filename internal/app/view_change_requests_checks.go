@@ -81,7 +81,7 @@ func checkLabel(check forge.Check) string {
 // does not tell; there the forge offers it to a signed-in account only.
 func (a *app) canRerunChecks(item forge.ChangeRequest) bool {
 	cr := &a.changeRequests
-	if !a.canMutateGitWorkspace() || cr.readOnly {
+	if !a.canWriteToHost() || cr.readOnly {
 		return false
 	}
 	return item.Provider == forge.Bitbucket || cr.standing != nil && cr.standing.CanRerun

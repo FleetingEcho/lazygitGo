@@ -141,6 +141,6 @@ Exécutez **Configurer jj ici** dans la palette de commandes ou cochez **Configu
 
 ### Ce qui diffère
 
-**Stash**, **Arbres de travail**, **Sous-modules** et **Tickets** sont masqués, et les écritures Git sur les branches et l’index sont désactivées. Les étiquettes restent utilisables. Par SSH, seuls les dépôts qui ont aussi `.git` s’ouvrent avec jj. **Diagnostic jj**, dans le menu de l’insigne, montre la version et les réglages sur lesquels l’application s’appuie.
+**Stash**, **Arbres de travail** et **Sous-modules** sont masqués, et les écritures Git sur les branches et l’index sont désactivées. Les étiquettes restent utilisables. Par SSH, seuls les dépôts qui ont aussi `.git` s’ouvrent avec jj. **Diagnostic jj**, dans le menu de l’insigne, montre la version et les réglages sur lesquels l’application s’appuie.
 
-**Pull Request** fonctionne comme avec Git. **Nouvelle pull request** ouvre dans le navigateur le formulaire de GitHub ou GitLab, pour un signet déjà poussé.
+**Tickets** et **Pull Request** fonctionnent comme avec Git : commentez, approuvez, fusionnez et fermez sur le serveur. Ce qui modifie les branches Git locales, comme **Mettre à jour la branche**, demande la vue Git. **Nouvelle pull request** ouvre dans le navigateur le formulaire de GitHub ou GitLab, pour un signet déjà poussé.

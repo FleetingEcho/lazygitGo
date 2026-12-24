@@ -963,10 +963,9 @@ func (a *app) sectionVisible(section int) bool {
 }
 
 // jjUnsupportedSection names the pages that manage Git state jj has no
-// counterpart for, and Issues, which jj repositories do not offer.
+// counterpart for.
 func jjUnsupportedSection(section int) bool {
-	return section == sectionStash || section == sectionWorktrees || section == sectionSubmodules ||
-		section == sectionIssues
+	return section == sectionStash || section == sectionWorktrees || section == sectionSubmodules
 }
 
 // sectionLabel is the untranslated sidebar name of a page. A jj repository
