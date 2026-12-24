@@ -256,6 +256,13 @@ func (a *app) openRequestLink(link string) {
 	}
 }
 
+// openMarkdownLink is openRequestLink for a Markdown view, which leaves every
+// link to it.
+func (a *app) openMarkdownLink(link string) bool {
+	a.openRequestLink(link)
+	return true
+}
+
 func (a *app) requestMarkdown(text string) { a.hostingMarkdown(text, a.requestMarkdownOptions) }
 
 // chosenRequestURL is the address of the request being read, or none.
@@ -278,7 +285,7 @@ func (a *app) requestMarkdownOptions() *markdown.Options {
 		}
 		images := a.commentImages(a.changeRequestWorkContext(), page, signed)
 		cr.mdDetail = cr.detail
-		cr.md, cr.mdPage = &markdown.Options{OnLink: a.openRequestLink, LoadImage: images.load}, page
+		cr.md, cr.mdPage = &markdown.Options{OnLink: a.openMarkdownLink, LoadImage: images.load}, page
 	}
 	return cr.md
 }

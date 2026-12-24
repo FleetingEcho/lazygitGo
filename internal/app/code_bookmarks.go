@@ -150,8 +150,8 @@ func (a *app) syncCodeBookmarks(document *codeDocument) {
 		return
 	}
 	state, buffer := document.state, document.state.Buffer
-	state.GutterBookmarkColumn = true
-	state.GutterMarkHint = style.Palette.Accent.Alpha(0.35)
+	state.GutterMarkColumn = true
+	state.GutterMarkHint = editor.GutterMark{Color: style.Palette.Accent.Alpha(0.35), Icon: editor.GutterBookmark}
 	state.OnGutterMarkClick = func(line int) { a.toggleCodeBookmark(document, line) }
 
 	version := buffer.Version()

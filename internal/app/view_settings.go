@@ -975,7 +975,7 @@ func (a *app) settingNumber(label, hint string, value *float64, lo, hi, step flo
 		recordedInput(ui.NumberInput(bindFunc(func() float64 { return *value }, func(v float64) {
 			*value = v
 			a.settingsChanged()
-		}), lo, hi, step)).Label(trf("%s settings", tr(label))).Style(s.Height(settingsControlHeight))
+		}), lo, hi, step).Element).Label(trf("%s settings", tr(label))).Style(s.Height(settingsControlHeight))
 	})
 }
 
@@ -1020,7 +1020,7 @@ func (a *app) layoutSettings() {
 						a.settings.IslandGap = int(math.Round(v))
 						a.settingsChanged()
 					})
-					recordedInput(ui.NumberInput(value, 1, maxIslandGap, 1)).Label(trf("%s settings", tr("Panel gap"))).Style(s.Height(settingsControlHeight))
+					recordedInput(ui.NumberInput(value, 1, maxIslandGap, 1).Element).Label(trf("%s settings", tr("Panel gap"))).Style(s.Height(settingsControlHeight))
 				})
 			})
 			typographyGroup("Density", "How much room controls and lists take", func() {
@@ -1039,7 +1039,7 @@ func (a *app) typographySettings() {
 			recordedInput(ui.NumberInput(bindFunc(func() float64 { return float64(*value) }, func(v float64) {
 				*value = normalizeFontWeight(int(v), defaultFontWeight)
 				a.settingsChanged()
-			}), 100, 900, 100)).Label(trf("%s settings", tr(label))).Style(s.Height(settingsControlHeight))
+			}), 100, 900, 100).Element).Label(trf("%s settings", tr(label))).Style(s.Height(settingsControlHeight))
 		})
 	}
 	font := func(label, hint, name string, value *string) {
@@ -1236,7 +1236,7 @@ func (a *app) backgroundFetchIntervalChoice() {
 				a.settings.AutoFetchConfigured = true
 				a.settingsChanged()
 			})
-			recordedInput(ui.NumberInput(minutes, 1, 24*60, 1)).Label(tr("Custom fetch interval in minutes")).Style(s.Width(140), s.Height(settingsControlHeight))
+			recordedInput(ui.NumberInput(minutes, 1, 24*60, 1).Element).Label(tr("Custom fetch interval in minutes")).Style(s.Width(140), s.Height(settingsControlHeight))
 			ui.Text(tr("min")).Style(s.TextColor(s.Palette.TextMuted))
 		})
 	})
@@ -1514,7 +1514,7 @@ func (a *app) autoSaveSettings() {
 				a.settings.AutoSaveDelay = min(max(int(v), 1), maxAutoSaveDelay)
 				a.settingsChanged()
 			})
-			recordedInput(ui.NumberInput(seconds, 1, maxAutoSaveDelay, 1)).Label(tr("Auto-save delay in seconds")).Style(s.Width(120), s.Height(settingsControlHeight))
+			recordedInput(ui.NumberInput(seconds, 1, maxAutoSaveDelay, 1).Element).Label(tr("Auto-save delay in seconds")).Style(s.Width(120), s.Height(settingsControlHeight))
 			ui.Text(tr("sec")).Style(s.TextColor(s.Palette.TextMuted))
 		})
 	})
