@@ -75,8 +75,10 @@ type terminalSessionState struct {
 	err         string
 	name        string
 	shell       string
-	directory   string
-	title       string
+	// remote is a shell on an SSH host, whose processes cannot be seen here.
+	remote    bool
+	directory string
+	title     string
 	// pendingInput is typed into the shell once it has started, for a command
 	// line sent from the palette while the terminal was still opening.
 	pendingInput string
@@ -430,6 +432,7 @@ func (a *app) startTerminalAt(index int) {
 		dir, a.term.nextDir = a.term.nextDir, ""
 	}
 	remote := a.location.IsRemote() && dir == a.snapshot.Root
+	session.remote = remote
 	var remoteClient remoteWorkspaceClient
 	var remoteErr error
 	if remote {
@@ -706,7 +709,8 @@ func (a *app) removeTerminalSession(index int) {
 
 // requestCloseTerminalAt closes an idle shell immediately. A live foreground
 // command or agent operation requires an explicit choice, captured by stable
-// session ID so a later layout change cannot redirect the destructive action.
+// session ID so a later layout change cannot redirect the destructive action. An
+// SSH shell always asks, as nobody here can tell whether it is idle.
 func (a *app) requestCloseTerminalAt(index int) { a.requestCloseTerminalThen(index, func() {}) }
 
 // requestCloseTerminalThen is requestCloseTerminalAt, running then once the
@@ -716,16 +720,23 @@ func (a *app) requestCloseTerminalThen(index int, then func()) {
 		return
 	}
 	session := &a.term.sessions[index]
-	if !terminalHasRunningProcess(session.pane) {
+	var use terminalUse
+	use.add(session)
+	if !use.busy() {
 		a.closeTerminalAt(index)
 		then()
 		return
 	}
+	message, detail := "A process is still running in this terminal.", "Closing it will stop that process. Any unsaved work may be lost."
+	if session.remote {
+		message = "A command may still be running in this SSH terminal."
+		detail = "lazygitGo cannot see what runs on the remote host. Closing the terminal ends its session there."
+	}
 	sessionID := session.id
 	a.askConfirm(confirmRequest{
 		title:        "Close terminal",
-		message:      "A process is still running in this terminal.",
-		detail:       "Closing it will stop that process. Any unsaved work may be lost.",
+		message:      message,
+		detail:       detail,
 		confirmLabel: "Close",
 		destructive:  true,
 		run: func() {
@@ -768,10 +779,11 @@ func (a *app) requestCloseTerminalGroup(group uint64) {
 			}
 		}
 	}
+	use := a.terminalUse(func(session *terminalSessionState) bool { return session.groupID == group })
 	a.askConfirm(confirmRequest{
 		title:        "Close terminal tab",
-		message:      trf("%d terminals are still running.", count),
-		detail:       "This closes the selected terminal tab and exits its shells. Unsaved work in those shells will be lost.",
+		message:      use.message(),
+		detail:       use.detail("This closes the selected terminal tab and exits its shells. Unsaved work in those shells will be lost."),
 		confirmLabel: "Close",
 		destructive:  true,
 		run: func() {
@@ -801,10 +813,11 @@ func (a *app) requestCloseAllTerminals() {
 		a.requestCloseTerminalAt(a.term.active)
 		return
 	}
+	use := a.terminalUse(nil)
 	a.askConfirm(confirmRequest{
 		title:        "Close all terminals",
-		message:      trf("%d terminals are still running.", count),
-		detail:       "This exits every terminal shell. Unsaved work in those shells will be lost.",
+		message:      use.message(),
+		detail:       use.detail("This exits every terminal shell. Unsaved work in those shells will be lost."),
 		confirmLabel: "Close",
 		destructive:  true,
 		run: func() {

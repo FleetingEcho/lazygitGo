@@ -273,7 +273,6 @@ var japanesePart1 = map[string]string{
 	"Split terminal below":                    "ターミナルを下に分割",
 	"Open another independent terminal below": "別の独立したターミナルを下に開く",
 	"Close all terminals":                     "すべてのターミナルを閉じる",
-	"%d terminals are still running.":         "%d 個のターミナルが実行中です。",
 	"This exits every terminal shell. Unsaved work in those shells will be lost.": "すべてのターミナルシェルを終了します。シェル内の保存していない作業は失われます。",
 	"Close all":                       "すべて閉じる",
 	"Close shell":                     "シェルを閉じる",
