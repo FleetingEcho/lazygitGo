@@ -537,7 +537,7 @@ func TestTerminalTopLevelTabsShareHeaderAndCloseWithConfirmation(t *testing.T) {
 	if h.app.confirm == nil || h.app.confirm.title != tr("Close terminal tab") || !h.app.confirm.destructive {
 		t.Fatalf("closing a multi-shell tab did not ask for confirmation: %+v", h.app.confirm)
 	}
-	if want := trf("%d terminals are still running.", 2); h.app.confirm.message != want {
+	if want := trf("%d idle terminals will be closed.", 2); h.app.confirm.message != want {
 		t.Fatalf("tab confirmation counted shells in other tabs: got %q, want %q", h.app.confirm.message, want)
 	}
 	for _, peer := range []monitoredTerminalPeer{first, second, third} {
