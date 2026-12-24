@@ -61,6 +61,7 @@ npm)
 	;;
 python)
 	python=$(command -v python3 || command -v python) || { echo "Python is required on the remote host" >&2; exit 1; }
+	"$python" -c 'import ensurepip, venv' 2>/dev/null || { echo "Python's venv module is required on the remote host (Debian and Ubuntu: apt install python3-venv)" >&2; exit 1; }
 	"$python" -m venv "$dest/python" >&2
 	"$dest/python/bin/python" -m pip install --upgrade "$1" >&2
 	[ -x "$dest/python/bin/$program" ] || { echo "the package has no $program" >&2; exit 1; }
