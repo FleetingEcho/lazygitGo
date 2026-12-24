@@ -123,7 +123,7 @@ var paletteModesZhHant = map[string]string{
 	"The shortcut %s is already used by “%s”.":                  "快捷鍵 %s 已被「%s」使用。",
 	"The same command is already saved as “%s”.":                "相同的命令已儲存為「%s」。",
 	"Start page": "起始頁面",
-	"The first page of a repository you open": "開啟儲存庫時顯示的第一個頁面",
+	"The first page of a repository with no saved place to return to": "沒有上次位置可還原的儲存庫，開啟時顯示的第一個頁面",
 	"Run it here": "在此執行",
 	"Terminal":    "終端機",
 	"any command": "任意命令",

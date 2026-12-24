@@ -69,10 +69,28 @@ func restoreTestShell(t *testing.T, on bool) (*shell, string, updateQueue) {
 	return s, dir, queueUpdates(s)
 }
 
-func TestRestoreTabsIsOffByDefaultAndWritesNothing(t *testing.T) {
-	if defaultSettings().RestoreTabs {
-		t.Fatal("restoring tabs must be off until the user turns it on")
+func TestResumeIsOnByDefaultAndOffStaysOff(t *testing.T) {
+	if fresh := defaultSettings(); !fresh.RestoreTabs || !fresh.RestoreWorkspace {
+		t.Fatal("a new user comes back to what was open")
 	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := loadAppSettings(dir)
+	if !old.RestoreTabs || !old.RestoreWorkspace {
+		t.Fatal("settings from before the new default take it once")
+	}
+	old.RestoreTabs, old.RestoreWorkspace = false, false
+	if err := saveAppSettings(dir, old); err != nil {
+		t.Fatal(err)
+	}
+	if again := loadAppSettings(dir); again.RestoreTabs || again.RestoreWorkspace {
+		t.Fatal("turned off by the user, they stay off")
+	}
+}
+
+func TestRestoreTabsWritesNothingWhenOff(t *testing.T) {
 	s, dir, done := restoreTestShell(t, false)
 	repo := t.TempDir()
 	s.start(repo)

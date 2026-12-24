@@ -92,6 +92,7 @@ func TestWorkspaceResumeChangesAndOptOut(t *testing.T) {
 	h := menuTestApp(t)
 	a := h.app
 	a.pathUserData = t.TempDir()
+	a.settings.RestoreWorkspace = false
 	a.setWorkspaceTab(sectionChanges)
 	a.saveWorkspacePosition()
 	if _, err := os.Stat(a.workspaceDataPath("position")); !os.IsNotExist(err) {

@@ -208,6 +208,7 @@ func (s *shell) pullSettings() {
 	}
 	s.settings = a.settings
 	s.settingsLoaded = a.settingsLoaded
+	s.pullLayout(a)
 	applyResourceReadout(s.settings)
 	// The safety journal switch is the window's, read by every tab's session.
 	repository.SetSafetyLevel(a.settings.safetyLevel())
@@ -237,5 +238,6 @@ func (s *shell) pushSettings(a *app) {
 		a.commitDetailsLayout = s.settings.CommitDetailsLayout
 	}
 	a.ignoreUntracked = s.settings.IgnoreUntracked
+	s.pushLayout(a)
 	a.ensureVisibleSection()
 }

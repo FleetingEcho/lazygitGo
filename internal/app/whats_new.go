@@ -31,6 +31,8 @@ const maxNews = 8
 // whatsNew has the features in the order Home tells of them: new ones go first.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "remembered-layout", title: "Opens as you left it", text: "Pane sizes, folds, open repositories and your place in each come back when you restart.",
+			icon: historyIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "Resume my workspace") }},
 		{id: "containers", title: "Repositories in containers", text: "Open a folder inside Docker or Podman and work on it like a local one.",
 			icon: remotesIcon, try: func(a *app) { a.openRemotePicker() }},
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",

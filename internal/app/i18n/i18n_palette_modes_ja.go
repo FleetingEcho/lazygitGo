@@ -123,7 +123,7 @@ var paletteModesJapanese = map[string]string{
 	"The shortcut %s is already used by “%s”.":                  "ショートカット %s は「%s」で使われています。",
 	"The same command is already saved as “%s”.":                "同じコマンドが「%s」として保存済みです。",
 	"Start page": "スタートページ",
-	"The first page of a repository you open": "リポジトリを開いたときに最初に表示するページ",
+	"The first page of a repository with no saved place to return to": "前回の位置が保存されていないリポジトリで最初に表示するページ",
 	"Run it here": "ここで実行",
 	"Terminal":    "ターミナル",
 	"any command": "任意のコマンド",

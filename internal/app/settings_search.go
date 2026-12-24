@@ -195,7 +195,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageWorkspace, "jj path", "Executable or its folder; empty looks for it"},
 	{settingsPageWorkspace, "Docker path", "Executable or its folder; empty looks for it"},
 	{settingsPageWorkspace, "Podman path", "Executable or its folder; empty looks for it"},
-	{settingsPageWorkspace, "Start page", "The first page of a repository you open"},
+	{settingsPageWorkspace, "Start page", "The first page of a repository with no saved place to return to"},
 
 	{settingsPageCache, "Cache", "Flit code-search indexes and downloaded author avatars"},
 	{settingsPageCache, "Manage repositories", "Choose a repository's search index to clear"},

@@ -1858,8 +1858,9 @@ func (a *app) shutdown() {
 	a.resetTerminal()
 	a.diffFullscreen = false
 	a.diffZen = false
-	a.paneMax = paneMaximize{}
-	a.graphMax = graphMaximize{}
+	// What a maximized pane folded away is not left folded.
+	a.restoreMaximizedPane()
+	a.restoreMaximizedGraph()
 	a.branchFullscreen = false
 	a.closeAllForms()
 	a.resetRepositoryState(repository.Snapshot{})
