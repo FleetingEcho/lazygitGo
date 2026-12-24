@@ -77,6 +77,8 @@ type Standing struct {
 	// Viewer is the account the token belongs to, as comments name their
 	// authors; empty when unknown.
 	Viewer string
+	// ViewerAvatar is their picture; empty when the host gives none.
+	ViewerAvatar string
 	// ServerMerges says the server decides how a merge lands and writes its
 	// own commit, so there is no method or message to choose.
 	ServerMerges bool

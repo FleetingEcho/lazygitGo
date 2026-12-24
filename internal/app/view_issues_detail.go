@@ -150,7 +150,7 @@ func (a *app) issueComment(issue forge.Issue, viewer string, comment forge.Discu
 	}
 	a.timelineComment(timelineCard{
 		author: comment.Author, avatar: comment.AuthorAvatar, said: saidAgo(said, comment.CreatedAt), when: comment.CreatedAt,
-		mine: mine, first: description, last: last,
+		mine: func() bool { return mine }, first: description, last: last,
 		badges: func() {
 			if comment.ID == pendingComment {
 				postingMark()
@@ -186,7 +186,7 @@ func (a *app) issueComposer(issue forge.Issue, viewer, avatar string) {
 	st := &a.issues
 	busy := func() bool { return st.busy != "" }
 	a.timelineWriter(timelineComposer{
-		id: "issue", draft: &st.comment, page: func() string { return issue.URL }, viewer: viewer, avatar: avatar, busy: busy,
+		id: "issue", draft: &st.comment, page: func() string { return issue.URL }, viewer: func() (string, string) { return viewer, avatar }, busy: busy,
 		extra: func() {
 			label := "Close issue"
 			if issue.State == forge.StateClosed {
