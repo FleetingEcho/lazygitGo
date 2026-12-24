@@ -229,7 +229,7 @@ func (a *app) pageKeys(bind keyBinder) {
 		// application in the shell (lazygit, vim, a pager) receives the
 		// letters and Escape. Only the window's terminal toggle (window scope,
 		// registered above), and the terminal's own search, stay registered.
-		bind(ui.Ctrl, ui.KeyF, shortcut("terminal/search", "Ctrl+F", tr("Search the active terminal")), a.openTerminalSearch)
+		bind(terminalSearchMods(), ui.KeyF, shortcut("terminal/search", terminalSearchChord(), tr("Search the active terminal")), a.openTerminalSearch)
 		if active := a.activeTerminal(); active != nil && active.searchOpen {
 			bind(0, ui.KeyEscape, shortcut("terminal/search-close", "Escape", tr("Close a dialog or cancel the current step")), a.closeActiveTerminalSearch)
 			bind(0, ui.KeyF3, shortcut("terminal/search-next", "F3", tr("Move to the next / previous quick-search result")), func() { a.navigateTerminalSearch(1) })

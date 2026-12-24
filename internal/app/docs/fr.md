@@ -398,7 +398,7 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 
 ### Terminal
 
-`` Ctrl+` `` ou le bouton de la barre d’état. Ancrez-le en bas, à gauche, à droite ou en haut ; utilisez les onglets et les divisions ; `Ctrl+F` recherche à l’intérieur. Les shells continuent de tourner lorsqu’il est masqué.
+`` Ctrl+` `` ou le bouton de la barre d’état. Ancrez-le en bas, à gauche, à droite ou en haut ; utilisez les onglets et les divisions ; `Cmd+F` / `Ctrl+Shift+F` recherche à l’intérieur. Les shells continuent de tourner lorsqu’il est masqué.
 
 ### Espaces SSH
 

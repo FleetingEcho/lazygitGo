@@ -46,7 +46,7 @@ func keyBindingGroupsFor(keys keyResolution, customCommands []customCommandSetti
 				{keys: "Cmd/Ctrl+Shift+P", label: "Open Command Palette"},
 				{keys: "Cmd/Ctrl+Shift+A", label: "Open Activity Center"},
 				{keys: "Ctrl+` / Ctrl+~", label: "Toggle the terminal"},
-				{keys: "Ctrl+F", label: "Search the active terminal"},
+				{keys: terminalSearchChord(), label: "Search the active terminal"},
 				{keys: "Tab / Shift+Tab", label: "Move between panels"},
 				{keys: "j / k", label: "Move through a list"},
 				{keys: "Shift+F10", label: "Open the selected item’s context menu"},
