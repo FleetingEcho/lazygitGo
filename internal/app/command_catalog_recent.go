@@ -42,6 +42,12 @@ func recentCommandSpecs() []commandSpec {
 			return ""
 		}
 	}
+	shownShell := func(a *app) string {
+		if active := a.activeTerminal(); !a.terminalVisible() || active == nil || active.pane == nil {
+			return "Open the terminal first"
+		}
+		return ""
+	}
 	run := func(f func(*app)) func(commandContext) { return func(ctx commandContext) { f(ctx.App) } }
 	return []commandSpec{
 		// Application.
@@ -79,7 +85,7 @@ func recentCommandSpecs() []commandSpec {
 				if !a.terminalVisible() {
 					return "Open the terminal first"
 				}
-				if a.terminalAtLimit() {
+				if a.terminalSessionCount() >= terminalSessionLimit {
 					return "The terminal is at its limit of shells"
 				}
 				return ""
@@ -92,6 +98,35 @@ func recentCommandSpecs() []commandSpec {
 				}
 				return ""
 			}), Run: run((*app).openTerminalSearch)},
+		{ID: "terminal/split-right", Label: "Split terminal right", Detail: "Open another independent terminal to the right",
+			Keywords: []string{"terminal", "split", "right", "pane", "shell"}, Group: commandGroupApplication, Glyph: splitIcon,
+			Resolve: window(shownShell), Run: run((*app).splitTerminalRight)},
+		{ID: "terminal/split-below", Label: "Split terminal below", Detail: "Open another independent terminal below",
+			Keywords: []string{"terminal", "split", "below", "down", "pane", "shell"}, Group: commandGroupApplication, Glyph: splitBelowIcon,
+			Resolve: window(shownShell), Run: run((*app).splitTerminalBelow)},
+		{ID: "terminal/maximize", Label: "Maximize or restore the terminal", Detail: "Give the terminal panel the whole page, or its old size back",
+			Keywords: []string{"terminal", "maximize", "restore", "full", "size"}, Group: commandGroupApplication, Glyph: expandIcon,
+			Resolve: window(func(a *app) string {
+				if !a.term.panelOpen || a.terminalPageShown() {
+					return "Open the terminal panel first"
+				}
+				return ""
+			}), Run: run((*app).toggleTerminalMaximized)},
+		{ID: "terminal/close-all", Label: "Close all terminals", Detail: "End every shell of this repository",
+			Keywords: []string{"terminal", "close", "kill", "all", "shell", "exit"}, Group: commandGroupApplication, Glyph: trashIcon,
+			Resolve: window(func(a *app) string {
+				if a.terminalSessionCount() == 0 {
+					return "No terminal is open"
+				}
+				return ""
+			}), Run: run(func(a *app) {
+				// The page has its own way, which leaves a fresh shell there.
+				if a.terminalPageShown() {
+					a.requestKillAllTerminals()
+				} else {
+					a.requestCloseAllTerminals()
+				}
+			})},
 
 		// Editor.
 		{ID: "code/search-in-files", Label: "Search in files", Detail: "Search the contents of the workspace in the Editor",

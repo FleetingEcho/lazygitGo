@@ -110,17 +110,13 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 	if canApprove {
 		button := navButton(tr("Approve")).
 			Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || approve.Blocked != "" })).
-			OnClick(handler(func() {
-				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: a.requestHead()})
-			}))
+			OnClick(handler(a.approveRequest))
 		if approve.Blocked != "" {
 			button.Tooltip(tr(approve.Blocked))
 		}
 	}
 	if canReopen {
-		navButton(tr("Reopen request")).OnClick(handler(func() {
-			a.confirmRequestState(item, "Reopen request", "It is open for review and merging again.", forge.ActionReopen, "Reopened the request")
-		}))
+		navButton(tr("Reopen request")).OnClick(handler(func() { a.confirmReopenRequest(item) }))
 	}
 	ui.Spacer()
 	// A draft's way to ready is beside the check that says it is one.
@@ -128,9 +124,7 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 		navButton(tr("Ready for review")).OnClick(handler(func() { a.confirmReadyRequest(item) }))
 	}
 	if canDraft {
-		navButton(tr("Convert to draft")).OnClick(handler(func() {
-			a.confirmRequestState(item, "Convert to draft", "It cannot be merged until it is marked as ready again.", forge.ActionDraft, "Converted to draft")
-		}))
+		navButton(tr("Convert to draft")).OnClick(handler(func() { a.confirmDraftRequest(item) }))
 	}
 	if canClose {
 		navButton(tr("Close request")).OnClick(handler(func() { a.confirmCloseRequest(item) }))
@@ -145,6 +139,36 @@ func (a *app) confirmRequestState(item forge.ChangeRequest, title, detail string
 		detail:       detail,
 		confirmLabel: title,
 		run:          func() { a.beginChangeRequestAction(item, forge.Action{Kind: kind}, done) },
+	})
+}
+
+func (a *app) confirmReopenRequest(item forge.ChangeRequest) {
+	a.confirmRequestState(item, "Reopen request", "It is open for review and merging again.", forge.ActionReopen, "Reopened the request")
+}
+
+func (a *app) confirmDraftRequest(item forge.ChangeRequest) {
+	a.confirmRequestState(item, "Convert to draft", "It cannot be merged until it is marked as ready again.", forge.ActionDraft, "Converted to draft")
+}
+
+func (a *app) approveRequest() {
+	a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationApprove, HeadSHA: a.requestHead()})
+}
+
+// confirmApproveRequest asks first, for the palette: unlike the button, its row
+// does not stand beside the request it approves.
+func (a *app) confirmApproveRequest(item forge.ChangeRequest) {
+	key, head := changeRequestKey(item), a.requestHead()
+	a.askConfirm(confirmRequest{
+		title:        "Approve pull request",
+		message:      requestNumberText(item) + " " + item.Title,
+		detail:       "Your approval is posted to the server.",
+		confirmLabel: "Approve",
+		run: func() {
+			// Only what was on screen when it was asked is approved.
+			if now, ok := a.selectedChangeRequest(); ok && changeRequestKey(now) == key && a.requestHead() == head {
+				a.approveRequest()
+			}
+		},
 	})
 }
 
