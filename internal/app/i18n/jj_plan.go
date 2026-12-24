@@ -79,9 +79,9 @@ func init() {
 		"Runs jj git init --colocate. Git keeps working, and history is then changed with jj.": {"执行 jj git init --colocate。Git 仍可用，之后用 jj 修改历史。", "執行 jj git init --colocate。Git 仍可用，之後用 jj 修改歷史。", "jj git init --colocate を実行します。Git はそのまま使え、以後の履歴の変更は jj で行います。", "Ejecuta jj git init --colocate. Git sigue funcionando y el historial se cambia con jj.", "Exécute jj git init --colocate. Git continue de fonctionner et l’historique se modifie avec jj."},
 		"Stop tracking": {"停止跟踪", "停止追蹤", "追跡をやめる", "Dejar de rastrear", "Ne plus suivre"},
 		"The file stays on disk. jj refuses unless an ignore rule matches it.": {"文件仍保留在磁盘上。只有匹配忽略规则时 jj 才允许。", "檔案仍保留在磁碟上。只有符合忽略規則時 jj 才允許。", "ファイルはディスクに残ります。無視ルールに一致しない場合、jj は拒否します。", "El archivo permanece en disco. jj lo rechaza si ninguna regla de exclusión lo cubre.", "Le fichier reste sur le disque. jj refuse s’il n’est couvert par aucune règle d’exclusion."},
-		"Set up jj beside Git":                              {"同时启用 jj", "同時啟用 jj", "Git と併せて jj を設定", "Configurar jj junto a Git", "Configurer jj à côté de Git"},
-		"Runs jj git init --colocate in the new repository": {"在新仓库里执行 jj git init --colocate", "在新倉庫裡執行 jj git init --colocate", "新しいリポジトリで jj git init --colocate を実行します", "Ejecuta jj git init --colocate en el repositorio nuevo", "Exécute jj git init --colocate dans le nouveau dépôt"},
-		"jj was not set up":                                 {"未能启用 jj", "未能啟用 jj", "jj を設定できませんでした", "No se configuró jj", "jj n’a pas été configuré"},
+		"Set up jj beside Git (requires Jujutsu)":                              {"同时启用 jj（需要安装 Jujutsu）", "同時啟用 jj（需要安裝 Jujutsu）", "Git と併せて jj を設定（Jujutsu のインストールが必要）", "Configurar jj junto a Git (requiere Jujutsu)", "Configurer jj à côté de Git (nécessite Jujutsu)"},
+		"Runs jj git init --colocate in the new repository":                    {"在新仓库里执行 jj git init --colocate", "在新倉庫裡執行 jj git init --colocate", "新しいリポジトリで jj git init --colocate を実行します", "Ejecuta jj git init --colocate en el repositorio nuevo", "Exécute jj git init --colocate dans le nouveau dépôt"},
+		"jj was not set up": {"未能启用 jj", "未能啟用 jj", "jj を設定できませんでした", "No se configuró jj", "jj n’a pas été configuré"},
 	} {
 		for i, lang := range [...]string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
 			Translations[lang][key] = values[i]
