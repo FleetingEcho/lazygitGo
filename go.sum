@@ -1,7 +1,7 @@
 dario.cat/mergo v1.0.2 h1:85+piFYR1tMbRrLcDwR18y4UKJ3aH1Tbzi24VRW1TK8=
 dario.cat/mergo v1.0.2/go.mod h1:E/hbnu0NxMFBjpMIE34DRGLWqDy0g5FuKDhCb31ngxA=
-github.com/FleetingEcho/flit v0.0.0-20261224094955-9cd99db3ee23 h1:wRKCUnEyMNz9C9dJyZ6FchW3NY++HpyYUXxHVWT10KE=
-github.com/FleetingEcho/flit v0.0.0-20261224094955-9cd99db3ee23/go.mod h1:m0Wz753etlmZs3YIr0cXVRmDeBNOI62sf16E/z/4mek=
+github.com/FleetingEcho/flit v0.1.0 h1:0gA06G+OeRmML11OR7GB5Ls063ShL0pldD0kemyYFEA=
+github.com/FleetingEcho/flit v0.1.0/go.mod h1:m0Wz753etlmZs3YIr0cXVRmDeBNOI62sf16E/z/4mek=
 github.com/FleetingEcho/mygo v1.0.0-beta.11.0.20261224025838-cfe0d6cbff13 h1:0GrZ4vlGMXuT6F/uJdvsIqRJj4ewMYauJW8Tzbl/4bk=
 github.com/FleetingEcho/mygo v1.0.0-beta.11.0.20261224025838-cfe0d6cbff13/go.mod h1:n36WkzLCQcZyfVJ2I5oIN55EilQSkf0urk0t20nQZoY=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
