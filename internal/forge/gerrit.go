@@ -100,6 +100,7 @@ type gerritChange struct {
 	Hashtags              []string                  `json:"hashtags"`
 	Created               string                    `json:"created"`
 	Updated               string                    `json:"updated"`
+	Submitted             string                    `json:"submitted"`
 	Submittable           bool                      `json:"submittable"`
 	MoreChanges           bool                      `json:"_more_changes"`
 	Number                int                       `json:"_number"`
@@ -235,6 +236,7 @@ func (change gerritChange) changeRequest(root string) ChangeRequest {
 		Labels:         append([]string(nil), change.Hashtags...),
 		CreatedAt:      gerritTime(change.Created),
 		UpdatedAt:      gerritTime(change.Updated),
+		EndedAt:        gerritTime(change.Submitted),
 	}
 }
 

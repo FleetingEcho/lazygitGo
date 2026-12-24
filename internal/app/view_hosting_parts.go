@@ -65,32 +65,44 @@ func stateTabRow(label string, selected *ui.Signal[int], count int, text func(in
 	})
 }
 
-// hostingRowCard is the card of a listed request or issue. The chosen one has
-// a tint and a bar at its edge, so its badges and labels keep their colors.
-func hostingRowCard(row ui.ListRow) ui.Element {
-	fill := func(t *ui.Theme) s.Color { return t.Resolve(s.Palette.Accent).Alpha(0.13).Over(t.Background) }
+// hostingRow is a listed request or issue: the glyph of its state, then what
+// content draws, then the people on it. A hairline parts it from the next. The
+// chosen one is only tinted, so its glyph and labels keep their colors.
+func hostingRow(row ui.ListRow, icon *ui.SVG, color s.Color, state string, content, people func()) ui.Element {
+	fill := func(t *ui.Theme) s.Color { return t.Resolve(s.Palette.Accent).Alpha(0.16).Over(t.Background) }
 	row.Element().Style(restyled(func(t *ui.Theme) s.Attr {
 		if !row.Selected() {
 			return s.Attr{}
 		}
 		return s.Of(s.Background(fill(t)), s.TextColor(s.Palette.Text), s.Hover(s.Background(fill(t))))
 	}))
-	card := ui.Row().Style(s.Width(s.Fill), s.Align(s.Stretch), s.Overflow(s.Clip), s.BorderWidth(1),
-		themed(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Padding(0, 10+scrollbarGutter(t), 0, 0), s.Radius(chromeRadius(t.Radius+2)))
-		}),
-		s.Dynamic(func() s.Attr {
-			if row.Selected() {
-				return s.BorderColor(s.Palette.Accent.Alpha(0.6))
-			}
-			return s.BorderColor(s.Palette.Border.Alpha(0.6))
-		}))
-	card.Draw(func(p *ui.Painter, r ui.Rect) {
-		if row.Selected() {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 3, H: r.H}, s.Palette.Accent, 0)
+	line := ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(9), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(9, 9+scrollbarGutter(t), 9, 9)
+	}))
+	line.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !row.Selected() {
+			p.Fill(ui.Rect{X: r.X + 9, Y: r.Y + r.H - 1, W: r.W - 18, H: 1}, s.Palette.Border.Alpha(0.6), 0)
 		}
 	})
-	return card
+	line.Children(func() {
+		ui.Box().Style(s.NoShrink(true), s.Padding(2, 0, 0)).Children(func() {
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(color)).Label(state).Tooltip(state)
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(content)
+		people()
+	})
+	return line
+}
+
+// rowWho is a listed item's author and age. A long name is cut, the age never.
+func rowWho(author string, age func() string, times string) {
+	muted := s.TextColor(s.Palette.TextMuted)
+	if author != "" {
+		ui.Text("· "+author).Style(s.SingleLine(true), s.NoShrink(true), s.MaxWidth(110), muted, smallText(1)).Tooltip(author)
+	}
+	if age() != "" {
+		ui.Text(live(func() string { return "· " + age() })).Style(s.SingleLine(true), s.NoShrink(true), muted, smallText(1)).Tooltip(times)
+	}
 }
 
 // timelineCard is one comment of a conversation.
