@@ -147,6 +147,6 @@ The measured numbers for Flit are in the [README](../README.md#flit-code-search)
 
 ## Source
 
-The index is the small, dependency-free package [`internal/flitindex`](../internal/flitindex): trigram selection, builder, query analysis, and the compact list encodings. The engine around it is [`internal/flit`](../internal/flit): building and opening an index, verifying candidates, live updates, freshness checks, the size limit, large files, ranking, and replacement. It has no user interface.
+The index is the small, dependency-free package [`internal/flitindex`](../internal/flitindex): trigram selection, builder, query analysis, and the compact list encodings. The engine around it is [`internal/flit`](../internal/flit): building and opening an index, verifying candidates, live updates, freshness checks, the size limit, large files, ranking, and replacement. It has no user interface and needs neither the app's Git layer nor its interface library. Two more small packages serve it: [`internal/dirwatch`](../internal/dirwatch) follows a directory tree on macOS and Windows, and [`internal/wsl`](../internal/wsl) reads and watches files inside WSL.
 
 The app uses the engine from the files in [`internal/app`](../internal/app) that start with `code_search`: the search panel, the index button, settings, and scheduling. Search on an SSH host is also there, in `remote_search_index.go` and `remote_workspace_search.go`, because it needs the app's SSH connection.

@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
 
 // FetchProgress is how far a fetch has got. Remote is empty until Git names
@@ -122,7 +124,7 @@ func (s *gitSession) FetchWithProgress(ctx context.Context, remote string, prune
 	configureBackgroundCommand(command)
 	configureInterruptibleCommand(command)
 	command.WaitDelay = 5 * time.Second
-	diagnostics := &boundedDiagnostic{limit: cloneDiagnosticLimit}
+	diagnostics := &executil.BoundedOutput{Limit: cloneDiagnosticLimit}
 	output := io.MultiWriter(diagnostics, &fetchProgressWriter{report: report})
 	command.Stdout, command.Stderr = output, output
 

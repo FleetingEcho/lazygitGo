@@ -20,8 +20,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 const (
@@ -379,7 +379,7 @@ func Build(ctx context.Context, root string, paths, excluded []string, directory
 	}
 	if len(wslNames) > 0 {
 		progress.Begin(len(wslNames))
-		err = repository.WSLReadFiles(ctx, resolvedRoot, wslNames, func(name string, file repository.WSLFile, data []byte) error {
+		err = wsl.ReadFiles(ctx, resolvedRoot, wslNames, func(name string, file wsl.File, data []byte) error {
 			progress.Advance()
 			entry := manifest.Files[name]
 			text, ok := SearchableText(data)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
 
 func TestValidateCloneURLsAndDeriveDestinationName(t *testing.T) {
@@ -90,7 +92,7 @@ func TestParseCloneProgressAcrossCarriageReturns(t *testing.T) {
 
 func TestCloneDiagnosticsAreBoundedSanitizedAndRedacted(t *testing.T) {
 	t.Parallel()
-	diagnostics := &boundedDiagnostic{limit: 1024}
+	diagnostics := &executil.BoundedOutput{Limit: 1024}
 	chunk := []byte(strings.Repeat("x", 2000))
 	if _, err := diagnostics.Write(chunk); err != nil {
 		t.Fatal(err)

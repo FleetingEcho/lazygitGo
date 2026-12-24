@@ -6,15 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"time"
-)
 
-// wslModeTimeout covers starting a distribution that is not yet running.
-const wslModeTimeout = 30 * time.Second
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+)
 
 // wslFile runs one command on a file of a distribution.
 func wslFile(distro string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), wslModeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), wsl.StartTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "wsl.exe", append([]string{"--distribution", distro, "--exec"}, args...)...)
 	configureBackgroundCommand(cmd)

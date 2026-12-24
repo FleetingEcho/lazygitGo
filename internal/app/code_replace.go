@@ -286,7 +286,11 @@ func (a *app) applyCodeSearchReplaceOpenDocuments(ctx context.Context, token uin
 			applyNext(index + 1)
 			return
 		}
-		document.state.Buffer.Edit(planned.changes.Edits...)
+		edits := make([]editor.Edit, len(planned.changes.Edits))
+		for i, edit := range planned.changes.Edits {
+			edits[i] = editor.Edit(edit)
+		}
+		document.state.Buffer.Edit(edits...)
 		outcome.count += planned.changes.Count
 		outcome.files++
 		if planned.unsaved || isScratchCodePath(document.path) {

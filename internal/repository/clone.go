@@ -12,8 +12,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
 
 const cloneDiagnosticLimit = 32 * 1024
@@ -341,7 +342,7 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 	// as well as killing the process tree when cancellation is requested.
 	command.WaitDelay = 2 * time.Second
 
-	diagnostics := &boundedDiagnostic{limit: cloneDiagnosticLimit}
+	diagnostics := &executil.BoundedOutput{Limit: cloneDiagnosticLimit}
 	progress := &cloneProgressWriter{report: report}
 	command.Stdout = diagnostics
 	command.Stderr = io.MultiWriter(diagnostics, progress)
@@ -371,7 +372,7 @@ func setSparseCheckout(ctx context.Context, destination string, paths []string) 
 	command := GitCommand(ctx, destination, args...)
 	configureCloneCommand(command)
 	command.WaitDelay = 2 * time.Second
-	diagnostics := &boundedDiagnostic{limit: cloneDiagnosticLimit}
+	diagnostics := &executil.BoundedOutput{Limit: cloneDiagnosticLimit}
 	command.Stdout = diagnostics
 	command.Stderr = diagnostics
 	err := command.Run()
@@ -396,36 +397,6 @@ func cloneFailure(action string, err error, output string) error {
 // openers predate cloning do not need to implement this optional interface.
 func (Opener) Clone(ctx context.Context, options CloneOptions, report func(CloneProgress)) error {
 	return CloneRepository(ctx, options, report)
-}
-
-// boundedDiagnostic retains only the newest output. Clone progress can be
-// arbitrarily verbose, but neither memory nor a later error may grow with it.
-type boundedDiagnostic struct {
-	mu    sync.Mutex
-	data  []byte
-	limit int
-}
-
-func (b *boundedDiagnostic) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	original := len(p)
-	if len(p) >= b.limit {
-		b.data = append(b.data[:0], p[len(p)-b.limit:]...)
-		return original, nil
-	}
-	if excess := len(b.data) + len(p) - b.limit; excess > 0 {
-		copy(b.data, b.data[excess:])
-		b.data = b.data[:len(b.data)-excess]
-	}
-	b.data = append(b.data, p...)
-	return original, nil
-}
-
-func (b *boundedDiagnostic) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return string(append([]byte(nil), b.data...))
 }
 
 var ansiEscapePattern = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|.)`)

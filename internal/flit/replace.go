@@ -6,13 +6,18 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/egoist/mygo/ui/editor"
 )
 
+// Edit replaces the bytes Start to End of a text with Text.
+type Edit struct {
+	Start, End int
+	Text       string
+}
+
+// Replacement is a text with every match replaced, and the edits that do it.
 type Replacement struct {
 	Text  string
-	Edits []editor.Edit
+	Edits []Edit
 	Count int
 }
 
@@ -149,7 +154,7 @@ func PlanReplacement(content string, options Options, replacement string, preser
 	}
 	var output strings.Builder
 	output.Grow(len(content))
-	var edits []editor.Edit
+	var edits []Edit
 	count := 0
 	for lineStart := 0; lineStart < len(content); {
 		lineEnd := strings.IndexByte(content[lineStart:], '\n')
@@ -176,7 +181,7 @@ func PlanReplacement(content string, options Options, replacement string, preser
 			}
 			output.WriteString(line[previous:start])
 			output.WriteString(value)
-			edits = append(edits, editor.Edit{Start: lineStart + start, End: lineStart + end, Text: value})
+			edits = append(edits, Edit{Start: lineStart + start, End: lineStart + end, Text: value})
 			previous = end
 			count++
 		})
