@@ -4,7 +4,7 @@ import (
 	"maps"
 	"path"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 func (a *app) searchRanking() *flit.Ranking {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // The Code sidebar shows whether the repository is indexed, and a click on an

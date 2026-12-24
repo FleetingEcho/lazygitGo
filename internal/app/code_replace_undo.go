@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
+	"github.com/FleetingEcho/flit"
+	"github.com/FleetingEcho/flit/textencoding"
 )
 
 // A Replace All that changes closed files on disk can be taken back. Each

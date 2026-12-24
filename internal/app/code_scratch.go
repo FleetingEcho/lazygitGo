@@ -12,8 +12,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/editor"
 
+	"github.com/FleetingEcho/flit/textencoding"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // The Editor's tabs are keyed by a file's path in the workspace. Two kinds of

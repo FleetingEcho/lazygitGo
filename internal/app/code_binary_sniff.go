@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
+	"github.com/FleetingEcho/flit/textencoding"
 )
 
 // binaryFileExtensions are formats that are never text, so a file with one is

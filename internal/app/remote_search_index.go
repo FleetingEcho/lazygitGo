@@ -19,10 +19,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
-	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
+	"github.com/FleetingEcho/flit"
+	"github.com/FleetingEcho/flit/flitindex"
+	"github.com/FleetingEcho/flit/textencoding"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // The search index of an SSH workspace is kept on this computer. The files are

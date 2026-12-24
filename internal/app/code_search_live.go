@@ -1,6 +1,6 @@
 package app
 
-import "github.com/FleetingEcho/lazygitGo/internal/flit"
+import "github.com/FleetingEcho/flit"
 
 func (a *app) flitChanged(names ...string) {
 	if len(names) == 0 {

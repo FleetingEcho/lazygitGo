@@ -5,7 +5,7 @@ package app
 import (
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
+	"github.com/FleetingEcho/flit/textencoding"
 )
 
 // The editor, its saves, Replace All and its undo all keep a file's encoding.

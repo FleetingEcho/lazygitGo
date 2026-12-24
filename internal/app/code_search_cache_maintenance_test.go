@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {

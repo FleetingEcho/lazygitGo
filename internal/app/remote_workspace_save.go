@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui/editor"
 
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
+	"github.com/FleetingEcho/flit/textencoding"
 )
 
 var errRemoteSaveSuperseded = errors.New("remote save superseded by a newer write")

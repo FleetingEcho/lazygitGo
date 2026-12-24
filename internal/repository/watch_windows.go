@@ -10,7 +10,7 @@ import (
 
 	"fmt"
 
-	"github.com/FleetingEcho/lazygitGo/internal/dirwatch"
+	"github.com/FleetingEcho/flit/dirwatch"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 

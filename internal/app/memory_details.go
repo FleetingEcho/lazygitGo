@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // memoryDetails is where the app's memory is, measured at one moment.

@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // The system's file notifications can be late, and can be lost without a word.

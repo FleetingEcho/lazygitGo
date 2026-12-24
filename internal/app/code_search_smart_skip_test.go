@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 func manyFiles(dir string, count int, names ...string) []string {

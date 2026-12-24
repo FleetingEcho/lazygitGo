@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // canonicalFlitRepositoryRoot identifies one local workspace when it exists

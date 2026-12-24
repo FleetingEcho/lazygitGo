@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )

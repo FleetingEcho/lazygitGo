@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+	"github.com/FleetingEcho/flit/wsl"
 )
 
 func isWSLDir(dir string) bool {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 func TestFlitSearchSortMenu(t *testing.T) {

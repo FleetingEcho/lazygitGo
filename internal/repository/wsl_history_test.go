@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FleetingEcho/flit/wsl"
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	"github.com/sirupsen/logrus"
 )

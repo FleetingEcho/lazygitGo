@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/FleetingEcho/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/crashlog"
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -38,6 +39,7 @@ func startFaultLog() {
 	}
 	faultLog = crashlog.Start(dir, currentAppVersion(), redactDiagnostics)
 	safego.SetSink(faultLog.Fault)
+	flit.SetPanicHandler(faultLog.Fault)
 }
 
 // reportViewFault records what ui.Errored caught, with the stack where it began.

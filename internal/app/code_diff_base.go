@@ -3,8 +3,8 @@ package app
 import (
 	"github.com/egoist/mygo/ui/editor"
 
+	"github.com/FleetingEcho/flit/textencoding"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // codeDiffBaseLimit is the largest index text the editor compares a file with.

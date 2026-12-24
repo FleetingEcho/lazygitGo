@@ -1,6 +1,6 @@
 package app
 
-import "github.com/FleetingEcho/lazygitGo/internal/flit"
+import "github.com/FleetingEcho/flit"
 
 // invalidateSearchIndexBeforeCacheClear cancels builders in every tab before
 // filesystem removal, rather than only invalidating their state afterwards.
