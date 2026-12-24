@@ -116,8 +116,8 @@ func TestCleanEffectSource(t *testing.T) {
 			t.Errorf("cleaned %q", got)
 		}
 	}
-	if !strings.Contains(effectPrompt("red fish"), "red fish") || !strings.Contains(effectPrompt(""), effectExample) || !strings.Contains(effectPrompt(""), effectObjects) {
-		t.Error("the prompt lacks the wish or the example")
+	if !strings.Contains(effectPrompt(), effectExample) || !strings.Contains(effectPrompt(), effectObjects) || !strings.HasSuffix(effectPrompt(), "The effect I want: ") {
+		t.Error("the prompt lacks an example or the place for the wish")
 	}
 }
 
@@ -171,6 +171,9 @@ func TestAddingABackgroundEffect(t *testing.T) {
 	a.effectEditor.source = "package main\nfunc Effect(pos vec2) vec4 { return vec4(oops) }"
 	h.refresh()
 	settle("error", func() bool { return a.effectEditor.fault != "" })
+	if marks := a.jsonEditors[&a.effectEditor.source].state.Diagnostics(); len(marks) != 1 || marks[0].Start != len("package main\n") {
+		t.Errorf("the wrong line is not marked: %+v", marks)
+	}
 	if a.effectReady() || !h.tester.HasText("This effect cannot be loaded") {
 		t.Fatalf("broken code counts as ready: %q", h.texts())
 	}
@@ -180,6 +183,13 @@ func TestAddingABackgroundEffect(t *testing.T) {
 	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
 		h.tester.Advance(time.Second)
 		saveScreenshot(t, shots, "effect-editor", h.tester)
+	}
+	if a.effectEditor.source != strings.TrimSpace(effectExample) {
+		t.Errorf("more than the code of the answer stays: %q", a.effectEditor.source)
+	}
+	field := a.jsonEditors[&a.effectEditor.source].state
+	if field.Buffer.String() != a.effectEditor.source || field.Buffer.Language() == nil || len(field.Diagnostics()) != 0 {
+		t.Errorf("the editor shows %q, %d errors", field.Buffer.String(), len(field.Diagnostics()))
 	}
 	a.saveEffectEditor()
 	h.refresh()
@@ -356,13 +366,16 @@ func TestEffectShots(t *testing.T) {
 	h.refresh()
 	t.Cleanup(func() { currentLanguage = defaultLanguage })
 	a.openEffectEditor("")
-	a.effectEditor.wish, a.effectEditor.name, a.effectEditor.source = "慢慢上升的小光点", "光点", effectExample
+	a.effectEditor.name, a.effectEditor.source = "山水", effectExample
 	h.refresh()
 	h.tester.Advance(effectTyping + time.Millisecond)
 	h.refresh()
 	h.waitFor(t, "effect", a.effectReady)
 	h.tester.Advance(time.Second)
 	saveScreenshot(t, shots, "effect-editor-zh", h.tester)
+	a.effectEditor.name = tr("Snow")
+	h.refresh()
+	saveScreenshot(t, shots, "effect-name-zh", h.tester)
 	h.clickButton(t, "查看 AI 提示词")
 	h.refresh()
 	h.tester.Advance(time.Second)
@@ -460,16 +473,15 @@ func TestEffectPromptIsReadAndCopied(t *testing.T) {
 	checksEffectsApart(t)
 	a := h.app
 	a.openEffectEditor("")
-	a.effectEditor.wish = "red fish"
 	h.refresh()
 	h.clickButton(t, "View AI prompt")
 	h.refresh()
-	if !h.tester.HasText(effectPrompt("red fish")) {
+	if !h.tester.HasText(effectPrompt()) {
 		t.Fatalf("the prompt does not show: %q", h.texts())
 	}
 	h.clickButton(t, "Copy prompt")
 	h.refresh()
-	if copied := h.tester.Clipboard(); copied != effectPrompt("red fish") {
+	if copied := h.tester.Clipboard(); copied != effectPrompt() {
 		t.Errorf("copied %q", copied)
 	}
 	// Escape closes the prompt, and only then the dialog.
@@ -638,5 +650,51 @@ func TestOrdinaryEffectsAreSteady(t *testing.T) {
 			continue
 		}
 		t.Logf("%s: cost %d, checked in %v", c.name, effect.cost, time.Since(start))
+	}
+}
+
+// A name that is taken gets a number, which the dialog says before it saves.
+func TestEffectNamesDoNotRepeat(t *testing.T) {
+	h := menuTestApp(t)
+	checksEffectsApart(t)
+	a := h.app
+	t.Cleanup(func() { currentLanguage = defaultLanguage })
+	const told = "There is an effect of this name already, so it is saved as “%s”"
+	a.openEffectEditor("")
+	for _, c := range [][2]string{{"Snow", "Snow 2"}, {" Snow ", "Snow 2"}, {"Lights", ""}, {"", ""}} {
+		a.effectEditor.name = c[0]
+		h.refresh()
+		if got := a.effectRenamed(); got != c[1] || got != "" && !h.tester.HasText(trf(told, got)) {
+			t.Errorf("%q becomes %q, want %q", c[0], got, c[1])
+		}
+	}
+	first, err := saveCustomEffect("", "Lights", effectExample, &effectProgram{cost: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.effectEditor.name = "Lights"
+	if got := a.effectRenamed(); got != "Lights 2" {
+		t.Errorf("a second one becomes %q", got)
+	}
+	// An effect keeps its own name.
+	a.openEffectEditor(first)
+	if got := a.effectRenamed(); got != "" {
+		t.Errorf("saved again it becomes %q", got)
+	}
+	a.closeEffectEditor()
+	// One may be called what the app's own is called in another language.
+	currentLanguage = "zh-Hans"
+	setting, err := saveCustomEffect("", "Snow", effectExample, &effectProgram{cost: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	currentLanguage = defaultLanguage
+	a.settings.BackdropEffect = setting
+	a.settingsUI.open = true
+	h.refresh()
+	a.trySetting(settingsPageAppearance, "Background effect")
+	h.refresh()
+	if !h.tester.HasText("Snow 2") {
+		t.Errorf("the list has two of the name Snow: %q", h.texts())
 	}
 }

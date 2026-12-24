@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// jsonEditorState is the editor behind one JSON field: the field's text stays
+// jsonEditorState is the editor behind one field of JSON or other code: the field's text stays
 // in its own string, and the editor and the string follow each other.
 type jsonEditorState struct {
 	state *editor.State
@@ -20,13 +20,18 @@ type jsonEditorState struct {
 // as JSON and can be formatted. text is the field it edits; onChange runs
 // after the person changes it.
 func (a *app) jsonEditor(text *string, label string, onChange func(), box ...s.Attr) ui.Element {
+	return a.codeField(text, "data.json", label, onChange, box...)
+}
+
+// codeField is jsonEditor for text of the language that a file of that name has.
+func (a *app) codeField(text *string, file, label string, onChange func(), box ...s.Attr) ui.Element {
 	if a.jsonEditors == nil {
 		a.jsonEditors = map[*string]*jsonEditorState{}
 	}
 	field := a.jsonEditors[text]
 	if field == nil {
 		buffer := editor.NewBuffer(*text)
-		buffer.SetLanguage(editor.LanguageFor("data.json"))
+		buffer.SetLanguage(editor.LanguageFor(file))
 		field = &jsonEditorState{state: &editor.State{BracketColors: true, Buffer: buffer, SoftWrap: true, LineNumbers: editor.LineNumbersOn, Label: label}}
 		a.jsonEditors[text] = field
 	}

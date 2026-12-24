@@ -354,10 +354,33 @@ func writeCustomEffect(effect *customEffect) error {
 	return os.Rename(path+".tmp", path)
 }
 
+// numberedName is name, with a number after it if that is taken.
+func numberedName(name string, taken func(string) bool) string {
+	for base, n := name, 2; taken(name); n++ {
+		name = fmt.Sprintf("%s %d", base, n)
+	}
+	return name
+}
+
+// freeEffectName is the name an effect gets that is to be called name: one that no
+// other in list has, nor one of the app's own. The names tell them apart.
+func freeEffectName(id, name string, list []*customEffect) string {
+	return numberedName(strings.Join(strings.Fields(name), " "), func(name string) bool {
+		return slices.Contains(backdropNames(), name) ||
+			slices.ContainsFunc(list, func(other *customEffect) bool { return other.id != id && other.name == name })
+	})
+}
+
+// savedEffectName is the name that saveCustomEffect would give an effect.
+func savedEffectName(id, name string) string {
+	customEffects.Lock()
+	defer customEffects.Unlock()
+	return freeEffectName(id, name, readCustomEffects())
+}
+
 // saveCustomEffect keeps an effect's code, as a new one for an empty id, and
 // returns the setting that names it.
 func saveCustomEffect(id, name, source string, program *effectProgram) (string, error) {
-	name = strings.Join(strings.Fields(name), " ")
 	c := &customEffects
 	c.Lock()
 	defer c.Unlock()
@@ -372,14 +395,7 @@ func saveCustomEffect(id, name, source string, program *effectProgram) (string, 
 		}
 		id = hex.EncodeToString(random[:])
 	}
-	// The names tell the effects apart in the list.
-	taken := func(name string) bool {
-		return slices.Contains(backdropNames(), name) ||
-			slices.ContainsFunc(list, func(other *customEffect) bool { return other.id != id && other.name == name })
-	}
-	for base, n := name, 2; taken(name); n++ {
-		name = fmt.Sprintf("%s %d", base, n)
-	}
+	name = freeEffectName(id, name, list)
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
 		return "", err
 	}
