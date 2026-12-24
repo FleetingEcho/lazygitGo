@@ -65,7 +65,7 @@ func (a *app) mergeBlockers(item forge.ChangeRequest) (blockers []mergeBlocker, 
 // requestAccessHint says what the credentials lack, when they alone are why the
 // request cannot be written to, and is empty otherwise.
 func (a *app) requestAccessHint(item forge.ChangeRequest) string {
-	if !a.settings.RequestWrites || !a.changeRequests.readOnly || !forge.CanWrite(item.Provider) || !a.canMutateGitWorkspace() {
+	if !a.changeRequests.readOnly || !forge.CanWrite(item.Provider) || !a.canMutateGitWorkspace() {
 		return ""
 	}
 	if item.Provider == forge.GitLab {

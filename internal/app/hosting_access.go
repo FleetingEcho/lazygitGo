@@ -84,9 +84,8 @@ type hostingAccessUIState struct {
 	editing   bool
 	usageOpen bool
 	usageID   string
-	// betaOpen and toolsOpen unfold the sections below the configurations,
+	// toolsOpen and trackersOpen unfold the sections below the configurations,
 	// which start folded so the list has the room.
-	betaOpen     bool
 	toolsOpen    bool
 	trackersOpen bool
 	profileID    string

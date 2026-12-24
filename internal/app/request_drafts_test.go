@@ -61,10 +61,6 @@ func TestDraftsStayWithTheirRequest(t *testing.T) {
 	if cr.commentDraft != "meant for 43" {
 		t.Fatalf("draft of 43 = %q", cr.commentDraft)
 	}
-	h.app.setRequestWrites(false)
-	if d := cr.draftsOf("github:42"); d.lineTarget != nil || d.replyFor != "" || d.comment != "meant for 42" {
-		t.Errorf("drafts of 42 with writing off: %+v", d)
-	}
 }
 
 func TestPostFinishingAfterLeavingItsRequest(t *testing.T) {

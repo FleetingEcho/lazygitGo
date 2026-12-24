@@ -369,6 +369,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 
 		PullRequestsPlacementMigrated: true,
 		TerminalPageMigrated:          true,
+		IssuesPageMigrated:            true,
 		RemoteWebURLs: map[string]map[string]string{
 			filepath.FromSlash("/work/project"): {"origin": "https://example.com/team/project"},
 		},

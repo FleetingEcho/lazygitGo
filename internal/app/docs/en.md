@@ -347,7 +347,7 @@ GitHub, GitLab, Bitbucket and Gitea / Forgejo, self-hosted servers included.
 2. Open **Pull Request** in the sidebar to filter requests and read their discussions, diffs and checks.
 3. `Shift+G` on a branch opens its request in the browser.
 
-In the app you can comment, reply and approve, and merge, close, reopen or mark a request ready on GitHub, GitLab, Gitea / Forgejo and Gerrit; the first three can also open a new one. The token needs write access for this: `api` on GitLab, `write:repository` and `write:issue` on Gitea. With a read-only token the page says so. Bitbucket is read-only. These actions are in beta and off until you turn on **Pull and merge request actions (Beta)** in Git hosting settings or Settings.
+In the app you can comment, reply and approve, and merge, close, reopen or mark a request ready on GitHub, GitLab, Gitea / Forgejo and Gerrit; the first three can also open a new one. The token needs write access for this: `api` on GitLab, `write:repository` and `write:issue` on Gitea. With a read-only token the page says so. Bitbucket is read-only.
 
 ## Jujutsu (jj)
 

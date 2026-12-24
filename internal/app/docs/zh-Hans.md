@@ -347,7 +347,7 @@ macOS 上如果找不到 `lazygitgo` 命令，打开命令面板运行 **安装 
 2. 打开左侧 **拉取请求** 页，按条件过滤，查看讨论、差异和检查结果。
 3. 在当前分支上按 `Shift+G` 可直接在浏览器打开对应的请求。
 
-在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上，应用内可以评论、回复、批准，也可以合并、关闭、重新打开或标记为可评审；前三者还能新建请求。这些操作要求 token 有写权限：GitLab 需要 `api`，Gitea 需要 `write:repository` 和 `write:issue`。只读 token 时页面会说明原因。Bitbucket 只读。 这些操作仍是测试版，默认关闭，需要在 Git 托管设置或应用设置中打开“拉取/合并请求写操作（测试版）”。
+在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上，应用内可以评论、回复、批准，也可以合并、关闭、重新打开或标记为可评审；前三者还能新建请求。这些操作要求 token 有写权限：GitLab 需要 `api`，Gitea 需要 `write:repository` 和 `write:issue`。只读 token 时页面会说明原因。Bitbucket 只读。
 
 ## Jujutsu（jj）
 

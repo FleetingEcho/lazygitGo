@@ -1155,8 +1155,6 @@ func (a *app) behaviorSettings() {
 				inverted("Confirm before pulling", "Show what a pull will bring in before it runs. Off, a pull runs at once", &a.settings.PullWithoutAsking)
 				inverted("Confirm before pushing", "Show a window before a push. Off, a push runs at once; its hooks still run", &a.settings.PushWithoutAsking)
 			})
-			a.requestWritesSwitch()
-			a.issuesSwitch()
 			inverted("Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree", &a.settings.NoHighlightChanges)
 			inverted("Fold folders that hold only one folder", "", &a.settings.NoFoldSingleFolders)
 			ui.Show(liveBool(a.usesGit), func() {
@@ -1771,11 +1769,6 @@ func (a *app) workspaceSettings() {
 		ui.Divider()
 		ui.Show(liveBool(a.usesGit), a.gitLFSSettings)
 		ui.Divider()
-		// The same switches as in the Git hosting dialog.
-		settingsGroup(pullRequestIcon, "Beta features", "Off until you turn them on")
-		a.requestWritesSwitch()
-		a.issuesSwitch()
-		ui.Divider()
 		a.jjSettings()
 		ui.Divider()
 		a.containerSettings()
@@ -1913,12 +1906,10 @@ func (a *app) workspaceSectionChips() {
 		shown := func() bool {
 			if section == sectionIssues {
 				// Shown is the user's wish here, not what this repository has.
-				return a.settings.Issues && slices.Contains(a.settings.VisibleSections, id)
+				return slices.Contains(a.settings.VisibleSections, id)
 			}
 			return a.sectionVisible(section)
 		}
-		// Issues is in beta: its chip is also the way to switch it on.
-		off := func() bool { return section == sectionIssues && !a.settings.Issues }
 		last := func() bool { return shown() && len(a.visibleSections()) == 1 }
 		over := ui.NewSignal(false)
 		chip := settingsChoiceChip(trf("Show %s", tr(workspaceSections[section])),
@@ -1929,9 +1920,6 @@ func (a *app) workspaceSectionChips() {
 			}
 			if last() {
 				return tr("The workspace keeps at least one section")
-			}
-			if off() {
-				return tr("Click to turn on Issues (Beta)")
 			}
 			return tr("Click to toggle; drag to reorder")
 		}))
@@ -1954,10 +1942,6 @@ func (a *app) workspaceSectionChips() {
 		})
 		chip.OnClick(handler(func() {
 			if last() {
-				return
-			}
-			if off() {
-				a.setIssuesShown(true)
 				return
 			}
 			a.setSectionVisible(section, !shown())
