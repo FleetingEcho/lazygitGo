@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -29,6 +30,14 @@ type featureNews struct {
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "request-inbox", title: "Every pull request in one place", text: "Requests waiting for your review, yours and those assigned to you, from every repository in one list.",
+			icon: inboxIcon, try: func(a *app) { a.closeWhatsNew(); a.openRequestInbox() }},
+		{id: "request-worktree", title: "Pull requests in their own folder", text: "Open a request's code in a new worktree with one click. Your work stays as it is.",
+			icon: worktreesIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionPullRequests) }},
+		{id: "graph-drag", title: "Drag branches to merge or rebase", text: "In the Graph, drag a branch's row onto another branch's row, then confirm the merge or rebase.",
+			icon: mergeIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
+		{id: "squash-merged", title: "Find squash-merged branches", text: "Branches whose changes are already in the default branch are marked, and can be deleted together.",
+			icon: branchIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionBranches) }},
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "hosted-repositories", title: "Your online repositories, in the app", text: "Clone from a list of your GitHub, GitLab or Gitea repositories, or put a local one online.",
@@ -127,16 +136,50 @@ func (a *app) canTry(feature featureNews) bool {
 	return feature.try != nil && (!feature.inRepository || a.state == stateReady)
 }
 
+// homeNewsRows is how many features fit beside the recent repositories in a
+// window of that height, so that the news never makes Home scroll. The link at
+// the foot lists them all.
+func homeNewsRows(height float32) int {
+	switch {
+	case height >= 850:
+		return 3
+	case height >= 800:
+		return 2
+	case height >= 750:
+		return 1
+	}
+	return 0
+}
+
 // whatsNewCard is the card on Home, under the ways to open a repository.
-func (a *app) whatsNewCard(split bool) {
-	ui.Show(live(a.whatsNewUnseen), func() {
+func (a *app) whatsNewCard(split bool, topInset float32) {
+	window := ui.Current()
+	ui.DynamicOn(live(func() int {
+		if !a.whatsNewUnseen() {
+			return 0
+		}
+		if !split {
+			return len(whatsNew())
+		}
+		return homeNewsRows(window.Size().Get().Height - topInset)
+	}), func(rows int) {
+		if rows == 0 {
+			return
+		}
 		card := recordGroup(ui.Column().Key("whats-new")).Label(tr("What's new")).Style(s.Width(s.Fill), s.Gap(4), s.Padding(10, 8, 8),
 			a.homeFill(homeSurface), s.BorderWidth(1), homeEdge(), cornerRadius(8))
 		if !split {
 			card.Style(s.MaxWidth(650), s.AlignSelf(s.Center))
 		}
+		// The rows come in once, not again when the window is resized.
+		entering := a.newsIntro == (newsMotion{}) && modalMotionEnabled
+		if entering {
+			a.newsIntro.laps = newsLaps
+		}
+		a.newsCardMotion(card)
 		card.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(0, 0, 2, 8)).Children(func() {
+				a.newsSparkle()
 				ui.Text(tr("What's new")).Style(s.FontSize(13), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1))
 				link := navButtonBase().Style(homeButtonHover(s.Palette.SurfaceHover), s.Padding(2, 6), cornerRadius(5))
 				link.Children(func() {
@@ -144,16 +187,24 @@ func (a *app) whatsNewCard(split bool) {
 				}).OnClick(handler(a.openWhatsNew))
 				rowIconButton("Close what's new", "Close. It stays at the foot of Home.", closeIcon, a.whatsNewDone)
 			})
-			for _, feature := range unseenNews(whatsNew(), ui.Untrack(func() []string { return a.settings.NewsSeen })) {
-				a.featureNewsRow(feature)
+			unseen := unseenNews(whatsNew(), ui.Untrack(func() []string { return a.settings.NewsSeen }))
+			for i, feature := range unseen[:min(rows, len(unseen))] {
+				line := ui.Column().Style(s.Width(s.Fill))
+				if entering {
+					line.Style(s.Enter(s.Of(s.Opacity(0), s.Translate(-14, 0))), ui.Animate(&ui.Transition{
+						Animation: ui.Animation{Duration: newsRowIn, Delay: time.Duration(i+1) * newsRowStep, Ease: ui.EaseOut},
+						Opacity:   true, Pose: true,
+					}))
+				}
+				line.Children(func() { a.featureNewsRow(feature, split) })
 			}
 		})
 	})
 }
 
 // featureNewsRow is one feature: a button that takes the user there, or plain
-// text where there is nothing to open.
-func (a *app) featureNewsRow(feature featureNews) {
+// text where there is nothing to open. A brief one keeps its text to one line.
+func (a *app) featureNewsRow(feature featureNews, brief bool) {
 	ui.DynamicOn(live(func() bool { return a.canTry(feature) }), func(open bool) {
 		row := ui.Row()
 		if open {
@@ -163,8 +214,13 @@ func (a *app) featureNewsRow(feature featureNews) {
 		row.Key(feature.title).Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(6, 8), cornerRadius(6)).Children(func() {
 			ui.Icon(feature.icon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(tr(feature.title)).Style(s.FontSize(13), s.TextAlign(s.Start))
-				ui.Text(tr(feature.text)).Style(s.FontSize(11), s.TextAlign(s.Start), s.TextColor(s.Palette.TextMuted))
+				title := ui.Text(tr(feature.title)).Style(s.FontSize(13), s.TextAlign(s.Start))
+				text := ui.Text(tr(feature.text)).Style(s.FontSize(11), s.TextAlign(s.Start), s.TextColor(s.Palette.TextMuted))
+				if brief {
+					title.Style(s.SingleLine(true), s.Ellipsis("…"))
+					text.Style(s.SingleLine(true), s.Ellipsis("…"))
+					row.Tooltip(tr(feature.text))
+				}
 			})
 			if open {
 				ui.Text(tr("Try it")).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.SingleLine(true), s.NoShrink(true), s.TextColor(s.Palette.Accent))
@@ -195,7 +251,7 @@ func (a *app) whatsNewModal() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(2),
 						themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
 						for _, feature := range whatsNew() {
-							a.featureNewsRow(feature)
+							a.featureNewsRow(feature, false)
 						}
 					})
 				})
