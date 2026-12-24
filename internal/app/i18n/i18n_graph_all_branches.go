@@ -25,12 +25,14 @@ var graphPreferenceTranslations = []struct {
 	{"Keep commits on the same branch together", "将同一分支的提交排在一起", "將同一分支的提交排在一起", "同じブランチのコミットをまとめて表示します", "Agrupar los commits de una misma rama", "Regrouper les commits d’une même branche"},
 }
 
-func init() {
+func addGraphAllBranchesWords(all catalogSet) {
 	for _, entry := range graphPreferenceTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addGraphAllBranchesWords) }

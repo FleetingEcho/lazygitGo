@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addWorkspaceToolsWords(all catalogSet) {
 	for key, values := range map[string][5]string{
 		"Automate bisect":                   {"自动二分查找", "自動二分搜尋", "二分探索を自動化", "Automatizar bisect", "Automatiser la bissection"},
 		"Test %d · %s":                      {"第 %d 次测试 · %s", "第 %d 次測試 · %s", "テスト %d · %s", "Prueba %d · %s", "Test %d · %s"},
@@ -60,7 +60,9 @@ func init() {
 		"Could not save workspace position": {"无法保存工作现场", "無法儲存工作狀態", "作業位置を保存できません", "No se pudo guardar la posición de trabajo", "Impossible d’enregistrer la position de travail"},
 	} {
 		for i, lang := range []string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
-			Translations[lang][key] = values[i]
+			all[lang][key] = values[i]
 		}
 	}
 }
+
+func init() { register(addWorkspaceToolsWords) }

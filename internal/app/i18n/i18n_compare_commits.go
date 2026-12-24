@@ -40,12 +40,14 @@ var compareCommitsTranslations = []struct {
 	{"Shows every difference from %[1]s to %[2]s, including changes made on either side.", "显示从 %[1]s 到 %[2]s 的全部差异，包括两边各自的改动。", "顯示從 %[1]s 到 %[2]s 的全部差異，包括兩邊各自的變更。", "%[1]s から %[2]s への差分をすべて表示します。両側の変更が含まれます。", "Muestra todas las diferencias de %[1]s a %[2]s, incluidos los cambios de ambos lados.", "Affiche toutes les différences de %[1]s à %[2]s, y compris les changements des deux côtés."},
 }
 
-func init() {
+func addCompareCommitsWords(all catalogSet) {
 	for _, entry := range compareCommitsTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addCompareCommitsWords) }

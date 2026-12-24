@@ -40,12 +40,14 @@ var hunkActionTranslations = []struct {
 	{"Mode-only changes cannot be divided into hunks. Use the whole-file actions instead.", "仅更改文件模式的内容不能拆分为差异块。请改用针对整个文件的操作。", "僅變更檔案模式的內容無法拆分為差異區塊。請改用針對整個檔案的操作。", "モードのみの変更はハンクに分割できません。ファイル全体に対する操作を使用してください。", "Los cambios que afectan solo al modo no se pueden dividir en bloques. Usa las acciones para el archivo completo.", "Les modifications portant uniquement sur le mode du fichier ne peuvent pas être divisées en blocs. Utilisez les actions sur le fichier entier."},
 }
 
-func init() {
+func addHunksWords(all catalogSet) {
 	for _, entry := range hunkActionTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addHunksWords) }

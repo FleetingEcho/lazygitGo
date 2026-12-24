@@ -1,7 +1,7 @@
 package i18n
 
-func init() {
-	addKorean(map[string]string{
+func addKo4Words(all catalogSet) {
+	addKorean(all, map[string]string{
 		"Add the current diff hunk to Custom Patch (A)":                 "현재 diff 헝크를 사용자 지정 패치에 추가(A)",
 		"Custom Patch Builder":                                          "사용자 지정 패치 빌더",
 		"Collect changes from commits, then apply or export one patch.": "커밋에서 변경 사항을 모은 뒤 하나의 패치로 적용하거나 내보냅니다.",
@@ -1053,3 +1053,5 @@ func init() {
 		"Sort by %s":                                                  "%s 기준 정렬",
 	})
 }
+
+func init() { register(addKo4Words) }

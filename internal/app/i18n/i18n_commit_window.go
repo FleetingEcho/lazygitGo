@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addCommitWindowWords(all catalogSet) {
 	for language, words := range map[string][3]string{
 		"zh-Hans": {"这里没有加载较新的提交。", "加载较新的提交", "回到最新"},
 		"zh-Hant": {"這裡沒有載入較新的提交。", "載入較新的提交", "回到最新"},
@@ -10,9 +10,11 @@ func init() {
 		"fr":      {"Les commits plus récents ne sont pas chargés ici.", "Charger les plus récents", "Revenir aux plus récents"},
 	} {
 		for i, english := range []string{"Newer commits are not loaded here.", "Load newer", "Back to newest"} {
-			if _, ok := Translations[language][english]; !ok {
-				Translations[language][english] = words[i]
+			if _, ok := all[language][english]; !ok {
+				all[language][english] = words[i]
 			}
 		}
 	}
 }
+
+func init() { register(addCommitWindowWords) }

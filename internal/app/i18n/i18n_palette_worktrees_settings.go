@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addPaletteWorktreesSettingsWords(all catalogSet) {
 	for language, entries := range map[string]map[string]string{
 		"zh-Hans": {"Open worktree: %s": "打开工作树：%s", "Open a terminal in it": "在其中打开终端", "Start a new worktree from it": "以它为起点新建工作树", "Copy its path": "复制它的路径", "Find a setting by its name and jump to it.": "按名称查找设置并跳转过去。", "Open this settings page": "打开这个设置页"},
 		"zh-Hant": {"Open worktree: %s": "開啟工作樹：%s", "Open a terminal in it": "在其中開啟終端機", "Start a new worktree from it": "以它為起點新增工作樹", "Copy its path": "複製它的路徑", "Find a setting by its name and jump to it.": "依名稱尋找設定並跳過去。", "Open this settings page": "開啟這個設定頁"},
@@ -10,9 +10,11 @@ func init() {
 		"fr":      {"Open worktree: %s": "Ouvrir le worktree : %s", "Open a terminal in it": "Ouvrir un terminal dedans", "Start a new worktree from it": "Créer un worktree à partir de celui-ci", "Copy its path": "Copier son chemin", "Find a setting by its name and jump to it.": "Trouver un réglage par son nom et y aller.", "Open this settings page": "Ouvrir cette page de réglages"},
 	} {
 		for english, localized := range entries {
-			if _, exists := Translations[language][english]; !exists {
-				Translations[language][english] = localized
+			if _, exists := all[language][english]; !exists {
+				all[language][english] = localized
 			}
 		}
 	}
 }
+
+func init() { register(addPaletteWorktreesSettingsWords) }

@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addWslNoticeWords(all catalogSet) {
 	const title = "This repository is inside WSL"
 	const body = "Opening it through the Windows share can be slow. For a faster experience, open it over SSH to WSL. That needs an SSH server running there."
 	for language, entries := range map[string][2]string{
@@ -11,6 +11,8 @@ func init() {
 		"es":      {"Este repositorio está en WSL", "Abrirlo a través del recurso compartido de Windows puede ser lento. Ábrelo por SSH en WSL para que vaya más rápido; allí debe haber un servidor SSH en marcha."},
 		"fr":      {"Ce dépôt se trouve dans WSL", "L’ouvrir via le partage Windows peut être lent. Pour plus de rapidité, ouvrez-le par SSH vers WSL ; un serveur SSH doit y être lancé."},
 	} {
-		Translations[language][title], Translations[language][body] = entries[0], entries[1]
+		all[language][title], all[language][body] = entries[0], entries[1]
 	}
 }
+
+func init() { register(addWslNoticeWords) }

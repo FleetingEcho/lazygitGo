@@ -1,7 +1,7 @@
 package i18n
 
 // Language servers on the host of an SSH or container workspace.
-func init() {
+func addRemoteLanguageServersWords(all catalogSet) {
 	languages := [6]string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"}
 	for _, row := range [][7]string{
 		{"Installing it on the remote host…", "正在安装到远程主机…", "正在安裝到遠端主機…", "リモートホストにインストールしています…", "원격 호스트에 설치하는 중…", "Instalándolo en el equipo remoto…", "Installation sur l’hôte distant…"},
@@ -11,7 +11,9 @@ func init() {
 		{"Too many language servers run on the remote host. Stop one to start another.", "远程主机上运行的语言服务器太多。停止一个后才能启动另一个。", "遠端主機上執行的語言伺服器太多。停止一個後才能啟動另一個。", "リモートホストで動作中の言語サーバーが多すぎます。別のサーバーを起動するには、いずれかを停止してください。", "원격 호스트에서 실행 중인 언어 서버가 너무 많습니다. 다른 서버를 시작하려면 하나를 중지하세요.", "Hay demasiados servidores de lenguaje en marcha en el equipo remoto. Detén uno para iniciar otro.", "Trop de serveurs de langage s’exécutent sur l’hôte distant. Arrêtez-en un pour en lancer un autre."},
 	} {
 		for i, language := range languages {
-			Translations[language][row[0]] = row[i+1]
+			all[language][row[0]] = row[i+1]
 		}
 	}
 }
+
+func init() { register(addRemoteLanguageServersWords) }

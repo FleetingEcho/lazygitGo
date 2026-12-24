@@ -2,7 +2,7 @@ package i18n
 
 // The identities of the Git configuration: Settings, the repository's own
 // dialog and the warning over the commit box.
-func init() {
+func addGitIdentityWords(all catalogSet) {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
 			"Git identities": "Git 身份",
@@ -438,7 +438,9 @@ func init() {
 		},
 	} {
 		for english, translated := range words {
-			Translations[language][english] = translated
+			all[language][english] = translated
 		}
 	}
 }
+
+func init() { register(addGitIdentityWords) }

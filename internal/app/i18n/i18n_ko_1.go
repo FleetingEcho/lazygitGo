@@ -1,7 +1,7 @@
 package i18n
 
-func init() {
-	addKorean(map[string]string{
+func addKo1Words(all catalogSet) {
+	addKorean(all, map[string]string{
 		"LSP":                                         "LSP",
 		"Check out the chosen remote branch":          "선택한 원격 브랜치 체크아웃",
 		"Checkout this commit":                        "이 커밋 체크아웃",
@@ -1672,3 +1672,5 @@ func init() {
 		"Discarded all changes": "모든 변경 사항을 버렸습니다",
 	})
 }
+
+func init() { register(addKo1Words) }

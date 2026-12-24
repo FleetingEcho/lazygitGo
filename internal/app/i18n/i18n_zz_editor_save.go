@@ -1,7 +1,7 @@
 package i18n
 
 // Formatting and import sorting on save, and code actions that are commands.
-func init() {
+func addEditorSaveWords(all catalogSet) {
 	const (
 		format       = "Format on save"
 		formatHint   = "Formats a file you save with the shortcut, with its formatter command or language server. Auto-save does not format."
@@ -42,7 +42,9 @@ func init() {
 		},
 	} {
 		for source, translated := range words {
-			Translations[language][source] = translated
+			all[language][source] = translated
 		}
 	}
 }
+
+func init() { register(addEditorSaveWords) }

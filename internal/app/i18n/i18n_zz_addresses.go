@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addAddressesWords(all catalogSet) {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
 			"Folder, ssh:// or docker://, then Enter":         "文件夹、ssh:// 或 docker://，按回车打开",
@@ -64,7 +64,9 @@ func init() {
 		},
 	} {
 		for english, word := range words {
-			Translations[language][english] = word
+			all[language][english] = word
 		}
 	}
 }
+
+func init() { register(addAddressesWords) }

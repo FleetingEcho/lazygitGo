@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addSshConnectErrorWords(all catalogSet) {
 	// Order: zh-Hans, zh-Hant, ja, es, fr, ko.
 	additions := map[string][]string{
 		"Could not connect": {"无法连接", "無法連線", "接続できません", "No se pudo conectar", "Connexion impossible", "연결할 수 없습니다"},
@@ -67,13 +67,15 @@ func init() {
 		"Open a Git repository":  {"打开 Git 仓库", "開啟 Git 儲存庫", "Git リポジトリを開く", "Abrir un repositorio Git", "Ouvrir un dépôt Git", "Git 저장소 열기"},
 		"Choose the repository to open. This folder stays available in the Editor.": {"选择要打开的仓库。此文件夹仍可在编辑器中使用。", "選擇要開啟的儲存庫。此資料夾仍可在編輯器中使用。", "開くリポジトリを選んでください。このフォルダーはエディターでも引き続き使えます。", "Elige el repositorio que abrir. Esta carpeta sigue disponible en el editor.", "Choisissez le dépôt à ouvrir. Ce dossier reste disponible dans l’éditeur.", "열 저장소를 선택하세요. 이 폴더는 편집기에서 계속 사용할 수 있습니다."},
 	}
-	catalogs := []map[string]string{ZhHans, zhHant, japanese, spanish, french}
+	catalogs := []map[string]string{all["zh-Hans"], all["zh-Hant"], all["ja"], all["es"], all["fr"]}
 	korean := map[string]string{}
 	for english, values := range additions {
 		for i, catalog := range catalogs {
 			catalog[english] = values[i]
 		}
-		korean[english] = values[5]
+		all["ko"][english] = values[5]
 	}
-	addKorean(korean)
+	addKorean(all, korean)
 }
+
+func init() { register(addSshConnectErrorWords) }

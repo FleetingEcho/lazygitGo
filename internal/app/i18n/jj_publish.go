@@ -2,7 +2,7 @@ package i18n
 
 // The jj actions that finish a remote deletion, publish a change without a
 // bookmark and make merges, and the mark on a divergent change.
-func init() {
+func addJjPublishWords(all catalogSet) {
 	for key, values := range map[string][6]string{
 		"New merge change": {"新建合并变更", "新增合併變更", "マージの変更を作成", "Nuevo cambio de fusión", "Nouveau changement de fusion", "새 병합 변경"},
 		"A new change starts on top of all of them. Conflicts between them are recorded in it.": {
@@ -37,7 +37,9 @@ func init() {
 		},
 	} {
 		for i, lang := range [...]string{"zh-Hans", "zh-Hant", "ja", "es", "fr", "ko"} {
-			Translations[lang][key] = values[i]
+			all[lang][key] = values[i]
 		}
 	}
 }
+
+func init() { register(addJjPublishWords) }

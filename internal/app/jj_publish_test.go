@@ -88,7 +88,7 @@ func TestJJMergeAndDivergentInWindow(t *testing.T) {
 func TestJJPublishTextsAreTranslated(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "zh-Hant", "ja", "es", "fr", "ko"} {
 		for _, key := range []string{"New merge change", "Push this change", "Delete on remote", "Divergent", "Second parent"} {
-			if i18n.Translations[lang][key] == "" {
+			if i18n.Catalog(lang)[key] == "" {
 				t.Errorf("%s: %q is not translated", lang, key)
 			}
 		}

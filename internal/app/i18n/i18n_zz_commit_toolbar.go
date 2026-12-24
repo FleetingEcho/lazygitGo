@@ -2,19 +2,19 @@ package i18n
 
 // addMissing adds words, in the order zh-Hans, zh-Hant, ja, es, fr and ko, and
 // keeps the ones the catalogs already have.
-func addMissing(words map[string][6]string) {
+func addMissing(all catalogSet, words map[string][6]string) {
 	for key, values := range words {
 		for i, lang := range [...]string{"zh-Hans", "zh-Hant", "ja", "es", "fr", "ko"} {
-			if _, known := Translations[lang][key]; !known {
-				Translations[lang][key] = values[i]
+			if _, known := all[lang][key]; !known {
+				all[lang][key] = values[i]
 			}
 		}
 	}
 }
 
 // The words of the commit toolbar.
-func init() {
-	addMissing(map[string][6]string{
+func addCommitToolbarWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"More": {
 			"更多",
 			"更多",
@@ -34,3 +34,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addCommitToolbarWords) }

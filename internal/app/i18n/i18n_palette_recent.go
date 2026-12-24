@@ -39,12 +39,14 @@ var paletteRecentTranslations = []struct {
 	{"Search the contents of the workspace in the Editor", "在编辑器中搜索工作区内容", "在編輯器中搜尋工作區內容", "エディターでワークスペースの内容を検索", "Busca en el contenido del espacio de trabajo desde el editor", "Cherche dans le contenu de l’espace de travail depuis l’éditeur"},
 }
 
-func init() {
+func addPaletteRecentWords(all catalogSet) {
 	for _, entry := range paletteRecentTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addPaletteRecentWords) }

@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addEditorReviewWords(all catalogSet) {
 	languages := [...]string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"}
 	for key, values := range map[string][6]string{
 		"code":                                  {"代码", "程式碼", "コード", "코드", "código", "code"},
@@ -44,7 +44,9 @@ func init() {
 		"Unstaged files":                        {"未暂存文件", "未暫存檔案", "未ステージのファイル", "스테이징되지 않은 파일", "Archivos sin preparar", "Fichiers non préparés"},
 	} {
 		for i, lang := range languages {
-			Translations[lang][key] = values[i]
+			all[lang][key] = values[i]
 		}
 	}
 }
+
+func init() { register(addEditorReviewWords) }

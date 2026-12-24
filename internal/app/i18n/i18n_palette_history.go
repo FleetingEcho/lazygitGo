@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addPaletteHistoryWords(all catalogSet) {
 	labels := [...]string{
 		"Find in history",
 		"Pause recording",
@@ -36,9 +36,11 @@ func init() {
 	}
 	for language, entries := range translations {
 		for i, label := range labels {
-			if _, exists := Translations[language][label]; !exists {
-				Translations[language][label] = entries[i]
+			if _, exists := all[language][label]; !exists {
+				all[language][label] = entries[i]
 			}
 		}
 	}
 }
+
+func init() { register(addPaletteHistoryWords) }

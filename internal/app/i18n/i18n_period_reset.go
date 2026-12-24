@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addPeriodResetWords(all catalogSet) {
 	for language, entries := range map[string]map[string]string{
 		"zh-Hans": {"Clear the custom period and use the time range again": "清除自定义时间段，重新使用时间范围", "Author picture size": "作者头像大小", "Size of the author's picture on commits, branches, stashes, pull requests, issues and the user banner": "提交、分支、储藏、拉取请求、议题和用户横幅中作者头像的大小"},
 		"zh-Hant": {"Clear the custom period and use the time range again": "清除自訂時間段，重新使用時間範圍", "Author picture size": "作者頭像大小", "Size of the author's picture on commits, branches, stashes, pull requests, issues and the user banner": "提交、分支、儲藏、拉取請求、議題和使用者橫幅中作者頭像的大小"},
@@ -10,9 +10,11 @@ func init() {
 		"fr":      {"Clear the custom period and use the time range again": "Efface la période personnalisée et réutilise la plage de temps", "Author picture size": "Taille de la photo de l'auteur", "Size of the author's picture on commits, branches, stashes, pull requests, issues and the user banner": "Taille de la photo de l'auteur sur les commits, branches, stash, pull requests, tickets et la bannière utilisateur"},
 	} {
 		for english, localized := range entries {
-			if _, exists := Translations[language][english]; !exists {
-				Translations[language][english] = localized
+			if _, exists := all[language][english]; !exists {
+				all[language][english] = localized
 			}
 		}
 	}
 }
+
+func init() { register(addPeriodResetWords) }

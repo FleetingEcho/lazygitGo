@@ -27,25 +27,27 @@ var worktreeSetupTranslations = []struct {
 	{"Uncommitted changes in that worktree", "那个工作树里未提交的改动", "那個工作樹裡未提交的變更", "そのワークツリーの未コミットの変更", "해당 워크트리의 커밋하지 않은 변경", "Cambios sin confirmar de ese árbol", "Modifications non validées de cet arbre"},
 }
 
-func init() {
+func addWorktreeSetupWords(all catalogSet) {
 	for _, entry := range worktreeSetupTranslations {
-		if _, ok := Translations["zh-Hans"][entry.English]; !ok {
-			Translations["zh-Hans"][entry.English] = entry.ZhHans
+		if _, ok := all["zh-Hans"][entry.English]; !ok {
+			all["zh-Hans"][entry.English] = entry.ZhHans
 		}
-		if _, ok := Translations["zh-Hant"][entry.English]; !ok {
-			Translations["zh-Hant"][entry.English] = entry.ZhHant
+		if _, ok := all["zh-Hant"][entry.English]; !ok {
+			all["zh-Hant"][entry.English] = entry.ZhHant
 		}
-		if _, ok := Translations["ja"][entry.English]; !ok {
-			Translations["ja"][entry.English] = entry.Japanese
+		if _, ok := all["ja"][entry.English]; !ok {
+			all["ja"][entry.English] = entry.Japanese
 		}
-		if _, ok := Translations["ko"][entry.English]; !ok {
-			Translations["ko"][entry.English] = entry.Korean
+		if _, ok := all["ko"][entry.English]; !ok {
+			all["ko"][entry.English] = entry.Korean
 		}
-		if _, ok := Translations["es"][entry.English]; !ok {
-			Translations["es"][entry.English] = entry.Spanish
+		if _, ok := all["es"][entry.English]; !ok {
+			all["es"][entry.English] = entry.Spanish
 		}
-		if _, ok := Translations["fr"][entry.English]; !ok {
-			Translations["fr"][entry.English] = entry.French
+		if _, ok := all["fr"][entry.English]; !ok {
+			all["fr"][entry.English] = entry.French
 		}
 	}
 }
+
+func init() { register(addWorktreeSetupWords) }

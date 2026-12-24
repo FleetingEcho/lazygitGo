@@ -15,13 +15,15 @@ var downloadPatchTranslations = []struct {
 		"Todos los cambios, preparados y sin preparar, como parche", "Tous les changements, indexés ou non, en patch"},
 }
 
-func init() {
+func addDownloadPatchWords(all catalogSet) {
 	for _, entry := range downloadPatchTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["ko"][entry.English] = entry.Korean
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["ko"][entry.English] = entry.Korean
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addDownloadPatchWords) }

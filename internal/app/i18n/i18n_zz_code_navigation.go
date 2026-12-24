@@ -2,7 +2,7 @@ package i18n
 
 // Going from a symbol to what implements it, its type and its callers, and
 // finding one in the whole workspace.
-func init() {
+func addCodeNavigationWords(all catalogSet) {
 	languages := [6]string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"}
 	for _, row := range [][7]string{
 		{"Go to Implementation", "转到实现", "前往實作", "実装へ移動", "구현으로 이동", "Ir a la implementación", "Aller à l’implémentation"},
@@ -34,7 +34,9 @@ func init() {
 		{"Open the Editor first", "请先打开编辑器", "請先開啟編輯器", "先にエディターを開いてください", "먼저 편집기를 여세요", "Abre antes el editor", "Ouvrez d’abord l’éditeur"},
 	} {
 		for i, language := range languages {
-			Translations[language][row[0]] = row[i+1]
+			all[language][row[0]] = row[i+1]
 		}
 	}
 }
+
+func init() { register(addCodeNavigationWords) }

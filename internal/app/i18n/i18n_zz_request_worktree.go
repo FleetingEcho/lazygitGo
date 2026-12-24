@@ -1,8 +1,8 @@
 package i18n
 
 // The words of requests opened in a worktree.
-func init() {
-	addMissing(map[string][6]string{
+func addRequestWorktreeWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Fetch this request's code into a folder of its own; your work here stays as it is": {
 			"把这个请求的代码取到单独的文件夹；这里的工作不受影响",
 			"把這個請求的程式碼取到獨立的資料夾；這裡的工作不受影響",
@@ -37,3 +37,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addRequestWorktreeWords) }

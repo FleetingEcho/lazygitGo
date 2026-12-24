@@ -1,7 +1,7 @@
 package i18n
 
-func init() {
-	addKorean(map[string]string{
+func addKo3Words(all catalogSet) {
+	addKorean(all, map[string]string{
 		"Close commit list":                   "커밋 목록 닫기",
 		"No commits in this period":           "이 기간에 커밋이 없습니다",
 		"All history":                         "전체 기록",
@@ -1048,3 +1048,5 @@ func init() {
 		"Add hunk": "헝크 추가",
 	})
 }
+
+func init() { register(addKo3Words) }

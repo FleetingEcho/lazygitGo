@@ -95,7 +95,7 @@ func TestLocalizedSSHProfileSettings(t *testing.T) {
 func assertLocalizedTexts(t *testing.T, tester *ui.Tester, language string, keys ...string) {
 	t.Helper()
 	for _, key := range keys {
-		want := i18n.Translations[language][key]
+		want := i18n.Catalog(language)[key]
 		if want == "" || want == key {
 			t.Errorf("%s has no translation for %q", language, key)
 			continue

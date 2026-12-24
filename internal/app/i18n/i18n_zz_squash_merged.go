@@ -1,8 +1,8 @@
 package i18n
 
 // The words of squash-merged branches.
-func init() {
-	addMissing(map[string][6]string{
+func addSquashMergedWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Squash merged": {
 			"已压缩合并",
 			"已壓縮合併",
@@ -69,3 +69,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addSquashMergedWords) }

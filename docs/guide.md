@@ -1074,7 +1074,8 @@ CGO_ENABLED=0 go test ./...
 Use `go test -race ./...` when changing shared state. See
 [Verification](verification.md) for the CI matrix, required OpenSSH mode, smoke
 scope, and the limits of local checks. Wrap new UI strings in `tr(...)` and add
-translations to every catalog in `internal/app/i18n*.go`.
+translations to every catalog in `internal/app/i18n/`, inside a function given to
+`register`: catalogs are built only when their language is first used.
 
 ## Publishing signed updates
 

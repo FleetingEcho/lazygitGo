@@ -2,7 +2,7 @@ package i18n
 
 // What the hooks read of every commit, and deleting several branches when a hook
 // blocks some of them.
-func init() {
+func addHooksHistoryWords(all catalogSet) {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
 			"Could not check the branch %s: %s":  "无法检查分支 %s：%s",
@@ -114,7 +114,9 @@ func init() {
 		},
 	} {
 		for english, translated := range words {
-			Translations[language][english] = translated
+			all[language][english] = translated
 		}
 	}
 }
+
+func init() { register(addHooksHistoryWords) }

@@ -169,7 +169,7 @@ func TestTranslationSourceKeysAreCataloged(t *testing.T) {
 		}
 		var languages []string
 		for _, choice := range i18n.Choices[1:] {
-			if _, ok := i18n.Translations[choice.Code][key]; !ok {
+			if _, ok := i18n.Catalog(choice.Code)[key]; !ok {
 				languages = append(languages, choice.Code)
 			}
 		}
@@ -318,7 +318,7 @@ func TestConfirmDialogStringsAreCataloged(t *testing.T) {
 		}
 		var languages []string
 		for _, choice := range i18n.Choices[1:] {
-			if _, ok := i18n.Translations[choice.Code][text]; !ok {
+			if _, ok := i18n.Catalog(choice.Code)[text]; !ok {
 				languages = append(languages, choice.Code)
 			}
 		}
