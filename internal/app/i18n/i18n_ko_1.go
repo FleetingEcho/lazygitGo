@@ -123,7 +123,6 @@ func init() {
 		"Repository folder":                                      "저장소 폴더",
 		"Browse":                                                 "찾아보기",
 		"Choose a folder — it opens once you pick it":            "폴더를 선택하면 바로 열립니다",
-		"Enter opens the path":                                   "Enter를 누르면 경로를 엽니다",
 		"Terminal: open a repository path directly in lazygitGo": "터미널: lazygitGo에서 저장소 경로 바로 열기",
 		"A card opens it":                                        "카드를 누르면 열립니다",
 		"Settings":                                               "설정",

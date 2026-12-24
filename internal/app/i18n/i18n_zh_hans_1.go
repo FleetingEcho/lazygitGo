@@ -135,7 +135,6 @@ var zhHansPart1 = map[string]string{
 	"Repository folder":                                      "仓库文件夹",
 	"Browse":                                                 "浏览",
 	"Choose a folder — it opens once you pick it":            "选择一个文件夹 — 选中后即打开",
-	"Enter opens the path":                                   "回车打开该路径",
 	"Terminal: open a repository path directly in lazygitGo": "终端：直接在 lazygitGo 中打开指定路径的仓库",
 	"A card opens it":                                        "单击卡片打开",
 	"Settings":                                               "设置",

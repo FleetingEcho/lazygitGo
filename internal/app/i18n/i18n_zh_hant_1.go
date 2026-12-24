@@ -135,7 +135,6 @@ var zhHantPart1 = map[string]string{
 	"Repository folder":                                      "儲存庫資料夾",
 	"Browse":                                                 "瀏覽",
 	"Choose a folder — it opens once you pick it":            "選擇資料夾，選取後即會開啟",
-	"Enter opens the path":                                   "按 Enter 開啟該路徑",
 	"Terminal: open a repository path directly in lazygitGo": "終端機：直接在 lazygitGo 中開啟指定路徑的儲存庫",
 	"A card opens it":                                        "點選卡片開啟",
 	"Settings":                                               "設定",

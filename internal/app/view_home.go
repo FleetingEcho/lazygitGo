@@ -566,32 +566,26 @@ func (a *app) pickerLauncher(split, empty bool, topInset float32) {
 }
 
 func (a *app) pickerPathView() {
-	placeholder := tr("Folder, ssh:// or docker://")
+	placeholder := tr("Folder, ssh:// or docker://, then Enter")
 	if runtime.GOOS == "windows" {
-		placeholder = tr("Folder, ssh://, docker:// or wsl://")
+		placeholder = tr("Folder, ssh://, docker:// or wsl://, then Enter")
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		ui.Row().Key("workspace-path-field").Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true), s.Padding(0, 5, 0, 13),
-			s.Align(s.Center), s.Gap(10), a.homeFill(homeSurface),
-			s.BorderWidth(1), homeEdge(), cornerRadius(8), classicBevel(false)).Children(func() {
-			ui.DynamicOn(live(func() *ui.SVG { return addressIcon(a.path) }), func(icon *ui.SVG) {
-				// A folder is what the button at the other end shows already.
-				if icon != folderIcon {
-					ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(s.Palette.Accent))
-				}
-			})
-			input := ui.TextInputBase(bind(&a.path))
-			input.Label(tr("Folder path"))
-			input.Placeholder(placeholder).AutoFocus()
-			input.OnSubmit(handler(a.openFromPicker))
-			input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
-			a.pickerPathFocus = recordedInput(input.Element)
-			a.pickerBrowseButton()
+	ui.Row().Key("workspace-path-field").Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true), s.Padding(0, 5, 0, 13),
+		s.Align(s.Center), s.Gap(10), a.homeFill(homeSurface),
+		s.BorderWidth(1), homeEdge(), cornerRadius(8), classicBevel(false)).Children(func() {
+		ui.DynamicOn(live(func() *ui.SVG { return addressIcon(a.path) }), func(icon *ui.SVG) {
+			// A folder is what the button at the other end shows already.
+			if icon != folderIcon {
+				ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+			}
 		})
-		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-			pickerKeyHint("↵")
-			ui.Text(tr("Enter opens the path")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		})
+		input := ui.TextInputBase(bind(&a.path))
+		input.Label(tr("Folder path"))
+		input.Placeholder(placeholder).AutoFocus()
+		input.OnSubmit(handler(a.openFromPicker))
+		input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
+		a.pickerPathFocus = recordedInput(input.Element)
+		a.pickerBrowseButton()
 	})
 }
 

@@ -135,7 +135,6 @@ var japanesePart1 = map[string]string{
 	"Repository folder":                                      "リポジトリフォルダー",
 	"Browse":                                                 "参照",
 	"Choose a folder — it opens once you pick it":            "フォルダーを選択 — 選ぶとすぐに開きます",
-	"Enter opens the path":                                   "Enter でパスを開く",
 	"Terminal: open a repository path directly in lazygitGo": "ターミナル：指定したパスのリポジトリを lazygitGo で直接開く",
 	"A card opens it":                                        "カードをクリックして開く",
 	"Settings":                                               "設定",
