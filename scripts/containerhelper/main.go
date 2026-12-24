@@ -6,11 +6,14 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+
+	"github.com/ulikunitz/xz"
 )
 
 func main() {
@@ -40,22 +43,46 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		var packed bytes.Buffer
-		writer, err := gzip.NewWriterLevel(&packed, gzip.BestCompression)
+		packed, err := pack(data)
 		if err != nil {
+			return fmt.Errorf("compress for %s: %w", architecture, err)
+		}
+		name := filepath.Join("internal", "container", "embedded", "helper-linux-"+architecture+".xz")
+		if err := os.WriteFile(name, packed, 0o644); err != nil {
 			return err
 		}
-		if _, err := writer.Write(data); err != nil {
+		// An older build left a gzip file, which the app would embed as well.
+		if err := os.Remove(strings.TrimSuffix(name, ".xz") + ".gz"); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		if err := writer.Close(); err != nil {
-			return err
-		}
-		name := filepath.Join("internal", "container", "embedded", "helper-linux-"+architecture+".gz")
-		if err := os.WriteFile(name, packed.Bytes(), 0o644); err != nil {
-			return err
-		}
-		fmt.Printf("%s: %d KB\n", name, packed.Len()/1024)
+		fmt.Printf("%s: %d KB\n", name, len(packed)/1024)
 	}
 	return nil
+}
+
+// pack compresses data as xz. The xz program makes a noticeably smaller file
+// than the Go package, which stands in where the program is not installed.
+// Either way the app needs at most dictionary bytes to open it.
+func pack(data []byte) ([]byte, error) {
+	const dictionary = 8 << 20
+	var packed bytes.Buffer
+	if program, err := exec.LookPath("xz"); err == nil {
+		compress := exec.Command(program, "--format=xz", "--check=crc64", "--threads=1", fmt.Sprintf("--lzma2=preset=9e,dict=%d", dictionary), "--stdout")
+		compress.Stdin, compress.Stdout, compress.Stderr = bytes.NewReader(data), &packed, os.Stderr
+		if err := compress.Run(); err != nil {
+			return nil, err
+		}
+		return packed.Bytes(), nil
+	}
+	writer, err := xz.WriterConfig{DictCap: dictionary}.NewWriter(&packed)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := writer.Write(data); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	return packed.Bytes(), nil
 }

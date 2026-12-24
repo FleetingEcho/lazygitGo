@@ -2,7 +2,6 @@ package container
 
 import (
 	"bytes"
-	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -10,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/ulikunitz/xz"
 )
 
 // The helper for each architecture is built by scripts/containerhelper before
@@ -34,11 +35,11 @@ func helper(architecture string) (helperProgram, error) {
 	if found, ok := helpers.Load(architecture); ok {
 		return found.(helperProgram), nil
 	}
-	packed, err := embedded.ReadFile("embedded/helper-linux-" + architecture + ".gz")
+	packed, err := embedded.ReadFile("embedded/helper-linux-" + architecture + ".xz")
 	if err != nil {
 		return helperProgram{}, ErrNoHelper
 	}
-	reader, err := gzip.NewReader(bytes.NewReader(packed))
+	reader, err := xz.NewReader(bytes.NewReader(packed))
 	if err != nil {
 		return helperProgram{}, fmt.Errorf("unpack the container helper: %w", err)
 	}
