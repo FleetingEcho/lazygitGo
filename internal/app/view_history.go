@@ -1128,7 +1128,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 	state commitDetailViewState, metadataOnly bool) {
 	type identity struct {
 		hash, subject, tags, coAuthors string
-		folded, described              bool
+		folded, described, untagged    bool
 		tab                            int
 	}
 	coAuthorsOf := func(commit repository.Commit) []coAuthor {
@@ -1146,7 +1146,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		}
 		return identity{commit.Hash, commit.Subject, strings.Join(commit.Tags(), ", "), strings.Join(labels, "\n"),
 			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(),
-			state.message.message.Description != "", a.workspaceTab}
+			state.message.message.Description != "", a.settings.HideCommitTypeTags, a.workspaceTab}
 	}), func(shown identity) {
 		commit, ok := ui.Untrack(func() commitChoice {
 			commit, ok := chosen()
@@ -1160,8 +1160,8 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			// The flexible host reserves the title row's space; only the text
 			// itself owns the tooltip, not the empty space to its right.
 			ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-				title := ui.Text(commitSubject(commit)).Tooltip(commitSubject(commit)).
-					Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.AlignSelf(s.Start), s.MinWidth(0))
+				title := a.taggedSubject(commitSubject(commit), nil, smallText(0),
+					[]s.Attr{s.FontSize(18), s.FontWeight(s.Bold)}).Style(s.AlignSelf(s.Start))
 				// The title is text worth taking: a double click copies it.
 				title.OnPointer(safeEvent(func(event ui.PointerEvent) {
 					if event.Kind == ui.PointerPress && event.Button == 0 && event.Clicks == 2 {
@@ -1242,7 +1242,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 			if commit.AuthorName != "" || commit.AuthorEmail != "" {
 				person := func(avatar repository.Commit, label, tooltip string, coAuthor bool) {
 					a.authorCardTrigger(avatar, coAuthor).Children(func() {
-						a.authorAvatar(avatar, 24)
+						a.authorAvatarSized(avatar, a.avatarSize)
 						ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(tooltip)
 					})
 				}

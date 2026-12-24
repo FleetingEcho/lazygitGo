@@ -496,7 +496,7 @@ func (a *app) changeRequestListBody(state requestListState) {
 	cr.list.EndReached = func(int) { a.loadMoreChangeRequests() }
 	cr.list.Chosen = func(int) { a.loadSelectedChangeRequestDetail(false) }
 	a.keyboardList(&cr.list, func() []forge.ChangeRequest { return cr.items }, changeRequestKey, a.changeRequestRow).
-		Style(s.Grow(1), s.MinHeight(0))
+		Style(s.Grow(1), s.MinHeight(0), s.Gap(hostingRowGap))
 	ui.Show(liveBool(func() bool { return cr.loadingMore }), func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Spinner().Label(tr("Fetching"))
@@ -560,7 +560,7 @@ func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 	}, func() {
 		if item.Author != "" {
 			ui.Row().Style(s.NoShrink(true)).Tooltip("@" + item.Author).Children(func() {
-				a.personAvatar(item.Author, item.AuthorAvatar, 20)
+				a.personAvatar(item.Author, item.AuthorAvatar)
 			})
 		}
 	})
@@ -735,7 +735,7 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 	})
 	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		if item.Author != "" {
-			a.personAvatar(item.Author, item.AuthorAvatar, 22)
+			a.personAvatar(item.Author, item.AuthorAvatar)
 			ui.Text(item.Author).Style(s.FontWeight(s.Bold))
 		}
 		if item.Provider == forge.Gerrit {
@@ -988,8 +988,8 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 	}
 	ui.DynamicOn(live(a.requestHeaderFace), func(requestHeaderSignature) {
 		if item, ok := a.selectedChangeRequest(); ok && a.requestCardShown(item) {
-			timelineRow(timelineAvatarSize, !described, len(entries) == 0 && ended, func() {
-				ui.Row().Style(s.Width(timelineAvatarSize), s.Height(timelineAvatarSize), s.Radius(timelineAvatarSize/2), s.Align(s.Center),
+			a.timelineRow(a.avatarSize, !described, len(entries) == 0 && ended, func() {
+				ui.Row().Style(a.avatarDisc(), s.Align(s.Center),
 					s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 					ui.Icon(mergeIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 				})

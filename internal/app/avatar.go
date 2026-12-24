@@ -193,7 +193,7 @@ func authorLabel(name, email string) string {
 }
 
 // urlAvatar draws the photo at rawURL, as a hosting site gives for a person.
-func (a *app) urlAvatar(name, rawURL string, size float32) {
+func (a *app) urlAvatar(name, rawURL string, size func() float32) {
 	var source avatarSource
 	if parsed, err := url.Parse(rawURL); err == nil && parsed.Host != "" && a.authorAvatars != nil {
 		origin := parsed.Scheme + "://" + strings.ToLower(parsed.Host)
@@ -202,13 +202,11 @@ func (a *app) urlAvatar(name, rawURL string, size float32) {
 		}
 	}
 	redrawn := a.avatarRedraw()
-	ui.DynamicOn(live(func() *ui.Bitmap {
+	a.avatarFace(repository.Commit{AuthorName: name}, size, func() *ui.Bitmap {
 		if source.direct == "" || a.authorAvatars == nil {
 			return nil
 		}
 		return a.authorAvatars.lookup(source, redrawn)
-	}), func(bitmap *ui.Bitmap) {
-		drawAuthorAvatar(name, "", size, bitmap)
 	})
 }
 

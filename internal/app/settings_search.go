@@ -134,7 +134,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageLayout, "Panel shadows", "A soft shadow under the panes"},
 	{settingsPageLayout, "Panel gap", "Space between two panels, in pixels"},
 	{settingsPageLayout, "List row height", "Height of each row in the Changes and Editor file lists"},
-	{settingsPageLayout, "Author picture size", "Size of the author's picture in commit, branch and stash lists and the user banner"},
+	{settingsPageLayout, "Author picture size", "Size of the author's picture on commits, branches, stashes, pull requests, issues and the user banner"},
 
 	{settingsPageBehavior, "Conflict and hunk buttons", "Choose icons, icons with labels, or guided conflict resolution"},
 	{settingsPageBehavior, "Show diffs side by side", "Diff reading"},
@@ -143,7 +143,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageBehavior, "Mark moved lines in diffs", "Diff reading"},
 	{settingsPageBehavior, "Show the line ending in the Editor", "Show whether a file's lines end in LF or CRLF in the Editor's header, where it can be converted. The palette's Convert line endings commands work either way."},
 	{settingsPageBehavior, "Open the Graph on every branch", "The Graph shows all branches when it opens, not only the one checked out. History always shows the checked-out branch."},
-	{settingsPageBehavior, "Show commit types as tags", "The type a commit starts with, such as feat: or fix:, becomes a colored tag in History, the Graph and the push dialog. Turn it off to read commits as they were written."},
+	{settingsPageBehavior, "Show commit types as tags", "The type a commit starts with, such as feat: or fix:, becomes a colored tag wherever commits are listed or opened. Turn it off to read commits as they were written."},
 	{settingsPageBehavior, "Highlight changed files and folders", "Color the names of uncommitted files, and the folders that hold them, in the Code file tree"},
 	{settingsPageBehavior, "Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts"},
 	{settingsPageBehavior, "Read jj repositories with jj", "Changes and file lists"},

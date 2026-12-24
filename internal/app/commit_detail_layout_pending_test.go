@@ -265,7 +265,7 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 							leftRight, topBottom, whitespace)
 					}
 				}
-				for _, label := range []string{commit.Subject, commit.Hash, "Copy commit hash", "Compare commit with HEAD"} {
+				for _, label := range []string{"Chore", strings.TrimPrefix(commit.Subject, "chore: "), commit.Hash, "Copy commit hash", "Compare commit with HEAD"} {
 					r, ok := tt.Find(label)
 					if !ok || r.X < 0 || r.X+r.W > float32(width)+1 {
 						t.Fatalf("commit header %q is missing or overflows: %+v", label, r)

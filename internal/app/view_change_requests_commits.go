@@ -103,9 +103,11 @@ func (a *app) requestCommitRow(item forge.ChangeRequest, commit forge.ReviewComm
 			m.Item(tr("Copy commit hash")).OnClick(handler(copyHash))
 		})
 		open.Children(func() {
-			a.personAvatar(commit.Author, a.requestAuthorPicture(item, commit.Author), 28)
+			a.personAvatar(commit.Author, a.requestAuthorPicture(item, commit.Author))
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(commit.Title).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…")).Tooltip(commit.Title)
+				ui.DynamicOn(live(func() bool { return a.settings.HideCommitTypeTags }), func(bool) {
+					a.taggedSubject(commit.Title, nil, smallText(2), []s.Attr{s.FontWeight(s.Bold), s.Ellipsis("…")})
+				})
 				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
 					if commit.Author != "" {
 						ui.Text(commit.Author).Style(smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))

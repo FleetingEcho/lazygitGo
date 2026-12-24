@@ -82,7 +82,7 @@ func (a *app) issueHeader(issue forge.Issue) {
 			statePill(label, color, icon)
 		})
 		if issue.Author != "" {
-			a.personAvatar(issue.Author, issue.AuthorAvatar, 20)
+			a.personAvatar(issue.Author, issue.AuthorAvatar)
 			ui.Text(issue.Author).Style(s.FontWeight(s.Bold))
 		}
 		if age := relativeTime(issue.CreatedAt); age != "" {

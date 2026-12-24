@@ -77,6 +77,9 @@ func TestCommitListsTagTypesUnlessTurnedOff(t *testing.T) {
 		h.app.settings.HideCommitTypeTags = true
 		h.refresh()
 		h.refresh()
+		if h.tester.HasText("Feature") || h.tester.HasText("Performance") {
+			t.Fatalf("section %d still tags the opened commit: %q", section, h.texts())
+		}
 		if h.tester.HasText("terminal: keep output when the shell is lost") || !h.tester.HasText("fix(terminal): keep output when the shell is lost") {
 			t.Fatalf("section %d still tags: %q", section, h.texts())
 		}
