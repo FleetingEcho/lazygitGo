@@ -1140,9 +1140,13 @@ type app struct {
 	// safetyJournalAsked is the level that question asks about.
 	safetyJournalAsked repository.SafetyLevel
 	// actionStarted and actionTitle describe the repository action running now,
-	// for the status bar's tooltip.
+	// for the header and the status bar: actionDoing says what it does, and
+	// actionVerb is the English message it ends with.
 	actionStarted time.Time
 	actionTitle   string
+	actionVerb    string
+	actionDoing   string
+	workingLast   string
 	renameBranch  string
 	remoteManager remoteManager
 	// remoteListWidth and remoteListCollapsed are the Manage Remotes list

@@ -1164,7 +1164,8 @@ func (a *app) beginRepositoryActionMessage(
 		previousOperations[record.ID] = true
 	}
 	a.actionBusy = true
-	a.actionStarted, a.actionTitle = time.Now(), message
+	a.startAction(message)
+	startedAction = &actionRun{app: a, started: a.actionStarted}
 	a.actionError = ""
 	a.actionFailure = nil
 	ctx := a.repositoryWork.Context()
@@ -1385,9 +1386,14 @@ func (a *app) beginRefresh() {
 	if row, ok := a.selectedChange(); ok {
 		selectedPath = row.file.Path
 	}
+	busy := a.actionBusy
 	a.beginRepositoryAction(selectedPath, func(context.Context, repository.Session) error {
 		return nil
 	}, nil)
+	if !busy && a.actionBusy {
+		// It ends without a message, and this only names it while it runs.
+		a.actionDoing = tr("Refreshing")
+	}
 }
 
 // repositorySelection is what the sections show, named rather than indexed:

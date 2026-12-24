@@ -1831,6 +1831,13 @@ func iconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run f
 	}, false)
 }
 
+// busyIconButton is iconButton whose icon turns while busy says so.
+func busyIconButton(label, tooltip string, icon *ui.SVG, disabled, busy func() bool, run func()) ui.Element {
+	return renderActionControl(actionControl{
+		label: label, tooltip: tooltip, icon: icon, disabledWhen: disabled, busyWhen: busy, run: run,
+	}, false)
+}
+
 // rowIconButton is a small action in a panel's heading.
 func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
 	// The same button as the toolbar's icon buttons, only smaller: its face,

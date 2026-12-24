@@ -341,7 +341,8 @@ func (a *app) followState(window *ui.Context) {
 	if !a.working() {
 		a.actionStarted = time.Time{}
 	} else if a.actionStarted.IsZero() {
-		a.actionStarted = time.Now()
+		// Work that says nothing of itself; what ran before is not its name.
+		a.startAction("")
 	}
 	a.flushToasts(window)
 }
@@ -621,6 +622,9 @@ func (a *app) headerViewWithID(keyboardID string) {
 			iconButton("Restore diff view", "Restore diff view", chevronLeftIcon, nil, a.closeDiffFullscreen)
 		}
 		a.headerSummary()
+		// After the branch and its counts, so that nothing moves as it comes.
+		a.workingBadge("Repository header")
+		a.workingLine()
 		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.headerButtons)
 	})
 }
@@ -833,9 +837,9 @@ func (a *app) headerButtons() {
 	}
 	shown := func(when func() bool, button func()) { ui.Show(liveBool(when), button) }
 	noRemote := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }
-	remoteButton := func(id, label, tip string, icon *ui.SVG, run func()) {
+	remoteButton := func(id, label, tip string, icon *ui.SVG, busy func() bool, run func()) {
 		shown(action(id), func() {
-			iconButton(label, tip, icon, noRemote, run).
+			busyIconButton(label, tip, icon, noRemote, busy, run).
 				Tooltip(live(func() string { return noRemoteTip(a, tr(tip)) }))
 		})
 	}
@@ -875,11 +879,11 @@ func (a *app) headerButtons() {
 					return
 				}
 				if !failed {
-					remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.beginFetch)
+					remoteButton("fetch", "Fetch", "Fetch from the remotes", fetchIcon, a.remoteActionRunning("Fetched"), a.beginFetch)
 					return
 				}
 				shown(action("fetch"), func() {
-					iconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.beginFetch).
+					busyIconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.remoteActionRunning("Fetched"), a.beginFetch).
 						Tooltip(live(func() string {
 							return trf("Fetch failed: %s\nClick to try again.", fetchErrorSummary(a.fetchFailure()))
 						})).
@@ -896,7 +900,7 @@ func (a *app) headerButtons() {
 				compactIconButton(navButtonBase()).Label(tr("Pull")).Tooltip(tr("Checking the remote…")).Disabled(true).
 					Children(func() { ui.Spinner().Label(tr("Checking the remote…")) })
 			}, func() {
-				remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.confirmPull)
+				remoteButton("pull", "Pull", "Pull from the upstream branch", pullIcon, a.remoteActionRunning("Pulled"), a.confirmPull)
 			})
 			a.pushButton(action("push"))
 		})
@@ -918,7 +922,7 @@ func (a *app) headerButtons() {
 func (a *app) pushButton(shown func() bool) {
 	ui.Show(liveBool(shown), func() {
 		disabled := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 && !a.pushNeedsRemote() }
-		iconButton("Push", "Push to the remote", pushIcon, disabled, a.confirmPush).
+		busyIconButton("Push", "Push to the remote", pushIcon, disabled, a.remoteActionRunning("Pushed", "Force-pushed"), a.confirmPush).
 			Tooltip(live(func() string {
 				if a.pushNeedsRemote() {
 					return tr("Add a remote to push this repository and share it.")
@@ -1476,19 +1480,7 @@ func (a *app) statusBar() {
 		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
 			// Running work is told beside the repository, where its error would
 			// show, and not among the buttons.
-			ui.Show(liveBool(a.working), func() {
-				// The island's ordinary text is muted by design. Ongoing work
-				// must not disappear into it: use a quiet but clearly tinted
-				// patch for both the shape and the high-contrast text/spinner.
-				badge := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(6), s.Padding(2, 6), radius,
-					s.Background(s.Palette.Warning.Alpha(0.14))).Children(func() {
-					ui.Spinner().Style(s.TextColor(s.Palette.Warning)).Label(tr("Working"))
-					ui.Text(tr("Working…")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning))
-				})
-				// What is running is read only as the tip shows: the command
-				// log is copied for it.
-				richTooltipFunc(badge, tr("Working in the background"), a.workingTip)
-			})
+			a.workingBadge("Status bar")
 			ui.DynamicOn(func() string { trackUI(); return a.actionError }, func(message string) {
 				if message == "" {
 					return

@@ -1,0 +1,147 @@
+package app
+
+import (
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// Running work is told where the eyes are: on the button that was pressed, in
+// the header beside the branch, and as a line along the header's edge. The
+// status bar says the same for who looks there. All wait spinnerDelay, so that
+// a quick action does not flicker.
+
+// workingElapsedAfter is when the time an action has taken starts to show.
+const workingElapsedAfter = 3 * time.Second
+
+// workingShown reports whether running work is on screen now.
+func (a *app) workingShown() bool { return a.loadingVisible("working", a.working()) }
+
+// workingText is what the running work is doing, in a few words. It stays as it
+// was for the moment the indicator outlives the work.
+func (a *app) workingText() string {
+	switch {
+	case !a.working():
+	case a.actionBusy && a.actionDoing != "":
+		a.workingLast = a.actionDoing + "…"
+	case a.actionBusy:
+		a.workingLast = tr("Working…")
+	default:
+		a.workingLast = tr("Running a command") + "…"
+	}
+	return a.workingLast
+}
+
+// startAction records what an action does, from the message it ends with.
+func (a *app) startAction(message string) {
+	a.actionStarted, a.actionTitle = time.Now(), message
+	a.actionVerb, a.actionDoing = workingVerb(message)
+}
+
+// remoteActionRunning reports that a fetch, pull or push runs, wherever it was
+// started: a push begins in its dialog, and the header's button tells of it.
+func (a *app) remoteActionRunning(verbs ...string) func() bool {
+	return func() bool {
+		if !a.actionBusy || !a.workingShown() {
+			return false
+		}
+		for _, verb := range verbs {
+			if strings.HasPrefix(a.actionVerb, verb) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// workingBadge names the running work and how long it has taken. A press opens
+// the command log, and the tip has the commands.
+func (a *app) workingBadge(where string) {
+	ui.Show(live(a.workingShown), func() {
+		badge := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 7), s.MinWidth(0), s.Shrink(1), s.MaxWidth(420),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
+			s.Background(s.Palette.Warning.Alpha(0.14)), s.Hover(s.Background(s.Palette.Warning.Alpha(0.24)))).
+			Label(live(func() string { return tr(where) + ": " + a.workingText() })).
+			OnClick(handler(a.openCommandLog))
+		badge.Children(func() {
+			ui.Spinner().Style(s.TextColor(s.Palette.Warning), s.NoShrink(true)).Label(tr("Working"))
+			ui.Text(live(a.workingText)).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+			a.workingElapsed()
+		})
+		// What is running is read only as the tip shows: the command log is
+		// copied for it.
+		richTooltipFunc(badge, tr("Working in the background"), a.workingTip)
+	})
+}
+
+// workingElapsed counts the seconds of work that takes some.
+func (a *app) workingElapsed() {
+	window := ui.Current()
+	now := ui.NewSignal(time.Now())
+	var tick func()
+	tick = func() {
+		window.After(time.Second, safeEvent0(func() {
+			now.Set(time.Now())
+			tick()
+		}))
+	}
+	tick()
+	elapsed := live(func() string {
+		at := now.Get()
+		if a.actionStarted.IsZero() || at.Sub(a.actionStarted) < workingElapsedAfter {
+			return ""
+		}
+		return elapsedText(at.Sub(a.actionStarted))
+	})
+	ui.Show(func() bool { return elapsed() != "" }, func() {
+		ui.Text(elapsed).Style(s.TextColor(s.Palette.Warning), s.NoShrink(true), smallText(1))
+	})
+}
+
+// workingLine runs along the lower edge of the header while work goes on.
+func (a *app) workingLine() {
+	ui.Show(live(a.workingShown), func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(8), s.Right(8), s.Bottom(0), s.Height(2)).
+			Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
+				color := p.Theme().Warning
+				if p.Preferences().ReduceMotion {
+					p.Fill(r, color.Alpha(.7), 1)
+					return
+				}
+				p.AnimationFrameRate(30)
+				p.Fill(r, color.Alpha(.16), 1)
+				x, width := workingLineSegment(r.W, p.Now())
+				if width > 0 {
+					p.Fill(ui.Rect{X: r.X + x, Y: r.Y, W: width, H: r.H}, color, 1)
+				}
+			}))
+	})
+}
+
+// workingLineSegment is the lit part of a line: it enters at the left end and
+// leaves at the right one, over and over.
+func workingLineSegment(width float32, now time.Time) (x, length float32) {
+	const period = 1600
+	full := width * .3
+	start := float32(now.UnixMilli()%period)/period*(width+full) - full
+	end := min(start+full, width)
+	start = max(start, 0)
+	return start, max(end-start, 0)
+}
+
+// actionRun is an action a press started.
+type actionRun struct {
+	app     *app
+	started time.Time
+}
+
+// startedAction is the latest action begun, by which a button learns that its
+// press began one. Only the UI thread touches it.
+var startedAction *actionRun
+
+// slow reports that the action still runs, after spinnerDelay.
+func (r *actionRun) slow() bool {
+	return r != nil && r.app.actionBusy && r.app.actionStarted.Equal(r.started) && r.app.workingShown()
+}

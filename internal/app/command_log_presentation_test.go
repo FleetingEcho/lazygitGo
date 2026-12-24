@@ -78,15 +78,22 @@ func TestStatusIslandWorkingStateIsHighContrast(t *testing.T) {
 		{name: "custom command", customJob: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			pass := slowSpinnerClock(t)
 			h := menuTestApp(t)
 			h.app.actionBusy = test.action
 			h.app.customCommandRunning = test.customJob
 			h.refresh()
-			if !h.tester.HasText("Working…") {
+			pass(spinnerDelay)
+			h.refresh()
+			label := "Status bar: Working…"
+			if test.customJob {
+				label = "Status bar: Running a command…"
+			}
+			if _, ok := h.tester.Find(label); !ok {
 				t.Fatal("working indicator is missing from the status island")
 			}
 			theme := themeForSettings(h.app.settings, false)
-			if !rectHasColor(h.tester, "Working…", theme.Warning) {
+			if !rectHasColor(h.tester, label, theme.Warning) {
 				t.Fatal("working indicator is still a low-contrast muted status")
 			}
 		})
