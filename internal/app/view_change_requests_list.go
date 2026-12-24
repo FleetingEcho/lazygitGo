@@ -78,10 +78,12 @@ func (a *app) requestHostingAccount() (hostingAccount, bool) {
 // changeRequestToolbarURLs falls back to the repository address when the list
 // has no request URLs, such as a project with no open requests.
 func (a *app) changeRequestToolbarURLs() (create, issues string) {
+	issues = a.requestIssuesURL()
 	if a.hostingNotApplied() {
-		return "", ""
+		// The issues may be elsewhere than the Git host.
+		return "", issues
 	}
-	create, issues = a.changeRequests.newURL, a.requestIssuesURL()
+	create = a.changeRequests.newURL
 	if create != "" && issues != "" {
 		return create, issues
 	}
@@ -323,6 +325,15 @@ func (a *app) changeRequestListPane() {
 			appCreate.show = a.requestCreateInApp
 			openIssues := a.requestPageAction("Issues", "Open this project's issues in your browser", issueIcon, 3, issues)
 			openIssues.show = func() bool { return issues() != "" }
+			openIssues.button = func() {
+				a.requestPageButton("Issues", "Open this project's issues in your browser", issueIcon, issues).
+					Tooltip(live(func() string {
+						if tracker, _ := a.requestIssuesPage(); tracker != "" {
+							return trf("Open %s in your browser", tracker)
+						}
+						return tr("Open this project's issues in your browser")
+					}))
+			}
 			headerActions([]headerAction{
 				refreshAction(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
 					busy: func() bool { return cr.loading }, run: a.refreshChangeRequests}, 1),
@@ -367,8 +378,8 @@ func (a *app) changeRequestListPane() {
 
 // requestPageButton opens a page of the hosting site, and rests while the
 // repository gives no address for it.
-func (a *app) requestPageButton(label, tooltip string, icon *ui.SVG, address func() string) {
-	flatIconButton(label, tooltip, icon, 14, 3,
+func (a *app) requestPageButton(label, tooltip string, icon *ui.SVG, address func() string) ui.Element {
+	return flatIconButton(label, tooltip, icon, 14, 3,
 		func() bool { return address() == "" || a.openExternalURL == nil },
 		func() {
 			if target := address(); target != "" && a.openExternalURL != nil {

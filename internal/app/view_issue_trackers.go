@@ -232,7 +232,7 @@ func (a *app) issueTrackerEditorModal() {
 		hostingSettingRow("Project keys", "Only for issues such as ABC-123: the part before the dash, several with commas. Leave it empty for issues such as #1234", func() {
 			field("Project keys", bind(&edit.keys), example("ABC"))
 		})
-		hostingSettingRow("Issue list", "Optional: the page of all issues, which the Issues button opens", func() {
+		hostingSettingRow("Issue list", "Optional: the page the Issues button opens. Left empty, it opens the tracker's home page", func() {
 			field("Issue list", bind(&edit.list), example("https://tracker.example.com/issues"))
 		})
 		preview := func() string {

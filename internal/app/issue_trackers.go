@@ -320,17 +320,53 @@ func (a *app) leaveHiddenIssues() {
 	a.ensureVisibleSection()
 }
 
-// requestIssuesURL is the page of all issues the toolbar opens, "" for none.
+// requestIssuesURL is the page of issues the toolbar opens, "" for none.
 func (a *app) requestIssuesURL() string {
+	_, address := a.requestIssuesPage()
+	return address
+}
+
+// requestIssuesPage is the page of the first of the repository's sources to
+// have one, with the tracker's name, which is empty for the Git host.
+func (a *app) requestIssuesPage() (tracker, address string) {
 	choice, _ := a.issueChoice()
 	for _, id := range choice.Sources {
 		if id == issueHostSource {
 			if address := a.hostIssuesURL(); address != "" {
-				return address
+				return "", address
 			}
-		} else if at := issueTrackerIndex(a.settings.IssueTrackers, id); at >= 0 && a.settings.IssueTrackers[at].ListURL != "" {
-			return a.settings.IssueTrackers[at].ListURL
+		} else if at := issueTrackerIndex(a.settings.IssueTrackers, id); at >= 0 {
+			t := a.settings.IssueTrackers[at]
+			if address := t.page(); address != "" {
+				return t.Name, address
+			}
 		}
+	}
+	return "", ""
+}
+
+// page is the tracker's list of issues or, where none was given, the folder
+// its issues are in: https://jira.example.com/ for .../browse/{id}, and
+// https://example.com/bugs/ for .../bugs/view.php?id={id}.
+func (t issueTracker) page() string {
+	if t.ListURL != "" {
+		return t.ListURL
+	}
+	parsed, err := url.Parse(t.Link)
+	if err != nil || parsed.Host == "" || strings.Contains(parsed.Host, "{id}") {
+		return ""
+	}
+	folder := parsed.Path
+	if before, _, inPath := strings.Cut(folder, "{id}"); inPath {
+		// The part before the number names what it is, as browse or issue.
+		folder = strings.TrimRight(before[:strings.LastIndexByte(before, '/')+1], "/")
+	}
+	home := url.URL{Scheme: parsed.Scheme, Host: parsed.Host, Path: folder[:strings.LastIndexByte(folder, '/')+1]}
+	if home.Path == "" {
+		home.Path = "/"
+	}
+	if address := home.String(); ui.SafeToOpen(address) {
+		return address
 	}
 	return ""
 }
