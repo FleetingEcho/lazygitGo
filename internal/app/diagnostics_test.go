@@ -110,7 +110,7 @@ func TestDiagnosticsInSettings(t *testing.T) {
 		t.Fatalf("no button: %q", h.texts())
 	}
 	// What a row is about is in its badge, not under its label.
-	const about = "Crash logs and version details in one text file, to read or attach to an issue. Nothing is sent."
+	const about = "Crash logs stay on this computer. The app never uploads them.\nExport saves one text file where you choose. You can read, edit or delete it, and nobody gets it unless you send it yourself.\nPasswords and tokens the app recognizes and your home folder's path are taken out. Error messages can still name files, branches and servers, so read it before you share it."
 	if h.tester.HasText(about) {
 		t.Error("the explanation is on the page")
 	}
@@ -122,6 +122,7 @@ func TestDiagnosticsInSettings(t *testing.T) {
 	if !h.tester.HasText(about) {
 		t.Errorf("the badge does not explain: %q", h.texts())
 	}
+	hostedShot(t, "settings-diagnostics-badge", h.tester)
 	h.app.settingsUI.page = settingsPageAppearance
 	h.refresh()
 	hostedShot(t, "settings-appearance", h.tester)

@@ -1896,7 +1896,7 @@ func (a *app) updatesSettings() {
 			window.OpenURL(projectRepositoryURL)
 		}))
 	})
-	settingRow("Diagnostics", "Crash logs and version details in one text file, to read or attach to an issue. Nothing is sent.", func() {
+	settingRow("Diagnostics", "Crash logs stay on this computer. The app never uploads them.\nExport saves one text file where you choose. You can read, edit or delete it, and nobody gets it unless you send it yourself.\nPasswords and tokens the app recognizes and your home folder's path are taken out. Error messages can still name files, branches and servers, so read it before you share it.", func() {
 		iconTextButton("Export diagnostics", "Export diagnostics", exportIcon, false, a.exportDiagnostics)
 	})
 }
