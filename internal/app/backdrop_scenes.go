@@ -23,6 +23,8 @@ type backdropScene struct {
 	settles bool
 	// gathers is set where it piles up, as deep as the user chooses.
 	gathers bool
+	// shows is set where the user chooses between a program and chance.
+	shows bool
 	// faint scenes cover more of a panel, so they stay further behind its text.
 	faint bool
 	// rate is how many pictures show in a second, backdropRate when 0.
@@ -48,7 +50,7 @@ var backdropScenes = map[string]*backdropScene{
 		night: sceneTints("#5dffa0", "#2fe6b0", "#4a8cff", "#b45cff"), day: sceneTints("#1fbf78", "#22b5a0", "#5a86e8", "#a56be0")},
 	"circuit": {faint: true, rate: circuitRate, paint: paintCircuit,
 		night: sceneTints("#2fe0ff", "#8f7bff", "#ffffff", "#ffffff"), day: sceneTints("#0a94c4", "#6a55e0", "#123a6e", "#123a6e")},
-	"fireworks": {faint: true, paint: paintFireworks,
+	"fireworks": {faint: true, shows: true, paint: paintFireworks,
 		night: sceneTints("#ffc766", "#ff6474", "#6db6ff", "#8ff0b4"), day: sceneTints("#c98a10", "#d8374e", "#2f74d0", "#1f9d62")},
 	"bubbles": {layOut: layOutBubbles,
 		night: sceneTints("#cfe6ff", "#d9f3ff", "#e2dcff", "#d5fff4"), day: sceneTints("#4f86c0", "#4a9bb8", "#7a76c4", "#4aa091")},
@@ -71,6 +73,8 @@ type backdropTune struct {
 	Lie *float64 `json:"lie,omitempty"`
 	// Deep is how high the snow piles up, in DIPs, defaultDeep when missing.
 	Deep *float64 `json:"deep,omitempty"`
+	// Random has fireworks come by chance and not in a program.
+	Random bool `json:"random,omitempty"`
 }
 
 const defaultLie, maxLie = 30.0, 120.0
@@ -114,6 +118,9 @@ type sceneChoice struct {
 	lie float64
 	// deep is how high the snow piles up.
 	deep float64
+	// random has fireworks come by chance, and seed sets which there are.
+	random bool
+	seed   int
 }
 
 var currentScene atomic.Pointer[sceneChoice]
@@ -125,7 +132,7 @@ func setScene(settings appSettings) {
 		return
 	}
 	tune := settings.BackdropTunes[settings.BackdropEffect]
-	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep()}
+	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, seed: fireworkSeed}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
