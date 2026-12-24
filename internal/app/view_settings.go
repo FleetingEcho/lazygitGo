@@ -1852,7 +1852,7 @@ func (a *app) startSectionSelect() {
 		a.settings.OverviewStartConfigured = true
 		a.settingsChanged()
 	})
-	settingRow("Start page", "The first page of a repository you open", func() {
+	settingRow("Start page", "The first page of a repository with no saved place to return to", func() {
 		recordedInput(selectField(choice, live(labels))).Label(tr("Start page")).Style(s.Grow(1))
 	})
 }

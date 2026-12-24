@@ -70,7 +70,7 @@ lazygitGo es un cliente Git de escritorio: historial, diffs y conflictos visuale
 | Ver varios repositorios | **Resumen** en Inicio |
 | Desde una terminal | `lazygitgo .` o `lazygitgo "path/to/repository"` |
 
-Activa **Retomar mi espacio de trabajo** en **Configuración → Comportamiento** para volver a la última página de cada repositorio con los mismos filtros, la selección y la posición de desplazamiento.
+Activa **Retomar mi espacio de trabajo** en **Configuración → Comportamiento** para volver a la última página de cada repositorio con los mismos filtros, la selección y la posición de desplazamiento. Está activado de forma predeterminada. El tamaño y el plegado de los paneles se recuerdan siempre.
 
 En macOS, si falta el comando `lazygitgo`, ejecuta **Instalar el comando de terminal lazygitGo** desde la Paleta de comandos.
 

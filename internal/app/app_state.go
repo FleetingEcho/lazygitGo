@@ -550,11 +550,15 @@ type app struct {
 	// navPaneCollapsed hides the workspace section list while keeping the
 	// active section on screen and a narrow restore rail within reach.
 	navPaneCollapsed bool
-	workspaceTab     int
-	resume           workspaceResume
-	cockpit          cockpitUIState
-	changeRequests   changeRequestsUIState
-	issues           issuesUIState
+
+	// layoutBase is the layout as this page last shared it with the window, so
+	// that only what the user changes here is remembered.
+	layoutBase     map[string]layoutValue
+	workspaceTab   int
+	resume         workspaceResume
+	cockpit        cockpitUIState
+	changeRequests changeRequestsUIState
+	issues         issuesUIState
 	// lastRemoteContainers is the tab of the remote dialog used last.
 	lastRemoteContainers bool
 	// listPlaces and listContainersAt replace the engines' contexts in tests.

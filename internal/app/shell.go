@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -307,6 +308,12 @@ type shell struct {
 	// tabsSaved is what the open-tabs file last held, so a frame writes only
 	// when the tabs changed.
 	tabsSaved string
+
+	// layout is the pane sizes and folds every page shares, by layoutField key;
+	// layoutDirty says the file is behind, and layoutTimer waits to write it.
+	layout      map[string]json.RawMessage
+	layoutDirty bool
+	layoutTimer *time.Timer
 }
 
 // newShell builds the window's frame without a window yet: a test builds one
@@ -344,6 +351,7 @@ func (s *shell) loadPreferences() {
 	}
 	if s.pathUserData != "" {
 		s.settings = normalizeSettings(loadAppSettings(s.pathUserData))
+		s.loadLayout()
 		setCodeSearchIndexLimitGiB(s.settings.CodeSearchIndexLimitGiB)
 		applyHostingToolPaths(s.settings)
 		applyContainerPaths(s.settings)

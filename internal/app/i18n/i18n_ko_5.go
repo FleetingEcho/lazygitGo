@@ -188,7 +188,7 @@ func init() {
 		"The shortcut %s is already used by “%s”.":                  "단축키 %s은(는) 이미 “%s”에서 사용 중입니다.",
 		"The same command is already saved as “%s”.":                "같은 명령이 이미 “%s”(으)로 저장되어 있습니다.",
 		"Start page": "시작 페이지",
-		"The first page of a repository you open": "저장소를 열 때 처음 보이는 페이지",
+		"The first page of a repository with no saved place to return to": "저장된 마지막 위치가 없는 저장소를 열 때 처음 보이는 페이지",
 		"Run it here": "여기에서 실행",
 		"any command": "모든 명령",
 		"{{branch}} {{commit}} {{file}} … stand for what you have selected": "{{branch}} {{commit}} {{file}} 등은 선택한 항목을 뜻합니다",

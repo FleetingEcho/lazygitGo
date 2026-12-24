@@ -123,7 +123,7 @@ var paletteModesSpanish = map[string]string{
 	"The shortcut %s is already used by “%s”.":                  "El atajo %s ya está asignado a «%s».",
 	"The same command is already saved as “%s”.":                "El mismo comando ya está guardado como «%s».",
 	"Start page": "Página de inicio",
-	"The first page of a repository you open": "La página que se muestra primero al abrir un repositorio",
+	"The first page of a repository with no saved place to return to": "La primera página de un repositorio que no tiene una posición guardada",
 	"Run it here": "Ejecutar aquí",
 	"Terminal":    "Terminal",
 	"any command": "cualquier comando",

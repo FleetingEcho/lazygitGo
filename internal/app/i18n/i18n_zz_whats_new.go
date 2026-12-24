@@ -3,6 +3,8 @@ package i18n
 func init() {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
+			"Opens as you left it": "打开就是上次的样子",
+			"Pane sizes, folds, open repositories and your place in each come back when you restart.": "面板大小、收起状态、打开的仓库和各自的位置，重启后都会恢复。",
 			"Try it":                               "试试",
 			"What's new":                           "新功能",
 			"Recent features worth a try":          "最近新增、值得一试的功能",
@@ -24,6 +26,8 @@ func init() {
 			"A new worktree can bring your ignored files along and run a setup command.":  "新建工作树时可以带上被忽略的文件，并自动运行一条准备命令。",
 		},
 		"zh-Hant": {
+			"Opens as you left it": "開啟就是上次的樣子",
+			"Pane sizes, folds, open repositories and your place in each come back when you restart.": "面板大小、收合狀態、開啟的儲存庫和各自的位置，重新啟動後都會還原。",
 			"Try it":                               "試試",
 			"What's new":                           "新功能",
 			"Recent features worth a try":          "最近新增、值得一試的功能",
@@ -45,6 +49,8 @@ func init() {
 			"A new worktree can bring your ignored files along and run a setup command.":  "新增工作樹時可以帶上被忽略的檔案，並自動執行一條準備命令。",
 		},
 		"ja": {
+			"Opens as you left it": "前回の状態のまま起動",
+			"Pane sizes, folds, open repositories and your place in each come back when you restart.": "ペインのサイズや折りたたみ、開いていたリポジトリとその位置が、再起動後も元に戻ります。",
 			"Try it":                               "試す",
 			"What's new":                           "新機能",
 			"Recent features worth a try":          "最近追加された注目の機能",
@@ -66,6 +72,8 @@ func init() {
 			"A new worktree can bring your ignored files along and run a setup command.":  "新しいワークツリーに無視ファイルをコピーし、準備コマンドを実行できます。",
 		},
 		"ko": {
+			"Opens as you left it": "마지막 모습 그대로 열기",
+			"Pane sizes, folds, open repositories and your place in each come back when you restart.": "창 크기와 접힘 상태, 열어 둔 저장소와 각각의 위치가 다시 시작해도 그대로 돌아옵니다.",
 			"Try it":                               "사용해 보기",
 			"What's new":                           "새로운 기능",
 			"Recent features worth a try":          "최근 추가된 써 볼 만한 기능",
@@ -87,6 +95,8 @@ func init() {
 			"A new worktree can bring your ignored files along and run a setup command.":  "새 워크트리에 무시된 파일을 가져오고 설정 명령을 실행할 수 있습니다.",
 		},
 		"es": {
+			"Opens as you left it": "Se abre como lo dejaste",
+			"Pane sizes, folds, open repositories and your place in each come back when you restart.": "El tamaño y el plegado de los paneles, los repositorios abiertos y tu posición en cada uno vuelven al reiniciar.",
 			"Try it":                               "Probar",
 			"What's new":                           "Novedades",
 			"Recent features worth a try":          "Funciones recientes que vale la pena probar",
@@ -108,6 +118,8 @@ func init() {
 			"A new worktree can bring your ignored files along and run a setup command.":  "Un árbol de trabajo nuevo puede traer tus archivos ignorados y ejecutar un comando de preparación.",
 		},
 		"fr": {
+			"Opens as you left it": "Tout s’ouvre comme avant",
+			"Pane sizes, folds, open repositories and your place in each come back when you restart.": "La taille et le repli des panneaux, les dépôts ouverts et votre position dans chacun reviennent au redémarrage.",
 			"Try it":                               "Essayer",
 			"What's new":                           "Nouveautés",
 			"Recent features worth a try":          "Fonctions récentes à essayer",
