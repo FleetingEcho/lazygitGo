@@ -84,6 +84,7 @@ func Main() {
 		return
 	}
 
+	startFaultLog()
 	setupUpdater()
 	// The window reads the history and settings once it exists: the data
 	// directory is resolved from the application, so a first frame already
@@ -164,6 +165,7 @@ func openAppWindow(opener repositoryOpener, path string) {
 	win.OnClosed(safeEvent0(s.authorAvatars.cancel))
 	installNativeHelpShortcut(s)
 	s.start(path)
+	s.tellOfCrash()
 	if queued := externalOpenFiles.attach(s); len(queued) > 0 {
 		s.openExternalPaths(queued)
 	}

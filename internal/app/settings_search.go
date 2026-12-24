@@ -237,6 +237,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageUpdates, "Version", "Current application version"},
 	{settingsPageUpdates, "Update status", "Check for a newer application version"},
 	{settingsPageUpdates, "Repository", "Project page on GitHub"},
+	{settingsPageUpdates, "Diagnostics", "Crash logs and version details in one text file, to read or attach to an issue. Nothing is sent."},
 }
 
 // settingsSearchKeywords are the other words people look a setting up by: what

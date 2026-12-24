@@ -9,6 +9,7 @@ import (
 	"log"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,7 +41,16 @@ func Report(recovered any) {
 		stack = fault.Stack
 	}
 	log.Printf("lazygitGo: recovered background panic: %v\n%s", recovered, stack)
+	if keep := sink.Load(); keep != nil {
+		(*keep)(recovered, stack)
+	}
 }
+
+var sink atomic.Pointer[func(value any, stack []byte)]
+
+// SetSink also gives every reported panic to fn, which must not panic. A
+// packaged app's standard error, where the log goes, is read by nobody.
+func SetSink(fn func(value any, stack []byte)) { sink.Store(&fn) }
 
 // PanicError is a recovered panic as an error, with the stack where it began.
 type PanicError struct {

@@ -1896,6 +1896,9 @@ func (a *app) updatesSettings() {
 			window.OpenURL(projectRepositoryURL)
 		}))
 	})
+	settingRow("Diagnostics", "Crash logs and version details in one text file, to read or attach to an issue. Nothing is sent.", func() {
+		navButton(tr("Export diagnostics")).OnClick(handler(a.exportDiagnostics))
+	})
 }
 
 // workspaceSectionChips toggles sidebar pages directly, keeping their state

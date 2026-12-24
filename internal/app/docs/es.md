@@ -526,4 +526,6 @@ Si un repositorio muy grande va lento, ejecuta **Optimizar el rendimiento del re
 
 **¿La página de Pull Request pide configuración?** No es un error: configura una cuenta de alojamiento de Git.
 
+**¿La aplicación se cerró o muestra un problema inesperado?** Elige **Configuración → Actualizaciones → Exportar diagnóstico** o ejecútalo desde la paleta de comandos. Guarda un archivo de texto con los registros de cierres y los datos de versión. No se envía nada: léelo y adjúntalo a una incidencia.
+
 **¿macOS dice que la app está dañada?** Aún no está notarizada. Muévela a Aplicaciones y elige **Abrir de todos modos** en **Ajustes del Sistema → Privacidad y seguridad**.

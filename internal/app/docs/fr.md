@@ -526,4 +526,6 @@ Si un très gros dépôt est lent, lancez **Optimiser les performances du dépô
 
 **La page Pull Request demande une configuration ?** Ce n’est pas une panne : configurez un compte d’hébergement Git.
 
+**L’application a planté ou affiche un problème inattendu ?** Choisissez **Paramètres → Mises à jour → Exporter le diagnostic**, ou lancez-le depuis la palette de commandes. Un fichier texte réunit les journaux de plantage et les versions. Rien n’est envoyé : relisez-le, puis joignez-le à un ticket.
+
 **macOS dit que l’application est endommagée ?** Elle n’est pas encore notarisée. Placez-la dans Applications puis **Ouvrir quand même** dans **Réglages Système → Confidentialité et sécurité**.

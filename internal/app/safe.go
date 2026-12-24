@@ -21,9 +21,9 @@ func (a *app) recoverBackground() {
 		return
 	}
 	reason := describeFault(r)
+	reportBackgroundPanic(r)
 	if a.update == nil {
 		// The page may not have been attached to a window yet.
-		reportBackgroundPanic(r)
 		return
 	}
 	// Reporting must not become another uncaught panic.

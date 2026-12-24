@@ -526,4 +526,6 @@ If a very large repository is slow, run **Optimize repository performance** from
 
 **The Pull Request page asks for setup?** Nothing is broken; configure a Git hosting account.
 
+**The app crashed or shows an unexpected problem?** Choose **Settings → Updates → Export diagnostics**, or run it from the Command Palette. It saves one text file with the crash logs and version details. Nothing is sent; read it, then attach it to an issue.
+
 **macOS says the app is damaged?** It is not notarized yet. Move it to Applications, then choose **Open Anyway** in **System Settings → Privacy & Security**.
