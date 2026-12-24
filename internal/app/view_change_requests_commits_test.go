@@ -56,7 +56,7 @@ func TestRequestHeaderStaysOnEveryTab(t *testing.T) {
 			saveScreenshot(t, dir, "request-"+name, h.tester)
 		}
 		if name == "commits" {
-			for _, want := range []string{"Fix", "notes: polish the notes", "11111111", "Sam Doe"} {
+			for _, want := range []string{"fix", "notes: polish the notes", "11111111", "Sam Doe"} {
 				if !h.tester.HasText(want) {
 					t.Errorf("commits: no %q: %q", want, h.texts())
 				}

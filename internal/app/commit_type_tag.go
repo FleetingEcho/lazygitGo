@@ -9,26 +9,36 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// commitTypeTag is how a commit list shows one Conventional Commits type: a
-// word, in a color of its own for dark and for light themes.
+// commitTypeTag is how a commit list shows one Conventional Commits type: the
+// word as its author wrote it, never translated, in the type's own color for
+// dark and for light themes.
 type commitTypeTag struct {
-	label       string
+	word        string
 	dark, light s.Color
 }
 
-// commitTypeTags has every type the commit form offers.
+// color is the tag's color in the theme.
+func (tag commitTypeTag) color(t *ui.Theme) s.Color {
+	if t.Dark {
+		return tag.dark
+	}
+	return tag.light
+}
+
+// commitTypeTags has every type the commit form offers, and merges.
 var commitTypeTags = map[string]commitTypeTag{
-	"feat":     {"Feature", s.Hex("#8fe3dc"), s.Hex("#0f766e")},
-	"fix":      {"Fix", s.Hex("#f0959c"), s.Hex("#b42332")},
-	"refactor": {"Refactor", s.Hex("#8ab8ff"), s.Hex("#1f5fbf")},
-	"perf":     {"Performance", s.Hex("#c4b5fd"), s.Hex("#6d3fc4")},
-	"style":    {"Style", s.Hex("#f5a3d0"), s.Hex("#ad2f78")},
-	"test":     {"Test", s.Hex("#f5c518"), s.Hex("#8a6100")},
-	"build":    {"Build", s.Hex("#f7a96b"), s.Hex("#a34e0b")},
-	"ci":       {"CI", s.Hex("#9fb4d8"), s.Hex("#47608c")},
-	"docs":     {"Docs", s.Hex("#9fdb8b"), s.Hex("#3f7a1f")},
-	"chore":    {"Chore", s.Hex("#aeb6c2"), s.Hex("#5b6470")},
-	"revert":   {"Revert", s.Hex("#e0a08a"), s.Hex("#8f4226")},
+	"feat":     {dark: s.Hex("#8fe3dc"), light: s.Hex("#0f766e")},
+	"fix":      {dark: s.Hex("#f0959c"), light: s.Hex("#b42332")},
+	"refactor": {dark: s.Hex("#8ab8ff"), light: s.Hex("#1f5fbf")},
+	"perf":     {dark: s.Hex("#c4b5fd"), light: s.Hex("#6d3fc4")},
+	"style":    {dark: s.Hex("#f5a3d0"), light: s.Hex("#ad2f78")},
+	"test":     {dark: s.Hex("#f5c518"), light: s.Hex("#8a6100")},
+	"build":    {dark: s.Hex("#f7a96b"), light: s.Hex("#a34e0b")},
+	"ci":       {dark: s.Hex("#9fb4d8"), light: s.Hex("#47608c")},
+	"docs":     {dark: s.Hex("#9fdb8b"), light: s.Hex("#3f7a1f")},
+	"chore":    {dark: s.Hex("#aeb6c2"), light: s.Hex("#5b6470")},
+	"revert":   {dark: s.Hex("#e0a08a"), light: s.Hex("#8f4226")},
+	"merge":    {dark: s.Hex("#6fd0f5"), light: s.Hex("#0a6c92")},
 }
 
 // commitTypeAliases are other spellings people write for the types.
@@ -40,9 +50,18 @@ var commitTypeAliases = map[string]string{
 // slash after the first makes it code or an address, as in test::run.
 var taggedSubjectPattern = regexp.MustCompile(`^(\w+)(?:\(([^()]+)\))?(!)?[:：]\s*([^:/\s].*)$`)
 
+// mergeSubjectPattern is a merge's subject as Git and the hosting sites write
+// it. Any other sentence that starts with "Merge" is left alone.
+var mergeSubjectPattern = regexp.MustCompile(`^(?i)(merged?)\s+((?:(?:remote-tracking )?branch(?:es)?|tags?|commits?|pull request|merge request|bookmark|pr|in)\s.*)$`)
+
 // splitTaggedSubject takes the type off a subject. rest keeps the scope, so
 // the tag stands for the type alone and nothing written is lost.
 func splitTaggedSubject(subject string) (tag commitTypeTag, breaking bool, rest string, ok bool) {
+	if m := mergeSubjectPattern.FindStringSubmatch(subject); m != nil {
+		tag = commitTypeTags["merge"]
+		tag.word = m[1]
+		return tag, false, m[2], true
+	}
 	m := taggedSubjectPattern.FindStringSubmatch(subject)
 	if m == nil {
 		return tag, false, subject, false
@@ -54,6 +73,7 @@ func splitTaggedSubject(subject string) (tag commitTypeTag, breaking bool, rest 
 	if tag, ok = commitTypeTags[name]; !ok {
 		return tag, false, subject, false
 	}
+	tag.word = m[1]
 	rest = m[4]
 	if m[2] != "" {
 		rest = m[2] + ": " + rest
@@ -96,17 +116,14 @@ func (a *app) taggedSubject(subject string, selected func() bool, tagSize s.Attr
 // row's own text color; a breaking change ends in "!".
 func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool, size s.Attr) {
 	color := func(t *ui.Theme) s.Color {
-		switch {
-		case selected != nil && selected():
+		if selected != nil && selected() {
 			return t.AccentText
-		case t.Dark:
-			return tag.dark
 		}
-		return tag.light
+		return tag.color(t)
 	}
-	text := tr(tag.label)
+	text := tag.word
 	if breaking {
-		text += " !"
+		text += "!"
 	}
 	pill := ui.Row().Style(s.Align(s.Center), s.Padding(0, 7), s.NoShrink(true), cornerRadius(9), restyled(func(t *ui.Theme) s.Attr {
 		c := color(t)
