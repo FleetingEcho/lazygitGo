@@ -1,9 +1,10 @@
 package i18n
 
-// Palette commands for requests, checks, issues, opening a repository and the
+// What reviewers said, and palette commands for requests, checks, issues, opening a repository and the
 // terminal. Each row is Simplified Chinese, Traditional Chinese, Japanese,
 // Korean, Spanish, French.
 var paletteRequestTranslations = map[string][6]string{
+	"Changes requested":                                 {"要求修改", "要求修改", "変更を要求", "변경 요청됨", "Cambios solicitados", "Modifications demandées"},
 	"Merge pull request":                                {"合并拉取请求", "合併拉取請求", "プルリクエストをマージ", "풀 리퀘스트 병합", "Fusionar pull request", "Fusionner la pull request"},
 	"Approve pull request":                              {"批准拉取请求", "核准拉取請求", "プルリクエストを承認", "풀 리퀘스트 승인", "Aprobar pull request", "Approuver la pull request"},
 	"Mark pull request as ready":                        {"将拉取请求标记为就绪", "將拉取請求標記為就緒", "プルリクエストをレビュー可能にする", "풀 리퀘스트를 검토 준비 완료로 표시", "Marcar pull request como lista", "Marquer la pull request comme prête"},

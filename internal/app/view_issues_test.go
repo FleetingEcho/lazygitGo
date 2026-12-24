@@ -255,6 +255,9 @@ func TestIssuesRowClickChoosesAndTabsCount(t *testing.T) {
 			t.Errorf("no %q tab: %q", want, h.texts())
 		}
 	}
+	for _, theme := range []string{"", "GitHub Light"} {
+		rowShot(t, h, theme, "issues")
+	}
 	rect, ok := h.tester.Find("#11 · lee")
 	if !ok {
 		rect, ok = h.tester.Find("Make the sidebar width adjustable and remember it for every repository that is opened")

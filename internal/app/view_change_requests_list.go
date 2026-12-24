@@ -496,7 +496,7 @@ func (a *app) changeRequestListBody(state requestListState) {
 	cr.list.EndReached = func(int) { a.loadMoreChangeRequests() }
 	cr.list.Chosen = func(int) { a.loadSelectedChangeRequestDetail(false) }
 	a.keyboardList(&cr.list, func() []forge.ChangeRequest { return cr.items }, changeRequestKey, a.changeRequestRow).
-		Style(s.Grow(1), s.MinHeight(0), s.Gap(4))
+		Style(s.Grow(1), s.MinHeight(0))
 	ui.Show(liveBool(func() bool { return cr.loadingMore }), func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Spinner().Label(tr("Fetching"))
@@ -516,66 +516,85 @@ func (a *app) changeRequestListBody(state requestListState) {
 	})
 }
 
-// changeRequestRow is one listed request. The card is the list row itself, so
-// the chosen row's fill stops at the card's border; the gap between cards
-// belongs to the list.
+// changeRequestRow is one listed request: its title, then its number, author,
+// age and branch in quiet type. A third line is there only for an unusual
+// target branch, what the reviewers said and labels.
 func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 	services := currentServices()
-	tone := func(own s.Color) func() s.Color { return func() s.Color { return own } }
 	muted := s.TextColor(s.Palette.TextMuted)
-	card := hostingRowCard(row)
-	card.Children(func() {
-		// On the All tab a colored bar fills the card's left edge and is
-		// clipped by its rounded corners, so there is no gap around it.
-		// The other tabs already say the state, so they have no bar.
-		ui.Show(liveBool(func() bool { return changeRequestFilters[a.changeRequests.filter].filter == forge.FilterAll }), func() {
-			ui.Box().Style(s.Width(4), s.NoShrink(true), s.Background(a.requestStateColor(item.State))).
-				Tooltip(requestStateLabel(item))
-		})
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(9), s.Align(s.Start), s.Padding(9, 0, 9, 10)).Children(func() {
-			if item.Author != "" {
-				a.personAvatar(item.Author, item.AuthorAvatar, 26)
+	icon, color, state := a.requestRowLook(item)
+	line := hostingRow(row, icon, color, state, func() {
+		title := ui.Text(requestListTitle(item)).Style(s.FontWeight(s.Bold), s.MaxLines(2)).Tooltip(item.Title)
+		if item.Draft && item.State == forge.StateOpen {
+			title.Style(muted)
+		}
+		ui.Row().Style(s.Gap(5), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+			a.requestNumberLink(item)
+			rowWho(item.Author, func() string { return requestAge(item) },
+				stateTimes(item.State, item.CreatedAt, item.EndedAt, item.UpdatedAt))
+			// A Gerrit change has no source branch, only the one it targets.
+			if item.SourceBranch != "" {
+				ui.Icon(branchIcon).Style(s.FontSize(11), s.NoShrink(true), muted)
+				ui.Text(middleEllipsis(item.SourceBranch, 26)).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0), muted, smallText(1)).
+					Tooltip(item.SourceBranch + " → " + item.TargetBranch)
 			}
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-				ui.Text(requestListTitle(item)).Style(s.FontWeight(s.Bold), s.MaxLines(2)).Tooltip(item.Title)
-				rowLabels(item.Labels, item.LabelStyles)
-				ui.Row().Style(s.Gap(5), s.Wrap(true), s.Align(s.Center)).Children(func() {
-					a.requestNumberPill(item, tone(s.Palette.TextMuted))
-					if item.Draft {
-						requestRowPill(tr("Draft"), tone(s.Palette.TextMuted), requestDraftIcon)
-					}
-					who := func() string {
-						who := item.Author
-						if age := requestAge(item); age != "" {
-							who = strings.TrimSpace(who + " · " + age)
-						}
-						return who
-					}
-					if who() != "" {
-						ui.Text(live(who)).Style(s.SingleLine(true), muted, smallText(1))
-					}
-				})
-				// Branches are badges; a long name is cut in its middle, where
-				// the part that tells branches apart usually is.
-				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
-					// A Gerrit change has no source branch, only the one it targets.
-					if item.SourceBranch != "" {
-						a.requestRowChip(middleEllipsis(item.SourceBranch, 26), tone(s.Palette.Accent))
-						ui.Text("→").Style(muted, smallText(2))
-					}
-					// The usual target fades; an unusual one (a release branch) shows.
-					target := s.Palette.Accent
-					if isDefaultBranchName(item.TargetBranch) {
-						target = s.Palette.TextMuted
-					}
-					a.requestRowChip(item.TargetBranch, tone(target))
-				})
-			})
 		})
+		verdict, tint := requestVerdict(item)
+		// The usual target goes without saying; a release branch shows.
+		unusual := item.TargetBranch != "" && !isDefaultBranchName(item.TargetBranch)
+		if !unusual && verdict == "" && len(item.Labels) == 0 {
+			return
+		}
+		ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			if unusual {
+				ui.Row().Style(s.MaxWidth(s.Percent(100)), s.Gap(4), s.Align(s.Center)).Children(func() {
+					ui.Text("→").Style(muted, smallText(2))
+					a.requestRowChip(middleEllipsis(item.TargetBranch, 32), func() s.Color { return s.Palette.Accent })
+				})
+			}
+			if verdict != "" {
+				ui.Text(tr(verdict)).Style(s.SingleLine(true), smallText(1), s.TextColor(tint))
+			}
+			rowLabels(item.Labels, item.LabelStyles)
+		})
+	}, func() {
+		if item.Author != "" {
+			ui.Row().Style(s.NoShrink(true)).Tooltip("@" + item.Author).Children(func() {
+				a.personAvatar(item.Author, item.AuthorAvatar, 20)
+			})
+		}
 	})
 	choose := handler(func() { a.chooseChangeRequestRow(row.Index()) })
-	card.ObserveInput(a.rightClickChooses(choose))
+	line.ObserveInput(a.rightClickChooses(choose))
 	row.Element().PopoverMenu(func(m *ui.Menu) { a.changeRequestRowMenu(m, row.Index(), services) })
+}
+
+// requestRowLook is the glyph, color and name of a listed request's state.
+func (a *app) requestRowLook(item forge.ChangeRequest) (*ui.SVG, s.Color, string) {
+	switch {
+	case item.State == forge.StateMerged || item.State == forge.StateClosed:
+		return requestStateIcon(item.State), a.requestStateColor(item.State), requestStateLabel(item)
+	case item.Draft:
+		return requestDraftIcon, s.Palette.TextMuted, tr("Draft")
+	}
+	return pullRequestIcon, a.requestStateColor(item.State), requestStateLabel(item)
+}
+
+// requestVerdict is what reviewers said of an open request, or "". GitLab's
+// listing gives whether it can merge in that place, which is no verdict.
+func requestVerdict(item forge.ChangeRequest) (string, s.Color) {
+	if item.State != forge.StateOpen {
+		return "", s.Palette.TextMuted
+	}
+	switch said := strings.ToLower(item.ReviewDecision); {
+	case said == "approved":
+		return "Approved", s.Palette.Success
+	case said == "changes requested", said == "requested changes":
+		return "Changes requested", s.Palette.Warning
+	case item.Provider == forge.Gerrit:
+		return item.ReviewDecision, s.Palette.TextMuted
+	}
+	return "", s.Palette.TextMuted
 }
 
 // requestHeaderSignature is what of the chosen request its header shows; the
@@ -729,7 +748,8 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 			a.branchChip(item, item.TargetBranch, false)
 		}
 		if age := requestAge(item); age != "" {
-			ui.Text(live(func() string { return requestAge(item) })).Style(muted).Tooltip(requestTime(requestWhen(item)))
+			ui.Text(live(func() string { return requestAge(item) })).Style(muted).
+				Tooltip(stateTimes(item.State, item.CreatedAt, item.EndedAt, item.UpdatedAt))
 		}
 	})
 	// With the page read, the card stands in it, after the description.
@@ -1024,30 +1044,50 @@ func (a *app) requestViewer(detail forge.Detail) (name, avatar string) {
 	return name, ""
 }
 
-// requestWhen is the time a request's age counts from: when a merged or
-// closed one ended, which later activity (a deleted branch, a comment) does
-// not move; else its last update.
-func requestWhen(item forge.ChangeRequest) time.Time {
-	if (item.State == forge.StateMerged || item.State == forge.StateClosed) && !item.EndedAt.IsZero() {
-		return item.EndedAt
-	}
-	return item.UpdatedAt
+// requestAge says what last became of a request and how long ago: merged,
+// closed or opened. An open one that was only touched lately must not read as
+// new, so a last update is named as such, and only stands in for a time the
+// server did not give.
+func requestAge(item forge.ChangeRequest) string {
+	return stateAge(item.State, item.CreatedAt, item.EndedAt, item.UpdatedAt)
 }
 
-// requestAge words that time, naming what it is for a merged or closed one so
-// it is not read as the time the request was opened or last touched.
-func requestAge(item forge.ChangeRequest) string {
-	age := relativeTime(requestWhen(item))
-	if age == "" {
+func issueAge(issue forge.Issue) string {
+	return stateAge(issue.State, issue.CreatedAt, issue.ClosedAt, issue.UpdatedAt)
+}
+
+func stateAge(state forge.State, created, ended, updated time.Time) string {
+	what, when := "opened %s", created
+	switch state {
+	case forge.StateMerged:
+		what, when = "merged %s", ended
+	case forge.StateClosed:
+		what, when = "closed %s", ended
+	}
+	if when.IsZero() {
+		what, when = "updated %s", updated
+	}
+	if when.IsZero() {
 		return ""
 	}
-	if !item.EndedAt.IsZero() {
-		switch item.State {
-		case forge.StateMerged:
-			return trf("merged %s", age)
-		case forge.StateClosed:
-			return trf("closed %s", age)
+	return trf(what, relativeTime(when))
+}
+
+// stateTimes are the full dates behind stateAge, in the reader's own time zone.
+func stateTimes(state forge.State, created, ended, updated time.Time) string {
+	var lines []string
+	add := func(what string, when time.Time) {
+		if !when.IsZero() {
+			lines = append(lines, trf(what, requestTime(when)))
 		}
 	}
-	return age
+	add("opened %s", created)
+	switch state {
+	case forge.StateMerged:
+		add("merged %s", ended)
+	case forge.StateClosed:
+		add("closed %s", ended)
+	}
+	add("updated %s", updated)
+	return strings.Join(lines, "\n")
 }

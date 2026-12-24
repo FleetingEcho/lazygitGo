@@ -397,33 +397,22 @@ func (a *app) requestReadOnly() bool {
 	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canMutateGitWorkspace()
 }
 
-// requestNumberPill is the #number badge of a list row; it opens the request's
-// page in the browser.
-func (a *app) requestNumberPill(item forge.ChangeRequest, color func() s.Color) {
+// requestNumberLink is the #number of a list row; it opens the request's page
+// in the browser.
+func (a *app) requestNumberLink(item forge.ChangeRequest) {
 	label := fmt.Sprintf("#%d", item.Number)
+	number := func() ui.Element {
+		return ui.Text(label).Style(s.SingleLine(true), s.NoShrink(true), smallText(1))
+	}
 	if item.URL == "" || !ui.SafeToOpen(item.URL) || a.openExternalURL == nil {
-		requestRowPill(label, color, nil)
+		number().Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
-	button := navButtonBase().Style(s.Padding(0), s.NoShrink(true), cornerRadius(9)).
+	button := navButtonBase().Style(s.Padding(0), s.NoShrink(true), cornerRadius(3),
+		s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Accent))).
 		Label(label).Tooltip(tr("Open this request in your browser"))
 	button.OnClick(handler(func() { a.openExternalURL(item.URL) }))
-	button.Children(func() { requestRowPill(label, color, nil) })
-}
-
-// requestRowPill is pill for a list row, whose colour follows the choice.
-func requestRowPill(text string, color func() s.Color, icon *ui.SVG) {
-	tint := restyled(func(t *ui.Theme) s.Attr { return s.TextColor(color()) })
-	ui.Row().Style(s.Align(s.Center), s.Gap(3), s.Padding(0, 7), s.NoShrink(true), cornerRadius(9),
-		restyled(func(t *ui.Theme) s.Attr {
-			c := t.Resolve(color())
-			return s.Of(s.Background(c.Alpha(0.16)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.5)))
-		})).Children(func() {
-		if icon != nil {
-			ui.Icon(icon).Style(s.FontSize(11), tint)
-		}
-		ui.Text(text).Style(s.FontWeight(s.Bold), s.SingleLine(true), smallText(2), tint)
-	})
+	button.Children(func() { number() })
 }
 
 // requestRowChip is monoChip for a list row, whose colour follows the choice.

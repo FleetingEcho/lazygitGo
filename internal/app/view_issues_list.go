@@ -100,7 +100,7 @@ func (a *app) issueListPane() {
 				st.list.Chosen = func(int) { a.loadIssueDetail(false) }
 				a.keyboardList(&st.list, func() []forge.Issue { return st.items },
 					func(i forge.Issue) int { return i.Number }, a.issueRow).
-					Style(s.Grow(1), s.MinHeight(0), s.Gap(6))
+					Style(s.Grow(1), s.MinHeight(0))
 				ui.Show(liveBool(func() bool { return st.loading }), func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						ui.Spinner().Label(tr("Fetching"))
@@ -176,51 +176,42 @@ func (a *app) issueStateTabRow() {
 	})
 }
 
-// issueRow is one listed issue: its state, title, number, labels, and who is
-// on it.
+// issueRow is one listed issue: its state, title, number, author, age and
+// labels, and who is on it.
 func (a *app) issueRow(issue forge.Issue, row ui.ListRow) {
 	services := currentServices()
 	muted := s.TextColor(s.Palette.TextMuted)
 	label, color, icon := issueStateLook(issue.State)
-	card := hostingRowCard(row).Style(s.Gap(10), s.Align(s.Start))
-	card.Children(func() {
-		ui.Box().Style(s.NoShrink(true), s.Padding(11, 0, 0, 11)).Children(func() {
-			ui.Icon(icon).Style(s.FontSize(16), s.TextColor(color)).Label(label)
-		})
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5), s.Padding(10, 0)).Children(func() {
-			ui.Text(issue.Title).Style(s.FontWeight(s.Bold), s.MaxLines(2)).Tooltip(issue.Title)
-			rowLabels(issue.Labels, issue.LabelStyles)
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				meta := func() string {
-					parts := []string{fmt.Sprintf("#%d", issue.Number), issue.Author, relativeTime(issue.UpdatedAt)}
-					kept := parts[:0]
-					for _, part := range parts {
-						if part != "" {
-							kept = append(kept, part)
-						}
-					}
-					return strings.Join(kept, " · ")
-				}
-				ui.Text(live(meta)).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), muted, smallText(1))
-				if issue.Comments > 0 {
-					ui.Row().Style(s.Gap(3), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-						ui.Icon(issueCommentIcon).Style(s.FontSize(12), muted)
-						ui.Text(strconv.Itoa(issue.Comments)).Style(muted, smallText(1))
-					})
-				}
-				for i, person := range issue.Assignees {
-					if i == 3 {
-						break
-					}
-					ui.Row().Style(s.NoShrink(true)).Tooltip("@" + person.Username).Children(func() {
-						a.personAvatar(person.Username, person.Avatar, 18)
-					})
-				}
+	line := hostingRow(row, icon, color, label, func() {
+		ui.Text(issue.Title).Style(s.FontWeight(s.Bold), s.MaxLines(2)).Tooltip(issue.Title)
+		ui.Row().Style(s.Gap(7), s.Wrap(true), s.Align(s.Center)).Children(func() {
+			ui.Row().Style(s.Gap(5), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+				ui.Text(fmt.Sprintf("#%d", issue.Number)).Style(s.SingleLine(true), s.NoShrink(true), muted, smallText(1))
+				rowWho(issue.Author, func() string { return issueAge(issue) },
+					stateTimes(issue.State, issue.CreatedAt, issue.ClosedAt, issue.UpdatedAt))
 			})
+			if issue.Comments > 0 {
+				ui.Row().Style(s.Gap(3), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Icon(issueCommentIcon).Style(s.FontSize(12), muted)
+					ui.Text(strconv.Itoa(issue.Comments)).Style(muted, smallText(1))
+				})
+			}
+			rowLabels(issue.Labels, issue.LabelStyles)
+		})
+	}, func() {
+		if len(issue.Assignees) == 0 {
+			return
+		}
+		ui.Row().Style(s.Gap(3), s.NoShrink(true)).Children(func() {
+			for _, person := range issue.Assignees[:min(3, len(issue.Assignees))] {
+				ui.Row().Style(s.NoShrink(true)).Tooltip("@" + person.Username).Children(func() {
+					a.personAvatar(person.Username, person.Avatar, 20)
+				})
+			}
 		})
 	})
 	choose := handler(func() { a.chooseIssueRow(row.Index()) })
-	card.ObserveInput(a.rightClickChooses(choose))
+	line.ObserveInput(a.rightClickChooses(choose))
 	row.Element().PopoverMenu(func(m *ui.Menu) {
 		canBrowse := issue.URL != "" && a.openExternalURL != nil
 		m.Item(tr("Open in browser")).Disabled(!canBrowse).OnClick(handler(func() { a.openExternalURL(issue.URL) }))
