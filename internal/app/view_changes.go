@@ -1416,12 +1416,14 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		reveal := func() bool { return hover.Get() || row.Selected() }
 		if file.HasMergeConflicts {
 			ui.Show(reveal, func() {
-				rowIconButton(trf("Use current %s", file.Path), "Resolve with the current side", useCurrentIcon,
-					func() { a.resolveConflictFile(file, true) })
-				rowIconButton(trf("Use incoming %s", file.Path), "Resolve with the incoming side", useIncomingIcon,
-					func() { a.resolveConflictFile(file, false) })
-				rowIconButton(trf("Mark resolved %s", file.Path), "Mark resolved by staging the file as it is", commitIcon,
-					func() { a.beginStageFile(file, true) })
+				listRowActions(func() {
+					listRowButton(trf("Use current %s", file.Path), "Resolve with the current side", useCurrentIcon,
+						row.Selected, false, func() { a.resolveConflictFile(file, true) })
+					listRowButton(trf("Use incoming %s", file.Path), "Resolve with the incoming side", useIncomingIcon,
+						row.Selected, false, func() { a.resolveConflictFile(file, false) })
+					listRowButton(trf("Mark resolved %s", file.Path), "Mark resolved by staging the file as it is", commitIcon,
+						row.Selected, false, func() { a.beginStageFile(file, true) })
+				})
 			}, func() {
 				pillBadge(tr("Conflict")).Style(s.Background(s.Palette.Danger), s.TextColor(s.Hex("#ffffff")))
 			})
@@ -1443,7 +1445,7 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 					})
 				})
 			})
-			ui.Show(reveal, func() { a.changeFileRowButtons(change) })
+			ui.Show(reveal, func() { listRowActions(func() { a.changeFileRowButtons(row, change) }) })
 		}
 		statusSlot(changeStatusLetter(change), s.Dynamic(func() s.Attr {
 			if row.Selected() {
@@ -1503,7 +1505,7 @@ func (a *app) changeFileReviewControls(row ui.ListRow, file repository.File) {
 			if state.reviewed {
 				label, icon = trf("Mark unreviewed %s", file.Path), markUnreviewedIcon
 			}
-			rowIconButton(label, reviewActionTooltip(), icon, func() {
+			listRowButton(label, reviewActionTooltip(), icon, row.Selected, false, func() {
 				a.setFileReviewed(file, !a.review.files[file.Path])
 			})
 		} else if state.reviewed {
@@ -1513,23 +1515,23 @@ func (a *app) changeFileReviewControls(row ui.ListRow, file repository.File) {
 	})
 }
 
-func (a *app) changeFileRowButtons(change changeRow) {
+func (a *app) changeFileRowButtons(row ui.ListRow, change changeRow) {
 	if !a.canMutateGitWorkspace() {
 		return
 	}
 	file := change.file
 	if change.staged {
 		if recovery, ok := a.latestFileRecovery(file.Path, true); ok {
-			rowIconButton(trf("Restore unresolved %s", file.Path),
+			listRowButton(trf("Restore unresolved %s", file.Path),
 				"Restore the original conflict markers and index stages 1/2/3", softResetIcon,
-				func() { a.confirmRestoreFileRecovery(recovery) })
+				row.Selected, false, func() { a.confirmRestoreFileRecovery(recovery) })
 		}
-		rowIconButton(trf("Unstage %s", file.Path), "Unstage this file", unstageIcon, func() { a.beginStageFile(file, false) })
+		listRowButton(trf("Unstage %s", file.Path), "Unstage this file", unstageIcon, row.Selected, false, func() { a.beginStageFile(file, false) })
 		return
 	}
 	// Discard first, stage last: the safe, usual action stays at the row's edge.
-	rowIconButton(trf("Discard %s", file.Path), "Discard changes", undoIcon, func() { a.confirmDiscardFile(file) })
-	rowIconButton(trf("Stage %s", file.Path), "Stage this file", stageIcon, func() { a.beginStageFile(file, true) })
+	listRowButton(trf("Discard %s", file.Path), "Discard changes", undoIcon, row.Selected, true, func() { a.confirmDiscardFile(file) })
+	listRowButton(trf("Stage %s", file.Path), "Stage this file", stageIcon, row.Selected, false, func() { a.beginStageFile(file, true) })
 }
 
 // displayPathFor is the path a file row shows: the file's name in tree mode,
@@ -1643,9 +1645,6 @@ func (a *app) stageFile(file repository.File, stage bool) {
 	})
 }
 
-// rowIconButton is the small flat icon button of a file row. Its padding and
-// glyph are sized to fit the row's line, so revealing it on hover does not
-// change the row's height.
 // rowIconButtonHeight is how tall rowIconButton draws: its icon and padding.
 func rowIconButtonHeight(theme *ui.Theme) float32 {
 	return rowActionIconSize(theme) + 2*rowIconButtonPadding
