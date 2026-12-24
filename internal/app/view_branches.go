@@ -144,6 +144,26 @@ func (a *app) confirmMergeSelectedBranch() {
 }
 
 func (a *app) confirmMergeBranch(branch repository.Branch) {
+	a.confirmMergeInto(branch, a.snapshot.Branch)
+}
+
+// checkoutBlocked says why a branch cannot be checked out here for a merge or a
+// rebase: another worktree has it.
+func (a *app) checkoutBlocked(name string) bool {
+	if name == a.snapshot.Branch {
+		return false
+	}
+	worktree, ok := a.branchWorktree(name)
+	if !ok || worktree.Missing {
+		return false
+	}
+	a.notify("", trf("%s is checked out in another worktree", name), trf("Open it there to change it: %s", worktree.Path))
+	return true
+}
+
+// confirmMergeInto asks to merge a branch into another one. Git merges only into
+// the checked-out branch, so any other is checked out first.
+func (a *app) confirmMergeInto(branch repository.Branch, into string) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
@@ -154,7 +174,10 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 			"Commit or abort the merge or other operation in progress, then start this merge.")
 		return
 	}
-	currentBranch := a.snapshot.Branch
+	if a.checkoutBlocked(into) {
+		return
+	}
+	currentBranch, switches := into, into != a.snapshot.Branch
 	request := confirmRequest{
 		title:        "Merge Branch",
 		message:      trf("Merge %s into %s?", branchDisplay(branch), currentBranch),
@@ -183,6 +206,9 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 			{"No commit", "Merge, but stop before the merge commit: the result is staged for you to review, and committing finishes the merge"},
 		}
 	}
+	if switches {
+		request.detail = trf("This checks out %s first, and you stay on it.", into)
+	}
 	request.run = func() {
 		method := repository.MergeMethod(*chosen)
 		done := trf("Merged %s into %s", branchDisplay(branch), currentBranch)
@@ -201,6 +227,11 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 		}
 		var squashed string
 		merge := func(ctx context.Context, session repository.Session) error {
+			if switches {
+				if err := requireBranchRemoteSession(session).CheckoutBranch(ctx, into); err != nil {
+					return err
+				}
+			}
 			if withOptions, ok := session.(repository.MergeOptionsSession); ok && (options.AutoStash || len(options.MoveAside) > 0) {
 				_, err := withOptions.MergeBranchWithOptions(ctx, branch.Name, method, options)
 				return err
@@ -227,8 +258,22 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 			})
 	}
 	var preview func()
-	if previews, ok := a.session.(repository.MergePreviewSession); ok {
+	var foretell func(context.Context) (repository.MergePreview, error)
+	if previews, ok := a.session.(repository.MergePreviewSession); ok && !switches {
+		foretell = func(ctx context.Context) (repository.MergePreview, error) {
+			return previews.PreviewMerge(ctx, branch.Name)
+		}
+	}
+	if previews, ok := a.session.(repository.MergePreviewIntoSession); ok && switches {
+		foretell = func(ctx context.Context) (repository.MergePreview, error) {
+			return previews.PreviewMergeInto(ctx, into, branch.Name)
+		}
+	}
+	if foretell != nil {
 		request.options = func() {
+			if switches {
+				return // what is in the way is in the way of the checkout too
+			}
 			ui.Show(live(func() bool { return previewDone && len(result.LocalChanges)+len(result.Untracked) > 0 }), func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					confirmSectionLabel("Get past what is in the way")
@@ -252,6 +297,11 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 			if failure != nil {
 				return confirmNotice{title: trf("Conflicts could not be checked: %s", safeError(failure)), warn: true}
 			}
+			if switches && len(result.LocalChanges)+len(result.Untracked) > 0 {
+				blocked := mergeBlockedNotice(result)
+				blocked.title = tr("Uncommitted changes are in the way of switching branches. Commit or stash them first.")
+				return blocked
+			}
 			return mergePreviewNotice(result, repository.MergeMethod(*chosen))
 		}
 		// The check runs beside the open dialog and never delays it. Merging or
@@ -267,7 +317,7 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 			go func() {
 				defer a.recoverBackground()
 				defer cancel()
-				found, err := previews.PreviewMerge(ctx, branch.Name)
+				found, err := foretell(ctx)
 				if ctx.Err() != nil {
 					return
 				}
@@ -278,6 +328,9 @@ func (a *app) confirmMergeBranch(branch repository.Branch) {
 					// dialog on screen is this one: closing it cancels ctx.
 					if a.confirm != nil && err == nil && found.Incoming == 0 {
 						a.confirm.disabled, a.confirm.settled = true, true
+					}
+					if a.confirm != nil && switches && len(found.LocalChanges)+len(found.Untracked) > 0 {
+						a.confirm.disabled = true
 					}
 				})
 			}()
@@ -553,12 +606,20 @@ func (a *app) unsetSelectedUpstream() {
 // chosen one, because the rebase rewrites the commits the branch has that the
 // chosen one lacks.
 func (a *app) confirmRebaseOntoBranch(branch repository.Branch) {
-	if a.actionBusy || a.session == nil {
+	a.confirmRebaseOf(a.snapshot.Branch, branch)
+}
+
+// confirmRebaseOf asks to rebase a local branch onto another one, checking it out
+// first when it is not.
+func (a *app) confirmRebaseOf(moved string, branch repository.Branch) {
+	if a.actionBusy || a.session == nil || a.checkoutBlocked(moved) {
 		return
 	}
-	currentBranch := a.snapshot.Branch
+	currentBranch, switches := moved, moved != a.snapshot.Branch
 	detail := trf("The commits %s has that %s lacks are replayed on top of it, with new hashes.", currentBranch, branchDisplay(branch))
-	if a.markedBaseCommit.Hash != "" {
+	if switches {
+		detail += "\n\n" + trf("This checks out %s first, and you stay on it.", moved)
+	} else if a.markedBaseCommit.Hash != "" {
 		detail = trf("Only commits above marked base %s are replayed with git rebase --onto %s %s.", a.markedBaseCommit.Hash, branchDisplay(branch), a.markedBaseCommit.Hash)
 	}
 	a.askConfirm(confirmRequest{
@@ -569,8 +630,19 @@ func (a *app) confirmRebaseOntoBranch(branch repository.Branch) {
 		run: func() {
 			a.beginRepositoryActionMessage(trf("Rebased %s onto %s", currentBranch, branchDisplay(branch)), "",
 				func(ctx context.Context, session repository.Session) error {
+					if switches {
+						branches := requireBranchRemoteSession(session)
+						if err := branches.CheckoutBranch(ctx, moved); err != nil {
+							return err
+						}
+						return branches.RebaseOntoBranch(ctx, branch.Name)
+					}
 					return a.rebaseOntoBranch(ctx, session, branch.Name)
-				}, a.clearMarkedRebaseBase)
+				}, func() {
+					if !switches {
+						a.clearMarkedRebaseBase()
+					}
+				})
 		},
 	})
 }

@@ -260,6 +260,42 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		hovered = in
 		element.Repaint()
 	}))
+	// The whole row drags its branch, and takes another one dropped on it.
+	// The words on this row: of its own drop as it is dragged, or of a label
+	// dropped on it, which leaves it in sight.
+	carrying := ui.NewSignal("")
+	element.DragFrom(func() any {
+		if !a.graphDragAllowed() {
+			return nil
+		}
+		ref, _ := a.graphBranchOf(commit)
+		return graphBranchDrag{ref: ref, commit: commit.Hash, hint: carrying}
+	}).OnDragging(safeEvent(func(bool) { carrying.Set("") }))
+	dragCard(element, row.Selected)
+	dropping := ui.NewSignal("")
+	element.OnDragOver(safeEvent2(func(dragged graphBranchDrag, over bool) {
+		hint := ""
+		if over {
+			hint = a.graphDropHint(dragged, commit)
+		}
+		if own := dragged.hint; own != nil {
+			// Leaving a row must not take away what the next one said.
+			if hint != "" || own.Peek() == dropping.Peek() {
+				own.Set(hint)
+			}
+		} else {
+			carrying.Set(hint)
+		}
+		dropping.Set(hint)
+		element.Repaint()
+	}))
+	element.OnDrop(safeEvent2(func(dragged graphBranchDrag, _ ui.Point) {
+		dropping.Set("")
+		carrying.Set("")
+		element.Repaint()
+		a.dropGraphBranch(dragged, commit)
+		redraw()
+	}))
 	traced := func() *graphTraced {
 		commits := a.visibleCommits()
 		layout, _ := a.graphLayoutFor(commits)
@@ -269,6 +305,9 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	element.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
 		a.drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, checked(), p.Theme(), traced(), a.graphWindowNow(graph.count))
+		if dropping.Peek() != "" {
+			p.Fill(r, p.Theme().Accent.Alpha(0.28), 6)
+		}
 	}))
 	ui.Watch(live(func() graphTraceCache { traced(); return a.graphTrace.cache }), func(_, _ graphTraceCache) { element.Repaint() })
 	ui.Watch(live(a.graphTraceHash), func(_, _ string) { element.Repaint() })
@@ -284,6 +323,15 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	ui.Watch(row.Selected, func(_, _ bool) { element.Repaint() })
 	secondary := commitMetaStyle(row)
 	element.Children(func() {
+		ui.DynamicOn(carrying.Get, func(hint string) {
+			if hint == "" {
+				return
+			}
+			ui.Row().Style(s.Position(s.Absolute), s.Right(16), s.Top(0), s.Bottom(0), s.Align(s.Center), s.ZIndex(1)).Children(func() {
+				ui.Text(hint).Style(s.Padding(3, 10), cornerRadius(6), s.SingleLine(true), s.FontWeight(s.Bold), smallText(1),
+					s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
+			})
+		})
 		// A box as wide as this row's own lanes: sizing it from the busiest row
 		// would leave a single-lane commit's text marooned far right.
 		ui.Box().Style(s.NoShrink(true), s.Width(func() s.Length {

@@ -29,14 +29,28 @@ type MergePreviewSession interface {
 	PreviewMerge(context.Context, string) (MergePreview, error)
 }
 
+// MergePreviewIntoSession foretells a merge into a branch that is not checked
+// out, which is checked out first. LocalChanges and Untracked are then what is in
+// the way of both steps together.
+type MergePreviewIntoSession interface {
+	PreviewMergeInto(ctx context.Context, into, name string) (MergePreview, error)
+}
+
 // PreviewMerge reports how merging name into HEAD would go. Nothing in the
 // working tree, the index or any ref changes.
 func (s *gitSession) PreviewMerge(ctx context.Context, name string) (MergePreview, error) {
+	return s.PreviewMergeInto(ctx, "HEAD", name)
+}
+
+func (s *gitSession) PreviewMergeInto(ctx context.Context, into, name string) (MergePreview, error) {
+	if into == "" || strings.HasPrefix(into, "-") {
+		return MergePreview{}, fmt.Errorf("preview merge: invalid revision %q", into)
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || strings.HasPrefix(name, "-") {
 		return MergePreview{}, fmt.Errorf("preview merge: invalid revision %q", name)
 	}
-	command, err := s.commandContext(ctx, []string{"git", "rev-list", "--left-right", "--count", "HEAD..." + name, "--"})
+	command, err := s.commandContext(ctx, []string{"git", "rev-list", "--left-right", "--count", into + "..." + name, "--"})
 	if err != nil {
 		return MergePreview{}, err
 	}
@@ -64,7 +78,7 @@ func (s *gitSession) PreviewMerge(ctx context.Context, name string) (MergePrevie
 	// fast-forward, otherwise the in-memory merge.
 	target := name
 	if !preview.FastForward {
-		check, err := s.CheckMerge(ctx, "HEAD", name)
+		check, err := s.CheckMerge(ctx, into, name)
 		if err != nil {
 			return MergePreview{}, err
 		}

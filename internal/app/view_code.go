@@ -335,6 +335,7 @@ func (a *app) codeFileTree(filtered bool) {
 				dragging := false
 				guides.decorateUnless(directory, item, row, &dragging).Drag(codeExplorerDrag{path: item.path}).DragStartDistance(codeExplorerDragSlop).
 					OnDragging(safeEvent(func(on bool) { dragging = on; directory.Repaint() }))
+				dragCard(directory, row.Selected)
 				directory.ObserveInput(a.rightClickChooses(choose))
 				codeTreeMenu(directory, menu)
 				a.codeMoveDrop(directory, func() string { return item.path })
@@ -344,7 +345,7 @@ func (a *app) codeFileTree(filtered bool) {
 			button := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center),
 				a.codeRowStyle(float32(8+16*item.depth))).
 				Label(tr("Open") + " " + item.path)
-			button.Drag(codeExplorerDrag{path: item.path}).DragStartDistance(codeExplorerDragSlop)
+			dragCard(button.Drag(codeExplorerDrag{path: item.path}).DragStartDistance(codeExplorerDragSlop), row.Selected)
 			observe := a.rightClickChooses(choose)
 			pin := handler(func() {
 				choose()
