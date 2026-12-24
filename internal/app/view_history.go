@@ -541,8 +541,8 @@ func (a *app) historyListPane() {
 				}
 			})
 			a.commitWindowBar(sectionHistory)
-			ui.DynamicOn(live(func() bool { return a.settings.HistoryRowsCompact }), func(compact bool) {
-				a.commitListElement(func(commit repository.Commit, row ui.ListRow) { a.historyRow(commit, row, compact) })
+			ui.DynamicOn(live(a.historyRowsFace), func(face commitRowsFace) {
+				a.commitListElement(func(commit repository.Commit, row ui.ListRow) { a.historyRow(commit, row, face.compact) })
 			})
 			a.commitListFooter(sectionHistory)
 		}, func() {
@@ -570,13 +570,13 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 		a.commitSelectionCheckbox(commit)
 		if compact {
 			// One line: the subject, then who, at the right.
-			ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commitSubject(commit))
+			a.commitSubjectText(commit, row, s.Grow(1))
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 			ui.Text(commit.AuthorName).Style(commitMetaStyle(row), s.SingleLine(true), s.Width(130), s.NoShrink(true))
 			return
 		}
 		a.authorAvatarSized(commit, a.avatarSize)
-		commitRowText(commit, row, func() {
+		a.commitRowText(commit, row, func() {
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 		})
 		a.commitDiffStatBlocks(commit, row.Selected)
@@ -588,10 +588,10 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 
 // commitRowText is a commit row's subject over its ID, author and age; marks
 // adds what a list says about the commit after the ID.
-func commitRowText(commit repository.Commit, row ui.ListRow, marks func()) {
+func (a *app) commitRowText(commit repository.Commit, row ui.ListRow, marks func()) {
 	secondary := commitMetaStyle(row)
 	ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-		ui.Text(commitSubject(commit)).Style(s.SingleLine(true))
+		a.commitSubjectText(commit, row)
 		ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
 			// The IDs stay whole in a narrow list; the author gives way.
 			ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.Shrink(0))
