@@ -493,7 +493,8 @@ func (a *app) remoteFormModal() {
 		if editing {
 			title, subtitle, label = "Edit Remote", "Change this remote's name or fetch URL.", "Save"
 		}
-		a.repositoryFormModal(&a.showRemoteForm, 560, title, subtitle, remotesIcon, func() {
+		covered := func() bool { return a.publish.open || a.confirm != nil }
+		a.repositoryFormModalUnder(&a.showRemoteForm, covered, 560, title, subtitle, remotesIcon, func() {
 			invalid := func() bool {
 				return a.actionBusy || strings.TrimSpace(a.remoteName) == "" || strings.TrimSpace(a.remoteURL) == ""
 			}
@@ -517,6 +518,14 @@ func (a *app) remoteFormModal() {
 			})
 			busy := liveBool(func() bool { return a.actionBusy })
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				if !editing {
+					dialogSecondaryButton(tr("Create online…")).
+						Tooltip(tr("Create a repository on GitHub, GitLab or Gitea and add it here")).
+						Disabled(busy).OnClick(handler(func() {
+						a.showRemoteForm = false
+						a.openPublishRepository()
+					}))
+				}
 				if editing {
 					dialogSecondaryButton(tr("Remove remote")).Style(s.TextColor(s.Palette.Danger)).
 						Disabled(busy).OnClick(handler(a.removeEditedRemote))
@@ -533,7 +542,7 @@ func (a *app) remoteFormModal() {
 				dialogSecondaryButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() { a.showRemoteForm = false }))
 				navPrimaryButton(tr(label)).Disabled(liveBool(invalid)).OnClick(safeEvent0(submit))
 			})
-		})
+		}, nil)
 	})
 }
 

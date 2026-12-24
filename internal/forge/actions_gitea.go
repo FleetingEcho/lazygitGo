@@ -60,6 +60,18 @@ func (a giteaAdapter) standing(ctx context.Context, request ChangeRequest) (Stan
 		return Standing{}, err
 	}
 	standing := giteaStanding(repo, pull, viewer.Login)
+	if merge, ok := standing.Offer(ActionMerge); ok {
+		// Without these two reads there is only no merging later.
+		waiting, err := a.autoMerging(ctx, request.Number)
+		switch {
+		case err != nil:
+		case waiting:
+			standing.AutoMerging = true
+			standing.Offers = append(standing.Offers, Offer{Kind: ActionCancelAutoMerge})
+		case merge.Blocked == "" && a.waitsForChecks(ctx, pull.Base.Ref, pull.Head.SHA):
+			standing.Offers = append(standing.Offers, Offer{Kind: ActionAutoMerge})
+		}
+	}
 	standing.Viewer, standing.ViewerAvatar = viewer.Login, safeWebURL(viewer.AvatarURL)
 	return standing, nil
 }
@@ -162,7 +174,9 @@ func (a giteaAdapter) perform(ctx context.Context, request ChangeRequest, action
 		}
 		title := giteaDraftTitle(pull.Title, action.Kind == ActionDraft)
 		return a.send(ctx, http.MethodPatch, path, map[string]any{"title": title}, nil)
-	case ActionMerge:
+	case ActionCancelAutoMerge:
+		return a.c.run(ctx, giteaTool, []string{"api", "--method", http.MethodDelete, path + "/merge"}, nil)
+	case ActionMerge, ActionAutoMerge:
 		body := map[string]any{"Do": string(action.Method), "head_commit_id": action.ExpectedHead,
 			"delete_branch_after_merge": action.DeleteBranch}
 		if action.Message != "" && action.Method != MergeRebase {
@@ -170,9 +184,70 @@ func (a giteaAdapter) perform(ctx context.Context, request ChangeRequest, action
 			body["MergeTitleField"] = strings.TrimSpace(title)
 			body["MergeMessageField"] = strings.TrimSpace(message)
 		}
+		if action.Kind == ActionAutoMerge {
+			// Asked to wait with nothing to wait for, the server merges at once.
+			var pull giteaPull
+			if err := a.get(ctx, path, &pull); err != nil {
+				return err
+			}
+			if !a.waitsForChecks(ctx, pull.Base.Ref, action.ExpectedHead) {
+				return ErrNothingToWaitFor
+			}
+			body["merge_when_checks_succeed"] = true
+		}
 		return a.send(ctx, http.MethodPost, path+"/merge", body, nil)
 	}
 	return errors.New("unsupported action")
+}
+
+// waitsForChecks says a merge told to wait would: a check has yet to end, and
+// the target's protection requires checks. Without that rule Gitea and Forgejo
+// merge at the next chance, with the checks still running.
+func (a giteaAdapter) waitsForChecks(ctx context.Context, target, sha string) bool {
+	if target == "" || sha == "" {
+		return false
+	}
+	var branch struct {
+		RequiresChecks bool `json:"enable_status_check"`
+	}
+	if err := a.get(ctx, "{repository}/branches/"+escapeRefPath(target), &branch); err != nil || !branch.RequiresChecks {
+		return false
+	}
+	var status struct {
+		State string `json:"state"`
+		Total int    `json:"total_count"`
+	}
+	err := a.get(ctx, "{repository}/commits/"+sha+"/status", &status)
+	return err == nil && status.Total > 0 && status.State == "pending"
+}
+
+// giteaTimelinePages bounds the reading of a request's history.
+const giteaTimelinePages = 40
+
+// autoMerging says the server waits to merge a request. Its API tells of it
+// only in the request's timeline, where the last word counts.
+func (a giteaAdapter) autoMerging(ctx context.Context, number int) (bool, error) {
+	waiting := false
+	for page := 1; page <= giteaTimelinePages; page++ {
+		var events []struct {
+			Type string `json:"type"`
+		}
+		if err := a.get(ctx, fmt.Sprintf("{repository}/issues/%d/timeline?limit=50&page=%d", number, page), &events); err != nil {
+			return false, err
+		}
+		for _, event := range events {
+			switch event.Type {
+			case "pull_scheduled_merge":
+				waiting = true
+			case "pull_cancel_scheduled_merge":
+				waiting = false
+			}
+		}
+		if len(events) == 0 {
+			break
+		}
+	}
+	return waiting, nil
 }
 
 func (a giteaAdapter) createOptions(ctx context.Context) (CreateOptions, error) {

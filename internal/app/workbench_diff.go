@@ -96,7 +96,7 @@ func (a *app) closeWorkbenchDiff(w *workbenchState) {
 // on a repository left out.
 func (a *app) workbenchCommitState(w *workbenchState) commitDetailViewState {
 	state := a.historyCommitDetailViewState()
-	state.dialog = true
+	state.dialog, state.otherRepository = true, true
 	state.toolbarActions = func(commit repository.Commit) {
 		if cv := w.cv; cv != nil && a.openOverviewCommitTab != nil {
 			iconButton("Open commit in its tab", "Open this commit in the repository's tab", openInTabIcon, nil,

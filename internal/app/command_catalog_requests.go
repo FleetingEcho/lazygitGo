@@ -93,6 +93,10 @@ func requestCommandSpecs() []commandSpec {
 			}, (*app).openReviewPush),
 		command("requests/merge", "Merge pull request", "Merge the chosen request, after choosing how",
 			words("merge", "squash", "rebase", "land"), mergeIcon, sectionPullRequests, offered(forge.ActionMerge), chosen((*app).confirmMergeRequest)),
+		command("requests/auto-merge", "Merge pull request automatically", "Have the server merge the chosen request once its checks pass",
+			words("merge", "auto", "automatic", "checks", "queue"), mergeIcon, sectionPullRequests, offered(forge.ActionAutoMerge), chosen((*app).confirmAutoMergeRequest)),
+		command("requests/cancel-auto-merge", "Cancel automatic merge", "Keep the server from merging the chosen request by itself",
+			words("merge", "auto", "automatic", "stop"), closeIcon, sectionPullRequests, offered(forge.ActionCancelAutoMerge), chosen((*app).cancelAutoMergeRequest)),
 		command("requests/approve", "Approve pull request", "Approve the chosen request, after a confirmation",
 			words("approve", "review", "accept", "lgtm"), menuCheckIcon, sectionPullRequests, offered(forge.ActionApprove), chosen((*app).confirmApproveRequest)),
 		command("requests/ready", "Mark pull request as ready", "Take the chosen request out of draft",
@@ -127,6 +131,16 @@ func requestCommandSpecs() []commandSpec {
 			chosen(func(a *app, item forge.ChangeRequest) {
 				a.confirmRerun(item, a.changeRequests.detail.Checks, forge.CheckRerunAll)
 			})),
+		command("repository/publish", "Create a repository online", "Create it on GitHub, GitLab or Gitea for this one, and push to it",
+			[]string{"publish", "create", "new", "repository", "remote", "github", "gitlab", "gitea", "forgejo", "upload"}, pushIcon, sectionBranches, func(a *app) string {
+				switch {
+				case !a.canPublishRepository():
+					return "This repository cannot be changed here"
+				case a.actionBusy:
+					return "Wait for the current repository action to finish"
+				}
+				return ""
+			}, (*app).openPublishRepository),
 		command("issues/new", "New issue", "Open a new issue in this project",
 			[]string{"issue", "bug", "ticket", "create", "new", "github", "gitlab"}, issueIcon, sectionIssues, func(a *app) string {
 				st := &a.issues
@@ -241,6 +255,12 @@ func openingCommandSpecs() []commandSpec {
 		{ID: "repository/clone", Label: "Clone repository", Detail: "From a remote Git URL",
 			Keywords: []string{"clone", "download", "url", "github", "gitlab"}, Group: commandGroupApplication, Glyph: downloadIcon,
 			Resolve: shellState, Run: onHome((*app).openCloneForm)},
+		{ID: "repository/clone-from-account", Label: "Clone from your account", Detail: "Choose one of your GitHub, GitLab or Gitea repositories",
+			Keywords: []string{"clone", "github", "gitlab", "gitea", "forgejo", "account", "my repositories", "list"}, Group: commandGroupApplication, Glyph: downloadIcon,
+			Resolve: shellState, Run: onHome(func(a *app) {
+				a.openCloneForm()
+				a.openClonePicker()
+			})},
 		{ID: "repository/open-remote", Label: "Open a repository over SSH or in a container", Detail: "Connect to a remote workspace",
 			Keywords: []string{"ssh", "remote", "docker", "podman", "container", "server", "host"}, Group: commandGroupApplication, Glyph: remotesIcon,
 			Resolve: shellState, Run: onHome((*app).openRemotePicker)},

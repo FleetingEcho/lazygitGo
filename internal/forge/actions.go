@@ -23,6 +23,10 @@ const (
 	ActionReply       ActionKind = "reply"
 	ActionLineComment ActionKind = "line-comment"
 	ActionResolve     ActionKind = "resolve"
+	// ActionAutoMerge has the server merge once what it waits for is done, and
+	// ActionCancelAutoMerge takes that back.
+	ActionAutoMerge       ActionKind = "auto-merge"
+	ActionCancelAutoMerge ActionKind = "cancel-auto-merge"
 )
 
 type MergeMethod string
@@ -84,6 +88,8 @@ type Standing struct {
 	ServerMerges bool
 	// CanRerun says the account may run the request's checks again.
 	CanRerun bool
+	// AutoMerging says the server merges the request by itself later.
+	AutoMerging bool
 }
 
 // Offer returns the offer of the given kind.
@@ -98,7 +104,8 @@ func (s Standing) Offer(kind ActionKind) (Offer, bool) {
 // Action is a change to a request's own state. Review actions (comments,
 // approvals) are Mutations.
 type Action struct {
-	// Kind is ActionMerge, ActionClose, ActionReopen, ActionReady or ActionDraft.
+	// Kind is ActionMerge, ActionAutoMerge, ActionCancelAutoMerge, ActionClose,
+	// ActionReopen, ActionReady or ActionDraft.
 	Kind   ActionKind
 	Method MergeMethod
 	// Message is the commit message of a merge; empty keeps the server's.
@@ -121,6 +128,10 @@ type CreateOptions struct {
 
 // ErrBranchNotDeleted wraps a failure that came after a successful merge.
 var ErrBranchNotDeleted = errors.New("merged, but the source branch was not deleted")
+
+// ErrNothingToWaitFor is a request to merge later that would merge now: the
+// checks ended between the question and the answer.
+var ErrNothingToWaitFor = errors.New("The checks have finished meanwhile. Look at the result, then merge")
 
 // adapter is one provider's way of writing. Everything provider specific about
 // changing a request lives behind it.
@@ -193,7 +204,7 @@ func (c *cliClient) Standing(ctx context.Context, request ChangeRequest) (Standi
 
 func (c *cliClient) Perform(ctx context.Context, request ChangeRequest, action Action) error {
 	switch action.Kind {
-	case ActionMerge:
+	case ActionMerge, ActionAutoMerge:
 		if action.ExpectedHead == "" {
 			return errors.New("the commit being merged is unknown; refresh the request")
 		}
@@ -201,7 +212,7 @@ func (c *cliClient) Perform(ctx context.Context, request ChangeRequest, action A
 			return fmt.Errorf("unsupported merge method %q", action.Method)
 		}
 		action.Message = strings.TrimSpace(action.Message)
-	case ActionClose, ActionReopen, ActionReady, ActionDraft:
+	case ActionClose, ActionReopen, ActionReady, ActionDraft, ActionCancelAutoMerge:
 	default:
 		return fmt.Errorf("unsupported action %q", action.Kind)
 	}

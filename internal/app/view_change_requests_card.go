@@ -148,6 +148,9 @@ func (a *app) changeRequestCard(item forge.ChangeRequest) {
 			case !open:
 				mergeMark(s.Palette.TextMuted)
 				ui.Text(tr("The request is closed.")).Style(s.FontWeight(s.Bold))
+			case a.requestAutoMerging():
+				ui.Icon(historyIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))
+				ui.Text(tr("The server merges this by itself once the required checks pass.")).Style(s.FontWeight(s.Bold))
 			case len(blockers) > 0:
 				mergeMark(s.Palette.Danger)
 				ui.Row().Style(s.Gap(5), s.Wrap(true)).Children(func() {

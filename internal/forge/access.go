@@ -15,6 +15,7 @@ const (
 	HintGiteaNoAccess   = "Your access token is not allowed to do this. It needs the write:repository and write:issue scopes, and access to the repository."
 	HintGerritNoAccess  = "Your Gerrit account is not allowed to do this here. Ask a project owner for the permission."
 	HintRerunNoAccess   = "Your account or token is not allowed to run these checks again. It needs write access to the repository and its CI."
+	HintNoRepositories  = "Your account or token is not allowed to list or create repositories here. The token needs repo access on GitHub, api on GitLab, or write:user and write:repository on Gitea."
 	HintGitLabReadOnly  = "This token can only read. Give it the api scope to comment, approve or merge."
 	HintAnonymousAccess = "Add an access token in Git hosting settings to comment, approve or merge."
 )
