@@ -4,9 +4,11 @@ import (
 	"errors"
 	s "github.com/egoist/mygo/style"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -236,7 +238,7 @@ func (a *app) reflogListPane() {
 				listSearchEmpty("No reflog entries match this search")
 			}, func() {
 				a.reflogList.Chosen = a.selectReflogRow
-				// Every entry is two lines tall, closed by a faint line: a long
+				// Every entry is two lines tall on one unbroken timeline: a long
 				// message ends in an ellipsis, and the whole of it shows on hover.
 				items := func() []reflogItem {
 					rows := a.visibleReflog()
@@ -247,10 +249,35 @@ func (a *app) reflogListPane() {
 					return items
 				}
 				list := a.keyboardList(&a.reflogList, items, func(item reflogItem) reflogItemIdentity { return item.id }, a.reflogListRow)
-				list.RowHeight(52)
+				list.RowHeight(reflogRowHeight)
 				list.Style(s.Grow(1), s.MinHeight(0), s.Gap(0))
 			})
 			a.reflogListFooter()
+		})
+	})
+}
+
+const reflogRowHeight = 48
+
+// reflogNode is an entry's place on the timeline: what kind of operation wrote
+// it, by icon and colour, on the chosen row too. The line runs the row's whole
+// height, so that it joins the rows above and below.
+func reflogNode(operation string, row ui.ListRow) {
+	const size = 24
+	ui.Row().Style(s.Width(size), s.AlignSelf(s.Stretch), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(size/2-1), s.Width(2), s.Top(0), s.Bottom(0),
+			themed(func(t *ui.Theme) s.Attr {
+				if row.Selected() {
+					return s.Background(t.AccentText.Alpha(.3))
+				}
+				return s.Background(t.Border)
+			}))
+		tone := reflogTone(operation)
+		// The face is opaque, or the line would show through it.
+		ui.Row().Style(s.Width(size), s.Height(size), s.Align(s.Center), s.Justify(s.Center), cornerRadius(size/2), themed(func(t *ui.Theme) s.Attr {
+			return s.Of(s.Background(tintOnRow(t, tone, .18, true)), s.TextColor(tone))
+		})).Children(func() {
+			ui.Icon(reflogOperationIcon(operation)).Style(s.FontSize(14))
 		})
 	})
 }
@@ -263,8 +290,8 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 			a.selectReflogRow(row.Index())
 		}
 	}
-	element := ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.MinWidth(0), themed(func(t *ui.Theme) s.Attr {
-		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
+	element := ui.Row().Style(s.Width(s.Fill), s.Height(reflogRowHeight), s.Gap(10), s.Align(s.Center), s.MinWidth(0), themed(func(t *ui.Theme) s.Attr {
+		return s.Padding(0, 8+scrollbarGutter(t), 0, 8)
 	}))
 	tintChecked(row, func() bool {
 		return entry.OperationID() == "" && a.commitSelecting() && a.commitSelection[entry.Hash]
@@ -274,35 +301,33 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 		if entry.OperationID() == "" {
 			a.commitSelectionCheckbox(entry)
 		}
-		// What kind of operation wrote the entry, told apart by colour,
-		// on the chosen row too.
-		if operation != "" {
-			tone := reflogTone(operation)
-			// The column keeps the details in line; the badge in it is only as
-			// wide as its word, and names it in full on hover when cut.
-			ui.Row().Style(s.Width(74), s.NoShrink(true), s.Justify(s.Center)).Children(func() {
-				ui.Text(operation).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), smallText(2),
-					s.FontWeight(s.Semibold), s.Padding(2, 6), cornerRadius(5), themed(func(t *ui.Theme) s.Attr {
-						return s.Of(s.Background(tintOnRow(t, tone, .14, row.Selected())), s.TextColor(tone))
-					})).Tooltip(operation)
-			})
-		}
+		reflogNode(operation, row)
 		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(detail).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(entry.Subject)
-			secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
-			ui.Text(entry.ShortHash).Style(secondary, smallText(1), s.Font(a.settings.BufferFont), s.SingleLine(true))
+			ui.Row().Style(s.Gap(10), s.Align(s.Baseline), s.MinWidth(0)).Children(func() {
+				// A commit's entry repeats its subject, which reads here as it
+				// does in every other list of commits.
+				if operation == "commit" || operation == "cherry-pick" {
+					a.taggedSubject(detail, row.Selected, smallText(2), nil).Style(s.Grow(1))
+				} else {
+					ui.Text(detail).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1)).Tooltip(entry.Subject)
+				}
+				if entry.UnixTimestamp != 0 {
+					ui.Text(live(func() string { return relTime(entry.UnixTimestamp) })).
+						Style(commitMetaStyle(row), s.NoShrink(true), s.SingleLine(true)).
+						Tooltip(i18n.FullDateTimeLabel(time.Unix(entry.UnixTimestamp, 0), currentLanguage))
+				}
+			})
+			ui.Row().Style(s.Gap(8), s.Align(s.Baseline), s.MinWidth(0)).Children(func() {
+				ui.Text(reflogOperationLabel(entry.Subject, operation)).Style(commitMetaStyle(row), s.FontWeight(s.Semibold),
+					s.SingleLine(true), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
+						if row.Selected() {
+							return s.TextColor(t.AccentText)
+						}
+						return s.TextColor(reflogTone(operation))
+					}))
+				ui.Text(entry.ShortHash).Style(commitMetaStyle(row), s.Font(a.settings.BufferFont), s.SingleLine(true), s.MinWidth(0))
+			})
 		})
-		if entry.UnixTimestamp != 0 {
-			ui.Text(live(func() string { return relTime(entry.UnixTimestamp) })).
-				Style(themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) }), smallText(1), s.NoShrink(true), s.SingleLine(true))
-		}
-		// A faint line closes the entry, unless the entry is the chosen one.
-		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(8), s.Right(8), s.Bottom(0), s.Height(1), s.Dynamic(func() s.Attr {
-			if row.Selected() {
-				return s.Of()
-			}
-			return s.Background(s.Palette.Border.Alpha(.45))
-		}))
 	})
 	element.OnClick(handler(func() {
 		choose()

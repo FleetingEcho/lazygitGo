@@ -21,3 +21,25 @@ func TestReflogPartsSplitOperationFromWhatItSays(t *testing.T) {
 		}
 	}
 }
+
+// The second line says what wrote the entry, in the words of the filter, and
+// keeps an amend apart from a commit.
+func TestReflogOperationLabel(t *testing.T) {
+	language := currentLanguage
+	t.Cleanup(func() { currentLanguage = language })
+	currentLanguage = "en"
+	for subject, want := range map[string]string{
+		"commit: x":                      "Commit",
+		"commit (amend): x":              "Amend",
+		"checkout: moving from a to b":   "Checkout",
+		"pull origin main: Fast-forward": "Pull",
+		"filter-branch: rewrite":         "filter-branch",
+		"":                               "Created",
+		"no prefix":                      "Other",
+	} {
+		operation, _ := reflogParts(subject)
+		if got := reflogOperationLabel(subject, operation); got != want {
+			t.Errorf("%q is labelled %q, want %q", subject, got, want)
+		}
+	}
+}

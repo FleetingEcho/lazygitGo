@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 var reflogFullHash = regexp.MustCompile(`\b[0-9a-f]{40}\b`)
@@ -63,4 +64,50 @@ func reflogTone(operation string) style.Color {
 		return style.Palette.Warning
 	}
 	return style.Palette.TextMuted
+}
+
+// reflogOperationLabel names an entry's operation as the reflog filter does,
+// and one the filter has no name for as Git or jj wrote it.
+func reflogOperationLabel(subject, operation string) string {
+	if kind := reflogOperation(subject); kind != "Other" {
+		return tr(kind)
+	}
+	switch operation {
+	case "other":
+		return tr("Other")
+	case "created":
+		return tr("Created")
+	}
+	return operation
+}
+
+// reflogOperationIcon is the picture a kind of operation has on its buttons.
+func reflogOperationIcon(operation string) *ui.SVG {
+	switch operation {
+	case "commit", "amend":
+		return commitNodeIcon
+	case "checkout", "branch":
+		return branchIcon
+	case "merge":
+		return mergeIcon
+	case "rebase":
+		return rebaseIcon
+	case "cherry-pick":
+		return cherryPickIcon
+	case "revert":
+		return revertIcon
+	case "reset", "restore":
+		return mixedResetIcon
+	case "pull", "clone":
+		return pullIcon
+	case "fetch":
+		return fetchIcon
+	case "push":
+		return pushIcon
+	case "stash":
+		return stashIcon
+	case "created":
+		return plusIcon
+	}
+	return reflogIcon
 }
