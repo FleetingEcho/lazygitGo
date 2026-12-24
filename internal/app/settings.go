@@ -133,6 +133,9 @@ type appSettings struct {
 	// HideCommitTypeTags leaves a commit's subject as it was written; without
 	// it the lists show the type a subject starts with as a colored tag.
 	HideCommitTypeTags bool `json:"hideCommitTypeTags,omitempty"`
+	// CommitTypeLanguage is the language the commit form writes types in, such
+	// as "fix" or its Chinese word; "" is English.
+	CommitTypeLanguage string `json:"commitTypeLanguage,omitempty"`
 	// CommitsAsHistory is the mode the commit page was last left in: the
 	// plain History list when set, the lane Graph otherwise.
 	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"slices"
 	"testing"
 
@@ -30,8 +31,8 @@ func TestUnseenNewsLeavesOutWhatWasSeen(t *testing.T) {
 
 // The list is written by hand.
 func TestWhatsNewIsWellFormed(t *testing.T) {
-	if n := len(whatsNew()); n == 0 || n > maxNews {
-		t.Errorf("%d features: take the oldest out", n)
+	if len(whatsNew()) == 0 {
+		t.Error("no features")
 	}
 	ids := map[string]bool{}
 	for _, feature := range whatsNew() {
@@ -74,10 +75,10 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
 	}
 	// Trying one leaves the others there.
-	if err := tt.Click("Try Background effects"); err != nil {
+	if err := tt.Click("Try Commit types at a glance"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.settingsUI.open || a.settingsUI.page != settingsPageAppearance {
+	if !a.settingsUI.open || a.settingsUI.page != settingsPageBehavior {
 		t.Fatal("Try did not open the setting")
 	}
 	a.closeSettings()
@@ -103,6 +104,27 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	if !tt.HasText(first.title) || !tt.HasText("Absorb staged changes") || !a.modalOpen() {
 		t.Errorf("the dialog does not list the features: %q", tt.Texts())
 	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "whats-new", tt)
+	}
+	// All of it can be reached by scrolling where it does not fit.
+	last := whatsNew()[len(whatsNew())-1].title
+	tt.Resize(1280, 460)
+	tt.Frame()
+	if testControlFullyVisible(tt, last) {
+		t.Errorf("%q shows without scrolling: the window is too tall for this test", last)
+	}
+	tt.Scroll(ui.Point{X: 640, Y: 230}, 0, 2000)
+	tt.Frame()
+	tt.Frame()
+	if !testControlFullyVisible(tt, last) {
+		t.Errorf("%q cannot be scrolled to", last)
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "whats-new-scrolled", tt)
+	}
+	tt.Resize(1280, 800)
+	tt.Frame()
 	if _, ok := tt.Find("Try Absorb staged changes"); ok {
 		t.Error("offers to try what needs a repository, with none open")
 	}

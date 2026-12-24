@@ -25,24 +25,26 @@ type featureNews struct {
 	inRepository bool
 }
 
-// maxNews is how long the list may grow: the oldest make room for new ones.
-const maxNews = 8
-
 // whatsNew has the features in the order Home tells of them: new ones go first.
+// The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "commit-type-tags", title: "Commit types at a glance", text: "feat, fix, Merge and the like start a commit as a colored tag. Settings can turn it off.",
+			icon: tagsIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "Show commit types as tags") }},
+		{id: "request-writes", title: "Act on pull requests", text: "Comment, approve and merge, read CI logs and re-run failed checks without leaving the app.",
+			icon: pullRequestIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionPullRequests) }},
 		{id: "git-identities", title: "The right Git identity by itself", text: "Give a folder or a server its own name and email, and see before a commit when they do not fit.",
 			icon: identityIcon, try: func(a *app) { a.trySetting(settingsPageIdentities, "Git identities") }},
 		{id: "remembered-layout", title: "Opens as you left it", text: "Pane sizes, folds, open repositories and your place in each come back when you restart.",
 			icon: historyIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "Resume my workspace") }},
 		{id: "containers", title: "Repositories in containers", text: "Open a folder inside Docker or Podman and work on it like a local one.",
 			icon: remotesIcon, try: func(a *app) { a.openRemotePicker() }},
+		{id: "remote-language-servers", title: "Code intelligence on remote hosts", text: "Completion, definitions, rename and diagnostics work in SSH and container repositories too.",
+			icon: fileCodeIcon},
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "absorb", title: "Absorb staged changes", text: "Puts staged fixes into the commits that wrote those lines, after a preview.",
 			icon: stageIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
-		{id: "request-writes", title: "Act on pull requests", text: "Comment, approve and merge without leaving the app.",
-			icon: pullRequestIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionPullRequests) }},
 		{id: "issues", title: "A page for issues", text: "Read, write and comment on issues beside the code.",
 			icon: issueIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionIssues) }},
 		{id: "worktree-setup", title: "Worktrees ready to work in", text: "A new worktree can bring your ignored files along and run a setup command.",
@@ -175,7 +177,8 @@ func (a *app) whatsNewModal() {
 					iconButton("Close what's new", "Escape", closeIcon, nil, a.closeWhatsNew)
 				})
 				ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(2),
+						themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
 						for _, feature := range whatsNew() {
 							a.featureNewsRow(feature)
 						}

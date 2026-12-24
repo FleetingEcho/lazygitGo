@@ -9,7 +9,9 @@ import (
 
 // conventionalCommitPattern is the Conventional Commits shape the pattern
 // modal offers as a starting point.
-const conventionalCommitPattern = `^(?<type>\w+)(?:\((?<scope>[^()]+)\))?(?<breaking>!)?:\s*(?<description>.+)`
+//
+// The type may be in any script.
+const conventionalCommitPattern = `^(?<type>[\p{L}\p{M}\w]+)(?:\((?<scope>[^()]+)\))?(?<breaking>!)?:\s*(?<description>.+)`
 
 // compileCommitPattern compiles a user pattern. An empty one is no pattern.
 func compileCommitPattern(pattern string) (*regexp.Regexp, error) {
@@ -25,8 +27,15 @@ func (a *app) commitPattern() string {
 	if key == "" {
 		return ""
 	}
-	return a.settings.CommitPatterns[key]
+	if pattern := a.settings.CommitPatterns[key]; pattern != asciiCommitPattern {
+		return pattern
+	}
+	return conventionalCommitPattern
 }
+
+// asciiCommitPattern is what the modal offered when the form wrote types only
+// in English. A repository that took it gets the one offered now.
+const asciiCommitPattern = `^(?<type>\w+)(?:\((?<scope>[^()]+)\))?(?<breaking>!)?:\s*(?<description>.+)`
 
 // setCommitPattern stores the open repository's pattern; empty removes it.
 func (a *app) setCommitPattern(pattern string) {

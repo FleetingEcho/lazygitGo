@@ -26,13 +26,90 @@ func TestSplitTaggedSubject(t *testing.T) {
 		{"Merged in fix/ssh (pull request #3)", "Merged", "in fix/ssh (pull request #3)", false},
 		{"Merged PR 12: fix: keep output", "Merged", "PR 12: fix: keep output", false},
 		{"merge: take main", "merge", "take main", false},
+		{"修复（终端）：保留输出", "修复", "终端: 保留输出", false},
+		{"優化: 減少繪製", "優化", "減少繪製", false},
+		{"说明: 不是类型", "", "说明: 不是类型", false},
 		{"Merge the two caches", "", "Merge the two caches", false},
 		{"ui: list co-authors", "", "ui: list co-authors", false},
 		{"fix the build", "", "fix the build", false},
-		{"fix:", "", "fix:", false},
 		{"test::run is slow", "", "test::run is slow", false},
 		{"docs://page moved", "", "docs://page moved", false},
 		{"", "", "", false},
+		// Case and room.
+		{"FIX:        keep output", "FIX", "keep output", false},
+		{"fix:", "fix", "", false},
+		{"FIX:        ", "FIX", "", false},
+		{"  fix: x", "fix", "x", false},
+		{"fix : x", "fix", "x", false},
+		{"fix (ui) : x", "fix", "ui: x", false},
+		{"fix( ui ): x", "fix", "ui: x", false},
+		{"fix(): x", "fix", "x", false},
+		{"fix:x", "fix", "x", false},
+		{"fix:\u3000x", "fix", "x", false},
+		{"fix(ui,core/list): x", "fix", "ui,core/list: x", false},
+		{"feat[ui]: x", "feat", "ui: x", false},
+		// A breaking change, on either side of the scope and in either width.
+		{"feat!: x", "feat", "x", true},
+		{"feat!(ui): x", "feat", "ui: x", true},
+		{"功能（界面）！：重做", "功能", "界面: 重做", true},
+		// Text that starts with a mark of its own.
+		{"fix: /usr/bin is missing", "fix", "/usr/bin is missing", false},
+		{"fix: :bug: x", "fix", ":bug: x", false},
+		{"fix: a: b", "fix", "a: b", false},
+		// Something stands before the type.
+		{"fixup! fix(ui): x", "fix", "fixup! ui: x", false},
+		{"squash! fixup! feat: x", "feat", "squash! fixup! x", false},
+		{"✨ feat: x", "feat", "✨ x", false},
+		{"⚡️ perf: x", "perf", "⚡️ x", false},
+		{"👩🏽\u200d💻 chore: x", "chore", "👩🏽\u200d💻 x", false},
+		{":sparkles: feat: x", "feat", ":sparkles: x", false},
+		{"ABC-12 fix: x", "fix", "ABC-12 x", false},
+		{"ABC-12: fix: x", "fix", "ABC-12: x", false},
+		{"[ABC-12] fix: x", "fix", "[ABC-12] x", false},
+		{"[ui] fix: x", "fix", "[ui] x", false},
+		{"[ui][fix] x", "fix", "[ui] x", false},
+		{"#12 fix: x", "fix", "#12 x", false},
+		{"【前端】修复：x", "修复", "【前端】 x", false},
+		// Brackets and dashes in place of the colon.
+		{"[fix] x", "fix", "x", false},
+		{"[FIX]: x", "FIX", "x", false},
+		{"[feat](ui) x", "feat", "ui: x", false},
+		{"【修复】登录失败", "修复", "登录失败", false},
+		{"fix - x", "fix", "x", false},
+		{"Docs — x", "Docs", "x", false},
+		// Other spellings.
+		{"bug-fix: x", "bug-fix", "x", false},
+		{"Bug fix: x", "Bug fix", "x", false},
+		{"ci/cd: x", "ci/cd", "x", false},
+		{"release: 1.2", "release", "1.2", false},
+		{"deps: bump x", "deps", "bump x", false},
+		{"修正: x", "修正", "x", false},
+		{"テスト: x", "テスト", "x", false},
+		{"수정: x", "수정", "x", false},
+		{"Corrección: x", "Corrección", "x", false},
+		{"Fonctionnalité : x", "Fonctionnalité", "x", false},
+		// What Git and the hosting sites write.
+		{"Revert \"feat: x\"", "Revert", "\"feat: x\"", false},
+		{"merge branch 'a'", "merge", "branch 'a'", false},
+		{"Merge branches 'a' and 'b'", "Merge", "branches 'a' and 'b'", false},
+		{"Merge tag 'v1'", "Merge", "tag 'v1'", false},
+		{"Merge commit 'abc'", "Merge", "commit 'abc'", false},
+		{"Merge main into work", "Merge", "main into work", false},
+		{"Merge upstream/main", "Merge", "upstream/main", false},
+		{"Merge !12: x", "Merge", "!12: x", false},
+		{"合并分支 'a'", "合并", "分支 'a'", false},
+		// Sentences and code stay whole.
+		{"Fix the build", "", "Fix the build", false},
+		{"Revert to the old parser", "", "Revert to the old parser", false},
+		{"Merge tags and labels", "", "Merge tags and labels", false},
+		{"Merge in the new parser", "", "Merge in the new parser", false},
+		{"合并两个缓存", "", "合并两个缓存", false},
+		{"fixing-up: x", "", "fixing-up: x", false},
+		{"prefix: x", "", "prefix: x", false},
+		{"build-tools: x", "", "build-tools: x", false},
+		{"[ui] tidy", "", "[ui] tidy", false},
+		{"✨ sparkle", "", "✨ sparkle", false},
+		{"12:30 fix", "", "12:30 fix", false},
 	} {
 		tag, breaking, rest, ok := splitTaggedSubject(test.subject)
 		if ok != (test.word != "") || ok && tag.word != test.word || breaking != test.breaking || rest != test.rest {
@@ -119,5 +196,32 @@ func TestCommitFormTypeButtons(t *testing.T) {
 			rowShot(t, h, "Windows 98", "commit-form-chosen")
 			rowShot(t, h, "Tokyo Night", "commit-form-chosen")
 		}
+	}
+	// In another language the buttons write its words, and a type already there
+	// changes with it.
+	if err := h.tester.Click("fix"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if err := h.tester.Click("Language of commit types"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "commit-form-languages", h.tester)
+	}
+	if err := h.tester.Click("简体中文"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if got := h.app.commitTitle(); got != "修复: " {
+		t.Fatalf("the summary is %q after the change of language", got)
+	}
+	rowShot(t, h, "Windows 98", "commit-form-chinese")
+	if err := h.tester.Click("功能"); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.app.commitTitle(); got != "功能: " {
+		t.Fatalf("the summary is %q, want the type in Chinese", got)
 	}
 }

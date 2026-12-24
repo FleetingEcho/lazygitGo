@@ -1,9 +1,6 @@
 package app
 
 import (
-	"regexp"
-	"strings"
-
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -39,46 +36,6 @@ var commitTypeTags = map[string]commitTypeTag{
 	"chore":    {dark: s.Hex("#aeb6c2"), light: s.Hex("#5b6470")},
 	"revert":   {dark: s.Hex("#e0a08a"), light: s.Hex("#8f4226")},
 	"merge":    {dark: s.Hex("#6fd0f5"), light: s.Hex("#0a6c92")},
-}
-
-// commitTypeAliases are other spellings people write for the types.
-var commitTypeAliases = map[string]string{
-	"feature": "feat", "bugfix": "fix", "hotfix": "fix", "tests": "test", "doc": "docs", "performance": "perf",
-}
-
-// taggedSubjectPattern is a "type(scope)!: words" subject. A second colon or a
-// slash after the first makes it code or an address, as in test::run.
-var taggedSubjectPattern = regexp.MustCompile(`^(\w+)(?:\(([^()]+)\))?(!)?[:：]\s*([^:/\s].*)$`)
-
-// mergeSubjectPattern is a merge's subject as Git and the hosting sites write
-// it. Any other sentence that starts with "Merge" is left alone.
-var mergeSubjectPattern = regexp.MustCompile(`^(?i)(merged?)\s+((?:(?:remote-tracking )?branch(?:es)?|tags?|commits?|pull request|merge request|bookmark|pr|in)\s.*)$`)
-
-// splitTaggedSubject takes the type off a subject. rest keeps the scope, so
-// the tag stands for the type alone and nothing written is lost.
-func splitTaggedSubject(subject string) (tag commitTypeTag, breaking bool, rest string, ok bool) {
-	if m := mergeSubjectPattern.FindStringSubmatch(subject); m != nil {
-		tag = commitTypeTags["merge"]
-		tag.word = m[1]
-		return tag, false, m[2], true
-	}
-	m := taggedSubjectPattern.FindStringSubmatch(subject)
-	if m == nil {
-		return tag, false, subject, false
-	}
-	name := strings.ToLower(m[1])
-	if alias := commitTypeAliases[name]; alias != "" {
-		name = alias
-	}
-	if tag, ok = commitTypeTags[name]; !ok {
-		return tag, false, subject, false
-	}
-	tag.word = m[1]
-	rest = m[4]
-	if m[2] != "" {
-		rest = m[2] + ": " + rest
-	}
-	return tag, m[3] != "", rest, true
 }
 
 // commitRowsFace is what the rows of a commit list are made for; the list is
