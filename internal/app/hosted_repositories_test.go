@@ -25,6 +25,7 @@ type fakeHost struct {
 	err       error
 	createErr error
 	created   []forge.NewRepository
+	inbox     map[forge.InboxKind][]forge.InboxItem
 }
 
 func (h *fakeHost) List(_ context.Context, found func([]forge.HostedRepository)) (bool, error) {
@@ -44,6 +45,10 @@ func (h *fakeHost) Create(_ context.Context, request forge.NewRepository) (forge
 	h.created = append(h.created, request)
 	name := request.Owner.Name + "/" + request.Name
 	return forge.HostedRepository{FullName: name, HTTPS: "https://github.com/" + name + ".git", SSH: "git@github.com:" + name + ".git"}, h.createErr
+}
+
+func (h *fakeHost) Inbox(_ context.Context, kind forge.InboxKind) ([]forge.InboxItem, error) {
+	return h.inbox[kind], h.err
 }
 
 func (h *fakeHost) use(t *testing.T) {

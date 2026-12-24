@@ -357,6 +357,7 @@ func (a *app) changeRequestListPane() {
 				appCreate,
 				reviewPush,
 				openIssues,
+				buttonAction("Pull request inbox", "Open requests from all your repositories", inboxIcon, 14, 3, 3, nil, a.openRequestInbox),
 				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
 				filterAction("Filter by author, branch, label or date",
 					func() bool { return len(cr.filters.parts()) > 0 }, a.openChangeRequestFilters),

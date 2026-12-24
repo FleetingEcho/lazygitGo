@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/FleetingEcho/lazygitGo/internal/container"
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -151,6 +152,7 @@ type app struct {
 	// generation invalidates native-picker, progress and completion callbacks.
 	cloneOpen              bool
 	clonePicker            clonePickerState
+	requestInbox           requestInboxState
 	publish                publishState
 	cloneURL               string
 	cloneBranch            string
@@ -195,7 +197,11 @@ type app struct {
 	openTab               func(path string, policy openPolicy)
 	openOverviewCommitTab func(path string, commit repository.Commit)
 	overviewCommitTarget  repository.Commit
-	openTerminalTab       func(path string)
+	// openRequestTab shows a request in its repository's tab. requestTarget is
+	// the one the next opened repository starts on.
+	openRequestTab  func(path string, item forge.ChangeRequest)
+	requestTarget   *forge.ChangeRequest
+	openTerminalTab func(path string)
 	// openTabRunning opens a repository in a page and runs command in its
 	// terminal; runOnReady holds that command until the page is open.
 	openTabRunning func(path, command string)

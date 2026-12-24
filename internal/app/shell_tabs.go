@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -519,6 +520,33 @@ func (s *shell) openOverviewCommitTab(path string, commit repository.Commit) {
 	s.tabs = append(s.tabs, t)
 	s.activate(s.indexOf(t))
 	t.app.beginOpenWithCommit(openGitOnly, commit)
+}
+
+// openRequestTab shows a pull request in its repository's tab, opening the tab
+// first when there is none.
+func (s *shell) openRequestTab(path string, item forge.ChangeRequest) {
+	existing := s.tabForPath(path, nil)
+	if existing != nil && existing.app.editorOnlyWorkspace() {
+		existing = s.tabForPath(path, existing.app)
+	}
+	if existing != nil && !existing.app.editorOnlyWorkspace() {
+		s.activateTab(existing)
+		if a := existing.app; a.state == stateReady {
+			a.showRequest(item)
+		} else {
+			a.requestTarget = &item
+		}
+		return
+	}
+	if s.repositoryCount() >= maxRepositoryTabs {
+		s.notifyTabLimit(s.activeApp())
+		return
+	}
+	t := s.newTab(path)
+	s.tabs = append(s.tabs, t)
+	s.activate(s.indexOf(t))
+	t.app.requestTarget = &item
+	t.app.beginOpenWithPolicy(openGitOnly)
 }
 
 // openTabWithPolicyAndTerminal applies a terminal request to the actual

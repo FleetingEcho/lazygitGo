@@ -16,6 +16,7 @@ type hostingRepositories interface {
 	List(context.Context, func([]forge.HostedRepository)) (bool, error)
 	Owners(context.Context) ([]forge.RepositoryOwner, error)
 	Create(context.Context, forge.NewRepository) (forge.HostedRepository, error)
+	Inbox(context.Context, forge.InboxKind) ([]forge.InboxItem, error)
 }
 
 // hostingReadLimit bounds the reading of one account.
