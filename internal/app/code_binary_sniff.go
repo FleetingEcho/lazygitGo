@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // binaryFileExtensions are formats that are never text, so a file with one is
@@ -94,5 +96,5 @@ func sniffBinaryFile(path string) bool {
 	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
 		return false
 	}
-	return bytes.IndexByte(head[:n], 0) >= 0
+	return bytes.IndexByte(head[:n], 0) >= 0 && !textencoding.LooksUTF16(head[:n])
 }

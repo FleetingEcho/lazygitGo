@@ -192,34 +192,39 @@ its time elsewhere.
 
 ## Flit code search
 
-Measured on 2026-12-24 with Go 1.27.3 on an Apple M3 Pro running macOS 27.2.1. The tested working tree was based on `6bdf6bdd` and included the uncommitted `FLT2` index changes. Times are medians of five measured runs after one warm-up per operation.
+Measured on 2026-12-24 with Go 1.27.3 on an Apple M3 Pro running macOS 27.2.1. The tested working tree was based on `6f896f34` and included the uncommitted `FLT3` index changes. Times are medians of five measured runs after one warm-up per operation.
 
 | Fixture | Indexed files | Build to ready | Cache | Peak process RSS |
 | --- | ---: | ---: | ---: | ---: |
-| Linux kernel | 98,218 | 12.91 s | 123.0 MB | 550.1 MiB |
-| 14 logs of about 150 MiB each | 14 | 2.55 s | 34.9 MB | 147.1 MiB |
-| Single-line JSON, about 150 MiB | 1 | 406 ms | 2.61 MB | 108.5 MiB |
+| Linux kernel | 98,218 | 12.67 s | 123.0 MB | 530.8 MiB |
+| 14 logs of about 150 MiB each | 14 | 2.66 s | 34.9 MB | 138.8 MiB |
+| Single-line JSON, about 150 MiB | 1 | 421 ms | 2.61 MB | 99.7 MiB |
 
 ### Linux kernel queries
 
 | Query | Case | Matches | Files | First 500 | All results |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `spin_lock_irqsave` | match | 16,019 | 3,455 | 13.4 ms | 70.3 ms |
-| `dma_alloc_coherent` | match | 2,009 | 848 | 32.1 ms | 49.2 ms |
-| `TODO` | match | 6,484 | 3,205 | 12.8 ms | 61.0 ms |
-| `prompt` | ignore | 1,122 | 333 | 219.9 ms | 277.5 ms |
-| `properties` | ignore | 38,914 | 9,095 | 17.0 ms | 247.1 ms |
-| `内存管理` | ignore | 47 | 24 | — | 11.2 ms |
-| `错误` | ignore | 513 | 110 | 11.8 ms | 12.5 ms |
-| `CPU 的` | ignore | 9 | 8 | — | 12.7 ms |
+| `spin_lock_irqsave` | match | 16,019 | 3,455 | 13.4 ms | 71.1 ms |
+| `dma_alloc_coherent` | match | 2,009 | 848 | 33.9 ms | 51.1 ms |
+| `TODO` | match | 6,484 | 3,205 | 13.1 ms | 62.4 ms |
+| `prompt` | ignore | 1,122 | 333 | 219.9 ms | 278.6 ms |
+| `properties` | ignore | 38,914 | 9,095 | 16.6 ms | 249.4 ms |
+| `内存管理` | ignore | 47 | 24 | — | 11.6 ms |
+| `错误` | ignore | 513 | 110 | 12.3 ms | 13.0 ms |
+| `CPU 的` | ignore | 9 | 8 | — | 10.7 ms |
+| `müller` | ignore | 4 | 3 | — | 10.3 ms |
+| `привет` | ignore | 0 | 0 | — | 9.6 ms |
+| `spin_(lock\|unlock)_irqsave` | match, regex | 16,019 | 3,455 | 14.7 ms | 118.2 ms |
+| `static .*_probe\(` | match, regex | 11,195 | 9,844 | 25.5 ms | 259.3 ms |
+| `错误\|内存` | match, regex | 1,970 | 189 | 11.9 ms | 16.1 ms |
 
 The kernel worktree at `19ccdec18fd3` had 98,264 tracked regular paths, and Git reported 13 modified paths. The total indexed includes 11 files with block indexes. This run used the engine directly without the editor's optional folder exclusions.
 
 Separate `git grep` literal searches that ignored case gave the same match and file totals for `TODO` (8,750 in 3,621 files), `prompt`, `properties`, `内存管理`, `错误` and `CPU 的`.
 
-The previous engine (`FLT1`) was measured on the same machine and checkout, ignoring case except for `spin_lock_irqsave`. Both engines returned the same totals.
+The first engine (`FLT1`) was measured with `FLT2` on the same machine and checkout, ignoring case except for `spin_lock_irqsave`. Both engines returned the same totals.
 
-| Query | Previous: all results | Now: all results |
+| Query | `FLT1`: all results | `FLT2`: all results |
 | --- | ---: | ---: |
 | `spin_lock_irqsave` | 119.5 ms | 69.1 ms |
 | `TODO` | 1,991.3 ms | 102.5 ms |
@@ -230,16 +235,29 @@ The previous engine (`FLT1`) was measured on the same machine and checkout, igno
 | `错误` | 3,830.9 ms | 12.3 ms |
 | `CPU 的` | 3,822.8 ms | 10.2 ms |
 
-The previous index took 104.8 MB on this checkout.
+The `FLT1` index took 104.8 MB on this checkout.
+
+`FLT3` folds every letter with another case, not only ASCII, and tests a regular expression only on lines that hold its fixed text. `FLT2`, as committed in `6f896f34`, was measured with the same test. Both returned the same totals.
+
+| Query | `FLT2`: all results | `FLT3`: all results |
+| --- | ---: | ---: |
+| `müller`, ignoring case | 685.7 ms | 10.3 ms |
+| `привет`, ignoring case, no matches | 6,182.5 ms | 9.6 ms |
+| `spin_(lock\|unlock)_irqsave`, regex | 266.7 ms | 118.2 ms |
+| `static .*_probe\(`, regex | 436.0 ms | 259.3 ms |
+| `错误\|内存`, regex | 2,450.2 ms | 16.1 ms |
+| `Timeout[A-Z]xception`, regex, 2.05 GiB of logs | 3,150.3 ms | 41.1 ms |
+
+After a search, comparing the size and times of all 98,264 files with the index took **120 ms** in the background, with the OS cache warm.
 
 ### Large-file queries and append refresh
 
 | Fixture | Hits | Match case | Ignore case |
 | --- | ---: | ---: | ---: |
-| 2.05 GiB of logs | 14 | 27.3 ms | 111.5 ms |
-| Single-line JSON | 1 | 0.26 ms | 2.89 ms |
+| 2.05 GiB of logs | 14 | 25.3 ms | 112.7 ms |
+| Single-line JSON | 1 | 0.35 ms | 2.98 ms |
 
-Refreshing the first log after a 1 MiB append took **69.7 ms**. The index reuses unchanged filters but still reads the file to verify each block. Refresh time therefore depends on the existing log size as well as the append size.
+Refreshing the first log after a 1 MiB append took **73.3 ms**. The index reuses unchanged filters but still reads the file to verify each block. Refresh time therefore depends on the existing log size as well as the append size.
 
 ### Reproducing the measurements
 
@@ -258,7 +276,7 @@ done
 
 - **Build.** Start with an empty index directory for each build. Time the main build, opening and validating the live index, and waiting for all block indexes. File enumeration and fixture generation happen before timing. The OS file cache stays warm. Cache size sums file lengths in the index directory after the last build, including the manifest and all block indexes. MB means 1,000,000 bytes.
 - **Query.** Use the live index with default relevance ranking and no editor boosts. Time to the first 500 includes verification, ranking and row construction. Total time starts at the same point and ends when all ranked rows are ready. Typing delay, rendering and count checks are outside the timer. The test checks per-file counts across runs. The kernel table says which queries match case. The synthetic queries use `ConnectionTimeoutException` with case matching and `connectiontimeoutexception` with case folding.
-- **Large files.** Each synthetic file contains one `ConnectionTimeoutException` after 74 MiB of filler. The logs repeat a 32-byte line. The single-line JSON contains a string of repeated `x` characters. These sparse hits on repetitive input favor block filtering. A common term or a regex can require reading most or all of a file.
+- **Large files.** Each synthetic file contains one `ConnectionTimeoutException` after 74 MiB of filler. The logs repeat a 32-byte line. The single-line JSON contains a string of repeated `x` characters. These sparse hits on repetitive input favor block filtering. A common term, or a regex without fixed text, can require reading most or all of a file.
 - **Append.** Append 1 MiB to the first log before each refresh, including warm-up. Time from marking the change through publication of the refreshed blocks. This includes reading and verifying the old prefix. File writing and watcher debounce are outside the timer.
 - **Memory.** Peak RSS is the maximum resident set size from macOS `/usr/bin/time -l`, converted from bytes to MiB. It covers the entire test process, including fixture generation, all builds, queries and any refreshes. It cannot isolate the memory cost of a single query.
 
@@ -267,44 +285,57 @@ done
 
 ```text
 kernel
-build median=12.91325s samples=[12.659350292s 13.3921005s 12.91325s 12.861876333s 12.927788459s]
-fixture=kernel regular=98264 indexed=98218 blocks_files=11 cache_bytes=123016066
-spin_lock_irqsave all median=70.311292ms samples=[70.311292ms 69.769833ms 70.232875ms 71.232708ms 71.226542ms]
-spin_lock_irqsave matches=16019 files=3455 first500=13.436417ms samples=[13.432917ms 13.543042ms 13.951542ms 13.436417ms 13.310542ms]
-dma_alloc_coherent all median=49.180666ms samples=[48.260917ms 48.006125ms 49.468667ms 49.180666ms 51.197792ms]
-dma_alloc_coherent matches=2009 files=848 first500=32.11025ms samples=[31.419625ms 31.1405ms 32.349209ms 32.11025ms 33.785667ms]
-TODO all median=60.987125ms samples=[60.644ms 61.311917ms 60.987125ms 61.315458ms 60.044333ms]
-TODO matches=6484 files=3205 first500=12.771625ms samples=[13.043292ms 12.740834ms 12.771625ms 12.97475ms 12.709583ms]
-prompt all median=277.539416ms samples=[272.098875ms 275.684833ms 280.0965ms 279.187875ms 277.539416ms]
-prompt matches=1122 files=333 first500=219.857208ms samples=[214.873083ms 218.259ms 220.985875ms 221.933333ms 219.857208ms]
-properties all median=247.050416ms samples=[247.232333ms 244.4135ms 252.299167ms 247.050416ms 246.125209ms]
-properties matches=38914 files=9095 first500=16.981834ms samples=[16.569125ms 16.184958ms 17.324583ms 17.145166ms 16.981834ms]
-内存管理 all median=11.207334ms samples=[10.880292ms 11.573583ms 11.207334ms 11.208042ms 11.168333ms]
+build median=12.674935459s samples=[12.658736708s 12.765598333s 12.695402708s 12.665361s 12.674935459s]
+fixture=kernel regular=98264 indexed=98218 blocks_files=11 cache_bytes=123014915
+spin_lock_irqsave all median=71.148791ms samples=[71.112625ms 71.638584ms 72.024208ms 70.153375ms 71.148791ms]
+spin_lock_irqsave matches=16019 files=3455 first500=13.445334ms samples=[13.445334ms 14.107ms 13.223667ms 13.420792ms 13.495875ms]
+dma_alloc_coherent all median=51.060792ms samples=[50.464542ms 52.594333ms 50.723791ms 51.060792ms 52.045333ms]
+dma_alloc_coherent matches=2009 files=848 first500=33.90525ms samples=[33.819542ms 34.834083ms 33.90525ms 33.656667ms 34.266708ms]
+TODO all median=62.387916ms samples=[62.331417ms 62.473792ms 62.431958ms 62.387916ms 62.296875ms]
+TODO matches=6484 files=3205 first500=13.084958ms samples=[13.256042ms 13.202875ms 13.084958ms 12.828375ms 12.7045ms]
+prompt all median=278.563916ms samples=[274.427583ms 280.922375ms 278.563916ms 278.890667ms 271.872125ms]
+prompt matches=1122 files=333 first500=219.923125ms samples=[215.317916ms 222.522375ms 219.923125ms 220.557583ms 212.463083ms]
+properties all median=249.447166ms samples=[253.429875ms 246.720875ms 244.784ms 249.447166ms 252.499083ms]
+properties matches=38914 files=9095 first500=16.597208ms samples=[17.416083ms 16.563125ms 16.633583ms 16.597208ms 16.3325ms]
+内存管理 all median=11.588667ms samples=[11.789209ms 11.525167ms 11.374417ms 11.72375ms 11.588667ms]
 内存管理 matches=47 files=24
-错误 all median=12.462542ms samples=[12.671792ms 12.520917ms 12.359792ms 12.462542ms 12.237792ms]
-错误 matches=513 files=110 first500=11.752625ms samples=[12.001333ms 11.878334ms 11.732417ms 11.752625ms 11.590167ms]
-CPU 的 all median=12.6685ms samples=[10.6545ms 11.731833ms 12.6685ms 13.032042ms 13.107084ms]
+错误 all median=12.981334ms samples=[12.981334ms 12.90275ms 13.219625ms 13.057292ms 12.853625ms]
+错误 matches=513 files=110 first500=12.3155ms samples=[12.3155ms 12.19825ms 12.565917ms 12.381208ms 12.156667ms]
+CPU 的 all median=10.663208ms samples=[10.377416ms 10.364334ms 11.335834ms 10.84475ms 10.663208ms]
 CPU 的 matches=9 files=8
-576798720  maximum resident set size (bytes)
+müller all median=10.262542ms samples=[10.250792ms 10.37925ms 10.262542ms 10.186333ms 10.618542ms]
+müller matches=4 files=3
+привет all median=9.582291ms samples=[9.582291ms 9.533375ms 9.764417ms 9.638542ms 9.550833ms]
+привет matches=0 files=0
+re:spin_(lock|unlock)_irqsave all median=118.16125ms samples=[118.916542ms 117.953333ms 118.283417ms 117.512584ms 118.16125ms]
+re:spin_(lock|unlock)_irqsave matches=16019 files=3455 first500=14.653584ms samples=[14.653584ms 14.951417ms 15.305209ms 14.401792ms 14.568917ms]
+re:static .*_probe\( all median=259.321ms samples=[259.162ms 259.321ms 262.06925ms 260.364542ms 256.873292ms]
+re:static .*_probe\( matches=11195 files=9844 first500=25.519208ms samples=[25.026208ms 25.602792ms 25.948917ms 25.138ms 25.519208ms]
+re:错误|内存 all median=16.067875ms samples=[15.717ms 16.621375ms 15.782041ms 16.11125ms 16.067875ms]
+re:错误|内存 matches=1970 files=189 first500=11.934583ms samples=[11.934583ms 11.698042ms 12.174916ms 11.622917ms 12.115958ms]
+check after a search median=119.593ms samples=[121.843875ms 119.593ms 119.200083ms 119.700958ms 119.274417ms]
+556548096  maximum resident set size (bytes)
 
 logs
-build median=2.547311667s samples=[2.551368042s 2.55879425s 2.541476375s 2.537481208s 2.547311667s]
+build median=2.659333583s samples=[2.653237958s 2.6559335s 2.659333583s 2.66012075s 2.662275541s]
 fixture=logs regular=14 indexed=14 blocks_files=14 cache_bytes=34871234
-ConnectionTimeoutException all median=27.337333ms samples=[28.344375ms 27.337333ms 27.320417ms 27.377333ms 27.239584ms]
+ConnectionTimeoutException all median=25.345166ms samples=[26.000333ms 25.345166ms 25.365417ms 25.336292ms 25.213292ms]
 ConnectionTimeoutException matches=14 files=14
-connectiontimeoutexception all median=111.513792ms samples=[111.733583ms 111.688625ms 111.513792ms 111.427208ms 111.51075ms]
+connectiontimeoutexception all median=112.669417ms samples=[112.483375ms 112.669417ms 112.734334ms 112.779458ms 112.046333ms]
 connectiontimeoutexception matches=14 files=14
-append refresh median=69.694417ms samples=[68.534ms 69.694417ms 69.090167ms 71.994208ms 74.218708ms]
-154288128  maximum resident set size (bytes)
+re:Timeout[A-Z]xception all median=41.071292ms samples=[42.111291ms 41.060625ms 41.337291ms 41.071292ms 41.033958ms]
+re:Timeout[A-Z]xception matches=14 files=14
+append refresh median=73.259333ms samples=[72.457666ms 72.7105ms 73.259333ms 73.68825ms 74.169833ms]
+145522688  maximum resident set size (bytes)
 
 json
-build median=405.760292ms samples=[405.865667ms 405.212458ms 405.760292ms 405.725416ms 412.737042ms]
+build median=420.779542ms samples=[420.88075ms 421.1265ms 420.261333ms 419.780833ms 420.779542ms]
 fixture=json regular=1 indexed=1 blocks_files=1 cache_bytes=2612770
-ConnectionTimeoutException all median=263.208µs samples=[241.792µs 240.167µs 280.084µs 765.5µs 263.208µs]
+ConnectionTimeoutException all median=353.833µs samples=[250.75µs 353.833µs 379.333µs 847.375µs 279.958µs]
 ConnectionTimeoutException matches=1 files=1
-connectiontimeoutexception all median=2.890959ms samples=[3.100958ms 2.778042ms 2.890959ms 3.169959ms 2.772791ms]
+connectiontimeoutexception all median=2.982333ms samples=[3.14925ms 2.982333ms 2.9355ms 3.396375ms 2.950459ms]
 connectiontimeoutexception matches=1 files=1
-113737728  maximum resident set size (bytes)
+104497152  maximum resident set size (bytes)
 ```
 
 </details>

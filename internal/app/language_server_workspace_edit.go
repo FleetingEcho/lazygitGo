@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui/editor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 var (
@@ -31,6 +33,7 @@ type languageServerWorkspaceTarget struct {
 	path, filename   string
 	original, result string
 	stamp            localFileStamp
+	encoding         textencoding.Encoding
 	remoteStamp      remoteFileStamp
 	document         *codeDocument
 	state            *editor.State
@@ -192,14 +195,19 @@ func (d localLanguageServerEditDisk) check(target *languageServerWorkspaceTarget
 func (localLanguageServerEditDisk) read(target *languageServerWorkspaceTarget) ([]byte, error) {
 	content, err := readWorkingFile(target.filename)
 	target.stamp = stampLocalFile(content)
+	content, target.encoding = textencoding.Decode(content)
 	return content, err
 }
 
 func (localLanguageServerEditDisk) write(target *languageServerWorkspaceTarget, content string) error {
-	if err := writeWorkingFileChecked(target.filename, []byte(content), target.stamp, true); err != nil {
+	encoded, err := textencoding.Encode([]byte(content), target.encoding)
+	if err != nil {
 		return err
 	}
-	target.stamp = stampLocalFile([]byte(content))
+	if err := writeWorkingFileChecked(target.filename, encoded, target.stamp, true); err != nil {
+		return err
+	}
+	target.stamp = stampLocalFile(encoded)
 	return nil
 }
 
@@ -223,12 +231,17 @@ func (d remoteLanguageServerEditDisk) check(target *languageServerWorkspaceTarge
 
 func (d remoteLanguageServerEditDisk) read(target *languageServerWorkspaceTarget) (content []byte, err error) {
 	content, target.remoteStamp, err = readRemoteWorkingFile(d.client, d.root, target.path)
+	content, target.encoding = textencoding.Decode(content)
 	return content, err
 }
 
 func (d remoteLanguageServerEditDisk) write(target *languageServerWorkspaceTarget, content string) error {
+	encoded, err := textencoding.Encode([]byte(content), target.encoding)
+	if err != nil {
+		return err
+	}
 	permit := d.writes.begin(d.client, d.root, target.path)
-	stamp, err := d.writes.write(permit, d.client, d.root, target.path, []byte(content), target.remoteStamp, true)
+	stamp, err := d.writes.write(permit, d.client, d.root, target.path, encoded, target.remoteStamp, true)
 	if err == nil {
 		target.remoteStamp = stamp
 	}

@@ -3,7 +3,6 @@ package flitindex
 import (
 	"regexp/syntax"
 	"slices"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -74,37 +73,58 @@ func or(kids ...*node) *node {
 	return &node{op: opOr, kids: out}
 }
 
-// Literal returns the query for files containing s, ignoring ASCII case.
-func Literal(s string) Query { return Query{lit(string(foldBytes(s)))} }
-
-// FoldedLiteral returns the query for files containing s under Unicode simple
-// case folding. Characters with no other case, such as Chinese, are looked up
-// as they are; one that has another case, such as é, only splits the text.
-func FoldedLiteral(s string) Query {
+// Literal returns the query for files containing s, in any case.
+func Literal(s string) Query {
 	var kids []*node
-	for _, piece := range CaselessPieces(s) {
-		kids = append(kids, lit(string(foldBytes(piece))))
+	for _, piece := range FoldedPieces(s) {
+		kids = append(kids, lit(piece))
 	}
 	return Query{and(kids...)}
 }
 
-// CaselessPieces splits s at every character whose other cases the index does
-// not fold, and at bytes that are not UTF-8.
-func CaselessPieces(s string) (pieces []string) {
-	start := 0
-	for i := 0; i < len(s); {
-		r, n := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError || r >= utf8.RuneSelf && unicode.SimpleFold(r) != r {
-			pieces = append(pieces, s[start:i])
-			start = i + n
-		}
-		i += n
-	}
-	return append(pieces, s[start:])
-}
-
 // Selective reports whether the query can narrow the candidates at all.
 func (q Query) Selective() bool { return q.root != nil && q.root.op != opAll }
+
+// LineNeedles returns text of which every matching line, folded with FoldText
+// and in lower case, contains at least one. It returns nil when there is none.
+func (q Query) LineNeedles() []string {
+	if q.root == nil {
+		return nil
+	}
+	return q.root.needles()
+}
+
+func (n *node) needles() (best []string) {
+	switch n.op {
+	case opLit:
+		return []string{n.lit}
+	case opOr:
+		for _, k := range n.kids {
+			found := k.needles()
+			if found == nil || len(best)+len(found) > maxExact {
+				return nil
+			}
+			best = append(best, found...)
+		}
+	case opAnd:
+		// The longest text is likely the rarest.
+		shortest := 0
+		for _, k := range n.kids {
+			found := k.needles()
+			if found == nil {
+				continue
+			}
+			size := len(found[0])
+			for _, s := range found {
+				size = min(size, len(s))
+			}
+			if size > shortest || size == shortest && len(found) < len(best) {
+				best, shortest = found, size
+			}
+		}
+	}
+	return best
+}
 
 const (
 	maxExact   = 16
@@ -152,24 +172,11 @@ func analyze(re *syntax.Regexp) analysis {
 			b = nil
 		}
 		for _, c := range re.Rune {
-			switch {
-			case c < utf8.RuneSelf:
-				b = append(b, fold(byte(c)))
-			case c == utf8.RuneError:
+			if c == utf8.RuneError {
 				// Go regexps also match invalid UTF-8 bytes as RuneError.
 				cut()
-			case c == 'K' || c == 'ſ':
-				// Mixed exact and folded groups must use the same variant.
-				if c == 'K' {
-					b = append(b, 'k')
-				} else {
-					b = append(b, 's')
-				}
-			case re.Flags&syntax.FoldCase != 0 && unicode.SimpleFold(c) != c:
-				// The index does not fold this character, only what is around it.
-				cut()
-			default:
-				b = utf8.AppendRune(b, c)
+			} else {
+				b = utf8.AppendRune(b, FoldRune(c))
 			}
 		}
 		if pieces != nil {
@@ -181,11 +188,11 @@ func analyze(re *syntax.Regexp) analysis {
 		var set []string
 		for i := 0; i+1 < len(re.Rune); i += 2 {
 			lo, hi := re.Rune[i], re.Rune[i+1]
-			if hi >= utf8.RuneSelf || hi-lo >= 6 || len(set)+int(hi-lo)+1 > 6 {
+			if hi-lo >= 6 || len(set)+int(hi-lo)+1 > 6 || lo <= utf8.RuneError && utf8.RuneError <= hi {
 				return unknown(all)
 			}
 			for c := lo; c <= hi; c++ {
-				set = append(set, string(fold(byte(c))))
+				set = append(set, string(FoldRune(c)))
 			}
 		}
 		if len(set) == 0 {

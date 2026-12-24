@@ -10,11 +10,9 @@
 // of a file, only the rarest of the five trigrams inside it, so a long literal
 // is found through a few selective lists. The short tier stores complete
 // lists for the most common identifier trigrams, which serve literals of three
-// to six bytes. All matching is ASCII case-insensitive, so one index serves
-// both case modes.
+// to six bytes. All text is held under Unicode simple case folding, so one
+// index serves both case modes.
 package flitindex
-
-import "bytes"
 
 const (
 	rankBuckets = 1 << 17
@@ -70,22 +68,4 @@ func forEachSelected(b []byte, r *ranks, emit func(uint32)) {
 		}
 		emit(best)
 	}
-}
-
-func foldBytes(s string) []byte {
-	b := []byte(s)
-	for i, c := range b {
-		b[i] = fold(c)
-	}
-	return b
-}
-
-// ASCII searches can also match Kelvin signs and long s under Unicode
-// simple folding. Keep the original keys too, for exact byte searches.
-func asciiVariant(data []byte) []byte {
-	if !bytes.Contains(data, []byte("K")) && !bytes.Contains(data, []byte("ſ")) {
-		return nil
-	}
-	data = bytes.ReplaceAll(data, []byte("K"), []byte("k"))
-	return bytes.ReplaceAll(data, []byte("ſ"), []byte("s"))
 }

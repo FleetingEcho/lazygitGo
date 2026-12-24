@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -63,8 +62,8 @@ func wslSearchRead(ctx context.Context, root string, names []string) (map[string
 	}
 	contents := make(map[string][]byte, len(wanted))
 	err = repository.WSLReadFiles(ctx, root, wanted, func(name string, _ repository.WSLFile, data []byte) error {
-		if len(data) <= workspaceSearchMaxFileSize && bytes.IndexByte(data, 0) < 0 {
-			contents[name] = data
+		if text, ok := searchableText(data); ok && len(data) <= workspaceSearchMaxFileSize {
+			contents[name] = text
 		}
 		return nil
 	})

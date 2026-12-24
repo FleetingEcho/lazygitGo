@@ -417,10 +417,7 @@ func (x *Index) Update(name string, content []byte) {
 func Prepare(content []byte) []uint32 {
 	set := map[uint32]struct{}{}
 	add := func(k uint32) { set[k] = struct{}{} }
-	forEachTrigram(content, add)
-	if alt := asciiVariant(content); alt != nil {
-		forEachTrigram(alt, add)
-	}
+	forEachTrigram(FoldText(content), add)
 	trigrams := make([]uint32, 0, len(set))
 	for k := range set {
 		trigrams = append(trigrams, k)

@@ -105,6 +105,7 @@ func (l *liveFlit) flush() {
 			l.apply(name, flitChange{})
 			l.updated = time.Now().UTC()
 			l.mu.Unlock()
+			l.noteChange(name)
 		}
 		l.queue.Lock()
 		if l.pending[name] == seq {
@@ -117,7 +118,8 @@ func (l *liveFlit) flush() {
 // The debounce has a hard deadline so continuous AI writes cannot starve it.
 func (l *liveFlit) run(notify func(relist, compact bool)) {
 	defer l.close()
-	var quiet, deadline, save, idle, recheck <-chan time.Time
+	var quiet, deadline, save, idle, recheck, verify <-chan time.Time
+	var verified time.Time
 	if len(l.delta) > 0 {
 		if !l.saturated && l.updated.After(l.base.Updated) {
 			save = time.After(5 * time.Second)
@@ -174,6 +176,29 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 			}
 			notify(true, false)
 			continue
+		case <-l.verify:
+			if verify == nil {
+				verify = time.After(max(0, l.verifyInterval()-time.Since(verified)))
+			}
+			continue
+		case <-verify:
+			verify, verified = nil, time.Now()
+			before := l.updated
+			relist := l.verifyFiles()
+			if l.ctx.Err() != nil {
+				return
+			}
+			if !before.Equal(l.updated) {
+				l.scheduleLarge()
+				idle = time.After(time.Minute)
+				if save == nil {
+					save = time.After(5 * time.Second)
+				}
+			}
+			if relist || l.rerun.Load() {
+				notify(relist, false)
+			}
+			continue
 		case <-quiet:
 		case <-deadline:
 		}
@@ -197,6 +222,11 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 			}
 		}
 		damaged := l.damaged.Load()
+		if changed := l.unseenChange(); l.awaitingList && changed {
+			// The list has files the last search did not know of.
+			l.awaitingList = false
+			l.rerun.Store(true)
+		}
 		if relist || damaged || !before.Equal(l.updated) {
 			// A continuous checkout must not grow the overlay without bound.
 			notify(relist, damaged || l.saturated || l.memory >= flitOverlayLimit)

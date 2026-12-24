@@ -49,7 +49,7 @@ func TestFlitPerformance(t *testing.T) {
 				paths = append(paths, name)
 			}
 		}
-		queries = []string{"spin_lock_irqsave", "dma_alloc_coherent", "TODO", "prompt", "properties", "内存管理", "错误", "CPU 的"}
+		queries = []string{"spin_lock_irqsave", "dma_alloc_coherent", "TODO", "prompt", "properties", "内存管理", "错误", "CPU 的", "müller", "привет", "re:spin_(lock|unlock)_irqsave", "re:static .*_probe\\(", "re:错误|内存"}
 	case "logs", "json":
 		count := 1
 		block := bytes.Repeat([]byte("x"), 1<<20)
@@ -85,6 +85,9 @@ func TestFlitPerformance(t *testing.T) {
 			check(file.Close())
 		}
 		queries = []string{marker, strings.ToLower(marker)}
+		if fixture == "logs" {
+			queries = append(queries, "re:Timeout[A-Z]xception")
+		}
 	default:
 		t.Fatal("unknown FLIT_PERF", fixture)
 	}
@@ -135,13 +138,15 @@ func TestFlitPerformance(t *testing.T) {
 	if fixture != "kernel" && len(live.large) != len(paths) {
 		t.Fatal("missing block index")
 	}
-	ignoreCase := []string{"prompt", "properties", "内存管理", "错误", "CPU 的", strings.ToLower(marker)}
+	ignoreCase := []string{"prompt", "properties", "内存管理", "错误", "CPU 的", "müller", "привет", strings.ToLower(marker)}
 	for _, q := range queries {
 		var counts map[string]int
 		var pages []time.Duration
 		measure(q+" all", func() time.Duration {
 			var first time.Duration
-			o := workspaceSearchOptions{Query: q, CaseSensitive: !slices.Contains(ignoreCase, q), IndexDirectory: dir, live: live, rank: &searchRanking{}}
+			// "re:" marks a regular expression.
+			pattern, regular := strings.CutPrefix(q, "re:")
+			o := workspaceSearchOptions{Query: pattern, RegularExpr: regular, CaseSensitive: !slices.Contains(ignoreCase, q), IndexDirectory: dir, live: live, rank: &searchRanking{}}
 			start := time.Now()
 			o.rank.preview = func(page []workspaceSearchMatch) {
 				// A short page is what ordinary files gave before the large ones.
@@ -162,7 +167,7 @@ func TestFlitPerformance(t *testing.T) {
 			for _, hit := range hits {
 				byFile[hit.Path]++
 			}
-			if len(rows) != len(hits)+len(byFile) || o.rank.largeTruncated || len(hits) == 0 || counts != nil && !maps.Equal(byFile, counts) {
+			if len(rows) != len(hits)+len(byFile) || o.rank.largeTruncated || len(hits) == 0 && q != "привет" || counts != nil && !maps.Equal(byFile, counts) {
 				t.Fatal("inconsistent results", q)
 			}
 			if fixture != "kernel" && (len(hits) != len(paths) || len(byFile) != len(paths)) {
@@ -187,6 +192,15 @@ func TestFlitPerformance(t *testing.T) {
 		} else {
 			t.Logf("%s matches=%d files=%d", q, total, len(counts))
 		}
+	}
+	if fixture == "kernel" {
+		measure("check after a search", func() time.Duration {
+			start := time.Now()
+			if live.verifyFiles(); live.rerun.Load() {
+				t.Fatal("the fixture changed")
+			}
+			return time.Since(start)
+		})
 	}
 	if fixture == "logs" {
 		name := paths[0]

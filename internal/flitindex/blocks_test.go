@@ -26,18 +26,18 @@ func TestBlockFilterRoundTripAndEdits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !idx.MayContain(0, "keywordsuffix", false) {
+		if !idx.MayContain(0, "keywordsuffix") {
 			t.Fatal("missed case-folded crossing")
 		}
-		if idx.MayContain(1, "this_string_is_not_in_the_file", true) {
+		if idx.MayContain(1, "this_string_is_not_in_the_file") {
 			t.Error("filter did not narrow candidates")
 		}
-		if pass == 2 && !idx.MayContain(1, "rewrittenMarker", true) {
+		if pass == 2 && !idx.MayContain(1, "rewrittenMarker") {
 			t.Fatal("reused a modified block")
 		}
 		for range 500 {
 			pos := rng.Intn(len(data) - 70)
-			if !idx.MayContain(pos/BlockSize, string(data[pos:pos+70]), true) {
+			if !idx.MayContain(pos/BlockSize, string(data[pos:pos+70])) {
 				t.Fatal(pos)
 			}
 		}

@@ -53,7 +53,11 @@ func searchRemoteWorkspaceFilesystem(ctx context.Context, client remoteWorkspace
 			continue
 		}
 		data, readErr := client.ReadFile(filename)
-		if readErr != nil || ctx.Err() != nil || len(data) == 0 || len(data) > workspaceSearchMaxFileSize || bytes.IndexByte(data, 0) >= 0 {
+		if readErr != nil || ctx.Err() != nil || len(data) == 0 || len(data) > workspaceSearchMaxFileSize {
+			continue
+		}
+		data, ok = searchableText(data)
+		if !ok {
 			continue
 		}
 		lines := bytes.Split(data, []byte{'\n'})

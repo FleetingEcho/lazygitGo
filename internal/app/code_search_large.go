@@ -322,39 +322,78 @@ func (job *largeSearchFile) search(ctx context.Context, root string, o workspace
 		if err != nil {
 			return nil, err
 		}
-		reader := bufio.NewReaderSize(io.LimitReader(f, job.stamp.Size), flitindex.BlockSize+2)
-		var offset int64
-		for number := 1; len(hits) < limit; number++ {
+		needles, _ := searchLineNeedles(o)
+		var folded []byte
+		reader := bufio.NewReaderSize(nil, flitindex.BlockSize+2)
+		// read visits the lines that start from offset on and before stop.
+		read := func(number int, offset, stop int64) (int, int64, error) {
+			reader.Reset(io.NewSectionReader(f, offset, job.stamp.Size-offset))
+			for ; offset < stop && len(hits) < limit; number++ {
+				if ctx.Err() != nil {
+					return number, offset, ctx.Err()
+				}
+				raw, readErr := reader.ReadSlice('\n')
+				if errors.Is(readErr, bufio.ErrBufferFull) || len(bytes.TrimSuffix(bytes.TrimSuffix(raw, []byte{'\n'}), []byte{'\r'})) > flitindex.BlockSize {
+					incomplete = errors.New("Regular expressions require lines up to 1 MiB in large files. Try literal search.")
+					for {
+						offset += int64(len(raw))
+						if readErr != bufio.ErrBufferFull {
+							break
+						}
+						if ctx.Err() != nil {
+							return number, offset, ctx.Err()
+						}
+						raw, readErr = reader.ReadSlice('\n')
+					}
+					if readErr != nil && readErr != io.EOF {
+						return number, offset, readErr
+					}
+					continue
+				}
+				if readErr != nil && readErr != io.EOF {
+					return number, offset, readErr
+				}
+				if len(raw) == 0 {
+					break
+				}
+				wanted := len(needles) == 0
+				if !wanted {
+					folded, _ = foldSearchText(raw, needles, folded)
+					for _, needle := range needles {
+						if wanted = bytes.Contains(folded, []byte(needle)); wanted {
+							break
+						}
+					}
+				}
+				if wanted {
+					line := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+					visitWorkspaceMatches(ctx, line, o, re, limit-len(hits), func(start, end int, _ []int) { add(number, 1, offset, line, start, end) })
+				}
+				offset += int64(len(raw))
+			}
+			return number, offset, nil
+		}
+		number, offset := 1, int64(0)
+		if len(needles) == 0 {
+			if _, _, err = read(number, offset, job.stamp.Size); err != nil {
+				return nil, err
+			}
+		}
+		// Read only the lines that reach into a block where a needle can start.
+		for i := 0; len(needles) > 0 && i < job.blocks.Len() && len(hits) < limit; i++ {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			raw, readErr := reader.ReadSlice('\n')
-			if errors.Is(readErr, bufio.ErrBufferFull) || len(bytes.TrimSuffix(bytes.TrimSuffix(raw, []byte{'\n'}), []byte{'\r'})) > flitindex.BlockSize {
-				incomplete = errors.New("Regular expressions require lines up to 1 MiB in large files. Try literal search.")
-				for {
-					offset += int64(len(raw))
-					if readErr != bufio.ErrBufferFull {
-						break
-					}
-					if ctx.Err() != nil {
-						return nil, ctx.Err()
-					}
-					raw, readErr = reader.ReadSlice('\n')
-				}
-				if readErr != nil && readErr != io.EOF {
-					return nil, readErr
-				}
+			if !slices.ContainsFunc(needles, func(needle string) bool { return job.blocks.MayContain(i, needle) }) {
 				continue
 			}
-			if readErr != nil && readErr != io.EOF {
-				return nil, readErr
+			line, column := job.blocks.Location(i)
+			if start := int64(i)*flitindex.BlockSize - int64(column-1); start > offset {
+				number, offset = line, start
 			}
-			if len(raw) == 0 {
-				break
+			if number, offset, err = read(number, offset, min(job.stamp.Size, int64(i+1)*flitindex.BlockSize)); err != nil {
+				return nil, err
 			}
-			line := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
-			visitWorkspaceMatches(ctx, line, o, re, limit-len(hits), func(start, end int, _ []int) { add(number, 1, offset, line, start, end) })
-			offset += int64(len(raw))
 		}
 	} else {
 		if len(o.Query) > workspaceSearchMaxArgumentSize {
@@ -369,7 +408,7 @@ func (job *largeSearchFile) search(ctx context.Context, root string, o workspace
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			if !job.blocks.MayContain(i, o.Query, o.CaseSensitive) {
+			if !job.blocks.MayContain(i, o.Query) {
 				continue
 			}
 			if buf == nil {

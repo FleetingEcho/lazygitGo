@@ -85,7 +85,7 @@ func TestMixedScriptQueriesMissNothing(t *testing.T) {
 				continue
 			}
 			re := regexp.MustCompile("(?i)" + regexp.QuoteMeta(valid))
-			requireSuperset(t, x, names, docs, FoldedLiteral(valid), re.Match, fmt.Sprintf("folded %q", valid))
+			requireSuperset(t, x, names, docs, Literal(valid), re.Match, fmt.Sprintf("folded %q", valid))
 			q, err := Regexp(re.String())
 			if err != nil {
 				t.Fatal(err)
@@ -105,15 +105,15 @@ func TestChineseAndCommonWordsAreSelective(t *testing.T) {
 		}
 		switch {
 		case i%300 == 0:
-			text += "// 修复 handleError 的错误处理\n"
+			text += "// 修复 handleError 的错误处理 ОШИБКА κόσμος ÉCLAIR\n"
 		case i%3 == 0:
 			text += "// 普通说明\n"
 		}
 		names, docs = append(names, fmt.Sprint(i)), append(docs, []byte(text))
 	}
 	x := build(t, names, docs, len(docs), Options{})
-	for query, most := range map[string]int{"错误": 4, "修复 HandleError": 4, "HANDLEERROR 的错误": 4, "误": 4, "É错误处理": 4, "unsigned": 600} {
-		if got, all := candidateSet(t, x, FoldedLiteral(query)); all || len(got) == 0 || len(got) > most {
+	for query, most := range map[string]int{"错误": 4, "修复 HandleError": 4, "HANDLEERROR 的错误": 4, "误": 4, "ошибка": 4, "ΚΌΣΜΟΣ": 4, "éclair": 4, "unsigned": 600} {
+		if got, all := candidateSet(t, x, Literal(query)); all || len(got) == 0 || len(got) > most {
 			t.Errorf("%q: %d candidates, all=%v; want at most %d", query, len(got), all, most)
 		}
 	}
@@ -131,7 +131,7 @@ func TestBlocksNarrowMixedScriptQueries(t *testing.T) {
 	for _, query := range []string{"连接timeout错误", "错误 café", "timeout错误 CafÉ"} {
 		var hits []int
 		for i := range b.Len() {
-			if b.MayContain(i, query, false) {
+			if b.MayContain(i, query) {
 				hits = append(hits, i)
 			}
 		}

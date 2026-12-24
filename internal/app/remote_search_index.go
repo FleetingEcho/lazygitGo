@@ -21,6 +21,7 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // The search index of an SSH workspace is kept on this computer. The files are
@@ -29,7 +30,7 @@ import (
 // on the host, which then searches just the files the index picks.
 
 const (
-	remoteIndexVersion  = 2
+	remoteIndexVersion  = 3
 	remoteIndexBase     = "base.flit"
 	remoteIndexManifest = "manifest.gob"
 	// remoteIndexSample is how much content the builder is tuned on.
@@ -54,6 +55,8 @@ type remoteIndexFile struct {
 	// Binary files have no text to find. They are kept, unindexed, so that a
 	// search does not take them for new ones and read them.
 	Binary bool
+	// Encoded files are not UTF-8, which is all the host's search reads.
+	Encoded bool
 }
 
 type remoteIndexData struct {
@@ -73,6 +76,7 @@ type remoteSearchIndex struct {
 	directory string
 	base      *flitindex.Index
 	data      remoteIndexData
+	encoded   sync.Map // names of the files that are not UTF-8
 }
 
 // remoteSearchIndexDirectory keys the cache by the workspace's ssh:// address,
@@ -105,6 +109,7 @@ func (x *remoteSearchIndex) open() bool {
 		return false
 	}
 	for name, file := range data.Files {
+		x.noteEncoded(name, file)
 		if file.Changed {
 			base.Apply(name, file.Trigrams)
 		}
@@ -312,11 +317,14 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 		if !ok || len(content) < 3 {
 			return nil
 		}
-		if bytes.IndexByte(content, 0) >= 0 {
+		text, encoding := textencoding.Decode(content)
+		if bytes.IndexByte(text, 0) >= 0 {
 			file.Binary = true
 			files[name] = file
 			return nil
 		}
+		content, file.Encoded = text, encoding != textencoding.Raw
+		x.noteEncoded(name, file)
 		files[name] = file
 		if !training {
 			return builder.Add(name, content)
@@ -428,13 +436,15 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 				return nil
 			}
 			file.Changed = true
-			if bytes.IndexByte(content, 0) >= 0 {
+			text, encoding := textencoding.Decode(content)
+			if bytes.IndexByte(text, 0) >= 0 {
 				file.Binary = true
 			} else {
-				file.Trigrams = flitindex.Prepare(content)
+				file.Trigrams, file.Encoded = flitindex.Prepare(text), encoding != textencoding.Raw
 			}
 			x.base.Apply(name, file.Trigrams)
 			x.data.Files[name] = file
+			x.noteEncoded(name, file)
 			return nil
 		})
 		if err != nil {
@@ -460,6 +470,27 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 		}
 	}
 	return kept, true, false
+}
+
+// splitEncoded takes the files that are not UTF-8 out of paths. It does not
+// wait for a build or another search.
+func (x *remoteSearchIndex) splitEncoded(paths []string) (plain, encoded []string) {
+	for _, name := range paths {
+		if _, ok := x.encoded.Load(name); ok {
+			encoded = append(encoded, name)
+		} else {
+			plain = append(plain, name)
+		}
+	}
+	return plain, encoded
+}
+
+func (x *remoteSearchIndex) noteEncoded(name string, file remoteIndexFile) {
+	if file.Encoded {
+		x.encoded.Store(name, true)
+	} else {
+		x.encoded.Delete(name)
+	}
 }
 
 // ensureRemoteSearchIndex opens the SSH workspace's index, or builds it in the

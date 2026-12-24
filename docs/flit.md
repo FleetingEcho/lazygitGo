@@ -11,7 +11,7 @@ Flit narrows the search before checking exact matches. Trigram lists rule out or
 ```text
 Ordinary text (≤ 8 MiB) → trigram index → candidate files  ┐
 Large file, literal     → block index   → candidate blocks ├→ verify → merge and rank
-Large file, regex       → stream complete lines ───────────┤
+Large file, regex       → block filter → complete lines ───┤
 Unsaved tab             → editor buffer ───────────────────┘
 ```
 
@@ -19,7 +19,7 @@ Unsaved tab             → editor buffer ────────────�
 
 A trigram is any three consecutive bytes. The text `spin_lock` contains `spi`, `pin`, `in_`, `n_l`, `_lo`, `loc` and `ock`. If a file contains `spin_lock`, it must contain all seven of those trigrams, so any file missing one of them can be ruled out without being read.
 
-All trigrams are stored case-folded (ASCII `A–Z` become `a–z`). For K and ſ, Flit also indexes a version with k and s. One index therefore serves both case-sensitive and case-insensitive searches. The case-sensitive search checks the exact case later, in the matcher.
+All trigrams are stored case-folded under Unicode’s simple case folding: `A` and `a`, `É` and `é`, `Ж` and `ж`, `Σ`, `σ` and `ς` are each stored as one letter. One index therefore serves both case-sensitive and case-insensitive searches. The case-sensitive search checks the exact case later, in the matcher.
 
 ## 2. Keeping the index small
 
@@ -31,20 +31,22 @@ A classic trigram index stores a list of files for every trigram in the reposito
 
 **Compact lists.** Each list of file numbers is stored in whichever of four forms is smallest: varint gaps, a bitmap, bit-packed blocks of 128 gaps, or a marker that says the trigram appears in nearly every file and so says nothing. The tables and every list carry a checksum, and a query reads only the lists it needs. If a list turns out to be damaged, that search reads every file instead, so no result is lost, and the index is built again in the background.
 
-On the Linux kernel worktree, 98,218 files were indexed, 11 of them in blocks. Median time until all indexes were ready was **12.91 s**. The entire cache directory took **123.0 MB**. See the [query results](../README.md#flit-code-search) and [measurement method](performance.md#flit-code-search).
+On the Linux kernel worktree, 98,218 files were indexed, 11 of them in blocks. Median time until all indexes were ready was **12.67 s**. The entire cache directory took **123.0 MB**. See the [query results](../README.md#flit-code-search) and [measurement method](performance.md#flit-code-search).
 
 ## 3. Turning a query into a lookup
 
 - **Plain text** becomes a single literal: the file must contain it.
 - **Regular expressions** are analysed with Go's regular expression parser. Flit extracts the literal text that every match must contain and combines it with AND (concatenation) and OR (alternation). For example `foo(bar|baz)qux` needs `foobarqux` or `foobazqux`. Anything it cannot reason about, such as `.*` or a character class, contributes no condition.
-- **Chinese and other text without upper and lower case** is looked up directly, also when mixed with English. When case is ignored, a letter that is not ASCII but has another case, such as `é`, is left to the matcher, and the text around it is still looked up.
+- **Chinese, Russian, Greek and other scripts** are looked up directly in either case mode, also when mixed with English.
 - **Whole word** and **match case** do not change the lookup. They are enforced by the matcher.
 
 If a query cannot narrow anything down because it is shorter than three bytes, is too general, or has no trigram with a list, Flit says so and the matcher checks every indexed file instead. This still works. It only takes longer.
 
 ## 4. Verifying and positioning
 
-The index only names candidates. For each one the matcher reads the file, applies your options (case, whole word, regular expression, include and exclude globs, folder scope) and finds every line and column. For plain text it jumps from one possible line to the next instead of testing each line. Files are read in parallel. A file past its size limit (see below), or containing a NUL byte, is skipped.
+The index only names candidates. For each one the matcher reads the file, applies your options (case, whole word, regular expression, include and exclude globs, folder scope) and finds every line and column. It jumps from one possible line to the next instead of testing each line. For a regular expression, those are the lines that hold text every match must contain, if there is any. Files are read in parallel. A file past its size limit (see below), or a binary one, is skipped.
+
+**Encodings.** Text is UTF-8. UTF-16 files, with or without a byte order mark, and GBK, GB2312 and GB18030 files are converted as they are read, so they are found like any other file. The Editor shows the converted text, and saving, Replace All and its undo write the file back in its own encoding. Flit converts a file only if the result turns back into exactly the same bytes and, for GBK, looks like Chinese. Other encodings, such as Big5 or Shift JIS, and files over 8 MiB are searched byte by byte: ASCII is found, other text is not. A UTF-16 file over 8 MiB counts as binary.
 
 Clicking an ordinary result opens the file and selects the matched text. A large-file result opens a read-only preview of the surrounding text. If the file has changed since the search, the preview asks you to search again.
 
@@ -54,7 +56,7 @@ Indexing is on by default for each local repository and starts in the background
 
 Not indexed and not searched:
 
-- **Binary files**, recognised by extension: images, audio and video, archives, executables and libraries, fonts, PDFs, office documents, databases, model weights and the like. They hold no text to find, and a file that turns out to contain NUL bytes is treated as binary too.
+- **Binary files**, recognised by extension: images, audio and video, archives, executables and libraries, fonts, PDFs, office documents, databases, model weights and the like. They hold no text to find, and a file that turns out to contain NUL bytes and is not UTF-16 is treated as binary too.
 - **Files over the per-file limit or remaining repository budget.** Click the index button to see skipped files and those searched in blocks.
 - Folders that hold other people's code or generated output, found by well-known names (`third_party`, `Pods`, `generated`, caches and virtual environments) and by what they contain. The list appears in the index button's dialog as "Skipping N folders".
 - Your own exclusions. Git-ignored files are skipped by default. Explicit file, folder or include filters can opt them into a search.
@@ -72,7 +74,7 @@ Local workspace searches use the main index for text files up to **8 MiB**. Larg
 For example, to search fourteen 150 MiB logs, set the include filter to `logs/**/*.log` and search for `ConnectionTimeoutException`. Explicitly included Git-ignored files get temporary indexes for that query only.
 
 - **Literal search.** Each 1 MiB block records its starting line and byte column and a bit filter for four-byte sequences. The index includes 128 bytes of lookahead. The matcher reads enough extra bytes for the query and assigns each match to its starting block. This works even for single-line JSON. Literal queries in large files can be up to 16 KiB.
-- **Regex search.** Flit streams complete lines, skips lines over 1 MiB with a warning and continues with the rest. Use literal search for longer lines.
+- **Regex search.** If every match must contain some fixed text, Flit reads only the lines in blocks that may hold it. Otherwise it streams the whole file. It skips lines over 1 MiB with a warning and continues with the rest. Use literal search for longer lines.
 - **Preview and replacement.** Up to 10,000 large-file matches are shown per search. Narrow the scope for more specific results. Clicking a result reads a small window around the hit and shows the original line and byte column. Replace All skips these read-only matches.
 - **Append and rotation.** The `flit-large.idx/` cache stores a separate index per file. When a file changes, Flit rereads it to verify block digests and rebuilds filters only for changed and new blocks. This detects edits in the middle of a growing log. A file that changes during a search may require another query.
 
@@ -82,6 +84,7 @@ The index does not need to be rebuilt every time a file changes.
 
 - **Live updates.** After the first build, Flit watches the working tree (FSEvents on macOS, file system notifications elsewhere). A changed ordinary file is re-read and its trigrams are held in a small in-memory overlay on top of the index file: new contents are added, deleted files are removed. Queries consult the base index and the overlay together, so a saved edit is searchable almost at once. The overlay is saved to disk so a restart does not lose it.
 - **Compaction.** When the overlay grows past 64 MiB, Flit rebuilds the index in the background and replaces it atomically. Searches keep working on the old one meanwhile.
+- **A check after each search.** File system notifications can be late or lost. After showing a search’s results, Flit compares the size and times of every file with the index in the background, and looks for new files if a folder changed. If something the search had not seen is different, the search runs again and the results are updated. It checks at most once every 5 seconds, or 30 seconds for a folder inside WSL. An SSH workspace is compared with the host before each search instead.
 - **Freshness checks.** Every ten minutes while you are in the Editor, and whenever you return to a repository, Flit compares each file's size and modification time with what it recorded. On macOS and Linux it also checks the status change time to detect same-size rewrites that restore the original modification time.
 - **Atomic builds.** A build happens in a staging folder and is renamed into place only when complete, under a per-repository lock. A crash, a cancelled build or a full disk never leaves a half-written index.
 
@@ -105,7 +108,7 @@ Each repository has its own folder under the application cache, named by a hash 
 
 | File | Contents |
 | --- | --- |
-| `flit.idx` | The index (format `FLT2`): the frequency table, the file names, the two tiers of lists, and their checksums. |
+| `flit.idx` | The index (format `FLT3`): the frequency table, the file names, the two tiers of lists, and their checksums. |
 | `flit-large.idx/` | One cache per large file with block locations, digests, bit filters and a checksum. |
 | `lazygitgo-index.json` | The repository path, exclusions, size and modification time of every indexed file, counts, and how long the build took. |
 | `delta.idx` | The saved live-update overlay. |
