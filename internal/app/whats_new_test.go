@@ -71,19 +71,22 @@ func newsPicker(t *testing.T, recents bool) (*app, *ui.Tester) {
 
 func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	(&fakeHost{}).use(t)
-	first := whatsNew()[0]
+	first, flit := whatsNew()[0], "A faster Flit code search engine"
 	a, tt := newsPicker(t, true)
 	if !tt.HasText(first.title) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("Try " + flit); ok {
+		t.Error("offers to search code with no repository open")
 	}
 	// Trying one leaves the others there.
 	if err := tt.Click("Try " + first.title); err != nil {
 		t.Fatal(err)
 	}
-	if !a.requestInbox.open {
-		t.Fatal("Try did not open the inbox")
+	if !a.settingsUI.open {
+		t.Fatal("Try did not open the setting")
 	}
-	a.closeRequestInbox()
+	a.closeSettings()
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Close what's new"); err != nil {
@@ -269,5 +272,19 @@ func TestWhatsNewMotionEnds(t *testing.T) {
 	tt.Frame()
 	if !a.newsIntro.over {
 		t.Fatal("the second motion did not end")
+	}
+}
+
+func TestTheFlitNewsOpensCodeSearch(t *testing.T) {
+	h := menuTestApp(t)
+	a := h.app
+	a.openWhatsNew()
+	h.refresh()
+	if err := h.tester.Click("Try A faster Flit code search engine"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if a.whatsNewOpen || a.workspaceTab != sectionCode || a.code.sidebar != codeSidebarSearch {
+		t.Fatalf("dialog open %v, page %d", a.whatsNewOpen, a.workspaceTab)
 	}
 }
