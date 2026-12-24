@@ -1,14 +1,16 @@
 package app
 
 import (
+	"strings"
+
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // commitTypeTag is how a commit list shows one Conventional Commits type: the
-// word as its author wrote it, never translated, in the type's own color for
-// dark and for light themes.
+// word its author wrote, never translated, in the type's own color for dark and
+// for light themes.
 type commitTypeTag struct {
 	word        string
 	dark, light s.Color
@@ -35,7 +37,7 @@ var commitTypeTags = map[string]commitTypeTag{
 	"docs":     {dark: s.Hex("#9fdb8b"), light: s.Hex("#3f7a1f")},
 	"chore":    {dark: s.Hex("#aeb6c2"), light: s.Hex("#5b6470")},
 	"revert":   {dark: s.Hex("#e0a08a"), light: s.Hex("#8f4226")},
-	"merge":    {dark: s.Hex("#6fd0f5"), light: s.Hex("#0a6c92")},
+	"merge":    {dark: s.Hex("#e87bff"), light: s.Hex("#b012d0")},
 }
 
 // commitRowsFace is what the rows of a commit list are made for; the list is
@@ -70,7 +72,8 @@ func (a *app) taggedSubject(subject string, selected func() bool, tagSize s.Attr
 }
 
 // commitTypePill draws the tag. On the chosen row's accent fill it takes the
-// row's own text color; a breaking change ends in "!".
+// row's own text color; a breaking change ends in "!". The word is in lower
+// case, as the convention has it, so that Git's own "Merge" lines up with it.
 func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool, size s.Attr) {
 	color := func(t *ui.Theme) s.Color {
 		if selected != nil && selected() {
@@ -78,7 +81,7 @@ func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool, size
 		}
 		return tag.color(t)
 	}
-	text := tag.word
+	text := strings.ToLower(tag.word)
 	if breaking {
 		text += "!"
 	}
