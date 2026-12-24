@@ -12,7 +12,7 @@ type terminalUse struct{ total, running, remote int }
 func (u *terminalUse) add(session *terminalSessionState) {
 	u.total++
 	switch {
-	case session.pane == nil:
+	case session.pane == nil || session.ended != "":
 	case session.remote:
 		u.remote++
 	case terminalHasRunningProcess(session.pane):
