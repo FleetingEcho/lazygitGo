@@ -278,8 +278,13 @@ type appSettings struct {
 	// EditorWordCompletionOff stops completing from the words of the open files
 	// where no language server completes.
 	EditorWordCompletionOff bool `json:"editorWordCompletionOff,omitempty"`
+	// EditorLinkedEditingOff leaves a tag's end as it is when its start is
+	// renamed.
+	EditorLinkedEditingOff bool `json:"editorLinkedEditingOff,omitempty"`
 	// EditorRulers are the columns lines are drawn at, as "80, 120".
 	EditorRulers string `json:"editorRulers,omitempty"`
+	// EditorFormatters are the user's rules of what formats which files.
+	EditorFormatters []editorFormatter `json:"editorFormatters,omitempty"`
 	// EditorSnippets are the user's snippets.
 	EditorSnippets []editorSnippet `json:"editorSnippets,omitempty"`
 	// MarkdownPreview shows the live preview beside every Markdown file in the
@@ -738,6 +743,7 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	s.LanguageServers = normalizeLanguageServerSettings(s.LanguageServers)
 	s.EditorSnippets = normalizeEditorSnippets(s.EditorSnippets)
+	s.EditorFormatters = normalizeEditorFormatters(s.EditorFormatters)
 	if !s.AutoSaveConfigured {
 		s.AutoSaveDelay, s.AutoSaveConfigured = defaultAutoSaveDelay, true
 	}

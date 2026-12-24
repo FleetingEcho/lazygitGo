@@ -168,6 +168,7 @@ func (a *app) editorNavigationActions() []editorNavigationAction {
 		{editorShortcutCallHierarchyID, here(a.openLanguageCalls)},
 		{editorShortcutPeekDefinitionID, here(a.requestLanguagePeekDefinition)},
 		{editorShortcutFormatID, here(a.formatCodeDocument)},
+		{editorShortcutCompareSavedID, here(a.compareWithSaved)},
 	}
 }
 

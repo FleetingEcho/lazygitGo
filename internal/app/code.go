@@ -130,8 +130,16 @@ type codeDocument struct {
 	signatureWanted bool
 	// languageRequests are the requests still out, by the counter of their
 	// kind, and languageTyping says the text is being typed in.
-	languageRequests    map[*uint64]*languageRequest
-	languageTyping      bool
+	languageRequests map[*uint64]*languageRequest
+	languageTyping   bool
+	// formatFailed says the last formatting on saving failed, and was told.
+	formatFailed bool
+	// languageHighlights are the places of the symbol at the caret, and linked
+	// those that change together with the one being typed in.
+	languageHighlights  []editor.TextBackground
+	linked              languageLinkedRanges
+	highlightSeq        uint64
+	linkedSeq           uint64
 	symbolSeq           uint64
 	symbolVersion       uint64
 	symbolsRequested    bool
@@ -250,16 +258,18 @@ type codeState struct {
 	// autoSaving is set while auto-save writes a file: such a save leaves the
 	// text as typed, and the trailing-space and final-newline rules of
 	// .editorconfig wait for a save the user asks for.
-	autoSaving         bool
-	languageDialog     codeLanguageDialog
-	languageDocument   *codeDocument
-	languageOffset     int
-	languageRename     string
-	languageError      string
-	languageSymbols    languageSymbolsViewState
-	languageActions    []languageServerCodeAction
-	shortcutQuery      string
-	shortcutRecording  string
+	autoSaving        bool
+	languageDialog    codeLanguageDialog
+	languageDocument  *codeDocument
+	languageOffset    int
+	languageRename    string
+	languageError     string
+	languageSymbols   languageSymbolsViewState
+	languageActions   []languageServerCodeAction
+	shortcutQuery     string
+	shortcutRecording string
+	// closedTabs are the tabs the user closed, the last one last.
+	closedTabs         []closedCodeTab
 	shortcutFirst      editor.Binding // the first key recorded of a shortcut of two
 	shortcutSlot       int
 	shortcutError      string
@@ -547,6 +557,7 @@ func (a *app) resetCode() {
 	a.code.scope = scopeWorkspace
 
 	a.code.lastEdit = codeNavigationLocation{}
+	a.code.closedTabs = nil
 	a.code.back = nil
 	a.code.forward = nil
 	a.code.sidebar = codeSidebarFiles
@@ -1446,6 +1457,7 @@ func (a *app) confirmCodeDocumentConflict(document *codeDocument) {
 		detail:           "Reload discards your unsaved changes. Overwrite replaces the file on disk.",
 		confirmLabel:     "Overwrite",
 		alternativeLabel: "Reload",
+		compare:          a.compareSavedChoice(document),
 		destructive:      true,
 		run: func() {
 			if a.code.documents[document.path] == document && document.state != nil &&
@@ -1646,6 +1658,7 @@ func (a *app) confirmCodeChanges(paths []string, run func()) {
 			a.discardCodeRecovery(dirty)
 			run()
 		},
+		compare: a.compareSavedChoice(dirty...),
 		run: func() {
 			a.saveUntitledThen(dirty, func(rest []*codeDocument, ok bool) {
 				if ok {
@@ -1709,6 +1722,7 @@ func (a *app) closeCodeFiles(paths []string) {
 	var last []string
 	for _, path := range paths {
 		if holding := a.codeColumnsHolding(path); len(holding) > 1 && slices.Contains(a.code.tabs, path) {
+			a.rememberClosedCodeTab(path, a.code.id)
 			a.closeCodeTab(path, a.code.id)
 		} else {
 			last = append(last, path)
@@ -1716,6 +1730,9 @@ func (a *app) closeCodeFiles(paths []string) {
 	}
 	a.confirmCodeChanges(last, func() {
 		for _, path := range last {
+			for _, column := range a.codeColumnsHolding(path) {
+				a.rememberClosedCodeTab(path, column)
+			}
 			a.removeCodeDocument(path)
 		}
 	})

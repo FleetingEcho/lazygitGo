@@ -26,6 +26,8 @@ const (
 	editorShortcutCallHierarchyID    = "editor.callHierarchy"
 	editorShortcutPeekDefinitionID   = "editor.peekDefinition"
 	editorShortcutFormatID           = "editor.formatDocument"
+	editorShortcutReopenTabID        = "editor.reopenClosedTab"
+	editorShortcutCompareSavedID     = "editor.compareSaved"
 )
 
 // editorShortcutAction is intentionally application data, not an arbitrary
@@ -53,6 +55,8 @@ func editorCommonShortcutActions() []editorShortcutAction {
 		{id: editorShortcutCallHierarchyID, label: "Show Call Hierarchy"},
 		{id: editorShortcutPeekDefinitionID, label: "Peek Definition"},
 		{id: editorShortcutFormatID, label: "Format Document"},
+		{id: editorShortcutReopenTabID, label: "Reopen Closed Tab"},
+		{id: editorShortcutCompareSavedID, label: "Compare with Saved File"},
 		{id: editorShortcutBookmarkToggleID, label: "Toggle bookmark"},
 		{id: editorShortcutBookmarkNextID, label: "Next bookmark"},
 		{id: editorShortcutBookmarkPreviousID, label: "Previous bookmark"},
@@ -83,8 +87,10 @@ func editorShortcutBaseDefaults(action editorShortcutAction) []editor.Binding {
 		return []editor.Binding{{Mods: ui.Shift, Key: ui.KeyF12}}
 	case editorShortcutImplementationID:
 		return []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyF12}}
-	case editorShortcutTypeDefinitionID, editorShortcutFormatID:
+	case editorShortcutTypeDefinitionID, editorShortcutFormatID, editorShortcutCompareSavedID:
 		return nil // free for the user to choose
+	case editorShortcutReopenTabID:
+		return []editor.Binding{{Mods: ui.Cmd | ui.Shift, Key: ui.KeyW}}
 	case editorShortcutPeekDefinitionID:
 		return []editor.Binding{{Mods: ui.Alt, Key: ui.KeyF12}}
 	case editorShortcutCallHierarchyID:

@@ -103,11 +103,16 @@ func wslToolCommand(ctx context.Context, root, program string, arguments []strin
 	if !ok {
 		return nil, false
 	}
+	return wslLinuxCommand(ctx, distro, dir, found, arguments), true
+}
+
+// wslLinuxCommand runs a program of a distribution, by its path there, in dir.
+func wslLinuxCommand(ctx context.Context, distro, dir, found string, arguments []string) *exec.Cmd {
 	// The login shell's PATH is what the tool finds its compiler on.
 	args := []string{"--distribution", distro, "--cd", dir, "--exec", "sh", "-lc", `exec "$0" "$@"`, found}
 	cmd := exec.CommandContext(ctx, "wsl.exe", append(args, arguments...)...)
 	repository.ConfigureBackgroundCommand(cmd)
-	return cmd, true
+	return cmd
 }
 
 // wslURIs turns the file addresses the app uses into the ones a server inside

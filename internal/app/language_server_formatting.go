@@ -79,6 +79,19 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	withKeys(menu.Item(tr("Format Document")), editorShortcutFormatID).Disabled(disabled).OnClick(a.on(func() {
 		a.formatCodeDocument(document)
 	}))
+	menu.Submenu(tr("Format Document With"), func(m *ui.Menu) {
+		for _, choice := range a.codeFormatterChoices(document, false) {
+			if choice.able() {
+				m.Item(choice.name).Disabled(disabled).OnClick(a.on(func() {
+					if request, ok := a.prepareCodeFormatting(document, false); ok {
+						a.formatCodeRangeWith(request, choice)
+					}
+				}))
+			}
+		}
+		m.Separator()
+		m.Item(tr("Configure Formatters…")).OnClick(a.on(func() { a.openEditorFormatterSettings() }))
+	})
 	selectionDisabled := disabled
 	if !disabled {
 		selections := document.state.Selections()
@@ -142,6 +155,8 @@ type codeFormattingRequest struct {
 	// onSave is set for the formatting that follows a save, which says nothing
 	// when it fails, and runs once the text is formatted or stays as it was.
 	onSave func()
+	// rule says a formatter rule of the user's is at work.
+	rule bool
 }
 
 func (a *app) prepareCodeFormatting(document *codeDocument, selection bool) (codeFormattingRequest, bool) {
@@ -178,33 +193,52 @@ func (a *app) formatCodeSelection(document *codeDocument) {
 	}
 }
 
-// formatCodeRange gives an explicitly configured external formatter priority.
-// Otherwise it chooses one server advertising the required capability. Unlike
-// hover and completion, formatting must never fan out to every server: combining
-// independently produced edits would corrupt the buffer.
+// formatCodeRange formats with the way the user chose for the file: a rule of
+// theirs, the command set with its language server, or one server advertising
+// the required capability. Unlike hover and completion, formatting must never
+// fan out to every server: combining independently produced edits would corrupt
+// the buffer.
 func (a *app) formatCodeRange(request codeFormattingRequest) {
+	var choice codeFormatterChoice
+	if choices := a.codeFormatterChoices(request.document, request.selection); len(choices) > 0 {
+		choice = choices[0]
+	}
+	a.formatCodeRangeWith(request, choice)
+}
+
+func (a *app) formatCodeRangeWith(request codeFormattingRequest, choice codeFormatterChoice) {
 	document := request.document
-	if formatter, ok := a.externalCodeFormatter(document); ok {
+	request.rule = choice.rule
+	if choice.off {
+		if request.onSave != nil {
+			request.onSave()
+			return
+		}
+		a.notify("info", tr("Formatting is turned off for this file"), tr("A rule in Settings → Editor → Formatters says so."))
+		return
+	}
+	if choice.run != nil {
 		document.formatSeq++
 		request.sequence = document.formatSeq
 		document.formatting = true
 		go func() {
 			defer a.recoverBackground()
 			input := request.text[request.start:request.end]
-			output, err := formatter.run(formatter.command, request.filename, request.root, input)
+			output, err := choice.run(request.filename, request.root, input)
+			// The text of a buffer has LF line ends, whatever its file's are.
+			output = strings.ReplaceAll(output, "\r\n", "\n")
 			var edits []editor.Edit
 			if err == nil && input != "" && output == "" {
 				err = errCodeFormatterEmptyOutput
 			}
-			if err == nil && output != input {
-				edits = []editor.Edit{{Start: request.start, End: request.end, Text: output}}
+			if err == nil {
+				edits = replaceTextEdits(input, request.start, output)
 			}
-			a.completeCodeFormatting(request, formatter.name, nil, edits, err)
+			a.completeCodeFormatting(request, choice.name, nil, edits, err)
 		}()
 		return
 	}
-	target, ok := a.languageServerFormattingTarget(document, request.selection)
-	if !ok {
+	if choice.server == nil {
 		if request.onSave != nil {
 			request.onSave()
 			return
@@ -218,6 +252,7 @@ func (a *app) formatCodeRange(request codeFormattingRequest) {
 		}
 		return
 	}
+	target := *choice.server
 	target.sync()
 	document.formatSeq++
 	request.sequence = document.formatSeq
@@ -266,11 +301,15 @@ func (a *app) completeCodeFormatting(request codeFormattingRequest, name string,
 			defer request.onSave()
 		}
 		if err != nil {
-			if request.onSave == nil {
+			// A save says so once, for a formatter the user set up: a text that
+			// does not parse yet fails at every save.
+			if request.onSave == nil || request.rule && !document.formatFailed {
 				a.notify("error", trf("%s formatting failed", name), safeError(err))
 			}
+			document.formatFailed = request.onSave != nil
 			return true
 		}
+		document.formatFailed = false
 		if len(edits) > 0 {
 			document.state.Buffer.Edit(edits...)
 			a.keepCodeTab(document.path)

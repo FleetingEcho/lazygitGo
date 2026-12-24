@@ -1642,6 +1642,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 	}, func(_, _ int) { follow() })
 	a.followCodeEdits(document, state)
 	a.followLanguageEdits(document, state)
+	a.followLanguageMarks(document, state)
 	ui.Watch(func() int { return state.Selection().Head }, func(_, _ int) {
 		if state == document.state {
 			a.followLanguageSignature(document)
