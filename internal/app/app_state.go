@@ -174,10 +174,15 @@ type app struct {
 	cloneSparseError  string
 	cloneError        string
 	cloneProgress     repository.CloneProgress
-	cloneGeneration   uint64
-	cancelClone       context.CancelFunc
-	pickerStacked     bool
-	pickerPathFocus   ui.Element
+	// cloneElapsed is how long the clone has run, renewed each second.
+	cloneElapsed string
+	// cloneOutput is what Git wrote, a line for each phase and its progress.
+	cloneOutput     []repository.CloneProgress
+	cloneOutputOpen bool
+	cloneGeneration uint64
+	cancelClone     context.CancelFunc
+	pickerStacked   bool
+	pickerPathFocus ui.Element
 	// offerInitPath is the folder the picker offers to initialize, because
 	// it holds no Git repository yet.
 	offerInitPath string

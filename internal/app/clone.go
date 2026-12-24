@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -292,9 +295,14 @@ func (a *app) beginClone() {
 	a.cloneOpen = false
 	a.cloneError = ""
 	a.cloneProgress = repository.CloneProgress{}
+	a.cloneOutput, a.cloneElapsed = nil, elapsedText(0)
 	a.state = stateCloning
+	go a.countCloneTime(ctx, generation)
 	go func() {
 		defer a.recoverBackground()
+		defer cancel()
+		_, statErr := os.Lstat(options.Destination)
+		created := errors.Is(statErr, os.ErrNotExist)
 		err := cloner.Clone(ctx, options, func(progress repository.CloneProgress) {
 			a.updateChanged(func() bool {
 				if generation != a.cloneGeneration || repositoryGeneration != a.generation || a.state != stateCloning {
@@ -304,11 +312,24 @@ func (a *app) beginClone() {
 				if a.cloneProgress == progress {
 					return false
 				}
+				a.addCloneOutput(progress)
+				if progress.Phase == "" {
+					return true
+				}
 				a.cloneProgress = progress
 				return true
 			})
 		})
+		var left os.FileInfo
+		if err != nil && created && ctx.Err() != nil {
+			// Git was stopped at once and could not tidy up after itself.
+			left, _ = os.Lstat(options.Destination)
+		}
 		a.updateChanged(func() bool {
+			if left != nil {
+				a.notifyUnfinishedClone(options.Destination, left)
+				return true
+			}
 			if generation != a.cloneGeneration || repositoryGeneration != a.generation || a.state != stateCloning {
 				return false
 			}
@@ -341,6 +362,90 @@ func (a *app) beginClone() {
 			a.path = options.Destination
 			a.beginOpen()
 			return true
+		})
+	}()
+}
+
+// countCloneTime renews the time the clone has taken until it ends.
+func (a *app) countCloneTime(ctx context.Context, generation uint64) {
+	defer a.recoverBackground()
+	started := time.Now()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.updateChanged(func() bool {
+				if generation != a.cloneGeneration || a.state != stateCloning {
+					return false
+				}
+				a.cloneElapsed = elapsedText(time.Since(started))
+				return true
+			})
+		}
+	}
+}
+
+// cloneOutputLines is how many lines of Git's output a clone keeps.
+const cloneOutputLines = 200
+
+// addCloneOutput adds a line, or renews the line of a phase that goes on, as a
+// terminal does.
+func (a *app) addCloneOutput(line repository.CloneProgress) {
+	if line.Phase != "" {
+		for i := range a.cloneOutput {
+			if a.cloneOutput[i].Phase == line.Phase {
+				a.cloneOutput[i] = line
+				return
+			}
+		}
+	}
+	a.cloneOutput = append(a.cloneOutput, line)
+	if extra := len(a.cloneOutput) - cloneOutputLines; extra > 0 {
+		a.cloneOutput = slices.Delete(a.cloneOutput, 0, extra)
+	}
+}
+
+// moveToTrash is a seam so a test can observe it.
+var moveToTrash = func(path string) error { return mygo.Shell.TrashItem(path) }
+
+// notifyUnfinishedClone tells of the folder a cancelled clone made and left,
+// which a new clone there would stumble over. Removing it is the user's choice.
+func (a *app) notifyUnfinishedClone(path string, left os.FileInfo) {
+	a.notifyToast(appToast{
+		kind:        "info",
+		title:       "Clone cancelled",
+		description: trf("An unfinished folder is left at %s. Remove it before you clone there again.", path),
+		action:      "Move to Trash",
+		onAction:    func() { a.trashUnfinishedClone(path, left) },
+		moreActions: []appToastAction{{label: "Show in folder", onAction: func() { revealSavedFile(path) }}},
+		timeout:     30 * time.Second,
+		keepTimeout: true,
+	})
+}
+
+func (a *app) trashUnfinishedClone(path string, left os.FileInfo) {
+	go func() {
+		defer a.recoverBackground()
+		// Something else may be there by now, such as a clone that finished.
+		now, err := os.Lstat(path)
+		same := err == nil && os.SameFile(left, now) && left.ModTime().Equal(now.ModTime())
+		if same {
+			err = moveToTrash(path)
+		}
+		a.update(func() {
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+				a.notify("info", "The unfinished folder is already gone", path)
+			case err != nil:
+				a.notify("error", "Could not move the folder to the trash", err.Error())
+			case !same:
+				a.notifyTranslated("warning", "The folder was not moved to the trash", "It has changed since the clone was cancelled. Check it and remove it yourself.")
+			default:
+				a.notify("success", "Moved the unfinished folder to the trash", path)
+			}
 		})
 	}()
 }
@@ -480,13 +585,57 @@ func (a *app) cloneProgressView() {
 			ui.Show(live(func() bool { return a.cloneProgress.Known }), func() {
 				ui.ProgressBar(live(func() float64 { return float64(a.cloneProgress.Fraction) })).
 					Label(tr("Clone progress")).Style(s.Width(440), s.MaxWidth(s.Percent(90)))
-				ui.Text(live(func() string { return trf("%d%%", a.cloneProgress.Percent) })).Style(muted)
+				ui.Text(live(func() string {
+					progress := a.cloneProgress
+					parts := []string{trf("%d%%", progress.Percent)}
+					for _, part := range []string{progress.Size, progress.Speed} {
+						if part != "" {
+							parts = append(parts, part)
+						}
+					}
+					return strings.Join(parts, " · ")
+				})).Style(muted)
 			}, func() {
 				ui.Spinner().Label(tr("Cloning repository"))
 				ui.Text(tr("Waiting for Git progress…")).Style(muted)
 			})
-			cloneCancel(tr("Cancel cloning"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
+			ui.Text(live(func() string { return trf("Elapsed: %s", a.cloneElapsed) })).Style(muted)
+			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+				toggle := func(label string, open bool) func() {
+					return func() {
+						dialogSecondaryButton(tr(label)).OnClick(handler(func() { a.cloneOutputOpen = open }))
+					}
+				}
+				ui.Show(live(func() bool { return a.cloneOutputOpen }), toggle("Hide Git output", false), toggle("Show Git output", true))
+				cloneCancel(tr("Cancel cloning"), tr("The destination is not deleted."), "Esc", a.cancelCloneOperation)
+			})
+			ui.Show(live(func() bool { return a.cloneOutputOpen }), a.cloneOutputView)
 		})
+	})
+}
+
+// cloneOutputView shows what Git wrote, and stays at its end unless the user
+// scrolled up.
+func (a *app) cloneOutputView() {
+	output := live(func() string {
+		lines := make([]string, len(a.cloneOutput))
+		for i, line := range a.cloneOutput {
+			lines[i] = line.Detail
+		}
+		return strings.Join(lines, "\n")
+	})
+	scroll := ui.NewScrollState()
+	scroll.ScrollTo(0, math.MaxFloat32)
+	ui.Watch(output, func(_, _ string) {
+		if scroll.Y() >= scroll.MaxY()-24 {
+			scroll.ScrollTo(0, math.MaxFloat32)
+		}
+	})
+	ui.ScrollView().TrackScroll(scroll).Label(tr("Git output")).
+		Style(s.Width(660), s.MaxWidth(s.Percent(90)), s.Height(180), s.Padding(10, 12), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface), cornerRadius(8)).Children(func() {
+		ui.Text(output).Selectable().Style(s.Width(s.Fill), smallText(1),
+			restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
 	})
 }
 
