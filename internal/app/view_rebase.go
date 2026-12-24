@@ -145,9 +145,6 @@ func (a *app) rebaseStepRow(row ui.ListRow, step repository.OperationStep) {
 	badge := func() {
 		rowBadge(strings.ToUpper(step.Action), row.Selected).Tooltip(step.Raw)
 		rowBadge(tr(status), row.Selected).Style(s.Dynamic(func() s.Attr {
-			if row.Selected() {
-				return s.Attr{}
-			}
 			return s.TextColor(rebaseStepStatusColor(window.Theme(), step.Status))
 		}))
 	}

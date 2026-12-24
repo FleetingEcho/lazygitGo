@@ -284,19 +284,16 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 		if entry.OperationID() == "" {
 			a.commitSelectionCheckbox(entry)
 		}
-		// What kind of operation wrote the entry, told apart by colour. On the
-		// chosen row it takes the accent's own ink so it still reads.
+		// What kind of operation wrote the entry, told apart by colour,
+		// on the chosen row too.
 		if operation != "" {
 			tone := reflogTone(operation)
 			// The column keeps the details in line; the badge in it is only as
 			// wide as its word, and names it in full on hover when cut.
 			ui.Row().Style(s.Width(74), s.NoShrink(true), s.Justify(s.Center)).Children(func() {
 				ui.Text(operation).Style(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), smallText(2),
-					s.FontWeight(s.Semibold), s.Padding(2, 6), cornerRadius(5), s.Dynamic(func() s.Attr {
-						if row.Selected() {
-							return s.Of(s.Background(s.Palette.AccentText.Alpha(.18)), s.TextColor(s.Palette.AccentText))
-						}
-						return s.Of(s.Background(tone.Alpha(.14)), s.TextColor(tone))
+					s.FontWeight(s.Semibold), s.Padding(2, 6), cornerRadius(5), themed(func(t *ui.Theme) s.Attr {
+						return s.Of(s.Background(tintOnRow(t, tone, .14, row.Selected())), s.TextColor(tone))
 					})).Tooltip(operation)
 			})
 		}

@@ -1208,15 +1208,12 @@ func (a *app) worktreeDetailPane() {
 const mainWorktreeTip = "The main worktree: the folder that holds the repository's .git, which the other worktrees share. This is not about a branch named main."
 
 func worktreeMark(worktree repository.Worktree, size float32, selected bool) {
-	tint, glyph := s.Palette.Accent.Alpha(0.14), s.Palette.Accent
+	glyph, strength := s.Palette.Accent, float32(0.14)
 	switch {
 	case worktree.Missing:
-		tint, glyph = s.Palette.Danger.Alpha(0.16), s.Palette.Danger
+		glyph, strength = s.Palette.Danger, 0.16
 	case worktree.Current:
-		tint, glyph = s.Palette.Success.Alpha(0.18), s.Palette.Success
-	}
-	if selected {
-		tint, glyph = s.Palette.AccentText.Alpha(0.2), s.Palette.AccentText
+		glyph, strength = s.Palette.Success, 0.18
 	}
 	// The folder Git itself lives in wears a house, the others the stack, so
 	// the root can be told from the checkouts around it at a glance.
@@ -1225,7 +1222,7 @@ func worktreeMark(worktree repository.Worktree, size float32, selected bool) {
 		icon = homeIcon
 	}
 	mark := ui.Box().Style(s.Width(size), s.Height(size), cornerRadius(size/4), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-		s.Background(tint))
+		themed(func(t *ui.Theme) s.Attr { return s.Background(tintOnRow(t, glyph, strength, selected)) }))
 	if worktree.Main {
 		mark.Tooltip(tr(mainWorktreeTip))
 	}
