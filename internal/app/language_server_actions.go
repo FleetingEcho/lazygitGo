@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -22,6 +23,8 @@ const (
 	codeLanguageDialogReferences
 	codeLanguageDialogSymbols
 	codeLanguageDialogPeek
+	codeLanguageDialogWorkspaceSymbols
+	codeLanguageDialogCalls
 )
 
 type languageServerCodeAction struct {
@@ -29,9 +32,12 @@ type languageServerCodeAction struct {
 	Kind     string          `json:"kind"`
 	Edit     json.RawMessage `json:"edit"`
 	Command  json.RawMessage `json:"command"`
+	Data     json.RawMessage `json:"data"`
 	Disabled *struct {
 		Reason string `json:"reason"`
 	} `json:"disabled"`
+	raw    json.RawMessage        // as the server sent it, to resolve it with
+	server documentLanguageServer // the one that offered it
 }
 
 type languageServerCodeActionParams struct {
@@ -39,6 +45,7 @@ type languageServerCodeActionParams struct {
 	Range        languageServerRange        `json:"range"`
 	Context      struct {
 		Diagnostics []json.RawMessage `json:"diagnostics"`
+		Only        []string          `json:"only,omitempty"`
 	} `json:"context"`
 }
 
@@ -75,7 +82,7 @@ func codeViewOffset(view *editor.State) (int, bool) {
 	return selections[len(selections)-1].Head, true
 }
 
-func languageServerCodeActionDiagnostics(document *codeDocument, text string, start, end int) []json.RawMessage {
+func languageServerCodeActionDiagnostics(document *codeDocument, serverID, text string, start, end int) []json.RawMessage {
 	diagnostics := make([]json.RawMessage, 0)
 	if document == nil || document.state == nil {
 		return diagnostics
@@ -84,16 +91,25 @@ func languageServerCodeActionDiagnostics(document *codeDocument, text string, st
 		if diagnostic.End < start || diagnostic.Start > end {
 			continue
 		}
+		where := languageServerRange{
+			Start: languageServerPositionAt(text, diagnostic.Start),
+			End:   languageServerPositionAt(text, diagnostic.End),
+		}
+		if sent := sentLanguageServerDiagnostics(document, serverID, diagnostic.Message, diagnostic.Start); len(sent) > 0 {
+			for _, raw := range sent {
+				if raw, ok := languageServerDiagnosticJSON(raw, where); ok {
+					diagnostics = append(diagnostics, raw)
+				}
+			}
+			continue
+		}
 		raw, err := json.Marshal(struct {
 			Range    languageServerRange `json:"range"`
 			Severity int                 `json:"severity"`
 			Message  string              `json:"message"`
 			Source   string              `json:"source,omitempty"`
 		}{
-			Range: languageServerRange{
-				Start: languageServerPositionAt(text, diagnostic.Start),
-				End:   languageServerPositionAt(text, diagnostic.End),
-			},
+			Range:    where,
 			Severity: int(diagnostic.Severity) + 1,
 			Message:  diagnostic.Message,
 			Source:   diagnostic.Source,
@@ -157,7 +173,7 @@ func (a *app) languageServerActionRequest(document *codeDocument, sequence *uint
 
 func (a *app) openLanguageRename(document *codeDocument) {
 	offset, ok := codeLanguageOffset(document)
-	if !ok || document.readOnly || a.location.IsRemote() {
+	if !ok || document.readOnly {
 		return
 	}
 	text := document.state.Buffer.String()
@@ -197,51 +213,47 @@ func (a *app) submitLanguageRename() {
 
 func (a *app) requestLanguageCodeActions(document *codeDocument) {
 	offset, ok := codeLanguageOffset(document)
-	if !ok || document.readOnly || a.location.IsRemote() {
+	if !ok || document.readOnly {
 		return
 	}
-	text := document.state.Buffer.String()
 	start, end := offset, offset
 	if selections := document.state.Selections(); len(selections) > 0 {
 		selection := selections[len(selections)-1]
 		start, end = min(selection.Anchor, selection.Head), max(selection.Anchor, selection.Head)
 	}
-	params := languageServerCodeActionParams{
-		TextDocument: languageServerTextDocument{URI: languageServerFileURI(a.workingFilePath(document.path))},
-		Range:        languageServerRange{Start: languageServerPositionAt(text, start), End: languageServerPositionAt(text, end)},
-	}
-	params.Context.Diagnostics = languageServerCodeActionDiagnostics(document, text, start, end)
 	a.closeCodeLanguageDialog()
 	a.code.languageDialog = codeLanguageDialogActions
 	a.code.languageDocument = document
 	a.code.languageActions = nil
 	a.code.languageError = ""
-	a.languageServerActionRequest(document, &document.languageActionSeq, "textDocument/codeAction", params,
-		func(raw json.RawMessage, err error) bool {
+	document.languageActionSeq++
+	sequence := document.languageActionSeq
+	servers := slices.DeleteFunc(a.documentLanguageServers(document), func(server documentLanguageServer) bool {
+		return !languageServerAbilitiesOf(server.connection).codeActions
+	})
+	if len(servers) == 0 {
+		a.code.languageError = safeError(errors.New("language server is not running"))
+		return
+	}
+	// Every server of the file is asked: a linter fixes what it reports, and
+	// the language's own server the rest.
+	for _, server := range servers {
+		a.requestLanguageServerCodeActions(document, server, start, end, "", func(actions []languageServerCodeAction, err error, current bool) {
+			if !current || document.languageActionSeq != sequence {
+				return
+			}
 			if err != nil {
-				a.code.languageError = safeError(err)
-				return true
+				if len(a.code.languageActions) == 0 && !isLanguageServerMethodNotFound(err) {
+					a.code.languageError = safeError(err)
+				}
+				return
 			}
-			var actions []languageServerCodeAction
-			if len(raw) != 0 && string(raw) != "null" && json.Unmarshal(raw, &actions) != nil {
-				a.code.languageError = tr("Language server returned invalid code actions")
-				return true
+			if len(actions) > 0 {
+				a.code.languageError = ""
+				a.code.languageActions = append(slices.Clone(a.code.languageActions), actions...)
 			}
-			a.code.languageActions = actions
-			return true
 		})
-}
-
-func (a *app) applyLanguageCodeAction(action languageServerCodeAction) {
-	if action.Disabled != nil {
-		return
 	}
-	if (len(action.Command) != 0 && string(action.Command) != "null") || len(action.Edit) == 0 || string(action.Edit) == "null" {
-		a.code.languageError = tr("This code action is a command the editor cannot run yet")
-		return
-	}
-	a.closeCodeLanguageDialog()
-	a.applyLanguageServerWorkspaceEdit(action.Edit, action.Title, nil)
 }
 
 func (a *app) requestLanguageReferences(document *codeDocument) {
@@ -324,9 +336,10 @@ func (a *app) requestLanguagePeekDefinition(document *codeDocument) {
 			a.code.languagePeekState = nil
 			a.code.languageError = ""
 			definitionSequence := document.definitionSeq
+			read := a.readLanguageServerFile()
 			go func() {
 				defer a.recoverBackground()
-				content, readErr := readWorkingFile(filename)
+				content, readErr := read(filename)
 				a.updateChanged(func() bool {
 					if a.code.languageDialog != codeLanguageDialogPeek || a.code.languageDocument != document ||
 						a.code.languagePeekPath != filename || document.definitionSeq != definitionSequence {
@@ -401,6 +414,11 @@ func (a *app) closeCodeLanguageDialog() {
 	// transient view state when the whole modal can safely be built again.
 	a.code.languageActions = nil
 	a.code.languageReferences = nil
+	a.code.languageReferencesTitle = ""
+	// Late answers find another sequence; the lists stay for the click that
+	// closes the dialog, as above.
+	a.code.workspaceSymbols.sequence++
+	a.code.languageCalls.sequence++
 	a.code.languagePeekPath = ""
 	a.code.languagePeekState = nil
 	a.code.languagePeekLoading = false
@@ -438,11 +456,17 @@ func (a *app) openLanguageSymbols(document *codeDocument) {
 func (a *app) codeLanguageDialogView() {
 	kind := live(func() int { return int(a.code.languageDialog) })
 	modalOverlay(func() bool {
-		return a.code.languageDialog != codeLanguageDialogNone && a.code.languageDialog != codeLanguageDialogSymbols
+		switch a.code.languageDialog {
+		case codeLanguageDialogNone, codeLanguageDialogSymbols, codeLanguageDialogWorkspaceSymbols, codeLanguageDialogCalls:
+			return false
+		}
+		return true
 	}, func() {
 		ui.DynamicOn(kind, func(int) { a.codeLanguageActionDialog() })
 	})
 	modalOverlay(func() bool { return a.code.languageDialog == codeLanguageDialogSymbols }, a.languageSymbolDialogView)
+	modalOverlay(func() bool { return a.code.languageDialog == codeLanguageDialogWorkspaceSymbols }, a.workspaceSymbolDialogView)
+	modalOverlay(func() bool { return a.code.languageDialog == codeLanguageDialogCalls }, a.languageCallsDialogView)
 }
 
 func (a *app) codeLanguageActionDialog() {
@@ -452,6 +476,9 @@ func (a *app) codeLanguageActionDialog() {
 		title, subtitle = "Quick Fix", "Actions offered by the language server"
 	case codeLanguageDialogReferences:
 		title, subtitle = "References", "Locations reported by the language server"
+		if a.code.languageReferencesTitle != "" {
+			title = a.code.languageReferencesTitle
+		}
 	case codeLanguageDialogPeek:
 		title, subtitle = "Peek Definition", a.code.languagePeekPath
 	}

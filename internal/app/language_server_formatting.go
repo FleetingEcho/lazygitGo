@@ -47,12 +47,28 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	menu.Item(tr("Quick Fix")).Disabled(disabled).OnClick(a.on(func() {
 		a.requestLanguageCodeActions(document)
 	}))
-	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled || a.location.IsRemote()).OnClick(a.on(func() {
+	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled).OnClick(a.on(func() {
 		a.openLanguageRename(document)
 	}))
-	menu.Item(tr("Find References")).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
-		a.requestLanguageReferences(document)
-	}))
+	navigate := func(label, id, method string, run func()) {
+		item := menu.Item(tr(label))
+		if binding, ok := a.editorShortcutHint(id); ok {
+			item.Shortcut(binding.Mods, binding.Key)
+		}
+		supported := document != nil && document.state != nil
+		if supported && method != "" {
+			_, _, supported = a.documentLanguageServerFor(document, method)
+		}
+		item.Disabled(!supported).OnClick(a.on(run))
+	}
+	navigate("Go to Implementation", editorShortcutImplementationID, languageImplementationJump.method, func() {
+		a.requestLanguageServerJump(document, languageImplementationJump)
+	})
+	navigate("Go to Type Definition", editorShortcutTypeDefinitionID, languageTypeDefinitionJump.method, func() {
+		a.requestLanguageServerJump(document, languageTypeDefinitionJump)
+	})
+	navigate("Find References", editorShortcutReferencesID, "", func() { a.requestLanguageReferences(document) })
+	navigate("Show Call Hierarchy", editorShortcutCallHierarchyID, languageCallsMethod, func() { a.openLanguageCalls(document) })
 	menu.Item(tr("Peek Definition")).Shortcut(ui.Alt, ui.KeyF12).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
 		a.requestLanguagePeekDefinition(document)
 	}))
@@ -120,6 +136,9 @@ type codeFormattingRequest struct {
 	root      string
 	version   uint64
 	sequence  uint64
+	// onSave is set for the formatting that follows a save, which says nothing
+	// when it fails, and runs once the text is formatted or stays as it was.
+	onSave func()
 }
 
 func (a *app) prepareCodeFormatting(document *codeDocument, selection bool) (codeFormattingRequest, bool) {
@@ -169,7 +188,7 @@ func (a *app) formatCodeRange(request codeFormattingRequest) {
 		go func() {
 			defer a.recoverBackground()
 			input := request.text[request.start:request.end]
-			output, err := runCodeFormatter(formatter.command, request.filename, request.root, input)
+			output, err := formatter.run(formatter.command, request.filename, request.root, input)
 			var edits []editor.Edit
 			if err == nil && input != "" && output == "" {
 				err = errCodeFormatterEmptyOutput
@@ -183,6 +202,10 @@ func (a *app) formatCodeRange(request codeFormattingRequest) {
 	}
 	target, ok := a.languageServerFormattingTarget(document, request.selection)
 	if !ok {
+		if request.onSave != nil {
+			request.onSave()
+			return
+		}
 		if request.selection {
 			a.notify("info", tr("No formatter available"),
 				trf("Configure a formatter or enable a language server with range formatting support for %s in Settings.", filepath.Base(document.path)))
@@ -236,8 +259,13 @@ func (a *app) completeCodeFormatting(request codeFormattingRequest, name string,
 		if document.state.Buffer.Version() != request.version {
 			return true
 		}
+		if request.onSave != nil {
+			defer request.onSave()
+		}
 		if err != nil {
-			a.notify("error", trf("%s formatting failed", name), safeError(err))
+			if request.onSave == nil {
+				a.notify("error", trf("%s formatting failed", name), safeError(err))
+			}
 			return true
 		}
 		if len(edits) > 0 {

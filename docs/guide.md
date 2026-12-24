@@ -46,6 +46,31 @@ The list can be searched by name or image. The eye button beside a container hid
 - Push and fetch use the credentials inside the container.
 - A repository mounted into the container from a Mac or Windows folder is slower to read there; open the folder itself instead.
 
+## Language servers of a remote workspace
+
+In SSH workspaces and containers the language servers run on the remote host,
+where the files, toolchains and dependencies are. Everything the Editor does
+with them works as it does locally: completion, hover, definitions, references,
+rename across files, call hierarchy, quick fixes, formatting, organizing imports
+on save and **Load all files** in Problems. A definition outside the workspace,
+such as one in a standard library, is read from the host and opens read-only.
+
+- **Finding them** — The first file opened asks the host once, through your
+  shell there, so what `.bashrc` or `.zshrc` puts on the `PATH` counts. Settings
+  that point to a copy downloaded to this computer are not used there. A
+  workspace's `.venv` serves Python as it does locally.
+- **Downloading them** — **Download** in the Editor's language server list or in
+  **Settings → LSP** installs to `~/.local/share/lazygitGo/language-servers` on
+  the host. gopls needs Go there, the npm ones Node.js and npm, ty and Ruff
+  Python with `venv`, Ruby LSP RubyGems, and the C# server the .NET SDK. Others
+  are downloaded and unpacked on this computer and uploaded, so the host needs no
+  internet access for those. A new copy replaces the old one only after it ran.
+- **Limits** — Six servers run at once for one workspace, since OpenSSH allows ten
+  sessions on a connection by default and Git and the terminals need some. The
+  servers end with the connection.
+- **Formatters** — A formatter set in **Settings → LSP** runs on the host when it
+  is installed there; otherwise the language server formats.
+
 ## Open a repository from the terminal
 
 After setup, run `lazygitgo .` or `lazygitgo "path/to/repository"`.
@@ -169,7 +194,7 @@ their package installer.
 | Give code more room | **Settings → Behavior → Show tabs above diffs** turns the tabs above diffs off. Zen mode keeps its tabs, which carry the file's name and the close button. |
 | Change the language | **Settings → Appearance** switches the whole interface, the in-app guides, [BlockNote Editor](#blocknote-editor) and the date labels between English, 简体中文, 繁體中文, 日本語, 한국어 (Korean), Español and Français. Search in Settings scrolls to the setting you pick. |
 | Add custom commands | Use **Settings → Commands**. Each command runs in the repository root and can have an optional shortcut and workspace scopes. Placeholders such as `{{branch}}`, `{{commit}}`, `{{file}}`, `{{tag}}`, `{{stash}}`, `{{remote}}`, and `{{root}}` expand to shell-quoted values. Press `:` for a one-off command (locally, not for an SSH workspace); output is recorded in the command log. |
-| Edit files in lazygitGo | Open **Editor**, select or quick-open a file, and edit its persistent tab. Use Ctrl/Cmd+S to save; a dot marks unsaved tabs. Closing asks whether to save or discard changes. Right-click the code editor and choose **Format Document**, or select one non-empty range and choose **Format Selection**. Configure an optional **Formatter command** for the file's language in **Settings → Editor**—for example, `gofmt` or `prettier --stdin-filepath {{file}}`. Install the formatter yourself; lazygitGo never downloads it implicitly. The command is parsed without a shell, receives the document or selection on stdin, and replaces that range with stdout. `{{file}}` expands to the current absolute path for parser and configuration discovery. Formatter settings remain available when the language server is disabled. An external command takes precedence; otherwise lazygitGo uses an enabled language server advertising document or range formatting. Formatting runs asynchronously with a 10-second timeout. Errors, unexpected empty output, and further edits leave the buffer unchanged; successful formatting is one undoable edit. External commands run only in local workspaces. |
+| Edit files in lazygitGo | Open **Editor**, select or quick-open a file, and edit its persistent tab. Use Ctrl/Cmd+S to save; a dot marks unsaved tabs. Closing asks whether to save or discard changes. Right-click the code editor and choose **Format Document**, or select one non-empty range and choose **Format Selection**. Configure an optional **Formatter command** for the file's language in **Settings → Editor**—for example, `gofmt` or `prettier --stdin-filepath {{file}}`. Install the formatter yourself; lazygitGo never downloads it implicitly. The command is parsed without a shell, receives the document or selection on stdin, and replaces that range with stdout. `{{file}}` expands to the current absolute path for parser and configuration discovery. Formatter settings remain available when the language server is disabled. An external command takes precedence; otherwise lazygitGo uses an enabled language server advertising document or range formatting. Formatting runs asynchronously with a 10-second timeout. Errors, unexpected empty output, and further edits leave the buffer unchanged; successful formatting is one undoable edit. External commands run only in local workspaces. **Settings → Editor → Format on save** formats a file each time you save it with the shortcut, and **Organize imports on save** has its language server sort the imports, removing unused ones where the server does that. Both are off at first and apply to local workspaces. The file is saved before it is tidied, so a slow or failing formatter never holds a save back; auto-save does neither. Choosing a completion also adds the import it needs, and **Quick Fix** runs the server's own commands, when the server offers them. The right-click menu goes to implementations and type definitions and shows the call hierarchy; `Ctrl+Shift+T` finds a symbol of any file by name. |
 | Search the workspace | Press `Ctrl+Shift+F` in **Editor**. Results appear after the first scan page, then continue loading in the background until all matching files and occurrences are included. Partial counts carry `+`; completed counts are exact. Use case, whole-word, regular-expression, folder, and include/exclude filters to narrow the search. Right-click a folder and choose **Search in folder** to scope the search to it. See [Code search, index and exclusions](#code-search-index-and-exclusions). |
 | Manage editor tabs | Right-click a file tab to close it, other tabs, tabs to the right, or all tabs, or to copy its absolute or repository-relative path. |
 | Manage files and folders | Use **Editor → New File / New Folder**, or right-click an explorer row to create, rename, delete, view Git file history, or copy paths. Creation starts in the selected folder; deleting asks for confirmation. **Open in explorer** uses the host file manager locally and launches `Narwhal` with `DISPLAY=:0` on an SSH host. |

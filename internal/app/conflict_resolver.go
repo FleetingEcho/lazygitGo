@@ -320,6 +320,7 @@ func (a *app) conflictResolverColumns(state *editor.DiffState, title, pane strin
 			ui.Spacer()
 			ui.Text(tr("Result (Working Tree)")).Style(text)
 		})
+		a.followPanelTheme(&state.Theme, state.Refresh)
 		a.keyboardPane(pane, editor.DiffView(state).Style(s.Grow(1))).Label(tr("Conflict resolver"))
 	})
 }

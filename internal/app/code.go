@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -140,6 +141,13 @@ type codeDocument struct {
 	formatSeq            uint64
 	formatting           bool
 	languageDiagnostics  map[string][]editor.Diagnostic
+	// languageDiagnosticsSent is each of languageDiagnostics as its server
+	// sent it.
+	languageDiagnosticsSent map[string][]json.RawMessage
+	// completions is the list of completions last shown, and completionRev
+	// counts them.
+	completions   *languageCompletions
+	completionRev *ui.Signal[int]
 	// Bookmarks of the file, kept on their lines through edits.
 	bookmarks       []codeBookmark
 	bookmarksReady  bool
@@ -227,45 +235,51 @@ type codeState struct {
 	shutdown            shutdownPreparation
 	languageEditSeq     uint64
 	languageEditRunning bool
+	// languageCommands are those servers run, whose edits may be made.
+	languageCommands []*languageServerCommandRun
 	// autoSaving is set while auto-save writes a file: such a save leaves the
 	// text as typed, and the trailing-space and final-newline rules of
 	// .editorconfig wait for a save the user asks for.
-	autoSaving           bool
-	languageDialog       codeLanguageDialog
-	languageDocument     *codeDocument
-	languageOffset       int
-	languageRename       string
-	languageError        string
-	languageSymbols      languageSymbolsViewState
-	languageActions      []languageServerCodeAction
-	shortcutQuery        string
-	shortcutRecording    string
-	shortcutSlot         int
-	shortcutError        string
-	languageReferences   []languageServerLocation
-	languagePeekPath     string
-	languagePeekState    *editor.State
-	languagePeekLine     int
-	languagePeekLoading  bool
-	recoveryRoot         string
-	recoverySignature    localFileStamp
-	recoverySeq          uint64
-	recoveryLoaded       bool
-	recoveryEntries      map[string]codeRecoveryEntry
-	recoveryEntriesSeq   uint64
-	recoveryInput        []codeRecoveryDocumentInput
-	recoveryInputEntries uint64
-	recoveryInputValid   bool
-	recoveryWrites       *codeRecoveryWriteCoordinator
-	paneWidth            float32
-	list                 listState
-	files                []string
-	paletteFiles         paletteFileMatches
-	paletteHistoryFiles  paletteFileMatches
-	visiblePaths         []string
-	rows                 []fileTreeRow
-	selectedRow          int
-	selectedSource       int
+	autoSaving         bool
+	languageDialog     codeLanguageDialog
+	languageDocument   *codeDocument
+	languageOffset     int
+	languageRename     string
+	languageError      string
+	languageSymbols    languageSymbolsViewState
+	languageActions    []languageServerCodeAction
+	shortcutQuery      string
+	shortcutRecording  string
+	shortcutSlot       int
+	shortcutError      string
+	languageReferences []languageServerLocation
+	// languageReferencesTitle names a list of other places than references.
+	languageReferencesTitle string
+	workspaceSymbols        workspaceSymbolsState
+	languageCalls           languageCallsState
+	languagePeekPath        string
+	languagePeekState       *editor.State
+	languagePeekLine        int
+	languagePeekLoading     bool
+	recoveryRoot            string
+	recoverySignature       localFileStamp
+	recoverySeq             uint64
+	recoveryLoaded          bool
+	recoveryEntries         map[string]codeRecoveryEntry
+	recoveryEntriesSeq      uint64
+	recoveryInput           []codeRecoveryDocumentInput
+	recoveryInputEntries    uint64
+	recoveryInputValid      bool
+	recoveryWrites          *codeRecoveryWriteCoordinator
+	paneWidth               float32
+	list                    listState
+	files                   []string
+	paletteFiles            paletteFileMatches
+	paletteHistoryFiles     paletteFileMatches
+	visiblePaths            []string
+	rows                    []fileTreeRow
+	selectedRow             int
+	selectedSource          int
 	// treeDirty is set by folder folding. Stable frames retain the already
 	// sorted rows instead of rebuilding a large repository tree every frame.
 	treeDirty     bool
@@ -626,7 +640,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 		document.saveError = ""
 		document.branchNotice = ""
 		document.hoverState, document.hoverBlocks = nil, nil
-		document.languageDiagnostics = nil
+		document.languageDiagnostics, document.languageDiagnosticsSent = nil, nil
 		a.code.problemsRev++
 		a.requestCodeDocument(document)
 	}
@@ -731,6 +745,7 @@ func (a *app) requestCodeFiles() {
 				live.setPaths(slices.Clone(paths))
 			}
 			a.code.replaceFiles(paths)
+			a.checkLanguageServerFiles()
 			a.code.remoteAttributes = attributes
 			a.syncExplorerScope()
 			a.code.ignoredFiles = ignoredFiles
@@ -1371,6 +1386,14 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 	if filepath.Base(document.path) == ".editorconfig" {
 		a.forgetEditorConfigs()
 	}
+	a.languageServersDocumentSaved(document)
+	a.requestCodeBlame(document)
+	a.flitChanged(document.path)
+}
+
+// languageServersDocumentSaved tells the servers of a document that it is on
+// disk as they have it.
+func (a *app) languageServersDocumentSaved(document *codeDocument) {
 	if a.lsp.goServer != nil && strings.EqualFold(filepath.Ext(document.path), ".go") {
 		a.syncGoLanguageServerDocument(document.path, document)
 		a.lsp.goServer.DidSave(languageServerFileURI(a.workingFilePath(document.path)))
@@ -1379,8 +1402,6 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 		a.syncManagedLanguageServerDocument(server, document.path, document)
 		server.connection.DidSave(languageServerFileURI(a.workingFilePath(document.path)))
 	}
-	a.requestCodeBlame(document)
-	a.flitChanged(document.path)
 }
 
 func (a *app) confirmCodeDocumentConflict(document *codeDocument) {
@@ -1483,7 +1504,7 @@ func (a *app) reloadCodeDocument(document *codeDocument) {
 	document.saveError = ""
 	document.branchNotice = ""
 	document.hoverState, document.hoverBlocks = nil, nil
-	document.languageDiagnostics = nil
+	document.languageDiagnostics, document.languageDiagnosticsSent = nil, nil
 	a.code.problemsRev++
 	document.localStampKnown = false
 	document.editorConfigRead = false
@@ -1499,7 +1520,7 @@ func (a *app) saveCodeEdits() {
 	}
 	for _, document := range a.code.documents {
 		if !isUntitledCodePath(document.path) {
-			a.saveCodeDocument(document)
+			a.saveCodeDocumentByUser(document)
 		}
 	}
 	a.saveUntitledInTurn(untitled)

@@ -42,6 +42,7 @@ func (a *app) editorComparisonView(c *editorComparison) {
 		}
 		ui.Button(tr("Close")).OnClick(handler(func() { a.code.comparison = nil }))
 	})
+	a.followPanelTheme(&c.state.Theme, c.state.Refresh)
 	editor.DiffView(c.state).Style(s.Grow(1), s.MinHeight(0))
 }
 

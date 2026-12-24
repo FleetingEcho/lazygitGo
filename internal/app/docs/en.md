@@ -377,6 +377,9 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 - Right-click the file tree to create, rename or delete; drag to move.
 - Renaming or moving a file in the tree updates the imports that point to it, when a running language server supports it.
 - **Auto-save** saves a changed file 3 seconds after you stop typing. Turn it off or change the delay in **Settings → Editor**.
+- **Format on save** and **Organize imports on save** (**Settings → Editor**, off at first) tidy a file you save with `Cmd/Ctrl+S`. Auto-save leaves the text as you typed it.
+- Choosing a completion also adds the import it needs, and **Quick Fix** (right-click) runs the language server's own commands, when the server offers them.
+- Right-click a symbol for **Go to Implementation**, **Go to Type Definition**, **Find References** and **Show Call Hierarchy** (who calls it, and what it calls). `Ctrl+Shift+T` finds a symbol of any file by name. The keys can be changed in Settings.
 - A project's `.editorconfig` is honored: indentation and tab width while you type, and line endings, trailing white space and the final newline when you save with `Cmd/Ctrl+S`.
 - Language servers (**Settings → LSP**) include Java (needs Java 25), Kotlin (needs Java 17), Swift (comes with the Swift toolchain) and Dart (comes with the Dart SDK).
 - Right-click code for **Format Document**; `Cmd/Ctrl+Alt+C` copies a line reference.
@@ -398,6 +401,8 @@ Add a profile with **Open SSH** on Home: ssh-agent, private key or password. Git
 You can also type an address on Home: `ssh://user@host/path`, `docker://container/path`, `podman://container/path`, or `wsl://Ubuntu/path` on Windows. The `lazygitgo` command takes the same ones. A host with no saved profile opens the profile form, filled in.
 
 An SSH badge with the profile's name beside the repository name shows that you are working on a remote host.
+
+Language servers run there too, over the same connection, in SSH workspaces and in containers. lazygitGo looks for them on the `PATH` of your shell on the host; where one is missing, **Download** installs it into `~/.local/share/lazygitGo` on the host. Go, npm, Python, Ruby and .NET servers need that tool on the host. The rest are downloaded by this computer and sent over.
 
 ### Repositories inside WSL
 
