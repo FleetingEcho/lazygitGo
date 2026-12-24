@@ -388,41 +388,7 @@ func projectPageURL(items []forge.ChangeRequest, gitlab, github string) string {
 // provider this app only reads, a read-only token, or a read-only workspace.
 func (a *app) requestReadOnly() bool {
 	item, ok := a.selectedChangeRequest()
-	return !ok || !a.settings.RequestWrites || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canMutateGitWorkspace()
-}
-
-// The switch that turns writing to requests on, where it is offered.
-const (
-	requestWritesLabel = "Pull and merge request actions (Beta)"
-	requestWritesHint  = "Merge, comment, approve and open requests from the app. Off, requests are read only."
-)
-
-func (a *app) requestWritesSwitch() {
-	settingsSwitch(requestWritesLabel, requestWritesHint, bindFunc(
-		func() bool { return a.settings.RequestWrites },
-		a.setRequestWrites))
-}
-
-// setRequestWrites turns writing to requests on or off, at once for the page
-// already open.
-func (a *app) setRequestWrites(on bool) {
-	a.settings.RequestWrites = on
-	a.applySettingsChange()
-	cr := &a.changeRequests
-	if !on {
-		// A box left open would still offer to post.
-		cr.lineTarget, cr.lineDraft = nil, ""
-		cr.replyFor, cr.replyDraft = "", ""
-		for key, d := range cr.drafts {
-			d.lineTarget, d.line, d.replyFor, d.reply = nil, "", "", ""
-			cr.drafts[key] = d
-		}
-	}
-	a.placeLineCommentBox()
-	// The request on screen is read again, with what can be done to it.
-	if _, ok := a.selectedChangeRequest(); ok {
-		a.loadSelectedChangeRequestDetail(true)
-	}
+	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canMutateGitWorkspace()
 }
 
 // requestNumberPill is the #number badge of a list row; it opens the request's

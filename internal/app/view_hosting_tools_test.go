@@ -18,17 +18,17 @@ func TestHostingToolRows(t *testing.T) {
 	t.Cleanup(func() { repository.SetJJPath("") })
 	h.app.openHostingAccess()
 	h.refresh()
-	// Both sections start folded.
-	if h.tester.HasText("Jujutsu (jj)") || h.tester.HasText(tr(requestWritesLabel)) {
+	// The section starts folded.
+	if h.tester.HasText("Jujutsu (jj)") {
 		t.Fatalf("not folded: %q", h.texts())
 	}
-	for _, section := range []string{"Beta features", "Command-line tools"} {
+	for _, section := range []string{"Issue trackers", "Command-line tools"} {
 		if err := h.tester.Click(section); err != nil {
 			t.Fatal(err)
 		}
 		h.refresh()
 	}
-	for _, want := range []string{tr(requestWritesLabel), "gh · glab", "git-lfs", "Jujutsu (jj)"} {
+	for _, want := range []string{"gh · glab", "git-lfs", "Jujutsu (jj)"} {
 		if !h.tester.HasText(want) {
 			t.Fatalf("missing %q: %q", want, h.texts())
 		}
@@ -82,12 +82,12 @@ func TestHostingListWithManyConfigurations(t *testing.T) {
 	h.refresh()
 	h.refresh()
 	issueShot(t, h, "hosting-many")
-	for _, want := range []string{"Beta features", "Command-line tools", "Saved configurations"} {
+	for _, want := range []string{"Issue trackers", "Command-line tools", "Saved configurations"} {
 		if !testControlFullyVisible(h.tester, want) && !h.tester.HasText(want) {
 			t.Errorf("%q is out of reach", want)
 		}
 	}
-	for _, section := range []string{"Beta features", "Command-line tools"} {
+	for _, section := range []string{"Issue trackers", "Command-line tools"} {
 		if !testControlFullyVisible(h.tester, section) {
 			t.Errorf("%q is pushed off the dialog", section)
 		}
@@ -98,27 +98,4 @@ func TestHostingListWithManyConfigurations(t *testing.T) {
 	}
 	h.refresh()
 	issueShot(t, h, "hosting-many-open")
-}
-
-// The beta switches are in Settings too, and search finds them there.
-func TestBetaSwitchesInSettings(t *testing.T) {
-	h := menuTestApp(t)
-	h.app.pathUserData = t.TempDir()
-	h.app.openSettingsSection(settingsPageWorkspace)
-	soughtSetting = issuesSwitchLabel
-	h.refresh()
-	h.refresh()
-	for _, label := range []string{requestWritesLabel, issuesSwitchLabel} {
-		if !h.tester.HasText(tr(label)) {
-			t.Fatalf("no %q: %q", label, h.texts())
-		}
-	}
-	issueShot(t, h, "settings-beta")
-	if err := h.tester.Click(tr(issuesSwitchLabel)); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	if !h.app.settings.Issues {
-		t.Error("the switch did not turn Issues on")
-	}
 }

@@ -29,7 +29,7 @@ func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.C
 	if !keep {
 		cr.standing, cr.standingErr = nil, ""
 	}
-	if !a.settings.RequestWrites || !forge.CanWrite(item.Provider) || cr.readOnly || !a.canMutateGitWorkspace() {
+	if !forge.CanWrite(item.Provider) || cr.readOnly || !a.canMutateGitWorkspace() {
 		return
 	}
 	cr.standingPending = true
@@ -341,7 +341,7 @@ func (a *app) newRequestTitle() string {
 // requestCreateInApp says the New pull request button opens the app's own form.
 func (a *app) requestCreateInApp() bool {
 	cr := &a.changeRequests
-	return a.settings.RequestWrites && !a.jjMode() && forge.CanCreate(cr.provider) && !cr.readOnly && a.canMutateGitWorkspace()
+	return !a.jjMode() && forge.CanCreate(cr.provider) && !cr.readOnly && a.canMutateGitWorkspace()
 }
 
 // newRequestDraft is the form of a request being opened.

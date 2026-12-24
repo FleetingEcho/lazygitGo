@@ -47,9 +47,8 @@ func TestWorkspaceSectionDragReordersSidebar(t *testing.T) {
 		if section == sectionHistory {
 			continue // a mode of the Graph page, with no chip of its own
 		}
-		wantChecked := section != sectionIssues // off until its beta switch
-		if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show "+name); !ok || chip.Checked != wantChecked {
-			t.Fatalf("%s chip exists=%t, checked=%t, want checked=%t", name, ok, chip.Checked, wantChecked)
+		if chip, ok := h.tester.AccessByRole(ui.RoleCheckBox, "Show "+name); !ok || !chip.Checked {
+			t.Fatalf("%s chip exists=%t, checked=%t, want it checked", name, ok, chip.Checked)
 		}
 	}
 	drag := func(source, target string) {
@@ -118,7 +117,7 @@ func TestDefaultSectionsShowEveryPage(t *testing.T) {
 	texts := h.texts()
 	for section, name := range workspaceSections {
 		if section == sectionHistory || section == sectionIssues {
-			continue // a mode of the Graph page, and a page behind its beta switch
+			continue // a mode of the Graph page, and a page this repository has no host for
 		}
 		wantVisible := true
 		if shown := slices.Contains(texts, name); shown != wantVisible {

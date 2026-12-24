@@ -4,8 +4,7 @@ package i18n
 var gerritTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Push for review": "推送评审",
-		"Push the new commits to Gerrit as changes":                                                                     "将新提交推送到 Gerrit，生成变更",
-		"Turn on pull and merge request actions in Settings to push for review":                                         "请先在设置中打开拉取和合并请求操作，才能推送评审",
+		"Push the new commits to Gerrit as changes": "将新提交推送到 Gerrit，生成变更",
 		"Each commit becomes a change on Gerrit. The target branch itself does not move until the change is submitted.": "每个提交会成为 Gerrit 上的一个变更。变更提交合入之前，目标分支不会变动。",
 		"Commits to review: %d": "待评审的提交：%d",
 		"Commits without a Change-Id: %d. Gerrit usually refuses them. Install its commit-msg hook, then amend them.": "缺少 Change-Id 的提交：%d。Gerrit 通常会拒绝它们。请安装 Gerrit 的 commit-msg 钩子，再修补这些提交。",
@@ -36,8 +35,7 @@ var gerritTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Push for review": "推送審查",
-		"Push the new commits to Gerrit as changes":                                                                     "將新提交推送到 Gerrit，產生變更",
-		"Turn on pull and merge request actions in Settings to push for review":                                         "請先在設定中開啟拉取與合併請求操作，才能推送審查",
+		"Push the new commits to Gerrit as changes": "將新提交推送到 Gerrit，產生變更",
 		"Each commit becomes a change on Gerrit. The target branch itself does not move until the change is submitted.": "每個提交會成為 Gerrit 上的一個變更。變更提交合入之前，目標分支不會變動。",
 		"Commits to review: %d": "待審查的提交：%d",
 		"Commits without a Change-Id: %d. Gerrit usually refuses them. Install its commit-msg hook, then amend them.": "缺少 Change-Id 的提交：%d。Gerrit 通常會拒絕它們。請安裝 Gerrit 的 commit-msg 掛鉤，再修補這些提交。",
@@ -68,8 +66,7 @@ var gerritTranslations = map[string]map[string]string{
 	},
 	"ja": {
 		"Push for review": "レビュー用にプッシュ",
-		"Push the new commits to Gerrit as changes":                                                                     "新しいコミットを変更として Gerrit にプッシュします",
-		"Turn on pull and merge request actions in Settings to push for review":                                         "レビュー用にプッシュするには、設定でプル／マージリクエストの操作を有効にしてください",
+		"Push the new commits to Gerrit as changes": "新しいコミットを変更として Gerrit にプッシュします",
 		"Each commit becomes a change on Gerrit. The target branch itself does not move until the change is submitted.": "各コミットが Gerrit 上の変更になります。変更がサブミットされるまで、ターゲットブランチは動きません。",
 		"Commits to review: %d": "レビューするコミット: %d",
 		"Commits without a Change-Id: %d. Gerrit usually refuses them. Install its commit-msg hook, then amend them.": "Change-Id のないコミット: %d。通常 Gerrit に拒否されます。Gerrit の commit-msg フックを入れてから、コミットを修正してください。",
@@ -100,8 +97,7 @@ var gerritTranslations = map[string]map[string]string{
 	},
 	"ko": {
 		"Push for review": "리뷰용으로 푸시",
-		"Push the new commits to Gerrit as changes":                                                                     "새 커밋을 변경 사항으로 Gerrit에 푸시합니다",
-		"Turn on pull and merge request actions in Settings to push for review":                                         "리뷰용으로 푸시하려면 설정에서 풀 및 병합 요청 작업을 켜세요",
+		"Push the new commits to Gerrit as changes": "새 커밋을 변경 사항으로 Gerrit에 푸시합니다",
 		"Each commit becomes a change on Gerrit. The target branch itself does not move until the change is submitted.": "각 커밋이 Gerrit의 변경 사항이 됩니다. 변경 사항이 제출될 때까지 대상 브랜치는 움직이지 않습니다.",
 		"Commits to review: %d": "리뷰할 커밋: %d",
 		"Commits without a Change-Id: %d. Gerrit usually refuses them. Install its commit-msg hook, then amend them.": "Change-Id가 없는 커밋: %d. Gerrit는 보통 이를 거부합니다. Gerrit의 commit-msg 훅을 설치한 뒤 커밋을 수정하세요.",
@@ -132,8 +128,7 @@ var gerritTranslations = map[string]map[string]string{
 	},
 	"es": {
 		"Push for review": "Enviar a revisión",
-		"Push the new commits to Gerrit as changes":                                                                     "Envía los commits nuevos a Gerrit como cambios",
-		"Turn on pull and merge request actions in Settings to push for review":                                         "Activa las acciones de pull y merge requests en Ajustes para enviar a revisión",
+		"Push the new commits to Gerrit as changes": "Envía los commits nuevos a Gerrit como cambios",
 		"Each commit becomes a change on Gerrit. The target branch itself does not move until the change is submitted.": "Cada commit se convierte en un cambio en Gerrit. La rama de destino no se mueve hasta que se acepta el cambio.",
 		"Commits to review: %d": "Commits para revisar: %d",
 		"Commits without a Change-Id: %d. Gerrit usually refuses them. Install its commit-msg hook, then amend them.": "Commits sin Change-Id: %d. Gerrit suele rechazarlos. Instala su hook commit-msg y luego enmiéndalos.",
@@ -164,8 +159,7 @@ var gerritTranslations = map[string]map[string]string{
 	},
 	"fr": {
 		"Push for review": "Pousser pour revue",
-		"Push the new commits to Gerrit as changes":                                                                     "Pousse les nouveaux commits vers Gerrit en tant que changements",
-		"Turn on pull and merge request actions in Settings to push for review":                                         "Activez les actions de pull et merge requests dans les paramètres pour pousser pour revue",
+		"Push the new commits to Gerrit as changes": "Pousse les nouveaux commits vers Gerrit en tant que changements",
 		"Each commit becomes a change on Gerrit. The target branch itself does not move until the change is submitted.": "Chaque commit devient un changement sur Gerrit. La branche cible ne bouge pas tant que le changement n'est pas soumis.",
 		"Commits to review: %d": "Commits à relire : %d",
 		"Commits without a Change-Id: %d. Gerrit usually refuses them. Install its commit-msg hook, then amend them.": "Commits sans Change-Id : %d. Gerrit les refuse en général. Installez son hook commit-msg, puis modifiez-les.",

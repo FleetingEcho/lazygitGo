@@ -64,6 +64,8 @@ func TestEmptyGitHubPullRequestListKeepsToolbarLinks(t *testing.T) {
 	h.app.state = stateReady
 	var opened string
 	h.app.openExternalURL = func(address string) { opened = address }
+	// The sidebar names its page the same as the button.
+	h.app.setSectionVisible(sectionIssues, false)
 	h.app.setWorkspaceTab(sectionPullRequests)
 	h.waitFor(t, "the empty pull request list", func() bool { return h.app.changeRequests.loaded })
 	h.refresh()

@@ -347,7 +347,7 @@ GitHub, GitLab, Bitbucket, Gitea / Forgejo를 지원하며 자체 호스팅 서�
 2. 사이드바의 **풀 리퀘스트**에서 요청을 걸러 보고 토론, diff, 검사 결과를 읽습니다.
 3. 브랜치에서 `Shift+G`를 누르면 해당 요청이 브라우저에서 열립니다.
 
-GitHub, GitLab, Gitea / Forgejo, Gerrit에서는 앱에서 댓글, 답글, 승인은 물론 병합, 닫기, 다시 열기, 리뷰 준비 표시를 할 수 있고, 앞의 세 곳에서는 새 요청도 만들 수 있습니다. 토큰에 쓰기 권한이 있어야 합니다(GitLab은 `api`, Gitea는 `write:repository`와 `write:issue`). 읽기 전용 토큰이면 페이지에 이유가 표시됩니다. Bitbucket은 읽기 전용입니다. 이 작업들은 베타이며, Git 호스팅 설정이나 설정에서 ‘풀/머지 요청 작업(베타)’을 켜기 전에는 꺼져 있습니다.
+GitHub, GitLab, Gitea / Forgejo, Gerrit에서는 앱에서 댓글, 답글, 승인은 물론 병합, 닫기, 다시 열기, 리뷰 준비 표시를 할 수 있고, 앞의 세 곳에서는 새 요청도 만들 수 있습니다. 토큰에 쓰기 권한이 있어야 합니다(GitLab은 `api`, Gitea는 `write:repository`와 `write:issue`). 읽기 전용 토큰이면 페이지에 이유가 표시됩니다. Bitbucket은 읽기 전용입니다.
 
 ## Jujutsu(jj)
 

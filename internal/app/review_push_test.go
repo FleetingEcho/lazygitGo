@@ -61,12 +61,6 @@ func TestGerritPushForReviewShowsTheCommitsThenPushesThem(t *testing.T) {
 	if h.app.changeRequests.provider != forge.Gerrit || h.tester.HasText("New pull request") {
 		t.Fatalf("provider %q, %q", h.app.changeRequests.provider, h.texts())
 	}
-	// The switch for request actions is off.
-	h.app.openReviewPush()
-	if h.app.confirm != nil {
-		t.Fatal("the push was offered with request actions off")
-	}
-	h.app.settings.RequestWrites = true
 	h.refresh()
 	if err := h.tester.Click("Push for review"); err != nil {
 		t.Fatalf("%v: %q", err, h.texts())
@@ -96,7 +90,6 @@ func TestGerritPushForReviewShowsTheCommitsThenPushesThem(t *testing.T) {
 
 func TestGerritPushForReviewReadsAnotherTarget(t *testing.T) {
 	h, _ := reviewPushTestApp(t)
-	h.app.settings.RequestWrites = true
 	h.app.openReviewPush()
 	h.waitFor(t, "the commits", func() bool { return h.app.confirm != nil && !h.app.confirm.disabled })
 	h.refresh()

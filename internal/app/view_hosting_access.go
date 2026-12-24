@@ -66,10 +66,6 @@ func (a *app) hostingAccessModal() {
 			// under it however many configurations are saved.
 			a.hostingAccessList()
 			a.foldedSection("Issue trackers", &state.trackersOpen, a.issueTrackerRows)
-			a.foldedSection("Beta features", &state.betaOpen, func() {
-				a.requestWritesSwitch()
-				a.issuesSwitch()
-			})
 			a.foldedSection("Command-line tools", &state.toolsOpen, a.hostingToolRows)
 		})
 	})

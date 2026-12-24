@@ -74,12 +74,6 @@ type appSettings struct {
 	// lines instead of scrolling them sideways, and IgnoreUntracked leaves
 	// untracked files out of the Changes list.
 	DiffSplit bool `json:"diffSplit"`
-	// RequestWrites lets the app change pull and merge requests: merge, close,
-	// comment, approve and open them. Off unless the user turns it on, as this
-	// is still in beta.
-	RequestWrites bool `json:"requestWrites"`
-	// Issues shows the Issues page, which is in beta.
-	Issues bool `json:"issues"`
 	// DiffConnectorsOff turns off the bands that join the changed lines of a
 	// side-by-side diff; they show unless it is set.
 	DiffConnectorsOff bool `json:"diffConnectorsOff"`
@@ -418,6 +412,9 @@ type appSettings struct {
 	// TerminalPageMigrated shows the Terminal page once to profiles from
 	// before it was on by default.
 	TerminalPageMigrated bool `json:"terminalPageMigrated,omitempty"`
+	// IssuesPageMigrated shows the Issues page once to profiles from when it
+	// was off until turned on.
+	IssuesPageMigrated bool `json:"issuesPageMigrated,omitempty"`
 	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
@@ -595,6 +592,7 @@ func defaultSettings() appSettings {
 
 		PullRequestsPlacementMigrated: true,
 		TerminalPageMigrated:          true,
+		IssuesPageMigrated:            true,
 	}
 }
 
@@ -777,6 +775,12 @@ func normalizeSettings(s appSettings) appSettings {
 			s.VisibleSections = append(slices.Clone(s.VisibleSections), "terminal-page")
 		}
 		s.TerminalPageMigrated = true
+	}
+	if !s.IssuesPageMigrated {
+		if len(s.VisibleSections) > 0 && !slices.Contains(s.VisibleSections, "issues") {
+			s.VisibleSections = append(slices.Clone(s.VisibleSections), "issues")
+		}
+		s.IssuesPageMigrated = true
 	}
 	if !slices.Contains(workspaceSectionIDs, s.StartSection) {
 		s.StartSection = ""

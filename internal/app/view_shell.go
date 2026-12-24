@@ -54,8 +54,7 @@ var workspaceSectionIDs = []string{
 
 // defaultVisibleSections shows every workspace section on a fresh install.
 // Users can hide sections in Settings.
-// Issues joins them when its beta switch is turned on.
-var defaultVisibleSections = slices.DeleteFunc(slices.Clone(workspaceSectionIDs), func(id string) bool { return id == "issues" })
+var defaultVisibleSections = slices.Clone(workspaceSectionIDs)
 
 // defaultSectionOrder places the new Overview first without renumbering or
 // rewriting any pre-existing section enum. Non-empty legacy orders append it
@@ -940,9 +939,8 @@ func (a *app) sectionVisible(section int) bool {
 	if a.jjMode() && jjUnsupportedSection(section) {
 		return false
 	}
-	// The Issues page is in beta: it is there only while switched on.
-	// Even then a repository whose issues are in another tracker has none.
-	if section == sectionIssues && (!a.settings.Issues || !a.issuesPageFits()) {
+	// A repository whose issues are in another tracker has no page of them.
+	if section == sectionIssues && !a.issuesPageFits() {
 		return false
 	}
 	if isCommitSection(section) {

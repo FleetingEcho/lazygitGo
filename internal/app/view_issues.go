@@ -14,15 +14,11 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
-// The Issues page: the project's issues beside the one being read. It is in
-// beta, behind its own switch.
+// The Issues page: the project's issues beside the one being read.
 
 const (
 	issueDefaultListWidth = 380
 	issuePage             = 50
-
-	issuesSwitchLabel = "Issues (Beta)"
-	issuesSwitchHint  = "Read, comment on, close and open this project's issues on GitHub, GitLab and Gitea / Forgejo."
 )
 
 var issueStateTabs = []struct {
@@ -114,30 +110,11 @@ func (a *app) issueClient() forge.IssueClient {
 	return forge.NewIssueClient(runner)
 }
 
-func (a *app) issuesSwitch() {
-	settingsSwitch(issuesSwitchLabel, issuesSwitchHint, bindFunc(
-		func() bool { return a.settings.Issues },
-		a.setIssuesShown))
-}
-
-func (a *app) setIssuesShown(on bool) {
-	a.settings.Issues = on
-	id := workspaceSectionIDs[sectionIssues]
-	if on && !slices.Contains(a.settings.VisibleSections, id) {
-		a.settings.VisibleSections = normalizeVisibleSections(append(slices.Clone(a.settings.VisibleSections), id))
-	}
-	if !on && a.workspaceTab == sectionIssues {
-		a.setWorkspaceTab(sectionChanges)
-	}
-	a.applySettingsChange()
-	a.syncNavSelection()
-}
-
 // reloadIssuesAfterAccessChange drops what was read under the old access and
 // reads the page again if it is showing.
 func (a *app) reloadIssuesAfterAccessChange() {
 	a.resetIssues()
-	if a.session != nil && a.settings.Issues && a.workspaceTab == sectionIssues {
+	if a.session != nil && a.workspaceTab == sectionIssues {
 		a.applyHostingAccess(a.session)
 		a.loadIssues()
 	}

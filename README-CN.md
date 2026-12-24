@@ -67,8 +67,8 @@ Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 | ✂️ **整理历史** | 改说明、squash、fixup、丢弃、重排、cherry-pick、revert，单个或批量；改作者和日期；`rebase --onto`、层叠分支推送、把未推送的提交移到正确分支。 |
 | 🌿 **分支等** | 合并前就知道能否快进、哪些文件会冲突；管理标签、储藏、远程、子模块和关联工作树；完整、blobless、treeless 或浅克隆。 |
 | 🧩 **冲突与找回** | 在差异旁对照 Base、Current、Incoming 解决冲突；撤销与重做、引用日志、可开启的**安全日志**和单文件冲突恢复。 |
-| 🔀 **拉取请求** | 在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上查看、评审和合并；前三者可新建请求，Gerrit 可推送评审（Beta，默认关闭）；Bitbucket 只读。含自建服务器。令牌保存在系统钥匙串。 |
-| 🗂️ **议题（测试版）** | 在 GitHub、GitLab 和 Gitea / Forgejo 上列出、搜索、阅读项目议题，评论、关闭、重开和新建。默认关闭，需手动开启。 |
+| 🔀 **拉取请求** | 在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上查看、评审和合并；前三者可新建请求，Gerrit 可推送评审；Bitbucket 只读。含自建服务器。令牌保存在系统钥匙串。 |
+| 🗂️ **议题** | 在 GitHub、GitLab 和 Gitea / Forgejo 上列出、搜索、阅读项目议题，评论、关闭、重开和新建。 |
 | 🔍 **[Flit 代码搜索](#flit-代码搜索)** | 用文本或正则搜索本地和 SSH 上的代码；你或 AI 助手改文件时索引随之更新。 |
 | 💻 **一个工作区** | 带语言服务器、格式化和 Markdown 预览的编辑器；可停靠任意一边的终端；SSH 工作区在远程 Linux 主机上运行 Git、文件和搜索。 |
 | 🥋 **Jujutsu** | 打开 `.jj` 仓库和共存仓库：编辑描述、提交、rebase、squash、拆分、推送书签（[SSH 限制（英文）](docs/guide.md#jj-repositories)）。 |

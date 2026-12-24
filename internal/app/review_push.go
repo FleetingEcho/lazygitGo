@@ -84,7 +84,7 @@ func mainBranchRank(name string) int {
 // what is checked out by then.
 func (a *app) openReviewPush() {
 	session, ok := a.session.(repository.ReviewPushSession)
-	if !ok || a.actionBusy || a.confirm != nil || !a.canPushForReview() || !a.settings.RequestWrites {
+	if !ok || a.actionBusy || a.confirm != nil || !a.canPushForReview() {
 		return
 	}
 	remote := a.reviewRemote()

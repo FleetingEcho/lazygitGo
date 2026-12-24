@@ -80,7 +80,6 @@ func openIssuesHarness(t *testing.T) (*harness, *issueSession) {
 	session := &issueSession{fakeSession: fakeSession{snapshot: snapshot}}
 	h.app.snapshot, h.app.session, h.app.state = snapshot, session, stateReady
 	h.app.openExternalURL = func(string) {}
-	h.app.setIssuesShown(true)
 	h.app.setWorkspaceTab(sectionIssues)
 	h.waitFor(t, "the first issue", func() bool { return h.app.issues.detail != nil && !h.app.issues.reading })
 	h.refresh()
@@ -95,18 +94,22 @@ func issueShot(t *testing.T, h *harness, name string) {
 	}
 }
 
-func TestIssuesPageNeedsItsSwitch(t *testing.T) {
-	h := menuTestApp(t)
+func TestIssuesPageShowsUnlessHidden(t *testing.T) {
+	h, _ := openIssuesHarness(t)
+	h.app.setSectionVisible(sectionIssues, false)
 	if h.app.sectionVisible(sectionIssues) {
-		t.Fatal("Issues is shown with the beta switch off")
+		t.Fatal("Issues is still shown once hidden")
 	}
-	h.app.setIssuesShown(true)
-	if !h.app.sectionVisible(sectionIssues) {
-		t.Fatalf("Issues is not shown once switched on: %v", h.app.settings.VisibleSections)
+	// A profile from when the page had to be turned on gets it once.
+	old := defaultSettings()
+	old.VisibleSections, old.IssuesPageMigrated = []string{"code", "changes"}, false
+	upgraded := normalizeSettings(old)
+	if !slices.Contains(upgraded.VisibleSections, "issues") {
+		t.Errorf("upgraded sections = %v", upgraded.VisibleSections)
 	}
-	h.app.setIssuesShown(false)
-	if h.app.sectionVisible(sectionIssues) {
-		t.Fatal("Issues is still shown once switched off")
+	upgraded.VisibleSections = []string{"code", "changes"}
+	if again := normalizeSettings(upgraded); slices.Contains(again.VisibleSections, "issues") {
+		t.Error("hidden Issues came back")
 	}
 	got := normalizeSectionOrder([]string{"code", "pull-requests", "changes"})
 	if at := slices.Index(got, "issues"); at < 1 || got[at-1] != "pull-requests" {
@@ -187,18 +190,20 @@ func TestIssuesPageReadOnlyAndEmpty(t *testing.T) {
 	}
 }
 
-func TestIssuesChipTurnsTheBetaOn(t *testing.T) {
+func TestIssuesChipHidesAndShowsThePage(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	h.app.settingsUI.page = settingsPageWorkspace
 	h.app.openSettings()
 	h.refresh()
-	if err := h.tester.Click("Show Issues"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	if !h.app.settings.Issues || !h.app.sectionVisible(sectionIssues) {
-		t.Fatalf("the chip left Issues off: %v", h.app.settings.VisibleSections)
+	for _, want := range []bool{false, true} {
+		if err := h.tester.Click("Show Issues"); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		if got := slices.Contains(h.app.settings.VisibleSections, "issues"); got != want {
+			t.Fatalf("shown = %v, want %v: %v", got, want, h.app.settings.VisibleSections)
+		}
 	}
 }
 

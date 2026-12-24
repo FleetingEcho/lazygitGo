@@ -106,7 +106,6 @@ func TestIssueAddressesMigrate(t *testing.T) {
 func issueSettingsApp(t *testing.T, repo string) *app {
 	t.Helper()
 	a, _ := hostingProfileTestApp(hostingAccount{ID: "a", Name: "A", Provider: hostingProviderGitLab, URL: "https://git.example.com"})
-	a.settings.Issues = true
 	a.settings.VisibleSections = normalizeVisibleSections([]string{"changes", "issues", "pull-requests"})
 	useIssueRepository(a, repo)
 	return a
@@ -210,6 +209,8 @@ func TestIssuesButtonOpensTheChosenTracker(t *testing.T) {
 	h, _ := actionTestApp(t)
 	a := h.app
 	var opened string
+	// The sidebar names its page the same as the button.
+	a.setSectionVisible(sectionIssues, false)
 	a.openExternalURL = func(address string) { opened = address }
 	a.changeRequests.issuesURL = "https://github.com/octo/project/issues"
 	click := func(want string) {
