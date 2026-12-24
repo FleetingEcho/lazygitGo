@@ -25,15 +25,15 @@ var missingConfirmationTranslations = map[string]map[string]string{
 		"Mixed Reset":        "混合重設",
 
 		"Edit Commit":       "編輯提交",
-		"Checkout Commit":   "檢出提交",
+		"Checkout Commit":   "簽出提交",
 		"Push All Tags":     "推送所有標籤",
 		"Delete Remote Tag": "刪除遠端標籤",
 
 		"Mark Bisect Commit":    "標記二分搜尋提交",
 		"Mark commit":           "標記提交",
 		"Reset Bisect":          "重設二分搜尋",
-		"Apply Mailbox Patch":   "套用 mbox 格式的修補程式",
-		"Apply patch":           "套用修補程式",
+		"Apply Mailbox Patch":   "套用 mbox 格式的修補檔",
+		"Apply patch":           "套用修補檔",
 		"Open Pull Request":     "開啟拉取請求",
 		"Delete Stale Branches": "刪除上游已不存在的分支",
 	},

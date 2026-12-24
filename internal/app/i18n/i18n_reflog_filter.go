@@ -13,7 +13,7 @@ var reflogFilterTranslations = []struct {
 	{"Commit", "提交", "提交", "コミット", "Commit", "Commit"},
 	{"Amend", "修订", "修訂", "修正", "Enmendar", "Amender"},
 	{"Merge", "合并", "合併", "マージ", "Fusión", "Fusion"},
-	{"Checkout", "检出", "檢出", "チェックアウト", "Cambio de rama", "Checkout"},
+	{"Checkout", "检出", "簽出", "チェックアウト", "Cambio de rama", "Checkout"},
 	{"Reset", "重置", "重設", "リセット", "Reset", "Reset"},
 	{"Rebase", "变基", "重定基底", "リベース", "Rebase", "Rebase"},
 	{"Pull", "拉取", "拉取", "プル", "Pull", "Pull"},

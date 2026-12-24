@@ -8,7 +8,7 @@ var worktreeSparseTranslations = map[string]map[string]string{
 		"Choose which folders this worktree has on disk. Your commits and history are not changed.": "选择此工作树在磁盘上保留哪些文件夹。提交和历史不会改变。",
 		"Reading the folders…": "正在读取文件夹…",
 		"This worktree has every file. List folders to keep only those.":                                                        "此工作树包含全部文件。列出文件夹则只保留这些。",
-		"One folder per line. Remove every line to get all files back. Commit or stash changes in a folder before removing it.": "每行一个文件夹。删除所有行即可恢复全部文件。移除文件夹前请先提交或贮藏其中的更改。",
+		"One folder per line. Remove every line to get all files back. Commit or stash changes in a folder before removing it.": "每行一个文件夹。删除所有行即可恢复全部文件。移除文件夹前请先提交或储藏其中的更改。",
 		"Sparse checkout folders":   "稀疏检出文件夹",
 		"Updated the folders of %s": "已更新 %s 的文件夹",
 	},

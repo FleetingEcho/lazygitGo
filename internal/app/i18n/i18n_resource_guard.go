@@ -14,7 +14,7 @@ var resourceGuardTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"CPU": "CPU", "RAM": "記憶體", "CPU and memory usage": "CPU 與記憶體使用", "Hide CPU and memory usage": "隱藏 CPU 與記憶體使用",
-		"The last second, git processes started by the app included. Memory is what the app holds for itself, without shared libraries. CPU is the share of the whole computer. Right-click to hide.": "最近 1 秒的數據，包含應用程式啟動的 git 程序。記憶體為應用程式自身佔用，不含共用函式庫。CPU 為佔整台電腦的比例。按右鍵可隱藏。",
+		"The last second, git processes started by the app included. Memory is what the app holds for itself, without shared libraries. CPU is the share of the whole computer. Right-click to hide.": "最近 1 秒的資料，包含應用程式啟動的 git 處理程序。記憶體為應用程式自身佔用，不含共用函式庫。CPU 為佔整台電腦的比例。按右鍵可隱藏。",
 		"lazygitGo is not responding.":                               "lazygitGo 沒有回應。",
 		"lazygitGo is using most of the computer's memory.":          "lazygitGo 佔用了電腦的大部分記憶體。",
 		"lazygitGo is using almost all of the computer's processor.": "lazygitGo 幾乎佔滿了電腦的處理器。",
