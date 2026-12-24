@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // The Editor's tabs are keyed by a file's path in the workspace. Two kinds of
@@ -214,7 +215,12 @@ func (a *app) saveExternalCodeDocument(document *codeDocument, overwrite bool) {
 		document.saveError = safeError(err)
 		return
 	}
-	if err := writeWorkingFileChecked(document.diskPath, content.Bytes(), document.localStamp, document.localStampKnown && !overwrite); err != nil {
+	encoded, err := textencoding.Encode(content.Bytes(), document.encoding)
+	if err != nil {
+		document.saveError = safeError(err)
+		return
+	}
+	if err := writeWorkingFileChecked(document.diskPath, encoded, document.localStamp, document.localStampKnown && !overwrite); err != nil {
 		document.saveError = safeError(err)
 		if errors.Is(err, errLocalFileModified) {
 			a.confirmCodeDocumentConflict(document)
@@ -222,7 +228,7 @@ func (a *app) saveExternalCodeDocument(document *codeDocument, overwrite bool) {
 		return
 	}
 	document.state.Buffer.MarkSaved()
-	document.localStamp, document.localStampKnown = stampLocalFile(content.Bytes()), true
+	document.localStamp, document.localStampKnown = stampLocalFile(encoded), true
 	document.saveError = ""
 }
 

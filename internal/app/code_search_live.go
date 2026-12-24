@@ -66,6 +66,16 @@ type liveFlit struct {
 	nextPaths      []string
 	pathsChanged   bool
 	watchPaths     chan []string
+
+	// After a search the files are compared with the index once more. See
+	// code_search_verify.go. seen and unseen are guarded by queue.
+	verify       chan struct{}
+	seen         map[string]uint64 // files the last search read whatever the index said
+	unseen       bool              // some other file changed since
+	rerun        atomic.Bool       // the last search may lack results
+	directories  map[string]int64
+	list         func() ([]string, error) // the workspace's files, or nil
+	awaitingList bool
 }
 
 type flitChange struct {
@@ -125,6 +135,7 @@ func (l *liveFlit) search(ctx context.Context, paths []string, o workspaceSearch
 	}
 	l.queue.Lock()
 	pending := maps.Clone(l.pending)
+	l.seen, l.unseen = pending, false
 	l.queue.Unlock()
 	var ordered []string
 	var jobs []*largeSearchFile
@@ -233,7 +244,7 @@ func openLiveFlitWithLimit(parent, ctx context.Context, dir, root string, paths,
 		ctx: life, cancel: cancel, dir: dir, largeLimit: largeLimit, identity: identity, base: m, index: index, limit: codeSearchIndexLimitFor(resolved),
 		documents: m.Documents, updated: m.Updated,
 		pending: make(map[string]uint64), delta: make(map[string]flitChange),
-		largeChanged: make(chan struct{}, 1), wake: make(chan struct{}, 1), watchPaths: make(chan []string, 1),
+		largeChanged: make(chan struct{}, 1), wake: make(chan struct{}, 1), watchPaths: make(chan []string, 1), verify: make(chan struct{}, 1),
 	}
 	l.files = l.members(paths)
 	l.oversized = make(map[string]codeSearchIndexFile)
@@ -351,6 +362,7 @@ func (l *liveFlit) refresh(resolver *searchPathResolver, name string, force bool
 	l.apply(name, change)
 	l.updated = time.Now().UTC()
 	l.mu.Unlock()
+	l.noteChange(name)
 }
 
 // Keep only oversized files here so a save never rescans the full manifest.
@@ -502,6 +514,9 @@ func (a *app) runLiveFlit(l *liveFlit) {
 			state.bytes = info.bytes
 			state.oversized = info.oversized
 			state.largeFiles = info.largeFiles
+			if l.rerun.Swap(false) {
+				a.recheckCodeSearch()
+			}
 			if relist {
 				a.requestCodeFiles()
 			}
@@ -520,17 +535,10 @@ func flitCandidates(ctx context.Context, index *flitindex.Index, options workspa
 		query flitindex.Query
 		err   error
 	)
-	switch {
-	case options.RegularExpr:
-		pattern := options.Query
-		if !options.CaseSensitive {
-			pattern = "(?i)" + pattern
-		}
-		query, err = flitindex.Regexp("(?m)" + pattern)
-	case options.CaseSensitive:
+	if options.RegularExpr {
+		query, err = flitindex.Regexp(options.regularPattern())
+	} else {
 		query = flitindex.Literal(options.Query)
-	default:
-		query = flitindex.FoldedLiteral(options.Query)
 	}
 	if err != nil {
 		return nil, err

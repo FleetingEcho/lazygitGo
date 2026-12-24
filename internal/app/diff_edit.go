@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 type diffEditState struct {
@@ -122,6 +123,9 @@ func (a *app) adoptDiffViewer(path string) {
 	if err != nil || diff.New.String() != string(content) || diff.New.Modified() {
 		return
 	}
+	if _, encoding := textencoding.Decode(content); encoding != textencoding.Raw {
+		return // The editor shows it decoded.
+	}
 	if document == nil {
 		if a.code.documents == nil {
 			a.code.documents = make(map[string]*codeDocument)
@@ -135,6 +139,7 @@ func (a *app) adoptDiffViewer(path string) {
 	document.state.Buffer = diff.New
 	document.loaded, document.binary, document.loadError = true, false, ""
 	document.localStamp, document.localStampKnown = stampLocalFile(content), true
+	document.encoding = textencoding.Raw
 	a.configureGoLanguageDocument(document)
 	a.configureCodeBlame(document)
 	// Staging lines goes by the patch, which typing leaves behind.
@@ -446,6 +451,8 @@ func (a *app) requestDiffEditBase(path string) {
 		var err error
 		if !untracked {
 			text, err = reader.IndexText(ctx, path)
+			decoded, _ := textencoding.Decode([]byte(text))
+			text = string(decoded)
 		}
 		a.update(func() {
 			if token != state.token || generation != a.generation {

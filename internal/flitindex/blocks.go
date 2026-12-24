@@ -36,7 +36,7 @@ func (b *Blocks) Location(i int) (int, int) {
 }
 
 // Four-byte grams separate common log prefixes better than single trigrams.
-// Both sides fold ASCII. Include the same special variants as the main index.
+// Both sides are folded, as in the main index.
 func blockGrams(data []byte, visit func(uint32) bool) bool {
 	var key uint32
 	for i, c := range data {
@@ -48,14 +48,12 @@ func blockGrams(data []byte, visit func(uint32) bool) bool {
 	return true
 }
 
-func (b *Blocks) MayContain(i int, query string, caseSensitive bool) bool {
-	// The indexed lookahead covers even a prefix made entirely of Kelvin signs.
-	pieces := []string{query[:min(32, len(query))]}
-	if !caseSensitive {
-		pieces = CaselessPieces(pieces[0])
-	}
+// MayContain reports whether text holding query, in any case, can start in
+// block i.
+func (b *Blocks) MayContain(i int, query string) bool {
 	filter := b.record(i)[16+sha256.Size:]
-	for _, piece := range pieces {
+	// The indexed lookahead covers this much however the folding shortened it.
+	for _, piece := range FoldedPieces(query[:min(32, len(query))]) {
 		if !blockGrams([]byte(piece), func(k uint32) bool { return filter[k>>3]&(1<<(k&7)) != 0 }) {
 			return false
 		}
@@ -95,10 +93,7 @@ func BuildBlocks(ctx context.Context, r io.ReaderAt, stamp BlockStamp, old *Bloc
 		} else {
 			bits := rec[16+sha256.Size:]
 			add := func(k uint32) bool { bits[k>>3] |= 1 << (k & 7); return true }
-			blockGrams(data, add)
-			if alt := asciiVariant(data); alt != nil {
-				blockGrams(alt, add)
-			}
+			blockGrams(FoldText(data), add)
 		}
 		body := data[:min(len(data), BlockSize)]
 		if last := bytes.LastIndexByte(body, '\n'); last >= 0 {
@@ -113,7 +108,7 @@ func BuildBlocks(ctx context.Context, r io.ReaderAt, stamp BlockStamp, old *Bloc
 
 func (b *Blocks) Save(w io.Writer) error {
 	var hdr [blockHeader]byte
-	copy(hdr[:], "FLB1")
+	copy(hdr[:], "FLB2")
 	binary.LittleEndian.PutUint64(hdr[8:], uint64(b.Stamp.Size))
 	binary.LittleEndian.PutUint64(hdr[16:], uint64(b.Stamp.Modified))
 	binary.LittleEndian.PutUint64(hdr[24:], uint64(b.Stamp.Changed))
@@ -133,7 +128,7 @@ func LoadBlocks(r io.Reader, size int64) (*Blocks, error) {
 	var hdr [blockHeader]byte
 	h := sha256.New()
 	in := io.TeeReader(r, h)
-	if _, err := io.ReadFull(in, hdr[:]); err != nil || string(hdr[:4]) != "FLB1" {
+	if _, err := io.ReadFull(in, hdr[:]); err != nil || string(hdr[:4]) != "FLB2" {
 		return nil, ErrCorrupt
 	}
 	stamp := BlockStamp{int64(binary.LittleEndian.Uint64(hdr[8:])), int64(binary.LittleEndian.Uint64(hdr[16:])), int64(binary.LittleEndian.Uint64(hdr[24:]))}

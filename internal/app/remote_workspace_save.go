@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/ui/editor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 var errRemoteSaveSuperseded = errors.New("remote save superseded by a newer write")
@@ -161,6 +163,10 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 		} else {
 			content, stamp, readErr = readRemoteWorkingFile(client, root, name)
 		}
+		var encoding textencoding.Encoding
+		if !isMediaPath(name) {
+			content, encoding = textencoding.Decode(content)
+		}
 		binary := readErr == nil && bytes.IndexByte(content, 0) >= 0
 		var preview *mediaPreview
 		if readErr == nil {
@@ -184,6 +190,7 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 				return a.workspaceTab == sectionCode && a.codeInColumn(document)
 			}
 			document.remoteStamp, document.remoteStampKnown = stamp, outside == ""
+			document.encoding = encoding
 			if binary {
 				document.binary = true
 				document.imagePreview = preview
@@ -264,6 +271,14 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 		}
 		return
 	}
+	encoded, err := textencoding.Encode(content.Bytes(), document.encoding)
+	if err != nil {
+		document.saveError = safeError(err)
+		if done != nil {
+			done(false)
+		}
+		return
+	}
 	root, name := a.snapshot.Root, document.path
 	state := document.state
 	version := state.Buffer.Version()
@@ -278,7 +293,7 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 	if done != nil {
 		document.remoteSave.callbacks = append(document.remoteSave.callbacks, done)
 	}
-	data := append([]byte(nil), content.Bytes()...)
+	data := append([]byte(nil), encoded...)
 	writePermit := a.remoteWrites.begin(client, root, name)
 
 	go func() {

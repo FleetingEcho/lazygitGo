@@ -16,12 +16,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -241,66 +241,97 @@ type workspaceFileScanner struct {
 	resolver   *searchPathResolver // one search's, so it never goes stale
 	options    workspaceSearchOptions
 	expression *regexp.Regexp
-	// needle is text that every matching line contains, ASCII-lowered unless case
-	// matters. It is nil when there is none, as for regular expressions.
-	needle []byte
-	pool   sync.Pool
+	// needles is text of which every matching line contains at least one. It is
+	// folded, and compared with folded text, unless exact is set.
+	needles []string
+	exact   bool
+	pool    sync.Pool
 	// prefetched holds the current batch of a workspace inside WSL.
 	prefetched map[string][]byte
 }
 
 func newWorkspaceFileScanner(root string, options workspaceSearchOptions, expression *regexp.Regexp) *workspaceFileScanner {
 	scanner := &workspaceFileScanner{root: root, resolver: newSearchPathResolver(root), options: options, expression: expression}
-	switch {
-	case expression != nil:
-	case options.CaseSensitive:
-		scanner.needle = []byte(options.Query)
-	default:
-		// Other cases of a character such as é differ in their bytes, so only
-		// the text between such characters is looked for.
-		for _, piece := range flitindex.CaselessPieces(options.Query) {
-			if len(piece) > len(scanner.needle) {
-				scanner.needle = []byte(lowerWorkspaceSearchASCII(piece))
-			}
-		}
-	}
+	scanner.needles, scanner.exact = searchLineNeedles(options)
 	return scanner
 }
 
-// haystack returns data as the needle is to be looked for in it, byte for byte
-// in the same places. ok is false when a line could match without the needle.
-// The result is only valid until release is called.
-func (s *workspaceFileScanner) haystack(data []byte) (text []byte, release func(), ok bool) {
-	release = func() {}
-	if len(s.needle) == 0 {
-		return nil, release, false
+// searchLineNeedles returns text of which every line that matches contains at
+// least one, or nil when a line could match without any.
+func searchLineNeedles(options workspaceSearchOptions) (needles []string, exact bool) {
+	if options.RegularExpr {
+		query, err := flitindex.Regexp(options.regularPattern())
+		if err != nil {
+			return nil, false
+		}
+		return query.LineNeedles(), false
 	}
-	if s.options.CaseSensitive {
-		return data, release, true
+	if options.CaseSensitive {
+		return []string{options.Query}, true
 	}
-	// Only these two characters fold onto ASCII letters.
-	if bytes.IndexByte(s.needle, 'k') >= 0 && bytes.Contains(data, []byte("\u212a")) ||
-		bytes.IndexByte(s.needle, 's') >= 0 && bytes.Contains(data, []byte("\u017f")) {
-		return nil, release, false
-	}
-	buffer, _ := s.pool.Get().(*[]byte)
-	if buffer == nil {
-		buffer = new([]byte)
-	}
-	if len(data) <= 256<<10 {
-		release = func() { s.pool.Put(buffer) }
-	}
-	if cap(*buffer) < len(data) {
-		*buffer = make([]byte, len(data))
-	}
-	folded := (*buffer)[:len(data)]
-	copy(folded, data)
-	for i, c := range folded {
-		if c-'A' < 26 {
-			folded[i] = c + 32
+	longest := ""
+	for _, piece := range flitindex.FoldedPieces(options.Query) {
+		if len(piece) > len(longest) {
+			longest = piece
 		}
 	}
-	return folded, release, true
+	if longest == "" {
+		return nil, false
+	}
+	return []string{longest}, false
+}
+
+// foldSearchText returns data as folded needles are to be looked for in it,
+// using buffer if it is large enough. aligned says every byte is still in its
+// place; the lines are the same in any case.
+func foldSearchText(data []byte, needles []string, buffer []byte) (text []byte, aligned bool) {
+	folded := data
+	for _, needle := range needles {
+		// Only the Kelvin sign and the long s fold onto ASCII, so other ASCII
+		// text is found without folding the rest.
+		if !workspaceSearchASCII(needle) ||
+			strings.Contains(needle, "k") && bytes.Contains(data, []byte("\u212a")) ||
+			strings.Contains(needle, "s") && bytes.Contains(data, []byte("\u017f")) {
+			folded = flitindex.FoldText(data)
+			break
+		}
+	}
+	aligned = len(folded) == len(data) && (len(data) == 0 || &folded[0] == &data[0])
+	text = append(buffer[:0], folded...)
+	for i, c := range text {
+		if c-'A' < 26 {
+			text[i] = c + 32
+		}
+	}
+	return text, aligned
+}
+
+// needleFinder finds the needles of one text in order, looking for each only
+// once it is behind.
+type needleFinder struct {
+	needles []string
+	next    []int
+}
+
+func (f *needleFinder) find(text []byte, from int) int {
+	if f.next == nil {
+		f.next = make([]int, len(f.needles))
+		for i := range f.next {
+			f.next[i] = -1
+		}
+	}
+	first := len(text)
+	for i, needle := range f.needles {
+		if f.next[i] < from {
+			if at := bytes.Index(text[from:], []byte(needle)); at >= 0 {
+				f.next[i] = from + at
+			} else {
+				f.next[i] = len(text)
+			}
+		}
+		first = min(first, f.next[i])
+	}
+	return first
 }
 
 // scan returns at most limit matches of one file, or none if it cannot be read.
@@ -318,22 +349,46 @@ func (s *workspaceFileScanner) scan(ctx context.Context, cleaned string, limit i
 	if !ok || ctx.Err() != nil || len(data) == 0 {
 		return nil
 	}
-	text, release, jump := s.haystack(data)
-	defer release()
+	text, aligned := data, true
+	if len(s.needles) > 0 && !s.exact {
+		buffer, _ := s.pool.Get().(*[]byte)
+		if buffer == nil {
+			buffer = new([]byte)
+		}
+		text, aligned = foldSearchText(data, s.needles, *buffer)
+		if len(data) <= 256<<10 {
+			defer func() { *buffer = text; s.pool.Put(buffer) }()
+		}
+	}
+	finder := needleFinder{needles: s.needles}
 	var matches []workspaceSearchMatch
-	for lineIndex, pos := 1, 0; pos < len(data); lineIndex++ {
+	// pos is a line in data and at the same line in text.
+	for lineIndex, pos, at := 1, 0, 0; pos < len(data); lineIndex++ {
 		if ctx.Err() != nil {
 			break
 		}
-		if jump {
-			// Go straight to the next line that holds the needle.
-			at := bytes.Index(text[pos:], s.needle)
-			if at < 0 {
+		if len(s.needles) > 0 {
+			// Go straight to the next line that holds a needle.
+			found := finder.find(text, at)
+			if found == len(text) {
 				break
 			}
-			passed := data[pos : pos+at]
-			lineIndex += bytes.Count(passed, []byte{'\n'})
-			pos += bytes.LastIndexByte(passed, '\n') + 1
+			passed := text[at:found]
+			lines := bytes.Count(passed, []byte{'\n'})
+			lineIndex += lines
+			at += bytes.LastIndexByte(passed, '\n') + 1
+			if aligned {
+				pos = at
+			} else {
+				for ; lines > 0; lines-- {
+					pos += bytes.IndexByte(data[pos:], '\n') + 1
+				}
+			}
+			if end := bytes.IndexByte(text[at:], '\n'); end >= 0 {
+				at += end + 1
+			} else {
+				at = len(text)
+			}
 		}
 		raw, _, _ := bytes.Cut(data[pos:], []byte{'\n'})
 		pos += len(raw) + 1
@@ -439,6 +494,13 @@ func (r workspaceSearchContextReader) Read(p []byte) (int, error) {
 	return r.r.Read(p[:min(len(p), 256<<10)])
 }
 
+// searchableText returns a file's contents as the UTF-8 text the editor shows.
+// ok is false for a binary file.
+func searchableText(data []byte) (text []byte, ok bool) {
+	text, _ = textencoding.Decode(data)
+	return text, bytes.IndexByte(text, 0) < 0
+}
+
 func readWorkspaceSearchFile(ctx context.Context, filename string) ([]byte, bool) {
 	if ctx.Err() != nil {
 		return nil, false
@@ -459,10 +521,10 @@ func readWorkspaceSearchFile(ctx context.Context, filename string) ([]byte, bool
 	buf.Grow(int(info.Size()) + bytes.MinRead)
 	_, err = buf.ReadFrom(io.LimitReader(reader, limit+1))
 	data := buf.Bytes()
-	if err != nil || int64(len(data)) > limit || bytes.IndexByte(data, 0) >= 0 {
+	if err != nil || int64(len(data)) > limit {
 		return nil, false
 	}
-	return data, true
+	return searchableText(data)
 }
 
 // workspaceSearchBinaryExtension names files that hold no text to find, so
@@ -533,25 +595,7 @@ func foldWorkspaceSearchText(value string) string {
 	var folded strings.Builder
 	folded.Grow(len(value))
 	for _, char := range value {
-		if char < utf8.RuneSelf {
-			if char >= 'A' && char <= 'Z' {
-				char += 32
-			}
-			folded.WriteByte(byte(char))
-			continue
-		}
-		canonical := char
-		for next := unicode.SimpleFold(char); next != char; next = unicode.SimpleFold(next) {
-			if next < canonical {
-				canonical = next
-			}
-		}
-		// SimpleFold classes are disjoint. Lowercasing non-ASCII singletons
-		// (notably U+0130) would merge classes that EqualFold keeps separate.
-		if canonical >= 'A' && canonical <= 'Z' {
-			canonical += 'a' - 'A'
-		}
-		folded.WriteRune(canonical)
+		folded.WriteRune(flitindex.FoldRune(char))
 	}
 	return folded.String()
 }
@@ -749,6 +793,8 @@ func (a *app) beginCodeSearch() {
 
 func (a *app) startCodeSearch(limit int, loadingMore bool) {
 	a.code.searchDebounceSeq++
+	rechecked := a.code.searchRechecking
+	a.code.searchRechecking = false
 	query := strings.TrimSpace(a.code.searchQuery)
 	tagging := a.code.scope == scopeTags
 	if a.code.filesLoading && (query != "" || tagging) {
@@ -937,7 +983,17 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 						// the new index instead of reading every file.
 						buffersOnly, err = true, errCodeSearchIndexRequired
 					} else {
+						// The host's own search reads only UTF-8.
+						var encoded []string
+						if remoteIndex != nil {
+							disk, encoded = remoteIndex.splitEncoded(disk)
+						}
 						matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, disk, options, limit)
+						if err == nil && len(encoded) > 0 && len(matches) < limit {
+							var more []workspaceSearchMatch
+							more, err = searchRemoteWorkspaceFilesystem(ctx, remoteClient, root, encoded, options, limit-len(matches))
+							matches = append(matches, more...)
+						}
 					}
 					if narrowed {
 						backend = workspaceSearchBackendFlit
@@ -978,6 +1034,9 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 			a.code.searchCancel = nil
 			if rebuildRemote {
 				a.rebuildRemoteSearchIndex()
+			}
+			if options.live != nil && options.IndexDirectory != "" && err == nil && !rechecked {
+				options.live.requestVerify()
 			}
 			a.code.searchError = safeError(err)
 			a.code.searchNotice = ""
@@ -1116,7 +1175,8 @@ func (a *app) previewCodeSearchReplacement(name string) bool {
 		if err != nil {
 			return false
 		}
-		content = string(data)
+		text, _ := textencoding.Decode(data)
+		content = string(text)
 	}
 	if len(content) > codeSearchReplacePreviewMaxBytes || strings.IndexByte(content, 0) >= 0 {
 		return false

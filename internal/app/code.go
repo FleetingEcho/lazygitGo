@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -193,10 +194,13 @@ type codeDocument struct {
 	// breadcrumbMemo and stickyMemo cache this frame's symbol-breadcrumb
 	// results: both are recomputed only when the buffer version, the anchor
 	// offset or the symbols slice changes, never per idle frame.
-	breadcrumbMemo   breadcrumbMemo
-	stickyMemo       breadcrumbMemo
-	localStamp       localFileStamp
-	localStampKnown  bool
+	breadcrumbMemo  breadcrumbMemo
+	stickyMemo      breadcrumbMemo
+	localStamp      localFileStamp
+	localStampKnown bool
+	// encoding is how the file on disk holds the text, which the buffer has as
+	// UTF-8. The stamps are of the file's own bytes.
+	encoding         textencoding.Encoding
 	remoteStamp      remoteFileStamp
 	remoteStampKnown bool
 	remoteSave       remoteSaveState
@@ -408,9 +412,12 @@ type codeState struct {
 	searchError              string
 	// searchNotice is a calm explanation shown in place of results, such as
 	// that the index is still being built. It is not a failure.
-	searchNotice        string
-	searchRunning       bool
-	searchLoadingMore   bool
+	searchNotice      string
+	searchRunning     bool
+	searchLoadingMore bool
+	// searchRechecking marks the next search as the one that follows a check of
+	// the files, which is not checked again.
+	searchRechecking    bool
 	searchOrder         searchOrder
 	searchSaved         []string
 	searchInteracted    bool
@@ -1223,6 +1230,8 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 		// A binary file that is no image is told by its name or its first bytes,
 		// and is not read: an archive or an image can be gigabytes.
 		var content []byte
+		var stamp localFileStamp
+		var encoding textencoding.Encoding
 		binary, unread := false, false
 		onDisk := repository.ResolveWSLLink(onDisk)
 		tooLarge, err := editorFileSize(onDisk, editorLimit(path))
@@ -1232,6 +1241,10 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 			binary, unread = true, true
 		} else {
 			content, err = readWorkingFile(onDisk)
+			stamp = stampLocalFile(content)
+			if !isMediaPath(path) {
+				content, encoding = textencoding.Decode(content)
+			}
 			binary = err == nil && bytes.IndexByte(content, 0) >= 0
 		}
 		longLine := err == nil && !unread && !binary && !isMediaPath(path) && hasHugeLine(content)
@@ -1269,7 +1282,7 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 				return a.codeDocumentShown(document)
 			}
 			if !unread {
-				document.localStamp = stampLocalFile(content)
+				document.localStamp, document.encoding = stamp, encoding
 				document.localStampKnown = true
 			}
 			if tooLarge > 0 {
@@ -1372,7 +1385,12 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 		return
 	}
 	path := a.workingFilePath(document.path)
-	if err := writeWorkingFileChecked(path, content.Bytes(), document.localStamp, document.localStampKnown && !overwrite); err != nil {
+	encoded, err := textencoding.Encode(content.Bytes(), document.encoding)
+	if err != nil {
+		document.saveError = safeError(err)
+		return
+	}
+	if err := writeWorkingFileChecked(path, encoded, document.localStamp, document.localStampKnown && !overwrite); err != nil {
 		document.saveError = safeError(err)
 		if errors.Is(err, errLocalFileModified) {
 			a.confirmCodeDocumentConflict(document)
@@ -1383,7 +1401,7 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 	saved := slices.DeleteFunc(a.code.searchSaved, func(p string) bool { return p == document.path })
 	a.code.searchSaved = append(saved[max(0, len(saved)-11):], document.path)
 	document.state.Buffer.MarkSaved()
-	document.localStamp = stampLocalFile(content.Bytes())
+	document.localStamp = stampLocalFile(encoded)
 	document.localStampKnown = true
 	document.saveError = ""
 	document.branchNotice = ""
@@ -1461,8 +1479,13 @@ func (a *app) refreshCleanCodeDocuments() {
 			if tooLarge, err := editorFileSize(onDisk, limit); err != nil || tooLarge > 0 {
 				return
 			}
-			content, err := read(onDisk)
-			if err != nil || bytes.IndexByte(content, 0) >= 0 || hasHugeLine(content) || stampLocalFile(content) == stamp {
+			data, err := read(onDisk)
+			if err != nil {
+				return
+			}
+			changed := stampLocalFile(data)
+			content, encoding := textencoding.Decode(data)
+			if changed == stamp || bytes.IndexByte(content, 0) >= 0 || hasHugeLine(content) {
 				return
 			}
 			a.updateChanged(func() bool {
@@ -1473,7 +1496,7 @@ func (a *app) refreshCleanCodeDocuments() {
 					return false
 				}
 				position, scrollY := document.state.CursorPos(), document.state.ScrollY()
-				document.localStamp = stampLocalFile(content)
+				document.localStamp, document.encoding = changed, encoding
 				document.localStampKnown = true
 				document.state.Buffer.Reset(string(content))
 				a.advanceEditorHistory(document, "External")

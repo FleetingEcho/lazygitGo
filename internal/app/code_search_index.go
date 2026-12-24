@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -25,7 +24,7 @@ import (
 )
 
 const (
-	codeSearchIndexVersion                   = 5
+	codeSearchIndexVersion                   = 6
 	codeSearchIndexManifestFile              = "lazygitgo-index.json"
 	codeSearchIndexRefreshInterval           = 10 * time.Minute
 	codeSearchIndexBackgroundRefreshInterval = 5 * time.Minute
@@ -441,6 +440,7 @@ func (a *app) ensureCodeSearchIndex() {
 				if !slices.Equal(paths, a.code.files) {
 					live.setPaths(slices.Clone(a.code.files))
 				}
+				live.list = localCodeFileList(root, a.editorOnlyWorkspace())
 				go a.runLiveFlit(live)
 			} else if compact && current.live != nil && info.status != codeSearchIndexUnavailable {
 				info = current.live.info()
@@ -672,10 +672,11 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 		err = repository.WSLReadFiles(ctx, resolvedRoot, wslNames, func(name string, file repository.WSLFile, data []byte) error {
 			progress.advance()
 			entry := manifest.Files[name]
-			if seen := wslSearchEntry(file); seen != entry || bytes.IndexByte(data, 0) >= 0 {
+			text, ok := searchableText(data)
+			if seen := wslSearchEntry(file); seen != entry || !ok {
 				return nil
 			}
-			return add(name, entry, data)
+			return add(name, entry, text)
 		})
 		if err != nil {
 			return missing, err

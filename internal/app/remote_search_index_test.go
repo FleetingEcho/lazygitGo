@@ -13,6 +13,7 @@ import (
 
 	"github.com/FleetingEcho/lazygitGo/internal/sshintegration"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
@@ -43,6 +44,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	write("-dash.txt", "needle two\n")
 	write("other.txt", "nothing to see\n")
 	write("tiny", "x")
+	write("gbk.txt", encodeTestText(t, "修复错误处理的方法\n", textencoding.GB18030))
 	// Binary and oversized files are not indexed; the oversized one is listed.
 	write("blob", "needle\x00blob\n")
 	write("huge.log", strings.Repeat("needle\n", workspaceSearchMaxFileSize/7+1))
@@ -69,7 +71,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	for a.code.filesLoading || a.code.searchIndex.busy {
 		updates.waitForUpdate(t)
 	}
-	if state := a.code.searchIndex; state.status != codeSearchIndexReady || state.documents != 4 {
+	if state := a.code.searchIndex; state.status != codeSearchIndexReady || state.documents != 5 {
 		t.Fatalf("index status=%d documents=%d err=%q", state.status, state.documents, state.err)
 	}
 
@@ -132,9 +134,11 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 		t.Fatalf("the waiting search did not run: %d results, notice %q, idx err %q status %d submitted %q buffersOnly %v", len(a.code.searchResults), a.code.searchNotice, a.code.searchIndex.err, a.code.searchIndex.status, a.code.searchSubmitted, a.code.searchBuffersOnly)
 	}
 	search("needle", "-dash.txt", "子 目录/it's here.go")
+	search("错误处理", "gbk.txt")
 	// Changed, new and deleted files, none of them indexed yet.
 	write("other.txt", "a needle appeared\n")
 	write("new.txt", "needle three\n")
+	write("utf16.txt", encodeTestText(t, "新的内容 hello\n", textencoding.UTF16LEBOM))
 	if err := os.Remove(filepath.Join(root, "-dash.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -143,6 +147,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 		updates.waitForUpdate(t)
 	}
 	search("needle", "new.txt", "other.txt", "子 目录/it's here.go")
+	search("新的内容", "utf16.txt")
 
 	// The index is there again after a restart, with the changes patched in.
 	reopened := &remoteSearchIndex{directory: remoteSearchIndexDirectory(a.pathCache, a.location.String())}

@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // codeDiffBaseLimit is the largest index text the editor compares a file with.
@@ -29,6 +30,8 @@ func (a *app) requestCodeDiffBase(document *codeDocument) {
 	go func() {
 		defer a.recoverBackground()
 		text, err := reader.IndexText(ctx, path)
+		decoded, _ := textencoding.Decode([]byte(text))
+		text = string(decoded)
 		a.update(func() {
 			if token != document.diffBaseToken || generation != a.generation || document.state != state {
 				return

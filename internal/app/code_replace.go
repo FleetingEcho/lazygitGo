@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui/editor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 type codeSearchReplaceOpenDocument struct {
@@ -398,12 +400,20 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 	if err != nil || !sameCodeSearchReplaceFile(before, after) {
 		return fail(errors.New("file changed while it was being read"))
 	}
-	if len(data) == 0 || int64(len(data)) > workspaceSearchMaxFileSize || bytes.IndexByte(data, 0) >= 0 || ctx.Err() != nil {
+	if len(data) == 0 || int64(len(data)) > workspaceSearchMaxFileSize || ctx.Err() != nil {
 		return 0, undo, 0, nil
 	}
-	changes, err := planWorkspaceSearchReplacement(string(data), options, replacement, preserveCase)
+	text, encoding := textencoding.Decode(data)
+	if bytes.IndexByte(text, 0) >= 0 {
+		return 0, undo, 0, nil
+	}
+	changes, err := planWorkspaceSearchReplacement(string(text), options, replacement, preserveCase)
 	if err != nil || changes.count == 0 {
 		return 0, undo, 0, err
+	}
+	encoded, err := textencoding.Encode([]byte(changes.text), encoding)
+	if err != nil {
+		return fail(err)
 	}
 	current, err := os.Stat(filename)
 	if err != nil || !sameCodeSearchReplaceFile(after, current) {
@@ -412,12 +422,13 @@ func replaceLocalWorkspaceFileRecorded(ctx context.Context, root, name string, o
 	if err = ctx.Err(); err != nil {
 		return fail(err)
 	}
-	if err = writeWorkingFile(filename, []byte(changes.text)); err != nil {
+	if err = writeWorkingFile(filename, encoded); err != nil {
 		return fail(err)
 	}
 	if record {
 		// Only after a successful write, from the text already in memory.
-		undo, undoSize = newCodeSearchReplaceUndoFile(cleaned, string(data), changes)
+		undo, undoSize = newCodeSearchReplaceUndoFile(cleaned, string(text), changes)
+		undo.encoding = encoding
 	}
 	return changes.count, undo, undoSize, nil
 }
@@ -437,14 +448,22 @@ func replaceRemoteWorkspaceFile(ctx context.Context, client remoteWorkspaceClien
 	if err != nil {
 		return 0, nil
 	}
-	if len(data) == 0 || len(data) > workspaceSearchMaxFileSize || bytes.IndexByte(data, 0) >= 0 || ctx.Err() != nil {
+	if len(data) == 0 || len(data) > workspaceSearchMaxFileSize || ctx.Err() != nil {
 		return 0, nil
 	}
-	changes, err := planWorkspaceSearchReplacement(string(data), options, replacement, preserveCase)
+	text, encoding := textencoding.Decode(data)
+	if bytes.IndexByte(text, 0) >= 0 {
+		return 0, nil
+	}
+	changes, err := planWorkspaceSearchReplacement(string(text), options, replacement, preserveCase)
 	if err != nil || changes.count == 0 {
 		return 0, err
 	}
-	if _, err = writeRemoteWorkingFile(client, root, cleaned, []byte(changes.text), stamp, true); err != nil {
+	encoded, err := textencoding.Encode([]byte(changes.text), encoding)
+	if err != nil {
+		return 0, err
+	}
+	if _, err = writeRemoteWorkingFile(client, root, cleaned, encoded, stamp, true); err != nil {
 		return 0, err
 	}
 	return changes.count, nil

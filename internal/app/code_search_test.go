@@ -372,7 +372,7 @@ func scanWithoutPrefilter(t *testing.T, root string, paths []string, options wor
 		t.Fatal(err)
 	}
 	scanner := newWorkspaceFileScanner(root, options, expression)
-	scanner.needle = nil
+	scanner.needles = nil
 	var matches []workspaceSearchMatch
 	for _, name := range paths {
 		matches = append(matches, scanner.scan(context.Background(), name, limit-len(matches))...)

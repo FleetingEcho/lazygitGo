@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
 // A Replace All that changes closed files on disk can be taken back. Each
@@ -21,6 +23,9 @@ type codeSearchReplaceUndoFile struct {
 	path  string
 	stamp localFileStamp
 	edits []codeSearchReplaceUndoEdit
+	// encoding is how the file held its text before; stamp and edits are of the
+	// text itself.
+	encoding textencoding.Encoding
 }
 
 type codeSearchReplaceUndo struct {
@@ -117,12 +122,20 @@ func (a *app) undoCodeSearchReplace() {
 				failures = append(failures, fmt.Sprintf("%s: %s", file.path, safeError(readErr)))
 				continue
 			}
-			original, ok := file.restore(string(data))
+			original := ""
+			text, decodeErr := textencoding.DecodeAs(data, file.encoding)
+			if ok = decodeErr == nil; ok {
+				original, ok = file.restore(string(text))
+			}
 			if !ok {
 				failures = append(failures, fmt.Sprintf("%s: %s", file.path, tr("it changed after the replacement")))
 				continue
 			}
-			if writeErr := writeWorkingFile(filename, []byte(original)); writeErr != nil {
+			encoded, writeErr := textencoding.Encode([]byte(original), file.encoding)
+			if writeErr == nil {
+				writeErr = writeWorkingFile(filename, encoded)
+			}
+			if writeErr != nil {
 				failures = append(failures, fmt.Sprintf("%s: %s", file.path, safeError(writeErr)))
 				continue
 			}

@@ -40,11 +40,14 @@ func (options workspaceSearchOptions) regularExpression() (*regexp.Regexp, error
 	if !options.RegularExpr {
 		return nil, nil
 	}
-	pattern := options.Query
-	if !options.CaseSensitive {
-		pattern = "(?i)" + pattern
+	return regexp.Compile(options.regularPattern())
+}
+
+func (options workspaceSearchOptions) regularPattern() string {
+	if options.CaseSensitive {
+		return "(?m)" + options.Query
 	}
-	return regexp.Compile("(?m)" + pattern)
+	return "(?m)(?i)" + options.Query
 }
 
 // workspaceSearchLineRange returns the first match on one line. Literal

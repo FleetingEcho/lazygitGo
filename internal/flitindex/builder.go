@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	magic = "FLT2"
+	magic = "FLT3"
 
 	encVarint      = 0
 	encBitmap      = 1
@@ -123,6 +123,7 @@ func (b *Builder) Train(content []byte) {
 	if b.frozen {
 		return
 	}
+	content = FoldText(content)
 	// Count the sample files that contain each bucket, not occurrences, so one
 	// repetitive file cannot make a rare trigram look common.
 	if b.seenBuckets == nil {
@@ -232,25 +233,20 @@ func (b *Builder) work() {
 	extract := func(j job) (err error) {
 		defer safego.Catch(&err)
 		keys, shorts = keys[:0], shorts[:0]
-		collect := func(data []byte) {
-			forEachSelected(data, &b.ranks, func(k uint32) {
-				if m := uint64(1) << (k & 63); seen[k>>6]&m == 0 {
-					seen[k>>6] |= m
-					keys = append(keys, k)
-				}
-			})
-			forEachTrigram(data, func(k uint32) {
-				m := uint64(1) << (k & 63)
-				if b.shortSet[k>>6]&m != 0 && seenShort[k>>6]&m == 0 {
-					seenShort[k>>6] |= m
-					shorts = append(shorts, k)
-				}
-			})
-		}
-		collect(j.data)
-		if alt := asciiVariant(j.data); alt != nil {
-			collect(alt)
-		}
+		data := FoldText(j.data)
+		forEachSelected(data, &b.ranks, func(k uint32) {
+			if m := uint64(1) << (k & 63); seen[k>>6]&m == 0 {
+				seen[k>>6] |= m
+				keys = append(keys, k)
+			}
+		})
+		forEachTrigram(data, func(k uint32) {
+			m := uint64(1) << (k & 63)
+			if b.shortSet[k>>6]&m != 0 && seenShort[k>>6]&m == 0 {
+				seenShort[k>>6] |= m
+				shorts = append(shorts, k)
+			}
+		})
 		for _, k := range keys {
 			seen[k>>6] = 0
 		}
