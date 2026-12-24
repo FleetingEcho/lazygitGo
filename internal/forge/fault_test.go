@@ -33,7 +33,7 @@ func TestSideBySideReadsReturnFaults(t *testing.T) {
 	if _, err := c.searchGitHub(ctx, Query{}, "open", 10, 1); err == nil {
 		t.Error("a search with a faulty read had no error")
 	}
-	if checks := c.gitlabChecks(ctx, &gitlabPipeline{ID: 1, ProjectID: 1}); len(checks) != 0 {
+	if checks, err := c.gitlabChecks(ctx, &gitlabPipeline{ID: 1, ProjectID: 1}); len(checks) != 0 || err == nil {
 		t.Errorf("checks = %v", checks)
 	}
 }

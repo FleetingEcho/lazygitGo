@@ -553,9 +553,11 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 		detail.BaseSHA, detail.StartSHA = pull.Base.SHA, pull.Base.SHA
 	}
 	patches := map[string]string{}
-	if data, err := c.api(ctx, giteaTool, base+".diff"); err == nil {
-		patches = splitUnifiedDiff(string(data))
+	diff, diffErr := c.api(ctx, giteaTool, base+".diff")
+	if diffErr == nil {
+		patches = splitUnifiedDiff(string(diff))
 	}
+	detail.miss(PartChanges, diffErr)
 	for _, file := range files {
 		changed := ChangedFile{
 			Path: file.Filename, PreviousPath: file.PreviousFilename, Status: giteaFileStatus(file.Status),
@@ -566,7 +568,9 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 		detail.Files = append(detail.Files, changed)
 	}
 	var commits []giteaCommit
-	if err := c.giteaPaged(ctx, base+"/commits?stat=false&verification=false&files=false", decodeGiteaPage(&commits)); err == nil {
+	if err := c.giteaPaged(ctx, base+"/commits?stat=false&verification=false&files=false", decodeGiteaPage(&commits)); err != nil {
+		detail.miss(PartCommits, err)
+	} else {
 		// Gitea lists a pull request's commits newest first; the other
 		// providers, and the commits tab, read oldest first.
 		slices.Reverse(commits)
@@ -591,11 +595,12 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 	detail.Discussions = append(detail.Discussions, giteaReviewDiscussions(reviews)...)
 	detail.Discussions = append(detail.Discussions, groupGiteaCodeComments(codeComments, patches, giteaCanResolve(ctx, c))...)
 	if pull.Head.SHA != "" {
-		// Checks are a bonus: a server or token without them leaves the tab out.
-		if data, err := c.api(ctx, giteaTool, "{repository}/commits/"+url.PathEscape(pull.Head.SHA)+"/status"); err == nil {
-			detail.Checks = parseGiteaChecks(data, pull.HTMLURL)
+		data, err := c.api(ctx, giteaTool, "{repository}/commits/"+url.PathEscape(pull.Head.SHA)+"/status")
+		if err == nil {
+			detail.Checks, err = parseGiteaChecks(data, pull.HTMLURL)
 			c.giteaCheckActions(ctx, pull.Head.SHA, detail.Checks)
 		}
+		detail.miss(PartChecks, err)
 	}
 	return detail, nil
 }
@@ -805,7 +810,7 @@ func giteaSidebar(pull giteaPull, reviews []giteaReview, comments []giteaComment
 //
 // The address of the server's own Actions has no host in it, so it is read
 // from that of the request.
-func parseGiteaChecks(data []byte, page string) []Check {
+func parseGiteaChecks(data []byte, page string) ([]Check, error) {
 	var combined struct {
 		Statuses []struct {
 			Context     string `json:"context"`
@@ -815,8 +820,8 @@ func parseGiteaChecks(data []byte, page string) []Check {
 			Description string `json:"description"`
 		} `json:"statuses"`
 	}
-	if json.Unmarshal(data, &combined) != nil {
-		return nil
+	if err := json.Unmarshal(data, &combined); err != nil {
+		return nil, fmt.Errorf("decode the checks: %w", err)
 	}
 	checks := make([]Check, 0, len(combined.Statuses))
 	for _, status := range combined.Statuses {
@@ -839,7 +844,7 @@ func parseGiteaChecks(data []byte, page string) []Check {
 		}
 		checks = append(checks, check)
 	}
-	return checks
+	return checks, nil
 }
 
 func giteaTargetURL(target, page string) string {

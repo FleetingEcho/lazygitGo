@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,7 +14,9 @@ import (
 )
 
 // TestLivePublishAndClone takes a folder online and back through the app's own
-// dialogs, on the throwaway Gitea or Forgejo servers LAZYGITGO_LIVE_FORGE lists.
+// dialogs, on the accounts LAZYGITGO_LIVE_FORGE lists. On GitHub and GitLab it
+// signs in as gh and glab do, and only with LAZYGITGO_LIVE_CREATE set: the
+// private repository it makes there stays, for its owner to delete.
 func TestLivePublishAndClone(t *testing.T) {
 	path := os.Getenv("LAZYGITGO_LIVE_FORGE")
 	if path == "" {
@@ -33,10 +34,18 @@ func TestLivePublishAndClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, target := range targets {
-		if target.Provider != hostingProviderGitea {
-			continue
-		}
 		t.Run(target.Name, func(t *testing.T) {
+			if target.Provider != hostingProviderGitea {
+				if os.Getenv("LAZYGITGO_LIVE_CREATE") == "" {
+					t.Skip("set LAZYGITGO_LIVE_CREATE to create a repository that stays")
+				}
+				server, helper := "https://github.com", "!gh auth git-credential"
+				if target.Provider == hostingProviderGitLab {
+					server, helper = "https://gitlab.com", "!glab auth git-credential"
+				}
+				livePublishAndClone(t, hostingAccount{Provider: target.Provider, URL: server}, "", helper)
+				return
+			}
 			var server, token string
 			for _, entry := range target.Env {
 				name, value, _ := strings.Cut(entry, "=")
@@ -47,21 +56,24 @@ func TestLivePublishAndClone(t *testing.T) {
 					token = value
 				}
 			}
-			livePublishAndClone(t, server, token)
+			livePublishAndClone(t, hostingAccount{ID: "live", Provider: hostingProviderGitea, URL: server}, token,
+				"!f() { echo username=token; echo password=$LIVE_TOKEN; }; f")
 		})
 	}
 }
 
-func livePublishAndClone(t *testing.T, server, token string) {
+// livePublishAndClone uses the account's token, or without one the sign-in of
+// its command-line tool. Git signs in with helper, as on a user's machine.
+func livePublishAndClone(t *testing.T, account hostingAccount, token, helper string) {
+	server := account.URL
 	home := t.TempDir()
-	// Git signs in with a credential helper, as on a user's machine.
 	t.Setenv("LIVE_TOKEN", token)
 	config := filepath.Join(home, "gitconfig")
-	if err := os.WriteFile(config, []byte("[user]\n\tname = Live\n\temail = live@example.com\n[init]\n\tdefaultBranch = main\n[credential]\n\thelper = \"!f() { echo username=token; echo password=$LIVE_TOKEN; }; f\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(config, []byte("[user]\n\tname = Live\n\temail = live@example.com\n[init]\n\tdefaultBranch = main\n[credential]\n\thelper = \""+helper+"\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", config)
-	name := fmt.Sprintf("made-%d", time.Now().UnixNano())
+	name := "lazygitgo-create-test-" + time.Now().Format("0102-150405")
 	source := filepath.Join(home, name)
 	git := func(dir string, args ...string) string {
 		t.Helper()
@@ -83,16 +95,21 @@ func livePublishAndClone(t *testing.T, server, token string) {
 	git(source, "add", ".")
 	git(source, "commit", "-qm", "First")
 
-	account := hostingAccount{ID: "live", Provider: hostingProviderGitea, URL: server}
 	keychain := &fakeSSHKeychain{}
-	if err := keychain.Set(string(hostingSecretRef(account)), []byte(token)); err != nil {
-		t.Fatal(err)
+	chosen := "cli/" + account.Provider
+	if token != "" {
+		chosen = account.ID
+		if err := keychain.Set(string(hostingSecretRef(account)), []byte(token)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	start := func() *harness {
 		h := cloneTestApp(t, repository.Opener{})
 		h.app.sshSecretBackend = keychain
-		h.app.settings.HostingAccounts = []hostingAccount{account}
-		h.app.settings.HostingSource = account.ID
+		if token != "" {
+			h.app.settings.HostingAccounts = []hostingAccount{account}
+		}
+		h.app.settings.HostingSource = chosen
 		return h
 	}
 
@@ -109,6 +126,10 @@ func livePublishAndClone(t *testing.T, server, token string) {
 	}
 	owner := h.app.publish.owner
 	defer func() {
+		if token == "" {
+			t.Logf("%s/%s/%s stays", server, owner, name)
+			return
+		}
 		request, _ := http.NewRequest(http.MethodDelete, server+"/api/v1/repos/"+owner+"/"+name, nil)
 		request.Header.Set("Authorization", "token "+token)
 		if response, err := http.DefaultClient.Do(request); err != nil {
@@ -142,13 +163,23 @@ func livePublishAndClone(t *testing.T, server, token string) {
 		t.Fatalf("%v: %q %q", err, h.app.clonePicker.err, h.texts())
 	}
 	h.refresh()
-	// The app clones over HTTPS and SSH only, and these servers speak plain
-	// HTTP: what the picker chose is checked with Git itself.
 	if want := server + "/" + owner + "/" + name + ".git"; h.app.cloneURL != want {
 		t.Fatalf("the form has %q, want %q", h.app.cloneURL, want)
 	}
 	cloned := filepath.Join(h.app.cloneParent, name)
-	git(home, "clone", "-q", h.app.cloneURL, cloned)
+	if strings.HasPrefix(server, "https://") {
+		h.app.beginClone()
+		h.waitFor(t, "the clone", func() bool {
+			if h.app.cloneError != "" {
+				t.Fatal(h.app.cloneError)
+			}
+			return h.app.state == stateReady
+		})
+	} else {
+		// The app clones over HTTPS and SSH only, and the local servers speak
+		// plain HTTP: what the picker chose is checked with Git itself.
+		git(home, "clone", "-q", h.app.cloneURL, cloned)
+	}
 	if got, want := git(cloned, "rev-parse", "HEAD"), git(source, "rev-parse", "HEAD"); got != want {
 		t.Errorf("the clone is at %s, want %s", got, want)
 	}

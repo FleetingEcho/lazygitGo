@@ -898,6 +898,7 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 	})
 	ui.Divider()
 	pageProblem(func() string { return a.changeRequests.mutationErr })
+	pageProblem(a.unreadPartsText)
 	a.issueSuggestion()
 	newContentNotice(func() bool { return a.changeRequests.news != nil }, "There is new activity on this request", func() {
 		if news := a.changeRequests.news; news != nil {

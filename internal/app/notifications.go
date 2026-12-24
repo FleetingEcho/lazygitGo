@@ -304,6 +304,9 @@ func safeError(err error) string {
 	if errors.Is(err, repository.ErrJJWorkingCopyChanged) {
 		return tr("The working copy changed. Review your draft before applying it.")
 	}
+	if errors.Is(err, forge.ErrNothingToWaitFor) {
+		return tr(forge.ErrNothingToWaitFor.Error())
+	}
 	var access *forge.AccessError
 	if errors.As(err, &access) {
 		return tr(access.Hint) + " " + safeError(access.Err)

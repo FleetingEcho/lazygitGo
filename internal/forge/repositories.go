@@ -179,8 +179,8 @@ func explainRepositoryAccess(err error) error {
 	return explainAccess("", err)
 }
 
-// Owners are where the account can create a repository, itself first. A token
-// that may not read its organisations still has itself.
+// Owners are where the account can create a repository, itself first. Where its
+// organisations cannot be read it comes with the error.
 func (h RepositoryHost) Owners(ctx context.Context) ([]RepositoryOwner, error) {
 	tool, err := h.c.runner.PullRequestTool(ctx)
 	if err != nil {
@@ -213,7 +213,7 @@ func (h RepositoryHost) Owners(ctx context.Context) ([]RepositoryOwner, error) {
 		endpoint = "user/orgs?limit=50"
 	}
 	if err := h.c.run(ctx, tool, []string{"api", endpoint}, &groups); err != nil {
-		return owners, ctx.Err()
+		return owners, explainRepositoryAccess(err)
 	}
 	for _, group := range groups {
 		owner := RepositoryOwner{Name: group.Login, group: group.ID}

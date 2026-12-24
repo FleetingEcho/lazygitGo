@@ -446,6 +446,7 @@ func (c *cliClient) getGerrit(ctx context.Context, request ChangeRequest) (Detai
 	if patchErr != nil && ctx.Err() != nil {
 		return Detail{}, ctx.Err()
 	}
+	detail.miss(PartChanges, patchErr)
 	if patchErr == nil {
 		patch, err := gerritBase64(patchData)
 		if err == nil {

@@ -54,7 +54,7 @@ func TestGitHubChecksCarryWhatCanBeDone(t *testing.T) {
 		return `{"name":"` + name + `","status":"` + status + `","conclusion":"` + conclusion + `","html_url":"` + link + `","app":{"name":"x","slug":"` + app + `"}}`
 	}
 	const at = "https://github.com/o/r/actions/runs/"
-	checks := parseGitHubChecks([]byte(`{"check_runs":[` + strings.Join([]string{
+	checks, _ := parseGitHubChecks([]byte(`{"check_runs":[` + strings.Join([]string{
 		run("broken", "completed", "failure", "github-actions", at+"7/job/70"),
 		run("fine", "completed", "success", "github-actions", at+"7/job/71"),
 		run("left out", "completed", "skipped", "github-actions", at+"7/job/72"),
@@ -165,7 +165,7 @@ func TestGitLabJobsBecomeChecks(t *testing.T) {
 		base + "/bridges": `[{"id":6,"name":"child","status":"success","downstream_pipeline":{"web_url":"https://gitlab.com/g/q/-/pipelines/10"}}]`,
 	}}
 	client := NewCLIClient(server).(*cliClient)
-	checks := client.gitlabChecks(context.Background(), &gitlabPipeline{ID: 9, ProjectID: 5, Source: "push", Status: "failed"})
+	checks, _ := client.gitlabChecks(context.Background(), &gitlabPipeline{ID: 9, ProjectID: 5, Source: "push", Status: "failed"})
 	want := []Check{
 		{Name: "test", Status: "completed", Conclusion: "failure", Actions: CheckLog | CheckRerun | CheckRerunFailed | CheckRerunAll},
 		{Name: "lint", Status: "completed", Conclusion: "allowed_failure", Actions: CheckLog | CheckRerun | CheckRerunAll},
@@ -186,7 +186,7 @@ func TestGitLabJobsBecomeChecks(t *testing.T) {
 	if checks[5].URL != "https://gitlab.com/g/q/-/pipelines/10" {
 		t.Errorf("a pipeline elsewhere opens %q", checks[5].URL)
 	}
-	if checks := client.gitlabChecks(context.Background(), &gitlabPipeline{ID: 1, ProjectID: 1}); len(checks) != 0 {
+	if checks, err := client.gitlabChecks(context.Background(), &gitlabPipeline{ID: 1, ProjectID: 1}); len(checks) != 0 || err == nil {
 		t.Errorf("an unreadable pipeline gave %+v", checks)
 	}
 }
@@ -299,5 +299,27 @@ func TestParseCheckLog(t *testing.T) {
 	long := ParseCheckLog("first\n" + strings.Repeat("0123456789\n", checkLogLimit/11+10) + "last")
 	if !long.Cut || strings.Contains(long.Text, "first") || !strings.HasSuffix(long.Text, "\nlast") || !strings.HasPrefix(long.Text, "0123456789\n") {
 		t.Error("a long log does not keep its end")
+	}
+}
+
+// A part that failed to be read must not look as if the request had none.
+func TestUnreadPartsAreReported(t *testing.T) {
+	const pull = "repos/{owner}/{repo}/pulls/7"
+	server := &checkServer{tool: "gh", answers: map[string]string{
+		pull: `{"state":"open","head":{"sha":"abc"}}`, pull + "/files": `[]`, pull + "/commits": `[]`,
+		pull + "/comments": `[]`, pull + "/reviews": `[]`, "repos/{owner}/{repo}/issues/7/comments": `[]`,
+	}, errs: map[string]error{"repos/{owner}/{repo}/commits/abc/check-runs": errors.New("gh: Bad Gateway (HTTP 502)")}}
+	request := ChangeRequest{Provider: GitHub, Number: 7}
+	detail, err := NewCLIClient(server).Get(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Unread) != 1 || detail.Unread[0].Part != PartChecks || !strings.Contains(detail.Unread[0].Err.Error(), "502") {
+		t.Errorf("unread = %+v", detail.Unread)
+	}
+	// A server without checks at all is not a failure.
+	server.errs["repos/{owner}/{repo}/commits/abc/check-runs"] = errors.New("gh: Not Found (HTTP 404)")
+	if detail, err = NewCLIClient(server).Get(context.Background(), request); err != nil || len(detail.Unread) != 0 {
+		t.Errorf("unread = %+v, %v", detail.Unread, err)
 	}
 }

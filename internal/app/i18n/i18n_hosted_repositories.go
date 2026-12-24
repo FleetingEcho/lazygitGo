@@ -74,6 +74,11 @@ var hostedRepositoryTranslations = map[string][6]string{
 	"Clone from a list of your GitHub, GitLab or Gitea repositories, or put a local one online.": {"从 GitHub、GitLab 或 Gitea 的仓库列表里直接克隆，也能把本地仓库发布上去。", "從 GitHub、GitLab 或 Gitea 的儲存庫清單裡直接複製，也能把本機儲存庫發布上去。", "GitHub、GitLab、Gitea の一覧から選んでクローン。ローカルのリポジトリの公開もできます。", "GitHub, GitLab, Gitea 저장소 목록에서 골라 클론하거나 로컬 저장소를 온라인에 올리세요.", "Clona desde la lista de tus repositorios de GitHub, GitLab o Gitea, o sube uno local.", "Clonez depuis la liste de vos dépôts GitHub, GitLab ou Gitea, ou mettez-en un local en ligne."},
 	"Commit signatures": {"提交签名", "提交簽章", "コミットの署名", "커밋 서명", "Firmas de commits", "Signatures des commits"},
 	"A signed commit says whether its GPG or SSH signature holds, and whose it is.": {"已签名的提交会显示 GPG 或 SSH 签名是否有效，以及是谁签的。", "已簽署的提交會顯示 GPG 或 SSH 簽章是否有效，以及是誰簽的。", "署名付きコミットに、GPG・SSH 署名が有効か、誰の署名かを表示します。", "서명된 커밋에 GPG 또는 SSH 서명이 유효한지, 누구의 서명인지 표시합니다.", "Un commit firmado indica si su firma GPG o SSH es válida y de quién es.", "Un commit signé indique si sa signature GPG ou SSH est valide et à qui elle est."},
+	"The issue was not created":                {"议题未创建", "議題未建立", "課題を作成できませんでした", "이슈를 만들지 못했습니다", "La incidencia no se creó", "Le ticket n’a pas été créé"},
+	"The filter suggestions could not be read": {"无法读取筛选建议", "無法讀取篩選建議", "フィルターの候補を読み込めませんでした", "필터 제안을 읽지 못했습니다", "No se pudieron leer las sugerencias del filtro", "Impossible de lire les suggestions de filtre"},
+	"Your organizations could not be read":     {"无法读取你的组织列表", "無法讀取你的組織清單", "所属する組織を読み込めませんでした", "조직 목록을 읽지 못했습니다", "No se pudieron leer tus organizaciones", "Impossible de lire vos organisations"},
+	"Part of the request could not be read":    {"请求的部分内容无法读取", "請求的部分內容無法讀取", "リクエストの一部を読み込めませんでした", "요청의 일부를 읽지 못했습니다", "No se pudo leer parte de la solicitud", "Une partie de la requête n’a pas pu être lue"},
+	"Part of this request could not be read.":  {"此请求有部分内容无法读取。", "此請求有部分內容無法讀取。", "このリクエストの一部を読み込めませんでした。", "이 요청의 일부를 읽지 못했습니다.", "No se pudo leer parte de esta solicitud.", "Une partie de cette requête n’a pas pu être lue."},
 }
 
 func init() {

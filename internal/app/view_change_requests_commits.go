@@ -167,7 +167,7 @@ func (a *app) openRequestCommit(item forge.ChangeRequest, sha string) {
 				return
 			}
 			if err != nil {
-				a.notify("warning", tr("This commit is not in the repository yet"), tr("Fetch, then try again."))
+				a.notify("warning", tr("This commit is not in the repository yet"), tr("Fetch, then try again.")+"\n"+safeError(err))
 				return
 			}
 			if len(names) == 0 {

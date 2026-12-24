@@ -73,6 +73,9 @@ func (a *app) loadChangeRequestFacets() {
 			a.changeRequests.facetsLoading = false
 			a.changeRequests.facetsLoaded = err == nil
 			a.changeRequests.facets = facets
+			if err != nil && ctx.Err() == nil {
+				a.notify("warning", "The filter suggestions could not be read", safeError(err))
+			}
 		})
 	}()
 }
