@@ -76,7 +76,8 @@ func TestRowTintsKeepTheirColorOnTheChosenRow(t *testing.T) {
 	}
 	h, _ := reflogHarness(t)
 	h.app.snapshot.Reflog = nil
-	for i, subject := range []string{"commit: tidy", "checkout: moving to main", "pull: fast-forward", "reset: moving to HEAD"} {
+	for i, subject := range []string{"commit: tidy", "checkout: moving from main to topic", "pull origin main: Fast-forward", "reset: moving to HEAD",
+		"commit: feat(search): find UTF-16 and GBK text", "commit (amend): fix: call it by its name", "merge topic: Merge made by the 'ort' strategy.", "rebase (finish): refs/heads/topic onto main", "cherry-pick: perf: draw less", "revert: Revert \"tidy\"", "an operation with no prefix", ""} {
 		hash := strings.Repeat(string(rune('a'+i)), 8)
 		h.app.snapshot.Reflog = append(h.app.snapshot.Reflog, repository.Commit{Hash: hash, ShortHash: hash[:7], Subject: subject, UnixTimestamp: time.Now().Unix()})
 	}
