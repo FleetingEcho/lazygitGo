@@ -753,12 +753,12 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 			})
 		})
 		ui.Show(func() bool { trackUI(); return !a.stashSelectionMode && (hover.Get() || row.Selected()) }, func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(iconButtonGap)).Children(func() {
-				rowIconButton("Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, func() {
+			listRowActions(func() {
+				listRowButton("Apply "+stash.Name, "Apply this saved work to the working tree", cherryPickIcon, row.Selected, false, func() {
 					a.selectStashRow(row.Index())
 					a.applyStash(stash)
 				})
-				rowIconButton("Discard "+stash.Name, "Discard this saved work", undoIcon, func() {
+				listRowButton("Discard "+stash.Name, "Discard this saved work", undoIcon, row.Selected, true, func() {
 					a.selectStashRow(row.Index())
 					a.confirmStashMutationFor(stash, false)
 				})
@@ -876,13 +876,13 @@ func (a *app) stashDetailViewState() commitDetailViewState {
 				a.stashFileMenu(m, stash, file, services)
 			}
 		},
-		fileActions: func(commit repository.Commit, file repository.CommitFile) {
+		fileActions: func(commit repository.Commit, file repository.CommitFile, selected func() bool) {
 			stash, ok := a.stashByHash(commit.Hash)
 			if !ok {
 				return
 			}
-			rowIconButton("Apply "+file.Path, "Apply this file", cherryPickIcon, func() { a.applyStashFile(stash, file) })
-			rowIconButton("Discard "+file.Path, "Discard this file", undoIcon, func() { a.confirmDiscardStashFile(stash, file) })
+			listRowButton("Apply "+file.Path, "Apply this file", cherryPickIcon, selected, false, func() { a.applyStashFile(stash, file) })
+			listRowButton("Discard "+file.Path, "Discard this file", undoIcon, selected, true, func() { a.confirmDiscardStashFile(stash, file) })
 		},
 	}
 }

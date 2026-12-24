@@ -1815,7 +1815,7 @@ func iconButton(label, tooltip string, icon *ui.SVG, disabled func() bool, run f
 	}, false)
 }
 
-// rowIconButton is a list row's small action.
+// rowIconButton is a small action in a panel's heading.
 func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
 	// The same button as the toolbar's icon buttons, only smaller: its face,
 	// border and raised edge follow the theme's settings.
@@ -1826,6 +1826,43 @@ func rowIconButton(label, tooltip string, icon *ui.SVG, run func()) ui.Element {
 	})
 	return button
 }
+
+// listRowActions keeps a list row's buttons together, nearer each other than to
+// the rest of the row.
+func listRowActions(buttons func()) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(buttons)
+}
+
+// listRowButton is a list row's action: a bare glyph in the row's own ink, so
+// that the row's name stays what is read first, with a face only under the
+// pointer. An action that loses work turns red there. selected reports whether
+// the row is chosen.
+func listRowButton(label, tooltip string, icon *ui.SVG, selected func() bool, loses bool, run func()) ui.Element {
+	button := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
+	button.Style(s.Padding(listRowButtonPadding), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		themed(func(t *ui.Theme) s.Attr {
+			ink, over := t.TextMuted, t.Text
+			if selected() {
+				ink, over = t.AccentText.Alpha(0.85), t.AccentText
+			}
+			face, pressed := over.Alpha(0.16), over.Alpha(0.28)
+			if loses {
+				face = t.Resolve(t.Danger)
+				pressed = face.Mix(s.Hex("#000000"), 0.2)
+				over = readableOnFace(face)
+			}
+			return s.Of(s.Radius(chromeRadius(5)), s.TextColor(ink),
+				s.Hover(s.Background(face), s.TextColor(over)), s.Pressed(s.Background(pressed), s.TextColor(over)))
+		}))
+	button.Children(func() {
+		ui.Icon(icon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
+	})
+	return button
+}
+
+// listRowButtonPadding leaves the face room around the glyph; the button still
+// fits the line of a row that keeps rowIconButtonHeight for it.
+const listRowButtonPadding = 3
 
 var (
 	compactIconStyle = iconButtonSize()

@@ -988,7 +988,7 @@ type commitDetailViewState struct {
 	// fileActions adds icon buttons to a row on the pointer's row or the chosen
 	// one. The Stash page uses both for applying and discarding one saved file.
 	fileMenu    func(m *ui.Menu, commit repository.Commit, file repository.CommitFile, services uiServices)
-	fileActions func(commit repository.Commit, file repository.CommitFile)
+	fileActions func(commit repository.Commit, file repository.CommitFile, selected func() bool)
 	// fileNote, when set, adds to a file row what this source knows of it.
 	fileNote func(commit repository.Commit, path string)
 	// dialog says the panes are in a dialog, which leaves out what acts on
@@ -1520,7 +1520,7 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 		}
 		if state.fileActions != nil {
 			ui.Show(func() bool { return hover.Get() || row.Selected() }, func() {
-				state.fileActions(commit(), file)
+				listRowActions(func() { state.fileActions(commit(), file, row.Selected) })
 			})
 		}
 		ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
