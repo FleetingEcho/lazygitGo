@@ -31,6 +31,10 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "hosted-repositories", title: "Your online repositories, in the app", text: "Clone from a list of your GitHub, GitLab or Gitea repositories, or put a local one online.",
+			icon: downloadIcon, try: func(a *app) { a.tryClonePicker() }},
+		{id: "commit-signatures", title: "Commit signatures", text: "A signed commit says whether its GPG or SSH signature holds, and whose it is.",
+			icon: lockIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionHistory) }},
 		{id: "commit-type-tags", title: "Commit types at a glance", text: "feat, fix, Merge and the like start a commit as a colored tag. Settings can turn it off.",
 			icon: tagsIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "Show commit types as tags") }},
 		{id: "request-writes", title: "Act on pull requests", text: "Comment, approve and merge, read CI logs and re-run failed checks without leaving the app.",
@@ -99,6 +103,17 @@ func (a *app) closeWhatsNew() { a.whatsNewOpen = false }
 func (a *app) trySetting(page int, label string) {
 	seekSetting(label)
 	a.openSettingsSection(page)
+}
+
+// tryClonePicker opens the clone form with its list of repositories, which only
+// Home has.
+func (a *app) tryClonePicker() {
+	if a.state != stateEmpty && a.state != stateError {
+		return
+	}
+	a.closeWhatsNew()
+	a.openCloneForm()
+	a.openClonePicker()
 }
 
 // tryPage goes to a page of the repository, which the dialog would cover.

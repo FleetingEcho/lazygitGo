@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,11 @@ type gitlabState struct {
 	User struct {
 		CanMerge bool `json:"can_merge"`
 	} `json:"user"`
+	// AutoMerge is set while GitLab waits to merge it.
+	AutoMerge bool `json:"merge_when_pipeline_succeeds"`
+	Pipeline  *struct {
+		Status string `json:"status"`
+	} `json:"head_pipeline"`
 }
 
 type gitlabApprovalState struct {
@@ -182,7 +188,19 @@ func gitlabStanding(project gitlabProjectSettings, merge gitlabState, approvals 
 	s.CanDeleteBranch = merge.SourceProject == merge.TargetProject && merge.SourceBranch != project.DefaultBranch
 	s.DeleteBranch = s.CanDeleteBranch && merge.RemoveBranch
 	offer(ActionMerge, gitlabBlocked(merge))
+	s.AutoMerging = merge.AutoMerge
+	switch {
+	case s.AutoMerging:
+		offer(ActionCancelAutoMerge, "")
+	case merge.pipelineRunning() && !slices.Contains([]string{BlockedDraft, BlockedConflicts, BlockedBehind}, gitlabBlocked(merge)):
+		offer(ActionAutoMerge, "")
+	}
 	return s
+}
+
+// pipelineRunning says the request's pipeline has yet to end.
+func (m gitlabState) pipelineRunning() bool {
+	return m.Pipeline != nil && slices.Contains([]string{"created", "waiting_for_resource", "preparing", "pending", "running", "scheduled"}, m.Pipeline.Status)
 }
 
 func gitlabBlocked(merge gitlabState) string {
@@ -241,7 +259,9 @@ func (a gitlabAdapter) perform(ctx context.Context, request ChangeRequest, actio
 			return err
 		}
 		return put(path, [][2]string{{"title", gitlabDraftTitle(merge.Title, action.Kind == ActionDraft)}})
-	case ActionMerge:
+	case ActionCancelAutoMerge:
+		return a.c.run(ctx, "glab", []string{"api", "--method", "POST", path + "/cancel_merge_when_pipeline_succeeds"}, nil)
+	case ActionMerge, ActionAutoMerge:
 		if action.Method == MergeRebase {
 			return errors.New("GitLab rebases as the project's merge method says")
 		}
@@ -257,6 +277,18 @@ func (a gitlabAdapter) perform(ctx context.Context, request ChangeRequest, actio
 				key = "squash_commit_message"
 			}
 			fields = append(fields, [2]string{key, action.Message})
+		}
+		if action.Kind == ActionAutoMerge {
+			// Asked to wait for a pipeline that has ended, GitLab merges at once.
+			var merge gitlabState
+			if err := a.get(ctx, path, &merge); err != nil {
+				return err
+			}
+			if !merge.pipelineRunning() {
+				return ErrNothingToWaitFor
+			}
+			// The second is what servers before 17.11 call the first.
+			fields = append(fields, [2]string{"auto_merge", "true"}, [2]string{"merge_when_pipeline_succeeds", "true"})
 		}
 		return put(path+"/merge", fields)
 	}

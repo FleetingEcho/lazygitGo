@@ -990,6 +990,9 @@ type commitDetailViewState struct {
 	// dialog says the panes are in a dialog, which leaves out what acts on
 	// the page behind it.
 	dialog bool
+	// otherRepository says the commit is not the open repository's, so what is
+	// read through the session is left out.
+	otherRepository bool
 	// toolbarActions, when set, are icon buttons after the diff options, on
 	// the same row.
 	toolbarActions func(repository.Commit)
@@ -1051,6 +1054,9 @@ func (a *app) requestCommitDetailReads(commit repository.Commit, state commitDet
 	// Read even while the details are folded: the header offers the description
 	// only when there is one.
 	state.requestMessage(commit)
+	if !state.otherRepository {
+		a.requestCommitSignature(commit)
+	}
 	if !metadataOnly && !commit.IsInternalRecoveryMetadata() {
 		state.requestDetails(commit)
 		files := *state.files
@@ -1130,6 +1136,7 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		hash, subject, tags, coAuthors string
 		folded, described, untagged    bool
 		tab                            int
+		signature                      repository.CommitSignature
 	}
 	coAuthorsOf := func(commit repository.Commit) []coAuthor {
 		// The Co-authored-by lines are known once the message is read.
@@ -1144,9 +1151,13 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 		for _, other := range coAuthorsOf(commit) {
 			labels = append(labels, other.label())
 		}
+		var signature repository.CommitSignature
+		if !state.otherRepository {
+			signature = a.commitSignatures.known[commit.Hash]
+		}
 		return identity{commit.Hash, commit.Subject, strings.Join(commit.Tags(), ", "), strings.Join(labels, "\n"),
 			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(),
-			state.message.message.Description != "", a.settings.HideCommitTypeTags, a.workspaceTab}
+			state.message.message.Description != "", a.settings.HideCommitTypeTags, a.workspaceTab, signature}
 	}), func(shown identity) {
 		commit, ok := ui.Untrack(func() commitChoice {
 			commit, ok := chosen()
@@ -1263,9 +1274,11 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 							other.label(), trf("Co-author: %s", other.label()), true)
 					}
 					when()
+					commitSignaturePill(shown.signature)
 				})
 			} else {
 				when()
+				commitSignaturePill(shown.signature)
 			}
 			if len(commit.Tags()) > 0 {
 				ui.Text(trf("Tags: %s", shown.tags)).Style(muted)

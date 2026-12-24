@@ -136,6 +136,10 @@ type appSettings struct {
 	// CommitTypeLanguage is the language the commit form writes types in, such
 	// as "fix" or its Chinese word; "" is English.
 	CommitTypeLanguage string `json:"commitTypeLanguage,omitempty"`
+	// HostingSource is the account repositories were last chosen from or
+	// created with, and CloneOverSSH takes their SSH address, not HTTPS.
+	HostingSource string `json:"hostingSource,omitempty"`
+	CloneOverSSH  bool   `json:"cloneOverSSH,omitempty"`
 	// CommitsAsHistory is the mode the commit page was last left in: the
 	// plain History list when set, the lane Graph otherwise.
 	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`

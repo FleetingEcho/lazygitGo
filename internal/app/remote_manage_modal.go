@@ -67,7 +67,7 @@ func (a *app) saveManagedRemote() {
 
 func (a *app) remoteManagerModal() {
 	covered := func() bool {
-		return a.confirm != nil || a.showRemoteForm || a.showForkRemote || a.showRemoteWebURLForm
+		return a.confirm != nil || a.showRemoteForm || a.showForkRemote || a.showRemoteWebURLForm || a.publish.open
 	}
 	a.repositoryFormModalUnder(&a.remoteManager.open, covered, 760, "Manage Remotes", "Fetch, edit or remove a remote.", remotesIcon, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(360)).Children(func() {

@@ -163,6 +163,7 @@ func (a *app) openCloneForm() {
 }
 
 func (a *app) closeCloneForm() {
+	a.closeClonePicker()
 	a.cloneGeneration++
 	a.cloneOpen = false
 	a.resetCloneValidation()
@@ -364,7 +365,12 @@ func (a *app) cloneModal() {
 				s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-			panel.OnPressOutside(safeEvent0(cancel))
+			panel.OnPressOutside(safeEvent0(handler(func() {
+				// A press in a dialog on top is that dialog's.
+				if !a.clonePicker.open && !a.hostingAccess.open {
+					a.closeCloneForm()
+				}
+			})))
 			panel.Children(a.cloneForm)
 		})
 	})
@@ -389,6 +395,10 @@ func (a *app) cloneForm() {
 		ui.Column().Style(s.Gap(14), s.Width(s.Fill)).Children(func() {
 			ui.Text(tr("Use HTTPS, SSH, or scp-like syntax. URLs containing credentials or tokens are rejected; Git uses your credential helper or SSH agent.")).
 				Style(muted)
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				iconTextButton("Choose from your account…", "List the repositories of your GitHub, GitLab or Gitea account", identityIcon, false, a.openClonePicker).
+					Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+			})
 			ui.Field(tr("Remote repository URL")+" *", func() {
 				input := textInput(bind(&a.cloneURL)).
 					Placeholder(tr("https://example.com/owner/repository.git or git@example.com:owner/repository.git"))

@@ -1227,6 +1227,8 @@ func (a *app) closeAllForms() {
 	a.closeTerminalRename()
 	a.cancelCloneOperation()
 	a.closeCloneForm()
+	a.publish.stop()
+	a.publish.open, a.publish.busy = false, false
 	a.closePatchPreview()
 	a.closeCustomPatchBuilder()
 	a.resetChangeCourier()
@@ -1305,6 +1307,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.identity.formOpen, "identity form"},
 		{a.identity.open, "identity"},
 		{a.cloneOpen, "cloneOpen"},
+		{a.publish.open, "publishRepository"},
 		{a.code.fileForm != codeFileFormNone, "code file form"},
 		{a.code.workspaceFormOpen, "code workspace form"},
 		{a.code.languageDialog != codeLanguageDialogNone, "language dialog"},

@@ -270,6 +270,8 @@ func (a *app) bodyView(topInset float32) {
 	a.codeLanguagePickerView()
 	a.terminalRenameModal()
 	a.cloneModal()
+	a.clonePickerModal()
+	a.publishRepositoryModal()
 	a.bisectFormModal()
 	a.pushDialog()
 	a.pullDialog()

@@ -18,6 +18,7 @@ type githubRepoSettings struct {
 	AllowMerge    bool   `json:"allow_merge_commit"`
 	AllowSquash   bool   `json:"allow_squash_merge"`
 	AllowRebase   bool   `json:"allow_rebase_merge"`
+	AllowAuto     bool   `json:"allow_auto_merge"`
 	// DeleteOnMerge means GitHub deletes merged branches by itself.
 	DeleteOnMerge bool `json:"delete_branch_on_merge"`
 	Permissions   struct {
@@ -32,7 +33,9 @@ type githubPullState struct {
 	Merged         bool   `json:"merged"`
 	Mergeable      *bool  `json:"mergeable"`
 	MergeableState string `json:"mergeable_state"`
-	User           struct {
+	// AutoMerge is set while GitHub waits to merge it.
+	AutoMerge *struct{} `json:"auto_merge"`
+	User      struct {
 		Login string `json:"login"`
 	} `json:"user"`
 	Head struct {
@@ -138,12 +141,45 @@ func githubStanding(repo githubRepoSettings, pull githubPullState, viewer string
 		blocked = BlockedRules
 	}
 	offer(ActionMerge, blocked)
+	s.AutoMerging = pull.AutoMerge != nil
+	switch {
+	case s.AutoMerging:
+		offer(ActionCancelAutoMerge, "")
+	case repo.AllowAuto && blocked == BlockedRules:
+		// GitHub refuses to wait where nothing required is missing.
+		offer(ActionAutoMerge, "")
+	}
 	return s
+}
+
+// githubAutoMerge turns waiting to merge on or off, which only GraphQL can.
+func (a githubAdapter) githubAutoMerge(ctx context.Context, request ChangeRequest, action Action) error {
+	var pull githubPullState
+	if err := a.get(ctx, githubPullPath(request.Number), &pull); err != nil {
+		return err
+	}
+	args := []string{"api", "graphql", "--raw-field", "id=" + pull.NodeID}
+	if action.Kind == ActionCancelAutoMerge {
+		return a.c.run(ctx, "gh", append(args, "--raw-field",
+			"query=mutation($id:ID!){disablePullRequestAutoMerge(input:{pullRequestId:$id}){pullRequest{number}}}"), nil)
+	}
+	declared, input := "$id:ID!,$method:PullRequestMergeMethod!,$head:GitObjectID!", "pullRequestId:$id,mergeMethod:$method,expectedHeadOid:$head"
+	args = append(args, "--raw-field", "method="+strings.ToUpper(string(action.Method)), "--raw-field", "head="+action.ExpectedHead)
+	if action.Message != "" && action.Method != MergeRebase {
+		title, body, _ := strings.Cut(action.Message, "\n")
+		declared += ",$title:String!,$body:String!"
+		input += ",commitHeadline:$title,commitBody:$body"
+		args = append(args, "--raw-field", "title="+strings.TrimSpace(title), "--raw-field", "body="+strings.TrimSpace(body))
+	}
+	query := fmt.Sprintf("query=mutation(%s){enablePullRequestAutoMerge(input:{%s}){pullRequest{number}}}", declared, input)
+	return a.c.run(ctx, "gh", append(args, "--raw-field", query), nil)
 }
 
 func (a githubAdapter) perform(ctx context.Context, request ChangeRequest, action Action) error {
 	path := githubPullPath(request.Number)
 	switch action.Kind {
+	case ActionAutoMerge, ActionCancelAutoMerge:
+		return a.githubAutoMerge(ctx, request, action)
 	case ActionClose, ActionReopen:
 		state := "closed"
 		if action.Kind == ActionReopen {

@@ -150,6 +150,8 @@ type app struct {
 	// clone fields belong to Home's remote-clone form and progress view. The
 	// generation invalidates native-picker, progress and completion callbacks.
 	cloneOpen              bool
+	clonePicker            clonePickerState
+	publish                publishState
 	cloneURL               string
 	cloneBranch            string
 	cloneDestination       string
@@ -1319,6 +1321,7 @@ type app struct {
 	historyDiffTarget  *historyDiffTarget
 
 	commitDetailMessage commitMessageDetailState
+	commitSignatures    commitSignatureState
 	commitFiles         []repository.CommitFile
 	commitFileRows      []fileTreeRow
 	// commitFileSearch filters the commit's changed files; the finder row is

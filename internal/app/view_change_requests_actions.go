@@ -97,6 +97,9 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 	_, canDraft := a.requestOffer(forge.ActionDraft)
 	_, canClose := a.requestOffer(forge.ActionClose)
 	_, canReopen := a.requestOffer(forge.ActionReopen)
+	_, canAuto := a.requestOffer(forge.ActionAutoMerge)
+	_, canCancelAuto := a.requestOffer(forge.ActionCancelAutoMerge)
+	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
 	// Where nobody approves their own request, the button would never work.
 	canApprove = canApprove && approve.Blocked != forge.BlockedOwnRequest
 	if canMerge {
@@ -106,6 +109,14 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 		if merge.Blocked != "" {
 			button.Tooltip(tr(merge.Blocked))
 		}
+	}
+	if canAuto {
+		navButton(tr("Auto-merge…")).Tooltip(tr("Have the server merge it once the required checks pass")).
+			Disabled(busy).OnClick(handler(func() { a.confirmAutoMergeRequest(item) }))
+	}
+	if canCancelAuto {
+		navButton(tr("Cancel auto-merge")).Tooltip(tr("Keep the server from merging the chosen request by itself")).
+			Disabled(busy).OnClick(handler(func() { a.cancelAutoMergeRequest(item) }))
 	}
 	if canApprove {
 		button := navButton(tr("Approve")).
@@ -215,6 +226,26 @@ func mergeMethodChoice(method forge.MergeMethod, fastForward bool) confirmChoice
 }
 
 func (a *app) confirmMergeRequest(item forge.ChangeRequest) {
+	a.confirmMergeRequestAs(item, forge.ActionMerge)
+}
+
+// confirmAutoMergeRequest asks how the server is to merge the request, once
+// what it waits for is done.
+func (a *app) confirmAutoMergeRequest(item forge.ChangeRequest) {
+	a.confirmMergeRequestAs(item, forge.ActionAutoMerge)
+}
+
+func (a *app) cancelAutoMergeRequest(item forge.ChangeRequest) {
+	a.beginChangeRequestAction(item, forge.Action{Kind: forge.ActionCancelAutoMerge}, "The request will not merge by itself any more")
+}
+
+// requestAutoMerging says the server is waiting to merge the chosen request.
+func (a *app) requestAutoMerging() bool {
+	standing := a.changeRequests.standing
+	return standing != nil && standing.AutoMerging
+}
+
+func (a *app) confirmMergeRequestAs(item forge.ChangeRequest, kind forge.ActionKind) {
 	standing := a.changeRequests.standing
 	head := a.requestHead()
 	if standing == nil || len(standing.Methods) == 0 || head == "" {
@@ -226,6 +257,14 @@ func (a *app) confirmMergeRequest(item forge.ChangeRequest) {
 	for i, method := range methods {
 		choices[i] = mergeMethodChoice(method, standing.FastForward)
 	}
+	// GitHub's waiting merge leaves the branch to the repository's own setting.
+	canDelete := standing.CanDeleteBranch
+	done := "Merged the request"
+	if kind == forge.ActionAutoMerge {
+		done = "The server will merge the request by itself"
+		canDelete = canDelete && item.Provider != forge.GitHub
+	}
+	remove = remove && canDelete
 	request := confirmRequest{
 		title:        trf("Merge %s", changeRequestKind(item.Provider)+" "+requestNumberText(item)),
 		message:      item.Title,
@@ -238,17 +277,22 @@ func (a *app) confirmMergeRequest(item forge.ChangeRequest) {
 		choiceChips:  true,
 		run: func() {
 			a.beginChangeRequestAction(item, forge.Action{
-				Kind: forge.ActionMerge, Method: methods[choice], Message: message,
+				Kind: kind, Method: methods[choice], Message: message,
 				DeleteBranch: remove, ExpectedHead: head,
-			}, "Merged the request")
+			}, done)
 		},
 	}
 	request.options = func() {
 		textArea(bind(&message)).Placeholder(tr("Commit message (optional)")).Label(tr("Commit message (optional)")).
 			Style(s.Width(s.Fill), s.MinHeight(70), s.MaxHeight(180))
-		if standing.CanDeleteBranch {
+		if canDelete {
 			recordedInput(ui.Checkbox(bind(&remove), trf("Delete branch %s after merging", item.SourceBranch)))
 		}
+	}
+	if kind == forge.ActionAutoMerge {
+		request.title = trf("Auto-merge %s", changeRequestKind(item.Provider)+" "+requestNumberText(item))
+		request.detail = "The server merges it as soon as the required checks pass. You can cancel until then."
+		request.confirmLabel = "Auto-merge"
 	}
 	if standing.ServerMerges {
 		request.flow, request.choice, request.choices, request.options = nil, nil, nil, nil

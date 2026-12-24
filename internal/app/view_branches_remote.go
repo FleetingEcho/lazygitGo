@@ -330,7 +330,11 @@ func (a *app) emptyRemoteGroup() {
 		a.emptyRegion("empty-remotes", message, ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(10, 8))).Children(func() {
 			ui.Text(message).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 			if none {
-				lineButton(tr("Add remote")).Label(tr("Add the first remote")).OnClick(handler(a.openAddRemote))
+				ui.Row().Style(s.Gap(8), s.Wrap(true), s.Justify(s.Center)).Children(func() {
+					lineButton(tr("Create online…")).Tooltip(tr("Create a repository on GitHub, GitLab or Gitea and add it here")).
+						OnClick(handler(a.openPublishRepository))
+					lineButton(tr("Add remote")).Label(tr("Add the first remote")).OnClick(handler(a.openAddRemote))
+				})
 			}
 		})
 	})
