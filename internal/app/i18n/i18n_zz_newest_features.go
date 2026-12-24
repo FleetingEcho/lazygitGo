@@ -3,6 +3,22 @@ package i18n
 // The words of the newest entries of What's new.
 func init() {
 	addMissing(map[string][6]string{
+		"A faster Flit code search engine": {
+			"更快的 Flit 代码索引引擎",
+			"更快的 Flit 程式碼索引引擎",
+			"より速い Flit コード検索エンジン",
+			"Un motor de búsqueda de código Flit más rápido",
+			"Un moteur de recherche de code Flit plus rapide",
+			"더 빨라진 Flit 코드 검색 엔진",
+		},
+		"Chinese text and common words turn up in a fraction of a second, even in the Linux kernel. UTF-16 and GBK files too.": {
+			"在 Linux 内核这么大的仓库里，搜中文和常见词也不到一秒。UTF-16 和 GBK 文件也能搜到。",
+			"在 Linux 核心這麼大的儲存庫裡，搜尋中文和常見詞也不到一秒。UTF-16 和 GBK 檔案也能搜到。",
+			"Linux カーネルほど大きなリポジトリでも、中国語やよく使う語を 1 秒未満で検索します。UTF-16 と GBK のファイルにも対応。",
+			"El texto en chino y las palabras comunes aparecen en menos de un segundo, incluso en el kernel de Linux. También en archivos UTF-16 y GBK.",
+			"Le chinois et les mots courants se trouvent en moins d’une seconde, même dans le noyau Linux. Fichiers UTF-16 et GBK compris.",
+			"Linux 커널만큼 큰 저장소에서도 중국어와 흔한 단어를 1초 안에 찾습니다. UTF-16과 GBK 파일도 검색합니다.",
+		},
 		"Every pull request in one place": {
 			"所有拉取请求集中查看",
 			"所有拉取請求集中檢視",

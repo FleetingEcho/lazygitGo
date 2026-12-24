@@ -26,10 +26,15 @@ type featureNews struct {
 	inRepository bool
 }
 
-// whatsNew has the features in the order Home tells of them: new ones go first.
+// whatsNew has the features in the order Home tells of them: new ones go first,
+// after the background effects.
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
+			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "flit-engine", title: "A faster Flit code search engine", text: "Chinese text and common words turn up in a fraction of a second, even in the Linux kernel. UTF-16 and GBK files too.",
+			icon: searchIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionCode); a.focusCodeSearch() }},
 		{id: "request-inbox", title: "Every pull request in one place", text: "Requests waiting for your review, yours and those assigned to you, from every repository in one list.",
 			icon: inboxIcon, try: func(a *app) { a.closeWhatsNew(); a.openRequestInbox() }},
 		{id: "request-worktree", title: "Pull requests in their own folder", text: "Open a request's code in a new worktree with one click. Your work stays as it is.",
@@ -38,8 +43,6 @@ func whatsNew() []featureNews {
 			icon: mergeIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
 		{id: "squash-merged", title: "Find squash-merged branches", text: "Branches whose changes are already in the default branch are marked, and can be deleted together.",
 			icon: branchIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionBranches) }},
-		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
-			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "hosted-repositories", title: "Your online repositories, in the app", text: "Clone from a list of your GitHub, GitLab or Gitea repositories, or put a local one online.",
 			icon: downloadIcon, try: func(a *app) { a.tryClonePicker() }},
 		{id: "commit-signatures", title: "Commit signatures", text: "A signed commit says whether its GPG or SSH signature holds, and whose it is.",
