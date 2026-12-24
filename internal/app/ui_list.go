@@ -140,16 +140,18 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 			return nil
 		}
 	}
-	if state.Selected != nil {
+	if chosen := state.Selected; chosen != nil {
+		// Held here, as the state may be cleared while the list is still on
+		// screen.
 		list.Select(bindFunc(func() K {
 			var none K
-			if all, i := items(), *state.Selected; i >= 0 && i < len(all) {
+			if all, i := items(), *chosen; i >= 0 && i < len(all) {
 				return key(all[i])
 			}
 			return none
 		}, func(k K) {
 			if i := indexOf(rows(), k); i >= 0 {
-				*state.Selected = i
+				*chosen = i
 				if state.Chosen != nil {
 					state.Chosen(i)
 				}

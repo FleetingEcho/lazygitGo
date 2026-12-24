@@ -473,6 +473,9 @@ func (a *app) syncManagedLanguageServerDocument(server *managedLanguageServer, p
 	previous, opened := server.documents[path]
 	uri := languageServerFileURI(a.workingFilePath(path))
 	changed := false
+	if server.documents == nil {
+		server.documents = make(map[string]uint64)
+	}
 	if !opened {
 		server.connection.DidOpen(uri, language, document.state.Buffer.String(), version)
 		server.documents[path] = version
