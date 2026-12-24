@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestSplitTaggedSubject(t *testing.T) {
@@ -223,5 +224,19 @@ func TestCommitFormTypeButtons(t *testing.T) {
 	}
 	if got := h.app.commitTitle(); got != "功能: " {
 		t.Fatalf("the summary is %q, want the type in Chinese", got)
+	}
+}
+
+// A chosen row changes nothing about a tag: its accent does not show through.
+func TestCommitTagsKeepTheirColorOnTheChosenRow(t *testing.T) {
+	for _, theme := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
+		for name, tag := range commitTypeTags {
+			fill, border := tag.face(theme, false)
+			chosenFill, chosenBorder := tag.face(theme, true)
+			behind := theme.Resolve(theme.Background)
+			if chosenFill != fill.Over(behind) || chosenBorder != border.Over(behind) || chosenFill.A != 255 || chosenBorder.A != 255 {
+				t.Errorf("%s looks different when chosen: %v %v", name, chosenFill, chosenBorder)
+			}
+		}
 	}
 }
