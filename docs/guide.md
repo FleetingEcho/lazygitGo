@@ -869,9 +869,13 @@ commit ID before confirming. This changes the local bookmark only.
    confirming. If the repository operation or destination changes, preview
    the push again. This action publishes a single local bookmark.
 
-**Delete bookmark** can schedule the deletion of a tracked remote bookmark
-on a later push. **Forget bookmark** removes it locally without scheduling a
-remote deletion. Use the jj CLI to publish deletions.
+To publish a change that has no bookmark, right-click it and choose **Push this
+change**; jj makes a bookmark for it.
+
+**Delete bookmark** marks a tracked remote bookmark for deletion. To finish,
+right-click its remote row and choose **Delete on remote**; a dry run first
+lists the commits no other bookmark there holds. **Forget bookmark** removes
+it locally and leaves the remote alone.
 
 ### Inspect history and switch modes
 
@@ -882,7 +886,9 @@ follows renames. **Line History** starts at the working-copy version and
 can also follow a bookmark. Resolve conflicts before using Line History.
 
 Git tag actions remain available. Git branch and index writes are disabled.
-**Stash**, **Worktrees**, **Submodules** and **Pull Request** are hidden.
+**Stash**, **Worktrees** and **Submodules** are hidden. **Pull Request** and
+**Issues** work, except for what would change local Git state: updating a
+branch, checking a request out and pushing for review.
 If jj cannot read the repository on open, a warning appears and Git
 repository actions are limited to browsing. Fix the configuration or jj
 installation and reopen the repository to retry.
