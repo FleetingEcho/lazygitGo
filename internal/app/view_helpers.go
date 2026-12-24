@@ -1310,6 +1310,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.code.languageDialog != codeLanguageDialogNone, "language dialog"},
 		{a.term.renameID != 0 || a.term.renameGroup != 0, "terminal rename"},
 		{a.settingsUI.open && a.settingsUI.customCommandFormOpen, "custom command form"},
+		{a.settingsUI.open && a.lsp.customForm.Open, "custom language server form"},
 		{a.commandPromptOpen, "commandPromptOpen"},
 		{a.showBisectForm, "showBisectForm"},
 		{a.pushReview.open, "pushReview"},
