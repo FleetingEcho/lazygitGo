@@ -47,6 +47,12 @@ const remoteStatScript = `if stat -c %s . >/dev/null 2>&1; then xargs -0 stat -c
 else xargs -0 stat -f '%z %Fm %Fc %N' 2>/dev/null; fi
 true`
 
+// remoteTarScript packs the files named on its input, each ended by NUL. The
+// tar of BusyBox, as in Alpine, only takes one name per line; no name here
+// holds a line break.
+const remoteTarScript = `if tar --help </dev/null 2>&1 | grep -q BusyBox; then tr '\000' '\n' | tar -czf - -T -
+else exec tar -czf - --null -T -; fi`
+
 type remoteIndexFile struct {
 	Size  int64
 	Stamp string
@@ -208,7 +214,7 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 	go func() {
 		defer recoverBackgroundLog()
 		result, err := client.RunStreaming(ctx, sshworkspace.ExecOptions{Dir: root, Stdin: &input, Stdout: writer, Stderr: io.Discard},
-			"tar", "-czf", "-", "--null", "-T", "-")
+			"sh", "-c", remoteTarScript)
 		// tar answers 1 or 2 for files that changed or vanished meanwhile.
 		if result.ExitCode == 1 || result.ExitCode == 2 {
 			err = nil
