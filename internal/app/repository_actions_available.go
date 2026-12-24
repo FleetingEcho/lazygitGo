@@ -26,6 +26,12 @@ func (a *app) canFetchAndTag() bool {
 	return a.canMutateGitWorkspace() || a.jjMode()
 }
 
+// canWriteToHost allows changes made on the hosting server alone, such as a
+// comment or a merge. They touch no local Git state, so jj allows them too.
+func (a *app) canWriteToHost() bool {
+	return a.canMutateGitWorkspace() || a.jjMode()
+}
+
 func (a *app) canSyncCurrentBranch() bool {
 	return a.repositoryCapabilities().SyncCurrentBranch
 }

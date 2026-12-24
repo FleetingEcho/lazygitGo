@@ -105,3 +105,84 @@ func TestJJGitLabRequestURL(t *testing.T) {
 		t.Fatalf("bad GitLab URL: %v %v", u, err)
 	}
 }
+
+type jjIssueSession struct{ *issueSession }
+
+func (jjIssueSession) JJ() bool { return true }
+
+// Issues belong to the server, so a jj repository shows them by the rules of a
+// Git one: a host that has them, and a user who did not hide them.
+func TestJJShowsIssuesLikeGit(t *testing.T) {
+	h, session := openIssuesHarness(t)
+	h.app.session = jjIssueSession{session}
+	h.app.resetIssues()
+	h.app.ensureVisibleSection()
+	if h.app.workspaceTab != sectionIssues {
+		t.Fatal("the Issues page gave way to another")
+	}
+	h.app.loadIssues()
+	h.waitFor(t, "the first issue", func() bool { return h.app.issues.detail != nil && !h.app.issues.reading })
+	h.refresh()
+	if !h.tester.HasText("Crash when a repository has no commits yet") {
+		t.Errorf("no issue is shown: %q", h.texts())
+	}
+	h.app.setSectionVisible(sectionIssues, false)
+	if h.app.sectionVisible(sectionIssues) {
+		t.Error("Issues is shown once hidden")
+	}
+	h.app.setSectionVisible(sectionIssues, true)
+	h.app.snapshot.Remotes = nil
+	gitShows := func() bool {
+		h.app.session = session
+		defer func() { h.app.session = jjIssueSession{session} }()
+		return h.app.sectionVisible(sectionIssues)
+	}()
+	if got := h.app.sectionVisible(sectionIssues); got != gitShows {
+		t.Errorf("without a remote jj shows Issues = %v, Git %v", got, gitShows)
+	}
+}
+
+// What only the server changes works as in a Git repository; what would move a
+// local Git branch stays off.
+func TestJJWritesToTheServerOnly(t *testing.T) {
+	h, session := actionTestApp(t)
+	a := h.app
+	a.session = &jjReviewTestSession{session}
+	a.changeRequests.detail.MergeStatus = "behind"
+	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"git@github.com:octo/project.git"}}}
+	h.refresh()
+	for _, label := range []string{"Merge…", "Close request", "Convert to draft"} {
+		if !h.tester.HasText(label) {
+			t.Errorf("no %q in a jj repository: %q", label, h.texts())
+		}
+	}
+	item, _ := a.selectedChangeRequest()
+	blockers, _ := a.mergeBlockers(item)
+	if len(blockers) == 0 || h.tester.HasText("Update branch") {
+		t.Errorf("a request behind its target has blockers %+v; want one without a button", blockers)
+	}
+	a.confirmUpdateRequestBranch(item, "origin")
+	if a.confirm != nil || a.canMutateGitWorkspace() || a.requestCreateInApp() {
+		t.Fatal("jj offers an action on local Git branches")
+	}
+	if err := h.tester.Click("Close request"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	a.acceptConfirm()
+	h.waitFor(t, "the close", func() bool {
+		return !a.changeRequests.mutationBusy && session.called("api", "--method", "PATCH", "repos/{owner}/{repo}/pulls/42", "--raw-field", "state=closed")
+	})
+}
+
+func TestJJCommentsOnIssues(t *testing.T) {
+	h, session := openIssuesHarness(t)
+	h.app.session = jjIssueSession{session}
+	h.refresh()
+	h.app.issues.comment = "Seen here too"
+	h.app.postIssueComment()
+	h.waitFor(t, "the comment", func() bool { return h.app.issues.busy == "" && len(session.written()) == 1 })
+	if got := session.written()[0]; !strings.Contains(got, "issues/12/comments") || !strings.Contains(got, "Seen here too") {
+		t.Errorf("wrote %q", got)
+	}
+}

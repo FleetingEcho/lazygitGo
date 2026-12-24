@@ -29,7 +29,7 @@ func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.C
 	if !keep {
 		cr.standing, cr.standingErr = nil, ""
 	}
-	if !forge.CanWrite(item.Provider) || cr.readOnly || !a.canMutateGitWorkspace() {
+	if !forge.CanWrite(item.Provider) || cr.readOnly || !a.canWriteToHost() {
 		return
 	}
 	cr.standingPending = true

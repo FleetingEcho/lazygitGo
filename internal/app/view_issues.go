@@ -333,7 +333,7 @@ func (a *app) loadIssueDetail(again bool) {
 
 // --- writing ---
 
-func (a *app) canWriteIssues() bool { return !a.issues.readOnly && a.canMutateGitWorkspace() }
+func (a *app) canWriteIssues() bool { return !a.issues.readOnly && a.canWriteToHost() }
 
 // issueChange is one change to an issue.
 type issueChange struct {

@@ -396,7 +396,7 @@ func projectPageURL(items []forge.ChangeRequest, gitlab, github string) string {
 // provider this app only reads, a read-only token, or a read-only workspace.
 func (a *app) requestReadOnly() bool {
 	item, ok := a.selectedChangeRequest()
-	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canMutateGitWorkspace()
+	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canWriteToHost()
 }
 
 // requestNumberLink is the #number of a list row; it opens the request's page

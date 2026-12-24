@@ -141,6 +141,6 @@ Ejecuta **Configurar jj aquí** desde la paleta de comandos o marca **Configurar
 
 ### Qué cambia aquí
 
-**Stash**, **Árboles de trabajo**, **Submódulos** e **Incidencias** se ocultan, y se desactivan las escrituras de ramas y del índice de Git. Las acciones de etiquetas siguen funcionando. Por SSH, solo los repositorios que también tienen `.git` se abren con jj. **Diagnóstico de jj**, en el menú de la insignia, muestra la versión y los ajustes que necesita la aplicación.
+**Stash**, **Árboles de trabajo** y **Submódulos** se ocultan, y se desactivan las escrituras de ramas y del índice de Git. Las acciones de etiquetas siguen funcionando. Por SSH, solo los repositorios que también tienen `.git` se abren con jj. **Diagnóstico de jj**, en el menú de la insignia, muestra la versión y los ajustes que necesita la aplicación.
 
-**Pull Request** funciona como en Git. **Nueva pull request** abre en el navegador el formulario de GitHub o GitLab, para un marcador ya enviado.
+**Incidencias** y **Pull Request** funcionan como en Git: comenta, aprueba, fusiona y cierra en el servidor. Lo que cambia ramas locales de Git, como **Actualizar rama**, necesita la vista de Git. **Nueva pull request** abre en el navegador el formulario de GitHub o GitLab, para un marcador ya enviado.

@@ -83,7 +83,7 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 			t.Errorf("History has no %q: %q", label, h.texts())
 		}
 	}
-	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionIssues} {
+	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules} {
 		if a.sectionVisible(section) {
 			t.Errorf("the sidebar shows %s in a jj repository", workspaceSections[section])
 		}
@@ -176,7 +176,7 @@ func TestJJHidesPagesWithoutAJJCounterpart(t *testing.T) {
 	}
 	h.app.session = jjFakeSession{h.app.session}
 	h.app.ensureVisibleSection()
-	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionIssues} {
+	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules} {
 		if h.app.sectionVisible(section) {
 			t.Errorf("%s is shown in a jj repository", workspaceSections[section])
 		}
