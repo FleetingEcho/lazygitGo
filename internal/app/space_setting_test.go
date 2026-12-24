@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"image"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -514,65 +515,114 @@ func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 	}
 }
 
-// The boats of the ink landscape each have an errand: two meet in the middle,
-// stay and go on, and the third goes home with its fish. Birds come by.
+// A night on the water tells one story: the boats come out and light their lamps,
+// a fish goes over for a jar of wine, a big one is landed or lost, and all go home.
 func TestInkLandscapeTellsItsStory(t *testing.T) {
 	sheet := ui.Rect{W: 1280, H: 800}
-	now := sceneMoment{sheet: sheet, choice: sceneChoice{scene: backdropScenes["ink"], speed: 1, amount: 1}}
-	inside := func(f inkFigure) bool { return f.x > 0 && f.x < sheet.W && f.y > sheet.H*0.8 && f.y < sheet.H*0.95 }
-	for _, boat := range now.inkBoats() {
-		if !inside(boat) {
-			t.Errorf("a boat is not to be seen at rest: %+v", boat)
-		}
-	}
-	birds, alone := 0, 0
-	for round := range 6 {
-		start := float64(round) * inkRound
-		var last []inkFigure
-		met, landed, most, home := 0, 0, 0, false
-		for at := 0.01; at < inkRound; at += 0.25 {
-			now.seconds = start + at
-			boats := now.inkBoats()
-			if len(boats) != 3 {
-				t.Fatalf("%d boats", len(boats))
+	won, lost, robbed, leapt := 0, 0, 0, 0
+	for count := inkBoatsLeast; count <= inkBoatsMost; count++ {
+		now := sceneMoment{sheet: sheet, choice: sceneChoice{scene: backdropScenes["ink"], speed: 1, amount: 1, boats: count}}
+		for round := range 12 {
+			night := inkNightOf(round)
+			plans := night.plans(count)
+			if len(plans) != count {
+				t.Fatalf("%d plans for %d boats", len(plans), count)
 			}
-			for i, boat := range boats {
-				if last == nil || at > inkRound-0.3 {
-					if inside(boat) {
-						t.Errorf("round %d: boat %d is there at %.1f", round, i, at)
+			last := map[float32]inkFigure{}
+			gave, drank, fought, big, egret, leaper := 0, 0, 0, 0, 0, 0
+			for at := 0.01; at < inkRound; at += 0.2 {
+				now.seconds = float64(round)*inkRound + at
+				boats := map[float32]inkFigure{}
+				for _, f := range now.inkBoats() {
+					switch f.kind {
+					case inkGoods:
+						gave++
+					case inkEgret:
+						egret++
+					case inkLeaper:
+						leaper++
 					}
-				} else if math.Abs(float64(boat.x-last[i].x)) > 12 {
-					t.Fatalf("round %d: boat %d jumps from %.0f to %.0f at %.1f", round, i, last[i].x, boat.x, at)
+					if f.kind != inkFerry && f.kind != inkAngler {
+						continue
+					}
+					// A boat keeps to a row of its own, which its size tells.
+					if _, twice := boats[f.size]; twice {
+						t.Fatalf("two boats in one row")
+					}
+					boats[f.size] = f
+					seen := f.x > -f.size && f.x < sheet.W+f.size
+					if (at < 0.1 || at > inkRound-0.3) && seen {
+						t.Errorf("%d boats, night %d: one is there at %.1f", count, round, at)
+					}
+					if f.y < sheet.H*0.72 || f.y > sheet.H*0.95 {
+						t.Fatalf("a boat is not on the water: %+v", f)
+					}
+					before, ok := last[f.size]
+					if ok && math.Abs(float64(f.x-before.x)) > 12 {
+						t.Fatalf("%d boats, night %d: one jumps from %.0f to %.0f at %.1f", count, round, before.x, f.x, at)
+					}
+					if fish := f.load % 10; f.load < 0 || fish > 3 {
+						t.Fatalf("%d boats, night %d: %d on board at %.1f", count, round, f.load, at)
+					}
+					if at > 60 && at < 90 && seen && f.lamp < 0.9 {
+						t.Errorf("%d boats, night %d: no lamp burns at %.1f", count, round, at)
+					}
+					if f.mood > 1.9 {
+						drank++
+					}
+					if f.act >= inkFights && f.act < inkFights+1.1 {
+						fought++
+					}
+					if f.kind == inkAngler && f.load%20 >= inkBig {
+						big++
+					}
 				}
-			}
-			if gap := math.Abs(float64(boats[0].x - boats[1].x)); boats[0].act > 0.9 {
-				if met++; gap < float64(boats[0].size)*1.8 || gap > float64(boats[0].size)*2.6 {
-					t.Fatalf("round %d: they greet %.0f apart", round, gap)
+				if len(boats) != count+1 {
+					t.Fatalf("%d boats for %d anglers", len(boats), count)
 				}
-			}
-			angler := boats[2]
-			if last != nil && angler.caught > last[2].caught {
-				landed++
-			}
-			most = max(most, angler.caught)
-			if last != nil && angler.turn*last[2].turn < 0 {
-				if home = true; angler.caught < 2 {
-					t.Errorf("round %d: he turns home with %d fish", round, angler.caught)
+				// Two that pass or meet do not run into each other.
+				inSight := func(f inkFigure) bool { return f.x > 0 && f.x < sheet.W }
+				for a, one := range boats {
+					for b, other := range boats {
+						if a < b && inSight(one) && inSight(other) && math.Abs(float64(one.x-other.x)) < float64(a+b)*0.8 && math.Abs(float64(one.y-other.y)) < 12 {
+							t.Fatalf("%d boats, night %d: two collide at %.1f", count, round, at)
+						}
+					}
 				}
+				last = boats
 			}
-			last = boats
-			if len(now.inkFigures()) > 3 {
-				birds++
+			if gave < 20 || drank < 40 || fought < 80 || big > 0 != night.won || egret > 0 != night.egret || leaper > 0 != night.leaps || egret > 0 && leaper > 0 {
+				t.Errorf("%d boats, night %d %+v: gave %d, drank %d, fought %d, big %d, egret %d, leaper %d", count, round, night, gave, drank, fought, big, egret, leaper)
+			}
+			if night.won {
+				won++
 			} else {
-				alone++
+				lost++
 			}
-		}
-		if met < 40 || !home || landed != most || most < 2 || most > 3 {
-			t.Errorf("round %d: met for %d looks, %d fish landed, %d in the basket, home %v", round, met, landed, most, home)
+			robbed, leapt = robbed+egret, leapt+leaper
 		}
 	}
-	if birds == 0 || alone == 0 {
-		t.Errorf("birds for %d looks and none for %d", birds, alone)
+	if won == 0 || lost == 0 || robbed == 0 || leapt == 0 {
+		t.Errorf("won %d, lost %d, robbed %d, leapt %d", won, lost, robbed, leapt)
+	}
+	// Birds come by in the day, and do not always.
+	now := sceneMoment{sheet: sheet, seconds: 10, choice: sceneChoice{scene: backdropScenes["ink"], speed: 1, amount: 1}}
+	birds := func(seconds float64, night bool) bool {
+		now.seconds = seconds
+		return slices.ContainsFunc(now.inkFigures(night), func(f inkFigure) bool { return f.kind == inkBird })
+	}
+	if !birds(10, false) || birds(45, false) || birds(10, true) {
+		t.Error("the birds do not come by now and then")
+	}
+}
+
+func TestFishingBoatsSetting(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	for _, c := range []struct{ kept, want int }{{0, 3}, {1, 1}, {5, 5}, {9, 5}, {-3, 1}} {
+		setBackdrop(appSettings{BackdropEffect: "ink", BackdropTunes: map[string]backdropTune{"ink": {Boats: c.kept}}})
+		if got := currentScene.Load().boats; got != c.want {
+			t.Errorf("%d boats kept shows %d, want %d", c.kept, got, c.want)
+		}
 	}
 }
 
