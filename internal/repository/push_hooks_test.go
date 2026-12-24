@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"github.com/FleetingEcho/lazygitGo/internal/hooks"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -141,5 +143,112 @@ func TestParsePerson(t *testing.T) {
 	}
 	if _, ok := parsePerson("  "); ok {
 		t.Error("blank accepted")
+	}
+}
+
+func hookHistory(t *testing.T, session *gitSession) hooks.Facts {
+	t.Helper()
+	facts, err := session.PushHookFacts(context.Background(), PushHookRequest{Diff: true, Paths: true, History: true, HistoryPaths: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return facts
+}
+
+func TestPushHookHistoryKeepsWhatALaterCommitRemoved(t *testing.T) {
+	session, _, _, git, write := pushFixture(t)
+	write("k.txt", "AKIAABCDEFGHIJKLMNOP\n")
+	write(".env", "X=1\n")
+	git("add", "-A")
+	git("commit", "-qm", "add key")
+	hash := git("rev-parse", "HEAD")
+	git("rm", "-q", "k.txt", ".env")
+	git("commit", "-qm", "remove key")
+	facts := hookHistory(t, session)
+	if strings.Contains(facts.Added, "AKIA") || len(facts.Paths) != 0 {
+		t.Fatalf("the final changes hold the removed files: %q %v", facts.Added, facts.Paths)
+	}
+	if !strings.Contains(facts.History, "commit "+hash+"\n") || !strings.Contains(facts.History, "+++ b/k.txt\n+AKIAABCDEFGHIJKLMNOP\n") {
+		t.Fatalf("history = %q", facts.History)
+	}
+	if !slices.Contains(facts.HistoryPaths, ".env") {
+		t.Fatalf("paths = %v", facts.HistoryPaths)
+	}
+}
+
+func TestPushHookHistoryLeavesOutDeletionsAndPublishedMerges(t *testing.T) {
+	session, _, _, git, write := pushFixture(t)
+	git("switch", "-qc", "topic")
+	git("rm", "-q", "base.txt")
+	git("commit", "-qm", "drop base")
+	git("push", "-q", "-u", "origin", "topic")
+	git("rm", "-q", "old name.txt")
+	git("commit", "-qm", "drop the other")
+	git("switch", "-q", "main")
+	write("main.txt", "published on main\n")
+	git("add", "-A")
+	git("commit", "-qm", "main work")
+	git("push", "-q")
+	git("switch", "-q", "topic")
+	git("merge", "-q", "--no-edit", "main")
+	facts := hookHistory(t, session)
+	if facts.History != "" || len(facts.HistoryPaths) != 0 {
+		t.Fatalf("history = %q, paths = %v", facts.History, facts.HistoryPaths)
+	}
+	// What the merge itself writes is new.
+	write("main.txt", "AKIAABCDEFGHIJKLMNOP\n")
+	git("add", "-A")
+	git("commit", "-q", "--amend", "--no-edit")
+	if facts = hookHistory(t, session); !strings.Contains(facts.History, "+++ b/main.txt\n+AKIAABCDEFGHIJKLMNOP\n") || !slices.Contains(facts.HistoryPaths, "main.txt") {
+		t.Fatalf("history = %q, paths = %v", facts.History, facts.HistoryPaths)
+	}
+}
+
+func TestPushHookLinesOfAnyLengthNameAndSetting(t *testing.T) {
+	session, _, _, git, write := pushFixture(t)
+	git("config", "diff.noprefix", "true")
+	long := strings.Repeat("y", 300000) + " end"
+	write("min.js", long)
+	write("密钥 文件.txt", "one\n")
+	write("notes.sql", "++ b/looks like a header\nafter\n")
+	git("add", "-A")
+	git("commit", "-qm", "odd files")
+	facts := hookHistory(t, session)
+	for name, text := range map[string]string{"added": facts.Added, "history": facts.History} {
+		for _, want := range []string{"+++ b/min.js\n+" + long + "\n", "+++ b/密钥 文件.txt\n+one\n", "+++ b/notes.sql\n+ ++ b/looks like a header\n+after\n"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %.60q", name, want)
+			}
+		}
+	}
+	if facts.HistoryTruncated || facts.AddedTruncated {
+		t.Error("the read was cut short")
+	}
+}
+
+func TestPushHookHistorySaysWhenItWasCutShort(t *testing.T) {
+	session, _, _, git, write := pushFixture(t)
+	old := PushHookDiffBytes
+	PushHookDiffBytes = 1000
+	defer func() { PushHookDiffBytes = old }()
+	write("big.txt", strings.Repeat("a line of text\n", 100000))
+	git("add", "-A")
+	git("commit", "-qm", "big")
+	if facts := hookHistory(t, session); !facts.HistoryTruncated || len(facts.History) > 1100 {
+		t.Fatalf("truncated=%v len=%d", facts.HistoryTruncated, len(facts.History))
+	}
+}
+
+func TestCommitHookFactsReadTheStagedChangesAsHistory(t *testing.T) {
+	session, _, _, git, write := pushFixture(t)
+	write("new.txt", "fresh\n")
+	git("add", "-A")
+	git("rm", "-q", "base.txt")
+	facts, err := session.CommitHookFacts(context.Background(), CommitHookRequest{Subject: "s", History: true, HistoryPaths: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if facts.History != "+++ b/new.txt\n+fresh\n" || !slices.Equal(facts.HistoryPaths, []string{"new.txt"}) {
+		t.Fatalf("history = %q, paths = %v", facts.History, facts.HistoryPaths)
 	}
 }

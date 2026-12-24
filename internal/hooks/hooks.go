@@ -11,6 +11,7 @@ package hooks
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -280,11 +281,22 @@ type Facts struct {
 	// a size limit.
 	Added          string
 	AddedTruncated bool
+	// History are the lines each outgoing commit adds, whether or not a later
+	// one removes them: the remote keeps every commit. It has the form of Added
+	// with a "commit hash" line where the next commit starts. A commit being
+	// made has its staged lines here.
+	History          string
+	HistoryTruncated bool
+	// HistoryPaths are the files those commits add or change; one that is only
+	// deleted is not among them.
+	HistoryPaths []string
 }
 
 // Needs says what a read of the facts must carry for the hooks at hand.
 type Needs struct {
 	Behind, Diff, Body, Paths, Sizes bool
+	// History and HistoryPaths ask for what each commit adds.
+	History, HistoryPaths bool
 }
 
 // NeedsOf is what the hooks that run need, read off their rules: the targets
@@ -297,6 +309,10 @@ func NeedsOf(list []Hook) Needs {
 				switch t {
 				case TargetAddedLines:
 					n.Diff = true
+				case TargetHistoryLines:
+					n.History = true
+				case TargetHistoryPaths:
+					n.HistoryPaths = true
 				case TargetPaths:
 					n.Paths = true
 				case TargetBody, TargetMessage:
@@ -373,6 +389,69 @@ func (r Result) Worst() Severity {
 		}
 	}
 	return worst
+}
+
+// For names branch in the findings that say nothing of where they were found,
+// for a run over several branches.
+func (r Result) For(branch string) Result {
+	r.Findings = slices.Clone(r.Findings)
+	for i, f := range r.Findings {
+		if f.Target != "" {
+			continue // its items are commits, files or branches already
+		}
+		if len(f.Items) == 0 {
+			r.Findings[i].Items = []Item{{Primary: branch}}
+			continue
+		}
+		items := slices.Clone(f.Items)
+		for j := range items {
+			items[j].Primary = branch + ": " + items[j].Primary
+		}
+		r.Findings[i].Items = items
+	}
+	return r
+}
+
+// Merge adds the findings of next, of another branch in the same action. What
+// the same rule found again, as in the commits two stacked branches share, is
+// said once.
+func (r Result) Merge(next Result) Result {
+	r.Findings, r.Failures = slices.Clone(r.Findings), slices.Clone(r.Failures)
+	r.Ran += next.Ran
+	for _, f := range next.Findings {
+		at := slices.IndexFunc(r.Findings, func(have Finding) bool {
+			return have.HookID == f.HookID && have.Rule == f.Rule && have.Template == f.Template && have.Severity == f.Severity && have.Target == f.Target
+		})
+		if at < 0 {
+			r.Findings = append(r.Findings, f)
+			continue
+		}
+		have := &r.Findings[at]
+		have.Items = slices.Clone(have.Items)
+		for _, item := range f.Items {
+			same := slices.IndexFunc(have.Items, func(i Item) bool { return i.Primary == item.Primary && i.Extra == item.Extra })
+			switch {
+			case same >= 0:
+				have.Items[same].Authored = max(have.Items[same].Authored, item.Authored)
+				have.Items[same].CoAuthored = max(have.Items[same].CoAuthored, item.CoAuthored)
+			case len(have.Items) < ItemLimit:
+				have.Items = append(have.Items, item)
+			default:
+				have.More++
+			}
+		}
+		have.More = max(have.More, f.More)
+		if have.Target != "" {
+			have.Count = len(have.Items) + have.More
+			have.Title = strings.ReplaceAll(have.Template, "{count}", strconv.Itoa(have.Count))
+		}
+	}
+	for _, f := range next.Failures {
+		if !slices.Contains(r.Failures, f) {
+			r.Failures = append(r.Failures, f)
+		}
+	}
+	return r
 }
 
 // Runner runs a command rule and says what it printed and how it ended. A code

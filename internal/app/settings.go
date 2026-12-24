@@ -738,7 +738,12 @@ func normalizeSettings(s appSettings) appSettings {
 	s.Hooks = hooks.Normalize(s.Hooks)
 	if s.HooksSeed < 3 && s.Hooks != nil {
 		// Hooks the user kept from before the commit hooks existed get them.
-		s.Hooks, s.HooksSeed = hooks.AddNewDefaults(s.Hooks), 3
+		s.Hooks = hooks.AddNewDefaults(s.Hooks)
+	}
+	if s.HooksSeed < 4 && s.Hooks != nil {
+		// The built-in checks read every commit now; a kept list holds the rules
+		// they had before.
+		s.Hooks, s.HooksSeed = hooks.UpgradePresets(s.Hooks), 4
 	}
 	s.HomeBackgroundOpacity = normalizeHomeBackgroundOpacity(s.HomeBackgroundOpacity)
 	if !s.HomePanelOpacityConfigured {

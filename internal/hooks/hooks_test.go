@@ -51,18 +51,18 @@ func TestMessageRuleAcceptsFormatAndFlagsTheRest(t *testing.T) {
 	}
 }
 
-func TestSecretsRuleReadsAddedLines(t *testing.T) {
+func TestSecretsRuleReadsTheHistory(t *testing.T) {
 	added := "+++ b/a.go\n+key := \"AKIAABCDEFGHIJKLMNOP\"\n+nothing\n+++ b/b.go\n+x := 1\n"
-	r := run(t, Template(KindSecrets), Facts{Added: added})
+	r := run(t, Template(KindSecrets), Facts{History: added})
 	if len(r.Findings) != 1 || r.Findings[0].Rule != "AWS access key" || r.Findings[0].Items[0].Primary != "a.go" {
 		t.Fatalf("findings = %+v", r.Findings)
 	}
 }
 
-func TestFilesRuleSeesDeletionsAndFolders(t *testing.T) {
+func TestFilesRuleSeesFoldersAndNotDeletions(t *testing.T) {
 	h := Template(KindFiles)
 	h.Rules[0].Glob = []string{".env", "legacy/*"}
-	r := run(t, h, Facts{Paths: []string{"src/a.go", "deploy/.env", "legacy/old/x.go"}})
+	r := run(t, h, Facts{Paths: []string{"gone/.env"}, HistoryPaths: []string{"src/a.go", "deploy/.env", "legacy/old/x.go"}})
 	if len(r.Findings) != 1 || r.Findings[0].Count != 2 {
 		t.Fatalf("findings = %+v", r.Findings)
 	}
@@ -182,5 +182,115 @@ func TestFileSizeRuleUsesTheSizesOfFiles(t *testing.T) {
 	}
 	if n := NeedsOf([]Hook{Template(KindFiles)}); n.Sizes {
 		t.Fatal("a glob rule asked for sizes")
+	}
+}
+
+func TestSecretsRulesKnowTheShapesOfKeys(t *testing.T) {
+	random := strings.Repeat("a1B2c3D4", 5)
+	for text, want := range map[string]bool{
+		`password = "` + random + `"`:                       true,
+		`DB_PASSWORD = "` + random + `"`:                    true,
+		`"client_secret": "` + random + `"`:                 true,
+		`token := "` + random + `"`:                         true,
+		`API_KEY=` + random:                                 true,
+		`export AWS_SECRET_ACCESS_KEY=` + random:            true,
+		`  db_password: ` + random:                          true,
+		"github_pat_" + random:                              true,
+		"glpat-" + random[:20]:                              true,
+		"sk-ant-api03-" + random:                            true,
+		"sk-proj-" + random:                                 true,
+		"npm_" + random[:36]:                                true,
+		strings.Repeat("y", 5000) + " AKIAABCDEFGHIJKLMNOP": true,
+		// Code and placeholders are not keys.
+		`password = "${DATABASE_PASSWORD_VALUE}"`:   false,
+		`token = self.config.access_token_value2_3`: false,
+		`token = getTokenFromTheRequestContext`:     false,
+		`API_KEY=`:                                  false,
+		`const tokenLimit = 200000`:                 false,
+	} {
+		r := run(t, Template(KindSecrets), Facts{History: "+++ b/f\n+" + text + "\n"})
+		if got := len(r.Findings) > 0; got != want || len(r.Failures) > 0 {
+			t.Errorf("%.60q: found = %v, want %v; failures %v", text, got, want, r.Failures)
+		}
+	}
+}
+
+func TestALongLineShowsWhereTheKeyIs(t *testing.T) {
+	r := run(t, Template(KindSecrets), Facts{History: "commit abcdef0123\n+++ b/min.js\n+" + strings.Repeat("y", 5000) + " AKIAABCDEFGHIJKLMNOP\n"})
+	if len(r.Findings) != 1 || !strings.Contains(r.Findings[0].Items[0].Extra, "AKIAABCDEFGHIJKLMNOP") || r.Findings[0].Items[0].Primary != "min.js @ abcdef0" {
+		t.Fatalf("findings = %+v", r.Findings)
+	}
+}
+
+func TestConflictRuleLeavesHeadingsAlone(t *testing.T) {
+	if r := run(t, Template(KindConflict), Facts{Added: "+++ b/README.md\n+Install\n+=======\n"}); len(r.Findings) != 0 {
+		t.Fatalf("a heading was flagged: %+v", r.Findings)
+	}
+	r := run(t, Template(KindConflict), Facts{Added: "+++ b/a\n+<<<<<<< HEAD\n+=======\n+>>>>>>> topic\n"})
+	if len(r.Findings) != 1 || r.Findings[0].Count != 2 {
+		t.Fatalf("findings = %+v", r.Findings)
+	}
+}
+
+func TestWhatWasNotReadIsSaid(t *testing.T) {
+	r := run(t, Template(KindSecrets), Facts{HistoryTruncated: true})
+	if len(r.Findings) != 1 || r.Findings[0].Rule != PartialRule || r.Worst() != Warn {
+		t.Fatalf("findings = %+v", r.Findings)
+	}
+	r = run(t, Template(KindWIP), Facts{Commits: commits("fine"), Total: 3000})
+	if len(r.Findings) != 1 || r.Findings[0].Rule != PartialRule {
+		t.Fatalf("findings = %+v", r.Findings)
+	}
+	// A hook that reads none of it has nothing to say.
+	if r = run(t, Template(KindBehind), Facts{AddedTruncated: true, HistoryTruncated: true, Commits: commits("a"), Total: 3000}); len(r.Findings) != 0 {
+		t.Fatalf("findings = %+v", r.Findings)
+	}
+}
+
+func TestUpgradePresetsKeepsWhatTheUserChanged(t *testing.T) {
+	old := Hook{ID: "s", Name: "Keys", Rules: append([]Rule(nil), oldSecretRules...)}
+	for i := range old.Rules {
+		old.Rules[i].Targets = []string{TargetAddedLines}
+	}
+	old.Rules[0].Severity = Info
+	mine := Hook{ID: "m", Name: "Mine", Rules: []Rule{{Name: "AWS access key", Regex: "AKIA", Targets: []string{TargetAddedLines}}}}
+	files := Hook{ID: "f", Name: "Files", Rules: []Rule{{Name: "Files not allowed", Targets: []string{TargetPaths}, Glob: []string{"secrets/*"}}}}
+	conflict := Hook{ID: "c", Name: "Conflicts", Rules: []Rule{{Regex: oldConflictRegex, Targets: []string{TargetAddedLines}, Hint: []string{"======="}}}}
+	list := UpgradePresets([]Hook{old, mine, files, conflict})
+	if got, want := len(list[0].Rules), len(Template(KindSecrets).Rules); got != want {
+		t.Fatalf("secret rules = %d, want %d", got, want)
+	}
+	for _, r := range list[0].Rules {
+		if r.Targets[0] != TargetHistoryLines {
+			t.Errorf("%s reads %v", r.Name, r.Targets)
+		}
+	}
+	if list[0].Rules[0].Severity != Info || list[1].Rules[0].Regex != "AKIA" || list[1].Rules[0].Targets[0] != TargetAddedLines {
+		t.Fatalf("a change of the user was lost: %+v %+v", list[0].Rules[0], list[1].Rules)
+	}
+	if list[2].Rules[0].Targets[0] != TargetHistoryPaths || list[2].Rules[0].Glob[0] != "secrets/*" || list[3].Rules[0].Regex != conflictRegex {
+		t.Fatalf("files %+v, conflict %+v", list[2].Rules, list[3].Rules)
+	}
+	if old.Rules[0].Targets[0] != TargetAddedLines {
+		t.Fatal("the list given was changed")
+	}
+}
+
+func TestMergeSaysWhatTwoBranchesShareOnce(t *testing.T) {
+	a := Result{Findings: []Finding{{HookID: "x", Rule: "r", Template: "Found: {count}", Target: TargetSubject, Count: 1, Items: []Item{{Primary: "one"}}}}}
+	b := Result{Findings: []Finding{{HookID: "x", Rule: "r", Template: "Found: {count}", Target: TargetSubject, Count: 2, Items: []Item{{Primary: "one"}, {Primary: "two"}}},
+		{HookID: "y", Rule: "u", Title: "Unpublished"}}}
+	r := a.Merge(b.For("topic"))
+	if len(r.Findings) != 2 || r.Findings[0].Count != 2 || r.Findings[0].Title != "Found: 2" || r.Findings[1].Items[0].Primary != "topic" {
+		t.Fatalf("findings = %+v", r.Findings)
+	}
+}
+
+func BenchmarkSecretsOverALargePush(b *testing.B) {
+	text := "+++ b/f.go\n" + strings.Repeat("+	if token, err := a.keyFor(ctx, name); err != nil { return token }\n+	plain line of code without a hint in it\n", 280000)
+	b.SetBytes(int64(len(text)))
+	h := Template(KindSecrets)
+	for b.Loop() {
+		Evaluate(context.Background(), []Hook{h}, Facts{History: text}, nil)
 	}
 }

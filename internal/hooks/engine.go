@@ -29,7 +29,9 @@ const (
 	TargetRemoteBranch   = "remote-branch"
 	TargetUserEmail      = "user-email"
 	TargetAddedLines     = "added-lines"
+	TargetHistoryLines   = "history-lines"
 	TargetPaths          = "paths"
+	TargetHistoryPaths   = "history-paths"
 	TargetPeople         = "people"
 )
 
@@ -50,7 +52,9 @@ var TargetDocs = []TargetDoc{
 	{TargetRemoteBranch, "the branch a push goes to on the remote", "item"},
 	{TargetUserEmail, "the email Git would commit as", "item"},
 	{TargetAddedLines, "each line the push or the staged changes add, without its +", "item, line, path"},
+	{TargetHistoryLines, "each line any pushed commit adds, even when a later commit removes it; for a commit, the staged lines", "item, line, path"},
 	{TargetPaths, "each file the push or the commit changes, deletions included; a glob is tried on the path and on the file name", "item, path"},
+	{TargetHistoryPaths, "each file any pushed commit adds or changes, even when a later commit deletes it; a deletion alone is not read", "item, path"},
 	{TargetPeople, "each author and co-author of the commits, once; matches everyone when it has no matcher", "item, person"},
 }
 
@@ -100,10 +104,24 @@ type engine struct {
 	paths    []string
 	lines    []addedLine
 	linesSet bool
+	history  []addedLine
+	histSet  bool
 	people   []*tally
+	// partial is set when a rule read something the facts hold only part of.
+	partial bool
 }
 
-type addedLine struct{ path, text string }
+// addedLine is one added line: its file and, when it was read commit by
+// commit, the commit that added it.
+type addedLine struct{ path, commit, text string }
+
+// where names the line in a finding.
+func (l addedLine) where() string {
+	if l.commit == "" {
+		return l.path
+	}
+	return l.path + " @ " + short(l.commit)
+}
 
 type tally struct {
 	who                  Person
@@ -142,11 +160,7 @@ func newEngine(f Facts) *engine {
 		}
 		authors[key] = true
 	}
-	added := 0
-	for _, l := range e.addedLines() {
-		_ = l
-		added++
-	}
+	added := len(e.addedLines())
 	list := make([]any, 0, len(e.commits))
 	for _, c := range e.commits {
 		list = append(list, c)
@@ -183,21 +197,44 @@ func addedPaths(f Facts) []string {
 }
 
 func (e *engine) addedLines() []addedLine {
-	if e.linesSet {
-		return e.lines
-	}
-	e.linesSet = true
-	file := ""
-	for _, text := range strings.Split(e.f.Added, "\n") {
-		if strings.HasPrefix(text, "+++ ") {
-			file = strings.TrimPrefix(strings.TrimPrefix(text, "+++ "), "b/")
-			continue
-		}
-		if strings.HasPrefix(text, "+") && len(text) <= 2001 {
-			e.lines = append(e.lines, addedLine{file, text[1:]})
-		}
+	if !e.linesSet {
+		e.linesSet, e.lines = true, parseAdded(e.f.Added)
 	}
 	return e.lines
+}
+
+func (e *engine) historyLines() []addedLine {
+	if !e.histSet {
+		e.histSet, e.history = true, parseAdded(e.f.History)
+	}
+	return e.history
+}
+
+// parseAdded reads the form of Facts.Added and Facts.History. No line is left
+// out for its length: minified code and one-line JSON hold keys too.
+func parseAdded(added string) []addedLine {
+	var out []addedLine
+	file, commit := "", ""
+	for text := range strings.SplitSeq(added, "\n") {
+		switch {
+		case strings.HasPrefix(text, "+++ "):
+			file = strings.TrimPrefix(strings.TrimPrefix(text, "+++ "), "b/")
+		case strings.HasPrefix(text, "+"):
+			out = append(out, addedLine{file, commit, text[1:]})
+		case strings.HasPrefix(text, "commit "):
+			commit = strings.TrimPrefix(text, "commit ")
+		}
+	}
+	return out
+}
+
+// clipAt is clip around the match at from: on a long line the start says
+// nothing of what was found.
+func clipAt(text string, from int) string {
+	if from <= 40 || len(text) <= 80 {
+		return clip(text)
+	}
+	return "…" + clip(strings.ToValidUTF8(text[from-20:min(len(text), from+400)], ""))
 }
 
 func clip(text string) string {
@@ -257,9 +294,9 @@ func (e *engine) units(target string) []unit {
 		if e.f.User.Email != "" {
 			out = append(out, unit{text: e.f.User.Email, primary: e.f.User.String()})
 		}
-	case TargetAddedLines:
-		for _, l := range e.addedLines() {
-			out = append(out, unit{text: l.text, primary: l.path, extra: clip(l.text), vars: map[string]any{"line": l.text, "path": l.path}})
+	case TargetHistoryPaths:
+		for _, p := range e.f.HistoryPaths {
+			out = append(out, unit{text: p, primary: p, vars: map[string]any{"path": p}})
 		}
 	case TargetPaths:
 		for _, p := range e.paths {
@@ -336,6 +373,7 @@ func Evaluate(ctx context.Context, list []Hook, facts Facts, run Runner) Result 
 		if eng == nil {
 			eng = newEngine(facts)
 		}
+		eng.partial = false
 		for _, r := range h.Rules {
 			if ctx.Err() != nil {
 				break
@@ -350,8 +388,51 @@ func Evaluate(ctx context.Context, list []Hook, facts Facts, run Runner) Result 
 				result.Findings = append(result.Findings, *finding)
 			}
 		}
+		if eng.partial {
+			// What was not read cannot be called clean. It asks at most: nothing
+			// was found in it either.
+			severity := h.Severity
+			if severity.rank() > Warn.rank() {
+				severity = Warn
+			}
+			result.Findings = append(result.Findings, Finding{HookID: h.ID, HookName: h.Name, Rule: PartialRule,
+				Title: PartialMessage, Template: PartialMessage, Severity: severity, Count: 1})
+		}
 	}
 	return result
+}
+
+// PartialRule and PartialMessage are the finding of a hook that could read only
+// part of the changes.
+const (
+	PartialRule    = "Not everything was checked"
+	PartialMessage = "Not everything was checked: the changes are too large to read in full"
+)
+
+// readsPart reports whether rule r reads something the facts hold only part of.
+func (e *engine) readsPart(r Rule) bool {
+	text := r.Expr + " " + r.If
+	if e.f.AddedTruncated && (slices.Contains(r.Targets, TargetAddedLines) || strings.Contains(text, "addedLineCount")) {
+		return true
+	}
+	if e.f.HistoryTruncated && slices.Contains(r.Targets, TargetHistoryLines) {
+		return true
+	}
+	if len(e.f.Commits) == 0 || e.f.Total <= len(e.f.Commits) {
+		return false
+	}
+	for _, t := range r.Targets {
+		switch t {
+		case TargetSubject, TargetBody, TargetMessage, TargetAuthorEmail, TargetCommitterEmail, TargetCommits, TargetPeople:
+			return true
+		}
+	}
+	for _, name := range []string{"commits", "anyOtherAuthor", "anyCoAuthor", "authorCount"} {
+		if hasWord(text, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func ruleLabel(h Hook, r Rule) string {
@@ -375,6 +456,7 @@ func (e *engine) rule(ctx context.Context, h Hook, r Rule, run Runner) (*Finding
 	if r.Command != "" {
 		return e.command(ctx, h, r, severity, run)
 	}
+	e.partial = e.partial || e.readsPart(r)
 	match, err := e.matcher(r)
 	if err != nil {
 		return nil, err
@@ -383,24 +465,23 @@ func (e *engine) rule(ctx context.Context, h Hook, r Rule, run Runner) (*Finding
 	var items []Item
 	count := 0
 	seen := map[string]bool{}
-	visit := func(u unit, target string) error {
-		hit, err := match(u, target)
-		if err != nil {
-			return err
-		}
-		if hit == r.Not {
-			return nil
-		}
+	add := func(u unit) {
 		key := u.primary + "\x00" + u.extra
 		if seen[key] {
-			return nil
+			return
 		}
 		seen[key] = true
 		count++
 		if len(items) < ItemLimit {
 			items = append(items, Item{Primary: u.primary, Extra: u.extra, Authored: u.authored, CoAuthored: u.coAuthored})
 		}
-		return nil
+	}
+	visit := func(u unit, target string) error {
+		hit, err := match(u, target)
+		if err == nil && hit != r.Not {
+			add(u)
+		}
+		return err
 	}
 	if len(targets) == 0 {
 		if err := visit(unit{}, ""); err != nil {
@@ -409,12 +490,46 @@ func (e *engine) rule(ctx context.Context, h Hook, r Rule, run Runner) (*Finding
 		items = nil
 	}
 	for _, target := range targets {
-		for _, u := range e.units(target) {
+		var lines []addedLine
+		switch target {
+		case TargetAddedLines:
+			lines = e.addedLines()
+		case TargetHistoryLines:
+			lines = e.historyLines()
+		}
+		// Lines come by the hundred thousand: they are tested as they are, and
+		// only what an expression or a finding needs is made of them.
+		for _, l := range lines {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			if len(r.Hint) > 0 && target == TargetAddedLines && !containsAny(u.text, r.Hint) {
+			if len(r.Hint) > 0 && !containsAny(l.text, r.Hint) {
 				continue
+			}
+			u := unit{text: l.text}
+			if r.Expr != "" {
+				u.vars = map[string]any{"line": l.text, "path": l.path}
+			}
+			hit, err := match(u, target)
+			if err != nil {
+				return nil, err
+			}
+			if hit == r.Not {
+				continue
+			}
+			from := 0
+			if r.Regex != "" && !r.Not {
+				if re, err := compileRegex(r.Regex); err == nil {
+					if at := re.FindStringIndex(l.text); at != nil {
+						from = at[0]
+					}
+				}
+			}
+			add(unit{primary: l.where(), extra: clipAt(l.text, from)})
+		}
+		for _, u := range e.units(target) {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
 			}
 			if err := visit(u, target); err != nil {
 				return nil, err
@@ -506,7 +621,7 @@ func (e *engine) matcher(r Rule) (func(u unit, target string) (bool, error), err
 	case len(r.Glob) > 0:
 		return func(u unit, target string) (bool, error) {
 			switch target {
-			case TargetPaths:
+			case TargetPaths, TargetHistoryPaths:
 				return MatchAny(r.Glob, u.text) || MatchAny(r.Glob, path.Base(u.text)), nil
 			case TargetAuthorEmail, TargetCommitterEmail, TargetUserEmail:
 				return MatchAnyFold(r.Glob, u.text), nil

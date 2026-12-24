@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/workbench"
 	"github.com/egoist/mygo/ui"
 )
@@ -43,8 +45,32 @@ func (a *app) confirmDeleteWorkbenchBranch(w *workbenchState, repoPath, name str
 		detail:       "A branch that is not merged will ask for one more confirmation before its commits are discarded.",
 		confirmLabel: "Delete",
 		destructive:  true,
-		run:          func() { a.deleteWorkbenchBranch(w, repoPath, name, false) },
+		run: func() {
+			a.guardWorkbenchDelete(repoPath, name, func() { a.deleteWorkbenchBranch(w, repoPath, name, false) })
+		},
 	})
+}
+
+// guardWorkbenchDelete runs the pre-delete-branch hooks for a branch of a
+// repository that is not the open one.
+func (a *app) guardWorkbenchDelete(repoPath, name string, proceed func()) {
+	a.guardDeletionIn(repoPath, false, []string{name}, func(ctx context.Context) (repository.BranchHookSession, func(), error) {
+		opened, err := repository.Opener{}.Open(ctx, repoPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		done := func() {
+			if closer, ok := opened.(io.Closer); ok {
+				_ = closer.Close()
+			}
+		}
+		session, ok := opened.(repository.BranchHookSession)
+		if !ok {
+			done()
+			return nil, nil, errors.New("this repository cannot be checked")
+		}
+		return session, done, nil
+	}, func([]string) { proceed() })
 }
 
 func (a *app) deleteWorkbenchBranch(w *workbenchState, repoPath, name string, force bool) {
