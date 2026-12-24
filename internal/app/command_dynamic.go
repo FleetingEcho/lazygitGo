@@ -571,7 +571,7 @@ func firstWord(line string) string {
 // mode and offers to search the host for text the loaded page may not hold.
 func changeRequestPaletteSpecs(a *app, rest string) []commandSpec {
 	state := &a.changeRequests
-	if a.session == nil || a.jjMode() {
+	if a.session == nil {
 		return nil
 	}
 	if !state.loaded && !state.loading {

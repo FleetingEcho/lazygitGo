@@ -124,10 +124,15 @@ func (a *app) selectableCommitList(state *listState, items func() []repository.C
 }
 
 // commitRowIdentity is what a commit row shows that can change.
-type commitRowIdentity struct{ hash, subject, author, tags string }
+type commitRowIdentity struct {
+	hash, subject, author, tags string
+	// Abandoning one version of a change ends this for the others, whose
+	// hashes stay.
+	divergent bool
+}
 
 func commitRowKey(commit repository.Commit) commitRowIdentity {
-	return commitRowIdentity{commit.Hash, commit.Subject, commit.AuthorName, strings.Join(commit.Tags(), "\n")}
+	return commitRowIdentity{commit.Hash, commit.Subject, commit.AuthorName, strings.Join(commit.Tags(), "\n"), commit.Divergent}
 }
 
 // cancelCommitSelection leaves batch mode and discards every checked commit;
@@ -236,13 +241,13 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 			a.confirmRevertSelectedCommits()
 		}))
 	} else if a.workspaceTab != sectionReflog {
-		m.Item(tr("Parallelize")).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
-			action := repository.JJAction{Kind: repository.JJParallelize}
+		offer := func(title, subject string, kind repository.JJActionKind) {
+			action := repository.JJAction{Kind: kind}
 			for _, commit := range selected {
 				action.Revisions = append(action.Revisions, commit.Hash)
 			}
-			a.offerJJAction("Parallelize", trf("%d changes", len(selected)), action)
-			// The rewritten changes get new hashes, so the checks go.
+			a.offerJJAction(title, subject, action)
+			// The action moves on from the checked commits, so the checks go.
 			if request := a.confirm; request != nil {
 				run := request.run
 				request.run = func() {
@@ -250,6 +255,16 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 					run()
 				}
 			}
+		}
+		m.Item(tr("New merge change")).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
+			parents := make([]string, 0, len(selected))
+			for _, commit := range selected {
+				parents = append(parents, commit.ShortHash+" · "+commitSubject(commit))
+			}
+			offer("New merge change", strings.Join(parents, "\n"), repository.JJMerge)
+		}))
+		m.Item(tr("Parallelize")).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
+			offer("Parallelize", trf("%d changes", len(selected)), repository.JJParallelize)
 		}))
 	}
 	m.Separator()

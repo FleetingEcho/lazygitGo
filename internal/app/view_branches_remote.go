@@ -652,6 +652,11 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 	}))
 	if !a.canMutateGitWorkspace() {
 		if a.jjMode() {
+			if entry.branch.JJBookmark.PendingDeletion {
+				m.Item(tr("Delete on remote")).Disabled(a.actionBusy).OnClick(handler(func() {
+					a.previewJJPushDeletion(entry.remote.Name, entry.branch.Name)
+				}))
+			}
 			kind, label := repository.JJBookmarkTrack, "Track bookmark"
 			if entry.branch.JJBookmark.Tracked {
 				kind, label = repository.JJBookmarkUntrack, "Untrack bookmark"

@@ -39,14 +39,32 @@ func jjReviewFixture(t *testing.T) *harness {
 	return h
 }
 
-func TestJJRequestsAreHiddenAndOfferPublishedSourcesOnly(t *testing.T) {
+// The page reads the server as in a Git repository, and its button starts jj's
+// own form.
+func TestJJShowsPullRequests(t *testing.T) {
+	h := jjReviewFixture(t)
+	a := h.app
+	if !a.sectionVisible(sectionPullRequests) {
+		t.Fatal("the Pull Request page is hidden in a jj repository")
+	}
+	a.setWorkspaceTab(sectionPullRequests)
+	h.waitFor(t, "the requests", func() bool { return len(a.changeRequests.items) == 1 })
+	h.refresh()
+	if !h.tester.HasText("JJ review") {
+		t.Fatalf("no request row: %q", h.texts())
+	}
+	if len(changeRequestPaletteSpecs(a, "")) != 1 {
+		t.Fatal("the palette does not offer the request")
+	}
+	a.openExternalURL = func(string) {}
+	h.clickButton(t, "New pull request")
+	if a.confirm == nil || a.confirm.confirmLabel != "Open in browser" {
+		t.Fatalf("no jj request form: %+v", a.confirm)
+	}
+}
+
+func TestJJRequestsOfferPublishedSourcesOnly(t *testing.T) {
 	a := jjReviewFixture(t).app
-	if a.sectionVisible(sectionPullRequests) {
-		t.Fatal("the Pull Request page is shown in a jj repository")
-	}
-	if specs := changeRequestPaletteSpecs(a, "x"); len(specs) != 0 {
-		t.Fatalf("palette offers requests: %+v", specs)
-	}
 	project, ok := a.jjRequestProject()
 	if !ok || len(project.sources) != 1 || project.sources[0] != "feature/x" || len(project.targets) != 3 {
 		t.Fatalf("incorrect published refs: %+v", project)

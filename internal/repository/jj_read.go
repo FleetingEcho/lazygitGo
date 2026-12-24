@@ -16,7 +16,7 @@ import (
 
 // jjCommitTemplate prints one JSON object per commit. jj serializes the
 // commit and the ref lists itself; only the object around them is built here.
-const jjCommitTemplate = `"{\"commit\":" ++ json(self) ++ ",\"local\":" ++ json(local_bookmarks) ++ ",\"remote\":" ++ json(remote_bookmarks) ++ ",\"tags\":" ++ json(tags) ++ ",\"wc\":" ++ json(current_working_copy) ++ ",\"empty\":" ++ json(empty) ++ ",\"conflict\":" ++ json(conflict) ++ ",\"immutable\":" ++ json(immutable) ++ "}\n"`
+const jjCommitTemplate = `"{\"commit\":" ++ json(self) ++ ",\"local\":" ++ json(local_bookmarks) ++ ",\"remote\":" ++ json(remote_bookmarks) ++ ",\"tags\":" ++ json(tags) ++ ",\"wc\":" ++ json(current_working_copy) ++ ",\"empty\":" ++ json(empty) ++ ",\"conflict\":" ++ json(conflict) ++ ",\"immutable\":" ++ json(immutable) ++ ",\"divergent\":" ++ json(divergent) ++ "}\n"`
 
 const jjOperationTemplate = `"{\"id\":" ++ json(self.id()) ++ ",\"description\":" ++ json(self.description()) ++ ",\"user\":" ++ json(self.user()) ++ ",\"workspace\":" ++ json(self.workspace_name()) ++ ",\"time\":" ++ json(self.time().end()) ++ "}\n"`
 
@@ -42,6 +42,7 @@ type jjLogEntry struct {
 	Empty       bool    `json:"empty"`
 	Conflict    bool    `json:"conflict"`
 	Immutable   bool    `json:"immutable"`
+	Divergent   bool    `json:"divergent"`
 }
 
 type jjRef struct {
@@ -208,6 +209,7 @@ func (entry jjLogEntry) commit() Commit {
 		Empty:         entry.Empty,
 		Conflict:      entry.Conflict,
 		Immutable:     entry.Immutable,
+		Divergent:     entry.Divergent,
 	}
 	for _, parent := range c.Parents {
 		if parent != jjRootCommit {

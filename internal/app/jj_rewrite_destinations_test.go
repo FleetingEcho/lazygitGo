@@ -32,6 +32,17 @@ func TestJJRebaseDestinationsIncludeBookmarks(t *testing.T) {
 			t.Errorf("labels[%d] = %q, want %q", i, form.labels[i], label)
 		}
 	}
+	// The present parent can stay beside a new one, but not twice the same.
+	if len(form.alsoLabels) != 4 || form.hashes[form.alsoLabels[0]] != "" || form.hashes[form.alsoLabels[1]] != "pppppppppp" {
+		t.Errorf("second parents = %q", form.alsoLabels)
+	}
+	form.loaded, form.destination = true, want[0]
+	if !form.ready(repository.JJRebaseRevision) {
+		t.Error("a rebase without a second parent is refused")
+	}
+	if form.also = want[0]; form.ready(repository.JJRebaseRevision) {
+		t.Error("the same parent is accepted twice")
+	}
 	if form.hashes["topic · tttttttt"] != "tttttttttt1234" {
 		t.Errorf("topic hash = %q", form.hashes["topic · tttttttt"])
 	}

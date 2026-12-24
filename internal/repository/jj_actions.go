@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -57,6 +58,7 @@ const (
 	JJHunkDiscard // take part of one file out of the change
 	JJTrack       // Paths are tracked although an ignore rule matches them
 	JJParallelize // Revisions become siblings instead of a chain
+	JJMerge       // a new change on top of all Revisions, in their order
 )
 
 func validJJOperationID(id OperationID) bool {
@@ -166,6 +168,7 @@ type JJAction struct {
 	Description           string
 	File                  File
 	Destination           string   // full commit ID a rebase moves onto
+	AlsoOnto              string   // a rebase's second parent, making a merge, or ""
 	Paths                 []string // the files a split or a restore takes
 	Operation             OperationID
 	Path                  string // where a new workspace goes
@@ -226,6 +229,18 @@ func (a JJAction) args() ([]string, error) {
 			args = append(args, set)
 		}
 		return args, nil
+	case JJMerge:
+		if len(a.Revisions) < 2 {
+			return nil, errors.New("choose at least two changes")
+		}
+		args := []string{"new"}
+		for i, revision := range a.Revisions {
+			if !validHistoryPatchSHA(revision) || slices.Contains(a.Revisions[:i], revision) {
+				return nil, errors.New("choose at least two changes")
+			}
+			args = append(args, "visible() & "+jjIDRevset(revision))
+		}
+		return args, nil
 	case JJUntrack:
 		if len(a.Paths) == 0 {
 			return nil, errors.New("choose a file")
@@ -279,7 +294,14 @@ func (a JJAction) args() ([]string, error) {
 		if a.Kind == JJRebaseSource {
 			flag = "--source"
 		}
-		return []string{"rebase", flag, rev, "--onto", "visible() & " + jjIDRevset(a.Destination)}, nil
+		args := []string{"rebase", flag, rev, "--onto", "visible() & " + jjIDRevset(a.Destination)}
+		if a.AlsoOnto != "" {
+			if !validHistoryPatchSHA(a.AlsoOnto) || a.AlsoOnto == a.Destination {
+				return nil, errors.New("choose two different parents")
+			}
+			args = append(args, "--onto", "visible() & "+jjIDRevset(a.AlsoOnto))
+		}
+		return args, nil
 	case JJSquashParent:
 		// Without either flag jj would open an editor to merge descriptions.
 		if message := strings.TrimSpace(a.Description); message != "" {

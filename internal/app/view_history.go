@@ -631,6 +631,10 @@ func jjCommitMarks(commit repository.Commit, secondary s.Attr, selected func() b
 	if commit.Immutable {
 		rowBadge(tr("Immutable"), selected).Style(s.Shrink(0))
 	}
+	if commit.Divergent {
+		rowBadge(tr("Divergent"), selected).Style(s.Shrink(0)).
+			Tooltip(tr("This change has more than one version. Keep one and abandon the others."))
+	}
 }
 
 // commitRowInput gives a commit row its batch click and its context menu. A
