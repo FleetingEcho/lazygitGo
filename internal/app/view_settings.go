@@ -2083,7 +2083,7 @@ func (a *app) sceneSettings() {
 			func() float64 { return tune().deep() }, func(tune *backdropTune, v float64) { tune.Deep = &v })
 	})
 	ui.Show(live(func() bool { return scene() != nil && scene().fished }), func() {
-		slider("Fishing boats", "How many go out to fish at night", inkBoatsLeast, inkBoatsMost, 1,
+		slider("Boats on the water", "How many there are; from two on, one is a ferry", inkBoatsLeast, inkBoatsMost, 1,
 			func(v float64) string { return fmt.Sprintf("%.0f", v) },
 			func() float64 { return float64(normalizeInkBoats(tune().Boats)) },
 			func(tune *backdropTune, v float64) { tune.Boats = int(math.Round(v)) })

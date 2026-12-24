@@ -54,7 +54,7 @@ func setBackdrop(settings appSettings) {
 }
 
 // backdropShow is the effect last set, and backdropTurn counts the times it was
-// another than before.
+// another than before, or the window was put away.
 var (
 	backdropShow string
 	backdropTurn atomic.Int64
@@ -377,8 +377,19 @@ func backdropSheetOr(r ui.Rect) ui.Rect {
 	return backdropSheet
 }
 
-// drawSpaceBackdrop paints the background effect over r.
-func drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
+// backdropWaits is how often the effect looks, in a second, whether the first
+// page is there.
+const backdropWaits = 10
+
+// backdropOpen is set once Home or the workspace that was open last shows. The
+// effect plays from then on, and not while the app still opens.
+var backdropOpen bool
+
+// drawSpaceBackdrop paints the background effect over r, which is the page.
+func (a *app) drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
+	if a.state != stateLoading {
+		backdropOpen = true
+	}
 	backdropSheet = r
 	drawBackdrop(p, r, 1, 0.55)
 }
@@ -391,6 +402,10 @@ func drawSpaceCard(p *ui.Painter, r ui.Rect) { drawBackdrop(p, r, 0.6, 0.3) }
 func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
 	dark := p.Theme().Dark
 	if !backdropShows(dark) {
+		return
+	}
+	if !backdropOpen {
+		p.AnimationFrameRate(backdropWaits)
 		return
 	}
 	scene := currentScene.Load()
@@ -499,6 +514,12 @@ func backdropSeconds(p *ui.Painter) float64 {
 		return 0
 	}
 	clock := &backdropClock
+	if turn := backdropTurn.Load(); clock.turn != turn {
+		// It begins just after zero, at which it would stand under way, and
+		// waits there if the window is not the active one.
+		clock.turn, clock.at, clock.since = turn, p.Now(), time.Time{}
+		clock.seconds = 1.0 / backdropRate
+	}
 	if backdropPaused {
 		return clock.seconds
 	}
@@ -522,10 +543,6 @@ func backdropSeconds(p *ui.Painter) float64 {
 	}
 	// After a rest, or in the window of another clock, it takes one step and
 	// gathers speed from there.
-	if turn := backdropTurn.Load(); clock.turn != turn {
-		clock.turn, clock.at, clock.since = turn, now, time.Time{}
-		clock.seconds = step.Seconds()
-	}
 	if since := now.Sub(clock.at); since >= step*3/4 || since < 0 {
 		if since < 0 || since > max(4*step, backdropGap) {
 			since, clock.since = step, now

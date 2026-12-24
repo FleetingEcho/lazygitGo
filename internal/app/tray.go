@@ -248,6 +248,8 @@ type trayCloseWindow interface {
 // separate AppKit space: hiding its window in place strands a black space, so
 // leave it first and hide only once AppKit reports the transition finished.
 func hideWindowForTray(window trayCloseWindow) {
+	// Opened again, it is as if the app had started: the effect plays anew.
+	backdropTurn.Add(1)
 	if !window.IsFullScreen() {
 		window.Hide()
 		return
