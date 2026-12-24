@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -180,6 +181,51 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	}
 	if keys := codeSearchIndexKeysFor(a.location.String()); len(keys) != 1 || keys[0] != filepath.Base(reopened.directory) {
 		t.Fatalf("cache cleanup keys %q do not name %q", keys, reopened.directory)
+	}
+}
+
+// TestContainerDownloadsFiles runs against a real container, named as in
+// LAZYGITGO_TEST_CONTAINER=docker:name. Try one with BusyBox, such as Alpine.
+func TestContainerDownloadsFiles(t *testing.T) {
+	engine, name, ok := strings.Cut(os.Getenv("LAZYGITGO_TEST_CONTAINER"), ":")
+	if !ok {
+		t.Skip("set LAZYGITGO_TEST_CONTAINER=engine:name to test against a container")
+	}
+	connector, err := sshworkspace.NewConnector(sshworkspace.NewMemorySecretStore(), filepath.Join(t.TempDir(), "known_hosts"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := connector.Connect(t.Context(), sshworkspace.ContainerProfile(engine, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	root := "/tmp/lazygitgo-download-" + fmt.Sprint(time.Now().UnixNano())
+	defer func() { _ = client.RemoveAll(root) }()
+	names := []string{"-dash", "a b/it's.txt", `back\nslash`, "子 目录/文件.go"}
+	for _, name := range names {
+		if err := client.MkdirAll(root + "/" + path.Dir(name)); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.WriteFileAtomic(root+"/"+name, []byte("in "+name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[string]string{}
+	// One vanished since it was listed.
+	if err := downloadRemoteFiles(t.Context(), client, root, slices.Insert(slices.Clone(names), 1, "gone"), func(name string, content []byte) error {
+		got[name] = string(content)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if got[name] != "in "+name {
+			t.Errorf("%q = %q", name, got[name])
+		}
+	}
+	if len(got) != len(names) {
+		t.Errorf("downloaded %q", got)
 	}
 }
 
