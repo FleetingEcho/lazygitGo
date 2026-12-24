@@ -191,6 +191,12 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 	m.Item(tr("Open in browser")).Disabled(!canOpen(item.URL)).OnClick(handler(func() {
 		open(item.URL)
 	}))
+	if a.canOpenRequestWorktree(item) {
+		m.Item(tr("Open in new worktree")).Disabled(a.actionBusy).OnClick(handler(func() {
+			choose()
+			a.openRequestWorktree(item)
+		}))
+	}
 	m.Submenu(tr("Open page in browser"), func(sub *ui.Menu) {
 		entries := []struct {
 			label, target, branch string

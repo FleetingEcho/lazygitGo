@@ -760,6 +760,10 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 }
 
 func (a *app) requestHeaderButtons(item forge.ChangeRequest) {
+	ui.Show(liveBool(func() bool { return a.canOpenRequestWorktree(item) }), func() {
+		iconTextButtonState("Open in new worktree", "Fetch this request's code into a folder of its own; your work here stays as it is", worktreesIcon, false,
+			func() bool { return a.actionBusy }, func() { a.openRequestWorktree(item) }).Style(s.NoShrink(true))
+	})
 	flatIconButton("Open in browser", "Open this request on "+changeRequestProviderName(item.Provider), externalLinkIcon, 15, 4,
 		func() bool { return item.URL == "" || a.openExternalURL == nil }, func() { a.openExternalURL(item.URL) })
 	flatIconButton("Refresh request details", "Reload files, commits and discussions", refreshIcon, 15, 4,
