@@ -201,7 +201,13 @@ func (a *app) confirmDeleteSelectedBranches(force bool) {
 					var failures []string
 					unmerged = nil
 					for _, name := range names {
-						if err := requireBranchRemoteSession(session).DeleteBranch(ctx, name, force); err != nil {
+						remove := deleteMergedBranch
+						if force {
+							remove = func(ctx context.Context, session repository.Session, name string) error {
+								return requireBranchRemoteSession(session).DeleteBranch(ctx, name, true)
+							}
+						}
+						if err := remove(ctx, session, name); err != nil {
 							if !force && isUnmergedBranchError(err) {
 								unmerged = append(unmerged, name)
 								continue

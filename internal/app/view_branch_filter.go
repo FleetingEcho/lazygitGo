@@ -27,10 +27,14 @@ type branchListFilter struct {
 	Author   string
 	Message  string
 	Upstream string
-	Status   string // "", "unpushed", "behind", "gone" or "none"
+	Status   string // "", "unpushed", "behind", "gone", "none" or branchStatusSquashed
 	Since    time.Time
 	Until    time.Time
 }
+
+// branchStatusSquashed keeps the branches whose changes the default branch has by
+// a squash merge. What those are is found in the background, not in the branch.
+const branchStatusSquashed = "squashed"
 
 func (f branchListFilter) active() bool { return f != branchListFilter{} }
 
@@ -154,6 +158,8 @@ func branchStatusLabel(status string) string {
 		return tr("Upstream gone")
 	case "none":
 		return tr("No upstream")
+	case branchStatusSquashed:
+		return tr("Squash merged")
 	}
 	return ""
 }
@@ -348,7 +354,7 @@ func (a *app) branchListFilterBody(draft *branchListFilter) {
 			filterField(branchIcon, "State", func() {
 				filterChoice(&draft.Status, "Filter by state", [][2]string{
 					{"", "Any state"}, {"unpushed", "Unpushed commits"}, {"behind", "Behind upstream"},
-					{"gone", "Upstream gone"}, {"none", "No upstream"},
+					{"gone", "Upstream gone"}, {"none", "No upstream"}, {branchStatusSquashed, "Squash merged"},
 				})
 			})
 		})
