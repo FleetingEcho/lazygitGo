@@ -259,6 +259,50 @@ After a search, comparing the size and times of all 98,264 files with the index 
 
 Refreshing the first log after a 1 MiB append took **73.3 ms**. The index reuses unchanged filters but still reads the file to verify each block. Refresh time therefore depends on the existing log size as well as the append size.
 
+### Windows results
+
+Measured on 2026-12-24 with Go 1.27.3 and `CGO_ENABLED=0` on an AMD Ryzen 7 9800X3D (8 cores, 32 GB) running Windows 11, at `0aa002bc` (`FLT3`). The kernel worktree was at `204d9a62039b`, with 98,139 tracked regular paths, 13 of them reported as modified by Git. Defender real-time protection was reported as off, and ordinary desktop applications were open. The method is the same as on macOS, but the machine and kernel commit differ, so the results do not compare the systems alone.
+
+| Fixture | Indexed files | Build to ready | Cache | Peak working set |
+| --- | ---: | ---: | ---: | ---: |
+| Linux kernel | 98,091 | 19.31 s | 119.6 MB | 515 MiB |
+| 14 logs of about 150 MiB each | 14 | 3.01 s | 34.9 MB | 129.8 MiB |
+| Single-line JSON, about 150 MiB | 1 | 418 ms | 2.61 MB | 80.6 MiB |
+
+| Query | Case | Matches | Files | First 500 | All results |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `spin_lock_irqsave` | match | 16,000 | 3,456 | 23.8 ms | 207.4 ms |
+| `dma_alloc_coherent` | match | 2,010 | 849 | 70.8 ms | 139.3 ms |
+| `TODO` | match | 6,467 | 3,201 | 21.1 ms | 218.4 ms |
+| `prompt` | ignore | 1,118 | 329 | 390.2 ms | 513.2 ms |
+| `properties` | ignore | 38,831 | 9,076 | 25.9 ms | 456.3 ms |
+| `内存管理` | ignore | 45 | 23 | — | 18.1 ms |
+| `错误` | ignore | 511 | 108 | 16.7 ms | 22.9 ms |
+| `CPU 的` | ignore | 9 | 8 | — | 17.2 ms |
+| `müller` | ignore | 4 | 3 | — | 16.9 ms |
+| `привет` | ignore | 0 | 0 | — | 14.7 ms |
+| `spin_(lock\|unlock)_irqsave` | match, regex | 16,000 | 3,456 | 23.5 ms | 224.1 ms |
+| `static .*_probe\(` | match, regex | 11,189 | 9,837 | 47.6 ms | 461.8 ms |
+| `错误\|内存` | match, regex | 1,960 | 187 | 14.7 ms | 31.8 ms |
+
+Separate `git grep` searches with the same case setting gave the same match and file totals for all 13 queries.
+
+| Fixture | Hits | Match case | Ignore case |
+| --- | ---: | ---: | ---: |
+| 2.05 GiB of logs | 14 | 35.6 ms | 96.3 ms |
+| Single-line JSON | 1 | 2.00 ms | 3.62 ms |
+
+The regex `Timeout[A-Z]xception` took **46.2 ms** over the logs. Refreshing the first log after a 1 MiB append took **90.2 ms**. The background check of file sizes and times after a search took **1.12 s**.
+
+The first engine (`FLT1`, `7994e33e`) was measured earlier on the same PC and kernel commit. Its index was ready in 21.3 s and took 100.8 MB.
+
+| Query | `FLT1`: first 500 | `FLT3`: first 500 | `FLT1`: all results | `FLT3`: all results |
+| --- | ---: | ---: | ---: | ---: |
+| `spin_lock_irqsave` | 23.5 ms | 23.8 ms | 271.1 ms | 207.4 ms |
+| `dma_alloc_coherent` | 81.6 ms | 70.8 ms | 169.2 ms | 139.3 ms |
+| `TODO` | 270.4 ms | 21.1 ms | 3,224.4 ms | 218.4 ms |
+| `prompt` | 597.0 ms | 390.2 ms | 796.3 ms | 513.2 ms |
+
 ### Reproducing the measurements
 
 The opt-in [TestFlitPerformance](../internal/app/code_search_performance_test.go) runs in a separate test process per fixture. On macOS, run these commands at the repository root with the Linux checkout in `../linux`. Allow about 3 GiB of free space for generated data in addition to Go's build cache. The kernel checkout is only read.
@@ -274,14 +318,27 @@ for fixture in kernel logs json; do
 done
 ```
 
+On Windows, run the same test in PowerShell with the checkout in `..\linux`. This does not record peak memory.
+
+```powershell
+$env:FLIT_ROOT = (Resolve-Path ..\linux).Path
+$env:GIT_OPTIONAL_LOCKS = '0'; $env:CGO_ENABLED = '0'; $env:GOWORK = 'off'
+$test = Join-Path $env:TEMP 'flit.test.exe'
+go test -c -o $test ./internal/app
+foreach ($fixture in 'kernel', 'logs', 'json') {
+  $env:FLIT_PERF = $fixture
+  & $test '-test.run=^TestFlitPerformance$' '-test.v' '-test.count=1' '-test.timeout=8m'
+}
+```
+
 - **Build.** Start with an empty index directory for each build. Time the main build, opening and validating the live index, and waiting for all block indexes. File enumeration and fixture generation happen before timing. The OS file cache stays warm. Cache size sums file lengths in the index directory after the last build, including the manifest and all block indexes. MB means 1,000,000 bytes.
 - **Query.** Use the live index with default relevance ranking and no editor boosts. Time to the first 500 includes verification, ranking and row construction. Total time starts at the same point and ends when all ranked rows are ready. Typing delay, rendering and count checks are outside the timer. The test checks per-file counts across runs. The kernel table says which queries match case. The synthetic queries use `ConnectionTimeoutException` with case matching and `connectiontimeoutexception` with case folding.
 - **Large files.** Each synthetic file contains one `ConnectionTimeoutException` after 74 MiB of filler. The logs repeat a 32-byte line. The single-line JSON contains a string of repeated `x` characters. These sparse hits on repetitive input favor block filtering. A common term, or a regex without fixed text, can require reading most or all of a file.
 - **Append.** Append 1 MiB to the first log before each refresh, including warm-up. Time from marking the change through publication of the refreshed blocks. This includes reading and verifying the old prefix. File writing and watcher debounce are outside the timer.
-- **Memory.** Peak RSS is the maximum resident set size from macOS `/usr/bin/time -l`, converted from bytes to MiB. It covers the entire test process, including fixture generation, all builds, queries and any refreshes. It cannot isolate the memory cost of a single query.
+- **Memory.** Peak RSS is the maximum resident set size from macOS `/usr/bin/time -l`, converted from bytes to MiB. On Windows it is the peak working set of the test process (`PeakWorkingSet64`), read every 100 ms until exit. It covers the entire test process, including fixture generation, all builds, queries and any refreshes. It cannot isolate the memory cost of a single query.
 
 <details>
-<summary>Measured samples in run order</summary>
+<summary>Measured samples in run order: macOS</summary>
 
 ```text
 kernel
@@ -336,6 +393,66 @@ ConnectionTimeoutException matches=1 files=1
 connectiontimeoutexception all median=2.982333ms samples=[3.14925ms 2.982333ms 2.9355ms 3.396375ms 2.950459ms]
 connectiontimeoutexception matches=1 files=1
 104497152  maximum resident set size (bytes)
+```
+
+</details>
+
+<details>
+<summary>Measured samples in run order: Windows</summary>
+
+```text
+kernel
+build median=19.3050394s samples=[19.3050394s 19.3502445s 19.3698657s 19.2857251s 19.2629336s]
+fixture=kernel regular=98139 indexed=98091 blocks_files=11 cache_bytes=119648506
+spin_lock_irqsave all median=207.4316ms samples=[208.3623ms 209.7109ms 204.5911ms 204.8354ms 207.4316ms]
+spin_lock_irqsave matches=16000 files=3456 first500=23.7633ms samples=[23.9371ms 23.7633ms 21.7766ms 22.2385ms 25.1067ms]
+dma_alloc_coherent all median=139.3473ms samples=[139.3473ms 138.7334ms 140.588ms 139.3698ms 135.3417ms]
+dma_alloc_coherent matches=2010 files=849 first500=70.8115ms samples=[72.3107ms 72.1366ms 70.3602ms 70.8115ms 69.6244ms]
+TODO all median=218.4137ms samples=[218.4137ms 217.0298ms 216.5721ms 218.8358ms 218.9523ms]
+TODO matches=6467 files=3201 first500=21.0602ms samples=[22.3512ms 20.4952ms 21.0602ms 19.61ms 21.53ms]
+prompt all median=513.22ms samples=[506.2645ms 522.7299ms 509.1672ms 513.22ms 516.6643ms]
+prompt matches=1118 files=329 first500=390.2166ms samples=[390.2166ms 402.6462ms 390.1429ms 387.932ms 400.7388ms]
+properties all median=456.2647ms samples=[466.2614ms 456.2647ms 450.1446ms 459.5185ms 455.2654ms]
+properties matches=38831 files=9076 first500=25.9363ms samples=[25.9363ms 25.9006ms 24.7517ms 27.5922ms 27.5908ms]
+内存管理 all median=18.0577ms samples=[17.173ms 19.0837ms 17.5586ms 18.0577ms 18.2275ms]
+内存管理 matches=45 files=23
+错误 all median=22.8744ms samples=[23.6924ms 24.3555ms 20.6381ms 22.8744ms 21.5773ms]
+错误 matches=511 files=108 first500=16.7229ms samples=[18.0511ms 17.8453ms 15.5309ms 16.7229ms 15.4184ms]
+CPU 的 all median=17.2229ms samples=[16.9747ms 17.482ms 17.2229ms 17.559ms 16.0746ms]
+CPU 的 matches=9 files=8
+müller all median=16.8893ms samples=[16.8893ms 17.1384ms 16.2947ms 16.3339ms 17.1527ms]
+müller matches=4 files=3
+привет all median=14.7065ms samples=[16.5327ms 14.6728ms 14.7065ms 14.5176ms 17.1519ms]
+привет matches=0 files=0
+re:spin_(lock|unlock)_irqsave all median=224.0731ms samples=[225.9529ms 223.4311ms 221.2883ms 226.6991ms 224.0731ms]
+re:spin_(lock|unlock)_irqsave matches=16000 files=3456 first500=23.4866ms samples=[25.4277ms 22.6158ms 21.4425ms 25.5377ms 23.4866ms]
+re:static .*_probe\( all median=461.7615ms samples=[461.1455ms 462.7892ms 472.1933ms 461.7615ms 459.0729ms]
+re:static .*_probe\( matches=11189 files=9837 first500=47.5874ms samples=[47.0014ms 49.5957ms 46.8639ms 49.7022ms 47.5874ms]
+re:错误|内存 all median=31.8238ms samples=[29.4451ms 29.5664ms 33.3846ms 32.9429ms 31.8238ms]
+re:错误|内存 matches=1960 files=187 first500=14.6991ms samples=[14.6991ms 14.0211ms 14.7753ms 16.449ms 14.5423ms]
+check after a search median=1.1199274s samples=[1.118199s 1.1223486s 1.1291674s 1.1199274s 1.1182093s]
+peak working set 515 MiB
+
+logs
+build median=3.0097206s samples=[3.0264754s 3.0097206s 2.9866175s 3.0025649s 3.0170706s]
+fixture=logs regular=14 indexed=14 blocks_files=14 cache_bytes=34870827
+ConnectionTimeoutException all median=35.6304ms samples=[35.6499ms 35.6304ms 36.8855ms 33.7532ms 34.5879ms]
+ConnectionTimeoutException matches=14 files=14
+connectiontimeoutexception all median=96.3282ms samples=[95.046ms 97.2846ms 96.3282ms 94.9788ms 98.7763ms]
+connectiontimeoutexception matches=14 files=14
+re:Timeout[A-Z]xception all median=46.1566ms samples=[48.1933ms 45.2416ms 48.3189ms 45.1765ms 46.1566ms]
+re:Timeout[A-Z]xception matches=14 files=14
+append refresh median=90.2361ms samples=[89.8119ms 89.6901ms 90.2361ms 91.2296ms 91.5529ms]
+peak working set 129.8 MiB
+
+json
+build median=417.7335ms samples=[421.7614ms 414.9174ms 418.9685ms 417.7335ms 416.6366ms]
+fixture=json regular=1 indexed=1 blocks_files=1 cache_bytes=2612726
+ConnectionTimeoutException all median=2.0043ms samples=[999.5µs 2.1126ms 1.3899ms 2.0043ms 2.0624ms]
+ConnectionTimeoutException matches=1 files=1
+connectiontimeoutexception all median=3.6192ms samples=[4.1039ms 3.618ms 3.6192ms 4.154ms 3.5928ms]
+connectiontimeoutexception matches=1 files=1
+peak working set 80.6 MiB
 ```
 
 </details>
