@@ -144,40 +144,6 @@ func (a *app) requestLinkCard(tooltip, target string, padding float32, content f
 	card.Children(content)
 }
 
-func (a *app) changeRequestCommits(detail forge.Detail) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	item, _ := a.selectedChangeRequest()
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center),
-		themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
-		ui.Text(fmt.Sprintf("%d", len(detail.Commits))+" "+tr("Commits")).Style(muted, s.Grow(1))
-		a.underlinedLink(tr("All"), tr("All commits in browser"), requestSectionURL(item, "commits"))
-	})
-	if len(detail.Commits) == 0 {
-		ui.Text(tr("No commits reported")).Style(muted)
-	}
-	// The cards sit close together in their own column: the page's wide gap is
-	// for its sections, and a long history would otherwise be mostly empty space.
-	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-		for _, commit := range detail.Commits {
-			a.requestCommitCard(item, commit.SHA, func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.Text(commit.Title).Style(s.SingleLine(true)).Tooltip(commit.Title)
-					who := commit.Author
-					if age := relativeTime(commit.AuthoredAt); age != "" {
-						who = strings.TrimPrefix(who+" · "+age, " · ")
-					}
-					ui.Text(who).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(requestTime(commit.AuthoredAt))
-				})
-				if len(commit.SHA) >= 8 {
-					ui.Text(commit.SHA[:8]).Style(muted, smallText(1),
-						restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
-				}
-				ui.Icon(branchIcon).Style(s.FontSize(12), muted)
-			})
-		}
-	})
-}
-
 // requestFullPatch gives a provider's per-file hunks the git header the shared
 // diff viewer expects.
 func requestFullPatch(file forge.ChangedFile) string {

@@ -62,12 +62,21 @@ func (a *app) mergeBlockers(item forge.ChangeRequest) (blockers []mergeBlocker, 
 	return blockers, checking
 }
 
+// requestAccessHint says what the credentials lack, when they alone are why the
+// request cannot be written to, and is empty otherwise.
+func (a *app) requestAccessHint(item forge.ChangeRequest) string {
+	if !a.settings.RequestWrites || !a.changeRequests.readOnly || !forge.CanWrite(item.Provider) || !a.canMutateGitWorkspace() {
+		return ""
+	}
+	if item.Provider == forge.GitLab {
+		return forge.HintGitLabReadOnly
+	}
+	return forge.HintAnonymousAccess
+}
+
 // requestCardShown says there is something for the card to say.
 func (a *app) requestCardShown(item forge.ChangeRequest) bool {
 	cr := &a.changeRequests
-	if a.settings.RequestWrites && cr.readOnly && forge.CanWrite(item.Provider) && a.canMutateGitWorkspace() {
-		return true
-	}
 	reading, writable := a.requestCardReading(), !a.requestReadOnly()
 	if writable && cr.standingErr != "" && !reading {
 		return true
@@ -92,14 +101,6 @@ func (a *app) requestCardShown(item forge.ChangeRequest) bool {
 func (a *app) changeRequestCard(item forge.ChangeRequest) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	cr := &a.changeRequests
-	// Say why there are no buttons when the credentials are the reason.
-	if a.settings.RequestWrites && cr.readOnly && forge.CanWrite(item.Provider) && a.canMutateGitWorkspace() {
-		hint := forge.HintAnonymousAccess
-		if item.Provider == forge.GitLab {
-			hint = forge.HintGitLabReadOnly
-		}
-		ui.Text(tr(hint)).Style(muted, smallText(1))
-	}
 	writable := !a.requestReadOnly()
 	if writable && cr.standingErr != "" && !a.requestCardReading() {
 		ui.Text(trf("Actions are unavailable: %s", cr.standingErr)).Style(muted, smallText(1))
