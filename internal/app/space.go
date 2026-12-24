@@ -23,6 +23,7 @@ var backdropStars, backdropRain, backdropLands atomic.Bool
 
 // setBackdrop takes the background's choices from the settings.
 func setBackdrop(settings appSettings) {
+	backdropSettings = settings
 	backdropStars.Store(settings.BackdropEffect == "stars")
 	backdropRain.Store(settings.BackdropEffect == "rain")
 	backdropUnfocused.Store(settings.BackdropUnfocused)
@@ -52,6 +53,9 @@ func setBackdrop(settings appSettings) {
 	rippleChoice.Store(&look)
 	backdropChoices.Add(1)
 }
+
+// backdropSettings are the settings last taken.
+var backdropSettings appSettings
 
 // backdropShow is the effect last set, and backdropTurn counts the times it was
 // another than before, or the window was put away.

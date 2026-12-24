@@ -759,6 +759,7 @@ func (a *app) appearanceSettings() {
 		settingRow("Accent color", "Buttons and highlights", a.accentPicker)
 		ui.Divider()
 		settingRow("Background effect", "An animated scene behind the window", a.backdropSelect)
+		a.customEffectNote()
 		ui.Show(live(func() bool { return knownBackdrop(a.settings.BackdropEffect) }), func() {
 			settingRow("Effect in light themes", "The effects are made for dark themes", func() {
 				settingsSwitch("Show in light themes", "Off hides the effect while the theme is light",
@@ -2036,21 +2037,6 @@ func (a *app) rippleSlider(label, hint string, value *float64, normalize func(fl
 	})
 }
 
-// backdropSelect chooses the animated background, or none.
-func (a *app) backdropSelect() {
-	effects := [...]string{"", "stars", "rain", "snow", "petals", "leaves", "bubbles", "fireflies", "lanterns", "aurora", "ink", "circuit", "fireworks"}
-	names := []string{tr("None"), tr("Stars"), tr("Rain"), tr("Snow"), tr("Cherry blossom"), tr("Falling leaves"), tr("Bubbles"), tr("Fireflies"), tr("Sky lanterns"), tr("Aurora"), tr("Ink landscape"), tr("Power lines"), tr("Fireworks")}
-	chosen := bindFunc(func() string {
-		return names[max(slices.Index(effects[:], a.settings.BackdropEffect), 0)]
-	}, func(name string) {
-		if i := slices.Index(names, name); i >= 0 {
-			a.settings.BackdropEffect = effects[i]
-			a.settingsChanged()
-		}
-	})
-	recordedInput(selectField(chosen, names)).Label(tr("Background effect")).Style(s.Grow(1))
-}
-
 // sceneSettings are the controls of the backdropScenes, which each scene keeps
 // a choice of its own for.
 func (a *app) sceneSettings() {
@@ -2076,7 +2062,7 @@ func (a *app) sceneSettings() {
 		})
 	}
 	times := func(v float64) string { return fmt.Sprintf("%.2f×", v) }
-	scene := func() *backdropScene { return backdropScenes[a.settings.BackdropEffect] }
+	scene := func() *backdropScene { return sceneFor(a.settings.BackdropEffect) }
 	ui.Show(live(func() bool { return scene() != nil && scene().windy }), func() {
 		slider("Wind direction", "Which way the wind blows what falls", -maxRainAngle, maxRainAngle, 1, rainAngleText,
 			func() float64 {

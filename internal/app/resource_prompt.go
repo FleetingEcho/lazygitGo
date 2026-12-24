@@ -104,5 +104,6 @@ func restartProcess() {
 		log.Printf("restart: %v", err)
 		return
 	}
+	endEffectTrials()
 	os.Exit(0)
 }

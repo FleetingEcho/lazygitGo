@@ -583,6 +583,9 @@ func (a *app) branchPickerOptions(combo *ui.ComboboxParts, spec branchPickerSpec
 	}
 }
 
+// cockpitRecentRows is how many activities the Overview lists.
+const cockpitRecentRows = 5
+
 func (a *app) cockpitInput() cockpitInput {
 	reviewed, reviewTotal := a.reviewProgress()
 	input := cockpitInput{
@@ -608,7 +611,7 @@ func (a *app) cockpitInput() cockpitInput {
 	}
 	if activity, ok := a.activityInput(); ok {
 		input.Transfers = activity.Transfers
-		input.Recent = (activityFeed{}).Project(activityInputs{Apps: []activityAppInput{activity}}, activityQuery{Limit: 5})
+		input.Recent = (activityFeed{}).Project(activityInputs{Apps: []activityAppInput{activity}}, activityQuery{Limit: cockpitRecentRows})
 	}
 	return input
 }

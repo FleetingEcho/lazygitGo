@@ -1121,6 +1121,7 @@ func (a *app) loadSettings() {
 	a.settingsLoaded = true
 	applyHostingToolPaths(a.settings)
 	applyContainerPaths(a.settings)
+	useCustomEffects(dir)
 	setBackdrop(a.settings)
 	repository.SetJJPath(a.settings.JJPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)

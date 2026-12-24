@@ -305,6 +305,7 @@ func (a *app) bodyView(topInset float32) {
 	a.identityFormModal()
 	a.sshProfileFormModal()
 	a.themeEditorModal()
+	a.effectEditorModal()
 	a.keybindingsModal()
 	a.docsModal()
 	a.commitFilterModal()
@@ -623,7 +624,7 @@ func (a *app) headerViewWithID(keyboardID string) {
 		}
 		a.headerSummary()
 		// After the branch and its counts, so that nothing moves as it comes.
-		a.workingBadge("Repository header")
+		a.workingBadge()
 		a.workingLine()
 		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.headerButtons)
 	})
@@ -1478,9 +1479,6 @@ func (a *app) statusBar() {
 		// The error has only the room the path and the buttons leave, so a
 		// long one is cut short instead of pushing the buttons off the window.
 		ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
-			// Running work is told beside the repository, where its error would
-			// show, and not among the buttons.
-			a.workingBadge("Status bar")
 			ui.DynamicOn(func() string { trackUI(); return a.actionError }, func(message string) {
 				if message == "" {
 					return

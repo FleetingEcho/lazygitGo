@@ -132,40 +132,86 @@ func (a *app) openingWorkspaceView(preview *openingWorkspace) {
 	})
 }
 
+// skeletonCardShown, set by tests, learns where each placeholder card is.
+var skeletonCardShown func(kind overviewSkeleton, r ui.Rect)
+
+// The least heights of the Overview's cards that have none of their own, as
+// their content usually makes them.
+const (
+	skelTileHeight   = 148
+	skelRecentHeight = 40 + cockpitRecentRows*38
+)
+
+// openingOverview lays its placeholders out by the rules of cockpitView and
+// cockpitCards: the cards share what height the window has left the same way,
+// so that nothing moves as the real ones take their places.
 func (a *app) openingOverview(preview *openingWorkspace) {
-	scroll := ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(tr("Opening repository"))
-	size := scroll.Size()
-	scroll.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 2)).Children(func() {
-			ui.DynamicOn(func() cockpitPageKey { return a.cockpitPageKey(size.Get().Width) }, func(key cockpitPageKey) {
-				card := func(kind overviewSkeleton, height, grow float32) {
-					box := ui.Box().Style(s.MinWidth(0), s.NoShrink(true))
-					if grow > 0 {
-						box.Style(s.Width(0), s.Grow(grow))
-					} else {
-						box.Style(s.Width(s.Fill), s.Height(height))
-					}
-					islandCard(box).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) { drawOverviewSkeleton(p, r, kind, preview.started) }))
-				}
-				pair := func(sideBySide bool, height, ratio float32, left, right overviewSkeleton) {
-					if !sideBySide {
-						card(left, height, 0)
-						card(right, height, 0)
-						return
-					}
-					ui.Row().Style(s.Width(s.Fill), s.Height(height), s.NoShrink(true), s.Align(s.Stretch)).Children(func() {
-						card(left, 0, ratio)
-						card(right, 0, 1)
-					})
-				}
-				card(skelContributors, cockpitContributorsMinHeight, 0)
-				pair(key.wider, cockpitActivityRowMinHeight, 2, skelHeatmap, skelLanguages)
-				pair(key.wide, 148, 1, skelWorkingTree, skelCommits)
-				pair(key.wide, 148, 1, skelBranches, skelCollaboration)
-				card(skelRecent, 160, 0)
+	root := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0),
+		s.Dynamic(func() s.Attr { return s.Padding(0, 0, cardGap(), 0) }))
+	size := root.Size()
+	root.Children(func() {
+		scroll := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Label(tr("Opening repository"))
+		viewport := scroll.Size()
+		scroll.Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0),
+				s.Dynamic(func() s.Attr { return s.MinHeight(viewport.Get().Height) })).Children(func() {
+				ui.DynamicOn(func() cockpitPageKey { return a.cockpitPageKey(size.Get().Width) }, func(key cockpitPageKey) {
+					openingOverviewCards(key, preview.started)
+				})
 			})
 		})
 	})
+}
+
+func openingOverviewCards(key cockpitPageKey, started time.Time) {
+	card := func(kind overviewSkeleton, attrs ...s.Attr) {
+		// The cards' own padding, which counts as they share the height.
+		islandCard(ui.Box().Style(s.MinWidth(0), s.Padding(7, 10)).Style(attrs...)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
+			if skeletonCardShown != nil {
+				skeletonCardShown(kind, r)
+			}
+			drawOverviewSkeleton(p, r, kind, started)
+		}))
+	}
+	// One across the page, which takes a share of the height left over or keeps
+	// its own.
+	across := func(kind overviewSkeleton, height float32, grows bool) {
+		attrs := []s.Attr{s.Width(s.Fill), s.MinHeight(height), s.NoShrink(true)}
+		if grows {
+			attrs = append(attrs, s.Grow(1))
+		}
+		card(kind, attrs...)
+	}
+	beside := func(kind overviewSkeleton, share float32) { card(kind, s.Width(0), s.Grow(share)) }
+
+	across(skelContributors, cockpitContributorsMinHeight, key.wide)
+	if key.wider {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(cockpitActivityRowMinHeight), s.Grow(1), s.NoShrink(true),
+			s.Align(s.Stretch)).Children(func() {
+			beside(skelHeatmap, 2)
+			beside(skelLanguages, 1)
+		})
+	} else {
+		across(skelHeatmap, cockpitActivityRowMinHeight, false)
+		across(skelLanguages, cockpitActivityRowMinHeight, false)
+	}
+	if key.wide {
+		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(2), s.NoShrink(true),
+			s.Columns(s.Repeat(1, s.Fr(1))), s.Rows(s.Repeat(2, s.Fr(1)))).Children(func() {
+			for _, pair := range [2][2]overviewSkeleton{{skelWorkingTree, skelCommits}, {skelBranches, skelCollaboration}} {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(skelTileHeight), s.Align(s.Stretch)).Children(func() {
+					beside(pair[0], 1)
+					beside(pair[1], 1)
+				})
+			}
+		})
+	} else {
+		across(skelWorkingTree, skelTileHeight, false)
+		across(skelCommits, skelTileHeight, true)
+		across(skelBranches, skelTileHeight, true)
+		across(skelCollaboration, skelTileHeight, true)
+	}
+	across(skelRecent, skelRecentHeight, true)
 }
 
 type overviewSkeleton int
@@ -495,8 +541,11 @@ func drawOverviewSkeleton(p *ui.Painter, r ui.Rect, kind overviewSkeleton, start
 		fill(w/2+4, h/2-22, 140, 32, 8, muted.Alpha(.1))
 		block(w/2-40, h/2+22, 80, 9)
 	case skelRecent:
-		for i := range 3 {
-			y := 36 + float32(i)*34
+		for i := range cockpitRecentRows {
+			y := 36 + float32(i)*38
+			if y+24 > h {
+				break
+			}
 			fill(0, y, 22, 22, 6, muted.Alpha(.16))
 			block(34, y+1, min(200, w*.3), 10)
 			block(34, y+15, min(320, w*.5), 8)
