@@ -601,7 +601,7 @@ func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 func TestInkLandscapeTellsItsStory(t *testing.T) {
 	sheet := ui.Rect{W: 1280, H: 800}
 	won, lost, robbed, leapt := 0, 0, 0, 0
-	for count := inkBoatsLeast; count <= inkBoatsMost; count++ {
+	for count := 1; count <= inkBoatsMost; count++ {
 		now := sceneMoment{sheet: sheet, choice: sceneChoice{scene: backdropScenes["ink"], speed: 1, amount: 1, boats: count}}
 		for round := range 12 {
 			night := inkNightOf(round)
@@ -719,10 +719,29 @@ func TestInkHillsHideTheBoatsBehindThem(t *testing.T) {
 
 func TestFishingBoatsSetting(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
-	for _, c := range []struct{ kept, want int }{{0, 3}, {1, 1}, {5, 5}, {9, 5}, {-3, 1}} {
-		setBackdrop(appSettings{BackdropEffect: "ink", BackdropTunes: map[string]backdropTune{"ink": {Boats: c.kept}}})
+	for _, c := range []struct{ kept, want int }{{0, 0}, {1, 1}, {5, 5}, {9, 5}, {-3, 0}} {
+		setBackdrop(appSettings{BackdropEffect: "ink", BackdropTunes: map[string]backdropTune{"ink": {Boats: &c.kept}}})
 		if got := currentScene.Load().boats; got != c.want {
 			t.Errorf("%d boats kept shows %d, want %d", c.kept, got, c.want)
+		}
+	}
+	setBackdrop(appSettings{BackdropEffect: "ink"})
+	if got := currentScene.Load().boats; got != inkBoatsUsual {
+		t.Errorf("%d boats when none were chosen, want %d", got, inkBoatsUsual)
+	}
+	// None is kept as such, and leaves the water empty.
+	none := 0
+	kept, err := json.Marshal(backdropTune{Boats: &none})
+	var read backdropTune
+	if err != nil || json.Unmarshal(kept, &read) != nil || read.boats() != 0 {
+		t.Errorf("no boats are kept as %s", kept)
+	}
+	now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, choice: sceneChoice{scene: backdropScenes["ink"], speed: 1, amount: 1}}
+	for now.seconds = 0; now.seconds < 4*inkRound; now.seconds += 0.5 {
+		for _, f := range now.inkBoats() {
+			if f.kind != inkLeaper && f.kind != inkRing {
+				t.Fatalf("kind %d is on the water after %.1f seconds, with no boats", f.kind, now.seconds)
+			}
 		}
 	}
 }
