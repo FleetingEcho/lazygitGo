@@ -431,6 +431,18 @@ func rowBadge[T ui.StringValue](text T, selected func() bool) ui.Element {
 	return badge
 }
 
+// tintOnRow is a tint of a color whose hue says something, in a list row. On
+// the chosen row it covers the accent fill, so that it looks as on any other.
+func tintOnRow(t *ui.Theme, color s.Color, strength float32, chosen bool) s.Color {
+	tint := t.Resolve(color).Alpha(strength)
+	if !chosen {
+		return tint
+	}
+	page := t.Resolve(t.Background)
+	page.A = 255
+	return tint.Over(page)
+}
+
 // tintedChip is the outline and tint a chip takes from a colour or a token.
 func tintedChip(color s.Color, fill, border float32) s.Attr {
 	return themed(func(t *ui.Theme) s.Attr {

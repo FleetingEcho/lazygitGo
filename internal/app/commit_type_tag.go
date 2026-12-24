@@ -75,13 +75,7 @@ func (a *app) taggedSubject(subject string, selected func() bool, tagSize s.Attr
 // cover it, so that the tag looks as it does on any other row.
 func (tag commitTypeTag) face(t *ui.Theme, chosen bool) (fill, border s.Color) {
 	c := tag.color(t)
-	fill, border = c.Alpha(0.18), c.Alpha(0.45)
-	if chosen {
-		behind := t.Resolve(t.Background)
-		behind.A = 255
-		fill, border = fill.Over(behind), border.Over(behind)
-	}
-	return fill, border
+	return tintOnRow(t, c, 0.18, chosen), tintOnRow(t, c, 0.45, chosen)
 }
 
 // commitTypePill draws the tag; a breaking change ends in "!". The word is in
