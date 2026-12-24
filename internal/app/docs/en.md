@@ -377,6 +377,8 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 - Right-click the file tree to create, rename or delete; drag to move.
 - Renaming or moving a file in the tree updates the imports that point to it, when a running language server supports it.
 - **Auto-save** saves a changed file 3 seconds after you stop typing. Turn it off or change the delay in **Settings → Editor**.
+- **Format on save** and **Organize imports on save** (**Settings → Editor**, off at first) tidy a file you save with `Cmd/Ctrl+S`. Auto-save leaves the text as you typed it.
+- Choosing a completion also adds the import it needs, and **Quick Fix** (right-click) runs the language server's own commands, when the server offers them.
 - A project's `.editorconfig` is honored: indentation and tab width while you type, and line endings, trailing white space and the final newline when you save with `Cmd/Ctrl+S`.
 - Language servers (**Settings → LSP**) include Java (needs Java 25), Kotlin (needs Java 17), Swift (comes with the Swift toolchain) and Dart (comes with the Dart SDK).
 - Right-click code for **Format Document**; `Cmd/Ctrl+Alt+C` copies a line reference.

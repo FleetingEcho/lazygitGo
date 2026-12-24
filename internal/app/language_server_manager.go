@@ -183,6 +183,12 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 		Notify: func(method string, params json.RawMessage) {
 			a.handleManagedLanguageServerNotification(server, sequence, method, params)
 		},
+		ApplyEdit: func(params json.RawMessage, reply func(bool, string)) {
+			a.applyLanguageServerCommandEdit(a.managedLanguageServerConnection(server, sequence), params, reply)
+		},
+		ShowDocument: func(params json.RawMessage, reply func(bool)) {
+			a.showLanguageServerCommandDocument(a.managedLanguageServerConnection(server, sequence), params, reply)
+		},
 	}
 	go func() {
 		defer a.recoverBackground()
@@ -209,6 +215,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 			server.documents = make(map[string]uint64)
 			a.invalidateLanguageServerInlays(server.profile)
 			a.watchManagedLanguageServer(server, connection, sequence)
+			a.checkLanguageServerFiles()
 			return a.codeLanguageServerPresentationChanged(before)
 		})
 	}()
@@ -265,6 +272,8 @@ func rustLanguageServerInitializationOptions(root string, files, openFiles []str
 	sort.Strings(linked)
 	options := map[string]any{
 		"linkedProjects": linked,
+		// It watches the files by itself, those Git ignores included.
+		"files": map[string]any{"watcher": "server"},
 		"inlayHints": map[string]any{
 			"closingBraceHints":      map[string]any{"minLines": 3},
 			"closureReturnTypeHints": map[string]any{"enable": "always"},
@@ -492,7 +501,7 @@ func (a *app) additionalLanguageServersForDocument(document *codeDocument) []*ma
 }
 
 func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence *uint64, offset int, method string,
-	result func(json.RawMessage, string) bool) {
+	result func(languageServerConnection, json.RawMessage, string) bool) {
 	servers := a.additionalLanguageServersForDocument(document)
 	// A server that did not say it answers this request (a linter, for hover)
 	// is not asked: it would only reply "method not found".
@@ -545,7 +554,7 @@ func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence 
 					server.requestError = false
 					changed = true
 				}
-				delivered = result(raw, text)
+				delivered = result(connection, raw, text)
 				return changed || delivered
 			})
 		})
@@ -553,7 +562,7 @@ func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence 
 }
 
 func (a *app) requestAdditionalLanguageHover(document *codeDocument, request editor.HoverRequest) {
-	a.additionalLanguageRequest(document, &document.hoverSeq, request.Offset, "textDocument/hover", func(raw json.RawMessage, text string) bool {
+	a.additionalLanguageRequest(document, &document.hoverSeq, request.Offset, "textDocument/hover", func(_ languageServerConnection, raw json.RawMessage, text string) bool {
 		if a.workspaceTab != sectionCode || !a.codeInColumn(document) {
 			return false
 		}
@@ -573,7 +582,7 @@ func (a *app) requestAdditionalLanguageHover(document *codeDocument, request edi
 
 func (a *app) requestAdditionalLanguageDefinition(document *codeDocument, offset int) {
 	source := a.currentCodeNavigationLocation()
-	a.additionalLanguageRequest(document, &document.definitionSeq, offset, "textDocument/definition", func(raw json.RawMessage, _ string) bool {
+	a.additionalLanguageRequest(document, &document.definitionSeq, offset, "textDocument/definition", func(_ languageServerConnection, raw json.RawMessage, _ string) bool {
 		location, ok := firstLanguageServerLocation(raw)
 		if !ok {
 			return false
@@ -583,20 +592,21 @@ func (a *app) requestAdditionalLanguageDefinition(document *codeDocument, offset
 }
 
 func (a *app) requestAdditionalLanguageCompletions(document *codeDocument, request editor.CompletionRequest) {
-	a.additionalLanguageRequest(document, &document.completionSeq, request.Offset, "textDocument/completion", func(raw json.RawMessage, _ string) bool {
-		if a.workspaceTab != sectionCode || !a.codeInColumn(document) {
-			return false
-		}
-		items := parseLanguageServerCompletions(raw)
-		if len(items) == 0 {
-			return false
-		}
-		document.state.ShowCompletions(max(0, request.Offset-len(request.Prefix)), items)
-		return true
+	a.additionalLanguageRequest(document, &document.completionSeq, request.Offset, "textDocument/completion", func(connection languageServerConnection, raw json.RawMessage, text string) bool {
+		return a.showLanguageCompletions(document, connection, request, raw, text)
 	})
 }
 
 func (a *app) handleManagedLanguageServerNotification(server *managedLanguageServer, sequence uint64, method string, raw json.RawMessage) {
+	if method == languageServerRegister || method == languageServerUnregister {
+		a.updateChanged(func() bool {
+			if a.lsp.additional[server.profile.ID] == server && server.sequence == sequence {
+				a.languageServerPatternsChanged(server.connection)
+			}
+			return false
+		})
+		return
+	}
 	if method == languageServerInlayHintRefresh {
 		a.updateChanged(func() bool {
 			if a.lsp.additional[server.profile.ID] != server || server.sequence != sequence {

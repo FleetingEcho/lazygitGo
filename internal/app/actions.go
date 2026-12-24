@@ -1240,6 +1240,7 @@ func (a *app) beginRepositoryActionMessage(
 				a.loadUserIdentity()
 				checkout := a.refreshCodeAfterCheckout(oldSnapshot, snapshot)
 				a.refreshCleanCodeDocuments()
+				a.checkLanguageServerFiles()
 				a.refreshCodeBlameAfterRepositoryMutation()
 				a.resetCommitPaging(snapshot)
 				a.resetReflogPaging(snapshot)

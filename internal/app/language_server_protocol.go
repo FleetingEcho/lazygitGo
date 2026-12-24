@@ -49,6 +49,11 @@ type languageServerLaunch struct {
 	// section it asks for ("gopls", "Lua", "python.analysis").
 	Settings map[string]any
 	Notify   func(method string, params json.RawMessage)
+	// ApplyEdit makes an edit the server asks for (workspace/applyEdit) and
+	// calls reply, once, with whether it did. Without it edits are refused.
+	ApplyEdit func(params json.RawMessage, reply func(applied bool, reason string))
+	// ShowDocument opens the page or file a server asks for, likewise.
+	ShowDocument func(params json.RawMessage, reply func(shown bool))
 	// InitializeTimeout bounds the initialize request. Zero is eight seconds,
 	// which suits servers that start at once; the Java and Kotlin servers
 	// start a JVM and load a project model first and are given longer.
@@ -146,9 +151,15 @@ type stdioLanguageServer struct {
 	languageFeatures        map[string]bool
 	semanticTokenTypes      []string
 	onNotify                func(method string, params json.RawMessage)
+	applyEdit               func(params json.RawMessage, reply func(applied bool, reason string))
+	showDocument            func(params json.RawMessage, reply func(shown bool))
 	settings                map[string]any
 	uris                    *wslURIs // set for a server inside WSL
 	fileOperations          languageServerFileOperations
+	abilities               languageServerAbilities
+	// watched is the file changes the server registered for, by registration.
+	// mu guards it.
+	watched map[string][]languageServerWatchPattern
 }
 
 func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConnection, error) {
@@ -188,15 +199,16 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 	}
 	excludeProcess(command.Process.Pid)
 	server := &stdioLanguageServer{
-		command:  command,
-		uris:     uris,
-		stdin:    stdin,
-		reader:   bufio.NewReader(stdout),
-		pending:  make(map[int64]chan languageServerResponse),
-		outgoing: make(chan languageServerWrite, 256),
-		done:     make(chan error, 1),
-		closed:   make(chan struct{}),
-		onNotify: launch.Notify,
+		command:   command,
+		uris:      uris,
+		stdin:     stdin,
+		reader:    bufio.NewReader(stdout),
+		pending:   make(map[int64]chan languageServerResponse),
+		outgoing:  make(chan languageServerWrite, 256),
+		done:      make(chan error, 1),
+		closed:    make(chan struct{}),
+		onNotify:  launch.Notify,
+		applyEdit: launch.ApplyEdit, showDocument: launch.ShowDocument,
 		settings: launch.Settings,
 	}
 	initializeTimeout := launch.InitializeTimeout
@@ -217,9 +229,12 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				"inlayHint":        map[string]any{"refreshSupport": launch.Notify != nil},
 				// A file renamed in the Explorer asks the server which
 				// references to update first (workspace/willRenameFiles).
-				"fileOperations": map[string]any{"willRename": true, "didRename": true},
+				"fileOperations":        map[string]any{"willRename": true, "didRename": true},
+				"applyEdit":             launch.ApplyEdit != nil,
+				"executeCommand":        map[string]any{},
+				"didChangeWatchedFiles": map[string]any{"dynamicRegistration": launch.Notify != nil, "relativePatternSupport": true},
 			},
-			"window": map[string]any{"workDoneProgress": true},
+			"window": map[string]any{"workDoneProgress": true, "showDocument": map[string]any{"support": launch.ShowDocument != nil}},
 			"experimental": map[string]any{
 				"serverStatusNotification": true,
 			},
@@ -229,10 +244,16 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				"definition":      map[string]any{"linkSupport": true},
 				"references":      map[string]any{},
 				"rename":          map[string]any{"prepareSupport": false},
-				"codeAction":      map[string]any{"dataSupport": false},
-				"signatureHelp":   map[string]any{"signatureInformation": map[string]any{"documentationFormat": []string{"markdown", "plaintext"}}},
-				"documentSymbol":  map[string]any{"hierarchicalDocumentSymbolSupport": true},
-				"inlayHint":       map[string]any{},
+				"codeAction": map[string]any{
+					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{
+						"", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", organizeImportsKind, "source.fixAll",
+					}}},
+					"disabledSupport": true, "dataSupport": true,
+					"resolveSupport": map[string]any{"properties": []string{"edit"}},
+				},
+				"signatureHelp":  map[string]any{"signatureInformation": map[string]any{"documentationFormat": []string{"markdown", "plaintext"}}},
+				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
+				"inlayHint":      map[string]any{},
 				"semanticTokens": map[string]any{
 					"requests": map[string]any{"full": true}, "tokenTypes": languageServerSemanticTokenTypes,
 					"tokenModifiers": []string{"declaration", "definition", "readonly", "static", "deprecated", "abstract", "async", "modification", "documentation", "defaultLibrary"},
@@ -240,9 +261,11 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				},
 				"formatting":         map[string]any{},
 				"rangeFormatting":    map[string]any{},
-				"publishDiagnostics": map[string]any{"relatedInformation": true},
+				"publishDiagnostics": map[string]any{"relatedInformation": true, "dataSupport": true},
 				"completion": map[string]any{"completionItem": map[string]any{
 					"snippetSupport": true, "documentationFormat": []string{"markdown", "plaintext"},
+					// The import a completion adds may come once it is chosen.
+					"resolveSupport": map[string]any{"properties": []string{"additionalTextEdits"}},
 				}},
 			},
 			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
@@ -270,6 +293,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 	server.languageFeatures = languageServerSupportedFeatures(initialized)
 	server.semanticTokenTypes = languageServerSemanticTokenLegend(initialized)
 	server.fileOperations = languageServerFileOperationsFrom(initialized)
+	server.abilities = languageServerAbilitiesFrom(initialized)
 	server.notify("initialized", map[string]any{})
 	return server, nil
 }
@@ -370,6 +394,11 @@ func (s *stdioLanguageServer) DidClose(uri string) {
 }
 
 func (s *stdioLanguageServer) Request(method string, params any, result func(json.RawMessage, error)) {
+	s.RequestWithin(8*time.Second, method, params, result)
+}
+
+// RequestWithin is Request with another time to wait for the answer.
+func (s *stdioLanguageServer) RequestWithin(timeout time.Duration, method string, params any, result func(json.RawMessage, error)) {
 	go func() {
 		delivered := false
 		deliver := func(response json.RawMessage, err error) {
@@ -386,7 +415,7 @@ func (s *stdioLanguageServer) Request(method string, params any, result func(jso
 				deliver(nil, fmt.Errorf("language server request panic: %v", recovered))
 			}
 		}()
-		response, err := s.request(method, params, 8*time.Second)
+		response, err := s.request(method, params, timeout)
 		deliver(response, err)
 	}()
 }
@@ -557,8 +586,24 @@ func (s *stdioLanguageServer) readLoop() {
 			continue
 		}
 		if len(envelope.ID) > 0 && envelope.Method != "" {
+			if envelope.Method == "workspace/applyEdit" && s.applyEdit != nil {
+				s.applyServerEdit(envelope)
+				continue
+			}
+			if envelope.Method == "window/showDocument" && s.showDocument != nil {
+				var once sync.Once
+				s.showDocument(envelope.Params, func(shown bool) {
+					once.Do(func() { s.reply(envelope.ID, map[string]any{"success": shown}) })
+				})
+				continue
+			}
+			if envelope.Method == languageServerRegister || envelope.Method == languageServerUnregister {
+				s.registerCapabilities(envelope.Method, envelope.Params)
+			}
 			s.replyToServerRequest(envelope)
-			if envelope.Method != languageServerInlayHintRefresh {
+			switch envelope.Method {
+			case languageServerInlayHintRefresh, languageServerRegister, languageServerUnregister:
+			default:
 				continue
 			}
 		}
@@ -566,6 +611,21 @@ func (s *stdioLanguageServer) readLoop() {
 			s.onNotify(envelope.Method, envelope.Params)
 		}
 	}
+}
+
+// applyServerEdit has the app make the edit a server asks for, and answers with
+// whether it did, which the server's command waits for.
+func (s *stdioLanguageServer) applyServerEdit(request languageServerEnvelope) {
+	var once sync.Once
+	s.applyEdit(request.Params, func(applied bool, reason string) {
+		once.Do(func() {
+			result := map[string]any{"applied": applied}
+			if reason != "" {
+				result["failureReason"] = reason
+			}
+			s.reply(request.ID, result)
+		})
+	})
 }
 
 func (s *stdioLanguageServer) replyToServerRequest(request languageServerEnvelope) {
@@ -586,8 +646,15 @@ func (s *stdioLanguageServer) replyToServerRequest(request languageServerEnvelop
 		}
 		result = answers
 	}
+	if request.Method == "workspace/applyEdit" {
+		result = map[string]any{"applied": false}
+	}
+	s.reply(request.ID, result)
+}
+
+func (s *stdioLanguageServer) reply(rawID json.RawMessage, result any) {
 	var id any
-	if err := json.Unmarshal(request.ID, &id); err != nil {
+	if err := json.Unmarshal(rawID, &id); err != nil {
 		return
 	}
 	_ = s.queue(map[string]any{"jsonrpc": "2.0", "id": id, "result": result}, false)

@@ -95,10 +95,14 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 			a.requestAdditionalLanguageCompletions(document, request)
 		}
 	}
+	document.state.RenderCompletions = func(panel ui.Element, menu *editor.CompletionMenu) {
+		a.renderLanguageCompletions(panel, menu, document)
+	}
 	document.state.ContextMenu = func(menu *ui.Menu) {
 		a.codeDocumentContextMenu(menu, document)
 	}
 	document.state.OnInput = func(event editor.InputEvent) bool {
+		a.followLanguageCompletions(document)
 		if event.Kind != editor.InputKeyDown {
 			return false
 		}
@@ -576,16 +580,9 @@ func (a *app) navigateCodeHistory(back bool) {
 }
 
 func (a *app) requestGoLanguageCompletions(document *codeDocument, request editor.CompletionRequest) {
-	a.goLanguageRequest(document, &document.completionSeq, request.Offset, "textDocument/completion", func(raw json.RawMessage, err error, _ string, _ uint64) bool {
-		if err != nil || a.workspaceTab != sectionCode || !a.codeInColumn(document) {
-			return false
-		}
-		items := parseLanguageServerCompletions(raw)
-		if len(items) == 0 {
-			return false
-		}
-		document.state.ShowCompletions(max(0, request.Offset-len(request.Prefix)), items)
-		return true
+	connection := a.lsp.goServer
+	a.goLanguageRequest(document, &document.completionSeq, request.Offset, "textDocument/completion", func(raw json.RawMessage, err error, text string, _ uint64) bool {
+		return err == nil && a.showLanguageCompletions(document, connection, request, raw, text)
 	})
 }
 
@@ -662,6 +659,15 @@ func languageServerCompletionKind(kind int) editor.CompletionKind {
 }
 
 func (a *app) handleGoLanguageServerNotification(sequence uint64, method string, raw json.RawMessage) {
+	if method == languageServerRegister || method == languageServerUnregister {
+		a.updateChanged(func() bool {
+			if sequence == a.lsp.goSeq {
+				a.languageServerPatternsChanged(a.lsp.goServer)
+			}
+			return false
+		})
+		return
+	}
 	if method == languageServerInlayHintRefresh {
 		a.updateChanged(func() bool {
 			if sequence != a.lsp.goSeq {
@@ -702,14 +708,9 @@ func (a *app) handleGoLanguageServerNotification(sequence uint64, method string,
 
 func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessage, valid func() bool) {
 	var params struct {
-		URI         string `json:"uri"`
-		Version     *int64 `json:"version"`
-		Diagnostics []struct {
-			Range    languageServerRange `json:"range"`
-			Severity int                 `json:"severity"`
-			Message  string              `json:"message"`
-			Source   string              `json:"source"`
-		} `json:"diagnostics"`
+		URI         string            `json:"uri"`
+		Version     *int64            `json:"version"`
+		Diagnostics []json.RawMessage `json:"diagnostics"`
 	}
 	if json.Unmarshal(raw, &params) != nil {
 		return
@@ -729,7 +730,18 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 		}
 		text := document.state.Buffer.String()
 		diagnostics := make([]editor.Diagnostic, 0, len(params.Diagnostics))
-		for _, diagnostic := range params.Diagnostics {
+		sent := make([]json.RawMessage, 0, len(params.Diagnostics))
+		for _, raw := range params.Diagnostics {
+			var diagnostic struct {
+				Range    languageServerRange `json:"range"`
+				Severity int                 `json:"severity"`
+				Message  string              `json:"message"`
+				Source   string              `json:"source"`
+			}
+			if json.Unmarshal(raw, &diagnostic) != nil {
+				continue
+			}
+			sent = append(sent, raw)
 			diagnostics = append(diagnostics, editor.Diagnostic{
 				Start:    languageServerOffsetAt(text, diagnostic.Range.Start),
 				End:      languageServerOffsetAt(text, diagnostic.Range.End),
@@ -737,6 +749,12 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 				Message:  diagnostic.Message, Source: diagnostic.Source,
 			})
 		}
+		// What a server says beyond the message, its code above all, goes back
+		// to it with a request for code actions.
+		if document.languageDiagnosticsSent == nil {
+			document.languageDiagnosticsSent = make(map[string][]json.RawMessage)
+		}
+		document.languageDiagnosticsSent[serverID] = sent
 		if slices.Equal(document.languageDiagnostics[serverID], diagnostics) {
 			return false
 		}

@@ -372,6 +372,9 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 			}
 		}
 	}
+	if refsChanged || filesChanged {
+		a.checkLanguageServerFiles()
+	}
 	if filesChanged {
 		a.refreshCleanCodeDocuments()
 		if a.location.IsRemote() {

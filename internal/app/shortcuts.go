@@ -301,9 +301,9 @@ func (a *app) pageKeys(bind keyBinder) {
 
 	// Saving belongs to editing, including while the file explorer has focus.
 	if a.workspaceTab == sectionCode && a.state == stateReady {
-		bind(ui.Cmd, ui.KeyS, shortcut("code/save-active", cmdShortcutChord()+"+S", tr("Save")), func() { a.saveCodeDocument(a.activeCodeDocument()) })
+		bind(ui.Cmd, ui.KeyS, shortcut("code/save-active", cmdShortcutChord()+"+S", tr("Save")), func() { a.saveCodeDocumentByUser(a.activeCodeDocument()) })
 		if ui.Cmd != ui.Ctrl {
-			bind(ui.Ctrl, ui.KeyS, shortcut("code/save-active-control", "Ctrl+S", tr("Save")), func() { a.saveCodeDocument(a.activeCodeDocument()) })
+			bind(ui.Ctrl, ui.KeyS, shortcut("code/save-active-control", "Ctrl+S", tr("Save")), func() { a.saveCodeDocumentByUser(a.activeCodeDocument()) })
 		}
 		bind(ui.Cmd|ui.Shift, ui.KeyS, shortcut("code/save-all", cmdShortcutChord()+"+Shift+S", tr("Save")), a.saveCodeEdits)
 	}

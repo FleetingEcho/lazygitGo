@@ -262,6 +262,11 @@ type appSettings struct {
 	// feature existed start with the default.
 	AutoSaveDelay      int  `json:"autoSaveDelay"`
 	AutoSaveConfigured bool `json:"autoSaveConfigured,omitempty"`
+	// EditorFormatOnSave formats a file the user saves, and
+	// EditorOrganizeImportsOnSave has its language server sort its imports.
+	// Auto-save does neither.
+	EditorFormatOnSave          bool `json:"editorFormatOnSave,omitempty"`
+	EditorOrganizeImportsOnSave bool `json:"editorOrganizeImportsOnSave,omitempty"`
 	// MarkdownPreview shows the live preview beside every Markdown file in the
 	// code editor.
 	MarkdownPreview bool `json:"markdownPreview,omitempty"`

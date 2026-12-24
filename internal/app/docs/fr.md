@@ -377,6 +377,8 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 - Clic droit dans l’arbre pour créer, renommer, supprimer ; glissez pour déplacer.
 - Renommer ou déplacer un fichier dans l’arbre met à jour les imports qui le désignent, si un serveur de langage en cours d’exécution le prend en charge.
 - L’**enregistrement automatique** enregistre un fichier modifié 3 secondes après la dernière frappe. Désactivez-le ou changez le délai dans **Paramètres → Éditeur**.
+- **Formater à l’enregistrement** et **Organiser les imports à l’enregistrement** (**Paramètres → Éditeur**, désactivés au départ) mettent en ordre le fichier que vous enregistrez avec `Cmd/Ctrl+S`. L’enregistrement automatique laisse le texte tel que vous l’avez saisi.
+- Choisir une complétion ajoute aussi l’import dont elle a besoin, et **Correction rapide** (clic droit) exécute les commandes propres au serveur de langage, s’il en propose.
 - Le `.editorconfig` du projet est respecté : indentation et largeur de tabulation pendant la saisie, fins de ligne, espaces en fin de ligne et saut de ligne final à l’enregistrement avec `Cmd/Ctrl+S`.
 - Les serveurs de langage (**Paramètres → LSP**) incluent Java (nécessite Java 25), Kotlin (nécessite Java 17), Swift (fourni avec la chaîne d’outils Swift) et Dart (fourni avec le SDK Dart).
 - **Mettre le document en forme** dans le menu ; `Cmd/Ctrl+Alt+C` copie une référence de ligne.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -29,9 +30,12 @@ type languageServerCodeAction struct {
 	Kind     string          `json:"kind"`
 	Edit     json.RawMessage `json:"edit"`
 	Command  json.RawMessage `json:"command"`
+	Data     json.RawMessage `json:"data"`
 	Disabled *struct {
 		Reason string `json:"reason"`
 	} `json:"disabled"`
+	raw    json.RawMessage        // as the server sent it, to resolve it with
+	server documentLanguageServer // the one that offered it
 }
 
 type languageServerCodeActionParams struct {
@@ -39,6 +43,7 @@ type languageServerCodeActionParams struct {
 	Range        languageServerRange        `json:"range"`
 	Context      struct {
 		Diagnostics []json.RawMessage `json:"diagnostics"`
+		Only        []string          `json:"only,omitempty"`
 	} `json:"context"`
 }
 
@@ -75,7 +80,7 @@ func codeViewOffset(view *editor.State) (int, bool) {
 	return selections[len(selections)-1].Head, true
 }
 
-func languageServerCodeActionDiagnostics(document *codeDocument, text string, start, end int) []json.RawMessage {
+func languageServerCodeActionDiagnostics(document *codeDocument, serverID, text string, start, end int) []json.RawMessage {
 	diagnostics := make([]json.RawMessage, 0)
 	if document == nil || document.state == nil {
 		return diagnostics
@@ -84,16 +89,25 @@ func languageServerCodeActionDiagnostics(document *codeDocument, text string, st
 		if diagnostic.End < start || diagnostic.Start > end {
 			continue
 		}
+		where := languageServerRange{
+			Start: languageServerPositionAt(text, diagnostic.Start),
+			End:   languageServerPositionAt(text, diagnostic.End),
+		}
+		if sent := sentLanguageServerDiagnostics(document, serverID, diagnostic.Message, diagnostic.Start); len(sent) > 0 {
+			for _, raw := range sent {
+				if raw, ok := languageServerDiagnosticJSON(raw, where); ok {
+					diagnostics = append(diagnostics, raw)
+				}
+			}
+			continue
+		}
 		raw, err := json.Marshal(struct {
 			Range    languageServerRange `json:"range"`
 			Severity int                 `json:"severity"`
 			Message  string              `json:"message"`
 			Source   string              `json:"source,omitempty"`
 		}{
-			Range: languageServerRange{
-				Start: languageServerPositionAt(text, diagnostic.Start),
-				End:   languageServerPositionAt(text, diagnostic.End),
-			},
+			Range:    where,
 			Severity: int(diagnostic.Severity) + 1,
 			Message:  diagnostic.Message,
 			Source:   diagnostic.Source,
@@ -200,48 +214,44 @@ func (a *app) requestLanguageCodeActions(document *codeDocument) {
 	if !ok || document.readOnly || a.location.IsRemote() {
 		return
 	}
-	text := document.state.Buffer.String()
 	start, end := offset, offset
 	if selections := document.state.Selections(); len(selections) > 0 {
 		selection := selections[len(selections)-1]
 		start, end = min(selection.Anchor, selection.Head), max(selection.Anchor, selection.Head)
 	}
-	params := languageServerCodeActionParams{
-		TextDocument: languageServerTextDocument{URI: languageServerFileURI(a.workingFilePath(document.path))},
-		Range:        languageServerRange{Start: languageServerPositionAt(text, start), End: languageServerPositionAt(text, end)},
-	}
-	params.Context.Diagnostics = languageServerCodeActionDiagnostics(document, text, start, end)
 	a.closeCodeLanguageDialog()
 	a.code.languageDialog = codeLanguageDialogActions
 	a.code.languageDocument = document
 	a.code.languageActions = nil
 	a.code.languageError = ""
-	a.languageServerActionRequest(document, &document.languageActionSeq, "textDocument/codeAction", params,
-		func(raw json.RawMessage, err error) bool {
+	document.languageActionSeq++
+	sequence := document.languageActionSeq
+	servers := slices.DeleteFunc(a.documentLanguageServers(document), func(server documentLanguageServer) bool {
+		return !languageServerAbilitiesOf(server.connection).codeActions
+	})
+	if len(servers) == 0 {
+		a.code.languageError = safeError(errors.New("language server is not running"))
+		return
+	}
+	// Every server of the file is asked: a linter fixes what it reports, and
+	// the language's own server the rest.
+	for _, server := range servers {
+		a.requestLanguageServerCodeActions(document, server, start, end, "", func(actions []languageServerCodeAction, err error, current bool) {
+			if !current || document.languageActionSeq != sequence {
+				return
+			}
 			if err != nil {
-				a.code.languageError = safeError(err)
-				return true
+				if len(a.code.languageActions) == 0 && !isLanguageServerMethodNotFound(err) {
+					a.code.languageError = safeError(err)
+				}
+				return
 			}
-			var actions []languageServerCodeAction
-			if len(raw) != 0 && string(raw) != "null" && json.Unmarshal(raw, &actions) != nil {
-				a.code.languageError = tr("Language server returned invalid code actions")
-				return true
+			if len(actions) > 0 {
+				a.code.languageError = ""
+				a.code.languageActions = append(slices.Clone(a.code.languageActions), actions...)
 			}
-			a.code.languageActions = actions
-			return true
 		})
-}
-
-func (a *app) applyLanguageCodeAction(action languageServerCodeAction) {
-	if action.Disabled != nil {
-		return
 	}
-	if (len(action.Command) != 0 && string(action.Command) != "null") || len(action.Edit) == 0 || string(action.Edit) == "null" {
-		a.code.languageError = tr("This code action is a command the editor cannot run yet")
-		return
-	}
-	a.closeCodeLanguageDialog()
-	a.applyLanguageServerWorkspaceEdit(action.Edit, action.Title, nil)
 }
 
 func (a *app) requestLanguageReferences(document *codeDocument) {

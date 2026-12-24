@@ -75,6 +75,7 @@ func (a *app) flitChanged(names ...string) {
 	if len(names) == 0 {
 		return
 	}
+	a.checkLanguageServerFiles(names...)
 	if l := a.code.searchIndex.live; l != nil {
 		for _, name := range names {
 			l.mark(name, false)

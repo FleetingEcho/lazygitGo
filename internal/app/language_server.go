@@ -53,6 +53,12 @@ func (a *app) startGoLanguageServer() {
 		Notify: func(method string, params json.RawMessage) {
 			a.handleGoLanguageServerNotification(sequence, method, params)
 		},
+		ApplyEdit: func(params json.RawMessage, reply func(bool, string)) {
+			a.applyLanguageServerCommandEdit(a.goLanguageServerConnection(sequence), params, reply)
+		},
+		ShowDocument: func(params json.RawMessage, reply func(bool)) {
+			a.showLanguageServerCommandDocument(a.goLanguageServerConnection(sequence), params, reply)
+		},
 	}
 	a.lsp.goStarting = true
 	a.lsp.goRestartPending = false
@@ -77,6 +83,7 @@ func (a *app) startGoLanguageServer() {
 			a.lsp.goDocs = make(map[string]uint64)
 			a.invalidateLanguageServerInlays(profile)
 			a.watchGoLanguageServer(connection, sequence)
+			a.checkLanguageServerFiles()
 			return a.codeLanguageServerPresentationChanged(before)
 		})
 	}()

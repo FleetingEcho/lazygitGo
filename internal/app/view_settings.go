@@ -1432,6 +1432,16 @@ func (a *app) builtInEditorPreferenceSettings() {
 		}))
 	}
 	a.autoSaveSettings()
+	settingsSwitch("Format on save", "Formats a file you save with the shortcut, with its formatter command or language server. Auto-save does not format.",
+		bindFunc(func() bool { return a.settings.EditorFormatOnSave }, func(on bool) {
+			a.settings.EditorFormatOnSave = on
+			a.settingsChanged()
+		}))
+	settingsSwitch("Organize imports on save", "Sorts the imports of a file you save with the shortcut and removes unused ones, when its language server can.",
+		bindFunc(func() bool { return a.settings.EditorOrganizeImportsOnSave }, func(on bool) {
+			a.settings.EditorOrganizeImportsOnSave = on
+			a.settingsChanged()
+		}))
 	a.flitSearchSettings()
 }
 
