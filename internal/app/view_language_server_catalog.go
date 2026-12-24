@@ -223,6 +223,9 @@ func (a *app) languageServerCatalogRow(profile languageServerProfile) {
 						}
 					}
 					ui.Text(status).Style(color, smallText(1))
+					if version := a.installedLanguageServerVersion(profile.ID); version != "" {
+						ui.Text(version).Style(muted, smallText(1))
+					}
 				})
 				ui.Text(languageServerProfileDescription(profile)).Style(muted, smallText(1))
 				source := languageServerDownloadURLs[profile.ID]
@@ -275,6 +278,7 @@ func (a *app) languageServerCatalogRow(profile languageServerProfile) {
 						a.lsp.catalogSelected = ""
 					} else {
 						a.lsp.catalogSelected = profile.ID
+						a.loadLanguageServerVersions(profile.ID)
 					}
 				})
 		})
@@ -327,6 +331,7 @@ func (a *app) languageServerCatalogConfiguration(profile languageServerProfile) 
 		a.toggleLanguageServerProfile(profile, on)
 	})
 	recordedInput(ui.Checkbox(checked, checkLabel)).Label(checkName)
+	a.languageServerVersionField(profile)
 	field := func(value *string, label, hint, tooltip string) {
 		input := textInput(bind(value))
 		input.Placeholder(hint)

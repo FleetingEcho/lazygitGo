@@ -247,7 +247,7 @@ func (a *app) storeGoLanguageServerDraft() {
 	if a.settings.LanguageServers == nil {
 		a.settings.LanguageServers = make(map[string]languageServerSettings)
 	}
-	if !server.Disabled && server.Path == "" && len(server.Arguments) == 0 && server.Formatter == "" {
+	if !server.Disabled && server.Path == "" && len(server.Arguments) == 0 && server.Formatter == "" && server.Version == "" {
 		delete(a.settings.LanguageServers, goLanguageServerID)
 	} else {
 		a.settings.LanguageServers[goLanguageServerID] = server

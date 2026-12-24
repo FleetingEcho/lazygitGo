@@ -8,7 +8,7 @@ func TestManagedLanguageServerInstallableBySystem(t *testing.T) {
 		want             bool
 	}{
 		{"java", "windows", "amd64", false},
-		{"kotlin", "windows", "amd64", false},
+		{"kotlin", "windows", "amd64", true},
 		{"java", "linux", "amd64", true},
 		{"swift", "darwin", "arm64", false},
 		{"dart", "windows", "amd64", false},

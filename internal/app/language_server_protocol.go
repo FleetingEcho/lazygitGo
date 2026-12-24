@@ -242,7 +242,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				},
 				"formatting":         map[string]any{},
 				"rangeFormatting":    map[string]any{},
-				"publishDiagnostics": map[string]any{"relatedInformation": true, "dataSupport": true},
+				"publishDiagnostics": map[string]any{"relatedInformation": true, "dataSupport": true, "codeDescriptionSupport": true},
 				"completion": map[string]any{"completionItem": map[string]any{
 					"snippetSupport": true, "documentationFormat": []string{"markdown", "plaintext"},
 					// The import a completion adds, and what it is, may come
@@ -668,6 +668,10 @@ func (s *stdioLanguageServer) readLoop() {
 				continue
 			}
 		}
+		if envelope.Method == "tsserver/request" {
+			s.declineTypeScriptRequest(envelope.Params)
+			continue
+		}
 		if envelope.Method != "" && s.onNotify != nil {
 			s.onNotify(envelope.Method, envelope.Params)
 		}
@@ -687,6 +691,23 @@ func (s *stdioLanguageServer) applyServerEdit(request languageServerEnvelope) {
 			s.reply(request.ID, result)
 		})
 	})
+}
+
+// declineTypeScriptRequest answers a Vue server of version 3 or later that asks
+// for the TypeScript server beside it. There is none, and it would wait for the
+// answer with every hover and completion, those it can give itself too.
+func (s *stdioLanguageServer) declineTypeScriptRequest(raw json.RawMessage) {
+	var requests [][]json.RawMessage
+	if json.Unmarshal(raw, &requests) != nil {
+		return
+	}
+	answers := make([]any, 0, len(requests))
+	for _, request := range requests {
+		if len(request) > 0 {
+			answers = append(answers, []any{request[0], nil})
+		}
+	}
+	s.notify("tsserver/response", answers)
 }
 
 func (s *stdioLanguageServer) replyToServerRequest(request languageServerEnvelope) {

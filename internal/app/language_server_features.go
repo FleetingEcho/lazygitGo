@@ -84,7 +84,7 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 		}
 	})
 	document.state.RenderHover = func(panel ui.Element, hover *editor.HoverCard) {
-		renderGoLanguageHover(panel, hover, document)
+		a.renderLanguageHover(panel, hover, document)
 	}
 	document.state.OnDefinition = safeEvent(func(offset int) {
 		if strings.EqualFold(filepath.Ext(document.path), ".go") {
@@ -302,24 +302,20 @@ func showLanguageServerHover(document *codeDocument, start, end int, content str
 	document.state.ShowHover(start, end, content, nil)
 }
 
-func renderGoLanguageHover(panel ui.Element, hover *editor.HoverCard, document *codeDocument) {
+func (a *app) renderLanguageHover(panel ui.Element, hover *editor.HoverCard, document *codeDocument) {
 	theme := ui.Untrack(ui.Current().Theme)
 	codeTheme := hover.Theme()
 	panel.Style(s.Padding(theme.Space(2)), s.MaxWidth(theme.Space(120))).Selectable()
 	panel.Children(func() {
-		scroll := ui.ScrollView().Style(s.MaxHeight(theme.Space(60)))
+		scroll := ui.ScrollView().Style(s.MaxHeight(theme.Space(100)))
 		scroll.TrackScroll(lazyScroll(&document.hoverScroll))
 		scroll.Children(func() {
 			ui.Column().Style(s.Gap(theme.Space(1.5))).Children(func() {
 				for _, diagnostic := range hover.Diagnostics() {
-					ui.Row().Style(s.Gap(theme.Space(1.5))).Children(func() {
-						ui.Box().Style(s.Width(3), cornerRadius(1.5), s.Background(codeTheme.SeverityColor(diagnostic.Severity)), s.AlignSelf(s.Stretch))
-						message := diagnostic.Message
-						if diagnostic.Source != "" {
-							message += " (" + diagnostic.Source + ")"
-						}
-						ui.Text(message).Style(smallText(1), s.Shrink(1))
-					})
+					for _, detail := range document.languageDiagnosticDetailsOf(diagnostic) {
+						a.languageDiagnosticCard(document, detail, codeTheme, hover.Font().Family)
+						ui.Divider()
+					}
 				}
 				if state := document.hoverState; state != nil && state.Buffer != nil && state.Buffer.String() == hover.Text() {
 					if len(document.hoverBlocks) > 0 {
@@ -717,6 +713,7 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 		text := document.state.Buffer.String()
 		diagnostics := make([]editor.Diagnostic, 0, len(params.Diagnostics))
 		sent := make([]json.RawMessage, 0, len(params.Diagnostics))
+		details := make([]languageDiagnosticDetail, 0, len(params.Diagnostics))
 		for _, raw := range params.Diagnostics {
 			var diagnostic struct {
 				Range    languageServerRange `json:"range"`
@@ -734,6 +731,7 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 				Severity: languageServerDiagnosticSeverity(diagnostic.Severity),
 				Message:  diagnostic.Message, Source: diagnostic.Source,
 			})
+			details = append(details, parseLanguageDiagnosticDetail(raw, diagnostics[len(diagnostics)-1]))
 		}
 		// What a server says beyond the message, its code above all, goes back
 		// to it with a request for code actions.
@@ -741,6 +739,10 @@ func (a *app) handleLanguageServerDiagnostics(serverID string, raw json.RawMessa
 			document.languageDiagnosticsSent = make(map[string][]json.RawMessage)
 		}
 		document.languageDiagnosticsSent[serverID] = sent
+		if document.languageDiagnosticDetails == nil {
+			document.languageDiagnosticDetails = make(map[string][]languageDiagnosticDetail)
+		}
+		document.languageDiagnosticDetails[serverID] = details
 		if slices.Equal(document.languageDiagnostics[serverID], diagnostics) {
 			return false
 		}

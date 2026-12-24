@@ -159,6 +159,8 @@ type codeDocument struct {
 	// languageDiagnosticsSent is each of languageDiagnostics as its server
 	// sent it.
 	languageDiagnosticsSent map[string][]json.RawMessage
+	// languageDiagnosticDetails are the same with what the hover card shows.
+	languageDiagnosticDetails map[string][]languageDiagnosticDetail
 	// completions is the list of completions last shown, and completionRev
 	// counts them.
 	completions   *languageCompletions
@@ -667,7 +669,7 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 		document.saveError = ""
 		document.branchNotice = ""
 		document.hoverState, document.hoverBlocks = nil, nil
-		document.languageDiagnostics, document.languageDiagnosticsSent = nil, nil
+		document.languageDiagnostics, document.languageDiagnosticsSent, document.languageDiagnosticDetails = nil, nil, nil
 		a.code.problemsRev++
 		a.requestCodeDocument(document)
 	}
@@ -1552,7 +1554,7 @@ func (a *app) reloadCodeDocument(document *codeDocument) {
 	document.saveError = ""
 	document.branchNotice = ""
 	document.hoverState, document.hoverBlocks = nil, nil
-	document.languageDiagnostics, document.languageDiagnosticsSent = nil, nil
+	document.languageDiagnostics, document.languageDiagnosticsSent, document.languageDiagnosticDetails = nil, nil, nil
 	a.code.problemsRev++
 	document.localStampKnown = false
 	document.editorConfigRead = false

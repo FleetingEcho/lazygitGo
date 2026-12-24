@@ -1,9 +1,12 @@
 package app
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -66,13 +69,64 @@ func requireJava(ctx context.Context, name string, minimum int) error {
 // installKotlinLanguageServer downloads fwcd's server and keeps the archive's
 // layout, since its launcher finds its jars next to itself.
 func installKotlinLanguageServer(ctx context.Context, toolsDir string, profile languageServerProfile) (languageServerInstallation, error) {
-	if runtime.GOOS == "windows" {
-		return languageServerInstallation{}, errors.New("Kotlin Language Server has no managed installation on Windows; install it and set its path")
-	}
 	if err := requireJava(ctx, profile.Name, 17); err != nil {
 		return languageServerInstallation{}, err
 	}
-	return installCatalogLanguageServerRelease(ctx, toolsDir, profile)
+	platform := currentLanguageServerPlatform()
+	if platform.goos != "windows" {
+		return installLanguageServerReleaseFor(ctx, toolsDir, profile, platform)
+	}
+	// The archive is the same for every system. Its Windows launcher is a batch
+	// file: ending it would leave the Java it started running, holding the
+	// folder's files, so Java is started here without it.
+	platform.goos = "linux"
+	installation, err := installLanguageServerReleaseFor(ctx, toolsDir, profile, platform)
+	if err != nil {
+		return languageServerInstallation{}, err
+	}
+	java, err := languageServerLookPath("java")
+	if err != nil {
+		return languageServerInstallation{}, err
+	}
+	libraries := filepath.Join(filepath.Dir(filepath.Dir(installation.Path)), "lib")
+	launcher := filepath.Join(libraries, "lazygitgo-launcher.jar")
+	if err := writeJavaLauncher(launcher, "org.javacs.kt.MainKt"); err != nil {
+		return languageServerInstallation{}, fmt.Errorf("the Kotlin Language Server download has no libraries: %w", err)
+	}
+	return languageServerInstallation{Path: java, Arguments: []string{"-jar", launcher}}, nil
+}
+
+// writeJavaLauncher writes a jar that starts main with the jars beside it. It
+// names them by themselves, so the folder can be moved.
+func writeJavaLauncher(target, main string) error {
+	jars, err := filepath.Glob(filepath.Join(filepath.Dir(target), "*.jar"))
+	if err != nil {
+		return err
+	}
+	if len(jars) == 0 {
+		return errors.New("it has no jar files")
+	}
+	path := "Class-Path:"
+	for _, jar := range jars {
+		path += " " + (&url.URL{Path: filepath.Base(jar)}).EscapedPath()
+	}
+	manifest := "Manifest-Version: 1.0\r\nMain-Class: " + main + "\r\n"
+	// A line holds 72 bytes at most; one that begins with a space goes on.
+	for len(path) > 70 {
+		manifest += path[:70] + "\r\n"
+		path = " " + path[70:]
+	}
+	manifest += path + "\r\n\r\n"
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	entry, err := writer.Create("META-INF/MANIFEST.MF")
+	if err == nil {
+		_, err = entry.Write([]byte(manifest))
+	}
+	if err = errors.Join(err, writer.Close()); err != nil {
+		return err
+	}
+	return os.WriteFile(target, archive.Bytes(), 0o644)
 }
 
 // installJavaLanguageServer downloads the Eclipse JDT language server and

@@ -43,7 +43,7 @@ type remoteLanguageTools struct {
 	musl            bool
 	programs        map[string]string // by server
 	virtual         string            // the workspace's Python environment
-	astroSDK        string
+	typeScriptSDK   map[string]string // of the servers that need its library, by server
 }
 
 // remoteLanguageHost is the host of the open remote workspace, as far as its
@@ -326,11 +326,13 @@ case $virtual in
 *) virtual=$workspace/$virtual ;;
 esac
 if [ -d "$virtual" ]; then printf 'virtual\t%s\n' "$virtual"; else virtual=; fi
-for name in "$workspace" "$managed/astro/$(cat "$managed/astro/current" 2>/dev/null)/node"; do
-	name=$name/node_modules/typescript/lib
-	[ -f "$name/typescript.js" ] || continue
-	printf 'astro\t%s\n' "$name"
-	break
+for id in astro vue; do
+	for name in "$workspace" "$managed/$id/$(cat "$managed/$id/current" 2>/dev/null)/node"; do
+		name=$name/node_modules/typescript/lib
+		[ -f "$name/typescript.js" ] || continue
+		printf 'sdk\t%s\t%s\n' "$id" "$name"
+		break
+	done
 done
 RUSTUP_AUTO_INSTALL=0
 export RUSTUP_AUTO_INSTALL
@@ -375,7 +377,7 @@ printf 'end\n'
 `
 
 func parseRemoteLanguageTools(output []byte) (remoteLanguageTools, error) {
-	tools := remoteLanguageTools{programs: make(map[string]string)}
+	tools := remoteLanguageTools{programs: make(map[string]string), typeScriptSDK: make(map[string]string)}
 	complete := false
 	for line := range strings.Lines(string(output)) {
 		kind, value, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
@@ -392,8 +394,10 @@ func parseRemoteLanguageTools(output []byte) (remoteLanguageTools, error) {
 			tools.musl = true
 		case "virtual":
 			tools.virtual = value
-		case "astro":
-			tools.astroSDK = value
+		case "sdk":
+			if id, sdk, ok := strings.Cut(value, "\t"); ok {
+				tools.typeScriptSDK[id] = sdk
+			}
 		case "program":
 			if id, program, ok := strings.Cut(value, "\t"); ok {
 				tools.programs[id] = program
@@ -459,15 +463,7 @@ func (a *app) remoteLanguageServersFull() bool {
 func remoteLanguageServerOptions(client remoteWorkspaceClient, tools remoteLanguageTools, id, root string, files, openFiles []string) map[string]any {
 	switch id {
 	case "rust":
-		options := rustLanguageServerOptionsOn(rustWorkspaceDisk{
-			regular: func(name string) bool {
-				relative, ok := strings.CutPrefix(filepath.ToSlash(name), strings.TrimSuffix(root, "/")+"/")
-				return ok && slices.Contains(files, relative)
-			},
-			workspaces: func(projects map[string]bool) map[string]bool {
-				return resolveRemoteCargoWorkspaces(client, tools.environment, projects)
-			},
-		}, root, files, openFiles)
+		options := rustLanguageServerOptionsOn(remoteRustWorkspaceDisk(client, tools, root, files), root, files, openFiles)
 		linked, _ := options["linkedProjects"].([]string)
 		for i := range linked {
 			linked[i] = filepath.ToSlash(linked[i])
@@ -475,13 +471,25 @@ func remoteLanguageServerOptions(client remoteWorkspaceClient, tools remoteLangu
 		return options
 	case "java":
 		return javaLanguageServerOptions(func(name string) bool { return slices.Contains(files, name) })
-	case "astro":
-		if tools.astroSDK != "" {
-			return map[string]any{"typescript": map[string]any{"tsdk": tools.astroSDK}}
+	case "astro", "vue":
+		if sdk := tools.typeScriptSDK[id]; sdk != "" {
+			return volarLanguageServerOptions(id, sdk)
 		}
 		return nil
 	}
 	return languageServerInitializationOptions(id, "", "")
+}
+
+func remoteRustWorkspaceDisk(client remoteWorkspaceClient, tools remoteLanguageTools, root string, files []string) rustWorkspaceDisk {
+	return rustWorkspaceDisk{
+		regular: func(name string) bool {
+			relative, ok := strings.CutPrefix(filepath.ToSlash(name), strings.TrimSuffix(root, "/")+"/")
+			return ok && slices.Contains(files, relative)
+		},
+		workspaces: func(projects map[string]bool) map[string]bool {
+			return resolveRemoteCargoWorkspaces(client, tools.environment, projects)
+		},
+	}
 }
 
 func resolveRemoteCargoWorkspaces(client remoteWorkspaceClient, environment []string, projects map[string]bool) map[string]bool {

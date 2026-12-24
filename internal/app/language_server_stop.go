@@ -45,6 +45,7 @@ func (a *app) clearLanguageServerDiagnostics(id string) {
 			continue
 		}
 		delete(document.languageDiagnostics, id)
+		delete(document.languageDiagnosticDetails, id)
 		changed = true
 		merged := mergeLanguageServerDiagnostics(document.languageDiagnostics)
 		version := document.state.Buffer.Version()

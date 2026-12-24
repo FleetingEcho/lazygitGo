@@ -52,7 +52,7 @@ func managedLanguageServerInstallable(id, goos, goarch string) bool {
 	switch id {
 	case "swift", "dart": // part of their SDKs on every system
 		return false
-	case "java", "kotlin": // their launchers are Unix only
+	case "java": // its launcher is Unix only
 		return goos != "windows"
 	case "clangd", "lua": // no Windows release but x64
 		return goos != "windows" || goarch == "amd64"
@@ -135,6 +135,7 @@ func (a *app) installLanguageServer(id string) {
 	if !ok || profile.Custom || a.lsp.installing[id] || a.lsp.uninstalling[id] {
 		return
 	}
+	profile.Version = a.settings.LanguageServers[id].Version
 	if a.location.IsRemote() {
 		a.installRemoteLanguageServer(profile)
 		return
@@ -223,7 +224,7 @@ func installLanguageServerTool(profile languageServerProfile, dataDir string) (i
 		if err := os.MkdirAll(binDir, 0o755); err != nil {
 			return languageServerInstallation{}, err
 		}
-		if err := runLanguageServerInstaller(ctx, goTool, []string{"install", "golang.org/x/tools/gopls@latest"}, []string{"GOBIN=" + binDir}); err != nil {
+		if err := runLanguageServerInstaller(ctx, goTool, []string{"install", versionedLanguageServerPackage("golang.org/x/tools/gopls", "@", profile.Version, "@latest")}, []string{"GOBIN=" + binDir}); err != nil {
 			return languageServerInstallation{}, err
 		}
 		return languageServerInstallation{Path: filepath.Join(binDir, executableName("gopls")), ProbeArguments: append([]string(nil), profile.VersionArguments...)}, nil
@@ -240,7 +241,7 @@ func installLanguageServerTool(profile languageServerProfile, dataDir string) (i
 	case "yaml":
 		return installNodeLanguageServer(ctx, toolsDir, profile, "yaml-language-server")
 	case "vue":
-		return installNodeLanguageServer(ctx, toolsDir, profile, "@vue/language-server")
+		return installNodeLanguageServer(ctx, toolsDir, profile, vueLanguageServerPackage, "typescript")
 	case "svelte":
 		return installNodeLanguageServer(ctx, toolsDir, profile, "svelte-language-server")
 	case "astro":
@@ -252,7 +253,7 @@ func installLanguageServerTool(profile languageServerProfile, dataDir string) (i
 	case "ty", "ruff":
 		return installPythonLanguageServer(ctx, toolsDir, profile, profile.ID)
 	case "marksman":
-		return installMarksman(ctx, toolsDir)
+		return installMarksmanFor(ctx, toolsDir, currentLanguageServerPlatform(), profile.Version)
 	case "rust", "clangd", "lua", "zls", "tombi", "neocmake", "terraform":
 		return installCatalogLanguageServerRelease(ctx, toolsDir, profile)
 	case "intelephense":
@@ -293,7 +294,7 @@ func installPythonLanguageServer(ctx context.Context, toolsDir string, profile l
 			return languageServerInstallation{}, err
 		}
 	}
-	if err := runLanguageServerInstaller(ctx, venvPython, []string{"-m", "pip", "install", "--upgrade", packageName}, nil); err != nil {
+	if err := runLanguageServerInstaller(ctx, venvPython, []string{"-m", "pip", "install", "--upgrade", versionedLanguageServerPackage(packageName, "==", profile.Version, "")}, nil); err != nil {
 		return languageServerInstallation{}, err
 	}
 	if _, err := os.Stat(venvProgram); err != nil {
@@ -367,32 +368,9 @@ func marksmanAssetName(goos, goarch string) string {
 	return "marksman-linux-x64"
 }
 
-func installMarksman(ctx context.Context, toolsDir string) (languageServerInstallation, error) {
-	return installMarksmanFor(ctx, toolsDir, currentLanguageServerPlatform())
-}
-
-func installMarksmanFor(ctx context.Context, toolsDir string, platform languageServerPlatform) (languageServerInstallation, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/artempyanykh/marksman/releases/latest", nil)
+func installMarksmanFor(ctx context.Context, toolsDir string, platform languageServerPlatform, version string) (languageServerInstallation, error) {
+	release, err := languageServerReleaseOf(ctx, releaseLanguageServerRepositories["marksman"], version)
 	if err != nil {
-		return languageServerInstallation{}, err
-	}
-	request.Header.Set("Accept", "application/vnd.github+json")
-	request.Header.Set("User-Agent", "lazygitGo language-server installer")
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return languageServerInstallation{}, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return languageServerInstallation{}, fmt.Errorf("find Marksman release: %s", response.Status)
-	}
-	var release struct {
-		Assets []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&release); err != nil {
 		return languageServerInstallation{}, err
 	}
 	want := marksmanAssetName(platform.goos, platform.goarch)
@@ -404,7 +382,7 @@ func installMarksmanFor(ctx context.Context, toolsDir string, platform languageS
 		}
 	}
 	if assetURL == "" {
-		return languageServerInstallation{}, fmt.Errorf("the latest Marksman release has no %s binary", want)
+		return languageServerInstallation{}, fmt.Errorf("the Marksman release has no %s binary", want)
 	}
 	binDir := filepath.Join(toolsDir, "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
@@ -461,6 +439,15 @@ func downloadLanguageServerBinary(ctx context.Context, url, target string) error
 	return nil
 }
 
+// The Vue server is the last that reads scripts and templates by itself. From
+// version 3 it leaves the scripts, and the types in the templates, to a
+// TypeScript server with its plugin, which the native one of TypeScript 7 does
+// not take.
+const (
+	vueLanguageServerPackage = "@vue/language-server"
+	vueLanguageServerVersion = "2.2.12"
+)
+
 func installNodeLanguageServer(ctx context.Context, toolsDir string, profile languageServerProfile, packages ...string) (languageServerInstallation, error) {
 	npm, err := languageServerLookPath("npm")
 	if err != nil {
@@ -493,18 +480,7 @@ func installNodeLanguageServer(ctx context.Context, toolsDir string, profile lan
 	}
 	prefix := filepath.Join(toolsDir, "node")
 	arguments := []string{"install", "--no-audit", "--no-fund", "--prefix", prefix}
-	for _, name := range packages {
-		version := "@latest"
-		if name == "typescript" {
-			// Astro still uses the JavaScript SDK. The TypeScript profile uses
-			// the native server instead.
-			version = "@6"
-			if profile.ID == "typescript" {
-				version = "@7"
-			}
-		}
-		arguments = append(arguments, name+version)
-	}
+	arguments = append(arguments, nodeLanguageServerPackageSpecs(profile, packages)...)
 	if err := runLanguageServerInstaller(ctx, npm, arguments, nil); err != nil {
 		return languageServerInstallation{}, err
 	}
