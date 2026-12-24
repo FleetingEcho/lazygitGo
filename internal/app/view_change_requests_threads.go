@@ -120,7 +120,7 @@ func (a *app) lineThread(id string) {
 				hostingRadius()).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.Padding(5, 8, 5, 10), s.MinHeight(34), s.Background(s.Palette.Surface)).Children(func() {
 					muted := s.TextColor(s.Palette.TextMuted)
-					a.personAvatar(d.Author, d.AuthorAvatar, 20)
+					a.personAvatar(d.Author, d.AuthorAvatar)
 					ui.Text(d.Author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
 					ui.Text(relativeTime(d.CreatedAt)).Style(muted, s.SingleLine(true), s.MinWidth(0)).Tooltip(requestTime(d.CreatedAt))
 					ui.Spacer()

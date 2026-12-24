@@ -1555,8 +1555,10 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 						ui.Text(tr("No commits on this branch yet.")).Style(s.TextColor(s.Palette.TextMuted))
 					})
 			default:
-				a.selectableCommitList(&a.branchCommitList, func() []repository.Commit { return a.branchCommits },
-					func(commit repository.Commit, row ui.ListRow) { a.branchCommitRow(commit, row, branch.Head) })
+				ui.DynamicOn(live(func() bool { return a.settings.HideCommitTypeTags }), func(bool) {
+					a.selectableCommitList(&a.branchCommitList, func() []repository.Commit { return a.branchCommits },
+						func(commit repository.Commit, row ui.ListRow) { a.branchCommitRow(commit, row, branch.Head) })
+				})
 				a.branchCommitListFooter()
 			}
 		})
@@ -1572,7 +1574,7 @@ func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, head boo
 		a.commitSelectionCheckbox(commit)
 		a.authorAvatarSized(commit, a.avatarSize)
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(commit.Subject).Style(s.SingleLine(true))
+			a.commitSubjectText(commit, row)
 			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
 				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.MinWidth(0))
 				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.MinWidth(0)).Tooltip(commit.AuthorName)

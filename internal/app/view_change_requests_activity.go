@@ -31,8 +31,8 @@ func requestTime(t time.Time) string {
 }
 
 // avatarInitial is a round letter mark standing in for a profile picture.
-func (a *app) personAvatar(name, avatarURL string, size float32) {
-	a.urlAvatar(name, avatarURL, size)
+func (a *app) personAvatar(name, avatarURL string) {
+	a.urlAvatar(name, avatarURL, a.avatarSize)
 }
 
 var (
@@ -65,25 +65,28 @@ func (a *app) requestActivityEntries(detail forge.Detail) []forge.Discussion {
 
 // timelineRow draws one entry beside the timeline's vertical line. node is the
 // marker on the line; content fills the rest.
-func timelineRow(size float32, first, last bool, node, content func()) {
+func (a *app) timelineRow(size func() float32, first, last bool, node, content func()) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Start)).Children(func() {
 		// Both are absolute and the marker comes last, so it is painted over
 		// the line; an opaque backing hides the line behind it.
 		// The line runs from the first marker's centre to the last's.
-		center := size / 2
-		if size < 12 {
-			center = 9.5
-		}
-		line := ui.Box().Style(s.Position(s.Absolute), s.Left(13.5), s.Width(1), s.Background(s.Palette.Border),
-			s.Top(line0(first, center)))
-		if last {
-			line.Style(s.Height(max(center-line0(first, center), 0)))
-		} else {
-			line.Style(s.Bottom(0))
-		}
+		ui.Box().Style(s.Position(s.Absolute), s.Left(timelineColumnWidth/2-0.5), s.Width(1), s.Background(s.Palette.Border),
+			restyled(func(*ui.Theme) s.Attr {
+				center := size() / 2
+				if size() < 12 {
+					center = 9.5
+				}
+				top := line0(first, center)
+				if last {
+					return s.Of(s.Top(top), s.Height(max(center-top, 0)))
+				}
+				return s.Of(s.Top(top), s.Bottom(0))
+			}))
 		// size is the marker's width, so it can be centered on the line by hand.
-		ui.Column().Style(s.Position(s.Absolute), s.Left((28-size)/2), s.Top(0), s.Width(size)).Children(node)
-		ui.Box().Style(s.Width(28), s.NoShrink(true))
+		ui.Column().Style(s.Position(s.Absolute), s.Top(0), restyled(func(*ui.Theme) s.Attr {
+			return s.Of(s.Left((timelineColumnWidth-size())/2), s.Width(size()))
+		})).Children(node)
+		ui.Box().Style(s.Width(timelineColumnWidth), s.NoShrink(true))
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Padding(0, 0, 14, 0)).Children(content)
 	})
 }
@@ -210,7 +213,7 @@ func (a *app) threadMessages(d forge.Discussion) {
 		for _, reply := range d.Replies {
 			ui.Row().Style(s.Width(s.Fill), s.Gap(9), s.Padding(8, 10), s.Background(s.Palette.Surface.Alpha(0.5)),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-				a.personAvatar(reply.Author, reply.AuthorAvatar, 24)
+				a.personAvatar(reply.Author, reply.AuthorAvatar)
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 						ui.Text(reply.Author).Style(s.FontWeight(s.Bold), smallText(1))

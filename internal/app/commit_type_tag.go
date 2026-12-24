@@ -73,27 +73,31 @@ func (a *app) historyRowsFace() commitRowsFace {
 	return commitRowsFace{a.settings.HistoryRowsCompact, a.settings.HideCommitTypeTags}
 }
 
-// commitSubjectText is a listed commit's subject, its type drawn as a tag
-// unless Settings leaves subjects as written.
+// commitSubjectText is a listed commit's subject, tagged.
 func (a *app) commitSubjectText(commit repository.Commit, row ui.ListRow, style ...s.Attr) {
-	subject := commitSubject(commit)
+	a.taggedSubject(commitSubject(commit), row.Selected, smallText(2), nil).Style(style...)
+}
+
+// taggedSubject draws a commit's subject, its type as a tag of tagSize unless
+// Settings leaves subjects as written. selected is nil off a list; text styles
+// the words.
+func (a *app) taggedSubject(subject string, selected func() bool, tagSize s.Attr, text []s.Attr) ui.Element {
 	tag, breaking, rest, ok := splitTaggedSubject(subject)
 	if !ok || a.settings.HideCommitTypeTags {
-		ui.Text(subject).Style(s.SingleLine(true), s.MinWidth(0)).Style(style...).Tooltip(subject)
-		return
+		return ui.Text(subject).Style(s.SingleLine(true), s.MinWidth(0)).Style(text...).Tooltip(subject)
 	}
-	ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Style(style...).Children(func() {
-		commitTypePill(tag, breaking, row.Selected)
-		ui.Text(rest).Style(s.SingleLine(true), s.MinWidth(0)).Tooltip(subject)
+	return ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+		commitTypePill(tag, breaking, selected, tagSize)
+		ui.Text(rest).Style(s.SingleLine(true), s.MinWidth(0)).Style(text...).Tooltip(subject)
 	})
 }
 
 // commitTypePill draws the tag. On the chosen row's accent fill it takes the
 // row's own text color; a breaking change ends in "!".
-func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool) {
+func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool, size s.Attr) {
 	color := func(t *ui.Theme) s.Color {
 		switch {
-		case selected():
+		case selected != nil && selected():
 			return t.AccentText
 		case t.Dark:
 			return tag.dark
@@ -112,7 +116,7 @@ func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool) {
 		pill.Tooltip(tr("Breaking change"))
 	}
 	pill.Children(func() {
-		ui.Text(text).Style(s.FontWeight(s.Bold), s.SingleLine(true), smallText(2),
+		ui.Text(text).Style(s.FontWeight(s.Bold), s.SingleLine(true), size,
 			restyled(func(t *ui.Theme) s.Attr { return s.TextColor(color(t)) }))
 	})
 }

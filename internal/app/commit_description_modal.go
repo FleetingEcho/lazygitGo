@@ -89,7 +89,7 @@ func (a *app) commitDescriptionAuthors(commit repository.Commit) {
 	// Each person opens their card, as in the commit's details.
 	person := func(avatar repository.Commit, label string, coAuthor bool) {
 		a.authorCardTrigger(avatar, coAuthor).Children(func() {
-			a.authorAvatar(avatar, 24)
+			a.authorAvatarSized(avatar, a.avatarSize)
 			ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0))
 		})
 	}

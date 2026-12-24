@@ -27,7 +27,7 @@ func TestRequestHeaderStaysOnEveryTab(t *testing.T) {
 	cr.detail = &forge.Detail{
 		HeadSHA: "abc",
 		Commits: []forge.ReviewCommit{
-			{SHA: "1111111122222222", Title: "polish the notes", Author: "octo", AuthoredAt: now},
+			{SHA: "1111111122222222", Title: "fix(notes): polish the notes", Author: "octo", AuthoredAt: now},
 			{SHA: "3333333344444444", Title: "add the notes", Author: "Sam Doe", AuthoredAt: now.Add(-time.Second)},
 			{SHA: "5555555566666666", Title: "start", Author: "Sam Doe", AuthoredAt: now.AddDate(0, 0, -3)},
 		},
@@ -56,11 +56,17 @@ func TestRequestHeaderStaysOnEveryTab(t *testing.T) {
 			saveScreenshot(t, dir, "request-"+name, h.tester)
 		}
 		if name == "commits" {
-			for _, want := range []string{"polish the notes", "11111111", "Sam Doe"} {
+			for _, want := range []string{"Fix", "notes: polish the notes", "11111111", "Sam Doe"} {
 				if !h.tester.HasText(want) {
 					t.Errorf("commits: no %q: %q", want, h.texts())
 				}
 			}
+			h.app.settings.HideCommitTypeTags = true
+			h.refresh()
+			if h.tester.HasText("notes: polish the notes") {
+				t.Error("commits: the setting left the tag")
+			}
+			h.app.settings.HideCommitTypeTags = false
 		}
 	}
 }

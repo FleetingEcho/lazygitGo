@@ -100,7 +100,7 @@ func (a *app) issueListPane() {
 				st.list.Chosen = func(int) { a.loadIssueDetail(false) }
 				a.keyboardList(&st.list, func() []forge.Issue { return st.items },
 					func(i forge.Issue) int { return i.Number }, a.issueRow).
-					Style(s.Grow(1), s.MinHeight(0))
+					Style(s.Grow(1), s.MinHeight(0), s.Gap(hostingRowGap))
 				ui.Show(liveBool(func() bool { return st.loading }), func() {
 					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						ui.Spinner().Label(tr("Fetching"))
@@ -205,7 +205,7 @@ func (a *app) issueRow(issue forge.Issue, row ui.ListRow) {
 		ui.Row().Style(s.Gap(3), s.NoShrink(true)).Children(func() {
 			for _, person := range issue.Assignees[:min(3, len(issue.Assignees))] {
 				ui.Row().Style(s.NoShrink(true)).Tooltip("@" + person.Username).Children(func() {
-					a.personAvatar(person.Username, person.Avatar, 20)
+					a.personAvatar(person.Username, person.Avatar)
 				})
 			}
 		})

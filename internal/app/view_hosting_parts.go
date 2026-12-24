@@ -65,6 +65,10 @@ func stateTabRow(label string, selected *ui.Signal[int], count int, text func(in
 	})
 }
 
+// hostingRowGap parts the rows of a hosting list, so the fill under the pointer
+// stands clear of its neighbours; the hairline runs through its middle.
+const hostingRowGap float32 = 8
+
 // hostingRow is a listed request or issue: the glyph of its state, then what
 // content draws, then the people on it. A hairline parts it from the next. The
 // chosen one is only tinted, so its glyph and labels keep their colors.
@@ -80,9 +84,7 @@ func hostingRow(row ui.ListRow, icon *ui.SVG, color s.Color, state string, conte
 		return s.Padding(9, 9+scrollbarGutter(t), 9, 9)
 	}))
 	line.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !row.Selected() {
-			p.Fill(ui.Rect{X: r.X + 9, Y: r.Y + r.H - 1, W: r.W - 18, H: 1}, s.Palette.Border.Alpha(0.6), 0)
-		}
+		p.Fill(ui.Rect{X: r.X + 9, Y: r.Y + r.H + hostingRowGap/2 - 0.5, W: r.W - 18, H: 1}, s.Palette.Border.Alpha(0.6), 0)
 	})
 	line.Children(func() {
 		ui.Box().Style(s.NoShrink(true), s.Padding(2, 0, 0)).Children(func() {
@@ -119,7 +121,7 @@ type timelineCard struct {
 
 func (a *app) timelineComment(c timelineCard) {
 	muted := s.TextColor(s.Palette.TextMuted)
-	timelineRow(timelineAvatarSize, c.first, c.last, func() {
+	a.timelineRow(a.avatarSize, c.first, c.last, func() {
 		a.timelineAvatar(c.author, c.avatar)
 	}, func() {
 		border := restyled(func(*ui.Theme) s.Attr {
@@ -195,17 +197,25 @@ func timelineBody(content func()) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12, 14)).Children(content)
 }
 
-// timelineAvatarSize is the timeline column's own width: any wider and the
-// left edge is cut off.
-const timelineAvatarSize = 28
+// timelineColumnWidth is the timeline column's own width: room for the largest
+// picture Settings offers, whose edge would be cut off otherwise.
+const timelineColumnWidth float32 = maxAvatarSize
+
+// avatarDisc is a circle as large as the pictures of people.
+func (a *app) avatarDisc() s.Attr {
+	return restyled(func(*ui.Theme) s.Attr {
+		size := a.avatarSize()
+		return s.Of(s.Width(size), s.Height(size), s.Radius(size/2))
+	})
+}
 
 // timelineAvatar is a person on the timeline. A picture with see-through parts
 // gets a disc behind it, or the line would cross it and it would not look round.
 func (a *app) timelineAvatar(name, avatar string) {
-	ui.Column().Style(s.Width(timelineAvatarSize), s.Height(timelineAvatarSize), s.Radius(timelineAvatarSize/2), s.Overflow(s.Clip),
+	ui.Column().Style(a.avatarDisc(), s.Overflow(s.Clip),
 		s.Background(s.Palette.Surface)).Children(func() {
 		if name != "" {
-			a.personAvatar(name, avatar, timelineAvatarSize)
+			a.personAvatar(name, avatar)
 		}
 	})
 }
@@ -222,7 +232,7 @@ func (a *app) timelineEvent(note forge.Discussion, isFirst, last bool, labels ma
 	if approved {
 		markerSize = 22
 	}
-	timelineRow(markerSize, isFirst, last, func() {
+	a.timelineRow(func() float32 { return markerSize }, isFirst, last, func() {
 		if approved {
 			ui.Box().Style(s.Width(22), s.Height(22), cornerRadius(11), s.Background(s.Palette.Background),
 				s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -274,7 +284,7 @@ type timelineComposer struct {
 }
 
 func (a *app) timelineWriter(c timelineComposer) {
-	timelineRow(timelineAvatarSize, false, true, func() {
+	a.timelineRow(a.avatarSize, false, true, func() {
 		type person struct{ name, avatar string }
 		ui.DynamicOn(live(func() person {
 			name, avatar := c.viewer()
@@ -307,8 +317,8 @@ func (a *app) timelineWriter(c timelineComposer) {
 // timelineLocked stands where the comment box would, saying why the
 // credentials do not allow one, beside the way to change them.
 func (a *app) timelineLocked(reason string) {
-	timelineRow(timelineAvatarSize, false, true, func() {
-		ui.Row().Style(s.Width(timelineAvatarSize), s.Height(timelineAvatarSize), s.Radius(timelineAvatarSize/2), s.Align(s.Center),
+	a.timelineRow(a.avatarSize, false, true, func() {
+		ui.Row().Style(a.avatarDisc(), s.Align(s.Center),
 			s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.6))).Children(func() {
 			ui.Icon(lockIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Warning))
 		})
@@ -348,7 +358,7 @@ func panelNone() { ui.Text(tr("None")).Style(s.TextColor(s.Palette.TextMuted)) }
 
 func (a *app) panelPerson(p forge.Person, trailing func()) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-		a.personAvatar(p.Username, p.Avatar, 22)
+		a.personAvatar(p.Username, p.Avatar)
 		name := p.Name
 		if name == "" {
 			name = p.Username
@@ -406,7 +416,7 @@ func (a *app) panelParticipants(people []forge.Person) {
 				if p.Name != "" && p.Name != p.Username {
 					name = p.Name + " (" + name + ")"
 				}
-				ui.Row().Tooltip(name).Children(func() { a.personAvatar(p.Username, p.Avatar, 24) })
+				ui.Row().Tooltip(name).Children(func() { a.personAvatar(p.Username, p.Avatar) })
 			}
 		})
 	})

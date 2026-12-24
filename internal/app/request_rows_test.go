@@ -54,6 +54,9 @@ func TestRequestRowSaysTheTargetOnlyWhenUnusual(t *testing.T) {
 		t.Errorf("the number opened %q: %v", opened, err)
 	}
 	for _, theme := range []string{"", "GitHub Light", "Windows 98"} {
+		if theme == "Windows 98" {
+			h.app.settings.AvatarSize = maxAvatarSize
+		}
 		rowShot(t, h, theme, "requests")
 	}
 }

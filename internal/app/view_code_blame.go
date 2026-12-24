@@ -161,7 +161,7 @@ func (a *app) codeBlameCardBody(cardWidth float32, window ui.Size) {
 		a.codeBlameCloseButton()
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
-		a.authorAvatar(repository.Commit{Hash: hash, AuthorName: author, AuthorEmail: email}, 28)
+		a.authorAvatarSized(repository.Commit{Hash: hash, AuthorName: author, AuthorEmail: email}, a.avatarSize)
 		ui.Row().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
 			ui.Text(author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0)).Tooltip(email)
 			if hover.blame.Current {
