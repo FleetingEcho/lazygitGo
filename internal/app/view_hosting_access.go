@@ -424,7 +424,7 @@ func (a *app) hostingAccessForm() {
 	ui.DynamicOn(live(func() tokenShape {
 		hint := "Optional: paste a personal access token. read_api is enough to browse; commenting and merging need api. Leave it empty to use the login of gh or glab"
 		if state.provider == hostingProviderBitbucket {
-			hint = "Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read"
+			hint = "Bitbucket has no CLI login, so add a token. Cloud: email:API token that can read repositories and pull requests to browse, and write them to comment and merge. Data Center: an HTTP access token with repository read to browse, or repository write to comment and merge"
 		}
 		if state.provider == hostingProviderGitea {
 			hint = "Gitea and Forgejo have no CLI login, so add an access token: read:repository and read:user to browse, write:repository and write:issue to comment and merge"

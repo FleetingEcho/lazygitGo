@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,7 +26,18 @@ type gitlabProjectSettings struct {
 	MergeMethod string `json:"merge_method"`
 	// SquashOption is never, always, default_on or default_off.
 	SquashOption string `json:"squash_option"`
-	Permissions  struct {
+	Archived     bool   `json:"archived"`
+	ID           int64  `json:"id"`
+	URL          string `json:"web_url"`
+	// Requests says who can use merge requests: disabled, private or enabled.
+	Requests string `json:"merge_requests_access_level"`
+	// Template is the description each merge request begins with; only paid
+	// plans have one.
+	Template string `json:"merge_requests_template"`
+	Parent   struct {
+		Path string `json:"path_with_namespace"`
+	} `json:"forked_from_project"`
+	Permissions struct {
 		Project *gitlabAccess `json:"project_access"`
 		Group   *gitlabAccess `json:"group_access"`
 	} `json:"permissions"`
@@ -51,6 +63,9 @@ type gitlabState struct {
 	User struct {
 		CanMerge bool `json:"can_merge"`
 	} `json:"user"`
+	// Behind counts the commits of the target the branch does not have.
+	Behind int  `json:"diverged_commits_count"`
+	Locked bool `json:"discussion_locked"`
 	// AutoMerge is set while GitLab waits to merge it.
 	AutoMerge bool `json:"merge_when_pipeline_succeeds"`
 	Pipeline  *struct {
@@ -74,67 +89,157 @@ func gitlabRequestPath(number int) string {
 func (a gitlabAdapter) standing(ctx context.Context, request ChangeRequest) (Standing, error) {
 	var project gitlabProjectSettings
 	var merge gitlabState
-	var viewer struct {
-		Username  string `json:"username"`
-		AvatarURL string `json:"avatar_url"`
-	}
-	if err := a.get(ctx, gitlabProject, &project); err != nil {
-		return Standing{}, err
-	}
-	if err := a.get(ctx, gitlabRequestPath(request.Number), &merge); err != nil {
-		return Standing{}, err
-	}
-	if err := a.get(ctx, "user", &viewer); err != nil {
+	var viewer gitlabUser
+	var read gitlabApprovalState
+	path, noApprovals := gitlabRequestPath(request.Number), false
+	err := atOnce(
+		func() error { return a.get(ctx, gitlabProject, &project) },
+		func() error { return a.get(ctx, path+"?include_diverged_commits_count=true", &merge) },
+		func() error { return a.get(ctx, "user", &viewer) },
+		func() error {
+			noApprovals = a.get(ctx, path+"/approvals", &read) != nil
+			return nil
+		},
+	)
+	if err != nil {
 		return Standing{}, err
 	}
 	// Some servers have no approvals; then approving is left to the server.
 	var approvals *gitlabApprovalState
-	var read gitlabApprovalState
-	if a.get(ctx, gitlabRequestPath(request.Number)+"/approvals", &read) == nil {
+	view := a.view(ctx, project.Path, request.Number)
+	if !noApprovals {
 		approvals = &read
-		if !read.CanApprove && !read.HasApproved && merge.State == "opened" {
-			approvals.CanApprove = a.mayApprove(ctx, project.Path, request.Number)
-		}
+		// The approvals say no for an author even where the project lets
+		// authors approve, and the server would accept.
+		approvals.CanApprove = read.CanApprove || view != nil && view.Permissions.CanApprove
 	}
 	standing := gitlabStanding(project, merge, approvals, viewer.Username)
+	if standing.ReadOnly == "" {
+		standing.addGitLabView(view, project, merge, viewer.Username)
+	}
 	standing.Viewer, standing.ViewerAvatar = viewer.Username, safeWebURL(viewer.AvatarURL)
 	return standing, nil
 }
 
-// mayApprove asks what GitLab's own page asks. The approvals say no for an
-// author even where the project lets authors approve, and the server would accept.
-func (a gitlabAdapter) mayApprove(ctx context.Context, project string, number int) bool {
-	if project == "" {
-		return false
-	}
-	var answer struct {
-		Data struct {
-			Project struct {
-				MergeRequest struct {
-					Permissions struct {
-						CanApprove bool `json:"canApprove"`
-					} `json:"userPermissions"`
-				} `json:"mergeRequest"`
-			} `json:"project"`
-		} `json:"data"`
-	}
-	query := "query($project:ID!,$number:String!){project(fullPath:$project){mergeRequest(iid:$number){userPermissions{canApprove}}}}"
-	err := a.c.run(ctx, "glab", []string{"api", "graphql", "--raw-field", "query=" + query,
-		"--raw-field", "project=" + project, "--raw-field", "number=" + strconv.Itoa(number)}, &answer)
-	return err == nil && answer.Data.Project.MergeRequest.Permissions.CanApprove
+// gitlabView is what GitLab's own page asks about who reads a merge request.
+type gitlabView struct {
+	Permissions struct {
+		CanApprove bool `json:"canApprove"`
+		Update     bool `json:"updateMergeRequest"`
+		Push       bool `json:"pushToSourceBranch"`
+		Note       bool `json:"createNote"`
+	} `json:"userPermissions"`
+	Reviewers struct {
+		Nodes []struct {
+			Username string `json:"username"`
+			Part     struct {
+				State string `json:"reviewState"`
+			} `json:"mergeRequestInteraction"`
+		} `json:"nodes"`
+	} `json:"reviewers"`
 }
 
-func gitlabStanding(project gitlabProjectSettings, merge gitlabState, approvals *gitlabApprovalState, viewer string) Standing {
-	s := Standing{Head: merge.SHA, FastForward: project.MergeMethod == "ff"}
+// view is nil where the server is too old to answer.
+func (a gitlabAdapter) view(ctx context.Context, project string, number int) *gitlabView {
+	if project == "" {
+		return nil
+	}
+	var answer struct {
+		Project struct {
+			MergeRequest *gitlabView `json:"mergeRequest"`
+		} `json:"project"`
+	}
+	const query = "query($project:ID!,$number:String!){project(fullPath:$project){mergeRequest(iid:$number){userPermissions{canApprove updateMergeRequest pushToSourceBranch createNote} reviewers(first:100){nodes{username mergeRequestInteraction{reviewState}}}}}}"
+	if a.graphql(ctx, project, number, query, &answer) != nil {
+		return nil
+	}
+	return answer.Project.MergeRequest
+}
+
+// addGitLabView adds the offers that depend on more than the account's role in
+// the project, and corrects those that were only read from it.
+func (s *Standing) addGitLabView(view *gitlabView, project gitlabProjectSettings, merge gitlabState, viewer string) {
+	developer := project.level() >= gitlabDeveloper
+	own := viewer != "" && strings.EqualFold(viewer, merge.Author.Username)
+	if view == nil {
+		view = &gitlabView{}
+		view.Permissions.Update, view.Permissions.Note = developer || own, true
+		view.Permissions.Push = developer && merge.SourceProject == merge.TargetProject
+	}
+	add := func(kind ActionKind, blocked string) {
+		if _, there := s.Offer(kind); !there {
+			s.Offers = append(s.Offers, Offer{kind, blocked})
+		}
+	}
+	if !view.Permissions.Note {
+		for i, offer := range s.Offers {
+			switch offer.Kind {
+			case ActionComment, ActionReply, ActionLineComment:
+				s.Offers[i].Blocked = BlockedNoComment
+				if merge.Locked {
+					s.Offers[i].Blocked = BlockedLocked
+				}
+			}
+		}
+	}
+	if view.Permissions.Update {
+		add(ActionEdit, "")
+		add(ActionResolve, "")
+	}
+	if merge.State == "merged" {
+		return
+	}
+	if merge.State != "opened" {
+		if view.Permissions.Update {
+			add(ActionReopen, "")
+		}
+		return
+	}
+	if view.Permissions.Update {
+		add(ActionReviewers, "")
+		add(ActionClose, "")
+		if merge.Draft {
+			add(ActionReady, "")
+		} else {
+			add(ActionDraft, "")
+		}
+	}
+	for _, reviewer := range view.Reviewers.Nodes {
+		if s.Verdict == "" && reviewer.Username == viewer && reviewer.Part.State == "REQUESTED_CHANGES" {
+			s.Verdict = VerdictChanges
+		}
+	}
+	if s.Verdict != "" {
+		add(ActionWithdraw, "")
+	}
+	if view.Permissions.Push {
+		add(ActionSuggestion, "")
+		if merge.Behind > 0 {
+			s.UpdateMethods = []MergeMethod{MergeRebase}
+			add(ActionUpdateBranch, "")
+		}
+	}
+}
+
+// level is the account's highest access to a project.
+func (p gitlabProjectSettings) level() int {
 	level := 0
-	for _, access := range []*gitlabAccess{project.Permissions.Project, project.Permissions.Group} {
+	for _, access := range []*gitlabAccess{p.Permissions.Project, p.Permissions.Group} {
 		if access != nil {
 			level = max(level, access.Level)
 		}
 	}
+	return level
+}
+
+func gitlabStanding(project gitlabProjectSettings, merge gitlabState, approvals *gitlabApprovalState, viewer string) Standing {
+	s := Standing{Head: merge.SHA, FastForward: project.MergeMethod == "ff", SeveralLines: true}
+	if project.Archived {
+		return Standing{Head: merge.SHA, ReadOnly: ReadOnlyArchived}
+	}
 	own := viewer != "" && strings.EqualFold(viewer, merge.Author.Username)
-	edit := level >= gitlabDeveloper || own
-	s.CanRerun = level >= gitlabDeveloper
+	s.CanRerun = project.level() >= gitlabDeveloper
+	edit := s.CanRerun || own
 	offer := func(kind ActionKind, blocked string) { s.Offers = append(s.Offers, Offer{kind, blocked}) }
 
 	offer(ActionComment, "")
@@ -155,14 +260,20 @@ func gitlabStanding(project gitlabProjectSettings, merge gitlabState, approvals 
 	switch {
 	case approvals == nil:
 		offer(ActionApprove, "")
+		offer(ActionRequestChanges, "")
 	case approvals.HasApproved:
+		s.Verdict = VerdictApprove
 		offer(ActionApprove, BlockedApproved)
+		offer(ActionRequestChanges, "")
 	case approvals.CanApprove:
 		offer(ActionApprove, "")
+		offer(ActionRequestChanges, "")
 	case own:
 		offer(ActionApprove, BlockedOwnRequest)
+		offer(ActionRequestChanges, BlockedOwnChanges)
 	default:
 		offer(ActionApprove, BlockedNoApproval)
+		offer(ActionRequestChanges, BlockedNoApproval)
 	}
 	if edit {
 		offer(ActionClose, "")
@@ -248,6 +359,15 @@ func (a gitlabAdapter) perform(ctx context.Context, request ChangeRequest, actio
 		return a.c.run(ctx, "glab", writeAPIFields("PUT", endpoint, fields), nil)
 	}
 	switch action.Kind {
+	case ActionUpdateBranch:
+		var merge gitlabState
+		if err := a.get(ctx, path, &merge); err != nil {
+			return err
+		}
+		if merge.SHA != action.ExpectedHead {
+			return ErrHeadMoved
+		}
+		return a.rebase(ctx, path)
 	case ActionClose:
 		return put(path, [][2]string{{"state_event", "close"}})
 	case ActionReopen:
@@ -263,7 +383,7 @@ func (a gitlabAdapter) perform(ctx context.Context, request ChangeRequest, actio
 		return a.c.run(ctx, "glab", []string{"api", "--method", "POST", path + "/cancel_merge_when_pipeline_succeeds"}, nil)
 	case ActionMerge, ActionAutoMerge:
 		if action.Method == MergeRebase {
-			return errors.New("GitLab rebases as the project's merge method says")
+			return Notice("GitLab rebases as the project's merge method says")
 		}
 		squash := action.Method == MergeSquash
 		fields := [][2]string{
@@ -298,7 +418,33 @@ func (a gitlabAdapter) perform(ctx context.Context, request ChangeRequest, actio
 func (a gitlabAdapter) createOptions(ctx context.Context) (CreateOptions, error) {
 	var project gitlabProjectSettings
 	err := a.get(ctx, gitlabProject, &project)
-	return CreateOptions{DefaultTarget: project.DefaultBranch}, err
+	options := CreateOptions{DefaultTarget: project.DefaultBranch, Project: project.Path, URL: safeWebURL(project.URL),
+		Parent: project.Parent.Path, Body: strings.TrimSpace(project.Template)}
+	switch {
+	case project.Archived:
+		options.Blocked = ReadOnlyArchived
+	case project.Requests == "disabled":
+		options.Blocked = BlockedNoRequests
+	}
+	if err == nil && options.Blocked == "" {
+		// Memberships do not say it: a group shared with the project counts too.
+		var answer struct {
+			Project *struct {
+				May struct {
+					Push bool `json:"pushCode"`
+					Open bool `json:"createMergeRequestIn"`
+				} `json:"userPermissions"`
+			} `json:"project"`
+		}
+		const query = `query($project:ID!){project(fullPath:$project){userPermissions{pushCode createMergeRequestIn}}}`
+		if a.graphql(ctx, project.Path, 0, query, &answer) == nil && answer.Project != nil {
+			options.NoPush = !answer.Project.May.Push
+			if !answer.Project.May.Open {
+				options.Blocked = BlockedNoOpening
+			}
+		}
+	}
+	return options, err
 }
 
 func (a gitlabAdapter) create(ctx context.Context, request NewRequest) (ChangeRequest, error) {
@@ -306,9 +452,18 @@ func (a gitlabAdapter) create(ctx context.Context, request NewRequest) (ChangeRe
 	if request.Draft {
 		title = gitlabDraftTitle(title, true)
 	}
-	args := writeAPIFields("POST", gitlabProject+"/merge_requests", [][2]string{
-		{"title", title}, {"source_branch", request.Source}, {"target_branch", request.Target}, {"description", request.Body},
-	})
+	project := gitlabProject
+	fields := [][2]string{{"title", title}, {"source_branch", request.Source}, {"target_branch", request.Target}, {"description", request.Body}}
+	if request.SourceProject != "" {
+		// A merge request is opened from the project its branch is in.
+		var target gitlabProjectSettings
+		if err := a.get(ctx, gitlabProject, &target); err != nil {
+			return ChangeRequest{}, err
+		}
+		project = "projects/" + url.PathEscape(request.SourceProject)
+		fields = append(fields, [2]string{"target_project_id", strconv.FormatInt(target.ID, 10)})
+	}
+	args := writeAPIFields("POST", project+"/merge_requests", fields)
 	var created struct {
 		Number int        `json:"iid"`
 		URL    string     `json:"web_url"`
@@ -319,5 +474,6 @@ func (a gitlabAdapter) create(ctx context.Context, request NewRequest) (ChangeRe
 	}
 	return ChangeRequest{Provider: GitLab, Number: created.Number, URL: safeWebURL(created.URL), Title: title,
 		Author: created.Author.Username, AuthorAvatar: safeWebURL(created.Author.AvatarURL), UpdatedAt: time.Now(),
-		State: StateOpen, Draft: request.Draft, SourceBranch: request.Source, TargetBranch: request.Target}, nil
+		State: StateOpen, Draft: request.Draft, SourceBranch: request.Source, TargetBranch: request.Target,
+		CrossRepo: request.SourceProject != ""}, nil
 }

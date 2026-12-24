@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -76,7 +77,7 @@ func TestEmptyGitHubPullRequestListKeepsToolbarLinks(t *testing.T) {
 		saveScreenshot(t, shots, "pr-empty", h.tester)
 	}
 	// A token that only reads keeps the web page for a new request.
-	h.app.changeRequests.readOnly = true
+	h.app.changeRequests.readOnly = forge.HintGitHubReadOnly
 	h.refresh()
 	for _, button := range []struct{ label, address string }{
 		{"New pull request", "https://github.com/octo/project/compare"},

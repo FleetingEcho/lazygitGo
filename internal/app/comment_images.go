@@ -35,15 +35,53 @@ var (
 	imgSrc     = regexp.MustCompile(`(?is)\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 	imgAlt     = regexp.MustCompile(`(?is)\salt\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 	imgWrapper = regexp.MustCompile(`(?i)</?(?:p|div|a|picture|source)\b[^>]*>`)
+	videoTag   = regexp.MustCompile(`(?is)<video\b[^>]*>.*?</video>|<video\b[^>]*/>`)
+	tagTitle   = regexp.MustCompile(`(?is)\stitle\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	videoImage = regexp.MustCompile(`!(\[(?:\\.|[^\[\]\\])*\]\(<?[^\s()<>]+(?i:\.(?:mp4|m4v|mov|webm|ogv|mp3|m4a|ogg|wav|flac))>?\))`)
 	codeSpans  = regexp.MustCompile("(?ms)^[ \t]*```.*?(?:^[ \t]*```[ \t]*$|\\z)|^[ \t]*~~~.*?(?:^[ \t]*~~~[ \t]*$|\\z)|`[^`\n]*`")
 )
+
+// outsideCode has convert write anew what of text is no code.
+func outsideCode(text string, convert func(string) string) string {
+	var out strings.Builder
+	at := 0
+	for _, code := range codeSpans.FindAllStringIndex(text, -1) {
+		out.WriteString(convert(text[at:code[0]]))
+		out.WriteString(text[code[0]:code[1]])
+		at = code[1]
+	}
+	out.WriteString(convert(text[at:]))
+	return out.String()
+}
+
+// videosAsLinks gives a video or a sound of a text, which the page plays, as a
+// link that opens it.
+func videosAsLinks(text string) string {
+	if !strings.Contains(text, "![") && !strings.Contains(text, "<") {
+		return text
+	}
+	return outsideCode(text, func(part string) string {
+		part = videoTag.ReplaceAllStringFunc(part, func(tag string) string {
+			src := imgSrc.FindStringSubmatch(tag)
+			if src == nil || src[1]+src[2] == "" {
+				return tag
+			}
+			name := "video"
+			if title := tagTitle.FindStringSubmatch(tag); title != nil && title[1]+title[2] != "" {
+				name = strings.NewReplacer("[", "(", "]", ")").Replace(html.UnescapeString(title[1] + title[2]))
+			}
+			return "[" + name + "](<" + html.UnescapeString(src[1]+src[2]) + ">)"
+		})
+		return videoImage.ReplaceAllString(part, "$1")
+	})
+}
 
 // htmlImagesToMarkdown turns <img> tags into Markdown images, outside code.
 func htmlImagesToMarkdown(text string) string {
 	if !strings.Contains(text, "<") {
 		return text
 	}
-	convert := func(part string) string {
+	return outsideCode(text, func(part string) string {
 		lines := strings.Split(part, "\n")
 		for i, line := range lines {
 			if !imgTag.MatchString(line) {
@@ -68,16 +106,7 @@ func htmlImagesToMarkdown(text string) string {
 			})
 		}
 		return strings.Join(lines, "\n")
-	}
-	var out strings.Builder
-	at := 0
-	for _, code := range codeSpans.FindAllStringIndex(text, -1) {
-		out.WriteString(convert(text[at:code[0]]))
-		out.WriteString(text[code[0]:code[1]])
-		at = code[1]
-	}
-	out.WriteString(convert(text[at:]))
-	return out.String()
+	})
 }
 
 var (
@@ -248,7 +277,7 @@ type commentImages struct {
 	signed map[string]string
 	client *http.Client
 	// drafts has the pictures of a comment that is still being posted.
-	drafts *draftImageStore
+	drafts *draftFileStore
 	// seen keeps those already read: a conversation is read again after every
 	// comment, and its pictures do not change.
 	seen *pictureCache
@@ -284,8 +313,8 @@ func (c commentImages) load(address string) (source ui.ImageSource, err error) {
 
 func (c commentImages) read(ctx context.Context, address string) ([]byte, error) {
 	if c.drafts != nil {
-		if data, ok := c.drafts.get(address); ok {
-			return data, nil
+		if file, ok := c.drafts.get(address); ok {
+			return file.read()
 		}
 	}
 	if signed := c.signed[address]; signed != "" {
@@ -303,22 +332,68 @@ func (c commentImages) read(ctx context.Context, address string) ([]byte, error)
 	// Forgejo writes its own idea of its host name, so Gitea's path decides.
 	own := ref.Host == "" || strings.EqualFold(ref.Host, page.Host) || strings.HasPrefix(ref.Path, "/attachments/")
 	if own && c.session != nil {
-		if data, err := c.session.HostingAttachment(ctx, ref.EscapedPath()); err == nil {
+		asked := ref.EscapedPath()
+		if ref.Opaque != "" {
+			asked = address
+		}
+		if data, err := c.session.HostingAttachment(ctx, asked); err == nil {
 			return data, nil
 		}
 	}
-	// GitLab gives an upload relative to the project.
-	if ref.Host == "" && strings.HasPrefix(ref.Path, "/uploads/") {
-		if project, _, ok := strings.Cut(c.page, "/-/"); ok {
-			return c.fetch(ctx, project+address)
-		}
+	full, err := url.Parse(hostedLink(c.page, address))
+	if err != nil {
+		return nil, err
 	}
-	full := page.ResolveReference(ref)
 	// Plain http only where the server itself is reached by it.
 	if full.Scheme != "https" && !(full.Scheme == "http" && strings.EqualFold(full.Host, page.Host)) {
 		return nil, errors.New("the image address is not secure")
 	}
 	return c.fetch(ctx, full.String())
+}
+
+var (
+	gitlabUploadLink    = regexp.MustCompile(`^/uploads/[0-9a-f]{32}/`)
+	giteaAttachmentLink = regexp.MustCompile(`^/attachments/[0-9a-fA-F-]{36}$`)
+	bitbucketFileLink   = regexp.MustCompile(`^attachment:[0-9]+/([0-9]+)$`)
+	bitbucketServerPage = regexp.MustCompile(`^(.*)/(projects|users)/([^/]+)/repos/([^/]+)/`)
+)
+
+// hostedLink is a link of a request or an issue as a browser opens it. page is
+// the address of the one it is written in: a server gives its own files, and
+// more, without theirs.
+func hostedLink(page, link string) string {
+	base, err := url.Parse(page)
+	if err != nil {
+		return link
+	}
+	switch {
+	case gitlabUploadLink.MatchString(link):
+		// GitLab gives an upload relative to the project.
+		if project, _, ok := strings.Cut(page, "/-/"); ok {
+			return project + link
+		}
+	case giteaAttachmentLink.MatchString(link):
+		// The server may be under a path: owner/name/pulls/1 is what follows it.
+		if parts := strings.Split(strings.Trim(base.Path, "/"), "/"); len(parts) > 4 {
+			base.Path = "/" + strings.Join(parts[:len(parts)-4], "/") + link
+			return base.String()
+		}
+	case bitbucketFileLink.MatchString(link):
+		at := bitbucketServerPage.FindStringSubmatch(page)
+		if at == nil {
+			return link
+		}
+		project := at[3]
+		if at[2] == "users" {
+			project = "~" + project
+		}
+		return at[1] + "/rest/api/1.0/projects/" + project + "/repos/" + at[4] + "/attachments/" + bitbucketFileLink.FindStringSubmatch(link)[1]
+	}
+	target, err := url.Parse(strings.TrimSpace(link))
+	if err != nil {
+		return link
+	}
+	return base.ResolveReference(target).String()
 }
 
 // fetch reads a public address, sending no credentials.
@@ -352,5 +427,5 @@ func (c commentImages) fetch(ctx context.Context, address string) ([]byte, error
 
 func (a *app) commentImages(ctx context.Context, page string, signed map[string]string) commentImages {
 	session, _ := a.session.(hostingAttachments)
-	return commentImages{ctx: ctx, session: session, page: page, signed: signed, drafts: &a.draftImages, seen: &a.commentPictures}
+	return commentImages{ctx: ctx, session: session, page: page, signed: signed, drafts: &a.draftFiles, seen: &a.commentPictures}
 }

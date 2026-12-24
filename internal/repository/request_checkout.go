@@ -15,6 +15,12 @@ type RequestCheckoutSession interface {
 	// local branch and returns its name. A branch of that name with commits the
 	// request lacks is left alone, and a numbered name is used.
 	FetchRequestHead(ctx context.Context, remote, ref, branch string) (string, error)
+	// FetchCommit brings the commit ref is at here, without giving it a name,
+	// and returns its hash. from is a remote or an address, and ref a full ref
+	// or a hash.
+	FetchCommit(ctx context.Context, from, ref string) (string, error)
+	// HasCommit says the commit is here.
+	HasCommit(ctx context.Context, hash string) bool
 }
 
 func (s *gitSession) FetchRemoteTracking(ctx context.Context, remote, branch string) error {
@@ -55,4 +61,27 @@ func (s *gitSession) FetchRequestHead(ctx context.Context, remote, ref, branch s
 		}
 	}
 	return branch, s.fetchRefspec(remote, ref+":refs/heads/"+branch)
+}
+
+func (s *gitSession) FetchCommit(ctx context.Context, from, ref string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if from == "" || ref == "" || strings.HasPrefix(from, "-") || strings.HasPrefix(ref, "-") || strings.ContainsAny(from+ref, "\x00\n") {
+		return "", fmt.Errorf("fetch commit: invalid source")
+	}
+	unlock := s.lockWorktreeMutation()
+	defer unlock()
+	if err := s.fetchRefspec(from, ref); err != nil {
+		return "", err
+	}
+	return s.gitText("rev-parse", "--verify", "FETCH_HEAD^{commit}")
+}
+
+func (s *gitSession) HasCommit(ctx context.Context, hash string) bool {
+	if hash == "" || strings.HasPrefix(hash, "-") {
+		return false
+	}
+	_, err := s.historyChangeGit(ctx, "", "cat-file", "-e", hash+"^{commit}")
+	return err == nil
 }

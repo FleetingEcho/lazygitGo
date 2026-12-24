@@ -610,8 +610,7 @@ func addSignedImages(images *map[string]string, rendered string) {
 // issueWrite sends one change and explains a refusal.
 func (c *cliClient) issueWrite(ctx context.Context, tool string, args []string) (string, error) {
 	output, err := c.runner.RunHostingCommand(ctx, tool, args)
-	providers := map[string]Provider{"gh": GitHub, "glab": GitLab, giteaTool: Gitea}
-	return output, explainAccess(providers[tool], err)
+	return output, c.explainWrite(ctx, toolProvider(tool), err)
 }
 
 // issueSend builds a write with the given fields, in the shape tool takes.
@@ -718,7 +717,7 @@ func (c *cliClient) CreateIssue(ctx context.Context, title, body string) (Issue,
 	issue, err := decodeIssue(tool, []byte(output))
 	if err == nil && tool == giteaTool {
 		if lost := c.attachGitea(ctx, "issues/"+strconv.Itoa(issue.Number), body); lost != nil {
-			err = fmt.Errorf("%w: %w", ErrPicturesNotAttached, lost)
+			err = &FilesError{Posted: true, Err: lost}
 		}
 	}
 	return issue, err

@@ -92,7 +92,7 @@ func TestPaletteOpensANewIssue(t *testing.T) {
 	if h.app.workspaceTab != sectionIssues || !h.app.issues.creating {
 		t.Fatal("the form did not open")
 	}
-	h.app.issues.readOnly, h.app.issues.loading = true, false
+	h.app.issues.readOnly, h.app.issues.loading = forge.HintGiteaNoIssues, false
 	if spec.resolve(ctx).Enabled {
 		t.Fatal("a reader can write issues")
 	}
@@ -175,7 +175,7 @@ func TestPaletteStartsARequestTheWayTheServerTakesIt(t *testing.T) {
 		t.Fatalf("off: %q", state.DisabledReason)
 	}
 	// The app's own form cannot open here, so the server's page does.
-	h.app.changeRequests.readOnly = true
+	h.app.changeRequests.readOnly = forge.HintGitHubReadOnly
 	h.app.changeRequests.newURL = "https://example.com/new"
 	opened := ""
 	h.app.openExternalURL = func(address string) { opened = address }

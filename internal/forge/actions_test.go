@@ -131,8 +131,8 @@ func TestGitLabDraftTitle(t *testing.T) {
 	}
 }
 
-func TestReadOnlyProvidersOfferNothing(t *testing.T) {
-	client := NewCLIClient(&actionRunner{tool: bitbucketCloudTool})
+func TestAnUnknownToolOffersNothing(t *testing.T) {
+	client := NewCLIClient(&actionRunner{tool: "svn"})
 	s, err := client.Standing(context.Background(), ChangeRequest{Provider: Bitbucket, Number: 1})
 	if err != nil || len(s.Offers) != 0 {
 		t.Fatalf("standing = %+v, %v", s, err)

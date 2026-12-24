@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -126,7 +127,7 @@ func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, las
 			if strings.EqualFold(d.Author, item.Author) {
 				pill(tr("Author"), s.Palette.TextMuted, nil)
 			}
-			a.deleteCommentButton(d)
+			a.ownCommentButtons(d)
 		},
 		body: func() {
 			if onDiff && (len(d.Replies) > 0 || d.Resolved) {
@@ -207,10 +208,10 @@ func (a *app) activityThreadBody(detail forge.Detail, d forge.Discussion) {
 // threadMessages is what was said in a thread, and the way to answer.
 func (a *app) threadMessages(d forge.Discussion) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12)).Children(func() {
-		if strings.TrimSpace(d.Body) != "" {
-			a.requestMarkdown(d.Body)
-		}
+		a.commentText(d, d)
 		for _, reply := range d.Replies {
+			said := forge.Discussion{Kind: d.Kind, Author: reply.Author, Body: reply.Body, CommentID: reply.ID, ReviewID: reply.ReviewID,
+				Suggestions: reply.Suggestions}
 			ui.Row().Style(s.Width(s.Fill), s.Gap(9), s.Padding(8, 10), s.Background(s.Palette.Surface.Alpha(0.5)),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
 				a.personAvatar(reply.Author, reply.AuthorAvatar)
@@ -223,10 +224,9 @@ func (a *app) threadMessages(d forge.Discussion) {
 						if reply.ID == pendingComment {
 							postingMark()
 						}
-						a.deleteCommentButton(forge.Discussion{Kind: d.Kind, Author: reply.Author, Body: reply.Body,
-							CommentID: reply.ID, ReviewID: reply.ReviewID})
+						a.ownCommentButtons(said)
 					})
-					a.requestMarkdown(reply.Body)
+					a.commentText(d, said)
 				})
 			})
 		}
@@ -243,27 +243,10 @@ func (a *app) requestCommentMine(author string) bool {
 	return viewer != "" && strings.EqualFold(viewer, author)
 }
 
-// deleteCommentButton removes a comment of the viewer's own, after asking.
-func (a *app) deleteCommentButton(d forge.Discussion) {
-	if d.CommentID == "" || d.System {
-		return
-	}
-	// Whose comment it is can be known only after the comment shows.
-	ui.Show(liveBool(func() bool { return a.requestCommentMine(d.Author) && !a.requestReadOnly() }), func() {
-		iconButton("Delete comment", "Delete comment", trashIcon,
-			liveBool(func() bool { return a.changeRequests.mutationBusy }),
-			func() { a.confirmDeleteComment(d) })
-	})
-}
-
 func (a *app) confirmDeleteComment(d forge.Discussion) {
-	excerpt, _, _ := strings.Cut(strings.TrimSpace(d.Body), "\n")
-	if runes := []rune(excerpt); len(runes) > 80 {
-		excerpt = string(runes[:80]) + "…"
-	}
 	a.askConfirm(confirmRequest{
 		title:        "Delete comment",
-		message:      excerpt,
+		message:      textExcerpt(d.Body),
 		detail:       "The comment is removed from the server. This cannot be undone.",
 		confirmLabel: "Delete comment",
 		destructive:  true,
@@ -271,6 +254,15 @@ func (a *app) confirmDeleteComment(d forge.Discussion) {
 			a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationDelete, Discussion: d})
 		},
 	})
+}
+
+// textExcerpt is the first line of a text, cut to a length a row can hold.
+func textExcerpt(text string) string {
+	excerpt, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	if runes := []rune(excerpt); len(runes) > 80 {
+		excerpt = string(runes[:80]) + "…"
+	}
+	return excerpt
 }
 
 // discussionActions are the write controls under a thread: resolve, reply and
@@ -338,7 +330,15 @@ func (a *app) discussionSnippet(detail forge.Detail, d forge.Discussion) {
 		return s.Of(s.Font(a.settings.DiffFont), s.FontSize(float32(a.settings.DiffFontSize)), s.FontWeight(s.Weight(a.settings.DiffFontWeight)))
 	})
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
-		ui.Text(d.Path).Selectable().Style(s.FontWeight(s.Bold), smallText(1), s.Padding(8, 12), s.Background(s.Palette.Surface))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Padding(4, 8, 4, 12), s.MinHeight(32), s.Background(s.Palette.Surface)).Children(func() {
+			ui.Text(d.Path).Selectable().Style(s.FontWeight(s.Bold), smallText(1), s.MinWidth(0))
+			linesLabel(spanText(d.StartLine, d.Line))
+			ui.Spacer()
+			if slices.ContainsFunc(detail.Files, func(f forge.ChangedFile) bool { return f.Path == d.Path || f.PreviousPath == d.Path }) {
+				flatIconButton("Show in the changes", "Show this discussion at its line in the changes", openInTabIcon, 13, 4, nil,
+					func() { a.showThreadInChanges(d) })
+			}
+		})
 		if target < 0 {
 			return
 		}

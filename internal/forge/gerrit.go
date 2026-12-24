@@ -110,6 +110,12 @@ type gerritChange struct {
 	Labels                map[string]gerritLabel    `json:"labels"`
 	Revisions             map[string]gerritRevision `json:"revisions"`
 	Messages              []gerritMessage           `json:"messages"`
+	// Reviewers are listed by how they take part: REVIEWER or CC. Removable
+	// are those the account may take off.
+	Reviewers map[string][]gerritAccount `json:"reviewers"`
+	Removable []gerritAccount            `json:"removable_reviewers"`
+	// Attention has those whose turn it is, by their account's number.
+	Attention map[string]struct{} `json:"attention_set"`
 }
 
 type gerritRevision struct {

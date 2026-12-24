@@ -99,7 +99,7 @@ func mergeListing(current, first []forge.ChangeRequest, pages int, byUpdate bool
 }
 
 func (cr *changeRequestsUIState) writing() bool {
-	return strings.TrimSpace(cr.commentDraft+cr.replyDraft+cr.lineDraft) != "" || cr.replyFor != "" || cr.lineTarget != nil
+	return strings.TrimSpace(cr.commentDraft+cr.replyDraft+cr.lineDraft) != "" || cr.replyFor != "" || cr.lineTarget != nil || cr.editFor != ""
 }
 
 func (a *app) checkChangeRequests(returned bool) {
@@ -239,6 +239,7 @@ func (a *app) showRequestNews(news requestNews) {
 func (a *app) showRequestDetail(item forge.ChangeRequest, detail forge.Detail) {
 	cr := &a.changeRequests
 	cr.detail, cr.news = &detail, nil
+	cr.review.followLines(detail)
 	if detail.State != "" && detail.State != item.State {
 		items := slices.Clone(cr.items)
 		if at := slices.IndexFunc(items, func(other forge.ChangeRequest) bool { return changeRequestKey(other) == changeRequestKey(item) }); at >= 0 {
@@ -314,8 +315,28 @@ func optimisticDetail(d forge.Detail, m forge.Mutation, viewer, avatar string) (
 		if m.Line.NewLine == 0 {
 			comment.Line, comment.OldSide = m.Line.OldLine, true
 		}
+		if m.Line.StartNewLine > 0 || m.Line.StartOldLine > 0 {
+			comment.StartLine = m.Line.StartNewLine
+			if comment.OldSide || comment.StartLine == 0 {
+				comment.StartLine = m.Line.StartOldLine
+			}
+		}
 		d.Discussions = append(d.Discussions, comment)
 		return d, true
+	case forge.MutationEdit:
+		id := m.Discussion.CommentID
+		for i := range d.Discussions {
+			thread := &d.Discussions[i]
+			if thread.CommentID == id {
+				thread.Body, thread.Suggestions = m.Body, nil
+				return d, true
+			}
+			if r := slices.IndexFunc(thread.Replies, func(c forge.Comment) bool { return c.ID == id }); r >= 0 {
+				thread.Replies = slices.Clone(thread.Replies)
+				thread.Replies[r].Body, thread.Replies[r].Suggestions = m.Body, nil
+				return d, true
+			}
+		}
 	case forge.MutationReply:
 		if at < 0 {
 			return d, false
@@ -370,6 +391,8 @@ func (d *requestDrafts) take(kind forge.MutationKind) sentDraft {
 		sent.text, sent.replyFor, d.reply, d.replyFor = d.reply, d.replyFor, "", ""
 	case forge.MutationLineComment:
 		sent.text, sent.target, sent.side, d.line, d.lineTarget = d.line, d.lineTarget, d.lineSide, "", nil
+	case forge.MutationEdit:
+		sent.text, sent.replyFor, d.edit, d.editFor = d.edit, d.editFor, "", ""
 	}
 	return sent
 }
@@ -408,6 +431,10 @@ func (cr *changeRequestsUIState) giveBack(request string, d *requestDrafts, sent
 			return
 		}
 		d.line, d.lineTarget, d.lineSide = join(d.line), sent.target, sent.side
+	case forge.MutationEdit:
+		if d.editFor == "" {
+			d.edit, d.editFor = sent.text, sent.replyFor
+		}
 	}
 }
 

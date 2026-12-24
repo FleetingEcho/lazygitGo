@@ -16,7 +16,7 @@ func TestExplainAccessSaysWhatToFix(t *testing.T) {
 		{Gitea, "gitea: token does not have at least one of required scope(s), required=[write:repository] (HTTP 403)", HintGiteaNoAccess},
 		{Gerrit, "gerrit: abandon not permitted (HTTP 403)", HintGerritNoAccess},
 		{Gitea, "gitea: invalid token (HTTP 401)", HintSignInRejected},
-		{GitHub, "gh: API rate limit exceeded (HTTP 403)", ""},
+		{GitHub, "gh: API rate limit exceeded (HTTP 403)", HintRateLimit},
 		{GitHub, "gh: Head branch was modified (HTTP 409)", ""},
 	} {
 		err := explainAccess(test.provider, errors.New(test.message))

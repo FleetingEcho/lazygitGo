@@ -20,7 +20,7 @@ func TestReadOnlyTokenSaysWhyThereIsNoCommentBox(t *testing.T) {
 		t.Fatalf("a token that may write has no comment box: %q", h.texts())
 	}
 	// Only the token's rights change: the open page has to notice.
-	cr.readOnly = true
+	cr.readOnly = forge.HintGitLabReadOnly
 	h.refresh()
 	h.refresh()
 	if h.tester.HasText("Post comment") || !h.tester.HasText(forge.HintGitLabReadOnly) {

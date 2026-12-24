@@ -39,7 +39,7 @@ type issuesUIState struct {
 	selected        int
 	filter          int
 	search, applied string
-	readOnly        bool
+	readOnly        string // why the token writes no issues, as UI text; empty where it does
 	token           uint64
 
 	// counts are of the search countsFor; nil until the server said.
@@ -149,8 +149,9 @@ func (a *app) loadIssues() {
 	ctx := a.issueWorkContext()
 	go func() {
 		defer a.recoverBackground()
+		capabilities := readCapabilities(ctx, forge.NewCLIClient(runner))
 		items, more, err := client.ListIssues(ctx, query, limit)
-		caps, capsErr := forge.NewCLIClient(runner).Capabilities(ctx)
+		caps := <-capabilities
 		a.updateChanged(func() bool {
 			st := &a.issues
 			if token != st.token || generation != a.generation {
@@ -160,10 +161,10 @@ func (a *app) loadIssues() {
 			if err != nil {
 				st.items, st.detail = nil, nil
 				st.unsupported = errors.Is(err, forge.ErrNoIssues)
-				st.err = issueListErrorMessage(err)
+				st.err = changeRequestErrorMessage(err)
 				return true
 			}
-			st.readOnly = capsErr == nil && !caps.CanWrite
+			st.readOnly = caps.Issues
 			chosen := 0
 			if current, ok := a.selectedIssue(); ok {
 				chosen = current.Number
@@ -322,7 +323,7 @@ func (a *app) loadIssueDetail(again bool) {
 			}
 			st.reading, st.busy = false, ""
 			if err != nil {
-				st.detailErr = safeError(err)
+				st.detailErr = safeError(forge.Explain(err))
 				return true
 			}
 			a.showIssueDetail(detail)
@@ -333,7 +334,7 @@ func (a *app) loadIssueDetail(again bool) {
 
 // --- writing ---
 
-func (a *app) canWriteIssues() bool { return !a.issues.readOnly && a.canWriteToHost() }
+func (a *app) canWriteIssues() bool { return a.issues.readOnly == "" && a.canWriteToHost() }
 
 // issueChange is one change to an issue.
 type issueChange struct {
@@ -365,12 +366,10 @@ func (a *app) changeIssue(change issueChange) {
 		st.detail = expected
 	}
 	generation := a.generation
-	ctx := context.WithoutCancel(a.issueWorkContext())
+	page := a.issueWorkContext()
 	go func() {
 		defer a.recoverBackground()
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
-		defer cancel()
-		err := change.run(ctx, client, issue)
+		err := change.run(page, client, issue)
 		a.updateChanged(func() bool {
 			if generation != a.generation {
 				return a.notifyLeftWrite("The issue was not changed", fmt.Sprintf("#%d %s", issue.Number, issue.Title), err)
@@ -378,7 +377,8 @@ func (a *app) changeIssue(change issueChange) {
 			st := &a.issues
 			current, ok := a.selectedIssue()
 			shown := ok && current.Number == issue.Number
-			if err != nil {
+			lost := forge.PostedWithoutFiles(err)
+			if err != nil && !lost {
 				st.busy = ""
 				if expected != nil && st.detail == expected {
 					st.detail = before
@@ -393,7 +393,11 @@ func (a *app) changeIssue(change issueChange) {
 				a.notify("error", "The issue was not changed", fmt.Sprintf("#%d %s: %s", issue.Number, issue.Title, safeError(err)))
 				return true
 			}
-			a.notify("success", change.done, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
+			if lost {
+				a.notify("error", "Posted, but its files were not added", safeError(err))
+			} else {
+				a.notify("success", change.done, fmt.Sprintf("#%d %s", issue.Number, issue.Title))
+			}
 			if change.after != nil {
 				change.after()
 			}
@@ -421,11 +425,8 @@ func (a *app) postIssueComment() {
 	a.changeIssue(issueChange{
 		saying: "Posting the comment…", done: "Comment posted",
 		run: func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
-			ctx, body, err := a.draftImages.postedBody(ctx, uploader, body)
-			if err != nil {
-				return err
-			}
-			return c.CommentIssue(ctx, issue, body)
+			body := body
+			return a.draftFiles.post(ctx, uploader, func(ctx context.Context) error { return c.CommentIssue(ctx, issue, body) }, &body)
 		},
 		expect: func(comments []forge.Discussion, detail forge.IssueDetail) []forge.Discussion {
 			viewer := detail.Viewer
@@ -466,7 +467,9 @@ func (a *app) confirmIssueState(issue forge.Issue) {
 		run: func() {
 			a.changeIssue(issueChange{
 				saying: "Applying the change…", done: done,
-				run: func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+				run: func(page context.Context, c forge.IssueClient, issue forge.Issue) error {
+					ctx, cancel := hostingWriteContext(page, 0)
+					defer cancel()
 					return c.SetIssueOpen(ctx, issue, open)
 				},
 				after: func() {
@@ -495,7 +498,9 @@ func (a *app) confirmDeleteIssueComment(comment forge.Discussion) {
 		run: func() {
 			a.changeIssue(issueChange{
 				saying: "Deleting the comment…", done: "Comment deleted",
-				run: func(ctx context.Context, c forge.IssueClient, issue forge.Issue) error {
+				run: func(page context.Context, c forge.IssueClient, issue forge.Issue) error {
+					ctx, cancel := hostingWriteContext(page, 0)
+					defer cancel()
 					return c.DeleteIssueComment(ctx, issue, comment)
 				},
 				expect: func(comments []forge.Discussion, _ forge.IssueDetail) []forge.Discussion {
@@ -521,24 +526,22 @@ func (a *app) submitNewIssue() {
 	}
 	st.submitting, st.createErr = true, ""
 	generation := a.generation
-	ctx := context.WithoutCancel(a.issueWorkContext())
+	page := a.issueWorkContext()
 	uploader := a.uploader()
 	go func() {
 		defer a.recoverBackground()
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		defer cancel()
 		var created forge.Issue
-		ctx, body, err := a.draftImages.postedBody(ctx, uploader, body)
-		if err == nil {
+		err := a.draftFiles.post(page, uploader, func(ctx context.Context) (err error) {
 			created, err = client.CreateIssue(ctx, title, body)
-		}
+			return err
+		}, &body)
 		a.updateChanged(func() bool {
 			if generation != a.generation {
 				return a.notifyLeftWrite("The issue was not created", title, err)
 			}
 			st := &a.issues
 			st.submitting = false
-			lost := errors.Is(err, forge.ErrPicturesNotAttached)
+			lost := forge.PostedWithoutFiles(err)
 			if err != nil && !lost {
 				st.createErr = safeError(err)
 				a.notify("error", "The issue was not created", st.createErr)
@@ -552,7 +555,7 @@ func (a *app) submitNewIssue() {
 				a.recount(1, 0)
 			}
 			if lost {
-				a.notify("error", "Created, but its pictures were not added", safeError(err))
+				a.notify("error", "Created, but its files were not added", safeError(err))
 			} else {
 				a.notify("success", "Created the issue", fmt.Sprintf("#%d %s", created.Number, created.Title))
 			}
@@ -574,5 +577,5 @@ func (a *app) issuesWebURL() string {
 
 func (a *app) issueMarkdownOptions(detail forge.IssueDetail) *markdown.Options {
 	images := a.commentImages(a.issueWorkContext(), detail.Issue.URL, detail.Images)
-	return &markdown.Options{OnLink: safeEventBool(a.openMarkdownLink), LoadImage: images.load}
+	return &markdown.Options{OnLink: a.markdownLinks(detail.Issue.URL), LoadImage: images.load}
 }

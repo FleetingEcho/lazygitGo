@@ -314,9 +314,34 @@ func (a *app) timelineWriter(c timelineComposer) {
 	})
 }
 
-// timelineLocked stands where the comment box would, saying why the
-// credentials do not allow one, beside the way to change them.
-func (a *app) timelineLocked(reason string) {
+// tokenRemedy says another token would lift what a hint tells of. An archived
+// repository stays closed whatever the token.
+func tokenRemedy(hint string) bool { return hint != "" && hint != forge.ReadOnlyArchived }
+
+// readOnlyLine says over a list that nothing in it can be changed, and why; a
+// click leads to the token, where that is the reason.
+func (a *app) readOnlyLine(reason func() string) {
+	ui.DynamicOn(live(reason), func(hint string) {
+		if hint == "" {
+			return
+		}
+		line := navButtonBase().Label(tr("Read only")).Tooltip(tr(hint)).Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center),
+			s.Justify(s.Start), s.Padding(4, 9), s.NoShrink(true), tintedChip(s.Palette.Warning, 0.10, 0.40),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
+		if tokenRemedy(hint) {
+			line.OnClick(handler(a.openHostingAccess))
+		}
+		line.Children(func() {
+			ui.Icon(lockIcon).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.Palette.Warning))
+			ui.Text(tr("Read only")).Style(smallText(1), s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(tr(hint)).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+		})
+	})
+}
+
+// timelineLocked stands where the comment box would, saying why there is none,
+// beside the way to change that where it is the token.
+func (a *app) timelineLocked(hint string) {
 	a.timelineRow(a.avatarSize, false, true, func() {
 		ui.Row().Style(a.avatarDisc(), s.Align(s.Center),
 			s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.6))).Children(func() {
@@ -325,8 +350,10 @@ func (a *app) timelineLocked(reason string) {
 	}, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Padding(10, 12), s.BorderWidth(1),
 			s.BorderColor(s.Palette.Warning.Alpha(0.5)), s.Background(s.Palette.Warning.Alpha(0.10)), hostingRadius()).Children(func() {
-			ui.Text(reason).Style(s.Grow(1), s.Basis(220), s.MinWidth(0))
-			navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+			ui.Text(tr(hint)).Style(s.Grow(1), s.Basis(220), s.MinWidth(0))
+			if tokenRemedy(hint) {
+				navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+			}
 		})
 	})
 }
@@ -344,12 +371,20 @@ func conversationPage(conversation, panel func()) {
 }
 
 // panelSection is one part of the panel; all but the first have a line above.
-func panelSection(title string, first bool, body func()) {
+func panelSection(title string, first bool, body func()) { panelSectionWith(title, first, nil, body) }
+
+// panelSectionWith is a panelSection with something at the end of its heading.
+func panelSectionWith(title string, first bool, trailing, body func()) {
 	if !first {
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(0.6)))
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(11, 12)).Children(func() {
-		ui.Text(title).Style(s.TextColor(s.Palette.TextMuted), s.FontWeight(s.Bold), smallText(1))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(title).Style(s.TextColor(s.Palette.TextMuted), s.FontWeight(s.Bold), smallText(1), s.Grow(1), s.MinWidth(0))
+			if trailing != nil {
+				trailing()
+			}
+		})
 		body()
 	})
 }
@@ -443,7 +478,7 @@ func (a *app) foldedMarkdown(text string, options *markdown.Options) {
 	for _, part := range splitDetails(withoutHTMLComments(text)) {
 		if !part.folds {
 			if strings.TrimSpace(part.text) != "" {
-				markdown.View(linkIssueNumbers(picturesApart(htmlImagesToMarkdown(part.text)), a.issueRules()), options)
+				markdown.View(linkIssueNumbers(picturesApart(videosAsLinks(htmlImagesToMarkdown(part.text))), a.issueRules()), options)
 			}
 			continue
 		}

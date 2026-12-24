@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 )
@@ -197,7 +198,7 @@ func TestIssuesPageReadsAndComments(t *testing.T) {
 
 func TestIssuesPageReadOnlyAndEmpty(t *testing.T) {
 	h, _ := openIssuesHarness(t)
-	h.app.issues.readOnly = true
+	h.app.issues.readOnly = forge.HintGiteaNoIssues
 	h.refresh()
 	h.tester.Scroll(ui.Point{X: 700, Y: 500}, 0, 2000)
 	h.refresh()

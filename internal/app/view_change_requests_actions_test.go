@@ -82,7 +82,7 @@ func TestCloseAsksBeforeItCloses(t *testing.T) {
 
 func TestReadOnlyTokenHidesActions(t *testing.T) {
 	h, _ := actionTestApp(t)
-	h.app.changeRequests.readOnly = true
+	h.app.changeRequests.readOnly = forge.HintGitHubReadOnly
 	h.refresh()
 	for _, label := range []string{"Merge…", "Close request", "Convert to draft"} {
 		if h.tester.HasText(label) {

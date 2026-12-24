@@ -117,7 +117,7 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 		conversationPage(func() {
 			writable := a.canWriteIssues()
 			// The conversation ends with the comment box, or with why there is none.
-			ended := !writable && !a.issues.readOnly
+			ended := !writable && a.issues.readOnly == ""
 			last := len(detail.Comments) == 0 && ended
 			a.issueComment(issue, detail.Viewer, forge.Discussion{
 				Author: issue.Author, AuthorAvatar: issue.AuthorAvatar, Body: issue.Body, CreatedAt: issue.CreatedAt,
@@ -134,8 +134,8 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 				a.issueComposer(issue, detail.Viewer, detail.ViewerAvatar)
 				return
 			}
-			if a.issues.readOnly {
-				a.timelineLocked(tr("Read only. To comment or close issues, give Git hosting settings a token that may write."))
+			if a.issues.readOnly != "" {
+				a.timelineLocked(a.issues.readOnly)
 			}
 		}, func() { a.issueSidebar(detail) })
 	})

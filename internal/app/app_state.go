@@ -152,6 +152,8 @@ type app struct {
 	// generation invalidates native-picker, progress and completion callbacks.
 	cloneOpen              bool
 	clonePicker            clonePickerState
+	picker                 hostingPicker
+	newRequest             newRequestForm
 	requestInbox           requestInboxState
 	publish                publishState
 	cloneURL               string
@@ -590,8 +592,8 @@ type app struct {
 	// writingSource says they show the Markdown instead.
 	draftEditors  map[string]*draftEditor
 	writingSource bool
-	// draftImages are the pictures pasted into drafts not yet posted.
-	draftImages     draftImageStore
+	// draftFiles are the files added to drafts not yet posted.
+	draftFiles      draftFileStore
 	commentPictures pictureCache
 	// smallToolbarActions makes the buttons drawn through renderActionControl
 	// smaller while the conflict toolbar is being built.

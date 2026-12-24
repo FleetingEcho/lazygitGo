@@ -117,24 +117,7 @@ func (a *app) changeRequestSidebar(detail forge.Detail) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	side := detail.Side
 	a.panelAssignees(side.Assignees, true)
-	panelSection(fmt.Sprintf("%d %s", len(side.Reviewers), tr("Reviewers")), false, func() {
-		if side.ApprovalsLeft == 0 {
-			ui.Text(tr("All required approvals given")).Style(muted, smallText(1))
-		}
-		if len(side.Reviewers) == 0 {
-			panelNone()
-		}
-		for _, r := range side.Reviewers {
-			a.panelPerson(r.Person, func() {
-				if r.Approved {
-					ui.Icon(checkCircleIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success)).Tooltip(tr("Approved"))
-				} else {
-					ui.Box().Style(s.Width(14), s.Height(14), cornerRadius(7), s.BorderWidth(1), s.BorderColor(s.Palette.TextMuted)).
-						Tooltip(tr("Not approved yet"))
-				}
-			})
-		}
-	})
+	a.reviewerSection(detail)
 	if len(detail.Votes) > 0 {
 		panelSection(tr("Review votes"), false, func() {
 			for _, vote := range detail.Votes {

@@ -50,44 +50,7 @@ func (a *app) confirmChoiceList(back ui.Element, request *confirmRequest) {
 	if request.choiceChips {
 		back.OnShortcut(0, ui.KeyLeft, safeEvent0(move(-1)))
 		back.OnShortcut(0, ui.KeyRight, safeEvent0(move(1)))
-		ui.Column().Role(ui.RoleGroup).Label(tr(request.choiceLabel)).Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			confirmSectionLabel(request.choiceLabel)
-			// One segmented control: the four methods share a single frame and the
-			// chosen one is filled, instead of four loose buttons.
-			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Padding(3), s.Gap(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				s.Background(s.Palette.Surface.Alpha(0.6)),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
-				for i, choice := range request.choices {
-					on := func() bool { trackUI(); return *chosen == i }
-					segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).Label(choice.label).Tooltip(choice.detail)
-					rows[i] = segment
-					// Each is as wide as its label and shares what is left over;
-					// labels too long for one row wrap rather than being cut.
-					segment.Style(s.Grow(1), s.Basis(s.Auto), s.NoShrink(true), s.Height(34), s.Padding(4, 10), s.Align(s.Center), s.Justify(s.Center),
-						restyled(func(t *ui.Theme) s.Attr {
-							if on() {
-								return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.FontWeight(s.Bold))
-							}
-							return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
-						}))
-					segment.OnFocus(safeEvent(func(focused bool) {
-						if focused {
-							*chosen = i
-							redraw()
-						}
-					}))
-					// The choice follows the focus, so a press that does not move
-					// it, as VoiceOver's does not, moves it here.
-					segment.OnClick(handler(func() {
-						*chosen = i
-						segment.Focus()
-					}))
-					segment.Children(func() { ui.Text(choice.label).Style(s.SingleLine(true)) })
-				}
-			})
-			ui.Text(live(func() string { return request.choices[*chosen].detail })).
-				Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(0, 2))
-		})
+		choiceChips(request.choiceLabel, request.choices, rows, chosen)
 		return
 	}
 	ui.Column().Role(ui.RoleGroup).Label(tr(request.choiceLabel)).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
@@ -240,5 +203,49 @@ func confirmOptionCard(checked *bool, title string, detail func() string) {
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold))
 			ui.Text(live(detail)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
+	})
+}
+
+// choiceChips is one segmented control: the choices share a single frame and
+// the chosen one is filled. What it means stands under it. rows, if given, gets
+// the elements, one for each choice.
+func choiceChips(label string, choices []confirmChoice, rows []ui.Element, chosen *int) {
+	ui.Column().Role(ui.RoleGroup).Label(tr(label)).Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+		confirmSectionLabel(label)
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Padding(3), s.Gap(2), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+			s.Background(s.Palette.Surface.Alpha(0.6)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
+			for i, choice := range choices {
+				on := func() bool { trackUI(); return *chosen == i }
+				segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).Label(choice.label).Tooltip(choice.detail)
+				if rows != nil {
+					rows[i] = segment
+				}
+				// Each is as wide as its label and shares what is left over;
+				// labels too long for one row wrap rather than being cut.
+				segment.Style(s.Grow(1), s.Basis(s.Auto), s.NoShrink(true), s.Height(34), s.Padding(4, 10), s.Align(s.Center), s.Justify(s.Center),
+					restyled(func(t *ui.Theme) s.Attr {
+						if on() {
+							return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.FontWeight(s.Bold))
+						}
+						return s.Of(s.Radius(chromeRadius(t.Radius+1)), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+					}))
+				segment.OnFocus(safeEvent(func(focused bool) {
+					if focused {
+						*chosen = i
+						redraw()
+					}
+				}))
+				// The choice follows the focus, so a press that does not move
+				// it, as VoiceOver's does not, moves it here.
+				segment.OnClick(handler(func() {
+					*chosen = i
+					segment.Focus()
+				}))
+				segment.Children(func() { ui.Text(choice.label).Style(s.SingleLine(true)) })
+			}
+		})
+		ui.Text(live(func() string { return choices[min(*chosen, len(choices)-1)].detail })).
+			Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Padding(0, 2))
 	})
 }

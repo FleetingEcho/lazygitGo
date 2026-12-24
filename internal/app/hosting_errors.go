@@ -7,16 +7,17 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
-// hostingWriteLimit bounds one change on the hosting server, with the pictures
-// that go up before it.
+// hostingWriteLimit bounds one change on the hosting server.
 const hostingWriteLimit = 5 * time.Minute
 
 // hostingWriteContext outlives the page: a change that was asked for is not
-// stopped half way because its reader went on to something else.
-func hostingWriteContext(page context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(page), hostingWriteLimit)
+// stopped half way because its reader went on to something else. upload is the
+// time its files may take besides.
+func hostingWriteContext(page context.Context, upload time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(page), hostingWriteLimit+upload)
 }
 
 // notifyLeftWrite tells of a change that failed after its page was left, where
@@ -26,8 +27,8 @@ func (a *app) notifyLeftWrite(title, what string, err error) bool {
 		return false
 	}
 	switch {
-	case errors.Is(err, forge.ErrPicturesNotAttached):
-		title = "Created, but its pictures were not added"
+	case forge.PostedWithoutFiles(err):
+		title = "Posted, but its files were not added"
 	case errors.Is(err, forge.ErrBranchNotDeleted):
 		title = "Merged, but the branch was not deleted"
 	}
@@ -63,4 +64,18 @@ func (a *app) notifyUnreadParts(item forge.ChangeRequest, detail forge.Detail) {
 	}
 	a.changeRequests.unreadTold = reasons
 	a.notify("warning", "Part of the request could not be read", requestNumberText(item)+" "+item.Title+"\n"+reasons)
+}
+
+// readCapabilities asks what the credentials allow, while the list is read. A
+// failure counts as no answer: the calls that matter tell it.
+func readCapabilities(ctx context.Context, client forge.Client) <-chan forge.Capabilities {
+	answer := make(chan forge.Capabilities, 1)
+	safego.Go(func() {
+		caps, err := client.Capabilities(ctx)
+		if err != nil {
+			caps = forge.Capabilities{}
+		}
+		answer <- caps
+	})
+	return answer
 }

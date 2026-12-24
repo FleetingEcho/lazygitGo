@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	"regexp"
+
 	"strconv"
 	"strings"
 
@@ -57,6 +57,13 @@ func (a *app) issueListPane() {
 				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
 			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionIssues], "Collapse list pane") })
 		})
+		ui.Show(liveBool(func() bool { return len(a.hostedProjects()) > 1 }), a.hostedProjectLine)
+		a.readOnlyLine(func() string {
+			if !st.loaded || st.err != "" {
+				return ""
+			}
+			return st.readOnly
+		})
 		a.issueStateTabRow()
 		query := bindFunc(func() string { return st.search }, func(v string) {
 			st.search = v
@@ -92,7 +99,7 @@ func (a *app) issueListPane() {
 				if st.applied != "" || issueStateTabs[st.filter].filter != forge.FilterOpen {
 					title, hint = "No matching issues", "Try another state or search."
 				}
-				issueEmpty(checkCircleIcon, s.Palette.Success, tr(title), tr(hint), nil)
+				issueEmpty(checkCircleIcon, s.Palette.Success, tr(title), tr(hint), a.otherHostedProjects)
 			default:
 				st.list.NearEnd = 2
 				st.list.EndReached = func(int) { a.loadMoreIssues() }
@@ -110,20 +117,6 @@ func (a *app) issueListPane() {
 			}
 		})
 	})
-}
-
-// serverUnreachable are the words gh, glab and Go's own client have for a
-// server that did not answer at all.
-var serverUnreachable = regexp.MustCompile(`(?i)error connecting to|no such host|dial tcp|connection refused|connection reset|i/o timeout|network is unreachable|no route to host|Client\.Timeout|TLS handshake timeout`)
-
-// issueListErrorMessage puts what to do ahead of a failure's own words.
-func issueListErrorMessage(err error) string {
-	message := changeRequestErrorMessage(err)
-	if serverUnreachable.MatchString(message) {
-		return tr("The server did not answer. Check its address in Git hosting settings, and your network or VPN.") +
-			"\n\n" + strings.Join(strings.Fields(message), " ")
-	}
-	return message
 }
 
 // hideIssuesButton drops the page from this repository's sidebar.

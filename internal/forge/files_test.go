@@ -8,14 +8,14 @@ import (
 	"testing"
 )
 
-// attachingRunner is a Gitea server that takes pictures, or refuses them.
-type attachingRunner struct {
+// fakeAttacher is a Gitea server that takes files, or refuses them.
+type fakeAttacher struct {
 	*bitbucketRunner
 	attached []string
 	fail     error
 }
 
-func (r *attachingRunner) HostingAttach(_ context.Context, endpoint, name string, _ []byte) (string, error) {
+func (r *fakeAttacher) HostingAttach(_ context.Context, endpoint, name string, _ []byte) (string, error) {
 	if r.fail != nil {
 		return "", r.fail
 	}
@@ -23,7 +23,7 @@ func (r *attachingRunner) HostingAttach(_ context.Context, endpoint, name string
 	return "uuid-" + name, nil
 }
 
-func (r *attachingRunner) made(method, endpoint string) string {
+func (r *fakeAttacher) made(method, endpoint string) string {
 	at := slices.IndexFunc(r.calls, func(c bitbucketCall) bool { return c.method == method && c.endpoint == endpoint })
 	if at < 0 {
 		return ""
@@ -33,9 +33,9 @@ func (r *attachingRunner) made(method, endpoint string) string {
 
 func TestGiteaCommentGetsItsPictures(t *testing.T) {
 	const comments, comment = "{repository}/issues/1/comments", "{repository}/issues/comments/7"
-	open := func() (*attachingRunner, context.Context) {
-		runner := &attachingRunner{bitbucketRunner: giteaRunner(map[string]string{"POST " + comments: `{"id":7}`, "PATCH " + comment: `{}`, "DELETE " + comment: ``})}
-		return runner, WithPictures(context.Background(), map[string][]byte{"up/a.png": []byte("a"), "up/unused.png": []byte("b")})
+	open := func() (*fakeAttacher, context.Context) {
+		runner := &fakeAttacher{bitbucketRunner: giteaRunner(map[string]string{"POST " + comments: `{"id":7}`, "PATCH " + comment: `{}`, "DELETE " + comment: ``})}
+		return runner, WithFiles(context.Background(), map[string]File{"up/a.png": {"a.png", []byte("a")}, "up/unused.png": {"unused.png", []byte("b")}})
 	}
 	post := Mutation{Kind: MutationComment, Body: "see ![x](up/a.png) and ![x](up/a.png)"}
 	request := ChangeRequest{Provider: Gitea, Number: 1}
