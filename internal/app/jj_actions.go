@@ -31,6 +31,8 @@ func (a *app) offerJJAction(title, subject string, action repository.JJAction) {
 		}
 	case repository.JJTrack:
 		request.detail = "jj keeps this file from now on, although an ignore rule matches it."
+	case repository.JJMerge:
+		request.detail = "A new change starts on top of all of them. Conflicts between them are recorded in it."
 	case repository.JJParallelize:
 		request.detail = "The chosen changes become siblings instead of a chain. Their descendants then follow all of them."
 	case repository.JJUntrack:
@@ -96,6 +98,7 @@ func (a *app) jjRevisionMenu(m *ui.Menu, c repository.Commit) {
 	add("Insert before", repository.JJInsertBefore, c.Immutable)
 	add("Insert after", repository.JJInsertAfter, false)
 	add("Create bookmark", repository.JJBookmarkCreate, false)
+	a.jjPushChangeMenu(m, c)
 	a.jjRewriteMenu(m, c)
 	if len(a.snapshot.Branches) > 0 {
 		m.Submenu(tr("Move bookmark here"), func(sub *ui.Menu) {
@@ -106,6 +109,33 @@ func (a *app) jjRevisionMenu(m *ui.Menu, c repository.Commit) {
 			}
 		})
 	}
+}
+
+// jjPushChangeMenu publishes a change: with the bookmarks on it, or with one
+// that jj makes and names when it has none.
+func (a *app) jjPushChangeMenu(m *ui.Menu, c repository.Commit) {
+	if len(a.snapshot.Remotes) == 0 {
+		return
+	}
+	var bookmarks []string
+	for _, ref := range c.Refs() {
+		if ref.Kind == repository.CommitRefBranch {
+			bookmarks = append(bookmarks, ref.Name)
+		}
+	}
+	if len(bookmarks) == 0 && c.Immutable {
+		return
+	}
+	m.Submenu(tr("Push this change"), func(sub *ui.Menu) {
+		for _, remote := range a.snapshot.Remotes {
+			for _, name := range bookmarks {
+				sub.Item(name + " → " + remote.Name).Disabled(a.actionBusy).OnClick(handler(func() { a.previewJJPush(remote.Name, name) }))
+			}
+			if len(bookmarks) == 0 {
+				sub.Item(remote.Name).Disabled(a.actionBusy).OnClick(handler(func() { a.previewJJPushChange(remote.Name, c) }))
+			}
+		}
+	})
 }
 
 func (a *app) jjBookmarkMenu(m *ui.Menu, branch repository.Branch) {
@@ -190,6 +220,34 @@ func (a *app) jjUndoButtons() {
 // Keep the dialog disabled until jj has completed its dry run. The accepted
 // action uses the opaque preview, never the then-selected row or remote.
 func (a *app) previewJJPush(remote, bookmark string) {
+	a.offerJJPush(confirmRequest{title: "Push bookmark", message: bookmark + " → " + remote, confirmLabel: "Push"},
+		trf("Pushed bookmark %s to %s", bookmark, remote),
+		func(ctx context.Context, writer repository.JJPushSession) (repository.JJPushPreview, error) {
+			return writer.PreviewJJPush(ctx, remote, bookmark)
+		})
+}
+
+// previewJJPushChange publishes a change that has no bookmark. The dry run
+// tells the name jj gives it.
+func (a *app) previewJJPushChange(remote string, c repository.Commit) {
+	a.offerJJPush(confirmRequest{title: "Push this change", message: c.ShortHash + " · " + commitSubject(c) + " → " + remote, confirmLabel: "Push"},
+		trf("Pushed change %s to %s", c.ShortHash, remote),
+		func(ctx context.Context, writer repository.JJPushSession) (repository.JJPushPreview, error) {
+			return writer.PreviewJJPushChange(ctx, remote, c.Hash)
+		})
+}
+
+// previewJJPushDeletion finishes deleting a bookmark that is gone here and
+// still on the remote.
+func (a *app) previewJJPushDeletion(remote, bookmark string) {
+	a.offerJJPush(confirmRequest{title: "Delete on remote", message: bookmark + "@" + remote, confirmLabel: "Delete", destructive: true},
+		trf("Deleted bookmark %s on %s", bookmark, remote),
+		func(ctx context.Context, writer repository.JJPushSession) (repository.JJPushPreview, error) {
+			return writer.PreviewJJPushDeletion(ctx, remote, bookmark)
+		})
+}
+
+func (a *app) offerJJPush(request confirmRequest, done string, read func(context.Context, repository.JJPushSession) (repository.JJPushPreview, error)) {
 	writer, ok := a.session.(repository.JJPushSession)
 	if !ok || !a.jjMode() || a.actionBusy || a.confirm != nil {
 		return
@@ -199,24 +257,22 @@ func (a *app) previewJJPush(remote, bookmark string) {
 	parent := a.snapshot.ReadContext(a.repositoryWork.Context())
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	var notice confirmNotice
-	a.askConfirm(confirmRequest{
-		title: "Push bookmark", message: bookmark + " → " + remote, confirmLabel: "Push",
-		disabled: true, checkingLabel: tr("Previewing bookmark push…"),
-		cancelCheck: cancel,
-		notice:      func() confirmNotice { return notice },
-		run: func() {
-			a.beginRepositoryActionMessage(trf("Pushed bookmark %s to %s", bookmark, remote), "", func(ctx context.Context, _ repository.Session) error {
-				return writer.PushJJBookmark(ctx, preview)
-			}, a.showJJWarnings)
-		},
-	})
-	request := a.confirm
+	request.disabled, request.checkingLabel = true, tr("Previewing bookmark push…")
+	request.cancelCheck = cancel
+	request.notice = func() confirmNotice { return notice }
+	request.run = func() {
+		a.beginRepositoryActionMessage(done, "", func(ctx context.Context, _ repository.Session) error {
+			return writer.PushJJBookmark(ctx, preview)
+		}, a.showJJWarnings)
+	}
+	a.askConfirm(request)
+	shown := a.confirm
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		p, err := writer.PreviewJJPush(ctx, remote, bookmark)
+		p, err := read(ctx, writer)
 		a.update(func() {
-			if a.generation != generation || a.confirm != request {
+			if a.generation != generation || a.confirm != shown {
 				return
 			}
 			if err != nil {
@@ -226,15 +282,20 @@ func (a *app) previewJJPush(remote, bookmark string) {
 			}
 			preview = p
 			notice = jjPushNotice(p)
-			request.detail = p.Summary
-			request.disabled = false
+			shown.detail = p.Summary
+			shown.disabled = false
 		})
 	}()
 }
 
 func jjPushNotice(p repository.JJPushPreview) confirmNotice {
 	n := confirmNotice{title: tr("Commits added to this bookmark"), commitRows: true}
-	if len(p.Removed) > 0 {
+	if p.Deletes {
+		n.title, n.warn = tr("No other bookmark on this remote holds these commits"), true
+		if len(p.Removed) == 0 {
+			n.title, n.warn = tr("Other bookmarks on this remote still hold every commit"), false
+		}
+	} else if len(p.Removed) > 0 {
 		n.title = tr("This bookmark will drop commits marked −")
 		n.warn = true
 	} else if len(p.Added) == 0 {

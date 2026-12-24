@@ -152,6 +152,7 @@ type Commit struct {
 	Empty       bool
 	Conflict    bool
 	Immutable   bool
+	Divergent   bool // another visible commit has the same change ID
 }
 
 // IsInternalRecoveryMetadata reports whether the commit is the private archive

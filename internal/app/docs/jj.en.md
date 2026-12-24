@@ -60,7 +60,7 @@ Right-click a commit and open **Rewrite change**. Each choice shows what it will
 
 | Action | What it does |
 | --- | --- |
-| **Rebase change** | Moves it onto another change; **Move its descendants too** takes what is above it. |
+| **Rebase change** | Moves it onto another change; **Move its descendants too** takes what is above it. **Second parent** makes it a merge. |
 | **Squash into parent** | Merges it into the change below. |
 | **Split change** | Splits it in two, by file. |
 | **Restore files from parent** | Takes chosen files back to the parent's version. |
@@ -74,6 +74,8 @@ Right-click a commit and open **Rewrite change**. Each choice shows what it will
 ### Parallelize
 
 Select several commits and choose **Batch actions → Parallelize** to make them siblings instead of a chain.
+
+To merge changes, select them the same way and choose **Batch actions → New merge change** (`jj new A B`).
 
 ### Undo and go back
 
@@ -94,12 +96,13 @@ Press **Fetch** (`jj git fetch`). On a remote bookmark, right-click and choose *
 - On a commit: **Create bookmark** or **Move bookmark here**.
 - On a bookmark: **Advance bookmark to @** or **Move bookmark to @**. Right after **Commit**, **@** is empty and has no description, and jj will not push it: use **Move bookmark here** on the finished change instead.
 - To publish: right-click the bookmark, **Push bookmark**, choose the remote. The dialog shows the dry run first; check the commits being added or dropped.
+- Without a bookmark: right-click the finished change and choose **Push this change**. jj makes a bookmark named after it (`jj git push --change`).
 
 A bookmark in conflict has **Choose bookmark target**.
 
 ### Delete or forget
 
-- **Delete bookmark** also deletes the tracked remote bookmark at the next push.
+- **Delete bookmark** removes it here. The tracked remote bookmark is then marked **Pending deletion**: right-click it and choose **Delete on remote** to delete it there too.
 - **Forget bookmark** removes it locally only.
 - **Rename bookmark** changes its name.
 
@@ -108,6 +111,10 @@ A bookmark in conflict has **Choose bookmark target**.
 ### Resolve a conflicted change
 
 jj records conflicts in a change instead of stopping, so you can keep working and fix them later. Conflicted files are marked on **Changes**. Right-click one to edit its conflict markers, keep one side, or run the merge tool set in `ui.merge-editor`.
+
+### Divergent changes
+
+A change marked **Divergent** has more than one visible version, usually because it was rewritten in two places at once. Compare them, keep one, and choose **Rewrite change → Abandon change** on the others.
 
 ## Workspaces and files
 
@@ -134,4 +141,6 @@ Run **Set up jj here** from the Command Palette, or tick **Set up jj beside Git*
 
 ### What is different here
 
-**Stash**, **Worktrees**, **Submodules** and **Pull Request** are hidden, and Git branch and index writes are turned off. Tag actions still work. Over SSH, only repositories that also have `.git` open with jj. **jj diagnostics** in the badge menu shows the version and the settings the app relies on.
+**Stash**, **Worktrees**, **Submodules** and **Issues** are hidden, and Git branch and index writes are turned off. Tag actions still work. Over SSH, only repositories that also have `.git` open with jj. **jj diagnostics** in the badge menu shows the version and the settings the app relies on.
+
+**Pull Request** works as in Git. **New pull request** opens the form of GitHub or GitLab in the browser, for a bookmark that is already pushed.

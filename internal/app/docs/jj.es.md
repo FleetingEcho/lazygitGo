@@ -60,7 +60,7 @@ Haz clic derecho en un commit y abre **Reescribir cambio**. Cada opción muestra
 
 | Acción | Qué hace |
 | --- | --- |
-| **Rebase del cambio** | Lo mueve sobre otro cambio; **Mover también los descendientes** arrastra lo que hay encima. |
+| **Rebase del cambio** | Lo mueve sobre otro cambio; **Mover también los descendientes** arrastra lo que hay encima. **Segundo padre** lo convierte en una fusión. |
 | **Combinar con el padre** | Lo une al cambio de abajo. |
 | **Dividir cambio** | Lo divide en dos, por archivos. |
 | **Restaurar archivos del padre** | Devuelve los archivos elegidos a la versión del padre. |
@@ -74,6 +74,8 @@ Haz clic derecho en un commit y abre **Reescribir cambio**. Cada opción muestra
 ### Paralelizar
 
 Selecciona varios commits y elige **Acciones en lote → Paralelizar** para que sean hermanos en vez de una cadena.
+
+Para fusionar cambios, selecciónalos igual y elige **Acciones en lote → Nuevo cambio de fusión** (`jj new A B`).
 
 ### Deshacer y volver atrás
 
@@ -94,12 +96,13 @@ Pulsa **Fetch** (`jj git fetch`). En un marcador remoto, clic derecho: **Seguir 
 - En un commit: **Crear marcador** o **Mover marcador aquí**.
 - En un marcador: **Avanzar el marcador a @** o **Mover marcador a @**. Justo después de pulsar **Commit**, **@** es un cambio vacío sin descripción y jj no lo enviará. Usa **Mover marcador aquí** en el cambio que acabas de completar.
 - Para publicar: clic derecho, **Enviar marcador** y el remoto. El diálogo muestra primero la simulación; revisa los commits que se añaden o se eliminan.
+- Sin marcador: clic derecho en el cambio terminado y **Enviar este cambio**. jj crea un marcador con el nombre del cambio (`jj git push --change`).
 
 Un marcador en conflicto ofrece **Elegir destino del marcador**.
 
 ### Eliminar u olvidar
 
-- **Eliminar marcador** también elimina el marcador remoto rastreado en el siguiente envío.
+- **Eliminar marcador** lo quita aquí. El marcador remoto rastreado queda como **Pendiente de eliminación**: haz clic derecho en él y elige **Eliminar en el remoto** para borrarlo también allí.
 - **Olvidar marcador** solo lo quita en local.
 - **Renombrar marcador** cambia su nombre.
 
@@ -108,6 +111,10 @@ Un marcador en conflicto ofrece **Elegir destino del marcador**.
 ### Resolver un cambio en conflicto
 
 jj guarda los conflictos dentro del cambio en lugar de detenerse, así que puedes seguir y resolverlos después. Los archivos en conflicto aparecen marcados en **Cambios**. Con clic derecho puedes editar los marcadores de conflicto, quedarte con un lado o ejecutar la herramienta de fusión configurada en `ui.merge-editor`.
+
+### Cambios divergentes
+
+Un cambio marcado como **Divergente** tiene más de una versión visible, normalmente porque se reescribió en dos sitios a la vez. Compáralas, conserva una y elige **Reescribir cambio → Abandonar cambio** en las demás.
 
 ## Espacios de trabajo y archivos
 
@@ -134,4 +141,6 @@ Ejecuta **Configurar jj aquí** desde la paleta de comandos o marca **Configurar
 
 ### Qué cambia aquí
 
-**Stash**, **Árboles de trabajo**, **Submódulos** y **Pull Request** se ocultan, y se desactivan las escrituras de ramas y del índice de Git. Las acciones de etiquetas siguen funcionando. Por SSH, solo los repositorios que también tienen `.git` se abren con jj. **Diagnóstico de jj**, en el menú de la insignia, muestra la versión y los ajustes que necesita la aplicación.
+**Stash**, **Árboles de trabajo**, **Submódulos** e **Incidencias** se ocultan, y se desactivan las escrituras de ramas y del índice de Git. Las acciones de etiquetas siguen funcionando. Por SSH, solo los repositorios que también tienen `.git` se abren con jj. **Diagnóstico de jj**, en el menú de la insignia, muestra la versión y los ajustes que necesita la aplicación.
+
+**Pull Request** funciona como en Git. **Nueva pull request** abre en el navegador el formulario de GitHub o GitLab, para un marcador ya enviado.

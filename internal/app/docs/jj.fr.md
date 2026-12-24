@@ -60,7 +60,7 @@ Clic droit sur un commit, puis **Réécrire le changement**. Chaque choix montre
 
 | Action | Effet |
 | --- | --- |
-| **Rebaser le changement** | Le déplace sur un autre ; **Déplacer aussi les descendants** emporte ce qui est au-dessus. |
+| **Rebaser le changement** | Le déplace sur un autre ; **Déplacer aussi les descendants** emporte ce qui est au-dessus. **Second parent** en fait une fusion. |
 | **Fusionner dans le parent** | L’intègre au changement du dessous. |
 | **Scinder le changement** | Le coupe en deux, par fichier. |
 | **Restaurer des fichiers du parent** | Remet les fichiers choisis à la version du parent. |
@@ -74,6 +74,8 @@ Le **Journal d’évolution** liste les versions précédentes. Les changements 
 ### Paralléliser
 
 Sélectionnez plusieurs commits puis **Actions groupées → Paralléliser** pour en faire des frères plutôt qu’une chaîne.
+
+Pour fusionner des changements, sélectionnez-les de la même façon et choisissez **Actions groupées → Nouveau changement de fusion** (`jj new A B`).
 
 ### Annuler et revenir en arrière
 
@@ -94,12 +96,13 @@ Cliquez sur **Récupérer** (`jj git fetch`). Sur un signet distant, clic droit 
 - Sur un commit : **Créer un signet** ou **Déplacer un signet ici**.
 - Sur un signet : **Avancer le signet vers @** ou **Déplacer le signet vers @**. Juste après avoir cliqué sur **Commit**, **@** désigne un changement vide sans description que jj ne poussera pas. Choisissez **Déplacer un signet ici** sur le changement que vous venez de terminer.
 - Pour publier : clic droit, **Pousser le signet**, puis le dépôt distant. La boîte de dialogue affiche d’abord le résultat de la simulation ; vérifiez les commits ajoutés ou retirés.
+- Sans signet : clic droit sur le changement terminé, puis **Pousser ce changement**. jj crée un signet nommé d’après lui (`jj git push --change`).
 
 Un signet en conflit propose **Choisir la cible du signet**.
 
 ### Supprimer ou oublier
 
-- **Supprimer le signet** supprime aussi le signet distant suivi au prochain envoi.
+- **Supprimer le signet** le retire ici. Le signet distant suivi est alors marqué **Suppression en attente** : faites un clic droit dessus et choisissez **Supprimer sur le dépôt distant** pour l’y supprimer aussi.
 - **Oublier le signet** ne le retire qu’en local.
 - **Renommer le signet** change son nom.
 
@@ -108,6 +111,10 @@ Un signet en conflit propose **Choisir la cible du signet**.
 ### Résoudre un changement en conflit
 
 jj enregistre les conflits dans le changement sans s’arrêter : vous pouvez continuer et les résoudre plus tard. Les fichiers en conflit sont signalés dans **Modifications**. Un clic droit permet de modifier les marqueurs, de garder un côté ou de lancer l’outil de fusion défini dans `ui.merge-editor`.
+
+### Changements divergents
+
+Un changement marqué **Divergent** a plusieurs versions visibles, le plus souvent parce qu’il a été réécrit à deux endroits à la fois. Comparez-les, gardez-en une et choisissez **Réécrire le changement → Abandonner le changement** sur les autres.
 
 ## Espaces de travail et fichiers
 
@@ -134,4 +141,6 @@ Exécutez **Configurer jj ici** dans la palette de commandes ou cochez **Configu
 
 ### Ce qui diffère
 
-**Stash**, **Arbres de travail**, **Sous-modules** et **Pull Request** sont masqués, et les écritures Git sur les branches et l’index sont désactivées. Les étiquettes restent utilisables. Par SSH, seuls les dépôts qui ont aussi `.git` s’ouvrent avec jj. **Diagnostic jj**, dans le menu de l’insigne, montre la version et les réglages sur lesquels l’application s’appuie.
+**Stash**, **Arbres de travail**, **Sous-modules** et **Tickets** sont masqués, et les écritures Git sur les branches et l’index sont désactivées. Les étiquettes restent utilisables. Par SSH, seuls les dépôts qui ont aussi `.git` s’ouvrent avec jj. **Diagnostic jj**, dans le menu de l’insigne, montre la version et les réglages sur lesquels l’application s’appuie.
+
+**Pull Request** fonctionne comme avec Git. **Nouvelle pull request** ouvre dans le navigateur le formulaire de GitHub ou GitLab, pour un signet déjà poussé.

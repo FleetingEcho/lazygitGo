@@ -52,11 +52,15 @@ type jjRewriteForm struct {
 	loaded      bool
 	description string
 	destination string // a label of destinations
+	also        string // a label of alsoLabels: a rebase's second parent
 	follow      bool   // a rebase takes the descendants along
 	paths       map[string]bool
 
 	labels []string
-	hashes map[string]string
+	// alsoLabels are "No second parent", labels, and the parent the change has now, for
+	// keeping it beside a new one.
+	alsoLabels []string
+	hashes     map[string]string
 }
 
 // ready reports whether the choices make an action.
@@ -66,7 +70,7 @@ func (f *jjRewriteForm) ready(kind repository.JJActionKind) bool {
 	}
 	switch kind {
 	case repository.JJRebaseRevision:
-		return f.hashes[f.destination] != ""
+		return f.hashes[f.destination] != "" && f.hashes[f.destination] != f.hashes[f.also]
 	case repository.JJSplit:
 		// Splitting everything off would leave nothing behind.
 		n := len(f.chosen())
@@ -103,8 +107,10 @@ func (f *jjRewriteForm) destinations(c repository.Commit, commits []repository.C
 		excluded[c.Parents[0]] = true
 	}
 	f.labels, f.hashes = nil, map[string]string{}
+	parent := ""
 	for _, other := range commits {
-		if excluded[other.Hash] {
+		current := len(c.Parents) == 1 && other.Hash == c.Parents[0]
+		if excluded[other.Hash] && !current {
 			continue
 		}
 		label := other.ShortHash + " · " + commitSubject(other)
@@ -117,8 +123,12 @@ func (f *jjRewriteForm) destinations(c repository.Commit, commits []repository.C
 		if len(bookmarks) > 0 {
 			label = strings.Join(bookmarks, ", ") + " · " + label
 		}
-		f.labels = append(f.labels, label)
 		f.hashes[label] = other.Hash
+		if current {
+			parent = label
+			continue
+		}
+		f.labels = append(f.labels, label)
 		excluded[other.Hash] = true
 	}
 	// The loaded commits are few: the bookmarks are the other places a change
@@ -146,6 +156,17 @@ func (f *jjRewriteForm) destinations(c repository.Commit, commits []repository.C
 				add(b.Name+"@"+r.Name, b.JJBookmark.Target)
 			}
 		}
+	}
+	if parent == "" && len(c.Parents) == 1 {
+		// The parent is not among the loaded commits.
+		hash := c.Parents[0]
+		parent = hash[:min(12, len(hash))]
+		f.hashes[parent] = hash
+	}
+	f.also = tr("No second parent")
+	f.alsoLabels = append([]string{f.also}, f.labels...)
+	if parent != "" {
+		f.alsoLabels = slices.Insert(f.alsoLabels, 1, parent)
 	}
 }
 
@@ -178,7 +199,7 @@ func (a *app) offerJJRewrite(title string, kind repository.JJActionKind, c repos
 		notice:      func() confirmNotice { return notice },
 		fields:      func() { a.jjRewriteFields(kind, form, update) },
 		run: func() {
-			action := repository.JJAction{Kind: kind, Target: c.Hash, Description: form.description, Paths: form.chosen(), Destination: form.hashes[form.destination]}
+			action := repository.JJAction{Kind: kind, Target: c.Hash, Description: form.description, Paths: form.chosen(), Destination: form.hashes[form.destination], AlsoOnto: form.hashes[form.also]}
 			if kind == repository.JJRebaseRevision && form.follow {
 				action.Kind = repository.JJRebaseSource
 			}
@@ -290,6 +311,13 @@ func (a *app) jjRewriteFields(kind repository.JJActionKind, form *jjRewriteForm,
 				update()
 			})
 			recordedInput(selectField(to, form.labels)).Label(tr("Move onto")).Style(s.Width(s.Fill))
+			mutedNote(tr("Second parent"))
+			also := bindFunc(func() string { return form.also }, func(value string) {
+				form.also = value
+				update()
+			})
+			recordedInput(selectField(also, form.alsoLabels)).Label(tr("Second parent")).
+				Tooltip(tr("Choose one to make the change a merge of both")).Style(s.Width(s.Fill))
 			follow := bindFunc(func() bool { return form.follow }, func(value bool) { form.follow = value })
 			recordedInput(ui.Checkbox(follow, tr("Move its descendants too")))
 		case repository.JJSplit, repository.JJRestore:

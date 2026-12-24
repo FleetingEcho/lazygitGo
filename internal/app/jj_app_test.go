@@ -83,7 +83,7 @@ func TestJJRepositoryOpensWithJJHistory(t *testing.T) {
 			t.Errorf("History has no %q: %q", label, h.texts())
 		}
 	}
-	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionPullRequests} {
+	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionIssues} {
 		if a.sectionVisible(section) {
 			t.Errorf("the sidebar shows %s in a jj repository", workspaceSections[section])
 		}
@@ -176,7 +176,7 @@ func TestJJHidesPagesWithoutAJJCounterpart(t *testing.T) {
 	}
 	h.app.session = jjFakeSession{h.app.session}
 	h.app.ensureVisibleSection()
-	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionPullRequests} {
+	for _, section := range []int{sectionStash, sectionWorktrees, sectionSubmodules, sectionIssues} {
 		if h.app.sectionVisible(section) {
 			t.Errorf("%s is shown in a jj repository", workspaceSections[section])
 		}
@@ -339,6 +339,12 @@ func (p *pendingJJPush) PreviewJJPush(ctx context.Context, remote, name string) 
 	<-ctx.Done()
 	close(p.stopped)
 	return repository.JJPushPreview{}, ctx.Err()
+}
+func (p *pendingJJPush) PreviewJJPushDeletion(ctx context.Context, remote, name string) (repository.JJPushPreview, error) {
+	return p.PreviewJJPush(ctx, remote, name)
+}
+func (p *pendingJJPush) PreviewJJPushChange(ctx context.Context, remote, commit string) (repository.JJPushPreview, error) {
+	return p.PreviewJJPush(ctx, remote, commit)
 }
 func (p *pendingJJPush) PushJJBookmark(context.Context, repository.JJPushPreview) error {
 	panic("unexpected push")
