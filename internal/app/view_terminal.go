@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 	"github.com/egoist/mygo/plugins/terminal"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -79,6 +80,13 @@ type terminalSessionState struct {
 	remote    bool
 	directory string
 	title     string
+	// startDir is where the shell was started, for starting it again.
+	startDir string
+	// typed says a key reached the shell, so an exit was the user's own doing.
+	typed bool
+	// ended is why the shell stopped on its own. Its pane stays, with what it
+	// printed, until the user closes it or a new shell takes its place.
+	ended string
 	// pendingInput is typed into the shell once it has started, for a command
 	// line sent from the palette while the terminal was still opening.
 	pendingInput string
@@ -415,9 +423,11 @@ func (a *app) startTerminalAt(index int) {
 		return
 	}
 	session := &a.term.sessions[index]
-	if session.loading || session.pane != nil {
+	if session.loading || session.pane != nil && session.ended == "" {
 		return
 	}
+	// A shell that ended keeps its output on screen until the new one is up.
+	previous := session.pane
 	if session.id == 0 {
 		a.term.nextID++
 		session.id = a.term.nextID
@@ -428,10 +438,16 @@ func (a *app) startTerminalAt(index int) {
 	session.loading = true
 	session.err = ""
 	dir := a.snapshot.Root
+	if session.startDir != "" {
+		dir = session.startDir
+	}
 	if a.term.nextDir != "" {
 		dir, a.term.nextDir = a.term.nextDir, ""
 	}
-	remote := a.location.IsRemote() && dir == a.snapshot.Root
+	session.startDir = dir
+	session.typed = false
+	location := a.location
+	remote := location.IsRemote() && dir == a.snapshot.Root
 	session.remote = remote
 	var remoteClient remoteWorkspaceClient
 	var remoteErr error
@@ -457,9 +473,22 @@ func (a *app) startTerminalAt(index int) {
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
+		var connection remoteTerminalConnection
 		options := terminal.Options{
-			Dir:   dir,
-			OnKey: a.terminalTakesKey,
+			Dir: dir,
+			// zsh reports its directory only when asked to; fish does by itself.
+			ShellIntegration: !remote,
+			// The bar over an ended shell says so, in the app's language.
+			NoExitMessage: true,
+			OnKey: func(mods ui.Modifiers, key ui.Key) bool {
+				if a.terminalTakesKey(mods, key) {
+					return true
+				}
+				if _, current := a.terminalSessionByID(sessionID); current != nil && attempt == current.attempt {
+					current.typed = true
+				}
+				return false
+			},
 			OnSearch: func(status terminal.SearchStatus) {
 				a.updateChanged(func() bool {
 					_, current := a.terminalSessionByID(sessionID)
@@ -476,7 +505,7 @@ func (a *app) startTerminalAt(index int) {
 					return false
 				}
 				if remote {
-					relative, line, ok := remoteTerminalFileLink(dir, link)
+					relative, line, ok := remoteTerminalFileLink(dir, terminalReportedDir(current), link)
 					if !ok {
 						return false
 					}
@@ -484,7 +513,7 @@ func (a *app) startTerminalAt(index int) {
 					a.changed()
 					return true
 				}
-				path, line, ok := terminalFileLink(dir, link)
+				path, line, ok := terminalFileLink(dir, terminalReportedDir(current), link)
 				if !ok {
 					return false
 				}
@@ -504,14 +533,27 @@ func (a *app) startTerminalAt(index int) {
 				})
 			},
 			OnExit: func(code int) {
+				reported := true
+				if status, ok := connection.(interface{ ExitStatus() (int, bool) }); ok {
+					code, reported = status.ExitStatus()
+				}
 				a.updateChanged(func() bool {
 					currentIndex, current := a.terminalSessionByID(sessionID)
 					if generation != a.generation || current == nil || attempt != current.attempt {
 						return false
 					}
 					visible := a.terminalVisible()
-					// A natural exit is recorded once, with its real exit code, by the
-					// same close path a manual close uses.
+					// Only an exit the user asked for takes the output with it. A
+					// shell that failed before a key was pressed, or whose host went
+					// away, leaves the reason to read.
+					switch {
+					case !reported:
+						current.ended = tr("The connection to the SSH host was lost.")
+						return visible
+					case code != 0 && !current.typed:
+						current.ended = trf("The shell exited with code %d.", code)
+						return visible
+					}
 					a.closeTerminalReporting(currentIndex)
 					return visible
 				})
@@ -521,10 +563,9 @@ func (a *app) startTerminalAt(index int) {
 			options.Command = []string{"wsl.exe", "--distribution", distro, "--cd", path}
 			options.Dir = ""
 		}
-		var connection remoteTerminalConnection
 		err := remoteErr
 		if remote && err == nil {
-			connection, err = connectRemoteTerminal(ctx, remoteClient, dir)
+			connection, err = a.connectTerminal(ctx, remoteClient, location, dir)
 			if connection != nil {
 				options.Conn = connection
 				options.ResizeByConn = true
@@ -543,7 +584,7 @@ func (a *app) startTerminalAt(index int) {
 		}
 		a.updateChanged(func() bool {
 			_, current := a.terminalSessionByID(sessionID)
-			if generation != a.generation || current == nil || attempt != current.attempt || current.pane != nil {
+			if generation != a.generation || current == nil || attempt != current.attempt || current.pane != previous {
 				if pane != nil {
 					_ = pane.Close()
 				}
@@ -552,10 +593,19 @@ func (a *app) startTerminalAt(index int) {
 			current.startCancel = nil
 			current.loading = false
 			if err != nil {
-				current.err = safeError(err)
+				if previous != nil {
+					current.ended = safeError(err)
+				} else {
+					current.err = safeError(err)
+				}
 				return a.terminalVisible()
 			}
-			current.pane = pane
+			if previous != nil {
+				a.endTerminalSearch(current)
+				delete(a.term.mounts, previous)
+				_ = previous.Close()
+			}
+			current.pane, current.ended = pane, ""
 			// Before the first frame draws it, not after in another.
 			current.fixedDark = false
 			current.profileName = ""
@@ -564,12 +614,40 @@ func (a *app) startTerminalAt(index int) {
 				a.trackTerminalShell(sessionID, attempt, generation, pane)
 			}
 			if current.pendingInput != "" {
+				current.typed = true
 				pane.Send([]byte(current.pendingInput))
 				current.pendingInput = ""
 			}
 			return a.terminalVisible()
 		})
 	}()
+}
+
+// connectTerminal opens a shell on the host, over a new connection if the
+// repository's own is gone.
+func (a *app) connectTerminal(ctx context.Context, client remoteWorkspaceClient, location workspace.Location, dir string) (remoteTerminalConnection, error) {
+	client, lease, err := a.freshRemoteClient(ctx, client, location)
+	if err != nil {
+		return nil, err
+	}
+	connection, err := connectRemoteTerminal(ctx, client, dir)
+	if lease == nil {
+		return connection, err
+	}
+	if remote, ok := connection.(*remoteTerminalConn); ok && err == nil {
+		remote.lease = lease
+	} else {
+		_ = lease.Close()
+	}
+	return connection, err
+}
+
+// terminalReportedDir is the directory the shell last said it is in, or "".
+func terminalReportedDir(session *terminalSessionState) string {
+	if session.pane == nil {
+		return ""
+	}
+	return session.pane.Dir()
 }
 
 func (a *app) terminalAtLimit() bool {
@@ -1225,6 +1303,17 @@ func (a *app) terminalSessionMenu(m *ui.Menu, id uint64) {
 // terminalSessionContent is the shell itself, or what stands in for it while
 // it starts or after it failed to.
 func (a *app) terminalSessionContent(id uint64) {
+	ui.DynamicOn(func() terminalEnding {
+		trackUI()
+		if _, session := a.terminalSessionByID(id); session != nil && session.ended != "" {
+			return terminalEnding{session.ended, session.loading, session.remote}
+		}
+		return terminalEnding{}
+	}, func(shown terminalEnding) {
+		if shown.reason != "" {
+			a.terminalEndedBar(id, shown)
+		}
+	})
 	type content struct {
 		err     string
 		loading bool
@@ -1233,7 +1322,7 @@ func (a *app) terminalSessionContent(id uint64) {
 	ui.DynamicOn(func() content {
 		trackUI()
 		if _, session := a.terminalSessionByID(id); session != nil {
-			return content{session.err, session.loading, session.pane}
+			return content{session.err, session.loading && session.pane == nil, session.pane}
 		}
 		return content{}
 	}, func(shown content) {
@@ -1241,12 +1330,7 @@ func (a *app) terminalSessionContent(id uint64) {
 		case shown.err != "":
 			ui.Row().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(shown.err).Style(s.TextColor(s.Palette.Danger))
-				navButton(tr("Try again")).OnClick(handler(func() {
-					if index, _ := a.terminalSessionByID(id); index >= 0 {
-						a.term.active = index
-						a.startTerminalAt(index)
-					}
-				}))
+				navButton(tr("Try again")).OnClick(handler(func() { a.restartTerminal(id) }))
 			})
 		case shown.loading:
 			loadingPane("Starting the shell", "Starting the shell…")
@@ -1263,6 +1347,51 @@ func (a *app) terminalSessionContent(id uint64) {
 			box.Children(func() { a.mountTerminal(id, shown.pane) })
 		}
 	})
+}
+
+// terminalEnding is what the bar over a shell that stopped shows.
+type terminalEnding struct {
+	reason     string
+	restarting bool
+	remote     bool
+}
+
+// terminalEndedBar says why a shell stopped, over the output it left, and
+// offers another in its place.
+func (a *app) terminalEndedBar(id uint64, shown terminalEnding) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 8)).Children(func() {
+		ui.Text(shown.reason).Style(s.TextColor(s.Palette.Danger), s.Grow(1), s.MinWidth(0))
+		label := tr("Restart")
+		switch {
+		case shown.restarting:
+			label = tr("Starting the shell…")
+		case shown.remote:
+			label = tr("Reconnect")
+		}
+		navButton(label).Disabled(shown.restarting).OnClick(handler(func() { a.restartTerminal(id) }))
+	})
+}
+
+// restartTerminal starts a shell in the place of one that ended or failed.
+func (a *app) restartTerminal(id uint64) {
+	if index, _ := a.terminalSessionByID(id); index >= 0 {
+		a.term.active = index
+		a.startTerminalAt(index)
+	}
+}
+
+// sendToTerminal types input into the shell, or into the one that will take its
+// place if it is not up yet or has ended.
+func (a *app) sendToTerminal(session *terminalSessionState, input string) {
+	if session.pane != nil && session.ended == "" {
+		session.typed = true
+		session.pane.Send([]byte(input))
+		return
+	}
+	session.pendingInput = input
+	if session.ended != "" {
+		a.restartTerminal(session.id)
+	}
 }
 
 // terminalViewMount is the latest view made of a shell's terminal.
@@ -1326,12 +1455,7 @@ func (a *app) runLineInTerminal(line string) {
 	if session == nil {
 		return
 	}
-	input := line + "\r"
-	if session.pane != nil {
-		session.pane.Send([]byte(input))
-		return
-	}
-	session.pendingInput = input
+	a.sendToTerminal(session, line+"\r")
 }
 
 // typeLineInNewTerminal opens a terminal of its own and types line into it
@@ -1351,11 +1475,7 @@ func (a *app) typeLineInNewTerminal(line string) {
 	if session == nil {
 		return
 	}
-	if session.pane != nil {
-		session.pane.Send([]byte(line))
-		return
-	}
-	session.pendingInput = line
+	a.sendToTerminal(session, line)
 }
 
 // terminalFixedDarkTheme is the scheme the terminal has unless it is set to

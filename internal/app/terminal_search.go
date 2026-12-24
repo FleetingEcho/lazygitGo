@@ -8,6 +8,23 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// terminalSearchMods is what is held with F to search a shell. Ctrl+F belongs to
+// what runs in it: vim pages down with it and shells move the cursor. Where the
+// command key is Ctrl itself, Shift tells the two apart.
+func terminalSearchMods() ui.Modifiers {
+	if ui.Cmd != ui.Ctrl {
+		return ui.Cmd
+	}
+	return ui.Ctrl | ui.Shift
+}
+
+func terminalSearchChord() string {
+	if ui.Cmd != ui.Ctrl {
+		return "Cmd+F"
+	}
+	return "Ctrl+Shift+F"
+}
+
 // openTerminalSearch reveals and focuses only the active shell's find bar.
 // The handle lives in the session, so a split or a drag cannot redirect focus.
 func (a *app) openTerminalSearch() {

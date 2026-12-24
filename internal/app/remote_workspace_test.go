@@ -58,14 +58,28 @@ func TestRemoteWorkspacePathsAndTerminalLinksStayPOSIX(t *testing.T) {
 		{"/srv/work/repo/README.md#L7", "README.md", 7},
 		{"./README.md", "README.md", 0},
 	} {
-		name, line, ok := remoteTerminalFileLink("/srv/work/repo", test.link)
+		name, line, ok := remoteTerminalFileLink("/srv/work/repo", "", test.link)
 		if !ok || name != test.want || line != test.line {
 			t.Errorf("remoteTerminalFileLink(%q) = %q, %d, %v; want %q, %d", test.link, name, line, ok, test.want, test.line)
 		}
 	}
 	for _, link := range []string{"/outside/main.go:3", "../outside.go", "https://example.test/a.go"} {
-		if _, _, ok := remoteTerminalFileLink("/srv/work/repo", link); ok {
+		if _, _, ok := remoteTerminalFileLink("/srv/work/repo", "", link); ok {
 			t.Errorf("unsafe or external terminal link %q accepted", link)
+		}
+	}
+}
+
+func TestRemoteTerminalLinksFollowTheShellsDirectory(t *testing.T) {
+	for _, test := range []struct{ cwd, link, want string }{
+		{"/srv/repo/web", "src/a.ts:3", "web/src/a.ts"},
+		{"/srv/repo/web", "../go.mod", "go.mod"},
+		{"/srv/repo/web", "/srv/repo/go.mod", "go.mod"},
+		{"/tmp", "a.ts", ""},
+	} {
+		name, _, ok := remoteTerminalFileLink("/srv/repo", test.cwd, test.link)
+		if name != test.want || ok != (test.want != "") {
+			t.Errorf("%q in %q = %q, %v; want %q", test.link, test.cwd, name, ok, test.want)
 		}
 	}
 }

@@ -398,7 +398,7 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 ### Terminal
 
-`` Ctrl+` `` or the status bar button. Dock it bottom, left, right or top; use tabs and splits; `Ctrl+F` searches inside. Shells keep running while it is hidden.
+`` Ctrl+` `` or the status bar button. Dock it bottom, left, right or top; use tabs and splits; `Cmd+F` / `Ctrl+Shift+F` searches inside. Shells keep running while it is hidden.
 
 ### SSH workspaces
 

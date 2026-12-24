@@ -1741,10 +1741,10 @@ func TestTerminalFocusSuppressesAppShortcuts(t *testing.T) {
 	}
 
 	// The terminal's own search answers.
-	h.tester.Key(ui.Ctrl, ui.KeyF)
+	h.tester.Key(terminalSearchMods(), ui.KeyF)
 	h.refresh()
 	if active := h.app.activeTerminal(); active == nil || !active.searchOpen {
-		t.Fatal("Ctrl+F did not open terminal search")
+		t.Fatal("the search shortcut did not open terminal search")
 	}
 	h.tester.Key(0, ui.KeyEscape)
 	h.refresh()

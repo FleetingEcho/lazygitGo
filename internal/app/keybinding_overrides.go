@@ -230,7 +230,7 @@ func reservedKeys() []reservedKey {
 		{boundKey{ui.Ctrl | ui.Shift, ui.KeyTab}, "Switch to the previous tab"},
 		{boundKey{ui.Ctrl, ui.KeyBackquote}, "Toggle the terminal"},
 		{boundKey{ui.Ctrl | ui.Shift, ui.KeyBackquote}, "Toggle the terminal"},
-		{boundKey{ui.Ctrl, ui.KeyF}, "Search the active terminal"},
+		{boundKey{terminalSearchMods(), ui.KeyF}, "Search the active terminal"},
 		{boundKey{0, ui.KeyF7}, "Move to the next / previous conflict"},
 		{boundKey{ui.Shift, ui.KeyF7}, "Move to the next / previous conflict"},
 		{boundKey{cmd, ui.KeyS}, "Save"},
