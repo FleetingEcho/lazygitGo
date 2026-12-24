@@ -686,9 +686,9 @@ func (v changeRequestFilterValues) parts() []string {
 			parts = append(parts, tr(field.label)+": "+value)
 		}
 	}
-	for _, date := range []string{v.After, v.Before} {
-		if date = strings.TrimSpace(date); date != "" {
-			parts = append(parts, date)
+	for _, date := range []struct{ label, value string }{{"Updated after", v.After}, {"Updated before", v.Before}} {
+		if value := strings.TrimSpace(date.value); value != "" {
+			parts = append(parts, tr(date.label)+": "+value)
 		}
 	}
 	switch v.Draft {
@@ -697,7 +697,32 @@ func (v changeRequestFilterValues) parts() []string {
 	case 2:
 		parts = append(parts, tr("Exclude drafts"))
 	}
+	if order := v.order(); order != "" {
+		parts = append(parts, order)
+	}
 	return parts
+}
+
+// order names an order other than the usual one, newest update first.
+func (v changeRequestFilterValues) order() string {
+	field := v.OrderBy
+	if field == "" {
+		field = forge.SortUpdated
+	}
+	if field == forge.SortUpdated && v.Sort != forge.SortAscending {
+		return ""
+	}
+	name := string(field)
+	for _, choice := range changeRequestSortChoices(forge.GitLab) {
+		if choice.field == field {
+			name = tr(choice.label)
+		}
+	}
+	direction := tr("Descending")
+	if v.Sort == forge.SortAscending {
+		direction = tr("Ascending")
+	}
+	return tr("Sort by") + ": " + name + " · " + direction
 }
 
 func (a *app) changeRequestQuery() forge.Query {

@@ -90,6 +90,7 @@ const cloudListing = `{"pagelen":50,"page":1,"values":[{
 }]}`
 
 func TestBitbucketCloudSearchMapsListingAndFilters(t *testing.T) {
+	inZone(t, 0)
 	runner := &bitbucketRunner{tool: bitbucketCloudTool, responses: map[string]string{"{repository}/pullrequests": cloudListing}}
 	items, err := NewCLIClient(runner).Search(context.Background(), Query{
 		State: FilterClosed, Text: `say "hi"`, Author: "ada", SourceBranch: "fix", UpdatedAfter: "2026-11-01", Draft: DraftExclude, OrderBy: SortCreated, Sort: SortAscending,
@@ -115,7 +116,7 @@ func TestBitbucketCloudSearchMapsListingAndFilters(t *testing.T) {
 	if got := values["state"]; len(got) != 2 || got[0] != "DECLINED" || got[1] != "SUPERSEDED" {
 		t.Fatalf("state = %q", got)
 	}
-	wantQ := `(title ~ "say \"hi\"" OR description ~ "say \"hi\"") AND author.nickname = "ada" AND source.branch.name = "fix" AND updated_on >= 2026-11-01 AND draft = false`
+	wantQ := `(title ~ "say \"hi\"" OR description ~ "say \"hi\"") AND author.nickname = "ada" AND source.branch.name = "fix" AND updated_on >= 2026-11-01T00:00:00+00:00 AND draft = false`
 	if values.Get("q") != wantQ || values.Get("sort") != "created_on" || values.Get("pagelen") != "50" || values.Get("page") != "1" ||
 		values.Get("fields") != "+values.participants" {
 		t.Fatalf("query = %v", values)
@@ -283,6 +284,7 @@ func TestBitbucketServerSearch(t *testing.T) {
 }
 
 func TestBitbucketServerSearchFiltersDatesLocally(t *testing.T) {
+	inZone(t, 0)
 	runner := &bitbucketRunner{tool: bitbucketServerTool, responses: map[string]string{
 		"{repository}/pull-requests": `{"values":[` + serverPull + `]}`,
 	}}
