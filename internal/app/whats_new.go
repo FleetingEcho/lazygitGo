@@ -33,7 +33,7 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
-		{id: "flit-engine", title: "A faster Flit code search engine", text: "Chinese text and common words turn up in a fraction of a second, even in the Linux kernel. UTF-16 and GBK files too.",
+		{id: "flit-engine", title: "Flit, our own code search engine, is faster", text: "Chinese text and common words turn up in a fraction of a second, even in the Linux kernel. UTF-16 and GBK files too.",
 			icon: searchIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionCode); a.focusCodeSearch() }},
 		{id: "request-inbox", title: "Every pull request in one place", text: "Requests waiting for your review, yours and those assigned to you, from every repository in one list.",
 			icon: inboxIcon, try: func(a *app) { a.closeWhatsNew(); a.openRequestInbox() }},
