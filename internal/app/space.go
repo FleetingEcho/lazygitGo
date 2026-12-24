@@ -676,7 +676,7 @@ const meteorTime = 0.9
 
 // meteors adds the shooting stars of the moment to marks.
 func (now spaceMoment) meteors(marks []backdropMark) []backdropMark {
-	// None while the sky rests.
+	// None while the sky rests, and none before the stars are out.
 	if now.seconds == 0 {
 		return marks
 	}
@@ -685,7 +685,7 @@ func (now spaceMoment) meteors(marks []backdropMark) []backdropMark {
 		noise := func(k int) float64 { return rainNoise(turn, 100+20*series+k) }
 		began := (float64(turn) + noise(0)*(1-meteorTime/every)) * every
 		gone := (now.seconds - began) / meteorTime
-		if gone <= 0 || gone >= 1 || noise(1) > 0.85 {
+		if gone <= 0 || gone >= 1 || noise(1) > 0.85 || began < starsOut {
 			continue
 		}
 		sin, cos := math.Sincos((18 + 20*noise(2)) * math.Pi / 180)

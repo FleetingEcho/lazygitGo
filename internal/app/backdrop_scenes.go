@@ -159,6 +159,8 @@ type sceneMoment struct {
 	sheet   ui.Rect
 	seconds float64
 	floor   backdropFloor
+	// fallen is the snow that has gathered at the foot and on the step.
+	fallen [2]float64
 }
 
 // sceneSprites are the things of the moment last drawn, which every panel shows
@@ -183,6 +185,9 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 	now := sceneMoment{choice: *choice, sheet: sheet, seconds: seconds}
 	if choice.scene.lands {
 		now.floor = floorNow(sheet, seconds)
+	}
+	if choice.scene.gathers {
+		now.fallen = now.gatherSnow()
 	}
 	tints := choice.scene.night
 	if !dark {
@@ -224,13 +229,15 @@ type sceneFall struct {
 	step               bool
 }
 
+// sceneAbove is how far over the window things set out, in DIPs.
+const sceneAbove = 16
+
 // fall is thing i of a scene that comes down at speed DIPs a second and lies
 // for lie seconds, before it falls again in another place. swing is how far it
 // swings to each side, and beat how fast.
 func (now sceneMoment) fall(i int, speed, lie, swing, beat float64) sceneFall {
-	const above = 16
 	floor, step := now.floor.under(i, now.sheet)
-	height := float64(floor-now.sheet.Y) + above
+	height := float64(floor-now.sheet.Y) + sceneAbove
 	speed *= now.choice.speed
 	cycle := height/speed + lie
 	at := now.seconds + cycle*rainNoise(i, 4)
@@ -242,7 +249,7 @@ func (now sceneMoment) fall(i int, speed, lie, swing, beat float64) sceneFall {
 	drift, width := height*now.choice.slant, float64(now.sheet.W)
 	f.x = float64(now.sheet.X) + rainNoise(i, 5+turn)*(width+math.Abs(drift)) - max(drift, 0) + fell*now.choice.slant +
 		swing*math.Sin(beat*f.aloft*math.Sqrt(now.choice.speed)+2*math.Pi*rainNoise(i, 8))
-	f.y = float64(now.sheet.Y) - above + fell
+	f.y = float64(now.sheet.Y) - sceneAbove + fell
 	return f
 }
 
@@ -251,21 +258,108 @@ func (now sceneMoment) lies(f sceneFall) bool {
 	return !f.step || float32(f.x) >= now.floor.left && float32(f.x) <= now.floor.right
 }
 
+// snowMelts is how long a flake is still to be seen where it landed, in seconds.
+const snowMelts = 0.7
+
+// snowflake is how near flake i is, and how fast it falls. Most are far off: small,
+// faint and slow.
+func snowflake(i int) (near, speed float64) {
+	near = rainNoise(i, 1)
+	near *= near
+	return near, 26 + 44*near + 8*rainNoise(i, 2)
+}
+
+// snowFlakes is how many flakes there are.
+func (now sceneMoment) snowFlakes() int { return now.perArea(2300) }
+
+// snowPerFlake is how much a flake that lands on each DIP of the way would add, in
+// DIPs. At the usual speed and amount, a minute brings some ten.
+const snowPerFlake = 10.0
+
+// snowfall is how high the snow would lie at the window's foot and on the step by
+// now, if it had always fallen as it does: what each flake has brought, from its
+// first landing on.
+func (now sceneMoment) snowfall() (fallen [2]float64) {
+	for i := range now.snowFlakes() {
+		_, speed := snowflake(i)
+		floor, step := now.floor.under(i, now.sheet)
+		down := (float64(floor-now.sheet.Y) + sceneAbove) / (speed * now.choice.speed)
+		cycle := down + snowMelts
+		// Its first fall is the one that sets out after the scene began (fall).
+		if since := now.seconds - cycle*(1-rainNoise(i, 4)) - down; since > 0 {
+			at := 0
+			if step {
+				at = 1
+			}
+			fallen[at] += since / cycle
+		}
+	}
+	for at := range fallen {
+		fallen[at] *= snowPerFlake / float64(now.sheet.W)
+		if now.floor.step {
+			// Each has half of the flakes.
+			fallen[at] *= 2
+		}
+	}
+	return fallen
+}
+
+// snowLies is the snow that has gathered since the scene began, at the window's
+// foot and on the step. It is added up, for another speed or amount to change what
+// comes and not what lies there.
+var snowLies struct {
+	turn    int64
+	seconds float64
+	fallen  [2]float64
+}
+
+func (now sceneMoment) gatherSnow() [2]float64 {
+	lies := &snowLies
+	if turn := backdropClock.turn; lies.turn != turn || now.seconds < lies.seconds {
+		lies.turn, lies.seconds, lies.fallen = turn, 0, [2]float64{}
+	}
+	if now.seconds > lies.seconds {
+		before := now
+		before.seconds = lies.seconds
+		was, is := before.snowfall(), now.snowfall()
+		for at := range is {
+			lies.fallen[at] += max(is[at]-was[at], 0)
+		}
+		lies.seconds = now.seconds
+	}
+	return lies.fallen
+}
+
+// snowDeep is how high snow lies of which so much has fallen: all of it, until it
+// comes near the depth the user chose.
+func (now sceneMoment) snowDeep(fallen float64) float64 {
+	const free = 0.7
+	most := now.choice.deep
+	if now.seconds == 0 || most <= 0 {
+		return most
+	}
+	if share := fallen / most; share > free {
+		return most * (1 - (1-free)*math.Exp(-(share-free)/(1-free)))
+	}
+	return fallen
+}
+
 func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
-	// Snow gathers where it lands, in a minute or two. Under the bar at the
-	// foot, whose text it would hide, there is only a little.
-	deep := now.choice.deep * (1 - math.Exp(-now.seconds/40*now.choice.amount))
-	foot := backdropSprite{kind: spriteBank, x: now.sheet.X, y: now.sheet.Y + now.sheet.H, size: float32(deep), angle: now.sheet.W, alpha: 0.9, tint: 1}
+	// Under the bar at the foot, whose text it would hide, there is only a
+	// little.
+	bankAt := func(y float32, deep float64) backdropSprite {
+		// The first of it is a mere dusting.
+		return backdropSprite{kind: spriteBank, x: now.sheet.X, y: y, size: float32(deep), angle: now.sheet.W, alpha: float32(0.9 * min(deep/5, 1)), tint: 1}
+	}
+	foot := bankAt(now.sheet.Y+now.sheet.H, now.snowDeep(now.fallen[0]))
 	var ledge backdropSprite
 	if now.floor.step {
 		foot.size = min(foot.size, 4)
-		ledge = backdropSprite{kind: spriteBank, x: now.sheet.X, y: now.floor.y + 1, size: float32(deep), angle: now.sheet.W, alpha: 0.9, tint: 1}
+		ledge = bankAt(now.floor.y+1, now.snowDeep(now.fallen[1]))
 	}
-	for i := range now.perArea(2300) {
-		// Most flakes are far off: small, faint and slow.
-		near := rainNoise(i, 1)
-		near *= near
-		f := now.fall(i, 26+44*near+8*rainNoise(i, 2), 0.7, 6+14*rainNoise(i, 3), 0.5+0.9*rainNoise(i, 6))
+	for i := range now.snowFlakes() {
+		near, speed := snowflake(i)
+		f := now.fall(i, speed, snowMelts, 6+14*rainNoise(i, 3), 0.5+0.9*rainNoise(i, 6))
 		if now.early(f.turn) {
 			continue
 		}
@@ -274,7 +368,7 @@ func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 			if !now.lies(f) {
 				continue
 			}
-			alpha *= 1 - f.rest/0.7
+			alpha *= 1 - f.rest/snowMelts
 		}
 		// It is lost in the snow that lies there already.
 		bank := foot
@@ -506,7 +600,8 @@ func panelRadius(p *ui.Painter, r, sheet ui.Rect) float32 {
 // drawLightning lights r as part of the whole window's sky, brightest at the
 // top.
 func drawLightning(p *ui.Painter, dark bool, r ui.Rect, seconds float64, strength float32) {
-	bright := lightningAt(seconds)
+	// No storm before it rains.
+	bright := lightningAt(seconds) * easeIn(seconds-rainSetsIn)
 	if bright < 0.01 {
 		return
 	}
