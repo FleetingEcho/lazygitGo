@@ -344,7 +344,7 @@ macOS 上若找不到 `lazygitgo` 命令，在命令面板執行 **安裝 lazygi
 支援 GitHub、GitLab、Bitbucket、Gitea / Forgejo，包括自架伺服器。
 
 1. 點狀態列的 **Git 代管設定**，填寫伺服器、專案和權杖。權杖存放在系統鑰匙圈。GitHub 和 GitLab 也可沿用本機 `gh` / `glab` 登入。
-2. 開啟 **拉取請求** 頁，篩選、查看討論、差異和檢查結果。
+2. 開啟 **拉取請求** 頁，篩選、查看討論、差異和檢查結果。點擊某項檢查可檢視 CI 日誌，也可以只重新執行失敗的檢查。
 3. 在分支上按 `Shift+G` 直接在瀏覽器開啟。
 
 在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上，應用程式內可以留言、回覆、核准，也可以合併、關閉、重新開啟或標記為可審閱；前三者還能建立新請求。這些操作需要 token 有寫入權限：GitLab 需要 `api`，Gitea 需要 `write:repository` 與 `write:issue`。使用唯讀 token 時頁面會說明原因。Bitbucket 為唯讀。

@@ -499,6 +499,7 @@ func (c *cliClient) getGerrit(ctx context.Context, request ChangeRequest) (Detai
 	if err := json.Unmarshal(commentsData, &comments); err != nil {
 		return Detail{}, fmt.Errorf("decode Gerrit comments: %w", err)
 	}
+	detail.Checks = gerritChecks(change.Messages, patchSet)
 	detail.Discussions = gerritDiscussions(comments, patchSet, detail.HeadSHA, root)
 	for _, message := range change.Messages {
 		detail.Discussions = append(detail.Discussions, gerritMessageDiscussion(message, patchSet, root))

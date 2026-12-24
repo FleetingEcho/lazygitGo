@@ -286,6 +286,7 @@ func (a *app) bodyView(topInset float32) {
 	a.changeRequestFilterModal()
 	a.requestSearchModal()
 	a.changeRequestDisplayOptions()
+	a.checkLogModal()
 	a.newIssueModal()
 	a.patchPreviewModal()
 	a.customPatchModal()

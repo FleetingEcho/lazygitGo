@@ -38,7 +38,7 @@ type Detail struct {
 	LabelNames map[int64]string
 	// Side is the information GitLab and GitHub show beside a request.
 	Side Sidebar
-	// Checks are the CI runs on the request's head commit (GitHub).
+	// Checks are the CI runs on the request's head commit.
 	Checks []Check
 	// Images is as IssueDetail's.
 	Images map[string]string
@@ -52,6 +52,10 @@ type Check struct {
 	Conclusion string // success, failure, neutral, cancelled, skipped, ...
 	URL        string
 	Summary    string
+	// Run and Job name it to the host's CI, where that is known; Actions says
+	// what can be done with it there.
+	Run, Job string
+	Actions  CheckActions
 }
 
 // Person is a user of the hosting service.
@@ -630,6 +634,8 @@ type gitlabMergeRequest struct {
 		StartSHA string `json:"start_sha"`
 		HeadSHA  string `json:"head_sha"`
 	} `json:"diff_refs"`
+	// HeadPipeline is the last pipeline of the head commit.
+	HeadPipeline *gitlabPipeline `json:"head_pipeline"`
 }
 
 type gitlabUser struct {
@@ -804,6 +810,7 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 		BaseSHA: mergeRequest.DiffRefs.BaseSHA, StartSHA: mergeRequest.DiffRefs.StartSHA, HeadSHA: mergeRequest.DiffRefs.HeadSHA,
 		LabelNames: labelNames,
 		Side:       c.gitlabSidebar(ctx, base, mergeRequest),
+		Checks:     c.gitlabChecks(ctx, mergeRequest.HeadPipeline),
 	}
 	for _, diff := range diffs {
 		status := "Modified"
@@ -908,6 +915,7 @@ type githubCheckRuns struct {
 		HTMLURL    string `json:"html_url"`
 		App        struct {
 			Name string `json:"name"`
+			Slug string `json:"slug"`
 		} `json:"app"`
 		Output struct {
 			Title string `json:"title"`
@@ -922,11 +930,14 @@ func parseGitHubChecks(data []byte) []Check {
 	}
 	checks := make([]Check, 0, len(raw.CheckRuns))
 	for _, run := range raw.CheckRuns {
-		checks = append(checks, Check{
+		check := Check{
 			Name: run.Name, App: run.App.Name, Status: run.Status, Conclusion: run.Conclusion,
 			URL: safeWebURL(run.HTMLURL), Summary: run.Output.Title,
-		})
+		}
+		githubCheckActions(&check, run.App.Slug, run.HTMLURL)
+		checks = append(checks, check)
 	}
+	holdRunningRuns(checks)
 	return checks
 }
 

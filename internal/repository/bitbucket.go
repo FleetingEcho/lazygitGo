@@ -9,14 +9,16 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
 
 // Bitbucket has no hosting CLI comparable to gh or glab, so the app carries a
-// small built-in, read-only one. It answers "api ENDPOINT" requests
-// over HTTPS, and goes through the same command log, cancellation, secret
-// redaction and error classification as an external CLI.
+// small built-in one. It answers "api ENDPOINT" requests, can start a pipeline
+// and changes nothing else. It works over HTTPS, and goes through the same
+// command log, cancellation, secret redaction and error classification as an
+// external CLI.
 //
 // Bitbucket Cloud (bitbucket.org) and Bitbucket Data Center/Server have
 // different REST APIs, so they are separate tools sharing one provider.
@@ -222,9 +224,21 @@ func bitbucketToolForTarget(target bitbucketTarget) string {
 	return BitbucketServerTool
 }
 
-// parseBitbucketArguments accepts "api ENDPOINT". The built-in client only
-// reads: it has no way to send a method or a body, so nothing it runs can
-// change anything on the server.
+// bitbucketPipelinesEndpoint starts a pipeline when posted to. It is the only
+// address the built-in client writes to.
+const bitbucketPipelinesEndpoint = "{repository}/pipelines/"
+
+// bitbucketPipelineStart returns the body of a request that starts a pipeline,
+// written "api --method POST {repository}/pipelines/ --body JSON".
+func bitbucketPipelineStart(arguments []string) ([]byte, bool) {
+	if len(arguments) != 6 || !slices.Equal(arguments[:5], []string{"api", "--method", http.MethodPost, bitbucketPipelinesEndpoint, "--body"}) {
+		return nil, false
+	}
+	return []byte(arguments[5]), json.Valid([]byte(arguments[5]))
+}
+
+// parseBitbucketArguments accepts "api ENDPOINT", which only reads: apart from
+// bitbucketPipelineStart, nothing the client runs can change the server.
 func parseBitbucketArguments(arguments []string) (string, error) {
 	if len(arguments) != 2 || arguments[0] != "api" {
 		return "", errors.New("bitbucket: only read requests (api ENDPOINT) are supported")
@@ -269,22 +283,30 @@ func basicCredentials(user, secret string) string {
 
 // runBitbucket performs one request and returns the response body.
 func runBitbucket(ctx context.Context, target bitbucketTarget, arguments []string) (string, error) {
-	endpoint, err := parseBitbucketArguments(arguments)
-	if err != nil {
+	method, endpoint := http.MethodGet, bitbucketPipelinesEndpoint
+	var content io.Reader
+	body, starts := bitbucketPipelineStart(arguments)
+	var err error
+	if starts && target.cloud {
+		method, content = http.MethodPost, bytes.NewReader(body)
+	} else if endpoint, err = parseBitbucketArguments(arguments); err != nil {
 		return "", err
 	}
 	endpoint, err = target.expand(endpoint)
 	if err != nil {
 		return "", err
 	}
-	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, target.apiRoot+endpoint, nil)
+	httpRequest, err := http.NewRequestWithContext(ctx, method, target.apiRoot+endpoint, content)
 	if err != nil {
 		return "", fmt.Errorf("bitbucket: %w", err)
 	}
 	httpRequest.Header.Set("Accept", "application/json, text/plain;q=0.9, */*;q=0.1")
 	httpRequest.Header.Set("User-Agent", "lazygitGo")
+	if starts {
+		httpRequest.Header.Set("Content-Type", "application/json")
+	}
 	setBitbucketAuthorization(httpRequest.Header, target.token)
-	response, err := bitbucketHTTPClient.Do(httpRequest)
+	response, err := doHostingRequest(bitbucketHTTPClient, httpRequest)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr

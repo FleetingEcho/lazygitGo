@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -68,65 +66,6 @@ func requestFileURL(item forge.ChangeRequest, path string) string {
 	}
 	sum := sha256.Sum256([]byte(path))
 	return section + "#diff-" + hex.EncodeToString(sum[:])
-}
-
-// changeRequestChecks lists the CI runs of the head commit, worst first.
-func (a *app) changeRequestChecks(detail forge.Detail) {
-	muted := s.TextColor(s.Palette.TextMuted)
-	rank := func(check forge.Check) int {
-		switch {
-		case check.Status != "completed":
-			return 1
-		case check.Conclusion == "failure" || check.Conclusion == "timed_out" || check.Conclusion == "cancelled" || check.Conclusion == "action_required":
-			return 0
-		case check.Conclusion == "success":
-			return 3
-		}
-		return 2
-	}
-	checks := slices.Clone(detail.Checks)
-	sort.SliceStable(checks, func(i, j int) bool { return rank(checks[i]) < rank(checks[j]) })
-	failed, running := 0, 0
-	for _, check := range checks {
-		switch rank(check) {
-		case 0:
-			failed++
-		case 1:
-			running++
-		}
-	}
-	summary := trf("%d checks", len(checks))
-	switch {
-	case failed > 0:
-		summary = trf("%d failing, %d total", failed, len(checks))
-	case running > 0:
-		summary = trf("%d running, %d total", running, len(checks))
-	}
-	ui.Text(summary).Style(muted)
-	for _, check := range checks {
-		color, label := s.Palette.TextMuted, check.Conclusion
-		switch rank(check) {
-		case 0:
-			color = s.Palette.Danger
-		case 1:
-			color, label = s.Palette.Warning, strings.ReplaceAll(check.Status, "_", " ")
-		case 3:
-			color = s.Palette.Success
-		}
-		label = strings.ReplaceAll(label, "_", " ")
-		a.requestLinkCard("Open check in browser", check.URL, 7, func() {
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(check.Name).Style(s.SingleLine(true)).Tooltip(check.Name)
-				if sub := strings.TrimSpace(check.Summary); sub != "" {
-					ui.Text(sub).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(sub)
-				} else if check.App != "" {
-					ui.Text(check.App).Style(muted, smallText(1), s.SingleLine(true))
-				}
-			})
-			pill(label, color, nil)
-			ui.Icon(externalLinkIcon).Style(s.FontSize(12), muted)
-		})
-	}
 }
 
 // requestLinkCard is a bordered row that opens target in the browser.

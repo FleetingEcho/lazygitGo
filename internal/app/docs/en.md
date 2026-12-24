@@ -344,7 +344,7 @@ The **command log** (`Ctrl+L`) records every Git command and its output. The **A
 GitHub, GitLab, Bitbucket and Gitea / Forgejo, self-hosted servers included.
 
 1. Open **Git hosting settings** in the status bar and enter the server, project and token. Tokens are kept in the system keychain. GitHub and GitLab can reuse your `gh` / `glab` login.
-2. Open **Pull Request** in the sidebar to filter requests and read their discussions, diffs and checks.
+2. Open **Pull Request** in the sidebar to filter requests and read their discussions, diffs and checks. Click a check to read its CI log, or run the failed ones again.
 3. `Shift+G` on a branch opens its request in the browser.
 
 In the app you can comment, reply and approve, and merge, close, reopen or mark a request ready on GitHub, GitLab, Gitea / Forgejo and Gerrit; the first three can also open a new one. The token needs write access for this: `api` on GitLab, `write:repository` and `write:issue` on Gitea. With a read-only token the page says so. Bitbucket is read-only.

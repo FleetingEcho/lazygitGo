@@ -344,7 +344,7 @@ El **registro de comandos** (`Ctrl+L`) guarda cada comando de Git y su salida. E
 GitHub, GitLab, Bitbucket y Gitea / Forgejo, incluidos servidores propios.
 
 1. Abre **Configuración del alojamiento de Git** en la barra de estado e indica el servidor, el proyecto y el token. Los tokens se guardan en el llavero del sistema. GitHub y GitLab pueden reutilizar tu sesión de `gh` / `glab`.
-2. Abre **Pull Request** en la barra lateral para filtrar solicitudes y leer sus conversaciones, diffs y comprobaciones.
+2. Abre **Pull Request** en la barra lateral para filtrar solicitudes y leer sus conversaciones, diffs y comprobaciones. Haz clic en una comprobación para leer su registro de CI o vuelve a ejecutar las fallidas.
 3. `Shift+G` en una rama abre su solicitud en el navegador.
 
 En GitHub, GitLab, Gitea / Forgejo y Gerrit puedes comentar, responder y aprobar desde la aplicación, y también fusionar, cerrar, reabrir o marcar una solicitud como lista; en los tres primeros además puedes abrir una nueva. El token necesita permiso de escritura: `api` en GitLab, `write:repository` y `write:issue` en Gitea. Con un token de solo lectura la página lo indica. Bitbucket es de solo lectura.

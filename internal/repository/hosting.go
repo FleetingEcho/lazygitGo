@@ -471,6 +471,12 @@ func (s *gitSession) RunHostingCommand(ctx context.Context, program string, argu
 	return s.runHosting(ctx, program, arguments)
 }
 
+// RunQuietHostingCommand is RunHostingCommand without an entry in the command
+// log, for an answer as long as a file or a question expected to be refused.
+func (s *gitSession) RunQuietHostingCommand(ctx context.Context, program string, arguments []string) (string, error) {
+	return s.RunHostingCommand(context.WithValue(ctx, quietHostingKey{}, true), program, arguments)
+}
+
 // CheckPullRequestReady verifies the hosting CLI exists and is authenticated
 // before a workflow opens a form or starts a check read. It is called only
 // after an explicit action, never while drawing the UI.

@@ -593,7 +593,8 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 	if pull.Head.SHA != "" {
 		// Checks are a bonus: a server or token without them leaves the tab out.
 		if data, err := c.api(ctx, giteaTool, "{repository}/commits/"+url.PathEscape(pull.Head.SHA)+"/status"); err == nil {
-			detail.Checks = parseGiteaChecks(data)
+			detail.Checks = parseGiteaChecks(data, pull.HTMLURL)
+			c.giteaCheckActions(ctx, pull.Head.SHA, detail.Checks)
 		}
 	}
 	return detail, nil
@@ -801,7 +802,10 @@ func giteaSidebar(pull giteaPull, reviews []giteaReview, comments []giteaComment
 
 // parseGiteaChecks maps a combined commit status. Each status state is
 // pending, success, error, failure or warning.
-func parseGiteaChecks(data []byte) []Check {
+//
+// The address of the server's own Actions has no host in it, so it is read
+// from that of the request.
+func parseGiteaChecks(data []byte, page string) []Check {
 	var combined struct {
 		Statuses []struct {
 			Context     string `json:"context"`
@@ -820,7 +824,7 @@ func parseGiteaChecks(data []byte) []Check {
 		if state == "" {
 			state = status.State
 		}
-		check := Check{Name: status.Context, App: "Gitea", URL: safeWebURL(status.TargetURL), Summary: status.Description}
+		check := Check{Name: status.Context, App: "Gitea", URL: giteaTargetURL(status.TargetURL, page), Summary: status.Description}
 		switch strings.ToLower(state) {
 		case "pending":
 			check.Status = "in_progress"
@@ -836,6 +840,15 @@ func parseGiteaChecks(data []byte) []Check {
 		checks = append(checks, check)
 	}
 	return checks
+}
+
+func giteaTargetURL(target, page string) string {
+	if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+		if parsed, err := url.Parse(page); err == nil && parsed.Host != "" {
+			target = parsed.Scheme + "://" + parsed.Host + target
+		}
+	}
+	return safeWebURL(target)
 }
 
 // ---------------------------------------------------------------- facets
