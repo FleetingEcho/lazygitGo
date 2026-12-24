@@ -307,7 +307,7 @@ func TestBitbucketServerDetail(t *testing.T) {
 		base + "/changes": `{"values":[
 		  {"type":"MODIFY","path":{"toString":"src/a.go"}},
 		  {"type":"MOVE","path":{"toString":"src/new.go"},"srcPath":{"toString":"src/old.go"}}]}`,
-		base + ".diff":    "diff --git a/src/a.go b/src/a.go\n--- a/src/a.go\n+++ b/src/a.go\n@@ -1,2 +1,2 @@\n-x\n+y\n z\n",
+		base + ".diff":    "diff --git src://src/a.go dst://src/a.go\n--- src://src/a.go\n+++ dst://src/a.go\n@@ -1,2 +1,2 @@\n-x\n+y\n z\n",
 		base + "/commits": `{"values":[{"id":"cccc","message":"Do it\nmore","author":{"name":"jdoe","displayName":"Jane"},"authorTimestamp":1764000000000}]}`,
 		base + "/activities": `{"isLastPage":true,"values":[
 		  {"action":"COMMENTED","createdDate":1764000300000,"user":` + serverUser + `,
@@ -328,7 +328,7 @@ func TestBitbucketServerDetail(t *testing.T) {
 		t.Fatalf("detail = %+v", detail)
 	}
 	if len(detail.Files) != 2 || detail.Files[0].Additions != 1 || detail.Files[0].Deletions != 1 || detail.Files[0].Truncated ||
-		detail.Files[1].Status != "Renamed" || detail.Files[1].PreviousPath != "src/old.go" || !detail.Files[1].Truncated {
+		detail.Files[1].Status != "Renamed" || detail.Files[1].PreviousPath != "src/old.go" || detail.Files[1].Truncated {
 		t.Fatalf("files = %+v", detail.Files)
 	}
 	if len(detail.Commits) != 1 || detail.Commits[0].Title != "Do it" || detail.Commits[0].Author != "jdoe" {
@@ -383,4 +383,41 @@ func jsonEqual(a, b any) bool {
 	left, _ := json.Marshal(a)
 	right, _ := json.Marshal(b)
 	return string(left) == string(right)
+}
+
+type bitbucketPagesRunner struct{ asked []string }
+
+func (*bitbucketPagesRunner) PullRequestTool(context.Context) (string, error) {
+	return bitbucketServerTool, nil
+}
+
+// RunHostingCommand serves three pages, of which only the last has a request
+// into main.
+func (r *bitbucketPagesRunner) RunHostingCommand(_ context.Context, _ string, args []string) (string, error) {
+	endpoint, _ := url.Parse(args[1])
+	start := endpoint.Query().Get("start")
+	r.asked = append(r.asked, start)
+	pull := func(id, target string) string {
+		return `{"id":` + id + `,"state":"MERGED","updatedDate":1764000000000,"closedDate":1764000000000,"fromRef":{"displayId":"topic"},"toRef":{"displayId":"` + target + `"}}`
+	}
+	switch start {
+	case "0":
+		return `{"isLastPage":false,"nextPageStart":2,"values":[` + pull("9", "old") + `,` + pull("8", "old") + `]}`, nil
+	case "2":
+		return `{"isLastPage":false,"nextPageStart":4,"values":[` + pull("7", "old") + `,` + pull("6", "old") + `]}`, nil
+	}
+	return `{"isLastPage":true,"values":[` + pull("5", "main") + `]}`, nil
+}
+
+func TestBitbucketServerReadsOnForWhatItFiltersItself(t *testing.T) {
+	runner := &bitbucketPagesRunner{}
+	items, err := NewCLIClient(runner).Search(t.Context(), Query{State: FilterMerged, SourceBranch: "topic", TargetBranch: "main"}, 2)
+	if err != nil || len(items) != 1 || items[0].Number != 5 || items[0].EndedAt.IsZero() || len(runner.asked) != 3 {
+		t.Fatalf("items = %+v, %v after pages %v", items, err, runner.asked)
+	}
+	// Filtered by the server alone, a page is one page.
+	runner.asked = nil
+	if _, err := NewCLIClient(runner).Search(t.Context(), Query{State: FilterMerged, SourceBranch: "topic", Page: 2}, 2); err != nil || len(runner.asked) != 1 || runner.asked[0] != "2" {
+		t.Fatalf("second page asked for %v, %v", runner.asked, err)
+	}
 }

@@ -236,6 +236,11 @@ func (c *cliClient) mutateGerrit(ctx context.Context, request ChangeRequest, mut
 		}
 		revision = mutation.HeadSHA
 	}
+	// An answer goes onto the patch set of what it answers, current or not.
+	threaded := mutation.Discussion.Resolvable && (mutation.Kind == MutationReply || mutation.Kind == MutationResolve)
+	if threaded && mutation.Discussion.PatchSet > 0 {
+		revision = strconv.Itoa(mutation.Discussion.PatchSet)
+	}
 	if mutation.Kind == MutationLineComment && mutation.Line.HeadSHA != "" {
 		revision = mutation.Line.HeadSHA
 	}

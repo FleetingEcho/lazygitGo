@@ -264,6 +264,11 @@ func runGerrit(ctx context.Context, target gerritTarget, arguments []string) (st
 	return string(data), fmt.Errorf("gerrit: %s (HTTP %d)", message, response.StatusCode)
 }
 
+// looksLikeHTML tells an error page from a sentence, which may compare sizes.
+func looksLikeHTML(text string) bool {
+	return strings.HasPrefix(strings.TrimSpace(text), "<") || strings.Contains(text, "</")
+}
+
 func gerritErrorMessage(data []byte) string {
 	text := strings.TrimSpace(string(stripGerritPrefix(data)))
 	var shape struct {
@@ -272,7 +277,7 @@ func gerritErrorMessage(data []byte) string {
 	if json.Unmarshal(data, &shape) == nil && strings.TrimSpace(shape.Message) != "" {
 		text = strings.TrimSpace(shape.Message)
 	}
-	if text == "" || len(text) > 400 || strings.ContainsAny(text, "<>") {
+	if text == "" || len(text) > 400 || looksLikeHTML(text) {
 		return ""
 	}
 	return text
