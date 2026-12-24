@@ -34,7 +34,6 @@ var paletteModesJapanese = map[string]string{
 	"Mon":                                                      "月",
 	"Wed":                                                      "水",
 	"Less":                                                     "少",
-	"More":                                                     "多",
 	"Lines added and deleted over the period":                 "期間中に追加・削除された行数",
 	"longest streak %d days":                                  "最長連続コミット %d 日",
 	"merged — safe to delete":                                 "マージ済み — 削除しても安全",

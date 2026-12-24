@@ -927,7 +927,14 @@ func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
 			content.Children(header)
 		})
 	}, func() {
-		lower := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Width(s.Fill), s.Padding(10, 0, 0, 0))
+		lower := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Width(s.Fill), s.Dynamic(func() s.Attr {
+			trackUI()
+			if a.branchCommitsStacked {
+				return s.Padding(cardRailGap+cardPaneTop, 0, 0, 0)
+			}
+			// Side by side, the panes carry the rest (collapsiblePaneSplitInCard).
+			return s.Padding(cardRailGap, 0, 0, 0)
+		}))
 		size := lower.Size()
 		// A band holds the layout still when the window sits at the threshold.
 		ui.Watch(func() float32 { return size.Get().Width }, func(width, _ float32) {
@@ -950,6 +957,7 @@ func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
 		lower.Children(func() {
 			ui.DynamicOn(live(func() lane { return lane{a.branchCommitsStacked, branch().Head} }), func(l lane) {
 				current := ui.Untrack(branch)
+				a.readBranchCommits(current)
 				commits := func() { a.branchCommitsView(current) }
 				detail := func() { a.branchCommitDetailView(current) }
 				if l.stacked {
@@ -1209,6 +1217,7 @@ func (a *app) branchHeaderView(branch repository.Branch) {
 // read still in flight must not land on the new state.
 func (a *app) resetBranchCommits() {
 	a.branchCommitsKeep = ""
+	a.resume.branchCommitPending = false
 	a.branchCommitDetailMessage.reset()
 	a.branchCommitsToken++
 	a.branchCommitToken++
@@ -1266,6 +1275,10 @@ func (a *app) requestBranchCommits(branch string) {
 	// A quiet refresh names the commit it keeps chosen; a user asking for
 	// another branch leaves both empty, and the list starts at its top.
 	keep := a.branchCommitsKeep
+	if a.resume.branchCommitPending && keep == a.resume.BranchCommit && !a.resume.ofBranch(branch) {
+		// The user went to another branch before the page was shown.
+		keep = ""
+	}
 	if keep != "" {
 		// Preserve the whole range already paged through on a quiet refresh,
 		// rather than replacing it with the first page.
@@ -1285,6 +1298,7 @@ func (a *app) requestBranchCommits(branch string) {
 	if keep == "" {
 		a.branchCommits = nil
 		a.selectedBranchCommit = -1
+		a.resume.branchCommitPending = false
 	}
 	a.branchCommitToken++
 	a.branchCommitFiles = nil
@@ -1327,9 +1341,9 @@ func (a *app) requestBranchCommits(branch string) {
 			// chose another commit.
 			if keep != "" {
 				a.selectedBranchCommit = selectedCommitIndex(commits, keep)
-				if keep == a.resume.Commit && a.resume.branchCommitPending {
+				if keep == a.resume.BranchCommit && a.resume.branchCommitPending {
 					a.resume.branchCommitPending = false
-					a.resumeCommit(sectionBranches, commits, &a.branchCommitList)
+					a.resumeBranchCommit(commits)
 				}
 			}
 			if a.selectedBranchCommit < 0 && len(commits) > 0 {
@@ -1533,9 +1547,10 @@ func (a *app) requestBranchCommitFileDiff(commit repository.Commit, file reposit
 	}()
 }
 
-// branchCommitsView lists the commits of the selected branch: reading another
-// branch's history never checks it out.
-func (a *app) branchCommitsView(branch repository.Branch) {
+// readBranchCommits reads the branch's commits while its page shows. It is the
+// page's work and not the list's: the chosen commit is open beside a list that
+// is collapsed too.
+func (a *app) readBranchCommits(branch repository.Branch) {
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		type read struct {
 			branch   string
@@ -1556,6 +1571,11 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 			redraw()
 		}
 	})
+}
+
+// branchCommitsView lists the commits of the selected branch: reading another
+// branch's history never checks it out.
+func (a *app) branchCommitsView(branch repository.Branch) {
 	filtered := func() bool { return a.branchFilterActive() }
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(6)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 6, 0, 0)).Children(func() {

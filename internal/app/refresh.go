@@ -350,6 +350,10 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 		// was reading.
 		if a.workspaceTab == sectionBranches && a.branchCommitsBranch != "" {
 			a.branchCommitsKeep = commitHashAt(a.branchCommits, a.selectedBranchCommit)
+			if a.resume.branchCommitPending {
+				// The commit to come back to is still being read.
+				a.branchCommitsKeep = a.resume.BranchCommit
+			}
 			if a.selectedBranchCommitFile >= 0 && a.selectedBranchCommitFile < len(a.branchCommitFiles) {
 				a.branchCommitFilesKeepPath = a.branchCommitFiles[a.selectedBranchCommitFile].Path
 			}

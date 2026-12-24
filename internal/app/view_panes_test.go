@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -287,4 +288,54 @@ func TestCollapsedPaneButtonsAreLevelWithTheHeaders(t *testing.T) {
 			t.Errorf("the %s button moves by %v when the pane collapses", pane, off)
 		}
 	}
+}
+
+// The rail of a branch's collapsed commit list shows its whole outline: its top
+// is not cut off by the pane that holds it.
+func TestCollapsedBranchCommitsRailKeepsItsTopBorder(t *testing.T) {
+	// Only a pane that slides clips what it holds.
+	paneCollapseDuration = 200 * time.Millisecond
+	t.Cleanup(func() { paneCollapseDuration = 0 })
+	h := menuTestApp(t)
+	h.tester.Resize(1700, 800)
+	h.app.workspaceTab = sectionBranches
+	h.refresh()
+	h.refresh()
+	if h.app.branchCommitsStacked {
+		t.Fatal("the commit list is not beside the commit")
+	}
+	open, ok := h.tester.Find("Collapse commit list")
+	if !ok {
+		t.Fatal("the commit list has no collapse control")
+	}
+	h.app.branchCommitsCollapsed = true
+	h.refresh()
+	h.tester.Advance(time.Second)
+	h.refresh()
+	h.refresh()
+	button, ok := h.tester.Find("Expand commit list")
+	if !ok {
+		t.Fatal("the collapsed commit list has no restore control")
+	}
+	if off := (button.Y + button.H/2) - (open.Y + open.H/2); off < -.5 || off > .5 {
+		t.Errorf("the button moves by %v when the list collapses", off)
+	}
+
+	image := h.tester.Image()
+	at := func(x, y int) color.RGBA { return color.RGBAModel.Convert(image.At(x, y)).(color.RGBA) }
+	x, y := int(button.X+button.W/2), int(button.Y+button.H)+40
+	left := x
+	for face := at(x, y); left > 0 && at(left, y) == face; {
+		left--
+	}
+	outline := at(left, y)
+	// The rail starts a few pixels over the button. On a fraction of a pixel,
+	// its outline mixes a little with what is behind it.
+	near := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 24 }
+	for top := int(button.Y) - 2; top > int(button.Y)-14; top-- {
+		if c := at(x, top); near(c.R, outline.R) && near(c.G, outline.G) && near(c.B, outline.B) {
+			return
+		}
+	}
+	t.Errorf("the rail has no outline %v over its button", outline)
 }

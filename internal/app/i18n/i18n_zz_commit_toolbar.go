@@ -23,5 +23,14 @@ func init() {
 			"Plus",
 			"더 보기",
 		},
+		// The upper end of a scale that starts at "Less".
+		"More (scale)": {
+			"多",
+			"多",
+			"多",
+			"Más",
+			"Plus",
+			"많음",
+		},
 	})
 }

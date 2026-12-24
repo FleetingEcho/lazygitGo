@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
@@ -250,5 +251,182 @@ func TestWorkspaceResumeAfterRestart(t *testing.T) {
 	doc := code.app.activeCodeDocument()
 	if doc.path != "b.txt" || doc.state.CursorPos() != pos || doc.state.ScrollY() != scroll {
 		t.Fatalf("got %s %v at %v, want b.txt %v at %v", doc.path, doc.state.CursorPos(), doc.state.ScrollY(), pos, scroll)
+	}
+}
+
+// The Branches page comes back with the branch and the commit that were open,
+// beside a collapsed commit list too, and when another page was in front.
+func TestWorkspaceResumeBranchCommitAfterRestart(t *testing.T) {
+	paneCollapseDuration = 200 * time.Millisecond // as in the app: a collapsed list is not made
+	t.Cleanup(func() { paneCollapseDuration = 0 })
+	root := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := gitRun(t, root, "", args...)
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(out)
+	}
+	git("init", "-q", "-b", "main")
+	git("config", "user.name", "Test")
+	git("config", "user.email", "a@example.org")
+	git("commit", "--allow-empty", "-qm", "base")
+	git("checkout", "-qb", "topic")
+	for _, name := range []string{"one", "two", "three"} {
+		for _, side := range []string{"a", "b"} {
+			if err := os.WriteFile(filepath.Join(root, name+"-"+side), []byte(name), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", ".")
+		git("commit", "-qm", name)
+	}
+	want := git("rev-parse", "HEAD~1")
+	git("checkout", "-q", "main")
+
+	for _, test := range []struct {
+		name            string
+		collapsed, away bool
+	}{{name: "list shown"}, {name: "list collapsed", collapsed: true}, {name: "left from another page", collapsed: true, away: true}} {
+		t.Run(test.name, func(t *testing.T) {
+			data := quietTempDir(t)
+			open := func() *harness {
+				a := newApp(repository.Opener{})
+				a.pathUserData = data
+				a.path = root
+				a.settings.RestoreWorkspace = true
+				a.branchCommitsCollapsed = test.collapsed
+				h := &harness{app: a, updates: newUpdates()}
+				a.update = h.updates.update
+				h.tester = ui.NewTester(a.view, 1700, 800)
+				reopenForResume(t, h)
+				return h
+			}
+			closeView := func(h *harness) {
+				h.app.shutdown()
+				h.tester.Close()
+			}
+			first := open()
+			a := first.app
+			a.setWorkspaceTab(sectionBranches)
+			a.selectedBranch = selectedBranchIndex(a.snapshot.Branches, "topic")
+			a.syncBranchRow()
+			first.refresh()
+			first.waitFor(t, "the branch's commits", func() bool { return len(a.branchCommits) == 4 && !a.branchCommitsLoading })
+			a.branchCommitList.Choose(1)
+			first.refresh()
+			first.waitFor(t, "the commit's files", func() bool { return a.branchCommitFilesHash == want && len(a.branchCommitFiles) == 2 })
+			a.selectedBranchCommitFile = 1
+			first.refresh()
+			if test.away {
+				a.setWorkspaceTab(sectionChanges)
+				first.refresh()
+			}
+			closeView(first)
+
+			second := open()
+			defer closeView(second)
+			b := second.app
+			if test.away {
+				if b.workspaceTab != sectionChanges {
+					t.Fatalf("page = %d", b.workspaceTab)
+				}
+				b.setWorkspaceTab(sectionBranches)
+				second.refresh()
+			}
+			second.waitFor(t, "the commit's files again", func() bool { return len(b.branchCommitFiles) == 2 && !b.branchCommitFilesLoading })
+			branch := b.snapshot.Branches[b.selectedBranch].Name
+			if got := commitHashAt(b.branchCommits, b.selectedBranchCommit); b.workspaceTab != sectionBranches || branch != "topic" || got != want || b.selectedBranchCommitFile != 1 {
+				t.Fatalf("page %d, branch %s, commit %s, file %d; want topic at %s, file 1", b.workspaceTab, branch, got, b.selectedBranchCommitFile, want)
+			}
+		})
+	}
+}
+
+// A refresh while the commit to come back to is still being read keeps it.
+func TestRefreshKeepsTheCommitBeingRestored(t *testing.T) {
+	h := menuTestApp(t)
+	a := h.app
+	a.workspaceTab = sectionBranches
+	a.resume = workspaceResume{workspacePosition: workspacePosition{BranchCommit: "wanted"}, branchCommitPending: true}
+	a.branchCommits, a.selectedBranchCommit, a.branchCommitsBranch = nil, -1, "main"
+	was := signSnapshot(a.snapshot)
+	next := a.snapshot
+	next.HeadHash = "moved"
+	now := was
+	now.refs = "moved"
+	a.applyQuietSnapshot(next, was, now)
+	if a.branchCommitsKeep != "wanted" {
+		t.Fatalf("the refresh keeps %q", a.branchCommitsKeep)
+	}
+}
+
+// Coming back never reads a long history again: a commit deeper than
+// resumeDepth leaves the list at its top, with its first page alone.
+func TestWorkspaceResumeStartsAtTheTopFromDeepInAList(t *testing.T) {
+	for _, target := range []int{sectionHistory, sectionGraph, sectionBranches} {
+		for _, test := range []struct {
+			row, first         int
+			wantRow, wantFirst int
+			keeps              bool
+		}{
+			{499, 490, 499, 490, true},
+			{500, 490, 0, 0, false},
+			{10000, 9990, 0, 0, false},
+			{3, 10000, 3, 3, true}, // scrolled away from the chosen commit
+		} {
+			h := menuTestApp(t)
+			a := h.app
+			a.pathUserData = t.TempDir()
+			y := 40.0
+			saved := workspacePosition{Section: workspaceSectionIDs[target], Commit: "chosen", FirstCommit: "top", CommitFile: "a.txt", Row: test.row, FirstRow: test.first, DiffY: &y}
+			if target == sectionBranches {
+				saved.BranchCommit, saved.BranchCommitRow, saved.BranchCommitFile = saved.Commit, saved.Row, saved.CommitFile
+			}
+			if err := writeWorkspaceData(a.workspaceDataPath("position"), saved); err != nil {
+				t.Fatal(err)
+			}
+			p := loadWorkspacePosition(a.pathUserData, a.session, a.snapshot, a.path)
+			if !p.active || p.Row != test.wantRow || p.FirstRow != test.wantFirst || (p.Commit != "") != test.keeps || (p.CommitFile != "") != test.keeps || (p.DiffY != nil) != test.keeps {
+				t.Errorf("%s, row %d from %d: came back to %+v", workspaceSections[target], test.row, test.first, p.workspacePosition)
+			}
+			if target == sectionBranches && ((p.BranchCommit != "") != test.keeps || p.BranchCommitRow != test.wantRow) {
+				t.Errorf("row %d: the branch came back to %q at %d", test.row, p.BranchCommit, p.BranchCommitRow)
+			}
+			if limit := pageLimit(p.Row, p.FirstRow); limit > resumeDepth+repository.SnapshotCommitLimit || !test.keeps && limit != repository.SnapshotCommitLimit {
+				t.Errorf("row %d reads %d commits", test.row, limit)
+			}
+		}
+	}
+}
+
+func TestWorkspaceResumeDeepHistoryOpensOnTheNewestCommit(t *testing.T) {
+	root := t.TempDir()
+	var commits []repository.Commit
+	for i := range 700 {
+		commits = append(commits, repository.Commit{Hash: fmt.Sprintf("%040x", i+1), Subject: fmt.Sprintf("Commit %d", i), AuthorName: "Ada"})
+	}
+	a := newApp(fakeOpener{calls: &callRecorder{}, result: openResult{snapshot: repository.Snapshot{Root: root, Branch: "main", HeadHash: commits[0].Hash, Branches: []repository.Branch{{Name: "main", Head: true}}, Commits: commits}}})
+	a.pathUserData = t.TempDir()
+	a.path = root
+	a.settings.RestoreWorkspace = true
+	h := &harness{app: a, updates: newUpdates()}
+	a.update = h.updates.update
+	h.tester = ui.NewTester(a.view, 1280, 800)
+	t.Cleanup(h.tester.Close)
+	h.open(t)
+	a.setWorkspaceTab(sectionHistory)
+	a.clearCommitFilter(sectionHistory)
+	h.refresh()
+	a.commitList.Choose(620)
+	a.commitList.ScrollTo(615, s.Start)
+	h.refresh()
+	reopenForResume(t, h)
+	if first, _ := a.commitList.Visible(); a.workspaceTab != sectionHistory || a.selectedCommit != 0 || first != 0 {
+		t.Fatalf("page %d opened on row %d with %d at the top", a.workspaceTab, a.selectedCommit, first)
+	}
+	if a.historyFilter.limit > repository.SnapshotCommitLimit {
+		t.Fatalf("it read %d commits", a.historyFilter.limit)
 	}
 }

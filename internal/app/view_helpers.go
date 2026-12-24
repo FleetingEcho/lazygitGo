@@ -359,7 +359,7 @@ func collapsiblePaneSplitLane(size *float32, collapsed *bool, expandLabel string
 // half a gap above and below, rather than running the whole lane.
 func collapsiblePaneSplitSidebar(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
-		railInset{top: islandGap / 2, bottom: islandGap / 2}, second,
+		railInset{top: islandGap / 2, bottom: islandGap / 2, button: paneToggleTopInset}, second,
 		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplit(v, hide(first), pad(second)) }})
 }
 
@@ -696,13 +696,15 @@ func paneSplitLimited(firstMin, firstMax float32, value *float32, vertical, perc
 // leaves above and below, as the cards beside it carry.
 func collapsiblePaneSplitWithInset(collapsed *bool, expandLabel string, inset float32, second func(), split paneSplitter) {
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
-		railInset{side: inset, top: inset, bottom: inset}, second, split)
+		railInset{side: inset, top: inset, bottom: inset, button: paneToggleTopInset}, second, split)
 }
 
 // railInset places a collapsed pane's rail against its host: side is the room
-// at the rail's outer edge, top and bottom the room above and below. A negative
-// top lets the rail climb into the gap above the host.
-type railInset struct{ side, top, bottom float32 }
+// at the rail's outer edge, top and bottom the room above and below. The host
+// clips, so none can be negative. button is where a standard icon button level
+// with the headers beside the rail would start; a rail on top of its pane has
+// no use for it.
+type railInset struct{ side, top, bottom, button float32 }
 
 const (
 	// cardRailGap is the room a rail inside a card keeps from the card's border
@@ -711,23 +713,24 @@ const (
 	// cardPanePadding is the card's own padding, which such a pane now carries
 	// itself so that its rail can run out to the card's edge.
 	cardPanePadding float32 = 16
+	// cardPaneTop is the room such a pane keeps above its header, below where
+	// its rail starts.
+	cardPaneTop float32 = 4
 )
 
 // collapsiblePaneSplitInCard is collapsiblePaneSplit for panes that fill the
-// bottom of an island card whose padding stops at its bottom edge. The panes
-// carry that padding themselves, so the rail beside them runs the card's whole
-// remaining height.
+// bottom of an island card whose padding stops at its bottom edge, cardRailGap
+// under the divider above them. The panes carry the rest of the padding
+// themselves, so the rail beside them runs the card's whole remaining height.
 func collapsiblePaneSplitInCard(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	padded := func(content func()) func() {
 		return func() {
-			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 0, cardPanePadding, 0)).Children(content)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(cardPaneTop, 0, cardPanePadding, 0)).Children(content)
 		}
 	}
 	first, second = padded(first), padded(second)
-	// The rail climbs 4 DIPs into the 10 DIP gap over the split, which leaves
-	// cardRailGap clear of the divider above it.
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
-		railInset{top: -(10 - cardRailGap), bottom: cardRailGap}, second,
+		railInset{bottom: cardRailGap, button: cardPaneTop}, second,
 		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplitInCard(v, hide(first), pad(second)) }})
 }
 
@@ -1065,7 +1068,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 				}
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top), s.Bottom(inset.bottom),
 					s.Dynamic(func() s.Attr { return s.Width(length() - inset.side) }))
-				restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(paneToggleTopInset+paneRestoreInset)))
+				restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(inset.button+paneRestoreInset)))
 			})
 		})
 		return
@@ -1107,7 +1110,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 					}
 					ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top), s.Bottom(inset.bottom),
 						s.Dynamic(func() s.Attr { return s.Width(length() - inset.side) }))
-					restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(paneToggleTopInset+paneRestoreInset)))
+					restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(inset.button+paneRestoreInset)))
 				})
 			case vertical:
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Right(inset.side),
@@ -1120,7 +1123,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 0, 0, paneRailWidth)).Children(second)
 				// A collapsed pane has no width. Anchor its restore button to
 				// this host's zero edge.
-				restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(paneToggleTopInset+paneRestoreInset)))
+				restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(inset.button+paneRestoreInset)))
 			}
 		})
 	})
