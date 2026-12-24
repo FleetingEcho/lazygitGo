@@ -85,15 +85,38 @@ type Check struct {
 
 // Person is a user of the hosting service.
 type Person struct {
+	// ID is the server's own key for them, where it asks for that and not for
+	// the username.
+	ID       string
 	Username string
 	Name     string
 	Avatar   string
+	// Team marks a group of people, which can be asked to review on GitHub.
+	Team bool
 }
 
-// Reviewer is a person asked to review, and whether they approved.
+// Key tells people of one server apart.
+func (p Person) Key() string {
+	switch {
+	case p.Team:
+		return "team\x00" + strings.ToLower(p.Username)
+	case p.ID != "":
+		return p.ID
+	}
+	return "@" + strings.ToLower(p.Username)
+}
+
+// Reviewer is a person asked to review, and what they answered last.
 type Reviewer struct {
 	Person
-	Approved bool
+	Approved         bool
+	ChangesRequested bool
+	// Requested says they can be taken off again. Where a review that was
+	// given stays, it is false for who gave one and was not asked since.
+	Requested bool
+	// Awaited says their answer is waited for: they gave none, or were asked
+	// again since.
+	Awaited bool
 }
 
 // LabelStyle is a label's colours as the service stores them ("#428bca").
@@ -165,12 +188,17 @@ type Discussion struct {
 	System       bool
 	Path         string
 	Line         int
-	Outdated     bool
+	// StartLine is the first line of a comment on several, or 0. It is counted
+	// on the side Line is.
+	StartLine int
+	Outdated  bool
 	// OldSide marks a Line number counted in the old version of the file.
 	OldSide    bool
 	ResolvedBy string
 	ResolvedAt time.Time
 	Replies    []Comment
+	// Suggestions are the changes the first comment proposes.
+	Suggestions []Suggestion
 }
 
 type DiscussionKind string
@@ -189,6 +217,7 @@ type Comment struct {
 	Author       string
 	Body         string
 	CreatedAt    time.Time
+	Suggestions  []Suggestion
 }
 
 func (c *cliClient) Get(ctx context.Context, request ChangeRequest) (Detail, error) {
@@ -205,22 +234,28 @@ func (c *cliClient) Get(ctx context.Context, request ChangeRequest) (Detail, err
 	if !providerMatchesTool(request.Provider, tool) {
 		return Detail{}, errors.New("change request provider does not match repository")
 	}
+	var detail Detail
 	switch tool {
 	case bitbucketCloudTool:
-		return c.getBitbucketCloud(ctx, request.Number)
+		detail, err = c.getBitbucketCloud(ctx, request.Number)
 	case bitbucketServerTool:
-		return c.getBitbucketServer(ctx, request.Number)
+		detail, err = c.getBitbucketServer(ctx, request.Number)
 	case giteaTool:
-		return c.getGitea(ctx, request.Number)
+		detail, err = c.getGitea(ctx, request.Number)
 	case gerritTool:
-		return c.getGerrit(ctx, request)
+		detail, err = c.getGerrit(ctx, request)
 	case "gh":
-		return c.getGitHub(ctx, request.Number)
+		detail, err = c.getGitHub(ctx, request.Number)
 	case "glab":
-		return c.getGitLab(ctx, request.Number)
+		detail, err = c.getGitLab(ctx, request.Number)
 	default:
 		return Detail{}, fmt.Errorf("unsupported hosting tool %q", tool)
 	}
+	if err != nil {
+		return Detail{}, err
+	}
+	detail.findSuggestions()
+	return detail, nil
 }
 
 func (c *cliClient) api(ctx context.Context, tool, endpoint string) ([]byte, error) {
@@ -266,6 +301,13 @@ func (u githubUser) person() Person {
 	return Person{Username: u.Login, Name: u.Login, Avatar: safeWebURL(u.AvatarURL)}
 }
 
+type githubTeam struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+func (t githubTeam) person() Person { return Person{Username: t.Slug, Name: t.Name, Team: true} }
+
 func detailState(state string, merged bool) State {
 	if state == "" && !merged {
 		return ""
@@ -277,6 +319,7 @@ type githubPull struct {
 	User               githubUser   `json:"user"`
 	Assignees          []githubUser `json:"assignees"`
 	RequestedReviewers []githubUser `json:"requested_reviewers"`
+	RequestedTeams     []githubTeam `json:"requested_teams"`
 	Labels             []struct {
 		Name  string `json:"name"`
 		Color string `json:"color"`
@@ -331,7 +374,11 @@ type githubComment struct {
 	Path         string `json:"path"`
 	Line         *int   `json:"line"`
 	OriginalLine *int   `json:"original_line"`
-	InReplyToID  int64  `json:"in_reply_to_id"`
+	// The first line of a comment on several.
+	StartLine         *int   `json:"start_line"`
+	OriginalStartLine *int   `json:"original_start_line"`
+	StartSide         string `json:"start_side"`
+	InReplyToID       int64  `json:"in_reply_to_id"`
 	// Side is LEFT for a line of the old version.
 	Side string `json:"side"`
 }
@@ -520,14 +567,20 @@ func githubSidebar(pull githubPull, reviews []githubReview, comments, reviewComm
 	}
 	seen := map[string]bool{}
 	for _, user := range pull.RequestedReviewers {
+		// Asked again, they have yet to answer: the last verdict is still theirs.
+		state := latest[user.Login]
 		seen[user.Login] = true
-		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person()})
+		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person(), Requested: true, Awaited: true,
+			Approved: state == "APPROVED", ChangesRequested: state == "CHANGES_REQUESTED"})
+	}
+	for _, team := range pull.RequestedTeams {
+		side.Reviewers = append(side.Reviewers, Reviewer{Person: team.person(), Requested: true, Awaited: true})
 	}
 	for login, state := range latest {
 		if !seen[login] {
 			side.Reviewers = append(side.Reviewers, Reviewer{
 				Person:   Person{Username: login, Name: login, Avatar: safeWebURL(avatars[login])},
-				Approved: state == "APPROVED",
+				Approved: state == "APPROVED", ChangesRequested: state == "CHANGES_REQUESTED",
 			})
 		}
 	}
@@ -588,16 +641,21 @@ func applyGitHubThreadIdentity(discussions []Discussion, response githubThreadsR
 }
 
 func githubDiscussion(comment githubComment) Discussion {
-	line := 0
+	line, start := 0, comment.StartLine
 	if comment.Line != nil {
 		line = *comment.Line
 	} else if comment.OriginalLine != nil {
-		line = *comment.OriginalLine
+		line, start = *comment.OriginalLine, comment.OriginalStartLine
+	}
+	first := 0
+	// A range may begin on the other side, whose numbers are not these.
+	if start != nil && *start < line && (comment.StartSide == "" || comment.StartSide == comment.Side) {
+		first = *start
 	}
 	return Discussion{
 		ID: strconv.FormatInt(comment.ID, 10), CommentID: strconv.FormatInt(comment.ID, 10),
 		Kind: DiscussionGeneral, Author: comment.User.Login, AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body,
-		CreatedAt: parseTime(comment.CreatedAt), Path: comment.Path, Line: line,
+		CreatedAt: parseTime(comment.CreatedAt), Path: comment.Path, Line: line, StartLine: first,
 		Outdated: comment.Path != "" && comment.Line == nil,
 		OldSide:  comment.Side == "LEFT",
 	}
@@ -667,13 +725,19 @@ type gitlabMergeRequest struct {
 }
 
 type gitlabUser struct {
+	ID        int64  `json:"id"`
 	Username  string `json:"username"`
 	Name      string `json:"name"`
+	State     string `json:"state"`
 	AvatarURL string `json:"avatar_url"`
 }
 
 func (u gitlabUser) person() Person {
-	return Person{Username: u.Username, Name: u.Name, Avatar: safeWebURL(u.AvatarURL)}
+	person := Person{Username: u.Username, Name: u.Name, Avatar: safeWebURL(u.AvatarURL)}
+	if u.ID > 0 {
+		person.ID = strconv.FormatInt(u.ID, 10)
+	}
+	return person
 }
 
 // gitlabSidebar reads what the merge request itself lists, then asks for the
@@ -704,8 +768,23 @@ func (c *cliClient) gitlabSidebar(ctx context.Context, base string, mr gitlabMer
 			}
 		}
 	}
+	states := map[string]string{}
+	if len(mr.Reviewers) > 0 {
+		var reviewers []struct {
+			User  gitlabUser `json:"user"`
+			State string     `json:"state"`
+		}
+		if c.run(ctx, "glab", []string{"api", base + "/reviewers"}, &reviewers) == nil {
+			for _, reviewer := range reviewers {
+				states[reviewer.User.Username] = reviewer.State
+			}
+		}
+	}
 	for _, user := range mr.Reviewers {
-		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person(), Approved: approved[user.Username]})
+		state := states[user.Username]
+		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person(), Requested: true,
+			Approved: approved[user.Username], ChangesRequested: state == "requested_changes",
+			Awaited: !approved[user.Username] && (state == "unreviewed" || state == "review_started")})
 	}
 	if data, err := c.readPages(ctx, "glab", base+"/participants?per_page=100"); err == nil {
 		var users []gitlabUser
@@ -777,7 +856,25 @@ type gitlabNote struct {
 		OldPath string `json:"old_path"`
 		NewLine int    `json:"new_line"`
 		OldLine int    `json:"old_line"`
+		Range   *struct {
+			Start struct {
+				NewLine int `json:"new_line"`
+				OldLine int `json:"old_line"`
+			} `json:"start"`
+		} `json:"line_range"`
 	} `json:"position"`
+	Suggestions []gitlabSuggestion `json:"suggestions"`
+}
+
+// gitlabSuggestion is a change GitLab itself read in a comment, with whether
+// it can still be applied.
+type gitlabSuggestion struct {
+	ID        int64  `json:"id"`
+	FromLine  int    `json:"from_line"`
+	ToLine    int    `json:"to_line"`
+	CanApply  bool   `json:"appliable"`
+	Applied   bool   `json:"applied"`
+	ToContent string `json:"to_content"`
 }
 
 func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
@@ -889,7 +986,8 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 				continue
 			}
 			comment := gitlabComment(note)
-			root.Replies = append(root.Replies, Comment{ID: comment.ID, Author: comment.Author, AuthorAvatar: comment.AuthorAvatar, Body: comment.Body, CreatedAt: comment.CreatedAt})
+			root.Replies = append(root.Replies, Comment{ID: comment.ID, Author: comment.Author, AuthorAvatar: comment.AuthorAvatar,
+				Body: comment.Body, CreatedAt: comment.CreatedAt, Suggestions: comment.Suggestions})
 		}
 		detail.Discussions = append(detail.Discussions, root)
 	}
@@ -916,6 +1014,18 @@ func gitlabComment(note gitlabNote) Discussion {
 			discussion.Line = note.Position.OldLine
 			discussion.OldSide = discussion.Line > 0
 		}
+		if lines := note.Position.Range; lines != nil {
+			start := lines.Start.NewLine
+			if discussion.OldSide {
+				start = lines.Start.OldLine
+			}
+			if start > 0 && start < discussion.Line {
+				discussion.StartLine = start
+			}
+		}
+	}
+	for i, suggested := range note.Suggestions {
+		discussion.Suggestions = append(discussion.Suggestions, suggested.suggestion(discussion.Path, i))
 	}
 	return discussion
 }

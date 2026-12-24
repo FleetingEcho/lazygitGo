@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
@@ -21,6 +22,8 @@ type diffLineNumbers struct{ old, new int }
 type requestDiffLines struct {
 	state *editor.DiffState
 	sides [2][]diffLineNumbers
+	// texts is what each of those lines says.
+	texts [2][]string
 	// commentable holds the lines of the request's own diff: the whole file
 	// shows more, and no provider takes a comment on those.
 	commentable map[diffLineNumbers]bool
@@ -45,10 +48,13 @@ type requestCommentBox struct{}
 
 const requestCommentBoxHeight = 214
 
-func patchLineMap(file forge.ChangedFile) (sides [2][]diffLineNumbers) {
+func patchLineMap(file forge.ChangedFile) (sides [2][]diffLineNumbers, texts [2][]string) {
 	patches, err := editor.ParsePatch(requestFullPatch(file))
 	if err != nil || len(patches) == 0 {
-		return sides
+		return sides, texts
+	}
+	add := func(side editor.DiffSide, at diffLineNumbers, line string) {
+		sides[side], texts[side] = append(sides[side], at), append(texts[side], strings.TrimSuffix(line[1:], "\r"))
 	}
 	for _, hunk := range patches[0].Hunks {
 		old, next := hunk.OldStart, hunk.NewStart
@@ -66,14 +72,30 @@ func patchLineMap(file forge.ChangedFile) (sides [2][]diffLineNumbers) {
 				next++
 			}
 			if at.old > 0 {
-				sides[editor.DiffOld] = append(sides[editor.DiffOld], at)
+				add(editor.DiffOld, at, line)
 			}
 			if at.new > 0 {
-				sides[editor.DiffNew] = append(sides[editor.DiffNew], at)
+				add(editor.DiffNew, at, line)
 			}
 		}
 	}
-	return sides
+	return sides, texts
+}
+
+// textOf is what the lines of a comment say, on the side it is on.
+func (lines *requestDiffLines) textOf(target forge.LineTarget, side editor.DiffSide) ([]string, bool) {
+	last := slices.Index(lines.sides[side], diffLineNumbers{target.OldLine, target.NewLine})
+	if last < 0 {
+		return nil, false
+	}
+	first := last
+	if target.StartOldLine > 0 || target.StartNewLine > 0 {
+		first = slices.Index(lines.sides[side], diffLineNumbers{target.StartOldLine, target.StartNewLine})
+	}
+	if first < 0 || first > last {
+		return nil, false
+	}
+	return lines.texts[side][first : last+1], true
 }
 
 func (a *app) requestCanCommentOnLines(item forge.ChangeRequest, detail forge.Detail) bool {
@@ -89,15 +111,17 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 	cr := &a.changeRequests
 	item, selected := a.selectedChangeRequest()
 	if cr.diffLines.state != state {
-		lines := requestDiffLines{state: state, sides: patchLineMap(shown), commentable: map[diffLineNumbers]bool{}}
-		for _, side := range patchLineMap(file) {
+		lines := requestDiffLines{state: state, commentable: map[diffLineNumbers]bool{}}
+		lines.sides, lines.texts = patchLineMap(shown)
+		changed, _ := patchLineMap(file)
+		for _, side := range changed {
 			for _, at := range side {
 				lines.commentable[at] = true
 			}
 		}
 		for _, note := range state.Annotations {
 			switch note.Key.(type) {
-			case requestCommentBox, requestThreadNote:
+			case requestCommentBox, requestThreadNote, requestReviewNote:
 			default:
 				lines.notes = append(lines.notes, note)
 			}
@@ -107,26 +131,14 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 	lines := &cr.diffLines
 	lines.again = func() { a.attachLineComments(state, detail, file, shown) }
 
-	state.OnGutterButton = nil
+	state.OnGutterButton, state.LineSelection = nil, false
 	if selected && a.requestCanCommentOnLines(item, detail) {
-		state.OnGutterButton = safeEvent(func(r editor.DiffLineRange) {
-			if r.Start < 0 || r.Start >= len(lines.sides[r.Side]) {
-				return
-			}
-			at := lines.sides[r.Side][r.Start]
-			if !lines.commentable[at] {
-				a.notify("warning", tr("No comment on this line"), tr("Only lines of the request's diff can be commented on."))
-				return
-			}
-			cr.openLine(&forge.LineTarget{
-				Path: file.Path, PreviousPath: file.PreviousPath, OldLine: at.old, NewLine: at.new,
-				BaseSHA: detail.BaseSHA, StartSHA: detail.StartSHA, HeadSHA: detail.HeadSHA,
-			}, r.Side)
-			a.placeLineCommentBox()
-		})
+		// Lines are chosen by dragging over their numbers.
+		state.LineSelection = true
+		state.OnGutterButton = safeEvent(func(r editor.DiffLineRange) { a.openLineComment(detail, file, r) })
 	}
 
-	annotations := a.threadNotes(lines, file)
+	annotations := append(a.threadNotes(lines, file), a.reviewNotes(lines, file)...)
 	threads := len(annotations) > 0
 	moved := diffMovedLines.Load() && len(lines.notes) > 0
 	if moved {
@@ -156,35 +168,106 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 			a.lineCommentBox()
 		case requestThreadNote:
 			a.lineThread(key.id)
+		case requestReviewNote:
+			a.lineReviewNote(key.id)
 		default:
 			renderMovedLine(note)
 		}
 	}
 }
 
+// openLineComment opens the comment box for the line whose + was pressed, or
+// for the lines chosen around it.
+func (a *app) openLineComment(detail forge.Detail, file forge.ChangedFile, pressed editor.DiffLineRange) {
+	cr := &a.changeRequests
+	lines := &cr.diffLines
+	chosen := editor.DiffLineRange{Side: pressed.Side, Start: pressed.Start, End: pressed.Start}
+	if marked, ok := lines.state.SelectedLines(); ok && marked.Side == pressed.Side && marked.Start <= pressed.Start && pressed.Start <= marked.End {
+		chosen = marked
+	}
+	side := lines.sides[chosen.Side]
+	if chosen.Start < 0 || chosen.End >= len(side) {
+		return
+	}
+	for _, at := range side[chosen.Start : chosen.End+1] {
+		if !lines.commentable[at] {
+			a.notify("warning", tr("No comment on this line"), tr("Only lines of the request's diff can be commented on."))
+			return
+		}
+	}
+	first, last := side[chosen.Start], side[chosen.End]
+	target := forge.LineTarget{
+		Path: file.Path, PreviousPath: file.PreviousPath, OldLine: last.old, NewLine: last.new, Patch: file.Patch,
+		BaseSHA: detail.BaseSHA, StartSHA: detail.StartSHA, HeadSHA: detail.HeadSHA,
+	}
+	if count := chosen.End - chosen.Start; count > 0 {
+		apart := last.new - first.new
+		if chosen.Side == editor.DiffOld {
+			apart = last.old - first.old
+		}
+		standing := cr.standing
+		switch {
+		case apart != count:
+			a.notify("warning", tr("No comment on these lines"), tr("Choose lines that follow each other in the file."))
+			return
+		case standing != nil && !standing.SeveralLines:
+			a.notify("", tr("The comment goes to the last line"), tr("This server takes a comment on one line only."))
+		default:
+			target.StartOldLine, target.StartNewLine = first.old, first.new
+		}
+	}
+	cr.openLine(&target, chosen.Side)
+	a.placeLineCommentBox()
+}
+
 // lineCommentBox is the editor of the comment on the line being commented on.
 func (a *app) lineCommentBox() {
-	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
+	cr := &a.changeRequests
+	busy := liveBool(func() bool { return cr.mutationBusy })
+	empty := liveBool(func() bool { return cr.mutationBusy || strings.TrimSpace(cr.lineDraft) == "" })
+	post := func() {
+		if target := cr.lineTarget; target != nil && strings.TrimSpace(cr.lineDraft) != "" {
+			// One that waited is posted by itself now.
+			cr.review.drop(cr.review.editing)
+			a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationLineComment, Body: cr.lineDraft, Line: *target})
+		}
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(requestCommentBoxHeight), s.Gap(6), s.Padding(6, 8)).Children(func() {
-		a.writingBox("line", &a.changeRequests.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() *ui.TextAreaElement {
-			field := textArea(bind(&a.changeRequests.lineDraft)).Placeholder(tr("Write a line comment using Markdown"))
+		a.writingBox("line", &cr.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() *ui.TextAreaElement {
+			field := textArea(bind(&cr.lineDraft)).Placeholder(tr("Write a line comment using Markdown"))
 			field.Label(tr("Comment on line")).Style(s.Height(132)).AutoFocus()
 			return field
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(7)).Children(func() {
-			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {
-				a.changeRequests.lineTarget, a.changeRequests.lineDraft = nil, ""
-				a.placeLineCommentBox()
-			}))
-			navPrimaryButton(tr("Post")).Label(tr("Post line comment")).
-				Disabled(liveBool(func() bool {
-					return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.lineDraft) == ""
-				})).
-				OnClick(handler(func() {
-					if target := a.changeRequests.lineTarget; target != nil {
-						a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationLineComment, Body: a.changeRequests.lineDraft, Line: *target})
-					}
-				}))
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Show(liveBool(func() bool { return a.suggestableLines() != nil }), func() {
+				iconTextButtonState("Suggest a change", "Put these lines into the comment, to write what should stand there instead", draftBlockIcon, false,
+					func() bool { return cr.mutationBusy }, a.insertSuggestion)
+			})
+			ui.DynamicOn(live(func() string {
+				if cr.lineTarget == nil {
+					return ""
+				}
+				return lineSpan(*cr.lineTarget)
+			}), linesLabel)
+			ui.Spacer()
+			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(a.closeLineComment))
+			// Once a review has begun, the next comment most likely belongs to it.
+			ui.DynamicOn(live(func() bool { return len(cr.review.notes) > 0 }), func(begun bool) {
+				later, now := navButton, navPrimaryButton
+				if begun {
+					later, now = navPrimaryButton, navButton
+				}
+				draw := func(button func(string) ui.Element, label, tooltip string, run func()) {
+					button(tr(label)).Label(tr(tooltip)).Tooltip(tr(tooltip)).Disabled(empty).OnClick(handler(run))
+				}
+				if begun {
+					draw(now, "Post", "Post line comment", post)
+				}
+				draw(later, "Add to review", "Keep it until you finish the review", a.addToReview)
+				if !begun {
+					draw(now, "Post", "Post line comment", post)
+				}
+			})
 		})
 	})
 }

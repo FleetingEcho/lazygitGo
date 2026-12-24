@@ -213,15 +213,21 @@ func (s *gitSession) push(ctx context.Context, force bool, followTags bool) erro
 }
 
 // pushBranchRef pushes branch to its resolved remote, setting the upstream
-// when it has none. Every push path funnels through here so the resolution
-// rules stay identical.
+// when it has none. Every push that chooses no remote of its own funnels
+// through here so the resolution rules stay identical.
 func (s *gitSession) pushBranchRef(ctx context.Context, branch *models.Branch, force bool, followTags bool, lease ...string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	name := branch.Name
-	to, err := s.pushDestinationOf(name, branch.PushRemote, branch.PushBranch, branch.UpstreamRemote)
+	to, err := s.pushDestinationOf(branch.Name, branch.PushRemote, branch.PushBranch, branch.UpstreamRemote)
 	if err != nil {
+		return err
+	}
+	return s.pushBranchTo(ctx, branch.Name, to, force, followTags, lease...)
+}
+
+func (s *gitSession) pushBranchTo(ctx context.Context, name string, to pushDestination, force bool, followTags bool, lease ...string) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	remote, target, setUpstream := to.remote, to.target, to.setUpstream
@@ -241,7 +247,7 @@ func (s *gitSession) pushBranchRef(ctx context.Context, branch *models.Branch, f
 		args = append(args, "--set-upstream")
 	}
 	args = append(args, remote, fmt.Sprintf("refs/heads/%s:refs/heads/%s", name, target))
-	err = s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").StreamOutput().PromptOnCredentialRequest(nil).Run()
+	err := s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").StreamOutput().PromptOnCredentialRequest(nil).Run()
 	if err != nil {
 		// StreamOutput preserves mixed stdout/stderr and avoids classifying a
 		// local hook failure from an otherwise uninformative exit status.

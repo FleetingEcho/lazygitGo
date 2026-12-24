@@ -49,8 +49,12 @@ func requestCommandSpecs() []commandSpec {
 			cr := &a.changeRequests
 			offer, ok := a.requestOffer(kind)
 			switch {
+			case cr.readOnlyReason() != "":
+				return cr.readOnlyReason()
 			case cr.standing == nil && cr.standingPending:
 				return "Wait for the request to load"
+			case cr.standing == nil && cr.standingErr != "":
+				return cr.standingErr
 			case !ok:
 				return "This is not available for the chosen request"
 			case cr.mutationBusy:
@@ -83,7 +87,7 @@ func requestCommandSpecs() []commandSpec {
 	}
 	return []commandSpec{
 		command("requests/new", "New pull request", "Open a pull or merge request for the current branch",
-			words("create", "open", "new"), pullRequestIcon, sectionPullRequests, (*app).newRequestProblem, (*app).startNewRequest),
+			words("create", "open", "new"), pullRequestIcon, sectionPullRequests, (*app).newRequestProblem, (*app).openNewRequest),
 		command("requests/push-for-review", "Push for review", "Push the new commits to Gerrit as changes",
 			[]string{"gerrit", "review", "push", "change"}, pushIcon, sectionPullRequests, func(a *app) string {
 				if !a.canPushForReview() {
@@ -149,6 +153,8 @@ func requestCommandSpecs() []commandSpec {
 					return openIssuesFirst
 				case st.loading:
 					return "Wait for the issues to load"
+				case st.readOnly != "":
+					return st.readOnly
 				case st.unsupported || st.err != "" || !a.canWriteIssues():
 					return "Issues cannot be written here"
 				}
@@ -198,41 +204,18 @@ func (a *app) worstCheckWithLog() (forge.Check, bool) {
 	return slices.MinFunc(checks, func(x, y forge.Check) int { return checkRank(x) - checkRank(y) }), true
 }
 
-// newRequestProblem says why no request can be started here, or "". Which
-// server it is, and so how one is started, is known once the page was read.
+// newRequestProblem says why no request can be started here, or "".
 func (a *app) newRequestProblem() string {
 	if a.jjMode() {
 		return ""
 	}
-	create, _ := a.changeRequestToolbarURLs()
 	switch {
 	case a.gerritProject():
 		return "Use Push for review in a Gerrit project"
-	case a.changeRequests.provider == "":
-		return openRequestsFirst
-	case a.requestCreateInApp():
-		if a.changeRequests.creating {
-			return "Wait for the current repository action to finish"
-		}
-	case create == "" || a.openExternalURL == nil || !a.canMutateGitWorkspace():
-		return "This project has no page to create a request on"
+	case !a.canMutateGitWorkspace():
+		return "This workspace can only be read"
 	}
 	return ""
-}
-
-// startNewRequest does what the page's New pull request button does here: the
-// app's own form, jj's, or the server's page.
-func (a *app) startNewRequest() {
-	switch {
-	case a.jjMode():
-		a.openJJRequestForm()
-	case a.requestCreateInApp():
-		a.openNewRequest()
-	default:
-		if create, _ := a.changeRequestToolbarURLs(); create != "" && a.openExternalURL != nil {
-			a.openExternalURL(create)
-		}
-	}
 }
 
 // openingCommandSpecs open a repository from anywhere, on the Home tab, whose

@@ -91,6 +91,12 @@ type CommandRunner interface {
 	RunHostingCommand(context.Context, string, []string) (string, error)
 }
 
+// inputRunner is a transport that can hand a command its standard input: a
+// request as long as a file does not fit into arguments.
+type inputRunner interface {
+	RunHostingInput(ctx context.Context, tool string, args []string, input string) (string, error)
+}
+
 // Client hides provider discovery, CLI arguments and incompatible JSON shapes.
 // List returns at most the requested number of requests, newest first.
 type Client interface {
@@ -103,6 +109,13 @@ type Client interface {
 	// Standing says what can be done to a request now; Perform does it.
 	Standing(context.Context, ChangeRequest) (Standing, error)
 	Perform(context.Context, ChangeRequest, Action) error
+	// Review sends a verdict with what it says and its comments on the diff.
+	Review(context.Context, ChangeRequest, Review) error
+	ReviewerCandidates(ctx context.Context, request ChangeRequest, text string) (people []Person, more bool, err error)
+	SetReviewers(context.Context, ChangeRequest, ReviewerChange) error
+	EditRequest(context.Context, ChangeRequest, RequestEdit) error
+	// ApplySuggestion commits the lines a comment proposes to the source branch.
+	ApplySuggestion(context.Context, ChangeRequest, SuggestionChoice) error
 	CreateOptions(context.Context) (CreateOptions, error)
 	Create(context.Context, NewRequest) (ChangeRequest, error)
 	Facets(context.Context) (Facets, error)

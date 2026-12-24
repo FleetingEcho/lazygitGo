@@ -33,12 +33,26 @@ import (
 // env and reviewer are the app's hosting variables; without env, gh and glab use
 // their own sign-in. reviewer is a second account, for approvals. The clone can
 // push to origin. A run leaves its requests and issues behind, closed or merged.
+//
+// The rest is optional, each the variables of another way to sign in: readOnly
+// has a token that may only read, reader an account that may not merge, rejected
+// a token the server does not know, anonymous none, and unreachable the address
+// of no server. mayTalk says that a token of the server's that reads may still
+// comment, as Bitbucket Data Center's may. local says the server is this
+// computer's own and takes many calls at once.
 type liveTarget struct {
-	Name     string                         `json:"name"`
-	Provider repository.PullRequestProvider `json:"provider"`
-	Repo     string                         `json:"repo"`
-	Env      []string                       `json:"env"`
-	Reviewer []string                       `json:"reviewer"`
+	Name        string                         `json:"name"`
+	Provider    repository.PullRequestProvider `json:"provider"`
+	Repo        string                         `json:"repo"`
+	Env         []string                       `json:"env"`
+	Reviewer    []string                       `json:"reviewer"`
+	ReadOnly    []string                       `json:"readOnly"`
+	Reader      []string                       `json:"reader"`
+	Rejected    []string                       `json:"rejected"`
+	Anonymous   []string                       `json:"anonymous"`
+	Unreachable []string                       `json:"unreachable"`
+	MayTalk     bool                           `json:"mayTalk"`
+	Local       bool                           `json:"local"`
 }
 
 func liveTargets(t *testing.T) []liveTarget {
@@ -83,24 +97,31 @@ func openLive(t *testing.T, target liveTarget) *live {
 	if out, err := exec.Command("cp", "-R", target.Repo, l.dir).CombinedOutput(); err != nil {
 		t.Fatalf("copy the clone: %v: %s", err, out)
 	}
-	open := func(env []string) (repository.Session, forge.Client) {
-		session, err := (repository.Opener{}).Open(ctx, l.dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		session.(interface {
-			SetHostingEnvironment(repository.PullRequestProvider, []string)
-		}).SetHostingEnvironment(target.Provider, env)
-		return session, forge.NewCLIClient(session.(forge.CommandRunner))
-	}
-	l.session, l.client = open(target.Env)
+	l.session = l.sign(target.Env)
+	l.client = forge.NewCLIClient(l.session.(forge.CommandRunner))
 	if len(target.Reviewer) > 0 {
-		_, l.reviewer = open(target.Reviewer)
+		l.reviewer = l.open(target.Reviewer)
 	}
 	l.git("fetch", "-q", "origin")
 	l.main = strings.TrimPrefix(l.git("rev-parse", "--abbrev-ref", "origin/HEAD"), "origin/")
 	l.git("checkout", "-q", "-B", l.main, "origin/"+l.main)
 	return l
+}
+
+// sign opens the clone with the hosting variables of one way to sign in.
+func (l *live) sign(env []string) repository.Session {
+	l.Helper()
+	session, err := (repository.Opener{}).Open(l.ctx, l.dir)
+	l.must("open the clone", err)
+	session.(interface {
+		SetHostingEnvironment(repository.PullRequestProvider, []string)
+	}).SetHostingEnvironment(l.target.Provider, env)
+	return session
+}
+
+func (l *live) open(env []string) forge.Client {
+	l.Helper()
+	return forge.NewCLIClient(l.sign(env).(forge.CommandRunner))
 }
 
 func (l *live) git(args ...string) string {
@@ -271,7 +292,8 @@ func (l *live) branch(name, file, text string) string {
 }
 
 func (l *live) onServer(branch string) bool {
-	return l.git("ls-remote", "--heads", "origin", "refs/heads/"+branch) != ""
+	// Git also says where it was redirected to.
+	return strings.Contains(l.git("ls-remote", "--heads", "origin", "refs/heads/"+branch), "\trefs/heads/"+branch)
 }
 
 func (l *live) create(source, title string, draft bool) forge.ChangeRequest {
@@ -293,23 +315,54 @@ func (l *live) create(source, title string, draft bool) forge.ChangeRequest {
 
 func TestLiveRequests(t *testing.T) {
 	for _, target := range liveTargets(t) {
-		if target.Provider == repository.PullRequestGerrit || target.Provider == repository.PullRequestBitbucket {
+		if target.Provider == repository.PullRequestGerrit {
 			continue
 		}
 		t.Run(target.Name, func(t *testing.T) {
 			t.Parallel()
-			l := openLive(t, target)
-			l.base()
-			t.Run("review", func(t *testing.T) { l.at(t).review() })
-			t.Run("merge", func(t *testing.T) { l.at(t).merges() })
-			t.Run("conflict", func(t *testing.T) { l.at(t).conflict() })
-			t.Run("issues", func(t *testing.T) { l.at(t).issues() })
-			t.Run("texts", func(t *testing.T) { l.at(t).texts() })
-			t.Run("lines", func(t *testing.T) { l.at(t).lines() })
-			t.Run("refused", func(t *testing.T) { l.at(t).refused() })
-			t.Run("pictures", func(t *testing.T) { l.at(t).pictures() })
+			liveSteps(t, target, []liveStep{{"review", (*live).review}, {"merge", (*live).merges}, {"conflict", (*live).conflict},
+				{"issues", (*live).issues}, {"texts", (*live).texts}, {"lines", (*live).lines}, {"refused", (*live).refused}, {"files", (*live).files}})
 		})
 	}
+}
+
+type liveStep struct {
+	name string
+	run  func(*live)
+}
+
+// liveSteps runs each step in a clone of its own, and on a local server all of
+// them at once.
+func liveSteps(t *testing.T, target liveTarget, steps []liveStep) {
+	openLive(t, target).base()
+	for _, step := range steps {
+		t.Run(step.name, func(t *testing.T) {
+			if target.Local {
+				t.Parallel()
+			}
+			step.run(openLive(t, target))
+		})
+	}
+}
+
+// advance adds a commit to the target branch, on top of what is there.
+func (l *live) advance(file, text, message string) string {
+	l.Helper()
+	for range 5 {
+		l.git("fetch", "-q", "origin", l.main)
+		l.git("checkout", "-q", "-B", "advance", "FETCH_HEAD")
+		l.write(file, text)
+		commit := l.commit(message)
+		push := exec.CommandContext(l.ctx, "git", "push", "-q", "origin", "HEAD:refs/heads/"+l.main)
+		push.Dir = l.dir
+		if out, err := push.CombinedOutput(); err == nil {
+			return commit
+		} else {
+			l.Logf("push again: %s", out)
+		}
+	}
+	l.Fatal("the target branch never stood still")
+	return ""
 }
 
 func (l *live) at(t *testing.T) *live {
@@ -557,12 +610,7 @@ func (l *live) merges() {
 func (l *live) conflict() {
 	name := "live/" + l.stamp + "/conflict"
 	l.branch(name, "live/clash.txt", "theirs "+l.stamp+"\n")
-	l.git("checkout", "-q", "-B", "clash", "origin/"+l.main)
-	l.git("fetch", "-q", "origin", l.main)
-	l.git("reset", "-q", "--hard", "FETCH_HEAD")
-	l.write("live/clash.txt", "ours "+l.stamp+"\n")
-	l.commit("Clash")
-	l.git("push", "-q", "origin", "HEAD:refs/heads/"+l.main)
+	l.advance("live/clash.txt", "ours "+l.stamp+"\n", "Clash")
 	r := l.create(name, "Live conflict "+l.stamp, false)
 	l.offered(r, forge.ActionMerge, forge.BlockedConflicts)
 	err := l.client.Perform(l.ctx, r, forge.Action{Kind: forge.ActionMerge, Method: forge.MergeCommit, ExpectedHead: l.standing(r).Head})
@@ -575,6 +623,9 @@ func (l *live) conflict() {
 }
 
 func (l *live) issues() {
+	if !forge.HasIssues(l.provider()) {
+		l.Skip("this host has no issues in the app")
+	}
 	client := l.client.(forge.IssueClient)
 	before, err := client.CountIssues(l.ctx, "")
 	l.must("count issues", err)
@@ -594,7 +645,8 @@ func (l *live) issues() {
 	l.eventually("counting the issue", func() (bool, string) {
 		after, err := client.CountIssues(l.ctx, "")
 		l.must("count issues", err)
-		return after.Open == before.Open+1, fmt.Sprintf("%+v, before %+v", after, before)
+		// Another step may open and close one meanwhile.
+		return after.Open > before.Open || after.Closed > before.Closed, fmt.Sprintf("%+v, before %+v", after, before)
 	})
 	l.must("comment on the issue", client.CommentIssue(l.ctx, issue, "Issue comment 评论"))
 	var comment forge.Discussion
@@ -636,28 +688,55 @@ func TestLiveGerrit(t *testing.T) {
 	}
 }
 
+func (l *live) changeID() string {
+	l.Helper()
+	return "I" + l.git("hash-object", "-t", "tree", "/dev/null")[:20] + fmt.Sprintf("%020x", time.Now().UnixNano())
+}
+
+// send commits what was written and pushes it for review the way the app does.
+func (l *live) send(message, id string, amend bool) string {
+	l.Helper()
+	push := l.session.(repository.ReviewPushSession)
+	l.git("add", "-A")
+	args := []string{"commit", "-q", "-m", message + "\n\nChange-Id: " + id}
+	if amend {
+		args = append(args, "--amend")
+	}
+	l.git(args...)
+	review, err := push.ReviewPush(l.ctx, "origin", l.main)
+	l.must("read the push", err)
+	if review.Total != 1 || !review.Commits[0].ChangeID {
+		l.Fatalf("push = %+v", review)
+	}
+	l.must("push for review", push.PushForReview(l.ctx, review))
+	return review.Head
+}
+
+// push sends a change and finds it.
+func (l *live) push(title, id string, amend bool) forge.ChangeRequest {
+	l.Helper()
+	l.send(title+"\n\nBody 正文", id, amend)
+	var r forge.ChangeRequest
+	l.eventually("the change", func() (bool, string) {
+		items, err := l.client.Search(l.ctx, forge.Query{State: forge.FilterOpen, Text: id}, 5)
+		l.must("search", err)
+		if len(items) == 1 {
+			r = items[0]
+		}
+		return len(items) == 1, fmt.Sprintf("%+v", items)
+	})
+	return r
+}
+
 func (l *live) gerrit() {
 	if _, err := os.Stat(filepath.Join(l.dir, "live/lines.txt")); err != nil {
 		l.base()
 	}
-	push := l.session.(repository.ReviewPushSession)
-	id := "I" + l.git("hash-object", "-t", "tree", "/dev/null")[:20] + fmt.Sprintf("%020x", time.Now().UnixNano())
+	id := l.changeID()
 	send := func(text string, amend bool) string {
 		l.Helper()
 		l.write("live/lines.txt", text)
-		l.git("add", "-A")
-		args := []string{"commit", "-q", "-m", "Live " + l.stamp + " 标题\n\nBody 正文\n\nChange-Id: " + id}
-		if amend {
-			args = append(args, "--amend")
-		}
-		l.git(args...)
-		review, err := push.ReviewPush(l.ctx, "origin", l.main)
-		l.must("read the push", err)
-		if review.Total != 1 || !review.Commits[0].ChangeID {
-			l.Fatalf("push = %+v", review)
-		}
-		l.must("push for review", push.PushForReview(l.ctx, review))
-		return review.Head
+		return l.send("Live "+l.stamp+" 标题\n\nBody 正文", id, amend)
 	}
 	l.git("checkout", "-q", "-B", "topic", "origin/"+l.main)
 	current, _ := os.ReadFile(filepath.Join(l.dir, "live/lines.txt"))
@@ -746,8 +825,8 @@ func (l *live) gerrit() {
 	}
 }
 
-// TestLiveBitbucket makes requests through Data Center's own API, since the app
-// only reads there, and checks what the app reads of them.
+// TestLiveBitbucket makes a request through Data Center's own API, as its own
+// page would, and checks what the app reads of it.
 func TestLiveBitbucket(t *testing.T) {
 	for _, target := range liveTargets(t) {
 		if target.Provider != repository.PullRequestBitbucket {
@@ -883,9 +962,6 @@ func (l *live) bitbucket() {
 	if merged := l.found(forge.Query{State: forge.FilterMerged}, made.ID); merged.State != forge.StateMerged || merged.EndedAt.IsZero() {
 		l.Errorf("merged = %+v", merged)
 	}
-	if err := l.client.Mutate(l.ctx, r, forge.Mutation{Kind: forge.MutationComment, Body: "no"}); err == nil {
-		l.Error("commented on a host that is only read")
-	}
 }
 
 // liveTexts are what a comment may hold that a shell, a form or JSON could spoil.
@@ -916,10 +992,13 @@ func (l *live) texts() {
 }
 
 // long is how often a sentence is repeated for a long comment. Gerrit takes
-// 16 KiB, and says so for one that is longer.
+// 16 KiB and Bitbucket 32,768 characters; both say so for one that is longer.
 func (l *live) long() int {
-	if l.target.Provider == repository.PullRequestGerrit {
+	switch l.target.Provider {
+	case repository.PullRequestGerrit:
 		return 500
+	case repository.PullRequestBitbucket:
+		return 1200
 	}
 	return 1800
 }
@@ -1056,71 +1135,116 @@ func (l *live) refused() {
 	l.git("push", "-q", "origin", "--delete", "refs/heads/"+name)
 }
 
-// pictures uploads one of each kind and reads it back.
-func (l *live) pictures() {
-	uploader := l.session.(interface {
-		HostingUploads(context.Context) bool
-		HostingUpload(context.Context, string, []byte) (string, error)
+// files uploads pictures, videos and other files and reads them back.
+func (l *live) files() {
+	session := l.session.(interface {
+		HostingUploads(context.Context) repository.UploadKinds
+		HostingAccepts(context.Context, string, int64) error
+		HostingUpload(context.Context, string, []byte) (repository.HostedFile, error)
+		HostingAttaches(context.Context) bool
+		HostingAttachment(context.Context, string) ([]byte, error)
 	})
-	if !uploader.HostingUploads(l.ctx) {
-		l.Skip("this host takes no pictures from the app")
+	refused := func(name string, size int64) repository.UploadRefusal {
+		var refusal repository.UploadRefusal
+		errors.As(session.HostingAccepts(l.ctx, name, size), &refusal)
+		return refusal
 	}
-	r := l.create(l.branch("live/"+l.stamp+"/pictures", "live/pictures-"+l.stamp+".txt", "x\n"), "Live pictures "+l.stamp, false)
+	kinds := session.HostingUploads(l.ctx)
+	if kinds == repository.UploadsNothing {
+		why := refused("a.png", 1)
+		if why == "" {
+			l.Error("nobody says why this host takes no files")
+		}
+		l.Skipf("takes no files: %s", why)
+	}
+	r := l.create(l.branch("live/"+l.stamp+"/files", "live/files-"+l.stamp+".txt", "x\n"), "Live files "+l.stamp, false)
 	png, err := os.ReadFile("../app/testdata/paste.png")
 	l.must("read", err)
-	pictures := map[string][]byte{
+	files := map[string][]byte{
 		"a.png": png,
 		"b.svg": []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>`),
 		"c.gif": []byte("GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\x00\x00\x00\x00\x00!\xf9\x04\x00\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"),
 		"d.jpg": l.encoded(func(w io.Writer, i image.Image) error { return jpeg.Encode(w, i, nil) }),
+		"e.mp4": []byte("\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41" + strings.Repeat("\x00", 200)),
 	}
-	names := slices.Sorted(maps.Keys(pictures))
-	// The text as the app posts it, with every picture named, one of them twice.
-	attaches := l.session.(interface{ HostingAttaches(context.Context) bool }).HostingAttaches(l.ctx)
-	text, standIns := "", map[string][]byte{}
-	for _, name := range append(names, names[0]) {
-		address := "lazygit-upload/" + name
+	others := map[string][]byte{
+		"notes [1] (a).txt": []byte("a note\n"), "日志.log": []byte("行\n"), "doc.pdf": []byte("%PDF-1.4\n%%EOF\n"),
+		"pack.zip": []byte("PK\x05\x06" + strings.Repeat("\x00", 18)), "fix.patch": []byte("--- a\n+++ b\n"),
+	}
+	for name, data := range others {
+		if kinds == repository.UploadsFiles {
+			files[name] = data
+		} else if why := refused(name, 9); why != repository.UploadMediaOnly {
+			l.Errorf("%s is refused by %q", name, why)
+		}
+	}
+	for name, size := range map[string]int64{"empty.png": 0, "huge.mp4": 1 << 40} {
+		if why := refused(name, size); why == "" {
+			l.Errorf("nobody refuses %s of %d bytes", name, size)
+		}
+	}
+	names := slices.Sorted(maps.Keys(files))
+	// The text as the app posts it, with every file named, one of them twice.
+	attaches := session.HostingAttaches(l.ctx)
+	text, standIns := "", map[string]forge.File{}
+	for i, name := range append(names, names[0]) {
+		if err := session.HostingAccepts(l.ctx, name, int64(len(files[name]))); err != nil {
+			l.Errorf("%s is refused: %v", name, err)
+		}
+		address, playing := fmt.Sprintf("lazygit-upload/%016x%s", i%len(names), filepath.Ext(name)), ""
 		if attaches {
-			standIns[address] = pictures[name]
+			standIns[address] = forge.File{Name: name, Data: files[name]}
 		} else {
-			stored, err := uploader.HostingUpload(l.ctx, name, pictures[name])
+			stored, err := session.HostingUpload(l.ctx, name, files[name])
 			if err != nil {
 				l.Errorf("upload %s: %v", name, err)
 				continue
 			}
-			address = stored
+			address, playing = stored.Address, stored.Playing
 		}
-		text += "\n\n![" + name + "](" + address + ")"
+		label := strings.NewReplacer("[", `\[`, "]", `\]`).Replace(name)
+		switch {
+		case playing != "":
+			text += "\n\n" + playing
+		case slices.Contains([]string{".png", ".svg", ".gif", ".jpg"}, filepath.Ext(name)):
+			text += "\n\n![" + label + "](" + address + ")"
+		default:
+			text += "\n\n[" + label + "](" + address + ")"
+		}
 	}
-	ctx := forge.WithPictures(l.ctx, standIns)
+	ctx := forge.WithFiles(l.ctx, standIns)
 	shown := func(what, body string, signed map[string]string) {
 		l.Helper()
-		found := liveImage.FindAllStringSubmatch(body, -1)
-		if len(found) != len(names)+1 {
-			l.Errorf("%s has %d pictures: %q", what, len(found), body)
+		// Gitea's and Forgejo's page plays a video from a tag of its own.
+		body = liveVideo.ReplaceAllString(body, "![$2]($1)")
+		found := liveFile.FindAllStringSubmatch(body, -1)
+		if want := len(names) + 1; len(found) != want && !(kinds == repository.UploadsMedia && len(found) == want-1) {
+			l.Errorf("%s has %d files, want %d: %q", what, len(found), want, body)
 			return
 		}
 		for _, match := range found {
-			if address := signed[match[2]]; address != "" {
-				answer, err := http.Get(address)
-				l.must("read "+match[1], err)
+			name, address := strings.NewReplacer(`\[`, "[", `\]`, "]").Replace(match[1]), match[2]
+			if name == "e" {
+				name = "e.mp4"
+			}
+			if signed[address] != "" {
+				answer, err := http.Get(signed[address])
+				l.must("read "+name, err)
 				read, _ := io.ReadAll(answer.Body)
 				answer.Body.Close()
-				if answer.StatusCode != http.StatusOK || !bytes.Equal(read, pictures[match[1]]) {
-					l.Errorf("%s: %s cannot be shown: HTTP %d, %d bytes", what, match[1], answer.StatusCode, len(read))
+				if answer.StatusCode != http.StatusOK || !bytes.Equal(read, files[name]) {
+					l.Errorf("%s: %s cannot be shown: HTTP %d, %d bytes", what, name, answer.StatusCode, len(read))
 				}
 				continue
 			}
-			read, err := l.session.(interface {
-				HostingAttachment(context.Context, string) ([]byte, error)
-			}).HostingAttachment(l.ctx, match[2])
+			read, err := session.HostingAttachment(l.ctx, address)
 			// GitLab writes a JPEG again without its metadata.
-			same := bytes.Equal(read, pictures[match[1]])
+			same := bytes.Equal(read, files[name])
 			if config, kind, bad := image.DecodeConfig(bytes.NewReader(read)); !same && bad == nil {
 				same = kind == "jpeg" && config.Width == 9 && config.Height == 7
 			}
 			if err != nil || !same {
-				l.Errorf("%s: %s at %s cannot be shown: read %d bytes, %v", what, match[1], match[2], len(read), err)
+				l.Errorf("%s: %s at %s cannot be shown: read %d bytes, %v", what, name, address, len(read), err)
 			}
 		}
 	}
@@ -1149,20 +1273,30 @@ func (l *live) pictures() {
 		return got
 	}
 	d := l.detail(r)
-	post("Pictured comment", forge.Mutation{Kind: forge.MutationComment})
-	thread := post("Pictured line", forge.Mutation{Kind: forge.MutationLineComment, HeadSHA: d.HeadSHA, Line: l.lineTarget(d, "live/pictures-"+l.stamp+".txt", "", 0, 1)})
-	post("Pictured reply", forge.Mutation{Kind: forge.MutationReply, HeadSHA: d.HeadSHA, Discussion: thread})
+	post("Comment with files", forge.Mutation{Kind: forge.MutationComment})
+	thread := post("Line with files", forge.Mutation{Kind: forge.MutationLineComment, HeadSHA: d.HeadSHA, Line: l.lineTarget(d, "live/files-"+l.stamp+".txt", "", 0, 1)})
+	post("Reply with files", forge.Mutation{Kind: forge.MutationReply, HeadSHA: d.HeadSHA, Discussion: thread})
 	l.perform(r, forge.Action{Kind: forge.ActionClose})
-	created, err := l.client.Create(ctx, forge.NewRequest{Source: "live/" + l.stamp + "/pictures", Target: l.main, Title: "Live pictured " + l.stamp, Body: "Described" + text})
-	l.must("a pictured request", err)
+	created, err := l.client.Create(ctx, forge.NewRequest{Source: "live/" + l.stamp + "/files", Target: l.main, Title: "Live request with files " + l.stamp, Body: "Described" + text})
+	l.must("a request with files", err)
 	r = created
 	d = l.detail(r)
 	shown("the description", d.Description, d.Images)
+	if attaches && !liveVideo.MatchString(d.Description) {
+		l.Errorf("the page does not play the video: %q", d.Description)
+	}
 
+	defer func() {
+		l.perform(r, forge.Action{Kind: forge.ActionClose})
+		l.git("push", "-q", "origin", "--delete", "refs/heads/live/"+l.stamp+"/files")
+	}()
+	if !forge.HasIssues(l.provider()) {
+		return
+	}
 	issues := forge.NewIssueClient(l.session.(forge.CommandRunner))
-	issue, err := issues.CreateIssue(ctx, "Live pictured "+l.stamp, "Reported"+text)
-	l.must("a pictured issue", err)
-	l.must("a pictured issue comment", issues.CommentIssue(ctx, issue, "Seen"+text))
+	issue, err := issues.CreateIssue(ctx, "Live issue with files "+l.stamp, "Reported"+text)
+	l.must("an issue with files", err)
+	l.must("an issue comment with files", issues.CommentIssue(ctx, issue, "Seen"+text))
 	about, err := issues.GetIssue(l.ctx, issue)
 	l.must("read the issue", err)
 	shown("the issue", about.Issue.Body, about.Images)
@@ -1172,11 +1306,13 @@ func (l *live) pictures() {
 		shown("the issue's comment", about.Comments[0].Body, about.Images)
 	}
 	l.must("close the issue", issues.SetIssueOpen(l.ctx, issue, false))
-	l.perform(r, forge.Action{Kind: forge.ActionClose})
-	l.git("push", "-q", "origin", "--delete", "refs/heads/live/"+l.stamp+"/pictures")
 }
 
-var liveImage = regexp.MustCompile(`!\[([^\]]+)\]\(([^)]+)\)`)
+// liveVideo is a video as Gitea and Forgejo write it.
+var liveVideo = regexp.MustCompile(`<video src="([^"]+)" title="([^"]+)" controls></video>`)
+
+// liveFile is a picture or a link written on a line of its own.
+var liveFile = regexp.MustCompile(`(?m)^!?\[((?:\\.|[^\]\\])+)\]\(([^)]+)\)`)
 
 func (l *live) encoded(encode func(io.Writer, image.Image) error) []byte {
 	var out bytes.Buffer

@@ -479,6 +479,7 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 				pill(file.Status, requestFileStatusColor(file.Status), nil)
 			}
 			a.threadStepper()
+			a.reviewButton()
 			if file.Patch != "" && !file.Truncated {
 				toggleIconButton("Show whole file", func() string { return requestWholeFileTooltip },
 					func() bool { return a.diffWholeFile }, a.toggleWholeFile).Children(func() {

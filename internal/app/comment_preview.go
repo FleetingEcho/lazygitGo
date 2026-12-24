@@ -2,9 +2,7 @@ package app
 
 import (
 	"context"
-	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -13,6 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 	"github.com/egoist/mygo/ui/richtext"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // draftEditor is one writing box's block editor. The draft stays Markdown: the
@@ -76,13 +76,20 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 			tab("Rich text", func() bool { return !source() }, func() { a.writingSource = false })
 			tab("Markdown", source, func() { a.writingSource = true })
 			ui.Box().Style(s.Grow(1))
-			ui.Show(liveBool(func() bool { return a.uploader() != nil }), func() {
-				ui.Text(tr("Paste or drop images")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.MinWidth(0))
+			ui.DynamicOn(live(a.uploads), func(kinds repository.UploadKinds) {
+				hint := "Paste or drop images and files"
+				switch kinds {
+				case repository.UploadsNothing:
+					return
+				case repository.UploadsMedia:
+					hint = "Paste or drop images and videos"
+				}
+				ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.MinWidth(0))
 			})
 		})
 		ui.DynamicOn(live(source), func(asSource bool) {
 			if asSource {
-				a.sourceTakesPictures(write())
+				a.sourceTakesFiles(write())
 				return
 			}
 			a.draftBox(id, draft, page, height, placeholder, label, autofocus)
@@ -94,12 +101,18 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 func (a *app) draftBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool) {
 	// The app may clear or replace the draft; typing changes it through the
 	// editor, which the document already has.
-	current := func() *draftEditor { return a.draftEditorFor(id, *draft, page) }
-	ui.DynamicOn(live(current), func(e *draftEditor) {
+	type shown struct {
+		editor *draftEditor
+		// server takes the files, those of what repository the draft is for.
+		server hostingUploader
+		kinds  repository.UploadKinds
+	}
+	current := func() shown { return shown{a.draftEditorFor(id, *draft, page), a.uploader(), a.uploads()} }
+	ui.DynamicOn(live(current), func(now shown) {
+		e := now.editor
 		if e == nil {
 			return
 		}
-		uploads := a.uploader() != nil
 		options := mdeditor.Options{
 			Preset:      mdeditor.Simple,
 			Toolbar:     &mdeditor.ToolbarOptions{},
@@ -122,15 +135,13 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 				e.synced, *draft = text, text
 				redraw()
 			},
-			OnError: func(err error) { a.notify("error", "The picture was not added", safeError(err)) },
 		}
-		options.Slash = draftSlashItems(markdownEditorMessages(), uploads)
-		if uploads {
-			options.ImageStore = a.draftImages.store
-		}
+		options.Slash = draftSlashItems(markdownEditorMessages())
+		// Where the server takes no files, adding one says why.
+		a.takeDraftFiles(e.doc, now.server, &options)
 		ui.Column().Style(s.Width(s.Fill), s.Height(max(height, 96)+draftToolbarHeight), s.NoShrink(true), s.Overflow(s.Clip),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8)).Children(func() {
-			a.draftToolbar(e.doc, uploads)
+			a.draftToolbar(e.doc, now.server, now.kinds)
 			images, services := e.images, currentServices()
 			images.pump(services, e.doc, "")
 			ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, e.doc, "") })
@@ -146,7 +157,7 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 }
 
 // draftSlashItems are the blocks a comment can hold.
-func draftSlashItems(m *mdeditor.Messages, uploads bool) []mdeditor.SlashItem {
+func draftSlashItems(m *mdeditor.Messages) []mdeditor.SlashItem {
 	var items []mdeditor.SlashItem
 	if m != nil {
 		items = m.Blocks
@@ -175,12 +186,13 @@ var (
 	draftTaskIcon    = markdownToolbarIcon(`<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>`)
 	draftQuoteIcon   = markdownToolbarIcon(`<path d="M17 6H3"/><path d="M21 12H8"/><path d="M21 18H8"/><path d="M3 12v6"/>`)
 	draftBlockIcon   = markdownToolbarIcon(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m10 10-2 2 2 2"/><path d="m14 14 2-2-2-2"/>`)
+	draftAttachIcon  = markdownToolbarIcon(`<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>`)
 	draftImageIcon   = markdownToolbarIcon(`<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>`)
 )
 
 // draftToolbar is the formatting a comment uses. "/" in the text and the menu
 // over a selection have the rest.
-func (a *app) draftToolbar(doc *mdeditor.Document, uploads bool) {
+func (a *app) draftToolbar(doc *mdeditor.Document, server hostingUploader, kinds repository.UploadKinds) {
 	m := markdownEditorMessages()
 	if m == nil {
 		english := mdeditor.DefaultMessages()
@@ -220,32 +232,49 @@ func (a *app) draftToolbar(doc *mdeditor.Document, uploads bool) {
 		divider()
 		button(draftQuoteIcon, m.Blockquote, func(f richtext.Formatting) bool { return f.Paragraph.Quote }, rich.ToggleQuote)
 		button(draftBlockIcon, m.CodeBlock, func(f richtext.Formatting) bool { return f.Paragraph.CodeBlock }, rich.ToggleCodeBlock)
-		if uploads {
-			button(draftImageIcon, m.AddImage, nil, func() { a.chooseDraftImage(doc) })
+		if kinds != repository.UploadsNothing {
+			button(draftImageIcon, m.AddImage, nil, func() { a.chooseDraftFiles(doc, server, draftPictureFilter()) })
+			button(draftAttachIcon, tr("Attach files"), nil, func() { a.chooseDraftFiles(doc, server, draftFileFilter(kinds)) })
 		}
 	})
 }
 
-// chooseDraftImage asks for a picture file and puts it at the caret.
-func (a *app) chooseDraftImage(doc *mdeditor.Document) {
-	title := tr("Add image")
+func draftPictureFilter() []mygo.FileFilter {
+	var extensions []string
+	for _, extension := range shownPictures {
+		extensions = append(extensions, strings.TrimPrefix(extension, "."))
+	}
+	return []mygo.FileFilter{{Name: tr("Images"), Extensions: extensions}}
+}
+
+// draftFileFilter offers what the server takes: any file, but on GitHub.
+func draftFileFilter(kinds repository.UploadKinds) []mygo.FileFilter {
+	if kinds == repository.UploadsMedia {
+		return []mygo.FileFilter{{Name: tr("Images and videos"), Extensions: repository.MediaExtensions()}}
+	}
+	return nil
+}
+
+// chooseDraftFiles asks for files and puts them at the caret.
+func (a *app) chooseDraftFiles(doc *mdeditor.Document, server hostingUploader, filters []mygo.FileFilter) {
+	title := tr("Attach files")
 	go func() {
 		defer a.recoverBackground()
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Title: title,
-			Filters: []mygo.FileFilter{{Name: "Images", Extensions: []string{"png", "jpg", "jpeg", "gif", "webp", "svg"}}}})
+		paths, err := openFiles(mygo.OpenDialogOptions{Title: title, Multiple: true, Filters: filters})
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		image, err := a.draftImages.file(paths[0])
+		added := a.addToDraft(context.Background(), server, filesAt(paths))
 		a.update(func() {
-			if err != nil {
-				a.notify("error", "The picture was not added", safeError(err))
-				return
+			for _, file := range added {
+				insertDraftFile(doc, file)
 			}
-			doc.Rich().InsertAttachment(&richtext.Attachment{Name: image.Name, URL: image.URL, Image: image.Source, Width: image.Width, Height: image.Height})
 		})
 	}()
 }
+
+// openFiles is the system's dialog, a seam for tests.
+var openFiles = func(options mygo.OpenDialogOptions) ([]string, error) { return mygo.Dialog.Open(options) }
 
 var selfLink = regexp.MustCompile(`(^|[\s(])\[(https?://[^\s\[\]()<>]+)\]\((https?://[^\s\[\]()<>]+)\)`)
 
@@ -280,48 +309,37 @@ func bareLinks(text string) string {
 	return out.String()
 }
 
-// sourceTakesPictures has a Markdown source take a pasted or dropped picture as
-// the block editor does, and write its Markdown at the caret.
-func (a *app) sourceTakesPictures(field *ui.TextAreaElement) {
-	if field == nil || a.uploader() == nil {
+// sourceTakesFiles has a Markdown source take pasted and dropped files as the
+// block editor does, and write their Markdown at the caret.
+func (a *app) sourceTakesFiles(field *ui.TextAreaElement) {
+	if field == nil {
 		return
 	}
 	add := func(files []mdeditor.ImageFile) {
+		server := a.uploader()
 		go func() {
 			defer a.recoverBackground()
-			images, err := a.draftImages.store(context.Background(), files, "")
+			added := a.addToDraft(context.Background(), server, files)
+			if len(added) == 0 {
+				return
+			}
 			a.update(func() {
-				if err != nil {
-					a.notify("error", "The picture was not added", safeError(err))
-					return
-				}
 				var text []string
-				for _, image := range images {
-					text = append(text, "!["+image.Name+"]("+image.URL+")")
+				for _, file := range added {
+					text = append(text, file.markdown())
 				}
 				from, to := field.TextSelection()
-				field.ReplaceText(from, to, strings.Join(text, "\n"))
+				field.ReplaceText(from, to, strings.Join(text, "\n\n"))
 			})
 		}()
-	}
-	pictures := func(paths []string) []mdeditor.ImageFile {
-		var files []mdeditor.ImageFile
-		for _, path := range paths {
-			if slices.Contains([]string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}, strings.ToLower(filepath.Ext(path))) {
-				files = append(files, mdeditor.ImageFile{Name: filepath.Base(path), Path: path})
-			}
-		}
-		return files
 	}
 	window := ui.Current()
 	field.OnPaste(safeEventBool(func(text string) bool {
 		data := window.Clipboard().Data(transfer.FileList, transfer.URIList, transfer.PNG)
 		// Copied files also leave their names as text.
-		if paths, err := data.Files(); err == nil {
-			if files := pictures(paths); len(files) > 0 {
-				add(files)
-				return true
-			}
+		if paths, err := data.Files(); err == nil && len(paths) > 0 {
+			add(filesAt(paths))
+			return true
 		}
 		if strings.TrimSpace(text) != "" {
 			return false
@@ -333,9 +351,7 @@ func (a *app) sourceTakesPictures(field *ui.TextAreaElement) {
 		add([]mdeditor.ImageFile{{Name: "image.png", Data: picture}})
 		return true
 	}))
-	field.OnFileDrop(safeEvent(func(paths []string) {
-		if files := pictures(paths); len(files) > 0 {
-			add(files)
-		}
-	}))
+	over := ui.NewSignal(false)
+	field.OnFileDrop(safeEvent(func(paths []string) { add(filesAt(paths)) })).OnFileDragOver(safeEvent(over.Set))
+	field.Style(s.When(over.Get, s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.08))))
 }

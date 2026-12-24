@@ -2,6 +2,7 @@ package repository
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,7 +17,7 @@ import (
 	"unicode"
 )
 
-// GerritTool names the app's built-in, read-only Gerrit REST client. It uses
+// GerritTool names the app's built-in Gerrit REST client. It uses
 // the same hosting-command path as the external provider CLIs, so cancellation,
 // command logging and error reporting stay in one place.
 const GerritTool = "gerrit"
@@ -113,8 +114,15 @@ type gerritRequest struct {
 	raw              bool
 }
 
+// gerritListedPaths are what the app replaces and deletes on a server: a
+// change's commit message, and an edit of its own that was not published.
+var gerritListedPaths = map[string]*regexp.Regexp{
+	http.MethodPut:    regexp.MustCompile(`^changes/\d+/message$`),
+	http.MethodDelete: regexp.MustCompile(`^changes/\d+/edit$`),
+}
+
 // parseGerritArguments accepts "api [--raw] ENDPOINT" reads and
-// "api --method POST ENDPOINT --body JSON" writes. Raw responses are
+// "api --method METHOD ENDPOINT --body JSON" writes. Raw responses are
 // needed for Gerrit's base64 patch and file-content endpoints; all other
 // responses have the XSSI prefix removed before they reach a JSON decoder.
 func parseGerritArguments(arguments []string) (gerritRequest, error) {
@@ -149,7 +157,9 @@ func parseGerritArguments(arguments []string) (gerritRequest, error) {
 		return request, errors.New("gerrit: endpoints are relative to the configured server")
 	}
 	if request.method != http.MethodGet && request.method != http.MethodPost {
-		return request, fmt.Errorf("gerrit: method %s is not supported", request.method)
+		if paths := gerritListedPaths[request.method]; paths == nil || !paths.MatchString(request.endpoint) {
+			return request, fmt.Errorf("gerrit: %s is not supported here", request.method)
+		}
 	}
 	if request.body != nil && (request.method == http.MethodGet || !json.Valid(request.body)) {
 		return request, errors.New("gerrit: a request body needs POST and valid JSON")
@@ -273,9 +283,12 @@ func gerritErrorMessage(data []byte) string {
 	text := strings.TrimSpace(string(stripGerritPrefix(data)))
 	var shape struct {
 		Message string `json:"message"`
+		Error   string `json:"error"`
 	}
-	if json.Unmarshal(data, &shape) == nil && strings.TrimSpace(shape.Message) != "" {
-		text = strings.TrimSpace(shape.Message)
+	if json.Unmarshal(stripGerritPrefix(data), &shape) == nil {
+		if message := strings.TrimSpace(cmp.Or(shape.Message, shape.Error)); message != "" {
+			text = message
+		}
 	}
 	if text == "" || len(text) > 400 || looksLikeHTML(text) {
 		return ""

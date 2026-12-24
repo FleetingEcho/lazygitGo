@@ -222,14 +222,6 @@ func TestBitbucketCloudDetail(t *testing.T) {
 	}
 }
 
-func TestBitbucketIsReadOnly(t *testing.T) {
-	runner := &bitbucketRunner{tool: bitbucketCloudTool}
-	err := NewCLIClient(runner).Mutate(context.Background(), ChangeRequest{Provider: Bitbucket, Number: 7}, Mutation{Kind: MutationComment, Body: "hi"})
-	if err == nil || !strings.Contains(err.Error(), "read-only") || len(runner.calls) != 0 {
-		t.Fatalf("err = %v, calls = %+v", err, runner.calls)
-	}
-}
-
 func TestBitbucketRefusesOtherProvidersRequests(t *testing.T) {
 	runner := &bitbucketRunner{tool: bitbucketCloudTool}
 	if err := NewCLIClient(runner).Mutate(context.Background(), ChangeRequest{Provider: GitHub, Number: 1}, Mutation{Kind: MutationApprove}); err == nil {

@@ -85,10 +85,13 @@ type giteaPull struct {
 	MergeBase string      `json:"merge_base"`
 	Merged    bool        `json:"merged"`
 	Mergeable bool        `json:"mergeable"`
-	CreatedAt string      `json:"created_at"`
-	UpdatedAt string      `json:"updated_at"`
-	MergedAt  string      `json:"merged_at"`
-	ClosedAt  string      `json:"closed_at"`
+	Locked    bool        `json:"is_locked"`
+	// MaintainerEdit lets who may write to the target push to a fork's branch.
+	MaintainerEdit bool   `json:"allow_maintainer_edit"`
+	CreatedAt      string `json:"created_at"`
+	UpdatedAt      string `json:"updated_at"`
+	MergedAt       string `json:"merged_at"`
+	ClosedAt       string `json:"closed_at"`
 }
 
 // giteaDraft reads the draft flag. Older servers have no "draft" field and
@@ -258,9 +261,10 @@ func (c *cliClient) searchGitea(ctx context.Context, query Query, filter StateFi
 
 // giteaUnknownUser reports the error Gitea and Forgejo return when an author
 // or assignee filter names no existing user, such as a partly typed @name.
-// They answer 400 or 404 with no error code, only this text.
+// They answer 400 or 404 with no error code, only this text. Forgejo has the
+// same words, with a 401, for a token it does not know.
 func giteaUnknownUser(err error) bool {
-	return strings.Contains(err.Error(), "user does not exist")
+	return strings.Contains(err.Error(), "user does not exist") && !credentialsRejected(err)
 }
 
 func (c *cliClient) giteaPulls(ctx context.Context, endpoint string) ([]giteaPull, error) {
@@ -409,10 +413,12 @@ func (c giteaReviewComment) target() (line int, oldSide bool, text string, ok bo
 	return line, oldSide, "", false
 }
 
-// diffLine is one line of a patch, with 0 for the side it is not on.
+// diffLine is one line of a patch, with 0 for the side it is not on, and how
+// far each side has come at it.
 type diffLine struct {
-	old, new int
-	text     string
+	old, new         int
+	nextOld, nextNew int
+	text             string
 }
 
 // diffLines lists the lines of a patch's hunks.
@@ -429,7 +435,7 @@ func diffLines(patch string) iter.Seq[diffLine] {
 			if !inside || line == "" || line[0] == '\\' {
 				continue
 			}
-			at := diffLine{old: old, new: new, text: strings.TrimSuffix(line[1:], "\r")}
+			at := diffLine{old: old, new: new, nextOld: old, nextNew: new, text: strings.TrimSuffix(line[1:], "\r")}
 			switch line[0] {
 			case '+':
 				at.old = 0
@@ -749,10 +755,15 @@ func giteaSidebar(pull giteaPull, reviews []giteaReview, comments []giteaComment
 		}
 	}
 	verdict := map[string]string{}
+	asked := map[string]bool{}
 	reviewers := map[string]giteaUser{}
 	var order []string
 	for _, review := range reviews {
 		state := strings.ToUpper(review.State)
+		// Asking someone is an entry too, which their answer comes after.
+		if state != "PENDING" {
+			asked[review.User.Login] = state == "REQUEST_REVIEW"
+		}
 		if review.Dismissed || (state != "APPROVED" && state != "REQUEST_CHANGES") {
 			continue
 		}
@@ -771,11 +782,11 @@ func giteaSidebar(pull giteaPull, reviews []giteaReview, comments []giteaComment
 			continue
 		}
 		seen[user.Login] = true
-		side.Reviewers = append(side.Reviewers, Reviewer{Person: user.person(), Approved: verdict[user.Login] == "APPROVED"})
+		side.Reviewers = append(side.Reviewers, giteaReviewer(user, verdict[user.Login], asked[user.Login]))
 	}
 	for _, login := range order {
 		if !seen[login] {
-			side.Reviewers = append(side.Reviewers, Reviewer{Person: reviewers[login].person(), Approved: verdict[login] == "APPROVED"})
+			side.Reviewers = append(side.Reviewers, giteaReviewer(reviewers[login], verdict[login], false))
 		}
 	}
 	sort.SliceStable(side.Reviewers, func(i, j int) bool { return side.Reviewers[i].Username < side.Reviewers[j].Username })
@@ -803,6 +814,10 @@ func giteaSidebar(pull giteaPull, reviews []giteaReview, comments []giteaComment
 		add(review.User)
 	}
 	return side
+}
+
+func giteaReviewer(user giteaUser, verdict string, asked bool) Reviewer {
+	return Reviewer{Person: user.person(), Requested: asked, Awaited: asked, Approved: verdict == "APPROVED", ChangesRequested: verdict == "REQUEST_CHANGES"}
 }
 
 // parseGiteaChecks maps a combined commit status. Each status state is

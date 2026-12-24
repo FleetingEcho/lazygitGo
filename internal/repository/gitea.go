@@ -141,9 +141,8 @@ type giteaRequest struct {
 }
 
 // parseGiteaArguments accepts "api [--method METHOD] ENDPOINT [--body JSON]".
-// GET, POST and PATCH are allowed: the app reads, comments, reviews, merges and
-// edits a pull request's state and title. It deletes comments, and takes back a
-// merge the server was told to make later; nothing else.
+// GET, POST and PATCH are allowed. What it may replace or delete is listed: a
+// mistake in an address must not cost a branch or a repository.
 func parseGiteaArguments(arguments []string) (giteaRequest, error) {
 	request := giteaRequest{method: http.MethodGet}
 	if len(arguments) < 2 || arguments[0] != "api" {
@@ -174,9 +173,13 @@ func parseGiteaArguments(arguments []string) (giteaRequest, error) {
 	if strings.Contains(request.endpoint, "://") || strings.HasPrefix(request.endpoint, "//") {
 		return request, errors.New("gitea: endpoints are relative to the configured server")
 	}
-	mayDelete := request.method == http.MethodDelete &&
-		(giteaCommentPath.MatchString(request.endpoint) || giteaScheduledMergePath.MatchString(request.endpoint))
-	if request.method != http.MethodGet && request.method != http.MethodPost && request.method != http.MethodPatch && !mayDelete {
+	switch request.method {
+	case http.MethodGet, http.MethodPost, http.MethodPatch:
+	case http.MethodPut, http.MethodDelete:
+		if !giteaListedPaths[request.method].MatchString(request.endpoint) || strings.Contains(request.endpoint+"/", "/../") {
+			return request, fmt.Errorf("gitea: %s is not supported here", request.method)
+		}
+	default:
 		return request, fmt.Errorf("gitea: method %s is not supported", request.method)
 	}
 	if request.body != nil && !json.Valid(request.body) {
@@ -188,9 +191,13 @@ func parseGiteaArguments(arguments []string) (giteaRequest, error) {
 	return request, nil
 }
 
-var giteaCommentPath = regexp.MustCompile(`^\{repository\}/(issues|pulls/\d+/reviews/\d+)/comments/\d+$`)
-
-var giteaScheduledMergePath = regexp.MustCompile(`^\{repository\}/pulls/\d+/merge$`)
+// giteaListedPaths are what the app replaces: a file, as a commit, and the
+// labels of an issue or request. And what it deletes: comments and reviews, the
+// asking of reviewers, and a merge the server was told to make later.
+var giteaListedPaths = map[string]*regexp.Regexp{
+	http.MethodPut:    regexp.MustCompile(`^(\{repository\}|repos/[^/?]+/[^/?]+)/contents/[^?]+$|^\{repository\}/issues/\d+/labels$`),
+	http.MethodDelete: regexp.MustCompile(`^\{repository\}/((issues|pulls/\d+/reviews/\d+)/comments/\d+|pulls/\d+/(merge|requested_reviewers|reviews/\d+))$`),
+}
 
 // giteaHTTPClient is a seam for tests.
 var giteaHTTPClient = &http.Client{Timeout: 60 * time.Second}

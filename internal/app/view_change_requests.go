@@ -35,6 +35,7 @@ type changeRequestsUIState struct {
 	loaded        bool
 	err           string
 	errorTitle    string
+	errRemedy     string // what to do about err, as UI text; empty where nothing is known
 	token         uint64
 	workContext   context.Context
 	cancelWork    context.CancelFunc
@@ -79,6 +80,17 @@ type changeRequestsUIState struct {
 	drafts     map[string]requestDrafts
 	lineTarget *forge.LineTarget
 	lineDraft  string
+	// review is what waits to be sent as a review; reviewing shows its dialog,
+	// and noteSerial numbers its comments.
+	review     requestReview
+	reviewing  bool
+	noteSerial int
+	// lineReveal is the line of the diff to scroll to.
+	lineReveal *requestPlace
+	// editFor is the comment being rewritten, and editDraft its new text.
+	editFor, editDraft string
+	// editor is the dialog of the title and the description.
+	editor requestEditor
 	// putAway holds the unsent text of the threads and lines whose box is
 	// closed because another was opened.
 	putAway map[string]string
@@ -86,17 +98,15 @@ type changeRequestsUIState struct {
 	mdDetail  *forge.Detail
 	lineSide  editor.DiffSide
 	diffLines requestDiffLines
-	// readOnly is set when the token is known not to allow changes; every
-	// control that would write is then hidden.
-	readOnly bool
+	// readOnly is why the token allows no changes, as UI text, and empty where
+	// it does; every control that would write is then hidden.
+	readOnly string
 	// standing is what can be done to the selected request; nil until read.
 	standing    *forge.Standing
 	standingErr string
 	// viewer is the account the last standing was read with, kept while
 	// another request's is on its way.
 	viewer, viewerAvatar string
-	// creating is set while a new request's form is prepared or sent.
-	creating bool
 	// created is a request just opened here. A host's listing can lag behind
 	// it (GitHub's goes through search), so it is added until listed.
 	created *forge.ChangeRequest
@@ -192,6 +202,8 @@ type requestDrafts struct {
 	comment, reply, replyFor, line string
 	lineTarget                     *forge.LineTarget
 	lineSide                       editor.DiffSide
+	review                         requestReview
+	edit, editFor                  string
 	err                            string
 }
 
@@ -201,7 +213,7 @@ func (cr *changeRequestsUIState) draftsOf(key string) requestDrafts {
 	}
 	return requestDrafts{
 		comment: cr.commentDraft, reply: cr.replyDraft, replyFor: cr.replyFor, line: cr.lineDraft,
-		lineTarget: cr.lineTarget, lineSide: cr.lineSide, err: cr.mutationErr,
+		lineTarget: cr.lineTarget, lineSide: cr.lineSide, review: cr.review, edit: cr.editDraft, editFor: cr.editFor, err: cr.mutationErr,
 	}
 }
 
@@ -215,10 +227,12 @@ func (cr *changeRequestsUIState) setDraftsOf(key string, d requestDrafts) {
 	}
 	cr.commentDraft, cr.replyDraft, cr.replyFor, cr.lineDraft = d.comment, d.reply, d.replyFor, d.line
 	cr.lineTarget, cr.lineSide, cr.mutationErr = d.lineTarget, d.lineSide, d.err
+	cr.review, cr.editDraft, cr.editFor = d.review, d.edit, d.editFor
 }
 
 func lineDraftKey(request string, target *forge.LineTarget, side editor.DiffSide) string {
-	return fmt.Sprintf("%s\x00line\x00%s\x00%d\x00%d\x00%d", request, target.Path, target.OldLine, target.NewLine, side)
+	return fmt.Sprintf("%s\x00line\x00%s\x00%d\x00%d\x00%d\x00%d\x00%d", request, target.Path, target.OldLine, target.NewLine,
+		target.StartOldLine, target.StartNewLine, side)
 }
 
 func replyDraftKey(request, id string) string { return request + "\x00reply\x00" + id }
@@ -257,7 +271,7 @@ func (cr *changeRequestsUIState) openLine(target *forge.LineTarget, side editor.
 		closing = lineDraftKey(cr.draftFor, cr.lineTarget, cr.lineSide)
 	}
 	cr.lineDraft = cr.swapDraft(closing, cr.lineDraft, lineDraftKey(cr.draftFor, target, side))
-	cr.lineTarget, cr.lineSide = target, side
+	cr.lineTarget, cr.lineSide, cr.review.editing = target, side, 0
 }
 
 // showDraftsOf puts away the drafts of the request shown before and takes out
@@ -299,7 +313,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.selected = -1
 	a.changeRequests.loading = false
 	a.changeRequests.loaded = false
-	a.changeRequests.err, a.changeRequests.errorTitle = "", ""
+	a.changeRequests.err, a.changeRequests.errorTitle, a.changeRequests.errRemedy = "", "", ""
 	a.changeRequests.commentDraft = ""
 	a.changeRequests.replyDraft = ""
 	a.changeRequests.replyFor = ""
@@ -315,9 +329,11 @@ func (a *app) resetChangeRequests() {
 	a.closeCheckLog()
 	a.changeRequests.lineTarget = nil
 	a.changeRequests.lineDraft = ""
+	a.changeRequests.review, a.changeRequests.reviewing = requestReview{}, false
+	a.changeRequests.editFor, a.changeRequests.editDraft = "", ""
+	a.changeRequests.editor = requestEditor{}
 	a.changeRequests.draftFor, a.changeRequests.drafts, a.changeRequests.putAway = "", nil, nil
-	a.changeRequests.readOnly = false
-	a.changeRequests.creating = false
+	a.changeRequests.readOnly = ""
 	a.changeRequests.created = nil
 	a.changeRequests.viewer, a.changeRequests.viewerAvatar = "", ""
 	a.changeRequests.search, a.changeRequests.searchApplied = "", ""
@@ -396,7 +412,16 @@ func projectPageURL(items []forge.ChangeRequest, gitlab, github string) string {
 // provider this app only reads, a read-only token, or a read-only workspace.
 func (a *app) requestReadOnly() bool {
 	item, ok := a.selectedChangeRequest()
-	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnly || !a.canWriteToHost()
+	return !ok || !forge.CanWrite(item.Provider) || a.changeRequests.readOnlyReason() != "" || !a.canWriteToHost()
+}
+
+// readOnlyReason is why nothing about the chosen request can be changed: the
+// token, or what the server said of the repository. It is empty where it can.
+func (cr *changeRequestsUIState) readOnlyReason() string {
+	if cr.readOnly == "" && cr.standing != nil {
+		return cr.standing.ReadOnly
+	}
+	return cr.readOnly
 }
 
 // requestNumberLink is the #number of a list row; it opens the request's page
@@ -485,9 +510,16 @@ func (a *app) loadMoreChangeRequests() {
 }
 
 func (a *app) failChangeRequests(err error) {
-	a.changeRequests.err = changeRequestErrorMessage(err)
+	err = forge.ExplainList(err)
+	a.changeRequests.err, a.changeRequests.errRemedy = changeRequestErrorMessage(err), ""
 	detail := strings.ToLower(err.Error())
+	var known *forge.AccessError
+	if errors.As(err, &known) {
+		a.changeRequests.errRemedy = known.Hint
+	}
 	switch {
+	case known != nil && (known.Hint == forge.HintSignInRejected || known.Hint == forge.HintAnonymousAccess):
+		a.changeRequests.errorTitle = "Sign in to view pull requests"
 	case strings.Contains(detail, "not logged in"), strings.Contains(detail, "not authenticated"),
 		strings.Contains(detail, "authentication failed"), strings.Contains(detail, "http 401"),
 		strings.Contains(detail, "please run: gh auth login"),
@@ -553,6 +585,7 @@ func (a *app) loadChangeRequests() {
 	a.resetChangeRequestDetail()
 	go func() {
 		defer a.recoverBackground()
+		capabilities := readCapabilities(ctx, client)
 		items, err := client.Search(ctx, query, changeRequestPage)
 		if ctx.Err() != nil {
 			return
@@ -574,12 +607,12 @@ func (a *app) loadChangeRequests() {
 				provider = forge.Gerrit
 			}
 		}
-		caps, capsErr := client.Capabilities(ctx)
+		caps := <-capabilities
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.token || generation != a.generation {
 				return false
 			}
-			a.changeRequests.readOnly = capsErr == nil && !caps.CanWrite
+			a.changeRequests.readOnly = caps.ReadOnly
 			if provider != "" {
 				a.changeRequests.provider = provider
 			}
@@ -749,10 +782,15 @@ func unsupportedHost(err error) bool {
 }
 
 // changeRequestErrorMessage turns "cannot tell the provider" into what to do
-// about it; any other failure keeps its own (redacted) text.
+// about it, and puts the remedy of any other failure, where there is one, ahead
+// of its own (redacted) words.
 func changeRequestErrorMessage(err error) string {
 	if unsupportedHost(err) {
 		return tr("This repository's git remote uses a host the app cannot match to GitHub or GitLab. Open “Connect host”, enter your server address, and put this remote's host name in “Git remote host”.")
+	}
+	var known *forge.AccessError
+	if errors.As(forge.ExplainList(err), &known) {
+		return tr(known.Hint) + "\n\n" + strings.Join(strings.Fields(safeError(known.Err)), " ")
 	}
 	return safeError(err)
 }
@@ -818,11 +856,11 @@ func (a *app) loadChangeRequestDetail(item forge.ChangeRequest, force bool) {
 			a.changeRequests.detailLoading = false
 			a.changeRequests.detailRereading = false
 			if err != nil && reread {
-				a.notify("warning", tr("Could not reload the request"), safeError(err))
+				a.notify("warning", tr("Could not reload the request"), safeError(forge.Explain(err)))
 				return true
 			}
 			if err != nil {
-				a.changeRequests.detailErr = safeError(err)
+				a.changeRequests.detailErr = safeError(forge.Explain(err))
 				return true
 			}
 			a.showRequestDetail(item, detail)
@@ -852,7 +890,7 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	cr := &a.changeRequests
 	cr.showDraftsOf(key)
 	cr.mutationBusy, cr.mutationErr = true, ""
-	cr.quiet = mutation.Kind != forge.MutationResolve && mutation.Kind != forge.MutationApprove
+	cr.quiet = mutation.Kind != forge.MutationResolve && mutation.Kind != forge.MutationApprove && mutation.Kind != forge.MutationWithdraw
 	uploader := a.uploader()
 	// It shows at once, and its box is free again.
 	drafts := cr.draftsOf(key)
@@ -870,13 +908,7 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	a.placeLineCommentBox()
 	go func() {
 		defer a.recoverBackground()
-		var err error
-		ctx, cancel := hostingWriteContext(writing)
-		defer cancel()
-		ctx, mutation.Body, err = a.draftImages.postedBody(ctx, uploader, mutation.Body)
-		if err == nil {
-			err = client.Mutate(ctx, item, mutation)
-		}
+		err := a.draftFiles.post(writing, uploader, func(ctx context.Context) error { return client.Mutate(ctx, item, mutation) }, &mutation.Body)
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.mutationToken || generation != a.generation {
 				return a.notifyLeftWrite("The request was not changed", requestNumberText(item)+" "+item.Title, err)
@@ -887,7 +919,8 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 			selected, selectedOK := a.selectedChangeRequest()
 			shown := selectedOK && changeRequestKey(selected) == key
 			drafts := cr.draftsOf(key)
-			if err != nil {
+			lost := forge.PostedWithoutFiles(err)
+			if err != nil && !lost {
 				if expected != nil && cr.detail == expected {
 					cr.detail = before
 				}
@@ -901,13 +934,10 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 				a.notify("error", "The request was not changed", requestNumberText(item)+" "+item.Title+": "+drafts.err)
 				return true
 			}
-			switch mutation.Kind {
-			case forge.MutationComment, forge.MutationReply, forge.MutationLineComment:
-				a.notify("success", tr("Comment posted"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
-			case forge.MutationDelete:
-				a.notify("success", tr("Comment deleted"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
-			case forge.MutationApprove:
-				a.notify("success", tr("Request approved"), fmt.Sprintf("%s %s", changeRequestKind(item.Provider), requestNumberText(item)))
+			if lost {
+				a.notify("error", "Posted, but its files were not added", safeError(err))
+			} else if done := mutationDone(mutation); done != "" {
+				a.notify("success", done, changeRequestKind(item.Provider)+" "+requestNumberText(item))
 			}
 			if !shown {
 				// Going back to it reads what was just written.
@@ -918,6 +948,27 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 			return true
 		})
 	}()
+}
+
+// mutationDone is the notice of a change that went through, and empty where the
+// page itself shows it.
+func mutationDone(mutation forge.Mutation) string {
+	switch mutation.Kind {
+	case forge.MutationComment, forge.MutationReply, forge.MutationLineComment:
+		return "Comment posted"
+	case forge.MutationEdit:
+		return "Comment changed"
+	case forge.MutationDelete:
+		return "Comment deleted"
+	case forge.MutationApprove:
+		return "Request approved"
+	case forge.MutationWithdraw:
+		if mutation.Verdict == forge.VerdictChanges {
+			return "Took back your request for changes"
+		}
+		return "Took back your approval"
+	}
+	return ""
 }
 
 func (a *app) selectedChangeRequest() (forge.ChangeRequest, bool) {

@@ -304,14 +304,38 @@ func safeError(err error) string {
 	if errors.Is(err, repository.ErrJJWorkingCopyChanged) {
 		return tr("The working copy changed. Review your draft before applying it.")
 	}
-	if errors.Is(err, forge.ErrNothingToWaitFor) {
-		return tr(forge.ErrNothingToWaitFor.Error())
-	}
-	var access *forge.AccessError
-	if errors.As(err, &access) {
-		return tr(access.Hint) + " " + safeError(access.Err)
+	if message, ok := hostingFailure(err); ok {
+		return message
 	}
 	return repository.RedactSecrets(dropRepeatedOutput(err.Error()))
+}
+
+// hostingFailure tells what the hosting layer says in the app's own words in
+// the reader's language, beside the server's own.
+func hostingFailure(err error) (string, bool) {
+	var (
+		access  *forge.AccessError
+		upload  *notUploadedError
+		files   *forge.FilesError
+		notice  forge.Notice
+		refusal repository.UploadRefusal
+	)
+	// The one that wraps the others comes first.
+	switch {
+	case errors.As(err, &upload):
+		return trf("%s was not uploaded, so nothing was posted.", upload.name) + " " + safeError(upload.err), true
+	case errors.As(err, &files) && files.Posted:
+		return tr("It was posted without its files.") + " " + safeError(files.Err), true
+	case files != nil:
+		return tr("The file was not uploaded, so nothing was posted.") + " " + safeError(files.Err), true
+	case errors.As(err, &access):
+		return tr(access.Hint) + " " + safeError(access.Err), true
+	case errors.As(err, &notice):
+		return tr(string(notice)), true
+	case errors.As(err, &refusal):
+		return tr(string(refusal)), true
+	}
+	return "", false
 }
 
 // dropRepeatedOutput removes git's output when a message carries it twice: a

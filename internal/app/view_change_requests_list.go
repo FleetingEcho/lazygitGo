@@ -2,14 +2,12 @@ package app
 
 import (
 	"fmt"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -111,111 +109,6 @@ func defaultNewChangeRequestURL(provider, project string) string {
 	return ""
 }
 
-func (a *app) changeRequestRemoteProject() (provider, project string) {
-	account, bound := a.boundHostingAccount()
-	if bound && account.Project != "" {
-		projectURL, err := url.JoinPath(account.URL, account.Project)
-		if err == nil {
-			if web, ok := normalizeRemoteWebURL(projectURL); ok {
-				return account.Provider, web
-			}
-		}
-	}
-
-	upstream := ""
-	for _, branch := range a.snapshot.Branches {
-		if branch.Name == a.snapshot.Branch {
-			upstream = branch.UpstreamRemote
-			break
-		}
-	}
-	for _, remote := range a.snapshot.Remotes {
-		remoteProvider, remoteProject := a.requestRemoteProject(remote, account, bound)
-		if remoteProject == "" {
-			continue
-		}
-		if remote.Name == upstream {
-			return remoteProvider, remoteProject
-		}
-		if project == "" || remote.Name == "origin" {
-			provider, project = remoteProvider, remoteProject
-		}
-	}
-	return provider, project
-}
-
-func (a *app) requestRemoteProject(remote repository.Remote, account hostingAccount, bound bool) (string, string) {
-	web := a.remoteWebAddress(remote)
-	parsed, err := url.Parse(web)
-	if err != nil || !strings.Contains(strings.Trim(parsed.Path, "/"), "/") {
-		return "", ""
-	}
-	parsed.Path = remoteWebRepositoryPath(parsed.Path)
-	parsed.RawPath, parsed.RawQuery, parsed.Fragment = "", "", ""
-	parsed.ForceQuery = false
-	remoteProject := parsed.String()
-	var remoteProvider string
-	if bound {
-		host := strings.ToLower(parsed.Hostname())
-		if host != hostingHostname(account.URL) && !slices.Contains(account.Aliases, host) {
-			return "", ""
-		}
-		remoteProject, err = url.JoinPath(account.URL, parsed.EscapedPath())
-		if err != nil {
-			return "", ""
-		}
-		remoteProvider = account.Provider
-	} else {
-		switch strings.ToLower(parsed.Hostname()) {
-		case "github.com":
-			remoteProvider = hostingProviderGitHub
-		case "gitlab.com":
-			remoteProvider = hostingProviderGitLab
-		case "bitbucket.org":
-			remoteProvider = hostingProviderBitbucket
-		case "codeberg.org":
-			remoteProvider = hostingProviderGitea
-		default:
-			return "", ""
-		}
-	}
-	return remoteProvider, remoteProject
-}
-
-func (a *app) changeRequestProjectLabel() string {
-	project := ""
-	for _, item := range a.changeRequests.items {
-		if item.Provider == forge.Gerrit {
-			if root, gerritProject, ok := gerritRequestParts(item.URL); ok {
-				project = root + "/admin/repos/" + url.PathEscape(gerritProject)
-				break
-			}
-		}
-		project, _ = bitbucketRequestBase(item.URL)
-		if project == "" && item.Provider == forge.Gitea {
-			project, _ = giteaRequestBase(item.URL)
-		}
-		if project == "" {
-			project, _ = requestWebBase(item.URL)
-		}
-		if project != "" {
-			break
-		}
-	}
-	if project == "" {
-		_, project = a.changeRequestRemoteProject()
-	}
-	web, ok := normalizeRemoteWebURL(project)
-	if !ok {
-		return ""
-	}
-	parsed, err := url.Parse(web)
-	if err != nil {
-		return ""
-	}
-	return parsed.Host + strings.TrimRight(parsed.Path, "/")
-}
-
 // requestTitle shows a request's title with each issue in it a link, as in its
 // description.
 func (a *app) requestTitle(title string) ui.Element {
@@ -234,20 +127,16 @@ func (a *app) requestTitle(title string) ui.Element {
 	})
 }
 
-func (a *app) openRequestLink(link string) {
-	if a.openExternalURL == nil || strings.HasPrefix(link, "#") {
+func (a *app) openRequestLink(link string) { a.openHostedLink(a.chosenRequestURL(), link) }
+
+// openHostedLink opens a link written in the request or the issue at page.
+func (a *app) openHostedLink(page, link string) {
+	link = strings.TrimSpace(link)
+	// A file still on its way up has no address yet.
+	if a.openExternalURL == nil || strings.HasPrefix(link, "#") || strings.HasPrefix(link, draftFilePrefix) {
 		return
 	}
-	target, err := url.Parse(strings.TrimSpace(link))
-	if err != nil {
-		return
-	}
-	if item, ok := a.selectedChangeRequest(); ok && !target.IsAbs() {
-		if base, err := url.Parse(item.URL); err == nil {
-			target = base.ResolveReference(target)
-		}
-	}
-	if resolved := target.String(); ui.SafeToOpen(resolved) {
+	if resolved := hostedLink(page, link); ui.SafeToOpen(resolved) {
 		if number, ok := a.hostIssueNumber(resolved); ok && a.sectionVisible(sectionIssues) {
 			a.openIssueHere(number, resolved)
 			return
@@ -256,11 +145,13 @@ func (a *app) openRequestLink(link string) {
 	}
 }
 
-// openMarkdownLink is openRequestLink for a Markdown view, which leaves every
-// link to it.
-func (a *app) openMarkdownLink(link string) bool {
-	a.openRequestLink(link)
-	return true
+// markdownLinks opens the links of a Markdown view that shows a text of the
+// request or the issue at page.
+func (a *app) markdownLinks(page string) func(string) bool {
+	return safeEventBool(func(link string) bool {
+		a.openHostedLink(page, link)
+		return true
+	})
 }
 
 func (a *app) requestMarkdown(text string) { a.hostingMarkdown(text, a.requestMarkdownOptions) }
@@ -285,7 +176,7 @@ func (a *app) requestMarkdownOptions() *markdown.Options {
 		}
 		images := a.commentImages(a.changeRequestWorkContext(), page, signed)
 		cr.mdDetail = cr.detail
-		cr.md, cr.mdPage = &markdown.Options{OnLink: safeEventBool(a.openMarkdownLink), LoadImage: images.load}, page
+		cr.md, cr.mdPage = &markdown.Options{OnLink: a.markdownLinks(page), LoadImage: images.load}, page
 	}
 	return cr.md
 }
@@ -310,7 +201,6 @@ func (a *app) changeRequestsView() {
 
 func (a *app) changeRequestListPane() {
 	cr := &a.changeRequests
-	muted := s.TextColor(s.Palette.TextMuted)
 	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(pullRequestIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
@@ -322,18 +212,13 @@ func (a *app) changeRequestListPane() {
 			}), func() {
 				changeRequestCountBadge(func() (int, bool) { return len(cr.items), cr.more })
 			})
-			create := func() string { create, _ := a.changeRequestToolbarURLs(); return create }
 			issues := func() string { _, issues := a.changeRequestToolbarURLs(); return issues }
 			jjCreate := buttonAction("New pull request", "Open the page that creates a pull or merge request", plusIcon, 14, 3, 2,
 				func() bool { return a.actionBusy || a.openExternalURL == nil }, a.openJJRequestForm)
 			jjCreate.show = a.jjMode
-			gitCreate := a.requestPageAction("New pull request", "Open the page that creates a pull or merge request", plusIcon, 2, create)
-			gitCreate.show = func() bool {
-				return !a.jjMode() && a.canMutateGitWorkspace() && !a.requestCreateInApp() && !a.gerritProject()
-			}
-			appCreate := buttonAction("New pull request", "Open a pull or merge request for the current branch", plusIcon, 14, 3, 2,
-				func() bool { return a.actionBusy || cr.creating }, a.openNewRequest)
-			appCreate.show = a.requestCreateInApp
+			create := buttonAction("New pull request", "Open a pull or merge request for the current branch", plusIcon, 14, 3, 2,
+				nil, a.openNewRequest)
+			create.show = a.requestCreateInApp
 			// Gerrit has no page to create a change on: a push makes it.
 			reviewPush := buttonAction("Push for review", "Push the new commits to Gerrit as changes", pushIcon, 14, 3, 2,
 				func() bool { return a.actionBusy }, a.openReviewPush)
@@ -353,8 +238,7 @@ func (a *app) changeRequestListPane() {
 				refreshAction(listRefresh{label: "Refresh pull requests", tooltip: "Reload pull and merge requests from the server",
 					busy: func() bool { return cr.loading }, run: a.refreshChangeRequests}, 1),
 				jjCreate,
-				gitCreate,
-				appCreate,
+				create,
 				reviewPush,
 				openIssues,
 				buttonAction("Pull request inbox", "Open requests from all your repositories", inboxIcon, 14, 3, 3, nil, a.openRequestInbox),
@@ -363,9 +247,12 @@ func (a *app) changeRequestListPane() {
 					func() bool { return len(cr.filters.parts()) > 0 }, a.openChangeRequestFilters),
 			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane") })
 		})
-		project := ui.NewMemo(live(a.changeRequestProjectLabel))
-		ui.Show(func() bool { return project.Get() != "" }, func() {
-			ui.Text(project).Style(muted, smallText(1), s.SingleLine(true)).Tooltip(project)
+		a.hostedProjectLine()
+		a.readOnlyLine(func() string {
+			if !cr.loaded || cr.err != "" {
+				return ""
+			}
+			return cr.readOnlyReason()
 		})
 		a.changeRequestStateTabs()
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -434,6 +321,8 @@ func (a *app) changeRequestStateTabs() {
 type requestListState struct {
 	kind       int // requestListLoading and below
 	title      string
+	remedy     string // what to do about the failure, where that is known
+	said       string // the server's or the tool's own words
 	notApplied bool
 }
 
@@ -450,7 +339,7 @@ func (a *app) changeRequestListState() requestListState {
 	case cr.loading && len(cr.items) == 0:
 		return requestListState{kind: requestListLoading}
 	case cr.err != "":
-		return requestListState{kind: requestListFailed, title: cr.errorTitle, notApplied: a.hostingNotApplied()}
+		return requestListState{kind: requestListFailed, title: cr.errorTitle, remedy: cr.errRemedy, said: cr.err, notApplied: a.hostingNotApplied()}
 	case cr.loaded && len(cr.items) == 0:
 		return requestListState{kind: requestListEmpty}
 	}
@@ -469,13 +358,21 @@ func (a *app) changeRequestListBody(state requestListState) {
 			title := state.title
 			guidance := "Check your Git hosting settings, then click Refresh to try again."
 			buttonLabel := "Git hosting settings"
+			said := state.said
+			if state.remedy != "" {
+				guidance = state.remedy
+				_, said, _ = strings.Cut(said, "\n\n")
+			}
 			if state.notApplied {
-				title = "Git hosting is turned off"
+				title, said = "Git hosting is turned off", ""
 				guidance = "Select a Git hosting configuration for this repository to see its pull requests."
 				buttonLabel = "Set up configuration"
 			}
 			ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.TextAlign(s.Center))
 			ui.Text(tr(guidance)).Style(muted, s.TextAlign(s.Center))
+			if said != "" {
+				ui.Text(said).Selectable().Style(muted, smallText(1), s.TextAlign(s.Center), s.MaxLines(6), s.Ellipsis("…"))
+			}
 			navButton(tr(buttonLabel)).OnClick(handler(a.openHostingAccess))
 		})
 		return
@@ -490,6 +387,7 @@ func (a *app) changeRequestListBody(state requestListState) {
 				}
 				return tr(a.requestWord("No matching pull requests", "No matching merge requests"))
 			})).Style(muted, s.TextAlign(s.Center))
+			a.otherHostedProjects()
 		})
 		return
 	}
@@ -636,7 +534,7 @@ type requestBodySignature struct {
 	issues           issueRules
 	loading          bool
 	detail           *forge.Detail
-	readOnly         bool // the comment box gives way to the reason
+	readOnly         string // the comment box gives way to it
 }
 
 func (a *app) changeRequestDetailPane() {
@@ -661,7 +559,7 @@ func (a *app) changeRequestDetailPane() {
 				return requestBodySignature{
 					key: changeRequestKey(item), err: cr.detailErr, loading: cr.detailLoading, detail: cr.detail,
 					hidden: strings.Join(a.settings.HiddenRequestParts, ","), issues: a.issueRules(),
-					readOnly: cr.readOnly,
+					readOnly: cr.readOnlyReason(),
 				}
 			}), func(body requestBodySignature) {
 				switch {
@@ -760,6 +658,10 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 }
 
 func (a *app) requestHeaderButtons(item forge.ChangeRequest) {
+	ui.Show(liveBool(a.canEditRequest), func() {
+		flatIconButton("Edit request", "Change the title, the description or the target branch", editIcon, 15, 4,
+			func() bool { return a.changeRequests.mutationBusy }, a.openRequestEditor)
+	})
 	ui.Show(liveBool(func() bool { return a.canOpenRequestWorktree(item) }), func() {
 		iconTextButtonState("Open in new worktree", "Fetch this request's code into a folder of its own; your work here stays as it is", worktreesIcon, false,
 			func() bool { return a.actionBusy }, func() { a.openRequestWorktree(item) }).Style(s.NoShrink(true))
@@ -795,21 +697,6 @@ func (a *app) requestHasUpdateNotice(item forge.ChangeRequest) bool {
 	}
 	_, needs := requestNeedsUpdate(detail.MergeStatus)
 	return needs
-}
-
-// requestRemoteName is the remote the request's branches live on: origin when
-// there is one, else the first remote.
-func (a *app) requestRemoteName() string {
-	name := ""
-	for _, remote := range a.snapshot.Remotes {
-		if remote.Name == "origin" {
-			return remote.Name
-		}
-		if name == "" {
-			name = remote.Name
-		}
-	}
-	return name
 }
 
 func (a *app) changeRequestDisplayOptions() {
@@ -980,7 +867,13 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 		a.timelineComment(timelineCard{
 			author: item.Author, avatar: item.AuthorAvatar, said: said, when: item.CreatedAt, mine: func() bool { return a.requestCommentMine(item.Author) },
 			first: true, last: len(entries) == 0 && ended,
-			badges: func() { pill(tr("Author"), s.Palette.TextMuted, nil) },
+			badges: func() {
+				pill(tr("Author"), s.Palette.TextMuted, nil)
+				ui.Show(liveBool(a.canEditRequest), func() {
+					iconButton("Edit description", "Edit description", editIcon,
+						func() bool { return a.changeRequests.mutationBusy }, a.openRequestEditor)
+				})
+			},
 			body: func() {
 				timelineBody(func() {
 					if strings.TrimSpace(detail.Description) == "" {
@@ -1011,7 +904,7 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 		}
 	}
 	if hint != "" {
-		a.timelineLocked(tr(hint))
+		a.timelineLocked(hint)
 	}
 	if writable {
 		a.timelineWriter(timelineComposer{

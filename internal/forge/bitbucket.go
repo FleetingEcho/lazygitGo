@@ -12,12 +12,12 @@ import (
 )
 
 // Bitbucket pull requests come from the app's built-in Bitbucket client,
-// which answers read-only "api ENDPOINT" requests like gh api. Bitbucket
-// support is read-only: listing, detail, comments and build statuses. The one
-// thing it starts is a pipeline of Bitbucket Cloud, to run its checks again.
-// {repository} expands to the repository's API path and {owner} to the Cloud
-// workspace or the Data Center project key. Cloud endpoints are relative to
-// https://api.bitbucket.org/2.0/; Data Center endpoints to the server root.
+// which answers "api ENDPOINT" requests like gh api. {repository} expands to
+// the repository's API path, {owner} to the Cloud workspace or the Data Center
+// project key and {slug} to the repository's own name. Cloud endpoints are
+// relative to https://api.bitbucket.org/2.0/; Data Center endpoints to the
+// server root. Changes are in actions_bitbucket_cloud.go and
+// actions_bitbucket_server.go: the two are different products.
 const (
 	bitbucketCloudTool  = "bitbucket"
 	bitbucketServerTool = "bitbucket-server"
@@ -38,6 +38,7 @@ func bitbucketQuote(value string) string {
 // ---------------------------------------------------------------- listing
 
 type bitbucketCloudUser struct {
+	UUID        string `json:"uuid"`
 	DisplayName string `json:"display_name"`
 	Nickname    string `json:"nickname"`
 	Links       struct {
@@ -55,12 +56,15 @@ func (u bitbucketCloudUser) name() string {
 }
 
 func (u bitbucketCloudUser) person() Person {
-	return Person{Username: u.name(), Name: u.DisplayName, Avatar: safeWebURL(u.Links.Avatar.Href)}
+	return Person{ID: u.UUID, Username: u.name(), Name: u.DisplayName, Avatar: safeWebURL(u.Links.Avatar.Href)}
 }
 
 type bitbucketCloudEndpoint struct {
 	Branch struct {
 		Name string `json:"name"`
+		// Of the target: the ways of merging into it.
+		Strategies      []string `json:"merge_strategies"`
+		DefaultStrategy string   `json:"default_merge_strategy"`
 	} `json:"branch"`
 	Commit struct {
 		Hash string `json:"hash"`
@@ -100,6 +104,8 @@ type bitbucketCloudPull struct {
 	} `json:"links"`
 	Reviewers    []bitbucketCloudUser        `json:"reviewers"`
 	Participants []bitbucketCloudParticipant `json:"participants"`
+	// CloseBranch asks for the source branch to be deleted with the merge.
+	CloseBranch bool `json:"close_source_branch"`
 }
 
 // bitbucketState maps Cloud's OPEN/MERGED/DECLINED/SUPERSEDED and Data
@@ -571,9 +577,12 @@ func flattenBitbucketThreads(comments []bitbucketThread) []Discussion {
 		walk = func(id string) {
 			for _, child := range children[id] {
 				reply := comments[child].discussion
-				root.Replies = append(root.Replies, Comment{
-					ID: reply.ID, Author: reply.Author, AuthorAvatar: reply.AuthorAvatar, Body: reply.Body, CreatedAt: reply.CreatedAt,
-				})
+				// One that was deleted stays only for the answers under it.
+				if reply.CommentID != "" || len(children[reply.ID]) > 0 {
+					root.Replies = append(root.Replies, Comment{
+						ID: reply.CommentID, Author: reply.Author, AuthorAvatar: reply.AuthorAvatar, Body: reply.Body, CreatedAt: reply.CreatedAt,
+					})
+				}
 				walk(reply.ID)
 			}
 		}
@@ -602,23 +611,25 @@ func (c *cliClient) getBitbucketCloud(ctx context.Context, number int) (Detail, 
 		return Detail{}, fmt.Errorf("decode Bitbucket pull request: %w", err)
 	}
 	detail := Detail{
-		Description: pull.Description,
-		BaseSHA:     pull.Destination.Commit.Hash, StartSHA: pull.Destination.Commit.Hash, HeadSHA: pull.Source.Commit.Hash,
+		State: bitbucketState(pull.State), Description: pull.Description,
+		BaseSHA: pull.Destination.Commit.Hash, StartSHA: pull.Destination.Commit.Hash, HeadSHA: pull.Source.Commit.Hash,
 		Side: Sidebar{ApprovalsLeft: -1},
 	}
 	// Reviewers first, as asked; anyone else who approved is still a reviewer.
 	seen := map[string]int{}
 	for _, reviewer := range pull.Reviewers {
 		seen[reviewer.name()] = len(detail.Side.Reviewers)
-		detail.Side.Reviewers = append(detail.Side.Reviewers, Reviewer{Person: reviewer.person()})
+		detail.Side.Reviewers = append(detail.Side.Reviewers, Reviewer{Person: reviewer.person(), Requested: true, Awaited: true})
 	}
 	for _, participant := range pull.Participants {
-		name := participant.User.name()
+		name, changes := participant.User.name(), participant.State == "changes_requested"
 		if index, ok := seen[name]; ok {
-			detail.Side.Reviewers[index].Approved = participant.Approved
-		} else if participant.Approved || participant.Role == "REVIEWER" {
+			reviewer := &detail.Side.Reviewers[index]
+			reviewer.Approved, reviewer.ChangesRequested = participant.Approved, changes
+			reviewer.Awaited = !participant.Approved && !changes
+		} else if participant.Approved || changes || participant.Role == "REVIEWER" {
 			seen[name] = len(detail.Side.Reviewers)
-			detail.Side.Reviewers = append(detail.Side.Reviewers, Reviewer{Person: participant.User.person(), Approved: participant.Approved})
+			detail.Side.Reviewers = append(detail.Side.Reviewers, Reviewer{Person: participant.User.person(), Approved: participant.Approved, ChangesRequested: changes})
 		}
 		detail.Side.Participants = append(detail.Side.Participants, participant.User.person())
 	}
@@ -721,10 +732,12 @@ func (c *cliClient) getBitbucketCloud(ctx context.Context, number int) (Detail, 
 					ID int64 `json:"id"`
 				} `json:"parent"`
 				Inline *struct {
-					Path     string `json:"path"`
-					From     *int   `json:"from"`
-					To       *int   `json:"to"`
-					Outdated bool   `json:"outdated"`
+					Path      string `json:"path"`
+					From      *int   `json:"from"`
+					To        *int   `json:"to"`
+					StartFrom *int   `json:"start_from"`
+					StartTo   *int   `json:"start_to"`
+					Outdated  bool   `json:"outdated"`
 				} `json:"inline"`
 				Resolution *struct {
 					User      bitbucketCloudUser `json:"user"`
@@ -744,17 +757,22 @@ func (c *cliClient) getBitbucketCloud(ctx context.Context, number int) (Detail, 
 				AuthorAvatar: safeWebURL(comment.User.Links.Avatar.Href), Body: comment.Content.Raw,
 				CreatedAt: parseTime(comment.CreatedOn),
 			}
-			discussion.ReplyID = discussion.ID
+			discussion.ReplyID, discussion.CommentID = discussion.ID, discussion.ID
 			if comment.Deleted {
-				discussion.Body = "(deleted)"
+				discussion.Body, discussion.CommentID = "(deleted)", ""
 			}
-			if comment.Inline != nil {
-				discussion.Path = comment.Inline.Path
-				discussion.Outdated = comment.Inline.Outdated
-				if comment.Inline.To != nil {
-					discussion.Line = *comment.Inline.To
-				} else if comment.Inline.From != nil {
-					discussion.Line, discussion.OldSide = *comment.Inline.From, true
+			if inline := comment.Inline; inline != nil {
+				discussion.Path = inline.Path
+				discussion.Outdated = inline.Outdated
+				start := inline.StartTo
+				if inline.To != nil {
+					discussion.Line = *inline.To
+				} else if inline.From != nil {
+					discussion.Line, discussion.OldSide = *inline.From, true
+					start = inline.StartFrom
+				}
+				if start != nil && *start < discussion.Line {
+					discussion.StartLine = *start
 				}
 			}
 			if comment.Resolution != nil {
@@ -835,6 +853,10 @@ func bitbucketCheck(state, key, name, link, description string) Check {
 }
 
 type bitbucketServerComment struct {
+	// Properties says APPLIED of a comment whose suggestion was committed.
+	Properties struct {
+		Suggestion string `json:"suggestionState"`
+	} `json:"properties"`
 	ID             int64                    `json:"id"`
 	Version        int                      `json:"version"`
 	Text           string                   `json:"text"`
@@ -854,6 +876,37 @@ type bitbucketServerAnchor struct {
 	LineType string `json:"lineType"`
 	FileType string `json:"fileType"`
 	Orphaned bool   `json:"orphaned"`
+	// Marker is the first line of a comment on several, on the side its type
+	// says; Span is all of them, on both.
+	Marker *struct {
+		Line int    `json:"startLine"`
+		Type string `json:"startLineType"`
+	} `json:"multilineMarker"`
+	Span *struct {
+		NewFirst int `json:"dstSpanStart"`
+		OldFirst int `json:"srcSpanStart"`
+	} `json:"multilineSpan"`
+}
+
+func (a bitbucketServerAnchor) oldSide() bool { return a.FileType == "FROM" || a.LineType == "REMOVED" }
+
+// first is the first line of a comment on several, on the side the last one is
+// on; 0 for a comment on one.
+func (a bitbucketServerAnchor) first() int {
+	first := 0
+	if a.Marker != nil && (a.Marker.Type == "REMOVED") == a.oldSide() {
+		first = a.Marker.Line
+	}
+	if a.Span != nil {
+		first = a.Span.NewFirst
+		if a.oldSide() {
+			first = a.Span.OldFirst
+		}
+	}
+	if first >= a.Line {
+		return 0
+	}
+	return first
 }
 
 func (c *cliClient) getBitbucketServer(ctx context.Context, number int) (Detail, error) {
@@ -868,14 +921,14 @@ func (c *cliClient) getBitbucketServer(ctx context.Context, number int) (Detail,
 	}
 	root := bitbucketServerRoot(pull.webURL())
 	detail := Detail{
-		Description: pull.Description,
-		BaseSHA:     pull.ToRef.LatestCommit, StartSHA: pull.ToRef.LatestCommit, HeadSHA: pull.FromRef.LatestCommit,
+		State: bitbucketState(pull.State), Description: pull.Description,
+		BaseSHA: pull.ToRef.LatestCommit, StartSHA: pull.ToRef.LatestCommit, HeadSHA: pull.FromRef.LatestCommit,
 		Side: Sidebar{ApprovalsLeft: -1},
 	}
 	for _, reviewer := range pull.Reviewers {
-		detail.Side.Reviewers = append(detail.Side.Reviewers, Reviewer{
-			Person: reviewer.User.person(root), Approved: reviewer.Approved || reviewer.Status == "APPROVED",
-		})
+		approved, changes := reviewer.Approved || reviewer.Status == "APPROVED", reviewer.Status == "NEEDS_WORK"
+		detail.Side.Reviewers = append(detail.Side.Reviewers, Reviewer{Person: reviewer.User.person(root), Requested: true,
+			Approved: approved, ChangesRequested: changes, Awaited: !approved && !changes})
 	}
 	for _, participant := range pull.Participants {
 		detail.Side.Participants = append(detail.Side.Participants, participant.User.person(root))
@@ -886,14 +939,10 @@ func (c *cliClient) getBitbucketServer(ctx context.Context, number int) (Detail,
 		detail.MergeStatus = "Not approved"
 	}
 	if data, err := c.bitbucketAPI(ctx, bitbucketServerTool, base+"/merge"); err == nil {
-		var merge struct {
-			CanMerge   bool   `json:"canMerge"`
-			Conflicted bool   `json:"conflicted"`
-			Outcome    string `json:"outcome"`
-		}
+		var merge bitbucketServerMerge
 		if json.Unmarshal(data, &merge) == nil && bitbucketState(pull.State) == StateOpen {
 			switch {
-			case merge.Conflicted || merge.Outcome == "CONFLICTED":
+			case merge.conflicts():
 				detail.MergeStatus = "Conflict"
 			case merge.CanMerge:
 				detail.MergeStatus = "Mergeable"
@@ -1065,10 +1114,10 @@ func (c *cliClient) bitbucketServerDiscussions(ctx context.Context, base, root s
 		discussion := bitbucketServerDiscussion(item.comment, root)
 		discussion.Resolvable = true
 		if item.anchor != nil {
-			discussion.Path = item.anchor.Path
-			discussion.Line = item.anchor.Line
-			discussion.OldSide = item.anchor.FileType == "FROM" || item.anchor.LineType == "REMOVED"
+			discussion.Path, discussion.Line, discussion.StartLine = item.anchor.Path, item.anchor.Line, item.anchor.first()
+			discussion.OldSide = item.anchor.oldSide()
 			discussion.Outdated = item.anchor.Orphaned
+			discussion.Suggestions = item.comment.suggestions(discussion)
 		}
 		var walk func(comments []bitbucketServerComment)
 		walk = func(comments []bitbucketServerComment) {
@@ -1076,6 +1125,7 @@ func (c *cliClient) bitbucketServerDiscussions(ctx context.Context, base, root s
 				discussion.Replies = append(discussion.Replies, Comment{
 					ID: strconv.FormatInt(reply.ID, 10), Author: reply.Author.username(),
 					AuthorAvatar: bitbucketServerAvatar(root, reply.Author.AvatarURL), Body: reply.Text, CreatedAt: millisTime(reply.CreatedDate),
+					Suggestions: reply.suggestions(discussion),
 				})
 				walk(reply.Comments)
 			}
@@ -1088,6 +1138,19 @@ func (c *cliClient) bitbucketServerDiscussions(ctx context.Context, base, root s
 	return result, nil
 }
 
+// suggestions reads the changes a comment on the diff proposes. The server
+// says of a comment, which can hold only one, whether it was applied.
+func (c bitbucketServerComment) suggestions(thread Discussion) []Suggestion {
+	if thread.Path == "" || thread.Line <= 0 || thread.OldSide {
+		return nil
+	}
+	found := thread.suggestions(c.Text)
+	for i := range found {
+		found[i].Applied = c.Properties.Suggestion == "APPLIED"
+	}
+	return found
+}
+
 func bitbucketServerDiscussion(comment bitbucketServerComment, root string) Discussion {
 	discussion := Discussion{
 		ID: strconv.FormatInt(comment.ID, 10), Kind: DiscussionThread, Author: comment.Author.username(),
@@ -1095,7 +1158,7 @@ func bitbucketServerDiscussion(comment bitbucketServerComment, root string) Disc
 		CreatedAt: millisTime(comment.CreatedDate),
 		Resolved:  comment.ThreadResolved || comment.State == "RESOLVED",
 	}
-	discussion.ReplyID = discussion.ID
+	discussion.ReplyID, discussion.CommentID = discussion.ID, discussion.ID
 	if comment.Severity == "BLOCKER" {
 		discussion.State = "Task"
 	}
@@ -1110,12 +1173,17 @@ func bitbucketServerDiscussion(comment bitbucketServerComment, root string) Disc
 
 func (c *cliClient) bitbucketFacets(ctx context.Context, tool string) (Facets, error) {
 	var people []string
+	viewer := ""
 	add := func(name string) {
 		if name = strings.TrimSpace(name); name != "" && !slices.Contains(people, name) {
 			people = append(people, name)
 		}
 	}
 	if tool == bitbucketCloudTool {
+		var user bitbucketCloudUser
+		if (bitbucketCloudAdapter{c}).get(ctx, "user", &user) == nil {
+			viewer = user.name()
+		}
 		data, err := c.bitbucketAPI(ctx, tool, "workspaces/{owner}/members?pagelen=100")
 		if err != nil {
 			return Facets{}, err
@@ -1131,6 +1199,9 @@ func (c *cliClient) bitbucketFacets(ctx context.Context, tool string) (Facets, e
 			}
 		}
 	} else {
+		if user, err := (bitbucketServerAdapter{c}).account(ctx); err == nil {
+			viewer = user.Name
+		}
 		data, err := c.bitbucketAPI(ctx, tool, "rest/api/1.0/users?limit=100")
 		if err != nil {
 			return Facets{}, err
@@ -1144,7 +1215,8 @@ func (c *cliClient) bitbucketFacets(ctx context.Context, tool string) (Facets, e
 			}
 		}
 	}
+	add(viewer)
 	slices.Sort(people)
 	// Bitbucket has no labels.
-	return Facets{People: people}, nil
+	return Facets{People: people, Viewer: viewer}, nil
 }

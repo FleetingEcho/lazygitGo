@@ -28,11 +28,7 @@ func (c *cliClient) FileAt(ctx context.Context, path, ref string) (string, error
 	if err != nil {
 		return "", err
 	}
-	segments := strings.Split(path, "/")
-	for i, segment := range segments {
-		segments[i] = url.PathEscape(segment)
-	}
-	escaped, at := strings.Join(segments, "/"), url.QueryEscape(ref)
+	escaped, at := escapePath(path), url.QueryEscape(ref)
 	var endpoint string
 	switch tool {
 	case "gh":
@@ -68,20 +64,28 @@ func (c *cliClient) FileAt(ctx context.Context, path, ref string) (string, error
 	if tool == bitbucketCloudTool || tool == bitbucketServerTool {
 		return string(data), nil
 	}
+	text, _, err := decodeRepositoryFile(data)
+	return text, err
+}
+
+// decodeRepositoryFile reads a file's text, and its blob's name where the
+// answer has it.
+func decodeRepositoryFile(data []byte) (text, sha string, err error) {
 	var file struct {
 		Content  string `json:"content"`
 		Encoding string `json:"encoding"`
+		SHA      string `json:"sha"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
-		return "", fmt.Errorf("decode file content: %w", err)
+		return "", "", fmt.Errorf("decode file content: %w", err)
 	}
 	// GitHub leaves the content out of a file over its size limit.
 	if file.Encoding != "base64" {
-		return "", errors.New("the host did not send the file content")
+		return "", "", errors.New("the host did not send the file content")
 	}
 	decoded, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(file.Content, "\n", ""))
 	if err != nil {
-		return "", fmt.Errorf("decode file content: %w", err)
+		return "", "", fmt.Errorf("decode file content: %w", err)
 	}
-	return string(decoded), nil
+	return string(decoded), file.SHA, nil
 }

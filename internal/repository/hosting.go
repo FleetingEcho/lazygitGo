@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -26,7 +27,7 @@ const (
 	// PullRequestGitea covers Gitea and Forgejo, which share one REST API.
 	// Like Bitbucket, the app's built-in client talks to it.
 	PullRequestGitea PullRequestProvider = "gitea"
-	// PullRequestGerrit uses the app's read-only Gerrit REST client.
+	// PullRequestGerrit uses the app's built-in Gerrit REST client.
 	PullRequestGerrit PullRequestProvider = "gerrit"
 )
 
@@ -66,6 +67,7 @@ var runLocalHostingCommand = func(ctx context.Context, directory, program string
 		}
 	}
 	cmd.Env = withProgramDirectoryOnPath(environment, resolved)
+	cmd.Stdin = hostingInput(ctx)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
@@ -84,6 +86,17 @@ func hostingText(stdout, stderr string, err error) string {
 }
 
 type hostingEnvironmentKey struct{}
+
+type hostingInputKey struct{}
+
+// hostingInput is what a command is given to read, or nil. A command that runs
+// again reads it from the start.
+func hostingInput(ctx context.Context) io.Reader {
+	if input, ok := ctx.Value(hostingInputKey{}).(string); ok {
+		return strings.NewReader(input)
+	}
+	return nil
+}
 
 // hostingCredentialVariables are removed from the inherited environment when
 // the user supplies credentials in the app, so an old shell token or a forced
@@ -399,7 +412,7 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 	} else if !here {
 		var stdout, stderr bytes.Buffer
 		_, err = s.sshClient.RunStreaming(ctx, sshworkspace.ExecOptions{
-			Dir: s.git.RepoPaths.WorktreePath(), Stdout: &stdout, Stderr: &stderr,
+			Dir: s.git.RepoPaths.WorktreePath(), Stdin: hostingInput(ctx), Stdout: &stdout, Stderr: &stderr,
 		}, program, arguments...)
 		output = hostingText(stdout.String(), stderr.String(), err)
 	} else {
@@ -469,6 +482,12 @@ func (s *gitSession) RunHostingCommand(ctx context.Context, program string, argu
 		return "", fmt.Errorf("hosting command %q does not match repository provider", program)
 	}
 	return s.runHosting(ctx, program, arguments)
+}
+
+// RunHostingInput is RunHostingCommand with input for gh or glab to read where
+// they are told "--input -". A long text is over what a command line can hold.
+func (s *gitSession) RunHostingInput(ctx context.Context, program string, arguments []string, input string) (string, error) {
+	return s.RunHostingCommand(context.WithValue(ctx, hostingInputKey{}, input), program, arguments)
 }
 
 // RunQuietHostingCommand is RunHostingCommand without an entry in the command

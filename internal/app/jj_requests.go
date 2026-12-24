@@ -23,7 +23,7 @@ func (a *app) jjRequestProject() (jjRequestProject, bool) {
 	if project == "" || (provider != hostingProviderGitHub && provider != hostingProviderGitLab) {
 		return jjRequestProject{}, false
 	}
-	account, bound := a.boundHostingAccount()
+	account, bound := a.hostingAccountInUse()
 	local := make(map[string]string)
 	for _, b := range a.snapshot.Branches {
 		if b.JJBookmark.ConflictTargets == "" {

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -55,6 +56,27 @@ func gerritVotes(labels map[string]gerritLabel, root string) []LabelVote {
 		}
 	}
 	return votes
+}
+
+// reviewers are who is asked to review, by their vote on the code. The owner
+// becomes one by answering a comment, and is left out as on Gerrit's own page.
+func (change gerritChange) reviewers(root string) []Reviewer {
+	votes := map[int]int{}
+	for _, vote := range change.Labels[gerritReviewLabel].All {
+		votes[vote.AccountID] = vote.Value
+	}
+	var reviewers []Reviewer
+	for _, account := range change.Reviewers["REVIEWER"] {
+		if account.AccountID == change.Owner.AccountID {
+			continue
+		}
+		vote := votes[account.AccountID]
+		_, turn := change.Attention[strconv.Itoa(account.AccountID)]
+		reviewers = append(reviewers, Reviewer{Person: account.person(root), Approved: vote >= 2, ChangesRequested: vote < 0,
+			Awaited:   turn || vote == 0,
+			Requested: slices.ContainsFunc(change.Removable, func(a gerritAccount) bool { return a.AccountID == account.AccountID })})
+	}
+	return reviewers
 }
 
 func (c *cliClient) gerritRawAPI(ctx context.Context, endpoint string) ([]byte, error) {
@@ -345,6 +367,9 @@ func gerritDiscussions(input map[string][]gerritComment, currentPatch int, headS
 			if special != "" {
 				discussion.State = special
 			}
+			if lines := comment.Range; lines != nil && lines.StartLine > 0 && lines.StartLine < comment.Line {
+				discussion.StartLine = lines.StartLine
+			}
 			discussion.Resolvable = !discussion.System
 			result = append(result, discussion)
 			rootIndex = len(result) - 1
@@ -421,6 +446,7 @@ func (c *cliClient) getGerrit(ctx context.Context, request ChangeRequest) (Detai
 		Votes: gerritVotes(change.Labels, root),
 		Side:  Sidebar{ApprovalsLeft: -1},
 	}
+	detail.Side.Reviewers = change.reviewers(root)
 	if detail.Description == "" {
 		detail.Description = change.Subject
 	}

@@ -20,9 +20,20 @@ type githubRepoSettings struct {
 	AllowRebase   bool   `json:"allow_rebase_merge"`
 	AllowAuto     bool   `json:"allow_auto_merge"`
 	// DeleteOnMerge means GitHub deletes merged branches by itself.
-	DeleteOnMerge bool `json:"delete_branch_on_merge"`
-	Permissions   struct {
-		Push bool `json:"push"`
+	DeleteOnMerge bool   `json:"delete_branch_on_merge"`
+	Archived      bool   `json:"archived"`
+	URL           string `json:"html_url"`
+	Parent        struct {
+		FullName string `json:"full_name"`
+	} `json:"parent"`
+	// Requests is nil on servers that cannot turn them off; Creation says who
+	// may open one: all, or collaborators_only.
+	Requests    *bool  `json:"has_pull_requests"`
+	Creation    string `json:"pull_request_creation_policy"`
+	Permissions struct {
+		Pull   bool `json:"pull"`
+		Push   bool `json:"push"`
+		Triage bool `json:"triage"`
 	} `json:"permissions"`
 }
 
@@ -33,6 +44,8 @@ type githubPullState struct {
 	Merged         bool   `json:"merged"`
 	Mergeable      *bool  `json:"mergeable"`
 	MergeableState string `json:"mergeable_state"`
+	// Locked leaves the conversation to those with write access.
+	Locked bool `json:"locked"`
 	// AutoMerge is set while GitHub waits to merge it.
 	AutoMerge *struct{} `json:"auto_merge"`
 	User      struct {
@@ -55,43 +68,134 @@ func githubPullPath(number int) string {
 	return fmt.Sprintf("repos/{owner}/{repo}/pulls/%d", number)
 }
 
+// githubView is what GitHub's own page knows about who reads a request.
+type githubView struct {
+	Author           bool `json:"viewerDidAuthor"`
+	CanUpdateBranch  bool `json:"viewerCanUpdateBranch"`
+	CanApplyProposal bool `json:"viewerCanApplySuggestion"`
+	BaseRef          *struct {
+		Compare *struct {
+			BehindBy int `json:"behindBy"`
+		} `json:"compare"`
+	} `json:"baseRef"`
+	Reviews struct {
+		Nodes []struct {
+			State string `json:"state"`
+			Mine  bool   `json:"viewerDidAuthor"`
+		} `json:"nodes"`
+	} `json:"latestOpinionatedReviews"`
+}
+
+const githubViewQuery = `query($owner:String!,$name:String!,$number:Int!,$head:String!){repository(owner:$owner,name:$name){pullRequest(number:$number){viewerDidAuthor viewerCanUpdateBranch viewerCanApplySuggestion baseRef{compare(headRef:$head){behindBy}} latestOpinionatedReviews(first:100){nodes{state viewerDidAuthor}}}}}`
+
+func (a githubAdapter) view(ctx context.Context, number int) (*githubView, error) {
+	var answer struct {
+		Data struct {
+			Repository struct {
+				PullRequest *githubView `json:"pullRequest"`
+			} `json:"repository"`
+		} `json:"data"`
+	}
+	err := a.c.run(ctx, "gh", []string{"api", "graphql", "--field", "owner={owner}", "--field", "name={repo}",
+		"--field", "number=" + strconv.Itoa(number), "--raw-field", fmt.Sprintf("head=refs/pull/%d/head", number),
+		"--raw-field", "query=" + githubViewQuery}, &answer)
+	return answer.Data.Repository.PullRequest, err
+}
+
 func (a githubAdapter) standing(ctx context.Context, request ChangeRequest) (Standing, error) {
 	var repo githubRepoSettings
 	var pull githubPullState
-	var viewer struct {
-		Login     string `json:"login"`
-		AvatarURL string `json:"avatar_url"`
-	}
-	if err := a.get(ctx, "repos/{owner}/{repo}", &repo); err != nil {
-		return Standing{}, err
-	}
-	if err := a.get(ctx, githubPullPath(request.Number), &pull); err != nil {
-		return Standing{}, err
-	}
-	if err := a.get(ctx, "user", &viewer); err != nil {
+	var viewer githubUser
+	var view *githubView
+	// Read at once: the buttons wait for the slowest, not for the sum.
+	err := atOnce(
+		func() error { return a.get(ctx, "repos/{owner}/{repo}", &repo) },
+		func() error { return a.get(ctx, githubPullPath(request.Number), &pull) },
+		func() error {
+			// The token of a CI job has no account, and may still write.
+			if err := a.get(ctx, "user", &viewer); !accessForbidden(err) {
+				return err
+			}
+			return nil
+		},
+		func() error {
+			// Without it, an old server's, the rest still stands.
+			view, _ = a.view(ctx, request.Number)
+			return nil
+		},
+	)
+	if err != nil {
 		return Standing{}, err
 	}
 	standing := githubStanding(repo, pull, viewer.Login)
+	if view == nil {
+		same := pull.Head.Repo != nil && strings.EqualFold(pull.Head.Repo.FullName, repo.FullName)
+		view = &githubView{CanApplyProposal: repo.Permissions.Push && same, CanUpdateBranch: repo.Permissions.Push && pull.MergeableState == "behind"}
+	}
+	standing.addGitHubView(*view, pull, repo.Permissions.Push)
 	standing.Viewer, standing.ViewerAvatar = viewer.Login, safeWebURL(viewer.AvatarURL)
 	return standing, nil
 }
 
+// behind says the target has commits the source branch has not.
+func (v githubView) behind() bool {
+	return v.BaseRef != nil && v.BaseRef.Compare != nil && v.BaseRef.Compare.BehindBy > 0
+}
+
+// addGitHubView adds the offers that depend on who reads.
+func (s *Standing) addGitHubView(view githubView, pull githubPullState, push bool) {
+	if s.ReadOnly != "" || pull.Merged || pull.State != "open" {
+		return
+	}
+	for _, review := range view.Reviews.Nodes {
+		if !review.Mine {
+			continue
+		}
+		switch review.State {
+		case "APPROVED":
+			s.Verdict = VerdictApprove
+		case "CHANGES_REQUESTED":
+			s.Verdict = VerdictChanges
+		}
+	}
+	if s.Verdict != "" && push {
+		s.Offers = append(s.Offers, Offer{Kind: ActionWithdraw})
+	}
+	if view.CanApplyProposal {
+		s.Offers = append(s.Offers, Offer{Kind: ActionSuggestion})
+	}
+	// GitHub says that the branch can be updated only where the project asks
+	// for that; it does so for whoever can push to it.
+	if view.CanUpdateBranch || view.CanApplyProposal && view.behind() {
+		s.UpdateMethods = []MergeMethod{MergeCommit, MergeRebase}
+		s.Offers = append(s.Offers, Offer{Kind: ActionUpdateBranch})
+	}
+}
+
 func githubStanding(repo githubRepoSettings, pull githubPullState, viewer string) Standing {
-	s := Standing{Head: pull.Head.SHA, CanRerun: repo.Permissions.Push}
+	s := Standing{Head: pull.Head.SHA, CanRerun: repo.Permissions.Push, SeveralLines: true}
+	if repo.Archived {
+		return Standing{Head: pull.Head.SHA, ReadOnly: ReadOnlyArchived}
+	}
 	own := viewer != "" && strings.EqualFold(viewer, pull.User.Login)
 	push := repo.Permissions.Push
 	edit := push || own
 	offer := func(kind ActionKind, blocked string) { s.Offers = append(s.Offers, Offer{kind, blocked}) }
+	talk := ""
+	if pull.Locked && !push {
+		talk = BlockedLocked
+	}
 
-	offer(ActionComment, "")
-	offer(ActionReply, "")
+	offer(ActionComment, talk)
+	offer(ActionReply, talk)
 	if edit {
 		offer(ActionResolve, "")
+		offer(ActionEdit, "")
 	}
 	if pull.Merged {
 		return s
 	}
-	offer(ActionLineComment, "")
+	offer(ActionLineComment, talk)
 	if pull.State != "open" {
 		if edit {
 			offer(ActionReopen, "")
@@ -100,8 +204,13 @@ func githubStanding(repo githubRepoSettings, pull githubPullState, viewer string
 	}
 	if own {
 		offer(ActionApprove, BlockedOwnRequest)
+		offer(ActionRequestChanges, BlockedOwnChanges)
 	} else {
-		offer(ActionApprove, "")
+		offer(ActionApprove, talk)
+		offer(ActionRequestChanges, talk)
+	}
+	if push || repo.Permissions.Triage {
+		offer(ActionReviewers, "")
 	}
 	if edit {
 		offer(ActionClose, "")
@@ -178,6 +287,21 @@ func (a githubAdapter) githubAutoMerge(ctx context.Context, request ChangeReques
 func (a githubAdapter) perform(ctx context.Context, request ChangeRequest, action Action) error {
 	path := githubPullPath(request.Number)
 	switch action.Kind {
+	case ActionUpdateBranch:
+		var pull githubPullState
+		if err := a.get(ctx, path, &pull); err != nil {
+			return err
+		}
+		if pull.Head.SHA != action.ExpectedHead {
+			return ErrHeadMoved
+		}
+		method := "MERGE"
+		if action.Method == MergeRebase {
+			method = "REBASE"
+		}
+		query := "mutation($id:ID!,$head:GitObjectID!,$method:PullRequestBranchUpdateMethod!){updatePullRequestBranch(input:{pullRequestId:$id,expectedHeadOid:$head,updateMethod:$method}){pullRequest{headRefOid}}}"
+		return a.c.run(ctx, "gh", []string{"api", "graphql", "--raw-field", "query=" + query, "--raw-field", "id=" + pull.NodeID,
+			"--raw-field", "head=" + action.ExpectedHead, "--raw-field", "method=" + method}, nil)
 	case ActionAutoMerge, ActionCancelAutoMerge:
 		return a.githubAutoMerge(ctx, request, action)
 	case ActionClose, ActionReopen:
@@ -217,7 +341,7 @@ func (a githubAdapter) perform(ctx context.Context, request ChangeRequest, actio
 		if !action.DeleteBranch || pull.Head.Ref == "" {
 			return nil
 		}
-		ref := "repos/{owner}/{repo}/git/refs/heads/" + escapeRefPath(pull.Head.Ref)
+		ref := "repos/{owner}/{repo}/git/refs/heads/" + escapePath(pull.Head.Ref)
 		if err := a.c.run(ctx, "gh", []string{"api", "--method", "DELETE", ref}, nil); err != nil {
 			return fmt.Errorf("%w: %w", ErrBranchNotDeleted, err)
 		}
@@ -226,8 +350,9 @@ func (a githubAdapter) perform(ctx context.Context, request ChangeRequest, actio
 	return errors.New("unsupported action")
 }
 
-// escapeRefPath escapes each part of a branch name, keeping its slashes.
-func escapeRefPath(name string) string {
+// escapePath escapes each part of a branch name or a file's path, keeping its
+// slashes.
+func escapePath(name string) string {
 	parts := strings.Split(name, "/")
 	for i := range parts {
 		parts[i] = url.PathEscape(parts[i])
@@ -238,24 +363,42 @@ func escapeRefPath(name string) string {
 func (a githubAdapter) createOptions(ctx context.Context) (CreateOptions, error) {
 	var repo githubRepoSettings
 	err := a.get(ctx, "repos/{owner}/{repo}", &repo)
-	return CreateOptions{DefaultTarget: repo.DefaultBranch}, err
+	options := CreateOptions{DefaultTarget: repo.DefaultBranch, Project: repo.FullName, URL: safeWebURL(repo.URL), Parent: repo.Parent.FullName,
+		NoPush: repo.Permissions.Pull && !repo.Permissions.Push}
+	switch {
+	case repo.Archived:
+		options.Blocked = ReadOnlyArchived
+	case repo.Requests != nil && !*repo.Requests, repo.Creation == "collaborators_only" && !repo.Permissions.Push:
+		options.Blocked = BlockedNoRequests
+	}
+	return options, err
 }
 
 func (a githubAdapter) create(ctx context.Context, request NewRequest) (ChangeRequest, error) {
-	args := writeAPIFields("POST", "repos/{owner}/{repo}/pulls", [][2]string{
-		{"title", request.Title}, {"head", request.Source}, {"base", request.Target}, {"body", request.Body},
-	})
+	fields := [][2]string{{"title", request.Title}, {"head", request.Source}, {"base", request.Target}, {"body", request.Body}}
+	if owner, name := request.sourceOwner(); owner != "" {
+		// The name tells two projects of the same owner apart.
+		fields[1][1] = owner + ":" + request.Source
+		fields = append(fields, [2]string{"head_repo", name})
+	}
+	args := writeAPIFields("POST", "repos/{owner}/{repo}/pulls", fields)
 	// --field sends a boolean; --raw-field would send the word.
 	args = append(args, "--field", "draft="+strconv.FormatBool(request.Draft))
 	var created struct {
 		Number int        `json:"number"`
 		URL    string     `json:"html_url"`
 		User   githubUser `json:"user"`
+		Head   struct {
+			Repo struct {
+				URL string `json:"html_url"`
+			} `json:"repo"`
+		} `json:"head"`
 	}
 	if err := a.c.run(ctx, "gh", args, &created); err != nil {
 		return ChangeRequest{}, err
 	}
 	return ChangeRequest{Provider: GitHub, Number: created.Number, URL: safeWebURL(created.URL), Title: request.Title,
 		Author: created.User.Login, AuthorAvatar: safeWebURL(created.User.AvatarURL), UpdatedAt: time.Now(),
-		State: StateOpen, Draft: request.Draft, SourceBranch: request.Source, TargetBranch: request.Target}, nil
+		State: StateOpen, Draft: request.Draft, SourceBranch: request.Source, TargetBranch: request.Target,
+		CrossRepo: request.SourceProject != "", SourceRepoURL: safeWebURL(created.Head.Repo.URL)}, nil
 }

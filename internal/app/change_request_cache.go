@@ -21,7 +21,8 @@ const (
 type changeRequestListing struct {
 	items             []forge.ChangeRequest
 	page              int
-	more, readOnly    bool
+	more              bool
+	readOnly          string
 	provider          forge.Provider
 	newURL, issuesURL string
 	// selected is the key of the request that was open when the list was left.
@@ -154,7 +155,7 @@ func (a *app) showChangeRequests() {
 	cr.provider, cr.newURL, cr.issuesURL = listing.provider, listing.newURL, listing.issuesURL
 	cr.loading, cr.loaded = false, true
 	cr.loadingMore, cr.moreErr = false, ""
-	cr.err, cr.errorTitle = "", ""
+	cr.err, cr.errorTitle, cr.errRemedy = "", "", ""
 	a.resetChangeRequestDetail()
 	cr.selected = -1
 	if len(cr.items) > 0 {

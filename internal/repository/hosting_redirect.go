@@ -12,6 +12,11 @@ import (
 // followed that way. Reads, and the 307 and 308 that keep the method, are.
 func doHostingRequest(client *http.Client, request *http.Request) (*http.Response, error) {
 	follow := *client
+	if request.ContentLength > 1<<20 {
+		// A file on a slow line takes longer than an answer may: its caller's
+		// context ends it.
+		follow.Timeout = 0
+	}
 	follow.CheckRedirect = func(next *http.Request, via []*http.Request) error {
 		if next.Method != via[0].Method {
 			return http.ErrUseLastResponse

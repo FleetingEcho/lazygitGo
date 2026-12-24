@@ -81,7 +81,7 @@ func checkLabel(check forge.Check) string {
 // does not tell; there the forge offers it to a signed-in account only.
 func (a *app) canRerunChecks(item forge.ChangeRequest) bool {
 	cr := &a.changeRequests
-	if !a.canWriteToHost() || cr.readOnly {
+	if !a.canWriteToHost() || cr.readOnlyReason() != "" {
 		return false
 	}
 	return item.Provider == forge.Bitbucket || cr.standing != nil && cr.standing.CanRerun
@@ -236,7 +236,7 @@ func (a *app) rerunChecks(item forge.ChangeRequest, checks []forge.Check, action
 	}
 	go func() {
 		defer a.recoverBackground()
-		writing, cancel := hostingWriteContext(ctx)
+		writing, cancel := hostingWriteContext(ctx, 0)
 		defer cancel()
 		err := ci.RerunChecks(writing, item, checks, action)
 		a.updateChanged(func() bool {

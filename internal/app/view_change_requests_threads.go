@@ -78,8 +78,7 @@ func (a *app) threadNotes(lines *requestDiffLines, file forge.ChangedFile) []edi
 	return notes
 }
 
-// lineThread draws a discussion under its line. The viewer gives it a fixed
-// room, so it says how much it needs once it has been laid out.
+// lineThread draws a discussion under its line.
 func (a *app) lineThread(id string) {
 	find := func() (forge.Discussion, bool) {
 		if detail := a.changeRequests.detail; detail != nil {
@@ -89,20 +88,7 @@ func (a *app) lineThread(id string) {
 		}
 		return forge.Discussion{}, false
 	}
-	window := ui.Current()
-	content := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Padding(6, 14, 8, 10), s.MaxWidth(hostingColumnWidth))
-	content.Draw(safeDraw(func(_ *ui.Painter, r ui.Rect) {
-		cr := &a.changeRequests
-		if before := cr.threadHeights[id]; r.H <= 0 || before-r.H < 0.75 && r.H-before < 0.75 {
-			return
-		}
-		if cr.threadHeights == nil {
-			cr.threadHeights = map[string]float32{}
-		}
-		cr.threadHeights[id] = r.H
-		window.After(0, safeEvent0(a.placeLineCommentBox))
-	}))
-	content.Children(func() {
+	a.diffNote(id, func() {
 		type face struct {
 			detail  *forge.Detail
 			current bool
@@ -116,43 +102,70 @@ func (a *app) lineThread(id string) {
 			if now.current {
 				border = s.Palette.Accent
 			}
-			ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(border), s.Overflow(s.Clip), s.Background(s.Palette.Background),
-				hostingRadius()).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.Padding(5, 8, 5, 10), s.MinHeight(34), s.Background(s.Palette.Surface)).Children(func() {
-					muted := s.TextColor(s.Palette.TextMuted)
-					a.personAvatar(d.Author, d.AuthorAvatar)
-					ui.Text(d.Author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
-					ui.Text(relativeTime(d.CreatedAt)).Style(muted, s.SingleLine(true), s.MinWidth(0)).Tooltip(requestTime(d.CreatedAt))
-					ui.Spacer()
-					switch {
-					case d.ID == pendingComment:
-						postingMark()
-						return
-					case d.Resolved:
-						ui.Text(resolvedLine(d)).Style(muted, smallText(1), s.SingleLine(true), s.MinWidth(0))
-						ui.Icon(checkCircleIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success), s.NoShrink(true))
+			diffNoteCard(border, func() {
+				muted := s.TextColor(s.Palette.TextMuted)
+				a.personAvatar(d.Author, d.AuthorAvatar)
+				ui.Text(d.Author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
+				ui.Text(relativeTime(d.CreatedAt)).Style(muted, s.SingleLine(true), s.MinWidth(0)).Tooltip(requestTime(d.CreatedAt))
+				linesLabel(spanText(d.StartLine, d.Line))
+				ui.Spacer()
+				switch {
+				case d.ID == pendingComment:
+					postingMark()
+					return
+				case d.Resolved:
+					ui.Text(resolvedLine(d)).Style(muted, smallText(1), s.SingleLine(true), s.MinWidth(0))
+					ui.Icon(checkCircleIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Success), s.NoShrink(true))
+				}
+				a.ownCommentButtons(d)
+				fold := compactIconButton(navButton("")).Label(live(func() string {
+					if a.threadOpen(d) {
+						return tr("Collapse discussion")
 					}
-					a.deleteCommentButton(d)
-					fold := compactIconButton(navButton("")).Label(live(func() string {
-						if a.threadOpen(d) {
-							return tr("Collapse discussion")
+					return tr("Expand discussion")
+				}))
+				fold.OnClick(handler(func() { a.flipThread(d.ID) }))
+				fold.Children(func() {
+					ui.DynamicOn(live(func() bool { return a.threadOpen(d) }), func(open bool) {
+						icon := chevronRightIcon
+						if open {
+							icon = chevronDownIcon
 						}
-						return tr("Expand discussion")
-					}))
-					fold.OnClick(handler(func() { a.flipThread(d.ID) }))
-					fold.Children(func() {
-						ui.DynamicOn(live(func() bool { return a.threadOpen(d) }), func(open bool) {
-							icon := chevronRightIcon
-							if open {
-								icon = chevronDownIcon
-							}
-							ui.Icon(icon).Style(s.FontSize(13), muted)
-						})
+						ui.Icon(icon).Style(s.FontSize(13), muted)
 					})
 				})
+			}, func() {
 				ui.Show(liveBool(func() bool { return a.threadOpen(d) }), func() { a.threadMessages(d) })
 			})
 		})
+	})
+}
+
+// diffNote draws something under a line of the diff. The viewer gives it a
+// fixed room, so it says how much it needs once it has been laid out.
+func (a *app) diffNote(id string, draw func()) {
+	window := ui.Current()
+	content := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Padding(6, 14, 8, 10), s.MaxWidth(hostingColumnWidth))
+	content.Draw(safeDraw(func(_ *ui.Painter, r ui.Rect) {
+		cr := &a.changeRequests
+		if before := cr.threadHeights[id]; r.H <= 0 || before-r.H < 0.75 && r.H-before < 0.75 {
+			return
+		}
+		if cr.threadHeights == nil {
+			cr.threadHeights = map[string]float32{}
+		}
+		cr.threadHeights[id] = r.H
+		window.After(0, safeEvent0(a.placeLineCommentBox))
+	}))
+	content.Children(draw)
+}
+
+// diffNoteCard is the frame of what is drawn under a line.
+func diffNoteCard(border s.Color, head, body func()) {
+	ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(border), s.Overflow(s.Clip), s.Background(s.Palette.Background),
+		hostingRadius()).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.Padding(5, 8, 5, 10), s.MinHeight(34), s.Background(s.Palette.Surface)).Children(head)
+		body()
 	})
 }
 
@@ -218,10 +231,60 @@ func (a *app) stepThread(step int) {
 	a.placeLineCommentBox()
 }
 
-// revealThread scrolls the viewer to the discussion asked for.
+// showRequestChanges turns to the changes of the chosen request, at a file.
+func (a *app) showRequestChanges(path string) {
+	cr := &a.changeRequests
+	if !a.requestPartVisible(requestPartChanges) {
+		a.setRequestPartVisible(requestPartChanges, true)
+	}
+	cr.tab = 1
+	if a.requestPartVisible(requestPartCommits) {
+		cr.tab = 2
+	}
+	cr.expandedFile = path
+}
+
+// showThreadInChanges goes from a discussion to the line it is about.
+func (a *app) showThreadInChanges(d forge.Discussion) {
+	cr := &a.changeRequests
+	if cr.detail == nil {
+		return
+	}
+	for _, file := range cr.detail.Files {
+		if file.Path == d.Path || file.PreviousPath == d.Path {
+			a.showRequestChanges(file.Path)
+			cr.threadAt, cr.threadReveal = d.ID, d.ID
+			a.placeLineCommentBox()
+			return
+		}
+	}
+}
+
+// requestPlace is a line of a file in the request's diff.
+type requestPlace struct {
+	side editor.DiffSide
+	at   diffLineNumbers
+}
+
+// revealThread scrolls the viewer to the discussion or the line asked for.
 func (a *app) revealThread(state *editor.DiffState, element ui.Element) {
 	cr := &a.changeRequests
-	if cr.threadReveal == "" || cr.detail == nil || cr.diffLines.state != state || state.ViewportHeight() <= 0 {
+	if cr.detail == nil || cr.diffLines.state != state || state.ViewportHeight() <= 0 {
+		return
+	}
+	scroll := func(side editor.DiffSide, line int) {
+		leaveDiffScrolled(state)
+		state.SetScrollY(max(state.LineTop(side, line)-state.ViewportHeight()/3, 0))
+		element.Repaint()
+	}
+	if place := cr.lineReveal; place != nil {
+		if line := slices.Index(cr.diffLines.sides[place.side], place.at); line >= 0 {
+			cr.lineReveal = nil
+			scroll(place.side, line)
+		}
+		return
+	}
+	if cr.threadReveal == "" {
 		return
 	}
 	id := cr.threadReveal
@@ -236,9 +299,7 @@ func (a *app) revealThread(state *editor.DiffState, element ui.Element) {
 		return
 	}
 	cr.threadReveal = ""
-	leaveDiffScrolled(state)
-	state.SetScrollY(max(state.LineTop(side, line)-state.ViewportHeight()/3, 0))
-	element.Repaint()
+	scroll(side, line)
 }
 
 // threadStepper says how many discussions are open, with the way to each.

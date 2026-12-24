@@ -40,7 +40,9 @@ func (a *app) mergeBlockers(item forge.ChangeRequest) (blockers []mergeBlocker, 
 		if conflicts {
 			blocker.text = tr("This request has conflicts with its target branch.")
 		}
-		if a.canMutateGitWorkspace() && a.requestRemoteName() != "" {
+		if offer, ok := a.requestOffer(forge.ActionUpdateBranch); ok && offer.Blocked == "" && !conflicts {
+			blocker.action, blocker.run = "Update branch", func() { a.confirmUpdateOnServer(item) }
+		} else if a.canMutateGitWorkspace() && a.requestRemoteName() != "" {
 			blocker.action, blocker.run = "Update branch", func() { a.confirmUpdateRequestBranch(item, a.requestRemoteName()) }
 		}
 		blockers = append(blockers, blocker)
@@ -56,22 +58,24 @@ func (a *app) mergeBlockers(item forge.ChangeRequest) (blockers []mergeBlocker, 
 		said := merge.Blocked == forge.BlockedDraft && item.Draft && len(blockers) > 0 ||
 			merge.Blocked == forge.BlockedConflicts && conflicts || merge.Blocked == forge.BlockedBehind && behind
 		if !said {
-			blockers = append(blockers, mergeBlocker{text: tr(merge.Blocked)})
+			blocker := mergeBlocker{text: tr(merge.Blocked)}
+			if offer, ok := a.requestOffer(forge.ActionUpdateBranch); ok && offer.Blocked == "" && merge.Blocked == forge.BlockedBehind {
+				blocker.action, blocker.run = "Update branch", func() { a.confirmUpdateOnServer(item) }
+			}
+			blockers = append(blockers, blocker)
 		}
 	}
 	return blockers, checking
 }
 
-// requestAccessHint says what the credentials lack, when they alone are why the
-// request cannot be written to, and is empty otherwise.
+// requestAccessHint says what the credentials lack, or that the repository is
+// archived, when that alone is why the request cannot be written to. It is
+// empty otherwise.
 func (a *app) requestAccessHint(item forge.ChangeRequest) string {
-	if !a.changeRequests.readOnly || !forge.CanWrite(item.Provider) || !a.canWriteToHost() {
+	if !forge.CanWrite(item.Provider) || !a.canWriteToHost() {
 		return ""
 	}
-	if item.Provider == forge.GitLab {
-		return forge.HintGitLabReadOnly
-	}
-	return forge.HintAnonymousAccess
+	return a.changeRequests.readOnlyReason()
 }
 
 // requestCardShown says there is something for the card to say.
@@ -189,12 +193,42 @@ func (a *app) changeRequestCard(item forge.ChangeRequest) {
 			})
 		}
 		if writable {
+			if verdict := a.ownVerdict(); verdict != "" {
+				divider()
+				ui.Row().Style(section, s.Padding(7, 14, 7, 18), s.Background(s.Palette.Surface)).Children(func() { a.ownVerdictLine(item, verdict) })
+			}
 			divider()
 			ui.Row().Style(section, s.Wrap(true), s.Gap(8), s.Background(s.Palette.Surface)).Children(func() {
 				a.changeRequestActions(item)
 			})
 		}
 	})
+}
+
+// ownVerdict is what the reader's own review of the request says now, or "".
+func (a *app) ownVerdict() forge.Verdict {
+	if standing := a.changeRequests.standing; standing != nil && !a.requestReadOnly() &&
+		(standing.Verdict == forge.VerdictApprove || standing.Verdict == forge.VerdictChanges) {
+		return standing.Verdict
+	}
+	return ""
+}
+
+func (a *app) ownVerdictLine(item forge.ChangeRequest, verdict forge.Verdict) {
+	icon, color, says := checkCircleIcon, s.Palette.Success, "You approved this."
+	if verdict == forge.VerdictChanges {
+		icon, color, says = revertIcon, s.Palette.Warning, "You asked for changes."
+	}
+	ui.Icon(icon).Style(s.FontSize(18), s.NoShrink(true), s.TextColor(color))
+	ui.Text(tr(says)).Style(s.Grow(1), s.MinWidth(0))
+	if offer, ok := a.requestOffer(forge.ActionWithdraw); ok {
+		button := navButton(tr("Take back")).
+			Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || offer.Blocked != "" })).
+			OnClick(handler(func() { a.confirmWithdrawVerdict(item) }))
+		if offer.Blocked != "" {
+			button.Tooltip(tr(offer.Blocked))
+		}
+	}
 }
 
 // mergeMark is the round stop sign beside a thing in the way.

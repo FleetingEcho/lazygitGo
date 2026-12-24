@@ -27,6 +27,20 @@ const (
 	// ActionCancelAutoMerge takes that back.
 	ActionAutoMerge       ActionKind = "auto-merge"
 	ActionCancelAutoMerge ActionKind = "cancel-auto-merge"
+	// ActionUpdateBranch has the server bring the source branch up to date
+	// with its target.
+	ActionUpdateBranch ActionKind = "update-branch"
+
+	ActionRequestChanges ActionKind = "request-changes"
+	// ActionWithdraw takes back the account's own approval, or its request for
+	// changes.
+	ActionWithdraw ActionKind = "withdraw"
+	// ActionReviewers is to change who is asked to review.
+	ActionReviewers ActionKind = "reviewers"
+	// ActionEdit is to change the title and the description.
+	ActionEdit ActionKind = "edit"
+	// ActionSuggestion is to commit what a comment suggests.
+	ActionSuggestion ActionKind = "suggestion"
 )
 
 type MergeMethod string
@@ -54,6 +68,16 @@ const (
 	BlockedOwnRequest  = "You cannot approve your own request"
 	BlockedApproved    = "You have already approved this"
 	BlockedNoApproval  = "You are not allowed to approve this"
+	BlockedOwnChanges  = "You cannot request changes on your own request"
+	BlockedLocked      = "The conversation is locked: only people with write access can write in it"
+	BlockedNoComment   = "You are not allowed to comment here"
+	BlockedNoRequests  = "This project takes no pull or merge requests"
+	BlockedNoOpening   = "Your account may not open requests in this project"
+)
+
+// Why nothing at all can be changed, as English UI text too.
+const (
+	ReadOnlyArchived = "This repository is archived, so nothing in it can be changed."
 )
 
 // Offer is an action the signed-in account may take on a request. Blocked is
@@ -90,6 +114,16 @@ type Standing struct {
 	CanRerun bool
 	// AutoMerging says the server merges the request by itself later.
 	AutoMerging bool
+	// Verdict is what the account's own review says now; empty where it has
+	// none, or where the server does not tell.
+	Verdict Verdict
+	// ReadOnly says why nothing at all can be changed, as UI text.
+	ReadOnly string
+	// SeveralLines says a comment on the diff can be on more than one line.
+	SeveralLines bool
+	// UpdateMethods are the ways the server can bring the source branch up to
+	// date, the usual first: MergeCommit merges the target into it.
+	UpdateMethods []MergeMethod
 }
 
 // Offer returns the offer of the given kind.
@@ -105,8 +139,9 @@ func (s Standing) Offer(kind ActionKind) (Offer, bool) {
 // approvals) are Mutations.
 type Action struct {
 	// Kind is ActionMerge, ActionAutoMerge, ActionCancelAutoMerge, ActionClose,
-	// ActionReopen, ActionReady or ActionDraft.
-	Kind   ActionKind
+	// ActionReopen, ActionReady, ActionDraft or ActionUpdateBranch.
+	Kind ActionKind
+	// Method is how to merge, or how to update the branch.
 	Method MergeMethod
 	// Message is the commit message of a merge; empty keeps the server's.
 	Message      string
@@ -114,37 +149,34 @@ type Action struct {
 	ExpectedHead string
 }
 
-// NewRequest describes a request to open. Source must already be on the server.
-type NewRequest struct {
-	Source, Target string
-	Title, Body    string
-	Draft          bool
-}
-
-// CreateOptions is what a new request starts from.
-type CreateOptions struct {
-	DefaultTarget string
-}
-
 // ErrBranchNotDeleted wraps a failure that came after a successful merge.
 var ErrBranchNotDeleted = errors.New("merged, but the source branch was not deleted")
 
 // ErrNothingToWaitFor is a request to merge later that would merge now: the
 // checks ended between the question and the answer.
-var ErrNothingToWaitFor = errors.New("The checks have finished meanwhile. Look at the result, then merge")
+const ErrNothingToWaitFor = Notice("The checks have finished meanwhile. Look at the result, then merge")
+
+// ErrHeadMoved refuses to judge or merge commits the reader has not seen.
+const ErrHeadMoved = Notice("The branch has new commits since you read it. Refresh, then look at them first")
 
 // adapter is one provider's way of writing. Everything provider specific about
 // changing a request lives behind it.
 type adapter interface {
 	standing(context.Context, ChangeRequest) (Standing, error)
 	perform(context.Context, ChangeRequest, Action) error
+	mutate(context.Context, ChangeRequest, Mutation) error
 	createOptions(context.Context) (CreateOptions, error)
 	create(context.Context, NewRequest) (ChangeRequest, error)
+	review(context.Context, ChangeRequest, Review) error
+	reviewerCandidates(ctx context.Context, request ChangeRequest, text string) ([]Person, bool, error)
+	setReviewers(context.Context, ChangeRequest, ReviewerChange) error
+	edit(context.Context, ChangeRequest, RequestEdit) error
+	applySuggestion(context.Context, ChangeRequest, SuggestionChoice) error
 }
 
 // writable lists the providers this app can change requests on.
 func writable(provider Provider) bool {
-	return provider == GitHub || provider == GitLab || provider == Gitea || provider == Gerrit
+	return provider == GitHub || provider == GitLab || provider == Gitea || provider == Gerrit || provider == Bitbucket
 }
 
 // CanWrite says the app has the write side of a provider.
@@ -173,6 +205,10 @@ func (c *cliClient) adapter(ctx context.Context) (adapter, string, error) {
 		return giteaAdapter{c}, tool, nil
 	case gerritTool:
 		return gerritAdapter{c}, tool, nil
+	case bitbucketServerTool:
+		return bitbucketServerAdapter{c}, tool, nil
+	case bitbucketCloudTool:
+		return bitbucketCloudAdapter{c}, tool, nil
 	}
 	return nil, tool, errNoWrite
 }
@@ -181,11 +217,16 @@ func (c *cliClient) requestAdapter(ctx context.Context, request ChangeRequest) (
 	if request.Number <= 0 {
 		return nil, errors.New("change request number is required")
 	}
+	return c.providerAdapter(ctx, request.Provider)
+}
+
+// providerAdapter is the repository's adapter, which has to be provider's.
+func (c *cliClient) providerAdapter(ctx context.Context, provider Provider) (adapter, error) {
 	a, tool, err := c.adapter(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !providerMatchesTool(request.Provider, tool) {
+	if !providerMatchesTool(provider, tool) {
 		return nil, errors.New("change request provider does not match repository")
 	}
 	return a, nil
@@ -212,6 +253,10 @@ func (c *cliClient) Perform(ctx context.Context, request ChangeRequest, action A
 			return fmt.Errorf("unsupported merge method %q", action.Method)
 		}
 		action.Message = strings.TrimSpace(action.Message)
+	case ActionUpdateBranch:
+		if action.ExpectedHead == "" {
+			return errors.New("the commit being updated is unknown; refresh the request")
+		}
 	case ActionClose, ActionReopen, ActionReady, ActionDraft, ActionCancelAutoMerge:
 	default:
 		return fmt.Errorf("unsupported action %q", action.Kind)
@@ -220,36 +265,7 @@ func (c *cliClient) Perform(ctx context.Context, request ChangeRequest, action A
 	if err != nil {
 		return err
 	}
-	return explainAccess(request.Provider, a.perform(ctx, request, action))
-}
-
-func (c *cliClient) CreateOptions(ctx context.Context) (CreateOptions, error) {
-	a, _, err := c.adapter(ctx)
-	if err != nil {
-		return CreateOptions{}, err
-	}
-	return a.createOptions(ctx)
-}
-
-func (c *cliClient) Create(ctx context.Context, request NewRequest) (ChangeRequest, error) {
-	request.Title = strings.TrimSpace(request.Title)
-	request.Body = strings.TrimSpace(request.Body)
-	switch {
-	case request.Title == "":
-		return ChangeRequest{}, errors.New("a title is required")
-	case request.Source == "" || request.Target == "":
-		return ChangeRequest{}, errors.New("source and target branches are required")
-	case request.Source == request.Target:
-		return ChangeRequest{}, errors.New("source and target must be different branches")
-	}
-	a, _, err := c.adapter(ctx)
-	if err != nil {
-		return ChangeRequest{}, err
-	}
-	created, err := a.create(ctx, request)
-	tool, _ := c.runner.PullRequestTool(ctx)
-	providers := map[string]Provider{"gh": GitHub, "glab": GitLab, giteaTool: Gitea}
-	return created, explainAccess(providers[tool], err)
+	return c.explainWrite(ctx, request.Provider, a.perform(ctx, request, action))
 }
 
 // run sends one call and decodes its JSON answer into out, when out is not nil.

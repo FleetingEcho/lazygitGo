@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // A server works out whether a request can merge after it changes; these many
@@ -29,7 +28,7 @@ func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.C
 	if !keep {
 		cr.standing, cr.standingErr = nil, ""
 	}
-	if !forge.CanWrite(item.Provider) || cr.readOnly || !a.canWriteToHost() {
+	if !forge.CanWrite(item.Provider) || cr.readOnly != "" || !a.canWriteToHost() {
 		return
 	}
 	cr.standingPending = true
@@ -51,7 +50,7 @@ func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.C
 				}
 				a.changeRequests.standingPending = false
 				if err != nil {
-					a.changeRequests.standingErr = safeError(err)
+					a.changeRequests.standingErr = safeError(forge.Explain(err))
 				} else {
 					a.changeRequests.standing, a.changeRequests.standingErr = &standing, ""
 					if standing.Viewer != "" {
@@ -99,6 +98,7 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 	_, canReopen := a.requestOffer(forge.ActionReopen)
 	_, canAuto := a.requestOffer(forge.ActionAutoMerge)
 	_, canCancelAuto := a.requestOffer(forge.ActionCancelAutoMerge)
+	update, canUpdate := a.requestOffer(forge.ActionUpdateBranch)
 	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
 	// Where nobody approves their own request, the button would never work.
 	canApprove = canApprove && approve.Blocked != forge.BlockedOwnRequest
@@ -118,7 +118,7 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 		navButton(tr("Cancel auto-merge")).Tooltip(tr("Keep the server from merging the chosen request by itself")).
 			Disabled(busy).OnClick(handler(func() { a.cancelAutoMergeRequest(item) }))
 	}
-	if canApprove {
+	if canApprove && approve.Blocked != forge.BlockedApproved {
 		button := navButton(tr("Approve")).
 			Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || approve.Blocked != "" })).
 			OnClick(handler(a.approveRequest))
@@ -126,10 +126,19 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 			button.Tooltip(tr(approve.Blocked))
 		}
 	}
+	if len(a.reviewVerdicts()) > 0 {
+		navButton(tr("Review…")).Tooltip(tr("Comment, approve or ask for changes, and send the comments that wait")).
+			Disabled(busy).OnClick(handler(func() { a.openReview("") }))
+	}
 	if canReopen {
 		navButton(tr("Reopen request")).OnClick(handler(func() { a.confirmReopenRequest(item) }))
 	}
 	ui.Spacer()
+	// Behind a target that asks for nothing, the way to catch up is an extra.
+	if canUpdate && update.Blocked == "" && !a.updateInTheWay(item) {
+		navButton(tr("Update branch")).Tooltip(tr("Bring the source branch up to date with its target, on the server")).
+			Disabled(busy).OnClick(handler(func() { a.confirmUpdateOnServer(item) }))
+	}
 	// A draft's way to ready is beside the check that says it is one.
 	if canReady && !item.Draft {
 		navButton(tr("Ready for review")).OnClick(handler(func() { a.confirmReadyRequest(item) }))
@@ -140,6 +149,51 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 	if canClose {
 		navButton(tr("Close request")).OnClick(handler(func() { a.confirmCloseRequest(item) }))
 	}
+}
+
+// updateInTheWay says the merge waits for the source branch to catch up, which
+// the card then says with the way to do it.
+func (a *app) updateInTheWay(item forge.ChangeRequest) bool {
+	merge, _ := a.requestOffer(forge.ActionMerge)
+	return merge.Blocked == forge.BlockedBehind || a.requestHasUpdateNotice(item)
+}
+
+// confirmUpdateOnServer has the server bring the source branch up to date.
+func (a *app) confirmUpdateOnServer(item forge.ChangeRequest) {
+	standing, head := a.changeRequests.standing, a.requestHead()
+	if standing == nil || len(standing.UpdateMethods) == 0 {
+		return
+	}
+	methods, choice := slices.Clone(standing.UpdateMethods), 0
+	detail := "The server does it, and your own files stay as they are. Pull the branch afterwards if you have it here."
+	if len(methods) == 1 {
+		detail = "The server merges the target into the branch, and your own files stay as they are. Pull the branch afterwards if you have it here."
+		if methods[0] == forge.MergeRebase {
+			detail = "The server replays the branch's commits onto the target, and your own files stay as they are. Whoever has the branch has to fetch it anew."
+		}
+	}
+	request := confirmRequest{
+		title:        "Update branch",
+		flow:         &confirmFlow{lead: tr("Bringing"), source: item.SourceBranch, link: tr("up to date with"), target: item.TargetBranch},
+		message:      item.Title,
+		detail:       detail,
+		confirmLabel: "Update",
+		icon:         updateIcon,
+		run: func() {
+			a.beginChangeRequestAction(item, forge.Action{Kind: forge.ActionUpdateBranch, Method: methods[choice], ExpectedHead: head}, "Updated the branch")
+		},
+	}
+	if len(methods) > 1 {
+		request.choice, request.choiceChips = &choice, true
+		for _, method := range methods {
+			how := confirmChoice{"Merge", "Merge the target into the branch, which adds one commit to it"}
+			if method == forge.MergeRebase {
+				how = confirmChoice{"Rebase", "Replay the branch's commits onto the target. Whoever has the branch has to fetch it anew"}
+			}
+			request.choices = append(request.choices, how)
+		}
+	}
+	a.askConfirm(request)
 }
 
 // confirmRequestState asks before a change of the request's own state.
@@ -302,9 +356,35 @@ func (a *app) confirmMergeRequestAs(item forge.ChangeRequest, kind forge.ActionK
 	a.askConfirm(request)
 }
 
+// requestWrite is a change of a request as a whole: what is done, and what is
+// said of it.
+type requestWrite struct {
+	kind forge.ActionKind
+	run  func(ctx context.Context, client forge.Client) error
+	// done and failed title the notice; failed has a usual one.
+	done, failed string
+	// quietFailure leaves telling of a failure to after.
+	quietFailure bool
+	// texts are sent with the files they name, which are uploaded first.
+	texts []*string
+	// update changes the request's row before it is read again.
+	update func(*forge.ChangeRequest)
+	// moved says the source branch gets commits on the server.
+	moved bool
+	after func(err error)
+}
+
 // beginChangeRequestAction changes a request's own state, then reads it again.
-// A failure is never retried: after a lost answer the server may have acted.
 func (a *app) beginChangeRequestAction(item forge.ChangeRequest, action forge.Action, done string) {
+	a.beginRequestWrite(item, requestWrite{
+		kind: action.Kind, done: done, moved: action.Kind == forge.ActionUpdateBranch,
+		run: func(ctx context.Context, client forge.Client) error { return client.Perform(ctx, item, action) },
+	})
+}
+
+// beginRequestWrite changes a request, then reads it again. A failure is never
+// retried: after a lost answer the server may have acted.
+func (a *app) beginRequestWrite(item forge.ChangeRequest, write requestWrite) {
 	cr := &a.changeRequests
 	if a.session == nil || a.requestReadOnly() || cr.mutationBusy {
 		return
@@ -313,35 +393,43 @@ func (a *app) beginChangeRequestAction(item forge.ChangeRequest, action forge.Ac
 	if !ok {
 		return
 	}
+	if write.failed == "" {
+		write.failed = "The request was not changed"
+	}
 	cr.mutationToken++
 	token, generation := cr.mutationToken, a.generation
 	cr.mutationBusy, cr.mutationErr, cr.quiet = true, "", false
 	client := forge.NewCLIClient(runner)
-	ctx := a.changeRequestWorkContext()
+	page, uploader := a.changeRequestWorkContext(), a.uploader()
+	subject := requestNumberText(item) + " " + item.Title
 	go func() {
 		defer a.recoverBackground()
-		ctx, cancel := hostingWriteContext(ctx)
-		defer cancel()
-		err := client.Perform(ctx, item, action)
+		err := a.draftFiles.post(page, uploader, func(ctx context.Context) error { return write.run(ctx, client) }, write.texts...)
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.mutationToken || generation != a.generation {
-				return a.notifyLeftWrite("The request was not changed", requestNumberText(item)+" "+item.Title, err)
+				return a.notifyLeftWrite(write.failed, subject, err)
 			}
 			a.changeRequests.mutationBusy = false
+			kept, lost := errors.Is(err, forge.ErrBranchNotDeleted), forge.PostedWithoutFiles(err)
 			switch {
-			case errors.Is(err, forge.ErrBranchNotDeleted):
+			case kept:
 				a.notify("error", "Merged, but the branch was not deleted", safeError(err))
-			case err != nil:
-				a.notify("error", "The request was not changed", safeError(err))
-			default:
-				a.notify("success", done, requestNumberText(item)+" "+item.Title)
+			case lost:
+				a.notify("error", "Posted, but its files were not added", safeError(err))
+			case err == nil:
+				a.notify("success", write.done, subject)
+			case !write.quietFailure:
+				a.notify("error", write.failed, safeError(err))
 			}
-			changed := err == nil || errors.Is(err, forge.ErrBranchNotDeleted)
-			if changed && action.Kind == forge.ActionMerge && a.canFetchAndTag() && len(a.snapshot.Remotes) > 0 {
-				// The target has moved on the server; the graph should show it.
+			changed := err == nil || kept || lost
+			if changed && (write.kind == forge.ActionMerge || write.moved && !item.CrossRepo) && a.canFetchAndTag() && len(a.snapshot.Remotes) > 0 {
+				// A branch has moved on the server; the graph should show it.
 				a.fetchRemotes()
 			}
-			a.showChangedRequest(item, action.Kind, changed)
+			a.showChangedRequest(item, write, changed)
+			if write.after != nil {
+				write.after(err)
+			}
 			return true
 		})
 	}()
@@ -349,7 +437,7 @@ func (a *app) beginChangeRequestAction(item forge.ChangeRequest, action forge.Ac
 
 // showChangedRequest updates the row in place, so the request stays on screen,
 // and reads it again from the server.
-func (a *app) showChangedRequest(item forge.ChangeRequest, kind forge.ActionKind, changed bool) {
+func (a *app) showChangedRequest(item forge.ChangeRequest, write requestWrite, changed bool) {
 	cr := &a.changeRequests
 	key := changeRequestKey(item)
 	row := slices.IndexFunc(cr.items, func(other forge.ChangeRequest) bool { return changeRequestKey(other) == key })
@@ -358,7 +446,7 @@ func (a *app) showChangedRequest(item forge.ChangeRequest, kind forge.ActionKind
 		items := slices.Clone(cr.items)
 		updated := &items[row]
 		updated.UpdatedAt = time.Now()
-		switch kind {
+		switch write.kind {
 		case forge.ActionMerge:
 			updated.State, updated.EndedAt = forge.StateMerged, updated.UpdatedAt
 		case forge.ActionClose:
@@ -366,12 +454,15 @@ func (a *app) showChangedRequest(item forge.ChangeRequest, kind forge.ActionKind
 		case forge.ActionReopen:
 			updated.State, updated.EndedAt = forge.StateOpen, time.Time{}
 		case forge.ActionReady, forge.ActionDraft:
-			updated.Draft = kind == forge.ActionDraft
+			updated.Draft = write.kind == forge.ActionDraft
 			// GitLab keeps the draft state in the title.
 			updated.Title = strings.TrimPrefix(updated.Title, "Draft: ")
 			if updated.Draft && updated.Provider == forge.GitLab {
 				updated.Title = "Draft: " + updated.Title
 			}
+		}
+		if write.update != nil {
+			write.update(updated)
 		}
 		cr.items = items
 		cr.countsKey = ""
@@ -398,229 +489,4 @@ func (a *app) withCreatedRequest(items []forge.ChangeRequest) []forge.ChangeRequ
 	}
 	cr.selected = row
 	return items
-}
-
-// newRequestTitle names a new request the way the provider does.
-func (a *app) newRequestTitle() string {
-	if a.changeRequests.provider == forge.GitLab {
-		return "New merge request"
-	}
-	return "New pull request"
-}
-
-// requestCreateInApp says the New pull request button opens the app's own form.
-func (a *app) requestCreateInApp() bool {
-	cr := &a.changeRequests
-	return !a.jjMode() && forge.CanCreate(cr.provider) && !cr.readOnly && a.canMutateGitWorkspace()
-}
-
-// newRequestDraft is the form of a request being opened.
-type newRequestDraft struct {
-	source, target string
-	title, body    string
-	draft          bool
-}
-
-// pushedHead is the current branch's name on its remote, or why a request
-// cannot be opened from it yet.
-func (a *app) pushedHead() (source, subject, problem string) {
-	i := slices.IndexFunc(a.snapshot.Branches, func(b repository.Branch) bool { return b.Head })
-	if i < 0 || a.snapshot.Branches[i].DetachedHead {
-		return "", "", "Check out a branch to open a request from it."
-	}
-	branch := a.snapshot.Branches[i]
-	switch {
-	case branch.UpstreamRemote == "" || branch.UpstreamGone:
-		return "", "", "Push this branch first; it is not on the server yet."
-	case branch.Ahead != "0":
-		return "", "", "Push this branch first; the server does not have all of its commits."
-	case branch.UpstreamRemote != a.requestRemoteName():
-		return "", "", "This branch is pushed to another remote. Open the request on the web instead."
-	}
-	return branch.UpstreamBranch, branch.Subject, ""
-}
-
-// openNewRequest asks the server for the default target, then shows the form.
-func (a *app) openNewRequest() {
-	cr := &a.changeRequests
-	if a.session == nil || a.confirm != nil || cr.creating || !a.requestCreateInApp() {
-		return
-	}
-	source, subject, problem := a.pushedHead()
-	if problem != "" {
-		a.askConfirm(confirmRequest{
-			title: a.newRequestTitle(), message: problem, confirmLabel: "Push…",
-			run: a.confirmPush,
-		})
-		return
-	}
-	runner, ok := a.session.(forgeCommandSession)
-	if !ok {
-		return
-	}
-	cr.creating = true
-	generation := a.generation
-	client := forge.NewCLIClient(runner)
-	ctx := a.changeRequestWorkContext()
-	go func() {
-		defer a.recoverBackground()
-		options, err := client.CreateOptions(ctx)
-		a.updateChanged(func() bool {
-			if generation != a.generation {
-				return false
-			}
-			a.changeRequests.creating = false
-			if err != nil {
-				a.notify("error", "Could not open a new request", safeError(err))
-				return true
-			}
-			a.askNewRequest(client, &newRequestDraft{source: source, target: options.DefaultTarget, title: subject})
-			return true
-		})
-	}()
-}
-
-// requestTargets are the branches of the request remote a new request can go
-// into, the chosen default first.
-func (a *app) requestTargets(draft *newRequestDraft) []string {
-	var targets []string
-	remote := a.requestRemoteName()
-	for _, r := range a.snapshot.Remotes {
-		if r.Name != remote {
-			continue
-		}
-		for _, branch := range r.Branches {
-			if branch.Name != draft.source && branch.Name != "HEAD" && branch.Name != draft.target {
-				targets = append(targets, branch.Name)
-			}
-		}
-	}
-	if draft.target != "" && draft.target != draft.source {
-		targets = append([]string{draft.target}, targets...)
-	}
-	return targets
-}
-
-func (a *app) askNewRequest(client forge.Client, draft *newRequestDraft) {
-	if a.confirm != nil {
-		return
-	}
-	targets := a.requestTargets(draft)
-	if !slices.Contains(targets, draft.target) {
-		draft.target = ""
-		if len(targets) > 0 {
-			draft.target = targets[0]
-		}
-	}
-	webURL, _ := a.changeRequestToolbarURLs()
-	request := confirmRequest{
-		title:        a.newRequestTitle(),
-		message:      "Open a request for the commits you have pushed.",
-		confirmLabel: "Create",
-		settled:      true,
-		icon:         pullRequestIcon,
-		multiline:    true,
-		run:          func() { a.createRequest(client, *draft) },
-	}
-	incomplete := func() bool { return strings.TrimSpace(draft.title) == "" || draft.target == "" }
-	request.disabled = incomplete()
-	if webURL != "" && a.openExternalURL != nil {
-		request.alternativeLabel = "Open on the web"
-		request.alternative = func() { a.openExternalURL(webURL) }
-	}
-	request.fields = func() {
-		// The dialog's button follows what the fields hold.
-		check := func() {
-			if a.confirm != nil {
-				a.confirm.disabled = incomplete()
-			}
-		}
-		muted := s.TextColor(s.Palette.TextMuted)
-		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			ui.Text(tr("From")).Style(muted)
-			pillBadge(draft.source).Style(s.SingleLine(true), s.MaxWidth(220), s.MinWidth(0)).Label(draft.source).Tooltip(draft.source)
-			ui.Text(tr("into")).Style(muted)
-			requestTargetSelect(func() string { return draft.target }, func(v string) { draft.target = v }, targets)
-		})
-		title := textInput(bindFunc(func() string { return draft.title }, func(v string) { draft.title = v; check() })).
-			Placeholder(tr("Title"))
-		recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
-		a.writingBox("new-request", &draft.body, func() string { return "" }, 170, tr("Describe the change"), tr("Description"), false, func() *ui.TextAreaElement {
-			field := textArea(bind(&draft.body)).Placeholder(tr("Describe the change using Markdown"))
-			field.Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(206), s.MaxHeight(206))
-			return field
-		})
-		recordedInput(ui.Checkbox(bind(&draft.draft), tr("Create as draft")))
-	}
-	a.askConfirm(request)
-}
-
-func requestTargetSelect(get func() string, set func(string), targets []string) {
-	selects := ui.SelectBase(bindFunc(get, set))
-	selects.Trigger.Label(tr("Target branch")).Style(s.MinWidth(160), s.MaxWidth(260), s.Padding(6, 10), s.Gap(8),
-		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
-	recordedInput(selects.Trigger).Children(func() {
-		ui.Text(live(get)).Style(s.Grow(1), s.SingleLine(true))
-		ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	})
-	window := ui.Current()
-	selects.Popup(func(panel ui.Element) {
-		panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-		filterPopupList(ui.Untrack(window.Theme), func() {
-			for _, target := range targets {
-				selects.Item(target).Style(s.Padding(7, 10), s.Hover(s.Background(s.Palette.SurfaceHover))).Children(func() {
-					ui.Text(target).Style(s.SingleLine(true))
-				})
-			}
-		})
-	})
-}
-
-func (a *app) createRequest(client forge.Client, draft newRequestDraft) {
-	cr := &a.changeRequests
-	if cr.creating || !a.requestCreateInApp() {
-		return
-	}
-	cr.creating = true
-	generation := a.generation
-	ctx := context.WithoutCancel(a.changeRequestWorkContext())
-	uploader := a.uploader()
-	go func() {
-		defer a.recoverBackground()
-		// Its pictures go up first, which a slow line needs time for.
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-		defer cancel()
-		var created forge.ChangeRequest
-		ctx, body, err := a.draftImages.postedBody(ctx, uploader, draft.body)
-		if err == nil {
-			created, err = client.Create(ctx, forge.NewRequest{
-				Source: draft.source, Target: draft.target, Title: draft.title, Body: body, Draft: draft.draft,
-			})
-		}
-		a.updateChanged(func() bool {
-			if generation != a.generation {
-				return a.notifyLeftWrite("The request was not created", draft.title, err)
-			}
-			a.changeRequests.creating = false
-			lost := errors.Is(err, forge.ErrPicturesNotAttached)
-			if err != nil && !lost {
-				a.notify("error", "The request was not created", safeError(err))
-				// The text is kept: the form opens again with it.
-				a.askNewRequest(client, &draft)
-				return true
-			}
-			if lost {
-				a.notify("error", "Created, but its pictures were not added", safeError(err))
-			} else {
-				a.notify("success", "Created the request", requestNumberText(created)+" "+created.Title)
-			}
-			a.changeRequests.filter = 0
-			a.changeRequests.search, a.changeRequests.filters = "", changeRequestFilterValues{}
-			a.changeRequests.selected = -1
-			a.changeRequests.created = &created
-			a.refreshChangeRequests()
-			return true
-		})
-	}()
 }

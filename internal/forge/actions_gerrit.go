@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 )
 
 // gerritAdapter writes to Gerrit. Gerrit itself says which actions the account
@@ -28,6 +27,8 @@ type gerritActionChange struct {
 	PermittedLabels map[string][]string     `json:"permitted_labels"`
 	Mergeable       *bool                   `json:"mergeable"`
 	Unresolved      int                     `json:"unresolved_comment_count"`
+	// ReadOnly says the project takes no changes.
+	ReadOnly bool `json:"-"`
 }
 
 func gerritChangePath(number int) string { return "changes/" + strconv.Itoa(number) }
@@ -70,6 +71,12 @@ func (a gerritAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 	if err := json.Unmarshal(data, &revisions); err != nil {
 		return Standing{}, fmt.Errorf("decode Gerrit change: %w", err)
 	}
+	var project struct {
+		State string `json:"state"`
+	}
+	if a.get(ctx, "projects/{project}", &project) == nil {
+		change.ReadOnly = project.State == "READ_ONLY"
+	}
 	standing := gerritStanding(change, revisions.Revisions[change.CurrentRevision].Actions, viewer.AccountID)
 	// The address only completes a picture's relative link.
 	root, _, _ := a.c.gerritTarget(ctx)
@@ -78,7 +85,11 @@ func (a gerritAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 }
 
 func gerritStanding(change gerritActionChange, revision map[string]gerritAction, viewer int) Standing {
-	s := Standing{Head: change.CurrentRevision, ServerMerges: true}
+	s := Standing{Head: change.CurrentRevision, ServerMerges: true, SeveralLines: true}
+	if change.ReadOnly {
+		s.ReadOnly = ReadOnlyArchived
+		return s
+	}
 	offer := func(kind ActionKind, blocked string) { s.Offers = append(s.Offers, Offer{kind, blocked}) }
 	allowed := func(name string) bool { return change.Actions[name].Enabled }
 
@@ -95,15 +106,38 @@ func gerritStanding(change gerritActionChange, revision map[string]gerritAction,
 		}
 		return s
 	}
+	vote := 0
+	for _, cast := range change.Labels[gerritReviewLabel].All {
+		if cast.AccountID == viewer {
+			vote = cast.Value
+		}
+	}
 	// +2 is what approves; a lower vote is not offered as approval.
 	if slices.Contains(change.PermittedLabels[gerritReviewLabel], "+2") {
 		blocked := ""
-		for _, vote := range change.Labels[gerritReviewLabel].All {
-			if vote.AccountID == viewer && vote.Value == 2 {
-				blocked = BlockedApproved
-			}
+		if vote == 2 {
+			blocked = BlockedApproved
 		}
 		offer(ActionApprove, blocked)
+	}
+	if slices.Contains(change.PermittedLabels[gerritReviewLabel], "-1") {
+		offer(ActionRequestChanges, "")
+	}
+	if vote != 0 {
+		s.Verdict = VerdictApprove
+		if vote < 0 {
+			s.Verdict = VerdictChanges
+		}
+		offer(ActionWithdraw, "")
+	}
+	// Any account may ask someone to review and, by the usual rules, upload a
+	// patch set; the server refuses who may not.
+	offer(ActionReviewers, "")
+	offer(ActionEdit, "")
+	offer(ActionSuggestion, "")
+	if revision["rebase"].Enabled {
+		s.UpdateMethods = []MergeMethod{MergeRebase}
+		offer(ActionUpdateBranch, "")
 	}
 	if allowed("abandon") {
 		offer(ActionClose, "")
@@ -141,9 +175,19 @@ func (a gerritAdapter) perform(ctx context.Context, request ChangeRequest, actio
 	if verb, ok := verbs[action.Kind]; ok {
 		return a.post(ctx, path+"/"+verb, map[string]any{})
 	}
-	if action.Kind == ActionMerge {
+	switch action.Kind {
+	case ActionMerge:
 		// Submitting the revision seen refuses if a newer patch set exists.
 		return a.post(ctx, path+"/revisions/"+action.ExpectedHead+"/submit", map[string]any{})
+	case ActionUpdateBranch:
+		var change gerritChange
+		if err := a.get(ctx, path+"?o=CURRENT_REVISION", &change); err != nil {
+			return err
+		}
+		if change.CurrentRevision != action.ExpectedHead {
+			return ErrHeadMoved
+		}
+		return a.post(ctx, path+"/revisions/"+action.ExpectedHead+"/rebase", map[string]any{})
 	}
 	return errors.New("unsupported action")
 }
@@ -195,6 +239,8 @@ func gerritReview(mutation Mutation) (map[string]any, error) {
 		return map[string]any{"message": mutation.Body}, nil
 	case MutationApprove:
 		return map[string]any{"labels": map[string]any{gerritReviewLabel: 2}}, nil
+	case MutationWithdraw:
+		return map[string]any{"labels": map[string]any{gerritReviewLabel: 0}}, nil
 	case MutationReply:
 		// A change message is not a thread; answer it with another message.
 		if !d.Resolvable {
@@ -210,20 +256,12 @@ func gerritReview(mutation Mutation) (map[string]any, error) {
 		}
 		return reply("Reopened", true), nil
 	case MutationLineComment:
-		line := mutation.Line
-		fields := map[string]any{"message": mutation.Body, "unresolved": true, "line": line.NewLine}
-		if line.NewLine <= 0 {
-			fields["line"], fields["side"] = line.OldLine, "PARENT"
-		}
-		if strings.TrimSpace(line.Path) == "" || fields["line"].(int) <= 0 {
-			return nil, errors.New("a file and line are required")
-		}
-		return comment(line.Path, fields), nil
+		return comment(mutation.Line.Path, gerritLineComment(mutation.Line, mutation.Body)), nil
 	}
 	return nil, fmt.Errorf("unsupported change request action %q", mutation.Kind)
 }
 
-func (c *cliClient) mutateGerrit(ctx context.Context, request ChangeRequest, mutation Mutation) error {
+func (a gerritAdapter) mutate(ctx context.Context, request ChangeRequest, mutation Mutation) error {
 	body, err := gerritReview(mutation)
 	if err != nil {
 		return err
@@ -244,5 +282,5 @@ func (c *cliClient) mutateGerrit(ctx context.Context, request ChangeRequest, mut
 	if mutation.Kind == MutationLineComment && mutation.Line.HeadSHA != "" {
 		revision = mutation.Line.HeadSHA
 	}
-	return gerritAdapter{c}.post(ctx, gerritChangePath(request.Number)+"/revisions/"+revision+"/review", body)
+	return a.post(ctx, gerritChangePath(request.Number)+"/revisions/"+revision+"/review", body)
 }

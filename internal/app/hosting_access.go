@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -683,10 +684,26 @@ func hostingLoginEnvironment(account hostingAccount, project string) []string {
 		}
 		return env
 	}
-	if project != "" {
-		return []string{"GITLAB_REPO=" + account.URL + "/" + project}
+	return gitlabServerEnvironment(account, project)
+}
+
+// gitlabServerEnvironment aims glab at a server and, where it is known, at a
+// project. glab takes the port from the address and the protocol from a
+// variable of its own; without that it speaks HTTPS to every server.
+func gitlabServerEnvironment(account hostingAccount, project string) []string {
+	var env []string
+	parsed, err := url.Parse(account.URL)
+	switch {
+	case project != "":
+		env = append(env, "GITLAB_REPO="+account.URL+"/"+project)
+	case err == nil:
+		env = append(env, "GITLAB_HOST="+strings.ToLower(parsed.Host))
 	}
-	return []string{"GITLAB_HOST=" + host}
+	if err == nil && parsed.Scheme == "http" {
+		// Newer versions read the second name.
+		env = append(env, "API_PROTOCOL=http", "GLAB_API_PROTOCOL=http")
+	}
+	return env
 }
 
 func hostingEnvironment(account hostingAccount, token, project string) []string {
@@ -715,13 +732,7 @@ func hostingEnvironment(account hostingAccount, token, project string) []string 
 		}
 		return env
 	default:
-		env := []string{"GITLAB_TOKEN=" + token}
-		if project != "" {
-			env = append(env, "GITLAB_REPO="+account.URL+"/"+project)
-		} else {
-			env = append(env, "GITLAB_HOST="+host)
-		}
-		return env
+		return append([]string{"GITLAB_TOKEN=" + token}, gitlabServerEnvironment(account, project)...)
 	}
 }
 
@@ -783,70 +794,19 @@ func (a *app) applyHostingAccess(session repository.Session) {
 	if !ok {
 		return
 	}
-	// hosts maps each remote's web host to that remote's project path.
-	hosts := map[string]string{}
-	for _, remote := range a.snapshot.Remotes {
-		web := a.remoteWebAddress(remote)
-		host := hostingHostname(web)
-		if host == "" {
-			continue
-		}
-		if _, seen := hosts[host]; !seen {
-			path := ""
-			if parsed, err := url.Parse(web); err == nil {
-				path = strings.TrimSuffix(strings.Trim(parsed.Path, "/"), ".git")
-			}
-			hosts[host] = path
-		}
-	}
-	var env []string
-	provider := repository.PullRequestProvider("")
-	apply := func(account hostingAccount, remoteProject string) {
-		project := account.Project
-		if project == "" {
-			project = remoteProject
-		}
-		token, found, err := a.hostingToken(account)
-		if err == nil && found {
-			env = hostingEnvironment(account, token, project)
-		} else {
-			// No saved token: gh and glab keep using their own login, aimed at
-			// this configuration's server and project.
-			env = hostingLoginEnvironment(account, project)
-		}
-		provider = repository.PullRequestProvider(account.Provider)
-	}
-	if a.hostingAccessDisabled(a.remoteWebRepositoryKey()) {
+	account, project, used := a.hostingProjectInUse()
+	if !used {
 		setter.SetHostingEnvironment("", nil)
 		return
 	}
-	if account, bound := a.boundHostingAccount(); bound {
-		remoteProject, matches := matchedHostingProject(account, hosts)
-		if !matches && len(hosts) == 1 {
-			// An explicit selection is allowed to override aliases. A single remote
-			// still gives the CLI its project scope without pointing at another repo.
-			for _, project := range hosts {
-				remoteProject = project
-			}
-		}
-		apply(account, remoteProject)
-		setter.SetHostingEnvironment(provider, env)
+	token, found, err := a.hostingToken(account)
+	if err != nil || !found {
+		// No saved token: gh and glab keep using their own login, aimed at
+		// this configuration's server and project.
+		setter.SetHostingEnvironment(repository.PullRequestProvider(account.Provider), hostingLoginEnvironment(account, project))
 		return
 	}
-	matches := make([]hostingAccount, 0, 1)
-	for _, account := range a.settings.HostingAccounts {
-		if _, ok := matchedHostingProject(account, hosts); ok {
-			matches = append(matches, account)
-		}
-	}
-	if len(matches) == 1 {
-		account := matches[0]
-		remoteProject, _ := matchedHostingProject(account, hosts)
-		apply(account, remoteProject)
-	}
-	// Multiple matching named profiles are deliberately ambiguous until the
-	// repository chooses one. Never pick an arbitrary account's token.
-	setter.SetHostingEnvironment(provider, env)
+	setter.SetHostingEnvironment(repository.PullRequestProvider(account.Provider), hostingEnvironment(account, token, project))
 }
 
 func (a *app) openHostingAccess() {
@@ -879,40 +839,11 @@ func (a *app) ensureDefaultHostingBinding(repoKey string) {
 	if !ok || project == "" {
 		return
 	}
-	host := hostingHostname(server)
-	var account hostingAccount
-	for _, saved := range a.settings.HostingAccounts {
-		if hostingHostname(saved.URL) != host && !slices.Contains(saved.Aliases, host) {
-			continue
-		}
-		if account.ID != "" || saved.Provider != provider {
-			return
-		}
-		account = saved
+	account, ok := a.savedHostingServer(provider, server)
+	if !ok {
+		return
 	}
-	if account.ID == "" {
-		id, err := newHostingProfileID()
-		if err != nil {
-			return
-		}
-		account = hostingAccount{ID: id, Provider: provider, URL: server}
-		account.Name = uniqueHostingProfileName(a.settings.HostingAccounts, defaultHostingProfileName(account), "")
-		a.settings.HostingAccounts = append(a.settings.HostingAccounts, account)
-	}
-	binding := hostingBinding{ProfileID: account.ID, Project: account.Project}
-	if binding.Project == "" {
-		binding.Project = project
-	}
-	if a.settings.HostingBindings == nil {
-		a.settings.HostingBindings = make(map[string]hostingBinding)
-	}
-	a.settings.HostingBindings[repoKey] = binding
-	a.saveSettings()
-	a.notifyHostingAccessChanged()
-	if a.changeRequests.loaded || a.workspaceTab == sectionPullRequests {
-		a.reloadChangeRequestsAfterAccessChange()
-	}
-	a.reloadIssuesAfterAccessChange()
+	a.bindHostingProject(repoKey, account.ID, cmp.Or(account.Project, project))
 }
 
 func (a *app) openHostingAccessForRepository(path string) {
@@ -1294,6 +1225,11 @@ func (a *app) reloadChangeRequestsAfterAccessChange() {
 	a.changeRequests.search, a.changeRequests.filters = search, filters
 	a.applyHostingAccess(a.session)
 	a.refreshChangeRequests()
+	if form := &a.newRequest; form.open && !a.newRequestBusy() {
+		// It was opened over the form, to change what stood in its way.
+		form.server = newRequestServer{serial: form.server.serial}
+		a.readNewRequestServer()
+	}
 }
 
 func (a *app) testHostingAccess() {

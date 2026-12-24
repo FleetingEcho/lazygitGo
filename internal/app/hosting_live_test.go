@@ -139,16 +139,16 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 	}
 	paste := func(draft *string) {
 		t.Helper()
-		before := strings.Count(*draft, draftImagePrefix)
+		before := strings.Count(*draft, draftFilePrefix)
 		h.tester.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, picture))))
 		h.tester.Key(ui.Cmd, ui.KeyEnd)
 		h.tester.Key(ui.Cmd, ui.KeyV)
-		wait("pasting a picture", func() bool { return strings.Count(*draft, draftImagePrefix) == before+1 })
+		wait("pasting a picture", func() bool { return strings.Count(*draft, draftFilePrefix) == before+1 })
 	}
 	// Each posted picture is read as the page reads it.
 	shown := func(what, body, page string, signed map[string]string) {
 		t.Helper()
-		found := draftImageAddress.FindString(body)
+		found := draftFileAddress.FindString(body)
 		addresses := markdownImageAddress(body)
 		if found != "" || len(addresses) == 0 {
 			t.Errorf("%s holds no uploaded picture: %q", what, body)
@@ -178,7 +178,7 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 		if e := a.draftEditors["new-request"]; e != nil {
 			body = e.synced
 		}
-		return strings.Contains(body, draftImagePrefix)
+		return strings.Contains(body, draftFilePrefix)
 	})
 	shot("form")
 	click("Create")

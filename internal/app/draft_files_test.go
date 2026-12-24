@@ -9,32 +9,47 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// uploadingSession is an issueSession that takes pictures.
+// uploadingSession is an issueSession that takes files.
 type uploadingSession struct {
 	*issueSession
+	kinds   repository.UploadKinds
+	refuse  func(name string, size int64) error
 	uploads []string
 	fail    error
 }
 
-func (s *uploadingSession) HostingUploads(context.Context) bool { return true }
+func (s *uploadingSession) HostingUploads(context.Context) repository.UploadKinds { return s.kinds }
+
+func (s *uploadingSession) HostingAccepts(_ context.Context, name string, size int64) error {
+	if s.refuse != nil {
+		return s.refuse(name, size)
+	}
+	return nil
+}
 
 func (s *uploadingSession) HostingAttaches(context.Context) bool { return false }
 
-func (s *uploadingSession) HostingUpload(_ context.Context, name string, data []byte) (string, error) {
+func (s *uploadingSession) HostingUpload(_ context.Context, name string, data []byte) (repository.HostedFile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.fail != nil {
-		return "", s.fail
+		return repository.HostedFile{}, s.fail
 	}
 	s.uploads = append(s.uploads, name)
-	return "https://github.com/user-attachments/assets/abc", nil
+	stored := repository.HostedFile{Address: "https://github.com/user-attachments/assets/abc"}
+	if strings.HasSuffix(name, ".mp4") {
+		stored.Playing = stored.Address
+	}
+	return stored, nil
 }
 
 func TestCommentEditorPastesAndUploadsPictures(t *testing.T) {
 	h, issues := openIssuesHarness(t)
-	session := &uploadingSession{issueSession: issues}
+	session := &uploadingSession{issueSession: issues, kinds: repository.UploadsFiles}
 	h.app.session = session
 	h.app.issues.comment = "See **this** screenshot:"
 	h.refresh()
@@ -62,7 +77,7 @@ func TestCommentEditorPastesAndUploadsPictures(t *testing.T) {
 	h.tester.Key(ui.Cmd, ui.KeyEnd)
 	h.tester.Key(ui.Cmd, ui.KeyV)
 	// The editor reads the picture off the UI thread and posts it to the window.
-	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(h.app.issues.comment, draftImagePrefix); h.tester.Frame() {
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(h.app.issues.comment, draftFilePrefix); h.tester.Frame() {
 		if time.Now().After(deadline) {
 			t.Fatalf("the pasted picture never reached the draft: %q", h.app.issues.comment)
 		}
@@ -89,7 +104,7 @@ func TestCommentEditorPastesAndUploadsPictures(t *testing.T) {
 	h.app.postIssueComment()
 	h.waitFor(t, "the comment", func() bool { return h.app.issues.busy == "" && h.app.issues.comment == "" })
 	got := session.written()
-	if len(session.uploads) != 1 || len(got) != 1 || !strings.Contains(got[0], "user-attachments/assets/abc") || strings.Contains(got[0], draftImagePrefix) {
+	if len(session.uploads) != 1 || len(got) != 1 || !strings.Contains(got[0], "user-attachments/assets/abc") || strings.Contains(got[0], draftFilePrefix) {
 		t.Fatalf("uploads %v, wrote %q", session.uploads, got)
 	}
 	h.refresh()
@@ -155,7 +170,7 @@ func TestBareLinksStayBare(t *testing.T) {
 // The Markdown tab takes a picture as the block editor does.
 func TestMarkdownTabTakesAPicture(t *testing.T) {
 	h, issues := openIssuesHarness(t)
-	h.app.session = &uploadingSession{issueSession: issues}
+	h.app.session = &uploadingSession{issueSession: issues, kinds: repository.UploadsFiles}
 	h.app.writingSource = true
 	h.app.issues.comment = "before after"
 	h.refresh()
@@ -172,7 +187,7 @@ func TestMarkdownTabTakesAPicture(t *testing.T) {
 	}
 	h.tester.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, picture))))
 	h.tester.Key(ui.Cmd, ui.KeyV)
-	h.waitFor(t, "the picture", func() bool { return strings.HasPrefix(h.app.issues.comment, "![image]("+draftImagePrefix) })
+	h.waitFor(t, "the picture", func() bool { return strings.HasPrefix(h.app.issues.comment, "![image]("+draftFilePrefix) })
 	if !strings.HasSuffix(h.app.issues.comment, ")before after") {
 		t.Fatalf("draft = %q", h.app.issues.comment)
 	}

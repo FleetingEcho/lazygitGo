@@ -149,12 +149,12 @@ func (a *app) openReviewPush() {
 				pillBadge(branch).Style(s.SingleLine(true), s.MaxWidth(220), s.MinWidth(0)).Label(branch).Tooltip(branch)
 				ui.Text(tr("into")).Style(muted)
 				pillBadge(remote).Style(s.SingleLine(true), s.MaxWidth(140), s.MinWidth(0)).Label(remote).Tooltip(remote)
-				requestTargetSelect(func() string { return target }, func(v string) {
+				branchField("Target branch", func() string { return target }, func(v string) {
 					if v != "" && v != target {
 						target = v
 						read()
 					}
-				}, targets)
+				}, func() []string { return targets })
 			})
 		},
 		run: func() { a.pushForReview(branch, review) },

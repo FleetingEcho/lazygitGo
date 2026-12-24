@@ -154,7 +154,7 @@ func (h RepositoryHost) giteaInbox(ctx context.Context, tool string, kind InboxK
 // RequestProjectURL is the web address of the repository a request's address is
 // in, "" when the address is not one of a request.
 func RequestProjectURL(address string) string {
-	for _, part := range []string{"/-/merge_requests/", "/merge_requests/", "/pull/", "/pulls/"} {
+	for _, part := range []string{"/-/merge_requests/", "/merge_requests/", "/pull/", "/pulls/", "/pull-requests/"} {
 		if at := strings.LastIndex(address, part); at > 0 {
 			return address[:at]
 		}
