@@ -273,7 +273,6 @@ var zhHantPart1 = map[string]string{
 	"Split terminal below":                    "向下分割終端機",
 	"Open another independent terminal below": "在下方開啟另一個獨立終端機",
 	"Close all terminals":                     "關閉所有終端機",
-	"%d terminals are still running.":         "%d 個終端機仍在執行。",
 	"This exits every terminal shell. Unsaved work in those shells will be lost.": "這會結束所有終端機的 shell，其中未儲存的工作都會遺失。",
 	"Close all":                       "全部關閉",
 	"Close shell":                     "關閉 shell",

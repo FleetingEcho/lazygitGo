@@ -273,7 +273,6 @@ var zhHansPart1 = map[string]string{
 	"Split terminal below":                    "向下拆分终端",
 	"Open another independent terminal below": "在下方打开另一个独立终端",
 	"Close all terminals":                     "关闭所有终端",
-	"%d terminals are still running.":         "%d 个终端仍在运行。",
 	"This exits every terminal shell. Unsaved work in those shells will be lost.": "这将退出所有终端 shell。这些 shell 中未保存的工作将丢失。",
 	"Close all":                       "全部关闭",
 	"Close shell":                     "关闭 shell",

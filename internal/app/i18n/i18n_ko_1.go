@@ -259,7 +259,6 @@ func init() {
 		"Split terminal below":                    "아래로 터미널 분할",
 		"Open another independent terminal below": "아래에 독립된 터미널 열기",
 		"Close all terminals":                     "모든 터미널 닫기",
-		"%d terminals are still running.":         "터미널 %d개가 아직 실행 중입니다.",
 		"This exits every terminal shell. Unsaved work in those shells will be lost.": "모든 터미널 셸을 종료합니다. 셸에서 저장하지 않은 작업은 사라집니다.",
 		"Close all":                       "모두 닫기",
 		"Close shell":                     "셸 닫기",

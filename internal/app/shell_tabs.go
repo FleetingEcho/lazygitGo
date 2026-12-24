@@ -600,7 +600,7 @@ func (s *shell) canClose(t *tab) bool {
 // closeTab closes a page. The last page is never dropped to nothing: a lone
 // repository leaves the picker behind, and a lone picker stays.
 func (s *shell) closeTab(t *tab) {
-	s.confirmCodeTabs([]*tab{t}, func() { s.closeTabConfirmed(t) })
+	s.confirmClosingTabs([]*tab{t}, func() { s.closeTabConfirmed(t) })
 }
 
 // confirmCodeTabs visits each affected repository, showing its unsaved prompt
@@ -661,7 +661,7 @@ func (s *shell) closeOthers(t *tab) {
 			closing = append(closing, candidate)
 		}
 	}
-	s.confirmCodeTabs(closing, func() { s.closeOthersConfirmed(t) })
+	s.confirmClosingTabs(closing, func() { s.closeOthersConfirmed(t) })
 }
 
 func (s *shell) closeOthersConfirmed(t *tab) {
@@ -711,7 +711,7 @@ func (s *shell) closeRight(t *tab) {
 			closing = append(closing, candidate)
 		}
 	}
-	s.confirmCodeTabs(closing, func() { s.closeRightConfirmed(t) })
+	s.confirmClosingTabs(closing, func() { s.closeRightConfirmed(t) })
 }
 
 func (s *shell) closeRightConfirmed(t *tab) {
@@ -750,7 +750,7 @@ func (s *shell) closeRightConfirmed(t *tab) {
 
 // closeAll closes every page and leaves the picker in the window.
 func (s *shell) closeAll() {
-	s.confirmCodeTabs(append([]*tab(nil), s.tabs...), s.closeAllConfirmed)
+	s.confirmClosingTabs(append([]*tab(nil), s.tabs...), s.closeAllConfirmed)
 }
 
 func (s *shell) closeAllConfirmed() {

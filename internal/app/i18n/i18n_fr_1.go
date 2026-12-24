@@ -273,7 +273,6 @@ var frenchPart1 = map[string]string{
 	"Split terminal below":                    "Diviser le terminal en dessous",
 	"Open another independent terminal below": "Ouvrir un autre terminal indépendant en dessous",
 	"Close all terminals":                     "Fermer tous les terminaux",
-	"%d terminals are still running.":         "%d terminaux sont encore actifs.",
 	"This exits every terminal shell. Unsaved work in those shells will be lost.": "Ceci quitte tous les shells. Le travail non enregistré dans ces shells sera perdu.",
 	"Close all":                       "Tout fermer",
 	"Close shell":                     "Fermer le shell",
