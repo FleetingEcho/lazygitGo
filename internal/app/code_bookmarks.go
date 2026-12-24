@@ -298,22 +298,19 @@ func (a *app) jumpToCodeBookmark(forward bool) {
 	redraw()
 }
 
-// codeEditorBookmarkShortcuts runs the bookmark actions' keys, which the
+// codeEditorActionShortcuts runs the keys of the app's own actions, which the
 // Settings page can change: they are read as the key arrives.
-func (a *app) codeEditorBookmarkShortcuts(pane ui.Element) {
+func (a *app) codeEditorActionShortcuts(pane ui.Element) {
 	pane.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		if a.settings.DisableShortcuts {
 			return false
 		}
 		resolution := resolveEditorShortcutOverrides(a.settings.EditorKeyBindings)
-		for _, item := range []struct {
-			id  string
-			run func()
-		}{
+		for _, item := range append([]editorNavigationAction{
 			{editorShortcutBookmarkToggleID, a.toggleCodeBookmarkAtCaret},
 			{editorShortcutBookmarkNextID, func() { a.jumpToCodeBookmark(true) }},
 			{editorShortcutBookmarkPreviousID, func() { a.jumpToCodeBookmark(false) }},
-		} {
+		}, a.editorNavigationActions()...) {
 			for _, binding := range resolution.byID[item.id] {
 				if event.Mods == binding.Mods && event.Key == binding.Key {
 					item.run()

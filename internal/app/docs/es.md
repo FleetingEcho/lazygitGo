@@ -377,6 +377,9 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 - Clic derecho en el árbol para crear, renombrar o eliminar; arrastra para mover.
 - Al renombrar o mover un archivo en el árbol se actualizan las importaciones que lo usan, si un servidor de lenguaje en ejecución lo admite.
 - El **guardado automático** guarda un archivo modificado 3 segundos después de dejar de escribir. Desactívalo o cambia el retraso en **Configuración → Editor**.
+- **Dar formato al guardar** y **Organizar los imports al guardar** (**Configuración → Editor**, desactivados al principio) ordenan el archivo que guardas con `Cmd/Ctrl+S`. El guardado automático deja el texto como lo escribiste.
+- Al elegir una sugerencia se añade también el import que necesita, y **Corrección rápida** (clic derecho) ejecuta los comandos propios del servidor de lenguaje, si este los ofrece.
+- Haz clic derecho en un símbolo para **Ir a la implementación**, **Ir a la definición del tipo**, **Buscar referencias** y **Mostrar la jerarquía de llamadas** (quién lo llama y a quién llama). `Ctrl+Shift+T` busca por nombre un símbolo de cualquier archivo. Los atajos se pueden cambiar en la configuración.
 - Se respeta el `.editorconfig` del proyecto: sangría y ancho de tabulación mientras escribes, y finales de línea, espacios finales y salto de línea final al guardar con `Cmd/Ctrl+S`.
 - Los servidores de lenguaje (**Configuración → LSP**) incluyen Java (requiere Java 25), Kotlin (requiere Java 17), Swift (viene con la cadena de herramientas de Swift) y Dart (viene con el SDK de Dart).
 - Haz clic derecho en el código para **Dar formato al documento**; `Cmd/Ctrl+Alt+C` copia una referencia de línea.
@@ -398,6 +401,8 @@ Añade un perfil con **Conectar por SSH** en Inicio: ssh-agent, clave privada o 
 También puedes escribir una dirección en Inicio: `ssh://user@host/path`, `docker://container/path`, `podman://container/path` o, en Windows, `wsl://Ubuntu/path`. El comando `lazygitgo` acepta las mismas. Si el host no tiene perfil guardado, se abre el formulario ya rellenado.
 
 Una insignia SSH con el nombre del perfil, junto al nombre del repositorio, indica que trabajas en un host remoto.
+
+Los servidores de lenguaje también se ejecutan allí, por la misma conexión, tanto en espacios SSH como en contenedores. lazygitGo los busca en el `PATH` de tu shell en el host; si falta alguno, **Descargar** lo instala en `~/.local/share/lazygitGo` del host. Los de Go, npm, Python, Ruby y .NET necesitan esa herramienta en el host. Los demás los descarga este equipo y los envía.
 
 ### Repositorios dentro de WSL
 

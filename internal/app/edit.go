@@ -86,7 +86,7 @@ func (a *app) workingFilePath(path string) string {
 	if isExternalCodePath(path) {
 		return codePathLabel(path)
 	}
-	if a.snapshot.Root == "" || filepath.IsAbs(path) {
+	if a.snapshot.Root == "" || a.absoluteCodePath(path) {
 		return path
 	}
 	return filepath.Join(a.snapshot.Root, path)
@@ -364,6 +364,7 @@ func (a *app) fileEditPane() {
 					ui.Text(trf("Could not save the file: %s", err)).Style(s.TextColor(s.Palette.Danger), smallText(1))
 				}
 			})
+			a.followPanelTheme(&view.editor.Theme, view.editor.Refresh)
 			a.keyboardPane("file-editor", editor.View(view.editor).Style(s.Grow(1)))
 		}
 	})

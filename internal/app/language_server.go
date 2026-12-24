@@ -45,6 +45,9 @@ func (a *app) startGoLanguageServer() {
 		return
 	}
 	a.lsp.goMissing = false
+	if a.remoteLanguageServersFull() {
+		return
+	}
 	programs := languageServerExecutableCandidates(server.Path, "gopls")
 	a.lsp.goSeq++
 	sequence := a.lsp.goSeq
@@ -53,6 +56,15 @@ func (a *app) startGoLanguageServer() {
 		Notify: func(method string, params json.RawMessage) {
 			a.handleGoLanguageServerNotification(sequence, method, params)
 		},
+		ApplyEdit: func(params json.RawMessage, reply func(bool, string)) {
+			a.applyLanguageServerCommandEdit(a.goLanguageServerConnection(sequence), params, reply)
+		},
+		ShowDocument: func(params json.RawMessage, reply func(bool)) {
+			a.showLanguageServerCommandDocument(a.goLanguageServerConnection(sequence), params, reply)
+		},
+	}
+	if a.location.IsRemote() {
+		programs = a.prepareRemoteLanguageServerLaunch(&launch, profile)
 	}
 	a.lsp.goStarting = true
 	a.lsp.goRestartPending = false
@@ -77,6 +89,7 @@ func (a *app) startGoLanguageServer() {
 			a.lsp.goDocs = make(map[string]uint64)
 			a.invalidateLanguageServerInlays(profile)
 			a.watchGoLanguageServer(connection, sequence)
+			a.checkLanguageServerFiles()
 			return a.codeLanguageServerPresentationChanged(before)
 		})
 	}()
@@ -115,9 +128,7 @@ func (a *app) stopGoLanguageServer() {
 }
 
 func (a *app) syncGoLanguageServer() {
-	if a.location.IsRemote() {
-		a.stopGoLanguageServer()
-		a.stopAdditionalLanguageServers()
+	if !a.followLanguageServerHost() {
 		return
 	}
 	a.syncAdditionalLanguageServers()

@@ -569,7 +569,7 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 			})
 		}()
 	}
-	if (kind == codeFileRename || kind == codeFileMove) && !remote {
+	if kind == codeFileRename || kind == codeFileMove {
 		// Language servers get to update the references to the path first.
 		participants := a.languageServerRenameParticipants()
 		files := a.languageServerRenamedFiles(root, source, destination)

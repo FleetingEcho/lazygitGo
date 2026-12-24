@@ -8,17 +8,48 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 )
 
+// languageServerPlatform is what a release is downloaded for: this computer or
+// the host of a remote workspace.
+type languageServerPlatform struct {
+	goos, goarch string
+	musl         bool
+	// zig tells the version of the Zig toolchain ZLS will work with.
+	zig func() (string, error)
+}
+
+func (p languageServerPlatform) executable(name string) string {
+	if p.goos == "windows" {
+		return name + ".exe"
+	}
+	return name
+}
+
+func currentLanguageServerPlatform() languageServerPlatform {
+	return languageServerPlatform{goos: runtime.GOOS, goarch: runtime.GOARCH, zig: func() (string, error) {
+		zig, err := languageServerLookPath("zig")
+		if err != nil {
+			return "", err
+		}
+		return runLanguageServerVersionArguments(zig, nil, []string{"version"})
+	}}
+}
+
 func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, profile languageServerProfile) (languageServerInstallation, error) {
+	return installLanguageServerReleaseFor(ctx, toolsDir, profile, currentLanguageServerPlatform())
+}
+
+func installLanguageServerReleaseFor(ctx context.Context, toolsDir string, profile languageServerProfile, platform languageServerPlatform) (languageServerInstallation, error) {
 	var release languageServerRelease
 	if profile.ID == "terraform" {
 		var err error
-		release, err = latestTerraformLanguageServerRelease(ctx, runtime.GOOS, runtime.GOARCH)
+		release, err = latestTerraformLanguageServerRelease(ctx, platform.goos, platform.goarch)
 		if err != nil {
 			return languageServerInstallation{}, err
 		}
@@ -34,11 +65,16 @@ func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, p
 		}
 	}
 	if profile.ID == "zls" {
-		if err := validateZLSLanguageServerRuntime(release.Tag); err != nil {
+		if err := validateZLSLanguageServerRuntimeOn(platform, release.Tag); err != nil {
 			return languageServerInstallation{}, err
 		}
 	}
-	asset, err := languageServerCatalogReleaseAsset(profile.ID, release, runtime.GOOS, runtime.GOARCH)
+	asset, err := languageServerCatalogReleaseAsset(profile.ID, release, platform.goos, platform.goarch)
+	if err == nil && profile.ID == "rust" && platform.musl {
+		if static, missing := languageServerAsset(release, strings.Replace(asset.Name, "-linux-gnu", "-linux-musl", 1)); missing == nil {
+			asset = static
+		}
+	}
 	if err != nil {
 		return languageServerInstallation{}, err
 	}
@@ -58,7 +94,7 @@ func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, p
 	if err := extractLanguageServerArchive(archive, archiveName, payload); err != nil {
 		return languageServerInstallation{}, err
 	}
-	program, err := languageServerFindReleaseExecutable(payload, executableName(profile.Program))
+	program, err := languageServerFindReleaseExecutable(payload, platform.executable(profile.Program))
 	if err != nil {
 		return languageServerInstallation{}, err
 	}
@@ -72,11 +108,14 @@ func installCatalogLanguageServerRelease(ctx context.Context, toolsDir string, p
 }
 
 func validateZLSLanguageServerRuntime(zlsVersion string) error {
-	zig, err := languageServerLookPath("zig")
-	if err != nil {
+	return validateZLSLanguageServerRuntimeOn(currentLanguageServerPlatform(), zlsVersion)
+}
+
+func validateZLSLanguageServerRuntimeOn(platform languageServerPlatform, zlsVersion string) error {
+	output, err := platform.zig()
+	if errors.Is(err, exec.ErrNotFound) {
 		return errors.New("a compatible Zig toolchain is required before installing ZLS")
 	}
-	output, err := runLanguageServerVersionArguments(zig, nil, []string{"version"})
 	if err != nil {
 		return fmt.Errorf("verify the Zig toolchain required by ZLS: %w", err)
 	}

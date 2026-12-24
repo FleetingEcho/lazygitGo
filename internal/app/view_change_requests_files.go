@@ -587,6 +587,7 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 				// Hosted, so that it is made anew when the layout turns
 				// between unified and side by side.
 				a.hostDiffView(state, nil, func() {
+					a.followPanelTheme(&state.Theme, state.Refresh)
 					view := editor.DiffView(state).Style(s.Grow(1), s.MinHeight(0))
 					ui.AfterFrame(safeEvent0(func() {
 						a.restoreReadingPlace(state, view)

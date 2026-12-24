@@ -221,9 +221,6 @@ func languageServerRenameWanted(filters []languageServerFileFilter, files []lang
 // take part in file renames. Each one's own filters decide whether a given
 // path is of interest to it.
 func (a *app) languageServerRenameParticipants() []languageServerFileRenamer {
-	if a.location.IsRemote() {
-		return nil
-	}
 	var participants []languageServerFileRenamer
 	for _, server := range a.lsp.additional {
 		if server == nil || server.connection == nil {

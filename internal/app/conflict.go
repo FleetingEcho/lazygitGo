@@ -781,6 +781,7 @@ func (a *app) conflictStagePane() bool {
 		a.conflictStageViews[index] = view
 	}
 	view.SoftWrap = a.diffWrap
+	a.followPanelTheme(&view.Theme, view.Refresh)
 	a.keyboardPane("conflict-stage", editor.View(view).Style(style.Grow(1))).Label(tr("Immutable merge stage"))
 	return true
 }

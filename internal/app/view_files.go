@@ -963,6 +963,7 @@ func (a *app) changedFileBlame(state *editor.State, uncommitted bool) {
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.Grow(1))
 		iconButton("Close blame", "Close blame", closeIcon, nil, a.closeBlame)
 	})
+	a.followPanelTheme(&state.Theme, state.Refresh)
 	pane := a.keyboardPane("blame", editor.View(state).Style(s.Grow(1))).Label(tr("Blame"))
 	a.onElementShortcut(pane, 0, ui.KeyEscape, shortcutDefinition{
 		id: "git/Changes/Close blame", chord: "Esc", label: tr("Close blame"),
@@ -1107,6 +1108,7 @@ func (a *app) conflictPane() {
 			a.conflictReviewPane()
 		default:
 			a.conflictSaveStatus()
+			a.followPanelTheme(&current.view.Theme, current.view.Refresh)
 			marked := editor.View(current.view).Style(s.Grow(1))
 			a.keyboardPane("conflict-editor", marked).Label(tr("Conflict content"))
 			a.takeConflictUndoKey(marked)
@@ -1206,6 +1208,7 @@ func (a *app) conflictSidesPane() {
 			view := sides.viewState()
 			view.Font = selectedBufferFont(a.settings.BufferFont, a.settings.BufferFontSize, a.settings.BufferFontWeight)
 			view.LineHeight = float32(a.settings.BufferLineHeight)
+			a.followPanelTheme(&view.Theme, view.Refresh)
 			a.keyboardPane("conflict-sides", editor.View(view).Style(s.Grow(1)))
 		}
 	})
