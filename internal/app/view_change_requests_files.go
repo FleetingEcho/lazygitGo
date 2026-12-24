@@ -274,11 +274,10 @@ func (a *app) changeRequestFiles(detail forge.Detail, maximized bool) {
 			ui.DynamicOn(railShown.Get, func(collapsed bool) {
 				if collapsed {
 					// The folded file list leaves a slim rail with the way back.
-					ui.Column().Style(s.Width(railWidth), s.NoShrink(true), s.Align(s.Center), s.Padding(6, 0), s.Overflow(s.Clip),
+					ui.Column().Style(s.Width(railWidth), s.NoShrink(true), s.Align(s.Center), s.Padding(6+paneRestoreInset, 0), s.Overflow(s.Clip),
 						s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 						themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) })).Children(func() {
-						flatIconButton("Expand changed files", "Expand changed files", paneCollapsedIcon, 15, 3, nil,
-							func() { cr.filesCollapsed = false })
+						paneRestoreButton("Expand changed files").OnClick(handler(func() { cr.filesCollapsed = false }))
 					})
 					ui.Box().Style(s.Width(railGap), s.NoShrink(true))
 					return

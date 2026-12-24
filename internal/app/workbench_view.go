@@ -201,13 +201,12 @@ func (a *app) workbenchDetailsSlot(w *workbenchState) {
 // slim rail on the right with the button that opens them again.
 func (a *app) workbenchDetailsRail(w *workbenchState) {
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(islandGap/2)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Padding(wbToolbarTop-1, 0, 4, 0), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Padding(wbToolbarTop-1+paneRestoreInset, 0, 4, 0), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr {
 				return s.Of(s.Background(collapsedRailBackground(t)), s.Radius(chromeRadius(t.Radius+4)))
 			})).Children(func() {
-			button := paneToggle(navButtonBase()).Label(tr("Show the details")).Tooltip(tr("Show the details"))
+			button := paneRestoreButton("Show the details")
 			button.OnClick(handler(func() { a.toggleWorkbenchDetails(w) }))
-			button.Children(func() { ui.Icon(paneCollapsedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text)) })
 		})
 	})
 }
