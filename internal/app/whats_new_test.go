@@ -71,7 +71,7 @@ func newsPicker(t *testing.T, recents bool) (*app, *ui.Tester) {
 
 func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	(&fakeHost{}).use(t)
-	first, flit := whatsNew()[0], "A faster Flit code search engine"
+	first, flit := whatsNew()[0], "Flit, our own code search engine, is faster"
 	a, tt := newsPicker(t, true)
 	if !tt.HasText(first.title) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
@@ -280,7 +280,7 @@ func TestTheFlitNewsOpensCodeSearch(t *testing.T) {
 	a := h.app
 	a.openWhatsNew()
 	h.refresh()
-	if err := h.tester.Click("Try A faster Flit code search engine"); err != nil {
+	if err := h.tester.Click("Try Flit, our own code search engine, is faster"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
