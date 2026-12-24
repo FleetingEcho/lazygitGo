@@ -563,7 +563,7 @@ func (a *app) diffEditPane(path string) {
 			loadingPane("Loading file", "Loading file…")
 		default:
 			a.hostDiffView(view.diff, nil, func() {
-				view.diff.Theme = a.diffEditorTheme()
+				view.diff.Theme = a.panelTheme(a.diffEditorTheme())
 				shownUnsaved := false
 				ui.AfterFrame(safeEvent0(func() {
 					// Typing only changes the buffer: tell the status line, the

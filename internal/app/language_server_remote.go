@@ -312,7 +312,8 @@ for name in GOPATH GOROOT GOTOOLCHAIN CARGO_HOME RUSTUP_HOME JAVA_HOME DOTNET_RO
 	printf 'env\t%s=%s\n' "$name" "$text"
 done
 data=$(value XDG_DATA_HOME)
-managed=${data:-$HOME/.local/share}/lazygitGo/language-servers
+# An account of an image may have no home but /.
+managed=${data:-${HOME%/}/.local/share}/lazygitGo/language-servers
 printf 'managed\t%s\n' "$managed"
 printf 'system\t%s\nmachine\t%s\n' "$(uname -s)" "$(uname -m)"
 for name in /lib/ld-musl-*; do [ -e "$name" ] && printf 'musl\t1\n'; break; done
