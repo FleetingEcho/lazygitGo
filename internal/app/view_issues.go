@@ -88,8 +88,8 @@ func (a *app) resetIssues() {
 		st.cancelWork()
 	}
 	// The tokens carry on, so that a read still in flight is not taken for a
-	// new one.
-	*st = issuesUIState{listWidth: st.listWidth, token: st.token + 1, detailToken: st.detailToken + 1, selected: -1}
+	// new one. The list may stay on screen, if the next rows come soon enough.
+	*st = issuesUIState{listWidth: st.listWidth, list: st.list, token: st.token + 1, detailToken: st.detailToken + 1, selected: -1}
 }
 
 func (a *app) issueWorkContext() context.Context {
