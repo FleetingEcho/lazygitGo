@@ -907,7 +907,8 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	go func() {
 		defer a.recoverBackground()
 		var err error
-		mutation.Body, err = a.draftImages.postedBody(ctx, uploader, mutation.Body)
+		ctx := ctx
+		ctx, mutation.Body, err = a.draftImages.postedBody(ctx, uploader, mutation.Body)
 		if err == nil {
 			err = client.Mutate(ctx, item, mutation)
 		}

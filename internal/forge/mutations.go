@@ -91,7 +91,14 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 	if err != nil {
 		return err
 	}
-	_, err = c.runner.RunHostingCommand(ctx, tool, args)
+	output, err := c.runner.RunHostingCommand(ctx, tool, args)
+	if err == nil && tool == giteaTool && (mutation.Kind == MutationComment || mutation.Kind == MutationReply || mutation.Kind == MutationLineComment) {
+		kind := DiscussionGeneral
+		if mutation.Kind == MutationLineComment || mutation.Kind == MutationReply && mutation.Discussion.Kind == DiscussionCode {
+			kind = DiscussionCode
+		}
+		err = c.attachGiteaComment(ctx, request, kind, output, mutation.Body)
+	}
 	return explainAccess(request.Provider, err)
 }
 

@@ -166,9 +166,10 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 func (a *app) lineCommentBox() {
 	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
 	ui.Column().Style(s.Width(s.Fill), s.Height(requestCommentBoxHeight), s.Gap(6), s.Padding(6, 8)).Children(func() {
-		a.writingBox("line", &a.changeRequests.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() {
-			textArea(bind(&a.changeRequests.lineDraft)).Placeholder(tr("Write a line comment using Markdown")).
-				Label(tr("Comment on line")).Style(s.Height(132)).AutoFocus()
+		a.writingBox("line", &a.changeRequests.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() *ui.TextAreaElement {
+			field := textArea(bind(&a.changeRequests.lineDraft)).Placeholder(tr("Write a line comment using Markdown"))
+			field.Label(tr("Comment on line")).Style(s.Height(132)).AutoFocus()
+			return field
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(7)).Children(func() {
 			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {

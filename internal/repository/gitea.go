@@ -201,25 +201,34 @@ func runGitea(ctx context.Context, target giteaTarget, arguments []string) (stri
 	if err != nil {
 		return "", err
 	}
+	contentType := ""
+	if request.body != nil {
+		contentType = "application/json"
+	}
+	return sendGitea(ctx, target, request.method, request.endpoint, contentType, request.body)
+}
+
+// sendGitea sends one call, with a body where contentType names one.
+func sendGitea(ctx context.Context, target giteaTarget, method, endpoint, contentType string, content []byte) (string, error) {
 	if target.root == "" {
 		return "", fmt.Errorf("%w: gitea could not tell which server to use; set the server address in Git hosting settings", ErrPullRequestSetup)
 	}
-	endpoint, err := target.expand(request.endpoint)
+	endpoint, err := target.expand(endpoint)
 	if err != nil {
 		return "", err
 	}
 	var body io.Reader
-	if request.body != nil {
-		body = bytes.NewReader(request.body)
+	if contentType != "" {
+		body = bytes.NewReader(content)
 	}
-	httpRequest, err := http.NewRequestWithContext(ctx, request.method, target.apiRoot()+endpoint, body)
+	httpRequest, err := http.NewRequestWithContext(ctx, method, target.apiRoot()+endpoint, body)
 	if err != nil {
 		return "", fmt.Errorf("gitea: %w", err)
 	}
 	httpRequest.Header.Set("Accept", "application/json, text/plain;q=0.9, */*;q=0.1")
 	httpRequest.Header.Set("User-Agent", "lazygitGo")
-	if request.body != nil {
-		httpRequest.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		httpRequest.Header.Set("Content-Type", contentType)
 	}
 	if target.token != "" {
 		httpRequest.Header.Set("Authorization", "token "+target.token)

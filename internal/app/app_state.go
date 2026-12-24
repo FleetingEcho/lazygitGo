@@ -569,7 +569,8 @@ type app struct {
 	draftEditors  map[string]*draftEditor
 	writingSource bool
 	// draftImages are the pictures pasted into drafts not yet posted.
-	draftImages draftImageStore
+	draftImages     draftImageStore
+	commentPictures pictureCache
 	// smallToolbarActions makes the buttons drawn through renderActionControl
 	// smaller while the conflict toolbar is being built.
 	smallToolbarActions bool

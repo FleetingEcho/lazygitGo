@@ -294,8 +294,10 @@ func (a *app) discussionActions(d forge.Discussion) {
 	})
 	ui.Show(liveBool(func() bool { return a.changeRequests.replyFor == d.ID }), func() {
 		ui.Column().Style(s.Gap(6)).Children(func() {
-			a.writingBox("reply", &a.changeRequests.replyDraft, a.chosenRequestURL, 110, tr("Write a reply"), tr("Reply to discussion"), true, func() {
-				textArea(bind(&a.changeRequests.replyDraft)).Placeholder(tr("Write a reply using Markdown")).Label(tr("Reply to discussion")).Style(s.Height(146)).AutoFocus()
+			a.writingBox("reply", &a.changeRequests.replyDraft, a.chosenRequestURL, 110, tr("Write a reply"), tr("Reply to discussion"), true, func() *ui.TextAreaElement {
+				field := textArea(bind(&a.changeRequests.replyDraft)).Placeholder(tr("Write a reply using Markdown"))
+				field.Label(tr("Reply to discussion")).Style(s.Height(146)).AutoFocus()
+				return field
 			})
 			ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
 				navButton(tr("Cancel")).Disabled(busy).OnClick(handler(closeReply))

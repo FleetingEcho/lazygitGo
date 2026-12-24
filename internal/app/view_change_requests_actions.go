@@ -475,9 +475,10 @@ func (a *app) askNewRequest(client forge.Client, draft *newRequestDraft) {
 		title := textInput(bindFunc(func() string { return draft.title }, func(v string) { draft.title = v; check() })).
 			Placeholder(tr("Title"))
 		recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
-		a.writingBox("new-request", &draft.body, func() string { return "" }, 170, tr("Describe the change"), tr("Description"), false, func() {
-			textArea(bind(&draft.body)).Placeholder(tr("Describe the change using Markdown")).
-				Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(206), s.MaxHeight(206))
+		a.writingBox("new-request", &draft.body, func() string { return "" }, 170, tr("Describe the change"), tr("Description"), false, func() *ui.TextAreaElement {
+			field := textArea(bind(&draft.body)).Placeholder(tr("Describe the change using Markdown"))
+			field.Label(tr("Description")).Style(s.Width(s.Fill), s.MinHeight(206), s.MaxHeight(206))
+			return field
 		})
 		recordedInput(ui.Checkbox(bind(&draft.draft), tr("Create as draft")))
 	}
@@ -517,10 +518,11 @@ func (a *app) createRequest(client forge.Client, draft newRequestDraft) {
 	uploader := a.uploader()
 	go func() {
 		defer a.recoverBackground()
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		// Its pictures go up first, which a slow line needs time for.
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
 		var created forge.ChangeRequest
-		body, err := a.draftImages.postedBody(ctx, uploader, draft.body)
+		ctx, body, err := a.draftImages.postedBody(ctx, uploader, draft.body)
 		if err == nil {
 			created, err = client.Create(ctx, forge.NewRequest{
 				Source: draft.source, Target: draft.target, Title: draft.title, Body: body, Draft: draft.draft,
@@ -531,13 +533,18 @@ func (a *app) createRequest(client forge.Client, draft newRequestDraft) {
 				return false
 			}
 			a.changeRequests.creating = false
-			if err != nil {
+			lost := errors.Is(err, forge.ErrPicturesNotAttached)
+			if err != nil && !lost {
 				a.notify("error", "The request was not created", safeError(err))
 				// The text is kept: the form opens again with it.
 				a.askNewRequest(client, &draft)
 				return true
 			}
-			a.notify("success", "Created the request", requestNumberText(created)+" "+created.Title)
+			if lost {
+				a.notify("error", "Created, but its pictures were not added", safeError(err))
+			} else {
+				a.notify("success", "Created the request", requestNumberText(created)+" "+created.Title)
+			}
 			a.changeRequests.filter = 0
 			a.changeRequests.search, a.changeRequests.filters = "", changeRequestFilterValues{}
 			a.changeRequests.selected = -1

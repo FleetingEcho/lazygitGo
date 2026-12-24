@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 	"github.com/egoist/mygo/ui/richtext"
@@ -33,12 +37,8 @@ func (a *app) draftEditorFor(id, draft string, page func() string) *draftEditor 
 		ctx = a.repositoryWork.Context()
 	}
 	loader := a.commentImages(ctx, page(), nil)
-	store := &a.draftImages
 	images := newMarkdownImages()
 	images.fetch = func(_, address string) ([]byte, error) {
-		if data, ok := store.get(address); ok {
-			return data, nil
-		}
 		ctx, cancel := context.WithTimeout(loader.ctx, commentImageTimeout)
 		defer cancel()
 		return loader.read(ctx, address)
@@ -58,7 +58,7 @@ const draftToolbarHeight = 36
 
 // writingBox is a Markdown draft, written in the block editor or as source.
 // write builds the source's input.
-func (a *app) writingBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, write func()) {
+func (a *app) writingBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, write func() *ui.TextAreaElement) {
 	source := func() bool { return a.writingSource }
 	tab := func(label string, on func() bool, choose func()) {
 		button := navButtonBase().Label(tr(label)).OnClick(handler(choose))
@@ -76,13 +76,13 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 			tab("Rich text", func() bool { return !source() }, func() { a.writingSource = false })
 			tab("Markdown", source, func() { a.writingSource = true })
 			ui.Box().Style(s.Grow(1))
-			ui.Show(liveBool(func() bool { return !source() && a.uploader() != nil }), func() {
+			ui.Show(liveBool(func() bool { return a.uploader() != nil }), func() {
 				ui.Text(tr("Paste or drop images")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.MinWidth(0))
 			})
 		})
 		ui.DynamicOn(live(source), func(asSource bool) {
 			if asSource {
-				write()
+				a.sourceTakesPictures(write())
 				return
 			}
 			a.draftBox(id, draft, page, height, placeholder, label, autofocus)
@@ -111,7 +111,7 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 			LineHeight:  a.markdownLineHeight(),
 			Messages:    markdownEditorMessages(),
 			OnChange: func() {
-				text := e.doc.Markdown()
+				text := bareLinks(e.doc.Markdown())
 				text = markdownWithoutNewEmpties(e.synced, markdownWithoutNewEdgeSpaces(e.synced, text))
 				if strings.TrimSpace(text) == "" {
 					text = ""
@@ -245,4 +245,97 @@ func (a *app) chooseDraftImage(doc *mdeditor.Document) {
 			doc.Rich().InsertAttachment(&richtext.Attachment{Name: image.Name, URL: image.URL, Image: image.Source, Width: image.Width, Height: image.Height})
 		})
 	}()
+}
+
+var selfLink = regexp.MustCompile(`(^|[\s(])\[(https?://[^\s\[\]()<>]+)\]\((https?://[^\s\[\]()<>]+)\)`)
+
+// bareLinks writes an address that is its own link as the address alone, outside
+// code: the hosting services show one of a request or a commit by its name.
+func bareLinks(text string) string {
+	if !strings.Contains(text, "](http") {
+		return text
+	}
+	var out strings.Builder
+	bare := func(part string) {
+		at := 0
+		for _, m := range selfLink.FindAllStringSubmatchIndex(part, -1) {
+			address := part[m[4]:m[5]]
+			// What follows must not become part of the address.
+			ends := m[1] == len(part) || strings.ContainsRune(" \t\n", rune(part[m[1]]))
+			if address != part[m[6]:m[7]] || !ends || strings.ContainsAny(address, "*\\") || strings.ContainsRune(".,:;!?'\"_~", rune(address[len(address)-1])) {
+				continue
+			}
+			out.WriteString(part[at:m[4]-1] + address)
+			at = m[1]
+		}
+		out.WriteString(part[at:])
+	}
+	at := 0
+	for _, code := range codeSpans.FindAllStringIndex(text, -1) {
+		bare(text[at:code[0]])
+		out.WriteString(text[code[0]:code[1]])
+		at = code[1]
+	}
+	bare(text[at:])
+	return out.String()
+}
+
+// sourceTakesPictures has a Markdown source take a pasted or dropped picture as
+// the block editor does, and write its Markdown at the caret.
+func (a *app) sourceTakesPictures(field *ui.TextAreaElement) {
+	if field == nil || a.uploader() == nil {
+		return
+	}
+	add := func(files []mdeditor.ImageFile) {
+		go func() {
+			defer a.recoverBackground()
+			images, err := a.draftImages.store(context.Background(), files, "")
+			a.update(func() {
+				if err != nil {
+					a.notify("error", "The picture was not added", safeError(err))
+					return
+				}
+				var text []string
+				for _, image := range images {
+					text = append(text, "!["+image.Name+"]("+image.URL+")")
+				}
+				from, to := field.TextSelection()
+				field.ReplaceText(from, to, strings.Join(text, "\n"))
+			})
+		}()
+	}
+	pictures := func(paths []string) []mdeditor.ImageFile {
+		var files []mdeditor.ImageFile
+		for _, path := range paths {
+			if slices.Contains([]string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}, strings.ToLower(filepath.Ext(path))) {
+				files = append(files, mdeditor.ImageFile{Name: filepath.Base(path), Path: path})
+			}
+		}
+		return files
+	}
+	window := ui.Current()
+	field.OnPaste(func(text string) bool {
+		data := window.Clipboard().Data(transfer.FileList, transfer.URIList, transfer.PNG)
+		// Copied files also leave their names as text.
+		if paths, err := data.Files(); err == nil {
+			if files := pictures(paths); len(files) > 0 {
+				add(files)
+				return true
+			}
+		}
+		if strings.TrimSpace(text) != "" {
+			return false
+		}
+		picture, err := data.Read(transfer.PNG)
+		if err != nil || len(picture) == 0 {
+			return false
+		}
+		add([]mdeditor.ImageFile{{Name: "image.png", Data: picture}})
+		return true
+	})
+	field.OnFileDrop(func(paths []string) {
+		if files := pictures(paths); len(files) > 0 {
+			add(files)
+		}
+	})
 }
