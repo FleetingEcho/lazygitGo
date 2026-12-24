@@ -660,9 +660,12 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 	query := a.commitQueryFor(target)
 	query.loading = false
 	if err != nil {
-		query.err = safeError(err)
+		if !a.dropResumeFilter(target) {
+			query.err = safeError(err)
+		}
 		return
 	}
+	delete(a.resume.filterTokens, target)
 	currentSelection := commitHashAt(a.visibleCommits(), a.selectedCommit)
 	changeID := commitChangeIDAt(a.visibleCommits(), a.selectedCommit)
 	if query.applied.OnlyCommit {
