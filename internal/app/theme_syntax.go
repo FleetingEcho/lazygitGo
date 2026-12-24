@@ -242,6 +242,47 @@ func (a *app) syntaxTheme() *editor.Theme {
 	return a.syntaxCached
 }
 
+// effectBehindCode reports whether a background effect shows on the panels, for
+// the code on them to let through.
+func (a *app) effectBehindCode() bool {
+	return a.keyWindow != nil && backdropShows(ui.Untrack(a.keyWindow.Theme).Dark)
+}
+
+// panelTheme is theme for an editor or a diff that lies on a panel, whose face
+// has the background effect: while one shows, the editor lets it through. A
+// theme with a ground of its own keeps it. The result is the same for the same
+// theme, because viewers compare it by identity.
+func (a *app) panelTheme(theme *editor.Theme) *editor.Theme {
+	if theme != nil && theme.Background.IsSet() || !a.effectBehindCode() {
+		return theme
+	}
+	if through := a.effectThemes[theme]; through != nil {
+		return through
+	}
+	through := &editor.Theme{}
+	if theme != nil {
+		*through = *theme
+	}
+	through.Transparent = true
+	if a.effectThemes == nil || len(a.effectThemes) >= 16 {
+		a.effectThemes = make(map[*editor.Theme]*editor.Theme)
+	}
+	a.effectThemes[theme] = through
+	return through
+}
+
+// followPanelTheme keeps the theme of a viewer with the default colors, which
+// is being mounted on a panel, to panelTheme.
+func (a *app) followPanelTheme(theme **editor.Theme, refresh func()) {
+	*theme = a.panelTheme(nil)
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		if next := a.panelTheme(nil); *theme != next {
+			*theme = next
+			refresh()
+		}
+	})
+}
+
 // customThemeFrom captures the colors of the built-in or saved theme name, as
 // drawn on page, code colors included, so the editor can start from it.
 func (a *app) customThemeFrom(name string, page *ui.Theme) customThemeSetting {

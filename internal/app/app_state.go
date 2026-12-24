@@ -687,6 +687,8 @@ type app struct {
 	syntaxCached    *editor.Theme
 	syntaxCachedFor string
 	diffTheme       *editor.Theme
+	// effectThemes are the see-through variants of code themes, by theme.
+	effectThemes map[*editor.Theme]*editor.Theme
 	// The filters of the tag, stash, worktree and submodule lists.
 	// jsonEditors are the editors behind the JSON fields, one for each field.
 	jsonEditors          map[*string]*jsonEditorState

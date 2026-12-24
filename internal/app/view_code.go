@@ -1620,6 +1620,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 			return
 		}
 		a.applyCodeEditorPreferences(document.state)
+		document.state.Theme = a.panelTheme(document.state.Theme)
 		a.syncErrorLens(document)
 		a.syncCodeBookmarks(document)
 		a.applyEditorConfig(document)

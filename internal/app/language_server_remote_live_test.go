@@ -379,7 +379,7 @@ func TestRemoteLanguageServerInstall(t *testing.T) {
 
 	// The probe finds it, ahead of others of its name.
 	t.Setenv("XDG_DATA_HOME", "")
-	script := strings.Replace(remoteLanguageProbe, "managed=${data:-$HOME/.local/share}/lazygitGo/language-servers", "managed='"+tools.managed+"'", 1)
+	script := strings.Replace(remoteLanguageProbe, "managed=${data:-${HOME%/}/.local/share}/lazygitGo/language-servers", "managed='"+tools.managed+"'", 1)
 	output, err := runRemoteLanguageScript(context.Background(), client, nil, "", script, "interactive", home, "", "typescript:tsc", "rust:no-such-program")
 	if err != nil {
 		t.Fatal(err)

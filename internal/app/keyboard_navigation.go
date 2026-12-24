@@ -772,7 +772,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 		// A maximized diff scrolls past its last line, so the end stays
 		// reachable even when wrapped lines are measured only as they come
 		// into view and the height the diff reports is short by a few rows.
-		past, theme := a.diffFullscreen, a.diffEditorTheme()
+		past, theme := a.diffFullscreen, a.panelTheme(a.diffEditorTheme())
 		changed = state.ScrollPastEnd != past || state.Theme != theme
 		state.ScrollPastEnd, state.Theme = past, theme
 		if state == a.diffState || state == a.diffEdit.diff {
