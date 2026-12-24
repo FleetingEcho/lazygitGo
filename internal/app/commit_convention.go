@@ -77,10 +77,22 @@ func summaryLength(summary string) int {
 func (a *app) commitTypeChips(setSummary func(string)) {
 	ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
 		for _, kind := range commitTypes {
-			chip := settingsChoiceChip(kind.Name, tr(kind.Hint), func() bool {
-				return summaryCommitType(a.commitTitle()) == kind.Name
-			})
-			chip.Children(func() { ui.Text(kind.Name).Style(s.SingleLine(true)) })
+			chosen := func() bool { return summaryCommitType(a.commitTitle()) == kind.Name }
+			chip := settingsChoiceChip(kind.Name, tr(kind.Hint), chosen)
+			// The colors are those of the tag the commit will have in the lists;
+			// the chosen type is filled with its own.
+			chip.Style(restyled(func(t *ui.Theme) s.Attr {
+				c := commitTypeTags[kind.Name].color(t)
+				if chosen() {
+					on := s.Hex("#ffffff")
+					if t.Dark {
+						on = s.Hex("#14161a")
+					}
+					return s.Of(s.Background(c), s.BorderColor(c), s.TextColor(on), s.Hover(s.Background(c.Alpha(0.88))))
+				}
+				return s.Of(s.Background(c.Alpha(0.18)), s.BorderColor(c.Alpha(0.45)), s.TextColor(c), s.Hover(s.Background(c.Alpha(0.3))))
+			}))
+			chip.Children(func() { ui.Text(kind.Name).Style(s.SingleLine(true), s.FontWeight(s.Bold)) })
 			chip.OnClick(handler(func() { setSummary(withCommitType(a.commitTitle(), kind.Name)) }))
 		}
 	})
