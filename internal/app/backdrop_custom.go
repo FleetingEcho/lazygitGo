@@ -5,13 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -27,12 +27,15 @@ const customBackdropPrefix = "custom:"
 const (
 	customEffectDir  = "background-effects"
 	customEffectFile = ".kage"
-	// customTrialFile stands beside an effect from when it is first drawn until
-	// it has been for effectTrial. One that is still there as the app starts is
-	// of an effect the app ended under, which then waits for the user.
+	// customShownFile stands beside an effect for as long as it is on screen,
+	// and the app that shows it holds it. One that nobody holds is of an effect
+	// an app ended under: it becomes a customTrialFile, and the effect waits for
+	// the user.
+	customShownFile = ".shown"
 	customTrialFile = ".trial"
-	effectTrial     = 10 * time.Second
 	customNameLine  = "// Name: "
+	// customFlashLine is what a check for flashes found (flashMark).
+	customFlashLine = "// Flashing: "
 )
 
 // customEffect is one of them.
@@ -41,10 +44,13 @@ type customEffect struct {
 	// scene draws it, nil until it is compiled.
 	scene *backdropScene
 	// fault is why it does not show, building that it is being compiled, and
-	// halted that the app ended while it was new on screen.
+	// halted that the app ended while it was on screen.
 	fault    string
 	building bool
 	halted   bool
+	// flash is how it flashes, "" when that is not known. One that asks for it
+	// does not show before the user agrees.
+	flash effectFlash
 	// version counts the times its code changed.
 	version int
 }
@@ -81,6 +87,14 @@ func readCustomEffects() []*customEffect {
 	c.read = true
 	files, _ := os.ReadDir(c.dir)
 	for _, file := range files {
+		// It is named for the effect and, after a dot, the app that shows it.
+		if shown, ok := strings.CutSuffix(file.Name(), customShownFile); ok {
+			if dot := strings.LastIndexByte(shown, '.'); dot > 0 {
+				claimEffectMarker(filepath.Join(c.dir, file.Name()), filepath.Join(c.dir, shown[:dot]+customTrialFile))
+			}
+		}
+	}
+	for _, file := range files {
 		id, ours := strings.CutSuffix(file.Name(), customEffectFile)
 		if !ours || !file.Type().IsRegular() {
 			continue
@@ -98,6 +112,10 @@ func readCustomEffects() []*customEffect {
 			if name := strings.TrimSpace(strings.TrimPrefix(first, customNameLine)); name != "" {
 				effect.name, effect.source = name, rest
 			}
+		}
+		if first, rest, ok := strings.Cut(effect.source, "\n"); ok && strings.HasPrefix(first, customFlashLine) {
+			effect.source = rest
+			effect.flash = knownFlash(strings.TrimPrefix(first, customFlashLine), rest)
 		}
 		if _, err := os.Stat(filepath.Join(c.dir, id+customTrialFile)); err == nil {
 			effect.halted = true
@@ -157,15 +175,15 @@ func sceneFor(effect string) *backdropScene {
 	}
 	if custom.scene == nil && custom.fault == "" && !custom.building {
 		custom.building = true
-		go loadCustomEffect(custom, custom.version, custom.source)
+		go loadCustomEffect(custom, custom.version, custom.source, custom.flash)
 	}
 	return custom.scene
 }
 
 // loadCustomEffect compiles an effect that was added before.
-func loadCustomEffect(effect *customEffect, version int, source string) {
+func loadCustomEffect(effect *customEffect, version int, source string, known effectFlash) {
 	defer recoverBackgroundLog()
-	program, err := buildEffect(context.Background(), source)
+	program, err := buildEffect(context.Background(), source, known)
 	c := &customEffects
 	c.Lock()
 	if effect.version != version {
@@ -173,6 +191,12 @@ func loadCustomEffect(effect *customEffect, version int, source string) {
 		return
 	}
 	effect.building = false
+	if err == nil {
+		effect.flash = program.flash
+		if program.flash.asks() {
+			err = &effectError{text: program.flash.reason()}
+		}
+	}
 	if err != nil {
 		effect.fault = err.Error()
 	} else {
@@ -200,17 +224,17 @@ func refreshCustomScene() {
 
 // customScene is the scene an effect's program paints.
 func customScene(id string, program *effectProgram) *backdropScene {
-	tried := false
 	return &backdropScene{faint: true, paint: func(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
 		if program.fault != "" {
 			return
 		}
-		if !tried {
-			tried = true
-			tryCustomEffect(id)
-		}
+		markEffectShown(id)
 		clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
-			program.paint(p, now.sheet, now.seconds*now.choice.speed, float32(now.choice.amount), strength)
+			speed := now.choice.speed
+			if program.flash == flashFast {
+				speed = min(speed, 1)
+			}
+			program.paint(p, now.sheet, now.seconds*speed, float32(now.choice.amount), strength)
 		})
 		if program.fault != "" {
 			faultCustomEffect(id, program.fault)
@@ -230,7 +254,7 @@ func faultCustomEffect(id, reason string) {
 	effect.scene, effect.fault = nil, reason
 	name, update, tell := effect.name, c.update, c.tell
 	c.Unlock()
-	endEffectTrial(id)
+	endEffectShown()
 	if update != nil {
 		go update(func() {
 			if tell != nil {
@@ -241,59 +265,93 @@ func faultCustomEffect(id, reason string) {
 	}
 }
 
-func effectTrialPath(id string) string {
-	customEffects.Lock()
-	defer customEffects.Unlock()
-	if customEffects.dir == "" {
-		return ""
-	}
-	return filepath.Join(customEffects.dir, id+customTrialFile)
+// effectShown is the effect on screen, with the marker that tells so. There is
+// none while id is empty.
+var effectShown struct {
+	sync.Mutex
+	id     string
+	marker *os.File
 }
 
-// tryCustomEffect notes that an effect comes on screen, until it has been there
-// for a while.
-func tryCustomEffect(id string) {
-	path := effectTrialPath(id)
-	if path == "" {
+// markEffectShown notes that an effect is on screen, before each time it is drawn.
+func markEffectShown(id string) {
+	shown := &effectShown
+	shown.Lock()
+	defer shown.Unlock()
+	if shown.id == id {
 		return
 	}
-	_ = os.WriteFile(path, nil, 0o644)
-	time.AfterFunc(effectTrial, func() { _ = os.Remove(path) })
+	dropEffectMarker()
+	customEffects.Lock()
+	dir := customEffects.dir
+	customEffects.Unlock()
+	if dir == "" {
+		return
+	}
+	shown.id = id
+	var random [6]byte
+	if _, err := rand.Read(random[:]); err == nil {
+		shown.marker, _ = holdEffectMarker(filepath.Join(dir, id+"."+hex.EncodeToString(random[:])+customShownFile))
+	}
 }
 
-func endEffectTrial(id string) {
-	if path := effectTrialPath(id); path != "" {
+// dropEffectMarker takes the marker away. The lock of effectShown is held.
+func dropEffectMarker() {
+	shown := &effectShown
+	if shown.marker != nil {
+		path := shown.marker.Name()
+		_ = shown.marker.Close()
 		_ = os.Remove(path)
 	}
+	shown.id, shown.marker = "", nil
 }
 
-// endEffectTrials is for an app that ends as it should. One that waited for the
-// user since the start goes on waiting.
-func endEffectTrials() {
-	customEffects.Lock()
-	var done []string
-	for _, effect := range customEffects.list {
-		if !effect.halted {
-			done = append(done, effect.id)
-		}
-	}
-	customEffects.Unlock()
-	for _, id := range done {
-		endEffectTrial(id)
+// endEffectShown is for an effect that leaves the screen, and for an app that
+// ends as it should.
+func endEffectShown() {
+	effectShown.Lock()
+	defer effectShown.Unlock()
+	dropEffectMarker()
+}
+
+// endOtherEffectShown is for a choice of effect, which may be the one on screen.
+func endOtherEffectShown(setting string) {
+	effectShown.Lock()
+	defer effectShown.Unlock()
+	if effectShown.id != "" && customBackdropPrefix+effectShown.id != setting {
+		dropEffectMarker()
 	}
 }
 
-// retryCustomEffect has an effect that failed tried again.
+// retryCustomEffect has an effect that failed tried again, or one shown that
+// flashes.
 func retryCustomEffect(setting string) {
 	customEffects.Lock()
 	effect := findCustomEffect(setting)
 	if effect != nil {
 		effect.fault, effect.scene, effect.halted = "", nil, false
+		if effect.flash.asks() {
+			effect.flash = flashAccepted
+			if err := writeCustomEffect(effect); err != nil {
+				log.Printf("background effect: %v", err)
+			}
+		}
+		_ = os.Remove(filepath.Join(customEffects.dir, effect.id+customTrialFile))
 	}
 	customEffects.Unlock()
-	if effect != nil {
-		endEffectTrial(effect.id)
+}
+
+// writeCustomEffect writes an effect's file. The lock is held.
+func writeCustomEffect(effect *customEffect) error {
+	text := customNameLine + effect.name + "\n"
+	if effect.flash != "" {
+		text += customFlashLine + flashMark(effect.flash, effect.source) + "\n"
 	}
+	path := filepath.Join(customEffects.dir, effect.id+customEffectFile)
+	if err := os.WriteFile(path+".tmp", []byte(text+effect.source), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
 }
 
 // saveCustomEffect keeps an effect's code, as a new one for an empty id, and
@@ -325,11 +383,11 @@ func saveCustomEffect(id, name, source string, program *effectProgram) (string, 
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(c.dir, id+customEffectFile)
-	if err := os.WriteFile(path+".tmp", []byte(customNameLine+name+"\n"+source), 0o644); err != nil {
-		return "", err
+	// Who saves one that flashes has seen it.
+	if program.flash.asks() {
+		program.flash = flashAccepted
 	}
-	if err := os.Rename(path+".tmp", path); err != nil {
+	if err := writeCustomEffect(&customEffect{id: id, name: name, source: source, flash: program.flash}); err != nil {
 		return "", err
 	}
 	_ = os.Remove(filepath.Join(c.dir, id+customTrialFile))
@@ -339,6 +397,7 @@ func saveCustomEffect(id, name, source string, program *effectProgram) (string, 
 		c.list = append(c.list, effect)
 	}
 	effect.name, effect.source, effect.fault, effect.building, effect.halted = name, source, "", false, false
+	effect.flash = program.flash
 	effect.version++
 	effect.scene = customScene(id, program)
 	return customBackdropPrefix + id, nil
@@ -368,6 +427,7 @@ func deleteCustomEffect(setting string) error {
 type effectProgram struct {
 	shader *shader.Shader
 	cost   int
+	flash  effectFlash
 	canvas *ui.Canvas
 	shown  effectMoment
 	// fault is what went wrong as it was drawn, after which it is not again.

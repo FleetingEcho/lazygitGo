@@ -306,6 +306,7 @@ func (a *app) bodyView(topInset float32) {
 	a.sshProfileFormModal()
 	a.themeEditorModal()
 	a.effectEditorModal()
+	a.effectPromptModal()
 	a.keybindingsModal()
 	a.docsModal()
 	a.commitFilterModal()

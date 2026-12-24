@@ -110,8 +110,10 @@ func Main() {
 			ensureCLICommand()
 		}()
 	}))
+	// The end of the session ends the app here, and Run does not return.
+	mygo.App.OnWillQuit(safeEvent(func(*mygo.QuitEvent) { endEffectShown() }))
 	runErr := mygo.App.Run()
-	endEffectTrials()
+	endEffectShown()
 	// OnClosed has already cancelled every page's queue. Let their SFTP
 	// cleanup finish before the opener closes the clients those queues use.
 	waitForRemoteTransferClose()

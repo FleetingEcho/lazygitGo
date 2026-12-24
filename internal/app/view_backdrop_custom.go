@@ -18,13 +18,17 @@ import (
 type effectEditorState struct {
 	open bool
 	// setting names the effect that is changed, "" for a new one.
-	setting            string
+	setting string
+	// promptOpen is the prompt on show over the dialog.
+	promptOpen         bool
 	wish, name, source string
 	// checked is the code the state below is of.
 	checked  string
 	checking bool
 	fault    string
 	program  *effectProgram
+	// accepted is code that flashes and that the user chose to see.
+	accepted string
 	cancel   context.CancelFunc
 	turn     int
 }
@@ -38,6 +42,9 @@ func (a *app) openEffectEditor(setting string) {
 	*state = effectEditorState{open: true, turn: state.turn + 1}
 	if effect, ok := customEffectNow(setting); ok {
 		state.setting, state.name, state.source = setting, effect.name, effect.source
+		if effect.flash == flashAccepted {
+			state.accepted = cleanEffectSource(effect.source)
+		}
 	}
 }
 
@@ -72,7 +79,7 @@ func (a *app) checkEffectSource() {
 	go func() {
 		defer recoverBackgroundLog()
 		defer cancel()
-		program, err := buildEffect(ctx, source)
+		program, err := buildEffect(ctx, source, "")
 		update(func() {
 			if state.turn != turn {
 				return
@@ -85,10 +92,20 @@ func (a *app) checkEffectSource() {
 	}()
 }
 
+// effectFlashes is what to tell of the code in the dialog before it plays, "" once
+// the user agrees or when it does not flash.
+func (a *app) effectFlashes() string {
+	state := &a.effectEditor
+	if state.program == nil || state.accepted == state.checked || !state.program.flash.asks() {
+		return ""
+	}
+	return state.program.flash.reason()
+}
+
 // effectReady reports that the code in the dialog works and can be kept.
 func (a *app) effectReady() bool {
 	state := &a.effectEditor
-	return state.program != nil && state.program.fault == "" && cleanEffectSource(state.source) == state.checked
+	return state.program != nil && state.program.fault == "" && a.effectFlashes() == "" && cleanEffectSource(state.source) == state.checked
 }
 
 func (a *app) saveEffectEditor() {
@@ -209,27 +226,64 @@ func effectStep(number, title string, action func()) {
 	})
 }
 
-func (a *app) effectEditorSteps(source *ui.Signal[string]) {
-	state := &a.effectEditor
-	code := restyled(func(*ui.Theme) s.Attr {
+// effectCodeFont is the font of code in the dialog.
+func (a *app) effectCodeFont() s.Attr {
+	return restyled(func(*ui.Theme) s.Attr {
 		return s.Font(cmp.Or(selectedBufferFont(a.settings.BufferFont, 0, 0).Family, "monospace"))
 	})
+}
+
+// effectPromptModal shows the prompt over the dialog, to read and to copy.
+func (a *app) effectPromptModal() {
+	state := &a.effectEditor
+	closePrompt := func() { state.promptOpen = false }
+	modalOverlay(func() bool { return state.open && state.promptOpen }, func() {
+		prompt := effectPrompt(state.wish)
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(closePrompt))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("AI prompt"))
+			panel.Style(s.Width(700), s.Height(560), s.MaxWidth(s.Percent(90)), s.MaxHeight(s.Percent(86)), s.Padding(20), s.Gap(12),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
+				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
+					ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+						ui.Text(tr("AI prompt")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+						ui.Text(tr("Paste it into any AI assistant")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+					})
+					iconButton("Close", "Escape", closeIcon, nil, closePrompt)
+				})
+				ui.ScrollView().Label(tr("Prompt")).Focusable().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.BorderWidth(1),
+					s.BorderColor(s.Palette.Border), cornerRadius(6), s.Background(s.Palette.Surface)).Children(func() {
+					ui.Text(prompt).Selectable().Style(s.Width(s.Fill), s.Padding(10, 12), a.effectCodeFont(), smallText(1))
+				})
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+					ui.Spacer()
+					iconTextButton("Copy prompt", "Paste it into any AI assistant", copyIcon, true, func() { a.copyEffectText(prompt) })
+				})
+			})
+		})
+	})
+}
+
+func (a *app) effectEditorSteps(source *ui.Signal[string]) {
+	state := &a.effectEditor
 	effectStep("1", "Describe the effect and copy the prompt", func() {
-		iconTextButton("Copy prompt", "Paste it into any AI assistant", copyIcon, false, func() { a.copyEffectText(effectPrompt(state.wish)) })
+		iconTextButton("View AI prompt", "Read and copy the prompt for an AI assistant", eyeIcon, false, func() { state.promptOpen = true })
 	})
 	wish := textInput(bindFunc(func() string { return state.wish }, func(v string) { state.wish = v })).
 		Placeholder(tr("Fish swimming slowly under water"))
 	recordedInput(wish.Element).Label(tr("The effect you want")).Style(s.Width(s.Fill), s.NoShrink(true))
-	ui.ScrollView().Label(tr("Prompt")).Focusable().Style(s.Width(s.Fill), s.Height(110), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-		cornerRadius(6), s.Background(s.Palette.Surface)).Children(func() {
-		ui.Text(live(func() string { return effectPrompt(state.wish) })).Selectable().Style(s.Padding(8, 10), code, smallText(2), s.TextColor(s.Palette.TextMuted))
-	})
 	effectStep("2", "Paste the answer", func() {
 		ui.Show(live(func() bool { return strings.TrimSpace(state.source) == "" }), func() {
 			iconTextButton("Try an example", "Start from a small effect that works", sparkIcon, false, func() { state.source = effectExample })
 		})
 	})
-	recordedInput(textArea(source).Element).Label(tr("Code of the effect")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(80), code, smallText(1))
+	recordedInput(textArea(source).Element).Label(tr("Code of the effect")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(80), a.effectCodeFont(), smallText(1))
 	effectStep("3", "Give it a name", nil)
 	name := textInput(bindFunc(func() string { return state.name }, func(v string) { state.name = v })).Placeholder(tr("My effect"))
 	recordedInput(name.Element).Label(tr("Name of the effect")).Style(s.Width(s.Fill), s.NoShrink(true))
@@ -240,7 +294,12 @@ func (a *app) effectEditorResult() {
 	state := &a.effectEditor
 	effectStep("", "Preview", nil)
 	began := time.Time{}
-	ui.DynamicOn(live(func() *effectProgram { return state.program }), func(program *effectProgram) {
+	ui.DynamicOn(live(func() *effectProgram {
+		if a.effectFlashes() != "" {
+			return nil
+		}
+		return state.program
+	}), func(program *effectProgram) {
 		began = time.Time{}
 		ui.Box().Label(tr("Preview")).Style(s.Width(s.Fill), s.Height(260), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8),
 			s.Background(s.Palette.Background)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
@@ -267,9 +326,9 @@ func (a *app) effectEditorResult() {
 	})
 	type result struct {
 		checking, ready bool
-		fault           string
+		fault, flashes  string
 	}
-	ui.DynamicOn(live(func() result { return result{state.checking, a.effectReady(), state.fault} }), func(now result) {
+	ui.DynamicOn(live(func() result { return result{state.checking, a.effectReady(), state.fault, a.effectFlashes()} }), func(now result) {
 		switch {
 		case now.checking:
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -284,11 +343,23 @@ func (a *app) effectEditorResult() {
 				iconTextButton("Copy a prompt to fix it", "Send the error back to the assistant", copyIcon, false,
 					func() { a.copyEffectText(effectFixPrompt(state.fault, state.checked)) })
 			})
+		case now.flashes != "":
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10), cornerRadius(6), s.Background(s.Palette.Warning.Alpha(0.12)),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5))).Children(func() {
+				ui.Text(tr("Flashing lights")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning))
+				ui.Text(now.flashes).Style(s.Width(s.Fill))
+				iconTextButton("Copy a prompt to fix it", "Ask the assistant for a calmer effect", copyIcon, false,
+					func() { a.copyEffectText(effectCalmPrompt(state.checked)) })
+				iconTextButton("Play it anyway", "Show the flashing effect in the preview", eyeIcon, false, func() { state.accepted = state.checked })
+			})
 		case now.ready:
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Icon(commitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success))
 				ui.Text(tr("It works")).Style(s.TextColor(s.Palette.Success))
 			})
+			if state.program.flash == flashFast {
+				ui.Text(state.program.flash.reason()).Style(s.Width(s.Fill), s.TextColor(s.Palette.Warning), smallText(1))
+			}
 		default:
 			ui.Text(tr("The effect runs here once its code is in")).Style(s.TextColor(s.Palette.TextMuted))
 		}
@@ -349,28 +420,45 @@ func (a *app) backdropSelect() {
 	iconButton("Add a background effect", "Add your own effect, written by an AI assistant", plusIcon, nil, func() { a.openEffectEditor("") })
 }
 
-// customEffectNote says under the choice why the user's effect does not show.
+// customEffectNote says under the choice why the user's effect does not show, or
+// not as fast as it is set to.
 func (a *app) customEffectNote() {
-	ui.DynamicOn(live(func() string {
+	type note struct{ title, text, again string }
+	ui.DynamicOn(live(func() note {
 		effect, _ := customEffectNow(a.settings.BackdropEffect)
-		if effect.halted {
-			return tr("The app closed unexpectedly while this effect was showing, so it is off")
+		switch {
+		case effect.halted:
+			return note{tr("This effect cannot be loaded"), tr("The app closed unexpectedly while this effect was showing, so it is off"), tr("Try again")}
+		case effect.fault != "" && effect.flash.asks():
+			return note{tr("Flashing lights"), effect.flash.reason(), tr("Show it anyway")}
+		case effect.fault != "":
+			return note{tr("This effect cannot be loaded"), effect.fault, tr("Try again")}
+		case effect.flash == flashFast && a.settings.BackdropTunes[a.settings.BackdropEffect].speed() > 1:
+			return note{text: effect.flash.reason()}
 		}
-		return effect.fault
-	}), func(fault string) {
-		if fault == "" {
+		return note{}
+	}), func(now note) {
+		if now.text == "" {
 			return
 		}
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(8, 10), cornerRadius(6), s.Background(s.Palette.Danger.Alpha(0.1))).Children(func() {
-			ui.Icon(conflictIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Danger), s.NoShrink(true))
+		tint := s.Palette.Danger
+		if now.title != tr("This effect cannot be loaded") {
+			tint = s.Palette.Warning
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(8, 10), cornerRadius(6), s.Background(tint.Alpha(0.1))).Children(func() {
+			ui.Icon(conflictIcon).Style(s.FontSize(15), s.TextColor(tint), s.NoShrink(true))
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(tr("This effect cannot be loaded")).Style(s.FontWeight(s.Bold))
-				ui.Text(fault).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+				if now.title != "" {
+					ui.Text(now.title).Style(s.FontWeight(s.Bold))
+				}
+				ui.Text(now.text).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 			})
-			dialogSecondaryButton(tr("Try again")).OnClick(handler(func() {
-				retryCustomEffect(a.settings.BackdropEffect)
-				a.settingsChanged()
-			}))
+			if now.again != "" {
+				dialogSecondaryButton(now.again).OnClick(handler(func() {
+					retryCustomEffect(a.settings.BackdropEffect)
+					a.settingsChanged()
+				}))
+			}
 		})
 	})
 }
