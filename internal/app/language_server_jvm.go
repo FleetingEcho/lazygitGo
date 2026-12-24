@@ -18,6 +18,8 @@ import (
 // language server. The project publishes no GitHub releases.
 const jdtlsDownloadURL = "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz"
 
+const lombokDownloadURL = "https://projectlombok.org/downloads/lombok.jar"
+
 var javaVersionPattern = regexp.MustCompile(`version "(\d+)(?:\.(\d+))?`)
 
 // javaMajorVersion reads the major version of the java on PATH. The stub macOS
@@ -102,6 +104,15 @@ func downloadJavaLanguageServer(ctx context.Context, toolsDir string) (languageS
 	if matches, _ := filepath.Glob(filepath.Join(server, "plugins", "org.eclipse.equinox.launcher_*.jar")); len(matches) != 1 {
 		return languageServerInstallation{}, errors.New("the Eclipse JDT Language Server download has no launcher")
 	}
+	// Lombok writes methods while the compiler runs, and the server sees them
+	// only with Lombok loaded into it. Other projects do without.
+	lombok := filepath.Join(toolsDir, "lombok.jar")
+	if err := downloadLanguageServerRelease(ctx, lombokDownloadURL, lombok); err != nil {
+		if ctx.Err() != nil {
+			return languageServerInstallation{}, err
+		}
+		_ = os.Remove(lombok)
+	}
 	binDir := filepath.Join(toolsDir, "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		return languageServerInstallation{}, err
@@ -131,7 +142,9 @@ esac
 key=$(printf %s "$PWD" | cksum | cut -d' ' -f1)
 data="$here/workspaces/$key"
 mkdir -p "$data" || exit 1
-exec java \
+agent=
+[ -f "$here/lombok.jar" ] && agent=-javaagent:$here/lombok.jar
+exec java ${agent:+"$agent"} \
   -Declipse.application=org.eclipse.jdt.ls.core.id1 \
   -Dosgi.bundles.defaultStartLevel=4 \
   -Declipse.product=org.eclipse.jdt.ls.core.product \

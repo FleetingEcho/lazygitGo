@@ -1195,6 +1195,10 @@ func (a *app) requestCodeDocument(document *codeDocument) {
 	// is kept from the start, so the code does not move as it arrives.
 	_, compares := a.session.(repository.IndexTextSession)
 	document.state.ChangeColumn = compares && !document.readOnly && document.diskPath == ""
+	if uri, ok := languageServerClassFileURI(document.diskPath); ok {
+		a.requestClassFileDocument(document, uri)
+		return
+	}
 	if a.location.IsRemote() && !isExternalCodePath(document.path) {
 		a.requestRemoteCodeDocument(document)
 		return

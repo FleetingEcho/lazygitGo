@@ -19,6 +19,9 @@ import (
 )
 
 type languageServerInstallation struct {
+	// Handshake, when set, is how long the server may take to answer the
+	// protocol's first request, which then stands in for asking its version.
+	Handshake      time.Duration
 	Path           string
 	Arguments      []string
 	ProbeArguments []string

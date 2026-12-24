@@ -22,6 +22,9 @@ func (a *app) reportGoLanguageServerError(message string) {
 
 func languageServerFileURI(path string) string {
 	path = filepath.ToSlash(filepath.Clean(path))
+	if uri, ok := languageServerClassFileURI(path); ok {
+		return uri
+	}
 	if len(path) >= 2 && path[1] == ':' {
 		// filepath.ToSlash follows the host OS. Normalize a Windows drive path
 		// explicitly as well so URI construction is consistent on every host.

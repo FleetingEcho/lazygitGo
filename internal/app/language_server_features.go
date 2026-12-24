@@ -441,6 +441,9 @@ func languageServerRepositoryPath(root, uri string) (string, bool) {
 }
 
 func languageServerFilePath(uri string) (string, bool) {
+	if name, ok := languageServerClassFilePath(uri); ok {
+		return name, true
+	}
 	parsed, err := url.Parse(uri)
 	if err != nil || parsed.Scheme != "file" {
 		return "", false
