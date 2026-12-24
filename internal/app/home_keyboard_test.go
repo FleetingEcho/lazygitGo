@@ -58,7 +58,8 @@ func TestHomePageArrowKeys(t *testing.T) {
 	if got := focused(); got != "Browse folder" {
 		t.Fatalf("Tab from the path field went to %q, want Browse folder", got)
 	}
-	press(ui.KeyUp, "Folder path")
+	// The button is the end of the field, so the field is to its left.
+	press(ui.KeyLeft, "Folder path")
 	tt.Key(0, ui.KeyTab)
 	frames()
 	press(ui.KeyRight, openFirst)

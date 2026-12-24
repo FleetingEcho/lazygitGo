@@ -31,7 +31,7 @@ const (
 // homeLayout is what the picker's structure depends on; the page is made again
 // when one of these changes.
 type homeLayout struct {
-	anyHistory, hasHistory, wide, split, stackPath, showTime bool
+	anyHistory, hasHistory, wide, split, narrowPath, showTime bool
 }
 
 func (a *app) welcomeView(topInset float32) {
@@ -100,7 +100,7 @@ func (a *app) pickerPage(topInset float32) {
 			l.hasHistory = l.anyHistory && !a.settings.HomeRecentHidden
 			l.wide = width >= pickerSplitMinWidth
 			l.split = l.hasHistory && !a.pickerStacked && l.wide
-			l.stackPath = l.split || width < 480
+			l.narrowPath = l.split || width < 480
 			l.showTime = width >= 490
 			return l
 		}, func(l homeLayout) {
@@ -116,18 +116,18 @@ func (a *app) pickerPage(topInset float32) {
 					case !l.hasHistory:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), viewport, s.Padding(24, 20),
 							s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							a.pickerLauncher(false, true, l.stackPath, topInset)
+							a.pickerLauncher(false, true, l.narrowPath, topInset)
 						})
 					case l.split:
 						ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Align(s.Stretch), s.Padding(48, 20, 28), s.Gap(40)).Children(func() {
-							a.pickerLauncher(true, false, l.stackPath, topInset)
+							a.pickerLauncher(true, false, l.narrowPath, topInset)
 							a.recentSectionView(true, l.showTime)
 						})
 					default:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Padding(26, 30, 24), s.Gap(28)).Children(func() {
-							a.pickerLauncher(false, false, l.stackPath, topInset)
+							a.pickerLauncher(false, false, l.narrowPath, topInset)
 							a.recentSectionView(false, l.showTime)
 						})
 					}
@@ -486,7 +486,7 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 	}))
 }
 
-func (a *app) pickerLauncher(split, empty, stackPath bool, topInset float32) {
+func (a *app) pickerLauncher(split, empty, narrowPath bool, topInset float32) {
 	// The launcher and the recent list are read one after the other by the
 	// keys, however their lines meet side by side.
 	launcher := recordGroup(ui.Column().Key("workspace-launcher")).Style(s.Gap(22), s.Width(s.Fill))
@@ -542,7 +542,7 @@ func (a *app) pickerLauncher(split, empty, stackPath bool, topInset float32) {
 			ui.Text(tr("Ready when you are.")).
 				Style(s.FontSize(14), s.TextAlign(align), s.TextColor(s.Palette.TextMuted))
 		})
-		a.pickerPathView(split, stackPath)
+		a.pickerPathView(narrowPath)
 		ui.DynamicOn(live(func() int {
 			switch {
 			case a.state == stateError:
@@ -567,7 +567,7 @@ func (a *app) pickerLauncher(split, empty, stackPath bool, topInset float32) {
 	})
 }
 
-func (a *app) pickerPathView(split, stack bool) {
+func (a *app) pickerPathView(narrow bool) {
 	label, placeholder := "Folder path", tr("Folder, ssh:// or docker://")
 	if runtime.GOOS == "windows" {
 		placeholder = tr("Folder, ssh://, docker:// or wsl://")
@@ -579,79 +579,57 @@ func (a *app) pickerPathView(split, stack bool) {
 					a.pickerPathFocus.Focus()
 				}
 			}))
-		fields := ui.Row
-		if stack {
-			fields = ui.Column
-		}
-		fields().Style(s.Width(s.Fill), s.Gap(10)).Children(func() {
-			bar := ui.Row().Key("workspace-path-field").Style(s.Height(44), s.NoShrink(true), s.Padding(0, 13),
-				s.Align(s.Center), s.Gap(10), a.homeFill(homeSurface),
-				s.BorderWidth(1), homeEdge(), cornerRadius(8), classicBevel(false))
-			if stack {
-				bar.Style(s.Width(s.Fill))
-			} else {
-				bar.Style(s.Grow(1), s.MinWidth(0))
-			}
-			bar.Children(func() {
-				ui.DynamicOn(live(func() *ui.SVG { return addressIcon(a.path) }), func(icon *ui.SVG) {
-					color := s.Palette.TextMuted
-					if icon != folderIcon {
-						color = s.Palette.Accent
-					}
-					ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(color))
-				})
-				input := ui.TextInputBase(bind(&a.path))
-				input.Label(tr(label))
-				input.Placeholder(placeholder).AutoFocus()
-				input.OnSubmit(handler(a.openFromPicker))
-				input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
-				a.pickerPathFocus = recordedInput(input.Element)
+		ui.Row().Key("workspace-path-field").Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true), s.Padding(0, 5, 0, 13),
+			s.Align(s.Center), s.Gap(10), a.homeFill(homeSurface),
+			s.BorderWidth(1), homeEdge(), cornerRadius(8), classicBevel(false)).Children(func() {
+			ui.DynamicOn(live(func() *ui.SVG { return addressIcon(a.path) }), func(icon *ui.SVG) {
+				color := s.Palette.TextMuted
+				if icon != folderIcon {
+					color = s.Palette.Accent
+				}
+				ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(color))
 			})
-			// A solid accent fill is harsh (saturated orange on white, bright blue
-			// on dark), so the button is a tint of the accent with a matching
-			// outline. On dark the tint is stronger: a faint one sinks into the
-			// panel, and this is the page's main action.
-			browse := navButton("").Key("workspace-browse").Style(themed(func(t *ui.Theme) s.Attr {
-				fill, line, hover := float32(0.14), float32(0.5), float32(0.24)
-				if t.Dark {
-					fill, line, hover = 0.30, 0.75, 0.42
-				}
-				return s.Of(s.Background(t.Accent.Alpha(fill)), s.BorderWidth(1), s.BorderColor(t.Accent.Alpha(line)),
-					s.Hover(s.Background(t.Accent.Alpha(hover))))
-			}), s.Height(44), s.NoShrink(true), s.Padding(0, 18), cornerRadius(8), classicBevel(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(9))
-			// Grok's main button is a solid pill.
-			browse.Style(themed(func(t *ui.Theme) s.Attr {
-				if !spaceTheme(t) {
-					return s.Of()
-				}
-				return s.Of(spaceButton(t), s.Radius(chromeRadius(22)))
-			}))
-			browse.Label(tr("Browse folder")).Tooltip(tr("Choose a folder — it opens once you pick it"))
-			if stack {
-				browse.Style(s.Width(s.Fill))
-			} else {
-				browse.Style(s.MinWidth(162))
-			}
-			browse.Children(func() {
-				ui.Icon(folderIcon).Style(s.FontSize(16), themed(func(t *ui.Theme) s.Attr {
-					if spaceTheme(t) {
-						return s.TextColor(spaceButtonInk(t))
-					}
-					return s.TextColor(t.Accent)
-				}))
-				ui.Text(tr("Browse folder")).Style(s.FontWeight(s.Bold), s.SingleLine(true), themed(func(t *ui.Theme) s.Attr {
-					if spaceTheme(t) {
-						return s.TextColor(spaceButtonInk(t))
-					}
-					return s.TextColor(t.Text)
-				}))
-			}).OnClick(handler(a.browse))
+			input := ui.TextInputBase(bind(&a.path))
+			input.Label(tr(label))
+			input.Placeholder(placeholder).AutoFocus()
+			input.OnSubmit(handler(a.openFromPicker))
+			input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
+			a.pickerPathFocus = recordedInput(input.Element)
+			a.pickerBrowseButton(narrow)
 		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			pickerKeyHint("↵")
 			ui.Text(tr("Enter opens the path")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
 	})
+}
+
+// pickerBrowseButton is the end of the path field: it picks the folder the
+// field would otherwise have typed into it. A narrow field keeps its room for
+// the path, so there the button is its icon alone.
+func (a *app) pickerBrowseButton(narrow bool) {
+	browse := navButtonBase().Key("workspace-browse").Label(tr("Browse folder")).
+		Tooltip(tr("Choose a folder — it opens once you pick it")).
+		Style(themed(func(t *ui.Theme) s.Attr {
+			fill, hover := float32(0.12), float32(0.22)
+			if t.Dark {
+				fill, hover = 0.24, 0.36
+			}
+			return s.Of(s.Background(t.Accent.Alpha(fill)), s.Hover(s.Background(t.Accent.Alpha(hover))))
+		}), s.BorderWidth(0), s.Height(34), s.NoShrink(true), cornerRadius(5), classicBevel(true),
+			s.Align(s.Center), s.Justify(s.Center))
+	if narrow {
+		browse.Style(s.Width(34), s.Padding(0))
+	} else {
+		browse.Style(s.Padding(0, 12))
+	}
+	browse.Children(func() {
+		if narrow {
+			ui.Icon(folderOpenIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
+			return
+		}
+		ui.Text(tr("Browse folder")).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.TextColor(s.Palette.Text))
+	}).OnClick(handler(a.browse))
 }
 
 func (a *app) pickerActionsView(split bool) {

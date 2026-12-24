@@ -52,6 +52,10 @@ func TestKeyboardHomeArrowsBetweenLauncherAndRecent(t *testing.T) {
 		t.Fatal("Down from Browse folder did not reach Clone repository")
 	}
 	press(0, ui.KeyUp)
+	if !tt.Focused("Folder path") && !tt.Focused("Browse folder") {
+		t.Fatal("Up from Clone repository did not go back to the path field")
+	}
+	toBrowse()
 	press(0, ui.KeyRight)
 	if !tt.Focused(one) {
 		t.Fatal("Right from the launcher did not reach the chosen recent repository")
