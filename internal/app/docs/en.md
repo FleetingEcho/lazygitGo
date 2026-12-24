@@ -178,6 +178,12 @@ The `⋯` menu of Changes groups everything else: **Commit**, **Stash**, **Patch
 
 If the staged changes look like a key or token, include `.env`, or a file over 10 MB, you are asked before the commit.
 
+### The right name and email
+
+Open **Settings → Git identities** to give a folder (`~/work`) or a server (`gitlab.com`, `gitlab.com/team`) its own name, email and signing key. The rules are saved in your own Git configuration after you review the lines, so the terminal follows them too. Server rules need Git 2.36 or newer. SSH keys are not changed.
+
+Click your name at the bottom of the sidebar to see who this repository commits as and why, or to choose another identity for it alone. If the email does not fit the repository's server, a notice above the commit message offers the right one.
+
 ### Absorb staged changes
 
 Fixing something an earlier commit got wrong? Stage the fix, then choose **Absorb staged changes** under **⋯ → Commit** or from the Command Palette. A preview shows the commit that last touched each hunk's lines; you can send a hunk to a newer commit or keep it staged. Only unpushed commits are offered unless you tick **Include pushed commits (needs a force push)**. Files on disk are not changed, and Undo takes it back.
@@ -499,6 +505,7 @@ Press `Ctrl+,` or use the title bar button.
 | Workspace | Pages and their order, toolbar buttons, terminal position, start page |
 | Cache | Search indexes and avatars |
 | Commands | Custom commands |
+| Git identities | Names and emails by folder or server |
 | SSH profiles | SSH connections |
 | Hooks | Checks before pushes, commits and branch deletions |
 | Updates | Version and updates |

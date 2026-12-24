@@ -13,8 +13,8 @@ var contextPolishTranslations = map[string]map[string]string{
 		"Contributor name":                        "姓名",
 		"Primary theme button":                    "主要",
 		"Pinned commands section":                 "已固定的命令",
-		"%d week ago":                             "%d周前",
-		"%d weeks ago":                            "%d周前",
+		"%d week ago":                             "%d 周前",
+		"%d weeks ago":                            "%d 周前",
 	},
 	"zh-Hant": {
 		"Toggle diff connectors":                  "切換差異連接帶",
@@ -24,8 +24,8 @@ var contextPolishTranslations = map[string]map[string]string{
 		"Contributor name":                        "姓名",
 		"Primary theme button":                    "主要",
 		"Pinned commands section":                 "已釘選的命令",
-		"%d week ago":                             "%d週前",
-		"%d weeks ago":                            "%d週前",
+		"%d week ago":                             "%d 週前",
+		"%d weeks ago":                            "%d 週前",
 	},
 	"ja": {
 		"Toggle diff connectors":                  "差分コネクタの切り替え",

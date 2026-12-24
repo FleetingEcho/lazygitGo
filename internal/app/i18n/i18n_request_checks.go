@@ -74,7 +74,7 @@ var requestCheckTranslations = map[string]map[string]string{
 		"timed out":                                                                  "逾時",
 		"started by hand":                                                            "需手動啟動",
 		"needs action":                                                               "需要處理",
-		"Your account or token is not allowed to run these checks again. It needs write access to the repository and its CI.": "你的帳號或權杖無權重新執行這些檢查，需要對儲存庫及其 CI 的寫入權限。",
+		"Your account or token is not allowed to run these checks again. It needs write access to the repository and its CI.": "你的帳號或存取權杖無權重新執行這些檢查，需要對儲存庫及其 CI 的寫入權限。",
 	},
 	"ja": {
 		"Show the log":       "ログを表示",

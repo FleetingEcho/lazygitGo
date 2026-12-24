@@ -473,7 +473,10 @@ func (a *app) filesView() {
 					Disabled(liveBool(func() bool { return a.actionBusy })).OnClick(handler(a.offerJJUpdateStale))
 			})
 		})
-		ui.Show(live(a.canMutateGitWorkspace), a.commitBox)
+		ui.Show(live(a.canMutateGitWorkspace), func() {
+			a.identityWarningView()
+			a.commitBox()
+		})
 		ui.Show(live(a.jjMode), a.jjCommitBox)
 		a.changesFilter()
 		ui.Show(live(func() bool { return a.review.mode }), a.reviewFilterRow)

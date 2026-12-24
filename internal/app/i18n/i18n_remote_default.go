@@ -7,15 +7,15 @@ var remoteDefaultTranslations = map[string]map[string]string{
 		"Remove %s from the list?": "从列表中移除 %s？",
 		"Only this repository's copy is removed. The branch on the server is not touched, and the next fetch lists it again.": "只删除本仓库里的副本，服务器上的分支不受影响，下次抓取会重新出现。",
 		"Removed %s from the list": "已将 %s 从列表中移除",
-		"%s is the default branch of %s, and the remote will refuse to delete it. Change the default branch on the server first. If you already have, delete anyway.": "%s 是 %s 的默认分支，远端会拒绝删除。请先在服务器上更换默认分支。如果已经换过，可以仍然删除。",
-		"%s is the default branch of %s, so the remote refused to delete it. Change the default branch on the server first.":                                          "%s 是 %s 的默认分支，远端拒绝删除。请先在服务器上更换默认分支。",
+		"%s is the default branch of %s, and the remote will refuse to delete it. Change the default branch on the server first. If you already have, delete anyway.": "%s 是 %s 的默认分支，远程会拒绝删除。请先在服务器上更换默认分支。如果已经更换，仍要删除。",
+		"%s is the default branch of %s, so the remote refused to delete it. Change the default branch on the server first.":                                          "%s 是 %s 的默认分支，远程拒绝删除。请先在服务器上更换默认分支。",
 	},
 	"zh-Hant": {
 		"Delete anyway":            "仍然刪除",
 		"Remove %s from the list?": "從清單中移除 %s？",
 		"Only this repository's copy is removed. The branch on the server is not touched, and the next fetch lists it again.": "只刪除本儲存庫裡的副本，伺服器上的分支不受影響，下次擷取會重新出現。",
 		"Removed %s from the list": "已將 %s 從清單中移除",
-		"%s is the default branch of %s, and the remote will refuse to delete it. Change the default branch on the server first. If you already have, delete anyway.": "%s 是 %s 的預設分支，遠端會拒絕刪除。請先在伺服器上更換預設分支。如果已經換過，可以仍然刪除。",
+		"%s is the default branch of %s, and the remote will refuse to delete it. Change the default branch on the server first. If you already have, delete anyway.": "%s 是 %s 的預設分支，遠端會拒絕刪除。請先在伺服器上更換預設分支。若已更換，仍可刪除。",
 		"%s is the default branch of %s, so the remote refused to delete it. Change the default branch on the server first.":                                          "%s 是 %s 的預設分支，遠端拒絕刪除。請先在伺服器上更換預設分支。",
 	},
 	"ja": {

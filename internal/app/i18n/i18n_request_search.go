@@ -14,7 +14,7 @@ var requestSearchTranslations = map[string]map[string]string{
 	"zh-Hant": {
 		"Recent searches":           "最近搜尋",
 		"Show your recent searches": "查看最近搜尋過的記錄",
-		"No recent searches":        "尚無最近搜尋紀錄",
+		"No recent searches":        "尚無最近搜尋記錄",
 		"Pin":                       "釘選",
 		"Remove search":             "移除這筆搜尋",
 		"Clear search history":      "清除搜尋記錄",

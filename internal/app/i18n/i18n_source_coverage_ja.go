@@ -112,7 +112,6 @@ var sourceCoverageJapanese = map[string]string{
 	"Cancel SSH workspace":                             "SSH ワークスペースの選択をキャンセル",
 	"Cancel connection":                                "接続をキャンセル",
 	"Cancel creating remote entry":                     "リモートのファイルまたはフォルダーの作成をキャンセル",
-	"Cancel custom language server":                    "カスタム言語サーバーの設定をキャンセル",
 	"Cancelling %s":                                    "%s をキャンセルしています",
 	"Check out %s in detached HEAD mode?":              "HEAD 分離状態で %s をチェックアウトしますか？",
 	"Check out this commit in detached HEAD mode":      "このコミットを HEAD 分離状態でチェックアウト",
