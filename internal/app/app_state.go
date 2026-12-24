@@ -373,7 +373,11 @@ type app struct {
 	keybindingsOpen bool
 	// whatsNewOpen shows the features worth a try.
 	whatsNewOpen bool
-	newsIntro    newsMotion
+	// effectEditor adds or changes a background effect of the user's own.
+	effectEditor effectEditorState
+	// homeCleared leaves only the background of Home on screen.
+	homeCleared bool
+	newsIntro   newsMotion
 	// docsOpen shows the documentation, at docsPage, in docsLanguage (empty
 	// follows the interface). The rest is the state of its chapter list.
 	docsOpen  bool

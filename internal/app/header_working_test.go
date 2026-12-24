@@ -37,8 +37,15 @@ func TestHeaderNamesTheRunningAction(t *testing.T) {
 	if !ok || badge.Y > 60 {
 		t.Fatalf("the header does not name the action: %v %v; %q", badge, ok, h.texts())
 	}
-	if _, ok := h.tester.Find("Status bar: Pushing the branch…"); !ok {
-		t.Fatal("the status bar does not name the action")
+	// The header alone names it.
+	named := 0
+	for _, text := range h.texts() {
+		if text == "Pushing the branch…" {
+			named++
+		}
+	}
+	if named != 1 {
+		t.Fatalf("the action is named %d times", named)
 	}
 	if !h.app.remoteActionRunning("Pushed")() || h.app.remoteActionRunning("Fetched")() {
 		t.Fatal("the wrong header button turns")

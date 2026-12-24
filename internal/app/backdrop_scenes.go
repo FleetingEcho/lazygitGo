@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
@@ -70,7 +71,7 @@ var backdropScenes = map[string]*backdropScene{
 
 // knownBackdrop reports whether effect is one there is.
 func knownBackdrop(effect string) bool {
-	return effect == "stars" || effect == "rain" || backdropScenes[effect] != nil
+	return effect == "stars" || effect == "rain" || backdropScenes[effect] != nil || strings.HasPrefix(effect, customBackdropPrefix)
 }
 
 // backdropTune is the user's speed, amount and wind for one scene. A zero, or a
@@ -140,7 +141,7 @@ type sceneChoice struct {
 var currentScene atomic.Pointer[sceneChoice]
 
 func setScene(settings appSettings) {
-	scene := backdropScenes[settings.BackdropEffect]
+	scene := sceneFor(settings.BackdropEffect)
 	if scene == nil {
 		currentScene.Store(nil)
 		return

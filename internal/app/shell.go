@@ -355,6 +355,7 @@ func (s *shell) loadPreferences() {
 		setCodeSearchIndexLimitGiB(s.settings.CodeSearchIndexLimitGiB)
 		applyHostingToolPaths(s.settings)
 		applyContainerPaths(s.settings)
+		useCustomEffects(s.pathUserData)
 		setBackdrop(s.settings)
 		repository.SetJJPath(s.settings.JJPath)
 		_ = repository.SetGitLFSPath(s.settings.GitLFSPath)

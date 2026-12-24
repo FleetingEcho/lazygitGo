@@ -9,9 +9,8 @@ import (
 )
 
 // Running work is told where the eyes are: on the button that was pressed, in
-// the header beside the branch, and as a line along the header's edge. The
-// status bar says the same for who looks there. All wait spinnerDelay, so that
-// a quick action does not flicker.
+// the header beside the branch, and as a line along the header's edge. All wait
+// spinnerDelay, so that a quick action does not flicker.
 
 // workingElapsedAfter is when the time an action has taken starts to show.
 const workingElapsedAfter = 3 * time.Second
@@ -58,12 +57,12 @@ func (a *app) remoteActionRunning(verbs ...string) func() bool {
 
 // workingBadge names the running work and how long it has taken. A press opens
 // the command log, and the tip has the commands.
-func (a *app) workingBadge(where string) {
+func (a *app) workingBadge() {
 	ui.Show(live(a.workingShown), func() {
 		badge := navButtonBase().Style(s.Align(s.Center), s.Gap(6), s.Padding(2, 7), s.MinWidth(0), s.Shrink(1), s.MaxWidth(420),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }),
 			s.Background(s.Palette.Warning.Alpha(0.14)), s.Hover(s.Background(s.Palette.Warning.Alpha(0.24)))).
-			Label(live(func() string { return tr(where) + ": " + a.workingText() })).
+			Label(live(func() string { return tr("Repository header") + ": " + a.workingText() })).
 			OnClick(handler(a.openCommandLog))
 		badge.Children(func() {
 			ui.Spinner().Style(s.TextColor(s.Palette.Warning), s.NoShrink(true)).Label(tr("Working"))

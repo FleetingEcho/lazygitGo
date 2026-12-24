@@ -50,6 +50,12 @@ func Main() {
 		os.Exit(code)
 	}
 
+	// A background effect the user brings is first compiled in a process of its
+	// own, which is this app with nothing but that to do.
+	if code, handled := runEffectCheck(os.Args[1:], os.Stdin, os.Stdout); handled {
+		os.Exit(code)
+	}
+
 	// Lazygit's history-editing commands invoke this executable as Git's editor.
 	// Handle their short-lived todo-file instructions before any GUI or updater
 	// initialization, or Git would open another lazygitGo window and hang the rebase.
@@ -105,6 +111,7 @@ func Main() {
 		}()
 	}))
 	runErr := mygo.App.Run()
+	endEffectTrials()
 	// OnClosed has already cancelled every page's queue. Let their SFTP
 	// cleanup finish before the opener closes the clients those queues use.
 	waitForRemoteTransferClose()
@@ -133,6 +140,14 @@ func openAppWindow(opener repositoryOpener, path string) {
 	}
 	s.postMain = func(fn func()) { win.Update(safeEvent0(fn)) }
 	s.invalidate = func() { win.Update(safeEvent0(redraw)) }
+	customEffects.Lock()
+	customEffects.update = s.update
+	customEffects.tell = func(name, reason string) {
+		if a := s.activeApp(); a != nil {
+			a.notify("error", trf("Could not load the background effect %s", name), reason)
+		}
+	}
+	customEffects.Unlock()
 	watchUpdater(s)
 	mainWindow = win
 	appShell = s

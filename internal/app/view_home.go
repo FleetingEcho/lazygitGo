@@ -16,6 +16,7 @@ import (
 const (
 	pickerHeaderHeight   float32 = 60
 	pickerFooterHeight   float32 = 32
+	pickerHeaderGap      float32 = 10
 	pickerContentWidth   float32 = 1200
 	pickerPathMaxWidth   float32 = 560
 	pickerSplitMinWidth  float32 = 780
@@ -33,6 +34,9 @@ const (
 // when one of these changes.
 type homeLayout struct {
 	anyHistory, hasHistory, wide, split, showTime bool
+	// cleared is for Home with nothing but its background, and scenic for one
+	// that has a background to look at.
+	cleared, scenic bool
 }
 
 func (a *app) welcomeView(topInset float32) {
@@ -78,7 +82,7 @@ func (a *app) pickerPage(topInset float32) {
 	window := ui.Current()
 	a.syncRecent()
 	addWindowKeys(pageKeysRank, func(_ shortcutDefinition, run func()) { run() }, func(bind keyBinder) {
-		if a.state == stateCloning || a.state == stateLoading || !a.hasRecentHistory() ||
+		if a.homeIsCleared() || a.state == stateCloning || a.state == stateLoading || !a.hasRecentHistory() ||
 			a.shellOverlayOpen != nil && a.shellOverlayOpen() {
 			return
 		}
@@ -102,14 +106,31 @@ func (a *app) pickerPage(topInset float32) {
 			l.wide = width >= pickerSplitMinWidth
 			l.split = l.hasHistory && !a.pickerStacked && l.wide
 			l.showTime = width >= 490
+			l.scenic = a.homeScenic(window.Theme().Dark)
+			l.cleared = l.scenic && a.homeIsCleared()
 			return l
 		}, func(l homeLayout) {
+			if l.cleared {
+				// The way back stands where the way here did, left of the buttons
+				// that went.
+				gone := float32(3)
+				if l.anyHistory {
+					gone++
+				}
+				ui.Row().Style(s.Width(s.Fill), s.Height(pickerHeaderHeight), s.Padding(0, 20+gone*(iconButtonWidth+pickerHeaderGap), 0, 20), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+					// It has no tooltip: one would show over the view, the pointer
+					// being there still, and take the first Escape.
+					button := quietButton(8).Label(tr("Bring Home back")).OnClick(handler(func() { a.homeCleared = false }))
+					button.Children(func() { ui.Icon(clearViewIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Text)) })
+				})
+				return
+			}
 			// The viewport the page's content is centred in.
 			viewport := s.Dynamic(func() s.Attr {
 				return s.MinHeight(max(window.Size().Get().Height-topInset-pickerHeaderHeight-pickerFooterHeight-2, 0))
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				a.pickerHeaderView(l.anyHistory, l.hasHistory, l.wide, l.split)
+				a.pickerHeaderView(l)
 				ui.Divider()
 				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 					switch {
@@ -226,9 +247,17 @@ func homeButtonHover(color s.Color) s.Attr {
 	return s.Of(s.Background(s.Transparent), s.BorderWidth(0), s.Hover(s.Background(color)))
 }
 
-func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
+// homeScenic reports whether Home has a picture or an effect behind it.
+func (a *app) homeScenic(dark bool) bool { return a.homePictureShows() || backdropShows(dark) }
+
+// homeIsCleared reports whether only that is wanted on screen. What went wrong
+// with an open is told all the same.
+func (a *app) homeIsCleared() bool { return a.homeCleared && a.state == stateEmpty }
+
+func (a *app) pickerHeaderView(l homeLayout) {
+	anyHistory, hasHistory, wide, split := l.anyHistory, l.hasHistory, l.wide, l.split
 	header := ui.Row().Style(s.Width(s.Fill), s.Height(pickerHeaderHeight), s.NoShrink(true), s.Padding(0, 20),
-		s.Align(s.Center), s.Gap(10))
+		s.Align(s.Center), s.Gap(pickerHeaderGap))
 	// The header is the page's toolbar: Up with nothing above straight on
 	// goes to its buttons, as on a repository's pages (toolbarAbove).
 	a.keyboardPaneRing("toolbar", header, false)
@@ -243,6 +272,9 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 				a.pickerLayoutButton("Stacked layout", splitBelowIcon, true, hasHistory, !split && hasHistory)
 			})
 		})
+		if l.scenic {
+			flatIconButton("Show only the background", "Show only the background", clearViewIcon, 16, 8, nil, func() { a.homeCleared = true })
+		}
 		if anyHistory {
 			a.recentToggleButton()
 		}

@@ -85,9 +85,9 @@ func TestStatusIslandWorkingStateIsHighContrast(t *testing.T) {
 			h.refresh()
 			pass(spinnerDelay)
 			h.refresh()
-			label := "Status bar: Working…"
+			label := "Repository header: Working…"
 			if test.customJob {
-				label = "Status bar: Running a command…"
+				label = "Repository header: Running a command…"
 			}
 			if _, ok := h.tester.Find(label); !ok {
 				t.Fatal("working indicator is missing from the status island")

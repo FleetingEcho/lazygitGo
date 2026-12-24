@@ -441,9 +441,26 @@ to that viewer with an explanation instead of selecting a similar text match.
 An action that takes more than a moment shows in three places: the icon of the
 button turns, the header names it beside the branch, such as **Pushing the
 branch…**, with the time once it has taken a few seconds, and a line runs along
-the header's lower edge. The status bar says the same. Rest the pointer on the
-name for the commands running now, or press it to open the Command Log. With
+the header's lower edge. Rest the pointer on the name for the commands running now, or press it to open the Command Log. With
 animations reduced in the system's settings, the line stands still.
+
+### Your own background effects
+
+**Settings → Appearance → Background effect** has a **+** button for an effect of
+your own. Describe what you want, copy the prompt into any AI assistant, and
+paste its answer back. The effect runs in the preview as soon as it works;
+otherwise the dialog names the line that is wrong and has a second prompt to send
+back. **Save and use** adds it to the list, where the pencil edits or deletes it.
+
+An effect is a small shader: it only draws, and cannot read files or use the
+network. lazygitGo first compiles it in a process of its own, and refuses loops
+that would hold up the graphics card. One that fails later is left out with a
+message, and one that was new on screen when the app closed unexpectedly stays
+off until you press **Try again**. The files are in the `background-effects`
+folder of the app's data directory.
+
+With an effect or a picture behind Home, the frame button at the top right leaves
+only that on screen. Press it again, or Escape, to bring Home back.
 
 ### Command Log filters and incremental history
 
