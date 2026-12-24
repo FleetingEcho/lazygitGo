@@ -59,9 +59,11 @@ var defaultVisibleSections = slices.Clone(workspaceSectionIDs)
 // defaultSectionOrder places the new Overview first without renumbering or
 // rewriting any pre-existing section enum. Non-empty legacy orders append it
 // during migration instead of changing the user's established relative order.
+// Issues stands above Pull Request.
 func defaultSectionOrder() []string {
-	return append([]string{"overview"}, slices.DeleteFunc(slices.Clone(workspaceSectionIDs),
-		func(id string) bool { return id == "overview" })...)
+	order := append([]string{"overview"}, slices.DeleteFunc(slices.Clone(workspaceSectionIDs),
+		func(id string) bool { return id == "overview" || id == "issues" })...)
+	return slices.Insert(order, slices.Index(order, "pull-requests"), "issues")
 }
 
 // navPaneDefault is the section sidebar's width, until its divider moves it.

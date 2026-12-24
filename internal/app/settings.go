@@ -415,6 +415,9 @@ type appSettings struct {
 	// IssuesPageMigrated shows the Issues page once to profiles from when it
 	// was off until turned on.
 	IssuesPageMigrated bool `json:"issuesPageMigrated,omitempty"`
+	// IssuesPlacementMigrated moves Issues above Pull Request once in profiles
+	// that still have it right below, where it used to start.
+	IssuesPlacementMigrated bool `json:"issuesPlacementMigrated,omitempty"`
 	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
@@ -593,6 +596,7 @@ func defaultSettings() appSettings {
 		PullRequestsPlacementMigrated: true,
 		TerminalPageMigrated:          true,
 		IssuesPageMigrated:            true,
+		IssuesPlacementMigrated:       true,
 	}
 }
 
@@ -782,6 +786,13 @@ func normalizeSettings(s appSettings) appSettings {
 		}
 		s.IssuesPageMigrated = true
 	}
+	if !s.IssuesPlacementMigrated {
+		if at := slices.Index(s.SectionOrder, "issues"); at > 0 && s.SectionOrder[at-1] == "pull-requests" {
+			s.SectionOrder = slices.Clone(s.SectionOrder)
+			s.SectionOrder[at-1], s.SectionOrder[at] = "issues", "pull-requests"
+		}
+		s.IssuesPlacementMigrated = true
+	}
 	if !slices.Contains(workspaceSectionIDs, s.StartSection) {
 		s.StartSection = ""
 	}
@@ -964,9 +975,9 @@ func normalizeSectionOrder(order []string) []string {
 	}
 	for _, id := range workspaceSectionIDs {
 		if !slices.Contains(kept, id) {
-			// Issues joins an order saved before it beside Pull Request.
+			// Issues joins an order saved before it above Pull Request.
 			if at := slices.Index(kept, "pull-requests"); id == "issues" && at >= 0 {
-				kept = slices.Insert(kept, at+1, id)
+				kept = slices.Insert(kept, at, id)
 				continue
 			}
 			kept = append(kept, id)

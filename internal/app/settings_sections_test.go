@@ -26,9 +26,8 @@ func TestNormalizeVisibleSections(t *testing.T) {
 
 func TestNormalizeSectionOrder(t *testing.T) {
 	got := normalizeSectionOrder([]string{"tags", "unknown", "tags", "code"})
-	want := append([]string{"tags", "code"}, slices.DeleteFunc(slices.Clone(workspaceSectionIDs), func(id string) bool {
-		return id == "tags" || id == "code"
-	})...)
+	want := []string{"tags", "code", "changes", "history", "graph", "branches", "stash", "worktrees", "submodules", "reflog",
+		"compare", "overview", "issues", "pull-requests", "terminal-page"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("normalized order = %v, want %v", got, want)
 	}
