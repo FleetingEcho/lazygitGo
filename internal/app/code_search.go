@@ -19,6 +19,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/egoist/mygo/ui/editor"
@@ -240,8 +241,8 @@ type workspaceFileScanner struct {
 	resolver   *searchPathResolver // one search's, so it never goes stale
 	options    workspaceSearchOptions
 	expression *regexp.Regexp
-	// needle is the folded literal that every matching file must contain, or nil
-	// when no cheap whole-file test applies (regular expressions, non-ASCII).
+	// needle is text that every matching line contains, ASCII-lowered unless case
+	// matters. It is nil when there is none, as for regular expressions.
 	needle []byte
 	pool   sync.Pool
 	// prefetched holds the current batch of a workspace inside WSL.
@@ -254,42 +255,52 @@ func newWorkspaceFileScanner(root string, options workspaceSearchOptions, expres
 	case expression != nil:
 	case options.CaseSensitive:
 		scanner.needle = []byte(options.Query)
-	case workspaceSearchASCII(options.Query):
-		scanner.needle = []byte(lowerWorkspaceSearchASCII(options.Query))
+	default:
+		// Other cases of a character such as é differ in their bytes, so only
+		// the text between such characters is looked for.
+		for _, piece := range flitindex.CaselessPieces(options.Query) {
+			if len(piece) > len(scanner.needle) {
+				scanner.needle = []byte(lowerWorkspaceSearchASCII(piece))
+			}
+		}
 	}
 	return scanner
 }
 
-// cannotMatch reports whether data certainly holds no match, so the file need
-// not be split into lines. A case-insensitive test is exact only for ASCII
-// content, because other text may fold onto ASCII letters.
-func (s *workspaceFileScanner) cannotMatch(data []byte) bool {
-	if s.needle == nil {
-		return false
+// haystack returns data as the needle is to be looked for in it, byte for byte
+// in the same places. ok is false when a line could match without the needle.
+// The result is only valid until release is called.
+func (s *workspaceFileScanner) haystack(data []byte) (text []byte, release func(), ok bool) {
+	release = func() {}
+	if len(s.needle) == 0 {
+		return nil, release, false
 	}
 	if s.options.CaseSensitive {
-		return !bytes.Contains(data, s.needle)
+		return data, release, true
+	}
+	// Only these two characters fold onto ASCII letters.
+	if bytes.IndexByte(s.needle, 'k') >= 0 && bytes.Contains(data, []byte("\u212a")) ||
+		bytes.IndexByte(s.needle, 's') >= 0 && bytes.Contains(data, []byte("\u017f")) {
+		return nil, release, false
 	}
 	buffer, _ := s.pool.Get().(*[]byte)
 	if buffer == nil {
 		buffer = new([]byte)
 	}
 	if len(data) <= 256<<10 {
-		defer s.pool.Put(buffer)
+		release = func() { s.pool.Put(buffer) }
 	}
 	if cap(*buffer) < len(data) {
 		*buffer = make([]byte, len(data))
 	}
 	folded := (*buffer)[:len(data)]
 	copy(folded, data)
-	var high byte
 	for i, c := range folded {
-		high |= c
 		if c-'A' < 26 {
 			folded[i] = c + 32
 		}
 	}
-	return high < utf8.RuneSelf && !bytes.Contains(folded, s.needle)
+	return folded, release, true
 }
 
 // scan returns at most limit matches of one file, or none if it cannot be read.
@@ -304,16 +315,28 @@ func (s *workspaceFileScanner) scan(ctx context.Context, cleaned string, limit i
 			data, ok = workspaceSearchReadFile(ctx, filename)
 		}
 	}
-	if !ok || ctx.Err() != nil || len(data) == 0 || s.cannotMatch(data) {
+	if !ok || ctx.Err() != nil || len(data) == 0 {
 		return nil
 	}
+	text, release, jump := s.haystack(data)
+	defer release()
 	var matches []workspaceSearchMatch
-	for lineIndex := 1; len(data) > 0; lineIndex++ {
+	for lineIndex, pos := 1, 0; pos < len(data); lineIndex++ {
 		if ctx.Err() != nil {
 			break
 		}
-		var raw []byte
-		raw, data, _ = bytes.Cut(data, []byte{'\n'})
+		if jump {
+			// Go straight to the next line that holds the needle.
+			at := bytes.Index(text[pos:], s.needle)
+			if at < 0 {
+				break
+			}
+			passed := data[pos : pos+at]
+			lineIndex += bytes.Count(passed, []byte{'\n'})
+			pos += bytes.LastIndexByte(passed, '\n') + 1
+		}
+		raw, _, _ := bytes.Cut(data[pos:], []byte{'\n'})
+		pos += len(raw) + 1
 		line := strings.TrimSuffix(string(raw), "\r")
 		visitWorkspaceMatches(ctx, line, s.options, s.expression, limit-len(matches), func(column, end int, groups []int) {
 			matches = append(matches, workspaceSearchMatch{Path: cleaned, Line: lineIndex, Column: column + 1, Text: workspaceSearchSnippet(line, column)})

@@ -27,23 +27,24 @@ A classic trigram index stores a list of files for every trigram in the reposito
 
 **Main tier: the rarest trigram per window.** For every window of seven bytes in a file, Flit looks at the five trigrams inside it and keeps only the one that is least common in the repository. A query is split into the same windows and picks the same trigram, so a long literal is found through a few very selective lists instead of dozens of common ones. The frequency table is built from a sample of the repository's own files when the index is created and is stored in the index, so a query always chooses the same trigram a file did.
 
-**Short tier: complete lists for common trigrams.** Literals of three to six bytes are too short to form a seven-byte window. For these, Flit keeps complete lists for the 1,024 most common trigrams in the repository, which are the ones identifiers are made of.
+**Short tier: complete lists for common trigrams.** Literals of three to six bytes are too short to form a seven-byte window. For these, Flit keeps complete lists for up to 8,192 of the most common trigrams in the repository, which are the ones identifiers are made of. Text that is not ASCII has up to 4,096 more of its own, so a one- or two-character Chinese word has a list too. A longer word made only of common trigrams, such as `unsigned`, also uses these lists.
 
-**Compact lists.** Each list of file numbers is stored in whichever of four forms is smallest: varint gaps, a bitmap, bit-packed blocks of 128 gaps, or a marker that says the trigram appears in nearly every file and so says nothing. The index file carries a checksum, and a query reads only the lists it needs.
+**Compact lists.** Each list of file numbers is stored in whichever of four forms is smallest: varint gaps, a bitmap, bit-packed blocks of 128 gaps, or a marker that says the trigram appears in nearly every file and so says nothing. The tables and every list carry a checksum, and a query reads only the lists it needs. If a list turns out to be damaged, that search reads every file instead, so no result is lost, and the index is built again in the background.
 
-On the Linux kernel worktree, the main index covered 97,235 files and the block indexes covered 11 more. Median time until all indexes were ready was **13.64 s**. The entire cache directory took **103.5 MB**. See the [query results](../README.md#flit-code-search) and [measurement method](performance.md#flit-code-search).
+On the Linux kernel worktree, 98,218 files were indexed, 11 of them in blocks. Median time until all indexes were ready was **12.91 s**. The entire cache directory took **123.0 MB**. See the [query results](../README.md#flit-code-search) and [measurement method](performance.md#flit-code-search).
 
 ## 3. Turning a query into a lookup
 
 - **Plain text** becomes a single literal: the file must contain it.
 - **Regular expressions** are analysed with Go's regular expression parser. Flit extracts the literal text that every match must contain and combines it with AND (concatenation) and OR (alternation). For example `foo(bar|baz)qux` needs `foobarqux` or `foobazqux`. Anything it cannot reason about, such as `.*` or a character class, contributes no condition.
+- **Chinese and other text without upper and lower case** is looked up directly, also when mixed with English. When case is ignored, a letter that is not ASCII but has another case, such as `é`, is left to the matcher, and the text around it is still looked up.
 - **Whole word** and **match case** do not change the lookup. They are enforced by the matcher.
 
-If a query cannot narrow anything down because it is shorter than three bytes, is too general, or is case-insensitive over non-ASCII text, Flit says so and the matcher checks every indexed file instead. This still works. It only takes longer.
+If a query cannot narrow anything down because it is shorter than three bytes, is too general, or has no trigram with a list, Flit says so and the matcher checks every indexed file instead. This still works. It only takes longer.
 
 ## 4. Verifying and positioning
 
-The index only names candidates. For each one the matcher reads the file, applies your options (case, whole word, regular expression, include and exclude globs, folder scope) and finds every line and column. Files are read in parallel. A file past its size limit (see below), or containing a NUL byte, is skipped.
+The index only names candidates. For each one the matcher reads the file, applies your options (case, whole word, regular expression, include and exclude globs, folder scope) and finds every line and column. For plain text it jumps from one possible line to the next instead of testing each line. Files are read in parallel. A file past its size limit (see below), or containing a NUL byte, is skipped.
 
 Clicking an ordinary result opens the file and selects the matched text. A large-file result opens a read-only preview of the surrounding text. If the file has changed since the search, the preview asks you to search again.
 
@@ -104,7 +105,7 @@ Each repository has its own folder under the application cache, named by a hash 
 
 | File | Contents |
 | --- | --- |
-| `flit.idx` | The index (format `FLT1`): the frequency table, the file names, the two tiers of lists, and a checksum. |
+| `flit.idx` | The index (format `FLT2`): the frequency table, the file names, the two tiers of lists, and their checksums. |
 | `flit-large.idx/` | One cache per large file with block locations, digests, bit filters and a checksum. |
 | `lazygitgo-index.json` | The repository path, exclusions, size and modification time of every indexed file, counts, and how long the build took. |
 | `delta.idx` | The saved live-update overlay. |
@@ -118,7 +119,7 @@ lazygitGo used [Zoekt](https://github.com/sourcegraph/zoekt) for search before F
 | | Zoekt | Flit |
 | --- | --- | --- |
 | What the index stores | Trigrams with the position of every occurrence, and a compressed copy of the file contents | Trigram lists for ordinary files, block locations and bit filters for large files. No per-match positions or copies of source content |
-| Index size | Of the same order as the source, because it holds positions and contents | 103.5 MB for 97,246 Linux kernel files, including the manifest and block indexes |
+| Index size | Of the same order as the source, because it holds positions and contents | 123.0 MB for 98,218 Linux kernel files, including the manifest and block indexes |
 | Reading a result | From the index's copy of the file | Candidate content from disk at query time, or editor buffers for unsaved tabs |
 | Process model | Separate indexing and web server programs | A package inside the app. No extra process, port or install |
 | Keeping current | Re-index a repository or shard when it changes | Update ordinary files in an in-memory overlay and verify changed blocks in large files |

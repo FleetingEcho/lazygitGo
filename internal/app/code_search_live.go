@@ -55,6 +55,7 @@ type liveFlit struct {
 	largeLimit     int64
 	memory, source int64
 	saturated      bool
+	damaged        atomic.Bool // the index file failed a checksum
 	documents      int
 	updated        time.Time
 	wake           chan struct{}
@@ -112,6 +113,12 @@ func (l *liveFlit) search(ctx context.Context, paths []string, o workspaceSearch
 	}
 	candidates, err := flitCandidates(ctx, l.index, o)
 	all := errors.Is(err, errCodeSearchUnselective)
+	if errors.Is(err, flitindex.ErrCorrupt) {
+		// Read every file this time, and have the index built again.
+		all = true
+		l.damaged.Store(true)
+		l.mark("", false)
+	}
 	if err != nil && !all {
 		l.mu.RUnlock()
 		return nil, errCodeSearchIndexRequired
@@ -509,21 +516,21 @@ func (a *app) runLiveFlit(l *liveFlit) {
 }
 
 func flitCandidates(ctx context.Context, index *flitindex.Index, options workspaceSearchOptions) (map[string]bool, error) {
-	if !options.CaseSensitive && !options.RegularExpr && !workspaceSearchASCII(options.Query) {
-		return nil, errCodeSearchUnselective
-	}
 	var (
 		query flitindex.Query
 		err   error
 	)
-	if options.RegularExpr {
+	switch {
+	case options.RegularExpr:
 		pattern := options.Query
 		if !options.CaseSensitive {
 			pattern = "(?i)" + pattern
 		}
 		query, err = flitindex.Regexp("(?m)" + pattern)
-	} else {
+	case options.CaseSensitive:
 		query = flitindex.Literal(options.Query)
+	default:
+		query = flitindex.FoldedLiteral(options.Query)
 	}
 	if err != nil {
 		return nil, err

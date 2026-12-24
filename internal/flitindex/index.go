@@ -16,14 +16,16 @@ import (
 // ErrCorrupt reports an index file that fails its structural checks.
 var ErrCorrupt = errors.New("flitindex: corrupt index")
 
+// list is where one posting list lies. The offset is in halves to keep the
+// struct at 20 bytes: a large repository has about a million of them.
 type list struct {
-	key    uint32
-	meta   uint32
-	offset int64
+	key, meta, sum uint32
+	low, high      uint32
 }
 
-func (l list) enc() uint32 { return l.meta >> metaShift }
-func (l list) size() int   { return int(l.meta & maxList) }
+func (l list) offset() int64 { return int64(l.high)<<32 | int64(l.low) }
+func (l list) enc() uint32   { return l.meta >> metaShift }
+func (l list) size() int     { return int(l.meta & maxList) }
 
 // Index is a read-only index plus an in-memory overlay for changed files.
 // It is safe for concurrent use.
@@ -72,7 +74,7 @@ func OpenReader(src io.ReaderAt, size int64) (*Index, error) {
 	}
 	u := func(i int) int { return int(binary.LittleEndian.Uint32(head[4+4*i:])) }
 	docs, nSampled, nShort, blobLen := u(0), u(1), u(2), u(3)
-	body := int64(len(ranks{})) + 4*int64(docs+1) + int64(blobLen) + 8*int64(nSampled+nShort) + 4
+	body := int64(len(ranks{})) + 4*int64(docs+1) + int64(blobLen) + entryBytes*(int64(nSampled)+int64(nShort)) + 4
 	if docs < 0 || blobLen < 0 || body < 0 || fixed+body > size {
 		return nil, ErrCorrupt
 	}
@@ -101,8 +103,9 @@ func OpenReader(src io.ReaderAt, size int64) (*Index, error) {
 	read := func(n int) []list {
 		out := make([]list, n)
 		for i := range out {
-			out[i] = list{binary.LittleEndian.Uint32(rest[p:]), binary.LittleEndian.Uint32(rest[p+4:]), offset}
-			p += 8
+			out[i] = list{key: binary.LittleEndian.Uint32(rest[p:]), meta: binary.LittleEndian.Uint32(rest[p+4:]),
+				sum: binary.LittleEndian.Uint32(rest[p+8:]), low: uint32(offset), high: uint32(offset >> 32)}
+			p += entryBytes
 			if i > 0 && out[i].key <= out[i-1].key {
 				offset = -1
 			}
@@ -162,9 +165,13 @@ type postings struct {
 func (x *Index) load(l list) (postings, error) {
 	buf := make([]byte, l.size())
 	if len(buf) > 0 {
-		if _, err := x.file.ReadAt(buf, l.offset); err != nil {
+		if _, err := x.file.ReadAt(buf, l.offset()); err != nil {
 			return postings{}, fmt.Errorf("%w: %v", ErrCorrupt, err)
 		}
+	}
+	// A damaged list could still decode and silently lose files.
+	if crc32.ChecksumIEEE(buf) != l.sum {
+		return postings{}, ErrCorrupt
 	}
 	switch l.enc() {
 	case encBitmap:
@@ -246,25 +253,34 @@ type set struct {
 
 func (x *Index) lists(n *node) (lists []list, empty bool) {
 	var keys []uint32
-	tier := x.short
+	collect := func(k uint32) { keys = append(keys, k) }
 	if len(n.lit) >= window {
-		tier = x.sampled
-		forEachSelected([]byte(n.lit), &x.ranks, func(k uint32) { keys = append(keys, k) })
-	} else {
-		forEachTrigram([]byte(n.lit), func(k uint32) { keys = append(keys, k) })
+		forEachSelected([]byte(n.lit), &x.ranks, collect)
+		slices.Sort(keys)
+		for _, k := range slices.Compact(keys) {
+			l, ok := find(x.sampled, k)
+			if !ok {
+				// No file selected this key, so no file contains the literal.
+				return nil, true
+			}
+			if l.enc() != encUnselective {
+				lists = append(lists, l)
+			}
+		}
+		if len(lists) > 0 {
+			return lists, false
+		}
+		// Every selected trigram is common, as in "unsigned". Together the
+		// complete lists still rule out most files.
+		keys = keys[:0]
 	}
+	forEachTrigram([]byte(n.lit), collect)
 	slices.Sort(keys)
 	for _, k := range slices.Compact(keys) {
-		l, ok := find(tier, k)
-		switch {
-		case ok && l.enc() == encUnselective:
-		case ok:
+		// A miss only means this trigram has no complete list.
+		if l, ok := find(x.short, k); ok {
 			lists = append(lists, l)
-		case len(n.lit) >= window:
-			// No file selected this key, so no file contains the literal.
-			return nil, true
 		}
-		// A short-tier miss only means this trigram has no complete list.
 	}
 	return lists, false
 }

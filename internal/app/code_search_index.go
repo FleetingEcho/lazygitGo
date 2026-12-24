@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	codeSearchIndexVersion                   = 4
+	codeSearchIndexVersion                   = 5
 	codeSearchIndexManifestFile              = "lazygitgo-index.json"
 	codeSearchIndexRefreshInterval           = 10 * time.Minute
 	codeSearchIndexBackgroundRefreshInterval = 5 * time.Minute
@@ -173,6 +173,8 @@ type codeSearchIndexBuilder interface {
 	Train(content []byte)
 	Add(name string, content []byte) error
 	Finish() error
+	// Abort drops an unfinished build without writing it.
+	Abort()
 }
 
 // Index construction, publication and search share a per-repository lock.
@@ -582,7 +584,7 @@ func buildCodeSearchIndex(ctx context.Context, root string, paths, excluded []st
 	finished := false
 	defer func() {
 		if !finished {
-			_ = builder.Finish()
+			builder.Abort()
 		}
 	}()
 	manifest := codeSearchIndexManifest{
