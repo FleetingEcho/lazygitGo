@@ -234,6 +234,7 @@ func (a *app) reindexCodeSearch() {
 	}
 	a.resetCodeSearchIndex()
 	go func() {
+		defer a.recoverBackground()
 		removeCodeSearchIndexDirectory(directory)
 		a.updateChanged(func() bool {
 			a.ensureCodeSearchIndex()

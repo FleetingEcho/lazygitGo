@@ -253,7 +253,7 @@ func foldOnly() {}
 
 // noContextMenu keeps a right click on element from opening its list's menu,
 // which is about the chosen file, not what was clicked.
-func noContextMenu(element ui.Element) { element.PopoverMenu(func(*ui.Menu) {}) }
+func noContextMenu(element ui.Element) { element.PopoverMenu(safeEvent(func(*ui.Menu) {})) }
 
 // chooseFileTreeRow is a choice in a list whose pane shows the chosen file: a
 // folder is only highlighted, and the file shown stays.
@@ -800,7 +800,7 @@ func (guides treeGuideSource) draw(element ui.Element, item fileTreeRow, row ui.
 		color = treeGuideColor(current.theme, current.selected)
 		element.Repaint()
 	})
-	return element.Draw(func(p *ui.Painter, r ui.Rect) {
+	return element.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		if hidden != nil && *hidden {
 			return
 		}
@@ -820,7 +820,7 @@ func (guides treeGuideSource) draw(element ui.Element, item fileTreeRow, row ui.
 				p.Fill(ui.Rect{X: r.X + line.X1, Y: r.Y + line.Y1*r.H, W: line.X2 - line.X1, H: 1}, color, 0)
 			}
 		}
-	})
+	}))
 }
 
 func treeGuideColor(theme *ui.Theme, selected bool) s.Color {

@@ -293,7 +293,7 @@ func (s *shell) tabView(t *tab, width func() float32) {
 		source := dragged.tab
 		handler(func() { s.request(func() { s.moveTab(source, t) }) })()
 	}))
-	pill.PopoverMenu(func(m *ui.Menu) { s.tabMenu(m, t, currentServices()) })
+	pill.PopoverMenu(safeEvent(func(m *ui.Menu) { s.tabMenu(m, t, currentServices()) }))
 	pill.Children(func() {
 		// The open tab's tint. Each tab draws its own while it is open, matched by
 		// name, so on a switch it flies from the tab that was open to the new one.

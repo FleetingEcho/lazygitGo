@@ -98,32 +98,33 @@ func followSettings(current func() *app) {
 		}
 		return ""
 	})
-	ui.Watch(window.PopoverMenuOpen, func(open, _ bool) {
+	// These are the window's, outside the boundary around the page.
+	ui.Watch(window.PopoverMenuOpen, safeEvent2(func(open, _ bool) {
 		if a := current(); a != nil {
 			a.menuShowing = open
 			if !open {
 				a.menuClosed()
 			}
 		}
-	})
+	}))
 	ui.Watch(func() string {
 		trackUI()
 		if a := current(); a != nil {
 			return themeSignature(a.settings)
 		}
 		return ""
-	}, func(_, _ string) {
+	}, safeEvent2(func(_, _ string) {
 		if a := current(); a != nil {
 			window.SetThemes(themeForSettingsCached(a.settings, false), themeForSettingsCached(a.settings, true))
 		}
-	})
-	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) {
+	}))
+	ui.Watch(func() int { return uiRevision().Get() }, safeEvent2(func(_, _ int) {
 		if a := current(); a != nil {
 			quitOnClose = a.settings.QuitOnClose
 			a.applyBufferFonts()
 			a.syncHomeBackground()
 		}
-	})
+	}))
 }
 
 // frame is one page. A fault while it is made or follows its state must not
@@ -726,18 +727,18 @@ func (a *app) headerSummary() {
 			if h.jj {
 				badge := repoModeButton(tr("Jujutsu-repo"), s.Palette.Accent,
 					tr("jj reads this repository. Git actions that change history or the working copy are turned off."))
-				badge.PopoverMenuButton(a.jjRepositoryMenu)
+				badge.PopoverMenuButton(safeEvent(a.jjRepositoryMenu))
 			}
 			if h.jjGit {
 				badge := repoModeButton(tr("Git-repo"), s.Palette.Text,
 					tr("Git reads this repository; jj is set up in it too."))
-				badge.PopoverMenuButton(func(m *ui.Menu) {
+				badge.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 					item := m.Item(tr("Open with jj")).Disabled(a.actionBusy || a.snapshot.Operation != "").
 						OnClick(handler(func() { a.openRepositoryWith(false) }))
 					if a.snapshot.Operation != "" {
 						item.Tooltip(tr("Finish or abort the operation in progress first."))
 					}
-				})
+				}))
 			}
 			ui.Text(tr("●")).Style(s.TextColor(s.Palette.Success))
 			ui.Text(h.branch).Style(s.FontWeight(s.Bold)).Tooltip(h.branchTooltip)
@@ -1462,7 +1463,7 @@ func (a *app) repositoryPathBadge(shortened bool, copied func() bool, copyPath f
 }
 
 func (a *app) statusBar() {
-	bar := statusCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(a.statusBarMenu)
+	bar := statusCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(safeEvent(a.statusBarMenu))
 	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
 	bar.Children(func() {
 		a.repositoryPathView()

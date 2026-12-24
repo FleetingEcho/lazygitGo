@@ -981,7 +981,7 @@ func (a *app) fileActionsMenu(file repository.File) {
 	more.Children(func() {
 		ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text))
 	})
-	more.PopoverMenuButton(func(menu *ui.Menu) {
+	more.PopoverMenuButton(safeEvent(func(menu *ui.Menu) {
 		if file.HasMergeConflicts {
 			a.conflictedFileMenu(menu, file)
 			menu.Separator()
@@ -989,7 +989,7 @@ func (a *app) fileActionsMenu(file repository.File) {
 			return
 		}
 		a.workingTreeFileMenu(menu, file, file.Unstaged, file.Staged, a.confirmDiscardSelected)
-	})
+	}))
 	keepStopArrows(more)
 }
 

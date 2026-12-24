@@ -134,7 +134,7 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 			images, services := e.images, currentServices()
 			images.pump(services, e.doc, "")
 			ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, e.doc, "") })
-			view := mdeditor.Editor(e.doc, options)
+			view := mdeditor.Editor(e.doc, safeMarkdownOptions(options))
 			// The editor pads its page for a whole window; a box this small
 			// takes most of that back.
 			view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Margin(-20, -14, 0, -14))
@@ -314,7 +314,7 @@ func (a *app) sourceTakesPictures(field *ui.TextAreaElement) {
 		return files
 	}
 	window := ui.Current()
-	field.OnPaste(func(text string) bool {
+	field.OnPaste(safeEventBool(func(text string) bool {
 		data := window.Clipboard().Data(transfer.FileList, transfer.URIList, transfer.PNG)
 		// Copied files also leave their names as text.
 		if paths, err := data.Files(); err == nil {
@@ -332,10 +332,10 @@ func (a *app) sourceTakesPictures(field *ui.TextAreaElement) {
 		}
 		add([]mdeditor.ImageFile{{Name: "image.png", Data: picture}})
 		return true
-	})
-	field.OnFileDrop(func(paths []string) {
+	}))
+	field.OnFileDrop(safeEvent(func(paths []string) {
 		if files := pictures(paths); len(files) > 0 {
 			add(files)
 		}
-	})
+	}))
 }

@@ -174,10 +174,10 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 		})
 	}
 	if reached := state.EndReached; reached != nil {
-		list.NearEnd(state.NearEnd).EndReached(func(last int) {
+		list.NearEnd(state.NearEnd).EndReached(safeEvent(func(last int) {
 			reached(last)
 			redraw()
-		})
+		}))
 	}
 	state.visible = list.Visible
 	state.scroll = func(i int, align style.Alignment) { list.ScrollTo(i, align) }

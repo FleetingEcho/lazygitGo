@@ -235,10 +235,10 @@ func (a *app) submoduleListRow(submodule repository.Submodule, row ui.ListRow) {
 			a.selectSubmoduleRow(row.Index())
 		}
 	})))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.submoduleRowMenu(m, row.Index())
 		redraw()
-	})
+	}))
 }
 
 func (a *app) submoduleDetailPane() {

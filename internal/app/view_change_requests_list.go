@@ -285,7 +285,7 @@ func (a *app) requestMarkdownOptions() *markdown.Options {
 		}
 		images := a.commentImages(a.changeRequestWorkContext(), page, signed)
 		cr.mdDetail = cr.detail
-		cr.md, cr.mdPage = &markdown.Options{OnLink: a.openMarkdownLink, LoadImage: images.load}, page
+		cr.md, cr.mdPage = &markdown.Options{OnLink: safeEventBool(a.openMarkdownLink), LoadImage: images.load}, page
 	}
 	return cr.md
 }
@@ -566,7 +566,7 @@ func (a *app) changeRequestRow(item forge.ChangeRequest, row ui.ListRow) {
 	})
 	choose := handler(func() { a.chooseChangeRequestRow(row.Index()) })
 	line.ObserveInput(a.rightClickChooses(choose))
-	row.Element().PopoverMenu(func(m *ui.Menu) { a.changeRequestRowMenu(m, row.Index(), services) })
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) { a.changeRequestRowMenu(m, row.Index(), services) }))
 }
 
 // requestRowLook is the glyph, color and name of a listed request's state.

@@ -397,10 +397,10 @@ func (a *app) flushToasts(window *ui.Context) {
 			Timeout:     pending.timeout,
 			Action:      pending.action,
 			OnAction:    handler(pending.onAction),
-			OnClose: func() {
+			OnClose: safeEvent0(func() {
 				delete(a.activeToasts, id)
 				delete(toastExtras, id)
-			},
+			}),
 		})
 	}
 	a.pendingToasts = nil

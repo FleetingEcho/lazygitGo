@@ -708,7 +708,7 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 			}
 			reveal()
 			for _, delay := range []time.Duration{120 * time.Millisecond, 500 * time.Millisecond} {
-				time.AfterFunc(delay, func() {
+				safeAfterFunc(delay, func() {
 					defer a.recoverBackground()
 					a.update(reveal)
 				})

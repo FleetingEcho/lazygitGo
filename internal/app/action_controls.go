@@ -136,7 +136,7 @@ func renderActionControl(action actionControl, showLabel bool) ui.Element {
 		}
 		button.Label(tr(action.label)).Tooltip(tooltip).Disabled(liveBool(action.off))
 		if len(action.menu) > 0 {
-			button.PopoverMenuButton(func(m *ui.Menu) {
+			button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 				for _, item := range action.menu {
 					menuItem := m.Item(tr(item.label)).Disabled(item.off())
 					if item.off() && item.disabledReason != "" {
@@ -144,7 +144,7 @@ func renderActionControl(action actionControl, showLabel bool) ui.Element {
 					}
 					menuItem.OnClick(handler(item.run))
 				}
-			})
+			}))
 			keepStopArrows(button)
 		} else {
 			button.OnClick(handler(func() {

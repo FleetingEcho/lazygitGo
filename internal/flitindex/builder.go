@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 const (
@@ -191,7 +193,8 @@ func (b *Builder) work() {
 	seen := make([]uint64, 1<<18)
 	seenShort := make([]uint64, 1<<18)
 	var keys, shorts []uint32
-	for j := range b.jobs {
+	extract := func(j job) (err error) {
+		defer safego.Catch(&err)
 		keys, shorts = keys[:0], shorts[:0]
 		collect := func(data []byte) {
 			forEachSelected(data, &b.ranks, func(k uint32) {
@@ -218,17 +221,36 @@ func (b *Builder) work() {
 		for _, k := range shorts {
 			seenShort[k>>6] = 0
 		}
-		b.mu.Lock()
-		for b.next != j.id {
-			b.turn.Wait()
-		}
-		b.held += add(b.sampled, keys, j.id) + add(b.short, shorts, j.id)
-		if b.held >= b.opts.SpillBytes && b.err == nil {
-			b.err = b.spillLocked()
-		}
+		return nil
+	}
+	for j := range b.jobs {
+		err := extract(j)
+		b.take(j.id, keys, shorts, err)
+	}
+}
+
+// take adds a document's trigrams in its turn. A failed document takes its turn
+// too, since the other workers wait for it, and fails the build.
+func (b *Builder) take(id uint32, keys, shorts []uint32, err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for b.next != id {
+		b.turn.Wait()
+	}
+	defer func() {
 		b.next++
 		b.turn.Broadcast()
-		b.mu.Unlock()
+	}()
+	if b.err == nil {
+		b.err = err
+	}
+	if b.err != nil {
+		return
+	}
+	defer safego.Catch(&b.err)
+	b.held += add(b.sampled, keys, id) + add(b.short, shorts, id)
+	if b.held >= b.opts.SpillBytes {
+		b.err = b.spillLocked()
 	}
 }
 

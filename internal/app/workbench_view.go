@@ -101,7 +101,7 @@ func (a *app) workbenchView() {
 // repository tab's has that does not need a repository.
 func (a *app) workbenchStatusBar() {
 	radius := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
-	statusCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(a.statusBarMenu).Children(func() {
+	statusCard(ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(4, 6))).PopoverMenu(safeEvent(a.statusBarMenu)).Children(func() {
 		ui.Text(live(func() string {
 			if a.working() {
 				return tr("Working…")
@@ -902,7 +902,7 @@ func (a *app) workbenchRow(w *workbenchState, key workbenchKey, row ui.ListRow) 
 		w.list.chooseRow(row.Index())
 		w.choose(row.Index())
 	})))
-	row.Element().PopoverMenu(func(m *ui.Menu) { a.workbenchRowMenu(m, w, key, services); redraw() })
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) { a.workbenchRowMenu(m, w, key, services); redraw() }))
 }
 
 // rowHeight is the least height of a row. A repository is drawn 1.5 times as
@@ -1019,7 +1019,7 @@ func (a *app) workbenchDetailsBody(w *workbenchState, services uiServices) {
 	ui.DynamicOn(live(func() selection { k := w.currentKey(); return selection{k, a.workbenchInfo(w, k)} }), func(sel selection) {
 		k, d := sel.key, sel.info
 		column := ui.Column().Style(s.Width(s.Fill), s.Padding(10), s.Gap(8))
-		column.Draw(func(_ *ui.Painter, r ui.Rect) { a.fitDetailsTop(w, r.H) })
+		column.Draw(safeDraw(func(_ *ui.Painter, r ui.Rect) { a.fitDetailsTop(w, r.H) }))
 		column.Children(func() {
 			card := ui.Column().Style(s.Width(s.Fill), s.Padding(10, 12), s.Gap(5), cornerRadius(8), s.BorderWidth(1),
 				s.BorderColor(s.Palette.Border.Alpha(.6)), s.Background(s.Palette.Text.Alpha(.035)))

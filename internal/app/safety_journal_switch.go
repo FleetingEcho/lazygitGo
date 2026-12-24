@@ -216,7 +216,7 @@ func (a *app) safetyJournalHeaderButton() {
 			}
 		}
 		richTooltip(button, richTip{Title: title, Body: body})
-		button.PopoverMenuButton(a.safetyJournalMenu)
+		button.PopoverMenuButton(safeEvent(a.safetyJournalMenu))
 	})
 }
 

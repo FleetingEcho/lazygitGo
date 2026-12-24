@@ -129,11 +129,11 @@ func (a *app) selectBranchRow(row int) {
 // its menu opens, so the highlight and the menu never name different branches.
 // The list alone leaves its choice where it was on a right-click.
 func (a *app) rightClickChooses(choose func()) func(ui.InputEvent) {
-	return func(ev ui.InputEvent) {
+	return safeEvent(func(ev ui.InputEvent) {
 		if ev.Kind == ui.InputPointerDown && ev.Button == 1 {
 			choose()
 		}
-	}
+	})
 }
 
 // chooseLocalBranchRow chooses the local branch on row, as a click on it does.
@@ -284,7 +284,7 @@ func (a *app) localManageButtons() {
 		more.Children(func() {
 			ui.Icon(settingsIcon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
 		})
-		more.PopoverMenuButton(a.branchToolsMenu)
+		more.PopoverMenuButton(safeEvent(a.branchToolsMenu))
 		keepStopArrows(more)
 	})
 }
@@ -546,10 +546,10 @@ func (a *app) localBranchRow(item localBranchItem, row ui.ListRow) {
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseLocalBranchRow(row.Index()) })))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.branchRowMenu(m, row.Index(), services)
 		redraw()
-	})
+	}))
 }
 
 // remoteBranchGroup is the remote heading and list.
@@ -622,12 +622,12 @@ func (a *app) remoteBranchGroup(folded bool) {
 					}
 				}))
 				element.ObserveInput(a.rightClickChooses(handler(func() { a.chooseRemoteBranchRow(row.Index()) })))
-				row.Element().PopoverMenu(func(m *ui.Menu) {
+				row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 					if e, ok := entry(ref); ok {
 						a.remoteBranchMenu(m, e, services)
 					}
 					redraw()
-				})
+				}))
 			})
 		list.Style(s.Grow(1), s.MinHeight(0))
 		// Checked rows are tinted, so batch mode spaces them apart.

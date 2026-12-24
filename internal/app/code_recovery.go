@@ -265,7 +265,7 @@ func (a *app) syncCodeRecovery() {
 	a.code.recoverySeq++
 	sequence := a.code.recoverySeq
 	generation := a.generation
-	time.AfterFunc(750*time.Millisecond, func() {
+	safeAfterFunc(750*time.Millisecond, func() {
 		a.updateChanged(func() bool {
 			if generation != a.generation || sequence != a.code.recoverySeq {
 				return false

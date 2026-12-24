@@ -89,7 +89,7 @@ func (a *app) themeMenuButton(button ui.Element) {
 			ui.Icon(icon).Style(s.FontSize(14))
 		})
 	})
-	button.PopoverMenuButton(a.themeMenuItems)
+	button.PopoverMenuButton(safeEvent(a.themeMenuItems))
 	keepStopArrows(button)
 }
 
@@ -2232,7 +2232,7 @@ func (a *app) themeSelectButton() {
 		})).Style(s.Grow(1), s.SingleLine(true))
 		ui.Icon(chevronDownIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	})
-	button.PopoverMenuButton(a.themeMenuItems)
+	button.PopoverMenuButton(safeEvent(a.themeMenuItems))
 	keepStopArrows(button)
 }
 

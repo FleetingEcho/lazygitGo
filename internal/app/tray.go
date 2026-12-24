@@ -163,12 +163,12 @@ func (s *shell) syncTrayMenu(force bool) {
 // trayMenu shows actions for the window, recent repositories, settings,
 // updates and quitting.
 func trayMenu() *mygo.Menu {
-	open := &mygo.MenuItem{Label: tr("Open lazygitGo"), Click: func(*mygo.MenuItem, *mygo.Window) {
+	open := &mygo.MenuItem{Label: tr("Open lazygitGo"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 		showMainWindow()
-	}}
-	quit := &mygo.MenuItem{Label: tr("Quit"), Click: func(*mygo.MenuItem, *mygo.Window) {
+	})}
+	quit := &mygo.MenuItem{Label: tr("Quit"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 		mygo.App.Quit()
-	}}
+	})}
 	s := appShell
 	if s == nil {
 		return mygo.NewMenu([]*mygo.MenuItem{open, mygo.Separator(), quit})
@@ -180,16 +180,16 @@ func trayMenu() *mygo.Menu {
 		recent := make([]*mygo.MenuItem, 0, len(state.recent))
 		for _, r := range state.recent {
 			r := r
-			recent = append(recent, &mygo.MenuItem{Label: r.label, ToolTip: r.path, Click: func(*mygo.MenuItem, *mygo.Window) {
+			recent = append(recent, &mygo.MenuItem{Label: r.label, ToolTip: r.path, Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 				s.request(func() { s.openTabWithPolicy(r.path, openAllowPlainEditor) })
 				showMainWindow()
-			}})
+			})})
 		}
 		items = append(items, &mygo.MenuItem{Label: tr("Recent repositories"), Submenu: recent})
 	}
 	items = append(items,
 		mygo.Separator(),
-		&mygo.MenuItem{Label: tr("Settings"), Click: func(*mygo.MenuItem, *mygo.Window) {
+		&mygo.MenuItem{Label: tr("Settings"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 			// Show the window first, then open the dialog on the page now in
 			// front, so Settings appears over what the user returns to.
 			showMainWindow()
@@ -198,11 +198,11 @@ func trayMenu() *mygo.Menu {
 					a.openSettings()
 				}
 			})
-		}},
-		&mygo.MenuItem{Label: tr("Check for updates"), Click: func(*mygo.MenuItem, *mygo.Window) {
+		})},
+		&mygo.MenuItem{Label: tr("Check for updates"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 			showMainWindow()
 			s.checkForUpdates()
-		}},
+		})},
 		mygo.Separator(),
 		quit,
 	)

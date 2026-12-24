@@ -160,7 +160,7 @@ func (a *app) followMemoryDetails() {
 	}
 	state.followPending = true
 	update := a.update
-	time.AfterFunc(memoryDetailsRefresh, func() {
+	safeAfterFunc(memoryDetailsRefresh, func() {
 		update(func() {
 			state.followPending = false
 			if state.open && a.statusActionVisible("resource-usage") {

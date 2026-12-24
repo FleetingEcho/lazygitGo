@@ -32,7 +32,7 @@ const (
 // scheduleCodeSearch is a seam for proving that rapid edits collapse into one
 // search without making interaction tests wait for a real timer.
 var scheduleCodeSearch = func(delay time.Duration, run func()) {
-	time.AfterFunc(delay, run)
+	safeAfterFunc(delay, run)
 }
 
 var runCodeSearch = searchWorkspaceFilesWithOptions

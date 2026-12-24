@@ -43,7 +43,7 @@ type remoteTransferUIState struct {
 const remoteTransferProgressInterval = 100 * time.Millisecond
 
 var scheduleRemoteTransferProgress = func(delay time.Duration, run func()) func() bool {
-	timer := time.AfterFunc(delay, run)
+	timer := safeAfterFunc(delay, run)
 	return timer.Stop
 }
 

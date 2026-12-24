@@ -85,7 +85,7 @@ func (s *shell) followResourceFrame() {
 // while.
 func (s *shell) settleResources(wait time.Duration) {
 	stop, post := s.resourceStop, s.postMain
-	time.AfterFunc(wait, func() {
+	safeAfterFunc(wait, func() {
 		select {
 		case <-stop:
 			return

@@ -181,10 +181,10 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 		hovered = in
 		element.Repaint()
 	}))
-	element.Draw(func(p *ui.Painter, r ui.Rect) {
+	element.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
 		a.drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, false, p.Theme(), traced(), window(graph.count))
-	})
+	}))
 	ui.Watch(live(func() graphTraceCache { traced(); return w.trace.cache }), func(_, _ graphTraceCache) { element.Repaint() })
 	// A click reads the commit's files and diff beside the history.
 	element.OnClick(handler(func() {
@@ -196,7 +196,7 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 	// A right click shows which commit the menu is about.
 	element.ObserveInput(a.rightClickChooses(handler(func() { w.logList.chooseRow(row.Index()) })))
 	services := currentServices()
-	element.PopoverMenu(func(m *ui.Menu) {
+	element.PopoverMenu(safeEvent(func(m *ui.Menu) {
 		m.Item(tr("Show diff here")).OnClick(handler(func() {
 			a.exitHistoryMax(w)
 			a.openWorkbenchCommit(w, commit)
@@ -210,7 +210,7 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 		m.Item(tr("Copy commit hash")).OnClick(handler(func() { a.notifyCopied(services, "commit hash", commit.Hash) }))
 		m.Item(tr("Copy subject")).OnClick(handler(func() { a.notifyCopied(services, "subject", commit.Subject) }))
 		redraw()
-	})
+	}))
 	ui.Watch(lanes.Get, func(_, _ rowLanes) { element.Repaint() })
 	ui.Watch(row.Selected, func(_, _ bool) { element.Repaint() })
 	element.Children(func() {

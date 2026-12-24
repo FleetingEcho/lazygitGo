@@ -1360,9 +1360,9 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		})
 		// A folder has a menu of its own: without one the click falls to the
 		// list, which opens the menu of whatever file was chosen before.
-		row.Element().PopoverMenu(func(menu *ui.Menu) {
+		row.Element().PopoverMenu(safeEvent(func(menu *ui.Menu) {
 			a.changeDirectoryMenu(menu, change.treeScope(), item.path, services)
-		})
+		}))
 		return
 	}
 	file := change.file
@@ -1462,10 +1462,10 @@ func (a *app) changeFileRow(row ui.ListRow, change changeRow, state *listState, 
 		}
 	}))
 	a.keepDiffTabOnDoubleClick(element, file.Path, a.rightClickChooses(handler(choose)))
-	row.Element().PopoverMenu(func(menu *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(menu *ui.Menu) {
 		_, base, _ := a.changeSectionRows(state)
 		a.fileRowMenu(menu, base+row.Index(), services)
-	})
+	}))
 }
 
 func (a *app) changeDirectoryMenu(m *ui.Menu, scope, directory string, services uiServices) {

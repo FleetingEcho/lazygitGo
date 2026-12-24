@@ -96,12 +96,12 @@ func (a *app) requestCommitRow(item forge.ChangeRequest, commit forge.ReviewComm
 		open := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.Padding(8, 10), s.Radius(0)).
 			Label(commit.Title).Tooltip(tr("Show this commit in Branches"))
 		open.OnClick(handler(func() { a.openRequestCommit(item, sha) }))
-		open.PopoverMenu(func(m *ui.Menu) {
+		open.PopoverMenu(safeEvent(func(m *ui.Menu) {
 			m.Item(tr("Open in Branches")).OnClick(handler(func() { a.openRequestCommit(item, sha) }))
 			m.Item(tr("Open in browser")).Disabled(!canBrowse).OnClick(handler(func() { a.openExternalURL(address) }))
 			m.Separator()
 			m.Item(tr("Copy commit hash")).OnClick(handler(copyHash))
-		})
+		}))
 		open.Children(func() {
 			a.personAvatar(commit.Author, a.requestAuthorPicture(item, commit.Author))
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {

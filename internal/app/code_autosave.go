@@ -13,7 +13,7 @@ const (
 )
 
 // scheduleCodeAutoSave is a seam so tests need not wait for a timer.
-var scheduleCodeAutoSave = func(delay time.Duration, run func()) { time.AfterFunc(delay, run) }
+var scheduleCodeAutoSave = func(delay time.Duration, run func()) { safeAfterFunc(delay, run) }
 
 // autoSaveCandidate is a file auto-save may write: a local file of the
 // workspace that is open for editing and changed. Untitled files ask where to

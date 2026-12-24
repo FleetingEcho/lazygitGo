@@ -118,7 +118,7 @@ func (a *app) commitTypeLanguageButton(setSummary func(string)) {
 		}))
 	button.Style(s.Width(28), s.Height(28), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), cornerRadius(6), s.NoShrink(true),
 		s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
-	button.PopoverMenuButton(func(m *ui.Menu) {
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		for _, choice := range i18n.Choices {
 			m.Item(choice.Name).Radio(choice.Code == a.commitTypeLanguage()).OnClick(handler(func() {
 				a.settings.CommitTypeLanguage = choice.Code
@@ -128,7 +128,7 @@ func (a *app) commitTypeLanguageButton(setSummary func(string)) {
 				}
 			}))
 		}
-	})
+	}))
 	button.Children(func() { ui.Icon(languageIcon).Style(s.FontSize(16)) })
 }
 

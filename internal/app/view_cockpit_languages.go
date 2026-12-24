@@ -144,7 +144,7 @@ func (a *app) cockpitLanguages() {
 	}
 	const size = 118
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(1), s.Gap(18), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.Box().Label(tr("Languages")).Style(s.Width(size), s.Height(size), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Label(tr("Languages")).Style(s.Width(size), s.Height(size), s.NoShrink(true)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 			cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
 			outer := float64(min(r.W, r.H)) / 2
 			angle := 0.0
@@ -155,7 +155,7 @@ func (a *app) cockpitLanguages() {
 				p.FillPath(wedgePath(cx, cy, outer, outer*0.58, angle, angle+sweep-gap), colorOf(p.Theme(), slice))
 				angle += sweep
 			}
-		})
+		}))
 		ui.ScrollView().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.MaxWidth(s.Percent(70)), s.MaxHeight(150),
 			s.Padding(0, 10, 0, 0), s.Gap(2)).Children(func() {
 			for _, slice := range shares {

@@ -17,7 +17,7 @@ const (
 )
 
 // scheduleCodeRelease is replaced by tests.
-var scheduleCodeRelease = func(run func()) { time.AfterFunc(codeReleaseRetryAfter, run) }
+var scheduleCodeRelease = func(run func()) { safeAfterFunc(codeReleaseRetryAfter, run) }
 
 // hideCodeFiles is called when the tab stops being the one shown.
 func (a *app) hideCodeFiles() {

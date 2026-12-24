@@ -6,13 +6,13 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/container"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
@@ -140,12 +140,13 @@ func (a *app) loadContainers() {
 		defer a.recoverBackground()
 		defer cancel()
 		var around []container.Place
-		var asking sync.WaitGroup
+		var asking safego.Group
 		if places != nil {
 			asking.Go(func() { around = places(ctx) })
 		}
 		found, err := list(ctx)
-		asking.Wait()
+		// Without the other places the current one is still listed.
+		_ = asking.Wait()
 		a.updateChanged(func() bool {
 			if sequence != a.ssh.containers.seq || !a.ssh.workspaceOpen {
 				return false
@@ -404,12 +405,12 @@ func framedList[T any](items func() []T, key func(T) string, rowHeight float32, 
 	frame.Children(func() {
 		list := ui.List(live(items), key, func(item T, r ui.ListRow) {
 			r.Element().Style(cornerRadius(6))
-			row(item).Draw(func(p *ui.Painter, box ui.Rect) {
+			row(item).Draw(safeDraw(func(p *ui.Painter, box ui.Rect) {
 				// A hairline under every row but the last, from where the text starts.
 				if rows := items(); len(rows) > 0 && key(rows[len(rows)-1]) != key(item) {
 					p.Fill(ui.Rect{X: box.X + 56, Y: box.Y + box.H - 1, W: box.W - 66, H: 1}, s.Palette.Border, 0)
 				}
-			})
+			}))
 		}).RowHeight(rowHeight)
 		list.RowStyle(s.Hover(s.Background(s.Palette.SurfaceHover)))
 		list.Label(label).Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0), s.Height(func() s.Length {
@@ -463,7 +464,7 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 			cornerRadius(6), s.Hover(s.Background(s.Palette.Border)))
 		toggle.Children(func() { ui.Icon(icon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted)) })
 	})
-	row.PopoverMenu(func(m *ui.Menu) {
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) {
 		m.Item(tr("Open")).Disabled(found.Paused).OnClick(handler(func() { a.chooseContainer(found) }))
 		if found.Paused {
 			m.Item(tr("Copy unpause command")).OnClick(handler(func() { a.notifyCopied(services, "command", unpauseCommand(found)) }))
@@ -477,7 +478,7 @@ func (a *app) containerRow(found container.Container, hidden bool) ui.Element {
 			item = "Show in list"
 		}
 		m.Item(tr(item)).OnClick(handler(func() { a.setContainerHidden(found, !hidden) }))
-	})
+	}))
 	return row
 }
 

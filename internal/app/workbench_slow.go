@@ -33,7 +33,7 @@ func (a *app) wbSlowReading(w *workbenchState, s *wbSlow, key workbenchKey, read
 	if s.timer == nil || s.key != key {
 		s.reset()
 		s.key = key
-		s.timer = time.AfterFunc(wbSlowAfter, func() {
+		s.timer = safeAfterFunc(wbSlowAfter, func() {
 			a.updateChanged(func() bool {
 				s.mu.Lock()
 				defer s.mu.Unlock()

@@ -325,10 +325,10 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.reflogRowMenu(m, entry, services)
 		redraw()
-	})
+	}))
 }
 
 // reflogCountTooltip explains the reflog's count: how far the list has loaded,

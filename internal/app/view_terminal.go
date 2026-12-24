@@ -480,7 +480,7 @@ func (a *app) startTerminalAt(index int) {
 			ShellIntegration: !remote,
 			// The bar over an ended shell says so, in the app's language.
 			NoExitMessage: true,
-			OnKey: func(mods ui.Modifiers, key ui.Key) bool {
+			OnKey: safeKeys(func(mods ui.Modifiers, key ui.Key) bool {
 				if a.terminalTakesKey(mods, key) {
 					return true
 				}
@@ -488,8 +488,9 @@ func (a *app) startTerminalAt(index int) {
 					current.typed = true
 				}
 				return false
-			},
-			OnSearch: func(status terminal.SearchStatus) {
+			}),
+			// The terminal reports these from a goroutine of its own.
+			OnSearch: safeCallback(func(status terminal.SearchStatus) {
 				a.updateChanged(func() bool {
 					_, current := a.terminalSessionByID(sessionID)
 					if generation != a.generation || current == nil || attempt != current.attempt || current.searchStatus == status {
@@ -498,8 +499,8 @@ func (a *app) startTerminalAt(index int) {
 					current.searchStatus = status
 					return a.terminalVisible()
 				})
-			},
-			OpenLink: func(link string) bool {
+			}),
+			OpenLink: safeEventBool(func(link string) bool {
 				_, current := a.terminalSessionByID(sessionID)
 				if generation != a.generation || current == nil || attempt != current.attempt {
 					return false
@@ -520,8 +521,8 @@ func (a *app) startTerminalAt(index int) {
 				a.launchEditor(path, line)
 				a.changed()
 				return true
-			},
-			OnTitle: func(title string) {
+			}),
+			OnTitle: safeCallback(func(title string) {
 				title = strings.TrimSpace(title)
 				a.updateChanged(func() bool {
 					_, current := a.terminalSessionByID(sessionID)
@@ -531,8 +532,8 @@ func (a *app) startTerminalAt(index int) {
 					current.title = title
 					return a.terminalVisible()
 				})
-			},
-			OnExit: func(code int) {
+			}),
+			OnExit: safeCallback(func(code int) {
 				reported := true
 				if status, ok := connection.(interface{ ExitStatus() (int, bool) }); ok {
 					code, reported = status.ExitStatus()
@@ -557,7 +558,7 @@ func (a *app) startTerminalAt(index int) {
 					a.closeTerminalReporting(currentIndex)
 					return visible
 				})
-			},
+			}),
 		}
 		if distro, path, ok := repository.WSLLocation(dir); ok && !remote {
 			options.Command = []string{"wsl.exe", "--distribution", distro, "--cd", path}
@@ -979,13 +980,13 @@ func terminalDockName(dock string) string {
 func (a *app) terminalDockButton() {
 	button := quietButton(5).
 		Label(tr("Terminal position")).Tooltip(tr("Choose terminal dock position"))
-	button.PopoverMenuButton(func(m *ui.Menu) {
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		for _, dock := range terminalDockChoices {
 			m.Item(terminalDockName(dock)).Radio(a.terminalDock() == dock).OnClick(handler(func() {
 				a.setTerminalDock(dock)
 			}))
 		}
-	})
+	}))
 	keepStopArrows(button)
 	button.Children(func() {
 		ui.DynamicOn(live(a.terminalDock), func(dock string) {
@@ -1129,7 +1130,7 @@ func (a *app) terminalTabView(group uint64) {
 		button := navButtonBase().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(5), s.Padding(3, 5), radius).
 			Label(fmt.Sprintf("%s %d", tr("Terminal tab"), group)).Tooltip(tr("Switch terminal tabs")).
 			OnClick(handler(func() { a.selectTerminalGroup(group) }))
-		button.PopoverMenu(func(m *ui.Menu) { a.terminalGroupMenu(m, group) })
+		button.PopoverMenu(safeEvent(func(m *ui.Menu) { a.terminalGroupMenu(m, group) }))
 		button.Children(func() {
 			ui.Icon(terminalIcon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 			ui.Text(live(func() string {
@@ -1264,7 +1265,7 @@ func (a *app) terminalSessionHeader(id uint64) {
 						handle.Focus()
 					}
 				}))
-			button.PopoverMenu(func(m *ui.Menu) { a.terminalSessionMenu(m, id) })
+			button.PopoverMenu(safeEvent(func(m *ui.Menu) { a.terminalSessionMenu(m, id) }))
 			// The button takes the pointer for its middle click, so a press on
 			// it would not reach the header's drag: it is a source itself.
 			button.Drag(terminalTabDrag{id: id})
@@ -1335,7 +1336,7 @@ func (a *app) terminalSessionContent(id uint64) {
 		case shown.loading:
 			loadingPane("Starting the shell", "Starting the shell…")
 		case shown.pane != nil:
-			box := ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).ObserveInput(func(ev ui.InputEvent) {
+			box := ui.Box().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).ObserveInput(safeEvent(func(ev ui.InputEvent) {
 				if ev.Kind != ui.InputPointerDown && ev.Kind != ui.InputKeyDown {
 					return
 				}
@@ -1343,7 +1344,7 @@ func (a *app) terminalSessionContent(id uint64) {
 					a.term.active = index
 					redraw()
 				}
-			})
+			}))
 			box.Children(func() { a.mountTerminal(id, shown.pane) })
 		}
 	})

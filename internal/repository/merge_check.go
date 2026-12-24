@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // MergeCheckFileLimit bounds the text read of one conflicted file.
@@ -73,6 +75,7 @@ func (s *gitSession) CheckMerge(ctx context.Context, base, compare string) (Merg
 	finished := make(chan struct{})
 	if process := command.GetCmd(); process != nil && ctx.Done() != nil {
 		go func() {
+			defer safego.Recover()
 			select {
 			case <-finished:
 			case <-ctx.Done():

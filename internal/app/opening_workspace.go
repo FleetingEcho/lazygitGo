@@ -94,7 +94,7 @@ func (a *app) openingSection(p *openingWorkspace) int {
 func (a *app) openingHeader(preview *openingWorkspace) {
 	islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Padding(3, 7))).Children(func() {
 		ui.Text(filepath.Base(preview.root)).Style(s.FontSize(16), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
-		ui.Box().Style(s.Grow(1), s.Height(16), s.MinWidth(0)).Draw(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(s.Grow(1), s.Height(16), s.MinWidth(0)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 			progress := openingSkeletonProgress(p, preview.started)
 			if progress == 0 {
 				return
@@ -104,7 +104,7 @@ func (a *app) openingHeader(preview *openingWorkspace) {
 			for i := float32(1); i <= 5 && r.W > 150+i*30; i++ {
 				p.Fill(ui.Rect{X: r.X + r.W - i*30, Y: r.Y, W: 16, H: 16}, c, 4)
 			}
-		})
+		}))
 		iconButton("Cancel", "Cancel (Escape) — stop opening and go back to the picker", closeIcon, nil, a.cancelLoading)
 	})
 }
@@ -117,17 +117,17 @@ func (a *app) openingWorkspaceView(preview *openingWorkspace) {
 		}
 		split, paired := openingSplits[section]
 		if !paired {
-			islandCard(ui.Box().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0))).Label(tr("Opening repository")).Draw(func(p *ui.Painter, r ui.Rect) {
+			islandCard(ui.Box().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0))).Label(tr("Opening repository")).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 				drawOpeningSkeleton(p, r, section, preview.started)
-			})
+			}))
 			return
 		}
 		// Two cards side by side, as the real page has.
 		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
 			islandCard(ui.Box().Style(s.Width(split.width), s.Shrink(1), s.MinWidth(160), s.MinHeight(0))).Label(tr("Opening repository")).
-				Draw(func(p *ui.Painter, r ui.Rect) { drawSkeletonPane(p, r, preview.started, split.left) })
+				Draw(safeDraw(func(p *ui.Painter, r ui.Rect) { drawSkeletonPane(p, r, preview.started, split.left) }))
 			islandCard(ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0))).
-				Draw(func(p *ui.Painter, r ui.Rect) { drawSkeletonPane(p, r, preview.started, split.right) })
+				Draw(safeDraw(func(p *ui.Painter, r ui.Rect) { drawSkeletonPane(p, r, preview.started, split.right) }))
 		})
 	})
 }
@@ -145,7 +145,7 @@ func (a *app) openingOverview(preview *openingWorkspace) {
 					} else {
 						box.Style(s.Width(s.Fill), s.Height(height))
 					}
-					islandCard(box).Draw(func(p *ui.Painter, r ui.Rect) { drawOverviewSkeleton(p, r, kind, preview.started) })
+					islandCard(box).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) { drawOverviewSkeleton(p, r, kind, preview.started) }))
 				}
 				pair := func(sideBySide bool, height, ratio float32, left, right overviewSkeleton) {
 					if !sideBySide {

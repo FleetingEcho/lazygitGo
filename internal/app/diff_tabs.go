@@ -321,7 +321,7 @@ func (s *diffTabsState) close(kind, label string) {
 // from the list, which then could not choose the row. An element observes with
 // one function, so what else the row watches for comes in also.
 func (a *app) keepDiffTabOnDoubleClick(row ui.Element, path string, also ...func(ui.InputEvent)) {
-	row.ObserveInput(func(event ui.InputEvent) {
+	row.ObserveInput(safeEvent(func(event ui.InputEvent) {
 		for _, observe := range also {
 			observe(event)
 		}
@@ -333,7 +333,7 @@ func (a *app) keepDiffTabOnDoubleClick(row ui.Element, path string, also ...func
 		}
 		a.diffTabs.setKept(path, true)
 		redraw()
-	})
+	}))
 }
 
 // setDiffTabKept is setKept for a tab of the page in front. A file with unsaved
@@ -354,14 +354,14 @@ func (a *app) diffTabHeld(label string) bool {
 
 // toggleDiffTabOnDoubleClick keeps or releases a tab that is double clicked.
 func (a *app) toggleDiffTabOnDoubleClick(tab ui.Element, label string) {
-	tab.ObserveInput(func(event ui.InputEvent) {
+	tab.ObserveInput(safeEvent(func(event ui.InputEvent) {
 		if event.Kind != ui.InputPointerDown || event.Button != 0 || event.Clicks != 2 {
 			return
 		}
 		if i := a.diffTabs.index(label); i >= 0 {
 			a.setDiffTabKept(label, !a.diffTabs.tabs[i].kept)
 		}
-	})
+	}))
 }
 
 // diffTabNames gives each tab its file name, with the folder added where two
@@ -609,7 +609,7 @@ func (a *app) diffTabView(tab ui.Element, index int, selected *ui.Signal[int], s
 	}))
 	a.toggleDiffTabOnDoubleClick(tab, label)
 	services := currentServices()
-	tab.PopoverMenu(func(m *ui.Menu) { a.diffTabMenu(m, label, services) })
+	tab.PopoverMenu(safeEvent(func(m *ui.Menu) { a.diffTabMenu(m, label, services) }))
 	hint := "Preview tab. Double-click to keep it open."
 	if kept {
 		hint = "Kept tab. Double-click to make it a preview again."

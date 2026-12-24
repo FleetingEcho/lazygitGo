@@ -488,7 +488,7 @@ func (a *app) sshFolderContents(busy bool) {
 			})
 		})
 	}
-	browser.Label(tr("Remote folder contents")).Style(frame).PopoverMenu(a.sshBrowserContextMenu)
+	browser.Label(tr("Remote folder contents")).Style(frame).PopoverMenu(safeEvent(a.sshBrowserContextMenu))
 	if busy || listing.Root == "" {
 		return
 	}
@@ -515,7 +515,7 @@ func (a *app) sshBrowserRowLook(name string) s.Attr {
 // chooses the entry before the menu opens.
 func (a *app) sshBrowserRowMenu(row ui.Element, entry sshBrowserEntry) {
 	row.ObserveInput(a.rightClickChooses(func() { a.ssh.browser.MenuTarget = entry.name })).
-		PopoverMenu(func(m *ui.Menu) { a.sshBrowserEntryMenu(m, entry) })
+		PopoverMenu(safeEvent(func(m *ui.Menu) { a.sshBrowserEntryMenu(m, entry) }))
 }
 
 const sshBrowserRowHeight = 34
@@ -656,7 +656,7 @@ func (a *app) sshWorkspaceChooserRow(profile sshworkspace.Profile) ui.Element {
 		sshRowAction(trf("Edit SSH profile %s", profile.Name), "Edit this profile", editIcon, edit)
 		sshRowAction(trf("Delete SSH profile %s", profile.Name), "Delete this profile", trashIcon, remove)
 	})
-	row.PopoverMenu(func(m *ui.Menu) {
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) {
 		m.Item(tr("Open")).OnClick(handler(choose))
 		m.Item(tr("Edit")).OnClick(handler(edit))
 		m.Separator()
@@ -664,7 +664,7 @@ func (a *app) sshWorkspaceChooserRow(profile sshworkspace.Profile) ui.Element {
 		m.Item(tr("Copy SSH command")).OnClick(handler(func() { a.notifyCopied(services, "SSH command", sshCommand(profile)) }))
 		m.Separator()
 		m.Item(tr("Delete")).OnClick(handler(remove))
-	})
+	}))
 	return row
 }
 

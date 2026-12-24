@@ -133,7 +133,7 @@ func paintFireworks(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color,
 	}
 	fast := p.Accelerated()
 	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
-	p.Clip(r, panelRadius(p, r, now.sheet), func() {
+	clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
 		for _, m := range show.sparks {
 			x0, y0, x1, y1 := m.bounds()
 			if x1 < r.X || y1 < r.Y || x0 > r.X+r.W || y0 > r.Y+r.H {

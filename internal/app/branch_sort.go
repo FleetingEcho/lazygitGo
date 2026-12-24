@@ -134,7 +134,7 @@ func (a *app) branchSortButton() {
 			return s.TextColor(t.Text)
 		}))
 	})
-	button.PopoverMenuButton(a.branchSortMenu)
+	button.PopoverMenuButton(safeEvent(a.branchSortMenu))
 	keepStopArrows(button)
 }
 

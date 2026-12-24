@@ -192,7 +192,7 @@ func orderButton(topological func() bool, set func(bool)) {
 	button.Children(func() {
 		ui.Icon(sortAscendingIcon).Style(s.FontSize(14))
 	})
-	button.PopoverMenuButton(orderMenu(topological, set))
+	button.PopoverMenuButton(safeEvent(orderMenu(topological, set)))
 	keepStopArrows(button)
 }
 
@@ -266,10 +266,10 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		return a.graphTraceFor(commits, layout)
 	}
 	checked := func() bool { return a.commitSelecting() && a.commitSelection[commit.Hash] }
-	element.Draw(func(p *ui.Painter, r ui.Rect) {
+	element.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		graph := lanes.Peek()
 		a.drawGraphRow(p, r, *graph.row, graph.count, ui.Untrack(row.Selected), hovered, checked(), p.Theme(), traced(), a.graphWindowNow(graph.count))
-	})
+	}))
 	ui.Watch(live(func() graphTraceCache { traced(); return a.graphTrace.cache }), func(_, _ graphTraceCache) { element.Repaint() })
 	ui.Watch(live(a.graphTraceHash), func(_, _ string) { element.Repaint() })
 	// The text of a commit that is not followed fades with its dot. The lanes

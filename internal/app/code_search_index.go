@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"io/fs"
 	"math"
 	"os"
@@ -78,14 +79,14 @@ var errCodeSearchIndexSourceBudget = errors.New("repository contents exceed the 
 // scheduleCodeSearchIndexRefresh keeps periodic freshness checks off the UI
 // thread. Tests invoke the callback directly.
 var scheduleCodeSearchIndexRefresh = func(delay time.Duration, run func()) func() bool {
-	timer := time.AfterFunc(delay, run)
+	timer := safeAfterFunc(delay, run)
 	return timer.Stop
 }
 
 // scheduleCodeSearchIndexRebuild coalesces file notifications without holding
 // up searches. Tests drive this separately from the periodic freshness timer.
 var scheduleCodeSearchIndexRebuild = func(delay time.Duration, run func()) {
-	time.AfterFunc(delay, run)
+	safeAfterFunc(delay, run)
 }
 
 type codeSearchIndexStatus uint8
@@ -235,7 +236,7 @@ func (a *app) resetCodeSearchIndex() {
 	}
 	if remote := a.code.searchIndex.remote; remote != nil {
 		// A build may hold it; closing waits, so not on this thread.
-		go remote.close()
+		safego.Go(remote.close)
 	}
 	token := a.code.searchIndex.token + 1
 	a.code.searchIndex = codeSearchIndexState{token: token}
@@ -946,7 +947,7 @@ func codeSearchIndexFresh(ctx context.Context, resolvedRoot string, paths, exclu
 		}
 	}
 	workers := min(runtime.GOMAXPROCS(0), 8)
-	var wg sync.WaitGroup
+	var wg safego.Group
 	for worker := range workers {
 		wg.Go(func() {
 			for i := worker; i < len(files) && !stale.Load() && ctx.Err() == nil; i += workers {
@@ -954,7 +955,9 @@ func codeSearchIndexFresh(ctx context.Context, resolvedRoot string, paths, exclu
 			}
 		})
 	}
-	wg.Wait()
+	if err := wg.Wait(); err != nil {
+		return false, err
+	}
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}

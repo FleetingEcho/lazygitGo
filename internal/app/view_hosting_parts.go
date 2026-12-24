@@ -55,11 +55,11 @@ func stateTabRow(label string, selected *ui.Signal[int], count int, text func(in
 			tab.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(8, 12), cornerRadius(6), s.NoShrink(true),
 				s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(s.Palette.Text)),
 				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Semibold)))
-			tab.Draw(func(p *ui.Painter, r ui.Rect) {
+			tab.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 				if selected.Peek() == i {
 					p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, s.Palette.Accent, 1)
 				}
-			})
+			}))
 			tab.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
 		}
 	})
@@ -83,9 +83,9 @@ func hostingRow(row ui.ListRow, icon *ui.SVG, color s.Color, state string, conte
 	line := ui.Row().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(9), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(9, 9+scrollbarGutter(t), 9, 9)
 	}))
-	line.Draw(func(p *ui.Painter, r ui.Rect) {
+	line.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(ui.Rect{X: r.X + 9, Y: r.Y + r.H + hostingRowGap/2 - 0.5, W: r.W - 18, H: 1}, s.Palette.Border.Alpha(0.6), 0)
-	})
+	}))
 	line.Children(func() {
 		ui.Box().Style(s.NoShrink(true), s.Padding(2, 0, 0)).Children(func() {
 			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(color)).Label(state).Tooltip(state)

@@ -9,8 +9,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Detail is the provider-neutral, read-only review document for one request.
@@ -364,7 +365,7 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 	// Read at once, as GitLab's are.
 	responses := make([][]byte, len(paths))
 	failures := make([]error, len(paths))
-	var reading sync.WaitGroup
+	var reading safego.Group
 	for i, endpoint := range paths {
 		// The files and the commits have no bodies to render.
 		var options []string
@@ -381,7 +382,9 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 			}
 		})
 	}
-	reading.Wait()
+	if err := reading.Wait(); err != nil {
+		return Detail{}, err
+	}
 	for _, err := range failures {
 		if err != nil {
 			return Detail{}, fmt.Errorf("load GitHub pull request detail: %w", err)
@@ -763,7 +766,7 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 	// Read at once: one after another, the reader waits for the sum of them.
 	responses := make([][]byte, len(paths))
 	failures := make([]error, len(paths))
-	var reading sync.WaitGroup
+	var reading safego.Group
 	for i, endpoint := range paths {
 		reading.Go(func() {
 			if i == 0 {
@@ -773,7 +776,9 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 			}
 		})
 	}
-	reading.Wait()
+	if err := reading.Wait(); err != nil {
+		return Detail{}, err
+	}
 	for _, err := range failures {
 		if err != nil {
 			return Detail{}, fmt.Errorf("load GitLab merge request detail: %w", err)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // The folders the helper may live in, tried in this order: one may be read
@@ -117,6 +118,7 @@ func (c *execConn) Close() error {
 		_ = c.stdin.Close()
 		timer := time.AfterFunc(3*time.Second, func() { _ = c.command.Process.Kill() })
 		go func() {
+			defer safego.Recover()
 			defer timer.Stop()
 			// Drain what the helper still says, or it cannot exit.
 			_, _ = io.Copy(io.Discard, c.stdout)

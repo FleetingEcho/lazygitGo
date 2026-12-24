@@ -29,9 +29,9 @@ func tabScroller(state **ui.ScrollState) ui.Element {
 		scroll.ScrollTo(to, 0)
 		return true
 	}))
-	view.DrawOver(func(p *ui.Painter, r ui.Rect) {
+	view.DrawOver(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		fadeTabEnds(p, r, scroll.X(), scroll.MaxX())
-	})
+	}))
 	return view
 }
 
@@ -84,11 +84,11 @@ func paintTabStrip(strip ui.Element) {
 // paintTabStripRounded is paintTabStrip for a strip inside a card, whose top
 // corners round as radius says so no square of the strip's color shows there.
 func paintTabStripRounded(strip ui.Element, radius func(*ui.Theme) float32) {
-	strip.Draw(func(p *ui.Painter, r ui.Rect) {
+	strip.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		corner := radius(p.Theme())
 		p.FillRadii(r, [4]float32{corner, corner, 0, 0}, tabStripColor(p.Theme()))
 		p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, p.Theme().Resolve(s.Palette.Border), 0)
-	})
+	}))
 }
 
 // stripTabFace is what a tab of a strip has besides the shape drawShapedTab
@@ -121,7 +121,7 @@ func tabPadding(first bool, top, right, bottom, left float32) s.Attr {
 // Without, the tab draws a straight left side of its own.
 func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 	ui.Watch(chosen, func(_, _ bool) { tab.Repaint() })
-	tab.Draw(func(p *ui.Painter, r ui.Rect) {
+	tab.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		if !ui.Untrack(chosen) {
 			return
 		}
@@ -160,7 +160,7 @@ func drawShapedTab(tab ui.Element, first bool, chosen, atCorner func() bool) {
 		p.FillPath(&face, theme.Resolve(s.Palette.Background))
 		outline(&edge)
 		p.StrokePath(&edge, 1, theme.Resolve(s.Palette.Border))
-	})
+	}))
 }
 
 // tabCloseFace gives a tab's close button a face under the pointer, a shade of

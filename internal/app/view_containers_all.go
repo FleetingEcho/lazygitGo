@@ -5,12 +5,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/container"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // loadAllContainers asks every place at once and shows each answer as it
@@ -75,18 +75,23 @@ func (a *app) loadAllContainers(ctx context.Context, cancel context.CancelFunc, 
 			a.ssh.containers.places, a.ssh.containers.pending = around, len(results)
 			return true
 		})
-		var asking sync.WaitGroup
+		// Each place must answer, a failed one too, or the list waits for it.
+		ask := func(list func() ([]container.Container, error)) (found []container.Container, err error) {
+			defer safego.Catch(&err)
+			return list()
+		}
+		var asking safego.Group
 		asking.Go(func() {
-			found, err := list(ctx)
+			found, err := ask(func() ([]container.Container, error) { return list(ctx) })
 			answer(0, tr("Current context"), found, err)
 		})
 		for i, place := range others {
 			asking.Go(func() {
-				found, err := listAt(ctx, place)
+				found, err := ask(func() ([]container.Container, error) { return listAt(ctx, place) })
 				answer(i+1, placeLabel(place), found, err)
 			})
 		}
-		asking.Wait()
+		_ = asking.Wait()
 	}()
 }
 

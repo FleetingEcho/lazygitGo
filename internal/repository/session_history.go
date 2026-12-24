@@ -13,6 +13,8 @@ import (
 	"unique"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // commitFilterScope is what a filter hands to git log besides its conditions:
@@ -493,8 +495,10 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 	}
 	coAuthoredRead := make(chan read, 1)
 	go func() {
-		commits, err := readLog(coAuthorArgs)
-		coAuthoredRead <- read{commits, err}
+		var result read
+		defer func() { coAuthoredRead <- result }()
+		defer safego.Catch(&result.err)
+		result.commits, result.err = readLog(coAuthorArgs)
 	}()
 	commits, err := readLog(args)
 	if err != nil {

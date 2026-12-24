@@ -452,7 +452,7 @@ func (a *app) terminalInstallButton() {
 // over its still line, once every 1.2 seconds. Where the system asks for less
 // motion, the arrow keeps still.
 func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
-	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		color := color
 		if color == s.Palette.Accent {
 			color = p.Theme().Accent
@@ -477,7 +477,7 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 		var bar ui.Path
 		bar.MoveTo(at(3, 13.5)).LineTo(at(13, 13.5))
 		p.StrokePath(&bar, width, color)
-	})
+	}))
 }
 
 func (a *app) pickerLauncher(split, empty, stackPath bool) {
@@ -914,7 +914,7 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 		}
 		a.openRecent(key.path)
 	}))
-	row.PopoverMenu(func(m *ui.Menu) { a.recentRowMenu(m, repository(), services) })
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repository(), services) }))
 	row.Children(func() {
 		ui.Box().Style(s.Width(3), restyled(func(t *ui.Theme) s.Attr {
 			if selected() {
@@ -1096,7 +1096,7 @@ func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected f
 			})).Disabled(liveBool(gone)).
 			OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
 		more := action(tr("More actions")+" "+repo.Path, tr("More actions"), moreIcon).
-			PopoverMenuButton(func(m *ui.Menu) { a.recentRowMenu(m, repo, services) },
+			PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repo, services) }),
 				ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}})
 		keepStopArrows(more)
 	})
@@ -1110,7 +1110,7 @@ func (a *app) recentWorktreeMenu(window *ui.Context, button ui.Element, source s
 	open := ui.NewSignal(false)
 	rebuilding := false
 	state := &a.homeWorktrees
-	button.PopoverMenuButton(func(m *ui.Menu) { a.homeWorktreeMenu(m, source) },
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.homeWorktreeMenu(m, source) }),
 		ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}, Open: open})
 	keepStopArrows(button)
 	ui.Watch(open.Get, func(on, was bool) {
