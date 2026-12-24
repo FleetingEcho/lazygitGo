@@ -65,7 +65,9 @@ func (a *app) taggedSubject(subject string, selected func() bool, tagSize s.Attr
 	if !ok || a.settings.HideCommitTypeTags {
 		return ui.Text(subject).Style(s.SingleLine(true), s.MinWidth(0)).Style(text...).Tooltip(subject)
 	}
-	return ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+	// The tag's word is smaller than the subject, so centering would lift it off
+	// the line the subject stands on.
+	return ui.Row().Style(s.Gap(6), s.Align(s.Baseline), s.MinWidth(0)).Children(func() {
 		commitTypePill(tag, breaking, selected, tagSize)
 		ui.Text(rest).Style(s.SingleLine(true), s.MinWidth(0)).Style(text...).Tooltip(subject)
 	})

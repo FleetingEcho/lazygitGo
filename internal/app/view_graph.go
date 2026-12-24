@@ -346,7 +346,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		}
 		if compact {
 			// One line: labels and subject, then who and when, at the right.
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), faded).Children(func() {
+			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Baseline), faded).Children(func() {
 				a.commitRefBadgesFollowing(commit, row.Selected, follow)
 				a.commitSubjectText(commit, row, s.Grow(1))
 				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.Width(130), s.NoShrink(true))
@@ -356,7 +356,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), faded).Children(func() {
 			a.authorAvatarSized(commit, a.avatarSize)
 			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Baseline)).Children(func() {
 					a.commitRefBadgesFollowing(commit, row.Selected, follow)
 					a.commitSubjectText(commit, row)
 				})
