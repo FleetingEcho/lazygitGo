@@ -65,7 +65,7 @@ Minified scripts and lock files within this limit are also indexed.
 
 **Size limit.** A repository may put at most a set amount of source into its index (default 10 GiB, adjustable from 1 to 50 GiB in **Settings → Cache**). If ordinary files alone exceed the limit, search is unavailable until you raise it, or you can click the index button and choose to index that repository anyway.
 
-SSH workspaces use Flit too, with the index kept on this computer. The files are downloaded once as a compressed stream. Every search then asks the host for their sizes and times, downloads only what changed, and has the host search just the files the index picks. Nothing is installed on the host.
+SSH workspaces use Flit too, with the index kept on this computer. The files are downloaded once as a compressed stream. Every search then asks the host for their sizes and times, fetches the files the index picks, compressed and in one go, and matches them on this computer. Files already fetched are kept in memory, up to 32 MB, and are fetched again only after they change. Nothing is installed on the host, and results follow the same rules as in a local folder.
 
 ### Large logs and JSON
 

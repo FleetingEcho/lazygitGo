@@ -211,6 +211,10 @@ func TestContainerDownloadsFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if result, err := client.Run(t.Context(), root, "ln", "./-dash", "second name"); err != nil {
+		t.Fatalf("%s %v", result.Output, err)
+	}
+	names = append(names, "second name")
 	got := map[string]string{}
 	// One vanished since it was listed.
 	if err := downloadRemoteFiles(t.Context(), client, root, slices.Insert(slices.Clone(names), 1, "gone"), func(name string, content []byte) error {
@@ -220,7 +224,7 @@ func TestContainerDownloadsFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if got[name] != "in "+name {
+		if want := "in " + strings.Replace(name, "second name", "-dash", 1); got[name] != want {
 			t.Errorf("%q = %q", name, got[name])
 		}
 	}

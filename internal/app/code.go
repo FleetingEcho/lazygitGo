@@ -389,11 +389,9 @@ type codeState struct {
 	searchIndexWanted bool
 	// searchIndexActive is installed by the shell. Nil means a standalone
 	// window is active; otherwise it checks visibility, focus and tab identity.
-	searchIndexActive      func() bool
-	searchRipgrepKnown     bool
-	searchRipgrepAvailable bool
-	searchInclude          string
-	searchExclude          string
+	searchIndexActive func() bool
+	searchInclude     string
+	searchExclude     string
 	// searchScopeFolder/File preserve literal context-menu scopes while the
 	// include field shows the selected path. Editing that field clears them.
 	searchScopeFolder string
@@ -556,8 +554,6 @@ func (a *app) resetCode() {
 	a.code.searchCaseSensitive = false
 	a.code.searchWholeWord = false
 	a.code.searchRegularExpr = false
-	a.code.searchRipgrepKnown = false
-	a.code.searchRipgrepAvailable = false
 	a.code.searchInclude, a.code.searchExclude = "", ""
 	a.code.searchScopeFolder, a.code.searchScopeFile = "", ""
 	a.code.searchFolder = ""

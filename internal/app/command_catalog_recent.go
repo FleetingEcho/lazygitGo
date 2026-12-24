@@ -133,7 +133,7 @@ func recentCommandSpecs() []commandSpec {
 
 		// Editor.
 		{ID: "code/search-in-files", Label: "Search in files", Detail: "Search the contents of the workspace in the Editor",
-			Keywords: []string{"search", "find", "files", "contents", "grep", "ripgrep", "editor"}, Group: commandGroupNavigation, Glyph: searchIcon,
+			Keywords: []string{"search", "find", "files", "contents", "grep", "editor"}, Group: commandGroupNavigation, Glyph: searchIcon,
 			Resolve: window(nil), Run: run(func(a *app) {
 				a.setWorkspaceTab(sectionCode)
 				a.code.sidebar = codeSidebarSearch

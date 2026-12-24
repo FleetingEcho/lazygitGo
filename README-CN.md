@@ -70,7 +70,7 @@ Jujutsu 仓库由 `jj` 本身处理，不经过 Lazygit。
 | 🔀 **拉取请求** | 在 GitHub、GitLab、Gitea / Forgejo 和 Gerrit 上查看、评审和合并；前三者可新建请求，Gerrit 可推送评审；Bitbucket 只读。含自建服务器。令牌保存在系统钥匙串。 |
 | 🗂️ **议题** | 在 GitHub、GitLab 和 Gitea / Forgejo 上列出、搜索、阅读项目议题，评论、关闭、重开和新建。 |
 | 🔍 **[Flit 代码搜索](#flit-代码搜索)** | 用文本或正则搜索本地和 SSH 上的代码；你或 AI 助手改文件时索引随之更新。 |
-| 💻 **一个工作区** | 带语言服务器、格式化和 Markdown 预览的编辑器；可停靠任意一边的终端；SSH 工作区在远程 Linux 主机上运行 Git、文件和搜索。 |
+| 💻 **一个工作区** | 带语言服务器、格式化和 Markdown 预览的编辑器；可停靠任意一边的终端；SSH 工作区直接操作远程 Linux 主机，代码搜索由 Flit 完成。 |
 | 🥋 **Jujutsu** | 打开 `.jj` 仓库和共存仓库：编辑描述、提交、rebase、squash、拆分、推送书签（[SSH 限制（英文）](docs/guide.md#jj-repositories)）。 |
 | 🐧 **Windows 上的 WSL** | Git 在发行版内运行，使用它自己的身份、SSH 密钥、凭据助手和钩子（[详情（英文）](docs/guide.md#repositories-inside-wsl)）。 |
 | 🎛️ **按你的习惯** | 命令面板、自定义命令、改键、配色，以及七种语言：English、简体中文、繁體中文、日本語、한국어、Español 和 Français。 |

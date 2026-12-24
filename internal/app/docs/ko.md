@@ -402,7 +402,7 @@ GitHub, GitLab, Gitea / Forgejo, Gerrit에서는 앱에서 댓글, 답글, 승�
 
 ### SSH 작업 공간
 
-홈의 **SSH 열기**에서 프로필을 추가합니다. ssh-agent, 개인 키, 비밀번호를 지원합니다. Git, 파일, 검색, 터미널은 원격 호스트에서 실행됩니다. 새 호스트 키는 반드시 확인해야 합니다.
+홈의 **SSH 열기**에서 프로필을 추가합니다. ssh-agent, 개인 키, 비밀번호를 지원합니다. Git, 파일, 터미널은 원격 호스트에서 실행됩니다. 새 호스트 키는 반드시 확인해야 합니다.
 
 홈에 주소를 직접 입력할 수도 있습니다: `ssh://user@host/path`, `docker://container/path`, `podman://container/path`, Windows에서는 `wsl://Ubuntu/path`. `lazygitgo` 명령도 같은 주소를 받습니다. 저장되지 않은 호스트는 내용이 채워진 프로필 양식을 엽니다.
 

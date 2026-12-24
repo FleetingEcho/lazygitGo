@@ -402,7 +402,7 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 ### SSH workspaces
 
-Add a profile with **Open SSH** on Home: ssh-agent, private key or password. Git, files, search and terminals run on the remote host. A new host key must be confirmed.
+Add a profile with **Open SSH** on Home: ssh-agent, private key or password. Git, files and terminals run on the remote host. A new host key must be confirmed.
 
 You can also type an address on Home: `ssh://user@host/path`, `docker://container/path`, `podman://container/path`, or `wsl://Ubuntu/path` on Windows. The `lazygitgo` command takes the same ones. A host with no saved profile opens the profile form, filled in.
 

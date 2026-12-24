@@ -402,7 +402,7 @@ GitHub、GitLab、Gitea / Forgejo、Gerrit では、アプリ内でコメント�
 
 ### SSH ワークスペース
 
-ホームの **SSH に接続** でプロファイルを追加します。ssh-agent、秘密鍵、パスワードに対応。Git、ファイル、検索、ターミナルはリモートで実行します。初回はホスト鍵を確認します。
+ホームの **SSH に接続** でプロファイルを追加します。ssh-agent、秘密鍵、パスワードに対応。Git、ファイル、ターミナルはリモートで実行します。初回はホスト鍵を確認します。
 
 ホームにアドレスを直接入力することもできます：`ssh://user@host/path`、`docker://container/path`、`podman://container/path`、Windows では `wsl://Ubuntu/path`。`lazygitgo` コマンドでも同じ書き方が使えます。未保存のホストでは、入力済みのプロファイル画面が開きます。
 
