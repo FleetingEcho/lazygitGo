@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"path"
 	"reflect"
 	"sync"
 
@@ -163,6 +164,8 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 		} else {
 			content, stamp, readErr = readRemoteWorkingFile(client, root, name)
 		}
+		// The recovery file tells by the content whether the file is as it was.
+		contentStamp := stampLocalFile(content)
 		var encoding textencoding.Encoding
 		if !isMediaPath(name) {
 			content, encoding = textencoding.Decode(content)
@@ -190,6 +193,7 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 				return a.workspaceTab == sectionCode && a.codeInColumn(document)
 			}
 			document.remoteStamp, document.remoteStampKnown = stamp, outside == ""
+			document.localStamp = contentStamp
 			document.encoding = encoding
 			if binary {
 				document.binary = true
@@ -199,10 +203,12 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 			}
 			position, scrollY := document.state.CursorPos(), document.state.ScrollY()
 			document.state.Buffer.Reset(string(content))
+			document.historyBase = editorHistoryBase(document)
 			document.state.Buffer.SetLanguage(codeDocumentLanguage(document))
 			document.state.GoTo(position)
 			document.state.SetScrollY(scrollY)
 			document.loaded = true
+			a.restoreCodeRecoveryEntry(document)
 			a.configureGoLanguageDocument(document)
 			a.configureCodeBlame(document)
 			a.revealCodeLine(document)
@@ -214,6 +220,9 @@ func (a *app) requestRemoteCodeDocument(document *codeDocument) {
 }
 
 func (a *app) saveRemoteCodeDocument(document *codeDocument, done func(bool)) {
+	if !a.code.fileOperationBusy && document != nil && !document.readOnly && codeDocumentModified(document) {
+		a.applyEditorConfigOnSave(document)
+	}
 	a.saveRemoteCodeDocumentWithClient(nil, document, done)
 }
 
@@ -294,6 +303,7 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 		document.remoteSave.callbacks = append(document.remoteSave.callbacks, done)
 	}
 	data := append([]byte(nil), encoded...)
+	contentStamp := stampLocalFile(data)
 	writePermit := a.remoteWrites.begin(client, root, name)
 
 	go func() {
@@ -318,6 +328,7 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 				return a.workspaceTab == sectionCode && a.codeInColumn(document)
 			}
 			document.remoteStamp, document.remoteStampKnown = stamp, true
+			document.localStamp = contentStamp
 			unchanged := document.state == state && state.Buffer.Version() == version
 			if unchanged {
 				state.Buffer.MarkSaved()
@@ -332,6 +343,10 @@ func (a *app) saveRemoteCodeDocumentWithClient(client remoteWorkspaceClient, doc
 			}
 			document.saveError = ""
 			if unchanged {
+				a.advanceEditorHistory(document, "Save")
+				if path.Base(name) == ".editorconfig" {
+					a.forgetEditorConfigs()
+				}
 				a.languageServersDocumentSaved(document)
 				a.checkLanguageServerFiles(name)
 				a.requestCodeBlame(document)

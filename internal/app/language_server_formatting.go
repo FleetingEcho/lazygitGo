@@ -44,17 +44,20 @@ type languageServerFormattingTarget struct {
 func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	disabled := document == nil || document.state == nil || document.state.Buffer == nil ||
 		document.readOnly || document.state.ReadOnly || document.formatting
-	menu.Item(tr("Quick Fix")).Disabled(disabled).OnClick(a.on(func() {
-		a.requestLanguageCodeActions(document)
-	}))
-	menu.Item(tr("Rename Symbol")).Shortcut(0, ui.KeyF2).Disabled(disabled).OnClick(a.on(func() {
-		a.openLanguageRename(document)
-	}))
-	navigate := func(label, id, method string, run func()) {
-		item := menu.Item(tr(label))
+	withKeys := func(item *ui.MenuItem, id string) *ui.MenuItem {
 		if binding, ok := a.editorShortcutHint(id); ok {
 			item.Shortcut(binding.Mods, binding.Key)
 		}
+		return item
+	}
+	withKeys(menu.Item(tr("Quick Fix")), editor.CodeActions.String()).Disabled(disabled).OnClick(a.on(func() {
+		a.requestLanguageCodeActions(document)
+	}))
+	withKeys(menu.Item(tr("Rename Symbol")), editor.Rename.String()).Disabled(disabled).OnClick(a.on(func() {
+		a.openLanguageRename(document)
+	}))
+	navigate := func(label, id, method string, run func()) {
+		item := withKeys(menu.Item(tr(label)), id)
 		supported := document != nil && document.state != nil
 		if supported && method != "" {
 			_, _, supported = a.documentLanguageServerFor(document, method)
@@ -69,11 +72,11 @@ func (a *app) codeDocumentContextMenu(menu *ui.Menu, document *codeDocument) {
 	})
 	navigate("Find References", editorShortcutReferencesID, "", func() { a.requestLanguageReferences(document) })
 	navigate("Show Call Hierarchy", editorShortcutCallHierarchyID, languageCallsMethod, func() { a.openLanguageCalls(document) })
-	menu.Item(tr("Peek Definition")).Shortcut(ui.Alt, ui.KeyF12).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
+	withKeys(menu.Item(tr("Peek Definition")), editorShortcutPeekDefinitionID).Disabled(document == nil || document.state == nil).OnClick(a.on(func() {
 		a.requestLanguagePeekDefinition(document)
 	}))
 	menu.Separator()
-	menu.Item(tr("Format Document")).Disabled(disabled).OnClick(a.on(func() {
+	withKeys(menu.Item(tr("Format Document")), editorShortcutFormatID).Disabled(disabled).OnClick(a.on(func() {
 		a.formatCodeDocument(document)
 	}))
 	selectionDisabled := disabled

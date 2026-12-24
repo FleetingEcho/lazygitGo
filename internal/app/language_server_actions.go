@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -121,8 +120,8 @@ func languageServerCodeActionDiagnostics(document *codeDocument, serverID, text 
 	return diagnostics
 }
 
-// languageServerActionRequest sends an editor command to the one language
-// server that owns the document and drops replies for stale buffer versions.
+// languageServerActionRequest sends an editor command to the first server of the
+// document that takes it, and drops replies for stale buffer versions.
 func (a *app) languageServerActionRequest(document *codeDocument, sequence *uint64, method string,
 	params any, result func(json.RawMessage, error) bool) {
 	if document == nil || document.state == nil || document.state.Buffer == nil ||
@@ -130,11 +129,23 @@ func (a *app) languageServerActionRequest(document *codeDocument, sequence *uint
 		return
 	}
 	version := document.state.Buffer.Version()
-	*sequence++
-	want := *sequence
-	deliver := func(valid func() bool, raw json.RawMessage, err error) {
+	want, request := document.beginLanguageRequest(sequence)
+	server, running, supported := a.documentLanguageServerFor(document, method)
+	if !supported {
+		switch {
+		case running:
+			result(nil, errLanguageServerUnsupported)
+		case codeDocumentIsGo(document):
+			result(nil, errors.New("Go language server is not running"))
+		default:
+			result(nil, errLanguageServerNotRunning)
+		}
+		return
+	}
+	server.sync()
+	request.send(server.connection, method, params, func(raw json.RawMessage, err error) {
 		a.updateChanged(func() bool {
-			if !valid() || a.code.documents[document.path] != document || document.state == nil ||
+			if !server.valid() || a.code.documents[document.path] != document || document.state == nil ||
 				document.state.Buffer == nil || document.state.Buffer.Version() != version || *sequence != want {
 				if method == "textDocument/definition" && *sequence == want && a.code.languageDialog == codeLanguageDialogPeek &&
 					a.code.languageDocument == document {
@@ -145,29 +156,6 @@ func (a *app) languageServerActionRequest(document *codeDocument, sequence *uint
 			}
 			return result(raw, err)
 		})
-	}
-	if strings.EqualFold(filepath.Ext(document.path), ".go") {
-		connection := a.lsp.goServer
-		if connection == nil {
-			result(nil, errors.New("Go language server is not running"))
-			return
-		}
-		a.syncGoLanguageServerDocument(document.path, document)
-		connection.Request(method, params, func(raw json.RawMessage, err error) {
-			deliver(func() bool { return a.lsp.goServer == connection }, raw, err)
-		})
-		return
-	}
-	servers := a.additionalLanguageServersForDocument(document)
-	if len(servers) == 0 {
-		result(nil, errors.New("language server is not running"))
-		return
-	}
-	server := servers[0]
-	a.syncManagedLanguageServerDocument(server, document.path, document)
-	connection := server.connection
-	connection.Request(method, params, func(raw json.RawMessage, err error) {
-		deliver(func() bool { return server.connection == connection }, raw, err)
 	})
 }
 

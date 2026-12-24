@@ -1626,6 +1626,7 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 		a.syncErrorLens(document)
 		a.syncCodeBookmarks(document)
 		a.applyEditorConfig(document)
+		a.applyEditorSnippets(document)
 		document.state.ReadOnly = viewOnly || document.readOnly || document.loading || document.blameRevision != ""
 		a.syncLanguageDocumentFeatures(document)
 		a.syncCodeBlame(document)
@@ -1640,6 +1641,12 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 		return state.CursorPos().Line
 	}, func(_, _ int) { follow() })
 	a.followCodeEdits(document, state)
+	a.followLanguageEdits(document, state)
+	ui.Watch(func() int { return state.Selection().Head }, func(_, _ int) {
+		if state == document.state {
+			a.followLanguageSignature(document)
+		}
+	})
 	view := func() {
 		element := a.keyboardPane("code-editor", editor.View(state)).Label(tr("Code editor")).
 			Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))

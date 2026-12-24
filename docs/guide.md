@@ -46,6 +46,13 @@ The list can be searched by name or image. The eye button beside a container hid
 - Push and fetch use the credentials inside the container.
 - A repository mounted into the container from a Mac or Windows folder is slower to read there; open the folder itself instead.
 
+## Editing files of a remote workspace
+
+Files of SSH workspaces and containers are edited as local ones are. Unsaved
+text is kept on this computer and comes back after a crash, auto-save and
+**Local history** work, and the `.editorconfig` files of the workspace are read
+from the host. **Format on save** stays local.
+
 ## Language servers of a remote workspace
 
 In SSH workspaces and containers the language servers run on the remote host,
@@ -740,9 +747,36 @@ In the Markdown editing preview, drag across table cells to select a range. Open
 
 ### Local history
 
-Right-click a local workspace file and choose **Local history → Create checkpoint**. To capture previous versions on editor saves and detected external refreshes of clean open files, enable **Record workspace history this session**. Automatic recording starts off. **Show history** opens a comparison. Browse with **Older** and **Newer**, then **Restore to editor** to make one undoable edit. Normal auto-save settings still apply.
+Right-click a workspace file and choose **Local history → Create checkpoint**. To capture previous versions on editor saves and detected external refreshes of clean open files, enable **Record workspace history this session**. Automatic recording starts off. **Show history** opens a comparison. Browse with **Older** and **Newer**, then **Restore to editor** to make one undoable edit. Normal auto-save settings still apply.
 
-Snapshots contain plain text in the application's user data directory under `editor-history`. The editor skips files over 1 MiB and common sensitive names such as `.env` and private keys. Name filtering cannot detect every secret. On history reads and writes, it prunes snapshots older than 30 days and retains at most 30 versions per file and 64 MiB per workspace. History is tied to the workspace and relative file path.
+Snapshots contain plain text in the application's user data directory under `editor-history`. The editor skips files over 1 MiB and common sensitive names such as `.env` and private keys. Name filtering cannot detect every secret. On history reads and writes, it prunes snapshots older than 30 days and retains at most 30 versions per file and 64 MiB per workspace. History is tied to the workspace and relative file path. That of a remote workspace is kept on this computer, apart for each host.
+
+### Completion, snippets and rulers
+
+A file can have several language servers: their completions are shown as one
+list, and each question goes to a server that can answer it. The description of
+a completion is asked for when it is chosen in the list. Between the brackets of
+a call, the signature shows with the current parameter marked.
+
+Where no language server completes, the Editor suggests words of the open files
+after two letters. In text and Markdown files it waits for the completion
+shortcut. **Settings → Editor → Complete words without a language server** turns
+it off.
+
+**Settings → Editor → Code snippets** holds snippets of your own. Type the prefix
+and press `Tab`, or choose it in the completion list. In its text, `$1` and `$2`
+are the places `Tab` goes through, `${1:name}` one with a default, and `$0` where
+the cursor ends. **Snippet file types**, such as `.go, .ts, Dockerfile`, limits it
+to those files.
+
+**Column rulers** draws lines at the columns you list, such as `80, 120`.
+
+### Editor shortcuts
+
+**Settings → Editor → Keyboard shortcuts** changes the keys of the Editor's
+commands, with up to two shortcuts each. Click one and press the keys. After a
+key that begins a shortcut of two, such as `Ctrl+K`, press the second. `Escape`
+cancels and `Backspace` clears.
 
 ## Code search, index and exclusions
 

@@ -24,7 +24,10 @@ var (
 	}
 )
 
-var errLanguageServerNotRunning = errors.New("language server is not running")
+var (
+	errLanguageServerNotRunning  = errors.New("language server is not running")
+	errLanguageServerUnsupported = errors.New("the language server of this file does not support this")
+)
 
 // languageServerConnectionSupports reports whether a server takes method. A
 // connection that cannot tell is asked and may refuse.
@@ -163,6 +166,8 @@ func (a *app) editorNavigationActions() []editorNavigationAction {
 		{editorShortcutImplementationID, here(func(d *codeDocument) { a.requestLanguageServerJump(d, languageImplementationJump) })},
 		{editorShortcutTypeDefinitionID, here(func(d *codeDocument) { a.requestLanguageServerJump(d, languageTypeDefinitionJump) })},
 		{editorShortcutCallHierarchyID, here(a.openLanguageCalls)},
+		{editorShortcutPeekDefinitionID, here(a.requestLanguagePeekDefinition)},
+		{editorShortcutFormatID, here(a.formatCodeDocument)},
 	}
 }
 
@@ -172,7 +177,8 @@ func (a *app) editorShortcutHint(id string) (editor.Binding, bool) {
 		return editor.Binding{}, false
 	}
 	bindings := resolveEditorShortcutOverrides(a.settings.EditorKeyBindings).byID[id]
-	if len(bindings) == 0 {
+	// A menu shows one key, not two pressed in turn.
+	if len(bindings) == 0 || bindings[0].ThenKey != 0 {
 		return editor.Binding{}, false
 	}
 	return bindings[0], true

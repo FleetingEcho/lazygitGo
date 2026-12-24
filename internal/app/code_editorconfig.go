@@ -1,11 +1,15 @@
 package app
 
 import (
+	"errors"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -91,37 +95,41 @@ func editorConfigGlob(glob string) (*regexp.Regexp, bool) {
 }
 
 // editorConfigFor works out the settings of the file at relative, a
-// slash-separated path inside root. The .editorconfig files from the file's
-// folder up to root are read, the nearest winning, up to one that says
-// root = true. Only the workspace is searched.
+// slash-separated path inside root.
 func editorConfigFor(root, relative string) editorConfigSettings {
-	var files []struct {
+	return editorConfigFrom(relative, func(dir string) *editorConfigFile {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(dir), ".editorconfig"))
+		if err != nil {
+			return nil
+		}
+		file := parseEditorConfig(string(data))
+		return &file
+	})
+}
+
+// editorConfigFrom reads the .editorconfig files from the file's folder up to
+// the workspace's, "", the nearest winning, up to one that says root = true.
+// Only the workspace is searched. read returns nil for a folder without one.
+func editorConfigFrom(relative string, read func(dir string) *editorConfigFile) editorConfigSettings {
+	type configFile struct {
 		dir  string
-		file editorConfigFile
+		file *editorConfigFile
 	}
-	absolute := filepath.Join(root, filepath.FromSlash(relative))
-	for dir := filepath.Dir(absolute); ; dir = filepath.Dir(dir) {
-		if data, err := os.ReadFile(filepath.Join(dir, ".editorconfig")); err == nil {
-			parsed := parseEditorConfig(string(data))
-			files = append(files, struct {
-				dir  string
-				file editorConfigFile
-			}{dir, parsed})
-			if parsed.root {
+	var files []configFile
+	for dir := relative; dir != ""; {
+		if dir = path.Dir(dir); dir == "." || dir == "/" {
+			dir = ""
+		}
+		if file := read(dir); file != nil {
+			files = append(files, configFile{dir, file})
+			if file.root {
 				break
 			}
-		}
-		if dir == root || len(dir) <= len(root) || filepath.Dir(dir) == dir {
-			break
 		}
 	}
 	properties := map[string]string{}
 	for i := len(files) - 1; i >= 0; i-- {
-		inside, err := filepath.Rel(files[i].dir, absolute)
-		if err != nil {
-			continue
-		}
-		target := "/" + filepath.ToSlash(inside)
+		target := "/" + strings.TrimPrefix(strings.TrimPrefix(relative, files[i].dir), "/")
 		for _, section := range files[i].file.sections {
 			if section.glob.MatchString(target) {
 				for key, value := range section.properties {
@@ -186,16 +194,61 @@ func (a *app) documentEditorConfig(document *codeDocument) editorConfigSettings 
 	}
 	document.editorConfigRead = true
 	document.editorConfig = editorConfigSettings{}
-	if a.location.IsRemote() || isUntitledCodePath(document.path) || isExternalCodePath(document.path) || a.snapshot.Root == "" {
+	if isUntitledCodePath(document.path) || isExternalCodePath(document.path) || a.snapshot.Root == "" {
+		return document.editorConfig
+	}
+	if a.location.IsRemote() {
+		a.requestRemoteEditorConfig(document)
 		return document.editorConfig
 	}
 	document.editorConfig = editorConfigFor(a.snapshot.Root, document.path)
 	return document.editorConfig
 }
 
+// requestRemoteEditorConfig reads the settings of a file over SSH. The file has
+// none until they come. The folders' files are kept: each costs a round trip.
+func (a *app) requestRemoteEditorConfig(document *codeDocument) {
+	client, err := a.remoteWorkspaceClient()
+	if err != nil || client == nil {
+		return
+	}
+	root, name, generation := a.snapshot.Root, document.path, a.generation
+	if a.code.remoteEditorConfigs == nil {
+		a.code.remoteEditorConfigs = &sync.Map{}
+	}
+	known := a.code.remoteEditorConfigs
+	go func() {
+		defer a.recoverBackground()
+		settings := editorConfigFrom(name, func(dir string) *editorConfigFile {
+			if file, ok := known.Load(dir); ok {
+				return file.(*editorConfigFile)
+			}
+			var file *editorConfigFile
+			data, _, err := readRemoteWorkingFile(client, root, path.Join(dir, ".editorconfig"))
+			if err == nil {
+				parsed := parseEditorConfig(string(data))
+				file = &parsed
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			known.Store(dir, file)
+			return file
+		})
+		a.updateChanged(func() bool {
+			// forgetEditorConfigs starts another map.
+			if generation != a.generation || a.code.documents[name] != document || a.code.remoteEditorConfigs != known {
+				return false
+			}
+			document.editorConfig = settings
+			return !settings.empty()
+		})
+	}()
+}
+
 // forgetEditorConfigs makes every open file read its settings again, after an
 // .editorconfig changed.
 func (a *app) forgetEditorConfigs() {
+	a.code.remoteEditorConfigs = nil
 	for _, document := range a.code.documents {
 		if document != nil {
 			document.editorConfigRead = false
