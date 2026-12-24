@@ -123,7 +123,6 @@ var japanesePart1 = map[string]string{
 	"The upstream has commits this branch does not. Pull to bring them in.": "上流にはこのブランチにないコミットがあります。プルして取り込んでください。",
 
 	// Picker.
-	"A lightning-fast, feature-rich native client for Git and Jujutsu": "高速で多機能なネイティブ Git / Jujutsu クライアント",
 	"Open a repository": "リポジトリを開く",
 	"Point at a folder and press Enter, or browse to one.": "フォルダーのパスを入力して Enter を押すか、「参照」から選択してください。",
 	"YOUR GIT WORKSPACE": "あなたの Git ワークスペース",

@@ -17,6 +17,7 @@ const (
 	pickerHeaderHeight   float32 = 60
 	pickerFooterHeight   float32 = 32
 	pickerContentWidth   float32 = 1200
+	pickerPathMaxWidth   float32 = 560
 	pickerSplitMinWidth  float32 = 780
 	recentSearchHeight   float32 = 30
 	recentHeaderHeight   float32 = 39
@@ -31,7 +32,7 @@ const (
 // homeLayout is what the picker's structure depends on; the page is made again
 // when one of these changes.
 type homeLayout struct {
-	anyHistory, hasHistory, wide, split, narrowPath, showTime bool
+	anyHistory, hasHistory, wide, split, showTime bool
 }
 
 func (a *app) welcomeView(topInset float32) {
@@ -100,7 +101,6 @@ func (a *app) pickerPage(topInset float32) {
 			l.hasHistory = l.anyHistory && !a.settings.HomeRecentHidden
 			l.wide = width >= pickerSplitMinWidth
 			l.split = l.hasHistory && !a.pickerStacked && l.wide
-			l.narrowPath = l.split || width < 480
 			l.showTime = width >= 490
 			return l
 		}, func(l homeLayout) {
@@ -116,18 +116,18 @@ func (a *app) pickerPage(topInset float32) {
 					case !l.hasHistory:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), viewport, s.Padding(24, 20),
 							s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							a.pickerLauncher(false, true, l.narrowPath, topInset)
+							a.pickerLauncher(false, true, topInset)
 						})
 					case l.split:
 						ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Align(s.Stretch), s.Padding(48, 20, 28), s.Gap(40)).Children(func() {
-							a.pickerLauncher(true, false, l.narrowPath, topInset)
+							a.pickerLauncher(true, false, topInset)
 							a.recentSectionView(true, l.showTime)
 						})
 					default:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
 							viewport, s.Padding(26, 30, 24), s.Gap(28)).Children(func() {
-							a.pickerLauncher(false, false, l.narrowPath, topInset)
+							a.pickerLauncher(false, false, topInset)
 							a.recentSectionView(false, l.showTime)
 						})
 					}
@@ -233,12 +233,9 @@ func (a *app) pickerHeaderView(anyHistory, hasHistory, wide, split bool) {
 	// goes to its buttons, as on a repository's pages (toolbarAbove).
 	a.keyboardPaneRing("toolbar", header, false)
 	header.Children(func() {
-		// The icon already sits at the left of the tab bar above, which is also
-		// the Home button, so the header carries the name alone.
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Grow(1), s.MinWidth(0)).Children(func() {
+			appLogo(42)
 			ui.Text(appName).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true))
-			ui.Text(tr("A lightning-fast, feature-rich native client for Git and Jujutsu")).
-				Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		})
 		// With the recent list hidden there is nothing to lay out.
 		ui.Show(live(func() bool { return !a.settings.HomeRecentHidden }), func() {
@@ -486,7 +483,7 @@ func bobbingDownloadIcon(size float32, color s.Color) ui.Element {
 	}))
 }
 
-func (a *app) pickerLauncher(split, empty, narrowPath bool, topInset float32) {
+func (a *app) pickerLauncher(split, empty bool, topInset float32) {
 	// The launcher and the recent list are read one after the other by the
 	// keys, however their lines meet side by side.
 	launcher := recordGroup(ui.Column().Key("workspace-launcher")).Style(s.Gap(22), s.Width(s.Fill))
@@ -542,22 +539,25 @@ func (a *app) pickerLauncher(split, empty, narrowPath bool, topInset float32) {
 			ui.Text(tr("Ready when you are.")).
 				Style(s.FontSize(14), s.TextAlign(align), s.TextColor(s.Palette.TextMuted))
 		})
-		a.pickerPathView(narrowPath)
-		ui.DynamicOn(live(func() int {
-			switch {
-			case a.state == stateError:
-				return 1
-			case a.offerInitPath != "":
-				return 2
-			}
-			return 0
-		}), func(kind int) {
-			switch kind {
-			case 1:
-				a.pickerErrorView()
-			case 2:
-				a.initPromptView()
-			}
+		// Across the page the field would run far past any path.
+		ui.Column().Style(s.Width(s.Fill), s.MaxWidth(pickerPathMaxWidth), s.AlignSelf(s.Center), s.Gap(22)).Children(func() {
+			a.pickerPathView()
+			ui.DynamicOn(live(func() int {
+				switch {
+				case a.state == stateError:
+					return 1
+				case a.offerInitPath != "":
+					return 2
+				}
+				return 0
+			}), func(kind int) {
+				switch kind {
+				case 1:
+					a.pickerErrorView()
+				case 2:
+					a.initPromptView()
+				}
+			})
 		})
 		if split {
 			ui.Divider()
@@ -567,35 +567,28 @@ func (a *app) pickerLauncher(split, empty, narrowPath bool, topInset float32) {
 	})
 }
 
-func (a *app) pickerPathView(narrow bool) {
-	label, placeholder := "Folder path", tr("Folder, ssh:// or docker://")
+func (a *app) pickerPathView() {
+	placeholder := tr("Folder, ssh:// or docker://")
 	if runtime.GOOS == "windows" {
 		placeholder = tr("Folder, ssh://, docker:// or wsl://")
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		ui.Text(tr(label)).Style(s.AlignSelf(s.Start), s.FontSize(12), s.FontWeight(s.Bold)).
-			OnClick(safeEvent0(func() {
-				if a.pickerPathFocus.Valid() {
-					a.pickerPathFocus.Focus()
-				}
-			}))
 		ui.Row().Key("workspace-path-field").Style(s.Width(s.Fill), s.Height(44), s.NoShrink(true), s.Padding(0, 5, 0, 13),
 			s.Align(s.Center), s.Gap(10), a.homeFill(homeSurface),
 			s.BorderWidth(1), homeEdge(), cornerRadius(8), classicBevel(false)).Children(func() {
 			ui.DynamicOn(live(func() *ui.SVG { return addressIcon(a.path) }), func(icon *ui.SVG) {
-				color := s.Palette.TextMuted
+				// A folder is what the button at the other end shows already.
 				if icon != folderIcon {
-					color = s.Palette.Accent
+					ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 				}
-				ui.Icon(icon).Style(s.FontSize(16), s.NoShrink(true), s.TextColor(color))
 			})
 			input := ui.TextInputBase(bind(&a.path))
-			input.Label(tr(label))
+			input.Label(tr("Folder path"))
 			input.Placeholder(placeholder).AutoFocus()
 			input.OnSubmit(handler(a.openFromPicker))
 			input.Style(s.Grow(1), s.MinWidth(0), s.Height(38))
 			a.pickerPathFocus = recordedInput(input.Element)
-			a.pickerBrowseButton(narrow)
+			a.pickerBrowseButton()
 		})
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			pickerKeyHint("↵")
@@ -605,10 +598,9 @@ func (a *app) pickerPathView(narrow bool) {
 }
 
 // pickerBrowseButton is the end of the path field: it picks the folder the
-// field would otherwise have typed into it. A narrow field keeps its room for
-// the path, so there the button is its icon alone.
-func (a *app) pickerBrowseButton(narrow bool) {
-	browse := navButtonBase().Key("workspace-browse").Label(tr("Browse folder")).
+// field would otherwise have typed into it. Its icon leaves the room to the path.
+func (a *app) pickerBrowseButton() {
+	navButtonBase().Key("workspace-browse").Label(tr("Browse folder")).
 		Tooltip(tr("Choose a folder — it opens once you pick it")).
 		Style(themed(func(t *ui.Theme) s.Attr {
 			fill, hover := float32(0.12), float32(0.22)
@@ -617,19 +609,10 @@ func (a *app) pickerBrowseButton(narrow bool) {
 			}
 			return s.Of(s.Background(t.Accent.Alpha(fill)), s.Hover(s.Background(t.Accent.Alpha(hover))))
 		}), s.BorderWidth(0), s.Height(34), s.NoShrink(true), cornerRadius(5), classicBevel(true),
-			s.Align(s.Center), s.Justify(s.Center))
-	if narrow {
-		browse.Style(s.Width(34), s.Padding(0))
-	} else {
-		browse.Style(s.Padding(0, 12))
-	}
-	browse.Children(func() {
-		if narrow {
+			s.Align(s.Center), s.Justify(s.Center), s.Width(34), s.Padding(0)).
+		Children(func() {
 			ui.Icon(folderOpenIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
-			return
-		}
-		ui.Text(tr("Browse folder")).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.TextColor(s.Palette.Text))
-	}).OnClick(handler(a.browse))
+		}).OnClick(handler(a.browse))
 }
 
 func (a *app) pickerActionsView(split bool) {
