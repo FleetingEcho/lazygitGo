@@ -71,29 +71,36 @@ func (a *app) taggedSubject(subject string, selected func() bool, tagSize s.Attr
 	})
 }
 
-// commitTypePill draws the tag. On the chosen row's accent fill it takes the
-// row's own text color; a breaking change ends in "!". The word is in lower
-// case, as the convention has it, so that Git's own "Merge" lines up with it.
-func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool, size s.Attr) {
-	color := func(t *ui.Theme) s.Color {
-		if selected != nil && selected() {
-			return t.AccentText
-		}
-		return tag.color(t)
+// face is the tag's fill and outline. On the chosen row's accent fill they
+// cover it, so that the tag looks as it does on any other row.
+func (tag commitTypeTag) face(t *ui.Theme, chosen bool) (fill, border s.Color) {
+	c := tag.color(t)
+	fill, border = c.Alpha(0.18), c.Alpha(0.45)
+	if chosen {
+		behind := t.Resolve(t.Background)
+		behind.A = 255
+		fill, border = fill.Over(behind), border.Over(behind)
 	}
+	return fill, border
+}
+
+// commitTypePill draws the tag; a breaking change ends in "!". The word is in
+// lower case, as the convention has it, so that Git's own "Merge" lines up
+// with the others.
+func commitTypePill(tag commitTypeTag, breaking bool, selected func() bool, size s.Attr) {
 	text := strings.ToLower(tag.word)
 	if breaking {
 		text += "!"
 	}
 	pill := ui.Row().Style(s.Align(s.Center), s.Padding(0, 7), s.NoShrink(true), cornerRadius(9), restyled(func(t *ui.Theme) s.Attr {
-		c := color(t)
-		return s.Of(s.Background(c.Alpha(0.18)), s.BorderWidth(1), s.BorderColor(c.Alpha(0.45)))
+		fill, border := tag.face(t, selected != nil && selected())
+		return s.Of(s.Background(fill), s.BorderWidth(1), s.BorderColor(border))
 	}))
 	if breaking {
 		pill.Tooltip(tr("Breaking change"))
 	}
 	pill.Children(func() {
 		ui.Text(text).Style(s.FontWeight(s.Bold), s.SingleLine(true), size,
-			restyled(func(t *ui.Theme) s.Attr { return s.TextColor(color(t)) }))
+			restyled(func(t *ui.Theme) s.Attr { return s.TextColor(tag.color(t)) }))
 	})
 }
