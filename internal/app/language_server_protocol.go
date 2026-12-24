@@ -2,19 +2,14 @@ package app
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 const (
@@ -40,9 +35,12 @@ type languageServerConnection interface {
 }
 
 type languageServerLaunch struct {
-	Program               string
-	Arguments             []string
-	Root                  string
+	Program   string
+	Arguments []string
+	Root      string
+	// Remote is set when the server runs on the host of a remote workspace.
+	// Program is then a path there.
+	Remote                *remoteLanguageServerLaunch
 	Env                   []string
 	InitializationOptions map[string]any
 	// Settings answers the server's workspace/configuration requests, by the
@@ -134,7 +132,7 @@ type languageServerWrite struct {
 }
 
 type stdioLanguageServer struct {
-	command *exec.Cmd
+	process languageServerProcess
 	stdin   io.WriteCloser
 	reader  *bufio.Reader
 
@@ -160,49 +158,22 @@ type stdioLanguageServer struct {
 	// watched is the file changes the server registered for, by registration.
 	// mu guards it.
 	watched map[string][]languageServerWatchPattern
+	// texts is what the server has of each open document, when changes to it
+	// are sent alone. mu guards it.
+	texts map[string]string
 }
 
 func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConnection, error) {
-	// A server that outlives this process stops itself by its process id,
-	// which one inside WSL cannot see.
-	var processID any = os.Getpid()
-	var uris *wslURIs
-	command, inWSL := wslToolCommand(context.Background(), launch.Root, launch.Program, launch.Arguments)
-	if inWSL {
-		processID, uris = nil, newWSLURIs(launch.Root)
-	} else {
-		program, err := languageServerLookPath(launch.Program)
-		if err != nil {
-			return nil, err
-		}
-		command = exec.Command(program, launch.Arguments...)
-		repository.ConfigureBackgroundCommand(command)
-		command.Dir = launch.Root
-		command.Env = languageServerCommandEnvironment(command.Environ(), program, launch.Env)
-	}
-	stdin, err := command.StdinPipe()
+	started, err := startLanguageServerProcess(launch)
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		_ = stdin.Close()
-		return nil, err
-	}
-	stderr := &languageServerStderr{}
-	command.Stderr = stderr
-	// A process the server started may keep stderr open after the server ends.
-	command.WaitDelay = time.Second
-	if err := command.Start(); err != nil {
-		_ = stdin.Close()
-		return nil, err
-	}
-	excludeProcess(command.Process.Pid)
+	stderr := started.stderr
 	server := &stdioLanguageServer{
-		command:   command,
-		uris:      uris,
-		stdin:     stdin,
-		reader:    bufio.NewReader(stdout),
+		process:   started.process,
+		uris:      started.uris,
+		stdin:     started.stdin,
+		reader:    bufio.NewReader(started.stdout),
 		pending:   make(map[int64]chan languageServerResponse),
 		outgoing:  make(chan languageServerWrite, 256),
 		done:      make(chan error, 1),
@@ -220,7 +191,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 
 	rootURI := languageServerFileURI(launch.Root)
 	params := map[string]any{
-		"processId": processID,
+		"processId": started.processID,
 		"rootUri":   rootURI,
 		"capabilities": map[string]any{
 			"workspace": map[string]any{
@@ -232,6 +203,7 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				"fileOperations":        map[string]any{"willRename": true, "didRename": true},
 				"applyEdit":             launch.ApplyEdit != nil,
 				"executeCommand":        map[string]any{},
+				"symbol":                map[string]any{},
 				"didChangeWatchedFiles": map[string]any{"dynamicRegistration": launch.Notify != nil, "relativePatternSupport": true},
 			},
 			"window": map[string]any{"workDoneProgress": true, "showDocument": map[string]any{"support": launch.ShowDocument != nil}},
@@ -242,6 +214,9 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				"synchronization": map[string]any{"didSave": true},
 				"hover":           map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"definition":      map[string]any{"linkSupport": true},
+				"implementation":  map[string]any{"linkSupport": true},
+				"typeDefinition":  map[string]any{"linkSupport": true},
+				"callHierarchy":   map[string]any{},
 				"references":      map[string]any{},
 				"rename":          map[string]any{"prepareSupport": false},
 				"codeAction": map[string]any{
@@ -294,6 +269,9 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 	server.semanticTokenTypes = languageServerSemanticTokenLegend(initialized)
 	server.fileOperations = languageServerFileOperationsFrom(initialized)
 	server.abilities = languageServerAbilitiesFrom(initialized)
+	if launch.Remote != nil && languageServerTakesChanges(initialized) {
+		server.texts = make(map[string]string)
+	}
 	server.notify("initialized", map[string]any{})
 	return server, nil
 }
@@ -346,6 +324,10 @@ func languageServerSupportedFeatures(raw json.RawMessage) map[string]bool {
 	providers := map[string]string{
 		"textDocument/hover":               "hoverProvider",
 		"textDocument/definition":          "definitionProvider",
+		"textDocument/implementation":      "implementationProvider",
+		"textDocument/typeDefinition":      "typeDefinitionProvider",
+		languageCallsMethod:                "callHierarchyProvider",
+		workspaceSymbolMethod:              "workspaceSymbolProvider",
 		"textDocument/completion":          "completionProvider",
 		"textDocument/signatureHelp":       "signatureHelpProvider",
 		"textDocument/documentSymbol":      "documentSymbolProvider",
@@ -357,6 +339,28 @@ func languageServerSupportedFeatures(raw json.RawMessage) map[string]bool {
 		features[method] = languageServerFormattingProviderSupported(initialized.Capabilities[provider])
 	}
 	return features
+}
+
+// languageServerTakesChanges reports that a server accepts the changed part of
+// a document in place of all of it.
+func languageServerTakesChanges(initialized json.RawMessage) bool {
+	var value struct {
+		Capabilities struct {
+			Sync json.RawMessage `json:"textDocumentSync"`
+		} `json:"capabilities"`
+	}
+	if json.Unmarshal(initialized, &value) != nil {
+		return false
+	}
+	var kind int
+	if json.Unmarshal(value.Capabilities.Sync, &kind) != nil {
+		var options struct {
+			Change int `json:"change"`
+		}
+		_ = json.Unmarshal(value.Capabilities.Sync, &options)
+		kind = options.Change
+	}
+	return kind == 2
 }
 
 func (s *stdioLanguageServer) SupportsLanguageFeature(method string) bool {
@@ -373,15 +377,29 @@ func (s *stdioLanguageServer) DocumentFormatting() bool      { return s.document
 func (s *stdioLanguageServer) DocumentRangeFormatting() bool { return s.documentRangeFormatting }
 
 func (s *stdioLanguageServer) DidOpen(uri, language, text string, version uint64) {
+	s.mu.Lock()
+	if s.texts != nil {
+		s.texts[uri] = text
+	}
+	s.mu.Unlock()
 	s.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
 		"uri": uri, "languageId": language, "version": version, "text": text,
 	}})
 }
 
 func (s *stdioLanguageServer) DidChange(uri, text string, version uint64) {
+	change := map[string]any{"text": text}
+	s.mu.Lock()
+	if before, ok := s.texts[uri]; ok {
+		if part, ok := languageServerContentChange(before, text); ok {
+			change = part
+		}
+		s.texts[uri] = text
+	}
+	s.mu.Unlock()
 	s.notify("textDocument/didChange", map[string]any{
 		"textDocument":   map[string]any{"uri": uri, "version": version},
-		"contentChanges": []map[string]string{{"text": text}},
+		"contentChanges": []map[string]any{change},
 	})
 }
 
@@ -390,6 +408,9 @@ func (s *stdioLanguageServer) DidSave(uri string) {
 }
 
 func (s *stdioLanguageServer) DidClose(uri string) {
+	s.mu.Lock()
+	delete(s.texts, uri)
+	s.mu.Unlock()
 	s.notify("textDocument/didClose", map[string]any{"textDocument": map[string]string{"uri": uri}})
 }
 
@@ -500,8 +521,8 @@ func (s *stdioLanguageServer) interruptWrites() {
 	if s.stdin != nil {
 		_ = s.stdin.Close()
 	}
-	if s.command != nil && s.command.Process != nil {
-		_ = s.command.Process.Kill()
+	if s.process != nil {
+		s.process.Kill()
 	}
 }
 
@@ -509,8 +530,8 @@ func (s *stdioLanguageServer) writeLoop() {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			reportBackgroundPanic(recovered)
-			if s.command != nil && s.command.Process != nil {
-				_ = s.command.Process.Kill()
+			if s.process != nil {
+				s.process.Kill()
 			}
 		}
 	}()
@@ -522,7 +543,7 @@ func (s *stdioLanguageServer) writeLoop() {
 				item.flushed <- err
 			}
 			if err != nil {
-				_ = s.command.Process.Kill()
+				s.process.Kill()
 				return
 			}
 		case <-s.closed:
@@ -669,8 +690,7 @@ func (s *stdioLanguageServer) finish(readErr error) {
 			answer <- languageServerResponse{err: errors.New("language server stopped")}
 		}
 		s.mu.Unlock()
-		waitErr := s.command.Wait()
-		includeProcess(s.command.Process.Pid)
+		waitErr := s.process.Wait()
 		if readErr != nil && !errors.Is(readErr, io.EOF) {
 			waitErr = readErr
 		}
@@ -691,7 +711,7 @@ func (s *stdioLanguageServer) Close() {
 	select {
 	case <-s.done:
 	case <-time.After(time.Second):
-		_ = s.command.Process.Kill()
+		s.process.Kill()
 		select {
 		case <-s.done:
 		case <-time.After(time.Second):

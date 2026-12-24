@@ -53,7 +53,7 @@ func (a *app) problemScanPaths() (paths []string, truncated bool) {
 
 // startProblemScan begins loading every file the servers cover.
 func (a *app) startProblemScan() {
-	if a.code.scan.running() || a.snapshot.Root == "" || a.location.IsRemote() {
+	if a.code.scan.running() || a.snapshot.Root == "" {
 		return
 	}
 	paths, truncated := a.problemScanPaths()

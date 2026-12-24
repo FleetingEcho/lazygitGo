@@ -161,7 +161,10 @@ func (s *stdioLanguageServer) DidChangeWatchedFiles(changes []languageServerFile
 }
 
 // languageServerFileStamp tells two versions of a file apart.
-type languageServerFileStamp struct{ size, modified int64 }
+type languageServerFileStamp struct {
+	size, modified int64
+	version        string // in place of both, as a remote host tells them
+}
 
 // languageServerFileWatch is what one server was last told about the files.
 type languageServerFileWatch struct {
@@ -178,7 +181,7 @@ type languageServerFileWatch struct {
 // them and reports what changed: those named, by their paths in the workspace,
 // or every one.
 func (a *app) checkLanguageServerFiles(names ...string) {
-	if a.location.IsRemote() || a.snapshot.Root == "" {
+	if a.snapshot.Root == "" {
 		return
 	}
 	live := a.languageServerConnections()
@@ -237,9 +240,20 @@ func (a *app) scanLanguageServerFiles(connection languageServerConnection, watch
 		files = slices.Clone(a.code.files)
 	}
 	watch.running, watch.all, watch.names, watch.fresh = true, false, nil, false
+	stat := statLanguageServerFiles
+	if a.location.IsRemote() {
+		client, err := a.remoteWorkspaceClient()
+		if err != nil {
+			watch.running = false
+			return
+		}
+		stat = func(root string, names []string) (map[string]languageServerFileStamp, error) {
+			return statRemoteLanguageFiles(client, root, names)
+		}
+	}
 	go func() {
 		defer a.recoverBackground()
-		next, changes := compareLanguageServerFiles(root, patterns, known, files, names, all)
+		next, changes, err := compareLanguageServerFiles(stat, root, patterns, known, files, names, all)
 		if !ready {
 			changes = nil
 		} else if fresh {
@@ -248,6 +262,12 @@ func (a *app) scanLanguageServerFiles(connection languageServerConnection, watch
 		a.updateChanged(func() bool {
 			watch.running = false
 			if a.lsp.watches[connection] != watch || generation != a.generation || root != a.snapshot.Root {
+				return false
+			}
+			if err != nil {
+				// The host did not answer. What was to be looked at still is,
+				// with the next change.
+				watch.all = true
 				return false
 			}
 			watch.files, watch.ready = next, true
@@ -262,15 +282,28 @@ func (a *app) scanLanguageServerFiles(connection languageServerConnection, watch
 	}()
 }
 
+// statLanguageServerFiles returns the size and time of files of the workspace,
+// leaving out those that are gone.
+func statLanguageServerFiles(root string, names []string) (map[string]languageServerFileStamp, error) {
+	stamps := make(map[string]languageServerFileStamp, len(names))
+	for _, name := range names {
+		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(name))); err == nil && info.Mode().IsRegular() {
+			stamps[name] = languageServerFileStamp{size: info.Size(), modified: info.ModTime().UnixNano()}
+		}
+	}
+	return stamps, nil
+}
+
 // compareLanguageServerFiles looks at files, and at names, on disk. It returns
 // what known becomes and how it differs. known itself is left as it is.
-func compareLanguageServerFiles(root string, patterns []languageServerWatchPattern, known map[string]languageServerFileStamp,
-	files []string, names map[string]bool, all bool) (map[string]languageServerFileStamp, []languageServerFileChange) {
-	next := make(map[string]languageServerFileStamp, len(known))
-	for name, stamp := range known {
-		next[name] = stamp
+func compareLanguageServerFiles(stat func(root string, names []string) (map[string]languageServerFileStamp, error), root string,
+	patterns []languageServerWatchPattern, known map[string]languageServerFileStamp,
+	files []string, names map[string]bool, all bool) (map[string]languageServerFileStamp, []languageServerFileChange, error) {
+	type watched struct {
+		name, full, slashed string
 	}
-	var changes []languageServerFileChange
+	var wanted []watched
+	var asked []string
 	seen := make(map[string]bool, len(files)+len(names))
 	look := func(name string) {
 		if seen[name] || !validCodeRelativePath(name) {
@@ -279,26 +312,10 @@ func compareLanguageServerFiles(root string, patterns []languageServerWatchPatte
 		seen[name] = true
 		full := filepath.Join(root, filepath.FromSlash(name))
 		slashed := strings.ReplaceAll(full, `\`, "/")
-		before, had := known[name]
-		if !had && !languageServerWatchWants(patterns, name, slashed, 7) {
+		if _, had := known[name]; !had && !languageServerWatchWants(patterns, name, slashed, 7) {
 			return
 		}
-		var kind int
-		if info, err := os.Stat(full); err == nil && info.Mode().IsRegular() {
-			stamp := languageServerFileStamp{size: info.Size(), modified: info.ModTime().UnixNano()}
-			next[name] = stamp
-			if !had {
-				kind = languageServerFileCreated
-			} else if stamp != before {
-				kind = languageServerFileChanged
-			}
-		} else if had {
-			delete(next, name)
-			kind = languageServerFileDeleted
-		}
-		if kind != 0 && languageServerWatchWants(patterns, name, slashed, 1<<(kind-1)) {
-			changes = append(changes, languageServerFileChange{URI: languageServerFileURI(full), Type: kind})
-		}
+		wanted, asked = append(wanted, watched{name, full, slashed}), append(asked, name)
 	}
 	for name := range names {
 		look(name)
@@ -311,6 +328,33 @@ func compareLanguageServerFiles(root string, patterns []languageServerWatchPatte
 			look(name)
 		}
 	}
+	stamps, err := stat(root, asked)
+	if err != nil {
+		return nil, nil, err
+	}
+	next := make(map[string]languageServerFileStamp, len(known))
+	for name, stamp := range known {
+		next[name] = stamp
+	}
+	var changes []languageServerFileChange
+	for _, file := range wanted {
+		before, had := known[file.name]
+		var kind int
+		if stamp, there := stamps[file.name]; there {
+			next[file.name] = stamp
+			if !had {
+				kind = languageServerFileCreated
+			} else if stamp != before {
+				kind = languageServerFileChanged
+			}
+		} else if had {
+			delete(next, file.name)
+			kind = languageServerFileDeleted
+		}
+		if kind != 0 && languageServerWatchWants(patterns, file.name, file.slashed, 1<<(kind-1)) {
+			changes = append(changes, languageServerFileChange{URI: languageServerFileURI(file.full), Type: kind})
+		}
+	}
 	slices.SortFunc(changes, func(x, y languageServerFileChange) int { return strings.Compare(x.URI, y.URI) })
-	return next, changes
+	return next, changes, nil
 }

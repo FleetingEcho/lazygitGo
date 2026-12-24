@@ -240,42 +240,46 @@ type codeState struct {
 	// autoSaving is set while auto-save writes a file: such a save leaves the
 	// text as typed, and the trailing-space and final-newline rules of
 	// .editorconfig wait for a save the user asks for.
-	autoSaving           bool
-	languageDialog       codeLanguageDialog
-	languageDocument     *codeDocument
-	languageOffset       int
-	languageRename       string
-	languageError        string
-	languageSymbols      languageSymbolsViewState
-	languageActions      []languageServerCodeAction
-	shortcutQuery        string
-	shortcutRecording    string
-	shortcutSlot         int
-	shortcutError        string
-	languageReferences   []languageServerLocation
-	languagePeekPath     string
-	languagePeekState    *editor.State
-	languagePeekLine     int
-	languagePeekLoading  bool
-	recoveryRoot         string
-	recoverySignature    localFileStamp
-	recoverySeq          uint64
-	recoveryLoaded       bool
-	recoveryEntries      map[string]codeRecoveryEntry
-	recoveryEntriesSeq   uint64
-	recoveryInput        []codeRecoveryDocumentInput
-	recoveryInputEntries uint64
-	recoveryInputValid   bool
-	recoveryWrites       *codeRecoveryWriteCoordinator
-	paneWidth            float32
-	list                 listState
-	files                []string
-	paletteFiles         paletteFileMatches
-	paletteHistoryFiles  paletteFileMatches
-	visiblePaths         []string
-	rows                 []fileTreeRow
-	selectedRow          int
-	selectedSource       int
+	autoSaving         bool
+	languageDialog     codeLanguageDialog
+	languageDocument   *codeDocument
+	languageOffset     int
+	languageRename     string
+	languageError      string
+	languageSymbols    languageSymbolsViewState
+	languageActions    []languageServerCodeAction
+	shortcutQuery      string
+	shortcutRecording  string
+	shortcutSlot       int
+	shortcutError      string
+	languageReferences []languageServerLocation
+	// languageReferencesTitle names a list of other places than references.
+	languageReferencesTitle string
+	workspaceSymbols        workspaceSymbolsState
+	languageCalls           languageCallsState
+	languagePeekPath        string
+	languagePeekState       *editor.State
+	languagePeekLine        int
+	languagePeekLoading     bool
+	recoveryRoot            string
+	recoverySignature       localFileStamp
+	recoverySeq             uint64
+	recoveryLoaded          bool
+	recoveryEntries         map[string]codeRecoveryEntry
+	recoveryEntriesSeq      uint64
+	recoveryInput           []codeRecoveryDocumentInput
+	recoveryInputEntries    uint64
+	recoveryInputValid      bool
+	recoveryWrites          *codeRecoveryWriteCoordinator
+	paneWidth               float32
+	list                    listState
+	files                   []string
+	paletteFiles            paletteFileMatches
+	paletteHistoryFiles     paletteFileMatches
+	visiblePaths            []string
+	rows                    []fileTreeRow
+	selectedRow             int
+	selectedSource          int
 	// treeDirty is set by folder folding. Stable frames retain the already
 	// sorted rows instead of rebuilding a large repository tree every frame.
 	treeDirty     bool
@@ -1382,6 +1386,14 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 	if filepath.Base(document.path) == ".editorconfig" {
 		a.forgetEditorConfigs()
 	}
+	a.languageServersDocumentSaved(document)
+	a.requestCodeBlame(document)
+	a.flitChanged(document.path)
+}
+
+// languageServersDocumentSaved tells the servers of a document that it is on
+// disk as they have it.
+func (a *app) languageServersDocumentSaved(document *codeDocument) {
 	if a.lsp.goServer != nil && strings.EqualFold(filepath.Ext(document.path), ".go") {
 		a.syncGoLanguageServerDocument(document.path, document)
 		a.lsp.goServer.DidSave(languageServerFileURI(a.workingFilePath(document.path)))
@@ -1390,8 +1402,6 @@ func (a *app) saveCodeDocumentWithOverwrite(document *codeDocument, overwrite bo
 		a.syncManagedLanguageServerDocument(server, document.path, document)
 		server.connection.DidSave(languageServerFileURI(a.workingFilePath(document.path)))
 	}
-	a.requestCodeBlame(document)
-	a.flitChanged(document.path)
 }
 
 func (a *app) confirmCodeDocumentConflict(document *codeDocument) {

@@ -23,6 +23,8 @@ const (
 	codeLanguageDialogReferences
 	codeLanguageDialogSymbols
 	codeLanguageDialogPeek
+	codeLanguageDialogWorkspaceSymbols
+	codeLanguageDialogCalls
 )
 
 type languageServerCodeAction struct {
@@ -171,7 +173,7 @@ func (a *app) languageServerActionRequest(document *codeDocument, sequence *uint
 
 func (a *app) openLanguageRename(document *codeDocument) {
 	offset, ok := codeLanguageOffset(document)
-	if !ok || document.readOnly || a.location.IsRemote() {
+	if !ok || document.readOnly {
 		return
 	}
 	text := document.state.Buffer.String()
@@ -211,7 +213,7 @@ func (a *app) submitLanguageRename() {
 
 func (a *app) requestLanguageCodeActions(document *codeDocument) {
 	offset, ok := codeLanguageOffset(document)
-	if !ok || document.readOnly || a.location.IsRemote() {
+	if !ok || document.readOnly {
 		return
 	}
 	start, end := offset, offset
@@ -334,9 +336,10 @@ func (a *app) requestLanguagePeekDefinition(document *codeDocument) {
 			a.code.languagePeekState = nil
 			a.code.languageError = ""
 			definitionSequence := document.definitionSeq
+			read := a.readLanguageServerFile()
 			go func() {
 				defer a.recoverBackground()
-				content, readErr := readWorkingFile(filename)
+				content, readErr := read(filename)
 				a.updateChanged(func() bool {
 					if a.code.languageDialog != codeLanguageDialogPeek || a.code.languageDocument != document ||
 						a.code.languagePeekPath != filename || document.definitionSeq != definitionSequence {
@@ -411,6 +414,11 @@ func (a *app) closeCodeLanguageDialog() {
 	// transient view state when the whole modal can safely be built again.
 	a.code.languageActions = nil
 	a.code.languageReferences = nil
+	a.code.languageReferencesTitle = ""
+	// Late answers find another sequence; the lists stay for the click that
+	// closes the dialog, as above.
+	a.code.workspaceSymbols.sequence++
+	a.code.languageCalls.sequence++
 	a.code.languagePeekPath = ""
 	a.code.languagePeekState = nil
 	a.code.languagePeekLoading = false
@@ -448,11 +456,17 @@ func (a *app) openLanguageSymbols(document *codeDocument) {
 func (a *app) codeLanguageDialogView() {
 	kind := live(func() int { return int(a.code.languageDialog) })
 	modalOverlay(func() bool {
-		return a.code.languageDialog != codeLanguageDialogNone && a.code.languageDialog != codeLanguageDialogSymbols
+		switch a.code.languageDialog {
+		case codeLanguageDialogNone, codeLanguageDialogSymbols, codeLanguageDialogWorkspaceSymbols, codeLanguageDialogCalls:
+			return false
+		}
+		return true
 	}, func() {
 		ui.DynamicOn(kind, func(int) { a.codeLanguageActionDialog() })
 	})
 	modalOverlay(func() bool { return a.code.languageDialog == codeLanguageDialogSymbols }, a.languageSymbolDialogView)
+	modalOverlay(func() bool { return a.code.languageDialog == codeLanguageDialogWorkspaceSymbols }, a.workspaceSymbolDialogView)
+	modalOverlay(func() bool { return a.code.languageDialog == codeLanguageDialogCalls }, a.languageCallsDialogView)
 }
 
 func (a *app) codeLanguageActionDialog() {
@@ -462,6 +476,9 @@ func (a *app) codeLanguageActionDialog() {
 		title, subtitle = "Quick Fix", "Actions offered by the language server"
 	case codeLanguageDialogReferences:
 		title, subtitle = "References", "Locations reported by the language server"
+		if a.code.languageReferencesTitle != "" {
+			title = a.code.languageReferencesTitle
+		}
 	case codeLanguageDialogPeek:
 		title, subtitle = "Peek Definition", a.code.languagePeekPath
 	}

@@ -16,6 +16,12 @@ func (a *app) languageServerCatalog() {
 	})
 	ui.Text(tr("Search, download, update, and configure language servers managed by lazygitGo.")).
 		Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
+	if a.location.IsRemote() {
+		// Asks the host what it has, for the rows below.
+		a.followLanguageServerHost()
+		ui.Text(tr("The open workspace is on another machine: its language servers run there and are downloaded to it.")).
+			Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
+	}
 	search := searchField(bind(&a.lsp.catalogQuery))
 	search.Placeholder(tr("Search by language, server, or command"))
 	recordedField(search.Element).Label(tr("Search language servers")).Style(s.MaxWidth(560))
@@ -57,7 +63,7 @@ func (a *app) languageServerCatalog() {
 func (a *app) languageServerCatalogRowKey(profile languageServerProfile) string {
 	return fmt.Sprint(profile, a.languageServerCatalogProfileEnabled(profile), a.lsp.installing[profile.ID],
 		a.lsp.uninstalling[profile.ID], a.ownedManagedLanguageServer(profile.ID), a.lsp.catalogSelected == profile.ID,
-		a.lsp.drafts[profile.ID] != nil)
+		a.lsp.drafts[profile.ID] != nil, a.remoteLanguageServerProgram(profile.ID), a.canInstallLanguageServer(profile.ID))
 }
 
 func (a *app) toggleLanguageServerProfile(profile languageServerProfile, enabled bool) {
@@ -232,7 +238,7 @@ func (a *app) languageServerCatalogRow(profile languageServerProfile) {
 			flatToggleIconButton(toggleLabel, toggleLabel, toggleIcon, 16, 4, func() bool { return enabled }, func() {
 				a.toggleLanguageServerProfile(profile, !enabled)
 			})
-			if !profile.Custom && languageServerInstallable(profile.ID) {
+			if !profile.Custom && a.canInstallLanguageServer(profile.ID) {
 				installLabel, installIcon := "Download", downloadIcon
 				if enabled && a.languageServerExecutableAvailable(profile) {
 					installLabel, installIcon = "Update", updateIcon

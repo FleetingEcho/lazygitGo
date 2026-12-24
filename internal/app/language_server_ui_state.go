@@ -32,6 +32,8 @@ type languageServerUIState struct {
 	goRestartUsed    bool
 	goDocs           map[string]uint64
 	additional       map[string]*managedLanguageServer
+	// remote is the host of the open remote workspace, once servers are wanted.
+	remote *remoteLanguageHost
 	// watches is what each server was last told of the files it asked about.
 	watches map[languageServerConnection]*languageServerFileWatch
 	// stopped holds the servers the user stopped by hand. The sync that runs on

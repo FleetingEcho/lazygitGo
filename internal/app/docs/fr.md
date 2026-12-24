@@ -379,6 +379,7 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 - L’**enregistrement automatique** enregistre un fichier modifié 3 secondes après la dernière frappe. Désactivez-le ou changez le délai dans **Paramètres → Éditeur**.
 - **Formater à l’enregistrement** et **Organiser les imports à l’enregistrement** (**Paramètres → Éditeur**, désactivés au départ) mettent en ordre le fichier que vous enregistrez avec `Cmd/Ctrl+S`. L’enregistrement automatique laisse le texte tel que vous l’avez saisi.
 - Choisir une complétion ajoute aussi l’import dont elle a besoin, et **Correction rapide** (clic droit) exécute les commandes propres au serveur de langage, s’il en propose.
+- Un clic droit sur un symbole propose **Aller à l’implémentation**, **Aller à la définition du type**, **Rechercher des références** et **Afficher la hiérarchie des appels** (qui l’appelle, et ce qu’il appelle). `Ctrl+Shift+T` trouve par son nom un symbole de n’importe quel fichier. Les raccourcis se changent dans les paramètres.
 - Le `.editorconfig` du projet est respecté : indentation et largeur de tabulation pendant la saisie, fins de ligne, espaces en fin de ligne et saut de ligne final à l’enregistrement avec `Cmd/Ctrl+S`.
 - Les serveurs de langage (**Paramètres → LSP**) incluent Java (nécessite Java 25), Kotlin (nécessite Java 17), Swift (fourni avec la chaîne d’outils Swift) et Dart (fourni avec le SDK Dart).
 - **Mettre le document en forme** dans le menu ; `Cmd/Ctrl+Alt+C` copie une référence de ligne.
@@ -400,6 +401,8 @@ Ajoutez un profil avec **Se connecter en SSH** sur l’accueil : ssh-agent, clé
 Vous pouvez aussi saisir une adresse sur l’accueil : `ssh://user@host/path`, `docker://container/path`, `podman://container/path` ou, sous Windows, `wsl://Ubuntu/path`. La commande `lazygitgo` accepte les mêmes. Pour un hôte sans profil enregistré, le formulaire s’ouvre prérempli.
 
 Un badge SSH portant le nom du profil, à côté du nom du dépôt, indique que vous travaillez sur un hôte distant.
+
+Les serveurs de langage s’y exécutent aussi, par la même connexion, dans les espaces SSH comme dans les conteneurs. lazygitGo les cherche dans le `PATH` de votre shell sur l’hôte ; s’il en manque un, **Télécharger** l’installe dans `~/.local/share/lazygitGo` sur l’hôte. Ceux de Go, npm, Python, Ruby et .NET ont besoin de cet outil sur l’hôte. Les autres sont téléchargés par cet ordinateur, puis envoyés.
 
 ### Dépôts dans WSL
 

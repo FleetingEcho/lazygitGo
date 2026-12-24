@@ -37,11 +37,7 @@ type managedLanguageServer struct {
 }
 
 func (a *app) syncAdditionalLanguageServers() {
-	if a.location.IsRemote() {
-		a.stopAdditionalLanguageServers()
-		return
-	}
-	if a.settingsUI.open || a.snapshot.Root == "" {
+	if a.settingsUI.open || a.snapshot.Root == "" || a.location.IsRemote() && a.remoteLanguageHostReady() == nil {
 		a.stopAdditionalLanguageServers()
 		return
 	}
@@ -84,6 +80,11 @@ func (a *app) syncAdditionalLanguageServers() {
 			a.lsp.additional[id] = server
 		}
 		if id == "rust" {
+			if a.location.IsRemote() && !a.code.filesLoaded {
+				// The list tells which projects there are, and starting over
+				// once it is read would cost a second look at all of them.
+				continue
+			}
 			var inputs []string
 			for path := range documents {
 				inputs = append(inputs, path)
@@ -112,7 +113,7 @@ func (a *app) syncAdditionalLanguageServers() {
 			// A managed install or PATH change can make an executable available
 			// after this state was recorded. Clear it only after availability is
 			// validated again, then use the normal guarded startup path.
-			if server.missing && (server.profile.Custom || a.languageServerExecutableAvailable(server.profile)) {
+			if server.missing && a.languageServerStartable(server.profile) {
 				server.missing = false
 			}
 			if !server.starting && !server.missing && (server.error == "" || server.restartPending) {
@@ -148,7 +149,7 @@ func (a *app) syncAdditionalLanguageServers() {
 }
 
 func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
-	if !server.profile.Custom && !a.languageServerExecutableAvailable(server.profile) {
+	if !a.languageServerStartable(server.profile) {
 		server.starting = false
 		server.analyzing = false
 		server.missing = true
@@ -156,9 +157,14 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 		return
 	}
 	server.missing = false
+	if a.remoteLanguageServersFull() {
+		return
+	}
 	_, arguments := languageServerProgram(a.settings.LanguageServers, server.profile)
-	programs := a.languageServerCandidates(server.profile)
-	program := programs[0]
+	var programs []string
+	if !a.location.IsRemote() {
+		programs = a.languageServerCandidates(server.profile)
+	}
 	id, dataDir := server.profile.ID, a.dataDir()
 	workspaceFiles := append([]string(nil), a.code.files...)
 	var openFiles []string
@@ -178,7 +184,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 		root = server.workspaceKey
 	}
 	launch := languageServerLaunch{
-		Program: program, Arguments: arguments, Root: root, Env: a.languageServerEnvironmentFor(server.profile),
+		Arguments: arguments, Root: root,
 		InitializeTimeout: server.profile.InitializeTimeout,
 		Notify: func(method string, params json.RawMessage) {
 			a.handleManagedLanguageServerNotification(server, sequence, method, params)
@@ -190,11 +196,20 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 			a.showLanguageServerCommandDocument(a.managedLanguageServerConnection(server, sequence), params, reply)
 		},
 	}
+	var remoteClient remoteWorkspaceClient
+	var remoteTools remoteLanguageTools
+	if a.location.IsRemote() {
+		programs = a.prepareRemoteLanguageServerLaunch(&launch, server.profile)
+		remoteClient, remoteTools = a.lsp.remote.client, a.lsp.remote.tools
+	} else {
+		launch.Program, launch.Env = programs[0], a.languageServerEnvironmentFor(server.profile)
+	}
 	go func() {
 		defer a.recoverBackground()
-		launch.InitializationOptions = languageServerInitializationOptions(id, dataDir, launch.Root)
 		launch.Settings = languageServerConfiguration(id)
-		if id == "rust" {
+		if launch.Remote != nil {
+			launch.InitializationOptions = remoteLanguageServerOptions(remoteClient, remoteTools, id, launch.Root, workspaceFiles, openFiles)
+		} else if launch.InitializationOptions = languageServerInitializationOptions(id, dataDir, launch.Root); id == "rust" {
 			launch.InitializationOptions = rustLanguageServerInitializationOptions(launch.Root, workspaceFiles, openFiles)
 		}
 		connection, err := connectLanguageServerCandidates(launch, programs)
@@ -228,15 +243,31 @@ var languageServerStat = os.Stat
 // A repository can contain independent Cargo workspaces even when it has a
 // root manifest. Link the nearest project for each open document.
 func rustLanguageServerInitializationOptions(root string, files, openFiles []string) map[string]any {
+	return rustLanguageServerOptionsOn(rustWorkspaceDisk{
+		regular: func(name string) bool {
+			info, err := languageServerStat(name)
+			return err == nil && info.Mode().IsRegular()
+		},
+		workspaces: resolveRustCargoWorkspaces,
+	}, root, files, openFiles)
+}
+
+// rustWorkspaceDisk is where the projects are: this computer or a remote host.
+type rustWorkspaceDisk struct {
+	regular    func(name string) bool
+	workspaces func(projects map[string]bool) map[string]bool
+}
+
+func rustLanguageServerOptionsOn(disk rustWorkspaceDisk, root string, files, openFiles []string) map[string]any {
 	projects := make(map[string]bool)
-	rootProject := rustProjectIn(root)
+	rootProject := disk.projectIn(root)
 	if rootProject == "" {
 		for _, file := range files {
 			if !validCodeRelativePath(file) || (filepath.Base(file) != "Cargo.toml" && filepath.Base(file) != "rust-project.json") {
 				continue
 			}
 			full := filepath.Join(root, filepath.FromSlash(file))
-			if info, err := languageServerStat(full); err == nil && info.Mode().IsRegular() {
+			if disk.regular(full) {
 				projects[full] = true
 			}
 		}
@@ -247,7 +278,7 @@ func rustLanguageServerInitializationOptions(root string, files, openFiles []str
 		}
 		project := rootProject
 		for directory := filepath.Dir(filepath.FromSlash(file)); directory != "."; directory = filepath.Dir(directory) {
-			if nested := rustProjectIn(filepath.Join(root, directory)); nested != "" {
+			if nested := disk.projectIn(filepath.Join(root, directory)); nested != "" {
 				project = nested
 				break
 			}
@@ -261,7 +292,7 @@ func rustLanguageServerInitializationOptions(root string, files, openFiles []str
 		projects[rootProject] = true
 	}
 	if rootProject != "" && len(projects) > 1 {
-		projects = resolveRustCargoWorkspaces(projects)
+		projects = disk.workspaces(projects)
 	}
 	onlyStandalone := true
 	linked := make([]string, 0, len(projects))
@@ -274,6 +305,8 @@ func rustLanguageServerInitializationOptions(root string, files, openFiles []str
 		"linkedProjects": linked,
 		// It watches the files by itself, those Git ignores included.
 		"files": map[string]any{"watcher": "server"},
+		// It finds only types unless told, and the user looks for any symbol.
+		"workspace": map[string]any{"symbol": map[string]any{"search": map[string]any{"kind": "all_symbols"}}},
 		"inlayHints": map[string]any{
 			"closingBraceHints":      map[string]any{"minLines": 3},
 			"closureReturnTypeHints": map[string]any{"enable": "always"},
@@ -288,10 +321,10 @@ func rustLanguageServerInitializationOptions(root string, files, openFiles []str
 	return options
 }
 
-func rustProjectIn(directory string) string {
+func (d rustWorkspaceDisk) projectIn(directory string) string {
 	for _, name := range []string{"Cargo.toml", "rust-project.json"} {
 		path := filepath.Join(directory, name)
-		if info, err := languageServerStat(path); err == nil && info.Mode().IsRegular() {
+		if d.regular(path) {
 			return path
 		}
 	}

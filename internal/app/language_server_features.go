@@ -425,29 +425,11 @@ func (a *app) openLanguageServerDefinition(source codeNavigationLocation, locati
 }
 
 func firstLanguageServerLocation(raw json.RawMessage) (languageServerLocation, bool) {
-	if len(raw) == 0 || string(raw) == "null" {
+	locations := languageServerLocations(raw)
+	if len(locations) == 0 {
 		return languageServerLocation{}, false
 	}
-	var locations []languageServerLocation
-	if raw[0] == '[' {
-		if json.Unmarshal(raw, &locations) != nil || len(locations) == 0 {
-			return languageServerLocation{}, false
-		}
-	} else {
-		locations = make([]languageServerLocation, 1)
-		if json.Unmarshal(raw, &locations[0]) != nil {
-			return languageServerLocation{}, false
-		}
-	}
-	location := locations[0]
-	if location.TargetURI != "" {
-		location.URI = location.TargetURI
-		location.Range = location.TargetSelectionRange
-		if location.Range == (languageServerRange{}) {
-			location.Range = location.TargetRange
-		}
-	}
-	return location, location.URI != ""
+	return locations[0], true
 }
 
 func languageServerRepositoryPath(root, uri string) (string, bool) {
@@ -503,7 +485,10 @@ func (a *app) openCodeLanguageServerLocation(path string, position languageServe
 
 func (a *app) openExternalCodeLanguageServerLocation(name string, position languageServerPosition) {
 	name = filepath.Clean(name)
-	if !filepath.IsAbs(name) || editor.LanguageFor(name) == nil {
+	if a.location.IsRemote() {
+		name = filepath.ToSlash(name)
+	}
+	if !a.absoluteCodePath(name) || editor.LanguageFor(name) == nil {
 		return
 	}
 	a.openCodeDocumentLocation(name, name, true, 0, 0, false)
@@ -572,7 +557,7 @@ func (a *app) navigateCodeHistory(back bool) {
 		if document := a.code.documents[target.path]; document != nil {
 			a.openCodeDocumentLocation(target.path, document.diskPath, false, target.line, target.column, false)
 		}
-	} else if filepath.IsAbs(target.path) {
+	} else if a.absoluteCodePath(target.path) {
 		a.openCodeDocumentLocation(target.path, target.path, true, target.line, target.column, false)
 	} else {
 		a.openCodeLocation(target.path, target.line, target.column)

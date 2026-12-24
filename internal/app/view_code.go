@@ -976,9 +976,6 @@ func (a *app) codeLanguageServerStatuses() []codeLanguageServerStatus {
 // codeLanguageServerRows keeps workspace statuses and offers setup for the
 // current file even before its primary server has been enabled.
 func (a *app) codeLanguageServerRows() []codeLanguageServerStatus {
-	if a.location.IsRemote() {
-		return nil
-	}
 	statuses := a.codeLanguageServerStatuses()
 	document := a.activeCodeDocument()
 	if document == nil || !document.loaded || document.binary {
@@ -998,6 +995,13 @@ func (a *app) codeLanguageServerRows() []codeLanguageServerStatus {
 	if !ok || slices.ContainsFunc(statuses, func(status codeLanguageServerStatus) bool { return status.id == profile.ID }) {
 		return statuses
 	}
+	if a.location.IsRemote() && a.remoteLanguageHostReady() == nil {
+		// What the host has is not known yet, or could not be asked.
+		if host := a.lsp.remote; host != nil && host.err != "" && languageServerProfileEnabled(a.settings.LanguageServers, profile) {
+			return slices.Insert(statuses, 0, codeLanguageServerStatus{id: profile.ID, name: profile.Name, failed: true, detail: host.err})
+		}
+		return statuses
+	}
 	status := codeLanguageServerStatus{
 		id: profile.ID, name: profile.Name,
 		installing: a.lsp.installing[profile.ID], removing: a.lsp.uninstalling[profile.ID],
@@ -1006,7 +1010,7 @@ func (a *app) codeLanguageServerRows() []codeLanguageServerStatus {
 		status.missing = !a.languageServerExecutableAvailable(profile)
 		status.canEnable = !status.missing && !languageServerProfileEnabled(a.settings.LanguageServers, profile)
 		// A server that is neither here nor downloadable has nothing to offer.
-		if !status.missing && !status.canEnable || status.missing && !languageServerInstallable(profile.ID) {
+		if !status.missing && !status.canEnable || status.missing && !a.canInstallLanguageServer(profile.ID) {
 			return statuses
 		}
 	}
@@ -1148,8 +1152,11 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 	case status.canEnable:
 		label, color = tr("Disabled"), theme.TextMuted
 	case status.missing:
-		// The Download button says it.
+		// The Download button says it, where there is one.
 		label, color = "", theme.Warning
+		if status.custom || !a.canInstallLanguageServer(status.id) {
+			label = tr("Not installed")
+		}
 	case status.analyzing:
 		label, color = tr("Analyzing…"), theme.Warning
 	case status.starting:
@@ -1178,7 +1185,7 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 				}))
 		}
 		if !status.stopped && !status.custom && !status.installing && !status.removing &&
-			(status.missing || status.failed || status.canEnable) && languageServerInstallable(status.id) &&
+			(status.missing || status.failed || status.canEnable) && a.canInstallLanguageServer(status.id) &&
 			!a.wslDistroLanguageServer(status.id) {
 			action := tr("Install managed")
 			if status.missing || status.canEnable {
@@ -1203,7 +1210,7 @@ func (a *app) codeEditorPane() {
 	pane.OnShortcut(ui.Ctrl, ui.KeyMinus, handler(func() { a.navigateCodeHistory(true) }))
 	pane.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyMinus, handler(func() { a.navigateCodeHistory(false) }))
 	a.codeEditorOutlineShortcuts(pane)
-	a.codeEditorBookmarkShortcuts(pane)
+	a.codeEditorActionShortcuts(pane)
 	pane.Children(func() {
 		ui.Watch(uiRevision().Get, func(_, _ int) { a.keepActiveCodeTab() })
 		ui.DynamicOn(live(func() *editorComparison { return a.code.comparison }), func(c *editorComparison) {

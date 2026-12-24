@@ -62,13 +62,14 @@ func languageServerInstallable(id string) bool {
 }
 
 func (a *app) offerLanguageServerInstall(path string) {
-	if a.location.IsRemote() || a.settingsUI.open {
+	if a.settingsUI.open || a.location.IsRemote() && a.remoteLanguageHostReady() == nil {
+		// The host is still being asked; the offer comes with its answer.
 		return
 	}
 	recommended, _ := a.recommendedLanguageServerProfile(path)
 	for _, profile := range languageServerProfiles {
 		_, matches := languageServerProfileForPath(profile, path)
-		if !matches || a.lsp.installPrompted[profile.ID] || a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
+		if !matches || a.lsp.installPrompted[a.languageServerPromptKey(profile.ID)] || a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
 			continue
 		}
 		server, configured := a.settings.LanguageServers[profile.ID]
@@ -85,7 +86,10 @@ func (a *app) offerLanguageServerInstall(path string) {
 			action:      tr("Download"), onAction: func() { a.installLanguageServer(profile.ID) },
 			timeout: 12 * time.Second, keepTimeout: true,
 		}
-		available, installable := a.languageServerExecutableAvailable(profile), languageServerInstallable(profile.ID)
+		if a.location.IsRemote() {
+			toast.description = trf("Download it to the remote host, for code intelligence in %s files.", fileType)
+		}
+		available, installable := a.languageServerExecutableAvailable(profile), a.canInstallLanguageServer(profile.ID)
 		if !available && !installable {
 			continue
 		}
@@ -109,14 +113,27 @@ func (a *app) offerLanguageServerInstall(path string) {
 		if a.lsp.installPrompted == nil {
 			a.lsp.installPrompted = make(map[string]bool)
 		}
-		a.lsp.installPrompted[profile.ID] = true
+		a.lsp.installPrompted[a.languageServerPromptKey(profile.ID)] = true
 		a.pendingToasts = append(a.pendingToasts, toast)
 	}
+}
+
+// languageServerPromptKey tells an offer for this computer from one for a
+// remote host, which has its own servers.
+func (a *app) languageServerPromptKey(id string) string {
+	if a.location.IsRemote() {
+		return id + "\x00" + a.location.ProfileID
+	}
+	return id
 }
 
 func (a *app) installLanguageServer(id string) {
 	profile, ok := languageServerProfileByID(id)
 	if !ok || profile.Custom || a.lsp.installing[id] || a.lsp.uninstalling[id] {
+		return
+	}
+	if a.location.IsRemote() {
+		a.installRemoteLanguageServer(profile)
 		return
 	}
 	dataDir := a.dataDir()
@@ -348,6 +365,10 @@ func marksmanAssetName(goos, goarch string) string {
 }
 
 func installMarksman(ctx context.Context, toolsDir string) (languageServerInstallation, error) {
+	return installMarksmanFor(ctx, toolsDir, currentLanguageServerPlatform())
+}
+
+func installMarksmanFor(ctx context.Context, toolsDir string, platform languageServerPlatform) (languageServerInstallation, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/artempyanykh/marksman/releases/latest", nil)
 	if err != nil {
 		return languageServerInstallation{}, err
@@ -371,7 +392,7 @@ func installMarksman(ctx context.Context, toolsDir string) (languageServerInstal
 	if err := json.NewDecoder(io.LimitReader(response.Body, 2<<20)).Decode(&release); err != nil {
 		return languageServerInstallation{}, err
 	}
-	want := marksmanAssetName(runtime.GOOS, runtime.GOARCH)
+	want := marksmanAssetName(platform.goos, platform.goarch)
 	assetURL := ""
 	for _, asset := range release.Assets {
 		if asset.Name == want {
@@ -386,7 +407,7 @@ func installMarksman(ctx context.Context, toolsDir string) (languageServerInstal
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		return languageServerInstallation{}, err
 	}
-	target := filepath.Join(binDir, executableName("marksman"))
+	target := filepath.Join(binDir, platform.executable("marksman"))
 	if err := downloadLanguageServerBinary(ctx, assetURL, target); err != nil {
 		return languageServerInstallation{}, err
 	}
