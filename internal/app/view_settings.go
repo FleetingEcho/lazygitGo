@@ -195,10 +195,9 @@ func (a *app) closeSettings() {
 // settingsModal is the preferences dialog: it sits over whatever page is
 // showing, applies every change to the next frame, and stores it at once.
 func (a *app) settingsModal() {
-	// The theme editor is a child modal: Settings gives way to it and does not
-	// compete for input. Cache management stacks over Settings instead, which
-	// stays beneath it, as the Hooks page's dialogs do.
-	modalOverlay(func() bool { return a.settingsUI.open && !a.settingsUI.themeEditorOpen }, a.settingsDialog)
+	// The dialogs that open from it, as the theme editor and cache management,
+	// stack over Settings, which stays beneath them and leaves them the input.
+	modalOverlay(func() bool { return a.settingsUI.open }, a.settingsDialog)
 	// The Hooks page's dialogs float over Settings, which stays beneath them.
 	modalOverlay(func() bool { return a.settingsUI.open && a.hookDialogOpen() }, a.hookDialog)
 	a.cacheRepositoriesModal()
@@ -228,7 +227,8 @@ func (a *app) settingsDialog() {
 	covered := func() bool {
 		trackUI()
 		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open ||
-			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.lsp.customForm.Open || a.ssh.profileFormOpen || a.identity.formOpen
+			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.lsp.customForm.Open || a.ssh.profileFormOpen || a.identity.formOpen ||
+			a.settingsUI.themeEditorOpen || a.effectEditor.open
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
@@ -893,6 +893,15 @@ func (a *app) appearanceSettings() {
 						})
 					})
 				})
+			})
+		})
+		ui.Show(live(func() bool { return hasImage() && !a.settings.HomeBackgroundDisabled }), func() {
+			settingRow("Home image in tabs", "The Home image behind open repositories too", func() {
+				settingsSwitch("Show in open repositories", "Off keeps the image to Home",
+					bindFunc(func() bool { return a.settings.HomeBackgroundInTabs }, func(on bool) {
+						a.settings.HomeBackgroundInTabs = on
+						a.settingsChanged()
+					}))
 			})
 		})
 		settingRow("Recent repositories", "Show the recently opened list on Home", func() {

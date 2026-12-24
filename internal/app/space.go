@@ -399,9 +399,14 @@ func (a *app) drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
 	drawBackdrop(p, r, 1, 0.55)
 }
 
-// drawSpaceCard lets the effect show on a panel's own face, faint enough to sit
-// under text.
-func drawSpaceCard(p *ui.Painter, r ui.Rect) { drawBackdrop(p, r, 0.6, 0.3) }
+// drawSpaceCard lets the effect, and the Home image, show on a panel's own face,
+// faint enough to sit under text.
+func drawSpaceCard(p *ui.Painter, r ui.Rect) {
+	if picture := currentPicture.Load(); picture != nil {
+		drawPicture(p, r, backdropSheetOr(r), picture, picture.onPanel())
+	}
+	drawBackdrop(p, r, 0.6, 0.3)
+}
 
 // drawBackdrop paints the chosen effect, at the strength for night or day.
 func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
