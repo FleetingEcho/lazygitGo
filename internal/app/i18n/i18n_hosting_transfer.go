@@ -67,7 +67,7 @@ var hostingTransferTranslations = map[string]map[string]string{
 		"JSON":  "JSON",
 		"Apply": "套用",
 		"\"token\" cannot contain control characters.":                                       "\"token\" 不能包含控制字元。",
-		"\"webAddresses\" must map a remote name to an HTTP(S) web URL without credentials.": "\"webAddresses\" 必須把遠端名稱對應到不含憑證的 HTTP(S) 網頁位址。",
+		"\"webAddresses\" must map a remote name to an HTTP(S) web URL without credentials.": "\"webAddresses\" 必須把遠端名稱對應到不含認證資訊的 HTTP(S) 網頁位址。",
 		"It holds every field of the configuration, including the access token in plain text. Anyone who gets the file or the copied text can use the token. Share it only with people you trust, and keep it private.": "其中包含設定的所有欄位，存取權杖以明文形式保存。任何拿到該檔案或複製內容的人都能使用這個權杖。請只分享給你信任的人，並妥善保密。",
 		"Copied with the token. Paste it only where you trust.":  "已複製，包含權杖。請只貼到你信任的地方。",
 		"Exported with the token. Keep the file private.":        "已匯出，包含權杖。請妥善保管該檔案。",

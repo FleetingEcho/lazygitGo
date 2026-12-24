@@ -112,7 +112,6 @@ var sourceCoverageSpanish = map[string]string{
 	"Cancel SSH workspace":                             "Cancelar la selección del espacio de trabajo SSH",
 	"Cancel connection":                                "Cancelar conexión",
 	"Cancel creating remote entry":                     "Cancelar creación del elemento remoto",
-	"Cancel custom language server":                    "Cancelar la configuración del servidor de lenguaje personalizado",
 	"Cancelling %s":                                    "Cancelando %s",
 	"Check out %s in detached HEAD mode?":              "¿Hacer checkout de %s con HEAD desacoplado?",
 	"Check out this commit in detached HEAD mode":      "Hacer checkout de este commit con HEAD desacoplado",

@@ -6,7 +6,6 @@ func init() {
 		"Cancel SSH workspace":                            "SSH 작업 공간 취소",
 		"Cancel connection":                               "연결 취소",
 		"Cancel creating remote entry":                    "원격 항목 만들기 취소",
-		"Cancel custom language server":                   "사용자 지정 언어 서버 취소",
 		"Cancelling %s":                                   "%s 취소 중",
 		"Check out %s in detached HEAD mode?":             "%s을(를) 분리된 HEAD 모드로 체크아웃할까요?",
 		"Check out this commit in detached HEAD mode":     "이 커밋을 분리된 HEAD 모드로 체크아웃",

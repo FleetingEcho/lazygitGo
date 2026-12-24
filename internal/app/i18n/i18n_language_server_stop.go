@@ -5,7 +5,7 @@ package i18n
 var languageServerStopTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Stop %s?": "要停止 %s 吗？",
-		"Code intelligence (hover, go to definition, completion, diagnostics) stops until you start them again from the Language servers icon in the Code toolbar. Your files are not changed.": "在你从代码工具栏的“语言服务器”图标重新启动之前，代码智能功能（悬停提示、转到定义、补全、诊断）将停止。你的文件不会被更改。",
+		"Code intelligence (hover, go to definition, completion, diagnostics) stops until you start them again from the Language servers icon in the Code toolbar. Your files are not changed.": "代码智能功能（悬停提示、转到定义、补全、诊断）将暂停，直到你从代码工具栏的“语言服务器”图标重新启动。你的文件不会被更改。",
 		"Stopped":                              "已停止",
 		"Start":                                "启动",
 		"Stop":                                 "停止",
@@ -14,7 +14,7 @@ var languageServerStopTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Stop %s?": "要停止 %s 嗎？",
-		"Code intelligence (hover, go to definition, completion, diagnostics) stops until you start them again from the Language servers icon in the Code toolbar. Your files are not changed.": "在你從程式碼工具列的「語言伺服器」圖示重新啟動之前，程式碼智慧功能（懸停提示、前往定義、自動完成、診斷）將停止。你的檔案不會被變更。",
+		"Code intelligence (hover, go to definition, completion, diagnostics) stops until you start them again from the Language servers icon in the Code toolbar. Your files are not changed.": "在你從程式碼工具列的「語言伺服器」圖示重新啟動之前，程式碼智慧功能（暫留提示、前往定義、自動完成、診斷）將停止。你的檔案不會被變更。",
 		"Stopped":                              "已停止",
 		"Start":                                "啟動",
 		"Stop":                                 "停止",

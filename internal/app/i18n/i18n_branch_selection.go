@@ -46,7 +46,7 @@ var branchSelectionTranslations = map[string]map[string]string{
 		"Force delete %d branch%s?":                                            "強制刪除 %d 個分支%s？",
 		"Commits that are not merged into HEAD or its upstream are discarded with each branch.": "尚未合併到 HEAD 或其上游的提交會隨各個分支一起捨棄。",
 		"Force deleted %d branch%s":          "已強制刪除 %d 個分支%s",
-		"The checked-out branch is skipped.": "已略過目前切換的分支。",
+		"The checked-out branch is skipped.": "已略過目前簽出的分支。",
 		"Delete Remote Branches":             "刪除遠端分支",
 		"Delete %d remote branch%s?":         "刪除 %d 個遠端分支%s？",
 		"Delete remote branches":             "刪除遠端分支",

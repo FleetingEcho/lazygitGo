@@ -4,7 +4,7 @@ var cockpitAttentionTranslations = map[string]map[string]string{
 	"zh-Hans": {
 		"Continue the interrupted %s":                             "继续中断的 %s 操作",
 		"Resolve %d conflicted files":                             "解决 %d 个文件中的冲突",
-		"Save %d unsaved editor buffers":                          "保存 %d 个未保存的编辑器缓冲区",
+		"Save %d unsaved editor buffers":                          "保存 %d 个有未保存更改的编辑器文件",
 		"%d transfers failed or completed partially":              "%d 个传输失败或部分完成",
 		"Open Remotes to inspect the failed or partial transfer.": "打开远程仓库，检查失败或部分完成的传输。",
 		"Push %d local commits":                                   "推送 %d 个本地提交",
@@ -14,7 +14,7 @@ var cockpitAttentionTranslations = map[string]map[string]string{
 	"zh-Hant": {
 		"Continue the interrupted %s":                             "繼續中斷的 %s 操作",
 		"Resolve %d conflicted files":                             "解決 %d 個檔案中的衝突",
-		"Save %d unsaved editor buffers":                          "儲存 %d 個未儲存的編輯器緩衝區",
+		"Save %d unsaved editor buffers":                          "儲存 %d 個有未儲存變更的編輯器檔案",
 		"%d transfers failed or completed partially":              "%d 個傳輸失敗或部分完成",
 		"Open Remotes to inspect the failed or partial transfer.": "開啟「遠端儲存庫」，檢查失敗或部分完成的傳輸。",
 		"Push %d local commits":                                   "推送 %d 個本機提交",

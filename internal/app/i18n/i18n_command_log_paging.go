@@ -2,8 +2,8 @@ package i18n
 
 func init() {
 	registerTranslations("zh-Hans", map[string]string{
-		"Last hour": "最近1小时", "Last 3 hours": "最近3小时", "Last 24 hours": "最近24小时",
-		"Last 3 days": "最近3天", "Last week": "最近一周", "All time": "全部时间",
+		"Last hour": "最近 1 小时", "Last 3 hours": "最近 3 小时", "Last 24 hours": "最近 24 小时",
+		"Last 3 days": "最近 3 天", "Last week": "最近一周", "All time": "全部时间",
 		"All statuses": "全部状态", "Keyboard": "键盘", "lazygitGo actions": "lazygitGo 操作",
 		"Status filter": "状态筛选", "Source filter": "来源筛选", "Time range filter": "时间范围筛选",
 		"Choose a filter": "选择筛选条件", "Matching commands": "匹配的命令",
@@ -15,8 +15,8 @@ func init() {
 		"Scroll down to load more":  "向下滚动以加载更多", "Open Command log": "打开命令日志",
 	})
 	registerTranslations("zh-Hant", map[string]string{
-		"Last hour": "最近1小時", "Last 3 hours": "最近3小時", "Last 24 hours": "最近24小時",
-		"Last 3 days": "最近3天", "Last week": "最近一週", "All time": "全部時間",
+		"Last hour": "最近 1 小時", "Last 3 hours": "最近 3 小時", "Last 24 hours": "最近 24 小時",
+		"Last 3 days": "最近 3 天", "Last week": "最近一週", "All time": "全部時間",
 		"All statuses": "全部狀態", "Keyboard": "鍵盤", "lazygitGo actions": "lazygitGo 操作",
 		"Status filter": "狀態篩選", "Source filter": "來源篩選", "Time range filter": "時間範圍篩選",
 		"Choose a filter": "選擇篩選條件", "Matching commands": "符合的命令",

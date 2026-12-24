@@ -13,7 +13,7 @@ var bitbucketTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Set up Bitbucket access": "設定 Bitbucket 存取",
-		"Add a Bitbucket access token, or the repository's workspace/repository, in Git hosting settings, then retry. The server's answer is in the command log.": "請在程式碼託管設定中加入 Bitbucket 存取權杖或儲存庫的 workspace/repository，再重試。伺服器的回應可在命令日誌中查看。",
+		"Add a Bitbucket access token, or the repository's workspace/repository, in Git hosting settings, then retry. The server's answer is in the command log.": "請在 Git 代管設定中加入 Bitbucket 存取權杖或儲存庫的 workspace/repository，再重試。伺服器的回應可在命令日誌中查看。",
 		"https://bitbucket.org for Bitbucket Cloud, or your Bitbucket Data Center address":                                                                        "Bitbucket Cloud 填 https://bitbucket.org，或填寫你的 Bitbucket Data Center 位址",
 		"https://bitbucket.example.com": "https://bitbucket.example.com",
 		"Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote": "選填：輸入 workspace/repository（Cloud）或 PROJECT/repository（Data Center），留空則使用各儲存庫的遠端",

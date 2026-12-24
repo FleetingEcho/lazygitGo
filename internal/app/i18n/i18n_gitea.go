@@ -14,7 +14,7 @@ var giteaTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Set up Gitea access": "設定 Gitea 存取",
-		"Add a Gitea access token, or the repository's owner/repository, in Git hosting settings, then retry. The server's answer is in the command log.": "請在程式碼託管設定中加入 Gitea 存取權杖或儲存庫的 owner/repository，再重試。伺服器的回應可在命令日誌中查看。",
+		"Add a Gitea access token, or the repository's owner/repository, in Git hosting settings, then retry. The server's answer is in the command log.": "請在 Git 代管設定中加入 Gitea 存取權杖或儲存庫的 owner/repository，再重試。伺服器的回應可在命令日誌中查看。",
 		"Choose the GitHub, GitLab, Bitbucket or Gitea server type":                                                                                       "選擇 GitHub、GitLab、Bitbucket 或 Gitea 伺服器類型",
 		"Your Gitea or Forgejo address, such as https://codeberg.org":                                                                                     "你的 Gitea 或 Forgejo 位址，例如 https://codeberg.org",
 		"https://gitea.example.com": "https://gitea.example.com",

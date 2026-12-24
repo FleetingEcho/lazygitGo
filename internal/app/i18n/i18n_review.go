@@ -37,7 +37,7 @@ var reviewTranslations = map[string]map[string]string{
 		"Go to the next unreviewed file (Shift+R)":         "前往下一個未審閱檔案 (Shift+R)",
 		"%d/%d reviewed":                                   "已審閱 %d/%d",
 		"Changed content automatically becomes unreviewed": "內容變更後會自動變為未審閱",
-		"Review marks are only a status in lazygitGo; they do not change Git information.": "審閱標記僅是 lazygitGo 中的狀態；不會更改 Git 資訊。",
+		"Review marks are only a status in lazygitGo; they do not change Git information.": "審閱標記僅是 lazygitGo 中的狀態；不會變更 Git 資訊。",
 		"Toggle whether this file's current content has been reviewed (R)":                 "切換此檔案目前內容的審閱狀態 (R)",
 		"Reviewed":        "已審閱",
 		"Mark reviewed":   "標記為已審閱",

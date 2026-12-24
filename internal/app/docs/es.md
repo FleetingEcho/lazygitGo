@@ -178,6 +178,12 @@ El menú `⋯` de Cambios agrupa el resto: **Commit**, **Stash**, **Parches y de
 
 Si entre lo preparado hay algo que parece una clave o un token, un archivo `.env` o un archivo de más de 10 MB, se te pregunta antes de hacer el commit.
 
+### El nombre y el correo correctos
+
+En **Ajustes → Identidades de Git** puedes dar a una carpeta (`~/work`) o a un servidor (`gitlab.com`, `gitlab.com/team`) su propio nombre, correo y clave de firma. Tras revisar los cambios, las reglas se guardan en tu propia configuración de Git, así que la terminal también las sigue. Las reglas por servidor necesitan Git 2.36 o posterior. Las claves SSH no se modifican.
+
+Haz clic en tu nombre al pie de la barra lateral para ver con qué identidad hace commits este repositorio y por qué, o para elegir otra solo para él. Si el correo no encaja con el servidor del repositorio, un aviso sobre el mensaje del commit ofrece la correcta.
+
 ### Absorber los cambios preparados
 
 ¿Corriges algo que un commit anterior hizo mal? Prepara la corrección y elige **Absorber los cambios preparados** en **⋯ → Commit** o en la paleta de comandos. La vista previa muestra el commit que tocó por última vez las líneas de cada bloque; puedes enviarlo a un commit más reciente o dejarlo preparado. Solo se ofrecen commits sin enviar salvo que marques **Incluir commits enviados (requiere push forzado)**. Los archivos del disco no cambian y se puede deshacer.
@@ -499,6 +505,7 @@ Lo que hizo cada hook (pasó, encontró, preguntó, bloqueó) aparece en el regi
 | Espacio de trabajo | Páginas y su orden, botones de la barra de herramientas, posición del terminal y página inicial |
 | Caché | Índices de búsqueda y avatares |
 | Comandos | Comandos propios |
+| Identidades de Git | Nombres y correos por carpeta o servidor |
 | Perfiles SSH | Conexiones SSH |
 | Hooks | Comprobaciones antes de push, commits y borrado de ramas |
 | Actualizaciones | Versión y actualizaciones |

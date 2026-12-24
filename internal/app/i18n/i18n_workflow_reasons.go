@@ -48,7 +48,7 @@ var workflowReasonTranslations = map[string]map[string]string{
 		"Every changed file has been reviewed":                           "所有變更的檔案均已審閱",
 		"Unstage this hunk before discarding its working-tree changes.":  "捨棄此差異區塊的工作區變更前，請先取消暫存。",
 		"Tests are already running for this task.":                       "此任務的測試已在執行。",
-		"This task has no test command configured.":                      "此任務尚未設定測試指令。",
+		"This task has no test command configured.":                      "此任務尚未設定測試命令。",
 		"Archived tasks cannot be reviewed.":                             "已封存的任務無法審查。",
 		"Command is not available in this context":                       "命令在此操作環境中不可用",
 		"Command is currently unavailable":                               "命令目前不可用",

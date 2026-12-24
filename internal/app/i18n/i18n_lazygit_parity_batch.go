@@ -38,7 +38,7 @@ func init() {
 func init() {
 	pairs := map[string][2]string{
 		"zh-Hans": {"此提交不在该分支的历史中", "只能改写已检出分支上的提交。"},
-		"zh-Hant": {"此提交不在該分支的歷史中", "只能改寫已檢出分支上的提交。"},
+		"zh-Hant": {"此提交不在該分支的歷史中", "只能改寫已簽出分支上的提交。"},
 		"ja":      {"このコミットはこのブランチの履歴にありません", "書き換えられるのはチェックアウト中のブランチのコミットだけです。"},
 		"es":      {"El commit no está en el historial de esta rama", "Solo se pueden reescribir los commits de la rama activa."},
 		"fr":      {"Ce commit n’est pas dans l’historique de cette branche", "Seuls les commits de la branche active peuvent être réécrits."},

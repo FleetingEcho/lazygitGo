@@ -14,7 +14,7 @@ var workingTipTranslations = map[string]map[string]string{
 		"Running for %s.":           "已執行 %s。",
 		"No command is running at this moment. The app is preparing the next step or reading the result.": "此刻沒有正在執行的命令。應用程式正在準備下一步或讀取結果。",
 		"Commands running now:":                           "正在執行的命令：",
-		"Open the command log (Ctrl+L) for their output.": "開啟命令記錄（Ctrl+L）查看它們的輸出。",
+		"Open the command log (Ctrl+L) for their output.": "開啟命令日誌（Ctrl+L）查看它們的輸出。",
 	},
 	"ja": {
 		"Working in the background": "バックグラウンドで処理中",

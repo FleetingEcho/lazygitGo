@@ -12,32 +12,43 @@ import (
 // userBannerState is who Git commits as in the open repository.
 type userBannerState struct {
 	name, email string
-	generation  uint64
-	token       uint64
+	// source is the same with where it comes from, once read is set.
+	source     repository.AuthorSource
+	read       bool
+	generation uint64
+	token      uint64
 }
 
 // loadUserIdentity reads the repository's identity off the UI thread. A reread
 // of the same repository keeps the old one on screen until the new one is in.
 func (a *app) loadUserIdentity() {
-	state := &a.userBanner
+	state, opened := &a.userBanner, false
 	if state.generation != a.generation {
 		state.name, state.email, state.generation = "", "", a.generation
+		state.source, state.read = repository.AuthorSource{}, false
+		a.judgeIdentity()
+		opened = true
 	}
 	state.token++
 	session, ok := a.session.(interface {
-		UserIdentity(context.Context) (string, string, error)
+		AuthorSource(context.Context) (repository.AuthorSource, error)
 	})
 	if !ok {
 		state.name, state.email = "", ""
 		return
 	}
+	if opened {
+		a.refreshGitIdentities()
+	}
 	token, ctx := state.token, a.repositoryWork.Context()
 	go func() {
 		defer a.recoverBackground()
-		name, email, err := session.UserIdentity(ctx)
+		source, err := session.AuthorSource(ctx)
 		a.update(func() {
 			if err == nil && token == a.userBanner.token {
-				a.userBanner.name, a.userBanner.email = name, email
+				a.userBanner.name, a.userBanner.email = source.Name, source.Email
+				a.userBanner.source, a.userBanner.read = source, true
+				a.judgeIdentity()
 			}
 		})
 	}()
@@ -72,7 +83,14 @@ func (a *app) userBannerView() {
 				button.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Padding(4, 6), s.NoShrink(true),
 					s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfaceHover)),
 					themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
-				button.OnClick(handler(a.showOwnContributions))
+				button.OnClick(handler(func() {
+					if a.jjMode() {
+						// jj commits with an author of its own, not with Git's.
+						a.showOwnContributions()
+						return
+					}
+					a.openIdentity()
+				}))
 				button.Children(func() {
 					// The same photo the commit rows load from the repository's host,
 					// with the initial until it arrives or when there is none.
