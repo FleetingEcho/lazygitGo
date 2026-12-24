@@ -698,3 +698,66 @@ func TestEffectNamesDoNotRepeat(t *testing.T) {
 		t.Errorf("the list has two of the name Snow: %q", h.texts())
 	}
 }
+
+// The editors of a theme and of an effect open over Settings, which is there
+// again, or still, when they close.
+func TestSettingsStaysUnderItsEditors(t *testing.T) {
+	h := menuTestApp(t)
+	checksEffectsApart(t)
+	a := h.app
+	a.trySetting(settingsPageAppearance, "Theme")
+	h.refresh()
+	settings := func() bool {
+		for _, info := range h.tester.AccessAll() {
+			if info.Role == ui.RoleDialog && info.Name == "Settings" {
+				return true
+			}
+		}
+		return false
+	}
+	if !settings() {
+		t.Fatal("Settings is not open")
+	}
+	var customize []ui.Rect
+	for _, info := range h.tester.AccessAll() {
+		if info.Role == ui.RoleButton && info.Name == "Customize" {
+			customize = append(customize, info.Bounds)
+		}
+	}
+	if len(customize) != 2 {
+		t.Fatalf("%d buttons to customize, want one for the theme and one for the effect", len(customize))
+	}
+	shots := os.Getenv("MYGO_SHOTS")
+	for i, open := range []func() bool{
+		func() bool { return a.settingsUI.themeEditorOpen },
+		func() bool { return a.effectEditor.open },
+	} {
+		h.tester.ClickAt(customize[i].Center())
+		h.refresh()
+		if !open() || !a.settingsUI.open {
+			t.Fatalf("editor %d open: %v, Settings: %v", i, open(), a.settingsUI.open)
+		}
+		if shots != "" {
+			h.tester.Advance(time.Second)
+			saveScreenshot(t, shots, fmt.Sprint("settings-editor-", i), h.tester)
+		}
+		// Beside the editor lies its backdrop, not that of Settings.
+		h.tester.ClickAt(ui.Point{X: 5, Y: 400})
+		h.refresh()
+		if !a.settingsUI.open {
+			t.Fatalf("a click beside editor %d closes Settings", i)
+		}
+		if open() {
+			h.tester.Key(0, ui.KeyEscape)
+			h.refresh()
+		}
+		if open() || !a.settingsUI.open || !settings() {
+			t.Fatalf("after Escape editor %d open: %v, Settings: %v", i, open(), a.settingsUI.open)
+		}
+	}
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	if a.settingsUI.open {
+		t.Fatal("Escape no longer closes Settings")
+	}
+}

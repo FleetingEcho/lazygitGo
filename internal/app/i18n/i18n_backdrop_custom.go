@@ -4,6 +4,10 @@ package i18n
 func backdropCustomTranslations() map[string]map[string]string {
 	return map[string]map[string]string{
 		"zh-Hans": {
+			"Home image in tabs":                                                                    "标签页显示主页图片",
+			"The Home image behind open repositories too":                                           "打开的仓库也以主页图片为背景",
+			"Show in open repositories":                                                             "在打开的仓库中显示",
+			"Off keeps the image to Home":                                                           "关闭后图片只显示在主页",
 			"There is an effect of this name already, so it is saved as “%s”":                       "已有同名特效，将保存为“%s”",
 			"Paste the code of an effect, and watch it here before you keep it":                     "粘贴特效代码，先在这里预览，满意再保存",
 			"Paste it into any AI assistant, and write the effect you want at the end":              "粘贴给任意 AI 助手，并在末尾写上你想要的特效",
@@ -66,6 +70,10 @@ func backdropCustomTranslations() map[string]map[string]string {
 			"An effect only draws: it cannot read files or use the network. One that fails is left out, and the app goes on.": "特效只能画图，不能读取文件或访问网络。出错的特效会被跳过，不影响应用。",
 		},
 		"zh-Hant": {
+			"Home image in tabs":                                                                    "分頁顯示首頁圖片",
+			"The Home image behind open repositories too":                                           "開啟的儲存庫也以首頁圖片為背景",
+			"Show in open repositories":                                                             "在開啟的儲存庫中顯示",
+			"Off keeps the image to Home":                                                           "關閉後圖片只顯示在首頁",
 			"There is an effect of this name already, so it is saved as “%s”":                       "已有同名特效，將儲存為「%s」",
 			"Paste the code of an effect, and watch it here before you keep it":                     "貼上特效程式碼，先在這裡預覽，滿意再儲存",
 			"Paste it into any AI assistant, and write the effect you want at the end":              "貼給任意 AI 助理，並在末尾寫上你想要的特效",
@@ -128,6 +136,10 @@ func backdropCustomTranslations() map[string]map[string]string {
 			"An effect only draws: it cannot read files or use the network. One that fails is left out, and the app goes on.": "特效只能畫圖，不能讀取檔案或存取網路。出錯的特效會被略過，不影響應用程式。",
 		},
 		"ja": {
+			"Home image in tabs":                                                                    "タブにホーム画像を表示",
+			"The Home image behind open repositories too":                                           "開いているリポジトリの背景にもホーム画像を表示します",
+			"Show in open repositories":                                                             "開いているリポジトリに表示",
+			"Off keeps the image to Home":                                                           "オフにすると画像はホームだけに表示されます",
 			"There is an effect of this name already, so it is saved as “%s”":                       "同じ名前の効果があるため、「%s」として保存します",
 			"Paste the code of an effect, and watch it here before you keep it":                     "効果のコードを貼り付け、ここで確かめてから保存できます",
 			"Paste it into any AI assistant, and write the effect you want at the end":              "AI アシスタントに貼り付け、最後にほしい効果を書いてください",
@@ -190,6 +202,10 @@ func backdropCustomTranslations() map[string]map[string]string {
 			"An effect only draws: it cannot read files or use the network. One that fails is left out, and the app goes on.": "効果は描画だけを行い、ファイルやネットワークは使えません。失敗した効果は無視され、アプリはそのまま動きます。",
 		},
 		"ko": {
+			"Home image in tabs":                                                                    "탭에 홈 이미지 표시",
+			"The Home image behind open repositories too":                                           "열린 저장소의 배경에도 홈 이미지를 표시합니다",
+			"Show in open repositories":                                                             "열린 저장소에 표시",
+			"Off keeps the image to Home":                                                           "끄면 이미지가 홈에만 표시됩니다",
 			"There is an effect of this name already, so it is saved as “%s”":                       "같은 이름의 효과가 있어 “%s”(으)로 저장합니다",
 			"Paste the code of an effect, and watch it here before you keep it":                     "효과 코드를 붙여 넣고, 저장하기 전에 여기서 확인하세요",
 			"Paste it into any AI assistant, and write the effect you want at the end":              "AI 도우미에 붙여 넣고 끝에 원하는 효과를 적으세요",
@@ -252,6 +268,10 @@ func backdropCustomTranslations() map[string]map[string]string {
 			"An effect only draws: it cannot read files or use the network. One that fails is left out, and the app goes on.": "효과는 그리기만 하며 파일이나 네트워크를 사용할 수 없습니다. 실패한 효과는 제외되고 앱은 계속 작동합니다.",
 		},
 		"es": {
+			"Home image in tabs":                                                                    "Imagen de Inicio en las pestañas",
+			"The Home image behind open repositories too":                                           "La imagen de Inicio también detrás de los repositorios abiertos",
+			"Show in open repositories":                                                             "Mostrar en los repositorios abiertos",
+			"Off keeps the image to Home":                                                           "Desactivado, la imagen solo se ve en Inicio",
 			"There is an effect of this name already, so it is saved as “%s”":                       "Ya hay un efecto con este nombre, así que se guardará como «%s»",
 			"Paste the code of an effect, and watch it here before you keep it":                     "Pega el código de un efecto y míralo aquí antes de guardarlo",
 			"Paste it into any AI assistant, and write the effect you want at the end":              "Pégalo en cualquier asistente de IA y escribe al final el efecto que quieres",
@@ -314,6 +334,10 @@ func backdropCustomTranslations() map[string]map[string]string {
 			"An effect only draws: it cannot read files or use the network. One that fails is left out, and the app goes on.": "Un efecto solo dibuja: no puede leer archivos ni usar la red. Si falla, se omite y la aplicación sigue.",
 		},
 		"fr": {
+			"Home image in tabs":                                                                    "Image d’accueil dans les onglets",
+			"The Home image behind open repositories too":                                           "L’image d’accueil aussi derrière les dépôts ouverts",
+			"Show in open repositories":                                                             "Afficher dans les dépôts ouverts",
+			"Off keeps the image to Home":                                                           "Désactivé, l’image reste sur l’accueil",
 			"There is an effect of this name already, so it is saved as “%s”":                       "Un effet porte déjà ce nom, il sera donc enregistré sous « %s »",
 			"Paste the code of an effect, and watch it here before you keep it":                     "Collez le code d’un effet et regardez-le ici avant de le garder",
 			"Paste it into any AI assistant, and write the effect you want at the end":              "Collez-la dans un assistant IA et écrivez à la fin l’effet voulu",

@@ -115,6 +115,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Ripple depth", "How far the rings sink into the floor"},
 	{settingsPageAppearance, "Ripple rings", "How many rings follow one another"},
 	{settingsPageAppearance, "Home background", "An image behind the repository picker"},
+	{settingsPageAppearance, "Home image in tabs", "The Home image behind open repositories too"},
 	{settingsPageAppearance, "Background opacity", "How strongly the Home image shows"},
 
 	{settingsPageTypography, "Interface font size", "Text size in controls and panes"},
@@ -290,7 +291,7 @@ var settingsSearchKeywords = map[string]string{
 // the ones that differ from the defaults.
 var settingsChangedFields = map[string][]string{
 	"Language": {"Language"}, "Theme": {"Theme"}, "Accent color": {"Accent"},
-	"Home background": {"HomeBackgroundPath", "HomeBackgroundDisabled"}, "Background opacity": {"HomeBackgroundOpacity"},
+	"Home background": {"HomeBackgroundPath", "HomeBackgroundDisabled"}, "Background opacity": {"HomeBackgroundOpacity"}, "Home image in tabs": {"HomeBackgroundInTabs"},
 	"Recent repositories": {"HomeRecentHidden"},
 	"Interface font size": {"FontSize"}, "Interface font": {"Font"}, "Interface spacing": {"Spacing"},
 	"Buffer font size": {"BufferFontSize"}, "Buffer font": {"BufferFont"}, "Buffer font weight": {"BufferFontWeight"},

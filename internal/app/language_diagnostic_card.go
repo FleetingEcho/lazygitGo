@@ -236,7 +236,7 @@ func typeScriptMessage(message string, codeTheme *editor.Theme, family string) {
 				}
 				if !strings.Contains(part.text, "{ ") && len(part.text) <= tsInlineColumns {
 					group++
-					for _, span := range tsTypeSpans(part.text, family, codeTheme, s.Background(box), s.PaddingX(4), s.Radius(3)) {
+					for _, span := range tsTypeSpans(part.text, family, codeTheme, s.Background(box), s.PaddingX(4), cornerRadius(3)) {
 						span.Box = group
 						spans = append(spans, span)
 					}

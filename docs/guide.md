@@ -446,8 +446,8 @@ animations reduced in the system's settings, the line stands still.
 
 ### Your own background effects
 
-**Settings → Appearance → Background effect** has a **+** button for an effect of
-your own. Paste its code into the editor, or write it there. To have an AI
+**Settings → Appearance → Background effect** has a **Customize** button for an
+effect of your own. Paste its code into the editor, or write it there. To have an AI
 assistant write one, copy the prompt under **View AI prompt**, add what you want at
 its end, and paste the whole answer back. The effect runs in the preview as soon as
 it works; otherwise the line that is wrong is marked, and there is a second prompt
@@ -464,6 +464,10 @@ It also looks for quick flashing, which can trigger seizures. An effect that
 flashes more than three times a second does not play until you choose **Play it
 anyway**, and one that would only flash when sped up plays at 1.00× at most. The
 check looks at samples, so it can miss an effect that flashes rarely.
+
+The picture you choose under **Home background** shows on Home only. Turn on **Home
+image in tabs** to have it behind open repositories too, where it is fainter on the
+panels to keep text readable. **Background opacity** sets how strong it is in both.
 
 With an effect or a picture behind Home, the frame button at the top right leaves
 only that on screen. Press it again, or Escape, to bring Home back.

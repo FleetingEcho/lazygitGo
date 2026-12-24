@@ -469,7 +469,7 @@ func (a *app) backdropSelect() {
 	ui.Show(live(func() bool { return strings.HasPrefix(a.settings.BackdropEffect, customBackdropPrefix) }), func() {
 		iconButton("Edit background effect", "Edit background effect", editIcon, nil, func() { a.openEffectEditor(a.settings.BackdropEffect) })
 	})
-	iconButton("Add a background effect", "Add your own effect, written by an AI assistant", plusIcon, nil, func() { a.openEffectEditor("") })
+	iconTextButton("Customize", "Add your own effect, written by an AI assistant", sparkIcon, false, func() { a.openEffectEditor("") })
 }
 
 // customEffectNote says under the choice why the user's effect does not show, or

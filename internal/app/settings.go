@@ -360,6 +360,9 @@ type appSettings struct {
 	// HomeBackgroundDisabled hides the image without forgetting its path or
 	// opacity. False keeps images from older settings files enabled.
 	HomeBackgroundDisabled bool `json:"homeBackgroundDisabled"`
+	// HomeBackgroundInTabs shows the image in open repositories too, behind
+	// their panels and faintly on them.
+	HomeBackgroundInTabs bool `json:"homeBackgroundInTabs,omitempty"`
 	// HomeBackgroundOpacity is the image's strength, from 5% to 100%. Zero
 	// in an older file takes the original subtle default.
 	HomeBackgroundOpacity float64 `json:"homeBackgroundOpacity"`

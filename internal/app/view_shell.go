@@ -123,6 +123,10 @@ func followSettings(current func() *app) {
 			quitOnClose = a.settings.QuitOnClose
 			a.applyBufferFonts()
 			a.syncHomeBackground()
+			if a.syncWindowPicture() {
+				// What shows it may have looked already in this turn.
+				window.Post(safeEvent0(a.changed))
+			}
 		}
 	}))
 }
@@ -485,7 +489,7 @@ func (a *app) initPromptView() {
 // each an island floating on the window's backdrop with the rest of the panes.
 func (a *app) appView(overlayTopInset s.Attr) {
 	root := withBackdrop(ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Grow(1),
-		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })), a.drawSpaceBackdrop)
+		themed(func(t *ui.Theme) s.Attr { return s.Background(islandBackdrop(t)) })), a.drawWorkspaceBackdrop)
 	a.observeClicks(root).Children(func() {
 		// A page covered by a full-window view takes no keys.
 		// Every island sits cardGap from the next, and the window's edges are the

@@ -242,10 +242,10 @@ func (a *app) syntaxTheme() *editor.Theme {
 	return a.syntaxCached
 }
 
-// effectBehindCode reports whether a background effect shows on the panels, for
+// effectBehindCode reports whether a background effect or the Home image shows on the panels, for
 // the code on them to let through.
 func (a *app) effectBehindCode() bool {
-	return a.keyWindow != nil && backdropShows(ui.Untrack(a.keyWindow.Theme).Dark)
+	return currentPicture.Load() != nil || a.keyWindow != nil && backdropShows(ui.Untrack(a.keyWindow.Theme).Dark)
 }
 
 // panelTheme is theme for an editor or a diff that lies on a panel, whose face
