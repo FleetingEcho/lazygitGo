@@ -16,10 +16,10 @@ var wholeFileTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Reset diff view": "重設差異檢視",
-		"Fold the expanded lines again and clear the selection": "重新摺疊已展開的行並清除選取",
+		"Fold the expanded lines again and clear the selection": "重新收合已展開的行並清除選取",
 		"Show the whole file with its changes.":                 "顯示帶有變更標記的完整檔案。",
 		"The whole file could not be read":                      "無法讀取完整檔案",
-		"Turn off Show whole file to add a hunk to the patch.":  "若要將差異區塊加入修補程式，請先關閉「顯示完整檔案」。",
+		"Turn off Show whole file to add a hunk to the patch.":  "若要將差異區塊加入修補檔，請先關閉「顯示完整檔案」。",
 		"Show whole file": "顯示完整檔案",
 		"Show the whole file with its changes. Picking changes by hunk or line is off while it shows.": "顯示帶有變更標記的完整檔案。顯示期間無法依區塊或行挑選變更。",
 		"Turn off Show whole file to stage or discard by hunk.":                                        "若要依差異區塊暫存或捨棄變更，請先關閉「顯示完整檔案」。",

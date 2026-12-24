@@ -12,7 +12,7 @@ var safetyWarningTranslations = map[string]map[string]string{
 	"zh-Hant": {
 		"Safety journal is on": "安全日誌已開啟",
 		"Before most actions the app now saves a recovery point of your working tree, so they can be undone.":                                                                   "現在大多數操作之前，應用程式都會儲存工作區的復原點，以便復原這些操作。",
-		"In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.": "在大型儲存庫中，這可能讓某些操作變得非常慢，例如檢出、合併、刪除分支或刪除儲藏紀錄。你可以隨時再次關閉它。",
+		"In a large repository this can make some operations very slow, such as checkout, merge, deleting a branch or dropping a stash. You can turn it off again at any time.": "在大型儲存庫中，這可能讓某些操作變得非常慢，例如簽出、合併、刪除分支或刪除儲藏記錄。你可以隨時再次關閉它。",
 		"Turn it off": "關閉",
 		"Keep it on":  "保持開啟",
 	},

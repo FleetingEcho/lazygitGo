@@ -13,7 +13,7 @@ func init() {
 			"이 기간의 유일한 기여자", "Único colaborador del periodo", "Seul contributeur de la période"},
 		"Most active · %d people": {"最活跃 · %d 人", "最活躍 · %d 人", "最も活発 · %d 人",
 			"가장 활발 · %d명", "Más activos · %d personas", "Les plus actifs · %d personnes"},
-		"%s of the period's commits": {"占本期提交 %s", "占本期提交 %s", "期間内のコミットの %s",
+		"%s of the period's commits": {"占本期提交的 %s", "占本期提交的 %s", "期間内のコミットの %s",
 			"기간 커밋의 %s", "%s de los commits del periodo", "%s des commits de la période"},
 		"latest %s commits read": {"只读取了最新 %s 个提交", "只讀取了最新 %s 個提交", "最新の %s コミットのみ読み込み",
 			"최신 커밋 %s개만 읽음", "solo los últimos %s commits", "seuls les %s derniers commits"},

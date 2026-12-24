@@ -32,15 +32,15 @@ func init() {
 		"Removed lines":                         {"删除行", "刪除行", "削除行", "삭제된 줄", "Líneas eliminadas", "Lignes supprimées"},
 		"Restore to editor":                     {"恢复到编辑器", "還原到編輯器", "エディターに復元", "편집기로 복원", "Restaurar en el editor", "Restaurer dans l’éditeur"},
 		"Revert change":                         {"撤销此处改动", "還原此處變更", "変更を元に戻す", "변경 되돌리기", "Revertir cambio", "Annuler la modification"},
-		"Review and stage hunk":                 {"审查并暂存修改块", "檢閱並暫存變更區塊", "差分を確認してステージ", "변경 블록 검토 및 스테이징", "Revisar y preparar bloque", "Examiner et préparer le bloc"},
+		"Review and stage hunk":                 {"审查并暂存差异块", "審閱並暫存差異區塊", "差分を確認してステージ", "변경 블록 검토 및 스테이징", "Revisar y preparar bloque", "Examiner et préparer le bloc"},
 		"Search scope":                          {"搜索范围", "搜尋範圍", "検索範囲", "검색 범위", "Ámbito de búsqueda", "Portée de la recherche"},
 		"Selected files":                        {"所选文件", "所選檔案", "選択したファイル", "선택한 파일", "Archivos seleccionados", "Fichiers sélectionnés"},
 		"Selection with location":               {"选区及位置", "選取範圍與位置", "選択範囲と位置", "선택 영역 및 위치", "Selección con ubicación", "Sélection avec emplacement"},
 		"Show history":                          {"查看历史", "檢視歷史", "履歴を表示", "기록 보기", "Ver historial", "Afficher l’historique"},
-		"Stage selected hunk":                   {"暂存选中修改块", "暫存所選變更區塊", "選択した差分をステージ", "선택한 블록 스테이징", "Preparar bloque seleccionado", "Préparer le bloc sélectionné"},
+		"Stage selected hunk":                   {"暂存选中的差异块", "暫存選取的差異區塊", "選択した差分をステージ", "선택한 블록 스테이징", "Preparar bloque seleccionado", "Préparer le bloc sélectionné"},
 		"Staged files":                          {"已暂存文件", "已暫存檔案", "ステージ済みファイル", "스테이징된 파일", "Archivos preparados", "Fichiers préparés"},
 		"Stop recording workspace history":      {"停止记录工作区历史", "停止記錄工作區歷史", "ワークスペースの履歴記録を停止", "작업 공간 기록 중지", "Dejar de registrar el historial", "Arrêter l’enregistrement de l’historique"},
-		"Unreviewed files":                      {"未审查文件", "未檢閱檔案", "未確認のファイル", "검토하지 않은 파일", "Archivos sin revisar", "Fichiers non examinés"},
+		"Unreviewed files":                      {"未审阅文件", "未審閱檔案", "未確認のファイル", "검토하지 않은 파일", "Archivos sin revisar", "Fichiers non examinés"},
 		"Unstaged files":                        {"未暂存文件", "未暫存檔案", "未ステージのファイル", "스테이징되지 않은 파일", "Archivos sin preparar", "Fichiers non préparés"},
 	} {
 		for i, lang := range languages {

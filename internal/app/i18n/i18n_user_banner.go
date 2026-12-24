@@ -16,7 +16,7 @@ var userBannerTranslations = map[string]map[string]string{
 		"Show your Git email under your name in the user banner":         "在使用者橫幅的姓名下方顯示你的 Git 電子郵件",
 		"Hide email in user banner":                                      "在使用者橫幅中隱藏電子郵件",
 		"Show user banner":                                               "顯示使用者橫幅",
-		"Your Git name and email at the bottom of the workspace sidebar": "在工作區側邊欄底部顯示你的 Git 姓名和電子郵件",
+		"Your Git name and email at the bottom of the workspace sidebar": "在工作區側欄底部顯示你的 Git 姓名和電子郵件",
 		"Hide user banner":                                               "隱藏使用者橫幅",
 		"Hide user banner. Settings can show it again.":                  "隱藏使用者橫幅。可在設定中重新顯示。",
 	},
