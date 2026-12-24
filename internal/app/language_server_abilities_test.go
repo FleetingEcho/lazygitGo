@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -443,6 +444,13 @@ func openWithRealServer(t *testing.T, id, name string, files map[string]string) 
 	program, err := languageServerLookPath(profile.Program)
 	if err != nil {
 		t.Skipf("%s is not installed", profile.Program)
+	}
+	if id == "rust" {
+		// rustup puts a rust-analyzer on the PATH that only fails until the
+		// component is added.
+		if said, err := exec.Command(program, "--version").CombinedOutput(); err != nil {
+			t.Skipf("%s is not installed: %s", profile.Program, said)
+		}
 	}
 	h := menuTestApp(t)
 	root := useRealCodeWorkspace(t, h, files)
