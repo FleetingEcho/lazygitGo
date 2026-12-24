@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // A repository inside WSL is local, but saving a conflict there runs wsl.exe

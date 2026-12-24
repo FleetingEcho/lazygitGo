@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
+	"github.com/FleetingEcho/flit/textencoding"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 	"github.com/egoist/mygo/ui/editor"
 )
 

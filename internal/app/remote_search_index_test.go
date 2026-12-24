@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
+	"github.com/FleetingEcho/flit/textencoding"
 	"github.com/FleetingEcho/lazygitGo/internal/sshintegration"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 

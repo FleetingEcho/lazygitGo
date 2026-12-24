@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 	"github.com/egoist/mygo/ui"
 )
 

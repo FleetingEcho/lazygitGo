@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 func TestRankWorkspaceSearchMatchesOrdersLocationsWithinFileGroups(t *testing.T) {

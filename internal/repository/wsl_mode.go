@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+	"github.com/FleetingEcho/flit/wsl"
 )
 
 // wslFile runs one command on a file of a distribution.

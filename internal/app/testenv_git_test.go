@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // posixModes reports whether files carry permission bits here.

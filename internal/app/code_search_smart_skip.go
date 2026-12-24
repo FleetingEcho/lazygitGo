@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // Searching and indexing spend most of their time on folders nobody searches:

@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"context"
 
+	"github.com/FleetingEcho/flit/wsl"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 // wslWatchScript prints one checksum of the repository's state every two

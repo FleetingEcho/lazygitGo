@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+	"github.com/FleetingEcho/flit/wsl"
 )
 
 func TestCanonicalWorkspacePath(t *testing.T) {

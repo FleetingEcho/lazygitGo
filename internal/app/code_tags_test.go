@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 func TestCodeTagSearchMatchesTagsAndTheQuery(t *testing.T) {

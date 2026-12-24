@@ -8,7 +8,7 @@ import (
 
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+	"github.com/FleetingEcho/flit/wsl"
 )
 
 // wslBoundedLogLimit is the longest log whose answer from a running shell is

@@ -11,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo/ui/editor"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
+	"github.com/FleetingEcho/flit"
+	"github.com/FleetingEcho/flit/textencoding"
 )
 
 type codeSearchReplaceOpenDocument struct {

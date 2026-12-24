@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 func TestFlitLargeReadOnlyDialog(t *testing.T) {

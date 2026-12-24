@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui/editor"
 
-	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
+	"github.com/FleetingEcho/flit/textencoding"
 )
 
 var (

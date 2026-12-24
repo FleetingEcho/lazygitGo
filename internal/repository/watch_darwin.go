@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/FleetingEcho/lazygitGo/internal/dirwatch"
+	"github.com/FleetingEcho/flit/dirwatch"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 

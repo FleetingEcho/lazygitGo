@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // codeTag is a marker comments use to flag code, with what it means.

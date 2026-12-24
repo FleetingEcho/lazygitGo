@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/FleetingEcho/flit"
 )
 
 // Repository-bound caches live outside every working tree, keyed by a digest

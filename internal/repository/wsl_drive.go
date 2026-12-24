@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+	"github.com/FleetingEcho/flit/wsl"
 )
 
 // CanonicalWorkspacePath names a folder the way the app recognises it. A drive

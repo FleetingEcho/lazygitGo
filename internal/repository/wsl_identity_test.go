@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+	"github.com/FleetingEcho/flit/wsl"
 )
 
 func TestWSLCommandRouting(t *testing.T) {

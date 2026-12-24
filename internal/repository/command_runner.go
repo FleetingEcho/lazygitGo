@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+	"github.com/FleetingEcho/flit/wsl"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 )
 
