@@ -156,7 +156,7 @@ func TestKeyboardFocusSurvivesTheButtonEnterRedraws(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyTab)
 	frames()
-	if got := focused(); got == "" || got == "lazygitGo home" {
+	if got := focused(); got == "" || got == s.tabs[0].title() {
 		t.Fatalf("Tab after clicking Maximize panel went to %q, the window's start", got)
 	}
 	clickLabel("Restore panel")
@@ -173,7 +173,7 @@ func TestKeyboardFocusSurvivesTheButtonEnterRedraws(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyTab)
 	frames()
-	if got := focused(); got == "" || got == "lazygitGo home" {
+	if got := focused(); got == "" || got == s.tabs[0].title() {
 		t.Fatalf("Tab after the layout change went to %q, the window's start", got)
 	}
 }
