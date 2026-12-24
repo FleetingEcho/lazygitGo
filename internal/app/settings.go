@@ -130,6 +130,9 @@ type appSettings struct {
 	// HistoryRowsCompact is the same for the plain commit list: one line a row,
 	// the author at its right, instead of the roomy rows with avatars.
 	HistoryRowsCompact bool `json:"historyRowsCompact,omitempty"`
+	// HideCommitTypeTags leaves a commit's subject as it was written; without
+	// it the lists show the type a subject starts with as a colored tag.
+	HideCommitTypeTags bool `json:"hideCommitTypeTags,omitempty"`
 	// CommitsAsHistory is the mode the commit page was last left in: the
 	// plain History list when set, the lane Graph otherwise.
 	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`

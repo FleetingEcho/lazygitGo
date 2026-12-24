@@ -49,8 +49,8 @@ func (a *app) graphListPane() {
 				}
 			})
 			a.commitWindowBar(sectionGraph)
-			ui.DynamicOn(live(func() bool { return a.settings.GraphRowsCompact }), func(compact bool) {
-				a.commitListElement(func(commit repository.Commit, row ui.ListRow) { a.graphCommitRow(commit, row, compact) })
+			ui.DynamicOn(live(a.graphRowsFace), func(face commitRowsFace) {
+				a.commitListElement(func(commit repository.Commit, row ui.ListRow) { a.graphCommitRow(commit, row, face.compact) })
 			})
 			a.commitListFooter(sectionGraph)
 		}, func() {
@@ -300,7 +300,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 			// One line: labels and subject, then who and when, at the right.
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), faded).Children(func() {
 				a.commitRefBadgesFollowing(commit, row.Selected, follow)
-				ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commitSubject(commit))
+				a.commitSubjectText(commit, row, s.Grow(1))
 				ui.Text(commit.AuthorName).Style(secondary, s.SingleLine(true), s.Width(130), s.NoShrink(true))
 			})
 			return
@@ -310,7 +310,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 			ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					a.commitRefBadgesFollowing(commit, row.Selected, follow)
-					ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.MinWidth(0))
+					a.commitSubjectText(commit, row)
 				})
 				ui.Row().Style(s.Gap(8)).Children(func() {
 					ui.Text(commit.ShortHash).Style(secondary)

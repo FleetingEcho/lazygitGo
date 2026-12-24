@@ -111,10 +111,10 @@ func (a *app) workbenchCommits(w *workbenchState) {
 					return nil
 				}
 				// The rows are made once, so the list is made again when the rows
-				// turn compact or roomy.
-				ui.DynamicOn(live(func() bool { return a.settings.GraphRowsCompact }), func(compact bool) {
+				// turn compact or roomy, or their tags are turned on or off.
+				ui.DynamicOn(live(a.graphRowsFace), func(face commitRowsFace) {
 					list := appList(state, items, func(c repository.Commit) string { return c.Hash },
-						func(c repository.Commit, row ui.ListRow) { a.workbenchCommitRow(w, c, row, compact) })
+						func(c repository.Commit, row ui.ListRow) { a.workbenchCommitRow(w, c, row, face.compact) })
 					list.Style(s.Grow(1), s.MinHeight(0))
 				})
 			}, func() {
@@ -224,7 +224,7 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 		if compact {
 			// One line: the subject, then who, at the right.
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), faded).Children(func() {
-				ui.Text(commitSubject(commit)).Style(s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(commitSubject(commit))
+				a.commitSubjectText(commit, row, s.Grow(1))
 				ui.Text(commit.AuthorName).Style(commitMetaStyle(row), s.SingleLine(true), s.Width(110), s.NoShrink(true))
 			})
 			return
@@ -236,7 +236,7 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 				}
 				return ""
 			}, commit, a.avatarSize)
-			commitRowText(commit, row, func() {})
+			a.commitRowText(commit, row, func() {})
 			a.workbenchCommitStat(w, commit, row)
 		})
 	})

@@ -1155,6 +1155,7 @@ func (a *app) behaviorSettings() {
 					a.settings.GraphAllBranches = on
 					a.applyGraphDefaultScope()
 				})
+			inverted("Show commit types as tags", "The type a commit starts with, such as feat: or fix:, becomes a colored tag in History, the Graph and the push dialog. Turn it off to read commits as they were written.", &a.settings.HideCommitTypeTags)
 			// What jj does not use is left out while a jj repository is open.
 			ui.Show(liveBool(a.usesGit), func() {
 				inverted("Review commits and files before pushing", "Show what a push will send, with its diffs, instead of a plain confirmation", &a.settings.SimplePushConfirm)
