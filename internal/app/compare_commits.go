@@ -482,7 +482,7 @@ func (a *app) compareCommitsView() {
 // compareCommitDetail is the chosen commit of a comparison.
 func (a *app) compareCommitDetail() {
 	a.commitDetailBody(a.compareCommitsSelected, "Select a commit to see its files and diff.",
-		func(commit repository.Commit) { a.commitActionIconsWithHistory(commit, false) },
+		func(commit repository.Commit) { a.commitActionBar(commit, false) },
 		a.compareCommitDetailViewState())
 }
 

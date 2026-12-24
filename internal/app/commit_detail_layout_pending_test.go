@@ -227,7 +227,7 @@ func TestCommitDetailToolbarsFitNarrowPanes(t *testing.T) {
 							a.branchCommitDetailView(repository.Branch{Head: true})
 						} else {
 							a.commitDetailCard(chosenCommit(&commit), "Select a commit", func(commit repository.Commit) {
-								a.commitActionIcons(commit)
+								a.commitActionBar(commit, true)
 							})
 						}
 					})

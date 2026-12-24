@@ -99,7 +99,7 @@ func (h *harness) useCommitControl(t *testing.T, control commitControl) {
 		h.rightClick(t, coverageCommit)
 		h.chooseMenuItem(t, control.label)
 	case "bar":
-		h.clickAndSettle(t, control.label)
+		h.useDetailAction(t, control.label)
 	default:
 		t.Fatalf("unknown control kind %q", control.kind)
 	}

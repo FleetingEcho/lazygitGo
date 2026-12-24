@@ -322,24 +322,36 @@ func TestHoveringACommitRowKeepsItsHeight(t *testing.T) {
 	}
 }
 
-// The detail pane's icon bar offers every action without hovering a row.
+// useDetailAction uses an action over the commit's details: its button, or its
+// item in the menu that holds the less common ones.
+func (h *harness) useDetailAction(t *testing.T, label string) {
+	t.Helper()
+	if info, ok := h.tester.AccessByRole(ui.RoleButton, label); ok && info.Bounds.W > 0 {
+		h.clickAndSettle(t, label)
+		return
+	}
+	h.clickAndSettle(t, "More commit actions")
+	h.chooseMenuItem(t, label)
+}
+
+// The detail pane names its everyday actions and keeps the rest in one menu.
 func TestCommitDetailIconBar(t *testing.T) {
 	h, _ := historyHarness(t)
 	for _, label := range []string{
-		"Copy commit hash",
-		"Reword this commit",
-		"Checkout this commit",
-		"Soft reset to this commit",
-		"Mixed reset to this commit",
-		"Hard reset to this commit",
-		"Create a tag here",
-		"Create a branch here",
-		"Cherry-pick this commit",
+		"Copy commit hash", "Cherry-pick", "New branch", "Compare", "More",
+		// The diff's own options stay beside them.
+		"Toggle diff layout", "Toggle diff line wrapping", "Save diff",
 	} {
 		if !containsText(h.texts(), label) {
 			t.Fatalf("the detail bar misses %q: %q", label, h.texts())
 		}
 	}
+	if containsText(h.texts(), "Reword this commit") {
+		t.Fatal("a less common action has a button of its own")
+	}
+	h.clickAndSettle(t, "More commit actions")
+	h.requireMenuLabels(t, "Reword this commit", "Checkout this commit", "Create a tag here", "Reset",
+		"Compare parent with commit", "Copy as Markdown")
 }
 
 // Every icon in the detail bar that changes the repository asks before it
@@ -356,10 +368,7 @@ func TestCommitIconActionsAskBeforeRunning(t *testing.T) {
 		{"Cherry-pick this commit", "cherry-pick:c2c2c2c2"},
 	} {
 		h, calls := historyHarness(t)
-		if err := h.tester.Click(action.label); err != nil {
-			t.Fatalf("%s: %v", action.label, err)
-		}
-		h.tester.Frame()
+		h.useDetailAction(t, action.label)
 		if h.app.confirm == nil {
 			t.Fatalf("%s ran without a confirmation", action.label)
 		}
@@ -820,18 +829,18 @@ func TestOtherBranchCommitRowMenuCreatesABranchAtTheSelectedCommit(t *testing.T)
 func TestOtherBranchCommitDetailOmitsHistoryEditIcons(t *testing.T) {
 	h, _ := branchCommitHarness(t, true)
 	h.refresh()
-	for _, label := range []string{
-		"Reword this commit", "Soft reset to this commit",
-		"Mixed reset to this commit", "Hard reset to this commit",
-	} {
+	for _, label := range []string{"Copy commit hash", "Create a branch here", "Cherry-pick this commit"} {
+		if !containsText(h.texts(), label) {
+			t.Errorf("the other branch's detail pane misses %q", label)
+		}
+	}
+	h.clickAndSettle(t, "More commit actions")
+	for _, label := range []string{"Reword this commit", "Reset"} {
 		if containsText(h.texts(), label) {
 			t.Errorf("the other branch's detail pane offers %q", label)
 		}
 	}
-	for _, label := range []string{
-		"Copy commit hash", "Checkout this commit", "Create a tag here",
-		"Create a branch here", "Cherry-pick this commit",
-	} {
+	for _, label := range []string{"Checkout this commit", "Create a tag here"} {
 		if !containsText(h.texts(), label) {
 			t.Errorf("the other branch's detail pane misses %q", label)
 		}
