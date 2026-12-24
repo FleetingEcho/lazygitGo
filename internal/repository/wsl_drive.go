@@ -3,6 +3,8 @@ package repository
 import (
 	"path/filepath"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 // CanonicalWorkspacePath names a folder the way the app recognises it. A drive
@@ -12,7 +14,7 @@ import (
 func CanonicalWorkspacePath(path string) string {
 	if len(path) >= 2 && path[1] == ':' {
 		if share, ok := mappedShare(path[:2]); ok {
-			if _, _, wsl := parseWSLPath(share); wsl {
+			if _, _, inside := wsl.ParsePath(share); inside {
 				path = filepath.Join(share, path[2:]+string(filepath.Separator))
 			}
 		}

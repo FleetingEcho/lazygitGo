@@ -6,32 +6,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 func isWSLDir(dir string) bool {
 	_, _, ok := WSLLocation(dir)
 	return ok
-}
-
-// parseWSLPath splits \\wsl.localhost\Ubuntu\home\me into the distribution and
-// the folder as Linux names it. \\wsl$ is the older spelling of the same share.
-func parseWSLPath(path string) (distribution, directory string, ok bool) {
-	rest, ok := strings.CutPrefix(strings.ReplaceAll(path, `\`, "/"), "//")
-	if !ok {
-		return "", "", false
-	}
-	host, rest, _ := strings.Cut(rest, "/")
-	if !strings.EqualFold(host, "wsl.localhost") && !strings.EqualFold(host, "wsl$") {
-		return "", "", false
-	}
-	distribution, directory, _ = strings.Cut(rest, "/")
-	if distribution == "" {
-		return "", "", false
-	}
-	return distribution, "/" + strings.TrimRight(directory, "/"), true
 }
 
 // RouteWSLGit runs a Git command inside the distribution when its folder is
@@ -48,13 +31,13 @@ func routeWSLGit(cmd *exec.Cmd) {
 	if !strings.EqualFold(base, "git") && !strings.EqualFold(base, "git.exe") {
 		return
 	}
-	distro, dir, _ := parseWSLPath(cmd.Dir)
+	distro, dir, _ := wsl.ParsePath(cmd.Dir)
 	args := []string{"--distribution", distro, "--cd", dir, "--exec", "env", "LC_ALL=C", "GIT_TERMINAL_PROMPT=0"}
 	for _, entry := range cmd.Env {
 		key, value, _ := strings.Cut(entry, "=")
 		switch key {
 		case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR":
-			if d, path, ok := parseWSLPath(value); ok && strings.EqualFold(d, distro) {
+			if d, path, ok := wsl.ParsePath(value); ok && strings.EqualFold(d, distro) {
 				args = append(args, key+"="+path)
 			} else if !filepath.IsAbs(value) {
 				args = append(args, entry)
@@ -77,14 +60,14 @@ func routeWSLGit(cmd *exec.Cmd) {
 				option, value = name+"=", rest
 			}
 		}
-		if d, path, ok := parseWSLPath(value); ok && strings.EqualFold(d, distro) {
+		if d, path, ok := wsl.ParsePath(value); ok && strings.EqualFold(d, distro) {
 			arg = option + path
 		}
 		args = append(args, arg)
 	}
 	forwardDaemonEnv(cmd)
-	wsl := exec.Command("wsl.exe", args...)
-	cmd.Path, cmd.Args, cmd.Err = wsl.Path, wsl.Args, wsl.Err
+	routed := exec.Command("wsl.exe", args...)
+	cmd.Path, cmd.Args, cmd.Err = routed.Path, routed.Args, routed.Err
 	configureBackgroundCommand(cmd)
 }
 
@@ -94,7 +77,7 @@ func routeWSLGit(cmd *exec.Cmd) {
 func wslEditor(value string) string {
 	// A script written through the share has no execute bit, so sh reads it.
 	if script, quoted := strings.CutPrefix(value, "'"); quoted {
-		if _, linux, ok := parseWSLPath(strings.TrimSuffix(script, "'")); ok {
+		if _, linux, ok := wsl.ParsePath(strings.TrimSuffix(script, "'")); ok {
 			return "sh " + posixQuote(linux)
 		}
 	}
@@ -157,13 +140,9 @@ func wslRevParsePaths(dir, output string) string {
 	return strings.Join(lines, "\n")
 }
 
-// WSLLocation resolves Windows shares only on the Windows host.
-func WSLLocation(root string) (string, string, bool) {
-	if runtime.GOOS != "windows" {
-		return "", "", false
-	}
-	return parseWSLPath(root)
-}
+// WSLLocation is the distribution and the folder there of a path on a WSL
+// share. It finds none on macOS and Linux.
+func WSLLocation(root string) (distribution, directory string, ok bool) { return wsl.Location(root) }
 
 // WorkspaceShell runs trusted commands in the same environment as the repository.
 func WorkspaceShell(ctx context.Context, root, line string, env ...string) *exec.Cmd {

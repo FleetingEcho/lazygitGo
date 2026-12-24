@@ -147,6 +147,6 @@ Flit 的实测数据见 [README](../README-CN.md#flit-代码搜索)。
 
 ## 源码
 
-索引本身是一个小而无依赖的包 [`internal/flitindex`](../internal/flitindex)：三元组选择、构建器、查询分析和紧凑的列表编码。围绕索引的搜索引擎是 [`internal/flit`](../internal/flit)：构建和打开索引、核对候选文件、实时更新、新鲜度检查、大小上限、大文件、排序和替换。它不含任何界面。
+索引本身是一个小而无依赖的包 [`internal/flitindex`](../internal/flitindex)：三元组选择、构建器、查询分析和紧凑的列表编码。围绕索引的搜索引擎是 [`internal/flit`](../internal/flit)：构建和打开索引、核对候选文件、实时更新、新鲜度检查、大小上限、大文件、排序和替换。它不含任何界面，也不依赖应用的 Git 层和界面库。另有两个小包为它服务：[`internal/dirwatch`](../internal/dirwatch) 在 macOS 和 Windows 上监听整个目录树，[`internal/wsl`](../internal/wsl) 读取和监听 WSL 里的文件。
 
 应用在 [`internal/app`](../internal/app) 下以 `code_search` 开头的文件里使用这个引擎：搜索面板、索引按钮、设置和调度。SSH 主机上的搜索也在这里（`remote_search_index.go` 和 `remote_workspace_search.go`），因为它要用到应用的 SSH 连接。

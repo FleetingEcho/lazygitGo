@@ -4,14 +4,15 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/dirwatch"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 // One watch follows the whole tree: a watch for each folder would cost a 64 KiB
 // buffer apiece, hundreds of megabytes in a large checkout.
 func (l *Live) watch(paths []string, ready chan struct{}) {
-	if _, _, ok := repository.WSLLocation(l.base.Root); ok {
+	if _, _, ok := wsl.Location(l.base.Root); ok {
 		l.watchWSL(ready)
 		return
 	}
@@ -38,7 +39,7 @@ func (l *Live) watch(paths []string, ready chan struct{}) {
 	go func() {
 		defer close(done)
 		defer safego.Recover()
-		err := repository.FollowDirectoryTree(l.ctx, l.base.Root, armed, func(name string, structural bool) {
+		err := dirwatch.Follow(l.ctx, l.base.Root, armed, func(name string, structural bool) {
 			mu.RLock()
 			listed := dirs[filepath.Dir(name)]
 			mu.RUnlock()
@@ -66,7 +67,7 @@ func (l *Live) watch(paths []string, ready chan struct{}) {
 
 // watchWSL follows a workspace inside WSL, which Windows cannot watch.
 func (l *Live) watchWSL(ready chan struct{}) {
-	changes, err := repository.WatchWSLFiles(l.ctx, l.base.Root)
+	changes, err := wsl.WatchFiles(l.ctx, l.base.Root)
 	close(ready)
 	if err != nil {
 		l.watchFailed()

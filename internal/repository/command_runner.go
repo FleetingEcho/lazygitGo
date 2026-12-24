@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 )
 
@@ -93,7 +94,7 @@ func (s *gitSession) output(command *oscommands.CmdObj) ([]byte, []byte, error) 
 	}
 	cmd := backgroundExec(command)
 	if result, ran := runWSLCommand(context.Background(), cmd, false); ran {
-		return result.stdout, result.stderr, result.err()
+		return result.Stdout, result.Stderr, result.Err()
 	}
 	stdout, err := cmd.Output()
 	if exit, ok := err.(*exec.ExitError); ok {
@@ -138,7 +139,7 @@ func (s *gitSession) combinedOutput(command *oscommands.CmdObj) ([]byte, error) 
 	}
 	cmd := backgroundExec(command)
 	if result, ran := runWSLCommand(context.Background(), cmd, true); ran {
-		return result.stdout, result.err()
+		return result.Stdout, result.Err()
 	}
 	return cmd.CombinedOutput()
 }
@@ -155,7 +156,7 @@ var wslContexts sync.Map // *oscommands.CmdObj to context.Context
 
 // read answers a prepared command from a shell running in WSL, and writes it to
 // the command log as lazygit's runner would have.
-func (r *backgroundCmdRunner) read(command *oscommands.CmdObj, merge bool) (wslResult, bool) {
+func (r *backgroundCmdRunner) read(command *oscommands.CmdObj, merge bool) (wsl.Result, bool) {
 	ctx := context.Background()
 	if value, ok := wslContexts.Load(command); ok {
 		ctx = value.(context.Context)
@@ -186,7 +187,7 @@ func (r *backgroundCmdRunner) prepare(command *oscommands.CmdObj) {
 func (r *backgroundCmdRunner) Run(command *oscommands.CmdObj) error {
 	r.prepare(command)
 	if result, ran := r.read(command, true); ran {
-		_, err := result.combined()
+		_, err := combinedWSLResult(result)
 		return err
 	}
 	return r.inner.Run(command)
@@ -197,10 +198,10 @@ func (r *backgroundCmdRunner) RunWithOutput(command *oscommands.CmdObj) (string,
 	r.prepare(command)
 	if result, ran := r.read(command, !isGitDiff(args)); ran {
 		if isGitDiff(args) {
-			stdout, stderr, err := result.separate()
+			stdout, stderr, err := separateWSLResult(result)
 			return diffText(stdout, stderr), err
 		}
-		out, err := result.combined()
+		out, err := combinedWSLResult(result)
 		return wslGitOutput(command.GetCmd().Dir, args, out), err
 	}
 	if isGitDiff(args) {
@@ -249,7 +250,7 @@ func (r *backgroundCmdRunner) RunWithOutputs(command *oscommands.CmdObj) (string
 	args := command.Args()
 	r.prepare(command)
 	if result, ran := r.read(command, false); ran {
-		out, stderr, err := result.separate()
+		out, stderr, err := separateWSLResult(result)
 		return wslGitOutput(command.GetCmd().Dir, args, out), stderr, err
 	}
 	out, stderr, err := r.inner.RunWithOutputs(command)
@@ -262,13 +263,13 @@ func (r *backgroundCmdRunner) RunAndProcessLines(command *oscommands.CmdObj, onL
 	// an unbounded one is streamed so that reading can stop early.
 	if args := command.Args(); slices.Contains(args, "for-each-ref") || isBoundedLog(args) {
 		if result, ran := r.read(command, false); ran {
-			for line := range strings.Lines(string(result.stdout)) {
+			for line := range strings.Lines(string(result.Stdout)) {
 				stop, err := onLine(strings.TrimRight(line, "\r\n"))
 				if err != nil || stop {
 					return err
 				}
 			}
-			return result.err()
+			return result.Err()
 		}
 	}
 	stopped := false

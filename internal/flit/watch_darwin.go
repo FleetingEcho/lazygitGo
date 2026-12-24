@@ -3,12 +3,12 @@ package flit
 import (
 	"path/filepath"
 
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/dirwatch"
 )
 
 // FSEvents follows the tree without holding one descriptor per file.
 func (l *Live) watch(_ []string, ready chan struct{}) {
-	stop, err := repository.WatchTreePaths(l.base.Root, func(path string, structural bool) {
+	stop, err := dirwatch.Follow(l.base.Root, func(path string, structural bool) {
 		if path == "" {
 			l.watchFailed()
 			return

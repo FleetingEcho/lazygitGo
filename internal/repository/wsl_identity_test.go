@@ -9,27 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-)
 
-func TestParseWSLPath(t *testing.T) {
-	for _, test := range []struct {
-		path, distribution, directory string
-		ok                            bool
-	}{
-		{`\\wsl.localhost\Ubuntu\home\me\my repo`, "Ubuntu", "/home/me/my repo", true},
-		{`//WSL$/Debian/srv/repo/`, "Debian", "/srv/repo", true},
-		{`\\wsl.localhost\Ubuntu`, "Ubuntu", "/", true},
-		{`\\wsl.localhost\`, "", "", false},
-		{`\\server\share\repo`, "", "", false},
-		{`C:\work\repo`, "", "", false},
-		{`/home/me/repo`, "", "", false},
-	} {
-		distribution, directory, ok := parseWSLPath(test.path)
-		if distribution != test.distribution || directory != test.directory || ok != test.ok {
-			t.Errorf("parseWSLPath(%q) = %q, %q, %v", test.path, distribution, directory, ok)
-		}
-	}
-}
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
+)
 
 func TestWSLCommandRouting(t *testing.T) {
 	if runtime.GOOS != "windows" {
@@ -84,7 +66,7 @@ func TestWSLOpen(t *testing.T) {
 	if !isWSLDir(snap.Root) {
 		t.Fatalf("unexpected root %q", snap.Root)
 	}
-	distro, dir, _ := parseWSLPath(path)
+	distro, dir, _ := wsl.ParsePath(path)
 	for key, got := range map[string]string{"user.name": name, "user.email": email} {
 		out, err := hidden(exec.Command("wsl.exe", "-d", distro, "--cd", dir, "--exec", "git", "config", "--default", "", "--get", key)).Output()
 		if err != nil || strings.TrimSpace(string(out)) != got {
@@ -122,7 +104,7 @@ func TestWSLWorkflow(t *testing.T) {
 	write(base, "initial")
 	git(base, "add", "data")
 	git(base, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit", "-m", "initial")
-	_, linux, _ := parseWSLPath(base)
+	_, linux, _ := wsl.ParsePath(base)
 	root := filepath.Join(base, "clone with spaces")
 	if err := cloneRepository(ctx, CloneOptions{URL: "file://" + linux, Destination: root}, nil, true); err != nil {
 		t.Fatal(err)

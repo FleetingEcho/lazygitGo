@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"runtime"
 	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 func TestCanonicalWorkspacePath(t *testing.T) {
@@ -27,12 +29,12 @@ func TestCanonicalWorkspacePath(t *testing.T) {
 	if _, err := os.Stat(drive + `\`); err == nil {
 		t.Skip(drive + " is in use")
 	}
-	distro, _, _ := parseWSLPath(share)
+	distro, _, _ := wsl.ParsePath(share)
 	if out, err := hidden(exec.Command("net", "use", drive, `\\wsl.localhost\`+distro, "/persistent:no")).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	defer hidden(exec.Command("net", "use", drive, "/delete", "/y")).Run()
-	_, linux, _ := parseWSLPath(share)
+	_, linux, _ := wsl.ParsePath(share)
 	mapped := drive + linux
 	if got := CanonicalWorkspacePath(mapped); got != share {
 		t.Fatalf("%q became %q, want %q", mapped, got, share)

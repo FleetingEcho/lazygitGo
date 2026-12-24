@@ -3,7 +3,7 @@ package flit
 import (
 	"context"
 
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 // A workspace inside WSL is indexed and searched from what the distribution
@@ -11,17 +11,17 @@ import (
 // slower.
 
 func IsWSL(root string) bool {
-	_, _, ok := repository.WSLLocation(root)
+	_, _, ok := wsl.Location(root)
 	return ok
 }
 
-func wslSearchEntry(file repository.WSLFile) File {
+func wslSearchEntry(file wsl.File) File {
 	return File{Present: true, Size: file.Size, ModTime: file.ModTime.UnixNano()}
 }
 
 // wslSearchStats describes the regular files among the cleaned names.
 func wslSearchStats(ctx context.Context, root string, names []string) (map[string]File, error) {
-	files, err := repository.WSLStat(ctx, root, names)
+	files, err := wsl.Stat(ctx, root, names)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func wslSearchRead(ctx context.Context, root string, names []string) (map[string
 		}
 	}
 	contents := make(map[string][]byte, len(wanted))
-	err = repository.WSLReadFiles(ctx, root, wanted, func(name string, _ repository.WSLFile, data []byte) error {
+	err = wsl.ReadFiles(ctx, root, wanted, func(name string, _ wsl.File, data []byte) error {
 		if text, ok := SearchableText(data); ok && len(data) <= MaxFileSize {
 			contents[name] = text
 		}

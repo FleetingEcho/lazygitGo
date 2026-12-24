@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	"github.com/sirupsen/logrus"
 )
@@ -54,7 +55,7 @@ func TestWSLHistoryRewrite(t *testing.T) {
 		git("commit", "-qm", "add "+name)
 	}
 	// A repository that signs its commits rewrites history too.
-	_, linux, _ := parseWSLPath(base)
+	_, linux, _ := wsl.ParsePath(base)
 	if out, err := WorkspaceShell(ctx, base, "ssh-keygen -q -t ed25519 -N '' -f .git/signkey").CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}

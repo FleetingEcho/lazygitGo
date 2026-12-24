@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/wsl"
 )
 
 func TestWSLCodeSearch(t *testing.T) {
@@ -17,7 +17,7 @@ func TestWSLCodeSearch(t *testing.T) {
 	if root == "" {
 		t.Skip("set TEST_WSL_REPO to a WSL repository")
 	}
-	distro, dir, _ := repository.WSLLocation(root)
+	distro, dir, _ := wsl.Location(root)
 	in := func(line string) {
 		if out, err := exec.Command("wsl.exe", "--distribution", distro, "--cd", dir, "--exec", "sh", "-c", line).CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
@@ -31,7 +31,7 @@ func TestWSLCodeSearch(t *testing.T) {
 	ctx := context.Background()
 
 	// Times must agree with the share's, or every file looks changed.
-	stats, err := repository.WSLStat(ctx, root, paths)
+	stats, err := wsl.Stat(ctx, root, paths)
 	if err != nil {
 		t.Fatal(err)
 	}
