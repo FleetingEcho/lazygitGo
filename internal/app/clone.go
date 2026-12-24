@@ -516,7 +516,7 @@ func (a *app) cloneSpeedOptions() {
 	single.OnChange(handler(a.cloneFieldChanged))
 	recordedInput(single).Tooltip(tr("Skips other branches and their history (--single-branch)"))
 	if !a.settings.DisableJJ {
-		jj := ui.Checkbox(bind(&a.cloneJJ), tr("Set up jj beside Git"))
+		jj := ui.Checkbox(bind(&a.cloneJJ), tr("Set up jj beside Git (requires Jujutsu)"))
 		jj.OnChange(handler(a.cloneFieldChanged))
 		recordedInput(jj).Tooltip(tr("Runs jj git init --colocate in the new repository"))
 	}

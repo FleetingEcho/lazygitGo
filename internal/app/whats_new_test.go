@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/i18n"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -75,10 +76,10 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
 	}
 	// Trying one leaves the others there.
-	if err := tt.Click("Try Commit types at a glance"); err != nil {
+	if err := tt.Click("Try " + first.title); err != nil {
 		t.Fatal(err)
 	}
-	if !a.settingsUI.open || a.settingsUI.page != settingsPageBehavior {
+	if !a.settingsUI.open || a.settingsUI.page != settingsPageAppearance {
 		t.Fatal("Try did not open the setting")
 	}
 	a.closeSettings()
@@ -155,5 +156,40 @@ func TestANewUserIsNotToldWhatIsNew(t *testing.T) {
 	a.recentRepositories = []recentRepository{{Path: "/work/project", LastOpened: timeNow()}}
 	if a.whatsNewUnseen() {
 		t.Error("news after the first repository is opened")
+	}
+}
+
+// In a window too short for it, Home scrolls to the end of the card.
+func TestShortHomeScrollsToTheNews(t *testing.T) {
+	last := unseenNews(whatsNew(), nil)
+	title := last[len(last)-1].title
+	for name, setup := range map[string]struct{ recents, stacked bool }{
+		"side by side": {true, false}, "stacked": {true, true}, "no recent": {false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, tt := newsPicker(t, true)
+			a.pickerStacked = setup.stacked
+			a.settings.HomeRecentHidden = !setup.recents
+			tt.Resize(1024, 480)
+			redraw()
+			tt.Frame()
+			bottom := float32(480 - pickerFooterHeight)
+			before, ok := tt.Find(title)
+			if !ok || before.Y+before.H <= bottom {
+				t.Fatalf("the news already shows at %+v: the window is not short enough", before)
+			}
+			tt.Scroll(ui.Point{X: before.X + 20, Y: 200}, 0, 2000)
+			tt.Advance(time.Second)
+			tt.Frame()
+			after, ok := tt.Find(title)
+			if !ok || after.Y+after.H > bottom || after.Y < pickerHeaderHeight {
+				if !setup.stacked {
+					t.Fatalf("the news is at %+v after scrolling, and the page ends at %v", after, bottom)
+				}
+				if after.Y >= before.Y {
+					t.Fatalf("the page did not scroll: %+v", after)
+				}
+			}
+		})
 	}
 }
