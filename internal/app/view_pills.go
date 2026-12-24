@@ -315,11 +315,12 @@ func (a *app) branchChip(item forge.ChangeRequest, name string, source bool) {
 				a.openExternalURL(target)
 			}
 		}))
+		services := currentServices()
+		open.PopoverMenu(safeEvent(func(m *ui.Menu) { a.requestBranchMenu(m, item, name, source, services) }))
 		open.Children(func() {
 			ui.Text(name).Style(s.SingleLine(true), smallText(2), s.TextColor(blue),
 				restyled(func(*ui.Theme) s.Attr { return s.Font(a.settings.BufferFont) }))
 		})
-		services := currentServices()
 		copyName := part(4, 4).Label(tr("Copy branch name")).Tooltip(tr("Copy branch name"))
 		copyName.OnClick(handler(func() { a.notifyCopied(services, "branch name", name) }))
 		copyName.Children(func() { ui.Icon(copyIcon).Style(s.FontSize(11), s.TextColor(blue)) })

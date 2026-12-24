@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
@@ -26,6 +27,14 @@ func (s requestFetchSession) FetchRequestHead(_ context.Context, remote, ref, br
 	s.calls.record("head:" + remote + " " + ref + " " + branch)
 	return branch, s.err
 }
+
+func (s requestFetchSession) FetchCommit(_ context.Context, from, ref string) (string, error) {
+	s.calls.record("commit:" + from + " " + ref)
+	return "abc", s.err
+}
+
+func (s requestFetchSession) HasCommit(context.Context, string) bool   { return false }
+func (s requestFetchSession) CommitShown(context.Context, string) bool { return false }
 
 func (s requestFetchSession) CreateWorktree(_ context.Context, options repository.WorktreeCreateOptions) error {
 	s.calls.record("worktree:" + options.Base + ">" + options.Branch)
@@ -74,7 +83,7 @@ func TestRequestWorktreeFailureIsTold(t *testing.T) {
 	h.app.openRequestWorktree(h.app.changeRequests.items[0])
 	h.waitFor(t, "the failure", func() bool { return !h.app.actionBusy })
 	h.refresh()
-	if calls.hasPrefix("worktree:") || h.app.actionError == "" {
-		t.Fatalf("did %q, error %q", calls.all(), h.app.actionError)
+	if calls.hasPrefix("worktree:") || !slices.ContainsFunc(h.texts(), func(text string) bool { return strings.Contains(text, "origin has no branch feature any more") }) {
+		t.Fatalf("did %q, says %q", calls.all(), h.texts())
 	}
 }

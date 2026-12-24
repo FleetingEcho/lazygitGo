@@ -391,6 +391,12 @@ func (a *app) remoteBranchRowMenu(m *ui.Menu, at int, services uiServices, remot
 			}))
 		}
 	}
+	if a.requestCreateInApp() {
+		m.Separator()
+		m.Item(tr("New pull request…")).OnClick(handler(func() {
+			a.openNewRequestFrom(repository.RequestBranch{Remote: remote.Name, Branch: branch.Name})
+		}))
+	}
 	m.Separator()
 	m.Item(tr("Copy full branch name")).Shortcut(a.menuKey("Remote branches", 0, ui.KeyC)).OnClick(handler(func() {
 		a.notifyCopied(services, "remote branch", remote.Name+"/"+branch.Name)

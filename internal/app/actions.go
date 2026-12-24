@@ -304,11 +304,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		a.repositoryDetailsLoading = false
 		defer func() {
 			a.fetchAfterOpen()
-			if a.changeRequests.waitingDetails {
-				a.changeRequests.waitingDetails = false
-				a.changeRequests.loading = false
-				a.refreshChangeRequests()
-			}
+			a.loadWaitingRequests()
 			if a.refreshPending {
 				a.requestQuietRefresh()
 			}
@@ -1329,6 +1325,7 @@ func (a *app) refreshActionDetails(session repository.ProgressiveSession) {
 				return false
 			}
 			a.repositoryDetailsLoading = false
+			defer a.loadWaitingRequests()
 			if a.actionBusy {
 				return false
 			}

@@ -234,9 +234,10 @@ const bitbucketWhoami = "whoami"
 
 // bitbucketListedPaths are what the app changes on a server, by method: what
 // belongs to a pull request, the branch of one that was merged, and a pipeline
-// it starts. A mistake in an address must not cost a repository.
+// it starts. A mistake in an address must not cost a repository. A POST to one
+// makes a fork of it, on Data Center.
 var bitbucketListedPaths = map[string]*regexp.Regexp{
-	http.MethodPost: regexp.MustCompile(`^\{repository\}/(pipelines/|pull-?requests(/\d+/(comments(/\d+/(resolve|apply-suggestion))?|merge|decline|reopen|approve|request-changes))?)(\?[^/]*)?$` +
+	http.MethodPost: regexp.MustCompile(`^\{repository\}(/(pipelines/|pull-?requests(/\d+/(comments(/\d+/(resolve|apply-suggestion))?|merge|decline|reopen|approve|request-changes))?))?(\?[^/]*)?$` +
 		`|^rest/git/latest/projects/\{owner\}/repos/\{slug\}/pull-requests/\d+/rebase$`),
 	http.MethodPut: regexp.MustCompile(`^\{repository\}/pull-?requests/\d+(/(comments/\d+|participants/[^/?]+|review))?$`),
 	http.MethodDelete: regexp.MustCompile(`^\{repository\}/pull-?requests/\d+/(comments/\d+(/resolve)?|approve|request-changes|auto-merge)(\?version=\d+)?$` +

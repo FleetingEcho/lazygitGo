@@ -10,10 +10,12 @@ import (
 // Network failures have stable categories so the UI can offer the right next
 // step instead of asking the user to interpret Git's wording.
 var (
-	ErrAuthentication      = errors.New("authentication failed; check your Git credentials or SSH agent")
-	ErrNoUpstream          = errors.New("branch has no upstream")
-	ErrPullDiverged        = errors.New("divergent branches; choose merge or rebase")
-	ErrPushRejected        = errors.New("push rejected; fetch and integrate the remote changes first")
+	ErrAuthentication = errors.New("authentication failed; check your Git credentials or SSH agent")
+	ErrNoUpstream     = errors.New("branch has no upstream")
+	ErrPullDiverged   = errors.New("divergent branches; choose merge or rebase")
+	ErrPushRejected   = errors.New("push rejected; fetch and integrate the remote changes first")
+	// ErrPushRefused is a rule of the server: a protected branch, a hook.
+	ErrPushRefused         = errors.New("the server refused the push")
 	ErrPushLeaseRejected   = errors.New("force push with lease rejected; the remote changed since your last fetch")
 	ErrPromptCancelled     = errors.New("credential prompt cancelled")
 	ErrHostKeyVerification = errors.New("SSH host key verification failed")
@@ -32,7 +34,7 @@ func safeNetworkError(err error, forceWithLease bool) error {
 		return err
 	}
 	for _, kind := range []error{
-		ErrAuthentication, ErrNoUpstream, ErrPullDiverged, ErrPushRejected, ErrPushLeaseRejected,
+		ErrAuthentication, ErrNoUpstream, ErrPullDiverged, ErrPushRejected, ErrPushRefused, ErrPushLeaseRejected,
 		ErrPromptCancelled, ErrHostKeyVerification, ErrRemoteUnreachable, ErrRemoteNotFound,
 	} {
 		if errors.Is(err, kind) {
@@ -84,6 +86,9 @@ func safeNetworkError(err error, forceWithLease bool) error {
 		kind = ErrRemoteUnreachable
 	case forceWithLease && pushRejected && containsAny(lower, "stale info", "non-fast-forward", "fetch first"):
 		kind = ErrPushLeaseRejected
+	// What the server says no to itself is not cured by a pull.
+	case strings.Contains(lower, "[remote rejected]") && !containsAny(lower, "[rejected]", "non-fast-forward", "fetch first", "stale info"):
+		kind = ErrPushRefused
 	case pushRejected:
 		kind = ErrPushRejected
 	}

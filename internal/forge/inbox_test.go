@@ -55,7 +55,7 @@ func TestRequestProjectURL(t *testing.T) {
 		"https://gitlab.com/a/b/c/-/merge_requests/3":         "https://gitlab.com/a/b/c",
 		"https://git.example.com/octo/app/pulls/5":            "https://git.example.com/octo/app",
 		"https://github.com/octo/app/issues/7":                "",
-		"https://bitbucket.org/team/app/pull-requests/2/diff": "",
+		"https://bitbucket.org/team/app/pull-requests/2/diff": "https://bitbucket.org/team/app",
 	} {
 		if got := RequestProjectURL(address); got != want {
 			t.Errorf("%s: %q, want %q", address, got, want)

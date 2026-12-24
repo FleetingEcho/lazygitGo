@@ -211,6 +211,17 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		})
 		return
 	}
+	if errors.Is(err, repository.ErrPushRefused) {
+		a.notifyToast(appToast{
+			kind:        "error",
+			title:       "The server refused the push",
+			description: tr("A rule there forbids it, such as a protected branch or a check of the commits. Its answer is in the command log. For a protected branch, push a branch of your own and open a request."),
+			action:      "View log",
+			onAction:    a.openGitCommandLog,
+			timeout:     12 * time.Second,
+		})
+		return
+	}
 	if denied, ok := repository.AsPermissionError(err); ok {
 		// The operating system refused to change a file, which another user
 		// owns. The same command with sudo runs in a terminal the user can see

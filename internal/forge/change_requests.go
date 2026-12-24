@@ -118,6 +118,7 @@ type Client interface {
 	ApplySuggestion(context.Context, ChangeRequest, SuggestionChoice) error
 	CreateOptions(context.Context) (CreateOptions, error)
 	Create(context.Context, NewRequest) (ChangeRequest, error)
+	Fork(context.Context) (Fork, error)
 	Facets(context.Context) (Facets, error)
 }
 

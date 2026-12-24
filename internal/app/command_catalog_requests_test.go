@@ -174,24 +174,19 @@ func TestPaletteStartsARequestTheWayTheServerTakesIt(t *testing.T) {
 	if state := spec.resolve(ctx); !state.Enabled {
 		t.Fatalf("off: %q", state.DisabledReason)
 	}
-	// The app's own form cannot open here, so the server's page does.
+	// The form says by itself what a token that only reads cannot do, and it
+	// opens before the page was read.
 	h.app.changeRequests.readOnly = forge.HintGitHubReadOnly
-	h.app.changeRequests.newURL = "https://example.com/new"
-	opened := ""
-	h.app.openExternalURL = func(address string) { opened = address }
+	h.app.changeRequests.provider = ""
 	if state := spec.resolve(ctx); !state.Enabled {
 		t.Fatalf("off for a reader: %q", state.DisabledReason)
 	}
 	spec.Run(ctx)
-	if opened != "https://example.com/new" {
-		t.Fatalf("opened %q", opened)
+	if !h.app.newRequest.open {
+		t.Fatal("the form did not open")
 	}
 	h.app.changeRequests.provider = forge.Gerrit
 	if spec.resolve(ctx).Enabled {
 		t.Fatal("a Gerrit project has no request form")
-	}
-	h.app.changeRequests.provider = ""
-	if state := spec.resolve(ctx); state.Enabled || state.FixID != "workspace/pull-requests" {
-		t.Fatalf("before the page was read: %+v", state)
 	}
 }

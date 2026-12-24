@@ -59,6 +59,10 @@ type bitbucketServerRepository struct {
 		Self []struct {
 			Href string `json:"href"`
 		} `json:"self"`
+		Clone []struct {
+			Name string `json:"name"`
+			Href string `json:"href"`
+		} `json:"clone"`
 	} `json:"links"`
 	// Origin is what it was forked from.
 	Origin *struct {

@@ -18,7 +18,8 @@ import (
 const ErrNoPlaceToRequest = Notice("GitLab takes a request for changes only from a reviewer, and its free plan allows one, who is someone else here. Send your review as a comment, or take the other reviewer off first")
 
 // graphql sends a query about the request, whose $project and $number it
-// fills, and decodes the data. GitLab answers its refusals without a failure.
+// fills where the query has them, and decodes the data. GitLab answers its
+// refusals without a failure.
 func (a gitlabAdapter) graphql(ctx context.Context, project string, number int, query string, out any) error {
 	var answer struct {
 		Data   json.RawMessage `json:"data"`
@@ -26,8 +27,11 @@ func (a gitlabAdapter) graphql(ctx context.Context, project string, number int, 
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
-	err := a.c.run(ctx, "glab", []string{"api", "graphql", "--raw-field", "query=" + query,
-		"--raw-field", "project=" + project, "--raw-field", "number=" + strconv.Itoa(number)}, &answer)
+	args := []string{"api", "graphql", "--raw-field", "query=" + query, "--raw-field", "project=" + project}
+	if strings.Contains(query, "$number") {
+		args = append(args, "--raw-field", "number="+strconv.Itoa(number))
+	}
+	err := a.c.run(ctx, "glab", args, &answer)
 	if err != nil {
 		return err
 	}
@@ -113,6 +117,9 @@ func (a gitlabAdapter) setReviewers(ctx context.Context, request ChangeRequest, 
 	listed, err := a.changeReviewers(ctx, project, request.Number, "APPEND", usernames(added))
 	if err != nil {
 		return err
+	}
+	if len(listed) == 0 {
+		return ErrReviewersNeedAccess
 	}
 	for _, person := range added {
 		if !slices.Contains(listed, strings.ToLower(person.Username)) {

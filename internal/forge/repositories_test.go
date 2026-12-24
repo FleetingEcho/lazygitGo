@@ -6,19 +6,24 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
 type hostRunner struct {
 	tool   string
 	answer func(args string) (string, error)
-	calls  []string
+	// mu is held while it answers, as an answer may count the calls.
+	mu    sync.Mutex
+	calls []string
 }
 
 func (r *hostRunner) PullRequestTool(context.Context) (string, error) { return r.tool, nil }
 
 func (r *hostRunner) RunHostingCommand(_ context.Context, _ string, args []string) (string, error) {
 	call := strings.Join(args, " ")
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.calls = append(r.calls, call)
 	return r.answer(call)
 }

@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	"slices"
+	"net/url"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -19,8 +19,8 @@ func (a *app) newRequestModal() {
 		type head struct{ title, project string }
 		ui.DynamicOn(live(func() head {
 			_, project, page := a.newRequestProject()
-			if host := hostingHostname(page); host != "" {
-				project = host + "/" + project
+			if at, err := url.Parse(page); err == nil && at.Host != "" {
+				project = at.Host + "/" + project
 			}
 			return head{a.newRequestTitle(), project}
 		}), func(now head) { dialogHeader(pullRequestIcon, tr(now.title), now.project, closeModal) })
@@ -30,7 +30,7 @@ func (a *app) newRequestModal() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(12), themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
 				a.newRequestBranches()
 				a.newRequestSummary()
-				ui.DynamicOn(live(func() string { return fmt.Sprintf("%q", a.newRequestNotes()) }), func(string) {
+				ui.DynamicOn(live(func() string { return fmt.Sprintf("%#v", a.newRequestNotes()) }), func(string) {
 					for _, note := range a.newRequestNotes() {
 						a.newRequestNote(note)
 					}
@@ -53,6 +53,8 @@ func (a *app) newRequestModal() {
 				return "Creating…"
 			case form.pushing:
 				return "Pushing…"
+			case form.forking:
+				return "Forking…"
 			}
 			return "Asking the server…"
 		}, a.newRequestPageButton, func() {
@@ -172,7 +174,7 @@ func (a *app) newRequestSummary() {
 			return
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Wrap(true)).Children(func() {
-			list := navButtonBase().Label(trf("%d commits", now.commits)).Tooltip(tr("Show the commits of the request")).
+			list := navButtonBase().Label(contributorCountLabel(now.commits)).Tooltip(tr("Show the commits of the request")).
 				Style(s.Gap(5), s.Align(s.Center), s.Padding(2, 6), cornerRadius(5), s.Hover(s.Background(s.Palette.SurfaceHover))).
 				OnClick(handler(func() { form.commits = !form.commits }))
 			list.Children(func() {
@@ -183,9 +185,9 @@ func (a *app) newRequestSummary() {
 					}
 					ui.Icon(icon).Style(s.FontSize(12), muted)
 				})
-				ui.Text(trf("%d commits", now.commits)).Style(s.FontWeight(s.Bold), smallText(1))
+				ui.Text(contributorCountLabel(now.commits)).Style(s.FontWeight(s.Bold), smallText(1))
 			})
-			ui.Text(trf("%d files", now.files)).Style(muted, smallText(1))
+			ui.Text(oneOr(now.files, tr("1 file"), trf("%d files", now.files))).Style(muted, smallText(1))
 			ui.Text(fmt.Sprintf("+%d", now.added)).Style(s.TextColor(s.Palette.Success), smallText(1))
 			ui.Text(fmt.Sprintf("−%d", now.removed)).Style(s.TextColor(s.Palette.Danger), smallText(1))
 			ui.Spacer()
@@ -272,36 +274,46 @@ func (a *app) newRequestTitleField() {
 	})
 }
 
-func (a *app) newRequestDescription() {
-	form := &a.newRequest
-	ui.DynamicOn(live(func() int { return len(form.server.templates) }), func(count int) {
-		if count == 0 {
+// templateField chooses among the project's templates, where it has some.
+func templateField(templates func() []requestTemplate, get func() string, choose func(string)) {
+	key := func() string {
+		names := ""
+		for _, template := range templates() {
+			names += template.name + "\x00"
+		}
+		return names
+	}
+	ui.DynamicOn(live(key), func(now string) {
+		if now == "" {
 			return
 		}
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(tr("Template")).Style(s.TextColor(s.Palette.TextMuted))
-			names := make([]string, 0, count+1)
-			for _, template := range form.server.templates {
-				names = append(names, template.name)
-			}
 			none := tr(noTemplate)
 			field := selectField(bindFunc(func() string {
-				switch form.template {
-				case "":
-					return names[0]
-				case noTemplate:
-					return none
+				if name := get(); len(templates()) > 0 && name != noTemplate {
+					return name
 				}
-				return form.template
+				return none
 			}, func(name string) {
 				if name == none {
 					name = noTemplate
 				}
-				a.useRequestTemplate(name)
-			}), append(slices.Clone(names), none))
+				choose(name)
+			}), append(strings.Split(strings.TrimSuffix(now, "\x00"), "\x00"), none))
 			recordedInput(field).Label(tr("Template")).Style(s.MaxWidth(320), s.MinWidth(160))
 		})
 	})
+}
+
+func (a *app) newRequestDescription() {
+	form := &a.newRequest
+	templateField(func() []requestTemplate { return form.server.templates }, func() string {
+		if form.template == "" && len(form.server.templates) > 0 {
+			return form.server.templates[0].name
+		}
+		return form.template
+	}, a.useRequestTemplate)
 	page := func() string { _, _, page := a.newRequestProject(); return page }
 	a.writingBox("new-request", &form.text.body, page, 190, tr("Describe the change"), tr("Description"), false, func() *ui.TextAreaElement {
 		field := textArea(bind(&form.text.body)).Placeholder(tr("Describe the change using Markdown"))

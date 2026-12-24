@@ -269,6 +269,9 @@ const liveText = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n"
 func (l *live) base() {
 	l.Helper()
 	_, missing := os.Stat(filepath.Join(l.dir, "live/lines.txt"))
+	if missing == nil {
+		_, missing = os.Stat(filepath.Join(l.dir, "live/old name.txt"))
+	}
 	_, unmerged := os.Stat(filepath.Join(l.dir, "live/added.txt"))
 	if missing == nil && unmerged != nil {
 		return

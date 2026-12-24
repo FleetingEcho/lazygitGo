@@ -246,6 +246,8 @@ func (a *app) bodyView(topInset float32) {
 	a.requestDiffFullscreen(overlayTopInset)
 	a.commitActionModals()
 	a.rebasePlanModal()
+	// Below the forms it opens: a new branch, a remote, a pull.
+	a.newRequestModal()
 	a.branchFormModal()
 	a.branchNoteModal()
 	a.branchMergeCheckModal()
@@ -297,7 +299,6 @@ func (a *app) bodyView(topInset float32) {
 	a.newIssueModal()
 	a.requestReviewModal()
 	a.requestEditorModal()
-	a.newRequestModal()
 	a.hostingPickerModal()
 	a.hostingAccessModal()
 	a.hostingAccessEditorModal()
@@ -346,6 +347,7 @@ func (a *app) followState(window *ui.Context) {
 	a.applyPendingRecent()
 	if a.state == stateReady {
 		a.flushEdits()
+		a.followNewRequest()
 		if a.paneMax.on && (a.paneMax.section != a.workspaceTab || a.paneMax.drawer != a.fileHistoryOpen) {
 			// Another section was opened: its panes were never folded.
 			a.restoreMaximizedPane()

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,18 +91,26 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 	h := menuTestApp(t)
 	a := h.app
 	a.path, a.snapshot, a.session, a.state = dir, snapshot, session, stateReady
-	// A server with a token has it from an account in Git hosting settings; gh
-	// and glab use their own sign-in.
-	a.sshSecretBackend = &fakeSSHKeychain{}
 	given := map[string]string{}
 	for _, entry := range env {
 		name, value, _ := strings.Cut(entry, "=")
 		given[name] = value
 	}
-	if token := given["GITEA_TOKEN"]; token != "" {
-		account := hostingAccount{ID: "live", Name: "Live", Provider: string(provider), URL: given["GITEA_URL"]}
+	// GitLab's names the server and the project at once.
+	if at, err := url.Parse(given["GITLAB_REPO"]); err == nil && at.Host != "" {
+		given["GITLAB_URL"], given["GITLAB_REPO"] = at.Scheme+"://"+at.Host, strings.Trim(at.Path, "/")
+	}
+	// A server with a token has it from an account in Git hosting settings; gh
+	// and glab use their own sign-in.
+	a.sshSecretBackend = &fakeSSHKeychain{}
+	for _, server := range []string{"GITEA", "BITBUCKET", "GITLAB"} {
+		token := given[server+"_TOKEN"]
+		if token == "" {
+			continue
+		}
+		account := hostingAccount{ID: "live", Name: "Live", Provider: string(provider), URL: given[server+"_URL"]}
 		a.settings.HostingAccounts = []hostingAccount{account}
-		a.settings.HostingBindings = map[string]hostingBinding{a.remoteWebRepositoryKey(): {ProfileID: "live", Project: given["GITEA_REPO"]}}
+		a.settings.HostingBindings = map[string]hostingBinding{a.remoteWebRepositoryKey(): {ProfileID: "live", Project: given[server+"_REPO"]}}
 		if err := a.sshSecrets().Set(hostingSecretRef(account), token); err != nil {
 			t.Fatal(err)
 		}
@@ -165,9 +174,12 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 
 	// A new request, written in the block editor.
 	a.openNewRequest()
-	wait("the form", func() bool { return a.confirm != nil })
-	if a.confirm.confirmLabel != "Create" {
-		t.Fatalf("the form is %q: %s", a.confirm.title, a.confirm.message)
+	wait("the form", func() bool {
+		form := &a.newRequest
+		return form.open && form.server.read && form.facts.of != "" && !form.facts.busy
+	})
+	if stop := a.newRequestStop(); stop.kind == noteStops && stop.text != "" {
+		t.Fatalf("the form is stopped: %s", stop.text)
 	}
 	click("Description")
 	h.tester.Type("Opened from the page ")
@@ -184,7 +196,7 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 	click("Create")
 	wait("the request", func() bool {
 		item, ok := a.selectedChangeRequest()
-		return ok && item.SourceBranch == branch && cr.detail != nil && !cr.detailLoading && !cr.loading && !cr.creating
+		return ok && item.SourceBranch == branch && cr.detail != nil && !cr.detailLoading && !cr.loading && !a.newRequest.sending
 	})
 	item, _ := a.selectedChangeRequest()
 	if item.Title != "Pages "+stamp {
@@ -226,13 +238,18 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 	// The pictures above the box make the page grow as they arrive.
 	reach := func(label string) {
 		t.Helper()
-		for range 30 {
+		// Down first, then all the way back up for what was passed.
+		for i := range 90 {
 			h.updates.flushPending()
 			h.refresh()
 			if testControlFullyVisible(h.tester, label) {
 				return
 			}
-			h.tester.Scroll(ui.Point{X: 800, Y: 600}, 0, 400)
+			step := float32(300)
+			if i >= 30 {
+				step = -150
+			}
+			h.tester.Scroll(ui.Point{X: 800, Y: 600}, 0, step)
 			time.Sleep(20 * time.Millisecond)
 		}
 		shot("lost")

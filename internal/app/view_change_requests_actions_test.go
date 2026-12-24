@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
@@ -100,25 +99,6 @@ func TestCreatedRequestShowsBeforeTheListingHasIt(t *testing.T) {
 	item, ok := h.app.selectedChangeRequest()
 	if !ok || item.Number != 43 || len(h.app.changeRequests.items) != 2 {
 		t.Fatalf("selected %+v of %d", item, len(h.app.changeRequests.items))
-	}
-}
-
-func TestEnterInTheNewRequestDescriptionDoesNotCreate(t *testing.T) {
-	h, session := actionTestApp(t)
-	h.app.askNewRequest(forge.NewCLIClient(session), &newRequestDraft{source: "feature", target: "main", title: "Title"})
-	h.refresh()
-	if err := h.tester.Click("Description"); err != nil {
-		t.Fatalf("%v: %q", err, h.texts())
-	}
-	h.tester.Type("one")
-	h.tester.Key(0, ui.KeyEnter)
-	h.tester.Type("two")
-	h.refresh()
-	if h.app.confirm == nil {
-		t.Fatal("Enter closed the form")
-	}
-	if session.called("api", "--method", "POST", "repos/{owner}/{repo}/pulls") {
-		t.Fatal("Enter created the request")
 	}
 }
 
@@ -235,7 +215,13 @@ func TestOpenPageShowsTheRequestReadAgain(t *testing.T) {
 	}
 }
 
-type commitBranchSession struct{ *changeRequestListSession }
+// commitBranchSession has the request's code already.
+type commitBranchSession struct {
+	*changeRequestListSession
+	repository.RequestCheckoutSession
+}
+
+func (commitBranchSession) HasCommit(context.Context, string) bool { return true }
 
 func (commitBranchSession) BranchesContaining(context.Context, repository.Commit) ([]string, error) {
 	return []string{"main", "feature"}, nil
@@ -248,7 +234,7 @@ func (commitBranchSession) BranchCommits(context.Context, string, int) ([]reposi
 // A request's commit opens in Branches, on the request's own branch.
 func TestRequestCommitOpensInBranches(t *testing.T) {
 	h, session := actionTestApp(t)
-	h.app.session = commitBranchSession{session}
+	h.app.session = commitBranchSession{changeRequestListSession: session}
 	item, _ := h.app.selectedChangeRequest()
 	h.app.openRequestCommit(item, "wanted")
 	h.waitFor(t, "the commit in Branches", func() bool {

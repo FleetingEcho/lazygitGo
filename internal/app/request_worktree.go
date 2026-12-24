@@ -28,13 +28,17 @@ func (a *app) requestRemote(item forge.ChangeRequest) string {
 }
 
 // requestHeadRef is the ref the server keeps for the request's code, and the
-// local branch it goes to. Bitbucket keeps none.
+// local branch it goes to. Bitbucket Cloud keeps none.
 func requestHeadRef(item forge.ChangeRequest) (ref, branch string) {
 	switch item.Provider {
 	case forge.GitHub, forge.Gitea:
 		return fmt.Sprintf("refs/pull/%d/head", item.Number), fmt.Sprintf("pr-%d", item.Number)
 	case forge.GitLab:
 		return fmt.Sprintf("refs/merge-requests/%d/head", item.Number), fmt.Sprintf("mr-%d", item.Number)
+	case forge.Bitbucket:
+		if base, ok := bitbucketRequestBase(item.URL); ok && bitbucketServerWebBase(base) {
+			return fmt.Sprintf("refs/pull-requests/%d/from", item.Number), fmt.Sprintf("pr-%d", item.Number)
+		}
 	case forge.Gerrit:
 		if item.PatchSet > 0 {
 			return fmt.Sprintf("refs/changes/%02d/%d/%d", item.Number%100, item.Number, item.PatchSet),
@@ -57,8 +61,8 @@ func (a *app) canOpenRequestWorktree(item forge.ChangeRequest) bool {
 	if _, ok := a.session.(repository.RequestCheckoutSession); !ok || !a.canMutateGitWorkspace() || a.requestRemote(item) == "" {
 		return false
 	}
-	ref, _ := requestHeadRef(item)
-	return ref != "" || requestOwnBranch(item) != ""
+	code := a.requestCode(item, "")
+	return code.ref != "" || code.own != "" || code.fork != ""
 }
 
 // openRequestWorktree fetches the request's code and opens it in a worktree,
@@ -67,11 +71,8 @@ func (a *app) openRequestWorktree(item forge.ChangeRequest) {
 	if a.actionBusy || !a.canOpenRequestWorktree(item) {
 		return
 	}
-	remote, own := a.requestRemote(item), requestOwnBranch(item)
-	ref, branch := requestHeadRef(item)
-	if own != "" {
-		branch = own
-	}
+	code := a.requestCode(item, "")
+	remote, own, branch := code.remote, code.own, code.branch
 	if worktree, ok := a.branchWorktree(branch); ok && !worktree.Missing {
 		if worktree.Current {
 			a.notify("", "Already checked out here", trf("This folder is on %s, the branch of this request.", branch))
@@ -88,11 +89,11 @@ func (a *app) openRequestWorktree(item forge.ChangeRequest) {
 				return errors.New("this repository cannot fetch requests")
 			}
 			if own != "" {
-				return fetcher.FetchRemoteTracking(ctx, remote, own)
+				return a.requestCodeFailure(ctx, item, fetcher.FetchRemoteTracking(ctx, remote, own))
 			}
 			var err error
-			branch, err = fetcher.FetchRequestHead(ctx, remote, ref, branch)
-			return err
+			branch, err = code.fetchBranch(ctx, fetcher)
+			return a.requestCodeFailure(ctx, item, err)
 		}, func() {
 			if own != "" && !a.localBranchListed(own) {
 				start = remote + "/" + own

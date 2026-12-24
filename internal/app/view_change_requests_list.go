@@ -650,6 +650,11 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 			ui.Text(live(func() string { return requestAge(item) })).Style(muted).
 				Tooltip(stateTimes(item.State, item.CreatedAt, item.EndedAt, item.UpdatedAt))
 		}
+		ui.DynamicOn(live(func() string { return a.requestPlace(item) }), func(place string) {
+			if place != "" {
+				pill(place, s.Palette.TextMuted, branchIcon)
+			}
+		})
 	})
 	// With the page read, the card stands in it, after the description.
 	if a.changeRequests.detail == nil && !a.changeRequests.detailLoading {
@@ -661,6 +666,17 @@ func (a *app) requestHeaderButtons(item forge.ChangeRequest) {
 	ui.Show(liveBool(a.canEditRequest), func() {
 		flatIconButton("Edit request", "Change the title, the description or the target branch", editIcon, 15, 4,
 			func() bool { return a.changeRequests.mutationBusy }, a.openRequestEditor)
+	})
+	ui.Show(liveBool(func() bool { return a.canReachRequestCode(item) }), func() {
+		services := currentServices()
+		code := quietButton(4).Label(tr("Use this request's code")).Tooltip(tr("Check it out, compare it or find its branch in this repository"))
+		code.Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
+				ui.Icon(branchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
+				ui.Icon(chevronDownIcon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+			})
+		})
+		code.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.requestCodeMenu(m, item, services) }))
 	})
 	ui.Show(liveBool(func() bool { return a.canOpenRequestWorktree(item) }), func() {
 		iconTextButtonState("Open in new worktree", "Fetch this request's code into a folder of its own; your work here stays as it is", worktreesIcon, false,

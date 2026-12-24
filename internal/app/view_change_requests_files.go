@@ -180,6 +180,9 @@ func (a *app) requestFileMenu(m *ui.Menu, services uiServices, item forge.Change
 		a.openExternalURL(address)
 	}))
 	a.openInEditorItems(m, file.Path)
+	root := a.snapshot.Root
+	m.Item(tr("Blame")).Disabled(root == "").OnClick(handler(func() { a.openGitFileBlameInBuiltInEditor(root, file.Path) }))
+	m.Item(tr("Find file histories")).Disabled(a.session == nil).OnClick(handler(func() { a.openFileHistory(file.Path) }))
 	m.Separator()
 	m.Item(tr("Copy path")).OnClick(handler(func() {
 		a.notifyCopied(services, "path", file.Path)
@@ -473,25 +476,30 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 	ui.DynamicOn(live(func() int { _, chosen := a.requestChosenFile(detail); return chosen }), func(chosen int) {
 		file := detail.Files[chosen]
 		muted := s.TextColor(s.Palette.TextMuted)
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-			nameThenFolder(file.Path, s.FontWeight(s.Bold)).Tooltip(file.Path)
-			if file.Status != "" {
-				pill(file.Status, requestFileStatusColor(file.Status), nil)
-			}
-			a.threadStepper()
-			a.reviewButton()
-			if file.Patch != "" && !file.Truncated {
-				toggleIconButton("Show whole file", func() string { return requestWholeFileTooltip },
-					func() bool { return a.diffWholeFile }, a.toggleWholeFile).Children(func() {
-					ui.Icon(wholeFileIcon).Style(s.FontSize(14))
-				})
-			}
-			a.diffLayoutButton()
-			a.diffWrapButton()
-			if !maximized {
-				iconButton("Expand diff", "Open the changes in a drawer", expandIcon, nil,
-					func() { a.changeRequests.diffMax = true })
-			}
+		// Where the pane is narrow the buttons go below the name.
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.Basis(180), s.MinWidth(0), s.Align(s.Center), s.Gap(8)).Children(func() {
+				nameThenFolder(file.Path, s.FontWeight(s.Bold)).Tooltip(file.Path)
+				if file.Status != "" {
+					pill(file.Status, requestFileStatusColor(file.Status), nil)
+				}
+			})
+			ui.Row().Style(s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+				a.threadStepper()
+				a.reviewButton()
+				if file.Patch != "" && !file.Truncated {
+					toggleIconButton("Show whole file", func() string { return requestWholeFileTooltip },
+						func() bool { return a.diffWholeFile }, a.toggleWholeFile).Children(func() {
+						ui.Icon(wholeFileIcon).Style(s.FontSize(14))
+					})
+				}
+				a.diffLayoutButton()
+				a.diffWrapButton()
+				if !maximized {
+					iconButton("Expand diff", "Open the changes in a drawer", expandIcon, nil,
+						func() { a.changeRequests.diffMax = true })
+				}
+			})
 		})
 		if file.Patch == "" || file.Truncated {
 			note := tr("The diff is too large or not provided here.")
@@ -532,6 +540,7 @@ func (a *app) requestDiffPane(detail forge.Detail, maximized bool) {
 						a.restoreReadingPlace(state, view)
 						revealChange(state, view)
 						a.revealThread(state, view)
+						a.revealLineBox(state, view)
 					}))
 				})
 			} else if a.changeRequests.diffErr != "" {

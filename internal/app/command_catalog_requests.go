@@ -70,6 +70,22 @@ func requestCommandSpecs() []commandSpec {
 			}
 		}
 	}
+	// here needs the request's code to be within reach of this repository.
+	here := func(able func(*app, forge.ChangeRequest) bool) func(*app) string {
+		return func(a *app) string {
+			if reason := a.needsChosenRequest(); reason != "" {
+				return reason
+			}
+			item, _ := a.selectedChangeRequest()
+			switch {
+			case !able(a, item):
+				return "The code of the chosen request cannot be fetched here"
+			case a.actionBusy:
+				return "Wait for the current repository action to finish"
+			}
+			return ""
+		}
+	}
 	rerun := func(able func([]forge.Check) bool) func(*app) string {
 		return func(a *app) string {
 			if reason := a.needsRequestChecks(); reason != "" {
@@ -88,6 +104,18 @@ func requestCommandSpecs() []commandSpec {
 	return []commandSpec{
 		command("requests/new", "New pull request", "Open a pull or merge request for the current branch",
 			words("create", "open", "new"), pullRequestIcon, sectionPullRequests, (*app).newRequestProblem, (*app).openNewRequest),
+		command("requests/of-branch", "Show this branch's pull request", "Find the request of the checked-out branch on the server",
+			words("current", "branch", "find", "go to"), pullRequestIcon, sectionPullRequests, func(a *app) string {
+				switch {
+				case a.currentRequestBranch().Local == "":
+					return "No branch is checked out"
+				case !a.canLookForRequests():
+					return "This repository has no server to look for requests on"
+				case a.lookingForRequest:
+					return "Wait for the current repository action to finish"
+				}
+				return ""
+			}, func(a *app) { a.showBranchRequest(a.currentRequestBranch().Local) }),
 		command("requests/push-for-review", "Push for review", "Push the new commits to Gerrit as changes",
 			[]string{"gerrit", "review", "push", "change"}, pushIcon, sectionPullRequests, func(a *app) string {
 				if !a.canPushForReview() {
@@ -103,6 +131,51 @@ func requestCommandSpecs() []commandSpec {
 			words("merge", "auto", "automatic", "stop"), closeIcon, sectionPullRequests, offered(forge.ActionCancelAutoMerge), chosen((*app).cancelAutoMergeRequest)),
 		command("requests/approve", "Approve pull request", "Approve the chosen request, after a confirmation",
 			words("approve", "review", "accept", "lgtm"), menuCheckIcon, sectionPullRequests, offered(forge.ActionApprove), chosen((*app).confirmApproveRequest)),
+		command("requests/review", "Review pull request", "Comment, approve or ask for changes, and send the comments that wait",
+			words("review", "comment", "finish"), pullRequestIcon, sectionPullRequests, func(a *app) string {
+				if reason := a.needsChosenRequest(); reason != "" {
+					return reason
+				}
+				switch cr := &a.changeRequests; {
+				case cr.readOnlyReason() != "":
+					return cr.readOnlyReason()
+				case cr.standing == nil:
+					return "Wait for the request to load"
+				case len(a.reviewVerdicts()) == 0:
+					return "This is not available for the chosen request"
+				case cr.mutationBusy:
+					return "Wait for the current repository action to finish"
+				}
+				return ""
+			}, func(a *app) { a.openReview("") }),
+		command("requests/request-changes", "Request changes", "Ask the author of the chosen request to change something",
+			words("changes", "reject", "review", "needs work"), revertIcon, sectionPullRequests, offered(forge.ActionRequestChanges),
+			func(a *app) { a.openReview(forge.VerdictChanges) }),
+		command("requests/withdraw", "Take back your review", "Withdraw your approval or your request for changes",
+			words("withdraw", "dismiss", "unapprove", "revoke"), revertIcon, sectionPullRequests, func(a *app) string {
+				if reason := offered(forge.ActionWithdraw)(a); reason != "" {
+					return reason
+				}
+				if a.ownVerdict() == "" {
+					return "You have not approved it or asked for changes"
+				}
+				return ""
+			}, chosen((*app).confirmWithdrawVerdict)),
+		command("requests/reviewers", "Choose reviewers", "Ask people to review the chosen request, or take them off",
+			words("reviewers", "assign", "ask"), personIcon, sectionPullRequests, offered(forge.ActionReviewers), (*app).chooseReviewers),
+		command("requests/edit", "Edit pull request", "Change the title, the description or the target branch",
+			words("edit", "title", "description", "target", "base"), editIcon, sectionPullRequests, offered(forge.ActionEdit), (*app).openRequestEditor),
+		command("requests/update-branch", "Update branch on the server", "Bring the chosen request's branch up to date with its target",
+			words("update", "rebase", "behind", "sync"), updateIcon, sectionPullRequests, offered(forge.ActionUpdateBranch), chosen((*app).confirmUpdateOnServer)),
+		command("requests/checkout", "Check out pull request", "Fetch the chosen request's code and check it out in this folder",
+			words("checkout", "check out", "branch", "code"), branchIcon, sectionPullRequests, here((*app).canOpenRequestWorktree), chosen((*app).checkoutRequest)),
+		command("requests/worktree", "Open pull request in a new worktree", "Fetch the chosen request's code into a folder of its own",
+			words("worktree", "folder", "code"), worktreesIcon, sectionPullRequests, here((*app).canOpenRequestWorktree), chosen((*app).openRequestWorktree)),
+		command("requests/compare", "Compare pull request with its target", "Show the chosen request's changes on the Compare page",
+			words("compare", "diff", "changes"), compareIcon, sectionPullRequests, here((*app).canReachRequestCode),
+			chosen(func(a *app, item forge.ChangeRequest) { a.compareRequest(item, compareModeBranch) })),
+		command("requests/show-branch", "Show pull request's branch", "Find the chosen request's branch in Branches or in the Graph",
+			words("branch", "graph", "locate"), graphIcon, sectionPullRequests, here((*app).canReachRequestCode), chosen((*app).showRequestBranch)),
 		command("requests/ready", "Mark pull request as ready", "Take the chosen request out of draft",
 			words("ready", "draft", "review"), pullRequestIcon, sectionPullRequests, offered(forge.ActionReady), chosen((*app).confirmReadyRequest)),
 		command("requests/draft", "Convert pull request to draft", "Keep the chosen request from being merged for now",

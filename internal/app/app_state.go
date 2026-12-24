@@ -154,6 +154,7 @@ type app struct {
 	clonePicker            clonePickerState
 	picker                 hostingPicker
 	newRequest             newRequestForm
+	lookingForRequest      bool // for that of a branch
 	requestInbox           requestInboxState
 	publish                publishState
 	cloneURL               string

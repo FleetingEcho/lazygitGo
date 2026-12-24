@@ -87,6 +87,9 @@ type changeRequestsUIState struct {
 	noteSerial int
 	// lineReveal is the line of the diff to scroll to.
 	lineReveal *requestPlace
+	// lineBoxReveal counts the frames that still look whether the comment box
+	// is in view.
+	lineBoxReveal int
 	// editFor is the comment being rewritten, and editDraft its new text.
 	editFor, editDraft string
 	// editor is the dialog of the title and the description.
@@ -293,6 +296,14 @@ func (cr *changeRequestsUIState) showDraftsOf(key string) {
 type forgeCommandSession interface {
 	PullRequestTool(context.Context) (string, error)
 	RunHostingCommand(context.Context, string, []string) (string, error)
+}
+
+// loadWaitingRequests reads the list that waited for the repository's details.
+func (a *app) loadWaitingRequests() {
+	if a.changeRequests.waitingDetails && !a.repositoryDetailsLoading {
+		a.changeRequests.waitingDetails, a.changeRequests.loading = false, false
+		a.refreshChangeRequests()
+	}
 }
 
 func (a *app) resetChangeRequests() {
@@ -565,8 +576,9 @@ func (a *app) loadChangeRequests() {
 		a.failChangeRequests(errors.New("This repository session cannot access hosting requests."))
 		return
 	}
-	if a.repositoryDetailsLoading {
-		// The remotes arrive with the details; matching the host before then fails.
+	if a.repositoryDetailsLoading && len(a.snapshot.Remotes) == 0 {
+		// The remotes arrive with the details; matching the host before then
+		// fails. After an action those known before are still there.
 		a.changeRequests.waitingDetails = true
 		a.changeRequests.loading = true
 		a.changeRequests.err = ""

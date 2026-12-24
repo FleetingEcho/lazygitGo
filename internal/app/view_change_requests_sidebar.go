@@ -175,9 +175,19 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 		open(item.URL)
 	}))
 	if a.canOpenRequestWorktree(item) {
+		m.Item(tr("Check out")).Disabled(a.actionBusy).OnClick(handler(func() {
+			choose()
+			a.checkoutRequest(item)
+		}))
 		m.Item(tr("Open in new worktree")).Disabled(a.actionBusy).OnClick(handler(func() {
 			choose()
 			a.openRequestWorktree(item)
+		}))
+	}
+	if a.canReachRequestCode(item) {
+		m.Item(trf("Compare with %s", item.TargetBranch)).OnClick(handler(func() {
+			choose()
+			a.compareRequest(item, compareModeBranch)
 		}))
 	}
 	m.Submenu(tr("Open page in browser"), func(sub *ui.Menu) {
@@ -203,7 +213,7 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 		}
 	})
 	m.Submenu(tr("Copy"), func(sub *ui.Menu) {
-		command := requestCheckoutCommand(item)
+		command := a.requestCheckoutLine(item)
 		sub.Item(tr("Link")).Disabled(item.URL == "").OnClick(handler(func() {
 			a.notifyCopied(services, "request link", item.URL)
 		}))

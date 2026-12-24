@@ -102,6 +102,10 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
 	// Where nobody approves their own request, the button would never work.
 	canApprove = canApprove && approve.Blocked != forge.BlockedOwnRequest
+	if standing := a.changeRequests.standing; standing != nil && standing.Verdict == forge.VerdictApprove {
+		// Some servers take it twice. The card says it was given already.
+		canApprove = false
+	}
 	if canMerge {
 		button := navPrimaryButton(tr("Merge…")).
 			Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy || merge.Blocked != "" })).

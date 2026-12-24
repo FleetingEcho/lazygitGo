@@ -76,20 +76,31 @@ func TestEmptyGitHubPullRequestListKeepsToolbarLinks(t *testing.T) {
 	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
 		saveScreenshot(t, shots, "pr-empty", h.tester)
 	}
-	// A token that only reads keeps the web page for a new request.
+	if err := h.tester.Click("Issues"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "https://github.com/octo/project/issues"; opened != want {
+		t.Errorf("Issues opened %q, want %q", opened, want)
+	}
+	// A token that only reads gets the form as well, which says so and leads to
+	// the server's page.
 	h.app.changeRequests.readOnly = forge.HintGitHubReadOnly
 	h.refresh()
-	for _, button := range []struct{ label, address string }{
-		{"New pull request", "https://github.com/octo/project/compare"},
-		{"Issues", "https://github.com/octo/project/issues"},
-	} {
-		if err := h.tester.Click(button.label); err != nil {
-			t.Fatal(err)
-		}
-		if opened != button.address {
-			t.Errorf("%s opened %q, want %q", button.label, opened, button.address)
-		}
+	if err := h.tester.Click("New pull request"); err != nil {
+		t.Fatal(err)
 	}
+	h.refresh()
+	if !h.app.newRequest.open {
+		t.Fatal("New pull request did not open the form")
+	}
+	if err := h.tester.Click("Open on the web"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "https://github.com/octo/project/compare"; opened != want {
+		t.Errorf("the form's page is %q, want %q", opened, want)
+	}
+	h.app.newRequest.open = false
+	h.refresh()
 	h.app.changeRequests.search = "no matches"
 	h.app.chooseChangeRequestFilter()
 	h.waitFor(t, "the filtered result", func() bool { return !h.app.changeRequests.loading })
