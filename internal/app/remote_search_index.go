@@ -28,7 +28,8 @@ import (
 // The search index of an SSH workspace is kept on this computer. The files are
 // downloaded once as a compressed stream; every search first asks the host for
 // their sizes and times and downloads only what changed. Nothing is installed
-// on the host, which then searches just the files the index picks.
+// on the host. The files the index picks are fetched and matched here, by
+// searchRemoteWorkspaceFiles.
 
 const (
 	remoteIndexVersion  = 3
@@ -62,8 +63,6 @@ type remoteIndexFile struct {
 	// Binary files have no text to find. They are kept, unindexed, so that a
 	// search does not take them for new ones and read them.
 	Binary bool
-	// Encoded files are not UTF-8, which is all the host's search reads.
-	Encoded bool
 }
 
 type remoteIndexData struct {
@@ -83,7 +82,7 @@ type remoteSearchIndex struct {
 	directory string
 	base      *flitindex.Index
 	data      remoteIndexData
-	encoded   sync.Map // names of the files that are not UTF-8
+	contents  remoteContents
 }
 
 // remoteSearchIndexDirectory keys the cache by the workspace's ssh:// address,
@@ -116,7 +115,6 @@ func (x *remoteSearchIndex) open() bool {
 		return false
 	}
 	for name, file := range data.Files {
-		x.noteEncoded(name, file)
 		if file.Changed {
 			base.Apply(name, file.Trigrams)
 		}
@@ -222,6 +220,8 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 		writer.CloseWithError(err)
 		done <- err
 	}()
+	// tar sends a file with two names once.
+	var linked []string
 	read := func() error {
 		unzipped, err := gzip.NewReader(reader)
 		if err != nil {
@@ -244,6 +244,11 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 			if err != nil {
 				return err
 			}
+			name := strings.TrimPrefix(header.Name, "./")
+			if header.Typeflag == tar.TypeLink {
+				linked = append(linked, name)
+				continue
+			}
 			if header.Typeflag != tar.TypeReg || header.Size > flit.MaxFileSize {
 				continue
 			}
@@ -251,7 +256,7 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 			if err != nil {
 				return err
 			}
-			if err := add(strings.TrimPrefix(header.Name, "./"), content); err != nil {
+			if err := add(name, content); err != nil {
 				return err
 			}
 		}
@@ -266,6 +271,16 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 	}
 	if err != nil {
 		return fmt.Errorf("download remote files: %w", err)
+	}
+	for _, name := range linked {
+		if ctx.Err() != nil {
+			break
+		}
+		if content, ok := readRemoteSearchFile(client, root, name); ok {
+			if err := add(name, content); err != nil {
+				return err
+			}
+		}
 	}
 	return ctx.Err()
 }
@@ -324,14 +339,13 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 		if !ok || len(content) < 3 {
 			return nil
 		}
-		text, encoding := textencoding.Decode(content)
+		text, _ := textencoding.Decode(content)
 		if bytes.IndexByte(text, 0) >= 0 {
 			file.Binary = true
 			files[name] = file
 			return nil
 		}
-		content, file.Encoded = text, encoding != textencoding.Raw
-		x.noteEncoded(name, file)
+		content = text
 		files[name] = file
 		if !training {
 			return builder.Add(name, content)
@@ -443,15 +457,14 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 				return nil
 			}
 			file.Changed = true
-			text, encoding := textencoding.Decode(content)
+			text, _ := textencoding.Decode(content)
 			if bytes.IndexByte(text, 0) >= 0 {
 				file.Binary = true
 			} else {
-				file.Trigrams, file.Encoded = flitindex.Prepare(text), encoding != textencoding.Raw
+				file.Trigrams = flitindex.Prepare(text)
 			}
 			x.base.Apply(name, file.Trigrams)
 			x.data.Files[name] = file
-			x.noteEncoded(name, file)
 			return nil
 		})
 		if err != nil {
@@ -477,27 +490,6 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 		}
 	}
 	return kept, true, false
-}
-
-// splitEncoded takes the files that are not UTF-8 out of paths. It does not
-// wait for a build or another search.
-func (x *remoteSearchIndex) splitEncoded(paths []string) (plain, encoded []string) {
-	for _, name := range paths {
-		if _, ok := x.encoded.Load(name); ok {
-			encoded = append(encoded, name)
-		} else {
-			plain = append(plain, name)
-		}
-	}
-	return plain, encoded
-}
-
-func (x *remoteSearchIndex) noteEncoded(name string, file remoteIndexFile) {
-	if file.Encoded {
-		x.encoded.Store(name, true)
-	} else {
-		x.encoded.Delete(name)
-	}
 }
 
 // ensureRemoteSearchIndex opens the SSH workspace's index, or builds it in the

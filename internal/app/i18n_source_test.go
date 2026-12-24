@@ -74,7 +74,6 @@ var i18nIdentityRawUIStrings = map[string]string{
 	"https://pypi.org/project/ty/":   "download URL example",
 	"my-editor --wait {{filename}}":  "command template placeholder",
 	"node_modules":                   "directory name placeholder",
-	"ripgrep":                        "program name",
 	"server":                         "command placeholder",
 	"server.example.com":             "host placeholder",
 	"stash@{%d} · %s":                "Git ref and metadata format",

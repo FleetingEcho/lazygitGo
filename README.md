@@ -70,7 +70,7 @@ Jujutsu repositories are handled by `jj` itself, not by Lazygit.
 | 🔀 **Pull requests** | Read, review and merge on GitHub, GitLab, Gitea / Forgejo and Gerrit, open new requests on the first three and push for review on Gerrit; Bitbucket is read-only. Self-hosted servers included. Tokens stay in the system keychain. |
 | 🗂️ **Issues** | List, search and read a project's issues on GitHub, GitLab and Gitea / Forgejo; comment, close, reopen and create them. |
 | 🔍 **[Flit code search](#flit-code-search)** | Plain text or regular expressions across local and SSH code; the index updates as you or an AI assistant edit. |
-| 💻 **One workspace** | Editor with language servers, formatting and Markdown preview; a terminal on any side; SSH workspaces that run Git, files and search on the remote Linux host. |
+| 💻 **One workspace** | Editor with language servers, formatting and Markdown preview; a terminal on any side; SSH workspaces that work on the remote Linux host, with code search by Flit. |
 | 🥋 **Jujutsu** | Open `.jj` and colocated repositories: describe, commit, rebase, squash, split and push bookmarks ([limits over SSH](docs/guide.md#jj-repositories)). |
 | 🐧 **WSL on Windows** | Git runs inside the distribution, with its own identity, SSH keys, credential helper and hooks ([details](docs/guide.md#repositories-inside-wsl)). |
 | 🎛️ **Make it yours** | Command Palette, custom commands, rebindable keys, colour themes, and seven languages: English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français. |

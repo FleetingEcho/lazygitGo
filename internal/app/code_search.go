@@ -403,7 +403,7 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 						paths = scopedCodeSearchPaths(ctx, root, paths, options, remoteClient)
 					}
 					disk, narrowed := buffers.diskPaths(paths), false
-					if remoteIndex != nil && !options.PreferNative {
+					if remoteIndex != nil {
 						disk, narrowed, rebuildRemote = remoteIndex.narrow(ctx, remoteClient, root, disk, options)
 					}
 					if rebuildRemote {
@@ -411,17 +411,11 @@ func (a *app) startCodeSearch(limit int, loadingMore bool) {
 						// the new index instead of reading every file.
 						buffersOnly, err = true, flit.ErrIndexRequired
 					} else {
-						// The host's own search reads only UTF-8.
-						var encoded []string
+						var contents *remoteContents
 						if remoteIndex != nil {
-							disk, encoded = remoteIndex.splitEncoded(disk)
+							contents = &remoteIndex.contents
 						}
-						matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, disk, options, limit)
-						if err == nil && len(encoded) > 0 && len(matches) < limit {
-							var more []flit.Match
-							more, err = searchRemoteWorkspaceFilesystem(ctx, remoteClient, root, encoded, options, limit-len(matches))
-							matches = append(matches, more...)
-						}
+						matches, backend, err = searchRemoteWorkspaceFiles(ctx, remoteClient, root, disk, options, limit, contents)
 					}
 					if narrowed {
 						backend = flit.BackendFlit

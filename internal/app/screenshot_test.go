@@ -448,7 +448,7 @@ func TestScreenshot(t *testing.T) {
 		a.code.searchSubmittedOptions = flit.Options{Query: "code", Folder: "internal/app"}
 		a.code.searchInclude = "**/*.go"
 		a.code.searchExclude = "**/*_test.go"
-		a.code.searchBackend = flit.BackendRipgrep
+		a.code.searchBackend = flit.BackendFlit
 		a.code.searchResults = []flit.Match{
 			{Path: "internal/app/code.go", Line: 5, Column: 4, Text: "// codeDocument owns one persistent editor buffer."},
 			{Path: "internal/app/code.go", Line: 6, Column: 6, Text: "type codeDocument struct {"},

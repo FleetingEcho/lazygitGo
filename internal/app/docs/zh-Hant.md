@@ -402,7 +402,7 @@ macOS 上若找不到 `lazygitgo` 命令，在命令面板執行 **安裝 lazygi
 
 ### SSH 工作區
 
-首頁 **SSH 連線** 新增設定檔，支援 ssh-agent、私鑰和密碼。Git、檔案、搜尋和終端機都在遠端主機上執行。首次連線需確認主機指紋。
+首頁 **SSH 連線** 新增設定檔，支援 ssh-agent、私鑰和密碼。Git、檔案和終端機都在遠端主機上執行。首次連線需確認主機指紋。
 
 也可以在首頁直接輸入位址：`ssh://user@host/path`、`docker://container/path`、`podman://container/path`，Windows 上還有 `wsl://Ubuntu/path`。`lazygitgo` 命令支援同樣的寫法。主機還沒有儲存過時，會開啟已填好的設定檔表單。
 

@@ -486,7 +486,7 @@ func TestCodeSearchEmptyStateShowsHelpfulGuidance(t *testing.T) {
 // fresh search never inherits a stale backend.
 func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 	badgeTexts := []string{
-		"ripgrep", "Flit", "Go scanner", "Build index", "Update index",
+		"Flit", "Go scanner", "Build index", "Update index",
 		"Search powered by", "Search index", "at a time",
 	}
 	h := menuTestApp(t)
