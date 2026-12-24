@@ -3,16 +3,18 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 )
 
-// The dialog that adds a background effect or changes one: a prompt to give to an
-// assistant, a place for the code it answers with, and the effect running beside
-// it. Nothing is kept until the code has shown that it works.
+// The dialog that adds a background effect or changes one: an editor for its code,
+// and the effect running beside it, with a prompt for who has an assistant write it. Nothing is kept until the code has shown that it works.
 
 // effectEditorState is the dialog.
 type effectEditorState struct {
@@ -20,8 +22,8 @@ type effectEditorState struct {
 	// setting names the effect that is changed, "" for a new one.
 	setting string
 	// promptOpen is the prompt on show over the dialog.
-	promptOpen         bool
-	wish, name, source string
+	promptOpen   bool
+	name, source string
 	// checked is the code the state below is of.
 	checked  string
 	checking bool
@@ -40,6 +42,7 @@ func (a *app) openEffectEditor(setting string) {
 	a.closeEffectEditor()
 	state := &a.effectEditor
 	*state = effectEditorState{open: true, turn: state.turn + 1}
+	delete(a.jsonEditors, &state.source) // its undo steps are of other code
 	if effect, ok := customEffectNow(setting); ok {
 		state.setting, state.name, state.source = setting, effect.name, effect.source
 		if effect.flash == flashAccepted {
@@ -64,6 +67,11 @@ func (a *app) checkEffectSource() {
 	if !state.open || source == state.checked {
 		return
 	}
+	if source != "" && strings.Contains(state.source, "```") {
+		// Only the code of an answer stays, whose lines are those of the errors.
+		state.source = source
+	}
+	a.markEffectError(0, "")
 	if state.cancel != nil {
 		state.cancel()
 		state.cancel = nil
@@ -87,9 +95,27 @@ func (a *app) checkEffectSource() {
 			state.checking, state.program = false, program
 			if err != nil {
 				state.fault = err.Error()
+				if known := (*effectError)(nil); errors.As(err, &known) {
+					a.markEffectError(known.line, known.text)
+				}
 			}
 		})
 	}()
+}
+
+// markEffectError underlines the line of the code that is wrong, or none for 0.
+func (a *app) markEffectError(line int, text string) {
+	field := a.jsonEditors[&a.effectEditor.source]
+	if field == nil {
+		return
+	}
+	var found []editor.Diagnostic
+	if buffer := field.state.Buffer; line > 0 && line <= buffer.LineCount() {
+		code := buffer.Line(line - 1)
+		start := buffer.Offset(editor.Pos{Line: line - 1})
+		found = []editor.Diagnostic{{Start: start + len(code) - len(strings.TrimLeft(code, " \t")), End: start + len(code), Message: text}}
+	}
+	field.state.SetDiagnostics(field.state.Buffer.Version(), found)
 }
 
 // effectFlashes is what to tell of the code in the dialog before it plays, "" once
@@ -108,16 +134,33 @@ func (a *app) effectReady() bool {
 	return state.program != nil && state.program.fault == "" && a.effectFlashes() == "" && cleanEffectSource(state.source) == state.checked
 }
 
+// effectName is the name in the dialog.
+func (a *app) effectName() string {
+	if name := strings.Join(strings.Fields(a.effectEditor.name), " "); name != "" {
+		return name
+	}
+	return tr("My effect")
+}
+
+// effectRenamed is the name the effect is saved under when the one typed is taken,
+// and "" otherwise.
+func (a *app) effectRenamed() string {
+	state := &a.effectEditor
+	if !state.open || strings.TrimSpace(state.name) == "" {
+		return ""
+	}
+	if name := savedEffectName(strings.TrimPrefix(state.setting, customBackdropPrefix), a.effectName()); name != a.effectName() {
+		return name
+	}
+	return ""
+}
+
 func (a *app) saveEffectEditor() {
 	state := &a.effectEditor
 	if !a.effectReady() {
 		return
 	}
-	name := strings.TrimSpace(state.name)
-	if name == "" {
-		name = tr("My effect")
-	}
-	setting, err := saveCustomEffect(strings.TrimPrefix(state.setting, customBackdropPrefix), name, state.checked, state.program)
+	setting, err := saveCustomEffect(strings.TrimPrefix(state.setting, customBackdropPrefix), a.effectName(), state.checked, state.program)
 	if err != nil {
 		a.notify("error", "Could not save the background effect", err.Error())
 		return
@@ -148,10 +191,10 @@ func (a *app) confirmDeleteEffect() {
 	})
 }
 
-// copyEffectText puts a prompt on the clipboard.
-func (a *app) copyEffectText(text string) {
+// copyEffectText puts a prompt on the clipboard. hint is what to do with it.
+func (a *app) copyEffectText(text, hint string) {
 	currentServices().WriteClipboard(text)
-	a.notifyTranslated("success", "Prompt copied", "Paste it into any AI assistant")
+	a.notifyTranslated("success", "Prompt copied", hint)
 }
 
 func (a *app) effectEditorModal() {
@@ -190,12 +233,12 @@ func (a *app) effectEditorModal() {
 					ui.Icon(sparkIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
 					ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 						ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold))
-						ui.Text(tr("Have an AI assistant write one, and watch it here before you keep it")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+						ui.Text(tr("Paste the code of an effect, and watch it here before you keep it")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					})
 					iconButton("Close", "Escape", closeIcon, nil, a.closeEffectEditor)
 				})
 				ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18), s.Align(s.Stretch)).Children(func() {
-					ui.Column().Style(s.Width(0), s.Grow(3), s.MinWidth(0), s.MinHeight(0), s.Gap(8)).Children(func() { a.effectEditorSteps(source) })
+					ui.Column().Style(s.Width(0), s.Grow(3), s.MinWidth(0), s.MinHeight(0), s.Gap(8)).Children(func() { a.effectEditorCode() })
 					ui.Column().Style(s.Width(0), s.Grow(2), s.MinWidth(0), s.MinHeight(0), s.Gap(8)).Children(a.effectEditorResult)
 				})
 				ui.Divider()
@@ -214,11 +257,8 @@ func (a *app) effectEditorModal() {
 }
 
 // effectStep heads one part of the dialog.
-func effectStep(number, title string, action func()) {
+func effectStep(title string, action func()) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true), s.MinHeight(28)).Children(func() {
-		if number != "" {
-			ui.Text(number).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent))
-		}
 		ui.Text(tr(title)).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0))
 		if action != nil {
 			action()
@@ -233,12 +273,15 @@ func (a *app) effectCodeFont() s.Attr {
 	})
 }
 
+// effectPromptHint says what to do with the prompt.
+const effectPromptHint = "Paste it into any AI assistant, and write the effect you want at the end"
+
 // effectPromptModal shows the prompt over the dialog, to read and to copy.
 func (a *app) effectPromptModal() {
 	state := &a.effectEditor
 	closePrompt := func() { state.promptOpen = false }
 	modalOverlay(func() bool { return state.open && state.promptOpen }, func() {
-		prompt := effectPrompt(state.wish)
+		prompt := effectPrompt()
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
@@ -253,7 +296,7 @@ func (a *app) effectPromptModal() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
 					ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 						ui.Text(tr("AI prompt")).Style(s.FontSize(16), s.FontWeight(s.Bold))
-						ui.Text(tr("Paste it into any AI assistant")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+						ui.Text(tr(effectPromptHint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					})
 					iconButton("Close", "Escape", closeIcon, nil, closePrompt)
 				})
@@ -263,36 +306,39 @@ func (a *app) effectPromptModal() {
 				})
 				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
 					ui.Spacer()
-					iconTextButton("Copy prompt", "Paste it into any AI assistant", copyIcon, true, func() { a.copyEffectText(prompt) })
+					iconTextButton("Copy prompt", effectPromptHint, copyIcon, true, func() { a.copyEffectText(prompt, effectPromptHint) })
 				})
 			})
 		})
 	})
 }
 
-func (a *app) effectEditorSteps(source *ui.Signal[string]) {
+// effectEditorCode is the side of the dialog to write in.
+func (a *app) effectEditorCode() {
 	state := &a.effectEditor
-	effectStep("1", "Describe the effect and copy the prompt", func() {
-		iconTextButton("View AI prompt", "Read and copy the prompt for an AI assistant", eyeIcon, false, func() { state.promptOpen = true })
-	})
-	wish := textInput(bindFunc(func() string { return state.wish }, func(v string) { state.wish = v })).
-		Placeholder(tr("Fish swimming slowly under water"))
-	recordedInput(wish.Element).Label(tr("The effect you want")).Style(s.Width(s.Fill), s.NoShrink(true))
-	effectStep("2", "Paste the answer", func() {
+	effectStep("Code", func() {
 		ui.Show(live(func() bool { return strings.TrimSpace(state.source) == "" }), func() {
 			iconTextButton("Try an example", "Start from a small effect that works", sparkIcon, false, func() { state.source = effectExample })
 		})
+		iconTextButton("View AI prompt", "Read and copy the prompt for an AI assistant", eyeIcon, false, func() { state.promptOpen = true })
 	})
-	recordedInput(textArea(source).Element).Label(tr("Code of the effect")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(80), a.effectCodeFont(), smallText(1))
-	effectStep("3", "Give it a name", nil)
+	// Kage is written as Go is.
+	a.codeField(&state.source, "effect.go", tr("Code of the effect"), nil, s.Grow(1), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	effectStep("Name", nil)
 	name := textInput(bindFunc(func() string { return state.name }, func(v string) { state.name = v })).Placeholder(tr("My effect"))
 	recordedInput(name.Element).Label(tr("Name of the effect")).Style(s.Width(s.Fill), s.NoShrink(true))
+	ui.DynamicOn(live(a.effectRenamed), func(name string) {
+		if name != "" {
+			ui.Text(trf("There is an effect of this name already, so it is saved as “%s”", name)).
+				Style(s.Width(s.Fill), s.NoShrink(true), s.TextColor(s.Palette.Warning), smallText(1))
+		}
+	})
 }
 
 // effectEditorResult is the effect running, or why it does not.
 func (a *app) effectEditorResult() {
 	state := &a.effectEditor
-	effectStep("", "Preview", nil)
+	effectStep("Preview", nil)
 	began := time.Time{}
 	ui.DynamicOn(live(func() *effectProgram {
 		if a.effectFlashes() != "" {
@@ -341,7 +387,9 @@ func (a *app) effectEditorResult() {
 				ui.Text(tr("This effect cannot be loaded")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 				ui.Text(now.fault).Selectable().Style(s.Width(s.Fill))
 				iconTextButton("Copy a prompt to fix it", "Send the error back to the assistant", copyIcon, false,
-					func() { a.copyEffectText(effectFixPrompt(state.fault, state.checked)) })
+					func() {
+						a.copyEffectText(effectFixPrompt(state.fault, state.checked), "Paste it into any AI assistant")
+					})
 			})
 		case now.flashes != "":
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10), cornerRadius(6), s.Background(s.Palette.Warning.Alpha(0.12)),
@@ -349,7 +397,7 @@ func (a *app) effectEditorResult() {
 				ui.Text(tr("Flashing lights")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Warning))
 				ui.Text(now.flashes).Style(s.Width(s.Fill))
 				iconTextButton("Copy a prompt to fix it", "Ask the assistant for a calmer effect", copyIcon, false,
-					func() { a.copyEffectText(effectCalmPrompt(state.checked)) })
+					func() { a.copyEffectText(effectCalmPrompt(state.checked), "Paste it into any AI assistant") })
 				iconTextButton("Play it anyway", "Show the flashing effect in the preview", eyeIcon, false, func() { state.accepted = state.checked })
 			})
 		case now.ready:
@@ -395,7 +443,11 @@ func (a *app) backdropSelect() {
 			effects = append(effects, effect[0])
 		}
 		custom, customNames := customEffectNames()
-		effects, names = append(effects, custom...), append(names, customNames...)
+		for i, name := range customNames {
+			// In another language one of the app's own may have the name.
+			effects = append(effects, custom[i])
+			names = append(names, numberedName(name, func(name string) bool { return slices.Contains(names, name) }))
+		}
 		chosen := bindFunc(func() string {
 			for i, effect := range effects {
 				if effect == a.settings.BackdropEffect {

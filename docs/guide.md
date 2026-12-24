@@ -447,10 +447,11 @@ animations reduced in the system's settings, the line stands still.
 ### Your own background effects
 
 **Settings → Appearance → Background effect** has a **+** button for an effect of
-your own. Describe what you want, copy the prompt from **View AI prompt** into any AI assistant, and
-paste its answer back. The effect runs in the preview as soon as it works;
-otherwise the dialog names the line that is wrong and has a second prompt to send
-back. **Save and use** adds it to the list, where the pencil edits or deletes it.
+your own. Paste its code into the editor, or write it there. To have an AI
+assistant write one, copy the prompt under **View AI prompt**, add what you want at
+its end, and paste the whole answer back. The effect runs in the preview as soon as
+it works; otherwise the line that is wrong is marked, and there is a second prompt
+to send back. **Save and use** adds it to the list, where the pencil edits or deletes it.
 
 An effect is a small shader: it only draws, and cannot read files or use the
 network. lazygitGo first compiles it in a process of its own, and refuses loops

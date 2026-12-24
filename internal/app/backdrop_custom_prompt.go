@@ -153,15 +153,10 @@ func Effect(pos vec2) vec4 {
 `
 
 // effectPrompt is what an assistant is asked for an effect. It is in English, for
-// the terms of the language to stand as they are.
-func effectPrompt(wish string) string {
-	wish = strings.TrimSpace(wish)
-	if wish == "" {
-		wish = "(describe the effect here, for example: fish swimming slowly under water)"
-	}
-	return `Write an animated background effect for a desktop app. The effect I want:
-
-` + wish + `
+// the terms of the language to stand as they are. It ends where the user says what
+// to show.
+func effectPrompt() string {
+	return `Write an animated background effect for a desktop app. The effect I want is described at the very end.
 
 It is a fragment shader in Kage, the shading language of Ebitengine, which has Go's syntax. Answer with one code block that holds the whole file and nothing else.
 
@@ -214,7 +209,7 @@ Check your code before you answer: every variable is used, ints and floats are n
 
 Two examples of the quality to reach. Learn from how they are made; do not copy the scene unless it is the one I want.
 
-` + "```go\n" + effectExample + "```\n\n```go\n" + effectObjects + "```\n"
+` + "```go\n" + effectExample + "```\n\n```go\n" + effectObjects + "```\n\nThe effect I want: "
 }
 
 // effectFixPrompt asks an assistant to mend its code.

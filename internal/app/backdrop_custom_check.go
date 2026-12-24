@@ -78,7 +78,8 @@ func cleanEffectSource(answer string) string {
 			text = body
 		}
 	}
-	return strings.TrimSpace(text)
+	// Empty lines before it stay, for the lines to be counted as one sees them.
+	return strings.TrimRight(text, " \t\n")
 }
 
 // readEffect checks what an effect's code says and returns the source of its
