@@ -469,6 +469,9 @@ type appSettings struct {
 	// IssueChoices which of them each repository uses.
 	IssueTrackers []issueTracker         `json:"issueTrackers,omitempty"`
 	IssueChoices  map[string]issueChoice `json:"issueChoices,omitempty"`
+	// HiddenIssuePages are the repositories, by the same root, whose sidebar
+	// leaves Issues out.
+	HiddenIssuePages []string `json:"hiddenIssuePages,omitempty"`
 	// RequestSearches are the pinned and recent pull request searches of each
 	// repository.
 	RequestSearches map[string][]savedRequestSearch `json:"requestSearches,omitempty"`

@@ -136,12 +136,14 @@ func (s *shell) spreadIssueTrackers(source *app) {
 		return
 	}
 	s.settings.IssueTrackers, s.settings.IssueChoices = source.settings.IssueTrackers, source.settings.IssueChoices
+	s.settings.HiddenIssuePages = source.settings.HiddenIssuePages
 	s.settings.HostingAccounts, _ = cloneHostingConfiguration(source.settings.HostingAccounts, nil)
 	for _, tab := range s.tabs {
 		if tab == nil || tab.app == nil || tab.app == source {
 			continue
 		}
 		tab.app.settings.IssueTrackers, tab.app.settings.IssueChoices = source.settings.IssueTrackers, source.settings.IssueChoices
+		tab.app.settings.HiddenIssuePages = source.settings.HiddenIssuePages
 		tab.app.settings.HostingAccounts, _ = cloneHostingConfiguration(source.settings.HostingAccounts, nil)
 		if tab.app.session != nil {
 			tab.app.leaveHiddenIssues()

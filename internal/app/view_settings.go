@@ -1906,7 +1906,7 @@ func (a *app) workspaceSectionChips() {
 		shown := func() bool {
 			if section == sectionIssues {
 				// Shown is the user's wish here, not what this repository has.
-				return slices.Contains(a.settings.VisibleSections, id)
+				return slices.Contains(a.settings.VisibleSections, id) && !a.issuesHiddenHere()
 			}
 			return a.sectionVisible(section)
 		}
@@ -1944,7 +1944,11 @@ func (a *app) workspaceSectionChips() {
 			if last() {
 				return
 			}
-			a.setSectionVisible(section, !shown())
+			show := !shown()
+			if show && section == sectionIssues && a.issuesHiddenHere() {
+				a.hideIssuesOf(hostingBindingKey(a.remoteWebRepositoryKey()), false)
+			}
+			a.setSectionVisible(section, show)
 			a.settingsChanged()
 		}))
 	})
