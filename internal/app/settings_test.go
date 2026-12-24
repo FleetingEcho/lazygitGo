@@ -962,7 +962,7 @@ func TestSettingsEditsSearchExcludedFolderList(t *testing.T) {
 	if slices.Contains(h.app.settings.SearchExcludedDirectories, "node_modules") {
 		t.Fatal("a default exclusion could not be removed")
 	}
-	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 300)
+	h.tester.Scroll(ui.Point{X: 700, Y: 400}, 0, 100)
 	h.refresh()
 	if err := h.tester.Click("Clear list"); err != nil {
 		t.Fatal(err)
