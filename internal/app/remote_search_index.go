@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
@@ -145,11 +146,11 @@ func (x *remoteSearchIndex) info() (documents int, size int64) {
 func (x *remoteSearchIndex) largeFiles() string {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	files := map[string]codeSearchIndexFile{}
+	files := map[string]flit.File{}
 	for name, size := range x.data.Large {
-		files[name] = codeSearchIndexFile{Present: true, Size: size}
+		files[name] = flit.File{Present: true, Size: size}
 	}
-	return strings.Join(codeSearchOversizedFiles(codeSearchIndexManifest{Files: files}), "\n")
+	return codeSearchLargeFileNames(flit.OversizedFiles(files))
 }
 
 // statRemoteFiles asks the host, in one command, about every path the index
@@ -158,7 +159,7 @@ func (x *remoteSearchIndex) largeFiles() string {
 func statRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, large map[string]int64) (map[string]remoteIndexFile, error) {
 	var input, output, problems bytes.Buffer
 	for _, name := range paths {
-		if !strings.ContainsAny(name, "\n\x00") && !workspaceSearchBinaryExtension(name) {
+		if !strings.ContainsAny(name, "\n\x00") && !flit.BinaryExtension(name) {
 			input.WriteString("./" + name + "\x00")
 		}
 	}
@@ -179,7 +180,7 @@ func statRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root str
 		if err != nil {
 			continue
 		}
-		if size > workspaceSearchMaxFileSize {
+		if size > flit.MaxFileSize {
 			if large != nil {
 				large[strings.TrimPrefix(parts[3], "./")] = size
 			}
@@ -237,7 +238,7 @@ func downloadRemoteFiles(ctx context.Context, client remoteWorkspaceClient, root
 			if err != nil {
 				return err
 			}
-			if header.Typeflag != tar.TypeReg || header.Size > workspaceSearchMaxFileSize {
+			if header.Typeflag != tar.TypeReg || header.Size > flit.MaxFileSize {
 				continue
 			}
 			content, err := io.ReadAll(archive)
@@ -268,7 +269,7 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	large := map[string]int64{}
-	found, err := statRemoteFiles(ctx, client, root, filterWorkspaceSearchPaths(paths, workspaceSearchOptions{ExcludedDirectories: excluded}), large)
+	found, err := statRemoteFiles(ctx, client, root, flit.FilterPaths(paths, flit.Options{ExcludedDirectories: excluded}), large)
 	if err != nil {
 		return err
 	}
@@ -279,7 +280,7 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 		names = append(names, name)
 	}
 	if total > limit {
-		return errCodeSearchIndexSourceBudget
+		return flit.ErrSourceBudget
 	}
 	slices.Sort(names)
 
@@ -402,7 +403,7 @@ func writeRemoteIndexFile(directory, name string, write func(io.Writer) error) e
 // narrow drops the paths that cannot match, after bringing the index up to
 // date. ok is false when the index cannot help and every path must be read.
 // rebuild says so much changed that a new index is due.
-func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options workspaceSearchOptions) (kept []string, ok, rebuild bool) {
+func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options flit.Options) (kept []string, ok, rebuild bool) {
 	if !x.mu.TryLock() {
 		return paths, false, false
 	}
@@ -411,7 +412,7 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 		return paths, false, false
 	}
 	// Skip the round trip for a query the index cannot narrow.
-	if _, err := flitCandidates(ctx, x.base, options); errors.Is(err, errCodeSearchUnselective) {
+	if _, err := flit.Candidates(ctx, x.base, options); errors.Is(err, flit.ErrUnselective) {
 		return paths, false, false
 	}
 	found, err := statRemoteFiles(ctx, client, root, paths, nil)
@@ -453,7 +454,7 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 		// A failed save only means the same files are fetched again later.
 		_ = x.save()
 	}
-	candidates, err := flitCandidates(ctx, x.base, options)
+	candidates, err := flit.Candidates(ctx, x.base, options)
 	if err != nil {
 		// A damaged base is built again.
 		return paths, false, errors.Is(err, flitindex.ErrCorrupt)
@@ -498,7 +499,7 @@ func (x *remoteSearchIndex) noteEncoded(name string, file remoteIndexFile) {
 func (a *app) ensureRemoteSearchIndex() {
 	state := &a.code.searchIndex
 	if !a.code.filesLoaded || a.code.filesTruncated || state.busy || a.codeSearchIndexStopped() ||
-		state.status == codeSearchIndexReady || state.status == codeSearchIndexUnavailable || state.err != "" {
+		state.status == flit.StatusReady || state.status == flit.StatusUnavailable || state.err != "" {
 		return
 	}
 	client, err := a.remoteWorkspaceClient()
@@ -511,14 +512,14 @@ func (a *app) ensureRemoteSearchIndex() {
 	}
 	index, rebuild := state.remote, state.compact
 	state.compact = false
-	state.busy, state.status = true, codeSearchIndexChecking
+	state.busy, state.status = true, flit.StatusChecking
 	_, saved := os.Stat(filepath.Join(directory, remoteIndexManifest))
 	state.opening = saved == nil && !rebuild
 	state.token++
 	token, root := state.token, a.snapshot.Root
 	paths := slices.Clone(a.code.files)
 	excluded := a.searchExclusions()
-	limit := codeSearchIndexSourceBytesLimit()
+	limit := flit.SourceLimit()
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	state.cancel = cancel
 	go func() {
@@ -533,10 +534,10 @@ func (a *app) ensureRemoteSearchIndex() {
 				a.code.searchIndex.opening = false
 				return a.workspaceTab == sectionCode
 			})
-			releaseSlot, ok := acquireCodeSearchIndexSlot(ctx)
+			releaseSlot, ok := flit.AcquireBuildSlot(ctx)
 			if !ok {
 				err = context.Canceled
-			} else if release, ok := acquireCodeSearchIndexBuild(); !ok {
+			} else if release, ok := flit.LeaseBuild(); !ok {
 				releaseSlot()
 				err = context.Canceled
 			} else {
@@ -557,11 +558,11 @@ func (a *app) ensureRemoteSearchIndex() {
 			current.documents, current.bytes, current.oversized = documents, size, large
 			switch {
 			case err == nil:
-				current.status = codeSearchIndexReady
-			case errors.Is(err, errCodeSearchIndexSourceBudget):
-				current.status = codeSearchIndexUnavailable
+				current.status = flit.StatusReady
+			case errors.Is(err, flit.ErrSourceBudget):
+				current.status = flit.StatusUnavailable
 			default:
-				current.status = codeSearchIndexMissing
+				current.status = flit.StatusMissing
 				if ctx.Err() == nil {
 					current.err = safeError(err)
 				}
@@ -596,7 +597,7 @@ func (a *app) reindexRemoteExclusions() {
 		state.token++
 		state.busy, state.cancel, state.opening = false, nil, false
 	}
-	state.status, state.err = codeSearchIndexStale, ""
+	state.status, state.err = flit.StatusStale, ""
 	a.ensureRemoteSearchIndex()
 }
 
@@ -606,14 +607,14 @@ func (a *app) rebuildRemoteSearchIndex() {
 	if state.busy {
 		return
 	}
-	state.status, state.compact, state.err = codeSearchIndexStale, true, ""
+	state.status, state.compact, state.err = flit.StatusStale, true, ""
 	a.ensureRemoteSearchIndex()
 }
 
 // retryRemoteSearchIndex is the index button's way to start or try again.
 func (a *app) retryRemoteSearchIndex() {
 	a.code.searchIndexWanted = true
-	a.code.searchIndex.err, a.code.searchIndex.status = "", codeSearchIndexMissing
+	a.code.searchIndex.err, a.code.searchIndex.status = "", flit.StatusMissing
 	if !a.code.filesLoaded {
 		a.requestCodeFiles()
 		return

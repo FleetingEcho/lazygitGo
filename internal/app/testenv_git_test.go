@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // posixModes reports whether files carry permission bits here.
@@ -16,7 +18,7 @@ var globNameCharacters = map[bool]string{true: "*?", false: ""}[posixModes]
 // requireCodeSearchIndex skips a test where Flit does not run.
 func requireCodeSearchIndex(t *testing.T) {
 	t.Helper()
-	if !codeSearchIndexingSupported() {
+	if !flit.Supported() {
 		t.Skip("the code search index is not available on this platform")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -117,8 +118,8 @@ func TestCacheRefreshBelongsToGroupHeader(t *testing.T) {
 // The Cache page has a selector for the most source one repository may put into
 // its search index; choosing a size applies at once and is saved.
 func TestCacheIndexLimitSelector(t *testing.T) {
-	previous := codeSearchIndexLimit.Load()
-	t.Cleanup(func() { codeSearchIndexLimit.Store(previous) })
+	previous := flit.SourceLimit()
+	t.Cleanup(func() { flit.SetSourceLimit(previous) })
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	h.app.cacheUsage.loaded = true
@@ -128,7 +129,7 @@ func TestCacheIndexLimitSelector(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.refresh()
-	if got := codeSearchIndexSourceBytesLimit(); got != 10<<30 {
+	if got := flit.SourceLimit(); got != 10<<30 {
 		t.Fatalf("the default limit is %d, want 10 GiB", got)
 	}
 	if _, ok := h.tester.Find("Large file search"); !ok {
@@ -138,8 +139,8 @@ func TestCacheIndexLimitSelector(t *testing.T) {
 		t.Fatal("the index size limit row is missing")
 	}
 	h.app.applyIndexLimitChoice("2 GiB")
-	if h.app.settings.CodeSearchIndexLimitGiB != 2 || codeSearchIndexSourceBytesLimit() != 2<<30 {
-		t.Fatalf("the choice was not applied: setting %d, limit %d", h.app.settings.CodeSearchIndexLimitGiB, codeSearchIndexSourceBytesLimit())
+	if h.app.settings.CodeSearchIndexLimitGiB != 2 || flit.SourceLimit() != 2<<30 {
+		t.Fatalf("the choice was not applied: setting %d, limit %d", h.app.settings.CodeSearchIndexLimitGiB, flit.SourceLimit())
 	}
 	if saved := loadAppSettings(h.app.pathUserData); saved.CodeSearchIndexLimitGiB != 2 {
 		t.Fatalf("the choice was not saved: %d", saved.CodeSearchIndexLimitGiB)

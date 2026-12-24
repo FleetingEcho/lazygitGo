@@ -2,11 +2,13 @@ package app
 
 import (
 	"fmt"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // indexIcon is a small database drum: the repository's search index.
@@ -29,13 +31,13 @@ func (a *app) codeSearchIndexButton() {
 		out := state{
 			large: index.largeFiles, omitted: index.oversized,
 			hidden:      a.currentFlitRepositoryRoot() == "" && !a.location.IsRemote(),
-			unsupported: !codeSearchIndexingSupported(),
+			unsupported: !flit.Supported(),
 			truncated:   a.code.filesTruncated,
 			enabled:     a.flitCodeSearchEnabled(), paused: a.codeSearchIndexStopped(),
 			// A check of an index that is already ready (as on switching back to
 			// the tab) is quiet: the icon stays "ready" and does not animate as
 			// though the repository were being indexed again.
-			building: !index.opening && ((index.busy && index.status != codeSearchIndexReady) || index.status == codeSearchIndexChecking),
+			building: !index.opening && ((index.busy && index.status != flit.StatusReady) || index.status == flit.StatusChecking),
 			opening:  index.opening,
 			status:   int(index.status), documents: int(index.documents), bytes: int64(index.bytes), built: index.built,
 		}
@@ -85,7 +87,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		label = tr("Building the code search index")
 		tooltip = tr("Downloading the remote files to build the search index on this computer. Search is available once it is ready.") + "\n" + tr("Click to stop indexing.")
 		run = a.confirmStopCodeSearchIndex
-	case remote && index.status != codeSearchIndexReady:
+	case remote && index.status != flit.StatusReady:
 		label = tr("Code search is not indexed")
 		tooltip = tr("The remote files are not indexed, so search is unavailable. Click to build the index on this computer.")
 		if index.err != "" {
@@ -102,16 +104,16 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		label = tr("Building the code search index")
 		tooltip = tr("Building the code search index. It is what makes searching the whole codebase possible. Until it is ready, search is unavailable.") + "\n" + tr("Click to stop indexing.")
 		run = a.confirmStopCodeSearchIndex
-	case index.status == codeSearchIndexReady:
+	case index.status == flit.StatusReady:
 		color = theme.Success
 		label = tr("Code search index is ready")
 		tooltip = codeSearchIndexedSummary(index.documents, index.bytes) + codeSearchIndexBuildTime(index.built) + "\n" +
 			tr("Search uses Flit, the built-in index engine.")
 		run = a.showCodeSearchIndexReady
-	case index.status == codeSearchIndexUnavailable:
+	case index.status == flit.StatusUnavailable:
 		color = theme.Warning
 		label = tr("Code search index is too large")
-		tooltip = trf("This repository is over the %d GiB index limit, so search is unavailable. Click to index it anyway.", codeSearchIndexSourceBytesLimit()>>30)
+		tooltip = trf("This repository is over the %d GiB index limit, so search is unavailable. Click to index it anyway.", flit.SourceLimit()>>30)
 		run = a.confirmIndexOversizedRepository
 	default:
 		label = tr("Code search is not indexed")
@@ -180,8 +182,8 @@ func (a *app) startCodeSearchIndex() {
 	}
 	// A failed SSH build is not retried by itself; asking again does.
 	state.requested, state.err = false, ""
-	if state.status == codeSearchIndexUnavailable {
-		state.status = codeSearchIndexMissing
+	if state.status == flit.StatusUnavailable {
+		state.status = flit.StatusMissing
 	}
 	a.ensureCodeSearchIndex()
 }
@@ -189,7 +191,7 @@ func (a *app) startCodeSearchIndex() {
 // codeSearchIndexStoppedBannerShown says the Search tab should offer to start the
 // index again: the user stopped it, and nothing else will.
 func (a *app) codeSearchIndexStoppedBannerShown() bool {
-	return a.codeSearchIndexStopped() && !a.code.filesTruncated && codeSearchIndexingSupported() &&
+	return a.codeSearchIndexStopped() && !a.code.filesTruncated && flit.Supported() &&
 		(a.location.IsRemote() || a.flitCodeSearchEnabled())
 }
 
@@ -277,7 +279,7 @@ func codeSearchIndexedSummary(documents int, bytes int64) string {
 func (a *app) confirmIndexOversizedRepository() {
 	a.askConfirm(confirmRequest{
 		title:            "Index this large repository anyway?",
-		message:          trf("This repository is over the %d GiB index limit. Indexing it can take a while and use a lot of disk space. To change the limit for every repository, open Settings → Cache.", codeSearchIndexSourceBytesLimit()>>30),
+		message:          trf("This repository is over the %d GiB index limit. Indexing it can take a while and use a lot of disk space. To change the limit for every repository, open Settings → Cache.", flit.SourceLimit()>>30),
 		confirmLabel:     "Index anyway",
 		run:              a.indexOversizedRepository,
 		alternativeLabel: "Open Settings",
@@ -286,8 +288,8 @@ func (a *app) confirmIndexOversizedRepository() {
 }
 
 func (a *app) indexOversizedRepository() {
-	if resolved, err := resolvedCodeSearchIndexRoot(a.snapshot.Root); err == nil {
-		codeSearchIndexForced.Store(resolved, struct{}{})
+	if resolved, err := flit.ResolveRoot(a.snapshot.Root); err == nil {
+		flit.LiftSourceLimit(resolved)
 	}
 	a.startCodeSearchIndex()
 }

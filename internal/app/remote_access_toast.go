@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -22,7 +23,7 @@ func (a *app) remoteAccessToast(err error, openLog func()) (appToast, bool) {
 		toast.action, toast.onAction = "Set up access", a.openHostingAccess
 		// Git inside WSL signs in with that distribution's own credentials;
 		// the app's access tokens do not reach it.
-		if isWSLSearchRoot(a.snapshot.Root) {
+		if flit.IsWSL(a.snapshot.Root) {
 			toast.description = tr("Git was not allowed in. This repository is inside WSL, so set up a Git credential helper or load your SSH key there, then try again.")
 			toast.action, toast.onAction = "View log", openLog
 			toast.moreActions = nil

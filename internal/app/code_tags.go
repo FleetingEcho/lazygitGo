@@ -3,6 +3,8 @@ package app
 import (
 	"regexp"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // codeTag is a marker comments use to flag code, with what it means.
@@ -52,7 +54,7 @@ func codeTagAlternatives(name string) string {
 // the lines that carry the tag and match the query, in either order. The
 // pattern is a regular expression, which Go can only match as an alternation
 // of the two orders.
-func codeTagSearchOptions(base workspaceSearchOptions, tag string) workspaceSearchOptions {
+func codeTagSearchOptions(base flit.Options, tag string) flit.Options {
 	marker := `\b(?:` + codeTagAlternatives(tag) + `)\b`
 	pattern := marker
 	if query := strings.TrimSpace(base.Query); query != "" {

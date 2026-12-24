@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/sshintegration"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
@@ -44,10 +45,10 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	write("-dash.txt", "needle two\n")
 	write("other.txt", "nothing to see\n")
 	write("tiny", "x")
-	write("gbk.txt", encodeTestText(t, "修复错误处理的方法\n", textencoding.GB18030))
+	write("gbk.txt", encodeText(t, "修复错误处理的方法\n", textencoding.GB18030))
 	// Binary and oversized files are not indexed; the oversized one is listed.
 	write("blob", "needle\x00blob\n")
-	write("huge.log", strings.Repeat("needle\n", workspaceSearchMaxFileSize/7+1))
+	write("huge.log", strings.Repeat("needle\n", flit.MaxFileSize/7+1))
 	// Skipped by name and by .gitattributes, as in a local repository.
 	write("third_party/lib.go", "needle vendored\n")
 	write("gen/out.go", "needle generated\n")
@@ -71,7 +72,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	for a.code.filesLoading || a.code.searchIndex.busy {
 		updates.waitForUpdate(t)
 	}
-	if state := a.code.searchIndex; state.status != codeSearchIndexReady || state.documents != 5 {
+	if state := a.code.searchIndex; state.status != flit.StatusReady || state.documents != 5 {
 		t.Fatalf("index status=%d documents=%d err=%q", state.status, state.documents, state.err)
 	}
 
@@ -79,7 +80,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	a.confirmStopCodeSearchIndex()
 	a.stopCodeSearchIndex()
 	a.ensureCodeSearchIndex()
-	if !a.codeSearchIndexStopped() || !a.codeSearchIndexStoppedBannerShown() || a.code.searchIndex.busy || a.code.searchIndex.status == codeSearchIndexReady {
+	if !a.codeSearchIndexStopped() || !a.codeSearchIndexStoppedBannerShown() || a.code.searchIndex.busy || a.code.searchIndex.status == flit.StatusReady {
 		t.Fatalf("the index was not stopped: status=%d busy=%v", a.code.searchIndex.status, a.code.searchIndex.busy)
 	}
 	if kept := normalizeFlitDisabledRepositories(a.settings.FlitStoppedRepositories); !slices.Equal(kept, []string{a.location.String()}) {
@@ -89,7 +90,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	for a.code.searchIndex.busy {
 		updates.waitForUpdate(t)
 	}
-	if a.codeSearchIndexStopped() || a.code.searchIndex.status != codeSearchIndexReady {
+	if a.codeSearchIndexStopped() || a.code.searchIndex.status != flit.StatusReady {
 		t.Fatalf("the index did not start again: status=%d err=%q", a.code.searchIndex.status, a.code.searchIndex.err)
 	}
 
@@ -105,7 +106,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 			got = append(got, match.Path)
 		}
 		slices.Sort(got)
-		if a.code.searchError != "" || a.code.searchBackend != workspaceSearchBackendFlit || !slices.Equal(got, want) {
+		if a.code.searchError != "" || a.code.searchBackend != flit.BackendFlit || !slices.Equal(got, want) {
 			t.Fatalf("search %q = %q backend=%d err=%q", query, got, a.code.searchBackend, a.code.searchError)
 		}
 	}
@@ -116,7 +117,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	// waits, and runs once the index is there.
 	// A build in flight: beginCodeSearch would otherwise start one itself,
 	// whose completion could land before the search's and skip the rerun.
-	a.code.searchIndex.status, a.code.searchIndex.busy = codeSearchIndexChecking, true
+	a.code.searchIndex.status, a.code.searchIndex.busy = flit.StatusChecking, true
 	a.code.searchQuery = "needle"
 	a.beginCodeSearch()
 	for a.code.searchRunning {
@@ -138,7 +139,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	// Changed, new and deleted files, none of them indexed yet.
 	write("other.txt", "a needle appeared\n")
 	write("new.txt", "needle three\n")
-	write("utf16.txt", encodeTestText(t, "新的内容 hello\n", textencoding.UTF16LEBOM))
+	write("utf16.txt", encodeText(t, "新的内容 hello\n", textencoding.UTF16LEBOM))
 	if err := os.Remove(filepath.Join(root, "-dash.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 		t.Fatal("the saved index did not open")
 	}
 	defer reopened.close()
-	kept, ok, _ := reopened.narrow(ctx, client, root, a.code.files, workspaceSearchOptions{Query: "appeared"})
+	kept, ok, _ := reopened.narrow(ctx, client, root, a.code.files, flit.Options{Query: "appeared"})
 	if !ok || !slices.Contains(kept, "other.txt") || slices.Contains(kept, "new.txt") || slices.Contains(kept, "子 目录/it's here.go") {
 		t.Fatalf("narrowed to %q ok=%v", kept, ok)
 	}
@@ -180,4 +181,13 @@ func TestRemoteSearchIndexRealOpenSSH(t *testing.T) {
 	if keys := codeSearchIndexKeysFor(a.location.String()); len(keys) != 1 || keys[0] != filepath.Base(reopened.directory) {
 		t.Fatalf("cache cleanup keys %q do not name %q", keys, reopened.directory)
 	}
+}
+
+func encodeText(t *testing.T, text string, e textencoding.Encoding) string {
+	t.Helper()
+	data, err := textencoding.Encode([]byte(text), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }

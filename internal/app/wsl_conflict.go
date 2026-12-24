@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // A repository inside WSL is local, but saving a conflict there runs wsl.exe
@@ -11,7 +13,7 @@ import (
 // takes seconds. Those saves run on a worker, as SSH saves do.
 
 // isWSLConflictRoot is a seam for tests on a plain local folder.
-var isWSLConflictRoot = isWSLSearchRoot
+var isWSLConflictRoot = flit.IsWSL
 
 // conflictShutdownWait bounds how long closing waits for a save in flight.
 const conflictShutdownWait = 30 * time.Second

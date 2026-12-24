@@ -3,6 +3,8 @@ package app
 import (
 	"runtime"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // memoryDetails is where the app's memory is, measured at one moment.
@@ -39,10 +41,10 @@ func (d memoryDetails) Other() uint64 {
 }
 
 // collectMemoryDetails measures the process, off the UI thread.
-func collectMemoryDetails(build *codeSearchBuildProgress) memoryDetails {
+func collectMemoryDetails(build *flit.Progress) memoryDetails {
 	// What an index build holds is read from the live heap, which needs the
 	// garbage collected first.
-	if build.building() {
+	if build.Building() {
 		runtime.GC()
 	}
 	var stats runtime.MemStats
@@ -66,8 +68,8 @@ func collectMemoryDetails(build *codeSearchBuildProgress) memoryDetails {
 		Goroutines:      runtime.NumGoroutine(),
 		LanguageServers: languageServerMemory(),
 	}
-	if build.building() {
-		details.IndexBuild = build.held(stats.HeapAlloc)
+	if build.Building() {
+		details.IndexBuild = build.Held(stats.HeapAlloc)
 	}
 	return details
 }
@@ -144,7 +146,7 @@ func ownPrivateMemory() uint64 {
 const memoryDetailsRefresh = time.Second
 
 // indexBuilding reports whether this tab is building its code search index.
-func (a *app) indexBuilding() bool { return a.code.searchIndex.progress.building() }
+func (a *app) indexBuilding() bool { return a.code.searchIndex.progress.Building() }
 
 // followMemoryDetails measures again a while after each measurement, for as
 // long as the panel is open. It stops by itself when the panel closes or the

@@ -1,24 +1,28 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
+)
 
 func TestCodeTagSearchMatchesTagsAndTheQuery(t *testing.T) {
-	line := func(options workspaceSearchOptions, text string) bool {
-		expr, err := options.regularExpression()
+	line := func(options flit.Options, text string) bool {
+		expr, err := options.RegularExpression()
 		if err != nil {
 			t.Fatalf("pattern %q: %v", options.Query, err)
 		}
 		return expr.MatchString(text)
 	}
-	any := codeTagSearchOptions(workspaceSearchOptions{}, "")
+	any := codeTagSearchOptions(flit.Options{}, "")
 	if !line(any, "// TODO: tidy this") || !line(any, "# FIXME later") || line(any, "// todo lowercase is prose") || line(any, "TODOS everywhere") {
 		t.Fatal("all tags should match whole upper-case tag words only")
 	}
-	fix := codeTagSearchOptions(workspaceSearchOptions{}, "FIXME")
+	fix := codeTagSearchOptions(flit.Options{}, "FIXME")
 	if line(fix, "// TODO: tidy this") || !line(fix, "// FIXME: broken") {
 		t.Fatal("a chosen tag should match only itself")
 	}
-	narrowed := codeTagSearchOptions(workspaceSearchOptions{Query: "parser (v2)"}, "")
+	narrowed := codeTagSearchOptions(flit.Options{Query: "parser (v2)"}, "")
 	if !line(narrowed, "// TODO rewrite the Parser (v2)") || !line(narrowed, "parser (v2) // NOTE: old") || line(narrowed, "// TODO something else") || line(narrowed, "the parser (v2) alone") {
 		t.Fatal("a query should narrow to tag lines that contain it, in either order, literally")
 	}

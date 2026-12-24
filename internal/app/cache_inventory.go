@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -146,12 +147,12 @@ func (r cacheRoots) measure() map[string]int64 {
 		case entry.location == locationRepositories:
 			for _, repository := range r.repositories {
 				for _, gitDir := range journalGitDirs(repository) {
-					sizes[entry.id] += codeSearchIndexDiskBytes(filepath.Join(gitDir, filepath.FromSlash(entry.folder)))
+					sizes[entry.id] += flit.DiskBytes(filepath.Join(gitDir, filepath.FromSlash(entry.folder)))
 				}
 			}
 		default:
 			if path := r.path(entry); path != "" {
-				sizes[entry.id] = codeSearchIndexDiskBytes(path)
+				sizes[entry.id] = flit.DiskBytes(path)
 			}
 		}
 	}
@@ -187,9 +188,9 @@ func clearCacheFolder(cacheDir string, entry cacheEntry) int64 {
 		return 0
 	}
 	directory := filepath.Join(cacheDir, entry.folder)
-	before := codeSearchIndexDiskBytes(directory)
+	before := flit.DiskBytes(directory)
 	_ = os.RemoveAll(directory)
-	return max(before-codeSearchIndexDiskBytes(directory), 0)
+	return max(before-flit.DiskBytes(directory), 0)
 }
 
 // journalGitDirs are the Git directories whose journals belong to a checkout:
@@ -433,9 +434,9 @@ func (a *app) clearEverything() {
 		freed := clearRegenerableCaches(cacheDir)
 		if dataDir != "" {
 			directory := filepath.Join(dataDir, workspaceDataDirName)
-			before := codeSearchIndexDiskBytes(directory)
+			before := flit.DiskBytes(directory)
 			_ = os.RemoveAll(directory)
-			freed += max(before-codeSearchIndexDiskBytes(directory), 0)
+			freed += max(before-flit.DiskBytes(directory), 0)
 			for _, checkout := range localRecentRepositories(dataDir) {
 				for _, gitDir := range journalGitDirs(checkout) {
 					f, _ := repository.ClearSafetyJournal(gitDir)

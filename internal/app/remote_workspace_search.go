@@ -7,56 +7,58 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"strconv"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
 // searchRemoteWorkspaceFiles never invokes the local LookPath, Stat, ReadFile,
 // EvalSymlinks, or exec seams. Ripgrep runs in the captured SSH session and
 // falls back to the same session's SFTP reads when rg is unavailable.
-func searchRemoteWorkspaceFiles(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options workspaceSearchOptions, limit int) ([]workspaceSearchMatch, workspaceSearchBackend, error) {
+func searchRemoteWorkspaceFiles(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options flit.Options, limit int) ([]flit.Match, flit.Backend, error) {
 	if options.Query == "" || limit <= 0 || ctx.Err() != nil {
-		return nil, workspaceSearchBackendNone, nil
+		return nil, flit.BackendNone, nil
 	}
-	if _, err := options.regularExpression(); err != nil {
-		return nil, workspaceSearchBackendNone, err
+	if _, err := options.RegularExpression(); err != nil {
+		return nil, flit.BackendNone, err
 	}
 	if !options.PreferNative {
 		if matches, ok := searchRemoteWorkspaceRipgrep(ctx, client, root, paths, options, limit); ok {
-			return matches, workspaceSearchBackendRipgrep, nil
+			return matches, flit.BackendRipgrep, nil
 		}
 	}
 	matches, err := searchRemoteWorkspaceFilesystem(ctx, client, root, paths, options, limit)
-	return matches, workspaceSearchBackendGo, err
+	return matches, flit.BackendScan, err
 }
 
-func searchRemoteWorkspaceFilesystem(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options workspaceSearchOptions, limit int) ([]workspaceSearchMatch, error) {
-	expression, err := options.regularExpression()
+func searchRemoteWorkspaceFilesystem(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options flit.Options, limit int) ([]flit.Match, error) {
+	expression, err := options.RegularExpression()
 	if err != nil {
 		return nil, err
 	}
-	var matches []workspaceSearchMatch
+	var matches []flit.Match
 	for _, candidate := range paths {
 		if ctx.Err() != nil {
 			return matches, nil
 		}
-		if !options.pathIncluded(candidate) {
+		if !options.PathIncluded(candidate) {
 			continue
 		}
-		cleaned, ok := cleanWorkspaceSearchPath(candidate)
+		cleaned, ok := flit.CleanPath(candidate)
 		if !ok {
 			continue
 		}
 		filename, info, statErr := remoteRegularFile(client, root, cleaned)
-		if statErr != nil || info.Size() > workspaceSearchMaxFileSize {
+		if statErr != nil || info.Size() > flit.MaxFileSize {
 			continue
 		}
 		data, readErr := client.ReadFile(filename)
-		if readErr != nil || ctx.Err() != nil || len(data) == 0 || len(data) > workspaceSearchMaxFileSize {
+		if readErr != nil || ctx.Err() != nil || len(data) == 0 || len(data) > flit.MaxFileSize {
 			continue
 		}
-		data, ok = searchableText(data)
+		data, ok = flit.SearchableText(data)
 		if !ok {
 			continue
 		}
@@ -69,11 +71,11 @@ func searchRemoteWorkspaceFilesystem(ctx context.Context, client remoteWorkspace
 				return matches, nil
 			}
 			line := strings.TrimSuffix(string(rawLine), "\r")
-			for _, match := range workspaceSearchLineAllRanges(line, options, expression) {
+			for _, match := range flit.LineRanges(line, options, expression) {
 				column := match[0]
-				matches = append(matches, workspaceSearchMatch{
+				matches = append(matches, flit.Match{
 					Path: cleaned, Line: lineIndex + 1, Column: column + 1,
-					Text: workspaceSearchSnippet(line, column),
+					Text: flit.Snippet(line, column),
 				})
 				if len(matches) == limit {
 					return matches, nil
@@ -84,15 +86,15 @@ func searchRemoteWorkspaceFilesystem(ctx context.Context, client remoteWorkspace
 	return matches, nil
 }
 
-func searchRemoteWorkspaceRipgrep(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options workspaceSearchOptions, limit int) ([]workspaceSearchMatch, bool) {
-	if _, err := options.regularExpression(); err != nil {
+func searchRemoteWorkspaceRipgrep(ctx context.Context, client remoteWorkspaceClient, root string, paths []string, options flit.Options, limit int) ([]flit.Match, bool) {
+	if _, err := options.RegularExpression(); err != nil {
 		return nil, false
 	}
-	paths = filterWorkspaceSearchPaths(paths, options)
+	paths = flit.FilterPaths(paths, options)
 	var filenames []string
 	logicalPaths := make(map[string]string, len(paths))
 	for _, candidate := range paths {
-		cleaned, ok := cleanWorkspaceSearchPath(candidate)
+		cleaned, ok := flit.CleanPath(candidate)
 		if !ok {
 			continue
 		}
@@ -103,12 +105,12 @@ func searchRemoteWorkspaceRipgrep(ctx context.Context, client remoteWorkspaceCli
 		return nil, true
 	}
 	baseArgumentSize := workspaceSearchArgumentSize(workspaceSearchRipgrepArguments(options, limit, nil))
-	var matches []workspaceSearchMatch
+	var matches []flit.Match
 	for start := 0; start < len(filenames); {
 		argumentSize, end := baseArgumentSize, start
 		for end < len(filenames) {
 			pathSize := len(filenames[end]) + 1
-			if end > start && argumentSize+pathSize > workspaceSearchMaxArgumentSize {
+			if end > start && argumentSize+pathSize > flit.MaxArgumentSize {
 				break
 			}
 			argumentSize += pathSize
@@ -132,8 +134,8 @@ type remoteRipgrepResult struct {
 	err    error
 }
 
-func searchRemoteWorkspaceRipgrepBatch(ctx context.Context, client remoteWorkspaceClient, root string, options workspaceSearchOptions, filenames []string, logicalPaths map[string]string, limit int) ([]workspaceSearchMatch, bool) {
-	expression, err := options.regularExpression()
+func searchRemoteWorkspaceRipgrepBatch(ctx context.Context, client remoteWorkspaceClient, root string, options flit.Options, filenames []string, logicalPaths map[string]string, limit int) ([]flit.Match, bool) {
+	expression, err := options.RegularExpression()
 	if err != nil || limit <= 0 {
 		return nil, false
 	}
@@ -160,7 +162,7 @@ func searchRemoteWorkspaceRipgrepBatch(ctx context.Context, client remoteWorkspa
 	}()
 
 	decoder := json.NewDecoder(reader)
-	var matches []workspaceSearchMatch
+	var matches []flit.Match
 	var matchFiles []string
 	searchableFiles := make(map[string]bool)
 	valid, limited := true, false
@@ -182,7 +184,7 @@ func searchRemoteWorkspaceRipgrepBatch(ctx context.Context, client remoteWorkspa
 			searchable, checked := searchableFiles[filename]
 			if !checked {
 				_, info, statErr := remoteRegularFile(client, root, logicalPath)
-				searchable = statErr == nil && info.Size() <= workspaceSearchMaxFileSize
+				searchable = statErr == nil && info.Size() <= flit.MaxFileSize
 				searchableFiles[filename] = searchable
 			}
 			if !searchable {
@@ -190,11 +192,11 @@ func searchRemoteWorkspaceRipgrepBatch(ctx context.Context, client remoteWorkspa
 			}
 			line := strings.TrimSuffix(message.Data.Lines.String(), "\n")
 			line = strings.TrimSuffix(line, "\r")
-			for _, match := range workspaceSearchLineAllRanges(line, options, expression) {
+			for _, match := range flit.LineRanges(line, options, expression) {
 				column := match[0]
-				matches = append(matches, workspaceSearchMatch{
+				matches = append(matches, flit.Match{
 					Path: logicalPath, Line: message.Data.LineNumber, Column: column + 1,
-					Text: workspaceSearchSnippet(line, column),
+					Text: flit.Snippet(line, column),
 				})
 				matchFiles = append(matchFiles, filename)
 			}
@@ -246,4 +248,58 @@ func searchRemoteWorkspaceRipgrepBatch(ctx context.Context, client remoteWorkspa
 		}
 	}
 	return matches, true
+}
+
+// Ripgrep encodes valid UTF-8 as text and arbitrary file names or contents as
+// base64. Decoding into []byte handles the latter without a custom parser.
+type workspaceSearchEncodedText struct {
+	Text  string `json:"text"`
+	Bytes []byte `json:"bytes"`
+}
+
+func (t workspaceSearchEncodedText) String() string {
+	if t.Text != "" {
+		return t.Text
+	}
+	return string(t.Bytes)
+}
+
+type workspaceSearchRipgrepMessage struct {
+	Type string `json:"type"`
+	Data struct {
+		Path         workspaceSearchEncodedText `json:"path"`
+		Lines        workspaceSearchEncodedText `json:"lines"`
+		LineNumber   int                        `json:"line_number"`
+		BinaryOffset *int64                     `json:"binary_offset"`
+		Submatches   []struct {
+			Start int `json:"start"`
+		} `json:"submatches"`
+	} `json:"data"`
+}
+
+func workspaceSearchRipgrepArguments(options flit.Options, limit int, filenames []string) []string {
+	caseOption := "--ignore-case"
+	if options.CaseSensitive {
+		caseOption = "--case-sensitive"
+	}
+	arguments := []string{"--no-config", "--json", "--threads", "1", caseOption}
+	if options.WholeWord {
+		arguments = append(arguments, "--word-regexp")
+	}
+	if !options.RegularExpr {
+		arguments = append(arguments, "--fixed-strings")
+	}
+	arguments = append(arguments,
+		"--max-count", strconv.Itoa(limit), "--max-filesize", strconv.Itoa(flit.MaxFileSize),
+		"--encoding", "none", "--no-messages", "--regexp", options.Query, "--",
+	)
+	return append(arguments, filenames...)
+}
+
+func workspaceSearchArgumentSize(arguments []string) int {
+	size := 0
+	for _, argument := range arguments {
+		size += len(argument) + 1
+	}
+	return size
 }

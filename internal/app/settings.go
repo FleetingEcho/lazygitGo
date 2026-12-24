@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/hooks"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
@@ -596,7 +597,7 @@ func defaultSettings() appSettings {
 		ShortcutToastsConfigured:      true,
 		AutoFetchInterval:             5,
 		AutoFetchConfigured:           true,
-		SearchExcludedDirectories:     defaultWorkspaceSearchExcludedDirectories(),
+		SearchExcludedDirectories:     flit.DefaultExcludedDirectories(),
 		HomeBackgroundOpacity:         defaultHomeBackgroundOpacity,
 		HomePanelOpacity:              defaultHomePanelOpacity,
 		HomePanelOpacityConfigured:    true,
@@ -712,9 +713,9 @@ func normalizeSettings(s appSettings) appSettings {
 	}
 	s.ExternalEditors = normalizeExternalEditors(s.ExternalEditors, s.RemovedEditorPresets...)
 	if s.SearchExcludedDirectories == nil {
-		s.SearchExcludedDirectories = defaultWorkspaceSearchExcludedDirectories()
+		s.SearchExcludedDirectories = flit.DefaultExcludedDirectories()
 	} else {
-		s.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(s.SearchExcludedDirectories)
+		s.SearchExcludedDirectories = flit.NormalizeExcludedDirectories(s.SearchExcludedDirectories)
 	}
 	s.FlitDisabledRepositories = normalizeFlitDisabledRepositories(s.FlitDisabledRepositories)
 	s.FlitStoppedRepositories = normalizeFlitDisabledRepositories(s.FlitStoppedRepositories)

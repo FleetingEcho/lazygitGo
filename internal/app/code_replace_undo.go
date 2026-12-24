@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 )
 
@@ -39,13 +40,13 @@ type codeSearchReplaceUndo struct {
 // holding a partial one, which would restore some files and not others.
 const codeSearchReplaceUndoLimit = 32 << 20
 
-func newCodeSearchReplaceUndoFile(path, original string, changes workspaceSearchReplacement) (codeSearchReplaceUndoFile, int) {
+func newCodeSearchReplaceUndoFile(path, original string, changes flit.Replacement) (codeSearchReplaceUndoFile, int) {
 	file := codeSearchReplaceUndoFile{
-		path: path, stamp: stampLocalFile([]byte(changes.text)),
-		edits: make([]codeSearchReplaceUndoEdit, 0, len(changes.edits)),
+		path: path, stamp: stampLocalFile([]byte(changes.Text)),
+		edits: make([]codeSearchReplaceUndoEdit, 0, len(changes.Edits)),
 	}
 	size, delta := 0, 0
-	for _, edit := range changes.edits {
+	for _, edit := range changes.Edits {
 		start := edit.Start + delta
 		file.edits = append(file.edits, codeSearchReplaceUndoEdit{
 			start: start, end: start + len(edit.Text), text: strings.Clone(original[edit.Start:edit.End]),
@@ -100,7 +101,7 @@ func (a *app) undoCodeSearchReplace() {
 		defer a.recoverBackground()
 		var restored []string
 		var failures []string
-		resolvedRoot, err := resolvedCodeSearchIndexRoot(root)
+		resolvedRoot, err := flit.ResolveRoot(root)
 		for _, file := range undo.files {
 			if ctx.Err() != nil {
 				return
@@ -113,7 +114,7 @@ func (a *app) undoCodeSearchReplace() {
 				failures = append(failures, fmt.Sprintf("%s: %s", file.path, tr("it has unsaved changes")))
 				continue
 			}
-			filename, ok := resolveWorkspaceSearchPath(resolvedRoot, file.path)
+			filename, ok := flit.ResolvePath(resolvedRoot, file.path)
 			if !ok {
 				continue
 			}

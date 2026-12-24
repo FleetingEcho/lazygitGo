@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -147,17 +148,17 @@ type editorDiffReader interface {
 	Diff(context.Context, repository.File, repository.DiffOptions) (repository.Diff, error)
 }
 
-func searchEditorDiff(ctx context.Context, reader editorDiffReader, files []repository.File, scope editorScope, opts workspaceSearchOptions, limit int) ([]workspaceSearchMatch, error) {
-	expr, err := opts.regularExpression()
+func searchEditorDiff(ctx context.Context, reader editorDiffReader, files []repository.File, scope editorScope, opts flit.Options, limit int) ([]flit.Match, error) {
+	expr, err := opts.RegularExpression()
 	if err != nil {
 		return nil, err
 	}
 	if reader == nil {
 		return nil, fmt.Errorf("diff search unavailable")
 	}
-	var hits []workspaceSearchMatch
+	var hits []flit.Match
 	for _, file := range files {
-		if !opts.pathIncluded(file.Path) {
+		if !opts.PathIncluded(file.Path) {
 			continue
 		}
 		sides := []repository.File{file}
@@ -223,8 +224,8 @@ func searchEditorDiff(ctx context.Context, reader editorDiffReader, files []repo
 							continue
 						}
 						line := strings.TrimSuffix(raw[1:], "\r")
-						for _, r := range workspaceSearchLineAllRanges(line, opts, expr) {
-							hits = append(hits, workspaceSearchMatch{Path: file.Path, Line: n, Column: r[0] + 1, Text: workspaceSearchSnippet(line, r[0]), diff: &editorPatchMatch{p, run, raw[:1], d.Kind}})
+						for _, r := range flit.LineRanges(line, opts, expr) {
+							hits = append(hits, flit.Match{Path: file.Path, Line: n, Column: r[0] + 1, Text: flit.Snippet(line, r[0]), Attached: &editorPatchMatch{p, run, raw[:1], d.Kind}})
 							if len(hits) >= limit {
 								return hits, nil
 							}

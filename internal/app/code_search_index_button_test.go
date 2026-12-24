@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // The Code sidebar shows whether the repository is indexed, and a click on an
@@ -21,20 +23,20 @@ func TestCodeSearchIndexButtonShowsStateAndBuilds(t *testing.T) {
 	if _, ok := h.tester.Find("Code search is not indexed"); !ok {
 		t.Fatal("an unindexed repository does not say so")
 	}
-	h.app.code.searchIndex.status = codeSearchIndexReady
+	h.app.code.searchIndex.status = flit.StatusReady
 	h.app.code.searchIndex.documents = 12
 	h.refresh()
 	if _, ok := h.tester.Find("Code search index is ready"); !ok {
 		t.Fatal("an indexed repository does not say so")
 	}
-	h.app.code.searchIndex.status = codeSearchIndexUnavailable
+	h.app.code.searchIndex.status = flit.StatusUnavailable
 	h.refresh()
 	if _, ok := h.tester.Find("Code search index is too large"); !ok {
 		t.Fatal("a too-large repository does not say so")
 	}
 
 	// Clicking while there is no index asks to build one.
-	h.app.code.searchIndex.status = codeSearchIndexMissing
+	h.app.code.searchIndex.status = flit.StatusMissing
 	h.app.code.filesLoaded = false
 	h.app.startCodeSearchIndex()
 	if !h.app.code.filesLoading && !h.app.code.filesLoaded {
@@ -55,7 +57,7 @@ func TestTruncatedPlainFolderSkipsCodeSearchIndex(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	a.code.searchIndex = codeSearchIndexState{status: codeSearchIndexChecking, busy: true, cancel: cancel}
+	a.code.searchIndex = codeSearchIndexState{status: flit.StatusChecking, busy: true, cancel: cancel}
 	a.setWorkspaceTab(sectionCode)
 	a.ensureCodeFiles()
 	h.waitFor(t, "the truncated file list", func() bool { return a.code.filesLoaded })
@@ -75,7 +77,7 @@ func TestTruncatedPlainFolderSkipsCodeSearchIndex(t *testing.T) {
 }
 
 func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
-	if !codeSearchIndexingSupported() {
+	if !flit.Supported() {
 		t.Skip("Flit is unavailable on this platform")
 	}
 	h := menuTestApp(t)
@@ -90,7 +92,7 @@ func TestCodeSearchIndexClickAsksThenStopsAndRestarts(t *testing.T) {
 	t.Cleanup(a.resetCodeSearchIndex)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	a.code.searchIndex = codeSearchIndexState{status: codeSearchIndexChecking, busy: true, cancel: cancel}
+	a.code.searchIndex = codeSearchIndexState{status: flit.StatusChecking, busy: true, cancel: cancel}
 	a.setWorkspaceTab(sectionCode)
 	h.refresh()
 	if err := h.tester.Click("Building the code search index"); err != nil {
@@ -172,7 +174,7 @@ func TestEnteringCodeOrSearchingWantsTheSearchIndex(t *testing.T) {
 // A stopped index has a Start indexing button on the Search tab, which asks
 // before it starts anything.
 func TestStoppedIndexOffersAStartButtonThatAsks(t *testing.T) {
-	if !codeSearchIndexingSupported() {
+	if !flit.Supported() {
 		t.Skip("Flit is unavailable on this platform")
 	}
 	h := menuTestApp(t)
@@ -212,7 +214,7 @@ func TestClickingTheReadyIndexIconOnlyShowsAStatement(t *testing.T) {
 	a.snapshot.Root = t.TempDir()
 	a.pathCache = t.TempDir()
 	a.setWorkspaceTab(sectionCode)
-	a.code.searchIndex.status = codeSearchIndexReady
+	a.code.searchIndex.status = flit.StatusReady
 	a.code.searchIndex.documents = 12
 	h.refresh()
 	requestedBefore, busyBefore := a.code.searchIndex.requested, a.code.searchIndex.busy
@@ -244,7 +246,7 @@ func TestRevalidatingAReadyIndexIsNotShownAsBuilding(t *testing.T) {
 	a.snapshot.Root = t.TempDir()
 	a.pathCache = t.TempDir()
 	a.setWorkspaceTab(sectionCode)
-	a.code.searchIndex.status = codeSearchIndexReady
+	a.code.searchIndex.status = flit.StatusReady
 	a.code.searchIndex.documents = 12
 	a.code.searchIndex.busy = true
 	h.refresh()
@@ -261,7 +263,7 @@ func TestReindexRemovesTheOldIndexAndBuildsAgain(t *testing.T) {
 	h.app.pathCache = t.TempDir()
 	useRealCodeWorkspace(t, h, map[string]string{"a.txt": "needle\n"})
 	a := h.app
-	h.waitFor(t, "index", func() bool { return a.code.searchIndex.status == codeSearchIndexReady })
+	h.waitFor(t, "index", func() bool { return a.code.searchIndex.status == flit.StatusReady })
 	defer a.resetCodeSearchIndex()
 	directory := codeSearchIndexDirectory(a.pathCache, a.snapshot.Root)
 	marker := filepath.Join(directory, "old-generation-marker")
@@ -271,7 +273,7 @@ func TestReindexRemovesTheOldIndexAndBuildsAgain(t *testing.T) {
 	a.reindexCodeSearch()
 	h.waitFor(t, "fresh index", func() bool {
 		_, gone := os.Stat(marker)
-		return os.IsNotExist(gone) && a.code.searchIndex.status == codeSearchIndexReady && a.code.searchIndex.built > 0
+		return os.IsNotExist(gone) && a.code.searchIndex.status == flit.StatusReady && a.code.searchIndex.built > 0
 	})
 }
 
@@ -280,20 +282,19 @@ func TestIndexingAnOversizedRepositoryAnywayLiftsItsLimitOnly(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathCache = t.TempDir()
 	root := useRealCodeWorkspace(t, h, map[string]string{"a.txt": "needle\n"})
-	resolved, err := resolvedCodeSearchIndexRoot(root)
+	resolved, err := flit.ResolveRoot(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { codeSearchIndexForced.Delete(resolved) })
-	codeSearchIndexLimit.Store(1)
-	if got := codeSearchIndexLimitFor(resolved); got != 1 {
+	flit.SetSourceLimit(1)
+	if got := flit.SourceLimitFor(resolved); got != 1 {
 		t.Fatalf("limit before = %d", got)
 	}
 	h.app.indexOversizedRepository()
-	if got := codeSearchIndexLimitFor(resolved); got <= 1<<40 {
+	if got := flit.SourceLimitFor(resolved); got <= 1<<40 {
 		t.Fatalf("limit after = %d, want it lifted", got)
 	}
-	if got := codeSearchIndexLimitFor(resolved + "-other"); got != 1 {
+	if got := flit.SourceLimitFor(resolved + "-other"); got != 1 {
 		t.Fatalf("another repository's limit = %d, want unchanged", got)
 	}
 }
@@ -301,7 +302,7 @@ func TestIndexingAnOversizedRepositoryAnywayLiftsItsLimitOnly(t *testing.T) {
 func TestAlreadyIndexedDialogListsTheFilesLeftOut(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.code.smartSkips = []string{"third_party"}
-	h.app.code.searchIndex.status = codeSearchIndexReady
+	h.app.code.searchIndex.status = flit.StatusReady
 	h.app.code.searchIndex.oversized = "data/huge.json (200 MiB)\nlogs/all.log (150 MiB)"
 	h.app.showCodeSearchIndexReady()
 	h.refresh()

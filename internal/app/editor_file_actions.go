@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/egoist/mygo"
@@ -756,7 +757,7 @@ func (a *app) revealCodeDirectory(directory string) {
 func (a *app) clearCodeSearchResults() {
 	a.code.searchSubmitted = ""
 	a.code.searchResults = nil
-	a.code.searchBackend = workspaceSearchBackendNone
+	a.code.searchBackend = flit.BackendNone
 	a.code.searchSelected, a.code.searchSelectedRow = -1, -1
 	a.rebuildCodeSearchRows()
 }

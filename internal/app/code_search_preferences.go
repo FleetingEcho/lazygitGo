@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // canonicalFlitRepositoryRoot identifies one local workspace when it exists
@@ -18,7 +20,7 @@ func canonicalFlitRepositoryRoot(root string) string {
 	if cleaned == "" {
 		return ""
 	}
-	if canonical, err := resolvedCodeSearchIndexRoot(cleaned); err == nil {
+	if canonical, err := flit.ResolveRoot(cleaned); err == nil {
 		return canonical
 	}
 	if absolute, err := filepath.Abs(cleaned); err == nil {

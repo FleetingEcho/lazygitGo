@@ -5,6 +5,7 @@ import (
 	"slices"
 	"weak"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -21,7 +22,7 @@ func (v searchBufferVersion) current(d *codeDocument) bool {
 
 type searchBuffers map[string]editor.Snapshot
 
-func (a *app) captureSearchBuffers(o workspaceSearchOptions) searchBuffers {
+func (a *app) captureSearchBuffers(o flit.Options) searchBuffers {
 	s := &a.code
 	s.searchVersions = nil
 	if s.scope >= scopeAdded {
@@ -30,7 +31,7 @@ func (a *app) captureSearchBuffers(o workspaceSearchOptions) searchBuffers {
 	var snapshots searchBuffers
 	for _, name := range s.allTabs() {
 		d := s.documents[name]
-		if !codeDocumentModified(d) || !o.pathIncluded(codePathLabel(name)) {
+		if !codeDocumentModified(d) || !o.PathIncluded(codePathLabel(name)) {
 			continue
 		}
 		if isScratchCodePath(name) {
@@ -49,8 +50,8 @@ func (a *app) captureSearchBuffers(o workspaceSearchOptions) searchBuffers {
 		snap := buf.Snapshot()
 		snapshots[name] = snap
 		s.searchVersions[name] = searchBufferVersion{weak.Make(buf), snap.Version()}
-		if o.rank != nil {
-			o.rank.boost[name] = min(15, o.rank.boost[name]+8)
+		if o.Rank != nil {
+			o.Rank.Boost[name] = min(15, o.Rank.Boost[name]+8)
 		}
 	}
 	return snapshots
@@ -82,15 +83,15 @@ func (b searchBuffers) diskPaths(paths []string) []string {
 	return slices.DeleteFunc(paths, func(p string) bool { _, ok := b[p]; return ok })
 }
 
-func (b searchBuffers) search(ctx context.Context, o workspaceSearchOptions) ([]workspaceSearchMatch, error) {
+func (b searchBuffers) search(ctx context.Context, o flit.Options) ([]flit.Match, error) {
 	if len(b) == 0 {
 		return nil, nil
 	}
-	expr, err := o.regularExpression()
+	expr, err := o.RegularExpression()
 	if err != nil {
 		return nil, err
 	}
-	var out []workspaceSearchMatch
+	var out []flit.Match
 	for name, snap := range b {
 		for i, n := 0, snap.LineCount(); i < n; i++ {
 			if ctx.Err() != nil {
@@ -100,8 +101,8 @@ func (b searchBuffers) search(ctx context.Context, o workspaceSearchOptions) ([]
 			if i == n-1 && line == "" {
 				break
 			}
-			visitWorkspaceMatches(ctx, line, o, expr, codeSearchAllResults, func(column, _ int, _ []int) {
-				out = append(out, workspaceSearchMatch{Path: name, Line: i + 1, Column: column + 1, Text: workspaceSearchSnippet(line, column)})
+			flit.VisitMatches(ctx, line, o, expr, flit.AllResults, func(column, _ int, _ []int) {
+				out = append(out, flit.Match{Path: name, Line: i + 1, Column: column + 1, Text: flit.Snippet(line, column)})
 			})
 		}
 	}

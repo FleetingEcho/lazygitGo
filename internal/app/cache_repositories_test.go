@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -269,11 +270,11 @@ func TestUnlistedIndexCleanupIsScopedAndRevalidatesOwners(t *testing.T) {
 	a, updated := cacheRepositoriesTestApp(t, recentRepository{Path: recentRoot})
 	recentIndex, _ := writeCacheForRepository(t, a, recentRoot)
 	unlistedIndex, unlistedRecovery := writeCacheForRepository(t, a, unlistedRoot)
-	manifest, err := json.Marshal(codeSearchIndexManifest{Version: codeSearchIndexVersion, Root: unlistedRoot})
+	manifest, err := json.Marshal(flit.Manifest{Version: flit.ManifestVersion, Root: unlistedRoot})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(unlistedIndex, codeSearchIndexManifestFile), manifest, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(unlistedIndex, flit.ManifestFile), manifest, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	a.openRepositoryCaches()
@@ -351,7 +352,7 @@ func TestRepositoryCacheInventoryAccountsForUnlistedAndStaging(t *testing.T) {
 	for _, row := range rows {
 		listed += row.bytes
 	}
-	want := codeSearchIndexDiskBytes(filepath.Join(a.pathCache, codeSearchCacheDirName))
+	want := flit.DiskBytes(filepath.Join(a.pathCache, codeSearchCacheDirName))
 	if listed != want {
 		t.Fatalf("listed index bytes = %d, disk total = %d; rows = %+v", listed, want, rows)
 	}
