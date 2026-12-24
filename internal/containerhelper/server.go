@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,14 +26,20 @@ import (
 	"github.com/creack/pty"
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/unix"
 )
 
 // outputDelay is how long a command that has ended waits for processes it left
 // behind to close its output.
 const outputDelay = 2 * time.Second
 
-// Serve speaks SSH on conn until the other end goes away. Every process it
-// started is killed before it returns.
+// hangUpDelay is how long a shell whose terminal was closed may take to end its
+// jobs before it is killed.
+const hangUpDelay = 500 * time.Millisecond
+
+// Serve speaks SSH on conn until the other end goes away. Every command and
+// shell it started has ended before it returns. As when any terminal closes,
+// only a job that ignores the hangup, as under nohup, outlives its shell.
 func Serve(conn net.Conn) error {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -53,7 +60,7 @@ func Serve(conn net.Conn) error {
 	defer transport.Close()
 	go ssh.DiscardRequests(requests)
 
-	server := &server{home: homeDirectory(), running: map[*process]struct{}{}}
+	server := &server{home: homeDirectory()}
 	var sessions sync.WaitGroup
 	for next := range channels {
 		if next.ChannelType() != "session" {
@@ -66,24 +73,24 @@ func Serve(conn net.Conn) error {
 		}
 		sessions.Go(func() { server.session(channel, in) })
 	}
-	server.killAll()
+	// Each session's requests end with the connection, and it stops its own.
 	sessions.Wait()
 	return nil
 }
 
-type server struct {
-	home string
-
-	mu      sync.Mutex
-	running map[*process]struct{}
-}
+type server struct{ home string }
 
 // process is one command or shell, the leader of its own process group so that
 // ending it ends what it started too.
 type process struct {
-	pid   int
-	mu    sync.Mutex
-	ended bool
+	pid    int
+	mu     sync.Mutex
+	ended  bool
+	exited chan struct{}
+}
+
+func started(command *exec.Cmd) *process {
+	return &process{pid: command.Process.Pid, exited: make(chan struct{})}
 }
 
 func (p *process) signal(signal syscall.Signal) {
@@ -95,31 +102,48 @@ func (p *process) signal(signal syscall.Signal) {
 	}
 }
 
-func (s *server) track(p *process) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.running[p] = struct{}{}
-}
-
-func (s *server) finished(p *process) {
+// finished notes that the process has been waited for.
+func (p *process) finished() {
 	p.mu.Lock()
 	p.ended = true
 	p.mu.Unlock()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.running, p)
+	close(p.exited)
 }
 
-func (s *server) killAll() {
-	s.mu.Lock()
-	all := make([]*process, 0, len(s.running))
-	for p := range s.running {
-		all = append(all, p)
+// hangUp ends a shell whose terminal is gone. Its jobs have process groups of
+// their own, which killing the shell would leave running, and not every shell
+// passes a hangup on to them.
+func (p *process) hangUp() {
+	p.mu.Lock()
+	if !p.ended {
+		for _, pid := range sessionMembers(p.pid) {
+			_ = syscall.Kill(pid, syscall.SIGHUP)
+		}
+		_ = syscall.Kill(-p.pid, syscall.SIGHUP)
 	}
-	s.mu.Unlock()
-	for _, p := range all {
+	p.mu.Unlock()
+	select {
+	case <-p.exited:
+	case <-time.After(hangUpDelay):
 		p.signal(syscall.SIGKILL)
 	}
+}
+
+// sessionMembers is every process of the session that leader started. It is
+// empty where there is no /proc.
+func sessionMembers(leader int) []int {
+	entries, _ := os.ReadDir("/proc")
+	var members []int
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil {
+			continue
+		}
+		if session, err := unix.Getsid(pid); err == nil && session == leader {
+			members = append(members, pid)
+		}
+	}
+	return members
 }
 
 // session serves one channel: one command, one shell, or SFTP.
@@ -201,9 +225,10 @@ func (s *server) session(channel ssh.Channel, requests <-chan *ssh.Request) {
 	// The other end closed the channel: whatever still runs for it is stopped.
 	if current != nil {
 		if terminal != nil {
-			current.signal(syscall.SIGHUP)
+			current.hangUp()
+		} else {
+			current.signal(syscall.SIGKILL)
 		}
-		current.signal(syscall.SIGKILL)
 	}
 	done.Wait()
 	_ = channel.Close()
@@ -235,15 +260,14 @@ func (s *server) startCommand(channel ssh.Channel, command *exec.Cmd, done *sync
 	if err := command.Start(); err != nil {
 		return nil, err
 	}
-	current := &process{pid: command.Process.Pid}
-	s.track(current)
+	current := started(command)
 	go func() {
 		_, _ = io.Copy(stdin, channel)
 		_ = stdin.Close()
 	}()
 	done.Go(func() {
 		err := command.Wait()
-		s.finished(current)
+		current.finished()
 		sendExit(channel, exitCode(command, err))
 	})
 	return current, nil
@@ -254,8 +278,7 @@ func (s *server) startTerminal(channel ssh.Channel, command *exec.Cmd, window *p
 	if err != nil {
 		return nil, nil, err
 	}
-	current := &process{pid: command.Process.Pid}
-	s.track(current)
+	current := started(command)
 	go func() { _, _ = io.Copy(terminal, channel) }()
 	output := make(chan struct{})
 	go func() {
@@ -264,7 +287,7 @@ func (s *server) startTerminal(channel ssh.Channel, command *exec.Cmd, window *p
 	}()
 	done.Go(func() {
 		err := command.Wait()
-		s.finished(current)
+		current.finished()
 		select {
 		case <-output:
 		case <-time.After(outputDelay):

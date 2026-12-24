@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
 )
@@ -36,7 +37,11 @@ type Container struct {
 	Paused bool
 	// Context is the Docker context or Podman connection it was found through,
 	// when it has to be remembered; empty follows the engine's current one.
-	Context                     string
+	Context string
+	// Pinned is the context or connection it was found through even when that
+	// is the engine's current one, so that a saved address still means this
+	// container after the current one changes. Empty when there is no name.
+	Pinned                      string
 	Engine, Name, Image, Status string
 	// Workdir is where the image says work starts; often the repository.
 	Workdir string
@@ -153,7 +158,7 @@ func List(ctx context.Context) ([]Container, error) {
 			continue
 		}
 		installed = true
-		asking.Go(func() { lists[i], failures[i] = list(ctx, engine, path, remoteCurrent(ctx, engine, path)) })
+		asking.Go(func() { lists[i], failures[i] = listCurrent(ctx, engine, path) })
 	}
 	asking.Wait()
 	var all []Container
@@ -184,6 +189,21 @@ func List(ctx context.Context) ([]Container, error) {
 	return all, errors.Join(problems...)
 }
 
+// listCurrent is the running containers of where the engine's command goes when
+// nothing is said.
+func listCurrent(ctx context.Context, engine, path string) ([]Container, error) {
+	here := currentPlace(ctx, engine, path)
+	place := ""
+	if here.Remote {
+		place = here.Context
+	}
+	found, err := list(ctx, engine, path, place)
+	for i := range found {
+		found[i].Pinned = here.Context
+	}
+	return found, err
+}
+
 func list(ctx context.Context, engine, path, place string) ([]Container, error) {
 	output, err := run(ctx, engine, path, nil, at(engine, place, "ps", "-a", "--filter", "status=running", "--filter", "status=paused",
 		"--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}")...)
@@ -197,7 +217,7 @@ func list(ctx context.Context, engine, path, place string) ([]Container, error) 
 		if len(fields) != 4 || !ValidName(fields[1]) {
 			continue
 		}
-		found = append(found, Container{Engine: engine, Context: place, ID: fields[0], Name: fields[1], Image: fields[2], Status: fields[3],
+		found = append(found, Container{Engine: engine, Context: place, Pinned: place, ID: fields[0], Name: fields[1], Image: fields[2], Status: fields[3],
 			// Both engines list a paused one as running, and say so here.
 			Paused: strings.Contains(strings.ToLower(fields[3]), "paused")})
 		names = append(names, fields[1])
@@ -205,11 +225,9 @@ func list(ctx context.Context, engine, path, place string) ([]Container, error) 
 	if len(names) == 0 {
 		return found, nil
 	}
-	// The folder is a convenience: the list is good without it.
-	output, err = run(ctx, engine, path, nil, at(engine, place, append([]string{"inspect", "--type", "container", "--format", "{{.Name}}\t{{.Config.WorkingDir}}"}, names...)...)...)
-	if err != nil {
-		return found, nil
-	}
+	// The folder is a convenience: the list is good without it. One container
+	// that has ended since fails the command, which still tells of the others.
+	output, _ = run(ctx, engine, path, nil, at(engine, place, append([]string{"inspect", "--type", "container", "--format", "{{.Name}}\t{{.Config.WorkingDir}}"}, names...)...)...)
 	for line := range strings.Lines(output) {
 		name, folder, _ := strings.Cut(strings.TrimRight(line, "\r\n"), "\t")
 		for i := range found {
@@ -221,22 +239,29 @@ func list(ctx context.Context, engine, path, place string) ([]Container, error) 
 	return found, nil
 }
 
-// run is one command of an engine, its complaint being the error.
+// outputDelay is how long a command that has ended or was stopped waits for
+// what it started, such as the ssh of a remote context, to close its output.
+const outputDelay = 2 * time.Second
+
+// run is one command of an engine, its complaint being the error. What it said
+// before failing is returned with the error.
 func run(ctx context.Context, engine, path string, stdin []byte, args ...string) (string, error) {
 	command := executil.CommandContext(ctx, path, args...)
 	var stdout, stderr strings.Builder
 	command.Stdout, command.Stderr = &stdout, &stderr
+	command.WaitDelay = outputDelay
 	if stdin != nil {
 		command.Stdin = strings.NewReader(string(stdin))
 	}
-	if err := command.Run(); err != nil {
+	// The command itself did well when only its output was left open.
+	if err := command.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr
 		}
 		if message := strings.TrimSpace(stderr.String()); message != "" {
-			return "", fmt.Errorf("%s: %s", engine, lastLines(message, 4))
+			return stdout.String(), fmt.Errorf("%s: %s", engine, lastLines(message, 4))
 		}
-		return "", fmt.Errorf("%s: %w", engine, err)
+		return stdout.String(), fmt.Errorf("%s: %w", engine, err)
 	}
 	return stdout.String(), nil
 }

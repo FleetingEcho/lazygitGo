@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func TestValidName(t *testing.T) {
@@ -99,5 +100,53 @@ func TestListTellsContainersApartByID(t *testing.T) {
 	write(Podman, "a1")
 	if found, err := List(context.Background()); err != nil || len(found) != 1 {
 		t.Errorf("one seen twice: %+v, %v", found, err)
+	}
+}
+
+// A container that ends between the two commands costs the others nothing.
+func TestListKeepsFoldersWhenOneContainerIsGone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in engine is a shell script")
+	}
+	path := filepath.Join(t.TempDir(), Docker)
+	script := `#!/bin/sh
+case "$1" in
+ps) printf 'a\tweb\ti\tUp\nb\tgone\ti\tUp\n' ;;
+inspect) printf '/web\t/src\n'; echo 'No such container: gone' >&2; exit 1 ;;
+esac
+`
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	found, err := list(context.Background(), Docker, path, "")
+	if err != nil || len(found) != 2 || found[0].Workdir != "/src" || found[1].Workdir != "" {
+		t.Errorf("listed %+v, %v", found, err)
+	}
+}
+
+// What an engine's command started may hold its output open after it: neither a
+// timeout nor a good answer waits for that.
+func TestRunDoesNotWaitForWhatTheCommandStarted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in engine is a shell script")
+	}
+	path := filepath.Join(t.TempDir(), Docker)
+	for script, timeout := range map[string]time.Duration{
+		"/bin/sleep 20; echo late": 200 * time.Millisecond,
+		"/bin/sleep 20 & echo ok":  time.Minute,
+	} {
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		start := time.Now()
+		output, err := run(ctx, Docker, path, nil, "ps")
+		cancel()
+		if took := time.Since(start); took > 10*time.Second {
+			t.Errorf("%s: took %v", script, took)
+		}
+		if answered := timeout == time.Minute; answered != (err == nil) || answered && output != "ok\n" {
+			t.Errorf("%s: %q, %v", script, output, err)
+		}
 	}
 }

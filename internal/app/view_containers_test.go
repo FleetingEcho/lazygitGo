@@ -76,7 +76,7 @@ func TestContainerPicker(t *testing.T) {
 	}
 
 	problem = nil
-	found = []container.Container{{Engine: container.Podman, Name: "web", Image: "golang:1", Status: "Up 2 hours", Workdir: "/src/app"}}
+	found = []container.Container{{Engine: container.Podman, Name: "web", Image: "golang:1", Status: "Up 2 hours", Workdir: "/src/app", Pinned: "here"}}
 	h.app.loadContainers()
 	load("the containers")
 	issueShot(t, h, "ctr-rows")
@@ -84,7 +84,7 @@ func TestContainerPicker(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile, ok := h.app.selectedSSHProfile()
-	if !ok || profile != sshworkspace.ContainerProfile(container.Podman, "web") || h.app.ssh.workspaceRoot != "/src/app" {
+	if !ok || profile != sshworkspace.ContainerProfileAt(container.Podman, "here", "web") || h.app.ssh.workspaceRoot != "/src/app" {
 		t.Fatalf("chose %+v at %q", profile, h.app.ssh.workspaceRoot)
 	}
 	if err := profile.Validate(); err != nil {
