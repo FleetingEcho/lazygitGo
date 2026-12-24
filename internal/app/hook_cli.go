@@ -189,7 +189,7 @@ func (r *gitHookRun) commit(ctx context.Context, messageFile string) ([]hooks.Fa
 	}
 	needs := hooks.NeedsOf(active)
 	facts, err := session.CommitHookFacts(ctx, repository.CommitHookRequest{Subject: strings.TrimSpace(subject), Body: body,
-		Diff: needs.Diff, Paths: needs.Paths, Sizes: needs.Sizes})
+		Diff: needs.Diff, Paths: needs.Paths, Sizes: needs.Sizes, History: needs.History, HistoryPaths: needs.HistoryPaths})
 	if err != nil {
 		return nil, hooks.Result{}, err
 	}
@@ -259,7 +259,7 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 		}
 		needs := hooks.NeedsOf(active)
 		req := repository.PushHookRequest{Branch: branch, Behind: needs.Behind, Diff: needs.Diff, Body: needs.Body,
-			Paths: needs.Paths, Sizes: needs.Sizes, Force: remoteSHA != zeroHash && !isAncestor(r.root, remoteSHA, localSHA)}
+			Paths: needs.Paths, Sizes: needs.Sizes, History: needs.History, HistoryPaths: needs.HistoryPaths, Force: remoteSHA != zeroHash && !isAncestor(r.root, remoteSHA, localSHA)}
 		if remote != "" {
 			req.Remote, req.Target = remote, strings.TrimPrefix(remoteRef, "refs/heads/")
 		}

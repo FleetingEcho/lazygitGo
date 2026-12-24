@@ -466,6 +466,8 @@ Une règle lit une partie du push ou du commit et teste chaque élément lu avec
 
 Ce qu'une règle peut lire : objets, corps ou messages entiers des commits, e-mails de l'auteur et du committer, la branche et la branche distante, votre e-mail Git, lignes ajoutées, chemins des fichiers modifiés, ou personnes. **Non** signale ce qui ne correspond *pas* : « chaque objet doit correspondre » s'écrit donc avec une regex et **Non**. Une règle peut avoir son propre message (`{count}` est le nombre de correspondances) et sa propre gravité.
 
+Les clés, les jetons et les fichiers à ne pas committer sont cherchés dans **chaque commit** d'un push, car le dépôt distant garde un commit même si un suivant l'annule. Vos propres règles peuvent faire de même en lisant `history-lines` ou `history-paths`. Quand les changements sont trop volumineux pour être lus en entier, le hook le signale et demande au lieu de laisser passer.
+
 Une règle **Commande** s'exécute à la racine du dépôt. Le code de sortie 0 réussit, 1 avertit, un code plus élevé utilise la gravité du hook. Elle reçoit les faits dans des variables `LAZYGITGO_*` et en JSON sur l'entrée standard, et elle est arrêtée au bout de 30 secondes sauf si vous fixez une durée (600 au plus).
 
 L'onglet **JSON** montre tout le hook sous forme de texte, à modifier ou à coller. Il n'est appliqué que s'il est valide.

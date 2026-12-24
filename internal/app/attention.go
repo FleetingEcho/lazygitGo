@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -140,7 +141,11 @@ func (a *app) completePushConfirmation(request *confirmRequest, stack []string) 
 // pushBranches is called only by the accepted confirmation, with the preview
 // finished. Its actionBusy/Working transition therefore describes real work.
 func (a *app) pushBranches(stack []string) {
-	a.guardPush(a.snapshot.Branch, false, false, func() { a.pushBranchesNow(stack) })
+	requests := make([]repository.PushHookRequest, 0, len(stack)+1)
+	for _, name := range append(slices.Clone(stack), a.snapshot.Branch) {
+		requests = append(requests, repository.PushHookRequest{Branch: name})
+	}
+	a.guardPushRequests(requests, func() { a.pushBranchesNow(stack) })
 }
 
 func (a *app) pushBranchesNow(stack []string) {

@@ -384,7 +384,7 @@ func (a *app) importHooks() {
 	for i := range incoming {
 		incoming[i].ID = ""
 	}
-	normal := hooks.Normalize(incoming)
+	normal := hooks.UpgradePresets(hooks.Normalize(incoming))
 	if len(normal) == 0 {
 		form.err = tr("No hook was found in that text.")
 		return

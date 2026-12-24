@@ -1787,18 +1787,20 @@ func (a *app) confirmDeleteStaleBranches() {
 		confirmLabel: "Delete",
 		destructive:  true,
 		run: func() {
-			a.beginRepositoryActionMessage(trf("Deleted stale branches"), "", func(ctx context.Context, session repository.Session) error {
-				var failed []string
-				for _, name := range names {
-					if err := requireBranchRemoteSession(session).DeleteBranch(ctx, name, false); err != nil {
-						failed = append(failed, name)
+			a.guardDeleteBranches(names, func(names []string) {
+				a.beginRepositoryActionMessage(trf("Deleted stale branches"), "", func(ctx context.Context, session repository.Session) error {
+					var failed []string
+					for _, name := range names {
+						if err := requireBranchRemoteSession(session).DeleteBranch(ctx, name, false); err != nil {
+							failed = append(failed, name)
+						}
 					}
-				}
-				if len(failed) > 0 {
-					return fmt.Errorf("could not delete: %s (not fully merged or checked out elsewhere)", strings.Join(failed, ", "))
-				}
-				return nil
-			}, nil)
+					if len(failed) > 0 {
+						return fmt.Errorf("could not delete: %s (not fully merged or checked out elsewhere)", strings.Join(failed, ", "))
+					}
+					return nil
+				}, nil)
+			})
 		},
 	})
 }

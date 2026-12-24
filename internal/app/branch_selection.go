@@ -193,31 +193,36 @@ func (a *app) confirmDeleteSelectedBranches(force bool) {
 		confirmLabel: label,
 		destructive:  true,
 		run: func() {
-			a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
-				var failures []string
-				unmerged = nil
-				for _, name := range names {
-					if err := requireBranchRemoteSession(session).DeleteBranch(ctx, name, force); err != nil {
-						if !force && isUnmergedBranchError(err) {
-							unmerged = append(unmerged, name)
-							continue
-						}
-						failures = append(failures, name+": "+safeError(err))
-					}
+			a.guardDeleteBranches(names, func(names []string) {
+				if force { // a hook may have kept some
+					done = trf("Force deleted %d branch%s", len(names), pluralS(len(names)))
 				}
-				if len(failures) > 0 {
-					// Other refusals are reported with the unmerged ones.
-					for _, name := range unmerged {
-						failures = append(failures, name+": not fully merged")
-					}
+				a.beginRepositoryActionMessage(done, "", func(ctx context.Context, session repository.Session) error {
+					var failures []string
 					unmerged = nil
-				}
-				return batchDeleteError("branch", len(names), failures)
-			}, func() {
-				a.cancelBranchSelection()
-				if len(unmerged) > 0 {
-					a.confirmForceDeleteBranchNames(unmerged)
-				}
+					for _, name := range names {
+						if err := requireBranchRemoteSession(session).DeleteBranch(ctx, name, force); err != nil {
+							if !force && isUnmergedBranchError(err) {
+								unmerged = append(unmerged, name)
+								continue
+							}
+							failures = append(failures, name+": "+safeError(err))
+						}
+					}
+					if len(failures) > 0 {
+						// Other refusals are reported with the unmerged ones.
+						for _, name := range unmerged {
+							failures = append(failures, name+": not fully merged")
+						}
+						unmerged = nil
+					}
+					return batchDeleteError("branch", len(names), failures)
+				}, func() {
+					a.cancelBranchSelection()
+					if len(unmerged) > 0 {
+						a.confirmForceDeleteBranchNames(unmerged)
+					}
+				})
 			})
 		},
 	})
@@ -231,7 +236,7 @@ func isUnmergedBranchError(err error) bool {
 
 // confirmForceDeleteBranchNames asks before force deleting branches a batch
 // delete kept for being unmerged, which leaves their commits reachable only
-// through the reflog.
+// through the reflog. The hooks have judged them already.
 func (a *app) confirmForceDeleteBranchNames(names []string) {
 	if len(names) == 0 || a.actionBusy || a.session == nil {
 		return

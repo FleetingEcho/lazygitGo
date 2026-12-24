@@ -554,16 +554,22 @@ func (a *app) confirmRemoveWorktree(worktree repository.Worktree, force bool) {
 		destructive:  true,
 		run: func() {
 			remove, unmerged, branch := offer.delete && offer.checked, offer.unmerged, offer.branch
-			a.beginRepositoryActionMessage(trf("Removed worktree %s", worktree.Name), "",
-				func(ctx context.Context, session repository.Session) error {
-					if err := requireWorktreeSession(session).DeleteWorktree(ctx, worktree.Path, force); err != nil {
-						return err
-					}
-					if !remove {
-						return nil
-					}
-					return requireBranchRemoteSession(session).DeleteBranch(ctx, branch, unmerged > 0)
-				}, nil)
+			var branches []string
+			if remove {
+				branches = []string{branch}
+			}
+			a.guardDeleteBranches(branches, func([]string) {
+				a.beginRepositoryActionMessage(trf("Removed worktree %s", worktree.Name), "",
+					func(ctx context.Context, session repository.Session) error {
+						if err := requireWorktreeSession(session).DeleteWorktree(ctx, worktree.Path, force); err != nil {
+							return err
+						}
+						if !remove {
+							return nil
+						}
+						return requireBranchRemoteSession(session).DeleteBranch(ctx, branch, unmerged > 0)
+					}, nil)
+			})
 		},
 	}
 	offer = a.offerBranchDeletion(&request, worktree.Branch)

@@ -124,6 +124,7 @@ func (a *app) evaluatePushHooks(ctx context.Context, session repository.PushHook
 	req repository.PushHookRequest, root string, remote bool) (hooks.Facts, hooks.Result, error) {
 	needs := hooks.NeedsOf(active)
 	req.Behind, req.Diff, req.Body, req.Paths, req.Sizes = needs.Behind, needs.Diff, needs.Body, needs.Paths, needs.Sizes
+	req.History, req.HistoryPaths = needs.History, needs.HistoryPaths
 	facts, err := session.PushHookFacts(ctx, req)
 	if err != nil {
 		return facts, hooks.Result{}, err
@@ -147,6 +148,8 @@ type hookStage struct {
 	afterAsking string
 	// busy is said when another question is open.
 	busy string
+	// allowed, set for several branches at once, counts those no hook blocks.
+	allowed func() int
 }
 
 var (
@@ -180,15 +183,44 @@ func (a *app) guardPush(branch string, force, followTags bool, proceed func()) {
 
 // guardPushRequest is guardPush for a push that says itself where it goes.
 func (a *app) guardPushRequest(request repository.PushHookRequest, proceed func()) {
-	active := a.activePushHooks(request.Branch)
+	a.guardPushRequests([]repository.PushHookRequest{request}, proceed)
+}
+
+// guardPushRequests is guardPush for one action that pushes several branches:
+// each is judged by the hooks of its own name, and all are answered at once.
+// The last is the one the question is asked about.
+func (a *app) guardPushRequests(requests []repository.PushHookRequest, proceed func()) {
 	session, ok := a.session.(repository.PushHookSession)
-	if len(active) == 0 || !ok {
+	type check struct {
+		request repository.PushHookRequest
+		active  []hooks.Hook
+	}
+	var checks []check
+	for _, request := range requests {
+		if active := a.activePushHooks(request.Branch); len(active) > 0 {
+			checks = append(checks, check{request, active})
+		}
+	}
+	if len(checks) == 0 || !ok {
 		proceed()
 		return
 	}
 	root, remote := a.snapshot.Root, a.location.IsRemote()
-	a.guardHooks(pushStage, request.Branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
-		return a.evaluatePushHooks(ctx, session, active, request, root, remote)
+	a.guardHooks(pushStage, checks[len(checks)-1].request.Branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+		var facts hooks.Facts
+		var all hooks.Result
+		for _, c := range checks {
+			var one hooks.Result
+			var err error
+			if facts, one, err = a.evaluatePushHooks(ctx, session, c.active, c.request, root, remote); err != nil {
+				return facts, all, err
+			}
+			if len(checks) > 1 {
+				one = one.For(c.request.Branch)
+			}
+			all = all.Merge(one)
+		}
+		return facts, all, nil
 	}, proceed)
 }
 
@@ -204,7 +236,8 @@ func (a *app) activeCommitHooks(branch string) []hooks.Hook {
 func (a *app) evaluateCommitHooks(ctx context.Context, session repository.CommitHookSession, active []hooks.Hook,
 	subject, body, root string, remote bool) (hooks.Facts, hooks.Result, error) {
 	needs := hooks.NeedsOf(active)
-	facts, err := session.CommitHookFacts(ctx, repository.CommitHookRequest{Subject: subject, Body: body, Diff: needs.Diff, Paths: needs.Paths, Sizes: needs.Sizes})
+	facts, err := session.CommitHookFacts(ctx, repository.CommitHookRequest{Subject: subject, Body: body, Diff: needs.Diff, Paths: needs.Paths, Sizes: needs.Sizes,
+		History: needs.History, HistoryPaths: needs.HistoryPaths})
 	if err != nil {
 		return facts, hooks.Result{}, err
 	}
@@ -231,24 +264,75 @@ func (a *app) guardCommit(summary, body string, proceed func()) {
 // guardDeleteBranch runs the pre-delete-branch hooks over the branch, then
 // proceed, the way guardCommit does for a commit.
 func (a *app) guardDeleteBranch(name string, proceed func()) {
-	var active []hooks.Hook
-	if !a.settings.HooksOff && a.session != nil && !a.jjMode() {
-		active = hooks.ActiveAt(hooks.EventPreDeleteBranch, a.hookList(), name)
-	}
+	a.guardDeleteBranches([]string{name}, func([]string) { proceed() })
+}
+
+// guardDeleteBranches is guardDeleteBranch for several branches in one go.
+// Branches a hook blocks are kept, and the user may delete the others: proceed
+// is given the names that may go.
+func (a *app) guardDeleteBranches(names []string, proceed func(names []string)) {
 	session, ok := a.session.(repository.BranchHookSession)
-	if len(active) == 0 || !ok {
-		proceed()
+	if !ok || a.jjMode() {
+		proceed(names)
 		return
 	}
-	root, remote := a.snapshot.Root, a.location.IsRemote()
-	a.guardHooks(deleteStage, name, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
-		facts, err := session.BranchHookFacts(ctx, name)
-		if err != nil {
-			return facts, hooks.Result{}, err
+	a.guardDeletionIn(a.snapshot.Root, a.location.IsRemote(), names,
+		func(context.Context) (repository.BranchHookSession, func(), error) { return session, func() {}, nil }, proceed)
+}
+
+// guardDeletionIn judges the deletion of branches of the repository at root,
+// which open gives the session of; the open one or another.
+func (a *app) guardDeletionIn(root string, remote bool, names []string,
+	open func(context.Context) (repository.BranchHookSession, func(), error), proceed func(names []string)) {
+	active := map[string][]hooks.Hook{}
+	if !a.settings.HooksOff {
+		for _, name := range names {
+			if list := hooks.ActiveAt(hooks.EventPreDeleteBranch, a.hookList(), name); len(list) > 0 {
+				active[name] = list
+			}
 		}
-		facts.Root = root
-		return facts, hooks.Evaluate(ctx, active, facts, hookCommandRunner(root, remote)), nil
-	}, proceed)
+	}
+	if len(active) == 0 {
+		proceed(names)
+		return
+	}
+	// Written while the hooks run and read once they are done.
+	allowed := slices.Clone(names)
+	stage := deleteStage
+	if len(names) > 1 {
+		stage.allowed = func() int { return len(allowed) }
+	}
+	a.guardHooks(stage, strings.Join(names, ", "), func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+		var all hooks.Result
+		facts := hooks.Facts{Event: hooks.EventPreDeleteBranch, Branch: strings.Join(names, ", ")}
+		session, done, err := open(ctx)
+		if err != nil {
+			return facts, all, err
+		}
+		defer done()
+		var kept []string
+		for _, name := range names {
+			if active[name] == nil {
+				kept = append(kept, name)
+				continue
+			}
+			one, err := session.BranchHookFacts(ctx, name)
+			if err != nil {
+				return facts, all, err
+			}
+			one.Root = root
+			result := hooks.Evaluate(ctx, active[name], one, hookCommandRunner(root, remote))
+			if result.Worst() != hooks.Block {
+				kept = append(kept, name)
+			}
+			if len(names) > 1 {
+				result = result.For(name)
+			}
+			all = all.Merge(result)
+		}
+		allowed = kept
+		return facts, all, nil
+	}, func() { proceed(allowed) })
 }
 
 // guardHooks runs eval off the window's thread and acts on what it says. A
@@ -373,6 +457,16 @@ func (a *app) finishHooks(stage hookStage, branch string, facts hooks.Facts, res
 		request.confirmLabel = "Blocked by a hook"
 		request.alternativeLabel = "Hook settings"
 		request.alternative = func() { a.openSettingsSection(settingsPageHooks) }
+		if stage.allowed != nil && stage.allowed() > 0 {
+			// The others need not wait for the branches that are kept.
+			request.disabled, request.settled = false, false
+			request.detail = tr("The branches a hook blocks are kept.")
+			request.confirmLabel = "Delete the others"
+			request.run = func() {
+				entry.outcome = stage.afterAsking
+				proceed()
+			}
+		}
 	} else {
 		request.run = func() {
 			entry.outcome = stage.afterAsking

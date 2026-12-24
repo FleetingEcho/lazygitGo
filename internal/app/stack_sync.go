@@ -113,7 +113,53 @@ func (a *app) requestStackSyncPlan() {
 	}()
 }
 
+// beginApplyStackSync applies the plan on show. A plan that publishes is judged
+// by the push hooks first, before any branch is moved.
 func (a *app) beginApplyStackSync() {
+	if !a.stackSync.open || a.stackSync.loading || a.stackSync.applying || a.actionBusy || a.stackSync.plan == nil || !a.stackSync.plan.CanApply() {
+		return
+	}
+	plan := a.stackSync.plan
+	a.guardPushRequests(stackSyncPushes(*plan), func() {
+		if a.stackSync.plan == plan { // not another one read while the hooks ran
+			a.applyStackSync()
+		}
+	})
+}
+
+// stackSyncPushes are the pushes a plan makes, as the hooks judge them. The
+// commits are those from before the sync, which only moves them; the ones a
+// branch takes over from a parent that is not published itself go with it.
+func stackSyncPushes(plan repository.StackSyncPlan) []repository.PushHookRequest {
+	if !plan.Publish {
+		return nil
+	}
+	byName := map[string]repository.StackSyncBranch{}
+	for _, branch := range plan.Branches {
+		byName[branch.Name] = branch
+	}
+	var requests []repository.PushHookRequest
+	for _, branch := range plan.Branches {
+		if !branch.Publish || !branch.PublishAllowed || branch.Error != "" {
+			continue
+		}
+		request := repository.PushHookRequest{Branch: branch.Name, Remote: branch.Upstream.Remote, Target: branch.Upstream.RemoteBranch,
+			Force: branch.Action == repository.StackSyncActionRebase || branch.Relation == repository.StackSyncDiverged}
+		seen := map[string]bool{branch.Name: true}
+		for parent, ok := byName[branch.Parent]; ok && !seen[parent.Name]; parent, ok = byName[parent.Parent] {
+			seen[parent.Name] = true
+			if !parent.Publish && parent.LocalOID != "" {
+				above := request
+				above.Head = parent.LocalOID
+				requests = append(requests, above)
+			}
+		}
+		requests = append(requests, request)
+	}
+	return requests
+}
+
+func (a *app) applyStackSync() {
 	if !a.stackSync.open || a.stackSync.loading || a.stackSync.applying || a.actionBusy || a.stackSync.plan == nil || !a.stackSync.plan.CanApply() {
 		return
 	}

@@ -54,20 +54,42 @@ const (
 	DefaultTicketRegex = `\b[A-Z][A-Z0-9]+-\d+\b`
 )
 
-// secretRule is a shape of text that is a credential, with the texts a line
-// holds when it may be one.
+// secretRules are the shapes of text that are a credential, each with the texts
+// a line holds when it may be one.
 var secretRules = []struct {
-	name, regex string
-	hint        []string
+	name, regex, expr string
+	hint              []string
 }{
-	{"AWS access key", `\b(AKIA|ASIA)[0-9A-Z]{16}\b`, []string{"AKIA", "ASIA"}},
-	{"Private key", `-----BEGIN (RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY`, []string{"PRIVATE KEY"}},
-	{"GitHub token", `\bgh[pousr]_[A-Za-z0-9]{36,}\b`, []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"}},
-	{"Slack token", `\bxox[abprs]-[A-Za-z0-9-]{10,}`, []string{"xox"}},
-	{"Stripe live key", `\b[sr]k_live_[0-9a-zA-Z]{20,}`, []string{"_live_"}},
-	{"Google API key", `\bAIza[0-9A-Za-z_-]{35}\b`, []string{"AIza"}},
-	{"Hard-coded secret", `(?i)\b(api[_-]?key|secret|passwd|password|token)\b["']?\s*[:=]\s*["'][^"'\s]{16,}["']`, []string{"=", ":"}},
+	{name: "AWS access key", regex: `\b(AKIA|ASIA)[0-9A-Z]{16}\b`, hint: []string{"AKIA", "ASIA"}},
+	{name: "Private key", regex: `-----BEGIN (RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY`, hint: []string{"PRIVATE KEY"}},
+	{name: "GitHub token", regex: `\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{36,})\b`, hint: []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"}},
+	{name: "GitLab token", regex: `\bgl(pat|dt|rt|ptt|cbt|ft|soat|agent|oas)-[A-Za-z0-9_-]{20,}`, hint: []string{"gl"}},
+	{name: "Slack token", regex: `\bxox[abeprs]-[A-Za-z0-9-]{10,}|\bxapp-[0-9]-[A-Za-z0-9-]{10,}`, hint: []string{"xox", "xapp-"}},
+	{name: "Stripe live key", regex: `\b[sr]k_live_[0-9a-zA-Z]{20,}`, hint: []string{"_live_"}},
+	{name: "Google API key", regex: `\bAIza[0-9A-Za-z_-]{35}\b`, hint: []string{"AIza"}},
+	{name: "Anthropic API key", regex: `\bsk-ant-[A-Za-z0-9_-]{20,}`, hint: []string{"sk-ant-"}},
+	{name: "OpenAI API key", regex: `\bsk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}`, hint: []string{"sk-"}},
+	{name: "Package registry token", regex: `\bnpm_[A-Za-z0-9]{36}\b|\bpypi-[A-Za-z0-9_-]{50,}`, hint: []string{"npm_", "pypi-"}},
+	// A value that starts like a variable or a placeholder is not the secret.
+	{name: "Hard-coded secret", regex: `(?i)` + secretNames + `["']?\s*(:=|=>|[:=])\s*["'][^"'\s$<{%][^"'\s]{15,}["']`, hint: secretNameHints},
+	// Without quotes, as in .env and YAML files, a value is only told from code
+	// by holding nothing else on the line and more than one digit.
+	{name: "Secret in a settings file", expr: `item matches "` + settingsSecret + `[A-Za-z0-9+/=~-]{20,}\\s*$" && item matches "` + settingsSecret + `[A-Za-z+/=~-]*[0-9][A-Za-z+/=~-]*[0-9]"`,
+		hint: secretNameHints},
 }
+
+const (
+	secretNames    = `(api[_-]?key|access[_-]?key|secret[_-]?key|private[_-]?key|auth[_-]?key|secret|passwd|password|token)`
+	settingsSecret = `(?i)^\\s*(export\\s+|- )?[A-Z0-9_.-]*` + secretNames + `\\s*[:=]\\s*`
+)
+
+var secretNameHints = []string{"key", "Key", "KEY", "ecret", "ECRET", "asswd", "ASSWD", "assword", "ASSWORD", "oken", "OKEN"}
+
+// conflictRegex matches the markers that carry a name. The ======= between them
+// is left to them: on its own it is also how Markdown underlines a heading.
+const conflictRegex = `^(<{7}|>{7}|\|{7})( |$)`
+
+var conflictHints = []string{"<<<<<<<", ">>>>>>>", "|||||||"}
 
 func quoteList(list []string) string {
 	parts := make([]string, len(list))
@@ -173,12 +195,12 @@ func rulesFor(kind Kind, p map[string]string, command string, timeout int) []Rul
 	case KindSecrets:
 		var rules []Rule
 		for _, s := range secretRules {
-			rules = append(rules, Rule{Name: s.name, Message: s.name + ": {count}", Targets: []string{TargetAddedLines}, Regex: s.regex, Hint: s.hint})
+			rules = append(rules, Rule{Name: s.name, Message: s.name + ": {count}", Targets: []string{TargetHistoryLines}, Regex: s.regex, Expr: s.expr, Hint: s.hint})
 		}
 		return rules
 	case KindConflict:
 		return []Rule{{Name: "Conflict markers", Message: "Conflict markers left in the changes: {count}", Targets: []string{TargetAddedLines},
-			Regex: `^(<{7} |>{7} |={7}$)`, Hint: []string{"<<<<<<<", ">>>>>>>", "======="}}}
+			Regex: conflictRegex, Hint: conflictHints}}
 	case KindDebug:
 		return []Rule{{Name: "Debug leftovers", Message: "Debug leftovers in the changes: {count}", Targets: []string{TargetAddedLines}, Words: List(get(ParamTerms, DefaultTerms))}}
 	case KindCoAuthor:
@@ -192,7 +214,7 @@ func rulesFor(kind Kind, p map[string]string, command string, timeout int) []Rul
 	case KindWords:
 		return []Rule{{Name: "Words not allowed", Message: "Words not allowed found: {count}", Targets: fieldTargets(get(ParamField, FieldMessage)), Words: List(p[ParamWords])}}
 	case KindFiles:
-		return []Rule{{Name: "Files not allowed", Message: "Changes to files that are not allowed: {count}", Targets: []string{TargetPaths}, Glob: List(get(ParamPatterns, DefaultFiles))}}
+		return []Rule{{Name: "Files not allowed", Message: "Changes to files that are not allowed: {count}", Targets: []string{TargetHistoryPaths}, Glob: List(get(ParamPatterns, DefaultFiles))}}
 	case KindSize:
 		return []Rule{
 			{Name: "Too many lines", Message: "The changes add more than " + strconv.Itoa(Int(p[ParamMaxLines], DefaultMaxLines)) + " lines", Expr: "addedLineCount > " + strconv.Itoa(Int(p[ParamMaxLines], DefaultMaxLines))},

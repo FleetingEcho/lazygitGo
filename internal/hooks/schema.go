@@ -24,7 +24,7 @@ func Prompt() string {
 	b.WriteString("- matcher, use at most one: regex (Go syntax, matches anywhere in the text), glob (* crosses folders, ? is one character; on paths it is tried on the path and the file name), words (case-insensitive substrings), expr (an expression that is true when the thing is a problem), command (a shell command run in the repository root; exit 0 passes, 1 warns, more uses the severity; the facts are in LAZYGITGO_* variables and as JSON on stdin). With no matcher, everything the rule reads is reported.\n")
 	b.WriteString("- not: report what does NOT match (\"every subject must match\" = regex + not).\n")
 	b.WriteString("- if: an expression; the rule runs only when it is true (e.g. \"force\", `event == \"pre-commit\"`).\n")
-	b.WriteString("- hint: for added-lines, texts of which a line must hold one before the matcher runs; makes big pushes fast.\n")
+	b.WriteString("- hint: for added-lines and history-lines, texts of which a line must hold one before the matcher runs; makes big pushes fast.\n")
 	b.WriteString("- severity on a rule overrides the hook's.\n\n")
 	b.WriteString("Targets:\n")
 	for _, t := range TargetDocs {
@@ -37,7 +37,7 @@ func Prompt() string {
 	b.WriteString("\nExamples:\n")
 	examples := []Hook{
 		{Name: "No env or key files", Enabled: true, Severity: Block, Events: []Event{EventPreCommit, EventPrePush},
-			Rules: []Rule{{Name: "Secret files", Message: "Files that must not be committed: {count}", Targets: []string{TargetPaths}, Glob: []string{".env", "*.pem", "secrets/*"}}}},
+			Rules: []Rule{{Name: "Secret files", Message: "Files that must not be committed: {count}", Targets: []string{TargetHistoryPaths}, Glob: []string{".env", "*.pem", "secrets/*"}}}},
 		{Name: "Ticket in the subject", Enabled: true, Severity: Warn, Events: []Event{EventPreCommit},
 			Rules: []Rule{{Name: "Ticket number", Message: "Subjects without a ticket number: {count}", Targets: []string{TargetSubject}, Not: true, Regex: `\b[A-Z]+-\d+\b`}}},
 		{Name: "Keep release branches", Enabled: true, Severity: Block, Events: []Event{EventPreDeleteBranch},
