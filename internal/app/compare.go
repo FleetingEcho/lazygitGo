@@ -487,6 +487,11 @@ func (a *app) comparePage() {
 					compareHeaderIconButton("Fetch and compare again", fetchAndCompareTooltip, fetchIcon, func() bool {
 						return a.compare.appliedFrom == "" || a.compare.filesLoading || a.actionBusy || len(a.snapshot.Remotes) == 0
 					}, a.fetchAndCompare)
+					ui.Show(liveBool(func() bool { return a.requestCreateInApp() && len(a.snapshot.Remotes) > 0 }), func() {
+						compareHeaderIconButton("New pull request", "Open a pull or merge request for the compared branch", pullRequestIcon, func() bool {
+							return a.comparedRequestBranch() == (repository.RequestBranch{})
+						}, a.newRequestFromCompare)
+					})
 					compareHeaderIconButton("Cancel comparison", "Cancel comparison", closeIcon, nil, a.resetComparePage)
 				})
 			})

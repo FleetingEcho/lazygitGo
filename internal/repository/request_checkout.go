@@ -21,6 +21,9 @@ type RequestCheckoutSession interface {
 	FetchCommit(ctx context.Context, from, ref string) (string, error)
 	// HasCommit says the commit is here.
 	HasCommit(ctx context.Context, hash string) bool
+	// CommitShown says a branch, a tag or HEAD leads to the commit, so that the
+	// history lists it. One brought by FetchCommit is here without that.
+	CommitShown(ctx context.Context, hash string) bool
 }
 
 func (s *gitSession) FetchRemoteTracking(ctx context.Context, remote, branch string) error {
@@ -76,6 +79,11 @@ func (s *gitSession) FetchCommit(ctx context.Context, from, ref string) (string,
 		return "", err
 	}
 	return s.gitText("rev-parse", "--verify", "FETCH_HEAD^{commit}")
+}
+
+func (s *gitSession) CommitShown(ctx context.Context, hash string) bool {
+	shown, err := s.commitInHistory(ctx, hash, "", false)
+	return err == nil && shown
 }
 
 func (s *gitSession) HasCommit(ctx context.Context, hash string) bool {

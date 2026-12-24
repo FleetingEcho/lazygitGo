@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -22,6 +23,8 @@ type draftEditor struct {
 	// synced is the draft that doc and the app last agreed on.
 	synced string
 	images *markdownImages
+	// source is what the draft said at first.
+	source draftSource
 }
 
 func (a *app) draftEditorFor(id, draft string, page func() string) *draftEditor {
@@ -48,7 +51,7 @@ func (a *app) draftEditorFor(id, draft string, page func() string) *draftEditor 
 	doc := mdeditor.NewDocument(htmlImagesToMarkdown(draft))
 	// Pictures go to the store at once, with no dialog asking for a folder.
 	doc.SetImageSettings(mdeditor.ImageSettings{Folder: "upload", CopyDropped: true, AddWithoutAsking: true})
-	e = &draftEditor{doc: doc, synced: draft, images: images}
+	e = &draftEditor{doc: doc, synced: draft, images: images, source: draftSource{text: draft}}
 	a.draftEditors[id] = e
 	return e
 }
@@ -71,7 +74,18 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 		}), s.Hover(s.TextColor(s.Palette.Text)))
 		button.Children(func() { ui.Text(tr(label)).Style(s.SingleLine(true)) })
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
+	// A file that misses the text by a little, on the toolbar or the tabs, is
+	// for the draft too. Else the window would open it.
+	var take func(paths []string)
+	over := ui.NewSignal(false)
+	box := ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true), cornerRadius(8), s.When(over.Get, s.Background(s.Palette.Accent.Alpha(0.08))))
+	box.OnFileDragOver(safeEvent(over.Set)).OnFileDrop(safeEvent(func(paths []string) {
+		over.Set(false)
+		if take != nil {
+			take(paths)
+		}
+	}))
+	box.Children(func() {
 		ui.Row().Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			tab("Rich text", func() bool { return !source() }, func() { a.writingSource = false })
 			tab("Markdown", source, func() { a.writingSource = true })
@@ -89,16 +103,17 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 		})
 		ui.DynamicOn(live(source), func(asSource bool) {
 			if asSource {
-				a.sourceTakesFiles(write())
+				take = a.sourceTakesFiles(write())
 				return
 			}
-			a.draftBox(id, draft, page, height, placeholder, label, autofocus)
+			a.draftBox(id, draft, page, height, placeholder, label, autofocus, &take)
 		})
 	})
 }
 
-// draftBox is the block editor of a draft, with a short toolbar above it.
-func (a *app) draftBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool) {
+// draftBox is the block editor of a draft, with a short toolbar above it. It
+// leaves in take what puts files at the caret.
+func (a *app) draftBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, take *func([]string)) {
 	// The app may clear or replace the draft; typing changes it through the
 	// editor, which the document already has.
 	type shown struct {
@@ -124,12 +139,13 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 			LineHeight:  a.markdownLineHeight(),
 			Messages:    markdownEditorMessages(),
 			OnChange: func() {
-				text := bareLinks(e.doc.Markdown())
+				text := e.source.keep(bareLinks(e.doc.Markdown()))
 				text = markdownWithoutNewEmpties(e.synced, markdownWithoutNewEdgeSpaces(e.synced, text))
 				if strings.TrimSpace(text) == "" {
 					text = ""
 				}
-				if text == e.synced {
+				// Other line ends and more blank lines are no change.
+				if text == e.synced || slices.Equal(draftBlocks(text), draftBlocks(e.synced)) {
 					return
 				}
 				e.synced, *draft = text, text
@@ -139,6 +155,7 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 		options.Slash = draftSlashItems(markdownEditorMessages())
 		// Where the server takes no files, adding one says why.
 		a.takeDraftFiles(e.doc, now.server, &options)
+		*take = func(paths []string) { a.addDraftPaths(e.doc, now.server, paths) }
 		ui.Column().Style(s.Width(s.Fill), s.Height(max(height, 96)+draftToolbarHeight), s.NoShrink(true), s.Overflow(s.Clip),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8)).Children(func() {
 			a.draftToolbar(e.doc, now.server, now.kinds)
@@ -264,6 +281,14 @@ func (a *app) chooseDraftFiles(doc *mdeditor.Document, server hostingUploader, f
 		if err != nil || len(paths) == 0 {
 			return
 		}
+		a.addDraftPaths(doc, server, paths)
+	}()
+}
+
+// addDraftPaths puts files of this computer at the caret.
+func (a *app) addDraftPaths(doc *mdeditor.Document, server hostingUploader, paths []string) {
+	go func() {
+		defer a.recoverBackground()
 		added := a.addToDraft(context.Background(), server, filesAt(paths))
 		a.update(func() {
 			for _, file := range added {
@@ -310,10 +335,11 @@ func bareLinks(text string) string {
 }
 
 // sourceTakesFiles has a Markdown source take pasted and dropped files as the
-// block editor does, and write their Markdown at the caret.
-func (a *app) sourceTakesFiles(field *ui.TextAreaElement) {
+// block editor does, and write their Markdown at the caret. It returns what does
+// that with files dropped beside it.
+func (a *app) sourceTakesFiles(field *ui.TextAreaElement) func(paths []string) {
 	if field == nil {
-		return
+		return nil
 	}
 	add := func(files []mdeditor.ImageFile) {
 		server := a.uploader()
@@ -351,7 +377,9 @@ func (a *app) sourceTakesFiles(field *ui.TextAreaElement) {
 		add([]mdeditor.ImageFile{{Name: "image.png", Data: picture}})
 		return true
 	}))
+	drop := func(paths []string) { add(filesAt(paths)) }
 	over := ui.NewSignal(false)
-	field.OnFileDrop(safeEvent(func(paths []string) { add(filesAt(paths)) })).OnFileDragOver(safeEvent(over.Set))
+	field.OnFileDrop(safeEvent(drop)).OnFileDragOver(safeEvent(over.Set))
 	field.Style(s.When(over.Get, s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.08))))
+	return drop
 }

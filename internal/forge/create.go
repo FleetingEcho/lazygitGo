@@ -31,8 +31,8 @@ type CreateOptions struct {
 	// Body is a description the project begins every request with.
 	Body string
 	// NoPush says the account may not push to the project: its branch has to be
-	// in a fork.
-	NoPush bool
+	// in a fork. CanFork says that the app can make one.
+	NoPush, CanFork bool
 	// Blocked says, as UI text, why none can be opened here.
 	Blocked string
 }
@@ -50,6 +50,7 @@ func (c *cliClient) CreateOptions(ctx context.Context) (CreateOptions, error) {
 	}
 	options, err := a.createOptions(ctx)
 	options.Provider = toolProvider(tool)
+	_, options.CanFork = a.(forker)
 	return options, explainAccess(options.Provider, err)
 }
 
@@ -177,16 +178,24 @@ func boolOrder(x, y bool) int {
 	return 1
 }
 
-// TemplateText is what a template file begins a description with: without the
-// settings some have at the top.
-func TemplateText(content string) string {
+// TemplateText is what a template file begins a description with, and what its
+// settings at the top say, which some have: "name", "title".
+func TemplateText(content string) (text string, settings map[string]string) {
 	content = strings.TrimPrefix(strings.ReplaceAll(content, "\r\n", "\n"), "\ufeff")
 	if rest, ok := strings.CutPrefix(content, "---\n"); ok {
-		if _, body, ok := strings.Cut(rest, "\n---\n"); ok {
+		top, body, closed := strings.Cut(rest+"\n", "\n---\n")
+		if closed {
+			settings = map[string]string{}
+			for line := range strings.Lines(top) {
+				key, value, _ := strings.Cut(line, ":")
+				value = strings.TrimSpace(value)
+				if n := len(value); n > 1 && value[0] == value[n-1] && (value[0] == '"' || value[0] == '\'') {
+					value = value[1 : n-1]
+				}
+				settings[strings.TrimSpace(key)] = value
+			}
 			content = body
-		} else if strings.HasSuffix(rest, "\n---") {
-			content = ""
 		}
 	}
-	return strings.TrimSpace(content)
+	return strings.TrimSpace(content), settings
 }

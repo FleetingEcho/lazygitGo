@@ -1015,6 +1015,10 @@ func gitlabComment(note gitlabNote) Discussion {
 			discussion.OldSide = discussion.Line > 0
 		}
 		if lines := note.Position.Range; lines != nil {
+			if lines.Start.NewLine == 0 && lines.Start.OldLine > 0 && note.Position.OldLine > 0 {
+				// It begins at a removed line, which only the old side has.
+				discussion.Line, discussion.OldSide = note.Position.OldLine, true
+			}
 			start := lines.Start.NewLine
 			if discussion.OldSide {
 				start = lines.Start.OldLine

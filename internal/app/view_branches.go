@@ -35,6 +35,7 @@ func (a *app) beginCreateBranch() {
 			a.newBranchName = ""
 			a.newBranchBase = ""
 			a.showBranchForm = false
+			a.newRequestBranchMade(name)
 		})
 }
 
@@ -722,6 +723,10 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 		return
 	}
 
+	if !branch.DetachedHead && len(a.snapshot.Remotes) > 0 && !a.gerritProject() {
+		m.Item(tr("Show pull request")).Disabled(a.lookingForRequest || !a.canLookForRequests()).OnClick(handler(func() { a.showBranchRequest(branch.Name) }))
+		m.Item(tr("New pull request…")).OnClick(handler(func() { a.openNewRequestFrom(repository.RequestBranch{Local: branch.Name}) }))
+	}
 	m.Separator()
 	if branch.Head {
 		m.Item(tr("Push")).Disabled(a.actionBusy).OnClick(handler(func() {

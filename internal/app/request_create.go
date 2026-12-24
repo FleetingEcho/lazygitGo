@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -34,8 +35,9 @@ func (t newRequestText) written() bool {
 	return t.title != t.givenTitle || t.body != t.givenBody || len(t.reviewers) > 0
 }
 
-// requestTemplate is a description of the project's to begin with.
-type requestTemplate struct{ name, text string }
+// requestTemplate is a description of the project's to begin with. Those for
+// issues may come with a title.
+type requestTemplate struct{ name, title, text string }
 
 // newRequestServer is what the server says about opening a request there.
 type newRequestServer struct {
@@ -83,14 +85,19 @@ type newRequestForm struct {
 	server newRequestServer
 	facts  newRequestFacts
 
-	pushing, sending bool
-	err              string
+	// seen is the snapshot the form was read for, with what its refs and its
+	// remotes were then.
+	seen          uint64
+	refs, remotes string
+
+	forking, pushing, sending bool
+	err                       string
 }
 
 const (
-	noteStops = iota // nothing can be sent before this is changed
+	noteTells = iota
 	noteWarns
-	noteTells
+	noteStops // nothing can be sent before this is changed
 )
 
 // requestNote is a line of the form that says what stands in the way, or what
@@ -322,11 +329,50 @@ func (a *app) openNewRequestFrom(branch repository.RequestBranch) {
 		form.branch, form.template, form.leaveOut = branch, "", false
 	}
 	form.open, form.err = true, ""
+	form.seen, form.refs, form.remotes = a.snapshotSeq, refsSignature(a.snapshot), remotesSignature(a.snapshot.Remotes)
 	if form.target == "" {
 		form.target = a.guessedTarget()
 	}
 	a.readNewRequestServer()
 	a.readNewRequestFacts()
+}
+
+func remotesSignature(remotes []repository.Remote) string {
+	var b strings.Builder
+	for _, remote := range remotes {
+		fmt.Fprintf(&b, "%s\x00%q\x00", remote.Name, remote.URLs)
+	}
+	return b.String()
+}
+
+// followNewRequest reads the open form's branch again once the repository has
+// changed under it: a commit, a pull, a new remote.
+func (a *app) followNewRequest() {
+	form := &a.newRequest
+	if !form.open || form.seen == a.snapshotSeq || a.actionBusy || a.newRequestBusy() {
+		return
+	}
+	form.seen = a.snapshotSeq
+	refs, remotes := refsSignature(a.snapshot), remotesSignature(a.snapshot.Remotes)
+	if refs == form.refs {
+		return
+	}
+	if form.target == "" {
+		form.target = a.guessedTarget()
+	}
+	if remotes != form.remotes {
+		a.readNewRequestServer()
+	}
+	form.refs, form.remotes = refs, remotes
+	a.readNewRequestFacts()
+}
+
+// newRequestBranchMade goes on with a branch that was made from the open form.
+func (a *app) newRequestBranchMade(name string) {
+	if form := &a.newRequest; form.open && !a.newRequestBusy() {
+		form.branch, form.leaveOut, form.err = repository.RequestBranch{Local: name}, false, ""
+		a.readNewRequestFacts()
+	}
 }
 
 // guessedTarget is the default branch as the remote last told it, until the
@@ -427,14 +473,30 @@ const requestTemplateLimit = 30
 // server takes them from.
 func (a *app) readNewRequestTemplates() {
 	form := &a.newRequest
-	reader, ok := a.session.(repository.RequestSourceSession)
-	folders := forge.TemplateFolders(form.server.Provider)
 	remote := a.newRequestRemote()
-	if !ok || len(folders) == 0 || remote == "" || form.server.DefaultTarget == "" {
+	if remote == "" || form.server.DefaultTarget == "" {
 		return
 	}
-	provider, revision := form.server.Provider, "refs/remotes/"+remote+"/"+form.server.DefaultTarget
-	serial, generation, ctx := form.server.serial, a.generation, a.repositoryWork.Context()
+	serial := form.server.serial
+	a.readTemplates(form.server.Provider, "refs/remotes/"+remote+"/"+form.server.DefaultTarget, forge.RequestTemplates, func(templates []requestTemplate) bool {
+		if serial != a.newRequest.server.serial {
+			return false
+		}
+		a.newRequest.server.templates = templates
+		a.fillNewRequest()
+		return true
+	})
+}
+
+// readTemplates reads the templates of a project as they are at a revision.
+// done takes them on the UI thread, and says whether anything changed.
+func (a *app) readTemplates(provider forge.Provider, revision string, among func(forge.Provider, []string) []forge.Template, done func([]requestTemplate) bool) {
+	reader, ok := a.session.(repository.RequestSourceSession)
+	folders := forge.TemplateFolders(provider)
+	if !ok || len(folders) == 0 {
+		return
+	}
+	generation, ctx := a.generation, a.repositoryWork.Context()
 	go func() {
 		defer a.recoverBackground()
 		files, err := reader.TemplateFiles(ctx, revision, folders)
@@ -443,28 +505,26 @@ func (a *app) readNewRequestTemplates() {
 			return
 		}
 		var templates []requestTemplate
-		for _, template := range forge.RequestTemplates(provider, files) {
+		for _, template := range among(provider, files) {
 			if len(templates) == requestTemplateLimit {
 				break
 			}
-			text, err := reader.FileText(ctx, revision, template.Path)
+			content, err := reader.FileText(ctx, revision, template.Path)
 			if err != nil {
 				continue
 			}
-			name := template.Name
+			text, settings := forge.TemplateText(content)
+			label := template.Name
+			if settings["name"] != "" {
+				label = settings["name"]
+			}
+			name := label
 			for n := 2; slices.ContainsFunc(templates, func(t requestTemplate) bool { return t.name == name }); n++ {
-				name = template.Name + " (" + strconv.Itoa(n) + ")"
+				name = label + " (" + strconv.Itoa(n) + ")"
 			}
-			templates = append(templates, requestTemplate{name, forge.TemplateText(text)})
+			templates = append(templates, requestTemplate{name, settings["title"], text})
 		}
-		a.updateChanged(func() bool {
-			if generation != a.generation || serial != a.newRequest.server.serial {
-				return false
-			}
-			a.newRequest.server.templates = templates
-			a.fillNewRequest()
-			return true
-		})
+		a.updateChanged(func() bool { return generation == a.generation && done(templates) })
 	}()
 }
 
@@ -508,6 +568,11 @@ func (a *app) readNewRequestFacts() {
 				facts.err = safeError(err)
 				return true
 			}
+			if fork := a.forkToPushTo(); fork != "" {
+				a.newRequest.branch.Remote = fork
+				a.readNewRequestFacts()
+				return true
+			}
 			a.fillNewRequest()
 			a.readRequestTwins()
 			return true
@@ -529,6 +594,24 @@ func (a *app) readNewRequestFacts() {
 			return true
 		})
 	}()
+}
+
+// forkToPushTo is the remote a new branch goes to where the account may not push
+// to the project itself, or "" where it goes well as it is.
+func (a *app) forkToPushTo() string {
+	form := &a.newRequest
+	if !form.server.read || !form.server.NoPush || form.branch.Local == "" || form.branch.Remote != "" || form.facts.Pushed != "" {
+		return ""
+	}
+	if fork, here := a.newRequestSource(); fork != "" || !here {
+		return ""
+	}
+	for _, name := range a.pushRemotes() {
+		if name != form.facts.Remote && name != a.newRequestRemote() {
+			return name
+		}
+	}
+	return ""
 }
 
 // readRequestTwins looks for open requests of the same branch.
@@ -712,7 +795,7 @@ func (a *app) addCommitsToDescription() {
 
 func (a *app) newRequestBusy() bool {
 	form := &a.newRequest
-	return form.sending || form.pushing && a.actionBusy
+	return form.sending || (form.pushing || form.forking) && a.actionBusy
 }
 
 // needsPush says the server lacks commits that belong to the request.
@@ -764,6 +847,10 @@ func (a *app) newRequestStop() requestNote {
 		// Still being read; the form says so by itself.
 		return requestNote{}
 	}
+	if _, known := a.remoteNamed(facts.Remote); !known && a.repositoryDetailsLoading {
+		// The remote was just added.
+		return requestNote{}
+	}
 	fork, here := a.newRequestSource()
 	source := facts.RemoteBranch
 	_, project, _ := a.newRequestProject()
@@ -781,14 +868,24 @@ func (a *app) newRequestStop() requestNote {
 	case facts.Compared && form.brings() == 0:
 		return stop(trf("There is nothing to merge: %s already has every commit of %s.", form.target, source))
 	case form.needsPush() && facts.Behind > 0:
+		text := trf("%s has commits of this branch that are not here, so it cannot be pushed. Pull them first, or leave your new commits out.", facts.Remote)
 		if form.branch.Local == a.snapshot.Branch {
-			return stop(trf("%s has %d commits of this branch that are not here, so it cannot be pushed. Pull them first, or leave your new commits out.", facts.Remote, facts.Behind), "Pull…")
+			return stop(text, "Pull…")
 		}
-		return stop(trf("%s has %d commits of this branch that are not here, so it cannot be pushed. Pull them first, or leave your new commits out.", facts.Remote, facts.Behind))
-	case form.needsPush() && fork == "" && server.NoPush && len(a.pushRemotes()) < 2:
+		return stop(text)
+	case form.needsPush() && fork == "" && server.NoPush:
 		// The token's account may not be the one Git signs in with, so the
 		// push itself is left to the reader to try.
-		return requestNote{kind: noteWarns, text: trf("Your account may not push to %s. Push the branch to a fork of your own, then open the request from there.", project)}
+		note := requestNote{kind: noteWarns, text: trf("Your account may not push to %s. Push the branch to a fork of your own, then open the request from there.", project)}
+		switch {
+		case len(a.pushRemotes()) > 1:
+			// The place it goes to can be chosen above.
+		case server.CanFork:
+			note.action = "Fork…"
+		default:
+			note.action, note.other = "Fork on the web", "Add remote"
+		}
+		return note
 	}
 	return requestNote{}
 }
@@ -814,7 +911,8 @@ func (a *app) newRequestNotes() []requestNote {
 		return notes
 	}
 	if facts.conflicts > 0 {
-		notes = append(notes, requestNote{noteWarns, trf("Merging it into %s conflicts in %d files.", form.target, facts.conflicts), "Show conflicts", ""})
+		notes = append(notes, requestNote{noteWarns, oneOr(facts.conflicts, trf("Merging it into %s conflicts in 1 file.", form.target),
+			trf("Merging it into %s conflicts in %d files.", form.target, facts.conflicts)), "Show conflicts", ""})
 	}
 	for _, item := range facts.twins {
 		if item.TargetBranch != form.target {
@@ -825,15 +923,16 @@ func (a *app) newRequestNotes() []requestNote {
 	if form.needsPush() {
 		text := trf("%s is not on the server yet. It is pushed to %s first.", form.branch.Local, facts.Remote)
 		if facts.Pushed != "" {
-			text = trf("%d new commits are pushed to %s first.", facts.Ahead, facts.Remote)
+			text = oneOr(facts.Ahead, trf("1 new commit is pushed to %s first.", facts.Remote), trf("%d new commits are pushed to %s first.", facts.Ahead, facts.Remote))
 		}
 		notes = append(notes, requestNote{noteTells, text, "", ""})
 	}
 	if facts.Behind > 0 && (facts.Ahead == 0 || form.leaveOut) {
-		notes = append(notes, requestNote{noteTells, trf("%s has %d newer commits of this branch. They are part of the request.", facts.Remote, facts.Behind), "", ""})
+		notes = append(notes, requestNote{noteTells, trf("%s has newer commits of this branch. They are part of the request.", facts.Remote), "", ""})
 	}
 	if changed := len(a.snapshot.Files); changed > 0 && form.branch.Local != "" && form.branch.Local == a.snapshot.Branch {
-		notes = append(notes, requestNote{noteTells, trf("%d changed files are not committed and are not part of the request.", changed), "", ""})
+		notes = append(notes, requestNote{noteTells, oneOr(changed, tr("1 changed file is not committed and is not part of the request."),
+			trf("%d changed files are not committed and are not part of the request.", changed)), "", ""})
 	}
 	if form.server.read && !facts.busy && !facts.Compared && form.target != "" {
 		if a.newRequestRemote() == "" {
@@ -853,8 +952,13 @@ func (a *app) newRequestAction(word string) {
 	case "Git hosting settings":
 		a.openHostingAccess()
 	case "Add remote":
-		form.open = false
 		a.openAddRemote()
+	case "Fork…":
+		a.askForkForRequest()
+	case "Fork on the web":
+		if _, _, page := a.newRequestProject(); page != "" && a.openExternalURL != nil {
+			a.openExternalURL(page + "/fork")
+		}
 	case "Try again":
 		a.readNewRequestServer()
 		a.readNewRequestFacts()
@@ -862,7 +966,6 @@ func (a *app) newRequestAction(word string) {
 		form.open = false
 		a.openReviewPush()
 	case "New branch":
-		form.open = false
 		a.openBranchForm(form.branch.Local)
 	case "Show it":
 		at := slices.IndexFunc(form.facts.twins, func(item forge.ChangeRequest) bool { return item.TargetBranch == form.target })
@@ -884,6 +987,89 @@ func (a *app) newRequestAction(word string) {
 	case "Fetch":
 		a.fetchNewRequestTarget()
 	}
+}
+
+// askForkForRequest makes a copy of the project the reader may push to.
+func (a *app) askForkForRequest() {
+	_, project, page := a.newRequestProject()
+	host := ""
+	if at, err := url.Parse(page); err == nil {
+		host = at.Host
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Fork the project",
+		message:      trf("A copy of %s is made in your own account on %s and added here as a remote. Your branch is pushed there.", project, host),
+		confirmLabel: "Fork", run: a.forkForRequest,
+	})
+}
+
+func (a *app) forkForRequest() {
+	form := &a.newRequest
+	runner, ok := a.session.(forgeCommandSession)
+	if !ok || a.actionBusy || a.newRequestBusy() {
+		return
+	}
+	base, projects := "", map[string]string{}
+	for _, remote := range a.snapshot.Remotes {
+		if remote.Name == a.newRequestRemote() && len(remote.URLs) > 0 {
+			base = remote.URLs[0]
+		}
+		projects[remote.Name], _ = a.remoteProject(remote)
+	}
+	client, name, generation := forge.NewCLIClient(runner), "", a.generation
+	form.forking, form.err = true, ""
+	a.beginRepositoryActionMessage(tr("Forked the project"), "", func(ctx context.Context, session repository.Session) error {
+		fork, err := client.Fork(ctx)
+		if err == nil {
+			name, err = addForkRemote(ctx, session, fork, base, projects)
+		}
+		if err != nil {
+			a.updateChanged(func() bool {
+				if generation != a.generation {
+					return false
+				}
+				a.newRequest.forking, a.newRequest.err = false, safeError(err)
+				return true
+			})
+		}
+		return err
+	}, func() {
+		a.newRequest.forking, a.newRequest.branch.Remote = false, name
+		a.readNewRequestFacts()
+	})
+}
+
+// addForkRemote adds the remote that leads to a fork, named after its owner, and
+// answers the name. projects are those the remotes lead to already.
+func addForkRemote(ctx context.Context, session repository.Session, fork forge.Fork, base string, projects map[string]string) (string, error) {
+	for name, project := range projects {
+		if strings.EqualFold(project, fork.Owner+"/"+fork.Name) {
+			return name, nil
+		}
+	}
+	address, err := forge.ForkAddress(base, fork)
+	if err != nil {
+		return "", err
+	}
+	owner := strings.TrimPrefix(strings.ToLower(fork.Owner[strings.LastIndex(fork.Owner, "/")+1:]), "~")
+	name := owner
+	for n := 2; name == "" || hasKey(projects, name); n++ {
+		name = strings.TrimPrefix(owner+"-fork", "-")
+		if n > 2 {
+			name += strconv.Itoa(n)
+		}
+	}
+	return name, requireBranchRemoteSession(session).AddRemote(ctx, name, address)
+}
+
+func hasKey(names map[string]string, name string) bool { _, ok := names[name]; return ok }
+
+// oneOr picks the words for a single one, as languages that tell it apart do.
+func oneOr(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // compareNewRequest shows the request's changes on the Compare page.

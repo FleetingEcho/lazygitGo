@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -145,12 +146,17 @@ func TestEditorShortcutsOfTwoKeys(t *testing.T) {
 	if text := editorShortcutDisplay(binding); text != "Ctrl+K Ctrl+U" {
 		t.Fatalf("shown as %q", text)
 	}
-	resolution := resolveEditorShortcutOverrides(map[string][]string{editor.SortLines.String(): {"ctrl+k ctrl+u"}})
+	// On a Mac Ctrl+K alone cuts to the line's end, and chords begin with Cmd+K.
+	chord := "ctrl+k ctrl+u"
+	if runtime.GOOS == "darwin" {
+		chord = "cmd+k cmd+u"
+	}
+	resolution := resolveEditorShortcutOverrides(map[string][]string{editor.SortLines.String(): {chord}})
 	if resolution.issue != nil || resolution.byID[editor.SortLines.String()][0].ThenKey != ui.KeyU {
 		t.Fatalf("resolved %+v, %v", resolution.byID[editor.SortLines.String()], resolution.issue)
 	}
 	// The app's own actions hear one key at a time.
-	if resolveEditorShortcutOverrides(map[string][]string{editorShortcutFormatID: {"ctrl+k ctrl+u"}}).issue == nil {
+	if resolveEditorShortcutOverrides(map[string][]string{editorShortcutFormatID: {chord}}).issue == nil {
 		t.Fatal("an action of the app took two keys")
 	}
 }

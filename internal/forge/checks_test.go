@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -14,13 +15,16 @@ type checkServer struct {
 	tool    string
 	answers map[string]string
 	errs    map[string]error
+	mu      sync.Mutex
 	calls   []string
 }
 
 func (r *checkServer) PullRequestTool(context.Context) (string, error) { return r.tool, nil }
 
 func (r *checkServer) RunHostingCommand(_ context.Context, _ string, args []string) (string, error) {
+	r.mu.Lock()
 	r.calls = append(r.calls, strings.Join(args, " "))
+	r.mu.Unlock()
 	method, endpoint := "", ""
 	for i := 1; i < len(args); i++ {
 		switch args[i] {

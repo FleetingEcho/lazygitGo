@@ -84,7 +84,7 @@ func TestBitbucketWritesOnlyWhatIsListed(t *testing.T) {
 	const pull, cloud = "{repository}/pull-requests/7", "{repository}/pullrequests/7"
 	const projects = "projects/{owner}/repos/{slug}"
 	for _, allowed := range [][2]string{
-		{"POST", "{repository}/pipelines/"}, {"POST", "{repository}/pull-requests"}, {"POST", "{repository}/pullrequests"},
+		{"POST", "{repository}"}, {"POST", "{repository}/pipelines/"}, {"POST", "{repository}/pull-requests"}, {"POST", "{repository}/pullrequests"},
 		{"POST", pull + "/comments"}, {"POST", pull + "/comments/3/apply-suggestion"}, {"POST", cloud + "/comments/3/resolve"},
 		{"POST", pull + "/merge?version=2"}, {"POST", pull + "/decline?version=2"}, {"POST", pull + "/reopen?version=2"},
 		{"POST", cloud + "/approve"}, {"POST", cloud + "/request-changes"}, {"POST", "rest/git/latest/" + projects + "/pull-requests/7/rebase"},

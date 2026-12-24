@@ -64,7 +64,7 @@ func (a *app) suggestionCard(thread forge.Discussion, commentID string, change f
 		})
 	}
 	ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip), hostingRadius()).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.Padding(5, 8, 5, 12), s.MinHeight(34), s.Background(s.Palette.Surface)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.Wrap(true), s.Padding(5, 8, 5, 12), s.MinHeight(34), s.Background(s.Palette.Surface)).Children(func() {
 			ui.Icon(draftBlockIcon).Style(s.FontSize(14), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Suggested change")).Style(s.FontWeight(s.Bold), smallText(1), s.SingleLine(true), s.NoShrink(true))
 			label := "Line %s"

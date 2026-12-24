@@ -353,7 +353,17 @@ GitHub, GitLab, Bitbucket y Gitea / Forgejo, incluidos servidores propios.
 2. Abre **Pull Request** en la barra lateral para filtrar solicitudes y leer sus conversaciones, diffs y comprobaciones. Haz clic en una comprobación para leer su registro de CI o vuelve a ejecutar las fallidas.
 3. `Shift+G` en una rama abre su solicitud en el navegador.
 
-En GitHub, GitLab, Gitea / Forgejo y Gerrit puedes comentar, responder y aprobar desde la aplicación, y también fusionar, cerrar, reabrir o marcar una solicitud como lista; en los tres primeros además puedes abrir una nueva. El token necesita permiso de escritura: `api` en GitLab, `write:repository` y `write:issue` en Gitea. Con un token de solo lectura la página lo indica. Bitbucket es de solo lectura.
+**Actuar.** En GitHub, GitLab, Gitea / Forgejo, Bitbucket y Gerrit puedes comentar, responder, aprobar, fusionar, cerrar, reabrir y marcar una solicitud como lista. También puedes elegir revisores, editar el título y la descripción, y actualizar la rama desde su destino.
+
+**Revisar.** En **Cambios**, pulsa `+` junto a una línea, o arrastra sobre los números para elegir varias, y escribe. **Añadir a la revisión** guarda el comentario hasta que elijas **Terminar la revisión**, que los envía junto con tu veredicto: comentar, aprobar o pedir cambios. **Sugerir un cambio** pone las líneas en el comentario para que las reescribas; quien pueda escribir en la rama lo confirma con **Aplicar la sugerencia** (en Bitbucket Cloud, en su página web). Tu veredicto se puede retirar.
+
+**Archivos.** Pega o suelta imágenes y archivos en cualquier comentario o descripción. GitHub acepta imágenes y vídeos; Gerrit y Bitbucket Cloud no aceptan archivos.
+
+**Nueva pull request.** El diálogo muestra lo que entra en la solicitud, envía la rama si hace falta, rellena la plantilla del proyecto y ofrece un fork si no puedes enviar. En Gerrit, envía los commits a revisión.
+
+**El código.** **Usar el código de esta solicitud** la activa, la abre en un worktree nuevo o la compara con su destino, también desde forks. Desde **Ramas** y **Comparar refs** llegas a la solicitud de una rama o creas una.
+
+El token necesita permiso de escritura: `repo` en GitHub, `api` en GitLab, `write:repository` y `write:issue` en Gitea / Forgejo, y escritura en pull requests y repositorio en Bitbucket. Con un token de solo lectura, o en un repositorio archivado, la página explica por qué no se puede escribir.
 
 ## Jujutsu (jj)
 

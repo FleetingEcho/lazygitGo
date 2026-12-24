@@ -1,8 +1,12 @@
 package forge_test
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -18,7 +22,7 @@ func TestLiveReviews(t *testing.T) {
 		t.Run(target.Name, func(t *testing.T) {
 			t.Parallel()
 			liveSteps(t, target, []liveStep{{"batch", (*live).batch}, {"verdicts", (*live).verdicts}, {"reviewers", (*live).reviewers},
-				{"edit", (*live).edits}, {"suggestions", (*live).suggestions}, {"update", (*live).updates}, {"limits", (*live).limits}})
+				{"edit", (*live).edits}, {"suggestions", (*live).suggestions}, {"update", (*live).updates}, {"limits", (*live).limits}, {"fork", (*live).forks}})
 		})
 	}
 }
@@ -648,4 +652,124 @@ func (l *live) limits() {
 			l.Errorf("an unreachable server: hint = %q", hint)
 		}
 	}
+}
+
+// tokenEnv is the token in the variables of one way to sign in.
+func tokenEnv(env []string) string {
+	for _, set := range env {
+		if name, value, _ := strings.Cut(set, "="); strings.HasSuffix(name, "_TOKEN") {
+			return value
+		}
+	}
+	return ""
+}
+
+// pushTo pushes HEAD as whoever the token is of. The token goes by the
+// environment, so that a failure does not print it.
+func (l *live) pushTo(address, account, token, ref string) {
+	l.Helper()
+	header := "Authorization: Bearer " + token
+	if l.target.Provider != repository.PullRequestBitbucket {
+		header = "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(account+":"+token))
+	}
+	cmd := exec.CommandContext(l.ctx, "git", "push", "-q", address, ref)
+	cmd.Dir = l.dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=",
+		"GIT_CONFIG_KEY_1=http.extraheader", "GIT_CONFIG_VALUE_1=", "GIT_CONFIG_KEY_2=http.extraheader", "GIT_CONFIG_VALUE_2="+header)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		l.Fatalf("push to %s: %v: %s", address, err, out)
+	}
+}
+
+// forks opens a request from a fork, as someone who may not push here, and
+// asks for a review as it opens.
+func (l *live) forks() {
+	env := l.target.Reader
+	if len(env) == 0 {
+		env = l.target.Reviewer
+	}
+	if len(env) == 0 || !l.target.Local || l.target.Provider == repository.PullRequestGerrit {
+		l.Skip("needs a second account on a server of the tests' own, which has forks")
+	}
+	other := l.open(env)
+	options, err := other.CreateOptions(l.ctx)
+	l.must("create options", err)
+	l.Logf("the project: %+v", options)
+	if len(l.target.Reader) > 0 && !options.NoPush {
+		l.Error("a reader is not told that it may not push")
+	}
+	if own, err := l.client.CreateOptions(l.ctx); err != nil || own.NoPush {
+		l.Errorf("the owner may not push: %+v, %v", own, err)
+	}
+	fork, err := other.Fork(l.ctx)
+	l.must("fork", err)
+	if again, err := other.Fork(l.ctx); err != nil || again != fork {
+		l.Errorf("the second time the fork is %+v, %v, not %+v", again, err, fork)
+	}
+	address, err := forge.ForkAddress(l.git("remote", "get-url", "origin"), fork)
+	l.must("the fork's address", err)
+	at, err := url.Parse(address)
+	l.must("the fork's address", err)
+	at.User = nil
+	account := strings.TrimPrefix(fork.Owner, "~")
+	l.Logf("the fork %s/%s is at %s", fork.Owner, fork.Name, at)
+
+	branch := "live/" + l.stamp + "/fork"
+	l.git("checkout", "-q", "-B", branch, "origin/"+l.main)
+	l.write("live/lines.txt", strings.Replace(liveText, "two\n", "FORKED "+l.stamp+"\n", 1))
+	head := l.commit("Change in a fork")
+	l.pushTo(at.String(), account, tokenEnv(env), "HEAD:refs/heads/"+branch)
+
+	people, _, err := other.ReviewerCandidates(l.ctx, forge.ChangeRequest{Provider: options.Provider, Author: account}, "")
+	l.must("who can be asked", err)
+	var asked []forge.Person
+	names := []string{}
+	for _, person := range people {
+		names = append(names, person.Username)
+		if len(asked) == 0 && !strings.EqualFold(person.Username, account) {
+			asked = append(asked, person)
+		}
+	}
+	l.Logf("can be asked: %q", names)
+	r, err := other.Create(l.ctx, forge.NewRequest{Source: branch, SourceProject: fork.Owner + "/" + fork.Name, Target: l.main,
+		Title: "Live fork " + l.stamp, Body: "From a fork", Reviewers: asked})
+	if err != nil && !errors.Is(err, forge.ErrReviewersNotAsked) {
+		l.Fatalf("create from the fork: %v", err)
+	}
+	if err != nil {
+		// GitLab lets only a member who may push choose them.
+		if l.target.Provider != repository.PullRequestGitLab || !errors.Is(err, forge.ErrReviewersNeedAccess) {
+			l.Errorf("the reviewers were not asked: %v", err)
+		}
+		asked = nil
+	}
+	l.Cleanup(func() { _ = l.client.Perform(l.ctx, r, forge.Action{Kind: forge.ActionClose}) })
+	if d := l.prepared(r); d.HeadSHA != head {
+		l.Errorf("head = %s, not %s", d.HeadSHA, head)
+	}
+	listed := l.found(forge.Query{State: forge.FilterOpen}, r.Number)
+	if !listed.CrossRepo || listed.SourceBranch != branch ||
+		// GitLab's list does not name the fork.
+		l.target.Provider != repository.PullRequestGitLab && !strings.Contains(strings.ToLower(listed.SourceRepoURL), strings.ToLower(account)) {
+		l.Errorf("listed as %+v", listed)
+	}
+	if len(asked) > 0 {
+		l.eventually("asked "+asked[0].Username, func() (bool, string) {
+			side := l.detail(r).Side.Reviewers
+			return slices.ContainsFunc(side, func(p forge.Reviewer) bool { return p.Username == asked[0].Username }), fmt.Sprintf("%+v", side)
+		})
+	}
+	// A second one of the same branch is refused, with a reason.
+	if _, err := other.Create(l.ctx, forge.NewRequest{Source: branch, SourceProject: fork.Owner + "/" + fork.Name, Target: l.main, Title: "Again"}); err == nil {
+		l.Error("the same branch was requested twice")
+	} else {
+		l.Logf("the same branch again says: %v", err)
+	}
+	// The owner merges it, though the branch is not in this project.
+	l.offered(r, forge.ActionMerge, "")
+	l.perform(r, forge.Action{Kind: forge.ActionMerge, Method: forge.MergeSquash, ExpectedHead: head})
+	l.eventually("the merge", func() (bool, string) {
+		d := l.detail(r)
+		return d.State == forge.StateMerged, string(d.State)
+	})
 }

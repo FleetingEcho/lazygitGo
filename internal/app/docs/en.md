@@ -353,7 +353,17 @@ GitHub, GitLab, Bitbucket and Gitea / Forgejo, self-hosted servers included.
 2. Open **Pull Request** in the sidebar to filter requests and read their discussions, diffs and checks. Click a check to read its CI log, or run the failed ones again.
 3. `Shift+G` on a branch opens its request in the browser.
 
-In the app you can comment, reply and approve, and merge, close, reopen or mark a request ready on GitHub, GitLab, Gitea / Forgejo and Gerrit; the first three can also open a new one. The token needs write access for this: `api` on GitLab, `write:repository` and `write:issue` on Gitea. With a read-only token the page says so. Bitbucket is read-only.
+**Read and act.** On GitHub, GitLab, Gitea / Forgejo, Bitbucket and Gerrit you can comment, reply, approve, merge, close, reopen and mark a request ready. You can also choose reviewers, edit the title and description, and update the branch from its target.
+
+**Review.** In **Changes**, press `+` beside a line, or drag over the line numbers for several, and write. **Add to review** keeps the comment until you choose **Finish review**, which sends them together with your verdict: comment, approve or request changes. **Suggest a change** puts the lines into the comment for you to rewrite; whoever may write to the branch commits it with **Apply suggestion** (on Bitbucket Cloud, on its web page). Your verdict can be taken back.
+
+**Files.** Paste or drop images and files into any comment or description. GitHub takes images and videos, Gerrit and Bitbucket Cloud take none.
+
+**New pull request.** The dialog shows what goes into the request, pushes the branch when needed, fills in the project's template, and offers a fork when you may not push. On Gerrit, push for review instead.
+
+**The code.** **Use this request's code** checks it out, opens it in a new worktree or compares it with its target, forks included. From **Branches** and **Compare refs** you get to a branch's request, or start one.
+
+The token needs write access: `repo` on GitHub, `api` on GitLab, `write:repository` and `write:issue` on Gitea / Forgejo, and write access to pull requests and the repository on Bitbucket. With a read-only token, or in an archived repository, the page says why it cannot write.
 
 ## Jujutsu (jj)
 

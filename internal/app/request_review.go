@@ -441,7 +441,7 @@ func (a *app) reviewForm() {
 		return
 	}
 	names := map[forge.Verdict]confirmChoice{
-		forge.VerdictComment: {tr("Comment"), tr("Say something without judging the request as a whole")},
+		forge.VerdictComment: {tr("Only comment"), tr("Say something without judging the request as a whole")},
 		forge.VerdictApprove: {tr("Approve"), tr("Say that it can be merged")},
 		forge.VerdictChanges: {tr("Request changes"), tr("Ask the author to change something before it is merged")},
 	}

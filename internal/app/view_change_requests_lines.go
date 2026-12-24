@@ -46,7 +46,12 @@ func (a *app) placeLineCommentBox() {
 // requestCommentBox is the key of the comment box among the diff's annotations.
 type requestCommentBox struct{}
 
-const requestCommentBoxHeight = 214
+// requestCommentBoxHeight is the room of the comment box until it was drawn
+// once, and lineBoxKey the key of what it needed then.
+const (
+	requestCommentBoxHeight = 214
+	lineBoxKey              = "box"
+)
 
 func patchLineMap(file forge.ChangedFile) (sides [2][]diffLineNumbers, texts [2][]string) {
 	patches, err := editor.ParsePatch(requestFullPatch(file))
@@ -138,34 +143,27 @@ func (a *app) attachLineComments(state *editor.DiffState, detail forge.Detail, f
 		state.OnGutterButton = safeEvent(func(r editor.DiffLineRange) { a.openLineComment(detail, file, r) })
 	}
 
-	annotations := append(a.threadNotes(lines, file), a.reviewNotes(lines, file)...)
-	threads := len(annotations) > 0
-	moved := diffMovedLines.Load() && len(lines.notes) > 0
-	if moved {
-		annotations = append(annotations, lines.notes...)
-	}
-	box := false
+	// The box comes first, right under its line: below a long discussion it
+	// could open out of sight.
+	var annotations []editor.DiffAnnotation
 	if target := cr.lineTarget; target != nil && target.Path == file.Path && state.OnGutterButton != nil {
-		want := diffLineNumbers{target.OldLine, target.NewLine}
-		for i, at := range lines.sides[cr.lineSide] {
-			if at == want {
-				annotations = append(annotations, editor.DiffAnnotation{
-					Side: cr.lineSide, Line: i, Height: requestCommentBoxHeight, Key: requestCommentBox{},
-				})
-				box = true
-				break
-			}
+		if line := slices.Index(lines.sides[cr.lineSide], diffLineNumbers{target.OldLine, target.NewLine}); line >= 0 {
+			annotations = append(annotations, editor.DiffAnnotation{Side: cr.lineSide, Line: line, Height: cr.lineBoxHeight(), Key: requestCommentBox{}})
 		}
 	}
+	annotations = append(append(annotations, a.threadNotes(lines, file)...), a.reviewNotes(lines, file)...)
+	if diffMovedLines.Load() {
+		annotations = append(annotations, lines.notes...)
+	}
 	state.Annotations = annotations
-	if !box && !moved && !threads {
+	if len(annotations) == 0 {
 		state.RenderAnnotation = nil
 		return
 	}
 	state.RenderAnnotation = func(note editor.DiffAnnotation) {
 		switch key := note.Key.(type) {
 		case requestCommentBox:
-			a.lineCommentBox()
+			a.diffNote(lineBoxKey, a.lineCommentBox)
 		case requestThreadNote:
 			a.lineThread(key.id)
 		case requestReviewNote:
@@ -218,6 +216,38 @@ func (a *app) openLineComment(detail forge.Detail, file forge.ChangedFile, press
 	}
 	cr.openLine(&target, chosen.Side)
 	a.placeLineCommentBox()
+	cr.lineBoxReveal = revealFrames
+}
+
+// lineBoxHeight is the room the comment box takes, as measured when it was last
+// drawn.
+func (cr *changeRequestsUIState) lineBoxHeight() float32 {
+	if height := cr.threadHeights[lineBoxKey]; height > 0 {
+		return height
+	}
+	return requestCommentBoxHeight
+}
+
+// revealLineBox scrolls the diff where the box that was just opened under a line
+// is cut off. It looks for a few frames: the diff scrolls no further than it was
+// laid out, and the box makes it longer, by a guess and then by its measure.
+func (a *app) revealLineBox(state *editor.DiffState, element ui.Element) {
+	cr := &a.changeRequests
+	if cr.lineBoxReveal <= 0 || cr.lineTarget == nil || cr.diffLines.state != state || state.ViewportHeight() <= 0 {
+		return
+	}
+	cr.lineBoxReveal--
+	line := slices.Index(cr.diffLines.sides[cr.lineSide], diffLineNumbers{cr.lineTarget.OldLine, cr.lineTarget.NewLine})
+	if line < 0 {
+		return
+	}
+	const lineHeight = 30
+	top, room := state.LineTop(cr.lineSide, line), state.ViewportHeight()
+	if end := top + lineHeight + float64(cr.lineBoxHeight()); end > state.ScrollY()+room+1 {
+		leaveDiffScrolled(state)
+		state.SetScrollY(min(end-room, top))
+		element.Repaint()
+	}
 }
 
 // lineCommentBox is the editor of the comment on the line being commented on.
@@ -232,13 +262,14 @@ func (a *app) lineCommentBox() {
 			a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationLineComment, Body: cr.lineDraft, Line: *target})
 		}
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(requestCommentBoxHeight), s.Gap(6), s.Padding(6, 8)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		a.writingBox("line", &cr.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() *ui.TextAreaElement {
 			field := textArea(bind(&cr.lineDraft)).Placeholder(tr("Write a line comment using Markdown"))
 			field.Label(tr("Comment on line")).Style(s.Height(132)).AutoFocus()
 			return field
 		})
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7)).Children(func() {
+		// The buttons go below each other where the diff is narrow.
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
 			ui.Show(liveBool(func() bool { return a.suggestableLines() != nil }), func() {
 				iconTextButtonState("Suggest a change", "Put these lines into the comment, to write what should stand there instead", draftBlockIcon, false,
 					func() bool { return cr.mutationBusy }, a.insertSuggestion)

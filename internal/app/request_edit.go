@@ -92,11 +92,13 @@ func (a *app) saveRequestEdit() {
 				*editor = requestEditor{}
 				return
 			case errors.Is(err, forge.ErrEditedMeanwhile):
+				// The dialog says so in a note of its own.
 				editor.theirs = true
+			default:
+				editor.err = safeError(err)
 			}
-			editor.err = safeError(err)
 			if !editor.open {
-				a.notify("error", "The request was not changed", requestNumberText(item)+" "+item.Title+": "+editor.err)
+				a.notify("error", "The request was not changed", requestNumberText(item)+" "+item.Title+": "+safeError(err))
 			}
 		},
 	})

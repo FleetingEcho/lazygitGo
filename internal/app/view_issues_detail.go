@@ -250,6 +250,12 @@ func (a *app) newIssueModal() {
 				title := textInput(bind(&st.newTitle)).Placeholder(tr("What is the problem or idea?")).OnSubmit(handler(a.submitNewIssue))
 				title.AutoFocus()
 				recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
+				templateField(func() []requestTemplate { return st.templates }, func() string {
+					if st.template == "" {
+						return noTemplate
+					}
+					return st.template
+				}, a.useIssueTemplate)
 				ui.Text(tr("Description")).Style(s.FontWeight(s.Bold))
 				a.writingBox("new-issue", &st.newBody, a.issuesWebURL, 220, tr("Describe it, / for blocks"), tr("Description"), false, func() *ui.TextAreaElement {
 					field := textArea(bind(&st.newBody)).Placeholder(tr("Describe it using Markdown"))

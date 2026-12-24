@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"slices"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	s "github.com/egoist/mygo/style"
@@ -128,12 +127,5 @@ func (a *app) reviewerState(r forge.Reviewer) {
 func (a *app) panelEditButton(label string, able func() bool, run func()) {
 	ui.Show(liveBool(able), func() {
 		flatIconButton(label, label, editIcon, 13, 3, func() bool { return a.changeRequests.mutationBusy }, run)
-	})
-}
-
-// samePeople says two lists name the same people in any order.
-func samePeople(x, y []forge.Person) bool {
-	return len(x) == len(y) && !slices.ContainsFunc(x, func(p forge.Person) bool {
-		return !slices.ContainsFunc(y, func(q forge.Person) bool { return p.Key() == q.Key() })
 	})
 }

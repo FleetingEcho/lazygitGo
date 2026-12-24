@@ -10,7 +10,6 @@ func bitbucketTranslations() map[string]map[string]string {
 			"https://bitbucket.example.com": "https://bitbucket.example.com",
 			"Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote": "可选：填写 workspace/repository（Cloud）或 PROJECT/repository（Data Center），留空则使用各仓库的远程地址",
 			"workspace/repository": "workspace/repository",
-			"Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read": "Bitbucket 为只读访问且没有 CLI 登录，请添加具有读取权限的令牌（匿名请求限流很严）。Cloud：邮箱:API 令牌，需仓库和拉取请求的读取权限。Data Center：具有仓库读取权限的 HTTP 访问令牌",
 		},
 		"zh-Hant": {
 			"Set up Bitbucket access": "設定 Bitbucket 存取",
@@ -19,7 +18,6 @@ func bitbucketTranslations() map[string]map[string]string {
 			"https://bitbucket.example.com": "https://bitbucket.example.com",
 			"Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote": "選填：輸入 workspace/repository（Cloud）或 PROJECT/repository（Data Center），留空則使用各儲存庫的遠端",
 			"workspace/repository": "workspace/repository",
-			"Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read": "Bitbucket 為唯讀存取且沒有 CLI 登入，請加入具有讀取權限的權杖（匿名請求的速率限制很嚴）。Cloud：電子郵件:API 權杖，需儲存庫與拉取請求的讀取權限。Data Center：具有儲存庫讀取權限的 HTTP 存取權杖",
 		},
 		"ja": {
 			"Set up Bitbucket access": "Bitbucket へのアクセスを設定",
@@ -28,7 +26,6 @@ func bitbucketTranslations() map[string]map[string]string {
 			"https://bitbucket.example.com": "https://bitbucket.example.com",
 			"Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote": "任意：workspace/repository（Cloud）または PROJECT/repository（Data Center）を入力。空欄なら各リポジトリのリモートを使います",
 			"workspace/repository": "workspace/repository",
-			"Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read": "Bitbucket は読み取り専用で CLI ログインがないため、読み取り権限のあるトークンを追加してください（匿名リクエストは厳しくレート制限されます）。Cloud：リポジトリとプルリクエストの読み取りスコープを持つ メール:API トークン。Data Center：リポジトリ読み取り権限のある HTTP アクセストークン",
 		},
 		"es": {
 			"Set up Bitbucket access": "Configura el acceso a Bitbucket",
@@ -37,7 +34,6 @@ func bitbucketTranslations() map[string]map[string]string {
 			"https://bitbucket.example.com": "https://bitbucket.example.com",
 			"Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote": "Opcional: escribe workspace/repository (Cloud) o PROJECT/repository (Data Center), o déjalo vacío para usar el remoto de cada repositorio",
 			"workspace/repository": "workspace/repository",
-			"Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read": "El acceso a Bitbucket es de solo lectura y no tiene inicio de sesión por CLI, así que añade un token con permiso de lectura (las solicitudes anónimas tienen un límite muy estricto). Cloud: correo:token de API con permisos de lectura de repositorios y pull requests. Data Center: un token de acceso HTTP con lectura del repositorio",
 		},
 		"fr": {
 			"Set up Bitbucket access": "Configurer l’accès à Bitbucket",
@@ -46,7 +42,6 @@ func bitbucketTranslations() map[string]map[string]string {
 			"https://bitbucket.example.com": "https://bitbucket.example.com",
 			"Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote": "Facultatif : saisissez workspace/repository (Cloud) ou PROJECT/repository (Data Center), ou laissez vide pour utiliser le dépôt distant de chaque dépôt",
 			"workspace/repository": "workspace/repository",
-			"Bitbucket access is read-only and has no CLI login, so add a token with read access (anonymous requests are heavily rate limited). Cloud: email:API token with repository and pull request read scopes. Data Center: an HTTP access token with repository read": "L’accès à Bitbucket est en lecture seule et n’a pas de connexion par CLI : ajoutez un jeton avec un accès en lecture (les requêtes anonymes sont fortement limitées). Cloud : e-mail:jeton d’API avec les droits de lecture des dépôts et des pull requests. Data Center : un jeton d’accès HTTP avec lecture du dépôt",
 		},
 	}
 }

@@ -69,10 +69,15 @@ type issuesUIState struct {
 	draftFor int
 	drafts   map[int]string
 	// md holds the pictures loaded for the conversation on screen.
-	md         *markdown.Options
-	creating   bool // the new-issue dialog is open
-	newTitle   string
-	newBody    string
+	md       *markdown.Options
+	creating bool // the new-issue dialog is open
+	newTitle string
+	newBody  string
+	// templates are the project's descriptions to begin an issue with, and
+	// template the name of the one in use, which began as given.
+	templates  []requestTemplate
+	template   string
+	given      string
 	submitting bool
 	createErr  string
 	created    *forge.Issue // just made, and maybe not yet listed
@@ -514,7 +519,57 @@ func (a *app) confirmDeleteIssueComment(comment forge.Discussion) {
 func (a *app) openNewIssue() {
 	if a.canWriteIssues() && a.issueClient() != nil {
 		a.issues.creating, a.issues.createErr = true, ""
+		a.readIssueTemplates()
 	}
+}
+
+// readIssueTemplates reads the project's templates from its default branch, as
+// it was last fetched.
+func (a *app) readIssueTemplates() {
+	provider, _, _ := a.newRequestProject()
+	remote, ok := a.remoteNamed(a.requestRemoteName())
+	if !ok || remote.DefaultBranch == "" {
+		return
+	}
+	a.readTemplates(provider, "refs/remotes/"+remote.Name+"/"+remote.DefaultBranch, forge.IssueTemplates, func(templates []requestTemplate) bool {
+		st := &a.issues
+		st.templates = templates
+		// Only a project's one template is meant for every issue.
+		if st.template == "" && st.newBody == "" && len(templates) > 0 && slices.Contains([]string{"issue_template", "default"}, strings.ToLower(templates[0].name)) {
+			a.useIssueTemplate(templates[0].name)
+		}
+		return true
+	})
+}
+
+func (a *app) useIssueTemplate(name string) {
+	put := func() {
+		st := &a.issues
+		var chosen requestTemplate
+		for _, template := range st.templates {
+			if template.name == name {
+				chosen = template
+			}
+		}
+		before := requestTemplate{}
+		for _, template := range st.templates {
+			if template.name == st.template {
+				before = template
+			}
+		}
+		if st.newTitle == before.title {
+			st.newTitle = chosen.title
+		}
+		st.template, st.newBody, st.given = name, chosen.text, chosen.text
+	}
+	if st := &a.issues; strings.TrimSpace(st.newBody) == "" || st.newBody == st.given {
+		put()
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title: "Use another template", message: "Replace what you wrote in the description?",
+		confirmLabel: "Replace", destructive: true, run: put,
+	})
 }
 
 func (a *app) submitNewIssue() {
@@ -547,7 +602,7 @@ func (a *app) submitNewIssue() {
 				a.notify("error", "The issue was not created", st.createErr)
 				return true
 			}
-			st.creating, st.newTitle, st.newBody = false, "", ""
+			st.creating, st.newTitle, st.newBody, st.template, st.given = false, "", "", "", ""
 			st.filter, st.search, st.applied = 0, "", ""
 			st.created, st.detail, st.detailFor = &created, nil, 0
 			// The new issue is listed without the search it may not match.

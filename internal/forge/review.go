@@ -74,6 +74,10 @@ const ErrEditedMeanwhile = Notice("It was changed on the server meanwhile. Your 
 // not list the reviewer, as GitLab Free does with more than one.
 const ErrReviewerNotTaken = Notice("The server did not take every reviewer. Its plan may allow only one for each request")
 
+// ErrReviewersNeedAccess is a server that lists nobody of who was asked, as
+// GitLab does for an author who may only read the project.
+const ErrReviewersNeedAccess = Notice("The server did not ask the reviewers. Your account needs more access to the project to choose them")
+
 // change makes a change of a request through its provider's adapter, and says
 // what to do where it was refused.
 func (c *cliClient) change(ctx context.Context, request ChangeRequest, act func(adapter) error) error {

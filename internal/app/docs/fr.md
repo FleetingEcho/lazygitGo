@@ -353,7 +353,17 @@ GitHub, GitLab, Bitbucket et Gitea / Forgejo, serveurs auto-hébergés compris.
 2. Ouvrez **Pull Request** dans la barre latérale pour filtrer les requêtes et lire leurs discussions, diffs et vérifications. Cliquez sur une vérification pour lire son journal de CI, ou relancez celles qui ont échoué.
 3. `Shift+G` sur une branche ouvre sa pull request dans le navigateur.
 
-Sur GitHub, GitLab, Gitea / Forgejo et Gerrit, l’application permet de commenter, répondre et approuver, ainsi que de fusionner, fermer, rouvrir ou marquer une demande comme prête ; les trois premiers permettent aussi d’en ouvrir une. Le jeton doit avoir un droit d’écriture : `api` sur GitLab, `write:repository` et `write:issue` sur Gitea. Avec un jeton en lecture seule, la page l’indique. Bitbucket reste en lecture seule.
+**Agir.** Sur GitHub, GitLab, Gitea / Forgejo, Bitbucket et Gerrit, vous pouvez commenter, répondre, approuver, fusionner, fermer, rouvrir et marquer une demande comme prête. Vous pouvez aussi choisir les relecteurs, modifier le titre et la description, et mettre la branche à jour depuis sa cible.
+
+**Relire.** Dans **Modifications**, appuyez sur `+` à côté d’une ligne, ou faites glisser sur les numéros pour en choisir plusieurs, puis écrivez. **Ajouter à la relecture** garde le commentaire jusqu’à **Terminer la relecture**, qui les envoie avec votre verdict : commenter, approuver ou demander des modifications. **Suggérer une modification** place les lignes dans le commentaire pour que vous les réécriviez ; toute personne pouvant écrire sur la branche la valide avec **Appliquer la suggestion** (sur Bitbucket Cloud, sur sa page web). Votre verdict peut être retiré.
+
+**Fichiers.** Collez ou déposez des images et des fichiers dans tout commentaire ou description. GitHub accepte les images et les vidéos ; Gerrit et Bitbucket Cloud n’acceptent rien.
+
+**Nouvelle pull request.** La fenêtre montre ce qui entre dans la demande, pousse la branche si besoin, remplit le modèle du projet et propose un fork si vous ne pouvez pas pousser. Sur Gerrit, poussez plutôt pour relecture.
+
+**Le code.** **Utiliser le code de cette demande** l’extrait, l’ouvre dans un nouveau worktree ou la compare avec sa cible, forks compris. Depuis **Branches** et **Comparer les références**, vous accédez à la demande d’une branche ou en créez une.
+
+Le jeton doit avoir un droit d’écriture : `repo` sur GitHub, `api` sur GitLab, `write:repository` et `write:issue` sur Gitea / Forgejo, et l’écriture sur les pull requests et le dépôt sur Bitbucket. Avec un jeton en lecture seule, ou dans un dépôt archivé, la page explique pourquoi elle ne peut pas écrire.
 
 ## Jujutsu (jj)
 

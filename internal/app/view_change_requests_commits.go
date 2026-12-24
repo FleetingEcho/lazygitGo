@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,6 +99,7 @@ func (a *app) requestCommitRow(item forge.ChangeRequest, commit forge.ReviewComm
 		open.OnClick(handler(func() { a.openRequestCommit(item, sha) }))
 		open.PopoverMenu(safeEvent(func(m *ui.Menu) {
 			m.Item(tr("Open in Branches")).OnClick(handler(func() { a.openRequestCommit(item, sha) }))
+			a.requestCommitMenu(m, item, commit)
 			m.Item(tr("Open in browser")).Disabled(!canBrowse).OnClick(handler(func() { a.openExternalURL(address) }))
 			m.Separator()
 			m.Item(tr("Copy commit hash")).OnClick(handler(copyHash))
@@ -157,35 +159,25 @@ func (a *app) openRequestCommit(item forge.ChangeRequest, sha string) {
 	if !ok || sha == "" {
 		return
 	}
-	ctx := a.repositoryWork.Context()
-	generation := a.generation
-	go func() {
-		defer a.recoverBackground()
-		names, err := finder.BranchesContaining(ctx, repository.Commit{Hash: sha})
-		a.update(func() {
-			if generation != a.generation {
-				return
-			}
-			if err != nil {
-				a.notify("warning", tr("This commit is not in the repository yet"), tr("Fetch, then try again.")+"\n"+safeError(err))
-				return
-			}
-			if len(names) == 0 {
-				a.showCommitInSection(sectionGraph, sha)
-				return
-			}
-			chosen := names[0]
-			if slices.Contains(names, item.SourceBranch) {
-				chosen = item.SourceBranch
-			}
-			// The branch is read afresh and unfiltered, keeping this commit
-			// chosen and scrolled to.
-			a.branchFilter = repository.CommitFilter{}
-			a.revealBranch(chosen)
-			a.branchCommitsBranch = ""
-			a.branchCommitsKeep, a.branchCommitReveal = sha, sha
-		})
-	}()
+	var names []string
+	a.withRequestCode(item, sha, func(ctx context.Context, _ repository.Session, sha string) {
+		names, _ = finder.BranchesContaining(ctx, repository.Commit{Hash: sha})
+	}, func(sha string) {
+		if len(names) == 0 {
+			a.showRequestCommit(item, sha, sectionGraph)
+			return
+		}
+		chosen := names[0]
+		if slices.Contains(names, item.SourceBranch) {
+			chosen = item.SourceBranch
+		}
+		// The branch is read afresh and unfiltered, keeping this commit
+		// chosen and scrolled to.
+		a.branchFilter = repository.CommitFilter{}
+		a.revealBranch(chosen)
+		a.branchCommitsBranch = ""
+		a.branchCommitsKeep, a.branchCommitReveal = sha, sha
+	})
 }
 
 // showRevealedBranchCommit scrolls to the commit asked for, once read.

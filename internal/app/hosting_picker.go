@@ -267,7 +267,7 @@ func (a *app) pickerRow(item pickItem) ui.Element {
 	on := liveBool(func() bool { return hasPick(picker.now, item.key) })
 	row := navButtonBase().Key(item.key).Role(ui.RoleCheckBox).Checked(on).Label(item.name).
 		OnClick(handler(func() { picker.toggle(item) }))
-	row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(hostingPickerRowHeight), s.Align(s.Center), s.Padding(0, 10), s.Gap(10))
+	row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(hostingPickerRowHeight), s.Align(s.Center), s.Justify(s.Start), s.Padding(0, 10), s.Gap(10))
 	return row.Children(func() {
 		ui.Box().Style(s.Width(18), s.Height(18), cornerRadius(4), s.NoShrink(true), s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center),
 			s.Dynamic(func() s.Attr {
