@@ -19,7 +19,7 @@ import (
 
 // inkBoatsLeast, inkBoatsMost and inkBoatsUsual are how many boats there are. From
 // two on, one of them is the ferry.
-const inkBoatsLeast, inkBoatsMost, inkBoatsUsual = 1, 5, 3
+const inkBoatsLeast, inkBoatsMost, inkBoatsUsual = 0, 5, 3
 
 // The kinds of inkFigure.
 const (
@@ -402,6 +402,9 @@ func inkNightOf(round int) inkTale {
 // plans are the nights of the anglers among so many boats. They keep to places and rows of their
 // own, so that none is in another's way.
 func (night inkTale) plans(count int) []inkPlan {
+	if count == 0 {
+		return nil
+	}
 	plans := night.anglers(max(count-1, 1))
 	if count == 1 {
 		// He is alone, and nobody comes to trade.
@@ -697,7 +700,7 @@ func (now sceneMoment) inkBoats() []inkFigure {
 	h := float64(now.sheet.H)
 	at := inkScene{night: inkNightOf(round), t: t - float64(round)*inkRound, w: float64(now.sheet.W), h: h,
 		x: float64(now.sheet.X), y: float64(now.sheet.Y), unit: min(max(h*0.04, 19), 44)}
-	plans := at.night.plans(normalizeInkBoats(now.choice.boats))
+	plans := at.night.plans(now.choice.boats)
 	var figures, over []inkFigure
 	for _, plan := range plans {
 		angler := at.angler(plan)
@@ -734,12 +737,12 @@ func (now sceneMoment) inkBoats() []inkFigure {
 	return append(figures, over...)
 }
 
-// normalizeInkBoats is how many boats there are, the usual number when 0.
-func normalizeInkBoats(count int) int {
-	if count == 0 {
+// boats is how many boats there are.
+func (tune backdropTune) boats() int {
+	if tune.Boats == nil {
 		return inkBoatsUsual
 	}
-	return min(max(count, inkBoatsLeast), inkBoatsMost)
+	return min(max(*tune.Boats, inkBoatsLeast), inkBoatsMost)
 }
 
 // inkFigures are the boats and the birds of the moment.

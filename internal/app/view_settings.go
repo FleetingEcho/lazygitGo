@@ -2083,10 +2083,13 @@ func (a *app) sceneSettings() {
 			func() float64 { return tune().deep() }, func(tune *backdropTune, v float64) { tune.Deep = &v })
 	})
 	ui.Show(live(func() bool { return scene() != nil && scene().fished }), func() {
-		slider("Boats on the water", "How many there are; from two on, one is a ferry", inkBoatsLeast, inkBoatsMost, 1,
+		slider("Boats on the water", "How many there are, 0 for none; from two on, one is a ferry", inkBoatsLeast, inkBoatsMost, 1,
 			func(v float64) string { return fmt.Sprintf("%.0f", v) },
-			func() float64 { return float64(normalizeInkBoats(tune().Boats)) },
-			func(tune *backdropTune, v float64) { tune.Boats = int(math.Round(v)) })
+			func() float64 { return float64(tune().boats()) },
+			func(tune *backdropTune, v float64) {
+				count := int(math.Round(v))
+				tune.Boats = &count
+			})
 	})
 	ui.Show(live(func() bool { return scene() != nil && scene().shows }), func() {
 		settingRow("Fireworks display", "A festival with a finale, or an endless random sky", func() {

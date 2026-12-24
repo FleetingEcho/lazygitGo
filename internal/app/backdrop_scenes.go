@@ -85,8 +85,8 @@ type backdropTune struct {
 	Deep *float64 `json:"deep,omitempty"`
 	// Random has fireworks come by chance and not in a program.
 	Random bool `json:"random,omitempty"`
-	// Boats is how many boats there are, inkBoatsUsual when 0.
-	Boats int `json:"boats,omitempty"`
+	// Boats is how many boats there are, inkBoatsUsual when missing.
+	Boats *int `json:"boats,omitempty"`
 }
 
 const defaultLie, maxLie = 30.0, 120.0
@@ -146,7 +146,7 @@ func setScene(settings appSettings) {
 		return
 	}
 	tune := settings.BackdropTunes[settings.BackdropEffect]
-	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: normalizeInkBoats(tune.Boats), seed: fireworkSeed}
+	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
