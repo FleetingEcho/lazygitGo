@@ -329,6 +329,7 @@ func TestSnowPilesUpAsDeepAsChosen(t *testing.T) {
 		if step {
 			now.floor = backdropFloor{step: true, y: 766, left: 8, right: 1272}
 		}
+		now.fallen = now.snowfall()
 		for _, m := range layOutSnow(now, nil) {
 			if m.kind != spriteBank {
 				continue
@@ -346,23 +347,103 @@ func TestSnowPilesUpAsDeepAsChosen(t *testing.T) {
 		}
 		return ledge, foot
 	}
-	if ledge, foot := deepest(600, 0, true); ledge != 0 || foot != 0 {
+	if ledge, foot := deepest(1800, 0, true); ledge != 0 || foot != 0 {
 		t.Error("snow lies though none was asked for:", ledge, foot)
 	}
-	early, _ := deepest(10, 40, true)
-	late, foot := deepest(600, 40, true)
+	early, _ := deepest(60, 40, true)
+	late, foot := deepest(1800, 40, true)
 	if early <= 0 || early >= late || late < 39 || late > 40 {
 		t.Errorf("40 deep: %v soon and %v later", early, late)
 	}
 	if foot > 4 {
 		t.Error("snow hides the bar at the foot:", foot)
 	}
-	if _, foot := deepest(600, 40, false); foot < 39 {
+	if _, foot := deepest(1800, 40, false); foot < 39 {
 		t.Error("no snow at the foot of a window without a bar:", foot)
 	}
 	none, far := 0.0, 500.0
 	if (backdropTune{}).deep() != defaultDeep || (backdropTune{Deep: &none}).deep() != 0 || (backdropTune{Deep: &far}).deep() != maxDeep {
 		t.Error("the depth is not kept within its bounds")
+	}
+}
+
+// The snow grows with the time it falls, its speed and its amount, whatever depth it
+// may reach, and a change of them adds nothing at once.
+func TestSnowGathersAsItFalls(t *testing.T) {
+	fallen := func(seconds, speed, amount float64) float64 {
+		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: seconds, choice: sceneChoice{speed: speed, amount: amount}}
+		return now.snowfall()[0]
+	}
+	minute := fallen(1060, 1, 1) - fallen(1000, 1, 1)
+	if minute < 6 || minute > 13 {
+		t.Errorf("a minute brings %.1f", minute)
+	}
+	for _, c := range []struct{ speed, amount, want float64 }{{2, 1, 2}, {0.5, 1, 0.5}, {1, 2, 2}, {1, 0.5, 0.5}, {2, 2, 4}} {
+		if got := (fallen(1060, c.speed, c.amount) - fallen(1000, c.speed, c.amount)) / minute; math.Abs(got/c.want-1) > 0.1 {
+			t.Errorf("speed %v and amount %v bring %.2f times the snow, want %v", c.speed, c.amount, got, c.want)
+		}
+	}
+	if two := fallen(1120, 1, 1) - fallen(1000, 1, 1); math.Abs(two/minute-2) > 0.05 {
+		t.Errorf("two minutes bring %.2f times the snow of one", two/minute)
+	}
+	if soon := fallen(30, 1, 1); soon > 3 {
+		t.Errorf("%.1f lie after half a minute", soon)
+	}
+
+	now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, choice: sceneChoice{speed: 1, amount: 1, deep: 80}}
+	snowLies.seconds = math.Inf(1)
+	for now.seconds = 0.03; now.seconds < 120; now.seconds += 0.1 {
+		now.gatherSnow()
+	}
+	before := now.gatherSnow()[0]
+	if want := now.snowfall()[0]; math.Abs(before-want) > 0.1 {
+		t.Errorf("%.2f gathered, want %.2f", before, want)
+	}
+	now.choice.speed, now.choice.amount = 3, 3
+	now.seconds += 0.1
+	if after := now.gatherSnow()[0]; after < before || after > before+0.3 {
+		t.Errorf("the snow jumps from %.1f to %.1f with the settings", before, after)
+	}
+}
+
+// No snow lies before the first flake has come down on that place, however fast or
+// thick it falls, and then it grows without a jump.
+func TestSnowLiesOnlyOnceItHasFallen(t *testing.T) {
+	for _, speed := range []float64{minTune, 1, maxTune} {
+		for _, amount := range []float64{minTune, 1, maxTune} {
+			for _, step := range []bool{false, true} {
+				now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, choice: sceneChoice{scene: backdropScenes["snow"], speed: speed, amount: amount, deep: 50}}
+				if step {
+					now.floor = backdropFloor{step: true, y: 766, left: 8, right: 1272}
+				}
+				landed, last := map[bool]bool{}, map[bool]float32{}
+				for now.seconds = 0.03; now.seconds < 60; now.seconds += 0.1 {
+					now.fallen = now.snowfall()
+					for i := range now.snowFlakes() {
+						_, speed := snowflake(i)
+						if f := now.fall(i, speed, snowMelts, 0, 0); f.turn > 1 || f.turn == 1 && f.rest >= 0 {
+							landed[f.step] = true
+						}
+					}
+					for _, m := range layOutSnow(now, nil) {
+						if m.kind != spriteBank {
+							continue
+						}
+						ledge := m.y < now.sheet.H
+						if !landed[ledge] {
+							t.Fatalf("speed %v, amount %v: snow lies after %.1f seconds, before any landed", speed, amount, now.seconds)
+						}
+						if m.size > last[ledge]+1.5 {
+							t.Fatalf("speed %v, amount %v: the snow jumps from %v to %v", speed, amount, last[ledge], m.size)
+						}
+						last[ledge] = m.size
+					}
+				}
+				if speed >= 1 && amount >= 1 && (last[step] < 4 || !step && last[true] != 0) {
+					t.Errorf("speed %v, amount %v: the snow is %v high after a minute", speed, amount, last[step])
+				}
+			}
+		}
 	}
 }
 
