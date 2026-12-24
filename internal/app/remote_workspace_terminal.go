@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"math"
 	"path"
 	"strings"
 
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
+	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
 // remoteTerminalConn adapts the SSH uint32 PTY API to MyGo's signed cell
@@ -15,11 +17,21 @@ import (
 // another terminal channel on the shared SSH client.
 type remoteTerminalConn struct {
 	terminal *sshworkspace.Terminal
+	// lease holds a connection made for this terminal alone, after the
+	// repository's own was lost.
+	lease io.Closer
 }
 
 func (c *remoteTerminalConn) Read(data []byte) (int, error)  { return c.terminal.Read(data) }
 func (c *remoteTerminalConn) Write(data []byte) (int, error) { return c.terminal.Write(data) }
-func (c *remoteTerminalConn) Close() error                   { return c.terminal.Close() }
+func (c *remoteTerminalConn) ExitStatus() (int, bool)        { return c.terminal.ExitStatus() }
+func (c *remoteTerminalConn) Close() error {
+	err := c.terminal.Close()
+	if c.lease != nil {
+		err = errors.Join(err, c.lease.Close())
+	}
+	return err
+}
 func (c *remoteTerminalConn) Resize(columns, rows int) error {
 	columns, rows = max(1, columns), max(1, rows)
 	columns, rows = min(columns, math.MaxUint32), min(rows, math.MaxUint32)
@@ -48,7 +60,33 @@ func openRemoteTerminal(ctx context.Context, client remoteWorkspaceClient, root 
 	return connection, nil
 }
 
-func remoteTerminalFileLink(root, link string) (string, int, bool) {
+// freshRemoteClient gives a terminal a live connection. The repository's own is
+// used while it lasts; once it has dropped, the pool dials the host again, and
+// the returned lease keeps that connection for as long as the terminal is open.
+func (a *app) freshRemoteClient(ctx context.Context, client remoteWorkspaceClient, location workspace.Location) (remoteWorkspaceClient, io.Closer, error) {
+	current, ok := client.(*sshworkspace.Client)
+	if !ok || current == nil {
+		return client, nil, nil
+	}
+	select {
+	case <-current.Done():
+	default:
+		return client, nil, nil
+	}
+	opener, ok := a.opener.(appSSHRepositoryOpener)
+	if !ok {
+		return client, nil, nil
+	}
+	lease, err := opener.acquire(ctx, location)
+	if err != nil {
+		return nil, nil, err
+	}
+	return lease.Client(), lease, nil
+}
+
+// remoteTerminalFileLink resolves a printed path against cwd, the directory the
+// remote shell last reported, or against root when it reports none.
+func remoteTerminalFileLink(root, cwd, link string) (string, int, bool) {
 	link = strings.TrimSpace(link)
 	if root == "" || link == "" || !path.IsAbs(root) {
 		return "", 0, false
@@ -69,7 +107,14 @@ func remoteTerminalFileLink(root, link string) (string, int, bool) {
 			return "", 0, false
 		}
 	} else {
-		relative = path.Clean(name)
+		if !path.IsAbs(cwd) {
+			cwd = root
+		}
+		cleanRoot, cleanName := path.Clean(root), path.Join(cwd, name)
+		if !strings.HasPrefix(cleanName, strings.TrimSuffix(cleanRoot, "/")+"/") {
+			return "", 0, false
+		}
+		relative = strings.TrimPrefix(cleanName, strings.TrimSuffix(cleanRoot, "/")+"/")
 	}
 	if !validCodeManagedPath(relative) {
 		return "", 0, false

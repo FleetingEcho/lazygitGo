@@ -398,7 +398,7 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 
 ### Terminal
 
-`` Ctrl+` `` o el botón de la barra de estado. Se acopla abajo, izquierda, derecha o arriba, con pestañas y divisiones; `Ctrl+F` busca. Los shells siguen ejecutándose aunque esté oculta.
+`` Ctrl+` `` o el botón de la barra de estado. Se acopla abajo, izquierda, derecha o arriba, con pestañas y divisiones; `Cmd+F` / `Ctrl+Shift+F` busca. Los shells siguen ejecutándose aunque esté oculta.
 
 ### Espacios SSH
 
