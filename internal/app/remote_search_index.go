@@ -332,13 +332,18 @@ func (x *remoteSearchIndex) build(ctx context.Context, client remoteWorkspaceCli
 		err = train()
 	}
 	if err != nil {
-		// WriteTo is what stops the builder's workers.
-		_, _ = builder.WriteTo(io.Discard)
+		builder.Abort()
 		return err
 	}
 	if x.base != nil {
 		x.base.Close()
 		x.base = nil
+	}
+	// The old manifest must not describe the new base if the app ends between
+	// the two writes.
+	if err := os.Remove(filepath.Join(x.directory, remoteIndexManifest)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		builder.Abort()
+		return err
 	}
 	if err := writeRemoteIndexFile(x.directory, remoteIndexBase, func(w io.Writer) error {
 		_, err := builder.WriteTo(w)
@@ -440,7 +445,8 @@ func (x *remoteSearchIndex) narrow(ctx context.Context, client remoteWorkspaceCl
 	}
 	candidates, err := flitCandidates(ctx, x.base, options)
 	if err != nil {
-		return paths, false, false
+		// A damaged base is built again.
+		return paths, false, errors.Is(err, flitindex.ErrCorrupt)
 	}
 	for _, name := range paths {
 		file, known := x.data.Files[name]

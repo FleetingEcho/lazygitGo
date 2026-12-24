@@ -28,6 +28,8 @@ func (b *flitCodeSearchIndexBuilder) Add(name string, content []byte) error {
 	return b.builder.Add(name, content)
 }
 
+func (b *flitCodeSearchIndexBuilder) Abort() { b.builder.Abort() }
+
 func (b *flitCodeSearchIndexBuilder) Finish() error {
 	if b.finished {
 		return nil
@@ -35,6 +37,7 @@ func (b *flitCodeSearchIndexBuilder) Finish() error {
 	b.finished = true
 	file, err := os.OpenFile(filepath.Join(b.directory, codeSearchFlitFile), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
+		b.builder.Abort()
 		return err
 	}
 	if _, err = b.builder.WriteTo(file); err != nil {

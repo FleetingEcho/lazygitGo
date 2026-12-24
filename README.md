@@ -99,9 +99,9 @@ We measured Linux kernel checkouts on two machines. After one warm-up run, we to
 | | macOS | Windows |
 | --- | --- | --- |
 | Machine | MacBook, Apple M3 Pro (12 cores, 18 GB), macOS 27.2.1 | PC, AMD Ryzen 7 9800X3D (8 cores, 32 GB), Windows 11 |
-| lazygitGo | `2811a02c`; Flit `7994e33e` | `bd6f4a4a`; memory table `584821ae`; Flit `7994e33e` |
+| lazygitGo | `2811a02c`; Flit `6bdf6bdd` with the `FLT2` index changes | `bd6f4a4a`; memory table `584821ae`; Flit `7994e33e` |
 | Git, Go | 2.56.0, 1.27.3 | 2.51.0, 1.27.3 |
-| Kernel commit | `ce2a5e4ba8a6` (1,513,565 commits, 97,555 tracked files) | `204d9a62039b` (1,528,142 commits, 98,139 tracked files) |
+| Kernel commit | `ce2a5e4ba8a6` (1,513,565 commits, 97,555 tracked files); Flit `19ccdec18fd3` (98,370 tracked files) | `204d9a62039b` (1,528,142 commits, 98,139 tracked files) |
 | Commit-graph | `git commit-graph write --reachable` | `git commit-graph write --reachable` |
 
 The two columns differ in lazygitGo version and kernel commit as well as in system, so they do not compare the systems alone.
@@ -146,22 +146,29 @@ Reading more history never starts over: each page reads only the commits after t
 
 | | macOS | Windows |
 | --- | ---: | ---: |
-| Kernel commit | `ce2a5e4ba8a6` | `204d9a62039b` |
-| Files indexed (11 of them large) | 97,402 | 98,091 |
-| All indexes ready | 14.17 s | 21.3 s |
-| Index size, with manifest and block indexes | 103.6 MB | 100.8 MB |
+| Index format | `FLT2` | `FLT1` (earlier) |
+| Kernel commit | `19ccdec18fd3` | `204d9a62039b` |
+| Files indexed (11 of them large) | 98,218 | 98,091 |
+| All indexes ready | 12.91 s | 21.3 s |
+| Index size, with manifest and block indexes | 123.0 MB | 100.8 MB |
 
 <details>
 <summary>Query times</summary>
 
-Only `prompt` ignored case in this table.
+The first three queries match case and the others ignore it. **The Windows times are from the earlier engine and have not been measured again**, so the two systems cannot be compared here. A dash means not measured or, under *First 500*, fewer than 500 matches.
+
+On the same Mac and checkout, the earlier engine took 3.8–4.6 s for the Chinese and mixed queries and 1.76 s for `properties`.
 
 | Query | Matches (macOS / Windows) | Files (macOS / Windows) | First 500: macOS | First 500: Windows | All results: macOS | All results: Windows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `spin_lock_irqsave` | 15,920 / 16,000 | 3,444 / 3,456 | 14.8 ms | 23.5 ms | 126.6 ms | 271.1 ms |
-| `dma_alloc_coherent` | 2,028 / 2,010 | 852 / 849 | 37.7 ms | 81.6 ms | 70.8 ms | 169.2 ms |
-| `TODO` | 6,425 / 6,467 | 3,184 / 3,201 | 143.9 ms | 270.4 ms | 1,482.7 ms | 3,224.4 ms |
-| `prompt` | 1,120 / 1,118 | 331 / 329 | 345.5 ms | 597.0 ms | 452.1 ms | 796.3 ms |
+| `spin_lock_irqsave` | 16,019 / 16,000 | 3,455 / 3,456 | 13.4 ms | 23.5 ms | 70.3 ms | 271.1 ms |
+| `dma_alloc_coherent` | 2,009 / 2,010 | 848 / 849 | 32.1 ms | 81.6 ms | 49.2 ms | 169.2 ms |
+| `TODO` | 6,484 / 6,467 | 3,205 / 3,201 | 12.8 ms | 270.4 ms | 61.0 ms | 3,224.4 ms |
+| `prompt` | 1,122 / 1,118 | 333 / 329 | 219.9 ms | 597.0 ms | 277.5 ms | 796.3 ms |
+| `properties` | 38,914 / — | 9,095 / — | 17.0 ms | — | 247.1 ms | — |
+| `内存管理` | 47 / — | 24 / — | — | — | 11.2 ms | — |
+| `错误` | 513 / — | 110 / — | 11.8 ms | — | 12.5 ms | — |
+| `CPU 的` | 9 / — | 8 / — | — | — | 12.7 ms | — |
 
 </details>
 
@@ -172,8 +179,8 @@ Only `prompt` ignored case in this table.
 
 | Fixture | Cache | Build: macOS | Build: Windows | Match case: macOS | Match case: Windows | Ignore case: macOS | Ignore case: Windows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 14 logs, 2.05 GiB total | 34.9 MB | 2.53 s | 2.90 s | 25.2 ms | 34.2 ms | 110.3 ms | 95.8 ms |
-| 150 MiB single-line JSON | 2.61 MB | 394 ms | 405 ms | 0.26 ms | 1.57 ms | 2.92 ms | 4.09 ms |
+| 14 logs, 2.05 GiB total | 34.9 MB | 2.55 s | 2.90 s | 27.3 ms | 34.2 ms | 111.5 ms | 95.8 ms |
+| 150 MiB single-line JSON | 2.61 MB | 406 ms | 405 ms | 0.26 ms | 1.57 ms | 2.89 ms | 4.09 ms |
 
 Medians of five runs after one warm-up on the machines above. Queries include verification, ranking and list preparation, excluding typing delay and rendering. These synthetic files are repetitive. Frequent terms and regexes can require much more I/O. [Method, append latency and peak memory on macOS](docs/performance.md#flit-code-search)
 

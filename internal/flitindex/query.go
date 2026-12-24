@@ -3,6 +3,7 @@ package flitindex
 import (
 	"regexp/syntax"
 	"slices"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -76,6 +77,32 @@ func or(kids ...*node) *node {
 // Literal returns the query for files containing s, ignoring ASCII case.
 func Literal(s string) Query { return Query{lit(string(foldBytes(s)))} }
 
+// FoldedLiteral returns the query for files containing s under Unicode simple
+// case folding. Characters with no other case, such as Chinese, are looked up
+// as they are; one that has another case, such as é, only splits the text.
+func FoldedLiteral(s string) Query {
+	var kids []*node
+	for _, piece := range CaselessPieces(s) {
+		kids = append(kids, lit(string(foldBytes(piece))))
+	}
+	return Query{and(kids...)}
+}
+
+// CaselessPieces splits s at every character whose other cases the index does
+// not fold, and at bytes that are not UTF-8.
+func CaselessPieces(s string) (pieces []string) {
+	start := 0
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError || r >= utf8.RuneSelf && unicode.SimpleFold(r) != r {
+			pieces = append(pieces, s[start:i])
+			start = i + n
+		}
+		i += n
+	}
+	return append(pieces, s[start:])
+}
+
 // Selective reports whether the query can narrow the candidates at all.
 func (q Query) Selective() bool { return q.root != nil && q.root.op != opAll }
 
@@ -119,13 +146,18 @@ func analyze(re *syntax.Regexp) analysis {
 	switch re.Op {
 	case syntax.OpLiteral:
 		var b []byte
+		var pieces []*node
+		cut := func() {
+			pieces = append(pieces, lit(string(b)))
+			b = nil
+		}
 		for _, c := range re.Rune {
 			switch {
 			case c < utf8.RuneSelf:
 				b = append(b, fold(byte(c)))
 			case c == utf8.RuneError:
 				// Go regexps also match invalid UTF-8 bytes as RuneError.
-				return unknown(all)
+				cut()
 			case c == 'K' || c == 'ſ':
 				// Mixed exact and folded groups must use the same variant.
 				if c == 'K' {
@@ -133,12 +165,16 @@ func analyze(re *syntax.Regexp) analysis {
 				} else {
 					b = append(b, 's')
 				}
-			case re.Flags&syntax.FoldCase != 0:
-				// Unicode case folding is not mirrored by the index.
-				return unknown(all)
+			case re.Flags&syntax.FoldCase != 0 && unicode.SimpleFold(c) != c:
+				// The index does not fold this character, only what is around it.
+				cut()
 			default:
 				b = utf8.AppendRune(b, c)
 			}
+		}
+		if pieces != nil {
+			cut()
+			return unknown(and(pieces...))
 		}
 		return analysis{exact: []string{string(b)}, ok: true}
 	case syntax.OpCharClass:

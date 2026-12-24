@@ -49,7 +49,7 @@ func TestFlitPerformance(t *testing.T) {
 				paths = append(paths, name)
 			}
 		}
-		queries = []string{"spin_lock_irqsave", "dma_alloc_coherent", "TODO", "prompt"}
+		queries = []string{"spin_lock_irqsave", "dma_alloc_coherent", "TODO", "prompt", "properties", "内存管理", "错误", "CPU 的"}
 	case "logs", "json":
 		count := 1
 		block := bytes.Repeat([]byte("x"), 1<<20)
@@ -135,15 +135,17 @@ func TestFlitPerformance(t *testing.T) {
 	if fixture != "kernel" && len(live.large) != len(paths) {
 		t.Fatal("missing block index")
 	}
+	ignoreCase := []string{"prompt", "properties", "内存管理", "错误", "CPU 的", strings.ToLower(marker)}
 	for _, q := range queries {
 		var counts map[string]int
 		var pages []time.Duration
 		measure(q+" all", func() time.Duration {
 			var first time.Duration
-			o := workspaceSearchOptions{Query: q, CaseSensitive: q != "prompt" && q != strings.ToLower(marker), IndexDirectory: dir, live: live, rank: &searchRanking{}}
+			o := workspaceSearchOptions{Query: q, CaseSensitive: !slices.Contains(ignoreCase, q), IndexDirectory: dir, live: live, rank: &searchRanking{}}
 			start := time.Now()
 			o.rank.preview = func(page []workspaceSearchMatch) {
-				if len(page) != codeSearchPageSize {
+				// A short page is what ordinary files gave before the large ones.
+				if len(page) == 0 || len(page) > codeSearchPageSize {
 					t.Fatalf("unexpected page length %d", len(page))
 				}
 				rows := buildCodeSearchRows(rankWorkspaceSearchMatches(page, o), nil)

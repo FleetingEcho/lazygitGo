@@ -196,13 +196,14 @@ func (l *liveFlit) run(notify func(relist, compact bool)) {
 				save = time.After(5 * time.Second)
 			}
 		}
-		if relist || !before.Equal(l.updated) {
+		damaged := l.damaged.Load()
+		if relist || damaged || !before.Equal(l.updated) {
 			// A continuous checkout must not grow the overlay without bound.
-			notify(relist, l.saturated || l.memory >= flitOverlayLimit)
+			notify(relist, damaged || l.saturated || l.memory >= flitOverlayLimit)
 		}
 	}
 }
 
 func (l *liveFlit) needsCompaction() bool {
-	return len(l.delta) >= max(32, len(l.base.Files)/10) || l.saturated || l.memory >= flitOverlayLimit
+	return l.damaged.Load() || len(l.delta) >= max(32, len(l.base.Files)/10) || l.saturated || l.memory >= flitOverlayLimit
 }

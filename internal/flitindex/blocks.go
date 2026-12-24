@@ -49,16 +49,18 @@ func blockGrams(data []byte, visit func(uint32) bool) bool {
 }
 
 func (b *Blocks) MayContain(i int, query string, caseSensitive bool) bool {
+	// The indexed lookahead covers even a prefix made entirely of Kelvin signs.
+	pieces := []string{query[:min(32, len(query))]}
 	if !caseSensitive {
-		for _, c := range query {
-			if c >= 128 {
-				return true
-			}
+		pieces = CaselessPieces(pieces[0])
+	}
+	filter := b.record(i)[16+sha256.Size:]
+	for _, piece := range pieces {
+		if !blockGrams([]byte(piece), func(k uint32) bool { return filter[k>>3]&(1<<(k&7)) != 0 }) {
+			return false
 		}
 	}
-	// The indexed lookahead covers even a prefix made entirely of Kelvin signs.
-	filter := b.record(i)[16+sha256.Size:]
-	return blockGrams([]byte(query[:min(32, len(query))]), func(k uint32) bool { return filter[k>>3]&(1<<(k&7)) != 0 })
+	return true
 }
 
 // BuildBlocks verifies the old prefix rather than assuming growth implies
