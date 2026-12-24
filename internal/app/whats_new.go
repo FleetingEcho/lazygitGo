@@ -29,6 +29,8 @@ type featureNews struct {
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
+			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "commit-type-tags", title: "Commit types at a glance", text: "feat, fix, Merge and the like start a commit as a colored tag. Settings can turn it off.",
 			icon: tagsIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "Show commit types as tags") }},
 		{id: "request-writes", title: "Act on pull requests", text: "Comment, approve and merge, read CI logs and re-run failed checks without leaving the app.",
@@ -41,8 +43,6 @@ func whatsNew() []featureNews {
 			icon: remotesIcon, try: func(a *app) { a.openRemotePicker() }},
 		{id: "remote-language-servers", title: "Code intelligence on remote hosts", text: "Completion, definitions, rename and diagnostics work in SSH and container repositories too.",
 			icon: fileCodeIcon},
-		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
-			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "absorb", title: "Absorb staged changes", text: "Puts staged fixes into the commits that wrote those lines, after a preview.",
 			icon: stageIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
 		{id: "issues", title: "A page for issues", text: "Read, write and comment on issues beside the code.",
