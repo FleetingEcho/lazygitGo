@@ -723,7 +723,7 @@ func init() {
 		"Separated by commas. * crosses folders; on paths a glob is tried on the file name too":                            "쉼표로 구분. *는 폴더를 넘습니다. 경로에서는 파일 이름에도 적용됩니다",
 		"Separated by commas, any case":                                                                                    "쉼표로 구분, 대소문자 구분 없음",
 		"True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB": "문제일 때 참입니다. item, size, 각종 값과 glob() 같은 함수를 쓸 수 있습니다. 크기: size > 5 * MB",
-		"Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above":                    "셸로 저장소 루트에서 실행합니다. 종료 코드 0은 통과, 1은 경고, 그 이상은 위의 수준을 따릅니다",
+		"Run with your shell in the repository root. Exit 0 passes, any other code uses the level above":                   "셸로 저장소 루트에서 실행합니다. 종료 코드 0은 통과, 그 외에는 위의 수준을 따릅니다",
 		"Optional expression; the rule runs only when it is true":                                                          "선택 사항 표현식. 참일 때만 규칙이 실행됩니다",
 		"Optional. For added lines: only lines with one of these texts are tested, which keeps big pushes fast":            "선택 사항. 추가된 줄용: 이 텍스트 중 하나를 포함한 줄만 검사해 큰 푸시를 빠르게 유지합니다",
 		"What is said when it finds something. {count} is how many":                                                        "문제를 찾았을 때 표시할 문구. {count}는 개수",

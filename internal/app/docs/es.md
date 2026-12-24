@@ -468,7 +468,7 @@ Lo que una regla puede leer: asuntos, cuerpos o mensajes completos de los commit
 
 Las claves, los tokens y los archivos que no deben confirmarse se buscan en **cada commit** de un push, porque el remoto conserva un commit aunque otro posterior lo deshaga. Tus propias reglas pueden hacer lo mismo si leen `history-lines` o `history-paths`. Cuando los cambios son demasiado grandes para leerlos enteros, el hook lo dice y pregunta en lugar de darlos por buenos.
 
-Una regla de **Comando** se ejecuta en la raíz del repositorio. El código de salida 0 pasa, 1 avisa y uno mayor usa la gravedad del hook. Recibe los hechos como variables `LAZYGITGO_*` y como JSON por la entrada estándar, y se detiene a los 30 segundos salvo que fijes otro tiempo (máximo 600).
+Una regla de **Comando** se ejecuta en la raíz del repositorio. El código de salida 0 pasa; cualquier otro, o agotar el tiempo, usa la gravedad del hook. Recibe los hechos como variables `LAZYGITGO_*` y como JSON por la entrada estándar (con los commits y sus mensajes, los archivos cambiados y las líneas añadidas), y se detiene a los 30 segundos salvo que fijes otro tiempo (máximo 600).
 
 La pestaña **JSON** muestra el hook entero como texto, para editarlo o pegarlo. Solo se aplica si es válido.
 

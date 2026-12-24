@@ -252,3 +252,50 @@ func TestCommitHookFactsReadTheStagedChangesAsHistory(t *testing.T) {
 		t.Fatalf("history = %q, paths = %v", facts.History, facts.HistoryPaths)
 	}
 }
+
+// Bringing the main branch into a topic is not writing it again: only what the
+// topic adds itself is judged, once merged and once rebased.
+func TestPushHookFactsLeaveOutTheMainBranchBroughtIn(t *testing.T) {
+	session, _, _, git, write := pushFixture(t)
+	commit := func(name, text string) {
+		write(name, text)
+		git("add", "-A")
+		git("commit", "-qm", "write "+name)
+	}
+	git("switch", "-qc", "topic")
+	commit("topic.txt", "published on topic\n")
+	git("push", "-q", "-u", "origin", "topic")
+	git("switch", "-q", "main")
+	commit("main.js", "console.log(1)\n")
+	git("push", "-q")
+	git("switch", "-q", "topic")
+	check := func(how string, total int) {
+		t.Helper()
+		facts := hookHistory(t, session)
+		if facts.Total != total || !slices.Contains(facts.Paths, "mine.txt") || !strings.Contains(facts.Added, "+mine\n") {
+			t.Errorf("%s: total %d, paths %v, added %q", how, facts.Total, facts.Paths, facts.Added)
+		}
+		if slices.Contains(facts.Paths, "main.js") || strings.Contains(facts.Added, "console.log") {
+			t.Errorf("%s: the main branch is judged again: %v %q", how, facts.Paths, facts.Added)
+		}
+	}
+	commit("mine.txt", "mine\n")
+	git("merge", "-q", "--no-edit", "main")
+	check("merged", 2)
+	if facts := hookHistory(t, session); slices.Contains(facts.Paths, "topic.txt") || strings.Contains(facts.Added, "published on topic") {
+		t.Errorf("what the topic already published is judged again: %v %q", facts.Paths, facts.Added)
+	}
+	git("reset", "-q", "--hard", "HEAD~1")
+	git("rebase", "-q", "main")
+	facts := hookHistory(t, session)
+	if strings.Contains(facts.Added, "console.log") || !strings.Contains(facts.Added, "+mine\n") {
+		t.Errorf("rebased: %q", facts.Added)
+	}
+	// Merged into main, the topic's lines are new there although it was pushed.
+	git("switch", "-q", "main")
+	git("merge", "-q", "--no-ff", "--no-edit", "origin/topic")
+	facts = hookHistory(t, session)
+	if facts.Total != 2 || !strings.Contains(facts.Added, "+published on topic\n") {
+		t.Errorf("into main: total %d, added %q", facts.Total, facts.Added)
+	}
+}

@@ -935,7 +935,7 @@ func (a *app) hookRuleCard(i int) {
 			case matchExpr:
 				field("Expression", "True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB", example("len(item) > 72"), &d.value)
 			case matchCommand:
-				field("Command", "Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above", example("./scripts/check.sh"), &d.value)
+				field("Command", "Run with your shell in the repository root. Exit 0 passes, any other code uses the level above", example("./scripts/check.sh"), &d.value)
 				field("Time limit", "Seconds before it is stopped", strconv.Itoa(hooks.DefaultCommandTime), &d.timeout)
 			}
 		})

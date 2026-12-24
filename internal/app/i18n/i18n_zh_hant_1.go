@@ -751,7 +751,7 @@ var zhHantPart1 = map[string]string{
 	"Separated by commas. * crosses folders; on paths a glob is tried on the file name too":                            "用逗號分隔。* 可跨資料夾；用於路徑時也會對檔名嘗試比對",
 	"Separated by commas, any case":                                                                                    "用逗號分隔，不區分大小寫",
 	"True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB": "檢查的項目有問題時為真。可用 item、size、各項事實和 glob() 等函式；大小：size > 5 * MB",
-	"Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above":                    "用 shell 在儲存庫根目錄執行。結束碼 0 通過，1 提醒，更大則依上面的等級",
+	"Run with your shell in the repository root. Exit 0 passes, any other code uses the level above":                   "用 shell 在儲存庫根目錄執行。結束碼 0 通過，其他都依上面的等級處理",
 	"Optional expression; the rule runs only when it is true":                                                          "選填運算式；僅當為真時才執行此規則",
 	"Optional. For added lines: only lines with one of these texts are tested, which keeps big pushes fast":            "選填。針對新增行：只檢測含有這些文字之一的行，讓大型推送保持快速",
 	"What is said when it finds something. {count} is how many":                                                        "發現問題時顯示的話。{count} 是數量",

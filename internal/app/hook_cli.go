@@ -3,12 +3,12 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -134,7 +134,7 @@ func runGitHook(ctx context.Context, name string, args []string, stdin io.Reader
 	default:
 		facts, result, err = run.push(ctx, args, stdin)
 	}
-	if err != nil {
+	if err != nil && len(result.Findings) == 0 && len(result.Failures) == 0 {
 		return letThrough(err)
 	}
 	return run.answer(name, facts, result)
@@ -228,6 +228,7 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 	}
 	var all []hooks.Facts
 	var result hooks.Result
+	var failed error
 	scanner := bufio.NewScanner(stdin)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for scanner.Scan() {
@@ -268,7 +269,11 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 		}
 		facts, err := session.PushHookFacts(ctx, req)
 		if err != nil {
-			return nil, hooks.Result{}, err
+			// The other branches are judged all the same: one that cannot be
+			// read must not carry a blocked one through.
+			failed = err
+			fmt.Fprintln(r.stderr, trf("Could not check the branch %s: %s", branch, safeError(err)))
+			continue
 		}
 		facts.Root = r.root
 		one := hooks.Evaluate(ctx, active, facts, hookCommandRunner(r.root, false))
@@ -277,7 +282,7 @@ func (r *gitHookRun) push(ctx context.Context, args []string, stdin io.Reader) (
 		result.Failures = append(result.Failures, one.Failures...)
 		result.Ran += one.Ran
 	}
-	return all, result, scanner.Err()
+	return all, result, cmp.Or(failed, scanner.Err())
 }
 
 // isAncestor reports whether old is contained in new. An object this repository
@@ -298,9 +303,6 @@ func (r *gitHookRun) answer(name string, facts []hooks.Facts, result hooks.Resul
 		return 0
 	}
 	lines := hookFindingLines(result)
-	for _, f := range result.Failures {
-		lines = append(lines, trf("%s could not be judged: %s", f.HookName, f.Reason))
-	}
 	fmt.Fprintln(r.stderr, tr("lazygitGo hooks found:"))
 	for _, l := range lines {
 		fmt.Fprintln(r.stderr, "  "+l)
@@ -362,16 +364,7 @@ func (r *gitHookRun) record(name string, facts []hooks.Facts, result hooks.Resul
 // openHookTerminal opens the person's terminal, which is not standard input: a
 // pre-push hook's input is the list of refs. It returns nil when there is none.
 // A variable so tests never wait on a real terminal.
-var openHookTerminal = func() (*os.File, func()) {
-	if runtime.GOOS == "windows" {
-		return nil, func() {}
-	}
-	f, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		return nil, func() {}
-	}
-	return f, func() { _ = f.Close() }
-}
+var openHookTerminal = openTerminal
 
 // gitOutput is the first line Git prints for args in dir, "" when it fails.
 func gitOutput(dir string, args ...string) string {

@@ -468,7 +468,7 @@ What a rule reads: commit subjects, bodies or whole messages, author and committ
 
 Keys and tokens, and files that must not be committed, are looked for in **every commit** of a push, because the remote keeps a commit even when a later one undoes it. Your own rules can do the same by reading `history-lines` or `history-paths`. When the changes are too large to read in full, the hook says so and asks instead of passing.
 
-A **Command** rule runs in the repository root. Exit code 0 passes, 1 warns, any higher code uses the hook's severity. It gets the facts as `LAZYGITGO_*` variables and as JSON on standard input, and it is stopped after 30 seconds unless you set a time (at most 600).
+A **Command** rule runs in the repository root. Exit code 0 passes; any other code, or running out of time, uses the hook's severity. It gets the facts as `LAZYGITGO_*` variables and as JSON on standard input (commits with their messages, changed files and added lines included), and it is stopped after 30 seconds unless you set a time (at most 600).
 
 The **JSON** tab shows the whole hook as text, for editing or pasting. It is applied only when it is valid.
 

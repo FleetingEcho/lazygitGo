@@ -751,7 +751,7 @@ var japanesePart1 = map[string]string{
 	"Separated by commas. * crosses folders; on paths a glob is tried on the file name too":                            "カンマ区切り。* はフォルダをまたぎます。パスではファイル名にも適用されます",
 	"Separated by commas, any case":                                                                                    "カンマ区切り、大文字小文字は区別しません",
 	"True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB": "問題があるとき真になります。item、size、各種の値、glob() などが使えます。サイズ: size > 5 * MB",
-	"Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above":                    "シェルでリポジトリのルートで実行します。終了コード 0 は通過、1 は警告、それ以上は上のレベルに従います",
+	"Run with your shell in the repository root. Exit 0 passes, any other code uses the level above":                   "シェルでリポジトリのルートで実行します。終了コード 0 は通過、それ以外は上のレベルに従います",
 	"Optional expression; the rule runs only when it is true":                                                          "任意の式。真のときだけルールが実行されます",
 	"Optional. For added lines: only lines with one of these texts are tested, which keeps big pushes fast":            "任意。追加行用：これらのテキストのいずれかを含む行だけを判定し、大きなプッシュを速く保ちます",
 	"What is said when it finds something. {count} is how many":                                                        "問題を見つけたときに表示する文。{count} は件数",

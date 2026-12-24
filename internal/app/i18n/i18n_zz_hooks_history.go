@@ -5,6 +5,7 @@ package i18n
 func init() {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
+			"Could not check the branch %s: %s":  "无法检查分支 %s：%s",
 			"GitLab token":                       "GitLab 令牌",
 			"GitLab token: {count}":              "GitLab 令牌：{count}",
 			"Anthropic API key":                  "Anthropic API 密钥",
@@ -22,6 +23,7 @@ func init() {
 			"The branches a hook blocks are kept.": "被钩子阻止的分支会保留。",
 		},
 		"zh-Hant": {
+			"Could not check the branch %s: %s":  "無法檢查分支 %s：%s",
 			"GitLab token":                       "GitLab 權杖",
 			"GitLab token: {count}":              "GitLab 權杖：{count}",
 			"Anthropic API key":                  "Anthropic API 金鑰",
@@ -39,6 +41,7 @@ func init() {
 			"The branches a hook blocks are kept.": "被鉤子阻止的分支會保留。",
 		},
 		"ja": {
+			"Could not check the branch %s: %s":  "ブランチ %s を確認できませんでした: %s",
 			"GitLab token":                       "GitLab トークン",
 			"GitLab token: {count}":              "GitLab トークン: {count}",
 			"Anthropic API key":                  "Anthropic API キー",
@@ -56,6 +59,7 @@ func init() {
 			"The branches a hook blocks are kept.": "フックがブロックしたブランチは残します。",
 		},
 		"ko": {
+			"Could not check the branch %s: %s":  "브랜치 %s을(를) 확인하지 못했습니다: %s",
 			"GitLab token":                       "GitLab 토큰",
 			"GitLab token: {count}":              "GitLab 토큰: {count}",
 			"Anthropic API key":                  "Anthropic API 키",
@@ -73,6 +77,7 @@ func init() {
 			"The branches a hook blocks are kept.": "훅이 차단한 브랜치는 유지됩니다.",
 		},
 		"es": {
+			"Could not check the branch %s: %s":  "No se pudo comprobar la rama %s: %s",
 			"GitLab token":                       "Token de GitLab",
 			"GitLab token: {count}":              "Token de GitLab: {count}",
 			"Anthropic API key":                  "Clave de API de Anthropic",
@@ -90,6 +95,7 @@ func init() {
 			"The branches a hook blocks are kept.": "Las ramas que bloquea un hook se conservan.",
 		},
 		"fr": {
+			"Could not check the branch %s: %s":  "Impossible de vérifier la branche %s : %s",
 			"GitLab token":                       "Jeton GitLab",
 			"GitLab token: {count}":              "Jeton GitLab : {count}",
 			"Anthropic API key":                  "Clé d'API Anthropic",

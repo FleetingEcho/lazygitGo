@@ -751,7 +751,7 @@ var spanishPart1 = map[string]string{
 	"Separated by commas. * crosses folders; on paths a glob is tried on the file name too":                            "Separados por comas. * cruza carpetas; en rutas también se prueba con el nombre del archivo",
 	"Separated by commas, any case":                                                                                    "Separadas por comas, sin distinguir mayúsculas",
 	"True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB": "Verdadero cuando es un problema. Ve item, size, los hechos y funciones como glob(); tamaños: size > 5 * MB",
-	"Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above":                    "Se ejecuta con tu shell en la raíz del repositorio. Salida 0 pasa, 1 avisa, más usa el nivel de arriba",
+	"Run with your shell in the repository root. Exit 0 passes, any other code uses the level above":                   "Se ejecuta con tu shell en la raíz del repositorio. Salida 0 pasa; cualquier otra usa el nivel de arriba",
 	"Optional expression; the rule runs only when it is true":                                                          "Expresión opcional; la regla solo se ejecuta cuando es verdadera",
 	"Optional. For added lines: only lines with one of these texts are tested, which keeps big pushes fast":            "Opcional. Para líneas añadidas: solo se prueban las que tengan uno de estos textos, lo que acelera pushes grandes",
 	"What is said when it finds something. {count} is how many":                                                        "Lo que se dice al encontrar algo. {count} es cuántos",

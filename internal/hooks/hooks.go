@@ -455,9 +455,15 @@ func (r Result) Merge(next Result) Result {
 }
 
 // Runner runs a command rule and says what it printed and how it ended. A code
-// of 0 passes; 1 is a warning and anything more the hook's severity. The hook
+// of 0 passes and any other is a finding of the hook's severity, as is a
+// TimeoutError; another error means the command could not be judged. The hook
 // it is given carries the rule's Command and Timeout.
 type Runner func(ctx context.Context, hook Hook, facts Facts) (output string, code int, err error)
+
+// TimeoutError is a command stopped for taking longer than it may.
+type TimeoutError struct{ Message string }
+
+func (e *TimeoutError) Error() string { return e.Message }
 
 // ItemLimit is how many items a finding lists.
 const ItemLimit = 40
