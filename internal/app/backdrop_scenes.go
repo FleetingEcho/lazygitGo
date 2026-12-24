@@ -1,7 +1,9 @@
 package app
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
@@ -9,7 +11,8 @@ import (
 )
 
 // The background effects besides stars and rain: snow, petals and leaves that
-// fall, bubbles that rise, fireflies that wander, an aurora, power lines and fireworks. Where each thing is follows from its
+// fall, bubbles that rise, fireflies that wander, lanterns, an aurora, power lines, fireworks and an ink
+// landscape. Where each thing is follows from its
 // number and the time alone, so nothing is kept between pictures.
 
 // backdropScene is what sets one of these effects apart.
@@ -54,6 +57,11 @@ var backdropScenes = map[string]*backdropScene{
 		night: sceneTints("#ffc766", "#ff6474", "#6db6ff", "#8ff0b4"), day: sceneTints("#c98a10", "#d8374e", "#2f74d0", "#1f9d62")},
 	"bubbles": {layOut: layOutBubbles,
 		night: sceneTints("#cfe6ff", "#d9f3ff", "#e2dcff", "#d5fff4"), day: sceneTints("#4f86c0", "#4a9bb8", "#7a76c4", "#4aa091")},
+	"lanterns": {layOut: layOutLanterns,
+		night: sceneTints("#ff9c40", "#ffb257", "#ff8136", "#ffc56c"), day: sceneTints("#e07a1c", "#e8912f", "#d8601a", "#eba83c")},
+	// Far hills, near hills, the moon of a dark theme, and what moves among them.
+	"ink": {faint: true, rate: inkRate, paint: paintInk,
+		night: sceneTints("#8ea6bd", "#c2d0dc", "#f4ebd2", "#dfe8f0"), day: sceneTints("#6c7d8c", "#2b3640", "#2b3640", "#1f272e")},
 	"fireflies": {layOut: layOutFireflies,
 		night: sceneTints("#e8f26b", "#ffd96a", "#c6f07a", "#ffe9a0"), day: sceneTints("#c79a12", "#d08a1a", "#9aa61e", "#c9a02c")},
 }
@@ -121,21 +129,9 @@ type sceneChoice struct {
 	// random has fireworks come by chance, and seed sets which there are.
 	random bool
 	seed   int
-	// turn tells one time the scene was chosen from the next.
-	turn int64
 }
 
 var currentScene atomic.Pointer[sceneChoice]
-
-// sceneTurns counts the times a scene took the place of another effect.
-var sceneTurns atomic.Int64
-
-// sceneBegan is when, on the effect's clock, the turn that is drawn began: with
-// its first picture.
-var sceneBegan struct {
-	turn    int64
-	seconds float64
-}
 
 func setScene(settings appSettings) {
 	scene := backdropScenes[settings.BackdropEffect]
@@ -148,12 +144,6 @@ func setScene(settings appSettings) {
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
-	// Another speed or amount goes on with the scene that runs.
-	if last := currentScene.Load(); last != nil && last.name == choice.name && last.random == choice.random {
-		choice.turn = last.turn
-	} else {
-		choice.turn = sceneTurns.Add(1)
-	}
 	currentScene.Store(choice)
 }
 
@@ -162,9 +152,7 @@ type sceneMoment struct {
 	choice  sceneChoice
 	sheet   ui.Rect
 	seconds float64
-	// began is what seconds was when the scene was chosen.
-	began float64
-	floor backdropFloor
+	floor   backdropFloor
 }
 
 // sceneSprites are the things of the moment last drawn, which every panel shows
@@ -174,15 +162,19 @@ var sceneSprites struct {
 	sprites []backdropSprite
 }
 
+// sceneComesUp is how long a scene that paints itself takes to show in full.
+const sceneComesUp = 3.5
+
+// early reports whether a thing on its turn-th way set out before the scene
+// began. It is left out, so that the scene starts empty and fills as one after
+// the other sets out. A picture that stands still has them all.
+func (now sceneMoment) early(turn int) bool { return turn == 0 && now.seconds > 0 }
+
 // drawScene paints the part of the scene that shows in r.
 func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strength float32) {
 	seconds := backdropSeconds(p)
 	sheet := backdropSheetOr(r)
-	// At zero the effect stands still, and has yet to begin.
-	if sceneBegan.turn != choice.turn && seconds > 0 {
-		sceneBegan.turn, sceneBegan.seconds = choice.turn, seconds
-	}
-	now := sceneMoment{choice: *choice, sheet: sheet, seconds: seconds, began: sceneBegan.seconds}
+	now := sceneMoment{choice: *choice, sheet: sheet, seconds: seconds}
 	if choice.scene.lands {
 		now.floor = floorNow(sheet, seconds)
 	}
@@ -198,6 +190,10 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 		strength = max(strength, 0.85)
 	}
 	if choice.scene.paint != nil {
+		// The fireworks open on a dark sky; the others come up out of nothing.
+		if !choice.scene.shows && seconds > 0 {
+			strength *= float32(easeIn(seconds / sceneComesUp))
+		}
 		choice.scene.paint(p, r, now, tints, strength)
 		return
 	}
@@ -264,6 +260,9 @@ func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 		near := rainNoise(i, 1)
 		near *= near
 		f := now.fall(i, 26+44*near+8*rainNoise(i, 2), 0.7, 6+14*rainNoise(i, 3), 0.5+0.9*rainNoise(i, 6))
+		if now.early(f.turn) {
+			continue
+		}
 		alpha := 0.35 + 0.5*near
 		if f.rest > 0 {
 			if !now.lies(f) {
@@ -317,6 +316,9 @@ func (now sceneMoment) flutter(sprites []backdropSprite, kind spriteKind, area, 
 			near *= near
 		}
 		f := now.fall(i, 28+18*rainNoise(i, 2)+16*near, lie, swing*(0.5+0.5*rainNoise(i, 3)), beat)
+		if now.early(f.turn) {
+			continue
+		}
 		pace := math.Sqrt(now.choice.speed)
 		phase := 2 * math.Pi * rainNoise(i, 8)
 		// It leans into its swing, turns slowly round and shows now its face
@@ -370,6 +372,9 @@ func layOutBubbles(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 		at := now.seconds + cycle*rainNoise(i, 4)
 		turn := int(at / cycle)
 		at -= float64(turn) * cycle
+		if now.early(turn) {
+			continue
+		}
 		aloft := min(at, tall/speed)
 		x := float64(now.sheet.X) + rainNoise(i, 20+turn)*float64(now.sheet.W) +
 			(4+7*rainNoise(i, 5))*math.Sin((0.9+0.8*rainNoise(i, 6))*aloft+2*math.Pi*rainNoise(i, 8))
@@ -401,9 +406,61 @@ func layOutFireflies(now sceneMoment, sprites []backdropSprite) []backdropSprite
 		y := float64(now.sheet.Y) + rainNoise(i, 2)*float64(now.sheet.H) + 60*wave(16, 0.05, 0.12) + 26*wave(18, 0.2, 0.45) + 6*wave(20, 0.9, 1.6)
 		// It lights up for a while and goes nearly dark for longer.
 		lit := max(wave(22, 0.5, 1.1), 0)
+		// They come one by one.
+		shown := 1.0
+		if now.seconds > 0 {
+			if shown = easeIn((now.seconds - 18*rainNoise(i, 4)) / 2); shown == 0 {
+				continue
+			}
+		}
 		sprites = append(sprites, backdropSprite{kind: spriteGlow, x: float32(x), y: float32(y), size: float32(1.8 + 1.1*rainNoise(i, 3)),
-			alpha: float32(0.1 + 0.85*lit), tint: i % 4})
+			alpha: float32((0.1 + 0.85*lit) * shown), tint: i % 4})
 	}
+	return sprites
+}
+
+// firstLanterns are when the first of them set out, in seconds.
+var firstLanterns = [...]float64{0.2, 3.5, 6.5, 9, 11}
+
+// layOutLanterns has paper lanterns rise from below the window and shrink away
+// into the sky: at first one, then another, then more and more. All of them lean with the same slow wind.
+func layOutLanterns(now sceneMoment, sprites []backdropSprite) []backdropSprite {
+	t := now.seconds * now.choice.speed
+	w, h := float64(now.sheet.W), float64(now.sheet.H)
+	for i := range now.perArea(15000) {
+		// Most are far off: small, dim and slow.
+		near := rainNoise(i, 1)
+		near *= near * math.Sqrt(near)
+		size := 3.2 + 13*near
+		wait := 1 - rainNoise(i, 4)
+		pace := 9 + 5*rainNoise(i, 2) + 15*near
+		if i < len(firstLanterns) {
+			// The first are near enough to be seen.
+			near, size, pace = 0.5-0.09*float64(i), 9.7-1.2*float64(i), 24-2*float64(i)
+		}
+		// Its flame is the first of it to be hidden, and its glow the last.
+		below := 2.6 * size
+		cycle := (h + 2*below) / pace
+		if i < len(firstLanterns) {
+			wait = min(firstLanterns[i]/cycle, 1)
+		}
+		at := t + cycle*(1-wait)
+		turn := int(at / cycle)
+		if now.early(turn) {
+			continue
+		}
+		up := at/cycle - float64(turn)
+		beat, phase := 0.25+0.2*rainNoise(i, 6), 2*math.Pi*rainNoise(i, 8)
+		wind := math.Sin(0.06*t + 1.3*up)
+		x := float64(now.sheet.X) + (rainNoise(i, 20+turn)*1.1-0.05)*w + (24+40*near)*wind + (3+9*near)*math.Sin(beat*t+phase)
+		y := float64(now.sheet.Y) + h + below - up*(h+2*below)
+		flame := 0.9 + 0.06*math.Sin(5.1*t+phase) + 0.04*math.Sin(11.3*t+3*phase)
+		sprites = append(sprites, backdropSprite{kind: spriteLantern, x: float32(x), y: float32(y), size: float32(size * (1.12 - 0.3*up)),
+			angle: float32(0.05*wind + 0.09*math.Cos(beat*t+phase)), squash: float32(flame),
+			alpha: float32((0.5 + 0.42*math.Sqrt(near)) * (1 - 0.4*up)), tint: i % 4})
+	}
+	// The near ones hang in front.
+	slices.SortStableFunc(sprites, func(a, b backdropSprite) int { return cmp.Compare(a.size, b.size) })
 	return sprites
 }
 
