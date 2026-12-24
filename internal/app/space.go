@@ -39,6 +39,7 @@ func setBackdrop(settings appSettings) {
 		backdropTurn.Add(1)
 	}
 	setScene(settings)
+	endOtherEffectShown(settings.BackdropEffect)
 	scene := currentScene.Load()
 	backdropLands.Store(settings.BackdropEffect == "rain" || scene != nil && scene.scene.lands)
 	rainLightning.Store(settings.RainLightning)

@@ -10,7 +10,7 @@ import (
 )
 
 // The ink landscape is a wash painting: ridge behind ridge, each dark along its
-// top and lost in the mist at its foot, and water in front.
+// top and lost in the mist at its foot, and water in front, under a low warm sun.
 // By night it is not that picture turned round, which would look like a negative:
 // the moon is out, the sky holds a little of its light, and the hills stand before it as shadows, the
 // nearer the darker, with pale mist at their feet.
@@ -202,7 +202,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 })
 
-// inkShader shows the hills through the mist that drifts between them.
+// inkShader shows the hills through the mist that drifts between them, and the sun
+// behind them.
 var inkShader = sync.OnceValue(func() *shader.Shader {
 	return shader.MustCompile(`package main
 
@@ -235,6 +236,20 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	veil := thick * 0.055 * (1 - 0.7*water) * Strength * smoothstep(0.2, 0.5, q.y) * smoothstep(1, 0.75, q.y)
 	c := vec4(Tints[0].rgb, 1) * veil
 	c = vec4(tint, 1)*a + c*(1-a)
+	// The sun stands behind all that. The hills hide it and most of its glow.
+	strength := min(Strength, 1)
+	away := length((q - vec2(0.735, 0.2)) * vec2(Aspect, 1))
+	sun := (0.34*exp(-away*away*22) + 0.1*exp(-away*3.5)) * strength * mix(1, 0.35, hills.b)
+	soft := 0.6 / (pixelScale() * rectSize().y)
+	disc := (1 - smoothstep(0.052-soft, 0.052+soft, away)) * (1 - hills.b) * strength
+	sun = mix(sun, 0.95-0.3*thick, disc)
+	if water > 0 {
+		// It lies on the water in pieces, below where it stands.
+		off := q.y - shore
+		path := (q.x - 0.735) * Aspect / (0.05 + 0.3*off)
+		sun += exp(-path*path) * smoothstep(0.5, 0.68, wave) * 0.55 * smoothstep(-0.005, 0.02, off) * strength
+	}
+	c += vec4(Tints[2].rgb, 1) * clamp(sun, 0, 1) * (1 - c.a)
 	grain := (fract(sin(dot(dst.xy, vec2(12.9898, 78.233)))*43758.5453) - 0.5) / 200
 	return clamp(c+grain*min(c.a*12, 1), 0, 1)
 }
@@ -402,9 +417,11 @@ func paintInk(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, stren
 // paintInkSimply washes three ridges in, in strips, where there is no GPU.
 func paintInkSimply(p *ui.Painter, sheet ui.Rect, tints [4]s.Color, strength float32, night bool) {
 	const wide = 6
-	if size := sheet.H * 0.036; night {
-		p.Fill(ui.Rect{X: sheet.X + sheet.W*0.735 - size, Y: sheet.Y + sheet.H*0.2 - size, W: 2 * size, H: 2 * size}, tints[2].Alpha(min(0.8*strength, 1)), size)
+	size, light := sheet.H*0.052, float32(0.95)
+	if night {
+		size, light = sheet.H*0.036, 0.8
 	}
+	p.Fill(ui.Rect{X: sheet.X + sheet.W*0.735 - size, Y: sheet.Y + sheet.H*0.2 - size, W: 2 * size, H: 2 * size}, tints[2].Alpha(min(light*strength, 1)), size)
 	for layer := range 3 {
 		n := float64(layer)
 		for left := float32(0); left < sheet.W; left += wide {

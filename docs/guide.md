@@ -447,7 +447,7 @@ animations reduced in the system's settings, the line stands still.
 ### Your own background effects
 
 **Settings → Appearance → Background effect** has a **+** button for an effect of
-your own. Describe what you want, copy the prompt into any AI assistant, and
+your own. Describe what you want, copy the prompt from **View AI prompt** into any AI assistant, and
 paste its answer back. The effect runs in the preview as soon as it works;
 otherwise the dialog names the line that is wrong and has a second prompt to send
 back. **Save and use** adds it to the list, where the pencil edits or deletes it.
@@ -455,9 +455,14 @@ back. **Save and use** adds it to the list, where the pencil edits or deletes it
 An effect is a small shader: it only draws, and cannot read files or use the
 network. lazygitGo first compiles it in a process of its own, and refuses loops
 that would hold up the graphics card. One that fails later is left out with a
-message, and one that was new on screen when the app closed unexpectedly stays
-off until you press **Try again**. The files are in the `background-effects`
+message, and one that was on screen when the app closed unexpectedly stays off
+until you press **Try again**. The files are in the `background-effects`
 folder of the app's data directory.
+
+It also looks for quick flashing, which can trigger seizures. An effect that
+flashes more than three times a second does not play until you choose **Play it
+anyway**, and one that would only flash when sped up plays at 1.00× at most. The
+check looks at samples, so it can miss an effect that flashes rarely.
 
 With an effect or a picture behind Home, the frame button at the top right leaves
 only that on screen. Press it again, or Escape, to bring Home back.

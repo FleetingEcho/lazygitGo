@@ -3,8 +3,12 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"image"
+	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +24,21 @@ func TestEffectCheckProcess(t *testing.T) {
 		t.Skip("only as a process of its own")
 	case "crash":
 		os.Exit(2)
+	case "hog":
+		if limitEffectCheck() != nil {
+			os.Exit(0)
+		}
+		var kept [][]byte
+		for len(kept) < 2*effectCheckMemory>>24 {
+			block := make([]byte, 1<<24)
+			for i := 0; i < len(block); i += 4096 {
+				block[i] = 1
+			}
+			kept = append(kept, block)
+			time.Sleep(time.Millisecond)
+		}
+		runtime.KeepAlive(kept)
+		os.Exit(0)
 	}
 	code, _ := runEffectCheck([]string{effectCheckArgument}, os.Stdin, os.Stdout)
 	os.Exit(code)
@@ -75,11 +94,12 @@ func TestReadEffect(t *testing.T) {
 	}
 	for name, source := range map[string]string{
 		"example":                effectExample,
+		"objects":                effectObjects,
 		"without its first line": strings.TrimPrefix(effectExample, "package main\n"),
 		"loops":                  body("const n = 3\nx := 0.0\nfor i := 0; i < 2*n; i++ { for j := 8; j > 0; j -= 2 { if j == 4 { continue }\nx += float(i) } }\nfor k := range 4 { x += float(k) }\nreturn vec4(x)"),
 	} {
 		full, cost, err := readEffect(source)
-		if err != nil || cost < 1 || cost > 5000 {
+		if err != nil || cost < 1 || cost > 6000 {
 			t.Errorf("%s: cost %d, %v", name, cost, err)
 			continue
 		}
@@ -96,23 +116,23 @@ func TestCleanEffectSource(t *testing.T) {
 			t.Errorf("cleaned %q", got)
 		}
 	}
-	if !strings.Contains(effectPrompt("red fish"), "red fish") || !strings.Contains(effectPrompt(""), effectExample) {
+	if !strings.Contains(effectPrompt("red fish"), "red fish") || !strings.Contains(effectPrompt(""), effectExample) || !strings.Contains(effectPrompt(""), effectObjects) {
 		t.Error("the prompt lacks the wish or the example")
 	}
 }
 
 func TestEffectIsCompiledInAnotherProcess(t *testing.T) {
 	checksEffectsApart(t)
-	if _, err := buildEffect(context.Background(), effectExample); err != nil {
+	if _, err := buildEffect(context.Background(), effectExample, ""); err != nil {
 		t.Fatal(err)
 	}
-	_, err := buildEffect(context.Background(), "package main\nfunc Effect(pos vec2) vec4 {\n\treturn vec4(missing)\n}\n")
+	_, err := buildEffect(context.Background(), "package main\nfunc Effect(pos vec2) vec4 {\n\treturn vec4(missing)\n}\n", "")
 	var known *effectError
 	if !errors.As(err, &known) || known.line != 3 || !strings.Contains(known.text, "missing") {
 		t.Fatalf("an error of the compiler: %v", err)
 	}
 	t.Setenv("LAZYGITGO_TEST_EFFECT", "crash")
-	if _, err := buildEffect(context.Background(), effectExample); err == nil || !strings.Contains(err.Error(), "crashed") {
+	if _, err := buildEffect(context.Background(), effectExample, ""); err == nil || !strings.Contains(err.Error(), "crashed") {
 		t.Fatalf("a crash of the compiler: %v", err)
 	}
 }
@@ -176,8 +196,12 @@ func TestAddingABackgroundEffect(t *testing.T) {
 		t.Fatal(a.crash)
 	}
 	trial := filepath.Join(dir, customEffectDir, strings.TrimPrefix(setting, customBackdropPrefix)+customTrialFile)
-	if _, err := os.Stat(trial); err != nil {
-		t.Errorf("nothing tells that it is new on screen: %v", err)
+	shown := func() int {
+		markers, _ := filepath.Glob(filepath.Join(dir, customEffectDir, "*"+customShownFile))
+		return len(markers)
+	}
+	if shown() != 1 {
+		t.Error("nothing tells that it is on screen")
 	}
 	again := func() {
 		customEffects.Lock()
@@ -185,12 +209,24 @@ func TestAddingABackgroundEffect(t *testing.T) {
 		customEffects.Unlock()
 		setBackdrop(a.settings)
 	}
+	// Another app that starts meanwhile leaves it alone.
+	again()
+	if effect, _ := customEffectNow(setting); effect.halted || shown() != 1 {
+		t.Fatal("an app that runs counts as one that crashed")
+	}
+	settle("effect in the other app", func() bool { return currentScene.Load() != nil })
 	// The app ended while it was showing: it waits for the user.
+	h.tester.Advance(time.Minute)
+	setScene(appSettings{})
+	effectShown.Lock()
+	_ = effectShown.marker.Close()
+	effectShown.id, effectShown.marker = "", nil
+	effectShown.Unlock()
 	again()
 	if effect, _ := customEffectNow(setting); effect.fault == "" || effect.name != "Lights" || currentScene.Load() != nil {
 		t.Fatalf("it shows after a crash: %+v", effect)
 	}
-	endEffectTrials()
+	endEffectShown()
 	if _, err := os.Stat(trial); err != nil {
 		t.Error("an orderly end forgets the crash")
 	}
@@ -198,9 +234,13 @@ func TestAddingABackgroundEffect(t *testing.T) {
 	setBackdrop(a.settings)
 	settle("effect again", func() bool { return currentScene.Load() != nil })
 	h.tester.Advance(time.Second)
-	endEffectTrials()
-	if _, err := os.Stat(trial); err == nil {
-		t.Error("an orderly end counts as a crash")
+	if shown() != 1 {
+		t.Error("nothing tells that it is on screen again")
+	}
+	// Another effect in its place, as an orderly end, leaves no marker.
+	setBackdrop(appSettings{BackdropEffect: "snow"})
+	if _, err := os.Stat(trial); err == nil || shown() != 0 {
+		t.Error("an effect that left the screen counts as showing")
 	}
 	// One that no longer compiles is told of, and the app goes on without it.
 	if err := os.WriteFile(files[0], []byte("// Name: Lights\npackage main\n"), 0o644); err != nil {
@@ -323,6 +363,11 @@ func TestEffectShots(t *testing.T) {
 	h.waitFor(t, "effect", a.effectReady)
 	h.tester.Advance(time.Second)
 	saveScreenshot(t, shots, "effect-editor-zh", h.tester)
+	h.clickButton(t, "查看 AI 提示词")
+	h.refresh()
+	h.tester.Advance(time.Second)
+	saveScreenshot(t, shots, "effect-prompt-zh", h.tester)
+	a.effectEditor.promptOpen = false
 	a.effectEditor.source = "package main\nfunc Effect(pos vec2) vec4 {\n\treturn vec4(oops)\n}"
 	h.refresh()
 	h.tester.Advance(effectTyping + time.Millisecond)
@@ -341,4 +386,257 @@ func TestEffectShots(t *testing.T) {
 	h.tester.Advance(time.Second)
 	h.refresh()
 	saveScreenshot(t, shots, "effect-setting-zh", h.tester)
+}
+
+// Code that means to hold up the graphics card or the app is refused, whatever
+// it hides behind.
+func TestHostileEffectsAreRefused(t *testing.T) {
+	body := func(code string) string {
+		return "package main\nfunc Effect(pos vec2) vec4 {\nx := 0.0\n" + code + "\nreturn vec4(x)\n}\n"
+	}
+	const work = "{ x += sin(x) }"
+	var chain strings.Builder
+	chain.WriteString("package main\nconst c0 = 1\n")
+	for i := 1; i <= 60; i++ {
+		fmt.Fprintf(&chain, "const c%d = c%d + c%d - c%d\n", i, i-1, i-1, i-1)
+	}
+	const loop, use = "A loop must count", "cannot use"
+	for _, c := range []struct{ name, source, want string }{
+		{"a counter that overflows", body("for i := 2147483646; i <= 2147483647; i++ " + work), loop},
+		{"a counter too large to move", body("for i := 16777216.0; i < 16777220.0; i += 1.0 " + work), loop},
+		{"a step too small to move", body("for i := 100.0; i < 100.1; i += 0.0000001 " + work), loop},
+		{"constants past the limit", body("for i := 0; i < 1000000*1000000-999999999999; i++ " + work), loop},
+		{"a constant lost in rounding", "package main\nconst n = (1180591620717411303425 - 1180591620717411303424) * 1000000\n" + strings.TrimPrefix(body("for i := 0; i < n; i++ "+work), "package main\n"), loop},
+		{"a constant of two values", "package main\nconst n = 4\nvar Time float\nfunc f() float {\nvar a [n]float\nreturn a[0]\n}\nfunc Effect(pos vec2) vec4 {\nconst n = 900000\nx := f()\nfor i := 0; i < n; i++ " + work + "\nreturn vec4(x)\n}", "An array holds"},
+		{"a constant of itself", "package main\nconst a = b\nconst b = a\n" + strings.TrimPrefix(body("for i := 0; i < a; i++ "+work), "package main\n"), loop},
+		{"iota", "package main\nconst iota = 0\n" + strings.TrimPrefix(body("for i := 0; i < iota; i++ "+work), "package main\n"), loop},
+		{"a counter in parentheses", body("for i := 0; i < 4; i++ { (i) = 0 }"), loop},
+		{"a counter in two of them", body("for i := 0; i < 4; i++ { ((i))-- }"), loop},
+		{"a counter among others", body("for i := 0; i < 4; i++ { x, i = 1.0, 0 }"), loop},
+		{"a counter of another loop", body("for i := 0; i < 4; i++ { for i = range 1 {} }"), loop},
+		{"a counter of a range", body("for i := range 4 { i = 0 }"), loop},
+		{"no condition", body("for " + work), loop},
+		{"only a condition", body("for x < 1 " + work), loop},
+		{"goto", body("again:\nx += 1\nif x < 9 { goto again }"), use},
+		{"a function in a variable", body("f := func() float { return 1.0 }\nx = f()"), use},
+		{"a call in parentheses", "package main\nfunc f() float {\nx := 0.0\nfor i := 0; i < 50000; i++ " + work + "\nreturn x\n}\nfunc Effect(pos vec2) vec4 { return vec4((f)()) }", "steps for each point"},
+		{"recursion in parentheses", "package main\nfunc f() float { return (f)() }\nfunc Effect(pos vec2) vec4 { return vec4(f()) }", "calls itself"},
+		{"loops in loops", body("for i := 0; i < 1000000; i++ { for j := 0; j < 1000000; j++ { for k := 0; k < 1000000; k++ " + work + "}}"), "steps for each point"},
+		{"constants of constants", chain.String() + strings.TrimPrefix(body("for i := 0; i < c60; i++ "+work), "package main\n"), loop},
+	} {
+		start := time.Now()
+		_, _, err := readEffect(c.source)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+		if took := time.Since(start); took > time.Second {
+			t.Errorf("%s: read in %v", c.name, took)
+		}
+	}
+	// Constants of constants are fine where they come to something.
+	short := strings.Join(strings.SplitAfter(chain.String(), "\n")[:12], "")
+	if _, _, err := readEffect(short + strings.TrimPrefix(body("for i := 0; i < c10; i++ "+work), "package main\n")); err != nil {
+		t.Errorf("a chain of constants: %v", err)
+	}
+	kept := effectReadTime
+	defer func() { effectReadTime = kept }()
+	effectReadTime = 0
+	if _, _, err := readEffect(effectExample); err == nil || !strings.Contains(err.Error(), "too long to check") {
+		t.Errorf("no end to the reading: %v", err)
+	}
+}
+
+func TestEffectCompilerHasALimitOfMemory(t *testing.T) {
+	checksEffectsApart(t)
+	t.Setenv("LAZYGITGO_TEST_EFFECT", "hog")
+	if _, err := checkEffectApart(context.Background(), "", ""); err == nil || !strings.Contains(err.Error(), "crashed") {
+		t.Fatalf("it took twice its limit: %v", err)
+	}
+}
+
+// The prompt shows over the dialog, whole and not to be changed.
+func TestEffectPromptIsReadAndCopied(t *testing.T) {
+	h := menuTestApp(t)
+	checksEffectsApart(t)
+	a := h.app
+	a.openEffectEditor("")
+	a.effectEditor.wish = "red fish"
+	h.refresh()
+	h.clickButton(t, "View AI prompt")
+	h.refresh()
+	if !h.tester.HasText(effectPrompt("red fish")) {
+		t.Fatalf("the prompt does not show: %q", h.texts())
+	}
+	h.clickButton(t, "Copy prompt")
+	h.refresh()
+	if copied := h.tester.Clipboard(); copied != effectPrompt("red fish") {
+		t.Errorf("copied %q", copied)
+	}
+	// Escape closes the prompt, and only then the dialog.
+	for _, want := range []bool{true, false} {
+		h.tester.Key(0, ui.KeyEscape)
+		h.refresh()
+		if a.effectEditor.promptOpen || a.effectEditor.open != want {
+			t.Fatalf("open %v, prompt %v, want the dialog open: %v", a.effectEditor.open, a.effectEditor.promptOpen, want)
+		}
+	}
+}
+
+func TestFlashesAreFound(t *testing.T) {
+	light := func(level func(seconds float32, x, y int) float64) func(float32, bool) *image.RGBA {
+		return func(seconds float32, _ bool) *image.RGBA {
+			picture := image.NewRGBA(image.Rect(0, 0, flashWide, flashTall))
+			for i := range flashWide * flashTall {
+				v := uint8(255 * min(max(level(seconds, i%flashWide, i/flashWide), 0), 1))
+				copy(picture.Pix[4*i:], []uint8{v, v, v, 255})
+			}
+			return picture
+		}
+	}
+	wave := func(rate, low, high float64) func(float32, int, int) float64 {
+		return func(seconds float32, _, _ int) float64 {
+			return low + (high-low)*(0.5+0.5*math.Sin(2*math.Pi*rate*float64(seconds)))
+		}
+	}
+	for _, c := range []struct {
+		name string
+		draw func(float32, bool) *image.RGBA
+		want effectFlash
+	}{
+		{"still", light(wave(0, 0.5, 0.5)), flashSteady},
+		{"slow breath", light(wave(0.5, 0, 1)), flashSteady},
+		{"two a second", light(wave(2, 0, 1)), flashFast},
+		{"five a second", light(wave(5, 0, 1)), flashFound},
+		{"ten a second", light(wave(10, 0, 1)), flashFound},
+		{"every picture", light(func(at float32, _, _ int) float64 { return float64(int(math.Round(float64(at)*backdropRate)) % 2) }), flashFound},
+		{"faint and quick", light(wave(5, 0.3, 0.38)), flashSteady},
+		{"a small lamp", light(func(at float32, x, y int) float64 {
+			if x == 4 && y == 4 {
+				return wave(5, 0, 1)(at, x, y)
+			}
+			return 0
+		}), flashSteady},
+		{"a corner", light(func(at float32, x, y int) float64 {
+			if x < 2 && y < 2 {
+				return wave(5, 0, 1)(at, x, y)
+			}
+			return 0
+		}), flashFound},
+		{"later on", light(func(at float32, x, y int) float64 {
+			if at > 3000 {
+				return wave(5, 0, 1)(at, x, y)
+			}
+			return 0
+		}), flashFound},
+		{"only in the light", func(at float32, dark bool) *image.RGBA {
+			if dark {
+				return light(wave(0, 0, 0))(at, dark)
+			}
+			return light(wave(5, 0, 1))(at, dark)
+		}, flashFound},
+		{"red", func(at float32, _ bool) *image.RGBA {
+			picture := image.NewRGBA(image.Rect(0, 0, flashWide, flashTall))
+			for i := range flashWide * flashTall {
+				picture.Pix[4*i] = uint8(150 * wave(5, 0, 1)(at, 0, 0))
+			}
+			return picture
+		}, flashFound},
+	} {
+		if got := findFlashes(context.Background(), c.draw); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	over, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := findFlashes(over, light(wave(0, 0, 0))); got != flashUnsure {
+		t.Errorf("out of time: %s", got)
+	}
+	if knownFlash(flashMark(flashSteady, "a"), "b") != "" || knownFlash(flashMark(flashSteady, "a"), "a") != flashSteady {
+		t.Error("what was found goes with other code")
+	}
+}
+
+const strobeEffect = `package main
+var Time float
+func Effect(pos vec2) vec4 {
+	return vec4(1, 1, 1, step(0, sin(Time*40)))
+}
+`
+
+// One that flashes waits for the user, in the dialog and from its file.
+func TestFlashingEffectAsksFirst(t *testing.T) {
+	h := menuTestApp(t)
+	dir := checksEffectsApart(t)
+	a := h.app
+	customEffects.update = a.update
+	a.openEffectEditor("")
+	a.effectEditor.source = strobeEffect
+	h.refresh()
+	h.tester.Advance(effectTyping + time.Millisecond)
+	h.refresh()
+	h.waitFor(t, "the check", func() bool { return a.effectEditor.program != nil })
+	h.refresh()
+	if a.effectReady() || !h.tester.HasText("Flashing lights") || a.effectEditor.program.canvas != nil {
+		t.Fatalf("a strobe plays unasked: %q", h.texts())
+	}
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		a.settings.Language = "zh-Hans"
+		h.refresh()
+		h.tester.Advance(time.Second)
+		saveScreenshot(t, shots, "effect-flash-zh", h.tester)
+		a.settings.Language = "en"
+		h.refresh()
+	}
+	h.clickButton(t, "Play it anyway")
+	h.refresh()
+	if !a.effectReady() {
+		t.Fatal("it cannot be kept once the user agrees")
+	}
+	a.saveEffectEditor()
+	h.refresh()
+	setting := a.settings.BackdropEffect
+	read := func() customEffect {
+		customEffects.Lock()
+		customEffects.read, customEffects.list = false, nil
+		customEffects.Unlock()
+		endEffectShown()
+		setBackdrop(a.settings)
+		h.waitFor(t, "the effect", func() bool { effect, _ := customEffectNow(setting); return !effect.building })
+		effect, _ := customEffectNow(setting)
+		return effect
+	}
+	if effect := read(); effect.flash != flashAccepted || effect.scene == nil {
+		t.Fatalf("the user is asked again: %+v", effect)
+	}
+	// Other code in the file is other code.
+	files, _ := filepath.Glob(filepath.Join(dir, customEffectDir, "*"+customEffectFile))
+	data, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files[0], []byte(strings.Replace(string(data), "Time*40", "Time*50", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if effect := read(); effect.flash != flashFound || effect.scene != nil {
+		t.Fatalf("changed code shows unasked: %+v", effect)
+	}
+	retryCustomEffect(setting)
+	setBackdrop(a.settings)
+	h.waitFor(t, "the effect the user agrees to", func() bool { return currentScene.Load() != nil })
+	if effect := read(); effect.flash != flashAccepted {
+		t.Fatalf("the answer is forgotten: %+v", effect)
+	}
+}
+
+func TestOrdinaryEffectsAreSteady(t *testing.T) {
+	checksEffectsApart(t)
+	for _, c := range []struct{ name, source string }{{"landscape", effectExample}, {"objects", effectObjects}} {
+		start := time.Now()
+		effect, err := buildEffect(context.Background(), c.source, "")
+		if err != nil || effect.flash != flashSteady {
+			t.Errorf("%s: %+v, %v", c.name, effect, err)
+			continue
+		}
+		t.Logf("%s: cost %d, checked in %v", c.name, effect.cost, time.Since(start))
+	}
 }
