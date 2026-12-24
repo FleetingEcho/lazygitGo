@@ -112,8 +112,33 @@ func TestIssuesPageShowsUnlessHidden(t *testing.T) {
 		t.Error("hidden Issues came back")
 	}
 	got := normalizeSectionOrder([]string{"code", "pull-requests", "changes"})
-	if at := slices.Index(got, "issues"); at < 1 || got[at-1] != "pull-requests" {
+	if at := slices.Index(got, "issues"); at < 0 || got[at+1] != "pull-requests" {
 		t.Errorf("an order saved before Issues puts it at %v", got)
+	}
+}
+
+func TestIssuesStandAbovePullRequests(t *testing.T) {
+	above := func(order []string) bool {
+		return slices.Index(order, "issues")+1 == slices.Index(order, "pull-requests")
+	}
+	if fresh := defaultSettings(); !above(fresh.SectionOrder) || !slices.Contains(fresh.VisibleSections, "issues") {
+		t.Errorf("a fresh profile has %v, showing %v", fresh.SectionOrder, fresh.VisibleSections)
+	}
+	old := defaultSettings()
+	old.IssuesPlacementMigrated = false
+	old.SectionOrder = slices.Clone(workspaceSectionIDs)
+	moved := normalizeSettings(old)
+	if !above(moved.SectionOrder) {
+		t.Errorf("an older profile keeps %v", moved.SectionOrder)
+	}
+	// Moved back, or somewhere else before, it stays.
+	moved.SectionOrder = slices.Clone(workspaceSectionIDs)
+	if again := normalizeSettings(moved); above(again.SectionOrder) {
+		t.Error("the user's own order was changed")
+	}
+	old.SectionOrder = append([]string{"issues"}, slices.DeleteFunc(slices.Clone(workspaceSectionIDs), func(id string) bool { return id == "issues" })...)
+	if own := normalizeSettings(old); own.SectionOrder[0] != "issues" {
+		t.Errorf("Issues left the user's place: %v", own.SectionOrder)
 	}
 }
 
