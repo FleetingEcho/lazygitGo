@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -692,24 +693,49 @@ func TestShellMakesRoomForMacOSWindowControls(t *testing.T) {
 	systemWindowControls = true
 	defer func() { systemWindowControls = was }()
 
-	_, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
+	s, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
 	tt.SetTitleBar(ui.TitleBar{Height: 28, Left: 72})
 	for _, label := range []string{"Minimize window", "Maximize window", "Full screen", "Close window"} {
 		if _, found := tt.Find(label); found {
 			t.Errorf("the macOS bar still draws the %q control", label)
 		}
 	}
-	mark, found := tt.Find("lazygitGo home")
+	first, found := tt.Find(s.tabs[0].title())
 	if !found {
-		t.Fatal("the macOS bar lost the app mark")
+		t.Fatal("the macOS bar lost its first tab")
 	}
-	if mark.X < 72 {
-		t.Errorf("the app mark starts at %v, inside the traffic lights' room of 72", mark.X)
+	if first.X < 72 {
+		t.Errorf("the first tab starts at %v, inside the traffic lights' room of 72", first.X)
 	}
 	if plus, found := tt.Find("New tab"); found {
 		if width := float32(tt.Image().Bounds().Dx()); plus.X+plus.W > width {
 			t.Errorf("the + runs past the window: %v+%v > %v", plus.X, plus.W, width)
 		}
+	}
+}
+
+// The app's mark is in the Home tab alone, not in a repository's.
+func TestShellShowsTheAppMarkInTheHomeTabOnly(t *testing.T) {
+	s, tt, _ := newShellTester(t, repository.Snapshot{Root: nativePath("/work/project")})
+	// What a tab draws is one name to assistive technology, so the mark is
+	// told by its orange branch.
+	marked := func(label string) bool {
+		t.Helper()
+		tab, found := tt.Find(label)
+		if !found {
+			t.Fatalf("the bar has no %q tab", label)
+		}
+		return areaHasColor(tt, ui.Rect{X: tab.X, Y: tab.Y, W: 30, H: tab.H}, st.Hex("#f5a742"))
+	}
+	readyShellTab(s, nativePath("/work/project"))
+	redraw()
+	tt.Frame()
+	hostedShot(t, "home-tab-both", tt)
+	if !marked("Home") {
+		t.Error("the Home tab lacks the app's mark")
+	}
+	if marked("project") {
+		t.Error("a repository's tab shows the app's mark")
 	}
 }
 

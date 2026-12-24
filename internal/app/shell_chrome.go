@@ -61,7 +61,6 @@ func (s *shell) titleBarView() {
 			// traffic lights take, so the spacer adds what is left.
 			ui.Box().Style(st.Dynamic(func() st.Attr { return st.Width(max(bar.Get().Left-10, 0)) }))
 		}
-		s.appMarkView()
 		s.tabStripView(func() float32 {
 			reserved := titleBarReserved
 			if systemWindowControls {
@@ -118,15 +117,6 @@ func (s *shell) updaterView() {
 				st.Background(st.Palette.Danger)).Hidden(func() bool { return version() == "" })
 		})
 	})
-}
-
-// appMarkView is the brand on the left: a quiet way back to the picker.
-func (s *shell) appMarkView() {
-	button := chromeButton().Style(st.Width(iconButtonWidth), st.Height(tabPillHeight), st.Background(st.Palette.Accent.Alpha(0.12)),
-		st.Hover(st.Background(st.Palette.SurfaceHover)))
-	button.Label(tr("lazygitGo home")).Tooltip(tr("lazygitGo — open the repository picker")).
-		OnClick(handler(func() { s.request(s.showHome) }))
-	button.Children(func() { appLogo(22) })
 }
 
 // plusView opens another repository: the picker, or the one the window already
@@ -214,9 +204,9 @@ func pillRadius(theme *ui.Theme) float32 {
 
 // tabFace is what a pill shows.
 type tabFace struct {
-	active, narrow, tiny, pinned, linked, overview, workbench, close, colored bool
-	title                                                                     string
-	color                                                                     st.Color
+	active, narrow, tiny, pinned, linked, overview, workbench, home, close, colored bool
+	title                                                                           string
+	color                                                                           st.Color
 }
 
 // tabView is one pill: its name and the close control on the page the pointer
@@ -312,7 +302,8 @@ func (s *shell) tabView(t *tab, width func() float32) {
 			trackUI()
 			w := width()
 			face := tabFace{active: active(), narrow: w < tabNarrowWidth, tiny: w < tabTinyWidth,
-				pinned: t.pinned, linked: t.linkedWorktree(), overview: t.isOverview(), workbench: t.isWorkbench(), title: t.title()}
+				pinned: t.pinned, linked: t.linkedWorktree(), overview: t.isOverview(), workbench: t.isWorkbench(),
+				home: t.isHome() && t.path() == "", title: t.title()}
 			face.close = (face.active || hovered.Get()) && s.canClose(t) && !face.tiny
 			face.color, face.colored = t.tabColor()
 			return face
@@ -359,6 +350,10 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 	}
 	if face.workbench && !face.narrow {
 		ui.Icon(workbenchIcon).Style(st.FontSize(12), linked)
+	}
+	if face.home && !face.narrow {
+		// The app names itself on its own page; a repository's tab has no mark.
+		appLogo(18)
 	}
 	if face.close && face.narrow {
 		// The close control takes the room the title would have, so a crowded

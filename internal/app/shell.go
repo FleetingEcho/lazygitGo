@@ -39,9 +39,8 @@ const (
 	// buttons, their gaps, and the bar's trailing padding.
 	windowControlsRoom float32 = 4*windowControlSize + 3*2 + 10
 	// titleBarReserved is the room the bar's fixed parts take: its padding,
-	// the app mark, the + and update buttons, the window controls, and their
-	// gaps.
-	titleBarReserved float32 = 286
+	// the + and update buttons, the window controls, and their gaps.
+	titleBarReserved float32 = 252
 )
 
 // windowCornerRadius rounds the app's surface inside its transparent window.
