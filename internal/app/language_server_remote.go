@@ -473,6 +473,8 @@ func remoteLanguageServerOptions(client remoteWorkspaceClient, tools remoteLangu
 			linked[i] = filepath.ToSlash(linked[i])
 		}
 		return options
+	case "java":
+		return javaLanguageServerOptions(func(name string) bool { return slices.Contains(files, name) })
 	case "astro":
 		if tools.astroSDK != "" {
 			return map[string]any{"typescript": map[string]any{"tsdk": tools.astroSDK}}
