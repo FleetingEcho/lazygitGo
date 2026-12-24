@@ -323,9 +323,16 @@ func flatIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, disa
 }
 
 const (
-	paneToggleSize     float32 = iconButtonWidth
-	paneToggleHeight   float32 = iconButtonHeight
-	paneToggleTopInset float32 = 16
+	paneToggleSize   float32 = iconButtonWidth
+	paneToggleHeight float32 = iconButtonHeight
+	// paneToggleTopInset puts a collapsed pane's button level with the buttons
+	// of the open panes' headers: past the card's margin, border and padding.
+	paneToggleTopInset float32 = islandGap/2 + 1 + 12
+	// paneRestoreSize is the button that opens a collapsed pane again. Its rail
+	// is no wider than a header's button, so it is smaller than one, with
+	// paneRestoreInset of the rail around it.
+	paneRestoreSize  float32 = 20
+	paneRestoreInset         = (paneToggleSize - paneRestoreSize) / 2
 )
 
 // collapsiblePaneSplit is a draggable horizontal split with an always-visible
@@ -814,7 +821,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 	var slide *paneSlide
 	var view *float32
 	restore := func(position s.Attr) {
-		button := paneToggle(navButtonBase()).Label(tr(expandLabel)).Tooltip(tr(expandLabel))
+		button := paneRestoreButton(expandLabel)
 		button.Style(s.Position(s.Absolute), position)
 		button.OnClick(handler(func() {
 			// The slide starts from the rail before the split is made again, so
@@ -826,9 +833,6 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 			}
 			*collapsed = next
 		}))
-		button.Children(func() {
-			ui.Icon(paneCollapsedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
-		})
 	}
 	// Side by side panes slide over when toggled; stacked ones switch at once,
 	// as does everything while the desktop asks for less motion or in a test
@@ -1061,7 +1065,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 				}
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top), s.Bottom(inset.bottom),
 					s.Dynamic(func() s.Attr { return s.Width(length() - inset.side) }))
-				restore(s.Of(s.Left(islandGap/2), s.Top(paneToggleTopInset)))
+				restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(paneToggleTopInset+paneRestoreInset)))
 			})
 		})
 		return
@@ -1103,7 +1107,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 					}
 					ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Top(inset.top), s.Bottom(inset.bottom),
 						s.Dynamic(func() s.Attr { return s.Width(length() - inset.side) }))
-					restore(s.Of(s.Left(islandGap/2), s.Top(paneToggleTopInset)))
+					restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(paneToggleTopInset+paneRestoreInset)))
 				})
 			case vertical:
 				ui.Box().PassThrough(true).Style(rail, s.Left(inset.side), s.Right(inset.side),
@@ -1116,7 +1120,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 0, 0, paneRailWidth)).Children(second)
 				// A collapsed pane has no width. Anchor its restore button to
 				// this host's zero edge.
-				restore(s.Of(s.Left(islandGap/2), s.Top(paneToggleTopInset)))
+				restore(s.Of(s.Left(islandGap/2+paneRestoreInset), s.Top(paneToggleTopInset+paneRestoreInset)))
 			}
 		})
 	})
@@ -1124,7 +1128,7 @@ func collapsiblePaneSplitWithAxis(collapsed *bool, expandLabel string, vertical 
 
 // stackedRestoreAt puts the button of a pane folded above another at the rail's
 // right end, under the button that folded it.
-var stackedRestoreAt = s.Of(s.Right(cardPaneCollapseMargin), s.Top(islandGap/2))
+var stackedRestoreAt = s.Of(s.Right(cardPaneCollapseMargin+paneRestoreInset), s.Top(islandGap/2+paneRestoreInset))
 
 // cardPaneCollapseMargin is the room a header's collapse button keeps from the
 // pane's right edge.
@@ -1140,6 +1144,15 @@ func paneCollapseButton(collapsed *bool, label string) ui.Element {
 		ui.Icon(paneExpandedIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
 	})
 	return button
+}
+
+// paneRestoreButton is the button in a collapsed pane's rail that opens the
+// pane again.
+func paneRestoreButton(label string) ui.Element {
+	button := paneToggle(navButtonBase()).Label(tr(label)).Tooltip(tr(label))
+	return button.Style(s.Width(paneRestoreSize), s.Height(paneRestoreSize)).Children(func() {
+		ui.Icon(paneCollapsedIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Text))
+	})
 }
 
 // paneToggle is a quiet header action that lives inside the island card. Its

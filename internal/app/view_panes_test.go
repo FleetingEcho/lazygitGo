@@ -204,9 +204,9 @@ func TestNestedCollapsedPanesUseIdenticalRails(t *testing.T) {
 		if !ok {
 			t.Fatalf("the collapsed panes have no %q control: %q", label, h.texts())
 		}
-		if control.W != paneToggleSize || control.H != paneToggleHeight {
-			t.Errorf("%q is %vx%v, want the standard %vx%v control",
-				label, control.W, control.H, paneToggleSize, paneToggleHeight)
+		if control.W != paneRestoreSize || control.H != paneRestoreSize {
+			t.Errorf("%q is %vx%v, want %vx%v, with the rail showing around it",
+				label, control.W, control.H, paneRestoreSize, paneRestoreSize)
 		}
 		controls[i] = control
 		if i == 0 {
@@ -260,5 +260,31 @@ func TestDetailPagesRememberCollapseStateIndependently(t *testing.T) {
 	h.refresh()
 	if !h.tester.HasText("Expand list pane") || h.tester.HasText("Commits") {
 		t.Fatalf("History forgot that its list was collapsed: %q", h.texts())
+	}
+}
+
+// The button of a collapsed pane is level with the one that collapsed it, and
+// so with those of the open panes beside it.
+func TestCollapsedPaneButtonsAreLevelWithTheHeaders(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.workspaceTab = sectionReflog
+	h.refresh()
+	for _, pane := range []string{"list pane", "workspace sidebar"} {
+		open, ok := h.tester.Find("Collapse " + pane)
+		if !ok {
+			t.Fatalf("the %s has no collapse control", pane)
+		}
+		if err := h.tester.Click("Collapse " + pane); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		shut, ok := h.tester.Find("Expand " + pane)
+		if !ok {
+			t.Fatalf("the collapsed %s has no restore control", pane)
+		}
+		// Bounds are snapped to whole pixels.
+		if off := (shut.Y + shut.H/2) - (open.Y + open.H/2); off < -.5 || off > .5 {
+			t.Errorf("the %s button moves by %v when the pane collapses", pane, off)
+		}
 	}
 }
