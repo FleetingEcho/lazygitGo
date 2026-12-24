@@ -557,7 +557,7 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 	a.openingPreview = nil
 	a.openTerminalOnReady, a.filesToOpenOnReady, a.runOnReady = false, nil, ""
 	a.startSectionOnce = 0
-	a.overviewCommitTarget = repository.Commit{}
+	a.overviewCommitTarget, a.requestTarget = repository.Commit{}, nil
 	a.cancelOpen = nil
 	a.createdFolderGitOfferPath = ""
 	if errors.Is(err, os.ErrNotExist) && a.recentWorktree(path) {
@@ -601,7 +601,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.repositoryWork.Replace()
 	if preview := a.openingPreview; preview != nil && preview.choice != 0 && session != nil {
 		a.startSectionOnce = preview.choice
-		a.overviewCommitTarget = repository.Commit{}
+		a.overviewCommitTarget, a.requestTarget = repository.Commit{}, nil
 	}
 	a.openingPreview = nil
 	a.state = stateReady
@@ -636,7 +636,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.location = openedLocation(session, snapshot, a.path)
 	a.loadUserIdentity()
 	a.path = a.location.String()
-	if !a.settings.RestoreWorkspace || a.startSectionOnce != 0 || a.overviewCommitTarget.Hash != "" || a.editorOnlyWorkspace() {
+	if !a.settings.RestoreWorkspace || a.startSectionOnce != 0 || a.overviewCommitTarget.Hash != "" || a.requestTarget != nil || a.editorOnlyWorkspace() {
 		a.resume = workspaceResume{}
 	}
 	// The repository just opened may have its issues elsewhere.
@@ -660,6 +660,10 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 		switch start := a.repositoryStartSection(); {
 		case a.overviewCommitTarget.Hash != "":
 			a.openOverviewCommitInHistory(a.overviewCommitTarget)
+		case a.requestTarget != nil:
+			item := *a.requestTarget
+			a.requestTarget = nil
+			a.showRequest(item)
 		case a.resume.active:
 			a.resumeWorkspace(start)
 		case start == sectionCode:

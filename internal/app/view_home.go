@@ -305,6 +305,12 @@ func (a *app) pickerFooterView() {
 				ui.Icon(sparkIcon).Style(s.FontSize(13))
 				ui.Text(tr("What's new")).Style(s.FontSize(11), s.SingleLine(true))
 			}).OnClick(handler(a.openWhatsNew))
+			// At the foot, not in the launcher: a row there makes the page scroll.
+			navButtonBase().Label(tr("Pull request inbox")).Tooltip(tr("Open requests from all your repositories")).
+				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
+				ui.Icon(inboxIcon).Style(s.FontSize(13))
+				ui.Text(tr("Pull request inbox")).Style(s.FontSize(11), s.SingleLine(true))
+			}).OnClick(handler(a.openRequestInbox))
 		})
 		navButtonBase().Label(tr("Keyboard shortcuts")).Style(quiet, s.Padding(0, 6), s.Gap(7)).Children(func() {
 			ui.Icon(keyboardIcon).Style(s.FontSize(12))

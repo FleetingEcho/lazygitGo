@@ -261,6 +261,13 @@ func openingCommandSpecs() []commandSpec {
 				a.openCloneForm()
 				a.openClonePicker()
 			})},
+		{ID: "requests/inbox", Label: "Pull request inbox", Detail: "Open requests from all your repositories",
+			Keywords: []string{"inbox", "pull request", "merge request", "review", "assigned", "mine", "github", "gitlab", "gitea"}, Group: commandGroupApplication, Glyph: inboxIcon,
+			Resolve: shellState, Run: func(ctx commandContext) {
+				if ctx.App != nil {
+					ctx.App.openRequestInbox()
+				}
+			}},
 		{ID: "repository/open-remote", Label: "Open a repository over SSH or in a container", Detail: "Connect to a remote workspace",
 			Keywords: []string{"ssh", "remote", "docker", "podman", "container", "server", "host"}, Group: commandGroupApplication, Glyph: remotesIcon,
 			Resolve: shellState, Run: onHome((*app).openRemotePicker)},

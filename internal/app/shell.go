@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo"
 	st "github.com/egoist/mygo/style"
@@ -439,6 +440,9 @@ func (s *shell) newTab(path string) *tab {
 	}
 	a.openOverviewCommitTab = func(path string, commit repository.Commit) {
 		s.request(func() { s.openOverviewCommitTab(path, commit) })
+	}
+	a.openRequestTab = func(path string, item forge.ChangeRequest) {
+		s.request(func() { s.openRequestTab(path, item) })
 	}
 	a.openTerminalTab = func(path string) {
 		s.request(func() { s.openTabWithPolicyAndTerminal(path, openGitOnly, true) })

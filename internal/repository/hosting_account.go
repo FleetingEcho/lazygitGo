@@ -64,7 +64,7 @@ func (r *HostingAccountRunner) RunHostingCommand(ctx context.Context, program st
 	case ctx.Err() != nil:
 		return "", ctx.Err()
 	case errors.Is(err, exec.ErrNotFound):
-		return "", fmt.Errorf("%w: install %s, then authenticate it with '%s auth login'", ErrPullRequestSetup, tool, tool)
+		return "", &HostingToolMissingError{fmt.Errorf("%w: install %s, then authenticate it with '%s auth login'", ErrPullRequestSetup, tool, tool)}
 	}
 	if words := hostingRefusal(output); words != "" {
 		return output, &hostingRefusedError{tool + ": " + words, err}
@@ -76,6 +76,19 @@ func (r *HostingAccountRunner) RunHostingCommand(ctx context.Context, program st
 	}
 	return output, &hostingRefusedError{tool + ": " + message, err}
 }
+
+// HostingToolMissingError is an ErrPullRequestSetup for gh or glab not being on
+// this computer, where a token does not help either.
+type HostingToolMissingError struct{ cause error }
+
+func (e *HostingToolMissingError) Error() string {
+	if e.cause == nil {
+		return ErrPullRequestSetup.Error()
+	}
+	return e.cause.Error()
+}
+
+func (e *HostingToolMissingError) Unwrap() error { return e.cause }
 
 // redactedError replaces an error's words and keeps what it is.
 type redactedError struct {

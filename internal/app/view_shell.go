@@ -272,6 +272,7 @@ func (a *app) bodyView(topInset float32) {
 	a.terminalRenameModal()
 	a.cloneModal()
 	a.clonePickerModal()
+	a.requestInboxModal()
 	a.publishRepositoryModal()
 	a.bisectFormModal()
 	a.pushDialog()
