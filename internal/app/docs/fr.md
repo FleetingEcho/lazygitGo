@@ -178,6 +178,12 @@ Le menu `⋯` de Modifications regroupe le reste : **Commit**, **Stash**, **Patc
 
 Si les changements indexés ressemblent à une clé ou à un jeton, incluent un `.env` ou un fichier de plus de 10 Mo, une confirmation vous est demandée avant le commit.
 
+### Le bon nom et le bon e-mail
+
+Dans **Réglages → Identités Git**, donnez à un dossier (`~/work`) ou à un serveur (`gitlab.com`, `gitlab.com/team`) son nom, son e-mail et sa clé de signature. Une fois les modifications vérifiées, les règles sont enregistrées dans votre propre configuration Git : le terminal les suit aussi. Les règles par serveur demandent Git 2.36 ou plus récent. Les clés SSH ne sont pas modifiées.
+
+Cliquez sur votre nom au bas de la barre latérale pour voir avec quelle identité ce dépôt commite et pourquoi, ou pour en choisir une autre pour lui seul. Si l’e-mail ne convient pas au serveur du dépôt, un avis au-dessus du message de commit propose la bonne.
+
 ### Absorber les modifications indexées
 
 Un commit précédent contient une erreur ? Indexez la correction, puis choisissez **Absorber les modifications indexées** dans **⋯ → Commit** ou dans la palette de commandes. L’aperçu montre le commit qui a touché en dernier les lignes de chaque bloc ; vous pouvez l’envoyer vers un commit plus récent ou le laisser indexé. Seuls les commits non poussés sont proposés, sauf si vous cochez **Inclure les commits poussés (nécessite un push forcé)**. Les fichiers sur disque ne changent pas et l’opération peut être annulée.
@@ -499,6 +505,7 @@ Ce que chaque hook a fait (réussi, trouvé, demandé, bloqué) figure dans le j
 | Espace de travail | Pages et leur ordre, boutons de la barre d’outils, position du terminal, page de démarrage |
 | Cache | Index de recherche et avatars |
 | Commandes | Commandes personnelles |
+| Identités Git | Noms et e-mails par dossier ou serveur |
 | Profils SSH | Connexions |
 | Hooks | Vérifications avant push, commits et suppressions de branche |
 | Mises à jour | Version et mises à jour |

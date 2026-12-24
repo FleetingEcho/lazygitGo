@@ -31,6 +31,8 @@ const maxNews = 8
 // whatsNew has the features in the order Home tells of them: new ones go first.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "git-identities", title: "The right Git identity by itself", text: "Give a folder or a server its own name and email, and see before a commit when they do not fit.",
+			icon: identityIcon, try: func(a *app) { a.trySetting(settingsPageIdentities, "Git identities") }},
 		{id: "remembered-layout", title: "Opens as you left it", text: "Pane sizes, folds, open repositories and your place in each come back when you restart.",
 			icon: historyIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "Resume my workspace") }},
 		{id: "containers", title: "Repositories in containers", text: "Open a folder inside Docker or Podman and work on it like a local one.",

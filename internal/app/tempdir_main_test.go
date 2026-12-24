@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/gitidentity"
 )
 
 // TestMain gives the tests temporary folders under their real path. On macOS
@@ -25,5 +28,7 @@ func TestMain(m *testing.M) {
 	// The greeting's name read ends on its own goroutine and redraws: no test
 	// wants it, and with -race it would touch another test's window.
 	gitUserName = func() string { return "" }
+	// Nor may one read the developer's own Git identities.
+	loadGitIdentities = func(context.Context) (gitidentity.Set, error) { return gitidentity.Set{}, nil }
 	os.Exit(m.Run())
 }
