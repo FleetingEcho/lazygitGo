@@ -1841,9 +1841,9 @@ func listRowButton(label, tooltip string, icon *ui.SVG, selected func() bool, lo
 	button := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).OnClick(handler(run))
 	button.Style(s.Padding(listRowButtonPadding), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 		themed(func(t *ui.Theme) s.Attr {
-			ink, over := t.TextMuted, t.Text
+			ink, over := t.Text.Alpha(0.8), t.Text
 			if selected() {
-				ink, over = t.AccentText.Alpha(0.85), t.AccentText
+				ink, over = t.AccentText, t.AccentText
 			}
 			face, pressed := over.Alpha(0.16), over.Alpha(0.28)
 			if loses {
@@ -1855,14 +1855,16 @@ func listRowButton(label, tooltip string, icon *ui.SVG, selected func() bool, lo
 				s.Hover(s.Background(face), s.TextColor(over)), s.Pressed(s.Background(pressed), s.TextColor(over)))
 		}))
 	button.Children(func() {
-		ui.Icon(icon).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t)) }))
+		// Bare and thin, a glyph faded into a colored row: it is larger and
+		// bolder than a framed button's.
+		ui.Icon(boldIcon(icon)).Style(themed(func(t *ui.Theme) s.Attr { return s.FontSize(rowActionIconSize(t) + 2) }))
 	})
 	return button
 }
 
 // listRowButtonPadding leaves the face room around the glyph; the button still
 // fits the line of a row that keeps rowIconButtonHeight for it.
-const listRowButtonPadding = 3
+const listRowButtonPadding = 2
 
 var (
 	compactIconStyle = iconButtonSize()
