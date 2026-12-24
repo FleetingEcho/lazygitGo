@@ -190,6 +190,35 @@ func TestChangesTabCommentsOnALine(t *testing.T) {
 	}
 }
 
+// Changing between rich text and Markdown shows the other editor at once, not
+// when something else has the diff laid out.
+func TestLineCommentChangesEditorAtOnce(t *testing.T) {
+	h, _ := actionTestApp(t)
+	cr := &h.app.changeRequests
+	cr.detail = &forge.Detail{HeadSHA: "abc", Files: []forge.ChangedFile{{
+		Path: "notes.txt", Status: "modified", Patch: "@@ -1,3 +1,3 @@\n alpha\n-beta\n+beta from branch\n gamma\n",
+	}}}
+	cr.detailLoading = false
+	h.refresh()
+	cr.tab = 2
+	h.refresh()
+	h.refresh()
+	cr.diffState.OnGutterButton(editor.DiffLineRange{Side: editor.DiffNew, Start: 1, End: 1})
+	h.refresh()
+	h.refresh()
+	for _, tab := range []string{"Markdown", "Rich text", "Markdown"} {
+		if err := h.tester.Click(tab); err != nil {
+			t.Fatal(err)
+		}
+		// No h.refresh: only the frame the click itself asks for.
+		h.tester.Frame()
+		box, ok := h.tester.Find("Comment on line")
+		if !ok || box.W < 100 || box.H < 40 {
+			t.Fatalf("%s shows no editor: found %v at %+v", tab, ok, box)
+		}
+	}
+}
+
 // A request read again, as after a comment, shows on the page already open.
 func TestOpenPageShowsTheRequestReadAgain(t *testing.T) {
 	h, _ := actionTestApp(t)
