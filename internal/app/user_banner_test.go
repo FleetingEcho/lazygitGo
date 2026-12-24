@@ -53,6 +53,7 @@ func TestUserBannerShowsTheIdentityAndCanBeHidden(t *testing.T) {
 	if err := h.tester.Click("Show details for Banner Test <banner@example.com>"); err != nil {
 		t.Fatal(err)
 	}
+	h.clickButton(t, "My contributions")
 	if searched != "banner@example.com" {
 		t.Fatalf("clicking the banner searched contributors for %q", searched)
 	}
@@ -70,6 +71,7 @@ func TestUserBannerShowsTheIdentityAndCanBeHidden(t *testing.T) {
 	if err := h.tester.Click("Show details for Banner Test"); err != nil {
 		t.Fatal(err)
 	}
+	h.clickButton(t, "My contributions")
 	if searched != "Banner Test" {
 		t.Fatalf("with the email hidden the search is %q", searched)
 	}

@@ -32,6 +32,7 @@ const (
 	settingsPageCache
 	settingsPageHooks
 	settingsPageLayout
+	settingsPageIdentities
 )
 
 func (a *app) openSettings() {
@@ -224,7 +225,7 @@ func (a *app) settingsDialog() {
 	covered := func() bool {
 		trackUI()
 		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open ||
-			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.ssh.profileFormOpen
+			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.ssh.profileFormOpen || a.identity.formOpen
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
@@ -429,6 +430,7 @@ func (a *app) settingsPages() {
 					ui.Show(liveBool(func() bool { return !a.jjMode() }), func() {
 						a.settingsPageButton(settingsPageHooks, hookIcon, "Hooks")
 					})
+					a.settingsPageButton(settingsPageIdentities, identityIcon, "Git identities")
 					a.settingsPageButton(settingsPageSSHProfiles, remotesIcon, "SSH profiles")
 					a.settingsPageButton(settingsPageCommands, commandIcon, "Commands")
 					a.settingsNavHeading("App")
@@ -503,6 +505,8 @@ func (a *app) settingsPage(page int) {
 			return
 		}
 		a.hooksSettings()
+	case settingsPageIdentities:
+		a.identitySettings()
 	case settingsPageSSHProfiles:
 		a.sshProfileSettings()
 	case settingsPageUpdates:

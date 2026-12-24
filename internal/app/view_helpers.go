@@ -1187,6 +1187,7 @@ func iconTextButtonState(label, tooltip string, icon *ui.SVG, primary bool, disa
 func (a *app) closeAllForms() {
 	a.ssh.reset()
 	a.respondSSHHostKey(false)
+	a.identity.open, a.identity.formOpen = false, false
 	a.showCommitForm = false
 	a.showCommitPattern = false
 	a.showBranchForm = false
@@ -1301,6 +1302,8 @@ func (a *app) openFormName(inline bool) string {
 		{a.showRenameRecent, "showRenameRecent"},
 		{a.homeWorktrees.open && !a.homeWorktrees.dropdown, "homeWorktrees"},
 		{a.ssh.profileFormOpen, "ssh profile form"},
+		{a.identity.formOpen, "identity form"},
+		{a.identity.open, "identity"},
 		{a.cloneOpen, "cloneOpen"},
 		{a.code.fileForm != codeFileFormNone, "code file form"},
 		{a.code.workspaceFormOpen, "code workspace form"},

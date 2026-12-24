@@ -706,6 +706,7 @@ func (a *app) commitFormModal() {
 				}))
 				a.commitSummaryCounter()
 				textArea(body).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240))
+				a.identityWarningView()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(tr("Esc closes this form")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 					ui.Spacer()
