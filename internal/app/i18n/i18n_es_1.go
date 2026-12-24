@@ -135,7 +135,6 @@ var spanishPart1 = map[string]string{
 	"Repository folder":                                      "Carpeta del repositorio",
 	"Browse":                                                 "Examinar",
 	"Choose a folder — it opens once you pick it":            "Elige una carpeta; se abrirá al seleccionarla",
-	"Enter opens the path":                                   "Enter abre la ruta",
 	"Terminal: open a repository path directly in lazygitGo": "Terminal: abrir directamente en lazygitGo el repositorio de la ruta indicada",
 	"A card opens it":                                        "Haz clic en una tarjeta para abrirlo",
 	"Settings":                                               "Configuración",

@@ -135,7 +135,6 @@ var frenchPart1 = map[string]string{
 	"Repository folder":                                      "Dossier du dépôt",
 	"Browse":                                                 "Parcourir",
 	"Choose a folder — it opens once you pick it":            "Choisissez un dossier ; il s’ouvrira dès sa sélection",
-	"Enter opens the path":                                   "Entrée ouvre le chemin",
 	"Terminal: open a repository path directly in lazygitGo": "Terminal : ouvrir directement le chemin d’un dépôt dans lazygitGo",
 	"A card opens it":                                        "Cliquez sur une carte pour l’ouvrir",
 	"Settings":                                               "Paramètres",
