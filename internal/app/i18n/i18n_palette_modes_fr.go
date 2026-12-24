@@ -34,7 +34,6 @@ var paletteModesFrench = map[string]string{
 	"Mon":                                                      "Lun",
 	"Wed":                                                      "Mer",
 	"Less":                                                     "Moins",
-	"More":                                                     "Plus",
 	"Lines added and deleted over the period":                 "Lignes ajoutées et supprimées sur la période",
 	"longest streak %d days":                                  "Plus longue série (jours) : %d",
 	"merged — safe to delete":                                 "fusionnées — suppression sans risque",

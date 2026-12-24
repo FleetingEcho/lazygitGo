@@ -38,9 +38,9 @@ const (
 const (
 	// fireworkLongest is longer than any shell is to be seen.
 	fireworkLongest = 9.0
-	// fireworkBegins is where in the show the effect's clock starts: with the
-	// first great shell open, for when it stands still.
-	fireworkBegins = fireworkGreat + 1.3
+	// fireworkStill is the moment of the show that is seen when the effect
+	// stands still: with the first great shell open.
+	fireworkStill = fireworkGreat + 1.3
 	// fireworkSink is how fast a burnt-out star falls, in DIPs a second.
 	fireworkSink = 34.0
 	// fireworkFaint is the least light worth drawing.
@@ -184,7 +184,11 @@ func (now sceneMoment) layOutFireworks(sparks []fireworkSpark, tints [4]s.Color)
 		})
 		return sparks
 	}
-	seconds := fireworkBegins + now.seconds*now.choice.speed
+	// The show opens as the user chooses it.
+	seconds := (now.seconds - now.began) * now.choice.speed
+	if now.seconds == 0 {
+		seconds = fireworkStill
+	}
 	show := int(seconds / fireworkShowEnd)
 	at := seconds - float64(show)*fireworkShowEnd
 	now.fireworkProgram(show, tints, func(opens float64, shell fireworkShell) {

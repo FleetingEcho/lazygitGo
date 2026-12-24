@@ -126,3 +126,15 @@ func TestRewordCommitType(t *testing.T) {
 		}
 	}
 }
+
+// A menu's "More" is a word of its own, apart from the end of a scale.
+func TestMoreIsNotTheEndOfAScale(t *testing.T) {
+	language := currentLanguage
+	t.Cleanup(func() { currentLanguage = language })
+	for code, want := range map[string][2]string{"en": {"More", "More"}, "zh-Hans": {"更多", "多"}, "zh-Hant": {"更多", "多"}, "ja": {"その他", "多"}} {
+		currentLanguage = code
+		if got := [2]string{tr("More"), scaleMoreLabel()}; got != want {
+			t.Errorf("%s: %q, want %q", code, got, want)
+		}
+	}
+}

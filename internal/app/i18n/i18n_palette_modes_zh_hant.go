@@ -34,7 +34,6 @@ var paletteModesZhHant = map[string]string{
 	"Mon":                                                      "週一",
 	"Wed":                                                      "週三",
 	"Less":                                                     "少",
-	"More":                                                     "多",
 	"Lines added and deleted over the period":                 "此週期內新增和刪除的行數",
 	"longest streak %d days":                                  "最長連續提交 %d 天",
 	"merged — safe to delete":                                 "已合併 — 可安全刪除",

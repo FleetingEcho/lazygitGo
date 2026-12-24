@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -107,13 +108,62 @@ func TestRandomFireworksNeverEndOrRepeat(t *testing.T) {
 	})
 }
 
+// The festival opens when it is chosen, however long another effect has run, and
+// goes on when only its look changes.
+func TestFireworksOpenWhenChosen(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	a, tt, _ := newScreenshotHarness(t, true)
+	run := func(seconds int) {
+		redraw()
+		tt.Frame()
+		for range seconds * 30 {
+			tt.Advance(time.Second / 30)
+		}
+	}
+	var chosen time.Time
+	choose := func(effect string) {
+		a.settings.BackdropEffect = effect
+		a.settingsChanged()
+		chosen = a.keyWindow.Now()
+	}
+	// The show is as far along as the time since it was chosen.
+	check := func(when string) {
+		t.Helper()
+		at, want := backdropClock.seconds-sceneBegan.seconds, a.keyWindow.Now().Sub(chosen).Seconds()
+		if at < want-0.3 || at > want+0.3 {
+			t.Errorf("%s the show is at %.1f seconds, want %.1f", when, at, want)
+		}
+	}
+	for _, before := range []string{"rain", "aurora", ""} {
+		choose(before)
+		run(7)
+		choose("fireworks")
+		run(1)
+		check("after " + before)
+	}
+	a.settings.BackdropTunes = map[string]backdropTune{"fireworks": {Amount: 2}}
+	a.settingsChanged()
+	run(2)
+	check("with another amount")
+
+	// It opens on a dark sky and has its first shells soon after.
+	scene := backdropScenes["fireworks"]
+	sky := func(since float64) int {
+		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: 500 + since, began: 500, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
+		return len(now.layOutFireworks(nil, scene.night))
+	}
+	if sky(0) != 0 || sky(6) == 0 {
+		t.Errorf("the show opens with %d sparks and has %d after six seconds", sky(0), sky(6))
+	}
+}
+
 // The finale is the most there is to lay out for one picture.
 func BenchmarkLayOutFireworksFinale(b *testing.B) {
 	scene := backdropScenes["fireworks"]
 	var sparks []fireworkSpark
 	b.ReportAllocs()
 	for i := range b.N {
-		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: fireworkLast - fireworkBegins + float64(i%20)/10, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
+		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: fireworkLast + float64(i%20)/10, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
 		sparks = now.layOutFireworks(sparks[:0], scene.night)
 	}
 }

@@ -20,6 +20,8 @@ type workspacePosition struct {
 	BranchList                         branchListFilter
 	Commit, FirstCommit, CommitFile    string
 	Row, FirstRow                      int
+	BranchCommit, BranchCommitFile     string
+	BranchCommitRow                    int
 	File, FileSearch                   string
 	Staged, IgnoreUntracked            bool
 	FileStatus                         changesStatusFilter
@@ -48,6 +50,11 @@ func loadWorkspacePosition(dir string, session repository.Session, snapshot repo
 	if readWorkspaceData(file, &p) != nil || !slices.Contains(workspaceSectionIDs, p.Section) {
 		return workspaceResume{}
 	}
+	if p.BranchCommit == "" && p.Section == workspaceSectionIDs[sectionBranches] {
+		// Written before the branch's commit was kept from every page.
+		p.BranchCommit, p.BranchCommitRow, p.BranchCommitFile = p.Commit, p.Row, p.CommitFile
+	}
+	p.dropDeepCommits()
 	return workspaceResume{workspacePosition: p, active: true}
 }
 
@@ -77,6 +84,16 @@ func (a *app) saveWorkspacePosition() {
 			p.DiffY = &y
 		}
 	}
+	if branch := a.shownBranchName(); a.resume.branchCommitPending {
+		// It closes before the commit was back: the next time has it again.
+		p.BranchCommit, p.BranchCommitRow, p.BranchCommitFile = a.resume.BranchCommit, a.resume.BranchCommitRow, a.resume.BranchCommitFile
+	} else if branch != "" && a.branchCommitsBranch == a.branchCommitsKey(branch) {
+		p.BranchCommitRow = a.selectedBranchCommit
+		p.BranchCommit = commitHashAt(a.branchCommits, p.BranchCommitRow)
+		if p.BranchCommit != "" && a.branchCommitFilesHash == p.BranchCommit && a.selectedBranchCommitFile >= 0 && a.selectedBranchCommitFile < len(a.branchCommitFiles) {
+			p.BranchCommitFile = a.branchCommitFiles[a.selectedBranchCommitFile].Path
+		}
+	}
 	switch a.workspaceTab {
 	case sectionHistory, sectionGraph:
 		p.Row, p.Commit = a.selectedCommit, selected.commit
@@ -89,15 +106,11 @@ func (a *app) saveWorkspacePosition() {
 			}
 		}
 	case sectionBranches:
-		p.Row = a.selectedBranchCommit
-		p.Commit = commitHashAt(a.branchCommits, p.Row)
+		p.Row, p.Commit, p.CommitFile = p.BranchCommitRow, p.BranchCommit, p.BranchCommitFile
 		p.FirstRow, _ = a.branchCommitList.Visible()
 		p.FirstCommit = commitHashAt(a.branchCommits, p.FirstRow)
-		if p.Commit != "" && a.branchCommitFilesHash == p.Commit && a.selectedBranchCommitFile >= 0 && a.selectedBranchCommitFile < len(a.branchCommitFiles) {
-			p.CommitFile = a.branchCommitFiles[a.selectedBranchCommitFile].Path
-			if a.branchCommitDiffHash == p.Commit && a.branchCommitDiffPath == p.CommitFile {
-				saveDiff(a.branchCommitDiffState)
-			}
+		if p.CommitFile != "" && a.branchCommitDiffHash == p.Commit && a.branchCommitDiffPath == p.CommitFile {
+			saveDiff(a.branchCommitDiffState)
 		}
 	case sectionChanges:
 		p.FirstChange, _ = a.fileList.Visible()
@@ -174,25 +187,49 @@ func (a *app) resumeBranch() {
 	a.selectedBranch = selectedBranchIndex(a.snapshot.Branches, p.Branch)
 	a.selectedRemoteRef = p.RemoteBranch
 	a.syncBranchRow()
-	if a.workspaceTab != sectionBranches || p.Section != workspaceSectionIDs[sectionBranches] {
-		return
-	}
 	branch := a.selectedRemoteRef
 	if branch == "" && a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches) {
 		branch = a.snapshot.Branches[a.selectedBranch].Name
 	}
-	if p.Commit != "" && branch != "" && (branch == p.Branch || branch == p.RemoteBranch) {
-		a.branchCommitsKeep = p.Commit
+	// On another page the commit waits for the branch's page to be shown.
+	if p.BranchCommit != "" && branch != "" && (branch == p.Branch || branch == p.RemoteBranch) {
+		a.branchCommitsKeep = p.BranchCommit
 		p.branchCommitPending = true
-		a.branchCommitsLimit = p.pageLimit()
+		a.branchCommitsLimit = pageLimit(p.BranchCommitRow, p.branchFirstRow())
 	}
 }
 
-// Avoid unbounded log reads even if a position file was damaged.
-func (p workspacePosition) pageLimit() int {
-	const maxDepth = 5000
-	row := min(maxDepth-repository.SnapshotCommitLimit, max(0, p.Row, p.FirstRow))
-	return row + repository.SnapshotCommitLimit
+// resumeDepth is how many commits down a list the chosen one is come back to.
+// The list is read from its top to that commit, so a deeper one would make
+// opening a repository slow: the list starts at its newest commit instead.
+const resumeDepth = 500
+
+// dropDeepCommits forgets the places that lie deeper than resumeDepth. A list
+// scrolled far from its chosen commit comes back at that commit.
+func (p *workspacePosition) dropDeepCommits() {
+	if p.Row >= resumeDepth {
+		p.Commit, p.CommitFile, p.Row, p.DiffY = "", "", 0, nil
+	}
+	if p.Commit == "" || p.FirstRow >= resumeDepth {
+		p.FirstCommit, p.FirstRow = p.Commit, p.Row
+	}
+	if p.BranchCommitRow >= resumeDepth {
+		p.BranchCommit, p.BranchCommitFile, p.BranchCommitRow = "", "", 0
+	}
+}
+
+// pageLimit is how many commits to read to have both rows.
+func pageLimit(row, firstRow int) int {
+	return min(resumeDepth, max(0, row, firstRow)) + repository.SnapshotCommitLimit
+}
+
+// branchFirstRow is the row the branch's commits were scrolled to, which is
+// kept for the page that was open alone.
+func (p workspacePosition) branchFirstRow() int {
+	if p.Section != workspaceSectionIDs[sectionBranches] {
+		return 0
+	}
+	return p.FirstRow
 }
 
 func (a *app) prepareResumeQuery(target int, filter repository.CommitFilter, follow bool) {
@@ -217,7 +254,7 @@ func (a *app) prepareResumeQuery(target int, filter repository.CommitFilter, fol
 	resuming := target == a.workspaceTab && p.Commit != ""
 	q.all = filter.Branch == "" && (target == sectionGraph || resuming)
 	if resuming {
-		q.limit = p.pageLimit()
+		q.limit = pageLimit(p.Row, p.FirstRow)
 	}
 }
 
@@ -227,6 +264,29 @@ func queueScroll(list *listState, row, count int) {
 	}
 	// The old element may still be attached until the next frame.
 	list.pending, list.pendingRow, list.pendingAlign = true, min(row, count-1), s.Start
+}
+
+// ofBranch says the position was on the branch whose commits are read by name.
+func (p workspacePosition) ofBranch(name string) bool {
+	if p.RemoteBranch != "" {
+		return name == "refs/remotes/"+p.RemoteBranch
+	}
+	return name == p.Branch
+}
+
+// resumeBranchCommit chooses the commit the branch's page had open.
+func (a *app) resumeBranchCommit(commits []repository.Commit) {
+	p := &a.resume
+	if a.resumeCommit(sectionBranches, commits, &a.branchCommitList) {
+		return
+	}
+	index := selectedCommitIndexNear(commits, p.BranchCommit, p.BranchCommitRow)
+	if commitHashAt(commits, index) != p.BranchCommit {
+		return
+	}
+	a.branchCommitList.Choose(index)
+	queueScroll(&a.branchCommitList, index, len(commits))
+	a.branchCommitFilesKeepPath = p.BranchCommitFile
 }
 
 func (a *app) resumeCommit(target int, commits []repository.Commit, list *listState) bool {

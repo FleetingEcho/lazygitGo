@@ -102,7 +102,6 @@ func init() {
 		"Mon":                                                      "월",
 		"Wed":                                                      "수",
 		"Less":                                                     "적음",
-		"More":                                                     "많음",
 		"Lines added and deleted over the period":                 "기간 동안 추가 및 삭제한 줄",
 		"longest streak %d days":                                  "최장 연속 %d일",
 		"merged — safe to delete":                                 "병합됨 — 삭제해도 안전",

@@ -121,9 +121,21 @@ type sceneChoice struct {
 	// random has fireworks come by chance, and seed sets which there are.
 	random bool
 	seed   int
+	// turn tells one time the scene was chosen from the next.
+	turn int64
 }
 
 var currentScene atomic.Pointer[sceneChoice]
+
+// sceneTurns counts the times a scene took the place of another effect.
+var sceneTurns atomic.Int64
+
+// sceneBegan is when, on the effect's clock, the turn that is drawn began: with
+// its first picture.
+var sceneBegan struct {
+	turn    int64
+	seconds float64
+}
 
 func setScene(settings appSettings) {
 	scene := backdropScenes[settings.BackdropEffect]
@@ -136,6 +148,12 @@ func setScene(settings appSettings) {
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
+	// Another speed or amount goes on with the scene that runs.
+	if last := currentScene.Load(); last != nil && last.name == choice.name && last.random == choice.random {
+		choice.turn = last.turn
+	} else {
+		choice.turn = sceneTurns.Add(1)
+	}
 	currentScene.Store(choice)
 }
 
@@ -144,7 +162,9 @@ type sceneMoment struct {
 	choice  sceneChoice
 	sheet   ui.Rect
 	seconds float64
-	floor   backdropFloor
+	// began is what seconds was when the scene was chosen.
+	began float64
+	floor backdropFloor
 }
 
 // sceneSprites are the things of the moment last drawn, which every panel shows
@@ -158,7 +178,11 @@ var sceneSprites struct {
 func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strength float32) {
 	seconds := backdropSeconds(p)
 	sheet := backdropSheetOr(r)
-	now := sceneMoment{choice: *choice, sheet: sheet, seconds: seconds}
+	// At zero the effect stands still, and has yet to begin.
+	if sceneBegan.turn != choice.turn && seconds > 0 {
+		sceneBegan.turn, sceneBegan.seconds = choice.turn, seconds
+	}
+	now := sceneMoment{choice: *choice, sheet: sheet, seconds: seconds, began: sceneBegan.seconds}
 	if choice.scene.lands {
 		now.floor = floorNow(sheet, seconds)
 	}

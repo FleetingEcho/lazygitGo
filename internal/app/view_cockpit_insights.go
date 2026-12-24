@@ -204,7 +204,7 @@ func (a *app) cockpitHeatSummary(heat commitHeatmap, year int, line bool) {
 				ui.Box().Style(s.Width(heatCell), s.Height(heatCell), cornerRadius(2),
 					themed(func(t *ui.Theme) s.Attr { return s.Background(heatColor(t, level)) }))
 			}
-			ui.Text(tr("More")).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
+			ui.Text(scaleMoreLabel()).Style(smallText(2), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
@@ -606,4 +606,14 @@ func (in *cockpitInsights) panHeatLine(total int, weeks float32) {
 	shown := in.lineLast - in.lineFirst + 1
 	start := max(0, min(in.lineFirst+shift, total-shown))
 	in.lineFirst, in.lineLast = start, start+shown-1
+}
+
+// scaleMoreLabel is the "More" across from "Less" on a scale, which other
+// languages tell from a "More" that opens a menu.
+func scaleMoreLabel() string {
+	const key = "More (scale)"
+	if label := tr(key); label != key {
+		return label
+	}
+	return tr("More")
 }
