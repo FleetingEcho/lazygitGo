@@ -270,25 +270,6 @@ func (a *app) threadStepper() {
 	})
 }
 
-// compactRequestHeader is the header over a page that needs the room: where
-// the request stands, its title, and whether it can be merged.
-func (a *app) compactRequestHeader(item forge.ChangeRequest) {
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-		a.requestStatePill(item)
-		if item.Draft {
-			pill(tr("Draft"), s.Palette.TextMuted, requestDraftIcon)
-		}
-		// The link keeps to the top of its row, so it has one of its own.
-		ui.Row().Style(s.NoShrink(true)).Children(func() {
-			a.underlinedLink(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number), tr("Open this request in your browser"), item.URL)
-		})
-		ui.Text(requestListTitle(item)).Selectable().Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true),
-			s.Ellipsis("…")).Tooltip(item.Title)
-		a.compactMergeStatus(item)
-		a.requestHeaderButtons(item)
-	})
-}
-
 // compactMergeStatus is the merge card in a few words.
 func (a *app) compactMergeStatus(item forge.ChangeRequest) {
 	if item.State != forge.StateOpen || !a.requestCardShown(item) {
@@ -313,7 +294,7 @@ func (a *app) compactMergeStatus(item forge.ChangeRequest) {
 		ui.Spinner().Style(s.TextColor(s.Palette.Accent)).Label(tr(forge.BlockedChecking)).Tooltip(tr(forge.BlockedChecking))
 	case canMerge:
 		pill(tr("Ready to merge"), s.Palette.Success, nil)
-		navPrimaryButton(tr("Merge…")).
+		navPrimaryButton(tr("Merge…")).Style(s.Height(iconButtonHeight), s.Padding(0, 10), smallText(1)).
 			Disabled(liveBool(func() bool { return a.changeRequests.mutationBusy })).
 			OnClick(handler(func() { a.confirmMergeRequest(item) }))
 	}

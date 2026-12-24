@@ -272,6 +272,23 @@ func (a *app) timelineWriter(c timelineComposer) {
 	})
 }
 
+// timelineLocked stands where the comment box would, saying why the
+// credentials do not allow one, beside the way to change them.
+func (a *app) timelineLocked(reason string) {
+	timelineRow(timelineAvatarSize, false, true, func() {
+		ui.Row().Style(s.Width(timelineAvatarSize), s.Height(timelineAvatarSize), s.Radius(timelineAvatarSize/2), s.Align(s.Center),
+			s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.6))).Children(func() {
+			ui.Icon(lockIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Warning))
+		})
+	}, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Padding(10, 12), s.BorderWidth(1),
+			s.BorderColor(s.Palette.Warning.Alpha(0.5)), s.Background(s.Palette.Warning.Alpha(0.10)), hostingRadius()).Children(func() {
+			ui.Text(reason).Style(s.Grow(1), s.Basis(220), s.MinWidth(0))
+			navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+		})
+	})
+}
+
 // conversationPage is a conversation with a panel beside it, or under it where
 // there is no room.
 func conversationPage(conversation, panel func()) {

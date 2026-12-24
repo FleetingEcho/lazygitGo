@@ -562,12 +562,12 @@ type requestHeaderSignature struct {
 	detail                                                              *forge.Detail
 	standing                                                            *forge.Standing
 	standingErr                                                         string
-	readOnly, reading, compact                                          bool
+	readOnly, reading, cardAway                                         bool
 }
 
-// compactRequestPage says the page on screen is not the Overview, and needs the
-// height more than the header does.
-func (a *app) compactRequestPage() bool {
+// requestCardAway says the page on screen is not the Overview, where the merge
+// card stands, so the header says in a few words what the card would.
+func (a *app) requestCardAway() bool {
 	return a.changeRequests.detail != nil && a.changeRequests.tab > 0
 }
 
@@ -580,7 +580,7 @@ func (a *app) requestHeaderFace() requestHeaderSignature {
 		draft: item.Draft, crossRepo: item.CrossRepo, updated: item.UpdatedAt.UnixNano(),
 		detail: a.changeRequests.detail, standing: a.changeRequests.standing, standingErr: a.changeRequests.standingErr,
 		readOnly: a.requestReadOnly(), reading: a.requestCardReading(),
-		compact: a.compactRequestPage(),
+		cardAway: a.requestCardAway(),
 	}
 }
 
@@ -589,6 +589,7 @@ type requestBodySignature struct {
 	issues           issueRules
 	loading          bool
 	detail           *forge.Detail
+	readOnly         bool // the comment box gives way to the reason
 }
 
 func (a *app) changeRequestDetailPane() {
@@ -603,12 +604,7 @@ func (a *app) changeRequestDetailPane() {
 				return
 			}
 			ui.DynamicOn(live(a.requestHeaderFace), func(requestHeaderSignature) {
-				item, ok := a.selectedChangeRequest()
-				switch {
-				case !ok:
-				case a.compactRequestPage():
-					a.compactRequestHeader(item)
-				default:
+				if item, ok := a.selectedChangeRequest(); ok {
 					a.changeRequestHeader(item)
 				}
 			})
@@ -618,6 +614,7 @@ func (a *app) changeRequestDetailPane() {
 				return requestBodySignature{
 					key: changeRequestKey(item), err: cr.detailErr, loading: cr.detailLoading, detail: cr.detail,
 					hidden: strings.Join(a.settings.HiddenRequestParts, ","), issues: a.issueRules(),
+					readOnly: cr.readOnly,
 				}
 			}), func(body requestBodySignature) {
 				switch {
@@ -663,7 +660,9 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 		})
 		a.requestHeaderButtons(item)
 	})
-	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
+	// As tall as the Merge button that joins it away from the Overview, so the
+	// tabs below stay where they are from one page to the next.
+	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center), s.MinHeight(iconButtonHeight)).Children(func() {
 		a.requestStatePill(item)
 		if item.Draft {
 			pill(tr("Draft"), s.Palette.TextMuted, requestDraftIcon)
@@ -683,6 +682,9 @@ func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 					ui.Text(detail.ChangeID).Selectable().Style(muted, smallText(1)).Tooltip(tr("Gerrit Change-Id"))
 				}
 			}
+		}
+		if a.requestCardAway() {
+			a.compactMergeStatus(item)
 		}
 	})
 	ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
@@ -909,6 +911,9 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 func (a *app) changeRequestOverview(detail forge.Detail) {
 	item, _ := a.selectedChangeRequest()
 	writable := !a.requestReadOnly()
+	hint := a.requestAccessHint(item)
+	// The conversation ends with the comment box, or with why there is none.
+	ended := !writable && hint == ""
 	var entries []forge.Discussion
 	if a.requestPartVisible(requestPartDiscussions) {
 		entries = a.requestActivityEntries(detail)
@@ -921,7 +926,7 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 		}
 		a.timelineComment(timelineCard{
 			author: item.Author, avatar: item.AuthorAvatar, said: said, when: item.CreatedAt, mine: a.requestCommentMine(item.Author),
-			first: true, last: len(entries) == 0 && !writable,
+			first: true, last: len(entries) == 0 && ended,
 			badges: func() { pill(tr("Author"), s.Palette.TextMuted, nil) },
 			body: func() {
 				timelineBody(func() {
@@ -936,7 +941,7 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 	}
 	ui.DynamicOn(live(a.requestHeaderFace), func(requestHeaderSignature) {
 		if item, ok := a.selectedChangeRequest(); ok && a.requestCardShown(item) {
-			timelineRow(timelineAvatarSize, !described, len(entries) == 0 && !writable, func() {
+			timelineRow(timelineAvatarSize, !described, len(entries) == 0 && ended, func() {
 				ui.Row().Style(s.Width(timelineAvatarSize), s.Height(timelineAvatarSize), s.Radius(timelineAvatarSize/2), s.Align(s.Center),
 					s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
 					ui.Icon(mergeIcon).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
@@ -945,12 +950,15 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 		}
 	})
 	for i, entry := range entries {
-		first, last := i == 0 && !described, i == len(entries)-1 && !writable
+		first, last := i == 0 && !described, i == len(entries)-1 && ended
 		if entry.System {
 			a.timelineEvent(entry, first, last, detail.LabelNames, a.requestMarkdown)
 		} else {
 			a.activityThread(detail, entry, first, last)
 		}
+	}
+	if hint != "" {
+		a.timelineLocked(tr(hint))
 	}
 	if writable {
 		viewer, avatar := a.requestViewer(detail)

@@ -116,12 +116,14 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 	ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 		conversationPage(func() {
 			writable := a.canWriteIssues()
-			last := len(detail.Comments) == 0 && !writable
+			// The conversation ends with the comment box, or with why there is none.
+			ended := !writable && !a.issues.readOnly
+			last := len(detail.Comments) == 0 && ended
 			a.issueComment(issue, detail.Viewer, forge.Discussion{
 				Author: issue.Author, AuthorAvatar: issue.AuthorAvatar, Body: issue.Body, CreatedAt: issue.CreatedAt,
 			}, true, last)
 			for i, comment := range detail.Comments {
-				last := i == len(detail.Comments)-1 && !writable
+				last := i == len(detail.Comments)-1 && ended
 				if comment.System {
 					a.timelineEvent(comment, false, last, nil, a.issueMarkdown)
 					continue
@@ -133,8 +135,7 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 				return
 			}
 			if a.issues.readOnly {
-				ui.Text(tr("Read only. To comment or close issues, give Git hosting settings a token that may write.")).
-					Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+				a.timelineLocked(tr("Read only. To comment or close issues, give Git hosting settings a token that may write."))
 			}
 		}, func() { a.issueSidebar(detail) })
 	})
