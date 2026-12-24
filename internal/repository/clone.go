@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -140,7 +141,12 @@ type CloneProgress struct {
 	Percent  int
 	Fraction float64
 	Known    bool
-	Detail   string
+	// Size and Speed are what a download has brought in and how fast, in
+	// Git's own words ("4.48 MiB", "8.77 MiB/s"); empty in other phases.
+	Size, Speed string
+	// Detail is the line as Git wrote it. A record without a Phase is a line
+	// of Git's output that tells of no progress.
+	Detail string
 }
 
 // ErrCloneSparseCheckout reports that the clone succeeded but narrowing it to
@@ -318,8 +324,9 @@ func CloneRepositoryName(raw string) (string, error) {
 	return name, nil
 }
 
-// CloneRepository runs Git without replacing its environment, so configured
-// credential helpers, askpass programs, and SSH agents work normally. It never
+// CloneRepository runs Git in the user's environment, so configured credential
+// helpers, askpass programs, and SSH agents work normally. Only the language is
+// set, and Git may not ask at a terminal nobody sees. It never
 // removes the destination, including after cancellation or failure.
 func CloneRepository(ctx context.Context, options CloneOptions, report func(CloneProgress)) error {
 	return cloneRepository(ctx, options, report, false)
@@ -332,6 +339,8 @@ func cloneRepository(ctx context.Context, options CloneOptions, report func(Clon
 	}
 	args := append(cloneArguments(options), "--", options.URL, options.Destination)
 	command := exec.CommandContext(ctx, "git", args...)
+	// Progress is read by its English words.
+	command.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
 	if isWSLDir(options.Destination) {
 		command.Dir = filepath.VolumeName(options.Destination) + string(filepath.Separator)
 		routeWSLGit(command)
@@ -445,7 +454,10 @@ func (w *cloneProgressWriter) consume(line string) {
 		return
 	}
 	progress, ok := parseCloneProgress(line)
-	if ok {
+	if !ok {
+		progress = CloneProgress{Detail: line}
+	}
+	if progress.Detail = sanitizeCloneDiagnostic(progress.Detail); progress.Detail != "" {
 		w.report(progress)
 	}
 }
@@ -454,6 +466,7 @@ var (
 	clonePhasePattern   = regexp.MustCompile(`(?i)^(?:remote:\s*)?(enumerating objects|counting objects|compressing objects|receiving objects|resolving deltas|updating files|checking connectivity|filtering content)(?::\s*|\s+)(.*)$`)
 	clonePercentPattern = regexp.MustCompile(`(\d+)%`)
 	cloneCountPattern   = regexp.MustCompile(`\((\d+)/(\d+)\)`)
+	cloneSizePattern    = regexp.MustCompile(`, (\d[\d.]* (?:bytes|[KMGT]iB))(?: \| (\d[\d.]* (?:bytes|[KMGT]iB)/s))?`)
 	cloneObjectsPattern = regexp.MustCompile(`^(\d+)(?:,|$)`)
 )
 
@@ -480,6 +493,9 @@ func parseCloneProgress(line string) (CloneProgress, bool) {
 		progress.Total, _ = strconv.Atoi(match[2])
 	} else if match := cloneObjectsPattern.FindStringSubmatch(remainder); match != nil {
 		progress.Current, _ = strconv.Atoi(match[1])
+	}
+	if match := cloneSizePattern.FindStringSubmatch(remainder); match != nil {
+		progress.Size, progress.Speed = match[1], match[2]
 	}
 	return progress, true
 }
