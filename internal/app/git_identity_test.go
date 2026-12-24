@@ -90,7 +90,7 @@ func TestAnIdentityIsAddedReviewedAndUsed(t *testing.T) {
 	a.identity.ruleKind, a.identity.ruleText = gitidentity.Remote, "https://gitlab.com/team/app.git"
 	h.refresh()
 	h.identityShot(t, "form")
-	h.clickButton(t, "Review and save")
+	h.clickButton(t, "Save")
 	h.waitFor(t, "the review", func() bool { return a.confirm != nil || a.identity.formError != "" })
 	if a.identity.formError != "" {
 		t.Fatal(a.identity.formError)

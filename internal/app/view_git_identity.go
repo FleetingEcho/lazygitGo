@@ -130,7 +130,7 @@ func (a *app) identityForm() {
 	})
 	ui.Row().Style(s.Justify(s.End), s.Gap(8), s.Wrap(true)).Children(func() {
 		dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel identity form")).OnClick(handler(a.closeIdentityForm))
-		navPrimaryButton(tr("Review and save")).Disabled(live(func() bool { return state.busy })).OnClick(handler(a.saveIdentity))
+		navPrimaryButton(tr("Save")).Disabled(live(func() bool { return state.busy })).OnClick(handler(a.saveIdentity))
 	})
 }
 
