@@ -199,8 +199,15 @@ func TestRealNavigation(t *testing.T) {
 			name := strings.LastIndex(shape.state.Buffer.String(), test.symbol+"(")
 			shape.state.Select(name, name)
 			h.app.openLanguageCalls(shape)
+			asked = time.Now()
 			calls := &h.app.code.languageCalls
 			wait("the caller", func() bool {
+				if h.app.code.languageError != "" && time.Since(asked) > time.Second {
+					// Its analysis changed while it was working out the answer.
+					asked = time.Now()
+					h.app.code.languageError = ""
+					h.app.openLanguageCalls(shape)
+				}
 				rows := calls.visible()
 				return len(rows) == 2 && strings.Contains(strings.ToLower(rows[1].item.Name), strings.ToLower(test.caller))
 			})

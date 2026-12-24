@@ -16,7 +16,9 @@ func layoutShell(t *testing.T, dir string) *shell {
 	s := newShell(pathOpener{snapshot: repository.Snapshot{Branch: "main"}})
 	s.pathUserData = dir
 	s.loadLayout()
+	updates := queueUpdates(s)
 	s.start("")
+	settleUpdates(t, updates)
 	return s
 }
 
