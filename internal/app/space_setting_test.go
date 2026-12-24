@@ -138,6 +138,50 @@ func TestBackdropRestsInAnInactiveWindow(t *testing.T) {
 	if !moves() {
 		t.Error("the rain rests in an inactive window though the user has it go on")
 	}
+	// There it moves as smoothly as in the active one.
+	pictures, last := 0, backdropClock.seconds
+	for range 60 {
+		tt.Advance(time.Second / 60)
+		if backdropClock.seconds != last {
+			pictures, last = pictures+1, backdropClock.seconds
+		}
+	}
+	if pictures < backdropRate*2/3 {
+		t.Errorf("%d pictures in a second in an inactive window", pictures)
+	}
+}
+
+// After a rest the effect goes on from the picture it had and gathers speed.
+func TestBackdropEasesInAfterARest(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	a, tt, _ := newScreenshotHarness(t, true)
+	a.settings.BackdropEffect = "rain"
+	a.settingsChanged()
+	redraw()
+	for range 120 {
+		tt.Advance(time.Second / 60)
+	}
+	tt.SetWindowActive(false)
+	at := backdropClock.seconds
+	for range 300 {
+		tt.Advance(time.Second / 60)
+	}
+	tt.SetWindowActive(true)
+	gone := func() float64 {
+		for range 12 {
+			tt.Advance(time.Second / 60)
+		}
+		moved := backdropClock.seconds - at
+		at = backdropClock.seconds
+		return moved
+	}
+	first, second := gone(), gone()
+	for range 60 {
+		gone()
+	}
+	if full := gone(); first <= 0 || first > full/2 || second <= first || full < 0.15 {
+		t.Errorf("moved %.3f, then %.3f, and at last %.3f in a fifth of a second", first, second, full)
+	}
 }
 
 func TestBackdropScenesDrawAndRest(t *testing.T) {
@@ -238,14 +282,18 @@ func TestBackdropShowsOverTheHomePicture(t *testing.T) {
 		return bytes.Clone(tt.Image().Pix)
 	}
 	plain := shot("")
-	for _, effect := range []string{"stars", "rain", "snow", "aurora", "circuit", "fireworks"} {
+	for _, effect := range []string{"stars", "rain", "snow", "aurora", "circuit", "fireworks", "lanterns", "ink"} {
 		if bytes.Equal(plain, shot(effect)) {
 			t.Errorf("the picture hides %s", effect)
 		}
 	}
-	if !bytes.Equal(plain, shot("")) {
-		t.Error("something is left of the last effect")
+	// The caret of the path field blinks, so it may take a few looks.
+	for range 6 {
+		if bytes.Equal(plain, shot("")) {
+			return
+		}
 	}
+	t.Error("something is left of the last effect")
 }
 
 func TestThemeMenuLeadsToTheBackgroundEffect(t *testing.T) {
@@ -384,7 +432,7 @@ func backdropPictures(a *app, tt *ui.Tester, step func()) (pictures, moved float
 
 func TestBackdropKeepsUpWithScrolling(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}); backdropScrollsUntil = time.Time{} })
-	for _, effect := range []string{"snow", "aurora", "circuit", "fireworks"} {
+	for _, effect := range []string{"snow", "aurora", "circuit", "fireworks", "ink"} {
 		a, tt, _ := newScreenshotHarness(t, true)
 		a.settings.BackdropEffect, a.settings.BackdropUnfocused = effect, true
 		a.settingsChanged()
@@ -411,7 +459,7 @@ func TestBackdropKeepsUpWithScrolling(t *testing.T) {
 			t.Errorf("%s: still scrolling at rest", effect)
 		}
 		tt.SetWindowActive(false)
-		check("in a window left alone", 6, 11, rest)
+		check("in a window left alone", 10, 32, rest)
 		check("scrolling in it", 50, 70, scroll)
 		tt.SetWindowActive(true)
 		a.openSettings()
@@ -435,7 +483,8 @@ func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 			a.settings.BackdropEffect = effect
 			a.settingsChanged()
 			redraw()
-			for range 20 {
+			// Long enough for the snow to have come down as far as the list.
+			for range 25 * 30 {
 				tt.Advance(time.Second / 30)
 			}
 			return tt.Image()
@@ -462,5 +511,128 @@ func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 	}
 	if n := lit(0.1, false); n != 0 {
 		t.Errorf("a light theme without the effect thins its panels: %d pixels", n)
+	}
+}
+
+// The boats of the ink landscape each have an errand: two meet in the middle,
+// stay and go on, and the third goes home with its fish. Birds come by.
+func TestInkLandscapeTellsItsStory(t *testing.T) {
+	sheet := ui.Rect{W: 1280, H: 800}
+	now := sceneMoment{sheet: sheet, choice: sceneChoice{scene: backdropScenes["ink"], speed: 1, amount: 1}}
+	inside := func(f inkFigure) bool { return f.x > 0 && f.x < sheet.W && f.y > sheet.H*0.8 && f.y < sheet.H*0.95 }
+	for _, boat := range now.inkBoats() {
+		if !inside(boat) {
+			t.Errorf("a boat is not to be seen at rest: %+v", boat)
+		}
+	}
+	birds, alone := 0, 0
+	for round := range 6 {
+		start := float64(round) * inkRound
+		var last []inkFigure
+		met, landed, most, home := 0, 0, 0, false
+		for at := 0.01; at < inkRound; at += 0.25 {
+			now.seconds = start + at
+			boats := now.inkBoats()
+			if len(boats) != 3 {
+				t.Fatalf("%d boats", len(boats))
+			}
+			for i, boat := range boats {
+				if last == nil || at > inkRound-0.3 {
+					if inside(boat) {
+						t.Errorf("round %d: boat %d is there at %.1f", round, i, at)
+					}
+				} else if math.Abs(float64(boat.x-last[i].x)) > 12 {
+					t.Fatalf("round %d: boat %d jumps from %.0f to %.0f at %.1f", round, i, last[i].x, boat.x, at)
+				}
+			}
+			if gap := math.Abs(float64(boats[0].x - boats[1].x)); boats[0].act > 0.9 {
+				if met++; gap < float64(boats[0].size)*1.8 || gap > float64(boats[0].size)*2.6 {
+					t.Fatalf("round %d: they greet %.0f apart", round, gap)
+				}
+			}
+			angler := boats[2]
+			if last != nil && angler.caught > last[2].caught {
+				landed++
+			}
+			most = max(most, angler.caught)
+			if last != nil && angler.turn*last[2].turn < 0 {
+				if home = true; angler.caught < 2 {
+					t.Errorf("round %d: he turns home with %d fish", round, angler.caught)
+				}
+			}
+			last = boats
+			if len(now.inkFigures()) > 3 {
+				birds++
+			} else {
+				alone++
+			}
+		}
+		if met < 40 || !home || landed != most || most < 2 || most > 3 {
+			t.Errorf("round %d: met for %d looks, %d fish landed, %d in the basket, home %v", round, met, landed, most, home)
+		}
+	}
+	if birds == 0 || alone == 0 {
+		t.Errorf("birds for %d looks and none for %d", birds, alone)
+	}
+}
+
+// Each effect plays from its beginning whenever it is chosen: next to nothing is
+// there at first, what comes sets out from the window's edge, and it fills up.
+func TestBackdropPlaysFromItsBeginning(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	a, tt, _ := newScreenshotHarness(t, true)
+	choose := func(effect string) {
+		a.settings.BackdropEffect = effect
+		a.settingsChanged()
+		redraw()
+		tt.Frame()
+	}
+	run := func(seconds int) {
+		for range seconds * 60 {
+			tt.Advance(time.Second / 60)
+		}
+	}
+	for _, effect := range []string{"stars", "rain", "snow", "lanterns", "ink", "stars"} {
+		choose(effect)
+		if at := backdropClock.seconds; at <= 0 || at > 0.3 {
+			t.Errorf("%s starts at %.2f seconds", effect, at)
+		}
+		run(3)
+		at := backdropClock.seconds
+		a.settings.BackdropTunes = map[string]backdropTune{effect: {Amount: 1.5}}
+		a.settingsChanged()
+		run(1)
+		if backdropClock.seconds < at {
+			t.Errorf("%s starts again with another amount", effect)
+		}
+	}
+	sheet := ui.Rect{W: 1280, H: 800}
+	for _, effect := range []string{"snow", "petals", "leaves", "bubbles", "fireflies", "lanterns"} {
+		scene := backdropScenes[effect]
+		count := func(seconds float64) int {
+			now := sceneMoment{sheet: sheet, seconds: seconds, choice: sceneChoice{scene: scene, speed: 1, amount: 1, lie: 6}}
+			return len(scene.layOut(now, nil))
+		}
+		if first, soon, later, full := count(0.05), count(6), count(20), count(400); first > full/20 || soon <= first || later <= soon || full < later || full < count(0)/2 {
+			t.Errorf("%s has %d at first, %d soon, %d later and %d in full", effect, first, soon, later, full)
+		}
+	}
+	// The lanterns rise one after the other, all from the foot.
+	scene, last := backdropScenes["lanterns"], 0
+	for step := range 200 {
+		now := sceneMoment{sheet: sheet, seconds: float64(step+1) / 10, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
+		sprites := scene.layOut(now, nil)
+		if len(sprites) > last+2 {
+			t.Fatalf("%d lanterns set out at once at %.1f", len(sprites)-last, now.seconds)
+		}
+		last = len(sprites)
+		for _, lantern := range sprites {
+			if rose := float64(sheet.H - lantern.y); rose > now.seconds*30 {
+				t.Fatalf("a lantern is %.0f up at %.1f seconds", rose, now.seconds)
+			}
+		}
+	}
+	if last < 5 {
+		t.Errorf("only %d lanterns after 20 seconds", last)
 	}
 }

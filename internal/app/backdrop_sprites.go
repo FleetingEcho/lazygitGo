@@ -28,6 +28,9 @@ const (
 	// spriteBank is snow lying on a floor at y, from x for angle DIPs, up to
 	// size deep.
 	spriteBank
+	// spriteLantern is a lantern of paper, tilted by angle, over a flame as
+	// bright as squash.
+	spriteLantern
 )
 
 // backdropSprite is one thing that floats in a scene, in the window's DIPs.
@@ -55,6 +58,8 @@ func (m backdropSprite) bounds() (x0, y0, x1, y1 float32) {
 		return m.x, m.y - m.size - 1, m.x + m.angle, m.y
 	case spriteGlow:
 		reach = 6 * m.size
+	case spriteLantern:
+		reach = 4 * m.size
 	case spritePetal, spriteLeaf, spriteBlossom:
 		reach = 1.5*m.size + m.soft + 1
 	}
@@ -119,6 +124,28 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		v = edge(-under.y) * (0.2 + 0.3*exp(-max(under.y, 0)/9))
 		v = max(v, edge(-under.x)*(0.36+0.64*exp(-max(under.x, 0)/10)))
 		v *= smoothstep(0, 0.6, back)
+	} else if kind == 7 {
+		c := cos(turn)
+		k := sin(turn)
+		u := vec2(c*p.x+k*p.y, c*p.y-k*p.x) / size
+		paper := Tints[int(instanceData(7)+0.5)].rgb
+		// A dome that is widest over its middle and narrows to the open foot.
+		h := (u.y + 1.3) / 2.5
+		dome := 1 - clamp(h/0.42, 0, 1)
+		wide := 0.98 * sqrt(max(1-dome*dome, 0)) * (1 - 0.36*smoothstep(0.38, 1, h))
+		inside := edge((abs(u.x)-wide)*size) * edge((h-1)*2.5*size) * edge(-h*2.5*size)
+		flame := length(u - vec2(0, 0.95))
+		lit := exp(-flame*flame*0.62) * squash
+		color = mix(paper*vec3(0.86, 0.62, 0.5), mix(paper, vec3(1, 0.94, 0.72), 0.75), clamp(lit*1.25, 0, 1))
+		// Seams, a rim at the foot, and paper that turns away at the sides.
+		ribs := abs(fract(u.x/max(wide, 0.05)*1.5+0.5) - 0.5)
+		big := smoothstep(4, 8, size)
+		color *= 1 - 0.13*big*(1-smoothstep(0.02, 0.09, ribs))
+		color *= 1 - 0.4*big*smoothstep(0.93, 0.96, h)
+		color *= 1 - 0.2*smoothstep(0.55, 1, abs(u.x)/max(wide, 0.05))
+		halo := (0.3*exp(-dot(u, u)*0.36) + 0.16*exp(-flame*flame*0.9)) * squash * (1 - smoothstep(3, 4, length(u)))
+		v = inside + halo*(1-inside)
+		color = mix(paper, color, inside)
 	} else {
 		c := cos(turn)
 		k := sin(turn)
@@ -157,7 +184,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		}
 	}
 	tint := Tints[int(instanceData(7)+0.5)]
-	if kind == 2 || kind == 4 {
+	if kind == 2 || kind == 4 || kind == 7 {
 		tint = vec4(color, 1)
 	}
 	return vec4(min(tint.rgb*shade, vec3(1)), 1) * min(v, 1) * min(instanceData(6)*Strength, 1)
@@ -209,6 +236,9 @@ func (m backdropSprite) draw(p *ui.Painter, ink s.Color) {
 	case spriteGlow:
 		disc(m.size*2.6, ink.Alpha(0.16))
 		disc(m.size*0.9, ink)
+	case spriteLantern:
+		disc(m.size*2.2, ink.Alpha(0.12))
+		p.Fill(ui.Rect{X: m.x - m.size*0.8, Y: m.y - m.size*1.2, W: 1.6 * m.size, H: 2.4 * m.size}, ink, m.size*0.6)
 	case spriteBubble:
 		p.Border(ui.Rect{X: m.x - m.size, Y: m.y - m.size, W: 2 * m.size, H: 2 * m.size}, ink.Alpha(0.7), 1, m.size)
 	case spriteBank:

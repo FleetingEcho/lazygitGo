@@ -92,6 +92,10 @@ func TestBackdropShadersCompile(t *testing.T) {
 	auroraShow()
 	circuitShader()
 	fireworkShader()
+	inkHillShader()
+	inkShader()
+	inkNightShader()
+	inkFigureShader()
 }
 
 func TestSpaceMomentFillsItsWindow(t *testing.T) {

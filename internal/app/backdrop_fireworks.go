@@ -185,7 +185,7 @@ func (now sceneMoment) layOutFireworks(sparks []fireworkSpark, tints [4]s.Color)
 		return sparks
 	}
 	// The show opens as the user chooses it.
-	seconds := (now.seconds - now.began) * now.choice.speed
+	seconds := now.seconds * now.choice.speed
 	if now.seconds == 0 {
 		seconds = fireworkStill
 	}

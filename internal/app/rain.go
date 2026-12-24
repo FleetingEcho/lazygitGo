@@ -154,7 +154,12 @@ type rainDrop struct {
 	splash float64
 	// turn counts the drop's falls, which each take a new place.
 	turn int
+	// began is when it set out on this fall.
+	began float64
 }
+
+// rainSetsIn is how long it takes to rain in full, in seconds.
+const rainSetsIn = 4.0
 
 // rainDropAt is drop i of an area w by h, t seconds into the rain.
 func rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
@@ -164,7 +169,7 @@ func rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
 	at := t + cycle*rainNoise(i, 4)
 	turn := int(at / cycle)
 	at -= float64(turn) * cycle
-	drop := rainDrop{x: float32(rainNoise(i, 5+turn)) * w, length: float32(length), splash: at - fall, turn: turn}
+	drop := rainDrop{x: float32(rainNoise(i, 5+turn)) * w, length: float32(length), splash: at - fall, turn: turn, began: t - at}
 	drop.y = h
 	if at < fall {
 		drop.y = float32(at / fall * (float64(h) + length))
@@ -220,6 +225,10 @@ func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
 	for i := range count {
 		floor, step := now.floor.under(i, sheet)
 		drop := rainDropAt(i, sheet.W, floor-sheet.Y, now.seconds, now.speed, splash)
+		// It sets in with a few drops and then more.
+		if now.seconds > 0 && drop.began < rainSetsIn*rainNoise(i, 9) {
+			continue
+		}
 		// The wind carries every drop sideways as it falls, so they start as
 		// far upwind as that takes to cover the whole foot.
 		drift := (floor - sheet.Y) * slant

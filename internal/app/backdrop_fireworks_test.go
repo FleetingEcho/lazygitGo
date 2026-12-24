@@ -129,7 +129,7 @@ func TestFireworksOpenWhenChosen(t *testing.T) {
 	// The show is as far along as the time since it was chosen.
 	check := func(when string) {
 		t.Helper()
-		at, want := backdropClock.seconds-sceneBegan.seconds, a.keyWindow.Now().Sub(chosen).Seconds()
+		at, want := backdropClock.seconds, a.keyWindow.Now().Sub(chosen).Seconds()
 		if at < want-0.3 || at > want+0.3 {
 			t.Errorf("%s the show is at %.1f seconds, want %.1f", when, at, want)
 		}
@@ -149,11 +149,11 @@ func TestFireworksOpenWhenChosen(t *testing.T) {
 	// It opens on a dark sky and has its first shells soon after.
 	scene := backdropScenes["fireworks"]
 	sky := func(since float64) int {
-		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: 500 + since, began: 500, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
+		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: since, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
 		return len(now.layOutFireworks(nil, scene.night))
 	}
-	if sky(0) != 0 || sky(6) == 0 {
-		t.Errorf("the show opens with %d sparks and has %d after six seconds", sky(0), sky(6))
+	if sky(0.05) != 0 || sky(6) == 0 {
+		t.Errorf("the show opens with %d sparks and has %d after six seconds", sky(0.05), sky(6))
 	}
 }
 

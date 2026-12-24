@@ -27,6 +27,16 @@ func setBackdrop(settings appSettings) {
 	backdropRain.Store(settings.BackdropEffect == "rain")
 	backdropUnfocused.Store(settings.BackdropUnfocused)
 	backdropInLight.Store(settings.BackdropInLight)
+	// Another effect plays from its beginning; another look of the same one goes
+	// on. The fireworks have two shows.
+	show := settings.BackdropEffect
+	if settings.BackdropTunes[show].Random {
+		show += " by chance"
+	}
+	if show != backdropShow {
+		backdropShow = show
+		backdropTurn.Add(1)
+	}
 	setScene(settings)
 	scene := currentScene.Load()
 	backdropLands.Store(settings.BackdropEffect == "rain" || scene != nil && scene.scene.lands)
@@ -42,6 +52,13 @@ func setBackdrop(settings appSettings) {
 	rippleChoice.Store(&look)
 	backdropChoices.Add(1)
 }
+
+// backdropShow is the effect last set, and backdropTurn counts the times it was
+// another than before.
+var (
+	backdropShow string
+	backdropTurn atomic.Int64
+)
 
 // backdropShows reports whether there is an effect to see in a dark or a light
 // theme.
@@ -399,10 +416,15 @@ func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
 const backdropRate = 30
 
 // backdropClock is the moment every panel shows, in seconds of the effect
-// having run, and when it last moved.
+// having run since it was chosen, and when it last moved. At zero an effect stands
+// still, and shows the picture it has once it is well under way.
 var backdropClock struct {
 	seconds float64
 	at      time.Time
+	// since is when it went on after its last rest.
+	since time.Time
+	// turn is the backdropTurn it runs for.
+	turn int64
 }
 
 // backdropUnfocused is the user's choice to keep the effect moving in a window
@@ -416,10 +438,10 @@ var backdropInLight atomic.Bool
 // backdropAway while one that is not the active one does.
 var backdropPaused, backdropAway bool
 
-// backdropSlowRate is how many pictures show in a second in a window the user
-// has left. Each has the whole window drawn anew, whatever little of it the
-// effect is.
-const backdropSlowRate = 10
+// backdropGap is the time without a picture that counts as a rest, and
+// backdropEase how long the effect takes to its full speed after one: it would
+// seem to jump if it went from standing still to that at once.
+const backdropGap, backdropEase = 200 * time.Millisecond, 700 * time.Millisecond
 
 // backdropScrolling is how long after the last scroll the effect goes on in
 // every frame, which is longer than the pause between two of them.
@@ -485,7 +507,8 @@ func backdropSeconds(p *ui.Painter) float64 {
 		rate = choice.scene.rate
 	}
 	if backdropAway {
-		rate = min(rate, backdropSlowRate)
+		// Still smooth: a slower rate shows, and more so as the user comes back.
+		rate = min(rate, backdropRate)
 	}
 	now := p.Now()
 	step := time.Duration(float32(time.Second) / rate)
@@ -497,12 +520,21 @@ func backdropSeconds(p *ui.Painter) float64 {
 	} else {
 		p.AnimationFrameRate(rate)
 	}
-	// After a rest, or in the window of another clock, it takes one step.
+	// After a rest, or in the window of another clock, it takes one step and
+	// gathers speed from there.
+	if turn := backdropTurn.Load(); clock.turn != turn {
+		clock.turn, clock.at, clock.since = turn, now, time.Time{}
+		clock.seconds = step.Seconds()
+	}
 	if since := now.Sub(clock.at); since >= step*3/4 || since < 0 {
-		if since < 0 || since > max(4*step, 2*time.Second/backdropSlowRate) {
-			since = step
+		if since < 0 || since > max(4*step, backdropGap) {
+			since, clock.since = step, now
 		}
-		clock.seconds, clock.at = clock.seconds+since.Seconds(), now
+		pace := 1.0
+		if gone := now.Sub(clock.since); gone >= 0 && gone < backdropEase {
+			pace = easeIn(float64(gone+step) / float64(backdropEase+step))
+		}
+		clock.seconds, clock.at = clock.seconds+since.Seconds()*pace, now
 	}
 	return clock.seconds
 }
@@ -576,6 +608,15 @@ func (star *spaceStar) draw(p *ui.Painter, seen spaceSeen, ink s.Color) {
 	}
 }
 
+// starsOut is how long it takes for all the stars to come out, in seconds.
+const starsOut = 7.0
+
+// easeIn goes from 0 to 1 as x does, slowly at both ends.
+func easeIn(x float64) float64 {
+	x = min(max(x, 0), 1)
+	return x * x * (3 - 2*x)
+}
+
 // layOut adds the stars that show in the window at the moment to seen.
 func (now spaceMoment) layOut(seen []spaceSeen) []spaceSeen {
 	drift := now.seconds * now.pace * spaceDrift
@@ -596,7 +637,15 @@ func (now spaceMoment) layOut(seen []spaceSeen) []spaceSeen {
 		if x > now.sheet.X+now.sheet.W+margin || y > now.sheet.Y+now.sheet.H+margin {
 			continue
 		}
-		seen = append(seen, spaceSeen{star, x, y, star.shine(twinkle)})
+		alpha := star.shine(twinkle)
+		if now.seconds > 0 && now.seconds < starsOut {
+			// The brightest come out first.
+			alpha *= float32(easeIn((now.seconds/starsOut*1.4 - rainNoise(i, 9)*float64(1.1-star.alpha)) / 0.4))
+			if alpha <= 0 {
+				continue
+			}
+		}
+		seen = append(seen, spaceSeen{star, x, y, alpha})
 	}
 	return seen
 }
