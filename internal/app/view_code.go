@@ -1192,7 +1192,7 @@ func (a *app) codeLanguageServerRow(status codeLanguageServerStatus) {
 
 func (a *app) codeEditorPane() {
 	pane := islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))).Style(s.Overflow(s.Clip))
-	save := handler(func() { a.saveCodeDocument(a.activeCodeDocument()) })
+	save := handler(func() { a.saveCodeDocumentByUser(a.activeCodeDocument()) })
 	pane.OnShortcut(ui.Cmd, ui.KeyS, safeEvent0(save))
 	if ui.Cmd != ui.Ctrl {
 		pane.OnShortcut(ui.Ctrl, ui.KeyS, safeEvent0(save))

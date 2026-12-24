@@ -377,6 +377,8 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 - Clic derecho en el árbol para crear, renombrar o eliminar; arrastra para mover.
 - Al renombrar o mover un archivo en el árbol se actualizan las importaciones que lo usan, si un servidor de lenguaje en ejecución lo admite.
 - El **guardado automático** guarda un archivo modificado 3 segundos después de dejar de escribir. Desactívalo o cambia el retraso en **Configuración → Editor**.
+- **Dar formato al guardar** y **Organizar los imports al guardar** (**Configuración → Editor**, desactivados al principio) ordenan el archivo que guardas con `Cmd/Ctrl+S`. El guardado automático deja el texto como lo escribiste.
+- Al elegir una sugerencia se añade también el import que necesita, y **Corrección rápida** (clic derecho) ejecuta los comandos propios del servidor de lenguaje, si este los ofrece.
 - Se respeta el `.editorconfig` del proyecto: sangría y ancho de tabulación mientras escribes, y finales de línea, espacios finales y salto de línea final al guardar con `Cmd/Ctrl+S`.
 - Los servidores de lenguaje (**Configuración → LSP**) incluyen Java (requiere Java 25), Kotlin (requiere Java 17), Swift (viene con la cadena de herramientas de Swift) y Dart (viene con el SDK de Dart).
 - Haz clic derecho en el código para **Dar formato al documento**; `Cmd/Ctrl+Alt+C` copia una referencia de línea.

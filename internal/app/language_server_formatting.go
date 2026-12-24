@@ -120,6 +120,9 @@ type codeFormattingRequest struct {
 	root      string
 	version   uint64
 	sequence  uint64
+	// onSave is set for the formatting that follows a save, which says nothing
+	// when it fails, and runs once the text is formatted or stays as it was.
+	onSave func()
 }
 
 func (a *app) prepareCodeFormatting(document *codeDocument, selection bool) (codeFormattingRequest, bool) {
@@ -183,6 +186,10 @@ func (a *app) formatCodeRange(request codeFormattingRequest) {
 	}
 	target, ok := a.languageServerFormattingTarget(document, request.selection)
 	if !ok {
+		if request.onSave != nil {
+			request.onSave()
+			return
+		}
 		if request.selection {
 			a.notify("info", tr("No formatter available"),
 				trf("Configure a formatter or enable a language server with range formatting support for %s in Settings.", filepath.Base(document.path)))
@@ -236,8 +243,13 @@ func (a *app) completeCodeFormatting(request codeFormattingRequest, name string,
 		if document.state.Buffer.Version() != request.version {
 			return true
 		}
+		if request.onSave != nil {
+			defer request.onSave()
+		}
 		if err != nil {
-			a.notify("error", trf("%s formatting failed", name), safeError(err))
+			if request.onSave == nil {
+				a.notify("error", trf("%s formatting failed", name), safeError(err))
+			}
 			return true
 		}
 		if len(edits) > 0 {

@@ -32,6 +32,8 @@ type languageServerUIState struct {
 	goRestartUsed    bool
 	goDocs           map[string]uint64
 	additional       map[string]*managedLanguageServer
+	// watches is what each server was last told of the files it asked about.
+	watches map[languageServerConnection]*languageServerFileWatch
 	// stopped holds the servers the user stopped by hand. The sync that runs on
 	// every document change leaves them stopped until the user starts them.
 	stopped map[string]bool
