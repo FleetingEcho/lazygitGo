@@ -14,6 +14,10 @@ var oldSecretRules = []Rule{
 	{Name: "Hard-coded secret", Regex: `(?i)\b(api[_-]?key|secret|passwd|password|token)\b["']?\s*[:=]\s*["'][^"'\s]{16,}["']`, Hint: []string{"=", ":"}},
 }
 
+// oldTerms are the debug terms of before: fmt.Println is how a Go program
+// prints, not a leftover.
+const oldTerms = DefaultTerms + ", fmt.Println("
+
 const oldConflictRegex = `^(<{7} |>{7} |={7}$)`
 
 // UpgradePresets brings the rules a kept list got from the built-in checks up to
@@ -33,6 +37,8 @@ func UpgradePresets(list []Hook) []Hook {
 				upgraded++
 			case r.Regex == oldConflictRegex && !r.Not:
 				rules[j].Regex, rules[j].Hint = conflictRegex, slices.Clone(conflictHints)
+			case r.Name == "Debug leftovers" && slices.Equal(r.Words, List(oldTerms)):
+				rules[j].Words = List(DefaultTerms)
 			case r.Name == "Files not allowed" && !r.Not && len(r.Glob) > 0 && slices.Equal(r.Targets, []string{TargetPaths}):
 				rules[j].Targets = []string{TargetHistoryPaths}
 			}

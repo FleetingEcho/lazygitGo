@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,7 +56,7 @@ func gitHookFixture(t *testing.T, list []hooks.Hook) (repo, data string) {
 		t.Fatal(err)
 	}
 	previous := openHookTerminal
-	openHookTerminal = func() (*os.File, func()) { return nil, func() {} }
+	openHookTerminal = func() (io.ReadWriter, func()) { return nil, func() {} }
 	t.Cleanup(func() { openHookTerminal = previous })
 	return repo, data
 }

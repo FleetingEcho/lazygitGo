@@ -50,7 +50,7 @@ const (
 	DefaultMaxLines    = 1000
 	DefaultMaxFiles    = 50
 	DefaultMaxFileMB   = 5
-	DefaultTerms       = "debugger, console.log(, console.debug(, pdb.set_trace(, breakpoint(), binding.pry, dbg!(, fmt.Println("
+	DefaultTerms       = "debugger, console.log(, console.debug(, pdb.set_trace(, breakpoint(), binding.pry, dbg!("
 	DefaultTicketRegex = `\b[A-Z][A-Z0-9]+-\d+\b`
 )
 

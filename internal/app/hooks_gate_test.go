@@ -285,12 +285,12 @@ func TestGuardPushRunsACommandHookWithTheFacts(t *testing.T) {
 	if ran || !strings.Contains(strings.Join(a.confirm.notice().items, "\n"), "branch=main") {
 		t.Fatalf("ran=%v notice=%v", ran, a.confirm.notice().items)
 	}
-	// A command that cannot finish in time fails closed on running, not on the push.
+	// A command that does not finish in time did not pass: it blocks as well.
 	a.cancelConfirm()
 	hk.Rules = []hooks.Rule{{Name: "cmd", Timeout: 1, Command: slowCommand}}
 	a.settings.Hooks = []hooks.Hook{hk}
 	a.guardPush("main", false, false, func() { ran = true })
-	h.waitFor(t, "the answer", func() bool { return a.confirm != nil && !a.confirm.disabled })
+	h.waitFor(t, "the answer", func() bool { return a.confirm != nil && a.confirm.settled })
 	if ran || !strings.Contains(strings.Join(a.confirm.notice().items, "\n"), "did not finish") {
 		t.Fatalf("notice=%v", a.confirm.notice().items)
 	}

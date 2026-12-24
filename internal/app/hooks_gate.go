@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -19,7 +18,8 @@ import (
 )
 
 const (
-	// hookCheckTimeout bounds one whole check of a push, commands included.
+	// hookCheckTimeout bounds one whole check of a push, besides the time its
+	// commands may take.
 	hookCheckTimeout = 90 * time.Second
 	// hookDialogDelay is how long a check may run before a dialog says so. A
 	// check that ends sooner never shows one, so the usual push is not slowed
@@ -206,21 +206,32 @@ func (a *app) guardPushRequests(requests []repository.PushHookRequest, proceed f
 		return
 	}
 	root, remote := a.snapshot.Root, a.location.IsRemote()
-	a.guardHooks(pushStage, checks[len(checks)-1].request.Branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+	var lists [][]hooks.Hook
+	for _, c := range checks {
+		lists = append(lists, c.active)
+	}
+	a.guardHooks(pushStage, checks[len(checks)-1].request.Branch, hookTimeLimit(lists...), func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
 		var facts hooks.Facts
 		var all hooks.Result
+		var failed error
 		for _, c := range checks {
 			var one hooks.Result
 			var err error
 			if facts, one, err = a.evaluatePushHooks(ctx, session, c.active, c.request, root, remote); err != nil {
-				return facts, all, err
+				// What the other branches hold must still be heard.
+				failed = err
+				all.Failures = append(all.Failures, hooks.Failure{HookName: c.request.Branch, Reason: safeError(err)})
+				continue
 			}
 			if len(checks) > 1 {
 				one = one.For(c.request.Branch)
 			}
 			all = all.Merge(one)
 		}
-		return facts, all, nil
+		if all.Worst() == hooks.Block {
+			failed = nil
+		}
+		return facts, all, failed
 	}, proceed)
 }
 
@@ -256,7 +267,7 @@ func (a *app) guardCommit(summary, body string, proceed func()) {
 		return
 	}
 	root, remote := a.snapshot.Root, a.location.IsRemote()
-	a.guardHooks(commitStage, branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+	a.guardHooks(commitStage, branch, hookTimeLimit(active), func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
 		return a.evaluateCommitHooks(ctx, session, active, summary, body, root, remote)
 	}, proceed)
 }
@@ -302,7 +313,11 @@ func (a *app) guardDeletionIn(root string, remote bool, names []string,
 	if len(names) > 1 {
 		stage.allowed = func() int { return len(allowed) }
 	}
-	a.guardHooks(stage, strings.Join(names, ", "), func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+	var lists [][]hooks.Hook
+	for _, list := range active {
+		lists = append(lists, list)
+	}
+	a.guardHooks(stage, strings.Join(names, ", "), hookTimeLimit(lists...), func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
 		var all hooks.Result
 		facts := hooks.Facts{Event: hooks.EventPreDeleteBranch, Branch: strings.Join(names, ", ")}
 		session, done, err := open(ctx)
@@ -311,6 +326,7 @@ func (a *app) guardDeletionIn(root string, remote bool, names []string,
 		}
 		defer done()
 		var kept []string
+		var failed error
 		for _, name := range names {
 			if active[name] == nil {
 				kept = append(kept, name)
@@ -318,7 +334,9 @@ func (a *app) guardDeletionIn(root string, remote bool, names []string,
 			}
 			one, err := session.BranchHookFacts(ctx, name)
 			if err != nil {
-				return facts, all, err
+				failed = err
+				all.Failures = append(all.Failures, hooks.Failure{HookName: name, Reason: safeError(err)})
+				continue
 			}
 			one.Root = root
 			result := hooks.Evaluate(ctx, active[name], one, hookCommandRunner(root, remote))
@@ -330,20 +348,45 @@ func (a *app) guardDeletionIn(root string, remote bool, names []string,
 			}
 			all = all.Merge(result)
 		}
-		allowed = kept
-		return facts, all, nil
+		if all.Worst() == hooks.Block {
+			// A branch that could not be judged stays with the blocked ones.
+			allowed, failed = kept, nil
+		}
+		return facts, all, failed
 	}, func() { proceed(allowed) })
+}
+
+// hookTimeLimit is how long one check with these hooks may take: every command
+// has the time it was given, and the rest of the work its own.
+func hookTimeLimit(lists ...[]hooks.Hook) time.Duration {
+	limit := hookCheckTimeout
+	for _, list := range lists {
+		for _, h := range list {
+			for _, r := range h.Rules {
+				if r.Command == "" {
+					continue
+				}
+				seconds := r.Timeout
+				if seconds <= 0 {
+					seconds = hooks.DefaultCommandTime
+				}
+				// A hook of several stages is tested at each of them.
+				limit += time.Duration(seconds*len(h.Stages())) * time.Second
+			}
+		}
+	}
+	return limit
 }
 
 // guardHooks runs eval off the window's thread and acts on what it says. A
 // check that takes longer than a moment says so in a dialog that can cancel it.
-func (a *app) guardHooks(stage hookStage, branch string, eval func(context.Context) (hooks.Facts, hooks.Result, error), proceed func()) {
+func (a *app) guardHooks(stage hookStage, branch string, limit time.Duration, eval func(context.Context) (hooks.Facts, hooks.Result, error), proceed func()) {
 	if a.hooksRun.checking {
 		return
 	}
 	a.hooksRun.checking = true
 	generation := a.generation
-	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), hookCheckTimeout)
+	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), limit)
 	pending := true
 	var shown *confirmRequest
 	// Only the update callbacks below touch pending and shown: they run in turn
@@ -372,7 +415,7 @@ func (a *app) guardHooks(stage hookStage, branch string, eval func(context.Conte
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return
 		}
-		if ctx.Err() != nil && err == nil {
+		if ctx.Err() != nil && err == nil && result.Worst() != hooks.Block { // a block found in time stands
 			err = ctx.Err()
 		}
 		a.update(func() {
@@ -531,7 +574,7 @@ func hookItemText(f hooks.Finding, it hooks.Item) string {
 // its facts as JSON on its standard input. The command's output is kept to a
 // limit, and it is stopped when its time is up.
 func hookCommandRunner(root string, remote bool) hooks.Runner {
-	return func(ctx context.Context, h hooks.Hook, f hooks.Facts) (string, int, error) {
+	return func(whole context.Context, h hooks.Hook, f hooks.Facts) (string, int, error) {
 		if remote {
 			return "", 0, errors.New(tr("Commands run on this computer and cannot act on an SSH workspace."))
 		}
@@ -539,7 +582,7 @@ func hookCommandRunner(root string, remote bool) hooks.Runner {
 		if timeout <= 0 {
 			timeout = hooks.DefaultCommandTime * time.Second
 		}
-		ctx, cancel := context.WithTimeout(ctx, timeout)
+		ctx, cancel := context.WithTimeout(whole, timeout)
 		defer cancel()
 		hookRoot := root
 		if _, dir, ok := repository.WSLLocation(root); ok {
@@ -564,11 +607,11 @@ func hookCommandRunner(root string, remote bool) hooks.Runner {
 		out := &cappedBuffer{limit: hookOutputLimit}
 		cmd.Stdout, cmd.Stderr = out, out
 		err := cmd.Run()
+		if whole.Err() != nil {
+			return "", 0, whole.Err()
+		}
 		if ctx.Err() != nil {
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				return "", 0, fmt.Errorf("%s", trf("it did not finish in %d seconds", int(timeout/time.Second)))
-			}
-			return "", 0, ctx.Err()
+			return out.String(), 0, &hooks.TimeoutError{Message: trf("it did not finish in %d seconds", int(timeout/time.Second))}
 		}
 		var exit *exec.ExitError
 		switch {
@@ -590,6 +633,7 @@ func hookFactsJSON(f hooks.Facts) []byte {
 	type commit struct {
 		Hash      string   `json:"hash"`
 		Subject   string   `json:"subject"`
+		Body      string   `json:"body"`
 		Author    person   `json:"author"`
 		Committer person   `json:"committer"`
 		CoAuthors []person `json:"coAuthors"`
@@ -600,14 +644,24 @@ func hookFactsJSON(f hooks.Facts) []byte {
 		User                                     person
 		Total                                    int
 		Commits                                  []commit
-	}{Branch: f.Branch, Remote: f.Remote, Target: f.Target, Head: f.Head, RemoteHead: f.RemoteHead,
+		Event                                    string
+		Behind, Unpublished                      int
+		Paths                                    []string
+		Sizes                                    map[string]int64
+		Added                                    string
+		AddedTruncated                           bool
+	}{Event: string(f.Event), Behind: f.Behind, Unpublished: f.Unpublished, Paths: f.Paths, Sizes: f.Sizes,
+		Added: f.Added, AddedTruncated: f.AddedTruncated, Branch: f.Branch, Remote: f.Remote, Target: f.Target, Head: f.Head, RemoteHead: f.RemoteHead,
 		NewBranch: f.NewBranch, Force: f.Force, FollowTags: f.FollowTags, User: person(f.User), Total: f.Total}
 	for _, c := range f.Commits {
-		item := commit{Hash: c.Hash, Subject: c.Subject, Author: person(c.Author), Committer: person(c.Committer)}
+		item := commit{Hash: c.Hash, Subject: c.Subject, Body: c.Body, Author: person(c.Author), Committer: person(c.Committer)}
 		for _, co := range c.CoAuthors {
 			item.CoAuthors = append(item.CoAuthors, person(co))
 		}
 		payload.Commits = append(payload.Commits, item)
+	}
+	if payload.Event == "" {
+		payload.Event = string(hooks.EventPrePush)
 	}
 	data, _ := json.Marshal(payload)
 	return data
@@ -670,7 +724,7 @@ func (a *app) runHookTest(list []hooks.Hook, title string) {
 	state.running = true
 	token, generation, root, remote, branch := state.token, a.generation, a.snapshot.Root, a.location.IsRemote(), a.snapshot.Branch
 	subject, body := a.testCommitSubject(), strings.TrimSpace(a.commitBody)
-	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), hookCheckTimeout)
+	ctx, cancel := context.WithTimeout(a.repositoryWork.Context(), hookTimeLimit(list))
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()

@@ -1,10 +1,12 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/hooks"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -126,4 +128,61 @@ func TestGuardPushBlocksAKeyALaterCommitRemoved(t *testing.T) {
 	a.settings.Hooks = only(hooks.KindSecrets, hooks.Block, nil)
 	a.guardPush("main", false, false, func() { t.Error("pushed") })
 	h.waitFor(t, "the block", func() bool { return a.confirm != nil && a.confirm.settled })
+}
+
+func TestACommandHasItsOwnTimeInAFullCheck(t *testing.T) {
+	h := hooks.Template(hooks.KindCommand)
+	h.Rules[0].Timeout = 600
+	if got := hookTimeLimit([]hooks.Hook{h}, nil); got < 600*time.Second+hookCheckTimeout {
+		t.Fatalf("limit = %s", got)
+	}
+	if got := hookTimeLimit(hooks.Defaults()); got != hookCheckTimeout {
+		t.Fatalf("limit without commands = %s", got)
+	}
+}
+
+func TestCommandsReadTheWholeFacts(t *testing.T) {
+	var got struct {
+		Event, Added string
+		Paths        []string
+		Commits      []struct{ Subject, Body string }
+	}
+	data := hookFactsJSON(hooks.Facts{Added: "+++ b/a\n+x\n", Paths: []string{"a"}, Commits: []hooks.Commit{{Subject: "s", Body: "b"}}})
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Event != "pre-push" || got.Added == "" || len(got.Paths) != 1 || got.Commits[0].Body != "b" {
+		t.Fatalf("%s", data)
+	}
+}
+
+// One branch that cannot be read does not carry a blocked one through.
+func TestGitPushOfSeveralBranchesStopsForTheBlockedOne(t *testing.T) {
+	repo, _ := gitHookFixture(t, []hooks.Hook{wordsHook(hooks.Block, hooks.EventPrePush, "wip")})
+	hookGit(t, repo, "commit", "-q", "--allow-empty", "-m", "wip stuff")
+	head := hookGit(t, repo, "rev-parse", "HEAD")
+	url := hookGit(t, repo, "config", "--get", "remote.origin.url")
+	blocked := "refs/heads/main " + head + " refs/heads/main " + zeroHash + "\n"
+	broken := "refs/heads/gone " + head + " refs/heads/gone " + zeroHash + "\n"
+	for _, input := range []string{blocked + broken, broken + blocked} {
+		if code, out := runHookIn(t, repo, "pre-push", input, "origin", url); code != 1 || !strings.Contains(out, "gone") || !strings.Contains(out, "wip") {
+			t.Fatalf("code %d\n%s", code, out)
+		}
+	}
+	if code, out := runHookIn(t, repo, "pre-push", broken, "origin", url); code != 0 || !strings.Contains(out, "gone") {
+		t.Fatalf("only the unreadable branch: code %d\n%s", code, out)
+	}
+}
+
+func TestGitHookNamesAHookThatCannotRunOnce(t *testing.T) {
+	bad := wordsHook(hooks.Block, hooks.EventPreCommit, "wip")
+	bad.Name, bad.Rules = "Broken", []hooks.Rule{{Targets: []string{hooks.TargetSubject}, Regex: "("}}
+	repo, _ := gitHookFixture(t, []hooks.Hook{bad})
+	msg := filepath.Join(t.TempDir(), "MSG")
+	if err := os.WriteFile(msg, []byte("fine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, out := runHookIn(t, repo, "commit-msg", "", msg); strings.Count(out, "Broken could not") != 1 {
+		t.Fatalf("out = %s", out)
+	}
 }

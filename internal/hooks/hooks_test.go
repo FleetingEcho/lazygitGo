@@ -294,3 +294,39 @@ func BenchmarkSecretsOverALargePush(b *testing.B) {
 		Evaluate(context.Background(), []Hook{h}, Facts{History: text}, nil)
 	}
 }
+
+func TestACommandThatDoesNotPassUsesTheSeverity(t *testing.T) {
+	for _, severity := range []Severity{Info, Warn, Block} {
+		h := Hook{ID: "c", Name: "lint", Enabled: true, Severity: severity, Rules: []Rule{{Command: "lint"}}}
+		judge := func(code int, err error) Result {
+			return Evaluate(context.Background(), []Hook{h}, Facts{}, func(context.Context, Hook, Facts) (string, int, error) { return "bad", code, err })
+		}
+		if r := judge(0, nil); len(r.Findings)+len(r.Failures) != 0 {
+			t.Fatalf("exit 0: %+v", r)
+		}
+		for _, code := range []int{1, 2} {
+			if r := judge(code, nil); r.Worst() != severity {
+				t.Fatalf("exit %d under %s: %s", code, severity, r.Worst())
+			}
+		}
+		if r := judge(0, &TimeoutError{"too slow"}); r.Worst() != severity || r.Findings[0].Items[0].Primary != "too slow" {
+			t.Fatalf("a timeout under %s: %+v", severity, r)
+		}
+		if r := judge(0, context.Canceled); len(r.Findings) != 0 || len(r.Failures) != 1 {
+			t.Fatalf("a command that never ran: %+v", r)
+		}
+	}
+}
+
+func TestPrintingInGoIsNotADebugLeftover(t *testing.T) {
+	text := Facts{Added: "+++ b/main.go\n+\tfmt.Println(\"usage\")\n"}
+	if r := run(t, Template(KindDebug), text); len(r.Findings) != 0 {
+		t.Fatalf("findings = %+v", r.Findings)
+	}
+	old := Hook{ID: "d", Name: "Debug", Rules: []Rule{{Name: "Debug leftovers", Targets: []string{TargetAddedLines}, Words: List(oldTerms)}}}
+	mine := Hook{ID: "e", Name: "Mine", Rules: []Rule{{Name: "Debug leftovers", Targets: []string{TargetAddedLines}, Words: []string{"fmt.Println("}}}}
+	list := UpgradePresets([]Hook{old, mine})
+	if len(run(t, list[0], text).Findings) != 0 || len(run(t, list[1], text).Findings) != 1 {
+		t.Fatalf("list = %+v", list)
+	}
+}

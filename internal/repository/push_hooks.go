@@ -90,6 +90,9 @@ func (s *gitSession) PushHookFacts(ctx context.Context, req PushHookRequest) (ho
 	outgoing := []string{f.Head, "^" + f.RemoteHead}
 	if f.NewBranch {
 		outgoing = []string{f.Head, "--not", "--remotes=" + f.Remote}
+	} else if main := s.remoteDefaultRef(f.Remote); main != "" && main != "refs/remotes/"+f.Remote+"/"+f.Target {
+		// Bringing the main branch in does not make its commits this push's.
+		outgoing = append(outgoing, "^"+main)
 	}
 	// Who Git would commit as. A missing identity leaves it empty, which the
 	// checks that compare against it take as nothing to compare.
@@ -111,8 +114,7 @@ func (s *gitSession) PushHookFacts(ctx context.Context, req PushHookRequest) (ho
 	if err != nil {
 		return f, fmt.Errorf("read the outgoing commits: %w", err)
 	}
-	var parents []string
-	f.Commits, parents = parsePushHookLog(output)
+	f.Commits = parsePushHookLog(output)
 	f.Total = len(f.Commits)
 	if f.Total >= PushHookCommitLimit {
 		count, err := s.gitText(append(append([]string{"rev-list", "--count"}, outgoing...), "--")...)
@@ -129,21 +131,17 @@ func (s *gitSession) PushHookFacts(ctx context.Context, req PushHookRequest) (ho
 		}
 	}
 	if (req.Diff || req.Paths) && f.Total > 0 {
-		base := emptyTreeHash
-		if f.RemoteHead != "" {
-			if mb, err := s.gitText("merge-base", f.RemoteHead, f.Head); err == nil && mb != "" {
-				base = mb
-			}
-		} else if n := len(parents); n > 0 && parents[n-1] != "" {
-			base = parents[n-1]
+		revs, err := s.hookDiffRevs(f.Head, outgoing)
+		if err != nil {
+			return f, err
 		}
 		if req.Diff {
-			if f.Added, f.AddedTruncated, err = s.addedLines(ctx, base, f.Head); err != nil {
+			if f.Added, f.AddedTruncated, err = s.addedLines(ctx, revs...); err != nil {
 				return f, err
 			}
 		}
 		if req.Paths {
-			if f.Paths, err = s.hookPaths(ctx, base, f.Head); err != nil {
+			if f.Paths, err = s.hookPaths(ctx, revs...); err != nil {
 				return f, err
 			}
 			if req.Sizes {
@@ -197,18 +195,64 @@ func (s *gitSession) hookBranch(name string) (*models.Branch, error) {
 	return nil, fmt.Errorf("no branch named %s", name)
 }
 
-// parsePushHookLog reads the log of pushHookFormat. It also returns the first
-// parent of each commit, which the diff base is taken from.
-func parsePushHookLog(output string) ([]hooks.Commit, []string) {
+// remoteDefaultRef is the tracking ref of the remote's main branch, "" when it
+// is not known.
+func (s *gitSession) remoteDefaultRef(remote string) string {
+	prefix := "refs/remotes/" + remote + "/"
+	if ref, err := s.gitText("symbolic-ref", "--quiet", prefix+"HEAD"); err == nil && ref != "" {
+		if _, err := s.gitText("rev-parse", "--verify", "--quiet", ref); err == nil {
+			return ref
+		}
+	}
+	for _, name := range []string{"main", "master"} {
+		if _, err := s.gitText("rev-parse", "--verify", "--quiet", prefix+name); err == nil {
+			return prefix + name
+		}
+	}
+	return ""
+}
+
+// hookDiffRevs are the revisions git diff compares to show what the outgoing
+// commits come to: where they start, and head. When they start from several
+// places, as after a merge of the main branch, head comes first and git shows
+// only what is new to every one of them.
+func (s *gitSession) hookDiffRevs(head string, outgoing []string) ([]string, error) {
+	output, err := s.gitText(append(append([]string{"rev-list", "--boundary"}, outgoing...), "--")...)
+	if err != nil {
+		return nil, fmt.Errorf("read where the outgoing commits start: %w", err)
+	}
+	var starts []string
+	for line := range strings.Lines(output) {
+		if hash, ok := strings.CutPrefix(strings.TrimSpace(line), "-"); ok {
+			starts = append(starts, hash)
+		}
+	}
+	if len(starts) > 1 {
+		// Those that lie behind another add nothing.
+		tips, err := s.gitText(append([]string{"merge-base", "--independent"}, starts[:min(len(starts), 500)]...)...)
+		if err != nil {
+			return nil, fmt.Errorf("read where the outgoing commits start: %w", err)
+		}
+		starts = strings.Fields(tips)
+	}
+	switch len(starts) {
+	case 0:
+		return []string{emptyTreeHash, head}, nil
+	case 1:
+		return []string{starts[0], head}, nil
+	}
+	return append([]string{head}, starts...), nil
+}
+
+// parsePushHookLog reads the log of pushHookFormat.
+func parsePushHookLog(output string) []hooks.Commit {
 	var commits []hooks.Commit
-	var parents []string
 	for record := range strings.SplitSeq(output, "\x01") {
 		fields := strings.Split(record, "\x00")
 		if len(fields) < 8 || strings.TrimSpace(fields[0]) == "" {
 			continue
 		}
 		hash := strings.TrimSpace(fields[0])
-		first, _, _ := strings.Cut(strings.TrimSpace(fields[1]), " ")
 		commit := hooks.Commit{
 			Hash: hash, Parents: len(strings.Fields(fields[1])), Subject: fields[6],
 			Author:    hooks.Person{Name: fields[2], Email: fields[3]},
@@ -223,9 +267,8 @@ func parsePushHookLog(output string) ([]hooks.Commit, []string) {
 			}
 		}
 		commits = append(commits, commit)
-		parents = append(parents, first)
 	}
-	return commits, parents
+	return commits
 }
 
 // parsePerson reads "Name <email>", the form of a Co-authored-by trailer.

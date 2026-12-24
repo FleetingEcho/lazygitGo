@@ -124,7 +124,7 @@ func TestSettingsGiveOldHookListsTheNewHooks(t *testing.T) {
 			t.Fatalf("%s arrived on", h.Name)
 		}
 	}
-	if added == 0 || s.HooksSeed != 4 {
+	if added == 0 || s.HooksSeed != 5 {
 		t.Fatalf("added = %d, seed %d", added, s.HooksSeed)
 	}
 	// Removed afterwards, one stays removed.

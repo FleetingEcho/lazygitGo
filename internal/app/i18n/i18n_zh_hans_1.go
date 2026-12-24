@@ -751,7 +751,7 @@ var zhHansPart1 = map[string]string{
 	"Separated by commas. * crosses folders; on paths a glob is tried on the file name too":                            "用逗号分隔。* 可跨文件夹；用于路径时也会对文件名尝试匹配",
 	"Separated by commas, any case":                                                                                    "用逗号分隔，不区分大小写",
 	"True when the thing is a problem. It sees item, size, the facts and helpers such as glob(); sizes: size > 5 * MB": "检查对象有问题时为真。可用 item、size、各项事实和 glob() 等函数；大小：size > 5 * MB",
-	"Run with your shell in the repository root. Exit 0 passes, 1 warns, more uses the level above":                    "用 shell 在仓库根目录运行。退出码 0 通过，1 提醒，更大则按上面的级别",
+	"Run with your shell in the repository root. Exit 0 passes, any other code uses the level above":                   "用 shell 在仓库根目录运行。退出码 0 通过，其他都按上面的级别处理",
 	"Optional expression; the rule runs only when it is true":                                                          "可选表达式；仅当为真时才运行此规则",
 	"Optional. For added lines: only lines with one of these texts are tested, which keeps big pushes fast":            "可选。针对新增行：只检测含有这些文本之一的行，让大型推送保持快速",
 	"What is said when it finds something. {count} is how many":                                                        "发现问题时显示的话。{count} 是数量",

@@ -582,16 +582,19 @@ func (e *engine) command(ctx context.Context, h Hook, r Rule, severity Severity,
 		h.Timeout = DefaultCommandTime
 	}
 	output, code, err := run(ctx, h, e.f)
-	if err != nil {
+	// A command that ran out of time did not pass; one that never ran says
+	// nothing either way, and stays a failure.
+	var late *TimeoutError
+	if err != nil && !errors.As(err, &late) {
 		return nil, err
 	}
-	if code == 0 {
+	if code == 0 && late == nil {
 		return nil, nil
 	}
-	if code == 1 && severity == Block {
-		severity = Warn
-	}
 	var items []Item
+	if late != nil {
+		items = append(items, Item{Primary: late.Message})
+	}
 	for _, text := range strings.Split(strings.TrimSpace(output), "\n") {
 		if text = strings.TrimRight(text, "\r \t"); text != "" {
 			items = append(items, Item{Primary: text})
@@ -605,6 +608,9 @@ func (e *engine) command(ctx context.Context, h Hook, r Rule, severity Severity,
 	msg := r.Message
 	if msg == "" {
 		msg = fmt.Sprintf("%s reported a problem (exit %d)", name, code)
+		if late != nil {
+			msg = name
+		}
 	}
 	return &Finding{Rule: r.Name, Title: strings.ReplaceAll(msg, "{count}", strconv.Itoa(code)), Template: msg, Severity: severity, Count: code, Items: items, More: more}, nil
 }
