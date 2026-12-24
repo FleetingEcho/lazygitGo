@@ -796,7 +796,8 @@ func (a *app) commitEmptyView(target int) {
 // commitDetailPane is the chosen History or Graph commit. The card itself is
 // also used by Reflog, whose entries name commits but offer different actions.
 func (a *app) commitDetailPane() {
-	a.commitDetailCard(a.selectedVisibleCommit, "Select a commit", a.commitActionIcons)
+	a.commitDetailCard(a.selectedVisibleCommit, "Select a commit",
+		func(commit repository.Commit) { a.commitActionBar(commit, true) })
 }
 
 // selectCommitFileRow chooses a row of the commit's file list.
@@ -1137,32 +1138,22 @@ func (a *app) commitDetailBodyWithOptions(chosen func() (repository.Commit, bool
 func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), actionIcons func(repository.Commit),
 	state commitDetailViewState, metadataOnly bool) {
 	type identity struct {
-		hash, subject, tags, coAuthors string
-		folded, described, untagged    bool
-		tab                            int
-		signature                      repository.CommitSignature
+		hash, tags, coAuthors string
+		folded, described     bool
+		tab                   int
+		signature             repository.CommitSignature
 	}
-	coAuthorsOf := func(commit repository.Commit) []coAuthor {
-		// The Co-authored-by lines are known once the message is read.
-		if m := state.message; m.hash == commit.Hash && !m.loading && m.error == "" {
-			return commitCoAuthors(m.message.Description)
-		}
-		return nil
+	// The title and the buttons are made apart from what is read after the
+	// commit is chosen, which would otherwise shut a menu open over them.
+	type heading struct {
+		hash, subject string
+		untagged      bool
+		tab           int
 	}
-	ui.DynamicOn(live(func() identity {
+	ui.DynamicOn(live(func() heading {
 		commit, _ := chosen()
-		labels := make([]string, 0, 2)
-		for _, other := range coAuthorsOf(commit) {
-			labels = append(labels, other.label())
-		}
-		var signature repository.CommitSignature
-		if !state.otherRepository {
-			signature = a.commitSignatures.known[commit.Hash]
-		}
-		return identity{commit.Hash, commit.Subject, strings.Join(commit.Tags(), ", "), strings.Join(labels, "\n"),
-			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(),
-			state.message.message.Description != "", a.settings.HideCommitTypeTags, a.workspaceTab, signature}
-	}), func(shown identity) {
+		return heading{commit.Hash, commit.Subject, a.settings.HideCommitTypeTags, a.workspaceTab}
+	}), func(shown heading) {
 		commit, ok := ui.Untrack(func() commitChoice {
 			commit, ok := chosen()
 			return commitChoice{commit, ok}
@@ -1196,26 +1187,58 @@ func (a *app) commitDetailHeader(chosen func() (repository.Commit, bool), action
 				}
 			}
 		})
-		if actionIcons != nil {
-			// The row wears the same faint band as the hash below it.
-			a.keyboardBar("actions", ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.Wrap(true),
-				s.Padding(4, 0), commitFactsBand(false)),
-				func() { actionIcons(commit) })
+		// The commit's actions and the diff's options share one line where there is
+		// room, and take one each in a narrow pane.
+		part := func(id string, body func()) {
+			a.keyboardBar(id, ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true), s.MaxWidth(s.Percent(100))), body)
 		}
-		if !metadataOnly {
-			if state.toolbarActions == nil {
+		if actionIcons != nil || !metadataOnly {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.GapX(16), s.GapY(6), s.Wrap(true), s.Padding(4, 0)).Children(func() {
+				if actionIcons != nil {
+					part("actions", func() { actionIcons(commit) })
+				}
+				if metadataOnly {
+					return
+				}
 				a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
-			} else {
-				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-					a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
-					a.keyboardBar("actions", ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)),
-						func() { state.toolbarActions(commit) })
-				})
-			}
-			if !state.dialog {
-				a.customPatchBar()
-			}
+				if state.toolbarActions != nil {
+					part("actions", func() { state.toolbarActions(commit) })
+				}
+			})
 		}
+		if !metadataOnly && !state.dialog {
+			a.customPatchBar()
+		}
+	})
+	coAuthorsOf := func(commit repository.Commit) []coAuthor {
+		// The Co-authored-by lines are known once the message is read.
+		if m := state.message; m.hash == commit.Hash && !m.loading && m.error == "" {
+			return commitCoAuthors(m.message.Description)
+		}
+		return nil
+	}
+	ui.DynamicOn(live(func() identity {
+		commit, _ := chosen()
+		labels := make([]string, 0, 2)
+		for _, other := range coAuthorsOf(commit) {
+			labels = append(labels, other.label())
+		}
+		var signature repository.CommitSignature
+		if !state.otherRepository {
+			signature = a.commitSignatures.known[commit.Hash]
+		}
+		return identity{commit.Hash, strings.Join(commit.Tags(), ", "), strings.Join(labels, "\n"),
+			!metadataOnly && a.settings.CommitInfoCollapsed && !commit.IsInternalRecoveryMetadata(),
+			state.message.message.Description != "", a.workspaceTab, signature}
+	}), func(shown identity) {
+		commit, ok := ui.Untrack(func() commitChoice {
+			commit, ok := chosen()
+			return commitChoice{commit, ok}
+		}).split()
+		if !ok {
+			return
+		}
+		services := currentServices()
 		copyLabel := "Copy commit hash"
 		if shown.tab == sectionReflog {
 			copyLabel = "Copy reflog commit hash"

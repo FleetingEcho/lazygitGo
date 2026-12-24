@@ -36,58 +36,6 @@ func (a *app) commitHashRowWith(commit repository.Commit, copyLabel string, trai
 	})
 }
 
-// commitActionIcons is the action bar of a commit: reset the branch to it,
-// tag it, branch from it, or cherry-pick it. Every button has a tooltip, so
-// the glyphs are never a guess.
-func (a *app) commitActionIcons(commit repository.Commit) {
-	a.commitActionIconsWithHistory(commit, true)
-}
-
-// commitActionIconsWithHistory hides operations that move or rewrite the
-// checked-out branch while the detail pane browses a different branch.
-func (a *app) commitActionIconsWithHistory(commit repository.Commit, historyEditable bool) {
-	button := func(label, tooltip string, icon *ui.SVG, disabled func() bool, run func()) {
-		b := navButtonBase().Label(tr(label)).Tooltip(tr(tooltip)).
-			Disabled(liveBool(func() bool { return disabled() || a.actionBusy })).
-			OnClick(handler(run))
-		b.Style(iconButtonSize(), iconFrame(), classicBevel(true))
-		barMember(b)
-		b.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
-	}
-	offline := func() bool { return a.session == nil }
-	if historyEditable && a.canMutateGitWorkspace() {
-		button("Reword this commit", "Change this commit's message without adding staged changes",
-			editIcon, offline, func() { a.openCommitRewordForm(commit) })
-	}
-	if a.canMutateGitWorkspace() {
-		button("Checkout this commit", "Check out this commit in detached HEAD mode",
-			historyIcon, offline, func() { a.confirmCheckoutCommit(commit) })
-	}
-	if historyEditable && a.canMutateGitWorkspace() {
-		button("Soft reset to this commit", "Soft reset: move the branch here, keep the changes staged",
-			softResetIcon, offline, func() { a.confirmResetCommit(commit, repository.ResetSoft) })
-		button("Mixed reset to this commit", "Mixed reset: move the branch here, keep the changes unstaged",
-			mixedResetIcon, offline, func() { a.confirmResetCommit(commit, repository.ResetMixed) })
-		button("Hard reset to this commit", "Hard reset: move the branch here and discard every change",
-			hardResetIcon, offline, func() { a.confirmResetCommit(commit, repository.ResetHard) })
-	}
-	if a.canFetchAndTag() {
-		button("Create a tag here", "Create a tag at this commit", tagsIcon, offline, func() { a.openCommitTagForm(commit) })
-	}
-	if a.canMutateGitWorkspace() {
-		button("Create a branch here", "Create a branch at this commit and check it out",
-			branchIcon, offline, func() { a.openCommitBranchForm(commit) })
-		button("Cherry-pick this commit", "Cherry-pick this commit onto the current branch",
-			cherryPickIcon, offline, func() { a.confirmCommitActionFor(commit, false) })
-	}
-	button("Compare commit with HEAD", "H · Compare this commit with HEAD",
-		compareIcon, offline, func() { a.compareCommit(commit, false) })
-	button("Compare parent with commit", "Shift+H · Compare this commit's first parent with the commit",
-		compareParentIcon, func() bool { return offline() || len(commit.Parents) == 0 }, func() { a.compareCommit(commit, true) })
-	button("Copy as Markdown", "Copy the commit's details, message and changed files as Markdown",
-		copyIcon, offline, func() { a.copyCommitMarkdown(commit) })
-}
-
 // commitRowMenu adds the commit actions to a row's context menu, so they are
 // reachable without the hover bar.
 func (a *app) commitRowMenu(m *ui.Menu, commit repository.Commit, services uiServices) {

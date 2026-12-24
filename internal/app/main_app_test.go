@@ -105,12 +105,12 @@ func TestViewOpensRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	updated.pump(t, tt, "the history", func() bool {
-		return tt.HasText("Native history") && tt.HasText("Ada <ada@example.com>") && tt.HasText("Soft reset to this commit")
+		return tt.HasText("Native history") && tt.HasText("Ada <ada@example.com>") && tt.HasText("Create a branch here")
 	})
 	if !tt.HasText("Native history") || !tt.HasText("Ada <ada@example.com>") {
 		t.Fatalf("history not shown in texts %q", tt.Texts())
 	}
-	if !tt.HasText("Cherry-pick this commit") || !tt.HasText("Soft reset to this commit") {
+	if !tt.HasText("Cherry-pick this commit") || !tt.HasText("More commit actions") {
 		t.Fatalf("history actions not shown in texts %q", tt.Texts())
 	}
 	if err := tt.Click("Branches"); err != nil {

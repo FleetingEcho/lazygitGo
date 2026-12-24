@@ -1667,7 +1667,7 @@ func (a *app) branchCommitDetailView(branch repository.Branch) {
 			}
 			return repository.Commit{}, false
 		}, "Select a commit to see its files and diff.",
-			func(commit repository.Commit) { a.commitActionIconsWithHistory(commit, branch.Head) },
+			func(commit repository.Commit) { a.commitActionBar(commit, branch.Head) },
 			a.branchCommitDetailViewState())
 	})
 }

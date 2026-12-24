@@ -481,10 +481,10 @@ func TestKeyboardCommitPageRowsOfButtons(t *testing.T) {
 	frames()
 	// Every row of buttons is a stop: the panel's maximize button first, then
 	// the row of commit actions.
-	for i := 0; i < 3 && !h.tester.Focused("Reword this commit"); i++ {
+	for i := 0; i < 3 && !h.tester.Focused("Cherry-pick this commit"); i++ {
 		press(0, ui.KeyTab)
 	}
-	if !h.tester.Focused("Reword this commit") {
+	if !h.tester.Focused("Cherry-pick this commit") {
 		t.Fatal("Tab did not go from the commit list on to the rows of buttons of the panel")
 	}
 	h.app.keyboardFocus = "commit-files"

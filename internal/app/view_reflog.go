@@ -80,25 +80,15 @@ func (a *app) reflogRowMenu(m *ui.Menu, entry repository.Commit, services uiServ
 	}))
 }
 
-func (a *app) reflogActionIcons(entry repository.Commit) {
-	button := func(label, tooltip string, icon *ui.SVG, run func()) {
-		// The face and border of every icon button, so the theme settings reach it.
-		control := compactIconButton(navButton("")).Label(tr(label)).Tooltip(tr(tooltip)).
-			Disabled(liveBool(func() bool { return a.actionBusy || a.session == nil }))
-		control.Children(func() { ui.Icon(icon).Style(s.FontSize(14)) })
-		control.OnClick(handler(run))
-	}
-	button("Checkout reflog commit", "Check out this commit in detached HEAD mode", historyIcon, func() {
-		a.confirmCheckoutCommit(entry)
-	})
-	button("Create branch from reflog", "Create and check out a branch at this commit", branchIcon, func() {
-		a.openCommitBranchForm(entry)
-	})
-	button("Mixed reset to reflog commit", "Move the current branch here and keep changes unstaged", softResetIcon, func() {
-		a.confirmResetCommit(entry, repository.ResetMixed)
-	})
-	button("Copy as Markdown", "Copy the commit's details, message and changed files as Markdown", copyIcon, func() {
-		a.copyCommitMarkdown(entry)
+func (a *app) reflogActionBar(entry repository.Commit) {
+	a.toolbarActionButton("Create branch from reflog", "New branch", "Create and check out a branch at this commit",
+		branchIcon, func() { a.openCommitBranchForm(entry) })
+	a.toolbarActionButton("Checkout reflog commit", "Checkout", "Check out this commit in detached HEAD mode",
+		historyIcon, func() { a.confirmCheckoutCommit(entry) })
+	a.toolbarActionButton("Mixed reset to reflog commit", "Reset", "Move the current branch here and keep changes unstaged",
+		mixedResetIcon, func() { a.confirmResetCommit(entry, repository.ResetMixed) })
+	a.commitMoreButton(func(m *ui.Menu) {
+		toolbarMenuItem(m, "Copy as Markdown", copyIcon, func() { a.copyCommitMarkdown(entry) })
 	})
 }
 
@@ -180,7 +170,7 @@ func (a *app) reflogView() {
 				}), func() {
 					a.operationDetailCard(chosen)
 				}, func() {
-					a.commitDetailCard(chosen, "Select a reflog entry", a.reflogActionIcons)
+					a.commitDetailCard(chosen, "Select a reflog entry", a.reflogActionBar)
 				})
 			})
 	})
