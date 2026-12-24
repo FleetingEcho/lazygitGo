@@ -436,6 +436,15 @@ Its **Recent activity** links open the original command, Safety Journal,
 transfer or workspace viewer by stable identity; an evicted record falls back
 to that viewer with an explanation instead of selecting a similar text match.
 
+### What is running
+
+An action that takes more than a moment shows in three places: the icon of the
+button turns, the header names it beside the branch, such as **Pushing the
+branch…**, with the time once it has taken a few seconds, and a line runs along
+the header's lower edge. The status bar says the same. Rest the pointer on the
+name for the commands running now, or press it to open the Command Log. With
+animations reduced in the system's settings, the line stands still.
+
 ### Command Log filters and incremental history
 
 Open **Command Log** from the status bar, **Overview → Open Command log**, the

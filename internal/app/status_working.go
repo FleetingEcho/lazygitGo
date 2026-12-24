@@ -13,6 +13,21 @@ import (
 // doing while it runs: "Deleted branch x" into "Deleting branch x". Each pair
 // is looked up through the translations, so it reads in the window's language.
 var workingVerbs = []struct{ done, doing string }{
+	{"Fetched from the remotes", "Fetching from the remotes"},
+	{"Fetched from the remotes and pruned stale branches", "Fetching from the remotes"},
+	{"Fetched all tags", "Fetching all tags"},
+	{"Pushed all tags", "Pushing all tags"},
+	{"Pushed tag %s to %s", "Pushing tag %s to %s"},
+	{"Added worktree at %s", "Adding worktree at %s"},
+	{"Removed worktree %s", "Removing worktree %s"},
+	{"Committed %s", "Committing %s"},
+	{"Amended %s", "Amending %s"},
+	{"Reverted %d commits", "Reverting %d commits"},
+	{"Continued the operation", "Continuing the operation"},
+	{"Stashed %d files", "Stashing %d files"},
+	{"Discarded changes to %d files", "Discarding changes to %d files"},
+	{"Updated submodules", "Updating submodules"},
+	{"Updated branches", "Updating branches"},
 	{"Deleted branch %s", "Deleting branch %s"},
 	{"Force deleted branch %s", "Force deleting branch %s"},
 	{"Deleted remote branch %s", "Deleting remote branch %s"},
@@ -48,9 +63,15 @@ var (
 // workingDescription says what the running action is doing, or "" when its
 // message is not one of the known ones.
 func workingDescription(message string) string {
+	_, doing := workingVerb(message)
+	return doing
+}
+
+// workingVerb is workingDescription with the English form of the message.
+func workingVerb(message string) (done, doing string) {
 	message = strings.TrimSpace(message)
 	if message == "" {
-		return ""
+		return "", ""
 	}
 	for _, verb := range workingVerbs {
 		pattern := tr(verb.done)
@@ -70,9 +91,9 @@ func workingDescription(message string) string {
 		for _, value := range match[1:] {
 			args = append(args, value)
 		}
-		return trf(verb.doing, args...)
+		return verb.done, trf(verb.doing, args...)
 	}
-	return ""
+	return "", ""
 }
 
 // workingTip says what the status bar's "Working…" stands for: what the action
