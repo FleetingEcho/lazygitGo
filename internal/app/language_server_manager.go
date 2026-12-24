@@ -16,16 +16,18 @@ import (
 )
 
 type managedLanguageServer struct {
-	profile        languageServerProfile
-	connection     languageServerConnection
-	starting       bool
-	analyzing      bool
-	missing        bool
-	sequence       uint64
-	error          string
-	requestError   bool
-	statusBusy     bool
-	statusError    bool
+	profile      languageServerProfile
+	connection   languageServerConnection
+	starting     bool
+	analyzing    bool
+	missing      bool
+	sequence     uint64
+	error        string
+	requestError bool
+	statusBusy   bool
+	statusError  bool
+	// projectErrors is why a Java project did not load, by the build file.
+	projectErrors  map[string]string
 	progress       map[string]string
 	statusDetail   string
 	restartPending bool
@@ -178,6 +180,7 @@ func (a *app) startManagedLanguageServer(server *managedLanguageServer) {
 	server.starting = true
 	server.restartPending = false
 	server.error = ""
+	server.projectErrors = nil
 	repositoryRoot := a.snapshot.Root
 	root := repositoryRoot
 	if id == oxlintLanguageServerID && server.workspaceKey != "" {
@@ -384,6 +387,11 @@ func languageServerInitializationOptions(id, dataDir, workspaceRoot string) map[
 	case "go":
 		// gopls takes its settings here as well as from workspace/configuration.
 		return map[string]any{"hints": goInlayHints()}
+	case "java":
+		exists := func(name string) bool {
+			return workspaceRoot != "" && regularLanguageServerFile(filepath.Join(workspaceRoot, name))
+		}
+		return javaLanguageServerOptions(exists)
 	case "ruby":
 		return map[string]any{"featuresConfiguration": map[string]any{
 			"inlayHint": map[string]any{"enableAll": true},
@@ -747,6 +755,9 @@ func (a *app) handleManagedLanguageServerNotification(server *managedLanguageSer
 	}
 	if method != "textDocument/publishDiagnostics" {
 		return
+	}
+	if server.profile.ID == "java" {
+		a.noteJavaProjectErrors(server, sequence, raw)
 	}
 	a.handleLanguageServerDiagnostics(server.profile.ID, raw, func() bool {
 		return a.lsp.additional[server.profile.ID] == server && server.sequence == sequence
