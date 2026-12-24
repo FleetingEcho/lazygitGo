@@ -2008,8 +2008,8 @@ func (a *app) rippleSlider(label, hint string, value *float64, normalize func(fl
 
 // backdropSelect chooses the animated background, or none.
 func (a *app) backdropSelect() {
-	effects := [...]string{"", "stars", "rain", "snow", "petals", "leaves", "bubbles", "fireflies", "aurora", "circuit"}
-	names := []string{tr("None"), tr("Stars"), tr("Rain"), tr("Snow"), tr("Cherry blossom"), tr("Falling leaves"), tr("Bubbles"), tr("Fireflies"), tr("Aurora"), tr("Power lines")}
+	effects := [...]string{"", "stars", "rain", "snow", "petals", "leaves", "bubbles", "fireflies", "aurora", "circuit", "fireworks"}
+	names := []string{tr("None"), tr("Stars"), tr("Rain"), tr("Snow"), tr("Cherry blossom"), tr("Falling leaves"), tr("Bubbles"), tr("Fireflies"), tr("Aurora"), tr("Power lines"), tr("Fireworks")}
 	chosen := bindFunc(func() string {
 		return names[max(slices.Index(effects[:], a.settings.BackdropEffect), 0)]
 	}, func(name string) {

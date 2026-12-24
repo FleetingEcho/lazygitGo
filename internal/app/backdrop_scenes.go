@@ -9,7 +9,7 @@ import (
 )
 
 // The background effects besides stars and rain: snow, petals and leaves that
-// fall, bubbles that rise, fireflies that wander, an aurora and power lines. Where each thing is follows from its
+// fall, bubbles that rise, fireflies that wander, an aurora, power lines and fireworks. Where each thing is follows from its
 // number and the time alone, so nothing is kept between pictures.
 
 // backdropScene is what sets one of these effects apart.
@@ -48,6 +48,8 @@ var backdropScenes = map[string]*backdropScene{
 		night: sceneTints("#5dffa0", "#2fe6b0", "#4a8cff", "#b45cff"), day: sceneTints("#1fbf78", "#22b5a0", "#5a86e8", "#a56be0")},
 	"circuit": {faint: true, rate: circuitRate, paint: paintCircuit,
 		night: sceneTints("#2fe0ff", "#8f7bff", "#ffffff", "#ffffff"), day: sceneTints("#0a94c4", "#6a55e0", "#123a6e", "#123a6e")},
+	"fireworks": {faint: true, paint: paintFireworks,
+		night: sceneTints("#ffc766", "#ff6474", "#6db6ff", "#8ff0b4"), day: sceneTints("#c98a10", "#d8374e", "#2f74d0", "#1f9d62")},
 	"bubbles": {layOut: layOutBubbles,
 		night: sceneTints("#cfe6ff", "#d9f3ff", "#e2dcff", "#d5fff4"), day: sceneTints("#4f86c0", "#4a9bb8", "#7a76c4", "#4aa091")},
 	"fireflies": {layOut: layOutFireflies,
