@@ -131,6 +131,36 @@ func bitbucketServerWebBase(base string) bool {
 		strings.Contains(base, "/users/") && strings.Contains(base, "/repos/")
 }
 
+// bitbucketNewRequestURL is the page that starts a pull request in a project,
+// whose address may be its page or what its remote was cloned from. Data Center
+// clones from /scm/KEY/repo, or /KEY/repo over SSH.
+func bitbucketNewRequestURL(project string) string {
+	parsed, err := url.Parse(strings.TrimRight(project, "/"))
+	if err != nil || parsed.Host == "" {
+		return ""
+	}
+	if strings.EqualFold(parsed.Hostname(), "bitbucket.org") {
+		return parsed.String() + "/pull-requests/new"
+	}
+	if !bitbucketServerWebBase(parsed.Path) {
+		parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+		if len(parts) < 2 {
+			return ""
+		}
+		root, key, repo := parts[:len(parts)-2], parts[len(parts)-2], parts[len(parts)-1]
+		if n := len(root); n > 0 && root[n-1] == "scm" {
+			root = root[:n-1]
+		}
+		kind := "projects"
+		if user, personal := strings.CutPrefix(key, "~"); personal {
+			kind, key = "users", user
+		}
+		parsed.Path = "/" + strings.Join(append(root[:len(root):len(root)], kind, key, "repos", repo), "/")
+		parsed.RawPath = ""
+	}
+	return parsed.String() + "/pull-requests?create"
+}
+
 func escapePathKeepingSlashes(value string) string {
 	parts := strings.Split(value, "/")
 	for i, part := range parts {

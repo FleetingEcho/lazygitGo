@@ -175,15 +175,20 @@ var (
 // something to confirm asks first, and one that blocks stops the push. Every
 // push made from the app goes through it, with or without the push review.
 func (a *app) guardPush(branch string, force, followTags bool, proceed func()) {
-	active := a.activePushHooks(branch)
+	a.guardPushRequest(repository.PushHookRequest{Branch: branch, Force: force, FollowTags: followTags}, proceed)
+}
+
+// guardPushRequest is guardPush for a push that says itself where it goes.
+func (a *app) guardPushRequest(request repository.PushHookRequest, proceed func()) {
+	active := a.activePushHooks(request.Branch)
 	session, ok := a.session.(repository.PushHookSession)
 	if len(active) == 0 || !ok {
 		proceed()
 		return
 	}
 	root, remote := a.snapshot.Root, a.location.IsRemote()
-	a.guardHooks(pushStage, branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
-		return a.evaluatePushHooks(ctx, session, active, repository.PushHookRequest{Branch: branch, Force: force, FollowTags: followTags}, root, remote)
+	a.guardHooks(pushStage, request.Branch, func(ctx context.Context) (hooks.Facts, hooks.Result, error) {
+		return a.evaluatePushHooks(ctx, session, active, request, root, remote)
 	}, proceed)
 }
 
