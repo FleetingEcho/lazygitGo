@@ -259,13 +259,30 @@ func (a *app) reflogListPane() {
 
 const reflogRowHeight = 48
 
+// reflogLineInsets is how far the timeline stays from the top and the bottom of
+// a row: half the row where no entry follows on that side.
+func reflogLineInsets(index, count int) (top, bottom float32) {
+	if index == 0 {
+		top = reflogRowHeight / 2
+	}
+	if index == count-1 {
+		bottom = reflogRowHeight / 2
+	}
+	return top, bottom
+}
+
 // reflogNode is an entry's place on the timeline: what kind of operation wrote
-// it, by icon and colour, on the chosen row too. The line runs the row's whole
-// height, so that it joins the rows above and below.
-func reflogNode(operation string, row ui.ListRow) {
+// it, by icon and colour, on the chosen row too. The line joins the rows above and
+// below, so it starts at the first entry shown and ends at the last.
+func (a *app) reflogNode(operation string, row ui.ListRow) {
 	const size = 24
 	ui.Row().Style(s.Width(size), s.AlignSelf(s.Stretch), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(size/2-1), s.Width(2), s.Top(0), s.Bottom(0),
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(size/2-1), s.Width(2),
+			s.Dynamic(func() s.Attr {
+				trackUI()
+				top, bottom := reflogLineInsets(row.Index(), len(a.visibleReflog()))
+				return s.Of(s.Top(top), s.Bottom(bottom))
+			}),
 			themed(func(t *ui.Theme) s.Attr {
 				if row.Selected() {
 					return s.Background(t.AccentText.Alpha(.3))
@@ -301,7 +318,7 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 		if entry.OperationID() == "" {
 			a.commitSelectionCheckbox(entry)
 		}
-		reflogNode(operation, row)
+		a.reflogNode(operation, row)
 		ui.Column().Style(s.Gap(1), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(s.Gap(10), s.Align(s.Baseline), s.MinWidth(0)).Children(func() {
 				// A commit's entry repeats its subject, which reads here as it
