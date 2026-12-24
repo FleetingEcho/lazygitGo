@@ -1,6 +1,9 @@
 package app
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // The background effect shows through the code editor and a diff, and stops
 // when it is turned off.
@@ -43,6 +46,8 @@ func TestBackgroundEffectShowsThroughCode(t *testing.T) {
 		t.Fatal("something shows in the empty editor with no effect")
 	}
 	set("rain")
+	// It sets in from a dry sky.
+	h.tester.Advance(5 * time.Second)
 	if !document.state.Theme.Transparent || !varied() {
 		t.Fatal("the rain does not show through the editor")
 	}

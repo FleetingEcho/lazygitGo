@@ -55,6 +55,15 @@ func identityHarness(t *testing.T, remote string) (*harness, string) {
 	return h, dir
 }
 
+// openIdentity opens the repository's identity and waits for the identities it reads
+// again, which must not go on after the test.
+func (h *harness) openIdentity(t *testing.T) {
+	t.Helper()
+	h.app.identity.loaded = false
+	h.app.openIdentity()
+	h.waitFor(t, "the identities to be read again", func() bool { return h.app.identity.loaded })
+}
+
 func (h *harness) identityShot(t *testing.T, name string) {
 	t.Helper()
 	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
@@ -115,7 +124,7 @@ func TestAnIdentityIsAddedReviewedAndUsed(t *testing.T) {
 		t.Fatalf("%d backups of one file", len(copies))
 	}
 	a.closeSettings()
-	a.openIdentity()
+	h.openIdentity(t)
 	h.refresh()
 	h.identityShot(t, "repository")
 	if want := "Work, by your rule for gitlab.com/team"; !h.tester.HasText(want) {
@@ -164,7 +173,7 @@ func TestTheCommitBoxWarnsOfTheWrongIdentity(t *testing.T) {
 		t.Fatalf("not switched: %+v", a.identity.warning)
 	}
 
-	a.openIdentity()
+	h.openIdentity(t)
 	h.waitFor(t, "the identities", func() bool { return len(a.identity.set.Identities) == 1 })
 	h.tester.Frame()
 	h.clickButton(t, "Follow my rules")
