@@ -138,6 +138,7 @@ func (a *app) frame(topInset float32) {
 				return
 			}
 			ui.Errored(func(err error, reset func()) {
+				reportViewFault(err)
 				a.recoverView(err)
 				a.crashView(reset)
 			}, func() {
@@ -385,6 +386,7 @@ func (a *app) crashView(retry func()) {
 			again()
 		}))
 		navButton(tr("Try again")).OnClick(safeEvent0(again))
+		navButton(tr("Export diagnostics")).OnClick(handler(a.exportDiagnostics))
 	})
 }
 

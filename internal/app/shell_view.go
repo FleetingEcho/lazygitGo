@@ -31,6 +31,7 @@ func (s *shell) chromeView(chrome float32) {
 				return
 			}
 			ui.Errored(func(err error, reset func()) {
+				reportViewFault(err)
 				s.recoverView(err)
 				s.crashView(reset)
 			}, func() { s.surfaceView(chrome) })
@@ -97,6 +98,9 @@ func (s *shell) crashView(retry func()) {
 					retry()
 				}
 			}))
+			if a := s.activeApp(); a != nil {
+				navButton(tr("Export diagnostics")).OnClick(handler(a.exportDiagnostics))
+			}
 		})
 	})
 }

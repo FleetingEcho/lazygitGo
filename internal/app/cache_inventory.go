@@ -94,7 +94,7 @@ var cacheEntries = []cacheEntry{
 	{id: "journals", label: "Git safety journals", location: locationRepositories, folder: journalRelativePath, clear: clearJournals,
 		description: "The safety copies taken before an operation that can lose work, kept inside each repository's .git folder so that Undo can restore them. The list in Recovery & checkpoints shows them only while the safety journal is on, so space can be used while the list looks empty: entries written earlier stay on disk when the journal is turned off, and nothing deletes them until you do here. Not part of Clear cache: deleting them removes the Undo of those operations."},
 	{id: "logs", label: "Logs", location: locationLogs, clear: clearNever,
-		description: "The crash log, written only when the application fails."},
+		description: "Crashes and contained faults, written only when something goes wrong. The latest 5 crashes are kept."},
 }
 
 // cacheEntryByID finds a row's definition.
