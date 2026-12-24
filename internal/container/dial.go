@@ -44,6 +44,7 @@ func Dial(ctx context.Context, engine, place, name string) (net.Conn, error) {
 	}
 	stderr := &tail{}
 	command.Stderr = stderr
+	command.WaitDelay = outputDelay
 	if err := command.Start(); err != nil {
 		return nil, fmt.Errorf("%s exec: %w", engine, err)
 	}

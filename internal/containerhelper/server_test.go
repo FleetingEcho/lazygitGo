@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -157,5 +158,42 @@ func TestHelperFilesAndTerminal(t *testing.T) {
 	output, _ := io.ReadAll(net.Conn(terminal))
 	if !strings.Contains(string(output), "17 91") || !strings.Contains(string(output), "TERM=xterm-256color") {
 		t.Errorf("terminal output %q", output)
+	}
+}
+
+// A job in the background has a process group of its own, and still ends with
+// the terminal it was started in.
+func TestHelperEndsBackgroundJobsWithTheirTerminal(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	client := connect(t)
+	marker := filepath.Join(t.TempDir(), "pid")
+	terminal, err := client.OpenTerminal(context.Background(), sshworkspace.TerminalOptions{
+		Columns: 80, Rows: 24, Command: "exec " + bash + " --norc --noprofile -i",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = io.Copy(io.Discard, terminal) }()
+	if _, err := io.WriteString(terminal, "sleep 60 & echo $! > "+sshworkspace.ShellQuote(marker)+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	pid := 0
+	for deadline := time.Now().Add(10 * time.Second); pid == 0; time.Sleep(20 * time.Millisecond) {
+		if data, err := os.ReadFile(marker); err == nil {
+			pid = atoi(strings.TrimSpace(string(data)))
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the job did not start")
+		}
+	}
+	_ = terminal.Close()
+	for deadline := time.Now().Add(10 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatal("the job is still running")
+		}
 	}
 }

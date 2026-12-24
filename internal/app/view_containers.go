@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -171,7 +172,7 @@ func (a *app) loadContainers() {
 func (a *app) chooseContainer(found container.Container) {
 	a.cancelSSHWorkspaceResolve()
 	a.ssh.browser = sshBrowserState{}
-	a.ssh.workspaceProfileID = sshworkspace.ContainerProfileAt(found.Engine, found.Context, found.Name).ID
+	a.ssh.workspaceProfileID = sshworkspace.ContainerProfileAt(found.Engine, cmp.Or(found.Context, found.Pinned), found.Name).ID
 	a.ssh.workspaceRoot = defaultSSHFolder
 	if validSSHRoot(found.Workdir) && found.Workdir != "/" {
 		a.ssh.workspaceRoot = found.Workdir
