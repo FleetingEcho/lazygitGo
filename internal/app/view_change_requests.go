@@ -346,8 +346,14 @@ func (a *app) resetChangeRequestDetail() {
 
 // newChangeRequestURL is the page that starts a request, worked out from the
 // address of a listed one: GitLab's .../-/merge_requests/N, GitHub's
-// .../pull/N and Gitea's .../pulls/N each sit beside theirs.
+// .../pull/N, Gitea's .../pulls/N and Bitbucket's .../pull-requests/N each sit
+// beside theirs.
 func newChangeRequestURL(items []forge.ChangeRequest) string {
+	for _, item := range items {
+		if base, ok := bitbucketRequestBase(item.URL); ok && item.Provider == forge.Bitbucket {
+			return bitbucketNewRequestURL(base)
+		}
+	}
 	return projectPageURL(items, "/-/merge_requests/new", "/compare")
 }
 

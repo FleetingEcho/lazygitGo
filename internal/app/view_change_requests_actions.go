@@ -467,7 +467,7 @@ func (a *app) askNewRequest(client forge.Client, draft *newRequestDraft) {
 			ui.Text(tr("From")).Style(muted)
 			pillBadge(draft.source).Style(s.SingleLine(true), s.MaxWidth(220), s.MinWidth(0)).Label(draft.source).Tooltip(draft.source)
 			ui.Text(tr("into")).Style(muted)
-			requestTargetSelect(&draft.target, targets)
+			requestTargetSelect(func() string { return draft.target }, func(v string) { draft.target = v }, targets)
 		})
 		title := textInput(bindFunc(func() string { return draft.title }, func(v string) { draft.title = v; check() })).
 			Placeholder(tr("Title"))
@@ -481,13 +481,13 @@ func (a *app) askNewRequest(client forge.Client, draft *newRequestDraft) {
 	a.askConfirm(request)
 }
 
-func requestTargetSelect(value *string, targets []string) {
-	selects := ui.SelectBase(bind(value))
+func requestTargetSelect(get func() string, set func(string), targets []string) {
+	selects := ui.SelectBase(bindFunc(get, set))
 	selects.Trigger.Label(tr("Target branch")).Style(s.MinWidth(160), s.MaxWidth(260), s.Padding(6, 10), s.Gap(8),
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
 	recordedInput(selects.Trigger).Children(func() {
-		ui.Text(live(func() string { return *value })).Style(s.Grow(1), s.SingleLine(true))
+		ui.Text(live(get)).Style(s.Grow(1), s.SingleLine(true))
 		ui.Icon(chevronDownIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
 	window := ui.Current()

@@ -105,6 +105,8 @@ func defaultNewChangeRequestURL(provider, project string) string {
 		return project + "/compare"
 	case hostingProviderGitLab:
 		return project + "/-/merge_requests/new"
+	case hostingProviderBitbucket:
+		return bitbucketNewRequestURL(project)
 	}
 	return ""
 }
@@ -319,10 +321,19 @@ func (a *app) changeRequestListPane() {
 				func() bool { return a.actionBusy || a.openExternalURL == nil }, a.openJJRequestForm)
 			jjCreate.show = a.jjMode
 			gitCreate := a.requestPageAction("New pull request", "Open the page that creates a pull or merge request", plusIcon, 2, create)
-			gitCreate.show = func() bool { return !a.jjMode() && a.canMutateGitWorkspace() && !a.requestCreateInApp() }
+			gitCreate.show = func() bool {
+				return !a.jjMode() && a.canMutateGitWorkspace() && !a.requestCreateInApp() && !a.gerritProject()
+			}
 			appCreate := buttonAction("New pull request", "Open a pull or merge request for the current branch", plusIcon, 14, 3, 2,
 				func() bool { return a.actionBusy || cr.creating }, a.openNewRequest)
 			appCreate.show = a.requestCreateInApp
+			// Gerrit has no page to create a change on: a push makes it.
+			reviewPush := buttonAction("Push for review", "Push the new commits to Gerrit as changes", pushIcon, 14, 3, 2,
+				func() bool { return a.actionBusy }, a.openReviewPush)
+			reviewPush.show = func() bool { return a.canPushForReview() && a.settings.RequestWrites }
+			reviewPushOff := buttonAction("Push for review", "Turn on pull and merge request actions in Settings to push for review", pushIcon, 14, 3, 2,
+				func() bool { return true }, func() {})
+			reviewPushOff.show = func() bool { return a.canPushForReview() && !a.settings.RequestWrites }
 			openIssues := a.requestPageAction("Issues", "Open this project's issues in your browser", issueIcon, 3, issues)
 			openIssues.show = func() bool { return issues() != "" }
 			openIssues.button = func() {
@@ -340,6 +351,8 @@ func (a *app) changeRequestListPane() {
 				jjCreate,
 				gitCreate,
 				appCreate,
+				reviewPush,
+				reviewPushOff,
 				openIssues,
 				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
 				filterAction("Filter by author, branch, label or date",
