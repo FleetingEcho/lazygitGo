@@ -6,8 +6,8 @@ var remoteManagerTranslations = map[string]map[string]string{
 		"Manage Remotes":                  "管理远端",
 		"Fetch, edit or remove a remote.": "抓取、编辑或移除远端。",
 		"Web page":                        "网页地址",
-		"Collapse remote list":            "折叠远端列表",
-		"Show the remote list":            "显示远端列表",
+		"Collapse remote list":            "折叠远程仓库列表",
+		"Show the remote list":            "显示远程仓库列表",
 		"No remotes match":                "没有匹配的远端",
 	},
 	"zh-Hant": {

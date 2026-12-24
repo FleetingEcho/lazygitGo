@@ -23,7 +23,7 @@ var graphMovedLinesTranslations = map[string]map[string]string{
 		"Git hosting is not applied": "未套用 Git 託管設定",
 		"No Git hosting configuration is applied to this repository. Select one in Git hosting settings first.":                                       "此儲存庫沒有套用任何 Git 託管設定。請先在程式碼託管設定中選擇一個。",
 		"No configuration is applied to this repository. Pull requests, Open on remote and the remote's web links may not work until you select one.": "此儲存庫沒有套用任何設定。選擇一個之前，拉取請求、在遠端開啟和遠端的網頁連結可能無法使用。",
-		"The graph follows the branch or HEAD checked out":                                                                                            "提交圖會跟隨目前檢出的分支或 HEAD",
+		"The graph follows the branch or HEAD checked out":                                                                                            "提交圖會跟隨目前簽出的分支或 HEAD",
 		"this repository cannot export patches":                                                                                                       "此儲存庫無法匯出修補檔",
 		"Open this worktree in a new lazygitGo tab, or focus its existing tab (O)":                                                                    "在新的 lazygitGo 分頁中開啟此工作樹，或切換到它既有的分頁 (O)",
 		"Mark moved lines in diffs":                      "在差異中標記移動的行",

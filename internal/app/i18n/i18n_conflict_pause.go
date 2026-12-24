@@ -11,7 +11,7 @@ var conflictPauseTranslations = map[string]map[string]string{
 	},
 	"zh-Hant": {
 		"Git is locked": "Git 已被鎖定",
-		"Another Git process is running, or one stopped and left a .lock file in the .git folder. Wait for it to finish; if none is running, delete the lock file named in the log.": "另一個 Git 程序正在執行，或有程序中斷並在 .git 資料夾中留下了 .lock 檔案。請等待其完成；若沒有程序在執行，請刪除記錄中提到的鎖定檔。",
+		"Another Git process is running, or one stopped and left a .lock file in the .git folder. Wait for it to finish; if none is running, delete the lock file named in the log.": "另一個 Git 處理程序正在執行，或有處理程序中斷並在 .git 資料夾中留下了 .lock 檔案。請等待其完成；若沒有處理程序在執行，請刪除記錄中提到的鎖定檔。",
 		"Paused on a conflict": "已在衝突處暫停",
 		"Resolve the conflicted files in Changes, then Continue, or Abort to go back.": "請在「變更」中解決衝突檔案，然後繼續；或中止以返回。",
 		"Open Changes": "開啟變更",

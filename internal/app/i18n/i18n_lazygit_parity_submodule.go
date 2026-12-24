@@ -15,7 +15,7 @@ var lazygitParitySubmoduleTranslations = map[string]map[string]string{
 		"Edit URL": "編輯 URL", "Deinitialize": "取消初始化", "Deinitialize all submodules": "取消初始化所有子模組",
 		"Deinitialize all submodules?": "取消初始化所有子模組？", "Deinitialized all submodules": "已取消初始化所有子模組",
 		"Deinitialize submodule %s?": "取消初始化子模組 %s？", "Deinitialized submodule %s": "已取消初始化子模組 %s",
-		"The checkout is emptied and changes in it that were never committed are lost. The submodule stays configured and can be initialized again.": "檢出目錄會被清空，其中從未提交的變更將遺失。子模組的設定保留，之後可再次初始化。",
+		"The checkout is emptied and changes in it that were never committed are lost. The submodule stays configured and can be initialized again.": "簽出目錄會被清空，其中從未提交的變更將遺失。子模組的設定保留，之後可再次初始化。",
 		"Edit Submodule URL": "編輯子模組 URL", "Point this submodule at another address.": "讓此子模組指向另一個位址。",
 		"Save URL": "儲存 URL", "Updated submodule URL": "已更新子模組 URL",
 	},

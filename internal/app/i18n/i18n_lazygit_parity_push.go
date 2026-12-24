@@ -23,7 +23,7 @@ func init() {
 func init() {
 	recreate := map[string][2]string{
 		"zh-Hans": {"重建工作树", "此分支的工作树文件夹已不存在。将删除旧的工作树记录，并在原位置重新检出该分支。"},
-		"zh-Hant": {"重建工作樹", "此分支的工作樹資料夾已不存在。將刪除舊的工作樹記錄，並在原位置重新檢出該分支。"},
+		"zh-Hant": {"重建工作樹", "此分支的工作樹資料夾已不存在。將刪除舊的工作樹記錄，並在原位置重新簽出該分支。"},
 		"ja":      {"ワークツリーを再作成", "このブランチのワークツリーのフォルダがありません。古いワークツリーの記録を削除し、同じ場所にブランチを再びチェックアウトします。"},
 		"ko":      {"워크트리 다시 만들기", "이 브랜치의 워크트리 폴더가 없습니다. 이전 워크트리 기록을 삭제하고 같은 위치에 브랜치를 다시 체크아웃합니다."},
 		"es":      {"Recrear worktree", "La carpeta del worktree de esta rama ya no existe. Se quitará el registro anterior y la rama se activará de nuevo en el mismo lugar."},
@@ -38,7 +38,7 @@ func init() {
 func init() {
 	pairs := map[string][2]string{
 		"zh-Hans": {"在新工作树中打开", "在单独的工作树文件夹中检出此分支"},
-		"zh-Hant": {"在新工作樹中開啟", "在獨立的工作樹資料夾中檢出此分支"},
+		"zh-Hant": {"在新工作樹中開啟", "在獨立的工作樹資料夾中簽出此分支"},
 		"ja":      {"新しいワークツリーで開く", "このブランチを別のワークツリーフォルダにチェックアウトします"},
 		"es":      {"Abrir en un nuevo worktree", "Activa esta rama en una carpeta de worktree aparte"},
 		"fr":      {"Ouvrir dans un nouveau worktree", "Extrait cette branche dans un dossier de worktree séparé"},

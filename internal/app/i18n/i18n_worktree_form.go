@@ -20,7 +20,7 @@ var worktreeFormTranslations = map[string]map[string]string{
 		"Where the worktree's files are created.":                                                                                          "工作樹檔案的建立位置。",
 		"The branch, tag or commit the worktree starts from. Type to search.":                                                              "工作樹起始的分支、標籤或提交。輸入即可搜尋。",
 		"Creates this branch at the base ref. Leave empty to use the base ref itself.":                                                     "在基準參照處建立此分支。留空則直接使用基準參照。",
-		"A throwaway checkout on no branch. The suggested folder name starts with tmp-.":                                                   "不屬於任何分支的臨時簽出。建議的資料夾名稱以 tmp- 開頭。",
+		"A throwaway checkout on no branch. The suggested folder name starts with tmp-.":                                                   "不屬於任何分支的暫時簽出。建議的資料夾名稱以 tmp- 開頭。",
 		"Check out the commit without a branch.":                                                                                           "簽出該提交，不在任何分支上。",
 		"Start a new branch with no history and no files.":                                                                                 "新建一個沒有歷史和檔案的分支。",
 		"Start from the remote branch named like the folder, instead of the base ref.":                                                     "從與資料夾同名的遠端分支開始，而不是基準參照。",

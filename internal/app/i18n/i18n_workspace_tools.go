@@ -8,7 +8,7 @@ func init() {
 		"Run a test command on each commit": {"在每个候选提交上运行测试命令", "在每個候選提交上執行測試命令", "候補の各コミットでテストコマンドを実行", "Ejecutar una prueba en cada commit", "Exécuter une commande de test sur chaque commit"},
 		"Run only trusted commands. Each checkout runs the command in the repository root.": {
 			"请只运行可信命令。每次检出后，都会在仓库根目录执行该命令。",
-			"請只執行可信任的指令。每次簽出後，都會在儲存庫根目錄執行該指令。",
+			"請只執行可信任的命令。每次簽出後，都會在儲存庫根目錄執行該命令。",
 			"信頼できるコマンドのみ実行してください。チェックアウトごとにリポジトリのルートで実行します。",
 			"Usa solo comandos de confianza. Se ejecutan en la raíz del repositorio tras cada cambio de revisión.",
 			"Utilisez uniquement une commande de confiance. Elle sera exécutée à la racine du dépôt à chaque changement de révision.",
@@ -20,7 +20,7 @@ func init() {
 			"Salida 0 = correcto · 1–124 = fallo · 125 = omitir · otro = detener",
 			"Code 0 = bon · 1–124 = mauvais · 125 = ignorer · autre = arrêter",
 		},
-		"Test command":         {"测试命令", "測試指令", "テストコマンド", "Comando de prueba", "Commande de test"},
+		"Test command":         {"测试命令", "測試命令", "テストコマンド", "Comando de prueba", "Commande de test"},
 		"Bisect tests stopped": {"二分查找测试已停止", "二分搜尋測試已停止", "二分探索のテストを停止しました", "Pruebas de bisect detenidas", "Tests de bissection arrêtés"},
 		"The bisect candidate changed. Check the current revision before continuing.": {
 			"候选提交已变更，请核对当前提交后再继续。", "候選提交已變更，請核對目前的提交後再繼續。",
