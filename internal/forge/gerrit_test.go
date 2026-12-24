@@ -89,6 +89,7 @@ func TestGerritSearchMapsChangesAndVotes(t *testing.T) {
 }
 
 func TestGerritQueryUsesSupportedOperators(t *testing.T) {
+	inZone(t, 0)
 	endpoint, err := gerritChangeQuery(Query{
 		State: FilterOpen, Text: "fix parser", Author: "@alice", Reviewer: "@bob",
 		TargetBranch: "refs/heads/main", Label: "ready",

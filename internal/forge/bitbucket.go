@@ -306,11 +306,12 @@ func bitbucketCloudQuery(query Query) string {
 	if query.TargetBranch != "" {
 		clauses = append(clauses, "destination.branch.name = "+bitbucketQuote(query.TargetBranch))
 	}
-	if ValidDate(query.UpdatedAfter) && query.UpdatedAfter != "" {
-		clauses = append(clauses, "updated_on >= "+query.UpdatedAfter)
+	from, to := query.updatedRange()
+	if !from.IsZero() {
+		clauses = append(clauses, "updated_on >= "+from.Format("2006-01-02T15:04:05+00:00"))
 	}
-	if ValidDate(query.UpdatedBefore) && query.UpdatedBefore != "" {
-		clauses = append(clauses, "updated_on <= "+query.UpdatedBefore+"T23:59:59")
+	if !to.IsZero() {
+		clauses = append(clauses, "updated_on <= "+to.Format("2006-01-02T15:04:05+00:00"))
 	}
 	switch query.Draft {
 	case DraftOnly:
@@ -445,12 +446,11 @@ func (c *cliClient) searchBitbucketServer(ctx context.Context, query Query, filt
 	if err := json.Unmarshal([]byte(output), &response); err != nil {
 		return nil, fmt.Errorf("decode Bitbucket pull requests: %w", err)
 	}
-	after, _ := time.Parse("2006-01-02", query.UpdatedAfter)
-	before, _ := time.Parse("2006-01-02", query.UpdatedBefore)
+	from, to := query.updatedRange()
 	items := make([]ChangeRequest, 0, len(response.Values))
 	for _, pull := range response.Values {
 		request := pull.changeRequest()
-		if !after.IsZero() && request.UpdatedAt.Before(after) || !before.IsZero() && !request.UpdatedAt.Before(before.AddDate(0, 0, 1)) {
+		if !from.IsZero() && request.UpdatedAt.Before(from) || !to.IsZero() && request.UpdatedAt.After(to) {
 			continue
 		}
 		items = append(items, request)

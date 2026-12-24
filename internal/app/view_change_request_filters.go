@@ -171,12 +171,28 @@ func (a *app) applyChangeRequestFilters() {
 	a.searchChangeRequests()
 }
 
+// clearChangeRequestFilters drops the filters in force. What the search box holds
+// is not one of them and stays.
 func (a *app) clearChangeRequestFilters() {
 	a.changeRequests.filters = changeRequestFilterValues{}
 	a.changeRequests.filterDraft = changeRequestFilterValues{}
-	a.changeRequests.search = ""
 	a.changeRequests.filterOpen = false
 	a.chooseChangeRequestFilter()
+}
+
+// clearChangeRequestFilterForm empties the dialog; Apply is what searches.
+func (a *app) clearChangeRequestFilterForm() {
+	a.changeRequests.filterDraft = changeRequestFilterValues{}
+	a.changeRequests.afterAt, a.changeRequests.beforeAt = time.Time{}, time.Time{}
+	a.changeRequests.filterErr = ""
+}
+
+// requestFilterViewer is the reader's own username on the host, "" until known.
+func (a *app) requestFilterViewer() string {
+	if viewer := a.changeRequests.facets.Viewer; viewer != "" {
+		return viewer
+	}
+	return a.changeRequests.viewer
 }
 
 // recentDate is today minus days, for the quick date buttons.
@@ -203,6 +219,8 @@ func (a *app) changeRequestFilterModal() {
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
 			panel.OnPressOutside(handler(a.closeChangeRequestFilters))
+			// Enter first picks a suggestion or presses the focused button.
+			a.onKeyShortcut(panel, 0, ui.KeyEnter, shortcut("request-filters/apply", "Enter", tr("Apply")), nil, a.applyChangeRequestFilters)
 			panel.Children(a.changeRequestFilterForm)
 		})
 	})
@@ -224,6 +242,15 @@ func (a *app) changeRequestFilterForm() {
 				})
 			}
 			people := func(people, _, _ []string) []string { return people }
+			person := func(label, hint string, value *string) {
+				hostingSettingRow(label, hint, func() {
+					a.pickerField(label, value, func() []string { return people(a.changeRequestSuggestions()) }, tr("Type or pick a username"))
+					ui.Show(live(func() bool { return a.requestFilterViewer() != "" }), func() {
+						navButton(tr("Me")).Label(tr(label) + ": " + tr("Me")).Tooltip(live(a.requestFilterViewer)).
+							OnClick(handler(func() { *value = a.requestFilterViewer() }))
+					})
+				})
+			}
 			branches := func(_, branches, _ []string) []string { return branches }
 			labels := func(_, _, labels []string) []string { return labels }
 			ui.Row().Style(s.Height(20), s.Align(s.Center)).Children(func() {
@@ -239,11 +266,15 @@ func (a *app) changeRequestFilterForm() {
 			if gerrit {
 				authorHint = "Username of the Gerrit change owner"
 			}
-			field("Author", authorHint, &draft.Author, tr("Type or pick a username"), people)
+			person("Author", authorHint, &draft.Author)
 			if !bitbucket && !gerrit {
-				field("Assignee", "Username it is assigned to", &draft.Assignee, tr("Type or pick a username"), people)
+				person("Assignee", "Username it is assigned to", &draft.Assignee)
 			}
-			field("Reviewer", "Username asked to review", &draft.Reviewer, tr("Type or pick a username"), people)
+			reviewerHint := "Username asked to review"
+			if a.changeRequests.provider == forge.GitHub {
+				reviewerHint = "Username asked to review, or who has reviewed"
+			}
+			person("Reviewer", reviewerHint, &draft.Reviewer)
 			if !gerrit {
 				field("Source branch", "The branch with the changes", &draft.Source, tr("Type or pick a branch"), branches)
 			}
@@ -320,7 +351,7 @@ func (a *app) changeRequestFilterForm() {
 		ui.Text(live(func() string { return a.changeRequests.filterErr })).Style(s.TextColor(s.Palette.Danger), smallText(1))
 	})
 	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-		dialogSecondaryButton(tr("Clear all")).OnClick(handler(a.clearChangeRequestFilters))
+		dialogSecondaryButton(tr("Clear all")).OnClick(handler(a.clearChangeRequestFilterForm))
 		dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeChangeRequestFilters))
 		navPrimaryButton(tr("Apply")).OnClick(handler(a.applyChangeRequestFilters))
 	})

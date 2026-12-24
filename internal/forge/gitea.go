@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Gitea and Forgejo pull requests come from the app's built-in Gitea client,
@@ -276,11 +277,12 @@ func (c *cliClient) searchGiteaIssues(ctx context.Context, query Query, values u
 	set("created_by", strings.TrimPrefix(query.Author, "@"))
 	set("assigned_by", strings.TrimPrefix(query.Assignee, "@"))
 	set("labels", query.Label)
-	if ValidDate(query.UpdatedAfter) && query.UpdatedAfter != "" {
-		values.Set("since", query.UpdatedAfter+"T00:00:00Z")
+	from, to := query.updatedRange()
+	if !from.IsZero() {
+		values.Set("since", from.Format(time.RFC3339))
 	}
-	if ValidDate(query.UpdatedBefore) && query.UpdatedBefore != "" {
-		values.Set("before", query.UpdatedBefore+"T23:59:59Z")
+	if !to.IsZero() {
+		values.Set("before", to.Format(time.RFC3339))
 	}
 	data, err := c.api(ctx, giteaTool, "{repository}/issues?"+values.Encode())
 	if err != nil {
@@ -770,6 +772,7 @@ func (c *cliClient) giteaFacets(ctx context.Context) (Facets, error) {
 	} else if firstErr == nil {
 		firstErr = err
 	}
+	facets.Viewer = c.facetViewer(ctx, giteaTool)
 	if len(facets.People) == 0 && len(facets.Labels) == 0 {
 		return facets, firstErr
 	}

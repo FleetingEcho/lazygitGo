@@ -356,7 +356,7 @@ func (a *app) changeRequestListPane() {
 				openIssues,
 				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
 				filterAction("Filter by author, branch, label or date",
-					func() bool { return cr.filters.active() > 0 }, a.openChangeRequestFilters),
+					func() bool { return len(cr.filters.parts()) > 0 }, a.openChangeRequestFilters),
 			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionPullRequests], "Collapse list pane") })
 		})
 		project := ui.NewMemo(live(a.changeRequestProjectLabel))

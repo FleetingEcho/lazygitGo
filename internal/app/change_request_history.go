@@ -46,6 +46,9 @@ func (s savedRequestSearch) label() string {
 	case 2:
 		parts = append(parts, tr("Exclude drafts"))
 	}
+	if order := f.order(); order != "" {
+		parts = append(parts, order)
+	}
 	return middleEllipsis(strings.Join(parts, " · "), 60)
 }
 

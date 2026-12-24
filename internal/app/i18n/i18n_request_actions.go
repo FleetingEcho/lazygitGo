@@ -3,6 +3,8 @@ package i18n
 // Changing and creating pull and merge requests.
 var requestActionTranslations = map[string]map[string]string{
 	"zh-Hans": {
+		"Me": "我",
+		"Username asked to review, or who has reviewed": "被邀请评审或已经评审过的用户名",
 		"Comment posted":                      "评论已发表",
 		"Request approved":                    "请求已批准",
 		"Markdown":                            "Markdown",
@@ -228,6 +230,8 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "已创建请求",
 	},
 	"zh-Hant": {
+		"Me": "我",
+		"Username asked to review, or who has reviewed": "被邀請審查或已經審查過的使用者名稱",
 		"Comment posted":                      "留言已發表",
 		"Request approved":                    "請求已核准",
 		"Markdown":                            "Markdown",
@@ -453,6 +457,8 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "已建立請求",
 	},
 	"ja": {
+		"Me": "自分",
+		"Username asked to review, or who has reviewed": "レビュー依頼先、またはレビュー済みのユーザー名",
 		"Comment posted":                      "コメントを投稿しました",
 		"Request approved":                    "リクエストを承認しました",
 		"Markdown":                            "Markdown",
@@ -678,6 +684,8 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "リクエストを作成しました",
 	},
 	"ko": {
+		"Me": "나",
+		"Username asked to review, or who has reviewed": "리뷰를 요청받았거나 이미 리뷰한 사용자 이름",
 		"Comment posted":                      "댓글을 게시했습니다",
 		"Request approved":                    "요청을 승인했습니다",
 		"Markdown":                            "Markdown",
@@ -903,6 +911,8 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "요청을 만들었습니다",
 	},
 	"es": {
+		"Me": "Yo",
+		"Username asked to review, or who has reviewed": "Usuario al que se pidió revisar o que ya ha revisado",
 		"Comment posted":                      "Comentario publicado",
 		"Request approved":                    "Solicitud aprobada",
 		"Markdown":                            "Markdown",
@@ -1128,6 +1138,8 @@ var requestActionTranslations = map[string]map[string]string{
 		"Created the request":                "Solicitud creada",
 	},
 	"fr": {
+		"Me": "Moi",
+		"Username asked to review, or who has reviewed": "Nom d’utilisateur de la personne invitée à relire ou ayant déjà relu",
 		"Comment posted":                      "Commentaire publié",
 		"Request approved":                    "Demande approuvée",
 		"Markdown":                            "Markdown",

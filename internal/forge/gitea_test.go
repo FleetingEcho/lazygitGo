@@ -146,6 +146,7 @@ func TestSearchGiteaPagesAndFiltersOnTheClient(t *testing.T) {
 }
 
 func TestSearchGiteaUsesIssueSearchForText(t *testing.T) {
+	inZone(t, 0)
 	runner := giteaRunner(map[string]string{
 		"{repository}/issues":  `[{"number":7,"pull_request":{"merged":false}},{"number":8,"pull_request":null}]`,
 		"{repository}/pulls/7": giteaPullJSON(7, "Edit notes", "open", false, "feature/seed"),
@@ -305,9 +306,10 @@ func TestGiteaFacets(t *testing.T) {
 	runner := giteaRunner(map[string]string{
 		"{repository}/assignees": "[" + giteaUserGrace + "," + giteaUserAda + "]",
 		"{repository}/labels":    `[{"name":"bug"},{"name":"docs"},{"name":"bug"}]`,
+		"user":                   giteaUserAda,
 	})
 	facets, err := NewCLIClient(runner).Facets(context.Background())
-	if err != nil || strings.Join(facets.People, ",") != "ada,grace" || strings.Join(facets.Labels, ",") != "bug,docs" {
+	if err != nil || strings.Join(facets.People, ",") != "ada,grace" || strings.Join(facets.Labels, ",") != "bug,docs" || facets.Viewer != "ada" {
 		t.Fatalf("facets = %+v, %v", facets, err)
 	}
 }

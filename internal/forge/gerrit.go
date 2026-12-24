@@ -284,11 +284,12 @@ func gerritChangeQuery(query Query, project string, limit int) (string, error) {
 	add("reviewer", strings.TrimPrefix(query.Reviewer, "@"))
 	add("branch", query.TargetBranch)
 	add("hashtag", query.Label)
-	if query.UpdatedAfter != "" {
-		add("after", query.UpdatedAfter+" 00:00:00 +0000")
+	from, to := query.updatedRange()
+	if !from.IsZero() {
+		add("after", from.Format("2006-01-02 15:04:05 -0700"))
 	}
-	if query.UpdatedBefore != "" {
-		add("before", query.UpdatedBefore+" 23:59:59.999 +0000")
+	if !to.IsZero() {
+		add("before", to.Format("2006-01-02 15:04:05.000 -0700"))
 	}
 	switch query.Draft {
 	case DraftOnly:

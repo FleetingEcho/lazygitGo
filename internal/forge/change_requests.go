@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -158,11 +160,7 @@ func (c *cliClient) Search(ctx context.Context, query Query, limit int) ([]Chang
 	var args []string
 	switch tool {
 	case "gh":
-		// gh has no page option: read everything up to this page, drop the rest.
-		args = []string{"pr", "list", "--state", string(filter), "--limit", strconv.Itoa(limit * page), "--json", "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,createdAt,updatedAt,mergedAt,closedAt,reviewDecision,labels"}
-		if search := query.githubSearch(); search != "" {
-			args = append(args, "--search", search)
-		}
+		return c.searchGitHub(ctx, query, filter, limit, page)
 	case "glab":
 		if query.filtered() {
 			args = []string{"api", query.gitlabEndpoint(filter, limit)}
@@ -185,14 +183,47 @@ func (c *cliClient) Search(ctx context.Context, query Query, limit int) ([]Chang
 	if err != nil {
 		return nil, err
 	}
-	if tool == "gh" {
-		items, err := parseGitHub([]byte(output))
-		if skip := limit * (page - 1); err == nil && skip > 0 {
-			items = items[min(skip, len(items)):]
-		}
-		return items, err
-	}
 	return parseGitLab([]byte(output))
+}
+
+func (c *cliClient) searchGitHub(ctx context.Context, query Query, filter StateFilter, limit, page int) ([]ChangeRequest, error) {
+	searches := query.githubSearches()
+	found := make([][]ChangeRequest, len(searches))
+	errs := make([]error, len(searches))
+	var reads sync.WaitGroup
+	for i, search := range searches {
+		reads.Go(func() {
+			// gh has no page option: read everything up to this page, drop the rest.
+			output, err := c.runner.RunHostingCommand(ctx, "gh", []string{"pr", "list", "--state", string(filter), "--limit", strconv.Itoa(limit * page),
+				"--json", "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,createdAt,updatedAt,mergedAt,closedAt,reviewDecision,labels",
+				"--search", search})
+			if err == nil {
+				found[i], err = parseGitHub([]byte(output))
+			}
+			errs[i] = err
+		})
+	}
+	reads.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	items := slices.Concat(found...)
+	if len(searches) > 1 {
+		field, direction := query.sortValues()
+		slices.SortStableFunc(items, func(x, y ChangeRequest) int {
+			order := x.UpdatedAt.Compare(y.UpdatedAt)
+			if field == SortCreated {
+				order = x.CreatedAt.Compare(y.CreatedAt)
+			}
+			if direction == SortDescending {
+				order = -order
+			}
+			return order
+		})
+	}
+	return items[min(limit*(page-1), len(items)):min(limit*page, len(items))], nil
 }
 
 type githubRequest struct {
