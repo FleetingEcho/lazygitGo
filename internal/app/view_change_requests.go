@@ -67,6 +67,10 @@ type changeRequestsUIState struct {
 	mutationBusy  bool
 	mutationErr   string
 	mutationToken uint64
+	// checkLog is the log of a check being read; rerunBusy says checks are
+	// being started again.
+	checkLog  checkLogUIState
+	rerunBusy bool
 	// draftFor is the request the drafts above and below belong to; drafts
 	// keeps those of the others, so none is posted to the wrong one.
 	draftFor   string
@@ -305,6 +309,8 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.mutationBusy = false
 	a.changeRequests.mutationErr = ""
 	a.changeRequests.mutationToken++
+	a.changeRequests.rerunBusy = false
+	a.closeCheckLog()
 	a.changeRequests.lineTarget = nil
 	a.changeRequests.lineDraft = ""
 	a.changeRequests.draftFor, a.changeRequests.drafts, a.changeRequests.putAway = "", nil, nil

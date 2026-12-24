@@ -252,3 +252,33 @@ func TestBitbucketDataCenterSessionUsesConfiguredServer(t *testing.T) {
 		t.Fatalf("request = %+v", got)
 	}
 }
+
+func TestBitbucketOnlyWritesAPipelineStart(t *testing.T) {
+	t.Parallel()
+	server, requests := bitbucketTestServer(t, http.StatusCreated, `{}`)
+	start := []string{"api", "--method", "POST", "{repository}/pipelines/", "--body", `{"target":{}}`}
+	cloud := bitbucketTarget{cloud: true, apiRoot: server.URL + "/2.0/", owner: "team", slug: "app", token: "t"}
+	if _, err := runBitbucket(context.Background(), cloud, start); err != nil {
+		t.Fatal(err)
+	}
+	if got := (*requests)[0]; got.method != "POST" || got.path != "/2.0/repositories/team/app/pipelines/" || got.body != `{"target":{}}` {
+		t.Fatalf("request = %+v", got)
+	}
+	dataCenter := bitbucketTarget{apiRoot: server.URL + "/", owner: "P", slug: "r", token: "t"}
+	for _, refused := range []struct {
+		target bitbucketTarget
+		args   []string
+	}{
+		{dataCenter, start},
+		{cloud, []string{"api", "--method", "POST", "{repository}/pullrequests/1/merge", "--body", "{}"}},
+		{cloud, []string{"api", "--method", "DELETE", "{repository}/pipelines/", "--body", "{}"}},
+		{cloud, []string{"api", "--method", "POST", "{repository}/pipelines/", "--body", "{"}},
+	} {
+		if _, err := runBitbucket(context.Background(), refused.target, refused.args); err == nil {
+			t.Errorf("%q was sent", refused.args)
+		}
+	}
+	if len(*requests) != 1 {
+		t.Fatalf("%d requests were sent", len(*requests))
+	}
+}

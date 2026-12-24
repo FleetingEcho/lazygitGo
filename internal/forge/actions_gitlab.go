@@ -128,6 +128,7 @@ func gitlabStanding(project gitlabProjectSettings, merge gitlabState, approvals 
 	}
 	own := viewer != "" && strings.EqualFold(viewer, merge.Author.Username)
 	edit := level >= gitlabDeveloper || own
+	s.CanRerun = level >= gitlabDeveloper
 	offer := func(kind ActionKind, blocked string) { s.Offers = append(s.Offers, Offer{kind, blocked}) }
 
 	offer(ActionComment, "")

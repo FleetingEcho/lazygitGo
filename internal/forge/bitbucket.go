@@ -13,7 +13,8 @@ import (
 
 // Bitbucket pull requests come from the app's built-in Bitbucket client,
 // which answers read-only "api ENDPOINT" requests like gh api. Bitbucket
-// support is read-only: listing, detail, comments and build statuses.
+// support is read-only: listing, detail, comments and build statuses. The one
+// thing it starts is a pipeline of Bitbucket Cloud, to run its checks again.
 // {repository} expands to the repository's API path and {owner} to the Cloud
 // workspace or the Data Center project key. Cloud endpoints are relative to
 // https://api.bitbucket.org/2.0/; Data Center endpoints to the server root.
@@ -789,6 +790,7 @@ func (c *cliClient) getBitbucketCloud(ctx context.Context, number int) (Detail, 
 		for _, status := range statuses.Values {
 			detail.Checks = append(detail.Checks, bitbucketCheck(status.State, status.Key, status.Name, status.URL, status.Description))
 		}
+		detail.Checks = c.bitbucketPipelineChecks(ctx, detail.Checks)
 	}
 	return detail, nil
 }

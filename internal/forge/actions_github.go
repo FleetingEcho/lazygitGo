@@ -74,7 +74,7 @@ func (a githubAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 }
 
 func githubStanding(repo githubRepoSettings, pull githubPullState, viewer string) Standing {
-	s := Standing{Head: pull.Head.SHA}
+	s := Standing{Head: pull.Head.SHA, CanRerun: repo.Permissions.Push}
 	own := viewer != "" && strings.EqualFold(viewer, pull.User.Login)
 	push := repo.Permissions.Push
 	edit := push || own

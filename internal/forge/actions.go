@@ -82,6 +82,8 @@ type Standing struct {
 	// ServerMerges says the server decides how a merge lands and writes its
 	// own commit, so there is no method or message to choose.
 	ServerMerges bool
+	// CanRerun says the account may run the request's checks again.
+	CanRerun bool
 }
 
 // Offer returns the offer of the given kind.
