@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addJjSafetyWords(all catalogSet) {
 	for key, values := range map[string][5]string{
 		"Fetch the GitHub or GitLab project and publish the source bookmark. A different remote target is required.": {
 			"请先从 GitHub 或 GitLab 获取更新并发布源书签。需要选择另一个远程目标。",
@@ -50,7 +50,9 @@ func init() {
 		"Forget the local bookmark without scheduling a remote deletion.":                   {"忘记本地书签，保留远程书签。", "忘記本機書籤，保留遠端書籤。", "リモートでの削除を予約せずにローカルのブックマークを忘れます。", "Olvidar el marcador local sin programar su eliminación remota.", "Oublier le signet local sans programmer sa suppression à distance."},
 	} {
 		for i, lang := range [...]string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
-			Translations[lang][key] = values[i]
+			all[lang][key] = values[i]
 		}
 	}
 }
+
+func init() { register(addJjSafetyWords) }

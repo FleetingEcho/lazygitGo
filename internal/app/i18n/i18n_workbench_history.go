@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addWorkbenchHistoryWords(all catalogSet) {
 	for language, entries := range map[string]map[string]string{
 		"zh-Hans": {"Read this history again": "重新读取这段历史", "Message, or @author": "提交信息，或 @作者", "Filter this history": "筛选这段历史", "Maximize history": "最大化历史", "Restore history": "还原历史", "Show the details again": "重新显示详情", "Give the history the room of the details": "收起详情，扩大历史区域", "Search and filter this history": "搜索并筛选这段历史", "Clear the filter and show every commit": "清除筛选并显示所有提交"},
 		"zh-Hant": {"Read this history again": "重新讀取這段歷史", "Message, or @author": "提交訊息，或 @作者", "Filter this history": "篩選這段歷史", "Maximize history": "最大化歷史", "Restore history": "還原歷史", "Show the details again": "重新顯示詳細資料", "Give the history the room of the details": "收合詳細資料，擴大歷史區域", "Search and filter this history": "搜尋並篩選這段歷史", "Clear the filter and show every commit": "清除篩選並顯示所有提交"},
@@ -10,9 +10,11 @@ func init() {
 		"fr":      {"Read this history again": "Relire cet historique", "Message, or @author": "Message, ou @auteur", "Filter this history": "Filtrer cet historique", "Maximize history": "Agrandir l’historique", "Restore history": "Restaurer l’historique", "Show the details again": "Réafficher les détails", "Give the history the room of the details": "Donner à l’historique la place des détails", "Search and filter this history": "Rechercher et filtrer cet historique", "Clear the filter and show every commit": "Effacer le filtre et afficher tous les commits"},
 	} {
 		for english, localized := range entries {
-			if _, exists := Translations[language][english]; !exists {
-				Translations[language][english] = localized
+			if _, exists := all[language][english]; !exists {
+				all[language][english] = localized
 			}
 		}
 	}
 }
+
+func init() { register(addWorkbenchHistoryWords) }

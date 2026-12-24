@@ -49,16 +49,18 @@ var listFilterTranslations = []struct {
 	{"%d of %d match", "%[2]d 项中有 %[1]d 项匹配", "%[2]d 項中有 %[1]d 項符合", "%[2]d 件中 %[1]d 件が一致", "%[1]d de %[2]d coinciden", "%[1]d sur %[2]d correspondent"},
 }
 
-func init() {
+func addListFiltersWords(all catalogSet) {
 	for _, entry := range listFilterTranslations {
 		for lang, text := range map[string]string{
 			"zh-Hans": entry.ZhHans, "zh-Hant": entry.ZhHant, "ja": entry.Japanese,
 			"es": entry.Spanish, "fr": entry.French,
 		} {
 			// Words the catalogs already translate keep their earlier wording.
-			if _, exists := Translations[lang][entry.English]; !exists {
-				Translations[lang][entry.English] = text
+			if _, exists := all[lang][entry.English]; !exists {
+				all[lang][entry.English] = text
 			}
 		}
 	}
 }
+
+func init() { register(addListFiltersWords) }

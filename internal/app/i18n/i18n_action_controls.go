@@ -46,12 +46,14 @@ var ActionControlTranslations = []struct {
 	{"Discard hunk asks for confirmation, removes only the current working-tree hunk, leaves the index untouched, and can be undone with Ctrl+Z.", "“丢弃差异块”会先请求确认，再丢弃工作区中当前差异块的更改。暂存区不受影响，可按 Ctrl+Z 撤销。", "「捨棄差異區塊」會先要求確認，再捨棄工作區中目前差異區塊的變更。暫存區不受影響，可按 Ctrl+Z 復原。", "「ハンクを破棄」は確認を求め、現在の作業ツリーのハンクだけを削除し、インデックスは変更しません。Ctrl+Z で元に戻せます。", "Descartar bloque pide confirmación, elimina solo el bloque actual del árbol de trabajo, deja el índice intacto y se puede deshacer con Ctrl+Z.", "« Abandonner le bloc » demande confirmation puis annule les modifications du bloc actuel de l’arbre de travail sans toucher à l’index. Ctrl+Z permet d’annuler cette action."},
 }
 
-func init() {
+func addActionControlsWords(all catalogSet) {
 	for _, entry := range ActionControlTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addActionControlsWords) }

@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addWhatsNewWords(all catalogSet) {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
 			"Commit types at a glance": "提交类型一眼可辨",
@@ -166,7 +166,9 @@ func init() {
 		},
 	} {
 		for english, word := range words {
-			Translations[language][english] = word
+			all[language][english] = word
 		}
 	}
 }
+
+func init() { register(addWhatsNewWords) }

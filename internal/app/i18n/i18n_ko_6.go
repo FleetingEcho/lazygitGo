@@ -1,7 +1,7 @@
 package i18n
 
-func init() {
-	addKorean(map[string]string{
+func addKo6Words(all catalogSet) {
+	addKorean(all, map[string]string{
 		"Cancel SSH profile form":                         "SSH 프로필 양식 취소",
 		"Cancel SSH workspace":                            "SSH 작업 공간 취소",
 		"Cancel connection":                               "연결 취소",
@@ -1043,3 +1043,5 @@ func init() {
 		"Forget the local bookmark without scheduling a remote deletion.":                   "원격 삭제를 예약하지 않고 로컬 북마크를 잊습니다.",
 	})
 }
+
+func init() { register(addKo6Words) }

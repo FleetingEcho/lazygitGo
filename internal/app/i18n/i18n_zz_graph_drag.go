@@ -1,8 +1,8 @@
 package i18n
 
 // The words of dragging branches in the Graph.
-func init() {
-	addMissing(map[string][6]string{
+func addGraphDragWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Drag it onto another branch to merge or rebase": {
 			"拖到另一个分支上可以合并或变基",
 			"拖到另一個分支上可以合併或變基",
@@ -93,3 +93,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addGraphDragWords) }

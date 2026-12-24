@@ -1,8 +1,8 @@
 package i18n
 
 // The words of a clone under way, and of what a cancelled one leaves.
-func init() {
-	addMissing(map[string][6]string{
+func addCloneOutputWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Elapsed: %s": {
 			"已用时 %s",
 			"已用時 %s",
@@ -101,3 +101,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addCloneOutputWords) }

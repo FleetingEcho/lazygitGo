@@ -11,13 +11,15 @@ var lineHistoryMoveTranslations = []struct {
 	{"Git blame names this commit for only a line or two, which may just look alike.", "git blame 只凭一两行指向这次提交，可能只是内容相似。", "git blame 只憑一兩行指向這次提交，可能只是內容相似。", "git blame がこのコミットを示すのは 1、2 行だけで、似ているだけの可能性があります。", "git blame이 한두 줄만으로 이 커밋을 지목하므로, 단지 비슷한 내용일 수 있습니다.", "Git blame señala este commit solo por una o dos líneas, que quizá solo se parezcan.", "Git blame ne désigne ce commit que pour une ou deux lignes, peut-être simplement ressemblantes."},
 }
 
-func init() {
+func addLineHistoryMovesWords(all catalogSet) {
 	for _, entry := range lineHistoryMoveTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["ko"][entry.English] = entry.Korean
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["ko"][entry.English] = entry.Korean
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addLineHistoryMovesWords) }

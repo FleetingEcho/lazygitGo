@@ -48,12 +48,14 @@ var tagDetailsTranslations = []struct {
 	{"Clear every filter and show all branches", "清除所有筛选并显示全部分支", "清除所有篩選並顯示所有分支", "すべてのフィルターを解除して全ブランチを表示", "Borrar todos los filtros y mostrar todas las ramas", "Effacer tous les filtres et afficher toutes les branches"},
 }
 
-func init() {
+func addTagDetailsWords(all catalogSet) {
 	for _, entry := range tagDetailsTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addTagDetailsWords) }

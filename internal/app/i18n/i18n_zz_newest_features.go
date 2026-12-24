@@ -1,8 +1,8 @@
 package i18n
 
 // The words of the newest entries of What's new.
-func init() {
-	addMissing(map[string][6]string{
+func addNewestFeaturesWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Flit, our own code search engine, is faster": {
 			"更快的自研 Flit 代码索引引擎",
 			"更快的自研 Flit 程式碼索引引擎",
@@ -85,3 +85,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addNewestFeaturesWords) }

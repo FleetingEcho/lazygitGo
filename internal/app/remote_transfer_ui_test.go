@@ -318,7 +318,7 @@ func TestRemoteTransferToastsUseRealCatalogsAcrossStates(t *testing.T) {
 	for _, choice := range languageChoices[1:] {
 		t.Run(choice.Code, func(t *testing.T) {
 			currentLanguage = choice.Code
-			catalog := i18n.Translations[choice.Code]
+			catalog := i18n.Catalog(choice.Code)
 			translate := func(key string) string {
 				t.Helper()
 				value := catalog[key]

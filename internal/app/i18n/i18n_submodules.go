@@ -26,15 +26,17 @@ var submoduleTranslations = []struct {
 	{"Copy every submodule's URL from .gitmodules into the config", "把所有子模块的 URL 从 .gitmodules 复制到配置", "把所有子模組的 URL 從 .gitmodules 複製到設定", "すべてのサブモジュールの URL を .gitmodules から設定へコピーします", "Copia la URL de todos los submódulos de .gitmodules a la configuración", "Copie l’URL de tous les sous-modules de .gitmodules vers la configuration"},
 }
 
-func init() {
+func addSubmodulesWords(all catalogSet) {
 	for _, entry := range submoduleTranslations {
-		Translations["zh-Hans"][entry.English] = entry.ZhHans
-		Translations["zh-Hant"][entry.English] = entry.ZhHant
-		Translations["ja"][entry.English] = entry.Japanese
-		Translations["es"][entry.English] = entry.Spanish
-		Translations["fr"][entry.English] = entry.French
+		all["zh-Hans"][entry.English] = entry.ZhHans
+		all["zh-Hant"][entry.English] = entry.ZhHant
+		all["ja"][entry.English] = entry.Japanese
+		all["es"][entry.English] = entry.Spanish
+		all["fr"][entry.English] = entry.French
 	}
 }
+
+func init() { register(addSubmodulesWords) }
 
 var worktreeChangesTranslations = []struct {
 	English, ZhHans, ZhHant, Japanese, Spanish, French string
@@ -46,15 +48,17 @@ var worktreeChangesTranslations = []struct {
 	{"The changes of this worktree cannot be read here.", "此处无法读取该工作树的改动。", "此處無法讀取該工作樹的變更。", "このワークツリーの変更はここでは読み取れません。", "Aquí no se pueden leer los cambios de este worktree.", "Les modifications de ce worktree ne peuvent pas être lues ici."},
 }
 
-func init() {
+func addSubmodulesWords2(all catalogSet) {
 	for _, entry := range worktreeChangesTranslations {
 		for lang, text := range map[string]string{
 			"zh-Hans": entry.ZhHans, "zh-Hant": entry.ZhHant, "ja": entry.Japanese,
 			"es": entry.Spanish, "fr": entry.French,
 		} {
-			if _, exists := Translations[lang][entry.English]; !exists {
-				Translations[lang][entry.English] = text
+			if _, exists := all[lang][entry.English]; !exists {
+				all[lang][entry.English] = text
 			}
 		}
 	}
 }
+
+func init() { register(addSubmodulesWords2) }

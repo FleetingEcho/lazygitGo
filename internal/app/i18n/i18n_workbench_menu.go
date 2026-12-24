@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addWorkbenchMenuWords(all catalogSet) {
 	for language, entries := range map[string]map[string]string{
 		"zh-Hans": {"My groups": "我的分组", "Open in": "打开方式", "Selected repositories": "选中的仓库", "Remove the checked repositories from the list": "从列表中移除勾选的仓库", "Leave selecting repositories": "退出仓库多选", "Reference created": "已创建引用", "Disk space used by the files in this worktree": "此工作树中文件占用的磁盘空间", "Disk space used by this folder, including the repository's .git that every worktree shares": "此文件夹占用的磁盘空间，包含所有工作树共享的仓库 .git", "The main worktree: the folder that holds the repository's .git, which the other worktrees share. This is not about a branch named main.": "主工作树：存放仓库 .git 的文件夹，其他工作树共用它。与名为 main 的分支无关。", "No open pull requests": "没有打开的拉取请求", "No matching pull requests": "没有匹配的拉取请求", "Connected": "已连接", "Click to open it in a new tab": "点击在新标签页中打开", "New worktree from here": "从这里新建工作树", "Make a new worktree starting at what this one has out": "以这个工作树当前检出的内容为起点，新建一个工作树"},
 		"zh-Hant": {"My groups": "我的分組", "Open in": "開啟方式", "Selected repositories": "選取的儲存庫", "Remove the checked repositories from the list": "從清單移除勾選的儲存庫", "Leave selecting repositories": "離開儲存庫多選", "Reference created": "已建立參照", "Disk space used by the files in this worktree": "此工作樹中檔案佔用的磁碟空間", "Disk space used by this folder, including the repository's .git that every worktree shares": "此資料夾佔用的磁碟空間，包含所有工作樹共用的儲存庫 .git", "The main worktree: the folder that holds the repository's .git, which the other worktrees share. This is not about a branch named main.": "主工作樹：存放儲存庫 .git 的資料夾，其他工作樹共用它。與名為 main 的分支無關。", "No open pull requests": "沒有開啟的拉取請求", "No matching pull requests": "沒有相符的拉取請求", "Connected": "已連線", "Click to open it in a new tab": "點擊在新分頁中開啟", "New worktree from here": "從這裡新增工作樹", "Make a new worktree starting at what this one has out": "以這個工作樹目前簽出的內容為起點，新增一個工作樹"},
@@ -10,9 +10,11 @@ func init() {
 		"fr":      {"My groups": "Mes groupes", "Open in": "Ouvrir dans", "Selected repositories": "Dépôts sélectionnés", "Remove the checked repositories from the list": "Retirer de la liste les dépôts cochés", "Leave selecting repositories": "Quitter la sélection de dépôts", "Reference created": "Référence créée", "Disk space used by the files in this worktree": "Espace disque utilisé par les fichiers de ce worktree", "Disk space used by this folder, including the repository's .git that every worktree shares": "Espace disque de ce dossier, avec le .git du dépôt que tous les worktrees partagent", "The main worktree: the folder that holds the repository's .git, which the other worktrees share. This is not about a branch named main.": "Le worktree principal : le dossier qui contient le .git du dépôt, que les autres worktrees partagent. Sans rapport avec une branche nommée main.", "No open pull requests": "Aucune pull request ouverte", "No matching pull requests": "Aucune pull request correspondante", "Connected": "Connecté", "Click to open it in a new tab": "Cliquer pour l’ouvrir dans un nouvel onglet", "New worktree from here": "Nouveau worktree depuis ici", "Make a new worktree starting at what this one has out": "Créer un worktree à partir de ce que celui-ci a extrait"},
 	} {
 		for english, localized := range entries {
-			if _, exists := Translations[language][english]; !exists {
-				Translations[language][english] = localized
+			if _, exists := all[language][english]; !exists {
+				all[language][english] = localized
 			}
 		}
 	}
 }
+
+func init() { register(addWorkbenchMenuWords) }

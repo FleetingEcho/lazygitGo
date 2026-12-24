@@ -101,7 +101,7 @@ func TestSSHProfileValidationUsesRealCatalogs(t *testing.T) {
 	for _, choice := range languageChoices[1:] {
 		t.Run(choice.Code, func(t *testing.T) {
 			currentLanguage = choice.Code
-			catalog := i18n.Translations[choice.Code]
+			catalog := i18n.Catalog(choice.Code)
 			for _, test := range messages {
 				message, want := test.key, catalog[test.key]
 				if want == "" {

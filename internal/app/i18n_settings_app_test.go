@@ -34,7 +34,7 @@ func TestLanguageSelectorTranslatesTheInterface(t *testing.T) {
 			if got := h.app.settings.Language; got != choice.Code {
 				t.Fatalf("the language menu chose %q, want %q", got, choice.Code)
 			}
-			catalog := i18n.Translations[choice.Code]
+			catalog := i18n.Catalog(choice.Code)
 			for _, english := range []string{"Settings", "Appearance", "Language", "Theme", "Home background", "Choose image"} {
 				want := catalog[english]
 				if !slices.Contains(h.texts(), want) {

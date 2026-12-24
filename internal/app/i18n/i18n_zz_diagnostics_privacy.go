@@ -1,8 +1,8 @@
 package i18n
 
 // What Settings promises about crash logs.
-func init() {
-	addMissing(map[string][6]string{
+func addDiagnosticsPrivacyWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Crash logs stay on this computer. The app never uploads them.\nExport saves one text file where you choose. You can read, edit or delete it, and nobody gets it unless you send it yourself.\nPasswords and tokens the app recognizes and your home folder's path are taken out. Error messages can still name files, branches and servers, so read it before you share it.": {
 			"崩溃日志只保存在这台电脑上，应用绝不会上传。\n导出时由你选择位置，存成一个文本文件。你可以随时查看、修改或删除；除非你自己发出去，否则没有人能看到。\n能识别的密码、令牌和主目录路径会自动去掉。但报错信息里仍可能有文件名、分支名和服务器名，分享前请先看一遍。",
 			"當機記錄只儲存在這台電腦上，應用程式絕不會上傳。\n匯出時由你選擇位置，存成一個文字檔。你可以隨時檢視、修改或刪除；除非你自己傳出去，否則沒有人能看到。\n能辨識的密碼、權杖和主目錄路徑會自動移除。但錯誤訊息裡仍可能有檔名、分支名和伺服器名，分享前請先看一遍。",
@@ -13,3 +13,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addDiagnosticsPrivacyWords) }

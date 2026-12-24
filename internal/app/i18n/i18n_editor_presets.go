@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addEditorPresetsWords(all catalogSet) {
 	for language, texts := range map[string]map[string]string{
 		"zh-Hans": {
 			"Remove this editor": "移除此编辑器",
@@ -22,7 +22,9 @@ func init() {
 		},
 	} {
 		for source, text := range texts {
-			Translations[language][source] = text
+			all[language][source] = text
 		}
 	}
 }
+
+func init() { register(addEditorPresetsWords) }

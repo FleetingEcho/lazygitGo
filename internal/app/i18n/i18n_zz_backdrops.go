@@ -1,8 +1,8 @@
 package i18n
 
 // The names of the newer background effects.
-func init() {
-	addMissing(map[string][6]string{
+func addBackdropsWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Sky lanterns":       {"孔明灯", "天燈", "天灯", "Farolillos voladores", "Lanternes célestes", "풍등"},
 		"Ink landscape":      {"水墨山水", "水墨山水", "水墨山水", "Paisaje a la tinta", "Paysage à l’encre", "수묵산수"},
 		"Boats on the water": {"江上船只数量", "江上船隻數量", "水上の船の数", "Barcas en el agua", "Barques sur l’eau", "물 위의 배 수"},
@@ -10,3 +10,5 @@ func init() {
 			"Cuántas hay en total, 0 para ninguna; a partir de dos, una es un transbordador", "Combien il y en a en tout, 0 pour aucune ; à partir de deux, l’une est un bac", "전체 배의 수이며, 0이면 없습니다. 두 척부터 한 척은 나룻배입니다"},
 	})
 }
+
+func init() { register(addBackdropsWords) }

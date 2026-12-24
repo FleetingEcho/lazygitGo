@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addWorkbenchGroupsWords(all catalogSet) {
 	for language, entries := range map[string]map[string]string{
 		"zh-Hans": {
 			"Repository group":                      "仓库组",
@@ -172,9 +172,11 @@ func init() {
 		},
 	} {
 		for english, localized := range entries {
-			if _, exists := Translations[language][english]; !exists {
-				Translations[language][english] = localized
+			if _, exists := all[language][english]; !exists {
+				all[language][english] = localized
 			}
 		}
 	}
 }
+
+func init() { register(addWorkbenchGroupsWords) }

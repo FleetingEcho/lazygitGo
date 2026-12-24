@@ -1,7 +1,7 @@
 package i18n
 
 // The crash log, and the diagnostics the user exports.
-func init() {
+func addDiagnosticsWords(all catalogSet) {
 	for key, values := range map[string][6]string{
 		"Crashes and contained faults, written only when something goes wrong. The latest 5 crashes are kept.": {
 			"崩溃和被拦下的错误，仅在出错时写入。保留最近 5 次崩溃。",
@@ -77,7 +77,9 @@ func init() {
 		},
 	} {
 		for i, lang := range [...]string{"zh-Hans", "zh-Hant", "ja", "es", "fr", "ko"} {
-			Translations[lang][key] = values[i]
+			all[lang][key] = values[i]
 		}
 	}
 }
+
+func init() { register(addDiagnosticsWords) }

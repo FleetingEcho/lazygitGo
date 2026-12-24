@@ -7,18 +7,18 @@ func TestGerritTranslationsCoverEveryLanguage(t *testing.T) {
 		if choice.Code == "en" {
 			continue
 		}
-		entries, ok := gerritTranslations[choice.Code]
+		entries, ok := gerritTranslations()[choice.Code]
 		if !ok {
 			t.Errorf("no Gerrit catalog for %s", choice.Code)
 			continue
 		}
 		for english, translated := range entries {
-			if translated == "" || Translations[choice.Code][english] != translated {
+			if translated == "" || Catalog(choice.Code)[english] != translated {
 				t.Errorf("%s: missing translation for %q", choice.Code, english)
 			}
 		}
 	}
-	if len(gerritTranslations) != len(Choices)-1 {
-		t.Fatalf("catalogs = %d, languages except English = %d", len(gerritTranslations), len(Choices)-1)
+	if len(gerritTranslations()) != len(Choices)-1 {
+		t.Fatalf("catalogs = %d, languages except English = %d", len(gerritTranslations()), len(Choices)-1)
 	}
 }

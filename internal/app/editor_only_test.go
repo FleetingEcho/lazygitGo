@@ -411,7 +411,7 @@ func TestEditorOnlyHomeStringsAreLocalized(t *testing.T) {
 	}
 	for _, language := range languageChoices[1:] {
 		for _, key := range keys {
-			if translated := i18n.Translations[language.Code][key]; translated == "" || translated == key {
+			if translated := i18n.Catalog(language.Code)[key]; translated == "" || translated == key {
 				t.Errorf("%s has no translation for %q", language.Code, key)
 			}
 		}

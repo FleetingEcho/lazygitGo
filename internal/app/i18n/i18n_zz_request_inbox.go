@@ -1,8 +1,8 @@
 package i18n
 
 // The words of the pull request inbox.
-func init() {
-	addMissing(map[string][6]string{
+func addRequestInboxWords(all catalogSet) {
+	addMissing(all, map[string][6]string{
 		"Pull request inbox": {
 			"拉取请求收件箱",
 			"拉取請求收件匣",
@@ -269,3 +269,5 @@ func init() {
 		},
 	})
 }
+
+func init() { register(addRequestInboxWords) }

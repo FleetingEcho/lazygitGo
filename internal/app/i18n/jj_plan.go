@@ -1,6 +1,6 @@
 package i18n
 
-func init() {
+func addJjPlanWords(all catalogSet) {
 	for key, values := range map[string][5]string{
 		"Rewrite change":             {"改写变更", "改寫變更", "変更を書き換え", "Reescribir cambio", "Réécrire le changement"},
 		"Rebase change":              {"变基此变更", "Rebase 此變更", "この変更をリベース", "Rebase del cambio", "Rebaser le changement"},
@@ -84,7 +84,9 @@ func init() {
 		"jj was not set up": {"未能启用 jj", "未能啟用 jj", "jj を設定できませんでした", "No se configuró jj", "jj n’a pas été configuré"},
 	} {
 		for i, lang := range [...]string{"zh-Hans", "zh-Hant", "ja", "es", "fr"} {
-			Translations[lang][key] = values[i]
+			all[lang][key] = values[i]
 		}
 	}
 }
+
+func init() { register(addJjPlanWords) }

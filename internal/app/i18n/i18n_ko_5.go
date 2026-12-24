@@ -1,7 +1,7 @@
 package i18n
 
-func init() {
-	addKorean(map[string]string{
+func addKo5Words(all catalogSet) {
+	addKorean(all, map[string]string{
 		"Sort search results": "검색 결과 정렬",
 		"Relevance":           "관련성",
 		"Match count":         "일치 횟수",
@@ -1088,3 +1088,5 @@ func init() {
 		"Cancel (Escape)":                                  "취소(Escape)",
 	})
 }
+
+func init() { register(addKo5Words) }

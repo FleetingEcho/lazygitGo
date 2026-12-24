@@ -43,7 +43,7 @@ func TestWhatsNewIsWellFormed(t *testing.T) {
 		ids[feature.id] = true
 		for _, text := range []string{feature.title, feature.text} {
 			for _, choice := range i18n.Choices[1:] {
-				if i18n.Translations[choice.Code][text] == "" {
+				if i18n.Catalog(choice.Code)[text] == "" {
 					t.Errorf("%s has no translation of %q", choice.Code, text)
 				}
 			}

@@ -1,7 +1,7 @@
 package i18n
 
 // The Contributors card with one to three people.
-func init() {
+func addFewContributorsWords(all catalogSet) {
 	languages := []string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"}
 	for key, texts := range map[string][]string{
 		"contributor was active": {"位活跃贡献者", "位活躍貢獻者", "人が活動", "명의 기여자가 활동함", "colaborador activo", "contributeur actif"},
@@ -27,7 +27,9 @@ func init() {
 		"Active 1 day":      {"活跃 1 天", "活躍 1 天", "1 日活動", "1일 활동", "1 día activo", "1 jour actif"},
 	} {
 		for i, language := range languages {
-			Translations[language][key] = texts[i]
+			all[language][key] = texts[i]
 		}
 	}
 }
+
+func init() { register(addFewContributorsWords) }

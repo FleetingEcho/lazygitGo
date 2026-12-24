@@ -1,7 +1,7 @@
 package i18n
 
-func init() {
-	addKorean(map[string]string{
+func addKo2Words(all catalogSet) {
+	addKorean(all, map[string]string{
 		"just now":      "방금",
 		"in the future": "미래 시점",
 		"%d%s ago":      "%d%s 전",
@@ -847,3 +847,5 @@ func init() {
 		"Show these commits": "이 커밋 보기",
 	})
 }
+
+func init() { register(addKo2Words) }
