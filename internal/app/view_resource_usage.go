@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -156,7 +157,7 @@ func (a *app) memoryDetailsPanel() {
 					})).Style(bold)
 				})
 			})
-			ui.Show(liveBool(func() bool { return a.code.searchIndex.progress.building() }), func() {
+			ui.Show(liveBool(func() bool { return a.code.searchIndex.progress.Building() }), func() {
 				ui.Divider()
 				ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
 					ui.Text(tr("Search index build (temporary)")).Style(bold)
@@ -167,10 +168,10 @@ func (a *app) memoryDetailsPanel() {
 					ui.Text(tr("Files processed")).Style(s.Grow(1), muted)
 					ui.Text(live(func() string {
 						progress := a.code.searchIndex.progress
-						if !progress.building() {
+						if !progress.Building() {
 							return ""
 						}
-						return fmt.Sprintf("%d / %d", progress.done.Load(), progress.total.Load())
+						return fmt.Sprintf("%d / %d", progress.Done.Load(), progress.Total.Load())
 					})).Style(bold)
 				})
 			})

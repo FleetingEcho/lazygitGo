@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"os"
 	"os/exec"
 	"runtime/debug"
@@ -10,6 +9,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestTheLimitsLeaveHalfTheMachineFree(t *testing.T) {
@@ -321,12 +323,12 @@ func TestMemoryPanelShowsTheIndexBuildOnlyWhileItRuns(t *testing.T) {
 	h := menuTestApp(t)
 	defer resourceUsage.Set(nil)
 	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
-	progress := &codeSearchBuildProgress{}
+	progress := &flit.Progress{}
 	h.app.code.searchIndex.progress = progress
-	progress.begin(10)
-	progress.advance()
-	progress.advance()
-	progress.advance()
+	progress.Begin(10)
+	progress.Advance()
+	progress.Advance()
+	progress.Advance()
 	h.refresh()
 	if err := h.tester.Click("CPU 3% · RAM 300.0 MB"); err != nil {
 		t.Fatal(err)
@@ -340,38 +342,12 @@ func TestMemoryPanelShowsTheIndexBuildOnlyWhileItRuns(t *testing.T) {
 		}
 	}
 
-	progress.end()
+	progress.End()
 	h.refresh()
 	for _, gone := range []string{"Search index build (temporary)", "Held by the build", "Files processed"} {
 		if h.tester.HasText(gone) {
 			t.Errorf("the panel still shows %q after the build ended", gone)
 		}
-	}
-}
-
-func TestIndexBuildMemoryIsTheHeapGrowthSinceItBegan(t *testing.T) {
-	var progress *codeSearchBuildProgress
-	if progress.building() || progress.held(1<<30) != 0 {
-		t.Fatal("no build means no memory held")
-	}
-	progress = &codeSearchBuildProgress{}
-	if progress.building() {
-		t.Fatal("a build that has not begun is not building")
-	}
-	progress.begin(5)
-	if !progress.building() {
-		t.Fatal("a begun build is building")
-	}
-	base := progress.baseline.Load()
-	if got := progress.held(base + 5<<20); got != 5<<20 {
-		t.Fatalf("held = %d, want 5 MiB over the baseline", got)
-	}
-	if progress.held(base/2) != 0 {
-		t.Fatal("a heap below the baseline holds nothing for the build")
-	}
-	progress.end()
-	if progress.building() {
-		t.Fatal("an ended build is not building")
 	}
 }
 

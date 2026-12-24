@@ -305,13 +305,13 @@ The first engine (`FLT1`, `7994e33e`) was measured earlier on the same PC and ke
 
 ### Reproducing the measurements
 
-The opt-in [TestFlitPerformance](../internal/app/code_search_performance_test.go) runs in a separate test process per fixture. On macOS, run these commands at the repository root with the Linux checkout in `../linux`. Allow about 3 GiB of free space for generated data in addition to Go's build cache. The kernel checkout is only read.
+The opt-in [TestFlitPerformance](../internal/flit/performance_test.go) runs in a separate test process per fixture. On macOS, run these commands at the repository root with the Linux checkout in `../linux`. Allow about 3 GiB of free space for generated data in addition to Go's build cache. The kernel checkout is only read.
 
 ```sh
 export FLIT_ROOT="$(cd ../linux && pwd -P)"
 export GIT_OPTIONAL_LOCKS=0
 work=$(mktemp -d)
-CGO_ENABLED=0 GOWORK=off go test -c ./internal/app -o "$work/flit.test"
+CGO_ENABLED=0 GOWORK=off go test -c ./internal/flit -o "$work/flit.test"
 for fixture in kernel logs json; do
   FLIT_PERF="$fixture" /usr/bin/time -l "$work/flit.test" \
     -test.run '^TestFlitPerformance$' -test.v -test.count=1 -test.timeout=5m

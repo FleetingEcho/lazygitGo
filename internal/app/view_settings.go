@@ -15,6 +15,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -711,8 +712,8 @@ func (a *app) applyIndexLimitChoice(label string) {
 	a.settingsChanged()
 	a.refreshLargeFileSettings()
 	// A repository that was over the old budget may fit this one: look again.
-	if state := &a.code.searchIndex; state.status == codeSearchIndexUnavailable {
-		state.status = codeSearchIndexMissing
+	if state := &a.code.searchIndex; state.status == flit.StatusUnavailable {
+		state.status = flit.StatusMissing
 		state.requested = false
 		a.ensureCodeSearchIndex()
 	}
@@ -1561,14 +1562,14 @@ func (a *app) searchExclusionSettings() {
 		})).Selectable().Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.MaxWidth(560))
 	})
 	draft := func() []string {
-		return normalizeWorkspaceSearchExcludedDirectories([]string{a.settingsUI.searchExcludedDirectoryDraft})
+		return flit.NormalizeExcludedDirectories([]string{a.settingsUI.searchExcludedDirectoryDraft})
 	}
 	add := func() {
 		name := draft()
 		if len(name) == 0 {
 			return
 		}
-		a.settings.SearchExcludedDirectories = normalizeWorkspaceSearchExcludedDirectories(
+		a.settings.SearchExcludedDirectories = flit.NormalizeExcludedDirectories(
 			append(a.settings.SearchExcludedDirectories, name[0]))
 		a.settingsUI.searchExcludedDirectoryDraft = ""
 		a.searchExclusionsChanged()
@@ -1617,7 +1618,7 @@ func (a *app) searchExclusionSettings() {
 			})
 		})
 		iconTextButton("Restore defaults", "Restore the common generated and dependency folder exclusions", refreshIcon, false, func() {
-			a.settings.SearchExcludedDirectories = defaultWorkspaceSearchExcludedDirectories()
+			a.settings.SearchExcludedDirectories = flit.DefaultExcludedDirectories()
 			a.searchExclusionsChanged()
 		})
 	})

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/textencoding"
 	"github.com/egoist/mygo/ui"
@@ -26,8 +27,6 @@ const (
 	codeSidebarSearch = 1
 
 	codeSearchDebounceDelay = 300 * time.Millisecond
-	codeSearchPageSize      = 500
-	codeSearchAllResults    = int(^uint(0) >> 1)
 )
 
 // scheduleCodeSearch is a seam for proving that rapid edits collapse into one
@@ -36,7 +35,7 @@ var scheduleCodeSearch = func(delay time.Duration, run func()) {
 	safeAfterFunc(delay, run)
 }
 
-var runCodeSearch = searchWorkspaceFilesWithOptions
+var runCodeSearch = flit.Search
 
 type codeFileFormKind uint8
 
@@ -111,7 +110,7 @@ type codeDocument struct {
 	pendingColumn        int
 	pendingUTF16         bool
 	pendingSelection     bool
-	pendingSearchOptions workspaceSearchOptions
+	pendingSearchOptions flit.Options
 	hoverSeq             uint64
 	hoverState           *editor.State
 	// hoverBlocks show a mixed hover (code and prose) piece by piece, each code
@@ -374,7 +373,7 @@ type codeState struct {
 	searchReplaceError     string
 	searchReplaceToken     uint64
 	searchReplaceCancel    context.CancelFunc
-	searchSubmittedOptions workspaceSearchOptions
+	searchSubmittedOptions flit.Options
 	searchCaseSensitive    bool
 	searchWholeWord        bool
 	searchRegularExpr      bool
@@ -418,15 +417,15 @@ type codeState struct {
 	// searchRechecking marks the next search as the one that follows a check of
 	// the files, which is not checked again.
 	searchRechecking    bool
-	searchOrder         searchOrder
+	searchOrder         flit.Order
 	searchSaved         []string
 	searchInteracted    bool
 	searchVersions      map[string]searchBufferVersion
 	searchBuffersOnly   bool
 	searchHasMore       bool
 	searchAfterFiles    bool
-	searchResults       []workspaceSearchMatch
-	searchBackend       workspaceSearchBackend
+	searchResults       []flit.Match
+	searchBackend       flit.Backend
 	searchToken         uint64
 	largePreviewToken   uint64
 	searchDebounceSeq   uint64
@@ -553,7 +552,7 @@ func (a *app) resetCode() {
 	a.code.searchReplaceUndo = codeSearchReplaceUndo{}
 	a.code.searchReplaceToken++
 	a.code.searchReplaceCancel = nil
-	a.code.searchSubmittedOptions = workspaceSearchOptions{}
+	a.code.searchSubmittedOptions = flit.Options{}
 	a.code.searchCaseSensitive = false
 	a.code.searchWholeWord = false
 	a.code.searchRegularExpr = false
@@ -572,7 +571,7 @@ func (a *app) resetCode() {
 	a.code.searchHasMore = false
 	a.code.searchAfterFiles = false
 	a.code.searchResults, a.code.searchRows = nil, nil
-	a.code.searchBackend = workspaceSearchBackendNone
+	a.code.searchBackend = flit.BackendNone
 	a.code.searchCollapsed = nil
 	a.code.searchCancel = nil
 	a.code.languageServersOpen = false
@@ -621,9 +620,9 @@ func (a *app) refreshCodeAfterCheckout(old, current repository.Snapshot) bool {
 	a.code.searchHasMore = false
 	a.code.searchAfterFiles = resubmitSearch && strings.TrimSpace(a.code.searchQuery) != ""
 	a.code.searchSubmitted = ""
-	a.code.searchSubmittedOptions = workspaceSearchOptions{}
+	a.code.searchSubmittedOptions = flit.Options{}
 	a.code.searchResults, a.code.searchRows = nil, nil
-	a.code.searchBackend = workspaceSearchBackendNone
+	a.code.searchBackend = flit.BackendNone
 	a.code.searchCollapsed = nil
 	a.code.searchSelected, a.code.searchSelectedRow = -1, -1
 	for _, document := range a.code.documents {
@@ -749,7 +748,7 @@ func (a *app) requestCodeFiles() {
 				a.code.extraDirectories = nil
 			}
 			if live := a.code.searchIndex.live; live != nil && !slices.Equal(paths, a.code.files) {
-				live.setPaths(slices.Clone(paths))
+				live.SetPaths(slices.Clone(paths))
 			}
 			a.code.replaceFiles(paths)
 			a.checkLanguageServerFiles()
@@ -1144,7 +1143,7 @@ func (a *app) openCodeDocumentLocation(path, diskPath string, readOnly bool, lin
 	// A newer ordinary navigation supersedes any queued search selection.
 	document.pendingScroll = nil
 	document.pendingSelection = false
-	document.pendingSearchOptions = workspaceSearchOptions{}
+	document.pendingSearchOptions = flit.Options{}
 	a.code.active = path
 	// A jump to a line goes to the view in this column.
 	a.adoptFocusedCodeView()
@@ -1330,7 +1329,7 @@ func (a *app) revealCodeLine(document *codeDocument) {
 	searchOptions := document.pendingSearchOptions
 	document.pendingLine, document.pendingColumn = 0, 0
 	document.pendingSelection = false
-	document.pendingSearchOptions = workspaceSearchOptions{}
+	document.pendingSearchOptions = flit.Options{}
 	if document.pendingUTF16 {
 		column = languageServerUTF16ColumnToByte(document.state.Buffer.Line(line), column)
 	}
@@ -1339,7 +1338,7 @@ func (a *app) revealCodeLine(document *codeDocument) {
 	if selectMatch && line >= 0 && line < document.state.Buffer.LineCount() {
 		text := document.state.Buffer.Line(line)
 		if column >= 0 && column <= len(text) {
-			start, end := workspaceSearchRangeWithOptions(text[column:], searchOptions)
+			start, end := flit.FirstRange(text[column:], searchOptions)
 			if start == 0 {
 				offset := document.state.Buffer.Offset(editor.Pos{Line: line, Col: column})
 				document.state.Select(offset, offset+end)

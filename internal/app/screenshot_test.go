@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
@@ -444,17 +445,17 @@ func TestScreenshot(t *testing.T) {
 		a.code.searchQuery, a.code.searchSubmitted = "code", "code"
 		a.code.searchFolder = "internal/app"
 		a.code.searchFolderDraft = "internal/app"
-		a.code.searchSubmittedOptions = workspaceSearchOptions{Query: "code", Folder: "internal/app"}
+		a.code.searchSubmittedOptions = flit.Options{Query: "code", Folder: "internal/app"}
 		a.code.searchInclude = "**/*.go"
 		a.code.searchExclude = "**/*_test.go"
-		a.code.searchBackend = workspaceSearchBackendRipgrep
-		a.code.searchResults = []workspaceSearchMatch{
+		a.code.searchBackend = flit.BackendRipgrep
+		a.code.searchResults = []flit.Match{
 			{Path: "internal/app/code.go", Line: 5, Column: 4, Text: "// codeDocument owns one persistent editor buffer."},
 			{Path: "internal/app/code.go", Line: 6, Column: 6, Text: "type codeDocument struct {"},
 			{Path: "internal/app/view_code.go", Line: 3, Column: 14, Text: "func (a *app) codeView() {"},
 			{Path: "internal/app/view_code.go", Line: 4, Column: 15, Text: "// Render the code explorer and editor tabs."},
 		}
-		a.code.searchResults = rankWorkspaceSearchMatches(a.code.searchResults, a.code.searchSubmittedOptions)
+		a.code.searchResults = flit.Rank(a.code.searchResults, a.code.searchSubmittedOptions)
 		a.code.searchSelected = 0
 		a.rebuildCodeSearchRows()
 		saveScreenshot(t, dir, "68-code-search-dark", tt)

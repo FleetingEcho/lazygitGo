@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -678,7 +679,7 @@ func (a *app) codeSearchReplaceRow() {
 // file folds or a new search gives the row another match.
 type codeSearchItem struct {
 	row       codeSearchRow
-	match     workspaceSearchMatch
+	match     flit.Match
 	collapsed bool
 	// previewing is true while the replace field is open: a match then shows
 	// what its text becomes. It is part of the item so that typing a new
@@ -696,7 +697,7 @@ func (a *app) codeSearchItems() []codeSearchItem {
 			item.collapsed = a.code.searchCollapsed[row.path]
 		} else if row.match >= 0 && row.match < len(a.code.searchResults) {
 			item.match = a.code.searchResults[row.match]
-			if a.code.searchReplaceOpen && !a.code.scope.readOnlySearch() && item.match.diff == nil && item.match.large == nil {
+			if a.code.searchReplaceOpen && !a.code.scope.readOnlySearch() && searchMatchDiff(item.match) == nil && !item.match.InLargeFile() {
 				item.previewing, item.replacement, item.preserve = true, a.code.searchReplaceQuery, a.code.searchPreserveCase
 			}
 		}
@@ -766,7 +767,7 @@ func (a *app) codeSearchToggleButton(text, label string, active *bool, rerun boo
 	}))
 }
 
-func codeSearchResultFileCount(matches []workspaceSearchMatch) int {
+func codeSearchResultFileCount(matches []flit.Match) int {
 	files := make(map[string]struct{})
 	for _, match := range matches {
 		files[match.Path] = struct{}{}
@@ -798,7 +799,7 @@ func (a *app) codeSearchFileRow(row ui.ListRow, item codeSearchRow, collapsed bo
 	}))
 }
 
-func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch, item codeSearchItem) {
+func (a *app) codeSearchMatchRow(row ui.ListRow, match flit.Match, item codeSearchItem) {
 	text := strings.TrimSpace(match.Text)
 	column := match.Column - 1
 	column -= len(match.Text) - len(strings.TrimLeft(match.Text, " \t\r\n"))
@@ -807,7 +808,7 @@ func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch, ite
 		Label(tr("Open") + " " + label)
 	button.Children(func() {
 		number := fmt.Sprint(match.Line)
-		if hit := match.diff; hit != nil {
+		if hit := searchMatchDiff(match); hit != nil {
 			number = hit.sign + number
 			if hit.kind == "Staged" {
 				number = "S" + number
@@ -841,27 +842,27 @@ func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch, ite
 }
 
 func codeSearchHighlightSpans(text, query string, caseSensitive bool, theme *ui.Theme) []ui.Span {
-	return codeSearchMatchHighlightSpans(text, workspaceSearchOptions{Query: query, CaseSensitive: caseSensitive}, theme)
+	return codeSearchMatchHighlightSpans(text, flit.Options{Query: query, CaseSensitive: caseSensitive}, theme)
 }
 
-func codeSearchMatchHighlightSpans(text string, options workspaceSearchOptions, theme *ui.Theme) []ui.Span {
+func codeSearchMatchHighlightSpans(text string, options flit.Options, theme *ui.Theme) []ui.Span {
 	return codeSearchMatchHighlightSpansAt(text, options, theme, -1)
 }
 
 // codeSearchMatchHighlightSpansAt distinguishes repeated matches on one line.
 // The fallback retains highlighting for synthetic rows and truncated snippets
 // whose original source column cannot be mapped directly into the display text.
-func codeSearchMatchHighlightSpansAt(text string, options workspaceSearchOptions, theme *ui.Theme, column int) []ui.Span {
+func codeSearchMatchHighlightSpansAt(text string, options flit.Options, theme *ui.Theme, column int) []ui.Span {
 	start, end := -1, -1
 	if column >= 0 && column <= len(text) {
-		start, end = workspaceSearchRangeWithOptions(text[column:], options)
+		start, end = flit.FirstRange(text[column:], options)
 		if start >= 0 {
 			start += column
 			end += column
 		}
 	}
 	if start < 0 {
-		start, end = workspaceSearchRangeWithOptions(text, options)
+		start, end = flit.FirstRange(text, options)
 	}
 	if start < 0 {
 		return []ui.Span{{Text: text}}
@@ -881,25 +882,25 @@ func codeSearchMatchHighlightSpansAt(text string, options workspaceSearchOptions
 // the matched text struck through in red, the text that replaces it in green.
 // It uses the planner Replace All itself uses, so the preview cannot differ
 // from the result.
-func codeSearchReplacePreviewSpansAt(text string, options workspaceSearchOptions, replacement string, preserveCase bool, theme *ui.Theme, column int) []ui.Span {
+func codeSearchReplacePreviewSpansAt(text string, options flit.Options, replacement string, preserveCase bool, theme *ui.Theme, column int) []ui.Span {
 	spans := codeSearchMatchHighlightSpansAt(text, options, theme, column)
 	start, end := -1, -1
 	if column >= 0 && column <= len(text) {
-		if a, b := workspaceSearchRangeWithOptions(text[column:], options); a >= 0 {
+		if a, b := flit.FirstRange(text[column:], options); a >= 0 {
 			start, end = a+column, b+column
 		}
 	}
 	if start < 0 {
-		start, end = workspaceSearchRangeWithOptions(text, options)
+		start, end = flit.FirstRange(text, options)
 	}
 	if start < 0 {
 		return spans
 	}
 	value := replacement
-	if expression, err := options.regularExpression(); err != nil {
+	if expression, err := options.RegularExpression(); err != nil {
 		return spans
 	} else if options.RegularExpr && expression != nil {
-		for _, match := range workspaceSearchLineAllRanges(text, options, expression) {
+		for _, match := range flit.LineRanges(text, options, expression) {
 			if match[0] == start && match[1] == end {
 				value = string(expression.ExpandString(nil, replacement, text, match))
 				break
@@ -907,7 +908,7 @@ func codeSearchReplacePreviewSpansAt(text string, options workspaceSearchOptions
 		}
 	}
 	if preserveCase && !options.CaseSensitive {
-		value = preserveWorkspaceSearchCase(text[start:end], value)
+		value = flit.PreserveCase(text[start:end], value)
 	}
 	out := make([]ui.Span, 0, 4)
 	if start > 0 {
@@ -1828,7 +1829,7 @@ func focusOnRequest(e ui.Element, r *focusRequest) {
 
 // Share the branch sort control's appearance in both classic and flat themes.
 func (a *app) codeSearchSortButton() {
-	active := func() bool { return a.code.searchOrder != byRelevance }
+	active := func() bool { return a.code.searchOrder != flit.ByRelevance }
 	button := navButtonBase().Label(tr("Sort search results")).Tooltip(tr("Sort search results")).Checked(liveBool(active))
 	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
 		return s.Of(s.Radius(t.Radius), s.Hover(s.Background(t.SurfaceHover)))
@@ -1843,8 +1844,8 @@ func (a *app) codeSearchSortButton() {
 	})
 	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		for i, label := range []string{"Relevance", "File name", "Path", "Match count", "Recently modified"} {
-			order := searchOrder(i)
-			if order == byModified && a.code.searchIndex.live == nil {
+			order := flit.Order(i)
+			if order == flit.ByModified && a.code.searchIndex.live == nil {
 				continue
 			}
 			m.Item(tr(label)).Checked(a.code.searchOrder == order).OnClick(handler(func() {
@@ -1860,7 +1861,7 @@ func (a *app) codeSearchSortButton() {
 func (a *app) codeSearchIndexingAlert() {
 	ui.DynamicOn(live(func() bool {
 		index := a.code.searchIndex
-		return !index.opening && ((index.busy && index.status != codeSearchIndexReady) || index.status == codeSearchIndexChecking)
+		return !index.opening && ((index.busy && index.status != flit.StatusReady) || index.status == flit.StatusChecking)
 	}), func(building bool) {
 		if !building {
 			return

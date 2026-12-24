@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/egoist/mygo/ui/mdeditor"
 	"image"
 	"image/color"
 	"image/png"
@@ -20,6 +19,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
+	"github.com/egoist/mygo/ui/mdeditor"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -506,18 +508,18 @@ func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 	h.app.beginCodeSearch()
 	h.waitFor(t, "the first search", func() bool { return !h.app.code.searchRunning })
 	h.refresh()
-	if h.app.code.searchBackend != workspaceSearchBackendGo {
+	if h.app.code.searchBackend != flit.BackendScan {
 		t.Fatalf("search backend = %v, want Go", h.app.code.searchBackend)
 	}
 	assertNoBadges("the first search")
 
 	h.app.beginCodeSearch()
-	if h.app.code.searchBackend != workspaceSearchBackendNone {
+	if h.app.code.searchBackend != flit.BackendNone {
 		t.Fatal("a new search retained the previous search's backend")
 	}
 	h.waitFor(t, "the native fallback search", func() bool { return !h.app.code.searchRunning })
 	h.refresh()
-	if h.app.code.searchBackend != workspaceSearchBackendGo {
+	if h.app.code.searchBackend != flit.BackendScan {
 		t.Fatalf("fallback backend = %v, want Go", h.app.code.searchBackend)
 	}
 	assertNoBadges("the native fallback search")
@@ -525,7 +527,7 @@ func TestCodeSearchBackendStaysInternalAndSurfacesNoBadges(t *testing.T) {
 	h.app.code.searchQuery = ""
 	h.app.beginCodeSearch()
 	h.refresh()
-	if h.app.code.searchBackend != workspaceSearchBackendNone {
+	if h.app.code.searchBackend != flit.BackendNone {
 		t.Fatal("clearing the query retained the backend state")
 	}
 	assertNoBadges("the cleared search")
@@ -733,13 +735,13 @@ func TestCodeSearchIconButtonsExplanatoryTooltips(t *testing.T) {
 func TestCodeSearchCompletesAllResultsWithoutScrolling(t *testing.T) {
 	originalRun := runCodeSearch
 	t.Cleanup(func() { runCodeSearch = originalRun })
-	runCodeSearch = func(_ context.Context, _ string, _ []string, _ workspaceSearchOptions, limit int) ([]workspaceSearchMatch, workspaceSearchBackend, error) {
+	runCodeSearch = func(_ context.Context, _ string, _ []string, _ flit.Options, limit int) ([]flit.Match, flit.Backend, error) {
 		count := min(750, limit)
-		matches := make([]workspaceSearchMatch, count)
+		matches := make([]flit.Match, count)
 		for i := range matches {
-			matches[i] = workspaceSearchMatch{Path: fmt.Sprintf("file-%04d.txt", i), Line: 1, Column: 1, Text: "needle"}
+			matches[i] = flit.Match{Path: fmt.Sprintf("file-%04d.txt", i), Line: 1, Column: 1, Text: "needle"}
 		}
-		return matches, workspaceSearchBackendGo, nil
+		return matches, flit.BackendScan, nil
 	}
 
 	h := menuTestApp(t)
@@ -748,7 +750,7 @@ func TestCodeSearchCompletesAllResultsWithoutScrolling(t *testing.T) {
 	h.tester.Type("needle")
 	h.tester.Key(0, ui.KeyEnter)
 	h.waitFor(t, "the first search page", func() bool {
-		return len(h.app.code.searchResults) >= codeSearchPageSize
+		return len(h.app.code.searchResults) >= flit.PageSize
 	})
 	h.waitFor(t, "the complete search without scrolling", func() bool {
 		return !h.app.code.searchRunning && len(h.app.code.searchResults) == 750
@@ -763,14 +765,14 @@ func TestCodeSearchCompletesInOneFollowUpScanAndPreservesVisibleState(t *testing
 	originalRun := runCodeSearch
 	t.Cleanup(func() { runCodeSearch = originalRun })
 	limits := make(chan int, 2)
-	runCodeSearch = func(_ context.Context, _ string, _ []string, _ workspaceSearchOptions, limit int) ([]workspaceSearchMatch, workspaceSearchBackend, error) {
+	runCodeSearch = func(_ context.Context, _ string, _ []string, _ flit.Options, limit int) ([]flit.Match, flit.Backend, error) {
 		limits <- limit
 		count := min(750, limit)
-		matches := make([]workspaceSearchMatch, count)
+		matches := make([]flit.Match, count)
 		for i := range matches {
-			matches[i] = workspaceSearchMatch{Path: fmt.Sprintf("file-%04d.txt", i), Line: 1, Column: 1, Text: "needle"}
+			matches[i] = flit.Match{Path: fmt.Sprintf("file-%04d.txt", i), Line: 1, Column: 1, Text: "needle"}
 		}
-		return matches, workspaceSearchBackendGo, nil
+		return matches, flit.BackendScan, nil
 	}
 
 	h := menuTestApp(t)
@@ -779,10 +781,10 @@ func TestCodeSearchCompletesInOneFollowUpScanAndPreservesVisibleState(t *testing
 	h.tester.Type("needle")
 	h.tester.Key(0, ui.KeyEnter)
 	h.waitFor(t, "the visible first search page", func() bool {
-		return h.app.code.searchLoadingMore && len(h.app.code.searchResults) == codeSearchPageSize
+		return h.app.code.searchLoadingMore && len(h.app.code.searchResults) == flit.PageSize
 	})
-	if got := <-limits; got != codeSearchPageSize {
-		t.Fatalf("initial result limit = %d, want %d", got, codeSearchPageSize)
+	if got := <-limits; got != flit.PageSize {
+		t.Fatalf("initial result limit = %d, want %d", got, flit.PageSize)
 	}
 	if !h.tester.HasText("500+ matches in 500+ files") {
 		t.Fatalf("the partial counts are not identified as lower bounds: %v", h.tester.Texts())
@@ -795,8 +797,8 @@ func TestCodeSearchCompletesInOneFollowUpScanAndPreservesVisibleState(t *testing
 	h.waitFor(t, "the completed search", func() bool {
 		return !h.app.code.searchRunning && len(h.app.code.searchResults) == 750
 	})
-	if got := <-limits; got != codeSearchAllResults {
-		t.Fatalf("follow-up result limit = %d, want %d", got, codeSearchAllResults)
+	if got := <-limits; got != flit.AllResults {
+		t.Fatalf("follow-up result limit = %d, want %d", got, flit.AllResults)
 	}
 	select {
 	case got := <-limits:
@@ -849,18 +851,18 @@ func TestCodeSearchCompletionKeepsResultsAndClearCancels(t *testing.T) {
 	t.Cleanup(func() { runCodeSearch = originalRun })
 	started := make(chan struct{})
 	cancelled := make(chan struct{})
-	runCodeSearch = func(ctx context.Context, _ string, _ []string, _ workspaceSearchOptions, limit int) ([]workspaceSearchMatch, workspaceSearchBackend, error) {
-		if limit == codeSearchPageSize {
-			matches := make([]workspaceSearchMatch, codeSearchPageSize)
+	runCodeSearch = func(ctx context.Context, _ string, _ []string, _ flit.Options, limit int) ([]flit.Match, flit.Backend, error) {
+		if limit == flit.PageSize {
+			matches := make([]flit.Match, flit.PageSize)
 			for i := range matches {
-				matches[i] = workspaceSearchMatch{Path: fmt.Sprintf("file-%04d.txt", i), Line: 1, Column: 1, Text: "needle"}
+				matches[i] = flit.Match{Path: fmt.Sprintf("file-%04d.txt", i), Line: 1, Column: 1, Text: "needle"}
 			}
-			return matches, workspaceSearchBackendGo, nil
+			return matches, flit.BackendScan, nil
 		}
 		close(started)
 		<-ctx.Done()
 		close(cancelled)
-		return nil, workspaceSearchBackendNone, ctx.Err()
+		return nil, flit.BackendNone, ctx.Err()
 	}
 
 	h := menuTestApp(t)
@@ -869,7 +871,7 @@ func TestCodeSearchCompletionKeepsResultsAndClearCancels(t *testing.T) {
 	h.tester.Type("needle")
 	h.tester.Key(0, ui.KeyEnter)
 	h.waitFor(t, "the visible first search page", func() bool {
-		return h.app.code.searchLoadingMore && len(h.app.code.searchResults) == codeSearchPageSize
+		return h.app.code.searchLoadingMore && len(h.app.code.searchResults) == flit.PageSize
 	})
 	select {
 	case <-started:
@@ -877,7 +879,7 @@ func TestCodeSearchCompletionKeepsResultsAndClearCancels(t *testing.T) {
 		t.Fatal("the completing search did not start")
 	}
 	h.refresh()
-	if len(h.app.code.searchResults) != codeSearchPageSize || !h.app.code.searchLoadingMore || !h.tester.HasText("500+ matches in 500+ files") {
+	if len(h.app.code.searchResults) != flit.PageSize || !h.app.code.searchLoadingMore || !h.tester.HasText("500+ matches in 500+ files") {
 		t.Fatal("completing the search discarded the visible results")
 	}
 	if h.tester.HasText("Searching files…") {
@@ -908,14 +910,14 @@ func TestCodeSearchEditingCancelsActiveWorkAndStartsLatestQuery(t *testing.T) {
 	})
 	started := make(chan string, 4)
 	cancelled := make(chan string, 4)
-	runCodeSearch = func(ctx context.Context, _ string, _ []string, options workspaceSearchOptions, _ int) ([]workspaceSearchMatch, workspaceSearchBackend, error) {
+	runCodeSearch = func(ctx context.Context, _ string, _ []string, options flit.Options, _ int) ([]flit.Match, flit.Backend, error) {
 		started <- options.Query
 		if strings.HasPrefix(options.Query, "old") {
 			<-ctx.Done()
 			cancelled <- options.Query
-			return nil, workspaceSearchBackendNone, ctx.Err()
+			return nil, flit.BackendNone, ctx.Err()
 		}
-		return []workspaceSearchMatch{{Path: "fresh.txt", Line: 1, Column: 1, Text: "fresh"}}, workspaceSearchBackendGo, nil
+		return []flit.Match{{Path: "fresh.txt", Line: 1, Column: 1, Text: "fresh"}}, flit.BackendScan, nil
 	}
 	var timers []func()
 	scheduleCodeSearch = func(_ time.Duration, run func()) {
@@ -986,12 +988,12 @@ func TestCodeSearchEditingCancelsActiveWorkAndStartsLatestQuery(t *testing.T) {
 }
 
 func TestCodeSearchClearCancelsNativeFileScan(t *testing.T) {
-	originalRead := workspaceSearchReadFile
-	t.Cleanup(func() { workspaceSearchReadFile = originalRead })
+	originalRead := flit.ReadFile
+	t.Cleanup(func() { flit.ReadFile = originalRead })
 	started := make(chan struct{})
 	var firstRead sync.Once
 	readPaths := make(chan string, 64)
-	workspaceSearchReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
+	flit.ReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
 		readPaths <- filename
 		firstRead.Do(func() { close(started) })
 		<-ctx.Done()
@@ -1071,13 +1073,13 @@ func TestCodeSearchOptionButtonsResubmitWithImmutableOptions(t *testing.T) {
 	}
 
 	theme := &ui.Theme{Warning: s.RGB(250, 204, 21)}
-	spans := codeSearchMatchHighlightSpans("before ra_playbook after", workspaceSearchOptions{
+	spans := codeSearchMatchHighlightSpans("before ra_playbook after", flit.Options{
 		Query: "ra_(playbook|p)", RegularExpr: true, CaseSensitive: true,
 	}, theme)
 	if len(spans) != 3 || spans[1].Text != "ra_playbook" || spanPlain(spans[1]) {
 		t.Fatalf("variable-length regex highlighting = %+v", spans)
 	}
-	repeated := codeSearchMatchHighlightSpansAt("needle and needle", workspaceSearchOptions{
+	repeated := codeSearchMatchHighlightSpansAt("needle and needle", flit.Options{
 		Query: "needle", CaseSensitive: true,
 	}, theme, len("needle and "))
 	if len(repeated) != 2 || repeated[0].Text != "needle and " || repeated[1].Text != "needle" || spanPlain(repeated[1]) {
@@ -2178,17 +2180,17 @@ func TestCodeExplorerContextMenuHighlightsRow(t *testing.T) {
 }
 
 func TestCodeSearchWithoutAnIndexExplainsInsteadOfSearching(t *testing.T) {
-	originalRead := workspaceSearchReadFile
-	t.Cleanup(func() { workspaceSearchReadFile = originalRead })
+	originalRead := flit.ReadFile
+	t.Cleanup(func() { flit.ReadFile = originalRead })
 	reads := 0
-	workspaceSearchReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
+	flit.ReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
 		reads++
 		return originalRead(ctx, filename)
 	}
 	h := menuTestApp(t)
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
 	codeSearchRequiresIndex = true
-	h.app.code.searchIndex.status = codeSearchIndexMissing
+	h.app.code.searchIndex.status = flit.StatusMissing
 	h.app.code.searchQuery = "needle"
 	h.app.beginCodeSearch()
 	h.waitFor(t, "the refused search", func() bool { return !h.app.code.searchRunning })

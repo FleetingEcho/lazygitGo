@@ -3,15 +3,17 @@ package app
 import (
 	"fmt"
 	"testing"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 func TestRankWorkspaceSearchMatchesOrdersLocationsWithinFileGroups(t *testing.T) {
-	matches := []workspaceSearchMatch{
+	matches := []flit.Match{
 		{Path: "z-prefix.txt", Line: 1, Column: 8, Text: "prefix-needle suffix"},
 		{Path: "a-start.txt", Line: 9, Column: 14, Text: "prefix-prefix-needle"},
 		{Path: "a-start.txt", Line: 2, Column: 1, Text: "needle suffix"},
 	}
-	ranked := rankWorkspaceSearchMatches(matches, workspaceSearchOptions{Query: "needle", CaseSensitive: true})
+	ranked := flit.Rank(matches, flit.Options{Query: "needle", CaseSensitive: true})
 	if len(ranked) != len(matches) {
 		t.Fatalf("ranking dropped matches: %+v", ranked)
 	}
@@ -21,15 +23,15 @@ func TestRankWorkspaceSearchMatchesOrdersLocationsWithinFileGroups(t *testing.T)
 }
 
 func TestRankWorkspaceSearchMatchesPreservesRegexAndZeroWidthResults(t *testing.T) {
-	for _, options := range []workspaceSearchOptions{
+	for _, options := range []flit.Options{
 		{Query: "ra_(playbook|other)", RegularExpr: true, CaseSensitive: true},
 		{Query: "^", RegularExpr: true, CaseSensitive: true},
 	} {
-		matches := []workspaceSearchMatch{
+		matches := []flit.Match{
 			{Path: "second.txt", Line: 2, Column: 1, Text: "ra_other"},
 			{Path: "first.txt", Line: 1, Column: 8, Text: "prefix ra_playbook"},
 		}
-		ranked := rankWorkspaceSearchMatches(matches, options)
+		ranked := flit.Rank(matches, options)
 		if len(ranked) != len(matches) {
 			t.Fatalf("query %q dropped matches: %+v", options.Query, ranked)
 		}
@@ -56,7 +58,7 @@ func BenchmarkFilterCodePathsFzf(b *testing.B) {
 }
 
 func TestWorkspaceSearchRanksSourceBeforeDocumentationAndTests(t *testing.T) {
-	matches := []workspaceSearchMatch{
+	matches := []flit.Match{
 		{Path: "Documentation/ABI/sysfs-bus", Line: 1, Text: "perform a read"},
 		{Path: "tests/perform_test.go", Line: 1, Text: "perform"},
 		{Path: "docs/guide.md", Line: 3, Text: "perform"},
@@ -65,7 +67,7 @@ func TestWorkspaceSearchRanksSourceBeforeDocumentationAndTests(t *testing.T) {
 		{Path: "src/perform.c", Line: 4, Text: "perform the work"},
 	}
 	var got []string
-	for _, match := range rankWorkspaceSearchMatches(matches, workspaceSearchOptions{Query: "perform", CaseSensitive: true}) {
+	for _, match := range flit.Rank(matches, flit.Options{Query: "perform", CaseSensitive: true}) {
 		got = append(got, match.Path)
 	}
 	want := []string{"src/perform.c", "main.c", "kernel/deep/nested/dir/core.c", "tests/perform_test.go", "Documentation/ABI/sysfs-bus", "docs/guide.md"}

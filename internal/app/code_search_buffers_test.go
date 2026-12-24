@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -88,7 +89,7 @@ func TestCodeSearchDraftScopeAndSnapshot(t *testing.T) {
 	a.newUntitledCodeFile()
 	d := a.activeCodeDocument()
 	d.state.Insert("abc ABC abc123")
-	o := workspaceSearchOptions{Query: "a.c", RegularExpr: true, WholeWord: true, Include: "Untitled-*"}
+	o := flit.Options{Query: "a.c", RegularExpr: true, WholeWord: true, Include: "Untitled-*"}
 	b := a.captureSearchBuffers(o)
 	d.state.Insert(" abc")
 	got, err := b.search(t.Context(), o)
@@ -119,7 +120,7 @@ func TestCodeSearchDraftScopeAndSnapshot(t *testing.T) {
 
 func BenchmarkSearchDraft(b *testing.B) {
 	buf := editor.NewBuffer(strings.Repeat("local text with no hit\n", 10000) + "needle")
-	o := workspaceSearchOptions{Query: "needle"}
+	o := flit.Options{Query: "needle"}
 	for b.Loop() {
 		got, err := (searchBuffers{"note": buf.Snapshot()}).search(context.Background(), o)
 		if err != nil || len(got) != 1 {

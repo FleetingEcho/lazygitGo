@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // Repository-bound caches live outside every working tree, keyed by a digest
@@ -198,7 +200,7 @@ func codeSearchIndexKeysFor(path string) []string {
 		digest := sha256.Sum256([]byte(root))
 		keys = append(keys, hex.EncodeToString(digest[:16]))
 	}
-	if canonical, err := resolvedCodeSearchIndexRoot(cleaned); err == nil {
+	if canonical, err := flit.ResolveRoot(cleaned); err == nil {
 		add(canonical)
 	}
 	if absolute, err := filepath.Abs(cleaned); err == nil {
@@ -264,7 +266,7 @@ func removeCodeSearchIndexDirectory(directory string) {
 	if directory == "" {
 		return
 	}
-	unlock := lockCodeSearchIndex(directory)
+	unlock := flit.Lock(directory)
 	defer unlock()
 	_ = os.RemoveAll(directory)
 }
@@ -311,9 +313,9 @@ func cleanupForgottenRepositories(o repositoryCacheOwnership, removed []string) 
 // recovery files for editorRecoveryOrphanAge.
 func gcRepositoryCaches(o repositoryCacheOwnership, now time.Time) {
 	if o.cacheDir != "" {
-		beginCodeSearchIndexMaintenance()
-		withCodeSearchIndexMaintenance(func() {
-			cleanupCodeSearchIndexStaging(filepath.Join(o.cacheDir, codeSearchCacheDirName), now)
+		flit.BeginMaintenance()
+		flit.WithMaintenance(func() {
+			flit.CleanStaging(filepath.Join(o.cacheDir, codeSearchCacheDirName), now)
 			gcCodeSearchCache(o, now)
 		})
 	}
@@ -346,7 +348,7 @@ func gcCodeSearchCache(o repositoryCacheOwnership, now time.Time) {
 			continue
 		}
 		directory := filepath.Join(root, entry.Name())
-		size := codeSearchIndexDiskBytes(directory)
+		size := flit.DiskBytes(directory)
 		total += size
 		if !keep[entry.Name()] {
 			orphans = append(orphans, shard{name: entry.Name(), size: size, modTime: info.ModTime()})
@@ -532,11 +534,11 @@ func regenerableCacheBytes(cacheDir string) int64 {
 	if cacheDir == "" {
 		return 0
 	}
-	total := codeSearchIndexDiskBytes(filepath.Join(cacheDir, codeSearchCacheDirName)) +
-		codeSearchIndexDiskBytes(filepath.Join(cacheDir, avatarCacheDirName))
+	total := flit.DiskBytes(filepath.Join(cacheDir, codeSearchCacheDirName)) +
+		flit.DiskBytes(filepath.Join(cacheDir, avatarCacheDirName))
 	for _, entry := range cacheEntries {
 		if entry.clear == clearFolder {
-			total += codeSearchIndexDiskBytes(filepath.Join(cacheDir, entry.folder))
+			total += flit.DiskBytes(filepath.Join(cacheDir, entry.folder))
 		}
 	}
 	return total
@@ -551,8 +553,8 @@ func regenerableCacheBytes(cacheDir string) int64 {
 func clearRegenerableCaches(cacheDir string) (freed int64) {
 	// Measure and remove under the same lease: a builder must not publish,
 	// finish or start a staging directory while the global clear is running.
-	beginCodeSearchIndexMaintenance()
-	withCodeSearchIndexMaintenance(func() {
+	flit.BeginMaintenance()
+	flit.WithMaintenance(func() {
 		before := regenerableCacheBytes(cacheDir)
 		root := filepath.Join(cacheDir, codeSearchCacheDirName)
 		entries, _ := os.ReadDir(root)
@@ -563,7 +565,7 @@ func clearRegenerableCaches(cacheDir string) (freed int64) {
 			directory := filepath.Join(root, entry.Name())
 			if cacheHashHex(entry.Name(), 16) {
 				removeCodeSearchIndexDirectory(directory)
-			} else if isCodeSearchIndexStagingName(entry.Name()) {
+			} else if flit.IsStagingName(entry.Name()) {
 				_ = os.RemoveAll(directory)
 			}
 		}

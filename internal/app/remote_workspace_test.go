@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui/editor"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -200,14 +201,14 @@ func TestRemoteSearchUsesRemoteRipgrepAndFSSeamIndependently(t *testing.T) {
 		_, _ = io.WriteString(options.Stdout, `{"type":"end","data":{"path":{"text":"main.go"}}}`+"\n")
 		return sshworkspace.ExecResult{}, nil
 	}
-	matches, backend, err := searchRemoteWorkspaceFiles(context.Background(), client, "/srv/repo", []string{"main.go"}, workspaceSearchOptions{Query: "needle"}, 20)
-	if err != nil || backend != workspaceSearchBackendRipgrep || len(matches) != 1 || matches[0].Line != 2 {
+	matches, backend, err := searchRemoteWorkspaceFiles(context.Background(), client, "/srv/repo", []string{"main.go"}, flit.Options{Query: "needle"}, 20)
+	if err != nil || backend != flit.BackendRipgrep || len(matches) != 1 || matches[0].Line != 2 {
 		t.Fatalf("remote rg result = %#v backend=%v err=%v", matches, backend, err)
 	}
 
 	client.runStreaming = nil
-	matches, backend, err = searchRemoteWorkspaceFiles(context.Background(), client, "/srv/repo", []string{"main.go"}, workspaceSearchOptions{Query: "needle"}, 20)
-	if err != nil || backend != workspaceSearchBackendGo || len(matches) != 1 {
+	matches, backend, err = searchRemoteWorkspaceFiles(context.Background(), client, "/srv/repo", []string{"main.go"}, flit.Options{Query: "needle"}, 20)
+	if err != nil || backend != flit.BackendScan || len(matches) != 1 {
 		t.Fatalf("remote filesystem result = %#v backend=%v err=%v", matches, backend, err)
 	}
 }
@@ -271,7 +272,7 @@ func TestRemoteCodeSearchReplaceAllWritesRemoteFilesAndSavesCleanBuffer(t *testi
 	h.app.code.filesLoaded = true
 	h.app.code.searchQuery = "needle"
 	h.app.code.searchSubmitted = "needle"
-	h.app.code.searchSubmittedOptions = workspaceSearchOptions{Query: "needle", Include: "*.txt"}
+	h.app.code.searchSubmittedOptions = flit.Options{Query: "needle", Include: "*.txt"}
 	h.app.code.searchReplaceQuery = "other"
 	h.app.code.searchPreserveCase = true
 
@@ -344,7 +345,7 @@ func TestRemoteCodeSearchReplaceAllSkipsConcurrentFileChange(t *testing.T) {
 	client.contents[filename] = []byte("needle\n")
 
 	count, err := replaceRemoteWorkspaceFile(context.Background(), client, root, name,
-		workspaceSearchOptions{Query: "needle", CaseSensitive: true}, "changed", false)
+		flit.Options{Query: "needle", CaseSensitive: true}, "changed", false)
 	if !errors.Is(err, errRemoteFileModified) {
 		t.Fatalf("concurrent replacement error = %v, want %v", err, errRemoteFileModified)
 	}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 // Searching and indexing spend most of their time on folders nobody searches:
@@ -170,7 +172,7 @@ func (a *app) searchExclusions() []string {
 	if !a.settings.SmartSearchSkipDisabled {
 		excluded = append(excluded, a.code.smartSkips...)
 	}
-	return normalizeWorkspaceSearchExcludedDirectories(excluded)
+	return flit.NormalizeExcludedDirectories(excluded)
 }
 
 // refreshSmartSkips finds the folders to skip once a repository's file list is
@@ -180,7 +182,7 @@ func (a *app) refreshSmartSkips() {
 	if a.snapshot.Root == "" || a.settings.SmartSearchSkipDisabled {
 		return
 	}
-	user := normalizeWorkspaceSearchExcludedDirectories(a.settings.SearchExcludedDirectories)
+	user := flit.NormalizeExcludedDirectories(a.settings.SearchExcludedDirectories)
 	var found []string
 	if a.location.IsRemote() {
 		found = smartSkippedFoldersFrom(a.code.remoteAttributes, a.code.files)
@@ -189,7 +191,7 @@ func (a *app) refreshSmartSkips() {
 	}
 	for _, folder := range found {
 		// A folder the user's own list already leaves out needs no mention.
-		if !workspaceSearchDirectoryExcluded(folder+"/x", user) {
+		if !flit.DirectoryExcluded(folder+"/x", user) {
 			a.code.smartSkips = append(a.code.smartSkips, folder)
 		}
 	}
@@ -209,8 +211,8 @@ func (a *app) searchExclusionsChanged() {
 	if a.location.IsRemote() {
 		a.reindexRemoteExclusions()
 	} else {
-		if a.code.searchIndex.status == codeSearchIndexUnavailable {
-			a.code.searchIndex.status = codeSearchIndexMissing
+		if a.code.searchIndex.status == flit.StatusUnavailable {
+			a.code.searchIndex.status = flit.StatusMissing
 		}
 		a.invalidateCodeSearchIndex()
 	}

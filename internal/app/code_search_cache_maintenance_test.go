@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 )
 
 func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
@@ -31,12 +33,12 @@ func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
 	}
 
 	published := codeSearchIndexDirectory(a.pathCache, root)
-	unlockDirectory := lockCodeSearchIndex(published)
+	unlockDirectory := flit.Lock(published)
 	var unlockOnce sync.Once
 	releaseDirectory := func() { unlockOnce.Do(unlockDirectory) }
 	t.Cleanup(releaseDirectory)
 	// A real build lease makes deletion wait independently of goroutine timing.
-	releaseBuild, ok := acquireCodeSearchIndexBuild()
+	releaseBuild, ok := flit.LeaseBuild()
 	if !ok {
 		t.Fatal("a finished cleanup left the maintenance barrier closed")
 	}
@@ -47,7 +49,7 @@ func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
 	t.Cleanup(cancel)
 	buildDone := make(chan error, 1)
 	go func() {
-		_, err := buildCodeSearchIndex(ctx, root, []string{"one.txt"}, nil, published)
+		_, err := flit.Build(ctx, root, []string{"one.txt"}, nil, published)
 		buildDone <- err
 	}()
 	clearDone := make(chan struct{})
@@ -70,7 +72,7 @@ func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(staging, "partial.flit")); err != nil {
 		t.Fatalf("staging was removed while a builder still held the lease: %v", err)
 	}
-	if size := codeSearchIndexDiskBytes(root); size != int64(len("index me")) {
+	if size := flit.DiskBytes(root); size != int64(len("index me")) {
 		t.Fatalf("fixture repository content changed size: %d", size)
 	}
 
@@ -91,12 +93,12 @@ func TestClearUnfinishedIndexesCancelsAndWaitsForBuilders(t *testing.T) {
 		t.Fatal("cache cleanup did not release its busy state")
 	}
 
-	release, ok := acquireCodeSearchIndexBuild()
+	release, ok := flit.LeaseBuild()
 	if !ok {
 		t.Fatal("cleanup permanently disabled future index builds")
 	}
 	release()
-	if _, err := buildCodeSearchIndex(context.Background(), root, []string{"one.txt"}, nil, published); err != nil {
+	if _, err := flit.Build(context.Background(), root, []string{"one.txt"}, nil, published); err != nil {
 		t.Fatalf("index cannot be rebuilt after cleanup: %v", err)
 	}
 	if data, err := os.ReadFile(filepath.Join(root, "one.txt")); err != nil || string(data) != "index me" {

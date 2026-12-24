@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui/editor"
 )
@@ -20,25 +21,25 @@ func TestEditorReviewSearchRealGit(t *testing.T) {
 	writeRealHunkFile(t, dir, changed)
 	files := []repository.File{{Path: "lines.txt", Tracked: true, Staged: true, Unstaged: true}}
 	reader := requireWorkingTreeDiffSession(session)
-	search := func(scope editorScope, query string) []workspaceSearchMatch {
+	search := func(scope editorScope, query string) []flit.Match {
 		t.Helper()
-		hits, err := searchEditorDiff(context.Background(), reader, files, scope, workspaceSearchOptions{Query: query, RegularExpr: true}, 100)
+		hits, err := searchEditorDiff(context.Background(), reader, files, scope, flit.Options{Query: query, RegularExpr: true}, 100)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return hits
 	}
 	hits := search(scopeAdded, "MARKER")
-	if len(hits) != 3 || hits[1].Line != 5 || hits[1].diff.hunk != 1 || hits[2].diff.kind != "Staged" {
+	if len(hits) != 3 || hits[1].Line != 5 || searchMatchDiff(hits[1]).hunk != 1 || searchMatchDiff(hits[2]).kind != "Staged" {
 		t.Fatalf("added: %+v", hits)
 	}
-	if deleted := search(scopeRemoved, "^(two|five)$"); len(deleted) != 2 || deleted[0].Line != 5 || deleted[0].diff.sign != "-" {
+	if deleted := search(scopeRemoved, "^(two|five)$"); len(deleted) != 2 || deleted[0].Line != 5 || searchMatchDiff(deleted[0]).sign != "-" {
 		t.Fatalf("removed: %+v", deleted)
 	}
 	if len(search(scopeBoth, "four")) != 0 {
 		t.Fatal("context matched")
 	}
-	p := *hits[1].diff.patch
+	p := *searchMatchDiff(hits[1]).patch
 	if editorRunForLine(p, 5) != 1 {
 		t.Fatal("second run in same Git hunk lost")
 	}
@@ -51,10 +52,10 @@ func TestEditorReviewSearchRealGit(t *testing.T) {
 	}
 	patch := realCurrentHunkPatch(t, session, files[0], false, i, false)
 	applyRealHunkPreview(t, session, patch, repository.PatchIndex, false)
-	if got := search(scopeAdded, "marker first"); len(got) != 1 || got[0].diff.kind != "Unstaged" {
+	if got := search(scopeAdded, "marker first"); len(got) != 1 || searchMatchDiff(got[0]).kind != "Unstaged" {
 		t.Fatalf("wrong change staged: %+v", got)
 	}
-	if got := search(scopeAdded, "marker second"); len(got) != 1 || got[0].diff.kind != "Staged" {
+	if got := search(scopeAdded, "marker second"); len(got) != 1 || searchMatchDiff(got[0]).kind != "Staged" {
 		t.Fatalf("second change missing: %+v", got)
 	}
 }
@@ -126,7 +127,7 @@ func TestEditorReviewScopedFiles(t *testing.T) {
 		}
 	}
 	a.code.scope = scopeChanged
-	a.code.searchResults = []workspaceSearchMatch{{Path: "a"}}
+	a.code.searchResults = []flit.Match{{Path: "a"}}
 	allowed := a.editorReplaceTargets()
 	if !allowed["a"] || allowed["b"] {
 		t.Fatal("replacement expanded beyond matches")

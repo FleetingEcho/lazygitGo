@@ -8,143 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
-
-func buildFlitSearchTestIndex(t *testing.T, root string, paths, excluded []string) string {
-	t.Helper()
-	directory := filepath.Join(t.TempDir(), "index")
-	info, err := buildCodeSearchIndex(context.Background(), root, paths, excluded, directory)
-	if err != nil {
-		t.Fatalf("build Flit index: %v", err)
-	}
-	if info.status != codeSearchIndexReady {
-		t.Fatalf("built index status = %v, want ready", info.status)
-	}
-	inspected, err := inspectCodeSearchIndex(context.Background(), root, paths, excluded, directory)
-	if err != nil || inspected.status != codeSearchIndexReady {
-		t.Fatalf("inspect new index = %+v, %v; want ready", inspected, err)
-	}
-	return directory
-}
-
-func TestFlitWorkspaceSearchPaginationReachesFilesAfterMatchHeavyResults(t *testing.T) {
-	root := t.TempDir()
-	paths := []string{"heavy.txt", "later.txt"}
-	writeWorkspaceSearchTestFile(t, root, "heavy.txt", strings.Repeat("needle\n", 300))
-	writeWorkspaceSearchTestFile(t, root, "later.txt", "needle at the end\n")
-	directory := buildFlitSearchTestIndex(t, root, paths, nil)
-
-	for _, limit := range []int{1, codeSearchPageSize, 2 * codeSearchPageSize} {
-		t.Run(fmt.Sprintf("limit %d", limit), func(t *testing.T) {
-			options := workspaceSearchOptions{Query: "needle", CaseSensitive: true}
-			want, err := searchWorkspaceFilesGoWithOptions(context.Background(), root, paths, options, limit)
-			if err != nil {
-				t.Fatal(err)
-			}
-			options.IndexDirectory = directory
-			got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, limit)
-			if err != nil || backend != workspaceSearchBackendFlit {
-				t.Fatalf("indexed page backend = %v, err %v; want Flit", backend, err)
-			}
-			if !slices.Equal(got, want) {
-				t.Fatalf("indexed page = %+v, want native %+v", got, want)
-			}
-			if limit == 2*codeSearchPageSize {
-				last := got[len(got)-1]
-				if last.Path != "later.txt" || last.Line != 1 {
-					t.Fatalf("load more did not reach the later file: %+v", got)
-				}
-			}
-		})
-	}
-}
-
-func TestFlitWorkspaceSearchHandlesUnicodeLiteralAndRefusesStaleIndex(t *testing.T) {
-
-	root := t.TempDir()
-	paths := []string{"source.txt"}
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "final ς\nneedle\n")
-	directory := buildFlitSearchTestIndex(t, root, paths, nil)
-	options := workspaceSearchOptions{Query: "Σ", IndexDirectory: directory}
-	got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 20)
-	if err != nil || backend != workspaceSearchBackendFlit {
-		t.Fatalf("non-ASCII literal search = backend %v, err %v", backend, err)
-	}
-	want := []workspaceSearchMatch{{Path: "source.txt", Line: 1, Column: 7, Text: "final ς"}}
-	if !slices.Equal(got, want) {
-		t.Fatalf("non-ASCII fallback matches = %+v, want %+v", got, want)
-	}
-
-	// Introducing a match after indexing must not be hidden by the old shard.
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "unused\nΣ\n")
-	got, backend, err = searchWorkspaceFilesWithOptions(context.Background(), root, paths, options, 20)
-	if !errors.Is(err, errCodeSearchIndexRequired) || len(got) != 0 {
-		t.Fatalf("stale index search = %+v, backend %v, err %v; want the index requirement", got, backend, err)
-	}
-}
-
-func TestFlitWorkspaceSearchRefusesCorruptIndex(t *testing.T) {
-	root := t.TempDir()
-	paths := []string{"source.txt"}
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "needle\ninfo\n")
-	directory := buildFlitSearchTestIndex(t, root, paths, nil)
-	if err := os.WriteFile(filepath.Join(directory, codeSearchIndexManifestFile), []byte("not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	indexed, indexErr := searchWorkspaceFilesIndexed(context.Background(), root, paths, workspaceSearchOptions{Query: "needle", IndexDirectory: directory}, 20)
-	if !errors.Is(indexErr, errCodeSearchIndexRequired) || indexed != nil {
-		t.Fatalf("direct corrupt indexed search = %v, err %v; want the index requirement", indexed, indexErr)
-	}
-	got, backend, err := searchWorkspaceFilesWithOptions(context.Background(), root, paths, workspaceSearchOptions{Query: "needle", IndexDirectory: directory}, 20)
-	if !errors.Is(err, errCodeSearchIndexRequired) || len(got) != 0 {
-		t.Fatalf("corrupt-index search = %+v, backend %v, err %v; want the index requirement", got, backend, err)
-	}
-}
-
-func TestFlitIndexCancellationDoesNotPublish(t *testing.T) {
-	root := t.TempDir()
-	paths := []string{"first.txt", "second.txt"}
-	writeWorkspaceSearchTestFile(t, root, "first.txt", "needle\n")
-	writeWorkspaceSearchTestFile(t, root, "second.txt", "needle\n")
-	directory := filepath.Join(t.TempDir(), "index")
-	originalRead := workspaceSearchReadFile
-	t.Cleanup(func() { workspaceSearchReadFile = originalRead })
-	ctx, cancel := context.WithCancel(context.Background())
-	started := make(chan struct{})
-	workspaceSearchReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
-		data, ok := originalRead(ctx, filename)
-		if strings.HasSuffix(filename, "first.txt") {
-			select {
-			case <-started:
-			default:
-				close(started)
-			}
-			<-ctx.Done()
-			return nil, false
-		}
-		return data, ok
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := buildCodeSearchIndex(ctx, root, paths, nil, directory)
-		done <- err
-	}()
-	<-started
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled build error = %v, want context cancellation", err)
-	}
-	if _, err := os.Stat(directory); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("cancelled build published %q: %v", directory, err)
-	}
-}
 
 func TestFlitIndexCacheIdentityUsesCanonicalRepositoryRoot(t *testing.T) {
 	cache := t.TempDir()
@@ -169,7 +40,7 @@ func TestCodeSearchIndexBuildsAndRefreshesAutomatically(t *testing.T) {
 	root := useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\ninfo\n"})
 	h.app.code.sidebar = codeSidebarSearch
 	h.waitFor(t, "automatic background index build", func() bool {
-		return h.app.code.searchIndex.status == codeSearchIndexReady && !h.app.code.searchIndex.busy
+		return h.app.code.searchIndex.status == flit.StatusReady && !h.app.code.searchIndex.busy
 	})
 	h.refresh()
 	state := h.app.code.searchIndex
@@ -185,21 +56,29 @@ func TestCodeSearchIndexBuildsAndRefreshesAutomatically(t *testing.T) {
 	h.app.code.searchQuery = "needle"
 	h.app.beginCodeSearch()
 	h.waitFor(t, "indexed repository search", func() bool {
-		return !h.app.code.searchRunning && h.app.code.searchBackend == workspaceSearchBackendFlit
+		return !h.app.code.searchRunning && h.app.code.searchBackend == flit.BackendFlit
 	})
 	if len(h.app.code.searchResults) != 1 || h.app.code.searchSubmittedOptions.IndexDirectory != state.directory {
 		t.Fatalf("indexed search did not capture its ready index: results=%+v options=%+v", h.app.code.searchResults, h.app.code.searchSubmittedOptions)
 	}
 
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "info\nneedle introduced by a later edit\n")
+	writeCodeTestFile(t, root, "source.txt", "info\nneedle introduced by a later edit\n")
 	h.app.invalidateCodeSearchIndex()
 	h.waitFor(t, "automatic stale-index rebuild", func() bool {
 		current := h.app.code.searchIndex
-		return !current.busy && current.status == codeSearchIndexReady && current.updated.After(state.updated)
+		return !current.busy && current.status == flit.StatusReady && current.updated.After(state.updated)
 	})
 	if content, err := os.ReadFile(filepath.Join(root, "source.txt")); err != nil || string(content) != "info\nneedle introduced by a later edit\n" {
 		t.Fatalf("automatic indexing changed repository content %q, %v", content, err)
 	}
+}
+
+// searchLiveIndex searches paths with the workspace's open index.
+func searchLiveIndex(t *testing.T, state *codeSearchIndexState, paths []string, o flit.Options) ([]flit.Match, error) {
+	t.Helper()
+	o.Live, o.IndexDirectory = state.live, state.directory
+	matches, _, err := flit.Search(t.Context(), "", paths, o, 20)
+	return matches, err
 }
 
 func TestRemoteWorkspaceNeverUsesOrCreatesLocalSearchIndex(t *testing.T) {
@@ -210,7 +89,7 @@ func TestRemoteWorkspaceNeverUsesOrCreatesLocalSearchIndex(t *testing.T) {
 	a.location.Kind = "ssh"
 	a.snapshot.Root = "/srv/repository"
 	a.code.filesLoaded = true
-	a.code.searchIndex = codeSearchIndexState{status: codeSearchIndexReady, directory: filepath.Join(cache, "index")}
+	a.code.searchIndex = codeSearchIndexState{status: flit.StatusReady, directory: filepath.Join(cache, "index")}
 	if got := a.codeSearchIndexDirectory(); got != "" {
 		t.Fatalf("remote search captured local index %q", got)
 	}
@@ -224,42 +103,12 @@ func TestRemoteWorkspaceNeverUsesOrCreatesLocalSearchIndex(t *testing.T) {
 	}
 }
 
-func TestCodeSearchIndexCleanupOnlyRemovesAbandonedStaging(t *testing.T) {
-	parent := t.TempDir()
-	now := time.Now()
-	for _, name := range []string{".lazygitgo-index-abandoned", ".lazygitgo-index-active", "published-generation"} {
-		if err := os.Mkdir(filepath.Join(parent, name), 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	writeWorkspaceSearchTestFile(t, filepath.Join(parent, ".lazygitgo-index-abandoned"), "partial.shard", "incomplete")
-	staleFile := filepath.Join(parent, ".lazygitgo-index-not-a-directory")
-	if err := os.WriteFile(staleFile, []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{".lazygitgo-index-abandoned", ".lazygitgo-index-not-a-directory"} {
-		if err := os.Chtimes(filepath.Join(parent, name), now.Add(-48*time.Hour), now.Add(-48*time.Hour)); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	cleanupCodeSearchIndexStaging(parent, now)
-	if _, err := os.Stat(filepath.Join(parent, ".lazygitgo-index-abandoned")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("abandoned staging directory was not removed: %v", err)
-	}
-	for _, name := range []string{".lazygitgo-index-active", "published-generation", ".lazygitgo-index-not-a-directory"} {
-		if _, err := os.Stat(filepath.Join(parent, name)); err != nil {
-			t.Fatalf("cleanup removed active or non-staging content %q: %v", name, err)
-		}
-	}
-}
-
 func TestCodeSearchQueriesDoNotInvalidateReadyIndex(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathCache = t.TempDir()
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\ninfo\n"})
 	h.waitFor(t, "automatic background index build", func() bool {
-		return h.app.code.searchIndex.status == codeSearchIndexReady && !h.app.code.searchIndex.busy
+		return h.app.code.searchIndex.status == flit.StatusReady && !h.app.code.searchIndex.busy
 	})
 	state := h.app.code.searchIndex
 
@@ -269,7 +118,7 @@ func TestCodeSearchQueriesDoNotInvalidateReadyIndex(t *testing.T) {
 		h.waitFor(t, "indexed query "+query, func() bool {
 			return !h.app.code.searchRunning && h.app.code.searchSubmitted == query
 		})
-		if h.app.code.searchBackend != workspaceSearchBackendFlit {
+		if h.app.code.searchBackend != flit.BackendFlit {
 			t.Fatalf("query %q used backend %v instead of its ready index", query, h.app.code.searchBackend)
 		}
 		current := h.app.code.searchIndex
@@ -289,10 +138,10 @@ func TestCodeSearchWaitsForABusyIndexInsteadOfFailing(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
 	h.waitFor(t, "automatic background index build", func() bool {
 		state := h.app.code.searchIndex
-		return state.status == codeSearchIndexReady && !state.busy
+		return state.status == flit.StatusReady && !state.busy
 	})
 
-	unlock := lockCodeSearchIndex(h.app.code.searchIndex.directory)
+	unlock := flit.Lock(h.app.code.searchIndex.directory)
 	// Simulate a revalidation holding the shard lock: a ready index is still
 	// offered, and the query waits for the lock instead of reporting an error.
 	h.app.code.searchIndex.busy = true
@@ -313,10 +162,10 @@ func TestCodeSearchWaitsForABusyIndexInsteadOfFailing(t *testing.T) {
 }
 
 func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
-	originalRead := workspaceSearchReadFile
+	originalRead := flit.ReadFile
 	originalSchedule := scheduleCodeSearchIndexRebuild
 	t.Cleanup(func() {
-		workspaceSearchReadFile = originalRead
+		flit.ReadFile = originalRead
 		scheduleCodeSearchIndexRebuild = originalSchedule
 	})
 	var delays []time.Duration
@@ -329,7 +178,7 @@ func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
 	firstCanceled := make(chan struct{})
 	var mu sync.Mutex
 	readCalls := 0
-	workspaceSearchReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
+	flit.ReadFile = func(ctx context.Context, filename string) ([]byte, bool) {
 		mu.Lock()
 		readCalls++
 		call := readCalls
@@ -362,7 +211,7 @@ func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
 
 	// A new file version cancels the obsolete read immediately and schedules
 	// its replacement instead of starting it inline with the save.
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "second needle version\n")
+	writeCodeTestFile(t, root, "source.txt", "second needle version\n")
 	h.app.invalidateCodeSearchIndex()
 	select {
 	case <-firstCanceled:
@@ -372,7 +221,7 @@ func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
 	if len(delays) != 1 || delays[0] != codeSearchIndexRebuildDelay {
 		t.Fatalf("rebuild delays = %v, want one %s debounce", delays, codeSearchIndexRebuildDelay)
 	}
-	if !h.app.code.searchIndex.rebuildScheduled || h.app.code.searchIndex.status != codeSearchIndexStale {
+	if !h.app.code.searchIndex.rebuildScheduled || h.app.code.searchIndex.status != flit.StatusStale {
 		t.Fatalf("invalidation left the old index available: %+v", h.app.code.searchIndex)
 	}
 	h.waitFor(t, "obsolete build retirement", func() bool { return !h.app.code.searchIndex.busy })
@@ -383,7 +232,7 @@ func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
 	h.updates.waitForUpdate(t)
 	h.waitFor(t, "debounced replacement build", func() bool {
 		state := h.app.code.searchIndex
-		return !state.busy && state.status == codeSearchIndexReady
+		return !state.busy && state.status == flit.StatusReady
 	})
 	if got := getReadCalls(); got != 2 {
 		t.Fatalf("replacement build read files %d times, want once", got-1)
@@ -393,7 +242,7 @@ func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
 	// start a build even if a test or scheduler fires them later.
 	before := len(rebuilds)
 	for version := 3; version <= 5; version++ {
-		writeWorkspaceSearchTestFile(t, root, "source.txt", fmt.Sprintf("version %d needle\n", version))
+		writeCodeTestFile(t, root, "source.txt", fmt.Sprintf("version %d needle\n", version))
 		h.app.invalidateCodeSearchIndex()
 	}
 	if len(rebuilds) != before+3 {
@@ -410,16 +259,16 @@ func TestCodeSearchIndexChangesCancelAndCoalesceBuilds(t *testing.T) {
 	h.updates.waitForUpdate(t)
 	h.waitFor(t, "the coalesced incremental refresh", func() bool {
 		state := h.app.code.searchIndex
-		return !state.busy && state.status == codeSearchIndexReady
+		return !state.busy && state.status == flit.StatusReady
 	})
 	if got := getReadCalls(); got != 2 {
 		t.Fatalf("coalesced changes caused %d full builds, want zero", got-2)
 	}
 	live := h.app.code.searchIndex.live
-	if live == nil || live.index.Overlay() != 1 {
+	if live == nil || live.Info().Documents != 1 {
 		t.Fatal("expected one overlay entry")
 	}
-	matches, err := live.search(t.Context(), []string{"source.txt"}, workspaceSearchOptions{Query: "version 5"}, 10)
+	matches, err := searchLiveIndex(t, &h.app.code.searchIndex, []string{"source.txt"}, flit.Options{Query: "version 5"})
 	if err != nil || len(matches) != 1 {
 		t.Fatalf("latest version missing: %v, %v", matches, err)
 	}
@@ -441,7 +290,7 @@ func TestCodeSearchIndexPeriodicRefreshRebuildsStaleIndex(t *testing.T) {
 	root := useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
 	h.waitFor(t, "automatic background index build", func() bool {
 		state := h.app.code.searchIndex
-		return state.status == codeSearchIndexReady && !state.busy
+		return state.status == flit.StatusReady && !state.busy
 	})
 	// The first build advances the index generation, so its initial timer is
 	// superseded by the current generation's timer. Every timer uses the same
@@ -458,7 +307,7 @@ func TestCodeSearchIndexPeriodicRefreshRebuildsStaleIndex(t *testing.T) {
 	scheduledBefore := len(intervals)
 
 	// An outside editor rewrites the file; the index does not know yet.
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "needle rewritten by another editor\n")
+	writeCodeTestFile(t, root, "source.txt", "needle rewritten by another editor\n")
 
 	// Fire the current generation's periodic freshness check the way the
 	// 30 second timer would.
@@ -466,7 +315,7 @@ func TestCodeSearchIndexPeriodicRefreshRebuildsStaleIndex(t *testing.T) {
 	h.updates.waitForUpdate(t)
 	h.waitFor(t, "periodic rebuild after the file changed", func() bool {
 		current := h.app.code.searchIndex
-		return !current.busy && current.status == codeSearchIndexReady && current.updated.After(updated)
+		return !current.busy && current.status == flit.StatusReady && current.updated.After(updated)
 	})
 	if len(intervals) <= scheduledBefore || intervals[len(intervals)-1] != codeSearchIndexRefreshInterval {
 		t.Fatalf("periodic refresh did not re-arm itself: %v", intervals)
@@ -511,7 +360,7 @@ func TestCodeSearchIndexUnchangedRefreshDoesNotRepaint(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "unchanged needle\n"})
 	h.waitFor(t, "the initial index", func() bool {
 		state := h.app.code.searchIndex
-		return state.status == codeSearchIndexReady && !state.busy
+		return state.status == flit.StatusReady && !state.busy
 	})
 	if len(refreshes) == 0 {
 		t.Fatal("periodic refresh was not scheduled")
@@ -523,7 +372,7 @@ func TestCodeSearchIndexUnchangedRefreshDoesNotRepaint(t *testing.T) {
 		return timerRan && inspectionRan && !h.app.code.filesLoading
 	})
 	observing = false
-	if state := h.app.code.searchIndex; state.status != codeSearchIndexReady || state.busy || state.err != "" {
+	if state := h.app.code.searchIndex; state.status != flit.StatusReady || state.busy || state.err != "" {
 		t.Fatalf("the unchanged index did not remain ready: %+v", state)
 	}
 }
@@ -544,7 +393,7 @@ func TestCodeSearchIndexPeriodicRefreshPausesForRemoteWorkspaces(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
 	h.waitFor(t, "automatic background index build", func() bool {
 		state := h.app.code.searchIndex
-		return state.status == codeSearchIndexReady && !state.busy
+		return state.status == flit.StatusReady && !state.busy
 	})
 	if len(intervals) == 0 || refresh == nil {
 		t.Fatalf("periodic refresh was not scheduled: %v", intervals)
@@ -589,7 +438,7 @@ func TestCodeSearchResumeOverridesPendingRebuildDebounce(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
 	h.waitFor(t, "automatic background index build", func() bool {
 		state := h.app.code.searchIndex
-		return state.status == codeSearchIndexReady && !state.busy
+		return state.status == flit.StatusReady && !state.busy
 	})
 
 	h.app.invalidateCodeSearchIndex()
@@ -601,7 +450,7 @@ func TestCodeSearchResumeOverridesPendingRebuildDebounce(t *testing.T) {
 		t.Fatalf("activation waited for the debounce: %+v", h.app.code.searchIndex)
 	}
 	h.waitFor(t, "activation-driven freshness check", func() bool {
-		return !h.app.code.searchIndex.busy && h.app.code.searchIndex.status == codeSearchIndexReady
+		return !h.app.code.searchIndex.busy && h.app.code.searchIndex.status == flit.StatusReady
 	})
 	pending[0]()
 	h.updates.waitForUpdate(t)
@@ -628,7 +477,7 @@ func TestCodeSearchIndexBackgroundBackoffAndImmediateResume(t *testing.T) {
 	root := useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
 	h.waitFor(t, "automatic background index build", func() bool {
 		state := h.app.code.searchIndex
-		return state.status == codeSearchIndexReady && !state.busy
+		return state.status == flit.StatusReady && !state.busy
 	})
 	if latestRefresh == nil || intervals[len(intervals)-1] != codeSearchIndexRefreshInterval {
 		t.Fatalf("active index refresh interval = %v", intervals)
@@ -638,7 +487,7 @@ func TestCodeSearchIndexBackgroundBackoffAndImmediateResume(t *testing.T) {
 	// While inactive, a periodic tick only re-arms the slower timer. It does
 	// not walk the changed source tree or start a rebuild.
 	active = false
-	writeWorkspaceSearchTestFile(t, root, "source.txt", "written while the window is inactive\n")
+	writeCodeTestFile(t, root, "source.txt", "written while the window is inactive\n")
 	backgroundTicks := intervals
 	latestRefresh()
 	h.updates.waitForUpdate(t)
@@ -656,7 +505,7 @@ func TestCodeSearchIndexBackgroundBackoffAndImmediateResume(t *testing.T) {
 	h.app.resumeCodeSearchIndex()
 	h.waitFor(t, "immediate index validation after activation", func() bool {
 		current := h.app.code.searchIndex
-		return !current.busy && current.status == codeSearchIndexReady && current.updated.After(previous)
+		return !current.busy && current.status == flit.StatusReady && current.updated.After(previous)
 	})
 	if len(intervals) <= len(backgroundTicks) || intervals[len(intervals)-1] != codeSearchIndexRefreshInterval {
 		t.Fatalf("activation did not restore active polling: %v", intervals)
@@ -677,7 +526,7 @@ func TestCodeSearchIndexPeriodicRefreshQueuesBehindABuild(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"source.txt": "needle\n"})
 	h.waitFor(t, "automatic background index build", func() bool {
 		state := h.app.code.searchIndex
-		return state.status == codeSearchIndexReady && !state.busy
+		return state.status == flit.StatusReady && !state.busy
 	})
 	if refresh == nil {
 		t.Fatal("periodic refresh was not scheduled")

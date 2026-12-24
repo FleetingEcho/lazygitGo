@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/flit"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -130,8 +131,8 @@ func TestCodeSearchReplaceAllLeavesLateEditorEditsAuthoritative(t *testing.T) {
 	h := menuTestApp(t)
 	root := useRealCodeWorkspace(t, h, map[string]string{"open.txt": "needle\n"})
 	document := openRealCodeDocument(t, h, "open.txt")
-	options := workspaceSearchOptions{Query: "needle", CaseSensitive: true}
-	changes, err := planWorkspaceSearchReplacement(document.state.Buffer.String(), options, "changed", false)
+	options := flit.Options{Query: "needle", CaseSensitive: true}
+	changes, err := flit.PlanReplacement(document.state.Buffer.String(), options, "changed", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +238,7 @@ func TestSearchReplacePreviewShowsTheMatchAndItsReplacement(t *testing.T) {
 		}
 		return out
 	}
-	options := workspaceSearchOptions{Query: "perform"}
+	options := flit.Options{Query: "perform"}
 	got := texts(codeSearchReplacePreviewSpansAt("to perform a read", options, "performAAA", false, theme, 3))
 	if !slices.Equal(got, []string{"to ", "perform", "performAAA", " a read"}) {
 		t.Fatalf("literal preview = %q", got)
@@ -246,7 +247,7 @@ func TestSearchReplacePreviewShowsTheMatchAndItsReplacement(t *testing.T) {
 	if !slices.Equal(got, []string{"Perform", "Do", " it"}) {
 		t.Fatalf("preserve-case preview = %q", got)
 	}
-	regex := workspaceSearchOptions{Query: `(\w+)\(\)`, RegularExpr: true}
+	regex := flit.Options{Query: `(\w+)\(\)`, RegularExpr: true}
 	got = texts(codeSearchReplacePreviewSpansAt("call foo() now", regex, "$1(1)", false, theme, 5))
 	if !slices.Equal(got, []string{"call ", "foo()", "foo(1)", " now"}) {
 		t.Fatalf("regex preview = %q", got)
