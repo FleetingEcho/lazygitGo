@@ -271,7 +271,7 @@ func giteaErrorMessage(data []byte) string {
 	}
 	if json.Unmarshal(data, &shape) != nil {
 		text := strings.TrimSpace(string(data))
-		if len(text) > 0 && len(text) <= 200 && !bytes.ContainsAny(data, "<>") {
+		if len(text) > 0 && len(text) <= 200 && !looksLikeHTML(text) {
 			return text
 		}
 		return ""

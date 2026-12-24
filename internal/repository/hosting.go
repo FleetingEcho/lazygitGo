@@ -410,6 +410,15 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 			directory = os.TempDir()
 		}
 		output, err = runLocalHostingCommand(ctx, directory, program, arguments)
+		// GitLab.com allows short bursts only. It did nothing with a call it
+		// turned away, and says how soon to ask again.
+		for range 2 {
+			wait := hostingRetryAfter(output)
+			if err == nil || wait <= 0 || !waitHostingRetry(ctx, wait) {
+				break
+			}
+			output, err = runLocalHostingCommand(ctx, directory, program, arguments)
+		}
 	}
 	output = redactHostingSecrets(output, secrets)
 	if err != nil && len(secrets) > 0 {
@@ -439,6 +448,9 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		}
 		if strings.Contains(details, "no git remotes found") {
 			return output, ErrNoRemote
+		}
+		if words := hostingRefusal(output); words != "" {
+			return output, &hostingRefusedError{program + ": " + words, err}
 		}
 		return output, fmt.Errorf("%s: %w%s", program, err, commandOutputSummary(output))
 	}

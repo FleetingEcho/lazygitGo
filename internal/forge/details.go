@@ -120,6 +120,9 @@ type Discussion struct {
 	// which Forgejo asks for.
 	CommentID string
 	ReviewID  string
+	// PatchSet is the one the thread's last comment is on, where Gerrit takes
+	// an answer.
+	PatchSet  int
 	ReplyID   string
 	Kind      DiscussionKind
 	Author    string
@@ -395,7 +398,8 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 		detail.Files = append(detail.Files, ChangedFile{
 			Path: file.Filename, PreviousPath: file.PreviousFilename, Status: normalizeWords(file.Status),
 			Additions: file.Additions, Deletions: file.Deletions, Patch: file.Patch,
-			Truncated: file.Patch == "",
+			// A file that was only renamed has no patch either.
+			Truncated: file.Patch == "" && file.Additions+file.Deletions > 0,
 		})
 	}
 	for _, commit := range commits {
@@ -839,6 +843,12 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 			}
 		}
 		for _, note := range discussion.Notes[1:] {
+			// GitLab leaves a thread where it was once a push changes its line,
+			// and says so in the thread as the one who pushed.
+			if note.System && strings.HasPrefix(note.Body, "changed this line in ") {
+				root.Outdated = true
+				continue
+			}
 			comment := gitlabComment(note)
 			root.Replies = append(root.Replies, Comment{ID: comment.ID, Author: comment.Author, AuthorAvatar: comment.AuthorAvatar, Body: comment.Body, CreatedAt: comment.CreatedAt})
 		}

@@ -201,6 +201,7 @@ type bitbucketServerPull struct {
 	Draft        bool                         `json:"draft"`
 	CreatedDate  int64                        `json:"createdDate"`
 	UpdatedDate  int64                        `json:"updatedDate"`
+	ClosedDate   int64                        `json:"closedDate"`
 	FromRef      bitbucketServerRef           `json:"fromRef"`
 	ToRef        bitbucketServerRef           `json:"toRef"`
 	Author       bitbucketServerParticipant   `json:"author"`
@@ -262,6 +263,7 @@ func (p bitbucketServerPull) changeRequest() ChangeRequest {
 		Provider: Bitbucket, Number: p.ID, Title: p.Title, State: bitbucketState(p.State), Draft: p.Draft,
 		URL: link, Author: p.Author.User.username(), AuthorAvatar: bitbucketServerAvatar(root, p.Author.User.AvatarURL),
 		SourceBranch: p.FromRef.DisplayID, TargetBranch: p.ToRef.DisplayID, CreatedAt: millisTime(p.CreatedDate), UpdatedAt: millisTime(p.UpdatedDate),
+		EndedAt: millisTime(p.ClosedDate),
 	}
 	if p.FromRef.Repository.Slug != "" && p.FromRef.repositoryKey() != p.ToRef.repositoryKey() {
 		request.CrossRepo = true
@@ -435,28 +437,47 @@ func (c *cliClient) searchBitbucketServer(ctx context.Context, query Query, filt
 	}
 	values.Set("avatarSize", "64")
 	values.Set("limit", strconv.Itoa(limit))
-	values.Set("start", strconv.Itoa((page-1)*limit))
-	output, err := c.runner.RunHostingCommand(ctx, bitbucketServerTool, []string{"api", "{repository}/pull-requests?" + values.Encode()})
-	if err != nil {
-		return nil, err
-	}
-	var response struct {
-		Values []bitbucketServerPull `json:"values"`
-	}
-	if err := json.Unmarshal([]byte(output), &response); err != nil {
-		return nil, fmt.Errorf("decode Bitbucket pull requests: %w", err)
-	}
 	from, to := query.updatedRange()
-	items := make([]ChangeRequest, 0, len(response.Values))
-	for _, pull := range response.Values {
-		request := pull.changeRequest()
-		if !from.IsZero() && request.UpdatedAt.Before(from) || !to.IsZero() && request.UpdatedAt.After(to) {
-			continue
-		}
-		items = append(items, request)
+	keep := func(request ChangeRequest) bool {
+		return (from.IsZero() || !request.UpdatedAt.Before(from)) && (to.IsZero() || !request.UpdatedAt.After(to)) &&
+			(query.TargetBranch == "" || request.TargetBranch == query.TargetBranch)
 	}
-	return items, nil
+	// Dates, and a target beside a source, are checked here, so then a page is
+	// filled from as many of the server's as it takes, read from the start.
+	start, skip, pages := (page-1)*limit, 0, 1
+	if !from.IsZero() || !to.IsZero() || query.SourceBranch != "" && query.TargetBranch != "" {
+		start, skip, pages = 0, (page-1)*limit, bitbucketFilterPages
+	}
+	var items []ChangeRequest
+	for ; pages > 0 && len(items) < skip+limit; pages-- {
+		values.Set("start", strconv.Itoa(start))
+		output, err := c.runner.RunHostingCommand(ctx, bitbucketServerTool, []string{"api", "{repository}/pull-requests?" + values.Encode()})
+		if err != nil {
+			return nil, err
+		}
+		var response struct {
+			Values     []bitbucketServerPull `json:"values"`
+			IsLastPage bool                  `json:"isLastPage"`
+			Next       int                   `json:"nextPageStart"`
+		}
+		if err := json.Unmarshal([]byte(output), &response); err != nil {
+			return nil, fmt.Errorf("decode Bitbucket pull requests: %w", err)
+		}
+		for _, pull := range response.Values {
+			if request := pull.changeRequest(); keep(request) {
+				items = append(items, request)
+			}
+		}
+		if response.IsLastPage || response.Next <= start {
+			break
+		}
+		start = response.Next
+	}
+	return items[min(skip, len(items)):min(skip+limit, len(items))], nil
 }
+
+// bitbucketFilterPages bounds how many pages one filtered listing reads.
+const bitbucketFilterPages = 20
 
 // ---------------------------------------------------------------- detail
 
@@ -488,9 +509,9 @@ func splitUnifiedDiff(diff string) map[string]string {
 				path = after
 			}
 		case !inHunks && strings.HasPrefix(line, "--- "):
-			oldPath = diffHeaderPath(line, "--- ", "a/")
+			oldPath = diffHeaderPath(line, "--- ", "a/", "src://")
 		case !inHunks && strings.HasPrefix(line, "+++ "):
-			path = diffHeaderPath(line, "+++ ", "b/")
+			path = diffHeaderPath(line, "+++ ", "b/", "dst://")
 		case strings.HasPrefix(line, "@@"):
 			inHunks = true
 			body = append(body, line)
@@ -504,14 +525,20 @@ func splitUnifiedDiff(diff string) map[string]string {
 
 // diffHeaderPath is the file a "--- a/x" or "+++ b/x" line names. Git ends a
 // name with spaces in it with a tab, and quotes one with unusual characters.
-func diffHeaderPath(line, marker, side string) string {
+// Bitbucket Data Center writes src:// and dst:// for a/ and b/.
+func diffHeaderPath(line, marker string, sides ...string) string {
 	name := strings.TrimSuffix(strings.TrimPrefix(line, marker), "\t")
 	if strings.HasPrefix(name, `"`) {
 		if unquoted, err := strconv.Unquote(name); err == nil {
 			name = unquoted
 		}
 	}
-	return strings.TrimPrefix(name, side)
+	for _, side := range sides {
+		if path, ok := strings.CutPrefix(name, side); ok {
+			return path
+		}
+	}
+	return name
 }
 
 // bitbucketThread is one comment with the comments that answer it.
@@ -903,7 +930,7 @@ func (c *cliClient) getBitbucketServer(ctx context.Context, number int) (Detail,
 			file.Status = "Modified"
 		}
 		file.Patch = patches[file.Path]
-		file.Truncated = file.Patch == ""
+		file.Truncated = file.Patch == "" && file.Status != "Renamed"
 		file.Additions, file.Deletions = patchStats(file.Patch)
 		detail.Files = append(detail.Files, file)
 	}

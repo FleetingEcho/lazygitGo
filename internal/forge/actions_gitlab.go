@@ -18,6 +18,7 @@ const gitlabProject = "projects/:fullpath"
 const gitlabDeveloper = 30
 
 type gitlabProjectSettings struct {
+	Path          string `json:"path_with_namespace"`
 	DefaultBranch string `json:"default_branch"`
 	// MergeMethod is merge, rebase_merge or ff.
 	MergeMethod string `json:"merge_method"`
@@ -85,10 +86,36 @@ func (a gitlabAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 	var read gitlabApprovalState
 	if a.get(ctx, gitlabRequestPath(request.Number)+"/approvals", &read) == nil {
 		approvals = &read
+		if !read.CanApprove && !read.HasApproved && merge.State == "opened" {
+			approvals.CanApprove = a.mayApprove(ctx, project.Path, request.Number)
+		}
 	}
 	standing := gitlabStanding(project, merge, approvals, viewer.Username)
 	standing.Viewer, standing.ViewerAvatar = viewer.Username, safeWebURL(viewer.AvatarURL)
 	return standing, nil
+}
+
+// mayApprove asks what GitLab's own page asks. The approvals say no for an
+// author even where the project lets authors approve, and the server would accept.
+func (a gitlabAdapter) mayApprove(ctx context.Context, project string, number int) bool {
+	if project == "" {
+		return false
+	}
+	var answer struct {
+		Data struct {
+			Project struct {
+				MergeRequest struct {
+					Permissions struct {
+						CanApprove bool `json:"canApprove"`
+					} `json:"userPermissions"`
+				} `json:"mergeRequest"`
+			} `json:"project"`
+		} `json:"data"`
+	}
+	query := "query($project:ID!,$number:String!){project(fullPath:$project){mergeRequest(iid:$number){userPermissions{canApprove}}}}"
+	err := a.c.run(ctx, "glab", []string{"api", "graphql", "--raw-field", "query=" + query,
+		"--raw-field", "project=" + project, "--raw-field", "number=" + strconv.Itoa(number)}, &answer)
+	return err == nil && answer.Data.Project.MergeRequest.Permissions.CanApprove
 }
 
 func gitlabStanding(project gitlabProjectSettings, merge gitlabState, approvals *gitlabApprovalState, viewer string) Standing {

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -41,12 +43,22 @@ func (u giteaUser) person() Person {
 }
 
 type giteaBranch struct {
-	Ref  string `json:"ref"`
-	SHA  string `json:"sha"`
-	Repo *struct {
+	Label string `json:"label"`
+	Ref   string `json:"ref"`
+	SHA   string `json:"sha"`
+	Repo  *struct {
 		FullName string `json:"full_name"`
 		HTMLURL  string `json:"html_url"`
 	} `json:"repo"`
+}
+
+// name is the branch. Once it is deleted, ref names the request's own copy of
+// it, refs/pull/N/head, and only the label still has the name.
+func (b giteaBranch) name() string {
+	if strings.HasPrefix(b.Ref, "refs/pull/") && b.Label != "" {
+		return b.Label
+	}
+	return b.Ref
 }
 
 type giteaLabel struct {
@@ -91,7 +103,7 @@ func (p giteaPull) changeRequest() ChangeRequest {
 		Provider: Gitea, Number: p.Number, Title: p.Title, State: normalizeState(p.State, p.Merged),
 		Draft: giteaDraft(p.Draft, p.Title), URL: safeWebURL(p.HTMLURL),
 		Author: p.User.Login, AuthorAvatar: safeWebURL(p.User.AvatarURL),
-		SourceBranch: p.Head.Ref, TargetBranch: p.Base.Ref, CreatedAt: parseTime(p.CreatedAt), UpdatedAt: parseTime(p.UpdatedAt),
+		SourceBranch: p.Head.name(), TargetBranch: p.Base.name(), CreatedAt: parseTime(p.CreatedAt), UpdatedAt: parseTime(p.UpdatedAt),
 		EndedAt: endedTime(p.MergedAt, p.ClosedAt),
 	}
 	// A fork whose repository was deleted leaves head.repo empty.
@@ -373,7 +385,90 @@ type giteaReviewComment struct {
 	CreatedAt        string     `json:"created_at"`
 	UpdatedAt        string     `json:"updated_at"`
 	ReviewID         int64      `json:"pull_request_review_id"`
+	Hunk             string     `json:"diff_hunk"`
 }
+
+// target is the commented line and its text, ok where the comment came with the
+// piece of diff that ends with that line. Forgejo gives Position as counted in
+// the commit that wrote the line, before what the request inserts above it.
+func (c giteaReviewComment) target() (line int, oldSide bool, text string, ok bool) {
+	line = c.Position
+	if line <= 0 && c.OriginalPosition > 0 {
+		line, oldSide = c.OriginalPosition, true
+	}
+	last := diffLine{}
+	for at := range diffLines(c.Hunk) {
+		last = at
+	}
+	if oldSide && last.old > 0 {
+		return line, true, last.text, last.old == line
+	}
+	if !oldSide && last.new > 0 {
+		return last.new, false, last.text, true
+	}
+	return line, oldSide, "", false
+}
+
+// diffLine is one line of a patch, with 0 for the side it is not on.
+type diffLine struct {
+	old, new int
+	text     string
+}
+
+// diffLines lists the lines of a patch's hunks.
+func diffLines(patch string) iter.Seq[diffLine] {
+	return func(yield func(diffLine) bool) {
+		old, new, inside := 0, 0, false
+		for line := range strings.SplitSeq(strings.TrimSuffix(patch, "\n"), "\n") {
+			if match := giteaHunkStart.FindStringSubmatch(line); match != nil {
+				old, _ = strconv.Atoi(match[1])
+				new, _ = strconv.Atoi(match[2])
+				inside = true
+				continue
+			}
+			if !inside || line == "" || line[0] == '\\' {
+				continue
+			}
+			at := diffLine{old: old, new: new, text: strings.TrimSuffix(line[1:], "\r")}
+			switch line[0] {
+			case '+':
+				at.old = 0
+				new++
+			case '-':
+				at.new = 0
+				old++
+			case ' ':
+				old++
+				new++
+			default:
+				// The next file's header.
+				inside = false
+				continue
+			}
+			if !yield(at) {
+				return
+			}
+		}
+	}
+}
+
+// giteaOutdated says a push has changed or moved the commented line. The server
+// knows, but tells only its own pages.
+func giteaOutdated(comment giteaReviewComment, patches map[string]string) bool {
+	line, oldSide, text, ok := comment.target()
+	patch := patches[comment.Path]
+	if !ok || patch == "" {
+		return false
+	}
+	for at := range diffLines(patch) {
+		if oldSide && at.old == line || !oldSide && at.new == line {
+			return at.text != text
+		}
+	}
+	return true
+}
+
+var giteaHunkStart = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)`)
 
 // giteaPaged reads an endpoint page by page until a short page.
 func (c *cliClient) giteaPaged(ctx context.Context, endpoint string, add func([]byte) (int, error)) error {
@@ -466,7 +561,8 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 			Path: file.Filename, PreviousPath: file.PreviousFilename, Status: giteaFileStatus(file.Status),
 			Additions: file.Additions, Deletions: file.Deletions, Patch: patches[file.Filename],
 		}
-		changed.Truncated = changed.Patch == ""
+		// A file that was only renamed has no patch either.
+		changed.Truncated = changed.Patch == "" && changed.Additions+changed.Deletions > 0
 		detail.Files = append(detail.Files, changed)
 	}
 	var commits []giteaCommit
@@ -493,7 +589,7 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 		})
 	}
 	detail.Discussions = append(detail.Discussions, giteaReviewDiscussions(reviews)...)
-	detail.Discussions = append(detail.Discussions, groupGiteaCodeComments(codeComments, giteaCanResolve(ctx, c))...)
+	detail.Discussions = append(detail.Discussions, groupGiteaCodeComments(codeComments, patches, giteaCanResolve(ctx, c))...)
 	if pull.Head.SHA != "" {
 		// Checks are a bonus: a server or token without them leaves the tab out.
 		if data, err := c.api(ctx, giteaTool, "{repository}/commits/"+url.PathEscape(pull.Head.SHA)+"/status"); err == nil {
@@ -568,7 +664,7 @@ func giteaReviewDiscussions(reviews []giteaReview) []Discussion {
 // code comments on the same line of the same side of a file form one thread,
 // whichever review they were posted in. The oldest comment is the root; its
 // ID is what a resolve request names.
-func groupGiteaCodeComments(comments []giteaReviewComment, resolvable bool) []Discussion {
+func groupGiteaCodeComments(comments []giteaReviewComment, patches map[string]string, resolvable bool) []Discussion {
 	sorted := slices.Clone(comments)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		a, b := parseTime(sorted[i].CreatedAt), parseTime(sorted[j].CreatedAt)
@@ -585,10 +681,7 @@ func groupGiteaCodeComments(comments []giteaReviewComment, resolvable bool) []Di
 	index := map[key]int{}
 	var threads []Discussion
 	for _, comment := range sorted {
-		line, oldSide := comment.Position, false
-		if line <= 0 && comment.OriginalPosition > 0 {
-			line, oldSide = comment.OriginalPosition, true
-		}
+		line, oldSide, _, _ := comment.target()
 		k := key{comment.Path, line, oldSide}
 		position, ok := index[k]
 		if !ok {
@@ -598,7 +691,7 @@ func groupGiteaCodeComments(comments []giteaReviewComment, resolvable bool) []Di
 				ID: id, ReplyID: id, CommentID: id, ReviewID: strconv.FormatInt(comment.ReviewID, 10), Kind: DiscussionCode, Author: comment.User.Login,
 				AuthorAvatar: safeWebURL(comment.User.AvatarURL), Body: comment.Body,
 				CreatedAt: parseTime(comment.CreatedAt), Path: comment.Path, Line: line, OldSide: oldSide,
-				Resolvable: resolvable,
+				Resolvable: resolvable, Outdated: giteaOutdated(comment, patches),
 			})
 			position = len(threads) - 1
 		} else {

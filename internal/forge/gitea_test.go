@@ -370,3 +370,13 @@ func TestGiteaSidebarSkipsTheAuthorAsReviewer(t *testing.T) {
 		t.Fatalf("reviewers = %+v", side.Reviewers)
 	}
 }
+
+func TestGiteaNamesADeletedSourceBranch(t *testing.T) {
+	var pull giteaPull
+	if err := json.Unmarshal([]byte(`{"number":9,"state":"closed","merged":true,"head":{"label":"topic/a","ref":"refs/pull/9/head"},"base":{"label":"main","ref":"main"}}`), &pull); err != nil {
+		t.Fatal(err)
+	}
+	if got := pull.changeRequest(); got.SourceBranch != "topic/a" || got.TargetBranch != "main" {
+		t.Fatalf("branches = %q into %q", got.SourceBranch, got.TargetBranch)
+	}
+}

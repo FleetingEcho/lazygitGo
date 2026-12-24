@@ -97,7 +97,7 @@ func (a *app) changeRequestActions(item forge.ChangeRequest) {
 	_, canDraft := a.requestOffer(forge.ActionDraft)
 	_, canClose := a.requestOffer(forge.ActionClose)
 	_, canReopen := a.requestOffer(forge.ActionReopen)
-	// Nobody approves their own request, so the button would never work.
+	// Where nobody approves their own request, the button would never work.
 	canApprove = canApprove && approve.Blocked != forge.BlockedOwnRequest
 	if canMerge {
 		button := navPrimaryButton(tr("Merge…")).
