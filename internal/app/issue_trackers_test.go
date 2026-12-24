@@ -142,7 +142,7 @@ func TestEveryRepositoryChoosesItsIssues(t *testing.T) {
 	if got := a.issueRules().number; got != "https://tracker.example.com/view?id={id}" {
 		t.Fatalf("#1234 leads to %q", got)
 	}
-	if a.sectionVisible(sectionIssues) || a.workspaceTab != sectionChanges || a.requestIssuesURL() != "" {
+	if a.sectionVisible(sectionIssues) || a.workspaceTab != sectionChanges || a.requestIssuesURL() != "https://tracker.example.com/" {
 		t.Fatalf("Issues page shown: %v, on page %d, button %q", a.sectionVisible(sectionIssues), a.workspaceTab, a.requestIssuesURL())
 	}
 
@@ -180,6 +180,55 @@ func TestEveryRepositoryChoosesItsIssues(t *testing.T) {
 	a.chooseIssues(key, nil)
 	if !a.issueRules().none() || a.sectionVisible(sectionIssues) {
 		t.Fatal("no source still links")
+	}
+}
+
+// A tracker known only by the address of an issue still has a page to open.
+func TestIssueTrackerPage(t *testing.T) {
+	for link, want := range map[string]string{
+		"https://jira.example.com/browse/{id}":             "https://jira.example.com/",
+		"https://example.com/jira/browse/{id}":             "https://example.com/jira/",
+		"https://example.com/bugs/view.php?id={id}":        "https://example.com/bugs/",
+		"https://tracker.example.com?id={id}":              "https://tracker.example.com/",
+		"https://example.com/team/issue/issue-{id}.html":   "https://example.com/team/",
+		"https://example.com:8443/{id}":                    "https://example.com:8443/",
+		"https://example.com/org/app/_workitems/edit/{id}": "https://example.com/org/app/_workitems/",
+		"": "",
+	} {
+		if got := (issueTracker{Link: link}).page(); got != want {
+			t.Errorf("%q opens %q, want %q", link, got, want)
+		}
+	}
+	list := "https://jira.example.com/browse/ABC"
+	if got := (issueTracker{Link: "https://jira.example.com/browse/{id}", ListURL: list}).page(); got != list {
+		t.Errorf("the given page was not used: %q", got)
+	}
+}
+
+// The Issues button follows the repository's choice.
+func TestIssuesButtonOpensTheChosenTracker(t *testing.T) {
+	h, _ := actionTestApp(t)
+	a := h.app
+	var opened string
+	a.openExternalURL = func(address string) { opened = address }
+	a.changeRequests.issuesURL = "https://github.com/octo/project/issues"
+	click := func(want string) {
+		t.Helper()
+		h.refresh()
+		h.refresh()
+		if err := h.tester.Click("Issues"); err != nil {
+			t.Fatalf("%v: %q", err, h.texts())
+		}
+		if opened != want {
+			t.Fatalf("opened %q, want %q", opened, want)
+		}
+	}
+	click("https://github.com/octo/project/issues")
+	id := adoptIssueTracker(&a.settings.IssueTrackers, issueTracker{Name: "Bugs", Link: "https://bugs.example.com/view?id={id}"})
+	a.chooseIssues(hostingBindingKey(a.remoteWebRepositoryKey()), []string{id})
+	click("https://bugs.example.com/")
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "issues-button", h.tester)
 	}
 }
 
