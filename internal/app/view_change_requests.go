@@ -86,6 +86,9 @@ type changeRequestsUIState struct {
 	// standing is what can be done to the selected request; nil until read.
 	standing    *forge.Standing
 	standingErr string
+	// viewer is the account the last standing was read with, kept while
+	// another request's is on its way.
+	viewer, viewerAvatar string
 	// creating is set while a new request's form is prepared or sent.
 	creating bool
 	// created is a request just opened here. A host's listing can lag behind
@@ -308,6 +311,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.readOnly = false
 	a.changeRequests.creating = false
 	a.changeRequests.created = nil
+	a.changeRequests.viewer, a.changeRequests.viewerAvatar = "", ""
 	a.changeRequests.search, a.changeRequests.searchApplied = "", ""
 	a.changeRequests.filters = changeRequestFilterValues{}
 	a.changeRequests.filterOpen = false

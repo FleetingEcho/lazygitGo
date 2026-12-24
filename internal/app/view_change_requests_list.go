@@ -949,7 +949,7 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 			said = saidAgo("opened %s", item.CreatedAt)
 		}
 		a.timelineComment(timelineCard{
-			author: item.Author, avatar: item.AuthorAvatar, said: said, when: item.CreatedAt, mine: a.requestCommentMine(item.Author),
+			author: item.Author, avatar: item.AuthorAvatar, said: said, when: item.CreatedAt, mine: func() bool { return a.requestCommentMine(item.Author) },
 			first: true, last: len(entries) == 0 && ended,
 			badges: func() { pill(tr("Author"), s.Palette.TextMuted, nil) },
 			body: func() {
@@ -985,9 +985,8 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 		a.timelineLocked(tr(hint))
 	}
 	if writable {
-		viewer, avatar := a.requestViewer(detail)
 		a.timelineWriter(timelineComposer{
-			id: "request", draft: &a.changeRequests.commentDraft, page: a.chosenRequestURL, viewer: viewer, avatar: avatar,
+			id: "request", draft: &a.changeRequests.commentDraft, page: a.chosenRequestURL, viewer: func() (string, string) { return a.requestViewer(detail) },
 			busy: func() bool { return a.changeRequests.mutationBusy },
 			post: func() {
 				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationComment, Body: a.changeRequests.commentDraft})
@@ -996,14 +995,16 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 	}
 }
 
-// requestViewer is who the comments are posted as, with their picture where
-// the request shows one of them already.
+// requestViewer is who the comments are posted as, with their picture. It is
+// read after the request itself, so what shows it has to follow it.
 func (a *app) requestViewer(detail forge.Detail) (name, avatar string) {
-	standing := a.changeRequests.standing
-	if standing == nil || standing.Viewer == "" {
-		return "", ""
+	name, avatar = a.changeRequests.viewer, a.changeRequests.viewerAvatar
+	if standing := a.changeRequests.standing; standing != nil && standing.Viewer != "" {
+		name, avatar = standing.Viewer, standing.ViewerAvatar
 	}
-	name = standing.Viewer
+	if name == "" || avatar != "" {
+		return name, avatar
+	}
 	if item, ok := a.selectedChangeRequest(); ok && strings.EqualFold(item.Author, name) {
 		return name, item.AuthorAvatar
 	}

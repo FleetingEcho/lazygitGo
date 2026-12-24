@@ -56,7 +56,8 @@ func (a githubAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 	var repo githubRepoSettings
 	var pull githubPullState
 	var viewer struct {
-		Login string `json:"login"`
+		Login     string `json:"login"`
+		AvatarURL string `json:"avatar_url"`
 	}
 	if err := a.get(ctx, "repos/{owner}/{repo}", &repo); err != nil {
 		return Standing{}, err
@@ -68,7 +69,7 @@ func (a githubAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 		return Standing{}, err
 	}
 	standing := githubStanding(repo, pull, viewer.Login)
-	standing.Viewer = viewer.Login
+	standing.Viewer, standing.ViewerAvatar = viewer.Login, safeWebURL(viewer.AvatarURL)
 	return standing, nil
 }
 

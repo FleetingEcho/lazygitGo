@@ -60,7 +60,7 @@ func (a giteaAdapter) standing(ctx context.Context, request ChangeRequest) (Stan
 		return Standing{}, err
 	}
 	standing := giteaStanding(repo, pull, viewer.Login)
-	standing.Viewer = viewer.Login
+	standing.Viewer, standing.ViewerAvatar = viewer.Login, safeWebURL(viewer.AvatarURL)
 	return standing, nil
 }
 

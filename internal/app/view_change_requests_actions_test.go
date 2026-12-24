@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"os"
 	"slices"
 	"testing"
 
@@ -250,6 +251,37 @@ func TestDeleteOwnComment(t *testing.T) {
 	}
 	if h.app.confirm == nil || h.app.confirm.message != "mine" {
 		t.Fatalf("confirm = %+v, want one for the viewer's comment", h.app.confirm)
+	}
+}
+
+// The account is read after the request, so the comment box and the reader's
+// own comments follow it without the conversation being drawn again.
+func TestCommentBoxShowsWhoWrites(t *testing.T) {
+	h, _ := actionTestApp(t)
+	cr := &h.app.changeRequests
+	next := *cr.detail
+	next.Discussions = []forge.Discussion{{ID: "2", CommentID: "2", Author: "me", Body: "mine"}}
+	standing := *cr.standing
+	standing.Viewer = "me"
+	cr.detail, cr.standing, cr.viewer = &next, nil, ""
+	h.refresh()
+	h.refresh()
+	if _, ok := h.tester.Find("You"); !ok {
+		t.Fatalf("the comment box has an empty face: %q", h.texts())
+	}
+	if _, ok := h.tester.Find("Delete comment"); ok {
+		t.Fatal("a comment was taken for the reader's before the account was known")
+	}
+	cr.standing = &standing
+	h.refresh()
+	if _, ok := h.tester.Find("You"); ok {
+		t.Fatal("the comment box did not follow the account")
+	}
+	if _, ok := h.tester.Find("Delete comment"); !ok {
+		t.Fatal("the reader's own comment cannot be deleted")
+	}
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "comment-face", h.tester)
 	}
 }
 

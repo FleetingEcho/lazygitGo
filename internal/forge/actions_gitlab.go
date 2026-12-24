@@ -68,7 +68,8 @@ func (a gitlabAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 	var project gitlabProjectSettings
 	var merge gitlabState
 	var viewer struct {
-		Username string `json:"username"`
+		Username  string `json:"username"`
+		AvatarURL string `json:"avatar_url"`
 	}
 	if err := a.get(ctx, gitlabProject, &project); err != nil {
 		return Standing{}, err
@@ -86,7 +87,7 @@ func (a gitlabAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 		approvals = &read
 	}
 	standing := gitlabStanding(project, merge, approvals, viewer.Username)
-	standing.Viewer = viewer.Username
+	standing.Viewer, standing.ViewerAvatar = viewer.Username, safeWebURL(viewer.AvatarURL)
 	return standing, nil
 }
 

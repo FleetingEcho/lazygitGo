@@ -54,6 +54,9 @@ func (a *app) loadChangeRequestStanding(item forge.ChangeRequest, client forge.C
 					a.changeRequests.standingErr = safeError(err)
 				} else {
 					a.changeRequests.standing, a.changeRequests.standingErr = &standing, ""
+					if standing.Viewer != "" {
+						a.changeRequests.viewer, a.changeRequests.viewerAvatar = standing.Viewer, standing.ViewerAvatar
+					}
 				}
 				return true
 			})

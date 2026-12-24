@@ -110,7 +110,7 @@ func (a *app) activityThread(detail forge.Detail, d forge.Discussion, first, las
 	}
 	item, _ := a.selectedChangeRequest()
 	card := timelineCard{
-		author: d.Author, avatar: d.AuthorAvatar, said: said, when: d.CreatedAt, mine: a.requestCommentMine(d.Author),
+		author: d.Author, avatar: d.AuthorAvatar, said: said, when: d.CreatedAt, mine: func() bool { return a.requestCommentMine(d.Author) },
 		first: first, last: last,
 		badges: func() {
 			if d.ID == pendingComment {
@@ -233,18 +233,24 @@ func (a *app) threadMessages(d forge.Discussion) {
 
 // requestCommentMine says the comment is the viewer's own.
 func (a *app) requestCommentMine(author string) bool {
-	standing := a.changeRequests.standing
-	return standing != nil && standing.Viewer != "" && strings.EqualFold(standing.Viewer, author)
+	viewer := a.changeRequests.viewer
+	if standing := a.changeRequests.standing; standing != nil && standing.Viewer != "" {
+		viewer = standing.Viewer
+	}
+	return viewer != "" && strings.EqualFold(viewer, author)
 }
 
 // deleteCommentButton removes a comment of the viewer's own, after asking.
 func (a *app) deleteCommentButton(d forge.Discussion) {
-	if d.CommentID == "" || d.System || !a.requestCommentMine(d.Author) || a.requestReadOnly() {
+	if d.CommentID == "" || d.System {
 		return
 	}
-	iconButton("Delete comment", "Delete comment", trashIcon,
-		liveBool(func() bool { return a.changeRequests.mutationBusy }),
-		func() { a.confirmDeleteComment(d) })
+	// Whose comment it is can be known only after the comment shows.
+	ui.Show(liveBool(func() bool { return a.requestCommentMine(d.Author) && !a.requestReadOnly() }), func() {
+		iconButton("Delete comment", "Delete comment", trashIcon,
+			liveBool(func() bool { return a.changeRequests.mutationBusy }),
+			func() { a.confirmDeleteComment(d) })
+	})
 }
 
 func (a *app) confirmDeleteComment(d forge.Discussion) {

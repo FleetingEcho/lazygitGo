@@ -98,7 +98,7 @@ type timelineCard struct {
 	author, avatar string
 	said           string // what follows the name, as "commented 2 days ago"
 	when           time.Time
-	mine           bool // the reader's own, which is tinted
+	mine           func() bool // the reader's own, which is tinted
 	first, last    bool
 	badges         func() // at the right of the head
 	under          func() // a line below the head's
@@ -110,12 +110,20 @@ func (a *app) timelineComment(c timelineCard) {
 	timelineRow(timelineAvatarSize, c.first, c.last, func() {
 		a.timelineAvatar(c.author, c.avatar)
 	}, func() {
-		border, head := s.Palette.Border, s.Palette.Surface
-		if c.mine {
-			border, head = s.Palette.Accent.Alpha(0.45), s.Palette.Accent.Alpha(0.10)
-		}
-		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.Overflow(s.Clip), s.BorderColor(border), hostingRadius()).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(7, 8, 7, 14), s.Background(head)).Children(func() {
+		border := restyled(func(*ui.Theme) s.Attr {
+			if c.mine() {
+				return s.BorderColor(s.Palette.Accent.Alpha(0.45))
+			}
+			return s.BorderColor(s.Palette.Border)
+		})
+		head := restyled(func(*ui.Theme) s.Attr {
+			if c.mine() {
+				return s.Background(s.Palette.Accent.Alpha(0.10))
+			}
+			return s.Background(s.Palette.Surface)
+		})
+		ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.Overflow(s.Clip), border, hostingRadius()).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.Padding(7, 8, 7, 14), head).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(7), s.Align(s.Center), s.MinHeight(22)).Children(func() {
 					ui.Text(c.author).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.NoShrink(true))
 					if c.said != "" {
@@ -244,17 +252,27 @@ func (a *app) timelineEvent(note forge.Discussion, isFirst, last bool, labels ma
 
 // timelineComposer is the box at the end of a conversation.
 type timelineComposer struct {
-	id             string
-	draft          *string
-	page           func() string
-	viewer, avatar string
-	busy           func() bool
-	extra          func() // buttons before Post
-	post           func()
+	id     string
+	draft  *string
+	page   func() string
+	viewer func() (name, avatar string)
+	busy   func() bool
+	extra  func() // buttons before Post
+	post   func()
 }
 
 func (a *app) timelineWriter(c timelineComposer) {
-	timelineRow(timelineAvatarSize, false, true, func() { a.timelineAvatar(c.viewer, c.avatar) }, func() {
+	timelineRow(timelineAvatarSize, false, true, func() {
+		type person struct{ name, avatar string }
+		ui.DynamicOn(live(func() person {
+			name, avatar := c.viewer()
+			if name == "" {
+				// Not known yet, or the host does not say.
+				name = tr("You")
+			}
+			return person{name, avatar}
+		}), func(p person) { a.timelineAvatar(p.name, p.avatar) })
+	}, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(9), s.Padding(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border), hostingRadius()).Children(func() {
 			a.writingBox(c.id, c.draft, c.page, 140, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() {
 				textArea(bind(c.draft)).Placeholder(tr("Write a comment using Markdown")).Label(tr("Add comment")).Style(s.Height(176), s.Width(s.Fill))

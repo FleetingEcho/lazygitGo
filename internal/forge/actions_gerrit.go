@@ -70,7 +70,11 @@ func (a gerritAdapter) standing(ctx context.Context, request ChangeRequest) (Sta
 	if err := json.Unmarshal(data, &revisions); err != nil {
 		return Standing{}, fmt.Errorf("decode Gerrit change: %w", err)
 	}
-	return gerritStanding(change, revisions.Revisions[change.CurrentRevision].Actions, viewer.AccountID), nil
+	standing := gerritStanding(change, revisions.Revisions[change.CurrentRevision].Actions, viewer.AccountID)
+	// The address only completes a picture's relative link.
+	root, _, _ := a.c.gerritTarget(ctx)
+	standing.Viewer, standing.ViewerAvatar = viewer.displayName(), viewer.avatar(root)
+	return standing, nil
 }
 
 func gerritStanding(change gerritActionChange, revision map[string]gerritAction, viewer int) Standing {
