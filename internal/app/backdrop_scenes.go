@@ -28,6 +28,8 @@ type backdropScene struct {
 	gathers bool
 	// shows is set where the user chooses between a program and chance.
 	shows bool
+	// fished is set where the user chooses how many boats there are.
+	fished bool
 	// faint scenes cover more of a panel, so they stay further behind its text.
 	faint bool
 	// rate is how many pictures show in a second, backdropRate when 0.
@@ -60,7 +62,7 @@ var backdropScenes = map[string]*backdropScene{
 	"lanterns": {layOut: layOutLanterns,
 		night: sceneTints("#ff9c40", "#ffb257", "#ff8136", "#ffc56c"), day: sceneTints("#e07a1c", "#e8912f", "#d8601a", "#eba83c")},
 	// Far hills, near hills, the moon of a dark theme, and what moves among them.
-	"ink": {faint: true, rate: inkRate, paint: paintInk,
+	"ink": {faint: true, fished: true, rate: inkRate, paint: paintInk,
 		night: sceneTints("#8ea6bd", "#c2d0dc", "#f4ebd2", "#dfe8f0"), day: sceneTints("#6c7d8c", "#2b3640", "#2b3640", "#1f272e")},
 	"fireflies": {layOut: layOutFireflies,
 		night: sceneTints("#e8f26b", "#ffd96a", "#c6f07a", "#ffe9a0"), day: sceneTints("#c79a12", "#d08a1a", "#9aa61e", "#c9a02c")},
@@ -83,6 +85,8 @@ type backdropTune struct {
 	Deep *float64 `json:"deep,omitempty"`
 	// Random has fireworks come by chance and not in a program.
 	Random bool `json:"random,omitempty"`
+	// Boats is how many go out to fish, inkBoatsUsual when 0.
+	Boats int `json:"boats,omitempty"`
 }
 
 const defaultLie, maxLie = 30.0, 120.0
@@ -129,6 +133,8 @@ type sceneChoice struct {
 	// random has fireworks come by chance, and seed sets which there are.
 	random bool
 	seed   int
+	// boats is how many go out to fish.
+	boats int
 }
 
 var currentScene atomic.Pointer[sceneChoice]
@@ -140,7 +146,7 @@ func setScene(settings appSettings) {
 		return
 	}
 	tune := settings.BackdropTunes[settings.BackdropEffect]
-	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, seed: fireworkSeed}
+	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: normalizeInkBoats(tune.Boats), seed: fireworkSeed}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
