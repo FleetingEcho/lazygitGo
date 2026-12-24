@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // The pictures in descriptions and comments. A hosting page pastes them as HTML
@@ -259,7 +261,9 @@ var commentImageClient = &http.Client{CheckRedirect: func(req *http.Request, via
 	return nil
 }}
 
-func (c commentImages) load(address string) (ui.ImageSource, error) {
+// load runs on a goroutine of the Markdown view's.
+func (c commentImages) load(address string) (source ui.ImageSource, err error) {
+	defer safego.Catch(&err)
 	ctx, cancel := context.WithTimeout(c.ctx, commentImageTimeout)
 	defer cancel()
 	key := c.page + "\n" + address

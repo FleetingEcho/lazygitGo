@@ -23,7 +23,7 @@ const hiddenCommitListKept = 10_000
 // releaseMemory hands freed memory back to the system after a list is cut. It
 // waits for the page that showed the list to be taken down.
 var releaseMemory = func() {
-	time.AfterFunc(time.Second, debug.FreeOSMemory)
+	safeAfterFunc(time.Second, debug.FreeOSMemory)
 }
 
 // leaveCommitList is called as target's page is left for the section tab.

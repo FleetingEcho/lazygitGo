@@ -615,18 +615,18 @@ func (s *shell) view() {
 		st.Background(st.Palette.Surface), st.TextColor(st.Palette.Text), st.MaxWidth(340),
 		st.Shadow(st.BoxShadow{Y: 8, Blur: 24, Color: st.RGBA(0, 0, 0, 0.28)})))
 	followSettings(s.activeApp)
-	ui.AfterFrame(s.followResourceFrame)
+	ui.AfterFrame(safeEvent0(s.followResourceFrame))
 	s.registerShortcuts()
 	// The notifications start on the page's own top edge, below the title bar
 	// and its divider.
 	chrome := max(float32(titleBarHeight), ui.Untrack(window.TitleBar().Get).Height) + 1
 	toastViewport(chrome)
-	ui.Watch(live(s.activeApp), func(_, previous *app) {
+	ui.Watch(live(s.activeApp), safeEvent2(func(_, previous *app) {
 		if previous != nil {
 			previous.dismissToasts(window)
 		}
-	})
-	ui.Watch(func() int { return uiRevision().Get() }, func(_, _ int) { s.followState() })
+	}))
+	ui.Watch(func() int { return uiRevision().Get() }, safeEvent2(func(_, _ int) { s.followState() }))
 	drawn := ""
 	ui.DynamicOn(func() string {
 		trackUI()

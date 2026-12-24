@@ -19,7 +19,7 @@ const (
 )
 
 // scheduleWorkspaceSymbols waits for a pause in the typing.
-var scheduleWorkspaceSymbols = func(delay time.Duration, run func()) { time.AfterFunc(delay, run) }
+var scheduleWorkspaceSymbols = func(delay time.Duration, run func()) { safeAfterFunc(delay, run) }
 
 // workspaceSymbol is a symbol of any file that a language server knows.
 type workspaceSymbol struct {

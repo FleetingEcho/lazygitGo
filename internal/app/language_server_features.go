@@ -59,10 +59,10 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 	if !strings.EqualFold(filepath.Ext(document.path), ".go") && !a.isAdditionalLanguageServerPath(document.path) {
 		// No language server reads this file, but its lines still have a
 		// history in the repository.
-		document.state.ContextMenu = func(menu *ui.Menu) {
+		document.state.ContextMenu = safeEvent(func(menu *ui.Menu) {
 			menu.Separator()
 			a.codeDocumentRepositoryMenu(menu, document)
-		}
+		})
 		return
 	}
 	// Force the first rendered frame to request document-wide features even
@@ -71,37 +71,37 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 	document.symbolVersion = ^uint64(0)
 	document.inlayVersion = ^uint64(0)
 	document.semanticVersion = ^uint64(0)
-	document.state.OnHover = func(request editor.HoverRequest) {
+	document.state.OnHover = safeEvent(func(request editor.HoverRequest) {
 		if strings.EqualFold(filepath.Ext(document.path), ".go") {
 			a.requestGoLanguageHover(document, request)
 		} else {
 			a.requestAdditionalLanguageHover(document, request)
 		}
-	}
+	})
 	document.state.RenderHover = func(panel ui.Element, hover *editor.HoverCard) {
 		renderGoLanguageHover(panel, hover, document)
 	}
-	document.state.OnDefinition = func(offset int) {
+	document.state.OnDefinition = safeEvent(func(offset int) {
 		if strings.EqualFold(filepath.Ext(document.path), ".go") {
 			a.requestGoLanguageDefinition(document, offset)
 		} else {
 			a.requestAdditionalLanguageDefinition(document, offset)
 		}
-	}
-	document.state.OnCompletion = func(request editor.CompletionRequest) {
+	})
+	document.state.OnCompletion = safeEvent(func(request editor.CompletionRequest) {
 		if strings.EqualFold(filepath.Ext(document.path), ".go") {
 			a.requestGoLanguageCompletions(document, request)
 		} else {
 			a.requestAdditionalLanguageCompletions(document, request)
 		}
-	}
+	})
 	document.state.RenderCompletions = func(panel ui.Element, menu *editor.CompletionMenu) {
 		a.renderLanguageCompletions(panel, menu, document)
 	}
-	document.state.ContextMenu = func(menu *ui.Menu) {
+	document.state.ContextMenu = safeEvent(func(menu *ui.Menu) {
 		a.codeDocumentContextMenu(menu, document)
-	}
-	document.state.OnInput = func(event editor.InputEvent) bool {
+	})
+	document.state.OnInput = safeEventBool(func(event editor.InputEvent) bool {
 		a.followLanguageCompletions(document)
 		if event.Kind != editor.InputKeyDown {
 			return false
@@ -119,7 +119,7 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 			return true
 		}
 		return false
-	}
+	})
 }
 
 func languageServerPositionAt(text string, offset int) languageServerPosition {

@@ -370,14 +370,14 @@ func (a *app) compareModeTabs() {
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), s.TextColor(s.Palette.TextMuted),
 				s.Hover(s.TextColor(s.Palette.Text)),
 				s.Checked(s.TextColor(s.Palette.Text), s.FontWeight(s.Bold)))
-			tab.Draw(func(p *ui.Painter, r ui.Rect) {
+			tab.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 				if int(a.compare.mode) != index {
 					return
 				}
 				theme := ui.Untrack(window.Theme)
 				inset, height := theme.Space(1.5), theme.Space(0.5)
 				p.Fill(ui.Rect{X: r.X + inset, Y: r.Y + r.H - height, W: r.W - 2*inset, H: height}, theme.Accent, height/2)
-			})
+			}))
 			ui.Watch(live(func() int { return int(a.compare.mode) }), func(_, _ int) { tab.Repaint() })
 			tab.Children(func() { ui.Text(tr(mode.label)).Style(s.SingleLine(true)) })
 		}
@@ -580,10 +580,10 @@ func (a *app) compareCommitRow(commit repository.Commit, row ui.ListRow) {
 		})
 	})
 	element.ObserveInput(a.rightClickChooses(handler(func() { a.compare.commits.selected = row.Index() })))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.commitRowMenuWithHistory(m, commit, services, false)
 		redraw()
-	})
+	}))
 }
 
 // compareShownDiff is the diff on screen in the Compare section, for the

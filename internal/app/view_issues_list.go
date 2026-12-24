@@ -212,11 +212,11 @@ func (a *app) issueRow(issue forge.Issue, row ui.ListRow) {
 	})
 	choose := handler(func() { a.chooseIssueRow(row.Index()) })
 	line.ObserveInput(a.rightClickChooses(choose))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		canBrowse := issue.URL != "" && a.openExternalURL != nil
 		m.Item(tr("Open in browser")).Disabled(!canBrowse).OnClick(handler(func() { a.openExternalURL(issue.URL) }))
 		m.Separator()
 		m.Item(tr("Copy link")).Disabled(issue.URL == "").OnClick(handler(func() { a.notifyCopied(services, "issue link", issue.URL) }))
 		m.Item(tr("Copy title")).OnClick(handler(func() { a.notifyCopied(services, "issue title", issue.Title) }))
-	})
+	}))
 }

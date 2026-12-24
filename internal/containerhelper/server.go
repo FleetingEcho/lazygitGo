@@ -27,6 +27,8 @@ import (
 	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // outputDelay is how long a command that has ended waits for processes it left
@@ -71,7 +73,12 @@ func Serve(conn net.Conn) error {
 		if err != nil {
 			continue
 		}
-		sessions.Go(func() { server.session(channel, in) })
+		sessions.Go(func() {
+			// One session's fault must not end the others.
+			defer safego.Recover()
+			defer channel.Close()
+			server.session(channel, in)
+		})
 	}
 	// Each session's requests end with the connection, and it stops its own.
 	sessions.Wait()
@@ -193,7 +200,10 @@ func (s *server) session(channel ssh.Channel, requests <-chan *ssh.Request) {
 			var value struct{ Name string }
 			if ssh.Unmarshal(request.Payload, &value) == nil && value.Name == "sftp" && !started {
 				started, ok = true, true
-				done.Go(func() { s.serveFiles(channel) })
+				done.Go(func() {
+					defer safego.Recover()
+					s.serveFiles(channel)
+				})
 			}
 		case "exec", "shell":
 			var value struct{ Command string }
@@ -262,10 +272,12 @@ func (s *server) startCommand(channel ssh.Channel, command *exec.Cmd, done *sync
 	}
 	current := started(command)
 	go func() {
+		defer safego.Recover()
 		_, _ = io.Copy(stdin, channel)
 		_ = stdin.Close()
 	}()
 	done.Go(func() {
+		defer safego.Recover()
 		err := command.Wait()
 		current.finished()
 		sendExit(channel, exitCode(command, err))
@@ -279,13 +291,15 @@ func (s *server) startTerminal(channel ssh.Channel, command *exec.Cmd, window *p
 		return nil, nil, err
 	}
 	current := started(command)
-	go func() { _, _ = io.Copy(terminal, channel) }()
+	safego.Go(func() { _, _ = io.Copy(terminal, channel) })
 	output := make(chan struct{})
 	go func() {
 		defer close(output)
+		defer safego.Recover()
 		_, _ = io.Copy(channel, terminal)
 	}()
 	done.Go(func() {
+		defer safego.Recover()
 		err := command.Wait()
 		current.finished()
 		select {

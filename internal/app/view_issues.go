@@ -573,5 +573,5 @@ func (a *app) issuesWebURL() string {
 
 func (a *app) issueMarkdownOptions(detail forge.IssueDetail) *markdown.Options {
 	images := a.commentImages(a.issueWorkContext(), detail.Issue.URL, detail.Images)
-	return &markdown.Options{OnLink: a.openMarkdownLink, LoadImage: images.load}
+	return &markdown.Options{OnLink: safeEventBool(a.openMarkdownLink), LoadImage: images.load}
 }

@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/egoist/mygo/ui/editor"
 )
 
@@ -155,6 +156,7 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 	if options.rank != nil && options.rank.streaming {
 		preview = options.rank.preview
 	}
+	var failed error
 	flush := func() bool {
 		// Bound time to first paint even for a file with millions of hits.
 		scanLimit := limit - len(matches)
@@ -166,7 +168,7 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 			scanner.prefetched, _ = wslSearchRead(ctx, resolvedRoot, pending)
 		}
 		results := make([][]workspaceSearchMatch, len(pending))
-		var wg sync.WaitGroup
+		var wg safego.Group
 		for worker := range min(workers, len(pending)) {
 			wg.Go(func() {
 				for i := worker; i < len(pending) && ctx.Err() == nil; i += workers {
@@ -174,7 +176,9 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 				}
 			})
 		}
-		wg.Wait()
+		if failed = wg.Wait(); failed != nil {
+			return true
+		}
 		if preview != nil && ctx.Err() == nil {
 			total := len(matches)
 			for _, found := range results {
@@ -220,13 +224,13 @@ func searchWorkspaceFilesGoWithOptions(ctx context.Context, root string, paths [
 			continue
 		}
 		if pending = append(pending, cleaned); len(pending) == batchSize && flush() {
-			return matches, nil
+			return matches, failed
 		}
 	}
 	if len(pending) > 0 {
 		flush()
 	}
-	return matches, nil
+	return matches, failed
 }
 
 // workspaceFileScanner finds the matches in single files for the built-in

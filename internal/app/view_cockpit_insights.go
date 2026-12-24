@@ -106,11 +106,11 @@ func (a *app) cockpitYearButton() {
 		Tooltip(live(func() string { return label + " · " + strconv.Itoa(a.heatmapYear()) }))
 	button.Style(s.Padding(4, 8), s.Gap(6), s.Align(s.Center), cockpitRadius(0), s.NoShrink(true),
 		s.Hover(s.Background(s.Palette.SurfaceHover)))
-	button.PopoverMenuButton(func(m *ui.Menu) {
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		for _, year := range a.heatmapYears() {
 			m.Item(strconv.Itoa(year)).Checked(year == a.heatmapYear()).OnClick(handler(func() { a.selectHeatYear(year) }))
 		}
-	})
+	}))
 	keepStopArrows(button)
 	button.Children(func() {
 		ui.Text(live(func() string { return strconv.Itoa(a.heatmapYear()) })).
@@ -492,9 +492,9 @@ func (a *app) cockpitHeatPlot(points []heatLinePoint, weekCount int, width float
 					return true
 				}
 				return false
-			})).Draw(func(p *ui.Painter, r ui.Rect) {
+			})).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 				drawCockpitHeatPlot(p, r, points, maxCount, hovered)
-			})
+			}))
 			plot.Children(func() {
 				for i, point := range points {
 					tip := point.date.Format("2006-01-02") + " · " + contributorCountLabel(point.count)

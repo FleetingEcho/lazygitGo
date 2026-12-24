@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Code search indexes are file-level trigram indexes (internal/flitindex). An
@@ -237,7 +238,22 @@ func openLiveFlitWithLimit(parent, ctx context.Context, dir, root string, paths,
 	}
 	l.restore()
 	ready := make(chan struct{})
-	go l.watch(paths, ready)
+	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				safego.Report(recovered)
+				// The opening waits for ready, and the files are compared by
+				// time from now on.
+				select {
+				case <-ready:
+				default:
+					close(ready)
+				}
+				l.watchFailed()
+			}
+		}()
+		l.watch(paths, ready)
+	}()
 	<-ready
 	// Inside WSL only the files that differ are worth visiting one by one.
 	var current map[string]codeSearchIndexFile

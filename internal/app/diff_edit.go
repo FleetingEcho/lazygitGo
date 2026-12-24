@@ -152,7 +152,7 @@ func (a *app) adoptDiffViewer(path string) {
 func (a *app) editOnClick(view ui.Element, path string) {
 	var from ui.Point
 	var plain, clicked bool
-	view.ObserveInput(func(event ui.InputEvent) {
+	view.ObserveInput(safeEvent(func(event ui.InputEvent) {
 		if event.Kind == ui.InputKeyDown && a.typingInLockedDiff() && typingKey(event) {
 			change, _ := a.detailChange()
 			title, advice, _ := lockedDiff(change)
@@ -177,7 +177,7 @@ func (a *app) editOnClick(view ui.Element, path string) {
 				redraw()
 			}
 		}
-	})
+	}))
 	// The observer hears a click before the diff does. Which side it landed on,
 	// and whether a button took it instead, is known once the frame is done.
 	ui.AfterFrame(safeEvent0(func() {
@@ -613,7 +613,7 @@ func (a *app) scheduleTypedCounts(path string) {
 	if a.typedTimer != nil {
 		a.typedTimer.Stop()
 	}
-	a.typedTimer = time.AfterFunc(typedCountDelay, func() {
+	a.typedTimer = safeAfterFunc(typedCountDelay, func() {
 		a.update(func() { a.refreshTypedCounts(path) })
 	})
 }

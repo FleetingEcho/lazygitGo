@@ -202,7 +202,7 @@ func paintCircuit(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, s
 	seconds := math.Mod(now.seconds*now.choice.speed, 7200)
 	fast := p.Accelerated()
 	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
-	p.Clip(r, panelRadius(p, r, sheet), func() {
+	clipPaint(p, r, panelRadius(p, r, sheet), func() {
 		for _, part := range board.parts {
 			x, y := sheet.X+part.x, sheet.Y+part.y
 			left, right := x-circuitGlow, x+part.long+1

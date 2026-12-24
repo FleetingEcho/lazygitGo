@@ -13,6 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"unicode"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Discovery contains one location per common Git directory. Unreadable
@@ -155,13 +157,25 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 			record(Repo{ID: cleanGitDir(common), Path: dir, Bare: bare}, primary || bare)
 		}
 	}
+	// contained has a panic end the scan with an error. The worker goes on:
+	// others wait for it to count its folder and to take the next candidate.
+	contained := func(work func()) {
+		var err error
+		defer func() {
+			if err != nil {
+				fail(err)
+			}
+		}()
+		defer safego.Catch(&err)
+		work()
+	}
 	for range discoverChecks {
 		checks.Go(func() {
 			for c := range checking {
 				if ctx.Err() != nil {
 					return
 				}
-				check(c.dir, c.bare, c.primary)
+				contained(func() { check(c.dir, c.bare, c.primary) })
 			}
 		})
 	}
@@ -242,7 +256,7 @@ func (g Git) DiscoverWith(ctx context.Context, root string, opts DiscoverOptions
 				stack[len(stack)-1] = ""
 				stack = stack[:len(stack)-1]
 				mu.Unlock()
-				read(dir)
+				contained(func() { read(dir) })
 				mu.Lock()
 				pending--
 				if pending == 0 {

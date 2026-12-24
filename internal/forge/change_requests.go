@@ -12,8 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 type Provider string
@@ -190,7 +191,7 @@ func (c *cliClient) searchGitHub(ctx context.Context, query Query, filter StateF
 	searches := query.githubSearches()
 	found := make([][]ChangeRequest, len(searches))
 	errs := make([]error, len(searches))
-	var reads sync.WaitGroup
+	var reads safego.Group
 	for i, search := range searches {
 		reads.Go(func() {
 			// gh has no page option: read everything up to this page, drop the rest.
@@ -203,7 +204,9 @@ func (c *cliClient) searchGitHub(ctx context.Context, query Query, filter StateF
 			errs[i] = err
 		})
 	}
-	reads.Wait()
+	if err := reads.Wait(); err != nil {
+		return nil, err
+	}
 	for _, err := range errs {
 		if err != nil {
 			return nil, err

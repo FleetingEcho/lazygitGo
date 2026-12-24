@@ -176,10 +176,10 @@ func (a *app) overviewRow(o *overviewState, row overviewCommit, made time.Time) 
 	}
 	card := ui.Column().Style(s.Width(s.Fill), s.NoShrink(true))
 	if w := a.workbench; w != nil {
-		card.PopoverMenu(func(m *ui.Menu) {
+		card.PopoverMenu(safeEvent(func(m *ui.Menu) {
 			m.Item(tr("View diff")).OnClick(handler(func() { a.openWorkbenchDiffAt(w, row.Repo, row.Commit) }))
 			m.Item(tr("Reveal in Workbench")).OnClick(handler(func() { a.showRepositories(row.Repo) }))
-		})
+		}))
 	}
 	card.Children(func() {
 		ui.DynamicOn(live(func() shape {

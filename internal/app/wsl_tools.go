@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Language servers and formatters of a repository inside WSL are the
@@ -45,7 +46,7 @@ func wslProgram(distro, program string) (string, bool) {
 		// An old answer is still given at once, and checked again behind it:
 		// this is asked while drawing.
 		if time.Since(found.at) >= wslProgramMemory && wslPrograms.CompareAndSwap(key, entry, wslProgramEntry{found.path, time.Now()}) {
-			go findWSLProgram(distro, name, key)
+			safego.Go(func() { findWSLProgram(distro, name, key) })
 		}
 		return found.path, found.path != ""
 	}

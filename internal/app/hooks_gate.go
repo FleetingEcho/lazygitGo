@@ -391,7 +391,7 @@ func (a *app) guardHooks(stage hookStage, branch string, limit time.Duration, ev
 	var shown *confirmRequest
 	// Only the update callbacks below touch pending and shown: they run in turn
 	// on the window's thread.
-	timer := time.AfterFunc(hookDialogDelay, func() {
+	timer := safeAfterFunc(hookDialogDelay, func() {
 		a.update(func() {
 			if !pending || generation != a.generation || a.confirm != nil {
 				return

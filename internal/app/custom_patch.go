@@ -767,7 +767,7 @@ func (a *app) customPatchEntriesFooter() {
 			ui.Text(tr("Single-source changes only; preview the patch and destination before rewriting.")).
 				Style(s.TextColor(s.Palette.TextMuted), smallText(2))
 			button := navButton(tr("History actions"))
-			button.PopoverMenuButton(a.customPatchHistoryMenu)
+			button.PopoverMenuButton(safeEvent(a.customPatchHistoryMenu))
 			keepStopArrows(button)
 			button.Disabled(liveBool(empty))
 		})

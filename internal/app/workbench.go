@@ -741,7 +741,7 @@ func (a *app) armWorkbenchTick(w *workbenchState) {
 	if w.tick != nil {
 		w.tick.Stop()
 	}
-	w.tick = time.AfterFunc(workbenchAutoRefresh, func() {
+	w.tick = safeAfterFunc(workbenchAutoRefresh, func() {
 		a.update(func() {
 			if a.workbench != w || !w.visible {
 				return
@@ -870,7 +870,7 @@ func (a *app) scheduleWorkbenchRebuild(w *workbenchState, keys bool) {
 		return
 	}
 	gen := w.sched.Gen()
-	w.rebuildTimer = time.AfterFunc(workbenchRebuildDelay, func() {
+	w.rebuildTimer = safeAfterFunc(workbenchRebuildDelay, func() {
 		a.update(func() {
 			if a.workbenchCurrent(w, gen) && w.rebuildTimer != nil {
 				apply()
@@ -996,7 +996,7 @@ func (a *app) afterWorkbenchChange(w *workbenchState) {
 	if w.saveTimer != nil {
 		w.saveTimer.Stop()
 	}
-	w.saveTimer = time.AfterFunc(workbenchSaveDelay, func() {
+	w.saveTimer = safeAfterFunc(workbenchSaveDelay, func() {
 		a.update(func() {
 			if a.workbench == w {
 				a.saveWorkbenchNow()

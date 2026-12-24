@@ -232,7 +232,7 @@ func (a *app) readHistoryChanges(cursor repository.HistoryChangeCursor) {
 	// a large repository can take minutes and still be moving.
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	var idle atomic.Bool
-	timer := time.AfterFunc(historyChangesIdleTimeout, func() { idle.Store(true); cancel() })
+	timer := safeAfterFunc(historyChangesIdleTimeout, func() { idle.Store(true); cancel() })
 	search.cancel = func() { timer.Stop(); cancel() }
 
 	publish := func(page repository.HistoryChangePage, finished bool, err error) {
@@ -364,10 +364,10 @@ func (a *app) historyChangesInput() {
 				input := ui.TextInputBase(bind(&draft.Text)).Placeholder(tr("Text to find in changes. You can paste several lines"))
 				input.OnSubmit(handler(a.startHistoryChanges))
 				// One line would take the line breaks of pasted code for spaces.
-				input.OnPaste(func(pasted string) bool {
+				input.OnPaste(safeEventBool(func(pasted string) bool {
 					from, to := input.TextSelection()
 					return a.pasteHistoryChangesLines(pasted, from, to)
-				})
+				}))
 				recordedField(input.Element).Ref(&search.focus).Label(tr(textLabel)).Style(grow,
 					s.Background(s.Transparent), s.BorderWidth(0), s.Padding(0), s.Height(30)).AutoFocus()
 				expand()
@@ -405,12 +405,12 @@ func (a *app) historyChangesEditor() {
 	area := textArea(bind(&draft.Text))
 	area.OnSubmit(handler(a.startHistoryChanges))
 	// Only the count of a text takes in several lines.
-	area.OnPaste(func(pasted string) bool {
+	area.OnPaste(safeEventBool(func(pasted string) bool {
 		if strings.Contains(strings.TrimRight(pasted, "\r\n"), "\n") {
 			draft.Occurrences = true
 		}
 		return false
-	})
+	}))
 	area.Label(tr("Text to find in changes")).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Font("monospace")).AutoFocus()
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Text(live(func() string {

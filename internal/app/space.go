@@ -435,10 +435,10 @@ var backdropScrollsUntil time.Time
 // between two scrolls. It only listens: whatever takes the scroll still does.
 func smoothBackdrop(el ui.Element) ui.Element {
 	window := ui.Current()
-	return el.OnScroll(func(ui.ScrollEvent) bool {
+	return el.OnScroll(safeEventBool(func(ui.ScrollEvent) bool {
 		backdropScrollsUntil = window.Now().Add(backdropScrolling)
 		return false
-	})
+	}))
 }
 
 // withBackdrop has draw paint a part of the effect on el. Unless the
@@ -447,11 +447,11 @@ func smoothBackdrop(el ui.Element) ui.Element {
 // more than the effect does.
 func withBackdrop(el ui.Element, draw func(p *ui.Painter, r ui.Rect)) ui.Element {
 	active := ui.Current().WindowActive()
-	el.Draw(func(p *ui.Painter, r ui.Rect) {
+	el.Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		backdropAway = !active.Peek()
 		backdropPaused = backdropAway && !backdropUnfocused.Load()
 		draw(p, r)
-	})
+	}))
 	shown := backdropChoices.Load()
 	ui.Effect(func() {
 		if active.Get() {
@@ -540,7 +540,7 @@ func drawSpaceStars(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	tints := spaceTints[dark]
 	fast := p.Accelerated()
 	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
-	p.Clip(r, 0, func() {
+	clipPaint(p, r, 0, func() {
 		for _, seen := range spaceSky.stars {
 			star := seen.star
 			reach := max(2.5*star.size, 2.2*star.halo, star.cross)

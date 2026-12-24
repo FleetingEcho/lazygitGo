@@ -916,11 +916,11 @@ func (a *app) lineHistoryRow(index int, change repository.LineChange) {
 	services := currentServices()
 	// A right click chooses the row first, so the highlight and the menu agree.
 	row.ObserveInput(a.rightClickChooses(handler(func() { a.selectLineChange(index) })))
-	row.PopoverMenu(func(m *ui.Menu) {
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.selectLineChange(index)
 		a.lineHistoryRowMenu(m, change, services)
 		redraw()
-	})
+	}))
 	row.Children(func() {
 		// The author's picture is on the left, as in the History list; the
 		// subject and, under it, the hash, name and age are beside it.

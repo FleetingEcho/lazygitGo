@@ -125,7 +125,7 @@ func headerMoreButton(build func(*ui.Menu)) {
 	more := navButtonBase().Label(tr("More actions")).Tooltip(tr("More actions")).
 		Style(s.Padding(5), cockpitRadius(0), iconFrame(), classicBevel(true), iconButtonSize(), s.Hover(s.Background(s.Palette.SurfaceHover)))
 	more.Children(func() { ui.Text("⋯").Style(s.FontSize(16), s.TextColor(s.Palette.Text)) })
-	more.PopoverMenuButton(build)
+	more.PopoverMenuButton(safeEvent(build))
 	keepStopArrows(more)
 }
 

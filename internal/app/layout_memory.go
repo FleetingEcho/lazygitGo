@@ -298,7 +298,7 @@ func (s *shell) scheduleLayoutSave() {
 	if s.layoutTimer != nil {
 		s.layoutTimer.Stop()
 	}
-	s.layoutTimer = time.AfterFunc(layoutSaveDelay, func() { s.postMain(s.saveLayout) })
+	s.layoutTimer = safeAfterFunc(layoutSaveDelay, func() { s.postMain(s.saveLayout) })
 }
 
 // saveLayout writes the layout if it changed. A failure is silent, as with the

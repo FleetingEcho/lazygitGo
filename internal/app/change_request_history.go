@@ -248,10 +248,10 @@ func (a *app) requestSearchBadges() {
 					OnClick(handler(func() { a.applyRequestSearch(search) }))
 				badge.Style(s.Padding(2, 8), cornerRadius(10), smallText(1),
 					s.Checked(s.BorderWidth(1), s.BorderColor(s.Palette.Accent), s.TextColor(s.Palette.Accent)))
-				badge.PopoverMenu(func(m *ui.Menu) {
+				badge.PopoverMenu(safeEvent(func(m *ui.Menu) {
 					m.Item(tr("Unpin")).OnClick(handler(func() { a.pinRequestSearch(search, false) }))
 					m.Item(tr("Remove")).OnClick(handler(func() { a.removeRequestSearch(search) }))
-				})
+				}))
 			})
 		})
 	})

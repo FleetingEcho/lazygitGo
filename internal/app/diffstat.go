@@ -195,7 +195,7 @@ func pendingDiffStatBlocksAfter(hash string, size float32, delay time.Duration) 
 	began := time.Now()
 	ui.Row().Label(label).Description(label).Style(diffStatRow).Children(func() {
 		for i := 0; i < count; i++ {
-			diffStatBlock(size, s.Attr{}).Draw(func(p *ui.Painter, r ui.Rect) {
+			diffStatBlock(size, s.Attr{}).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
 				if wait := delay - p.Now().Sub(began); wait > 0 {
 					p.RepaintAfter(wait)
 					return
@@ -209,7 +209,7 @@ func pendingDiffStatBlocksAfter(hash string, size float32, delay time.Duration) 
 				}
 				p.Fill(r, p.Theme().TextMuted.Alpha(0.2+0.6*alpha), 1)
 				p.RepaintAfter(step)
-			})
+			}))
 		}
 	})
 }

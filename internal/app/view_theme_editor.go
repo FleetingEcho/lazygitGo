@@ -268,7 +268,7 @@ func (a *app) themeEditorBase() {
 				ui.Icon(themeIcon).Style(s.FontSize(14))
 				ui.Text(tr("Copy from"))
 			})
-			copyFrom.PopoverMenuButton(func(m *ui.Menu) {
+			copyFrom.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 				light, dark := themeNamesByBrightness()
 				for _, group := range []struct {
 					label string
@@ -284,7 +284,7 @@ func (a *app) themeEditorBase() {
 						}
 					})
 				}
-			})
+			}))
 			keepStopArrows(copyFrom)
 		})
 	})

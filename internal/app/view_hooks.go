@@ -1038,11 +1038,11 @@ func hookStagesChip(stages []hooks.Event) {
 		ui.Text(trf("%d steps", len(stages))).Style(smallText(2), s.SingleLine(true))
 		ui.Icon(chevronDownIcon).Style(s.FontSize(10))
 	})
-	button.PopoverMenuButton(func(m *ui.Menu) {
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		for _, event := range stages {
 			m.Item(string(event))
 		}
-	})
+	}))
 }
 
 // hookScopeText says what a hook does and where it runs.

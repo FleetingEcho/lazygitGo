@@ -145,7 +145,7 @@ func (a *app) requestCommitMessage(state *commitMessageDetailState, commit repos
 
 	// Fast reads render directly. Slow reads still get feedback for the
 	// currently selected commit.
-	timer := time.AfterFunc(200*time.Millisecond, func() {
+	timer := safeAfterFunc(200*time.Millisecond, func() {
 		a.updateChanged(func() bool {
 			if ctx.Err() != nil || state.generation != requestGeneration || !state.loading {
 				return false
@@ -374,9 +374,9 @@ func (a *app) requestCommitFileDiff(commit repository.Commit, file repository.Co
 				// The line numbers stay inert until selecting is asked for
 				// (setCommitLineSelecting): a stray click while reading
 				// history does nothing.
-				state.OnLineSelection = func(clicked editor.DiffLineRange) {
+				state.OnLineSelection = safeEvent(func(clicked editor.DiffLineRange) {
 					a.extendLineSelection(state, clicked)
-				}
+				})
 			}
 			if err == nil && state == nil && isMediaPath(file.Path) {
 				media, err = loadMediaReview(ctx, session, repository.MediaRequest{
@@ -657,11 +657,11 @@ func (a *app) commitRowClick(element ui.Element, commit repository.Commit, row u
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		choose()
 		menu(m, services)
 		redraw()
-	})
+	}))
 }
 
 // historyListHeader keeps the title, match count and controls on the first
@@ -1518,14 +1518,14 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 		state.fileList.Choose(row.Index())
 		choose()
 	})))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		current := commit()
 		if state.fileMenu != nil {
 			state.fileMenu(m, current, file, services)
 			return
 		}
 		a.commitFileMenu(m, &current, file, services)
-	})
+	}))
 }
 
 // commitDiffColumn shows the diff of the chosen file.

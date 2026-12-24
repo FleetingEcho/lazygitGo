@@ -34,6 +34,7 @@ var (
 func homeUserName(loaded func()) string {
 	homeNameOnce.Do(func() {
 		go func() {
+			defer recoverBackgroundLog()
 			// Only what Git is configured with; without it the page has a plain title.
 			name := firstWord(gitUserName())
 			homeNameMu.Lock()

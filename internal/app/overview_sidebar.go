@@ -248,7 +248,7 @@ func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color 
 	}
 	// Rename, color and removal live in the row's context menu, so the row stays
 	// a clean target for filtering the timeline.
-	item.PopoverMenu(func(m *ui.Menu) {
+	item.PopoverMenu(safeEvent(func(m *ui.Menu) {
 		o := a.overview
 		if w := a.workbench; w != nil {
 			m.Item(tr("Reveal in Workbench")).OnClick(handler(func() { a.showRepositories(key) }))
@@ -269,7 +269,7 @@ func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color 
 		m.Item(tr("Remove from group")).Danger().Disabled(a.confirm != nil).OnClick(handler(func() {
 			a.confirmRemoveOverviewRepo(key, view().name)
 		}))
-	})
+	}))
 	open := bindFunc(func() bool {
 		return a.overview != nil && a.overview.colorFor == key && a.overview.colorOpen
 	}, func(shown bool) {

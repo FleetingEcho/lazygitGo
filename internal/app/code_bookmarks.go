@@ -152,7 +152,7 @@ func (a *app) syncCodeBookmarks(document *codeDocument) {
 	state, buffer := document.state, document.state.Buffer
 	state.GutterMarkColumn = true
 	state.GutterMarkHint = editor.GutterMark{Color: style.Palette.Accent.Alpha(0.35), Icon: editor.GutterBookmark}
-	state.OnGutterMarkClick = func(line int) { a.toggleCodeBookmark(document, line) }
+	state.OnGutterMarkClick = safeEvent(func(line int) { a.toggleCodeBookmark(document, line) })
 
 	version := buffer.Version()
 	switch {

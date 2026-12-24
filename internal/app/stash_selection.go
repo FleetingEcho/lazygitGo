@@ -80,7 +80,7 @@ func (a *app) stashSelectionBar() {
 			ui.Text(live(func() string { return trf("%d selected", count()) })).Style(s.SingleLine(true), s.Grow(1))
 			services := currentServices()
 			batch := compactTextButton(navButton(tr("Batch actions")))
-			batch.PopoverMenuButton(func(m *ui.Menu) { a.stashBatchMenu(m, services) })
+			batch.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.stashBatchMenu(m, services) }))
 			keepStopArrows(batch)
 			batch.Disabled(liveBool(func() bool { return a.actionBusy || count() == 0 }))
 			iconButton("Clear selection", "Exit batch selection and clear every selected stash", closeIcon,

@@ -118,7 +118,7 @@ func (a *app) codeFileExplorer() {
 			blank := func(build func()) {
 				services := currentServices()
 				area := ui.Column().Style(s.Grow(1), s.Width(s.Fill)).Label(tr("Workspace folder"))
-				area.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+				area.PopoverMenu(safeEvent(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) }))
 				area.Children(build)
 			}
 			switch {
@@ -145,7 +145,7 @@ func (a *app) codeFileExplorer() {
 				// An empty folder is all blank area: it offers the same menu.
 				services := currentServices()
 				empty := ui.Column().Style(s.Grow(1), s.Width(s.Fill)).Label(tr("Workspace folder"))
-				empty.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+				empty.PopoverMenu(safeEvent(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) }))
 				empty.Children(func() { listSearchEmpty(message) })
 			default:
 				a.codeFileTree(state.filtered)
@@ -287,10 +287,10 @@ func (a *app) codeRowStyle(indent float32) s.Attr {
 func codeTreeMenu(row ui.Element, build func(*ui.Menu)) {
 	window := ui.Current()
 	active := false
-	row.PopoverMenu(func(m *ui.Menu) {
+	row.PopoverMenu(safeEvent(func(m *ui.Menu) {
 		active = true
 		build(m)
-	})
+	}))
 	row.Style(s.Dynamic(func() s.Attr {
 		if !window.PopoverMenuOpen() {
 			active = false
@@ -350,12 +350,12 @@ func (a *app) codeFileTree(filtered bool) {
 				choose()
 				a.openPinnedCodeFile(item.path, 0)
 			})
-			button.ObserveInput(func(event ui.InputEvent) {
+			button.ObserveInput(safeEvent(func(event ui.InputEvent) {
 				observe(event)
 				if event.Kind == ui.InputPointerDown && event.Clicks == 2 {
 					pin()
 				}
-			})
+			}))
 			codeTreeMenu(button, menu)
 			button.OnClick(handler(func() {
 				choose()
@@ -432,7 +432,7 @@ func (a *app) codeFileTree(filtered bool) {
 	list.Element.Style(s.Grow(1), s.MinHeight(0), s.Padding(0, 0, 0, indent))
 	// Rows carry their own menus, so this one opens on the blank area below
 	// them, as a file explorer's does: it acts on the workspace.
-	list.Element.PopoverMenu(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) })
+	list.Element.PopoverMenu(safeEvent(func(m *ui.Menu) { a.codeWorkspaceMenu(m, services) }))
 	// Let go on the blank area below the rows, an entry moves to the workspace
 	// root, as on the root row.
 	a.codeMoveDrop(list.Element, func() string { return a.code.searchFolder })
@@ -832,11 +832,11 @@ func (a *app) codeSearchMatchRow(row ui.ListRow, match workspaceSearchMatch, ite
 		a.selectCodeSearchRow(row.Index())
 		a.openCodeSearchMatchMode(match, true)
 	})
-	button.ObserveInput(func(event ui.InputEvent) {
+	button.ObserveInput(safeEvent(func(event ui.InputEvent) {
 		if event.Kind == ui.InputPointerDown && event.Clicks == 2 {
 			pin()
 		}
-	})
+	}))
 }
 
 func codeSearchHighlightSpans(text, query string, caseSensitive bool, theme *ui.Theme) []ui.Span {
@@ -1350,11 +1350,11 @@ func (a *app) codeDocumentHeader(document *codeDocument, column int) {
 				a.splitCode(side)
 				a.focusPane("code-editor")
 			}).Tooltip(tr("Split the editor right (Alt-click: down)"))
-		split.ObserveInput(func(event ui.InputEvent) {
+		split.ObserveInput(safeEvent(func(event ui.InputEvent) {
 			if event.Kind == ui.InputPointerDown || event.Kind == ui.InputKeyDown {
 				down = event.Mods&ui.Alt != 0
 			}
-		})
+		}))
 	})
 }
 
@@ -1419,7 +1419,7 @@ func (a *app) codeTabs(id int) {
 	// sideways, so nothing in it can stretch over that room: the strip itself
 	// listens.
 	var made []ui.Element
-	strip.ObserveInput(func(event ui.InputEvent) {
+	strip.ObserveInput(safeEvent(func(event ui.InputEvent) {
 		if len(made) > 0 {
 			last := made[len(made)-1].Bounds()
 			if strip.Bounds().X+event.X < last.X+last.W {
@@ -1427,7 +1427,7 @@ func (a *app) codeTabs(id int) {
 			}
 		}
 		a.newFileOnDoubleClick(event, id)
-	})
+	}))
 	strip.Style(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 		// Tabs take their numbers from the order they are made in, so the strip
 		// is made again whole when a file opens, closes or is pinned.
@@ -1464,16 +1464,16 @@ func (a *app) codeTabs(id int) {
 					overTab := ui.NewSignal(false)
 					tab.OnHover(safeEvent(overTab.Set))
 					made = append(made, tab)
-					tab.PopoverMenu(func(m *ui.Menu) { a.codeTabMenu(m, id, path, index, services) })
+					tab.PopoverMenu(safeEvent(func(m *ui.Menu) { a.codeTabMenu(m, id, path, index, services) }))
 					tab.Drag(codeTabDrag{path: path, column: id})
 					// Dropped on a tab, a tab goes before it.
 					tab.OnDrop(safeEvent2(func(dragged codeTabDrag, _ ui.Point) { a.moveCodeTab(dragged.path, dragged.column, id, path) }))
 					toggle := handler(func() { a.toggleCodeTabPreview(path) })
-					tab.ObserveInput(func(event ui.InputEvent) {
+					tab.ObserveInput(safeEvent(func(event ui.InputEvent) {
 						if event.Kind == ui.InputPointerDown && event.Button == 0 && event.Clicks == 2 {
 							toggle()
 						}
-					})
+					}))
 					var closeButton ui.Element
 					tab.Children(func() {
 						fileTypeMark(path, 12, nil)
@@ -1539,7 +1539,7 @@ func (a *app) newFileOnDoubleClick(event ui.InputEvent, id int) {
 func (a *app) codeEmptyEditor(id int) {
 	blank := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).
 		Label(tr("Empty editor"))
-	blank.ObserveInput(func(event ui.InputEvent) { a.newFileOnDoubleClick(event, id) })
+	blank.ObserveInput(safeEvent(func(event ui.InputEvent) { a.newFileOnDoubleClick(event, id) }))
 	blank.Children(func() {
 		ui.Icon(fileCodeIcon).Style(s.FontSize(30), s.TextColor(s.Palette.TextMuted))
 		ui.Text(tr("Open a file from the explorer")).Style(s.FontWeight(s.Bold))
@@ -1840,7 +1840,7 @@ func (a *app) codeSearchSortButton() {
 			return s.TextColor(t.Text)
 		}))
 	})
-	button.PopoverMenuButton(func(m *ui.Menu) {
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		for i, label := range []string{"Relevance", "File name", "Path", "Match count", "Recently modified"} {
 			order := searchOrder(i)
 			if order == byModified && a.code.searchIndex.live == nil {
@@ -1850,7 +1850,7 @@ func (a *app) codeSearchSortButton() {
 				a.setSearchOrder(order)
 			}))
 		}
-	})
+	}))
 	keepStopArrows(button)
 }
 

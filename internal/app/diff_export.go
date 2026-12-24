@@ -60,7 +60,10 @@ func (a *app) exportDiff() {
 			{Name: tr("Patch files"), Extensions: []string{"patch", "diff"}},
 		},
 	}
-	go a.writePatch(opts, shown.patch)
+	go func() {
+		defer a.recoverBackground()
+		a.writePatch(opts, shown.patch)
+	}()
 }
 
 // saveCommitFileDiff saves one file's change in commit, whatever file the

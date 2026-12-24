@@ -131,7 +131,7 @@ func (a *app) changeSelectionControls(staged, roomy bool) {
 			batch.Tooltip(counted)
 		}
 		batch.Disabled(live(func() bool { return a.actionBusy || count() == 0 })).
-			PopoverMenuButton(func(m *ui.Menu) { a.changeBatchMenu(m, staged) })
+			PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.changeBatchMenu(m, staged) }))
 		keepStopArrows(batch)
 	})
 	// The close button comes last, as in every other selection bar.

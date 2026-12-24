@@ -773,10 +773,10 @@ func (a *app) stashListRow(stash repository.Stash, row ui.ListRow) {
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.stashRowMenu(m, row.Index())
 		redraw()
-	})
+	}))
 }
 
 func (a *app) stashDetailPane() {

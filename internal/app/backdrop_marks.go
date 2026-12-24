@@ -127,7 +127,7 @@ func batchQuad(scale, x0, y0, x1, y1 float32) (x, y float32) {
 func drawMarks(p *ui.Painter, r ui.Rect, marks []backdropMark, ink s.Color) {
 	fast := p.Accelerated()
 	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
-	p.Clip(r, 0, func() {
+	clipPaint(p, r, 0, func() {
 		for _, m := range marks {
 			x0, y0, x1, y1 := m.bounds()
 			if x1 < r.X || y1 < r.Y || x0 > r.X+r.W || y0 > r.Y+r.H {

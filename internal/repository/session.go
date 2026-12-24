@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 
@@ -290,7 +291,8 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 	}
 
 	var lookupBranch, upstreamConfig string
-	var upstream sync.WaitGroup
+	// A lookup that failed leaves no configuration, which is then read again.
+	var upstream safego.Group
 	startLookup := func(branch string) {
 		lookupBranch = branch
 		upstream.Go(func() { upstreamConfig = s.readUpstreamConfig(ctx, branch) })
@@ -309,7 +311,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 			}
 		}
 	}
-	defer upstream.Wait()
+	defer func() { _ = upstream.Wait() }()
 	status, statusNote, err := s.readStatus(ctx, git_commands.GetStatusFileOptions{Background: true}, true)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("load working-tree status: %w", err)
@@ -340,7 +342,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 		if status.upstream == "" {
 			s.sshTrackingBranch.Store(nil)
 		} else if lookupBranch != status.branch {
-			upstream.Wait()
+			_ = upstream.Wait()
 			startLookup(status.branch)
 			name := strings.Clone(status.branch)
 			s.sshTrackingBranch.Store(&name)
@@ -384,7 +386,7 @@ func (s *gitSession) coreSnapshot(ctx context.Context, deferFileStats bool) (Sna
 	if countFiles && !deferFileStats {
 		err = s.fillFileLineStats(ctx, files)
 	}
-	upstream.Wait()
+	_ = upstream.Wait()
 	if ctx.Err() != nil {
 		return Snapshot{}, ctx.Err()
 	}
@@ -479,7 +481,10 @@ func (s *gitSession) fillFileLineStats(ctx context.Context, files []File) error 
 			result.counts = parseCommitLineStats(string(output))
 			return
 		}
-		load := func() { result.counts, result.err = fallback(ctx) }
+		load := func() {
+			defer safego.Catch(&result.err)
+			result.counts, result.err = fallback(ctx)
+		}
 		// A partially staged file needs three independent diffs. They can
 		// share one SSH connection and pay the channel latency together.
 		if s.sshClient != nil && needsSideStats {

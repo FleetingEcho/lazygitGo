@@ -323,10 +323,10 @@ func (a *app) tagListRow(tag repository.Tag, row ui.ListRow) {
 		}
 	}))
 	element.ObserveInput(a.rightClickChooses(handler(choose)))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.tagRowMenu(m, row.Index(), services)
 		redraw()
-	})
+	}))
 }
 
 func (a *app) tagDetailPane() {

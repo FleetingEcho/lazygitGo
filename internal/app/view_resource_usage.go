@@ -45,13 +45,13 @@ func (a *app) resourceUsageView() {
 			}
 		}))
 		item.HasPopup(ui.PopupDialog).Expanded(liveBool(func() bool { return a.memoryDetails.open }))
-		item.PopoverMenu(func(m *ui.Menu) {
+		item.PopoverMenu(safeEvent(func(m *ui.Menu) {
 			m.Item(tr("Hide CPU and memory usage")).OnClick(handler(func() {
 				a.settings.HiddenStatusActions = setToolbarActionVisible(a.settings.HiddenStatusActions, statusToolbarActions, "resource-usage", false)
 				a.memoryDetails.open = false
 				a.settingsChanged()
 			}))
-		})
+		}))
 		item.Children(func() {
 			ui.Text(text).Style(s.SingleLine(true), restyled(func(t *ui.Theme) s.Attr {
 				// Past half of what the app lets itself use, the numbers turn

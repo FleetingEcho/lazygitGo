@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
@@ -66,7 +67,12 @@ func readSSHFolder(ctx context.Context, client *sshworkspace.Client, root string
 	}
 	// Asked beside the rest, so marking them adds no wait of its own.
 	marked := make(chan map[string]bool, 1)
-	go func() { marked <- sshRepositoryFolders(ctx, client, resolved) }()
+	go func() {
+		var folders map[string]bool
+		defer func() { marked <- folders }()
+		defer safego.Recover()
+		folders = sshRepositoryFolders(ctx, client, resolved)
+	}()
 	_, managed, err := client.GitRoot(ctx, resolved)
 	// Neither stops the folder being listed.
 	noGit, untrusted := errors.Is(err, sshworkspace.ErrNoGit), ""

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // The logs of CI checks and running them again. What a host can do differs, so
@@ -305,7 +307,7 @@ func (c *cliClient) gitlabChecks(ctx context.Context, pipeline *gitlabPipeline) 
 	base := fmt.Sprintf("projects/%d/pipelines/%d", pipeline.ProjectID, pipeline.ID)
 	kinds := []string{"jobs", "bridges"}
 	read := make([][]gitlabJob, len(kinds))
-	var reading sync.WaitGroup
+	var reading safego.Group
 	for i, kind := range kinds {
 		reading.Go(func() {
 			if data, err := c.readPages(ctx, "glab", base+"/"+kind+"?per_page=100"); err == nil {
@@ -313,7 +315,7 @@ func (c *cliClient) gitlabChecks(ctx context.Context, pipeline *gitlabPipeline) 
 			}
 		})
 	}
-	reading.Wait()
+	_ = reading.Wait()
 	var checks []Check
 	for i, jobs := range read {
 		for _, job := range jobs {
@@ -510,7 +512,7 @@ func (c *cliClient) giteaReruns(ctx context.Context, run, job string) CheckActio
 		{forgejoRerunPath(job), CheckRerun},
 	}
 	offered := make([]CheckActions, len(probes))
-	var asking sync.WaitGroup
+	var asking safego.Group
 	for i, probe := range probes {
 		asking.Go(func() {
 			_, err := c.quiet(ctx, giteaTool, "api", probe.endpoint)
@@ -519,7 +521,8 @@ func (c *cliClient) giteaReruns(ctx context.Context, run, job string) CheckActio
 			}
 		})
 	}
-	asking.Wait()
+	// A way whose question failed is not offered.
+	_ = asking.Wait()
 	var all CheckActions
 	for _, action := range offered {
 		all |= action

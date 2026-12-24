@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/FleetingEcho/lazygitGo/internal/flitindex"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 const largeResultLimit = 10000
@@ -123,6 +124,8 @@ func (l *liveFlit) scheduleLarge() {
 				default:
 				}
 			}()
+			// Runs before ready closes, so whoever waits for it sees the error.
+			defer safego.Catch(&job.err)
 			select {
 			case <-ctx.Done():
 				job.err = ctx.Err()
@@ -148,6 +151,7 @@ func (l *liveFlit) scheduleLarge() {
 	l.large = next
 	if len(retired) > 0 {
 		l.largeWorkers.Go(func() {
+			defer safego.Recover()
 			unlock := lockCodeSearchIndex(l.dir)
 			defer unlock()
 			current, err := os.Stat(filepath.Join(l.dir, codeSearchFlitFile))

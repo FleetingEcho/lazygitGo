@@ -21,7 +21,7 @@ var spinnerClock = time.Now
 // spinnerAfter runs a spinner's repaint when its time comes. Tests stop it: an
 // app one of them makes runs its updates where they are called, so a timer left
 // over would redraw a later test's views from a thread of its own.
-var spinnerAfter = func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }
+var spinnerAfter = func(d time.Duration, fn func()) { safeAfterFunc(d, fn) }
 
 // spinnerGate is one loading indicator's timing.
 type spinnerGate struct {

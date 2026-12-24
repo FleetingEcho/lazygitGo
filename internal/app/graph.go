@@ -559,7 +559,7 @@ func (a *app) drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, se
 	}
 	dim := theme.TextMuted.Alpha(graphTraceDim)
 	column := ui.Rect{X: r.X + graphRowPadX, Y: r.Y, W: window.width(lanes), H: r.H}
-	p.Clip(column, 0, func() {
+	clipPaint(p, column, 0, func() {
 		// What is not followed is greyed and drawn first, so a followed line that
 		// crosses it stays whole.
 		litPipe := func(pipe graphPipe) bool { return traced.edge(pipe.from, pipe.to) }

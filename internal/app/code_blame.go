@@ -568,10 +568,10 @@ func (a *app) configureCodeBlame(document *codeDocument) {
 	if document == nil || document.state == nil {
 		return
 	}
-	document.state.OnLineAnnotationResize = func(width float32) {
+	document.state.OnLineAnnotationResize = safeEvent(func(width float32) {
 		document.blameGutterWidth = width
 		document.state.LineAnnotationWidth = width
-	}
+	})
 	previous := document.state.OnHover
 	previousRender := document.state.RenderHover
 	document.state.RenderHover = func(panel ui.Element, hover *editor.HoverCard) {
@@ -585,7 +585,7 @@ func (a *app) configureCodeBlame(document *codeDocument) {
 			editor.DefaultHover(panel, hover)
 		}
 	}
-	document.state.OnHover = func(request editor.HoverRequest) {
+	document.state.OnHover = safeEvent(func(request editor.HoverRequest) {
 		line, ok := codeBlameAt(document, request)
 		if !ok {
 			a.closeCodeBlameDetailsFor(document)
@@ -597,7 +597,7 @@ func (a *app) configureCodeBlame(document *codeDocument) {
 		if line >= 0 && line < len(document.blameLines) {
 			a.openCodeBlameDetails(document, line)
 		}
-	}
+	})
 }
 
 func codeBlameAt(document *codeDocument, request editor.HoverRequest) (int, bool) {

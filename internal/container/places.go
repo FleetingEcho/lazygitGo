@@ -8,7 +8,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Place is one machine an engine's command can speak to: a Docker context or a
@@ -32,13 +33,14 @@ func ValidContext(name string) bool { return validContext.MatchString(name) }
 func Places(ctx context.Context) []Place {
 	engines := []string{Docker, Podman}
 	found := make([][]Place, len(engines))
-	var asking sync.WaitGroup
+	var asking safego.Group
 	for i, engine := range engines {
 		if path, ok := Find(engine); ok {
 			asking.Go(func() { found[i] = places(ctx, engine, path) })
 		}
 	}
-	asking.Wait()
+	// An engine whose answer could not be read has none.
+	_ = asking.Wait()
 	return append(found[0], found[1]...)
 }
 

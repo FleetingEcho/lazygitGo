@@ -447,14 +447,14 @@ func (s *shell) activityViewChips(contributorsView func() bool) {
 			button.Style(st.Padding(3, 10), st.Gap(6), st.Align(st.Center), cornerRadius(999), st.BorderWidth(1), st.NoShrink(true),
 				st.BorderColor(st.Palette.Accent.Alpha(0.6)), st.Background(st.Palette.Accent.Alpha(0.18)),
 				st.Hover(st.Background(st.Palette.Accent.Alpha(0.28))))
-			button.PopoverMenuButton(func(m *ui.Menu) {
+			button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 				for i, name := range names {
 					m.Item(name).Checked(i == current()).OnClick(handler(func() {
 						s.activity.contributors.sortBy = sorts[i]
 						s.activity.contributors.limit = 0
 					}))
 				}
-			})
+			}))
 			button.Children(func() {
 				ui.Text(live(func() string { return names[current()] })).Style(smallText(1), st.TextColor(st.Palette.Accent), st.SingleLine(true))
 				ui.Icon(chevronDownIcon).Style(st.FontSize(12), st.TextColor(st.Palette.Accent))

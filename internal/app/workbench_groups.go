@@ -178,7 +178,7 @@ func workbenchHeaderBar() ui.Element {
 func (a *app) workbenchNavigation(w *workbenchState) {
 	o := w.groups
 	group := compactTextButton(navButton("")).Label(tr("Repository group")).Style(s.Gap(5), s.MinWidth(0))
-	group.PopoverMenuButton(func(m *ui.Menu) {
+	group.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		m.Item(tr("All repositories")).Checked(o.all).OnClick(handler(func() { a.selectWorkbenchGroup("") }))
 		// The user's own groups sit in a submenu of their own, there from the
 		// start and dimmed until there is one.
@@ -197,7 +197,7 @@ func (a *app) workbenchNavigation(w *workbenchState) {
 			m.Item(tr("Edit group")).OnClick(handler(a.openOverviewSetup))
 			m.Item(tr("Delete group")).Danger().OnClick(handler(func() { a.confirmDeleteWorkbenchGroup(*o.cur()) }))
 		}
-	}, ui.PopoverMenuButtonOptions{})
+	}), ui.PopoverMenuButtonOptions{})
 	group.Children(func() {
 		name := live(func() string {
 			if o.all {

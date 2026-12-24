@@ -493,7 +493,7 @@ func (a *app) repositoryExternalEditorButton() {
 		button.Children(func() {
 			ui.Icon(externalLinkIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text))
 		})
-		button.PopoverMenuButton(a.repositoryExternalEditorMenu)
+		button.PopoverMenuButton(safeEvent(a.repositoryExternalEditorMenu))
 		keepStopArrows(button)
 	})
 }

@@ -75,7 +75,7 @@ func (a *app) codeLineEndingButton(document *codeDocument) {
 			}
 			ui.Text(ending).Style(smallText(1), colour, s.SingleLine(true))
 		})
-		button.PopoverMenuButton(func(m *ui.Menu) {
+		button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 			for _, choice := range []struct{ name, code string }{{"LF", "\n"}, {"CRLF", "\r\n"}, {"CR", "\r"}} {
 				choice := choice
 				item := m.Item(choice.name).OnClick(handler(func() {
@@ -85,6 +85,6 @@ func (a *app) codeLineEndingButton(document *codeDocument) {
 					item.Icon(activeGroupDot())
 				}
 			}
-		})
+		}))
 	})
 }

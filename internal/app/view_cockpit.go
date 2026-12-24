@@ -824,7 +824,7 @@ func (a *app) cockpitView() {
 		viewport := scroll.Size()
 		// Cards scrolled off the top fade into the backdrop, to say the page
 		// still goes up.
-		scroll.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		scroll.DrawOver(safeDraw(func(p *ui.Painter, r ui.Rect) {
 			state := lazyScroll(&a.cockpit.scroll)
 			// Nothing near the top: the fade starts once the page has moved
 			// cockpitFadeStart, and takes as far again to reach full strength.
@@ -834,7 +834,7 @@ func (a *app) cockpitView() {
 				p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: cockpitFadeHeight},
 					ui.LinearGradient{From: backdrop.Alpha(0.4 * strength), To: backdrop.Alpha(0), Angle: 180}, 0)
 			}
-		})
+		}))
 		width := func() float32 {
 			a.cockpit.width = size.Get().Width
 			return a.cockpit.width
@@ -969,7 +969,7 @@ func cockpitPeriodButton(period func() int, label string, picked bool, choose fu
 			s.BorderColor(s.Palette.Accent.Alpha(0.6)), s.Background(s.Palette.Accent.Alpha(0.18)),
 			s.Hover(s.Background(s.Palette.Accent.Alpha(0.28))))
 	}
-	button.PopoverMenuButton(func(m *ui.Menu) {
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
 		for index, spec := range contributorRanges {
 			m.Item(tr(spec.label)).Checked(index == current()).OnClick(handler(func() {
 				if index != current() {
@@ -977,7 +977,7 @@ func cockpitPeriodButton(period func() int, label string, picked bool, choose fu
 				}
 			}))
 		}
-	})
+	}))
 	keepStopArrows(button)
 	// The icon is followed by the period in words, so the card says what it shows.
 	button.Children(func() {

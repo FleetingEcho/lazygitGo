@@ -1001,10 +1001,10 @@ func (a *app) requestFileDiffMode(quiet bool) {
 					// that picks a range can extend it. The state is passed
 					// along because a newer diff may have replaced this one
 					// by the time a click lands.
-					state.OnLineSelection = func(clicked editor.DiffLineRange) {
+					state.OnLineSelection = safeEvent(func(clicked editor.DiffLineRange) {
 						a.extendLineSelection(state, clicked)
 						a.changed()
-					}
+					})
 				}
 			}
 		}

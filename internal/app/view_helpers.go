@@ -1862,7 +1862,7 @@ func (a *app) flatActionButton(label, tooltip string, icon *ui.SVG, size, pad fl
 		if a.actionBusy {
 			a.actionSource, a.actionSourceStart = label, a.actionStarted
 			// Nothing else changes when the delay passes, so ask for a repaint.
-			time.AfterFunc(actionSpinnerDelay+10*time.Millisecond, func() { a.update(func() {}) })
+			safeAfterFunc(actionSpinnerDelay+10*time.Millisecond, func() { a.update(func() {}) })
 		}
 	}))
 	working := live(func() bool {

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // The engines that can be reached.
@@ -158,7 +159,10 @@ func List(ctx context.Context) ([]Container, error) {
 			continue
 		}
 		installed = true
-		asking.Go(func() { lists[i], failures[i] = listCurrent(ctx, engine, path) })
+		asking.Go(func() {
+			defer safego.Catch(&failures[i])
+			lists[i], failures[i] = listCurrent(ctx, engine, path)
+		})
 	}
 	asking.Wait()
 	var all []Container

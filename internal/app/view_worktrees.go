@@ -1168,10 +1168,10 @@ func (a *app) worktreeListRows() {
 						a.selectWorktreeRow(row.Index())
 					}
 				})))
-				row.Element().PopoverMenu(func(m *ui.Menu) {
+				row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 					a.worktreeRowMenu(m, row.Index(), services)
 					redraw()
-				})
+				}))
 			})
 		list.Style(s.Grow(1), s.MinHeight(0), s.Gap(4))
 	})

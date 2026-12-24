@@ -43,20 +43,20 @@ func (a *app) addPane(entry *paneEntry, e ui.Element, ring bool) ui.Element {
 		}
 	}))
 	// FocusWithin also reports pointer focus. Track the modality separately.
-	e.FocusRing(false).ObserveInput(func(ev ui.InputEvent) {
+	e.FocusRing(false).ObserveInput(safeEvent(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputKeyDown:
 			a.keyboardFocusVisible, a.lastInputPointer = true, false
 		case ui.InputPointerDown:
 			a.keyboardFocusVisible, a.lastInputPointer = false, true
 		}
-	})
+	}))
 	if ring {
-		e.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		e.DrawOver(safeDraw(func(p *ui.Painter, r ui.Rect) {
 			if a.keyboardFocusVisible && e.FocusWithin() {
 				p.Border(r, p.Theme().Accent.Alpha(0.8), 1, 4)
 			}
-		})
+		}))
 	}
 	return e
 }
@@ -188,7 +188,7 @@ func (a *app) keyboardList[T any, K comparable](s *listState, items func() []T, 
 	// explorer's list has the workspace's own there.
 	if id != "sidebar" && id != "fullscreen-files" && id != "comparison-files" && s != &a.code.list {
 		services := currentServices()
-		e.PopoverMenu(func(m *ui.Menu) { a.keyboardListMenu(s, m, services) })
+		e.PopoverMenu(safeEvent(func(m *ui.Menu) { a.keyboardListMenu(s, m, services) }))
 	}
 	if s == &a.fileList || s == &a.stagedList || s == &a.mergeList {
 		// The Changes page's sections share one chosen file: the list the

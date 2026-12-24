@@ -91,7 +91,7 @@ func (a *app) lineThread(id string) {
 	}
 	window := ui.Current()
 	content := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Padding(6, 14, 8, 10), s.MaxWidth(hostingColumnWidth))
-	content.Draw(func(_ *ui.Painter, r ui.Rect) {
+	content.Draw(safeDraw(func(_ *ui.Painter, r ui.Rect) {
 		cr := &a.changeRequests
 		if before := cr.threadHeights[id]; r.H <= 0 || before-r.H < 0.75 && r.H-before < 0.75 {
 			return
@@ -101,7 +101,7 @@ func (a *app) lineThread(id string) {
 		}
 		cr.threadHeights[id] = r.H
 		window.After(0, safeEvent0(a.placeLineCommentBox))
-	})
+	}))
 	content.Children(func() {
 		type face struct {
 			detail  *forge.Detail
@@ -338,7 +338,7 @@ func (a *app) requestFileRow(detail forge.Detail, item forge.ChangeRequest, tree
 		}))
 	guides.decorate(button, tree, row)
 	button.OnClick(handler(func() { cr.expandedFile = entry.Path }))
-	button.PopoverMenu(func(m *ui.Menu) { a.requestFileMenu(m, services, item, entry) })
+	button.PopoverMenu(safeEvent(func(m *ui.Menu) { a.requestFileMenu(m, services, item, entry) }))
 	button.Children(func() {
 		fileTypeMark(entry.Path, 13, nil)
 		nameThenFolder(tree.name, s.Of())

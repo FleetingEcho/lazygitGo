@@ -240,7 +240,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		a.codeMarkdownToolbar(document, state, column, canEdit, editing)
-		view := mdeditor.Editor(state.doc, mdeditor.Options{
+		view := mdeditor.Editor(state.doc, safeMarkdownOptions(mdeditor.Options{
 			Preset:  preset,
 			Toolbar: &mdeditor.ToolbarOptions{},
 			Label:   tr("Markdown preview"),
@@ -275,7 +275,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 			OnError: func(err error) {
 				a.notify("error", "BlockNote Editor", safeError(err))
 			},
-		})
+		}))
 		view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
 	})
 }

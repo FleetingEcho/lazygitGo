@@ -36,6 +36,9 @@ const (
 	// A 640-DIP inline image can show at 2× without retaining the original
 	// bitmap. MyGo decodes large PNGs directly into this smaller buffer.
 	maxMarkdownPreviewSide = 1280
+	// maxMarkdownPixels bounds what decoding a picture may take, whatever the
+	// size of its file.
+	maxMarkdownPixels = 40_000_000
 )
 
 type markdownLoadState uint8
@@ -136,7 +139,16 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 	}()
 }
 
+var errMarkdownPicturePixels = errors.New("the image has more than 40 million pixels")
+
 func decodeMarkdownPicture(data []byte) (markdownPicture, error) {
+	// A small file can hold a picture of billions of pixels, and running out of
+	// memory cannot be recovered from: its size is read first. No picture that
+	// decodes lacks one; an SVG does, and is tried below.
+	if config, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil &&
+		(config.Width <= 0 || config.Height <= 0 || int64(config.Width) > maxMarkdownPixels/int64(config.Height)) {
+		return markdownPicture{}, errMarkdownPicturePixels
+	}
 	bitmap, err := ui.DecodeBitmapScaled(data, maxMarkdownPreviewSide)
 	if err != nil {
 		// As in ui.DecodeImage, keep vector images at their intrinsic size.
@@ -241,9 +253,9 @@ func markdownPlaceholder(at *richtext.Attachment, failed bool) {
 	default:
 		at.Width, at.Height = 640, 360
 	}
-	at.Draw = func(p *ui.Painter, r ui.Rect) {
+	at.Draw = safeDraw(func(p *ui.Painter, r ui.Rect) {
 		radius := min(r.H/2, 8)
-		p.Clip(r, radius, func() {
+		clipPaint(p, r, radius, func() {
 			fill := style.Hex("#30363d")
 			if failed && !badge {
 				fill = style.Hex("#3d2b2e")
@@ -265,7 +277,7 @@ func markdownPlaceholder(at *richtext.Attachment, failed bool) {
 			}
 			p.Text(text, r.X+(r.W-tw)/2, top, style.RGB(255, 255, 255))
 		})
-	}
+	})
 }
 
 // fetchMarkdownImage reads an image from the web or from a file, relative to
@@ -481,6 +493,9 @@ func markdownStoreImage(base, dir string, file mdeditor.ImageFile) (image mdedit
 		}
 	}
 	picture, err := decodeMarkdownPicture(data)
+	if errors.Is(err, errMarkdownPicturePixels) {
+		return image, "", err
+	}
 	if err != nil {
 		return image, "", errors.New("isn't a picture the editor can open (PNG, JPEG, GIF, WebP, BMP, TIFF)")
 	}

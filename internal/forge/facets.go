@@ -6,7 +6,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // Facets are the names a filter can pick from: people who can author, be
@@ -81,11 +82,13 @@ func (c *cliClient) Facets(ctx context.Context) (Facets, error) {
 	}
 	var facets Facets
 	var peopleErr, labelsErr error
-	var reads sync.WaitGroup
+	var reads safego.Group
 	reads.Go(func() { facets.People, peopleErr = c.facetNames(ctx, tool, peoplePath, personKeys) })
 	reads.Go(func() { facets.Labels, labelsErr = c.facetNames(ctx, tool, labelsPath, []string{"name"}) })
 	reads.Go(func() { facets.Viewer = c.facetViewer(ctx, tool) })
-	reads.Wait()
+	if err := reads.Wait(); err != nil {
+		return Facets{}, err
+	}
 	if len(facets.People) == 0 && len(facets.Labels) == 0 {
 		if peopleErr != nil {
 			return facets, peopleErr

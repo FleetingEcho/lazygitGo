@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
 // revealInFileManager shows a folder in the system's file manager: selected in
@@ -29,7 +31,7 @@ func revealInFileManager(path string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go func() { _ = cmd.Wait() }()
+	safego.Go(func() { _ = cmd.Wait() })
 	return nil
 }
 

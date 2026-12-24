@@ -801,10 +801,10 @@ func (a *app) fileHistoryCommitRow(commit repository.Commit, row ui.ListRow) {
 			a.chooseFileHistoryRow(row.Index())
 		}
 	})))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.commitRowMenu(m, commit, services)
 		redraw()
-	})
+	}))
 }
 
 // fileHistoryFooter says that older commits are on their way, or could not be
@@ -968,14 +968,14 @@ func (a *app) fileHistoryFileListRow(file repository.CommitFile, row ui.ListRow)
 			a.chooseFileHistoryFileRow(row.Index())
 		}
 	})))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.chooseFileHistoryFileRow(row.Index())
 		if a.fileHistorySelected >= 0 && a.fileHistorySelected < len(a.fileHistoryCommits) {
 			commit := a.fileHistoryCommits[a.fileHistorySelected]
 			a.commitFileMenu(m, &commit, file, services)
 		}
 		redraw()
-	})
+	}))
 }
 
 // fileHistoryDiffView is the third column: the diff of the chosen file in the

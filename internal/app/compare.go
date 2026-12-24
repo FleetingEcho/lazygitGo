@@ -834,10 +834,10 @@ func (a *app) compareFileListRow(item commitFileRow, row ui.ListRow) {
 		a.compare.list.Choose(row.Index())
 		a.selectCompareFileRow(row.Index())
 	})))
-	row.Element().PopoverMenu(func(m *ui.Menu) {
+	row.Element().PopoverMenu(safeEvent(func(m *ui.Menu) {
 		a.compareFileMenu(m, row.Index(), services)
 		redraw()
-	})
+	}))
 }
 
 // compareDiffPane is the chosen file's diff, with its view options.

@@ -131,7 +131,7 @@ func paintAurora(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, st
 		return
 	}
 	strength *= float32(math.Sqrt(now.choice.amount))
-	p.Clip(r, panelRadius(p, r, now.sheet), func() {
+	clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
 		if !p.Accelerated() {
 			paintAuroraSimply(p, sky, now.seconds*now.choice.speed, tints, strength)
 			return
@@ -145,10 +145,10 @@ func paintAurora(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, st
 			shown := auroraMoment{60 + math.Mod(moment/auroraCanvases*now.choice.speed*1.6, 7200), sky.W / sky.H, tints}
 			if auroraShown[n] != shown {
 				auroraShown[n] = shown
-				auroraSkies()[n].Draw(p, func(cp *ui.Painter) {
+				auroraSkies()[n].Draw(p, safeCanvas(func(cp *ui.Painter) {
 					auroraShader().Draw(cp, ui.Rect{W: auroraW, H: auroraH}, shader.Options{Uniforms: map[string]any{
 						"Tints": tintValues(tints), "Seconds": float32(shown.seconds), "Aspect": shown.aspect}})
-				})
+				}))
 			}
 			skies[n] = auroraSkies()[n].Bitmap()
 		}
@@ -157,7 +157,7 @@ func paintAurora(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, st
 		}
 		lit := sky
 		lit.H *= auroraFoot
-		p.Clip(lit, 0, func() {
+		clipPaint(p, lit, 0, func() {
 			auroraShow().Draw(p, sky, shader.Options{Images: [4]*ui.Bitmap{skies[0], skies[1]}, Uniforms: map[string]any{"Strength": strength, "On": float32(on)}})
 		})
 	})
