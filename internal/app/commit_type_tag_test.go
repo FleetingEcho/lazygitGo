@@ -132,7 +132,7 @@ func TestCommitListsTagTypesUnlessTurnedOff(t *testing.T) {
 	commits := h.app.snapshot.Commits
 	first := commits[0]
 	subjects := []string{"feat: open folders from the Dock", "fix(terminal): keep output when the shell is lost", "perf: draw less of the aurora", "test: join cache writes",
-		"refactor!: drop the old store", "docs: explain tags", "style: format", "build: update mygo", "ci: cache modules", "chore: tidy", "revert: open folders", "Merge branch 'work'"}
+		"refactor!: drop the old store", "Docs: explain tags", "style: format", "build: update mygo", "ci: cache modules", "chore: tidy", "revert: open folders", "Merge branch 'work'"}
 	var tagged []repository.Commit
 	for i, subject := range subjects {
 		commit := first
@@ -154,7 +154,7 @@ func TestCommitListsTagTypesUnlessTurnedOff(t *testing.T) {
 		h.app.changed()
 		h.refresh()
 		h.refresh()
-		if !h.hasExact("fix") || !h.hasExact("Merge") || !h.hasExact("refactor!") || !h.tester.HasText("terminal: keep output when the shell is lost") || !h.tester.HasText("Merge branch 'work'") {
+		if !h.hasExact("fix") || !h.hasExact("merge") || h.hasExact("Merge") || !h.hasExact("docs") || !h.hasExact("refactor!") || !h.tester.HasText("terminal: keep output when the shell is lost") || !h.tester.HasText("Merge branch 'work'") {
 			t.Fatalf("section %d has no tags: %q", section, h.texts())
 		}
 		if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
