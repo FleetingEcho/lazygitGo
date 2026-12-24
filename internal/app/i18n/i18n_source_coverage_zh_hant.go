@@ -112,7 +112,6 @@ var sourceCoverageZhHant = map[string]string{
 	"Cancel SSH workspace":                             "取消選取 SSH 工作區",
 	"Cancel connection":                                "取消連線",
 	"Cancel creating remote entry":                     "取消建立遠端項目",
-	"Cancel custom language server":                    "取消自訂語言伺服器設定",
 	"Cancelling %s":                                    "正在取消 %s",
 	"Check out %s in detached HEAD mode?":              "以分離 HEAD 模式檢出 %s？",
 	"Check out this commit in detached HEAD mode":      "以分離 HEAD 模式檢出此提交",

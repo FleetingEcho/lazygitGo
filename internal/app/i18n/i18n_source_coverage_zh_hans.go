@@ -112,7 +112,6 @@ var sourceCoverageZhHans = map[string]string{
 	"Cancel SSH workspace":                             "取消选择 SSH 工作区",
 	"Cancel connection":                                "取消连接",
 	"Cancel creating remote entry":                     "取消创建远程条目",
-	"Cancel custom language server":                    "取消自定义语言服务器设置",
 	"Cancelling %s":                                    "正在取消 %s",
 	"Check out %s in detached HEAD mode?":              "以游离 HEAD 状态检出 %s？",
 	"Check out this commit in detached HEAD mode":      "以游离 HEAD 状态检出此提交",
