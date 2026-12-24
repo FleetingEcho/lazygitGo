@@ -43,3 +43,16 @@ func TestReflogOperationLabel(t *testing.T) {
 		}
 	}
 }
+
+// The timeline neither starts above the first entry nor runs on below the last.
+func TestReflogLineEndsAtTheOuterEntries(t *testing.T) {
+	const half = float32(reflogRowHeight) / 2
+	for _, c := range []struct {
+		index, count int
+		top, bottom  float32
+	}{{0, 3, half, 0}, {1, 3, 0, 0}, {2, 3, 0, half}, {0, 1, half, half}} {
+		if top, bottom := reflogLineInsets(c.index, c.count); top != c.top || bottom != c.bottom {
+			t.Errorf("entry %d of %d: insets %v and %v, want %v and %v", c.index, c.count, top, bottom, c.top, c.bottom)
+		}
+	}
+}
