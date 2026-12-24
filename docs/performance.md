@@ -324,7 +324,7 @@ On Windows, run the same test in PowerShell with the checkout in `..\linux`. Thi
 $env:FLIT_ROOT = (Resolve-Path ..\linux).Path
 $env:GIT_OPTIONAL_LOCKS = '0'; $env:CGO_ENABLED = '0'; $env:GOWORK = 'off'
 $test = Join-Path $env:TEMP 'flit.test.exe'
-go test -c -o $test ./internal/app
+go test -c -o $test ./internal/flit
 foreach ($fixture in 'kernel', 'logs', 'json') {
   $env:FLIT_PERF = $fixture
   & $test '-test.run=^TestFlitPerformance$' '-test.v' '-test.count=1' '-test.timeout=8m'
