@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -10,7 +11,7 @@ func TestFireworksFollowOneAnother(t *testing.T) {
 	sheet := ui.Rect{W: 1280, H: 800}
 	scene := backdropScenes["fireworks"]
 	const rate = 10
-	var kinds [fireworkThousand + 1]bool
+	var kinds [fireworkComet + 1]bool
 	flowers, dark, longest, most := 0, 0, 0, 0
 	var sparks []fireworkSpark
 	for step := range 600 * rate {
@@ -38,11 +39,14 @@ func TestFireworksFollowOneAnother(t *testing.T) {
 			longest = dark
 		}
 	}
-	for series := range fireworkSeries {
-		for turn := range 40 {
-			now := sceneMoment{sheet: sheet}
-			kinds[now.fireworkShell(series, turn, scene.night).kind] = true
-		}
+	for show := range 8 {
+		now := sceneMoment{sheet: sheet, choice: sceneChoice{speed: 1, amount: 1}}
+		now.fireworkProgram(show, scene.night, func(opens float64, shell fireworkShell) {
+			kinds[shell.kind] = true
+			if opens < shell.climbs || opens+5.5 > fireworkShowEnd {
+				t.Errorf("show %d: a shell opens at %.1f, too near its ends", show, opens)
+			}
+		})
 	}
 	for kind, seen := range kinds {
 		if !seen {
@@ -50,20 +54,66 @@ func TestFireworksFollowOneAnother(t *testing.T) {
 		}
 	}
 	t.Logf("a flower is open %d%% of the time, the longest dark lasts %.1fs, at most %d sparks", flowers*100/(600*rate), float64(longest)/rate, most)
-	if longest > 15*rate {
+	if longest > 9*rate {
 		t.Errorf("nothing for %v seconds", longest/rate)
 	}
-	if most > 4000 {
+	if most > 7000 {
 		t.Errorf("%d sparks at once", most)
 	}
 }
 
-func BenchmarkLayOutFireworks(b *testing.B) {
+func TestRandomFireworksNeverEndOrRepeat(t *testing.T) {
+	sheet := ui.Rect{W: 1280, H: 800}
+	scene := backdropScenes["fireworks"]
+	// sky is what is in it at a moment.
+	sky := func(seconds, amount float64, seed int) []fireworkSpark {
+		now := sceneMoment{sheet: sheet, seconds: seconds, choice: sceneChoice{scene: scene, speed: 1, amount: amount, random: true, seed: seed}}
+		return now.layOutFireworks(nil, scene.night)
+	}
+	for seed := range 5 {
+		if len(sky(0, 1, seed*7919)) < 40 {
+			t.Error("the sky is dark where the effect stands still")
+		}
+	}
+	const rate = 10
+	// An hour in, as at the start, and at the most the user can ask for.
+	for _, from := range []float64{0, 3600, 1e6} {
+		dark, longest, most := 0, 0, 0
+		for step := range 300 * rate {
+			sparks := sky(from+float64(step)/rate, 1, 42)
+			most = max(most, len(sparks))
+			if len(sparks) > 0 {
+				dark = 0
+			} else if dark++; dark > longest {
+				longest = dark
+			}
+		}
+		t.Logf("from %v: the longest dark lasts %.1fs, at most %d sparks", from, float64(longest)/rate, most)
+		if longest > 6*rate || most > 7000 {
+			t.Errorf("from %v: dark for %d tenths, %d sparks", from, longest, most)
+		}
+	}
+	if slices.Equal(sky(100, 1, 1), sky(100, 1, 2)) {
+		t.Error("two runs of the app show the same")
+	}
+	// No shell comes again: each has a place of its own.
+	places := map[float64]bool{}
+	now := sceneMoment{sheet: sheet, choice: sceneChoice{speed: 1, amount: 1, random: true}}
+	now.fireworksAtRandom(5000, scene.night, func(_ float64, shell fireworkShell) { places[shell.x] = true })
+	now.fireworksAtRandom(9000, scene.night, func(_ float64, shell fireworkShell) {
+		if places[shell.x] {
+			t.Error("a shell came again")
+		}
+	})
+}
+
+// The finale is the most there is to lay out for one picture.
+func BenchmarkLayOutFireworksFinale(b *testing.B) {
 	scene := backdropScenes["fireworks"]
 	var sparks []fireworkSpark
 	b.ReportAllocs()
 	for i := range b.N {
-		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: float64(i%6000) / 10, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
+		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: fireworkLast - fireworkBegins + float64(i%20)/10, choice: sceneChoice{scene: scene, speed: 1, amount: 1}}
 		sparks = now.layOutFireworks(sparks[:0], scene.night)
 	}
 }

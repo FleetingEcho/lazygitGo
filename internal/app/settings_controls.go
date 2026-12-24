@@ -24,7 +24,7 @@ var soughtSetting, soughtSection string
 // settingsSections names the heading above each option that may be absent, or
 // that has no label of its own to find.
 var settingsSections = map[string]string{
-	"Customize theme": "Theme", "Background opacity": "Home background", "Effect in light themes": "Background effect", "Animate when unfocused": "Background effect", "Wind direction": "Background effect", "Time on the ground": "Background effect", "Snow depth": "Background effect", "Effect speed": "Background effect", "Effect amount": "Background effect", "Lightning": "Background effect", "Star speed": "Background effect", "Star direction": "Background effect",
+	"Customize theme": "Theme", "Background opacity": "Home background", "Effect in light themes": "Background effect", "Animate when unfocused": "Background effect", "Wind direction": "Background effect", "Time on the ground": "Background effect", "Snow depth": "Background effect", "Fireworks display": "Background effect", "Effect speed": "Background effect", "Effect amount": "Background effect", "Lightning": "Background effect", "Star speed": "Background effect", "Star direction": "Background effect",
 	"Rain direction": "Background effect", "Rain speed": "Background effect", "Rain amount": "Background effect", "Rain bounce": "Background effect",
 	"Ripple size": "Background effect", "Ripple height": "Background effect", "Ripple brightness": "Background effect", "Ripple depth": "Background effect", "Ripple rings": "Background effect",
 	"Background fetch interval": "Background fetch",

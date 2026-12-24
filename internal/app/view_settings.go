@@ -2067,6 +2067,19 @@ func (a *app) sceneSettings() {
 			func(v float64) string { return fmt.Sprintf("%.0f", v) },
 			func() float64 { return tune().deep() }, func(tune *backdropTune, v float64) { tune.Deep = &v })
 	})
+	ui.Show(live(func() bool { return scene() != nil && scene().shows }), func() {
+		settingRow("Fireworks display", "A festival with a finale, or an endless random sky", func() {
+			names := []string{tr("Festival"), tr("Random")}
+			recordedInput(selectField(bindFunc(func() string {
+				if tune().Random {
+					return names[1]
+				}
+				return names[0]
+			}, func(name string) {
+				change(func(tune *backdropTune) { tune.Random = name == names[1] })
+			}), names)).Label(tr("Fireworks display")).Style(s.Width(180))
+		})
+	})
 	ui.Show(live(func() bool { return scene() != nil }), func() {
 		slider("Effect speed", "How fast the scene moves", minTune, maxTune, 0.25, times,
 			func() float64 { return tune().speed() }, func(tune *backdropTune, v float64) { tune.Speed = v })
