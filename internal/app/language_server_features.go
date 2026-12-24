@@ -56,6 +56,12 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 	if document == nil || document.state == nil {
 		return
 	}
+	document.state.OnCompletion = safeEvent(func(request editor.CompletionRequest) {
+		a.requestLanguageCompletions(document, request, nil)
+	})
+	document.state.RenderCompletions = func(panel ui.Element, menu *editor.CompletionMenu) {
+		a.renderLanguageCompletions(panel, menu, document)
+	}
 	if !strings.EqualFold(filepath.Ext(document.path), ".go") && !a.isAdditionalLanguageServerPath(document.path) {
 		// No language server reads this file, but its lines still have a
 		// history in the repository.
@@ -67,7 +73,6 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 	}
 	// Force the first rendered frame to request document-wide features even
 	// when a new Buffer's version is zero.
-	document.signatureVersion = ^uint64(0)
 	document.symbolVersion = ^uint64(0)
 	document.inlayVersion = ^uint64(0)
 	document.semanticVersion = ^uint64(0)
@@ -88,16 +93,12 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 			a.requestAdditionalLanguageDefinition(document, offset)
 		}
 	})
-	document.state.OnCompletion = safeEvent(func(request editor.CompletionRequest) {
-		if strings.EqualFold(filepath.Ext(document.path), ".go") {
-			a.requestGoLanguageCompletions(document, request)
-		} else {
-			a.requestAdditionalLanguageCompletions(document, request)
-		}
-	})
-	document.state.RenderCompletions = func(panel ui.Element, menu *editor.CompletionMenu) {
-		a.renderLanguageCompletions(panel, menu, document)
+	document.state.OnSignatureHelp = safeEvent(func(editor.SignatureHelpRequest) { a.requestLanguageSignature(document) })
+	document.state.RenderSignature = func(panel ui.Element, card *editor.SignatureCard) {
+		renderLanguageSignature(panel, card, document)
 	}
+	document.state.OnRename = safeEvent(func(editor.RenameRequest) { a.openLanguageRename(document) })
+	document.state.OnCodeActions = safeEvent(func(editor.CodeActionRequest) { a.requestLanguageCodeActions(document) })
 	document.state.ContextMenu = safeEvent(func(menu *ui.Menu) {
 		a.codeDocumentContextMenu(menu, document)
 	})
@@ -106,17 +107,11 @@ func (a *app) configureGoLanguageDocument(document *codeDocument) {
 		if event.Kind != editor.InputKeyDown {
 			return false
 		}
-		if event.Key == ui.KeyF12 && event.Mods == ui.Alt {
-			a.requestLanguagePeekDefinition(document)
-			return true
-		}
-		if event.Mods != 0 {
-			return false
-		}
-		switch event.Key {
-		case ui.KeyF2:
-			a.openLanguageRename(document)
-			return true
+		if event.Key == ui.KeyEscape && event.Mods == 0 {
+			// The editor closes the card itself.
+			document.signature, document.signatureWanted = languageSignatureCard{}, false
+			// Nor may a slower server's answer bring the list back.
+			document.completionSeq++
 		}
 		return false
 	})
@@ -201,13 +196,12 @@ func (a *app) goLanguageRequest(document *codeDocument, requestSequence *uint64,
 	a.syncGoLanguageServerDocument(document.path, document)
 	text := document.state.Buffer.String()
 	version := document.state.Buffer.Version()
-	*requestSequence++
-	sequence := *requestSequence
+	sequence, request := document.beginLanguageRequest(requestSequence)
 	params := languageServerTextPosition{
 		TextDocument: languageServerTextDocument{URI: languageServerFileURI(a.workingFilePath(document.path))},
 		Position:     languageServerPositionAt(text, offset),
 	}
-	connection.Request(method, params, func(raw json.RawMessage, err error) {
+	request.send(connection, method, params, func(raw json.RawMessage, err error) {
 		a.updateChanged(func() bool {
 			if a.lsp.goServer != connection || a.code.documents[document.path] != document ||
 				document.state == nil || document.state.Buffer == nil ||
@@ -581,6 +575,7 @@ func parseLanguageServerCompletions(raw json.RawMessage) []editor.Completion {
 		Kind             int             `json:"kind"`
 		InsertText       string          `json:"insertText"`
 		InsertTextFormat int             `json:"insertTextFormat"`
+		InsertTextMode   int             `json:"insertTextMode"`
 		FilterText       string          `json:"filterText"`
 		Documentation    json.RawMessage `json:"documentation"`
 		TextEdit         *struct {
@@ -614,7 +609,10 @@ func parseLanguageServerCompletions(raw json.RawMessage) []editor.Completion {
 		}
 		if value.InsertTextFormat == 2 {
 			if snippet, err := editor.ParseSnippet(item.Insert); err == nil {
-				item.Snippet = snippet
+				// Mode 1 is text to insert as it is.
+				if item.Snippet = snippet; value.InsertTextMode != 1 {
+					item.Snippet = snippet.Indented()
+				}
 				item.Kind = editor.CompletionSnippet
 			}
 		}

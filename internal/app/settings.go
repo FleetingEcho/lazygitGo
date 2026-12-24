@@ -275,6 +275,13 @@ type appSettings struct {
 	// Auto-save does neither.
 	EditorFormatOnSave          bool `json:"editorFormatOnSave,omitempty"`
 	EditorOrganizeImportsOnSave bool `json:"editorOrganizeImportsOnSave,omitempty"`
+	// EditorWordCompletionOff stops completing from the words of the open files
+	// where no language server completes.
+	EditorWordCompletionOff bool `json:"editorWordCompletionOff,omitempty"`
+	// EditorRulers are the columns lines are drawn at, as "80, 120".
+	EditorRulers string `json:"editorRulers,omitempty"`
+	// EditorSnippets are the user's snippets.
+	EditorSnippets []editorSnippet `json:"editorSnippets,omitempty"`
 	// MarkdownPreview shows the live preview beside every Markdown file in the
 	// code editor.
 	MarkdownPreview bool `json:"markdownPreview,omitempty"`
@@ -730,6 +737,7 @@ func normalizeSettings(s appSettings) appSettings {
 		s.CodeSearchIndexLimitGiB = 0
 	}
 	s.LanguageServers = normalizeLanguageServerSettings(s.LanguageServers)
+	s.EditorSnippets = normalizeEditorSnippets(s.EditorSnippets)
 	if !s.AutoSaveConfigured {
 		s.AutoSaveDelay, s.AutoSaveConfigured = defaultAutoSaveDelay, true
 	}

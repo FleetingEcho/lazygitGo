@@ -13,13 +13,6 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-func TestParseLanguageServerSignatureHelp(t *testing.T) {
-	raw := json.RawMessage(`{"activeSignature":1,"signatures":[{"label":"first()"},{"label":"second(x int)","documentation":{"kind":"markdown","value":"**docs**"}}]}`)
-	if got := parseLanguageServerSignatureHelp(raw); got != "```\nsecond(x int)\n```\n\n**docs**" {
-		t.Fatalf("signature = %q", got)
-	}
-}
-
 func TestParseLanguageServerDocumentSymbolsFlattensHierarchy(t *testing.T) {
 	raw := json.RawMessage(`[{"name":"Outer","range":{"start":{"line":0,"character":0},"end":{"line":5,"character":0}},"selectionRange":{"start":{"line":0,"character":5},"end":{"line":0,"character":10}},"children":[{"name":"Inner","range":{"start":{"line":1,"character":0},"end":{"line":2,"character":0}},"selectionRange":{"start":{"line":1,"character":5},"end":{"line":1,"character":10}}}]}]`)
 	symbols := parseLanguageServerDocumentSymbols(raw)

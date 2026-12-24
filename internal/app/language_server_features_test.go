@@ -365,7 +365,7 @@ func TestAdditionalLanguageServerBackgroundDocumentCompletionDoesNotRetainPopup(
 	}
 	offset := strings.Index(document.state.Buffer.String(), "value") + len("value")
 	document.state.Select(offset, offset)
-	h.app.requestAdditionalLanguageCompletions(document, editor.CompletionRequest{Offset: offset, Prefix: "value"})
+	h.app.requestAdditionalLanguageCompletions(document, editor.CompletionRequest{Offset: offset, Prefix: "value"}, nil)
 	if answer == nil {
 		t.Fatal("the additional language-server completion request was not sent")
 	}

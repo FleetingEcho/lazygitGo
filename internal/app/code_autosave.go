@@ -15,11 +15,11 @@ const (
 // scheduleCodeAutoSave is a seam so tests need not wait for a timer.
 var scheduleCodeAutoSave = func(delay time.Duration, run func()) { safeAfterFunc(delay, run) }
 
-// autoSaveCandidate is a file auto-save may write: a local file of the
-// workspace that is open for editing and changed. Untitled files ask where to
-// go, files outside the workspace and remote ones are left to the user.
+// autoSaveCandidate is a file auto-save may write: a file of the
+// workspace, here or over SSH, that is open for editing and changed. Untitled
+// files ask where to go, and files outside the workspace are left to the user.
 func (a *app) autoSaveCandidate(document *codeDocument) bool {
-	return document != nil && !a.location.IsRemote() && !isUntitledCodePath(document.path) && !isExternalCodePath(document.path) &&
+	return document != nil && !isUntitledCodePath(document.path) && !isExternalCodePath(document.path) &&
 		!document.readOnly && !document.loading && codeDocumentModified(document)
 }
 

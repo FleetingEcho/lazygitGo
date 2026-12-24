@@ -3,7 +3,10 @@ package app
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -21,6 +24,8 @@ const (
 	editorShortcutImplementationID   = "editor.implementation"
 	editorShortcutTypeDefinitionID   = "editor.typeDefinition"
 	editorShortcutCallHierarchyID    = "editor.callHierarchy"
+	editorShortcutPeekDefinitionID   = "editor.peekDefinition"
+	editorShortcutFormatID           = "editor.formatDocument"
 )
 
 // editorShortcutAction is intentionally application data, not an arbitrary
@@ -32,7 +37,8 @@ type editorShortcutAction struct {
 	command editor.Command
 }
 
-func editorShortcutActions() []editorShortcutAction {
+// editorCommonShortcutActions are the ones the shortcut help always lists.
+func editorCommonShortcutActions() []editorShortcutAction {
 	return []editorShortcutAction{
 		{id: editor.MoveLinesUp.String(), label: "Move line up", command: editor.MoveLinesUp},
 		{id: editor.MoveLinesDown.String(), label: "Move line down", command: editor.MoveLinesDown},
@@ -45,6 +51,8 @@ func editorShortcutActions() []editorShortcutAction {
 		{id: editorShortcutImplementationID, label: "Go to Implementation"},
 		{id: editorShortcutTypeDefinitionID, label: "Go to Type Definition"},
 		{id: editorShortcutCallHierarchyID, label: "Show Call Hierarchy"},
+		{id: editorShortcutPeekDefinitionID, label: "Peek Definition"},
+		{id: editorShortcutFormatID, label: "Format Document"},
 		{id: editorShortcutBookmarkToggleID, label: "Toggle bookmark"},
 		{id: editorShortcutBookmarkNextID, label: "Next bookmark"},
 		{id: editorShortcutBookmarkPreviousID, label: "Previous bookmark"},
@@ -75,8 +83,10 @@ func editorShortcutBaseDefaults(action editorShortcutAction) []editor.Binding {
 		return []editor.Binding{{Mods: ui.Shift, Key: ui.KeyF12}}
 	case editorShortcutImplementationID:
 		return []editor.Binding{{Mods: ui.Cmd, Key: ui.KeyF12}}
-	case editorShortcutTypeDefinitionID:
+	case editorShortcutTypeDefinitionID, editorShortcutFormatID:
 		return nil // free for the user to choose
+	case editorShortcutPeekDefinitionID:
+		return []editor.Binding{{Mods: ui.Alt, Key: ui.KeyF12}}
 	case editorShortcutCallHierarchyID:
 		return []editor.Binding{{Mods: ui.Ctrl | ui.Alt, Key: ui.KeyH}}
 	case editorShortcutBookmarkToggleID:
@@ -136,7 +146,21 @@ func editorShortcutPreferredDefault(action editorShortcutAction, assigned map[st
 	return []editor.Binding{preferred}
 }
 
+// editorShortcutChord writes a shortcut as the settings store it. One of two
+// keys pressed in turn is written with a space, as "ctrl+k ctrl+0".
 func editorShortcutChord(binding editor.Binding) string {
+	first := editorShortcutKey(binding)
+	if binding.ThenKey == 0 || first == "" {
+		return first
+	}
+	second := editorShortcutKey(editor.Binding{Mods: binding.ThenMods, Key: binding.ThenKey})
+	if second == "" {
+		return ""
+	}
+	return first + " " + second
+}
+
+func editorShortcutKey(binding editor.Binding) string {
 	name, ok := keyDisplayNames[binding.Key]
 	if !ok {
 		return ""
@@ -158,7 +182,11 @@ func editorShortcutChord(binding editor.Binding) string {
 }
 
 func editorShortcutDisplay(binding editor.Binding) string {
-	label := customCommandDisplayKey(editorShortcutChord(binding))
+	if binding.ThenKey != 0 {
+		return editorShortcutDisplay(editor.Binding{Mods: binding.Mods, Key: binding.Key}) + " " +
+			editorShortcutDisplay(editor.Binding{Mods: binding.ThenMods, Key: binding.ThenKey})
+	}
+	label := customCommandDisplayKey(editorShortcutKey(binding))
 	if ui.Cmd == ui.Super && binding.Mods&ui.Super != 0 {
 		label = strings.ReplaceAll(label, "Super", "Cmd")
 	}
@@ -184,6 +212,20 @@ func editorShortcutDisplayList(bindings []editor.Binding) []string {
 }
 
 func parseEditorShortcut(text string) (editor.Binding, error) {
+	// "ctrl + d" is one key, "ctrl+k ctrl+0" two.
+	keys := strings.Fields(strings.NewReplacer(" +", "+", "+ ", "+").Replace(strings.TrimSpace(text)))
+	if len(keys) == 2 {
+		binding, err := parseEditorShortcut(keys[0])
+		if err != nil {
+			return editor.Binding{}, err
+		}
+		mods, key, ok := parseCustomCommandKey(keys[1])
+		if !ok || editorShortcutKey(editor.Binding{Mods: mods, Key: key}) == "" {
+			return editor.Binding{}, errors.New(tr("the key cannot be used as a shortcut"))
+		}
+		binding.ThenMods, binding.ThenKey = mods, key
+		return binding, nil
+	}
 	mods, key, ok := parseCustomCommandKey(text)
 	if !ok {
 		return editor.Binding{}, errors.New(tr("shortcuts must be like ctrl+shift+d or alt+up"))
@@ -228,11 +270,36 @@ func editorShortcutSignature(mods ui.Modifiers, key ui.Key, thenMods ui.Modifier
 	return fmt.Sprintf("%d/%d:%d/%d", mods, key, thenMods, thenKey)
 }
 
-// resolveEditorShortcutOverrides turns command-ID overrides into the small,
+// editorShortcutMemo is the last overrides resolved: it is asked for on every
+// key and every move of the caret to another line.
+var editorShortcutMemo struct {
+	sync.Mutex
+	valid      bool
+	overrides  map[string][]string
+	resolution editorShortcutResolution
+}
+
+// resolveEditorShortcutOverrides is computeEditorShortcuts, remembered. The
+// result is shared: callers do not change it.
+func resolveEditorShortcutOverrides(overrides map[string][]string) editorShortcutResolution {
+	memo := &editorShortcutMemo
+	memo.Lock()
+	defer memo.Unlock()
+	if memo.valid && maps.EqualFunc(memo.overrides, overrides, slices.Equal) {
+		return memo.resolution
+	}
+	resolution := computeEditorShortcuts(overrides)
+	// A problem is told in the language of the moment, so it is not kept.
+	memo.valid = resolution.issue == nil
+	memo.overrides, memo.resolution = cloneEditorShortcutOverrides(overrides), resolution
+	return resolution
+}
+
+// computeEditorShortcuts turns command-ID overrides into the small,
 // high-priority keymap expected by editor.State. Every overriding command's
 // old defaults are explicitly suppressed, while unrelated native defaults
 // remain the engine's responsibility. Any issue rejects the whole draft.
-func resolveEditorShortcutOverrides(overrides map[string][]string) editorShortcutResolution {
+func computeEditorShortcuts(overrides map[string][]string) editorShortcutResolution {
 	resolution := editorShortcutResolution{byID: make(map[string][]editor.Binding)}
 	failed := func(issue *editorShortcutIssue) editorShortcutResolution {
 		resolution := editorShortcutResolution{issue: issue, byID: make(map[string][]editor.Binding)}
@@ -257,6 +324,9 @@ func resolveEditorShortcutOverrides(overrides map[string][]string) editorShortcu
 			if err != nil {
 				return failed(editorShortcutProblem(action.id, err.Error()))
 			}
+			if binding.ThenKey != 0 && action.command == editor.NoCommand {
+				return failed(editorShortcutProblem(action.id, tr("this action takes a single key combination")))
+			}
 			chords = append(chords, binding)
 		}
 		overridden[action.id] = chords
@@ -280,7 +350,8 @@ func resolveEditorShortcutOverrides(overrides map[string][]string) editorShortcu
 		}
 	}
 	claims := make(map[string]string, len(candidates))
-	prefixes := make(map[string]string)
+	// prefixes are who begins a chord with a key, and singles who has it alone.
+	prefixes, singles := make(map[string][]string), make(map[string]string)
 	for _, candidate := range candidates {
 		binding := candidate.binding
 		prefix := editorShortcutSignature(binding.Mods, binding.Key, 0, 0)
@@ -297,12 +368,20 @@ func resolveEditorShortcutOverrides(overrides map[string][]string) editorShortcu
 		}
 		claims[signature] = candidate.id
 		if binding.ThenKey == 0 {
-			if previous, exists := prefixes[prefix]; exists && previous != candidate.id {
-				return failed(editorShortcutProblem(candidate.id, trf("%s begins a chord already used by %s",
-					editorShortcutDisplay(binding), editorShortcutOwner(previous))))
+			for _, previous := range prefixes[prefix] {
+				if previous != candidate.id {
+					return failed(editorShortcutProblem(candidate.id, trf("%s begins a chord already used by %s",
+						editorShortcutDisplay(binding), editorShortcutOwner(previous))))
+				}
 			}
+			singles[prefix] = candidate.id
+			continue
 		}
-		prefixes[prefix] = candidate.id
+		if previous, exists := singles[prefix]; exists && previous != candidate.id {
+			return failed(editorShortcutProblem(candidate.id, trf("%s is already assigned to %s",
+				editorShortcutDisplay(editor.Binding{Mods: binding.Mods, Key: binding.Key}), editorShortcutOwner(previous))))
+		}
+		prefixes[prefix] = append(prefixes[prefix], candidate.id)
 	}
 
 	for _, action := range orderedActions {
@@ -405,7 +484,12 @@ func (a *app) codeEditorOutlineShortcuts(pane ui.Element) {
 func (a *app) editorShortcutHelpGroup() keyBindingGroup {
 	resolution := resolveEditorShortcutOverrides(a.settings.EditorKeyBindings)
 	group := keyBindingGroup{title: "Code editor", icon: fileBracesIcon}
-	for _, action := range editorShortcutActions() {
+	common := len(editorCommonShortcutActions())
+	for i, action := range editorShortcutActions() {
+		// The rest is long, and in Settings: only what was changed is told.
+		if _, customized := a.settings.EditorKeyBindings[action.id]; i >= common && !customized {
+			continue
+		}
 		bindings := resolution.byID[action.id]
 		if action.command == editor.NoCommand && a.settings.DisableShortcuts {
 			bindings = nil

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/FleetingEcho/flit"
@@ -123,24 +124,30 @@ type codeDocument struct {
 	languageRenameSeq    uint64
 	languageReferenceSeq uint64
 	signatureSeq         uint64
-	signatureVersion     uint64
-	signatureRequested   bool
-	symbolSeq            uint64
-	symbolVersion        uint64
-	symbolsRequested     bool
-	functionHistorySeq   uint64
-	symbolsLoading       bool
-	symbols              []languageServerDocumentSymbol
-	inlaySeq             uint64
-	inlayVersion         uint64
-	inlayRequested       bool
-	languageInlays       []editor.Inlay
-	semanticSeq          uint64
-	semanticVersion      uint64
-	semanticRequested    bool
-	formatSeq            uint64
-	formatting           bool
-	languageDiagnostics  map[string][]editor.Diagnostic
+	// signature is the call's signature on screen, and signatureWanted that one
+	// was asked for and has not come.
+	signature       languageSignatureCard
+	signatureWanted bool
+	// languageRequests are the requests still out, by the counter of their
+	// kind, and languageTyping says the text is being typed in.
+	languageRequests    map[*uint64]*languageRequest
+	languageTyping      bool
+	symbolSeq           uint64
+	symbolVersion       uint64
+	symbolsRequested    bool
+	functionHistorySeq  uint64
+	symbolsLoading      bool
+	symbols             []languageServerDocumentSymbol
+	inlaySeq            uint64
+	inlayVersion        uint64
+	inlayRequested      bool
+	languageInlays      []editor.Inlay
+	semanticSeq         uint64
+	semanticVersion     uint64
+	semanticRequested   bool
+	formatSeq           uint64
+	formatting          bool
+	languageDiagnostics map[string][]editor.Diagnostic
 	// languageDiagnosticsSent is each of languageDiagnostics as its server
 	// sent it.
 	languageDiagnosticsSent map[string][]json.RawMessage
@@ -253,6 +260,7 @@ type codeState struct {
 	languageActions    []languageServerCodeAction
 	shortcutQuery      string
 	shortcutRecording  string
+	shortcutFirst      editor.Binding // the first key recorded of a shortcut of two
 	shortcutSlot       int
 	shortcutError      string
 	languageReferences []languageServerLocation
@@ -265,24 +273,29 @@ type codeState struct {
 	languagePeekLine        int
 	languagePeekLoading     bool
 	recoveryRoot            string
-	recoverySignature       localFileStamp
-	recoverySeq             uint64
-	recoveryLoaded          bool
-	recoveryEntries         map[string]codeRecoveryEntry
-	recoveryEntriesSeq      uint64
-	recoveryInput           []codeRecoveryDocumentInput
-	recoveryInputEntries    uint64
-	recoveryInputValid      bool
-	recoveryWrites          *codeRecoveryWriteCoordinator
-	paneWidth               float32
-	list                    listState
-	files                   []string
-	paletteFiles            paletteFileMatches
-	paletteHistoryFiles     paletteFileMatches
-	visiblePaths            []string
-	rows                    []fileTreeRow
-	selectedRow             int
-	selectedSource          int
+	// remoteEditorConfigs are the .editorconfig files read over SSH by their
+	// folder, nil for a folder without one.
+	remoteEditorConfigs *sync.Map
+	// snippets are the user's snippets as read, nil for one that cannot be.
+	snippets             map[editorSnippet]*editor.Snippet
+	recoverySignature    localFileStamp
+	recoverySeq          uint64
+	recoveryLoaded       bool
+	recoveryEntries      map[string]codeRecoveryEntry
+	recoveryEntriesSeq   uint64
+	recoveryInput        []codeRecoveryDocumentInput
+	recoveryInputEntries uint64
+	recoveryInputValid   bool
+	recoveryWrites       *codeRecoveryWriteCoordinator
+	paneWidth            float32
+	list                 listState
+	files                []string
+	paletteFiles         paletteFileMatches
+	paletteHistoryFiles  paletteFileMatches
+	visiblePaths         []string
+	rows                 []fileTreeRow
+	selectedRow          int
+	selectedSource       int
 	// treeDirty is set by folder folding. Stable frames retain the already
 	// sorted rows instead of rebuilding a large repository tree every frame.
 	treeDirty     bool
@@ -518,6 +531,7 @@ func (a *app) resetCode() {
 	a.code.searchVersions = nil
 	a.code.searchBuffersOnly = false
 	a.code.recoveryRoot = ""
+	a.code.remoteEditorConfigs = nil
 	a.code.recoverySignature = localFileStamp{}
 	a.code.recoveryLoaded = false
 	a.code.recoveryEntries = nil

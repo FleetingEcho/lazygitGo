@@ -1390,6 +1390,8 @@ func (a *app) codeEditorSettings() {
 		ui.Divider()
 		a.errorLensSettings()
 		ui.Divider()
+		a.editorSnippetSettings()
+		ui.Divider()
 		a.editorShortcutSettings()
 	})
 }
@@ -1437,6 +1439,12 @@ func (a *app) builtInEditorPreferenceSettings() {
 			a.settingsChanged()
 		}))
 	}
+	a.editorRulerSettings()
+	settingsSwitch("Complete words without a language server", "Suggests the words of the open files where no language server completes. Text and Markdown files wait for the completion shortcut.",
+		bindFunc(func() bool { return !a.settings.EditorWordCompletionOff }, func(on bool) {
+			a.settings.EditorWordCompletionOff = !on
+			a.settingsChanged()
+		}))
 	a.autoSaveSettings()
 	settingsSwitch("Format on save", "Formats a file you save with the shortcut, with its formatter command or language server. Auto-save does not format.",
 		bindFunc(func() bool { return a.settings.EditorFormatOnSave }, func(on bool) {

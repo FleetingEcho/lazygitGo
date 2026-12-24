@@ -18,8 +18,9 @@ const (
 )
 
 var (
-	errLanguageServerRequestTimedOut = errors.New("language server request timed out")
-	errLanguageServerInputBlocked    = errors.New("language server is not reading input")
+	errLanguageServerRequestTimedOut  = errors.New("language server request timed out")
+	errLanguageServerRequestCancelled = errors.New("language server request given up")
+	errLanguageServerInputBlocked     = errors.New("language server is not reading input")
 )
 
 type languageServerConnection interface {
@@ -226,7 +227,10 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 					"disabledSupport": true, "dataSupport": true,
 					"resolveSupport": map[string]any{"properties": []string{"edit"}},
 				},
-				"signatureHelp":  map[string]any{"signatureInformation": map[string]any{"documentationFormat": []string{"markdown", "plaintext"}}},
+				"signatureHelp": map[string]any{"signatureInformation": map[string]any{
+					"documentationFormat": []string{"markdown", "plaintext"}, "activeParameterSupport": true,
+					"parameterInformation": map[string]any{"labelOffsetSupport": true},
+				}},
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				"inlayHint":      map[string]any{},
 				"semanticTokens": map[string]any{
@@ -239,8 +243,9 @@ func connectStdioLanguageServer(launch languageServerLaunch) (languageServerConn
 				"publishDiagnostics": map[string]any{"relatedInformation": true, "dataSupport": true},
 				"completion": map[string]any{"completionItem": map[string]any{
 					"snippetSupport": true, "documentationFormat": []string{"markdown", "plaintext"},
-					// The import a completion adds may come once it is chosen.
-					"resolveSupport": map[string]any{"properties": []string{"additionalTextEdits"}},
+					// The import a completion adds, and what it is, may come
+					// once it is chosen.
+					"resolveSupport": map[string]any{"properties": []string{"additionalTextEdits", "documentation", "detail"}},
 				}},
 			},
 			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
@@ -333,6 +338,8 @@ func languageServerSupportedFeatures(raw json.RawMessage) map[string]bool {
 		"textDocument/documentSymbol":      "documentSymbolProvider",
 		"textDocument/inlayHint":           "inlayHintProvider",
 		"textDocument/semanticTokens/full": "semanticTokensProvider",
+		"textDocument/rename":              "renameProvider",
+		"textDocument/references":          "referencesProvider",
 	}
 	features := make(map[string]bool, len(providers))
 	for method, provider := range providers {
@@ -420,6 +427,18 @@ func (s *stdioLanguageServer) Request(method string, params any, result func(jso
 
 // RequestWithin is Request with another time to wait for the answer.
 func (s *stdioLanguageServer) RequestWithin(timeout time.Duration, method string, params any, result func(json.RawMessage, error)) {
+	s.requestAsync(timeout, method, params, nil, result)
+}
+
+// RequestCancelable is Request with a way to give it up: the server is told to
+// stop working on it, and result gets errLanguageServerRequestCancelled.
+func (s *stdioLanguageServer) RequestCancelable(method string, params any, result func(json.RawMessage, error)) func() {
+	cancelled := make(chan struct{})
+	s.requestAsync(8*time.Second, method, params, cancelled, result)
+	return sync.OnceFunc(func() { close(cancelled) })
+}
+
+func (s *stdioLanguageServer) requestAsync(timeout time.Duration, method string, params any, cancelled <-chan struct{}, result func(json.RawMessage, error)) {
 	go func() {
 		delivered := false
 		deliver := func(response json.RawMessage, err error) {
@@ -436,12 +455,22 @@ func (s *stdioLanguageServer) RequestWithin(timeout time.Duration, method string
 				deliver(nil, fmt.Errorf("language server request panic: %v", recovered))
 			}
 		}()
-		response, err := s.request(method, params, timeout)
+		response, err := s.requestUntil(method, params, timeout, cancelled)
 		deliver(response, err)
 	}()
 }
 
 func (s *stdioLanguageServer) request(method string, params any, timeout time.Duration) (json.RawMessage, error) {
+	return s.requestUntil(method, params, timeout, nil)
+}
+
+func (s *stdioLanguageServer) requestUntil(method string, params any, timeout time.Duration, cancelled <-chan struct{}) (json.RawMessage, error) {
+	select {
+	case <-cancelled:
+		// Given up before it was sent.
+		return nil, errLanguageServerRequestCancelled
+	default:
+	}
 	s.mu.Lock()
 	s.nextID++
 	id := s.nextID
@@ -457,8 +486,15 @@ func (s *stdioLanguageServer) request(method string, params any, timeout time.Du
 	select {
 	case response := <-answer:
 		return response.result, response.err
+	case <-cancelled:
+		s.removePending(id)
+		s.notify("$/cancelRequest", map[string]any{"id": id})
+		return nil, errLanguageServerRequestCancelled
 	case <-timer.C:
 		s.removePending(id)
+		if cancelled != nil {
+			s.notify("$/cancelRequest", map[string]any{"id": id})
+		}
 		return nil, errLanguageServerRequestTimedOut
 	case <-s.closed:
 		return nil, errors.New("language server stopped")

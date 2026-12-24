@@ -27,23 +27,42 @@ type languageCompletion struct {
 	edits    []editor.Edit
 	version  uint64
 	resolved bool
+	server   documentLanguageServer
+	// detail and documentation are what the server told when asked about it: a
+	// list made anew takes them from here.
+	detail, documentation string
+}
+
+// languageCompletionPart is what one server answered with, or with no id what
+// the app adds itself.
+type languageCompletionPart struct {
+	id         string
+	items      []editor.Completion
+	entries    []*languageCompletion
+	incomplete bool // the server has more for a longer word
 }
 
 // languageCompletions is the list of completions a document was last given.
 type languageCompletions struct {
-	server  documentLanguageServer
 	buffer  *editor.Buffer
 	version uint64 // the text's when the server was asked
 	start   int    // where the word completed starts in that text
 	// items is the slice the editor was given and reads as a completion is
 	// inserted, so edits put into it here go in with the completion.
-	items      []editor.Completion
-	entries    []languageCompletion
-	incomplete bool   // the server has more for a longer word
-	asked      uint64 // the version last asked about
-	mapped     uint64 // the version the edits in items are for
-	selected   int    // the index in items of the one chosen
-	moved      bool   // the user chose another than the first
+	items   []editor.Completion
+	entries []*languageCompletion
+	// parts are the servers' answers items is made of. Those to the same
+	// request, and to the one that asks again for a longer word, join them.
+	parts          []languageCompletionPart
+	request, again uint64
+	asked          uint64 // the version last asked about
+	mapped         uint64 // the version the edits in items are for
+	selected       int    // the index in items of the one chosen
+	moved          bool   // the user chose another than the first
+}
+
+func (l *languageCompletions) incomplete() bool {
+	return slices.ContainsFunc(l.parts, func(part languageCompletionPart) bool { return part.incomplete })
 }
 
 // mapLanguageServerEdits moves edits of the text at version to where they are
@@ -82,37 +101,89 @@ func codeDocumentIsGo(document *codeDocument) bool {
 }
 
 // showLanguageCompletions shows the completions a server answered with, to a
-// request made of text at the buffer's version.
+// request made of text at the buffer's version, together with those of the
+// document's other servers.
 func (a *app) showLanguageCompletions(document *codeDocument, connection languageServerConnection,
 	request editor.CompletionRequest, raw json.RawMessage, text string) bool {
+	items, entries, incomplete := parseLanguageServerCompletionList(raw, text)
+	part := languageCompletionPart{items: items, incomplete: incomplete, entries: make([]*languageCompletion, len(entries))}
+	var server documentLanguageServer
+	for _, candidate := range a.documentLanguageServers(document) {
+		if candidate.connection == connection {
+			server = candidate
+		}
+	}
+	part.id = server.id
+	for i := range entries {
+		entries[i].version, entries[i].server = document.state.Buffer.Version(), server
+		part.entries[i] = &entries[i]
+	}
+	return a.addLanguageCompletions(document, request, part)
+}
+
+func (a *app) addLanguageCompletions(document *codeDocument, request editor.CompletionRequest, part languageCompletionPart) bool {
 	if a.workspaceTab != sectionCode || !a.codeInColumn(document) {
 		return false
 	}
-	previous := document.completions
-	items, entries, incomplete := parseLanguageServerCompletionList(raw, text)
-	if len(items) == 0 {
-		return false
-	}
-	version := document.state.Buffer.Version()
-	// The user is choosing in the list on screen: a longer one that came
-	// meanwhile would take the choice away.
-	if previous != nil && previous.moved && previous.asked == version && previous.version != version {
-		return false
-	}
+	buffer, sequence := document.state.Buffer, document.completionSeq
+	version := buffer.Version()
 	list := &languageCompletions{
-		buffer: document.state.Buffer, version: version, asked: version, mapped: version,
-		start: max(0, request.Offset-len(request.Prefix)), items: items, entries: entries, incomplete: incomplete, selected: -1,
+		buffer: buffer, version: version, asked: version, mapped: version, request: sequence, selected: -1,
+		start: max(0, request.Offset-len(request.Prefix)), parts: []languageCompletionPart{part},
 	}
-	for _, server := range a.documentLanguageServers(document) {
-		if server.connection == connection {
-			list.server = server
+	if previous := document.completions; previous != nil && previous.buffer == buffer &&
+		(previous.request == sequence || previous.again == sequence) {
+		// The user is choosing in the list on screen: a longer one that came
+		// meanwhile would take the choice away.
+		if previous.moved {
+			return false
+		}
+		for _, other := range previous.parts {
+			if other.id != part.id {
+				list.parts = append(list.parts, other)
+			}
 		}
 	}
-	for i := range entries {
-		entries[i].version = version
+	if !slices.ContainsFunc(list.parts, func(part languageCompletionPart) bool { return part.id == editorSnippetPart }) {
+		list.parts = append(list.parts, a.editorSnippetCompletions(document, request))
+	}
+	order := map[string]int{editorSnippetPart: 1}
+	for i, server := range a.documentLanguageServers(document) {
+		order[server.id] = i - maxLanguageCompletionVersions
+	}
+	slices.SortStableFunc(list.parts, func(x, y languageCompletionPart) int { return order[x.id] - order[y.id] })
+	// Two servers can know the same name; one server that sends a name twice
+	// means two, as from two modules. A snippet of the user's always stays.
+	seen := map[[2]string]string{}
+	for _, part := range list.parts {
+		for i, item := range part.items {
+			key := [2]string{item.Label, item.Insert}
+			if key[1] == "" {
+				key[1] = item.Label
+			}
+			if from, ok := seen[key]; ok && from != part.id && part.id != editorSnippetPart {
+				continue
+			}
+			seen[key] = part.id
+			entry := part.entries[i]
+			if item.Detail == "" {
+				item.Detail = entry.detail
+			}
+			if item.Documentation == "" {
+				item.Documentation = entry.documentation
+			}
+			if len(entry.edits) > 0 {
+				item.Additional, _ = mapLanguageServerEdits(buffer, entry.version, entry.edits)
+			}
+			list.items = append(list.items, item)
+			list.entries = append(list.entries, entry)
+		}
+	}
+	if len(list.items) == 0 {
+		return false
 	}
 	document.completions = list
-	document.state.ShowCompletions(list.start, items)
+	document.state.ShowCompletions(list.start, list.items)
 	document.completionRevision().Set(document.completionRevision().Peek() + 1)
 	return true
 }
@@ -153,13 +224,14 @@ func parseLanguageServerCompletionList(raw json.RawMessage, text string) ([]edit
 			insert = items[i].Label
 		}
 		if items[i].Snippet != nil {
-			if at := strings.IndexAny(insert, `$\`); at >= 0 {
+			if at := strings.IndexAny(insert, "$\\\n"); at >= 0 {
 				insert = insert[:at]
 			}
 		}
 		entries[i].insert = insert
 		if edits := parseLanguageServerCompletionEdits(value, lines); len(edits) > 0 {
-			entries[i].edits, entries[i].resolved = edits, true
+			// It may still have more to say of the completion.
+			entries[i].edits, entries[i].resolved = edits, items[i].Documentation != ""
 			items[i].Additional = edits
 		}
 	}
@@ -209,7 +281,7 @@ func (a *app) followLanguageCompletions(document *codeDocument) {
 		return
 	}
 	for i := range list.entries {
-		if entry := &list.entries[i]; len(entry.edits) > 0 {
+		if entry := list.entries[i]; len(entry.edits) > 0 {
 			// Edits that no longer fit are left out: the name goes in
 			// without its import rather than breaking the text.
 			list.items[i].Additional, _ = mapLanguageServerEdits(list.buffer, entry.version, entry.edits)
@@ -275,7 +347,7 @@ func (a *app) chooseLanguageCompletion(document *codeDocument, shown []editor.Co
 
 func (a *app) requestMoreLanguageCompletions(document *codeDocument, prefix string) {
 	list := document.completions
-	if list == nil || !list.incomplete || document.state == nil || document.state.Buffer != list.buffer {
+	if list == nil || !list.incomplete() || document.state == nil || document.state.Buffer != list.buffer {
 		return
 	}
 	version := list.buffer.Version()
@@ -284,25 +356,37 @@ func (a *app) requestMoreLanguageCompletions(document *codeDocument, prefix stri
 		return
 	}
 	list.asked = version
-	a.requestLanguageCompletions(document, editor.CompletionRequest{Offset: offset, Prefix: prefix, Version: version})
+	// The servers that sent all they have are not asked again: what they sent
+	// stays in the list.
+	complete := make(map[string]bool)
+	for _, part := range list.parts {
+		complete[part.id] = !part.incomplete
+	}
+	list.again = document.completionSeq + 1
+	a.requestLanguageCompletions(document, editor.CompletionRequest{Offset: offset, Prefix: prefix, Version: version}, complete)
 }
 
-func (a *app) requestLanguageCompletions(document *codeDocument, request editor.CompletionRequest) {
-	if codeDocumentIsGo(document) {
+// requestLanguageCompletions asks the document's servers but those skipped, and
+// completes from the words of the open files when none answers completions.
+func (a *app) requestLanguageCompletions(document *codeDocument, request editor.CompletionRequest, skip map[string]bool) {
+	if _, _, supported := a.documentLanguageServerFor(document, "textDocument/completion"); !supported {
+		a.showWordCompletions(document, request)
+	} else if codeDocumentIsGo(document) {
 		a.requestGoLanguageCompletions(document, request)
 	} else {
-		a.requestAdditionalLanguageCompletions(document, request)
+		a.requestAdditionalLanguageCompletions(document, request, skip)
 	}
 }
 
-// resolveLanguageCompletion asks the server for the edits that go with a
-// completion, once.
+// resolveLanguageCompletion asks the server for the edits and the description
+// that go with a completion, once.
 func (a *app) resolveLanguageCompletion(document *codeDocument, list *languageCompletions, index int) {
-	entry := &list.entries[index]
-	if entry.resolved || len(entry.raw) == 0 || list.server.connection == nil || !list.server.valid() {
+	entry := list.entries[index]
+	server := entry.server
+	if entry.resolved || len(entry.raw) == 0 || server.connection == nil || !server.valid() {
 		return
 	}
-	if !languageServerAbilitiesOf(list.server.connection).resolveCompletion {
+	if !languageServerAbilitiesOf(server.connection).resolveCompletion {
 		// Data is only for the server to know the completion again by, so one
 		// that sends some resolves it: rust-analyzer does without saying so.
 		var value struct {
@@ -314,25 +398,46 @@ func (a *app) resolveLanguageCompletion(document *codeDocument, list *languageCo
 	}
 	entry.resolved = true
 	// The server answers about the text as it has it now.
-	list.server.sync()
+	server.sync()
 	version, text := list.buffer.Version(), list.buffer.String()
-	list.server.connection.Request("completionItem/resolve", entry.raw, func(raw json.RawMessage, err error) {
+	server.connection.Request("completionItem/resolve", entry.raw, func(raw json.RawMessage, err error) {
 		if err != nil {
 			return
 		}
 		edits := parseLanguageServerCompletionEdits(raw, indexLanguageServerLines(text))
-		if len(edits) == 0 {
+		detail, documentation := parseLanguageServerCompletionNotes(raw)
+		if len(edits) == 0 && detail == "" && documentation == "" {
 			return
 		}
 		a.updateChanged(func() bool {
-			if document.completions != list || document.state == nil || document.state.Buffer != list.buffer ||
+			// Another server's answer may have made the list anew since.
+			list := document.completions
+			if list == nil || document.state == nil || document.state.Buffer != list.buffer ||
 				a.code.documents[document.path] != document || document.readOnly {
 				return false
+			}
+			index := slices.Index(list.entries, entry)
+			if index < 0 {
+				return false
+			}
+			entry.detail, entry.documentation = detail, documentation
+			item, described := &list.items[index], false
+			if item.Detail == "" && detail != "" {
+				item.Detail, described = detail, true
+			}
+			if item.Documentation == "" && documentation != "" {
+				item.Documentation, described = documentation, true
+			}
+			if described {
+				document.completionRevision().Set(document.completionRevision().Peek() + 1)
+			}
+			if len(edits) == 0 || len(entry.edits) > 0 {
+				return described
 			}
 			entry.edits, entry.version = edits, version
 			mapped, ok := mapLanguageServerEdits(list.buffer, version, edits)
 			if !ok {
-				return false
+				return described
 			}
 			if list.selected == index && list.accepted(index) {
 				// Chosen before the answer came: the import follows it.
@@ -340,10 +445,21 @@ func (a *app) resolveLanguageCompletion(document *codeDocument, list *languageCo
 				document.state.Buffer.Edit(mapped...)
 				return true
 			}
-			list.items[index].Additional = mapped
-			return false
+			item.Additional = mapped
+			return described
 		})
 	})
+}
+
+func parseLanguageServerCompletionNotes(raw json.RawMessage) (detail, documentation string) {
+	var value struct {
+		Detail        string          `json:"detail"`
+		Documentation json.RawMessage `json:"documentation"`
+	}
+	if json.Unmarshal(raw, &value) != nil {
+		return "", ""
+	}
+	return value.Detail, languageServerMarkupText(value.Documentation)
 }
 
 // accepted reports whether the completion at index was inserted since the list

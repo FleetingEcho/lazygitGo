@@ -544,14 +544,16 @@ func (a *app) additionalLanguageServersForDocument(document *codeDocument) []*ma
 	return servers
 }
 
+// additionalLanguageRequest asks the document's servers that take method, but
+// those skipped. The first useful answer is the one taken, or with every each.
 func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence *uint64, offset int, method string,
-	result func(languageServerConnection, json.RawMessage, string) bool) {
+	every bool, skip map[string]bool, result func(languageServerConnection, json.RawMessage, string) bool) {
 	servers := a.additionalLanguageServersForDocument(document)
 	// A server that did not say it answers this request (a linter, for hover)
 	// is not asked: it would only reply "method not found".
 	asked := servers[:0:0]
 	for _, server := range servers {
-		if support, ok := server.connection.(languageServerDocumentFeatureSupport); ok && !support.SupportsLanguageFeature(method) {
+		if skip[server.profile.ID] || !languageServerConnectionSupports(server.connection, method) {
 			continue
 		}
 		asked = append(asked, server)
@@ -563,8 +565,7 @@ func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence 
 	}
 	text := document.state.Buffer.String()
 	version := document.state.Buffer.Version()
-	*requestSequence++
-	sequence := *requestSequence
+	sequence, request := document.beginLanguageRequest(requestSequence)
 	params := languageServerTextPosition{
 		TextDocument: languageServerTextDocument{URI: languageServerFileURI(a.workingFilePath(document.path))},
 		Position:     languageServerPositionAt(text, offset),
@@ -573,9 +574,9 @@ func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence 
 	for _, server := range servers {
 		a.syncManagedLanguageServerDocument(server, document.path, document)
 		connection := server.connection
-		connection.Request(method, params, func(raw json.RawMessage, err error) {
+		request.send(connection, method, params, func(raw json.RawMessage, err error) {
 			a.updateChanged(func() bool {
-				if delivered || server.connection != connection || a.code.documents[document.path] != document ||
+				if delivered && !every || server.connection != connection || a.code.documents[document.path] != document ||
 					document.state == nil || document.state.Buffer == nil || *requestSequence != sequence ||
 					document.state.Buffer.Version() != version {
 					return false
@@ -598,15 +599,16 @@ func (a *app) additionalLanguageRequest(document *codeDocument, requestSequence 
 					server.requestError = false
 					changed = true
 				}
-				delivered = result(connection, raw, text)
-				return changed || delivered
+				used := result(connection, raw, text)
+				delivered = delivered || used
+				return changed || used
 			})
 		})
 	}
 }
 
 func (a *app) requestAdditionalLanguageHover(document *codeDocument, request editor.HoverRequest) {
-	a.additionalLanguageRequest(document, &document.hoverSeq, request.Offset, "textDocument/hover", func(_ languageServerConnection, raw json.RawMessage, text string) bool {
+	a.additionalLanguageRequest(document, &document.hoverSeq, request.Offset, "textDocument/hover", false, nil, func(_ languageServerConnection, raw json.RawMessage, text string) bool {
 		if a.workspaceTab != sectionCode || !a.codeInColumn(document) {
 			return false
 		}
@@ -626,7 +628,7 @@ func (a *app) requestAdditionalLanguageHover(document *codeDocument, request edi
 
 func (a *app) requestAdditionalLanguageDefinition(document *codeDocument, offset int) {
 	source := a.currentCodeNavigationLocation()
-	a.additionalLanguageRequest(document, &document.definitionSeq, offset, "textDocument/definition", func(_ languageServerConnection, raw json.RawMessage, _ string) bool {
+	a.additionalLanguageRequest(document, &document.definitionSeq, offset, "textDocument/definition", false, nil, func(_ languageServerConnection, raw json.RawMessage, _ string) bool {
 		location, ok := firstLanguageServerLocation(raw)
 		if !ok {
 			return false
@@ -635,8 +637,8 @@ func (a *app) requestAdditionalLanguageDefinition(document *codeDocument, offset
 	})
 }
 
-func (a *app) requestAdditionalLanguageCompletions(document *codeDocument, request editor.CompletionRequest) {
-	a.additionalLanguageRequest(document, &document.completionSeq, request.Offset, "textDocument/completion", func(connection languageServerConnection, raw json.RawMessage, text string) bool {
+func (a *app) requestAdditionalLanguageCompletions(document *codeDocument, request editor.CompletionRequest, skip map[string]bool) {
+	a.additionalLanguageRequest(document, &document.completionSeq, request.Offset, "textDocument/completion", true, skip, func(connection languageServerConnection, raw json.RawMessage, text string) bool {
 		return a.showLanguageCompletions(document, connection, request, raw, text)
 	})
 }

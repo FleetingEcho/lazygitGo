@@ -40,14 +40,14 @@ func historyAllowed(path string) bool {
 }
 
 func (a *app) historyDir(d *codeDocument) string {
-	if a.location.IsRemote() || d.diskPath != "" || !historyAllowed(d.path) || d.readOnly || d.binary || a.snapshot.Root == "" {
+	if d.diskPath != "" || !historyAllowed(d.path) || d.readOnly || d.binary || a.snapshot.Root == "" {
 		return ""
 	}
 	data := a.dataDir()
 	if data == "" {
 		return ""
 	}
-	return filepath.Join(data, "editor-history", fmt.Sprintf("%x", sha256.Sum256([]byte(filepath.Clean(a.snapshot.Root)))))
+	return filepath.Join(data, "editor-history", fmt.Sprintf("%x", sha256.Sum256([]byte(filepath.Clean(a.localDataRoot())))))
 }
 
 func historyID(path string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(path))) }

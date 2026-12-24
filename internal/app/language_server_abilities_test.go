@@ -143,7 +143,7 @@ func TestCompletionResolvesItsImport(t *testing.T) {
 
 func TestTypingACompletionByHandAddsNoImport(t *testing.T) {
 	buffer := editor.NewBuffer("a st b")
-	list := &languageCompletions{buffer: buffer, version: buffer.Version(), start: 2, entries: []languageCompletion{{insert: "str"}}}
+	list := &languageCompletions{buffer: buffer, version: buffer.Version(), start: 2, entries: []*languageCompletion{{insert: "str"}}}
 	buffer.Edit(editor.Edit{Start: 4, End: 4, Text: "r"})
 	if list.accepted(0) {
 		t.Fatal("typing the rest of the word counted as choosing it")
@@ -479,7 +479,7 @@ func openWithRealServer(t *testing.T, id, name string, files map[string]string) 
 			said = append(said, "action "+action.Title)
 		}
 		if list := document.completions; list != nil {
-			said = append(said, fmt.Sprintf("completions: selected %d of %d, incomplete %v", list.selected, len(list.items), list.incomplete))
+			said = append(said, fmt.Sprintf("completions: selected %d of %d, incomplete %v", list.selected, len(list.items), list.incomplete()))
 			for i := range min(len(list.items), 2) {
 				said = append(said, fmt.Sprintf("  %s +%d %s", list.items[i].Label, len(list.items[i].Additional), list.entries[i].raw))
 			}

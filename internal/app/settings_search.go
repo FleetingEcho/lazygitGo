@@ -178,6 +178,9 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageEditor, "Sticky symbol header", "Built-in editor preferences"},
 	{settingsPageEditor, "Format on save", "Formats a file you save with the shortcut, with its formatter command or language server. Auto-save does not format."},
 	{settingsPageEditor, "Organize imports on save", "Sorts the imports of a file you save with the shortcut and removes unused ones, when its language server can."},
+	{settingsPageEditor, "Column rulers", "Columns to draw a line at, as 80, 120. Empty for none."},
+	{settingsPageEditor, "Complete words without a language server", "Suggests the words of the open files where no language server completes. Text and Markdown files wait for the completion shortcut."},
+	{settingsPageEditor, "Code snippets", "Type a prefix and press Tab, or choose it in the completion list, to insert its text"},
 	{settingsPageEditor, "Code search engine", "Flit, the built-in full-text index for repository files"},
 	{settingsPageEditor, "Search exclusions", "Folders skipped by content search and by the search index"},
 	{settingsPageEditor, "Skip dependencies and generated folders automatically", "Search exclusions"},
@@ -274,6 +277,9 @@ var settingsSearchKeywords = map[string]string{
 	"Language servers":                                   "lsp completion hover diagnostics",
 	"Clear cache":                                        "delete free disk space storage",
 	"Buffer font":                                        "code editor monospace typeface",
+	"Column rulers":                                      "guides wrap margin line length 80 120",
+	"Code snippets":                                      "template abbreviation expand tab",
+	"Complete words without a language server":           "autocomplete suggestions intellisense",
 	"Diff font":                                          "monospace typeface",
 }
 
@@ -307,6 +313,7 @@ var settingsChangedFields = map[string][]string{
 	"Editor command": {"EditorCommand"}, "Line numbers": {"EditorLineNumbers"}, "Whitespace": {"EditorWhitespace"}, "Show whitespace markers": {"EditorWhitespace"},
 	"Wrap long lines": {"EditorWordWrap"}, "Auto-close brackets and quotes": {"EditorAutoClose"},
 	"Inlay hints": {"EditorInlayHints"}, "Semantic highlighting": {"EditorSemanticHighlighting"},
+	"Column rulers": {"EditorRulers"}, "Complete words without a language server": {"EditorWordCompletionOff"}, "Code snippets": {"EditorSnippets"},
 	"Format on save": {"EditorFormatOnSave"}, "Organize imports on save": {"EditorOrganizeImportsOnSave"},
 	"Minimap": {"EditorMinimap"}, "Sticky symbol header": {"EditorStickyScroll"},
 	"Error Lens": {"EditorErrorLens"}, "Severities": {"EditorErrorLensSeverities"}, "Problems in the status bar": {"EditorErrorLensStatusBar"}, "Problems in the file explorer": {"EditorErrorLensHideInExplorer"},
