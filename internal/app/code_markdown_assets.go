@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	_ "golang.org/x/image/webp"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -137,6 +139,22 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 			s.revision.Set(s.revision.Peek() + 1)
 		})
 	}()
+}
+
+// markdownLoadImage reads the pictures of the document's own HTML, which is
+// drawn apart from its text: pump gives the text's theirs.
+func markdownLoadImage(base string) func(string) (ui.ImageSource, error) {
+	return func(url string) (ui.ImageSource, error) {
+		data, err := fetchMarkdownImage(base, url)
+		if err != nil {
+			return nil, err
+		}
+		picture, err := decodeMarkdownPicture(data)
+		if err != nil {
+			return nil, err
+		}
+		return picture.source, nil
+	}
 }
 
 var errMarkdownPicturePixels = errors.New("the image has more than 40 million pixels")
