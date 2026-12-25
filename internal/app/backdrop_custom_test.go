@@ -48,6 +48,7 @@ func TestEffectCheckProcess(t *testing.T) {
 // directory of the test.
 func checksEffectsApart(t *testing.T) (dir string) {
 	t.Helper()
+	skipsUnderRace(t)
 	kept := effectChecker
 	effectChecker = func() ([]string, error) {
 		return []string{os.Args[0], "-test.run=^TestEffectCheckProcess$"}, nil
@@ -63,6 +64,16 @@ func checksEffectsApart(t *testing.T) (dir string) {
 		setBackdrop(appSettings{})
 	})
 	return dir
+}
+
+// skipsUnderRace leaves out a test that draws or compiles so much that the race
+// detector takes it past the limits of the app itself, on time and on memory.
+// scripts/test-without-race.sh runs every test of the files that call this.
+func skipsUnderRace(t *testing.T) {
+	t.Helper()
+	if raceDetector {
+		t.Skip("runs without the race detector, in scripts/test-without-race.sh")
+	}
 }
 
 func TestReadEffect(t *testing.T) {

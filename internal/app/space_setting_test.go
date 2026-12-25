@@ -270,6 +270,7 @@ func TestLightningIsSoftAndRare(t *testing.T) {
 
 // The effect shows over the Home picture, however solid the user made it.
 func TestBackdropShowsOverTheHomePicture(t *testing.T) {
+	skipsUnderRace(t) // Home says how long ago things were, which may not change meanwhile
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
 	a, tt := newBackgroundPickerShot(t)
 	a.settings.HomeBackgroundOpacity = 1
