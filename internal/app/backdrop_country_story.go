@@ -706,7 +706,7 @@ func backward(points []mapPoint) []mapPoint {
 const countrySpot = 214
 
 // countryWays are where the travelers go.
-var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, raid, home, loot, patrol, up, lane *countryWay }) {
+var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, raid, home, loot, patrol *countryWay }) {
 	ways.out, ways.in = newCountryWay(backward(append(slices.Clone(countryRoad), countryClimb[1:]...))), newCountryWay(append(slices.Clone(countryRoad), countryClimb[1:]...))
 	// Into the wood of the robbers, back from it, and where they drive the wagon.
 	ways.raid = ways.out.into(ways.out.near(268), mapPoint{246, 590}, mapPoint{230, 630}, mapPoint{222, 672})
@@ -715,8 +715,6 @@ var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, raid, home, 
 	// The troop turns off the road where the lane to the south begins.
 	ways.war = newCountryWay(append(backward(countryClimb), []mapPoint{{1040, 512}, {880, 492}, {815, 506}, {830, 590}, {800, 700}, {850, 810}, {960, 900}, {1010, 1050}}...))
 	ways.patrol = newCountryWay(append(backward(countryEast), []mapPoint{{1040, 512}, {880, 492}, {700, 486}, {520, 512}, {372, 528}, {230, 566}, {90, 628}, {-60, 668}}...))
-	ways.up = newCountryWay([]mapPoint{{716, 476}, {742, 390}, {724, 280}, {770, 160}, {764, 90}})
-	ways.lane = newCountryWay(countryLane)
 	return ways
 })
 
@@ -1138,45 +1136,67 @@ func (cast *countryCast) patrol(t float64, count func(int) int) {
 	}
 }
 
-// dailyLife is what goes on whatever else happens.
-func (cast *countryCast) dailyLife(count func(int) int) {
-	ways, t := countryWays(), cast.t
-	// Peasants go to and fro, and stay a while at either end.
-	about := min(count(5), 12)
+// countryErrands are the ways of those who have something to do elsewhere. Each begins
+// at the door of a house, and leads out of the country or, where home is set, to the
+// door of another. The first two come from the north, away from where the watch goes.
+var countryErrands = sync.OnceValue(func() (errands []*countryWay) {
+	for _, errand := range []struct {
+		way  []mapPoint
+		home bool
+	}{
+		{[]mapPoint{{642, 447}, {652, 467}, {692, 478}, {716, 466}, {742, 390}, {724, 280}, {770, 160}, {760, 60}, {790, -70}}, false},
+		{[]mapPoint{{799, 445}, {794, 470}, {752, 478}, {728, 460}, {742, 390}, {724, 280}, {770, 160}, {760, 60}, {790, -70}}, false},
+		{[]mapPoint{{1014, 744}, {1050, 744}, {1064, 704}, {1072, 652}, {1140, 580}, {1168, 536}, {1230, 540}, {1380, 560}, {1500, 530}, {1680, 505}}, false},
+		{[]mapPoint{{564, 677}, {600, 686}, {656, 692}, {706, 716}, {790, 728}, {802, 690}, {828, 590}, {812, 520}, {802, 486}, {799, 445}}, true},
+		{[]mapPoint{{744, 688}, {752, 724}, {800, 730}, {850, 810}, {960, 900}, {1010, 1070}}, false},
+		{[]mapPoint{{990, 465}, {994, 494}, {1050, 508}, {1120, 508}, {1230, 540}, {1380, 560}, {1500, 530}, {1680, 505}}, false},
+		{[]mapPoint{{907, 460}, {902, 482}, {850, 492}, {808, 504}, {830, 590}, {802, 690}, {850, 810}, {960, 900}, {1010, 1070}}, false},
+	} {
+		way := newCountryWay(errand.way)
+		way.from = 12
+		if errand.home {
+			way.to = 12
+		}
+		errands = append(errands, way)
+	}
+	return errands
+})
+
+// errands has peasants go somewhere and come home again: to the next village, or to a
+// neighbor with something they carry. At night some are on their way home still.
+func (cast *countryCast) errands(count func(int) int) {
+	about, ways := min(count(6), 12), countryErrands()
 	if cast.night {
-		// Most are at home, and none is in the fields.
-		about = min(count(2), 5)
+		about, ways = min(count(2), 4), ways[:2]
 	}
 	for i := range about {
-		way := []*countryWay{ways.up, ways.lane}[i%2]
-		if cast.night {
-			// On the lane the watch would stop them, see rounds.
-			way = ways.up
-		}
+		way := ways[i%len(ways)]
 		pace := 12 + 4*rainNoise(i, 1410)
-		walk, rest := way.long()/pace, 6+8*rainNoise(i, 1411)
-		at := math.Mod(t+2*(walk+rest)*rainNoise(i, 1412), 2*(walk+rest))
+		walk, stays := way.long()/pace, 20+25*rainNoise(i, 1411)
+		round := 2*walk + 2*stays
+		at := math.Mod(cast.t+round*rainNoise(i, 1412), round)
 		// In uneasy times most stay at home, once they are back there.
-		if i%3 != 0 && cast.uneasy(t-at) {
+		if i%3 != 0 && cast.uneasy(cast.t-at) {
 			continue
 		}
-		far, back := at*pace, false
-		if at > walk+rest {
-			far, back = way.long()-(at-walk-rest)*pace, true
+		far, back := at*pace, at > walk+stays
+		if back {
+			far = way.long() - (at-walk-stays)*pace
+		} else if cast.night {
+			continue
 		}
-		moves := far > 0 && far < way.long()
-		x, y, left := way.at(far)
-		step := figureSteps
-		if moves {
-			step = countryStep(at*pace, 15)
+		cast.turned = back
+		if x, y, ok := cast.travels(figurePeasant, way, far, 0, true); ok {
+			cast.torch(x, y-14, way.shows(far))
 		}
-		// They come out of the house, and go in.
-		shown := min(max(far/12, 0), 1)
-		cast.add(countryFigure{row: figurePeasant, step: step, x: x, y: y + 8*rainNoise(i, 1413) - 4, size: 0.94, alpha: shown, left: left != back})
-		if shown > 0 {
-			cast.torch(x, y-14, shown)
-		}
+		cast.turned = false
 	}
+}
+
+// dailyLife is what goes on whatever else happens.
+func (cast *countryCast) dailyLife(count func(int) int) {
+	t := cast.t
+	cast.errands(count)
 	for i, at := range []mapPoint{{120, 230}, {196, 300}, {600, 150}, {560, 900}, {890, 150}, {1300, 740}, {1366, 722}, {120, 830}, {90, 110}, {640, 850}} {
 		if cast.night || i >= count(7) {
 			break

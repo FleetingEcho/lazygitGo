@@ -374,6 +374,9 @@ func (f backdropFloor) under(i int, sheet ui.Rect) (y float32, step bool) {
 // painted before the panels over it, so each window's panels read their own.
 var backdropSheet ui.Rect
 
+// backdropAlone is set while only the background is on screen, with no text over it.
+var backdropAlone bool
+
 // backdropSheetOr is the window, or r before any has been painted.
 func backdropSheetOr(r ui.Rect) ui.Rect {
 	if backdropSheet.W <= 0 || backdropSheet.H <= 0 {
@@ -395,7 +398,7 @@ func (a *app) drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
 	if a.state != stateLoading {
 		backdropOpen = true
 	}
-	backdropSheet = r
+	backdropSheet, backdropAlone = r, a.homeIsCleared()
 	drawBackdrop(p, r, 1, 0.55)
 }
 

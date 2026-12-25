@@ -229,7 +229,7 @@ func customScene(id string, program *effectProgram) *backdropScene {
 	if program.script != nil {
 		rate = program.script.rate
 	}
-	return &backdropScene{faint: true, rate: rate, calm: func() bool { return program.flash == flashFast }, paint: func(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
+	return &backdropScene{faint: true, full: true, rate: rate, calm: func() bool { return program.flash == flashFast }, paint: func(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
 		if program.fault != "" {
 			return
 		}

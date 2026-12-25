@@ -207,7 +207,7 @@ func (a *app) pageKeys(bind keyBinder) {
 	}
 	if a.homeIsCleared() {
 		// Ahead of navigation/back, and the other keys stay as they are.
-		bind(0, ui.KeyEscape, shortcut("picker/restore", "Escape", tr("Bring Home back")), func() { a.homeCleared = false })
+		bind(0, ui.KeyEscape, shortcut("picker/restore", "Escape", tr("Bring Home back")), func() { a.clearHome(false) })
 	}
 	if a.showCommitPattern {
 		bind(0, ui.KeyEscape, shortcut("changes/cancel-commit-pattern", "Escape", tr("Cancel")), func() { a.showCommitPattern = false })

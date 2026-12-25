@@ -37,6 +37,10 @@ type backdropScene struct {
 	rises bool
 	// faint scenes cover more of a panel, so they stay further behind its text.
 	faint bool
+	// full scenes are pictures of their own, with their own colors for the day. Where
+	// only the background is on screen they show in full, as the light page would dull
+	// them like a veil. Behind text they stay fainter by day.
+	full bool
 	// rate is how many pictures show in a second, backdropRate when 0.
 	rate       float32
 	night, day [4]s.Color
@@ -70,7 +74,7 @@ var backdropScenes = map[string]*backdropScene{
 	"ink": {faint: true, fished: true, rate: inkRate, paint: paintInk,
 		night: sceneTints("#8ea6bd", "#c2d0dc", "#f4ebd2", "#dfe8f0"), day: sceneTints("#6c7d8c", "#2b3640", "#fab873", "#1f272e")},
 	// Its colors are its own, mapDay and mapNight.
-	"country": {faint: true, rate: countryRate, paint: paintCountry},
+	"country": {faint: true, full: true, rate: countryRate, paint: paintCountry},
 	"fireflies": {layOut: layOutFireflies,
 		night: sceneTints("#e8f26b", "#ffd96a", "#c6f07a", "#ffe9a0"), day: sceneTints("#c79a12", "#d08a1a", "#9aa61e", "#c9a02c")},
 }
@@ -225,6 +229,8 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 	if choice.scene.faint {
 		if r != sheet {
 			strength = max(strength*0.75, 0.4)
+		} else if choice.scene.full && backdropAlone {
+			strength = 1
 		}
 	} else {
 		strength = max(strength, 0.85)
