@@ -29,7 +29,7 @@ func (a *app) syncWindowPicture() bool {
 		opacity := float32(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))
 		switch {
 		case a.homePictureShows():
-			next = &windowPicture{a.settings.HomeBackgroundPath, a.settingsUI.homeBackground, opacity}
+			next = &windowPicture{a.settings.HomeBackgroundPath, a.homePicture(), opacity}
 		case old != nil && old.path == a.settings.HomeBackgroundPath && a.settingsUI.homeBackgroundFailed == "":
 			// A tab that has yet to read it goes on with the picture of the others.
 			next = &windowPicture{old.path, old.image, opacity}
