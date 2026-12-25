@@ -13,9 +13,10 @@ Open the **Safety Journal** page to inspect durable operations. Named checkpoint
 
 Choosing an entry of the Safety Journal shows the moment it kept, before anything is restored: where the branch was and which commits would come back, what was staged, and every file with its changes from now to then. **Before** and **After** switch between the two sides of the operation.
 
+- Right-click an entry in the list for the same ways back, to copy its title or commit, or to delete it.
 - **Undo it all** is the operation Undo described below. It is off, with the reason, when there are newer commits or the files were changed since.
 - The files are listed as those of a commit are, with the same search, tree, tabs, diff options and divider. A filter shows only the files that differ from now, or only the staged, unstaged, untracked or conflicted ones. **Save diff** writes the patch from now to that moment.
-- **Take back files** writes only the ticked files. The branch and what is staged stay as they are, and other files are not touched, so it also works when newer work rules out a whole Undo. A file changed since is marked and not ticked by itself. The step is recorded, so it can be undone too, unless the level is Off.
+- **Take back files** writes only the open file. For more than one, choose **Select several files** and tick them. The number on the button is how many files it changes. An entry that kept only the staging area says **Stage again** or **Unstage** instead. The branch and what is staged stay as they are, and other files are not touched, so it also works when newer work rules out a whole Undo. A file changed since is marked. The step is recorded, so it can be undone too, unless the level is Off.
 - **New branch here…** starts a branch at that commit without checking it out.
 
 A checkpoint is looked at in the same way: **Restore it all** brings back everything it holds unless those files have changes now, and single files can be taken back at any time. A kept conflict shows its file and comes back as a whole.

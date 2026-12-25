@@ -224,11 +224,14 @@ func TestSafetyJournalRendersRecordsAndLimitsUndoToRecoverableRows(t *testing.T)
 
 	for _, want := range []string{
 		"Discard tracked edits", "Create a checkpoint", "Apply the selected patch", "Reset main",
-		"Recoverable", "Completed", "Failed", "Undone", "4",
+		"Completed", "Failed", "Undone", "4",
 	} {
 		if !h.tester.HasText(want) {
 			t.Errorf("Safety Journal is missing %q: %q", want, h.texts())
 		}
+	}
+	if h.tester.HasText("Recoverable") {
+		t.Error("an entry like most others is given a status")
 	}
 	// Undo is named after its entry, and offered on the recoverable one alone.
 	chooseJournalEntry(t, h, "Discard tracked edits")
@@ -270,7 +273,7 @@ func TestActivityButtonOpensSafetyJournalAndConfirmsUndo(t *testing.T) {
 	if _, found := h.tester.AccessByRole(ui.RoleRegion, "Safety Journal"); !found {
 		t.Fatal("activity entry did not open the page")
 	}
-	for _, want := range []string{"Discard feature edits", "feature · /work/feature", "Recoverable"} {
+	for _, want := range []string{"Discard feature edits", "feature · /work/feature"} {
 		if !h.tester.HasText(want) {
 			t.Fatalf("activity dialog is missing %q: %q", want, h.texts())
 		}

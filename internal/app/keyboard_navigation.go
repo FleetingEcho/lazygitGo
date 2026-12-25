@@ -1236,6 +1236,10 @@ func (a *app) keyboardListMenu(s *listState, m *ui.Menu, services uiServices) {
 		if entry, ok := sourceRow(a.visibleReflog(), a.snapshot.Reflog, index); ok {
 			a.reflogRowMenu(m, entry, services)
 		}
+	case &a.journal.list:
+		if rows := a.journalRows(); index < len(rows) {
+			a.journalRowMenu(m, rows[index], services)
+		}
 	case &a.commitFileList, &a.branchCommitFileList, &a.fileHistoryFileList:
 		if commit, file, ok := a.selectedHistoricalFile(); ok {
 			a.commitFileMenu(m, &commit, file, services)

@@ -307,7 +307,7 @@ func diffFoldFunctionsTooltip(on bool) string {
 	return "Fold the changes by function, each under its name"
 }
 
-// diffFoldFunctionsButton is the icon beside the moved-line toggle; filled
+// diffFoldFunctionsButton is the icon beside the wrap toggle; filled
 // while diffs fold by function.
 func (a *app) diffFoldFunctionsButton() {
 	on := func() bool { return diffFoldFunctions.Load() }

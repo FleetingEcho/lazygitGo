@@ -39,7 +39,10 @@ type journalView struct {
 	loading   bool
 	failure   string
 
-	ticked map[string]bool
+	// picking shows a box before each file, to take several back at once.
+	// Without it the open file is the one to take back.
+	picking bool
+	ticked  map[string]bool
 	journalFileView
 	diff journalDiff
 }
@@ -349,30 +352,28 @@ func (a *app) requestJournalPreview() {
 	}()
 }
 
-// showJournalPreview puts a preview on screen. One of the moment already there
-// keeps the files ticked and the one open.
+// showJournalPreview puts a preview on screen. No file is ticked until the user
+// ticks it; one of the moment already there keeps its ticks and the open file.
 func (a *app) showJournalPreview(moment journalMoment, preview repository.OperationPreview) {
 	v := &a.journal
-	old, newer, open := v.ticked, map[string]bool{}, ""
+	ticked, open := map[string]bool{}, ""
 	if v.preview != nil && v.previewOf == moment {
 		for _, file := range v.preview.Files {
-			newer[file.Path] = file.State == repository.PreviewNewer
+			if v.ticked[file.Path] {
+				ticked[file.Path] = file.State == repository.PreviewNewer
+			}
 		}
 		open = v.chosenFile()
 	} else {
-		v.show = journalEveryFile
+		v.show, v.picking = journalEveryFile, false
 	}
 	v.preview, v.previewOf, v.ticked = &preview, moment, map[string]bool{}
 	for _, file := range preview.Files {
-		if file.State == repository.PreviewSame {
-			continue
+		// A file written again since it was ticked is asked about anew.
+		newer, on := ticked[file.Path]
+		if on && file.State != repository.PreviewSame && newer == (file.State == repository.PreviewNewer) {
+			v.ticked[file.Path] = true
 		}
-		// A file written again since is left for the user to tick.
-		on := file.State == repository.PreviewDiffers
-		if before, known := newer[file.Path]; known && before == !on {
-			on = old[file.Path]
-		}
-		v.ticked[file.Path] = on
 	}
 	a.listJournalFiles(open)
 }
@@ -391,18 +392,66 @@ func (a *app) journalTicked() []string {
 	return paths
 }
 
-// confirmTakeBack asks before the ticked files are written over.
-func (a *app) confirmTakeBack() {
+// journalToTakeBack are the ticked files, or the open one while none can be
+// ticked.
+func (a *app) journalToTakeBack() []string {
 	v := &a.journal
-	paths := a.journalTicked()
+	if v.picking {
+		return a.journalTicked()
+	}
+	if open := v.chosenFile(); a.journalCanTick(open) {
+		return []string{open}
+	}
+	return nil
+}
+
+// takeBackWords name what bringing files back does to them.
+type takeBackWords struct {
+	button, title, one, many, confirm, doneOne, doneMany string
+}
+
+// journalWordsFor finds the words for the files. An entry that kept only the
+// index either stages a file again or, where it was not staged then, unstages
+// it.
+func (a *app) journalWordsFor(paths []string) takeBackWords {
+	preview := a.journal.preview
+	if preview == nil || preview.Scope != repository.PreviewIndex {
+		return takeBackWords{"Take back files (%d)", "Take back files", "Take back %s?", "Take back %d files?", "Take back", "Took back %s", "Took back %d files"}
+	}
+	stage, unstage := false, false
+	for _, file := range preview.Files {
+		// With nothing chosen, the words are for what could be.
+		if len(paths) == 0 && file.State == repository.PreviewSame || len(paths) > 0 && !slices.Contains(paths, file.Path) {
+			continue
+		}
+		if file.Group == repository.PreviewUnstagedThen {
+			unstage = true
+		} else {
+			stage = true
+		}
+	}
+	switch {
+	case stage && unstage:
+		return takeBackWords{"Restore staging (%d)", "Restore staging", "Restore the staging of %s?", "Restore the staging of %d files?", "Restore", "Restored the staging of %s", "Restored the staging of %d files"}
+	case unstage:
+		return takeBackWords{"Unstage (%d)", "Unstage files", "Unstage %s?", "Unstage %d files?", "Unstage", "Unstaged %s", "Unstaged %d files"}
+	}
+	return takeBackWords{"Stage again (%d)", "Stage again", "Stage %s again?", "Stage %d files again?", "Stage again", "Staged %s", "Staged %d files again"}
+}
+
+// confirmTakeBack asks before the chosen files are written over.
+func (a *app) confirmTakeBack() { a.confirmTakeBackOf(a.journalToTakeBack()) }
+
+func (a *app) confirmTakeBackOf(paths []string) {
+	v := &a.journal
 	session, ok := a.session.(repository.OperationPreviewSession)
 	if a.actionBusy || !ok || len(paths) == 0 || v.preview == nil {
 		return
 	}
-	moment := v.previewOf
+	moment, words := v.previewOf, a.journalWordsFor(paths)
 	newer := 0
 	for _, file := range v.preview.Files {
-		if v.ticked[file.Path] && file.State == repository.PreviewNewer {
+		if file.State == repository.PreviewNewer && slices.Contains(paths, file.Path) {
 			newer++
 		}
 	}
@@ -421,12 +470,12 @@ func (a *app) confirmTakeBack() {
 		detail += "\n" + tr("What they hold now is saved first, so this can be undone.")
 	}
 	a.askConfirm(confirmRequest{
-		title:        "Take back files",
-		message:      oneOr(len(paths), trf("Take back %s?", paths[0]), trf("Take back %d files?", len(paths))),
+		title:        words.title,
+		message:      oneOr(len(paths), trf(words.one, paths[0]), trf(words.many, len(paths))),
 		detail:       detail,
-		confirmLabel: "Take back",
+		confirmLabel: words.confirm,
 		run: func() {
-			a.beginRepositoryActionMessage(oneOr(len(paths), trf("Took back %s", paths[0]), trf("Took back %d files", len(paths))), "",
+			a.beginRepositoryActionMessage(oneOr(len(paths), trf(words.doneOne, paths[0]), trf(words.doneMany, len(paths))), "",
 				func(ctx context.Context, _ repository.Session) error {
 					return session.TakeBackOperationFiles(ctx, moment.id, moment.side, paths)
 				}, nil)
@@ -557,33 +606,130 @@ func (a *app) journalDetail(item journalRow, layout string) string {
 	return strings.Join(parts, " · ")
 }
 
+// journalIcon tells the kinds of entry apart at a glance.
+func journalIcon(item journalRow) *ui.SVG {
+	switch {
+	case item.conflict.OperationID != "":
+		return conflictIcon
+	case item.kind == journalCheckpoint:
+		return pinIcon
+	case item.kind == journalSavedFile:
+		return diskIcon
+	}
+	switch item.record.Kind {
+	case repository.OperationStage:
+		return stageIcon
+	case repository.OperationUnstage:
+		return unstageIcon
+	case repository.OperationDiscard, repository.OperationDiscardLines:
+		return trashIcon
+	case repository.OperationReset:
+		return hardResetIcon
+	case repository.OperationRebase, repository.OperationAbsorb, repository.OperationHistoryPatch:
+		return rebaseIcon
+	case repository.OperationCommit:
+		return commitIcon
+	case repository.OperationMerge:
+		return mergeIcon
+	case repository.OperationCherryPick:
+		return cherryPickIcon
+	case repository.OperationRevert:
+		return revertIcon
+	case repository.OperationPatchApply:
+		return applyFileIcon
+	case repository.OperationStashApply, repository.OperationStashSave, repository.OperationStashDrop, repository.OperationStashRewrite:
+		return stashIcon
+	case repository.OperationCheckout, repository.OperationBranchCreate, repository.OperationBranchRename, repository.OperationBranchDelete:
+		return branchIcon
+	case repository.OperationTagCreate, repository.OperationTagDelete:
+		return tagsIcon
+	case repository.OperationFileRestore, repository.OperationTakeBack:
+		return undoIcon
+	case repository.OperationTransition:
+		return continueIcon
+	case repository.OperationIgnore, repository.OperationExclude:
+		return eyeOffIcon
+	}
+	return historyIcon
+}
+
 func (a *app) journalListRow(item journalRow, r ui.ListRow) {
 	window := ui.Current()
+	status := item.status
+	switch {
+	case item.moved:
+		status = tr("Files only")
+	case item.conflict.Status == repository.FileRecoveryInterrupted:
+		status = tr("Interrupted")
+	}
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(7, 10)).Children(func() {
-		ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), cornerRadius(4), themed(func(t *ui.Theme) s.Attr {
+		// The icon says what was done, and its color how the entry stands.
+		ui.Icon(journalIcon(item)).Tooltip(status).Style(s.FontSize(16), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			t := window.Theme()
 			switch {
+			case r.Selected():
+				return s.TextColor(t.AccentText)
 			case item.moved, item.conflict.Status == repository.FileRecoveryInterrupted:
-				return s.Background(t.Warning)
+				return s.TextColor(t.Warning)
 			case item.kind == journalOperation:
-				return s.Background(journalStatusColor(ui.Untrack(window.Theme), item.record))
+				return s.TextColor(journalStatusColor(t, item.record))
 			case item.conflict.Status == repository.FileRecoveryRestored:
-				return s.Background(t.TextMuted)
+				return s.TextColor(t.TextMuted)
 			}
-			return s.Background(t.Accent)
+			return s.TextColor(t.Accent)
 		}))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(item.title).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(item.title)
 			ui.Text(a.journalDetail(item, "15:04")).Style(rowMuted(r), smallText(2), s.SingleLine(true), s.Ellipsis("…"))
 		})
-		status := item.status
-		switch {
-		case item.moved:
-			status = tr("Files only")
-		case item.conflict.Status == repository.FileRecoveryInterrupted:
-			status = tr("Interrupted")
+		// Most entries can be brought back; only the others need saying.
+		if item.moved || !item.record.CanUndo() && item.kind != journalCheckpoint {
+			pillBadge(status).Style(s.NoShrink(true))
 		}
-		pillBadge(status).Style(s.NoShrink(true))
 	})
+	services := currentServices()
+	r.Element().PopoverMenu(safeEvent(func(m *ui.Menu) { a.journalRowMenu(m, item, services) }))
+}
+
+// journalRowMenu is the right-click menu of an entry: the ways back it has,
+// each of which asks and checks the repository again, then the way out.
+func (a *app) journalRowMenu(m *ui.Menu, item journalRow, services uiServices) {
+	if item.id == "" {
+		return
+	}
+	busy, start := a.actionBusy, ""
+	switch {
+	case item.kind == journalOperation:
+		start = item.record.HeadBefore
+		m.Item(tr("Undo it all")).Disabled(busy || item.moved || !item.record.CanUndo()).
+			OnClick(handler(func() { a.confirmUndoOperation(item.record) }))
+	case item.snapshot.ID != "":
+		// Only its preview knows the commit a recovery point stands on.
+		if v := &a.journal; v.preview != nil && v.previewOf.id == item.id {
+			start = v.preview.Point
+		}
+		m.Item(tr("Restore it all")).Disabled(busy).OnClick(handler(func() { a.confirmRestoreWorkSnapshot(item.snapshot) }))
+	default:
+		label := tr("Restore unresolved")
+		if item.conflict.Status == repository.FileRecoveryInterrupted {
+			label = tr("Retry")
+		}
+		m.Item(label).Disabled(busy || !fileRecoveryCanRestore(item.conflict)).
+			OnClick(handler(func() { a.confirmRestoreFileRecovery(item.conflict) }))
+		m.Separator()
+		a.copyPathItems(m, services, item.conflict.Path)
+		return
+	}
+	m.Item(tr("New branch here…")).Disabled(busy || start == "").OnClick(handler(func() { a.openCreateBranchHereForm(start) }))
+	m.Separator()
+	m.Item(tr("Copy title")).OnClick(handler(func() { a.notifyCopied(services, "title", item.title) }))
+	m.Item(tr("Copy commit hash")).Disabled(start == "").OnClick(handler(func() { a.notifyCopied(services, "commit hash", start) }))
+	m.Separator()
+	remove := func() { a.confirmDeleteOperation(item.record) }
+	if item.kind != journalOperation {
+		remove = func() { a.confirmDeleteWorkSnapshot(item.snapshot) }
+	}
+	m.Item(tr("Delete")).Danger().Disabled(busy || item.kind == journalOperation && !item.record.CanDelete()).OnClick(handler(remove))
 }
 
 // journalPreviewPane is the chosen entry: what it was, what coming back would
@@ -882,6 +1028,23 @@ func (a *app) journalActions(entry journalRow, preview *repository.OperationPrev
 		whole = false
 	}
 	files := preview != nil && len(preview.Files) > 0 && preview.Scope != repository.PreviewConflict
+	// How many files everything at once changes: undoing goes to the moment
+	// before, so the files of the one after do not count it.
+	count := 0
+	if preview != nil && a.journal.side == repository.OperationBefore {
+		count = a.journal.countFiles(journalDifferentFiles) + preview.MoreFiles
+	}
+	// Where only one file or its staging was changed, undoing it all is the
+	// same as taking that file back.
+	if count == 1 && whole && record.CanUndo() && (preview.Scope == repository.PreviewIndex || preview.Scope == repository.PreviewSingleFile) {
+		files = false
+	}
+	all := func(name string) string {
+		if count == 0 {
+			return tr(name)
+		}
+		return trf(name+" (%d)", count)
+	}
 	branch := preview != nil && preview.Point != "" && preview.Point != preview.HeadNow
 	if !record.CanUndo() && !point && !conflict && !files && !branch {
 		return
@@ -911,20 +1074,19 @@ func (a *app) journalActions(entry journalRow, preview *repository.OperationPrev
 				Disabled(liveBool(busy)).OnClick(handler(func() { a.openCreateBranchHereForm(preview.Point) }))
 		}
 		if files {
-			name := "Take back files (%d)"
-			if preview.Scope == repository.PreviewIndex {
-				name = "Stage again (%d)"
-			}
-			label := live(func() string { return trf(name, len(a.journalTicked())) })
+			label := live(func() string {
+				paths := a.journalToTakeBack()
+				return trf(a.journalWordsFor(paths).button, len(paths))
+			})
 			ui.DynamicOn(label, func(label string) {
-				button(label, !whole).Disabled(liveBool(func() bool { return a.actionBusy || len(a.journalTicked()) == 0 })).
+				button(label, !whole).Disabled(liveBool(func() bool { return a.actionBusy || len(a.journalToTakeBack()) == 0 })).
 					OnClick(handler(a.confirmTakeBack))
 			})
 		}
 		off := liveBool(func() bool { return a.actionBusy || !whole })
 		switch {
 		case point:
-			button(tr("Restore it all"), whole).Label(tr("Restore") + " " + entry.snapshot.ID).Disabled(off).
+			button(all("Restore it all"), whole).Label(tr("Restore") + " " + entry.snapshot.ID).Disabled(off).
 				OnClick(handler(func() { a.confirmRestoreWorkSnapshot(entry.snapshot) }))
 		case conflict:
 			label := tr("Restore unresolved")
@@ -937,7 +1099,7 @@ func (a *app) journalActions(entry journalRow, preview *repository.OperationPrev
 				return a.actionBusy || !whole && entry.conflict.Status != repository.FileRecoveryInterrupted
 			})).OnClick(handler(func() { a.confirmRestoreFileRecovery(entry.conflict) }))
 		case record.CanUndo():
-			button(tr("Undo it all"), whole).Label(tr("Undo") + " " + record.ID).
+			button(all("Undo it all"), whole).Label(tr("Undo") + " " + record.ID).
 				Disabled(off).
 				OnClick(handler(func() { a.confirmUndoOperation(record) }))
 		}

@@ -136,7 +136,7 @@ func (a *app) toggleDiffMovedLines() {
 	a.saveSettings()
 }
 
-// diffMovedLinesButton is the icon beside the wrap toggle that shows or hides
+// diffMovedLinesButton is the icon beside the fold-by-function toggle that shows or hides
 // the moved-line notes; filled while they show. They are off by default.
 func (a *app) diffMovedLinesButton() {
 	on := func() bool { return diffMovedLines.Load() }
@@ -327,8 +327,8 @@ func (a *app) diffWrapButton() {
 	button.Children(func() {
 		ui.Icon(diffWrapIcon).Style(s.FontSize(14))
 	})
-	a.diffMovedLinesButton()
 	a.diffFoldFunctionsButton()
+	a.diffMovedLinesButton()
 }
 
 // shownDiff is the diff a pane is showing, with what the full-window view
