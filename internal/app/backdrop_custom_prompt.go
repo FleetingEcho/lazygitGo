@@ -165,6 +165,7 @@ Entry point:
 - func Effect(pos vec2) vec4 returns the color of one point. pos is in logical pixels from the top left corner of the window, and y grows downward.
 - Return vec4(red, green, blue, alpha), each from 0 to 1. The color is NOT multiplied by alpha. Where there is nothing to see, alpha is 0: the window's own color shows through.
 - Do not write a function named Fragment.
+- func Still(pos vec2) vec4 is optional and works the same way, for all that never moves: the ground, hills, houses, trees. The app draws it only once, keeps the picture and lays what Effect draws over it. It cannot use Time. With it, Effect draws only what moves and returns alpha 0 everywhere else. Neither of the two calls the other.
 
 Inputs, declared at the top as shown. There are no others:
 - var Time float    // seconds, always growing
@@ -199,7 +200,9 @@ How to get there:
 
 Limits:
 - It fills windows of any size, from 600 to 4000 pixels wide. Measure landscapes in heights of the window (pos / Size.y), and small repeated things in pixels.
-- It runs for every pixel, 30 times a second, and the more it works out the softer the app draws it. All rounds of all loops together, nested ones multiplied and those inside noise counted, stay below about 60.
+- It runs for every pixel, 30 times a second, and the more it works out the softer the app draws it. All rounds of all loops together, nested ones multiplied and those inside noise counted, stay below about 100 in Effect. What Still does may be 50 times as much.
+- A scene with many things, such as a map, a village or a forest, is only sharp with Still. In Effect, let a loop find which of the moving things is at the pixel, and draw that one after the loop, not every one inside it.
+- The graphics card's compiler has 45 seconds for each of the two: keep lists below 256 elements, and do not write long code out many times.
 - It never jumps as Time grows, and has no seams or cut edges.
 - No flashing, ever: nothing goes bright and dark again within a second. Avoid step and sign of a function of Time.
 - Amount changes how many things there are.
@@ -215,6 +218,14 @@ Two examples of the quality to reach. Learn from how they are made; do not copy 
 // effectFixPrompt asks an assistant to mend its code.
 func effectFixPrompt(reason, source string) string {
 	return "The app cannot use this effect. It says:\n\n" + reason + "\n\nFix it, keep to the rules from before, and answer with the whole file in one code block.\n\n```go\n" +
+		strings.TrimSpace(source) + "\n```\n"
+}
+
+// effectLighterPrompt asks an assistant for one that is less work.
+func effectLighterPrompt(reason, source string) string {
+	return "This effect works, but the app draws it at a low resolution because it is too much work for each pixel. It says:\n\n" + reason +
+		"\n\nKeep how it looks and make it lighter. Move all that never moves into func Still(pos vec2) vec4, which the app draws once and keeps, and which cannot use Time; Effect then draws only what moves, with alpha 0 elsewhere, over it. " +
+		"In Effect, find in a loop which thing is at the pixel and draw that one after the loop. Use fewer rounds of noise. Keep to the rules from before, and answer with the whole file in one code block.\n\n```go\n" +
 		strings.TrimSpace(source) + "\n```\n"
 }
 

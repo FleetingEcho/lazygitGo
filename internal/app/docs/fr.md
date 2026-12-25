@@ -540,6 +540,33 @@ Les **commandes personnalisées** remplacent `{{branch}}`, `{{commit}}`, `{{file
 
 Si un très gros dépôt est lent, lancez **Optimiser les performances du dépôt** depuis la palette de commandes.
 
+### Créer et tester son propre effet d’arrière-plan
+
+**Paramètres → Apparence → Effet d’arrière-plan → Personnaliser** ouvre l’éditeur. Collez le code d’un effet, ou cliquez sur **Voir l’invite pour l’IA**, ajoutez à la fin ce que vous voulez, donnez-la à un assistant et collez toute sa réponse. Le code est vérifié dès que vous arrêtez d’écrire.
+
+Testez-le dans l’aperçu avant de le garder :
+
+1. **Les deux thèmes** : passez de **Clair** à **Sombre**. Les couleurs qui brillent la nuit sont souvent trop pâles le jour.
+2. **Le temps** : **+10 s** et **+1 min** avancent pour voir la suite. Le nombre dans le coin est le `Time` que voit votre code.
+3. **Vitesse et quantité** : essayez le minimum et le maximum, car on peut les régler ensuite dans les paramètres.
+4. **La netteté** : la ligne sous **Il fonctionne** dit à quel point il sera net dans votre fenêtre. L’aperçu est plus petit, donc un effet lourd y paraît plus net.
+5. **Toute la fenêtre** : cliquez sur **Enregistrer et utiliser** et regardez l’Accueil. Le crayon à côté de l’effet ramène au code.
+
+**Beaucoup de choses dans une image** : mettez tout ce qui ne bouge jamais, comme le sol, les maisons et les arbres, dans `func Still(pos vec2) vec4`. Elle est dessinée une fois et gardée, et peut donc demander bien plus de travail. `Effect` ne dessine par-dessus que ce qui bouge. `Still` ne peut pas utiliser `Time`.
+
+**Deux sortes de code** : un shader calcule la couleur de chaque pixel, pour la lumière, les nuages et l’eau. Un dessin, qui commence par `import "draw"`, peint des formes, des personnages et des images en Go ordinaire, pour des paysages, des bâtiments et des gens qui ont une histoire. Au-dessus du prompt, vous choisissez lequel demander.
+
+**Partir d’un grand exemple** : avec un éditeur vide, appuyez sur **Contrée médiévale**. Vous recevez l’effet de l’application en entier, dans un seul fichier qui dessine exactement la même chose, à modifier à votre guise.
+
+**Est-ce sûr ?** Le code tourne dans un bac à sable : il ne peut que dessiner et calculer, pas lire de fichiers, utiliser le réseau ni lancer quoi que ce soit. Son temps et sa mémoire sont limités pour chaque image, et il est d’abord essayé dans un processus à part. Celui qui dépasse une limite est désactivé, et l’application continue.
+
+| Message | Que faire |
+| --- | --- |
+| Une ligne est marquée | Corrigez-la, ou copiez l’invite de correction et envoyez-la à l’assistant |
+| L’effet paraît flou | Déplacez ce qui ne bouge pas dans `Still`, ou utilisez **Copier une invite pour le rendre plus net** |
+| La compilation a pris trop de temps | Cliquez sur **Réessayer** si l’ordinateur était occupé ; sinon, utilisez moins de boucles et des listes plus courtes |
+| Clignotements | Ralentissez les changements de lumière. Un clignotement rapide peut provoquer des crises |
+
 ## Questions fréquentes
 
 **Pourquoi une action a-t-elle échoué ?** Cliquez sur la ligne rouge dans la barre d’état, ou ouvrez le journal des commandes avec `Ctrl+L`.

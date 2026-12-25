@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -100,7 +101,7 @@ func readCustomEffects() []*customEffect {
 			continue
 		}
 		path := filepath.Join(c.dir, file.Name())
-		if info, err := file.Info(); err != nil || info.Size() > 2*maxEffectSource {
+		if info, err := file.Info(); err != nil || info.Size() > 2*maxScriptSource {
 			continue
 		}
 		data, err := os.ReadFile(path)
@@ -224,11 +225,24 @@ func refreshCustomScene() {
 
 // customScene is the scene an effect's program paints.
 func customScene(id string, program *effectProgram) *backdropScene {
-	return &backdropScene{faint: true, calm: func() bool { return program.flash == flashFast }, paint: func(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
+	rate := float32(0)
+	if program.script != nil {
+		rate = program.script.rate
+	}
+	return &backdropScene{faint: true, rate: rate, calm: func() bool { return program.flash == flashFast }, paint: func(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
 		if program.fault != "" {
 			return
 		}
 		markEffectShown(id)
+		if program.script != nil {
+			moment := scriptNow(p, p.Theme(), now.sheet, now.run(), now.choice.amount)
+			moment.resting = now.seconds == 0
+			program.paintScript(p, now.sheet, r, panelRadius(p, r, now.sheet), moment, strength)
+			if program.fault != "" {
+				faultCustomEffect(id, program.fault)
+			}
+			return
+		}
 		clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
 			program.paint(p, now.sheet, now.run(), float32(now.choice.amount), strength)
 		})
@@ -440,8 +454,16 @@ type effectProgram struct {
 	shader *shader.Shader
 	cost   int
 	flash  effectFlash
+	// script is set for one that is a drawing and no shader.
+	script *scriptProgram
+	// still is the part that does not move, or nil.
+	still  *effectStill
 	canvas *ui.Canvas
 	shown  effectMoment
+	// both is the two parts in one without a GPU, of the bitmaps bothOf at bothAt.
+	both   *ui.Canvas
+	bothOf [2]*ui.Bitmap
+	bothAt effectMoment
 	// fault is what went wrong as it was drawn, after which it is not again.
 	fault string
 }
@@ -452,6 +474,17 @@ type effectMoment struct {
 	size            ui.Rect
 	dark            bool
 	accent          s.Color
+}
+
+// uniforms are the inputs of an effect for the moment, added to more.
+func (m effectMoment) uniforms(more map[string]any) map[string]any {
+	values := map[string]any{"Time": m.seconds, "Size": []float32{m.size.W, m.size.H}, "Dark": float32(0), "Amount": m.amount,
+		"Accent": []float32{float32(m.accent.R) / 255, float32(m.accent.G) / 255, float32(m.accent.B) / 255}}
+	if m.dark {
+		values["Dark"] = float32(1)
+	}
+	maps.Copy(values, more)
+	return values
 }
 
 const (
@@ -471,6 +504,11 @@ const (
 // canvasSize is the size of the canvas for a sheet at the painter's scale, 0 for
 // none.
 func (e *effectProgram) canvasSize(w, h, scale float32, gpu bool) (int, int) {
+	return effectCanvasSize(float64(e.cost), w, h, scale, gpu)
+}
+
+// effectCanvasSize is canvasSize for so many steps a point.
+func effectCanvasSize(cost float64, w, h, scale float32, gpu bool) (int, int) {
 	work := effectWork
 	if !gpu {
 		work = effectWorkCPU
@@ -479,7 +517,7 @@ func (e *effectProgram) canvasSize(w, h, scale float32, gpu bool) (int, int) {
 	if full < 1 {
 		return 0, 0
 	}
-	pixels := min(full, work/float64(e.cost))
+	pixels := min(full, work/cost)
 	if pixels < effectLeastPixels && pixels < full {
 		return 0, 0
 	}
@@ -487,16 +525,25 @@ func (e *effectProgram) canvasSize(w, h, scale float32, gpu bool) (int, int) {
 	return max(int(math.Ceil(float64(w*scale)*share)), 1), max(int(math.Ceil(float64(h*scale)*share)), 1)
 }
 
+// keepEffectFault is deferred where an effect is drawn. It takes the panic itself,
+// not safeDraw: a fault has to turn the effect off.
+func keepEffectFault(fault *string) {
+	if found := recover(); found != nil {
+		*fault = fmt.Sprint(found)
+	}
+}
+
 // paint draws the effect over sheet.
 func (e *effectProgram) paint(p *ui.Painter, sheet ui.Rect, seconds float64, amount, strength float32) {
+	e.paintIn(p, p.Theme(), sheet, seconds, amount, strength)
+}
+
+// paintIn is paint for a theme that need not be the window's.
+func (e *effectProgram) paintIn(p *ui.Painter, theme *ui.Theme, sheet ui.Rect, seconds float64, amount, strength float32) {
 	if e.fault != "" {
 		return
 	}
-	defer func() {
-		if fault := recover(); fault != nil {
-			e.fault = fmt.Sprint(fault)
-		}
-	}()
+	defer keepEffectFault(&e.fault)
 	w, h := e.canvasSize(sheet.W, sheet.H, p.Scale(), p.Accelerated())
 	if w == 0 {
 		return
@@ -506,7 +553,6 @@ func (e *effectProgram) paint(p *ui.Painter, sheet ui.Rect, seconds float64, amo
 			e.canvas = nil
 		}
 	}
-	theme := p.Theme()
 	now := effectMoment{seconds: float32(math.Mod(seconds+effectStart, effectAround)), amount: amount,
 		size: ui.Rect{W: sheet.W, H: sheet.H}, dark: theme.Dark, accent: theme.Accent}
 	if e.canvas == nil || e.shown != now {
@@ -514,24 +560,18 @@ func (e *effectProgram) paint(p *ui.Painter, sheet ui.Rect, seconds float64, amo
 			e.canvas = ui.NewCanvas(w, h)
 		}
 		e.shown = now
-		dark := float32(0)
-		if now.dark {
-			dark = 1
-		}
-		// It takes its own panics, not safeDraw: a fault has to turn the effect off.
-		draw := func(cp *ui.Painter) {
-			defer func() {
-				if fault := recover(); fault != nil {
-					e.fault = fmt.Sprint(fault)
-				}
-			}()
-			e.shader.Draw(cp, ui.Rect{W: float32(w), H: float32(h)}, shader.Options{Uniforms: map[string]any{
-				"Time": now.seconds, "Size": []float32{sheet.W, sheet.H}, "Dark": dark, "Amount": now.amount,
-				"Accent": []float32{float32(now.accent.R) / 255, float32(now.accent.G) / 255, float32(now.accent.B) / 255}}})
-		}
-		e.canvas.Draw(p, draw)
+		e.canvas.Draw(p, func(cp *ui.Painter) {
+			defer keepEffectFault(&e.fault)
+			e.shader.Draw(cp, ui.Rect{W: float32(w), H: float32(h)}, shader.Options{Uniforms: now.uniforms(nil)})
+		})
 	}
 	bitmap := e.canvas.Bitmap()
+	if e.still != nil {
+		if still := e.still.bitmap(p, now, &e.fault); still != nil {
+			e.showOverStill(p, sheet, still, bitmap, strength)
+			return
+		}
+	}
 	if p.Accelerated() {
 		auroraShow().Draw(p, sheet, shader.Options{Images: [4]*ui.Bitmap{bitmap, bitmap}, Uniforms: map[string]any{"Strength": strength, "On": float32(0)}})
 		return

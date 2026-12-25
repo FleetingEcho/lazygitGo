@@ -257,18 +257,38 @@ func linearLight(v uint8) float32 {
 	return float32(math.Pow((c+0.055)/1.055, 2.4))
 }
 
-// drawEffectSmall draws an effect as findFlashes looks at it, without a GPU.
-func drawEffectSmall(sh *shader.Shader) func(seconds float32, dark bool) *image.RGBA {
+// drawEffectSmall draws an effect as findFlashes looks at it, without a GPU. still
+// is the part of it that does not move, or nil.
+func drawEffectSmall(sh, still *shader.Shader) func(seconds float32, dark bool) *image.RGBA {
+	look := func(dark bool) effectMoment {
+		return effectMoment{amount: 1, size: ui.Rect{W: flashWide * flashCell, H: flashTall * flashCell}, dark: dark, accent: s.RGB(97, 153, 242)}
+	}
+	// The ground is the same in all pictures of a theme.
+	ground := func(dark bool) func() *ui.Bitmap {
+		return sync.OnceValue(func() *ui.Bitmap {
+			return ui.NewBitmap(ui.RenderDraw(flashWide, flashTall, 1, func(p *ui.Painter, r ui.Rect) {
+				window := s.RGB(255, 255, 255)
+				if dark {
+					window = s.RGB(24, 26, 31)
+				}
+				p.Fill(r, window, 0)
+				if still != nil {
+					still.Draw(p, r, shader.Options{Uniforms: look(dark).uniforms(map[string]any{"StillPiece": []float32{0, 0, flashWide * flashCell, flashTall * flashCell}})})
+				}
+			}))
+		})
+	}
+	light, dim := ground(false), ground(true)
 	return func(seconds float32, dark bool) *image.RGBA {
+		under := light()
+		if dark {
+			under = dim()
+		}
+		now := look(dark)
+		now.seconds = float32(math.Mod(float64(seconds), effectAround))
 		return ui.RenderDraw(flashWide, flashTall, 1, func(p *ui.Painter, r ui.Rect) {
-			ground, shade := s.RGB(255, 255, 255), float32(0)
-			if dark {
-				ground, shade = s.RGB(24, 26, 31), 1
-			}
-			p.Fill(r, ground, 0)
-			sh.Draw(p, r, shader.Options{Uniforms: map[string]any{
-				"Time": float32(math.Mod(float64(seconds), effectAround)), "Size": []float32{flashWide * flashCell, flashTall * flashCell}, "Dark": shade,
-				"Amount": float32(1), "Accent": []float32{0.38, 0.6, 0.95}}})
+			p.ImageRegion(under, r, r, ui.ImageOptions{})
+			sh.Draw(p, r, shader.Options{Uniforms: now.uniforms(nil)})
 		})
 	}
 }

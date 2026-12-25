@@ -11,23 +11,31 @@ import (
 	"github.com/egoist/mygo/ui/shader"
 )
 
-// Two stories take turns in the country, each countryRound seconds long.
+// The country has its tales, one each countryRound seconds, and what comes of one
+// leads to the next, see countryTale.next.
 //
 // In the first a wagon of silver leaves the castle under guard. West of the bridge
-// robbers run out of the wood and stop it. The guards hold them off until a
-// knight gallops up from the castle; the robbers flee, and he rides on with the wagon.
+// robbers run out of the wood. A knight gallops up from the castle and drives them
+// off, or the guards do it themselves, or the robbers do not dare, or they make off
+// with the wagon before he is there. Then the country is uneasy: few are on the
+// roads, the patrols are strong, and a troop marches out to the wood. It comes back
+// with the robbers and the silver, or beaten.
 //
-// In the second a messenger gallops in from the west and up to the castle. Soon
+// In peace a messenger may gallop in from the west and up to the castle. Soon
 // the gate opens and a troop marches off to the south: a captain with his banner,
 // riders, foot soldiers two by two, and their wagons.
 //
-// Later in both, a patrol comes through from the east. All the while peasants go
-// about their work, sheep graze, soldiers keep their camp and smoke rises.
+// In peace merchants come through too, see backdrop_country_meet.go, which also has
+// what else happens beside the tales: the wolf at the sheep, and the thief.
+//
+// Nobody dies in any of them. Later a patrol comes through from the east. All the
+// while peasants go about their work, sheep graze, soldiers keep their camp and
+// smoke rises.
 
 const (
 	// countryRate is how many pictures of it show in a second.
 	countryRate  = 20
-	countryRound = 200.0
+	countryRound = 240.0
 	// countryStill is the moment it shows where it stands still.
 	countryStill = 95.0
 	// How fast they go, in units of the country a second.
@@ -47,6 +55,22 @@ const (
 	figureRobs
 	figurePeasant
 	figureHoes
+	figureSows
+	figureGleans
+	figureFlees
+	figureCaptive
+	figureHurt
+	figureThief
+	// figureSack is the thief with what he took, and at rest the sack on the ground.
+	figureSack
+	figureChases
+	figureShepherd
+	figureDrives
+	figureWolf
+	figureTrots
+	figureWares
+	figureTrader
+	figureAtones
 	figureCart
 	figureDray
 	figureSheep
@@ -68,10 +92,6 @@ const (
 	// figureFootX and figureFootY are where in its picture a figure stands.
 	figureFootX, figureFootY = 60.0, 120.0
 )
-
-var figureCanvas = sync.OnceValue(func() *ui.Canvas {
-	return ui.NewCanvas((figureSteps+1)*figureCell, int(figureRows)*figureCell)
-})
 
 // countryFigure is one of the moment, whose feet are at x and y.
 type countryFigure struct {
@@ -147,7 +167,7 @@ func (m *mapPen) figure(row figureRow, step int) {
 		}
 		m.quill(all(mapPoint{0.96, -1.12 + nod}, mapPoint{0.6, -1.14 + nod}, mapPoint{0.24, -1.26 + bob}), 1.8, line)
 		eye := at(0.86, -1.32+nod)
-		m.p.Fill(ui.Rect{X: float32(eye[0] - 1.6), Y: float32(eye[1] - 1.6), W: 3.2, H: 3.2}, line, 1.6)
+		m.p.Fill(ui.Rect{X: float32(eye[0]-1.6) - m.left, Y: float32(eye[1]-1.6) - m.top, W: 3.2, H: 3.2}, line, 1.6)
 	}
 	// flag flies from a pole's head.
 	flag := func(x, y, long, high float64, ink s.Color) {
@@ -178,6 +198,9 @@ func (m *mapPen) figure(row figureRow, step int) {
 		case 3:
 			m.limb(0.055*u, m.thatch, at(x-0.22, y-0.05), at(x, y-0.11), at(x+0.22, y-0.05))
 			m.paint(m.thatch, 1.8, m.curve(all(mapPoint{x - 0.09, y - 0.09}, mapPoint{x, y - 0.24}, mapPoint{x + 0.09, y - 0.09}), true)...)
+		case 5:
+			// A merchant's cap, which hangs over at the back.
+			m.paint(m.blue, 1.8, m.curve(all(mapPoint{x + 0.13, y - 0.05}, mapPoint{x + 0.08, y - 0.2}, mapPoint{x - 0.16, y - 0.22}, mapPoint{x - 0.26, y - 0.04}, mapPoint{x - 0.12, y - 0.06}), true)...)
 		}
 	}
 	shield := func(x, y float64, ink s.Color) {
@@ -253,10 +276,66 @@ func (m *mapPen) figure(row figureRow, step int) {
 		m.paint(m.thatch, thin, m.curve(all(mapPoint{-0.42, -1.3 + bob}, mapPoint{-0.2, -1.46 + bob}, mapPoint{-0.06, -1.2 + bob}, mapPoint{-0.16, -0.84 + bob}, mapPoint{-0.4, -0.9 + bob}), true)...)
 		man(shade(m.ochre, 0.8), shade(m.rock, 0.8), 3)
 		m.limb(0.1*u, shade(m.ochre, 0.8), at(0.04, -1.14+bob), at(0.12, -0.92+bob), at(0.02, -0.96+bob))
-	case figureHoes:
-		man(shade(m.rock, 0.95), shade(m.horse, 0.9), 3)
-		arm(shade(m.rock, 0.95), 0.85, m.horse, 0.04)
-	case figureCart:
+	case figureHoes, figureSows, figureGleans, figureFlees, figureAtones:
+		m.farmer(row, step, at, leg)
+	case figureCaptive:
+		man(shade(m.mapInks.tree, 0.85), shade(m.horse, 0.7), 2)
+		m.limb(0.1*u, shade(m.mapInks.tree, 0.85), at(0.02, -1.12+bob), at(0.1, -0.86+bob), at(0.32, -0.84+bob))
+		m.limb(0.09*u, m.wall, at(0.26, -0.94+bob), at(0.27, -0.76+bob))
+	case figureHurt:
+		man(m.blue, shade(m.horse, 0.9), 4)
+		m.limb(0.07*u, m.wall, at(-0.12, -1.47+bob), at(0.13, -1.45+bob))
+		m.limb(0.07*u, m.wall, at(-0.12, -1.18+bob), at(0.14, -0.86+bob))
+		m.limb(0.045*u, m.horse, at(0.42, 0), at(0.34, -1.08+bob))
+		m.limb(0.1*u, m.blue, at(0.08, -1.12+bob), at(0.18, -0.9+bob), at(0.35, -0.98+bob))
+	case figureThief:
+		man(shade(m.mapInks.tree, 0.85), shade(m.horse, 0.7), 2)
+		// On tiptoe, with his hands before him.
+		m.limb(0.1*u, shade(m.mapInks.tree, 0.85), at(0.06, -1.12+bob), at(0.2, -0.92+bob), at(0.4, -1.08+bob))
+	case figureSack:
+		if rests {
+			m.paint(m.wall, thin, m.curve(all(mapPoint{-0.3, 0}, mapPoint{-0.34, -0.3}, mapPoint{-0.08, -0.5}, mapPoint{0.02, -0.66}, mapPoint{0.12, -0.5}, mapPoint{0.32, -0.28}, mapPoint{0.28, 0}), true)...)
+			m.quill(all(mapPoint{-0.08, -0.5}, mapPoint{0.12, -0.5}), 2.6, line)
+			return
+		}
+		m.paint(m.wall, thin, m.curve(all(mapPoint{0.02, -1.24 + bob}, mapPoint{-0.24, -1.62 + bob}, mapPoint{-0.62, -1.56 + bob}, mapPoint{-0.74, -1.12 + bob}, mapPoint{-0.5, -0.78 + bob}, mapPoint{-0.2, -0.86 + bob}), true)...)
+		man(shade(m.mapInks.tree, 0.85), shade(m.horse, 0.7), 2)
+		m.limb(0.1*u, shade(m.mapInks.tree, 0.85), at(0.06, -1.1+bob), at(0.2, -1.0+bob), at(0.04, -1.24+bob))
+	case figureChases:
+		man(shade(m.ochre, 0.8), shade(m.rock, 0.8), 3)
+		arm(shade(m.ochre, 0.8), 0.8, m.horse, 0.06)
+	case figureShepherd, figureDrives:
+		cloak := shade(m.straw, 0.72)
+		if row == figureShepherd {
+			m.limb(0.045*u, m.horse, at(0.32, 0), at(0.3, -1.6+bob))
+			m.limb(0.045*u, m.horse, m.curve(all(mapPoint{0.3, -1.58 + bob}, mapPoint{0.32, -1.78 + bob}, mapPoint{0.46, -1.76 + bob}, mapPoint{0.45, -1.62 + bob}), false)...)
+		}
+		man(cloak, shade(m.horse, 0.9), 3)
+		if row == figureDrives {
+			arm(cloak, 0.95, m.horse, 0.05)
+		} else {
+			m.limb(0.1*u, cloak, at(0.06, -1.12+bob), at(0.18, -0.92+bob), at(0.3, -1.02+bob))
+		}
+	case figureWolf:
+		coat := shade(m.steel, 0.52)
+		far := shade(coat, 0.7)
+		leg(-0.34, -0.44, 0.24, 0.12, -0.07, math.Pi/2, 0.075, far)
+		leg(0.36, -0.44, 0.24, 0.12, 0.07, math.Pi*1.5, 0.075, far)
+		m.paint(coat, thin, m.curve(all(mapPoint{-0.5, -0.66 + bob}, mapPoint{-0.76, -0.5}, mapPoint{-1.02, -0.26}, mapPoint{-0.84, -0.3}, mapPoint{-0.52, -0.48 + bob}), true)...)
+		leg(-0.4, -0.44, 0.24, 0.12, -0.07, math.Pi*1.5, 0.085, coat)
+		leg(0.32, -0.44, 0.24, 0.12, 0.07, math.Pi/2, 0.085, coat)
+		m.paint(coat, thin, m.curve(all(mapPoint{-0.56, -0.56 + bob}, mapPoint{-0.4, -0.74 + bob}, mapPoint{0.1, -0.72 + bob}, mapPoint{0.4, -0.86 + bob}, mapPoint{0.62, -0.9 + bob}, mapPoint{0.8, -0.74 + bob}, mapPoint{1.04, -0.62 + bob},
+			mapPoint{0.98, -0.52 + bob}, mapPoint{0.72, -0.54 + bob}, mapPoint{0.5, -0.42 + bob}, mapPoint{0, -0.38 + bob}, mapPoint{-0.4, -0.38 + bob}), true)...)
+		m.plate(coat, 1.8, all(mapPoint{0.5, -0.88 + bob}, mapPoint{0.52, -1.1 + bob}, mapPoint{0.68, -0.88 + bob})...)
+		m.limb(0.05*u, m.wall, at(0.76, -0.55+bob), at(0.96, -0.55+bob))
+		eye := at(0.72, -0.76+bob)
+		m.p.Fill(ui.Rect{X: float32(eye[0]-1.8) - m.left, Y: float32(eye[1]-1.8) - m.top, W: 3.6, H: 3.6}, m.ochre, 1.8)
+	case figureTrader:
+		man(shade(m.red, 0.95), shade(m.rock, 0.7), 5)
+		m.limb(0.13*u, m.ochre, at(-0.14, -0.72+bob), at(-0.12, -0.64+bob))
+		m.limb(0.04*u, m.horse, at(0.36, 0), at(0.3, -1.3+bob))
+		m.limb(0.1*u, shade(m.red, 0.95), at(0.06, -1.12+bob), at(0.18, -0.92+bob), at(0.31, -1.0+bob))
+	case figureCart, figureWares:
 		m.limb(0.05*u, m.horse, at(0.7, -0.5), at(1.45, -0.62))
 		wheel := func(x, y float64) {
 			var rim []mapPoint
@@ -276,6 +355,12 @@ func (m *mapPen) figure(row figureRow, step int) {
 		m.line(1.6, all(mapPoint{-0.95, -0.6}, mapPoint{0.8, -0.6})...)
 		cover := m.curve(all(mapPoint{-1, -0.78}, mapPoint{-0.96, -1.3}, mapPoint{-0.7, -1.52}, mapPoint{-0.1, -1.46}, mapPoint{0.5, -1.52}, mapPoint{0.78, -1.3}, mapPoint{0.84, -0.78}), false)
 		m.paint(m.wall, thin, cover...)
+		if row == figureWares {
+			// The merchants' covers are striped, and barrels hang at the side.
+			for _, x := range []float64{-0.78, -0.32, 0.16, 0.6} {
+				m.quill(m.curve(all(mapPoint{x - 0.04, -0.82}, mapPoint{x + 0.03, -1.12}, mapPoint{x, -1.4}), false), 0.2*u, m.red)
+			}
+		}
 		for _, x := range []float64{-0.6, -0.1, 0.42} {
 			m.quill(m.curve(all(mapPoint{x - 0.05, -0.8}, mapPoint{x + 0.03, -1.15}, mapPoint{x, -1.46}), false), 1.8, line.Alpha(0.7))
 		}
@@ -283,10 +368,15 @@ func (m *mapPen) figure(row figureRow, step int) {
 		wheel(0.45, -0.3)
 	case figureDray:
 		horse(shade(m.horse, 1.2), nil)
-	case figureSheep:
+	case figureSheep, figureTrots:
 		graze := 0.1 * math.Sin(phase)
-		for _, x := range []float64{-0.24, -0.1, 0.14, 0.26} {
-			m.limb(0.05*u, shade(line, 1), at(x, -0.25), at(x, 0))
+		for i, x := range []float64{-0.24, -0.1, 0.14, 0.26} {
+			swing := 0.0
+			if row == figureTrots {
+				graze = -0.12 + 0.03*math.Sin(phase*2)
+				swing = 0.11 * math.Sin(phase+math.Pi*float64(i))
+			}
+			m.limb(0.05*u, shade(line, 1), at(x, -0.25), at(x+swing, 0))
 		}
 		m.paint(shade(m.wall, 1.12), thin, m.curve(all(mapPoint{-0.4, -0.4}, mapPoint{-0.3, -0.62}, mapPoint{-0.08, -0.6}, mapPoint{0.1, -0.66}, mapPoint{0.32, -0.56}, mapPoint{0.38, -0.36}, mapPoint{0.2, -0.2}, mapPoint{0, -0.24}, mapPoint{-0.24, -0.18}), true)...)
 		m.paint(shade(m.rock, 0.6), 1.8, m.curve(all(mapPoint{0.34, -0.5 + graze}, mapPoint{0.5, -0.44 + graze}, mapPoint{0.6, -0.24 + graze}, mapPoint{0.5, -0.2 + graze}, mapPoint{0.36, -0.32 + graze}), true)...)
@@ -307,6 +397,119 @@ func (m *mapPen) figure(row figureRow, step int) {
 		m.fill(m.curve(all(mapPoint{-0.14, -1.05}, mapPoint{-0.34, -1.1 - flap*2}, mapPoint{0.02, -1.08 - flap}, mapPoint{0.16, -1.05}), true), line)
 	case figureSmoke:
 		m.fill(m.curve(all(mapPoint{-0.4, -0.9}, mapPoint{-0.24, -1.26}, mapPoint{0.12, -1.3}, mapPoint{0.4, -1.02}, mapPoint{0.28, -0.7}, mapPoint{-0.1, -0.6}), true), shade(m.steel, 1.08))
+	}
+}
+
+// farmer paints one who works in the fields, bent over it, or runs from them. at
+// is a place in the picture, and leg paints a leg that walks.
+func (m *mapPen) farmer(row figureRow, step int, at func(x, y float64) mapPoint, leg func(hipX, hipY, swing, lift, knee, turn, width float64, ink s.Color)) {
+	const u = figureUnit
+	coat, hose := shade(m.rock, 0.95), shade(m.horse, 0.9)
+	// Who once was a thief still has his hood.
+	atones := row == figureAtones
+	if atones {
+		row, coat = figureSows, shade(m.mapInks.tree, 0.85)
+	}
+	beat, phase := float64(step)/figureSteps, 2*math.Pi*float64(step)/figureSteps
+	rests := step == figureSteps
+	// lean is how far the back is bent.
+	lean, walks := 0.12, true
+	// raised is how high the hoe is: it goes up slowly and falls fast.
+	raised := easeIn(beat / 0.5)
+	if beat > 0.5 {
+		raised = max(1-(beat-0.5)/0.12, 0)
+	}
+	switch row {
+	case figureHoes:
+		walks = false
+		lean = 0.95 - 1.15*raised
+		if rests {
+			lean = 0.2
+		}
+	case figureGleans:
+		walks = false
+		lean = 1.25 + 0.08*math.Sin(phase)
+	case figureFlees:
+		lean = 0.42
+	}
+	if walks {
+		swing := 0.2
+		if row == figureFlees {
+			swing = 0.36
+		}
+		leg(0.02, -0.66, swing, 0.14, 0.09, math.Pi, 0.1, shade(hose, 0.75))
+		leg(-0.02, -0.66, swing, 0.14, 0.09, 0, 0.11, hose)
+	} else {
+		m.limb(0.1*u, shade(hose, 0.75), at(0.03, -0.66), at(0.22, -0.34), at(0.24, 0))
+		m.limb(0.11*u, hose, at(-0.03, -0.66), at(-0.06, -0.34), at(-0.2, 0))
+	}
+	// on is a place on the back, up from the hip and forward of it.
+	sin, cos := math.Sincos(lean)
+	on := func(up, fore float64) mapPoint { return at(sin*up+cos*fore, -0.62-cos*up+sin*fore) }
+	hoe := func(x, y, turn float64) {
+		sin, cos := math.Sincos(turn)
+		m.limb(0.05*u, m.horse, at(x-0.3*cos, y-0.3*sin), at(x+0.78*cos, y+0.78*sin))
+		// Its iron stands across the end of the shaft.
+		sin2, cos2 := math.Sincos(turn + 1.75)
+		tx, ty := x+0.78*cos, y+0.78*sin
+		m.limb(0.13*u, m.steel, at(tx-0.04*cos2, ty-0.04*sin2), at(tx+0.27*cos2, ty+0.27*sin2))
+	}
+	if row == figureGleans {
+		// The basket on the back, with ears of corn.
+		m.paint(m.thatch, 2, m.curve([]mapPoint{on(0.12, -0.16), on(0.1, -0.46), on(0.5, -0.5), on(0.52, -0.16)}, true)...)
+		for i := range 4 {
+			m.limb(0.03*u, m.ochre, on(0.48, -0.44+0.09*float64(i)), on(0.7, -0.52+0.12*float64(i)))
+		}
+	}
+	if row == figureFlees {
+		// The hoe goes over the shoulder.
+		hoe(-0.02, -1.24, -2.7)
+	}
+	m.paint(coat, 2.2, m.curve([]mapPoint{on(0.6, -0.15), on(0.67, 0), on(0.6, 0.15), on(0.28, 0.16), on(-0.04, 0.21), on(-0.08, 0), on(-0.04, -0.21), on(0.28, -0.16)}, true)...)
+	m.quill([]mapPoint{on(0.24, -0.16), on(0.24, 0.16)}, 2.6, m.mapInks.line)
+	hx, hy := sin*0.8+0.03, -0.62-cos*0.8
+	m.paint(m.skin, 1.8, m.curve([]mapPoint{at(hx-0.1, hy), at(hx, hy-0.13), at(hx+0.12, hy-0.02), at(hx+0.08, hy+0.13), at(hx-0.08, hy+0.12)}, true)...)
+	if atones {
+		m.paint(shade(m.mapInks.tree, 0.7), 1.8, m.curve([]mapPoint{at(hx-0.17, hy+0.16), at(hx-0.15, hy-0.12), at(hx+0.02, hy-0.2), at(hx+0.08, hy-0.08), at(hx-0.02, hy+0.06)}, true)...)
+	} else {
+		m.limb(0.055*u, m.thatch, at(hx-0.22, hy-0.05), at(hx, hy-0.11), at(hx+0.22, hy-0.03))
+		m.paint(m.thatch, 1.8, m.curve([]mapPoint{at(hx-0.09, hy-0.09), at(hx, hy-0.24), at(hx+0.09, hy-0.09)}, true)...)
+	}
+	shoulder := on(0.52, 0.04)
+	switch row {
+	case figureHoes:
+		if rests {
+			// Both hands lie on the end of the shaft, the iron on the ground.
+			hoe(0.46, -0.8, math.Pi/2)
+			m.limb(0.1*u, coat, shoulder, at(0.3, -0.86), at(0.46, -1.08))
+			return
+		}
+		x, y, turn := 0.62-0.34*raised, -0.62-0.82*raised, 0.86-2.9*raised
+		hoe(x, y, turn)
+		m.limb(0.1*u, coat, shoulder, at(x-0.04, y))
+		if beat > 0.6 && beat < 0.9 {
+			// Earth flies up where it struck.
+			for i := range 4 {
+				m.limb(0.05*u, m.horse, at(1.0+0.13*float64(i), -0.12-0.1*float64(i%2)-0.5*(beat-0.6)), at(1.04+0.13*float64(i), -0.14-0.1*float64(i%2)-0.5*(beat-0.6)))
+			}
+		}
+	case figureSows:
+		m.paint(m.wall, 2, m.curve([]mapPoint{on(0.02, 0.08), on(0.26, 0.1), on(0.26, 0.4), on(0, 0.38)}, true)...)
+		// The arm goes from the bag out to the front.
+		throw := 0.5 - 0.5*math.Cos(phase)
+		x, y := 0.3+0.42*throw, -0.8-0.24*throw
+		m.limb(0.1*u, coat, shoulder, at(x-0.1, y+0.06), at(x, y))
+		if throw > 0.6 {
+			for i := range 5 {
+				m.limb(0.035*u, m.ochre, at(x+0.12+0.09*float64(i), y+0.04+0.1*float64((i*2)%5)), at(x+0.15+0.09*float64(i), y+0.06+0.1*float64((i*2)%5)))
+			}
+		}
+	case figureGleans:
+		reach := 0.5 - 0.5*math.Cos(phase)
+		m.limb(0.1*u, coat, shoulder, at(0.62+0.1*reach, -0.5+0.3*reach), at(0.6+0.16*reach, -0.34+0.26*reach))
+		m.limb(0.035*u, m.ochre, at(0.6+0.16*reach, -0.3+0.26*reach), at(0.78+0.16*reach, -0.5+0.26*reach))
+	case figureFlees:
+		m.limb(0.1*u, coat, shoulder, at(0.3, -0.92), at(0.14, -1.16))
 	}
 }
 
@@ -340,6 +543,9 @@ func Fragment(dst vec4, pos vec2) vec4 {
 type countryWay struct {
 	points []mapPoint
 	along  []float64
+	// from and to are how long the stretches are at its ends where one comes out of
+	// a wood, or is lost in it.
+	from, to float64
 }
 
 func newCountryWay(points ...[]mapPoint) *countryWay {
@@ -347,11 +553,40 @@ func newCountryWay(points ...[]mapPoint) *countryWay {
 	for _, part := range points {
 		way.points = append(way.points, pen.curve(part, false)...)
 	}
+	return way.measure()
+}
+
+func (way *countryWay) measure() *countryWay {
 	way.along = make([]float64, len(way.points))
 	for i := 1; i < len(way.points); i++ {
 		way.along[i] = way.along[i-1] + math.Hypot(way.points[i][0]-way.points[i-1][0], way.points[i][1]-way.points[i-1][1])
 	}
 	return way
+}
+
+// into is the way that leaves this one so far along it for a wood.
+func (way *countryWay) into(far float64, points ...mapPoint) *countryWay {
+	i, _ := slices.BinarySearch(way.along, far)
+	x, y, _ := way.at(far)
+	kept := append(slices.Clone(way.points[:i]), (&mapPen{}).curve(append([]mapPoint{{x, y}}, points...), false)...)
+	return (&countryWay{points: kept, to: 36}).measure()
+}
+
+// back is the way the other way about.
+func (way *countryWay) back() *countryWay {
+	return (&countryWay{points: backward(way.points), from: way.to, to: way.from}).measure()
+}
+
+// shows is how much of one so far along it shows.
+func (way *countryWay) shows(far float64) float64 {
+	shown := 1.0
+	if way.from > 0 {
+		shown = min(shown, far/way.from)
+	}
+	if way.to > 0 {
+		shown = min(shown, (way.long()-far)/way.to)
+	}
+	return max(shown, 0)
 }
 
 func (way *countryWay) long() float64 { return way.along[len(way.along)-1] }
@@ -384,9 +619,16 @@ func backward(points []mapPoint) []mapPoint {
 	return points
 }
 
+// countrySpot is how far to the east they stop the wagon.
+const countrySpot = 214
+
 // countryWays are where the travelers go.
-var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, patrol, up, lane *countryWay }) {
+var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, raid, home, loot, patrol, up, lane *countryWay }) {
 	ways.out, ways.in = newCountryWay(backward(append(slices.Clone(countryRoad), countryClimb[1:]...))), newCountryWay(append(slices.Clone(countryRoad), countryClimb[1:]...))
+	// Into the wood of the robbers, back from it, and where they drive the wagon.
+	ways.raid = ways.out.into(ways.out.near(268), mapPoint{246, 590}, mapPoint{230, 630}, mapPoint{222, 672})
+	ways.home = ways.raid.back()
+	ways.loot = ways.out.into(ways.out.near(countrySpot), mapPoint{166, 596}, mapPoint{132, 630}, mapPoint{144, 666}, mapPoint{204, 690})
 	// The troop turns off the road where the lane to the south begins.
 	ways.war = newCountryWay(append(backward(countryClimb), []mapPoint{{1040, 512}, {880, 492}, {815, 506}, {830, 590}, {800, 700}, {850, 810}, {960, 900}, {1010, 1050}}...))
 	ways.patrol = newCountryWay(append(backward(countryEast), []mapPoint{{1040, 512}, {880, 492}, {700, 486}, {520, 512}, {372, 528}, {230, 566}, {90, 628}, {-60, 668}}...))
@@ -400,6 +642,13 @@ type countryCast struct {
 	figures []countryFigure
 	t       float64
 	night   bool
+	// tale is the one that is told since began, and before the one ahead of it.
+	tale, before countryTale
+	began        float64
+	// turned has those who travel face against their way, as they flee back along it.
+	turned bool
+	// seed sets what comes by chance.
+	seed int
 }
 
 func (cast *countryCast) add(f countryFigure) {
@@ -428,26 +677,29 @@ func countryStep(far, stride float64) int {
 // travels has a figure go along a way. moves is false while it stands. aside is how
 // far off the middle of the way it keeps.
 func (cast *countryCast) travels(row figureRow, way *countryWay, far, aside float64, moves bool) (x, y float64, shown bool) {
-	if far <= 0 || far >= way.long() {
+	if far <= 0 || far > way.long() {
 		return 0, 0, false
 	}
 	x, y, left := way.at(far)
 	y += aside
+	left = left != cast.turned
 	stride := 17.0
 	switch row {
 	case figureKnight, figureCaptain, figureRider, figureDray:
 		stride = 34
-	case figureCart:
+	case figureCart, figureWares:
 		stride = 44
+	case figureHurt:
+		stride = 14
 	}
 	step := figureSteps
 	if moves {
 		step = countryStep(far+aside*3, stride)
-	} else if row == figureCart {
+	} else if row == figureCart || row == figureWares {
 		step = countryStep(far, stride)
 	}
 	// They come out of the gate, and go in, out of the dark.
-	alpha := gateDark(x, y)
+	alpha := gateDark(x, y) * way.shows(far)
 	cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: alpha, left: left})
 	return x, y, alpha > 0
 }
@@ -464,33 +716,69 @@ func gateDark(x, y float64) float64 {
 func (cast *countryCast) wagon(way *countryWay, far float64, moves bool) {
 	cast.travels(figureDray, way, far+34, 0, moves)
 	if x, y, ok := cast.travels(figureCart, way, far, 1, moves); ok {
-		cast.torch(x, y-16, 1.3)
+		cast.torch(x, y-16, 1.3*way.shows(far))
 	}
 }
 
 // goes is how far one has come by t who began at start and goes so fast.
 func goes(t, start, speed float64) float64 { return max(t-start, 0) * speed }
 
-// silver is the story of the wagon that is robbed.
+// silver is the tale of the wagon that is robbed.
 func (cast *countryCast) silver(t float64, count func(int) int) {
-	ways := countryWays()
+	ways, end := countryWays(), cast.tale.end
 	out := ways.out
-	spot := out.near(214)
-	const sets, stands = 5.0, 25.0
-	stops := sets + spot/countryWalks
-	far := min(goes(t, sets, countryWalks), spot) + goes(t, stops+stands, countryWalks)
-	held := t > stops && t < stops+stands
-	moves := !held
-	cast.wagon(out, far, moves)
+	spot := out.near(countrySpot)
+	// It sets out from behind the gate, with all who go before it.
+	const sets, stands, behind = 1.0, 25.0, 90.0
+	stops := sets + (spot+behind)/countryWalks
+	// fled is when the fight is over, and comes when the knight is there.
+	fled, comes := stops+15.5, stops+15.5
+	switch end {
+	case endGuards:
+		fled, comes = stops+11, stops+18
+	case endRobbed:
+		fled, comes = stops+11, stops+21
+	case endShy:
+		fled = stops + 0.5
+	}
+	held := end != endShy && t > stops
+	far := min(goes(t, sets, countryWalks)-behind, spot) + goes(t, stops+stands, countryWalks)
+	way, drives := out, 0.0
+	switch end {
+	case endShy:
+		far = goes(t, sets, countryWalks) - behind
+	case endRobbed:
+		drives = goes(t, fled+2.5, 38)
+		far = min(far, spot) + drives
+		if drives > 0 {
+			way = ways.loot
+		}
+	}
+	moves := !held || t > stops+stands || drives > 0
+	cast.wagon(way, far, moves)
 	sx, sy, _ := out.at(spot)
-	fled := stops + 15.5
+	cx, cy, _ := way.at(min(far, way.long()))
+
 	// fights is how far the guards have left the wagon to meet the robbers.
 	fights := easeIn((t-stops)/1.5) * (1 - easeIn((t-fled-3)/2.5))
-	if t < stops {
+	if !held {
 		fights = 0
 	}
 	guards := []mapPoint{{66, -9}, {66, 10}, {-34, -9}, {-34, 10}, {-54, 0}, {84, 1}}
-	for i := range min(count(4), len(guards)) {
+	for i := range min(count(cast.tale.guards()), len(guards)) {
+		tx, ty := sx-90+36*float64((i+1)%len(guards)), sy+27+4*float64(i%2)
+		if end == endRobbed && t > fled {
+			// They run for the castle.
+			at := spot + guards[i][0] - goes(t, fled, 50)
+			if at <= 0 {
+				continue
+			}
+			x, y, _ := out.at(at)
+			y += guards[i][1]
+			on := easeIn((t - fled) / 2)
+			cast.add(countryFigure{row: figureSpear, step: countryStep(at+5*float64(i), 26), x: tx + (x-tx)*on, y: ty + (y-ty)*on, alpha: gateDark(x, y)})
+			continue
+		}
 		at := far + guards[i][0]
 		x, y, _ := out.at(at)
 		if at <= 0 || at >= out.long() {
@@ -498,7 +786,6 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 		}
 		y += guards[i][1]
 		if fights > 0 {
-			tx, ty := sx-54+36*float64(i), sy+27+4*float64(i%2)
 			x, y = x+(tx-x)*fights, y+(ty-y)*fights
 			row, step := figureFight, countryStep(t+0.37*float64(i), 1.1)
 			if fights < 1 {
@@ -512,19 +799,29 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 		}
 		cast.travels(figureSpear, out, at, guards[i][1], moves)
 	}
-	robbers := min(count(4), 7)
-	for i := range robbers {
-		comes, goesBack := easeIn((t-stops+2.5)/3.6), easeIn((t-fled-0.25*float64(i))/4)
-		if t < stops-2.5 || goesBack >= 1 {
+	for i := range cast.tale.robbers(count) {
+		// dares is how far they come: at a strong guard they think better of it.
+		sees, dares := stops-2.5, 1.0
+		if end == endShy {
+			sees, dares = stops-6, 0.5
+		}
+		goesBack := easeIn((t - fled - 0.25*float64(i)) / 4)
+		if end == endRobbed {
+			goesBack = 0
+		}
+		if t < sees || goesBack >= 1 {
 			continue
 		}
 		hx, hy := 218+26*float64(i%4), 716+9*float64(i/4)
 		tx, ty := sx-34+36*float64(i), sy+32+4*float64(i%2)+14*float64(i/4)
-		on := comes * (1 - goesBack)
-		x, y := hx+(tx-hx)*on, hy+(ty-hy)*on
+		on := dares * easeIn((t-sees)/3.6) * (1 - goesBack)
+		x, y, shown := hx+(tx-hx)*on, hy+(ty-hy)*on, min(on*6, 1)
 		row, step := figureRobs, countryStep(t+0.61*float64(i), 0.95)
 		if on < 0.98 {
 			row, step = figureRobber, countryStep(t+0.2*float64(i), 0.42)
+			if on == dares {
+				step = figureSteps
+			}
 		}
 		left := tx < hx
 		if goesBack > 0 {
@@ -532,32 +829,57 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 		} else if on >= 0.98 {
 			left = i%2 == 0
 		}
-		cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: min(on*6, 1), left: left})
+		if end == endRobbed && t > fled {
+			// They run along with the wagon.
+			with := easeIn((t - fled) / 3)
+			x += (cx - 62 + 24*float64(i) - x) * with
+			y += (cy + 15 - 26*float64(i%2) - y) * with
+			shown = way.shows(far)
+			row, step, left = figureRobber, countryStep(t+0.2*float64(i), 0.42), drives < 90
+		}
+		cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: shown, left: left})
+	}
+	if end == endShy {
+		return
 	}
 	// The knight, who reaches them at a gallop and then takes the lead.
 	halt := spot + 40
-	leaves := fled - halt/countryGallops
-	if t > leaves {
-		run := min(goes(t, leaves, countryGallops), halt) + goes(t, stops+stands-2, countryWalks*1.12)
-		gallops := t < fled
-		x, y, left := out.at(run)
-		// He turns on them, off the road.
-		charge := easeIn((t-fled+0.6)/1.6) * (1 - easeIn((t-fled-4)/3))
-		if t < fled-0.6 {
-			charge = 0
-		}
-		step := figureSteps
-		if gallops || t > stops+stands-2 || charge > 0.02 && charge < 0.98 {
-			step = countryStep(run+60*charge, 34)
-		}
-		if run < out.long() {
-			alpha := gateDark(x, y)
-			cast.add(countryFigure{row: figureKnight, step: step, x: x + 46*charge, y: y - 12*(1-charge)*easeIn((spot+60-math.Abs(run-spot))/120*2-1) + 46*charge, size: 1.08, alpha: alpha, left: left && charge < 0.5})
-			cast.torch(x+46*charge, y-30+46*charge, 1.5*alpha)
-			if gallops {
-				cast.dust(x, y-8, run, left)
-			}
-		}
+	leaves := comes - halt/countryGallops
+	if t <= leaves {
+		return
+	}
+	run := min(goes(t, leaves, countryGallops), halt)
+	goesOn := stops + stands - 2
+	gallops := t < comes
+	// He turns on them, off the road.
+	charge := 0.0
+	if end != endGuards && t > comes-0.6 {
+		charge = easeIn((t-comes+0.6)/1.6) * (1 - easeIn((t-comes-4)/3))
+	}
+	turned := false
+	if end == endRobbed {
+		// He finds their tracks at the wood, and rides back to tell of it.
+		goesOn = comes + 8
+		run -= goes(t, goesOn, 1.4*countryRides)
+		turned = t > goesOn
+	} else {
+		run += goes(t, goesOn, countryWalks*1.12)
+	}
+	if run <= 0 || run >= out.long() {
+		return
+	}
+	x, y, left := out.at(run)
+	step := figureSteps
+	if gallops || t > goesOn || charge > 0.02 && charge < 0.98 {
+		step = countryStep(run+60*charge, 34)
+	}
+	alpha := gateDark(x, y)
+	// He keeps to the far side of all who stand about the wagon.
+	past := easeIn((spot+60-math.Abs(run-spot))/120*2 - 1)
+	cast.add(countryFigure{row: figureKnight, step: step, x: x + 46*charge, y: y - 12*(1-charge)*past + 46*charge, size: 1.08, alpha: alpha, left: left != turned && charge < 0.5})
+	cast.torch(x+46*charge, y-30+46*charge, 1.5*alpha)
+	if gallops {
+		cast.dust(x, y-8, run, left)
 	}
 }
 
@@ -582,40 +904,127 @@ func (cast *countryCast) war(t float64, count func(int) int) {
 			cast.torch(x, y-28, 1.3)
 		}
 	}
-	const sets = 31.0
-	lead := goes(t, sets, countryWalks)
-	if x, y, ok := cast.travels(figureCaptain, ways.war, lead, 0, true); ok {
-		cast.torch(x, y-28, 1.6)
+	n := func(k int) float64 { return rainNoise(cast.tale.number, 1460+k) }
+	column := &countryColumn{cast: cast, way: ways.war, lead: goes(t, 31, countryWalks)}
+	column.captain()
+	column.pairs(figureRider, count(4+int(5*n(1))), 46, 18)
+	column.back += 4
+	column.pairs(figureSpear, count(10+int(8*n(2))), 24, 17)
+	for range min(count(1+int(3*n(3))), 4) {
+		column.wagon()
 	}
-	back := 52.0
-	pairs := func(row figureRow, count int, apart, wide float64) {
-		for i := range count {
-			// They keep in step, but not to a hair.
-			aside, late := wide*(float64(i%2)-0.5), 5*float64(i%2)+3*rainNoise(i, 1400+int(row))
-			x, y, ok := cast.travels(row, ways.war, lead-back-late, aside, true)
-			if ok && i%4 == 0 {
-				cast.torch(x, y-26, 1.2)
-			}
-			if i%2 == 1 || i == count-1 {
-				back += apart
+	column.pairs(figureSpear, count(4), 24, 17)
+}
+
+// countryColumn is a troop on its way. back is how far behind the lead the next are.
+type countryColumn struct {
+	cast       *countryCast
+	way        *countryWay
+	lead, back float64
+}
+
+func (c *countryColumn) captain() {
+	if x, y, ok := c.cast.travels(figureCaptain, c.way, c.lead, 0, true); ok {
+		c.cast.torch(x, y-28, 1.6)
+	}
+	c.back = 52
+}
+
+// pairs go two by two, apart from the next two and wide from each other.
+func (c *countryColumn) pairs(row figureRow, count int, apart, wide float64) {
+	for i := range count {
+		// They keep in step, but not to a hair.
+		aside, late := wide*(float64(i%2)-0.5), 5*float64(i%2)+3*rainNoise(i, 1400+int(row))
+		x, y, ok := c.cast.travels(row, c.way, c.lead-c.back-late, aside, true)
+		if ok && i%4 == 0 {
+			c.cast.torch(x, y-26, 1.2)
+		}
+		if i%2 == 1 || i == count-1 {
+			c.back += apart
+		}
+	}
+}
+
+func (c *countryColumn) wagon() {
+	c.back += 62
+	c.cast.wagon(c.way, c.lead-c.back, true)
+	c.back += 26
+}
+
+// hunt is the tale of the troop that goes after the robbers.
+func (cast *countryCast) hunt(t float64, count func(int) int) {
+	ways := countryWays()
+	const sets, outward, homeward = 4.0, 26.0, 24.0
+	riders, foot := min(count(4), 6), min(count(8), 14)
+	there := sets + ways.raid.long()/outward
+	leaves := there + 21
+	if t < leaves {
+		column := &countryColumn{cast: cast, way: ways.raid, lead: goes(t, sets, outward)}
+		column.captain()
+		column.pairs(figureRider, riders, 46, 18)
+		column.back += 4
+		column.pairs(figureSpear, foot, 24, 17)
+	}
+	// What goes on in the wood is told by the birds and the dust over it.
+	if in := t - there - 2; in > 0 && in < 18 {
+		for i := range 5 {
+			gone := math.Mod(in/2.6+float64(i)/5, 1)
+			fades := min(in, 18-in, 1)
+			cast.add(countryFigure{row: figureSmoke, step: i, x: 206 + 80*rainNoise(i+5*int(in/2.6+float64(i)/5), 1470), y: 690 - 26*gone, size: 0.4 + 0.6*gone, alpha: 0.5 * fades * (1 - gone) * min(gone*6, 1)})
+		}
+		for i := range 7 {
+			n := func(k int) float64 { return rainNoise(i, 1480+k) }
+			if up := (in - 2*n(1)) / 9; up > 0 && up < 1 {
+				cast.add(countryFigure{row: figureCrow, step: countryStep(in+n(2), 0.6), x: 220 + 60*n(3) + 520*(n(4)-0.5)*up, y: 690 - 420*up - 60*up*n(5), size: 0.5, alpha: 0.9 * min(up*10, (1-up)*4, 1), left: n(4) < 0.5})
 			}
 		}
 	}
-	pairs(figureRider, count(6), 46, 18)
-	back += 4
-	pairs(figureSpear, count(14), 24, 17)
-	for range min(count(2), 4) {
-		back += 62
-		cast.wagon(ways.war, lead-back, true)
-		back += 26
+	if t < leaves {
+		return
 	}
-	pairs(figureSpear, count(4), 24, 17)
+	column := &countryColumn{cast: cast, way: ways.home, lead: goes(t, leaves, homeward)}
+	column.captain()
+	if cast.tale.end == endWon {
+		column.pairs(figureRider, riders, 46, 18)
+		column.back += 4
+		// Each of them has a guard at his side.
+		robbers := cast.tale.robbers(count)
+		for range robbers {
+			cast.travels(figureCaptive, column.way, column.lead-column.back, 6, true)
+			cast.travels(figureSpear, column.way, column.lead-column.back-4, -9, true)
+			column.back += 22
+		}
+		column.wagon()
+		column.pairs(figureSpear, max(foot-robbers, 0), 24, 17)
+		return
+	}
+	column.pairs(figureSpear, foot/2, 24, 17)
+	column.pairs(figureHurt, foot-foot/2, 24, 15)
+	column.back += 14
+	column.pairs(figureRider, riders, 46, 18)
+	// The robbers come out and wave them good-bye.
+	for i := range cast.tale.robbers(count) {
+		since := t - leaves - 8 - 0.5*float64(i)
+		on := easeIn(since/2) * (1 - easeIn((since-13)/2))
+		if on <= 0 {
+			continue
+		}
+		row, step := figureRobs, countryStep(t+0.3*float64(i), 1.2)
+		if on < 1 {
+			row, step = figureRobber, countryStep(t, 0.5)
+		}
+		cast.add(countryFigure{row: row, step: step, x: 206 + 25*float64(i), y: 706 - 50*on - 5*float64(i%2), alpha: min(on*3, 1), left: since > 13})
+	}
 }
 
 // patrol rides through from the east.
 func (cast *countryCast) patrol(t float64, count func(int) int) {
 	way := countryWays().patrol
-	for i := range count(5) {
+	riders := 3
+	if cast.tale.after {
+		riders = 7
+	}
+	for i := range count(riders) {
 		row := figureRider
 		if i == 0 {
 			row = figureCaptain
@@ -642,6 +1051,10 @@ func (cast *countryCast) dailyLife(count func(int) int) {
 		pace := 12 + 4*rainNoise(i, 1410)
 		walk, rest := way.long()/pace, 6+8*rainNoise(i, 1411)
 		at := math.Mod(t+2*(walk+rest)*rainNoise(i, 1412), 2*(walk+rest))
+		// In uneasy times most stay at home, once they are back there.
+		if i%3 != 0 && cast.uneasy(t-at) {
+			continue
+		}
 		far, back := at*pace, false
 		if at > walk+rest {
 			far, back = way.long()-(at-walk-rest)*pace, true
@@ -652,25 +1065,45 @@ func (cast *countryCast) dailyLife(count func(int) int) {
 		if moves {
 			step = countryStep(at*pace, 15)
 		}
-		cast.add(countryFigure{row: figurePeasant, step: step, x: x, y: y + 8*rainNoise(i, 1413) - 4, size: 0.94, alpha: 1, left: left != back})
-		cast.torch(x, y-14, 1)
+		// They come out of the house, and go in.
+		shown := min(max(far/12, 0), 1)
+		cast.add(countryFigure{row: figurePeasant, step: step, x: x, y: y + 8*rainNoise(i, 1413) - 4, size: 0.94, alpha: shown, left: left != back})
+		if shown > 0 {
+			cast.torch(x, y-14, shown)
+		}
 	}
 	for i, at := range []mapPoint{{120, 230}, {196, 300}, {600, 150}, {560, 900}, {890, 150}, {1300, 740}, {1366, 722}, {120, 830}, {90, 110}, {640, 850}} {
 		if cast.night || i >= count(7) {
 			break
 		}
-		// They hoe a while, and lean on it a while.
-		turn := math.Mod(t/9+rainNoise(i, 1420), 1)
-		step := figureSteps - 1
-		if turn < 0.75 {
-			step = countryStep(t+3*rainNoise(i, 1421), 1.7)
+		f := countryFigure{row: figureHoes, x: at[0] + 26*math.Sin(t/47+float64(i)), y: at[1], size: 0.94, alpha: 1, left: i%2 == 0}
+		switch i % 5 {
+		case 2:
+			// This one walks up and down the strip to sow it.
+			f.row, f.step = figureSows, countryStep(t, 1.9)
+			f.y += 34 * math.Asin(math.Sin(t/7+float64(i))) / (math.Pi / 2)
+			f.left = math.Cos(t/47+float64(i)) < 0
+		case 4:
+			f.row, f.step = figureGleans, countryStep(t+float64(i), 2.6)
+		default:
+			// They hoe a while, and lean on it a while.
+			f.step = figureSteps
+			if math.Mod(t/21+rainNoise(i, 1420), 1) < 0.72 {
+				f.step = countryStep(t+3*rainNoise(i, 1421), 2.3)
+			}
 		}
-		cast.add(countryFigure{row: figureHoes, step: step, x: at[0] + 26*math.Sin(t/47+float64(i)), y: at[1], size: 0.94, alpha: 1, left: i%2 == 0})
+		cast.flees(&f, i)
+		cast.add(f)
 	}
+	cast.shepherd()
+	cast.wolves()
+	cast.atones()
 	for i := range min(count(8), 18) {
 		n := func(k int) float64 { return rainNoise(i, 1430+k) }
 		x, y := countryFold[0]+70*(n(1)-0.5)+7*math.Sin(t*0.05+9*n(2)), countryFold[1]+84*(n(3)-0.5)+4*math.Sin(t*0.04+9*n(4))
-		cast.add(countryFigure{row: figureSheep, step: countryStep(t+9*n(5), 5+3*n(6)), x: x, y: y, size: 0.82, alpha: 1, left: n(7) > 0.5})
+		sheep := countryFigure{row: figureSheep, step: countryStep(t+9*n(5), 5+3*n(6)), x: x, y: y, size: 0.82, alpha: 1, left: n(7) > 0.5}
+		cast.strays(&sheep, i)
+		cast.add(sheep)
 	}
 	// Sentries at the gate, and the camp with its fire.
 	for i, at := range []mapPoint{{1268, 262}, {1332, 262}, {countryCamp[0] - 32, countryCamp[1] + 38}, {countryCamp[0] + 38, countryCamp[1] + 36}, {countryCamp[0] + 74, countryCamp[1] + 52}} {
@@ -706,27 +1139,70 @@ func (cast *countryCast) dailyLife(count func(int) int) {
 	}
 }
 
+// flees has one in the fields beside the robbers' wood run off, and come back when
+// all is over.
+func (cast *countryCast) flees(f *countryFigure, i int) {
+	to, ok := map[int]mapPoint{0: {-10, -70}, 1: {40, -70}, 7: {-70, 810}, 8: {-30, -70}}[i]
+	in := cast.t - cast.began
+	if !ok {
+		return
+	}
+	starts := 0.8 * rainNoise(i, 1490)
+	switch {
+	case cast.tale.kind == taleSilver:
+		starts += 3.5 + countryWays().out.near(countrySpot)/countryWalks
+	case cast.tale.end == endChased:
+		starts += tradeMeets() - 1.5
+	default:
+		return
+	}
+	long := math.Hypot(to[0]-f.x, to[1]-f.y)
+	far, runs := min(goes(in, starts, 52), long), in < starts+60
+	if !runs {
+		far = max(long-goes(in, starts+60, 20), 0)
+	}
+	if far <= 0 {
+		return
+	}
+	f.row, f.step, f.left = figureFlees, countryStep(far, 24), runs
+	f.x, f.y = f.x+(to[0]-f.x)*far/long, f.y+(to[1]-f.y)*far/long
+	if far == long {
+		f.alpha = 0
+	}
+}
+
 // countryFold is where the sheep graze.
 var countryFold = mapPoint{1128, 752}
 
 // layOutCountry is who is where at the moment.
 func (now sceneMoment) layOutCountry(figures []countryFigure, night bool) []countryFigure {
-	t := now.seconds * now.choice.speed
+	t := now.run()
 	if now.seconds == 0 {
 		t = countryStill
 	}
-	cast := &countryCast{figures: figures, t: t, night: night}
-	count := func(n int) int { return max(int(math.Round(float64(n)*now.choice.amount)), 1) }
-	cast.dailyLife(count)
 	round := math.Floor(t / countryRound)
 	in := t - round*countryRound
-	if math.Mod(round, 2) == 0 {
-		cast.silver(in, count)
-	} else {
-		cast.war(in, count)
+	cast := &countryCast{figures: figures, t: t, night: night, began: t - in, seed: now.choice.seed}
+	if now.seconds > 0 {
+		cast.before, cast.tale = countryTales(now.choice.seed, int(round))
 	}
-	if in > 128 {
-		cast.patrol(in-128, count)
+	count := func(n int) int { return max(int(math.Round(float64(n)*now.choice.amount)), 1) }
+	cast.dailyLife(count)
+	switch cast.tale.kind {
+	case taleSilver:
+		cast.silver(in, count)
+		cast.thief(in)
+	case taleWar:
+		cast.war(in, count)
+	case taleHunt:
+		cast.hunt(in, count)
+	case taleTrade:
+		cast.trade(in, count)
+	}
+	// While the troop is out after the robbers, none is left to ride about, and those
+	// who saved the merchants have been.
+	if in > countryPatrol && cast.tale.kind != taleHunt && cast.tale.end != endChased {
+		cast.patrol(in-countryPatrol, count)
 	}
 	slices.SortStableFunc(cast.figures, func(a, b countryFigure) int {
 		// Smoke, birds and light are over all that stand on the ground.
@@ -753,26 +1229,10 @@ var countryMoment struct {
 
 func paintCountry(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
 	sheet, night := now.sheet, p.Theme().Dark
-	inks := mapDay
-	if night {
-		inks = mapNight
+	if !readyCountry(p, night) {
+		return
 	}
-	if !countryPainted.done || countryPainted.night != night {
-		countryPainted.done, countryPainted.night = true, night
-		countryCanvas().Draw(p, safeCanvas(func(cp *ui.Painter) { (&mapPen{p: cp, scale: countryFine, mapInks: inks}).paintCountry() }))
-		figureCanvas().Draw(p, safeCanvas(func(cp *ui.Painter) {
-			pen := &mapPen{p: cp, scale: 1, mapInks: inks}
-			if night {
-				// They are easier to tell from the dark ground with a pale outline.
-				pen.mapInks.line = s.Hex("#07090d")
-			}
-			for row := range figureRows {
-				for step := range figureSteps + 1 {
-					pen.figure(row, step)
-				}
-			}
-		}))
-	}
+	night = countryPainted.night
 	if countryMoment.figures == nil || countryMoment.of != now || countryMoment.night != night {
 		countryMoment.of, countryMoment.night = now, night
 		countryMoment.figures = now.layOutCountry(countryMoment.figures[:0], night)
@@ -800,7 +1260,7 @@ func paintCountry(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, stren
 			}
 			if !fast {
 				if f.row != figureGlow {
-					p.ImageRegion(figureCanvas().Bitmap(), ui.Rect{X: float32(f.step * figureCell), Y: float32(int(f.row) * figureCell), W: figureCell, H: figureCell},
+					p.ImageRegion(countryPainted.figures, ui.Rect{X: float32(f.step * figureCell), Y: float32(int(f.row) * figureCell), W: figureCell, H: figureCell},
 						ui.Rect{X: x, Y: y, W: wide, H: wide}, ui.ImageOptions{FlipX: f.left, Tint: faded(f.alpha)})
 				}
 				continue
@@ -820,7 +1280,7 @@ func paintCountry(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, stren
 		}
 		if len(markBatch.rects) > 0 {
 			countryShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 5},
-				shader.Options{Images: [4]*ui.Bitmap{figureCanvas().Bitmap()}, Uniforms: map[string]any{"Strength": strength, "Cells": [2]float32{figureSteps + 1, float32(figureRows)}}})
+				shader.Options{Images: [4]*ui.Bitmap{countryPainted.figures}, Uniforms: map[string]any{"Strength": strength, "Cells": [2]float32{figureSteps + 1, float32(figureRows)}}})
 		}
 	})
 }

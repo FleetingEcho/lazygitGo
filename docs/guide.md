@@ -509,7 +509,7 @@ its end, and paste the whole answer back. The effect runs in the preview as soon
 it works; otherwise the line that is wrong is marked, and there is a second prompt
 to send back. **Save and use** adds it to the list, where the pencil edits or deletes it.
 
-An effect is a small shader: it only draws, and cannot read files or use the
+Most effects are a small shader: it only draws, and cannot read files or use the
 network. lazygitGo first compiles it in a process of its own, and refuses loops
 that would hold up the graphics card. One that fails later is left out with a
 message, and one that was on screen when the app closed unexpectedly stays off
@@ -520,6 +520,24 @@ It also looks for quick flashing, which can trigger seizures. An effect that
 flashes more than three times a second does not play until you choose **Play it
 anyway**, and one that would only flash when sped up plays at 1.00× at most. The
 check looks at samples, so it can miss an effect that flashes rarely.
+
+To test an effect, look at it in **Light** and in **Dark**, skip ahead with **+10 s**
+and **+1 min**, and try the slowest and fastest speed and the least and most of it.
+The preview is smaller than the window, so the line under **It works** says how sharp
+the effect will be there: the more steps it takes for each pixel, the lower the
+resolution it is drawn at. **Try again** repeats a check that ran out of time.
+
+All that never moves can go into a second function, `func Still(pos vec2) vec4`. It is
+drawn once and kept, so a map with hundreds of houses and trees stays sharp, and
+`Effect` draws only what moves, over it. `Still` cannot use `Time`.
+
+An effect can also be a drawing: one Go file that starts with `import "draw"` and has
+`func Effect(c *draw.Canvas)`. It draws shapes, figures and pictures that are painted
+once, with structs, closures and all, so a whole scene with its stories fits. With an
+empty editor, **Medieval country** loads the app's own effect as such a file, which
+draws the same to the last pixel. The app does not compile it but runs it step by step
+in a sandbox: it can only draw and calculate, a picture may take a million steps and
+16 MB, it may hold about 32 MB, and the window waits for it 12 ms at most.
 
 The picture you choose under **Home background** shows on Home only. Turn on **Home
 image in tabs** to have it behind open repositories too, where it is fainter on the

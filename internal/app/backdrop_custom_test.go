@@ -142,7 +142,7 @@ func TestEffectCanvasFollowsItsCost(t *testing.T) {
 		cost int
 		gpu  bool
 		w, h int
-	}{{cost: 100, gpu: true, w: 1920, h: 1080}, {cost: maxEffectCost, gpu: true, w: 211, h: 119}, {cost: maxEffectCost}} {
+	}{{cost: 100, gpu: true, w: 1920, h: 1080}, {cost: maxEffectCost, gpu: true, w: 164, h: 92}, {cost: maxEffectCost}} {
 		e := effectProgram{cost: c.cost}
 		if w, h := e.canvasSize(1920, 1080, 1, c.gpu); w != c.w || h != c.h {
 			t.Errorf("cost %d: %d×%d, want %d×%d", c.cost, w, h, c.w, c.h)
@@ -468,7 +468,7 @@ func TestHostileEffectsAreRefused(t *testing.T) {
 func TestEffectCompilerHasALimitOfMemory(t *testing.T) {
 	checksEffectsApart(t)
 	t.Setenv("LAZYGITGO_TEST_EFFECT", "hog")
-	if _, err := checkEffectApart(context.Background(), "", ""); err == nil || !strings.Contains(err.Error(), "crashed") {
+	if _, err := checkEffectApart(context.Background(), effectCode{}, ""); err == nil || !strings.Contains(err.Error(), "crashed") {
 		t.Fatalf("it took twice its limit: %v", err)
 	}
 }

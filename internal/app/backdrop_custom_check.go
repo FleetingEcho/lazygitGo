@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,12 +31,17 @@ const (
 	// maxEffectSource is how long an effect's code may be, in bytes.
 	maxEffectSource = 64 << 10
 	// maxEffectCost is how many steps an effect may take for one point.
-	maxEffectCost = 60_000
+	maxEffectCost = 100_000
 	// maxEffectArray is how many elements its arrays may have.
 	maxEffectArray = 256
-	// effectCheckTime is how long its compilation may take.
-	effectCheckTime = 20 * time.Second
+	// effectFlashTime is how long the look for flashes may take after it, a little
+	// more than flashBudget for the picture it is at by then.
+	effectFlashTime = flashBudget + 5*time.Second
 )
+
+// effectCheckTime is how long the compilation of one of its shaders may take. Tests
+// set their own.
+var effectCheckTime = 45 * time.Second
 
 // effectReadTime is how long reading its code may take, which is done in this
 // process. Tests set their own.
@@ -60,6 +66,8 @@ func Fragment(dst vec4, pos vec2) vec4 {
 type effectError struct {
 	line int
 	text string
+	// slow is an error of time, which another try may not have.
+	slow bool
 }
 
 func (e *effectError) Error() string {
@@ -82,14 +90,44 @@ func cleanEffectSource(answer string) string {
 	return strings.TrimRight(text, " \t\n")
 }
 
+// effectCode is what an effect's code comes to: the source of its shader, whose
+// lines are those of the code, and how many steps a point takes. still and
+// stillCost are those of the part that does not move, "" without one.
+type effectCode struct {
+	full, still     string
+	cost, stillCost int
+	// script is the code of a drawn effect, which has none of the others.
+	script string
+}
+
+// shaders are the sources there are.
+func (c effectCode) shaders() []string {
+	if c.script != "" {
+		return []string{c.script}
+	}
+	if c.still == "" {
+		return []string{c.full}
+	}
+	return []string{c.full, c.still}
+}
+
 // readEffect checks what an effect's code says and returns the source of its
-// shader, whose lines are those of the code, and how many steps a point takes.
+// shader and how many steps a point takes.
 func readEffect(source string) (full string, cost int, err error) {
+	code, err := readEffectCode(source)
+	return code.full, code.cost, err
+}
+
+// readEffectCode is readEffect with the part that does not move.
+func readEffectCode(source string) (code effectCode, err error) {
 	switch {
 	case strings.TrimSpace(source) == "":
-		return "", 0, &effectError{text: tr("There is no code yet")}
+		return code, &effectError{text: tr("There is no code yet")}
+	case isScript(source):
+		_, err := readScript(context.Background(), source)
+		return effectCode{script: source}, err
 	case len(source) > maxEffectSource:
-		return "", 0, &effectError{text: tr("The code is too long")}
+		return code, &effectError{text: tr("The code is too long")}
 	}
 	files := token.NewFileSet()
 	file, err := parser.ParseFile(files, "", source, parser.SkipObjectResolution)
@@ -100,29 +138,38 @@ func readEffect(source string) (full string, cost int, err error) {
 		file, err = parser.ParseFile(files, "", source, parser.SkipObjectResolution)
 	}
 	if err != nil {
-		return "", 0, plainEffectError(err)
+		return code, plainEffectError(err)
 	}
-	meter := &effectMeter{files: files, consts: map[string]ast.Expr{}, hidden: map[string]bool{},
-		funcs: map[string]*ast.FuncDecl{}, costs: map[string]int{}, busy: map[string]bool{},
-		values: map[string]effectNumber{}, until: time.Now().Add(effectReadTime)}
+	meter := newEffectMeter(files)
 	declared := meter.collect(file)
 	if meter.funcs["Effect"] == nil {
 		meter.fail(token.NoPos, tr("It needs a function func Effect(pos vec2) vec4"))
 	}
-	cost = meter.function("Effect")
+	code.cost, code.stillCost = meter.function("Effect"), meter.function(effectStillFunc)
+	if at := meter.usesTime(effectStillFunc, map[string]bool{}); at.IsValid() {
+		meter.fail(at, tr("Still is drawn only once, so it cannot use Time: what moves belongs in Effect"))
+	}
 	if meter.err != nil {
-		return "", 0, meter.err
+		return effectCode{}, meter.err
 	}
-	if cost > maxEffectCost {
-		return "", cost, &effectError{text: trf("It takes %d steps for each point, and at most %d leave the app smooth: use fewer or shorter loops", cost, maxEffectCost)}
+	if cost := max(code.cost, code.stillCost); cost > maxEffectCost {
+		return effectCode{cost: cost}, effectTooCostly(cost)
 	}
-	full = source + "\n"
+	full := source + "\n"
 	for _, input := range effectInputs {
 		if !declared[input[0]] {
 			full += "\nvar " + input[0] + " " + input[1]
 		}
 	}
-	return full + "\n" + effectEntry, cost, nil
+	code.full = full + "\n" + effectEntry
+	if meter.funcs[effectStillFunc] != nil {
+		code.still = full + "\n" + stillEntry
+	}
+	return code, nil
+}
+
+func effectTooCostly(cost int) error {
+	return &effectError{text: trf("It takes %d steps for each point, and at most %d leave the app smooth: use fewer or shorter loops", cost, maxEffectCost)}
 }
 
 // plainEffectError shortens a parser's or a compiler's errors to the first one.
@@ -163,6 +210,15 @@ type effectMeter struct {
 	// until is when reading the code has taken too long.
 	until time.Time
 	err   *effectError
+	// own is set for a shader of a drawn effect, which has its own variables and reads
+	// pictures and instances.
+	own bool
+}
+
+func newEffectMeter(files *token.FileSet) *effectMeter {
+	return &effectMeter{files: files, consts: map[string]ast.Expr{}, hidden: map[string]bool{},
+		funcs: map[string]*ast.FuncDecl{}, costs: map[string]int{}, busy: map[string]bool{},
+		values: map[string]effectNumber{}, until: time.Now().Add(effectReadTime)}
 }
 
 func (m *effectMeter) fail(at token.Pos, text string) {
@@ -176,7 +232,10 @@ func (m *effectMeter) fail(at token.Pos, text string) {
 
 // effectForeign are the names of what the shaders of the app itself use.
 var effectForeign = []string{"Fragment", "ColorEffect", "DistortionEffect", "LayerEffect", "layerAt", "layerSample",
-	"backdropAt", "backdropSample", "instanceData", "instanceIndex"}
+	"backdropAt", "backdropSample", "instanceData", "instanceIndex", "StillPiece"}
+
+// shadeAlso are those of them that a shader of a drawn effect uses.
+var shadeAlso = []string{"Fragment", "instanceData", "instanceIndex"}
 
 // collect notes the constants and functions of file, and returns the inputs it
 // declares.
@@ -206,6 +265,10 @@ func (m *effectMeter) collect(file *ast.File) (inputs map[string]bool) {
 			for _, spec := range decl.Specs {
 				spec := spec.(*ast.ValueSpec)
 				for _, name := range spec.Names {
+					if m.own {
+						inputs[name.Name] = true
+						continue
+					}
 					at := slices.IndexFunc(effectInputs[:], func(input [2]string) bool { return input[0] == name.Name })
 					if at < 0 {
 						m.fail(name.Pos(), trf("The app has no input %s, only Time, Size, Dark, Amount and Accent", name.Name))
@@ -276,6 +339,9 @@ func (m *effectMeter) collect(file *ast.File) (inputs map[string]bool) {
 		case *ast.Ident:
 			name := n.Name
 			image := strings.HasPrefix(name, "image") && len(name) > 6 && (strings.HasSuffix(name, "At") || strings.HasSuffix(name, "Sample") || strings.HasSuffix(name, "Size"))
+			if m.own && (image || slices.Contains(shadeAlso, name)) {
+				return true
+			}
 			if image || strings.HasPrefix(name, "__") || slices.Contains(effectForeign, name) {
 				m.fail(n.Pos(), trf("An effect cannot use %s", name))
 			}
@@ -552,6 +618,29 @@ const effectCheckArgument = "--check-background-effect"
 // failure is a crash, also that it takes too much memory.
 const effectRefused = 3
 
+const (
+	// effectPartsApart is between the sources of an effect's shaders, which no code
+	// can hold.
+	effectPartsApart = "\x00"
+	// effectCompiled is what the check says as each of them is compiled.
+	effectCompiled = "."
+	// effectLooks is what it says after all of them, before it looks for flashes, and
+	// effectDraws has it try a drawn effect.
+	effectLooks, effectDraws = "~", "draws "
+)
+
+// effectCheckOutput is what the check says, and tells as each word of it comes.
+type effectCheckOutput struct {
+	bytes.Buffer
+	heard func(said string)
+}
+
+func (o *effectCheckOutput) Write(data []byte) (int, error) {
+	n, err := o.Buffer.Write(data)
+	o.heard(o.String())
+	return n, err
+}
+
 // runEffectCheck is the app as that check: the code comes in, and what is wrong
 // with it goes out, or how it flashes.
 func runEffectCheck(args []string, in io.Reader, out io.Writer) (code int, handled bool) {
@@ -561,24 +650,62 @@ func runEffectCheck(args []string, in io.Reader, out io.Writer) (code int, handl
 	if err := limitEffectCheck(); err != nil {
 		return 1, true
 	}
-	source, err := io.ReadAll(io.LimitReader(in, 2*maxEffectSource))
+	source, err := io.ReadAll(io.LimitReader(in, 4*maxScriptSource))
 	if err != nil {
 		return 1, true
 	}
 	// The first line says whether to look for flashes too.
 	look, text, _ := strings.Cut(string(source), "\n")
-	sh, err := compileEffect(text)
-	if err != nil {
-		var known *effectError
-		if errors.As(err, &known) {
-			fmt.Fprintf(out, "%d\n%s", known.line, known.text)
-		}
-		return effectRefused, true
+	look, drawn := strings.CutPrefix(look, effectDraws)
+	if drawn {
+		return runScriptCheck(text, look != "", out), true
 	}
+	var shaders [2]*shader.Shader
+	for i, full := range strings.SplitN(text, effectPartsApart, len(shaders)) {
+		if shaders[i], err = compileEffect(full); err != nil {
+			return refuseEffect(out, err), true
+		}
+		fmt.Fprint(out, effectCompiled)
+	}
+	fmt.Fprint(out, effectLooks)
 	if look != "" {
-		fmt.Fprint(out, findFlashes(context.Background(), drawEffectSmall(sh)))
+		fmt.Fprint(out, findFlashes(context.Background(), drawEffectSmall(shaders[0], shaders[1])))
 	}
 	return 0, true
+}
+
+// refuseEffect says what is wrong with an effect.
+func refuseEffect(out io.Writer, err error) (code int) {
+	var known *effectError
+	if errors.As(err, &known) {
+		fmt.Fprintf(out, "%d\n%s", known.line, known.text)
+	}
+	return effectRefused
+}
+
+// runScriptCheck is the check for a drawn effect: it runs, and draws its pictures.
+func runScriptCheck(source string, look bool, out io.Writer) (code int) {
+	program, err := readScript(context.Background(), source)
+	if err == nil {
+		fmt.Fprint(out, effectCompiled)
+		err = program.compile(func() { fmt.Fprint(out, effectCompiled) })
+	}
+	var trial *scriptTrial
+	if err == nil {
+		trial, err = newScriptTrial(program, look)
+	}
+	if err != nil {
+		return refuseEffect(out, err)
+	}
+	fmt.Fprint(out, effectLooks)
+	if look {
+		flash := findFlashes(context.Background(), trial.draw)
+		if trial.fault != nil {
+			return refuseEffect(out, trial.fault)
+		}
+		fmt.Fprint(out, flash)
+	}
+	return 0
 }
 
 // effectChecker is the command that checks an effect. Tests name their own.
@@ -587,36 +714,54 @@ var effectChecker = func() ([]string, error) {
 	return []string{path, effectCheckArgument}, err
 }
 
-// checkEffectApart compiles the shader in another process, which a compiler that
+// checkEffectApart compiles the shaders in another process, which a compiler that
 // crashes or never ends takes down instead of this one. It finds out there how the
-// effect flashes unless that is known.
-func checkEffectApart(ctx context.Context, full string, known effectFlash) (effectFlash, error) {
+// effect flashes unless that is known. Each shader has effectCheckTime of its own,
+// and the look for flashes takes none of it.
+func checkEffectApart(ctx context.Context, code effectCode, known effectFlash) (effectFlash, error) {
 	command, err := effectChecker()
 	if err != nil {
 		return "", err
 	}
-	timed, cancel := context.WithTimeout(ctx, effectCheckTime)
+	timed, cancel := context.WithCancel(ctx)
 	defer cancel()
+	limit := time.AfterFunc(effectCheckTime, cancel)
+	defer limit.Stop()
+	shaders := code.shaders()
+	looking := func(said string) bool { return strings.HasPrefix(strings.TrimLeft(said, effectCompiled), effectLooks) }
 	check := executil.CommandContext(timed, command[0], command[1:]...)
 	look := ""
 	if known == "" {
 		look = "flashes"
 	}
-	check.Stdin = strings.NewReader(look + "\n" + full)
-	var out bytes.Buffer
+	if code.script != "" {
+		look = effectDraws + look
+	}
+	check.Stdin = strings.NewReader(look + "\n" + strings.Join(shaders, effectPartsApart))
+	out := effectCheckOutput{heard: func(said string) {
+		if looking(said) {
+			limit.Reset(effectFlashTime)
+		} else {
+			limit.Reset(effectCheckTime)
+		}
+	}}
 	check.Stdout = &out
 	err = check.Run()
+	said := strings.TrimLeft(out.String(), effectCompiled+effectLooks)
 	switch {
 	case err == nil && known != "":
 		return known, nil
 	case err == nil:
-		return effectFlash(strings.TrimSpace(out.String())), nil
+		return effectFlash(strings.TrimSpace(said)), nil
 	case ctx.Err() != nil:
 		return "", ctx.Err()
+	case timed.Err() != nil && looking(out.String()):
+		// It works, and only how it flashes is not known.
+		return cmp.Or(known, flashUnsure), nil
 	case timed.Err() != nil:
-		return "", &effectError{text: tr("The graphics driver takes too long to compile it")}
+		return "", &effectError{slow: true, text: trf("Compiling it for the graphics card took more than %d seconds. Try again if the computer was busy, or use fewer loops and shorter lists.", int(effectCheckTime.Seconds()))}
 	case check.ProcessState != nil && check.ProcessState.ExitCode() == effectRefused:
-		at, text, _ := strings.Cut(out.String(), "\n")
+		at, text, _ := strings.Cut(said, "\n")
 		line, _ := strconv.Atoi(at)
 		return "", &effectError{line: line, text: text}
 	case check.ProcessState == nil:
@@ -628,17 +773,32 @@ func checkEffectApart(ctx context.Context, full string, known effectFlash) (effe
 // buildEffect makes a program of an effect's code. It takes a moment, and runs
 // away from the window's goroutine. known is how it flashes, "" to find out.
 func buildEffect(ctx context.Context, source string, known effectFlash) (*effectProgram, error) {
-	full, cost, err := readEffect(source)
+	if isScript(source) {
+		// It is not even read here before it was tried in the other process.
+		flash, err := checkEffectApart(ctx, effectCode{script: source}, known)
+		if err != nil {
+			return nil, err
+		}
+		return buildScript(ctx, source, flash)
+	}
+	code, err := readEffectCode(source)
 	if err != nil {
 		return nil, err
 	}
-	flash, err := checkEffectApart(ctx, full, known)
+	flash, err := checkEffectApart(ctx, code, known)
 	if err != nil {
 		return nil, err
 	}
-	sh, err := compileEffect(full)
+	sh, err := compileEffect(code.full)
 	if err != nil {
 		return nil, err
 	}
-	return &effectProgram{shader: sh, cost: max(cost, 1), flash: flash}, nil
+	program := &effectProgram{shader: sh, cost: max(code.cost, 1), flash: flash}
+	if code.still != "" {
+		if sh, err = compileEffect(code.still); err != nil {
+			return nil, err
+		}
+		program.still = &effectStill{shader: sh, cost: max(code.stillCost, 1)}
+	}
+	return program, nil
 }
