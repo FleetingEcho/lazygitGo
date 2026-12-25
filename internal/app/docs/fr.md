@@ -345,6 +345,8 @@ Choisissez le mode icônes, libellés ou guidé dans **Paramètres → Comportem
 - **Journal des références** : consultez les états antérieurs ; créez une branche, extrayez ou réinitialisez à partir de ceux-ci.
 - **Journal de sécurité** : enregistre des étapes que l’on peut annuler. Le niveau par défaut, **Essentiel**, couvre l’indexation, les lignes abandonnées, les resets hard et les actions continuer, ignorer ou abandonner. **Complet** crée aussi un point de restauration avant la plupart des autres actions, ce qui peut être lent dans un grand dépôt. Changez de niveau dans **Activité et récupération** ou les paramètres.
 
+Choisissez une entrée pour voir ce moment avant de restaurer quoi que ce soit : la branche, ce qui était indexé et les différences de chaque fichier avec maintenant. Vous pouvez tout annuler, récupérer seulement certains fichiers ou y créer une branche.
+
 L’annulation est refusée si le dépôt a changé depuis, afin de ne pas écraser le travail plus récent.
 
 Le **journal des commandes** (`Ctrl+L`) enregistre chaque commande Git et sa sortie. Le **centre d’activité** (`Cmd/Ctrl+Shift+A`) rassemble les commandes, tâches et notifications de tous les dépôts.

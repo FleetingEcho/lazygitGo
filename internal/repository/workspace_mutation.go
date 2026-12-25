@@ -20,15 +20,19 @@ const (
 	OperationBranchRename = "branch-rename"
 	OperationStashRewrite = "stash-rewrite"
 	OperationTransition   = "operation-transition"
+	// OperationTakeBack puts files back from the recovery point of an earlier
+	// entry, over whatever is there now.
+	OperationTakeBack = "take-back"
 )
 
 // alwaysRecorded names the actions that keep an exact recovery point unless the
 // Safety Journal is off: the operation transitions, because Git keeps
 // no copy of the unmerged index stages, resolutions and operation metadata an
-// Abort, Continue or Skip throws away. Commits and stashes are not here: what
+// Abort, Continue or Skip throws away, and taking files back, which writes over
+// the work there is now. Commits and stashes are not here: what
 // they take is kept by the commit, the reflog or the stash itself.
 func alwaysRecorded(kind string) bool {
-	return kind == OperationTransition
+	return kind == OperationTransition || kind == OperationTakeBack
 }
 
 func stashStateTrackedOperation(kind string) bool {

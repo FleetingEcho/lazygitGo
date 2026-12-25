@@ -9,6 +9,16 @@ lazygitGo has several deliberately separate recovery systems:
 
 Choose **Saved work → Recovery & checkpoints → Safety Journal** to inspect durable operations. A recoverable operation's immediate notification and its journal row both lead to confirmation against its immutable operation ID. A button, menu item, or record never bypasses that confirmation.
 
+## Looking before restoring
+
+Choosing an entry of the Safety Journal shows the moment it kept, before anything is restored: where the branch was and which commits would come back, what was staged, and every file with its changes from now to then. **Before** and **After** switch between the two sides of the operation.
+
+- **Undo it all** is the operation Undo described below. It is off, with the reason, when there are newer commits or the files were changed since.
+- **Take back files** writes only the ticked files. The branch and what is staged stay as they are, and other files are not touched, so it also works when newer work rules out a whole Undo. A file changed since is marked and not ticked by itself. The step is recorded, so it can be undone too, unless the level is Off.
+- **New branch here…** starts a branch at that commit without checking it out.
+
+An entry of staging or unstaging keeps the index only. Its files can be staged again as they were; the files on disk do not change.
+
 ## Safety Journal levels
 
 The level is chosen in **Settings → Behavior**, in the Recovery dialog's bottom bar, or from the Changes header.

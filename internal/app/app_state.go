@@ -883,6 +883,7 @@ type app struct {
 	stashList               listState
 	savedWorkPanel          int
 	journalScroll           *ui.ScrollState
+	journal                 journalView
 	journalReveal           string
 	journalNotice           string
 	workSnapshotList        listState
