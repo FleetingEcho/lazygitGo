@@ -26,8 +26,8 @@ type featureNews struct {
 	inRepository bool
 }
 
-// whatsNew has the features in the order Home tells of them: new ones go first,
-// after the background effects.
+// whatsNew has the features, new ones first after the background effects. Home
+// and the dialog put those that can be tried before the others.
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
@@ -37,13 +37,11 @@ func whatsNew() []featureNews {
 			icon: pullRequestIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionPullRequests) }},
 		{id: "search-while-checking", title: "Search while the index is checked", text: "The index button pulses green while a saved index is compared with your files. Type a search then, and it runs as soon as the index is ready.",
 			icon: indexIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionCode); a.focusCodeSearch() }},
-		{id: "resource-usage", title: "See what lazygitGo itself uses", text: "Right-click the status bar to show its CPU and memory, hidden at first. On Windows the figures match Task Manager's, with GPU memory too.",
-			icon: barChartIcon, try: func(a *app) { a.trySetting(settingsPageWorkspace, "Status bar") }},
 		{id: "recent-more", title: "Keep repositories out of sight on Home", text: "Move the ones you would rather not show to More, a folded row at the end of the recent list, from the menu of each or several at once.",
 			icon: folderIcon},
-		{id: "markdown-readme", title: "READMEs look as they do on GitHub", text: "Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.",
+		{id: "markdown-readme", title: "The Markdown renderer does much more", text: "READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.",
 			icon: markdownPreviewIcon, try: func(a *app) { a.trySetting(settingsPageEditor, "Load web videos in Markdown") }},
-		{id: "markdown-writing", title: "Write Markdown with more help", text: "Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.",
+		{id: "markdown-writing", title: "Write Markdown with more help", text: "Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.",
 			icon: fileCodeIcon, try: func(a *app) { a.trySetting(settingsPageEditor, "Check spelling in Markdown") }},
 		{id: "system-notifications", title: "Know when it is done", text: "System notifications tell you when a long action ends, your review is requested or your checks finish. The Dock or taskbar shows progress.",
 			icon: commandSuccessIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "System notifications") }},
@@ -173,6 +171,22 @@ func (a *app) canTry(feature featureNews) bool {
 	return feature.try != nil && (!feature.inRepository || a.state == stateReady)
 }
 
+// newsInOrder is what's new with the features that can be tried from here
+// first, each part in the order of the list.
+func (a *app) newsInOrder() []featureNews {
+	news := whatsNew()
+	slices.SortStableFunc(news, func(x, y featureNews) int {
+		switch open := a.canTry(x); {
+		case open == a.canTry(y):
+			return 0
+		case open:
+			return -1
+		}
+		return 1
+	})
+	return news
+}
+
 // homeNewsRows is how many features fit beside the recent repositories in a
 // window of that height, so that the news never makes Home scroll. The link at
 // the foot lists them all.
@@ -224,7 +238,7 @@ func (a *app) whatsNewCard(split bool, topInset float32) {
 				}).OnClick(handler(a.openWhatsNew))
 				rowIconButton("Close what's new", "Close. It stays at the foot of Home.", closeIcon, a.whatsNewDone)
 			})
-			unseen := unseenNews(whatsNew(), ui.Untrack(func() []string { return a.settings.NewsSeen }))
+			unseen := unseenNews(a.newsInOrder(), ui.Untrack(func() []string { return a.settings.NewsSeen }))
 			for i, feature := range unseen[:min(rows, len(unseen))] {
 				line := ui.Column().Style(s.Width(s.Fill))
 				if entering {
@@ -275,7 +289,7 @@ func (a *app) whatsNewModal() {
 		a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("whats-new/close", "Escape", tr("Close a dialog or cancel the current step")), a.closeWhatsNew)
 		back.Children(func() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("What's new")).Style(s.Width(520), s.MaxWidth(s.Percent(94)),
-				s.MaxHeight(s.Percent(86)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
+				s.MaxHeight(s.Percent(60)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4))
 			panel.OnPressOutside(handler(a.closeWhatsNew))
 			panel.Children(func() {
@@ -287,7 +301,7 @@ func (a *app) whatsNewModal() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(2),
 						themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
-						for _, feature := range whatsNew() {
+						for _, feature := range a.newsInOrder() {
 							a.featureNewsRow(feature, false)
 						}
 					})
