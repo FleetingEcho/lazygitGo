@@ -457,6 +457,7 @@ func (a *app) effectEditorResult() {
 // backdropEffects are the effects of the app itself, with "" for none.
 var backdropEffects = [...][2]string{{"", "None"}, {"stars", "Stars"}, {"rain", "Rain"}, {"snow", "Snow"}, {"petals", "Cherry blossom"},
 	{"leaves", "Falling leaves"}, {"bubbles", "Bubbles"}, {"fireflies", "Fireflies"}, {"lanterns", "Sky lanterns"}, {"aurora", "Aurora"},
+	{skyEffect, "Sky and weather"},
 	{"ink", "Ink landscape"}, {"country", "Medieval country"}, {"circuit", "Power lines"}, {"fireworks", "Fireworks"}}
 
 // backdropNames are their names.
@@ -511,8 +512,9 @@ func (a *app) backdropSelect() {
 }
 
 // customEffectNote says under the choice why the user's effect does not show, or
-// not as fast as it is set to.
+// not as fast as it is set to, and has the choices of the sky.
 func (a *app) customEffectNote() {
+	a.skySettings()
 	type note struct{ title, text, again string }
 	ui.DynamicOn(live(func() note {
 		effect, _ := customEffectNow(a.settings.BackdropEffect)

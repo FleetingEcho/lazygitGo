@@ -68,6 +68,9 @@ func drawPicture(p *ui.Painter, r, sheet ui.Rect, picture *windowPicture, streng
 		return
 	}
 	clipPaint(p, r, panelRadius(p, r, sheet), func() {
+		if skyGrades(p, picture.image, coverRect(w, h, sheet), strength) {
+			return
+		}
 		p.ImageRegion(picture.image, ui.Rect{}, coverRect(w, h, sheet), ui.ImageOptions{Tint: s.RGBA(255, 255, 255, strength)})
 	})
 }

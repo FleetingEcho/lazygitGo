@@ -418,11 +418,13 @@ func (a *app) homeBackgroundView() {
 		image   *ui.Bitmap
 		opacity float64
 	}
+	// The sky changes the light on the picture, so it draws both.
+	inSky := func() bool { return a.settings.BackdropEffect == skyEffect && a.homePictureShows() }
 	// One box holds both, as they are painted in the order they are written.
 	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.ZIndex(-1)).PassThrough(true).Children(func() {
 		ui.DynamicOn(func() picture {
 			trackUI()
-			if !a.homePictureShows() {
+			if !a.homePictureShows() || inSky() {
 				return picture{}
 			}
 			return picture{a.homePicture(), float64(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))}
@@ -434,6 +436,13 @@ func (a *app) homeBackgroundView() {
 				Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Opacity(float32(p.opacity))).
 				PassThrough(true).Role(ui.RoleImage).Label(tr("Home background"))
 		})
-		withBackdrop(ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true), a.drawSpaceBackdrop)
+		withBackdrop(ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true), func(p *ui.Painter, r ui.Rect) {
+			if inSky() {
+				skyPictured = true
+				defer func() { skyPictured = false }()
+				drawPicture(p, r, r, &windowPicture{image: a.homePicture()}, float32(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity)))
+			}
+			a.drawSpaceBackdrop(p, r)
+		})
 	})
 }

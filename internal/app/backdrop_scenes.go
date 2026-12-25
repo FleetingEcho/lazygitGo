@@ -38,7 +38,9 @@ type backdropScene struct {
 	// faint scenes cover more of a panel, so they stay further behind its text.
 	faint bool
 	// rate is how many pictures show in a second, backdropRate when 0.
-	rate       float32
+	rate float32
+	// hurries, where set, reports that it needs backdropRate for now.
+	hurries    func() bool
 	night, day [4]s.Color
 	// A scene is made of sprites, or paints itself.
 	layOut func(now sceneMoment, sprites []backdropSprite) []backdropSprite
@@ -71,6 +73,8 @@ var backdropScenes = map[string]*backdropScene{
 		night: sceneTints("#8ea6bd", "#c2d0dc", "#f4ebd2", "#dfe8f0"), day: sceneTints("#6c7d8c", "#2b3640", "#fab873", "#1f272e")},
 	// Its colors are its own, mapDay and mapNight.
 	"country": {faint: true, rate: countryRate, paint: paintCountry},
+	// Its colors are its own, skyTones.
+	skyEffect: {faint: true, lands: true, rate: skyRate, hurries: skyRains, paint: paintSky},
 	"fireflies": {layOut: layOutFireflies,
 		night: sceneTints("#e8f26b", "#ffd96a", "#c6f07a", "#ffe9a0"), day: sceneTints("#c79a12", "#d08a1a", "#9aa61e", "#c9a02c")},
 }
@@ -96,6 +100,13 @@ type backdropTune struct {
 	Boats *int `json:"boats,omitempty"`
 	// Way is the id of the way lanterns rise, one of lanternWays, up when empty.
 	Way string `json:"way,omitempty"`
+	// Hour and Weather are what the sky stays at, "" for those of the moment. Place is
+	// whose sun it follows, "" for one with this computer's time. Light is how much a
+	// picture of the user takes on, all of it when missing.
+	Hour    string   `json:"hour,omitempty"`
+	Weather string   `json:"weather,omitempty"`
+	Place   string   `json:"place,omitempty"`
+	Light   *float64 `json:"light,omitempty"`
 	// Day is how strongly the effect shows in a light theme, the usual of the effect
 	// when missing. Every effect has it, those that are no scenes too.
 	Day *float64 `json:"day,omitempty"`
@@ -171,6 +182,8 @@ type sceneChoice struct {
 	boats int
 	// way is the way lanterns rise.
 	way string
+	// sky is what of the sky.
+	sky skyWish
 }
 
 var currentScene atomic.Pointer[sceneChoice]
@@ -182,7 +195,7 @@ func setScene(settings appSettings) {
 		return
 	}
 	tune := settings.BackdropTunes[settings.BackdropEffect]
-	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed, way: tune.Way}
+	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed, way: tune.Way, sky: tune.sky()}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
