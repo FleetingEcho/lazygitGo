@@ -134,6 +134,9 @@ Utilisez les préfixes suivants pour modifier la portée de la recherche :
 | `j` / `k` ou flèches | Se déplacer dans une liste |
 | `/` | Chercher dans la liste |
 | `Tab` / `F6` | Passer d’un contrôle / panneau à l’autre |
+| `;` | Affiche une lettre sur chaque bouton et panneau ; appuyez dessus pour y placer le focus. `;1` barre latérale, `;2` liste, `;3` détails, `;4` contenu, `;5` barre d’outils. `Ctrl+;` fonctionne pendant la saisie |
+| `Enter` / `Y` | Répondre à une question. Si du travail peut être perdu, `Y` confirme ; `Enter` reste sur Annuler |
+| `t` | Dans un diff : alterner entre indexé et non indexé |
 | `Ctrl+,` | Paramètres |
 | `Ctrl+L` | Journal des commandes |
 | `:` | Commande ponctuelle |

@@ -152,15 +152,32 @@ func (a *app) unstageAllShown() {
 func (a *app) toggleStageAllShown() {
 	if shown, narrowed := a.shownSectionFiles(true); narrowed {
 		if len(shown) > 0 {
-			a.unstageAllShown()
+			a.askUnstageAll(shown)
 			return
 		}
 		a.stageAllShown()
 		return
 	}
 	if hasStagedFiles(a.snapshot.Files) {
-		a.unstageAllShown()
+		a.askUnstageAll(a.snapshot.Files)
 		return
 	}
 	a.stageAllShown()
+}
+
+// askUnstageAll unstages at once, unless a file has only a part of it staged:
+// that choice of lines is work, and one key must not mix it up again.
+func (a *app) askUnstageAll(files []repository.File) {
+	parts := partlyStaged(files, "Only a part of these files is staged, and that choice is lost:")
+	if parts == "" {
+		a.unstageAllShown()
+		return
+	}
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title: "Unstage all", message: "Unstage all changes?", detail: strings.TrimSpace(parts),
+		confirmLabel: "Unstage all", run: a.unstageAllShown,
+	})
 }

@@ -884,6 +884,7 @@ type app struct {
 	savedWorkPanel          int
 	journalScroll           *ui.ScrollState
 	journal                 journalView
+	jump                    keyboardJump
 	journalReveal           string
 	journalNotice           string
 	workSnapshotList        listState

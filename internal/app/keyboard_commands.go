@@ -91,8 +91,8 @@ func keyboardCommands() []keyboardCommand {
 				a.openBisectStartForm(c)
 			}
 		}},
-		{"History and graph", "g", "Mark the current test commit good (bisect)", 0, ui.KeyG, func(a *app) { a.confirmBisectMark("good", "") }},
-		{"History and graph", "k", "Skip the current test commit (bisect)", 0, ui.KeyK, func(a *app) { a.confirmBisectMark("skip", "") }},
+		{"History and graph", "g", "Mark the current test commit good (bisect)", 0, ui.KeyG, func(a *app) { a.markBisectByKey("good") }},
+		{"History and graph", "K", "Skip the current test commit (bisect)", ui.Shift, ui.KeyK, func(a *app) { a.markBisectByKey("skip") }},
 		{"History and graph", "R", "Reset the current bisect", ui.Shift, ui.KeyR, (*app).confirmBisectReset},
 		{"History and graph", "A", "Amend the chosen commit with staged changes", ui.Shift, ui.KeyA, (*app).confirmSelectedAmendCommit},
 		{"History and graph", "s", "Squash the chosen commit into its older neighbor", 0, ui.KeyS, func(a *app) { a.confirmSelectedCombineCommit(repository.CombineSquash) }},
@@ -227,6 +227,36 @@ func keyboardCommands() []keyboardCommand {
 
 }
 
+// markBisectByKey marks the test commit; without a bisect the keys do nothing.
+func (a *app) markBisectByKey(term string) {
+	if a.snapshot.Bisect != nil && a.snapshot.Bisect.Active {
+		a.confirmBisectMark(term, "")
+	}
+}
+
+// quietOnButtons are the commands that change the chosen item, by group. While
+// the keyboard has moved the focus to a button, the item is not where the user
+// is looking, so their keys wait until the focus is back in a panel.
+var quietOnButtons = map[string]string{
+	"Changes":           " a d i I A ",
+	"History and graph": " e r b g K R A s f F S d t V Ctrl+K Ctrl+J ",
+	"Branches":          " M f F R r d u ",
+	"Remotes":           " Shift+D ",
+	"Remote branches":   " u M r d ",
+	"Stash":             " g d ",
+	"Tags":              " d Shift+P Shift+A ",
+	"Worktrees":         " m l p r d Shift+D ",
+	"Submodules":        " u d ",
+	"Historical files":  " Shift+R d ",
+}
+
+func (command keyboardCommand) quietOnButtons() bool {
+	return strings.Contains(quietOnButtons[command.group], " "+command.keys+" ")
+}
+
+// buttonHasKeyboard says the keyboard, not a click, put the focus on a button.
+func (a *app) buttonHasKeyboard() bool { return a.keyboardFocusVisible && a.focusButtonHad }
+
 func (a *app) keyboardActionGroup() string {
 	switch a.focusedKeyboardPane() {
 	case "toolbar", "status", "sidebar":
@@ -342,6 +372,15 @@ func (a *app) registerGitCommands(bind keyBinder) {
 				chord: keyDefinitionChord(ref, b), label: tr(command.label),
 			}
 			bind(b.mods, b.key, definition, func() {
+				// A held key runs its action once, not once for each repeat,
+				// except where it only moves.
+				if a.keyWindow != nil && a.keyWindow.ShortcutRepeated() && command.mods != ui.Alt {
+					return
+				}
+				if command.quietOnButtons() && a.buttonHasKeyboard() {
+					a.notify("info", tr("The focus is on a button"), trf("Press Escape to go back to the list, then %s.", boundKeyLabel(b)))
+					return
+				}
 				command.run(a)
 			})
 		}

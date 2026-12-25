@@ -1187,11 +1187,13 @@ runs, host details, and negative results are in
 ## Keyboard
 
 `?` shows context help; `F1` opens the complete, searchable shortcut reference.
-Commands follow the focused panel. Uppercase letters mean **Shift + letter**.
+Commands follow the focused panel. While the keyboard focus is on a button, the letters that change the chosen item wait: press `Escape` to go back to the list first. Uppercase letters mean **Shift + letter**.
 
 | Context | Keys |
 | --- | --- |
 | Controls / panels | `Tab` / `Shift+Tab`; `F6` / `Shift+F6`; `Enter` activates; `Escape` returns |
+| Jump | `;` shows a letter on every button and panel, and the letter moves the focus there without pressing anything. `;1` sidebar, `;2` list, `;3` details, `;4` content, `;5` toolbar and `;6` terminal are the same on every page. `Ctrl+;` also works while typing |
+| Questions | `Enter` accepts a question that loses nothing. One that can lose work starts on Cancel and takes `Y`, or `Tab` to its red button. A held key never answers |
 | Lists / search | Arrows or `j` / `k`; `/` searches; `F3` / `Shift+F3` moves between matches; `Shift+F10` opens the row menu |
 | Repository tabs | `Cmd/Ctrl+T` new, `Cmd/Ctrl+W` close; `Ctrl+Tab` / `Ctrl+Shift+Tab` switch |
 | Home | `C` opens remote clone; `Escape` closes the form or cancels cloning |
@@ -1200,12 +1202,12 @@ Commands follow the focused panel. Uppercase letters mean **Shift + letter**.
 | Commit form | `Enter` submits the summary; `Ctrl+Enter` commits; `Escape` closes |
 | Editor | `Ctrl+P` quick open; `Ctrl+Shift+F` searches workspace content; `Ctrl+W` closes the editor tab |
 | History / Graph | `e` pauses a rebase to edit a commit; `r` reword, `s` squash, `f` fixup, `d` drop, `t` revert; `Ctrl+J` / `Ctrl+K` reorder; `Ctrl+B` adds the selected commit/file to Custom Patch; `B` reviews it |
-| Bisect | `b` start / mark bad; `g` good; `k` skip; `R` reset |
+| Bisect | `b` start / mark bad; `g` good; `K` skip; `R` reset |
 | Cherry-pick | `C` copies selected commits; `V` confirms applying them |
 | Branches | `Space` checkout, `n` create, `M` merge, `r` rebase, `u` unset upstream, `d` delete; `Shift+G` open the current branch’s pull request in the browser |
 | Stash / tags | Stash: `Space` apply, `g` pop, `d` drop. Tags: `n` create, `P` push, `Shift+A` push all, `d` delete |
 | Diff review | `m` turns on Select changes in a Changes diff; `[` / `]` changes hunk; `v` starts line selection (in History, line numbers are clickable only while selecting, and `Escape` leaves); `Shift+Up/Down` extends it; `Space` stages/unstages in Changes or adds selected lines to a historical Custom Patch; `A` adds the current historical hunk |
-| Changes diff | `Enter` from the file list focuses the diff. `s` stages or unstages the current hunk and moves to the next remaining one if present. `Tab` switches between the file's staged and unstaged diffs when both rows are visible. `c` opens the commit form from either diff. |
+| Changes diff | `Enter` from the file list focuses the diff. `s` stages or unstages the current hunk and moves to the next remaining one if present. `t` switches between the file's staged and unstaged diffs when both rows are visible. `c` opens the commit form from either diff. |
 | Diff display | `W` compares refs; `Alt+W` toggles whitespace; `Alt+U` cycles context |
 | Conflicts | `F7` / `Shift+F7` moves; `Alt+1`–`Alt+4` selects current/ancestor/incoming/both; `Alt+Z` undoes a choice |
 | Terminal | ``Ctrl+` `` or `Ctrl+~` shows or hides the dock from any workspace or form without changing sections; its position, tabs, splits, search and scrollback stay alive while hidden |

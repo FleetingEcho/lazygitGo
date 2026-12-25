@@ -134,6 +134,9 @@ Usa estos prefijos para buscar otros elementos:
 | `j` / `k` o flechas | Moverse en una lista |
 | `/` | Buscar en la lista |
 | `Tab` / `F6` | Moverse entre controles / paneles |
+| `;` | Muestra una letra en cada botón y panel; púlsala para llevar allí el foco. `;1` barra lateral, `;2` lista, `;3` detalles, `;4` contenido, `;5` barra de herramientas. `Ctrl+;` funciona al escribir |
+| `Enter` / `Y` | Responder a una pregunta. Si puede perderse trabajo, se confirma con `Y`; `Enter` queda en Cancelar |
+| `t` | En un diff: alternar entre preparado y sin preparar |
 | `Ctrl+,` | Configuración |
 | `Ctrl+L` | Registro de comandos |
 | `:` | Comando puntual |

@@ -36,6 +36,7 @@ type settingsUIState struct {
 	customCommandFormName     string
 	customCommandFormCommand  string
 	customCommandFormKey      string
+	customCommandFormConfirm  bool
 	customCommandFormContexts []string
 	customCommandFormError    string
 

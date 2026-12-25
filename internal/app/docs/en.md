@@ -135,6 +135,9 @@ Start with a symbol to search something else:
 | `j` / `k` or arrows | Move in a list |
 | `/` | Search the current list |
 | `Tab` / `F6` | Move between controls / panels |
+| `;` | Show a letter on every button and panel; press it to move the focus there. `;1` sidebar, `;2` list, `;3` details, `;4` content, `;5` toolbar. `Ctrl+;` works while typing |
+| `Enter` / `Y` | Answer a question. One that can lose work takes `Y`; `Enter` stays on Cancel |
+| `t` | In a diff: switch between staged and unstaged |
 | `Ctrl+,` | Settings |
 | `Ctrl+L` | Command log |
 | `:` | Run a one-off command |

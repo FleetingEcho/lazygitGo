@@ -312,9 +312,19 @@ func (a *app) setSelectedRemoteBranchUpstream() {
 // remote branch does: check it out as a local branch. Shift+Space is the
 // detached checkout (confirmCheckoutSelectedRemoteBranch).
 func (a *app) checkoutSelectedRemoteBranch() {
-	if remote, branch, ok := a.currentRemoteBranchSelection(); ok {
-		a.openRemoteBranchCheckout(remote, branch)
+	remote, branch, ok := a.currentRemoteBranchSelection()
+	if !ok {
+		return
 	}
+	// A local branch that follows it is checked out as it is; without one, the
+	// dialog that names the new branch is the question.
+	for _, local := range a.snapshot.Branches {
+		if local.UpstreamRemote == remote.Name && local.UpstreamBranch == branch.Name && !local.Head {
+			a.checkoutByKey(local.Name, func() { a.checkoutBranch(local.Name) })
+			return
+		}
+	}
+	a.openRemoteBranchCheckout(remote, branch)
 }
 
 func (a *app) confirmCheckoutRemoteBranch(remote repository.Remote, branch repository.RemoteBranch) {
