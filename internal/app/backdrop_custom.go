@@ -522,7 +522,8 @@ func (e *effectProgram) paint(p *ui.Painter, sheet ui.Rect, seconds float64, amo
 		if now.dark {
 			dark = 1
 		}
-		e.canvas.Draw(p, func(cp *ui.Painter) {
+		// It takes its own panics, not safeDraw: a fault has to turn the effect off.
+		draw := func(cp *ui.Painter) {
 			defer func() {
 				if fault := recover(); fault != nil {
 					e.fault = fmt.Sprint(fault)
@@ -531,7 +532,8 @@ func (e *effectProgram) paint(p *ui.Painter, sheet ui.Rect, seconds float64, amo
 			e.shader.Draw(cp, ui.Rect{W: float32(w), H: float32(h)}, shader.Options{Uniforms: map[string]any{
 				"Time": now.seconds, "Size": []float32{sheet.W, sheet.H}, "Dark": dark, "Amount": now.amount,
 				"Accent": []float32{float32(now.accent.R) / 255, float32(now.accent.G) / 255, float32(now.accent.B) / 255}}})
-		})
+		}
+		e.canvas.Draw(p, draw)
 	}
 	bitmap := e.canvas.Bitmap()
 	if p.Accelerated() {

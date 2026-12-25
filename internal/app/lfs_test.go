@@ -150,10 +150,10 @@ func TestLFSDialogStates(t *testing.T) {
 	fake := &lfsFake{}
 	h, calls := lfsTestApp(t, fake)
 	h.openLFSForTest(t, lfsOverview)
-	h.requireText(t, "git-lfs was not found", "Set git-lfs path")
+	h.requireText(t, "git-lfs was not found", "Set path")
 	issueShot(t, h, "lfs-missing")
 	// The path dialog opens on top, and Escape closes it alone.
-	h.clickButton(t, "Set git-lfs path")
+	h.clickButton(t, "Set path")
 	h.refresh()
 	if !h.app.gitLFSPathDialog.open || !h.app.lfs.open {
 		t.Fatal("the path dialog replaced the Git LFS dialog")

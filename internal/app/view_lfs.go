@@ -136,7 +136,7 @@ func (a *app) lfsMissing() {
 		tr("Install it from git-lfs.com or your package manager. If it is installed already, say where."), func() {
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				navButton(tr("Try again")).OnClick(handler(a.loadLFS))
-				navPrimaryButton(tr("Set git-lfs path")).OnClick(handler(a.openGitLFSPath))
+				navPrimaryButton(tr("Set path")).OnClick(handler(a.openGitLFSPath))
 			})
 		})
 }
