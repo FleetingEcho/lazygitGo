@@ -78,6 +78,7 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 		canEdit, edit    bool
 		size, lineHeight float32
 		unchecked        bool // the spelling
+		askMedia         bool // before connecting for one of the web
 		failed           string
 	}
 	failed := ui.NewSignal("")
@@ -89,7 +90,7 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 		canEdit := !document.readOnly && !document.loading && document.blameRevision == ""
 		return shape{buffer: buffer, canEdit: canEdit, edit: canEdit && a.codeMarkdownEditing(column),
 			size: a.settings.MarkdownFontSize, lineHeight: a.markdownLineHeight(),
-			unchecked: a.settings.MarkdownSpellingOff, failed: failed.Get()}
+			unchecked: a.settings.MarkdownSpellingOff, askMedia: a.settings.MarkdownWebMediaOff, failed: failed.Get()}
 	}), func(current shape) {
 		if current.failed != "" {
 			ui.Text(current.failed).Style(s.TextColor(s.Palette.Danger))
@@ -256,21 +257,23 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 				a.settings.MarkdownContentWidth = percent
 				a.saveSettings()
 			},
-			ReadOnly:      !editing,
-			StatusBar:     true,
-			Messages:      markdownEditorMessages(),
-			ImageBase:     state.base,
-			LoadImage:     markdownLoadImage(state.base),
-			Media:         markdownMedia(state.base, a.snapshot.Root),
-			RemoteMedia:   true,
-			FullScreen:    a.markdownFullScreen(),
-			ImageStore:    a.markdownImageStore(state.base, !editing),
-			FileStore:     a.markdownFileStore(state.base, !editing),
-			OpenLocalLink: a.openMarkdownLocalLink(state.base),
-			OpenWikiLink:  a.openMarkdownWikiLink(document),
-			Completers:    a.markdownCompleters(document, state),
-			Spelling:      a.markdownSpellchecker(),
-			DownloadImage: a.downloadMarkdownImage(state.base),
+			ReadOnly:    !editing,
+			StatusBar:   true,
+			Messages:    markdownEditorMessages(),
+			ImageBase:   state.base,
+			LoadImage:   images.small.load(state.base),
+			Media:       markdownMedia(state.base, a.snapshot.Root),
+			RemoteMedia: true,
+			// The setting has each one wait for a press.
+			AskRemoteMedia: a.settings.MarkdownWebMediaOff,
+			FullScreen:     a.markdownFullScreen(),
+			ImageStore:     a.markdownImageStore(state.base, !editing),
+			FileStore:      a.markdownFileStore(state.base, !editing),
+			OpenLocalLink:  a.openMarkdownLocalLink(state.base),
+			OpenWikiLink:   a.openMarkdownWikiLink(document),
+			Completers:     a.markdownCompleters(document, state),
+			Spelling:       a.markdownSpellchecker(),
+			DownloadImage:  a.downloadMarkdownImage(state.base),
 			OnImageSettings: func(chosen mdeditor.ImageSettings) {
 				a.keepMarkdownImageSettings(chosen, state.base)
 			},
@@ -461,6 +464,11 @@ func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEdi
 			// The editor builds the dialog; this toolbar is the app's own, so it
 			// asks the editor to open it.
 			markdownIconButton(markdownSettingsIcon, tr("Markdown preview settings"), loading, state.doc.OpenSettings)
+			markdownIconButton(closeIcon, tr("Hide Markdown preview"), nil, func() {
+				if a.codeMarkdownShown(column) {
+					a.toggleCodeMarkdown(column)
+				}
+			})
 		}).Label(tr("More document actions"))
 	})
 	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))

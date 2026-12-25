@@ -1501,6 +1501,11 @@ func (a *app) builtInEditorPreferenceSettings() {
 			a.settings.MarkdownSpellingOff = !on
 			a.settingsChanged()
 		}))
+	settingsSwitch("Load web videos in Markdown", "Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.",
+		bindFunc(func() bool { return !a.settings.MarkdownWebMediaOff }, func(on bool) {
+			a.settings.MarkdownWebMediaOff = !on
+			a.settingsChanged()
+		}))
 	a.autoSaveSettings()
 	settingsSwitch("Format on save", "Formats a file you save with the shortcut, with its formatter command or language server. Auto-save does not format.",
 		bindFunc(func() bool { return a.settings.EditorFormatOnSave }, func(on bool) {

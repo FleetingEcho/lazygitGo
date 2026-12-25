@@ -408,6 +408,7 @@ Open a Markdown file's preview and choose **Edit in the Markdown preview** to wr
 - **Link a file:** type `[[` and choose one of the repository's Markdown files. Clicking the link opens it. GitHub shows `[[links]]` as links in wikis only.
 - **Name a person or a day:** type `@`. An author whose GitHub account is not known is written without the `@`.
 - **Spelling:** misspelled words are marked with the system's dictionaries; right-click one for suggestions. Turn it off with **Settings → Editor → Check spelling in Markdown**.
+- **HTML, pictures and videos:** a README's HTML shows as on GitHub, and a video attached there loads as it comes into view. To load each one only when you press it, turn off **Settings → Editor → Load web videos in Markdown**.
 - **Export as HTML**, in the preview's toolbar, saves the document with its unsaved edits as one file with its local pictures in it. Pictures from outside the repository or of a remote one are left out.
 - **Lists:** an item moves, copies and deletes with what is nested under it. `Tab` and `Shift+Tab`, or dragging sideways, change its level.
 - **Pictures and files:** drop or paste them, several at once, and choose to copy them beside the document or link them where they are.
