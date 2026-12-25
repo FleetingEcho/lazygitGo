@@ -135,6 +135,7 @@ var settingRules = func() map[string]settingRule {
 		"DiffWrapConfigured", "ResumeConfigured", "ShortcutToastsConfigured", "AutoFetchConfigured", "EditorPreferencesConfigured",
 		"AutoSaveConfigured", "FlitIndexingDefaultOn", "HomePanelOpacityConfigured", "OverviewStartConfigured", "OverviewPlacementMigrated",
 		"PullRequestsPlacementMigrated", "TerminalPageMigrated", "IssuesPageMigrated", "IssuesPlacementMigrated",
+		"ResourceUsageHiddenOnce",
 	} {
 		rules[field] = settingRule{class: settingMachine}
 	}

@@ -217,6 +217,7 @@ func TestMemoryAndProcessorOverloadAsk(t *testing.T) {
 // The status bar shows the numbers, and a right click hides them.
 func TestStatusBarShowsResourceUsageAndRightClickHidesIt(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	defer resourceUsage.Set(nil)
 	resourceUsage.Set(&resourceSnapshot{CPUPercent: 12.4, HaveCPU: true, RSSBytes: 480_000_000, TotalBytes: 16 << 30})
 	h.refresh()
@@ -240,6 +241,7 @@ func TestStatusBarShowsResourceUsageAndRightClickHidesIt(t *testing.T) {
 
 func TestNothingIsShownBeforeTheFirstAverage(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	resourceUsage.Set(nil)
 	h.refresh()
 	for _, text := range h.texts() {
@@ -251,6 +253,7 @@ func TestNothingIsShownBeforeTheFirstAverage(t *testing.T) {
 
 func TestResourceSampleUpdatesOnlyTheReadout(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	defer resourceUsage.Set(nil)
 	h.openSection(t, sectionGraph)
 	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000})
@@ -271,6 +274,7 @@ func TestResourceSampleUpdatesOnlyTheReadout(t *testing.T) {
 // Clicking the readout opens the memory details: where the app's memory is.
 func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	defer resourceUsage.Set(nil)
 	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
 	h.refresh()
@@ -298,6 +302,7 @@ func TestClickingTheMemoryReadoutShowsWhereTheMemoryIs(t *testing.T) {
 // The readout has no tooltip of its own.
 func TestPointingAtTheMemoryReadoutDoesNotOpenTheDetails(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	defer resourceUsage.Set(nil)
 	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
 	h.refresh()
@@ -321,6 +326,7 @@ func TestPointingAtTheMemoryReadoutDoesNotOpenTheDetails(t *testing.T) {
 // holds; once the build ends that section is gone, not left at zero.
 func TestMemoryPanelShowsTheIndexBuildOnlyWhileItRuns(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	defer resourceUsage.Set(nil)
 	resourceUsage.Set(&resourceSnapshot{CPUPercent: 3, HaveCPU: true, RSSBytes: 300_000_000, TotalBytes: 16 << 30})
 	progress := &flit.Progress{}
@@ -355,6 +361,7 @@ func TestMemoryPanelShowsTheIndexBuildOnlyWhileItRuns(t *testing.T) {
 // follow what the app does instead of showing the moment it was opened.
 func TestMemoryPanelMeasuresAgainEverySecondWhileOpen(t *testing.T) {
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	defer resourceUsage.Set(nil)
 	defer setResourceReadoutVisible(true)
 	setResourceReadoutVisible(true)
@@ -389,6 +396,7 @@ func TestHidingTheReadoutStopsTheMeasuring(t *testing.T) {
 	setResourceReadoutVisible(true)
 
 	h := menuTestApp(t)
+	h.app.settings.HiddenStatusActions = nil
 	h.app.memoryDetails.open = true
 	h.app.settings.HiddenStatusActions = setToolbarActionVisible(h.app.settings.HiddenStatusActions, statusToolbarActions, "resource-usage", false)
 	h.app.followMemoryDetails()

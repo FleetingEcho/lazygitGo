@@ -36,8 +36,8 @@ var statusToolbarActions = []toolbarAction{
 	{id: "resource-usage", label: "CPU and memory usage"},
 }
 
-// normalizeHiddenToolbarActions drops unknown IDs and duplicates. Nil means
-// an older settings file, where every action was visible, just like empty.
+// normalizeHiddenToolbarActions drops unknown IDs and duplicates. Nil, like
+// empty, hides nothing.
 func normalizeHiddenToolbarActions(hidden []string, actions []toolbarAction) []string {
 	if len(hidden) == 0 {
 		return nil
