@@ -630,7 +630,7 @@ func (l *live) issues() {
 		l.Skip("this host has no issues in the app")
 	}
 	client := l.client.(forge.IssueClient)
-	before, err := client.CountIssues(l.ctx, "")
+	before, err := client.CountIssues(l.ctx, forge.IssueQuery{})
 	l.must("count issues", err)
 	title := "Live issue " + l.stamp + " & 问题"
 	issue, err := client.CreateIssue(l.ctx, title, "Body 正文\n\n- [ ] task")
@@ -646,7 +646,7 @@ func (l *live) issues() {
 	l.eventually("listing the issue", func() (bool, string) { return listed(forge.FilterOpen, "") })
 	l.eventually("finding the issue", func() (bool, string) { return listed(forge.FilterOpen, l.stamp) })
 	l.eventually("counting the issue", func() (bool, string) {
-		after, err := client.CountIssues(l.ctx, "")
+		after, err := client.CountIssues(l.ctx, forge.IssueQuery{})
 		l.must("count issues", err)
 		// Another step may open and close one meanwhile.
 		return after.Open > before.Open || after.Closed > before.Closed, fmt.Sprintf("%+v, before %+v", after, before)

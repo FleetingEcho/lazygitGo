@@ -50,12 +50,16 @@ func (a *app) issueListPane() {
 			create := buttonAction("New issue", "Open a new issue in this project", plusIcon, 14, 3, 2,
 				func() bool { return st.loading || st.unsupported || !a.canWriteIssues() }, a.openNewIssue)
 			browse := a.requestPageAction("Open in browser", "Open this project's issues in your browser", externalLinkIcon, 3, a.issuesWebURL)
+			filterIssues := filterAction("Filter by author, assignee, label, milestone or date",
+				func() bool { return len(st.filters.applied.parts()) > 0 }, a.openIssueFilters)
+			filterIssues.show = a.canFilterIssues
 			headerActions([]headerAction{
 				refreshAction(listRefresh{label: "Refresh issues", tooltip: "Reload the issues from the server",
 					busy: func() bool { return st.loading }, run: a.refreshIssues}, 1),
 				create,
 				browse,
 				buttonAction("Connect host", "Set the server address and access token", settingsIcon, 14, 3, 4, nil, a.openHostingAccess),
+				filterIssues,
 			}, nil, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionIssues], "Collapse list pane") })
 		})
 		ui.Show(liveBool(func() bool { return len(a.hostedProjects()) > 1 }), a.hostedProjectLine)
@@ -75,6 +79,9 @@ func (a *app) issueListPane() {
 		})
 		input := searchField(query).Placeholder(tr("Search title or description")).OnSubmit(handler(a.chooseIssueFilter))
 		recordedField(input.Element).Label(tr("Search issues")).Style(s.Width(s.Fill), s.NoShrink(true))
+		filterBadgeRow(func() []string { return st.filters.applied.parts() }, func() {
+			clearFilterButton("Clear all filters", a.clearIssueFilters)
+		})
 		type face struct {
 			kind int
 			err  string
@@ -99,6 +106,9 @@ func (a *app) issueListPane() {
 				title, hint := "No open issues", "Nothing is waiting. New issues show up here."
 				if st.applied != "" || issueStateTabs[st.filter].filter != forge.FilterOpen {
 					title, hint = "No matching issues", "Try another state or search."
+				}
+				if len(st.filters.applied.parts()) > 0 {
+					title, hint = "No matching issues", "Try another state or search, or clear the filters."
 				}
 				issueEmpty(checkCircleIcon, s.Palette.Success, tr(title), tr(hint), a.otherHostedProjects)
 				skippedEntriesNote(func() []int { return st.skipped })

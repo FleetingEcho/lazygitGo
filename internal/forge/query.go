@@ -29,6 +29,8 @@ const (
 	SortMilestoneDue  SortField = "milestone_due"
 	SortPopularity    SortField = "popularity"
 	SortTitle         SortField = "title"
+	// SortComments is the number of comments, for issues on GitHub.
+	SortComments SortField = "comments"
 )
 
 type SortDirection string
@@ -167,10 +169,24 @@ func (q Query) githubSearches() []string {
 
 func githubValue(value string) string {
 	value = strings.TrimSpace(value)
-	if strings.ContainsAny(value, " \t\"") {
+	// A comma outside quotes means "or".
+	if strings.ContainsAny(value, " \t\",") {
 		value = strconv.Quote(value)
 	}
 	return value
+}
+
+// githubUpdated is the qualifier for the time of the last update, "" for any.
+func githubUpdated(from, to time.Time) string {
+	switch {
+	case !from.IsZero() && !to.IsZero():
+		return "updated:" + from.Format(time.RFC3339) + ".." + to.Format(time.RFC3339)
+	case !from.IsZero():
+		return "updated:>=" + from.Format(time.RFC3339)
+	case !to.IsZero():
+		return "updated:<=" + to.Format(time.RFC3339)
+	}
+	return ""
 }
 
 // githubSearch builds the search qualifiers gh passes to GitHub, with those that
@@ -193,13 +209,8 @@ func (q Query) githubSearch(reviewer string) string {
 	add("head", q.SourceBranch)
 	add("base", q.TargetBranch)
 	add("label", q.Label)
-	switch from, to := q.updatedRange(); {
-	case !from.IsZero() && !to.IsZero():
-		parts = append(parts, "updated:"+from.Format(time.RFC3339)+".."+to.Format(time.RFC3339))
-	case !from.IsZero():
-		parts = append(parts, "updated:>="+from.Format(time.RFC3339))
-	case !to.IsZero():
-		parts = append(parts, "updated:<="+to.Format(time.RFC3339))
+	if updated := githubUpdated(q.updatedRange()); updated != "" {
+		parts = append(parts, updated)
 	}
 	switch q.Draft {
 	case DraftOnly:

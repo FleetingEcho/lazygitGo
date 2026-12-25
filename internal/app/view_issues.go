@@ -40,12 +40,13 @@ type issuesUIState struct {
 	selected        int
 	filter          int
 	search, applied string
+	filters         issueFilterState
 	readOnly        string // why the token writes no issues, as UI text; empty where it does
 	token           uint64
 
 	// counts are of the search countsFor; nil until the server said.
 	counts      *forge.IssueCounts
-	countsFor   string
+	countsFor   *forge.IssueQuery
 	countsToken uint64
 
 	// detail is of the issue numbered detailFor. It stays on screen while
@@ -148,9 +149,9 @@ func (a *app) loadIssues() {
 	st.token++
 	st.loadingMore, st.moreErr = false, ""
 	token, generation, limit := st.token, a.generation, issuesAgain(len(st.items))
-	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
+	query := a.issueQuery()
 	st.loading, st.err, st.unsupported, st.checking = true, "", false, false
-	a.countIssues(client, query.Text)
+	a.countIssues(client, query)
 	runner := a.session.(forgeCommandSession)
 	ctx := a.issueWorkContext()
 	a.loadIssueCapabilities(forge.NewCLIClient(runner))
@@ -194,25 +195,32 @@ func (a *app) loadIssues() {
 	}()
 }
 
-// countIssues asks how many issues each tab holds, once per search.
-func (a *app) countIssues(client forge.IssueClient, text string) {
+// issueCountKey is what a query's counts depend on: neither its tab nor its
+// order changes them.
+func issueCountKey(query forge.IssueQuery) *forge.IssueQuery {
+	query.State, query.OrderBy, query.Sort = "", "", ""
+	return &query
+}
+
+// countIssues asks how many issues each tab holds, once per search and filter.
+func (a *app) countIssues(client forge.IssueClient, query forge.IssueQuery) {
 	st := &a.issues
-	key := "search:" + text
-	if st.countsFor == key {
+	key := issueCountKey(query)
+	if st.countsFor != nil && *st.countsFor == *key {
 		return
 	}
 	st.counts, st.countsFor = nil, key
-	a.readIssueCounts(client, text)
+	a.readIssueCounts(client, query)
 }
 
-func (a *app) readIssueCounts(client forge.IssueClient, text string) {
+func (a *app) readIssueCounts(client forge.IssueClient, query forge.IssueQuery) {
 	st := &a.issues
 	st.countsToken++
 	token, generation := st.countsToken, a.generation
 	ctx := a.issueWorkContext()
 	go func() {
 		defer a.recoverBackground()
-		counts, err := client.CountIssues(ctx, text)
+		counts, err := client.CountIssues(ctx, query)
 		a.updateChanged(func() bool {
 			// Without them the tabs are just names.
 			if token != a.issues.countsToken || generation != a.generation || err != nil {
@@ -258,7 +266,7 @@ func (a *app) refreshIssues() {
 	if a.issues.loading {
 		return
 	}
-	a.issues.detailFor, a.issues.counts, a.issues.countsFor = 0, nil, ""
+	a.issues.detailFor, a.issues.counts, a.issues.countsFor = 0, nil, nil
 	a.issues.countsToken++
 	a.loadIssues()
 }
@@ -277,7 +285,7 @@ func (a *app) loadMoreIssues() {
 	if client == nil || !a.mayLoadMoreIssues() {
 		return
 	}
-	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
+	query := a.issueQuery()
 	token, generation, after := st.token, a.generation, st.next
 	ctx := a.issueWorkContext()
 	st.loadingMore = true
@@ -668,10 +676,11 @@ func (a *app) submitNewIssue() {
 			}
 			st.creating, st.newTitle, st.newBody, st.template, st.given = false, "", "", "", ""
 			st.newFields = [issueFieldCount][]pickItem{}
-			st.filter, st.search, st.applied = 0, "", ""
+			st.filter, st.search, st.applied, st.filters.applied = 0, "", "", issueFilterValues{}
 			st.created, st.detail, st.detailFor = &created, nil, 0
-			// The new issue is listed without the search it may not match.
-			if st.countsFor == "search:" {
+			// The new issue is listed without the search and the filters it may
+			// not match.
+			if st.countsFor != nil && *st.countsFor == (forge.IssueQuery{}) {
 				a.recount(1, 0)
 			}
 			if lost {

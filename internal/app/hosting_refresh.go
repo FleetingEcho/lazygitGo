@@ -473,7 +473,7 @@ func (a *app) checkIssues(returned bool) {
 	st.checking = true
 	started := time.Now()
 	token, detailToken, generation, current := st.token, st.detailToken, a.generation, slices.Clone(st.items)
-	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
+	query, newestFirst := a.issueQuery(), st.filters.applied.newestFirst()
 	selected, chosen := a.selectedIssue()
 	shown := st.detail
 	ctx := a.issueWorkContext()
@@ -508,12 +508,12 @@ func (a *app) checkIssues(returned bool) {
 			switch {
 			case len(st.items) != len(current):
 				// More were loaded meanwhile, after those just read.
-				items, page.Next = laterIssues(items, st.items), st.next
+				items, page.Next = laterIssues(items, st.items, newestFirst), st.next
 			case len(current) > len(items) && page.Next != "":
-				items, page.Next = laterIssues(items, current), st.next
+				items, page.Next = laterIssues(items, current, newestFirst), st.next
 			}
 			a.showFreshIssues(items, page.Next)
-			a.readIssueCounts(client, query.Text)
+			a.readIssueCounts(client, query)
 			if !read || detailToken != st.detailToken || st.busy != "" || st.detail != shown {
 				return true
 			}
@@ -536,8 +536,9 @@ func (a *app) checkIssues(returned bool) {
 func issuesAgain(listed int) int { return min(max(listed, hostingFirstPage), 100) }
 
 // laterIssues puts issues just read in front of the listed ones that come after
-// them: the list is in order of the last change.
-func laterIssues(fresh, listed []forge.Issue) []forge.Issue {
+// them. A list in order of the last change tells those by their times, and any
+// other by their places.
+func laterIssues(fresh, listed []forge.Issue, newestFirst bool) []forge.Issue {
 	if len(fresh) == 0 {
 		return listed
 	}
@@ -546,8 +547,12 @@ func laterIssues(fresh, listed []forge.Issue) []forge.Issue {
 		read[issue.Number] = true
 	}
 	oldest, merged := fresh[len(fresh)-1].UpdatedAt, slices.Clone(fresh)
-	for _, issue := range listed {
-		if !read[issue.Number] && !issue.UpdatedAt.After(oldest) {
+	for i, issue := range listed {
+		later := i >= len(fresh)
+		if newestFirst {
+			later = !issue.UpdatedAt.After(oldest)
+		}
+		if !read[issue.Number] && later {
 			merged = append(merged, issue)
 		}
 	}
