@@ -151,7 +151,7 @@ func commitCommands() []commitCommand {
 		},
 		{
 			name:     "reword",
-			controls: []commitControl{menuControl("Reword commit"), barControl("Reword this commit")},
+			controls: []commitControl{menuControl("Edit commit message"), barControl("Reword this commit")},
 			verify: func(t *testing.T, h *harness, calls *callRecorder) {
 				h.waitFor(t, "the reword form", func() bool {
 					return h.app.showCommitRewordForm && !h.app.commitRewordLoading
@@ -193,7 +193,9 @@ func commitCommands() []commitCommand {
 		{
 			name:     "move commit toward HEAD",
 			controls: []commitControl{menuControl("Move commit toward HEAD")},
-			verify:   confirmed("Move Commit", "move:-1:"+coverageHash),
+			// HEAD itself cannot go further, so another commit is the tip here.
+			prepare: func(h *harness) { h.app.snapshot.HeadHash = "e5e5e5e5" },
+			verify:  confirmed("Move Commit", "move:-1:"+coverageHash),
 		},
 		{
 			name:     "move commit toward older history",

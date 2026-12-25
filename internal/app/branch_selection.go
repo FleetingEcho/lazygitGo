@@ -124,7 +124,36 @@ func (a *app) branchSelectionBar() {
 }
 
 func (a *app) branchBatchMenu(m *ui.Menu) {
+	services := currentServices()
+	chosen := a.selectedLocalBranches()
 	local, remote := a.deletableSelectedBranches(), a.selectedRemoteBranches()
+	names := make([]string, 0, len(chosen))
+	unpinned := 0
+	for _, branch := range chosen {
+		if branch.DetachedHead {
+			continue
+		}
+		names = append(names, branch.Name)
+		if !a.branchPinned(branch.Name) {
+			unpinned++
+		}
+	}
+	m.Item(tr("Push branches")).Disabled(a.actionBusy || len(names) == 0 || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
+		a.confirmPushBranches(names)
+	}))
+	m.Item(tr("Copy branch names")).OnClick(handler(func() {
+		all := slices.Clone(names)
+		for _, entry := range remote {
+			all = append(all, entry.ref())
+		}
+		a.notifyCopied(services, "branch names", strings.Join(all, "\n"))
+	}))
+	pin := tr("Pin to top")
+	if unpinned == 0 && len(names) > 0 {
+		pin = tr("Unpin")
+	}
+	m.Item(pin).Disabled(len(names) == 0).OnClick(handler(func() { a.setBranchesPinned(names, unpinned > 0) }))
+	m.Separator()
 	m.Item(tr("Delete branches")).Disabled(a.actionBusy || len(local) == 0).OnClick(handler(func() {
 		a.confirmDeleteSelectedBranches(false)
 	}))

@@ -73,15 +73,23 @@ func (a *app) pinnedBranches() []string {
 func (a *app) branchPinned(name string) bool { return slices.Contains(a.pinnedBranches(), name) }
 
 func (a *app) togglePinnedBranch(name string) {
+	a.setBranchesPinned([]string{name}, !a.branchPinned(name))
+}
+
+// setBranchesPinned pins or unpins the named branches of this repository.
+func (a *app) setBranchesPinned(names []string, pin bool) {
 	key := a.remoteWebRepositoryKey()
-	if key == "" {
+	if key == "" || len(names) == 0 {
 		return
 	}
 	pinned := slices.Clone(a.pinnedBranches())
-	if at := slices.Index(pinned, name); at >= 0 {
-		pinned = slices.Delete(pinned, at, at+1)
-	} else {
-		pinned = append(pinned, name)
+	for _, name := range names {
+		at := slices.Index(pinned, name)
+		if pin && at < 0 {
+			pinned = append(pinned, name)
+		} else if !pin && at >= 0 {
+			pinned = slices.Delete(pinned, at, at+1)
+		}
 	}
 	if a.settings.PinnedBranches == nil {
 		a.settings.PinnedBranches = map[string][]string{}

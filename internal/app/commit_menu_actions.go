@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -56,8 +55,7 @@ func (a *app) copyCommitPatch(services uiServices, commit repository.Commit) {
 }
 
 // commitWebURL is the commit's page on the hosting site: the origin remote's
-// when it has a web address, else the first remote that does. GitHub's path
-// differs from GitLab's, which also serves custom hosts.
+// when it has a web address, else the first remote that does.
 func (a *app) commitWebURL(commit repository.Commit) string {
 	if commit.Hash == "" {
 		return ""
@@ -67,18 +65,17 @@ func (a *app) commitWebURL(commit repository.Commit) string {
 			if (remote.Name == "origin") != (pass == 0) {
 				continue
 			}
-			web := a.remoteWebAddress(remote)
+			web := strings.TrimRight(a.remoteWebAddress(remote), "/")
 			if web == "" {
 				continue
 			}
-			parsed, err := url.Parse(web)
-			if err != nil {
-				continue
+			switch a.webProvider(web) {
+			case hostingProviderGitHub, hostingProviderGitea:
+				return web + "/commit/" + commit.Hash
+			case hostingProviderBitbucket:
+				return web + "/commits/" + commit.Hash
 			}
-			if strings.EqualFold(parsed.Hostname(), "github.com") {
-				return strings.TrimRight(web, "/") + "/commit/" + commit.Hash
-			}
-			return strings.TrimRight(web, "/") + "/-/commit/" + commit.Hash
+			return web + "/-/commit/" + commit.Hash
 		}
 	}
 	return ""

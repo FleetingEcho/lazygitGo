@@ -653,11 +653,15 @@ func (a *app) remoteBranchGroup(folded bool) {
 
 // remoteBranchMenu is what a remote branch's row and page offer.
 func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiServices) {
+	if a.remoteBranchSelection[entry.ref()] && a.branchSelectionCount() > 1 {
+		a.branchBatchMenu(m)
+		return
+	}
 	branch := remoteLocalBranch(entry.remote, entry.branch)
-	m.Item(tr("Open in graph")).OnClick(handler(func() {
-		a.openBranchInGraph("refs/remotes/" + entry.ref())
-	}))
 	if !a.canMutateGitWorkspace() {
+		m.Item(tr("Open in graph")).OnClick(handler(func() {
+			a.openBranchInGraph("refs/remotes/" + entry.ref())
+		}))
 		if a.jjMode() {
 			if entry.branch.JJBookmark.PendingDeletion {
 				m.Item(tr("Delete on remote")).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -678,70 +682,60 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 		m.Item(tr("Copy branch name")).OnClick(handler(func() { a.notifyCopied(services, "branch name", entry.ref()) }))
 		return
 	}
-	m.Separator()
-	m.Item(tr("Checkout as local branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.openRemoteBranchCheckout(entry.remote, entry.branch)
-	}))
-	m.Item(tr("Checkout detached")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmCheckoutRemoteBranch(entry.remote, entry.branch)
-	}))
-	m.Item(tr("Fetch and check out")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmFetchAndCheckoutRemoteBranch(entry.remote, entry.branch)
-	}))
-	m.Item(tr("Fetch to local")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.beginFetchRemoteBranchToLocal(entry.remote, entry.branch)
-	}))
-	if local, start, ok := a.remoteWorktreeBranch(entry); ok {
-		a.branchWorktreeMenuItem(m, local, start, nil)
+	item := func(m *ui.Menu, text string, disabled bool, run func()) *ui.MenuItem {
+		return m.Item(text).Disabled(disabled).OnClick(handler(run))
 	}
-	m.Item(tr("Merge into current")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmMergeBranch(branch)
-	}))
-	m.Item(tr("Rebase onto this")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmRebaseOntoBranch(branch)
-	}))
-	m.Separator()
-	m.Item(tr("Set as upstream")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.beginSetUpstream(entry.remote, entry.branch)
-	}))
-	m.Item(tr("Fetch remote")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.beginFetchRemote(entry.remote)
-	}))
-	if len(entry.remote.URLs) > 0 {
-		if _, ok := forkRemoteURL(entry.remote.URLs[0], "owner"); ok {
-			m.Item(tr("Add fork remote")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.forkRemoteBase, a.forkRemoteOwner, a.showForkRemote = entry.remote.URLs[0], "", true
-			}))
+	busy := a.actionBusy
+	item(m, tr("Checkout as local branch"), busy, func() { a.openRemoteBranchCheckout(entry.remote, entry.branch) })
+	m.Submenu(tr("Other ways to check out"), func(sub *ui.Menu) {
+		item(sub, tr("Fetch and check out"), busy, func() { a.confirmFetchAndCheckoutRemoteBranch(entry.remote, entry.branch) })
+		item(sub, tr("Checkout detached"), busy, func() { a.confirmCheckoutRemoteBranch(entry.remote, entry.branch) })
+		if local, start, ok := a.remoteWorktreeBranch(entry); ok {
+			sub.Separator()
+			a.branchWorktreeMenuItem(sub, local, start, nil)
 		}
-	}
+	})
+	item(m, tr("Merge into current"), busy, func() { a.confirmMergeBranch(branch) })
+	item(m, tr("Rebase onto this"), busy, func() { a.confirmRebaseOntoBranch(branch) })
 	m.Separator()
-	m.Item(tr("Copy branch name")).OnClick(handler(func() {
-		a.notifyCopied(services, "branch name", entry.ref())
-	}))
-	m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.toggleRemoteBranchForBatch(entry.ref())
-	}))
-	m.Item(tr("Remove from list")).Disabled(a.actionBusy || a.jjMode()).OnClick(handler(func() {
-		a.confirmForgetRemoteBranch(entry.remote, entry.branch)
-	}))
-	m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.confirmDeleteRemoteBranch(entry.remote, entry.branch)
-	}))
-	if local, found := a.localCounterpart(entry); found {
-		m.Separator()
-		m.Item(tr("Delete local branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmDeleteBranch(local)
-		}))
-		m.Item(tr("Force delete local branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmForceDeleteBranch(local)
-		}))
-		m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmDeleteLocalAndRemote(local, entry, false)
-		}))
-		m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmDeleteLocalAndRemote(local, entry, true)
-		}))
+	m.Submenu(tr("Sync"), func(sub *ui.Menu) {
+		item(sub, tr("Fetch to local"), busy, func() { a.beginFetchRemoteBranchToLocal(entry.remote, entry.branch) })
+		item(sub, tr("Fetch remote"), busy, func() { a.beginFetchRemote(entry.remote) })
+		item(sub, tr("Set as upstream"), busy, func() { a.beginSetUpstream(entry.remote, entry.branch) })
+		if len(entry.remote.URLs) > 0 {
+			if _, ok := forkRemoteURL(entry.remote.URLs[0], "owner"); ok {
+				sub.Separator()
+				item(sub, tr("Add fork remote"), busy, func() {
+					a.forkRemoteBase, a.forkRemoteOwner, a.showForkRemote = entry.remote.URLs[0], "", true
+				})
+			}
+		}
+	})
+	m.Separator()
+	item(m, tr("Open in graph"), false, func() { a.openBranchInGraph("refs/remotes/" + entry.ref()) })
+	webURL := a.branchWebURL(entry.remote.Name, entry.branch.Name)
+	item(m, tr("Open on remote"), webURL == "", func() { a.openWebPage(services, webURL) }).Tooltip(webURL)
+	item(m, tr("Compare with current branch"), false, func() { a.compareBranchWithCurrent(entry.ref()) })
+	m.Submenu(tr("Copy"), func(sub *ui.Menu) {
+		item(sub, tr("Copy branch name"), false, func() { a.notifyCopied(services, "branch name", entry.ref()) })
+		item(sub, tr("Copy web URL"), webURL == "", func() { a.notifyCopied(services, "web URL", webURL) })
+	})
+	item(m, tr("Select for batch actions"), busy, func() { a.toggleRemoteBranchForBatch(entry.ref()) })
+	m.Separator()
+	if a.snapshot.Branch != "" {
+		m.Submenu(tr("Reset"), func(sub *ui.Menu) { a.resetToRefItems(sub, "refs/remotes/"+entry.ref(), false) })
 	}
+	m.Submenu(tr("Delete"), func(sub *ui.Menu) {
+		item(sub, tr("Remove from list"), busy, func() { a.confirmForgetRemoteBranch(entry.remote, entry.branch) })
+		item(sub, tr("Delete remote branch"), busy, func() { a.confirmDeleteRemoteBranch(entry.remote, entry.branch) })
+		if local, found := a.localCounterpart(entry); found {
+			sub.Separator()
+			item(sub, tr("Delete local branch"), busy, func() { a.confirmDeleteBranch(local) })
+			item(sub, tr("Force delete local branch"), busy, func() { a.confirmForceDeleteBranch(local) })
+			item(sub, tr("Delete local and remote branch"), busy, func() { a.confirmDeleteLocalAndRemote(local, entry, false) })
+			item(sub, tr("Force delete local and remote branch"), busy, func() { a.confirmDeleteLocalAndRemote(local, entry, true) })
+		}
+	})
 }
 
 // remoteBranchPage is the right side of the page for a remote branch: what it

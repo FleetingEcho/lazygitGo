@@ -44,7 +44,6 @@ func (a *app) navigateRemoteBranchSearch(direction int) {
 	rows := a.visibleRemoteBranches()
 	if row, ok := wrappedSearchRow(a.selectedRemoteBranchRow, len(rows), direction); ok {
 		a.selectRemoteBranchRow(row)
-		a.showRemoteCheckoutForm = false
 		a.remoteBranches.ScrollIntoView(row)
 	}
 }

@@ -117,6 +117,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 		webURL := a.commitWebURL(commit)
 		item(sub, tr("Copy web URL"), webURL == "", func() { a.notifyCopied(services, "web URL", webURL) })
 		item(sub, tr("Copy patch"), a.session == nil, func() { a.copyCommitPatch(services, commit) })
+		item(sub, tr("Copy as Markdown"), a.session == nil, func() { a.copyCommitMarkdown(commit) })
 	})
 	webURL := a.commitWebURL(commit)
 	item(m, tr("Open on remote"), webURL == "", func() { a.openWebPage(services, webURL) }).Tooltip(webURL)
@@ -131,6 +132,13 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	m.Separator()
 	if historyEditable {
 		m.Submenu(tr("Rewrite history"), func(sub *ui.Menu) {
+			from := item(sub, tr("Interactive rebase from here"), busy || a.snapshot.Operation != "" || len(commit.Parents) == 0,
+				func() { a.beginRebaseFrom(commit) })
+			if len(commit.Parents) == 0 {
+				from.Tooltip(tr("The first commit has no parent to rebase onto"))
+			} else {
+				from.Tooltip(tr("Edit the plan for this commit and every later one"))
+			}
 			markLabel := tr("Mark as base commit for rebase")
 			if a.markedBaseCommit.Hash == commit.Hash {
 				markLabel = tr("Cancel marked base commit")
@@ -141,43 +149,60 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			}
 			sub.Separator()
 			keyed(item(sub, tr("Edit commit (pause rebase)"), busy, func() { a.confirmEditCommit(commit) }), 0, ui.KeyE)
-			item(sub, tr("Reword commit"), busy, func() { a.openCommitRewordForm(commit) })
 			item(sub, tr("Change author"), busy, func() { a.openCommitAttributeForm(commit, commitAttributeAuthor) })
 			item(sub, tr("Reset author to me"), busy, func() { a.confirmResetCommitAuthor(commit) })
 			item(sub, tr("Add co-author"), busy, func() { a.openCommitAttributeForm(commit, commitAttributeCoAuthor) })
 			item(sub, tr("Change date"), busy, func() { a.openCommitDateForm([]repository.Commit{commit}) })
 			keyed(item(sub, tr("Drop commit"), busy, func() { a.confirmDropCommit(commit) }), 0, ui.KeyD)
 			sub.Separator()
-			keyed(item(sub, tr("Amend with staged changes"), busy, func() { a.confirmAmendCommit(commit) }), ui.Shift, ui.KeyA)
-			item(sub, tr("Create fixup commit from staged changes"), busy, func() { a.confirmCreateFixupCommit(commit) })
+			staged := hasStagedFiles(a.snapshot.Files)
+			needsStaged := func(entry *ui.MenuItem) *ui.MenuItem {
+				if !staged {
+					entry.Tooltip(tr("No staged changes"))
+				}
+				return entry
+			}
+			keyed(needsStaged(item(sub, tr("Amend with staged changes"), busy || !staged, func() { a.confirmAmendCommit(commit) })), ui.Shift, ui.KeyA)
+			needsStaged(item(sub, tr("Create fixup commit from staged changes"), busy || !staged, func() { a.confirmCreateFixupCommit(commit) }))
 			item(sub, tr("Apply fixups from this commit through HEAD"), busy, func() { a.confirmApplyFixupCommits(commit) })
 			sub.Separator()
-			keyed(item(sub, tr("Squash into older commit"), busy, func() { a.confirmCombineCommit(commit, repository.CombineSquash) }), 0, ui.KeyS)
-			keyed(item(sub, tr("Fixup into older commit"), busy, func() { a.confirmCombineCommit(commit, repository.CombineFixup) }), 0, ui.KeyF)
+			oldest := len(commit.Parents) == 0
+			keyed(item(sub, tr("Squash into older commit"), busy || oldest, func() { a.confirmCombineCommit(commit, repository.CombineSquash) }), 0, ui.KeyS)
+			keyed(item(sub, tr("Fixup into older commit"), busy || oldest, func() { a.confirmCombineCommit(commit, repository.CombineFixup) }), 0, ui.KeyF)
 			sub.Separator()
-			keyed(item(sub, tr("Move commit toward HEAD"), busy, func() { a.confirmMoveCommit(commit, repository.MoveCommitNewer) }), ui.Ctrl, ui.KeyK)
-			keyed(item(sub, tr("Move commit toward older history"), busy, func() { a.confirmMoveCommit(commit, repository.MoveCommitOlder) }), ui.Ctrl, ui.KeyJ)
+			keyed(item(sub, tr("Move commit toward HEAD"), busy || commit.Hash == a.snapshot.HeadHash, func() { a.confirmMoveCommit(commit, repository.MoveCommitNewer) }), ui.Ctrl, ui.KeyK)
+			keyed(item(sub, tr("Move commit toward older history"), busy || oldest, func() { a.confirmMoveCommit(commit, repository.MoveCommitOlder) }), ui.Ctrl, ui.KeyJ)
 		})
 	}
 	// Git's checkout, branch, worktree, bisect and cherry-pick have no place
 	// in a jj repository, so they are left out instead of greyed.
 	jj := a.jjMode()
 	if !jj {
+		for _, name := range a.checkoutableBranchesAt(commit) {
+			item(m, trf("Checkout %s", name), busy || !canMutate, func() { a.checkoutBranch(name) })
+		}
 		item(m, tr("Checkout to this commit"), busy || !canMutate, func() { a.confirmCheckoutCommit(commit) })
-		item(m, tr("Force checkout to this commit"), busy || !canMutate, func() { a.confirmForceCheckoutCommit(commit) })
 		item(m, tr("Checkout as a new branch"), busy || !canMutate, func() { a.checkoutCommitAsBranch(commit) })
 	}
-	if historyEditable {
+	if historyEditable || !jj {
 		m.Submenu(tr("Reset"), func(sub *ui.Menu) {
-			if a.canUndoLatestCommit(commit) {
-				item(sub, tr("Undo latest commit and keep changes staged"), busy, func() { a.confirmUndoLatestCommit(commit, repository.ResetSoft) })
-				item(sub, tr("Undo latest commit and keep changes unstaged"), busy, func() { a.confirmUndoLatestCommit(commit, repository.ResetMixed) })
+			if historyEditable {
+				if a.canUndoLatestCommit(commit) {
+					item(sub, tr("Undo latest commit and keep changes staged"), busy, func() { a.confirmUndoLatestCommit(commit, repository.ResetSoft) })
+					item(sub, tr("Undo latest commit and keep changes unstaged"), busy, func() { a.confirmUndoLatestCommit(commit, repository.ResetMixed) })
+					sub.Separator()
+				}
+				item(sub, tr("Soft reset to this commit"), busy, func() { a.confirmResetCommit(commit, repository.ResetSoft) })
+				item(sub, tr("Mixed reset to this commit"), busy, func() { a.confirmResetCommit(commit, repository.ResetMixed) })
+				item(sub, tr("Hard reset to this commit"), busy, func() { a.confirmResetCommit(commit, repository.ResetHard) })
 				sub.Separator()
 			}
-			item(sub, tr("Soft reset to this commit"), busy, func() { a.confirmResetCommit(commit, repository.ResetSoft) })
-			item(sub, tr("Mixed reset to this commit"), busy, func() { a.confirmResetCommit(commit, repository.ResetMixed) })
-			item(sub, tr("Hard reset to this commit"), busy, func() { a.confirmResetCommit(commit, repository.ResetHard) })
+			// It discards changes, so it is not beside the plain checkout.
+			item(sub, tr("Force checkout to this commit"), busy || !canMutate, func() { a.confirmForceCheckoutCommit(commit) })
 		})
+	}
+	if !jj {
+		a.commitRefsMenu(m, commit, services)
 	}
 	if !jj {
 		m.Separator()
@@ -203,6 +228,10 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 		m.Separator()
 		item(m, tr("Cherry-pick onto current branch"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, false) })
 		item(m, tr("Revert commit"), busy || !canMutate, func() { a.confirmCommitActionFor(commit, true) })
+		if historyEditable {
+			item(m, tr("Push up to this commit"), busy || len(a.snapshot.Remotes) == 0 || a.snapshot.Branch == "",
+				func() { a.confirmPushUpTo(commit) }).Tooltip(tr("Push the current branch, but keep the later commits local"))
+		}
 		m.Separator()
 	}
 	m.Submenu(tr("Compare"), func(sub *ui.Menu) {

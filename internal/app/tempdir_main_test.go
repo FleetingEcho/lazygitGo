@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jesseduffield/lazygit/pkg/app/daemon"
+	"github.com/sirupsen/logrus"
+
 	"github.com/FleetingEcho/lazygitGo/internal/gitidentity"
 )
 
@@ -15,6 +18,12 @@ import (
 // Git, like the app, reports a repository by its real path: a test comparing
 // that with the t.TempDir it made would otherwise never see them match.
 func TestMain(m *testing.M) {
+	// A rebase in a real repository runs this executable as Git's editor, as
+	// main does; without this it would run the whole suite instead.
+	if daemon.InDaemonMode() {
+		daemon.Handle(logrus.New().WithField("component", "git-editor-test"))
+		os.Exit(0)
+	}
 	if real, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
 		_ = os.Setenv("TMPDIR", real)
 	}

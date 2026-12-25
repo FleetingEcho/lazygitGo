@@ -28,8 +28,10 @@ func TestRemoteBranchShortcutsActOnTheChosenBranch(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h, _ := branchSelectionApp(t)
-			h.app.snapshot.Branches = append(h.app.snapshot.Branches,
-				repository.Branch{Name: "feature/menus", DisplayName: "feature/menus", UpstreamRemote: "origin", UpstreamBranch: "feature/menus"})
+			if test.name != "checkout" { // with a local branch that follows it, that one is checked out
+				h.app.snapshot.Branches = append(h.app.snapshot.Branches,
+					repository.Branch{Name: "feature/menus", DisplayName: "feature/menus", UpstreamRemote: "origin", UpstreamBranch: "feature/menus"})
+			}
 			// A checkout is refused while the tree has changes.
 			h.app.snapshot.Files = nil
 			h.app.branchRowsVersion++
@@ -43,9 +45,9 @@ func TestRemoteBranchShortcutsActOnTheChosenBranch(t *testing.T) {
 			h.refresh()
 
 			if test.name == "checkout" {
-				if !h.app.showRemoteCheckoutForm || h.app.remoteLocalBranch != "feature/menus" {
+				if h.app.confirm == nil || h.app.confirm.title != tr("Checkout as local branch") || h.app.remoteLocalBranch != "feature/menus" {
 					t.Fatalf("Space did not open the local-branch checkout form: shown %v, name %q",
-						h.app.showRemoteCheckoutForm, h.app.remoteLocalBranch)
+						h.app.confirm != nil, h.app.remoteLocalBranch)
 				}
 				return
 			}

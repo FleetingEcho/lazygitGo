@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -230,7 +231,7 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	jj := a.jjMode()
 	if !jj {
 		m.Item(tr("Cherry-pick onto current branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmBatchCommits("", true)
+			a.confirmCherryPickCommits(selected, func() { a.commitSelection = nil })
 		}))
 	}
 	m.Item(tr("Export as mailbox patches")).Disabled(a.actionBusy).OnClick(handler(func() {
@@ -238,7 +239,7 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 	}))
 	if !jj {
 		m.Item(tr("Revert on current branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmRevertSelectedCommits()
+			a.confirmRevertCommits(selected, func() { a.commitSelection = nil })
 		}))
 	} else if a.workspaceTab != sectionReflog {
 		offer := func(title, subject string, kind repository.JJActionKind) {
@@ -266,6 +267,13 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 		m.Item(tr("Parallelize")).Disabled(a.actionBusy || len(selected) < 2).OnClick(handler(func() {
 			offer("Parallelize", trf("%d changes", len(selected)), repository.JJParallelize)
 		}))
+	}
+	compare := m.Item(tr("Compare the two commits")).Disabled(len(selected) != 2).OnClick(handler(func() {
+		// The list is newest first: what the newer one adds to the older.
+		a.showComparison(selected[1].Hash, selected[0].Hash, compareModeExact)
+	}))
+	if len(selected) != 2 {
+		compare.Tooltip(tr("Select exactly two commits to compare them"))
 	}
 	m.Separator()
 	m.Item(tr("Copy commit hashes")).OnClick(handler(func() {
@@ -317,36 +325,18 @@ func (a *app) commitBatchMenu(m *ui.Menu, services uiServices) {
 		{"Move toward older history", repository.RangeMoveOlder},
 		{"Drop", repository.RangeDrop},
 	} {
-		m.Item(tr(entry.label)).Disabled(a.actionBusy || !rewrite || len(selected) < 2).OnClick(handler(func() {
-			a.confirmBatchCommits(entry.action, false)
+		// There is nothing newer than HEAD, or older than the first commit.
+		atEnd := slices.ContainsFunc(selected, func(commit repository.Commit) bool {
+			return entry.action == repository.RangeMoveNewer && commit.Hash == a.snapshot.HeadHash ||
+				entry.action == repository.RangeMoveOlder && len(commit.Parents) == 0
+		})
+		m.Item(tr(entry.label)).Disabled(a.actionBusy || !rewrite || len(selected) < 2 || atEnd).OnClick(handler(func() {
+			a.confirmBatchCommits(entry.action)
 		}))
 	}
 }
 
-// confirmRevertSelectedCommits adds one commit that undoes each selected
-// commit, newest first, so a later change is not reverted onto its base.
-func (a *app) confirmRevertSelectedCommits() {
-	selected := a.selectedCommitsForBatch()
-	if a.actionBusy || a.session == nil || len(selected) == 0 {
-		return
-	}
-	lines := make([]string, 0, len(selected))
-	for _, commit := range selected {
-		lines = append(lines, commit.ShortHash+" "+commit.Subject)
-	}
-	a.askConfirm(confirmRequest{
-		title: "Revert Selected Commits", message: trf("Revert %d selected commits on %s?", len(selected), a.checkoutName()),
-		detail:       strings.Join(lines, "\n") + "\n\n" + tr("A new commit undoes each one, newest first. If a conflict occurs, resolve it and continue, or abort the operation."),
-		confirmLabel: "Revert",
-		run: func() {
-			a.beginRepositoryActionMessage(trf("Reverted %d commits", len(selected)), "", func(ctx context.Context, s repository.Session) error {
-				return requireHistorySession(s).RevertCommits(ctx, selected)
-			}, func() { a.commitSelection = nil })
-		},
-	})
-}
-
-func (a *app) confirmBatchCommits(action repository.CommitRangeAction, cherry bool) {
+func (a *app) confirmBatchCommits(action repository.CommitRangeAction) {
 	if a.actionBusy || a.session == nil {
 		return
 	}
@@ -358,36 +348,21 @@ func (a *app) confirmBatchCommits(action repository.CommitRangeAction, cherry bo
 	for _, commit := range selected {
 		lines = append(lines, commit.ShortHash+" "+commit.Subject)
 	}
-	label := "Cherry-pick"
-	if !cherry {
-		label = map[repository.CommitRangeAction]string{
-			repository.RangeSquash:    "Squash",
-			repository.RangeFixup:     "Fixup",
-			repository.RangeDrop:      "Drop",
-			repository.RangeMoveNewer: "Move toward HEAD",
-			repository.RangeMoveOlder: "Move toward older history",
-		}[action]
-	}
+	label := map[repository.CommitRangeAction]string{
+		repository.RangeSquash:    "Squash",
+		repository.RangeFixup:     "Fixup",
+		repository.RangeDrop:      "Drop",
+		repository.RangeMoveNewer: "Move toward HEAD",
+		repository.RangeMoveOlder: "Move toward older history",
+	}[action]
 	detail := tr("Rewriting requires consecutive commits on the current branch. Squash and fixup keep the oldest selected commit; fixup keeps only its message. Later commits receive new hashes.")
-	if cherry {
-		detail = tr("Commits are applied oldest first. If a conflict occurs, resolve it and continue, or abort the operation.")
-	}
-	// Say which branch the action changes.
-	title, button := "Batch Commit Action", "Apply"
-	message := trf("Apply this action to %d selected commits on %s?", len(selected), a.checkoutName())
-	if cherry {
-		title, button = "Cherry-pick Commit", "Cherry-pick"
-		message = trf("Cherry-pick %d commits onto %s?", len(selected), a.checkoutName())
-	}
 	a.askConfirm(confirmRequest{
-		title: title, message: message,
+		// Say which branch the action changes.
+		title: "Batch Commit Action", message: trf("Apply this action to %d selected commits on %s?", len(selected), a.checkoutName()),
 		detail:       tr(label) + "\n" + strings.Join(lines, "\n") + "\n\n" + detail,
-		confirmLabel: button, destructive: !cherry,
+		confirmLabel: "Apply", destructive: true,
 		run: func() {
 			a.beginRepositoryActionMessage(tr("Applied batch commit action"), "", func(ctx context.Context, s repository.Session) error {
-				if cherry {
-					return requireHistorySession(s).CherryPickCommits(ctx, selected)
-				}
 				return requireHistorySession(s).EditCommitRange(ctx, selected, action)
 			}, func() { a.commitSelection = nil })
 		},

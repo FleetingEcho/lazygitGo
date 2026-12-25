@@ -283,7 +283,6 @@ func (a *app) openEditRemoteWebURL(remote repository.Remote) {
 	a.remoteWebOriginalName = remote.Name
 	a.remoteWebURL = a.remoteWebAddress(remote)
 	a.remoteWebURLError = ""
-	a.showRemoteCheckoutForm = false
 	a.showRemoteWebURLForm = true
 }
 
