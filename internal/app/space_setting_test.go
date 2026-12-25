@@ -283,7 +283,7 @@ func TestBackdropShowsOverTheHomePicture(t *testing.T) {
 		return bytes.Clone(tt.Image().Pix)
 	}
 	plain := shot("")
-	for _, effect := range []string{"stars", "rain", "snow", "aurora", "circuit", "fireworks", "lanterns", "ink"} {
+	for _, effect := range []string{"stars", "rain", "snow", "aurora", "circuit", "fireworks", "lanterns", "ink", "bamboo", "koi", "country"} {
 		if bytes.Equal(plain, shot(effect)) {
 			t.Errorf("the picture hides %s", effect)
 		}
@@ -514,7 +514,7 @@ func backdropPictures(a *app, tt *ui.Tester, step func()) (pictures, moved float
 
 func TestBackdropKeepsUpWithScrolling(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}); backdropScrollsUntil = time.Time{} })
-	for _, effect := range []string{"snow", "aurora", "circuit", "fireworks", "ink"} {
+	for _, effect := range []string{"snow", "aurora", "circuit", "fireworks", "ink", "bamboo", "koi", "country"} {
 		a, tt, _ := newScreenshotHarness(t, true)
 		a.settings.BackdropEffect, a.settings.BackdropUnfocused = effect, true
 		a.settingsChanged()

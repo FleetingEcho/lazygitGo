@@ -12,8 +12,8 @@ import (
 )
 
 // The background effects besides stars and rain: snow, petals and leaves that
-// fall, bubbles that rise, fireflies that wander, lanterns, an aurora, power lines, fireworks and an ink
-// landscape. Where each thing is follows from its
+// fall, bubbles that rise, fireflies that wander, lanterns, an aurora, power lines, fireworks, an ink
+// landscape, bamboo shadows, a koi pond and a medieval country. Where each thing is follows from its
 // number and the time alone, so nothing is kept between pictures.
 
 // backdropScene is what sets one of these effects apart.
@@ -69,6 +69,14 @@ var backdropScenes = map[string]*backdropScene{
 	// Far hills, near hills, the moon or by day the sun, and what moves among them.
 	"ink": {faint: true, fished: true, rate: inkRate, paint: paintInk,
 		night: sceneTints("#8ea6bd", "#c2d0dc", "#f4ebd2", "#dfe8f0"), day: sceneTints("#6c7d8c", "#2b3640", "#fab873", "#1f272e")},
+	// The light on the paper, that round the moon or the sun, and the shadows.
+	"bamboo": {faint: true, paint: paintBamboo,
+		night: sceneTints("#a9c0dc", "#e6edf5", "#04070d", "#04070d"), day: sceneTints("#e6d3a3", "#f6dfa6", "#3f5a4c", "#3f5a4c")},
+	// The water, the light on it, and the lotus leaves from their rim to the middle.
+	"koi": {faint: true, paint: paintKoi,
+		night: sceneTints("#12586a", "#a5e2e4", "#1f5a46", "#4d9168"), day: sceneTints("#6fb6b8", "#ffffff", "#4c946a", "#8cc48a")},
+	// Its colors are its own, mapDay and mapNight.
+	"country": {faint: true, rate: countryRate, paint: paintCountry},
 	"fireflies": {layOut: layOutFireflies,
 		night: sceneTints("#e8f26b", "#ffd96a", "#c6f07a", "#ffe9a0"), day: sceneTints("#c79a12", "#d08a1a", "#9aa61e", "#c9a02c")},
 }
@@ -240,6 +248,10 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 	}
 	drawSprites(p, r, sceneSprites.sprites, tints, strength)
 }
+
+// shadersRun reports whether p draws shaders on a GPU, which they are made for. It
+// is a variable for tests to see them without one.
+var shadersRun = (*ui.Painter).Accelerated
 
 // perArea is how many things the scene has when each takes area square DIPs.
 func (now sceneMoment) perArea(area float64) int {
