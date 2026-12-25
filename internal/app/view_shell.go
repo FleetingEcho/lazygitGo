@@ -144,6 +144,12 @@ func followSettings(current func() *app) {
 // close the window: the safe screen takes the page's place.
 func (a *app) frame(topInset float32) {
 	a.attachUI()
+	// A service callback is safe to keep for this window's lifetime, and Home
+	// opens addresses too, before any repository is open. This one
+	// deliberately targets the user's desktop, never a remote SSH browser.
+	if a.openExternalURL == nil {
+		a.openExternalURL = currentServices().OpenURL
+	}
 	smoothBackdrop(ui.Column()).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.DynamicOn(func() bool { trackUI(); return a.crash != "" }, func(crashed bool) {
 			if crashed {
@@ -635,11 +641,6 @@ func (a *app) headerView() {
 // Its distinct keyboard-pane id keeps focus inside the fullscreen view while
 // leaving Fetch, Pull, Push and the other repository actions available.
 func (a *app) headerViewWithID(keyboardID string) {
-	// A service callback is safe to keep for this window's lifetime. This one
-	// deliberately targets the user's desktop, never a remote SSH browser.
-	if a.openExternalURL == nil {
-		a.openExternalURL = currentServices().OpenURL
-	}
 	header := islandCard(ui.Row().Style(s.Align(s.Center), s.Gap(5), s.Padding(3, 7))).Focusable()
 	a.keyboardPane(keyboardID, header).Label(tr("Repository header"))
 	header.Children(func() {

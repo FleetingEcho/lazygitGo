@@ -39,9 +39,8 @@ func TestRequestInboxListsAndOpens(t *testing.T) {
 	}
 	h := cloneTestApp(t, fakeOpener{})
 	h.app.recentRepositories = []recentRepository{{Path: folder}}
-	var opened, browsed []string
+	var opened []string
 	h.app.openRequestTab = func(path string, item forge.ChangeRequest) { opened = append(opened, path+requestNumberText(item)) }
-	h.app.openExternalURL = func(address string) { browsed = append(browsed, address) }
 	h.app.openRequestInbox()
 	h.waitFor(t, "the inbox", func() bool { return !h.app.requestInbox.loading() && h.app.requestInbox.local != nil })
 	h.refresh()
@@ -66,7 +65,8 @@ func TestRequestInboxListsAndOpens(t *testing.T) {
 		h.refresh()
 	}
 	click("Open team/website #12")
-	if !slices.Equal(browsed, []string{"https://github.com/team/website/pull/12"}) || !h.app.requestInbox.open {
+	// No repository has been open yet, as on Home.
+	if browsed := h.tester.OpenedURLs(); !slices.Equal(browsed, []string{"https://github.com/team/website/pull/12"}) || !h.app.requestInbox.open {
 		t.Fatalf("browser got %v, inbox open %v", browsed, h.app.requestInbox.open)
 	}
 	h.app.requestInbox.query = ""
