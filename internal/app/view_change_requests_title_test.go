@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -107,5 +109,22 @@ func TestChangeRequestTextCanBeCopied(t *testing.T) {
 	}
 	if got := copied(number, number.X+500, number.Y+number.H+16); !strings.Contains(got, "crash on start") {
 		t.Errorf("copied %q of the title", got)
+	}
+}
+
+// In a narrow pane the buttons stand below the title and leave it its width.
+func TestChangeRequestTitleKeepsItsWidth(t *testing.T) {
+	h := menuTestApp(t)
+	item := forge.ChangeRequest{Provider: forge.Gitea, Number: 12, Title: "Drop and paste test", State: forge.StateOpen,
+		SourceBranch: "topic", TargetBranch: "main", URL: "https://git.example.com/o/r/pulls/12"}
+	for _, width := range []float32{320, 370, 900} {
+		tester := ui.NewTester(func() { ui.Column().Style(s.Width(s.Fill)).Children(func() { h.app.changeRequestHeader(item) }) }, width, 500)
+		title, ok := tester.Find(item.Title)
+		if !ok || title.H > 40 {
+			t.Errorf("%v wide: title %+v, %v", width, title, ok)
+		}
+		if button, ok := tester.AccessNamed("Display options"); !ok || button.Bounds.X+button.Bounds.W > width+1 {
+			t.Errorf("%v wide: last button %+v, %v", width, button, ok)
+		}
 	}
 }
