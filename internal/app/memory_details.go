@@ -16,7 +16,8 @@ type memoryDetails struct {
 	// GoHeap is what the system charges the app for the Go heap.
 	GoHeap uint64
 	// WindowBuffers is the pictures of the window, and GraphicsDriver what the
-	// system's graphics driver holds for it. Both are zero off macOS.
+	// system's graphics driver holds for it, on Windows of the graphics card's
+	// memory. Elsewhere than on macOS and Windows both are zero.
 	WindowBuffers, GraphicsDriver uint64
 	Goroutines                    int
 	// IndexBuild is what an index build in this tab holds beyond what the tab
@@ -59,7 +60,7 @@ func collectMemoryDetails(build *flit.Progress) memoryDetails {
 	})
 	if goHeap == 0 {
 		// The system does not tell the heap apart: the runtime's own count.
-		goHeap = stats.HeapSys - stats.HeapReleased
+		goHeap = min(stats.HeapSys-stats.HeapReleased, held)
 	}
 	details := memoryDetails{
 		At: time.Now(), Held: held,

@@ -68,6 +68,8 @@ func privateMemoryOfSelf() uint64 {
 	return footprint - graphics
 }
 
+const separateVideoMemory = false
+
 // graphicsDriverMemory is what privateMemoryOfSelf leaves out.
 func graphicsDriverMemory() uint64 {
 	_, graphics := selfMemory()

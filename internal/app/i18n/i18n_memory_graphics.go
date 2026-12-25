@@ -3,6 +3,10 @@ package i18n
 func memoryGraphicsTranslations() map[string]map[string]string {
 	return map[string]map[string]string{
 		"zh-Hans": {
+			"Code and data of the system, its drivers and the libraries the app uses.":        "系统、驱动和应用所用库的代码与数据。",
+			"The app's part of the computer's memory, without the graphics card's.":           "应用占用的电脑内存，不含显卡上的显存。",
+			"Held on the graphics card to draw the window, apart from the computer's memory.": "为绘制窗口占用的显卡显存，不属于电脑内存。",
+
 			"CPU memory": "CPU 内存",
 			"GPU memory": "GPU 内存",
 			"Held in the computer's own memory: Apple chips have no separate video memory.": "占用的是电脑内存：Apple 芯片没有独立显存。",
@@ -25,6 +29,10 @@ func memoryGraphicsTranslations() map[string]map[string]string {
 			"Live":                                                   "实时",
 		},
 		"zh-Hant": {
+			"Code and data of the system, its drivers and the libraries the app uses.":        "系統、驅動程式與應用程式所用函式庫的程式碼與資料。",
+			"The app's part of the computer's memory, without the graphics card's.":           "應用程式佔用的電腦記憶體，不含顯示卡上的記憶體。",
+			"Held on the graphics card to draw the window, apart from the computer's memory.": "為繪製視窗佔用的顯示卡記憶體，不屬於電腦記憶體。",
+
 			"CPU memory": "CPU 記憶體",
 			"GPU memory": "GPU 記憶體",
 			"Held in the computer's own memory: Apple chips have no separate video memory.": "佔用的是電腦記憶體：Apple 晶片沒有獨立顯示記憶體。",
@@ -47,6 +55,10 @@ func memoryGraphicsTranslations() map[string]map[string]string {
 			"Live":                                                   "即時",
 		},
 		"ja": {
+			"Code and data of the system, its drivers and the libraries the app uses.":        "システム、ドライバ、アプリが使うライブラリのコードとデータです。",
+			"The app's part of the computer's memory, without the graphics card's.":           "アプリが使う本体のメモリです。グラフィックスカードのメモリは含みません。",
+			"Held on the graphics card to draw the window, apart from the computer's memory.": "ウインドウの描画に使うグラフィックスカードのメモリです。本体のメモリとは別です。",
+
 			"CPU memory": "CPU メモリ",
 			"GPU memory": "GPU メモリ",
 			"Held in the computer's own memory: Apple chips have no separate video memory.": "本体のメモリを使います。Apple チップに専用のビデオメモリはありません。",
@@ -69,6 +81,10 @@ func memoryGraphicsTranslations() map[string]map[string]string {
 			"Live":                                                   "リアルタイム",
 		},
 		"es": {
+			"Code and data of the system, its drivers and the libraries the app uses.":        "Código y datos del sistema, sus controladores y las bibliotecas que usa la aplicación.",
+			"The app's part of the computer's memory, without the graphics card's.":           "La parte de la memoria del equipo que usa la aplicación, sin la de la tarjeta gráfica.",
+			"Held on the graphics card to draw the window, apart from the computer's memory.": "Memoria de la tarjeta gráfica usada para dibujar la ventana, aparte de la del equipo.",
+
 			"CPU memory": "Memoria de CPU",
 			"GPU memory": "Memoria de GPU",
 			"Held in the computer's own memory: Apple chips have no separate video memory.": "Usa la memoria del equipo: los chips de Apple no tienen memoria de vídeo aparte.",
@@ -91,6 +107,10 @@ func memoryGraphicsTranslations() map[string]map[string]string {
 			"Live":                                                   "En vivo",
 		},
 		"fr": {
+			"Code and data of the system, its drivers and the libraries the app uses.":        "Code et données du système, de ses pilotes et des bibliothèques utilisées.",
+			"The app's part of the computer's memory, without the graphics card's.":           "La part de la mémoire de l’ordinateur prise par l’application, sans celle de la carte graphique.",
+			"Held on the graphics card to draw the window, apart from the computer's memory.": "Mémoire de la carte graphique prise pour dessiner la fenêtre, à part de celle de l’ordinateur.",
+
 			"CPU memory": "Mémoire CPU",
 			"GPU memory": "Mémoire GPU",
 			"Held in the computer's own memory: Apple chips have no separate video memory.": "Prise sur la mémoire de l’ordinateur : les puces Apple n’ont pas de mémoire vidéo séparée.",
@@ -113,6 +133,10 @@ func memoryGraphicsTranslations() map[string]map[string]string {
 			"Live":                                                   "En direct",
 		},
 		"ko": {
+			"Code and data of the system, its drivers and the libraries the app uses.":        "시스템, 드라이버, 앱이 사용하는 라이브러리의 코드와 데이터입니다.",
+			"The app's part of the computer's memory, without the graphics card's.":           "앱이 사용하는 컴퓨터 메모리이며 그래픽 카드 메모리는 제외됩니다.",
+			"Held on the graphics card to draw the window, apart from the computer's memory.": "창을 그리는 데 쓰는 그래픽 카드 메모리이며 컴퓨터 메모리와 별개입니다.",
+
 			"CPU memory": "CPU 메모리",
 			"GPU memory": "GPU 메모리",
 			"Held in the computer's own memory: Apple chips have no separate video memory.": "컴퓨터 메모리를 사용합니다. Apple 칩에는 별도의 비디오 메모리가 없습니다.",
