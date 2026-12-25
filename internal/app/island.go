@@ -124,14 +124,18 @@ func classicDesktop(t *ui.Theme) bool {
 // sharp corners, square off, so a surface with its own radius still looks like
 // the rest of the window.
 func cornerRadius(radius float32) s.Attr {
-	return themed(func(t *ui.Theme) s.Attr {
-		// A theme whose corner radius is 0 has sharp corners, and so has what
-		// asks for a radius of its own: it follows the setting, not a fixed number.
-		if c := currentChrome(); c.square || c.sharp || t.Radius <= 0 {
-			return s.Radius(0)
-		}
-		return s.Radius(radius)
-	})
+	return themed(func(t *ui.Theme) s.Attr { return s.Radius(themeRadius(t, radius)) })
+}
+
+// themeRadius is the radius cornerRadius gives in t, for a style that has to be
+// constant, as a text span's.
+func themeRadius(t *ui.Theme, radius float32) float32 {
+	// A theme whose corner radius is 0 has sharp corners, and so has what
+	// asks for a radius of its own: it follows the setting, not a fixed number.
+	if c := currentChrome(); c.square || c.sharp || t.Radius <= 0 {
+		return 0
+	}
+	return radius
 }
 
 // classicBevel is the raised or sunken edge of a control in the classic

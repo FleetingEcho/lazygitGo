@@ -557,6 +557,9 @@ func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
 	a, tt := newBackgroundPickerShot(t)
 	a.settings.HomeBackgroundDisabled = true
+	// The list has room for three rows, so the other two are empty.
+	a.recentRepositories = a.recentRepositories[:1]
+	a.changed()
 	// lit is how much of the list's empty part the effect changes.
 	lit := func(opacity float64, dark bool) int {
 		tt.SetDark(dark)
@@ -574,7 +577,7 @@ func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 		plain, with := shot(""), shot("snow")
 		scale := with.Bounds().Dx() / 1280
 		changed := 0
-		for y := 480 * scale; y < 640*scale; y++ {
+		for y := 400 * scale; y < 560*scale; y++ {
 			for x := 500 * scale; x < 1100*scale; x++ {
 				if plain.RGBAAt(x, y) != with.RGBAAt(x, y) {
 					changed++
