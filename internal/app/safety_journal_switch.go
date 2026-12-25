@@ -186,14 +186,15 @@ func (a *app) safetyJournalHeaderButton() {
 	ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
 		button := navButtonBase()
 		barMember(button)
-		button.Label(tr("Safety journal")).Checked(level == repository.SafetyFull)
+		button.Label(tr("Safety journal")).Checked(level != repository.SafetyOff)
 		button.Style(iconButtonSize(), iconFrame(), classicBevel(true), themed(func(t *ui.Theme) s.Attr {
 			if currentChrome().square {
 				return s.Radius(0)
 			}
 			return s.Radius(t.Radius)
 		}))
-		color := s.Palette.TextMuted
+		// Essential is on too: the accent says so, and full adds the filled ground.
+		color := s.Palette.Accent
 		title := tr("Safety journal: essential")
 		switch level {
 		case repository.SafetyOff:
@@ -201,7 +202,6 @@ func (a *app) safetyJournalHeaderButton() {
 			color = s.Palette.TextMuted.Alpha(0.4)
 			title = tr("Safety journal is off")
 		case repository.SafetyFull:
-			color = s.Palette.Accent
 			title = tr("Safety journal: full")
 			button.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
 		}
