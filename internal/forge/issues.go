@@ -27,6 +27,7 @@ type Issue struct {
 	LabelStyles  map[string]LabelStyle
 	Assignees    []Person
 	Milestone    string
+	MilestoneID  string // as Milestone.ID; empty without one
 	// Comments is how many comments people wrote.
 	Comments  int
 	CreatedAt time.Time
@@ -74,6 +75,7 @@ type IssueClient interface {
 	// SetIssueOpen closes the issue or opens it again.
 	SetIssueOpen(ctx context.Context, issue Issue, open bool) error
 	CreateIssue(ctx context.Context, title, body string) (Issue, error)
+	IssueEditor
 }
 
 // HasIssues says the app can read a provider's issues. Bitbucket Cloud removed
@@ -149,7 +151,21 @@ type githubIssue struct {
 }
 
 type issueMilestone struct {
-	Title string `json:"title"`
+	ID     int64  `json:"id"`
+	Number int64  `json:"number"`
+	Title  string `json:"title"`
+}
+
+// key is what the provider asks for to name the milestone, or "".
+func (m issueMilestone) key(provider Provider) string {
+	id := m.ID
+	if provider == GitHub {
+		id = m.Number
+	}
+	if id <= 0 {
+		return ""
+	}
+	return strconv.FormatInt(id, 10)
 }
 
 type gitlabIssue struct {
@@ -231,7 +247,7 @@ func (w githubIssue) issue() Issue {
 		issue.addLabel(label.Name, label.Color, "")
 	}
 	if w.Milestone != nil {
-		issue.Milestone = w.Milestone.Title
+		issue.Milestone, issue.MilestoneID = w.Milestone.Title, w.Milestone.key(issue.Provider)
 	}
 	return issue
 }
@@ -249,7 +265,7 @@ func (w gitlabIssue) issue() Issue {
 		issue.addLabel(label.Name, label.Color, label.TextColor)
 	}
 	if w.Milestone != nil {
-		issue.Milestone = w.Milestone.Title
+		issue.Milestone, issue.MilestoneID = w.Milestone.Title, w.Milestone.key(issue.Provider)
 	}
 	return issue
 }
@@ -267,7 +283,7 @@ func (w giteaIssue) issue() Issue {
 		issue.addLabel(label.Name, label.Color, "")
 	}
 	if w.Milestone != nil {
-		issue.Milestone = w.Milestone.Title
+		issue.Milestone, issue.MilestoneID = w.Milestone.Title, w.Milestone.key(issue.Provider)
 	}
 	return issue
 }

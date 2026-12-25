@@ -297,9 +297,11 @@ func (a *app) beginClone() {
 	a.cloneProgress = repository.CloneProgress{}
 	a.cloneOutput, a.cloneElapsed = nil, elapsedText(0)
 	a.state = stateCloning
+	work := a.beginWork(workClone, finishedOperation{kind: noticeClone, path: options.Destination, message: tr("Clone finished"), failure: tr("Clone failed")})
 	go a.countCloneTime(ctx, generation)
 	go func() {
 		defer a.recoverBackground()
+		defer a.abandonWork(work)
 		defer cancel()
 		_, statErr := os.Lstat(options.Destination)
 		created := errors.Is(statErr, os.ErrNotExist)
@@ -317,6 +319,7 @@ func (a *app) beginClone() {
 					return true
 				}
 				a.cloneProgress = progress
+				work.progress(gitProgress(progress.Phase, progress.Percent, progress.Known))
 				return true
 			})
 		})
@@ -325,7 +328,10 @@ func (a *app) beginClone() {
 			// Git was stopped at once and could not tidy up after itself.
 			left, _ = os.Lstat(options.Destination)
 		}
+		work.land()
 		a.updateChanged(func() bool {
+			// However it ended, unless it says so below.
+			defer work.cancel()
 			if left != nil {
 				a.notifyUnfinishedClone(options.Destination, left)
 				return true
@@ -334,6 +340,12 @@ func (a *app) beginClone() {
 				return false
 			}
 			a.cancelClone = nil
+			// Without its sparse checkout or jj, the clone is there all the same.
+			if errors.Is(err, repository.ErrCloneSparseCheckout) || errors.Is(err, repository.ErrCloneJJ) {
+				work.finish(nil)
+			} else {
+				work.finish(err)
+			}
 			if err != nil && errors.Is(err, repository.ErrCloneSparseCheckout) {
 				// The repository exists; open it and keep the reason visible
 				// rather than offering a retry that would hit a non-empty folder.

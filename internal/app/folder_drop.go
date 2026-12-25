@@ -180,6 +180,7 @@ func (s *shell) dropTarget(file string) int {
 func (s *shell) openExternalPaths(paths []string) {
 	s.openDroppedPaths(paths)
 	if s.window != nil {
+		unhideApplication()
 		s.window.Show()
 		s.window.Focus()
 	}

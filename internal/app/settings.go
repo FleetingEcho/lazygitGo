@@ -153,6 +153,18 @@ type appSettings struct {
 	// QuitOnClose makes the window's close button quit the app. The zero value
 	// keeps the app running in the tray when there is one.
 	QuitOnClose bool `json:"quitOnClose,omitempty"`
+	// The system's notifications: all of them, those of long actions, and the
+	// two that read the user's hosting accounts. The zero value of each, which
+	// an older file has, is on.
+	DesktopNotificationsOff bool `json:"desktopNotificationsOff,omitempty"`
+	NotifyOperationsOff     bool `json:"notifyOperationsOff,omitempty"`
+	NotifyReviewsOff        bool `json:"notifyReviewsOff,omitempty"`
+	NotifyChecksOff         bool `json:"notifyChecksOff,omitempty"`
+	// KeepAwakeOff lets the computer go to sleep while Git works.
+	KeepAwakeOff bool `json:"keepAwakeOff,omitempty"`
+	// GlobalShortcut shows or hides the window from any program, written as an
+	// accelerator such as "Ctrl+Alt+G". Empty is none.
+	GlobalShortcut string `json:"globalShortcut,omitempty"`
 	// CommitInfoCollapsed folds the author, time and description of the commit
 	// detail pane away, leaving more room for its files and diff.
 	CommitInfoCollapsed bool `json:"commitInfoCollapsed,omitempty"`
@@ -1177,7 +1189,11 @@ func (a *app) applySettingsChange() {
 	quitOnClose = a.settings.QuitOnClose
 	refreshTrayMenu()
 	a.applyDiffOptions()
+	a.syncWindowShortcut()
 	a.saveSettings()
+	if a.work != nil {
+		a.work.sync()
+	}
 }
 
 // themeChoice is one entry of the theme menu: the name the settings store,

@@ -192,11 +192,11 @@ func parseGiteaArguments(arguments []string) (giteaRequest, error) {
 }
 
 // giteaListedPaths are what the app replaces: a file, as a commit, and the
-// labels of an issue or request. And what it deletes: comments and reviews, the
-// asking of reviewers, and a merge the server was told to make later.
+// labels of an issue or request. And what it deletes: comments and reviews, a
+// label off an issue, the asking of reviewers, and a merge the server was told to make later.
 var giteaListedPaths = map[string]*regexp.Regexp{
 	http.MethodPut:    regexp.MustCompile(`^(\{repository\}|repos/[^/?]+/[^/?]+)/contents/[^?]+$|^\{repository\}/issues/\d+/labels$`),
-	http.MethodDelete: regexp.MustCompile(`^\{repository\}/((issues|pulls/\d+/reviews/\d+)/comments/\d+|pulls/\d+/(merge|requested_reviewers|reviews/\d+))$`),
+	http.MethodDelete: regexp.MustCompile(`^\{repository\}/((issues|pulls/\d+/reviews/\d+)/comments/\d+|issues/\d+/labels/\d+|pulls/\d+/(merge|requested_reviewers|reviews/\d+))$`),
 }
 
 // giteaHTTPClient is a seam for tests.

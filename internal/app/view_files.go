@@ -865,6 +865,7 @@ func (a *app) changedFileHeader(change changeRow) {
 			ui.Text(tr(conflictExplanation(file))).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
 		})
 	}
+	a.lfsLockBanner(file)
 }
 
 func (a *app) changedFileBody(file repository.File) {
@@ -1046,6 +1047,7 @@ func (a *app) workingTreeFileMenu(menu *ui.Menu, file repository.File, stage, un
 			OnClick(handler(func() { a.ignoreFile(file, true) }))
 		menu.Separator()
 	}
+	a.lfsFileMenu(menu, file)
 	menu.Item(tr("Stash selected file")).Disabled(a.actionBusy).OnClick(handler(func() { a.openSelectedFileStash(file) }))
 	menu.Item(tr("Discard changes")).Shortcut(a.menuKey("Changes", 0, ui.KeyD)).Disabled(a.actionBusy).
 		OnClick(handler(discard))

@@ -719,6 +719,7 @@ func (a *app) remoteBranchMenu(m *ui.Menu, entry remoteBranchEntry, services uiS
 	m.Submenu(tr("Copy"), func(sub *ui.Menu) {
 		item(sub, tr("Copy branch name"), false, func() { a.notifyCopied(services, "branch name", entry.ref()) })
 		item(sub, tr("Copy web URL"), webURL == "", func() { a.notifyCopied(services, "web URL", webURL) })
+		a.copyDeepLinkItem(sub, services, a.branchDeepLink(entry.remote.Name, entry.branch.Name))
 	})
 	item(m, tr("Select for batch actions"), busy, func() { a.toggleRemoteBranchForBatch(entry.ref()) })
 	m.Separator()

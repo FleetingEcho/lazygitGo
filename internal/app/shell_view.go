@@ -11,6 +11,7 @@ import (
 func (s *shell) followState() {
 	queued := len(s.pending) > 0
 	s.applyPending()
+	s.followDeepLinks()
 	if s.authorAvatars != nil {
 		s.authorAvatars.beginFrame(s.windowActivity != windowHidden)
 	}
@@ -165,6 +166,9 @@ func (s *shell) spreadHostingAccess(source *app) {
 	s.settings.HostingAccounts, s.settings.HostingBindings = accounts, bindings
 	s.settings.HostingToolPaths = source.settings.HostingToolPaths
 	s.settings.GitLFSPath = source.settings.GitLFSPath
+	if s.notices != nil {
+		s.notices.watch.retry()
+	}
 	s.spreadIssueTrackers(source)
 	for _, tab := range s.tabs {
 		if tab == nil || tab.app == nil || tab.app == source {

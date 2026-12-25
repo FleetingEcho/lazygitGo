@@ -122,6 +122,9 @@ func (s *shell) activate(i int) {
 	// Index reads follow the repository and window lifecycle: switching back
 	// to a hidden page revalidates its index before it is offered to search.
 	s.tabs[i].app.resumeCodeSearchIndex()
+	if leaving != s.tabs[i].app {
+		s.tabs[i].app.tellDisconnected()
+	}
 	// The page coming in may have been hidden while its repository moved:
 	// read it again so it shows what Git holds now.
 	s.refreshForegroundTab()
@@ -164,6 +167,8 @@ func (s *shell) startAutoRefresh() {
 // see the window. It runs on the main thread, where the state lives.
 func (s *shell) autoRefreshTick(activity windowActivity) {
 	s.syncTrayMenu(false)
+	s.recoverMissedWake()
+	s.watchRequests(time.Now())
 	// Recover a missed native notification before doing any repository work.
 	// Entering the foreground already refreshes the active tab.
 	if !s.setWindowActivity(activity) && activity == windowForeground {
@@ -198,6 +203,10 @@ func (s *shell) setWindowActivity(activity windowActivity) bool {
 
 	active := s.activeApp()
 	if active != nil {
+		if active.settingsUI.open {
+			// The user may come back from the system's own login settings.
+			active.readLoginStart()
+		}
 		active.resumeCodeSearchIndex()
 	}
 	if s.refreshAllOnFocus {
@@ -229,7 +238,10 @@ func (s *shell) refreshActiveTab() {
 	if a := s.activeApp(); a != nil {
 		a.fetchInBackground()
 		a.requestAmbientRefresh()
-		a.checkHostingPage(false)
+		s.retryConnection(a)
+		if !s.sleep.held {
+			a.checkHostingPage(false)
+		}
 	}
 }
 
@@ -250,7 +262,10 @@ func (s *shell) refreshForegroundTab() {
 		}
 		a.fetchWhenShown = false
 		a.fetchInBackground()
-		a.checkHostingPage(true)
+		s.retryConnection(a)
+		if !s.sleep.held {
+			a.checkHostingPage(true)
+		}
 	}
 	s.syncRepositoryWatches()
 }
@@ -434,6 +449,7 @@ func (s *shell) openSecondInstance(args []string, workingDir string) {
 		}
 	}
 	if s.window != nil {
+		unhideApplication()
 		s.window.Show()
 		s.window.Focus()
 	}
@@ -608,6 +624,7 @@ func (s *shell) shutdownApp(a *app) {
 	a.stopWorkbench()
 	a.shutdownRemoteTransfers()
 	a.shutdown()
+	s.work.drop(a)
 }
 
 // closeTabFor gives up the page an app belongs to, as the app's crash screen

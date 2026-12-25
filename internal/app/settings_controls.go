@@ -14,6 +14,7 @@ func (a *app) settingsChanged() {
 	setBackdrop(a.settings)
 	a.syncWindowPicture()
 	refreshTrayMenu()
+	a.syncWindowShortcut()
 	a.changed()
 }
 
@@ -28,8 +29,10 @@ var settingsSections = map[string]string{
 	"Customize theme": "Theme", "Background opacity": "Home background", "Home image in tabs": "Home background", "Effect in light themes": "Background effect", "Animate when unfocused": "Background effect", "Wind direction": "Background effect", "Time on the ground": "Background effect", "Snow depth": "Background effect", "Boats on the water": "Background effect", "Fireworks display": "Background effect", "Effect speed": "Background effect", "Effect amount": "Background effect", "Lightning": "Background effect", "Star speed": "Background effect", "Star direction": "Background effect",
 	"Rain direction": "Background effect", "Rain speed": "Background effect", "Rain amount": "Background effect", "Rain bounce": "Background effect",
 	"Ripple size": "Background effect", "Ripple height": "Background effect", "Ripple brightness": "Background effect", "Ripple depth": "Background effect", "Ripple rings": "Background effect",
-	"Background fetch interval": "Background fetch",
-	"Editor command":            "Presets", "Add editor": "Presets",
+	"Background fetch interval":   "Background fetch",
+	"When a long action finishes": "System notifications", "When my review is requested": "System notifications",
+	"When the checks of my requests finish": "System notifications", "Send a test notification": "System notifications",
+	"Editor command": "Presets", "Add editor": "Presets",
 	"Manage repositories": "Cache", "Refresh cache size": "Cache", "Clear cache": "Cache",
 	"Flit search indexes": "Cache", "Cached avatars": "Cache",
 	"Name": "Custom commands", "Command": "Custom commands", "Shortcut": "Custom commands",

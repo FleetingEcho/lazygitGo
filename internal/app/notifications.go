@@ -260,9 +260,7 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		})
 		return
 	}
-	if lower := strings.ToLower(err.Error()); strings.Contains(lower, "could not apply") ||
-		strings.Contains(lower, "conflict (") || strings.Contains(lower, "resolve all conflicts") ||
-		strings.Contains(lower, "automatic merge failed") {
+	if pausedOnConflict(err) {
 		// A rebase, merge, cherry-pick or revert that stops on a conflict is
 		// a state to work in, not a failure: say so instead of echoing Git.
 		a.notifyToast(appToast{
@@ -294,6 +292,17 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		onAction:    openLog,
 		timeout:     8 * time.Second,
 	})
+}
+
+// pausedOnConflict says that Git stopped for the user to resolve a conflict.
+func pausedOnConflict(err error) bool {
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	return strings.Contains(lower, "could not apply") ||
+		strings.Contains(lower, "conflict (") || strings.Contains(lower, "resolve all conflicts") ||
+		strings.Contains(lower, "automatic merge failed")
 }
 
 // safeError is the presentation boundary for errors from Git and the OS.

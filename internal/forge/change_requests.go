@@ -210,7 +210,7 @@ func (c *cliClient) searchGitHub(ctx context.Context, query Query, filter StateF
 		reads.Go(func() {
 			// gh has no page option: read everything up to this page, drop the rest.
 			output, err := c.runner.RunHostingCommand(ctx, "gh", []string{"pr", "list", "--state", string(filter), "--limit", strconv.Itoa(limit * page),
-				"--json", "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,createdAt,updatedAt,mergedAt,closedAt,reviewDecision,labels",
+				"--json", githubRequestFields,
 				"--search", search})
 			if err == nil {
 				found[i], err = parseGitHub([]byte(output))
@@ -242,6 +242,9 @@ func (c *cliClient) searchGitHub(ctx context.Context, query Query, filter StateF
 	}
 	return items[min(limit*(page-1), len(items)):min(limit*page, len(items))], nil
 }
+
+// githubRequestFields are what gh is asked for to fill in a githubRequest.
+const githubRequestFields = "number,title,state,isDraft,url,author,headRefName,baseRefName,headRepository,headRepositoryOwner,isCrossRepository,createdAt,updatedAt,mergedAt,closedAt,reviewDecision,labels"
 
 type githubRequest struct {
 	Number         int    `json:"number"`

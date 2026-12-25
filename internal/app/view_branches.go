@@ -784,6 +784,9 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 	m.Submenu(tr("Copy"), func(sub *ui.Menu) {
 		item(sub, tr("Copy branch name"), false, func() { a.notifyCopied(services, "branch name", branch.Name) })
 		item(sub, tr("Copy web URL"), webURL == "" || branch.UpstreamGone, func() { a.notifyCopied(services, "web URL", webURL) })
+		if !branch.UpstreamGone {
+			a.copyDeepLinkItem(sub, services, a.branchDeepLink(branch.UpstreamRemote, branch.UpstreamBranch))
+		}
 	})
 	m.Submenu(tr("Create"), func(sub *ui.Menu) {
 		item(sub, tr("Check out new branch from here"), busy, func() { a.openBranchForm(branch.Name) })

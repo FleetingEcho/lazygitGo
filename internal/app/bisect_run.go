@@ -110,6 +110,7 @@ func (a *app) startBisectRun() {
 	a.bisectRun = bisectRunUI{command: command, cancel: cancel, done: finished, current: expected, step: 1}
 	var done string
 	var runErr error
+	a.actionKind = workBisect
 	a.beginRepositoryActionMessage("", "", func(context.Context, repository.Session) error {
 		defer close(finished)
 		defer cancel()

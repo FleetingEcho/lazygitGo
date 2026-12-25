@@ -265,14 +265,22 @@ type shell struct {
 	// activity is the Activity Center overlay across every open repository.
 	activity              activityCenterState
 	notificationHistories map[string]*notificationHistory
+	// notices are the system's notifications.
+	notices *desktopNotices
+	// work is what goes on in all tabs.
+	work *workTracker
 	// fileDragOver tracks whether files or folders are currently dragged over
 	// the window so the drop cue can appear without rebuilding the page.
 	fileDragOver bool
 	// pending are the changes a menu, a shortcut or a click asked for while a
 	// frame was reading the tabs; they run once the frame is built.
 	pending []func()
+	// deepLinks are the lazygitgo:// links not followed yet.
+	deepLinks deepLinkState
 
 	windowActivity windowActivity
+	sleep          sleepWatch
+	windowShortcut *windowShortcut
 	// Refresh the other tabs too when the user returns from the tray.
 	refreshAllOnFocus bool
 	// refreshStop ends the auto-refresh timer when the window closes.
@@ -328,9 +336,14 @@ func newShell(opener repositoryOpener) *shell {
 		settingsLoaded:        true,
 		notificationHistories: make(map[string]*notificationHistory),
 	}
+	s.notices = newDesktopNotices(func(fn func()) { s.update(fn) })
+	s.work = newWorkTracker()
+	s.work.awakeOff = func() bool { return s.currentSettings().KeepAwakeOff }
+	s.work.ended = s.operationFinished
 	// Tests without a native window retain their update collector. The real
 	// window replaces this with one that does not set the revision itself.
 	s.postMain = func(fn func()) { s.update(fn) }
+	s.windowShortcut = &windowShortcut{system: globalShortcuts, post: func(fn func()) { s.update(fn) }}
 	return s
 }
 
@@ -411,8 +424,11 @@ func (s *shell) startCacheGC() {
 func (s *shell) newTab(path string) *tab {
 	a := newApp(s.opener)
 	a.notificationHistories = s.notificationHistories
+	a.notices = s.notices
+	a.work = s.work
 	a.window = s.window
 	a.authorAvatars = s.authorAvatars
+	a.windowShortcut = s.windowShortcut
 	// Run every page's callbacks on the UI thread, but paint only when that
 	// page is active or its tab metadata changed. Window.Update cannot make
 	// that distinction: it repaints the visible page after every callback,
@@ -491,6 +507,8 @@ func (s *shell) newTab(path string) *tab {
 	a.onHostingAccessChanged = func() { s.spreadHostingAccess(a) }
 	a.onIssueTrackersChanged = func() { s.spreadIssueTrackers(a) }
 	a.onGitToolsChanged = func() { s.spreadGitTools(a) }
+	a.onSettingsReplaced = func(languageServers bool) { s.spreadSettings(a, languageServers) }
+	a.latestSettings = func() appSettings { s.pullSettings(); return s.settings }
 	a.cacheOpenRoots = func() []string {
 		roots := make([]string, 0, len(s.tabs))
 		for _, t := range s.tabs {
@@ -562,6 +580,8 @@ func (s *shell) newTab(path string) *tab {
 		return s.windowActivity == windowForeground && s.activeApp() == a
 	}
 	a.repositoryWatchActive = foreground
+	a.sleeping = func() bool { return s.sleep.held }
+	a.reconnectRemote = func() { s.reconnectPage(a) }
 	a.externalRefresh = func() {
 		if foreground() {
 			a.requestQuietRefresh()

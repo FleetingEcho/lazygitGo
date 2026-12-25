@@ -70,10 +70,12 @@ func (a *app) receiveLocalTransferDrop(data mygotransfer.Data, directory string)
 	}
 	job := &localTransferJob{cancel: cancel, progress: localTransferProgress{Preparing: true}}
 	state.jobs[id] = job
+	work := a.beginWork(workTransfer, finishedOperation{message: tr("Copy complete"), failure: tr("Copy failed")})
 	a.publishLocalTransfer(generation, root, id)
 
 	go func() {
 		defer a.recoverBackground()
+		defer a.abandonWork(work)
 		defer cancel()
 		var lastPublished time.Time
 		publish := func(progress localTransferProgress, force bool) {
@@ -89,16 +91,20 @@ func (a *app) receiveLocalTransferDrop(data mygotransfer.Data, directory string)
 					return
 				}
 				job.progress = progress
+				work.progress(float64(progress.CompletedBytes)/float64(max(progress.TotalBytes, 1)), !progress.Preparing && progress.TotalBytes > 0)
 				a.publishLocalTransfer(generation, root, id)
 			})
 		}
 		destinations, copyErr := performLocalTransferDropForUI(ctx, root, directory, sources, func(progress localTransferProgress) {
 			publish(progress, !progress.Preparing && progress.CompletedItems == 0 && progress.CompletedBytes == 0)
 		})
+		work.land()
 		a.update(func() {
 			if !a.currentLocalTransfer(generation, root, id) {
+				work.cancel()
 				return
 			}
+			work.finish(copyErr)
 			delete(a.localTransfers.jobs, id)
 			toast := appToast{id: localTransferToastID(id), timeout: 7 * time.Second}
 			switch {

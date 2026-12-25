@@ -209,6 +209,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			a.resume = resume
 			a.installOpenedRepository(session, snapshot)
 			a.checkGitAfterOpen(false)
+			a.followLinkTarget()
 			a.fetchAfterOpen()
 		})
 		return
@@ -305,6 +306,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		defer func() {
 			a.fetchAfterOpen()
 			a.loadWaitingRequests()
+			a.followLinkTarget()
 			if a.refreshPending {
 				a.requestQuietRefresh()
 			}
@@ -615,6 +617,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.commandLogOpen = false
 	a.lastAutoFetch, a.lastFetched = time.Time{}, time.Time{}
 	a.fetching, a.fetchAgain, a.fetchNoticeClosed = nil, false, false
+	a.resetLFS()
 	a.prSetupBusy = false
 	a.confirm = nil
 	a.commitSelectionMode = false
@@ -1142,6 +1145,8 @@ func (a *app) beginRepositoryActionMessage(
 ) {
 	successDetail := a.actionDetail
 	a.actionDetail = ""
+	kind := a.actionKind
+	a.actionKind = workOther
 	if a.actionBusy || a.session == nil {
 		return
 	}
@@ -1162,6 +1167,11 @@ func (a *app) beginRepositoryActionMessage(
 	}
 	a.actionBusy = true
 	a.startAction(message)
+	if kind == workOther {
+		kind = workKindOf(message)
+	}
+	work := a.beginWork(kind, finishedOperation{message: message})
+	a.actionWork = work
 	startedAction = &actionRun{app: a, started: a.actionStarted}
 	a.actionError = ""
 	a.actionFailure = nil
@@ -1174,6 +1184,7 @@ func (a *app) beginRepositoryActionMessage(
 	go func() {
 		defer a.finishFileMutationAsync(mutationSerial, repositoryGeneration)
 		defer a.recoverBackground()
+		defer a.abandonWork(work)
 		classifier, _ := session.(repository.PermissionClassifier)
 		if classifier != nil {
 			classifier.ForgetPermission()
@@ -1215,10 +1226,13 @@ func (a *app) beginRepositoryActionMessage(
 			snapshot = left
 			read = true
 		}
+		work.land()
 		a.update(func() {
 			if repositoryGeneration != a.generation {
+				work.cancel()
 				return
 			}
+			work.finish(err)
 			a.actionBusy = false
 			defer func() {
 				a.finishFileMutation(mutationSerial)
@@ -1379,6 +1393,10 @@ func (a *app) recordActionFailure(log *repository.CommandLog, start, end uint64,
 }
 
 func (a *app) beginRefresh() {
+	if a.connectionLost() {
+		a.reconnect()
+		return
+	}
 	if a.workspaceTab == sectionOverview {
 		// The Overview's own reads are not part of the repository snapshot.
 		a.refreshCockpit()

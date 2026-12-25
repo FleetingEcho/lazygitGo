@@ -29,7 +29,7 @@ func LaunchInBackground() (bool, error) {
 	}
 	defer null.Close()
 
-	command := exec.Command(executable, os.Args[1:]...)
+	command := exec.Command(executable, detachedArguments(commandLine(), os.Args[1:])...)
 	command.Env = append(os.Environ(), DetachedLaunchEnvironment+"=1")
 	command.Stdin = null
 	command.Stdout = null

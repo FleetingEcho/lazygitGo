@@ -302,3 +302,38 @@ func TestManagerConcurrentAcquisitionStress(t *testing.T) {
 		t.Fatalf("retained %d connections after stress test", remaining)
 	}
 }
+
+func TestAcquireInsteadSharesOneSuccessorRealOpenSSH(t *testing.T) {
+	manager, profile := openSSHManager(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	old, err := manager.Acquire(ctx, profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	if err := old.Client().Ping(ctx); err != nil {
+		t.Fatalf("a live connection did not answer: %v", err)
+	}
+	first, err := manager.AcquireInstead(ctx, profile, old.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := manager.AcquireInstead(ctx, profile, old.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if first.Client() == old.Client() || second.Client() != first.Client() {
+		t.Fatal("two users of one stale connection did not share its successor")
+	}
+	// What still runs on the old connection keeps it.
+	if err := old.Client().Ping(ctx); err != nil {
+		t.Fatalf("replacing a connection cut off its user: %v", err)
+	}
+	_ = first.Client().Close()
+	if err := first.Client().Ping(ctx); err == nil {
+		t.Fatal("a closed connection answered")
+	}
+}

@@ -202,6 +202,7 @@ func (a *app) settingsModal() {
 	modalOverlay(func() bool { return a.settingsUI.open && a.hookDialogOpen() }, a.hookDialog)
 	a.cacheRepositoriesModal()
 	a.settingsModifiedModal()
+	a.settingsImportModal()
 	a.customCommandModal()
 	a.customLanguageServerModal()
 	a.editorFormatterModal()
@@ -255,7 +256,7 @@ func (a *app) settingsDialog() {
 		trackUI()
 		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open ||
 			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.lsp.customForm.Open || a.ssh.profileFormOpen || a.identity.formOpen ||
-			a.settingsUI.themeEditorOpen || a.effectEditor.open || a.settingsUI.formatterForm.open || a.settingsUI.snippetForm.open
+			a.settingsUI.themeEditorOpen || a.effectEditor.open || a.settingsUI.formatterForm.open || a.settingsUI.snippetForm.open || a.lfs.open || a.settingsUI.transfer.open
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
@@ -543,6 +544,7 @@ func (a *app) settingsPage(page int) {
 		settingsSection(a.updatesSettings)
 	case settingsPageCache:
 		settingsSection(a.cacheSettings)
+		settingsSection(a.settingsTransferSettings)
 	default:
 		a.appearanceSettings()
 	}
@@ -1210,7 +1212,15 @@ func (a *app) behaviorSettings() {
 			inverted("Show user banner", "Your Git name and email at the bottom of the workspace sidebar", &a.settings.HideUserBanner)
 			inverted("Show email in user banner", "Show your Git email under your name in the user banner", &a.settings.HideUserBannerEmail)
 			ui.Divider()
+			a.windowShortcutSetting()
+			ui.Divider()
 			a.closeBehaviorSetting()
+			ui.Divider()
+			a.loginStartSetting()
+			ui.Divider()
+			a.desktopNotificationSettings()
+			ui.Divider()
+			inverted("Keep the computer awake during long work", "A clone, fetch, pull, push, file transfer or bisect test run is not cut short by sleep. The display may still turn off.", &a.settings.KeepAwakeOff)
 			ui.Divider()
 			a.safetyJournalSetting()
 			ui.Divider()
@@ -1875,6 +1885,9 @@ func (a *app) gitLFSSettings() {
 			return tr("Not found")
 		})).Label(tr("git-lfs path")).Style(s.Grow(1))
 		recordedField(input.Element)
+		ui.Show(live(func() bool { return a.session != nil }), func() {
+			settingsOptionButton(tr("Manage Git LFS"), func() bool { return false }).OnClick(handler(a.openLFS))
+		})
 	})
 	// Only trouble needs a line of its own.
 	problem := func() string {

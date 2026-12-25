@@ -227,6 +227,7 @@ func showMainWindow() {
 	if mainWindow == nil || mainWindow.IsDestroyed() {
 		return
 	}
+	unhideApplication()
 	if mainWindow.IsMinimized() {
 		mainWindow.Restore()
 	}
@@ -306,6 +307,7 @@ func (s *shell) bindWindowClose(win interface {
 		quitting = false
 		closing := append([]*tab(nil), s.tabs...)
 		if tabsNeedAnswer(closing) {
+			unhideApplication()
 			win.Show()
 			win.Focus()
 		}

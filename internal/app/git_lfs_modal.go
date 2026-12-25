@@ -62,6 +62,7 @@ func gitLFSPathProblem(err error) string {
 func (a *app) gitToolsChanged() {
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.resolveGitLFSNotice()
+	a.loadLFS()
 	if a.session != nil {
 		a.beginRefresh()
 	}

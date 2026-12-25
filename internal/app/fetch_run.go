@@ -56,6 +56,9 @@ func (a *app) performFetch(run *fetchRun, session repository.Session, prune bool
 					return false
 				}
 				run.progress = progress
+				if run.manual {
+					a.actionWork.progress(gitProgress(progress.Phase, progress.Percent, progress.Known))
+				}
 				if next {
 					a.requestQuietRefresh()
 				}

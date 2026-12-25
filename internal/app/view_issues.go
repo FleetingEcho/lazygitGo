@@ -73,6 +73,8 @@ type issuesUIState struct {
 	creating bool // the new-issue dialog is open
 	newTitle string
 	newBody  string
+	// newFields are the labels, assignees and milestone chosen for it.
+	newFields [issueFieldCount][]pickItem
 	// templates are the project's descriptions to begin an issue with, and
 	// template the name of the one in use, which began as given.
 	templates  []requestTemplate
@@ -347,7 +349,7 @@ type issueChange struct {
 	run          func(context.Context, forge.IssueClient, forge.Issue) error
 	expect       func([]forge.Discussion, forge.IssueDetail) []forge.Discussion
 	after        func()
-	failed       func()
+	failed       func(error)
 }
 
 // changeIssue runs one change and reads the issue again. saying is what the
@@ -389,7 +391,7 @@ func (a *app) changeIssue(change issueChange) {
 					st.detail = before
 				}
 				if change.failed != nil {
-					change.failed()
+					change.failed(err)
 				}
 				if shown {
 					st.writeErr = safeError(err)
@@ -441,7 +443,7 @@ func (a *app) postIssueComment() {
 			return append(comments, forge.Discussion{ID: pendingComment, Author: viewer, AuthorAvatar: detail.ViewerAvatar,
 				Body: body, CreatedAt: time.Now()})
 		},
-		failed: func() {
+		failed: func(error) {
 			back := func(now string) string {
 				if strings.TrimSpace(now) == "" {
 					return written
@@ -583,6 +585,7 @@ func (a *app) submitNewIssue() {
 	generation := a.generation
 	page := a.issueWorkContext()
 	uploader := a.uploader()
+	fields := newIssueChange(st.newFields)
 	go func() {
 		defer a.recoverBackground()
 		var created forge.Issue
@@ -590,19 +593,29 @@ func (a *app) submitNewIssue() {
 			created, err = client.CreateIssue(ctx, title, body)
 			return err
 		}, &body)
+		lost := forge.PostedWithoutFiles(err)
+		var unset error
+		if err == nil || lost {
+			ctx, cancel := hostingWriteContext(page, 0)
+			unset = client.EditIssue(ctx, created, fields)
+			cancel()
+		}
 		a.updateChanged(func() bool {
+			if unset != nil {
+				a.notify("error", "Created, but not all its labels, assignees or milestone were set", fmt.Sprintf("#%d %s: %s", created.Number, created.Title, safeError(unset)))
+			}
 			if generation != a.generation {
-				return a.notifyLeftWrite("The issue was not created", title, err)
+				return a.notifyLeftWrite("The issue was not created", title, err) || unset != nil
 			}
 			st := &a.issues
 			st.submitting = false
-			lost := forge.PostedWithoutFiles(err)
 			if err != nil && !lost {
 				st.createErr = safeError(err)
 				a.notify("error", "The issue was not created", st.createErr)
 				return true
 			}
 			st.creating, st.newTitle, st.newBody, st.template, st.given = false, "", "", "", ""
+			st.newFields = [issueFieldCount][]pickItem{}
 			st.filter, st.search, st.applied = 0, "", ""
 			st.created, st.detail, st.detailFor = &created, nil, 0
 			// The new issue is listed without the search it may not match.
@@ -611,7 +624,7 @@ func (a *app) submitNewIssue() {
 			}
 			if lost {
 				a.notify("error", "Created, but its files were not added", safeError(err))
-			} else {
+			} else if unset == nil {
 				a.notify("success", "Created the issue", fmt.Sprintf("#%d %s", created.Number, created.Title))
 			}
 			a.loadIssues()

@@ -366,6 +366,7 @@ func (a *app) startCustomCommand(command, label string) uint64 {
 	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
 	a.customCommandCancel = cancel
 	a.customCommandRunning = true
+	work := a.beginWork(workOther, finishedOperation{message: tr("Command finished"), failure: tr("Command failed")})
 	a.customCommandDone = make(chan struct{})
 	jobDone := a.customCommandDone
 	// Publish the running entry immediately, including when the log modal was
@@ -376,7 +377,9 @@ func (a *app) startCustomCommand(command, label string) uint64 {
 		// closing repository, has ended the context by now.
 		cancelled := ctx.Err() != nil
 		complete(output, failed)
+		work.land()
 		a.update(func() {
+			defer work.cancel()
 			if job == a.customCommandSeq {
 				a.customCommandRunning = false
 				a.customCommandCancel = nil
@@ -390,6 +393,7 @@ func (a *app) startCustomCommand(command, label string) uint64 {
 				return
 			}
 			if failed {
+				work.finish(errCommandFailed)
 				a.notifyToast(appToast{
 					kind:        "error",
 					title:       tr("Command failed"),
@@ -400,12 +404,14 @@ func (a *app) startCustomCommand(command, label string) uint64 {
 				})
 				return
 			}
+			work.finish(nil)
 			a.notify("success", label, tr("The command completed. Its output is in the command log."))
 			a.requestQuietRefresh()
 		})
 	}
 	go func() {
 		defer a.recoverBackground()
+		defer a.abandonWork(work)
 		defer close(jobDone)
 		defer cancel()
 		output, err := runTrustedShellCommandStream(ctx, root, expanded, func(text string) {

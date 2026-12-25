@@ -1226,6 +1226,7 @@ func (a *app) closeAllForms() {
 	a.showWorktreeForm = false
 	a.showWorktreeMoveForm = false
 	a.worktreeSparse.open = false
+	a.resetLFS()
 	a.showWorktreeLockForm = false
 	a.showWorktreeRepairForm = false
 	a.showWorktreePruneForm = false
@@ -1305,6 +1306,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.showWorktreeForm, "showWorktreeForm"},
 		{a.showWorktreeMoveForm, "showWorktreeMoveForm"},
 		{a.worktreeSparse.open, "worktreeSparse"},
+		{a.lfs.open, "gitLFS"},
 		{a.showWorktreeLockForm, "showWorktreeLockForm"},
 		{a.showWorktreeRepairForm, "showWorktreeRepairForm"},
 		{a.showWorktreePruneForm, "showWorktreePruneForm"},

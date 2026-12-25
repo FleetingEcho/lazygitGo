@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/sshpool"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
@@ -50,6 +51,11 @@ func (o appSSHRepositoryOpener) OpenPlainRemote(ctx context.Context, location wo
 	if err != nil {
 		return nil, err
 	}
+	return openPlainRemoteWith(lease, location)
+}
+
+// openPlainRemoteWith opens the folder over lease, which the folder then owns.
+func openPlainRemoteWith(lease *sshpool.Lease, location workspace.Location) (*plainRemoteFolder, error) {
 	client := lease.Client()
 	info, err := client.Stat(location.Root)
 	if err != nil {

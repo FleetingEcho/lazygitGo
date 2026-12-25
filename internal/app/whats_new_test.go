@@ -311,7 +311,16 @@ func TestTheFlitNewsOpensCodeSearch(t *testing.T) {
 	a := h.app
 	a.openWhatsNew()
 	h.refresh()
-	if err := h.tester.Click("Try Flit, our own code search engine, is faster"); err != nil {
+	// Newer features stand above it.
+	const try = "Try Flit, our own code search engine, is faster"
+	for range 20 {
+		if testControlFullyVisible(h.tester, try) {
+			break
+		}
+		h.tester.Scroll(ui.Point{X: 640, Y: 400}, 0, 80)
+		h.refresh()
+	}
+	if err := h.tester.Click(try); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()

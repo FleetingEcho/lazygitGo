@@ -822,6 +822,10 @@ func buildStaticCommandSpecs() []commandSpec {
 			return state
 		}, Run: func(ctx commandContext) { ctx.App.toggleDiffWhitespace() }},
 	)
+	specs = append(specs,
+		commandSpec{ID: "settings/export", Label: "Export settings", Detail: "Save the settings to a file, without passwords and tokens", Keywords: []string{"settings", "backup", "move", "transfer", "json"}, Group: commandGroupApplication, Glyph: exportIcon, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openSettingsTransfer((*app).confirmExportSettings) }},
+		commandSpec{ID: "settings/import", Label: "Import settings", Detail: "Choose a file, see what it changes and pick what to take over", Keywords: []string{"settings", "restore", "move", "transfer", "json"}, Group: commandGroupApplication, Glyph: importIcon, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openSettingsTransfer((*app).importSettings) }},
+	)
 	specs = append(specs, commandSpec{ID: "commands/customize", Label: "Customize commands", Detail: "Add, edit or remove custom shell commands", Keywords: []string{"custom commands", "settings"}, Group: commandGroupApplication, Glyph: settingsIcon, Resolve: func(ctx commandContext) commandState {
 		state := appState(ctx)
 		state.ContextScore = 0
@@ -914,6 +918,7 @@ func buildStaticCommandSpecs() []commandSpec {
 	specs = append(specs, requestCommandSpecs()...)
 	specs = append(specs, openingCommandSpecs()...)
 	specs = append(specs, hookAndFilterCommandSpecs()...)
+	specs = append(specs, lfsCommandSpecs()...)
 	return specs
 }
 

@@ -236,6 +236,15 @@ func requestCommandSpecs() []commandSpec {
 				a.setWorkspaceTab(sectionIssues)
 				a.openNewIssue()
 			}),
+		command("issues/labels", "Choose issue labels", "Add labels to the chosen issue, or take them off",
+			[]string{"issue", "label", "tag", "category", "edit"}, tagsIcon, sectionIssues, (*app).issueFieldProblem,
+			func(a *app) { a.chooseIssueField(issueLabels) }),
+		command("issues/assignees", "Choose issue assignees", "Say who works on the chosen issue",
+			[]string{"issue", "assign", "assignee", "people", "owner"}, personIcon, sectionIssues, (*app).issueFieldProblem,
+			func(a *app) { a.chooseIssueField(issueAssignees) }),
+		command("issues/milestone", "Choose issue milestone", "Put the chosen issue in a milestone, or take it out",
+			[]string{"issue", "milestone", "release", "plan"}, milestoneIcon, sectionIssues, (*app).issueFieldProblem,
+			func(a *app) { a.chooseIssueField(issueMilestone) }),
 	}
 }
 
