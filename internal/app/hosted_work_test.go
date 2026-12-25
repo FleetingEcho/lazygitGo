@@ -211,6 +211,15 @@ func (g *giteaHost) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(rest, "contents/") && r.Method == http.MethodGet:
 		text := g.git("show", r.URL.Query().Get("ref")+":"+strings.TrimPrefix(rest, "contents/")) + "\n"
 		answer(http.StatusOK, map[string]any{"type": "file", "encoding": "base64", "sha": "blob", "content": base64.StdEncoding.EncodeToString([]byte(text))})
+	case strings.HasPrefix(rest, "issues/comments/") && !strings.Contains(rest, "/assets"):
+		said := g.comment(strings.TrimPrefix(rest, "issues/comments/"))
+		if text, ok := body["body"].(string); ok && said != nil && r.Method == http.MethodPatch {
+			said["body"] = text
+		}
+		if said == nil {
+			said = map[string]any{}
+		}
+		answer(http.StatusOK, said)
 	case strings.HasPrefix(rest, "contents/"), strings.HasPrefix(rest, "issues/comments/"):
 		answer(http.StatusOK, map[string]any{})
 	case number > 0 && r.Method == http.MethodPatch:
@@ -288,6 +297,20 @@ func (g *giteaHost) git(args ...string) string {
 
 func (g *giteaHost) span(pull map[string]any, dots string) string {
 	return pull["merge_base"].(string) + dots + pull["head"].(map[string]any)["sha"].(string)
+}
+
+// comment is one that was made of the first request, by its id, or nil.
+func (g *giteaHost) comment(id string) map[string]any {
+	all := slices.Clone(g.talk)
+	for _, lines := range g.lines {
+		all = append(all, lines...)
+	}
+	for _, said := range all {
+		if fmt.Sprint(said["id"]) == id {
+			return said
+		}
+	}
+	return nil
 }
 
 // part is what the server says of one side of a request.

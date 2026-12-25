@@ -971,7 +971,10 @@ func (a *app) beginChangeRequestMutation(mutation forge.Mutation) {
 	uploader := a.uploader()
 	// It shows at once, and its box is free again.
 	drafts := cr.draftsOf(key)
-	sent := drafts.take(mutation.Kind)
+	var sent sentDraft
+	if mutation.WasBody == "" {
+		sent = drafts.take(mutation.Kind)
+	}
 	cr.setDraftsOf(key, drafts)
 	before := cr.detail
 	var expected *forge.Detail

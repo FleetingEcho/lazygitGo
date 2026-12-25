@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -96,7 +97,7 @@ func (a *app) readMarkdownSized(text string, rules issueRules, options hostedRea
 		// Which one a box stands for would be a guess.
 		options.onTask = nil
 	}
-	return mdeditor.Editor(doc, safeMarkdownOptions(mdeditor.Options{
+	shown := mdeditor.Editor(doc, safeMarkdownOptions(mdeditor.Options{
 		Preset:     mdeditor.Simple,
 		Toolbar:    &mdeditor.ToolbarOptions{},
 		ReadOnly:   true,
@@ -110,7 +111,13 @@ func (a *app) readMarkdownSized(text string, rules issueRules, options hostedRea
 		LoadImage:  options.loadImage,
 		OnLink:     options.onLink,
 		OnTask:     options.onTask,
-	})).Element
+	}))
+	// It fills what it is in, and two of them would share the room evenly,
+	// whichever has more to say.
+	shown.Root.Style(s.Grow(0), s.NoShrink(true), s.Height(s.Auto))
+	// A line alone is no taller than that.
+	shown.Text().Style(s.MinHeight(0))
+	return shown.Element.Style(s.Grow(0), s.NoShrink(true))
 }
 
 // hostedTextTheme is the look of the box the texts are written in, but that a
@@ -214,14 +221,84 @@ func withTask(text string, task int, checked bool) (string, bool) {
 func (a *app) requestDescription(item forge.ChangeRequest, text string) {
 	// Gerrit's is the commit message: a change of it is a new patch set.
 	canTick := func() bool { return item.Provider != forge.Gerrit && a.canEditRequest() }
+	a.tickableMarkdown(text, a.requestMarkdownOptions, canTick, func(task int, checked bool) { a.tickRequestTask(item, task, checked) })
+}
+
+// tickableMarkdown shows a text whose tasks can be ticked while canTick says so.
+func (a *app) tickableMarkdown(text string, options func() *hostedReading, canTick func() bool, tick func(task int, checked bool)) {
+	if len(writtenTasks(text)) == 0 {
+		a.hostingMarkdown(text, options)
+		return
+	}
 	ui.DynamicOn(live(canTick), func(can bool) {
 		a.hostingMarkdown(text, func() *hostedReading {
-			options := *a.requestMarkdownOptions()
-			if can {
-				options.onTask = func(task int, checked bool) { a.tickRequestTask(item, task, checked) }
+			reading := options()
+			if reading == nil || !can {
+				return reading
 			}
-			return &options
+			ticking := *reading
+			ticking.onTask = tick
+			return &ticking
 		})
+	})
+}
+
+// requestCommentMarkdown shows one part of a request's comment, whose tasks its
+// author can tick. before is how many tasks the parts above it have.
+func (a *app) requestCommentMarkdown(d forge.Discussion, text string, before int) {
+	canTick := func() bool {
+		return d.CommentID != "" && d.CommentID != pendingComment && !d.System && a.requestCommentMine(d.Author) && !a.requestReadOnly()
+	}
+	a.tickableMarkdown(text, a.requestMarkdownOptions, canTick, func(task int, checked bool) {
+		ticked, ok := withTask(d.Body, before+task, checked)
+		if !ok || !canTick() {
+			return
+		}
+		a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationEdit, Body: ticked, WasBody: d.Body, Discussion: d})
+	})
+}
+
+// issueText shows an issue's description, or a comment on it, whose tasks can
+// be ticked by who may edit the text.
+func (a *app) issueText(detail forge.IssueDetail, comment forge.Discussion, description bool) {
+	canTick := func() bool {
+		if !a.canWriteIssues() {
+			return false
+		}
+		if description {
+			return detail.CanEdit
+		}
+		return comment.CommentID != "" && detail.Viewer != "" && strings.EqualFold(comment.Author, detail.Viewer)
+	}
+	a.tickableMarkdown(comment.Body, func() *hostedReading { return a.issues.md }, canTick, func(task int, checked bool) {
+		ticked, ok := withTask(comment.Body, task, checked)
+		if !ok || !canTick() {
+			return
+		}
+		change := issueChange{saying: "Applying the change…", done: "Comment changed"}
+		change.run = func(page context.Context, c forge.IssueClient, issue forge.Issue) error {
+			ctx, cancel := hostingWriteContext(page, 0)
+			defer cancel()
+			if description {
+				issue.Body = comment.Body
+				return c.EditIssueBody(ctx, issue, ticked)
+			}
+			return c.EditIssueComment(ctx, issue, comment, ticked)
+		}
+		if description {
+			change.done = "Changed the issue"
+			change.expectBody = ticked
+		} else {
+			change.expect = func(comments []forge.Discussion, _ forge.IssueDetail) []forge.Discussion {
+				for i := range comments {
+					if comments[i].CommentID == comment.CommentID {
+						comments[i].Body = ticked
+					}
+				}
+				return comments
+			}
+		}
+		a.changeIssue(change)
 	})
 }
 
@@ -240,6 +317,13 @@ func (a *app) tickRequestTask(item forge.ChangeRequest, task int, checked bool) 
 	edit := forge.RequestEdit{Title: title, Body: ticked, WasTitle: title, WasBody: body, Target: item.TargetBranch, WasTarget: item.TargetBranch}
 	a.beginRequestWrite(item, requestWrite{
 		kind: forge.ActionEdit, done: "Changed the request",
-		run: func(ctx context.Context, client forge.Client) error { return client.EditRequest(ctx, item, edit) },
+		run: func(ctx context.Context, client forge.Client) error {
+			err := client.EditRequest(ctx, item, edit)
+			if errors.Is(err, forge.ErrEditedMeanwhile) {
+				// No text of the reader's waits in a box here.
+				return forge.ErrTextChanged
+			}
+			return err
+		},
 	})
 }

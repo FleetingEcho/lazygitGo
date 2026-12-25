@@ -70,6 +70,9 @@ type RequestEdit struct {
 // ErrEditedMeanwhile refuses an edit of a text that someone else has changed.
 const ErrEditedMeanwhile = Notice("It was changed on the server meanwhile. Your text is kept: refresh, then look at the new one before you save")
 
+// ErrTextChanged refuses to tick a task of a text that someone else has changed.
+const ErrTextChanged = Notice("The text was changed on the server meanwhile. Refresh to see the new one, then try again")
+
 // ErrReviewerNotTaken is a server that answered without an error and still did
 // not list the reviewer, as GitLab Free does with more than one.
 const ErrReviewerNotTaken = Notice("The server did not take every reviewer. Its plan may allow only one for each request")

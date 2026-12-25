@@ -48,6 +48,9 @@ type IssueDetail struct {
 	// Images gives, for an image address in a body that only a signed-in
 	// browser can open, one that opens without, for a few minutes.
 	Images map[string]string
+	// CanEdit says the account may change the description. It is only looked up
+	// for a description with tasks, which is all it decides.
+	CanEdit bool
 }
 
 // IssueCounts is how many issues are open and closed. A server that cannot
@@ -71,6 +74,10 @@ type IssueClient interface {
 	GetIssue(ctx context.Context, issue Issue) (IssueDetail, error)
 	CommentIssue(ctx context.Context, issue Issue, body string) error
 	DeleteIssueComment(ctx context.Context, issue Issue, comment Discussion) error
+	// EditIssueBody and EditIssueComment give a text that is on the server
+	// another wording. They refuse when it is no longer the one given.
+	EditIssueBody(ctx context.Context, issue Issue, body string) error
+	EditIssueComment(ctx context.Context, issue Issue, comment Discussion, body string) error
 	// SetIssueOpen closes the issue or opens it again.
 	SetIssueOpen(ctx context.Context, issue Issue, open bool) error
 	CreateIssue(ctx context.Context, title, body string) (Issue, error)
@@ -528,6 +535,7 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 			detail.Viewer = viewer.Username
 		}
 	}
+	detail.CanEdit = c.canEditIssueBody(ctx, tool, read, detail.Viewer)
 	comments := base + "/comments?per_page=100"
 	switch tool {
 	case "glab":

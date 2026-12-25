@@ -56,6 +56,10 @@ func addIssueEditWords(all catalogSet) {
 		"The server accepted the request but did not make the whole change. Your account may need more access to the project, or its label rules do not allow it": {
 			"服务器接受了请求，但没有完成全部更改。你的账号可能需要更高的项目权限，或者标签规则不允许", "伺服器接受了請求，但沒有完成全部變更。你的帳號可能需要更高的專案權限，或者標籤規則不允許", "サーバーは要求を受け付けましたが、変更の一部を行いませんでした。より高いプロジェクト権限が必要か、ラベルの規則で許可されていない可能性があります",
 			"El servidor aceptó la petición pero no hizo todo el cambio. Puede que tu cuenta necesite más acceso al proyecto, o que las reglas de etiquetas no lo permitan", "Le serveur a accepté la demande mais n'a pas fait toute la modification. Votre compte a peut-être besoin de plus d'accès au projet, ou les règles d'étiquettes ne le permettent pas", "서버가 요청을 받았지만 변경을 모두 적용하지는 않았습니다. 계정에 프로젝트에 대한 더 높은 권한이 필요하거나 라벨 규칙에서 허용하지 않을 수 있습니다"},
+		"Changed the issue": {"已修改议题", "已修改議題", "課題を変更しました", "Incidencia cambiada", "Ticket modifié", "이슈를 변경했습니다"},
+		"The text was changed on the server meanwhile. Refresh to see the new one, then try again": {
+			"期间服务器上的文字已被改动。请刷新查看新内容，然后再试", "期間伺服器上的文字已被修改。請重新整理查看新內容，然後再試", "その間にサーバー側で文章が変更されました。更新して新しい内容を確認してから、もう一度お試しください",
+			"Entretanto el texto cambió en el servidor. Actualiza para ver el nuevo e inténtalo otra vez", "Le texte a été modifié entre-temps sur le serveur. Actualisez pour voir le nouveau, puis réessayez", "그사이 서버에서 글이 변경되었습니다. 새로 고쳐 새 내용을 확인한 후 다시 시도하세요"},
 	})
 }
 

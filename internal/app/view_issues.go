@@ -408,8 +408,10 @@ type issueChange struct {
 	saying, done string
 	run          func(context.Context, forge.IssueClient, forge.Issue) error
 	expect       func([]forge.Discussion, forge.IssueDetail) []forge.Discussion
-	after        func()
-	failed       func(error)
+	// expectBody is the description it will have, where that is changed.
+	expectBody string
+	after      func()
+	failed     func(error)
 }
 
 // changeIssue runs one change and reads the issue again. saying is what the
@@ -426,9 +428,14 @@ func (a *app) changeIssue(change issueChange) {
 	st.busy, st.writeErr = change.saying, ""
 	before := st.detail
 	var expected *forge.IssueDetail
-	if change.expect != nil && before != nil && before.Issue.Number == issue.Number {
+	if (change.expect != nil || change.expectBody != "") && before != nil && before.Issue.Number == issue.Number {
 		detail := *before
-		detail.Comments = change.expect(slices.Clone(detail.Comments), detail)
+		if change.expect != nil {
+			detail.Comments = change.expect(slices.Clone(detail.Comments), detail)
+		}
+		if change.expectBody != "" {
+			detail.Issue.Body = change.expectBody
+		}
 		expected = &detail
 		st.detail = expected
 	}
