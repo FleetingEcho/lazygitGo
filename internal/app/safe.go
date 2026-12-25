@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -232,6 +233,16 @@ func safeMarkdownOptions(o mdeditor.Options) mdeditor.Options {
 	o.OnFontSize = safeEvent(o.OnFontSize)
 	o.OnContentWidth = safeEvent(o.OnContentWidth)
 	o.OpenLocalLink = safeEvent(o.OpenLocalLink)
+	o.OpenWikiLink = safeEvent(o.OpenWikiLink)
+	o.Completers = slices.Clone(o.Completers)
+	for i := range o.Completers {
+		if find := o.Completers[i].Find; find != nil {
+			o.Completers[i].Find = func(query string) (found []mdeditor.Completion) {
+				safeEvent0(func() { found = find(query) })()
+				return found
+			}
+		}
+	}
 	o.FullScreen = safeEvent(o.FullScreen)
 	o.OnImageSettings = safeEvent(o.OnImageSettings)
 	o.OpenMarkdown = safeEvent(o.OpenMarkdown)

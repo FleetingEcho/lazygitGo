@@ -392,6 +392,7 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 - `Cmd/Ctrl+P` quick open, `Cmd/Ctrl+S` save, `Cmd/Ctrl+W` close the file tab.
 - Syntax highlighting, language servers (**Settings → LSP**), blame, Markdown preview and editing.
 - The Markdown preview draws Mermaid diagrams, plays videos and sounds linked by a relative path, folds sections and lets you choose its font size and line height.
+- The Markdown editor completes `[[` with the repository's Markdown files and `@` with people and days, marks misspelled words with the system's dictionaries (**Settings → Editor**), and exports the document as one HTML file with its local pictures in it. GitHub shows `[[links]]` as links in wikis only.
 - Right-click the file tree to create, rename or delete; drag to move.
 - Renaming or moving a file in the tree updates the imports that point to it, when a running language server supports it.
 - **Auto-save** saves a changed file 3 seconds after you stop typing. Turn it off or change the delay in **Settings → Editor**.

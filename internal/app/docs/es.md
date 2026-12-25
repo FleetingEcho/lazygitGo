@@ -392,6 +392,7 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 - `Cmd/Ctrl+P` apertura rápida, `Cmd/Ctrl+S` guardar, `Cmd/Ctrl+W` cerrar la pestaña.
 - Resaltado de sintaxis, servidores de lenguaje (**Configuración → LSP**), blame, vista previa y edición de Markdown.
 - La vista previa de Markdown dibuja diagramas Mermaid, reproduce vídeos y sonidos enlazados con rutas relativas, pliega secciones y permite elegir el tamaño de fuente y la altura de línea.
+- El editor de Markdown completa `[[` con los archivos Markdown del repositorio y `@` con personas y días, marca las palabras mal escritas con los diccionarios del sistema (**Configuración → Editor**) y exporta el documento como un solo archivo HTML con sus imágenes locales. GitHub solo muestra los `[[enlaces]]` como enlaces en las wikis.
 - Clic derecho en el árbol para crear, renombrar o eliminar; arrastra para mover.
 - Al renombrar o mover un archivo en el árbol se actualizan las importaciones que lo usan, si un servidor de lenguaje en ejecución lo admite.
 - El **guardado automático** guarda un archivo modificado 3 segundos después de dejar de escribir. Desactívalo o cambia el retraso en **Configuración → Editor**.

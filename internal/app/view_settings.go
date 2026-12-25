@@ -1496,6 +1496,11 @@ func (a *app) builtInEditorPreferenceSettings() {
 			a.settings.EditorLinkedEditingOff = !on
 			a.settingsChanged()
 		}))
+	settingsSwitch("Check spelling in Markdown", "Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.",
+		bindFunc(func() bool { return !a.settings.MarkdownSpellingOff }, func(on bool) {
+			a.settings.MarkdownSpellingOff = !on
+			a.settingsChanged()
+		}))
 	a.autoSaveSettings()
 	settingsSwitch("Format on save", "Formats a file you save with the shortcut, with its formatter command or language server. Auto-save does not format.",
 		bindFunc(func() bool { return a.settings.EditorFormatOnSave }, func(on bool) {

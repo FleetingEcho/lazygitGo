@@ -77,6 +77,7 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 		buffer           *editor.Buffer
 		canEdit, edit    bool
 		size, lineHeight float32
+		unchecked        bool // the spelling
 		failed           string
 	}
 	failed := ui.NewSignal("")
@@ -87,7 +88,8 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 		}
 		canEdit := !document.readOnly && !document.loading && document.blameRevision == ""
 		return shape{buffer: buffer, canEdit: canEdit, edit: canEdit && a.codeMarkdownEditing(column),
-			size: a.settings.MarkdownFontSize, lineHeight: a.markdownLineHeight(), failed: failed.Get()}
+			size: a.settings.MarkdownFontSize, lineHeight: a.markdownLineHeight(),
+			unchecked: a.settings.MarkdownSpellingOff, failed: failed.Get()}
 	}), func(current shape) {
 		if current.failed != "" {
 			ui.Text(current.failed).Style(s.TextColor(s.Palette.Danger))
@@ -263,6 +265,9 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 			ImageStore:    a.markdownImageStore(state.base, !editing),
 			FileStore:     a.markdownFileStore(state.base, !editing),
 			OpenLocalLink: a.openMarkdownLocalLink(state.base),
+			OpenWikiLink:  a.openMarkdownWikiLink(document),
+			Completers:    a.markdownCompleters(document, state),
+			Spelling:      a.markdownSpellchecker(),
 			DownloadImage: a.downloadMarkdownImage(state.base),
 			OnImageSettings: func(chosen mdeditor.ImageSettings) {
 				a.keepMarkdownImageSettings(chosen, state.base)
@@ -384,6 +389,7 @@ var (
 	markdownCopyIcon     = markdownToolbarIcon(`<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>`)
 	markdownSettingsIcon = markdownToolbarIcon(`<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>`)
 	markdownDownloadIcon = markdownToolbarIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`)
+	markdownExportIcon   = markdownToolbarIcon(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>`)
 )
 
 func markdownIconButton(icon *ui.SVG, label string, disabled func() bool, run func()) ui.Element {
@@ -446,6 +452,9 @@ func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEdi
 			})
 			markdownIconButton(markdownDownloadIcon, tr("Download Markdown"), loading, func() {
 				a.downloadCodeMarkdown(document.path, state.buffer.String())
+			})
+			markdownIconButton(markdownExportIcon, tr("Export as HTML"), loading, func() {
+				a.exportCodeMarkdown(document, state)
 			})
 			// The editor builds the dialog; this toolbar is the app's own, so it
 			// asks the editor to open it.

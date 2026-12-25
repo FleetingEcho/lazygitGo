@@ -112,5 +112,14 @@ var traditionalChineseEditorMessages = sync.OnceValue(func() *mdeditor.Messages 
 	m.NotMarkdown = "%s 不是 Markdown 檔案"
 	m.ImageTooLarge = "剪貼簿中的圖片太大"
 	m.FilesSkipped = "已略過 %d 個不是圖片的檔案"
+
+	m.LinkPreview, m.CopyLink, m.EditLink, m.RemoveLink = "連結預覽", "複製連結", "編輯連結", "移除連結"
+	m.NoSuchHeading = "沒有對應的標題"
+	m.CheckSpelling, m.IgnoreWord, m.LearnWord, m.NoSuggestions = "檢查拼字", "忽略", "加入字典", "沒有建議"
+	m.SortAscending, m.SortDescending = "遞增排序", "遞減排序"
+	m.CopyFiles, m.CopyFilesHint = "複製", "副本和文件放在一起，移動或傳送文件時可以一併帶走。"
+	m.LinkFiles, m.LinkFilesHint = "連結", "文件指向原來的檔案，它們必須留在原處。"
+	m.AddFileDialog, m.AddingFiles = "新增檔案", "正在新增檔案…"
+	m.ReadOnlyFiles, m.FilesInSource = "這份文件是唯讀的，無法新增檔案", "請先返回編輯器再新增檔案"
 	return &m
 })
