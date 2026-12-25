@@ -1,0 +1,826 @@
+package app
+
+import (
+	"cmp"
+	"math"
+	"slices"
+	"sync"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
+)
+
+// Two stories take turns in the country, each countryRound seconds long.
+//
+// In the first a wagon of silver leaves the castle under guard. West of the bridge
+// robbers run out of the wood and stop it. The guards hold them off until a
+// knight gallops up from the castle; the robbers flee, and he rides on with the wagon.
+//
+// In the second a messenger gallops in from the west and up to the castle. Soon
+// the gate opens and a troop marches off to the south: a captain with his banner,
+// riders, foot soldiers two by two, and their wagons.
+//
+// Later in both, a patrol comes through from the east. All the while peasants go
+// about their work, sheep graze, soldiers keep their camp and smoke rises.
+
+const (
+	// countryRate is how many pictures of it show in a second.
+	countryRate  = 20
+	countryRound = 200.0
+	// countryStill is the moment it shows where it stands still.
+	countryStill = 95.0
+	// How fast they go, in units of the country a second.
+	countryWalks, countryRides, countryGallops = 22.0, 30.0, 92.0
+)
+
+// figureRow is one kind of figure: a row of pictures of its movement.
+type figureRow uint8
+
+const (
+	figureKnight figureRow = iota
+	figureCaptain
+	figureRider
+	figureSpear
+	figureFight
+	figureRobber
+	figureRobs
+	figurePeasant
+	figureHoes
+	figureCart
+	figureDray
+	figureSheep
+	figureFlag
+	figureFire
+	figureCrow
+	figureSmoke
+	figureRows
+	// figureGlow is the light of a torch, which has no picture.
+	figureGlow
+)
+
+const (
+	// figureSteps is how many pictures a movement has; one more shows the figure at rest.
+	figureSteps = 8
+	// figureCell is how large a picture is, in pixels, and figureUnit a length in it: a
+	// man is some 1.6 high. figureWide is how large it shows in the country.
+	figureCell, figureUnit, figureWide = 128, 43.0, 62.0
+	// figureFootX and figureFootY are where in its picture a figure stands.
+	figureFootX, figureFootY = 60.0, 120.0
+)
+
+var figureCanvas = sync.OnceValue(func() *ui.Canvas {
+	return ui.NewCanvas((figureSteps+1)*figureCell, int(figureRows)*figureCell)
+})
+
+// countryFigure is one of the moment, whose feet are at x and y.
+type countryFigure struct {
+	row  figureRow
+	step int
+	x, y float64
+	// size is 1 for the usual, and left is set where it faces that way.
+	size, alpha float64
+	left        bool
+}
+
+// limb is a leg or an arm through points, in one color with an outline.
+func (m *mapPen) limb(width float64, ink s.Color, points ...mapPoint) {
+	m.quill(points, width+3.4, m.mapInks.line)
+	m.quill(points, width, ink)
+}
+
+// figure paints a picture of the atlas.
+func (m *mapPen) figure(row figureRow, step int) {
+	const u = figureUnit
+	left, foot := float64(step*figureCell)+figureFootX, float64(int(row)*figureCell)+figureFootY
+	at := func(x, y float64) mapPoint { return mapPoint{left + x*u, foot + y*u} }
+	all := func(points ...mapPoint) []mapPoint {
+		out := make([]mapPoint, len(points))
+		for i, q := range points {
+			out[i] = at(q[0], q[1])
+		}
+		return out
+	}
+	rests := step == figureSteps
+	phase := 2 * math.Pi * float64(step) / figureSteps
+	line := m.mapInks.line
+	const thin = 2.2
+
+	// leg goes from the hip to a foot that swings, bent at its knee.
+	leg := func(hipX, hipY, swing, lift, knee, turn, width float64, ink s.Color) {
+		sin, cos := math.Sincos(phase + turn)
+		if rests {
+			sin, cos = 0.12*math.Copysign(1, math.Sin(turn+0.4)), -1
+		}
+		fx, fy := hipX+swing*sin, -lift*max(cos, 0)
+		m.limb(width*u, ink, at(hipX, hipY), at((hipX+fx)/2+knee*max(cos, 0.15), (hipY+fy)/2), at(fx, fy))
+	}
+	bob := 0.0
+	if !rests {
+		bob = -0.035 * math.Abs(math.Sin(phase))
+	}
+
+	horse := func(coat s.Color, cloth *s.Color) {
+		far := shade(coat, 0.72)
+		leg(-0.36, -0.62, 0.24, 0.16, -0.1, math.Pi/2, 0.085, far)
+		leg(0.44, -0.62, 0.24, 0.18, 0.1, math.Pi*1.5, 0.08, far)
+		sway := 0.05 * math.Sin(phase)
+		m.paint(shade(coat, 0.5), thin, m.curve(all(mapPoint{-0.52, -0.98 + bob}, mapPoint{-0.76 - sway, -0.82}, mapPoint{-0.8 - sway, -0.42}, mapPoint{-0.66 - sway, -0.5}, mapPoint{-0.56, -0.78}), true)...)
+		leg(-0.42, -0.62, 0.24, 0.16, -0.1, math.Pi*1.5, 0.095, coat)
+		leg(0.4, -0.62, 0.24, 0.18, 0.1, math.Pi/2, 0.09, coat)
+		nod := bob + 0.03*math.Sin(phase*2)
+		m.paint(coat, thin, m.curve(all(mapPoint{1.06, -1.13 + nod}, mapPoint{1.02, -1.27 + nod}, mapPoint{0.88, -1.44 + nod}, mapPoint{0.8, -1.58 + nod}, mapPoint{0.72, -1.46 + nod}, mapPoint{0.54, -1.27 + nod},
+			mapPoint{0.34, -1.04 + bob}, mapPoint{0.02, -0.97 + bob}, mapPoint{-0.34, -1.04 + bob}, mapPoint{-0.54, -0.92 + bob}, mapPoint{-0.56, -0.68 + bob}, mapPoint{-0.36, -0.52 + bob}, mapPoint{0.06, -0.46 + bob},
+			mapPoint{0.42, -0.52 + bob}, mapPoint{0.6, -0.76 + bob}, mapPoint{0.72, -1.06 + nod}, mapPoint{0.86, -1.13 + nod}, mapPoint{0.98, -1.05 + nod}), true)...)
+		if cloth != nil {
+			body := m.curve(all(mapPoint{0.74, -1.47 + nod}, mapPoint{0.54, -1.29 + nod}, mapPoint{0.34, -1.06 + bob}, mapPoint{0, -0.99 + bob}, mapPoint{-0.36, -1.06 + bob}, mapPoint{-0.57, -0.92 + bob}, mapPoint{-0.64 - sway, -0.34}), false)
+			for i := range 5 {
+				x := -0.64 + 0.26*float64(i)
+				body = append(body, m.curve(all(mapPoint{x - sway, -0.34}, mapPoint{x + 0.13 - sway, -0.24}, mapPoint{x + 0.26 - sway, -0.34}), false)...)
+			}
+			body = append(body, m.curve(all(mapPoint{0.66, -0.36}, mapPoint{0.68, -0.8}, mapPoint{0.8, -1.12 + nod}), false)...)
+			m.paint(*cloth, thin, body...)
+			m.fill(all(mapPoint{-0.63, -0.52}, mapPoint{0.66, -0.52}, mapPoint{0.66, -0.43}, mapPoint{-0.64, -0.43}), m.ochre)
+		} else {
+			m.quill(m.curve(all(mapPoint{0.76, -1.52 + nod}, mapPoint{0.54, -1.27 + nod}, mapPoint{0.36, -1.06 + bob}), false), 0.12*u, shade(coat, 0.5))
+			m.plate(shade(m.red, 0.8), 1.8, all(mapPoint{-0.24, -1.02 + bob}, mapPoint{0.24, -1.02 + bob}, mapPoint{0.2, -0.74 + bob}, mapPoint{-0.2, -0.74 + bob})...)
+		}
+		m.quill(all(mapPoint{0.96, -1.12 + nod}, mapPoint{0.6, -1.14 + nod}, mapPoint{0.24, -1.26 + bob}), 1.8, line)
+		eye := at(0.86, -1.32+nod)
+		m.p.Fill(ui.Rect{X: float32(eye[0] - 1.6), Y: float32(eye[1] - 1.6), W: 3.2, H: 3.2}, line, 1.6)
+	}
+	// flag flies from a pole's head.
+	flag := func(x, y, long, high float64, ink s.Color) {
+		wave := func(t float64) float64 { return 0.055 * t * math.Sin(phase-5*t) }
+		var points []mapPoint
+		for i := range 7 {
+			t := float64(i) / 6
+			points = append(points, mapPoint{x - long*t, y + 0.25*high*t + wave(t)*1.6})
+		}
+		for i := range 7 {
+			t := 1 - float64(i)/6
+			points = append(points, mapPoint{x - long*t, y + high*(1-0.25*t) + wave(t)*1.6})
+		}
+		m.paint(ink, thin, all(points...)...)
+	}
+	head := func(x, y float64, helmet int) {
+		m.paint(m.skin, 1.8, m.curve(all(mapPoint{x - 0.1, y}, mapPoint{x, y - 0.13}, mapPoint{x + 0.12, y - 0.02}, mapPoint{x + 0.08, y + 0.13}, mapPoint{x - 0.08, y + 0.12}), true)...)
+		switch helmet {
+		case 0:
+			m.plate(m.steel, thin, all(mapPoint{x - 0.14, y + 0.17}, mapPoint{x - 0.16, y - 0.06}, mapPoint{x - 0.04, y - 0.25}, mapPoint{x + 0.1, y - 0.12}, mapPoint{x + 0.2, y + 0.02}, mapPoint{x + 0.12, y + 0.17})...)
+			m.line(2.4, all(mapPoint{x, y - 0.04}, mapPoint{x + 0.17, y - 0.01})...)
+		case 1:
+			// A kettle hat, with its brim.
+			m.paint(m.steel, 1.8, m.curve(all(mapPoint{x - 0.12, y - 0.05}, mapPoint{x - 0.08, y - 0.2}, mapPoint{x + 0.08, y - 0.2}, mapPoint{x + 0.12, y - 0.05}), true)...)
+			m.limb(0.05*u, m.steel, at(x-0.2, y-0.02), at(x, y-0.07), at(x+0.2, y-0.02))
+		case 2:
+			m.paint(shade(m.mapInks.tree, 0.7), 1.8, m.curve(all(mapPoint{x - 0.17, y + 0.16}, mapPoint{x - 0.15, y - 0.12}, mapPoint{x + 0.02, y - 0.2}, mapPoint{x + 0.08, y - 0.08}, mapPoint{x - 0.02, y + 0.06}), true)...)
+		case 3:
+			m.limb(0.055*u, m.thatch, at(x-0.22, y-0.05), at(x, y-0.11), at(x+0.22, y-0.05))
+			m.paint(m.thatch, 1.8, m.curve(all(mapPoint{x - 0.09, y - 0.09}, mapPoint{x, y - 0.24}, mapPoint{x + 0.09, y - 0.09}), true)...)
+		}
+	}
+	shield := func(x, y float64, ink s.Color) {
+		m.paint(ink, thin, m.curve(all(mapPoint{x - 0.19, y - 0.24}, mapPoint{x, y - 0.28}, mapPoint{x + 0.19, y - 0.24}, mapPoint{x + 0.17, y + 0.06}, mapPoint{x, y + 0.28}, mapPoint{x - 0.17, y + 0.06}), true)...)
+		m.quill(all(mapPoint{x, y - 0.24}, mapPoint{x, y + 0.24}), 2.6, m.steel)
+		m.quill(all(mapPoint{x - 0.15, y - 0.06}, mapPoint{x + 0.15, y - 0.06}), 2.6, m.steel)
+	}
+	// mounted is who sits on the horse.
+	mounted := func(coat, targe s.Color, helmet int) {
+		m.limb(0.12*u, shade(m.steel, 0.7), at(0.02, -1.02+bob), at(0.2, -0.76+bob), at(0.14, -0.46+bob), at(0.26, -0.43+bob))
+		m.paint(coat, thin, m.curve(all(mapPoint{-0.2, -1.58 + bob}, mapPoint{0, -1.64 + bob}, mapPoint{0.17, -1.56 + bob}, mapPoint{0.17, -1.25 + bob}, mapPoint{0.24, -0.92 + bob}, mapPoint{0, -0.86 + bob}, mapPoint{-0.26, -0.94 + bob}, mapPoint{-0.18, -1.25 + bob}), true)...)
+		m.limb(0.1*u, coat, at(0.08, -1.5+bob), at(0.2, -1.28+bob), at(0.32, -1.3+bob))
+		head(0.01, -1.76+bob, helmet)
+		shield(-0.1, -1.3+bob, targe)
+	}
+	// man is one on foot. reach is how his arm goes, NaN where he only walks.
+	man := func(coat, hose s.Color, helmet int) {
+		leg(0.02, -0.68, 0.24, 0.1, 0.07, math.Pi, 0.1, shade(hose, 0.75))
+		leg(-0.02, -0.68, 0.24, 0.1, 0.07, 0, 0.11, hose)
+		m.paint(coat, thin, m.curve(all(mapPoint{-0.17, -1.2 + bob}, mapPoint{0, -1.27 + bob}, mapPoint{0.16, -1.2 + bob}, mapPoint{0.16, -0.9 + bob}, mapPoint{0.23, -0.58 + bob}, mapPoint{0, -0.54 + bob}, mapPoint{-0.23, -0.58 + bob}, mapPoint{-0.16, -0.9 + bob}), true)...)
+		m.quill(all(mapPoint{-0.16, -0.86 + bob}, mapPoint{0.16, -0.86 + bob}), 2.6, line)
+		head(0.01, -1.4+bob, helmet)
+	}
+	// strike is the turn of a weapon that is raised slowly and falls fast.
+	beat := float64(step%figureSteps) / figureSteps
+	strike := -1.9 + 1.0*beat
+	if beat > 0.6 {
+		strike = -1.3 + 1.7*(beat-0.6)/0.15
+		strike = min(strike, 0.4) - 1.6*max(beat-0.75, 0)/0.25
+	}
+	arm := func(coat s.Color, long float64, blade s.Color, width float64) {
+		sin, cos := math.Sincos(strike)
+		hx, hy := 0.08+0.32*cos, -1.12+0.32*sin
+		m.limb(width*u, blade, at(hx-0.08*cos, hy-0.08*sin), at(hx+long*cos, hy+long*sin))
+		m.limb(0.1*u, coat, at(0.04, -1.14), at(hx, hy))
+	}
+
+	switch row {
+	case figureKnight:
+		horse(m.steel, &m.red)
+		m.limb(0.035*u, m.thatch, at(0.36, -0.86+bob), at(0.2, -2.62+bob))
+		flag(0.2, -2.56+bob, 0.6, 0.26, m.ochre)
+		mounted(m.red, m.ochre, 0)
+	case figureCaptain:
+		horse(shade(m.horse, 0.7), &m.blue)
+		m.limb(0.035*u, m.thatch, at(0.3, -0.86+bob), at(0.24, -2.68+bob))
+		flag(0.24, -2.64+bob, 0.86, 0.56, m.blue)
+		m.quill(all(mapPoint{0.2, -2.32 + bob}, mapPoint{-0.4, -2.2 + bob}), 0.09*u, m.ochre)
+		mounted(m.blue, m.blue, 0)
+	case figureRider:
+		horse(m.horse, nil)
+		m.limb(0.03*u, m.thatch, at(0.36, -0.9+bob), at(0.24, -2.42+bob))
+		m.plate(m.steel, 1.8, all(mapPoint{0.19, -2.4 + bob}, mapPoint{0.23, -2.66 + bob}, mapPoint{0.29, -2.4 + bob})...)
+		mounted(shade(m.wall, 0.9), m.blue, 1)
+	case figureSpear:
+		m.limb(0.03*u, m.thatch, at(0.28, -0.3+bob), at(0.2, -2.1+bob))
+		m.plate(m.steel, 1.8, all(mapPoint{0.15, -2.08 + bob}, mapPoint{0.19, -2.32 + bob}, mapPoint{0.25, -2.08 + bob})...)
+		man(m.blue, shade(m.horse, 0.9), 1)
+		m.limb(0.1*u, m.blue, at(0.06, -1.14+bob), at(0.16, -0.94+bob), at(0.25, -1.06+bob))
+		shield(-0.1, -0.94+bob, m.blue)
+	case figureFight:
+		man(m.blue, shade(m.horse, 0.9), 1)
+		arm(m.blue, 0.72, m.steel, 0.05)
+		shield(0.2, -0.86, m.blue)
+	case figureRobber:
+		man(shade(m.mapInks.tree, 0.85), shade(m.horse, 0.7), 2)
+		m.limb(0.055*u, m.thatch, at(0.02, -0.8+bob), at(0.62, -1.3+bob))
+		m.limb(0.1*u, shade(m.mapInks.tree, 0.85), at(0.06, -1.12+bob), at(0.12, -0.9+bob), at(0.26, -0.98+bob))
+	case figureRobs:
+		man(shade(m.mapInks.tree, 0.85), shade(m.horse, 0.7), 2)
+		arm(shade(m.mapInks.tree, 0.85), 0.66, m.thatch, 0.075)
+	case figurePeasant:
+		m.paint(m.thatch, thin, m.curve(all(mapPoint{-0.42, -1.3 + bob}, mapPoint{-0.2, -1.46 + bob}, mapPoint{-0.06, -1.2 + bob}, mapPoint{-0.16, -0.84 + bob}, mapPoint{-0.4, -0.9 + bob}), true)...)
+		man(shade(m.ochre, 0.8), shade(m.rock, 0.8), 3)
+		m.limb(0.1*u, shade(m.ochre, 0.8), at(0.04, -1.14+bob), at(0.12, -0.92+bob), at(0.02, -0.96+bob))
+	case figureHoes:
+		man(shade(m.rock, 0.95), shade(m.horse, 0.9), 3)
+		arm(shade(m.rock, 0.95), 0.85, m.horse, 0.04)
+	case figureCart:
+		m.limb(0.05*u, m.horse, at(0.7, -0.5), at(1.45, -0.62))
+		wheel := func(x, y float64) {
+			var rim []mapPoint
+			for i := range 17 {
+				sin, cos := math.Sincos(2 * math.Pi * float64(i) / 16)
+				rim = append(rim, at(x+0.3*cos, y+0.3*sin))
+			}
+			m.fill(rim, line.Alpha(0.25))
+			m.quill(rim, 0.13*u, line)
+			m.quill(rim, 0.055*u, shade(m.horse, 1.3))
+			for i := range 4 {
+				sin, cos := math.Sincos(phase/8 + math.Pi/4*float64(i))
+				m.quill([]mapPoint{at(x-0.27*cos, y-0.27*sin), at(x+0.27*cos, y+0.27*sin)}, 3, line)
+			}
+		}
+		m.plate(m.horse, thin, all(mapPoint{-0.92, -0.42}, mapPoint{0.78, -0.42}, mapPoint{0.86, -0.78}, mapPoint{-1, -0.78})...)
+		m.line(1.6, all(mapPoint{-0.95, -0.6}, mapPoint{0.8, -0.6})...)
+		cover := m.curve(all(mapPoint{-1, -0.78}, mapPoint{-0.96, -1.3}, mapPoint{-0.7, -1.52}, mapPoint{-0.1, -1.46}, mapPoint{0.5, -1.52}, mapPoint{0.78, -1.3}, mapPoint{0.84, -0.78}), false)
+		m.paint(m.wall, thin, cover...)
+		for _, x := range []float64{-0.6, -0.1, 0.42} {
+			m.quill(m.curve(all(mapPoint{x - 0.05, -0.8}, mapPoint{x + 0.03, -1.15}, mapPoint{x, -1.46}), false), 1.8, line.Alpha(0.7))
+		}
+		wheel(-0.55, -0.3)
+		wheel(0.45, -0.3)
+	case figureDray:
+		horse(shade(m.horse, 1.2), nil)
+	case figureSheep:
+		graze := 0.1 * math.Sin(phase)
+		for _, x := range []float64{-0.24, -0.1, 0.14, 0.26} {
+			m.limb(0.05*u, shade(line, 1), at(x, -0.25), at(x, 0))
+		}
+		m.paint(shade(m.wall, 1.12), thin, m.curve(all(mapPoint{-0.4, -0.4}, mapPoint{-0.3, -0.62}, mapPoint{-0.08, -0.6}, mapPoint{0.1, -0.66}, mapPoint{0.32, -0.56}, mapPoint{0.38, -0.36}, mapPoint{0.2, -0.2}, mapPoint{0, -0.24}, mapPoint{-0.24, -0.18}), true)...)
+		m.paint(shade(m.rock, 0.6), 1.8, m.curve(all(mapPoint{0.34, -0.5 + graze}, mapPoint{0.5, -0.44 + graze}, mapPoint{0.6, -0.24 + graze}, mapPoint{0.5, -0.2 + graze}, mapPoint{0.36, -0.32 + graze}), true)...)
+	case figureFlag:
+		m.limb(0.035*u, m.thatch, at(0.6, 0), at(0.6, -1.5))
+		flag(0.6, -1.46, 1.3, 0.62, m.red)
+	case figureFire:
+		m.limb(0.09*u, m.horse, at(-0.3, 0), at(0.3, -0.12))
+		m.limb(0.09*u, m.horse, at(0.3, 0), at(-0.3, -0.12))
+		for i, ink := range []s.Color{m.red, s.Hex("#f08a2c"), s.Hex("#ffd769")} {
+			k := 1 - 0.3*float64(i)
+			lick := 0.08 * math.Sin(phase+float64(i))
+			m.fill(m.curve(all(mapPoint{-0.24 * k, -0.12}, mapPoint{-0.2 * k, -0.4 * k}, mapPoint{lick, (-0.85 + lick) * k}, mapPoint{0.18 * k, -0.42 * k}, mapPoint{0.24 * k, -0.12}), true), ink)
+		}
+	case figureCrow:
+		flap := 0.34 * math.Sin(phase)
+		m.fill(m.curve(all(mapPoint{-0.4, -1.02}, mapPoint{0, -1.1}, mapPoint{0.36, -1.04}, mapPoint{0, -0.94}), true), line)
+		m.fill(m.curve(all(mapPoint{-0.14, -1.05}, mapPoint{-0.34, -1.1 - flap*2}, mapPoint{0.02, -1.08 - flap}, mapPoint{0.16, -1.05}), true), line)
+	case figureSmoke:
+		m.fill(m.curve(all(mapPoint{-0.4, -0.9}, mapPoint{-0.24, -1.26}, mapPoint{0.12, -1.3}, mapPoint{0.4, -1.02}, mapPoint{0.28, -0.7}, mapPoint{-0.1, -0.6}), true), shade(m.steel, 1.08))
+	}
+}
+
+// countryShader shows figures from their atlas, each with a shadow under it.
+var countryShader = sync.OnceValue(func() *shader.Shader {
+	return shader.MustCompile(`package main
+
+var Strength float
+var Cells vec2
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	q := pos / rectSize()
+	alpha := instanceData(3) * Strength
+	if instanceData(2) > 1.5 {
+		d := length(q-0.5) * 2
+		return vec4(1, 0.66, 0.26, 1) * 0.5 * exp(-d*d*4.5) * smoothstep(1, 0.7, d) * alpha
+	}
+	if instanceData(2) > 0.5 {
+		q.x = 1 - q.x
+	}
+	at := clamp(q, 0.006, 0.994) + vec2(instanceData(0), instanceData(1))
+	c := image0Sample(at / Cells * image0Size())
+	foot := (q - vec2(0.5, 0.945)) / vec2(0.34, 0.05)
+	shadow := 0.3 * smoothstep(1, 0.4, length(foot)) * instanceData(4)
+	return (c + vec4(0, 0, 0, shadow)*(1-c.a)) * alpha
+}
+`)
+})
+
+// countryWay is a way measured in its length.
+type countryWay struct {
+	points []mapPoint
+	along  []float64
+}
+
+func newCountryWay(points ...[]mapPoint) *countryWay {
+	pen, way := &mapPen{}, &countryWay{}
+	for _, part := range points {
+		way.points = append(way.points, pen.curve(part, false)...)
+	}
+	way.along = make([]float64, len(way.points))
+	for i := 1; i < len(way.points); i++ {
+		way.along[i] = way.along[i-1] + math.Hypot(way.points[i][0]-way.points[i-1][0], way.points[i][1]-way.points[i-1][1])
+	}
+	return way
+}
+
+func (way *countryWay) long() float64 { return way.along[len(way.along)-1] }
+
+// at is the place so far along the way, and whether it leads to the left there.
+func (way *countryWay) at(far float64) (x, y float64, left bool) {
+	i, _ := slices.BinarySearch(way.along, far)
+	i = min(max(i, 1), len(way.along)-1)
+	a, b := way.points[i-1], way.points[i]
+	t := min(max((far-way.along[i-1])/max(way.along[i]-way.along[i-1], 0.001), 0), 1)
+	// Which way it leads is told from further off, for no one to turn about at a bend.
+	c, d := way.points[max(i-6, 0)], way.points[min(i+6, len(way.points)-1)]
+	return a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, d[0] < c[0]
+}
+
+// near is how far along the way it comes closest to x.
+func (way *countryWay) near(x float64) float64 {
+	best, far := math.Inf(1), 0.0
+	for i, at := range way.points {
+		if off := math.Abs(at[0] - x); off < best {
+			best, far = off, way.along[i]
+		}
+	}
+	return far
+}
+
+func backward(points []mapPoint) []mapPoint {
+	points = slices.Clone(points)
+	slices.Reverse(points)
+	return points
+}
+
+// countryWays are where the travelers go.
+var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, patrol, up, lane *countryWay }) {
+	ways.out, ways.in = newCountryWay(backward(append(slices.Clone(countryRoad), countryClimb[1:]...))), newCountryWay(append(slices.Clone(countryRoad), countryClimb[1:]...))
+	// The troop turns off the road where the lane to the south begins.
+	ways.war = newCountryWay(append(backward(countryClimb), []mapPoint{{1040, 512}, {880, 492}, {815, 506}, {830, 590}, {800, 700}, {850, 810}, {960, 900}, {1010, 1050}}...))
+	ways.patrol = newCountryWay(append(backward(countryEast), []mapPoint{{1040, 512}, {880, 492}, {700, 486}, {520, 512}, {372, 528}, {230, 566}, {90, 628}, {-60, 668}}...))
+	ways.up = newCountryWay([]mapPoint{{716, 476}, {742, 390}, {724, 280}, {770, 160}, {764, 90}})
+	ways.lane = newCountryWay(countryLane)
+	return ways
+})
+
+// countryCast gathers the figures of a moment.
+type countryCast struct {
+	figures []countryFigure
+	t       float64
+	night   bool
+}
+
+func (cast *countryCast) add(f countryFigure) {
+	if f.alpha <= 0 {
+		return
+	}
+	if f.size == 0 {
+		f.size = 1
+	}
+	cast.figures = append(cast.figures, f)
+}
+
+// torch lights up what is about x and y at night.
+func (cast *countryCast) torch(x, y, size float64) {
+	if cast.night {
+		flicker := 0.9 + 0.07*math.Sin(7.3*cast.t+x*0.1) + 0.03*math.Sin(17*cast.t)
+		cast.add(countryFigure{row: figureGlow, x: x, y: y, size: size, alpha: flicker})
+	}
+}
+
+// step is the picture of a movement far units on, of which one takes stride.
+func countryStep(far, stride float64) int {
+	return int(math.Floor(math.Mod(far/stride, 1)*figureSteps+figureSteps)) % figureSteps
+}
+
+// travels has a figure go along a way. moves is false while it stands. aside is how
+// far off the middle of the way it keeps.
+func (cast *countryCast) travels(row figureRow, way *countryWay, far, aside float64, moves bool) (x, y float64, shown bool) {
+	if far <= 0 || far >= way.long() {
+		return 0, 0, false
+	}
+	x, y, left := way.at(far)
+	y += aside
+	stride := 17.0
+	switch row {
+	case figureKnight, figureCaptain, figureRider, figureDray:
+		stride = 34
+	case figureCart:
+		stride = 44
+	}
+	step := figureSteps
+	if moves {
+		step = countryStep(far+aside*3, stride)
+	} else if row == figureCart {
+		step = countryStep(far, stride)
+	}
+	// They come out of the gate, and go in, out of the dark.
+	alpha := gateDark(x, y)
+	cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: alpha, left: left})
+	return x, y, alpha > 0
+}
+
+// gateDark is how much of one shows who passes the castle's gate at x and y.
+func gateDark(x, y float64) float64 {
+	if math.Abs(x-countryPeak[0]) > 30 || y > 275 {
+		return 1
+	}
+	return min(max((y-248)/12, 0), 1)
+}
+
+// wagon is a cart with its horse.
+func (cast *countryCast) wagon(way *countryWay, far float64, moves bool) {
+	cast.travels(figureDray, way, far+34, 0, moves)
+	if x, y, ok := cast.travels(figureCart, way, far, 1, moves); ok {
+		cast.torch(x, y-16, 1.3)
+	}
+}
+
+// goes is how far one has come by t who began at start and goes so fast.
+func goes(t, start, speed float64) float64 { return max(t-start, 0) * speed }
+
+// silver is the story of the wagon that is robbed.
+func (cast *countryCast) silver(t float64, count func(int) int) {
+	ways := countryWays()
+	out := ways.out
+	spot := out.near(214)
+	const sets, stands = 5.0, 25.0
+	stops := sets + spot/countryWalks
+	far := min(goes(t, sets, countryWalks), spot) + goes(t, stops+stands, countryWalks)
+	held := t > stops && t < stops+stands
+	moves := !held
+	cast.wagon(out, far, moves)
+	sx, sy, _ := out.at(spot)
+	fled := stops + 15.5
+	// fights is how far the guards have left the wagon to meet the robbers.
+	fights := easeIn((t-stops)/1.5) * (1 - easeIn((t-fled-3)/2.5))
+	if t < stops {
+		fights = 0
+	}
+	guards := []mapPoint{{66, -9}, {66, 10}, {-34, -9}, {-34, 10}, {-54, 0}, {84, 1}}
+	for i := range min(count(4), len(guards)) {
+		at := far + guards[i][0]
+		x, y, _ := out.at(at)
+		if at <= 0 || at >= out.long() {
+			continue
+		}
+		y += guards[i][1]
+		if fights > 0 {
+			tx, ty := sx-54+36*float64(i), sy+27+4*float64(i%2)
+			x, y = x+(tx-x)*fights, y+(ty-y)*fights
+			row, step := figureFight, countryStep(t+0.37*float64(i), 1.1)
+			if fights < 1 {
+				row, step = figureSpear, countryStep(t, 0.6)
+			} else if t > fled {
+				step = figureSteps
+				row = figureSpear
+			}
+			cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: 1, left: i%2 == 1})
+			continue
+		}
+		cast.travels(figureSpear, out, at, guards[i][1], moves)
+	}
+	robbers := min(count(4), 7)
+	for i := range robbers {
+		comes, goesBack := easeIn((t-stops+2.5)/3.6), easeIn((t-fled-0.25*float64(i))/4)
+		if t < stops-2.5 || goesBack >= 1 {
+			continue
+		}
+		hx, hy := 218+26*float64(i%4), 716+9*float64(i/4)
+		tx, ty := sx-34+36*float64(i), sy+32+4*float64(i%2)+14*float64(i/4)
+		on := comes * (1 - goesBack)
+		x, y := hx+(tx-hx)*on, hy+(ty-hy)*on
+		row, step := figureRobs, countryStep(t+0.61*float64(i), 0.95)
+		if on < 0.98 {
+			row, step = figureRobber, countryStep(t+0.2*float64(i), 0.42)
+		}
+		left := tx < hx
+		if goesBack > 0 {
+			left = !left
+		} else if on >= 0.98 {
+			left = i%2 == 0
+		}
+		cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: min(on*6, 1), left: left})
+	}
+	// The knight, who reaches them at a gallop and then takes the lead.
+	halt := spot + 40
+	leaves := fled - halt/countryGallops
+	if t > leaves {
+		run := min(goes(t, leaves, countryGallops), halt) + goes(t, stops+stands-2, countryWalks*1.12)
+		gallops := t < fled
+		x, y, left := out.at(run)
+		// He turns on them, off the road.
+		charge := easeIn((t-fled+0.6)/1.6) * (1 - easeIn((t-fled-4)/3))
+		if t < fled-0.6 {
+			charge = 0
+		}
+		step := figureSteps
+		if gallops || t > stops+stands-2 || charge > 0.02 && charge < 0.98 {
+			step = countryStep(run+60*charge, 34)
+		}
+		if run < out.long() {
+			alpha := gateDark(x, y)
+			cast.add(countryFigure{row: figureKnight, step: step, x: x + 46*charge, y: y - 12*(1-charge)*easeIn((spot+60-math.Abs(run-spot))/120*2-1) + 46*charge, size: 1.08, alpha: alpha, left: left && charge < 0.5})
+			cast.torch(x+46*charge, y-30+46*charge, 1.5*alpha)
+			if gallops {
+				cast.dust(x, y-8, run, left)
+			}
+		}
+	}
+}
+
+// dust is what one at a gallop leaves behind.
+func (cast *countryCast) dust(x, y, far float64, left bool) {
+	back := 1.0
+	if left {
+		back = -1
+	}
+	for i := range 4 {
+		gone := math.Mod(far/40+float64(i)/4, 1)
+		cast.add(countryFigure{row: figureSmoke, step: i, x: x - back*(18+44*gone), y: y + 14 - 8*gone, size: 0.25 + 0.35*gone, alpha: 0.34 * (1 - gone)})
+	}
+}
+
+// war is the story of the troop that marches off.
+func (cast *countryCast) war(t float64, count func(int) int) {
+	ways := countryWays()
+	if far := goes(t, 4, countryGallops); far > 0 {
+		if x, y, ok := cast.travels(figureRider, ways.in, far, 0, true); ok {
+			cast.dust(x, y, far, false)
+			cast.torch(x, y-28, 1.3)
+		}
+	}
+	const sets = 31.0
+	lead := goes(t, sets, countryWalks)
+	if x, y, ok := cast.travels(figureCaptain, ways.war, lead, 0, true); ok {
+		cast.torch(x, y-28, 1.6)
+	}
+	back := 52.0
+	pairs := func(row figureRow, count int, apart, wide float64) {
+		for i := range count {
+			// They keep in step, but not to a hair.
+			aside, late := wide*(float64(i%2)-0.5), 5*float64(i%2)+3*rainNoise(i, 1400+int(row))
+			x, y, ok := cast.travels(row, ways.war, lead-back-late, aside, true)
+			if ok && i%4 == 0 {
+				cast.torch(x, y-26, 1.2)
+			}
+			if i%2 == 1 || i == count-1 {
+				back += apart
+			}
+		}
+	}
+	pairs(figureRider, count(6), 46, 18)
+	back += 4
+	pairs(figureSpear, count(14), 24, 17)
+	for range min(count(2), 4) {
+		back += 62
+		cast.wagon(ways.war, lead-back, true)
+		back += 26
+	}
+	pairs(figureSpear, count(4), 24, 17)
+}
+
+// patrol rides through from the east.
+func (cast *countryCast) patrol(t float64, count func(int) int) {
+	way := countryWays().patrol
+	for i := range count(5) {
+		row := figureRider
+		if i == 0 {
+			row = figureCaptain
+		}
+		far := goes(t, 0, countryRides) - 40*float64((i+1)/2)
+		x, y, ok := cast.travels(row, way, far, 16*float64(i%2)*float64(min(i, 1))-8*float64(min(i, 1)), true)
+		if ok && i%2 == 0 {
+			cast.torch(x, y-28, 1.4)
+		}
+	}
+}
+
+// dailyLife is what goes on whatever else happens.
+func (cast *countryCast) dailyLife(count func(int) int) {
+	ways, t := countryWays(), cast.t
+	// Peasants go to and fro, and stay a while at either end.
+	about := min(count(5), 12)
+	if cast.night {
+		// Most are at home, and none is in the fields.
+		about = min(count(2), 5)
+	}
+	for i := range about {
+		way := []*countryWay{ways.up, ways.lane}[i%2]
+		pace := 12 + 4*rainNoise(i, 1410)
+		walk, rest := way.long()/pace, 6+8*rainNoise(i, 1411)
+		at := math.Mod(t+2*(walk+rest)*rainNoise(i, 1412), 2*(walk+rest))
+		far, back := at*pace, false
+		if at > walk+rest {
+			far, back = way.long()-(at-walk-rest)*pace, true
+		}
+		moves := far > 0 && far < way.long()
+		x, y, left := way.at(far)
+		step := figureSteps
+		if moves {
+			step = countryStep(at*pace, 15)
+		}
+		cast.add(countryFigure{row: figurePeasant, step: step, x: x, y: y + 8*rainNoise(i, 1413) - 4, size: 0.94, alpha: 1, left: left != back})
+		cast.torch(x, y-14, 1)
+	}
+	for i, at := range []mapPoint{{120, 230}, {196, 300}, {600, 150}, {560, 900}, {890, 150}, {1300, 740}, {1366, 722}, {120, 830}, {90, 110}, {640, 850}} {
+		if cast.night || i >= count(7) {
+			break
+		}
+		// They hoe a while, and lean on it a while.
+		turn := math.Mod(t/9+rainNoise(i, 1420), 1)
+		step := figureSteps - 1
+		if turn < 0.75 {
+			step = countryStep(t+3*rainNoise(i, 1421), 1.7)
+		}
+		cast.add(countryFigure{row: figureHoes, step: step, x: at[0] + 26*math.Sin(t/47+float64(i)), y: at[1], size: 0.94, alpha: 1, left: i%2 == 0})
+	}
+	for i := range min(count(8), 18) {
+		n := func(k int) float64 { return rainNoise(i, 1430+k) }
+		x, y := countryFold[0]+70*(n(1)-0.5)+7*math.Sin(t*0.05+9*n(2)), countryFold[1]+84*(n(3)-0.5)+4*math.Sin(t*0.04+9*n(4))
+		cast.add(countryFigure{row: figureSheep, step: countryStep(t+9*n(5), 5+3*n(6)), x: x, y: y, size: 0.82, alpha: 1, left: n(7) > 0.5})
+	}
+	// Sentries at the gate, and the camp with its fire.
+	for i, at := range []mapPoint{{1268, 262}, {1332, 262}, {countryCamp[0] - 32, countryCamp[1] + 38}, {countryCamp[0] + 38, countryCamp[1] + 36}, {countryCamp[0] + 74, countryCamp[1] + 52}} {
+		cast.add(countryFigure{row: figureSpear, step: figureSteps, x: at[0], y: at[1], alpha: 1, left: i%2 == 1})
+		if i < 2 {
+			cast.torch(at[0], at[1]-26, 1.3)
+		}
+	}
+	pace := 70 * math.Asin(math.Sin(t*0.12)) / (math.Pi / 2)
+	cast.add(countryFigure{row: figureSpear, step: countryStep(math.Abs(pace)+t*0.01, 17), x: countryCamp[0] + pace, y: countryCamp[1] - 52, alpha: 1, left: math.Cos(t*0.12) < 0})
+	fx, fy := countryCamp[0]+4, countryCamp[1]+36
+	cast.add(countryFigure{row: figureFire, step: countryStep(t, 0.8), x: fx, y: fy, size: 0.95, alpha: 1})
+	cast.torch(fx, fy-8, 2.6)
+	cast.add(countryFigure{row: figureFlag, step: countryStep(t, 1.6), x: 1230, y: 78, size: 0.8, alpha: 1})
+	cast.add(countryFigure{row: figureFlag, step: countryStep(t+0.5, 1.5), x: countryCamp[0] + 4, y: countryCamp[1] - 64, size: 0.55, alpha: 1})
+	for i, house := range countryHouses {
+		if i%2 == 1 || i%6 == 4 {
+			continue
+		}
+		for puff := range 4 {
+			gone := math.Mod(t/7+float64(puff)/4+rainNoise(i, 1440), 1)
+			cast.add(countryFigure{row: figureSmoke, step: puff, x: house.x + house.long*0.22 + 30*gone + 4*math.Sin(t+float64(puff)*2), y: house.y - 24 - 48*gone, size: 0.18 + 0.5*gone, alpha: 0.4 * (1 - gone) * min(gone*6, 1)})
+		}
+	}
+	if !cast.night {
+		flight := math.Mod(t, 58) / 26
+		for i := range 6 {
+			if flight < 1 {
+				n := func(k int) float64 { return rainNoise(i, 1450+k) }
+				cast.add(countryFigure{row: figureCrow, step: countryStep(t+n(1), 0.7+0.2*n(2)), x: -60 + 1720*flight + 90*n(3) - 40*float64(i), y: 190 + 60*n(4) + 40*math.Sin(3*flight+n(5)), size: 0.5 + 0.14*n(6), alpha: 0.9})
+			}
+		}
+	}
+}
+
+// countryFold is where the sheep graze.
+var countryFold = mapPoint{1128, 752}
+
+// layOutCountry is who is where at the moment.
+func (now sceneMoment) layOutCountry(figures []countryFigure, night bool) []countryFigure {
+	t := now.seconds * now.choice.speed
+	if now.seconds == 0 {
+		t = countryStill
+	}
+	cast := &countryCast{figures: figures, t: t, night: night}
+	count := func(n int) int { return max(int(math.Round(float64(n)*now.choice.amount)), 1) }
+	cast.dailyLife(count)
+	round := math.Floor(t / countryRound)
+	in := t - round*countryRound
+	if math.Mod(round, 2) == 0 {
+		cast.silver(in, count)
+	} else {
+		cast.war(in, count)
+	}
+	if in > 128 {
+		cast.patrol(in-128, count)
+	}
+	slices.SortStableFunc(cast.figures, func(a, b countryFigure) int {
+		// Smoke, birds and light are over all that stand on the ground.
+		over := func(f countryFigure) int {
+			switch f.row {
+			case figureGlow:
+				return 2
+			case figureSmoke, figureCrow, figureFlag:
+				return 1
+			}
+			return 0
+		}
+		return cmp.Or(cmp.Compare(over(a), over(b)), cmp.Compare(a.y, b.y))
+	})
+	return cast.figures
+}
+
+// countryMoment is what layOutCountry last laid out, which every panel shows a part of.
+var countryMoment struct {
+	of      sceneMoment
+	night   bool
+	figures []countryFigure
+}
+
+func paintCountry(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
+	sheet, night := now.sheet, p.Theme().Dark
+	inks := mapDay
+	if night {
+		inks = mapNight
+	}
+	if !countryPainted.done || countryPainted.night != night {
+		countryPainted.done, countryPainted.night = true, night
+		countryCanvas().Draw(p, safeCanvas(func(cp *ui.Painter) { (&mapPen{p: cp, scale: countryFine, mapInks: inks}).paintCountry() }))
+		figureCanvas().Draw(p, safeCanvas(func(cp *ui.Painter) {
+			pen := &mapPen{p: cp, scale: 1, mapInks: inks}
+			if night {
+				// They are easier to tell from the dark ground with a pale outline.
+				pen.mapInks.line = s.Hex("#07090d")
+			}
+			for row := range figureRows {
+				for step := range figureSteps + 1 {
+					pen.figure(row, step)
+				}
+			}
+		}))
+	}
+	if countryMoment.figures == nil || countryMoment.of != now || countryMoment.night != night {
+		countryMoment.of, countryMoment.night = now, night
+		countryMoment.figures = now.layOutCountry(countryMoment.figures[:0], night)
+	}
+	// It covers the window; what is too much is cut off, more of it on the left.
+	k := max(sheet.W/countryW, sheet.H/countryH)
+	all := ui.Rect{X: sheet.X + (sheet.W-countryW*k)*0.6, Y: sheet.Y + (sheet.H-countryH*k)*0.45, W: countryW * k, H: countryH * k}
+	strength = min(strength, 1)
+	fast, faded := shadersRun(p), func(alpha float64) s.Color { return s.RGBA(255, 255, 255, min(float32(alpha)*strength, 1)) }
+	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
+	clipPaint(p, r, panelRadius(p, r, sheet), func() {
+		if fast {
+			inkShow().Draw(p, all, shader.Options{Images: [4]*ui.Bitmap{countryCanvas().Bitmap()}, Uniforms: map[string]any{"Strength": strength}})
+		} else {
+			p.ImageRegion(countryCanvas().Bitmap(), ui.Rect{W: countryW * countryFine, H: countryH * countryFine}, all, ui.ImageOptions{Tint: faded(1)})
+		}
+		for _, f := range countryMoment.figures {
+			wide := float32(figureWide*f.size) * k
+			x, y := all.X+float32(f.x)*k-wide/2, all.Y+float32(f.y)*k-wide*figureFootY/figureCell
+			if f.row == figureGlow {
+				y = all.Y + float32(f.y)*k - wide/2
+			}
+			if x+wide < r.X || y+wide < r.Y || x > r.X+r.W || y > r.Y+r.H {
+				continue
+			}
+			if !fast {
+				if f.row != figureGlow {
+					p.ImageRegion(figureCanvas().Bitmap(), ui.Rect{X: float32(f.step * figureCell), Y: float32(int(f.row) * figureCell), W: figureCell, H: figureCell},
+						ui.Rect{X: x, Y: y, W: wide, H: wide}, ui.ImageOptions{FlipX: f.left, Tint: faded(f.alpha)})
+				}
+				continue
+			}
+			turned, shadow := float32(0), float32(1)
+			switch f.row {
+			case figureGlow:
+				turned = 2
+			case figureSmoke, figureCrow, figureFlag, figureFire:
+				shadow = 0
+			}
+			if f.left && f.row != figureGlow {
+				turned = 1
+			}
+			markBatch.rects = append(markBatch.rects, ui.Rect{X: x, Y: y, W: wide, H: wide})
+			markBatch.data = append(markBatch.data, float32(f.step), float32(f.row), turned, float32(f.alpha), shadow)
+		}
+		if len(markBatch.rects) > 0 {
+			countryShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 5},
+				shader.Options{Images: [4]*ui.Bitmap{figureCanvas().Bitmap()}, Uniforms: map[string]any{"Strength": strength, "Cells": [2]float32{figureSteps + 1, float32(figureRows)}}})
+		}
+	})
+}
