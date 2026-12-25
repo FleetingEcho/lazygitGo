@@ -105,6 +105,7 @@ func (s *shell) activate(i int) {
 			prev.hideCommitLists()
 			prev.lineHistoryCache, prev.lineHistoryOrder = nil, nil
 			prev.hideCodeFiles()
+			prev.releaseMarkdownPictures()
 			prev.leaveHomePicture()
 		}
 	}

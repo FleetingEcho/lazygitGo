@@ -1200,6 +1200,9 @@ func (a *app) setWorkspaceTab(tab int) {
 		a.keepCommitPlace(previous)
 	}
 	a.workspaceTab = tab
+	if tab != previous && previous == sectionCode {
+		a.releaseMarkdownPictures()
+	}
 	if isCommitSection(tab) {
 		if history := tab == sectionHistory; a.settings.CommitsAsHistory != history {
 			a.settings.CommitsAsHistory = history
