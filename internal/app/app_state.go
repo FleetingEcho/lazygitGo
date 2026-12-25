@@ -1191,7 +1191,6 @@ type app struct {
 	commitCountsGeneration  uint64
 	remoteWebURL            string
 	remoteWebURLError       string
-	showRemoteCheckoutForm  bool
 	remoteLocalBranch       string
 	showStashForm           bool
 	prSetupBusy             bool

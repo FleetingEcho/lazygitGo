@@ -694,26 +694,14 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 	if !ok {
 		return
 	}
-	m.Item(tr("Open in graph")).OnClick(handler(func() {
-		a.openBranchInGraph(branch.Name)
-	}))
-	if a.canMutateGitWorkspace() {
-		pin := tr("Pin to top")
-		if a.branchPinned(branch.Name) {
-			pin = tr("Unpin")
-		}
-		m.Item(pin).OnClick(handler(func() { a.togglePinnedBranch(branch.Name) }))
-		m.Item(tr("Compare with current branch")).Disabled(branch.Head).OnClick(handler(func() {
-			a.compareBranchWithCurrent(branch.Name)
-		}))
-		m.Item(tr("Check merge conflicts against")).Disabled(branch.DetachedHead).OnClick(handler(func() {
-			a.openBranchMergeCheck(branch.Name)
-		}))
-		if _, ok := a.branchToolsSession(); ok && !branch.DetachedHead {
-			m.Item(tr("Edit note…")).Disabled(a.actionBusy).OnClick(handler(func() { a.openBranchNote(branch.Name) }))
-		}
+	if a.branchSelection[branch.Name] && a.branchSelectionCount() > 1 {
+		a.branchBatchMenu(m)
+		return
 	}
 	if !a.canMutateGitWorkspace() {
+		m.Item(tr("Open in graph")).OnClick(handler(func() {
+			a.openBranchInGraph(branch.Name)
+		}))
 		if a.jjMode() {
 			a.jjBookmarkMenu(m, branch)
 		}
@@ -722,117 +710,140 @@ func (a *app) branchRowMenu(m *ui.Menu, at int, services uiServices) {
 		}))
 		return
 	}
-
-	if !branch.DetachedHead && len(a.snapshot.Remotes) > 0 && !a.gerritProject() {
-		m.Item(tr("Show pull request")).Disabled(a.lookingForRequest || !a.canLookForRequests()).OnClick(handler(func() { a.showBranchRequest(branch.Name) }))
-		m.Item(tr("New pull request…")).OnClick(handler(func() { a.openNewRequestFrom(repository.RequestBranch{Local: branch.Name}) }))
-	}
-	m.Separator()
-	if branch.Head {
-		m.Item(tr("Push")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmPush()
-		}))
-		m.Item(tr("Push with tags")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmPushFollowTags()
-		}))
-		m.Separator()
-		m.Item(tr("Open pull request in browser")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0).OnClick(handler(func() {
-			a.confirmOpenPullRequest()
-		}))
-
-		m.Item(tr("Force push with lease")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.confirmForcePushWithLease()
-		}))
-		m.Item(tr("Move unpushed commits to new branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.openMoveCommitsForm()
-		}))
-		m.Item(tr("Rebase onto latest (with backup)")).Disabled(a.actionBusy || len(a.snapshot.Remotes) == 0 || branch.DetachedHead).OnClick(handler(func() {
-			a.confirmUpdateFromBase(branch)
+	// item adds one entry that works on the row clicked, whichever was chosen.
+	item := func(m *ui.Menu, label string, disabled bool, run func()) *ui.MenuItem {
+		return m.Item(label).Disabled(disabled).OnClick(handler(func() {
+			a.selectBranchRow(at)
+			run()
 		}))
 	}
+	busy, detached := a.actionBusy, branch.DetachedHead
+	noRemote := len(a.snapshot.Remotes) == 0
+
 	if !branch.Head {
-		m.Item(tr("Checkout")).Shortcut(a.menuKey("Branches", 0, ui.KeySpace)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.checkoutBranch(branch.Name)
-		}))
-		m.Item(tr("Force checkout")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.confirmForceCheckoutBranch(branch)
-		}))
-		m.Item(tr("Merge into current")).Shortcut(a.menuKey("Branches", ui.Shift, ui.KeyM)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.confirmMergeBranch(branch)
-		}))
-		m.Item(tr("Rebase current onto this")).Disabled(a.actionBusy || a.snapshot.Branch == "").OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.confirmRebaseOntoBranch(branch)
-		}))
+		item(m, tr("Checkout"), busy, func() { a.checkoutBranch(branch.Name) }).
+			Shortcut(a.menuKey("Branches", 0, ui.KeySpace))
+		item(m, tr("Merge into current"), busy, func() { a.confirmMergeBranch(branch) }).
+			Shortcut(a.menuKey("Branches", ui.Shift, ui.KeyM))
+		item(m, tr("Rebase current onto this"), busy || a.snapshot.Branch == "", func() { a.confirmRebaseOntoBranch(branch) })
+		m.Separator()
+	}
+	if branch.Head {
+		item(m, tr("Push"), busy, a.confirmPush)
+	} else {
+		item(m, tr("Push"), busy || noRemote, func() { a.confirmPushBranch(branch) })
 	}
 	if branch.UpstreamRemote != "" {
-		m.Separator()
-		m.Item(tr("Pull latest")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.beginPullBranch(branch)
-		}))
-		m.Item(tr("Fast-forward")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.beginFastForwardBranch(branch)
-		}))
-		m.Item(tr("Unset upstream")).Shortcut(a.menuKey("Branches", 0, ui.KeyU)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.beginUnsetUpstream(branch)
-		}))
+		item(m, tr("Pull latest"), busy, func() { a.beginPullBranch(branch) })
+	}
+	if branch.Head || !detached {
+		m.Submenu(tr("Sync"), func(sub *ui.Menu) {
+			if branch.UpstreamRemote != "" {
+				item(sub, tr("Fast-forward"), busy, func() { a.beginFastForwardBranch(branch) })
+			}
+			if branch.Head {
+				item(sub, tr("Push with tags"), busy, a.confirmPushFollowTags)
+				item(sub, tr("Force push with lease"), busy, a.confirmForcePushWithLease)
+				isDefault := slices.ContainsFunc(a.snapshot.Remotes, func(remote repository.Remote) bool {
+					return remote.Name == branch.UpstreamRemote && remote.DefaultBranch == branch.Name
+				})
+				update := item(sub, tr("Rebase onto latest (with backup)"), busy || noRemote || detached || isDefault, func() { a.confirmUpdateFromBase(branch) })
+				if isDefault {
+					update.Tooltip(tr("This is the default branch; pull it instead"))
+				}
+			}
+			if branch.Head || branch.UpstreamRemote != "" {
+				sub.Separator()
+			}
+			item(sub, tr("Set upstream…"), busy || detached || !a.hasRemoteBranches(), func() { a.openSetUpstream(branch) })
+			if branch.UpstreamRemote != "" {
+				item(sub, tr("Unset upstream"), busy, func() { a.beginUnsetUpstream(branch) }).
+					Shortcut(a.menuKey("Branches", 0, ui.KeyU))
+			}
+		})
+	}
+	if !detached && !noRemote && !a.gerritProject() {
+		m.Submenu(tr("Pull request"), func(sub *ui.Menu) {
+			item(sub, tr("Show pull request"), a.lookingForRequest || !a.canLookForRequests(), func() { a.showBranchRequest(branch.Name) })
+			item(sub, tr("New pull request…"), false, func() { a.openNewRequestFrom(repository.RequestBranch{Local: branch.Name}) })
+			if branch.Head {
+				item(sub, tr("Open pull request in browser"), busy, a.confirmOpenPullRequest)
+			}
+		})
 	}
 	m.Separator()
-	m.Item(tr("Rename")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectBranchRow(at)
+
+	item(m, tr("Open in graph"), false, func() { a.openBranchInGraph(branch.Name) })
+	webURL := a.branchWebURL(branch.UpstreamRemote, branch.UpstreamBranch)
+	item(m, tr("Open on remote"), webURL == "" || branch.UpstreamGone, func() { a.openWebPage(services, webURL) }).Tooltip(webURL)
+	m.Submenu(tr("Compare"), func(sub *ui.Menu) {
+		item(sub, tr("Compare with current branch"), branch.Head, func() { a.compareBranchWithCurrent(branch.Name) })
+		item(sub, tr("Compare with upstream"), branch.UpstreamRemote == "" || branch.UpstreamGone, func() { a.compareBranchWithUpstream(branch) })
+		item(sub, tr("Check merge conflicts against"), detached, func() { a.openBranchMergeCheck(branch.Name) })
+	})
+	m.Submenu(tr("Copy"), func(sub *ui.Menu) {
+		item(sub, tr("Copy branch name"), false, func() { a.notifyCopied(services, "branch name", branch.Name) })
+		item(sub, tr("Copy web URL"), webURL == "" || branch.UpstreamGone, func() { a.notifyCopied(services, "web URL", webURL) })
+	})
+	m.Submenu(tr("Create"), func(sub *ui.Menu) {
+		item(sub, tr("Check out new branch from here"), busy, func() { a.openBranchForm(branch.Name) })
+		item(sub, tr("Create new branch from here"), busy || detached, func() { a.openCreateBranchHereForm(branch.Name) })
+		item(sub, tr("Create a tag here"), busy || !a.canFetchAndTag(), func() { a.tagBranchTip(branch) })
+		item(sub, tr("Backup"), busy || detached, func() { a.openBackupBranchForm(branch.Name) })
+		if branch.Head {
+			item(sub, tr("Move unpushed commits to new branch"), busy, a.openMoveCommitsForm)
+		} else if !detached {
+			sub.Separator()
+			a.branchWorktreeMenuItem(sub, branch.Name, "", func() { a.selectBranchRow(at) })
+		}
+	})
+	m.Separator()
+
+	item(m, tr("Rename"), busy, func() {
 		a.renameBranch = branch.Name
 		a.showRenameForm = true
-	}))
-	m.Item(tr("Check out new branch from here")).Disabled(a.actionBusy).OnClick(handler(func() {
-		a.selectBranchRow(at)
-		a.openBranchForm(branch.Name)
-	}))
-	if !branch.Head && !branch.DetachedHead {
-		a.branchWorktreeMenuItem(m, branch.Name, "", func() { a.selectBranchRow(at) })
+	})
+	if _, ok := a.branchToolsSession(); ok && !detached {
+		item(m, tr("Edit note…"), busy, func() { a.openBranchNote(branch.Name) })
 	}
-	m.Item(tr("Create new branch from here")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(handler(func() {
-		a.selectBranchRow(at)
-		a.openCreateBranchHereForm(branch.Name)
-	}))
-	m.Item(tr("Backup")).Disabled(a.actionBusy || branch.DetachedHead).OnClick(handler(func() {
-		a.selectBranchRow(at)
-		a.openBackupBranchForm(branch.Name)
-	}))
-	m.Separator()
-	m.Item(tr("Copy branch name")).OnClick(handler(func() {
-		a.notifyCopied(services, "branch name", branch.Name)
-	}))
-	m.Item(tr("Select for batch actions")).Disabled(a.actionBusy).OnClick(handler(func() {
+	pin := tr("Pin to top")
+	if a.branchPinned(branch.Name) {
+		pin = tr("Unpin")
+	}
+	m.Item(pin).OnClick(handler(func() { a.togglePinnedBranch(branch.Name) }))
+	m.Item(tr("Select for batch actions")).Disabled(busy).OnClick(handler(func() {
 		a.toggleBranchForBatch(branch.Name)
 	}))
-	if !branch.Head {
+
+	upstream := branch.UpstreamRemote != "" && branch.UpstreamBranch != "" && !branch.UpstreamGone
+	if a.snapshot.Branch != "" && (!branch.Head || upstream) || !branch.Head {
 		m.Separator()
-		m.Item(tr("Delete branch")).Shortcut(a.menuKey("Branches", 0, ui.KeyD)).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.confirmDeleteBranch(branch)
-		}))
-		m.Item(tr("Force delete branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-			a.selectBranchRow(at)
-			a.confirmForceDeleteBranch(branch)
-		}))
-		if remote, found := a.remoteCounterpart(branch); found {
-			m.Separator()
-			m.Item(tr("Delete remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.confirmDeleteRemoteBranch(remote.remote, remote.branch)
-			}))
-			m.Item(tr("Delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.confirmDeleteLocalAndRemote(branch, remote, false)
-			}))
-			m.Item(tr("Force delete local and remote branch")).Disabled(a.actionBusy).OnClick(handler(func() {
-				a.confirmDeleteLocalAndRemote(branch, remote, true)
-			}))
-		}
+		m.Submenu(tr("Reset"), func(sub *ui.Menu) {
+			if a.snapshot.Branch != "" {
+				ref := "refs/heads/" + branch.Name
+				if branch.Head {
+					ref = "refs/remotes/" + branch.UpstreamRemote + "/" + branch.UpstreamBranch
+				}
+				a.resetToRefItems(sub, ref, branch.Head)
+			}
+			if !branch.Head {
+				sub.Separator()
+				item(sub, tr("Force checkout"), busy, func() { a.confirmForceCheckoutBranch(branch) })
+			}
+		})
+	}
+	if !branch.Head {
+		m.Submenu(tr("Delete"), func(sub *ui.Menu) {
+			item(sub, tr("Delete branch"), busy, func() { a.confirmDeleteBranch(branch) }).
+				Shortcut(a.menuKey("Branches", 0, ui.KeyD))
+			item(sub, tr("Force delete branch"), busy, func() { a.confirmForceDeleteBranch(branch) })
+			if remote, found := a.remoteCounterpart(branch); found {
+				sub.Separator()
+				item(sub, tr("Delete remote branch"), busy, func() { a.confirmDeleteRemoteBranch(remote.remote, remote.branch) })
+				item(sub, tr("Delete local and remote branch"), busy, func() { a.confirmDeleteLocalAndRemote(branch, remote, false) })
+				item(sub, tr("Force delete local and remote branch"), busy, func() { a.confirmDeleteLocalAndRemote(branch, remote, true) })
+			}
+		})
 	}
 }
 

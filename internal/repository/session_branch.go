@@ -456,6 +456,9 @@ func (s *gitSession) PullBranch(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	if s.git.Branch.IsAncestor(upstream, branch.Name) {
+		return nil // it has all of it already, and maybe commits of its own
+	}
 	if !s.git.Branch.IsAncestor(branch.Name, upstream) {
 		return fmt.Errorf("pull: %s cannot fast-forward to %s; check it out and pull to merge", branch.Name, upstream)
 	}
@@ -473,6 +476,9 @@ func (s *gitSession) FastForwardBranch(ctx context.Context, name string) error {
 	upstream, err := s.fetchUpstream(branch)
 	if err != nil {
 		return err
+	}
+	if s.git.Branch.IsAncestor(upstream, branch.Name) {
+		return nil // it has all of it already, and maybe commits of its own
 	}
 	if !s.git.Branch.IsAncestor(branch.Name, upstream) {
 		return fmt.Errorf("fast-forward: %s has diverged from %s", branch.Name, upstream)

@@ -516,7 +516,7 @@ func TestBatchRevertAndTagReachSession(t *testing.T) {
 	}
 	h.app.toggleCommitForBatch(commits[0])
 	h.app.toggleCommitForBatch(commits[1])
-	h.app.confirmRevertSelectedCommits()
+	h.app.confirmRevertCommits(h.app.selectedCommitsForBatch(), func() { h.app.commitSelection = nil })
 	h.app.acceptConfirm()
 	h.waitFor(t, "batch revert", func() bool { return calls.has("revert-commits:" + commits[0].Hash + "," + commits[1].Hash) })
 	h.settle(t)

@@ -25,37 +25,11 @@ func (a *app) confirmCommitAction(revert bool) {
 // confirmCommitActionFor asks before cherry-picking or reverting commit.
 // It backs both the details-pane buttons and the history row context menu.
 func (a *app) confirmCommitActionFor(commit repository.Commit, revert bool) {
-	if a.actionBusy || a.session == nil {
+	if revert {
+		a.confirmRevertCommits([]repository.Commit{commit}, nil)
 		return
 	}
-	title := "Cherry-pick Commit"
-	message := trf("Cherry-pick %s onto %s?", commit.ShortHash, a.checkoutName())
-	detail := commit.Subject
-	button := "Cherry-pick"
-	if revert {
-		title = "Revert Commit"
-		message = trf("Create a commit on %s that reverts %s?", a.checkoutName(), commit.ShortHash)
-		button = "Revert"
-	}
-	a.askConfirm(confirmRequest{
-		title:        title,
-		message:      message,
-		detail:       detail,
-		confirmLabel: button,
-		run: func() {
-			message := trf("Cherry-picked %s", commit.ShortHash)
-			if revert {
-				message = trf("Reverted %s", commit.ShortHash)
-			}
-			a.beginRepositoryActionMessage(message, "",
-				func(ctx context.Context, session repository.Session) error {
-					if revert {
-						return requireHistorySession(session).RevertCommit(ctx, commit)
-					}
-					return requireHistorySession(session).CherryPickCommit(ctx, commit)
-				}, nil)
-		},
-	})
+	a.confirmCherryPickCommits([]repository.Commit{commit}, nil)
 }
 
 func (a *app) confirmAbortOperation() {

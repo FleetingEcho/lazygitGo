@@ -1329,6 +1329,9 @@ func (a *app) refreshActionDetails(session repository.ProgressiveSession) {
 			if a.actionBusy {
 				return false
 			}
+			if errors.Is(err, context.Canceled) {
+				return false // the repository is being left, for a new worktree say
+			}
 			if err != nil {
 				a.recordActionFailure(a.commandLog, commandStart, a.commandLog.Marker(), fmt.Errorf("load repository details: %w", err))
 				if a.refreshPending {

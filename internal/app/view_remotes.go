@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -31,7 +32,6 @@ func (a *app) remoteAt(row int) (repository.Remote, bool) {
 func (a *app) selectRemoteRow(row int) {
 	selectFilteredRow(a.visibleRemotes(), row, &a.selectedRemoteRow, &a.selectedRemote)
 	a.resetRemoteBranchChoice()
-	a.showRemoteCheckoutForm = false
 }
 
 func (a *app) syncRemoteRow() {
@@ -118,7 +118,6 @@ func (a *app) openEditRemote(remote repository.Remote) {
 		a.remoteOriginalURL = remote.URLs[0]
 	}
 	a.restoreRemoteEdit()
-	a.showRemoteCheckoutForm = false
 	a.showRemoteForm = true
 }
 
@@ -233,27 +232,6 @@ func (a *app) resetRemoteBranchChoice() {
 	}
 }
 
-func (a *app) beginCheckoutRemoteBranch() {
-	if a.selectedRemote < 0 || a.selectedRemote >= len(a.snapshot.Remotes) {
-		return
-	}
-	remote := a.snapshot.Remotes[a.selectedRemote]
-	if a.selectedRemoteBranch < 0 || a.selectedRemoteBranch >= len(remote.Branches) {
-		return
-	}
-	branch := remote.Branches[a.selectedRemoteBranch]
-	localName := strings.TrimSpace(a.remoteLocalBranch)
-	a.confirmAttention("Checkout", remote.Name+"/"+branch.Name+" → "+localName, "This changes the checked-out branch and working-tree files. Uncommitted changes may be carried across or prevent checkout.", func() {
-		a.beginRepositoryActionMessage(trf("Checked out %s/%s", remote.Name, branch.Name), "",
-			func(ctx context.Context, session repository.Session) error {
-				return requireBranchRemoteSession(session).CheckoutRemoteBranch(ctx, remote.Name, branch.Name, localName)
-			}, func() {
-				a.remoteLocalBranch = ""
-				a.showRemoteCheckoutForm = false
-			})
-	})
-}
-
 // currentRemoteBranchSelection is the remote branch chosen on the Branches
 // page, the one the remote-branch shortcuts act on.
 func (a *app) currentRemoteBranchSelection() (repository.Remote, repository.RemoteBranch, bool) {
@@ -261,9 +239,54 @@ func (a *app) currentRemoteBranchSelection() (repository.Remote, repository.Remo
 	return entry.remote, entry.branch, ok
 }
 
+// openRemoteBranchCheckout asks for the name of the local branch that will
+// follow the remote one, then creates it and checks it out.
 func (a *app) openRemoteBranchCheckout(remote repository.Remote, branch repository.RemoteBranch) {
+	if a.actionBusy || a.session == nil || a.confirm != nil {
+		return
+	}
+	// The local branch that follows it already is the one meant.
+	for _, local := range a.snapshot.Branches {
+		if local.UpstreamRemote == remote.Name && local.UpstreamBranch == branch.Name && !local.Head {
+			a.checkoutBranch(local.Name)
+			return
+		}
+	}
 	a.remoteLocalBranch = branch.Name
-	a.showRemoteCheckoutForm = true
+	problem := func() string {
+		name := strings.TrimSpace(a.remoteLocalBranch)
+		if slices.ContainsFunc(a.snapshot.Branches, func(b repository.Branch) bool { return b.Name == name }) {
+			return trf("A local branch named %s already exists.", name)
+		}
+		return refNameProblem(name)
+	}
+	invalid := func() bool { return strings.TrimSpace(a.remoteLocalBranch) == "" || problem() != "" }
+	var request *confirmRequest
+	name := bindFunc(func() string { return a.remoteLocalBranch }, func(value string) {
+		a.remoteLocalBranch = value
+		if request != nil {
+			request.disabled = invalid()
+		}
+	})
+	a.askConfirm(confirmRequest{
+		title:        "Checkout as local branch",
+		message:      trf("Create a local branch that follows %s and check it out.", remote.Name+"/"+branch.Name),
+		detail:       "This changes the checked-out branch and working-tree files. Uncommitted changes may be carried across or prevent checkout.",
+		confirmLabel: "Checkout",
+		disabled:     invalid(), settled: true,
+		fields: func() {
+			recordedField(textInput(name).Element).Label(tr("Local branch name")).Style(s.Width(s.Fill)).AutoFocus()
+			fieldProblem(problem)
+		},
+		run: func() {
+			localName := strings.TrimSpace(a.remoteLocalBranch)
+			a.beginRepositoryActionMessage(trf("Checked out %s/%s", remote.Name, branch.Name), "",
+				func(ctx context.Context, session repository.Session) error {
+					return requireBranchRemoteSession(session).CheckoutRemoteBranch(ctx, remote.Name, branch.Name, localName)
+				}, nil)
+		},
+	})
+	request = a.confirm
 }
 
 func (a *app) beginSetUpstream(remote repository.Remote, branch repository.RemoteBranch) {

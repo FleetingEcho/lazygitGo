@@ -367,6 +367,13 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 			run: func(a *app) { a.notifyCopied(a.services, "commit hash", commit.Hash) }},
 		{label: "Copy commit subject", keywords: []string{"copy", "message"},
 			run: func(a *app) { a.notifyCopied(a.services, "commit subject", commit.Subject) }},
+		{label: "Interactive rebase from here", keywords: []string{"rebase", "interactive", "reorder", "squash"}, history: true,
+			disabled: func(a *app) string {
+				if len(commit.Parents) == 0 {
+					return "The first commit has no parent to rebase onto"
+				}
+				return idle(a)
+			}, run: func(a *app) { a.beginRebaseFrom(commit) }},
 		{label: markLabel, keywords: []string{"rebase", "base"}, history: true, disabled: idle,
 			run: func(a *app) { a.markRebaseBase(commit) }},
 		{label: "Edit commit (pause rebase)", chord: "E", keywords: []string{"rebase", "edit"}, history: true, disabled: idle,
@@ -442,6 +449,16 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 			run: func(a *app) { a.confirmCommitActionFor(commit, false) }},
 		item{label: "Revert commit", keywords: []string{"revert", "undo"}, disabled: busy,
 			run: func(a *app) { a.confirmCommitActionFor(commit, true) }},
+		item{label: "Push up to this commit", keywords: []string{"push", "partial"}, history: true,
+			disabled: func(a *app) string {
+				if len(a.snapshot.Remotes) == 0 {
+					return "No remotes"
+				}
+				if a.snapshot.Branch == "" {
+					return "Detached HEAD"
+				}
+				return busy(a)
+			}, run: func(a *app) { a.confirmPushUpTo(commit) }},
 		item{label: "Add all files to Custom Patch", keywords: []string{"custom patch", "patch"}, disabled: busy,
 			run: func(a *app) { a.beginAddCustomPatchCommit(commit) }},
 		item{label: "Compare commit with HEAD", chord: "H", keywords: []string{"compare", "diff"},
@@ -462,7 +479,7 @@ func commitTargetSpecs(target *paletteCommitTarget) []commandSpec {
 		if !a.canMutateGitWorkspace() {
 			switch entry.label {
 			case "Checkout to this commit", "Force checkout to this commit", "Create a branch here",
-				"Cherry-pick onto current branch", "Revert commit", "Start bisect from this commit",
+				"Cherry-pick onto current branch", "Revert commit", "Push up to this commit", "Start bisect from this commit",
 				"Mark commit good (bisect)", "Mark commit bad (bisect)", "Skip commit (bisect)",
 				"Add all files to Custom Patch":
 				continue
