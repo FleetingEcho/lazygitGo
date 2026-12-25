@@ -202,7 +202,7 @@ func TestLineCommentChangesEditorAtOnce(t *testing.T) {
 func TestOpenPageShowsTheRequestReadAgain(t *testing.T) {
 	h, _ := actionTestApp(t)
 	cr := &h.app.changeRequests
-	if h.app.changeRequests.tab != 0 || h.tester.HasText("a new comment") {
+	if h.app.changeRequests.tab != 0 || h.reads("a new comment") {
 		t.Fatalf("the Overview is not open: %q", h.texts())
 	}
 	next := *cr.detail
@@ -210,7 +210,7 @@ func TestOpenPageShowsTheRequestReadAgain(t *testing.T) {
 	cr.detail = &next
 	h.refresh()
 	h.refresh()
-	if !h.tester.HasText("a new comment") {
+	if !h.reads("a new comment") {
 		t.Fatalf("the open page kept the old request: %q", h.texts())
 	}
 }

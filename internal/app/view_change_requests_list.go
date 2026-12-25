@@ -10,7 +10,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 const requestPartChecks = "checks"
@@ -163,7 +162,7 @@ func (a *app) chosenRequestURL() string {
 }
 
 // requestMarkdownOptions are the chosen request's, with its pictures.
-func (a *app) requestMarkdownOptions() *markdown.Options {
+func (a *app) requestMarkdownOptions() *hostedReading {
 	cr := &a.changeRequests
 	page := ""
 	if item, ok := a.selectedChangeRequest(); ok {
@@ -176,7 +175,7 @@ func (a *app) requestMarkdownOptions() *markdown.Options {
 		}
 		images := a.commentImages(a.changeRequestWorkContext(), page, signed)
 		cr.mdDetail = cr.detail
-		cr.md, cr.mdPage = &markdown.Options{OnLink: a.markdownLinks(page), LoadImage: images.load}, page
+		cr.md, cr.mdPage = &hostedReading{onLink: a.markdownLinks(page), loadImage: images.load}, page
 	}
 	return cr.md
 }
@@ -722,13 +721,14 @@ func (a *app) requestHeaderButtons(item forge.ChangeRequest) {
 	ui.Show(liveBool(func() bool { return a.canReachRequestCode(item) }), func() {
 		services := currentServices()
 		code := quietButton(4).Label(tr("Use this request's code")).Tooltip(tr("Check it out, compare it or find its branch in this repository"))
+		code.Style(wideButtonSize())
 		code.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(2)).Children(func() {
 				ui.Icon(branchIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Text))
 				ui.Icon(chevronDownIcon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 			})
 		})
-		code.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.requestCodeMenu(m, item, services) }))
+		code.PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.requestCodeMenu(m, item, services, false) }))
 	})
 	ui.Show(liveBool(func() bool { return a.canOpenRequestWorktree(item) }), func() {
 		iconTextButtonState("Open in new worktree", "Fetch this request's code into a folder of its own; your work here stays as it is", worktreesIcon, false,
@@ -948,7 +948,7 @@ func (a *app) changeRequestOverview(detail forge.Detail) {
 						ui.Text(tr("No description provided")).Style(s.TextColor(s.Palette.TextMuted))
 						return
 					}
-					a.requestMarkdown(detail.Description)
+					a.requestDescription(item, detail.Description)
 				})
 			},
 		})

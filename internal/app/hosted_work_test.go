@@ -250,6 +250,11 @@ func (g *giteaHost) serve(w http.ResponseWriter, r *http.Request) {
 		answer(http.StatusOK, found)
 	case number > 0 && number <= len(g.pulls) && rest == "pulls/N" && r.Method == http.MethodGet:
 		answer(http.StatusOK, g.pulls[number-1])
+	case number > 0 && number <= len(g.pulls) && r.Method == http.MethodPatch:
+		if text, ok := body["body"].(string); ok {
+			g.pulls[number-1]["body"] = text
+		}
+		answer(http.StatusCreated, g.pulls[number-1])
 	case number > 0 && r.Method == http.MethodPost:
 		if comments, ok := body["comments"].([]any); ok && g.lines != nil {
 			g.lines["90"] = nil

@@ -1,0 +1,181 @@
+package app
+
+import (
+	"context"
+	"regexp"
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/ui/richtext"
+
+	"github.com/FleetingEcho/lazygitGo/internal/forge"
+)
+
+// Reading what is written of requests and issues: the block editor that their
+// texts are written in shows them too, read-only and as tall as they are.
+
+// hostedReading is what the texts of one page need to show.
+type hostedReading struct {
+	onLink    func(link string) bool
+	loadImage func(src string) (ui.ImageSource, error)
+	// onTask receives a check box pressed: which of the text's, from 0, and
+	// the state asked for. Nil has the boxes only show.
+	onTask func(task int, checked bool)
+}
+
+// readMarkdown shows text rendered.
+func (a *app) readMarkdown(text string, options hostedReading) {
+	doc := mdeditor.NewDocument(hostedMarkdown(text, a.issueRules()))
+	if options.onTask != nil && len(writtenTasks(text)) != shownTasks(doc) {
+		// Which one a box stands for would be a guess.
+		options.onTask = nil
+	}
+	mdeditor.Editor(doc, safeMarkdownOptions(mdeditor.Options{
+		Preset:     mdeditor.Simple,
+		Toolbar:    &mdeditor.ToolbarOptions{},
+		ReadOnly:   true,
+		Embedded:   true,
+		NoFind:     true,
+		Label:      tr("Text"),
+		Theme:      &mdeditor.Theme{RichText: hostedTextTheme()},
+		FontSize:   a.markdownFontSize(),
+		LineHeight: a.markdownLineHeight(),
+		Messages:   markdownEditorMessages(),
+		LoadImage:  options.loadImage,
+		OnLink:     options.onLink,
+		OnTask:     options.onTask,
+	}))
+}
+
+// hostedTextTheme is the look of the box the texts are written in, but that a
+// task done is not struck through, as on the servers' own pages.
+func hostedTextTheme() *richtext.Theme {
+	return &richtext.Theme{
+		ParagraphSpacing: 0.65, CodePadding: 3, PlainTasksDone: true,
+		InlineCode:     s.LightDark(s.Hex("#a3123f"), s.Hex("#ff8c82")),
+		CodeBackground: s.Palette.Text.Alpha(0.09),
+		CalloutText:    s.Palette.Text,
+	}
+}
+
+var (
+	calloutMark = regexp.MustCompile(`(?im)^((?:[ \t]*>)+[ \t]*)\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*$`)
+	breakLine   = regexp.MustCompile(`(?im)^[ \t]*(?:<br[ \t]*/?>[ \t]*)+$`)
+	wikiMark    = regexp.MustCompile(`!?\[\[`)
+	writtenTask = regexp.MustCompile(`(?m)^(?:[ \t]*>)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\][ \t]`)
+)
+
+// hostedMarkdown is a text as the block editor shows it like the server's page.
+func hostedMarkdown(text string, rules issueRules) string {
+	text = videosAsLinks(htmlImagesToMarkdown(withoutHTMLComments(strings.ReplaceAll(text, "\r\n", "\n"))))
+	text = outsideCode(text, func(part string) string {
+		// The editor tells the kinds of notes by their name, which the page has
+		// as a title.
+		part = calloutMark.ReplaceAllStringFunc(part, func(mark string) string {
+			at := calloutMark.FindStringSubmatch(mark)
+			return mark + "\n" + at[1] + "**" + tr(calloutNames[strings.ToUpper(at[2])]) + "**"
+		})
+		// A line of nothing but breaks is room, which paragraphs have.
+		part = breakLine.ReplaceAllString(part, "")
+		// Two brackets are a link to a note in the editor, and text here.
+		return wikiMark.ReplaceAllStringFunc(part, func(mark string) string {
+			return strings.ReplaceAll(mark, "[", `\[`)
+		})
+	})
+	return linkIssueNumbers(text, rules)
+}
+
+var calloutNames = map[string]string{"NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important", "WARNING": "Warning", "CAUTION": "Caution"}
+
+// writtenTasks returns where the marks between the brackets of a text's tasks
+// are, those in code and comments left out.
+func writtenTasks(text string) []int {
+	masked := withoutCode(text)
+	for at := 0; ; {
+		from := strings.Index(string(masked[at:]), "<!--")
+		if from < 0 {
+			break
+		}
+		from += at
+		end := strings.Index(string(masked[from:]), "-->")
+		if end < 0 {
+			break
+		}
+		at = from + end + len("-->")
+		for i := from; i < at; i++ {
+			if masked[i] != '\n' {
+				masked[i] = ' '
+			}
+		}
+	}
+	var marks []int
+	for _, task := range writtenTask.FindAllSubmatchIndex(masked, -1) {
+		marks = append(marks, task[2])
+	}
+	return marks
+}
+
+// shownTasks is how many tasks a document shows.
+func shownTasks(doc *mdeditor.Document) int {
+	n := 0
+	for _, paragraph := range doc.Text().Paragraphs() {
+		if paragraph.Style.List == richtext.Tasks {
+			n++
+		}
+	}
+	return n
+}
+
+// withTask is text with one of its tasks done, or not.
+func withTask(text string, task int, checked bool) (string, bool) {
+	marks := writtenTasks(text)
+	if task < 0 || task >= len(marks) {
+		return text, false
+	}
+	mark := " "
+	if checked {
+		mark = "x"
+	}
+	at := marks[task]
+	if (text[at] != ' ') == checked {
+		return text, false
+	}
+	return text[:at] + mark + text[at+1:], true
+}
+
+// requestDescription shows a request's description, whose tasks can be ticked
+// by who may edit it.
+func (a *app) requestDescription(item forge.ChangeRequest, text string) {
+	// Gerrit's is the commit message: a change of it is a new patch set.
+	canTick := func() bool { return item.Provider != forge.Gerrit && a.canEditRequest() }
+	ui.DynamicOn(live(canTick), func(can bool) {
+		a.hostingMarkdown(text, func() *hostedReading {
+			options := *a.requestMarkdownOptions()
+			if can {
+				options.onTask = func(task int, checked bool) { a.tickRequestTask(item, task, checked) }
+			}
+			return &options
+		})
+	})
+}
+
+// tickRequestTask changes one task of the request's description on the server,
+// which refuses it when the description is no longer the one on screen.
+func (a *app) tickRequestTask(item forge.ChangeRequest, task int, checked bool) {
+	cr := &a.changeRequests
+	if cr.detail == nil || cr.mutationBusy || !a.canEditRequest() {
+		return
+	}
+	title, body := forge.RequestText(item, *cr.detail)
+	ticked, ok := withTask(body, task, checked)
+	if !ok {
+		return
+	}
+	edit := forge.RequestEdit{Title: title, Body: ticked, WasTitle: title, WasBody: body, Target: item.TargetBranch, WasTarget: item.TargetBranch}
+	a.beginRequestWrite(item, requestWrite{
+		kind: forge.ActionEdit, done: "Changed the request",
+		run: func(ctx context.Context, client forge.Client) error { return client.EditRequest(ctx, item, edit) },
+	})
+}

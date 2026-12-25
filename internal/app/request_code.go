@@ -457,15 +457,18 @@ func (a *app) showRequestBranch(item forge.ChangeRequest) {
 	a.showRequestCommit(item, a.requestHeadOf(item), sectionGraph)
 }
 
-// requestCodeMenu lists what can be done with the request's code here.
-func (a *app) requestCodeMenu(m *ui.Menu, item forge.ChangeRequest, services uiServices) {
+// requestCodeMenu lists what can be done with the request's code here. worktree
+// is false beside the button that opens it in one.
+func (a *app) requestCodeMenu(m *ui.Menu, item forge.ChangeRequest, services uiServices, worktree bool) {
 	if !a.canReachRequestCode(item) {
 		return
 	}
 	busy := a.actionBusy
 	if a.canOpenRequestWorktree(item) {
 		m.Item(tr("Check out")).Disabled(busy).OnClick(handler(func() { a.checkoutRequest(item) }))
-		m.Item(tr("Open in new worktree")).Disabled(busy).OnClick(handler(func() { a.openRequestWorktree(item) }))
+		if worktree {
+			m.Item(tr("Open in new worktree")).Disabled(busy).OnClick(handler(func() { a.openRequestWorktree(item) }))
+		}
 		m.Separator()
 	}
 	m.Item(trf("Compare with %s", item.TargetBranch)).OnClick(handler(func() { a.compareRequest(item, compareModeBranch) }))
@@ -527,7 +530,7 @@ func (a *app) requestBranchMenu(m *ui.Menu, item forge.ChangeRequest, name strin
 	address := requestBranchURL(item, name, source)
 	if a.canReachRequestCode(item) {
 		if source {
-			a.requestCodeMenu(m, item, services)
+			a.requestCodeMenu(m, item, services, true)
 		} else {
 			remote := a.requestRemote(item)
 			local, listed := a.localBranchListed(name), a.remoteBranchListed(remote, name)
