@@ -469,9 +469,13 @@ type appSettings struct {
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
 	// HiddenHeaderActions and HiddenStatusActions hide individual global
-	// buttons. Nil, including in older settings files, shows every action.
+	// buttons. Nil shows every action.
 	HiddenHeaderActions []string `json:"hiddenHeaderActions,omitempty"`
 	HiddenStatusActions []string `json:"hiddenStatusActions,omitempty"`
+	// ResourceUsageHiddenOnce marks that the profile was given the CPU and
+	// memory readout hidden, as it starts out. The status bar's right-click
+	// menu shows it, which stays.
+	ResourceUsageHiddenOnce bool `json:"resourceUsageHiddenOnce,omitempty"`
 	// ResourceRefresh is when the status bar's CPU and memory readout updates:
 	// empty with the frames drawn anyway, "live" every second.
 	ResourceRefresh string `json:"resourceRefresh,omitempty"`
@@ -646,6 +650,8 @@ func defaultSettings() appSettings {
 		OverviewStartConfigured:       true,
 		OverviewPlacementMigrated:     true,
 		TerminalDock:                  terminalDockBottom,
+		HiddenStatusActions:           []string{"resource-usage"},
+		ResourceUsageHiddenOnce:       true,
 		ConflictActionStyle:           conflictActionStyleIcons,
 
 		PullRequestsPlacementMigrated: true,
@@ -868,6 +874,10 @@ func normalizeSettings(s appSettings) appSettings {
 	s.ConflictActionStyle = normalizeConflictActionStyle(s.ConflictActionStyle)
 	s.HunkButtonWording = normalizeHunkButtonWording(s.HunkButtonWording)
 	s.HiddenHeaderActions = normalizeHiddenToolbarActions(s.HiddenHeaderActions, headerToolbarActions)
+	if !s.ResourceUsageHiddenOnce {
+		s.HiddenStatusActions = append(slices.Clone(s.HiddenStatusActions), "resource-usage")
+		s.ResourceUsageHiddenOnce = true
+	}
 	s.HiddenStatusActions = normalizeHiddenToolbarActions(s.HiddenStatusActions, statusToolbarActions)
 	if s.ResourceRefresh != resourceRefreshLive {
 		s.ResourceRefresh = resourceFollowsActivity
