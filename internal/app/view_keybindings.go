@@ -358,7 +358,8 @@ func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 				group.bindings = nil
 				keys := a.keyResolution()
 				for i, command := range diffKeyboardCommands() {
-					if command.selection && !a.keyboardDiffCanSelect || command.changesHunk && !a.keyboardDiffCanMutateHunks {
+					if command.selection && !a.keyboardDiffCanSelect || command.changesHunk && !a.keyboardDiffCanMutateHunks ||
+						command.key == ui.KeyT && a.otherChangesDiffRow() < 0 {
 						continue
 					}
 					label := command.label
@@ -369,9 +370,6 @@ func (a *app) visibleKeyBindingGroups() []keyBindingGroup {
 					group.bindings = append(group.bindings, keyBinding{keys: keys.keys(ref), label: label, id: ref.id})
 				}
 				if a.workspaceTab == sectionChanges && a.keyboardDiffCanMutateHunks && !a.diffFullscreen {
-					if a.otherChangesDiffRow() >= 0 {
-						group.bindings = append(group.bindings, keyBinding{keys: "Tab", label: "Switch between staged and unstaged diff"})
-					}
 					for i, command := range keyboardCommands() {
 						if command.opensChangesCommitForm() {
 							ref := keyCommandRefs()[i]

@@ -346,6 +346,7 @@ func (a *app) bodyView(topInset float32) {
 	a.commitDescriptionModal()
 	a.authorCardModal(false)
 	a.confirmModal()
+	a.keyboardJumpOverlay()
 	a.sshHostKeyModal()
 	// Last of the dialogs: the switch that raises it sits in Settings and in
 	// the recovery dialog, and the notice must show above both.

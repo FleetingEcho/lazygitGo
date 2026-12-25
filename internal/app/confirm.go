@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -135,8 +136,10 @@ func (a *app) acceptConfirm() {
 	}
 }
 
-// confirmModal draws the pending question over the window. Escape and a
-// press outside cancel it; Enter or the named button runs the action.
+// confirmModal draws the pending question over the window. Escape and a press
+// outside cancel it. A question that loses nothing starts on its action, so
+// Enter runs it. A destructive one starts on Cancel, and Enter presses only the
+// button it is on: Y, or the red button, runs the action.
 func (a *app) confirmModal() {
 	ui.DynamicOn(func() *confirmRequest { trackUI(); return a.confirm }, func(request *confirmRequest) {
 		if request != nil {
@@ -158,15 +161,36 @@ func (a *app) confirmDialog(request *confirmRequest) {
 		icon = request.icon
 	}
 	muted := s.TextColor(s.Palette.TextMuted)
-	// A modal-scoped command claims Enter before the focused button,
-	// including Cancel, can consume it as that button's click.
 	back := modalBackdrop()
 	modalEnter(back)
-	if request.input == nil && !request.multiline {
-		a.onElementShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), a.acceptConfirm)
-	} else {
+	// The dialog's own buttons, which Enter presses while it is on one.
+	var accept, cancel ui.Element
+	var others []ui.Element
+	typed := request.input != nil || request.multiline
+	if typed || request.destructive {
 		a.onElementShortcut(back, ui.Cmd, ui.KeyEnter, shortcut("confirmation/accept-input", cmdShortcutChord()+"+Enter", request.confirmLabel), a.acceptConfirm)
 	}
+	if request.destructive {
+		inText := ui.Current()
+		for _, mods := range []ui.Modifiers{0, ui.Shift} {
+			a.onKeyShortcut(back, mods, ui.KeyY, shortcut("confirmation/accept-key", "Y", request.confirmLabel),
+				func() bool { return !inText.FocusTakesText() }, a.acceptConfirm)
+		}
+	}
+	a.onKeyShortcut(back, 0, ui.KeyEnter, shortcut("confirmation/accept", "Enter", request.confirmLabel), func() bool {
+		if accept.Valid() && accept.Focused() {
+			return true
+		}
+		if request.destructive || typed || cancel.Valid() && cancel.Focused() {
+			return false
+		}
+		return !slices.ContainsFunc(others, func(b ui.Element) bool { return b.Valid() && b.Focused() })
+	}, a.acceptConfirm)
+	// The key that opened the question may still be down. What it repeats must
+	// not answer it.
+	back.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
+		return event.Repeat && (event.Key == ui.KeyEnter || event.Key == ui.KeySpace || event.Key == ui.KeyY)
+	}))
 	a.registerTerminalModalShortcuts(back)
 	a.onOverlayShortcut(back, 0, ui.KeyEscape, shortcut("confirmation/cancel-overlay", "Escape", tr("Cancel")), a.cancelConfirm)
 	back.Children(func() {
@@ -245,32 +269,50 @@ func (a *app) confirmDialog(request *confirmRequest) {
 				// The other way out stands apart at the left; Cancel and the
 				// action keep the right.
 				if request.alternativeLabel != "" {
-					dialogSecondaryButton(request.alternativeLabel).OnClick(handler(func() {
+					others = append(others, dialogSecondaryButton(request.alternativeLabel).OnClick(handler(func() {
 						a.confirm = nil
 						request.alternative()
-					}))
+					})))
 				}
 				if request.compare != nil {
-					dialogSecondaryButton(tr("Compare")).Tooltip(tr("Close this question and compare the text with the file on disk")).
+					others = append(others, dialogSecondaryButton(tr("Compare")).Tooltip(tr("Close this question and compare the text with the file on disk")).
 						OnClick(handler(func() {
 							a.cancelConfirm()
 							request.compare()
-						}))
+						})))
 				}
-				ui.Spacer().Style(s.Grow(1))
+				if request.destructive {
+					hint := trf("Press %s to confirm", "Y")
+					if typed || request.fields != nil {
+						hint = trf("Press %s to confirm", cmdShortcutChord()+"+Enter")
+					}
+					ui.Text(hint).Style(muted, smallText(1), s.Grow(1), s.MinWidth(0), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…"))
+				} else {
+					ui.Spacer().Style(s.Grow(1))
+				}
 				// A statement has one way out besides its close button.
 				if !request.informational {
-					dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
+					cancel = dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.cancelConfirm))
 				}
 				button := navPrimaryButton(request.confirmLabel).
 					Disabled(liveBool(func() bool { return request.disabled })).OnClick(handler(a.acceptConfirm))
 				if request.destructive {
 					button.Style(s.Background(s.Palette.Danger), s.TextColor(accentText(theme.Danger)))
 				}
+				accept = button
+				if !request.destructive && !typed && request.fields == nil && request.choice == nil && request.options == nil {
+					button.AutoFocus()
+					// A question still being checked cannot start on its action.
+					ui.Watch(liveBool(func() bool { return request.disabled }), func(disabled, _ bool) {
+						if !disabled && cancel.Valid() && cancel.Focused() {
+							button.Focus()
+						}
+					})
+				}
 			})
 			// Every dialog can be closed from its top right corner.
-			iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm).
-				Style(s.Position(s.Absolute), s.Top(14), s.Right(14))
+			others = append(others, iconButton("Close", "Escape", closeIcon, nil, a.cancelConfirm).
+				Style(s.Position(s.Absolute), s.Top(14), s.Right(14)))
 		})
 	})
 }

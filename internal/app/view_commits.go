@@ -221,7 +221,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 			if a.snapshot.Bisect != nil && a.snapshot.Bisect.Active {
 				item(sub, tr("Mark commit good (bisect)"), busy, func() { a.confirmBisectMark("good", commit.Hash) })
 				keyed(item(sub, tr("Mark commit bad (bisect)"), busy, func() { a.confirmBisectMark("bad", commit.Hash) }), 0, ui.KeyB)
-				keyed(item(sub, tr("Skip commit (bisect)"), busy, func() { a.confirmBisectMark("skip", commit.Hash) }), 0, ui.KeyK)
+				keyed(item(sub, tr("Skip commit (bisect)"), busy, func() { a.confirmBisectMark("skip", commit.Hash) }), ui.Shift, ui.KeyK)
 			} else {
 				keyed(item(sub, tr("Start bisect from this commit"), busy || !canMutate, func() { a.openBisectStartForm(commit) }), 0, ui.KeyB)
 			}

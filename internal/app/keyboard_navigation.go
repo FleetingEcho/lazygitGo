@@ -562,6 +562,11 @@ func (a *app) primaryKeyboardPane() string {
 			return fmt.Sprintf("terminal-%d", active.id)
 		}
 	}
+	return a.pagePrimaryPane()
+}
+
+// pagePrimaryPane is the page's main pane, whether or not the terminal shows.
+func (a *app) pagePrimaryPane() string {
 	switch a.workspaceTab {
 	case sectionChanges:
 		if !slices.ContainsFunc(a.changeRows, func(r changeRow) bool { return r.isFile() }) {
@@ -613,6 +618,7 @@ func (a *app) afterKeyboardFrame() {
 	a.scrollToMovedChange()
 	buttonSink = a
 	a.layoutKeys()
+	a.finishKeyboardJump()
 	if a.blankFocus.Valid() && !a.blankFocus.FocusWithin() {
 		a.blankFocus = ui.Element{}
 	}
@@ -891,7 +897,8 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 	}
 	e.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
 		def, run, ok := diffCommand(event)
-		if ok {
+		// A held key stages or discards one change, not one for each repeat.
+		if ok && !(event.Repeat && (event.Key == ui.KeyS || event.Key == ui.KeyD || event.Key == ui.KeySpace || event.Key == ui.KeyT)) {
 			handler(func() { a.invokeShortcut(def, shortcutCallback(run)) })()
 		}
 		return ok
@@ -1078,19 +1085,8 @@ func (a *app) keyboardPanelTabs(id string, e ui.Element) ui.Element {
 		return !(a.diffFullscreen && !strings.HasPrefix(id, "fullscreen-") ||
 			a.branchFullscreen && !strings.HasPrefix(id, "branch-"))
 	}
-	sides := func() bool {
-		return id == "diff" && a.workspaceTab == sectionChanges && a.diffState != nil && a.otherChangesDiffRow() >= 0
-	}
-	a.onKeyShortcut(e, 0, ui.KeyTab, shortcut("diff/toggle-staged-side", "Tab", tr("Switch between staged and unstaged diff")),
-		func() bool { return enabled() && sides() }, func() {
-			if row := a.otherChangesDiffRow(); row >= 0 && !a.actionBusy {
-				a.selectedFile = row
-				a.keyboardFocus = id
-				a.beginDiff()
-			}
-		})
 	e.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
-		if event.Key != ui.KeyTab || event.Mods != 0 && event.Mods != ui.Shift || !enabled() || event.Mods == 0 && sides() {
+		if event.Key != ui.KeyTab || event.Mods != 0 && event.Mods != ui.Shift || !enabled() {
 			return false
 		}
 		delta := 1
@@ -1104,6 +1100,16 @@ func (a *app) keyboardPanelTabs(id string, e ui.Element) ui.Element {
 		return true
 	}))
 	return e
+}
+
+// showOtherDiffSide switches between the chosen file's staged and unstaged
+// diffs, when it has both.
+func (a *app) showOtherDiffSide() {
+	if row := a.otherChangesDiffRow(); row >= 0 && !a.actionBusy {
+		a.selectedFile = row
+		a.keyboardFocus = "diff"
+		a.beginDiff()
+	}
 }
 
 func (a *app) otherChangesDiffRow() int {

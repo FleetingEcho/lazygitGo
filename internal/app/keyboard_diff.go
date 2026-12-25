@@ -58,6 +58,11 @@ func diffKeyboardCommands() []diffKeyboardCommand {
 				a.confirmDiscardCurrentHunk()
 			}
 		}},
+		{"t", "Switch between staged and unstaged diff", 0, ui.KeyT, false, true, func(a *app, s *editor.DiffState) {
+			if s == a.diffState {
+				a.showOtherDiffSide()
+			}
+		}},
 		{"]", "Go to the next diff hunk", 0, ui.KeyBracketRight, false, false, func(a *app, s *editor.DiffState) { navigateDiffHunk(s, 1) }},
 		{"[", "Go to the previous diff hunk", 0, ui.KeyBracketLeft, false, false, func(a *app, s *editor.DiffState) { navigateDiffHunk(s, -1) }},
 	}

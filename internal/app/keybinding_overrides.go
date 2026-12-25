@@ -54,6 +54,8 @@ func globalKeyCommands() []globalKeyCommand {
 		{"global/command-log", "command-log/open", "Show the command log", "Ctrl+L", ui.Ctrl, ui.KeyL, false},
 		{"global/pane-next", "panes/cycle-next", "Move to the next panel", "F6", 0, ui.KeyF6, false},
 		{"global/pane-previous", "panes/cycle-previous", "Move to the previous panel", "Shift+F6", ui.Shift, ui.KeyF6, false},
+		{"global/jump", "panes/jump", "Jump to a button or panel by its label", ";", 0, ui.KeySemicolon, false},
+		{"global/jump-anywhere", "panes/jump-anywhere", "Jump to a button or panel by its label, also while typing", "Ctrl+;", ui.Ctrl, ui.KeySemicolon, false},
 		{"global/section-next", "workspace/next-section", "Go to the next section", "Alt+PageDown", ui.Alt, ui.KeyPageDown, false},
 		{"global/section-previous", "workspace/previous-section", "Go to the previous section", "Alt+PageUp", ui.Alt, ui.KeyPageUp, false},
 		{"global/quit", "app/quit", "Quit lazygitGo", "Ctrl+Q", ui.Ctrl, ui.KeyQ, false},

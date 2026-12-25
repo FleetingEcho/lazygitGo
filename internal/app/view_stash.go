@@ -471,7 +471,7 @@ func (a *app) confirmStashMutationFor(stash repository.Stash, pop bool) {
 		message:      message,
 		detail:       detail,
 		confirmLabel: button,
-		destructive:  true,
+		destructive:  !pop,
 		run: func() {
 			message := trf("Dropped %s", stash.Name)
 			if pop {

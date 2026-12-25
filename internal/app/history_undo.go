@@ -37,7 +37,6 @@ func (a *app) confirmReflogReplay(redo bool) {
 		message:      message,
 		detail:       detail,
 		confirmLabel: confirmLabel,
-		destructive:  true,
 		run: func() {
 			a.beginRepositoryActionMessage(success, "",
 				func(ctx context.Context, session repository.Session) error {

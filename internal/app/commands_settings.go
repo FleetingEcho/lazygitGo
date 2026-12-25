@@ -57,7 +57,7 @@ func (a *app) commandsSettings() {
 				})
 			})
 		})
-		ui.DynamicOn(live(func() string { return fmt.Sprintf("%q", a.settings.CustomCommands) }), func(string) {
+		ui.DynamicOn(live(func() string { return fmt.Sprintf("%+v", a.settings.CustomCommands) }), func(string) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 				for i, command := range a.settings.CustomCommands {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center), s.Padding(9, 12),
@@ -138,12 +138,14 @@ func (a *app) openCustomCommandForm(index int) {
 		a.settingsUI.customCommandFormName = ""
 		a.settingsUI.customCommandFormCommand = ""
 		a.settingsUI.customCommandFormKey = ""
+		a.settingsUI.customCommandFormConfirm = false
 		a.settingsUI.customCommandFormContexts = []string{"everywhere"}
 	} else {
 		command := a.settings.CustomCommands[index]
 		a.settingsUI.customCommandFormName = command.Name
 		a.settingsUI.customCommandFormCommand = command.Command
 		a.settingsUI.customCommandFormKey = command.Key
+		a.settingsUI.customCommandFormConfirm = command.Confirm
 		a.settingsUI.customCommandFormContexts = append([]string{}, command.Contexts...)
 	}
 	a.settingsUI.customCommandFormOpen = true
@@ -213,7 +215,7 @@ func (a *app) submitCustomCommandForm() {
 	if len(contexts) == 0 {
 		contexts = []string{"everywhere"}
 	}
-	draft := customCommandSetting{Name: name, Command: command, Key: key, Contexts: contexts}
+	draft := customCommandSetting{Name: name, Command: command, Key: key, Contexts: contexts, Confirm: a.settingsUI.customCommandFormConfirm}
 	if a.settingsUI.customCommandFormEdit >= 0 && a.settingsUI.customCommandFormEdit < len(a.settings.CustomCommands) {
 		a.settings.CustomCommands[a.settingsUI.customCommandFormEdit] = draft
 	} else {
@@ -273,6 +275,7 @@ func (a *app) customCommandForm() {
 		field("Command", "Run with your shell in the repository root", "git push origin HEAD:refs/for/main",
 			&state.customCommandFormCommand).Element.AutoFocus()
 		field("Shortcut", "Optional. A key like ctrl+g, shift+f2 or f9", "ctrl+g", &state.customCommandFormKey)
+		settingsSwitch("Ask before running", "Show the command and wait for your answer, for one that changes or sends something", bind(&state.customCommandFormConfirm))
 		ui.Text(tr("Active in")).Style(s.FontWeight(s.Bold))
 		// The same chips as the sidebar's page choices, Everywhere first.
 		ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {

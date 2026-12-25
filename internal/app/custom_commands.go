@@ -26,6 +26,8 @@ type customCommandSetting struct {
 	Command  string   `json:"command"`
 	Key      string   `json:"key,omitempty"`
 	Contexts []string `json:"contexts,omitempty"`
+	// Confirm asks before the command runs.
+	Confirm bool `json:"confirm,omitempty"`
 }
 
 // customCommandContexts lists the section ids a command can scope to, in the
@@ -436,7 +438,14 @@ func (a *app) runCustomCommandByMenu(command customCommandSetting) {
 	if label == "" {
 		label = "Custom command"
 	}
-	a.runCustomCommand(command.Command, label)
+	if !command.Confirm {
+		a.runCustomCommand(command.Command, label)
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title: "Run command", message: trf("Run %s?", label), detail: command.Command, confirmLabel: "Run",
+		run: func() { a.runCustomCommand(command.Command, label) },
+	})
 }
 
 // openCommandPrompt opens the one-off command line, the same as pressing :.

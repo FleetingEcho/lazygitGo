@@ -75,7 +75,7 @@ func TestCodeSearchReplaceAllEditsDirtyBuffersWithoutSaving(t *testing.T) {
 		t.Fatal("expected confirmation before replacement")
 	}
 	h.refresh()
-	h.tester.Key(0, ui.KeyEnter)
+	h.tester.Key(0, ui.KeyY)
 	h.refresh()
 	h.waitFor(t, "mixed replacement", func() bool {
 		return !h.app.code.searchReplaceRunning && h.app.code.searchReplaceStatus == "2 replacements in 2 files"
@@ -216,7 +216,7 @@ func TestCodeSearchReplaceAllConfirmationIsRequiredAndCancellable(t *testing.T) 
 		t.Fatalf("reopen Replace All confirmation: %v", err)
 	}
 	h.refresh()
-	h.tester.Key(0, ui.KeyEnter)
+	h.tester.Key(0, ui.KeyY)
 	h.refresh()
 	h.waitFor(t, "confirmed replacement", func() bool {
 		return !h.app.code.searchReplaceRunning && h.app.code.searchReplaceStatus == "2 replacements in 1 files"

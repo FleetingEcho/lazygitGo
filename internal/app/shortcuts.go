@@ -320,6 +320,10 @@ func (a *app) pageKeys(bind keyBinder) {
 	}
 	a.onGlobalKey(bind, "global/pane-next", func() { a.cycleKeyboardPane(1) })
 	a.onGlobalKey(bind, "global/pane-previous", func() { a.cycleKeyboardPane(-1) })
+	a.onGlobalKey(bind, "global/jump-anywhere", a.openKeyboardJump)
+	if !a.textFocused() {
+		a.onGlobalKey(bind, "global/jump", a.openKeyboardJump)
+	}
 	// Back is the window's Escape, as the terminal toggle is the window's
 	// Ctrl+`: in the page's own scope it would be in the focus chain, and
 	// take the key ahead of an open menu or popover, which then could not
@@ -496,8 +500,33 @@ func (a *app) checkoutSelectedBranch() {
 		return
 	}
 	if branch := a.snapshot.Branches[a.selectedBranch]; !branch.Head {
-		a.checkoutBranch(branch.Name)
+		a.checkoutByKey(branch.Name, func() { a.checkoutBranch(branch.Name) })
 	}
+}
+
+// checkoutByKey checks out at once when nothing is uncommitted. Otherwise it
+// asks first, as one key pressed by mistake would carry the changes along.
+func (a *app) checkoutByKey(name string, run func()) {
+	changed := 0
+	for _, file := range a.snapshot.Files {
+		if file.Tracked || file.Staged {
+			changed++
+		}
+	}
+	if changed == 0 {
+		run()
+		return
+	}
+	if a.actionBusy || a.session == nil {
+		return
+	}
+	a.askConfirm(confirmRequest{
+		title:        "Checkout",
+		message:      trf("Check out %s with uncommitted changes?", name),
+		detail:       "This changes the checked-out branch and working-tree files. Uncommitted changes may be carried across or prevent checkout.",
+		confirmLabel: "Checkout",
+		run:          run,
+	})
 }
 
 func (a *app) beginNewBranch() {
