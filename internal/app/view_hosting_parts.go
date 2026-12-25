@@ -359,13 +359,49 @@ func (a *app) timelineLocked(hint string) {
 // conversationPage is a conversation with a panel beside it, or under it where
 // there is no room.
 func conversationPage(conversation, panel func()) {
-	ui.Row().Style(s.Width(s.Fill), s.Gap(20), s.Wrap(true), s.Align(s.Start), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(20), s.Wrap(true), s.Align(s.Start), s.Justify(s.Center), s.NoShrink(true),
+		themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Basis(360), s.MinWidth(0), s.MaxWidth(hostingColumnWidth)).Children(conversation)
 		if panel != nil {
 			ui.Column().Style(s.Width(hostingPanelWidth), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Overflow(s.Clip), hostingRadius()).Children(panel)
 		}
 	})
+}
+
+// hostingPageRoom is the least height a page has below its header: with less,
+// the header scrolls away with it.
+const hostingPageRoom = float32(440)
+
+// hostingPane is a header with a page below it, the rest of a pane. The page
+// scrolls under the header where the window leaves it room; in a small window
+// the two scroll as one, so that the text gets the whole pane. flows says that
+// the page is as tall as its content, and not one that fills the pane.
+func hostingPane(scroll *ui.ScrollState, flows func() bool, header, page func()) {
+	pane := ui.ScrollView().TrackScroll(scroll).KeepScrollbars(true).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+	pane.Children(func() {
+		content := ui.Column()
+		var head ui.Element
+		content.Children(func() {
+			head = ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.NoShrink(true))
+			head.Children(header)
+			page()
+		})
+		room, taken := pane.Size(), head.Size()
+		content.Style(s.Width(s.Fill), s.Gap(10), restyled(func(*ui.Theme) s.Attr {
+			height := room.Get().Height
+			if flows() && height > 0 && height-taken.Get().Height < hostingPageRoom {
+				return s.Of(s.MinHeight(height), s.NoShrink(true))
+			}
+			return s.Of(s.Height(height), s.NoShrink(true))
+		}))
+	})
+}
+
+// hostingScroll is what the page scrolls in, whose bar stays: a text cut off
+// by the end of the window has to look like one that goes on.
+func hostingScroll(scroll *ui.ScrollState) ui.Element {
+	return ui.ScrollView().TrackScroll(scroll).KeepScrollbars(true).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 }
 
 // panelSection is one part of the panel; all but the first have a line above.
