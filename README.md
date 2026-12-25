@@ -93,15 +93,13 @@ Where pull requests and issues work in the app. Self-hosted servers are included
 
 | | GitHub | GitLab | Gitea / Forgejo | Bitbucket | Gerrit |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| **Pull requests**: read, comment, approve, merge | ✓ | ✓ | ✓ | ✓ ¹ | ✓ |
-| Open a new request | ✓ | ✓ | ✓ | ✓ ¹ | Push for review |
+| **Pull requests**: read, comment, approve, merge | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Open a new request | ✓ | ✓ | ✓ | ✓ | Push for review |
 | Read CI logs, re-run checks | ✓ | ✓ | ✓ | Cloud only | — |
-| Merge once checks pass | ✓ | ✓ | ✓ | Data Center only ¹ | — |
+| Merge once checks pass | ✓ | ✓ | ✓ | Data Center only | — |
 | Inbox across repositories | ✓ | ✓ | ✓ | — | — |
 | **Issues**: list, search, read, comment, create, close, reopen | ✓ | ✓ | ✓ | — | — |
-| Set an issue's labels, assignees and milestone ¹ | ✓ | ✓ | ✓ | — | — |
-
-¹ In the version after v1.52.0. In v1.52.0 Bitbucket requests are read-only.
+| Set an issue's labels, assignees and milestone | ✓ | ✓ | ✓ | — | — |
 
 A repository can also name another issue tracker, so that `ABC-123` in a commit links to Jira, for example. A request's code opens in a new worktree with one click.
 
@@ -120,12 +118,12 @@ A repository can also name another issue tracker, so that `ABC-123` in a commit 
 ### Pull requests and issues
 
 - **One inbox.** Requests waiting for your review, yours and those assigned to you, from every repository in one list.
-- **Review in one go.** Collect comments on lines, suggest changes and send them all with one verdict ¹.
+- **Review in one go.** Collect comments on lines, suggest changes and send them all with one verdict.
 - **Through to the merge.** Create a request, read its CI logs, re-run what failed, and merge it now or once the checks pass.
 - **Its code in one click.** Open a request in a worktree of its own, also from a fork. Your current work stays as it is.
-- **Issues.** Read, write and comment beside the code, and set labels, assignees and milestones ¹.
+- **Issues.** Read, write and comment beside the code, and set labels, assignees and milestones.
 
-What works on which server is in [Platform support](#platform-support), and ¹ means the version after v1.52.0 here too.
+What works on which server is in [Platform support](#platform-support).
 
 ### Branches, worktrees and remotes
 
@@ -139,7 +137,7 @@ What works on which server is in [Platform support](#platform-support), and ¹ m
 ### Code, terminal and remote hosts
 
 - **Workbench.** Every repository on your machine, with its worktrees and branches, on one page to search, filter and compare.
-- **Editor.** More than 30 language servers, most of which the app can download, with completion, rename, quick fixes and a Problems list. Stay on a server's latest version or pick another, insert your own snippets, and format with Prettier, Ruff or any other command ¹. Markdown can be edited as rich text.
+- **Editor.** More than 30 language servers, most of which the app can download, with completion, rename, quick fixes and a Problems list. Stay on a server's latest version or pick another, insert your own snippets, and format with Prettier, Ruff or any other command. Markdown can be edited as rich text.
 - **Markdown.** Complete links to files with `[[` and people or days with `@`, check spelling with the system's dictionaries, sort tables, and export a document as one HTML file with its local pictures. READMEs show as on GitHub, with their badges, GIFs and videos ([details](docs/guide.md#writing-markdown)).
 - **[Flit code search](#flit-code-search).** Plain text or regular expressions across local, SSH and container code. The index updates as you or an AI assistant edit.
 - **Terminal.** On any side of the window, with tabs and splits.
@@ -148,8 +146,6 @@ What works on which server is in [Platform support](#platform-support), and ¹ m
 - **Jujutsu.** Open `.jj` and colocated repositories: describe, commit, rebase, squash, split, absorb and push bookmarks ([limits over SSH](docs/guide.md#jj-repositories)).
 
 ### Part of your desktop
-
-Git LFS management and everything in this section come with the version after v1.52.0.
 
 - **System notifications.** Know when a long action ends, somebody asks for your review or your checks finish. Meanwhile the Dock or taskbar shows progress and the computer stays awake.
 - **Links.** A `lazygitgo://` link on a web page or in a chat opens a repository, branch, commit, pull request or issue in the app ([format](docs/guide.md#open-a-repository-from-a-link)).
@@ -162,13 +158,11 @@ Git LFS management and everything in this section come with the version after v1
 - **Command Palette and keys.** Reach every action, branch, commit, file and setting from one box, rebind the keys and add commands of your own.
 - **Themes.** More than 30 light and dark ones, or one of your own. Set the accent color, fonts, corners, shadows and the space between panels too.
 - **Background effects.** Twelve animated scenes behind the window: stars, rain, snow that piles up, cherry blossom, falling leaves, bubbles, fireflies, sky lanterns, an aurora, an ink landscape, power lines and fireworks.
-- **Your own picture.** Put a PNG, JPEG, GIF, WebP or BMP behind Home, and behind open repositories too ¹.
-- **Panels that let it through.** Choose how strongly the picture shows and how solid Home's panels are, down to fully clear. One button leaves only the background on screen ¹.
-- **Effects of your own.** Write a small shader in the built-in editor with a live preview, or copy a prompt and let an AI write it. It is checked before it runs, for code that would hold up the graphics card and for quick flashing, and cannot read files or use the network ¹ ([details](docs/guide.md#your-own-background-effects)).
-- **A tidy Home.** Move repositories you would rather not show to **More**, a folded row at the end of the recent list ¹.
+- **Your own picture.** Put a PNG, JPEG, GIF, WebP or BMP behind Home, and behind open repositories too.
+- **Panels that let it through.** Choose how strongly the picture shows and how solid Home's panels are, down to fully clear. One button leaves only the background on screen.
+- **Effects of your own.** Write a small shader in the built-in editor with a live preview, or copy a prompt and let an AI write it. It is checked before it runs, for code that would hold up the graphics card and for quick flashing, and cannot read files or use the network ([details](docs/guide.md#your-own-background-effects)).
+- **A tidy Home.** Move repositories you would rather not show to **More**, a folded row at the end of the recent list.
 - **Languages.** English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français.
-
-¹ In the version after v1.52.0.
 
 The [guide](docs/guide.md) explains the workflows in detail.
 

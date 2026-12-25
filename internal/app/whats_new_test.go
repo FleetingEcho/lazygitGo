@@ -165,13 +165,13 @@ func TestANewUserIsNotToldWhatIsNew(t *testing.T) {
 
 // In a window too short for it, Home scrolls to the end of the card.
 func TestShortHomeScrollsToTheNews(t *testing.T) {
-	last := unseenNews(whatsNew(), nil)
-	title := last[len(last)-1].title
 	for name, setup := range map[string]struct{ recents, stacked bool }{
 		"stacked": {true, true}, "no recent": {false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, tt := newsPicker(t, true)
+			last := unseenNews(a.newsInOrder(), nil)
+			title := last[len(last)-1].title
 			a.pickerStacked = setup.stacked
 			a.settings.HomeRecentHidden = !setup.recents
 			tt.Resize(1024, 480)
