@@ -174,6 +174,7 @@ func TestRequestAndCommentAreEdited(t *testing.T) {
 	w.click("Edit comment")
 	issueShot(t, w.harness, "comment-edit")
 	cr.editDraft = "Why digits, really?"
+	w.reveal("Save")
 	w.click("Save")
 	w.until("the comment", func() bool { return !cr.mutationBusy && cr.editFor == "" })
 	if sent := w.host.changes("PATCH", "issues/comments/11"); len(sent) != 1 || sent[0]["body"] != "Why digits, really?" {

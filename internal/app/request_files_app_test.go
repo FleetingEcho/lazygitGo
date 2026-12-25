@@ -21,6 +21,25 @@ func openCommentBox(w *hostedWork) {
 	w.click("Add comment")
 }
 
+// reveal scrolls the shown request until the middle of what is labeled so is in
+// view. How far down it is depends on the system's fonts.
+func (w *hostedWork) reveal(label string) {
+	w.t.Helper()
+	w.refresh()
+	for range 40 {
+		box, ok := w.tester.Find(label)
+		if !ok {
+			w.t.Fatalf("nothing labeled %q: %q", label, w.texts())
+		}
+		if box.Center().Y < 700 {
+			return
+		}
+		w.tester.Scroll(ui.Point{X: 950, Y: 360}, 0, 60)
+		w.refresh()
+	}
+	w.t.Fatalf("%q does not scroll into view", label)
+}
+
 func TestRequestCommentTakesFiles(t *testing.T)     { testBoxTakesFiles(t, "comment") }
 func TestRequestReplyTakesFiles(t *testing.T)       { testBoxTakesFiles(t, "reply") }
 func TestRequestLineCommentTakesFiles(t *testing.T) { testBoxTakesFiles(t, "line") }
@@ -51,7 +70,7 @@ func testBoxTakesFiles(t *testing.T, name string) {
 		"line": {label: "Comment on line", open: func(w *hostedWork) { w.app.showRequestChanges("readme.txt"); w.comment(2, 2, "") },
 			draft: func(w *hostedWork) string { return w.app.changeRequests.lineDraft }, send: func(w *hostedWork) { w.click("Post line comment") }, done: idle,
 			final: "issues/comments/92"},
-		"reply": {label: "Reply to discussion", open: func(w *hostedWork) { w.app.changeRequests.openReply("11") },
+		"reply": {label: "Reply to discussion", open: func(w *hostedWork) { w.app.changeRequests.openReply("11"); w.reveal("Reply to discussion") },
 			draft: func(w *hostedWork) string { return w.app.changeRequests.replyDraft }, send: func(w *hostedWork) {
 				w.app.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationReply, Body: w.app.changeRequests.replyDraft, Discussion: w.app.changeRequests.detail.Discussions[0]})
 			}, done: idle, final: "issues/comments/91"},
