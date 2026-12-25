@@ -371,6 +371,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		PullRequestsPlacementMigrated: true,
 		TerminalPageMigrated:          true,
 		IssuesPageMigrated:            true,
+		JournalPageMigrated: true,
 		IssuesPlacementMigrated:       true,
 		ResourceUsageHiddenOnce:       true,
 		RemoteWebURLs: map[string]map[string]string{
@@ -1158,6 +1159,26 @@ func TestOverviewIsShownFirstForExistingProfilesOnce(t *testing.T) {
 	fresh := defaultSettings()
 	if !slices.Contains(fresh.VisibleSections, "overview") || fresh.SectionOrder[0] != "overview" {
 		t.Fatalf("a fresh profile does not start with Overview first: %v", fresh.SectionOrder)
+	}
+}
+
+// A profile from when the Safety Journal was a dialog gets its page once, below
+// Reflog, and a later choice to hide it is kept.
+func TestJournalPageIsShownOnceForExistingProfiles(t *testing.T) {
+	legacy := defaultSettings()
+	legacy.JournalPageMigrated = false
+	drop := func(ids []string) []string {
+		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == "safety-journal" })
+	}
+	legacy.VisibleSections, legacy.SectionOrder = drop(legacy.VisibleSections), drop(legacy.SectionOrder)
+	migrated := normalizeSettings(legacy)
+	at := slices.Index(migrated.SectionOrder, "reflog")
+	if !slices.Contains(migrated.VisibleSections, "safety-journal") || migrated.SectionOrder[at+1] != "safety-journal" {
+		t.Fatalf("visible=%v order=%v", migrated.VisibleSections, migrated.SectionOrder)
+	}
+	migrated.VisibleSections = drop(migrated.VisibleSections)
+	if again := normalizeSettings(migrated); slices.Contains(again.VisibleSections, "safety-journal") {
+		t.Fatal("a hidden page came back")
 	}
 }
 

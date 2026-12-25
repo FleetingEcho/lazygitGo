@@ -163,7 +163,13 @@ func (a *app) operationDetails(state *repository.OperationState, tooltip string,
 	})
 }
 
+// openConflictRecovery shows the newest conflict that can be restored.
 func (a *app) openConflictRecovery() {
-	a.savedWorkPanel = 0
-	a.showRecoveryModal = true
+	a.openActivityRecovery()
+	for _, record := range a.snapshot.FileRecoveries {
+		if fileRecoveryCanRestore(record) && fileRecoveryHasUnresolved(record) {
+			a.journalReveal = record.PreviewID()
+			return
+		}
+	}
 }

@@ -883,15 +883,10 @@ type app struct {
 	selectedRemoteBranchRow int
 	selectedRemoteBranch    int
 	stashList               listState
-	savedWorkPanel          int
-	journalScroll           *ui.ScrollState
 	journal                 journalView
 	jump                    keyboardJump
 	journalReveal           string
 	journalNotice           string
-	workSnapshotList        listState
-	selectedWorkSnapshotRow int
-	fileRecoveryRows        listState
 	stashFilter             string
 	selectedStashRow        int
 	selectedStash           int
@@ -1236,8 +1231,7 @@ type app struct {
 	stashRemovalPatch       string
 	stashMessage            string
 	stashIncludeUntracked   bool
-	showRecoveryModal       bool
-	fileRecoveryFocus       string
+	showCheckpointForm      bool
 	fileRecoveryRefreshSeq  uint64
 	checkpointName          string
 	showStashRenameForm     bool

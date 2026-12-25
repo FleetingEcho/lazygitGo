@@ -35,6 +35,8 @@ func whatsNew() []featureNews {
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "medieval-country", title: "A medieval country full of life", text: "Villagers go to market, herd sheep and drink by the fire, and guards chase off bandits. The story differs each time. Watch it full screen, and set its strength in light themes.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "safety-journal-page", title: "The Safety Journal has its own page", text: "Operations, checkpoints and saved files stand in one timeline. See what would change, then take back single files or everything.",
+			icon: softResetIcon, inRepository: true, try: func(a *app) { a.closeWhatsNew(); a.openActivityRecovery() }},
 		{id: "split-commits", title: "Split your work into several commits", text: "Changed files are grouped by what belongs together. Look over the groups, move files between them, and make all the commits at once.",
 			icon: commitIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
 		{id: "fold-functions", title: "Fold diffs by function", text: "A long diff becomes a list of the functions it changes. Click one to read its changes.",

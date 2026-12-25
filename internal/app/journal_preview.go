@@ -1,15 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -21,7 +20,12 @@ type journalView struct {
 	row  int
 	rows []journalRow
 	// built is what rows was made from.
-	built journalStamp
+	built journalBuilt
+	// entries is everything the journal has, before the filter and the search.
+	entries   []journalRow
+	entriesOf journalStamp
+	filter    journalKind
+	search    string
 
 	id   string
 	side repository.OperationSide
@@ -36,8 +40,8 @@ type journalView struct {
 	failure   string
 
 	ticked map[string]bool
-	file   string
-	diff   journalDiff
+	journalFileView
+	diff journalDiff
 }
 
 // journalMoment is one side of one entry.
@@ -49,10 +53,18 @@ type journalMoment struct {
 // journalStamp tells one reading of the repository from another. A reading
 // makes its lists anew, so the first element's address is enough.
 type journalStamp struct {
-	operation *repository.OperationRecord
-	file      *repository.File
-	count     int
-	head, day string
+	operation                  *repository.OperationRecord
+	snapshot                   *repository.WorkSnapshot
+	conflict                   *repository.FileRecoveryRecord
+	file                       *repository.File
+	count, points, conflictsOf int
+	head, day                  string
+}
+
+type journalBuilt struct {
+	stamp  journalStamp
+	filter journalKind
+	search string
 }
 
 type journalAsk struct {
@@ -60,21 +72,34 @@ type journalAsk struct {
 	stamp  journalStamp
 }
 
-type journalDiff struct {
-	file    repository.PreviewFile
-	of      journalMoment
-	state   *editor.DiffState
-	note    string
-	loading bool
-	token   uint64
-}
+// journalKind is what an entry of the timeline is, and what the list's filter
+// shows.
+type journalKind int
 
-// journalRow is a day's heading or one entry of the list.
+const (
+	journalAll journalKind = iota
+	journalOperation
+	journalCheckpoint
+	// journalSavedFile is a conflict kept as it was before it was resolved, or a
+	// recovery point that no operation refers to any more.
+	journalSavedFile
+)
+
+var journalFilters = []string{"All", "Operations", "Checkpoints", "Files"}
+
+// journalRow is a day's heading, which has no id, or one entry of the list.
 type journalRow struct {
 	day    string
-	record repository.OperationRecord
+	id     string // as OperationPreviewSession knows it
+	at     int64
+	title  string
+	kind   journalKind
 	status string
 	moved  bool
+
+	record   repository.OperationRecord
+	snapshot repository.WorkSnapshot
+	conflict repository.FileRecoveryRecord
 }
 
 // journalRowKey is what a row shows, so a row is drawn again when that changes.
@@ -84,7 +109,7 @@ type journalRowKey struct {
 }
 
 func (r journalRow) key() journalRowKey {
-	return journalRowKey{day: r.day, id: r.record.ID, status: r.status, moved: r.moved}
+	return journalRowKey{day: r.day, id: r.id, status: r.status, moved: r.moved}
 }
 
 // journalReadDelay is how long the arrow keys may move through the list before
@@ -92,9 +117,16 @@ func (r journalRow) key() journalRowKey {
 const journalReadDelay = 60 * time.Millisecond
 
 func (a *app) journalStampNow() journalStamp {
-	stamp := journalStamp{count: len(a.snapshot.Operations), head: a.snapshot.HeadHash, day: time.Now().Format(time.DateOnly)}
+	stamp := journalStamp{count: len(a.snapshot.Operations), points: len(a.snapshot.WorkSnapshots),
+		conflictsOf: len(a.snapshot.FileRecoveries), head: a.snapshot.HeadHash, day: time.Now().Format(time.DateOnly)}
 	if len(a.snapshot.Operations) > 0 {
 		stamp.operation = &a.snapshot.Operations[0]
+	}
+	if stamp.points > 0 {
+		stamp.snapshot = &a.snapshot.WorkSnapshots[0]
+	}
+	if stamp.conflictsOf > 0 {
+		stamp.conflict = &a.snapshot.FileRecoveries[0]
 	}
 	if len(a.snapshot.Files) > 0 {
 		stamp.file = &a.snapshot.Files[0]
@@ -109,33 +141,113 @@ func (a *app) journalMoved(record repository.OperationRecord) bool {
 		a.snapshot.HeadHash != "" && record.HeadAfter != a.snapshot.HeadHash
 }
 
-// journalRows are the entries under the days they ran on.
+// journalEntries are the operations, checkpoints and saved files together,
+// newest first.
+func (a *app) journalEntries() []journalRow {
+	v, stamp := &a.journal, a.journalStampNow()
+	if v.entries != nil && v.entriesOf == stamp {
+		return v.entries
+	}
+	entries := make([]journalRow, 0, stamp.count+stamp.points+stamp.conflictsOf)
+	owned := make(map[string]bool)
+	for _, record := range a.snapshot.Operations {
+		for _, point := range []*repository.WorkSnapshot{record.Snapshot, record.AfterSnapshot} {
+			if point != nil {
+				owned[point.ID] = true
+			}
+		}
+		entries = append(entries, journalRow{id: record.ID, at: record.CreatedAt, title: record.Summary, kind: journalOperation,
+			record: record, status: operationStatusLabel(record), moved: a.journalMoved(record)})
+	}
+	for _, snapshot := range a.snapshot.WorkSnapshots {
+		row := journalRow{id: snapshot.PreviewID(), at: snapshot.CreatedAt, title: snapshot.Name, kind: journalCheckpoint,
+			snapshot: snapshot, status: tr("Checkpoint")}
+		if snapshot.Kind != repository.CheckpointSnapshotKind {
+			// The points of an operation are its own Before and After.
+			if owned[snapshot.ID] {
+				continue
+			}
+			row.kind, row.status = journalSavedFile, tr("Recovery point")
+		}
+		entries = append(entries, row)
+	}
+	for _, record := range a.snapshot.FileRecoveries {
+		status, _ := fileRecoveryStatus(record)
+		entries = append(entries, journalRow{id: record.PreviewID(), at: record.CreatedAt, title: record.Path, kind: journalSavedFile,
+			conflict: record, status: status})
+	}
+	slices.SortStableFunc(entries, func(x, y journalRow) int { return cmp.Compare(y.at, x.at) })
+	v.entries, v.entriesOf = entries, stamp
+	return entries
+}
+
+// journalRows are the entries the filter and the search leave, under the days
+// they are from.
 func (a *app) journalRows() []journalRow {
 	v := &a.journal
-	stamp := a.journalStampNow()
-	if v.rows != nil && v.built == stamp {
+	built := journalBuilt{a.journalStampNow(), v.filter, strings.ToLower(strings.TrimSpace(v.search))}
+	if v.rows != nil && v.built == built {
 		return v.rows
 	}
-	rows := make([]journalRow, 0, len(a.snapshot.Operations)+8)
+	entries := a.journalEntries()
+	rows := make([]journalRow, 0, len(entries)+8)
 	now, last := time.Now(), ""
-	for _, record := range a.snapshot.Operations {
-		if day := overviewDayLabel(time.Unix(record.CreatedAt, 0), now); day != last {
+	for _, entry := range entries {
+		if v.filter != journalAll && entry.kind != v.filter ||
+			!strings.Contains(strings.ToLower(entry.title+"\n"+entry.record.Branch), built.search) {
+			continue
+		}
+		if day := overviewDayLabel(time.Unix(entry.at, 0), now); day != last {
 			rows = append(rows, journalRow{day: day})
 			last = day
 		}
-		rows = append(rows, journalRow{record: record, status: operationStatusLabel(record), moved: a.journalMoved(record)})
+		rows = append(rows, entry)
 	}
-	v.rows, v.built = rows, stamp
+	v.rows, v.built = rows, built
 	return rows
 }
 
-func (a *app) journalRecord() (repository.OperationRecord, bool) {
-	for _, record := range a.snapshot.Operations {
-		if record.ID == a.journal.id {
-			return record, true
+// journalShown is how many entries the list has, its headings not counted.
+func (a *app) journalShown() int {
+	n := 0
+	for _, row := range a.journalRows() {
+		if row.id != "" {
+			n++
 		}
 	}
-	return repository.OperationRecord{}, false
+	return n
+}
+
+func (a *app) journalEntry() (journalRow, bool) {
+	if id := a.journal.id; id != "" {
+		for _, entry := range a.journalEntries() {
+			if entry.id == id {
+				return entry, true
+			}
+		}
+	}
+	return journalRow{}, false
+}
+
+func (a *app) setJournalFilter(filter journalKind) {
+	a.journal.filter = filter
+	a.syncJournal()
+}
+
+// navigateJournalSearch goes to the next entry found.
+func (a *app) navigateJournalSearch(direction int) {
+	v, rows := &a.journal, a.journalRows()
+	if strings.TrimSpace(v.search) == "" || len(rows) == 0 {
+		return
+	}
+	row := v.row
+	for range rows {
+		if row = (row + direction + len(rows)) % len(rows); rows[row].id != "" {
+			break
+		}
+	}
+	a.chooseJournalRow(row)
+	v.list.ScrollIntoView(v.row)
 }
 
 // chooseJournalRow follows the list's choice. A heading cannot be chosen: the
@@ -145,8 +257,8 @@ func (a *app) chooseJournalRow(row int) {
 	if row < 0 || row >= len(rows) {
 		return
 	}
-	if rows[row].record.ID == "" {
-		before := slices.IndexFunc(rows, func(r journalRow) bool { return r.record.ID != "" && r.record.ID == v.id })
+	if rows[row].id == "" {
+		before := slices.IndexFunc(rows, func(r journalRow) bool { return r.id != "" && r.id == v.id })
 		if before > row && row > 0 {
 			row--
 		} else {
@@ -154,8 +266,8 @@ func (a *app) chooseJournalRow(row int) {
 		}
 		v.row = row
 	}
-	if id := rows[min(row, len(rows)-1)].record.ID; id != v.id {
-		v.id, v.side, v.file = id, repository.OperationBefore, ""
+	if id := rows[min(row, len(rows)-1)].id; id != v.id {
+		v.id, v.side, v.selected = id, repository.OperationBefore, -1
 	}
 	a.syncJournal()
 }
@@ -165,13 +277,14 @@ func (a *app) chooseJournalRow(row int) {
 func (a *app) syncJournal() {
 	v := &a.journal
 	rows := a.journalRows()
-	at := slices.IndexFunc(rows, func(r journalRow) bool { return v.id != "" && r.record.ID == v.id })
+	at := slices.IndexFunc(rows, func(r journalRow) bool { return v.id != "" && r.id == v.id })
 	if at < 0 {
-		if at = slices.IndexFunc(rows, func(r journalRow) bool { return r.record.ID != "" }); at < 0 {
-			v.id, v.row, v.preview, v.asked = "", -1, nil, journalAsk{}
+		if at = slices.IndexFunc(rows, func(r journalRow) bool { return r.id != "" }); at < 0 {
+			v.id, v.row, v.preview, v.asked, v.failure, v.loading = "", -1, nil, journalAsk{}, "", false
+			a.listJournalFiles("")
 			return
 		}
-		v.id, v.side, v.file = rows[at].record.ID, repository.OperationBefore, ""
+		v.id, v.side, v.selected = rows[at].id, repository.OperationBefore, -1
 	}
 	v.row = at
 	a.requestJournalPreview()
@@ -240,87 +353,28 @@ func (a *app) requestJournalPreview() {
 // keeps the files ticked and the one open.
 func (a *app) showJournalPreview(moment journalMoment, preview repository.OperationPreview) {
 	v := &a.journal
-	old, newer := v.ticked, map[string]bool{}
+	old, newer, open := v.ticked, map[string]bool{}, ""
 	if v.preview != nil && v.previewOf == moment {
 		for _, file := range v.preview.Files {
 			newer[file.Path] = file.State == repository.PreviewNewer
 		}
+		open = v.chosenFile()
+	} else {
+		v.show = journalEveryFile
 	}
 	v.preview, v.previewOf, v.ticked = &preview, moment, map[string]bool{}
-	open := -1
-	for i, file := range preview.Files {
-		if file.State != repository.PreviewSame {
-			// A file written again since is left for the user to tick.
-			on := file.State == repository.PreviewDiffers
-			if before, known := newer[file.Path]; known && before == !on {
-				on = old[file.Path]
-			}
-			v.ticked[file.Path] = on
+	for _, file := range preview.Files {
+		if file.State == repository.PreviewSame {
+			continue
 		}
-		if file.Path == v.file {
-			open = i
+		// A file written again since is left for the user to tick.
+		on := file.State == repository.PreviewDiffers
+		if before, known := newer[file.Path]; known && before == !on {
+			on = old[file.Path]
 		}
+		v.ticked[file.Path] = on
 	}
-	if open < 0 {
-		// The first file that would change says the most.
-		open = max(0, slices.IndexFunc(preview.Files, func(file repository.PreviewFile) bool {
-			return file.State != repository.PreviewSame
-		}))
-	}
-	if len(preview.Files) == 0 {
-		v.file, v.diff = "", journalDiff{token: v.diff.token + 1}
-		return
-	}
-	a.openJournalFile(preview.Files[open])
-}
-
-func (a *app) openJournalFile(file repository.PreviewFile) {
-	v := &a.journal
-	v.file = file.Path
-	if v.diff.file == file && v.diff.of == v.previewOf && (v.diff.state != nil || v.diff.note != "" && file.State == repository.PreviewSame) {
-		return
-	}
-	session, ok := a.session.(repository.OperationPreviewSession)
-	if !ok {
-		return
-	}
-	token := v.diff.token + 1
-	v.diff = journalDiff{file: file, of: v.previewOf, token: token, loading: true}
-	if file.State == repository.PreviewSame {
-		v.diff.loading, v.diff.note = false, "This file is the same now."
-		return
-	}
-	moment, ctx := v.previewOf, a.repositoryWork.Context()
-	wrap := a.diffWrap
-	go func() {
-		defer a.recoverBackground()
-		text, err := session.OperationFileText(ctx, moment.id, moment.side, file)
-		var state *editor.DiffState
-		note := ""
-		switch {
-		case err != nil:
-			note = safeError(err)
-		case text.TooLarge:
-			note = "This file is too large to show here. It can still be taken back."
-		case text.Binary:
-			note = "This is a binary file. It can still be taken back."
-		case text.Now == text.Then:
-			note = "Only the file's mode differs."
-		default:
-			state, err = buildDiffState(editor.DiffUnified, wrap, repository.File{Path: file.Path},
-				repository.Diff{OldText: text.Now, NewText: text.Then}, repository.DiffOptions{})
-			if err != nil {
-				state, note = nil, safeError(err)
-			}
-		}
-		a.updateChanged(func() bool {
-			if v.diff.token != token {
-				return false
-			}
-			v.diff.loading, v.diff.state, v.diff.note = false, state, note
-			return true
-		})
-	}()
+	a.listJournalFiles(open)
 }
 
 func (a *app) journalTicked() []string {
@@ -380,67 +434,93 @@ func (a *app) confirmTakeBack() {
 	})
 }
 
-// safetyJournalBody is the list of recorded operations and, beside it, what
-// the chosen one kept.
-func (a *app) safetyJournalBody() {
-	ui.DynamicOn(live(func() string { return a.journalNotice }), func(notice string) {
-		if notice != "" {
-			ui.Text(notice).Selectable().Style(s.TextColor(s.Palette.Warning))
-		}
-	})
+// journalPage is the Safety Journal: everything that can be brought back in one
+// timeline and, beside it, what the chosen entry kept.
+func (a *app) journalPage() {
 	if a.journalReveal != "" {
-		a.journal.id, a.journal.side, a.journal.file = a.journalReveal, repository.OperationBefore, ""
+		a.revealJournalEntry()
 	}
 	a.syncJournal()
 	ui.Watch(uiRevision().Get, func(_, _ int) {
-		if reveal := a.journalReveal; reveal != "" {
-			a.journalReveal = ""
-			a.journal.id = reveal
-			a.syncJournal()
+		if a.journalReveal != "" {
+			a.revealJournalEntry()
 			a.journal.list.ScrollIntoView(a.journal.row)
 			redraw()
 			return
 		}
 		a.syncJournal()
 	})
-	window := ui.Current()
-	ui.Show(live(func() bool { return len(a.snapshot.Operations) == 0 }), func() {
-		ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
-			hint := "Discards, resets, rebases, branch deletions, dropped stashes and patch applications appear here. Safe recovery is revalidated before every Undo."
-			switch level {
-			case repository.SafetyEssential:
-				hint = "Staging, discarded lines, hard reset, Continue, Skip and Abort appear here."
-			case repository.SafetyOff:
-				hint = "Nothing is recorded while the safety journal is off."
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		a.collapsibleContentPaneSplit(&a.filePaneWidth, &a.workspacePaneCollapsed[sectionJournal],
+			"Expand list pane", a.journalListPane, a.journalDetailPane)
+	})
+}
+
+// revealJournalEntry chooses the entry asked for, whatever the list is
+// narrowed to.
+func (a *app) revealJournalEntry() {
+	v := &a.journal
+	v.id, v.side, v.selected = a.journalReveal, repository.OperationBefore, -1
+	v.filter, v.search = journalAll, ""
+	a.journalReveal = ""
+	a.syncJournal()
+}
+
+func (a *app) journalListPane() {
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).
+		Role(ui.RoleRegion).Label(tr("Safety Journal")).Children(func() {
+		busy := func() bool { return a.actionBusy }
+		paneHeader(softResetIcon, "Safety Journal", []headerAction{
+			refreshAction(a.repositoryRefresh("Refresh the journal", "Read the journal again (F5)"), 2),
+			buttonAction("Create checkpoint", "Save all current work without changing it", plusIcon, 15, 4, 1, busy, a.openCheckpointForm),
+		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionJournal], "Collapse list pane") })
+		a.safetyJournalNotice()
+		ui.DynamicOn(live(func() string { return a.journalNotice }), func(notice string) {
+			if notice != "" {
+				ui.Text(notice).Selectable().Style(s.TextColor(s.Palette.Warning))
 			}
-			ui.Column().Style(s.Grow(1), s.MinHeight(0)).Children(func() { emptyJournalState("Nothing recorded yet", hint) })
 		})
-	}, func() {
-		// A small window gives the list less room, puts the files above their
-		// changes and lets the whole preview scroll.
+		ui.Show(live(func() bool { return len(a.journalEntries()) == 0 }), a.journalEmpty, func() {
+			listSearchField(&a.sectionSearch[sectionJournal], &a.journal.search, "Search the journal", "Filter by name or branch",
+				func() (int, int) { return a.journalShown(), len(a.journalEntries()) }, a.syncJournal)
+			segmentedChoice("Show in the journal", journalFilters, func() int { return int(a.journal.filter) },
+				func(choice int) { a.setJournalFilter(journalKind(choice)) })
+			ui.Show(live(func() bool { return a.journalShown() == 0 }), func() {
+				listSearchEmpty("Nothing in the journal matches")
+			}, a.journalList)
+		})
+		ui.Divider()
+		a.safetyJournalToggle()
+	})
+}
+
+// journalEmpty says what will be listed at the journal's level.
+func (a *app) journalEmpty() {
+	ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
+		hint := "Discards, resets, rebases, branch deletions, dropped stashes and patch applications appear here. Safe recovery is revalidated before every Undo."
+		switch level {
+		case repository.SafetyEssential:
+			hint = "Staging, discarded lines, hard reset, Continue, Skip and Abort appear here."
+		case repository.SafetyOff:
+			hint = "Nothing is recorded while the safety journal is off."
+		}
+		ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			emptyJournalState("Nothing recorded yet", hint)
+			navButton(tr("Create checkpoint…")).Tooltip(tr("Save all current work without changing it")).
+				Disabled(liveBool(func() bool { return a.actionBusy })).OnClick(handler(a.openCheckpointForm))
+		})
+	})
+}
+
+func (a *app) journalDetailPane() {
+	window := ui.Current()
+	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))).Children(func() {
+		// A small window puts the files above their changes and lets the whole
+		// preview scroll.
 		ui.DynamicOn(func() bool {
 			size := window.Size().Get()
-			return size.Width < 1050 || size.Height < 700
-		}, func(narrow bool) {
-			width := float32(310)
-			if narrow {
-				width = 230
-			}
-			ui.Row().Role(ui.RoleRegion).Label(tr("Recovery & checkpoints")).
-				Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0), s.Gap(14), s.Align(s.Stretch)).Children(func() {
-				ui.Column().Style(s.Width(width), s.NoShrink(true), s.MinHeight(0), s.Gap(6)).Children(func() {
-					a.journalList()
-					ui.Text(live(func() string {
-						return oneOr(len(a.snapshot.Operations), tr("1 journal entry"), trf("%d journal entries", len(a.snapshot.Operations)))
-					})).
-						Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.Padding(0, 10))
-				})
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
-					themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })).Children(func() {
-					a.journalPreviewPane(narrow)
-				})
-			})
-		})
+			return size.Width < 1250 || size.Height < 700
+		}, a.journalPreviewPane)
 	})
 }
 
@@ -450,40 +530,57 @@ func (a *app) journalList() {
 	v.list.Chosen = a.chooseJournalRow
 	v.list.Label = func(row int) string {
 		if rows := a.journalRows(); row >= 0 && row < len(rows) {
-			return rows[row].day + rows[row].record.Summary
+			return rows[row].day + rows[row].title
 		}
 		return ""
 	}
-	appList(&v.list, a.journalRows, journalRow.key, func(item journalRow, r ui.ListRow) {
-		if item.record.ID == "" {
+	a.keyboardList(&v.list, a.journalRows, journalRow.key, func(item journalRow, r ui.ListRow) {
+		if item.id == "" {
 			ui.Text(item.day).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.Padding(8, 10, 4, 10))
 			return
 		}
 		a.journalListRow(item, r)
-	}).Label(tr("Safety Journal")).Style(s.Grow(1), s.MinHeight(0))
+	}).Style(s.Grow(1), s.MinHeight(0))
+}
+
+// journalDetail is where and when an entry is from.
+func (a *app) journalDetail(item journalRow, layout string) string {
+	parts := []string{time.Unix(item.at, 0).Format(layout)}
+	switch {
+	case item.kind == journalOperation:
+		if scope := a.journalScopeDetail(item.record); scope != "" {
+			parts = append(parts, scope)
+		}
+	case item.conflict.OperationID != "":
+		parts = append(parts, tr("Conflict recovery"))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (a *app) journalListRow(item journalRow, r ui.ListRow) {
-	record := item.record
 	window := ui.Current()
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(7, 10)).Children(func() {
 		ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), cornerRadius(4), themed(func(t *ui.Theme) s.Attr {
-			if item.moved {
+			switch {
+			case item.moved, item.conflict.Status == repository.FileRecoveryInterrupted:
 				return s.Background(t.Warning)
+			case item.kind == journalOperation:
+				return s.Background(journalStatusColor(ui.Untrack(window.Theme), item.record))
+			case item.conflict.Status == repository.FileRecoveryRestored:
+				return s.Background(t.TextMuted)
 			}
-			return s.Background(journalStatusColor(ui.Untrack(window.Theme), record))
+			return s.Background(t.Accent)
 		}))
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(record.Summary).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(record.Summary)
-			detail := time.Unix(record.CreatedAt, 0).Format("15:04")
-			if scope := a.journalScopeDetail(record); scope != "" {
-				detail += " · " + scope
-			}
-			ui.Text(detail).Style(rowMuted(r), smallText(2), s.SingleLine(true), s.Ellipsis("…"))
+			ui.Text(item.title).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(item.title)
+			ui.Text(a.journalDetail(item, "15:04")).Style(rowMuted(r), smallText(2), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		status := item.status
-		if item.moved {
+		switch {
+		case item.moved:
 			status = tr("Files only")
+		case item.conflict.Status == repository.FileRecoveryInterrupted:
+			status = tr("Interrupted")
 		}
 		pillBadge(status).Style(s.NoShrink(true))
 	})
@@ -502,18 +599,21 @@ func (a *app) journalPreviewPane(narrow bool) {
 	}
 	ui.DynamicOn(live(func() shown {
 		v := &a.journal
-		record, _ := a.journalRecord()
-		now := shown{id: v.id, side: v.side, preview: v.preview, failure: v.failure, status: record.Status + operationStatusLabel(record)}
+		entry, _ := a.journalEntry()
+		now := shown{id: v.id, side: v.side, preview: v.preview, failure: v.failure, status: entry.record.Status + entry.status + entry.conflict.Error}
 		// The preview before stays while the next is read, until that proves
 		// slow; it never stands under another entry's name.
 		now.busy = a.loadingVisible("journal-preview", v.loading)
 		return now
 	}), func(now shown) {
-		record, ok := a.journalRecord()
+		entry, ok := a.journalEntry()
 		if !ok {
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
+				ui.Text(tr("See what will change before you bring anything back")).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
+			})
 			return
 		}
-		a.journalPreviewHead(record)
+		a.journalPreviewHead(entry)
 		stale := now.preview != nil && a.journal.previewOf != journalMoment{now.id, now.side}
 		switch {
 		case now.busy:
@@ -526,45 +626,61 @@ func (a *app) journalPreviewPane(narrow bool) {
 					ui.Text(now.failure).Selectable().Style(s.TextColor(s.Palette.Danger))
 				}
 			})
-			a.journalActions(record, nil)
+			a.journalActions(entry, nil)
 		default:
-			a.journalPreviewBody(record, now.preview, narrow)
+			a.journalPreviewBody(entry, now.preview, narrow)
 		}
 	})
 }
 
-func (a *app) journalPreviewHead(record repository.OperationRecord) {
+func (a *app) journalPreviewHead(entry journalRow) {
+	record := entry.record
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(14, 16, 10, 16), s.NoShrink(true)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Text(record.Summary).Selectable().Style(s.FontSize(17), s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…")).Tooltip(record.Summary)
-			detail := time.Unix(record.CreatedAt, 0).Format("2006-01-02 15:04")
-			if scope := a.journalScopeDetail(record); scope != "" {
-				detail += " · " + scope
-			}
-			if heads := operationHeadDetail(record); heads != "" {
-				detail += " · " + heads
+			ui.Text(entry.title).Selectable().Style(s.FontSize(17), s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…")).Tooltip(entry.title)
+			detail := a.journalDetail(entry, "2006-01-02 15:04")
+			problem := record.Error
+			switch {
+			case entry.kind == journalOperation:
+				if heads := operationHeadDetail(record); heads != "" {
+					detail += " · " + heads
+				}
+			case entry.conflict.OperationID != "":
+				detail += " · " + fileRecoveryStageSummary(entry.conflict)
+				if entry.conflict.Status == repository.FileRecoveryInterrupted {
+					problem = entry.conflict.Error
+				}
 			}
 			ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…")).Tooltip(detail)
-			if record.Error != "" {
-				ui.Text(record.Error).Selectable().Style(s.TextColor(s.Palette.Danger), smallText(1))
+			if problem != "" {
+				ui.Text(problem).Selectable().Style(s.TextColor(s.Palette.Danger), smallText(1))
 			}
 		})
-		if record.AfterSnapshot != nil || record.IndexAfter != "" {
-			a.journalSideChoice()
+		switch {
+		case entry.kind == journalOperation:
+			if record.AfterSnapshot != nil || record.IndexAfter != "" {
+				segmentedChoice("Moment shown", []string{"Before", "After"}, func() int { return int(a.journal.side) },
+					func(side int) { a.setJournalSide(repository.OperationSide(side)) })
+			}
+			iconButton(tr("Delete")+" "+record.ID, "Delete this safety journal entry", trashIcon,
+				func() bool { return a.actionBusy || !record.CanDelete() }, func() { a.confirmDeleteOperation(record) })
+		case entry.snapshot.ID != "":
+			iconButton(tr("Delete")+" "+entry.snapshot.ID, "Delete this recovery entry", trashIcon,
+				func() bool { return a.actionBusy }, func() { a.confirmDeleteWorkSnapshot(entry.snapshot) })
+		default:
+			status, tip := fileRecoveryStatus(entry.conflict)
+			pillBadge(status).Style(s.NoShrink(true)).Tooltip(tip)
 		}
-		iconButton(tr("Delete")+" "+record.ID, "Delete this safety journal entry", trashIcon,
-			func() bool { return a.actionBusy || !record.CanDelete() }, func() { a.confirmDeleteOperation(record) })
 	})
 }
 
-// journalSideChoice switches between the moments before and after.
-func (a *app) journalSideChoice() {
-	ui.Row().Role(ui.RoleRadioGroup).Label(tr("Moment shown")).Style(s.Padding(3), s.Gap(2), s.NoShrink(true),
+// segmentedChoice is a few choices side by side, one of them on.
+func segmentedChoice(label string, names []string, chosen func() int, choose func(int)) {
+	ui.Row().Role(ui.RoleRadioGroup).Label(tr(label)).Style(s.Padding(3), s.Gap(2), s.NoShrink(true), s.AlignSelf(s.Start),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Background(s.Palette.Surface.Alpha(0.6)),
 		themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 3)) })).Children(func() {
-		for side, name := range []string{"Before", "After"} {
-			side := repository.OperationSide(side)
-			on := func() bool { trackUI(); return a.journal.side == side }
+		for i, name := range names {
+			on := func() bool { trackUI(); return chosen() == i }
 			segment := navButtonBase().Role(ui.RoleRadio).Checked(liveBool(on)).Label(tr(name))
 			segment.Style(s.Padding(4, 12), s.Align(s.Center), restyled(func(t *ui.Theme) s.Attr {
 				radius := s.Radius(chromeRadius(t.Radius + 1))
@@ -573,28 +689,30 @@ func (a *app) journalSideChoice() {
 				}
 				return s.Of(radius, s.Background(t.Accent), s.TextColor(t.AccentText), s.FontWeight(s.Bold))
 			}))
-			segment.OnClick(handler(func() { a.setJournalSide(side) }))
+			segment.OnClick(handler(func() { choose(i) }))
 			segment.Children(func() { ui.Text(tr(name)).Style(s.SingleLine(true)) })
 		}
 	})
 }
 
-func (a *app) journalPreviewBody(record repository.OperationRecord, preview *repository.OperationPreview, narrow bool) {
+func (a *app) journalPreviewBody(entry journalRow, preview *repository.OperationPreview, narrow bool) {
 	if narrow {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill)).Children(func() { a.journalPreviewContent(record, preview, true) })
+			ui.Column().Style(s.Width(s.Fill)).Children(func() { a.journalPreviewContent(entry, preview, true) })
 		})
 	} else {
-		a.journalPreviewContent(record, preview, false)
+		a.journalPreviewContent(entry, preview, false)
 	}
 	ui.Divider()
-	a.journalActions(record, preview)
+	a.journalActions(entry, preview)
 }
 
-func (a *app) journalPreviewContent(record repository.OperationRecord, preview *repository.OperationPreview, narrow bool) {
+func (a *app) journalPreviewContent(entry journalRow, preview *repository.OperationPreview, narrow bool) {
 	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(10), s.Padding(0, 16, 12, 16)).Children(func() {
-		a.journalNoteBox(record, preview)
-		a.journalFacts(preview)
+		a.journalNoteBox(entry, preview)
+		if preview.Scope != repository.PreviewConflict {
+			a.journalFacts(entry, preview)
+		}
 	})
 	ui.Divider()
 	if len(preview.Files) == 0 {
@@ -609,29 +727,34 @@ func (a *app) journalPreviewContent(record repository.OperationRecord, preview *
 			ui.Text(tr(text)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
 		})
 	} else {
-		pane := ui.Row().Style(s.Grow(1), s.MinHeight(0))
+		pane := ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8, 16))
 		if narrow {
-			pane = ui.Column().Style(s.Height(480), s.NoShrink(true))
+			pane.Style(s.Height(560), s.NoShrink(true))
+		} else {
+			pane.Style(s.Grow(1), s.MinHeight(0))
 		}
-		pane.Style(s.Width(s.Fill), s.Align(s.Stretch)).Children(func() {
-			files := ui.Column().Style(s.NoShrink(true), s.MinHeight(0), s.Padding(6))
-			if narrow {
-				files.Style(s.Width(s.Fill), s.Height(170))
-			} else {
-				files.Style(s.Width(300))
-			}
-			files.Children(func() { a.journalFiles(preview) })
-			ui.Divider()
-			a.journalFileDiff()
-		})
+		pane.Children(func() { a.journalFilesAndDiff(preview) })
 	}
 }
 
 // journalNoteBox says what the entry cannot do, where there is such a thing.
-func (a *app) journalNoteBox(record repository.OperationRecord, preview *repository.OperationPreview) {
+func (a *app) journalNoteBox(entry journalRow, preview *repository.OperationPreview) {
 	color, text := s.Palette.Accent, ""
 	switch {
-	case record.CanUndo() && preview.UndoBlocked != "":
+	case preview.Scope == repository.PreviewConflict:
+		switch {
+		case !fileRecoveryCanRestore(entry.conflict):
+			text = tr("Original unresolved state restored")
+		case preview.UndoBlocked != "":
+			color, text = s.Palette.Warning, tr("The file was changed after the conflict was resolved, so it cannot be restored.")
+		default:
+			text = tr("The file and its place in Git go back to the unresolved conflict. Other files do not change.")
+		}
+	case entry.snapshot.ID != "":
+		if preview.UndoBlocked != "" && journalDiffers(preview) {
+			color, text = s.Palette.Warning, tr("Some of these files have changes now, so it cannot all be restored.")+" "+tr("You can still take back files.")
+		}
+	case entry.record.CanUndo() && preview.UndoBlocked != "":
 		color = s.Palette.Warning
 		switch preview.UndoBlocked {
 		case repository.UndoBlockedMoved:
@@ -657,9 +780,14 @@ func (a *app) journalNoteBox(record repository.OperationRecord, preview *reposit
 	})
 }
 
+// journalDiffers says taking the moment's files back would change something.
+func journalDiffers(preview *repository.OperationPreview) bool {
+	return preview.MoreFiles > 0 || slices.ContainsFunc(preview.Files, func(file repository.PreviewFile) bool { return file.State != repository.PreviewSame })
+}
+
 // journalFacts are the three things a moment is made of, each with what it is
 // now.
-func (a *app) journalFacts(preview *repository.OperationPreview) {
+func (a *app) journalFacts(entry journalRow, preview *repository.OperationPreview) {
 	differ, stagedThen := 0, 0
 	for _, file := range preview.Files {
 		if file.State != repository.PreviewSame {
@@ -680,6 +808,8 @@ func (a *app) journalFacts(preview *repository.OperationPreview) {
 	branch := tr("Detached HEAD")
 	if preview.Branch != "" {
 		branch = trf("Branch %s", preview.Branch)
+	} else if entry.snapshot.ID != "" {
+		branch = tr("Commit")
 	}
 	head, note := tr("No commit yet"), tr("Same as now")
 	if preview.Point != "" {
@@ -743,127 +873,17 @@ func (a *app) journalFacts(preview *repository.OperationPreview) {
 	})
 }
 
-type journalFileRow struct {
-	heading string
-	count   int
-	file    repository.PreviewFile
-}
-
-var journalGroupNames = map[repository.PreviewGroup]string{
-	repository.PreviewConflicted:   "Conflicts",
-	repository.PreviewStaged:       "Staged",
-	repository.PreviewChanged:      "Not staged",
-	repository.PreviewUntracked:    "Untracked",
-	repository.PreviewUnstagedThen: "Not staged then",
-}
-
-func (a *app) journalFiles(preview *repository.OperationPreview) {
-	var rows []journalFileRow
-	heading := -1
-	for i, file := range preview.Files {
-		if i == 0 || file.Group != preview.Files[i-1].Group {
-			heading = len(rows)
-			rows = append(rows, journalFileRow{heading: journalGroupNames[file.Group]})
-		}
-		rows[heading].count++
-		rows = append(rows, journalFileRow{file: file})
-	}
-	ui.List(func() []journalFileRow { return rows }, func(row journalFileRow) string { return row.heading + "\x00" + row.file.Path },
-		func(row journalFileRow, _ ui.ListRow) {
-			if row.heading != "" {
-				ui.Row().Style(s.Align(s.Center), s.Gap(7), s.Padding(7, 8, 4, 8)).Children(func() {
-					ui.Text(tr(row.heading)).Style(s.FontWeight(s.Bold), smallText(1))
-					pillBadge(fmt.Sprint(row.count))
-				})
-				return
-			}
-			a.journalFileRow(row.file)
-		}).Label(tr("Files")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	if preview.MoreFiles > 0 {
-		ui.Text(trf("%d more files are not shown", preview.MoreFiles)).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.Padding(4, 8))
-	}
-}
-
-func (a *app) journalFileRow(file repository.PreviewFile) {
-	v := &a.journal
-	chosen := liveBool(func() bool { return v.file == file.Path })
-	row := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(2, 8), restyled(func(t *ui.Theme) s.Attr {
-		radius := s.Radius(chromeRadius(t.Radius))
-		if chosen() {
-			return s.Of(radius, s.Background(t.Accent.Alpha(0.16)))
-		}
-		return s.Of(radius, s.Hover(s.Background(t.SurfaceHover)))
-	}))
-	row.Children(func() {
-		checked := bindFunc(func() bool { return v.ticked[file.Path] }, func(on bool) { v.ticked[file.Path] = on })
-		recordedInput(ui.Checkbox(checked, "")).Label(trf("Take back %s", file.Path)).
-			Disabled(live(func() bool { return a.actionBusy || file.State == repository.PreviewSame }))
-		folder, name := "", file.Path
-		if at := strings.LastIndexByte(name, '/'); at >= 0 {
-			folder, name = name[:at], name[at+1:]
-		}
-		open := navButtonBase().Label(file.Path).Checked(chosen).Tooltip(file.Path)
-		open.Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(6), s.Padding(4, 0))
-		open.OnClick(handler(func() { a.openJournalFile(file) }))
-		open.Children(func() {
-			ui.Text(name).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(40))
-			ui.Text(folder).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.Shrink(3), s.MinWidth(0), s.TextColor(s.Palette.TextMuted), smallText(2))
-		})
-		switch file.State {
-		case repository.PreviewNewer:
-			pillBadge(tr("Changed since")).Style(s.NoShrink(true), s.Background(s.Palette.Warning.Alpha(0.16)), s.TextColor(s.Palette.Warning))
-		case repository.PreviewSame:
-			ui.Text(tr("Same")).Style(s.NoShrink(true), s.TextColor(s.Palette.TextMuted), smallText(2))
-		}
-		color := s.Palette.Warning
-		switch file.Status {
-		case 'A':
-			color = s.Palette.Success
-		case 'D':
-			color = s.Palette.Danger
-		}
-		statusSlot(string(file.Status), s.TextColor(color))
-	})
-}
-
-func (a *app) journalFileDiff() {
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		type shown struct {
-			path, note string
-			state      *editor.DiffState
-			busy       bool
-		}
-		ui.DynamicOn(live(func() shown {
-			diff := a.journal.diff
-			return shown{a.journal.file, diff.note, diff.state, a.loadingVisible("journal-diff", diff.loading)}
-		}), func(now shown) {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(8, 14), s.NoShrink(true)).Children(func() {
-				ui.Text(now.path).Selectable().Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
-				ui.Text(tr("Now → taken back")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.NoShrink(true))
-			})
-			ui.Divider()
-			switch {
-			case now.busy:
-				loadingPaneNow("Loading changes", "Loading changes…")
-			case now.state != nil:
-				a.keyboardDiffViewer(now.state)
-			default:
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(16)).Children(func() {
-					if now.note != "" {
-						ui.Text(tr(now.note)).Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-					}
-				})
-			}
-		})
-	})
-}
-
 // journalActions are the ways back, the safest one for the entry filled in.
-func (a *app) journalActions(record repository.OperationRecord, preview *repository.OperationPreview) {
-	whole := record.CanUndo() && (preview == nil || preview.UndoBlocked == "")
-	files := preview != nil && len(preview.Files) > 0
+func (a *app) journalActions(entry journalRow, preview *repository.OperationPreview) {
+	record := entry.record
+	point, conflict := entry.snapshot.ID != "", entry.conflict.OperationID != "" && fileRecoveryCanRestore(entry.conflict)
+	whole := (record.CanUndo() || point || conflict) && (preview == nil || preview.UndoBlocked == "")
+	if point && preview != nil && !journalDiffers(preview) {
+		whole = false
+	}
+	files := preview != nil && len(preview.Files) > 0 && preview.Scope != repository.PreviewConflict
 	branch := preview != nil && preview.Point != "" && preview.Point != preview.HeadNow
-	if !record.CanUndo() && !files && !branch {
+	if !record.CanUndo() && !point && !conflict && !files && !branch {
 		return
 	}
 	busy := func() bool { return a.actionBusy }
@@ -876,6 +896,10 @@ func (a *app) journalActions(record repository.OperationRecord, preview *reposit
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(9), s.Wrap(true), s.Padding(11, 14), s.NoShrink(true)).Children(func() {
 		note := ""
 		switch {
+		case whole && point:
+			note = "Your branch does not move, and this entry is kept"
+		case whole && conflict:
+			note = "The file is checked again before it is replaced"
 		case whole:
 			note = "The repository is checked again before anything is undone"
 		case files && a.safetyJournalLevel() != repository.SafetyOff:
@@ -897,9 +921,24 @@ func (a *app) journalActions(record repository.OperationRecord, preview *reposit
 					OnClick(handler(a.confirmTakeBack))
 			})
 		}
-		if record.CanUndo() {
+		off := liveBool(func() bool { return a.actionBusy || !whole })
+		switch {
+		case point:
+			button(tr("Restore it all"), whole).Label(tr("Restore") + " " + entry.snapshot.ID).Disabled(off).
+				OnClick(handler(func() { a.confirmRestoreWorkSnapshot(entry.snapshot) }))
+		case conflict:
+			label := tr("Restore unresolved")
+			if entry.conflict.Status == repository.FileRecoveryInterrupted {
+				label = tr("Retry")
+			}
+			// An interrupted restore is retried whatever the file looks like now:
+			// it checks the file itself.
+			button(label, true).Disabled(liveBool(func() bool {
+				return a.actionBusy || !whole && entry.conflict.Status != repository.FileRecoveryInterrupted
+			})).OnClick(handler(func() { a.confirmRestoreFileRecovery(entry.conflict) }))
+		case record.CanUndo():
 			button(tr("Undo it all"), whole).Label(tr("Undo") + " " + record.ID).
-				Disabled(liveBool(func() bool { return a.actionBusy || !whole })).
+				Disabled(off).
 				OnClick(handler(func() { a.confirmUndoOperation(record) }))
 		}
 	})

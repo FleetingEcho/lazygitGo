@@ -703,7 +703,8 @@ func buildStaticCommandSpecs() []commandSpec {
 		{ID: "changes/split-commits", Label: commitSplitLabel, Detail: commitSplitDetail, Keywords: []string{"split", "group", "several commits", "smart commit", "organize"}, Group: commandGroupChanges, Glyph: splitBelowIcon, Resolve: commitSplitState, Run: func(ctx commandContext) { ctx.App.openCommitSplit() }},
 		{ID: commandCommitStaged, Label: "Commit staged changes", Detail: "Write a commit message for the current staged changes", Keywords: []string{"commit", "save", "staged"}, Group: commandGroupChanges, Chord: "c", Icon: commandIconCommit, Resolve: commitState, Run: func(ctx commandContext) { ctx.App.openCommitForm(false) }},
 		{ID: commandContinue, Label: "Continue the interrupted operation", Keywords: []string{"continue", "merge", "rebase", "cherry-pick"}, Group: commandGroupRepository, Icon: commandIconContinue, Resolve: continueState, Run: func(ctx commandContext) { ctx.App.confirmContinueOperation() }},
-		{ID: commandOpenRecovery, Label: "Open Safety Journal", Keywords: []string{"recovery", "undo", "journal", "operations"}, Group: commandGroupRepository, Icon: commandIconActivity, Glyph: reflogIcon, Resolve: repositoryStateAllowBusy, Run: func(ctx commandContext) { ctx.App.openActivityRecovery() }},
+		{ID: commandOpenRecovery, Label: "Open Safety Journal", Keywords: []string{"recovery", "undo", "journal", "operations"}, Group: commandGroupRepository, Icon: commandIconActivity, Glyph: softResetIcon, Resolve: repositoryStateAllowBusy, Run: func(ctx commandContext) { ctx.App.openActivityRecovery() }},
+		{ID: "recovery/create-checkpoint", Label: "Create checkpoint", Detail: "Save all current work without changing it", Keywords: []string{"checkpoint", "snapshot", "save", "backup", "recovery"}, Group: commandGroupRepository, Glyph: softResetIcon, Resolve: repositoryState, Run: func(ctx commandContext) { ctx.App.openCheckpointForm() }},
 		{ID: "history/resume-code-changes", Label: "Resume code change search", Keywords: []string{"previous", "last", "results", "pickaxe", "history", "code"}, Group: commandGroupHistory, Glyph: searchIcon,
 			Resolve: func(ctx commandContext) commandState {
 				state := historyChangesCommandState(ctx)
@@ -857,8 +858,8 @@ func buildStaticCommandSpecs() []commandSpec {
 	for section := 0; section < workspaceSectionCount; section++ {
 		section := section
 		id := commandID("workspace/" + workspaceSectionIDs[section])
-		if id == commandOpenCockpit || id == commandOpenChanges {
-			// The constants above name these same destinations; only one spec is
+		if id == commandOpenCockpit || id == commandOpenChanges || section == sectionJournal {
+			// commandOpenRecovery opens the journal, also while its page is hidden. The constants above name these same destinations; only one spec is
 			// allowed for each stable ID.
 			continue
 		}

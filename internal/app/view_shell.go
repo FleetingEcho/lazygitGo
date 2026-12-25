@@ -34,13 +34,14 @@ const (
 	sectionPullRequests
 	sectionIssues
 	sectionTerminal
+	sectionJournal
 	workspaceSectionCount
 )
 
 var workspaceSections = []string{
 	"Editor", "Changes", "History", "Graph", "Branches", "Stash", "Tags",
 	"Worktrees", "Submodules", "Reflog", "Compare refs", "Overview",
-	"Pull Request", "Issues", "Terminal",
+	"Pull Request", "Issues", "Terminal", "Safety Journal",
 }
 
 // workspaceSectionIDs are the stable names of the sections the settings
@@ -49,7 +50,7 @@ var workspaceSections = []string{
 var workspaceSectionIDs = []string{
 	"code", "changes", "history", "graph", "branches", "stash", "tags",
 	"worktrees", "submodules", "reflog", "compare", "overview",
-	"pull-requests", "issues", "terminal-page",
+	"pull-requests", "issues", "terminal-page", "safety-journal",
 }
 
 // defaultVisibleSections shows every workspace section on a fresh install.
@@ -59,10 +60,11 @@ var defaultVisibleSections = slices.Clone(workspaceSectionIDs)
 // defaultSectionOrder places the new Overview first without renumbering or
 // rewriting any pre-existing section enum. Non-empty legacy orders append it
 // during migration instead of changing the user's established relative order.
-// Issues stands above Pull Request.
+// Issues stands above Pull Request, and the Safety Journal below Reflog.
 func defaultSectionOrder() []string {
 	order := append([]string{"overview"}, slices.DeleteFunc(slices.Clone(workspaceSectionIDs),
-		func(id string) bool { return id == "overview" || id == "issues" })...)
+		func(id string) bool { return id == "overview" || id == "issues" || id == "safety-journal" })...)
+	order = slices.Insert(order, slices.Index(order, "reflog")+1, "safety-journal")
 	return slices.Insert(order, slices.Index(order, "pull-requests"), "issues")
 }
 
@@ -263,7 +265,7 @@ func (a *app) bodyView(topInset float32) {
 	a.repositoryPerformanceModal()
 	a.healthModal()
 	a.moveCommitsModal()
-	a.recoveryModal()
+	a.checkpointModal()
 	a.stashFormModal()
 	a.stashRenameModal()
 	a.reflogFilterModal()
@@ -1003,7 +1005,7 @@ func (a *app) sectionVisible(section int) bool {
 // jjUnsupportedSection names the pages that manage Git state jj has no
 // counterpart for.
 func jjUnsupportedSection(section int) bool {
-	return section == sectionStash || section == sectionWorktrees || section == sectionSubmodules
+	return section == sectionStash || section == sectionWorktrees || section == sectionSubmodules || section == sectionJournal
 }
 
 // sectionLabel is the untranslated sidebar name of a page. A jj repository
@@ -1417,6 +1419,8 @@ func (a *app) workspaceContentView(section int) {
 		a.issuesView()
 	case sectionTerminal:
 		a.terminalPageView()
+	case sectionJournal:
+		a.journalPage()
 	}
 }
 

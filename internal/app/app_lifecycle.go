@@ -39,7 +39,6 @@ func newApp(opener repositoryOpener) *app {
 		selectedRemoteBranchRow:     -1,
 		selectedRemoteBranch:        -1,
 		selectedStashRow:            -1,
-		selectedWorkSnapshotRow:     -1,
 		selectedStash:               -1,
 		selectedStashFileRow:        -1,
 		selectedTagRow:              -1,
@@ -300,19 +299,6 @@ func newApp(opener repositoryOpener) *app {
 		}
 		return branch.Name
 	}
-	a.workSnapshotList.Selected = &a.selectedWorkSnapshotRow
-	a.workSnapshotList.Key = func(row int) any {
-		if row >= 0 && row < len(a.snapshot.WorkSnapshots) {
-			return a.snapshot.WorkSnapshots[row].ID
-		}
-		return row
-	}
-	a.workSnapshotList.Label = func(row int) string {
-		if row >= 0 && row < len(a.snapshot.WorkSnapshots) {
-			return a.snapshot.WorkSnapshots[row].Name
-		}
-		return ""
-	}
 	a.stashList.Selected = &a.selectedStashRow
 	a.stashList.Key = func(row int) any {
 		stash, ok := a.stashAt(row)
@@ -329,6 +315,7 @@ func newApp(opener repositoryOpener) *app {
 		return stash.Name
 	}
 	a.initWorktreeChangesList()
+	a.initJournalFileList()
 	a.stashFileList.Selected = &a.selectedStashFileRow
 	a.stashFileList.Key = func(row int) any { return fileTreeKey(a.stashFileRows, row) }
 	a.stashFileList.Label = func(row int) string { return fileTreeLabel(a.stashFileRows, row) }

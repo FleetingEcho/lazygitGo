@@ -35,6 +35,8 @@ func (a *app) diffViewerID(state *editor.DiffState) string {
 		return "file-history-diff"
 	case a.compare.diffState:
 		return "comparison-diff"
+	case a.journal.diff.state:
+		return "journal-diff"
 	}
 	return "diff"
 }

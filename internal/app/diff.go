@@ -271,6 +271,7 @@ func (a *app) liveDiffs() []*editor.DiffState {
 	states := []*editor.DiffState{
 		a.diffState,
 		a.stashDiffState,
+		a.journal.diff.state,
 		a.commitDiffState,
 		a.branchCommitDiffState,
 		a.fileHistoryDiffState,
@@ -470,6 +471,13 @@ func (a *app) activeDiff() (shownDiff, bool) {
 		}, true
 	case sectionCompare:
 		return a.compareShownDiff()
+	case sectionJournal:
+		entry, ok := a.journalEntry()
+		diff := &a.journal.diff
+		if !ok || diff.path == "" {
+			return shownDiff{}, false
+		}
+		return shownDiff{title: diff.path, subtitle: entry.title, path: diff.path, patch: diff.patch, state: diff.state, media: diff.media}, true
 	case sectionStash:
 		if a.selectedStash < 0 || a.selectedStash >= len(a.snapshot.Stashes) ||
 			a.selectedStashFile < 0 || a.selectedStashFile >= len(a.stashFiles) {
@@ -507,6 +515,8 @@ func (a *app) activeDiffLoading() bool {
 		return a.branchCommitDiffLoading
 	case sectionStash:
 		return a.stashDiffLoading
+	case sectionJournal:
+		return a.journal.diff.loading
 	case sectionCompare:
 		if a.compareEffectiveTab() != compareTabFiles {
 			return a.compare.commits.diffLoading
@@ -604,7 +614,7 @@ type paneMaximize struct {
 func paneMaximizes(section int) bool {
 	switch section {
 	case sectionChanges, sectionHistory, sectionGraph, sectionBranches, sectionStash, sectionTags,
-		sectionReflog, sectionWorktrees:
+		sectionReflog, sectionWorktrees, sectionJournal:
 		return true
 	}
 	return false
@@ -874,6 +884,7 @@ func (a *app) reloadOrdinaryDiffs() {
 	a.worktreeChanges.diffLoading, a.worktreeChanges.diffError = false, ""
 
 	a.dropPushDiff()
+	a.dropJournalDiff()
 
 	a.stashDiffHash, a.stashDiffPath = "", ""
 	a.stashDiffPatch, a.stashDiffError = "", ""
@@ -1254,6 +1265,18 @@ func (a *app) fullscreenDiffFiles() []fullscreenFile {
 				previous: file.PreviousPath,
 				current:  i == a.compare.selected,
 				choose:   func() { a.selectCompareSource(i) },
+			})
+		}
+		return files
+	case sectionJournal:
+		files := make([]fullscreenFile, 0, len(a.journal.files))
+		for i, file := range a.journal.files {
+			files = append(files, fullscreenFile{
+				id:      "journal\x00" + file.Path,
+				label:   file.Path,
+				status:  file.Status,
+				current: i == a.journal.selected,
+				choose:  func() { a.journal.selected = i },
 			})
 		}
 		return files

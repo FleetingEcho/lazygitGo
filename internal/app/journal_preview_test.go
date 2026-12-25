@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +20,46 @@ func writeJournalFile(t *testing.T, dir, name, text string) {
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// The files of a moment have the panel of a commit's files: tabs, a search, a
+// filter and patches that follow the diff options.
+func journalPanelWorksLikeACommits(t *testing.T, h *harness) {
+	t.Helper()
+	v := &h.app.journal
+	ready := func() bool { return !v.diff.loading && v.diff.path == v.chosenFile() }
+	if !strings.Contains(v.diff.patch, "@@") || v.diff.state == nil {
+		t.Fatalf("no patch of %s: %+v", v.diff.path, v.diff)
+	}
+	source, ok := h.app.diffFileSource()
+	if !ok || source.count != len(v.preview.Files) {
+		t.Fatalf("the tabs know %d files of %d", source.count, len(v.preview.Files))
+	}
+	first := v.chosenFile()
+	other := slices.IndexFunc(v.files, func(file repository.CommitFile) bool { return file.Path != first })
+	source.choose(other)
+	h.refresh()
+	h.waitFor(t, "the other file", func() bool { return ready() && v.diff.path == v.files[other].Path })
+	h.app.commitFileSearchOpen, h.app.commitFileSearch = true, "search.go"
+	redraw()
+	h.refresh()
+	h.waitFor(t, "the file found", func() bool { return ready() && strings.HasSuffix(v.chosenFile(), "search.go") })
+	if paths := h.app.journalShownPaths(); len(paths) != 1 {
+		t.Errorf("the search lists %q", paths)
+	}
+	h.app.commitFileSearchOpen, h.app.commitFileSearch = false, ""
+	h.app.showJournalFiles(journalUntrackedFiles)
+	h.refresh()
+	if len(v.files) == 0 || len(v.files) == len(v.preview.Files) || len(h.app.journalTicked()) == 0 {
+		t.Errorf("untracked files = %+v, ticked %q", v.files, h.app.journalTicked())
+	}
+	h.app.showJournalFiles(journalEveryFile)
+	h.app.toggleDiffWhitespace()
+	h.refresh()
+	h.waitFor(t, "the diff read again", func() bool { return ready() && v.diff.path != "" })
+	h.app.toggleDiffWhitespace()
+	h.refresh()
+	h.waitFor(t, "the diff as it was", func() bool { return ready() && v.diff.path != "" })
 }
 
 // A reset by mistake: the journal shows what it threw away, and after more work
@@ -78,6 +119,7 @@ func TestJournalPreviewTakesOneFileBackAfterNewWork(t *testing.T) {
 		}
 	}
 	id := h.app.journal.id
+	journalPanelWorksLikeACommits(t, h)
 
 	writeJournalFile(t, dir, "internal/index/search.go", before+"\n// newer\n")
 	writeJournalFile(t, dir, "other.txt", "x\n")
@@ -120,6 +162,21 @@ func TestJournalPreviewTakesOneFileBackAfterNewWork(t *testing.T) {
 	h.waitFor(t, "the preview to follow", func() bool {
 		return ready() && h.app.journal.preview.Files[0].State == repository.PreviewNewer
 	})
+	// A checkpoint is shown as it is made, beside the operations.
+	h.app.openCheckpointForm()
+	h.refresh()
+	shot("journal-checkpoint-form")
+	h.app.checkpointName = "Before the search rewrite"
+	h.app.createCheckpoint()
+	h.waitFor(t, "the checkpoint", func() bool {
+		entry, ok := h.app.journalEntry()
+		return ok && entry.kind == journalCheckpoint && ready() && !h.app.actionBusy
+	})
+	h.refresh()
+	shot("journal-checkpoint")
+	if h.app.showCheckpointForm || !h.tester.HasText("Before the search rewrite") {
+		t.Fatalf("the new checkpoint is not shown: %q", h.texts())
+	}
 	if shots == "" {
 		return
 	}

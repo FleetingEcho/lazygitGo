@@ -17,14 +17,12 @@ func restoreSafetyJournal(t *testing.T) {
 	t.Cleanup(func() { repository.SetSafetyJournalEnabled(false) })
 }
 
-// The Recovery & checkpoints dialog starts at the essential level, and its
+// The Safety Journal page starts at the essential level, and its
 // three-part choice changes it, asking first.
-func TestRecoveryDialogChoosesTheSafetyJournalLevel(t *testing.T) {
+func TestJournalPageChoosesTheSafetyJournalLevel(t *testing.T) {
 	restoreSafetyJournal(t)
 	h, _ := changesTestApp(t, unstagedTrackedFile())
 	h.app.pathUserData = t.TempDir()
-	h.app.setWorkspaceTab(sectionStash)
-	h.refresh()
 	openRecoveryForTest(t, h)
 	level := func(want repository.SafetyLevel) {
 		t.Helper()
@@ -88,29 +86,16 @@ func TestBehaviorSettingsChooseTheSafetyJournalLevel(t *testing.T) {
 	}
 }
 
-// The journal's tabs are real tabs, and an entry shows what ran and when
-// without repeating the repository's path on every row.
-func TestRecoveryDialogUsesTabsAndCleanJournalRows(t *testing.T) {
+// An entry shows what ran and when without repeating the repository's path on
+// every row.
+func TestJournalRowsLeaveOutTheRepositoryPath(t *testing.T) {
 	h, _ := changesTestApp(t, unstagedTrackedFile())
-	h.app.setWorkspaceTab(sectionStash)
-	h.refresh()
 	h.app.snapshot.Operations = []repository.OperationRecord{
 		recoverableJournalRecord("row-one", "Stash WIP on main"),
 	}
 	h.app.snapshot.Operations[0].Branch = "main"
 	h.app.snapshot.Operations[0].Worktree = h.app.snapshot.Root
 	openRecoveryForTest(t, h)
-	if _, found := h.tester.AccessByRole(ui.RoleTab, "Safety Journal"); !found {
-		t.Fatalf("the Safety Journal is not a tab: %q", h.texts())
-	}
-	if err := h.tester.Click("Safety Journal"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
-	if h.app.savedWorkPanel != 1 {
-		t.Fatalf("the Safety Journal tab did not select the journal: panel %d", h.app.savedWorkPanel)
-	}
-	// A row's detail line reads "time · branch"; it must not trail the path.
 	for _, text := range h.texts() {
 		if strings.Contains(text, " · main") && strings.Contains(text, h.app.snapshot.Root) {
 			t.Fatalf("a row repeats the repository path %q: %q", h.app.snapshot.Root, text)
@@ -163,40 +148,6 @@ func TestTheSafetyJournalStaysUnlessTheQuestionIsAnswered(t *testing.T) {
 			}
 			if saved := loadAppSettings(h.app.pathUserData); saved.safetyLevel() != repository.SafetyEssential {
 				t.Fatalf("%s saved the journal as on", dismiss)
-			}
-		})
-	}
-}
-
-// A question raised from the Recovery dialog sits on top of it: the dialog stays,
-// and answering or dismissing the question does not close it.
-func TestTheRecoveryDialogStaysUnderItsQuestions(t *testing.T) {
-	for _, answer := range []string{"Not now", "Escape", "outside", "Turn it off"} {
-		t.Run(answer, func(t *testing.T) {
-			restoreSafetyJournal(t)
-			h, _ := changesTestApp(t, unstagedTrackedFile())
-			h.app.pathUserData = t.TempDir()
-			h.app.setWorkspaceTab(sectionStash)
-			h.refresh()
-			openRecoveryForTest(t, h)
-			if err := h.tester.Click("Safety journal: Off"); err != nil {
-				t.Fatal(err)
-			}
-			h.refresh()
-			if !h.tester.HasText("Recovery & checkpoints") || !h.tester.HasText("Turn the safety journal off?") {
-				t.Fatalf("both dialogs should show: %q", h.texts())
-			}
-			switch answer {
-			case "Escape":
-				h.press(t, ui.KeyEscape)
-			case "outside":
-				h.tester.ClickAt(ui.Point{X: 5, Y: 5})
-			default:
-				h.clickButton(t, answer)
-			}
-			h.refresh()
-			if h.app.showSafetyJournalWarning || !h.app.showRecoveryModal {
-				t.Fatalf("question=%v recovery=%v", h.app.showSafetyJournalWarning, h.app.showRecoveryModal)
 			}
 		})
 	}

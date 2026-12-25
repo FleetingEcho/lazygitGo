@@ -142,6 +142,8 @@ func (a *app) keyboardListID(s *listState) string {
 		return "stashes"
 	case &a.stashFileList:
 		return "stash-files"
+	case &a.journal.fileList:
+		return "journal-files"
 	case &a.tagList:
 		return "tags"
 	case &a.worktreeList:
@@ -150,6 +152,8 @@ func (a *app) keyboardListID(s *listState) string {
 		return "submodules"
 	case &a.reflogList:
 		return "reflog"
+	case &a.journal.list:
+		return "journal"
 	case &a.code.list:
 		return "code-files"
 	case &a.code.searchList:
@@ -246,7 +250,7 @@ func (a *app) keyboardList[T any, K comparable](s *listState, items func() []T, 
 // back to the workspace sidebar.
 var paneReturnsToSidebar = map[string]bool{
 	"commits": true, "branches": true, "remotes": true, "stashes": true,
-	"tags": true, "worktrees": true, "submodules": true, "reflog": true,
+	"tags": true, "worktrees": true, "submodules": true, "reflog": true, "journal": true,
 	"overview": true, "changes-empty": true, "changes": true, "staged": true,
 	"conflicts": true, "comparison-files": true,
 }
@@ -261,6 +265,7 @@ var paneChild = map[string]string{
 	"stashes": "stash-files", "stash-files": "stash-diff",
 	"file-history": "file-history-files", "file-history-files": "file-history-diff",
 	"comparison-files": "comparison-diff",
+	"journal":          "journal-files", "journal-files": "journal-diff",
 }
 
 // paneParent is the pane Left (and Escape) goes back to. Where two panes lead
@@ -270,14 +275,14 @@ var paneParent = map[string]string{
 	"branch-diff": "branch-files", "branch-files": "branch-commits", "branch-commits": "branches",
 	"remote-branches": "remotes", "stash-diff": "stash-files", "stash-files": "stashes",
 	"file-history-diff": "file-history-files", "file-history-files": "file-history",
-	"comparison-diff": "comparison-files",
+	"comparison-diff": "comparison-files", "journal-diff": "journal-files", "journal-files": "journal",
 }
 
 // keyboardTreePane reports whether the pane's rows can be folders that Left and
 // Right close and open.
 func keyboardTreePane(id string) bool {
 	switch id {
-	case "changes", "staged", "conflicts", "commit-files", "branch-files", "stash-files",
+	case "changes", "staged", "conflicts", "commit-files", "branch-files", "stash-files", "journal-files",
 		"code-files", "comparison-files", "comparison-commit-files":
 		return true
 	}
@@ -287,7 +292,7 @@ func keyboardTreePane(id string) bool {
 // keyboardPanesLoading reports whether a pane the focus is heading for may
 // simply not have been drawn yet because its data is still loading.
 func (a *app) keyboardPanesLoading() bool {
-	return a.commitFilesLoading || a.branchCommitsLoading || a.branchCommitFilesLoading || a.stashFilesLoading || a.fileHistoryLoading || a.commitDiffLoading || a.branchCommitDiffLoading || a.stashDiffLoading || a.diffLoading || a.compare.filesLoading || a.compare.diffLoading
+	return a.commitFilesLoading || a.branchCommitsLoading || a.branchCommitFilesLoading || a.stashFilesLoading || a.fileHistoryLoading || a.commitDiffLoading || a.branchCommitDiffLoading || a.stashDiffLoading || a.journal.loading || a.journal.diff.loading || a.diffLoading || a.compare.filesLoading || a.compare.diffLoading
 }
 
 func (a *app) keyboardPaneVisible(id string) bool {
@@ -474,6 +479,8 @@ func (a *app) moveKeyboardList(s *listState, n, delta int) {
 		a.selectStashRow(selected)
 	case &a.stashFileList:
 		a.selectStashFileRow(selected)
+	case &a.journal.fileList:
+		a.selectJournalFileRow(selected)
 	case &a.tagList:
 		a.selectTagRow(selected)
 	case &a.worktreeList:
@@ -597,6 +604,8 @@ func (a *app) pagePrimaryPane() string {
 		return "terminal-page"
 	case sectionReflog:
 		return "reflog"
+	case sectionJournal:
+		return "journal"
 	case sectionCode:
 		if a.code.sidebar == codeSidebarSearch {
 			return "code-results"
@@ -690,6 +699,10 @@ func (a *app) keyboardEnter(id string) {
 		a.focusPane("branch-diff")
 	case "stash-files":
 		a.focusPane("stash-diff")
+	case "journal":
+		a.focusPane("journal-files")
+	case "journal-files":
+		a.focusPane("journal-diff")
 	case "comparison-files":
 		a.focusPane("comparison-diff")
 	case "file-history-files":
@@ -929,7 +942,7 @@ func keyboardPaneLabel(id string) string {
 		return "Changed files"
 	case "commits", "branch-commits", "file-history", "comparison-commits":
 		return "Commits"
-	case "commit-files", "branch-files", "stash-files", "comparison-files", "file-history-files", "comparison-commit-files":
+	case "commit-files", "branch-files", "stash-files", "comparison-files", "file-history-files", "comparison-commit-files", "journal-files":
 		return "Commit files"
 	case "branches":
 		return "Branches"
@@ -947,6 +960,8 @@ func keyboardPaneLabel(id string) string {
 		return "Submodules"
 	case "reflog":
 		return "Reflog"
+	case "journal":
+		return "Safety Journal"
 	case "code-files":
 		return "Files"
 	case "code-results":
@@ -1049,6 +1064,8 @@ func (a *app) keyboardDirectory(id string) (scope, dir string) {
 		return fileTreeBranchScope, selectedFileTreeDirectory(a.branchCommitFileRows, a.selectedBranchCommitFileRow)
 	case "stash-files":
 		return fileTreeStashScope, selectedFileTreeDirectory(a.stashFileRows, a.selectedStashFileRow)
+	case "journal-files":
+		return fileTreeJournalScope, selectedFileTreeDirectory(a.journal.fileRows, a.journal.fileRow)
 	case "code-files":
 		return codeFileTreeScope, selectedFileTreeDirectory(a.code.rows, a.code.selectedRow)
 	case "comparison-files":
@@ -1172,7 +1189,7 @@ func (a *app) keyboardListMenu(s *listState, m *ui.Menu, services uiServices) {
 	}
 	// A folder of a list that only shows files has nothing to offer.
 	switch id := a.keyboardListID(s); id {
-	case "commit-files", "branch-files", "stash-files", "comparison-commit-files":
+	case "commit-files", "branch-files", "stash-files", "comparison-commit-files", "journal-files":
 		if _, folder := a.keyboardDirectory(id); folder != "" {
 			return
 		}
@@ -1235,6 +1252,10 @@ func (a *app) keyboardListMenu(s *listState, m *ui.Menu, services uiServices) {
 		state := &a.compare.commits
 		if commit, ok := a.compareCommitsSelected(); ok && state.selectedFile >= 0 && state.selectedFile < len(state.files) {
 			a.commitFileMenu(m, &commit, state.files[state.selectedFile], services)
+		}
+	case &a.journal.fileList:
+		if v := &a.journal; v.selected >= 0 && v.selected < len(v.files) {
+			a.journalFileMenu(m, v.files[v.selected], services)
 		}
 	case &a.stashFileList:
 		if a.selectedStash >= 0 && a.selectedStash < len(a.snapshot.Stashes) && a.selectedStashFile >= 0 && a.selectedStashFile < len(a.stashFiles) {

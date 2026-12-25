@@ -549,6 +549,8 @@ func (a *app) focusActiveSearch() {
 		count = len(a.snapshot.Submodules)
 	case sectionReflog:
 		count = len(a.snapshot.Reflog)
+	case sectionJournal:
+		count = len(a.journalEntries())
 	case sectionCompare:
 		count = len(a.compare.files)
 	}

@@ -305,6 +305,7 @@ var sectionIcons = []*ui.SVG{
 	pullRequestIcon,
 	issueIcon,
 	terminalIcon,
+	softResetIcon,
 }
 
 // workbenchIcon is a table whose second and third rows are indented under the
