@@ -9,7 +9,7 @@ import (
 // a listing that gives names alone still has its labels.
 func TestListingLabelColors(t *testing.T) {
 	for _, c := range []struct{ tool, out, color string }{
-		{"gh", `[{"number":1,"title":"a","state":"OPEN","labels":[{"name":"bug","color":"d73a4a"}]}]`, "#d73a4a"},
+		{"gh", `[{"number":1,"title":"a","state":"OPEN","labels":[{"id":"LA_kwDOABCD","name":"bug","color":"d73a4a"}]}]`, "#d73a4a"},
 		{"glab", `[{"iid":1,"title":"a","state":"opened","labels":[{"name":"bug","color":"#d73a4a","text_color":"#FFFFFF"}]}]`, "#d73a4a"},
 		{"glab", `[{"iid":1,"title":"a","state":"opened","labels":["bug"]}]`, ""},
 	} {

@@ -268,8 +268,12 @@ type githubRequest struct {
 	Author         struct {
 		Login string `json:"login"`
 	} `json:"author"`
-	CreatedAt string       `json:"createdAt"`
-	Labels    []giteaLabel `json:"labels"`
+	CreatedAt string `json:"createdAt"`
+	// Not a giteaLabel: gh gives a label's id as a string, "LA_kwDO…".
+	Labels []struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	} `json:"labels"`
 }
 
 func parseGitHub(data []byte) ([]ChangeRequest, error) {
