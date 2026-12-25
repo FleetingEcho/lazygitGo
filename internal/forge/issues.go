@@ -67,6 +67,7 @@ type IssueCounts struct {
 type IssueClient interface {
 	// ListIssues returns up to limit issues, and whether there are more.
 	ListIssues(ctx context.Context, query IssueQuery, limit int) ([]Issue, bool, error)
+	ListIssuePage(ctx context.Context, query IssueQuery, after string, limit int) (IssuePage, error)
 	// CountIssues counts the issues a search finds, or all with no text.
 	CountIssues(ctx context.Context, text string) (IssueCounts, error)
 	GetIssue(ctx context.Context, issue Issue) (IssueDetail, error)
@@ -349,7 +350,7 @@ func decodeIssue(tool string, data []byte) (Issue, error) {
 }
 
 // issueListPath is the address of one page of a list.
-func issueListPath(tool string, query IssueQuery, page int) string {
+func issueListPath(tool string, query IssueQuery, page, size int) string {
 	state := "open"
 	switch query.State {
 	case FilterClosed:
@@ -368,11 +369,11 @@ func issueListPath(tool string, query IssueQuery, page int) string {
 				q = "state:" + state + " " + q
 			}
 			return "search/issues?q=repo:{owner}/{repo}+" + url.QueryEscape(q) +
-				"&sort=updated&per_page=" + strconv.Itoa(issuePageSize) + "&page=" + strconv.Itoa(page)
+				"&sort=updated&per_page=" + strconv.Itoa(size) + "&page=" + strconv.Itoa(page)
 		}
 		values.Set("state", state)
 		values.Set("sort", "updated")
-		values.Set("per_page", strconv.Itoa(issuePageSize))
+		values.Set("per_page", strconv.Itoa(size))
 	case "glab":
 		if state == "open" {
 			state = "opened"
@@ -382,14 +383,14 @@ func issueListPath(tool string, query IssueQuery, page int) string {
 		}
 		values.Set("order_by", "updated_at")
 		values.Set("with_labels_details", "true")
-		values.Set("per_page", strconv.Itoa(issuePageSize))
+		values.Set("per_page", strconv.Itoa(size))
 		if text != "" {
 			values.Set("search", text)
 		}
 	default:
 		values.Set("type", "issues")
 		values.Set("state", state)
-		values.Set("limit", strconv.Itoa(issuePageSize))
+		values.Set("limit", strconv.Itoa(size))
 		if text != "" {
 			values.Set("q", text)
 		}
@@ -404,26 +405,11 @@ func (c *cliClient) ListIssues(ctx context.Context, query IssueQuery, limit int)
 	}
 	var issues []Issue
 	for page := 1; page <= issuePages; page++ {
-		data, err := c.api(ctx, tool, issueListPath(tool, query, page))
-		if err != nil {
-			return nil, false, fmt.Errorf("load issues: %w", err)
-		}
-		if tool == "gh" && strings.TrimSpace(query.Text) != "" {
-			var found struct {
-				Items json.RawMessage `json:"items"`
-			}
-			if err := json.Unmarshal(data, &found); err != nil {
-				return nil, false, fmt.Errorf("decode issues: %w", err)
-			}
-			data = found.Items
-		}
-		read, count, err := decodeIssues(tool, data)
+		read, full, err := c.readIssuePage(ctx, tool, query, page, issuePageSize)
 		if err != nil {
 			return nil, false, err
 		}
 		issues = append(issues, read...)
-		// A Gitea server may cap a page below what was asked for.
-		full := count >= issuePageSize || tool == giteaTool && count > 0
 		if len(issues) >= limit {
 			return issues[:limit], full || len(issues) > limit, nil
 		}
@@ -432,6 +418,30 @@ func (c *cliClient) ListIssues(ctx context.Context, query IssueQuery, limit int)
 		}
 	}
 	return issues, true, nil
+}
+
+// readIssuePage reads one numbered page of a list, and says whether it was full,
+// which is all there is to tell of another.
+func (c *cliClient) readIssuePage(ctx context.Context, tool string, query IssueQuery, page, size int) ([]Issue, bool, error) {
+	data, err := c.api(ctx, tool, issueListPath(tool, query, page, size))
+	if err != nil {
+		return nil, false, fmt.Errorf("load issues: %w", err)
+	}
+	if tool == "gh" && strings.TrimSpace(query.Text) != "" {
+		var found struct {
+			Items json.RawMessage `json:"items"`
+		}
+		if err := json.Unmarshal(data, &found); err != nil {
+			return nil, false, fmt.Errorf("decode issues: %w", err)
+		}
+		data = found.Items
+	}
+	read, count, err := decodeIssues(tool, data)
+	if err != nil {
+		return nil, false, err
+	}
+	// A Gitea server may cap a page below what was asked for.
+	return read, count >= size || tool == giteaTool && count > 0, nil
 }
 
 // issueCountLimit is how far a server without a count is read.

@@ -393,24 +393,30 @@ func (a *app) changeRequestListBody(state requestListState) {
 		})
 		return
 	}
-	cr.list.NearEnd = 2
-	cr.list.EndReached = func(int) { a.loadMoreChangeRequests() }
+	cr.list.LoadMore, cr.list.MayLoad = a.loadMoreChangeRequests, a.mayLoadMoreChangeRequests
 	cr.list.Chosen = func(int) { a.loadSelectedChangeRequestDetail(false) }
 	a.keyboardList(&cr.list, func() []forge.ChangeRequest { return cr.items }, changeRequestKey, a.changeRequestRow).
 		Style(s.Grow(1), s.MinHeight(0), s.Gap(hostingRowGap))
-	ui.Show(liveBool(func() bool { return cr.loadingMore }), func() {
+	hostingListFoot(func() bool { return cr.loadingMore }, &cr.moreErr, a.loadMoreChangeRequests)
+}
+
+// hostingListFoot says under a list that more of it is being read, or why that
+// failed.
+func hostingListFoot(loading func() bool, problem *string, again func()) {
+	muted := s.TextColor(s.Palette.TextMuted)
+	ui.Show(liveBool(loading), func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Spinner().Label(tr("Fetching"))
 			ui.Text(tr("Fetching…")).Style(muted)
 		})
 	}, func() {
-		ui.Show(liveBool(func() bool { return cr.moreErr != "" }), func() {
+		ui.Show(liveBool(func() bool { return *problem != "" }), func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				message := live(func() string { return cr.moreErr })
+				message := live(func() string { return *problem })
 				ui.Text(message).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true), s.Grow(1)).Tooltip(message)
 				navButton(tr("Retry")).OnClick(handler(func() {
-					cr.moreErr = ""
-					a.loadMoreChangeRequests()
+					*problem = ""
+					again()
 				}))
 			})
 		})

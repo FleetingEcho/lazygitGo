@@ -18,7 +18,6 @@ import (
 
 const (
 	issueDefaultListWidth = 380
-	issuePage             = 50
 )
 
 var issueStateTabs = []struct {
@@ -32,8 +31,9 @@ type issuesUIState struct {
 
 	loaded, loading bool
 	items           []forge.Issue
-	limit           int
-	more            bool
+	next            string // where the page after those listed begins; "" after the last
+	loadingMore     bool
+	moreErr         string
 	err             string
 	unsupported     bool
 	selected        int
@@ -144,21 +144,19 @@ func (a *app) loadIssues() {
 		st.loaded, st.err = true, tr("This repository session cannot read hosting issues.")
 		return
 	}
-	if st.limit == 0 {
-		st.limit = issuePage
-	}
 	st.token++
-	token, generation, limit := st.token, a.generation, st.limit
+	st.loadingMore, st.moreErr = false, ""
+	token, generation, limit := st.token, a.generation, issuesAgain(len(st.items))
 	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
 	st.loading, st.err, st.unsupported, st.checking = true, "", false, false
 	a.countIssues(client, query.Text)
 	runner := a.session.(forgeCommandSession)
 	ctx := a.issueWorkContext()
+	a.loadIssueCapabilities(forge.NewCLIClient(runner))
 	go func() {
 		defer a.recoverBackground()
-		capabilities := readCapabilities(ctx, forge.NewCLIClient(runner))
-		items, more, err := client.ListIssues(ctx, query, limit)
-		caps := <-capabilities
+		page, err := client.ListIssuePage(ctx, query, "", limit)
+		items := page.Items
 		a.updateChanged(func() bool {
 			st := &a.issues
 			if token != st.token || generation != a.generation {
@@ -171,7 +169,6 @@ func (a *app) loadIssues() {
 				st.err = changeRequestErrorMessage(err)
 				return true
 			}
-			st.readOnly = caps.Issues
 			chosen := 0
 			if current, ok := a.selectedIssue(); ok {
 				chosen = current.Number
@@ -183,7 +180,7 @@ func (a *app) loadIssues() {
 					items = append([]forge.Issue{*made}, items...)
 				}
 			}
-			st.items, st.more = items, more
+			st.items, st.next = items, page.Next
 			st.selected = max(0, slices.IndexFunc(items, func(i forge.Issue) bool { return i.Number == chosen }))
 			if len(items) == 0 {
 				st.selected, st.detail = -1, nil
@@ -267,7 +264,7 @@ func (a *app) refreshIssues() {
 
 func (a *app) chooseIssueFilter() {
 	st := &a.issues
-	st.items, st.selected, st.detail, st.limit, st.detailFor = nil, -1, nil, issuePage, 0
+	st.items, st.selected, st.detail, st.next, st.detailFor = nil, -1, nil, "", 0
 	st.applied = strings.TrimSpace(st.search)
 	st.list.ScrollTo(0, s.Start)
 	a.loadIssues()
@@ -275,11 +272,65 @@ func (a *app) chooseIssueFilter() {
 
 func (a *app) loadMoreIssues() {
 	st := &a.issues
-	if st.loading || !st.more {
+	client := a.issueClient()
+	if client == nil || !a.mayLoadMoreIssues() {
 		return
 	}
-	st.limit += issuePage
-	a.loadIssues()
+	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
+	token, generation, after := st.token, a.generation, st.next
+	ctx := a.issueWorkContext()
+	st.loadingMore = true
+	go func() {
+		defer a.recoverBackground()
+		page, err := client.ListIssuePage(ctx, query, after, hostingNextPage)
+		a.updateChanged(func() bool {
+			st := &a.issues
+			if token != st.token || generation != a.generation {
+				return false
+			}
+			st.loadingMore = false
+			if err != nil {
+				st.moreErr = changeRequestErrorMessage(err)
+				return true
+			}
+			listed := make(map[int]bool, len(st.items))
+			for _, issue := range st.items {
+				listed[issue.Number] = true
+			}
+			items := slices.Clone(st.items)
+			for _, issue := range page.Items {
+				if !listed[issue.Number] {
+					items = append(items, issue)
+				}
+			}
+			st.items, st.next = items, page.Next
+			return true
+		})
+	}()
+}
+
+func (a *app) mayLoadMoreIssues() bool {
+	st := &a.issues
+	return a.session != nil && st.loaded && !st.loading && !st.loadingMore && st.next != "" && st.moreErr == ""
+}
+
+// loadIssueCapabilities reads what the credentials allow, which the list does
+// not wait for.
+func (a *app) loadIssueCapabilities(client forge.Client) {
+	ctx, generation := a.issueWorkContext(), a.generation
+	answer := readCapabilities(ctx, client)
+	go func() {
+		defer a.recoverBackground()
+		caps := <-answer
+		a.updateChanged(func() bool {
+			st := &a.issues
+			if generation != a.generation || ctx.Err() != nil || st.readOnly == caps.Issues {
+				return false
+			}
+			st.readOnly = caps.Issues
+			return true
+		})
+	}()
 }
 
 func (a *app) selectedIssue() (forge.Issue, bool) {

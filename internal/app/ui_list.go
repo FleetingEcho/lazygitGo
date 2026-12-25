@@ -29,6 +29,12 @@ type listState struct {
 	// before the last.
 	EndReached func(last int)
 	NearEnd    int
+	// LoadMore loads more rows while less than another view of them is left
+	// below the ones showing: as the user scrolls, and with no scrolling at all
+	// where those loaded do not fill a tall window. It runs only while MayLoad
+	// says more can be loaded, which it must not say of a load under way.
+	LoadMore func()
+	MayLoad  func() bool
 
 	// Filled in by the view that makes the list.
 	visible func() (first, last int)
@@ -179,6 +185,20 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 		list.NearEnd(state.NearEnd).EndReached(safeEvent(func(last int) {
 			reached(last)
 			redraw()
+		}))
+	}
+	if load := state.LoadMore; load != nil {
+		// Whatever changes what is left makes a frame: rows coming, scrolling,
+		// the window's size.
+		ui.AfterFrame(safeEvent0(func() {
+			if !state.MayLoad() || len(rows()) == 0 {
+				return
+			}
+			offset, view, content := list.ScrollExtent()
+			if view > 0 && content-offset-view < view {
+				load()
+				redraw()
+			}
 		}))
 	}
 	state.visible = list.Visible

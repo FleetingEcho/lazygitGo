@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ type changeRequestsUIState struct {
 	newURL        string
 	issuesURL     string
 	page          int
+	next          string // where the page after those read begins
 	more          bool
 	loadingMore   bool
 	moreErr       string
@@ -317,7 +319,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.counts, a.changeRequests.countsKey = nil, ""
 	a.changeRequests.provider = ""
 	a.changeRequests.newURL, a.changeRequests.issuesURL = "", ""
-	a.changeRequests.page, a.changeRequests.more = 0, false
+	a.changeRequests.page, a.changeRequests.next, a.changeRequests.more = 0, "", false
 	a.changeRequests.loadingMore, a.changeRequests.moreErr = false, ""
 	a.changeRequests.token++
 	a.changeRequests.items = nil
@@ -467,29 +469,38 @@ func (a *app) requestRowChip(name string, color func() s.Color) {
 	})
 }
 
-// changeRequestPage is how many requests one read of the list returns.
-const changeRequestPage = 50
+// A list of requests or issues begins with a short page, which is there soonest,
+// and goes on with longer ones, for fewer calls.
+const (
+	hostingFirstPage = 20
+	hostingNextPage  = 30
+)
 
-// loadMoreChangeRequests reads the page after the listed requests, as the list
-// is scrolled to its end.
+func (a *app) mayLoadMoreChangeRequests() bool {
+	cr := &a.changeRequests
+	return a.session != nil && !cr.loading && !cr.loadingMore && cr.more && cr.moreErr == ""
+}
+
+// loadMoreChangeRequests reads the page after the listed requests, as few of
+// them are left below those in view.
 func (a *app) loadMoreChangeRequests() {
 	cr := &a.changeRequests
-	if a.session == nil || cr.loading || cr.loadingMore || !cr.more || cr.moreErr != "" {
+	if !a.mayLoadMoreChangeRequests() {
 		return
 	}
 	runner, ok := a.session.(forgeCommandSession)
 	if !ok {
 		return
 	}
-	query := a.changeRequestQuery()
-	query.Page = cr.page + 1
+	// The mark is of the list on screen, whatever was typed into the search since.
+	query, after := cr.shownQuery, cr.next
 	token, generation := cr.token, a.generation
 	client := forge.NewCLIClient(runner)
 	ctx := a.changeRequestWorkContext()
 	cr.loadingMore = true
 	go func() {
 		defer a.recoverBackground()
-		items, err := client.Search(ctx, query, changeRequestPage)
+		page, err := client.SearchPage(ctx, query, after, hostingNextPage)
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.token || generation != a.generation {
 				return false
@@ -504,17 +515,95 @@ func (a *app) loadMoreChangeRequests() {
 			for _, item := range cr.items {
 				seen[changeRequestKey(item)] = true
 			}
-			for _, item := range items {
+			for _, item := range page.Items {
 				if !seen[changeRequestKey(item)] {
 					cr.items = append(cr.items, item)
 				}
 			}
-			cr.page = query.Page
-			cr.more = len(items) >= changeRequestPage
+			cr.page++
+			cr.next, cr.more = page.Next, page.Next != ""
+			a.loadReviewDecisions(client, page.Undecided)
 			if listing, ok := cr.cache.lists[cr.shownKey]; ok {
 				a.storeChangeRequestListing(listing.at)
 				a.countListedChangeRequests(query)
 			}
+			return true
+		})
+	}()
+}
+
+// loadReviewDecisions fills in what the reviewers said of requests just listed
+// without it.
+func (a *app) loadReviewDecisions(client forge.Client, undecided []string) {
+	if len(undecided) == 0 {
+		return
+	}
+	ctx, generation := a.changeRequestWorkContext(), a.generation
+	go func() {
+		defer a.recoverBackground()
+		// The rows do without them where they cannot be read.
+		decisions, err := client.ReviewDecisions(ctx, undecided)
+		if err != nil || ctx.Err() != nil {
+			return
+		}
+		a.updateChanged(func() bool {
+			cr := &a.changeRequests
+			if generation != a.generation || ctx.Err() != nil {
+				return false
+			}
+			// Another tab may be showing by now, and this one be kept for later.
+			for key, listing := range cr.cache.lists {
+				if strings.HasPrefix(key, a.changeRequestCacheScope()) {
+					listing.items, _ = withReviewDecisions(listing.items, decisions)
+					cr.cache.lists[key] = listing
+				}
+			}
+			items, changed := withReviewDecisions(cr.items, decisions)
+			cr.items = items
+			return changed
+		})
+	}()
+}
+
+func withReviewDecisions(items []forge.ChangeRequest, decisions map[int]string) ([]forge.ChangeRequest, bool) {
+	changed := false
+	for i, item := range items {
+		if decision, ok := decisions[item.Number]; ok && decision != item.ReviewDecision {
+			if !changed {
+				items, changed = slices.Clone(items), true
+			}
+			items[i].ReviewDecision = decision
+		}
+	}
+	return items, changed
+}
+
+// loadRequestCapabilities reads what the credentials allow, which the list does
+// not wait for.
+func (a *app) loadRequestCapabilities(client forge.Client) {
+	ctx, generation := a.changeRequestWorkContext(), a.generation
+	answer := readCapabilities(ctx, client)
+	go func() {
+		defer a.recoverBackground()
+		caps := <-answer
+		if ctx.Err() != nil {
+			return
+		}
+		a.updateChanged(func() bool {
+			cr := &a.changeRequests
+			if generation != a.generation || ctx.Err() != nil {
+				return false
+			}
+			for key, listing := range cr.cache.lists {
+				if strings.HasPrefix(key, a.changeRequestCacheScope()) {
+					listing.readOnly = caps.ReadOnly
+					cr.cache.lists[key] = listing
+				}
+			}
+			if cr.readOnly == caps.ReadOnly {
+				return false
+			}
+			cr.readOnly = caps.ReadOnly
 			return true
 		})
 	}()
@@ -595,10 +684,11 @@ func (a *app) loadChangeRequests() {
 	a.changeRequests.loading, a.changeRequests.checking = true, false
 	a.changeRequests.err = ""
 	a.resetChangeRequestDetail()
+	a.loadRequestCapabilities(client)
 	go func() {
 		defer a.recoverBackground()
-		capabilities := readCapabilities(ctx, client)
-		items, err := client.Search(ctx, query, changeRequestPage)
+		page, err := client.SearchPage(ctx, query, "", hostingFirstPage)
+		items := page.Items
 		if ctx.Err() != nil {
 			return
 		}
@@ -619,12 +709,10 @@ func (a *app) loadChangeRequests() {
 				provider = forge.Gerrit
 			}
 		}
-		caps := <-capabilities
 		a.updateChanged(func() bool {
 			if token != a.changeRequests.token || generation != a.generation {
 				return false
 			}
-			a.changeRequests.readOnly = caps.ReadOnly
 			if provider != "" {
 				a.changeRequests.provider = provider
 			}
@@ -637,7 +725,7 @@ func (a *app) loadChangeRequests() {
 			items = a.withCreatedRequest(items)
 			a.changeRequests.items = items
 			a.changeRequests.page = 1
-			a.changeRequests.more = len(items) >= changeRequestPage
+			a.changeRequests.next, a.changeRequests.more = page.Next, page.Next != ""
 			a.changeRequests.loadingMore, a.changeRequests.moreErr = false, ""
 			if address := newChangeRequestURL(items); address != "" {
 				a.changeRequests.newURL = address
@@ -648,6 +736,7 @@ func (a *app) loadChangeRequests() {
 			a.changeRequests.shownKey, a.changeRequests.shownQuery = key, query
 			a.changeRequests.checkedAt = time.Now()
 			a.storeChangeRequestListing(time.Now())
+			a.loadReviewDecisions(client, page.Undecided)
 			a.loadChangeRequestCounts(query)
 			if len(items) == 0 {
 				a.changeRequests.selected = -1
@@ -777,7 +866,7 @@ func (a *app) chooseChangeRequestFilter() {
 	a.changeRequests.loading = false // drops the answer still on its way for the old tab
 	a.changeRequests.items = nil
 	a.changeRequests.selected = -1
-	a.changeRequests.page, a.changeRequests.more = 0, false
+	a.changeRequests.page, a.changeRequests.next, a.changeRequests.more = 0, "", false
 	a.changeRequests.loadingMore, a.changeRequests.moreErr = false, ""
 	a.changeRequests.loaded = false
 	a.changeRequests.err = ""

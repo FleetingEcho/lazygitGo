@@ -103,6 +103,8 @@ type Client interface {
 	List(context.Context, int) ([]ChangeRequest, error)
 	ListByState(context.Context, StateFilter, int) ([]ChangeRequest, error)
 	Search(context.Context, Query, int) ([]ChangeRequest, error)
+	SearchPage(ctx context.Context, query Query, after string, limit int) (RequestPage, error)
+	ReviewDecisions(ctx context.Context, undecided []string) (map[int]string, error)
 	Get(context.Context, ChangeRequest) (Detail, error)
 	Mutate(context.Context, ChangeRequest, Mutation) error
 	Capabilities(context.Context) (Capabilities, error)
@@ -283,25 +285,29 @@ func parseGitHub(data []byte) ([]ChangeRequest, error) {
 	}
 	requests := make([]ChangeRequest, 0, len(raw))
 	for _, item := range raw {
-		sourceRepo := ""
-		if item.IsCrossRepo && item.HeadRepository != nil && item.HeadOwner != nil {
-			sourceRepo = githubRepoURL(item.URL, item.HeadOwner.Login, item.HeadRepository.Name)
-		}
-		request := ChangeRequest{
-			CrossRepo: item.IsCrossRepo, SourceRepoURL: sourceRepo,
-			Provider: GitHub, Number: item.Number, Title: item.Title,
-			State: normalizeState(item.State, false), Draft: item.Draft, URL: safeWebURL(item.URL),
-			Author: item.Author.Login, AuthorAvatar: githubAvatar(item.URL, item.Author.Login), SourceBranch: item.HeadRefName, TargetBranch: item.BaseRefName,
-			ReviewDecision: normalizeWords(item.ReviewDecision), Labels: []string{},
-			CreatedAt: parseTime(item.CreatedAt), UpdatedAt: parseTime(item.UpdatedAt),
-			EndedAt: endedTime(item.MergedAt, item.ClosedAt),
-		}
-		for _, label := range item.Labels {
-			request.addLabel(label.Name, label.Color, "")
-		}
-		requests = append(requests, request)
+		requests = append(requests, item.changeRequest())
 	}
 	return requests, nil
+}
+
+func (item githubRequest) changeRequest() ChangeRequest {
+	sourceRepo := ""
+	if item.IsCrossRepo && item.HeadRepository != nil && item.HeadOwner != nil {
+		sourceRepo = githubRepoURL(item.URL, item.HeadOwner.Login, item.HeadRepository.Name)
+	}
+	request := ChangeRequest{
+		CrossRepo: item.IsCrossRepo, SourceRepoURL: sourceRepo,
+		Provider: GitHub, Number: item.Number, Title: item.Title,
+		State: normalizeState(item.State, false), Draft: item.Draft, URL: safeWebURL(item.URL),
+		Author: item.Author.Login, AuthorAvatar: githubAvatar(item.URL, item.Author.Login), SourceBranch: item.HeadRefName, TargetBranch: item.BaseRefName,
+		ReviewDecision: normalizeWords(item.ReviewDecision), Labels: []string{},
+		CreatedAt: parseTime(item.CreatedAt), UpdatedAt: parseTime(item.UpdatedAt),
+		EndedAt: endedTime(item.MergedAt, item.ClosedAt),
+	}
+	for _, label := range item.Labels {
+		request.addLabel(label.Name, label.Color, "")
+	}
+	return request
 }
 
 // GitLab has changed some glab JSON field names over time. A small custom

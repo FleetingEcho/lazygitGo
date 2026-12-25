@@ -122,7 +122,19 @@ func (a *app) checkChangeRequests(returned bool) {
 	ctx := a.changeRequestWorkContext()
 	go func() {
 		defer a.recoverBackground()
-		first, err := client.Search(ctx, query, changeRequestPage)
+		page, err := client.SearchPage(ctx, query, "", hostingFirstPage)
+		first := page.Items
+		if err == nil && len(page.Undecided) > 0 {
+			// Those on screen have theirs, which must not go for a moment.
+			decisions, readErr := client.ReviewDecisions(ctx, page.Undecided)
+			if readErr != nil {
+				decisions = make(map[int]string, len(current))
+				for _, item := range current {
+					decisions[item.Number] = item.ReviewDecision
+				}
+			}
+			first, _ = withReviewDecisions(first, decisions)
+		}
 		var fresh []forge.ChangeRequest
 		var detail forge.Detail
 		read := false
@@ -157,7 +169,7 @@ func (a *app) checkChangeRequests(returned bool) {
 			if err != nil || pages != cr.page {
 				return false
 			}
-			a.showFreshListing(fresh, pages, len(first) >= changeRequestPage)
+			a.showFreshListing(fresh, pages, page.Next)
 			item, ok := a.selectedChangeRequest()
 			if !ok || detailToken != cr.detailToken || cr.mutationBusy || cr.detail != shown {
 				return true
@@ -190,7 +202,7 @@ func checksRunning(checks []forge.Check) bool {
 
 // showFreshListing replaces the list with one read just now, keeping the
 // request being read chosen, even where it has left the list.
-func (a *app) showFreshListing(fresh []forge.ChangeRequest, pages int, moreOnFirst bool) {
+func (a *app) showFreshListing(fresh []forge.ChangeRequest, pages int, next string) {
 	cr := &a.changeRequests
 	if item, ok := a.selectedChangeRequest(); ok {
 		at := slices.IndexFunc(fresh, func(other forge.ChangeRequest) bool { return changeRequestKey(other) == changeRequestKey(item) })
@@ -203,7 +215,7 @@ func (a *app) showFreshListing(fresh []forge.ChangeRequest, pages int, moreOnFir
 		cr.selected = 0
 	}
 	if pages <= 1 {
-		cr.more = moreOnFirst
+		cr.next, cr.more = next, next != ""
 	}
 	cr.items = fresh
 	a.storeChangeRequestListing(time.Now())
@@ -449,14 +461,15 @@ func (a *app) checkIssues(returned bool) {
 	}
 	st.checking = true
 	started := time.Now()
-	token, detailToken, generation, limit := st.token, st.detailToken, a.generation, st.limit
+	token, detailToken, generation, current := st.token, st.detailToken, a.generation, slices.Clone(st.items)
 	query := forge.IssueQuery{State: issueStateTabs[st.filter].filter, Text: st.applied}
 	selected, chosen := a.selectedIssue()
 	shown := st.detail
 	ctx := a.issueWorkContext()
 	go func() {
 		defer a.recoverBackground()
-		items, more, err := client.ListIssues(ctx, query, limit)
+		page, err := client.ListIssuePage(ctx, query, "", issuesAgain(len(current)))
+		items := page.Items
 		var detail forge.IssueDetail
 		read := false
 		if err == nil && chosen && shown != nil {
@@ -480,7 +493,14 @@ func (a *app) checkIssues(returned bool) {
 			if err != nil {
 				return false
 			}
-			a.showFreshIssues(items, more)
+			switch {
+			case len(st.items) != len(current):
+				// More were loaded meanwhile, after those just read.
+				items, page.Next = laterIssues(items, st.items), st.next
+			case len(current) > len(items) && page.Next != "":
+				items, page.Next = laterIssues(items, current), st.next
+			}
+			a.showFreshIssues(items, page.Next)
 			a.readIssueCounts(client, query.Text)
 			if !read || detailToken != st.detailToken || st.busy != "" || st.detail != shown {
 				return true
@@ -499,9 +519,32 @@ func (a *app) checkIssues(returned bool) {
 	}()
 }
 
+// issuesAgain is how many issues to read again in the place of listed ones, as
+// many as one page of a server holds.
+func issuesAgain(listed int) int { return min(max(listed, hostingFirstPage), 100) }
+
+// laterIssues puts issues just read in front of the listed ones that come after
+// them: the list is in order of the last change.
+func laterIssues(fresh, listed []forge.Issue) []forge.Issue {
+	if len(fresh) == 0 {
+		return listed
+	}
+	read := make(map[int]bool, len(fresh))
+	for _, issue := range fresh {
+		read[issue.Number] = true
+	}
+	oldest, merged := fresh[len(fresh)-1].UpdatedAt, slices.Clone(fresh)
+	for _, issue := range listed {
+		if !read[issue.Number] && !issue.UpdatedAt.After(oldest) {
+			merged = append(merged, issue)
+		}
+	}
+	return merged
+}
+
 // showFreshIssues replaces the list, keeping the issue being read chosen, even
 // where it has left the list.
-func (a *app) showFreshIssues(items []forge.Issue, more bool) {
+func (a *app) showFreshIssues(items []forge.Issue, next string) {
 	st := &a.issues
 	if issue, ok := a.selectedIssue(); ok {
 		at := slices.IndexFunc(items, func(i forge.Issue) bool { return i.Number == issue.Number })
@@ -513,7 +556,7 @@ func (a *app) showFreshIssues(items []forge.Issue, more bool) {
 	} else if len(items) > 0 {
 		st.selected = 0
 	}
-	st.items, st.more = items, more
+	st.items, st.next = items, next
 	a.loadIssueDetail(false)
 }
 
