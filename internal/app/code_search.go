@@ -619,6 +619,8 @@ func (a *app) codeSearchIndexNotice() string {
 		return tr("Indexing is stopped, so search is unavailable. Click the index button to start it.")
 	case state.status == flit.StatusUnavailable:
 		return tr("This repository is over the index size limit, so it cannot be searched. You can raise the limit in Settings → Cache.")
+	case state.opening && !a.location.IsRemote():
+		return tr("Checking the code search index. Your search will run as soon as it is ready.")
 	case state.opening:
 		return tr("Loading the saved code search index. Your search will run as soon as it is ready.")
 	case state.busy || state.status == flit.StatusChecking || state.status == flit.StatusStale || state.requested:
