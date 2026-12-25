@@ -275,6 +275,37 @@ func TestWhatsNewMotionEnds(t *testing.T) {
 	}
 }
 
+// The newest entries open the setting they tell of, with it in view.
+func TestTheNewestNewsOpensItsSetting(t *testing.T) {
+	for id, setting := range map[string]struct {
+		page  int
+		label string
+	}{
+		"custom-formatters":        {settingsPageEditor, "Formatters"},
+		"custom-effects":           {settingsPageAppearance, "Background effect"},
+		"code-snippets":            {settingsPageEditor, "Code snippets"},
+		"language-server-versions": {settingsPageLSP, "Language Server Catalog"},
+	} {
+		t.Run(id, func(t *testing.T) {
+			(&fakeHost{}).use(t)
+			a, tt := newsPicker(t, true)
+			i := slices.IndexFunc(whatsNew(), func(feature featureNews) bool { return feature.id == id })
+			if i < 0 {
+				t.Fatal("no such feature")
+			}
+			whatsNew()[i].try(a)
+			for range 4 {
+				redraw()
+				tt.Frame()
+			}
+			if !a.settingsUI.open || a.settingsUI.page != setting.page || !testControlFullyVisible(tt, setting.label) {
+				t.Errorf("settings open %v at page %d, without %q in view", a.settingsUI.open, a.settingsUI.page, setting.label)
+			}
+			hostedShot(t, "news-"+id, tt)
+		})
+	}
+}
+
 func TestTheFlitNewsOpensCodeSearch(t *testing.T) {
 	h := menuTestApp(t)
 	a := h.app
