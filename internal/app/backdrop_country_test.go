@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -123,6 +124,11 @@ func TestCountryDeedsAreToSomeone(t *testing.T) {
 			for _, f := range figures {
 				ok := true
 				switch f.row {
+				case figurePeasant, figureVillager, figureWife:
+					// They come out of a house and go into one, and are gone nowhere else.
+					ok = f.alpha > 0.99 || slices.ContainsFunc(countryHouses, func(h countryHouse) bool { return math.Hypot(h.x-f.x, h.y+12-f.y) < 48 })
+				}
+				switch f.row {
 				case figureFight, figureRobs:
 					fights++
 					ok = false
@@ -144,7 +150,7 @@ func TestCountryDeedsAreToSomeone(t *testing.T) {
 					drinks++
 					ok = night && math.Hypot(f.x-countryGreen[0], f.y-countryGreen[1]) < 60 && f.left == (f.x > countryGreen[0])
 				case figureSheep, figureTrots, figureHoes, figureSows, figureGleans, figureWife:
-					ok = !night
+					ok = ok && !night
 				case figureShepherd:
 					// At night he is out for a wolf alone.
 					ok = !night || math.Hypot(f.x-1032, f.y-750) < 24
@@ -167,6 +173,34 @@ func TestCountryDeedsAreToSomeone(t *testing.T) {
 	}
 	if fights < 1000 || waves < 100 || talks < 1000 || answers < 100 || drinks < 1000 {
 		t.Errorf("only %d fight, %d shake their staff, %d talk, %d answer and %d drink", fights, waves, talks, answers, drinks)
+	}
+}
+
+// By day it shows in full where only the background is on screen, and is not dulled by
+// the light page. With Home over it, and on a panel, it stays fainter, under the text.
+func TestCountryShowsInFullByDay(t *testing.T) {
+	var shown []float32
+	scene := *backdropScenes["country"]
+	scene.paint = func(_ *ui.Painter, _ ui.Rect, _ sceneMoment, _ [4]s.Color, strength float32) {
+		shown = append(shown, strength)
+	}
+	sheet, before, alone, clock, paused := ui.Rect{W: 800, H: 600}, backdropSheet, backdropAlone, backdropClock, backdropPaused
+	t.Cleanup(func() { backdropSheet, backdropAlone, backdropClock, backdropPaused = before, alone, clock, paused })
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			choice := &sceneChoice{name: "country", scene: &scene, speed: 1, amount: 1}
+			// It has long come up.
+			backdropClock.turn, backdropClock.seconds = backdropTurn.Load(), 60
+			backdropSheet, backdropPaused = sheet, true
+			for _, backdropAlone = range []bool{true, false} {
+				drawScene(p, false, sheet, choice, 0.55)
+			}
+			drawScene(p, false, ui.Rect{X: 100, Y: 100, W: 300, H: 200}, choice, 0.3)
+		})
+	}, 800, 600)
+	tt.Frame()
+	if len(shown) < 3 || shown[0] != 1 || shown[1] != 0.55 || shown[2] != 0.4 {
+		t.Errorf("alone, behind Home and on a panel it shows with %v", shown)
 	}
 }
 

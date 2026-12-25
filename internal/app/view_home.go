@@ -130,7 +130,7 @@ func (a *app) pickerPage(topInset float32) {
 				ui.Row().Style(s.Width(s.Fill), s.Height(pickerHeaderHeight), s.Padding(0, 20), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 					// It has no tooltip: one would show over the view, the pointer
 					// being there still, and take the first Escape.
-					button := quietButton(8).Label(tr("Bring Home back")).OnClick(handler(func() { a.homeCleared = false }))
+					button := quietButton(8).Label(tr("Bring Home back")).OnClick(handler(func() { a.clearHome(false) }))
 					button.Children(func() { ui.Icon(clearViewIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Text)) })
 				})
 				return
@@ -269,6 +269,13 @@ func homeButtonHover(color s.Color) s.Attr {
 // homeScenic reports whether Home has a picture or an effect behind it.
 func (a *app) homeScenic(dark bool) bool { return a.homePictureShows() || backdropShows(dark) }
 
+// clearHome leaves only the background on screen, or brings Home back. An effect that
+// stands still is painted again, as it is stronger with nothing over it.
+func (a *app) clearHome(on bool) {
+	a.homeCleared = on
+	backdropChoices.Add(1)
+}
+
 // homeIsCleared reports whether only that is wanted on screen. What went wrong
 // with an open is told all the same.
 func (a *app) homeIsCleared() bool { return a.homeCleared && a.state == stateEmpty }
@@ -303,7 +310,7 @@ func (a *app) pickerHeaderView(l homeLayout) {
 		a.themeMenuButton(theme)
 		flatIconButton("Settings", "Settings (Ctrl+,)", settingsIcon, 16, 8, nil, a.openSettings)
 		if l.scenic {
-			flatIconButton("Show only the background", "Show only the background", clearViewIcon, 16, 8, nil, func() { a.homeCleared = true })
+			flatIconButton("Show only the background", "Show only the background", clearViewIcon, 16, 8, nil, func() { a.clearHome(true) })
 		}
 	})
 }
