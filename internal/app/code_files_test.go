@@ -141,6 +141,46 @@ func TestListCodeFilesUsesWorkingTreeAndGitIgnore(t *testing.T) {
 	}
 }
 
+// A file in conflict is listed while it is there, whatever the index says.
+func TestListCodeFilesInConflict(t *testing.T) {
+	root := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		command := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		command.Dir = root
+		if output, err := command.CombinedOutput(); err != nil && args[0] != "merge" {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+	}
+	commit := func(text string) {
+		t.Helper()
+		for _, name := range []string{"kept.txt", "gone.txt"} {
+			if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", ".")
+		git("commit", "--quiet", "-m", text)
+	}
+	git("init", "--quiet", "-b", "main")
+	commit("base")
+	git("switch", "--quiet", "-c", "other")
+	commit("other")
+	git("switch", "--quiet", "main")
+	commit("main")
+	git("merge", "other")
+	if err := os.Remove(filepath.Join(root, "gone.txt")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := listCodeFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"kept.txt"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("listCodeFiles() = %v, want %v", got, want)
+	}
+}
+
 func TestListPlainCodeFilesIncludesRegularFilesAndEmptyDirectories(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"z-last.txt", "README.md", "nested/file.txt", ".git/config", "git-file-parent/.git"} {
