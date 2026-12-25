@@ -128,7 +128,9 @@ type commitPlace struct {
 
 // keepCommitPlace notes where the list of the mode being left was scrolled.
 func (a *app) keepCommitPlace(section int) {
+	// The other mode opens at its own place, not at this one's.
 	first, _ := a.commitList.Visible()
+	a.commitList.topKey = nil
 	hash := commitHashAt(a.visibleCommits(), first)
 	if hash == "" {
 		return

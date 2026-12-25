@@ -319,6 +319,8 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 		// are the ones the lists paged in, and nothing about them changed.
 		snapshot.Commits = old.Commits
 		snapshot.Reflog = old.Reflog
+	} else {
+		snapshot.Reflog = keepReflogPages(old.Reflog, snapshot.Reflog)
 	}
 	branchChanged := a.snapshot.Branch != snapshot.Branch
 	if branchChanged || a.snapshot.Root != snapshot.Root {
@@ -396,6 +398,23 @@ func (a *app) applyQuietSnapshot(snapshot repository.Snapshot, was, now snapshot
 			a.requestQuietFileDiff()
 		}
 	}
+}
+
+// keepReflogPages is page, the newest entries as read again, followed by the
+// older ones already paged in below them, so that a reader far down stays there.
+func keepReflogPages(old, page []repository.Commit) []repository.Commit {
+	if len(page) == 0 || len(old) <= len(page) {
+		return page
+	}
+	same := func(a, b repository.Commit) bool {
+		return a.ReflogID() == b.ReflogID() && a.Subject == b.Subject && a.UnixTimestamp == b.UnixTimestamp
+	}
+	for added := range len(page) {
+		if held := len(page) - added; slices.EqualFunc(page[added:], old[:held], same) {
+			return slices.Concat(page, old[held:])
+		}
+	}
+	return page
 }
 
 // readHistoryTopologically switches the session to reading commits with parents

@@ -29,10 +29,11 @@ type listState struct {
 	// before the last.
 	EndReached func(last int)
 	NearEnd    int
-	// LoadMore loads more rows while less than another view of them is left
-	// below the ones showing: as the user scrolls, and with no scrolling at all
-	// where those loaded do not fill a tall window. It runs only while MayLoad
-	// says more can be loaded, which it must not say of a load under way.
+	// LoadMore loads more rows once the list is scrolled down and less than
+	// another view of them is left below the ones showing. With no scrolling, it
+	// does so only where those loaded do not fill a tall window. It runs only
+	// while MayLoad says more can be loaded, which it must not say of a load
+	// under way.
 	LoadMore func()
 	MayLoad  func() bool
 
@@ -45,12 +46,65 @@ type listState struct {
 	made uint64
 	// place is the first row the last list showed, for KeepPlace.
 	place int
+	// topKey is the item at the top of the last list that was scrolled down.
+	// A list made again (its pane was laid out anew, or its rows went for a
+	// moment) opens there if it still has the item.
+	topKey any
 
-	// A scroll asked for before the list was made.
+	// moves counts the times the user scrolled. What was read in the
+	// background may scroll the list only while it is what it was as the read
+	// began: see settle.
+	moves uint64
+	// opened is what moves was as the repository was opened.
+	opened uint64
+	frame  listFrame
+	// asked says the app has scrolled the list since its last frame.
+	asked bool
+
+	// A scroll asked for before the list was made. It is dropped if the user
+	// scrolls first.
 	pending      bool
 	pendingRow   int
 	pendingAlign style.Alignment
+	pendingMoves uint64
 }
+
+// queue has the list made next open at the row, or the one there scroll to it
+// if it is not made again.
+func (l *listState) queue(row int, align style.Alignment) {
+	l.pending, l.pendingRow, l.pendingAlign, l.pendingMoves = true, row, align, l.moves
+}
+
+// settle scrolls to the row for a read that began when moves was since. A list
+// the user has scrolled since stays where they put it.
+func (l *listState) settle(since uint64, row int, align style.Alignment) {
+	if l.moves == since {
+		l.ScrollTo(row, align)
+	}
+}
+
+// loadAtEnd loads more rows as the user nears the end. Where another read is
+// under way then, which load would give way to, it loads them after that one.
+func (l *listState) loadAtEnd(loading func() bool, load func()) {
+	waiting := false
+	l.EndReached = func(int) {
+		if waiting = loading(); !waiting {
+			load()
+		}
+	}
+	l.MayLoad = func() bool { return waiting && !loading() }
+	l.LoadMore = func() {
+		waiting = false
+		load()
+	}
+}
+
+// forgetPlace has the list made next start at its top.
+func (l *listState) forgetPlace() { l.topKey, l.place, l.opened = nil, 0, l.moves }
+
+// touched reports whether the user has scrolled the list since the repository
+// was opened.
+func (l *listState) touched() bool { return l.moves != l.opened }
 
 // Choose chooses a row, as a click on it does. The list follows after changed.
 func (l *listState) Choose(row int) {
@@ -70,9 +124,12 @@ func (l *listState) chooseRow(row int) {
 // ScrollTo scrolls the row to where align says.
 func (l *listState) ScrollTo(row int, align style.Alignment) {
 	if l.scroll == nil {
-		l.pending, l.pendingRow, l.pendingAlign = true, row, align
+		l.queue(row, align)
 		return
 	}
+	// The list may be made again before it is laid out there.
+	l.queue(row, align)
+	l.asked = true
 	l.scroll(row, align)
 }
 
@@ -84,8 +141,49 @@ func (l *listState) ScrollIntoView(row int) { l.ScrollTo(row, 0) }
 // would otherwise start again from the first row.
 func (l *listState) keepPlace() {
 	if first, _ := l.Visible(); first > 0 {
-		l.scroll = nil
-		l.pending, l.pendingRow, l.pendingAlign = true, first, style.Start
+		l.queue(first, style.Start)
+	}
+}
+
+// listFrame is how a list was scrolled as it was last laid out.
+type listFrame struct {
+	made                  uint64
+	offset, view, content float32
+	first, rows           int
+}
+
+// followScroll notes, after each frame, whether the user scrolled the list and
+// what it shows at its top.
+func (l *listState) followScroll(made uint64, extent func() (offset, view, content float32), at func(first int) any, rows int) {
+	if l.made != made || l.visible == nil {
+		return
+	}
+	now := listFrame{made: made, rows: rows}
+	now.offset, now.view, now.content = extent()
+	if now.view <= 0 || rows == 0 {
+		return
+	}
+	now.first, _ = l.visible()
+	was := l.frame
+	l.frame = now
+	l.topKey = at(now.first)
+	// Rows coming or going, another size and a scroll of the app's move it too.
+	switch asked := l.asked; {
+	case asked:
+		l.asked = false
+		l.pending = false
+	case was.made == made && was.rows == rows && was.view == now.view &&
+		(was.first != now.first || was.content == now.content && was.offset != now.offset):
+		l.moves++
+	}
+	if l.pending {
+		// The list was not made again after all.
+		l.pending = false
+		if l.pendingMoves == l.moves {
+			l.asked = true
+			l.scroll(l.pendingRow, l.pendingAlign)
+			redraw()
+		}
 	}
 }
 
@@ -113,7 +211,12 @@ func (l *listState) Focus() {
 func appList[T any, K comparable](state *listState, items func() []T, key func(T) K,
 	row func(item T, r ui.ListRow),
 ) *ui.ListElement[T, K] {
-	list := ui.List(live(items), key, func(item T, r ui.ListRow) {
+	// shown are the items the list has, which those of the state may be ahead of.
+	var shown []T
+	list := ui.List(live(func() []T {
+		shown = items()
+		return shown
+	}), key, func(item T, r ui.ListRow) {
 		// The rows' corners follow the theme: sharp where it has no radius.
 		r.Element().Style(cornerRadius(6), restyled(func(t *ui.Theme) style.Attr {
 			// A Grok theme marks the chosen row in gray; the others keep the
@@ -195,7 +298,8 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 				return
 			}
 			offset, view, content := list.ScrollExtent()
-			if view > 0 && content-offset-view < view {
+			left := content - offset - view
+			if view > 0 && (left <= 0 || offset > 0 && left < view) {
 				load()
 				redraw()
 			}
@@ -217,12 +321,29 @@ func appList[T any, K comparable](state *listState, items func() []T, key func(T
 			state.visible, state.scroll, state.focus = nil, nil, nil
 		}
 	}))
-	if state.pending {
-		state.pending = false
+	top := -1
+	if state.KeepOffset {
+		if k, ok := state.topKey.(K); ok {
+			top = indexOf(rows(), k)
+		}
+	}
+	switch {
+	case state.pending && state.pendingMoves == state.moves:
 		state.place = 0
 		list.ScrollTo(state.pendingRow, state.pendingAlign)
-	} else if state.KeepPlace && state.place > 0 {
+	case top > 0:
+		list.ScrollTo(top, style.Start)
+	case state.KeepPlace && state.place > 0:
 		list.ScrollTo(state.place, style.Start)
 	}
+	state.pending, state.asked = false, true
+	ui.AfterFrame(safeEvent0(func() {
+		state.followScroll(made, list.ScrollExtent, func(first int) any {
+			if first <= 0 || first >= len(shown) {
+				return nil
+			}
+			return key(shown[first])
+		}, len(shown))
+	}))
 	return list
 }

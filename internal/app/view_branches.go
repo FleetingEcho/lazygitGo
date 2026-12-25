@@ -1312,7 +1312,7 @@ func (a *app) requestBranchCommits(branch string) {
 	a.branchCommitsLimit = filter.Limit
 	a.branchCommitsLoadingMore = false
 	a.branchCommitsToken++
-	token := a.branchCommitsToken
+	token, moves := a.branchCommitsToken, a.branchCommitList.moves
 	a.branchCommitDetailMessage.reset()
 	if keep == "" {
 		a.branchCommits = nil
@@ -1371,7 +1371,7 @@ func (a *app) requestBranchCommits(branch string) {
 			a.showRevealedBranchCommit(commits)
 			if a.workspaceTab == sectionBranches && keep == "" {
 				// Only a newly chosen branch or filter set starts at its top.
-				a.branchCommitList.ScrollTo(0, s.Start)
+				a.branchCommitList.settle(moves, 0, s.Start)
 			}
 			return a.workspaceTab == sectionBranches
 		})
@@ -1391,7 +1391,6 @@ func (a *app) requestMoreBranchCommits(branch string) {
 	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	token := a.branchCommitsToken
 	key := a.branchCommitsKey(branch)
-	firstVisible, _ := a.branchCommitList.Visible()
 	selectedHash := commitHashAt(a.branchCommits, a.selectedBranchCommit)
 	limit := a.branchCommitsLimit + repository.SnapshotCommitLimit
 	filter := a.branchFilter
@@ -1422,9 +1421,6 @@ func (a *app) requestMoreBranchCommits(branch string) {
 			a.branchCommits = commits
 			a.branchCommitsLimit = limit
 			a.branchCommitsMore = len(commits) >= limit
-			if a.workspaceTab == sectionBranches && firstVisible >= 0 {
-				a.branchCommitList.ScrollTo(firstVisible, s.Start)
-			}
 			if selectedHash != "" {
 				a.selectedBranchCommit = selectedCommitIndex(commits, selectedHash)
 			}
