@@ -27,12 +27,76 @@ type hostedReading struct {
 
 // readMarkdown shows text rendered.
 func (a *app) readMarkdown(text string, options hostedReading) {
-	doc := mdeditor.NewDocument(hostedMarkdown(text, a.issueRules()))
+	a.readMarkdownSized(text, a.issueRules(), options, a.markdownFontSize(), a.markdownLineHeight())
+}
+
+// commitTextLineHeight is the height of a commit message's lines, in ems: it
+// shows in small panes, unlike a page of a server.
+const commitTextLineHeight = 1.5
+
+// commitText shows the description of a commit rendered, in the size of the
+// text around it. Its pictures are not read: a history would tell the servers
+// it names that it is being looked at. rules are those of its repository.
+func (a *app) commitText(description string, rules issueRules) ui.Element {
+	return a.readMarkdownSized(commitTextMarkdown(description), rules, hostedReading{}, ui.Untrack(ui.Current().Theme).FontSize, commitTextLineHeight)
+}
+
+var (
+	linkedPicture = regexp.MustCompile(`\[!\[([^\]\n]*)\]\([^()\n]*\)\]\(`)
+	shownPicture  = regexp.MustCompile(`!\[([^\]\n]*)\]\(`)
+	writtenTag    = regexp.MustCompile(`</?([A-Za-z][A-Za-z0-9-]*)(?:\s[^<>]*)?/?>`)
+	codeLine      = regexp.MustCompile(`^(?: {4}|\t)\s*(?:[^-*+\s]|[-*+]\S)`)
+)
+
+// commitTextMarkdown is a commit's description as it is to show: with links for
+// its pictures, and with what only looks like a tag, as in List<String> or
+// "the <div> overflows", for the text it is.
+func commitTextMarkdown(text string) string {
+	text = htmlImagesToMarkdown(strings.ReplaceAll(text, "\r\n", "\n"))
+	closed := map[string]bool{"br": true, "hr": true}
+	outsideCode(text, func(part string) string {
+		for _, tag := range writtenTag.FindAllStringSubmatch(part, -1) {
+			if strings.HasPrefix(tag[0], "</") {
+				closed[strings.ToLower(tag[1])] = true
+			}
+		}
+		return part
+	})
+	return outsideCode(text, func(part string) string {
+		link := func(open *regexp.Regexp) {
+			part = open.ReplaceAllStringFunc(part, func(mark string) string {
+				name := open.FindStringSubmatch(mark)[1]
+				if strings.TrimSpace(name) == "" {
+					name = "image"
+				}
+				return "[" + name + "]("
+			})
+		}
+		link(linkedPicture)
+		link(shownPicture)
+		lines := strings.Split(part, "\n")
+		for i, line := range lines {
+			if codeLine.MatchString(line) {
+				continue
+			}
+			lines[i] = writtenTag.ReplaceAllStringFunc(line, func(tag string) string {
+				if closed[strings.ToLower(writtenTag.FindStringSubmatch(tag)[1])] {
+					return tag
+				}
+				return `\` + tag
+			})
+		}
+		return strings.Join(lines, "\n")
+	})
+}
+
+func (a *app) readMarkdownSized(text string, rules issueRules, options hostedReading, size, lineHeight float32) ui.Element {
+	doc := mdeditor.NewDocument(hostedMarkdown(text, rules))
 	if options.onTask != nil && len(writtenTasks(text)) != shownTasks(doc) {
 		// Which one a box stands for would be a guess.
 		options.onTask = nil
 	}
-	mdeditor.Editor(doc, safeMarkdownOptions(mdeditor.Options{
+	return mdeditor.Editor(doc, safeMarkdownOptions(mdeditor.Options{
 		Preset:     mdeditor.Simple,
 		Toolbar:    &mdeditor.ToolbarOptions{},
 		ReadOnly:   true,
@@ -40,13 +104,13 @@ func (a *app) readMarkdown(text string, options hostedReading) {
 		NoFind:     true,
 		Label:      tr("Text"),
 		Theme:      &mdeditor.Theme{RichText: hostedTextTheme()},
-		FontSize:   a.markdownFontSize(),
-		LineHeight: a.markdownLineHeight(),
+		FontSize:   size,
+		LineHeight: lineHeight,
 		Messages:   markdownEditorMessages(),
 		LoadImage:  options.loadImage,
 		OnLink:     options.onLink,
 		OnTask:     options.onTask,
-	}))
+	})).Element
 }
 
 // hostedTextTheme is the look of the box the texts are written in, but that a

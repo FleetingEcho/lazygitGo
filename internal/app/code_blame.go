@@ -12,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -52,10 +51,8 @@ type codeBlameHoverState struct {
 	// minHeight is the tallest the card has been: it never shrinks, so it does
 	// not move as its content changes.
 	minHeight float32
-	// descriptionRaw shows the description as its Markdown source, and markdown
-	// is the toolkit renderer's state for it.
+	// descriptionRaw shows the description as its Markdown source.
 	descriptionRaw bool
-	markdown       *markdown.Options
 	loadError      string
 	token          uint64
 	// cancel stops what the card is loading when it closes.

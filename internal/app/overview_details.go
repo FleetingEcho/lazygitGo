@@ -129,8 +129,12 @@ func (a *app) overviewCommitPreview(o *overviewState, detail *overviewCommitDeta
 			// The whole description is readable; a long one scrolls in its own
 			// bounded box instead of stretching the row.
 			ui.ScrollView().Label(tr("Commit description")).Style(s.Width(s.Fill), s.MaxHeight(160)).Children(func() {
-				ui.Text(detail.body).Style(s.Width(s.Fill), s.MinWidth(0),
-					themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t)+4, 0, 0) }))
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0),
+					themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t)+4, 0, 0) })).Children(func() {
+					// The numbers in it are of another repository's issues
+					// than the open one's.
+					a.commitText(detail.body, issueRules{})
+				})
 			})
 		}
 		if detail.large {

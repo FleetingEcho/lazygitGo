@@ -318,7 +318,7 @@ func TestOverviewRenameAndOpenCommitHistory(t *testing.T) {
 	updated.waitForUpdate(t)
 	redraw()
 	tt.Frame()
-	if _, ok := tt.Find("The full commit description."); !ok {
+	if !(&harness{tester: tt}).reads("The full commit description.") {
 		t.Fatal("expanded preview did not load the description")
 	}
 	firstFile, ok := tt.Find("changes.go")

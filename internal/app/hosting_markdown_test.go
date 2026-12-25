@@ -25,6 +25,23 @@ func TestHostedMarkdown(t *testing.T) {
 	}
 }
 
+func TestCommitTextMarkdown(t *testing.T) {
+	for in, want := range map[string]string{
+		"a List<String> and `Map<K>`":                 `a List\<String> and ` + "`Map<K>`",
+		"the <div class=\"x\"> overflows":             `the \<div class="x"> overflows`,
+		"<details><summary>a</summary>b</details>":    "<details><summary>a</summary>b</details>",
+		"By A <a@b.c>, <https://e.com><br>":           "By A <a@b.c>, <https://e.com><br>",
+		"![chart](https://e.com/a.png)":               "[chart](https://e.com/a.png)",
+		"[![ci](https://e.com/a.svg)](https://e.com)": "[ci](https://e.com)",
+		"see\n\n    List<String>\n":                   "see\n\n    List<String>\n",
+		"- a\n    - List<String>":                     "- a\n    - List\\<String>",
+	} {
+		if got := commitTextMarkdown(in); got != want {
+			t.Errorf("%q\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
 // A box pressed is found by its number, so the text and what shows of it must
 // agree on what is a task.
 func TestWrittenTasks(t *testing.T) {

@@ -226,7 +226,7 @@ func TestWholeWindowDiffDetailsExpandBelowHeader(t *testing.T) {
 	if !found || details.H <= 0 {
 		t.Fatalf("dragging the fullscreen middle divider did not reveal commit details: %+v", details)
 	}
-	if !h.tester.HasText("Existing body") || !h.tester.HasText("Show raw commit message") {
+	if !h.reads("Existing body") || !h.tester.HasText("Show raw commit message") {
 		t.Fatalf("the expanded pane did not reuse commit message rendering: %q", h.texts())
 	}
 	if !h.tester.HasText("Changed files") {
@@ -328,7 +328,7 @@ func TestWholeWindowDiffDetailsUseBranchCommit(t *testing.T) {
 	if details, found := h.tester.Find("Commit details"); !found || details.H <= 0 {
 		t.Fatalf("branch commit details did not expand above the fullscreen diff: %+v", details)
 	}
-	if !h.tester.HasText("Existing body") || !h.tester.HasText("Changed files") {
+	if !h.reads("Existing body") || !h.tester.HasText("Changed files") {
 		t.Fatalf("branch fullscreen details lost the shared body or file list: %q", h.texts())
 	}
 }
