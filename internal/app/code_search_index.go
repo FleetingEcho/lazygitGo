@@ -55,8 +55,8 @@ type codeSearchIndexState struct {
 	rebuildSeq       uint64
 	refreshCancel    func() bool
 	busy             bool
-	// opening is set while a saved SSH index is being loaded, which is not
-	// shown as indexing.
+	// opening is set while a saved index is being loaded and, on this computer,
+	// compared with the files, which is not shown as indexing.
 	opening    bool
 	documents  int
 	bytes      int64
@@ -237,6 +237,8 @@ func (a *app) ensureCodeSearchIndex() {
 		state.status = flit.StatusChecking
 	}
 	state.busy = true
+	state.opening = state.status != flit.StatusReady && !state.compact && savedCodeSearchIndex(state.directory)
+	opening := state.opening
 	state.err = ""
 	state.token++
 	token, root := state.token, a.snapshot.Root
@@ -255,6 +257,17 @@ func (a *app) ensureCodeSearchIndex() {
 	largeLimit := largeLimitBytes(a.settings.FlitLargeFileGiB)
 	go func() {
 		defer a.recoverBackground()
+		if opening && !usableCodeSearchIndex(directory, root, excluded) {
+			// Flit is about to build it again, which is shown.
+			a.updateChanged(func() bool {
+				current := &a.code.searchIndex
+				if token != current.token {
+					return false
+				}
+				current.opening = false
+				return a.workspaceTab == sectionCode
+			})
+		}
 		live, info, rebuilt, err := flit.Open(parent, ctx, directory, root, paths, flit.OpenOptions{
 			Excluded: excluded, LargeLimit: largeLimit, Rebuild: compact, Progress: progress,
 		})
@@ -267,6 +280,7 @@ func (a *app) ensureCodeSearchIndex() {
 				return false
 			}
 			current.busy = false
+			current.opening = false
 			current.cancel = nil
 			current.progress = nil
 			if ctx.Err() != nil {
@@ -316,6 +330,24 @@ func (a *app) ensureCodeSearchIndex() {
 			return visibleChanged && a.workspaceTab == sectionCode
 		})
 	}()
+}
+
+// savedCodeSearchIndex says directory holds an index of an earlier run.
+func savedCodeSearchIndex(directory string) bool {
+	info, err := os.Stat(filepath.Join(directory, flit.ManifestFile))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// usableCodeSearchIndex says Flit can bring the saved index up to date, reading
+// only the files that changed, rather than build it again.
+func usableCodeSearchIndex(directory, root string, excluded []string) bool {
+	manifest, err := flit.LoadManifest(directory)
+	if err != nil || manifest.Version != flit.ManifestVersion || manifest.Files == nil {
+		return false
+	}
+	resolved, err := flit.ResolveRoot(root)
+	return err == nil && manifest.Root == resolved &&
+		slices.Equal(manifest.ExcludedDirectories, flit.NormalizeExcludedDirectories(excluded))
 }
 
 // codeSearchLargeFileNames is one line for each file, with its size.

@@ -79,7 +79,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		notice = tr("Indexing is stopped for this repository, so search is unavailable.")
 		tooltip = tr("Click to start indexing.")
 		run = a.confirmStartCodeSearchIndex
-	case remote && index.opening:
+	case index.opening:
 		label = tr("Loading the saved code search index")
 		tooltip = tr("This folder is already indexed. Search is available in a moment.")
 	case remote && building:
