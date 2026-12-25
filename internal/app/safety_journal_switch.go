@@ -171,11 +171,21 @@ func safetyLevelColor(t *ui.Theme, level repository.SafetyLevel) s.Color {
 	return t.Accent
 }
 
-// safetyJournalToggle is the choice on the Recovery & checkpoints bottom bar.
+// safetyJournalToggle is the choice at the foot of the Safety Journal's list,
+// with what the level chosen saves.
 func (a *app) safetyJournalToggle() {
-	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		ui.Text(tr("Mode"))
-		a.safetyJournalControl()
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+			ui.Text(tr("Mode"))
+			a.safetyJournalControl()
+		})
+		ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
+			for _, choice := range safetyLevels {
+				if choice.level == level && level != repository.SafetyOff {
+					ui.Text(tr(choice.hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(2))
+				}
+			}
+		})
 	})
 }
 
@@ -229,22 +239,16 @@ func (a *app) safetyJournalMenu(m *ui.Menu) {
 	}
 }
 
-// safetyJournalNotice says what is not being saved: a warning while the journal
-// is off, a quiet note while it is essential, and nothing while it is full.
+// safetyJournalNotice warns while nothing is being saved.
 func (a *app) safetyJournalNotice() {
-	ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
-		if level == repository.SafetyFull {
-			return
-		}
-		color, text := s.Palette.TextMuted, "Essential: staging, discarded lines, hard reset, Continue, Skip and Abort are recorded here. Commit, stash, checkout, merge and similar actions are not."
-		if level == repository.SafetyOff {
-			color, text = s.Palette.Warning, "The safety journal is off. Nothing new is saved: Ctrl+Z will not undo staging or discarded lines, and a hard reset cannot be recovered."
-		}
+	ui.Show(live(func() bool { return a.safetyJournalLevel() == repository.SafetyOff }), func() {
+		color := s.Palette.Warning
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9, 12), s.NoShrink(true),
 			s.Background(color.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.45)),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
-			ui.Icon(softResetIcon).Style(s.FontSize(15), s.TextColor(color))
-			ui.Text(tr(text)).Style(smallText(1), s.Grow(1), s.MinWidth(0))
+			ui.Icon(softResetIcon).Style(s.FontSize(15), s.TextColor(color), s.NoShrink(true))
+			ui.Text(tr("The safety journal is off. Nothing new is saved: Ctrl+Z will not undo staging or discarded lines, and a hard reset cannot be recovered.")).
+				Style(smallText(1), s.Grow(1), s.MinWidth(0))
 		})
 	})
 }

@@ -108,7 +108,7 @@ func (a *app) confirmDeleteOperation(record repository.OperationRecord) {
 	a.askConfirm(confirmRequest{
 		title:        "Delete Safety Journal Entry",
 		message:      trf("Delete %s?", record.Summary),
-		detail:       "This removes the journal entry and its Undo action. Saved recovery points remain available in Recovery.",
+		detail:       "This removes the journal entry and its Undo action. The files it saved stay in the list as a recovery point.",
 		confirmLabel: "Delete",
 		destructive:  true,
 		run: func() {

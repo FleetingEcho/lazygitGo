@@ -183,6 +183,16 @@ func (a *app) diffFileSource() (diffFileSource, bool) {
 			current: a.compare.selected,
 			choose:  func(i int) { a.selectCompareSource(i) },
 		}, true
+	case sectionJournal:
+		v := &a.journal
+		return diffFileSource{
+			scope: "journal\x00" + journalCommitHash(v.previewOf), count: len(v.files),
+			label:   func(i int) string { return v.files[i].Path },
+			current: v.selected,
+			choose:  func(i int) { v.selected = i },
+			// The filter takes files off the list, not out of the entry.
+			has: func(label string) bool { _, ok := a.journalFileNamed(label); return ok },
+		}, true
 	case sectionStash:
 		scope := "stash"
 		if a.selectedStash >= 0 && a.selectedStash < len(a.snapshot.Stashes) {
@@ -532,6 +542,12 @@ func (a *app) showDiffTab(tab diffTab) {
 		if src, ok = a.diffFileSource(); ok {
 			i = src.indexOf(tab.label, tab.staged)
 		}
+	}
+	if i < 0 && a.workspaceTab == sectionJournal && src.has != nil && src.has(tab.label) {
+		// The journal's filter hides the file: show every file again.
+		a.journal.show = journalEveryFile
+		a.listJournalFiles(tab.label)
+		return
 	}
 	if i >= 0 {
 		src.choose(i)

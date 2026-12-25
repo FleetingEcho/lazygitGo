@@ -1226,7 +1226,7 @@ func (a *app) closeAllForms() {
 	a.showRemoteForm = false
 	a.showForkRemote = false
 	a.showRemoteWebURLForm = false
-	a.showRecoveryModal = false
+	a.showCheckpointForm = false
 	a.showStashForm = false
 	a.showStashRenameForm = false
 	a.showTagForm = false
@@ -1303,7 +1303,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.showRemoteForm, "showRemoteForm"},
 		{a.showForkRemote, "showForkRemote"},
 		{a.showRemoteWebURLForm, "showRemoteWebURLForm"},
-		{a.showRecoveryModal, "showRecoveryModal"},
+		{a.showCheckpointForm, "showCheckpointForm"},
 		{a.showStashForm, "showStashForm"},
 		{a.reflogFilterOpen, "reflogFilterOpen"},
 		{a.listFilterOpen(), "listFilterOpen"},

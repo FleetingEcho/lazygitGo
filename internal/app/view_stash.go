@@ -656,11 +656,9 @@ func (a *app) stashListPane() {
 			{
 				rank: 3,
 				button: func() {
-					rowIconButton("Recovery & checkpoints", "Recovery & checkpoints", softResetIcon, func() {
-						a.showRecoveryModal = true
-					}).Style(iconButtonSize(), iconFrame(), classicBevel(true))
+					rowIconButton("Open Safety Journal", "Open Safety Journal", softResetIcon, a.openActivityRecovery).Style(iconButtonSize(), iconFrame(), classicBevel(true))
 				},
-				menu: menuAction("Recovery & checkpoints", nil, func() { a.showRecoveryModal = true }),
+				menu: menuAction("Open Safety Journal", nil, a.openActivityRecovery),
 				icon: softResetIcon,
 			},
 			{

@@ -388,6 +388,7 @@ var openingSplits = map[int]struct {
 	sectionHistory:      {skelPaneList, skelPaneDetail, 450},
 	sectionGraph:        {skelPaneList, skelPaneDetail, 450},
 	sectionReflog:       {skelPaneList, skelPaneDetail, 450},
+	sectionJournal:      {skelPaneList, skelPaneDiff, 450},
 	sectionBranches:     {skelPaneList, skelPaneDetail, 450},
 	sectionStash:        {skelPaneList, skelPaneDiff, 450},
 	sectionTags:         {skelPaneList, skelPaneDetail, 450},

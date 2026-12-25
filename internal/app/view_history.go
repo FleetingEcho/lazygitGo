@@ -962,8 +962,19 @@ type commitDetailViewState struct {
 	// one. The Stash page uses both for applying and discarding one saved file.
 	fileMenu    func(m *ui.Menu, commit repository.Commit, file repository.CommitFile, services uiServices)
 	fileActions func(commit repository.Commit, file repository.CommitFile, selected func() bool)
-	// fileNote, when set, adds to a file row what this source knows of it.
-	fileNote func(commit repository.Commit, path string)
+	// fileNote, when set, adds to a file row what this source knows of it, and
+	// fileLead puts a control before its name.
+	fileNote func(commit repository.Commit, path string, selected func() bool)
+	fileLead func(path string)
+	// filesActions adds controls to the file list's header, and filesBar a line
+	// under it.
+	filesActions func()
+	filesBar     func()
+	// linesUnknown leaves out the lines added and deleted, which this source
+	// does not count.
+	linesUnknown bool
+	// diffNote, when set, says why the chosen file has no diff.
+	diffNote func() string
 	// dialog says the panes are in a dialog, which leaves out what acts on
 	// the page behind it.
 	dialog bool
@@ -1391,12 +1402,18 @@ func (a *app) commitFileColumn(commit func() repository.Commit, state commitDeta
 			}), func(counted) {
 				a.largeCommitBadge(ui.Untrack(commit), ui.Untrack(files), state)
 			})
+			if state.filesActions != nil {
+				state.filesActions()
+			}
 			a.commitFileFinderButton()
 			a.fileTreeModeButton()
 			a.delayedSpinner("commit-files-header", func() bool { return *state.filesLoading }, "Loading commit details")
 			paneCollapseButton(state.filesCollapsed, "Collapse changed files").Style(s.Margin(0, 8, 0, 0))
 		})
 		a.commitFileFinderRow(files)
+		if state.filesBar != nil {
+			state.filesBar()
+		}
 		ui.Show(live(func() bool { return len(*state.fileRows) == 0 && a.commitFileFinderQuery() != "" }), func() {
 			listSearchEmpty("No files match this filter")
 		}, func() {
@@ -1508,17 +1525,22 @@ func (a *app) commitFileListRow(item commitFileRow, row ui.ListRow, commit func(
 	hover := ui.NewSignal(false)
 	element.OnHover(safeEvent(func(in bool) { hover.Set(in) }))
 	guides.decorate(element, item.tree, row).Children(func() {
+		if state.fileLead != nil {
+			state.fileLead(file.Path)
+		}
 		fileTypeMark(file.Path, 13, row.Selected)
 		ui.Text(item.tree.name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(file.Path)
 		if state.fileNote != nil {
-			state.fileNote(commit(), file.Path)
+			state.fileNote(commit(), file.Path, row.Selected)
 		}
 		if state.fileActions != nil {
 			ui.Show(func() bool { return hover.Get() || row.Selected() }, func() {
 				listRowActions(func() { state.fileActions(commit(), file, row.Selected) })
 			})
 		}
-		ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
+		if !state.linesUnknown {
+			ui.DynamicOn(row.Selected, func(selected bool) { commitFileDiffStat(file, selected) })
+		}
 		statusSlot(statusLetter(file.Status), s.Dynamic(func() s.Attr {
 			if row.Selected() {
 				return statusLetterOnHighlight(statusLetter(file.Status))
@@ -1572,6 +1594,7 @@ func (a *app) commitDiffBody(commit func() repository.Commit, state commitDetail
 			loading, empty bool
 			holding        bool
 			err, path      string
+			note           string
 			diff           *editor.DiffState
 			media          *mediaReview
 			commit         string
@@ -1594,6 +1617,9 @@ func (a *app) commitDiffBody(commit func() repository.Commit, state commitDetail
 			if now.diff == nil {
 				now.path = *state.diffPath
 				now.commit = commit().Hash
+				if state.diffNote != nil {
+					now.note = state.diffNote()
+				}
 			}
 			return now
 		}), func(now shown) {
@@ -1612,6 +1638,8 @@ func (a *app) commitDiffBody(commit func() repository.Commit, state commitDetail
 					return
 				}
 				a.keyboardDiffViewer(now.diff)
+			case now.note != "" && now.media == nil:
+				commitNotice(tr(now.note), "")
 			case now.empty:
 				said = ui.Untrack(commit)
 				emptyCommitNotice(said)

@@ -549,7 +549,7 @@ func (a *app) pushDetailViewState() commitDetailViewState {
 			}))
 		},
 		// What one commit's list cannot say about the push as a whole.
-		fileNote: func(commit repository.Commit, path string) {
+		fileNote: func(commit repository.Commit, path string, _ func() bool) {
 			file, ok := a.pushFileNamed(path)
 			if !ok || !pushShowsAll(commit) {
 				return

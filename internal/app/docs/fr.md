@@ -88,7 +88,7 @@ Le nom du dépôt, la branche et l’état, avec les boutons de la palette de co
 
 ### Barre latérale
 
-Elle donne accès à Vue d’ensemble, Éditeur, Modifications, Historique, Graphe, Branches, Stash, Étiquettes, Arbres de travail, Sous-modules, Journal des références, Comparer les références, Pull Request, Tickets et Terminal.
+Elle donne accès à Vue d’ensemble, Éditeur, Modifications, Historique, Graphe, Branches, Stash, Étiquettes, Arbres de travail, Sous-modules, Journal des références, Journal de sécurité, Comparer les références, Pull Request, Tickets et Terminal.
 
 - Les touches `1`–`9` et `0` y mènent.
 - Choisissez les pages qui s’affichent dans **Paramètres → Espace de travail → Sections de l’espace de travail**.
@@ -354,9 +354,11 @@ Choisissez le mode icônes, libellés ou guidé dans **Paramètres → Comportem
 
 - **Annuler / rétablir** : `z` / `Z` pour la dernière opération Git réversible. Dans un dépôt jj, utilisez **Annuler** et **Rétablir** dans le **Journal des opérations**.
 - **Journal des références** : consultez les états antérieurs ; créez une branche, extrayez ou réinitialisez à partir de ceux-ci.
-- **Journal de sécurité** : enregistre des étapes que l’on peut annuler. Le niveau par défaut, **Essentiel**, couvre l’indexation, les lignes abandonnées, les resets hard et les actions continuer, ignorer ou abandonner. **Complet** crée aussi un point de restauration avant la plupart des autres actions, ce qui peut être lent dans un grand dépôt. Changez de niveau dans **Activité et récupération** ou les paramètres.
+- **Journal de sécurité** : enregistre des étapes que l’on peut annuler. Le niveau par défaut, **Essentiel**, couvre l’indexation, les lignes abandonnées, les resets hard et les actions continuer, ignorer ou abandonner. **Complet** crée aussi un point de restauration avant la plupart des autres actions, ce qui peut être lent dans un grand dépôt. Changez de niveau sur sa page ou dans les paramètres.
 
-Choisissez une entrée pour voir ce moment avant de restaurer quoi que ce soit : la branche, ce qui était indexé et les différences de chaque fichier avec maintenant. Vous pouvez tout annuler, récupérer seulement certains fichiers ou y créer une branche.
+La page **Journal de sécurité** réunit opérations, points de contrôle et fichiers enregistrés sur une même chronologie, avec recherche et filtre. **Créer un point de contrôle** enregistre tout le travail en cours sans le modifier.
+
+Choisissez une entrée pour voir ce moment avant de restaurer quoi que ce soit : la branche, ce qui était indexé et les différences de chaque fichier avec maintenant. Vous pouvez tout annuler, récupérer seulement certains fichiers ou y créer une branche. Les fichiers fonctionnent comme dans un commit : déplacez le séparateur, cherchez ou filtrez la liste et gardez-en plusieurs ouverts dans des onglets.
 
 L’annulation est refusée si le dépôt a changé depuis, afin de ne pas écraser le travail plus récent.
 

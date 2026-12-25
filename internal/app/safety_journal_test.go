@@ -220,23 +220,18 @@ func TestSafetyJournalRendersRecordsAndLimitsUndoToRecoverableRows(t *testing.T)
 		},
 	}
 	h.app.snapshot.Operations = records
-	h.app.setWorkspaceTab(sectionStash)
-	h.refresh()
 	openRecoveryForTest(t, h)
-	if err := h.tester.Click("Safety Journal"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
 
 	for _, want := range []string{
 		"Discard tracked edits", "Create a checkpoint", "Apply the selected patch", "Reset main",
-		"Recoverable", "Completed", "Failed", "Undone", "4 journal entries",
+		"Recoverable", "Completed", "Failed", "Undone", "4",
 	} {
 		if !h.tester.HasText(want) {
 			t.Errorf("Safety Journal is missing %q: %q", want, h.texts())
 		}
 	}
 	// Undo is named after its entry, and offered on the recoverable one alone.
+	chooseJournalEntry(t, h, "Discard tracked edits")
 	if _, found := h.tester.Find("Undo recoverable"); !found {
 		t.Fatalf("the recoverable row has no Undo button: %q", h.texts())
 	}
@@ -268,12 +263,12 @@ func TestActivityButtonOpensSafetyJournalAndConfirmsUndo(t *testing.T) {
 	if err := h.tester.Click("Activity & recovery"); err != nil {
 		t.Fatalf("status island has no Activity & recovery entry: %v", err)
 	}
-	if !h.app.showRecoveryModal || h.app.savedWorkPanel != 1 {
-		t.Fatalf("activity entry did not select Safety Journal: open=%v panel=%d", h.app.showRecoveryModal, h.app.savedWorkPanel)
+	if h.app.workspaceTab != sectionJournal {
+		t.Fatalf("activity entry did not select Safety Journal: page=%d", h.app.workspaceTab)
 	}
 	h.refresh()
-	if _, found := h.tester.AccessByRole(ui.RoleDialog, "Recovery & checkpoints"); !found {
-		t.Fatal("activity entry did not open the existing recovery dialog")
+	if _, found := h.tester.AccessByRole(ui.RoleRegion, "Safety Journal"); !found {
+		t.Fatal("activity entry did not open the page")
 	}
 	for _, want := range []string{"Discard feature edits", "feature · /work/feature", "Recoverable"} {
 		if !h.tester.HasText(want) {
@@ -309,7 +304,7 @@ func TestActivityToolbarEntryCanBeHidden(t *testing.T) {
 	if err := h.tester.Click("Activity & recovery"); err != nil {
 		t.Fatalf("Activity & recovery did not become available again: %v", err)
 	}
-	if !h.app.showRecoveryModal || h.app.savedWorkPanel != 1 {
+	if h.app.workspaceTab != sectionJournal {
 		t.Fatal("restored Activity & recovery entry does not open Safety Journal")
 	}
 }
@@ -322,15 +317,9 @@ func TestSafetyJournalScrollsToOlderRecoverableRecords(t *testing.T) {
 	}
 	records = append(records, recoverableJournalRecord("oldest", "Oldest recoverable operation"))
 	h.app.snapshot.Operations = records
-	h.app.setWorkspaceTab(sectionStash)
-	h.refresh()
 	openRecoveryForTest(t, h)
-	if err := h.tester.Click("Safety Journal"); err != nil {
-		t.Fatal(err)
-	}
-	h.refresh()
 
-	if !h.tester.HasText("40 journal entries") {
+	if !h.tester.HasText("40") {
 		t.Fatalf("journal omitted its older durable records: %q", h.texts())
 	}
 	first, ok := h.tester.Find("Recent operation 0")

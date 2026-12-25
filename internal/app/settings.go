@@ -469,6 +469,9 @@ type appSettings struct {
 	// IssuesPlacementMigrated moves Issues above Pull Request once in profiles
 	// that still have it right below, where it used to start.
 	IssuesPlacementMigrated bool `json:"issuesPlacementMigrated,omitempty"`
+	// JournalPageMigrated shows the Safety Journal page once to profiles from
+	// when it was a dialog.
+	JournalPageMigrated bool `json:"journalPageMigrated,omitempty"`
 	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
@@ -662,6 +665,7 @@ func defaultSettings() appSettings {
 		TerminalPageMigrated:          true,
 		IssuesPageMigrated:            true,
 		IssuesPlacementMigrated:       true,
+		JournalPageMigrated:           true,
 	}
 }
 
@@ -871,6 +875,12 @@ func normalizeSettings(s appSettings) appSettings {
 		}
 		s.IssuesPlacementMigrated = true
 	}
+	if !s.JournalPageMigrated {
+		if len(s.VisibleSections) > 0 && !slices.Contains(s.VisibleSections, "safety-journal") {
+			s.VisibleSections = append(slices.Clone(s.VisibleSections), "safety-journal")
+		}
+		s.JournalPageMigrated = true
+	}
 	if !slices.Contains(workspaceSectionIDs, s.StartSection) {
 		s.StartSection = ""
 	}
@@ -1063,6 +1073,11 @@ func normalizeSectionOrder(order []string) []string {
 			// Issues joins an order saved before it above Pull Request.
 			if at := slices.Index(kept, "pull-requests"); id == "issues" && at >= 0 {
 				kept = slices.Insert(kept, at, id)
+				continue
+			}
+			// The Safety Journal joins one below Reflog.
+			if at := slices.Index(kept, "reflog"); id == "safety-journal" && at >= 0 {
+				kept = slices.Insert(kept, at+1, id)
 				continue
 			}
 			kept = append(kept, id)

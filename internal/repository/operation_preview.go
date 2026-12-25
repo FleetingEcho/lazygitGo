@@ -37,6 +37,8 @@ const (
 	PreviewIndex
 	// PreviewSingleFile kept the one file the operation rewrote.
 	PreviewSingleFile
+	// PreviewConflict kept one file as it was before its conflict was resolved.
+	PreviewConflict
 )
 
 // PreviewGroup says what a file was at the moment shown.
@@ -117,9 +119,12 @@ const (
 
 	UndoBlockedMoved = "There are newer commits, or another branch is checked out"
 	UndoBlockedNewer = "Files were changed after this operation"
+	// UndoBlockedOverlap is why a checkpoint cannot be restored as a whole.
+	UndoBlockedOverlap = "Files it holds have changes now"
 )
 
-// OperationFileText is the content of one file now and at the moment shown.
+// OperationFileText is the content of one file now and at the moment shown. A
+// file that was not there is empty.
 type OperationFileText struct {
 	Now, Then string
 	Binary    bool
@@ -224,6 +229,9 @@ func (s *gitSession) pointChanges(ctx context.Context, from, to string, paths ..
 // after its operation. It changes nothing, takes no lock, and reads from the
 // disk only the files it lists.
 func (s *gitSession) OperationPreview(ctx context.Context, id string, side OperationSide, changedNow []string) (OperationPreview, error) {
+	if recovery, ok := strings.CutPrefix(id, conflictPreviewPrefix); ok {
+		return s.previewConflict(ctx, recovery)
+	}
 	record, err := s.previewRecord(id)
 	if err != nil {
 		return OperationPreview{}, err
@@ -254,6 +262,12 @@ func (s *gitSession) OperationPreview(ctx context.Context, id string, side Opera
 	if err != nil {
 		return OperationPreview{}, err
 	}
+	if record.Kind == snapshotRecordKind {
+		if slices.ContainsFunc(preview.Files, func(file PreviewFile) bool { return slices.Contains(changedNow, file.Path) }) {
+			preview.UndoBlocked = UndoBlockedOverlap
+		}
+		return preview, nil
+	}
 	if !record.CanUndo() {
 		return preview, nil
 	}
@@ -274,6 +288,9 @@ func (s *gitSession) OperationPreview(ctx context.Context, id string, side Opera
 }
 
 func (s *gitSession) previewRecord(id string) (OperationRecord, error) {
+	if strings.HasPrefix(id, snapshotPreviewPrefix) {
+		return s.snapshotRecord(id)
+	}
 	name, err := s.operationPath(id)
 	if err != nil {
 		return OperationRecord{}, err
@@ -359,11 +376,15 @@ func (s *gitSession) previewWorkspaceFiles(ctx context.Context, record Operation
 		}
 		return err
 	}, func() error {
-		if preview.Side == OperationBefore {
+		var err error
+		switch {
+		case record.Kind == snapshotRecordKind:
+			untracked, err = s.pointUntracked(ctx, point)
+			return err
+		case preview.Side == OperationBefore:
 			untracked = untrackedChanges(record.UntrackedBefore)
 			return nil
 		}
-		var err error
 		untracked, err = s.untrackedAfter(ctx, record, before, after)
 		return err
 	})
@@ -821,6 +842,9 @@ func (s *gitSession) recordFileName(record OperationRecord) string {
 
 // OperationFileText reads one listed file as it is now and as it was.
 func (s *gitSession) OperationFileText(ctx context.Context, id string, side OperationSide, file PreviewFile) (OperationFileText, error) {
+	if strings.HasPrefix(id, conflictPreviewPrefix) {
+		return s.conflictFileText(file)
+	}
 	record, err := s.previewRecord(id)
 	if err != nil {
 		return OperationFileText{}, err
@@ -864,23 +888,7 @@ func (s *gitSession) OperationFileText(ctx context.Context, id string, side Oper
 				return err
 			}
 		}
-		info, err := s.fileService().Lstat(filename)
-		switch {
-		case os.IsNotExist(err):
-			return nil
-		case err != nil:
-			return err
-		case info.Mode()&os.ModeSymlink != 0:
-			text.Now, err = s.fileService().Readlink(filename)
-			return err
-		case !info.Mode().IsRegular():
-			return nil
-		case info.Size() > MaxPreviewText:
-			text.TooLarge = true
-			return nil
-		}
-		data, err := s.fileService().ReadFile(filename)
-		text.Now = string(data)
+		text.Now, text.TooLarge, err = s.fileTextNow(filename)
 		return err
 	}
 	if err := parallel(then, now); err != nil {
@@ -889,10 +897,29 @@ func (s *gitSession) OperationFileText(ctx context.Context, id string, side Oper
 	if text.TooLarge {
 		return OperationFileText{TooLarge: true}, nil
 	}
-	if looksBinary(text.Now) || looksBinary(text.Then) {
-		return OperationFileText{Binary: true}, nil
-	}
+	text.Binary = looksBinary(text.Now) || looksBinary(text.Then)
 	return text, nil
 }
 
 func looksBinary(text string) bool { return strings.IndexByte(text[:min(len(text), 8000)], 0) >= 0 }
+
+// fileTextNow reads a file on disk, or where a link leads. A file that is not
+// there is empty.
+func (s *gitSession) fileTextNow(filename string) (text string, tooLarge bool, err error) {
+	info, err := s.fileService().Lstat(filename)
+	switch {
+	case os.IsNotExist(err):
+		return "", false, nil
+	case err != nil:
+		return "", false, err
+	case info.Mode()&os.ModeSymlink != 0:
+		text, err = s.fileService().Readlink(filename)
+		return text, false, err
+	case !info.Mode().IsRegular():
+		return "", false, nil
+	case info.Size() > MaxPreviewText:
+		return "", true, nil
+	}
+	data, err := s.fileService().ReadFile(filename)
+	return string(data), false, err
+}

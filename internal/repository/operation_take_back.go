@@ -13,6 +13,9 @@ import (
 // files it writes over can be had again. A staging entry has only the index to
 // give, so there the files are staged again and those on disk are left alone.
 func (s *gitSession) TakeBackOperationFiles(ctx context.Context, id string, side OperationSide, paths []string) error {
+	if strings.HasPrefix(id, conflictPreviewPrefix) {
+		return fmt.Errorf("a conflict is restored as a whole")
+	}
 	record, err := s.previewRecord(id)
 	if err != nil {
 		return err

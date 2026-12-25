@@ -88,7 +88,7 @@ Nombre, rama y estado, con botones de paleta, Fetch, Pull, Push, actualizar, edi
 
 ### Barra lateral
 
-Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de trabajo, Submódulos, Reflog, Comparar refs, Pull Request, Incidencias y Terminal.
+Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de trabajo, Submódulos, Reflog, Diario de seguridad, Comparar refs, Pull Request, Incidencias y Terminal.
 
 - Las teclas `1`–`9` y `0` saltan entre ellas.
 - Elige las visibles en **Configuración → Espacio de trabajo → Secciones del espacio de trabajo**.
@@ -354,9 +354,11 @@ Elige iconos, etiquetas o modo guiado en **Configuración → Comportamiento**.
 
 - **Deshacer / rehacer**. Pulsa `z` para deshacer la última operación de Git que lo permita y `Z` para rehacerla. En jj, usa **Deshacer** y **Rehacer** en el **Registro de operaciones**.
 - **Reflog**: consulta estados anteriores; crea una rama, haz checkout o restablece desde ellos.
-- **Diario de seguridad**: registra pasos que se pueden deshacer. El nivel predeterminado, **Esencial**, cubre la preparación de cambios, las líneas descartadas, los resets hard y las acciones de continuar, omitir o abortar. **Completo** crea además un punto de restauración antes de casi todas las demás acciones, lo que puede ser lento en un repositorio grande. Cambia el nivel en **Actividad y recuperación** o en Configuración.
+- **Diario de seguridad**: registra pasos que se pueden deshacer. El nivel predeterminado, **Esencial**, cubre la preparación de cambios, las líneas descartadas, los resets hard y las acciones de continuar, omitir o abortar. **Completo** crea además un punto de restauración antes de casi todas las demás acciones, lo que puede ser lento en un repositorio grande. Cambia el nivel en su página o en Configuración.
 
-Elige una entrada para ver ese momento antes de recuperar nada: la rama, lo que estaba preparado y en qué difiere cada archivo de ahora. Puedes deshacerlo todo, recuperar solo algunos archivos o crear una rama ahí.
+La página **Diario de seguridad** reúne operaciones, puntos de control y archivos guardados en una sola línea de tiempo, con búsqueda y filtro. **Crear punto de control** guarda todo el trabajo actual sin cambiarlo.
+
+Elige una entrada para ver ese momento antes de recuperar nada: la rama, lo que estaba preparado y en qué difiere cada archivo de ahora. Puedes deshacerlo todo, recuperar solo algunos archivos o crear una rama ahí. Los archivos funcionan como en un commit: arrastra el divisor, busca o filtra la lista y deja varios abiertos en pestañas.
 
 No se puede deshacer si el repositorio ha cambiado desde entonces, para no sobrescribir trabajo más reciente.
 

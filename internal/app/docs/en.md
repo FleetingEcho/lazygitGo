@@ -89,7 +89,7 @@ The repository name, branch and state, with the Command Palette, Fetch, Pull, Pu
 
 ### Sidebar
 
-Switches between Overview, Editor, Changes, History, Graph, Branches, Stash, Tags, Worktrees, Submodules, Reflog, Compare refs, Pull Request, Issues and Terminal.
+Switches between Overview, Editor, Changes, History, Graph, Branches, Stash, Tags, Worktrees, Submodules, Reflog, Safety Journal, Compare refs, Pull Request, Issues and Terminal.
 
 - Keys `1`–`9` and `0` jump between them.
 - Choose which pages show in **Settings → Workspace → Workspace sections**.
@@ -355,9 +355,11 @@ Choose icons, labels or guided mode in **Settings → Behavior**.
 
 - **Undo / redo**: `z` / `Z` for the latest eligible Git operation. In a jj repository use **Undo** and **Redo** in the **Operation log**.
 - **Reflog**: see earlier states; create a branch, check out or reset from them.
-- **Safety Journal**: records steps you can undo. The default level, **Essential**, covers staging, discarded lines, hard resets and Continue, Skip or Abort. **Full** also takes a restore point before most other actions, which can be slow in a large repository. Change the level in **Activity & recovery** or Settings.
+- **Safety Journal**: records steps you can undo. The default level, **Essential**, covers staging, discarded lines, hard resets and Continue, Skip or Abort. **Full** also takes a restore point before most other actions, which can be slow in a large repository. Change the level on its page or in Settings.
 
-Choose an entry to see that moment before you restore anything: the branch, what was staged, and how each file differs from now. You can undo it all, take back only some files, or start a branch there.
+The **Safety Journal** page lists operations, checkpoints and saved files in one timeline, with a search and a filter. **Create checkpoint** saves all current work without changing it.
+
+Choose an entry to see that moment before you restore anything: the branch, what was staged, and how each file differs from now. You can undo it all, take back only some files, or start a branch there. The files work as in a commit: drag the divider, search or filter the list, and keep several files open in tabs.
 
 Undo refuses when the repository has changed since, so newer work is not overwritten.
 
