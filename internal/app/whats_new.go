@@ -33,6 +33,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "markdown-writing", title: "Write Markdown with more help", text: "Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.",
+			icon: fileCodeIcon, try: func(a *app) { a.trySetting(settingsPageEditor, "Check spelling in Markdown") }},
 		{id: "system-notifications", title: "Know when it is done", text: "System notifications tell you when a long action ends, your review is requested or your checks finish. The Dock or taskbar shows progress.",
 			icon: commandSuccessIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "System notifications") }},
 		{id: "system-integration", title: "At hand from any program", text: "Show or hide lazygitGo with a global shortcut, open it when you log in, and pick up SSH work after the computer slept.",

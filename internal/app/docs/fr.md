@@ -391,8 +391,6 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 
 - `Cmd/Ctrl+P` ouverture rapide, `Cmd/Ctrl+S` enregistrer, `Cmd/Ctrl+W` fermer l’onglet.
 - Coloration syntaxique, serveurs de langage (**Paramètres → LSP**), blame, aperçu et édition Markdown.
-- L’aperçu Markdown dessine les diagrammes Mermaid, lit les vidéos et les sons liés par un chemin relatif, replie les sections et permet de choisir la taille de police et la hauteur de ligne.
-- L’éditeur Markdown complète `[[` avec les fichiers Markdown du dépôt et `@` avec des personnes et des jours, signale les mots mal orthographiés avec les dictionnaires du système (**Paramètres → Éditeur**) et exporte le document en un seul fichier HTML avec ses images locales. GitHub n’affiche les `[[liens]]` comme liens que dans les wikis.
 - Clic droit dans l’arbre pour créer, renommer, supprimer ; glissez pour déplacer.
 - Renommer ou déplacer un fichier dans l’arbre met à jour les imports qui le désignent, si un serveur de langage en cours d’exécution le prend en charge.
 - L’**enregistrement automatique** enregistre un fichier modifié 3 secondes après la dernière frappe. Désactivez-le ou changez le délai dans **Paramètres → Éditeur**.
@@ -402,6 +400,19 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 - Le `.editorconfig` du projet est respecté : indentation et largeur de tabulation pendant la saisie, fins de ligne, espaces en fin de ligne et saut de ligne final à l’enregistrement avec `Cmd/Ctrl+S`.
 - Les serveurs de langage (**Paramètres → LSP**) incluent Java (nécessite Java 25), Kotlin (nécessite Java 17), Swift (fourni avec la chaîne d’outils Swift) et Dart (fourni avec le SDK Dart).
 - **Mettre le document en forme** dans le menu ; `Cmd/Ctrl+Alt+C` copie une référence de ligne.
+
+### Écrire en Markdown
+
+Ouvrez l’aperçu d’un fichier Markdown et choisissez **Modifier dans l’aperçu Markdown** pour y écrire comme dans un document.
+
+- **Lier un fichier :** tapez `[[` et choisissez l’un des fichiers Markdown du dépôt. Un clic sur le lien l’ouvre. GitHub n’affiche les `[[liens]]` comme liens que dans les wikis.
+- **Nommer une personne ou un jour :** tapez `@`. Un auteur dont le compte GitHub n’est pas connu est écrit sans le `@`.
+- **Orthographe :** les mots mal orthographiés sont signalés avec les dictionnaires du système ; un clic droit propose des corrections. Désactivez-la dans **Paramètres → Éditeur → Vérifier l’orthographe en Markdown**.
+- **Exporter en HTML**, dans la barre de l’aperçu, enregistre le document, modifications non enregistrées comprises, en un seul fichier avec ses images locales. Les images hors du dépôt ou d’un dépôt distant ne sont pas incluses.
+- **Listes :** un élément est déplacé, copié et supprimé avec ce qu’il contient. `Tab` et `Shift+Tab`, ou un glissement latéral, changent son niveau.
+- **Images et fichiers :** déposez-les ou collez-les, plusieurs à la fois, et choisissez de les copier à côté du document ou de les lier là où ils sont.
+- **Les tableaux** se trient par colonne depuis le menu du tableau. Laissez le pointeur sur un lien pour voir sa véritable adresse.
+- L’aperçu Markdown dessine les diagrammes Mermaid, lit les vidéos et les sons liés par un chemin relatif, replie les sections et permet de choisir la taille de police et la hauteur de ligne.
 
 ### Recherche dans le projet
 

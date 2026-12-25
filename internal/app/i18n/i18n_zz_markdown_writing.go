@@ -4,6 +4,9 @@ package i18n
 func addMarkdownWritingWords(all catalogSet) {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
+			"Write Markdown with more help": "写 Markdown 更省力",
+			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "输入 [[ 链接文件，输入 @ 提到人名或日期。拼错的单词会标出来，文档还能导出为一个 HTML 页面。",
+
 			"Mentions":                      "提及",
 			"Markdown files":                "Markdown 文件",
 			"Tomorrow":                      "明天",
@@ -15,6 +18,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "在 Markdown 编辑器中，用系统词典标出拼错的单词（需要系统带有词典）。",
 		},
 		"zh-Hant": {
+			"Write Markdown with more help": "寫 Markdown 更省力",
+			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "輸入 [[ 連結檔案，輸入 @ 提及人名或日期。拼錯的單字會標出來，文件還能匯出為一個 HTML 頁面。",
+
 			"Mentions":                      "提及",
 			"Markdown files":                "Markdown 檔案",
 			"Tomorrow":                      "明天",
@@ -26,6 +32,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "在 Markdown 編輯器中，用系統字典標出拼錯的單字（需要系統附有字典）。",
 		},
 		"ja": {
+			"Write Markdown with more help": "Markdown がもっと書きやすく",
+			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "[[ でファイルへのリンク、@ で人名や日付を入力できます。つづりの誤りに印が付き、文書を 1 つの HTML ページに書き出せます。",
+
 			"Mentions":                      "メンション",
 			"Markdown files":                "Markdown ファイル",
 			"Tomorrow":                      "明日",
@@ -37,6 +46,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "Markdown エディターで、システムの辞書を使ってつづりの誤りに印を付けます（システムに辞書がある場合）。",
 		},
 		"ko": {
+			"Write Markdown with more help": "더 편해진 Markdown 작성",
+			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "[[로 파일을 링크하고 @로 사람이나 날짜를 넣으세요. 철자가 틀린 단어를 표시하고, 문서를 HTML 페이지 하나로 내보냅니다.",
+
 			"Mentions":                      "멘션",
 			"Markdown files":                "Markdown 파일",
 			"Tomorrow":                      "내일",
@@ -48,6 +60,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "Markdown 편집기에서 시스템 사전으로 철자가 틀린 단어를 표시합니다(시스템에 사전이 있는 경우).",
 		},
 		"es": {
+			"Write Markdown with more help": "Escribe Markdown con más ayuda",
+			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "Escribe [[ para enlazar un archivo y @ para nombrar a una persona o un día. Se marcan las palabras mal escritas y el documento se exporta como una sola página HTML.",
+
 			"Mentions":                      "Menciones",
 			"Markdown files":                "Archivos Markdown",
 			"Tomorrow":                      "Mañana",
@@ -59,6 +74,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "Marca las palabras mal escritas en el editor de Markdown con los diccionarios del sistema, si el sistema los tiene.",
 		},
 		"fr": {
+			"Write Markdown with more help": "Écrivez en Markdown avec plus d’aide",
+			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "Tapez [[ pour lier un fichier et @ pour nommer une personne ou un jour. Les mots mal orthographiés sont signalés et le document s’exporte en une seule page HTML.",
+
 			"Mentions":                      "Mentions",
 			"Markdown files":                "Fichiers Markdown",
 			"Tomorrow":                      "Demain",

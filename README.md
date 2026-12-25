@@ -103,6 +103,7 @@ A repository can also name another issue tracker, so that `ABC-123` in a commit 
 
 - **Workbench.** Every repository on your machine, with its worktrees and branches, on one page to search, filter and compare.
 - **Editor.** More than 30 language servers, most of which the app can download, with completion, rename, quick fixes and a Problems list. Markdown can be edited as rich text.
+- **Markdown.** Complete links to files with `[[` and people or days with `@`, check spelling with the system's dictionaries, sort tables, and export a document as one HTML file with its local pictures ([details](docs/guide.md#writing-markdown)).
 - **[Flit code search](#flit-code-search).** Plain text or regular expressions across local, SSH and container code. The index updates as you or an AI assistant edit.
 - **Terminal.** On any side of the window, with tabs and splits.
 - **SSH and containers.** Work in a folder on a remote Linux host or in a running Docker or Podman container, with no extra service to install there ([details](docs/guide.md#repositories-in-containers)).
