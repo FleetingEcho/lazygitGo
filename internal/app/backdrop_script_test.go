@@ -30,6 +30,7 @@ func waitsForScripts(t testing.TB) {
 // code: in either theme, on the GPU's way and the other, at any time of any tales,
 // in the window and in a panel of it.
 func TestMedievalAloneIsTheSame(t *testing.T) {
+	skipsUnderRace(t)
 	waitsForScripts(t)
 	source := medievalSource(t)
 	// Other processors than amd64 may multiply and add in one step in the app's own

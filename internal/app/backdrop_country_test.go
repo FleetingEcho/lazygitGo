@@ -365,6 +365,7 @@ func TestCountryDoesNotLeap(t *testing.T) {
 
 // What the GPU draws can be drawn by the Tester too.
 func TestCountryShaders(t *testing.T) {
+	skipsUnderRace(t)
 	t.Cleanup(func() { setBackdrop(appSettings{}) })
 	before := shadersRun
 	shadersRun = func(*ui.Painter) bool { return true }

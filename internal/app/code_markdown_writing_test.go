@@ -90,7 +90,10 @@ func TestCodeMarkdownCompletesAndOpensLinks(t *testing.T) {
 		t.Error("a link that leads nowhere says nothing")
 	}
 	open("two#Second")
-	h.waitFor(t, "the linked file", func() bool { return h.app.code.documents["docs/two.md"] != nil })
+	h.waitFor(t, "the linked file", func() bool {
+		opened := h.app.code.documents["docs/two.md"]
+		return opened != nil && !opened.loading
+	})
 	outside := &codeDocument{path: "x.md", diskPath: filepath.Join(t.TempDir(), "x.md")}
 	if h.app.openMarkdownWikiLink(outside) != nil || len(h.app.markdownCompleters(outside, state)) != 1 {
 		t.Error("a file outside the repository links into it")

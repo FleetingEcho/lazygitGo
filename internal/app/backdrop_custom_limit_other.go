@@ -5,6 +5,8 @@ package app
 import (
 	"os"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -15,20 +17,47 @@ import (
 func limitEffectCheck() error {
 	go func() {
 		for {
-			var usage syscall.Rusage
-			if syscall.Getrusage(syscall.RUSAGE_SELF, &usage) == nil {
-				most := int64(usage.Maxrss)
-				if runtime.GOOS != "darwin" {
-					most <<= 10 // in KiB
-				}
-				if most > effectCheckMemory {
-					os.Exit(1)
-				}
+			if mostMemoryUsed() > effectCheckMemory {
+				os.Exit(1)
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 	}()
 	return nil
+}
+
+// mostMemoryUsed is the most memory the process has used at any time, in bytes, and
+// 0 where that is not known.
+func mostMemoryUsed() int64 {
+	if runtime.GOOS == "linux" {
+		// Its usage would begin with the peak of the process that started this one, so
+		// that no effect would pass once the app itself had used more than the limit.
+		status, err := os.ReadFile("/proc/self/status")
+		if err != nil {
+			return 0
+		}
+		return peakOfStatus(string(status))
+	}
+	var usage syscall.Rusage
+	if syscall.Getrusage(syscall.RUSAGE_SELF, &usage) != nil {
+		return 0
+	}
+	most := int64(usage.Maxrss)
+	if runtime.GOOS != "darwin" {
+		most <<= 10 // in KiB
+	}
+	return most
+}
+
+// peakOfStatus reads the peak from what Linux says of a process.
+func peakOfStatus(status string) int64 {
+	_, after, _ := strings.Cut(status, "\nVmHWM:")
+	line, _, _ := strings.Cut(after, "\n")
+	kib, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), "kB")), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return kib << 10
 }
 
 // holdEffectMarker makes the marker of an effect on screen, locked for as long as

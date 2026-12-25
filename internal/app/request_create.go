@@ -581,8 +581,9 @@ func (a *app) readNewRequestFacts() {
 		if err != nil || !able || !source.Compared || source.Total == 0 || source.Unrelated {
 			return
 		}
-		check, err := checker.CheckMerge(repository.WithoutMergeCheckLog(ctx), target, source.Head)
-		if err != nil || len(check.Conflicts) == 0 {
+		// Not into err, which the update above may still be reading.
+		check, failed := checker.CheckMerge(repository.WithoutMergeCheckLog(ctx), target, source.Head)
+		if failed != nil || len(check.Conflicts) == 0 {
 			return
 		}
 		a.updateChanged(func() bool {
