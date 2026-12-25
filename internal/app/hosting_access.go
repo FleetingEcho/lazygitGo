@@ -794,6 +794,7 @@ func (a *app) applyHostingAccess(session repository.Session) {
 	if !ok {
 		return
 	}
+	a.hostingAccessRevision++
 	account, project, used := a.hostingProjectInUse()
 	if !used {
 		setter.SetHostingEnvironment("", nil)

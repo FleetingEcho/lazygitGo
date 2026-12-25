@@ -26,6 +26,8 @@ func issueStateLook(state forge.State) (label string, color s.Color, icon *ui.SV
 }
 
 func (a *app) issuesView() {
+	// Known by the time a comment box shows, which would else be made twice.
+	a.uploads()
 	a.collapsibleContentPaneSplit(&a.issues.listWidth, &a.workspacePaneCollapsed[sectionIssues],
 		"Expand list pane", a.issueListPane, a.issueDetailPane)
 }

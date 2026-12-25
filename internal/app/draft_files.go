@@ -194,12 +194,57 @@ func (a *app) uploader() hostingUploader {
 	return session
 }
 
-// uploads says what can be added to a draft here.
+// uploadKindsState is what the open repository's server takes, as last read.
+type uploadKindsState struct {
+	key   uploadKindsKey
+	kinds repository.UploadKinds
+}
+
+// uploadKindsKey is what the answer follows. It changes with every reading of
+// the repository, as the branch and its remotes choose the server, and with
+// the access given for it.
+type uploadKindsKey struct {
+	session hostingUploader
+	branch  string
+	remotes *repository.Remote
+	access  int
+}
+
+// uploads says what can be added to a draft here. The session runs Git to tell,
+// and bindings ask with every redraw, each step of a dragged divider among
+// them. So this gives the last answer, and has a new one read in the
+// background when what it follows has changed.
 func (a *app) uploads() repository.UploadKinds {
-	if session := a.uploader(); session != nil {
-		return session.HostingUploads(context.Background())
+	key := uploadKindsKey{session: a.uploader(), branch: a.snapshot.Branch, access: a.hostingAccessRevision}
+	if len(a.snapshot.Remotes) > 0 {
+		key.remotes = &a.snapshot.Remotes[0]
 	}
-	return repository.UploadsNothing
+	state := &a.uploadKinds
+	if key == state.key {
+		return state.kinds
+	}
+	// Until the new answer is in, the old one stands for the same repository:
+	// the editor is not made again for each reading.
+	if key.session != state.key.session {
+		state.kinds = repository.UploadsNothing
+	}
+	state.key = key
+	if key.session == nil {
+		return state.kinds
+	}
+	ctx := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		kinds := key.session.HostingUploads(ctx)
+		a.updateChanged(func() bool {
+			if key != a.uploadKinds.key || kinds == a.uploadKinds.kinds {
+				return false
+			}
+			a.uploadKinds.kinds = kinds
+			return true
+		})
+	}()
+	return state.kinds
 }
 
 // notUploadedError is a file of a draft that did not reach the server.
