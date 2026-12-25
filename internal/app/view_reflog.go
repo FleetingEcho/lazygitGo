@@ -13,9 +13,9 @@ import (
 )
 
 func (a *app) visibleReflog() []int {
-	rows := filteredCached(&a.reflogVisibleCache, a.snapshotSeq, len(a.snapshot.Reflog), a.reflogFilter, func(source int) string {
+	rows := filteredCachedWords(&a.reflogVisibleCache, a.snapshotSeq, len(a.snapshot.Reflog), a.reflogFilter, func(source int) string {
 		entry := a.snapshot.Reflog[source]
-		return strings.Join([]string{entry.Subject, entry.ReflogID(), entry.ShortHash,
+		return strings.Join([]string{reflogSearchText(entry.Subject), entry.ReflogID(), entry.ShortHash,
 			entry.AuthorName, entry.AuthorEmail}, "\x00")
 	})
 	return a.filterReflogRows(rows, a.reflogFilter)
@@ -94,6 +94,22 @@ func (a *app) reflogActionBar(entry repository.Commit) {
 	})
 }
 
+// reflogSearchPage is how many entries one read takes when the whole reflog is
+// wanted: pages of the size scrolling reads would start Git too many times.
+const reflogSearchPage = 2000
+
+// reflogReadsAll reports whether something on screen speaks for the whole
+// reflog and not only the pages loaded so far: a search, a filter, or the
+// filter dialog, which counts each operation.
+func (a *app) reflogReadsAll() bool {
+	return strings.TrimSpace(a.reflogFilter) != "" || a.reflogFilterApplied.active() || a.reflogFilterOpen
+}
+
+// reflogSearching reports whether older entries that may match are still to come.
+func (a *app) reflogSearching() bool {
+	return a.reflogReadsAll() && a.reflogMore && a.reflogError == ""
+}
+
 // requestMoreReflog appends Git's next page after the last entry already
 // loaded. The token keeps a slow read from crossing a snapshot replacement.
 func (a *app) requestMoreReflog() {
@@ -106,11 +122,14 @@ func (a *app) requestMoreReflog() {
 	token := a.reflogToken
 	a.reflogLoading = true
 	a.reflogError = ""
-	skip := len(a.snapshot.Reflog)
+	skip, limit := len(a.snapshot.Reflog), repository.SnapshotCommitLimit
+	if a.reflogReadsAll() {
+		limit = reflogSearchPage
+	}
 	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
 	go func() {
 		defer a.recoverBackground()
-		entries, err := requireReflogSession(session).Reflog(ctx, repository.SnapshotCommitLimit, skip)
+		entries, err := requireReflogSession(session).Reflog(ctx, limit, skip)
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation || token != a.reflogToken {
 				return false
@@ -120,7 +139,7 @@ func (a *app) requestMoreReflog() {
 				a.reflogError = safeError(err)
 				return a.workspaceTab == sectionReflog
 			}
-			a.reflogMore = len(entries) == repository.SnapshotCommitLimit
+			a.reflogMore = len(entries) == limit
 			a.snapshot.Reflog = append(a.snapshot.Reflog, entries...)
 			return a.workspaceTab == sectionReflog
 		})
@@ -217,9 +236,7 @@ func (a *app) reflogListPane() {
 				return a.reflogFilterApplied.parts()
 			}, func() { clearFilterButton("Clear all filters", a.clearReflogFilter) })
 			ui.Watch(uiRevision().Get, func(_, _ int) {
-				// The filter reads the whole reflog, not only the page loaded so
-				// far, so the rest is fetched while it is in force.
-				if a.reflogFilterApplied.active() && a.reflogMore && !a.reflogLoading && a.reflogError == "" {
+				if a.reflogSearching() && !a.reflogLoading {
 					a.requestMoreReflog()
 					redraw()
 				}
@@ -235,7 +252,13 @@ func (a *app) reflogListPane() {
 				func() (int, int) { return len(a.visibleReflog()), len(a.snapshot.Reflog) },
 				func() { a.selectReflogRow(0) })
 			ui.Show(live(func() bool { return len(a.visibleReflog()) == 0 }), func() {
-				listSearchEmpty("No reflog entries match this search")
+				// Nothing is known to be missing until the oldest entry is read. The
+				// footer says that older ones are loading.
+				ui.Show(live(a.reflogSearching), func() {
+					ui.Column().Style(s.Grow(1))
+				}, func() {
+					listSearchEmpty("No reflog entries match this search")
+				})
 			}, func() {
 				a.reflogList.Chosen = a.selectReflogRow
 				// Every entry is two lines tall on one unbroken timeline: a long
@@ -335,12 +358,13 @@ func (a *app) reflogListRow(item reflogItem, row ui.ListRow) {
 				}
 			})
 			ui.Row().Style(s.Gap(8), s.Align(s.Baseline), s.MinWidth(0)).Children(func() {
-				ui.Text(reflogOperationLabel(entry.Subject, operation)).Style(commitMetaStyle(row), s.FontWeight(s.Semibold),
+				// The node beside it already has the operation's colour.
+				ui.Text(reflogOperationLabel(entry.Subject, operation)).Style(commitMetaStyle(row), s.FontWeight(s.Medium),
 					s.SingleLine(true), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
 						if row.Selected() {
 							return s.TextColor(t.AccentText)
 						}
-						return s.TextColor(reflogTone(operation))
+						return s.TextColor(t.TextMuted)
 					}))
 				ui.Text(entry.ShortHash).Style(commitMetaStyle(row), s.Font(a.settings.BufferFont), s.SingleLine(true), s.MinWidth(0))
 			})
