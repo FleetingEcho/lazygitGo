@@ -112,5 +112,14 @@ var spanishEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.NotMarkdown = "%s no es un archivo Markdown"
 	m.ImageTooLarge = "La imagen del portapapeles es demasiado grande"
 	m.FilesSkipped = "Se omitieron %d archivos arrastrados que no son imágenes"
+
+	m.LinkPreview, m.CopyLink, m.EditLink, m.RemoveLink = "Vista previa del enlace", "Copiar enlace", "Editar enlace", "Quitar enlace"
+	m.NoSuchHeading = "Ningún encabezado tiene esta dirección"
+	m.CheckSpelling, m.IgnoreWord, m.LearnWord, m.NoSuggestions = "Revisar la ortografía", "Ignorar", "Añadir al diccionario", "Sin sugerencias"
+	m.SortAscending, m.SortDescending = "Orden ascendente", "Orden descendente"
+	m.CopyFiles, m.CopyFilesHint = "Copiar", "La copia queda junto al documento y puede moverse o enviarse con él."
+	m.LinkFiles, m.LinkFilesHint = "Enlazar", "El documento apunta a los archivos, que deben quedarse donde están."
+	m.AddFileDialog, m.AddingFiles = "Añadir archivo", "Añadiendo archivos…"
+	m.ReadOnlyFiles, m.FilesInSource = "Este documento es de solo lectura y no se le pueden añadir archivos", "Vuelve al editor para añadir archivos"
 	return &m
 })

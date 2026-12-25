@@ -112,5 +112,14 @@ var japaneseEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.NotMarkdown = "%s は Markdown ファイルではありません"
 	m.ImageTooLarge = "クリップボードの画像が大きすぎます"
 	m.FilesSkipped = "画像ではない %d 個のファイルをスキップしました"
+
+	m.LinkPreview, m.CopyLink, m.EditLink, m.RemoveLink = "リンクのプレビュー", "リンクをコピー", "リンクを編集", "リンクを解除"
+	m.NoSuchHeading = "該当する見出しがありません"
+	m.CheckSpelling, m.IgnoreWord, m.LearnWord, m.NoSuggestions = "スペルチェック", "無視", "辞書に追加", "候補なし"
+	m.SortAscending, m.SortDescending = "昇順で並べ替え", "降順で並べ替え"
+	m.CopyFiles, m.CopyFilesHint = "コピー", "コピーは文書と一緒に置かれ、文書と一緒に移動や送信ができます。"
+	m.LinkFiles, m.LinkFilesHint = "リンク", "文書は元のファイルを参照します。ファイルは今の場所に置いておく必要があります。"
+	m.AddFileDialog, m.AddingFiles = "ファイルを追加", "ファイルを追加しています…"
+	m.ReadOnlyFiles, m.FilesInSource = "この文書は読み取り専用のため、ファイルを追加できません", "エディターに戻ってからファイルを追加してください"
 	return &m
 })

@@ -112,5 +112,14 @@ var koreanEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.NotMarkdown = "%s은(는) Markdown 파일이 아닙니다"
 	m.ImageTooLarge = "클립보드의 이미지가 너무 큽니다"
 	m.FilesSkipped = "이미지가 아닌 파일 %d개를 건너뛰었습니다"
+
+	m.LinkPreview, m.CopyLink, m.EditLink, m.RemoveLink = "링크 미리 보기", "링크 복사", "링크 편집", "링크 제거"
+	m.NoSuchHeading = "해당하는 제목이 없습니다"
+	m.CheckSpelling, m.IgnoreWord, m.LearnWord, m.NoSuggestions = "맞춤법 검사", "무시", "사전에 추가", "추천 단어 없음"
+	m.SortAscending, m.SortDescending = "오름차순 정렬", "내림차순 정렬"
+	m.CopyFiles, m.CopyFilesHint = "복사", "사본이 문서와 함께 저장되어 문서와 함께 옮기거나 보낼 수 있습니다."
+	m.LinkFiles, m.LinkFilesHint = "링크", "문서가 원본 파일을 가리킵니다. 파일은 지금 위치에 그대로 있어야 합니다."
+	m.AddFileDialog, m.AddingFiles = "파일 추가", "파일을 추가하는 중…"
+	m.ReadOnlyFiles, m.FilesInSource = "읽기 전용 문서라서 파일을 추가할 수 없습니다", "파일을 추가하려면 편집기로 돌아가세요"
 	return &m
 })

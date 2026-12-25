@@ -319,6 +319,9 @@ type appSettings struct {
 	// percent of its room, chosen with the slider in its status bar; unset,
 	// the editor's default width.
 	MarkdownContentWidth float32 `json:"markdownContentWidth,omitempty"`
+	// MarkdownSpellingOff stops marking misspelled words in the Markdown
+	// editor.
+	MarkdownSpellingOff bool `json:"markdownSpellingOff,omitempty"`
 	// TerminalFollowTheme colors the integrated terminal by the app's theme,
 	// instead of the fixed dark scheme it has otherwise.
 	TerminalFollowTheme bool `json:"terminalFollowTheme,omitempty"`

@@ -112,5 +112,14 @@ var frenchEditorMessages = sync.OnceValue(func() *mdeditor.Messages {
 	m.NotMarkdown = "%s n’est pas un fichier Markdown"
 	m.ImageTooLarge = "L’image du presse-papiers est trop volumineuse"
 	m.FilesSkipped = "%d fichiers déposés ne sont pas des images et ont été ignorés"
+
+	m.LinkPreview, m.CopyLink, m.EditLink, m.RemoveLink = "Aperçu du lien", "Copier le lien", "Modifier le lien", "Supprimer le lien"
+	m.NoSuchHeading = "Aucun titre n’a cette adresse"
+	m.CheckSpelling, m.IgnoreWord, m.LearnWord, m.NoSuggestions = "Vérifier l’orthographe", "Ignorer", "Ajouter au dictionnaire", "Aucune suggestion"
+	m.SortAscending, m.SortDescending = "Tri croissant", "Tri décroissant"
+	m.CopyFiles, m.CopyFilesHint = "Copier", "La copie accompagne le document, qui peut être déplacé ou envoyé avec elle."
+	m.LinkFiles, m.LinkFilesHint = "Lier", "Le document pointe vers les fichiers, qui doivent rester à leur place."
+	m.AddFileDialog, m.AddingFiles = "Ajouter un fichier", "Ajout des fichiers…"
+	m.ReadOnlyFiles, m.FilesInSource = "Ce document est en lecture seule : impossible d’y ajouter des fichiers", "Revenez à l’éditeur pour ajouter des fichiers"
 	return &m
 })

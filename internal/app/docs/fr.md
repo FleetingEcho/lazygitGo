@@ -392,6 +392,7 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 - `Cmd/Ctrl+P` ouverture rapide, `Cmd/Ctrl+S` enregistrer, `Cmd/Ctrl+W` fermer l’onglet.
 - Coloration syntaxique, serveurs de langage (**Paramètres → LSP**), blame, aperçu et édition Markdown.
 - L’aperçu Markdown dessine les diagrammes Mermaid, lit les vidéos et les sons liés par un chemin relatif, replie les sections et permet de choisir la taille de police et la hauteur de ligne.
+- L’éditeur Markdown complète `[[` avec les fichiers Markdown du dépôt et `@` avec des personnes et des jours, signale les mots mal orthographiés avec les dictionnaires du système (**Paramètres → Éditeur**) et exporte le document en un seul fichier HTML avec ses images locales. GitHub n’affiche les `[[liens]]` comme liens que dans les wikis.
 - Clic droit dans l’arbre pour créer, renommer, supprimer ; glissez pour déplacer.
 - Renommer ou déplacer un fichier dans l’arbre met à jour les imports qui le désignent, si un serveur de langage en cours d’exécution le prend en charge.
 - L’**enregistrement automatique** enregistre un fichier modifié 3 secondes après la dernière frappe. Désactivez-le ou changez le délai dans **Paramètres → Éditeur**.

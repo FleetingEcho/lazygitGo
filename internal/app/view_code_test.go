@@ -2062,7 +2062,9 @@ func TestCodeMarkdownDroppedFilesReachTheSource(t *testing.T) {
 	}{
 		{"after the dialog", nil},
 		{"copied without asking", &mdeditor.ImageSettings{CopyDropped: true, Folder: "assets", NameByContent: true, AddWithoutAsking: true}},
-		{"left where they are", &mdeditor.ImageSettings{}},
+		{"left where they are", &mdeditor.ImageSettings{AddWithoutAsking: true}},
+		// Asked each time, the dialog offers what was chosen before.
+		{"left where they are after the dialog", &mdeditor.ImageSettings{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			testCodeMarkdownDroppedFiles(t, c.set)
@@ -2112,7 +2114,7 @@ func testCodeMarkdownDroppedFiles(t *testing.T, settings *mdeditor.ImageSettings
 		}
 	}
 	settle()
-	if settings == nil {
+	if settings == nil || !settings.AddWithoutAsking {
 		h.tester.Click("Add")
 		settle()
 	}
