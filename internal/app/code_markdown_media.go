@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	neturl "net/url"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -12,9 +13,24 @@ import (
 
 // markdownMedia opens the videos and sounds the preview's document names, for
 // mdeditor to show with their controls. base is the document's folder and root
-// the repository's, empty without one.
+// the repository's, empty without one. One on the web opens when the reader
+// plays it.
 func markdownMedia(base, root string) func(string) (*ui.VideoPlayer, error) {
 	return func(link string) (*ui.VideoPlayer, error) {
+		if strings.HasPrefix(link, "https://") {
+			// The editor asks for one only once the reader pressed its card.
+			address, err := neturl.Parse(link)
+			if err != nil {
+				return nil, nil
+			}
+			switch strings.ToLower(path.Ext(address.Path)) {
+			case ".m3u8", ".m3u", ".mpd":
+				return nil, nil // a playlist names other addresses to fetch
+			case ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus":
+				return video.OpenAudioURL(link)
+			}
+			return video.OpenURL(link)
+		}
 		name, sound, ok := markdownMediaFile(base, root, link)
 		switch {
 		case !ok:
