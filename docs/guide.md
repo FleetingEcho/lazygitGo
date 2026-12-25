@@ -502,6 +502,26 @@ imported server after the import. The settings from before are kept in the
 `settings-backups` folder of the app's data directory, and **Undo the import** puts
 them back until the app closes.
 
+### The sky and the weather
+
+**Settings → Appearance → Background effect → Sky and weather** shows the sky as it is
+at this hour: before dawn, dawn, sunrise, morning, noon, afternoon, sunset, the blue
+hour and night, with one passing into the next. At night the moon has its real phase.
+
+- **Time of day** follows the real time, or stays at the hour you choose.
+- **Sunrise and sunset of** is the city whose sun it follows. Until you choose one, it
+  is a city that keeps the same time as your computer. The app works out the sun
+  itself: your place is never sent anywhere, and no server is asked.
+- **Weather** changes by itself, or stays clear, with a few clouds, cloudy, overcast or
+  raining. It is not the real weather of your city. The rain falls the way you set it for
+  the effect Rain.
+- **With a picture of your own as the background**, the hour and the weather change the
+  light on the picture instead: gold at sunset, blue after it, dull and wet in the rain.
+  **Light on your picture** sets how much. A picture taken by day in even light works
+  best, as the light that is in a picture stays there.
+
+In a dark theme the sky is dimmed, so that text on it stays easy to read.
+
 ### Your own background effects
 
 **Settings → Appearance → Background effect** has a **Customize** button for an
