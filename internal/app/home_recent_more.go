@@ -1,0 +1,183 @@
+package app
+
+import (
+	"slices"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// Repositories the user would rather not have in sight go under More, a folded
+// row at the end of Home's list. While it is folded nothing else names them:
+// not the count, the filter, the command palette, the tray or the lists of
+// recent repositories to add. It folds again as a repository opens, and starts
+// folded.
+
+// recentMoreKey stands for the More row among the keys of the list's rows.
+var recentMoreKey = recentHistoryKey{path: "\x00more"}
+
+// setRecentInMore moves the card for path to More, or back to the list, in
+// memory alone, so that every page of the window has it before one stores the
+// history. It reports whether anything changed.
+func (a *app) setRecentInMore(path string, inMore bool) bool {
+	want := cleanRecentPath(path)
+	if a.recentMoreOverrides == nil {
+		a.recentMoreOverrides = map[string]bool{}
+	}
+	a.recentMoreOverrides[want] = inMore
+	return a.applyRecentMoreOverrides()
+}
+
+// applyRecentMoreOverrides gives the cards what was chosen for them, those read
+// from a history older than the choice too.
+func (a *app) applyRecentMoreOverrides() bool {
+	changed := false
+	for i := range a.recentRepositories {
+		r := &a.recentRepositories[i]
+		if inMore, ok := a.recentMoreOverrides[cleanRecentPath(r.Path)]; ok && r.InMore != inMore {
+			r.InMore = inMore
+			changed = true
+		}
+	}
+	if changed {
+		a.historyRevision++
+	}
+	return changed
+}
+
+// moveRecentToMore moves cards to More, or back to the list, on every page, and
+// stores the history.
+func (a *app) moveRecentToMore(paths []string, inMore bool) {
+	changed := false
+	for _, path := range paths {
+		changed = a.setRecentInMore(path, inMore) || changed
+		if a.onRecentInMore != nil {
+			a.onRecentInMore(path, inMore)
+		}
+	}
+	if changed {
+		_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
+	}
+	redraw()
+}
+
+// shownRecent is the recent repositories that may be named outside More.
+func shownRecent(repositories []recentRepository) []recentRepository {
+	out := make([]recentRepository, 0, len(repositories))
+	for _, r := range repositories {
+		if !r.InMore {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// hasRecentMore says whether the list ends with the More row: while there is
+// something under it, but, as the list is filtered, only for what an open More
+// has to show.
+func (a *app) hasRecentMore() bool {
+	if a.recentFilter != "" {
+		return a.recentMoreOpen && slices.ContainsFunc(a.visibleRecent, func(i int) bool { return a.recentRepositories[i].InMore })
+	}
+	return slices.ContainsFunc(a.recentRepositories, func(r recentRepository) bool { return r.InMore })
+}
+
+// recentMinRows is how many repositories the list has room for, however few
+// there are.
+const recentMinRows = 3
+
+const (
+	recentMoreHeight    float32 = 32
+	recentPickBarHeight float32 = 48
+)
+
+// recentRowsHeight is how tall the rows of the list are, with rows of
+// rowHeight, and no less than recentMinRows of them.
+func (a *app) recentRowsHeight(rowHeight float32) float32 {
+	height := 2 * recentListPadding
+	for i, key := range a.recentRowKeys() {
+		if i > 0 {
+			height += recentRowGap
+		}
+		if key == recentMoreKey {
+			height += recentMoreHeight
+		} else {
+			height += rowHeight
+		}
+	}
+	return max(height, recentMinRowsHeight(rowHeight))
+}
+
+func recentMinRowsHeight(rowHeight float32) float32 {
+	return recentMinRows*rowHeight + (recentMinRows-1)*recentRowGap + 2*recentListPadding
+}
+
+// recentBoxHeight is how tall the framed list is with all of its rows in sight:
+// it takes no more of the page than that, and scrolls where there is less.
+func (a *app) recentBoxHeight(rowHeight float32) float32 {
+	return a.recentRowsHeight(rowHeight) + a.recentBoxChrome()
+}
+
+// recentBoxChrome is what of the framed list is not its rows.
+func (a *app) recentBoxChrome() float32 {
+	// The header and the footer, two dividers and the frame.
+	height := recentHeaderHeight + recentFooterHeight + 2 + 2
+	if a.recentMulti {
+		height += recentPickBarHeight
+	}
+	return height
+}
+
+// recentRowKeys are the rows of the list, the More row before what is under it.
+func (a *app) recentRowKeys() []recentHistoryKey {
+	a.syncRecent()
+	keys := make([]recentHistoryKey, 0, len(a.visibleRecent)+1)
+	more := a.hasRecentMore()
+	for _, i := range a.visibleRecent {
+		r := a.recentRepositories[i]
+		if r.InMore && more {
+			keys, more = append(keys, recentMoreKey), false
+		}
+		keys = append(keys, recentKey(r.Path, r.EditorOnly))
+	}
+	if more {
+		keys = append(keys, recentMoreKey)
+	}
+	return keys
+}
+
+// toggleRecentMore unfolds More or folds it, dropping the check marks of rows
+// that go out of sight.
+func (a *app) toggleRecentMore() {
+	a.recentMoreOpen = !a.recentMoreOpen
+	if !a.recentMoreOpen {
+		for _, r := range a.recentRepositories {
+			if r.InMore {
+				delete(a.recentPicked, recentKey(r.Path, r.EditorOnly))
+			}
+		}
+	}
+	redraw()
+}
+
+// recentMoreRow is the row that unfolds what is under More. It says no more
+// than that, so that it draws no attention.
+func (a *app) recentMoreRow() {
+	open := liveBool(func() bool { return a.recentMoreOpen })
+	row := navButtonBase().Label(tr("More")).Expanded(open).OnClick(handler(a.toggleRecentMore))
+	row.Style(s.Width(s.Fill), s.Height(recentMoreHeight), s.NoShrink(true), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start),
+		s.Gap(6), s.Padding(0, 13), s.BorderWidth(0), cornerRadius(8),
+		restyled(func(t *ui.Theme) s.Attr {
+			return s.Of(s.Background(s.Transparent), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
+		}))
+	row.Children(func() {
+		ui.DynamicOn(open, func(on bool) {
+			icon := chevronRightIcon
+			if on {
+				icon = chevronDownIcon
+			}
+			ui.Icon(icon).Style(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		})
+		ui.Text(tr("More")).Style(smallText(1), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
+	})
+}

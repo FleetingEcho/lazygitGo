@@ -48,6 +48,9 @@ type recentRepository struct {
 	// Pinned keeps the card at the top of Home's list, whatever the sort, and
 	// keeps it from falling off the history's cap.
 	Pinned bool `json:"pinned,omitempty"`
+	// InMore puts the card under More, the folded end of Home's list, and keeps
+	// it from falling off the history's cap.
+	InMore bool `json:"inMore,omitempty"`
 	// LastFile is the file the Editor page last had open in this folder, as a
 	// path inside it, so entering the page again opens it where it was left.
 	LastFile string `json:"lastFile,omitempty"`
@@ -274,6 +277,9 @@ func rememberRecentMode(repositories []recentRepository, path string, now int64,
 	kept := 1
 	for _, r := range repositories {
 		if r.EditorOnly != editorOnly {
+			if r.InMore && cleanRecentPath(r.Path) == path {
+				out[0].InMore = true
+			}
 			out = append(out, r)
 			continue
 		}
@@ -282,7 +288,12 @@ func rememberRecentMode(repositories []recentRepository, path string, now int64,
 			out[0].TabColor = r.TabColor
 			out[0].PerformanceHintOff = r.PerformanceHintOff
 			out[0].Pinned = r.Pinned
+			out[0].InMore = out[0].InMore || r.InMore
 			out[0].LastFile = r.LastFile
+			continue
+		}
+		if r.InMore {
+			out = append(out, r)
 			continue
 		}
 		if kept < maxRecentRepositories || r.Pinned {
@@ -614,6 +625,9 @@ func mergeRecentCards(a, b recentRepository) recentRepository {
 	if drop.Pinned {
 		keep.Pinned = true
 	}
+	if drop.InMore {
+		keep.InMore = true
+	}
 	if drop.PerformanceHintOff {
 		keep.PerformanceHintOff = true
 	}
@@ -692,6 +706,7 @@ func (a *app) loadHistory() {
 		a.update(func() {
 			a.recentRepositories = mergeRecentHistory(a.recentRepositories, repositories, demoted)
 			a.applyRecentNameOverrides()
+			a.applyRecentMoreOverrides()
 			a.historyLoading = false
 			a.historyLoaded = true
 			a.skipNewsForNewUser()
@@ -984,6 +999,7 @@ func (a *app) pickerOpenPolicy() openPolicy {
 
 // openRecent fills the Home path field and opens the selected workspace.
 func (a *app) openRecent(path string) {
+	a.recentMoreOpen = false
 	a.path = path
 	a.beginOpenWithPolicy(a.pickerOpenPolicy())
 }

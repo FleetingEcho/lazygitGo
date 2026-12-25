@@ -33,11 +33,11 @@ func (a *app) pickedRecent() []recentRepository {
 // removal, which asks first.
 func (a *app) recentPickBar() {
 	ui.Show(live(func() bool { return a.recentMulti }), func() {
-		ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8),
+		ui.Row().Style(s.Width(s.Fill), s.Height(recentPickBarHeight), s.NoShrink(true), s.Align(s.Center), s.Gap(8),
 			// Level with the boxes of the rows: their list padding, the frame, the marker and the row's own padding.
 			themed(func(t *ui.Theme) s.Attr {
 				left, _ := recentSidePadding(t)
-				return s.Padding(8, 16, 8, left+1+3+13)
+				return s.Padding(0, 16, 0, left+1+3+13)
 			})).Children(func() {
 			all := func() bool {
 				a.syncRecent()
@@ -64,6 +64,26 @@ func (a *app) recentPickBar() {
 				redraw()
 			}), "").Label(tr("Select all")).Tooltip(tr("Select all"))
 			ui.Text(live(func() string { return trf("%d selected", len(a.pickedRecent())) })).Style(s.SingleLine(true), s.Grow(1))
+			// Back to the list when all that is checked is under More.
+			back := liveBool(func() bool {
+				picked := a.pickedRecent()
+				return len(picked) > 0 && len(shownRecent(picked)) == 0
+			})
+			ui.DynamicOn(back, func(back bool) {
+				label := "Move to More"
+				if back {
+					label = "Move back to the list"
+				}
+				dialogSecondaryButton(tr(label)).Disabled(liveBool(func() bool { return len(a.pickedRecent()) == 0 || a.confirm != nil })).
+					OnClick(handler(func() {
+						var paths []string
+						for _, r := range a.pickedRecent() {
+							paths = append(paths, r.Path)
+						}
+						a.recentPicked, a.recentMulti = nil, false
+						a.moveRecentToMore(paths, !back)
+					}))
+			})
 			dialogSecondaryButton(tr("Remove from list")).Disabled(liveBool(func() bool { return len(a.pickedRecent()) == 0 || a.confirm != nil })).
 				Style(restyled(func(t *ui.Theme) s.Attr {
 					return s.Of(s.TextColor(t.Danger), s.BorderColor(t.Danger.Alpha(.6)), s.Hover(s.Background(t.Danger.Alpha(.14))))

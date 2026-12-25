@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 
@@ -135,7 +134,7 @@ func (s *shell) trayState() trayState {
 			recents = t.app.recentRepositories
 		}
 	}
-	recents = slices.Clone(recents)
+	recents = shownRecent(recents)
 	sort.SliceStable(recents, func(i, j int) bool { return recents[i].LastOpened > recents[j].LastOpened })
 	for _, r := range recents {
 		if len(state.recent) == trayRecentLimit {

@@ -592,7 +592,7 @@ func (a *app) followableRecents() (local []recentRepository, remote []recentRepo
 			seen[cleanRepoPath(r.Path)] = true
 		}
 	}
-	for _, repo := range a.recentRepositories {
+	for _, repo := range shownRecent(a.recentRepositories) {
 		if seen[cleanRepoPath(repo.Path)] {
 			continue
 		}
