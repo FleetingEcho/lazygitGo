@@ -181,6 +181,7 @@ type codeDocument struct {
 	blameLoaded        bool
 	blameError         string
 	blameToken         uint64
+	blameCancel        context.CancelFunc // ends the blame being read
 	blameVersion       uint64
 	blameLines         []repository.BlameLine
 	blameInlays        []editor.Inlay

@@ -281,12 +281,20 @@ func smallTextButton(button ui.Element) ui.Element {
 // flatToggleIconButton keeps a view mode's active state visible and exposes
 // it as a pressed toggle to assistive technology.
 func flatToggleIconButton(label, tooltip string, icon *ui.SVG, size, pad float32, active func() bool, run func()) ui.Element {
+	return flatToggleButton(label, tooltip, pad, active, run, func(look s.Attr) {
+		ui.Icon(icon).Style(s.FontSize(size), look)
+	})
+}
+
+// flatToggleButton is flatToggleIconButton with what it shows drawn by
+// content, in the color it is given.
+func flatToggleButton(label, tooltip string, pad float32, active func() bool, run func(), content func(look s.Attr)) ui.Element {
 	button := quietButton(pad)
 	on := liveBool(active)
 	button.Label(tr(label)).Tooltip(tr(tooltip)).Checked(on).OnClick(handler(run))
 	button.Style(selectedButtonLook(on))
 	button.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(size), s.Dynamic(func() s.Attr {
+		content(s.Dynamic(func() s.Attr {
 			if on() {
 				return s.TextColor(s.Palette.AccentText)
 			}
