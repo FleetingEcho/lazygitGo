@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 )
 
@@ -66,7 +67,7 @@ var runLocalHostingCommand = func(ctx context.Context, directory, program string
 			environment = append(environment, repo)
 		}
 	}
-	cmd.Env = withProgramDirectoryOnPath(environment, resolved)
+	cmd.Env = executil.HostingEnvironment(withProgramDirectoryOnPath(environment, resolved))
 	cmd.Stdin = hostingInput(ctx)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
