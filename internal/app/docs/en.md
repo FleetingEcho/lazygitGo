@@ -32,7 +32,7 @@ Right-click the current branch, **Move unpushed commits to new branch**.
 
 ### Undo mistakes
 
-`z` undoes and `Z` redoes. With the **Safety Journal** on, discards, resets and rebases keep restore points.
+`z` undoes and `Z` redoes. The **Safety Journal** also keeps discarded lines and the state before a hard reset.
 
 ### One palette for everything
 
@@ -66,8 +66,8 @@ lazygitGo is a desktop Git client: history, diffs and conflicts are visual, and 
 | Open another tab | `Cmd/Ctrl+T` |
 | Clone a remote | **Clone repository** on Home, or press `C` |
 | Open a plain folder | Open it like a repository. It opens in the **Editor** and offers **Initialize Git**; nothing is created unless you accept |
-| Work on a remote Linux host | **Open SSH** on Home, then choose or edit a profile |
-| Watch several repositories | **Overview** on Home |
+| Work on a remote Linux host | **SSH or Docker** on Home, then choose or edit a profile |
+| Watch several repositories | **Workbench** on Home |
 | Open from a system terminal | `lazygitgo .` or `lazygitgo "path/to/repository"` |
 
 **Resume my workspace** in **Settings → Behavior** reopens each repository on its last page, with its filters, selection and scroll position. It is on by default, as is **Reopen my repositories when the app starts**. Pane sizes and folds are always remembered.
@@ -88,7 +88,7 @@ The repository name, branch and state, with the Command Palette, Fetch, Pull, Pu
 
 ### Sidebar
 
-Switches between Overview, Editor, Changes, History, Graph, Branches, Stash, Tags, Worktrees, Submodules, Reflog, Compare refs and Pull Request.
+Switches between Overview, Editor, Changes, History, Graph, Branches, Stash, Tags, Worktrees, Submodules, Reflog, Compare refs, Pull Request, Issues and Terminal.
 
 - Keys `1`–`9` and `0` jump between them.
 - Choose which pages show in **Settings → Workspace → Workspace sections**.
@@ -119,7 +119,9 @@ Start with a symbol to search something else:
 | `#` | Commits by message, hash, author, branch and path, for example `#fix by:alice branch:main` |
 | `/` | Changed files and files the editor has indexed |
 | `^` | Files, to open their history |
+| `%` | Pull and merge requests loaded on the Pull Request page |
 | `~` | Recent repositories |
+| `,` | Settings, by name |
 | `!` | A shell command run in the repository root |
 
 ### Keys that work widely
@@ -339,7 +341,7 @@ Choose icons, labels or guided mode in **Settings → Behavior**.
 
 - **Undo / redo**: `z` / `Z` for the latest eligible Git operation. In a jj repository use **Undo** and **Redo** in the **Operation log**.
 - **Reflog**: see earlier states; create a branch, check out or reset from them.
-- **Safety Journal**: restore points around commits, merges, discards, resets and more, each undoable. It is off by default; turn it on from **Activity & recovery** or Settings.
+- **Safety Journal**: records steps you can undo. The default level, **Essential**, covers staging, discarded lines, hard resets and Continue, Skip or Abort. **Full** also takes a restore point before most other actions, which can be slow in a large repository. Change the level in **Activity & recovery** or Settings.
 
 Undo refuses when the repository has changed since, so newer work is not overwritten.
 
@@ -412,7 +414,7 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 ### SSH workspaces
 
-Add a profile with **Open SSH** on Home: ssh-agent, private key or password. Git, files and terminals run on the remote host. A new host key must be confirmed.
+Add a profile with **SSH or Docker** on Home: ssh-agent, private key or password. Git, files and terminals run on the remote host. A new host key must be confirmed.
 
 You can also type an address on Home: `ssh://user@host/path`, `docker://container/path`, `podman://container/path`, or `wsl://Ubuntu/path` on Windows. The `lazygitgo` command takes the same ones. A host with no saved profile opens the profile form, filled in.
 
@@ -428,11 +430,11 @@ On Windows, open a folder through `\\wsl.localhost\...` like any local one. Git 
 
 ### Repository overview
 
-The first sidebar page answers "what needs doing": pending items, working tree state, contributors, commit heat map, code changes and branch health (merged, stale, far behind).
+By default, the page a repository opens on. Its cards show the contributors, a year of commit activity, the languages, the working tree, the latest commits, branch health (merged, stale, far behind), how far a branch is from its upstream, and recent activity.
 
 ### Several repositories
 
-**Overview** on Home shows recent commits of several repositories together. It only reads; nothing is changed or fetched.
+**Workbench** on Home lists your repositories with their worktrees and branches; **Timeline** there shows their recent commits together. Neither fetches from remotes.
 
 ## Hooks
 

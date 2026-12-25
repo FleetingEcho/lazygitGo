@@ -32,7 +32,7 @@ Faites un clic droit sur la branche actuelle et choisissez **Déplacer les commi
 
 ### Annuler ses erreurs
 
-`z` annule, `Z` rétablit. Quand le **Journal de sécurité** est activé, les abandons, resets et rebases conservent des points de restauration.
+`z` annule, `Z` rétablit. Le **Journal de sécurité** conserve aussi les lignes abandonnées et l’état précédant un reset hard.
 
 ### Une palette pour tout
 
@@ -66,8 +66,8 @@ lazygitGo est un client Git de bureau : l’historique, les diffs et les conflit
 | Un autre onglet | `Cmd/Ctrl+T` |
 | Cloner un dépôt distant | **Cloner le dépôt** sur l’accueil, ou `C` |
 | Ouvrir un simple dossier | Ouvrez-le comme un dépôt. L’**Éditeur** vous propose d’**initialiser Git**. Le dépôt n’est créé que si vous acceptez |
-| Travailler sur un hôte Linux distant | Sur l’accueil, cliquez sur **Se connecter en SSH**, puis choisissez ou modifiez un profil |
-| Suivre plusieurs dépôts | **Vue d’ensemble** sur l’accueil |
+| Travailler sur un hôte Linux distant | Sur l’accueil, cliquez sur **SSH ou Docker**, puis choisissez ou modifiez un profil |
+| Suivre plusieurs dépôts | **Atelier** sur l’accueil |
 | Ouvrir depuis un terminal système | `lazygitgo .` ou `lazygitgo "path/to/repository"` |
 
 Activez **Reprendre mon espace de travail** dans **Paramètres → Comportement** pour retrouver, à la réouverture de chaque dépôt, la dernière page consultée, ses filtres, la sélection et la position de défilement. Cette option est activée par défaut. La taille et le repli des panneaux sont toujours mémorisés.
@@ -88,7 +88,7 @@ Le nom du dépôt, la branche et l’état, avec les boutons de la palette de co
 
 ### Barre latérale
 
-Elle donne accès à Vue d’ensemble, Éditeur, Modifications, Historique, Graphe, Branches, Stash, Étiquettes, Arbres de travail, Sous-modules, Journal des références, Comparer les références et Pull Request.
+Elle donne accès à Vue d’ensemble, Éditeur, Modifications, Historique, Graphe, Branches, Stash, Étiquettes, Arbres de travail, Sous-modules, Journal des références, Comparer les références, Pull Request, Tickets et Terminal.
 
 - Les touches `1`–`9` et `0` y mènent.
 - Choisissez les pages qui s’affichent dans **Paramètres → Espace de travail → Sections de l’espace de travail**.
@@ -119,7 +119,9 @@ Utilisez les préfixes suivants pour modifier la portée de la recherche :
 | `#` | Commits par message, hash, auteur, branche, chemin, ex. `#fix by:alice branch:main` |
 | `/` | Fichiers modifiés et fichiers indexés par l’éditeur |
 | `^` | Fichiers, pour ouvrir leur historique |
+| `%` | Pull requests chargées sur la page Pull Request |
 | `~` | Dépôts récents |
+| `,` | Paramètres, par nom |
 | `!` | Commande shell exécutée à la racine du dépôt |
 
 ### Touches générales
@@ -339,7 +341,7 @@ Choisissez le mode icônes, libellés ou guidé dans **Paramètres → Comportem
 
 - **Annuler / rétablir** : `z` / `Z` pour la dernière opération Git réversible. Dans un dépôt jj, utilisez **Annuler** et **Rétablir** dans le **Journal des opérations**.
 - **Journal des références** : consultez les états antérieurs ; créez une branche, extrayez ou réinitialisez à partir de ceux-ci.
-- **Journal de sécurité** : des points de restauration sont créés autour des commits, fusions, abandons, resets, etc., et chacun peut être annulé. Désactivé par défaut ; activez-le dans **Activité et récupération** ou les paramètres.
+- **Journal de sécurité** : enregistre des étapes que l’on peut annuler. Le niveau par défaut, **Essentiel**, couvre l’indexation, les lignes abandonnées, les resets hard et les actions continuer, ignorer ou abandonner. **Complet** crée aussi un point de restauration avant la plupart des autres actions, ce qui peut être lent dans un grand dépôt. Changez de niveau dans **Activité et récupération** ou les paramètres.
 
 L’annulation est refusée si le dépôt a changé depuis, afin de ne pas écraser le travail plus récent.
 
@@ -412,7 +414,7 @@ Le menu du badge permet aussi de gérer les espaces de travail, les chemins part
 
 ### Espaces SSH
 
-Ajoutez un profil avec **Se connecter en SSH** sur l’accueil : ssh-agent, clé privée ou mot de passe. Git, fichiers et terminaux s’exécutent sur l’hôte distant. Une nouvelle clé d’hôte doit être confirmée.
+Ajoutez un profil avec **SSH ou Docker** sur l’accueil : ssh-agent, clé privée ou mot de passe. Git, fichiers et terminaux s’exécutent sur l’hôte distant. Une nouvelle clé d’hôte doit être confirmée.
 
 Vous pouvez aussi saisir une adresse sur l’accueil : `ssh://user@host/path`, `docker://container/path`, `podman://container/path` ou, sous Windows, `wsl://Ubuntu/path`. La commande `lazygitgo` accepte les mêmes. Pour un hôte sans profil enregistré, le formulaire s’ouvre prérempli.
 
@@ -428,11 +430,11 @@ Sous Windows, ouvrez un dossier par `\\wsl.localhost\...` comme un dossier local
 
 ### Le dépôt
 
-La première page de la barre latérale répond à la question « qu’y a-t-il à faire ? » : éléments en attente, état de l’arbre de travail, contributeurs, carte de chaleur des commits, modifications de code et santé des branches (fusionnées, obsolètes, très en retard).
+C’est la page sur laquelle un dépôt s’ouvre par défaut. Ses cartes montrent les contributeurs, un an d’activité des commits, les langages, l’arbre de travail, les derniers commits, l’état des branches (fusionnées, obsolètes, très en retard), l’écart d’une branche avec son amont et l’activité récente.
 
 ### Plusieurs dépôts
 
-Sur l’accueil, **Vue d’ensemble** affiche ensemble les commits récents de plusieurs dépôts. Elle ne fait que lire : rien n’est modifié ni récupéré.
+Sur l’accueil, **Atelier** liste vos dépôts avec leurs arbres de travail et leurs branches ; sa **Chronologie** réunit leurs commits récents. Rien n’est récupéré depuis les dépôts distants.
 
 ## Hooks
 
