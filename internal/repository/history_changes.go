@@ -510,6 +510,17 @@ func (s *gitSession) historyChangeGitEnv(ctx context.Context, env []string, stdi
 
 // historyChangeGitTo is historyChangeGit writing the output as Git makes it.
 func (s *gitSession) historyChangeGitTo(ctx context.Context, env []string, stdin string, stdout io.Writer, args ...string) error {
+	if err := s.gitTo(ctx, env, stdin, stdout, args...); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("search code changes: %w", err)
+	}
+	return nil
+}
+
+// gitTo runs Git until ctx ends, writing its output as Git makes it.
+func (s *gitSession) gitTo(ctx context.Context, env []string, stdin string, stdout io.Writer, args ...string) error {
 	command := s.cmd.New(append([]string{"git", "--no-pager"}, args...)).DontLog()
 	command.AddEnvVars(append([]string{"GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1"}, env...)...)
 	if err := s.jj.guard(command.Args()); err != nil {
@@ -533,7 +544,7 @@ func (s *gitSession) historyChangeGitTo(ctx context.Context, env []string, stdin
 		return ctx.Err()
 	}
 	if err != nil {
-		return fmt.Errorf("search code changes: %w%s", err, commandOutputSummary(stderr.String()))
+		return fmt.Errorf("%w%s", err, commandOutputSummary(stderr.String()))
 	}
 	return nil
 }

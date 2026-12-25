@@ -1381,40 +1381,56 @@ func (a *app) codeHistoryButton(label, arrow, keys string, back bool) {
 	button.OnClick(handler(func() { a.navigateCodeHistory(back) }))
 }
 
+// blameSpinnerDelay is how long a blame is read before its button says so.
+const blameSpinnerDelay = 500 * time.Millisecond
+
 // codeBlameButton switches between the selected-line annotation and a full
 // file blame gutter. The selected-line annotation stays visible in both modes.
+// Once turned on, its icon is a spinner while the blame takes long, as that of a file
+// with lines from the start of a long history does.
 func (a *app) codeBlameButton(document *codeDocument, column int) {
 	full := func() bool {
 		view := a.codeViewState(document, column)
 		return view != nil && document.viewBlameFull(view)
 	}
 	type state struct {
-		available bool
-		tooltip   string
+		available, loading bool
+		tooltip            string
 	}
 	ui.DynamicOn(live(func() state {
 		if !codeBlameAvailable(document) {
 			return state{}
 		}
 		tooltip := tr("Show full-file Git blame; keep the selected-line annotation")
+		// The note beside the caret's line is read quietly: only a blame that
+		// was turned on is waited for.
+		loading := full() && document.blameLoading && !document.state.Buffer.Modified() && document.blameError == ""
 		switch {
 		case document.state.Buffer.Modified():
 			tooltip = tr("Save changes to refresh Git blame")
 		case document.blameError != "":
 			tooltip = trf("Git blame failed: %s. Click to retry.", document.blameError)
-		case document.blameLoading:
+		case loading:
 			tooltip = tr("Loading Git blame…")
 		case full():
 			tooltip = tr("Hide full-file Git blame; keep the selected-line annotation")
 		}
-		return state{true, tooltip}
+		return state{true, loading, tooltip}
 	}), func(current state) {
 		if current.available {
-			flatToggleIconButton("Git Blame", current.tooltip, blameIcon, 15, 4,
-				full, func() {
-					a.toggleCodeBlame(document)
-					a.code.keepBlame = document.blameFull
-				})
+			flatToggleButton("Git Blame", current.tooltip, 4, full, func() {
+				a.toggleCodeBlame(document)
+				a.code.keepBlame = document.blameFull
+			}, func(look s.Attr) {
+				icon := func() { ui.Icon(blameIcon).Style(s.FontSize(15), look) }
+				if !current.loading {
+					icon()
+					return
+				}
+				afterDelayOf(blameSpinnerDelay, func() {
+					ui.Spinner().Style(s.FontSize(15), look).Label(tr("Loading Git blame…"))
+				}, icon)
+			})
 		}
 	})
 }

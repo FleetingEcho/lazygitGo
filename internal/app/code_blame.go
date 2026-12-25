@@ -103,6 +103,10 @@ func invalidateCodeBlame(document *codeDocument) {
 		return
 	}
 	document.blameToken++
+	if document.blameCancel != nil {
+		document.blameCancel()
+		document.blameCancel = nil
+	}
 	document.blameError = ""
 	clearCodeBlameAnnotations(document)
 }
@@ -119,7 +123,8 @@ func (a *app) syncCodeBlame(document *codeDocument) {
 		invalidateCodeBlame(document)
 		return
 	}
-	if !document.blameLoaded && !document.blameLoading && document.blameError == "" &&
+	// A file still being read asks for its blame once it is.
+	if !document.loading && !document.blameLoaded && !document.blameLoading && document.blameError == "" &&
 		!document.blameNavigationLoading && document.blameRevision == "" {
 		// Undo can restore the saved buffer after an edit invalidated blame.
 		// Reload it then, just as after the document's initial open or a save.
@@ -382,9 +387,11 @@ func (a *app) requestCodeBlame(document *codeDocument) {
 	document.blameVersion = version
 	document.blameLoading = true
 
-	ctx := a.repositoryWork.Context()
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	document.blameCancel = cancel
 	go func() {
 		defer a.recoverBackground()
+		defer cancel()
 		lines, err := requireHistorySession(session).BlameWorkingTreeFile(ctx, path)
 		a.updateChanged(func() bool {
 			defer a.guardCodeBlame(document)
