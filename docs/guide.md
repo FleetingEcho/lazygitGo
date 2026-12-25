@@ -1187,7 +1187,7 @@ runs, host details, and negative results are in
 ## Keyboard
 
 `?` shows context help; `F1` opens the complete, searchable shortcut reference.
-Commands follow the focused panel. While the keyboard focus is on a button, the letters that change the chosen item wait: press `Escape` to go back to the list first. Uppercase letters mean **Shift + letter**.
+Commands follow the focused panel. While the keyboard focus is on a button, the letters that change the chosen item wait: press `Escape` to go back to the list first. `Ctrl+,`, `F1`, `F6`, `Ctrl+L` and `Ctrl+;` also work while a diff is edited or its lines are selected. The terminal keeps its keys, except `Ctrl+,` and `Ctrl+;`. Uppercase letters mean **Shift + letter**.
 
 | Context | Keys |
 | --- | --- |

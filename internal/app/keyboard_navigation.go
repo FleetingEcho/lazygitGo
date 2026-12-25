@@ -553,8 +553,10 @@ func (a *app) cycleKeyboardPaneFrom(current string, delta int) {
 	a.cycleKeyboardStops(current, delta, false)
 }
 
+// primaryKeyboardPane is where the keyboard starts on a page. The terminal's
+// dock beside a page is not that place: the shell would take every key.
 func (a *app) primaryKeyboardPane() string {
-	if a.terminalVisible() {
+	if a.terminalPageShown() {
 		if active := a.activeTerminal(); active != nil {
 			if active.searchOpen {
 				return ""
@@ -647,7 +649,7 @@ func (a *app) afterKeyboardFrame() {
 	if !paneModal && (!a.keyboardSectionKnown || a.keyboardSection != a.workspaceTab) {
 		a.keyboardSectionKnown = true
 		a.keyboardSection = a.workspaceTab
-		if current != "sidebar" {
+		if current != "sidebar" && !a.terminalFocused() {
 			a.keyboardFocus = a.primaryKeyboardPane()
 		}
 	}
