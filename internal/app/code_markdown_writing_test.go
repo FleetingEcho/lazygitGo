@@ -72,7 +72,7 @@ func TestCodeMarkdownCompletesAndOpensLinks(t *testing.T) {
 	useRealCodeWorkspace(t, h, map[string]string{"one.md": "Text\n", "docs/two.md": "# Second\n"})
 	document := openRealCodeDocument(t, h, "one.md")
 	h.waitFor(t, "the files", func() bool { return len(h.app.code.files) == 2 })
-	state, err := h.app.codeMarkdownState(document, document.state.Buffer, 0)
+	state, err := h.app.codeMarkdownState(document, document.state.Buffer, 0, true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -54,7 +54,12 @@ const (
 	markdownImageFailed
 )
 
-type markdownImageKey struct{ base, url string }
+// markdownImageKey has the width a picture is decoded for, 0 being whole: one
+// shown larger than before is another picture.
+type markdownImageKey struct {
+	base, url string
+	width     int
+}
 
 type markdownPicture struct {
 	source        ui.ImageSource
@@ -87,8 +92,9 @@ func newMarkdownImages() *markdownImages {
 	}
 }
 
-// pump requests new pictures and applies results and placeholders to this document.
-func (s *markdownImages) pump(services uiServices, doc *mdeditor.Document, base string) {
+// pump requests new pictures and applies results and placeholders to this
+// document, which shows them as wide as widthOf says (0: as they are).
+func (s *markdownImages) pump(services uiServices, doc *mdeditor.Document, base string, widthOf func(string) int) {
 	text := doc.Text()
 	changed := false
 	for _, run := range text.Runs(0, text.Len()) {
@@ -96,14 +102,14 @@ func (s *markdownImages) pump(services uiServices, doc *mdeditor.Document, base 
 		if at == nil || at.Image != nil || at.Kind != richtext.ImageObject {
 			continue
 		}
-		key := markdownImageKey{base, at.URL}
+		key := markdownImageKey{base, at.URL, widthOf(at.URL)}
 		s.request(services, key)
 		placeholder, _ := at.Data.(markdownPlaceholderSize)
 		changed = changed || at.Draw == nil || s.state[key] == markdownImageLoaded ||
 			s.state[key] == markdownImageFailed && !placeholder.failed
 	}
 	if changed {
-		s.paint(doc, base)
+		s.paint(doc, base, widthOf)
 	}
 }
 
@@ -132,7 +138,7 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 		data, err := fetch(key.base, key.url)
 		var picture markdownPicture
 		if err == nil {
-			picture, err = decodeMarkdownPicture(data)
+			picture, err = decodeMarkdownPictureFor(data, key.width)
 		}
 		services.Post(func() {
 			if err != nil {
@@ -149,7 +155,14 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 // README's sponsors, for an editor made anew not to fetch a hundred again.
 type markdownSmallImages struct {
 	mu     sync.Mutex
-	images map[string]ui.ImageSource
+	images map[markdownSmallImageKey]ui.ImageSource
+}
+
+// markdownSmallImageKey has the width a picture was decoded for: a document
+// can show it larger than another does.
+type markdownSmallImageKey struct {
+	url   string
+	width int
 }
 
 const (
@@ -157,41 +170,42 @@ const (
 	maxMarkdownSmallBytes  = 1 << 20 // decoded, about 512 by 512
 )
 
-func (s *markdownSmallImages) get(url string) ui.ImageSource {
+func (s *markdownSmallImages) get(key markdownSmallImageKey) ui.ImageSource {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.images[url]
+	return s.images[key]
 }
 
-func (s *markdownSmallImages) put(url string, source ui.ImageSource) {
+func (s *markdownSmallImages) put(key markdownSmallImageKey, source ui.ImageSource) {
 	bitmap, ok := source.(*ui.Bitmap)
-	if !ok || bitmap == nil || bitmap.Bytes() > maxMarkdownSmallBytes || !strings.HasPrefix(url, "https://") {
+	if !ok || bitmap == nil || bitmap.Bytes() > maxMarkdownSmallBytes || !strings.HasPrefix(key.url, "https://") {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.images == nil || len(s.images) >= maxMarkdownSmallImages {
-		s.images = map[string]ui.ImageSource{}
+		s.images = map[markdownSmallImageKey]ui.ImageSource{}
 	}
-	s.images[url] = source
+	s.images[key] = source
 }
 
 // load reads the pictures of the document's own HTML, which is drawn apart
 // from its text: pump gives the text's theirs. It runs off the UI thread.
-func (s *markdownSmallImages) load(base string) func(string) (ui.ImageSource, error) {
+func (s *markdownSmallImages) load(base string, widthOf func(string) int) func(string) (ui.ImageSource, error) {
 	return func(url string) (ui.ImageSource, error) {
-		if source := s.get(url); source != nil {
+		key := markdownSmallImageKey{url, widthOf(url)}
+		if source := s.get(key); source != nil {
 			return source, nil
 		}
 		data, err := fetchMarkdownImage(base, url)
 		if err != nil {
 			return nil, err
 		}
-		picture, err := decodeMarkdownPicture(data)
+		picture, err := decodeMarkdownPictureFor(data, key.width)
 		if err != nil {
 			return nil, err
 		}
-		s.put(url, picture.source)
+		s.put(key, picture.source)
 		return picture.source, nil
 	}
 }
@@ -199,18 +213,27 @@ func (s *markdownSmallImages) load(base string) func(string) (ui.ImageSource, er
 var errMarkdownPicturePixels = errors.New("the image has more than 40 million pixels")
 
 func decodeMarkdownPicture(data []byte) (markdownPicture, error) {
+	return decodeMarkdownPictureFor(data, 0)
+}
+
+// decodeMarkdownPictureFor decodes a picture shown width wide, with no more
+// pixels than that takes, or as it is when width is 0.
+func decodeMarkdownPictureFor(data []byte, width int) (markdownPicture, error) {
+	side := maxMarkdownPreviewSide
 	// A small file can hold a picture of billions of pixels, and running out of
 	// memory cannot be recovered from: its size is read first. No picture that
 	// decodes lacks one; an SVG does, and is tried below.
-	if config, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil &&
-		(config.Width <= 0 || config.Height <= 0 || int64(config.Width) > maxMarkdownPixels/int64(config.Height)) {
-		return markdownPicture{}, errMarkdownPicturePixels
+	if config, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
+		if config.Width <= 0 || config.Height <= 0 || int64(config.Width) > maxMarkdownPixels/int64(config.Height) {
+			return markdownPicture{}, errMarkdownPicturePixels
+		}
+		side = markdownDecodedSide(config.Width, config.Height, width)
 	}
 	if moving, ok := ui.DecodeAnimatedGIF(data); ok {
 		w, h := moving.Size()
 		return markdownPicture{moving, float32(w), float32(h)}, nil
 	}
-	bitmap, err := ui.DecodeBitmapScaled(data, maxMarkdownPreviewSide)
+	bitmap, err := ui.DecodeBitmapScaled(data, side)
 	if err != nil {
 		// As in ui.DecodeImage, keep vector images at their intrinsic size.
 		if svg, svgErr := ui.ParseSVG(data); svgErr == nil {
@@ -223,13 +246,13 @@ func decodeMarkdownPicture(data []byte) (markdownPicture, error) {
 	}
 
 	w, h := bitmap.Size()
-	if max(w, h) < maxMarkdownPreviewSide {
+	if max(w, h) < side {
 		return markdownPicture{bitmap, float32(w), float32(h)}, nil
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	// GIF metadata describes the animation's canvas. One that does not play
 	// shows its first frame, which can have different dimensions from it.
-	if err != nil || format == "gif" || max(config.Width, config.Height) <= maxMarkdownPreviewSide {
+	if err != nil || format == "gif" || max(config.Width, config.Height) <= side {
 		return markdownPicture{bitmap, float32(w), float32(h)}, nil
 	}
 	// MyGo applies EXIF orientation before scaling. Restore the original
@@ -242,7 +265,7 @@ func decodeMarkdownPicture(data []byte) (markdownPicture, error) {
 
 // paint gives every picture-less attachment its picture or a placeholder,
 // keeping the caret and the viewport the source sync established.
-func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
+func (s *markdownImages) paint(doc *mdeditor.Document, base string, widthOf func(string) int) {
 	anchor, caret := doc.Selection()
 	doc.Rich().Edit(func(e *richtext.Edit) {
 		for i, run := range e.Text().Runs(0, e.Text().Len()) {
@@ -251,7 +274,8 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 				continue
 			}
 			cloned := *at
-			switch picture := s.images[markdownImageKey{base, at.URL}]; {
+			key := markdownImageKey{base, at.URL, widthOf(at.URL)}
+			switch picture := s.images[key]; {
 			case picture.source != nil:
 				cloned.Image, cloned.Draw = picture.source, nil
 				if size, ok := at.Data.(markdownPlaceholderSize); ok {
@@ -271,12 +295,12 @@ func (s *markdownImages) paint(doc *mdeditor.Document, base string) {
 				}
 			case at.Draw != nil:
 				size, _ := at.Data.(markdownPlaceholderSize)
-				if s.state[markdownImageKey{base, at.URL}] != markdownImageFailed || size.failed {
+				if s.state[key] != markdownImageFailed || size.failed {
 					continue
 				}
 				markdownPlaceholder(&cloned, true)
 			default:
-				markdownPlaceholder(&cloned, s.state[markdownImageKey{base, at.URL}] == markdownImageFailed)
+				markdownPlaceholder(&cloned, s.state[key] == markdownImageFailed)
 			}
 			attrs := run.Attributes
 			attrs.Attachment = &cloned

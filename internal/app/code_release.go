@@ -27,6 +27,30 @@ func (a *app) hideCodeFiles() {
 	}
 }
 
+// releaseMarkdownPictures lets go of the pictures of the Markdown previews as
+// the Editor is left. They are read again when it is next open, where each
+// column was reading. One with edits
+// not saved yet stays, for its undo.
+func (a *app) releaseMarkdownPictures() {
+	if a.markdownImages == nil {
+		return
+	}
+	a.markdownImages = nil
+	for _, document := range a.code.documents {
+		for column, view := range document.markdownViews {
+			if view.edited && codeDocumentModified(document) {
+				continue
+			}
+			delete(document.markdownViews, column)
+			if document.markdown == view {
+				document.markdown = nil
+			}
+		}
+	}
+	// The page showing them goes with the next frame.
+	releaseMemory()
+}
+
 // releaseCodeFilesLater covers a tab hidden while it was still listing,
 // indexing or searching. Showing the tab again moves sequence on.
 func (a *app) releaseCodeFilesLater(sequence uint64) {

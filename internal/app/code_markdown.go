@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
@@ -30,6 +32,16 @@ type codeMarkdownEditor struct {
 	base     string
 	mdx      bool
 	spelling *markdownSpelling
+	// imageWidths finds the widths of the document's small pictures.
+	imageWidths atomic.Pointer[func() markdownImageWidths]
+	// thumbs is set once a picture of the text was decoded small, and
+	// wholeImages while none is to be.
+	thumbs, wholeImages bool
+	// loaded has the widths the pictures of its HTML were decoded for.
+	loadedMu sync.Mutex
+	loaded   map[string]int
+	// edited is set once the preview changed the file: its undo is its own.
+	edited bool
 }
 
 // codeMarkdownShown says whether the column of id shows the preview beside a
@@ -99,7 +111,7 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 		if current.buffer == nil {
 			return
 		}
-		state, err := a.codeMarkdownState(document, current.buffer, column)
+		state, err := a.codeMarkdownState(document, current.buffer, column, current.edit)
 		if err != nil {
 			// Construction is still part of the view: show an error already
 			// available here without writing a signal in the view's body.
@@ -116,8 +128,9 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 
 // codeMarkdownState is the preview's editor of buffer in a column, kept with
 // its document. Columns have one each: an editor scrolls for one view only.
-func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer, column int) (*codeMarkdownEditor, error) {
-	if state := document.markdownViews[column]; state != nil && state.buffer == buffer {
+func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer, column int, editing bool) (*codeMarkdownEditor, error) {
+	if state := document.markdownViews[column]; state != nil && state.buffer == buffer && !(editing && state.thumbs) {
+		state.wholeImages = editing
 		document.markdown = state
 		return state, nil
 	}
@@ -131,7 +144,7 @@ func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer, c
 	if err != nil {
 		return nil, err
 	}
-	state := &codeMarkdownEditor{buffer: buffer, doc: doc, source: source, mdx: mdx}
+	state := &codeMarkdownEditor{buffer: buffer, doc: doc, source: source, mdx: mdx, wholeImages: editing}
 	state.base = a.markdownBase(document)
 	state.doc.SetImageSettings(markdownImageSettingsIn(a.markdownImageSettings(), state.base))
 	if err := state.read(); err != nil {
@@ -161,6 +174,8 @@ func (m *codeMarkdownEditor) read() error {
 		rich.SetScrollAnchor(viewport.Anchor)
 	}
 	m.version = snapshot.Version()
+	m.setImageWidths(snapshot.String())
+	m.edited = false
 	m.spelling = newMarkdownSpelling(snapshot.String(), m.mdx)
 	return nil
 }
@@ -188,6 +203,8 @@ func (m *codeMarkdownEditor) write() error {
 	if before != after {
 		m.buffer.Edit(markdownBufferEdit(before, after))
 		m.version = m.buffer.Version()
+		m.setImageWidths(after)
+		m.edited = true
 		redraw()
 	}
 	return nil
@@ -199,6 +216,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 	}
 	images := a.markdownImages
 	services := currentServices()
+	var view mdeditor.View
 	follow := func() {
 		if state.buffer.Version() != state.version {
 			if err := state.read(); err != nil {
@@ -206,7 +224,12 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 				return
 			}
 		}
-		images.pump(services, state.doc, state.base)
+		images.pump(services, state.doc, state.base, state.textImageWidth)
+		if view.Root.Valid() && state.outgrown() {
+			// Another folder and back has the editor read its pictures again.
+			view.SetImageBase(state.base + "/")
+			view.SetImageBase(state.base)
+		}
 	}
 	// A view made anew, as every column's is when one opens or closes, goes
 	// back to where the column was reading.
@@ -243,7 +266,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		a.codeMarkdownToolbar(document, state, column, canEdit, editing)
-		view := mdeditor.Editor(state.doc, safeMarkdownOptions(mdeditor.Options{
+		view = mdeditor.Editor(state.doc, safeMarkdownOptions(mdeditor.Options{
 			Preset:  preset,
 			Toolbar: &mdeditor.ToolbarOptions{},
 			Label:   tr("Markdown preview"),
@@ -261,7 +284,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 			StatusBar:   true,
 			Messages:    markdownEditorMessages(),
 			ImageBase:   state.base,
-			LoadImage:   images.small.load(state.base),
+			LoadImage:   images.small.load(state.base, state.loadingWidth),
 			Media:       markdownMedia(state.base, a.snapshot.Root),
 			RemoteMedia: true,
 			// The setting has each one wait for a press.

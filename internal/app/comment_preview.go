@@ -162,8 +162,8 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 			s.When(over.Get, s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.08)))).Children(func() {
 			a.draftToolbar(e.doc, now.server, now.kinds)
 			images, services := e.images, currentServices()
-			images.pump(services, e.doc, "")
-			ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, e.doc, "") })
+			images.pump(services, e.doc, "", wholeMarkdownPicture)
+			ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, e.doc, "", wholeMarkdownPicture) })
 			// The editor pads its page for a whole window; a box this small
 			// takes most of that back, on both sides.
 			ui.Column().Style(s.Position(s.Relative), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
