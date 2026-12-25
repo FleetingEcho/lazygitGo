@@ -119,7 +119,7 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	if testControlFullyVisible(tt, last) {
 		t.Errorf("%q shows without scrolling: the window is too tall for this test", last)
 	}
-	tt.Scroll(ui.Point{X: 640, Y: 230}, 0, 2000)
+	tt.Scroll(ui.Point{X: 640, Y: 230}, 0, 6000)
 	tt.Frame()
 	tt.Frame()
 	if !testControlFullyVisible(tt, last) {
@@ -283,6 +283,7 @@ func TestTheNewestNewsOpensItsSetting(t *testing.T) {
 	}{
 		"custom-formatters":        {settingsPageEditor, "Formatters"},
 		"custom-effects":           {settingsPageAppearance, "Background effect"},
+		"medieval-country":         {settingsPageAppearance, "Background effect"},
 		"code-snippets":            {settingsPageEditor, "Code snippets"},
 		"language-server-versions": {settingsPageLSP, "Language Server Catalog"},
 	} {
