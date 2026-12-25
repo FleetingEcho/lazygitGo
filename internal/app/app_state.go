@@ -145,6 +145,14 @@ type app struct {
 	snapshot       repository.Snapshot
 	session        repository.Session
 	repositoryWork repositoryScope
+	// connection is what a wake found of the page's connection to its host;
+	// sleeping and reconnectRemote are the window's, nil without one.
+	connection      remoteConnection
+	sleeping        func() bool
+	reconnectRemote func()
+	// windowShortcut is the window's global shortcut, shared by its pages.
+	windowShortcut *windowShortcut
+	loginStart     loginStartState
 	errMessage     string
 	generation     uint64
 	cancelOpen     context.CancelFunc
@@ -209,6 +217,7 @@ type app struct {
 	// the one the next opened repository starts on.
 	openRequestTab  func(path string, item forge.ChangeRequest)
 	requestTarget   *forge.ChangeRequest
+	linkTarget      *deepLinkTarget // what a lazygitgo:// link leads to
 	openTerminalTab func(path string)
 	// openTabRunning opens a repository in a page and runs command in its
 	// terminal; runOnReady holds that command until the page is open.
@@ -267,6 +276,10 @@ type app struct {
 	// onGitToolsChanged shares the git-lfs location with every tab and has
 	// them reload, so a new path works on any page at once.
 	onGitToolsChanged func()
+	// onSettingsReplaced shares settings that were changed as a whole with every
+	// tab, and latestSettings are those of the tab on screen.
+	onSettingsReplaced func(languageServers bool)
+	latestSettings     func() appSettings
 	// externalRefresh lets the shell limit filesystem-triggered reads to the
 	// page the user can see. Nil means a standalone app refreshes directly.
 	externalRefresh func()
@@ -311,6 +324,13 @@ type app struct {
 	cacheUsage         cacheUsageState
 	cacheRepositories  cacheRepositoriesState
 	authorAvatars      *authorAvatarStore
+	// notices are the system's notifications and work what goes on, which the
+	// tabs share. actionWork is the running action's part of it, and
+	// actionKind what the next one is when its message does not tell.
+	notices            *desktopNotices
+	work               *workTracker
+	actionWork         *longWork
+	actionKind         workKind
 	recentRepositories []recentRepository
 	// historyLoading and historyLoaded keep filesystem reads away from
 	// picker creation and rendering. Results join the UI-owned history only
@@ -607,6 +627,7 @@ type app struct {
 	issueTrackerEdit    issueTrackerEditState
 	hostingToolPaths    hostingToolPathsUIState
 	gitLFSPathDialog    gitLFSPathUIState
+	lfs                 lfsUIState
 	jjPathDialog        jjPathUIState
 	sudo                sudoUIState
 	// detailPin is the last file the detail pane showed, kept while a folder is

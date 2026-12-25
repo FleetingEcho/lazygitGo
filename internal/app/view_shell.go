@@ -304,7 +304,6 @@ func (a *app) bodyView(topInset float32) {
 	a.hostingAccessEditorModal()
 	a.issueTrackerEditorModal()
 	a.hostingToolPathsModal()
-	a.gitLFSPathModal()
 	a.jjPathModal()
 	a.sudoModal()
 	a.changeRequestFilterModal()
@@ -320,6 +319,9 @@ func (a *app) bodyView(topInset float32) {
 	a.whatsNewModal()
 	a.identityModal()
 	a.settingsModal()
+	// Above Settings, which opens it, and below the path dialog it opens.
+	a.lfsModal()
+	a.gitLFSPathModal()
 	a.identityFormModal()
 	a.sshProfileFormModal()
 	a.themeEditorModal()
@@ -799,6 +801,9 @@ func (a *app) headerSummary() {
 func (a *app) sshConnectionBadge() (badge, target string) {
 	if !a.location.IsRemote() {
 		return "", ""
+	}
+	if a.connectionLost() {
+		defer func() { badge += " · " + tr("Disconnected") }()
 	}
 	if profile, ok := sshworkspace.ContainerProfileFromID(a.location.ProfileID); ok {
 		name := profile.Container

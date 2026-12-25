@@ -116,6 +116,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 		sub.Separator()
 		webURL := a.commitWebURL(commit)
 		item(sub, tr("Copy web URL"), webURL == "", func() { a.notifyCopied(services, "web URL", webURL) })
+		a.copyDeepLinkItem(sub, services, a.commitDeepLink(commit))
 		item(sub, tr("Copy patch"), a.session == nil, func() { a.copyCommitPatch(services, commit) })
 		item(sub, tr("Copy as Markdown"), a.session == nil, func() { a.copyCommitMarkdown(commit) })
 	})

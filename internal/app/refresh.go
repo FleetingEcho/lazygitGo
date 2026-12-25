@@ -25,6 +25,10 @@ const autoRefreshInterval = 10 * time.Second
 // diff lines or resolving a conflict: their work comes first, and the next
 // look tries again.
 func (a *app) requestQuietRefresh() {
+	if a.connectionHeld() {
+		// It would hang on a dead connection. The page is read once it is back.
+		return
+	}
 	if a.refreshBusy || a.actionBusy || a.repositoryDetailsLoading {
 		// A save that lands during a repository read or action must not be
 		// lost. One follow-up read begins when the current work finishes.
@@ -120,7 +124,7 @@ func (a *app) requestQuietRefresh() {
 // continue to use requestQuietRefresh directly because a save can land after
 // an in-flight snapshot has read the changed file.
 func (a *app) requestAmbientRefresh() {
-	if a.refreshBusy || a.actionBusy || a.repositoryDetailsLoading {
+	if a.refreshBusy || a.actionBusy || a.repositoryDetailsLoading || a.automaticWorkHeld() {
 		return
 	}
 	a.requestQuietRefresh()
@@ -159,7 +163,7 @@ func (a *app) fetchAfterOpen() {
 // closed to the tray, fetch nothing.
 func (a *app) fetchInBackground() {
 	interval := a.settings.AutoFetchInterval
-	if interval <= 0 || a.autoFetchStopped || a.fetching != nil || !a.canFetchAndTag() {
+	if interval <= 0 || a.automaticWorkHeld() || a.autoFetchStopped || a.fetching != nil || !a.canFetchAndTag() {
 		return
 	}
 	if a.session == nil || a.state != stateReady || a.actionBusy || a.repositoryDetailsLoading {

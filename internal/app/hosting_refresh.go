@@ -486,7 +486,7 @@ func (a *app) checkIssues(returned bool) {
 				return true
 			}
 			if detail.Issue.State == shown.Issue.State && detail.Issue.Title == shown.Issue.Title && detail.Issue.Body == shown.Issue.Body &&
-				!discussionsChanged(shown.Comments, detail.Comments) {
+				sameIssueFields(detail.Issue, shown.Issue) && !discussionsChanged(shown.Comments, detail.Comments) {
 				return true
 			}
 			if returned && time.Since(started) < hostingSettleTime && strings.TrimSpace(st.comment) == "" {

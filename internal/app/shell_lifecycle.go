@@ -17,6 +17,8 @@ func (s *shell) isFullScreen() bool {
 // shutdown stops the auto-refresh timer and shuts every page down, releasing
 // what each held, as the window closes.
 func (s *shell) shutdown() {
+	s.stopSleepWatch()
+	s.windowShortcut.stop()
 	if s.layoutTimer != nil {
 		s.layoutTimer.Stop()
 	}
@@ -26,6 +28,8 @@ func (s *shell) shutdown() {
 		s.stopUpdateWatch()
 		s.stopUpdateWatch = nil
 	}
+	s.notices.close()
+	s.work.close()
 	if s.refreshStop != nil {
 		close(s.refreshStop)
 		s.refreshStop = nil

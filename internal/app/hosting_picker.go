@@ -20,12 +20,14 @@ var pickerSearchPause = 300 * time.Millisecond
 
 const hostingPickerRowHeight = float32(46)
 
-// pickItem is one thing to choose. A person has a picture, a label its colors.
+// pickItem is one thing to choose. A person has a picture, a label its colors,
+// and anything else an icon.
 type pickItem struct {
 	key          string
 	name, detail string
 	person       forge.Person
 	label        *forge.LabelStyle
+	icon         *ui.SVG
 }
 
 func personItem(p forge.Person) pickItem {
@@ -72,6 +74,10 @@ type pickerRequest struct {
 	read func(ctx context.Context, text string) ([]pickItem, bool, error)
 	// done gets what was chosen, and how that differs from the beginning.
 	done func(chosen, added, removed []pickItem)
+	// send is used in place of done where the choice goes to a server at once.
+	// The dialog stays open until finished is told how it went, and keeps the
+	// choice when it failed.
+	send func(chosen, added, removed []pickItem, finished func(error))
 }
 
 type hostingPicker struct {
@@ -86,6 +92,11 @@ type hostingPicker struct {
 	err    string
 	serial uint64
 	cancel context.CancelFunc
+	// opened counts the dialogs, so that the answer to one that was closed is
+	// not taken for another's.
+	opened  uint64
+	sending bool
+	sendErr string
 }
 
 func hasPick(items []pickItem, key string) bool {
@@ -110,7 +121,7 @@ func (a *app) closePicker() {
 	if picker.cancel != nil {
 		picker.cancel()
 	}
-	*picker = hostingPicker{serial: picker.serial}
+	*picker = hostingPicker{serial: picker.serial, opened: picker.opened + 1}
 }
 
 // readPicker asks the server, once pause has gone by without another word.
@@ -189,6 +200,7 @@ func (p *hostingPicker) items() []pickItem {
 
 func (p *hostingPicker) toggle(item pickItem) {
 	switch {
+	case p.sending:
 	case hasPick(p.now, item.key):
 		p.now = withoutPicks(p.now, []pickItem{item})
 	case p.single:
@@ -204,11 +216,26 @@ func (p *hostingPicker) changed() bool {
 
 func (a *app) acceptPicker() {
 	picker := a.picker
-	if !picker.open || !picker.changed() {
+	if !picker.open || picker.sending || !picker.changed() {
 		return
 	}
-	a.closePicker()
-	picker.done(picker.now, withoutPicks(picker.now, picker.chosen), withoutPicks(picker.chosen, picker.now))
+	added, removed := withoutPicks(picker.now, picker.chosen), withoutPicks(picker.chosen, picker.now)
+	if picker.send == nil {
+		a.closePicker()
+		picker.done(picker.now, added, removed)
+		return
+	}
+	a.picker.sending, a.picker.sendErr = true, ""
+	picker.send(picker.now, added, removed, func(err error) {
+		if a.picker.opened != picker.opened {
+			return
+		}
+		if err == nil {
+			a.closePicker()
+			return
+		}
+		a.picker.sending, a.picker.sendErr = false, safeError(err)
+	})
 }
 
 func (a *app) hostingPickerModal() {
@@ -251,13 +278,19 @@ func (a *app) hostingPickerModal() {
 		if picker.hint != "" {
 			ui.Text(tr(picker.hint)).Style(muted, smallText(1))
 		}
-		dialogFooter(func() bool { return picker.busy }, func() string { return "Reading…" }, func() {
-			ui.Show(liveBool(func() bool { return !picker.busy && len(picker.now) > 0 }), func() {
+		dialogProblem(func() string { return picker.sendErr })
+		dialogFooter(func() bool { return picker.busy || picker.sending }, func() string {
+			if picker.sending {
+				return "Applying the change…"
+			}
+			return "Reading…"
+		}, func() {
+			ui.Show(liveBool(func() bool { return !picker.busy && !picker.sending && !picker.single && len(picker.now) > 0 }), func() {
 				ui.Text(live(func() string { return trf("%d chosen", len(picker.now)) })).Style(muted, smallText(1))
 			})
 		}, func() {
 			dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closePicker))
-			navPrimaryButton(tr(picker.save)).Disabled(liveBool(func() bool { return !picker.changed() })).OnClick(handler(a.acceptPicker))
+			navPrimaryButton(tr(picker.save)).Disabled(liveBool(func() bool { return picker.sending || !picker.changed() })).OnClick(handler(a.acceptPicker))
 		})
 	})
 }
@@ -278,9 +311,13 @@ func (a *app) pickerRow(item pickItem) ui.Element {
 			})).Children(func() {
 			ui.Show(on, func() { ui.Icon(confirmTickIcon).Style(s.FontSize(12), s.TextColor(s.Palette.AccentText)) })
 		})
-		if item.label != nil {
+		switch {
+		case item.label != nil:
 			ui.Box().Style(s.MinWidth(0)).Children(func() { styledLabel(item.name, *item.label) })
-		} else {
+		case item.icon != nil:
+			ui.Icon(item.icon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+			ui.Text(item.name).Style(s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+		default:
 			a.personAvatar(item.person.Username, item.person.Avatar)
 			ui.Text(item.name).Style(s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 			if item.person.Team {

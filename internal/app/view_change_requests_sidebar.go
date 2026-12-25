@@ -116,7 +116,7 @@ func styledLabel(name string, style forge.LabelStyle) {
 func (a *app) changeRequestSidebar(detail forge.Detail) {
 	muted := s.TextColor(s.Palette.TextMuted)
 	side := detail.Side
-	a.panelAssignees(side.Assignees, true)
+	a.panelAssignees(side.Assignees, true, nil)
 	a.reviewerSection(detail)
 	if len(detail.Votes) > 0 {
 		panelSection(tr("Review votes"), false, func() {
@@ -132,8 +132,8 @@ func (a *app) changeRequestSidebar(detail forge.Detail) {
 		})
 	}
 	item, _ := a.selectedChangeRequest()
-	panelLabels(item.Labels, a.requestLabel)
-	panelMilestone(side.Milestone)
+	panelLabels(item.Labels, a.requestLabel, nil)
+	panelMilestone(side.Milestone, nil)
 	if side.TimeSpent != "" || side.TimeEstimate != "" {
 		panelSection(tr("Time tracking"), false, func() {
 			if side.TimeSpent != "" {
@@ -217,6 +217,7 @@ func (a *app) changeRequestRowMenu(m *ui.Menu, index int, services uiServices) {
 		sub.Item(tr("Link")).Disabled(item.URL == "").OnClick(handler(func() {
 			a.notifyCopied(services, "request link", item.URL)
 		}))
+		a.copyDeepLinkItem(sub, services, a.requestDeepLink(item))
 		sub.Item(tr("Number")).OnClick(handler(func() {
 			a.notifyCopied(services, "request number", requestNumberText(item))
 		}))

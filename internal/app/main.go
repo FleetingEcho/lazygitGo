@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/app/launch"
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
@@ -100,9 +101,15 @@ func Main() {
 	// Register before Run so folders dropped on the macOS Dock icon during
 	// cold launch are captured and opened once the main window is ready.
 	mygo.App.OnOpenFile(safeEvent(externalOpenFiles.enqueue))
+	mygo.App.OnOpenURL(safeEvent(externalOpenLinks.enqueue))
+	mygo.App.OnNotificationClick(safeEvent(onNotificationClick))
 	mygo.App.WhenReady(safeEvent0(func() {
-		openAppWindow(opener, path)
+		atLogin := startedAtLogin(path)
+		openAppWindow(opener, path, atLogin)
 		setupTray()
+		if atLogin {
+			settleLoginStart(mainWindow)
+		}
 		// The DMG has no install step: put the terminal command on PATH
 		// when that needs no password, off the window's startup path.
 		go func() {
@@ -127,11 +134,19 @@ func Main() {
 
 // openAppWindow gives the app its window: one title bar drawn by the app, a
 // tab per open repository, and a picker tab to open more. A path opens that
-// repository straight away, as a launch from the terminal asks for.
-func openAppWindow(opener repositoryOpener, path string) {
+// repository straight away, as a launch from the terminal asks for. A hidden
+// window is made without being shown.
+func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 	s := newShell(opener)
-	win := mygo.NewWindow(appWindowOptions(ui.View(s.view)))
+	options := appWindowOptions(ui.View(s.view))
+	options.Hidden = hidden
+	win := mygo.NewWindow(options)
 	s.window = win
+	s.notices.notifier = systemNotifier{}
+	s.work.bar, s.work.awake = win, systemAwakeKeeper{}
+	s.work.after = func(delay time.Duration, run func()) {
+		safeAfterFunc(delay, func() { win.Update(safeEvent0(run)) })
+	}
 	// The views follow signals, which only the window's own updates may set:
 	// every callback runs in one, and asks the bindings to read again.
 	s.update = func(fn func()) {
@@ -157,6 +172,7 @@ func openAppWindow(opener repositoryOpener, path string) {
 	s.bindWindowClose(win)
 	win.OnClosed(safeEvent0(func() {
 		externalOpenFiles.detach(s)
+		externalOpenLinks.detach(s)
 		s.shutdown()
 	}))
 	// Native events can arrive before handlers are installed, and a window
@@ -182,14 +198,18 @@ func openAppWindow(opener repositoryOpener, path string) {
 	win.OnClosed(safeEvent0(s.authorAvatars.cancel))
 	installNativeHelpShortcut(s)
 	s.start(path)
+	s.openClickedNotification()
 	s.tellOfCrash()
 	if queued := externalOpenFiles.attach(s); len(queued) > 0 {
 		s.openExternalPaths(queued)
 	}
+	s.openDeepLinks(externalOpenLinks.attach(s))
 	// Querying a new MyGo window can show its first frame. Restore the tabs
 	// first so that frame sees the user's saved workspace.
 	s.setWindowActivity(nativeWindowActivity(win))
 	s.startAutoRefresh()
+	s.watchSleep(systemPower)
+	s.startWindowShortcut(win)
 	s.startResourceMonitor()
 }
 

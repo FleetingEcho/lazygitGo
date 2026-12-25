@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -446,6 +447,7 @@ func (a *app) requestInboxRow(shown inboxRow) ui.Element {
 		}
 		m.Item(tr("Open in browser")).OnClick(handler(func() { a.openInboxInBrowser(item) }))
 		m.Item(tr("Copy link")).OnClick(handler(func() { a.notifyCopied(services, "request link", item.URL) }))
+		a.copyDeepLinkItem(m, services, newDeepLink(shareableRemote(forge.RequestProjectURL(item.URL)), "pr", strconv.Itoa(item.Number)))
 	}))
 	row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(inboxRowHeight), s.Align(s.Center), s.Padding(0, 12), s.Gap(12))
 	return row.Children(func() {

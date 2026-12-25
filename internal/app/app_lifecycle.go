@@ -470,6 +470,11 @@ func launchPath(args []string) string {
 }
 
 func launchPathFrom(workingDir string, args []string) string {
+	// The system starts the app with a link alone. Anything beside it came out of
+	// the link, by a quote in it, and must not open a path.
+	if slices.ContainsFunc(args, isDeepLink) {
+		return ""
+	}
 	for _, arg := range args {
 		if arg == "" || strings.HasPrefix(arg, "-") {
 			continue

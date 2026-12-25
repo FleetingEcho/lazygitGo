@@ -405,8 +405,9 @@ func (a *app) panelPerson(p forge.Person, trailing func()) {
 	})
 }
 
-func (a *app) panelAssignees(people []forge.Person, first bool) {
-	panelSection(tr("Assignee"), first, func() {
+// edit, in these three, is the button at the end of the heading, or nil.
+func (a *app) panelAssignees(people []forge.Person, first bool, edit func()) {
+	panelSectionWith(tr("Assignee"), first, edit, func() {
 		if len(people) == 0 {
 			panelNone()
 		}
@@ -416,8 +417,8 @@ func (a *app) panelAssignees(people []forge.Person, first bool) {
 	})
 }
 
-func panelLabels(names []string, draw func(string)) {
-	panelSection(tr("Labels"), false, func() {
+func panelLabels(names []string, draw func(string), edit func()) {
+	panelSectionWith(tr("Labels"), false, edit, func() {
 		if len(names) == 0 {
 			panelNone()
 			return
@@ -430,8 +431,8 @@ func panelLabels(names []string, draw func(string)) {
 	})
 }
 
-func panelMilestone(title string) {
-	panelSection(tr("Milestone"), false, func() {
+func panelMilestone(title string, edit func()) {
+	panelSectionWith(tr("Milestone"), false, edit, func() {
 		if title == "" {
 			panelNone()
 			return

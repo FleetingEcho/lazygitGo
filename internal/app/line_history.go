@@ -1050,6 +1050,7 @@ func (a *app) lineHistoryRowMenu(m *ui.Menu, change repository.LineChange, servi
 			a.notifyCopied(services, "line reference", lineReference(state.path, state.first, state.last)+"@"+commit.ShortHash)
 		})
 		item(sub, tr("Copy web URL"), webURL == "", func() { a.notifyCopied(services, "web URL", webURL) })
+		a.copyDeepLinkItem(sub, services, a.commitDeepLink(commit))
 	})
 	m.Separator()
 	m.Submenu(tr("Compare"), func(sub *ui.Menu) {

@@ -30,7 +30,7 @@ const (
 
 func isSmallOperation(kind string) bool {
 	switch kind {
-	case OperationStage, OperationUnstage, OperationIgnore, OperationExclude, OperationTagCreate, OperationTagDelete, OperationDiscardLines, OperationAbsorb:
+	case OperationStage, OperationUnstage, OperationIgnore, OperationExclude, OperationTagCreate, OperationTagDelete, OperationDiscardLines, OperationAbsorb, OperationLFSAttributes:
 		return true
 	}
 	return false

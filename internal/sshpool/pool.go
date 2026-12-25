@@ -57,6 +57,14 @@ func NewManager(dialer Dialer) *Manager {
 // dial has its own context so one caller abandoning a connection cannot cancel
 // another caller that is waiting for it. The last waiter leaving cancels it.
 func (m *Manager) Acquire(ctx context.Context, profile sshworkspace.Profile) (*Lease, error) {
+	return m.AcquireInstead(ctx, profile, nil)
+}
+
+// AcquireInstead is Acquire for a caller whose transport, stale, no longer
+// answers although it has not ended, as after the computer slept: stale is not
+// handed out again, and callers replacing the same one share its successor.
+// Leases of stale keep it until they close.
+func (m *Manager) AcquireInstead(ctx context.Context, profile sshworkspace.Profile, stale *sshworkspace.Client) (*Lease, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -66,6 +74,9 @@ func (m *Manager) Acquire(ctx context.Context, profile sshworkspace.Profile) (*L
 		return nil, ErrClosed
 	}
 	e := m.entries[profile]
+	if e != nil && stale != nil && e.client == stale {
+		e = nil
+	}
 	if e != nil && e.client != nil {
 		// A tab can outlive its SSH connection. Give new leases a fresh
 		// transport while existing leases still refer to the old entry.

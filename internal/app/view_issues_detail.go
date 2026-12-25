@@ -202,9 +202,9 @@ func (a *app) issueComposer(issue forge.Issue, viewer, avatar string) {
 // spoken.
 func (a *app) issueSidebar(detail forge.IssueDetail) {
 	issue := detail.Issue
-	a.panelAssignees(issue.Assignees, true)
-	panelLabels(issue.Labels, func(name string) { styledLabel(name, issue.LabelStyles[name]) })
-	panelMilestone(issue.Milestone)
+	a.panelAssignees(issue.Assignees, true, a.issueFieldButton(issueAssignees))
+	panelLabels(issue.Labels, func(name string) { styledLabel(name, issue.LabelStyles[name]) }, a.issueFieldButton(issueLabels))
+	panelMilestone(issue.Milestone, a.issueFieldButton(issueMilestone))
 	var people []forge.Person
 	seen := map[string]bool{}
 	add := func(name, avatar string) {
@@ -246,21 +246,27 @@ func (a *app) newIssueModal() {
 					ui.Text(tr("New issue")).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
 					iconButton("Close", "Escape", closeIcon, nil, closeModal)
 				})
-				ui.Text(tr("Title")).Style(s.FontWeight(s.Bold))
-				title := textInput(bind(&st.newTitle)).Placeholder(tr("What is the problem or idea?")).OnSubmit(handler(a.submitNewIssue))
-				title.AutoFocus()
-				recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
-				templateField(func() []requestTemplate { return st.templates }, func() string {
-					if st.template == "" {
-						return noTemplate
-					}
-					return st.template
-				}, a.useIssueTemplate)
-				ui.Text(tr("Description")).Style(s.FontWeight(s.Bold))
-				a.writingBox("new-issue", &st.newBody, a.issuesWebURL, 220, tr("Describe it, / for blocks"), tr("Description"), false, func() *ui.TextAreaElement {
-					field := textArea(bind(&st.newBody)).Placeholder(tr("Describe it using Markdown"))
-					field.Label(tr("Description")).Style(s.Width(s.Fill), s.Height(256))
-					return field
+				// A low window scrolls what is written and keeps the buttons.
+				ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(12), s.NoShrink(true)).Children(func() {
+						ui.Text(tr("Title")).Style(s.FontWeight(s.Bold))
+						title := textInput(bind(&st.newTitle)).Placeholder(tr("What is the problem or idea?")).OnSubmit(handler(a.submitNewIssue))
+						title.AutoFocus()
+						recordedField(title.Element).Label(tr("Title")).Style(s.Width(s.Fill))
+						templateField(func() []requestTemplate { return st.templates }, func() string {
+							if st.template == "" {
+								return noTemplate
+							}
+							return st.template
+						}, a.useIssueTemplate)
+						ui.Text(tr("Description")).Style(s.FontWeight(s.Bold))
+						a.writingBox("new-issue", &st.newBody, a.issuesWebURL, 220, tr("Describe it, / for blocks"), tr("Description"), false, func() *ui.TextAreaElement {
+							field := textArea(bind(&st.newBody)).Placeholder(tr("Describe it using Markdown"))
+							field.Label(tr("Description")).Style(s.Width(s.Fill), s.Height(256))
+							return field
+						})
+						a.newIssueFields()
+					})
 				})
 				ui.Show(liveBool(func() bool { return st.createErr != "" }), func() {
 					ui.Text(live(func() string { return st.createErr })).Style(s.TextColor(s.Palette.Danger))

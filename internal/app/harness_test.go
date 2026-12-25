@@ -46,10 +46,13 @@ func (h *harness) settle(t *testing.T) {
 		// this goroutine yields; without it the checks below see "nothing
 		// pending" while the work is still waiting for a turn.
 		yieldToBackground()
-		if h.app.state == stateReady && len(h.updates.done) == 0 {
+		// The updates themselves are asked for, not their wakeups: a wait that ran
+		// two at once leaves a wakeup behind that nothing follows.
+		if h.app.state != stateReady {
+			h.updates.waitForUpdate(t)
+		} else if !h.updates.flushPending() {
 			break
 		}
-		h.updates.waitForUpdate(t)
 		h.app.changed()
 	}
 	h.refresh()
@@ -356,7 +359,7 @@ var commitMenuGroups = func() map[string]string {
 		"Rewrite change": {"Rebase change", "Squash into parent", "Split change", "Restore files from parent",
 			"Abandon change", "Duplicate change", "Absorb into ancestors", "Evolution log"},
 		"Copy": {"Copy commit hash", "Copy short hash", "Copy subject", "Copy commit message",
-			"Copy author", "Copy web URL", "Copy patch", "Copy as Markdown",
+			"Copy author", "Copy web URL", "Copy lazygitGo link", "Copy patch", "Copy as Markdown",
 			"Copy branch name"},
 		"Rewrite history": {"Mark as base commit for rebase", "Cancel marked base commit", "Open Rebase TODO",
 			"Interactive rebase from here", "Edit commit (pause rebase)", "Change author", "Reset author to me", "Add co-author", "Drop commit", "Amend with staged changes",

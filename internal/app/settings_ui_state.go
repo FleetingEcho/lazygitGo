@@ -42,6 +42,7 @@ type settingsUIState struct {
 	hookForm      hookFormState
 	snippetForm   editorSnippetForm
 	formatterForm editorFormatterForm
+	transfer      settingsTransferState
 
 	searchExcludedDirectoryDraft string
 	customAccent                 style.Color
@@ -85,6 +86,7 @@ func (s *settingsUIState) close() {
 	seekSetting("")
 	s.searchQuery = ""
 	s.modifiedOpen = false
+	s.transfer = settingsTransferState{seq: s.transfer.seq + 1}
 	s.formatterForm, s.snippetForm = editorFormatterForm{}, editorSnippetForm{}
 	s.closeCustomEditorForm()
 }
