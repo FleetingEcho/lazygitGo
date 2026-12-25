@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +177,66 @@ func TestDrawnExample(t *testing.T) {
 		if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 			saveScreenshot(t, dir, map[bool]string{true: "mill-night", false: "mill-day"}[dark], tt)
 		}
+	}
+}
+
+// The preview fills the screen, plays on there, and Escape goes back to the dialog.
+func TestEffectPreviewFullScreen(t *testing.T) {
+	waitsForScripts(t)
+	h := menuTestApp(t)
+	checksEffectsApart(t)
+	a := h.app
+	a.openEffectEditor("")
+	h.refresh()
+	a.enterEffectFull()
+	h.refresh()
+	if view := a.effectEditor.preview; !view.full || h.tester.HasText("+10 s") && a.effectPlays() {
+		t.Error("there is an effect to see without any code")
+	}
+	a.leaveEffectFull()
+	a.effectEditor.source = medievalExample
+	h.refresh()
+	h.tester.Advance(effectTyping + time.Millisecond)
+	h.refresh()
+	h.waitFor(t, "effect", a.effectReady)
+	h.refresh()
+	view := &a.effectEditor.preview
+	h.clickButton(t, "View full screen")
+	h.refresh()
+	for range 10 {
+		h.tester.Advance(time.Second / 10)
+	}
+	if script := a.effectEditor.program.script; !view.full || script.frame == nil || script.shown.w < 1000 {
+		t.Fatalf("full %v, drawn for a width of %v", view.full, script.shown.w)
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "effect-full", h.tester)
+	}
+	h.tester.MoveTo(ui.Point{}) // Escape would first close the button's tooltip
+	for _, want := range []bool{true, false} {
+		h.tester.Key(0, ui.KeyEscape)
+		h.refresh()
+		if view.full || a.effectEditor.open != want {
+			t.Fatalf("full %v, open %v, want the dialog open: %v", view.full, a.effectEditor.open, want)
+		}
+		if want {
+			for range 10 {
+				h.tester.Advance(time.Second / 10)
+			}
+			if w := a.effectEditor.program.script.shown.w; w > 600 {
+				t.Errorf("the small preview does not play again: %v wide", w)
+			}
+			if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+				saveScreenshot(t, dir, "effect-small", h.tester)
+			}
+		}
+	}
+}
+
+// The country is one of the app's own effects, to choose without any code.
+func TestMedievalIsBuiltIn(t *testing.T) {
+	if !slices.Contains(backdropEffects[:], [2]string{"country", "Medieval country"}) || sceneFor("country") == nil {
+		t.Error("it is not in the list")
 	}
 }
 

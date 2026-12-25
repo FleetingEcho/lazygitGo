@@ -99,6 +99,8 @@ func addBackdropPreviewWords(all catalogSet) {
 			"%s est net dans cette fenêtre : %d étapes par pixel.",
 			"%s은(는) 이 창에서 선명합니다. 픽셀마다 %d단계입니다.",
 		},
+		"View full screen":                     {"全屏查看", "全螢幕檢視", "全画面で見る", "Ver a pantalla completa", "Voir en plein écran", "전체 화면으로 보기"},
+		"Watch the effect on the whole screen": {"让特效铺满整个屏幕", "讓特效鋪滿整個螢幕", "エフェクトを画面いっぱいに表示します", "Ver el efecto en toda la pantalla", "Voir l’effet sur tout l’écran", "효과를 화면 전체로 봅니다"},
 		"Put what does not move into a function Still, which is drawn only once.": {
 			"把不动的部分放进 Still 函数，它只画一次。",
 			"把不動的部分放進 Still 函式，它只畫一次。",

@@ -60,7 +60,7 @@ func paintSheets(night bool) (sheets countrySheets) {
 		// They are easier to tell from the dark ground with a pale outline.
 		inks.line = s.Hex("#07090d")
 	}
-	figures, err := drawApart((figureSteps+1)*figureCell, int(figureRows)*figureCell, func(p *ui.Painter, left, top float32, _ ui.Rect) {
+	figures, err := drawApart(figuresAcross*figureCell, figuresDown*figureCell, func(p *ui.Painter, left, top float32, _ ui.Rect) {
 		pen := &mapPen{p: p, scale: 1, mapInks: inks, left: -left, top: -top}
 		for row := range figureRows {
 			for step := range figureSteps + 1 {
@@ -550,6 +550,20 @@ func (m *mapPen) paintLand() {
 		m.quill([]mapPoint{{338, 521 + off}, {372, 511 + off}, {408, 507 + off}}, 6, m.mapInks.line)
 		m.quill([]mapPoint{{339, 520 + off}, {372, 510 + off}, {407, 506 + off}}, 3.4, m.rock)
 	}
+	// Where they sit in the evening there are ashes in a ring of stones, and barrels.
+	x, y := countryGreen[0], countryGreen[1]
+	m.fill(m.curve([]mapPoint{{x - 17, y + 1}, {x, y - 7}, {x + 17, y + 1}, {x, y + 9}}, true), shade(m.rock, 0.55))
+	for i := range 9 {
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / 9)
+		m.paint(m.rock, 1.1, m.curve([]mapPoint{{x + 17*cos - 3.4, y + 1 + 8*sin}, {x + 17*cos, y - 2 + 8*sin}, {x + 17*cos + 3.4, y + 1 + 8*sin}, {x + 17*cos, y + 3 + 8*sin}}, true)...)
+	}
+	for _, at := range []mapPoint{{768, 706}, {781, 711}} {
+		x, y := at[0], at[1]
+		m.paint(m.horse, 1.4, m.curve([]mapPoint{{x - 5, y - 15}, {x + 5, y - 15}, {x + 7, y - 7}, {x + 5, y}, {x - 5, y}, {x - 7, y - 7}}, true)...)
+		for _, off := range []float64{-11, -4} {
+			m.quill([]mapPoint{{x - 6, y + off}, {x + 6, y + off}}, 1.6, m.steel)
+		}
+	}
 	type thing struct {
 		y    float64
 		draw func()
@@ -583,7 +597,13 @@ func (m *mapPen) paintLand() {
 	for _, house := range countryHouses {
 		taken = append(taken, [3]float64{house.x, house.y - 8, 52})
 	}
-	taken = append(taken, [3]float64{countryFold[0], countryFold[1], 62}, [3]float64{590, 280, 82}, [3]float64{1300, 250, 215}, [3]float64{1150, 400, 125}, [3]float64{1300, 420, 95}, [3]float64{1470, 390, 125}, [3]float64{countryCamp[0], countryCamp[1], 90})
+	for _, chat := range countryChats() {
+		for _, way := range chat {
+			x, y, _ := way.at(way.long())
+			taken = append(taken, [3]float64{x, y, 24})
+		}
+	}
+	taken = append(taken, [3]float64{countryGreen[0], countryGreen[1], 66}, [3]float64{countryFold[0], countryFold[1], 62}, [3]float64{590, 280, 82}, [3]float64{1300, 250, 215}, [3]float64{1150, 400, 125}, [3]float64{1300, 420, 95}, [3]float64{1470, 390, 125}, [3]float64{countryCamp[0], countryCamp[1], 90})
 	for wood, at := range countryWoods {
 		for i := range int(at[4]) {
 			n := func(k int) float64 { return rainNoise(wood*100+i, 1360+k) }

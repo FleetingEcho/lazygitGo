@@ -550,7 +550,7 @@ Pruébalo en la vista previa antes de guardarlo:
 2. **El tiempo**: **+10 s** y **+1 min** avanzan para ver qué pasa después. El número de la esquina es el `Time` que ve tu código.
 3. **Velocidad y cantidad**: prueba el mínimo y el máximo, porque luego se pueden cambiar en la configuración.
 4. **Nitidez**: la línea bajo **Funciona** dice cómo de nítido se verá en tu ventana. La vista previa es más pequeña, así que un efecto pesado se ve allí más nítido.
-5. **La ventana entera**: pulsa **Guardar y usar** y mira el Inicio. El lápiz junto al efecto te devuelve al código.
+5. **La ventana entera**: el botón junto a **Oscuro** muestra el efecto a pantalla completa; `Escape` vuelve atrás. Después pulsa **Guardar y usar** y mira el Inicio. El lápiz junto al efecto te devuelve al código.
 
 **Muchas cosas en una imagen**: pon todo lo que nunca se mueve, como el suelo, las casas y los árboles, en `func Still(pos vec2) vec4`. Se dibuja una vez y se conserva, así que puede dar mucho más trabajo. `Effect` dibuja encima solo lo que se mueve. `Still` no puede usar `Time`.
 
