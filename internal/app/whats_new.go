@@ -33,6 +33,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "recent-more", title: "Keep repositories out of sight on Home", text: "Move the ones you would rather not show to More, a folded row at the end of the recent list, from the menu of each or several at once.",
+			icon: folderIcon},
 		{id: "markdown-readme", title: "READMEs look as they do on GitHub", text: "Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.",
 			icon: markdownPreviewIcon, try: func(a *app) { a.trySetting(settingsPageEditor, "Load web videos in Markdown") }},
 		{id: "markdown-writing", title: "Write Markdown with more help", text: "Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.",
