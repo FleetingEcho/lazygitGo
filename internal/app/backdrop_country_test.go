@@ -2,23 +2,52 @@ package app
 
 import (
 	"math"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-// Nobody jumps about in the stories, whatever the speed and amount, and those who
-// play in them come and go.
+// countryCompany is who a figure is, whatever they do at the moment.
+func countryCompany(row figureRow) int {
+	switch row {
+	case figureSpear, figureFight, figureHurt:
+		return 1
+	case figureRobber, figureRobs, figureCaptive, figureThief, figureSack, figurePeasant, figureChases:
+		// Who seems a thief may be the owner of the house.
+		return 2
+	case figureHoes, figureSows, figureGleans, figureFlees, figureAtones:
+		return 3
+	case figureShepherd, figureDrives:
+		return 4
+	case figureSheep, figureTrots:
+		return 5
+	case figureSmoke, figureCrow, figureGlow:
+		return -1
+	}
+	return 10 + int(row)
+}
+
+// Nobody leaps, or is gone at once, in any of the tales and from one to the next,
+// whatever the amount.
 func TestCountryStories(t *testing.T) {
 	sheet := ui.Rect{W: 1280, H: 800}
-	for _, amount := range []float64{minTune, 1, maxTune} {
-		var seen [figureRows]bool
-		lead := map[figureRow][2]float64{}
-		for step := range int(2 * countryRound * 5) {
-			now := sceneMoment{sheet: sheet, seconds: 0.2 * float64(step+1), choice: sceneChoice{speed: 1, amount: amount}}
-			knights := 0
-			figures := now.layOutCountry(nil, false)
-			if len(figures) > 600 {
+	const frame, rounds = 0.25, 8
+	var seen [figureRows]bool
+	ends := map[countryKind]map[countryEnd]bool{taleSilver: {}, taleHunt: {}, taleWar: {}, taleTrade: {}}
+	thieves := map[countryThief]bool{}
+	for seed := range 12 {
+		night := seed%3 == 2
+		amount := []float64{1, maxTune, 1, minTune}[seed%4]
+		var before []countryFigure
+		faults := 0
+		for step := range int(rounds * countryRound / frame) {
+			now := sceneMoment{sheet: sheet, seconds: frame * float64(step+1), choice: sceneChoice{speed: 1, amount: amount, seed: seed}}
+			_, tale := countryTales(seed, int(now.seconds/countryRound))
+			ends[tale.kind][tale.end], thieves[tale.thief] = true, true
+			figures := now.layOutCountry(nil, night)
+			if len(figures) > 800 {
 				t.Fatalf("%d figures at %v", len(figures), now.seconds)
 			}
 			for _, f := range figures {
@@ -26,41 +55,195 @@ func TestCountryStories(t *testing.T) {
 					t.Fatalf("at %v: %+v", now.seconds, f)
 				}
 				if f.row == figureGlow {
-					t.Fatalf("a torch burns by day at %v", now.seconds)
-				}
-				seen[f.row] = true
-				if f.row != figureKnight {
+					if !night {
+						t.Fatalf("a torch burns by day at %v", now.seconds)
+					}
 					continue
 				}
-				knights++
-				if last, ok := lead[f.row]; ok && math.Hypot(f.x-last[0], f.y-last[1]) > 0.2*countryGallops*1.6 {
-					t.Fatalf("the knight jumps from %v to %v, %v at %v", last, f.x, f.y, now.seconds)
+				seen[f.row] = true
+			}
+			lost := func(from, to []countryFigure, what string) {
+				for _, a := range from {
+					who := countryCompany(a.row)
+					// At the gate they come out of the dark.
+					if gate := math.Abs(a.x-countryPeak[0]) < 40 && a.y < 285; gate {
+						continue
+					}
+					if who < 0 || a.alpha < 0.45 || a.x < 20 || a.x > countryW-20 || a.y < 20 || a.y > countryH-20 {
+						continue
+					}
+					nearest := math.Inf(1)
+					for _, b := range to {
+						if countryCompany(b.row) == who {
+							nearest = min(nearest, math.Hypot(a.x-b.x, a.y-b.y))
+						}
+					}
+					if nearest > 1.7*countryGallops*frame && faults < 5 {
+						faults++
+						t.Errorf("seed %d, %+v, %.1f into it: figure %d at %.0f, %.0f %s", seed, tale, math.Mod(now.seconds, countryRound), a.row, a.x, a.y, what)
+					}
 				}
-				lead[f.row] = [2]float64{f.x, f.y}
 			}
-			if knights > 1 {
-				t.Fatalf("%d knights at %v", knights, now.seconds)
+			if before != nil {
+				lost(before, figures, "is gone")
+				lost(figures, before, "is there at once")
 			}
-			if knights == 0 {
-				clear(lead)
-			}
+			before = figures
 		}
-		for row, ok := range seen {
-			if !ok {
-				t.Errorf("amount %v: no figure %d in either story", amount, row)
+	}
+	for row, ok := range seen {
+		if !ok {
+			t.Errorf("no figure %d in any tale", row)
+		}
+	}
+	if len(ends[taleSilver]) != 4 || len(ends[taleHunt]) != 2 || len(ends[taleWar]) == 0 || len(ends[taleTrade]) != 2 || len(thieves) != 4 {
+		t.Errorf("not every end was told: %v, %v", ends, thieves)
+	}
+}
+
+// All of a tale are gone before the next begins.
+func TestCountryStoriesEnd(t *testing.T) {
+	for seed := range 80 {
+		for round := range 6 {
+			for _, amount := range []float64{1, maxTune} {
+				now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: float64(round+1)*countryRound - 0.1, choice: sceneChoice{speed: 1, amount: amount, seed: seed}}
+				_, tale := countryTales(seed, round)
+				for _, f := range now.layOutCountry(nil, true) {
+					switch f.row {
+					case figureKnight, figureRobber, figureRobs, figureFight, figureCart, figureDray, figureRider, figureCaptain, figureCaptive, figureHurt, figureFlees, figureThief, figureSack, figureChases, figureWolf, figureTrots, figureDrives, figureWares, figureTrader:
+						t.Fatalf("figure %d is still at %.0f, %.0f as %+v ends, amount %v", f.row, f.x, f.y, tale, amount)
+					}
+				}
 			}
 		}
 	}
 }
 
-// The robbers are gone, and the troop has left, before their story ends.
-func TestCountryStoriesEnd(t *testing.T) {
-	for _, round := range []float64{1, 2} {
-		now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: round*countryRound - 0.1, choice: sceneChoice{speed: 1, amount: 1}}
-		for _, f := range now.layOutCountry(nil, true) {
-			switch f.row {
-			case figureKnight, figureRobber, figureRobs, figureFight, figureCart, figureDray, figureRider, figureCaptain:
-				t.Errorf("figure %d is still at %.0f, %.0f as round %v ends", f.row, f.x, f.y, round)
+// One tale leads to the next, and the first is any of those told in peace.
+func TestCountryTalesFollow(t *testing.T) {
+	told, atoned, firsts := map[countryEnd]int{}, false, map[countryKind]int{}
+	for seed := range 300 {
+		_, first := countryTales(seed, 0)
+		if firsts[first.kind]++; first.uneasy || first.kind == taleHunt {
+			t.Fatalf("seed %d begins with %+v", seed, first)
+		}
+		for round := 1; round < 30; round++ {
+			before, tale := countryTales(seed, round)
+			told[tale.end]++
+			if tale.number != round || tale.uneasy != before.after {
+				t.Fatalf("%+v follows %+v", tale, before)
+			}
+			if robbed := before.kind == taleSilver && before.end == endRobbed; robbed && (!tale.uneasy || tale.kind != taleHunt) {
+				t.Fatalf("%+v follows the robbery", tale)
+			}
+			if tale.kind == taleHunt && !tale.uneasy || tale.kind == taleWar && (tale.uneasy || before.kind == taleWar) {
+				t.Fatalf("%+v follows %+v", tale, before)
+			}
+			if tale.kind == taleTrade && (tale.uneasy || before.kind == taleTrade) {
+				t.Fatalf("%+v follows %+v", tale, before)
+			}
+			// One who gets away is with the robbers until they are caught, and one
+			// who is caught pays for it before the next comes.
+			if before.thief == thiefAway && !tale.joined || before.end == endWon && tale.joined || before.thief == thiefCaught && tale.caught != round {
+				t.Fatalf("%+v follows %+v", tale, before)
+			}
+			if tale.pays(round) {
+				atoned = true
+				if tale.thief != thiefNone {
+					t.Fatalf("another thief comes: %+v", tale)
+				}
+			}
+			if tale.kind == taleHunt && tale.after != (tale.end == endLost) {
+				t.Fatalf("%+v", tale)
+			}
+		}
+	}
+	for _, kind := range []countryKind{taleSilver, taleWar, taleTrade} {
+		if firsts[kind] < 60 {
+			t.Errorf("of 300 runs %d begin with %d", firsts[kind], kind)
+		}
+	}
+	if len(told) != 8 || !atoned {
+		t.Errorf("told %v", told)
+	}
+}
+
+// Another speed changes how fast the country goes on, and not where all are.
+func TestCountryDoesNotLeap(t *testing.T) {
+	// The wagon is on its way in this one.
+	seed := 0
+	for firstTale(seed).kind != taleSilver {
+		seed++
+	}
+	pace, seconds := &effectPace{}, 0.0
+	moment := func(speed float64) sceneMoment {
+		seconds += 1.0 / 30
+		pace.follow(1, seconds, speed, 0)
+		return sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: seconds, ahead: pace.ahead, sway: pace.sway, pace: pace, choice: sceneChoice{speed: speed, amount: 1, seed: seed}}
+	}
+	layOut := func(now sceneMoment) (at [][2]float64) {
+		for _, f := range now.layOutCountry(nil, false) {
+			if f.row == figureCart || f.row == figureKnight {
+				at = append(at, [2]float64{f.x, f.y})
+			}
+		}
+		return at
+	}
+	for range 60 * 30 {
+		moment(1)
+	}
+	before := layOut(moment(1))
+	for _, speed := range []float64{3, 0.25, 2} {
+		after := layOut(moment(speed))
+		if len(after) == 0 || len(after) != len(before) {
+			t.Fatalf("%d figures after %d at speed %v", len(after), len(before), speed)
+		}
+		for i := range after {
+			if off := math.Hypot(after[i][0]-before[i][0], after[i][1]-before[i][1]); off > 12 {
+				t.Errorf("a figure leaps %.0f at speed %v", off, speed)
+			}
+		}
+		before = after
+	}
+}
+
+// What the GPU draws can be drawn by the Tester too.
+func TestCountryShaders(t *testing.T) {
+	t.Cleanup(func() { setBackdrop(appSettings{}) })
+	before := shadersRun
+	shadersRun = func(*ui.Painter) bool { return true }
+	t.Cleanup(func() { shadersRun = before })
+	shots, frames := os.Getenv("MYGO_SHOTS"), 30
+	if shots != "" {
+		frames = 5 * 30
+	}
+	for _, effect := range []string{"country"} {
+		a, tt, _ := newScreenshotHarness(t, true)
+		a.settings.BackdropInLight = true
+		for _, dark := range []bool{true, false} {
+			tt.SetDark(dark)
+			picture := func(effect string) int {
+				a.settings.BackdropEffect = effect
+				a.settingsChanged()
+				redraw()
+				for range frames {
+					tt.Advance(time.Second / 30)
+				}
+				sum := 0
+				for _, v := range tt.Image().Pix {
+					sum += int(v)
+				}
+				return sum
+			}
+			if picture("") == picture(effect) {
+				t.Errorf("%s does not show, dark %v", effect, dark)
+			}
+			if shots != "" {
+				name := effect + "-light"
+				if dark {
+					name = effect + "-dark"
+				}
+				saveScreenshot(t, shots, name, tt)
 			}
 		}
 	}

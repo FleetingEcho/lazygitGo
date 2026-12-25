@@ -542,6 +542,33 @@ Press `Ctrl+,` or use the title bar button.
 
 If a very large repository is slow, run **Optimize repository performance** from the Command Palette.
 
+### Make and test your own background effect
+
+**Settings → Appearance → Background effect → Customize** opens the editor. Paste the code of an effect, or press **View AI prompt**, add what you want at its end, give it to any AI assistant and paste the whole answer back. The code is checked as soon as you stop typing.
+
+Test it in the preview before you keep it:
+
+1. **Both themes**: switch between **Light** and **Dark**. Colors that glow at night are often too pale by day.
+2. **Time**: **+10 s** and **+1 min** skip ahead, to see what happens later. The number in the corner is the `Time` your code sees.
+3. **Speed and amount**: try the lowest and the highest, as these can be set in the settings later.
+4. **Sharpness**: the line under **It works** says how sharp it will be in your window. The preview is smaller, so a heavy effect looks sharper there than it will be.
+5. **The whole window**: press **Save and use** and look at Home. The pencil beside the effect takes you back to the code.
+
+**Many things in one picture**: put all that never moves, such as the ground, houses and trees, into `func Still(pos vec2) vec4`. It is drawn once and kept, so it may be far more work. `Effect` then draws only what moves, over it. `Still` cannot use `Time`.
+
+**Two kinds of code**: a shader works out the color of every pixel, for light, clouds and water. A drawing, which starts with `import "draw"`, paints shapes, figures and pictures in plain Go, for landscapes, buildings and people with a story. Above the prompt you choose the one to ask for.
+
+**Start from a large one**: with an empty editor, press **Medieval country**. You get the app's own effect whole, in one file that draws exactly the same, to change as you like.
+
+**Is it safe?** The code runs in a sandbox: it can only draw and calculate, not read files, use the network or start anything. Its time and memory are limited for every picture, and it is tried in a process of its own first. One that breaks a limit is turned off, and the app goes on.
+
+| Message | What to do |
+| --- | --- |
+| A line is marked | Correct that line, or send **Copy a prompt to fix it** to the assistant |
+| It looks soft | Move what stands still into `Still`, or send **Copy a prompt to make it sharper** |
+| Compiling took too long | Press **Try again** if the computer was busy; otherwise use fewer loops and shorter lists |
+| Flashing lights | Make changes of light slower. Quick flashing can trigger seizures |
+
 ## Common questions
 
 **An action failed. Why?** Click the red line in the status bar, or open the command log with `Ctrl+L`.

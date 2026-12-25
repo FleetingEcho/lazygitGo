@@ -36,6 +36,8 @@ type mapPen struct {
 	mapInks
 	// What is drawn is moved by x and y after it is made zoom times as large, 0 for as it is.
 	x, y, zoom float64
+	// left and top are how many pixels the corner of p is into the picture.
+	left, top float32
 	// strokes counts them, for each to tremble in its own way.
 	strokes int
 }
@@ -123,7 +125,7 @@ func (m *mapPen) line(width float64, points ...mapPoint) {
 // place is where a point is, in pixels.
 func (m *mapPen) place(q mapPoint) (x, y float32) {
 	zoom := cmp.Or(m.zoom, 1)
-	return float32((q[0]*zoom + m.x) * m.scale), float32((q[1]*zoom + m.y) * m.scale)
+	return float32((q[0]*zoom+m.x)*m.scale) - m.left, float32((q[1]*zoom+m.y)*m.scale) - m.top
 }
 
 func (m *mapPen) fill(points []mapPoint, ink s.Color) {

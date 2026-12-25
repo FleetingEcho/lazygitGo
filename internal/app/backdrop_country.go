@@ -3,17 +3,20 @@ package app
 import (
 	"cmp"
 	"math"
+	"runtime/debug"
 	"slices"
 	"sync"
+	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 )
 
 // The medieval country is seen aslant from above: a village along its road, fields,
-// woods, a stream and a castle. It never changes, so it is painted once, on a
-// canvas. Who moves about in it is in backdrop_country_story.go.
+// woods, a stream and a castle. It never changes, so it is painted once, away from
+// the window as it is many shapes (drawApart), and gets its grain on a canvas. Who moves about in it is in backdrop_country_story.go.
 
 // countryW and countryH are the size of the country, in its own units. It covers
 // the window, which cuts off what is too much of it.
@@ -23,8 +26,94 @@ var countryCanvas = sync.OnceValue(func() *ui.Canvas {
 	return ui.NewCanvas(int(countryW*countryFine), int(countryH*countryFine))
 })
 
-// countryPainted is what the canvases hold.
-var countryPainted struct{ done, night bool }
+// countrySheets are the shapes of the country, and the figures.
+type countrySheets struct {
+	land, figures *ui.Bitmap
+	err           error
+}
+
+// countryPainted is what the canvas and figures hold. job is what is being painted, for
+// a night if jobNight is set.
+var countryPainted struct {
+	done, night bool
+	figures     *ui.Bitmap
+	job         chan countrySheets
+	jobNight    bool
+}
+
+// countryPatience is how long the window waits for them. Tests wait for all.
+var countryPatience = scriptWait
+
+// paintSheets paints what paintCountry shows, on any goroutine.
+func paintSheets(night bool) (sheets countrySheets) {
+	inks := mapDay
+	if night {
+		inks = mapNight
+	}
+	land, err := drawApart(int(countryW*countryFine), int(countryH*countryFine), func(p *ui.Painter, left, top float32, _ ui.Rect) {
+		(&mapPen{p: p, scale: countryFine, mapInks: inks, left: -left, top: -top}).paintLand()
+	})
+	if err != nil {
+		return countrySheets{err: err}
+	}
+	if night {
+		// They are easier to tell from the dark ground with a pale outline.
+		inks.line = s.Hex("#07090d")
+	}
+	figures, err := drawApart((figureSteps+1)*figureCell, int(figureRows)*figureCell, func(p *ui.Painter, left, top float32, _ ui.Rect) {
+		pen := &mapPen{p: p, scale: 1, mapInks: inks, left: -left, top: -top}
+		for row := range figureRows {
+			for step := range figureSteps + 1 {
+				pen.figure(row, step)
+			}
+		}
+	})
+	if err != nil {
+		return countrySheets{err: err}
+	}
+	return countrySheets{land: ui.NewBitmap(land), figures: ui.NewBitmap(figures)}
+}
+
+// readyCountry has the country painted for the theme, away from the window, and reports
+// whether there is one to show. Until it is there, the one before stays.
+func readyCountry(p *ui.Painter, night bool) bool {
+	c := &countryPainted
+	late := time.After(countryPatience)
+	for !c.done || c.night != night {
+		if c.job == nil {
+			job := make(chan countrySheets, 1)
+			c.job, c.jobNight = job, night
+			go func() {
+				var sheets countrySheets
+				defer func() {
+					if fault := recover(); fault != nil {
+						sheets.err = safego.Fault(fault)
+					}
+					job <- sheets
+				}()
+				sheets = paintSheets(night)
+			}()
+		}
+		select {
+		case sheets := <-c.job:
+			c.job = nil
+			if sheets.err != nil {
+				panic(sheets.err)
+			}
+			c.done, c.night, c.figures = true, c.jobNight, sheets.figures
+			inks := mapDay
+			if c.night {
+				inks = mapNight
+			}
+			countryCanvas().Draw(p, safeCanvas(func(cp *ui.Painter) { (&mapPen{p: cp, scale: countryFine, mapInks: inks}).paintCountry(sheets.land) }))
+			safeAfterFunc(time.Second, debug.FreeOSMemory) // it took far more than it keeps
+		case <-late:
+			p.AnimationFrameRate(backdropRate)
+			return c.done
+		}
+	}
+	return true
+}
 
 // The ways of the country. Whoever travels keeps to them.
 var (
@@ -414,11 +503,22 @@ func (m *mapPen) church(x, y float64) {
 	m.line(1.6, mapPoint{x - 28, y - 39 - h}, mapPoint{x - 20, y - 39 - h})
 }
 
-// paintCountry paints the whole country.
-func (m *mapPen) paintCountry() {
+// paintCountry paints the whole country, whose shapes are on land, with the grain of
+// the ground and of the old paper.
+func (m *mapPen) paintCountry(land *ui.Bitmap) {
 	sheet := ui.Rect{W: float32(countryW * m.scale), H: float32(countryH * m.scale)}
 	m.p.Fill(sheet, m.grass, 0)
 	countryGround().Draw(m.p, sheet, shader.Options{Uniforms: map[string]any{"Dark": shade(m.grass, 0.78), "Light": shade(m.grass, 1.16)}})
+	m.p.ImageRegion(land, sheet, sheet, ui.ImageOptions{})
+	dark := float32(0)
+	if m.night {
+		dark = 1
+	}
+	countryAge().Draw(m.p, sheet, shader.Options{Uniforms: map[string]any{"Night": dark}})
+}
+
+// paintLand paints its shapes.
+func (m *mapPen) paintLand() {
 	for i, field := range countryFields {
 		m.farmland(field, i)
 	}
@@ -505,11 +605,6 @@ func (m *mapPen) paintCountry() {
 	for _, thing := range things {
 		thing.draw()
 	}
-	dark := float32(0)
-	if m.night {
-		dark = 1
-	}
-	countryAge().Draw(m.p, sheet, shader.Options{Uniforms: map[string]any{"Night": dark}})
 }
 
 // holds reports whether the field has x and y in it.

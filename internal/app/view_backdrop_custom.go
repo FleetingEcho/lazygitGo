@@ -22,13 +22,18 @@ type effectEditorState struct {
 	// setting names the effect that is changed, "" for a new one.
 	setting string
 	// promptOpen is the prompt on show over the dialog.
-	promptOpen   bool
+	promptOpen bool
+	// promptDrawn has it be the one for a drawn effect.
+	promptDrawn  bool
 	name, source string
 	// checked is the code the state below is of.
 	checked  string
 	checking bool
 	fault    string
-	program  *effectProgram
+	// slow is a fault that another try may not have.
+	slow    bool
+	program *effectProgram
+	preview effectPreview
 	// accepted is code that flashes and that the user chose to see.
 	accepted string
 	cancel   context.CancelFunc
@@ -41,7 +46,7 @@ const effectTyping = 400 * time.Millisecond
 func (a *app) openEffectEditor(setting string) {
 	a.closeEffectEditor()
 	state := &a.effectEditor
-	*state = effectEditorState{open: true, turn: state.turn + 1}
+	*state = effectEditorState{open: true, turn: state.turn + 1, preview: effectPreview{speed: 1, amount: 1}}
 	delete(a.jsonEditors, &state.source) // its undo steps are of other code
 	if effect, ok := customEffectNow(setting); ok {
 		state.setting, state.name, state.source = setting, effect.name, effect.source
@@ -77,7 +82,8 @@ func (a *app) checkEffectSource() {
 		state.cancel = nil
 	}
 	state.turn++
-	state.checked, state.fault, state.program, state.checking = source, "", nil, source != ""
+	state.checked, state.fault, state.slow, state.program, state.checking = source, "", false, nil, source != ""
+	state.preview.seconds, state.preview.painted = 0, time.Time{}
 	if source == "" {
 		return
 	}
@@ -96,11 +102,18 @@ func (a *app) checkEffectSource() {
 			if err != nil {
 				state.fault = err.Error()
 				if known := (*effectError)(nil); errors.As(err, &known) {
+					state.slow = known.slow
 					a.markEffectError(known.line, known.text)
 				}
 			}
 		})
 	}()
+}
+
+// retryEffectSource tries the same code once more.
+func (a *app) retryEffectSource() {
+	a.effectEditor.checked = ""
+	a.checkEffectSource()
 }
 
 // markEffectError underlines the line of the code that is wrong, or none for 0.
@@ -207,6 +220,7 @@ func (a *app) effectEditorModal() {
 			title = "Edit background effect"
 		}
 		window := ui.Current()
+		state.preview.dark = window.Theme().Dark
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
@@ -241,7 +255,11 @@ func (a *app) effectEditorModal() {
 				})
 				ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(18), s.Align(s.Stretch)).Children(func() {
 					ui.Column().Style(s.Width(0), s.Grow(3), s.MinWidth(0), s.MinHeight(0), s.Gap(8)).Children(func() { a.effectEditorCode() })
-					ui.Column().Style(s.Width(0), s.Grow(2), s.MinWidth(0), s.MinHeight(0), s.Gap(8)).Children(a.effectEditorResult)
+					ui.Column().Style(s.Width(0), s.Grow(2), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+						ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+							ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(a.effectEditorResult)
+						})
+					})
 				})
 				ui.Divider()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
@@ -283,7 +301,12 @@ func (a *app) effectPromptModal() {
 	state := &a.effectEditor
 	closePrompt := func() { state.promptOpen = false }
 	modalOverlay(func() bool { return state.open && state.promptOpen }, func() {
-		prompt := effectPrompt()
+		prompt := func() string {
+			if state.promptDrawn {
+				return effectDrawPrompt()
+			}
+			return effectPrompt()
+		}
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
@@ -302,13 +325,22 @@ func (a *app) effectPromptModal() {
 					})
 					iconButton("Close", "Escape", closeIcon, nil, closePrompt)
 				})
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+					for _, kind := range []struct {
+						name, hint string
+						drawn      bool
+					}{{"Light and weather", "A shader: glow, clouds, water, simple shapes", false}, {"Scenes and figures", "A drawing: landscapes, buildings, people, stories", true}} {
+						settingsOptionButton(tr(kind.name), func() bool { return state.promptDrawn == kind.drawn }).Label(tr(kind.name)).Tooltip(tr(kind.hint)).
+							OnClick(handler(func() { state.promptDrawn = kind.drawn }))
+					}
+				})
 				ui.ScrollView().Label(tr("Prompt")).Focusable().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.BorderWidth(1),
 					s.BorderColor(s.Palette.Border), cornerRadius(6), s.Background(s.Palette.Surface)).Children(func() {
-					ui.Text(prompt).Selectable().Style(s.Width(s.Fill), s.Padding(10, 12), a.effectCodeFont(), smallText(1))
+					ui.Text(live(prompt)).Selectable().Style(s.Width(s.Fill), s.Padding(10, 12), a.effectCodeFont(), smallText(1))
 				})
 				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
 					ui.Spacer()
-					iconTextButton("Copy prompt", effectPromptHint, copyIcon, true, func() { a.copyEffectText(prompt, effectPromptHint) })
+					iconTextButton("Copy prompt", effectPromptHint, copyIcon, true, func() { a.copyEffectText(prompt(), effectPromptHint) })
 				})
 			})
 		})
@@ -321,6 +353,7 @@ func (a *app) effectEditorCode() {
 	effectStep("Code", func() {
 		ui.Show(live(func() bool { return strings.TrimSpace(state.source) == "" }), func() {
 			iconTextButton("Try an example", "Start from a small effect that works", sparkIcon, false, func() { state.source = effectExample })
+			iconTextButton("Medieval country", "Start from the medieval country, all of it in one file", sparkIcon, false, func() { state.source = medievalExample })
 		})
 		iconTextButton("View AI prompt", "Read and copy the prompt for an AI assistant", eyeIcon, false, func() { state.promptOpen = true })
 	})
@@ -340,43 +373,12 @@ func (a *app) effectEditorCode() {
 // effectEditorResult is the effect running, or why it does not.
 func (a *app) effectEditorResult() {
 	state := &a.effectEditor
-	effectStep("Preview", nil)
-	began := time.Time{}
-	ui.DynamicOn(live(func() *effectProgram {
-		if a.effectFlashes() != "" {
-			return nil
-		}
-		return state.program
-	}), func(program *effectProgram) {
-		began = time.Time{}
-		ui.Box().Label(tr("Preview")).Style(s.Width(s.Fill), s.Height(260), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8),
-			s.Background(s.Palette.Background)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
-			if program == nil || program.fault != "" {
-				return
-			}
-			if began.IsZero() {
-				began = p.Now()
-			}
-			seconds := 0.0
-			if !p.ReduceMotion() {
-				seconds = p.Now().Sub(began).Seconds()
-				p.AnimationFrameRate(backdropRate)
-			}
-			clipPaint(p, r, chromeRadius(8), func() { program.paint(p, r, seconds, 1, 1) })
-			if fault := program.fault; fault != "" && a.update != nil {
-				go a.update(func() {
-					if state.program == program {
-						state.fault = fault
-					}
-				})
-			}
-		}))
-	})
+	a.effectPreviewPane()
 	type result struct {
-		checking, ready bool
-		fault, flashes  string
+		checking, ready, slow bool
+		fault, flashes        string
 	}
-	ui.DynamicOn(live(func() result { return result{state.checking, a.effectReady(), state.fault, a.effectFlashes()} }), func(now result) {
+	ui.DynamicOn(live(func() result { return result{state.checking, a.effectReady(), state.slow, state.fault, a.effectFlashes()} }), func(now result) {
 		switch {
 		case now.checking:
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -388,6 +390,9 @@ func (a *app) effectEditorResult() {
 				s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.4))).Children(func() {
 				ui.Text(tr("This effect cannot be loaded")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 				ui.Text(now.fault).Selectable().Style(s.Width(s.Fill))
+				if now.slow {
+					iconTextButton("Try again", "Check the same code once more", refreshIcon, false, a.retryEffectSource)
+				}
 				iconTextButton("Copy a prompt to fix it", "Send the error back to the assistant", copyIcon, false,
 					func() {
 						a.copyEffectText(effectFixPrompt(state.fault, state.checked), "Paste it into any AI assistant")
@@ -407,6 +412,7 @@ func (a *app) effectEditorResult() {
 				ui.Icon(commitIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success))
 				ui.Text(tr("It works")).Style(s.TextColor(s.Palette.Success))
 			})
+			a.effectSharpnessNote(state.program)
 			if state.program.flash == flashFast {
 				ui.Text(state.program.flash.reason()).Style(s.Width(s.Fill), s.TextColor(s.Palette.Warning), smallText(1))
 			}
@@ -421,7 +427,7 @@ func (a *app) effectEditorResult() {
 // backdropEffects are the effects of the app itself, with "" for none.
 var backdropEffects = [...][2]string{{"", "None"}, {"stars", "Stars"}, {"rain", "Rain"}, {"snow", "Snow"}, {"petals", "Cherry blossom"},
 	{"leaves", "Falling leaves"}, {"bubbles", "Bubbles"}, {"fireflies", "Fireflies"}, {"lanterns", "Sky lanterns"}, {"aurora", "Aurora"},
-	{"ink", "Ink landscape"}, {"bamboo", "Bamboo shadows"}, {"koi", "Koi pond"}, {"country", "Medieval country"}, {"circuit", "Power lines"}, {"fireworks", "Fireworks"}}
+	{"ink", "Ink landscape"}, {"country", "Medieval country"}, {"circuit", "Power lines"}, {"fireworks", "Fireworks"}}
 
 // backdropNames are their names.
 func backdropNames() []string {

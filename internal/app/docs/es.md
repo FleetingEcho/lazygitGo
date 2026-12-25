@@ -540,6 +540,33 @@ Los **Comandos personalizados** expanden `{{branch}}`, `{{commit}}`, `{{file}}`,
 
 Si un repositorio muy grande va lento, ejecuta **Optimizar el rendimiento del repositorio** desde la Paleta de comandos.
 
+### Crea y prueba tu propio efecto de fondo
+
+**Configuración → Apariencia → Efecto de fondo → Personalizar** abre el editor. Pega el código de un efecto, o pulsa **Ver instrucciones para la IA**, añade al final lo que quieres, dáselo a cualquier asistente y pega la respuesta entera. El código se comprueba en cuanto dejas de escribir.
+
+Pruébalo en la vista previa antes de guardarlo:
+
+1. **Los dos temas**: cambia entre **Claro** y **Oscuro**. Los colores que brillan de noche suelen ser demasiado pálidos de día.
+2. **El tiempo**: **+10 s** y **+1 min** avanzan para ver qué pasa después. El número de la esquina es el `Time` que ve tu código.
+3. **Velocidad y cantidad**: prueba el mínimo y el máximo, porque luego se pueden cambiar en la configuración.
+4. **Nitidez**: la línea bajo **Funciona** dice cómo de nítido se verá en tu ventana. La vista previa es más pequeña, así que un efecto pesado se ve allí más nítido.
+5. **La ventana entera**: pulsa **Guardar y usar** y mira el Inicio. El lápiz junto al efecto te devuelve al código.
+
+**Muchas cosas en una imagen**: pon todo lo que nunca se mueve, como el suelo, las casas y los árboles, en `func Still(pos vec2) vec4`. Se dibuja una vez y se conserva, así que puede dar mucho más trabajo. `Effect` dibuja encima solo lo que se mueve. `Still` no puede usar `Time`.
+
+**Dos tipos de código**: un sombreador calcula el color de cada píxel, para luz, nubes y agua. Un dibujo, que empieza con `import "draw"`, pinta formas, figuras e imágenes en Go normal, para paisajes, edificios y personas con una historia. Encima del prompt eliges cuál pedir.
+
+**Empieza por uno grande**: con el editor vacío, pulsa **Comarca medieval**. Recibes entero el efecto de la propia aplicación, en un solo archivo que dibuja exactamente lo mismo, para cambiarlo a tu gusto.
+
+**¿Es seguro?** El código se ejecuta en un entorno aislado: solo puede dibujar y calcular, no leer archivos, usar la red ni iniciar nada. Su tiempo y su memoria tienen un límite en cada imagen, y antes se prueba en un proceso aparte. El que supera un límite se apaga, y la aplicación sigue.
+
+| Mensaje | Qué hacer |
+| --- | --- |
+| Una línea marcada | Corrige esa línea, o copia las instrucciones para arreglarlo y envíalas al asistente |
+| Se ve borroso | Pasa a `Still` lo que no se mueve, o usa **Copiar instrucciones para hacerlo más nítido** |
+| La compilación tardó demasiado | Pulsa **Reintentar** si el equipo estaba ocupado; si no, usa menos bucles y listas más cortas |
+| Destellos | Haz más lentos los cambios de luz. Los destellos rápidos pueden provocar convulsiones |
+
 ## Preguntas frecuentes
 
 **¿Por qué falló una acción?** Haz clic en la línea roja de la barra de estado o abre el registro de comandos con `Ctrl+L`.
