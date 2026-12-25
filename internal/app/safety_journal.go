@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	s "github.com/egoist/mygo/style"
 
 	"slices"
@@ -202,78 +201,6 @@ func emptyJournalState(title, hint string) {
 		if hint != "" {
 			ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.TextAlign(s.Center), s.MaxWidth(440))
 		}
-	})
-}
-
-// safetyJournalBody lists what the journal recorded as cards: a dot for what
-// the entry means, the action and when it ran, and an Undo where one is safe.
-func (a *app) safetyJournalBody() {
-	ui.DynamicOn(live(func() string { return a.journalNotice }), func(notice string) {
-		if notice != "" {
-			ui.Text(notice).Selectable().Style(s.TextColor(s.Palette.Warning))
-		}
-	})
-	ui.DynamicOn(live(func() string {
-		return fmt.Sprintf("%d %q %+v", a.safetyJournalLevel(), a.journalReveal, a.snapshot.Operations)
-	}), func(string) {
-		reveal := a.journalReveal
-		a.journalReveal = ""
-		if len(a.snapshot.Operations) == 0 {
-			hint := "Discards, resets, rebases, branch deletions, dropped stashes and patch applications appear here. Safe recovery is revalidated before every Undo."
-			switch a.safetyJournalLevel() {
-			case repository.SafetyEssential:
-				hint = "Staging, discarded lines, hard reset, Continue, Skip and Abort appear here."
-			case repository.SafetyOff:
-				hint = "Nothing is recorded while the safety journal is off."
-			}
-			emptyJournalState("Nothing recorded yet", hint)
-			return
-		}
-		window := ui.Current()
-		for _, record := range a.snapshot.Operations {
-			a.safetyJournalRow(record, reveal != "" && record.ID == reveal, window)
-		}
-		ui.Text(fmt.Sprintf(tr("%d journal entries"), len(a.snapshot.Operations))).
-			Style(s.TextColor(s.Palette.TextMuted), smallText(2))
-	})
-}
-
-func (a *app) safetyJournalRow(record repository.OperationRecord, targeted bool, window *ui.Context) {
-	row := ui.Row().Style(s.Width(s.Fill), s.MinHeight(58), s.Align(s.Center), s.Gap(12), s.Padding(9, 12), s.NoShrink(true),
-		s.Background(s.Palette.Surface), themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }))
-	if targeted {
-		row.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
-		row.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
-	}
-	row.Children(func() {
-		ui.Box().Style(s.Width(8), s.Height(8), cornerRadius(4), s.Background(journalStatusColor(ui.Untrack(window.Theme), record)))
-		ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(record.Summary).Style(s.SingleLine(true)).Tooltip(record.Summary)
-			detail := time.Unix(record.CreatedAt, 0).Format("2006-01-02 15:04")
-			if scope := a.journalScopeDetail(record); scope != "" {
-				detail += " · " + scope
-			}
-			if heads := operationHeadDetail(record); heads != "" {
-				detail += " · " + heads
-			}
-			ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).Tooltip(detail)
-			if record.Error != "" {
-				ui.Text(record.Error).Style(s.TextColor(s.Palette.Danger), smallText(2), s.SingleLine(true)).Tooltip(record.Error)
-			}
-		})
-		tooltip := tr("A recovery copy is also listed under Recovery & checkpoints.")
-		if record.Snapshot == nil {
-			tooltip = operationStatusLabel(record)
-		} else if record.UndoStartedAt != 0 && record.AfterSnapshot != nil {
-			tooltip = tr("Both before and after recovery points remain available for review.")
-		}
-		pillBadge(operationStatusLabel(record)).Tooltip(tooltip)
-		if record.CanUndo() {
-			iconButton(tr("Undo")+" "+record.ID, "Recheck the repository, then undo this exact operation", undoIcon,
-				func() bool { return a.actionBusy }, func() { a.confirmUndoOperation(record) })
-		}
-		iconButton(tr("Delete")+" "+record.ID, "Delete this safety journal entry", trashIcon,
-			func() bool { return a.actionBusy || !record.CanDelete() }, func() { a.confirmDeleteOperation(record) })
 	})
 }
 

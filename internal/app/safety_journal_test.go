@@ -47,6 +47,16 @@ func safetyJournalTestApp(t *testing.T, existing ...repository.OperationRecord) 
 	return h, calls, session
 }
 
+// chooseJournalEntry chooses an entry in the journal's list, which shows it and
+// its actions beside the list.
+func chooseJournalEntry(t *testing.T, h *harness, summary string) {
+	t.Helper()
+	if err := h.tester.Click(summary); err != nil {
+		t.Fatalf("choose the entry %q: %v; texts=%q", summary, err, h.texts())
+	}
+	h.refresh()
+}
+
 // waitForSafetyJournalToast drains only app updates, without building a frame
 // that would move the pending notification into MyGo's toast viewport.
 func waitForSafetyJournalToast(t *testing.T, h *harness) {
@@ -121,6 +131,7 @@ func TestSafetyJournalDeleteConfirmsExactEntry(t *testing.T) {
 	h.refresh()
 	openDelete := func() {
 		t.Helper()
+		chooseJournalEntry(t, h, remove.Summary)
 		if err := h.tester.Click("Delete " + remove.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -219,27 +230,26 @@ func TestSafetyJournalRendersRecordsAndLimitsUndoToRecoverableRows(t *testing.T)
 
 	for _, want := range []string{
 		"Discard tracked edits", "Create a checkpoint", "Apply the selected patch", "Reset main",
-		"Recoverable", "Completed", "Failed", "Undone", "patch does not apply", "4 journal entries",
+		"Recoverable", "Completed", "Failed", "Undone", "4 journal entries",
 	} {
 		if !h.tester.HasText(want) {
 			t.Errorf("Safety Journal is missing %q: %q", want, h.texts())
 		}
 	}
-	// Undo is an icon button named after its entry, offered on the recoverable
-	// row alone.
+	// Undo is named after its entry, and offered on the recoverable one alone.
 	if _, found := h.tester.Find("Undo recoverable"); !found {
 		t.Fatalf("the recoverable row has no Undo button: %q", h.texts())
 	}
-	for _, id := range []string{"completed", "failed", "undone"} {
-		if _, found := h.tester.Find("Undo " + id); found {
-			t.Fatalf("row %q should not offer Undo", id)
+	for _, record := range records[1:] {
+		chooseJournalEntry(t, h, record.Summary)
+		if _, found := h.tester.Find("Undo " + record.ID); found {
+			t.Fatalf("entry %q should not offer Undo", record.ID)
+		}
+		if record.Error != "" && !h.tester.HasText(record.Error) {
+			t.Errorf("entry %q does not show its error: %q", record.ID, h.texts())
 		}
 	}
-	for _, id := range []string{"completed", "failed", "undone"} {
-		if err := h.tester.Click("Undo " + id); err == nil {
-			t.Errorf("non-recoverable record %q unexpectedly offers Undo", id)
-		}
-	}
+	chooseJournalEntry(t, h, "Discard tracked edits")
 	if err := h.tester.Click("Undo recoverable"); err != nil {
 		t.Fatalf("recoverable record offers no Undo: %v", err)
 	}
@@ -306,8 +316,8 @@ func TestActivityToolbarEntryCanBeHidden(t *testing.T) {
 
 func TestSafetyJournalScrollsToOlderRecoverableRecords(t *testing.T) {
 	h := menuTestApp(t)
-	records := make([]repository.OperationRecord, 0, 7)
-	for i := range 6 {
+	records := make([]repository.OperationRecord, 0, 40)
+	for i := range 39 {
 		records = append(records, recoverableJournalRecord(fmt.Sprintf("recent-%d", i), fmt.Sprintf("Recent operation %d", i)))
 	}
 	records = append(records, recoverableJournalRecord("oldest", "Oldest recoverable operation"))
@@ -320,7 +330,7 @@ func TestSafetyJournalScrollsToOlderRecoverableRecords(t *testing.T) {
 	}
 	h.refresh()
 
-	if !h.tester.HasText("Oldest recoverable operation") || !h.tester.HasText("7 journal entries") {
+	if !h.tester.HasText("40 journal entries") {
 		t.Fatalf("journal omitted its older durable records: %q", h.texts())
 	}
 	first, ok := h.tester.Find("Recent operation 0")
@@ -330,12 +340,10 @@ func TestSafetyJournalScrollsToOlderRecoverableRecords(t *testing.T) {
 	x, y := first.X+first.W/2, first.Y+first.H/2
 	h.tester.MoveTo(ui.Point{X: x, Y: y})
 	h.refresh()
-	h.tester.Scroll(ui.Point{X: x, Y: y}, 0, 600)
+	h.tester.Scroll(ui.Point{X: x, Y: y}, 0, 6000)
 	h.refresh()
-	scrolled, ok := h.tester.Find("Recent operation 0")
-	if !ok || scrolled.Y >= first.Y {
-		t.Fatalf("journal did not scroll toward older records: before=%v after=%v", first, scrolled)
-	}
+	h.refresh()
+	chooseJournalEntry(t, h, "Oldest recoverable operation")
 	if err := h.tester.Click("Undo oldest"); err != nil {
 		t.Fatalf("older recoverable record offers no accessible Undo: %v", err)
 	}

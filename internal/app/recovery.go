@@ -26,7 +26,7 @@ func (a *app) recoveryModal() {
 	// on that question must not dismiss it too.
 	covered := func() bool {
 		trackUI()
-		return a.confirm != nil || a.showSafetyJournalWarning
+		return a.confirm != nil || a.showSafetyJournalWarning || a.showBackupForm
 	}
 	modalOverlay(func() bool { return a.showRecoveryModal }, func() {
 		closeModal := handler(func() { a.showRecoveryModal = false })
@@ -40,8 +40,8 @@ func (a *app) recoveryModal() {
 		})
 		back.OverlayShortcut(0, ui.KeyEscape, dismiss)
 		back.Children(func() {
-			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Recovery & checkpoints")).Style(s.Width(680), s.Height(580),
-				s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(88)), s.Padding(20), s.Gap(12),
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Recovery & checkpoints")).Style(s.Width(1240), s.Height(780),
+				s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(90)), s.Padding(20), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
 			panel.OnPressOutside(safeEvent0(dismiss))
@@ -50,11 +50,11 @@ func (a *app) recoveryModal() {
 				recordedInput(ui.Tabs(bind(&a.savedWorkPanel), tr("Recovery"), tr("Safety Journal")).Element).
 					Label(tr("Recovery sections"))
 				a.safetyJournalNotice()
-				ui.ScrollView().TrackScroll(lazyScroll(&a.journalScroll)).
-					Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
-					ui.Column().Role(ui.RoleRegion).Label(tr("Recovery & checkpoints")).
-						Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 6, 4, 0)).Children(func() {
-						ui.Show(live(func() bool { return a.savedWorkPanel == 1 }), a.safetyJournalBody, a.recoveryBody)
+				ui.Show(live(func() bool { return a.savedWorkPanel == 1 }), a.safetyJournalBody, func() {
+					ui.ScrollView().TrackScroll(lazyScroll(&a.journalScroll)).
+						Style(s.Width(s.Fill), s.Grow(1), s.Shrink(1), s.MinHeight(0)).Children(func() {
+						ui.Column().Role(ui.RoleRegion).Label(tr("Recovery & checkpoints")).
+							Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 6, 4, 0)).Children(a.recoveryBody)
 					})
 				})
 				// The bottom bar: the journal switch on the left, Done on the right.
@@ -79,7 +79,7 @@ func (a *app) recoveryHeader() {
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Text(tr("Recovery & checkpoints")).Style(s.FontSize(18), s.FontWeight(s.Bold))
-			mutedNote(tr("Recovery points and undo for your actions"))
+			mutedNote(tr("See what will change before you bring anything back"))
 		})
 		iconButton("Close", "Escape", closeIcon, nil, func() { a.showRecoveryModal = false })
 	})

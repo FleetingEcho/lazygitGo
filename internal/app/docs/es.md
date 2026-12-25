@@ -345,6 +345,8 @@ Elige iconos, etiquetas o modo guiado en **Configuración → Comportamiento**.
 - **Reflog**: consulta estados anteriores; crea una rama, haz checkout o restablece desde ellos.
 - **Diario de seguridad**: registra pasos que se pueden deshacer. El nivel predeterminado, **Esencial**, cubre la preparación de cambios, las líneas descartadas, los resets hard y las acciones de continuar, omitir o abortar. **Completo** crea además un punto de restauración antes de casi todas las demás acciones, lo que puede ser lento en un repositorio grande. Cambia el nivel en **Actividad y recuperación** o en Configuración.
 
+Elige una entrada para ver ese momento antes de recuperar nada: la rama, lo que estaba preparado y en qué difiere cada archivo de ahora. Puedes deshacerlo todo, recuperar solo algunos archivos o crear una rama ahí.
+
 No se puede deshacer si el repositorio ha cambiado desde entonces, para no sobrescribir trabajo más reciente.
 
 El **registro de comandos** (`Ctrl+L`) guarda cada comando de Git y su salida. El **Centro de actividad** (`Cmd/Ctrl+Shift+A`) reúne comandos, tareas y avisos de todos los repositorios.
