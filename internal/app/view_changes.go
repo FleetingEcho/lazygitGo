@@ -1093,6 +1093,8 @@ func (a *app) changesCommitMenu(menu *ui.Menu) {
 	menu.Separator()
 	menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
 		Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
+	menu.Item(tr(commitSplitLabel)).Tooltip(tr(commitSplitDetail)).
+		Disabled(!a.canSplitCommit()).OnClick(handler(a.openCommitSplit))
 }
 
 func (a *app) changesStashMenu(menu *ui.Menu) {

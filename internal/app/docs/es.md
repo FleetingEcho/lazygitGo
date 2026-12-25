@@ -193,6 +193,14 @@ Haz clic en tu nombre al pie de la barra lateral para ver con qué identidad hac
 
 ¿Corriges algo que un commit anterior hizo mal? Prepara la corrección y elige **Absorber los cambios preparados** en **⋯ → Commit** o en la paleta de comandos. La vista previa muestra el commit que tocó por última vez las líneas de cada bloque; puedes enviarlo a un commit más reciente o dejarlo preparado. Solo se ofrecen commits sin enviar salvo que marques **Incluir commits enviados (requiere push forzado)**. Los archivos del disco no cambian y se puede deshacer.
 
+### Dividir los cambios en varios commits
+
+¿Hiciste varias cosas a la vez? Elige **Dividir en varios commits** en **⋯ → Commit** o en la paleta de comandos. Los archivos se agrupan por su nombre y por lo que antes se confirmó junto. Mueve archivos entre commits, únelos, reordénalos o deja algo fuera, escribe los mensajes y créalos todos de una vez. Si hay algo preparado, solo se divide eso. Cada archivo va entero en un solo commit.
+
+### Plegar un diff por función
+
+El botón **Plegar los diffs por función**, sobre un diff, muestra cada función modificada como una línea con su nombre y sus líneas añadidas y quitadas. Haz clic en ella para leer los cambios. Funciona con los lenguajes habituales; los cambios fuera de una función siguen visibles.
+
 ## Historial y grafo
 
 - **Historial**: commits de la rama actual, con archivos y diffs.
@@ -546,6 +554,8 @@ Lo que hizo cada hook (pasó, encontró, preguntó, bloqueó) aparece en el regi
 Los **Comandos personalizados** expanden `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` y más, y pueden tener atajos.
 
 Si un repositorio muy grande va lento, ejecuta **Optimizar el rendimiento del repositorio** desde la Paleta de comandos.
+
+**Revisión del repositorio**, en la Paleta de comandos, informa del espacio que ocupa el historial, sus archivos grandes, los commits que no están en ningún remoto, los árboles de trabajo sin carpeta, las ramas cuya rama remota se eliminó y los stashes antiguos. No cambia nada; cada línea lleva a la página que lo resuelve.
 
 ### Crea y prueba tu propio efecto de fondo
 

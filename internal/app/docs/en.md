@@ -194,6 +194,14 @@ Click your name at the bottom of the sidebar to see who this repository commits 
 
 Fixing something an earlier commit got wrong? Stage the fix, then choose **Absorb staged changes** under **⋯ → Commit** or from the Command Palette. A preview shows the commit that last touched each hunk's lines; you can send a hunk to a newer commit or keep it staged. Only unpushed commits are offered unless you tick **Include pushed commits (needs a force push)**. Files on disk are not changed, and Undo takes it back.
 
+### Split changes into several commits
+
+Did several things at once? Choose **Split into several commits** under **⋯ → Commit** or from the Command Palette. Files are grouped by their names and by what was committed together before. Move files between the commits, join, reorder or leave some out, write the messages, then make them all at once. If anything is staged, only that is divided. A file always goes into one commit as a whole.
+
+### Fold a diff by function
+
+The **Fold diffs by function** button above a diff shows each changed function as one line with its name and line counts. Click a line to read its changes. It works for common languages; changes outside a function stay visible.
+
 ## History and graph
 
 - **History**: the commits of the current branch, with their files and diffs.
@@ -548,6 +556,8 @@ Press `Ctrl+,` or use the title bar button.
 **Custom commands** expand `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` and more, and can have shortcuts.
 
 If a very large repository is slow, run **Optimize repository performance** from the Command Palette.
+
+**Repository health check** in the Command Palette reports the space the history takes, large files in it, commits that are on no remote, worktrees without a folder, branches whose remote branch is gone and old stashes. It changes nothing; each line leads to the page that deals with it.
 
 ### Make and test your own background effect
 

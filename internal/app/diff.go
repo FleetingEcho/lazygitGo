@@ -80,6 +80,9 @@ func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, d
 	language := editor.LanguageFor(file.Path)
 	state.Old.SetLanguage(language)
 	state.New.SetLanguage(language)
+	if diffFoldFunctions.Load() {
+		foldDiffFunctions(state)
+	}
 	return state, nil
 }
 
@@ -324,6 +327,7 @@ func (a *app) diffWrapButton() {
 		ui.Icon(diffWrapIcon).Style(s.FontSize(14))
 	})
 	a.diffMovedLinesButton()
+	a.diffFoldFunctionsButton()
 }
 
 // shownDiff is the diff a pane is showing, with what the full-window view

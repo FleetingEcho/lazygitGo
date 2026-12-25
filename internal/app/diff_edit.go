@@ -144,6 +144,7 @@ func (a *app) adoptDiffViewer(path string) {
 	a.configureCodeBlame(document)
 	// Staging lines goes by the patch, which typing leaves behind.
 	diff.Editable = true
+	foldDiffFunctions(diff) // typing moves the lines its functions are on
 	diff.LineSelection, diff.OnLineSelection = false, nil
 	diff.Annotations, diff.RenderAnnotation = nil, nil
 	a.diffEdit.diff, a.diffEdit.path = diff, path
@@ -194,7 +195,7 @@ func (a *app) editOnClick(view ui.Element, path string) {
 		}
 		clicked = false
 		diff := a.diffState
-		if diff == nil || a.hunkMode || a.lineSelectMode || !a.diffViewerFocused() {
+		if diff == nil || a.hunkMode || a.lineSelectMode || !a.diffViewerFocused() || !diff.Focused() {
 			return
 		}
 		// A click on a line number picks lines to stage.

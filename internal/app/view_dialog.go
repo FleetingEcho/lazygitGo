@@ -50,8 +50,8 @@ func (a *app) dialogCoveredBy(label string) bool {
 		return false
 	case "Commit description":
 		return a.authorCard.open
-	case "Sync stack":
-		if a.confirm != nil || a.settingsUI.open { // the push hooks' answer
+	case "Sync stack", commitSplitLabel:
+		if a.confirm != nil || a.settingsUI.open { // the hooks' answer
 			return true
 		}
 	case "Push":

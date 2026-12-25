@@ -241,6 +241,7 @@ func (s *shell) pushSettings(a *app) {
 	a.diffWrap = s.settings.DiffWrap
 	diffConnectors.Store(!s.settings.DiffConnectorsOff)
 	diffMovedLines.Store(s.settings.ShowMovedLines)
+	diffFoldFunctions.Store(s.settings.DiffFoldFunctions)
 	singleFolderFoldingOff.Store(s.settings.NoFoldSingleFolders)
 	if a.workbench == nil {
 		a.commitDetailsLayout = s.settings.CommitDetailsLayout
