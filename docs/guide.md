@@ -810,6 +810,18 @@ to offer file locking. LFS cannot be managed in a jj repository.
 
 In the Markdown editing preview, drag across table cells to select a range. Open Settings to try Focus mode or Typewriter mode. Double-click an image to enlarge it. Press Cmd/Ctrl+Shift+O to jump to a heading.
 
+### Writing Markdown
+
+Open a Markdown file's preview and choose **Edit in the Markdown preview** to write in it as in a document.
+
+- **Link a file:** type `[[` and choose one of the repository's Markdown files. Clicking the link opens it. GitHub shows `[[links]]` as links in wikis only.
+- **Name a person or a day:** type `@`. An author whose GitHub account is not known is written without the `@`.
+- **Spelling:** misspelled words are marked with the system's dictionaries; right-click one for suggestions. Turn it off with **Settings → Editor → Check spelling in Markdown**.
+- **Export as HTML**, in the preview's toolbar, saves the document with its unsaved edits as one file with its local pictures in it. Pictures from outside the repository or of a remote one are left out.
+- **Lists:** an item moves, copies and deletes with what is nested under it. `Tab` and `Shift+Tab`, or dragging sideways, change its level.
+- **Pictures and files:** drop or paste them, several at once, and choose to copy them beside the document or link them where they are.
+- **Tables** can be sorted by a column, from the table's menu. Rest the pointer on a link to see its real address.
+
 ### Local history
 
 Right-click a workspace file and choose **Local history → Create checkpoint**. To capture previous versions on editor saves and detected external refreshes of clean open files, enable **Record workspace history this session**. Automatic recording starts off. **Show history** opens a comparison. Browse with **Older** and **Newer**, then **Restore to editor** to make one undoable edit. Normal auto-save settings still apply.

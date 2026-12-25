@@ -391,8 +391,6 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 
 - `Cmd/Ctrl+P` quick open, `Cmd/Ctrl+S` save, `Cmd/Ctrl+W` close the file tab.
 - Syntax highlighting, language servers (**Settings → LSP**), blame, Markdown preview and editing.
-- The Markdown preview draws Mermaid diagrams, plays videos and sounds linked by a relative path, folds sections and lets you choose its font size and line height.
-- The Markdown editor completes `[[` with the repository's Markdown files and `@` with people and days, marks misspelled words with the system's dictionaries (**Settings → Editor**), and exports the document as one HTML file with its local pictures in it. GitHub shows `[[links]]` as links in wikis only.
 - Right-click the file tree to create, rename or delete; drag to move.
 - Renaming or moving a file in the tree updates the imports that point to it, when a running language server supports it.
 - **Auto-save** saves a changed file 3 seconds after you stop typing. Turn it off or change the delay in **Settings → Editor**.
@@ -402,6 +400,19 @@ The badge menu also manages workspaces, sparse paths and jj diagnostics. To add 
 - A project's `.editorconfig` is honored: indentation and tab width while you type, and line endings, trailing white space and the final newline when you save with `Cmd/Ctrl+S`.
 - Language servers (**Settings → LSP**) include Java (needs Java 25), Kotlin (needs Java 17), Swift (comes with the Swift toolchain) and Dart (comes with the Dart SDK).
 - Right-click code for **Format Document**; `Cmd/Ctrl+Alt+C` copies a line reference.
+
+### Writing Markdown
+
+Open a Markdown file's preview and choose **Edit in the Markdown preview** to write in it as in a document.
+
+- **Link a file:** type `[[` and choose one of the repository's Markdown files. Clicking the link opens it. GitHub shows `[[links]]` as links in wikis only.
+- **Name a person or a day:** type `@`. An author whose GitHub account is not known is written without the `@`.
+- **Spelling:** misspelled words are marked with the system's dictionaries; right-click one for suggestions. Turn it off with **Settings → Editor → Check spelling in Markdown**.
+- **Export as HTML**, in the preview's toolbar, saves the document with its unsaved edits as one file with its local pictures in it. Pictures from outside the repository or of a remote one are left out.
+- **Lists:** an item moves, copies and deletes with what is nested under it. `Tab` and `Shift+Tab`, or dragging sideways, change its level.
+- **Pictures and files:** drop or paste them, several at once, and choose to copy them beside the document or link them where they are.
+- **Tables** can be sorted by a column, from the table's menu. Rest the pointer on a link to see its real address.
+- The Markdown preview draws Mermaid diagrams, plays videos and sounds linked by a relative path, folds sections and lets you choose its font size and line height.
 
 ### Search the workspace
 

@@ -391,8 +391,6 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 
 - `Cmd/Ctrl+P` apertura rápida, `Cmd/Ctrl+S` guardar, `Cmd/Ctrl+W` cerrar la pestaña.
 - Resaltado de sintaxis, servidores de lenguaje (**Configuración → LSP**), blame, vista previa y edición de Markdown.
-- La vista previa de Markdown dibuja diagramas Mermaid, reproduce vídeos y sonidos enlazados con rutas relativas, pliega secciones y permite elegir el tamaño de fuente y la altura de línea.
-- El editor de Markdown completa `[[` con los archivos Markdown del repositorio y `@` con personas y días, marca las palabras mal escritas con los diccionarios del sistema (**Configuración → Editor**) y exporta el documento como un solo archivo HTML con sus imágenes locales. GitHub solo muestra los `[[enlaces]]` como enlaces en las wikis.
 - Clic derecho en el árbol para crear, renombrar o eliminar; arrastra para mover.
 - Al renombrar o mover un archivo en el árbol se actualizan las importaciones que lo usan, si un servidor de lenguaje en ejecución lo admite.
 - El **guardado automático** guarda un archivo modificado 3 segundos después de dejar de escribir. Desactívalo o cambia el retraso en **Configuración → Editor**.
@@ -402,6 +400,19 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 - Se respeta el `.editorconfig` del proyecto: sangría y ancho de tabulación mientras escribes, y finales de línea, espacios finales y salto de línea final al guardar con `Cmd/Ctrl+S`.
 - Los servidores de lenguaje (**Configuración → LSP**) incluyen Java (requiere Java 25), Kotlin (requiere Java 17), Swift (viene con la cadena de herramientas de Swift) y Dart (viene con el SDK de Dart).
 - Haz clic derecho en el código para **Dar formato al documento**; `Cmd/Ctrl+Alt+C` copia una referencia de línea.
+
+### Escribir Markdown
+
+Abre la vista previa de un archivo Markdown y elige **Editar en la vista previa de Markdown** para escribir en ella como en un documento.
+
+- **Enlazar un archivo:** escribe `[[` y elige uno de los archivos Markdown del repositorio. Al hacer clic en el enlace, se abre. GitHub solo muestra los `[[enlaces]]` como enlaces en las wikis.
+- **Nombrar a una persona o un día:** escribe `@`. Un autor cuya cuenta de GitHub no se conoce se escribe sin la `@`.
+- **Ortografía:** las palabras mal escritas se marcan con los diccionarios del sistema; haz clic derecho en una para ver sugerencias. Desactívalo en **Configuración → Editor → Revisar la ortografía en Markdown**.
+- **Exportar como HTML**, en la barra de la vista previa, guarda el documento, con los cambios sin guardar, en un solo archivo con sus imágenes locales. Las imágenes de fuera del repositorio o de uno remoto no se incluyen.
+- **Listas:** un elemento se mueve, copia y elimina con lo que tiene anidado. `Tab` y `Shift+Tab`, o arrastrar hacia los lados, cambian su nivel.
+- **Imágenes y archivos:** arrástralos o pégalos, varios a la vez, y elige copiarlos junto al documento o enlazarlos donde están.
+- **Las tablas** se pueden ordenar por una columna desde el menú de la tabla. Deja el puntero sobre un enlace para ver su dirección real.
+- La vista previa de Markdown dibuja diagramas Mermaid, reproduce vídeos y sonidos enlazados con rutas relativas, pliega secciones y permite elegir el tamaño de fuente y la altura de línea.
 
 ### Buscar en el proyecto
 
