@@ -3,7 +3,7 @@
 [English overview](../README.md) · [简体中文概览](../README-CN.md)
 
 [Terminal setup](#open-a-repository-from-the-terminal) · [Workflows](#common-workflows) ·
-[Recovery and assisted review](#operation-recovery-history-and-assisted-review) ·
+[Recovery and history](#operation-recovery-history-and-assisted-review) ·
 [Shortcuts](#keyboard) · [Development](#development)
 
 ## Repositories inside WSL
@@ -51,7 +51,8 @@ The list can be searched by name or image. The eye button beside a container hid
 Files of SSH workspaces and containers are edited as local ones are. Unsaved
 text is kept on this computer and comes back after a crash, auto-save and
 **Local history** work, and the `.editorconfig` files of the workspace are read
-from the host. **Format on save** stays local.
+from the host. **Format on save** and **Organize imports on save** work too; the
+formatters and language servers run on the host.
 
 ## Language servers of a remote workspace
 
@@ -164,15 +165,15 @@ their package installer.
 | --- | --- |
 | Clone and open a repository | On Home, choose **Clone** or press `C`. Enter an HTTPS, SSH, or scp-like URL, optionally choose a branch, and select a native destination parent. **Clone and open** shows Git's real progress and opens the completed repository. **Choose from your account…** lists the repositories of a GitHub, GitLab or Gitea / Forgejo account to pick from: those in **Git hosting settings**, or the ones `gh` and `glab` are signed in to. Escape cancels Git without deleting the destination. Credential-bearing URLs are rejected; authentication uses your configured Git credential helpers or SSH agent. For large repositories, **Clone mode** chooses **Blobless** (`--filter=blob:none`: full history, file contents on demand), **Treeless** (`--filter=tree:0`: commits only) or **Shallow** (`--depth`, with a commit count). **Fetch only the cloned branch** adds `--single-branch`, and **Sparse checkout folders** checks out only the listed folders in cone mode. If the sparse step fails, the clone still opens and a notice explains why. |
 | Put a local repository online | In **Add remote**, choose **Create online…**, or run **Create a repository online** from the command palette. Pick the account, owner, name and visibility (private unless you change it). lazygitGo creates it on GitHub, GitLab or Gitea / Forgejo, adds it as a remote and, when it is the first one, pushes the current branch through your push hooks. |
-| Open a plain folder | At the top of Home, switch **Open mode** to **Editor**, then enter or browse to a folder. The workspace shows only **Editor**, with the file tree, content search and replace, editing and saving, structural file operations, and the local terminal. lazygitGo does not initialize Git or change your saved section visibility. **Recent folders** is independent of **Recent repositories**, including when the same path appears in both; Editor recents persist across restarts. If the selected folder already belongs to a Git repository, it opens the full Git workspace instead. |
+| Open a plain folder | Open it on Home as you would a repository. The workspace shows only **Editor**, with the file tree, content search and replace, editing and saving, structural file operations, and the local terminal. A notice offers **Initialize Git**; nothing is created unless you accept, and **Never show again** hides the offer for good. Plain folders are listed with the others under **Recent repositories**. If the folder already belongs to a Git repository, it opens the full Git workspace instead. |
 | Open an SSH workspace | On Home, choose **SSH or Docker** → **SSH**, then select or edit a profile. Or type an address on Home or after `lazygitgo`: `ssh://user@host/path`, `docker://container/path`, `podman://container/path`, or `wsl://Ubuntu/path` on Windows; a host with no saved profile opens the form, filled in. Agent, private-key, and password authentication are supported; secrets use the OS keychain when available and otherwise remain session-only. Unknown host keys require confirmation and changed keys are rejected. Git, files, search, terminals, and transfers execute directly on the remote Linux host without a local mirror or server agent. |
 | Use the right name and email | In **Settings → Git identities**, give a folder or a server (optionally with an owner, such as `gitlab.com/team`) its own name, email and signing key. lazygitGo shows the exact lines first, keeps a copy of each file, and writes ordinary `includeIf` rules to your global Git configuration, with one small file for each identity in `~/.config/git/identities`; identities you wrote yourself are listed too. Server rules need Git 2.36 or newer. Click your name at the bottom of the sidebar to see where the author comes from or to choose one for this repository alone. When the email does not fit the repository's server, a notice above the commit message offers the right identity or **Keep**; it never blocks the commit. SSH keys and commits already made are not changed. |
 | Stage selected lines | Click diff line numbers, then **Stage**. Shift-click selects a range; Escape clears the selection. **Select changes** (or `m` in the diff) shows the hunk actions and the line row together; the selected lines are listed by number, highlighted all at once, and can also be discarded (after confirmation) or copied as a patch. |
 | Build a Custom Patch | In History or Graph, use `Ctrl+B` on a commit or historical file to add canonical whole-file patches. In its diff, press `v` to start selecting lines (their numbers can then be clicked too), pick changed lines and press `Space`, or press `A` for the current hunk. Press `B` to review the basket, preview the combined patch, then export it, apply it atomically to the working tree without staging, or send it to another worktree. This never rewrites history. Different commits cannot contribute changes to the same old/new path; additions, deletions, renames, binary files, and mode-only changes require whole-file selection. |
-| Copy changes to another worktree | Open a changed file's menu and choose **Send file to worktree…**, or choose **Send to worktree…** in Custom Patch Builder. Change Courier freezes the selected patch, previews it against an existing destination worktree, and reports conflicts without writing. A clean delivery applies atomically as unstaged destination changes; the source and all commit history remain unchanged. To target an unchecked-out branch, create a worktree for it first. |
-| Maintain linked worktrees | Open **Worktrees** to create, search, open, lock, unlock, move, or remove linked checkouts. Right-click a worktree to open it in the current window or a new tab, open it in your editor, open a worktree terminal or system terminal there, show it in the file manager, or copy its path. **Compare with current worktree** diffs the two HEADs; **Fetch worktree** and **Pull worktree…** update a checkout without switching to it. Locked and stale records are marked in both the list and details. **Repair metadata** fixes worktree links after repositories or checkouts move; **Prune stale records…** removes only administrative records whose directories are gone. **Force remove…** is separately confirmed and can delete a dirty or locked checkout, so review its path and changes first. Over SSH, a worktree opens on the same remote host, and the local-only actions (system terminal, file manager) are hidden. |
-| Apply an external patch | In **Changes**, choose **Apply patch…** or press `Ctrl+I`, then select a `.patch` or `.diff` file. Review its files, diagnostics and text before applying. Clean patches apply atomically to the working tree and stay unstaged; conflicted patches cannot be applied. Cancel or Discard Patch changes neither the repository nor the source file. |
-| Exchange mailbox patches | Export selected commits from their History context menu or the batch-actions menu into a local folder as `format-patch` files. Import a patch series with **Changes → Apply mailbox patch…**. The import runs like `git am --3way`: authors and messages are preserved, context drift gets a three-way fallback, and conflicts use the normal Continue/Abort controls. |
+| Copy changes to another worktree | Open a changed file's menu and choose **Send file to worktree**, or choose **Send to worktree** in Custom Patch Builder. Change Courier freezes the selected patch, previews it against an existing destination worktree, and reports conflicts without writing. A clean delivery applies atomically as unstaged destination changes; the source and all commit history remain unchanged. To target an unchecked-out branch, create a worktree for it first. |
+| Maintain linked worktrees | Open **Worktrees** to create, search, open, lock, unlock, move, or remove linked checkouts. Right-click a worktree to open it in the current window or a new tab, open it in your editor, open a worktree terminal or system terminal there, show it in the file manager, or copy its path. **Compare with current worktree** diffs the two HEADs; **Fetch worktree** and **Pull worktree** update a checkout without switching to it. Locked and stale records are marked in both the list and details. **Repair worktree metadata** fixes worktree links after repositories or checkouts move; **Prune stale worktree records** removes only administrative records whose directories are gone. **Force remove worktree** is separately confirmed and can delete a dirty or locked checkout, so review its path and changes first. Over SSH, a worktree opens on the same remote host, and the local-only actions (system terminal, file manager) are hidden. |
+| Apply an external patch | In **Changes**, choose **Apply patch** or press `Ctrl+I`, then select a `.patch` or `.diff` file. Review its files, diagnostics and text before applying. Clean patches apply atomically to the working tree and stay unstaged; conflicted patches cannot be applied. Cancel or Discard Patch changes neither the repository nor the source file. |
+| Exchange mailbox patches | Export selected commits from their History context menu or the batch-actions menu into a local folder as `format-patch` files. Import a patch series with **Changes → Apply mailbox patch**. The import runs like `git am --3way`: authors and messages are preserved, context drift gets a three-way fallback, and conflicts use the normal Continue/Abort controls. |
 | Merge a branch | In Branches, right-click a branch and choose **Merge into current**, then pick how: **Default** (a fast-forward when possible, otherwise a merge commit, following your Git configuration), **Fast-forward only** (refused when the branches have diverged), **Merge commit** (`--no-ff`) or **Squash** (stages the changes without committing; commit them yourself, with nothing else staged beforehand). Before you confirm, the dialog says whether a fast-forward is possible and lists the files that would conflict, without touching the working tree (conflict prediction needs Git 2.38 or newer). |
 | Catch a secret before committing | When the staged changes add what looks like a private key or an access token, a file such as `.env`, or a file of 10 MB or more, **Commit** lists the findings and asks first. **Commit anyway** continues. The check looks for recognisable formats only, so it does not replace a dedicated secret scanner. |
 | Edit a file in its diff | In **Changes**, click the code on the new side of an unstaged diff and type (or press the pencil above it). While the cursor is there, every key goes to the text, so page shortcuts do not fire; `Escape` leaves editing. `Cmd/Ctrl+S` saves; until then the tab shows a dot, and closing it, pressing **Done** or quitting asks whether to save. Staging asks too, since Git stages only what is saved. If another program changed the file meanwhile, you choose between **Reload** and **Overwrite**. The staged side, deleted, binary and conflicted files are not edited here. |
@@ -183,15 +184,15 @@ their package installer.
 | Resolve a repeated conflict once | Turn on **Remember conflict resolutions** in **Changes → More actions** or the Command Palette. This is Git's rerere. A conflict resolved before comes back already resolved and marked so; check it and mark it resolved, or choose **Show the conflict again**. |
 | Follow one function | Right-click inside a function in the editor and choose **Function history**. The language server says where the function is; without one, put the cursor on its name. |
 | Look past reformatting in blame | List the commits to skip in `.git-blame-ignore-revs` at the repository's root; blame reads it by itself. Line history does not skip them. |
-| Find when code changed | **Search code changes** ignores whitespace by default: code is found however it is spaced or wrapped, blanks coming or going between words and marks, while two words stay two. Case still counts. Several lines of code can be pasted at once, and the expand button in the box opens a larger editor. Turn **Ignore whitespace** off to match exactly, spaces, tabs and line breaks included. A path follows the file or folder back through renames, and files in UTF-16, GBK, Big5, Shift-JIS, EUC or Windows-1252 are searched like UTF-8 ones. A regular expression reads UTF-8 only. **Changed lines** finds commits that added or removed a line holding the text; **Occurrence count** finds those that changed how often it appears, and takes several lines. A merge is listed only for what it changed beyond merging. A path does not follow renames, and **Changed lines** does not read binary files. |
+| Find when code changed | **Search code changes** ignores whitespace by default: code is found however it is spaced or wrapped, blanks coming or going between words and marks, while two words stay two. Case still counts. Several lines of code can be pasted at once, and the expand button in the box opens a larger editor. Turn **Ignore whitespace** off to match exactly, spaces, tabs and line breaks included. A path follows the file or folder back through renames, and files in UTF-16, GBK, Big5, Shift-JIS, EUC or Windows-1252 are searched like UTF-8 ones. A regular expression reads UTF-8 only. **Changed lines** finds commits that added or removed a line holding the text; **Occurrence count** finds those that changed how often it appears, and takes several lines. A merge is listed only for what it changed beyond merging. |
 | Find the commits that changed a file | Open the filter in History, Graph or Branches and fill **Path** with a file, a folder or a glob such as `*.go`. A bare name matches at any depth. It combines with the other fields. To search the changed code itself, use **Search code changes** in the History filter. |
 | Save a commit search | In **History**, **Graph** or **Branches**, fill out **Filter commits**, open **Saved filters**, enter a name and choose **Save filter**. Choosing a saved filter fills the form so you can adjust it before searching. **Update filter** replaces the named filter. The trash button asks for confirmation. The three pages share filters within a worktree. Branches always uses the selected branch, and only Graph uses the internal refs option. |
 | Pause and edit an older commit | Select the commit in History or Graph, press `e`, and confirm **Edit commit**. The later commits are replayed up to that point, and the rebase pauses with the chosen commit checked out. Edit or amend it, then press **Continue**; **Abort** restores the original history. |
 | Bisect a regression | In History or Graph, right-click a known-bad commit and start bisect, naming a known-good revision. Use **Good** / **Bad** / **Skip** for each tested revision from the banner or commit menu. Git reports the first bad commit. **Reset bisect** returns to your original checkout. |
 | Automate a bisect | In a local Git bisect with the standard good/bad terms, choose **Automate bisect** in the banner. Enter a trusted shell command such as `go test ./...` and choose **Run tests**. It runs from the repository root on each candidate. Exit 0 marks good, 1–124 marks bad, 125 skips that commit, and other results stop the run. **View log** shows commands, revisions, verdicts and output. **Stop tests** keeps existing marks so you can continue by hand. Review any edits left by the command before resuming. Use **Reset bisect** when finished. |
 | Resume work when reopening a repository | **Settings → Behavior → Resume my workspace** is on by default. Closing a repository saves its current page, commit filters and selection locally. History, Graph and Branches restore the selected commit and file and the list position. Changes remembers its file, side and filters. The editor restores the active file and cursor. An explicit navigation request takes priority. The tabs themselves reopen at launch through **Reopen my repositories when the app starts**, also on by default. |
-| Move work to a new branch | In Branches, right-click the checked-out branch and choose **Move unpushed commits to new branch…**. lazygitGo creates the new branch with those commits, rewinds the original branch to the fork point from its upstream or the default branch, and checks out the new branch. Commit or stash tracked changes first. This requires an upstream or a recognizable default branch. |
-| Review or open a pull request | Open **Pull Request** and select a request to read its details and checks. The current branch’s menu also has **Open pull request in browser** for its existing request. **New pull request** opens one from the app; on Bitbucket the button opens the web page instead. On Gerrit, **Push for review** shows the new commits, warns about any without a `Change-Id`, and pushes them to `refs/for/<branch>`. |
+| Move work to a new branch | In Branches, right-click the checked-out branch and choose **Move unpushed commits to new branch**. lazygitGo creates the new branch with those commits, rewinds the original branch to the fork point from its upstream or the default branch, and checks out the new branch. Commit or stash tracked changes first. This requires an upstream or a recognizable default branch. |
+| Review or open a pull request | Open **Pull Request** and select a request to read its details and checks. The current branch’s menu also has **Open pull request in browser** for its existing request. **New pull request** opens one from the app on GitHub, GitLab, Gitea / Forgejo and Bitbucket: it pushes the branch when needed, fills in the project’s template and offers a fork when you may not push. **Use this request’s code** checks a request out, opens it in a new worktree or compares it with its target. On Gerrit, **Push for review** shows the new commits, warns about any without a `Change-Id`, and pushes them to `refs/for/<branch>`. |
 | Merge once checks pass | Where the target branch requires checks that have not finished, a request offers **Auto-merge…**: the server merges it when they pass, and **Cancel auto-merge** stops it. GitHub also needs auto-merge allowed in the repository’s settings. |
 | See whether a commit is signed | Commit details show a badge for a GPG or SSH signature: verified, unknown signer, expired, revoked or bad. Hover it for the signer and key. For SSH signatures Git needs `gpg.ssh.allowedSignersFile`. Unsigned commits have no badge. |
 | Read CI logs and re-run checks | Select a request in **Pull Request** and open **Checks**. Click a check to read its log in the app: it opens at the first error, the arrows step through the others, and you can search and copy it. Of a very long log only the end is shown. **Re-run failed** runs only the checks that failed again, **Re-run all** every one, and the button on a row just that one; each asks first, as it uses CI minutes. Re-running needs write access, reading logs does not. Each button shows only where the host can do it: GitHub Actions and GitLab CI do everything; Gitea and Forgejo what their version offers; Bitbucket Cloud has logs per step and re-runs a whole pipeline, with a token that may read and write pipelines. Other CI services, Bitbucket Data Center and Gerrit open the check in the browser. |
@@ -206,7 +207,7 @@ their package installer.
 | Give code more room | **Settings → Behavior → Show tabs above diffs** turns the tabs above diffs off. Zen mode keeps its tabs, which carry the file's name and the close button. |
 | Change the language | **Settings → Appearance** switches the whole interface, the in-app guides, [BlockNote Editor](#blocknote-editor) and the date labels between English, 简体中文, 繁體中文, 日本語, 한국어 (Korean), Español and Français. Search in Settings scrolls to the setting you pick. |
 | Add custom commands | Use **Settings → Commands**. Each command runs in the repository root and can have an optional shortcut and workspace scopes. Placeholders such as `{{branch}}`, `{{commit}}`, `{{file}}`, `{{tag}}`, `{{stash}}`, `{{remote}}`, and `{{root}}` expand to shell-quoted values. Press `:` for a one-off command (locally, not for an SSH workspace); output is recorded in the command log. |
-| Edit files in lazygitGo | Open **Editor**, select or quick-open a file, and edit its persistent tab. Use Ctrl/Cmd+S to save; a dot marks unsaved tabs. Closing asks whether to save or discard changes. Right-click the code editor and choose **Format Document**, or select one non-empty range and choose **Format Selection**. Configure an optional **Formatter command** for the file's language in **Settings → Editor**—for example, `gofmt` or `prettier --stdin-filepath {{file}}`. Install the formatter yourself; lazygitGo never downloads it implicitly. The command is parsed without a shell, receives the document or selection on stdin, and replaces that range with stdout. `{{file}}` expands to the current absolute path for parser and configuration discovery. Formatter settings remain available when the language server is disabled. An external command takes precedence; otherwise lazygitGo uses an enabled language server advertising document or range formatting. Formatting runs asynchronously with a 10-second timeout. Errors, unexpected empty output, and further edits leave the buffer unchanged; successful formatting is one undoable edit. External commands run only in local workspaces. **Settings → Editor → Format on save** formats a file each time you save it with the shortcut, and **Organize imports on save** has its language server sort the imports, removing unused ones where the server does that. Both are off at first and apply to local workspaces. The file is saved before it is tidied, so a slow or failing formatter never holds a save back; auto-save does neither. Choosing a completion also adds the import it needs, and **Quick Fix** runs the server's own commands, when the server offers them. The right-click menu goes to implementations and type definitions and shows the call hierarchy; `Ctrl+Shift+T` finds a symbol of any file by name. |
+| Edit files in lazygitGo | Open **Editor**, select or quick-open a file, and edit its persistent tab. Use Ctrl/Cmd+S to save; a dot marks unsaved tabs. Closing asks whether to save or discard changes. Right-click the code editor and choose **Format Document**, or select one non-empty range and choose **Format Selection**. Choose what formats which files in **Settings → Editor → Formatters** ([details](#your-own-formatters)); without a rule, the language server formats. Formatting runs asynchronously with a 10-second timeout. Errors, unexpected empty output, and further edits leave the buffer unchanged; successful formatting is one undoable edit. **Settings → Editor → Format on save** formats a file each time you save it with the shortcut, and **Organize imports on save** has its language server sort the imports, removing unused ones where the server does that. Both are off at first. The file is saved before it is tidied, so a slow or failing formatter never holds a save back; auto-save does neither. Choosing a completion also adds the import it needs, and **Quick Fix** runs the server's own commands, when the server offers them. The right-click menu goes to implementations and type definitions and shows the call hierarchy; `Ctrl+Shift+T` finds a symbol of any file by name. |
 | Search the workspace | Press `Ctrl+Shift+F` in **Editor**. Results appear after the first scan page, then continue loading in the background until all matching files and occurrences are included. Partial counts carry `+`; completed counts are exact. Use case, whole-word, regular-expression, folder, and include/exclude filters to narrow the search. Right-click a folder and choose **Search in folder** to scope the search to it. See [Code search, index and exclusions](#code-search-index-and-exclusions). |
 | Manage editor tabs | Right-click a file tab to close it, other tabs, tabs to the right, or all tabs, or to copy its absolute or repository-relative path. `Ctrl/Cmd+Shift+W` reopens the tab closed last, at the line it was on. |
 | Manage files and folders | Use **Editor → New File / New Folder**, or right-click an explorer row to create, rename, delete, view Git file history, or copy paths. Creation starts in the selected folder; deleting asks for confirmation. **Open in explorer** uses the host file manager locally and launches `Narwhal` with `DISPLAY=:0` on an SSH host. |
@@ -222,10 +223,10 @@ their package installer.
 | Move the current branch to another one | In Branches, right-click the target and choose a soft, mixed or hard reset under **Reset**. On the checked-out branch, the same menu resets it to its upstream. |
 | Handle several branches | Select branches in Branches, then use the right-click menu to push, pin, delete or copy the names of all of them. |
 | Resolve conflicts | Choose or edit hunks, stage each resolved file, then continue the interrupted operation. |
-| Recover work | Use Reflog to inspect earlier states and create a branch, check out, or reset after confirmation. In **Saved work → Safety Journal**, review supported local commits, merges, checkouts, discards, resets, rebases, branch operations, stash changes and patch applications. Recoverable operations offer immediate notification Undo and remain listed durably. Undo compares immutable before/after restore points across raw files, index, operation metadata, local refs and configuration, and refuses when newer content or Git state does not match. Interrupted restoration keeps both recovery points without pretending its rollback completed. |
+| Recover work | Use Reflog to inspect earlier states and create a branch, check out, or reset after confirmation. **Activity & recovery** in the status bar opens **Recovery & checkpoints**: **Recovery** holds discarded files, named checkpoints and conflict recovery, and **Safety Journal** lists recorded operations, each with Undo where it is possible. By default the journal records staging, discarded lines, hard resets and Continue, Skip or Abort; **Full** adds a recovery point before most other actions and can be slow in a large repository. Undo refuses when newer content or Git state does not match, so later work is not overwritten. See [Operation and workspace recovery](operation-recovery.md). |
 | Adjust the workspace | Drag dividers; use expand/shrink icons for full-window views. The folder button toggles directory grouping. Pane sizes, folds, the terminal's share, directory grouping and list sorting are shared by every tab and remembered across restarts. |
 
-All workspace sections are visible by default; choose which ones to show in **Settings → Workspace sections**. Fresh profiles can also choose whether repositories open on **Overview** under **Settings → Workspace → Repository start**; profiles saved before Overview existed are moved onto Overview once, and you can change the choice back.
+All workspace sections are visible by default; choose which ones to show in **Settings → Workspace sections**. **Settings → Workspace → Repository start** chooses the section a repository opens on.
 The Header and Status bar buttons are also all visible by default and can be hidden independently under
 **Settings → Workspace → Toolbar buttons**, including hiding every button in either group. The repository path
 and its copy button always remain in the Status bar. Hiding a button only removes that entry point; it does not
@@ -268,7 +269,10 @@ Start the query with a character to search something other than commands:
 | `@` | Local and remote branches | Checks the branch out | List its commits, copy the name, merge into the current branch, rebase onto it, delete it |
 | `#` | Commits, by message, hash, author, branch and path | Lists every action for the commit | Show in History, copy the hash |
 | `/` | Changed files, and every file the Editor has indexed | Selects or opens the file | Stage or unstage, copy the path |
+| `^` | Every file the Editor has indexed | Opens the file's history | Open it in the Editor, copy the path |
+| `%` | The requests loaded on the Pull Request page, by number, title, author, branch or label | Opens the request; the first row searches the host instead | — |
 | `~` | Recent repositories | Opens the repository in a tab | — |
+| `,` | Settings, by name | Opens the page at that setting | — |
 | `!` | A shell command line | Runs it in the repository root | — |
 
 Pasting a commit hash (4–40 hexadecimal digits) in the default mode finds that
@@ -324,8 +328,7 @@ failed command, customizing commands and opening the Activity Center.
 
 ### Activity Center
 
-Press **Ctrl/Cmd+Shift+A**, choose **Open Activity Center** in the palette, or
-use **View all activity** on Overview. It lists commands, Safety Journal
+Press **Ctrl/Cmd+Shift+A**, or choose **Open Activity Center** in the palette. It lists commands, Safety Journal
 records, transfers and notices across every open
 repository, newest first, with their state and time. Search by title,
 repository or state; filter by **Needs attention** (warnings and errors), by
@@ -372,82 +375,43 @@ These actions leave files on disk intact. Neither view fetches from remotes.
 
 ### Overview
 
-**Overview** is a workspace section, not a replacement for Changes or History.
-The repository name, branch and state live in the title bar above, so the page
-starts straight with the content. **Continue where you left
-off** lists what needs doing next, each row striped in its severity color with
-one action. Four tiles summarize the working tree (changed files, staged,
-modified, untracked and conflicts, with review progress), collaboration
-(ahead/behind and upstream), the current
-operation. A **Contributors** card sits directly under the
-header and answers who has been working lately for a period you pick: **Last
-week** (the default), **Last month**, **Last 3 months**, **Last 6 months**,
-**Last year** or **All time**, counted for every branch or for one branch you
-choose in the searchable branch picker beside the periods (local and remote
-branches; type to narrow a long list). The Activity Center's contributor list
-follows the same branch, and each branch's read is kept for two minutes so
-switching back is instant. It shows how many of the repository's
-contributors committed in the period, the period's commit count with the change
-against the period before it, a chart of commits over the period, and the five
-most active contributors; in a large project it also says how many contributors
-were active and what share of the commits the top five made. Choosing a
-contributor, or **View all contributors**, opens the full list in the Activity
-Center. Each contributor card shows its share of the period's commits to two
-decimals and a small trend of the period, and the list view adds a trend bar
-for everyone; every bar answers the pointer, however low. **All time** counts
-the whole history, not only the newest commits: Git's output is counted as it
-is written and the newest 200,000 commits are shown first. The history is read from Git once in the background when the Overview
-is entered, with every contributor's commit times, and reused for two minutes;
-switching the period recounts it instantly. Sessions that cannot read the
-history leave the card out.
+**Overview** is the first section of the sidebar and, by default, the page a
+repository opens on; **Settings → Workspace → Repository start** chooses another.
+Like the other sections it can be hidden or reordered. Editor-only folders do not
+have it. The cards stand in two columns, or one when the page is narrow.
 
-Three history views follow it. **Commit activity** is a heat map of the last
-year, one square per day and one column per week (as many weeks as fit, at least
-a quarter of a year), shaded by that day's commits, with the year's commit
-count, active days, longest streak and busiest day; it is counted from the same
-contributor read and follows the chosen branch. The card has its own searchable
-branch picker (shared with the Contributors card), and a day on the grid, the
-busiest-day tag or a point of the weekly line opens that day's or week's commits
-in a list, read when you open it; choosing one shows it in History. The weekly
-line zooms (pinch, or Ctrl/Cmd and the wheel) down to single days, slides
-sideways, and follows the pointer with a dashed rule. **Code changes** shows the
-lines added and deleted over the chosen period and branch as a mirrored bar
-chart, with the net change and commit count; it reads Git's `--shortstat` for
-the period in the background, leaves merge commits out (their changes are in the
-commits they merged), caches each period and branch for two minutes, and for
-**All time** counts only the newest 5,000 commits and says so. **Branch health**
-compares every local and remote branch with the default branch (the remote's
-HEAD, else main, master, trunk or develop) in a few Git calls, however many
-branches there are, and groups the ones that may need care: **merged** (safe to
-delete), **stale** (no commit for 90 days) and **far behind** (200 or more
-commits behind). Each branch is in one group, the first that fits. Choosing a
-group lists up to six branches with their age and distance; a click opens the
-branch in Branches, a merged local branch has a delete button that asks first,
-and "N more" opens the Branches section. Sessions that cannot read these leave
-the cards out. The latest five activity items come last. Attention is ordered from actual failures and Git operations through
-conflicts, unsaved buffers, transfer issues and ordinary sync or review
-work. At most three primary items appear. Every action uses the shared Command
-Catalog and is checked again before execution.
+- **Contributors** shows who has been working for a period you pick, from **Last
+  week** (the default) to **All time**, on every branch or on one you choose:
+  how many people committed, the commit count with the change against the period
+  before, a chart, and the most active people as cards or as a list. Choosing
+  someone, or **All**, opens the full list in the Activity Center.
+- **Commit activity** is a heat map of the last year, one square per day, with the
+  longest streak and the busiest day; it can be shown as a line over the weeks
+  instead. The line zooms (pinch, or Ctrl/Cmd and the wheel) and slides sideways.
+  A day, or a point of the line, opens its commits, and choosing one shows it in
+  History. It counts the branch chosen for Contributors.
+- **Languages** shows what the repository is written in.
+- **Working tree** counts staged, modified, untracked and conflicted files, as bars
+  or as a pie chart.
+- **Commit history** lists the latest commits of a branch; **View all** opens History.
+- **Branch health** compares every branch with the default branch and groups those
+  that may need care: **Merged** (safe to delete), **Stale** (no commit for 90
+  days) and **Far behind** (200 or more commits behind). A click opens the branch
+  in Branches; a merged local branch has a delete button that asks first.
+- **Collaboration** shows how far a branch is ahead of and behind its upstream, with
+  **Pull** and **Push**.
+- **Recent activity** opens the command, Safety Journal record, transfer or section
+  behind each item. **Open Command log** shows every command.
 
-Repositories open on Overview by default (**Settings → Workspace → Repository
-start → Open repositories on Overview**). Profiles saved before Overview existed
-are moved onto it once, and the next save writes an explicit marker so a later
-choice of another landing page is kept. Overview is the first sidebar section, above Editor, on
-fresh profiles; a profile saved before Overview existed is given it once, shown
-and first, and made its landing page. Overview remains hidden in
-Editor-only folders and can be hidden or reordered like every other Git
-section; your choice is kept afterwards. Its two-column layout
-follows available content width, so sidebars and terminal docks produce a single
-column when necessary. Entering Overview reuses the loaded Git details.
-Its **Recent activity** links open the original command, Safety Journal,
-transfer or workspace viewer by stable identity; an evicted record falls back
-to that viewer with an explanation instead of selecting a similar text match.
+The history is read from Git once in the background and reused for two minutes, so
+switching the period is instant. Of a very long history the newest 200,000 commits
+are read first.
 
 ### What is running
 
 An action that takes more than a moment shows in three places: the icon of the
 button turns, the header names it beside the branch, such as **Pushing the
-branch…**, with the time once it has taken a few seconds, and a line runs along
+branch**, with the time once it has taken a few seconds, and a line runs along
 the header's lower edge. Rest the pointer on the name for the commands running now, or press it to open the Command Log. With
 animations reduced in the system's settings, the line stands still.
 
@@ -481,7 +445,7 @@ only that on screen. Press it again, or Escape, to bring Home back.
 
 ### Command Log filters and incremental history
 
-Open **Command Log** from the status bar, **Overview → Open Command log**, the
+Open **Command Log** from the status bar, **Open Command log** on Overview, the
 palette or `Ctrl+L`. It retains the separate **Background Git commands** and
 **Your commands** tabs. Search covers command text and output. Independent
 menus select Succeeded, Failed or Running status, recorded invocation sources,
@@ -507,8 +471,7 @@ it; ordinary new entries do not unexpectedly reload pages or reset scrolling.
 
 ## Operation recovery, history, and assisted review
 
-This section describes behavior in the current implementation. Availability of
-an action depends on the live repository state, not merely on the menu or panel
+Availability of an action depends on the live repository state, not merely on the menu or panel
 being visible. For complete-workspace restore points, compare-and-swap checks,
 interrupted Undo, and explicitly unsupported boundaries, see
 [Operation and workspace recovery](operation-recovery.md).
@@ -553,68 +516,21 @@ with **Hide guide** / **Show guide** without changing the repository.
 
 A normal pass is therefore: read the operation progress and current file/hunk,
 compare the three read-only stages, edit **Result**, choose **Mark resolved**,
-inspect the staged diff under **Review staged**, and then follow the Continue
-preflight below. The underlying controls and operation panel are implemented in
+inspect the staged diff under **Review staged**, and then choose **Continue**. The underlying controls and operation panel are implemented in
 [`internal/app/guided_conflict.go`](../internal/app/guided_conflict.go); the
 three persisted styles are defined in
 [`internal/app/action_controls.go`](../internal/app/action_controls.go).
 
 Recovery guidance is record-driven. With a real selected-path record it offers
-**Restore unresolved…** or **Retry…** through the ordinary confirmation path.
-Without one it says **No recovery is available for the selected file** and does
-not render either action for that file. It never invents a successful restore.
+**Restore unresolved** or **Retry** through the ordinary confirmation path.
+Without one it says **No recovery is available for the selected file** and shows
+neither action.
 
-### Continue preflight and trusted checks
+### Continue and the conflict pane
 
-For a local workspace, configure **Settings → Behavior → Continue preflight**
-before choosing **Continue**. Typical entries are:
-
-| Setting | Example | Blank behavior | Failure policy |
-| --- | --- | --- | --- |
-| **Required check command** | `go test ./...` | Blocks Continue; Optional does not run | Must pass; failure or cancellation cannot be overridden |
-| **Optional check command** | `golangci-lint run` | Shown as **skipped** | A completed **failed** result alone may receive an explicit override |
-
-Required must pass before Optional runs. If Optional fails, inspect its output
-and either **Retry checks** or deliberately choose **Override optional failure
-and continue**. That override appears for an Optional **failed** state, not for
-Optional cancellation. No override bypasses a missing/failed/cancelled Required
-check, incomplete or stale source capture, a source-recheck error, checkpoint
-failure, or the final operation comparison.
-
-These commands have the same execution trust boundary as Custom Commands.
-[`runTrustedShellCommand`](../internal/app/custom_commands.go) runs them through
-`sh -c` or `cmd /C` in the repository root, with the desktop user's full
-permissions, environment, filesystem access, and cancellation support. **They
-are not sandboxed**, may access the network, and may create or modify files.
-For an SSH workspace, the **Continue action itself is disabled** rather than
-running a local command against a remote checkout. Output, including a string
-such as `__IT_IS_SAFE__`, never changes an exit status or grants approval by
-itself.
-
-Preflight captures immutable `OperationState` and operation fingerprint data,
-plus canonical SHA-256 hashes of index records and the content/type of tracked
-paths and ordinary non-ignored untracked paths. Same-size or same-line-count
-edits therefore still invalidate this comparison. After the commands it
-recaptures those inputs and displays changed paths, output, cancellation, and
-errors. Retry captures a fresh source; a stale retry uses the operation that
-was just shown rather than repeatedly expecting the old fingerprint.
-
-The comparison is not a sandbox or a complete record of process side effects:
-standard ignored files, writes outside the checkout, and network effects are
-not part of these changed-file hashes. When the captured operation is unchanged
-but its tracked/index/non-ignored content changed, that detected change needs
-a successful checkpoint before Continue becomes available. If nothing in the
-captured source changed, checkpoint is **skipped**. Capture and recheck do not
-stage, restore, or create an operation commit; a configured shell command may
-invoke Git or mutate anything else its user permissions allow.
-
-Finally, both ordinary approval and the Optional-failure override capture the
-source once more, compare it with what was reviewed, and call the ordinary
-operation driver's expected-fingerprint CAS. A fresh mismatch refuses Continue;
-there is no second unchecked Git Continue path. The repository source capture
-is in [`internal/repository/continue_review.go`](../internal/repository/continue_review.go),
-and the UI gates are in
-[`internal/app/continue_preflight.go`](../internal/app/continue_preflight.go).
+**Continue** asks first. For a merge, the dialog also holds the commit message, from
+Git's own text; a blank one keeps Git's. Continue stays off while files are
+unresolved, and is refused if the operation changed since the dialog opened.
 
 The conflict pane groups controls by purpose:
 
@@ -645,7 +561,7 @@ an application restart. Symbolic links, gitlinks/submodules, and non-regular
 file states are refused rather than recovered approximately.
 
 Open **Recovery & checkpoints → Recovery**, select the file's **Conflict
-recovery** entry, and explicitly choose **Restore unresolved…** (or **Retry…**
+recovery** entry, and explicitly choose **Restore unresolved** (or **Retry**
 after interruption). Restore compares the current path with the recorded
 before/after worktree and index states before each phase. It can resume a
 verified file-only step without blindly writing it again. New work on the same
@@ -658,7 +574,7 @@ trailing garbage, unsupported or unknown fields, invalid progress, unsafe
 paths, and inconsistent digests do not become a ready restore. Restore also validates content-addressed
 payload bytes—including binary content—before its file/index CAS. Corrupt or
 truncated payloads are rejected without overwriting newer same-path work or
-changing its index; **Retry…** remains an explicit later attempt, not an
+changing its index; **Retry** remains an explicit later attempt, not an
 automatic repair or a success claim. If optional recovery metadata cannot be
 discovered, the rest of DetailsSnapshot remains available, no stale
 restore/retry action is published from that discovery, and the diagnostic is
@@ -683,12 +599,12 @@ reason explains when a whole-file action or conflict resolution is required.
 
 Custom Patch keeps direct patch application separate from history rewriting.
 Direct **Preview Custom Patch** binds the patch bytes and selected target,
-direction, and three-way option. **History actions…** instead supports:
+direction, and three-way option. **History actions** instead supports:
 
-- **Remove from original commit…**
-- **Move out into index…**
-- **Move to selected commit…**
-- **New commit before original…** and **New commit after original…**
+- **Remove from original commit**
+- **Move out into index**
+- **Move to selected commit**
+- **New commit before original** and **New commit after original**
 
 Every history edit requires selections from exactly one non-merge source
 commit, a patch checked against that source, and the expected full HEAD SHA
@@ -727,7 +643,7 @@ driver rather than creating a parallel synthetic operation.
 
 ### Stack Sync plans and publication
 
-Choose **Branches → Local branches → Sync stack…**. Planning fetches first,
+Choose **Branches → Local branches → Sync stack**. Planning fetches first,
 then freezes live local/remote OIDs, topology, upstreams, worktree
 observations, and other open operations into a fresh per-branch plan. Choose
 the rebase or merge divergence strategy and whether to enable **Publish changed
@@ -760,10 +676,7 @@ A typical interrupted-rebase workflow is:
    stages from durable Conflict recovery. If a newer same-path edit causes a
    CAS refusal, keep that work and review it instead of retrying blindly.
 3. Return to **Rebase TODO** and review current/pending entries. Continue only
-   after conflicts are resolved and staged. In the local preflight, review the
-   Required/Optional output, changed captured paths, and checkpoint result;
-   then choose **Continue operation**, or explicitly override only an Optional
-   failure you intend to accept. Use Skip only when offered and you intentionally
+   after conflicts are resolved and staged. Use Skip only when offered and you intentionally
    want to discard the stopped step; use Abort to abandon the operation.
 4. For unrelated ordinary edits, use the Changes hunk toolbar to stage only
    what belongs in the next commit, then review and commit normally after the
@@ -1073,9 +986,9 @@ already shown, so scrolling a million-commit history never starts again from the
 top. Leaving History or the Graph stops a read that is still running, keeps the
 newest 1,000 rows and gives the rest of the memory back within a few seconds; coming
 back shows the list at once. A commit record is also kept small. On the Linux
-kernel repository (about 1.5 million commits) the app holds about 38 MB after
-opening it and about 334 MB with more than 800,000 commits scrolled into view;
-see [Performance](../README.md#performance) for the measurements and what they
+kernel repository (about 1.5 million commits) the app holds about 100 MB after
+opening it and about 140 MB with more than 800,000 commits scrolled through;
+see [the measurements](performance.md#macos-and-windows-december-2026) and what they
 count. The Git processes the app starts are not part of these numbers.
 
 ### Repository performance settings
@@ -1167,7 +1080,7 @@ also offers dependent branches stacked below the current branch, oldest first.
 The helper for containers is embedded in the app. `make` and `make.cmd` build it first; with `go tool mygo` directly, run `go run ./scripts/containerhelper` once, and again after changing it. A build without it does everything but open containers.
 
 Requires Go **1.27.3** and Git. Dependencies are downloaded from `go.mod`.
-macOS builds require macOS 12 or newer; Linux packages use GTK 3 and AppIndicator.
+macOS builds run on macOS 13 or newer; Linux packages need GTK 4.14 or newer and AppIndicator.
 
 ```sh
 git clone https://github.com/FleetingEcho/lazygitGo.git

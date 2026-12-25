@@ -47,7 +47,7 @@ Decision comparisons are:
 4. **Quiet after-only product-path benchmark:** it is compared with the original complete builder cost control, not represented as a full old/new Git+UI end-to-end ratio. Git is excluded explicitly.
 5. `same_position_control` precedes `scroll_distinct`; it demonstrates cache/no-op cost but is not a scroll-speed result.
 
-Reported medians are sample medians, ranges include every sample; they are not confidence intervals. Repeated noisy captures with concurrent unrelated Go suites were rejected for decision-making. The checked-in final interleaved logs were captured without another active Go test process.
+Reported medians are sample medians, ranges include every sample; they are not confidence intervals. Repeated noisy captures with concurrent unrelated Go suites were rejected for decision-making. The final interleaved logs were captured without another active Go test process.
 
 ## What changed and what did not
 
@@ -67,7 +67,7 @@ End-to-end Git wall time is not given an invented improvement percentage:
 - Baseline `CoreSnapshot`: 648 ms median (599–742 ms); final capture: 587 ms (585–612 ms). Those runs had different surrounding load, so they are not a causal speedup claim.
 - Balanced ABBA `CoreSnapshot`: A 557 ms median (546–586 ms), B 567 ms (528–582 ms), 12 samples each. Ranges overlap; the correct conclusion is **no clear wall-time advantage or regression**, while streaming reduces parser cost and allocation work.
 - `DetailsSnapshot` cold numstat stayed approximately 71 ms.
-- Interleaved root `CommitFiles`: A 30.45 ms median, B 30.82 ms, with overlapping ranges. Allocated bytes in the final interleave changed from about 6.68 MB to 5.91 MB and allocations from about 24.4k to 12.4k. The combined-read alternative is logged separately in `rejected-combined-read.txt` and was removed because its time did not improve and its bytes rose to about 8.2 MB.
+- Interleaved root `CommitFiles`: A 30.45 ms median, B 30.82 ms, with overlapping ranges. Allocated bytes in the final interleave changed from about 6.68 MB to 5.91 MB and allocations from about 24.4k to 12.4k. The combined-read alternative was removed because its time did not improve and its bytes rose to about 8.2 MB.
 
 ### RecentCommits / requestMoreCommits
 
@@ -85,7 +85,7 @@ The old behavior had publication guards but did not cancel obsolete CommitFiles/
 
 The final code uses request-scoped contexts plus monotonic tokens. Selecting a new commit/file or resetting details cancels obsolete work. Even a Session that ignores cancellation cannot publish an old A result into a new A selection. Stale/canceled callbacks return `false` through `updateChanged`, so they do not request a full repaint. A directory selection also cancels its former diff read.
 
-`test-first-red-app.txt` records the four original failures (missing cancellation, CommitFiles ABA and CommitDiff ABA) and the already-green same-patch/no-repaint guard. The final tests pass both normally and under `-race`. Commit activities and ordinary repository writes were not changed.
+Before the change, four tests failed (missing cancellation, CommitFiles ABA and CommitDiff ABA), while the same-patch/no-repaint guard already passed. The final tests pass both normally and under `-race`. Commit activities and ordinary repository writes were not changed.
 
 ### Quiet unchanged patches / long hunks
 
@@ -189,6 +189,46 @@ skewed clock) is listed after that parent in the History list. The Graph always
 uses graph order. One repository on one machine is not a claim about any
 other; a repository with thousands of branches or very wide trees will spend
 its time elsewhere.
+
+### macOS and Windows, December 2026
+
+Kernel checkouts on two machines: the median of five runs after one warm-up, with a warm cache.
+
+| | macOS | Windows |
+| --- | --- | --- |
+| Machine | MacBook, Apple M3 Pro (12 cores, 18 GB), macOS 27.2.1 | PC, AMD Ryzen 7 9800X3D (8 cores, 32 GB), Windows 11 |
+| lazygitGo | `2811a02c`; Flit `6f896f34` with the `FLT3` index changes | `bd6f4a4a`; memory table `584821ae`; Flit `0aa002bc` |
+| Git, Go | 2.56.0, 1.27.3 | 2.51.0, 1.27.3 |
+| Kernel commit | `ce2a5e4ba8a6` (1,513,565 commits, 97,555 tracked files); Flit `19ccdec18fd3` (98,370 tracked files) | `204d9a62039b` (1,528,142 commits, 98,139 tracked files) |
+| Commit-graph | `git commit-graph write --reachable` | `git commit-graph write --reachable` |
+
+The two columns differ in lazygitGo version and kernel commit as well as in system, so they do not compare the systems alone.
+
+**Load times.** From asking the repository layer for the data to having it parsed and ready to show. Drawing the window is not included.
+
+| Step | macOS | Windows |
+| --- | ---: | ---: |
+| Open the repository | 25 ms | 121 ms |
+| Load the first 300 commits in History | 31 ms | 113 ms |
+| Scroll to the next 300 commits | 31 ms | 114 ms |
+| Load 300 commits at depth 5,000 | 140 ms | 267 ms |
+| Search commit messages | 64 ms | 75 ms |
+| Load the newest commit, its files and the first file’s diff | 165 ms | 270 ms |
+| Open the Graph (300 commits in topological order, first open) | 726 ms | 1.02 s |
+| Load the first 300 commits for `Makefile` | 150 ms | 263 ms |
+
+**Memory.** The same repository, driven through the app's own pages in a test window with the app's garbage-collector setting (`GOGC=50`). The figure is what the status bar shows: the Go heap, stacks and runtime of the lazygitGo process, without the `git` processes it starts.
+
+| Step | macOS | Windows |
+| --- | ---: | ---: |
+| Overview, with contributors and activity | 88 MB | 31 MB |
+| Repository open (Code page, last file restored) | 96 MB | 79 MB |
+| History, first page | 99 MB | 88 MB |
+| History scrolled to 351,200 commits | 142 MB | 117 MB |
+| History scrolled to 851,200 commits | 142 MB | 118 MB |
+| After leaving History for Code | 103 MB | 90 MB |
+
+Each page of history reads only the commits after the ones shown. Leaving History or the Graph stops the read at once, keeps the newest 1,000 rows and gives the rest back, so the memory drops within seconds.
 
 ## Flit code search
 
@@ -459,7 +499,7 @@ peak working set 80.6 MiB
 
 ## Verification
 
-Final successful checks (logs retained under `docs/performance/`):
+Final successful checks:
 
 ```sh
 go test ./... -skip 'SSH|OpenSSH' -count=1 -timeout=300s
@@ -470,13 +510,3 @@ go tool mygo vet .
 The all-package non-SSH suite passed, including existing behavior suites for snapshot files, CommitFiles/numstat totals, commit ordering/pagination, commit activities, diff hunk/state behavior and UI publication. The targeted race suite passed. MyGo vet passed.
 
 An earlier unfiltered repository run reached four credential-dependent failures in `TestOpenSSHWorkspaceVisualRebasePlanRealOpenSSH`, `TestOpenSSHWorkspaceRealOpenSSH`, `TestOpenSSHWorkspaceRecoveryRealOpenSSH`, and `TestSSHUnbornBranchHistoryIsEmpty`, all during local OpenSSH handshake authentication. They are not represented as passing; final all-package verification explicitly excludes SSH/OpenSSH integration. No production SSH code was changed.
-
-## Raw evidence index
-
-- [`baseline-repository.txt`](performance/baseline-repository.txt), [`baseline-app.txt`](performance/baseline-app.txt): saved baseline benchmark runs with commands and variant order.
-- [`baseline-repository-pprof.txt`](performance/baseline-repository-pprof.txt), [`baseline-app-pprof.txt`](performance/baseline-app-pprof.txt), [`baseline-focused-pprof.txt`](performance/baseline-focused-pprof.txt): CPU/allocation and focused list/diff baseline profiles.
-- [`after-repository.txt`](performance/after-repository.txt), [`after-app.txt`](performance/after-app.txt), corresponding [`after-repository-pprof.txt`](performance/after-repository-pprof.txt) and [`after-app-pprof.txt`](performance/after-app-pprof.txt): final complete benchmark/profile captures.
-- [`ab-repository-interleaved.txt`](performance/ab-repository-interleaved.txt), [`ab-app-interleaved.txt`](performance/ab-app-interleaved.txt), [`ab-core-balanced.txt`](performance/ab-core-balanced.txt): final old/new comparisons with explicit order in each header.
-- [`test-first-red-app.txt`](performance/test-first-red-app.txt), [`test-first-red-repository.txt`](performance/test-first-red-repository.txt): pre-implementation red results.
-- [`rejected-combined-read.txt`](performance/rejected-combined-read.txt): rejected combined CommitFiles candidate; not the final implementation.
-- [`go-test-nonssh.txt`](performance/go-test-nonssh.txt), [`race-target.txt`](performance/race-target.txt), [`mygo-vet.txt`](performance/mygo-vet.txt), [`verification-status.txt`](performance/verification-status.txt): final verification results for that captured performance revision, with the non-SSH scope stated above.
