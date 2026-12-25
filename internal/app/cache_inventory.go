@@ -86,6 +86,8 @@ var cacheEntries = []cacheEntry{
 		description: "Who has committed to each repository, kept so that opening a very large history does not read all of it again."},
 	{id: "recovery", label: "Unsaved editor recovery", location: locationData, folder: editorRecoveryDirName, clear: clearNever,
 		description: "Copies of editor documents that were not saved, so that a crash or a closed window does not lose them. Never cleared here: it is your work."},
+	{id: "effects", label: "Your background effects", location: locationData, folder: customEffectDir, clear: clearNever,
+		description: "The background effects you added. Clearing the cache or updating the app never removes them. Manage them here: look at one, save it to a file or delete it."},
 	{id: "tools", label: "Installed tools", location: locationData, folder: toolsDirName, clear: clearNever,
 		description: "Language servers and helper programs the application downloaded. Remove one from Settings, where it can be installed again."},
 	{id: "workspaces", label: "Repository view state", location: locationData, folder: workspaceDataDirName, clear: clearNever,
@@ -293,6 +295,9 @@ func (a *app) cacheEntryControls(entry cacheEntry, roots func() cacheRoots) {
 			_, err := os.Stat(path)
 			return err != nil
 		}, func() { revealCodeItemInFolder(path) }).Label(trf("Show %s in folder", tr(entry.label)))
+	}
+	if entry.id == "effects" {
+		iconButton("Manage background effects", "View, save to a file, change or delete the effects you added", editIcon, nil, a.openEffectsManager)
 	}
 	switch entry.clear {
 	case clearIndexes:

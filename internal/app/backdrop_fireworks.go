@@ -182,7 +182,7 @@ func (now sceneMoment) fireworkTime() float64 {
 	if now.seconds == 0 {
 		return 0
 	}
-	return fireworkDark + (now.seconds-fireworkDark)*now.choice.speed
+	return fireworkDark + (now.seconds-fireworkDark)*now.choice.speed + now.ahead
 }
 
 // layOutFireworks adds the light of every shell in the sky to sparks.

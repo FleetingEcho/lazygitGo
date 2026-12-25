@@ -162,13 +162,10 @@ type rainDrop struct {
 const rainSetsIn = 4.0
 
 // rainDropAt is drop i of an area w by h, t seconds into the rain.
-func rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
+func (pace *effectPace) rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
 	length := 18 + 20*rainNoise(i, 1)
 	fall := (float64(h) + length) / (rainFall * (0.8 + 0.4*rainNoise(i, 2)) * speed)
-	cycle := fall + splash + 0.6*rainNoise(i, 3)
-	at := t + cycle*rainNoise(i, 4)
-	turn := int(at / cycle)
-	at -= float64(turn) * cycle
+	at, turn, _, _ := pace.phase(i, t, speed, fall, splash+0.6*rainNoise(i, 3))
 	drop := rainDrop{x: float32(rainNoise(i, 5+turn)) * w, length: float32(length), splash: at - fall, turn: turn, began: t - at}
 	drop.y = h
 	if at < fall {
@@ -183,6 +180,7 @@ type rainMoment struct {
 	seconds, speed, amount, bounce, slant float64
 	look                                  rippleLook
 	floor                                 backdropFloor
+	pace                                  *effectPace
 }
 
 // rainMarks are the marks of the moment last drawn, which every panel shows a
@@ -204,6 +202,10 @@ func drawRain(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	now := rainMoment{sheet: backdropSheetOr(r), seconds: seconds, look: currentRippleLook(), slant: float64(rainSlant())}
 	now.speed, now.amount, now.bounce = rainChoice()
 	now.floor = floorNow(now.sheet, seconds)
+	if seconds > 0 {
+		backdropPace.follow(backdropClock.turn, seconds, now.speed, 0)
+		now.pace = &backdropPace
+	}
 	if rainMarks.of != now {
 		rainMarks.of, rainMarks.marks = now, now.layOut(rainMarks.marks[:0])
 	}
@@ -224,7 +226,7 @@ func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
 	ripples := rippleShare(count)
 	for i := range count {
 		floor, step := now.floor.under(i, sheet)
-		drop := rainDropAt(i, sheet.W, floor-sheet.Y, now.seconds, now.speed, splash)
+		drop := now.pace.rainDropAt(i, sheet.W, floor-sheet.Y, now.seconds, now.speed, splash)
 		// It sets in with a few drops and then more.
 		if now.seconds > 0 && drop.began < rainSetsIn*rainNoise(i, 9) {
 			continue

@@ -133,7 +133,7 @@ func paintAurora(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, st
 	strength *= float32(math.Sqrt(now.choice.amount))
 	clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
 		if !p.Accelerated() {
-			paintAuroraSimply(p, sky, now.seconds*now.choice.speed, tints, strength)
+			paintAuroraSimply(p, sky, now.run(), tints, strength)
 			return
 		}
 		// The even moments are on the first canvas and the odd on the second, so
@@ -142,7 +142,7 @@ func paintAurora(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, st
 		var skies [2]*ui.Bitmap
 		for _, moment := range [2]float64{before, before + 1} {
 			n := int(math.Mod(moment, 2))
-			shown := auroraMoment{60 + math.Mod(moment/auroraCanvases*now.choice.speed*1.6, 7200), sky.W / sky.H, tints}
+			shown := auroraMoment{60 + math.Mod((moment/auroraCanvases*now.choice.speed+now.ahead)*1.6, 7200), sky.W / sky.H, tints}
 			if auroraShown[n] != shown {
 				auroraShown[n] = shown
 				auroraSkies()[n].Draw(p, safeCanvas(func(cp *ui.Painter) {

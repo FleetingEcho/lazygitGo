@@ -404,6 +404,8 @@ type app struct {
 	whatsNewOpen bool
 	// effectEditor adds or changes a background effect of the user's own.
 	effectEditor effectEditorState
+	// effectsManagerOpen is the list of those effects on show.
+	effectsManagerOpen bool
 	// homeCleared leaves only the background of Home on screen.
 	homeCleared bool
 	newsIntro   newsMotion

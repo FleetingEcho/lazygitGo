@@ -29,8 +29,12 @@ type backdropScene struct {
 	gathers bool
 	// shows is set where the user chooses between a program and chance.
 	shows bool
+	// calm, where set, reports that it must not run faster than usual.
+	calm func() bool
 	// fished is set where the user chooses how many boats there are.
 	fished bool
+	// rises is set where the user chooses which way.
+	rises bool
 	// faint scenes cover more of a panel, so they stay further behind its text.
 	faint bool
 	// rate is how many pictures show in a second, backdropRate when 0.
@@ -60,7 +64,7 @@ var backdropScenes = map[string]*backdropScene{
 		night: sceneTints("#ffc766", "#ff6474", "#6db6ff", "#8ff0b4"), day: sceneTints("#c98a10", "#d8374e", "#2f74d0", "#1f9d62")},
 	"bubbles": {layOut: layOutBubbles,
 		night: sceneTints("#cfe6ff", "#d9f3ff", "#e2dcff", "#d5fff4"), day: sceneTints("#4f86c0", "#4a9bb8", "#7a76c4", "#4aa091")},
-	"lanterns": {layOut: layOutLanterns,
+	"lanterns": {rises: true, layOut: layOutLanterns,
 		night: sceneTints("#ff9c40", "#ffb257", "#ff8136", "#ffc56c"), day: sceneTints("#e07a1c", "#e8912f", "#d8601a", "#eba83c")},
 	// Far hills, near hills, the moon or by day the sun, and what moves among them.
 	"ink": {faint: true, fished: true, rate: inkRate, paint: paintInk,
@@ -88,6 +92,8 @@ type backdropTune struct {
 	Random bool `json:"random,omitempty"`
 	// Boats is how many boats there are, inkBoatsUsual when missing.
 	Boats *int `json:"boats,omitempty"`
+	// Way is the id of the way lanterns rise, one of lanternWays, up when empty.
+	Way string `json:"way,omitempty"`
 }
 
 const defaultLie, maxLie = 30.0, 120.0
@@ -136,6 +142,8 @@ type sceneChoice struct {
 	seed   int
 	// boats is how many boats there are.
 	boats int
+	// way is the way lanterns rise.
+	way string
 }
 
 var currentScene atomic.Pointer[sceneChoice]
@@ -147,7 +155,7 @@ func setScene(settings appSettings) {
 		return
 	}
 	tune := settings.BackdropTunes[settings.BackdropEffect]
-	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed}
+	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed, way: tune.Way}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
@@ -162,7 +170,14 @@ type sceneMoment struct {
 	floor   backdropFloor
 	// fallen is the snow that has gathered at the foot and on the step.
 	fallen [2]float64
+	// ahead and sway are the effectPace's, and pace is that of its things, nil
+	// where the speed has always been the same.
+	ahead, sway float64
+	pace        *effectPace
 }
+
+// run is how far the scene has run, in seconds at the usual speed.
+func (now sceneMoment) run() float64 { return now.seconds*now.choice.speed + now.ahead }
 
 // sceneSprites are the things of the moment last drawn, which every panel shows
 // a part of.
@@ -184,6 +199,17 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 	seconds := backdropSeconds(p)
 	sheet := backdropSheetOr(r)
 	now := sceneMoment{choice: *choice, sheet: sheet, seconds: seconds}
+	if choice.scene.calm != nil && choice.scene.calm() {
+		now.choice.speed = min(now.choice.speed, 1)
+	}
+	if seconds > 0 {
+		lead := 0.0
+		if choice.scene.shows {
+			lead = fireworkDark
+		}
+		backdropPace.follow(backdropClock.turn, seconds, now.choice.speed, lead)
+		now.pace, now.ahead, now.sway = &backdropPace, backdropPace.ahead, backdropPace.sway
+	}
 	if choice.scene.lands {
 		now.floor = floorNow(sheet, seconds)
 	}
@@ -226,8 +252,12 @@ type sceneFall struct {
 	// aloft is how long it has fallen, and rest how long it has lain, negative
 	// before. above is the height still to fall.
 	aloft, rest, above float64
-	turn               int
-	step               bool
+	// swing is the time by which it swings, and early is set where it set out
+	// before the scene began, or before it was there.
+	swing float64
+	turn  int
+	step  bool
+	early bool
 }
 
 // sceneAbove is how far over the window things set out, in DIPs.
@@ -240,16 +270,13 @@ func (now sceneMoment) fall(i int, speed, lie, swing, beat float64) sceneFall {
 	floor, step := now.floor.under(i, now.sheet)
 	height := float64(floor-now.sheet.Y) + sceneAbove
 	speed *= now.choice.speed
-	cycle := height/speed + lie
-	at := now.seconds + cycle*rainNoise(i, 4)
-	turn := int(at / cycle)
-	at -= float64(turn) * cycle
-	f := sceneFall{aloft: min(at, height/speed), rest: at - height/speed, turn: turn, step: step}
+	at, turn, swing, early := now.pace.phase(i, now.seconds, now.choice.speed, height/speed, lie)
+	f := sceneFall{aloft: min(at, height/speed), rest: at - height/speed, swing: swing, turn: turn, step: step, early: early}
 	fell := f.aloft * speed
 	f.above = height - fell
 	drift, width := height*now.choice.slant, float64(now.sheet.W)
 	f.x = float64(now.sheet.X) + rainNoise(i, 5+turn)*(width+math.Abs(drift)) - max(drift, 0) + fell*now.choice.slant +
-		swing*math.Sin(beat*f.aloft*math.Sqrt(now.choice.speed)+2*math.Pi*rainNoise(i, 8))
+		swing*math.Sin(beat*f.swing+2*math.Pi*rainNoise(i, 8))
 	f.y = float64(now.sheet.Y) - sceneAbove + fell
 	return f
 }
@@ -361,7 +388,7 @@ func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 	for i := range now.snowFlakes() {
 		near, speed := snowflake(i)
 		f := now.fall(i, speed, snowMelts, 6+14*rainNoise(i, 3), 0.5+0.9*rainNoise(i, 6))
-		if now.early(f.turn) {
+		if f.early {
 			continue
 		}
 		alpha := 0.35 + 0.5*near
@@ -409,7 +436,8 @@ func (now sceneMoment) flutter(sprites []backdropSprite, kind spriteKind, area, 
 	const fade = 2.5
 	lie := now.choice.lie + fade
 	aloft := float64(now.sheet.H) / (43 * now.choice.speed)
-	for i := range min(int(float64(now.perArea(area))*(aloft+lie)/aloft), maxFlutter) {
+	count := min(int(float64(now.perArea(area))*(aloft+lie)/aloft), maxFlutter)
+	for i := range now.pace.count(count) {
 		beat := 0.7 + 0.6*rainNoise(i, 6)
 		near := rainNoise(i, 12)
 		if kind == spritePetal {
@@ -417,15 +445,15 @@ func (now sceneMoment) flutter(sprites []backdropSprite, kind spriteKind, area, 
 			near *= near
 		}
 		f := now.fall(i, 28+18*rainNoise(i, 2)+16*near, lie, swing*(0.5+0.5*rainNoise(i, 3)), beat)
-		if now.early(f.turn) {
+		if now.pace.left(i, count, f.turn) || f.early {
 			continue
 		}
 		pace := math.Sqrt(now.choice.speed)
 		phase := 2 * math.Pi * rainNoise(i, 8)
 		// It leans into its swing, turns slowly round and shows now its face
 		// and now its edge.
-		angle := 0.8*math.Cos(beat*f.aloft*pace+phase) + (0.5+0.7*rainNoise(i, 9))*f.aloft*pace*math.Copysign(1, rainNoise(i, 10)-0.5)
-		face := 0.3 + 0.7*math.Abs(math.Cos((0.9+rainNoise(i, 11))*f.aloft*pace+phase))
+		angle := 0.8*math.Cos(beat*f.swing+phase) + (0.5+0.7*rainNoise(i, 9))*f.swing*math.Copysign(1, rainNoise(i, 10)-0.5)
+		face := 0.3 + 0.7*math.Abs(math.Cos((0.9+rainNoise(i, 11))*f.swing+phase))
 		size := small + more*near
 		alpha := 0.7 + 0.25*rainNoise(i, 13)
 		// Near the floor it settles flat.
@@ -437,7 +465,7 @@ func (now sceneMoment) flutter(sprites []backdropSprite, kind spriteKind, area, 
 		shape, soft := kind, 0.0
 		if kind == spritePetal {
 			// All sway together as the wind comes and goes, the near ones more.
-			f.x += (10 + 22*near) * math.Sin(now.seconds*0.5*pace-f.y*0.006) * min(f.above/140, 1)
+			f.x += (10 + 22*near) * math.Sin((now.seconds*pace+now.sway)*0.5-f.y*0.006) * min(f.above/140, 1)
 			soft = 0.9 * max(0.35-near, 0)
 			alpha = 0.8 + 0.18*near
 			if i%13 == 4 {
@@ -469,16 +497,13 @@ func layOutBubbles(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 		speed := (20 + 26*big + 8*rainNoise(i, 2)) * now.choice.speed
 		// Each rises to a height of its own and bursts there.
 		tall := float64(now.sheet.H) * (0.35 + 0.6*rainNoise(i, 3))
-		cycle := tall/speed + pop + 1.5*rainNoise(i, 7)
-		at := now.seconds + cycle*rainNoise(i, 4)
-		turn := int(at / cycle)
-		at -= float64(turn) * cycle
-		if now.early(turn) {
+		at, turn, swing, early := now.pace.phase(i, now.seconds, now.choice.speed, tall/speed, pop+1.5*rainNoise(i, 7))
+		if early {
 			continue
 		}
 		aloft := min(at, tall/speed)
 		x := float64(now.sheet.X) + rainNoise(i, 20+turn)*float64(now.sheet.W) +
-			(4+7*rainNoise(i, 5))*math.Sin((0.9+0.8*rainNoise(i, 6))*aloft+2*math.Pi*rainNoise(i, 8))
+			(4+7*rainNoise(i, 5))*math.Sin((0.9+0.8*rainNoise(i, 6))*swing+2*math.Pi*rainNoise(i, 8))
 		y := float64(now.sheet.Y+now.sheet.H) + size - aloft*speed
 		// It swells as it comes up, and fades in from the foot.
 		size *= 0.7 + 0.3*aloft*speed/tall
@@ -497,7 +522,7 @@ func layOutBubbles(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 }
 
 func layOutFireflies(now sceneMoment, sprites []backdropSprite) []backdropSprite {
-	t := now.seconds * now.choice.speed
+	t := now.run()
 	for i := range now.perArea(20000) {
 		wave := func(k int, slow, fast float64) float64 {
 			return math.Sin((slow+(fast-slow)*rainNoise(i, k))*t + 2*math.Pi*rainNoise(i, k+1))
@@ -520,44 +545,89 @@ func layOutFireflies(now sceneMoment, sprites []backdropSprite) []backdropSprite
 	return sprites
 }
 
-// firstLanterns are when the first of them set out, in seconds.
-var firstLanterns = [...]float64{0.2, 3.5, 6.5, 9, 11}
+// nearLanterns is how many of the first are near enough to be seen well.
+const nearLanterns = 5
+
+// lanternSetsOut is when lantern i first sets out, in seconds: the second a while
+// after the first, some ten within half a minute, and then more and more of them.
+func lanternSetsOut(i int) float64 {
+	const slow, soon = 11.0, 0.5
+	root := math.Sqrt(float64(i) + soon)
+	apart := slow / 2 / root
+	if i == 0 {
+		return 0.2
+	}
+	return slow*(root-math.Sqrt(soon)) + 0.7*apart*(rainNoise(i, 4)-0.5)
+}
+
+// lanternWays are the ids of the starDirections lanterns can rise in.
+var lanternWays = [...]string{"up-left", "up", "up-right", "random"}
+
+// lanternWay is that of these which a setting stands for.
+func lanternWay(id string) string {
+	if slices.Contains(lanternWays[:], id) {
+		return id
+	}
+	return "up"
+}
+
+// lanternLean is how far to the right a lantern goes for each DIP it rises, by
+// when it sets out. At random the wind turns now and then, slowly.
+func (now sceneMoment) lanternLean(setsOut float64) float64 {
+	const lean, turns = 0.75, 50.0
+	switch lanternWay(now.choice.way) {
+	case "up-right":
+		return lean
+	case "up-left":
+		return -lean
+	case "random":
+		turn := math.Floor(setsOut / turns)
+		wind := func(turn float64) float64 { return 2*rainNoise(int(turn)+now.choice.seed, 700) - 1 }
+		before, after := wind(turn), wind(turn+1)
+		return lean * (before + (after-before)*easeIn((setsOut/turns-turn)*2-1))
+	}
+	return 0
+}
 
 // layOutLanterns has paper lanterns rise from below the window and shrink away
 // into the sky: at first one, then another, then more and more. All of them lean with the same slow wind.
 func layOutLanterns(now sceneMoment, sprites []backdropSprite) []backdropSprite {
-	t := now.seconds * now.choice.speed
+	t := now.run()
 	w, h := float64(now.sheet.W), float64(now.sheet.H)
-	for i := range now.perArea(15000) {
+	want := now.perArea(15000)
+	for i := range now.pace.lanterns(want) {
 		// Most are far off: small, dim and slow.
 		near := rainNoise(i, 1)
 		near *= near * math.Sqrt(near)
 		size := 3.2 + 13*near
-		wait := 1 - rainNoise(i, 4)
 		pace := 9 + 5*rainNoise(i, 2) + 15*near
-		if i < len(firstLanterns) {
+		if i < nearLanterns {
 			// The first are near enough to be seen.
 			near, size, pace = 0.5-0.09*float64(i), 9.7-1.2*float64(i), 24-2*float64(i)
 		}
 		// Its flame is the first of it to be hidden, and its glow the last.
 		below := 2.6 * size
 		cycle := (h + 2*below) / pace
-		if i < len(firstLanterns) {
-			wait = min(firstLanterns[i]/cycle, 1)
+		at := cycle * rainNoise(i, 4)
+		if now.seconds > 0 {
+			at = t - now.pace.setsOut(i, t)
 		}
-		at := t + cycle*(1-wait)
-		turn := int(at / cycle)
-		if now.early(turn) {
+		turn := int(math.Floor(at / cycle))
+		if now.pace.lanternGone(i, want, turn) || turn < 0 {
 			continue
 		}
 		up := at/cycle - float64(turn)
 		beat, phase := 0.25+0.2*rainNoise(i, 6), 2*math.Pi*rainNoise(i, 8)
 		wind := math.Sin(0.06*t + 1.3*up)
-		x := float64(now.sheet.X) + (rainNoise(i, 20+turn)*1.1-0.05)*w + (24+40*near)*wind + (3+9*near)*math.Sin(beat*t+phase)
+		// One that is under way keeps to the way it set out on. They set out from
+		// further upwind too, for the sky to be as full on that side.
+		lean := now.pace.lean(i, turn, func() float64 { return now.lanternLean(t - up*cycle) })
+		drift := lean * (h + 2*below)
+		x := float64(now.sheet.X) + (rainNoise(i, 20+turn)*1.1-0.05)*(w+math.Abs(drift)) - max(drift, 0) + up*drift + (24+40*near)*wind + (3+9*near)*math.Sin(beat*t+phase)
 		y := float64(now.sheet.Y) + h + below - up*(h+2*below)
 		flame := 0.9 + 0.06*math.Sin(5.1*t+phase) + 0.04*math.Sin(11.3*t+3*phase)
 		sprites = append(sprites, backdropSprite{kind: spriteLantern, x: float32(x), y: float32(y), size: float32(size * (1.12 - 0.3*up)),
-			angle: float32(0.05*wind + 0.09*math.Cos(beat*t+phase)), squash: float32(flame),
+			angle: float32(0.2*lean + 0.05*wind + 0.09*math.Cos(beat*t+phase)), squash: float32(flame),
 			alpha: float32((0.5 + 0.42*math.Sqrt(near)) * (1 - 0.4*up)), tint: i % 4})
 	}
 	// The near ones hang in front.
