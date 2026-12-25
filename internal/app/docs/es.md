@@ -237,6 +237,8 @@ Para automatizar las pruebas, escribe un comando en **Comando de prueba** y puls
 
 Abre **Comparar refs** (o `W`) y elige dos ramas, etiquetas o commits.
 
+Los campos muestran las referencias usadas hace poco y buscan commits por título. **Árbol de trabajo** compara los archivos tal como están, con los cambios sin confirmar. El botón del ojo marca un archivo como revisado hasta que cambie. **Ya aplicado** señala un commit cuyo cambio ya está en el otro lado.
+
 ### Historia de archivos y líneas
 
 El menú de un archivo ofrece historial y blame. En el editor, selecciona líneas, haz clic derecho y elige **Historial de estas líneas**.

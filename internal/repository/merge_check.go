@@ -59,6 +59,13 @@ func (s *gitSession) CheckMerge(ctx context.Context, base, compare string) (Merg
 	if strings.HasPrefix(base, "-") || strings.HasPrefix(compare, "-") {
 		return MergeCheck{}, fmt.Errorf("check merge: invalid revision")
 	}
+	baseName, compareName := base, compare
+	if s.jj.enabled() {
+		var err error
+		if base, compare, err = s.jjMergeRevisions(ctx, base, compare); err != nil {
+			return MergeCheck{}, err
+		}
+	}
 	for _, ref := range []string{base, compare} {
 		if err := s.rejectAmbiguousRef(ref); err != nil {
 			return MergeCheck{}, err
@@ -100,6 +107,18 @@ func (s *gitSession) CheckMerge(ctx context.Context, base, compare string) (Merg
 		return MergeCheck{}, ctxErr
 	}
 	result, parsed := parseMergeCheck(stdout)
+	if base != baseName || compare != compareName {
+		// Git was given hashes; its messages name what the user chose.
+		names := strings.NewReplacer(base, baseName, compare, compareName)
+		for i := range result.Conflicts {
+			for j, message := range result.Conflicts[i].Messages {
+				result.Conflicts[i].Messages[j] = names.Replace(message)
+			}
+		}
+		for i, message := range result.Messages {
+			result.Messages[i] = names.Replace(message)
+		}
+	}
 	if err == nil {
 		result.Clean = true
 		return result, nil
@@ -119,6 +138,26 @@ func (s *gitSession) CheckMerge(ctx context.Context, base, compare string) (Merg
 		return MergeCheck{}, fmt.Errorf("check merge: %s", message)
 	}
 	return MergeCheck{}, fmt.Errorf("check merge: %w", err)
+}
+
+// jjMergeRevisions is the commits jj means by two revisions: Git reads `@` as
+// HEAD, which is the working copy's parent. A commit with unresolved conflicts
+// is refused, as Git would merge the form jj stores them in, not the files.
+func (s *gitSession) jjMergeRevisions(ctx context.Context, base, compare string) (string, string, error) {
+	baseID, compareID, native, err := s.jjCompareRevisions(ctx, base, compare)
+	if err != nil || !native {
+		return baseID, compareID, err
+	}
+	for _, side := range [][2]string{{base, baseID}, {compare, compareID}} {
+		_, conflicted, err := s.jjResolveOne(ctx, side[1], jjIDRevset(side[1]))
+		if err != nil {
+			return "", "", err
+		}
+		if conflicted {
+			return "", "", fmt.Errorf("check merge: %s has unresolved conflicts; resolve them first", side[0])
+		}
+	}
+	return baseID, compareID, nil
 }
 
 // parseMergeCheck reads `git merge-tree --write-tree --name-only`: the merged

@@ -238,6 +238,8 @@ Or let a command do the testing: enter it under **Test command** and press **Run
 
 Open **Compare refs** (or press `W`) and choose two branches, tags or commits.
 
+The fields list the refs you used last, and find commits by title. **Working tree** compares your files as they are now, uncommitted changes included. Mark a file reviewed with the eye button: the mark stays until that file changes. **Picked** marks a commit whose change the other side already has.
+
 ### File and line history
 
 File context menus offer history and blame. In the editor, select lines, right-click and choose **History of these lines**.

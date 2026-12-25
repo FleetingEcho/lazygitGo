@@ -132,8 +132,5 @@ func (a *app) compareCommit(commit repository.Commit, parent bool) {
 		}
 		from, to = commit.Parents[0], commit.Hash
 	}
-	a.closeCompare()
-	a.openCompare()
-	a.compare.from, a.compare.to = from, to
-	a.beginCompare()
+	a.startComparison(from, to, compareModeExact)
 }

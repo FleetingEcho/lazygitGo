@@ -125,6 +125,11 @@ func pruneRepositorySettings(s *appSettings, paths []string) {
 			delete(s.PinnedBranches, key)
 		}
 	}
+	for key := range s.RecentCompareRefs {
+		if matches(key) {
+			delete(s.RecentCompareRefs, key)
+		}
+	}
 	for key := range s.WorktreeSetups {
 		if matches(key) {
 			delete(s.WorktreeSetups, key)
