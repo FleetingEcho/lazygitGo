@@ -256,7 +256,7 @@ func (a *app) settingsDialog() {
 		trackUI()
 		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open ||
 			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.lsp.customForm.Open || a.ssh.profileFormOpen || a.identity.formOpen ||
-			a.settingsUI.themeEditorOpen || a.effectEditor.open || a.settingsUI.formatterForm.open || a.settingsUI.snippetForm.open || a.lfs.open || a.settingsUI.transfer.open
+			a.settingsUI.themeEditorOpen || a.effectEditor.open || a.effectsManagerOpen || a.settingsUI.formatterForm.open || a.settingsUI.snippetForm.open || a.lfs.open || a.settingsUI.transfer.open
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
@@ -818,16 +818,10 @@ func (a *app) appearanceSettings() {
 			settingRow("Star direction", "Which way the stars drift", func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 					for _, way := range starDirections {
-						chosen := func() bool { return starDirectionFor(a.settings.StarDirection).id == way.id }
-						face := way.arrow
-						if way.random {
-							face = tr(way.name)
-						}
-						button := settingsOptionButton(face, chosen)
-						button.Label(tr(way.name)).Tooltip(tr(way.name)).OnClick(handler(func() {
+						directionButton(way, func() bool { return starDirectionFor(a.settings.StarDirection).id == way.id }, func() {
 							a.settings.StarDirection = way.id
 							a.settingsChanged()
-						}))
+						})
 					}
 				})
 			})
@@ -2111,6 +2105,15 @@ func (a *app) rippleSlider(label, hint string, value *float64, normalize func(fl
 	})
 }
 
+// directionButton chooses one way for an effect to go.
+func directionButton(way starDirection, chosen func() bool, choose func()) {
+	face := way.arrow
+	if way.random {
+		face = tr(way.name)
+	}
+	settingsOptionButton(face, chosen).Label(tr(way.name)).Tooltip(tr(way.name)).OnClick(handler(choose))
+}
+
 // sceneSettings are the controls of the backdropScenes, which each scene keeps
 // a choice of its own for.
 func (a *app) sceneSettings() {
@@ -2165,6 +2168,16 @@ func (a *app) sceneSettings() {
 				count := int(math.Round(v))
 				tune.Boats = &count
 			})
+	})
+	ui.Show(live(func() bool { return scene() != nil && scene().rises }), func() {
+		settingRow("Lantern direction", "Which way the lanterns rise. A change is for those that set out from then on.", func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
+				for _, id := range lanternWays {
+					directionButton(starDirectionFor(id), func() bool { return lanternWay(tune().Way) == id },
+						func() { change(func(tune *backdropTune) { tune.Way = id }) })
+				}
+			})
+		})
 	})
 	ui.Show(live(func() bool { return scene() != nil && scene().shows }), func() {
 		settingRow("Fireworks display", "A festival with a finale, or an endless random sky", func() {

@@ -45,9 +45,9 @@ func TestRainFallsAndSplashesAtTheFoot(t *testing.T) {
 	const w, h = 300, 200
 	falling, splashing := 0, 0
 	for i := range 40 {
-		last := rainDropAt(i, w, h, 0, 1, rainSplash)
+		last := (*effectPace)(nil).rainDropAt(i, w, h, 0, 1, rainSplash)
 		for step := 1; step < 120; step++ {
-			drop := rainDropAt(i, w, h, float64(step)/60, 1, rainSplash)
+			drop := (*effectPace)(nil).rainDropAt(i, w, h, float64(step)/60, 1, rainSplash)
 			switch {
 			case drop.x < 0 || drop.x > w || drop.y < 0 || drop.y > h+drop.length:
 				t.Fatalf("drop %d left the area: %+v", i, drop)

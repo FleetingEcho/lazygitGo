@@ -355,7 +355,7 @@ func paintInk(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, stren
 				}))
 			}
 			view := inkViewed
-			view.seconds, view.aspect, view.amount, view.night, view.tints = math.Mod(now.seconds*now.choice.speed, 36000), aspect, now.choice.amount, night, tints
+			view.seconds, view.aspect, view.amount, view.night, view.tints = math.Mod(now.run(), 36000), aspect, now.choice.amount, night, tints
 			if view != inkViewed {
 				inkViewed = view
 				look := inkShader()

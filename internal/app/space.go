@@ -571,6 +571,8 @@ type spaceMoment struct {
 	sheet         ui.Rect
 	seconds, pace float64
 	way           starDirection
+	// ahead and sway are the effectPace's.
+	ahead, sway float64
 }
 
 // spaceSeen is a star of the moment: which, where and how bright.
@@ -591,6 +593,10 @@ var spaceSky struct {
 // the clock in whole steps, so the panels agree on where each star is.
 func drawSpaceStars(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	now := spaceMoment{sheet: backdropSheetOr(r), seconds: backdropSeconds(p), pace: starPace(), way: currentStarDirection()}
+	if now.seconds > 0 {
+		backdropPace.follow(backdropClock.turn, now.seconds, now.pace, 0)
+		now.ahead, now.sway = backdropPace.ahead, backdropPace.sway
+	}
 	if spaceSky.of != now {
 		spaceSky.of = now
 		spaceSky.stars = now.layOut(spaceSky.stars[:0])
@@ -646,10 +652,10 @@ func easeIn(x float64) float64 {
 
 // layOut adds the stars that show in the window at the moment to seen.
 func (now spaceMoment) layOut(seen []spaceSeen) []spaceSeen {
-	drift := now.seconds * now.pace * spaceDrift
+	drift := (now.seconds*now.pace + now.ahead) * spaceDrift
 	// The twinkle follows the speed only in part: at the drift's own rate it
 	// would flicker.
-	twinkle := now.seconds * math.Sqrt(now.pace)
+	twinkle := now.seconds*math.Sqrt(now.pace) + now.sway
 	const margin = 16
 	for i := range spaceStars {
 		star := &spaceStars[i]

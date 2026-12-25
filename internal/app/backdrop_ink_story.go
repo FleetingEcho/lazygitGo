@@ -691,7 +691,7 @@ func (at inkScene) leapers(figures []inkFigure) []inkFigure {
 // inkBoats are the boats of the moment, the farthest first, and what goes on about
 // them.
 func (now sceneMoment) inkBoats() []inkFigure {
-	t := now.seconds * now.choice.speed
+	t := now.run()
 	if now.seconds == 0 {
 		// A picture that stands still has them drinking.
 		t = inkDrinks + 4
@@ -762,7 +762,7 @@ var inkMoment struct {
 }
 
 func (now sceneMoment) layOutInk(night bool) []inkFigure {
-	sheet, t := now.sheet, now.seconds*now.choice.speed
+	sheet, t := now.sheet, now.run()
 	w, h := float64(sheet.W), float64(sheet.H)
 	figures := now.inkBoats()
 	if night {

@@ -166,16 +166,17 @@ func (a *app) saveEffectEditor() {
 		return
 	}
 	a.closeEffectEditor()
+	a.invalidateCacheUsage()
 	a.settings.BackdropEffect = setting
 	a.settingsChanged()
 }
 
-func (a *app) confirmDeleteEffect() {
-	state := &a.effectEditor
-	setting := state.setting
+// confirmDeleteEffect asks, then deletes an effect and closes the dialog that may
+// show it.
+func (a *app) confirmDeleteEffect(setting, name string) {
 	a.askConfirm(confirmRequest{
 		title: "Delete this background effect?", message: "Its code is deleted from this computer.",
-		badges:       []confirmBadge{{label: tr("Name"), value: state.name}},
+		badges:       []confirmBadge{{label: tr("Name"), value: name}},
 		confirmLabel: "Delete", destructive: true,
 		run: func() {
 			if err := deleteCustomEffect(setting); err != nil {
@@ -183,6 +184,7 @@ func (a *app) confirmDeleteEffect() {
 				return
 			}
 			a.closeEffectEditor()
+			a.invalidateCacheUsage()
 			if a.settings.BackdropEffect == setting {
 				a.settings.BackdropEffect = ""
 			}
@@ -244,7 +246,7 @@ func (a *app) effectEditorModal() {
 				ui.Divider()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
 					if state.setting != "" {
-						iconTextButton("Delete", "Delete this background effect", trashIcon, false, a.confirmDeleteEffect)
+						iconTextButton("Delete", "Delete this background effect", trashIcon, false, func() { a.confirmDeleteEffect(state.setting, state.name) })
 					}
 					ui.Spacer()
 					dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeEffectEditor))

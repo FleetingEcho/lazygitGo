@@ -325,6 +325,7 @@ func (a *app) bodyView(topInset float32) {
 	a.identityFormModal()
 	a.sshProfileFormModal()
 	a.themeEditorModal()
+	a.effectsManagerModal()
 	a.effectEditorModal()
 	a.effectPromptModal()
 	a.keybindingsModal()

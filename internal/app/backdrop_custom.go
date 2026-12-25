@@ -224,17 +224,13 @@ func refreshCustomScene() {
 
 // customScene is the scene an effect's program paints.
 func customScene(id string, program *effectProgram) *backdropScene {
-	return &backdropScene{faint: true, paint: func(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
+	return &backdropScene{faint: true, calm: func() bool { return program.flash == flashFast }, paint: func(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
 		if program.fault != "" {
 			return
 		}
 		markEffectShown(id)
 		clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
-			speed := now.choice.speed
-			if program.flash == flashFast {
-				speed = min(speed, 1)
-			}
-			program.paint(p, now.sheet, now.seconds*speed, float32(now.choice.amount), strength)
+			program.paint(p, now.sheet, now.run(), float32(now.choice.amount), strength)
 		})
 		if program.fault != "" {
 			faultCustomEffect(id, program.fault)
