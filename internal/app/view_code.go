@@ -591,7 +591,16 @@ func (a *app) codeSearchSidebar() {
 		})
 	})
 	a.codeSearchIndexingAlert()
-	ui.DynamicOn(live(func() string { return a.code.searchNotice }), func(notice string) {
+	ui.DynamicOn(live(func() string {
+		if index := a.code.searchIndex; a.code.searchNotice != "" && a.code.searchBuffersOnly && len(a.code.searchResults) == 0 && index.busy {
+			if index.opening {
+				return "" // the alert above says it
+			}
+			// A check may have turned into a build since the search was asked for.
+			return a.codeSearchIndexNotice()
+		}
+		return a.code.searchNotice
+	}), func(notice string) {
 		if notice != "" {
 			ui.Text(notice).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		}
@@ -1865,8 +1874,28 @@ func (a *app) codeSearchSortButton() {
 }
 
 // codeSearchIndexingAlert says on the Search tab that the index is still being
-// built, which the index button's animation alone does not.
+// built or checked, which the index button's animation alone does not.
 func (a *app) codeSearchIndexingAlert() {
+	alert := func(color s.Color, title, detail string) {
+		ui.Row().Role(ui.RoleStatus).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(9), s.Padding(9, 11),
+			s.Background(color.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(color.Alpha(0.5)),
+			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius)) })).Children(func() {
+			ui.Spinner().Label(title)
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(title).Style(s.FontWeight(s.Bold), smallText(1))
+				ui.Text(detail).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			})
+		})
+	}
+	ui.DynamicOn(live(func() bool { return a.code.searchIndex.opening }), func(opening bool) {
+		if !opening {
+			return
+		}
+		title := a.codeSearchOpeningLabel()
+		afterDelay(func() {
+			alert(s.Palette.Success, title, tr("Ready in a moment. You can type now: your search runs as soon as the index is ready."))
+		})
+	})
 	ui.DynamicOn(live(func() bool {
 		index := a.code.searchIndex
 		return !index.opening && ((index.busy && index.status != flit.StatusReady) || index.status == flit.StatusChecking)
@@ -1874,15 +1903,7 @@ func (a *app) codeSearchIndexingAlert() {
 		if !building {
 			return
 		}
-		ui.Row().Role(ui.RoleStatus).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(9), s.Padding(9, 11),
-			s.Background(s.Palette.Warning.Alpha(0.12)), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5)),
-			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius)) })).Children(func() {
-			ui.Spinner().Label(tr("Building the code search index"))
-			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-				ui.Text(tr("The search index is not ready yet")).Style(s.FontWeight(s.Bold), smallText(1))
-				ui.Text(tr("Indexing usually takes a few seconds, longer for a large repository.")+" "+tr("Search is available once it is ready.")).
-					Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-			})
-		})
+		alert(s.Palette.Warning, tr("The search index is not ready yet"),
+			tr("Indexing usually takes a few seconds, longer for a large repository.")+" "+tr("Search is available once it is ready."))
 	})
 }

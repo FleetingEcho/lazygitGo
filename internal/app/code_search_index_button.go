@@ -16,8 +16,9 @@ var indexIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" 
 
 // codeSearchIndexButton shows whether this repository's search index exists, in
 // the Code sidebar's header, and builds it when it does not. The icon's color
-// is the answer: green for an index that is ready, amber for one that is too
-// large, the text color while there is none.
+// is the answer: green for an index that is ready, a softly pulsing green for
+// one still being checked, amber for one that is too large, the text color while
+// there is none.
 func (a *app) codeSearchIndexButton() {
 	type state struct {
 		hidden, unsupported, enabled, paused, building, opening, truncated bool
@@ -59,7 +60,7 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	color := theme.TextMuted
 	var label, tooltip, notice string
 	var run func()
-	remote := a.location.IsRemote()
+	opening, remote := false, a.location.IsRemote()
 	switch {
 	case a.code.filesTruncated:
 		color = theme.Danger
@@ -80,8 +81,13 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 		tooltip = tr("Click to start indexing.")
 		run = a.confirmStartCodeSearchIndex
 	case index.opening:
-		label = tr("Loading the saved code search index")
+		opening = true
+		color = theme.Success
+		label = a.codeSearchOpeningLabel()
 		tooltip = tr("This folder is already indexed. Search is available in a moment.")
+		if !remote {
+			tooltip = tr("This folder is already indexed. Checking which files have changed; search is ready in a moment.")
+		}
 	case remote && building:
 		color = theme.Warning
 		label = tr("Building the code search index")
@@ -143,6 +149,19 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	richTooltip(button, tip)
 	button.Children(func() {
 		const size = 18
+		if opening {
+			// There is an index, but it is not to be searched yet. One that opens
+			// at once does not flicker.
+			const dim = 0.45
+			afterDelay(func() {
+				pulse := ui.Keyframes([]ui.Keyframe{{At: 0, Value: dim}, {At: 900 * time.Millisecond, Value: 0.9}, {At: 1800 * time.Millisecond, Value: dim}},
+					ui.KeyframeOptions{Repeat: ui.RepeatForever, NonMotion: true})
+				ui.Icon(indexIcon).Style(s.FontSize(14), s.TextColor(color), s.Dynamic(func() s.Attr { return s.Opacity(pulse.Get()) }))
+			}, func() {
+				ui.Icon(indexIcon).Style(s.FontSize(14), s.TextColor(color), s.Opacity(dim))
+			})
+			return
+		}
 		if !building {
 			ui.Icon(indexIcon).Style(s.FontSize(14), s.TextColor(color))
 			return
@@ -163,6 +182,15 @@ func (a *app) codeSearchIndexControl(unsupported, building bool, skips string) {
 	if run != nil {
 		button.OnClick(handler(run))
 	}
+}
+
+// codeSearchOpeningLabel says what a saved index waits for. One of this computer
+// is compared with its files, one of a remote workspace is only loaded.
+func (a *app) codeSearchOpeningLabel() string {
+	if a.location.IsRemote() {
+		return tr("Loading the saved code search index")
+	}
+	return tr("Checking the code search index")
 }
 
 // startCodeSearchIndex builds the index now, or checks that the one on disk is
