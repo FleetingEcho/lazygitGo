@@ -23,6 +23,7 @@ var sectionKeys = []ui.Key{
 // behind a Modal, so the root registrations alone cannot provide a global
 // toggle while a dialog is open.
 func (a *app) registerPaletteModalShortcuts(panel ui.Element) {
+	a.registerFullscreenKeys(panel)
 	if a.paletteBlocked() || a.showCommandPalette == nil || a.showFileSearch == nil {
 		return
 	}
@@ -223,6 +224,7 @@ func (a *app) pageKeys(bind keyBinder) {
 	// Picking a range of lines is a mode of the Changes page: Escape is how it
 	// is left, the same as its Cancel button.
 	if a.lineSelectMode {
+		a.registerAppKeys(bind)
 		a.onGlobalKey(bind, "global/pane-next", func() { a.cycleKeyboardPane(1) })
 		a.onGlobalKey(bind, "global/pane-previous", func() { a.cycleKeyboardPane(-1) })
 		bind(0, ui.KeyEscape, shortcut("diff/stop-line-selection", "Escape", tr("Close a dialog or cancel the current step")), a.stopLineSelection)
@@ -232,7 +234,13 @@ func (a *app) pageKeys(bind keyBinder) {
 		// The terminal owns the keyboard while it has focus, so a nested
 		// application in the shell (lazygit, vim, a pager) receives the
 		// letters and Escape. Only the window's terminal toggle (window scope,
-		// registered above), and the terminal's own search, stay registered.
+		// registered above), the terminal's own search, and the keys a shell
+		// has no use for stay registered.
+		a.registerAppKeys(func(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
+			if terminalSpares(boundKey{mods, key}) {
+				bind(mods, key, def, run)
+			}
+		})
 		bind(terminalSearchMods(), ui.KeyF, shortcut("terminal/search", terminalSearchChord(), tr("Search the active terminal")), a.openTerminalSearch)
 		if active := a.activeTerminal(); active != nil && active.searchOpen {
 			bind(0, ui.KeyEscape, shortcut("terminal/search-close", "Escape", tr("Close a dialog or cancel the current step")), a.closeActiveTerminalSearch)
@@ -244,7 +252,8 @@ func (a *app) pageKeys(bind keyBinder) {
 	if path, editing := a.diffEditing(); editing && a.state == stateReady && a.diffEditorFocused() {
 		// As with the terminal, the editor owns the keyboard while it has the
 		// focus: no letter, arrow or custom command reaches the page. Only what
-		// acts on the text being edited stays.
+		// acts on the text being edited stays, with the window's own keys.
+		a.registerAppKeys(bind)
 		a.bindDiffEditSave(bind)
 		bind(ui.Cmd|ui.Alt, ui.KeyC, shortcut("changes/copy-line-reference", cmdShortcutChord()+"+Alt+C", tr(copyLineReferenceLabel)), func() {
 			a.copyChangeLineReference(uiServices{a.keyWindow})
@@ -255,6 +264,7 @@ func (a *app) pageKeys(bind keyBinder) {
 	if a.state == stateReady && a.typingInLockedDiff() {
 		// A click into a diff reads as wanting to type there. This one cannot
 		// be edited, so the keys only say why, rather than run page shortcuts.
+		a.registerAppKeys(bind)
 		bind(0, ui.KeyEscape, shortcut("changes/leave-locked-diff", "Escape", tr("Close a dialog or cancel the current step")), a.leaveLockedDiff)
 		return
 	}
@@ -411,6 +421,7 @@ func (a *app) pageKeys(bind keyBinder) {
 	a.onGlobalKey(bind, "global/search-next", func() { a.navigateActiveSearch(1) })
 	a.onGlobalKey(bind, "global/search-previous", func() { a.navigateActiveSearch(-1) })
 	if a.textFocused() {
+		a.registerFrameKeys(withoutTypingKeys(bind))
 		return
 	}
 	if !a.editorOnlyWorkspace() {
@@ -442,15 +453,72 @@ func (a *app) pageKeys(bind keyBinder) {
 		bind(0, key, shortcut(fmt.Sprintf("workspace/open-section-%d", i+1), fmt.Sprintf("%d", (i+1)%10), trf("Switch to %s", tr(workspaceSections[tab]))), func() { a.openNavSection(tab) })
 	}
 
+	a.registerFrameKeys(bind)
+	a.registerGitCommands(bind)
+}
+
+// registerFrameKeys are the keys that act on the window around the page.
+func (a *app) registerFrameKeys(bind keyBinder) {
 	a.onGlobalKey(bind, "global/quit", quitApplication)
 	a.onGlobalKey(bind, "global/toggle-list-pane", a.toggleListPane)
 	a.onGlobalKey(bind, "global/toggle-sidebar", func() { a.navPaneCollapsed = !a.navPaneCollapsed })
 	// Only ten sections have a digit; these reach every section in order.
 	a.onGlobalKey(bind, "global/section-next", func() { a.cycleWorkspaceSection(1) })
 	a.onGlobalKey(bind, "global/section-previous", func() { a.cycleWorkspaceSection(-1) })
+}
 
-	a.registerGitCommands(bind)
+// registerAppKeys are the keys that hold in every part of a page, also where
+// typing or a mode of the page takes the others: Settings, the shortcut list,
+// the command log and the ways to move the focus.
+func (a *app) registerAppKeys(bind keyBinder) {
+	if a.settings.DisableShortcuts || a.dialogOpen(false, true) {
+		return
+	}
+	bind = withoutTypingKeys(bind)
+	a.onGlobalKey(bind, "global/settings", a.openSettings)
+	a.onGlobalKey(bind, "global/shortcuts-all", a.openKeybindings)
+	if !a.editorOnlyWorkspace() {
+		a.onGlobalKey(bind, "global/command-log", a.openCommandLog)
+	}
+	a.onGlobalKey(bind, "global/pane-next", func() { a.cycleKeyboardPane(1) })
+	a.onGlobalKey(bind, "global/pane-previous", func() { a.cycleKeyboardPane(-1) })
+	a.onGlobalKey(bind, "global/jump-anywhere", a.openKeyboardJump)
+}
 
+// registerFullscreenKeys are the application's keys in a whole-window view. It
+// is a layer of its own, which the window's shortcuts do not reach.
+func (a *app) registerFullscreenKeys(panel ui.Element) {
+	if a.settings.DisableShortcuts {
+		return
+	}
+	bind := withoutTypingKeys(func(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
+		a.onElementShortcut(panel, mods, key, def, run)
+	})
+	a.onGlobalKey(bind, "global/settings", a.openSettings)
+	a.onGlobalKey(bind, "global/shortcuts-all", a.openKeybindings)
+	if !a.editorOnlyWorkspace() {
+		a.onGlobalKey(bind, "global/command-log", a.openCommandLog)
+	}
+}
+
+// withoutTypingKeys leaves out the keys that type a character, which the user
+// may have given an action, for a place that takes text.
+func withoutTypingKeys(bind keyBinder) keyBinder {
+	return func(mods ui.Modifiers, key ui.Key, def shortcutDefinition, run func()) {
+		if mods&^ui.Shift != 0 || key >= ui.KeyF1 && key <= ui.KeyF12 {
+			bind(mods, key, def, run)
+		}
+	}
+}
+
+// terminalSpares reports a key no shell or terminal application can receive:
+// Ctrl with a mark that has no control character.
+func terminalSpares(b boundKey) bool {
+	switch b.key {
+	case ui.KeyComma, ui.KeyPeriod, ui.KeySemicolon, ui.KeyQuote, ui.KeyEqual:
+		return b.mods&(ui.Ctrl|ui.Super) != 0
+	}
+	return false
 }
 
 // focusActiveSearch makes / the common keyboard entry to filtering. History

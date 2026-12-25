@@ -1726,9 +1726,13 @@ func TestTerminalFocusSuppressesAppShortcuts(t *testing.T) {
 	}
 	h.tester.Key(ui.Ctrl, ui.KeyComma)
 	h.refresh()
-	if h.app.settingsUI.open {
-		t.Fatal("Ctrl+, opened settings while the terminal had focus")
+	if !h.app.settingsUI.open {
+		t.Fatal("Ctrl+, did not open settings: a shell has no use for that key")
 	}
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	h.tester.ClickAt(ui.Point{X: 640, Y: 700})
+	h.refresh()
 	h.tester.Key(0, ui.KeyF1)
 	h.refresh()
 	if h.app.keybindingsOpen {
