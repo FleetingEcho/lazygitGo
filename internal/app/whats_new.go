@@ -33,6 +33,12 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "lighter-lists", title: "Big repositories feel lighter", text: "Pull requests and issues load as you scroll, Git blame reads a file's history once, and the pictures of a Markdown preview leave memory when you leave the Editor.",
+			icon: pullRequestIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionPullRequests) }},
+		{id: "search-while-checking", title: "Search while the index is checked", text: "The index button pulses green while a saved index is compared with your files. Type a search then, and it runs as soon as the index is ready.",
+			icon: indexIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionCode); a.focusCodeSearch() }},
+		{id: "resource-usage", title: "See what lazygitGo itself uses", text: "Right-click the status bar to show its CPU and memory, hidden at first. On Windows the figures match Task Manager's, with GPU memory too.",
+			icon: barChartIcon, try: func(a *app) { a.trySetting(settingsPageWorkspace, "Status bar") }},
 		{id: "recent-more", title: "Keep repositories out of sight on Home", text: "Move the ones you would rather not show to More, a folded row at the end of the recent list, from the menu of each or several at once.",
 			icon: folderIcon},
 		{id: "markdown-readme", title: "READMEs look as they do on GitHub", text: "Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.",
