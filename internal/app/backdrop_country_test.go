@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,9 +13,9 @@ import (
 // countryCompany is who a figure is, whatever they do at the moment.
 func countryCompany(row figureRow) int {
 	switch row {
-	case figureSpear, figureFight, figureHurt:
+	case figureSpear, figureFight, figureHurt, figureLantern:
 		return 1
-	case figureRobber, figureRobs, figureCaptive, figureThief, figureSack, figurePeasant, figureChases:
+	case figureRobber, figureRobs, figureCaptive, figureThief, figureSack, figurePeasant, figureChases, figureVillager, figureTalks, figureAnswers, figureWife, figureWifeTalks, figureDrinks:
 		// Who seems a thief may be the owner of the house.
 		return 2
 	case figureHoes, figureSows, figureGleans, figureFlees, figureAtones:
@@ -98,6 +99,74 @@ func TestCountryStories(t *testing.T) {
 	}
 	if len(ends[taleSilver]) != 4 || len(ends[taleHunt]) != 2 || len(ends[taleWar]) == 0 || len(ends[taleTrade]) != 2 || len(thieves) != 4 {
 		t.Errorf("not every end was told: %v, %v", ends, thieves)
+	}
+}
+
+// Whoever does something does it to someone who is there: those who fight have someone
+// in reach whom they face, the shepherd shakes his staff only at a wolf or at sheep on
+// their way, who speaks has a listener who looks at him, the watch asks one who stands
+// before it, and they drink about the fire. At night no sheep graze.
+func TestCountryDeedsAreToSomeone(t *testing.T) {
+	fights, waves, talks, answers, drinks, faults := 0, 0, 0, 0, 0, 0
+	for seed := range 60 {
+		amount := []float64{1, maxTune, 1, minTune, 0.5}[seed%5]
+		for step := range int(4 * countryRound / 0.3) {
+			seconds := 0.3 * float64(step+1)
+			figures := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: seconds, choice: sceneChoice{speed: 1, amount: amount, seed: seed}}.layOutCountry(nil, seed%3 != 0)
+			// before reports whether one of rows is so near f, and they face each other.
+			before := func(f countryFigure, near float64, rows ...figureRow) bool {
+				return slices.ContainsFunc(figures, func(other countryFigure) bool {
+					return slices.Contains(rows, other.row) && other != f && math.Hypot(other.x-f.x, other.y-f.y) < near && (other.x < f.x) == f.left && other.left != f.left
+				})
+			}
+			night := seed%3 != 0
+			for _, f := range figures {
+				ok := true
+				switch f.row {
+				case figureFight, figureRobs:
+					fights++
+					ok = false
+					for _, foe := range figures {
+						if foe.row == figureFight+figureRobs-f.row && math.Abs(foe.x-f.x) <= countryReachX && math.Abs(foe.y-f.y) <= countryReachY && (foe.x < f.x) == f.left {
+							ok = true
+						}
+					}
+				case figureTalks, figureWifeTalks:
+					talks++
+					ok = before(f, 50, figureVillager, figureWife)
+					if night {
+						ok = before(f, 60, figureDrinks) && f.y < countryGreen[1]
+					}
+				case figureAnswers:
+					answers++
+					ok = night && before(f, 45, figureLantern)
+				case figureDrinks:
+					drinks++
+					ok = night && math.Hypot(f.x-countryGreen[0], f.y-countryGreen[1]) < 60 && f.left == (f.x > countryGreen[0])
+				case figureSheep, figureTrots, figureHoes, figureSows, figureGleans, figureWife:
+					ok = !night
+				case figureShepherd:
+					// At night he is out for a wolf alone.
+					ok = !night || math.Hypot(f.x-1032, f.y-750) < 24
+				case figureDrives:
+					waves++
+					ok = false
+					for _, other := range figures {
+						far := math.Hypot(other.x-f.x, other.y-f.y)
+						if other.row == figureWolf && far < 210 || (other.row == figureTrots || other.row == figureSheep) && math.Abs(other.y-f.y) < 240 && other.y < 640 {
+							ok = true
+						}
+					}
+				}
+				if _, tale := countryTales(seed, int(seconds/countryRound)); !ok && faults < 8 {
+					faults++
+					t.Errorf("seed %d, amount %v, %+v, %.1f into it: figure %d at %.0f, %.0f is alone", seed, amount, tale, math.Mod(seconds, countryRound), f.row, f.x, f.y)
+				}
+			}
+		}
+	}
+	if fights < 1000 || waves < 100 || talks < 1000 || answers < 100 || drinks < 1000 {
+		t.Errorf("only %d fight, %d shake their staff, %d talk, %d answer and %d drink", fights, waves, talks, answers, drinks)
 	}
 }
 

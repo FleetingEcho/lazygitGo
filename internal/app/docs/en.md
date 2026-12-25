@@ -552,7 +552,7 @@ Test it in the preview before you keep it:
 2. **Time**: **+10 s** and **+1 min** skip ahead, to see what happens later. The number in the corner is the `Time` your code sees.
 3. **Speed and amount**: try the lowest and the highest, as these can be set in the settings later.
 4. **Sharpness**: the line under **It works** says how sharp it will be in your window. The preview is smaller, so a heavy effect looks sharper there than it will be.
-5. **The whole window**: press **Save and use** and look at Home. The pencil beside the effect takes you back to the code.
+5. **The whole window**: the button beside **Dark** shows the effect on the full screen; `Escape` goes back. Then press **Save and use** and look at Home. The pencil beside the effect takes you back to the code.
 
 **Many things in one picture**: put all that never moves, such as the ground, houses and trees, into `func Still(pos vec2) vec4`. It is drawn once and kept, so it may be far more work. `Effect` then draws only what moves, over it. `Still` cannot use `Time`.
 

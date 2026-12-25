@@ -20,6 +20,9 @@ type effectPreview struct {
 	seconds float64
 	painted time.Time
 	screen  effectScreen
+	// full has it fill the whole screen, and cover has the window do so.
+	full  bool
+	cover func(bool)
 }
 
 // effectScreen is the window an effect will fill, in logical pixels, and how it is
@@ -54,32 +57,28 @@ func (a *app) effectPreviewPane() {
 	state := &a.effectEditor
 	view := &state.preview
 	effectStep("Preview", func() {
-		for _, theme := range []struct {
-			name, hint string
-			dark       bool
-		}{{"Light", "Show the effect in a light theme", false}, {"Dark", "Show the effect in a dark theme", true}} {
-			settingsOptionButton(tr(theme.name), func() bool { return view.dark == theme.dark }).Label(tr(theme.name)).Tooltip(tr(theme.hint)).
-				OnClick(handler(func() { view.dark = theme.dark }))
-		}
+		effectPreviewThemes(view)
+		iconButton("View full screen", "Watch the effect on the whole screen", fullscreenIcon,
+			func() bool { return !a.effectPlays() }, a.enterEffectFull)
 	})
-	ui.DynamicOn(live(func() *effectProgram {
+	type playing struct {
+		program *effectProgram
+		full    bool
+	}
+	ui.DynamicOn(live(func() playing {
 		if a.effectFlashes() != "" {
-			return nil
+			return playing{}
 		}
-		return state.program
-	}), func(program *effectProgram) {
+		return playing{state.program, view.full}
+	}), func(now playing) {
 		ui.Box().Label(tr("Preview")).Style(s.Width(s.Fill), s.Height(230), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			cornerRadius(8), s.Background(s.Palette.Background)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) { a.paintEffectPreview(p, r, program) }))
+			cornerRadius(8), s.Background(s.Palette.Background)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
+			if !view.full { // it plays in one place at a time
+				a.paintEffectPreview(p, r, now.program)
+			}
+		}))
 	})
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-		iconButton("Start over", "Play the effect from its first moment", undoIcon, nil, func() { view.seconds = 0 })
-		for _, skip := range []struct {
-			name    string
-			seconds float64
-		}{{"+10 s", 10}, {"+1 min", 60}} {
-			smallTextButton(navButton(skip.name)).Tooltip(tr("Skip ahead, to see what happens later")).OnClick(handler(func() { view.skip(skip.seconds) }))
-		}
-	})
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() { effectPreviewSkips(view) })
 	for _, tune := range []struct {
 		name  string
 		value *float64
@@ -91,6 +90,74 @@ func (a *app) effectPreviewPane() {
 			ui.Text(live(func() string { return fmt.Sprintf("%.2f×", *tune.value) })).Style(s.Width(42), s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 	}
+}
+
+// effectPreviewThemes switches between the themes.
+func effectPreviewThemes(view *effectPreview) {
+	for _, theme := range []struct {
+		name, hint string
+		dark       bool
+	}{{"Light", "Show the effect in a light theme", false}, {"Dark", "Show the effect in a dark theme", true}} {
+		settingsOptionButton(tr(theme.name), func() bool { return view.dark == theme.dark }).Label(tr(theme.name)).Tooltip(tr(theme.hint)).
+			OnClick(handler(func() { view.dark = theme.dark }))
+	}
+}
+
+// effectPreviewSkips go to another moment.
+func effectPreviewSkips(view *effectPreview) {
+	iconButton("Start over", "Play the effect from its first moment", undoIcon, nil, func() { view.seconds = 0 })
+	for _, skip := range []struct {
+		name    string
+		seconds float64
+	}{{"+10 s", 10}, {"+1 min", 60}} {
+		smallTextButton(navButton(skip.name)).Tooltip(tr("Skip ahead, to see what happens later")).OnClick(handler(func() { view.skip(skip.seconds) }))
+	}
+}
+
+// effectPlays reports whether there is an effect to see in the preview.
+func (a *app) effectPlays() bool {
+	state := &a.effectEditor
+	return state.open && state.program != nil && state.program.fault == "" && a.effectFlashes() == ""
+}
+
+// enterEffectFull shows the preview on the whole screen.
+func (a *app) enterEffectFull() {
+	view := &a.effectEditor.preview
+	view.full, view.cover = true, a.markdownFullScreen()
+	view.cover(true)
+}
+
+// leaveEffectFull goes back to the dialog, and the window to how it was.
+func (a *app) leaveEffectFull() {
+	view := &a.effectEditor.preview
+	if view.cover != nil {
+		view.cover(false)
+	}
+	view.full, view.cover = false, nil
+}
+
+// effectFullPreview is the preview on the whole screen.
+func (a *app) effectFullPreview() {
+	state := &a.effectEditor
+	view := &state.preview
+	modalOverlay(func() bool { return view.full && a.effectPlays() }, func() {
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(a.leaveEffectFull))
+		back.Children(func() {
+			ui.Box().Label(tr("Preview")).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(s.Palette.Background)).
+				Draw(safeDraw(func(p *ui.Painter, r ui.Rect) { a.paintEffectPreview(p, r, state.program) }))
+			ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(20), s.Justify(s.Center)).Children(func() {
+				ui.Row().Role(ui.RoleToolbar).Label(tr("Preview")).Style(s.Align(s.Center), s.Gap(8), s.Padding(8, 10),
+					cornerRadius(10), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+					effectPreviewThemes(view)
+					effectPreviewSkips(view)
+					iconButton("Exit full screen", "Escape", exitFullscreenIcon, nil, a.leaveEffectFull)
+				})
+			})
+		})
+	})
 }
 
 // paintEffectPreview paints the preview, and notes what window the effect is for.
@@ -116,7 +183,11 @@ func (a *app) paintEffectPreview(p *ui.Painter, r ui.Rect, program *effectProgra
 	if view.dark {
 		strength = 1
 	}
-	clipPaint(p, r, chromeRadius(8), func() {
+	radius := chromeRadius(8)
+	if view.full {
+		radius = 0
+	}
+	clipPaint(p, r, radius, func() {
 		p.Fill(r, theme.Background, 0)
 		// The moment is the Time the code sees.
 		shown := math.Mod(seconds+effectStart, effectAround)
@@ -136,6 +207,7 @@ func (a *app) paintEffectPreview(p *ui.Painter, r ui.Rect, program *effectProgra
 		go a.update(func() {
 			if state.program == program {
 				state.fault = fault
+				a.leaveEffectFull()
 			}
 		})
 	}

@@ -550,7 +550,7 @@ Testez-le dans l’aperçu avant de le garder :
 2. **Le temps** : **+10 s** et **+1 min** avancent pour voir la suite. Le nombre dans le coin est le `Time` que voit votre code.
 3. **Vitesse et quantité** : essayez le minimum et le maximum, car on peut les régler ensuite dans les paramètres.
 4. **La netteté** : la ligne sous **Il fonctionne** dit à quel point il sera net dans votre fenêtre. L’aperçu est plus petit, donc un effet lourd y paraît plus net.
-5. **Toute la fenêtre** : cliquez sur **Enregistrer et utiliser** et regardez l’Accueil. Le crayon à côté de l’effet ramène au code.
+5. **Toute la fenêtre** : le bouton à côté de **Sombre** montre l’effet en plein écran ; `Escape` ramène au dialogue. Puis cliquez sur **Enregistrer et utiliser** et regardez l’Accueil. Le crayon à côté de l’effet ramène au code.
 
 **Beaucoup de choses dans une image** : mettez tout ce qui ne bouge jamais, comme le sol, les maisons et les arbres, dans `func Still(pos vec2) vec4`. Elle est dessinée une fois et gardée, et peut donc demander bien plus de travail. `Effect` ne dessine par-dessus que ce qui bouge. `Still` ne peut pas utiliser `Time`.
 

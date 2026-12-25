@@ -61,6 +61,7 @@ func (a *app) closeEffectEditor() {
 	if state.cancel != nil {
 		state.cancel()
 	}
+	a.leaveEffectFull()
 	*state = effectEditorState{turn: state.turn + 1}
 }
 

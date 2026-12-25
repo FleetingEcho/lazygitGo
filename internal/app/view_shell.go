@@ -328,6 +328,7 @@ func (a *app) bodyView(topInset float32) {
 	a.effectsManagerModal()
 	a.effectEditorModal()
 	a.effectPromptModal()
+	a.effectFullPreview()
 	a.keybindingsModal()
 	a.docsModal()
 	a.commitFilterModal()
