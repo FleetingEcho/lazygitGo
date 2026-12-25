@@ -351,12 +351,18 @@ func optimisticDetail(d forge.Detail, m forge.Mutation, viewer, avatar string) (
 		for i := range d.Discussions {
 			thread := &d.Discussions[i]
 			if thread.CommentID == id {
-				thread.Body, thread.Suggestions = m.Body, nil
+				thread.Body = m.Body
+				if m.WasBody == "" {
+					thread.Suggestions = nil
+				}
 				return d, true
 			}
 			if r := slices.IndexFunc(thread.Replies, func(c forge.Comment) bool { return c.ID == id }); r >= 0 {
 				thread.Replies = slices.Clone(thread.Replies)
-				thread.Replies[r].Body, thread.Replies[r].Suggestions = m.Body, nil
+				thread.Replies[r].Body = m.Body
+				if m.WasBody == "" {
+					thread.Replies[r].Suggestions = nil
+				}
 				return d, true
 			}
 		}

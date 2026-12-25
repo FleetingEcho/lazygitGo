@@ -17,13 +17,15 @@ import (
 // commentParts draws a comment, each change it proposes as one.
 func (a *app) commentParts(thread, d forge.Discussion) {
 	if len(d.Suggestions) == 0 {
-		a.requestMarkdown(d.Body)
+		a.requestCommentMarkdown(d, d.Body, 0)
 		return
 	}
+	before := 0
 	for _, part := range forge.CommentParts(d.Body) {
 		at := slices.IndexFunc(d.Suggestions, func(change forge.Suggestion) bool { return part.Suggestion >= 0 && change.Index == part.Suggestion })
 		if at < 0 {
-			a.requestMarkdown(part.Text)
+			a.requestCommentMarkdown(d, part.Text, before)
+			before += len(writtenTasks(part.Text))
 			continue
 		}
 		a.suggestionCard(thread, d.CommentID, d.Suggestions[at])

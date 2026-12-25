@@ -23,7 +23,10 @@ import (
 // servers internal/forge/live_test.go describes: it opens a request, comments
 // with pictures from both editors, comments on a line, replies, closes the
 // request and writes an issue.
-func TestLiveRequestPages(t *testing.T) {
+func TestLiveRequestPages(t *testing.T) { eachLivePages(t, liveRequestPages) }
+
+func eachLivePages(t *testing.T, run func(t *testing.T, provider repository.PullRequestProvider, repo string, env []string)) {
+	t.Helper()
 	path := os.Getenv("LAZYGITGO_LIVE_FORGE")
 	if path == "" {
 		t.Skip("set LAZYGITGO_LIVE_FORGE to a list of throwaway projects")
@@ -45,13 +48,28 @@ func TestLiveRequestPages(t *testing.T) {
 		if !forge.CanCreate(forge.Provider(target.Provider)) {
 			continue
 		}
-		t.Run(target.Name, func(t *testing.T) { liveRequestPages(t, target.Provider, target.Repo, target.Env) })
+		t.Run(target.Name, func(t *testing.T) { run(t, target.Provider, target.Repo, target.Env) })
 	}
 }
 
-func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, repo string, env []string) {
+// livePages is the app over a clone of a live project, which has a branch with
+// one new file on the server.
+type livePages struct {
+	*harness
+	t       *testing.T
+	ctx     context.Context
+	session repository.Session
+	client  forge.Client
+	stamp   string
+	branch  string
+	wait    func(what string, ok func() bool)
+	shot    func(name string)
+}
+
+func openLivePages(t *testing.T, provider repository.PullRequestProvider, repo string, env []string) *livePages {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	stamp := time.Now().Format("0102-150405")
 	dir := filepath.Join(t.TempDir(), "clone")
 	if out, err := exec.Command("cp", "-R", repo, dir).CombinedOutput(); err != nil {
@@ -76,7 +94,9 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 	git("add", "-A")
 	git("commit", "-q", "-m", "Pages "+stamp)
 	git("push", "-q", "-u", "origin", branch)
-	defer git("push", "-q", "origin", "--delete", "refs/heads/"+branch)
+	t.Cleanup(func() {
+		_ = exec.Command("git", "-C", dir, "push", "-q", "origin", "--delete", "refs/heads/"+branch).Run()
+	})
 
 	session, err := (repository.Opener{}).Open(ctx, dir)
 	if err != nil {
@@ -117,7 +137,6 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 	}
 	a.applyHostingAccess(session)
 	a.openExternalURL = func(string) {}
-	cr := &a.changeRequests
 	shot := func(name string) { issueShot(t, h, "live-"+string(provider)+"-"+name) }
 	wait := func(what string, ok func() bool) {
 		t.Helper()
@@ -131,6 +150,13 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 		}
 		h.refresh()
 	}
+	return &livePages{harness: h, t: t, ctx: ctx, session: session, client: client, stamp: stamp, branch: branch, wait: wait, shot: shot}
+}
+
+func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, repo string, env []string) {
+	l := openLivePages(t, provider, repo, env)
+	h, a, ctx, client, stamp, branch := l.harness, l.app, l.ctx, l.client, l.stamp, l.branch
+	wait, shot, cr := l.wait, l.shot, &a.changeRequests
 	click := func(label string) {
 		t.Helper()
 		for range 3 {
@@ -338,7 +364,7 @@ func liveRequestPages(t *testing.T, provider repository.PullRequestProvider, rep
 	})
 	about := a.issues.detail
 	shown("the issue", about.Issue.Body, about.Issue.URL, about.Images)
-	if err := forge.NewIssueClient(session.(forge.CommandRunner)).SetIssueOpen(ctx, about.Issue, false); err != nil {
+	if err := forge.NewIssueClient(l.session.(forge.CommandRunner)).SetIssueOpen(ctx, about.Issue, false); err != nil {
 		t.Error(err)
 	}
 }
