@@ -13,7 +13,7 @@ import (
 
 // The files a journal entry kept are shown with the panel every commit's files
 // use: the same list, search, tree, tabs, diff options and divider. What is the
-// journal's own is the tick that takes a file back, how the file stands now,
+// journal's own is the ticks that take several files back, how a file stands now,
 // and a filter for the kinds of file a moment holds.
 
 const fileTreeJournalScope = "journal"
@@ -268,7 +268,7 @@ func (a *app) journalDetailViewState() commitDetailViewState {
 			a.journalFileMenu(m, file, services)
 		},
 		fileNote:     func(_ repository.Commit, path string, selected func() bool) { a.journalFileNote(path, selected) },
-		filesActions: []headerAction{a.journalFilesFilterAction()},
+		filesActions: []headerAction{a.journalFilesFilterAction(), a.journalPickAction()},
 		linesUnknown: true,
 		diffNote:     func() string { return v.diff.note },
 		// Its files are not a commit's, so nothing is read of one.
@@ -316,12 +316,37 @@ func (a *app) journalFilesAndDiff(preview *repository.OperationPreview) {
 	}
 }
 
-// journalFileTick is the box that takes the file back.
+func (a *app) journalPicking() bool { return a.journal.picking }
+
+func (a *app) toggleJournalPicking() {
+	v := &a.journal
+	v.picking, v.ticked = !v.picking, map[string]bool{}
+}
+
+// journalPickAction shows or hides the boxes that take several files back.
+func (a *app) journalPickAction() headerAction {
+	const label = "Select several files"
+	// The button always stands in its place, off where there is no choice.
+	off := func() bool { return a.actionBusy || !a.journal.picking && !a.journalCanPick() }
+	return selectionAction(label, 1, a.journalPicking, off, func() {
+		batchModeButton(label, "Show or hide the boxes for taking several files back", a.journalPicking, off, a.toggleJournalPicking)
+	}, a.toggleJournalPicking)
+}
+
+// journalCanPick says there is more than one file to choose from.
+func (a *app) journalCanPick() bool {
+	v := &a.journal
+	return v.preview != nil && v.preview.Scope != repository.PreviewConflict && v.countFiles(journalDifferentFiles) > 1
+}
+
+// journalFileTick is the box that takes the file back with the others ticked.
 func (a *app) journalFileTick(path string) {
 	v := &a.journal
-	checked := bindFunc(func() bool { return v.ticked[path] }, func(on bool) { v.ticked[path] = on })
-	recordedInput(ui.Checkbox(checked, "")).Label(trf("Take back %s", path)).Style(s.NoShrink(true)).
-		Disabled(live(func() bool { return a.actionBusy || !a.journalCanTick(path) }))
+	ui.Show(live(a.journalPicking), func() {
+		checked := bindFunc(func() bool { return v.ticked[path] }, func(on bool) { v.ticked[path] = on })
+		recordedInput(ui.Checkbox(checked, "")).Label(trf("Take back %s", path)).Style(s.NoShrink(true)).
+			Disabled(live(func() bool { return a.actionBusy || !a.journalCanTick(path) }))
+	})
 }
 
 func (a *app) journalCanTick(path string) bool {
@@ -329,9 +354,11 @@ func (a *app) journalCanTick(path string) bool {
 	return ok && file.State != repository.PreviewSame && a.journal.preview.Scope != repository.PreviewConflict
 }
 
+// toggleJournalFile ticks the open file, and shows the boxes for it.
 func (a *app) toggleJournalFile() {
 	v := &a.journal
-	if path := v.chosenFile(); a.journalCanTick(path) && !a.actionBusy {
+	if path := v.chosenFile(); a.journalCanPick() && a.journalCanTick(path) && !a.actionBusy {
+		v.picking = true
 		v.ticked[path] = !v.ticked[path]
 	}
 }
@@ -360,13 +387,15 @@ func (a *app) journalTickBar() {
 			v.ticked[path] = on
 		}
 	})
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(0, 8), s.NoShrink(true)).Children(func() {
-		recordedInput(ui.Checkbox(every, "")).Label(tr("Take back every file shown")).Style(s.NoShrink(true)).
-			Tooltip(tr("Take back every file shown")).
-			Disabled(live(func() bool { return a.actionBusy || len(a.journalShownPaths()) == 0 }))
-		ui.Text(live(func() string {
-			return trf("%d of %d to take back", len(a.journalTicked()), v.countFiles(journalDifferentFiles))
-		})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+	ui.Show(live(a.journalPicking), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(0, 8), s.NoShrink(true)).Children(func() {
+			recordedInput(ui.Checkbox(every, "")).Label(tr("Take back every file shown")).Style(s.NoShrink(true)).
+				Tooltip(tr("Take back every file shown")).
+				Disabled(live(func() bool { return a.actionBusy || len(a.journalShownPaths()) == 0 }))
+			ui.Text(live(func() string {
+				return trf("%d of %d selected", len(a.journalTicked()), v.countFiles(journalDifferentFiles))
+			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+		})
 	})
 }
 
@@ -459,8 +488,15 @@ func (a *app) journalFilesFilterButton() {
 
 func (a *app) journalFileMenu(m *ui.Menu, file repository.CommitFile, services uiServices) {
 	if a.journal.preview != nil && a.journal.preview.Scope != repository.PreviewConflict {
-		m.Item(tr("Take back this file")).Checked(a.journal.ticked[file.Path]).Disabled(a.actionBusy || !a.journalCanTick(file.Path)).
-			OnClick(handler(func() { a.journal.ticked[file.Path] = !a.journal.ticked[file.Path] }))
+		name := "Take back this file"
+		if file, ok := a.journalFileNamed(file.Path); ok && a.journal.preview.Scope == repository.PreviewIndex {
+			name = "Stage this file again"
+			if file.Group == repository.PreviewUnstagedThen {
+				name = "Unstage this file"
+			}
+		}
+		m.Item(tr(name)).Disabled(a.actionBusy || !a.journalCanTick(file.Path)).
+			OnClick(handler(func() { a.confirmTakeBackOf([]string{file.Path}) }))
 		m.Separator()
 	}
 	a.commitFileMenu(m, nil, file, services)

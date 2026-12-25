@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -35,7 +37,18 @@ func journalPanelWorksLikeACommits(t *testing.T, h *harness) {
 	if !ok || source.count != len(v.preview.Files) {
 		t.Fatalf("the tabs know %d files of %d", source.count, len(v.preview.Files))
 	}
+	if paths := h.app.journalTicked(); len(paths) != 0 {
+		t.Errorf("%q are ticked before anyone asked", paths)
+	}
 	first := v.chosenFile()
+	if open := h.app.journalToTakeBack(); v.picking || !slices.Equal(open, []string{first}) {
+		t.Errorf("without selecting, %q would be taken back, want the open %s", open, first)
+	}
+	h.app.toggleJournalPicking()
+	if len(h.app.journalToTakeBack()) != 0 {
+		t.Error("selecting starts with files selected")
+	}
+	h.app.toggleJournalFile()
 	other := slices.IndexFunc(v.files, func(file repository.CommitFile) bool { return file.Path != first })
 	source.choose(other)
 	h.refresh()
@@ -50,7 +63,7 @@ func journalPanelWorksLikeACommits(t *testing.T, h *harness) {
 	h.app.commitFileSearchOpen, h.app.commitFileSearch = false, ""
 	h.app.showJournalFiles(journalUntrackedFiles)
 	h.refresh()
-	if len(v.files) == 0 || len(v.files) == len(v.preview.Files) || len(h.app.journalTicked()) == 0 {
+	if len(v.files) == 0 || len(v.files) == len(v.preview.Files) || !slices.Equal(h.app.journalTicked(), []string{first}) {
 		t.Errorf("untracked files = %+v, ticked %q", v.files, h.app.journalTicked())
 	}
 	h.app.showJournalFiles(journalEveryFile)
@@ -119,6 +132,12 @@ func TestJournalPreviewTakesOneFileBackAfterNewWork(t *testing.T) {
 		}
 	}
 	id := h.app.journal.id
+	if err := h.tester.RightClick(h.app.journalRows()[h.app.journal.row].title); err != nil {
+		t.Fatal(err)
+	}
+	h.requireMenuLabels(t, "Undo it all", "New branch here…", "Copy title", "Delete")
+	shot("journal-menu")
+	h.tester.CloseMenu()
 	journalPanelWorksLikeACommits(t, h)
 
 	writeJournalFile(t, dir, "internal/index/search.go", before+"\n// newer\n")
@@ -135,7 +154,11 @@ func TestJournalPreviewTakesOneFileBackAfterNewWork(t *testing.T) {
 	if h.app.journal.ticked["internal/index/search.go"] {
 		t.Fatal("a file with newer work is ticked without being asked for")
 	}
+	if !h.app.journal.picking {
+		h.app.toggleJournalPicking()
+	}
 	h.app.journal.ticked = map[string]bool{"internal/index/search.go": true}
+	shot("journal-picking")
 	h.app.confirmTakeBack()
 	h.refresh()
 	shot("journal-confirm")
@@ -197,4 +220,49 @@ func TestJournalPreviewTakesOneFileBackAfterNewWork(t *testing.T) {
 	h.tester.Resize(900, 680)
 	h.refresh()
 	shot("journal-narrow")
+}
+
+// The buttons say what they do to the staging area, and to how many files.
+func TestJournalButtonsNameTheirEffect(t *testing.T) {
+	file := func(path string, group repository.PreviewGroup) repository.PreviewFile {
+		return repository.PreviewFile{Path: path, Status: 'M', Group: group}
+	}
+	staged, not, other := file("a", repository.PreviewStaged), file("b", repository.PreviewUnstagedThen), file("c", repository.PreviewUnstagedThen)
+	for _, c := range []struct {
+		name  string
+		files []repository.PreviewFile
+		tick  []string
+		want  []string
+		never string
+	}{
+		{"one file", []repository.PreviewFile{not}, nil, []string{"Undo it all (1)"}, "Unstage (1)"},
+		{"the open file", []repository.PreviewFile{not, other}, nil, []string{"Unstage (1)", "Undo it all (2)"}, ""},
+		{"none ticked", []repository.PreviewFile{staged, not}, []string{}, []string{"Restore staging (0)", "Undo it all (2)"}, ""},
+		{"one ticked", []repository.PreviewFile{staged, not}, []string{"a"}, []string{"Stage again (1)"}, ""},
+		{"both ticked", []repository.PreviewFile{staged, not}, []string{"a", "b"}, []string{"Restore staging (2)"}, ""},
+	} {
+		a := newApp(nil)
+		v := &a.journal
+		preview := repository.OperationPreview{Scope: repository.PreviewIndex, Files: c.files}
+		record := repository.OperationRecord{ID: "op", Kind: repository.OperationStage, Status: repository.OperationSucceeded, UndoKind: repository.UndoRestoreIndex, IndexBefore: "x", IndexAfter: "y"}
+		v.preview, v.ticked, v.picking = &preview, map[string]bool{}, c.tick != nil
+		a.listJournalFiles("")
+		for _, path := range c.tick {
+			v.ticked[path] = true
+		}
+		if !record.CanUndo() {
+			t.Fatal("the entry cannot be undone")
+		}
+		tester := ui.NewTester(func() { a.journalActions(journalRow{id: "op", record: record}, &preview) }, 900, 80)
+		tester.Frame()
+		for _, want := range c.want {
+			if !tester.HasText(want) {
+				t.Errorf("%s: no %q in %q", c.name, want, tester.Texts())
+			}
+		}
+		if c.never != "" && tester.HasText(c.never) {
+			t.Errorf("%s: %q repeats what undoing it all does", c.name, c.never)
+		}
+		tester.Close()
+	}
 }

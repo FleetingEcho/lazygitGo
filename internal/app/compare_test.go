@@ -644,7 +644,7 @@ func TestCompareDiffActionsAreSmallAndRightAligned(t *testing.T) {
 	h, _ := compareTestApp(t)
 	labels := []string{
 		"Toggle whitespace-only diff changes", "Show whole file", "Toggle diff layout",
-		"Toggle diff line wrapping", "Toggle moved-line notes", "Fold diffs by function", "Save diff", "Maximize panel",
+		"Toggle diff line wrapping", "Fold diffs by function", "Toggle moved-line notes", "Save diff", "Maximize panel",
 	}
 	var previous ui.Rect
 	for index, label := range labels {
