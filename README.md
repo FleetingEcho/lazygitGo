@@ -38,30 +38,27 @@ You get the commit graph, line-by-line staging, conflict resolution next to the 
 
 ## lazygitGo and Lazygit
 
-[Lazygit](https://github.com/jesseduffield/lazygit) is a popular terminal interface for Git. **lazygitGo is a separate desktop app that uses Lazygit's code as a Go library to carry out many Git operations.** It does not show or wrap Lazygit's terminal interface, and you do not need to install Lazygit.
+**[Lazygit](https://github.com/jesseduffield/lazygit) handles many of the core Git operations. lazygitGo builds a complete desktop client on top.** Lazygit is a popular terminal interface for Git; we compile its well-tested command code into the app as a Go library, so there is nothing extra to install.
 
-```text
-lazygitGo          the window and every feature you see
-  ├─ Lazygit       Go library, compiled in: staging, history rewriting, branches, stashes …
-  └─ git           the Git installed on your system, run by both
-```
+**On top of Lazygit's operations**
 
-<details>
-<summary>What comes from Lazygit, and what is written here</summary>
-
-| Area | From Lazygit | Written by lazygitGo |
+| | Lazygit carries out | lazygitGo adds |
 | --- | --- | --- |
-| Changes and commits | Stage, unstage, discard, amend, fixup, revert | Status reading, new commits, the diff view and editor |
-| Line-by-line staging | Patch parsing and rewriting | Selecting lines across hunks, Custom Patch |
-| History rewriting | Interactive rebase (reword, squash, drop, reorder, authors), cherry-pick | Preview of what a rewrite disturbs, Rebase TODO editor, undo and Safety Journal |
-| Branches and sync | Checkout, merge, fast-forward, rename, fetch, pull | Push, batch actions, merge previews, confirmations |
-| Stashes, worktrees, submodules, tags | Their core Git commands | The pages, filters and Workbench |
-| Reading the repository | Loaders for commits, branches, tags, stashes, remotes and worktrees | Graph drawing, file history, blame, bisect, large-repository tuning |
-| Everything else | — | The window, hooks, pull requests and issues, Flit search, terminal, SSH, containers, WSL |
+| **Commits** | Stage, unstage, discard, amend, fixup, revert, and the patches behind staging by line | Picking lines across hunks in a visual diff, editing inside it, warnings about secrets and large files |
+| **History** | Interactive rebase, reword, squash, drop, reorder, cherry-pick | A preview of what a rewrite affects, a visual rebase plan, absorb, recovery through the Safety Journal |
+| **Branches** | Checkout, merge, fast-forward, fetch, pull | Conflict prediction before a merge, drag and drop in the Graph, push review, stack sync, batch actions |
+| **Stashes, tags, worktrees, submodules** | The basic commands | A page for each, search and filters, worktrees that take your changes and `.env` along |
 
-</details>
+**What lazygitGo brings beyond that**
 
-Jujutsu repositories are handled by `jj` itself, not by Lazygit.
+- **Review and issues:** pull requests, CI logs and issues, inside the app.
+- **Code:** an editor with language servers, a Markdown editor and Flit, our own search engine.
+- **Understanding history:** the commit graph, blame, line and function history, and search through changed code.
+- **Many repositories at once:** Workbench and Overview.
+- **Work anywhere:** a terminal, SSH hosts, Docker and Podman containers, and WSL.
+- **Guard rails:** hooks that check a commit or push before it happens.
+- **Scale:** loading tuned for histories with more than a million commits.
+- **Jujutsu:** support for jj repositories, which run on `jj` itself.
 
 ## Platform support
 
