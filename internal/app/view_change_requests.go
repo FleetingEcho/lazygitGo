@@ -60,6 +60,7 @@ type changeRequestsUIState struct {
 	standingPending bool
 	// pageScroll is how far down the request's page is, of pageScrollFor.
 	pageScroll    *ui.ScrollState
+	paneScroll    *ui.ScrollState // of the header with the page, in a small window
 	pageScrollFor string
 	detailErr     string
 	detailToken   uint64

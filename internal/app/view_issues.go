@@ -61,6 +61,7 @@ type issuesUIState struct {
 	checkedAt     time.Time
 	news          *forge.IssueDetail
 	pageScroll    *ui.ScrollState
+	paneScroll    *ui.ScrollState // of the header with the page, in a small window
 	pageScrollFor int
 	busy          string // the change being made, for the page to say
 	writeErr      string

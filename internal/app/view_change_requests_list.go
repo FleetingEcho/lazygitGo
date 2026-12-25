@@ -597,33 +597,50 @@ func (a *app) changeRequestDetailPane() {
 				})
 				return
 			}
-			ui.DynamicOn(live(a.requestHeaderFace), func(requestHeaderSignature) {
-				if item, ok := a.selectedChangeRequest(); ok {
-					a.changeRequestHeader(item)
-				}
-			})
-			ui.DynamicOn(live(func() requestBodySignature {
-				item, _ := a.selectedChangeRequest()
-				cr := &a.changeRequests
-				return requestBodySignature{
-					key: changeRequestKey(item), err: cr.detailErr, loading: cr.detailLoading, detail: cr.detail,
-					hidden: strings.Join(a.settings.HiddenRequestParts, ","), issues: a.issueRules(),
-					readOnly: cr.readOnlyReason(),
-				}
-			}), func(body requestBodySignature) {
-				switch {
-				case body.loading:
-					loadingPane("Loading request details", "Reading files, commits and discussions.")
-				case body.err != "":
-					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-						ui.Text(body.err).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
-						navButton(tr("Retry")).OnClick(handler(func() { a.loadSelectedChangeRequestDetail(true) }))
-					})
-				case body.detail != nil:
-					a.changeRequestTabs(*body.detail)
-				}
-			})
+			header := func() {
+				ui.DynamicOn(live(a.requestHeaderFace), func(requestHeaderSignature) {
+					if item, ok := a.selectedChangeRequest(); ok {
+						a.changeRequestHeader(item)
+					}
+				})
+			}
+			hostingPane(lazyScroll(&a.changeRequests.paneScroll), a.requestPageFlows, header, a.changeRequestBody)
 		})
+	})
+}
+
+// requestPageFlows says the request's page is as tall as its content: the
+// changes fill the pane instead, as do the notes that stand for a page.
+func (a *app) requestPageFlows() bool {
+	cr := &a.changeRequests
+	if cr.detail == nil || cr.detailLoading || cr.detailErr != "" {
+		return false
+	}
+	tabs := a.requestTabs(*cr.detail)
+	return tabs[min(max(cr.tab, 0), len(tabs)-1)].id != requestPartChanges
+}
+
+func (a *app) changeRequestBody() {
+	ui.DynamicOn(live(func() requestBodySignature {
+		item, _ := a.selectedChangeRequest()
+		cr := &a.changeRequests
+		return requestBodySignature{
+			key: changeRequestKey(item), err: cr.detailErr, loading: cr.detailLoading, detail: cr.detail,
+			hidden: strings.Join(a.settings.HiddenRequestParts, ","), issues: a.issueRules(),
+			readOnly: cr.readOnlyReason(),
+		}
+	}), func(body requestBodySignature) {
+		switch {
+		case body.loading:
+			loadingPane("Loading request details", "Reading files, commits and discussions.")
+		case body.err != "":
+			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+				ui.Text(body.err).Style(s.TextColor(s.Palette.Danger), s.TextAlign(s.Center))
+				navButton(tr("Retry")).OnClick(handler(func() { a.loadSelectedChangeRequestDetail(true) }))
+			})
+		case body.detail != nil:
+			a.changeRequestTabs(*body.detail)
+		}
 	})
 }
 
@@ -810,9 +827,9 @@ type requestTab struct {
 	count int
 }
 
-// changeRequestTabs is GitLab's Overview / Commits / Changes strip, each with
-// a count. Parts the user turned off leave the strip or the Overview.
-func (a *app) changeRequestTabs(detail forge.Detail) {
+// requestTabs are the pages of a request, each with a count. Parts the user
+// turned off are left out.
+func (a *app) requestTabs(detail forge.Detail) []requestTab {
 	tabs := []requestTab{{id: "overview", label: tr("Overview"), count: userDiscussionCount(detail.Discussions)}}
 	if a.requestPartVisible(requestPartCommits) {
 		tabs = append(tabs, requestTab{id: requestPartCommits, label: tr("Commits"), count: len(detail.Commits)})
@@ -823,6 +840,12 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 	if len(detail.Checks) > 0 {
 		tabs = append(tabs, requestTab{id: requestPartChecks, label: tr("Checks"), count: len(detail.Checks)})
 	}
+	return tabs
+}
+
+// changeRequestTabs is GitLab's Overview / Commits / Changes strip.
+func (a *app) changeRequestTabs(detail forge.Detail) {
+	tabs := a.requestTabs(detail)
 	if a.changeRequests.tab >= len(tabs) {
 		a.changeRequests.tab = 0
 	}
@@ -892,9 +915,10 @@ func (a *app) changeRequestTabs(detail forge.Detail) {
 			if at := changeRequestKey(item) + "\x00" + page.id; at != a.changeRequests.pageScrollFor {
 				a.changeRequests.pageScrollFor = at
 				scrollToTop(scroll)
+				scrollToTop(a.changeRequests.paneScroll)
 			}
 		}
-		ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		hostingScroll(scroll).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(14), s.Padding(2, 0, 12)).Children(func() {
 				switch page.id {
 				case requestPartCommits:

@@ -35,9 +35,10 @@ func (a *app) issueDetailPane() {
 			case !ok:
 				issueEmpty(issueIcon, s.Palette.TextMuted, tr("Select an issue"), tr("Its description and comments show here."), nil)
 			case now.detail != nil:
-				a.issueHeader(now.detail.Issue)
-				ui.Divider()
-				a.issueConversation(*now.detail)
+				hostingPane(lazyScroll(&st.paneScroll), func() bool { return true }, func() {
+					a.issueHeader(now.detail.Issue)
+					ui.Divider()
+				}, func() { a.issueConversation(*now.detail) })
 			case now.err != "":
 				a.issueHeader(issue)
 				issueEmpty(warningIcon, s.Palette.Warning, tr("Could not load the issue"), now.err, func() {
@@ -117,8 +118,9 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 	if st.pageScrollFor != issue.Number {
 		st.pageScrollFor = issue.Number
 		scrollToTop(scroll)
+		scrollToTop(st.paneScroll)
 	}
-	ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+	hostingScroll(scroll).Children(func() {
 		conversationPage(func() {
 			writable := a.canWriteIssues()
 			// The conversation ends with the comment box, or with why there is none.
