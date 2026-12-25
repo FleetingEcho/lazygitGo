@@ -36,6 +36,8 @@ func TestEditingARequestKeepsItsPictures(t *testing.T) {
 	if edit.changed() {
 		t.Fatalf("changed by looking at it: %q", edit.edit.Body)
 	}
+	// The end of the text, on macOS and elsewhere.
+	w.tester.Key(ui.Cmd, ui.KeyEnd)
 	w.tester.Key(ui.Cmd, ui.KeyDown)
 	w.tester.Type(".")
 	w.until("the text", func() bool { return edit.changed() })
