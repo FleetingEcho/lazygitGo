@@ -150,7 +150,7 @@ func TestIssuesPageReadsAndComments(t *testing.T) {
 		t.Fatalf("listed %d issues, want 3 without the pull request", len(h.app.issues.items))
 	}
 	for _, want := range []string{"Crash when a repository has no commits yet", "bug", "v1.52", "Thanks, I will take this one. A fix is on the way.", "3 Participants"} {
-		if !h.tester.HasText(want) {
+		if !h.reads(want) {
 			t.Errorf("the page lacks %q: %q", want, h.texts())
 		}
 	}

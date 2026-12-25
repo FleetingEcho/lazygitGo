@@ -126,29 +126,6 @@ func TestCommentEditorPastesAndUploadsPictures(t *testing.T) {
 	}
 }
 
-func TestPicturesWithinTextGetAParagraph(t *testing.T) {
-	for in, want := range map[string]string{
-		"no picture":                     "no picture",
-		"![a](u)":                        "![a](u)",
-		"text ![a](u)":                   "text\n\n![a](u)",
-		"text\n![a](u)\nafter":           "text\n\n![a](u)\n\nafter",
-		"text\n\n![a](u)\n\nafter":       "text\n\n![a](u)\n\nafter",
-		"see ![a](u) ![b](v \"t\") here": "see\n\n![a](u) ![b](v \"t\")\n\nhere",
-		"- one ![a](u)\n- two":           "- one\n\n  ![a](u)\n\n- two",
-		"> said ![a](<u v>)":             "> said\n>\n> ![a](<u v>)",
-		"| ![a](u) | b |":                "| ![a](u) | b |",
-		"[![badge](u)](link) text":       "[![badge](u)](link) text",
-		"`![a](u)` as code":              "`![a](u)` as code",
-		"```\nx ![a](u)\n```":            "```\nx ![a](u)\n```",
-		"# Title ![a](u)":                "# Title\n\n![a](u)",
-		"    x ![a](u)":                  "    x ![a](u)",
-	} {
-		if got := picturesApart(in); got != want {
-			t.Errorf("%q\n got %q\nwant %q", in, got, want)
-		}
-	}
-}
-
 func TestBareLinksStayBare(t *testing.T) {
 	const page = "https://github.com/o/r/pull/3"
 	self := "[" + page + "](" + page + ")"

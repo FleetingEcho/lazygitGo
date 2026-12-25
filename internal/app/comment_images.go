@@ -109,117 +109,6 @@ func htmlImagesToMarkdown(text string) string {
 	})
 }
 
-var (
-	writtenPicture = regexp.MustCompile(`!\[[^\[\]]*\]\((?:<[^<>\n]*>|[^\s()<>]+(?:\([^\s()]*\)[^\s()]*)*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)`)
-	writtenPrefix  = regexp.MustCompile(`^((?:[ \t]*>)*[ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]+)?`)
-)
-
-// picturesApart gives each picture written within text a paragraph of its own:
-// the Markdown view shows only the description of one that shares its paragraph.
-// It is for reading; the text it is made from stays as written.
-func picturesApart(text string) string {
-	if !strings.Contains(text, "![") {
-		return text
-	}
-	var out []string
-	// open says the last line is a paragraph that the next one would join.
-	open := false
-	apart := func(prefix string) {
-		if open {
-			out = append(out, strings.TrimRight(prefix, " \t"))
-		}
-		open = false
-	}
-	afterPicture := false
-	convert := func(line string) {
-		prefix := writtenPrefix.FindStringSubmatch(line)
-		rest := line[len(prefix[0]):]
-		next := prefix[1] + strings.Repeat(" ", len(prefix[2]))
-		plain := func() {
-			if afterPicture && strings.TrimSpace(rest) != "" {
-				apart(prefix[1])
-			}
-			afterPicture = false
-			out = append(out, line)
-			open = strings.TrimSpace(rest) != ""
-		}
-		pictures := writtenPicture.FindAllStringIndex(rest, -1)
-		indented := prefix[2] == "" && (strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t"))
-		if len(pictures) == 0 || strings.HasPrefix(rest, "|") || indented && !open || strings.HasPrefix(rest, "#") && strings.HasPrefix(strings.TrimLeft(rest, "# "), "![") {
-			plain()
-			return
-		}
-		type piece struct {
-			text    string
-			picture bool
-		}
-		var pieces []piece
-		add := func(text string, picture bool) {
-			text = strings.TrimSpace(text)
-			if text == "" {
-				return
-			}
-			if last := len(pieces) - 1; last >= 0 && pieces[last].picture == picture {
-				pieces[last].text += " " + text
-				return
-			}
-			pieces = append(pieces, piece{text, picture})
-		}
-		at := 0
-		for _, found := range pictures {
-			// One that is a link's text, as a badge, stays with its link.
-			if found[0] > 0 && rest[found[0]-1] == '[' || found[0] > 0 && rest[found[0]-1] == '\\' {
-				continue
-			}
-			add(rest[at:found[0]], false)
-			add(rest[found[0]:found[1]], true)
-			at = found[1]
-		}
-		if at == 0 {
-			plain()
-			return
-		}
-		add(rest[at:], false)
-		for i, piece := range pieces {
-			lead := next
-			if i == 0 {
-				lead = prefix[0]
-			}
-			if i > 0 || piece.picture || afterPicture {
-				apart(prefix[1])
-			}
-			out = append(out, lead+piece.text)
-			open, afterPicture = true, piece.picture
-		}
-	}
-	var fence string
-	for line := range strings.SplitSeq(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		start := strings.TrimLeft(line[len(writtenPrefix.FindString(line)):], " \t")
-		switch {
-		case fence != "":
-			out = append(out, line)
-			if strings.HasPrefix(start, fence) && strings.Trim(start, fence[:1]+" \t") == "" {
-				fence, open = "", false
-			}
-			continue
-		case strings.HasPrefix(start, "```") || strings.HasPrefix(start, "~~~"):
-			fence = start[:len(start)-len(strings.TrimLeft(start, start[:1]))]
-			out = append(out, line)
-			afterPicture = false
-			continue
-		case strings.Contains(line, "`") && len(codeSpans.FindAllString(line, -1)) > 0:
-			// A picture written as code is not one.
-			hidden := codeSpans.ReplaceAllStringFunc(line, func(code string) string { return strings.Repeat("x", len(code)) })
-			if len(writtenPicture.FindAllString(hidden, -1)) != len(writtenPicture.FindAllString(line, -1)) {
-				out, open, afterPicture = append(out, line), true, false
-				continue
-			}
-		}
-		convert(line)
-	}
-	return strings.Join(out, "\n")
-}
-
 // pictureCache holds the pictures read last, up to pictureCacheLimit bytes.
 type pictureCache struct {
 	mu   sync.Mutex
@@ -308,7 +197,9 @@ func (c commentImages) load(address string) (source ui.ImageSource, err error) {
 	if err == nil && int64(config.Width)*int64(config.Height) > commentImagePixels {
 		return nil, errors.New("the image is too large")
 	}
-	return ui.DecodeBitmap(data)
+	// A badge is a drawing, and a recording of the screen moves.
+	picture, err := decodeMarkdownPicture(data)
+	return picture.source, err
 }
 
 func (c commentImages) read(ctx context.Context, address string) ([]byte, error) {

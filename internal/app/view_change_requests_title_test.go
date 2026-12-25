@@ -94,10 +94,11 @@ func TestChangeRequestTextCanBeCopied(t *testing.T) {
 		h.tester.Key(ui.Cmd, ui.KeyC)
 		return h.tester.Clipboard()
 	}
-	description, ok := h.tester.Find("Review description")
+	written, ok := h.written("Review description")
 	if !ok {
 		t.Fatalf("no description: %q", h.tester.Texts())
 	}
+	description := written.Bounds
 	if got := copied(description, description.X+description.W-1, description.Y+description.H/2); !strings.HasPrefix("Review description", got) || len(got) < 6 {
 		t.Errorf("copied %q of the description", got)
 	}

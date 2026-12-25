@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"html"
 	"regexp"
 	"strconv"
 	"strings"
@@ -11,7 +10,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 // What the Pull Request and the Issues pages are both made of, laid out as
@@ -460,7 +458,7 @@ func (a *app) panelParticipants(people []forge.Person) {
 
 // hostingMarkdown shows a text of a request or an issue rendered, or its
 // source when the reader asked for that.
-func (a *app) hostingMarkdown(text string, options func() *markdown.Options) {
+func (a *app) hostingMarkdown(text string, options func() *hostedReading) {
 	ui.DynamicOn(live(func() bool { return a.changeRequests.rawMarkdown }), func(raw bool) {
 		if raw {
 			ui.Text(text).Selectable().Style(restyled(func(*ui.Theme) s.Attr {
@@ -469,59 +467,14 @@ func (a *app) hostingMarkdown(text string, options func() *markdown.Options) {
 			return
 		}
 		if opts := options(); opts != nil {
-			a.foldedMarkdown(text, opts)
+			a.readMarkdown(text, *opts)
 		}
 	})
 }
 
-// foldedMarkdown renders text, each <details> of it as a line that opens.
-func (a *app) foldedMarkdown(text string, options *markdown.Options) {
-	for _, part := range splitDetails(withoutHTMLComments(text)) {
-		if !part.folds {
-			if strings.TrimSpace(part.text) != "" {
-				markdown.View(linkIssueNumbers(picturesApart(videosAsLinks(htmlImagesToMarkdown(part.text))), a.issueRules()), options)
-			}
-			continue
-		}
-		summary := part.summary
-		if summary == "" {
-			summary = tr("Details")
-		}
-		ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-			open := ui.NewSignal(part.open)
-			toggle := navButtonBase().Label(summary).Style(s.Width(s.Fill), s.Justify(s.Start), s.Gap(6), s.Align(s.Center), s.Padding(3, 0))
-			toggle.OnClick(handler(func() { open.Set(!open.Peek()) }))
-			toggle.Children(func() {
-				ui.DynamicOn(open.Get, func(shown bool) {
-					icon := chevronRightIcon
-					if shown {
-						icon = chevronDownIcon
-					}
-					ui.Icon(icon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				})
-				ui.Text(summary).Style(s.FontWeight(s.Bold), s.MinWidth(0))
-			})
-			ui.Show(open.Get, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(0, 0, 0, 18)).Children(func() {
-					a.foldedMarkdown(part.text, options)
-				})
-			})
-		})
-	}
-}
-
-// markdownPart is a stretch of Markdown, or the inside of a <details>.
-type markdownPart struct {
-	text, summary string
-	folds, open   bool
-}
-
 var (
-	detailsTag  = regexp.MustCompile(`(?i)<details(\s[^>]*)?>|</details\s*>`)
-	summaryTag  = regexp.MustCompile(`(?is)^\s*<summary[^>]*>(.*?)</summary\s*>`)
-	anyHTMLTag  = regexp.MustCompile(`<[^>]+>`)
-	codeSpan    = regexp.MustCompile("`[^`\n]*`")
-	detailsOpen = regexp.MustCompile(`(?i)\sopen\b`)
+	anyHTMLTag = regexp.MustCompile(`<[^>]+>`)
+	codeSpan   = regexp.MustCompile("`[^`\n]*`")
 )
 
 // withoutCode is text with its code blanked, byte for byte, to look for tags in.
@@ -585,40 +538,3 @@ func withoutHTMLComments(text string) string {
 
 // eventLink is a Markdown link in a line that is shown as plain text.
 var eventLink = regexp.MustCompile(`\[([^\]\n]+)\]\([^)\s]+\)`)
-
-// splitDetails takes the outermost <details> out of Markdown. Those in code
-// are text, and one that is never closed is left as written.
-func splitDetails(text string) []markdownPart {
-	if !detailsTag.MatchString(text) {
-		return []markdownPart{{text: text}}
-	}
-	masked := withoutCode(text)
-	var parts []markdownPart
-	at, depth, from := 0, 0, 0
-	var opening string
-	begin := 0
-	for _, tag := range detailsTag.FindAllIndex(masked, -1) {
-		word := text[tag[0]:tag[1]]
-		if !strings.HasPrefix(word, "</") {
-			if depth == 0 {
-				opening, begin, from = word, tag[0], tag[1]
-			}
-			depth++
-			continue
-		}
-		if depth == 0 {
-			continue
-		}
-		if depth--; depth > 0 {
-			continue
-		}
-		part := markdownPart{text: text[from:tag[0]], folds: true, open: detailsOpen.MatchString(opening)}
-		if found := summaryTag.FindStringSubmatchIndex(part.text); found != nil {
-			part.summary = strings.Join(strings.Fields(html.UnescapeString(anyHTMLTag.ReplaceAllString(part.text[found[2]:found[3]], ""))), " ")
-			part.text = part.text[found[1]:]
-		}
-		parts = append(parts, markdownPart{text: text[at:begin]}, part)
-		at = tag[1]
-	}
-	return append(parts, markdownPart{text: text[at:]})
-}

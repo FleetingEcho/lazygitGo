@@ -144,6 +144,24 @@ func (h *harness) rightClick(t *testing.T, label string) {
 
 func (h *harness) texts() []string { return h.tester.Texts() }
 
+// written finds the description or comment on screen that contains text: the
+// block editor shows those, which draws its own text and tells it to assistive
+// technology.
+func (h *harness) written(text string) (ui.AccessInfo, bool) {
+	for _, info := range h.tester.AccessAll() {
+		if info.Role == ui.RoleTextField && strings.Contains(info.Value, text) {
+			return info, true
+		}
+	}
+	return ui.AccessInfo{}, false
+}
+
+// reads says text is on screen, in a description or comment or elsewhere.
+func (h *harness) reads(text string) bool {
+	_, ok := h.written(text)
+	return ok || h.tester.HasText(text)
+}
+
 // testControlFullyVisible reports whether Click can reach the middle of label.
 // Find returns unclipped layout geometry in 1.0; AccessAll also reports what
 // remains after a scroll container or another clip has hidden part of it.

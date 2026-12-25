@@ -78,6 +78,37 @@ func TestRequestCodeIsFetchedWhereItIs(t *testing.T) {
 	}
 }
 
+// The button has two glyphs, which do not fit in the size of an icon button, and
+// its menu leaves out what the button beside it does.
+func TestRequestCodeButton(t *testing.T) {
+	w, _ := requestOf(t, "octo/app", nil)
+	w.refresh()
+	code, ok := w.tester.Find("Use this request's code")
+	if !ok {
+		t.Fatalf("no button: %q", w.texts())
+	}
+	if glyphs := float32(15 + 2 + 10); code.W < glyphs+8 || code.H != iconButtonHeight {
+		t.Errorf("the button is %v by %v", code.W, code.H)
+	}
+	if _, ok := w.tester.Find("Open in new worktree"); !ok {
+		t.Error("the button for a worktree is gone")
+	}
+	w.tester.SetSystemMenus(false)
+	mustClick(t, w.harness, "Use this request's code")
+	issueShot(t, w.harness, "request-code-button")
+	count := func(label string) (n int) {
+		for _, text := range w.texts() {
+			if text == label {
+				n++
+			}
+		}
+		return n
+	}
+	if count("Check out") != 1 || count("Open in new worktree") != 1 {
+		t.Errorf("the open menu has %q", w.texts())
+	}
+}
+
 func TestRequestIsCheckedOutHere(t *testing.T) {
 	for _, test := range []struct{ project, branch string }{{"octo/app", "feature/add-login"}, {"ann/app", "pr-1"}} {
 		t.Run(test.project, func(t *testing.T) {

@@ -250,6 +250,12 @@ func safeMarkdownOptions(o mdeditor.Options) mdeditor.Options {
 	o.DownloadMarkdown = safeEvent(o.DownloadMarkdown)
 	o.OnChange = safeEvent0(o.OnChange)
 	o.OnError = safeEvent(o.OnError)
+	if o.OnLink != nil {
+		o.OnLink = safeEventBool(o.OnLink)
+	}
+	if task := o.OnTask; task != nil {
+		o.OnTask = func(at int, checked bool) { safeEvent0(func() { task(at, checked) })() }
+	}
 	if media := o.Media; media != nil {
 		o.Media = func(src string) (player *ui.VideoPlayer, err error) {
 			defer safego.Catch(&err)

@@ -13,7 +13,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 // changeRequestDefaultListWidth leaves room for the state tabs, their large
@@ -138,7 +137,7 @@ type changeRequestsUIState struct {
 	rawMarkdown       bool
 	showDisplay       bool
 	// md is kept per request, whose address places its pictures.
-	md     *markdown.Options
+	md     *hostedReading
 	mdPage string
 	// diffState draws the chosen file with the same viewer History uses.
 	diffState *editor.DiffState

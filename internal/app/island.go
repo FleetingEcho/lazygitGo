@@ -241,6 +241,12 @@ func iconButtonSize() s.Attr {
 	return s.Of(s.Width(iconButtonWidth), s.Height(iconButtonHeight), s.NoShrink(true), s.Padding(0), s.Align(s.Center), s.Justify(s.Center))
 }
 
+// wideButtonSize is iconButtonSize for a button that holds more than one glyph:
+// as tall, but as wide as what is in it.
+func wideButtonSize() s.Attr {
+	return s.Of(s.Width(s.Auto), s.MinWidth(iconButtonWidth), s.Padding(0, 6))
+}
+
 // pillBadge is a count or short label in a pill that follows the corner radius:
 // square where the surface style is, as every other control then is.
 func pillBadge[V ui.StringValue](text V) ui.Element {

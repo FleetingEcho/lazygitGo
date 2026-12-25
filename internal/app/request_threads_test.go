@@ -209,18 +209,6 @@ func TestMergeListingKeepsLaterPages(t *testing.T) {
 	}
 }
 
-func TestSplitDetails(t *testing.T) {
-	parts := splitDetails("before\n<details><summary>More <b>here</b></summary>\n\ninside\n</details>\nafter")
-	if len(parts) != 3 || !parts[1].folds || parts[1].summary != "More here" || parts[0].folds || parts[2].folds {
-		t.Fatalf("parts = %+v", parts)
-	}
-	for _, text := range []string{"```\n<details>x</details>\n```", "a `<details>` b `</details>`", "<details> never closed"} {
-		if parts := splitDetails(text); len(parts) != 1 || parts[0].folds || parts[0].text != text {
-			t.Errorf("%q = %+v", text, parts)
-		}
-	}
-}
-
 func issueWithText(t *testing.T) (*harness, *issueSession) {
 	h, session := openIssuesHarness(t)
 	h.app.issues.comment = "kept"

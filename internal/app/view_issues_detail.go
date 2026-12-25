@@ -7,7 +7,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 func (a *app) issueDetailPane() {
@@ -184,7 +183,7 @@ func (a *app) issueComment(issue forge.Issue, viewer string, comment forge.Discu
 }
 
 func (a *app) issueMarkdown(text string) {
-	a.hostingMarkdown(text, func() *markdown.Options { return a.issues.md })
+	a.hostingMarkdown(text, func() *hostedReading { return a.issues.md })
 }
 
 // issueComposer writes the next comment, and closes or reopens the issue.

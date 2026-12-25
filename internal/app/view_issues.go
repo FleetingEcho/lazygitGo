@@ -11,7 +11,6 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 // The Issues page: the project's issues beside the one being read.
@@ -71,7 +70,7 @@ type issuesUIState struct {
 	draftFor int
 	drafts   map[int]string
 	// md holds the pictures loaded for the conversation on screen.
-	md       *markdown.Options
+	md       *hostedReading
 	creating bool // the new-issue dialog is open
 	newTitle string
 	newBody  string
@@ -704,7 +703,7 @@ func (a *app) issuesWebURL() string {
 	return ""
 }
 
-func (a *app) issueMarkdownOptions(detail forge.IssueDetail) *markdown.Options {
+func (a *app) issueMarkdownOptions(detail forge.IssueDetail) *hostedReading {
 	images := a.commentImages(a.issueWorkContext(), detail.Issue.URL, detail.Images)
-	return &markdown.Options{OnLink: a.markdownLinks(detail.Issue.URL), LoadImage: images.load}
+	return &hostedReading{onLink: a.markdownLinks(detail.Issue.URL), loadImage: images.load}
 }
