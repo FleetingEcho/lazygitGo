@@ -19,6 +19,7 @@
   <a href="https://github.com/FleetingEcho/lazygitGo/releases"><b>Download</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#lazygitgo-and-lazygit">lazygitGo and Lazygit</a> ·
+  <a href="#git-client-comparison">Git client comparison</a> ·
   <a href="#platform-support">Platform support</a> ·
   <a href="#features">Features</a> ·
   <a href="#keyboard-first">Shortcuts</a> ·
@@ -86,6 +87,28 @@ Click a picture to see it in full size. The snow, the lanterns and the ink lands
 - **Scale:** loading tuned for histories with more than a million commits.
 - **Jujutsu:** support for jj repositories, which run on `jj` itself.
 - **A look of your own:** themes, animated background effects and your own picture behind the panels.
+
+## Git client comparison
+
+These are our impressions of typical workflows. We haven’t tested all six clients side by side. Features can vary by version and plan.
+
+🟢 Strength · 🟡 Partial coverage or restrictions · ⚪ Outside the main focus · — Native support unconfirmed · ? Pending evaluation
+
+| Capability | lazygitGo | GitKraken | Fork | Tower | GitHub Desktop | Lazygit |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Everyday Git | 🟢 | 🟢 | 🟢 | 🟢 | 🟡 | 🟢 |
+| Advanced history editing | 🟢 | 🟢 | 🟢 | 🟢 | 🟡 | 🟢 |
+| Line staging | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |
+| Undo and recovery | 🟢 | 🟢 | 🟡 | 🟢 | 🟡 | 🟡 |
+| Pull requests and issues | 🟢 | 🟢 | 🟡 | 🟢 | 🟡 | 🟡 |
+| Multi-repository workflows | 🟢 | 🟢 | 🟡 | 🟡 | 🟡 | 🟡 |
+| Remote development | 🟢 | 🟡 | ⚪ | ⚪ | ⚪ | 🟡 |
+| Jujutsu support | 🟢 | — | — | — | — | — |
+| Built-in code editor | 🟢 | 🟡 | 🟡 | 🟡 | ⚪ | ⚪ |
+| Keyboard navigation | 🟢 | 🟡 | 🟢 | 🟢 | 🟡 | 🟢 |
+| Ease of learning | ? | 🟢 | 🟢 | 🟢 | 🟢 | 🟡 |
+| Enterprise integrations | 🟡 | 🟢 | 🟡 | 🟢 | 🟡 | 🟡 |
+| Free and open source | 🟢 | 🟡 | ⚪ | ⚪ | 🟢 | 🟢 |
 
 ## Platform support
 
@@ -185,19 +208,21 @@ When an AI writes part of your code, the Git client is where you check it, resha
 
 ## Performance
 
-Measured on the Linux kernel: 1.5 million commits and 98,000 files, on an Apple M3 Pro and an AMD Ryzen 7 9800X3D. Each time is the median of five runs with a warm cache.
+On the Linux kernel’s 1.53 million commits, the first read of 300 commits in Graph order on Windows dropped from 1.09 s to **306 ms**, a **72% reduction**. In the MyGo UI test, the Overview commit list was ready in **471 ms**, down from 581 ms (median of three runs, excluding app startup).
+
+The machines used an Apple M3 Pro and an AMD Ryzen 7 9800X3D. Windows timings come from the second of two runs at `e1f12a2a`. Except for the first Graph read, timings are warm-cache medians of five samples. The Graph optimization requires Git 2.41 or later and a commit-graph file.
 
 | | macOS | Windows |
 | --- | ---: | ---: |
-| Open the repository | 25 ms | 121 ms |
-| Load the first 300 commits | 31 ms | 113 ms |
-| Search commit messages | 64 ms | 75 ms |
-| Load the newest commit, its files and first diff | 165 ms | 270 ms |
-| Open the Graph for the first time | 726 ms | 1.02 s |
+| Open the repository | 25 ms | 119 ms |
+| Load the first 300 commits | 31 ms | 56 ms |
+| Scroll to the next 300 commits | 31 ms | 57 ms |
+| Load the newest commit, its files and first diff | 165 ms | 234 ms |
+| First read of 300 commits in Graph order | 726 ms | **306 ms** |
 | Memory with the repository open | 96 MB | 79 MB |
 | Memory after scrolling through 851,200 commits | 142 MB | 118 MB |
 
-Times run until the data is ready to show and leave out drawing the window. Memory is that of the lazygitGo process, without the `git` processes it starts. The two machines ran different versions and kernel commits, so the columns do not compare the systems alone. [Method and all results](docs/performance.md#opening-a-very-large-repository)
+Table timings run until the data is ready to show and leave out drawing the window. Memory is that of the lazygitGo process, without the `git` processes it starts. The two machines ran different versions and kernel commits, so the columns do not compare the systems alone. [Method and other measurements](docs/performance.md#opening-a-very-large-repository)
 
 ### Flit code search
 
