@@ -159,6 +159,29 @@ If upgrading from v1.0.0 through the in-app updater, reinstall a newer package
 once to install the launcher. System-managed packages should be updated with
 their package installer.
 
+## Open a repository from a link
+
+A `lazygitgo://` link opens the app from a web page, a chat or a document. The
+installed app registers the scheme with the system. To make a link, choose
+**Copy lazygitGo link** in the menu of a commit, a branch or a pull request, or
+write one:
+
+| Link | Opens |
+| --- | --- |
+| `lazygitgo://open?repo=https://github.com/owner/name` | The repository, wherever it is on this computer |
+| the same with `&branch=`, `&commit=`, `&pr=` or `&issue=` | That branch, commit, request or issue in it; one of them for each link |
+| `lazygitgo://open?path=/path/to/folder` | A folder on this computer |
+| `lazygitgo://clone?url=https://github.com/owner/name` | The clone form, filled in |
+
+Values are URL-encoded, so a branch named `fix/a&b` is `fix%2Fa%26b`. The address
+of a repository is HTTPS or SSH, without a password or token in it.
+
+A link only navigates: it never clones, checks out or connects to anything. When
+the repository is not on this computer, the clone form opens with the address in
+it; open the link again once it is cloned. When there are several clones, the app
+asks which to open. It also asks before it opens a folder it has not opened
+before. Repositories on an SSH host or in a container are not found by a link.
+
 ## Common workflows
 
 | Task | Steps |
@@ -196,7 +219,7 @@ their package installer.
 | Merge once checks pass | Where the target branch requires checks that have not finished, a request offers **Auto-merge…**: the server merges it when they pass, and **Cancel auto-merge** stops it. GitHub also needs auto-merge allowed in the repository’s settings. |
 | See whether a commit is signed | Commit details show a badge for a GPG or SSH signature: verified, unknown signer, expired, revoked or bad. Hover it for the signer and key. For SSH signatures Git needs `gpg.ssh.allowedSignersFile`. Unsigned commits have no badge. |
 | Read CI logs and re-run checks | Select a request in **Pull Request** and open **Checks**. Click a check to read its log in the app: it opens at the first error, the arrows step through the others, and you can search and copy it. Of a very long log only the end is shown. **Re-run failed** runs only the checks that failed again, **Re-run all** every one, and the button on a row just that one; each asks first, as it uses CI minutes. Re-running needs write access, reading logs does not. Each button shows only where the host can do it: GitHub Actions and GitLab CI do everything; Gitea and Forgejo what their version offers; Bitbucket Cloud has logs per step and re-runs a whole pipeline, with a token that may read and write pipelines. Other CI services, Bitbucket Data Center and Gerrit open the check in the browser. |
-| Work with issues | Open **Issues**; the page can be hidden in **Settings → Workspace**. Filter by Open, Closed or All, search, and select an issue to read its description and comments. With a token that may write you can comment, delete your own comments, close, reopen and create issues. GitHub, GitLab and Gitea / Forgejo only; Bitbucket and Gerrit have no issue tracker. Pictures in descriptions and comments are shown, private attachments included on GitHub, GitLab and Gitea / Forgejo; showing one fetches it from the server that holds it. Every comment box of the Issues and Pull Request pages has a **Rich text** and a **Markdown** tab for the same draft. Paste or drop pictures into either on GitHub, GitLab and Gitea / Forgejo; they are uploaded when you post. A server may take a moment to list a change it has just accepted. |
+| Work with issues | Open **Issues**; the page can be hidden in **Settings → Workspace**. Filter by Open, Closed or All, search, and select an issue to read its description and comments. With a token that may write you can comment, delete your own comments, close, reopen and create issues. **Labels**, **Assignees** and **Milestone** beside an issue change it, and the new-issue dialog has them too; this needs write access to the project's issues, and GitLab's free plan takes one assignee for each issue. On GitLab and Gitea / Forgejo a change of assignees can replace one that somebody else makes at the same moment. GitHub, GitLab and Gitea / Forgejo only; Bitbucket and Gerrit have no issue tracker. Pictures in descriptions and comments are shown, private attachments included on GitHub, GitLab and Gitea / Forgejo; showing one fetches it from the server that holds it. Every comment box of the Issues and Pull Request pages has a **Rich text** and a **Markdown** tab for the same draft. Paste or drop pictures into either on GitHub, GitLab and Gitea / Forgejo; they are uploaded when you post. A server may take a moment to list a change it has just accepted. |
 | Review a push before it goes | **Push** opens a review first: the commits to be sent, their files and diffs on the History page's panes, and warnings. From there you can pull then push, or force push with lease. The dialog maximizes and its commit list folds. With nothing to send it says so at once, without fetching, in a short dialog with the push icon. Turn off **Settings → Behavior → Review commits and files before pushing** to get the plain confirmation back. |
 | Choose the Graph's order | The Graph's sort menu offers **Date order** (the default, fast on very large histories) and **Topological order** (every parent after its children, which Git needs to walk the whole history for). Changing the order lays the lanes out again; a further page or a re-read keeps where you had panned to. |
 | See which branches hold a commit | In the Graph, the highlighted commit lists the branches that contain it: those it was made on first, then the default branch and the checked-out one. |
@@ -414,6 +437,67 @@ button turns, the header names it beside the branch, such as **Pushing the
 branch**, with the time once it has taken a few seconds, and a line runs along
 the header's lower edge. Rest the pointer on the name for the commands running now, or press it to open the Command Log. With
 animations reduced in the system's settings, the line stands still.
+
+An action that takes over 10 seconds and ends while you are in another app is also
+told in a [system notification](#system-notifications). The Dock or taskbar icon
+shows progress meanwhile. A clone and an LFS transfer have a percentage; other
+pushes and pulls only show that they run. The computer does not go to sleep during
+a clone, fetch, pull, push, file transfer or bisect test run, though the display may
+turn off; **Settings → Behavior → Keep the computer awake during long work** turns
+this off.
+
+### System notifications
+
+They are on by default, in **Settings → Behavior → System notifications**, where
+each kind has a switch of its own:
+
+- **When a long action finishes** — it took over 10 seconds and ended or failed while
+  you were in another app.
+- **When my review is requested** — on a pull request.
+- **When the checks of my requests finish** — they passed or failed.
+
+A click opens the repository or the request. For the last two, the app reads your
+GitHub, GitLab, Gitea and Forgejo accounts about every 5 minutes, also while the
+window is closed to the tray; without an account it reads nothing. The system asks
+for permission at the first notification. **Send a test notification** shows whether
+they arrive, and says so when the system does not allow them.
+
+### Global shortcut and opening at login
+
+**Settings → Behavior → Global shortcut** records keys that show or hide the window
+from any program. None are set at first. The keys need Ctrl, Alt or the Command or
+Windows key, and cannot be ones lazygitGo already uses. On Linux the desktop has to
+allow global shortcuts, and may choose other keys, which Settings then shows.
+
+**Open lazygitGo when I log in**, on the same page, starts the app hidden in the
+tray. Without a tray the window opens behind the one you are using. A development
+build cannot open at login.
+
+### After the computer slept
+
+Automatic refresh and fetch stop during sleep and return a few seconds after it.
+Then each SSH and container connection is asked for an answer, and one that is gone
+is replaced in place, with your files, drafts and selection kept. When that needs a
+password or a question about the host, or the host cannot be reached, the page says
+**Disconnected** and offers **Reconnect**. A page where something still runs is left
+alone until it ends. A terminal opened before stays on its old connection.
+
+### Take your settings to another computer
+
+**Settings → Storage & cache → Export settings…** saves themes, shortcuts, snippets,
+hooks, commands, hosting servers, SSH profiles and preferences to one JSON file.
+Passwords, tokens and passphrases stay in the system keychain. What belongs to one
+computer stays there too: paths, places of programs, settings of single repositories
+and history. An entry that looks as if it holds a secret is left
+out and named, but this goes by patterns, so read the file before you share it.
+
+**Import settings…** first lists what the file would change, by section, for you to
+tick. Hooks, commands, formatters, language servers, external editors and background
+effects run code, so they start without a tick and show their commands in full. A
+section that takes a safeguard away starts without one too. Add the token of an
+imported server after the import. The settings from before are kept in the
+`settings-backups` folder of the app's data directory, and **Undo the import** puts
+them back until the app closes.
 
 ### Your own background effects
 
@@ -687,6 +771,31 @@ A typical interrupted-rebase workflow is:
    and independent push outcomes are reported separately.
 
 [Verification scope and current limits →](verification.md#feature-specific-evidence-and-limits)
+
+## Git LFS
+
+Run **Manage Git LFS** from the Command Palette. It needs
+[git-lfs](https://git-lfs.com/) where the repository is; when the app does not find
+it, set its path there or in **Settings → Workspace → Git LFS**.
+
+- **Overview** — Whether LFS is set up in this repository, its server, and the
+  actions that move or delete files. **Set up** installs the filters and hooks.
+  Transfers show their progress and can be canceled; what already arrived is kept.
+- **Tracked patterns** — Add one, such as `*.psd`, or take one off. This edits
+  `.gitattributes`, which you then commit. **Lockable** keeps matching files
+  read-only until you lock them. Files already in the history stay as they are:
+  the app does not run `git lfs migrate`.
+- **Files** — The LFS files of this checkout, their size and whether they are here.
+- **Locks** — Who holds which file. Lock a file before you edit something that
+  cannot be merged, here or under **Git LFS** in its menu in Changes. **Force
+  unlock…** breaks somebody else's lock, if the server lets you.
+
+**Prune LFS files…** first shows which old versions would be deleted from this
+computer. If they change before you confirm, nothing is deleted.
+
+Changes warns when somebody else holds the lock of a file you changed. It goes by
+the last time the server was asked, so refresh **Locks** to be sure. The server has
+to offer file locking. LFS cannot be managed in a jj repository.
 
 ## Reviewing edits in the Editor
 

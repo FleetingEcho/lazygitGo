@@ -72,6 +72,7 @@ Where pull requests and issues work in the app. Self-hosted servers are included
 | Merge once checks pass | ✓ | ✓ | ✓ | Data Center only ¹ | — |
 | Inbox across repositories | ✓ | ✓ | ✓ | — | — |
 | **Issues**: list, search, read, comment, create, close, reopen | ✓ | ✓ | ✓ | — | — |
+| Set an issue's labels, assignees and milestone ¹ | ✓ | ✓ | ✓ | — | — |
 
 ¹ In the version after v1.52.0. In v1.52.0 Bitbucket requests are read-only.
 
@@ -96,6 +97,7 @@ A repository can also name another issue tracker, so that `ABC-123` in a commit 
 - **Push with a review.** Look over the commits, files and warnings first, or push only up to a chosen commit.
 - **Clone and create.** Pick from the repositories of your GitHub, GitLab or Gitea / Forgejo account, or put a local one online. Full, blobless, treeless and shallow clones.
 - **Identities and signatures.** A name, email and signing key per folder or server, and GPG or SSH signatures checked.
+- **Git LFS.** Track large files, pull and push them, prune old versions after a preview, and lock files that cannot be merged ([details](docs/guide.md#git-lfs)).
 
 ### Code, terminal and remote hosts
 
@@ -106,6 +108,16 @@ A repository can also name another issue tracker, so that `ABC-123` in a commit 
 - **SSH and containers.** Work in a folder on a remote Linux host or in a running Docker or Podman container, with no extra service to install there ([details](docs/guide.md#repositories-in-containers)).
 - **WSL on Windows.** Git runs inside the distribution, with its own identity, keys and hooks ([details](docs/guide.md#repositories-inside-wsl)).
 - **Jujutsu.** Open `.jj` and colocated repositories: describe, commit, rebase, squash, split, absorb and push bookmarks ([limits over SSH](docs/guide.md#jj-repositories)).
+
+### Part of your desktop
+
+Git LFS management and everything in this section come with the version after v1.52.0.
+
+- **System notifications.** Know when a long action ends, somebody asks for your review or your checks finish. Meanwhile the Dock or taskbar shows progress and the computer stays awake.
+- **Links.** A `lazygitgo://` link on a web page or in a chat opens a repository, branch, commit, pull request or issue in the app ([format](docs/guide.md#open-a-repository-from-a-link)).
+- **Always at hand.** Show or hide the window with a global shortcut, and open the app when you log in.
+- **After sleep.** SSH and container connections that were lost are made again, and your drafts stay.
+- **Settings to go.** Export your preferences to a file without passwords or tokens. An import shows what changes and can be undone.
 
 ### Make it yours
 
