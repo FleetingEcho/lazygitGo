@@ -126,7 +126,7 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 			// The conversation ends with the comment box, or with why there is none.
 			ended := !writable && a.issues.readOnly == ""
 			last := len(detail.Comments) == 0 && ended
-			a.issueComment(issue, detail.Viewer, forge.Discussion{
+			a.issueComment(detail, forge.Discussion{
 				Author: issue.Author, AuthorAvatar: issue.AuthorAvatar, Body: issue.Body, CreatedAt: issue.CreatedAt,
 			}, true, last)
 			for i, comment := range detail.Comments {
@@ -135,7 +135,7 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 					a.timelineEvent(comment, false, last, nil, a.issueMarkdown)
 					continue
 				}
-				a.issueComment(issue, detail.Viewer, comment, false, last)
+				a.issueComment(detail, comment, false, last)
 			}
 			if writable {
 				a.issueComposer(issue, detail.Viewer, detail.ViewerAvatar)
@@ -149,7 +149,8 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 }
 
 // issueComment is one comment as a card under its author's name.
-func (a *app) issueComment(issue forge.Issue, viewer string, comment forge.Discussion, description, last bool) {
+func (a *app) issueComment(detail forge.IssueDetail, comment forge.Discussion, description, last bool) {
+	issue, viewer := detail.Issue, detail.Viewer
 	mine := viewer != "" && strings.EqualFold(viewer, comment.Author)
 	said := "commented %s"
 	if description {
@@ -178,7 +179,7 @@ func (a *app) issueComment(issue forge.Issue, viewer string, comment forge.Discu
 					ui.Text(tr("No description provided")).Style(s.TextColor(s.Palette.TextMuted))
 					return
 				}
-				a.issueMarkdown(comment.Body)
+				a.issueText(detail, comment, description)
 			})
 		},
 	})

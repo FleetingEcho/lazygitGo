@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -20,6 +21,8 @@ type issueSession struct {
 	mu     sync.Mutex
 	writes []string
 	posted bool
+	// texts are what single issues and comments say when they are read alone.
+	texts map[string]string
 }
 
 func (s *issueSession) PullRequestTool(context.Context) (string, error) { return "gh", nil }
@@ -38,6 +41,12 @@ func (s *issueSession) RunHostingCommand(_ context.Context, _ string, args []str
 	}
 	if len(args) < 2 || args[0] != "api" {
 		return "", nil
+	}
+	for name, text := range s.texts {
+		if strings.HasSuffix(args[1], name) && len(args) == 2 {
+			answer, err := json.Marshal(map[string]any{"number": 12, "state": "open", "body": text})
+			return string(answer), err
+		}
 	}
 	switch path := args[1]; {
 	case strings.HasPrefix(path, "search/issues"):
