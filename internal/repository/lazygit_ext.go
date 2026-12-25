@@ -179,15 +179,15 @@ func (s *gitSession) recentReflogPage(limit, skip int) ([]*models.Commit, error)
 	if limit > 0 {
 		args = append(args, fmt.Sprintf("--max-count=%d", limit))
 	}
-	args = append(args, "--date=unix", "--format=%H%x00%ct%x00%gs%x00%P%x00%gd")
+	args = append(args, "--date=unix", "--format=%H%x00%ct%x00%gs%x00%P%x00%gd%x00%aN%x00%aE")
 	output, err := s.cmd.New(args).RunWithOutput()
 	if err != nil {
 		return nil, err
 	}
 	commits := make([]*models.Commit, 0, max(limit, 0))
 	for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
-		fields := strings.SplitN(line, "\x00", 5)
-		if len(fields) != 5 {
+		fields := strings.SplitN(line, "\x00", 7)
+		if len(fields) != 7 {
 			continue
 		}
 		// The entry's age is when the reflog recorded it, not when the commit
@@ -204,6 +204,8 @@ func (s *gitSession) recentReflogPage(limit, skip int) ([]*models.Commit, error)
 			Hash:          fields[0],
 			UnixTimestamp: timestamp,
 			Name:          fields[2],
+			AuthorName:    fields[5],
+			AuthorEmail:   fields[6],
 			Parents:       parents,
 		}))
 	}

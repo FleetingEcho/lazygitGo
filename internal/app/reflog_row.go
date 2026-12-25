@@ -81,6 +81,13 @@ func reflogOperationLabel(subject, operation string) string {
 	return operation
 }
 
+// reflogSearchText is what a search of an entry reads: the message as Git wrote
+// it, and the operation and text its row shows.
+func reflogSearchText(subject string) string {
+	operation, detail := reflogParts(subject)
+	return strings.Join([]string{subject, reflogOperationLabel(subject, operation), detail}, "\x00")
+}
+
 // reflogOperationIcon is the picture a kind of operation has on its buttons.
 func reflogOperationIcon(operation string) *ui.SVG {
 	switch operation {

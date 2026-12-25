@@ -107,7 +107,7 @@ func (f reflogFilter) matches(entry repository.Commit) bool {
 	if anyKind && !f.Kinds[reflogOperation(entry.Subject)] {
 		return false
 	}
-	if f.Text != "" && !strings.Contains(strings.ToLower(entry.Subject), strings.ToLower(f.Text)) {
+	if f.Text != "" && !containsWords(reflogSearchText(entry.Subject), f.Text) {
 		return false
 	}
 	if f.Author != "" {
@@ -279,7 +279,7 @@ func (a *app) reflogFilterBody(draft *reflogFilter, counts func() map[string]int
 							on := bindFunc(func() bool { return draft.Kinds[kind] }, func(v bool) { draft.Kinds[kind] = v })
 							ui.DynamicOn(live(func() int { return counts()[kind] }), func(count int) {
 								recordedInput(ui.Checkbox(on, fmt.Sprintf("%s (%d)", tr(kind), count))).
-									Disabled(liveBool(func() bool { return count == 0 && !draft.Kinds[kind] }))
+									Disabled(liveBool(func() bool { return count == 0 && !a.reflogMore && !draft.Kinds[kind] }))
 							})
 						})
 					}
