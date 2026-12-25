@@ -441,6 +441,8 @@ func TestLFSLocksAgainstAServer(t *testing.T) {
 		t.Fatalf("locks without a server: %v", err)
 	}
 	locking := &lockServer{}
+	// Before the server runs, which reads the locks on goroutines of its own.
+	locking.add("theirs.bin", "alice")
 	server := httptest.NewServer(locking)
 	defer server.Close()
 	runGit(t, dir, "config", "lfs.url", server.URL+"/lfs")
@@ -449,7 +451,6 @@ func TestLFSLocksAgainstAServer(t *testing.T) {
 	}
 	runGit(t, dir, "add", "-A")
 	runGit(t, dir, "commit", "-m", "add")
-	locking.add("theirs.bin", "alice")
 
 	if known, err := session.KnownLFSLocks(ctx); err != nil || len(known) != 0 {
 		t.Fatalf("known before asking = %+v, %v", known, err)
@@ -486,8 +487,11 @@ func TestLFSLocksAgainstAServer(t *testing.T) {
 	if err := session.UnlockLFS(ctx, theirs, true); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(locking.forced, []string{theirs.ID}) {
-		t.Fatalf("forced = %q", locking.forced)
+	locking.mu.Lock()
+	forced := slices.Clone(locking.forced)
+	locking.mu.Unlock()
+	if !slices.Equal(forced, []string{theirs.ID}) {
+		t.Fatalf("forced = %q", forced)
 	}
 	if locks, err = session.LFSLocks(ctx); err != nil || len(locks) != 1 || locks[0].Path != "a [1].bin" {
 		t.Fatalf("locks = %+v, %v", locks, err)
