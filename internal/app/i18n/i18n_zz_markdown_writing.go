@@ -4,6 +4,9 @@ package i18n
 func addMarkdownWritingWords(all catalogSet) {
 	for language, words := range map[string]map[string]string{
 		"zh-Hans": {
+			"READMEs look as they do on GitHub": "README 显示得和 GitHub 一样",
+			"Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.": "Markdown 预览能显示居中的 logo、徽章、成排的头像、GIF 和 GitHub 视频。网络视频会自动加载，可以在设置里关闭。",
+
 			"Write Markdown with more help": "写 Markdown 更省力",
 			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "输入 [[ 链接文件，输入 @ 提到人名或日期。拼错的单词会标出来，文档还能导出为一个 HTML 页面。",
 
@@ -20,6 +23,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "在 Markdown 编辑器中，用系统词典标出拼错的单词（需要系统带有词典）。",
 		},
 		"zh-Hant": {
+			"READMEs look as they do on GitHub": "README 顯示得和 GitHub 一樣",
+			"Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.": "Markdown 預覽能顯示置中的 logo、徽章、成排的頭像、GIF 和 GitHub 影片。網路影片會自動載入，可以在設定裡關閉。",
+
 			"Write Markdown with more help": "寫 Markdown 更省力",
 			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "輸入 [[ 連結檔案，輸入 @ 提及人名或日期。拼錯的單字會標出來，文件還能匯出為一個 HTML 頁面。",
 
@@ -36,6 +42,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "在 Markdown 編輯器中，用系統字典標出拼錯的單字（需要系統附有字典）。",
 		},
 		"ja": {
+			"READMEs look as they do on GitHub": "README を GitHub と同じ見た目で",
+			"Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.": "中央揃えのロゴ、バッジ、並んだアバター、GIF、GitHub の動画が Markdown プレビューに表示されます。Web 動画は自動で読み込まれ、設定でオフにできます。",
+
 			"Write Markdown with more help": "Markdown がもっと書きやすく",
 			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "[[ でファイルへのリンク、@ で人名や日付を入力できます。つづりの誤りに印が付き、文書を 1 つの HTML ページに書き出せます。",
 
@@ -52,6 +61,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "Markdown エディターで、システムの辞書を使ってつづりの誤りに印を付けます（システムに辞書がある場合）。",
 		},
 		"ko": {
+			"READMEs look as they do on GitHub": "GitHub처럼 보이는 README",
+			"Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.": "가운데 정렬된 로고, 배지, 줄지은 아바타, GIF, GitHub 동영상이 Markdown 미리보기에 표시됩니다. 웹 동영상은 자동으로 불러오며 설정에서 끌 수 있습니다.",
+
 			"Write Markdown with more help": "더 편해진 Markdown 작성",
 			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "[[로 파일을 링크하고 @로 사람이나 날짜를 넣으세요. 철자가 틀린 단어를 표시하고, 문서를 HTML 페이지 하나로 내보냅니다.",
 
@@ -68,6 +80,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "Markdown 편집기에서 시스템 사전으로 철자가 틀린 단어를 표시합니다(시스템에 사전이 있는 경우).",
 		},
 		"es": {
+			"READMEs look as they do on GitHub": "Los README se ven como en GitHub",
+			"Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.": "La vista previa de Markdown muestra logotipos centrados, insignias, filas de avatares, GIF y vídeos de GitHub. Los vídeos web se cargan solos; se puede desactivar en los ajustes.",
+
 			"Write Markdown with more help": "Escribe Markdown con más ayuda",
 			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "Escribe [[ para enlazar un archivo y @ para nombrar a una persona o un día. Se marcan las palabras mal escritas y el documento se exporta como una sola página HTML.",
 
@@ -84,6 +99,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "Marca las palabras mal escritas en el editor de Markdown con los diccionarios del sistema, si el sistema los tiene.",
 		},
 		"fr": {
+			"READMEs look as they do on GitHub": "Les README s’affichent comme sur GitHub",
+			"Centered logos, badges, rows of avatars, GIFs and GitHub videos show in the Markdown preview. Videos of the web load by themselves; a setting turns that off.": "L’aperçu Markdown montre les logos centrés, les badges, les rangées d’avatars, les GIF et les vidéos GitHub. Les vidéos du web se chargent seules ; un réglage permet de l’éviter.",
+
 			"Write Markdown with more help": "Écrivez en Markdown avec plus d’aide",
 			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked, and a document exports as one HTML page.": "Tapez [[ pour lier un fichier et @ pour nommer une personne ou un jour. Les mots mal orthographiés sont signalés et le document s’exporte en une seule page HTML.",
 
