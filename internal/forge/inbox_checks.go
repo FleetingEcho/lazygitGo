@@ -91,7 +91,7 @@ func (h RepositoryHost) githubInboxChecks(ctx context.Context, tool string) ([]I
 		`commits(last:1){nodes{commit{oid statusCheckRollup{state}}}}}}}}`
 	var data struct {
 		Search struct {
-			Nodes []*struct {
+			Nodes partialList[*struct {
 				Number     int    `json:"number"`
 				Title      string `json:"title"`
 				URL        string `json:"url"`
@@ -115,14 +115,18 @@ func (h RepositoryHost) githubInboxChecks(ctx context.Context, tool string) ([]I
 						} `json:"commit"`
 					} `json:"nodes"`
 				} `json:"commits"`
-			} `json:"nodes"`
+			}] `json:"nodes"`
 		} `json:"search"`
 	}
-	if err := h.inboxQuery(ctx, tool, query, &data, func() bool { return len(data.Search.Nodes) > 0 }); err != nil {
+	if err := h.inboxQuery(ctx, tool, query, &data, func() bool { return data.Search.Nodes.total > 0 }); err != nil {
 		return nil, err
 	}
-	items := make([]InboxChecks, 0, len(data.Search.Nodes))
-	for _, node := range data.Search.Nodes {
+	nodes, err := data.Search.Nodes.listed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]InboxChecks, 0, len(nodes))
+	for _, node := range nodes {
 		// One the token may not see is null.
 		if node == nil || node.Number == 0 {
 			continue
@@ -150,7 +154,7 @@ func (h RepositoryHost) gitlabInboxChecks(ctx context.Context, tool string) ([]I
 		User *struct {
 			Username string `json:"username"`
 			Requests struct {
-				Nodes []struct {
+				Nodes partialList[struct {
 					Number    int    `json:"iid,string"`
 					Title     string `json:"title"`
 					URL       string `json:"webUrl"`
@@ -163,7 +167,7 @@ func (h RepositoryHost) gitlabInboxChecks(ctx context.Context, tool string) ([]I
 						Commit string `json:"sha"`
 						Status string `json:"status"`
 					} `json:"headPipeline"`
-				} `json:"nodes"`
+				}] `json:"nodes"`
 			} `json:"authoredMergeRequests"`
 		} `json:"currentUser"`
 	}
@@ -174,8 +178,12 @@ func (h RepositoryHost) gitlabInboxChecks(ctx context.Context, tool string) ([]I
 		// GitLab answers a stranger too, with nobody.
 		return nil, &AccessError{HintSignInRejected, errors.New("glab: not signed in")}
 	}
-	items := make([]InboxChecks, 0, len(data.User.Requests.Nodes))
-	for _, node := range data.User.Requests.Nodes {
+	nodes, err := data.User.Requests.Nodes.listed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]InboxChecks, 0, len(nodes))
+	for _, node := range nodes {
 		address := safeWebURL(node.URL)
 		item := InboxChecks{InboxItem: InboxItem{Repository: requestRepository(address), ChangeRequest: ChangeRequest{
 			Provider: GitLab, Number: node.Number, Title: node.Title, State: StateOpen, Draft: node.Draft, URL: address,
@@ -203,7 +211,7 @@ func (h RepositoryHost) giteaInboxChecks(ctx context.Context, tool string) ([]In
 		at := "repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name)
 		item := InboxChecks{InboxItem: request}
 		var pull giteaPull
-		if err := h.c.run(ctx, tool, []string{"api", at + "/pulls/" + strconv.Itoa(request.Number)}, &pull); err != nil {
+		if err := h.c.run(ctx, tool, []string{"api", at + "/pulls/" + strconv.Itoa(request.Number)}, &pull); err != nil && !misfit(err) {
 			return nil, err
 		}
 		item.Commit = pull.Head.SHA
@@ -212,7 +220,7 @@ func (h RepositoryHost) giteaInboxChecks(ctx context.Context, tool string) ([]In
 				State    string            `json:"state"`
 				Statuses []json.RawMessage `json:"statuses"`
 			}
-			if err := h.c.run(ctx, tool, []string{"api", at + "/commits/" + url.PathEscape(item.Commit) + "/status"}, &status); err != nil {
+			if err := h.c.run(ctx, tool, []string{"api", at + "/commits/" + url.PathEscape(item.Commit) + "/status"}, &status); err != nil && !misfit(err) {
 				return nil, err
 			}
 			// Without any check it says that they are pending.

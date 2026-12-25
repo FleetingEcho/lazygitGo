@@ -391,6 +391,7 @@ func (a *app) changeRequestListBody(state requestListState) {
 			})).Style(muted, s.TextAlign(s.Center))
 			a.otherHostedProjects()
 		})
+		skippedEntriesNote(func() []int { return cr.skipped })
 		return
 	}
 	cr.list.LoadMore, cr.list.MayLoad = a.loadMoreChangeRequests, a.mayLoadMoreChangeRequests
@@ -398,6 +399,7 @@ func (a *app) changeRequestListBody(state requestListState) {
 	a.keyboardList(&cr.list, func() []forge.ChangeRequest { return cr.items }, changeRequestKey, a.changeRequestRow).
 		Style(s.Grow(1), s.MinHeight(0), s.Gap(hostingRowGap))
 	hostingListFoot(func() bool { return cr.loadingMore }, &cr.moreErr, a.loadMoreChangeRequests)
+	skippedEntriesNote(func() []int { return cr.skipped })
 }
 
 // hostingListFoot says under a list that more of it is being read, or why that
@@ -421,6 +423,46 @@ func hostingListFoot(loading func() bool, problem *string, again func()) {
 			})
 		})
 	})
+}
+
+// skippedEntriesNote says under a list that some of it is missing, as what the
+// server sent for those entries could not be read.
+func skippedEntriesNote(skipped func() []int) {
+	ui.Show(liveBool(func() bool { return len(skipped()) > 0 }), func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Padding(4, 2)).Children(func() {
+			ui.Icon(warningIcon).Style(s.FontSize(13), s.NoShrink(true), s.TextColor(s.Palette.Warning))
+			ui.Text(live(func() string { return skippedEntriesText(skipped()) })).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Shrink(1), s.MinWidth(0)).
+				Tooltip(tr("The server sent them in a form this version does not know. The others are all here."))
+		})
+	})
+}
+
+// skippedNumbersShown is how many of the entries left out are named.
+const skippedNumbersShown = 5
+
+func skippedCountText(count int) string {
+	if count == 1 {
+		return tr("1 entry could not be read and is left out")
+	}
+	return trf("%d entries could not be read and are left out", count)
+}
+
+func skippedEntriesText(skipped []int) string {
+	text := skippedCountText(len(skipped))
+	var names []string
+	for _, number := range skipped {
+		if number > 0 && len(names) < skippedNumbersShown {
+			names = append(names, "#"+strconv.Itoa(number))
+		}
+	}
+	if len(names) == 0 {
+		return text
+	}
+	if len(names) < len(skipped) {
+		names = append(names, "…")
+	}
+	return text + " (" + strings.Join(names, ", ") + ")"
 }
 
 // changeRequestRow is one listed request: its title, then its number, author,

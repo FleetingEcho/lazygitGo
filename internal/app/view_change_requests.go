@@ -30,6 +30,7 @@ type changeRequestsUIState struct {
 	loadingMore   bool
 	moreErr       string
 	items         []forge.ChangeRequest
+	skipped       []int // of the list, those that could not be read, by number
 	selected      int
 	list          listState
 	listWidth     float32
@@ -322,7 +323,7 @@ func (a *app) resetChangeRequests() {
 	a.changeRequests.page, a.changeRequests.next, a.changeRequests.more = 0, "", false
 	a.changeRequests.loadingMore, a.changeRequests.moreErr = false, ""
 	a.changeRequests.token++
-	a.changeRequests.items = nil
+	a.changeRequests.items, a.changeRequests.skipped = nil, nil
 	a.changeRequests.selected = -1
 	a.changeRequests.loading = false
 	a.changeRequests.loaded = false
@@ -520,6 +521,7 @@ func (a *app) loadMoreChangeRequests() {
 					cr.items = append(cr.items, item)
 				}
 			}
+			cr.skipped = forge.JoinSkipped(cr.skipped, page.Skipped)
 			cr.page++
 			cr.next, cr.more = page.Next, page.Next != ""
 			a.loadReviewDecisions(client, page.Undecided)
@@ -723,7 +725,7 @@ func (a *app) loadChangeRequests() {
 				return true
 			}
 			items = a.withCreatedRequest(items)
-			a.changeRequests.items = items
+			a.changeRequests.items, a.changeRequests.skipped = items, page.Skipped
 			a.changeRequests.page = 1
 			a.changeRequests.next, a.changeRequests.more = page.Next, page.Next != ""
 			a.changeRequests.loadingMore, a.changeRequests.moreErr = false, ""
@@ -864,7 +866,7 @@ var changeRequestFilters = []struct {
 func (a *app) chooseChangeRequestFilter() {
 	a.rememberChangeRequestSelection()
 	a.changeRequests.loading = false // drops the answer still on its way for the old tab
-	a.changeRequests.items = nil
+	a.changeRequests.items, a.changeRequests.skipped = nil, nil
 	a.changeRequests.selected = -1
 	a.changeRequests.page, a.changeRequests.next, a.changeRequests.more = 0, "", false
 	a.changeRequests.loadingMore, a.changeRequests.moreErr = false, ""

@@ -56,17 +56,25 @@ type UnreadPart struct {
 
 // The parts a request can be shown without.
 const (
-	PartChecks  = "Checks"
-	PartCommits = "Commits"
-	PartChanges = "Changes"
+	PartDetails     = "Details"
+	PartChecks      = "Checks"
+	PartCommits     = "Commits"
+	PartChanges     = "Changes"
+	PartDiscussions = "Discussions"
 )
 
-// miss records that a part could not be read. A server that has no such part
-// says so, which is not a failure.
-func (d *Detail) miss(part string, err error) {
-	if err != nil && !serverLacks(err) {
-		d.Unread = append(d.Unread, UnreadPart{part, err})
+// miss records that a part could not be read, or not all of it.
+func (d *Detail) miss(part string, err error) { d.Unread = addUnread(d.Unread, part, err) }
+
+// missFields records that some of the request's own fields could not be read. It
+// fails where the request cannot be shown for it: without its head commit, a
+// review or a merge could not say what it is of.
+func (d *Detail) missFields(err error) error {
+	if err != nil && (!misfit(err) || d.HeadSHA == "") {
+		return err
 	}
+	d.miss(PartDetails, err)
+	return nil
 }
 
 // Check is one CI run: its name, where it stands, and its page.
@@ -462,16 +470,21 @@ func (c *cliClient) getGitHub(ctx context.Context, number int) (Detail, error) {
 		}
 	}
 	var pull githubPull
-	var files []githubFile
-	var commits []githubCommit
-	var comments, reviewComments []githubComment
-	var reviews []githubReview
-	for i, target := range []any{&pull, &files, &commits, &comments, &reviewComments, &reviews} {
-		if err := json.Unmarshal(responses[i], target); err != nil {
-			return Detail{}, fmt.Errorf("decode GitHub pull request detail: %w", err)
-		}
-	}
+	pullErr := json.Unmarshal(responses[0], &pull)
+	files, filesErr := decodePart[githubFile](responses[1])
+	commits, commitsErr := decodePart[githubCommit](responses[2])
+	comments, commentsErr := decodePart[githubComment](responses[3])
+	reviewComments, reviewCommentsErr := decodePart[githubComment](responses[4])
+	reviews, reviewsErr := decodePart[githubReview](responses[5])
 	detail := Detail{State: detailState(pull.State, pull.Merged), Description: pull.Body, MergeStatus: normalizeWords(pull.MergeableState), BaseSHA: pull.Base.SHA, StartSHA: pull.Base.SHA, HeadSHA: pull.Head.SHA}
+	if err := detail.missFields(pullErr); err != nil {
+		return Detail{}, fmt.Errorf("decode GitHub pull request detail: %w", err)
+	}
+	detail.miss(PartChanges, filesErr)
+	detail.miss(PartCommits, commitsErr)
+	for _, err := range []error{commentsErr, reviewCommentsErr, reviewsErr} {
+		detail.miss(PartDiscussions, err)
+	}
 	for _, file := range files {
 		detail.Files = append(detail.Files, ChangedFile{
 			Path: file.Filename, PreviousPath: file.PreviousFilename, Status: normalizeWords(file.Status),
@@ -923,14 +936,10 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 		}
 	}
 	var mergeRequest gitlabMergeRequest
-	var diffs []gitlabDiff
-	var commits []gitlabCommit
-	var discussions []gitlabDiscussion
-	for i, target := range []any{&mergeRequest, &diffs, &commits, &discussions} {
-		if err := json.Unmarshal(responses[i], target); err != nil {
-			return Detail{}, fmt.Errorf("decode GitLab merge request detail: %w", err)
-		}
-	}
+	mergeRequestErr := json.Unmarshal(responses[0], &mergeRequest)
+	diffs, diffsErr := decodePart[gitlabDiff](responses[1])
+	commits, commitsErr := decodePart[gitlabCommit](responses[2])
+	discussions, discussionsErr := decodePart[gitlabDiscussion](responses[3])
 	detail := Detail{
 		State:       detailState(mergeRequest.State, false),
 		Description: mergeRequest.Description, MergeStatus: normalizeWords(mergeRequest.DetailedMergeStatus),
@@ -938,6 +947,12 @@ func (c *cliClient) getGitLab(ctx context.Context, number int) (Detail, error) {
 		LabelNames: labelNames,
 		Side:       c.gitlabSidebar(ctx, base, mergeRequest),
 	}
+	if err := detail.missFields(mergeRequestErr); err != nil {
+		return Detail{}, fmt.Errorf("decode GitLab merge request detail: %w", err)
+	}
+	detail.miss(PartChanges, diffsErr)
+	detail.miss(PartCommits, commitsErr)
+	detail.miss(PartDiscussions, discussionsErr)
 	var checksErr error
 	detail.Checks, checksErr = c.gitlabChecks(ctx, mergeRequest.HeadPipeline)
 	detail.miss(PartChecks, checksErr)
@@ -1054,7 +1069,7 @@ func patchStats(patch string) (additions, deletions int) {
 }
 
 type githubCheckRuns struct {
-	CheckRuns []struct {
+	CheckRuns partialList[struct {
 		Name       string `json:"name"`
 		Status     string `json:"status"`
 		Conclusion string `json:"conclusion"`
@@ -1066,7 +1081,7 @@ type githubCheckRuns struct {
 		Output struct {
 			Title string `json:"title"`
 		} `json:"output"`
-	} `json:"check_runs"`
+	}] `json:"check_runs"`
 }
 
 func parseGitHubChecks(data []byte) ([]Check, error) {
@@ -1074,8 +1089,8 @@ func parseGitHubChecks(data []byte) ([]Check, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("decode the checks: %w", err)
 	}
-	checks := make([]Check, 0, len(raw.CheckRuns))
-	for _, run := range raw.CheckRuns {
+	checks := make([]Check, 0, len(raw.CheckRuns.items))
+	for _, run := range raw.CheckRuns.items {
 		check := Check{
 			Name: run.Name, App: run.App.Name, Status: run.Status, Conclusion: run.Conclusion,
 			URL: safeWebURL(run.HTMLURL), Summary: run.Output.Title,
@@ -1084,7 +1099,7 @@ func parseGitHubChecks(data []byte) ([]Check, error) {
 		checks = append(checks, check)
 	}
 	holdRunningRuns(checks)
-	return checks, nil
+	return checks, raw.CheckRuns.missed()
 }
 
 // addRenderedImages reads the body_html of an answer, one object or a list.

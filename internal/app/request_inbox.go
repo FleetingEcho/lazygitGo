@@ -44,6 +44,7 @@ const (
 // inboxList is one tab's requests.
 type inboxList struct {
 	items   []forge.InboxItem
+	skipped []int // those that could not be read, without their numbers
 	loading bool
 	err     string
 	// setup says the account cannot be read before something is set up, "" for
@@ -132,8 +133,10 @@ func (a *app) loadRequestInbox() {
 				// Last, so that a read that fails still ends.
 				defer func() { publish(func(inbox *requestInboxState) { inbox.lists[at] = list }) }()
 				defer a.recoverBackground()
-				items, err := host.Inbox(ctx, wanted.kind)
-				list = inboxList{items: items}
+				reading, skipped := forge.CountSkipped(ctx)
+				items, err := host.Inbox(reading, wanted.kind)
+				// A number says little without its repository.
+				list = inboxList{items: items, skipped: make([]int, skipped())}
 				list.err, list.setup = inboxProblem(err)
 			}()
 		}
@@ -337,6 +340,7 @@ func (a *app) requestInboxModal() {
 		})
 		// A fixed height, so that the dialog stays still while the lists arrive.
 		ui.Column().Style(s.Width(s.Fill), s.Height(420), s.Shrink(1), s.MinHeight(120), s.Gap(8)).Children(a.requestInboxList)
+		skippedEntriesNote(func() []int { return inbox.lists[inbox.tab].skipped })
 		// Always there, so that a missing service does not look like a fault.
 		ui.Text(tr("Works with GitHub, GitLab, Gitea and Forgejo. Bitbucket and Gerrit are not supported here yet: open the repository to see its requests.")).
 			Style(s.Width(s.Fill), s.NoShrink(true), smallText(1), s.Dynamic(func() s.Attr {

@@ -215,7 +215,7 @@ func (c *cliClient) searchGitHub(ctx context.Context, query Query, filter StateF
 				"--json", githubRequestFields,
 				"--search", search})
 			if err == nil {
-				found[i], err = parseGitHub([]byte(output))
+				found[i], err = readGitHubList(ctx, []byte(output))
 			}
 			errs[i] = err
 		})
@@ -279,8 +279,12 @@ type githubRequest struct {
 }
 
 func parseGitHub(data []byte) ([]ChangeRequest, error) {
-	var raw []githubRequest
-	if err := json.Unmarshal(data, &raw); err != nil {
+	return readGitHubList(context.Background(), data)
+}
+
+func readGitHubList(ctx context.Context, data []byte) ([]ChangeRequest, error) {
+	raw, _, err := decodeList[githubRequest](ctx, data)
+	if err != nil {
 		return nil, fmt.Errorf("decode GitHub pull requests: %w", err)
 	}
 	requests := make([]ChangeRequest, 0, len(raw))

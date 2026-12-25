@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -236,8 +237,7 @@ func (c *cliClient) searchGitea(ctx context.Context, query Query, filter StateFi
 			if sortValue := giteaPullSort(query); sortValue != "" {
 				values.Set("sort", sortValue)
 			}
-			pulls, err = c.giteaPulls(ctx, "{repository}/pulls?"+values.Encode())
-			count = len(pulls)
+			pulls, count, err = c.giteaPulls(ctx, "{repository}/pulls?"+values.Encode())
 		}
 		if err != nil {
 			if giteaUnknownUser(err) {
@@ -268,16 +268,17 @@ func giteaUnknownUser(err error) bool {
 	return strings.Contains(err.Error(), "user does not exist") && !credentialsRejected(err)
 }
 
-func (c *cliClient) giteaPulls(ctx context.Context, endpoint string) ([]giteaPull, error) {
+// giteaPulls reads a page of the listing. count is how many the server sent.
+func (c *cliClient) giteaPulls(ctx context.Context, endpoint string) (pulls []giteaPull, count int, err error) {
 	data, err := c.api(ctx, giteaTool, endpoint)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	var pulls []giteaPull
-	if err := json.Unmarshal(data, &pulls); err != nil {
-		return nil, fmt.Errorf("decode Gitea pull requests: %w", err)
+	pulls, count, err = decodeList[giteaPull](ctx, data)
+	if err != nil {
+		return nil, 0, fmt.Errorf("decode Gitea pull requests: %w", err)
 	}
-	return pulls, nil
+	return pulls, count, nil
 }
 
 // searchGiteaIssues runs the issue search for pull requests and reads each
@@ -305,11 +306,12 @@ func (c *cliClient) searchGiteaIssues(ctx context.Context, query Query, values u
 	if err != nil {
 		return nil, 0, err
 	}
-	var issues []struct {
+	type match struct {
 		Number      int       `json:"number"`
 		PullRequest *struct{} `json:"pull_request"`
 	}
-	if err := json.Unmarshal(data, &issues); err != nil {
+	issues, count, err := decodeList[match](ctx, data)
+	if err != nil {
 		return nil, 0, fmt.Errorf("decode Gitea search results: %w", err)
 	}
 	pulls := make([]giteaPull, 0, len(issues))
@@ -318,12 +320,16 @@ func (c *cliClient) searchGiteaIssues(ctx context.Context, query Query, values u
 			continue
 		}
 		pull, err := c.giteaPull(ctx, issue.Number)
+		if misfit(err) {
+			skippedOf(ctx).add(issue.Number)
+			continue
+		}
 		if err != nil {
 			return nil, 0, err
 		}
 		pulls = append(pulls, pull)
 	}
-	return pulls, len(issues), nil
+	return pulls, count, nil
 }
 
 func (c *cliClient) giteaPull(ctx context.Context, number int) (giteaPull, error) {
@@ -510,28 +516,43 @@ func decodeGiteaPage[T any](items *[]T) func([]byte) (int, error) {
 	}
 }
 
+// decodeGiteaPart is decodeGiteaPage for a part of detail, which tells of what
+// could not be read.
+func decodeGiteaPart[T any](detail *Detail, part string, items *[]T) func([]byte) (int, error) {
+	return func(data []byte) (int, error) {
+		var page partialList[T]
+		err := json.Unmarshal(data, &page)
+		detail.miss(part, cmp.Or(err, page.missed()))
+		*items = append(*items, page.items...)
+		return page.total, nil
+	}
+}
+
 func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 	pull, err := c.giteaPull(ctx, number)
-	if err != nil {
+	detail := Detail{HeadSHA: pull.Head.SHA}
+	if err := detail.missFields(err); err != nil {
 		return Detail{}, fmt.Errorf("load Gitea pull request: %w", err)
+	}
+	mergeStatus := ""
+	if err == nil {
+		mergeStatus = giteaMergeStatus(pull)
 	}
 	base := fmt.Sprintf("{repository}/pulls/%d", number)
 	var files []giteaFile
-	if err := c.giteaPaged(ctx, base+"/files", decodeGiteaPage(&files)); err != nil {
+	if err := c.giteaPaged(ctx, base+"/files", decodeGiteaPart(&detail, PartChanges, &files)); err != nil {
 		return Detail{}, fmt.Errorf("load Gitea changed files: %w", err)
 	}
 	// The issue comments endpoint ignores page and limit and answers with
 	// every comment, so it is read once.
-	var comments []giteaComment
 	data, err := c.api(ctx, giteaTool, fmt.Sprintf("{repository}/issues/%d/comments", number))
 	if err != nil {
 		return Detail{}, fmt.Errorf("load Gitea comments: %w", err)
 	}
-	if err := json.Unmarshal(data, &comments); err != nil {
-		return Detail{}, fmt.Errorf("decode Gitea comments: %w", err)
-	}
+	comments, err := decodePart[giteaComment](data)
+	detail.miss(PartDiscussions, err)
 	var reviews []giteaReview
-	if err := c.giteaPaged(ctx, base+"/reviews", decodeGiteaPage(&reviews)); err != nil {
+	if err := c.giteaPaged(ctx, base+"/reviews", decodeGiteaPart(&detail, PartDiscussions, &reviews)); err != nil {
 		return Detail{}, fmt.Errorf("load Gitea reviews: %w", err)
 	}
 	var codeComments []giteaReviewComment
@@ -543,16 +564,14 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 		if err != nil {
 			return Detail{}, fmt.Errorf("load Gitea review comments: %w", err)
 		}
-		var page []giteaReviewComment
-		if err := json.Unmarshal(data, &page); err != nil {
-			return Detail{}, fmt.Errorf("decode Gitea review comments: %w", err)
-		}
+		page, err := decodePart[giteaReviewComment](data)
+		detail.miss(PartDiscussions, err)
 		codeComments = append(codeComments, page...)
 	}
 
-	detail := Detail{
+	detail = Detail{
 		State:       detailState(pull.State, pull.Merged),
-		Description: pull.Body, MergeStatus: giteaMergeStatus(pull),
+		Description: pull.Body, MergeStatus: mergeStatus, Unread: detail.Unread,
 		BaseSHA: pull.MergeBase, StartSHA: pull.MergeBase, HeadSHA: pull.Head.SHA,
 		Side: giteaSidebar(pull, reviews, comments, codeComments),
 	}
@@ -575,7 +594,7 @@ func (c *cliClient) getGitea(ctx context.Context, number int) (Detail, error) {
 		detail.Files = append(detail.Files, changed)
 	}
 	var commits []giteaCommit
-	if err := c.giteaPaged(ctx, base+"/commits?stat=false&verification=false&files=false", decodeGiteaPage(&commits)); err != nil {
+	if err := c.giteaPaged(ctx, base+"/commits?stat=false&verification=false&files=false", decodeGiteaPart(&detail, PartCommits, &commits)); err != nil {
 		detail.miss(PartCommits, err)
 	} else {
 		// Gitea lists a pull request's commits newest first; the other
@@ -828,19 +847,19 @@ func giteaReviewer(user giteaUser, verdict string, asked bool) Reviewer {
 // from that of the request.
 func parseGiteaChecks(data []byte, page string) ([]Check, error) {
 	var combined struct {
-		Statuses []struct {
+		Statuses partialList[struct {
 			Context     string `json:"context"`
 			Status      string `json:"status"`
 			State       string `json:"state"`
 			TargetURL   string `json:"target_url"`
 			Description string `json:"description"`
-		} `json:"statuses"`
+		}] `json:"statuses"`
 	}
 	if err := json.Unmarshal(data, &combined); err != nil {
 		return nil, fmt.Errorf("decode the checks: %w", err)
 	}
-	checks := make([]Check, 0, len(combined.Statuses))
-	for _, status := range combined.Statuses {
+	checks := make([]Check, 0, len(combined.Statuses.items))
+	for _, status := range combined.Statuses.items {
 		state := status.Status
 		if state == "" {
 			state = status.State
@@ -860,7 +879,7 @@ func parseGiteaChecks(data []byte, page string) ([]Check, error) {
 		}
 		checks = append(checks, check)
 	}
-	return checks, nil
+	return checks, combined.Statuses.missed()
 }
 
 func giteaTargetURL(target, page string) string {

@@ -313,7 +313,7 @@ func (c *cliClient) gitlabChecks(ctx context.Context, pipeline *gitlabPipeline) 
 		reading.Go(func() {
 			data, err := c.readPages(ctx, "glab", base+"/"+kind+"?per_page=100")
 			if err == nil {
-				err = json.Unmarshal(data, &read[i])
+				read[i], err = decodePart[gitlabJob](data)
 			}
 			failed[i] = err
 		})

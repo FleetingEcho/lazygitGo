@@ -66,7 +66,7 @@ func requestDetailChanged(before, after forge.Detail) (changed, conversation boo
 		len(before.Commits) != len(after.Commits) || len(before.Files) != len(after.Files) ||
 		discussionsChanged(before.Discussions, after.Discussions)
 	side := func(d forge.Detail) forge.Sidebar { d.Side.Labels = nil; return d.Side }
-	return conversation || len(before.Unread) != len(after.Unread) || before.MergeStatus != after.MergeStatus || !slices.Equal(before.Checks, after.Checks) ||
+	return conversation || unreadParts(before.Unread) != unreadParts(after.Unread) || before.MergeStatus != after.MergeStatus || !slices.Equal(before.Checks, after.Checks) ||
 		!slices.Equal(before.Votes, after.Votes) || !reflect.DeepEqual(side(before), side(after)), conversation
 }
 
@@ -151,7 +151,7 @@ func (a *app) checkChangeRequests(returned bool) {
 				if returned || at < 0 || !latest.UpdatedAt.Equal(selected.UpdatedAt) || checksRunning(shown.Checks) {
 					detail, err = client.Get(ctx, latest)
 					// One that misses more would take away what is on screen.
-					read, err = err == nil && len(detail.Unread) <= len(shown.Unread), nil
+					read, err = err == nil && missingParts(detail) <= missingParts(*shown), nil
 				}
 			}
 		}
@@ -169,6 +169,7 @@ func (a *app) checkChangeRequests(returned bool) {
 			if err != nil || pages != cr.page {
 				return false
 			}
+			cr.skipped = freshSkipped(cr.skipped, page.Skipped, pages <= 1)
 			a.showFreshListing(fresh, pages, page.Next)
 			item, ok := a.selectedChangeRequest()
 			if !ok || detailToken != cr.detailToken || cr.mutationBusy || cr.detail != shown {
@@ -194,6 +195,16 @@ func (a *app) checkChangeRequests(returned bool) {
 			return true
 		})
 	}()
+}
+
+// freshSkipped is what a list leaves out once its beginning was read again:
+// just that where it is all of the list, and otherwise what the rest left out
+// too. Those without a number may be ones known, and are not counted again.
+func freshSkipped(known, read []int, all bool) []int {
+	if all {
+		return read
+	}
+	return forge.JoinSkipped(known, slices.DeleteFunc(slices.Clone(read), func(number int) bool { return number == 0 }))
 }
 
 func checksRunning(checks []forge.Check) bool {
@@ -493,6 +504,7 @@ func (a *app) checkIssues(returned bool) {
 			if err != nil {
 				return false
 			}
+			st.skipped = freshSkipped(st.skipped, page.Skipped, len(st.items) == len(current) && (len(current) <= len(items) || page.Next == ""))
 			switch {
 			case len(st.items) != len(current):
 				// More were loaded meanwhile, after those just read.
@@ -506,7 +518,7 @@ func (a *app) checkIssues(returned bool) {
 				return true
 			}
 			if detail.Issue.State == shown.Issue.State && detail.Issue.Title == shown.Issue.Title && detail.Issue.Body == shown.Issue.Body &&
-				sameIssueFields(detail.Issue, shown.Issue) && !discussionsChanged(shown.Comments, detail.Comments) {
+				unreadParts(detail.Unread) == unreadParts(shown.Unread) && sameIssueFields(detail.Issue, shown.Issue) && !discussionsChanged(shown.Comments, detail.Comments) {
 				return true
 			}
 			if returned && time.Since(started) < hostingSettleTime && strings.TrimSpace(st.comment) == "" {

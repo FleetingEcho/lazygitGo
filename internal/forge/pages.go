@@ -25,12 +25,16 @@ type RequestPage struct {
 	// left out, as it takes GitHub longer than all the rest; ReviewDecisions
 	// reads them.
 	Undecided []string
+	// Skipped are the numbers of the requests left out, as the app could not read
+	// what the server said of them; 0 for those without a number to read.
+	Skipped []int
 }
 
-// IssuePage is a page of issues, with Next as in RequestPage.
+// IssuePage is a page of issues, with Next and Skipped as in RequestPage.
 type IssuePage struct {
-	Items []Issue
-	Next  string
+	Items   []Issue
+	Next    string
+	Skipped []int
 }
 
 // errNoGitHubPage says GitHub's answer had no page in it.
@@ -77,12 +81,13 @@ func (c *cliClient) SearchPage(ctx context.Context, query Query, after string, l
 	}
 	number, size := numberedPage(after, limit)
 	query.Page = number
+	ctx, skipped := withSkipped(ctx)
 	items, err := c.Search(ctx, query, size)
 	if err != nil {
 		return RequestPage{}, err
 	}
-	page := RequestPage{Items: items}
-	if len(items) >= size {
+	page := RequestPage{Items: items, Skipped: skipped.list()}
+	if len(items)+skipped.count() >= size {
 		page.Next = numberedMark(number+1, size)
 	}
 	return page, nil
@@ -143,6 +148,9 @@ func (c *cliClient) githubRequestPage(ctx context.Context, query Query, after st
 		cursor  string
 		id      string
 		request ChangeRequest
+		// skipped is one that could not be read, but for its number.
+		skipped bool
+		number  int
 	}
 	read, more, errs := make([][]found, len(searches)), make([]bool, len(searches)), make([]error, len(searches))
 	readSearch := func(i int, search string) error {
@@ -162,8 +170,8 @@ func (c *cliClient) githubRequestPage(ctx context.Context, query Query, after st
 						HasNextPage bool `json:"hasNextPage"`
 					} `json:"pageInfo"`
 					Edges []struct {
-						Cursor string            `json:"cursor"`
-						Node   githubRequestNode `json:"node"`
+						Cursor string          `json:"cursor"`
+						Node   json.RawMessage `json:"node"`
 					} `json:"edges"`
 				} `json:"search"`
 			} `json:"data"`
@@ -175,8 +183,35 @@ func (c *cliClient) githubRequestPage(ctx context.Context, query Query, after st
 			return errNoGitHubPage
 		}
 		more[i] = answer.Data.Search.PageInfo.HasNextPage
+		var misfit error
+		readable := 0
 		for _, edge := range answer.Data.Search.Edges {
-			read[i] = append(read[i], found{i, edge.Cursor, edge.Node.ID, edge.Node.changeRequest()})
+			var node githubRequestNode
+			item := found{search: i, cursor: edge.Cursor}
+			if err := json.Unmarshal(edge.Node, &node); err == nil {
+				readable++
+				item.id, item.request = node.ID, node.changeRequest()
+			} else {
+				// It is given the times of the one after it below, to keep its place in
+				// the order: the cursor has to pass it.
+				misfit = err
+				item.skipped = true
+				item.number, _ = entryNumber(edge.Node)
+			}
+			read[i] = append(read[i], item)
+		}
+		for n := range read[i] {
+			if at := &read[i][n]; at.skipped {
+				near := slices.IndexFunc(read[i][n:], func(f found) bool { return !f.skipped })
+				if near >= 0 {
+					at.request.CreatedAt, at.request.UpdatedAt = read[i][n+near].request.CreatedAt, read[i][n+near].request.UpdatedAt
+				} else if n > 0 {
+					at.request.CreatedAt, at.request.UpdatedAt = read[i][n-1].request.CreatedAt, read[i][n-1].request.UpdatedAt
+				}
+			}
+		}
+		if misfit != nil && readable == 0 && len(answer.Data.Search.Edges) > 1 {
+			return fmt.Errorf("decode GitHub pull requests: %w", misfit)
 		}
 		return nil
 	}
@@ -207,7 +242,9 @@ func (c *cliClient) githubRequestPage(ctx context.Context, query Query, after st
 	var page RequestPage
 	for _, item := range all[:taken] {
 		places[item.search].Cursor = item.cursor
-		if item.request.Number > 0 {
+		if item.skipped {
+			page.Skipped = JoinSkipped(page.Skipped, []int{item.number})
+		} else if item.request.Number > 0 {
 			page.Items = append(page.Items, item.request)
 			page.Undecided = append(page.Undecided, item.id)
 		}
@@ -277,11 +314,12 @@ func (c *cliClient) ListIssuePage(ctx context.Context, query IssueQuery, after s
 		}
 	}
 	number, size := numberedPage(after, limit)
+	ctx, skipped := withSkipped(ctx)
 	items, full, err := c.readIssuePage(ctx, tool, query, number, size)
 	if err != nil {
 		return IssuePage{}, err
 	}
-	page := IssuePage{Items: items}
+	page := IssuePage{Items: items, Skipped: skipped.list()}
 	if full {
 		page.Next = numberedMark(number+1, size)
 	}
@@ -372,7 +410,7 @@ func (c *cliClient) githubIssuePage(ctx context.Context, query IssueQuery, after
 			HasNextPage bool   `json:"hasNextPage"`
 			EndCursor   string `json:"endCursor"`
 		} `json:"pageInfo"`
-		Nodes []githubIssueNode `json:"nodes"`
+		Nodes json.RawMessage `json:"nodes"`
 	}
 	var answer struct {
 		Data struct {
@@ -389,8 +427,13 @@ func (c *cliClient) githubIssuePage(ctx context.Context, query IssueQuery, after
 	if read == nil {
 		return IssuePage{}, errNoGitHubPage
 	}
-	var page IssuePage
-	for _, node := range read.Nodes {
+	ctx, skipped := withSkipped(ctx)
+	nodes, _, err := decodeList[githubIssueNode](ctx, read.Nodes)
+	if err != nil {
+		return IssuePage{}, fmt.Errorf("decode issues: %w", err)
+	}
+	page := IssuePage{Skipped: skipped.list()}
+	for _, node := range nodes {
 		if node.Number > 0 {
 			page.Items = append(page.Items, node.issue())
 		}

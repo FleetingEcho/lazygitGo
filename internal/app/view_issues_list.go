@@ -101,6 +101,7 @@ func (a *app) issueListPane() {
 					title, hint = "No matching issues", "Try another state or search."
 				}
 				issueEmpty(checkCircleIcon, s.Palette.Success, tr(title), tr(hint), a.otherHostedProjects)
+				skippedEntriesNote(func() []int { return st.skipped })
 			default:
 				st.list.LoadMore, st.list.MayLoad = a.loadMoreIssues, a.mayLoadMoreIssues
 				st.list.Selected = &st.selected
@@ -109,6 +110,7 @@ func (a *app) issueListPane() {
 					func(i forge.Issue) int { return i.Number }, a.issueRow).
 					Style(s.Grow(1), s.MinHeight(0), s.Gap(hostingRowGap))
 				hostingListFoot(func() bool { return st.loading || st.loadingMore }, &st.moreErr, a.loadMoreIssues)
+				skippedEntriesNote(func() []int { return st.skipped })
 			}
 		})
 	})
