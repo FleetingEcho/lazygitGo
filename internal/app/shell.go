@@ -504,6 +504,13 @@ func (s *shell) newTab(path string) *tab {
 	}
 	a.closeTab = func() { s.closeTabFor(a) }
 	a.onRecentRenamed = func(path, name string) { s.spreadRecentName(a, path, name) }
+	a.onRecentInMore = func(path string, inMore bool) {
+		for _, t := range s.tabs {
+			if t != nil && t.app != nil && t.app != a {
+				t.app.setRecentInMore(path, inMore)
+			}
+		}
+	}
 	a.onHostingAccessChanged = func() { s.spreadHostingAccess(a) }
 	a.onIssueTrackersChanged = func() { s.spreadIssueTrackers(a) }
 	a.onGitToolsChanged = func() { s.spreadGitTools(a) }

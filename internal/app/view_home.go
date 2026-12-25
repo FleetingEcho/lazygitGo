@@ -20,6 +20,7 @@ const (
 	pickerContentWidth   float32 = 1200
 	pickerPathMaxWidth   float32 = 560
 	pickerSplitMinWidth  float32 = 780
+	pickerSplitPadding   float32 = 28
 	recentSearchHeight   float32 = 30
 	recentHeaderHeight   float32 = 39
 	recentFooterHeight   float32 = 36
@@ -69,7 +70,21 @@ func (a *app) hasRecentHistory() bool {
 // date with the history. Every binding that reads them calls it first.
 func (a *app) syncRecent() {
 	a.visibleRecent = filterRecentMode(a.recentRepositories, a.recentFilter, nil)
+	if !a.recentMoreOpen {
+		a.visibleRecent = slices.DeleteFunc(a.visibleRecent, func(i int) bool { return a.recentRepositories[i].InMore })
+	}
 	a.sortVisibleRecent()
+	// What is under More comes last, in the same order.
+	slices.SortStableFunc(a.visibleRecent, func(left, right int) int {
+		l, r := a.recentRepositories[left].InMore, a.recentRepositories[right].InMore
+		switch {
+		case l == r:
+			return 0
+		case r:
+			return -1
+		}
+		return 1
+	})
 	if !slices.Contains(a.visibleRecent, a.selectedRecent) {
 		a.selectedRecent = -1
 		if len(a.visibleRecent) > 0 {
@@ -121,9 +136,10 @@ func (a *app) pickerPage(topInset float32) {
 				return
 			}
 			// The viewport the page's content is centred in.
-			viewport := s.Dynamic(func() s.Attr {
-				return s.MinHeight(max(window.Size().Get().Height-topInset-pickerHeaderHeight-pickerFooterHeight-2, 0))
-			})
+			room := func() float32 {
+				return max(window.Size().Get().Height-topInset-pickerHeaderHeight-pickerFooterHeight-2, 0)
+			}
+			viewport := s.Dynamic(func() s.Attr { return s.MinHeight(room()) })
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				a.pickerHeaderView(l)
 				ui.Divider()
@@ -135,16 +151,24 @@ func (a *app) pickerPage(topInset float32) {
 							a.pickerLauncher(false, true, topInset)
 						})
 					case l.split:
-						ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
-							viewport, s.Align(s.Stretch), s.Padding(48, 20, 28), s.Gap(40)).Children(func() {
-							a.pickerLauncher(true, false, topInset)
-							a.recentSectionView(true, l.showTime)
+						// The two sides start level, and are centred together.
+						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
+							viewport, s.Justify(s.Center), s.Padding(pickerSplitPadding, 20)).Children(func() {
+							ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Start), s.Gap(40)).Children(func() {
+								a.pickerLauncher(true, false, topInset)
+								a.recentSectionView(true, l.showTime, func() float32 { return room() - 2*pickerSplitPadding })
+							})
 						})
 					default:
 						ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.MaxWidth(pickerContentWidth), s.AlignSelf(s.Center),
-							viewport, s.Padding(26, 30, 24), s.Gap(28)).Children(func() {
+							viewport, s.Padding(26, 30, 24)).Children(func() {
+							// The list takes the room it has rows for, and what is left
+							// goes above and below, half and half.
+							ui.Box().Style(s.Grow(1))
 							a.pickerLauncher(false, false, topInset)
-							a.recentSectionView(false, l.showTime)
+							ui.Box().Style(s.Height(28), s.NoShrink(true))
+							a.recentSectionView(false, l.showTime, nil)
+							ui.Box().Style(s.Grow(1))
 						})
 					}
 				})
@@ -685,26 +709,45 @@ func (a *app) recentIndex(key recentHistoryKey) int {
 	})
 }
 
-func (a *app) recentSectionView(split, showTime bool) {
+// recentSectionView is the list of recent repositories. Side by side it is as
+// tall as its rows, up to room; across the page it grows to that.
+func (a *app) recentSectionView(split, showTime bool, room func() float32) {
 	services := currentServices()
 	title, searchLabel, noMatches := "Recent repositories", "Search recent folders", "No folders match your search"
 	columnLabel, singular, plural := "Folder", "%d folder", "%d folders"
 	actionWidth := float32(84)
 	rowHeight := recentRowHeight
 	gap := float32(12)
-	section := recordGroup(ui.Column().Key("workspace-recent")).Style(s.Grow(1), s.MinWidth(0))
+	section := recordGroup(ui.Column().Key("workspace-recent")).Style(s.MinWidth(0))
 	if split {
 		rowHeight = recentSplitRowHeight
 		gap = 20
+		section.Style(s.Grow(1))
 	} else {
-		section.Style(s.Width(s.Fill))
+		title := recentSearchHeight
+		if !showTime {
+			title += 8 + recentSearchHeight // the filter goes under the title
+		}
+		tall := live(func() float32 { return title + gap + a.recentBoxHeight(rowHeight) })
+		// It outgrows the room around it until it is as tall as its rows.
+		section.Style(s.Width(s.Fill), s.Grow(1000), s.Dynamic(func() s.Attr { return s.MaxHeight(tall()) }))
 	}
 	section.Style(s.Gap(gap)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Grow(1)).Children(func() {
-				ui.Text(tr(title)).Style(s.FontSize(20), s.FontWeight(s.Bold))
+		// The filter is beside the title, or under it in a narrow window, at
+		// heights that the section's own counts on.
+		heading := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8))
+		if !split && !showTime {
+			heading.Style(s.Direction(s.Vertical), s.Align(s.Start))
+		}
+		heading.Children(func() {
+			name := ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Height(recentSearchHeight))
+			if split || showTime {
+				name.Style(s.Grow(1))
+			}
+			name.Children(func() {
+				ui.Text(tr(title)).Style(s.FontSize(20), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 				pillBadge(live(func() string {
-					return strconv.Itoa(len(filterRecentMode(a.recentRepositories, "", nil)))
+					return strconv.Itoa(len(filterRecentMode(shownRecent(a.recentRepositories), "", nil)))
 				}))
 			})
 			filter := searchField(bind(&a.recentFilter))
@@ -717,7 +760,7 @@ func (a *app) recentSectionView(split, showTime bool) {
 				}
 			}))
 			// The frame, radius and sunken edge follow the theme, like the folder path field.
-			filter.Style(s.Width(200), s.MaxWidth(s.Percent(100)), s.Height(recentSearchHeight),
+			filter.Style(s.Width(200), s.MaxWidth(s.Percent(100)), s.NoShrink(true), s.Height(recentSearchHeight),
 				themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) }), cornerRadius(8), a.homeFill(homeSurface),
 				s.BorderWidth(1), homeEdge(), classicBevel(false))
 			// Down chooses among the matching repositories, as it always
@@ -728,7 +771,21 @@ func (a *app) recentSectionView(split, showTime bool) {
 			})
 		})
 
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1), a.homeFill(homeListFill(homeSurface)), s.BorderWidth(1),
+		// As tall as its rows, as far as the page has room.
+		tall := live(func() float32 {
+			height := a.recentBoxHeight(rowHeight)
+			if split {
+				height = max(min(height, room()-recentSearchHeight-gap), recentMinRowsHeight(rowHeight)+a.recentBoxChrome())
+			}
+			return height
+		})
+		ui.Column().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+			if split {
+				return s.Height(tall())
+			}
+			return s.Of(s.Grow(1), s.MaxHeight(tall()))
+		}),
+			a.homeFill(homeListFill(homeSurface)), s.BorderWidth(1),
 			themed(func(t *ui.Theme) s.Attr {
 				if spaceTheme(t) {
 					return s.BorderColor(t.Border)
@@ -774,8 +831,8 @@ func (a *app) recentSectionView(split, showTime bool) {
 			})
 			a.recentPickBar()
 			ui.Divider()
-			minRowsHeight := 2*rowHeight + recentRowGap + 2*recentListPadding
-			ui.Show(live(func() bool { a.syncRecent(); return len(a.visibleRecent) == 0 }), func() {
+			minRowsHeight := recentMinRowsHeight(rowHeight)
+			ui.Show(live(func() bool { a.syncRecent(); return len(a.visibleRecent) == 0 && !a.hasRecentMore() }), func() {
 				ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(minRowsHeight), a.homeFill(homeBackdrop),
 					s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Padding(26)).Children(func() {
 					ui.Icon(searchIcon).Style(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
@@ -794,15 +851,11 @@ func (a *app) recentSectionView(split, showTime bool) {
 							left, right := recentSidePadding(t)
 							return s.Padding(recentListPadding, right, recentListPadding, left)
 						})).Children(func() {
-						ui.For(live(func() []recentHistoryKey {
-							a.syncRecent()
-							keys := make([]recentHistoryKey, 0, len(a.visibleRecent))
-							for _, i := range a.visibleRecent {
-								r := a.recentRepositories[i]
-								keys = append(keys, recentKey(r.Path, r.EditorOnly))
+						ui.For(live(a.recentRowKeys), func(key recentHistoryKey) recentHistoryKey { return key }, func(key recentHistoryKey) {
+							if key == recentMoreKey {
+								a.recentMoreRow()
+								return
 							}
-							return keys
-						}), func(key recentHistoryKey) recentHistoryKey { return key }, func(key recentHistoryKey) {
 							a.recentRowView(key, list, rowHeight, showTime, services)
 						})
 					})
@@ -1139,7 +1192,10 @@ func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServic
 		})
 	}).Disabled(remote)
 	if !repo.EditorOnly && a.openTab != nil {
-		m.Item(tr("Open in new tab")).OnClick(handler(func() { a.openTab(repo.Path, a.pickerOpenPolicy()) }))
+		m.Item(tr("Open in new tab")).OnClick(handler(func() {
+			a.recentMoreOpen = false
+			a.openTab(repo.Path, a.pickerOpenPolicy())
+		}))
 	}
 	if !repo.EditorOnly {
 		m.Item(tr("Open worktree")).OnClick(handler(func() { a.openHomeWorktrees(repo.Path) }))
@@ -1149,6 +1205,11 @@ func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServic
 		pinLabel = "Unpin from top"
 	}
 	m.Item(tr(pinLabel)).OnClick(handler(func() { a.setRecentPinned(repo.Path, repo.EditorOnly, !repo.Pinned) }))
+	moreLabel := "Move to More"
+	if repo.InMore {
+		moreLabel = "Move back to the list"
+	}
+	m.Item(tr(moreLabel)).OnClick(handler(func() { a.moveRecentToMore([]string{repo.Path}, !repo.InMore) }))
 	m.Item(tr("Copy path")).OnClick(handler(func() { a.notifyCopied(services, "repository path", repo.Path) }))
 	m.Item(tr("Rename")).OnClick(handler(func() { a.openRecentRename(repo.Path) }))
 	if !repo.EditorOnly {

@@ -65,6 +65,7 @@ lazygitGo is a desktop Git client: history, diffs and conflicts are visual, and 
 | Open a local repository | **Browse folder** on Home, or pick a recent one |
 | Open another tab | `Cmd/Ctrl+T` |
 | Clone a remote | **Clone repository** on Home, or press `C` |
+| Keep a repository out of sight | On Home, open the `…` menu of its row and choose **Move to More**, or check several and move them together. They go under **More**, a folded row at the end of the list. While it is folded, the count, the filter, the command palette, the tray and the lists of repositories to add leave them out. More folds again when you open a repository from it. **Move back to the list** undoes it. This hides names from view; it does not protect the folders. |
 | Open a plain folder | Open it like a repository. It opens in the **Editor** and offers **Initialize Git**; nothing is created unless you accept |
 | Work on a remote Linux host | **SSH or Docker** on Home, then choose or edit a profile |
 | Watch several repositories | **Workbench** on Home |

@@ -266,6 +266,8 @@ type app struct {
 	// onRecentRenamed carries a name given to one page's repository to the
 	// window's other pages, so a pill, a card, and the next opening agree.
 	onRecentRenamed func(path, name string)
+	// onRecentInMore does so for a card moved under More, or out of it.
+	onRecentInMore func(path string, inMore bool)
 	// onHostingAccessChanged shares edited named profiles and bindings across
 	// open tabs without writing tokens into their settings.
 	onHostingAccessChanged func()
@@ -341,6 +343,10 @@ type app struct {
 	historyLoaded       bool
 	historyRevision     uint64
 	recentNameOverrides map[string]string
+	// recentMoreOverrides does the same for the cards moved under More, and
+	// recentMoreOpen says More is unfolded.
+	recentMoreOverrides map[string]bool
+	recentMoreOpen      bool
 	// recentFilter narrows the rows by their display name or path.
 	// visibleRecent holds original history indices for the filtered list, so
 	// opening, renaming, and removing a match always affect the right entry.

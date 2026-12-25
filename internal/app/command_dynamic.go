@@ -58,7 +58,7 @@ func (s *shell) dynamicCommandSpecs(ctx commandContext) []commandSpec {
 	}
 	switch mode {
 	case '~':
-		for _, recent := range a.recentRepositories {
+		for _, recent := range shownRecent(a.recentRepositories) {
 			recent := recent
 			name := recent.Name
 			if name == "" {
