@@ -738,10 +738,21 @@ func (a *app) requestCodeFiles() {
 				extraDirectories = listRemoteCodeEmptyDirectories(ctx, remoteClient, root)
 			}
 		} else {
-			paths, err = list(root)
-			if err == nil {
+			// Each reads the whole working tree: together they take as long
+			// as the slowest.
+			var wait sync.WaitGroup
+			wait.Go(func() {
+				defer a.recoverBackground()
 				extraDirectories = listCodeEmptyDirectories(root)
+			})
+			wait.Go(func() {
+				defer a.recoverBackground()
 				ignoredFiles, ignoredDirs = listCodeIgnored(root)
+			})
+			paths, err = list(root)
+			wait.Wait()
+			if err != nil {
+				extraDirectories, ignoredFiles, ignoredDirs = nil, nil, nil
 			}
 		}
 		if remote && err == nil {
