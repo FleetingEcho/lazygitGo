@@ -528,6 +528,15 @@ func (a *app) fileTreeModeButton() ui.Element {
 	return button
 }
 
+// fileTreeModeAction is that button in a title row that can run short of room.
+func (a *app) fileTreeModeAction(rank int) headerAction {
+	return headerAction{
+		rank: rank, icon: folderIcon, on: func() bool { return a.fileTreeMode },
+		button: func() { a.fileTreeModeButton() },
+		menu:   menuToggle("Show files as tree", func() { a.fileTreeMode = !a.fileTreeMode }),
+	}
+}
+
 func (a *app) fileTreeMenuItems(m *ui.Menu, paths []string, scopes ...string) {
 	label := "Show files as tree"
 	if a.fileTreeMode {

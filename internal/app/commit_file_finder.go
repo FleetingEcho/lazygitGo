@@ -55,6 +55,20 @@ func (a *app) commitFileFinderButton() {
 	finderButton(&a.commitFileSearchOpen, &a.commitFileSearch, &a.commitFileSearchFocus, "Find a file", "Search the changed files by path", "Close file finder", "Close the file search and show every file")
 }
 
+// commitFileFinderAction is that button in a title row that can run short of
+// room.
+func (a *app) commitFileFinderAction(rank int) headerAction {
+	on := func() bool { return a.commitFileSearchOpen }
+	return headerAction{
+		rank: rank, keep: on, on: on, icon: searchIcon,
+		button: a.commitFileFinderButton,
+		menu: menuToggle("Find a file", func() {
+			a.commitFileSearchOpen = !a.commitFileSearchOpen
+			a.commitFileSearch = ""
+		}),
+	}
+}
+
 // commitFileFinderRow is the search field under the header while the finder is
 // open, with the match count and a clear action. Escape closes it.
 func (a *app) commitFileFinderRow(files func() []repository.CommitFile) {

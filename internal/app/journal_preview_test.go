@@ -190,6 +190,10 @@ func TestJournalPreviewTakesOneFileBackAfterNewWork(t *testing.T) {
 	h.app.syncJournal()
 	h.waitFor(t, "the reset again", ready)
 	shot("journal-light-zh")
+	h.app.journal.filesWidth = 170
+	redraw()
+	shot("journal-narrow-files")
+	h.app.journal.filesWidth = 300
 	h.tester.Resize(900, 680)
 	h.refresh()
 	shot("journal-narrow")
