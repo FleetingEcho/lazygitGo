@@ -295,6 +295,8 @@ func (c *cliClient) searchGiteaIssues(ctx context.Context, query Query, values u
 	set("created_by", strings.TrimPrefix(query.Author, "@"))
 	set("assigned_by", strings.TrimPrefix(query.Assignee, "@"))
 	set("labels", query.Label)
+	// Forgejo lists in this order; Gitea has the newest first at all times.
+	values.Set("sort", cmp.Or(giteaPullSort(query), "latest"))
 	from, to := query.updatedRange()
 	if !from.IsZero() {
 		values.Set("since", from.Format(time.RFC3339))
@@ -307,14 +309,24 @@ func (c *cliClient) searchGiteaIssues(ctx context.Context, query Query, values u
 		return nil, 0, err
 	}
 	type match struct {
-		Number      int       `json:"number"`
-		PullRequest *struct{} `json:"pull_request"`
+		Number      int          `json:"number"`
+		PullRequest *struct{}    `json:"pull_request"`
+		Labels      []giteaLabel `json:"labels"`
 	}
 	issues, count, err := decodeList[match](ctx, data)
 	if err != nil {
 		return nil, 0, fmt.Errorf("decode Gitea search results: %w", err)
 	}
 	pulls := make([]giteaPull, 0, len(issues))
+	for _, issue := range issues {
+		var names []string
+		for _, label := range issue.Labels {
+			names = append(names, label.Name)
+		}
+		if !giteaHasLabels(names, query.Label) {
+			return nil, 0, nil // the server does not know the label
+		}
+	}
 	for _, issue := range issues {
 		if issue.PullRequest == nil || issue.Number <= 0 {
 			continue
@@ -745,17 +757,27 @@ func groupGiteaCodeComments(comments []giteaReviewComment, patches map[string]st
 // its API. Gitea does; Forgejo answers 405, so its threads are resolved on the
 // website. Forgejo names itself in its version ("…+gitea-1.22.0").
 func giteaCanResolve(ctx context.Context, c *cliClient) bool {
+	version := giteaVersion(ctx, c)
+	return version != "" && !isForgejo(version)
+}
+
+// giteaVersion is the server's version, "" where it does not say.
+func giteaVersion(ctx context.Context, c *cliClient) string {
 	data, err := c.api(ctx, giteaTool, "version")
 	if err != nil {
-		return false
+		return ""
 	}
 	var version struct {
 		Version string `json:"version"`
 	}
-	if json.Unmarshal(data, &version) != nil || version.Version == "" {
-		return false
+	if json.Unmarshal(data, &version) != nil {
+		return ""
 	}
-	return !strings.Contains(version.Version, "+gitea-") && !strings.Contains(strings.ToLower(version.Version), "forgejo")
+	return version.Version
+}
+
+func isForgejo(version string) bool {
+	return strings.Contains(version, "+gitea-") || strings.Contains(strings.ToLower(version), "forgejo")
 }
 
 // giteaSidebar lists the people and labels Gitea gives with a pull request. A

@@ -1,7 +1,9 @@
 package forge
 
 import (
+	"context"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,16 +20,16 @@ type IssueQuery struct {
 	Label                       string
 	Milestone                   string // by its title
 	UpdatedAfter, UpdatedBefore string
-	// OrderBy is one of IssueSorts, the last update when empty.
+	// OrderBy is one of the client's IssueSorts, the last update when empty.
 	OrderBy SortField
 	Sort    SortDirection
 }
 
-// IssueSorts are the orders a provider can list its issues in. The issue lists
-// of Gitea and Forgejo have one order alone.
-func IssueSorts(provider Provider) []SortField {
+// ProviderIssueSorts are the orders a provider can list its issues in. Forgejo has them,
+// but Gitea passes over the one asked for: a client's IssueSorts tells.
+func ProviderIssueSorts(provider Provider) []SortField {
 	switch provider {
-	case GitHub:
+	case GitHub, Gitea:
 		return []SortField{SortCreated, SortUpdated, SortComments}
 	case GitLab:
 		return []SortField{SortCreated, SortUpdated, SortMilestoneDue, SortPopularity, SortLabelPriority, SortPriority, SortTitle}
@@ -42,7 +44,7 @@ func (q IssueQuery) updatedRange() (from, to time.Time) {
 // sorted is the field and direction to list by, for a provider.
 func (q IssueQuery) sorted(provider Provider) (SortField, SortDirection) {
 	field, direction := SortUpdated, SortDescending
-	for _, offered := range IssueSorts(provider) {
+	for _, offered := range ProviderIssueSorts(provider) {
 		if q.OrderBy == offered {
 			field = offered
 		}
@@ -123,7 +125,57 @@ func (q IssueQuery) giteaValues() url.Values {
 	setValue(values, "labels", q.Label)
 	setValue(values, "milestones", q.Milestone)
 	q.setDates(values, "since", "before")
+	field, direction := q.sorted(Gitea)
+	values.Set("sort", map[SortField][2]string{
+		SortCreated: {"latest", "oldest"}, SortUpdated: {"recentupdate", "leastupdate"}, SortComments: {"mostcomment", "leastcomment"},
+	}[field][map[SortDirection]int{SortAscending: 1}[direction]])
 	return values
+}
+
+// giteaIgnored says that a server listed issues without a label or a milestone
+// that was asked for: Gitea and Forgejo pass over a name they do not know, and
+// list everything.
+func giteaIgnored(issues []Issue, query IssueQuery) bool {
+	return slices.ContainsFunc(issues, func(issue Issue) bool {
+		return !giteaHasLabels(issue.Labels, query.Label) || !giteaHasMilestone(issue.Milestone, query.Milestone)
+	})
+}
+
+// giteaHasLabels says whether all labels asked for are among names. The server
+// takes several with commas between them.
+func giteaHasLabels(names []string, asked string) bool {
+	for name := range strings.SplitSeq(asked, ",") {
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(names, name) {
+			return false
+		}
+	}
+	return true
+}
+
+func giteaHasMilestone(title, asked string) bool {
+	if strings.TrimSpace(asked) == "" {
+		return true
+	}
+	return slices.ContainsFunc(strings.Split(asked, ","), func(name string) bool { return strings.EqualFold(strings.TrimSpace(name), title) })
+}
+
+// forgejoSortsIssues is the first version of Forgejo whose issue list has an
+// order to choose.
+const forgejoSortsIssues = 11
+
+func (c *cliClient) IssueSorts(ctx context.Context) []SortField {
+	tool, err := c.issueTool(ctx)
+	if err != nil {
+		return nil
+	}
+	if tool == giteaTool {
+		version := giteaVersion(ctx, c)
+		major, _, _ := strings.Cut(version, ".")
+		if number, err := strconv.Atoi(major); err != nil || !isForgejo(version) || number < forgejoSortsIssues {
+			return nil
+		}
+	}
+	return ProviderIssueSorts(toolProvider(tool))
 }
 
 func (q IssueQuery) setDates(values url.Values, after, before string) {

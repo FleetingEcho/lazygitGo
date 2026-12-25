@@ -65,6 +65,9 @@ type IssueClient interface {
 	// CountIssues counts the issues a query finds in each state, whichever it
 	// asks for itself.
 	CountIssues(ctx context.Context, query IssueQuery) (IssueCounts, error)
+	// IssueSorts are the orders the server can list its issues in, and none
+	// where it has one order alone.
+	IssueSorts(ctx context.Context) []SortField
 	GetIssue(ctx context.Context, issue Issue) (IssueDetail, error)
 	CommentIssue(ctx context.Context, issue Issue, body string) error
 	DeleteIssueComment(ctx context.Context, issue Issue, comment Discussion) error
@@ -387,6 +390,9 @@ func (c *cliClient) readIssuePage(ctx context.Context, tool string, query IssueQ
 	if err != nil {
 		return nil, false, err
 	}
+	if tool == giteaTool && giteaIgnored(read, query) {
+		return nil, false, nil
+	}
 	// A Gitea server may cap a page below what was asked for.
 	return read, count >= size || tool == giteaTool && count > 0, nil
 }
@@ -439,19 +445,39 @@ func (c *cliClient) CountIssues(ctx context.Context, query IssueQuery) (IssueCou
 		counts.Open, counts.Closed = found.Statistics.Counts.Opened, found.Statistics.Counts.Closed
 	default:
 		query.State = FilterOpen
-		open, more, err := c.ListIssues(ctx, query, issueCountLimit)
-		if err != nil {
+		if counts.Open, counts.MoreOpen, err = c.countGiteaIssues(ctx, query); err != nil {
 			return IssueCounts{}, err
 		}
-		counts.Open, counts.MoreOpen = len(open), more
 		query.State = FilterClosed
-		closed, more, err := c.ListIssues(ctx, query, issueCountLimit)
-		if err != nil {
+		if counts.Closed, counts.MoreClosed, err = c.countGiteaIssues(ctx, query); err != nil {
 			return IssueCounts{}, err
 		}
-		counts.Closed, counts.MoreClosed = len(closed), more
 	}
 	return counts, nil
+}
+
+// countGiteaIssues reads the total the server gives with a page of one issue. A
+// server without it is read page by page, and more says that gave up.
+func (c *cliClient) countGiteaIssues(ctx context.Context, query IssueQuery) (count int, more bool, err error) {
+	output, err := c.runner.RunHostingCommand(ctx, giteaTool, []string{"api", "--include", issueListPath(giteaTool, query, 1, 1)})
+	if err != nil {
+		if (query.Author != "" || query.Assignee != "") && giteaUnknownUser(err) {
+			return 0, false, nil
+		}
+		return 0, false, fmt.Errorf("count issues: %w", err)
+	}
+	if total, ok := headerTotal(output); ok {
+		_, body, _ := strings.Cut(output, "\n\n")
+		var first []giteaIssue
+		if err := json.Unmarshal([]byte(body), &first); err == nil {
+			if len(first) > 0 && giteaIgnored([]Issue{first[0].issue()}, query) {
+				total = 0
+			}
+			return total, false, nil
+		}
+	}
+	issues, more, err := c.ListIssues(ctx, query, issueCountLimit)
+	return len(issues), more, err
 }
 
 func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, error) {

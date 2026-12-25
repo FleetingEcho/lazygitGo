@@ -124,6 +124,8 @@ type changeRequestsUIState struct {
 	filterOpen  bool
 	filterDraft changeRequestFilterValues
 	filterErr   string
+	// filterTab is the tab the Filter dialog goes to.
+	filterTab int
 	// searchApplied is the text the shown list was fetched with.
 	searchApplied string
 	// afterAt and beforeAt back the date pickers; zero means not set.

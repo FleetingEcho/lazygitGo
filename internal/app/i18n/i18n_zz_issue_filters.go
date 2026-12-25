@@ -3,6 +3,14 @@ package i18n
 // The words of the filter dialog of the issues.
 func addIssueFilterWords(all catalogSet) {
 	addMissing(all, map[string][6]string{
+		"Which state to list. Apply switches to its tab.": {
+			"要列出哪种状态。应用后会切换到对应的标签页。",
+			"要列出哪種狀態。套用後會切換到對應的分頁。",
+			"一覧に表示する状態です。適用するとそのタブに切り替わります。",
+			"Qué estado mostrar. Al aplicar se cambia a su pestaña.",
+			"L’état à afficher. Appliquer passe à son onglet.",
+			"표시할 상태입니다. 적용하면 해당 탭으로 전환됩니다.",
+		},
 		"Filter issues": {
 			"筛选议题",
 			"篩選議題",

@@ -138,9 +138,11 @@ func resolveGiteaTarget(env []string, remoteURLs []string) giteaTarget {
 type giteaRequest struct {
 	method, endpoint string
 	body             []byte
+	// include puts the answer's total ahead of its body, as a header.
+	include bool
 }
 
-// parseGiteaArguments accepts "api [--method METHOD] ENDPOINT [--body JSON]".
+// parseGiteaArguments accepts "api [--include] [--method METHOD] ENDPOINT [--body JSON]".
 // GET, POST and PATCH are allowed. What it may replace or delete is listed: a
 // mistake in an address must not cost a branch or a repository.
 func parseGiteaArguments(arguments []string) (giteaRequest, error) {
@@ -160,6 +162,8 @@ func parseGiteaArguments(arguments []string) (giteaRequest, error) {
 				request.body = []byte(arguments[i+1])
 			}
 			i++
+		case "--include":
+			request.include = true
 		default:
 			if request.endpoint != "" || strings.HasPrefix(arguments[i], "-") {
 				return request, fmt.Errorf("gitea: unexpected argument %q", arguments[i])
@@ -216,17 +220,33 @@ func runGitea(ctx context.Context, target giteaTarget, arguments []string) (stri
 	if request.body != nil {
 		contentType = "application/json"
 	}
-	return sendGitea(ctx, target, request.method, request.endpoint, contentType, request.body)
+	body, header, err := giteaAnswer(ctx, target, request.method, request.endpoint, contentType, request.body)
+	if err == nil && request.include {
+		included := ""
+		if total := header.Get(giteaTotal); total != "" {
+			included = giteaTotal + ": " + total + "\n"
+		}
+		body = included + "\n" + body
+	}
+	return body, err
 }
 
-// sendGitea sends one call, with a body where contentType names one.
+// giteaTotal is the header with how many entries a list has over all pages.
+const giteaTotal = "X-Total-Count"
+
 func sendGitea(ctx context.Context, target giteaTarget, method, endpoint, contentType string, content []byte) (string, error) {
+	body, _, err := giteaAnswer(ctx, target, method, endpoint, contentType, content)
+	return body, err
+}
+
+// giteaAnswer sends one call, with a body where contentType names one.
+func giteaAnswer(ctx context.Context, target giteaTarget, method, endpoint, contentType string, content []byte) (string, http.Header, error) {
 	if target.root == "" {
-		return "", fmt.Errorf("%w: gitea could not tell which server to use; set the server address in Git hosting settings", ErrPullRequestSetup)
+		return "", nil, fmt.Errorf("%w: gitea could not tell which server to use; set the server address in Git hosting settings", ErrPullRequestSetup)
 	}
 	endpoint, err := target.expand(endpoint)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	var body io.Reader
 	if contentType != "" {
@@ -234,7 +254,7 @@ func sendGitea(ctx context.Context, target giteaTarget, method, endpoint, conten
 	}
 	httpRequest, err := http.NewRequestWithContext(ctx, method, target.apiRoot()+endpoint, body)
 	if err != nil {
-		return "", fmt.Errorf("gitea: %w", err)
+		return "", nil, fmt.Errorf("gitea: %w", err)
 	}
 	httpRequest.Header.Set("Accept", "application/json, text/plain;q=0.9, */*;q=0.1")
 	httpRequest.Header.Set("User-Agent", "lazygitGo")
@@ -247,20 +267,20 @@ func sendGitea(ctx context.Context, target giteaTarget, method, endpoint, conten
 	response, err := doHostingRequest(giteaHTTPClient, httpRequest)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return "", ctxErr
+			return "", nil, ctxErr
 		}
-		return "", fmt.Errorf("gitea: %w", err)
+		return "", nil, fmt.Errorf("gitea: %w", err)
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(response.Body, giteaResponseLimit+1))
 	if err != nil {
-		return "", fmt.Errorf("gitea: read response: %w", err)
+		return "", nil, fmt.Errorf("gitea: read response: %w", err)
 	}
 	if len(data) > giteaResponseLimit {
-		return "", errors.New("gitea: the response is too large")
+		return "", nil, errors.New("gitea: the response is too large")
 	}
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
-		return string(data), nil
+		return string(data), response.Header, nil
 	}
 	message := giteaErrorMessage(data)
 	if message == "" {
@@ -268,19 +288,19 @@ func sendGitea(ctx context.Context, target giteaTarget, method, endpoint, conten
 	}
 	switch {
 	case response.StatusCode == http.StatusUnauthorized:
-		return string(data), fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git hosting settings",
+		return string(data), nil, fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git hosting settings",
 			ErrPullRequestSetup, message, response.StatusCode)
 	case response.StatusCode == http.StatusForbidden && target.token == "":
-		return string(data), fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git hosting settings",
+		return string(data), nil, fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git hosting settings",
 			ErrPullRequestSetup, message, response.StatusCode)
 	case response.StatusCode == http.StatusNotFound && target.token == "":
 		// Gitea hides private repositories from anonymous requests.
-		return string(data), fmt.Errorf("gitea: %s (HTTP %d). If the repository is private, add a Gitea access token in Git hosting settings",
+		return string(data), nil, fmt.Errorf("gitea: %s (HTTP %d). If the repository is private, add a Gitea access token in Git hosting settings",
 			message, response.StatusCode)
 	case response.StatusCode == http.StatusMethodNotAllowed && giteaErrorMessage(data) == "":
-		return string(data), fmt.Errorf("gitea: this server does not support the request (HTTP %d)", response.StatusCode)
+		return string(data), nil, fmt.Errorf("gitea: this server does not support the request (HTTP %d)", response.StatusCode)
 	}
-	return string(data), fmt.Errorf("gitea: %s (HTTP %d)", message, response.StatusCode)
+	return string(data), nil, fmt.Errorf("gitea: %s (HTTP %d)", message, response.StatusCode)
 }
 
 // giteaErrorMessage reads Gitea's {"message": "...", "url": "..."} error shape.
