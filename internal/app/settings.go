@@ -180,6 +180,8 @@ type appSettings struct {
 	BranchConflictMarks bool `json:"branchConflictMarks,omitempty"`
 	// PinnedBranches are kept at the top of the local list, by repository.
 	PinnedBranches map[string][]string `json:"pinnedBranches,omitempty"`
+	// RecentCompareRefs are the refs last compared, newest first, by repository.
+	RecentCompareRefs map[string][]string `json:"recentCompareRefs,omitempty"`
 	// RestoreWorkspace remembers the reading position even for a tab opened by hand.
 	RestoreWorkspace bool `json:"restoreWorkspace,omitempty"`
 	// ResumeConfigured distinguishes RestoreTabs and RestoreWorkspace turned off

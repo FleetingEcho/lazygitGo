@@ -214,7 +214,7 @@ func (a *app) compareBranchWithCurrent(ref string) {
 	}
 	a.openCompare()
 	a.resetComparison()
-	a.compare.from, a.compare.to = current, ref
+	a.compare.from, a.compare.to, a.compare.mode = current, ref, compareModeBranch
 	a.beginCompare()
 }
 

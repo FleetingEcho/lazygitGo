@@ -417,10 +417,7 @@ func (a *app) compareSelectedWorktree() {
 	dirty := worktree.Staged+worktree.Modified+worktree.Untracked > 0
 	reader, hasState := a.session.(worktreeStateSession)
 	if !dirty || !hasState || worktree.Missing {
-		a.openCompare()
-		a.compare.from = "HEAD"
-		a.compare.to = worktree.Head
-		a.beginCompare()
+		a.startComparison("HEAD", worktree.Head, compareModeExact)
 		return
 	}
 	// A worktree with uncommitted work differs from here by more than its HEAD,
@@ -439,10 +436,7 @@ func (a *app) compareSelectedWorktree() {
 				a.notifyError(err)
 				return
 			}
-			a.openCompare()
-			a.compare.from = "HEAD"
-			a.compare.to = state
-			a.beginCompare()
+			a.startComparison("HEAD", state, compareModeExact)
 		})
 	}()
 }

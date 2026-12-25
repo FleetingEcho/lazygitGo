@@ -154,10 +154,7 @@ func (a *app) runTagAction(tag repository.Tag, detail repository.TagDetails, act
 			a.notify("", "Comparison unavailable", tr("The current branch does not have a commit yet."))
 			return
 		}
-		a.closeCompare()
-		a.openCompare()
-		a.compare.from, a.compare.to = detail.HeadHash, detail.Commit.Hash
-		a.beginCompare()
+		a.startComparison(detail.HeadHash, detail.Commit.Hash, compareModeExact)
 	case tagActionMerge:
 		a.confirmMergeTag(tag, detail)
 	case tagActionCreateBranch:

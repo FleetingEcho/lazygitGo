@@ -147,7 +147,7 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 	h.refresh()
 	h.waitFor(t, "the whitespace-ignoring comparison", func() bool {
 		return calls.has("compare-files:HEAD~1:HEAD:true:3") &&
-			calls.has("compare-file-diff:HEAD~1:HEAD:compare-one.txt:true:3") &&
+			calls.has("compare-file-diff:HEAD~1:HEAD:compare-two.txt:true:3") &&
 			h.app.compare.diffState != nil
 	})
 
@@ -165,7 +165,7 @@ func TestCompareRefsPageLoadsFilesAndAppliesOptions(t *testing.T) {
 	}
 	h.waitFor(t, "the zero-context comparison", func() bool {
 		return calls.has("compare-files:HEAD~1:HEAD:true:0") &&
-			calls.has("compare-file-diff:HEAD~1:HEAD:compare-one.txt:true:0") &&
+			calls.has("compare-file-diff:HEAD~1:HEAD:compare-two.txt:true:0") &&
 			h.app.compare.diffState != nil && !h.app.compare.filesLoading
 	})
 	// The viewer holds the whole file, and takes a negative count to mean none.

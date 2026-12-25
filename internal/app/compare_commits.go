@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -51,8 +52,14 @@ const (
 type compareCommitsState struct {
 	loaded     bool
 	comparison repository.CommitComparison
-	selected   int
-	list       listState
+	// equivalent is the commits whose change the other side has too, as after
+	// a cherry-pick; hideEquivalent leaves them out of the lists.
+	equivalent     map[string]bool
+	hideEquivalent bool
+	moreLoading    bool
+	shown          compareShownCommits
+	selected       int
+	list           listState
 
 	message         commitMessageDetailState
 	filesHash       string
@@ -77,8 +84,8 @@ type compareCommitsState struct {
 	token       uint64
 }
 
-// compareCommitsShown is the commit list of the chosen tab.
-func (a *app) compareCommitsShown() []repository.Commit {
+// compareCommitsSide is every commit read for the chosen tab.
+func (a *app) compareCommitsSide() []repository.Commit {
 	if a.compare.tab == compareTabBehind {
 		return a.compare.commits.comparison.Behind
 	}
@@ -117,16 +124,21 @@ func (a *app) compareEffectiveTab() compareTab {
 }
 
 // compareFilesFrom is the revision the file view starts from: the merge base
-// in branch mode, else the typed ref.
+// in branch mode, else the commit the typed ref named.
 func (a *app) compareFilesFrom() string {
-	if a.compare.appliedBase != "" {
-		return a.compare.appliedBase
-	}
-	return a.compare.appliedFrom
+	return cmp.Or(a.compare.appliedBase, a.compare.pinnedFrom, a.compare.appliedFrom)
+}
+
+// compareFilesTo is the revision the file view ends at.
+func (a *app) compareFilesTo() string {
+	return cmp.Or(a.compare.pinnedTo, a.compare.appliedTo)
 }
 
 // shortCompareRef drops the namespace of a fully spelled ref for display.
 func shortCompareRef(ref string) string {
+	if ref == compareWorkingTree {
+		return tr("Working tree")
+	}
 	for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/"} {
 		if strings.HasPrefix(ref, prefix) {
 			return strings.TrimPrefix(ref, prefix)
@@ -167,7 +179,7 @@ func (a *app) setCompareCommits(comparison repository.CommitComparison) {
 func (a *app) resetCompareCommits() {
 	old := a.compare.commits
 	state := compareCommitsState{
-		selectedFileRow: -1, selectedFile: -1,
+		selectedFileRow: -1, selectedFile: -1, hideEquivalent: old.hideEquivalent,
 		filesHeight: old.filesHeight, filesWidth: old.filesWidth, filesCollapsed: old.filesCollapsed,
 	}
 	if state.filesHeight <= 0 {
@@ -431,6 +443,14 @@ func (a *app) compareResultTabs() {
 		}
 		return fmt.Sprintf("%d", n)
 	}
+	side := func(commits []repository.Commit, more bool) string {
+		picked := a.equivalentCount(commits)
+		text := count(len(commits)-picked, more)
+		if picked > 0 {
+			text += " (" + trf("+%d picked", picked) + ")"
+		}
+		return text
+	}
 	ui.DynamicOn(live(func() [3]string {
 		if !a.compareCommitsAvailable() {
 			return [3]string{}
@@ -438,8 +458,8 @@ func (a *app) compareResultTabs() {
 		found := a.compare.commits.comparison
 		from, to := shortCompareRef(a.compare.appliedFrom), shortCompareRef(a.compare.appliedTo)
 		return [3]string{
-			trf("Only in %s", to) + " · " + count(len(found.Ahead), found.AheadMore),
-			trf("Only in %s", from) + " · " + count(len(found.Behind), found.BehindMore),
+			trf("Only in %s", to) + " · " + side(found.Ahead, found.AheadMore),
+			trf("Only in %s", from) + " · " + side(found.Behind, found.BehindMore),
 			tr("Files") + " · " + count(len(a.compare.files), false),
 		}
 	}), func(labels [3]string) {
@@ -514,8 +534,11 @@ func (a *app) compareCommitList() {
 		ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold))
 		commitCountBadge(func() (int, bool) { return len(a.compareCommitsShown()), a.compareCommitsMore() })
 		ui.Spacer()
+		a.compareEquivalentToggle()
 		paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
 	})
+	search := searchField(bind(&a.compare.commitSearch)).Placeholder(tr("Search commits"))
+	a.sectionSearch[sectionCompare] = recordedField(search.Element).Label(tr("Search commits")).Style(s.Width(s.Fill))
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		if shown := a.compareCommitsShown(); len(shown) > 0 && (state.selected < 0 || state.selected >= len(shown)) {
 			state.selected = 0
@@ -528,6 +551,9 @@ func (a *app) compareCommitList() {
 	ui.Show(live(func() bool { return len(a.compareCommitsShown()) == 0 }), func() {
 		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Text(live(func() string {
+				if len(a.compareCommitsSide()) > 0 {
+					return tr("No commits match this filter")
+				}
 				ref := shortCompareRef(a.compare.appliedTo)
 				if a.compare.tab == compareTabBehind {
 					ref = shortCompareRef(a.compare.appliedFrom)
@@ -541,8 +567,12 @@ func (a *app) compareCommitList() {
 		list.Style(s.Grow(1), s.MinHeight(0))
 	})
 	ui.Show(live(a.compareCommitsMore), func() {
-		ui.Text(trf("Showing the newest %d commits.", repository.CompareCommitsLimit)).
-			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(live(func() string { return trf("Showing the newest %d commits.", len(a.compareCommitsSide())) })).
+				Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0))
+			navButton(tr("Load more")).Disabled(liveBool(func() bool { return a.compare.commits.moreLoading })).
+				OnClick(handler(a.loadMoreCompareCommits))
+		})
 	})
 }
 
@@ -569,6 +599,9 @@ func (a *app) compareCommitRow(commit repository.Commit, row ui.ListRow) {
 						Style(secondary, s.SingleLine(true), s.MinWidth(0))
 				}
 			})
+		})
+		ui.Show(live(func() bool { return a.compare.commits.equivalent[commit.Hash] }), func() {
+			pillBadge(tr("Picked")).Style(s.NoShrink(true)).Tooltip(tr(equivalentCommitTooltip))
 		})
 		ui.Show(func() bool { return hover.Get() && a.sectionVisible(sectionHistory) }, func() {
 			button := ui.ButtonBase().Style(s.Padding(3), s.NoShrink(true)).
@@ -611,10 +644,11 @@ func (a *app) compareShownDiff() (shownDiff, bool) {
 	file := a.compare.files[a.compare.selected]
 	return shownDiff{
 		title:    file.Path,
-		subtitle: shortCompareRevision(a.compareFilesFrom()) + " → " + shortCompareRevision(a.compare.appliedTo),
+		subtitle: shortCompareRevision(cmp.Or(a.compare.appliedBase, a.compare.appliedFrom)) + " → " + shortCompareRevision(a.compare.appliedTo),
 		path:     file.Path,
 		patch:    a.compare.diffPatch,
 		state:    a.compare.diffState,
+		media:    a.compare.diffMedia,
 	}, true
 }
 

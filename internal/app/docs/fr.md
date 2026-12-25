@@ -237,6 +237,8 @@ Pour automatiser les tests, saisissez une commande dans **Commande de test** et 
 
 Ouvrez **Comparer les références** (ou appuyez sur `W`) et choisissez deux branches, étiquettes ou commits.
 
+Les champs proposent les dernières références utilisées et trouvent les commits par titre. **Arbre de travail** compare les fichiers tels qu’ils sont, modifications non validées comprises. Le bouton en forme d’œil marque un fichier comme revu jusqu’à ce qu’il change. **Déjà repris** signale un commit dont l’autre côté a déjà la modification.
+
 ### Historique de fichiers et de lignes
 
 Le menu d’un fichier propose l’historique et le blame. Dans l’éditeur, sélectionnez des lignes, faites un clic droit et choisissez **Historique de ces lignes**.
