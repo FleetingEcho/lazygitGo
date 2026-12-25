@@ -132,7 +132,7 @@ func (a *app) releaseHomePixelsSoon(bitmap *ui.Bitmap) {
 	if last := lastHomePicture.Load(); last == nil || last.bitmap != bitmap || last.released.Load() {
 		return
 	}
-	time.AfterFunc(homePictureUploads, func() {
+	safeAfterFunc(homePictureUploads, func() {
 		defer a.recoverBackground()
 		a.updateChanged(func() bool {
 			releaseHomePixels(bitmap)
