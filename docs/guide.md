@@ -469,7 +469,7 @@ The picture you choose under **Home background** shows on Home only. Turn on **H
 image in tabs** to have it behind open repositories too, where it is fainter on the
 panels to keep text readable. **Background opacity** sets how strong it is in both.
 
-With an effect or a picture behind Home, the frame button at the top right leaves
+With an effect or a picture behind Home, the landscape button at the top right leaves
 only that on screen. Press it again, or Escape, to bring Home back.
 
 ### Command Log filters and incremental history
