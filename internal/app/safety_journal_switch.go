@@ -193,8 +193,9 @@ func (a *app) safetyJournalHeaderButton() {
 			}
 			return s.Radius(t.Radius)
 		}))
-		// Essential is on too: the accent says so, and full adds the filled ground.
-		color := s.Palette.Accent
+		// Both levels that save something are filled, as every switch of the bar
+		// is while it is on. The tooltip and the menu tell them apart.
+		color := s.Palette.AccentText
 		title := tr("Safety journal: essential")
 		switch level {
 		case repository.SafetyOff:
@@ -203,10 +204,11 @@ func (a *app) safetyJournalHeaderButton() {
 			title = tr("Safety journal is off")
 		case repository.SafetyFull:
 			title = tr("Safety journal: full")
-			button.Style(s.Background(s.Palette.Accent.Alpha(0.14)))
 		}
-		if level != repository.SafetyFull {
+		if level == repository.SafetyOff {
 			button.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
+		} else {
+			button.Style(selectedButtonLook(func() bool { return true }))
 		}
 		button.Children(func() { ui.Icon(softResetIcon).Style(s.FontSize(15), s.TextColor(color)) })
 		body := ""
