@@ -50,14 +50,6 @@ type IssueDetail struct {
 	Images map[string]string
 }
 
-// IssueQuery narrows a list of issues.
-type IssueQuery struct {
-	// State is FilterOpen, FilterClosed or FilterAll.
-	State StateFilter
-	// Text is searched for in titles and descriptions.
-	Text string
-}
-
 // IssueCounts is how many issues are open and closed. A server that cannot
 // count is read page by page, and More says that gave up.
 type IssueCounts struct {
@@ -70,8 +62,9 @@ type IssueClient interface {
 	// ListIssues returns up to limit issues, and whether there are more.
 	ListIssues(ctx context.Context, query IssueQuery, limit int) ([]Issue, bool, error)
 	ListIssuePage(ctx context.Context, query IssueQuery, after string, limit int) (IssuePage, error)
-	// CountIssues counts the issues a search finds, or all with no text.
-	CountIssues(ctx context.Context, text string) (IssueCounts, error)
+	// CountIssues counts the issues a query finds in each state, whichever it
+	// asks for itself.
+	CountIssues(ctx context.Context, query IssueQuery) (IssueCounts, error)
 	GetIssue(ctx context.Context, issue Issue) (IssueDetail, error)
 	CommentIssue(ctx context.Context, issue Issue, body string) error
 	DeleteIssueComment(ctx context.Context, issue Issue, comment Discussion) error
@@ -349,55 +342,6 @@ func decodeIssue(tool string, data []byte) (Issue, error) {
 	return issue, nil
 }
 
-// issueListPath is the address of one page of a list.
-func issueListPath(tool string, query IssueQuery, page, size int) string {
-	state := "open"
-	switch query.State {
-	case FilterClosed:
-		state = "closed"
-	case FilterAll:
-		state = "all"
-	}
-	text := strings.TrimSpace(query.Text)
-	values := url.Values{"page": {strconv.Itoa(page)}}
-	switch tool {
-	case "gh":
-		if text != "" {
-			// Only the search endpoint looks into the text.
-			q := "is:issue " + text
-			if state != "all" {
-				q = "state:" + state + " " + q
-			}
-			return "search/issues?q=repo:{owner}/{repo}+" + url.QueryEscape(q) +
-				"&sort=updated&per_page=" + strconv.Itoa(size) + "&page=" + strconv.Itoa(page)
-		}
-		values.Set("state", state)
-		values.Set("sort", "updated")
-		values.Set("per_page", strconv.Itoa(size))
-	case "glab":
-		if state == "open" {
-			state = "opened"
-		}
-		if state != "all" {
-			values.Set("state", state)
-		}
-		values.Set("order_by", "updated_at")
-		values.Set("with_labels_details", "true")
-		values.Set("per_page", strconv.Itoa(size))
-		if text != "" {
-			values.Set("search", text)
-		}
-	default:
-		values.Set("type", "issues")
-		values.Set("state", state)
-		values.Set("limit", strconv.Itoa(size))
-		if text != "" {
-			values.Set("q", text)
-		}
-	}
-	return issueBase(tool) + "?" + values.Encode()
-}
-
 func (c *cliClient) ListIssues(ctx context.Context, query IssueQuery, limit int) ([]Issue, bool, error) {
 	tool, err := c.issueTool(ctx)
 	if err != nil {
@@ -424,10 +368,13 @@ func (c *cliClient) ListIssues(ctx context.Context, query IssueQuery, limit int)
 // which is all there is to tell of another.
 func (c *cliClient) readIssuePage(ctx context.Context, tool string, query IssueQuery, page, size int) ([]Issue, bool, error) {
 	data, err := c.api(ctx, tool, issueListPath(tool, query, page, size))
+	if err != nil && tool == giteaTool && (query.Author != "" || query.Assignee != "") && giteaUnknownUser(err) {
+		return nil, false, nil
+	}
 	if err != nil {
 		return nil, false, fmt.Errorf("load issues: %w", err)
 	}
-	if tool == "gh" && strings.TrimSpace(query.Text) != "" {
+	if tool == "gh" && query.narrowed() {
 		var found struct {
 			Items json.RawMessage `json:"items"`
 		}
@@ -447,18 +394,17 @@ func (c *cliClient) readIssuePage(ctx context.Context, tool string, query IssueQ
 // issueCountLimit is how far a server without a count is read.
 const issueCountLimit = 500
 
-func (c *cliClient) CountIssues(ctx context.Context, text string) (IssueCounts, error) {
+func (c *cliClient) CountIssues(ctx context.Context, query IssueQuery) (IssueCounts, error) {
 	tool, err := c.issueTool(ctx)
 	if err != nil {
 		return IssueCounts{}, err
 	}
-	text = strings.TrimSpace(text)
 	var counts IssueCounts
 	switch tool {
 	case "gh":
-		for state, into := range map[string]*int{"open": &counts.Open, "closed": &counts.Closed} {
-			q := strings.TrimSpace("is:issue state:" + state + " " + text)
-			data, err := c.api(ctx, tool, "search/issues?q=repo:{owner}/{repo}+"+url.QueryEscape(q)+"&per_page=1")
+		for state, into := range map[StateFilter]*int{FilterOpen: &counts.Open, FilterClosed: &counts.Closed} {
+			query.State = state
+			data, err := c.api(ctx, tool, "search/issues?q=repo:{owner}/{repo}+"+url.QueryEscape(query.githubIssueSearch())+"&per_page=1")
 			if err != nil {
 				return IssueCounts{}, fmt.Errorf("count issues: %w", err)
 			}
@@ -472,8 +418,8 @@ func (c *cliClient) CountIssues(ctx context.Context, text string) (IssueCounts, 
 		}
 	case "glab":
 		endpoint := "projects/:fullpath/issues_statistics"
-		if text != "" {
-			endpoint += "?" + url.Values{"search": {text}}.Encode()
+		if values := query.gitlabValues(); len(values) > 0 {
+			endpoint += "?" + values.Encode()
 		}
 		data, err := c.api(ctx, tool, endpoint)
 		if err != nil {
@@ -492,12 +438,14 @@ func (c *cliClient) CountIssues(ctx context.Context, text string) (IssueCounts, 
 		}
 		counts.Open, counts.Closed = found.Statistics.Counts.Opened, found.Statistics.Counts.Closed
 	default:
-		open, more, err := c.ListIssues(ctx, IssueQuery{State: FilterOpen, Text: text}, issueCountLimit)
+		query.State = FilterOpen
+		open, more, err := c.ListIssues(ctx, query, issueCountLimit)
 		if err != nil {
 			return IssueCounts{}, err
 		}
 		counts.Open, counts.MoreOpen = len(open), more
-		closed, more, err := c.ListIssues(ctx, IssueQuery{State: FilterClosed, Text: text}, issueCountLimit)
+		query.State = FilterClosed
+		closed, more, err := c.ListIssues(ctx, query, issueCountLimit)
 		if err != nil {
 			return IssueCounts{}, err
 		}

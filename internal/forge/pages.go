@@ -389,17 +389,19 @@ func (c *cliClient) githubIssuePage(ctx context.Context, query IssueQuery, after
 	if after != "" {
 		args = append(args, "--raw-field", "after="+after)
 	}
-	if text := strings.TrimSpace(query.Text); text != "" {
-		// Only the search looks into the text.
-		state := map[StateFilter]string{FilterOpen: "is:open ", FilterClosed: "is:closed "}[query.State]
-		args = append(args, "--field", "search=repo:{owner}/{repo} is:issue "+state+"sort:updated-desc "+text,
+	field, direction := query.githubOrder()
+	if query.narrowed() {
+		// Only the search looks into the text, and knows every filter.
+		args = append(args, "--field", "search=repo:{owner}/{repo} sort:"+field+"-"+direction+" "+query.githubIssueSearch(),
 			"--raw-field", "query=query($search:String!,$first:Int!,$after:String){list:search(type:ISSUE,query:$search,first:$first,after:$after){"+
 				githubIssueFields+"}}")
 	} else {
+		order := map[SortField]string{SortCreated: "CREATED_AT", SortComments: "COMMENTS"}
+		by, _ := query.sorted(GitHub)
 		states := cmp.Or(map[StateFilter]string{FilterClosed: "CLOSED", FilterAll: "OPEN,CLOSED"}[query.State], "OPEN")
 		args = append(args, "--field", "owner={owner}", "--field", "name={repo}",
 			"--raw-field", "query=query($owner:String!,$name:String!,$first:Int!,$after:String){repository(owner:$owner,name:$name){"+
-				"list:issues(first:$first,after:$after,states:["+states+"],orderBy:{field:UPDATED_AT,direction:DESC}){"+githubIssueFields+"}}}")
+				"list:issues(first:$first,after:$after,states:["+states+"],orderBy:{field:"+cmp.Or(order[by], "UPDATED_AT")+",direction:"+strings.ToUpper(direction)+"}){"+githubIssueFields+"}}}")
 	}
 	output, err := c.runner.RunHostingCommand(ctx, "gh", args)
 	if err != nil {

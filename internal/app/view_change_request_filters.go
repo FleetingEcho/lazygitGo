@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -161,12 +160,7 @@ func (a *app) applyChangeRequestFilters() {
 	v := a.changeRequests.filterDraft
 	v.After = formatFilterDate(a.changeRequests.afterAt)
 	v.Before = formatFilterDate(a.changeRequests.beforeAt)
-	if !forge.ValidDate(v.After) || !forge.ValidDate(v.Before) {
-		a.changeRequests.filterErr = tr("Dates use the form YYYY-MM-DD.")
-		return
-	}
-	if v.After != "" && v.Before != "" && v.After > v.Before {
-		a.changeRequests.filterErr = tr("The start date is after the end date.")
+	if a.changeRequests.filterErr = filterDatesProblem(v.After, v.Before); a.changeRequests.filterErr != "" {
 		return
 	}
 	a.changeRequests.filters = v
@@ -211,153 +205,69 @@ func changeRequestFilterTitle(provider forge.Provider) string {
 }
 
 func (a *app) changeRequestFilterModal() {
-	modalOverlay(func() bool { return a.changeRequests.filterOpen }, func() {
-		back := modalBackdrop()
-		modalEnter(back)
-		a.registerTerminalModalShortcuts(back)
-		back.OverlayShortcut(0, ui.KeyEscape, handler(a.closeChangeRequestFilters))
-		back.Children(func() {
-			panel := ui.Column().Role(ui.RoleDialog).Label(tr(changeRequestFilterTitle(a.changeRequests.provider)))
-			panel.Style(s.Width(600), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(10),
-				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
-			panel.OnPressOutside(handler(a.closeChangeRequestFilters))
-			// Enter first picks a suggestion or presses the focused button.
-			a.onKeyShortcut(panel, 0, ui.KeyEnter, shortcut("request-filters/apply", "Enter", tr("Apply")), nil, a.applyChangeRequestFilters)
-			panel.Children(a.changeRequestFilterForm)
-		})
+	state := &a.changeRequests
+	a.hostingFilterDialog(hostingFilterDialog{
+		id: "request-filters", open: func() bool { return state.filterOpen },
+		title:   func() string { return changeRequestFilterTitle(state.provider) },
+		loading: func() bool { return state.facetsLoading }, problem: func() string { return state.filterErr },
+		fields: a.changeRequestFilterFields,
+		apply:  a.applyChangeRequestFilters, clear: a.clearChangeRequestFilterForm, close: a.closeChangeRequestFilters,
 	})
 }
 
-func (a *app) changeRequestFilterForm() {
-	title := changeRequestFilterTitle(a.changeRequests.provider)
-	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-		ui.Icon(filterIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))
-		ui.Text(tr(title)).Style(s.FontSize(18), s.FontWeight(s.Bold), s.Grow(1))
-		iconButton("Close", "Escape", closeIcon, nil, a.closeChangeRequestFilters)
-	})
+func (a *app) changeRequestFilterFields() {
 	draft := &a.changeRequests.filterDraft
-	ui.ScrollView().Style(s.Shrink(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
-			field := func(label, hint string, value *string, placeholder string, options func(people, branches, labels []string) []string) {
-				hostingSettingRow(label, hint, func() {
-					a.pickerField(label, value, func() []string { return options(a.changeRequestSuggestions()) }, placeholder)
-				})
-			}
-			people := func(people, _, _ []string) []string { return people }
-			person := func(label, hint string, value *string) {
-				hostingSettingRow(label, hint, func() {
-					a.pickerField(label, value, func() []string { return people(a.changeRequestSuggestions()) }, tr("Type or pick a username"))
-					ui.Show(live(func() bool { return a.requestFilterViewer() != "" }), func() {
-						navButton(tr("Me")).Label(tr(label) + ": " + tr("Me")).Tooltip(live(a.requestFilterViewer)).
-							OnClick(handler(func() { *value = a.requestFilterViewer() }))
-					})
-				})
-			}
-			branches := func(_, branches, _ []string) []string { return branches }
-			labels := func(_, _, labels []string) []string { return labels }
-			ui.Row().Style(s.Height(20), s.Align(s.Center)).Children(func() {
-				ui.Show(live(func() bool { return a.changeRequests.facetsLoading }), func() {
-					ui.Text(tr("Loading people and labels…")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-				})
-			})
-			// Bitbucket pull requests have neither assignees nor labels. Gerrit
-			// additionally has no source branch: its destination is Target.
-			bitbucket := a.changeRequests.provider == forge.Bitbucket
-			gerrit := a.changeRequests.provider == forge.Gerrit
-			authorHint := "Username of who opened it"
-			if gerrit {
-				authorHint = "Username of the Gerrit change owner"
-			}
-			person("Author", authorHint, &draft.Author)
-			if !bitbucket && !gerrit {
-				person("Assignee", "Username it is assigned to", &draft.Assignee)
-			}
-			reviewerHint := "Username asked to review"
-			if a.changeRequests.provider == forge.GitHub {
-				reviewerHint = "Username asked to review, or who has reviewed"
-			}
-			person("Reviewer", reviewerHint, &draft.Reviewer)
-			if !gerrit {
-				field("Source branch", "The branch with the changes", &draft.Source, tr("Type or pick a branch"), branches)
-			}
-			field("Target branch", "The branch it merges into", &draft.Target, tr("Type or pick a branch"), branches)
-			if !bitbucket {
-				label, hint, placeholder := "Label", "One label name", tr("Type or pick a label")
-				if gerrit {
-					label, hint, placeholder = "Hashtag", "One Gerrit hashtag", tr("Type or pick a hashtag")
-				}
-				field(label, hint, &draft.Label, placeholder, labels)
-			}
-			hostingSettingRow("Updated after", "Only requests updated on or after this date. Leave unset for no limit.", func() {
-				filterDateField(tr("Updated after"), &a.changeRequests.afterAt, func() {
-					for _, days := range []int{7, 30, 90} {
-						navButton(strconv.Itoa(days) + "d").Tooltip(trf("Last %d days", days)).
-							OnClick(handler(func() { a.changeRequests.afterAt = parseFilterDate(recentDate(days)) }))
-					}
-				})
-			})
-			hostingSettingRow("Updated before", "Only requests updated on or before this date. Leave unset for no limit.", func() {
-				filterDateField(tr("Updated before"), &a.changeRequests.beforeAt, nil)
-			})
-			hostingSettingRow("Drafts", "Include or leave out drafts", func() {
-				names := []string{tr("Any"), tr("Only drafts"), tr("Exclude drafts")}
-				chosen := bindFunc(func() string { return names[draft.Draft] }, func(v string) {
-					draft.Draft = max(0, slices.Index(names, v))
-				})
-				recordedInput(selectField(chosen, names)).Label(tr("Draft filter")).Style(s.Grow(1))
-			})
-			hostingSettingRow("Sort by", "Order returned by the hosting provider", func() {
-				choices := changeRequestSortChoices(a.changeRequests.provider)
-				fields := make([]string, len(choices))
-				for i, choice := range choices {
-					fields[i] = tr(choice.label)
-				}
-				chosenField := bindFunc(func() string {
-					field := draft.OrderBy
-					if field == "" {
-						field = forge.SortUpdated
-					}
-					for _, choice := range choices {
-						if choice.field == field {
-							return tr(choice.label)
-						}
-					}
-					return tr("Updated date")
-				}, func(v string) {
-					if i := slices.Index(fields, v); i >= 0 {
-						draft.OrderBy = choices[i].field
-					}
-				})
-				recordedInput(selectField(chosenField, fields)).Label(tr("Sort field")).Style(s.Grow(1))
-				directions := []string{tr("Descending"), tr("Ascending")}
-				direction := bindFunc(func() string {
-					if draft.Sort == forge.SortAscending {
-						return directions[1]
-					}
-					return directions[0]
-				}, func(v string) {
-					draft.Sort = forge.SortDescending
-					if v == directions[1] {
-						draft.Sort = forge.SortAscending
-					}
-				})
-				if !gerrit {
-					recordedInput(selectField(direction, directions)).Label(tr("Sort direction")).Style(s.Width(150))
-				} else {
-					ui.Text(tr("Newest first")).Style(s.TextColor(s.Palette.TextMuted))
-				}
-			})
+	field := func(label, hint string, value *string, placeholder string, options func(people, branches, labels []string) []string) {
+		hostingSettingRow(label, hint, func() {
+			a.pickerField(label, value, func() []string { return options(a.changeRequestSuggestions()) }, placeholder)
 		})
+	}
+	person := func(label, hint string, value *string) {
+		a.filterPersonRow(label, hint, value, func() []string {
+			people, _, _ := a.changeRequestSuggestions()
+			return people
+		}, a.requestFilterViewer)
+	}
+	branches := func(_, branches, _ []string) []string { return branches }
+	labels := func(_, _, labels []string) []string { return labels }
+	// Bitbucket pull requests have neither assignees nor labels. Gerrit
+	// additionally has no source branch: its destination is Target.
+	bitbucket := a.changeRequests.provider == forge.Bitbucket
+	gerrit := a.changeRequests.provider == forge.Gerrit
+	authorHint := "Username of who opened it"
+	if gerrit {
+		authorHint = "Username of the Gerrit change owner"
+	}
+	person("Author", authorHint, &draft.Author)
+	if !bitbucket && !gerrit {
+		person("Assignee", "Username it is assigned to", &draft.Assignee)
+	}
+	reviewerHint := "Username asked to review"
+	if a.changeRequests.provider == forge.GitHub {
+		reviewerHint = "Username asked to review, or who has reviewed"
+	}
+	person("Reviewer", reviewerHint, &draft.Reviewer)
+	if !gerrit {
+		field("Source branch", "The branch with the changes", &draft.Source, tr("Type or pick a branch"), branches)
+	}
+	field("Target branch", "The branch it merges into", &draft.Target, tr("Type or pick a branch"), branches)
+	if !bitbucket {
+		label, hint, placeholder := "Label", "One label name", tr("Type or pick a label")
+		if gerrit {
+			label, hint, placeholder = "Hashtag", "One Gerrit hashtag", tr("Type or pick a hashtag")
+		}
+		field(label, hint, &draft.Label, placeholder, labels)
+	}
+	filterUpdatedRows("Only requests updated on or after this date. Leave unset for no limit.",
+		"Only requests updated on or before this date. Leave unset for no limit.", &a.changeRequests.afterAt, &a.changeRequests.beforeAt)
+	hostingSettingRow("Drafts", "Include or leave out drafts", func() {
+		names := []string{tr("Any"), tr("Only drafts"), tr("Exclude drafts")}
+		chosen := bindFunc(func() string { return names[draft.Draft] }, func(v string) {
+			draft.Draft = max(0, slices.Index(names, v))
+		})
+		recordedInput(selectField(chosen, names)).Label(tr("Draft filter")).Style(s.Grow(1))
 	})
-	ui.Show(live(func() bool { return a.changeRequests.filterErr != "" }), func() {
-		ui.Text(live(func() string { return a.changeRequests.filterErr })).Style(s.TextColor(s.Palette.Danger), smallText(1))
-	})
-	ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-		dialogSecondaryButton(tr("Clear all")).OnClick(handler(a.clearChangeRequestFilterForm))
-		dialogSecondaryButton(tr("Cancel")).OnClick(handler(a.closeChangeRequestFilters))
-		navPrimaryButton(tr("Apply")).OnClick(handler(a.applyChangeRequestFilters))
-	})
+	filterSortRow(changeRequestSortChoices(a.changeRequests.provider), &draft.OrderBy, &draft.Sort, gerrit)
 }
 
 // pickerField is a text field with a drop-down list: a click or Down shows

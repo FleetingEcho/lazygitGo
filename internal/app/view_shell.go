@@ -307,6 +307,7 @@ func (a *app) bodyView(topInset float32) {
 	a.jjPathModal()
 	a.sudoModal()
 	a.changeRequestFilterModal()
+	a.issueFilterModal()
 	a.requestSearchModal()
 	a.changeRequestDisplayOptions()
 	a.checkLogModal()

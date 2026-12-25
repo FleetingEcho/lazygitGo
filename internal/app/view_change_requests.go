@@ -776,20 +776,9 @@ func (v changeRequestFilterValues) active() int {
 
 // parts names each advanced filter in force, one text for each.
 func (v changeRequestFilterValues) parts() []string {
-	var parts []string
-	for _, field := range []struct{ label, value string }{
-		{"Author", v.Author}, {"Assignee", v.Assignee}, {"Reviewer", v.Reviewer},
-		{"Source branch", v.Source}, {"Target branch", v.Target}, {"Label", v.Label},
-	} {
-		if value := strings.TrimSpace(field.value); value != "" {
-			parts = append(parts, tr(field.label)+": "+value)
-		}
-	}
-	for _, date := range []struct{ label, value string }{{"Updated after", v.After}, {"Updated before", v.Before}} {
-		if value := strings.TrimSpace(date.value); value != "" {
-			parts = append(parts, tr(date.label)+": "+value)
-		}
-	}
+	parts := filterParts(filterPart{"Author", v.Author}, filterPart{"Assignee", v.Assignee}, filterPart{"Reviewer", v.Reviewer},
+		filterPart{"Source branch", v.Source}, filterPart{"Target branch", v.Target}, filterPart{"Label", v.Label},
+		filterPart{"Updated after", v.After}, filterPart{"Updated before", v.Before})
 	switch v.Draft {
 	case 1:
 		parts = append(parts, tr("Only drafts"))
@@ -804,24 +793,7 @@ func (v changeRequestFilterValues) parts() []string {
 
 // order names an order other than the usual one, newest update first.
 func (v changeRequestFilterValues) order() string {
-	field := v.OrderBy
-	if field == "" {
-		field = forge.SortUpdated
-	}
-	if field == forge.SortUpdated && v.Sort != forge.SortAscending {
-		return ""
-	}
-	name := string(field)
-	for _, choice := range changeRequestSortChoices(forge.GitLab) {
-		if choice.field == field {
-			name = tr(choice.label)
-		}
-	}
-	direction := tr("Descending")
-	if v.Sort == forge.SortAscending {
-		direction = tr("Ascending")
-	}
-	return tr("Sort by") + ": " + name + " · " + direction
+	return filterOrderPart(changeRequestSortChoices(forge.GitLab), v.OrderBy, v.Sort)
 }
 
 func (a *app) changeRequestQuery() forge.Query {

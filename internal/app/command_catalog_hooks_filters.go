@@ -91,6 +91,8 @@ func (a *app) pageHasFilter() bool {
 	case sectionGraph, sectionHistory, sectionBranches, sectionReflog, sectionTags, sectionStash,
 		sectionWorktrees, sectionSubmodules, sectionPullRequests:
 		return true
+	case sectionIssues:
+		return a.canFilterIssues()
 	}
 	return false
 }
@@ -106,6 +108,8 @@ func (a *app) openPageFilter() {
 		a.openReflogFilter()
 	case sectionPullRequests:
 		a.openChangeRequestFilters()
+	case sectionIssues:
+		a.openIssueFilters()
 	default:
 		if state, spec, ok := a.pageListFilter(); ok {
 			state.draft = state.applied.clone()
@@ -144,6 +148,8 @@ func (a *app) pageFilterActive() bool {
 		return len(a.reflogFilterApplied.parts()) > 0
 	case sectionPullRequests:
 		return len(a.changeRequests.filters.parts()) > 0
+	case sectionIssues:
+		return len(a.issues.filters.applied.parts()) > 0
 	}
 	if state, spec, ok := a.pageListFilter(); ok {
 		return len(state.parts(spec)) > 0
@@ -163,6 +169,8 @@ func (a *app) clearPageFilter() {
 		a.clearReflogFilter()
 	case sectionPullRequests:
 		a.clearChangeRequestFilters()
+	case sectionIssues:
+		a.clearIssueFilters()
 	default:
 		if state, spec, ok := a.pageListFilter(); ok {
 			a.clearListFilter(state, spec)
