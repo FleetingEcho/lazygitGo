@@ -14,11 +14,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	_ "golang.org/x/image/webp"
 
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -71,6 +74,7 @@ type markdownImages struct {
 	images   map[markdownImageKey]markdownPicture
 	state    map[markdownImageKey]markdownLoadState
 	revision *ui.Signal[int]
+	small    markdownSmallImages
 	// fetch reads a picture's bytes, in place of fetchMarkdownImage.
 	fetch func(base, url string) ([]byte, error)
 }
@@ -141,10 +145,44 @@ func (s *markdownImages) request(services uiServices, key markdownImageKey) {
 	}()
 }
 
-// markdownLoadImage reads the pictures of the document's own HTML, which is
-// drawn apart from its text: pump gives the text's theirs.
-func markdownLoadImage(base string) func(string) (ui.ImageSource, error) {
+// markdownSmallImages keeps small pictures of the web, as the avatars of a
+// README's sponsors, for an editor made anew not to fetch a hundred again.
+type markdownSmallImages struct {
+	mu     sync.Mutex
+	images map[string]ui.ImageSource
+}
+
+const (
+	maxMarkdownSmallImages = 512
+	maxMarkdownSmallBytes  = 1 << 20 // decoded, about 512 by 512
+)
+
+func (s *markdownSmallImages) get(url string) ui.ImageSource {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.images[url]
+}
+
+func (s *markdownSmallImages) put(url string, source ui.ImageSource) {
+	bitmap, ok := source.(*ui.Bitmap)
+	if !ok || bitmap == nil || bitmap.Bytes() > maxMarkdownSmallBytes || !strings.HasPrefix(url, "https://") {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.images == nil || len(s.images) >= maxMarkdownSmallImages {
+		s.images = map[string]ui.ImageSource{}
+	}
+	s.images[url] = source
+}
+
+// load reads the pictures of the document's own HTML, which is drawn apart
+// from its text: pump gives the text's theirs. It runs off the UI thread.
+func (s *markdownSmallImages) load(base string) func(string) (ui.ImageSource, error) {
 	return func(url string) (ui.ImageSource, error) {
+		if source := s.get(url); source != nil {
+			return source, nil
+		}
 		data, err := fetchMarkdownImage(base, url)
 		if err != nil {
 			return nil, err
@@ -153,6 +191,7 @@ func markdownLoadImage(base string) func(string) (ui.ImageSource, error) {
 		if err != nil {
 			return nil, err
 		}
+		s.put(url, picture.source)
 		return picture.source, nil
 	}
 }
@@ -309,7 +348,13 @@ func fetchMarkdownImage(base, url string) ([]byte, error) {
 	switch {
 	case strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://"):
 		client := http.Client{Timeout: 15 * time.Second}
-		response, err := client.Get(url)
+		request, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		// Some hosts, as imgur, refuse Go's own name.
+		request.Header.Set("User-Agent", "lazygitGo")
+		response, err := client.Do(request)
 		if err != nil {
 			return nil, err
 		}
@@ -323,6 +368,9 @@ func fetchMarkdownImage(base, url string) ([]byte, error) {
 	default:
 		name, err := markdownLocalPath(base, url)
 		if err != nil {
+			if data, ok := markdownBranchImage(base, url); ok {
+				return data, nil
+			}
 			return nil, err
 		}
 		file, err := os.Open(name)
@@ -340,6 +388,53 @@ func fetchMarkdownImage(base, url string) ([]byte, error) {
 		return nil, errors.New("image is larger than 20 MB")
 	}
 	return data, nil
+}
+
+// markdownBranchImage reads an image a link names on another branch. On GitHub
+// a document is at <branch>/<path>, so a link out of the repository's folder,
+// as ../assets/logo.png of a README, is to logo.png of the branch assets. It is
+// read from what was last fetched of origin, or from a local branch.
+func markdownBranchImage(base, link string) ([]byte, bool) {
+	link, _, _ = strings.Cut(link, "#")
+	link, _, _ = strings.Cut(link, "?")
+	if unescaped, err := neturl.PathUnescape(link); err == nil {
+		link = unescaped
+	}
+	if base == "" || !strings.Contains(link, "../") || strings.HasPrefix(link, "/") || strings.Contains(link, ":") {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	git := func(args ...string) ([]byte, error) {
+		command := executil.CommandContext(ctx, "git", append([]string{"-C", base}, args...)...)
+		return command.Output()
+	}
+	prefix, err := git("rev-parse", "--show-prefix")
+	if err != nil {
+		return nil, false
+	}
+	target, outside := strings.CutPrefix(path.Join(strings.TrimSpace(string(prefix)), link), "../")
+	if !outside || strings.HasPrefix(target, "../") {
+		return nil, false
+	}
+	// A branch's name can have slashes of its own.
+	parts := strings.Split(target, "/")
+	for i := 1; i < len(parts); i++ {
+		branch, name := strings.Join(parts[:i], "/"), strings.Join(parts[i:], "/")
+		for _, refs := range []string{"refs/remotes/origin/", "refs/heads/"} {
+			object := refs + branch + ":" + name
+			size, err := git("cat-file", "-s", object)
+			if err != nil {
+				continue
+			}
+			if n, err := strconv.Atoi(strings.TrimSpace(string(size))); err != nil || n > maxMarkdownImage {
+				return nil, false
+			}
+			data, err := git("cat-file", "blob", object)
+			return data, err == nil
+		}
+	}
+	return nil, false
 }
 
 // markdownLocalPath returns the ordinary file a link names, relative to base

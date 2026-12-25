@@ -13,12 +13,12 @@ import (
 
 // markdownMedia opens the videos and sounds the preview's document names, for
 // mdeditor to show with their controls. base is the document's folder and root
-// the repository's, empty without one. One on the web opens when the reader
-// plays it.
+// the repository's, empty without one. One on the web opens too.
 func markdownMedia(base, root string) func(string) (*ui.VideoPlayer, error) {
 	return func(link string) (*ui.VideoPlayer, error) {
 		if strings.HasPrefix(link, "https://") {
-			// The editor asks for one only once the reader pressed its card.
+			// The editor asks for one as it comes into view, or once the reader
+			// pressed its card (MarkdownWebMediaOff).
 			address, err := neturl.Parse(link)
 			if err != nil {
 				return nil, nil

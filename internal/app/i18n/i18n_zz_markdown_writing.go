@@ -15,7 +15,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Exported as HTML":              "已导出为 HTML",
 			"Could not export the document": "无法导出文档",
 			"Check spelling in Markdown":    "检查 Markdown 拼写",
-			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "在 Markdown 编辑器中，用系统词典标出拼错的单词（需要系统带有词典）。",
+			"Load web videos in Markdown":   "加载 Markdown 里的网络视频",
+			"Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.": "Markdown 文件里的网络视频和音频（例如 GitHub 上的）滚动到时自动加载。关闭后，点击才加载。",
+			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "在 Markdown 编辑器中，用系统词典标出拼错的单词（需要系统带有词典）。",
 		},
 		"zh-Hant": {
 			"Write Markdown with more help": "寫 Markdown 更省力",
@@ -29,7 +31,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Exported as HTML":              "已匯出為 HTML",
 			"Could not export the document": "無法匯出文件",
 			"Check spelling in Markdown":    "檢查 Markdown 拼字",
-			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "在 Markdown 編輯器中，用系統字典標出拼錯的單字（需要系統附有字典）。",
+			"Load web videos in Markdown":   "載入 Markdown 裡的網路影片",
+			"Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.": "Markdown 檔案裡的網路影片和音訊（例如 GitHub 上的）捲動到時自動載入。關閉後，按下才載入。",
+			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "在 Markdown 編輯器中，用系統字典標出拼錯的單字（需要系統附有字典）。",
 		},
 		"ja": {
 			"Write Markdown with more help": "Markdown がもっと書きやすく",
@@ -43,7 +47,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Exported as HTML":              "HTML として書き出しました",
 			"Could not export the document": "ドキュメントを書き出せませんでした",
 			"Check spelling in Markdown":    "Markdown のスペルチェック",
-			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "Markdown エディターで、システムの辞書を使ってつづりの誤りに印を付けます（システムに辞書がある場合）。",
+			"Load web videos in Markdown":   "Markdown の Web 動画を読み込む",
+			"Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.": "Markdown ファイルにある Web 上の動画と音声（GitHub のものなど）を、表示されたときに読み込みます。オフにすると、押したときに読み込みます。",
+			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "Markdown エディターで、システムの辞書を使ってつづりの誤りに印を付けます（システムに辞書がある場合）。",
 		},
 		"ko": {
 			"Write Markdown with more help": "더 편해진 Markdown 작성",
@@ -57,7 +63,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Exported as HTML":              "HTML로 내보냈습니다",
 			"Could not export the document": "문서를 내보낼 수 없습니다",
 			"Check spelling in Markdown":    "Markdown 맞춤법 검사",
-			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "Markdown 편집기에서 시스템 사전으로 철자가 틀린 단어를 표시합니다(시스템에 사전이 있는 경우).",
+			"Load web videos in Markdown":   "Markdown의 웹 동영상 불러오기",
+			"Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.": "Markdown 파일에 있는 웹 동영상과 소리(GitHub의 것 등)를 화면에 보일 때 불러옵니다. 끄면 누를 때 불러옵니다.",
+			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "Markdown 편집기에서 시스템 사전으로 철자가 틀린 단어를 표시합니다(시스템에 사전이 있는 경우).",
 		},
 		"es": {
 			"Write Markdown with more help": "Escribe Markdown con más ayuda",
@@ -71,7 +79,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Exported as HTML":              "Exportado como HTML",
 			"Could not export the document": "No se pudo exportar el documento",
 			"Check spelling in Markdown":    "Revisar la ortografía en Markdown",
-			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "Marca las palabras mal escritas en el editor de Markdown con los diccionarios del sistema, si el sistema los tiene.",
+			"Load web videos in Markdown":   "Cargar los vídeos web en Markdown",
+			"Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.": "Carga los vídeos y sonidos que un archivo Markdown tiene en la web, como los de GitHub, al aparecer en pantalla. Si está desactivado, cada uno se carga al pulsarlo.",
+			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "Marca las palabras mal escritas en el editor de Markdown con los diccionarios del sistema, si el sistema los tiene.",
 		},
 		"fr": {
 			"Write Markdown with more help": "Écrivez en Markdown avec plus d’aide",
@@ -85,7 +95,9 @@ func addMarkdownWritingWords(all catalogSet) {
 			"Exported as HTML":              "Exporté en HTML",
 			"Could not export the document": "Impossible d’exporter le document",
 			"Check spelling in Markdown":    "Vérifier l’orthographe en Markdown",
-			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.": "Signale les mots mal orthographiés dans l’éditeur Markdown avec les dictionnaires du système, s’il en a.",
+			"Load web videos in Markdown":   "Charger les vidéos du web en Markdown",
+			"Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.": "Charge les vidéos et les sons du web d’un fichier Markdown, comme ceux de GitHub, quand ils apparaissent à l’écran. Si désactivé, chacun se charge quand vous appuyez dessus.",
+			"Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.":                                      "Signale les mots mal orthographiés dans l’éditeur Markdown avec les dictionnaires du système, s’il en a.",
 		},
 	} {
 		for source, translated := range words {

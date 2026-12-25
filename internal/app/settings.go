@@ -322,6 +322,9 @@ type appSettings struct {
 	// MarkdownSpellingOff stops marking misspelled words in the Markdown
 	// editor.
 	MarkdownSpellingOff bool `json:"markdownSpellingOff,omitempty"`
+	// MarkdownWebMediaOff has a video or a sound of the web wait for a press
+	// in the Markdown preview, instead of loading as it comes into view.
+	MarkdownWebMediaOff bool `json:"markdownWebMediaOff,omitempty"`
 	// TerminalFollowTheme colors the integrated terminal by the app's theme,
 	// instead of the fixed dark scheme it has otherwise.
 	TerminalFollowTheme bool `json:"terminalFollowTheme,omitempty"`

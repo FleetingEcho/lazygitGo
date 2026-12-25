@@ -138,7 +138,7 @@ var invertedSettings = map[string]bool{
 	"HideUserBannerEmail": true, "DisableShortcutToasts": true, "HooksOff": true, "EditorWordCompletionOff": true,
 	"EditorLinkedEditingOff": true, "HomeRecentHidden": true, "HomeBackgroundDisabled": true, "EditorErrorLensHideInExplorer": true,
 	"SafetyJournalOff": true, "DesktopNotificationsOff": true, "NotifyOperationsOff": true, "NotifyReviewsOff": true,
-	"NotifyChecksOff": true, "KeepAwakeOff": true, "MarkdownSpellingOff": true,
+	"NotifyChecksOff": true, "KeepAwakeOff": true, "MarkdownSpellingOff": true, "MarkdownWebMediaOff": true,
 }
 
 var camelWord = regexp.MustCompile(`[a-z][A-Z]`)
