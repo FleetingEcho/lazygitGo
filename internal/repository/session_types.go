@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
 	"github.com/jesseduffield/lazygit/pkg/commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/git_config"
@@ -573,15 +574,6 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	}
 
 	own := findJJOwnGit(path)
-	if own == nil {
-		ok, err := isRepository(ctx, path)
-		if err != nil {
-			return nil, fmt.Errorf("open repository: %w", err)
-		}
-		if !ok {
-			return nil, ErrNotRepository
-		}
-	}
 
 	cmn := sessionCommon()
 	appConfig := config.NewDummyAppConfig()
@@ -616,17 +608,39 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 	osCommand.Cmd = osCommand.Cmd.CloneWithNewRunner(func(runner oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
 		return &registeredCommandRunner{run: runner, log: commandLog, jj: jj, staging: staging, denied: denied}
 	})
-	version, err := git_commands.GetGitVersion(osCommand)
-	if err != nil {
-		return nil, fmt.Errorf("read Git version: %w", err)
+	// These do not depend on each other. Whether this is a repository at all is
+	// what is reported first.
+	var (
+		isRepo                        = true
+		version                       *git_commands.GitVersion
+		repoPaths                     *git_commands.RepoPaths
+		repoErr, versionErr, pathsErr error
+		reads                         safego.Group
+	)
+	if own == nil {
+		reads.Go(func() { isRepo, repoErr = isRepository(ctx, path) })
+	}
+	reads.Go(func() { version, versionErr = git_commands.GetGitVersion(osCommand) })
+	reads.Go(func() { repoPaths, pathsErr = git_commands.GetRepoPathsForDir(path, osCommand.Cmd) })
+	fault := reads.Wait()
+	switch {
+	case repoErr != nil:
+		return nil, fmt.Errorf("open repository: %w", repoErr)
+	case !isRepo:
+		return nil, ErrNotRepository
+	case versionErr != nil:
+		return nil, fmt.Errorf("read Git version: %w", versionErr)
+	case pathsErr != nil:
+		return nil, fmt.Errorf("open repository: %w", pathsErr)
+	case fault != nil:
+		return nil, fmt.Errorf("open repository: %w", fault)
 	}
 	gitConfig := git_config.NewCachedGitConfig(runHiddenGitConfigCmd, cmn.Log)
 	diffConfig := config.NewDiffRendererConfigManager(cmn.UserConfig)
-	git, err := newGitCommand(path, cmn, version, osCommand, gitConfig, diffConfig)
+	git, err := newGitCommand(repoPaths, cmn, version, osCommand, gitConfig, diffConfig)
 	if err != nil {
 		return nil, fmt.Errorf("open repository: %w", err)
 	}
-	repoPaths := git.RepoPaths
 
 	// Commands the library has no wrapper for run through this builder, which
 	// pins them to the repository the way the library's own commands are.

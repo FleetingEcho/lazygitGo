@@ -52,27 +52,39 @@ func (m *recentCommitsMemo) put(key string, commits []*models.Commit) {
 // recentCommitsKey names what a read of the newest commits depends on, or ""
 // when it cannot be named and must not be reused: every ref and where HEAD
 // points, the read's size and order, and that no rebase is under way, since a
-// rebase adds its pending commits to the list.
-func (s *gitSession) recentCommitsKey(limit int, topological bool) string {
-	if s.sshClient != nil || s.remote != nil || s.jj.enabled() || s.workingTreeState().Any() {
-		return ""
+// rebase adds its pending commits to the list. head is the commit checked out,
+// or "" when there is none yet.
+func (s *gitSession) recentCommitsKey(limit int, topological bool) (key, head string) {
+	var refs, symbolic string
+	var refsErr, headErr error
+	reusable := s.sshClient == nil && s.remote == nil && !s.jj.enabled() && !s.workingTreeState().Any()
+	reads := s.newReadGroup(3)
+	reads.Go(func() {
+		head, headErr = s.cmd.New([]string{"git", "rev-parse", "--verify", "--quiet", "HEAD"}).RunWithOutput()
+	})
+	if reusable {
+		reads.Go(func() {
+			refs, refsErr = s.cmd.New([]string{"git", "for-each-ref", "--format=%(objectname) %(refname)"}).DontLog().RunWithOutput()
+		})
+		reads.Go(func() {
+			// Whether HEAD is attached shows in the commits' decorations.
+			symbolic, _ = s.cmd.New([]string{"git", "symbolic-ref", "--quiet", "HEAD"}).DontLog().RunWithOutput()
+		})
 	}
-	refs, err := s.cmd.New([]string{"git", "for-each-ref", "--format=%(objectname) %(refname)"}).DontLog().RunWithOutput()
-	if err != nil {
-		return ""
+	fault := reads.Wait()
+	if headErr != nil {
+		return "", ""
 	}
-	head, err := s.cmd.New([]string{"git", "rev-parse", "--verify", "--quiet", "HEAD"}).DontLog().RunWithOutput()
-	if err != nil {
-		return ""
+	head = strings.TrimSpace(head)
+	if !reusable || refsErr != nil || fault != nil {
+		return "", head
 	}
-	// Whether HEAD is attached shows in the commits' decorations.
-	symbolic, _ := s.cmd.New([]string{"git", "symbolic-ref", "--quiet", "HEAD"}).DontLog().RunWithOutput()
 	var b strings.Builder
 	b.WriteString(strconv.Itoa(limit))
 	b.WriteString(strconv.FormatBool(topological))
-	b.WriteString(strings.TrimSpace(head))
+	b.WriteString(head)
 	b.WriteString(strings.TrimSpace(symbolic))
 	b.WriteString(refs)
 	digest := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(digest[:])
+	return hex.EncodeToString(digest[:]), head
 }

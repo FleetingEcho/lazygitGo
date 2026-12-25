@@ -103,14 +103,17 @@ func OpenSSHWorkspace(ctx context.Context, client *sshworkspace.Client, location
 	}
 	gitConfig := &remoteGitConfig{client: client}
 	diffConfig := config.NewDiffRendererConfigManager(cmn.UserConfig)
-	git, err := newGitCommand(location.Root, cmn, version, osCommand, gitConfig, diffConfig)
+	repoPaths, err := git_commands.GetRepoPathsForDir(location.Root, osCommand.Cmd)
 	if err != nil {
 		if exit, ok := commandExitCode(err); ok && exit == 128 {
 			return nil, ErrNotRepository
 		}
 		return nil, fmt.Errorf("open SSH workspace: %w", err)
 	}
-	repoPaths := git.RepoPaths
+	git, err := newGitCommand(repoPaths, cmn, version, osCommand, gitConfig, diffConfig)
+	if err != nil {
+		return nil, fmt.Errorf("open SSH workspace: %w", err)
+	}
 	runner.repositoryEnvironment = make(map[string]string)
 	for _, entry := range repoPaths.GitLocationEnvVars() {
 		if name, value, ok := strings.Cut(entry, "="); ok && (name == "GIT_DIR" || name == "GIT_WORK_TREE") {
