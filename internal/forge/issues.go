@@ -43,6 +43,8 @@ type IssueDetail struct {
 	// Viewer is the account the token belongs to; empty when unknown.
 	Viewer       string
 	ViewerAvatar string
+	// Unread is as Detail's.
+	Unread []UnreadPart
 	// Images gives, for an image address in a body that only a signed-in
 	// browser can open, one that opens without, for a few minutes.
 	Images map[string]string
@@ -291,15 +293,14 @@ func (w giteaIssue) issue() Issue {
 
 // decodeIssues reads one page, leaving out the pull requests GitHub lists
 // among the issues, and says how many entries the page held.
-func decodeIssues(tool string, data []byte) ([]Issue, int, error) {
+func decodeIssues(ctx context.Context, tool string, data []byte) ([]Issue, int, error) {
 	var issues []Issue
 	var count int
 	var err error
 	switch tool {
 	case "gh":
 		var page []githubIssue
-		err = json.Unmarshal(data, &page)
-		count = len(page)
+		page, count, err = decodeList[githubIssue](ctx, data)
 		for _, w := range page {
 			if len(w.PullRequest) == 0 {
 				issues = append(issues, w.issue())
@@ -307,15 +308,13 @@ func decodeIssues(tool string, data []byte) ([]Issue, int, error) {
 		}
 	case "glab":
 		var page []gitlabIssue
-		err = json.Unmarshal(data, &page)
-		count = len(page)
+		page, count, err = decodeList[gitlabIssue](ctx, data)
 		for _, w := range page {
 			issues = append(issues, w.issue())
 		}
 	default:
 		var page []giteaIssue
-		err = json.Unmarshal(data, &page)
-		count = len(page)
+		page, count, err = decodeList[giteaIssue](ctx, data)
 		for _, w := range page {
 			issues = append(issues, w.issue())
 		}
@@ -326,6 +325,7 @@ func decodeIssues(tool string, data []byte) ([]Issue, int, error) {
 	return issues, count, nil
 }
 
+// decodeIssue also gives what could be read of an issue that is a misfit.
 func decodeIssue(tool string, data []byte) (Issue, error) {
 	var issue Issue
 	var err error
@@ -344,7 +344,7 @@ func decodeIssue(tool string, data []byte) (Issue, error) {
 		issue = w.issue()
 	}
 	if err != nil {
-		return Issue{}, fmt.Errorf("decode issue: %w", err)
+		return issue, fmt.Errorf("decode issue: %w", err)
 	}
 	return issue, nil
 }
@@ -436,7 +436,7 @@ func (c *cliClient) readIssuePage(ctx context.Context, tool string, query IssueQ
 		}
 		data = found.Items
 	}
-	read, count, err := decodeIssues(tool, data)
+	read, count, err := decodeIssues(ctx, tool, data)
 	if err != nil {
 		return nil, false, err
 	}
@@ -525,15 +525,15 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 	if err != nil {
 		return IssueDetail{}, fmt.Errorf("load the issue: %w", err)
 	}
-	read, err := decodeIssue(tool, data)
-	if err != nil {
-		return IssueDetail{}, err
+	read, issueErr := decodeIssue(tool, data)
+	if issueErr != nil && (!misfit(issueErr) || read.Number != issue.Number) {
+		return IssueDetail{}, issueErr
 	}
 	// A single GitLab issue names its labels only; keep the listing's colors.
 	if len(read.LabelStyles) == 0 {
 		read.LabelStyles = issue.LabelStyles
 	}
-	detail := IssueDetail{Issue: read}
+	detail := IssueDetail{Issue: read, Unread: addUnread(nil, PartDetails, issueErr)}
 	if tool == "gh" {
 		var rendered struct {
 			BodyHTML string `json:"body_html"`
@@ -576,7 +576,7 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 	switch tool {
 	case "gh":
 		var list []githubComment
-		err = json.Unmarshal(data, &list)
+		list, err = decodePart[githubComment](data)
 		for _, comment := range list {
 			detail.Comments = append(detail.Comments, githubDiscussion(comment))
 		}
@@ -590,13 +590,13 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 		}
 	case "glab":
 		var list []gitlabNote
-		err = json.Unmarshal(data, &list)
+		list, err = decodePart[gitlabNote](data)
 		for _, note := range list {
 			detail.Comments = append(detail.Comments, gitlabComment(note))
 		}
 	default:
 		var list []giteaComment
-		err = json.Unmarshal(data, &list)
+		list, err = decodePart[giteaComment](data)
 		for _, comment := range list {
 			id := strconv.FormatInt(comment.ID, 10)
 			detail.Comments = append(detail.Comments, Discussion{
@@ -605,9 +605,7 @@ func (c *cliClient) GetIssue(ctx context.Context, issue Issue) (IssueDetail, err
 			})
 		}
 	}
-	if err != nil {
-		return IssueDetail{}, fmt.Errorf("decode the issue's comments: %w", err)
-	}
+	detail.Unread = addUnread(detail.Unread, PartDiscussions, err)
 	return detail, nil
 }
 

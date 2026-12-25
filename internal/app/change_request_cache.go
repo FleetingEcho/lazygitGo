@@ -20,6 +20,7 @@ const (
 
 type changeRequestListing struct {
 	items             []forge.ChangeRequest
+	skipped           []int
 	page              int
 	next              string
 	more              bool
@@ -94,7 +95,7 @@ func putBounded[T any](entries *map[string]T, key string, value T, at func(T) ti
 func (a *app) storeChangeRequestListing(at time.Time) {
 	cr := &a.changeRequests
 	putBounded(&cr.cache.lists, cr.shownKey, changeRequestListing{
-		items: slices.Clone(cr.items), page: cr.page, next: cr.next, more: cr.more, readOnly: cr.readOnly,
+		items: slices.Clone(cr.items), skipped: cr.skipped, page: cr.page, next: cr.next, more: cr.more, readOnly: cr.readOnly,
 		provider: cr.provider, newURL: cr.newURL, issuesURL: cr.issuesURL, at: at,
 	}, func(l changeRequestListing) time.Time { return l.at })
 }
@@ -151,7 +152,7 @@ func (a *app) showChangeRequests() {
 	cr.token++ // an answer still on its way belongs to another list
 	cr.shownKey, cr.shownQuery = key, query
 	cr.checkedAt, cr.checking = listing.at, false
-	cr.items = slices.Clone(listing.items)
+	cr.items, cr.skipped = slices.Clone(listing.items), listing.skipped
 	cr.page, cr.next, cr.more, cr.readOnly = listing.page, listing.next, listing.more, listing.readOnly
 	cr.provider, cr.newURL, cr.issuesURL = listing.provider, listing.newURL, listing.issuesURL
 	cr.loading, cr.loaded = false, true
@@ -236,7 +237,7 @@ func (a *app) countListedChangeRequests(query forge.Query) {
 	if _, known := cr.counts[query.State]; known {
 		return
 	}
-	counts := map[forge.StateFilter]int{query.State: len(cr.items)}
+	counts := map[forge.StateFilter]int{query.State: len(cr.items) + len(cr.skipped)}
 	for state, count := range cr.counts {
 		counts[state] = count
 	}

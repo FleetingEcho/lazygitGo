@@ -28,7 +28,8 @@ type InboxItem struct {
 // InboxLimit is how many requests of a kind are listed, latest change first.
 const InboxLimit = 50
 
-// Inbox lists the account's open requests of one kind, across repositories.
+// Inbox lists the account's open requests of one kind, across repositories. It
+// leaves out those the app cannot read, for CountSkipped to tell of.
 func (h RepositoryHost) Inbox(ctx context.Context, kind InboxKind) ([]InboxItem, error) {
 	tool, err := h.c.runner.PullRequestTool(ctx)
 	if err != nil {
@@ -52,7 +53,7 @@ func (h RepositoryHost) githubInbox(ctx context.Context, tool string, kind Inbox
 	who := map[InboxKind]string{InboxReview: "review-requested:@me", InboxCreated: "author:@me", InboxAssigned: "assignee:@me"}[kind]
 	query := url.Values{"q": {"is:pr is:open archived:false " + who}, "sort": {"updated"}, "order": {"desc"}, "per_page": {"50"}}
 	var found struct {
-		Items []struct {
+		Items partialList[struct {
 			Number    int        `json:"number"`
 			Title     string     `json:"title"`
 			URL       string     `json:"html_url"`
@@ -60,13 +61,17 @@ func (h RepositoryHost) githubInbox(ctx context.Context, tool string, kind Inbox
 			User      githubUser `json:"user"`
 			CreatedAt string     `json:"created_at"`
 			UpdatedAt string     `json:"updated_at"`
-		} `json:"items"`
+		}] `json:"items"`
 	}
 	if err := h.c.run(ctx, tool, []string{"api", "search/issues?" + query.Encode()}, &found); err != nil {
 		return nil, err
 	}
-	items := make([]InboxItem, 0, len(found.Items))
-	for _, item := range found.Items {
+	requests, err := found.Items.listed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]InboxItem, 0, len(requests))
+	for _, item := range requests {
 		address := safeWebURL(item.URL)
 		items = append(items, InboxItem{Repository: requestRepository(address), ChangeRequest: ChangeRequest{
 			Provider: GitHub, Number: item.Number, Title: item.Title, State: StateOpen, Draft: item.Draft, URL: address,
@@ -92,7 +97,7 @@ func (h RepositoryHost) gitlabInbox(ctx context.Context, tool string, kind Inbox
 		query.Set("scope", "all")
 		query.Set("reviewer_username", self.Username)
 	}
-	var found []struct {
+	var found partialList[struct {
 		Number       int        `json:"iid"`
 		Title        string     `json:"title"`
 		URL          string     `json:"web_url"`
@@ -104,12 +109,16 @@ func (h RepositoryHost) gitlabInbox(ctx context.Context, tool string, kind Inbox
 		Target       int        `json:"target_project_id"`
 		CreatedAt    string     `json:"created_at"`
 		UpdatedAt    string     `json:"updated_at"`
-	}
+	}]
 	if err := h.c.run(ctx, tool, []string{"api", "merge_requests?" + query.Encode()}, &found); err != nil {
 		return nil, err
 	}
-	items := make([]InboxItem, 0, len(found))
-	for _, item := range found {
+	requests, err := found.listed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]InboxItem, 0, len(requests))
+	for _, item := range requests {
 		address := safeWebURL(item.URL)
 		items = append(items, InboxItem{Repository: requestRepository(address), ChangeRequest: ChangeRequest{
 			Provider: GitLab, Number: item.Number, Title: item.Title, State: StateOpen, Draft: item.Draft, URL: address,
@@ -123,7 +132,7 @@ func (h RepositoryHost) gitlabInbox(ctx context.Context, tool string, kind Inbox
 func (h RepositoryHost) giteaInbox(ctx context.Context, tool string, kind InboxKind) ([]InboxItem, error) {
 	who := map[InboxKind]string{InboxReview: "review_requested", InboxCreated: "created", InboxAssigned: "assigned"}[kind]
 	query := url.Values{"type": {"pulls"}, "state": {"open"}, "limit": {"50"}, who: {"true"}}
-	var found []struct {
+	var found partialList[struct {
 		Number     int       `json:"number"`
 		Title      string    `json:"title"`
 		URL        string    `json:"html_url"`
@@ -136,12 +145,16 @@ func (h RepositoryHost) giteaInbox(ctx context.Context, tool string, kind InboxK
 		Pull struct {
 			Draft bool `json:"draft"`
 		} `json:"pull_request"`
-	}
+	}]
 	if err := h.c.run(ctx, tool, []string{"api", "repos/issues/search?" + query.Encode()}, &found); err != nil {
 		return nil, err
 	}
-	items := make([]InboxItem, 0, len(found))
-	for _, item := range found {
+	requests, err := found.listed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]InboxItem, 0, len(requests))
+	for _, item := range requests {
 		items = append(items, InboxItem{Repository: item.Repository.FullName, ChangeRequest: ChangeRequest{
 			Provider: Gitea, Number: item.Number, Title: item.Title, State: StateOpen,
 			Draft: giteaDraft(item.Pull.Draft, item.Title), URL: safeWebURL(item.URL),

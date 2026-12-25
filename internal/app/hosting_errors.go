@@ -36,11 +36,16 @@ func (a *app) notifyLeftWrite(title, what string, err error) bool {
 	return true
 }
 
-// unreadParts names the parts of a request that could not be read, and why.
-func unreadParts(detail forge.Detail) string {
+// unreadParts names the parts of a request or an issue that could not be read, and why.
+func unreadParts(unread []forge.UnreadPart) string {
 	var lines []string
-	for _, part := range detail.Unread {
-		lines = append(lines, tr(part.Part)+": "+safeError(part.Err))
+	for _, part := range unread {
+		reason := safeError(part.Err)
+		var skipped *forge.SkippedError
+		if errors.As(part.Err, &skipped) {
+			reason = skippedCountText(skipped.Count)
+		}
+		lines = append(lines, tr(part.Part)+": "+reason)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -52,13 +57,26 @@ func (a *app) unreadPartsText() string {
 	if detail == nil || len(detail.Unread) == 0 {
 		return ""
 	}
-	return tr("Part of this request could not be read.") + "\n" + unreadParts(*detail)
+	return tr("Part of this request could not be read.") + "\n" + unreadParts(detail.Unread)
+}
+
+// missingParts is how many parts are missing altogether. Entries left out do not
+// count: reading them again leaves out the same.
+func missingParts(detail forge.Detail) int {
+	count := 0
+	for _, part := range detail.Unread {
+		var skipped *forge.SkippedError
+		if !errors.As(part.Err, &skipped) {
+			count++
+		}
+	}
+	return count
 }
 
 // notifyUnreadParts tells of the missing parts, once for the same reason: a
 // token that may not read checks may not read those of the next request either.
 func (a *app) notifyUnreadParts(item forge.ChangeRequest, detail forge.Detail) {
-	reasons := unreadParts(detail)
+	reasons := unreadParts(detail.Unread)
 	if reasons == "" || reasons == a.changeRequests.unreadTold {
 		return
 	}

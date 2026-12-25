@@ -31,6 +31,7 @@ type issuesUIState struct {
 
 	loaded, loading bool
 	items           []forge.Issue
+	skipped         []int  // of the list, those that could not be read, by number
 	next            string // where the page after those listed begins; "" after the last
 	loadingMore     bool
 	moreErr         string
@@ -164,7 +165,7 @@ func (a *app) loadIssues() {
 			}
 			st.loading, st.loaded, st.checkedAt = false, true, time.Now()
 			if err != nil {
-				st.items, st.detail = nil, nil
+				st.items, st.skipped, st.detail = nil, nil, nil
 				st.unsupported = errors.Is(err, forge.ErrNoIssues)
 				st.err = changeRequestErrorMessage(err)
 				return true
@@ -180,7 +181,7 @@ func (a *app) loadIssues() {
 					items = append([]forge.Issue{*made}, items...)
 				}
 			}
-			st.items, st.next = items, page.Next
+			st.items, st.skipped, st.next = items, page.Skipped, page.Next
 			st.selected = max(0, slices.IndexFunc(items, func(i forge.Issue) bool { return i.Number == chosen }))
 			if len(items) == 0 {
 				st.selected, st.detail = -1, nil
@@ -264,7 +265,7 @@ func (a *app) refreshIssues() {
 
 func (a *app) chooseIssueFilter() {
 	st := &a.issues
-	st.items, st.selected, st.detail, st.next, st.detailFor = nil, -1, nil, "", 0
+	st.items, st.skipped, st.selected, st.detail, st.next, st.detailFor = nil, nil, -1, nil, "", 0
 	st.applied = strings.TrimSpace(st.search)
 	st.list.ScrollTo(0, s.Start)
 	a.loadIssues()
@@ -303,7 +304,7 @@ func (a *app) loadMoreIssues() {
 					items = append(items, issue)
 				}
 			}
-			st.items, st.next = items, page.Next
+			st.items, st.skipped, st.next = items, forge.JoinSkipped(st.skipped, page.Skipped), page.Next
 			return true
 		})
 	}()

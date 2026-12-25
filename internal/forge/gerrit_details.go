@@ -429,8 +429,9 @@ func (c *cliClient) getGerrit(ctx context.Context, request ChangeRequest) (Detai
 		return Detail{}, fmt.Errorf("load Gerrit change detail: %w", err)
 	}
 	var change gerritChange
-	if err := json.Unmarshal(data, &change); err != nil {
-		return Detail{}, fmt.Errorf("decode Gerrit change detail: %w", err)
+	changeErr := json.Unmarshal(data, &change)
+	if changeErr != nil && !misfit(changeErr) {
+		return Detail{}, fmt.Errorf("decode Gerrit change detail: %w", changeErr)
 	}
 	revision, ok := change.Revisions[change.CurrentRevision]
 	if !ok {
@@ -452,6 +453,9 @@ func (c *cliClient) getGerrit(ctx context.Context, request ChangeRequest) (Detai
 	}
 	if detail.HeadSHA == "" {
 		detail.HeadSHA = change.CurrentRevision
+	}
+	if err := detail.missFields(changeErr); err != nil {
+		return Detail{}, fmt.Errorf("decode Gerrit change detail: %w", err)
 	}
 	if len(revision.Commit.Parents) > 0 {
 		detail.BaseSHA, detail.StartSHA = revision.Commit.Parents[0].Commit, revision.Commit.Parents[0].Commit
@@ -522,9 +526,12 @@ func (c *cliClient) getGerrit(ctx context.Context, request ChangeRequest) (Detai
 	if err != nil {
 		return Detail{}, fmt.Errorf("load Gerrit comments: %w", err)
 	}
-	var comments map[string][]gerritComment
-	if err := json.Unmarshal(commentsData, &comments); err != nil {
-		return Detail{}, fmt.Errorf("decode Gerrit comments: %w", err)
+	var lists map[string]partialList[gerritComment]
+	detail.miss(PartDiscussions, json.Unmarshal(commentsData, &lists))
+	comments := make(map[string][]gerritComment, len(lists))
+	for path, list := range lists {
+		comments[path] = list.items
+		detail.miss(PartDiscussions, list.missed())
 	}
 	detail.Checks = gerritChecks(change.Messages, patchSet)
 	detail.Discussions = gerritDiscussions(comments, patchSet, detail.HeadSHA, root)

@@ -2,7 +2,6 @@ package forge
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -335,8 +334,8 @@ func (c *cliClient) searchGerrit(ctx context.Context, query Query, limit int) ([
 	if err != nil {
 		return nil, err
 	}
-	var changes []gerritChange
-	if err := json.Unmarshal(data, &changes); err != nil {
+	changes, _, err := decodeList[gerritChange](ctx, data)
+	if err != nil {
 		return nil, fmt.Errorf("decode Gerrit changes: %w", err)
 	}
 	requests := make([]ChangeRequest, 0, len(changes))

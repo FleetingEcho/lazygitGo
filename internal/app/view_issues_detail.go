@@ -102,6 +102,12 @@ func (a *app) issueConversation(detail forge.IssueDetail) {
 	issue := detail.Issue
 	st := &a.issues
 	pageProblem(func() string { return st.writeErr })
+	pageProblem(func() string {
+		if len(detail.Unread) == 0 {
+			return ""
+		}
+		return tr("Part of this issue could not be read.") + "\n" + unreadParts(detail.Unread)
+	})
 	newContentNotice(func() bool { return st.news != nil }, "There is new activity on this issue", func() {
 		if news := st.news; news != nil {
 			a.showIssueDetail(*news)
