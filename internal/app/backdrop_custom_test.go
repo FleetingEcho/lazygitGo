@@ -327,6 +327,12 @@ func TestClearingHomeLeavesTheBackground(t *testing.T) {
 	if !ok {
 		t.Fatal("no button")
 	}
+	if settings, ok := tt.Find("Settings"); !ok || at.X <= settings.X {
+		t.Errorf("the button is at %v, and Settings at %v: want it last", at, settings)
+	}
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "home-clear-button", tt)
+	}
 	if err := tt.Click("Show only the background"); err != nil {
 		t.Fatal(err)
 	}

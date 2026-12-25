@@ -111,13 +111,8 @@ func (a *app) pickerPage(topInset float32) {
 			return l
 		}, func(l homeLayout) {
 			if l.cleared {
-				// The way back stands where the way here did, left of the buttons
-				// that went.
-				gone := float32(3)
-				if l.anyHistory {
-					gone++
-				}
-				ui.Row().Style(s.Width(s.Fill), s.Height(pickerHeaderHeight), s.Padding(0, 20+gone*(iconButtonWidth+pickerHeaderGap), 0, 20), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+				// The way back stands where the way here did.
+				ui.Row().Style(s.Width(s.Fill), s.Height(pickerHeaderHeight), s.Padding(0, 20), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 					// It has no tooltip: one would show over the view, the pointer
 					// being there still, and take the first Escape.
 					button := quietButton(8).Label(tr("Bring Home back")).OnClick(handler(func() { a.homeCleared = false }))
@@ -272,9 +267,6 @@ func (a *app) pickerHeaderView(l homeLayout) {
 				a.pickerLayoutButton("Stacked layout", splitBelowIcon, true, hasHistory, !split && hasHistory)
 			})
 		})
-		if l.scenic {
-			flatIconButton("Show only the background", "Show only the background", clearViewIcon, 16, 8, nil, func() { a.homeCleared = true })
-		}
 		if anyHistory {
 			a.recentToggleButton()
 		}
@@ -286,6 +278,9 @@ func (a *app) pickerHeaderView(l homeLayout) {
 			s.Hover(s.Background(s.Palette.SurfaceHover)), iconFrame(), classicBevel(true))
 		a.themeMenuButton(theme)
 		flatIconButton("Settings", "Settings (Ctrl+,)", settingsIcon, 16, 8, nil, a.openSettings)
+		if l.scenic {
+			flatIconButton("Show only the background", "Show only the background", clearViewIcon, 16, 8, nil, func() { a.homeCleared = true })
+		}
 	})
 }
 
