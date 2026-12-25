@@ -597,13 +597,15 @@ func changeRequestCountTooltip(count int, more bool) string {
 // title, a row of status badges, then who, from where, and when.
 func (a *app) changeRequestHeader(item forge.ChangeRequest) {
 	muted := s.TextColor(s.Palette.TextMuted)
-	ui.Row().Style(s.Align(s.Start), s.Gap(4)).Children(func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+	// Where the page is narrow the buttons go below the title, which would
+	// otherwise break every few letters.
+	ui.Row().Style(s.Wrap(true), s.Align(s.Start), s.Gap(4)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(260), s.MinWidth(0), s.Gap(4)).Children(func() {
 			a.underlinedLink(fmt.Sprintf("%s #%d", changeRequestKind(item.Provider), item.Number),
 				tr("Open this request in your browser"), item.URL)
 			a.requestTitle(item.Title).Selectable().Style(s.FontSize(hostingTitleSize), s.FontWeight(s.Bold))
 		})
-		a.requestHeaderButtons(item)
+		ui.Row().Style(s.Wrap(true), s.MaxWidth(s.Percent(100)), s.Gap(4)).Children(func() { a.requestHeaderButtons(item) })
 	})
 	// As tall as the Merge button that joins it away from the Overview, so the
 	// tabs below stay where they are from one page to the next.

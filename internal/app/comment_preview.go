@@ -156,19 +156,27 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 		// Where the server takes no files, adding one says why.
 		a.takeDraftFiles(e.doc, now.server, &options)
 		*take = func(paths []string) { a.addDraftPaths(e.doc, now.server, paths) }
+		over := ui.NewSignal(false)
 		ui.Column().Style(s.Width(s.Fill), s.Height(max(height, 96)+draftToolbarHeight), s.NoShrink(true), s.Overflow(s.Clip),
-			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8)).Children(func() {
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8),
+			s.When(over.Get, s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.08)))).Children(func() {
 			a.draftToolbar(e.doc, now.server, now.kinds)
 			images, services := e.images, currentServices()
 			images.pump(services, e.doc, "")
 			ui.Watch(func() int { return images.revision.Get() }, func(_, _ int) { images.pump(services, e.doc, "") })
-			view := mdeditor.Editor(e.doc, safeMarkdownOptions(options))
 			// The editor pads its page for a whole window; a box this small
-			// takes most of that back.
-			view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Margin(-20, -14, 0, -14))
-			if autofocus {
-				view.Text().AutoFocus()
-			}
+			// takes most of that back, on both sides.
+			ui.Column().Style(s.Position(s.Relative), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+				ui.Column().Style(s.Position(s.Absolute), s.Top(-20), s.Left(-14), s.Right(-14), s.Bottom(0)).Children(func() {
+					view := mdeditor.Editor(e.doc, safeMarkdownOptions(options))
+					view.Root.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0))
+					// The editor's own frame would be cut off by the box.
+					view.Root.OnFileDragOver(safeEvent(over.Set))
+					if autofocus {
+						view.Text().AutoFocus()
+					}
+				})
+			})
 		})
 	})
 }
