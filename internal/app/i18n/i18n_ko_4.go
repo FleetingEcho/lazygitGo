@@ -971,6 +971,7 @@ func addKo4Words(all catalogSet) {
 		"Filter by path": "경로로 필터링",
 		"File or folder, for example src/app or *.go":                        "파일 또는 폴더. 예: src/app 또는 *.go",
 		"Narrow the History list by message, hash, author, path and branch.": "메시지, 해시, 작성자, 경로, 브랜치로 기록 목록을 좁힙니다.",
+		"Narrow these commits by message, hash, author and path.":           "메시지, 해시, 작성자, 경로로 이 커밋들을 좁힙니다.",
 		"Narrow this branch's commits by message, hash, author and path.":    "메시지, 해시, 작성자, 경로로 이 브랜치의 커밋을 좁힙니다.",
 		"Narrow the graph by message, hash, author, path and branch.":        "메시지, 해시, 작성자, 경로, 브랜치로 그래프를 좁힙니다.",
 		"Fast-forward if possible, otherwise a merge commit":                 "가능하면 패스트 포워드, 아니면 병합 커밋",

@@ -118,6 +118,19 @@ func commitWalkFlags(filter CommitFilter, flags []string, since, until time.Time
 	if filter.NoMerges && filter.Walk != WalkMerges {
 		flags = append(flags, "--no-merges")
 	}
+	if len(commitFilterPathspecs(filter.Path)) > 0 {
+		// Git leaves out a merge that matches one of its parents for the path,
+		// though to the branch that merge is what brought the change, and its
+		// own diff lists the file. Such a merge is then counted as having the
+		// one parent, so --no-merges would keep it and --merges, without the
+		// full history, would drop it.
+		switch {
+		case filter.Walk == WalkMerges:
+			flags = append(flags, "--full-history", "--show-pulls")
+		case !filter.NoMerges:
+			flags = append(flags, "--show-pulls")
+		}
+	}
 	if !since.IsZero() {
 		flags = append(flags, "--since-as-filter="+since.UTC().Format(time.RFC3339))
 	}
@@ -339,6 +352,11 @@ func (s *gitSession) searchCommits(ctx context.Context, filter CommitFilter, ear
 	if s.jj.enabled() {
 		return s.jjSearchCommits(ctx, filter)
 	}
+	return s.gitSearchCommits(ctx, filter, early)
+}
+
+// gitSearchCommits is the search as Git's own log answers it.
+func (s *gitSession) gitSearchCommits(ctx context.Context, filter CommitFilter, early func([]Commit)) ([]Commit, error) {
 	if filter.Limit <= 0 {
 		return nil, fmt.Errorf("search commits: no limit chosen")
 	}

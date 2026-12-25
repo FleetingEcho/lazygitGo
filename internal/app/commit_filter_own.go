@@ -22,9 +22,9 @@ func (a *app) commitFilterOwnCommits(draft *repository.CommitFilter,
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(content)
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-		if a.filterTargetBranches() {
-			// The Branches page reads one branch already, so it has no branch to
-			// choose; the base, the way of walking and the merge switches are
+		if a.filterTargetBranches() || a.filterTarget == sectionCompare {
+			// The Branches page and a side of a comparison read one history
+			// already, so there is no branch to choose; the base, the way of walking and the merge switches are
 			// the Graph's own.
 			card(func() { a.commitFilterBaseField(draft, field, popup, option) })
 			card(func() { a.commitFilterWalk(draft) })
@@ -242,7 +242,8 @@ func (a *app) commitFilterWalk(draft *repository.CommitFilter) {
 			}
 			return ""
 		})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-		a.commitFilterOwnCommitsControls(draft, true)
+		// A side of a comparison is one side already.
+		a.commitFilterOwnCommitsControls(draft, a.filterTarget != sectionCompare)
 	})
 }
 

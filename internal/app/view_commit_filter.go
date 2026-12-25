@@ -93,6 +93,9 @@ func (q *commitQuery) reset() {
 // is the Graph. A branch's commit list is filtered by its own read, so it has
 // no query of this kind.
 func (a *app) commitQueryFor(target int) *commitQuery {
+	if target == sectionCompare {
+		return &a.compare.commitFilter
+	}
 	if target == sectionGraph {
 		return &a.graphFilter
 	}
@@ -421,6 +424,10 @@ func (a *app) applyCommitFilter() {
 		a.selectedBranchCommit = -1
 		return
 	}
+	if a.filterTarget == sectionCompare {
+		a.applyCompareFilter()
+		return
+	}
 	target := a.filterTarget
 	query := a.commitQueryFor(target)
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
@@ -473,6 +480,11 @@ func (a *app) clearCommitFilter(target int) {
 		a.branchFilterDraft = repository.CommitFilter{}
 		a.branchCommitsBranch = ""
 		a.selectedBranchCommit = -1
+		return
+	}
+	if target == sectionCompare {
+		a.compare.commitFilter.draft = repository.CommitFilter{}
+		a.applyCompareFilter()
 		return
 	}
 	if target == sectionGraph {
@@ -800,6 +812,10 @@ func (a *app) loadCommitAuthors() {
 		})
 		if ok {
 			draft := a.commitQueryFor(a.filterTarget).draft
+			if a.filterTarget == sectionCompare {
+				draft = repository.CommitFilter{}
+				draft.Base, draft.Branch = a.compareSideRange()
+			}
 			readAuthors = func(ctx context.Context) ([]string, error) {
 				return scoped.AuthorsForScope(ctx, draft)
 			}
@@ -866,6 +882,8 @@ func (a *app) commitFilterModal() {
 		switch target {
 		case sectionBranches:
 			subtitle = "Narrow this branch's commits by message, hash, author and path."
+		case sectionCompare:
+			subtitle = "Narrow these commits by message, hash, author and path."
 		case sectionGraph:
 			subtitle = "Narrow the graph by message, hash, author, path and branch."
 		}

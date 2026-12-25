@@ -117,6 +117,34 @@ func (s *gitSession) MoreCompareCommits(ctx context.Context, exclude, include st
 	return commits, more, nil
 }
 
+// SearchCompareCommits reads the commits in `exclude..include` that match the
+// filter, one page after the first skip of them. The filter's base leaves out
+// further commits; its branch and raw revisions give way to the range.
+func (s *gitSession) SearchCompareCommits(ctx context.Context, exclude, include string, filter CommitFilter, skip int) ([]Commit, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	if exclude == "" || include == "" || strings.HasPrefix(exclude, "-") || strings.HasPrefix(include, "-") || skip < 0 {
+		return nil, false, fmt.Errorf("compare commits: invalid page")
+	}
+	exclude, include, _, err := s.jjCompareRevisions(ctx, exclude, include)
+	if err != nil {
+		return nil, false, err
+	}
+	filter.Branch, filter.Base = include, strings.TrimSpace(exclude+" "+filter.Base)
+	filter.Raw, filter.Symmetric, filter.IncludeInternalRefs, filter.OnlyCommit = "", false, false, false
+	filter.Skip, filter.Limit = skip, CompareCommitsLimit+1
+	// The range is Git's own in a jj repository too, as in CompareCommits.
+	commits, err := s.gitSearchCommits(ctx, filter, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(commits) > CompareCommitsLimit {
+		return commits[:CompareCommitsLimit], true, nil
+	}
+	return commits, false, nil
+}
+
 // EquivalentCommits is the commits on either side of two revisions whose
 // change the other side also has as a commit of its own, as a cherry-pick
 // leaves it. Git compares the patches; merges have none.
