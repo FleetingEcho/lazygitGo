@@ -15,23 +15,19 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
 
-// newGitCommand builds the library's command layer for the repository at dir.
+// newGitCommand builds the library's command layer for the repository at repoPaths.
 // The library's own constructor reads the process's working directory and
 // changes it, and the window keeps several repositories open at once, so this
-// variant leaves the process alone: every command is pinned to dir by the
+// variant leaves the process alone: every command is pinned to them by the
 // builder the layer is given.
 func newGitCommand(
-	dir string,
+	repoPaths *git_commands.RepoPaths,
 	cmn *common.Common,
 	version *git_commands.GitVersion,
 	osCommand *oscommands.OSCommand,
 	gitConfig git_config.IGitConfig,
 	diffConfig *config.DiffRendererConfigManager,
 ) (*commands.GitCommand, error) {
-	repoPaths, err := git_commands.GetRepoPathsForDir(dir, osCommand.Cmd)
-	if err != nil {
-		return nil, err
-	}
 	if repoPaths.IsBareRepo() {
 		return nil, fmt.Errorf("%s", cmn.Tr.BareRepoNotSupported)
 	}
@@ -82,19 +78,19 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
-	if !s.headHasCommit() {
+	topological := s.topologicalHistory.Load()
+	key, head := s.recentCommitsKey(limit, topological)
+	if head == "" {
 		return nil, nil
 	}
-	topological := s.topologicalHistory.Load()
 	loader := s.dateOrderCommits
 	if loader == nil || topological {
 		loader = s.git.Loaders.CommitLoader
 	}
-	key := s.recentCommitsKey(limit, topological)
 	if commits, ok := s.recentMemo.get(key); ok {
 		return commits, nil
 	}
-	commits, err := loader.GetCommits(git_commands.GetCommitsOptions{
+	options := git_commands.GetCommitsOptions{
 		Limit:                limit,
 		IncludeRebaseCommits: s.sshClient == nil,
 		// Internal recovery objects are reachable from refs, but are not user
@@ -103,7 +99,19 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 		All:          true,
 		MainBranches: s.commitMainBranches,
 		HashPool:     &utils.StringPool{},
-	})
+	}
+	var commits []*models.Commit
+	var err error
+	var tips []string
+	if topological {
+		tips = s.unmergedTips(head)
+	}
+	if tips != nil {
+		commits, err = s.loaderFrom(loader, tips).GetCommits(options)
+	}
+	if tips == nil || err != nil {
+		commits, err = loader.GetCommits(options)
+	}
 	if err == nil && s.sshClient == nil {
 		s.recentMemo.put(key, commits)
 	}

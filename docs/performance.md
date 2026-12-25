@@ -217,6 +217,19 @@ The two columns differ in lazygitGo version and kernel commit as well as in syst
 | Open the Graph (300 commits in topological order, first open) | 726 ms | 1.02 s |
 | Load the first 300 commits for `Makefile` | 150 ms | 263 ms |
 
+**Fewer waits on Windows (2026-12-25).** The same Windows machine and test, on kernel commit `a79543c10b20` (1,531,081 commits), before and after two changes: reads that do not depend on each other run side by side, and the Graph starts from `HEAD` and the refs not merged into it instead of from every ref. The two builds ran alternately, twice each; the figures are from the first of the runs.
+
+| Step | `e6e3565f` | After |
+| --- | ---: | ---: |
+| Open the repository | 123 ms | 77 ms |
+| Full snapshot, median | 795 ms | 402 ms |
+| First 300 commits, first read | 193 ms | 114 ms |
+| First 300 commits, read again | 118 ms | 41 ms |
+| Open the Graph, first open | 1.02 s | 263 ms |
+| `Makefile` history under all its names, first read | 1.97 s | 1.67 s |
+
+To put parents after their children, Git walks down to the oldest commit it starts from, and an old release tag is very old. Leaving out the merged tags gives the same list. This needs a commit-graph file and Git 2.41 or later. A repository with an old branch that was never merged still pays for the long walk.
+
 **Memory.** The same repository, driven through the app's own pages in a test window with the app's garbage-collector setting (`GOGC=50`). The figure is what the status bar shows: the Go heap, stacks and runtime of the lazygitGo process, without the `git` processes it starts.
 
 | Step | macOS | Windows |

@@ -32,13 +32,44 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 	if _, err := s.withCommitLineStats(ctx, commits); err != nil {
 		return Snapshot{}, err
 	}
-	branches, remotes, err := s.snapshotBranches(ctx)
-	if err != nil {
-		return Snapshot{}, fmt.Errorf("load branches: %w", err)
+	// The lists do not depend on each other.
+	var (
+		branches        []Branch
+		remotes         []Remote
+		modelStashes    []*models.StashEntry
+		authors         map[string]stashAuthor
+		modelTags       []*models.Tag
+		worktrees       []Worktree
+		modelSubmodules []*models.SubmoduleConfig
+		workSnapshots   []WorkSnapshot
+		fileRecoveries  []FileRecoveryRecord
+		operations      []OperationRecord
+		reflog          []Commit
+		branchErr       error
+		recoveryErr     error
+		reflogErr       error
+	)
+	reads := s.newReadGroup(8)
+	reads.Go(func() { branches, remotes, branchErr = s.snapshotBranches(ctx) })
+	reads.Go(func() { modelStashes = s.git.Loaders.StashLoader.GetStashEntries("") })
+	reads.Go(func() { authors = s.stashAuthors() })
+	reads.Go(func() { modelTags, _ = s.git.Loaders.TagLoader.GetTags() })
+	reads.Go(func() { worktrees, _ = s.worktreeRows(ctx, core, deferLinked) })
+	reads.Go(func() { modelSubmodules, _ = s.submoduleConfigs(nil) })
+	reads.Go(func() { workSnapshots, _ = s.WorkSnapshots(ctx) })
+	// Recovery discovery is ancillary like the V1 journal: an unreadable entry
+	// must not make unrelated repository work unavailable. Restore still reads
+	// the selected manifest explicitly and reports any failure to the user.
+	reads.Go(func() { fileRecoveries, recoveryErr = s.ListFileRecovery(ctx) })
+	reads.Go(func() { operations, _ = s.Operations(ctx) })
+	reads.Go(func() { reflog, reflogErr = s.Reflog(ctx, SnapshotCommitLimit, 0) })
+	if err := reads.Wait(); err != nil {
+		return Snapshot{}, err
 	}
-	modelStashes := s.git.Loaders.StashLoader.GetStashEntries("")
+	if branchErr != nil {
+		return Snapshot{}, fmt.Errorf("load branches: %w", branchErr)
+	}
 	stashes := make([]Stash, 0, len(modelStashes))
-	authors := s.stashAuthors()
 	for _, stash := range modelStashes {
 		item := Stash{Index: stash.Index, Name: stash.Name, Hash: stash.Hash, Recency: stash.Recency}
 		if author, ok := authors[stash.Hash]; ok {
@@ -46,13 +77,10 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 		}
 		stashes = append(stashes, item)
 	}
-	modelTags, _ := s.git.Loaders.TagLoader.GetTags()
 	tags := make([]Tag, 0, len(modelTags))
 	for _, tag := range modelTags {
 		tags = append(tags, Tag{Name: tag.Name, Message: tag.Message})
 	}
-	worktrees, _ := s.worktreeRows(ctx, core, deferLinked)
-	modelSubmodules, _ := s.submoduleConfigs(nil)
 	submodules := make([]Submodule, 0, len(modelSubmodules))
 	for _, submodule := range modelSubmodules {
 		// The URL is .gitmodules' own text, where Git escapes each backslash of
@@ -60,19 +88,12 @@ func (s *gitSession) detailsSnapshot(ctx context.Context, core *Snapshot, publis
 		url := strings.ReplaceAll(submodule.Url, `\\`, `\`)
 		submodules = append(submodules, Submodule{Name: submodule.FullName(), Path: submodule.FullPath(), URL: RedactSecrets(url)})
 	}
-	workSnapshots, _ := s.WorkSnapshots(ctx)
-	// Recovery discovery is ancillary like the V1 journal: an unreadable entry
-	// must not make unrelated repository work unavailable. Restore still reads
-	// the selected manifest explicitly and reports any failure to the user.
-	fileRecoveries, recoveryErr := s.ListFileRecovery(ctx)
 	if recoveryErr != nil {
 		// An empty list is degraded metadata, not proof that recovery is
 		// unnecessary. Leave restoration to the explicit per-manifest read and
 		// retain an inspectable failure rather than silently dropping the error.
 		s.commandLog.Record("File recovery metadata (degraded)", recoveryErr.Error(), true)
 	}
-	operations, _ := s.Operations(ctx)
-	reflog, reflogErr := s.Reflog(ctx, SnapshotCommitLimit, 0)
 	if reflogErr != nil && s.jj.enabled() {
 		return Snapshot{}, reflogErr
 	}
@@ -120,6 +141,14 @@ func (s *gitSession) RecentCommits(ctx context.Context, limit, skip int) ([]Comm
 }
 
 func (s *gitSession) snapshotBranches(ctx context.Context) ([]Branch, []Remote, error) {
+	var modelBranches []*models.Branch
+	var remoteBranches map[string][]*models.RemoteBranch
+	var branchErr error
+	reads := s.newReadGroup(8)
+	if !s.jj.enabled() {
+		reads.Go(func() { modelBranches, branchErr = s.localBranches() })
+		reads.Go(func() { remoteBranches, _ = s.git.Loaders.RemoteLoader.GetRemoteBranchesByRemoteName() })
+	}
 	modelRemotes := s.git.Loaders.RemoteLoader.GetRemotes()
 	remotes := make([]Remote, 0, len(modelRemotes))
 	for _, remote := range modelRemotes {
@@ -134,17 +163,18 @@ func (s *gitSession) snapshotBranches(ctx context.Context) ([]Branch, []Remote, 
 	if s.jj.enabled() {
 		return s.jjBookmarks(ctx, remotes)
 	}
-	modelBranches, err := s.localBranches()
-	if err != nil {
+	defaults := s.remoteDefaultBranches(remotes)
+	if err := reads.Wait(); err != nil {
 		return nil, nil, err
+	}
+	if branchErr != nil {
+		return nil, nil, branchErr
 	}
 	branches := make([]Branch, 0, len(modelBranches))
 	for _, branch := range modelBranches {
 		branches = append(branches, snapshotBranch(branch))
 	}
 
-	remoteBranches, _ := s.git.Loaders.RemoteLoader.GetRemoteBranchesByRemoteName()
-	defaults := s.remoteDefaultBranches(remotes)
 	for i := range remotes {
 		item := &remotes[i]
 		item.DefaultBranch = defaults[item.Name]
