@@ -38,7 +38,7 @@ Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端
 
 ## 界面截图
 
-点击图片可以查看原图。图中的飘雪和孔明灯是 12 种[背景特效](#按你的习惯)中的两种。
+点击图片可以查看原图。图中的飘雪、孔明灯和水墨山水是 12 种[背景特效](#按你的习惯)中的三种。
 
 <table>
   <tr>
@@ -52,6 +52,13 @@ Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端
   <tr>
     <td width="50%" valign="top"><a href="docs/screenshots/Issue.png"><img src="docs/screenshots/Issue.png" alt="议题：在代码旁搜索、阅读和评论"></a><br><sub><b>议题</b>：在代码旁搜索、阅读和评论</sub></td>
     <td width="50%" valign="top"><a href="docs/screenshots/Homepage.png"><img src="docs/screenshots/Homepage.png" alt="主页：打开文件夹、SSH 主机、容器或 WSL"></a><br><sub><b>主页</b>：打开文件夹、SSH 主机、容器或 WSL</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><a href="docs/screenshots/Light_theme.png"><img src="docs/screenshots/Light_theme.png" alt="浅色主题：每个页面都支持，图中是拉取请求的改动"></a><br><sub><b>浅色主题</b>：每个页面都支持，图中是拉取请求的改动</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/Light_ink.png"><img src="docs/screenshots/Light_ink.png" alt="水墨山水·日：浅色主题下的背景特效"></a><br><sub><b>水墨山水·日</b>：浅色主题下的背景特效</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/Dark_ink.png"><img src="docs/screenshots/Dark_ink.png" alt="水墨山水·夜：同一特效在深色主题下的样子"></a><br><sub><b>水墨山水·夜</b>：同一特效在深色主题下的样子</sub></td>
   </tr>
 </table>
 

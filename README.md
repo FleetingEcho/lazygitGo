@@ -38,7 +38,7 @@ You get the commit graph, line-by-line staging, conflict resolution next to the 
 
 ## Screenshots
 
-Click a picture to see it in full size. The snow and the lanterns are two of the twelve [background effects](#make-it-yours).
+Click a picture to see it in full size. The snow, the lanterns and the ink landscape are three of the twelve [background effects](#make-it-yours).
 
 <table>
   <tr>
@@ -52,6 +52,13 @@ Click a picture to see it in full size. The snow and the lanterns are two of the
   <tr>
     <td width="50%" valign="top"><a href="docs/screenshots/Issue.png"><img src="docs/screenshots/Issue.png" alt="Issues: search, read and comment beside the code"></a><br><sub><b>Issues</b>: search, read and comment beside the code</sub></td>
     <td width="50%" valign="top"><a href="docs/screenshots/Homepage.png"><img src="docs/screenshots/Homepage.png" alt="Home: open a folder, an SSH host, a container or WSL"></a><br><sub><b>Home</b>: open a folder, an SSH host, a container or WSL</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><a href="docs/screenshots/Light_theme.png"><img src="docs/screenshots/Light_theme.png" alt="Light themes: every page has them, here a pull request's changes"></a><br><sub><b>Light themes</b>: every page has them, here a pull request's changes</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/Light_ink.png"><img src="docs/screenshots/Light_ink.png" alt="Ink landscape by day: a background effect in a light theme"></a><br><sub><b>Ink landscape by day</b>: a background effect in a light theme</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/Dark_ink.png"><img src="docs/screenshots/Dark_ink.png" alt="Ink landscape by night: the same effect in a dark theme"></a><br><sub><b>Ink landscape by night</b>: the same effect in a dark theme</sub></td>
   </tr>
 </table>
 
