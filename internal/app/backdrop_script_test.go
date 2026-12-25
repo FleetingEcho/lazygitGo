@@ -198,6 +198,12 @@ func TestEffectPreviewFullScreen(t *testing.T) {
 	h.refresh()
 	h.tester.Advance(effectTyping + time.Millisecond)
 	h.refresh()
+	if !a.effectEditor.checking || !h.tester.HasText(tr("Checking the code…")) {
+		t.Error("nothing says that the code is being checked")
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "effect-checking", h.tester)
+	}
 	h.waitFor(t, "effect", a.effectReady)
 	h.refresh()
 	view := &a.effectEditor.preview
@@ -322,5 +328,60 @@ func TestDrawnEffectsLeaveTheWindowAlone(t *testing.T) {
 	}
 	if effect.fault != "" || longest > 100*time.Millisecond {
 		t.Errorf("it waited %v, fault %q", longest, effect.fault)
+	}
+}
+
+// Reset asks first, and then has the code of the saved effect again, or none for a new
+// one. Without a change there is nothing to reset.
+func TestEffectCodeIsReset(t *testing.T) {
+	h := menuTestApp(t)
+	checksEffectsApart(t)
+	a := h.app
+	program, err := buildEffect(context.Background(), effectExample, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setting, err := saveCustomEffect("", "Lights", effectExample, program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const typed = "package main\n// half done"
+	for _, from := range []struct{ setting, saved string }{{"", ""}, {setting, effectExample}} {
+		a.closeEffectEditor()
+		h.refresh()
+		a.openEffectEditor(from.setting)
+		h.refresh()
+		if _, ok := h.tester.Find("Reset"); ok {
+			t.Error("there is nothing to reset yet")
+		}
+		a.effectEditor.source = typed
+		h.refresh()
+		for _, button := range []string{"Cancel", "Reset"} {
+			h.clickButton(t, "Reset")
+			h.refresh()
+			if a.confirm == nil || a.effectEditor.source != typed {
+				t.Fatalf("it does not ask first: %q", a.effectEditor.source)
+			}
+			if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+				saveScreenshot(t, dir, "effect-reset", h.tester)
+			}
+			if button == "Cancel" {
+				a.cancelConfirm()
+			} else {
+				a.acceptConfirm()
+			}
+			h.refresh()
+			want := typed
+			if button == "Reset" {
+				want = from.saved
+			}
+			if cleanEffectSource(a.effectEditor.source) != cleanEffectSource(want) || !a.effectEditor.open {
+				t.Errorf("after %s the code is %q", button, a.effectEditor.source)
+			}
+		}
+		h.tester.Advance(time.Millisecond)
+		if got := a.jsonEditors[&a.effectEditor.source].state.Buffer.String(); cleanEffectSource(got) != cleanEffectSource(from.saved) {
+			t.Errorf("the field still shows %q", got)
+		}
 	}
 }

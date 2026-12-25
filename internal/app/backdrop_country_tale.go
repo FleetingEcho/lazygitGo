@@ -58,6 +58,8 @@ type countryTale struct {
 	// uneasy is how the country is as it begins, and after as it ends.
 	uneasy, after bool
 	thief         countryThief
+	// night is set where it is told at night, when the robbers are more and bolder.
+	night bool
 	// joined is set while a thief who got away is with the robbers, and caught is one
 	// more than the number of the tale in which the last was caught, 0 for none.
 	joined bool
@@ -71,9 +73,14 @@ func (tale countryTale) tell(seed int) countryTale {
 	switch tale.kind {
 	case taleSilver:
 		// In uneasy times the wagon is well guarded.
-		ends := [...]float64{endKnight: 0.35, endGuards: 0.2, endShy: 0.12, endRobbed: 0.33}
-		if tale.uneasy {
-			ends = [...]float64{endKnight: 0.3, endGuards: 0.4, endShy: 0.2, endRobbed: 0.1}
+		ends := [...]float64{endKnight: 0.35, endGuards: 0.22, endShy: 0.23, endRobbed: 0.2}
+		switch {
+		case tale.uneasy && tale.night:
+			ends = [...]float64{endKnight: 0.32, endGuards: 0.35, endShy: 0.13, endRobbed: 0.2}
+		case tale.uneasy:
+			ends = [...]float64{endKnight: 0.28, endGuards: 0.4, endShy: 0.27, endRobbed: 0.05}
+		case tale.night:
+			ends = [...]float64{endKnight: 0.33, endGuards: 0.15, endShy: 0.07, endRobbed: 0.45}
 		}
 		for end, share := range ends {
 			tale.end = countryEnd(end)
@@ -121,7 +128,7 @@ func (tale countryTale) tell(seed int) countryTale {
 // them; when it was beaten, the silver travels with a strong guard. In peace the
 // troop may march off to the south, but not twice in a row.
 func (tale countryTale) next(seed int) countryTale {
-	then := countryTale{number: tale.number + 1, uneasy: tale.after, joined: tale.joined, caught: tale.caught}
+	then := countryTale{number: tale.number + 1, uneasy: tale.after, joined: tale.joined, caught: tale.caught, night: tale.night}
 	switch {
 	case tale.thief == thiefAway:
 		then.joined = true
@@ -144,9 +151,9 @@ func (tale countryTale) next(seed int) countryTale {
 }
 
 // firstTale is by chance too, so that each run of the app begins with another.
-func firstTale(seed int) countryTale {
+func firstTale(seed int, night bool) countryTale {
 	kinds := [...]countryKind{taleSilver, taleWar, taleTrade}
-	return countryTale{kind: kinds[int(rainNoise(seed, 1504)*float64(len(kinds)))]}.tell(seed)
+	return countryTale{kind: kinds[int(rainNoise(seed, 1504)*float64(len(kinds)))], night: night}.tell(seed)
 }
 
 // pays reports whether in the tale of the number the last thief caught is held, or
@@ -159,8 +166,8 @@ func (tale countryTale) pays(number int) bool {
 const paysFrom, paysUntil = 2, 5
 
 // countryTales are the tale of a round, and the one before it.
-func countryTales(seed, round int) (before, tale countryTale) {
-	tale = firstTale(seed)
+func countryTales(seed, round int, night bool) (before, tale countryTale) {
+	tale = firstTale(seed, night)
 	for range round {
 		before, tale = tale, tale.next(seed)
 	}
@@ -178,10 +185,14 @@ func (tale countryTale) guards() int {
 	return 4
 }
 
-// robbers is how many of them there are, more once they have had their way.
+// robbers is how many of them there are, more once they have had their way
+// and at night.
 func (tale countryTale) robbers(count func(int) int) int {
 	all := 4
 	if tale.uneasy {
+		all++
+	}
+	if tale.night {
 		all++
 	}
 	if tale.joined {
@@ -196,7 +207,11 @@ func (cast *countryCast) uneasy(t float64) bool {
 	if in < 0 {
 		tale, in = cast.before, in+countryRound
 	}
-	if in > countryTurns {
+	turns := countryTurns
+	if tale.kind == taleHunt {
+		turns = 150 // the troop is not back before
+	}
+	if in > turns {
 		return tale.after
 	}
 	return tale.uneasy

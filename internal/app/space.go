@@ -28,6 +28,7 @@ func setBackdrop(settings appSettings) {
 	backdropRain.Store(settings.BackdropEffect == "rain")
 	backdropUnfocused.Store(settings.BackdropUnfocused)
 	backdropInLight.Store(settings.BackdropInLight)
+	backdropDayBits.Store(math.Float64bits(settings.BackdropTunes[settings.BackdropEffect].day(settings.BackdropEffect)))
 	// Another effect plays from its beginning; another look of the same one goes
 	// on. The fireworks have two shows.
 	show := settings.BackdropEffect
@@ -374,9 +375,6 @@ func (f backdropFloor) under(i int, sheet ui.Rect) (y float32, step bool) {
 // painted before the panels over it, so each window's panels read their own.
 var backdropSheet ui.Rect
 
-// backdropAlone is set while only the background is on screen, with no text over it.
-var backdropAlone bool
-
 // backdropSheetOr is the window, or r before any has been painted.
 func backdropSheetOr(r ui.Rect) ui.Rect {
 	if backdropSheet.W <= 0 || backdropSheet.H <= 0 {
@@ -398,8 +396,8 @@ func (a *app) drawSpaceBackdrop(p *ui.Painter, r ui.Rect) {
 	if a.state != stateLoading {
 		backdropOpen = true
 	}
-	backdropSheet, backdropAlone = r, a.homeIsCleared()
-	drawBackdrop(p, r, 1, 0.55)
+	backdropSheet = r
+	drawBackdrop(p, r, 1, backdropDay())
 }
 
 // drawSpaceCard lets the effect, and the Home image, show on a panel's own face,
@@ -432,8 +430,15 @@ func drawBackdrop(p *ui.Painter, r ui.Rect, night, day float32) {
 	}
 	if backdropRain.Load() {
 		// Rain keeps more of its strength by day, being thin.
-		drawRain(p, dark, r, max(strength, 0.8))
+		strength = max(strength, rainDay)
+		if !dark {
+			strength = min(strength, backdropDay())
+		}
+		drawRain(p, dark, r, strength)
 		return
+	}
+	if !dark {
+		strength = min(strength, backdropDay())
 	}
 	drawSpaceStars(p, dark, r, strength)
 }
@@ -461,6 +466,12 @@ var backdropUnfocused atomic.Bool
 
 // backdropInLight is the user's choice to have the effect in light themes too.
 var backdropInLight atomic.Bool
+
+// backdropDayBits is how strongly the effect shows in a light theme. No panel shows
+// more of it than the page.
+var backdropDayBits atomic.Uint64
+
+func backdropDay() float32 { return float32(math.Float64frombits(backdropDayBits.Load())) }
 
 // backdropPaused is set while a window whose effect rests paints, and
 // backdropAway while one that is not the active one does.

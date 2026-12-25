@@ -32,9 +32,6 @@ type effectScreen struct {
 	gpu         bool
 }
 
-// effectDayStrength is how much of an effect shows on Home in a light theme.
-const effectDayStrength = 0.55
-
 // skip moves the preview on by so many seconds.
 func (v *effectPreview) skip(seconds float64) { v.seconds += seconds }
 
@@ -65,18 +62,28 @@ func (a *app) effectPreviewPane() {
 		program *effectProgram
 		full    bool
 	}
-	ui.DynamicOn(live(func() playing {
-		if a.effectFlashes() != "" {
-			return playing{}
-		}
-		return playing{state.program, view.full}
-	}), func(now playing) {
-		ui.Box().Label(tr("Preview")).Style(s.Width(s.Fill), s.Height(230), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			cornerRadius(8), s.Background(s.Palette.Background)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
-			if !view.full { // it plays in one place at a time
-				a.paintEffectPreview(p, r, now.program)
+	ui.Box().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+		ui.DynamicOn(live(func() playing {
+			if a.effectFlashes() != "" {
+				return playing{}
 			}
-		}))
+			return playing{state.program, view.full}
+		}), func(now playing) {
+			ui.Box().Label(tr("Preview")).Style(s.Width(s.Fill), s.Height(230), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				cornerRadius(8), s.Background(s.Palette.Background)).Draw(safeDraw(func(p *ui.Painter, r ui.Rect) {
+				if !view.full { // it plays in one place at a time
+					a.paintEffectPreview(p, r, now.program)
+				}
+			}))
+		})
+		// The place where the effect is to show says that it is on its way.
+		ui.Show(live(func() bool { return state.checking }), func() {
+			ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(12),
+				cornerRadius(8), s.Background(s.Palette.Accent.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(s.Palette.Accent)).Children(func() {
+				ui.Spinner().Label(tr("Checking the code…")).Style(s.FontSize(36), s.TextColor(s.Palette.Accent))
+				ui.Text(tr("Checking the code…")).Style(s.FontSize(16), s.FontWeight(s.Bold))
+			})
+		})
 	})
 	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() { effectPreviewSkips(view) })
 	for _, tune := range []struct {
@@ -179,9 +186,10 @@ func (a *app) paintEffectPreview(p *ui.Painter, r ui.Rect, program *effectProgra
 	if !p.ReduceMotion() {
 		p.AnimationFrameRate(backdropRate)
 	}
-	strength := float32(effectDayStrength)
-	if view.dark {
-		strength = 1
+	strength := float32(1)
+	if !view.dark {
+		// As it shows behind Home.
+		strength = float32(a.settings.BackdropTunes[state.setting].day(state.setting))
 	}
 	radius := chromeRadius(8)
 	if view.full {

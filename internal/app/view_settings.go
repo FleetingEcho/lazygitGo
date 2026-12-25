@@ -797,6 +797,16 @@ func (a *app) appearanceSettings() {
 						a.settingsChanged()
 					}))
 			})
+			ui.Show(live(func() bool { return a.settings.BackdropInLight }), func() {
+				day := func() float64 { return a.backdropTune().day(a.settings.BackdropEffect) }
+				settingRow("Strength in light themes", "100% shows the effect in full, less lets the light page through", func() {
+					ui.Text(live(func() string { return fmt.Sprintf("%.0f%%", day()*100) })).
+						Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
+					recordedInput(ui.Slider(bindFunc(day, func(v float64) {
+						a.tuneBackdrop(func(tune *backdropTune) { tune.Day = &v })
+					}), minDay, maxDay)).Step(0.05).Label(tr("Strength in light themes")).Style(s.Width(180))
+				})
+			})
 			settingRow("Animate when unfocused", "Keep the effect moving while you work in another window", func() {
 				settingsSwitch("Keep moving", "Off saves power: the effect pauses until you come back",
 					bindFunc(func() bool { return a.settings.BackdropUnfocused }, func(on bool) {
@@ -2114,22 +2124,29 @@ func directionButton(way starDirection, chosen func() bool, choose func()) {
 	settingsOptionButton(face, chosen).Label(tr(way.name)).Tooltip(tr(way.name)).OnClick(handler(choose))
 }
 
+// backdropTune is what the user chose for the effect on show.
+func (a *app) backdropTune() backdropTune {
+	return a.settings.BackdropTunes[a.settings.BackdropEffect]
+}
+
+// tuneBackdrop changes that.
+func (a *app) tuneBackdrop(set func(tune *backdropTune)) {
+	next := a.backdropTune()
+	set(&next)
+	// The settings on their way to the disk may still hold the old map.
+	tunes := maps.Clone(a.settings.BackdropTunes)
+	if tunes == nil {
+		tunes = map[string]backdropTune{}
+	}
+	tunes[a.settings.BackdropEffect] = next
+	a.settings.BackdropTunes = tunes
+	a.settingsChanged()
+}
+
 // sceneSettings are the controls of the backdropScenes, which each scene keeps
 // a choice of its own for.
 func (a *app) sceneSettings() {
-	tune := func() backdropTune { return a.settings.BackdropTunes[a.settings.BackdropEffect] }
-	change := func(set func(tune *backdropTune)) {
-		next := tune()
-		set(&next)
-		// The settings on their way to the disk may still hold the old map.
-		tunes := maps.Clone(a.settings.BackdropTunes)
-		if tunes == nil {
-			tunes = map[string]backdropTune{}
-		}
-		tunes[a.settings.BackdropEffect] = next
-		a.settings.BackdropTunes = tunes
-		a.settingsChanged()
-	}
+	tune, change := a.backdropTune, a.tuneBackdrop
 	slider := func(title, about string, least, most, step float64, text func(v float64) string, get func() float64, set func(tune *backdropTune, v float64)) {
 		settingRow(title, about, func() {
 			ui.Text(live(func() string { return text(get()) })).Style(s.TextColor(s.Palette.TextMuted), s.Width(42))
