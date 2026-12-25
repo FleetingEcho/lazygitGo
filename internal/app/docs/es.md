@@ -32,7 +32,7 @@ Haz clic derecho en la rama actual y elige **Mover commits sin publicar a una ra
 
 ### Deshacer errores
 
-`z` deshace, `Z` rehace. Con el **Diario de seguridad** activo, descartes, resets y rebases guardan puntos de restauración.
+`z` deshace, `Z` rehace. El **Diario de seguridad** guarda además las líneas descartadas y el estado anterior a un reset hard.
 
 ### Una paleta para todo
 
@@ -66,8 +66,8 @@ lazygitGo es un cliente Git de escritorio: historial, diffs y conflictos visuale
 | Otra pestaña | `Cmd/Ctrl+T` |
 | Clonar un remoto | **Clonar repositorio** en Inicio, o pulsa `C` |
 | Abrir una carpeta normal | Ábrela como un repositorio. Se abre en el **Editor** y te ofrece **Inicializar Git**; no se crea nada a menos que aceptes |
-| Trabajar en un Linux remoto | **Conectar por SSH** en Inicio; después, elige o edita un perfil |
-| Ver varios repositorios | **Resumen** en Inicio |
+| Trabajar en un Linux remoto | **SSH o Docker** en Inicio; después, elige o edita un perfil |
+| Ver varios repositorios | **Mesa de trabajo** en Inicio |
 | Desde una terminal | `lazygitgo .` o `lazygitgo "path/to/repository"` |
 
 Activa **Retomar mi espacio de trabajo** en **Configuración → Comportamiento** para volver a la última página de cada repositorio con los mismos filtros, la selección y la posición de desplazamiento. Está activado de forma predeterminada. El tamaño y el plegado de los paneles se recuerdan siempre.
@@ -88,7 +88,7 @@ Nombre, rama y estado, con botones de paleta, Fetch, Pull, Push, actualizar, edi
 
 ### Barra lateral
 
-Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de trabajo, Submódulos, Reflog, Comparar refs y Pull Request.
+Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de trabajo, Submódulos, Reflog, Comparar refs, Pull Request, Incidencias y Terminal.
 
 - Las teclas `1`–`9` y `0` saltan entre ellas.
 - Elige las visibles en **Configuración → Espacio de trabajo → Secciones del espacio de trabajo**.
@@ -119,7 +119,9 @@ Usa estos prefijos para buscar otros elementos:
 | `#` | Commits por mensaje, hash, autor, rama y ruta, p. ej. `#fix by:alice branch:main` |
 | `/` | Archivos cambiados y archivos indexados por el editor |
 | `^` | Archivos, para abrir su historial |
+| `%` | Pull requests cargadas en la página Pull Request |
 | `~` | Repositorios recientes |
+| `,` | Ajustes, por nombre |
 | `!` | Comando de shell en la raíz del repositorio |
 
 ### Teclas generales
@@ -339,7 +341,7 @@ Elige iconos, etiquetas o modo guiado en **Configuración → Comportamiento**.
 
 - **Deshacer / rehacer**. Pulsa `z` para deshacer la última operación de Git que lo permita y `Z` para rehacerla. En jj, usa **Deshacer** y **Rehacer** en el **Registro de operaciones**.
 - **Reflog**: consulta estados anteriores; crea una rama, haz checkout o restablece desde ellos.
-- **Diario de seguridad**: puntos de restauración de commits, fusiones, descartes, resets y más; todos se pueden deshacer. Desactivado por defecto; actívalo en **Actividad y recuperación** o en Configuración.
+- **Diario de seguridad**: registra pasos que se pueden deshacer. El nivel predeterminado, **Esencial**, cubre la preparación de cambios, las líneas descartadas, los resets hard y las acciones de continuar, omitir o abortar. **Completo** crea además un punto de restauración antes de casi todas las demás acciones, lo que puede ser lento en un repositorio grande. Cambia el nivel en **Actividad y recuperación** o en Configuración.
 
 No se puede deshacer si el repositorio ha cambiado desde entonces, para no sobrescribir trabajo más reciente.
 
@@ -412,7 +414,7 @@ El menú de la insignia también permite gestionar los espacios de trabajo y las
 
 ### Espacios SSH
 
-Añade un perfil con **Conectar por SSH** en Inicio: ssh-agent, clave privada o contraseña. Git, archivos y terminales se ejecutan en el host remoto. Una clave de host nueva debe confirmarse.
+Añade un perfil con **SSH o Docker** en Inicio: ssh-agent, clave privada o contraseña. Git, archivos y terminales se ejecutan en el host remoto. Una clave de host nueva debe confirmarse.
 
 También puedes escribir una dirección en Inicio: `ssh://user@host/path`, `docker://container/path`, `podman://container/path` o, en Windows, `wsl://Ubuntu/path`. El comando `lazygitgo` acepta las mismas. Si el host no tiene perfil guardado, se abre el formulario ya rellenado.
 
@@ -428,11 +430,11 @@ En Windows, abre una carpeta mediante `\\wsl.localhost\...` como cualquier carpe
 
 ### Resumen del repositorio
 
-La primera página de la barra lateral responde a «¿qué hay que hacer?»: elementos pendientes, estado del árbol de trabajo, colaboradores, mapa de calor de commits, cambios de código y salud de las ramas (fusionadas, obsoletas, muy atrasadas).
+Es la página con la que se abre un repositorio, salvo que elijas otra. Sus tarjetas muestran los colaboradores, un año de actividad de commits, los lenguajes, el árbol de trabajo, los últimos commits, el estado de las ramas (fusionadas, obsoletas, muy atrasadas), la distancia de una rama a su upstream y la actividad reciente.
 
 ### Varios repositorios
 
-**Resumen** en Inicio muestra los commits recientes de varios repositorios a la vez. Solo lee; no cambia ni descarga nada.
+**Mesa de trabajo**, en Inicio, muestra tus repositorios con sus árboles de trabajo y ramas; allí, **Cronología** reúne sus commits recientes. Ninguna de las dos descarga nada de los remotos.
 
 ## Hooks
 
