@@ -86,6 +86,12 @@ type compareCommitsState struct {
 
 // compareCommitsSide is every commit read for the chosen tab.
 func (a *app) compareCommitsSide() []repository.Commit {
+	if filter := &a.compare.commitFilter; filter.narrows() {
+		if a.compare.filterTab != a.compare.tab {
+			return nil
+		}
+		return filter.matches
+	}
 	if a.compare.tab == compareTabBehind {
 		return a.compare.commits.comparison.Behind
 	}
@@ -93,6 +99,9 @@ func (a *app) compareCommitsSide() []repository.Commit {
 }
 
 func (a *app) compareCommitsMore() bool {
+	if filter := &a.compare.commitFilter; filter.narrows() {
+		return filter.more && a.compare.filterTab == a.compare.tab
+	}
 	if a.compare.tab == compareTabBehind {
 		return a.compare.commits.comparison.BehindMore
 	}
@@ -196,6 +205,9 @@ func (a *app) resetCompareCommits() {
 func (a *app) chooseCompareTab() {
 	a.compare.commits.selected = 0
 	a.clearCompareDiff()
+	if a.compare.tab != compareTabFiles && a.compare.tab != a.compare.filterTab {
+		a.readCompareFilter("")
+	}
 }
 
 func (a *app) requestCompareCommitMessage(commit repository.Commit) {
@@ -534,11 +546,18 @@ func (a *app) compareCommitList() {
 		ui.Text(tr("Commits")).Style(s.FontWeight(s.Bold))
 		commitCountBadge(func() (int, bool) { return len(a.compareCommitsShown()), a.compareCommitsMore() })
 		ui.Spacer()
-		a.compareEquivalentToggle()
+		if a.canFilterCompareCommits() {
+			commitFilterButton("Search and filter the commit list", a.compare.commitFilter.narrows,
+				func() { a.openCommitFilter(sectionCompare) })
+		}
 		paneCollapseButton(&a.workspacePaneCollapsed[sectionCompare], "Collapse list pane")
 	})
 	search := searchField(bind(&a.compare.commitSearch)).Placeholder(tr("Search commits"))
 	a.sectionSearch[sectionCompare] = recordedField(search.Element).Label(tr("Search commits")).Style(s.Width(s.Fill))
+	a.compareEquivalentToggle()
+	filterBadgeRow(func() []string { return commitFilterParts(a.compare.commitFilter.applied) }, func() {
+		clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionCompare) })
+	})
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		if shown := a.compareCommitsShown(); len(shown) > 0 && (state.selected < 0 || state.selected >= len(shown)) {
 			state.selected = 0
@@ -549,8 +568,15 @@ func (a *app) compareCommitList() {
 	state.list.Key = func(index int) any { return a.compareCommitsShown()[index].Hash }
 	state.list.Label = func(index int) string { return a.compareCommitsShown()[index].Subject }
 	ui.Show(live(func() bool { return len(a.compareCommitsShown()) == 0 }), func() {
-		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(live(func() string {
+				if filter := &a.compare.commitFilter; filter.loading {
+					return tr("Searching commits…")
+				} else if filter.err != "" {
+					return filter.err
+				} else if filter.narrows() && len(filter.matches) == 0 {
+					return tr("No commits match the filter.")
+				}
 				if len(a.compareCommitsSide()) > 0 {
 					return tr("No commits match this filter")
 				}
@@ -570,7 +596,7 @@ func (a *app) compareCommitList() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(live(func() string { return trf("Showing the newest %d commits.", len(a.compareCommitsSide())) })).
 				Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0))
-			navButton(tr("Load more")).Disabled(liveBool(func() bool { return a.compare.commits.moreLoading })).
+			navButton(tr("Load more")).Disabled(liveBool(func() bool { return a.compare.commits.moreLoading || a.compare.commitFilter.loading })).
 				OnClick(handler(a.loadMoreCompareCommits))
 		})
 	})

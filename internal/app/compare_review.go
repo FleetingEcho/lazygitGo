@@ -211,6 +211,10 @@ func (a *app) compareEquivalentToggle() {
 // loadMoreCompareCommits reads the next commits of the chosen side, between
 // the same two commits as those already listed.
 func (a *app) loadMoreCompareCommits() {
+	if a.compare.commitFilter.narrows() {
+		a.loadMoreCompareMatches()
+		return
+	}
 	reader, ok := a.session.(moreCompareCommitsSession)
 	state := &a.compare.commits
 	if !ok || state.moreLoading || !a.compareCommitsMore() {
@@ -259,6 +263,8 @@ type compareShownKey struct {
 	tab, read, equivalent int
 	query                 string
 	hide                  bool
+	// filter is the read of the filter dialog's matches, 0 without a filter.
+	filter uint64
 }
 
 // compareCommitsShown is the commits of the chosen tab that match the search.
@@ -267,7 +273,10 @@ func (a *app) compareCommitsShown() []repository.Commit {
 	state := &a.compare.commits
 	side := a.compareCommitsSide()
 	key := compareShownKey{a.compare.tab, len(side), len(state.equivalent), strings.ToLower(strings.TrimSpace(a.compare.commitSearch)),
-		state.hideEquivalent && len(state.equivalent) > 0}
+		state.hideEquivalent && len(state.equivalent) > 0, 0}
+	if a.compare.commitFilter.narrows() {
+		key.filter = a.compare.commitFilter.token
+	}
 	if key.query == "" && !key.hide && state.shown.key.query == "" && !state.shown.key.hide {
 		state.shown = compareShownCommits{key, side}
 		return side

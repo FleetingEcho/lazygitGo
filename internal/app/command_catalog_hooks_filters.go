@@ -91,6 +91,8 @@ func (a *app) pageHasFilter() bool {
 	case sectionGraph, sectionHistory, sectionBranches, sectionReflog, sectionTags, sectionStash,
 		sectionWorktrees, sectionSubmodules, sectionPullRequests:
 		return true
+	case sectionCompare:
+		return a.canFilterCompareCommits()
 	case sectionIssues:
 		return a.canFilterIssues()
 	}
@@ -104,6 +106,10 @@ func (a *app) openPageFilter() {
 		a.openCommitFilter(a.workspaceTab)
 	case sectionBranches:
 		a.openCommitFilter(sectionBranches)
+	case sectionCompare:
+		if a.canFilterCompareCommits() {
+			a.openCommitFilter(sectionCompare)
+		}
 	case sectionReflog:
 		a.openReflogFilter()
 	case sectionPullRequests:
@@ -144,6 +150,8 @@ func (a *app) pageFilterActive() bool {
 		return len(commitFilterParts(a.historyFilter.applied)) > 0
 	case sectionBranches:
 		return len(commitFilterParts(a.branchFilter)) > 0 || len(a.branchListFilterApplied.parts()) > 0
+	case sectionCompare:
+		return a.canFilterCompareCommits() && a.compare.commitFilter.narrows()
 	case sectionReflog:
 		return len(a.reflogFilterApplied.parts()) > 0
 	case sectionPullRequests:
@@ -165,6 +173,8 @@ func (a *app) clearPageFilter() {
 	case sectionBranches:
 		a.clearCommitFilter(sectionBranches)
 		a.clearBranchListFilter()
+	case sectionCompare:
+		a.clearCommitFilter(sectionCompare)
 	case sectionReflog:
 		a.clearReflogFilter()
 	case sectionPullRequests:

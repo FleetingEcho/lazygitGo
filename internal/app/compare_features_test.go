@@ -45,6 +45,17 @@ func (s *compareFeaturesSession) MoreCompareCommits(_ context.Context, exclude, 
 	return []repository.Commit{{Hash: "a0", ShortHash: "a0", Subject: "oldest"}}, false, nil
 }
 
+func (s *compareFeaturesSession) SearchCompareCommits(_ context.Context, exclude, include string, filter repository.CommitFilter, skip int) ([]repository.Commit, bool, error) {
+	s.calls.record("compare-search:" + exclude + ":" + include + ":" + filter.Path)
+	if include == "pin-main" {
+		return []repository.Commit{{Hash: "b1", ShortHash: "b1", Subject: "other"}}, false, nil
+	}
+	if skip > 0 {
+		return []repository.Commit{{Hash: "a0", ShortHash: "a0", Subject: "oldest"}}, false, nil
+	}
+	return []repository.Commit{{Hash: "a1", ShortHash: "a1", Subject: "first change"}}, true, nil
+}
+
 func compareFeaturesApp(t *testing.T, to string) (*harness, *callRecorder) {
 	t.Helper()
 	h, calls := menuTestAppWithCalls(t)
@@ -101,6 +112,50 @@ func TestCompareCommitsSearchHidePickedAndLoadMore(t *testing.T) {
 	h.waitFor(t, "the next commits", func() bool { return len(a.compareCommitsShown()) == 3 })
 	if a.compareCommitsMore() || !calls.has("compare-more:pin-main:pin-feature") {
 		t.Errorf("more %v, calls %q", a.compareCommitsMore(), calls.all())
+	}
+}
+
+func TestCompareCommitsTakeTheFilterDialog(t *testing.T) {
+	h, calls := compareFeaturesApp(t, "feature")
+	a := h.app
+	hashes := func() string {
+		var found []string
+		for _, commit := range a.compareCommitsShown() {
+			found = append(found, commit.Hash)
+		}
+		return strings.Join(found, " ")
+	}
+	if err := h.tester.Click("Filter commits"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	if !a.filterOpen || a.filterTarget != sectionCompare || h.tester.HasText("Only on one side") {
+		t.Fatalf("open %v for %d: %q", a.filterOpen, a.filterTarget, h.texts())
+	}
+	a.commitFilterDraft().Path = "src/a.go"
+	a.applyCommitFilter()
+	h.waitFor(t, "the matches", func() bool { return hashes() == "a1" })
+	h.refresh()
+	if !calls.has("compare-search:pin-main:pin-feature:src/a.go") || !h.tester.HasText("src/a.go") || a.historyFilter.applied.Path != "" {
+		t.Errorf("calls %q, texts %q", calls.all(), h.texts())
+	}
+	a.loadMoreCompareCommits()
+	h.waitFor(t, "the next matches", func() bool { return hashes() == "a1 a0" })
+	a.compare.tab = compareTabBehind
+	a.chooseCompareTab()
+	h.waitFor(t, "the other side's matches", func() bool { return hashes() == "b1" })
+	if !calls.has("compare-search:pin-feature:pin-main:src/a.go") {
+		t.Errorf("calls %q", calls.all())
+	}
+	a.compare.tab = compareTabAhead
+	a.chooseCompareTab()
+	h.waitFor(t, "the first side again", func() bool { return hashes() == "a1" })
+	a.beginCompare()
+	h.waitFor(t, "the same filter after a refresh", func() bool { return hashes() == "a1" })
+	a.clearCommitFilter(sectionCompare)
+	h.refresh()
+	if commit, _ := a.compareCommitsSelected(); hashes() != "a2 a1" || commit.Hash != "a1" {
+		t.Errorf("cleared: %q, chosen %q", hashes(), commit.Hash)
 	}
 }
 

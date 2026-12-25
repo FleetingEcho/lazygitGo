@@ -52,6 +52,10 @@ type comparisonState struct {
 
 	// commitSearch narrows the commit tabs.
 	commitSearch string
+	// commitFilter is the filter dialog's choices for them, read by Git for
+	// the tab filterTab names.
+	commitFilter commitQuery
+	filterTab    compareTab
 
 	fileSearch  string
 	fileRows    []fileTreeRow
@@ -128,6 +132,7 @@ func (a *app) resetComparison() {
 	a.compare.filesError = ""
 	a.compare.reviewed, a.compare.reviewBusy = nil, false
 	a.compare.commitSearch = ""
+	a.compare.commitFilter.reset()
 	a.stopCompareRefSearch()
 	a.compare.ambiguous = nil
 	a.compare.fileSearch = ""
@@ -179,6 +184,7 @@ func (a *app) beginCompare() {
 	a.compare.reviewed, a.compare.reviewBusy = nil, false
 	a.compare.appliedBase = ""
 	a.resetCompareCommits()
+	a.dropCompareMatches()
 	a.compare.filesLoading = true
 	a.compare.filesError = ""
 	a.compare.ambiguous = nil
@@ -245,6 +251,7 @@ func (a *app) beginCompare() {
 				a.setCompareCommits(comparison)
 			}
 			a.restoreComparePlace()
+			a.readCompareFilter(a.compare.place.commit)
 			a.rememberCompareRefs(from, to)
 			a.requestCompareReviewed()
 			if pinned && haveCommits {
@@ -272,6 +279,7 @@ func (a *app) rememberComparePlace(from, to string) {
 	if from != a.compare.appliedFrom || to != a.compare.appliedTo || a.compare.mode != a.compare.appliedMode {
 		a.compare.place = comparePlace{}
 		a.compare.commitSearch = ""
+		a.compare.commitFilter.reset()
 		return
 	}
 	if a.compare.files == nil {

@@ -54,6 +54,9 @@ func pageCommitFilter(filter repository.CommitFilter, target int) repository.Com
 	if target == sectionBranches {
 		filter.Branch = ""
 	}
+	if target == sectionCompare {
+		filter.Branch, filter.Raw, filter.Symmetric = "", "", false
+	}
 	if target != sectionGraph {
 		filter.IncludeInternalRefs = false
 	}

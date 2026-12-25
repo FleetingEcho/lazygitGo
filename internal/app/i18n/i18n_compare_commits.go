@@ -38,6 +38,7 @@ var compareCommitsTranslations = []struct {
 	{"Working tree, with uncommitted changes", "工作区（含未提交的改动）", "工作區（含未提交的變更）", "作業ツリー（未コミットの変更を含む）", "Árbol de trabajo, con cambios sin confirmar", "Arbre de travail, avec les modifications non validées"},
 	{"+%d picked", "另有 %d 个已拣选", "另有 %d 個已揀選", "ほか %d 件は取り込み済み", "+%d ya aplicados", "+%d déjà repris"},
 	{"Picked", "已拣选", "已揀選", "取り込み済み", "Ya aplicado", "Déjà repris"},
+	{"Narrow these commits by message, hash, author and path.", "按提交信息、哈希、作者和路径筛选这些提交。", "依訊息、雜湊、作者和路徑篩選這些提交。", "メッセージ、ハッシュ、作成者、パスでこれらのコミットを絞り込みます。", "Filtra estos commits por mensaje, hash, autor y ruta.", "Filtrez ces commits par message, hash, auteur et chemin."},
 	{"Hide picked", "隐藏已拣选", "隱藏已揀選", "取り込み済みを隠す", "Ocultar ya aplicados", "Masquer les commits repris"},
 	{"The other side has a commit with the same change, as a cherry-pick leaves it", "另一边有改动相同的提交，例如经过 cherry-pick", "另一邊有變更相同的提交，例如經過 cherry-pick", "反対側に同じ変更のコミットがあります（チェリーピックなど）", "El otro lado tiene un commit con el mismo cambio, como el que deja un cherry-pick", "L’autre côté a un commit avec la même modification, comme après un cherry-pick"},
 	{"Base (merge target)", "基准（合入目标）", "基準（合併目標）", "ベース（マージ先）", "Base (destino de la fusión)", "Base (cible de la fusion)"},
