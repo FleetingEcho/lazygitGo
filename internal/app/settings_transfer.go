@@ -109,7 +109,8 @@ var settingRules = func() map[string]settingRule {
 		"EditorInlayHints", "EditorSemanticHighlighting", "EditorMinimap", "EditorStickyScroll", "EditorErrorLens",
 		"EditorErrorLensSeverities", "EditorErrorLensStatusBar", "EditorErrorLensHideInExplorer", "AutoSaveDelay", "EditorFormatOnSave",
 		"EditorOrganizeImportsOnSave", "EditorWordCompletionOff", "EditorLinkedEditingOff", "EditorRulers", "MarkdownPreview",
-		"MarkdownEditing", "MarkdownImages", "MarkdownLineHeight", "MarkdownFontSize", "MarkdownContentWidth")
+		"MarkdownEditing", "MarkdownImages", "MarkdownLineHeight", "MarkdownFontSize", "MarkdownContentWidth",
+		"MarkdownSpellingOff")
 	portable(transferKeys, "DisableShortcuts", "GlobalShortcut", "EditorKeyBindings", "KeyBindings", "DisabledKeys", "PinnedCommands")
 	portable(transferSnippets, "EditorSnippets")
 	portable(transferHosting, "HostingAccounts", "IssueTrackers")
