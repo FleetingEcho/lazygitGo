@@ -421,7 +421,7 @@ func (a *app) effectEditorResult() {
 // backdropEffects are the effects of the app itself, with "" for none.
 var backdropEffects = [...][2]string{{"", "None"}, {"stars", "Stars"}, {"rain", "Rain"}, {"snow", "Snow"}, {"petals", "Cherry blossom"},
 	{"leaves", "Falling leaves"}, {"bubbles", "Bubbles"}, {"fireflies", "Fireflies"}, {"lanterns", "Sky lanterns"}, {"aurora", "Aurora"},
-	{"ink", "Ink landscape"}, {"circuit", "Power lines"}, {"fireworks", "Fireworks"}}
+	{"ink", "Ink landscape"}, {"bamboo", "Bamboo shadows"}, {"koi", "Koi pond"}, {"country", "Medieval country"}, {"circuit", "Power lines"}, {"fireworks", "Fireworks"}}
 
 // backdropNames are their names.
 func backdropNames() []string {
