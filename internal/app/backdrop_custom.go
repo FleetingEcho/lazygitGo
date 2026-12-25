@@ -560,10 +560,10 @@ func (e *effectProgram) paintIn(p *ui.Painter, theme *ui.Theme, sheet ui.Rect, s
 			e.canvas = ui.NewCanvas(w, h)
 		}
 		e.shown = now
-		e.canvas.Draw(p, func(cp *ui.Painter) {
+		e.canvas.Draw(p, safeCanvas(func(cp *ui.Painter) {
 			defer keepEffectFault(&e.fault)
 			e.shader.Draw(cp, ui.Rect{W: float32(w), H: float32(h)}, shader.Options{Uniforms: now.uniforms(nil)})
-		})
+		}))
 	}
 	bitmap := e.canvas.Bitmap()
 	if e.still != nil {

@@ -92,10 +92,10 @@ func (g *effectStill) canvasSize(w, h, scale float32, gpu bool) (int, int) {
 func (g *effectStill) draw(p *ui.Painter, w, h int, piece [4]float32, fault *string) *ui.Canvas {
 	canvas := ui.NewCanvas(w, h)
 	now := g.shown
-	canvas.Draw(p, func(cp *ui.Painter) {
+	canvas.Draw(p, safeCanvas(func(cp *ui.Painter) {
 		defer keepEffectFault(fault)
 		g.shader.Draw(cp, ui.Rect{W: float32(w), H: float32(h)}, shader.Options{Uniforms: now.uniforms(map[string]any{"StillPiece": piece[:]})})
-	})
+	}))
 	return canvas
 }
 
@@ -140,14 +140,14 @@ func (g *effectStill) bitmap(p *ui.Painter, now effectMoment, fault *string) *ui
 	}
 	g.sharp = ui.NewCanvas(wide, tall)
 	pieces := g.pieces
-	g.sharp.Draw(p, func(cp *ui.Painter) {
+	g.sharp.Draw(p, safeCanvas(func(cp *ui.Painter) {
 		for n, piece := range pieces {
 			x, y := corner(n)
 			pw, ph := piece.Size()
 			at := ui.Rect{W: float32(pw), H: float32(ph)}
 			cp.ImageRegion(piece.Bitmap(), at, ui.Rect{X: float32(x), Y: float32(y), W: at.W, H: at.H}, ui.ImageOptions{})
 		}
-	})
+	}))
 	g.quick, g.pieces = g.sharp, nil
 	return g.sharp.Bitmap()
 }
@@ -186,12 +186,12 @@ func (e *effectProgram) showOverStill(p *ui.Painter, sheet ui.Rect, still, movin
 			e.both = ui.NewCanvas(w, h)
 		}
 		e.bothOf, e.bothAt = parts, e.shown
-		e.both.Draw(p, func(cp *ui.Painter) {
+		e.both.Draw(p, safeCanvas(func(cp *ui.Painter) {
 			for _, part := range parts {
 				pw, ph := part.Size()
 				cp.ImageRegion(part, ui.Rect{W: float32(pw), H: float32(ph)}, whole, ui.ImageOptions{})
 			}
-		})
+		}))
 	}
 	p.ImageRegion(e.both.Bitmap(), whole, sheet, ui.ImageOptions{Tint: s.RGBA(255, 255, 255, strength)})
 }
