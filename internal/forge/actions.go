@@ -165,6 +165,8 @@ type adapter interface {
 	standing(context.Context, ChangeRequest) (Standing, error)
 	perform(context.Context, ChangeRequest, Action) error
 	mutate(context.Context, ChangeRequest, Mutation) error
+	// commentText is what a comment says on the server now.
+	commentText(context.Context, ChangeRequest, Discussion) (string, error)
 	createOptions(context.Context) (CreateOptions, error)
 	create(context.Context, NewRequest) (ChangeRequest, error)
 	review(context.Context, ChangeRequest, Review) error

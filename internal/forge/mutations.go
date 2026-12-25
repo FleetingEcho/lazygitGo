@@ -39,6 +39,10 @@ type Mutation struct {
 	HeadSHA    string
 	// Verdict is the one to take back.
 	Verdict Verdict
+	// WasBody is what the reader was shown of a comment that is edited without
+	// a look at it in a box. The edit is refused when the server has another
+	// text by now. It is empty where that does not matter.
+	WasBody string
 }
 
 // LineTarget is what a comment on the diff is about. A line is numbered on
@@ -118,7 +122,18 @@ func (c *cliClient) Mutate(ctx context.Context, request ChangeRequest, mutation 
 			return errors.New("this comment cannot be deleted")
 		}
 	}
-	return c.change(ctx, request, func(a adapter) error { return a.mutate(ctx, request, mutation) })
+	return c.change(ctx, request, func(a adapter) error {
+		if mutation.Kind == MutationEdit && mutation.WasBody != "" {
+			now, err := a.commentText(ctx, request, mutation.Discussion)
+			if err != nil {
+				return err
+			}
+			if !sameText(now, mutation.WasBody) {
+				return ErrTextChanged
+			}
+		}
+		return a.mutate(ctx, request, mutation)
+	})
 }
 
 func (a githubAdapter) mutate(ctx context.Context, request ChangeRequest, mutation Mutation) error {
@@ -171,16 +186,21 @@ func (a giteaAdapter) mutate(ctx context.Context, request ChangeRequest, mutatio
 	return nil
 }
 
+// githubCommentPath is the address of a comment. Those on the diff and on the
+// conversation are different objects.
+func githubCommentPath(comment Discussion) string {
+	kind := "issues"
+	if comment.Kind == DiscussionCode {
+		kind = "pulls"
+	}
+	return "repos/{owner}/{repo}/" + kind + "/comments/" + comment.CommentID
+}
+
 func githubMutationArgs(request ChangeRequest, mutation Mutation) ([]string, error) {
 	base := fmt.Sprintf("repos/{owner}/{repo}/pulls/%d", request.Number)
 	switch mutation.Kind {
 	case MutationDelete, MutationEdit:
-		// Comments on the diff and on the conversation are different objects.
-		kind := "issues"
-		if mutation.Discussion.Kind == DiscussionCode {
-			kind = "pulls"
-		}
-		endpoint := "repos/{owner}/{repo}/" + kind + "/comments/" + mutation.Discussion.CommentID
+		endpoint := githubCommentPath(mutation.Discussion)
 		if mutation.Kind == MutationEdit {
 			return writeAPIArgsMethod("PATCH", endpoint, "body", mutation.Body), nil
 		}
