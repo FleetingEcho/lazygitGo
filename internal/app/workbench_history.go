@@ -38,7 +38,8 @@ func (a *app) workbenchCommits(w *workbenchState) {
 		if now == "" {
 			return
 		}
-		if now != w.historyRow {
+		again := now == w.historyRow
+		if !again {
 			w.historyRow, w.historyHash = now, ""
 		} else if w.historyHash != "" {
 			// The same row's history came back after a refresh: the commit that
@@ -57,7 +58,9 @@ func (a *app) workbenchCommits(w *workbenchState) {
 		}
 		first := w.currentLog().commits[0]
 		w.logSel = 0
-		w.logList.ScrollTo(0, s.Start)
+		if !again {
+			w.logList.ScrollTo(0, s.Start)
+		}
 		if w.cv != nil {
 			a.openWorkbenchCommit(w, first)
 		}

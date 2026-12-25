@@ -204,7 +204,12 @@ func newApp(opener repositoryOpener) *app {
 		}
 		return rebaseStepLabel(steps[row])
 	}
-	a.commitList.EndReached = func(int) { a.requestMoreCommits() }
+	a.commitList.loadAtEnd(func() bool {
+		if isCommitSection(a.workspaceTab) && a.commitQueryFor(a.workspaceTab).narrows() {
+			return a.commitQueryFor(a.workspaceTab).loading
+		}
+		return a.commitsLoading
+	}, a.requestMoreCommits)
 	a.commitList.Key = func(row int) any {
 		commits := a.visibleCommits()
 		if row < 0 || row >= len(commits) {
@@ -246,7 +251,7 @@ func newApp(opener repositoryOpener) *app {
 		return entry.ref()
 	}
 	a.branchCommitList.Selected = &a.selectedBranchCommit
-	a.branchCommitList.EndReached = func(int) {
+	a.branchCommitList.loadAtEnd(func() bool { return a.branchCommitsLoading || a.branchCommitsLoadingMore }, func() {
 		if entry, ok := a.chosenTrackingBranch(); ok {
 			a.requestMoreBranchCommits("refs/remotes/" + entry.ref())
 			return
@@ -254,7 +259,7 @@ func newApp(opener repositoryOpener) *app {
 		if a.selectedBranch >= 0 && a.selectedBranch < len(a.snapshot.Branches) {
 			a.requestMoreBranchCommits(a.snapshot.Branches[a.selectedBranch].Name)
 		}
-	}
+	})
 	a.branchCommitList.Key = func(row int) any { return a.commitRowKey(a.branchCommits, row) }
 	a.branchCommitFileList.Selected = &a.selectedBranchCommitFileRow
 	a.branchCommitFileList.Key = func(row int) any { return fileTreeKey(a.branchCommitFileRows, row) }

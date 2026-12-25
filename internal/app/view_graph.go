@@ -646,12 +646,20 @@ func childrenBeforeParents(commits []repository.Commit) bool {
 // Until the commit is among those read, nothing is marked as done.
 func (a *app) selectGraphHead(commits []repository.Commit) {
 	head := a.snapshot.HeadHash
+	if head != a.graphHeadWanted {
+		a.graphHeadWanted, a.graphHeadMoves = head, a.commitList.moves
+	}
 	if head == "" || head == a.graphHeadSeen || a.graphFilter.loading {
 		return
 	}
 	for index, commit := range commits {
 		if commit.Hash == head {
 			a.graphHeadSeen = head
+			if a.graphHeadMoves != a.commitList.moves {
+				// Found further down by a reader who has scrolled there: the
+				// list stays where they are.
+				return
+			}
 			a.selectedCommit = index
 			a.commitList.ScrollTo(index, s.Center)
 			return

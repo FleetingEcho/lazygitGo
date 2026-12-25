@@ -235,6 +235,27 @@ func (a *app) applyDefaultCommitFilters(snapshot repository.Snapshot) {
 	a.openDefaultCommitFilters(branch)
 }
 
+// applyLateCommitFilters is applyDefaultCommitFilters for the details of a
+// repository already on screen. A reader who has scrolled its commits by then
+// keeps them, where they are, until the filtered ones are read.
+func (a *app) applyLateCommitFilters(snapshot repository.Snapshot) {
+	target, rows := a.workspaceTab, a.visibleCommits()
+	reading := isCommitSection(target) && len(rows) > 0 && a.commitList.touched()
+	a.applyDefaultCommitFilters(snapshot)
+	query := a.commitQueryFor(target)
+	if !reading || !query.loading || !query.narrows() {
+		return
+	}
+	// The read that has just begun is not to scroll to the top.
+	a.commitList.moves++
+	query.matches = rows
+	a.forgetGraphLayout()
+	if len(rows) > query.limit {
+		query.limit = len(rows)
+		a.runCommitFilterMode(target, commitHashAt(rows, a.selectedCommit), false)
+	}
+}
+
 // openGraphAllBranches opens the Graph on every branch: no filter, and the
 // Graph's own read of the log. It is the Graph's default when the setting asks
 // for it, and then no checkout moves it.
@@ -555,6 +576,7 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 	baseRead := query.base
 	session := a.session
 	repositoryGeneration := a.generation
+	moves := a.commitList.moves
 	ctx, cancel := context.WithCancel(a.snapshot.ReadContext(a.repositoryWork.Context()))
 	tokens := make([]uint64, len(targets))
 	for i, target := range targets {
@@ -590,9 +612,9 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 				}
 				if held > 0 && err == nil {
 					// The page starts at the last commit held. Another one there
-					// means the history has moved: read it again from the top.
+					// means the history has moved: read it all again. What is
+					// listed stays until then, under the reader.
 					if kept <= 0 || len(query.matches) < kept || len(page) == 0 || page[0].Hash != query.matches[kept-1].Hash {
-						query.matches, query.base = nil, 0
 						a.readCommitQueries(selectedHash, resetScroll, 0, target)
 						continue
 					}
@@ -603,7 +625,7 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 					query.loading = false
 					continue
 				}
-				a.publishCommitFilter(target, selectedHash, limit-(query.base-baseRead), resetScroll, page, err)
+				a.publishCommitFilter(target, selectedHash, limit-(query.base-baseRead), resetScroll && a.commitList.moves == moves, page, err)
 				if held > 0 && err == nil {
 					a.slideCommitWindow(target)
 				}
@@ -702,8 +724,9 @@ func (a *app) publishCommitFilter(target int, selectedHash string, limit int, re
 			}
 			// The list takes in the rows it has just been given at its next
 			// layout, so a scroll to one of them is asked again once it has.
+			moves := a.commitList.moves
 			reveal := func() {
-				if a.workspaceTab == target {
+				if a.workspaceTab == target && a.commitList.moves == moves {
 					if index := selectedCommitIndex(a.visibleCommits(), hash); commitHashAt(a.visibleCommits(), index) == hash && a.selectedCommit == index {
 						a.commitList.ScrollTo(index, s.Center)
 					}

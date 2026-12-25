@@ -718,6 +718,10 @@ type app struct {
 	// graphHeadSeen is the HEAD commit the Graph last selected and scrolled to,
 	// so a checkout moves the selection once and the user's own choices stay.
 	graphHeadSeen string
+	// graphHeadWanted is the HEAD commit it is to go to, and graphHeadMoves how
+	// often the user had scrolled by then: once they scroll, it does not.
+	graphHeadWanted string
+	graphHeadMoves  uint64
 	// graphTrace is the commit whose line the Graph highlights, if any.
 	graphTrace graphTraceState
 	// graphPan and graphPaneSize place the Graph's window onto its lanes,

@@ -364,7 +364,7 @@ func queueScroll(list *listState, row, count int) {
 		return
 	}
 	// The old element may still be attached until the next frame.
-	list.pending, list.pendingRow, list.pendingAlign = true, min(row, count-1), s.Start
+	list.queue(min(row, count-1), s.Start)
 }
 
 // ofBranch says the position was on the branch whose commits are read by name.

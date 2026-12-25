@@ -337,7 +337,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		// checkout is known, retain its identity on its recent-repository card.
 		a.rememberOpened(a.path)
 		if !branchFromCore && !a.resume.active {
-			a.applyDefaultCommitFilters(a.snapshot)
+			a.applyLateCommitFilters(a.snapshot)
 		}
 		a.snapshotSeq++
 		if !hadCommitPage {
@@ -753,7 +753,11 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 		a.selectedCommit = 0
 	}
 	// A new repository has not shown its HEAD yet: the Graph scrolls to it and selects it.
-	a.graphHeadSeen = ""
+	a.graphHeadSeen, a.graphHeadWanted = "", ""
+	for _, list := range []*listState{&a.commitList, &a.branchCommitList, &a.reflogList, &a.fileList, &a.stagedList, &a.mergeList,
+		&a.branchList, &a.branchRemoteList, &a.stashList, &a.tagList, &a.worktreeList, &a.submoduleList} {
+		list.forgetPlace()
+	}
 	a.branchSearch = ""
 	a.selectedBranchRow, a.selectedBranch, a.selectedRemoteRef, a.branchRemoteSel = -1, -1, "", -1
 	a.branchGroupCollapsed = [2]bool{}
