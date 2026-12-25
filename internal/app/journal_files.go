@@ -268,7 +268,7 @@ func (a *app) journalDetailViewState() commitDetailViewState {
 			a.journalFileMenu(m, file, services)
 		},
 		fileNote:     func(_ repository.Commit, path string, selected func() bool) { a.journalFileNote(path, selected) },
-		filesActions: a.journalFilesFilterButton,
+		filesActions: []headerAction{a.journalFilesFilterAction()},
 		linesUnknown: true,
 		diffNote:     func() string { return v.diff.note },
 		// Its files are not a commit's, so nothing is read of one.
@@ -287,7 +287,10 @@ func (a *app) journalFilesAndDiff(preview *repository.OperationPreview) {
 	commit := func() (repository.Commit, bool) {
 		return repository.Commit{Hash: journalCommitHash(v.previewOf)}, true
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
+	// A band of its own keeps the diff's buttons apart from the file list's,
+	// which stand right below them.
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.NoShrink(true), s.Padding(5, 8), s.Background(s.Palette.Surface),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })).Children(func() {
 		a.diffViewOptionsWith(a.commitDetailsLayoutControl, false)
 		ui.Text(tr("Now → taken back")).Style(s.Grow(1), s.MinWidth(0), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…"),
 			s.TextColor(s.Palette.TextMuted), smallText(1))
@@ -383,11 +386,43 @@ func (a *app) journalFileNote(path string, selected func() bool) {
 			return s.TextColor(on)
 		})
 	}
-	switch file.State {
-	case repository.PreviewNewer:
-		pillBadge(tr("Changed since")).Style(s.NoShrink(true), look(func(t *ui.Theme) s.Color { return t.Warning }, true))
-	case repository.PreviewSame:
-		ui.Text(tr("Same")).Style(s.NoShrink(true), smallText(2), look(func(t *ui.Theme) s.Color { return t.TextMuted }, false))
+	v := &a.journal
+	// A narrow list needs its room for the names: a dot says it was changed,
+	// and the tick that cannot be set that the file is the same.
+	ui.DynamicOn(live(func() bool {
+		beside := a.commitDetailsLayout != commitDetailsTopBottom && !a.commitDetailsNarrow[&v.filesWidth]
+		return beside && v.filesWidth < 240
+	}), func(narrow bool) {
+		warning := func(t *ui.Theme) s.Color { return t.Warning }
+		switch {
+		case file.State == repository.PreviewNewer && narrow:
+			ui.Text("●").Tooltip(tr("Changed since")).Style(s.NoShrink(true), smallText(3), look(warning, false))
+		case file.State == repository.PreviewNewer:
+			pillBadge(tr("Changed since")).Style(s.NoShrink(true), look(warning, true))
+		case file.State == repository.PreviewSame && !narrow:
+			ui.Text(tr("Same")).Style(s.NoShrink(true), smallText(2), look(func(t *ui.Theme) s.Color { return t.TextMuted }, false))
+		}
+	})
+}
+
+func (a *app) journalFilesFilterAction() headerAction {
+	v := &a.journal
+	return headerAction{
+		icon: filterIcon, on: func() bool { return v.show != journalEveryFile },
+		button: a.journalFilesFilterButton,
+		menu: func(m *ui.Menu) *ui.MenuItem {
+			return m.Submenu(tr("File filters"), func(sub *ui.Menu) {
+				for i, name := range journalFileFilters {
+					filter := journalFileFilter(i)
+					count := v.countFiles(filter)
+					if count == 0 && filter != journalEveryFile {
+						continue
+					}
+					sub.Item(tr(name)).Trailing(fmt.Sprint(count)).Radio(v.show == filter).
+						OnClick(handler(func() { a.showJournalFiles(filter) }))
+				}
+			})
+		},
 	}
 }
 

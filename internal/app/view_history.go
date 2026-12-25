@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -966,9 +967,9 @@ type commitDetailViewState struct {
 	// fileLead puts a control before its name.
 	fileNote func(commit repository.Commit, path string, selected func() bool)
 	fileLead func(path string)
-	// filesActions adds controls to the file list's header, and filesBar a line
+	// filesActions adds buttons to the file list's header, and filesBar a line
 	// under it.
-	filesActions func()
+	filesActions []headerAction
 	filesBar     func()
 	// linesUnknown leaves out the lines added and deleted, which this source
 	// does not count.
@@ -1379,9 +1380,8 @@ func (a *app) commitFileColumn(commit func() repository.Commit, state commitDeta
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Gap(6)).Children(func() {
 		a.keyboardBar("files", ui.Row().Style(s.Align(s.Center), s.Gap(4)), func() {
 			ui.Icon(folderIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
-			ui.Text(tr(cmp.Or(state.filesTitle, "Diff"))).Style(s.FontWeight(s.Bold))
-			pillBadge(live(func() string { return strconv.Itoa(len(files())) }))
-			ui.Spacer()
+			ui.Text(tr(cmp.Or(state.filesTitle, "Diff"))).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+			pillBadge(live(func() string { return strconv.Itoa(len(files())) })).Style(s.NoShrink(true))
 			// Made anew as the files arrive, which can be after the commit
 			// is chosen, and as loading them all counts their lines.
 			type counted struct {
@@ -1402,13 +1402,12 @@ func (a *app) commitFileColumn(commit func() repository.Commit, state commitDeta
 			}), func(counted) {
 				a.largeCommitBadge(ui.Untrack(commit), ui.Untrack(files), state)
 			})
-			if state.filesActions != nil {
-				state.filesActions()
-			}
-			a.commitFileFinderButton()
-			a.fileTreeModeButton()
 			a.delayedSpinner("commit-files-header", func() bool { return *state.filesLoading }, "Loading commit details")
-			paneCollapseButton(state.filesCollapsed, "Collapse changed files").Style(s.Margin(0, 8, 0, 0))
+			// A narrow list keeps its title on one line: the buttons without
+			// room go into the "⋯" menu.
+			headerActions(append(slices.Clone(state.filesActions), a.commitFileFinderAction(1), a.fileTreeModeAction(2)), nil, func() {
+				paneCollapseButton(state.filesCollapsed, "Collapse changed files").Style(s.Margin(0, 8, 0, 0))
+			})
 		})
 		a.commitFileFinderRow(files)
 		if state.filesBar != nil {
