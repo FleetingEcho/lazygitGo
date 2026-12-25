@@ -34,7 +34,6 @@ func (a *app) issuesView() {
 
 func (a *app) issueListPane() {
 	st := &a.issues
-	muted := s.TextColor(s.Palette.TextMuted)
 	islandCard(ui.Column().Style(s.Grow(1), s.Gap(8), s.Padding(12))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 			ui.Icon(issueIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Accent))
@@ -42,7 +41,7 @@ func (a *app) issueListPane() {
 			// The tabs give the totals once those are known.
 			ui.Show(liveBool(func() bool { return len(st.items) > 0 && st.counts == nil }), func() {
 				pillBadge(live(func() string {
-					if st.more {
+					if st.next != "" {
 						return strconv.Itoa(len(st.items)) + "+"
 					}
 					return strconv.Itoa(len(st.items))
@@ -103,19 +102,13 @@ func (a *app) issueListPane() {
 				}
 				issueEmpty(checkCircleIcon, s.Palette.Success, tr(title), tr(hint), a.otherHostedProjects)
 			default:
-				st.list.NearEnd = 2
-				st.list.EndReached = func(int) { a.loadMoreIssues() }
+				st.list.LoadMore, st.list.MayLoad = a.loadMoreIssues, a.mayLoadMoreIssues
 				st.list.Selected = &st.selected
 				st.list.Chosen = func(int) { a.loadIssueDetail(false) }
 				a.keyboardList(&st.list, func() []forge.Issue { return st.items },
 					func(i forge.Issue) int { return i.Number }, a.issueRow).
 					Style(s.Grow(1), s.MinHeight(0), s.Gap(hostingRowGap))
-				ui.Show(liveBool(func() bool { return st.loading }), func() {
-					ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						ui.Spinner().Label(tr("Fetching"))
-						ui.Text(tr("Fetching…")).Style(muted)
-					})
-				})
+				hostingListFoot(func() bool { return st.loading || st.loadingMore }, &st.moreErr, a.loadMoreIssues)
 			}
 		})
 	})

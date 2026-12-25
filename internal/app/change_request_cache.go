@@ -21,6 +21,7 @@ const (
 type changeRequestListing struct {
 	items             []forge.ChangeRequest
 	page              int
+	next              string
 	more              bool
 	readOnly          string
 	provider          forge.Provider
@@ -93,7 +94,7 @@ func putBounded[T any](entries *map[string]T, key string, value T, at func(T) ti
 func (a *app) storeChangeRequestListing(at time.Time) {
 	cr := &a.changeRequests
 	putBounded(&cr.cache.lists, cr.shownKey, changeRequestListing{
-		items: slices.Clone(cr.items), page: cr.page, more: cr.more, readOnly: cr.readOnly,
+		items: slices.Clone(cr.items), page: cr.page, next: cr.next, more: cr.more, readOnly: cr.readOnly,
 		provider: cr.provider, newURL: cr.newURL, issuesURL: cr.issuesURL, at: at,
 	}, func(l changeRequestListing) time.Time { return l.at })
 }
@@ -151,7 +152,7 @@ func (a *app) showChangeRequests() {
 	cr.shownKey, cr.shownQuery = key, query
 	cr.checkedAt, cr.checking = listing.at, false
 	cr.items = slices.Clone(listing.items)
-	cr.page, cr.more, cr.readOnly = listing.page, listing.more, listing.readOnly
+	cr.page, cr.next, cr.more, cr.readOnly = listing.page, listing.next, listing.more, listing.readOnly
 	cr.provider, cr.newURL, cr.issuesURL = listing.provider, listing.newURL, listing.issuesURL
 	cr.loading, cr.loaded = false, true
 	cr.loadingMore, cr.moreErr = false, ""
