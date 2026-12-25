@@ -149,6 +149,10 @@ func decodeMarkdownPicture(data []byte) (markdownPicture, error) {
 		(config.Width <= 0 || config.Height <= 0 || int64(config.Width) > maxMarkdownPixels/int64(config.Height)) {
 		return markdownPicture{}, errMarkdownPicturePixels
 	}
+	if moving, ok := ui.DecodeAnimatedGIF(data); ok {
+		w, h := moving.Size()
+		return markdownPicture{moving, float32(w), float32(h)}, nil
+	}
 	bitmap, err := ui.DecodeBitmapScaled(data, maxMarkdownPreviewSide)
 	if err != nil {
 		// As in ui.DecodeImage, keep vector images at their intrinsic size.
@@ -166,8 +170,8 @@ func decodeMarkdownPicture(data []byte) (markdownPicture, error) {
 		return markdownPicture{bitmap, float32(w), float32(h)}, nil
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
-	// GIF metadata describes the animation's canvas. MyGo shows its first
-	// frame, which can have different dimensions from the canvas.
+	// GIF metadata describes the animation's canvas. One that does not play
+	// shows its first frame, which can have different dimensions from it.
 	if err != nil || format == "gif" || max(config.Width, config.Height) <= maxMarkdownPreviewSide {
 		return markdownPicture{bitmap, float32(w), float32(h)}, nil
 	}
