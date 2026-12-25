@@ -355,12 +355,12 @@ func (e *scriptProgram) collect(p *ui.Painter, wait time.Duration) (done bool, e
 			picture.canvas = ui.NewCanvas(picture.w, picture.h)
 		}
 		var fault string
-		picture.canvas.Draw(p, func(cp *ui.Painter) {
+		picture.canvas.Draw(p, safeCanvas(func(cp *ui.Painter) {
 			defer keepEffectFault(&fault)
 			look := e.look(ui.Rect{W: list.w, H: list.h}, 1, true)
 			look.whole = true
 			list.draw(cp, look)
-		})
+		}))
 		if fault != "" {
 			return true, &effectError{text: fault}
 		}
@@ -448,12 +448,12 @@ func (e *scriptProgram) soften(p *ui.Painter) error {
 	}
 	e.softOf = e.shown
 	var fault string
-	e.soft.Draw(p, func(cp *ui.Painter) {
+	e.soft.Draw(p, safeCanvas(func(cp *ui.Painter) {
 		defer keepEffectFault(&fault)
 		look := e.look(ui.Rect{W: float32(wide), H: float32(tall)}, 1, shadersRun(p))
 		look.scale = float32(scale * sharp)
 		e.frame.draw(cp, look)
-	})
+	}))
 	if fault != "" {
 		return &effectError{text: fault}
 	}

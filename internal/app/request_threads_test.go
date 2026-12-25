@@ -51,7 +51,7 @@ func TestDiscussionsShowUnderTheirLines(t *testing.T) {
 	if note, ok := notes["t1"]; len(notes) != 1 || !ok || note.Side != editor.DiffNew || note.Line != 1 {
 		t.Fatalf("notes.txt has %+v", notes)
 	}
-	if !h.tester.HasText("why from branch?") {
+	if !h.reads("why from branch?") {
 		t.Fatalf("the discussion is not drawn: %q", h.texts())
 	}
 	if measured := cr.threadHeights["t1"]; measured <= 0 || notes["t1"].Height != measured {

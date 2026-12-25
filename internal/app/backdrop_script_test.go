@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -25,12 +26,18 @@ func waitsForScripts(t testing.TB) {
 	t.Cleanup(func() { scriptPatience = kept })
 }
 
-// The country is the same, to the last pixel, from its one file as from the app's own
+// The country is the same, to the last pixel on amd64, from its one file as from the app's own
 // code: in either theme, on the GPU's way and the other, at any time of any tales,
 // in the window and in a panel of it.
 func TestMedievalAloneIsTheSame(t *testing.T) {
 	waitsForScripts(t)
 	source := medievalSource(t)
+	// Other processors than amd64 may multiply and add in one step in the app's own
+	// code, which rounds once. A script takes the two one by one, so a few edges differ.
+	allowed := 0
+	if runtime.GOARCH != "amd64" {
+		allowed = 500 // of 2304000 values
+	}
 	before := shadersRun
 	t.Cleanup(func() { shadersRun = before })
 	for _, look := range []struct {
@@ -106,7 +113,7 @@ func TestMedievalAloneIsTheSame(t *testing.T) {
 					}
 					plain = plain && v == pictures[0][i%4]
 				}
-				if differ > 0 || plain {
+				if differ > allowed || plain {
 					t.Errorf("at %.1f of seed %d: %d of %d values differ, plain %v", now.seconds, now.choice.seed, differ, len(pictures[0]), plain)
 				}
 				if dir := os.Getenv("MYGO_SHOTS"); dir != "" && round == 1 && look.gpu {

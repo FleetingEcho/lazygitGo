@@ -725,7 +725,7 @@ func checkEffectApart(ctx context.Context, code effectCode, known effectFlash) (
 	}
 	timed, cancel := context.WithCancel(ctx)
 	defer cancel()
-	limit := time.AfterFunc(effectCheckTime, cancel)
+	limit := safeAfterFunc(effectCheckTime, cancel)
 	defer limit.Stop()
 	shaders := code.shaders()
 	looking := func(said string) bool { return strings.HasPrefix(strings.TrimLeft(said, effectCompiled), effectLooks) }

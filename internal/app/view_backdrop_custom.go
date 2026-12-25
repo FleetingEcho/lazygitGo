@@ -248,7 +248,7 @@ func (a *app) effectEditorModal() {
 			title = "Edit background effect"
 		}
 		window := ui.Current()
-		state.preview.dark = window.Theme().Dark
+		state.preview.dark = ui.Untrack(window.Theme).Dark
 		back := modalBackdrop()
 		modalEnter(back)
 		a.registerTerminalModalShortcuts(back)
