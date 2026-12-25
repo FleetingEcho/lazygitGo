@@ -12,6 +12,10 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 )
 
+// codeBlameCardRoom is how tall the card of a usual commit gets, with its
+// description and the change to the line.
+const codeBlameCardRoom = float32(460)
+
 func codeBlameCardWidth() float32 {
 	width := ui.Untrack(ui.Current().Size().Get).Width
 	return min(float32(540), max(float32(180), width-48))
@@ -33,6 +37,9 @@ func (a *app) renderCodeBlameHover(panel ui.Element, hover *editor.HoverCard) {
 			state.minHeight = h
 		}
 	})
+	// It opens with little to show and grows as the commit is read: it asks for
+	// the room it will take, to open on the side of the line it stays on.
+	panel.SetAttachedPlacement(ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 2, Room: codeBlameCardRoom})
 	panel.Children(hover.Content)
 	// The editor drops its hover once the pointer has left it, and tells
 	// nobody: the card going is how it is known, and what it was still reading
@@ -85,8 +92,9 @@ func (a *app) codeBlameDetailsCard() {
 	}
 	// Another line's card starts at its top.
 	ui.DynamicOn(live(func() uint64 { return hover.token }), func(uint64) {
+		// Where the line has less room than that, it scrolls inside the card.
 		ui.ScrollView().Label(tr("Commit details")).Style(s.Width(cardWidth),
-			s.MaxHeight(max(float32(100), window.Height-64))).Children(content)
+			s.MaxHeight(max(float32(100), window.Height-64)), s.Shrink(1), s.MinHeight(0)).Children(content)
 	})
 }
 
