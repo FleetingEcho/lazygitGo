@@ -119,7 +119,7 @@ func (c *cliClient) countGitLab(ctx context.Context, query Query) (map[StateFilt
 	return counts, nil
 }
 
-// headerTotal finds X-Total among the response headers printed before the body.
+// headerTotal finds X-Total, or Gitea's X-Total-Count, among the response headers printed before the body.
 func headerTotal(output string) (int, bool) {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
@@ -127,7 +127,7 @@ func headerTotal(output string) (int, bool) {
 			break
 		}
 		name, value, found := strings.Cut(line, ":")
-		if !found || !strings.EqualFold(name, "X-Total") {
+		if !found || !strings.EqualFold(name, "X-Total") && !strings.EqualFold(name, "X-Total-Count") {
 			continue
 		}
 		total, err := strconv.Atoi(strings.Trim(value, " []"))

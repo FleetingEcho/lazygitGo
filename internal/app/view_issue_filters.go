@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	"github.com/egoist/mygo/ui"
 )
 
 // issueFilterValues are the filters of the issue list beyond its tabs and its
@@ -22,11 +23,13 @@ type issueFilterState struct {
 	applied, draft issueFilterValues
 	open           bool
 	err            string
+	tab            int // the tab the dialog goes to
 	// afterAt and beforeAt back the date pickers; zero means not set.
 	afterAt, beforeAt time.Time
 	// facets and milestones are the names to choose from, read once.
 	facets          forge.Facets
 	milestones      []string
+	sorts           []forge.SortField
 	loaded, loading bool
 }
 
@@ -36,9 +39,9 @@ var issueSortLabels = map[forge.SortField]string{
 	forge.SortPriority: "Priority", forge.SortTitle: "Title",
 }
 
-func issueSortChoices(provider forge.Provider) []changeRequestSortChoice {
+func issueSortChoices(fields ...forge.SortField) []changeRequestSortChoice {
 	var choices []changeRequestSortChoice
-	for _, field := range forge.IssueSorts(provider) {
+	for _, field := range fields {
 		choices = append(choices, changeRequestSortChoice{issueSortLabels[field], field})
 	}
 	return choices
@@ -48,16 +51,17 @@ func issueSortChoices(provider forge.Provider) []changeRequestSortChoice {
 func (v issueFilterValues) parts() []string {
 	parts := filterParts(filterPart{"Author", v.Author}, filterPart{"Assignee", v.Assignee}, filterPart{"Label", v.Label},
 		filterPart{"Milestone", v.Milestone}, filterPart{"Updated after", v.After}, filterPart{"Updated before", v.Before})
-	choices := append(issueSortChoices(forge.GitLab), issueSortChoices(forge.GitHub)...)
-	if order := filterOrderPart(choices, v.OrderBy, v.Sort); order != "" {
+	if order := filterOrderPart(issueSortChoices(v.OrderBy, forge.SortUpdated), v.OrderBy, v.Sort); order != "" {
 		parts = append(parts, order)
 	}
 	return parts
 }
 
-// newestFirst says that the list is in its usual order.
-func (v issueFilterValues) newestFirst() bool {
-	return (v.OrderBy == "" || v.OrderBy == forge.SortUpdated) && v.Sort != forge.SortAscending
+// issuesNewestFirst says that the list on screen has the last change first. Gitea
+// has the newest issue first instead, whatever it is asked for.
+func (a *app) issuesNewestFirst() bool {
+	v := a.issues.filters.applied
+	return a.issueProvider() != forge.Gitea && (v.OrderBy == "" || v.OrderBy == forge.SortUpdated) && v.Sort != forge.SortAscending
 }
 
 // issueQuery is what the list on screen was asked for.
@@ -86,7 +90,7 @@ func (a *app) openIssueFilters() {
 		return
 	}
 	f := &a.issues.filters
-	f.draft, f.err, f.open = f.applied, "", true
+	f.draft, f.tab, f.err, f.open = f.applied, a.issues.filter, "", true
 	f.afterAt, f.beforeAt = parseFilterDate(f.applied.After), parseFilterDate(f.applied.Before)
 	a.loadIssueFacets()
 }
@@ -109,6 +113,11 @@ func (a *app) loadIssueFacets() {
 		defer a.recoverBackground()
 		var reads sync.WaitGroup
 		var milestones []string
+		var sorts []forge.SortField
+		reads.Go(func() {
+			defer a.recoverBackground()
+			sorts = issues.IssueSorts(ctx)
+		})
 		reads.Go(func() {
 			defer a.recoverBackground()
 			// Without them a milestone can still be typed.
@@ -125,7 +134,7 @@ func (a *app) loadIssueFacets() {
 			}
 			f := &a.issues.filters
 			f.loading, f.loaded = false, err == nil
-			f.facets, f.milestones = facets, milestones
+			f.facets, f.milestones, f.sorts = facets, milestones, sorts
 			if err != nil {
 				a.notify("warning", "The filter suggestions could not be read", safeError(err))
 			}
@@ -169,7 +178,7 @@ func (a *app) applyIssueFilters() {
 	if f.err = filterDatesProblem(v.After, v.Before); f.err != "" {
 		return
 	}
-	f.applied, f.open = v, false
+	f.applied, f.open, a.issues.filter = v, false, f.tab
 	a.chooseIssueFilter()
 }
 
@@ -181,7 +190,8 @@ func (a *app) clearIssueFilters() {
 	a.chooseIssueFilter()
 }
 
-// clearIssueFilterForm empties the dialog; Apply is what searches.
+// clearIssueFilterForm empties the dialog, but for the state, which is a tab and
+// no filter; Apply is what searches.
 func (a *app) clearIssueFilterForm() {
 	f := &a.issues.filters
 	f.draft, f.err = issueFilterValues{}, ""
@@ -190,11 +200,15 @@ func (a *app) clearIssueFilterForm() {
 
 func (a *app) issueFilterModal() {
 	f := &a.issues.filters
+	var states []string
+	for _, tab := range issueStateTabs {
+		states = append(states, tab.label)
+	}
 	a.hostingFilterDialog(hostingFilterDialog{
 		id: "issue-filters", open: func() bool { return f.open }, title: func() string { return "Filter issues" },
 		loading: func() bool { return f.loading }, problem: func() string { return f.err },
-		fields: a.issueFilterFields,
-		apply:  a.applyIssueFilters, clear: a.clearIssueFilterForm, close: a.closeIssueFilters,
+		fields: a.issueFilterFields, states: states, state: &f.tab,
+		apply: a.applyIssueFilters, clear: a.clearIssueFilterForm, close: a.closeIssueFilters,
 	})
 }
 
@@ -221,7 +235,17 @@ func (a *app) issueFilterFields() {
 	})
 	filterUpdatedRows("Only issues updated on or after this date. Leave unset for no limit.",
 		"Only issues updated on or before this date. Leave unset for no limit.", &f.afterAt, &f.beforeAt)
-	if choices := issueSortChoices(a.issueProvider()); len(choices) > 0 {
-		filterSortRow(choices, &f.draft.OrderBy, &f.draft.Sort, false)
+	// Forgejo has an order to choose, and Gitea none: the server has to say.
+	provider := a.issueProvider()
+	sorts := func() []forge.SortField {
+		if provider == forge.Gitea {
+			return f.sorts
+		}
+		return forge.ProviderIssueSorts(provider)
 	}
+	ui.DynamicOn(live(func() bool { return len(sorts()) > 0 }), func(known bool) {
+		if known {
+			filterSortRow(issueSortChoices(sorts()...), &f.draft.OrderBy, &f.draft.Sort, false)
+		}
+	})
 }

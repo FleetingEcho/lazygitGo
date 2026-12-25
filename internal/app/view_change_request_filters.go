@@ -38,6 +38,7 @@ func changeRequestSortChoices(provider forge.Provider) []changeRequestSortChoice
 
 func (a *app) openChangeRequestFilters() {
 	a.changeRequests.filterDraft = a.changeRequests.filters
+	a.changeRequests.filterTab = a.changeRequests.filter
 	a.changeRequests.filterErr = ""
 	a.changeRequests.afterAt = parseFilterDate(a.changeRequests.filters.After)
 	a.changeRequests.beforeAt = parseFilterDate(a.changeRequests.filters.Before)
@@ -163,7 +164,7 @@ func (a *app) applyChangeRequestFilters() {
 	if a.changeRequests.filterErr = filterDatesProblem(v.After, v.Before); a.changeRequests.filterErr != "" {
 		return
 	}
-	a.changeRequests.filters = v
+	a.changeRequests.filters, a.changeRequests.filter = v, a.changeRequests.filterTab
 	a.changeRequests.filterOpen = false
 	a.searchChangeRequests()
 }
@@ -177,7 +178,8 @@ func (a *app) clearChangeRequestFilters() {
 	a.chooseChangeRequestFilter()
 }
 
-// clearChangeRequestFilterForm empties the dialog; Apply is what searches.
+// clearChangeRequestFilterForm empties the dialog, but for the state, which is a
+// tab and no filter; Apply is what searches.
 func (a *app) clearChangeRequestFilterForm() {
 	a.changeRequests.filterDraft = changeRequestFilterValues{}
 	a.changeRequests.afterAt, a.changeRequests.beforeAt = time.Time{}, time.Time{}
@@ -206,12 +208,16 @@ func changeRequestFilterTitle(provider forge.Provider) string {
 
 func (a *app) changeRequestFilterModal() {
 	state := &a.changeRequests
+	var states []string
+	for _, tab := range changeRequestFilters {
+		states = append(states, tab.label)
+	}
 	a.hostingFilterDialog(hostingFilterDialog{
 		id: "request-filters", open: func() bool { return state.filterOpen },
 		title:   func() string { return changeRequestFilterTitle(state.provider) },
 		loading: func() bool { return state.facetsLoading }, problem: func() string { return state.filterErr },
-		fields: a.changeRequestFilterFields,
-		apply:  a.applyChangeRequestFilters, clear: a.clearChangeRequestFilterForm, close: a.closeChangeRequestFilters,
+		fields: a.changeRequestFilterFields, states: states, state: &state.filterTab,
+		apply: a.applyChangeRequestFilters, clear: a.clearChangeRequestFilterForm, close: a.closeChangeRequestFilters,
 	})
 }
 

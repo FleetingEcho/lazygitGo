@@ -111,6 +111,30 @@ func TestRequestFilterMeAndOrderShowOutsideTheDialog(t *testing.T) {
 	}
 }
 
+func TestRequestFilterStateGoesToItsTab(t *testing.T) {
+	h, searched := openFilterDialog(t)
+	cr := &h.app.changeRequests
+	mustClick(t, h, "State")
+	mustClick(t, h, "Merged")
+	if cr.filterTab != 1 || cr.filter != 0 {
+		t.Fatalf("picked tab %d, on %d", cr.filterTab, cr.filter)
+	}
+	cr.filterDraft.Author = "bob"
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		h.refresh()
+		saveScreenshot(t, shots, "request-filter-state", h.tester)
+	}
+	mustClick(t, h, "Apply")
+	if got := searched(); cr.filter != 1 || !strings.Contains(got, "author:bob") || h.app.changeRequestQuery().State != forge.FilterMerged {
+		t.Errorf("on tab %d, searched %q", cr.filter, got)
+	}
+	// The tab is part of neither the filters nor the searches kept.
+	h.app.clearChangeRequestFilters()
+	if cr.filter != 1 {
+		t.Errorf("clearing the filters went to tab %d", cr.filter)
+	}
+}
+
 func TestClearingTheRequestFilterFormWaitsForApply(t *testing.T) {
 	h, searched := openFilterDialog(t)
 	cr := &h.app.changeRequests

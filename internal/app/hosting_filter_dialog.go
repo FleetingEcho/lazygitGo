@@ -18,6 +18,9 @@ type hostingFilterDialog struct {
 	open   func() bool
 	title  func() string
 	fields func()
+	// states are the names of the list's tabs, and state the one to go to.
+	states []string
+	state  *int
 	// loading says that the suggestions are being read.
 	loading             func() bool
 	problem             func() string
@@ -52,6 +55,7 @@ func (a *app) hostingFilterDialog(d hostingFilterDialog) {
 								ui.Text(tr("Loading people and labels…")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 							})
 						})
+						filterStateRow(d.states, d.state)
 						d.fields()
 					})
 				})
@@ -65,6 +69,22 @@ func (a *app) hostingFilterDialog(d hostingFilterDialog) {
 				})
 			})
 		})
+	})
+}
+
+// filterStateRow chooses the tab of the list to go to.
+func filterStateRow(states []string, state *int) {
+	hostingSettingRow("State", "Which state to list. Apply switches to its tab.", func() {
+		names := make([]string, len(states))
+		for i, name := range states {
+			names[i] = tr(name)
+		}
+		chosen := bindFunc(func() string { return names[*state] }, func(v string) {
+			if i := slices.Index(names, v); i >= 0 {
+				*state = i
+			}
+		})
+		recordedInput(selectField(chosen, names)).Label(tr("State")).Style(s.Grow(1))
 	})
 }
 

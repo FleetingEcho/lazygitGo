@@ -99,6 +99,64 @@ func TestIssueCountsTakeTheFilters(t *testing.T) {
 	}
 }
 
+// Gitea and Forgejo list everything when they do not know a label or milestone.
+func TestGiteaPassingOverANameIsNoMatch(t *testing.T) {
+	r := &issueRunner{tool: giteaTool, answers: map[string]string{
+		"{repository}/issues?": `[{"number":3,"labels":[{"name":"bug"},{"name":"ui"}],"milestone":{"title":"v2"}},{"number":2,"labels":[{"name":"bug"}],"milestone":{"title":"v2"}}]`,
+	}}
+	for _, test := range []struct {
+		query IssueQuery
+		want  int
+	}{
+		{IssueQuery{}, 2}, {IssueQuery{Label: "bug"}, 2}, {IssueQuery{Milestone: "V2"}, 2}, {IssueQuery{Label: "bug", Milestone: "v2"}, 2},
+		{IssueQuery{Label: "no-such"}, 0}, {IssueQuery{Label: "bug, no-such"}, 0}, {IssueQuery{Milestone: "v3"}, 0},
+	} {
+		page, err := NewIssueClient(r).ListIssuePage(context.Background(), test.query, "", 2)
+		if err != nil || len(page.Items) != test.want || (page.Next != "") != (test.want > 0) {
+			t.Errorf("%+v listed %d, next %q, %v", test.query, len(page.Items), page.Next, err)
+		}
+	}
+	r.answers["{repository}/issues?"] = `[{"number":3,"pull_request":{},"labels":[{"name":"ui"}]}]`
+	r.calls = nil
+	requests, err := NewCLIClient(r).Search(context.Background(), Query{State: FilterOpen, Label: "no-such"}, 20)
+	if err != nil || len(requests) != 0 || len(r.calls) != 1 {
+		t.Errorf("found %d requests in %d calls, %v", len(requests), len(r.calls), err)
+	}
+}
+
+func TestOnlyForgejoOrdersItsIssues(t *testing.T) {
+	for version, want := range map[string]int{
+		"15.0.1+gitea-1.22.0": 3, "11.0.0+gitea-1.22.0": 3, "10.0.3+gitea-1.22.0": 0, "1.26.0": 0, "29.0.0+dev-661-gf2968818eb": 0, "": 0,
+	} {
+		r := &issueRunner{tool: giteaTool, answers: map[string]string{"version": `{"version":"` + version + `"}`}}
+		if got := NewIssueClient(r).IssueSorts(context.Background()); len(got) != want {
+			t.Errorf("%q orders by %v", version, got)
+		}
+	}
+	for query, want := range map[IssueQuery]string{
+		{}: "recentupdate", {OrderBy: SortCreated}: "latest", {OrderBy: SortCreated, Sort: SortAscending}: "oldest", {OrderBy: SortComments}: "mostcomment",
+	} {
+		if _, values := issueAddress(t, giteaTool, query); values.Get("sort") != want {
+			t.Errorf("%+v sorts by %q", query, values.Get("sort"))
+		}
+	}
+}
+
+// The total comes with a page of one issue, which also tells whether the server
+// passed over the label.
+func TestGiteaIssuesAreCountedByTheirTotal(t *testing.T) {
+	r := &issueRunner{tool: giteaTool, answers: map[string]string{
+		"--include": "X-Total-Count: 1735\n\n" + `[{"number":3,"labels":[{"name":"bug"}]}]`,
+	}}
+	for label, want := range map[string]int{"": 1735, "bug": 1735, "no-such": 0} {
+		r.calls = nil
+		counts, err := NewIssueClient(r).CountIssues(context.Background(), IssueQuery{Label: label})
+		if err != nil || counts != (IssueCounts{Open: want, Closed: want}) || len(r.calls) != 2 {
+			t.Errorf("%q: %+v in %d calls, %v", label, counts, len(r.calls), err)
+		}
+	}
+}
+
 type unknownUserRunner struct{ issueRunner }
 
 func (r *unknownUserRunner) RunHostingCommand(context.Context, string, []string) (string, error) {

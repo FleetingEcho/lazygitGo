@@ -148,7 +148,7 @@ func TestSearchGiteaPagesAndFiltersOnTheClient(t *testing.T) {
 func TestSearchGiteaUsesIssueSearchForText(t *testing.T) {
 	inZone(t, 0)
 	runner := giteaRunner(map[string]string{
-		"{repository}/issues":  `[{"number":7,"pull_request":{"merged":false}},{"number":8,"pull_request":null}]`,
+		"{repository}/issues":  `[{"number":7,"pull_request":{"merged":false},"labels":[{"name":"bug"}]},{"number":8,"pull_request":null,"labels":[{"name":"bug"}]}]`,
 		"{repository}/pulls/7": giteaPullJSON(7, "Edit notes", "open", false, "feature/seed"),
 	})
 	items, err := NewCLIClient(runner).Search(context.Background(), Query{Text: "notes", Assignee: "ada", Label: "bug", UpdatedAfter: "2026-12-01"}, 20)

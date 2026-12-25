@@ -473,7 +473,7 @@ func (a *app) checkIssues(returned bool) {
 	st.checking = true
 	started := time.Now()
 	token, detailToken, generation, current := st.token, st.detailToken, a.generation, slices.Clone(st.items)
-	query, newestFirst := a.issueQuery(), st.filters.applied.newestFirst()
+	query, newestFirst := a.issueQuery(), a.issuesNewestFirst()
 	selected, chosen := a.selectedIssue()
 	shown := st.detail
 	ctx := a.issueWorkContext()

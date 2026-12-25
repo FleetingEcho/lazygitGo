@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	"github.com/egoist/mygo/ui"
 )
 
 // filterSession also answers what the filter dialog asks, and notes what the
@@ -122,6 +123,42 @@ func TestIssueFilterFormWaitsForApplyAndChecksItsDates(t *testing.T) {
 	}
 }
 
+func TestIssueFilterStateGoesToItsTab(t *testing.T) {
+	h, session := openIssueFilterDialog(t)
+	st := &h.app.issues
+	pick := func(state string) {
+		t.Helper()
+		mustClick(t, h, "State")
+		mustClick(t, h, state)
+	}
+	pick("All")
+	if st.filters.tab != 2 || st.filter != 0 {
+		t.Fatalf("picked tab %d, on %d", st.filters.tab, st.filter)
+	}
+	// Neither leaving the dialog nor emptying it changes the tab.
+	mustClick(t, h, "Cancel")
+	h.app.openIssueFilters()
+	h.refresh()
+	if st.filter != 0 || st.filters.tab != 0 {
+		t.Fatalf("cancelling left the tabs at %d and %d", st.filter, st.filters.tab)
+	}
+	pick("All")
+	mustClick(t, h, "Clear all")
+	st.filters.draft.Author = "bob"
+	mustClick(t, h, "Apply")
+	h.waitFor(t, "the list", func() bool { return !st.loading })
+	h.refresh()
+	issueShot(t, h, "issues-filter-state")
+	if got := session.last("list:search("); st.filter != 2 || !strings.Contains(got, "is:issue author:bob") {
+		t.Errorf("on tab %d, listed with %q", st.filter, got)
+	}
+	st.filter = 1
+	h.app.openIssueFilters()
+	if st.filters.tab != 1 {
+		t.Errorf("the dialog does not follow the tabs: %d", st.filters.tab)
+	}
+}
+
 func TestIssueOrderKeepsTheCounts(t *testing.T) {
 	h, session := openIssueFilterDialog(t)
 	f := &h.app.issues.filters
@@ -138,6 +175,25 @@ func TestIssueOrderKeepsTheCounts(t *testing.T) {
 	}
 	if got := session.last("graphql"); !strings.Contains(got, "field:COMMENTS") {
 		t.Errorf("listed with %q", got)
+	}
+}
+
+func TestIssueOrderIsOfferedWhereTheServerHasOne(t *testing.T) {
+	a := newApp(fakeOpener{})
+	a.changeRequests.provider = forge.Gitea
+	a.issues.filters.open = true
+	tester := ui.NewTester(a.issueFilterModal, 900, 760)
+	t.Cleanup(tester.Close)
+	redraw()
+	tester.Frame()
+	if tester.HasText("Sort by") {
+		t.Error("Gitea has no order to choose")
+	}
+	a.issues.filters.sorts = forge.ProviderIssueSorts(forge.Gitea)
+	redraw()
+	tester.Frame()
+	if !tester.HasText("Sort by") {
+		t.Error("Forgejo's order is not offered")
 	}
 }
 
