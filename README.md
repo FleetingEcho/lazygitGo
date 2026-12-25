@@ -36,6 +36,25 @@ A native desktop client for Git and [Jujutsu (jj)](https://github.com/jj-vcs/jj)
 
 You get the commit graph, line-by-line staging, conflict resolution next to the diff and pull request review, with a code editor and terminal in the same window. It also opens repositories on an SSH host, in a Docker or Podman container, or inside WSL.
 
+## Screenshots
+
+Click a picture to see it in full size. The snow and the lanterns are two of the twelve [background effects](#make-it-yours).
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/Changes.png"><img src="docs/screenshots/Changes.png" alt="Changes: stage by file, hunk or line beside the diff"></a><br><sub><b>Changes</b>: stage by file, hunk or line beside the diff</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/Graph.png"><img src="docs/screenshots/Graph.png" alt="Graph: follow one branch line, with the commit's diff next to it"></a><br><sub><b>Graph</b>: follow one branch line, with the commit's diff next to it</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/Code.png"><img src="docs/screenshots/Code.png" alt="Editor: split files, blame on the line and a terminal at the side"></a><br><sub><b>Editor</b>: split files, blame on the line and a terminal at the side</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/PR.png"><img src="docs/screenshots/PR.png" alt="Pull requests: description, commits, changes and checks"></a><br><sub><b>Pull requests</b>: description, commits, changes and checks</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/Issue.png"><img src="docs/screenshots/Issue.png" alt="Issues: search, read and comment beside the code"></a><br><sub><b>Issues</b>: search, read and comment beside the code</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/Homepage.png"><img src="docs/screenshots/Homepage.png" alt="Home: open a folder, an SSH host, a container or WSL"></a><br><sub><b>Home</b>: open a folder, an SSH host, a container or WSL</sub></td>
+  </tr>
+</table>
+
 ## lazygitGo and Lazygit
 
 **[Lazygit](https://github.com/jesseduffield/lazygit) handles many of the core Git operations. lazygitGo builds a complete desktop client on top.** Lazygit is a popular terminal interface for Git; we compile its well-tested command code into the app as a Go library, so there is nothing extra to install.
@@ -59,6 +78,7 @@ You get the commit graph, line-by-line staging, conflict resolution next to the 
 - **Guard rails:** hooks that check a commit or push before it happens.
 - **Scale:** loading tuned for histories with more than a million commits.
 - **Jujutsu:** support for jj repositories, which run on `jj` itself.
+- **A look of your own:** themes, animated background effects and your own picture behind the panels.
 
 ## Platform support
 
@@ -90,6 +110,16 @@ A repository can also name another issue tracker, so that `ABC-123` in a commit 
 - **Conflicts.** Resolve beside the diff with Base, Current and Incoming, step by step if you want. A solution can be reused when the same conflict returns.
 - **Recovery.** Undo, redo, Reflog and a **Safety Journal** that can bring back discarded lines or the state before a hard reset.
 
+### Pull requests and issues
+
+- **One inbox.** Requests waiting for your review, yours and those assigned to you, from every repository in one list.
+- **Review in one go.** Collect comments on lines, suggest changes and send them all with one verdict ¹.
+- **Through to the merge.** Create a request, read its CI logs, re-run what failed, and merge it now or once the checks pass.
+- **Its code in one click.** Open a request in a worktree of its own, also from a fork. Your current work stays as it is.
+- **Issues.** Read, write and comment beside the code, and set labels, assignees and milestones ¹.
+
+What works on which server is in [Platform support](#platform-support), and ¹ means the version after v1.52.0 here too.
+
 ### Branches, worktrees and remotes
 
 - **Branches.** See before merging whether it fast-forwards and which files would conflict. Pin and group branches, push or sync a whole stack, and find squash-merged ones to delete together.
@@ -102,7 +132,7 @@ A repository can also name another issue tracker, so that `ABC-123` in a commit 
 ### Code, terminal and remote hosts
 
 - **Workbench.** Every repository on your machine, with its worktrees and branches, on one page to search, filter and compare.
-- **Editor.** More than 30 language servers, most of which the app can download, with completion, rename, quick fixes and a Problems list. Markdown can be edited as rich text.
+- **Editor.** More than 30 language servers, most of which the app can download, with completion, rename, quick fixes and a Problems list. Stay on a server's latest version or pick another, insert your own snippets, and format with Prettier, Ruff or any other command ¹. Markdown can be edited as rich text.
 - **Markdown.** Complete links to files with `[[` and people or days with `@`, check spelling with the system's dictionaries, sort tables, and export a document as one HTML file with its local pictures. READMEs show as on GitHub, with their badges, GIFs and videos ([details](docs/guide.md#writing-markdown)).
 - **[Flit code search](#flit-code-search).** Plain text or regular expressions across local, SSH and container code. The index updates as you or an AI assistant edit.
 - **Terminal.** On any side of the window, with tabs and splits.
@@ -123,8 +153,15 @@ Git LFS management and everything in this section come with the version after v1
 ### Make it yours
 
 - **Command Palette and keys.** Reach every action, branch, commit, file and setting from one box, rebind the keys and add commands of your own.
-- **Look.** More than 30 light and dark themes or one of your own, and a dozen background effects, from snow to fireworks.
+- **Themes.** More than 30 light and dark ones, or one of your own. Set the accent color, fonts, corners, shadows and the space between panels too.
+- **Background effects.** Twelve animated scenes behind the window: stars, rain, snow that piles up, cherry blossom, falling leaves, bubbles, fireflies, sky lanterns, an aurora, an ink landscape, power lines and fireworks.
+- **Your own picture.** Put a PNG, JPEG, GIF, WebP or BMP behind Home, and behind open repositories too ¹.
+- **Panels that let it through.** Choose how strongly the picture shows and how solid Home's panels are, down to fully clear. One button leaves only the background on screen ¹.
+- **Effects of your own.** Write a small shader in the built-in editor with a live preview, or copy a prompt and let an AI write it. It is checked before it runs, for code that would hold up the graphics card and for quick flashing, and cannot read files or use the network ¹ ([details](docs/guide.md#your-own-background-effects)).
+- **A tidy Home.** Move repositories you would rather not show to **More**, a folded row at the end of the recent list ¹.
 - **Languages.** English, 简体中文, 繁體中文, 日本語, 한국어, Español and Français.
+
+¹ In the version after v1.52.0.
 
 The [guide](docs/guide.md) explains the workflows in detail.
 
