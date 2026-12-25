@@ -118,17 +118,26 @@ func followSettings(current func() *app) {
 			window.SetThemes(themeForSettingsCached(a.settings, false), themeForSettingsCached(a.settings, true))
 		}
 	}))
+	background := func() {
+		a := current()
+		if a == nil {
+			return
+		}
+		a.syncHomeBackground()
+		if a.syncWindowPicture() {
+			// What shows it may have looked already in this turn.
+			window.Post(safeEvent0(a.changed))
+		}
+	}
 	ui.Watch(func() int { return uiRevision().Get() }, safeEvent2(func(_, _ int) {
 		if a := current(); a != nil {
 			quitOnClose = a.settings.QuitOnClose
 			a.applyBufferFonts()
-			a.syncHomeBackground()
-			if a.syncWindowPicture() {
-				// What shows it may have looked already in this turn.
-				window.Post(safeEvent0(a.changed))
-			}
+			background()
 		}
 	}))
+	// Nothing may have changed yet when the window comes up.
+	window.Post(safeEvent0(background))
 }
 
 // frame is one page. A fault while it is made or follows its state must not

@@ -939,10 +939,7 @@ func (a *app) appearanceSettings() {
 // whole Appearance page visible; Wrap on the setting row handles narrow windows.
 func (a *app) homeBackgroundPreview() {
 	ui.DynamicOn(live(func() *ui.Bitmap {
-		if a.settingsUI.homeBackgroundPath != a.settings.HomeBackgroundPath {
-			return nil
-		}
-		return a.settingsUI.homeBackground
+		return a.homePicture()
 	}), func(image *ui.Bitmap) {
 		if image != nil {
 			ui.Image(image).Fit(ui.Cover).Role(ui.RoleImage).Label(tr("Home background preview")).

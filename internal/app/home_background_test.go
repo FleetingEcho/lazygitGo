@@ -21,9 +21,7 @@ import (
 // forgetSharedHomeBackground empties the decoded-picture cache the tabs share, so
 // a test that counts or blocks decodes sees its own.
 func forgetSharedHomeBackground() {
-	sharedHomeBackground.Lock()
-	sharedHomeBackground.bitmap = nil
-	sharedHomeBackground.Unlock()
+	forgetHomePicture()
 }
 
 func writeHomeBackgroundPNG(t *testing.T, path string) []byte {
@@ -583,9 +581,9 @@ func TestShutdownRejectsAndRetriesHomeBackgroundLoad(t *testing.T) {
 	}
 
 	// Closing a repository returns to Home in a standalone app, so the empty
-	// pending marker must allow that still-live page to load the image again.
+	// pending marker must allow that still-live page to have the image again,
+	// which is there without another read.
 	a.syncHomeBackground()
-	updated.waitForUpdate(t)
 	if a.settingsUI.homeBackground == nil || a.settingsUI.homeBackgroundPath != path {
 		t.Fatal("Home could not retry its background load after shutdown")
 	}

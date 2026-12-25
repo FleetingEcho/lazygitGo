@@ -5,10 +5,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"os"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
@@ -46,6 +50,95 @@ var sharedHomeBackground struct {
 	sync.Mutex
 	digest [sha256.Size]byte
 	bitmap *ui.Bitmap
+	// packed is a small copy that bitmap's pixels are made of again, until the
+	// bitmap has taken it.
+	packed []byte
+}
+
+// readHomePicture is the shared picture with the file it came from, for the UI
+// thread, which cannot wait for the lock while another tab decodes.
+type readHomePicture struct {
+	path   string
+	bitmap *ui.Bitmap
+	// released is set once the app's memory no longer has its pixels.
+	released atomic.Bool
+}
+
+var lastHomePicture atomic.Pointer[readHomePicture]
+
+// forgetHomePicture lets go of the shared picture and its memory.
+func forgetHomePicture() {
+	lastHomePicture.Store(nil)
+	sharedHomeBackground.Lock()
+	held := sharedHomeBackground.bitmap != nil
+	sharedHomeBackground.bitmap, sharedHomeBackground.packed = nil, nil
+	sharedHomeBackground.Unlock()
+	if held {
+		releaseMemory()
+	}
+}
+
+// packPicture encodes img for its pixels to be made again: about a tenth of
+// their size, or nil if that fails.
+func packPicture(img image.Image) []byte {
+	if img == nil {
+		return nil
+	}
+	var data bytes.Buffer
+	var err error
+	if opaque, ok := img.(interface{ Opaque() bool }); ok && opaque.Opaque() {
+		err = jpeg.Encode(&data, img, &jpeg.Options{Quality: 92})
+	} else {
+		err = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&data, img)
+	}
+	if err != nil {
+		return nil
+	}
+	return data.Bytes()
+}
+
+// homePictureUploads is how long a new picture has to get to the graphics card,
+// before its pixels in the app's own memory go.
+var homePictureUploads = 2 * time.Second
+
+// releaseHomePixels lets the pixels of the picture go from the app's memory: the
+// graphics card has them, and they are made again of the small copy if it ever
+// needs them another time. It runs on the UI thread.
+func releaseHomePixels(bitmap *ui.Bitmap) {
+	sharedHomeBackground.Lock()
+	packed := sharedHomeBackground.packed
+	if sharedHomeBackground.bitmap != bitmap {
+		packed = nil
+	}
+	if packed != nil {
+		sharedHomeBackground.packed = nil
+	}
+	sharedHomeBackground.Unlock()
+	if packed == nil {
+		return
+	}
+	bitmap.ReleasePixelsWith(func() (image.Image, error) {
+		img, _, err := image.Decode(bytes.NewReader(packed))
+		return img, err
+	})
+	if last := lastHomePicture.Load(); last != nil && last.bitmap == bitmap {
+		last.released.Store(true)
+	}
+	releaseMemory()
+}
+
+// releaseHomePixelsSoon is releaseHomePixels once bitmap has shown.
+func (a *app) releaseHomePixelsSoon(bitmap *ui.Bitmap) {
+	if last := lastHomePicture.Load(); last == nil || last.bitmap != bitmap || last.released.Load() {
+		return
+	}
+	time.AfterFunc(homePictureUploads, func() {
+		defer a.recoverBackground()
+		a.updateChanged(func() bool {
+			releaseHomePixels(bitmap)
+			return false
+		})
+	})
 }
 
 // readHomeBackground validates the file's bytes, not just its extension. The
@@ -80,9 +173,14 @@ func readHomeBackground(path string) (*ui.Bitmap, error) {
 	sharedHomeBackground.Lock()
 	defer sharedHomeBackground.Unlock()
 	if sharedHomeBackground.bitmap != nil && sharedHomeBackground.digest == digest {
+		lastHomePicture.Store(&readHomePicture{path: path, bitmap: sharedHomeBackground.bitmap})
 		return sharedHomeBackground.bitmap, nil
 	}
 	bitmap, err := decodeHomeBackground(data)
+	var packed []byte
+	if err == nil {
+		packed = packPicture(bitmap.Image())
+	}
 	// Decoding a large photograph needs several times the picture's own size
 	// for a moment; give that memory back now rather than keeping it as idle heap.
 	data = nil
@@ -90,7 +188,8 @@ func readHomeBackground(path string) (*ui.Bitmap, error) {
 	if err != nil {
 		return nil, errors.New("Choose a valid PNG, JPEG, GIF, WebP, or BMP image")
 	}
-	sharedHomeBackground.digest, sharedHomeBackground.bitmap = digest, bitmap
+	sharedHomeBackground.digest, sharedHomeBackground.bitmap, sharedHomeBackground.packed = digest, bitmap, packed
+	lastHomePicture.Store(&readHomePicture{path: path, bitmap: bitmap})
 	return bitmap, nil
 }
 
@@ -156,6 +255,7 @@ func (a *app) browseHomeBackground() {
 			a.settingsUI.homeBackgroundFailed = ""
 			a.settingsUI.homeBackgroundPath = path
 			a.settingsUI.homeBackground = bitmap
+			a.releaseHomePixelsSoon(bitmap)
 			a.settings.HomeBackgroundPath = path
 			a.saveSettings()
 			a.notify("success", "Home background updated", path)
@@ -193,6 +293,9 @@ func (a *app) syncHomeBackground() {
 			a.settingsUI.homeBackgroundPending = ""
 			a.settingsUI.homeBackgroundFailed = ""
 		}
+		if lastHomePicture.Load() != nil {
+			forgetHomePicture()
+		}
 		return
 	}
 	// A picture that is turned off is not held. Settings still reads it, for
@@ -202,6 +305,15 @@ func (a *app) syncHomeBackground() {
 		return
 	}
 	if a.settingsUI.homeBackgroundPath == path && a.settingsUI.homeBackground != nil {
+		return
+	}
+	if shared := a.homePicture(); shared != nil {
+		// Another tab has read it.
+		a.settingsUI.homeBackgroundGeneration++
+		a.settingsUI.homeBackground, a.settingsUI.homeBackgroundPath = shared, path
+		a.settingsUI.homeBackgroundPending, a.settingsUI.homeBackgroundFailed = "", ""
+		// The one who read it may be gone.
+		a.releaseHomePixelsSoon(shared)
 		return
 	}
 	a.settingsUI.homeBackground = nil
@@ -228,30 +340,51 @@ func (a *app) syncHomeBackground() {
 			}
 			a.settingsUI.homeBackgroundPath = path
 			a.settingsUI.homeBackground = bitmap
+			a.releaseHomePixelsSoon(bitmap)
 		})
 	}()
+}
+
+// leaveHomePicture has a tab that goes out of sight hold no picture of its own:
+// it takes the shared one as it comes back, and would keep an old one until then.
+func (a *app) leaveHomePicture() {
+	a.settingsUI.homeBackgroundGeneration++
+	a.settingsUI.homeBackground = nil
+	a.settingsUI.homeBackgroundPath, a.settingsUI.homeBackgroundPending = "", ""
 }
 
 // releaseHomeBackground drops the decoded picture, and any read of it under
 // way, keeping the setting.
 func (a *app) releaseHomeBackground() {
-	if a.settingsUI.homeBackground == nil && a.settingsUI.homeBackgroundPending == "" {
+	if a.settingsUI.homeBackground == nil && a.settingsUI.homeBackgroundPending == "" && lastHomePicture.Load() == nil {
 		return
 	}
 	a.settingsUI.homeBackgroundGeneration++
 	a.settingsUI.homeBackground = nil
 	a.settingsUI.homeBackgroundPath = ""
 	a.settingsUI.homeBackgroundPending = ""
-	sharedHomeBackground.Lock()
-	sharedHomeBackground.bitmap = nil
-	sharedHomeBackground.Unlock()
-	releaseMemory()
+	forgetHomePicture()
+}
+
+// homePicture is the image the settings name, once this tab or another has read
+// it, and nil before: a new tab shows it at once.
+func (a *app) homePicture() *ui.Bitmap {
+	path := a.settings.HomeBackgroundPath
+	if path == "" {
+		return nil
+	}
+	if a.settingsUI.homeBackground != nil && a.settingsUI.homeBackgroundPath == path {
+		return a.settingsUI.homeBackground
+	}
+	if last := lastHomePicture.Load(); last != nil && last.path == path {
+		return last.bitmap
+	}
+	return nil
 }
 
 // homePictureShows reports whether there is a Home image on screen.
 func (a *app) homePictureShows() bool {
-	return !a.settings.HomeBackgroundDisabled && a.settingsUI.homeBackground != nil &&
-		a.settingsUI.homeBackgroundPath != "" && a.settingsUI.homeBackgroundPath == a.settings.HomeBackgroundPath
+	return !a.settings.HomeBackgroundDisabled && a.homePicture() != nil
 }
 
 // homePanelSolid is how solid the launcher's panels are. Over a Home image or a
@@ -292,7 +425,7 @@ func (a *app) homeBackgroundView() {
 			if !a.homePictureShows() {
 				return picture{}
 			}
-			return picture{a.settingsUI.homeBackground, float64(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))}
+			return picture{a.homePicture(), float64(normalizeHomeBackgroundOpacity(a.settings.HomeBackgroundOpacity))}
 		}, func(p picture) {
 			if p.image == nil {
 				return
