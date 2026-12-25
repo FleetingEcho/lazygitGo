@@ -594,8 +594,12 @@ type app struct {
 	draftEditors  map[string]*draftEditor
 	writingSource bool
 	// draftFiles are the files added to drafts not yet posted.
-	draftFiles      draftFileStore
-	commentPictures pictureCache
+	draftFiles draftFileStore
+	// uploadKinds is what the server takes in a draft, and hostingAccessRevision
+	// counts the changes to the access it is asked with.
+	uploadKinds           uploadKindsState
+	hostingAccessRevision int
+	commentPictures       pictureCache
 	// smallToolbarActions makes the buttons drawn through renderActionControl
 	// smaller while the conflict toolbar is being built.
 	smallToolbarActions bool
