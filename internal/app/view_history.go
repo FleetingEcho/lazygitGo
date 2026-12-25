@@ -11,7 +11,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -68,7 +67,6 @@ type commitMessageDetailState struct {
 	height          float32
 	heightByCommit  map[string]float32
 	raw             bool
-	markdown        *markdown.Options
 	scroll          *ui.ScrollState
 	cancel          context.CancelFunc
 	generation      uint64

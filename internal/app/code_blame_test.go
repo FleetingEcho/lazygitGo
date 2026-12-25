@@ -1117,7 +1117,7 @@ func TestCodeBlameCardRendersTheDescriptionAsMarkdownWithARawToggle(t *testing.T
 	h.app.openCodeBlameDetails(document, 0)
 	h.waitFor(t, "the commit details", func() bool { return !h.app.codeBlameHover.loading })
 	h.refresh()
-	if h.tester.HasText("**bold words**") || !h.tester.HasText("bold words") {
+	if h.reads("**bold words**") || !h.reads("bold words") {
 		t.Fatalf("the description was not rendered as Markdown: %q", h.texts())
 	}
 	if err := h.tester.Click("Show raw commit message"); err != nil {

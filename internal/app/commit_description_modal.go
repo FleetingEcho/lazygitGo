@@ -3,7 +3,6 @@ package app
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
@@ -19,13 +18,11 @@ type commitDescriptionModalState struct {
 	commit      repository.Commit
 	description string
 	raw         bool
-	markdown    *markdown.Options
 }
 
 func (a *app) openCommitDescription(commit repository.Commit, description string, raw bool) {
 	a.descriptionModal = commitDescriptionModalState{
 		open: true, commit: commit, description: description, raw: raw,
-		markdown: &markdown.Options{WrapCode: true},
 	}
 }
 
@@ -46,7 +43,7 @@ func (a *app) commitDescriptionModal() {
 						ui.Text(shown.description).Selectable().Style(s.Width(s.Fill), s.MinWidth(0))
 						return
 					}
-					markdown.View(shown.description, shown.markdown)
+					a.commitText(shown.description, a.issueRules())
 				})
 			})
 			ui.Row().Style(s.Gap(4), s.NoShrink(true)).Children(func() {

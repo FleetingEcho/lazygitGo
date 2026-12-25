@@ -9,7 +9,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/markdown"
 )
 
 // codeBlameCardRoom is how tall the card of a usual commit gets, with its
@@ -314,10 +313,7 @@ func (a *app) codeBlameDescription(window ui.Size) {
 			ui.Text(hover.description).Selectable().Style(s.Width(s.Fill), s.MinWidth(0))
 			return
 		}
-		if hover.markdown == nil {
-			hover.markdown = &markdown.Options{WrapCode: true}
-		}
-		markdown.View(hover.description, hover.markdown)
+		a.commitText(hover.description, a.issueRules())
 	})
 }
 
