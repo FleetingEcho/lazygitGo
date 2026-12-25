@@ -193,6 +193,14 @@ Cliquez sur votre nom au bas de la barre latérale pour voir avec quelle identit
 
 Un commit précédent contient une erreur ? Indexez la correction, puis choisissez **Absorber les modifications indexées** dans **⋯ → Commit** ou dans la palette de commandes. L’aperçu montre le commit qui a touché en dernier les lignes de chaque bloc ; vous pouvez l’envoyer vers un commit plus récent ou le laisser indexé. Seuls les commits non poussés sont proposés, sauf si vous cochez **Inclure les commits poussés (nécessite un push forcé)**. Les fichiers sur disque ne changent pas et l’opération peut être annulée.
 
+### Répartir les modifications en plusieurs commits
+
+Vous avez fait plusieurs choses à la fois ? Choisissez **Répartir en plusieurs commits** dans **⋯ → Commit** ou dans la palette de commandes. Les fichiers sont regroupés selon leur nom et ce qui a déjà été validé ensemble. Déplacez des fichiers entre les commits, fusionnez-les, réordonnez-les ou laissez-en de côté, écrivez les messages, puis créez-les tous d’un coup. Si quelque chose est indexé, seul cela est réparti. Un fichier va toujours en entier dans un seul commit.
+
+### Replier un diff par fonction
+
+Le bouton **Replier les diffs par fonction**, au-dessus d’un diff, affiche chaque fonction modifiée sur une ligne avec son nom et ses lignes ajoutées et supprimées. Cliquez dessus pour lire ses modifications. Les langages courants sont pris en charge ; les modifications hors d’une fonction restent visibles.
+
 ## Historique et graphe
 
 - **Historique** : les commits de la branche courante, leurs fichiers et diffs.
@@ -546,6 +554,8 @@ Ce que chaque hook a fait (réussi, trouvé, demandé, bloqué) figure dans le j
 Les **commandes personnalisées** remplacent `{{branch}}`, `{{commit}}`, `{{file}}`, `{{root}}` et d’autres variables, et peuvent avoir des raccourcis.
 
 Si un très gros dépôt est lent, lancez **Optimiser les performances du dépôt** depuis la palette de commandes.
+
+**Bilan de santé du dépôt**, dans la palette de commandes, indique la place prise par l’historique, ses fichiers volumineux, les commits absents de tout dépôt distant, les arbres de travail sans dossier, les branches dont la branche distante a été supprimée et les vieux stashes. Rien n’est modifié ; chaque ligne mène à la page qui s’en occupe.
 
 ### Créer et tester son propre effet d’arrière-plan
 

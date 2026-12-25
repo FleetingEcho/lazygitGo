@@ -812,6 +812,7 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	a.resetCommitDetails()
 	a.stackSync.reset()
 	a.performance.reset()
+	a.closeHealth()
 	a.resetComparison()
 	a.resetChangeRequests()
 	a.resetNewRequest()

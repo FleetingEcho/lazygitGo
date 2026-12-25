@@ -131,7 +131,7 @@ A repository can also name another issue tracker, so that `ABC-123` in a commit 
 ### Changes and history
 
 - **Precise commits.** Stage, discard or stash single lines and hunks, edit code inside the diff, and tick off files as you review them. Secrets, `.env` files and files of 10 MB or more are flagged first.
-- **Diffs.** Side by side or unified, with moved lines marked, whitespace hidden if you like, and images before and after.
+- **Diffs.** Side by side or unified, folded by function if you like, with moved lines marked, whitespace hidden, and images before and after.
 - **Commit graph.** Filter by message, author, path or time. Drag a branch onto another to merge or rebase. Compare any two commits or refs.
 - **Where code came from.** Blame, the history of selected lines or one function, file history across renames, a search for the commits that changed a piece of code, and bisect that can run your test command.
 - **Reshape history.** Reword, squash, fixup, drop, reorder, absorb, cherry-pick and revert, one commit or many; interactive rebase and `rebase --onto`.

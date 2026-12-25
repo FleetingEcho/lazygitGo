@@ -315,6 +315,13 @@ func safeError(err error) string {
 	if errors.Is(err, repository.ErrNoRemote) {
 		return tr(repository.ErrNoRemote.Error())
 	}
+	var stopped *repository.SplitStoppedError
+	if errors.As(err, &stopped) {
+		return trf("%d of %d commits were made. The other files are still staged.", stopped.Done, stopped.Total) + "\n" + safeError(stopped.Err)
+	}
+	if errors.Is(err, repository.ErrSplitChanged) {
+		return tr("The branch or the changes moved since the preview. Open it again.")
+	}
 	if errors.Is(err, repository.ErrJJLineConflict) {
 		return tr("Resolve jj conflicts before viewing line history.")
 	}

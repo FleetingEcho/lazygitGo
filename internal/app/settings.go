@@ -85,6 +85,8 @@ type appSettings struct {
 	// line N" note under each end. It is off unless set: the notes add rows
 	// to the diff and rarely help.
 	ShowMovedLines bool `json:"showMovedLines"`
+	// DiffFoldFunctions folds the changes of each function in a diff.
+	DiffFoldFunctions bool `json:"diffFoldFunctions,omitempty"`
 	DiffWrap       bool `json:"diffWrap"`
 	// DiffWrapConfigured distinguishes an explicit off choice from profiles
 	// written before wrapped diffs became the default.
@@ -1197,6 +1199,9 @@ func (a *app) applySettingsChange() {
 	}
 	a.ignoreUntracked = a.settings.IgnoreUntracked
 	diffMovedLines.Store(a.settings.ShowMovedLines)
+	if diffFoldFunctions.Swap(a.settings.DiffFoldFunctions) != a.settings.DiffFoldFunctions {
+		a.foldLiveDiffs()
+	}
 	if singleFolderFoldingOff.Swap(a.settings.NoFoldSingleFolders) != a.settings.NoFoldSingleFolders {
 		// The rows built under the old choice are not the ones to show.
 		a.fileTreeRowsMemo = nil

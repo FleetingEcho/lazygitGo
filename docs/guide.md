@@ -204,6 +204,8 @@ before. Repositories on an SSH host or in a container are not found by a link.
 | Copy a reference to lines | In the editor, select lines, right-click and choose **Copy line reference**, or press `Cmd/Ctrl+Alt+C`. It copies the path and line numbers, such as `src/app.go:12-20`, to paste to a coding agent or a colleague. In **Changes**, the shortcut and the file's menu do the same for the lines picked in the diff. |
 | See how some lines came to be | In **Editor**, select lines (or put the cursor on one), right-click and choose **History of these lines**. It lists the commits that changed them, newest first, each with its change to those lines, and **Show in History** opens the commit. Save the file first. |
 | Fold fixes into earlier commits | Stage the fixes, then choose **Absorb staged changes** in **Changes → More actions → Commit** or the Command Palette. A preview shows which commit of the branch each change goes into: the newest one that touched those lines or the lines beside them. A change can go into a newer commit instead, or stay staged. New, deleted, renamed and binary files stay staged, and pushed commits are offered only when you ask. Files on disk are not changed; **Undo** takes it back. Commit hooks are not run. |
+| Split changes into several commits | Choose **Split into several commits** in **Changes → More actions → Commit** or the Command Palette. It divides what is staged, or every change when nothing is. Files are grouped by kind, name, folder and what was committed together before; move files between the commits, join or reorder them, leave some out and edit the messages, then make them all. A file goes into one commit as a whole. Commit hooks run for each commit; if one refuses, the commits before it stay and the other files remain staged. **Undo** takes the commits back. |
+| Read a long diff by function | Press **Fold diffs by function** above a diff, or run it from the Command Palette. Each changed function or type becomes one line with its name and line counts; click it to see its changes. Functions are found by how the code looks, for Go, JavaScript, TypeScript, Python, Rust, Java, C#, C, C++, Kotlin, Swift, PHP, Ruby, Scala, Dart, Lua, Zig and shell. Changes outside a function stay visible, and a diff that has only part of the file is not folded. |
 | Check a force push before making it | When the remote has commits the branch does not, the push dialog offers **Compare old and new versions**: each commit is listed as changed, new, unchanged or removed from the remote, with its author, and a changed one shows how its change differs. |
 | Resolve a repeated conflict once | Turn on **Remember conflict resolutions** in **Changes → More actions** or the Command Palette. This is Git's rerere. A conflict resolved before comes back already resolved and marked so; check it and mark it resolved, or choose **Show the conflict again**. |
 | Follow one function | Right-click inside a function in the editor and choose **Function history**. The language server says where the function is; without one, put the cursor on its name. |
@@ -1152,6 +1154,22 @@ also honor. Turning one off writes `false` locally, which also overrides a
 global value; turning off maintenance runs `git maintenance unregister`. The
 repository watcher ignores the monitor's cookie folder
 (`.git/fsmonitor--daemon`), so status queries do not trigger more refreshes.
+
+### Repository health check
+
+Run **Repository health check** from the Command Palette. It only reads:
+
+- the space the objects take, and whether Git should pack them again
+- commits of local branches that no remote has, or that there is no remote
+- worktrees whose folder is gone
+- branches whose remote branch was deleted
+- stashes older than 90 days
+- missing performance settings in a repository of 20,000 files or more
+- the 20 largest file versions over 5 MB in the history, and whether the
+  current commit still has them
+
+Each finding leads to the page or dialog that deals with it. What the remotes
+have is as of the last fetch. A partial clone lists only the files it has.
 
 ### Refresh
 

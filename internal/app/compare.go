@@ -512,12 +512,12 @@ func compareDiffActionButton(label, tooltip string, icon *ui.SVG, active bool, d
 // compact title-bar group, followed by download and fullscreen.
 func (a *app) compareDiffViewOptions(fullscreen bool) {
 	type options struct {
-		whitespace, split, connectors, wrap, moved, max, whole bool
+		whitespace, split, connectors, wrap, moved, functions, max, whole bool
 	}
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.DynamicOn(live(func() options {
 			return options{a.compare.options.IgnoreWhitespace, a.diffSplit, diffConnectors.Load(), a.diffWrap,
-				diffMovedLines.Load(), a.paneMax.on, a.diffWholeFile}
+				diffMovedLines.Load(), diffFoldFunctions.Load(), a.paneMax.on, a.diffWholeFile}
 		}), func(now options) {
 			compareDiffActionButton("Toggle whitespace-only diff changes", "Alt+W · Hide or show whitespace-only changes",
 				diffWhitespaceIcon, now.whitespace, nil, a.toggleDiffWhitespace)
@@ -547,6 +547,7 @@ func (a *app) compareDiffViewOptions(fullscreen bool) {
 				movedTooltip = "Hide the moved-line notes"
 			}
 			compareDiffActionButton("Toggle moved-line notes", movedTooltip, diffMovedLinesIcon, now.moved, nil, a.toggleDiffMovedLines)
+			compareDiffActionButton("Fold diffs by function", diffFoldFunctionsTooltip(now.functions), diffFoldFunctionsIcon, now.functions, nil, a.toggleDiffFoldFunctions)
 			compareDiffActionButton("Save diff", "Save this diff to a file", exportIcon, false, func() bool {
 				shown, ok := a.activeDiff()
 				return !ok || shown.patch == ""
