@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
@@ -146,6 +148,65 @@ func TestRemoteFormatterRunsOnTheHost(t *testing.T) {
 	h.app.location = workspace.Location{Kind: workspace.SSH, Root: "/remote/project"}
 	if _, err := h.app.formatterRuleRunner(editorFormatter{Command: "gofmt"})("/remote/project/a.go", "/remote/project", "x"); err == nil {
 		t.Fatal("a formatter ran without a connection")
+	}
+}
+
+// Each is written in a dialog of its own over Settings, one after another, and
+// Escape puts away the dialog alone.
+func TestFormattersAndSnippetsAreAddedInADialog(t *testing.T) {
+	h := menuTestApp(t)
+	a := h.app
+	a.openEditorFormatterSettings()
+	h.refresh()
+	click := func(label string) {
+		t.Helper()
+		scrollSettingIntoView(t, h.tester, h.refresh, label)
+		if err := h.tester.Click(label); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		h.refresh()
+	}
+	dialog := func(title string) bool {
+		_, ok := h.tester.AccessByRole(ui.RoleDialog, title)
+		return ok
+	}
+	for _, kind := range []struct {
+		name, empty string
+		count       func() int
+		fill        []string
+	}{
+		{"formatter", "No formatters yet. Add as many as you like, such as one for each kind of file.",
+			func() int { return len(a.settings.EditorFormatters) }, []string{"Files to format", ".x", "Formatter command", "tool -"}},
+		{"snippet", "No snippets yet. Add as many as you like.",
+			func() int { return len(a.settings.EditorSnippets) }, []string{"Snippet prefix", "x", "Snippet text", "text"}},
+	} {
+		if !h.tester.HasText(kind.empty) {
+			t.Fatalf("%s: the empty list does not say that there may be several", kind.name)
+		}
+		click("Add " + kind.name)
+		if !dialog("Add "+kind.name) || !a.settingsUI.open {
+			t.Fatalf("no dialog adds a %s", kind.name)
+		}
+		h.tester.Key(0, ui.KeyEscape)
+		h.refresh()
+		if dialog("Add "+kind.name) || !a.settingsUI.open || kind.count() != 0 {
+			t.Fatalf("Escape in the %s dialog: settings open %v, %d kept", kind.name, a.settingsUI.open, kind.count())
+		}
+		for want := 1; want <= 2; want++ {
+			click("Add " + kind.name)
+			for i := 0; i < len(kind.fill); i += 2 {
+				click(kind.fill[i])
+				h.tester.Type(kind.fill[i+1])
+				h.refresh()
+			}
+			click("Save " + kind.name)
+			if kind.count() != want || dialog("Add "+kind.name) || !a.settingsUI.open {
+				t.Fatalf("%d of %d %ss kept, settings open %v", kind.count(), want, kind.name, a.settingsUI.open)
+			}
+		}
+		if h.tester.HasText(kind.empty) {
+			t.Fatalf("the %s list says that it is empty", kind.name)
+		}
 	}
 }
 

@@ -1328,6 +1328,8 @@ func (a *app) openFormName(inline bool) string {
 		{a.term.renameID != 0 || a.term.renameGroup != 0, "terminal rename"},
 		{a.settingsUI.open && a.settingsUI.customCommandFormOpen, "custom command form"},
 		{a.settingsUI.open && a.lsp.customForm.Open, "custom language server form"},
+		{a.settingsUI.open && a.settingsUI.formatterForm.open, "formatter form"},
+		{a.settingsUI.open && a.settingsUI.snippetForm.open, "snippet form"},
 		{a.commandPromptOpen, "commandPromptOpen"},
 		{a.showBisectForm, "showBisectForm"},
 		{a.pushReview.open, "pushReview"},

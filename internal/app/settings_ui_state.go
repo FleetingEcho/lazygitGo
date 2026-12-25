@@ -85,6 +85,7 @@ func (s *settingsUIState) close() {
 	seekSetting("")
 	s.searchQuery = ""
 	s.modifiedOpen = false
+	s.formatterForm, s.snippetForm = editorFormatterForm{}, editorSnippetForm{}
 	s.closeCustomEditorForm()
 }
 

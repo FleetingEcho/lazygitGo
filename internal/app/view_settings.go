@@ -204,6 +204,33 @@ func (a *app) settingsModal() {
 	a.settingsModifiedModal()
 	a.customCommandModal()
 	a.customLanguageServerModal()
+	a.editorFormatterModal()
+	a.editorSnippetModal()
+}
+
+// settingsFormModal shows a form over Settings, which stays beneath it.
+func (a *app) settingsFormModal(open func() bool, title func() string, close func(), form func()) {
+	modalOverlay(func() bool { return a.settingsUI.open && open() }, func() {
+		title := title()
+		back := modalBackdrop()
+		modalEnter(back)
+		a.registerTerminalModalShortcuts(back)
+		back.OverlayShortcut(0, ui.KeyEscape, handler(close))
+		back.Children(func() {
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title))
+			panel.Style(s.Width(680), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Overflow(s.Scroll), s.Padding(18), s.Gap(14),
+				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
+				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
+			panel.Children(func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+					ui.Text(tr(title)).Style(s.FontSize(16), s.FontWeight(s.Bold), s.Grow(1))
+					iconButton("Close", "Escape", closeIcon, nil, close)
+				})
+				form()
+			})
+		})
+	})
 }
 
 func (a *app) settingsDialog() {
@@ -228,7 +255,7 @@ func (a *app) settingsDialog() {
 		trackUI()
 		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open ||
 			a.settingsUI.modifiedOpen || a.settingsUI.customCommandFormOpen || a.lsp.customForm.Open || a.ssh.profileFormOpen || a.identity.formOpen ||
-			a.settingsUI.themeEditorOpen || a.effectEditor.open
+			a.settingsUI.themeEditorOpen || a.effectEditor.open || a.settingsUI.formatterForm.open || a.settingsUI.snippetForm.open
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
@@ -1690,6 +1717,24 @@ func settingsChoiceCard(title, hint string, build func()) {
 			settingsNote(tr(hint), 1)
 		})
 		build()
+	})
+}
+
+// settingsEntries frames the entries of a setting that holds any number of
+// them. With none, it says that there may be several.
+func settingsEntries(count int, empty string, row func(index int)) {
+	ui.Column().Style(s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(5)).Children(func() {
+		if count == 0 {
+			ui.Text(tr(empty)).Style(s.Padding(10, 12), smallText(1), s.TextColor(s.Palette.TextMuted))
+			return
+		}
+		for index := range count {
+			line := ui.Column().Style(s.Width(s.Fill), s.Padding(6, 8, 6, 12))
+			if index > 0 {
+				line.Style(s.BorderWidth(1, 0, 0), s.BorderColor(s.Palette.Border))
+			}
+			line.Children(func() { row(index) })
+		}
 	})
 }
 

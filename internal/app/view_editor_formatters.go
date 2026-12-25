@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -75,20 +76,26 @@ func (a *app) raiseEditorFormatter(index int) {
 func (a *app) editorFormatterSettings() {
 	settingsChoiceCard("Formatters", "Choose what formats which files, such as Prettier or Ruff. The first rule that matches a file is used; without one, its language server formats it.", func() {
 		ui.DynamicOn(live(func() string { return fmt.Sprint(a.settings.EditorFormatters) }), func(string) {
-			for index, formatter := range a.settings.EditorFormatters {
-				a.editorFormatterRow(index, formatter)
-			}
-		})
-		ui.DynamicOn(live(func() bool { return a.settingsUI.formatterForm.open }), func(open bool) {
-			if open {
-				a.editorFormatterEditor()
-				return
-			}
-			ui.Row().Children(func() {
-				compactTextButton(navButton(tr("Add formatter"))).OnClick(handler(func() { a.openEditorFormatterForm(-1) }))
+			formatters := a.settings.EditorFormatters
+			settingsEntries(len(formatters), "No formatters yet. Add as many as you like, such as one for each kind of file.", func(index int) {
+				a.editorFormatterRow(index, formatters[index])
 			})
 		})
+		ui.Row().Children(func() {
+			iconTextButton("Add formatter", "", plusIcon, false, func() { a.openEditorFormatterForm(-1) })
+		})
 	})
+}
+
+// editorFormatterModal is the dialog that adds or edits one.
+func (a *app) editorFormatterModal() {
+	form := &a.settingsUI.formatterForm
+	a.settingsFormModal(func() bool { return form.open }, func() string {
+		if form.index >= 0 {
+			return "Edit formatter"
+		}
+		return "Add formatter"
+	}, a.closeEditorFormatterForm, a.editorFormatterEditor)
 }
 
 func (a *app) editorFormatterRow(index int, formatter editorFormatter) {
@@ -101,6 +108,8 @@ func (a *app) editorFormatterRow(index int, formatter editorFormatter) {
 		name, detail = tr("Do not format"), ""
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+		// The first that matches a file is used: their order counts.
+		ui.Text(strconv.Itoa(index+1)).Style(muted, smallText(1), s.MinWidth(12), s.NoShrink(true))
 		ui.Text(formatter.Files).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.Width(170), s.NoShrink(true)).Tooltip(formatter.Files)
 		ui.Text(name).Style(s.SingleLine(true), s.NoShrink(true))
 		ui.Text(detail).Style(muted, smallText(1), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(detail)

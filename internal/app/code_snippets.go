@@ -204,20 +204,26 @@ func (a *app) editorSnippetSettings() {
 			}
 			return key.String()
 		}), func(string) {
-			for index, snippet := range a.settings.EditorSnippets {
-				a.editorSnippetRow(index, snippet)
-			}
-		})
-		ui.DynamicOn(live(func() bool { return a.settingsUI.snippetForm.open }), func(open bool) {
-			if open {
-				a.editorSnippetEditor()
-				return
-			}
-			ui.Row().Children(func() {
-				compactTextButton(navButton(tr("Add snippet"))).OnClick(handler(func() { a.openEditorSnippetForm(-1) }))
+			snippets := a.settings.EditorSnippets
+			settingsEntries(len(snippets), "No snippets yet. Add as many as you like.", func(index int) {
+				a.editorSnippetRow(index, snippets[index])
 			})
 		})
+		ui.Row().Children(func() {
+			iconTextButton("Add snippet", "", plusIcon, false, func() { a.openEditorSnippetForm(-1) })
+		})
 	})
+}
+
+// editorSnippetModal is the dialog that adds or edits one.
+func (a *app) editorSnippetModal() {
+	form := &a.settingsUI.snippetForm
+	a.settingsFormModal(func() bool { return form.open }, func() string {
+		if form.index >= 0 {
+			return "Edit snippet"
+		}
+		return "Add snippet"
+	}, a.closeEditorSnippetForm, a.editorSnippetEditor)
 }
 
 func (a *app) editorSnippetRow(index int, snippet editorSnippet) {
