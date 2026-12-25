@@ -305,21 +305,32 @@ func (s *gitSession) readTracedHistory(ctx context.Context, segments []fileSegme
 		}
 		names[i] = append(names[i], segment.name)
 	}
-	var logs [][]datedCommit
+	// Each log is a walk of its own, so they run side by side.
+	logs := make([][]datedCommit, 2*len(revs))
+	errs := make([]error, len(logs))
+	reads := s.newReadGroup(4)
 	for i := range revs {
 		merges := []string{"--merges"}
 		if showPulls {
 			merges = append(merges, "--show-pulls")
 		}
-		for _, filter := range [][]string{{"--full-history", "--no-merges"}, merges} {
+		for j, filter := range [][]string{{"--full-history", "--no-merges"}, merges} {
 			args := []string{"log", "--no-patch", "--no-show-signature",
 				"--max-count=" + strconv.Itoa(limit), "--format=%ct%x1f" + strings.TrimPrefix(commitLogFormat, "--format=")}
 			args = append(append(append(args, filter...), revs[i]...), "--")
-			output, err := s.fileGit(ctx, append(args, names[i]...)...)
-			if err != nil {
-				return nil, err
-			}
-			logs = append(logs, parseDatedCommitLog(output))
+			args = append(args, names[i]...)
+			reads.Go(func() {
+				output, err := s.fileGit(ctx, args...)
+				logs[2*i+j], errs[2*i+j] = parseDatedCommitLog(output), err
+			})
+		}
+	}
+	if err := reads.Wait(); err != nil {
+		return nil, err
+	}
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
 		}
 	}
 	return mergeDatedLogs(logs, limit), nil
