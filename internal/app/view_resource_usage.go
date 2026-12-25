@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -118,24 +119,37 @@ func (a *app) memoryDetailsPanel() {
 					return read()
 				}
 			}
-			// group heads the figures of one kind of memory with their sum. All of
-			// it is system memory: Apple silicon has no separate video memory.
+			// group heads the figures of one kind of memory with their sum. On a
+			// Mac all of it is system memory: Apple silicon has no separate video
+			// memory.
 			group := func(label, about string, value func() uint64) {
 				ui.Divider()
 				row(label, held(value), about, bold)
 			}
+			libraries := tr("Code and data of the system, its drivers and the libraries the app uses.")
+			if runtime.GOOS == "darwin" {
+				libraries = tr("Code and data of macOS and the libraries the app uses.")
+			}
+			inStatusBar := tr("The system total without the graphics driver.")
+			if separateVideoMemory {
+				inStatusBar = tr("The app's part of the computer's memory, without the graphics card's.")
+			}
 			sub := []s.Attr{s.PaddingLeft(12), muted}
 			group(tr("CPU memory"), "", func() uint64 { return state.data.Total() - state.data.GPU() })
 			row(tr("Go heap"), held(func() uint64 { return state.data.GoHeap }), tr("The app's own memory: files, commits, diffs and caches."), sub...)
-			row(tr("System libraries and other"), held(func() uint64 { return state.data.Other() }), tr("Code and data of macOS and the libraries the app uses."), sub...)
+			row(tr("System libraries and other"), held(func() uint64 { return state.data.Other() }), libraries, sub...)
 			ui.Show(liveBool(func() bool { return state.data != nil && state.data.GPU() > 0 }), func() {
+				if separateVideoMemory {
+					group(tr("GPU memory"), tr("Held on the graphics card to draw the window, apart from the computer's memory."), func() uint64 { return state.data.GPU() })
+					return
+				}
 				group(tr("GPU memory"), tr("Held in the computer's own memory: Apple chips have no separate video memory."), func() uint64 { return state.data.GPU() })
 				row(tr("Window buffers"), held(func() uint64 { return state.data.WindowBuffers }), tr("The picture of the window. It grows with the window's size."), sub...)
 				row(tr("Graphics driver"), held(func() uint64 { return state.data.GraphicsDriver }), tr("Apple's driver. About 100 MB while the window is drawing, freed a few seconds after."), sub...)
 			})
 			ui.Divider()
 			row(tr("Total"), held(func() uint64 { return state.data.Total() }), "", bold)
-			row(tr("Shown in the status bar"), held(func() uint64 { return state.data.Held }), tr("The system total without the graphics driver."), muted)
+			row(tr("Shown in the status bar"), held(func() uint64 { return state.data.Held }), inStatusBar, muted)
 			ui.Show(liveBool(func() bool { return state.data != nil && state.data.LanguageServers > 0 }), func() {
 				line := navButtonBase().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(16), s.Padding(2, 0)).
 					Label(tr("Language servers (not counted above)")).

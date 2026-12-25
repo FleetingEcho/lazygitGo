@@ -1,6 +1,8 @@
-//go:build !darwin
+//go:build !darwin && !windows
 
 package app
 
-// Only macOS reports the graphics driver's memory apart from the rest.
+const separateVideoMemory = false
+
+// Only macOS and Windows report the graphics driver's memory apart from the rest.
 func graphicsDriverMemory() uint64 { return 0 }
