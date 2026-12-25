@@ -26,6 +26,8 @@ type effectEditorState struct {
 	// promptDrawn has it be the one for a drawn effect.
 	promptDrawn  bool
 	name, source string
+	// saved is the code the dialog opened with, "" for a new effect.
+	saved string
 	// checked is the code the state below is of.
 	checked  string
 	checking bool
@@ -49,7 +51,7 @@ func (a *app) openEffectEditor(setting string) {
 	*state = effectEditorState{open: true, turn: state.turn + 1, preview: effectPreview{speed: 1, amount: 1}}
 	delete(a.jsonEditors, &state.source) // its undo steps are of other code
 	if effect, ok := customEffectNow(setting); ok {
-		state.setting, state.name, state.source = setting, effect.name, effect.source
+		state.setting, state.name, state.source, state.saved = setting, effect.name, effect.source, effect.source
 		if effect.flash == flashAccepted {
 			state.accepted = cleanEffectSource(effect.source)
 		}
@@ -207,6 +209,31 @@ func (a *app) confirmDeleteEffect(setting, name string) {
 	})
 }
 
+// effectChanged reports that there is code in the dialog other than what it opened with.
+func (a *app) effectChanged() bool {
+	return cleanEffectSource(a.effectEditor.source) != cleanEffectSource(a.effectEditor.saved)
+}
+
+// confirmResetEffect asks, then goes back to the code the dialog opened with: that of
+// the saved effect, or none, where the examples are on offer again.
+func (a *app) confirmResetEffect() {
+	state := &a.effectEditor
+	message := "The code is cleared, and you can start again from an example. What you wrote here is lost."
+	if state.setting != "" {
+		message = "The code goes back to how the effect was last saved. What you changed here is lost."
+	}
+	saved := state.saved
+	a.askConfirm(confirmRequest{
+		title: "Reset the code?", message: message, confirmLabel: "Reset", destructive: true,
+		run: func() {
+			if state.open {
+				state.source = saved
+				a.checkEffectSource()
+			}
+		},
+	})
+}
+
 // copyEffectText puts a prompt on the clipboard. hint is what to do with it.
 func (a *app) copyEffectText(text, hint string) {
 	currentServices().WriteClipboard(text)
@@ -356,6 +383,9 @@ func (a *app) effectEditorCode() {
 			iconTextButton("Try an example", "Start from a small effect that works", sparkIcon, false, func() { state.source = effectExample })
 			iconTextButton("Medieval country", "Start from the medieval country, all of it in one file", sparkIcon, false, func() { state.source = medievalExample })
 		})
+		ui.Show(live(a.effectChanged), func() {
+			iconTextButton("Reset", "Go back to the code this dialog opened with", undoIcon, false, a.confirmResetEffect)
+		})
 		iconTextButton("View AI prompt", "Read and copy the prompt for an AI assistant", eyeIcon, false, func() { state.promptOpen = true })
 	})
 	// Kage is written as Go is.
@@ -379,13 +409,12 @@ func (a *app) effectEditorResult() {
 		checking, ready, slow bool
 		fault, flashes        string
 	}
-	ui.DynamicOn(live(func() result { return result{state.checking, a.effectReady(), state.slow, state.fault, a.effectFlashes()} }), func(now result) {
+	ui.DynamicOn(live(func() result {
+		return result{state.checking, a.effectReady(), state.slow, state.fault, a.effectFlashes()}
+	}), func(now result) {
 		switch {
 		case now.checking:
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Spinner().Label(tr("Checking the code…"))
-				ui.Text(tr("Checking the code…")).Style(s.TextColor(s.Palette.TextMuted))
-			})
+			// The preview says so, see effectPreviewPane.
 		case now.fault != "":
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10), cornerRadius(6), s.Background(s.Palette.Danger.Alpha(0.1)),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Danger.Alpha(0.4))).Children(func() {

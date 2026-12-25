@@ -37,10 +37,6 @@ type backdropScene struct {
 	rises bool
 	// faint scenes cover more of a panel, so they stay further behind its text.
 	faint bool
-	// full scenes are pictures of their own, with their own colors for the day. Where
-	// only the background is on screen they show in full, as the light page would dull
-	// them like a veil. Behind text they stay fainter by day.
-	full bool
 	// rate is how many pictures show in a second, backdropRate when 0.
 	rate       float32
 	night, day [4]s.Color
@@ -74,7 +70,7 @@ var backdropScenes = map[string]*backdropScene{
 	"ink": {faint: true, fished: true, rate: inkRate, paint: paintInk,
 		night: sceneTints("#8ea6bd", "#c2d0dc", "#f4ebd2", "#dfe8f0"), day: sceneTints("#6c7d8c", "#2b3640", "#fab873", "#1f272e")},
 	// Its colors are its own, mapDay and mapNight.
-	"country": {faint: true, full: true, rate: countryRate, paint: paintCountry},
+	"country": {faint: true, rate: countryRate, paint: paintCountry},
 	"fireflies": {layOut: layOutFireflies,
 		night: sceneTints("#e8f26b", "#ffd96a", "#c6f07a", "#ffe9a0"), day: sceneTints("#c79a12", "#d08a1a", "#9aa61e", "#c9a02c")},
 }
@@ -100,6 +96,9 @@ type backdropTune struct {
 	Boats *int `json:"boats,omitempty"`
 	// Way is the id of the way lanterns rise, one of lanternWays, up when empty.
 	Way string `json:"way,omitempty"`
+	// Day is how strongly the effect shows in a light theme, the usual of the effect
+	// when missing. Every effect has it, those that are no scenes too.
+	Day *float64 `json:"day,omitempty"`
 }
 
 const defaultLie, maxLie = 30.0, 120.0
@@ -109,6 +108,28 @@ func (tune backdropTune) lie() float64 {
 		return defaultLie
 	}
 	return min(max(*tune.Lie, 0), maxLie)
+}
+
+// The least and the most an effect shows in a light theme, and how much it does until
+// the user chooses: faint scenes and stars as on the first line, rain and the other
+// scenes, which are thinner, more.
+const (
+	minDay, maxDay              = 0.1, 1.0
+	faintDay, rainDay, sceneDay = 0.55, 0.8, 0.85
+)
+
+// day is how strongly the effect of the name shows in a light theme.
+func (tune backdropTune) day(effect string) float64 {
+	if tune.Day != nil && !math.IsNaN(*tune.Day) {
+		return min(max(*tune.Day, minDay), maxDay)
+	}
+	if effect == "rain" {
+		return rainDay
+	}
+	if scene := sceneFor(effect); scene != nil && !scene.faint {
+		return sceneDay
+	}
+	return faintDay
 }
 
 const defaultDeep, maxDeep = 50.0, 80.0
@@ -229,11 +250,12 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 	if choice.scene.faint {
 		if r != sheet {
 			strength = max(strength*0.75, 0.4)
-		} else if choice.scene.full && backdropAlone {
-			strength = 1
 		}
 	} else {
-		strength = max(strength, 0.85)
+		strength = max(strength, sceneDay)
+	}
+	if !dark {
+		strength = min(strength, backdropDay())
 	}
 	if choice.scene.paint != nil {
 		// The fireworks open on a dark sky; the others come up out of nothing.

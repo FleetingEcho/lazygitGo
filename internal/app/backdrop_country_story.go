@@ -15,11 +15,14 @@ import (
 // leads to the next, see countryTale.next.
 //
 // In the first a wagon of silver leaves the castle under guard. West of the bridge
-// robbers run out of the wood. A knight gallops up from the castle and drives them
-// off, or the guards do it themselves, or the robbers do not dare, or they make off
-// with the wagon before he is there. Then the country is uneasy: few are on the
-// roads, the patrols are strong, and a troop marches out to the wood. It comes back
-// with the robbers and the silver, or beaten.
+// robbers come running from the west. A knight gallops up from the castle and drives
+// them off, or the guards do it themselves, or the robbers do not dare, or they make
+// off to the west with the wagon before he is there. Then the country is uneasy: few
+// are on the roads, the patrols are strong, and a troop marches out to the west after
+// them. It comes back with the robbers and the silver, or beaten.
+//
+// Whoever comes into the country does so over its edge, out of a house or through the
+// gate of the castle, and leaves it the same way. No one comes out of the woods.
 //
 // In peace a messenger may gallop in from the west and up to the castle. Soon
 // the gate opens and a troop marches off to the south: a captain with his banner,
@@ -627,7 +630,7 @@ type countryWay struct {
 	points []mapPoint
 	along  []float64
 	// from and to are how long the stretches are at its ends where one comes out of
-	// a wood, or is lost in it.
+	// a house, or goes into it.
 	from, to float64
 }
 
@@ -647,12 +650,12 @@ func (way *countryWay) measure() *countryWay {
 	return way
 }
 
-// into is the way that leaves this one so far along it for a wood.
+// into is the way that leaves this one so far along it.
 func (way *countryWay) into(far float64, points ...mapPoint) *countryWay {
 	i, _ := slices.BinarySearch(way.along, far)
 	x, y, _ := way.at(far)
 	kept := append(slices.Clone(way.points[:i]), (&mapPen{}).curve(append([]mapPoint{{x, y}}, points...), false)...)
-	return (&countryWay{points: kept, to: 36}).measure()
+	return (&countryWay{points: kept}).measure()
 }
 
 // back is the way the other way about.
@@ -705,13 +708,17 @@ func backward(points []mapPoint) []mapPoint {
 // countrySpot is how far to the east they stop the wagon.
 const countrySpot = 214
 
+// robbersCome is how long the robbers run from the edge of the country to there.
+const robbersCome = 7.0
+
+// robbersFrom is where the i-th of them is beyond the edge in the west.
+func robbersFrom(i int) (x, y float64) {
+	return -44 - 26*float64(i/2), 660 + 12*float64(i%2)
+}
+
 // countryWays are where the travelers go.
-var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, raid, home, loot, patrol *countryWay }) {
+var countryWays = sync.OnceValue(func() (ways struct{ out, in, war, patrol *countryWay }) {
 	ways.out, ways.in = newCountryWay(backward(append(slices.Clone(countryRoad), countryClimb[1:]...))), newCountryWay(append(slices.Clone(countryRoad), countryClimb[1:]...))
-	// Into the wood of the robbers, back from it, and where they drive the wagon.
-	ways.raid = ways.out.into(ways.out.near(268), mapPoint{246, 590}, mapPoint{230, 630}, mapPoint{222, 672})
-	ways.home = ways.raid.back()
-	ways.loot = ways.out.into(ways.out.near(countrySpot), mapPoint{166, 596}, mapPoint{132, 630}, mapPoint{144, 666}, mapPoint{204, 690})
 	// The troop turns off the road where the lane to the south begins.
 	ways.war = newCountryWay(append(backward(countryClimb), []mapPoint{{1040, 512}, {880, 492}, {815, 506}, {830, 590}, {800, 700}, {850, 810}, {960, 900}, {1010, 1050}}...))
 	ways.patrol = newCountryWay(append(backward(countryEast), []mapPoint{{1040, 512}, {880, 492}, {700, 486}, {520, 512}, {372, 528}, {230, 566}, {90, 628}, {-60, 668}}...))
@@ -824,21 +831,20 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 	}
 	held := end != endShy && t > stops
 	far := min(goes(t, sets, countryWalks)-behind, spot) + goes(t, stops+stands, countryWalks)
-	way, drives := out, 0.0
+	drives := 0.0
 	switch end {
 	case endShy:
 		far = goes(t, sets, countryWalks) - behind
 	case endRobbed:
+		// They drive on by the road, out of the country.
 		drives = goes(t, fled+2.5, 38)
 		far = min(far, spot) + drives
-		if drives > 0 {
-			way = ways.loot
-		}
 	}
 	moves := !held || t > stops+stands || drives > 0
-	cast.wagon(way, far, moves)
+	cast.wagon(out, far, moves)
 	sx, sy, _ := out.at(spot)
-	cx, cy, _ := way.at(min(far, way.long()))
+	cx, cy, _ := out.at(far)
+	cx -= max(far-out.long(), 0)
 
 	// fights is how far the guards have left the wagon to meet the robbers.
 	fights := easeIn((t-stops)/1.5) * (1 - easeIn((t-fled-3)/2.5))
@@ -864,17 +870,17 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 			}
 		}
 		tx, ty, helps := duel(place, guarding)
-		tx += 38*helps - 20
+		tx -= 38 * helps
 		if end == endRobbed && t > fled {
 			// They run for the castle.
 			at := spot + guards[i][0] - goes(t, fled, 50)
 			if at <= 0 {
 				continue
 			}
-			x, y, _ := out.at(at)
+			x, y, left := out.at(at)
 			y += guards[i][1]
 			on := easeIn((t - fled) / 2)
-			cast.add(countryFigure{row: figureSpear, step: countryStep(at+5*float64(i), 26), x: tx + (x-tx)*on, y: ty + (y-ty)*on, alpha: gateDark(x, y)})
+			cast.add(countryFigure{row: figureSpear, step: countryStep(at+5*float64(i), 26), x: tx + (x-tx)*on, y: ty + (y-ty)*on, alpha: gateDark(x, y), left: !left})
 			continue
 		}
 		at := far + guards[i][0]
@@ -899,22 +905,22 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 	}
 	for i := range robbing {
 		// dares is how far they come: at a strong guard they think better of it.
-		sees, dares := stops-2.5, 1.0
+		sees, dares := stops+1.1-robbersCome, 1.0
 		if end == endShy {
-			sees, dares = stops-6, 0.5
+			sees, dares = stops-1-robbersCome, 0.5
 		}
-		goesBack := easeIn((t - fled - 0.25*float64(i)) / 4)
+		goesBack := easeIn((t - fled - 0.25*float64(i)) / robbersCome)
 		if end == endRobbed {
 			goesBack = 0
 		}
 		if t < sees || goesBack >= 1 {
 			continue
 		}
-		hx, hy := 218+26*float64(i%4), 716+9*float64(i/4)
+		hx, hy := robbersFrom(i)
 		tx, ty, helps := duel(i, robbing)
-		tx -= 38 * helps
-		on := dares * easeIn((t-sees)/3.6) * (1 - goesBack)
-		x, y, shown := hx+(tx-hx)*on, hy+(ty-hy)*on, min(on*6, 1)
+		tx += 38*helps - 20
+		on := dares * easeIn((t-sees)/robbersCome) * (1 - goesBack)
+		x, y := hx+(tx-hx)*on, hy+(ty-hy)*on
 		row, step := figureRobs, countryStep(t+0.61*float64(i), 0.95)
 		if on < 0.98 {
 			row, step = figureRobber, countryStep(t+0.2*float64(i), 0.42)
@@ -922,47 +928,44 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 				step = figureSteps
 			}
 		}
-		left := tx < hx
-		if goesBack > 0 {
-			left = !left
-		} else if on >= 0.98 {
-			left = i%2 == 0
-		}
+		left := goesBack > 0
 		if end == endRobbed && t > fled {
 			// They run along with the wagon.
 			with := easeIn((t - fled) / 3)
 			x += (cx - 62 + 24*float64(i) - x) * with
 			y += (cy + 15 - 26*float64(i%2) - y) * with
-			shown = way.shows(far)
-			row, step, left = figureRobber, countryStep(t+0.2*float64(i), 0.42), drives < 90
+			if x < -44 {
+				continue
+			}
+			row, step, left = figureRobber, countryStep(t+0.2*float64(i), 0.42), true
 		}
-		cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: shown, left: left})
+		cast.add(countryFigure{row: row, step: step, x: x, y: y, alpha: 1, left: left})
 	}
 	if end == endShy {
 		return
 	}
-	// The knight, who reaches them at a gallop and then takes the lead.
-	halt := spot + 40
+	// The knight, who reaches them at a gallop and then rides behind the wagon.
+	halt := spot - 90
 	leaves := comes - halt/countryGallops
 	if t <= leaves {
 		return
 	}
 	run := min(goes(t, leaves, countryGallops), halt)
-	goesOn := stops + stands - 2
+	goesOn := stops + stands
 	gallops := t < comes
-	// He turns on them, off the road.
+	// He rides at them, off the road, and drives them to the west.
 	charge := 0.0
-	if end != endGuards && t > comes-0.6 {
-		charge = easeIn((t-comes+0.6)/1.6) * (1 - easeIn((t-comes-4)/3))
+	if end == endKnight && t > comes-0.2 {
+		charge = easeIn((t-comes+0.2)/2) * (1 - easeIn((t-comes-4)/3))
 	}
-	turned := false
+	turned := charge > 0.02 && t > comes+4
 	if end == endRobbed {
-		// He finds their tracks at the wood, and rides back to tell of it.
+		// He finds them gone, and rides back to tell of it.
 		goesOn = comes + 8
 		run -= goes(t, goesOn, 1.4*countryRides)
 		turned = t > goesOn
 	} else {
-		run += goes(t, goesOn, countryWalks*1.12)
+		run += goes(t, goesOn, countryWalks)
 	}
 	if run <= 0 || run >= out.long() {
 		return
@@ -973,10 +976,9 @@ func (cast *countryCast) silver(t float64, count func(int) int) {
 		step = countryStep(run+60*charge, 34)
 	}
 	alpha := gateDark(x, y)
-	// He keeps to the far side of all who stand about the wagon.
-	past := easeIn((spot+60-math.Abs(run-spot))/120*2 - 1)
-	cast.add(countryFigure{row: figureKnight, step: step, x: x + 46*charge, y: y - 12*(1-charge)*past + 46*charge, size: 1.08, alpha: alpha, left: left != turned && charge < 0.5})
-	cast.torch(x+46*charge, y-30+46*charge, 1.5*alpha)
+	x, y = x-84*charge, y+44*charge
+	cast.add(countryFigure{row: figureKnight, step: step, x: x, y: y, size: 1.08, alpha: alpha, left: left != turned})
+	cast.torch(x, y-30, 1.5*alpha)
 	if gallops {
 		cast.dust(x, y-8, run, left)
 	}
@@ -1050,38 +1052,21 @@ func (c *countryColumn) wagon() {
 	c.back += 26
 }
 
-// hunt is the tale of the troop that goes after the robbers.
+// hunt is the tale of the troop that goes after the robbers, out of the country to the
+// west and back again.
 func (cast *countryCast) hunt(t float64, count func(int) int) {
 	ways := countryWays()
-	const sets, outward, homeward = 4.0, 26.0, 24.0
+	const sets, outward, leaves, homeward = 4.0, 26.0, 124.0, 25.0
 	riders, foot := min(count(4), 6), min(count(8), 14)
-	there := sets + ways.raid.long()/outward
-	leaves := there + 21
 	if t < leaves {
-		column := &countryColumn{cast: cast, way: ways.raid, lead: goes(t, sets, outward)}
+		column := &countryColumn{cast: cast, way: ways.out, lead: goes(t, sets, outward)}
 		column.captain()
 		column.pairs(figureRider, riders, 46, 18)
 		column.back += 4
 		column.pairs(figureSpear, foot, 24, 17)
-	}
-	// What goes on in the wood is told by the birds and the dust over it.
-	if in := t - there - 2; in > 0 && in < 18 {
-		for i := range 5 {
-			gone := math.Mod(in/2.6+float64(i)/5, 1)
-			fades := min(in, 18-in, 1)
-			cast.add(countryFigure{row: figureSmoke, step: i, x: 206 + 80*rainNoise(i+5*int(in/2.6+float64(i)/5), 1470), y: 690 - 26*gone, size: 0.4 + 0.6*gone, alpha: 0.5 * fades * (1 - gone) * min(gone*6, 1)})
-		}
-		for i := range 7 {
-			n := func(k int) float64 { return rainNoise(i, 1480+k) }
-			if up := (in - 2*n(1)) / 9; up > 0 && up < 1 {
-				cast.add(countryFigure{row: figureCrow, step: countryStep(in+n(2), 0.6), x: 220 + 60*n(3) + 520*(n(4)-0.5)*up, y: 690 - 420*up - 60*up*n(5), size: 0.5, alpha: 0.9 * min(up*10, (1-up)*4, 1), left: n(4) < 0.5})
-			}
-		}
-	}
-	if t < leaves {
 		return
 	}
-	column := &countryColumn{cast: cast, way: ways.home, lead: goes(t, leaves, homeward)}
+	column := &countryColumn{cast: cast, way: ways.in, lead: goes(t, leaves, homeward)}
 	column.captain()
 	if cast.tale.end == endWon {
 		column.pairs(figureRider, riders, 46, 18)
@@ -1101,19 +1086,6 @@ func (cast *countryCast) hunt(t float64, count func(int) int) {
 	column.pairs(figureHurt, foot-foot/2, 24, 15)
 	column.back += 14
 	column.pairs(figureRider, riders, 46, 18)
-	// The robbers come out and look after them.
-	for i := range cast.tale.robbers(count) {
-		since := t - leaves - 8 - 0.5*float64(i)
-		on := easeIn(since/2) * (1 - easeIn((since-13)/2))
-		if on <= 0 {
-			continue
-		}
-		step := figureSteps
-		if on < 1 {
-			step = countryStep(t, 0.5)
-		}
-		cast.add(countryFigure{row: figureRobber, step: step, x: 206 + 25*float64(i), y: 706 - 50*on - 5*float64(i%2), alpha: min(on*3, 1), left: since > 13})
-	}
 }
 
 // patrol rides through from the east.
@@ -1269,10 +1241,10 @@ func (cast *countryCast) dailyLife(count func(int) int) {
 	}
 }
 
-// flees has one in the fields beside the robbers' wood run off, and come back when
+// flees has one in the fields where the robbers come run off, and come back when
 // all is over.
 func (cast *countryCast) flees(f *countryFigure, i int) {
-	to, ok := map[int]mapPoint{0: {-10, -70}, 1: {40, -70}, 7: {-70, 810}, 8: {-30, -70}}[i]
+	to, ok := map[int]mapPoint{0: {-10, -70}, 1: {40, -70}, 7: {110, 1070}, 8: {-30, -70}}[i]
 	in := cast.t - cast.began
 	if !ok {
 		return
@@ -1280,9 +1252,9 @@ func (cast *countryCast) flees(f *countryFigure, i int) {
 	starts := 0.8 * rainNoise(i, 1490)
 	switch {
 	case cast.tale.kind == taleSilver:
-		starts += 3.5 + countryWays().out.near(countrySpot)/countryWalks
+		starts += 0.2 + countryWays().out.near(countrySpot)/countryWalks
 	case cast.tale.end == endChased:
-		starts += tradeMeets() - 1.5
+		starts += tradeMeets() - 5
 	default:
 		return
 	}
@@ -1350,7 +1322,7 @@ func (now sceneMoment) layOutCountry(figures []countryFigure, night bool) []coun
 	in := t - round*countryRound
 	cast := &countryCast{figures: figures, t: t, night: night, began: t - in, seed: now.choice.seed}
 	if now.seconds > 0 {
-		cast.before, cast.tale = countryTales(now.choice.seed, int(round))
+		cast.before, cast.tale = countryTales(now.choice.seed, int(round), night)
 	}
 	count := func(n int) int { return max(int(math.Round(float64(n)*now.choice.amount)), 1) }
 	cast.dailyLife(count)
@@ -1367,8 +1339,8 @@ func (now sceneMoment) layOutCountry(figures []countryFigure, night bool) []coun
 		cast.trade(in, count)
 	}
 	// While the troop is out after the robbers, none is left to ride about, and those
-	// who saved the merchants have been.
-	if in > countryPatrol && cast.tale.kind != taleHunt && cast.tale.end != endChased {
+	// who saved the merchants have been. A thief gets away where none comes.
+	if in > countryPatrol && cast.tale.kind != taleHunt && cast.tale.end != endChased && cast.tale.thief != thiefAway {
 		cast.patrol(in-countryPatrol, count)
 	}
 	cast.duels()

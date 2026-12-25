@@ -29,20 +29,18 @@ var countryPaths = sync.OnceValue(func() (paths struct {
 	// Off the road from the east to the flock, and from there to the robbers.
 	paths.split = patrol.near(1230)
 	paths.side = patrol.into(paths.split, mapPoint{1214, 600}, mapPoint{1196, 690}, mapPoint{1174, 768}, mapPoint{1112, 800})
-	paths.side.to = 0
 	i, _ := slices.BinarySearch(patrol.along, paths.split)
 	paths.rescue = (&countryWay{points: append(backward(paths.side.points[i:]), patrol.points[i:]...)}).measure()
 
 	paths.stray = newCountryWay([]mapPoint{countryFold, {1166, 690}, {1116, 640}, {1140, 582}, {1162, 528}})
 	paths.herds = newCountryWay([]mapPoint{countryShepherd, {1176, 690}, {1126, 640}, {1148, 588}, {1188, 566}})
 	paths.wards = newCountryWay([]mapPoint{countryShepherd, {1166, 790}, {1104, 808}})
-	paths.prowls = newCountryWay([]mapPoint{{766, 836}, {860, 826}, {950, 818}, {1020, 806}, {1066, 800}})
-	paths.prowls.from = 60
+	paths.prowls = newCountryWay([]mapPoint{{880, 1060}, {900, 940}, {950, 850}, {1020, 812}, {1066, 800}})
 
-	paths.sneak = newCountryWay([]mapPoint{{1190, 600}, {1166, 546}, {1080, 514}, {992, 514}, {964, 560}, {946, 606}, {908, 600}})
-	paths.sneak.from, paths.sneak.to = 20, 12
+	paths.sneak = newCountryWay([]mapPoint{{1660, 505}, {1500, 530}, {1380, 560}, {1230, 540}, {1160, 520}, {1080, 514}, {992, 514}, {964, 560}, {946, 606}, {908, 600}})
+	paths.sneak.to = 12
 	paths.escape = paths.sneak.back()
-	paths.chase = newCountryWay([]mapPoint{{1012, 614}, {984, 604}, {966, 560}, {992, 514}, {1080, 514}, {1166, 546}})
+	paths.chase = newCountryWay([]mapPoint{{1012, 614}, {984, 604}, {966, 560}, {992, 514}, {1080, 514}, {1160, 520}})
 	paths.chase.from = 26
 	paths.watch = newCountryWay(append(backward(countryClimb), mapPoint{1122, 510}))
 	paths.visit = newCountryWay(append(backward(countryClimb), []mapPoint{{1080, 514}, {992, 514}, {966, 560}, {954, 600}}...))
@@ -168,19 +166,19 @@ func (cast *countryCast) saved(t float64, count func(int) int) {
 
 	// The robbers run after the merchants, until they see the riders.
 	in := countryWays().in
-	sees, fled := meets-2.5, meets+12.5
+	sees, fled := meets+0.9-robbersCome, meets+12.5
 	for i := range cast.tale.robbers(count) {
-		back := easeIn((t - fled - 0.2*float64(i)) / 5)
+		back := easeIn((t - fled - 0.2*float64(i)) / robbersCome)
 		if t < sees || back >= 1 {
 			continue
 		}
-		hx, hy := 218+26*float64(i%4), 716+9*float64(i/4)
+		hx, hy := robbersFrom(i)
 		run := goes(t, meets+1, 42)
 		long := 165 - 20*float64(i)
-		tx, ty, _ := in.at(in.near(238) + 18*float64(i%3) + min(run, long))
+		tx, ty, _ := in.at(in.near(130) + 18*float64(i%3) + min(run, long))
 		ty += 18 - 9*float64(i%3)
-		on := easeIn((t-sees)/3.4) * (1 - back)
-		f := countryFigure{row: figureRobber, step: countryStep(t+0.2*float64(i), 0.42), x: hx + (tx-hx)*on, y: hy + (ty-hy)*on, alpha: min(on*6, 1), left: back > 0}
+		on := easeIn((t-sees)/robbersCome) * (1 - back)
+		f := countryFigure{row: figureRobber, step: countryStep(t+0.2*float64(i), 0.42), x: hx + (tx-hx)*on, y: hy + (ty-hy)*on, alpha: 1, left: back > 0}
 		if run >= long && back == 0 {
 			// They are too late, and stand there.
 			f.step = figureSteps
@@ -564,12 +562,13 @@ func (cast *countryCast) halts(t float64) {
 	cast.turned = false
 }
 
-// thief is he who goes into a house while its owner is out.
+// thief is he who comes by the road from the east, and goes into a house while its
+// owner is out.
 func (cast *countryCast) thief(in float64) {
 	if cast.tale.thief == thiefNone {
 		return
 	}
-	const comes, pace = 108.0, 17.0
+	const comes, pace = 78.0, 17.0
 	t, paths := in-comes, countryPaths()
 	sneak, escape := paths.sneak, paths.escape
 	// He stops in the yard to look about.

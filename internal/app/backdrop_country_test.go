@@ -46,7 +46,7 @@ func TestCountryStories(t *testing.T) {
 		faults := 0
 		for step := range int(rounds * countryRound / frame) {
 			now := sceneMoment{sheet: sheet, seconds: frame * float64(step+1), choice: sceneChoice{speed: 1, amount: amount, seed: seed}}
-			_, tale := countryTales(seed, int(now.seconds/countryRound))
+			_, tale := countryTales(seed, int(now.seconds/countryRound), night)
 			ends[tale.kind][tale.end], thieves[tale.thief] = true, true
 			figures := now.layOutCountry(nil, night)
 			if len(figures) > 800 {
@@ -124,9 +124,12 @@ func TestCountryDeedsAreToSomeone(t *testing.T) {
 			for _, f := range figures {
 				ok := true
 				switch f.row {
-				case figurePeasant, figureVillager, figureWife:
-					// They come out of a house and go into one, and are gone nowhere else.
-					ok = f.alpha > 0.99 || slices.ContainsFunc(countryHouses, func(h countryHouse) bool { return math.Hypot(h.x-f.x, h.y+12-f.y) < 48 })
+				case figureGlow, figureSmoke, figureCrow, figureSack:
+				default:
+					// All come out of a house or the gate and go into one, or over the edge of
+					// the country, and fade nowhere else, least of all in a wood.
+					gate := math.Abs(f.x-countryPeak[0]) <= 30 && f.y < 285
+					ok = f.alpha > 0.99 || gate || slices.ContainsFunc(countryHouses, func(h countryHouse) bool { return math.Hypot(h.x-f.x, h.y+12-f.y) < 48 })
 				}
 				switch f.row {
 				case figureFight, figureRobs:
@@ -164,7 +167,7 @@ func TestCountryDeedsAreToSomeone(t *testing.T) {
 						}
 					}
 				}
-				if _, tale := countryTales(seed, int(seconds/countryRound)); !ok && faults < 8 {
+				if _, tale := countryTales(seed, int(seconds/countryRound), seed%3 != 0); !ok && faults < 8 {
 					faults++
 					t.Errorf("seed %d, amount %v, %+v, %.1f into it: figure %d at %.0f, %.0f is alone", seed, amount, tale, math.Mod(seconds, countryRound), f.row, f.x, f.y)
 				}
@@ -176,42 +179,91 @@ func TestCountryDeedsAreToSomeone(t *testing.T) {
 	}
 }
 
-// By day it shows in full where only the background is on screen, and is not dulled by
-// the light page. With Home over it, and on a panel, it stays fainter, under the text.
-func TestCountryShowsInFullByDay(t *testing.T) {
+// In a light theme the effect shows as strongly as the user chose, which is a little
+// more than half until then, and on a panel no more than that.
+func TestBackdropStrengthInLight(t *testing.T) {
 	var shown []float32
 	scene := *backdropScenes["country"]
 	scene.paint = func(_ *ui.Painter, _ ui.Rect, _ sceneMoment, _ [4]s.Color, strength float32) {
 		shown = append(shown, strength)
 	}
-	sheet, before, alone, clock, paused := ui.Rect{W: 800, H: 600}, backdropSheet, backdropAlone, backdropClock, backdropPaused
-	t.Cleanup(func() { backdropSheet, backdropAlone, backdropClock, backdropPaused = before, alone, clock, paused })
-	tt := ui.NewTester(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
-			choice := &sceneChoice{name: "country", scene: &scene, speed: 1, amount: 1}
-			// It has long come up.
-			backdropClock.turn, backdropClock.seconds = backdropTurn.Load(), 60
-			backdropSheet, backdropPaused = sheet, true
-			for _, backdropAlone = range []bool{true, false} {
-				drawScene(p, false, sheet, choice, 0.55)
-			}
-			drawScene(p, false, ui.Rect{X: 100, Y: 100, W: 300, H: 200}, choice, 0.3)
-		})
-	}, 800, 600)
+	sheet, before, clock, paused, kept := ui.Rect{W: 800, H: 600}, backdropSheet, backdropClock, backdropPaused, backdropSettings
+	t.Cleanup(func() {
+		backdropSheet, backdropClock, backdropPaused = before, clock, paused
+		setBackdrop(kept)
+	})
+	least, some, most, far := 0.2, 0.7, 1.0, 9.0
+	for _, c := range []struct {
+		chosen      *float64
+		page, panel float32
+	}{{nil, 0.55, 0.4}, {&least, 0.2, 0.2}, {&some, 0.7, 0.4}, {&most, 1, 0.4}, {&far, 1, 0.4}} {
+		setBackdrop(appSettings{BackdropEffect: "country", BackdropInLight: true, BackdropTunes: map[string]backdropTune{"country": {Day: c.chosen}}})
+		shown = nil
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
+				choice := &sceneChoice{name: "country", scene: &scene, speed: 1, amount: 1}
+				// It has long come up.
+				backdropClock.turn, backdropClock.seconds = backdropTurn.Load(), 60
+				backdropSheet, backdropPaused = sheet, true
+				drawScene(p, false, sheet, choice, backdropDay())
+				drawScene(p, false, ui.Rect{X: 100, Y: 100, W: 300, H: 200}, choice, 0.3)
+				drawScene(p, true, sheet, choice, 1)
+			})
+		}, 800, 600)
+		tt.Frame()
+		tt.Close()
+		if len(shown) < 3 || shown[0] != c.page || shown[1] != c.panel || shown[2] != 1 {
+			t.Errorf("behind the page, on a panel and at night it shows with %v, not %v", shown, c)
+		}
+	}
+	for effect, want := range map[string]float64{"stars": 0.55, "rain": 0.8, "country": 0.55, "fireworks": 0.55, "snow": 0.85} {
+		if got := (backdropTune{}).day(effect); got != want {
+			t.Errorf("%s shows with %v until the user chooses", effect, got)
+		}
+	}
+}
+
+// The user sets it below the switch for light themes, for each effect on its own.
+func TestBackdropStrengthSetting(t *testing.T) {
+	kept := backdropSettings
+	t.Cleanup(func() { setBackdrop(kept) })
+	a := newApp(fakeOpener{})
+	a.settings.BackdropEffect = "country"
+	a.settingsChanged()
+	tt := ui.NewTester(func() { ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(a.appearanceSettings) }, 900, 1800)
+	t.Cleanup(tt.Close)
 	tt.Frame()
-	if len(shown) < 3 || shown[0] != 1 || shown[1] != 0.55 || shown[2] != 0.4 {
-		t.Errorf("alone, behind Home and on a panel it shows with %v", shown)
+	if tt.HasText("Strength in light themes") {
+		t.Error("it can be set while the effect is hidden")
+	}
+	a.settings.BackdropInLight = true
+	a.settingsChanged()
+	redraw()
+	tt.Frame()
+	// The slider is right of what it says.
+	says, ok := tt.Find("55%")
+	if !ok {
+		t.Fatal("no strength shows")
+	}
+	tt.ClickAt(ui.Point{X: says.X + 42 + 8 + 179, Y: says.Y + says.H/2})
+	tt.Frame()
+	if got := a.settings.BackdropTunes["country"].day("country"); got != 1 || backdropDay() != 1 {
+		t.Errorf("the slider's end sets %v", got)
+	}
+	if got := a.settings.BackdropTunes["stars"].day("stars"); got != 0.55 {
+		t.Errorf("the stars change too, to %v", got)
 	}
 }
 
 // All of a tale are gone before the next begins.
 func TestCountryStoriesEnd(t *testing.T) {
 	for seed := range 80 {
+		night := seed%2 == 1
 		for round := range 6 {
 			for _, amount := range []float64{1, maxTune} {
 				now := sceneMoment{sheet: ui.Rect{W: 1280, H: 800}, seconds: float64(round+1)*countryRound - 0.1, choice: sceneChoice{speed: 1, amount: amount, seed: seed}}
-				_, tale := countryTales(seed, round)
-				for _, f := range now.layOutCountry(nil, true) {
+				_, tale := countryTales(seed, round, night)
+				for _, f := range now.layOutCountry(nil, night) {
 					switch f.row {
 					case figureKnight, figureRobber, figureRobs, figureFight, figureCart, figureDray, figureRider, figureCaptain, figureCaptive, figureHurt, figureFlees, figureThief, figureSack, figureChases, figureWolf, figureTrots, figureDrives, figureWares, figureTrader:
 						t.Fatalf("figure %d is still at %.0f, %.0f as %+v ends, amount %v", f.row, f.x, f.y, tale, amount)
@@ -226,12 +278,13 @@ func TestCountryStoriesEnd(t *testing.T) {
 func TestCountryTalesFollow(t *testing.T) {
 	told, atoned, firsts := map[countryEnd]int{}, false, map[countryKind]int{}
 	for seed := range 300 {
-		_, first := countryTales(seed, 0)
+		night := seed%2 == 1
+		_, first := countryTales(seed, 0, night)
 		if firsts[first.kind]++; first.uneasy || first.kind == taleHunt {
 			t.Fatalf("seed %d begins with %+v", seed, first)
 		}
 		for round := 1; round < 30; round++ {
-			before, tale := countryTales(seed, round)
+			before, tale := countryTales(seed, round, night)
 			told[tale.end]++
 			if tale.number != round || tale.uneasy != before.after {
 				t.Fatalf("%+v follows %+v", tale, before)
@@ -275,7 +328,7 @@ func TestCountryTalesFollow(t *testing.T) {
 func TestCountryDoesNotLeap(t *testing.T) {
 	// The wagon is on its way in this one.
 	seed := 0
-	for firstTale(seed).kind != taleSilver {
+	for firstTale(seed, false).kind != taleSilver {
 		seed++
 	}
 	pace, seconds := &effectPace{}, 0.0
