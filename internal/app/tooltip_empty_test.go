@@ -44,9 +44,9 @@ func TestRealCommitTitleTooltipSwitchesToActionTooltip(t *testing.T) {
 	baseline := countSubject()
 	var title ui.AccessInfo
 	for _, info := range h.tester.AccessAll() {
-		if info.Name == subject && info.Description == subject {
+		// The details' title is the rightmost: the history's row is left of it.
+		if info.Name == subject && info.Role == ui.RoleText && info.Bounds.X > title.Bounds.X {
 			title = info
-			break
 		}
 	}
 	if title.Bounds.W <= 0 {
@@ -56,6 +56,9 @@ func TestRealCommitTitleTooltipSwitchesToActionTooltip(t *testing.T) {
 	th := h.tester
 	th.MoveTo(title.Bounds.Center())
 	th.Advance(time.Second)
+	if got := countSubject(); got <= baseline {
+		t.Fatalf("title text count over the title = %d, want its tooltip on top of %d", got, baseline)
+	}
 	copyButton, ok := th.Find("Copy commit hash")
 	if !ok {
 		t.Fatal("the commit hash action is missing")
