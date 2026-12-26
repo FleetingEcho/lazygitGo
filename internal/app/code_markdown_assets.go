@@ -263,53 +263,44 @@ func decodeMarkdownPictureFor(data []byte, width int) (markdownPicture, error) {
 	return markdownPicture{bitmap, float32(config.Width), float32(config.Height)}, nil
 }
 
-// paint gives every picture-less attachment its picture or a placeholder,
-// keeping the caret and the viewport the source sync established.
+// paint gives every picture-less attachment its picture or a placeholder. It is
+// no edit of the document: Undo stays as it was, and never takes a picture away.
 func (s *markdownImages) paint(doc *mdeditor.Document, base string, widthOf func(string) int) {
-	anchor, caret := doc.Selection()
-	doc.Rich().Edit(func(e *richtext.Edit) {
-		for i, run := range e.Text().Runs(0, e.Text().Len()) {
-			at := run.Attributes.Attachment
-			if at == nil || at.Image != nil || at.Kind != richtext.ImageObject {
-				continue
-			}
-			cloned := *at
-			key := markdownImageKey{base, at.URL, widthOf(at.URL)}
-			switch picture := s.images[key]; {
-			case picture.source != nil:
-				cloned.Image, cloned.Draw = picture.source, nil
-				if size, ok := at.Data.(markdownPlaceholderSize); ok {
-					cloned.Width, cloned.Height, cloned.Data = size.w, size.h, nil
-				}
-				if cloned.Width <= 0 && cloned.Height <= 0 {
-					// Keep the layout of an image with no explicit dimensions.
-					// Sized and Zoom still control Markdown serialization.
-					w, h := ui.ImageSize(picture.source)
-					if w != picture.width || h != picture.height {
-						w, h = picture.width, picture.height
-						if cloned.Zoom > 0 {
-							w, h = w*cloned.Zoom, h*cloned.Zoom
-						}
-						cloned.Width, cloned.Height = w, h
-					}
-				}
-			case at.Draw != nil:
-				size, _ := at.Data.(markdownPlaceholderSize)
-				if s.state[key] != markdownImageFailed || size.failed {
-					continue
-				}
-				markdownPlaceholder(&cloned, true)
-			default:
-				markdownPlaceholder(&cloned, s.state[key] == markdownImageFailed)
-			}
-			attrs := run.Attributes
-			attrs.Attachment = &cloned
-			e.ReplaceString(i, i+1, string(richtext.ObjectReplacement), attrs)
+	doc.Rich().DressAttachments(func(at *richtext.Attachment) *richtext.Attachment {
+		if at.Image != nil || at.Kind != richtext.ImageObject {
+			return at
 		}
+		cloned := *at
+		key := markdownImageKey{base, at.URL, widthOf(at.URL)}
+		switch picture := s.images[key]; {
+		case picture.source != nil:
+			cloned.Image, cloned.Draw = picture.source, nil
+			if size, ok := at.Data.(markdownPlaceholderSize); ok {
+				cloned.Width, cloned.Height, cloned.Data = size.w, size.h, nil
+			}
+			if cloned.Width <= 0 && cloned.Height <= 0 {
+				// Keep the layout of an image with no explicit dimensions.
+				// Sized and Zoom still control Markdown serialization.
+				w, h := ui.ImageSize(picture.source)
+				if w != picture.width || h != picture.height {
+					w, h = picture.width, picture.height
+					if cloned.Zoom > 0 {
+						w, h = w*cloned.Zoom, h*cloned.Zoom
+					}
+					cloned.Width, cloned.Height = w, h
+				}
+			}
+		case at.Draw != nil:
+			size, _ := at.Data.(markdownPlaceholderSize)
+			if s.state[key] != markdownImageFailed || size.failed {
+				return at
+			}
+			markdownPlaceholder(&cloned, true)
+		default:
+			markdownPlaceholder(&cloned, s.state[key] == markdownImageFailed)
+		}
+		return &cloned
 	})
-	if a, c := doc.Selection(); a != anchor || c != caret {
-		doc.SetSelection(anchor, caret)
-	}
 }
 
 // markdownPlaceholder draws an image that is not loaded, or cannot be, as a
