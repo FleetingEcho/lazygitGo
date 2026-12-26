@@ -1447,13 +1447,15 @@ func TestCodeMarkdownPreviewExportsUnsavedSource(t *testing.T) {
 	h.refresh()
 	choose := func(label string) {
 		t.Helper()
-		if err := h.tester.Click(label); err != nil {
+		if err := h.tester.Click("Export"); err != nil {
 			t.Fatal(err)
 		}
+		h.requireMenuLabels(t, "Copy", "Download as Markdown", "Download as HTML")
+		h.chooseMenuItem(t, label)
 	}
 
 	want := document.state.Buffer.String()
-	choose("Copy Markdown")
+	choose("Copy")
 	if got := h.tester.Clipboard(); got != want {
 		t.Errorf("copied Markdown = %q, want %q", got, want)
 	}
@@ -1465,7 +1467,7 @@ func TestCodeMarkdownPreviewExportsUnsavedSource(t *testing.T) {
 	h.refresh()
 	dialog := &saveDialog{path: filepath.Join(t.TempDir(), "export.md"), done: make(chan struct{})}
 	stubSaveDialog(t, dialog)
-	choose("Download Markdown")
+	choose("Download as Markdown")
 	h.waitFor(t, "the Markdown save notification", func() bool {
 		return containsText(h.texts(), "Saved Markdown")
 	})

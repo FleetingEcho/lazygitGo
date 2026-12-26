@@ -170,9 +170,10 @@ func TestCodeMarkdownExportsHTML(t *testing.T) {
 	h.refresh()
 	dialog := &saveDialog{path: filepath.Join(t.TempDir(), "out.html"), done: make(chan struct{})}
 	stubSaveDialog(t, dialog)
-	if err := h.tester.Click("Export as HTML"); err != nil {
+	if err := h.tester.Click("Export"); err != nil {
 		t.Fatal(err)
 	}
+	h.chooseMenuItem(t, "Download as HTML")
 	h.waitFor(t, "the notification", func() bool { return containsText(h.texts(), "Exported as HTML") })
 	if dialog.opts.DefaultPath != "guide.html" {
 		t.Errorf("suggested %q", dialog.opts.DefaultPath)

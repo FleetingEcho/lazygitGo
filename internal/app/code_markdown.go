@@ -417,15 +417,24 @@ var (
 	markdownCopyIcon     = markdownToolbarIcon(`<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>`)
 	markdownSettingsIcon = markdownToolbarIcon(`<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>`)
 	markdownDownloadIcon = markdownToolbarIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`)
-	markdownExportIcon   = markdownToolbarIcon(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>`)
+	markdownFileIcon     = markdownToolbarIcon(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h5"/>`)
+	markdownHTMLIcon     = markdownToolbarIcon(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>`)
 )
 
 func markdownIconButton(icon *ui.SVG, label string, disabled func() bool, run func()) ui.Element {
+	return markdownIconsButton(label, disabled, func(color s.Attr) {
+		ui.Icon(icon).Style(s.Width(16), s.Height(16), color)
+	}).OnClick(handler(run))
+}
+
+// markdownIconsButton is a button of the preview's toolbar with the icons that
+// draw draws in color.
+func markdownIconsButton(label string, disabled func() bool, draw func(color s.Attr)) ui.Element {
 	off := liveBool(disabled)
 	button := ui.Button("").KeepFocus().Label(label).Tooltip(label).Disabled(off).
-		Style(s.Padding(3, 7), s.MinWidth(28), iconFrame(), classicBevel(true)).OnClick(handler(run))
+		Style(s.Padding(3, 7), s.MinWidth(28), iconFrame(), classicBevel(true))
 	button.Children(func() {
-		ui.Icon(icon).Style(s.Width(16), s.Height(16), s.Dynamic(func() s.Attr {
+		draw(s.Dynamic(func() s.Attr {
 			if off() {
 				return s.TextColor(s.Palette.TextMuted.Alpha(0.45))
 			}
@@ -435,11 +444,41 @@ func markdownIconButton(icon *ui.SVG, label string, disabled func() bool, run fu
 	return button
 }
 
+// codeMarkdownExportButton opens the ways to take the document elsewhere: the
+// clipboard, a Markdown file and a page of HTML.
+func (a *app) codeMarkdownExportButton(document *codeDocument, state *codeMarkdownEditor) {
+	window := ui.Current()
+	button := markdownIconsButton(tr("Export"), func() bool { return document.loading }, func(color s.Attr) {
+		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+			ui.Icon(markdownDownloadIcon).Style(s.Width(16), s.Height(16), color)
+			ui.Icon(chevronDownIcon).Style(s.Width(11), s.Height(11), color)
+		})
+	})
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) {
+		toolbarMenuItem(m, "Copy", markdownCopyIcon, func() {
+			window.WriteClipboardThen(state.buffer.String(), safeEvent(func(err error) {
+				if err != nil {
+					a.notify("error", "Could not copy Markdown", safeError(err))
+				} else {
+					a.notify("success", "Copied Markdown", "")
+				}
+				redraw()
+			}))
+		})
+		toolbarMenuItem(m, "Download as Markdown", markdownFileIcon, func() {
+			a.downloadCodeMarkdown(document.path, state.buffer.String())
+		})
+		toolbarMenuItem(m, "Download as HTML", markdownHTMLIcon, func() {
+			a.exportCodeMarkdown(document, state)
+		})
+	}))
+	keepStopArrows(button)
+}
+
 // codeMarkdownToolbar draws the editor's toolbar icons but exports the code
 // buffer, not the editor's normalized Markdown, so Copy and Download keep the
 // file's own text, unsaved edits included.
 func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEditor, column int, canEdit, editing bool) {
-	window := ui.Current()
 	loading := func() bool { return document.loading }
 	history := func(can func() bool) func() bool {
 		return func() bool {
@@ -468,22 +507,7 @@ func (a *app) codeMarkdownToolbar(document *codeDocument, state *codeMarkdownEdi
 			a.markdownLineHeightControl()
 		}).Label(tr("Formatting")).Style(s.Grow(1), s.Width(0), s.MinWidth(0))
 		ui.Toolbar(func() {
-			markdownIconButton(markdownCopyIcon, tr("Copy Markdown"), loading, func() {
-				window.WriteClipboardThen(state.buffer.String(), safeEvent(func(err error) {
-					if err != nil {
-						a.notify("error", "Could not copy Markdown", safeError(err))
-					} else {
-						a.notify("success", "Copied Markdown", "")
-					}
-					redraw()
-				}))
-			})
-			markdownIconButton(markdownDownloadIcon, tr("Download Markdown"), loading, func() {
-				a.downloadCodeMarkdown(document.path, state.buffer.String())
-			})
-			markdownIconButton(markdownExportIcon, tr("Export as HTML"), loading, func() {
-				a.exportCodeMarkdown(document, state)
-			})
+			a.codeMarkdownExportButton(document, state)
 			// The editor builds the dialog; this toolbar is the app's own, so it
 			// asks the editor to open it.
 			markdownIconButton(markdownSettingsIcon, tr("Markdown preview settings"), loading, state.doc.OpenSettings)
