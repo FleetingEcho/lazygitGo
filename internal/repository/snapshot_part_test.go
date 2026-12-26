@@ -42,6 +42,12 @@ func TestSnapshotPartsMatchTheDetails(t *testing.T) {
 		if err != nil {
 			t.Fatalf("part %d: %v", part, err)
 		}
+		// The two reads may fall in different seconds, which only the age shows.
+		for _, snapshot := range []*Snapshot{&details, &read} {
+			for i := range snapshot.Stashes {
+				snapshot.Stashes[i].Recency = ""
+			}
+		}
 		want := Snapshot{}.WithPart(part, details)
 		if got := (Snapshot{}).WithPart(part, read); !reflect.DeepEqual(got, want) {
 			t.Errorf("part %d = %+v\nwant %+v", part, got, want)
