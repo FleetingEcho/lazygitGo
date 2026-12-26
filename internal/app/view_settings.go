@@ -861,7 +861,7 @@ func (a *app) appearanceSettings() {
 					a.settingsChanged()
 				}), minRainSpeed, maxRainSpeed)).Step(0.25).Label(tr("Rain speed")).Style(s.Width(180))
 			})
-			settingRow("Rain amount", "How many drops fall at once", func() {
+			settingRow("Rain amount", "From a few drops up to a downpour", func() {
 				ui.Text(live(func() string {
 					return fmt.Sprintf("%.2f×", normalizeRainAmount(a.settings.RainAmount))
 				})).
@@ -2212,8 +2212,12 @@ func (a *app) sceneSettings() {
 	ui.Show(live(func() bool { return scene() != nil }), func() {
 		slider("Effect speed", "How fast the scene moves", minTune, maxTune, 0.25, times,
 			func() float64 { return tune().speed() }, func(tune *backdropTune, v float64) { tune.Speed = v })
+		ui.Show(live(func() bool { return a.settings.BackdropEffect == "snow" }), func() {
+			slider(snowAmountLabel, snowAmountHint, minTune, maxSnow, 0.25, times,
+				func() float64 { return tune().snowAmount() }, func(tune *backdropTune, v float64) { tune.Amount = v })
+		})
 		// There is no more or less of a sky.
-		ui.Show(live(func() bool { return a.settings.BackdropEffect != skyEffect }), func() {
+		ui.Show(live(func() bool { return a.settings.BackdropEffect != skyEffect && a.settings.BackdropEffect != "snow" }), func() {
 			slider("Effect amount", "How much of it there is at once", minTune, maxTune, 0.25, times,
 				func() float64 { return tune().amount() }, func(tune *backdropTune, v float64) { tune.Amount = v })
 		})

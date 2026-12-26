@@ -107,7 +107,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAppearance, "Star direction", "Which way the stars drift"},
 	{settingsPageAppearance, "Rain direction", "Which way the wind blows the rain"},
 	{settingsPageAppearance, "Rain speed", "How fast the drops fall"},
-	{settingsPageAppearance, "Rain amount", "How many drops fall at once"},
+	{settingsPageAppearance, "Rain amount", "From a few drops up to a downpour"},
 	{settingsPageAppearance, "Rain bounce", "How high the drops splash"},
 	{settingsPageAppearance, "Ripple size", "How far the rings spread"},
 	{settingsPageAppearance, "Ripple height", "How open the rings look"},

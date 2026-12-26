@@ -550,8 +550,8 @@ func backdropSeconds(p *ui.Painter) float64 {
 	rate := float32(backdropRate)
 	if choice := currentScene.Load(); choice != nil && choice.scene.rate > 0 {
 		rate = choice.scene.rate
-		if choice.scene.hurries != nil && choice.scene.hurries() {
-			rate = backdropRate
+		if choice.scene.pace != nil {
+			rate = choice.scene.pace()
 		}
 	}
 	if backdropAway {

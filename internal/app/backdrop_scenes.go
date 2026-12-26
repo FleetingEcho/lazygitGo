@@ -39,8 +39,8 @@ type backdropScene struct {
 	faint bool
 	// rate is how many pictures show in a second, backdropRate when 0.
 	rate float32
-	// hurries, where set, reports that it needs backdropRate for now.
-	hurries    func() bool
+	// pace, where set, is the rate it needs for now.
+	pace       func() float32
 	night, day [4]s.Color
 	// A scene is made of sprites, or paints itself.
 	layOut func(now sceneMoment, sprites []backdropSprite) []backdropSprite
@@ -74,7 +74,7 @@ var backdropScenes = map[string]*backdropScene{
 	// Its colors are its own, mapDay and mapNight.
 	"country": {faint: true, rate: countryRate, paint: paintCountry},
 	// Its colors are its own, skyTones.
-	skyEffect: {faint: true, lands: true, rate: skyRate, hurries: skyRains, paint: paintSky},
+	skyEffect: {faint: true, lands: true, rate: skyRate, pace: skyPace, paint: paintSky},
 	"fireflies": {layOut: layOutFireflies,
 		night: sceneTints("#e8f26b", "#ffd96a", "#c6f07a", "#ffe9a0"), day: sceneTints("#c79a12", "#d08a1a", "#9aa61e", "#c9a02c")},
 }
@@ -171,6 +171,8 @@ type sceneChoice struct {
 	scene         *backdropScene
 	speed, amount float64
 	slant         float64
+	// storm is how much of a blizzard the snow is, 0 to 1.
+	storm float64
 	// lie is how long what has landed stays, in seconds.
 	lie float64
 	// deep is how high the snow piles up.
@@ -182,24 +184,37 @@ type sceneChoice struct {
 	boats int
 	// way is the way lanterns rise.
 	way string
-	// sky is what of the sky.
-	sky skyWish
+	// sky is what of the sky, and snow how it snows there.
+	sky  skyWish
+	snow *sceneChoice
 }
 
 var currentScene atomic.Pointer[sceneChoice]
 
 func setScene(settings appSettings) {
-	scene := sceneFor(settings.BackdropEffect)
-	if scene == nil {
-		currentScene.Store(nil)
-		return
+	choice := sceneChoiceOf(settings, settings.BackdropEffect)
+	if choice != nil && choice.name == skyEffect {
+		choice.snow = sceneChoiceOf(settings, "snow")
+		choice.snow.deep = 0
 	}
-	tune := settings.BackdropTunes[settings.BackdropEffect]
-	choice := &sceneChoice{name: settings.BackdropEffect, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed, way: tune.Way, sky: tune.sky()}
+	currentScene.Store(choice)
+}
+
+// sceneChoiceOf is the scene of the name as the user has it, nil where there is none.
+func sceneChoiceOf(settings appSettings, name string) *sceneChoice {
+	scene := sceneFor(name)
+	if scene == nil {
+		return nil
+	}
+	tune := settings.BackdropTunes[name]
+	choice := &sceneChoice{name: name, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed, way: tune.Way, sky: tune.sky()}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}
-	currentScene.Store(choice)
+	if name == "snow" {
+		choice.storms(tune.snowAmount())
+	}
+	return choice
 }
 
 // sceneMoment is all that the look of a scene depends on.
@@ -281,6 +296,7 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 	if sceneSprites.of != now {
 		sceneSprites.of, sceneSprites.sprites = now, choice.scene.layOut(now, sceneSprites.sprites[:0])
 	}
+	now.drawStorm(p, r, tints[0], strength)
 	drawSprites(p, r, sceneSprites.sprites, tints, strength)
 }
 
@@ -424,7 +440,7 @@ func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 	// little.
 	bankAt := func(y float32, deep float64) backdropSprite {
 		// The first of it is a mere dusting.
-		return backdropSprite{kind: spriteBank, x: now.sheet.X, y: y, size: float32(deep), angle: now.sheet.W, alpha: float32(0.9 * min(deep/5, 1)), tint: 1}
+		return backdropSprite{kind: spriteBank, x: now.sheet.X, y: y, size: float32(deep), angle: now.sheet.W, alpha: float32(0.9 * min(deep/5, 1)), tint: 1, soft: now.stormWind(), squash: now.stormGusts()}
 	}
 	foot := bankAt(now.sheet.Y+now.sheet.H, now.snowDeep(now.fallen[0]))
 	var ledge backdropSprite
