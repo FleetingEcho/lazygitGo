@@ -378,10 +378,20 @@ func settingsOptionButton(label string, chosen func() bool) ui.Element {
 
 // settingsGroup titles a block of related settings.
 func settingsGroup(icon *ui.SVG, title, hint string, actions ...func()) {
+	settingsGroupInfo(icon, title, hint, nil, actions...)
+}
+
+// settingsGroupInfo is settingsGroup with more to read behind an info badge.
+func settingsGroupInfo(icon *ui.SVG, title, hint string, info []string, actions ...func()) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(0, 0, 5)).Children(func() {
 		settingsBadge(icon, 30, 15, 2, 0.1)
 		ui.Column().Style(s.Gap(2)).Children(func() {
-			revealSetting(ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold)), title)
+			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				revealSetting(ui.Text(tr(title)).Style(s.FontSize(17), s.FontWeight(s.Bold)), title)
+				if len(info) > 0 {
+					infoBadge(title, info...)
+				}
+			})
 			if hint != "" {
 				settingsNote(tr(hint), 1)
 			}
@@ -644,7 +654,6 @@ func (a *app) cacheSettings() {
 		a.indexLimitSelect()
 		a.largeFileIndexSelect()
 		a.clearEverythingRow()
-		settingsNote(tr("Clear cache removes only the first four rows. Unsaved editor recovery, installed tools and settings are never cleared from here; Git safety journals only after you confirm."), 1)
 	})
 }
 
@@ -750,10 +759,13 @@ func (a *app) applyIndexLimitChoice(label string) {
 // cacheInfoBadge is the round (i) beside a title. The explanation shows when the
 // pointer rests on it, and stays on screen when it is clicked, so that it can be
 // read at leisure and on a touch screen.
-func cacheInfoBadge(label, description string) {
+func cacheInfoBadge(label, description string) { infoBadge(label, tr(description)) }
+
+// infoBadge is cacheInfoBadge for paragraphs that are translated already.
+func infoBadge(label string, paragraphs ...string) {
 	shown := new(bool)
 	open := bind(shown)
-	badge := ui.Box().Role(ui.RoleButton).Label(trf("%s information", tr(label))).Tooltip(tr(description)).
+	badge := ui.Box().Role(ui.RoleButton).Label(trf("%s information", tr(label))).Tooltip(strings.Join(paragraphs, "\n\n")).
 		Style(s.Width(20), s.Height(20), cornerRadius(10), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			s.Background(s.Palette.Accent.Alpha(0.08)), s.Hover(s.Background(s.Palette.Accent.Alpha(0.2))))
 	badge.HasPopup(ui.PopupDialog).Expanded(open).OnClick(handler(func() { open.Set(!open.Peek()) }))
@@ -763,7 +775,9 @@ func cacheInfoBadge(label, description string) {
 	ui.Popover(badge, open, func(panel ui.Element) {
 		panel.Role(ui.RoleDialog).Label(tr(label)).Style(tipCardStyle(), s.Width(300), s.Gap(6)).Children(func() {
 			ui.Text(tr(label)).Style(s.FontWeight(s.Bold))
-			ui.Text(tr(description)).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			for _, text := range paragraphs {
+				ui.Text(text).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+			}
 		})
 	})
 }
@@ -896,36 +910,8 @@ func (a *app) appearanceSettings() {
 		})
 		ui.Divider()
 		hasImage := live(func() bool { return a.settings.HomeBackgroundPath != "" })
-		settingRow("Home background", "An image behind the repository picker", func() {
-			toggle := func() {
-				settingsSwitch("Enable Home background", "Show or hide the chosen image without removing it",
-					bindFunc(func() bool { return !a.settings.HomeBackgroundDisabled }, func(on bool) {
-						a.settings.HomeBackgroundDisabled = !on
-						a.settingsChanged()
-					}))
-			}
-			choose := func() {
-				iconTextButton("Choose image", "Choose a PNG, JPEG, GIF, WebP, or BMP image, up to 10 MiB",
-					fileImageIcon, false, a.browseHomeBackground)
-			}
-			ui.DynamicOn(hasImage, func(has bool) {
-				if !has {
-					toggle()
-					choose()
-					return
-				}
-				ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-					a.homeBackgroundPreview()
-					ui.Column().Style(s.Gap(8)).Children(func() {
-						toggle()
-						ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-							choose()
-							iconTextButton("Remove", "Remove the Home background", trashIcon, false,
-								a.removeHomeBackground)
-						})
-					})
-				})
-			})
+		settingRow("Home background", "Images behind the repository picker. Up to three are kept; click one to show it.", func() {
+			a.homeImageTiles()
 		})
 		ui.Show(live(func() bool { return hasImage() && !a.settings.HomeBackgroundDisabled }), func() {
 			settingRow("Home image in tabs", "The Home image behind open repositories too", func() {
@@ -935,13 +921,6 @@ func (a *app) appearanceSettings() {
 						a.settingsChanged()
 					}))
 			})
-		})
-		settingRow("Recent repositories", "Show the recently opened list on Home", func() {
-			settingsSwitch("Show recent repositories", "Hide the list to see the whole Home image",
-				bindFunc(func() bool { return !a.settings.HomeRecentHidden }, func(on bool) {
-					a.settings.HomeRecentHidden = !on
-					a.settingsChanged()
-				}))
 		})
 		opacity := func(label, hint, name, tooltip string, lo float64, value *float64, shown func() float64) {
 			settingRow(label, hint, func() {
@@ -966,23 +945,113 @@ func (a *app) appearanceSettings() {
 	})
 }
 
-// homeBackgroundPreview reuses Home's decoded bitmap rather than reading the
-// selected file again while the dialog repaints. Its compact size leaves the
-// whole Appearance page visible; Wrap on the setting row handles narrow windows.
-func (a *app) homeBackgroundPreview() {
-	ui.DynamicOn(live(func() *ui.Bitmap {
-		return a.homePicture()
-	}), func(image *ui.Bitmap) {
-		if image != nil {
-			ui.Image(image).Fit(ui.Cover).Role(ui.RoleImage).Label(tr("Home background preview")).
-				Tooltip(live(func() string { return a.settings.HomeBackgroundPath })).
-				Style(s.Width(138), s.Height(62), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) }))
+// The size of a Home image in Settings.
+const homeTileWidth, homeTileHeight float32 = 104, 66
+
+// homeTileFrame is the frame of a tile that can be chosen.
+func homeTileFrame(chosen bool) s.Attr {
+	border := s.Transparent
+	if chosen {
+		border = s.Palette.Accent
+	}
+	return s.Of(s.Width(homeTileWidth), s.Height(homeTileHeight), s.NoShrink(true), s.Padding(2), s.Align(s.Center), s.Justify(s.Center),
+		s.BorderWidth(2), s.BorderColor(border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
+}
+
+// homeImageTiles are no image and the kept ones, the choice framed, and a place to
+// add another while there is room.
+func (a *app) homeImageTiles() {
+	ui.DynamicOn(live(func() int { return len(homeImages(a.settings)) }), func(count int) {
+		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.NoShrink(true)).Children(func() {
+			if count > 0 {
+				a.noHomeImageTile()
+			}
+			for i := range count {
+				a.homeImageTile(i)
+			}
+			if count < maxHomeImages {
+				navButtonBase().Label(tr("Choose image")).Tooltip(tr("Choose a PNG, JPEG, GIF, WebP, or BMP image, up to 10 MiB")).
+					Style(s.Width(homeTileWidth), s.Height(homeTileHeight), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+						s.TextColor(s.Palette.TextMuted), settingsCard(0.6, 4), s.BorderStyle(s.Dashed),
+						s.Hover(s.TextColor(s.Palette.Accent), s.BorderColor(s.Palette.Accent))).
+					Children(func() { ui.Icon(plusIcon).Style(s.FontSize(18)) }).
+					OnClick(handler(func() { a.browseHomeBackground("") }))
+			}
+		})
+	})
+}
+
+// noHomeImageTile turns the image off, keeping those there are.
+func (a *app) noHomeImageTile() {
+	ui.DynamicOn(live(func() bool { return a.settings.HomeBackgroundDisabled }), func(off bool) {
+		navButtonBase().Label(tr("Show no image")).Tooltip(tr("Turn the Home background off; the kept images stay")).
+			Selected(off).Style(homeTileFrame(off)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(4),
+				settingsCard(1, 2), s.TextColor(s.Palette.TextMuted)).Children(func() {
+				ui.Icon(noneIcon).Style(s.FontSize(16))
+				ui.Text(tr("None")).Style(s.FontSize(11), s.SingleLine(true))
+			})
+		}).OnClick(handler(func() {
+			a.settings.HomeBackgroundDisabled = true
+			a.saveSettings()
+		}))
+	})
+}
+
+// homeImageTile is one kept image. A click shows it; under the pointer it darkens
+// and offers to replace or remove it.
+func (a *app) homeImageTile(i int) {
+	type tile struct {
+		path  string
+		image *ui.Bitmap
+		// last is the one shown, or that was before the image was turned off.
+		last, chosen bool
+	}
+	ui.DynamicOn(live(func() tile {
+		images := homeImages(a.settings)
+		if i >= len(images) {
+			return tile{}
+		}
+		c := tile{path: images[i], last: images[i] == a.settings.HomeBackgroundPath}
+		c.chosen = c.last && !a.settings.HomeBackgroundDisabled
+		// The last one is there already, decoded for Home.
+		if c.image = a.settingsUI.homeThumbs[c.path]; c.image == nil && c.last {
+			c.image = a.homePicture()
+		}
+		return c
+	}), func(c tile) {
+		if c.path == "" {
 			return
 		}
-		ui.Row().Style(s.Width(138), s.Height(62), s.Align(s.Center), s.Justify(s.Center), s.Gap(6),
-			settingsCard(0.6, 2), s.BorderStyle(s.Dashed)).Children(func() {
-			ui.Icon(fileImageIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
-			settingsNote(tr("Preparing preview…"), 2)
+		inner := themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 2)) })
+		// The buttons are over the image's own, not in it: a button cannot hold
+		// another. They are in the corner, out of the way of a click to switch.
+		ui.Box().Group().Style(s.Width(homeTileWidth), s.Height(homeTileHeight), s.NoShrink(true)).Children(func() {
+			button := navButtonBase().Label(trf("Show image %d", i+1)).Tooltip(c.path).Selected(c.chosen).Style(homeTileFrame(c.chosen))
+			button.Children(func() {
+				if c.image == nil {
+					ui.Icon(fileImageIcon).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+					return
+				}
+				picture := ui.Image(c.image).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill), inner)
+				if c.last {
+					picture.Role(ui.RoleImage).Label(tr("Home background preview"))
+				}
+			}).OnClick(handler(func() { a.showHomeImage(c.path) }))
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(4), s.Top(4), s.Right(4), s.Bottom(4), inner,
+				s.Background(s.Hex("#000000").Alpha(0.45)), s.Opacity(0), s.GroupHover(s.Opacity(1)))
+			ui.Row().Style(s.Position(s.Absolute), s.Top(8), s.Right(8), s.Gap(4)).Children(func() {
+				action := func(label string, icon *ui.SVG, over s.Color, run func()) {
+					navButtonBase().Label(label).Tooltip(label).
+						Style(s.Width(24), s.Height(24), s.Padding(0), s.Align(s.Center), s.Justify(s.Center), cornerRadius(6),
+							s.TextColor(s.Hex("#ffffff")), s.Background(s.Hex("#000000").Alpha(0.55)), s.Hover(s.Background(over)),
+							s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1))).
+						Children(func() { ui.Icon(icon).Style(s.FontSize(13)) }).
+						OnClick(handler(run))
+				}
+				action(trf("Replace image %d", i+1), swapIcon, s.Palette.Accent, func() { a.browseHomeBackground(c.path) })
+				action(trf("Remove image %d", i+1), trashIcon, s.Palette.Danger, func() { a.removeHomeImage(c.path) })
+			})
 		})
 	})
 }
@@ -1213,6 +1282,8 @@ func (a *app) behaviorSettings() {
 				func() bool { return a.settings.RestoreWorkspace }, func(on bool) { a.settings.RestoreWorkspace = on })
 			inverted("Show user banner", "Your Git name and email at the bottom of the workspace sidebar", &a.settings.HideUserBanner)
 			inverted("Show email in user banner", "Show your Git email under your name in the user banner", &a.settings.HideUserBannerEmail)
+			inverted("Show recent repositories", "Show the recently opened list on Home", &a.settings.HomeRecentHidden)
+			inverted("Show email on Home", "Show your Git email beside the Git version at the bottom of Home", &a.settings.HideHomeEmail)
 			ui.Divider()
 			a.windowShortcutSetting()
 			ui.Divider()

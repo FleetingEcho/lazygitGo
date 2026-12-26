@@ -70,6 +70,9 @@ type settingsUIState struct {
 	homeBackgroundFailed       string
 	homeBackgroundGeneration   uint64
 	homeBackgroundSelectionSeq uint64
+	// homeThumbs are small copies of the kept Home images, by path, while the
+	// Appearance page shows them. One that is being read, or cannot be, is nil.
+	homeThumbs map[string]*ui.Bitmap
 }
 
 func (s *settingsUIState) closeCustomEditorForm() {
@@ -87,6 +90,7 @@ func (s *settingsUIState) close() {
 	seekSetting("")
 	s.searchQuery = ""
 	s.modifiedOpen = false
+	s.homeThumbs = nil
 	s.transfer = settingsTransferState{seq: s.transfer.seq + 1}
 	s.formatterForm, s.snippetForm = editorFormatterForm{}, editorSnippetForm{}
 	s.closeCustomEditorForm()

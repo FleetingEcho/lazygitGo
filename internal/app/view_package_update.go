@@ -141,9 +141,8 @@ func (s *shell) packageUpdateDialog() {
 			ui.Row().Style(st.Gap(8), st.Justify(st.End)).Children(func() {
 				dialogSecondaryButton(tr("Close")).Disabled(p.installing).OnClick(safeEvent0(closeDialog))
 				if p.release != nil && p.err != "" && !p.askAgain && !p.installing {
-					dialogSecondaryButton(tr("Open GitHub releases")).OnClick(handler(func() {
-						services.OpenURL(projectRepositoryURL + "/releases")
-					}))
+					page := projectRepositoryURL + "/releases"
+					externalLinkButton(dialogSecondaryButton, tr("Open GitHub releases"), page).OnClick(handler(func() { services.OpenURL(page) }))
 				}
 				switch {
 				case p.installed:
@@ -158,7 +157,7 @@ func (s *shell) packageUpdateDialog() {
 					if page == "" {
 						page = projectRepositoryURL + "/releases"
 					}
-					navPrimaryButton(tr("Release notes and downloads")).OnClick(handler(func() { services.OpenURL(page) }))
+					externalLinkButton(navPrimaryButton, tr("Release notes and downloads"), page).OnClick(handler(func() { services.OpenURL(page) }))
 				case p.err != "":
 					navPrimaryButton(tr("Retry")).Label(tr("Try again")).OnClick(handler(s.checkForUpdates))
 				}

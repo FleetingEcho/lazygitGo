@@ -120,6 +120,7 @@ func TestRequestInboxWithoutAnAccount(t *testing.T) {
 		says  string
 	}{
 		{"not signed in", fmt.Errorf("%w: authenticate gh", repository.ErrPullRequestSetup), inboxNeedsSignIn, "Copy command"},
+		{"no tool", fmt.Errorf("read: %w", missing), inboxNeedsTool, "Get gh"},
 		{"no answer", fmt.Errorf("read: %w", context.DeadlineExceeded), "", "The server did not answer in time. Check the connection, then try again."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -137,6 +138,17 @@ func TestRequestInboxWithoutAnAccount(t *testing.T) {
 				t.Errorf("the services it cannot read are not named: %q", h.texts())
 			}
 			hostedShot(t, "request-inbox-"+strings.ReplaceAll(test.name, " ", "-"), h.tester)
+			if test.setup == inboxNeedsTool {
+				// Trying again takes in what was installed since.
+				looked, refresh := false, refreshToolPath
+				refreshToolPath = func() { looked = true }
+				h.app.loadRequestInbox()
+				h.waitFor(t, "the look for the tool", func() bool { return !h.app.requestInbox.loading() })
+				refreshToolPath = refresh
+				if !looked {
+					t.Error("trying again does not look for the tool")
+				}
+			}
 			// Coming back from the settings reads it again.
 			host.err = nil
 			h.app.gitReady.open = true

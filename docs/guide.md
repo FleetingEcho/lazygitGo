@@ -648,6 +648,9 @@ in a sandbox: it can only draw and calculate, a picture may take a million steps
 The picture you choose under **Home background** shows on Home only. Turn on **Home
 image in tabs** to have it behind open repositories too, where it is fainter on the
 panels to keep text readable. **Background opacity** sets how strong it is in both.
+Up to three pictures are kept: the **+** tile adds one, and a click on a picture shows it;
+**None** turns the background off and keeps them.
+Point at a picture for the buttons that replace or remove it.
 
 With an effect or a picture behind Home, the landscape button at the top right leaves
 only that on screen. Press it again, or Escape, to bring Home back.

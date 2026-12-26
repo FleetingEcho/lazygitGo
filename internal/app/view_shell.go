@@ -126,6 +126,7 @@ func followSettings(current func() *app) {
 			return
 		}
 		a.syncHomeBackground()
+		a.syncHomeThumbs()
 		if a.syncWindowPicture() {
 			// What shows it may have looked already in this turn.
 			window.Post(safeEvent0(a.changed))

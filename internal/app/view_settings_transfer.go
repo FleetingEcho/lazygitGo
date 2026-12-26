@@ -13,7 +13,10 @@ import (
 // computer.
 func (a *app) settingsTransferSettings() {
 	ui.Column().Style(s.Height(10), s.NoShrink(true)) // apart from the group above
-	settingsGroup(importIcon, "Export and import settings", "One file with your themes, shortcuts, hooks, commands and preferences, for another computer")
+	settingsGroupInfo(importIcon, "Export and import settings", "One file with your themes, shortcuts, hooks, commands and preferences, for another computer", []string{
+		tr("Passwords, tokens and passphrases are never exported: they stay in the system keychain. Paths, places of programs and settings of single repositories belong to this computer and stay here too."),
+		trf("Before an import, the settings are copied to the folder %s.", filepath.Join(a.dataDir(), settingsBackupDir)),
+	})
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 		iconTextButton("Export settings…", "Save the settings to a file, without passwords and tokens", exportIcon, false, a.confirmExportSettings)
 		iconTextButton("Import settings…", "Choose a file, see what it changes and pick what to take over", importIcon, false, a.importSettings)
@@ -22,8 +25,6 @@ func (a *app) settingsTransferSettings() {
 				func() { a.undoSettingsImport(lastSettingsImport) })
 		})
 	})
-	settingsNote(tr("Passwords, tokens and passphrases are never exported: they stay in the system keychain. Paths, places of programs and settings of single repositories belong to this computer and stay here too."), 1)
-	settingsNote(trf("Before an import, the settings are copied to the folder %s.", filepath.Join(a.dataDir(), settingsBackupDir)), 1)
 }
 
 // openSettingsTransfer opens Settings at the group, which run then acts on.

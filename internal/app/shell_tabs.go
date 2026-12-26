@@ -210,6 +210,7 @@ func (s *shell) setWindowActivity(activity windowActivity) bool {
 		}
 		active.resumeCodeSearchIndex()
 		active.recheckGitReady()
+		active.recheckInboxTool()
 	}
 	if s.refreshAllOnFocus {
 		s.refreshAllOnFocus = false

@@ -194,6 +194,8 @@ type appSettings struct {
 	// HideUserBannerEmail keeps the email out of that banner, as for a
 	// shared screen. It shows by default.
 	HideUserBannerEmail bool `json:"hideUserBannerEmail,omitempty"`
+	// HideHomeEmail does the same for the email at the foot of Home.
+	HideHomeEmail bool `json:"hideHomeEmail,omitempty"`
 	// DisableShortcuts switches the window's keyboard shortcuts off. The
 	// header icons keep working, so every action stays reachable.
 	DisableShortcuts bool `json:"disableShortcuts"`
@@ -378,6 +380,9 @@ type appSettings struct {
 	// keeps the theme's plain gradient; the image itself stays where the
 	// user chose it rather than being copied into the settings file.
 	HomeBackgroundPath string `json:"homeBackgroundPath"`
+	// HomeBackgroundPaths are the images kept to switch between, the one above
+	// among them. Read them through homeImages.
+	HomeBackgroundPaths []string `json:"homeBackgroundPaths,omitempty"`
 	// HomeBackgroundDisabled hides the image without forgetting its path or
 	// opacity. False keeps images from older settings files enabled.
 	HomeBackgroundDisabled bool `json:"homeBackgroundDisabled"`

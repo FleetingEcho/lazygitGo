@@ -143,6 +143,41 @@ func TestHomeTakesANewComputerToItsFirstCommit(t *testing.T) {
 	}
 }
 
+func TestTheEmailOnHomeCanBeHidden(t *testing.T) {
+	h := newGitReadyHarness(t, 1280, 800, func(reads *gitReadyReads, _ *app) {
+		reads.search = func(context.Context) repository.GitSearch { return repository.GitSearch{Current: readyGit} }
+		reads.author = func(context.Context) (gitidentity.Author, error) {
+			return gitidentity.Author{Name: "Ada", Email: "ada@example.com"}, nil
+		}
+	})
+	h.has("ada@example.com")
+	chip, _ := h.tt.Find("Git setup")
+	h.tt.MoveTo(ui.Point{X: chip.X + chip.W/2, Y: chip.Y + chip.H/2})
+	h.tt.Frame()
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "home-email-hover", h.tt)
+	}
+	before, _ := h.tt.Find("Hide email on Home")
+	if before.X < chip.X || before.X+before.W > chip.X+chip.W || before.Y < chip.Y || before.Y+before.H > chip.Y+chip.H {
+		t.Fatalf("the button is not inside the chip: %+v, %+v", before, chip)
+	}
+	h.click("Hide email on Home")
+	if h.tt.HasText("ada@example.com") || !h.tt.HasText("Git 2.51.0") {
+		t.Fatalf("hiding the email: %q", h.tt.Texts())
+	}
+	if !loadAppSettings(h.a.dataDir()).HideHomeEmail {
+		t.Fatal("hiding the email was not saved")
+	}
+	if after, ok := h.tt.Find("Show email on Home"); !ok || after.X != before.X {
+		t.Fatalf("the button moved from under the pointer: %+v, %+v", before, after)
+	}
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "home-email-hidden", h.tt)
+	}
+	h.click("Show email on Home")
+	h.has("ada@example.com")
+}
+
 func TestHomeAsksNothingOfAComputerThatIsReady(t *testing.T) {
 	for name, change := range map[string]func(*gitReadyReads){
 		"a default": func(reads *gitReadyReads) {
@@ -218,7 +253,7 @@ func TestGitHubSignInShowsTheCodeAndCanBeCancelled(t *testing.T) {
 	})
 	h.a.openGitReady(gitReadyHosting)
 	h.wait("the account", func() bool { return h.a.gitReady.gitHubRead })
-	h.click("Sign in with the browser")
+	h.click("Browser sign-in")
 	h.wait("the code", func() bool { return h.a.gitReady.code.Code != "" })
 	h.has("AB12-CD34")
 	var opened string
@@ -311,7 +346,7 @@ func TestSSHKeyIsMadeAndTried(t *testing.T) {
 	if h.a.gitReady.passphrase != "" {
 		t.Fatal("the passphrase is kept")
 	}
-	h.click("Try the connection")
+	h.click("Test connection")
 	h.wait("the answer", func() bool { return h.a.gitReady.tried != nil })
 	h.has("SHA256:abc")
 	h.click("It matches: trust and connect")
