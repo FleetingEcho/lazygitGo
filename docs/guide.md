@@ -512,9 +512,9 @@ hour and night, with one passing into the next. At night the moon has its real p
 - **Sunrise and sunset of** is the city whose sun it follows. Until you choose one, it
   is a city that keeps the same time as your computer. The app works out the sun
   itself: your place is never sent anywhere, and no server is asked.
-- **Weather** changes by itself, or stays clear, with a few clouds, cloudy, overcast or
-  raining. It is not the real weather of your city. The rain falls the way you set it for
-  the effect Rain.
+- **Weather** changes by itself, or stays clear, overcast or raining. It is not the real
+  weather of your city. An overcast sky is an even gray: no clouds are drawn. The rain
+  falls the way you set it for the effect Rain.
 - **With a picture of your own as the background**, the hour and the weather change the
   light on the picture instead: gold at sunset, blue after it, dull and wet in the rain.
   **Light on your picture** sets how much. A picture taken by day in even light works
