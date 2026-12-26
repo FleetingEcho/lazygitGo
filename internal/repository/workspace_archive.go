@@ -143,9 +143,10 @@ type workspaceIndexEntry struct {
 	Raw   string
 }
 
-func (s *gitSession) parseWorkspaceIndex(input string) ([]workspaceIndexEntry, error) {
+// parseWorkspaceIndex reads an index listing; whether its payloads are in the
+// repository is for verifyWorkspaceObjects.
+func parseWorkspaceIndex(input string) ([]workspaceIndexEntry, error) {
 	var entries []workspaceIndexEntry
-	var blobs, blobOIDs []string
 	seen := make(map[string]struct{})
 	for _, record := range strings.Split(strings.TrimSuffix(input, "\x00"), "\x00") {
 		if record == "" {
@@ -180,41 +181,27 @@ func (s *gitSession) parseWorkspaceIndex(input string) ([]workspaceIndexEntry, e
 			return nil, fmt.Errorf("saved index contains duplicate stage %d for %q", stage, name)
 		}
 		seen[key] = struct{}{}
-		if fields[0] != "160000" {
-			// A submodule entry names a commit of the submodule's own repository,
-			// which this repository does not hold; only blob payloads are checked.
-			blobs = append(blobs, name)
-			blobOIDs = append(blobOIDs, fields[1])
-		}
 		entries = append(entries, workspaceIndexEntry{Mode: fields[0], OID: fields[1], Stage: stage, Path: name, Raw: record + "\x00"})
-	}
-	// Verify every payload with one process. One `cat-file -t` per index entry
-	// made each parse spawn thousands of processes, and a snapshot parses the
-	// index several times.
-	if len(blobOIDs) > 0 {
-		output, err := s.cmd.New([]string{"git", "cat-file", "--batch-check"}).SetStdin(strings.Join(blobOIDs, "\n") + "\n").RunWithOutput()
-		lines := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
-		if err != nil || len(lines) != len(blobOIDs) {
-			return nil, fmt.Errorf("saved index payloads could not be verified")
-		}
-		for i, line := range lines {
-			fields := strings.Fields(line)
-			if len(fields) != 3 || fields[0] != blobOIDs[i] || fields[1] != "blob" {
-				return nil, fmt.Errorf("saved index payload for %q is missing or not a blob", blobs[i])
-			}
-		}
 	}
 	return entries, nil
 }
 
-func (s *gitSession) captureWorkspaceIndex() ([]workspaceIndexEntry, string, error) {
+// captureWorkspaceIndex reads the index as it is now. verified is a listing whose
+// payloads were just found: when the index still equals it, only the reading of
+// the index itself needed to be done again.
+func (s *gitSession) captureWorkspaceIndex(verified string) ([]workspaceIndexEntry, string, error) {
 	output, err := s.cmd.New([]string{"git", "--literal-pathspecs", "ls-files", "--stage", "-z", "--"}).RunWithOutput()
 	if err != nil {
 		return nil, "", fmt.Errorf("capture workspace index: %w: %s", err, strings.TrimSpace(output))
 	}
-	entries, err := s.parseWorkspaceIndex(output)
+	entries, err := parseWorkspaceIndex(output)
 	if err != nil {
 		return nil, "", err
+	}
+	if output != verified {
+		if err := s.verifyWorkspaceObjects(entries, nil); err != nil {
+			return nil, "", err
+		}
 	}
 	var raw strings.Builder
 	for _, entry := range entries {
@@ -238,11 +225,18 @@ func (s *gitSession) restoreWorkspaceIndex(entries []workspaceIndexEntry) error 
 	return nil
 }
 
-func (s *gitSession) captureWorkspaceTreeFiles(listing string, entries []workspaceIndexEntry) (*workspaceTreeNode, *workspaceTreeNode, error) {
-	tracked, err := s.cmd.New([]string{"git", "ls-files", "-z", "--"}).RunWithOutput()
-	if err != nil {
-		return nil, nil, fmt.Errorf("list workspace files: %w", err)
+// trackedListing is the output of `git ls-files -z` for an index already read.
+func trackedListing(entries []workspaceIndexEntry) string {
+	var listing strings.Builder
+	for _, entry := range entries {
+		listing.WriteString(entry.Path)
+		listing.WriteByte(0)
 	}
+	return listing.String()
+}
+
+func (s *gitSession) captureWorkspaceTreeFiles(listing string, entries []workspaceIndexEntry) (*workspaceTreeNode, *workspaceTreeNode, error) {
+	tracked := trackedListing(entries)
 	index := make(map[string]workspaceIndexEntry)
 	for _, entry := range entries {
 		if entry.Stage == 0 {
@@ -567,8 +561,10 @@ func hasUnmergedWorkspaceEntries(entries []workspaceIndexEntry) bool {
 	return false
 }
 
-func (s *gitSession) captureWorkspaceArchive(listing string, scope workspaceArchiveScope) (*workspaceArchive, error) {
-	entries, rawIndex, err := s.captureWorkspaceIndex()
+// captureWorkspaceArchive reads the whole workspace. Without keep it is only for
+// comparing: the fingerprints are complete, but no commit holds what was read.
+func (s *gitSession) captureWorkspaceArchive(listing string, scope workspaceArchiveScope, keep bool) (*workspaceArchive, error) {
+	entries, rawIndex, err := s.captureWorkspaceIndex("")
 	if err != nil {
 		return nil, err
 	}
@@ -589,7 +585,7 @@ func (s *gitSession) captureWorkspaceArchive(listing string, scope workspaceArch
 			root.insert("index/objects/"+entry.OID, workspaceTreeEntry{mode: "100644", oid: entry.OID})
 		}
 	}
-	permissions, err := s.captureWorkspacePermissions(listing)
+	permissions, err := s.captureWorkspacePermissions(trackedListing(entries), listing)
 	if err != nil {
 		return nil, err
 	}
@@ -605,19 +601,22 @@ func (s *gitSession) captureWorkspaceArchive(listing string, scope workspaceArch
 	if err := s.archiveRepositoryOperationState(root, !scope.ExcludeGitConfig); err != nil {
 		return nil, err
 	}
-	finalScope, err := s.writeWorkspaceScope(root, scope)
+	finalScope, err := s.writeWorkspaceScope(root, scope, rawIndex)
 	if err != nil {
 		return nil, err
+	}
+	archive := &workspaceArchive{Index: entries, Worktree: working, Untracked: untracked, HasUnmerged: hasUnmergedWorkspaceEntries(entries), Scope: finalScope, Permissions: permissions}
+	if !keep {
+		return archive, nil
 	}
 	metadataTree, err := s.writeWorkspaceTree(root)
 	if err != nil {
 		return nil, err
 	}
-	metadataCommit, err := s.commitWorkspaceMetadataWithRefs(metadataTree, root)
-	if err != nil {
+	if archive.MetadataCommit, err = s.commitWorkspaceMetadataWithRefs(metadataTree, root); err != nil {
 		return nil, err
 	}
-	return &workspaceArchive{MetadataCommit: metadataCommit, Index: entries, Worktree: working, Untracked: untracked, HasUnmerged: hasUnmergedWorkspaceEntries(entries), Scope: finalScope, Permissions: permissions}, nil
+	return archive, nil
 }
 
 func workspaceMetadataBlob(s *gitSession, data []byte) (string, error) {
@@ -708,7 +707,7 @@ func (s *gitSession) commitWorkspaceMetadataWithRefs(tree string, root *workspac
 }
 
 func workspaceMetadataLocation(s *gitSession, hash string) (string, bool, error) {
-	object, err := s.gitText("cat-file", "commit", hash)
+	object, err := s.recoveryCommit(hash)
 	if err != nil {
 		return "", false, err
 	}

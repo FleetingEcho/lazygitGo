@@ -105,7 +105,7 @@ func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, n
 		policy = policies[0]
 		policy.IgnoredPaths = append(policy.IgnoredPaths[:0], ignored...)
 	}
-	archive, err := s.captureWorkspaceArchive(listing, policy)
+	archive, err := s.captureWorkspaceArchive(listing, policy, true)
 	if err != nil {
 		return WorkSnapshot{}, fmt.Errorf("capture workspace archive: %w", err)
 	}
@@ -482,7 +482,7 @@ func (s *gitSession) snapshotUntrackedCommit(hash string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	object, err := s.gitText("cat-file", "commit", hash)
+	object, err := s.recoveryCommit(hash)
 	if err != nil {
 		return "", err
 	}
