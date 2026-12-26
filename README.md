@@ -39,7 +39,7 @@ You get the commit graph, line-by-line staging, conflict resolution next to the 
 
 ## Screenshots
 
-Click a picture to see it in full size. The snow, the lanterns and the ink landscape are three of the fourteen [background effects](#make-it-yours).
+Click a picture to see it in full size. The snow, the lanterns, the ink landscape and the medieval country are four of the fourteen [background effects](#make-it-yours).
 
 <table>
   <tr>
@@ -60,6 +60,10 @@ Click a picture to see it in full size. The snow, the lanterns and the ink lands
   <tr>
     <td width="50%" valign="top"><a href="docs/screenshots/Light_ink.png"><img src="docs/screenshots/Light_ink.png" alt="Ink landscape by day: a background effect in a light theme"></a><br><sub><b>Ink landscape by day</b>: a background effect in a light theme</sub></td>
     <td width="50%" valign="top"><a href="docs/screenshots/Dark_ink.png"><img src="docs/screenshots/Dark_ink.png" alt="Ink landscape by night: the same effect in a dark theme"></a><br><sub><b>Ink landscape by night</b>: the same effect in a dark theme</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/Snow.png"><img src="docs/screenshots/Snow.png" alt="Snow: it falls and piles up while you review a pull request"></a><br><sub><b>Snow</b>: it falls and piles up while you review a pull request</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/Medieval.png"><img src="docs/screenshots/Medieval.png" alt="Medieval country: a village, a castle and the people who live there"></a><br><sub><b>Medieval country</b>: a village, a castle and the people who live there</sub></td>
   </tr>
 </table>
 
