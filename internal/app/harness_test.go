@@ -234,7 +234,8 @@ func (h *harness) waitFor(t *testing.T, what string, cond func() bool) {
 		if !time.Now().Before(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
-		h.updates.waitForUpdate(t)
+		// One action can run a few hundred Git commands before its only update.
+		h.updates.waitForUpdateWithin(t, max(time.Until(deadline), time.Second))
 		h.refresh()
 	}
 }

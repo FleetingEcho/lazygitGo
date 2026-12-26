@@ -376,7 +376,7 @@ func collapsiblePaneSplitSidebar(size *float32, collapsed *bool, expandLabel str
 // darker backdrop that shows between cards.
 func collapsiblePaneSplitNested(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithInset(collapsed, expandLabel, 0, second,
-		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplitInCard(v, hide(first), pad(second)) }})
+		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplit(v, hide(first), pad(second)) }})
 }
 
 // collapsiblePaneSplitPercent keeps a responsive percentage split while using
@@ -447,7 +447,7 @@ func paneSplitVerticalReserve(size *float32, secondMin, inset float32, first, se
 	}
 	// The requested minimum belongs to the second pane's content, not to
 	// the breathing room above its divider.
-	return paneSplitCore(size, true, false, secondMin+inset, true,
+	return paneSplitCore(size, true, false, secondMin+inset,
 		withSpace(s.Padding(0, 0, inset, 0), first), withSpace(s.Padding(inset, 0, 0, 0), second))
 }
 
@@ -468,40 +468,26 @@ const paneSecondMinWidth float32 = 200
 const paneMinSize float32 = 40
 
 func paneSplitWithGripReserve(value *float32, vertical, percent bool, secondMin float32, first, second func()) ui.Element {
-	return paneSplitCore(value, vertical, percent, secondMin, false, first, second)
+	return paneSplitCore(value, vertical, percent, secondMin, first, second)
 }
 
-// paneSplitInCard is paneSplit for a split inside an island card, where the
-// divider's masked ends take the card's color.
-func paneSplitInCard(size *float32, first, second func()) ui.Element {
-	return paneSplitCore(size, false, false, 0, true, first, second)
-}
-
-// paneSplitVerticalInCard is paneSplitVertical for a split inside an island
-// card, where the divider's ends are masked in the card's own color rather than
-// the darker backdrop that shows between cards.
-func paneSplitVerticalInCard(size *float32, first, second func()) ui.Element {
-	return paneSplitCore(size, true, false, 0, true, first, second)
-}
-
-// paneSplitVerticalInCardLined is paneSplitVerticalInCard with its divider
+// paneSplitVerticalLined is paneSplitVertical with its divider
 // drawn at rest too, so the two panes read as two: only the grip at its middle
 // waits for the pointer.
-func paneSplitVerticalInCardLined(size *float32, first, second func()) ui.Element {
-	return paneSplitCore(size, true, false, 0, true, first, second, true)
+func paneSplitVerticalLined(size *float32, first, second func()) ui.Element {
+	return paneSplitCore(size, true, false, 0, first, second, true)
 }
 
-// paneSplitCore is the split every paneSplit* builds; inCard says the split
-// sits inside a card, so its divider's masked ends take the card's color.
+// paneSplitCore is the split every paneSplit* builds.
 func paneSplitCore(value *float32, vertical, percent bool, secondMin float32,
-	inCard bool, first, second func(), restLine ...bool) ui.Element {
-	return paneSplitLimited(0, 0, value, vertical, percent, secondMin, inCard, first, second, restLine...)
+	first, second func(), restLine ...bool) ui.Element {
+	return paneSplitLimited(0, 0, value, vertical, percent, secondMin, first, second, restLine...)
 }
 
 // paneSplitLimited is paneSplitCore with the first pane kept between firstMin
 // and firstMax while it is dragged; 0 leaves that side to the usual limits.
 func paneSplitLimited(firstMin, firstMax float32, value *float32, vertical, percent bool, secondMin float32,
-	inCard bool, first, second func(), restLine ...bool) ui.Element {
+	first, second func(), restLine ...bool) ui.Element {
 	atRest := len(restLine) > 0 && restLine[0]
 	if !vertical && !percent && secondMin == 0 {
 		secondMin = paneSecondMinWidth
@@ -512,12 +498,6 @@ func paneSplitLimited(firstMin, firstMax float32, value *float32, vertical, perc
 	} else {
 		host.Style(s.Height(s.Fill))
 	}
-	mask := themed(func(t *ui.Theme) s.Attr {
-		if inCard {
-			return s.Background(t.Background)
-		}
-		return s.Background(islandBackdrop(t))
-	})
 	host.Children(func() {
 		size := bind(value)
 		var splitter *ui.SplitElement
@@ -572,32 +552,6 @@ func paneSplitLimited(firstMin, firstMax float32, value *float32, vertical, perc
 			}
 			return v
 		}
-		// The divider reaches the host's full cross-axis, past the rounded
-		// card borders. Mask only that overshoot, one DIP thick.
-		for _, end := range []bool{false, true} {
-			end := end
-			piece := ui.Box().PassThrough(true)
-			piece.Style(s.Position(s.Absolute), mask, s.Dynamic(func() s.Attr {
-				trackUI()
-				// Square cards have no rounded corner for the line to overshoot, and
-				// the mask would paint over their real border.
-				if currentChrome().square {
-					return s.Of(s.Width(0), s.Height(0))
-				}
-				at := shown()
-				switch {
-				case vertical && !end:
-					return s.Of(s.Top(at), s.Left(0), s.Width(paneResizeLineInset), s.Height(1))
-				case vertical:
-					return s.Of(s.Top(at), s.Right(0), s.Width(paneResizeLineInset), s.Height(1))
-				case !end:
-					return s.Of(s.Left(at), s.Top(0), s.Height(paneResizeLineInset), s.Width(1))
-				default:
-					return s.Of(s.Left(at), s.Bottom(0), s.Height(paneResizeLineInset), s.Width(1))
-				}
-			}))
-		}
-
 		// The grip lies over the divider and takes its hover, so the line is
 		// drawn here too while the pointer is on the grip or drags it, made
 		// before the grip so that the button stays above it.
@@ -739,12 +693,12 @@ func collapsiblePaneSplitInCard(size *float32, collapsed *bool, expandLabel stri
 	first, second = padded(first), padded(second)
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, false,
 		railInset{bottom: cardRailGap, button: cardPaneTop}, second,
-		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplitInCard(v, hide(first), pad(second)) }})
+		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplit(v, hide(first), pad(second)) }})
 }
 
 func collapsiblePaneSplitVertical(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, true, railInset{}, second,
-		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplitVerticalInCard(v, hide(first), pad(second)) }})
+		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) { paneSplitVertical(v, hide(first), pad(second)) }})
 }
 
 // collapsiblePaneSplitVerticalLined is collapsiblePaneSplitVertical with its
@@ -752,7 +706,7 @@ func collapsiblePaneSplitVertical(size *float32, collapsed *bool, expandLabel st
 func collapsiblePaneSplitVerticalLined(size *float32, collapsed *bool, expandLabel string, first, second func()) {
 	collapsiblePaneSplitWithAxis(collapsed, expandLabel, true, railInset{}, second,
 		paneSplitter{size, false, func(v *float32, hide, pad func(func()) func()) {
-			paneSplitVerticalInCardLined(v, hide(first), pad(second))
+			paneSplitVerticalLined(v, hide(first), pad(second))
 		}})
 }
 

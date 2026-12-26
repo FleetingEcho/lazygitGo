@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -91,6 +92,94 @@ func TestProgressiveOpenShowsHistoryLoadingInsteadOfEmpty(t *testing.T) {
 				t.Fatalf("loaded history did not replace loading state: %q", tester.Texts())
 			}
 		})
+	}
+}
+
+// partOpenSession has the lists of its pages to read while the details are held
+// back.
+type partOpenSession struct {
+	*blockedProgressiveSession
+	release chan struct{}
+	asked   chan repository.SnapshotPart
+}
+
+func (s *partOpenSession) SnapshotPart(_ context.Context, _ repository.Snapshot, part repository.SnapshotPart) (repository.Snapshot, error) {
+	s.asked <- part
+	<-s.release
+	return repository.Snapshot{}.WithPart(part, s.details), nil
+}
+
+// The page on screen shows its list as soon as that is read, without waiting
+// for the others, and does not call it empty before.
+func TestProgressiveOpenReadsTheShownPageFirst(t *testing.T) {
+	full := repository.Snapshot{
+		Branches:   []repository.Branch{{Name: "early-branch", DisplayName: "early-branch", Head: true}},
+		Stashes:    []repository.Stash{{Name: "early stash", Hash: "5t45h"}},
+		Tags:       []repository.Tag{{Name: "early-tag"}},
+		Worktrees:  []repository.Worktree{{Name: "early-tree", Path: "/work/early-tree", Branch: "side"}},
+		Submodules: []repository.Submodule{{Name: "early-module", Path: "early-module"}},
+		Reflog:     []repository.Commit{{Hash: "abc123", ShortHash: "abc123", Subject: "early reflog"}},
+		Operations: []repository.OperationRecord{recoverableJournalRecord("early", "early operation")},
+	}
+	for _, page := range []struct {
+		section     int
+		part        repository.SnapshotPart
+		shown, none string
+	}{
+		{sectionBranches, repository.PartBranches, "early-branch", "No branches"},
+		{sectionStash, repository.PartStashes, "early stash", "No stashes"},
+		{sectionTags, repository.PartTags, "early-tag", "No tags"},
+		{sectionWorktrees, repository.PartWorktrees, "early-tree", "No linked worktrees"},
+		{sectionSubmodules, repository.PartSubmodules, "early-module", "No submodules"},
+		{sectionReflog, repository.PartReflog, "early reflog", "No reflog entries"},
+		{sectionJournal, repository.PartJournal, "early operation", "Nothing recorded yet"},
+	} {
+		// With nothing in it, the page may say so once it is read.
+		for _, details := range []repository.Snapshot{full, {}} {
+			t.Run(workspaceSections[page.section], func(t *testing.T) {
+				blocked := &blockedProgressiveSession{
+					core:         repository.Snapshot{Root: "/work/parts", Branch: "main"},
+					details:      details,
+					detailsStart: make(chan struct{}), detailsRelease: make(chan struct{}),
+				}
+				blocked.fakeSession.snapshot = blocked.core
+				blocked.fakeSession.calls = &callRecorder{}
+				session := &partOpenSession{blockedProgressiveSession: blocked, release: make(chan struct{}), asked: make(chan repository.SnapshotPart, 8)}
+				defer close(blocked.detailsRelease)
+				a := newApp(fixtureOpener{session: session})
+				a.path = blocked.core.Root
+				updated := newUpdates()
+				a.update = updated.update
+				a.beginOpen()
+				tester := ui.NewTester(a.view, 1280, 800)
+				t.Cleanup(tester.Close)
+				h := &harness{app: a, tester: tester, updates: updated}
+				h.waitFor(t, "the core", func() bool { return a.state == stateReady })
+				a.setWorkspaceTab(page.section)
+				a.setWorkspaceTab(page.section) // asks once
+				if part := <-session.asked; part != page.part || len(session.asked) != 0 {
+					t.Fatalf("read part %d and %d more, want %d alone", part, len(session.asked), page.part)
+				}
+				redraw()
+				tester.Frame()
+				tester.Advance(spinnerDelay)
+				tester.Frame()
+				if tester.HasText(page.none) || !a.sectionReading(page.section) {
+					t.Fatalf("a list not read yet is called empty: %q", tester.Texts())
+				}
+				close(session.release)
+				h.waitFor(t, "the list", func() bool { return !a.sectionReading(page.section) })
+				redraw()
+				tester.Frame()
+				want := page.shown
+				if len(details.Tags) == 0 {
+					want = page.none
+				}
+				if !a.repositoryDetailsLoading || !hasTextContaining(h.texts(), want) {
+					t.Fatalf("the page waited for the details: no %q in %q", want, tester.Texts())
+				}
+			})
+		}
 	}
 }
 

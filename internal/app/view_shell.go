@@ -1240,6 +1240,7 @@ func (a *app) setWorkspaceTab(tab int) {
 		a.ensureTerminalSession()
 	}
 	a.syncNavSelection()
+	a.readShownSection()
 	a.showCommitForm = false
 	a.showCommitPattern = false
 	if isCommitSection(tab) {

@@ -172,20 +172,11 @@ func safetyLevelColor(t *ui.Theme, level repository.SafetyLevel) s.Color {
 }
 
 // safetyJournalToggle is the choice at the foot of the Safety Journal's list,
-// with what the level chosen saves.
+// whose tooltips say what each level saves.
 func (a *app) safetyJournalToggle() {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
-			ui.Text(tr("Mode"))
-			a.safetyJournalControl()
-		})
-		ui.DynamicOn(live(a.safetyJournalLevel), func(level repository.SafetyLevel) {
-			for _, choice := range safetyLevels {
-				if choice.level == level && level != repository.SafetyOff {
-					ui.Text(tr(choice.hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(2))
-				}
-			}
-		})
+	ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Wrap(true), s.NoShrink(true)).Children(func() {
+		ui.Text(tr("Mode"))
+		a.safetyJournalControl()
 	})
 }
 

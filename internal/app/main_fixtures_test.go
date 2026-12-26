@@ -1023,6 +1023,11 @@ func (u *updates) waitForHistory(t *testing.T, a *app) {
 
 func (u *updates) waitForUpdate(t *testing.T) {
 	t.Helper()
+	u.waitForUpdateWithin(t, 10*time.Second)
+}
+
+func (u *updates) waitForUpdateWithin(t *testing.T, limit time.Duration) {
+	t.Helper()
 	if u.flushPending() {
 		return
 	}
@@ -1031,7 +1036,7 @@ func (u *updates) waitForUpdate(t *testing.T) {
 	// scheduling delays into false assertion failures.
 	select {
 	case <-u.done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(limit):
 		t.Fatal("timed out waiting for an update")
 	}
 	u.runPending()

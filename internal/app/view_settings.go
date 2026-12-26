@@ -494,8 +494,7 @@ func (a *app) settingsPages() {
 			})
 			return
 		}
-		// inCard: the dialog, not the backdrop, is behind the divider.
-		paneSplitLimited(settingsNavMin, settingsNavMax, &a.settingsUI.navWidth, false, false, paneSecondMinWidth, true,
+		paneSplitLimited(settingsNavMin, settingsNavMax, &a.settingsUI.navWidth, false, false, paneSecondMinWidth,
 			func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0), s.Padding(0, 9, 0, 0)).Children(nav)
 			},

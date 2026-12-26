@@ -119,7 +119,8 @@ func TestJournalPreviewTakesOneFileBackAfterNewWork(t *testing.T) {
 	}
 	ready := func() bool {
 		v := &h.app.journal
-		return v.preview != nil && !v.loading && !v.diff.loading && v.previewOf.id == v.id
+		// The indicator stays a moment after the read, so as not to blink.
+		return v.preview != nil && !v.loading && !v.diff.loading && v.previewOf.id == v.id && !h.tester.HasText("Reading the recovery point…")
 	}
 	h.app.openActivityRecovery()
 	h.refresh()

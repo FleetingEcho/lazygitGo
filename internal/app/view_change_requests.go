@@ -305,7 +305,7 @@ type forgeCommandSession interface {
 
 // loadWaitingRequests reads the list that waited for the repository's details.
 func (a *app) loadWaitingRequests() {
-	if a.changeRequests.waitingDetails && !a.repositoryDetailsLoading {
+	if a.changeRequests.waitingDetails && (!a.repositoryDetailsLoading || len(a.snapshot.Remotes) > 0) {
 		a.changeRequests.waitingDetails, a.changeRequests.loading = false, false
 		a.refreshChangeRequests()
 	}

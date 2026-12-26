@@ -681,7 +681,7 @@ func (a *app) changeSectionsBody(sections changeSections) {
 				redraw()
 			}
 		})
-		paneSplitVerticalInCard(&a.changesTopHeight, top, func() { a.changesSectionView(true) })
+		paneSplitVertical(&a.changesTopHeight, top, func() { a.changesSectionView(true) })
 	})
 }
 
@@ -719,7 +719,7 @@ func (a *app) mergeSectionSplit(sections changeSections, available func() float3
 			redraw()
 		}
 	})
-	paneSplitVerticalInCard(&a.mergeHeight, func() {
+	paneSplitVertical(&a.mergeHeight, func() {
 		a.mergeSectionView(sections, true)
 	}, func() {
 		a.stagedSectionView(true)

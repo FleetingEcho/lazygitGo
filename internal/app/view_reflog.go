@@ -225,8 +225,10 @@ func (a *app) reflogListPane() {
 		ui.Show(live(a.jjMode), a.jjUndoButtons)
 		a.commitSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Reflog) == 0 }), func() {
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("No reflog entries")).Style(s.TextColor(s.Palette.TextMuted))
+			a.emptyList(sectionReflog, func() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("No reflog entries")).Style(s.TextColor(s.Palette.TextMuted))
+				})
 			})
 		}, func() {
 			filterBadgeRow(func() []string {
