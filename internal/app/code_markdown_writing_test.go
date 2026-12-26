@@ -125,6 +125,29 @@ func TestCodeMarkdownChecksSpelling(t *testing.T) {
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatal(err)
 	}
+	h.refresh()
+	h.tester.Advance(time.Second)
+	h.refresh()
+	if len(fake.checked) > 0 {
+		t.Error("spelling is checked though nobody turned it on")
+	}
+	toggle := func() {
+		t.Helper()
+		if err := h.tester.Click("Check spelling"); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		h.refresh()
+	}
+	if err := h.tester.Click("Markdown preview settings"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.refresh()
+	toggle()
+	if !h.app.settings.MarkdownSpelling {
+		t.Error("the switch of the editor's settings is not kept")
+	}
 	h.waitFor(t, "the check", func() bool {
 		h.tester.Advance(time.Second)
 		return len(fake.checked) == 1
@@ -132,9 +155,10 @@ func TestCodeMarkdownChecksSpelling(t *testing.T) {
 	if got := <-fake.checked; got != "Helo there" {
 		t.Errorf("checked %q", got)
 	}
-	h.app.settings.MarkdownSpellingOff = true
-	if h.app.markdownSpellchecker() != nil {
-		t.Error("spelling is checked though it is off")
+	// The settings stay open under the switch.
+	toggle()
+	if h.app.settings.MarkdownSpelling {
+		t.Error("spelling is still on")
 	}
 }
 

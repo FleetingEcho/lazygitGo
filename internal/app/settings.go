@@ -324,9 +324,9 @@ type appSettings struct {
 	// percent of its room, chosen with the slider in its status bar; unset,
 	// the editor's default width.
 	MarkdownContentWidth float32 `json:"markdownContentWidth,omitempty"`
-	// MarkdownSpellingOff stops marking misspelled words in the Markdown
-	// editor.
-	MarkdownSpellingOff bool `json:"markdownSpellingOff,omitempty"`
+	// MarkdownSpelling marks misspelled words in the Markdown editor. Its own
+	// settings have the switch too.
+	MarkdownSpelling bool `json:"markdownSpelling,omitempty"`
 	// MarkdownWebMediaOff has a video or a sound of the web wait for a press
 	// in the Markdown preview, instead of loading as it comes into view.
 	MarkdownWebMediaOff bool `json:"markdownWebMediaOff,omitempty"`

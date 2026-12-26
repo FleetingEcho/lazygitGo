@@ -1570,8 +1570,8 @@ func (a *app) builtInEditorPreferenceSettings() {
 			a.settingsChanged()
 		}))
 	settingsSwitch("Check spelling in Markdown", "Marks misspelled words in the Markdown editor with the system's dictionaries, where the system has them.",
-		bindFunc(func() bool { return !a.settings.MarkdownSpellingOff }, func(on bool) {
-			a.settings.MarkdownSpellingOff = !on
+		bindFunc(func() bool { return a.settings.MarkdownSpelling }, func(on bool) {
+			a.settings.MarkdownSpelling = on
 			a.settingsChanged()
 		}))
 	settingsSwitch("Load web videos in Markdown", "Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.",

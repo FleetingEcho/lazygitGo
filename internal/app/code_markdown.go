@@ -89,7 +89,6 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 		buffer           *editor.Buffer
 		canEdit, edit    bool
 		size, lineHeight float32
-		unchecked        bool // the spelling
 		askMedia         bool // before connecting for one of the web
 		failed           string
 	}
@@ -102,7 +101,7 @@ func (a *app) codeMarkdownPreview(document *codeDocument, column int) {
 		canEdit := !document.readOnly && !document.loading && document.blameRevision == ""
 		return shape{buffer: buffer, canEdit: canEdit, edit: canEdit && a.codeMarkdownEditing(column),
 			size: a.settings.MarkdownFontSize, lineHeight: a.markdownLineHeight(),
-			unchecked: a.settings.MarkdownSpellingOff, askMedia: a.settings.MarkdownWebMediaOff, failed: failed.Get()}
+			askMedia: a.settings.MarkdownWebMediaOff, failed: failed.Get()}
 	}), func(current shape) {
 		if current.failed != "" {
 			ui.Text(current.failed).Style(s.TextColor(s.Palette.Danger))
@@ -266,6 +265,7 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		a.codeMarkdownToolbar(document, state, column, canEdit, editing)
+		a.followMarkdownSpelling(state.doc)
 		view = mdeditor.Editor(state.doc, safeMarkdownOptions(mdeditor.Options{
 			Preset:  preset,
 			Toolbar: &mdeditor.ToolbarOptions{},
@@ -295,7 +295,8 @@ func (a *app) codeMarkdownEditorView(document *codeDocument, column int, state *
 			OpenLocalLink:  a.openMarkdownLocalLink(state.base),
 			OpenWikiLink:   a.openMarkdownWikiLink(document),
 			Completers:     a.markdownCompleters(document, state),
-			Spelling:       a.markdownSpellchecker(),
+			Spelling:       markdownSpellcheck,
+			OnSpelling:     a.setMarkdownSpelling,
 			DownloadImage:  a.downloadMarkdownImage(state.base),
 			OnImageSettings: func(chosen mdeditor.ImageSettings) {
 				a.keepMarkdownImageSettings(chosen, state.base)

@@ -8,7 +8,7 @@ func addMarkdownWritingWords(all catalogSet) {
 			"READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.": "README 显示得和 GitHub 一样，徽章、GIF 和视频都有。表格可以按列排序，支持公式，还能把文档连同本地图片导出为一个 HTML 文件。",
 
 			"Write Markdown with more help": "写 Markdown 更省力",
-			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.": "输入 [[ 链接文件，输入 @ 提到人名或日期。拼错的单词会在书写时标出来。",
+			"Type [[ to link a file and @ to name a person or a day. Turn on spell checking in its settings to have misspelled words marked.": "输入 [[ 链接文件，输入 @ 提到人名或日期。在编辑器设置中打开拼写检查，即可标出拼错的单词。",
 
 			"Mentions":                      "提及",
 			"Markdown files":                "Markdown 文件",
@@ -29,7 +29,7 @@ func addMarkdownWritingWords(all catalogSet) {
 			"READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.": "README 顯示得和 GitHub 一樣，徽章、GIF 和影片都有。表格可以按欄排序，支援公式，還能把文件連同本機圖片匯出為一個 HTML 檔案。",
 
 			"Write Markdown with more help": "寫 Markdown 更省力",
-			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.": "輸入 [[ 連結檔案，輸入 @ 提及人名或日期。拼錯的單字會在書寫時標出來。",
+			"Type [[ to link a file and @ to name a person or a day. Turn on spell checking in its settings to have misspelled words marked.": "輸入 [[ 連結檔案，輸入 @ 提及人名或日期。在編輯器設定中開啟拼字檢查，即可標出拼錯的單字。",
 
 			"Mentions":                      "提及",
 			"Markdown files":                "Markdown 檔案",
@@ -50,7 +50,7 @@ func addMarkdownWritingWords(all catalogSet) {
 			"READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.": "README は GitHub と同じ見た目で、バッジ、GIF、動画も表示されます。表は列で並べ替えられ、数式も書けます。文書はローカルの画像ごと 1 つの HTML ファイルに書き出せます。",
 
 			"Write Markdown with more help": "Markdown がもっと書きやすく",
-			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.": "[[ でファイルへのリンク、@ で人名や日付を入力できます。つづりの誤りには書きながら印が付きます。",
+			"Type [[ to link a file and @ to name a person or a day. Turn on spell checking in its settings to have misspelled words marked.": "[[ でファイルへのリンク、@ で人名や日付を入力できます。エディターの設定でスペルチェックをオンにすると、つづりの誤りに印が付きます。",
 
 			"Mentions":                      "メンション",
 			"Markdown files":                "Markdown ファイル",
@@ -71,7 +71,7 @@ func addMarkdownWritingWords(all catalogSet) {
 			"READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.": "README가 배지, GIF, 동영상까지 GitHub처럼 보입니다. 표를 열 기준으로 정렬하고, 수식을 쓰고, 문서를 로컬 그림과 함께 HTML 파일 하나로 내보내세요.",
 
 			"Write Markdown with more help": "더 편해진 Markdown 작성",
-			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.": "[[로 파일을 링크하고 @로 사람이나 날짜를 넣으세요. 철자가 틀린 단어는 쓰는 동안 표시됩니다.",
+			"Type [[ to link a file and @ to name a person or a day. Turn on spell checking in its settings to have misspelled words marked.": "[[로 파일을 링크하고 @로 사람이나 날짜를 넣으세요. 편집기 설정에서 맞춤법 검사를 켜면 철자가 틀린 단어가 표시됩니다.",
 
 			"Mentions":                      "멘션",
 			"Markdown files":                "Markdown 파일",
@@ -92,7 +92,7 @@ func addMarkdownWritingWords(all catalogSet) {
 			"READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.": "Los README se ven como en GitHub, con insignias, GIF y vídeos. Ordena tablas por columna, escribe fórmulas y exporta un documento con sus imágenes locales en un solo archivo HTML.",
 
 			"Write Markdown with more help": "Escribe Markdown con más ayuda",
-			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.": "Escribe [[ para enlazar un archivo y @ para nombrar a una persona o un día. Las palabras mal escritas se marcan mientras escribes.",
+			"Type [[ to link a file and @ to name a person or a day. Turn on spell checking in its settings to have misspelled words marked.": "Escribe [[ para enlazar un archivo y @ para nombrar a una persona o un día. Activa la revisión ortográfica en los ajustes del editor para marcar las palabras mal escritas.",
 
 			"Mentions":                      "Menciones",
 			"Markdown files":                "Archivos Markdown",
@@ -113,7 +113,7 @@ func addMarkdownWritingWords(all catalogSet) {
 			"READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.": "Les README s’affichent comme sur GitHub, avec badges, GIF et vidéos. Triez les tableaux par colonne, écrivez des formules et exportez un document et ses images locales en un seul fichier HTML.",
 
 			"Write Markdown with more help": "Écrivez en Markdown avec plus d’aide",
-			"Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.": "Tapez [[ pour lier un fichier et @ pour nommer une personne ou un jour. Les mots mal orthographiés sont signalés pendant la saisie.",
+			"Type [[ to link a file and @ to name a person or a day. Turn on spell checking in its settings to have misspelled words marked.": "Tapez [[ pour lier un fichier et @ pour nommer une personne ou un jour. Activez la vérification orthographique dans les réglages de l’éditeur pour signaler les mots mal orthographiés.",
 
 			"Mentions":                      "Mentions",
 			"Markdown files":                "Fichiers Markdown",

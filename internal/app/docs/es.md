@@ -424,7 +424,7 @@ Abre la vista previa de un archivo Markdown y elige **Editar en la vista previa 
 
 - **Enlazar un archivo:** escribe `[[` y elige uno de los archivos Markdown del repositorio. Al hacer clic en el enlace, se abre. GitHub solo muestra los `[[enlaces]]` como enlaces en las wikis.
 - **Nombrar a una persona o un día:** escribe `@`. Un autor cuya cuenta de GitHub no se conoce se escribe sin la `@`.
-- **Ortografía:** las palabras mal escritas se marcan con los diccionarios del sistema; haz clic derecho en una para ver sugerencias. Desactívalo en **Configuración → Editor → Revisar la ortografía en Markdown**.
+- **Ortografía:** desactivada al principio. Activa **Revisar la ortografía** con el engranaje de la barra del editor, o **Configuración → Editor → Revisar la ortografía en Markdown**, y las palabras mal escritas se marcan con los diccionarios del sistema; haz clic derecho en una para ver sugerencias.
 - **Exportar como HTML**, en la barra de la vista previa, guarda el documento, con los cambios sin guardar, en un solo archivo con sus imágenes locales. Las imágenes de fuera del repositorio o de uno remoto no se incluyen.
 - **Listas:** un elemento se mueve, copia y elimina con lo que tiene anidado. `Tab` y `Shift+Tab`, o arrastrar hacia los lados, cambian su nivel.
 - **Imágenes y archivos:** arrástralos o pégalos, varios a la vez, y elige copiarlos junto al documento o enlazarlos donde están.

@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/plugins/spellcheck"
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
@@ -29,13 +30,16 @@ var markdownSpellcheck mdeditor.Spelling = &markdownSpellChecker{open: sync.Once
 	return opened, nil
 })}
 
-// markdownSpellchecker is the checker of an editor, nil when the user turned
-// checking off.
-func (a *app) markdownSpellchecker() mdeditor.Spelling {
-	if a.settings.MarkdownSpellingOff {
-		return nil
-	}
-	return markdownSpellcheck
+// followMarkdownSpelling has doc check its spelling as the setting says, while
+// the view that calls it shows. It is no part of what the editor is built for:
+// building it anew would close its settings under the switch.
+func (a *app) followMarkdownSpelling(doc *mdeditor.Document) {
+	ui.Watch(live(func() bool { return a.settings.MarkdownSpelling }), func(on, _ bool) { doc.SetSpelling(on) })
+}
+
+func (a *app) setMarkdownSpelling(on bool) {
+	a.settings.MarkdownSpelling = on
+	a.settingsChanged()
 }
 
 func (c *markdownSpellChecker) Check(ctx context.Context, text string, languages []string) (found []mdeditor.SpellingRange, err error) {
