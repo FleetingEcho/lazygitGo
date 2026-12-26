@@ -268,6 +268,8 @@ type app struct {
 	onRecentRenamed func(path, name string)
 	// onRecentInMore does so for a card moved under More, or out of it.
 	onRecentInMore func(path string, inMore bool)
+	// onRecentTabColor does so for the color of a repository's tab.
+	onRecentTabColor func(path, hex string)
 	// onHostingAccessChanged shares edited named profiles and bindings across
 	// open tabs without writing tokens into their settings.
 	onHostingAccessChanged func()

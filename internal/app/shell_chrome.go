@@ -228,43 +228,35 @@ func (s *shell) tabView(t *tab, width func() float32) {
 			}
 			return st.Of(st.Width(w), st.Gap(gap), st.Padding(0, pad))
 		}),
-		// A remembered tab background belongs to the repository, not the
-		// session: the pill keeps it through every start until reset.
 		restyled(func(theme *ui.Theme) st.Attr {
-			color, colored := t.tabColor()
-			black, white := st.RGB(0, 0, 0), st.RGB(255, 255, 255)
 			var background, border st.Color
-			switch {
-			case active() && colored:
-				background, border = color, color.Mix(black, 0.25)
-			case active() && tabGlides():
-				// The tint is a separate fill that glides to the open tab.
+			if currentChrome().raisedTabs {
+				// The classic themes give a tab the face of their buttons, or
+				// all of its color.
+				background, border = classicTabFace(theme, t, active(), hovered.Get())
+			} else {
+				// No outline: the open tab has a light fill, the others are bare
+				// names. A color is the dot before the name.
 				background, border = st.Transparent, st.Transparent
-			case active():
-				// The open tab is tinted with the accent so it stands out from
-				// the quiet outlines of the others.
-				background, border = theme.Accent.Alpha(0.2), theme.Accent.Alpha(0.55)
-			case hovered.Get() && colored:
-				background, border = color.Mix(white, 0.18), color.Mix(black, 0.2)
-			case hovered.Get():
-				background, border = theme.SurfaceHover.Alpha(0.6), theme.Border.Alpha(0.8)
-			case colored:
-				background, border = color.Alpha(0.5), color.Mix(black, 0.2).Alpha(0.4)
-			case currentChrome().bevel:
-				// The classic themes give a tab the face of their buttons.
-				background, border = theme.Surface, theme.Border
-			default:
-				// A quiet outline, lighter than the active tab's, so every tab
-				// reads as a tab rather than loose text.
-				background, border = st.Transparent, theme.Border.Alpha(0.5)
+				switch {
+				case active() && tabGlides():
+					// The fill is a separate one that glides to the open tab.
+				case active():
+					background = tabOpenFill(theme)
+				case hovered.Get():
+					background = theme.Text.Alpha(0.05)
+				}
 			}
 			width := float32(1)
 			if dragOver.Get() {
 				border, width = theme.Accent, 2
 			}
 			// Raised while it waits, sunken while it is the open one.
-			return st.Of(st.Radius(pillRadius(theme)), st.Background(background), st.BorderColor(border), st.BorderWidth(width),
-				classicBevelFor(theme, !active()))
+			face := st.Of(st.Radius(pillRadius(theme)), st.Background(background), st.BorderColor(border), st.BorderWidth(width))
+			if !currentChrome().raisedTabs {
+				return face
+			}
+			return st.Of(face, classicBevelFor(theme, !active()))
 		}))
 	s.tabKeyboard(pill, t)
 	activate := func() { s.request(func() { s.activateTab(t) }) }
@@ -289,12 +281,19 @@ func (s *shell) tabView(t *tab, width func() float32) {
 		// name, so on a switch it flies from the tab that was open to the new one.
 		ui.Show(func() bool {
 			trackUI()
+			if !active() || !tabGlides() {
+				return false
+			}
 			_, colored := t.tabColor()
-			return active() && !colored && tabGlides()
+			return !colored || !currentChrome().raisedTabs
 		}, func() {
 			fill := ui.Box().PassThrough(true).Style(st.Position(st.Absolute), st.Top(-1), st.Left(-1), st.Right(-1), st.Bottom(-1),
-				st.BorderWidth(1), restyled(func(theme *ui.Theme) st.Attr {
-					return st.Of(st.Radius(pillRadius(theme)), st.Background(theme.Accent.Alpha(0.2)), st.BorderColor(theme.Accent.Alpha(0.55)))
+				restyled(func(theme *ui.Theme) st.Attr {
+					if currentChrome().raisedTabs {
+						return st.Of(st.Radius(pillRadius(theme)), st.BorderWidth(1),
+							st.Background(theme.Accent.Alpha(0.2)), st.BorderColor(theme.Accent.Alpha(0.55)))
+					}
+					return st.Of(st.Radius(pillRadius(theme)), st.Background(tabOpenFill(theme)))
 				}))
 			fill.Style(ui.Animate(&ui.Transition{Animation: commitModeGlide, Match: "tab-open-fill", Fly: true, Position: true, Size: true}))
 		})
@@ -320,13 +319,47 @@ func (s *shell) tabView(t *tab, width func() float32) {
 	})
 }
 
+// tabOpenFill is the face of the open tab, a soft tint of the theme's accent.
+// A light page shows a tint sooner than a dark one.
+func tabOpenFill(theme *ui.Theme) st.Color {
+	if theme.Dark {
+		return theme.Accent.Alpha(0.18)
+	}
+	return theme.Accent.Alpha(0.13)
+}
+
+// classicTabFace is a tab's face and edge in the themes with raised buttons.
+func classicTabFace(theme *ui.Theme, t *tab, active, hovered bool) (background, border st.Color) {
+	color, colored := t.tabColor()
+	black, white := st.RGB(0, 0, 0), st.RGB(255, 255, 255)
+	switch {
+	case active && colored:
+		return color, color.Mix(black, 0.25)
+	case active && tabGlides():
+		return st.Transparent, st.Transparent
+	case active:
+		return theme.Accent.Alpha(0.2), theme.Accent.Alpha(0.55)
+	case hovered && colored:
+		return color.Mix(white, 0.18), color.Mix(black, 0.2)
+	case hovered:
+		return theme.SurfaceHover.Alpha(0.6), theme.Border.Alpha(0.8)
+	case colored:
+		return color.Alpha(0.5), color.Mix(black, 0.2).Alpha(0.4)
+	}
+	return theme.Surface, theme.Border
+}
+
 func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab func()) {
 	muted := st.TextColor(st.Palette.TextMuted)
 	foreground, linked := muted, st.TextColor(st.Palette.Accent)
-	if face.colored {
+	// The classic themes fill a tab with its color, so its words are in ink that
+	// reads on it. The others keep theirs, and show the color as a dot.
+	filled := face.colored && currentChrome().raisedTabs
+	if filled {
 		foreground = st.TextColor(accentText(face.color))
 		linked = foreground
 	}
+	dot := face.colored && !filled
 	closeButton := func() { onMiddleClick(canClose, closeTab, s.tabCloseButton(t, foreground)) }
 	if face.pinned {
 		icon := pinIcon
@@ -339,8 +372,14 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 		if face.workbench {
 			icon = workbenchIcon
 		}
-		ui.Icon(icon).Style(st.FontSize(11), foreground)
+		mark := ui.Icon(icon).Style(st.FontSize(11), foreground)
+		if dot {
+			mark.Style(st.TextColor(face.color)) // it has room for one mark alone
+		}
 		return
+	}
+	if dot && !(face.close && face.narrow) {
+		ui.Box().Style(st.Width(8), st.Height(8), st.Radius(4), st.NoShrink(true), st.Background(face.color))
 	}
 	if face.linked && !face.narrow {
 		ui.Icon(worktreesIcon).Style(st.FontSize(12), linked)
@@ -370,7 +409,7 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 	if face.active {
 		color = st.TextColor(st.Palette.Text)
 	}
-	if face.colored {
+	if filled {
 		color = foreground
 	}
 	title := ui.Text(face.title).Style(st.Grow(1), st.MinWidth(0), st.SingleLine(true), color)
@@ -466,28 +505,31 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services uiServices) {
 	}
 }
 
-// tabColorPanel is the palette picker a tab offers: a row of the accent
-// swatches, a well for a custom color, and the way back to the theme. The
-// chosen color is written to the repository's remembered history entry, so it
-// follows the repository into every future opening.
+// tabColorPanel is the palette picker a tab offers. The chosen color is written
+// to the repository's remembered history entry, so it follows the repository
+// into every future opening.
 func (s *shell) tabColorPanel(t *tab) {
-	hex, has := t.tabColorHex()
-	done := func() {
+	hex, _ := t.tabColorHex()
+	tabColorPalette(hex, t.setTabColor, t.clearTabColor, func() {
 		s.tabColorOpen = false
 		s.tabColorTab = nil
-	}
-	custom, ok := parseCustomAccent(hex)
-	if !ok {
+	})
+}
+
+// tabColorPalette is a row of the accent swatches, a well for a custom color,
+// and the way back to the theme, for a tab whose color is hex, "" for none.
+func tabColorPalette(hex string, choose func(hex string), reset, done func()) {
+	custom, has := parseCustomAccent(hex)
+	if !has {
 		custom = st.RGB(64, 105, 225)
 	}
-	s.tabColorCustom = custom
 	ui.Column().Style(st.Gap(10), st.Padding(12)).Children(func() {
 		ui.Row().Style(st.Align(st.Center), st.Gap(8)).Children(func() {
 			ui.Text(tr("Tab color")).Style(st.FontWeight(st.Bold))
 			ui.Box().Style(st.Grow(1))
 			if has {
 				ui.Button(tr("Reset tab color")).OnClick(handler(func() {
-					t.clearTabColor()
+					reset()
 					done()
 				}))
 			}
@@ -505,7 +547,7 @@ func (s *shell) tabColorPanel(t *tab) {
 				}
 				swatch.Label(tr(name)).Tooltip(tr(name)).OnClick(handler(func() {
 					// A swatch is a finished choice: apply it and put the palette away.
-					t.setTabColor(formatCustomAccent(color))
+					choose(formatCustomAccent(color))
 					done()
 				}))
 				swatch.Children(func() {
@@ -514,9 +556,9 @@ func (s *shell) tabColorPanel(t *tab) {
 					}
 				})
 			}
-			well := bindFunc(func() st.Color { return s.tabColorCustom }, func(v st.Color) {
-				s.tabColorCustom = v
-				t.setTabColor(formatCustomAccent(v))
+			well := bindFunc(func() st.Color { return custom }, func(v st.Color) {
+				custom = v
+				choose(formatCustomAccent(v))
 			})
 			ui.ColorWell(well).Label(tr("Custom tab color")).Tooltip(tr("Choose a custom tab color"))
 		})

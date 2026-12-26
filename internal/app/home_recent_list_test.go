@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -137,19 +138,18 @@ func TestRecentListOptions(t *testing.T) {
 	}
 }
 
-// A repository's worktrees and its copy on a server share its color, unless a
-// color was chosen.
-func TestRecentColorFollowsRepository(t *testing.T) {
-	want := recentColor(recentRepository{Path: nativePath("/work/project")})
-	if got := recentColor(recentRepository{Path: "ssh://host/srv/project"}); got != want {
-		t.Error("the remote copy has another color")
+// Only a color the user chose sets a mark apart: the others share the theme's.
+func TestRecentMarkColors(t *testing.T) {
+	theme := themeForSettings(defaultSettings(), true)
+	if _, ink := recentMarkColors(theme, "", false); ink != theme.Accent {
+		t.Errorf("a repository without a color has %v, want the accent", ink)
 	}
-	if got := recentColor(recentRepository{Path: nativePath("/work/fix"), Worktree: true, RepositoryPath: nativePath("/work/project")}); got != want {
-		t.Error("the worktree has another color")
+	chosen, _ := parseCustomAccent("#c56f6f")
+	if face, _ := recentMarkColors(theme, "#c56f6f", false); face != chosen {
+		t.Errorf("the chosen color shows as %v", face)
 	}
-	chosen, _ := parseCustomAccent("#123456")
-	if got := recentColor(recentRepository{Path: nativePath("/work/project"), TabColor: "#123456"}); got != chosen {
-		t.Error("the chosen color is not used")
+	if _, ink := recentMarkColors(theme, "#c56f6f", true); ink != theme.TextMuted {
+		t.Errorf("a folder that is gone has %v, want gray", ink)
 	}
 }
 
@@ -185,5 +185,79 @@ func TestRecentRowStaysLitUnderItsMenu(t *testing.T) {
 	}
 	if face() != rest {
 		t.Fatal("the row is still lit with its menu closed")
+	}
+}
+
+// A tab's color reaches the pages of the other tabs, Home's list among them,
+// and goes from them with it.
+func TestTabColorReachesOtherPages(t *testing.T) {
+	root := nativePath("/work/project")
+	sh, tt, _ := newShellTester(t, repository.Snapshot{Root: root})
+	first := sh.activeApp()
+	other := sh.newTab("")
+	sh.tabs = append(sh.tabs, other)
+	redraw()
+	tt.Frame()
+	second := other.app
+	for _, a := range []*app{first, second} {
+		a.recentRepositories = []recentRepository{{Path: root}}
+	}
+	first.rememberTabColor(root, "#c56f6f")
+	if got := second.recentRepositories[0].TabColor; got != "#c56f6f" {
+		t.Fatalf("Home has the color %q", got)
+	}
+	first.forgetTabColor(root)
+	if got := second.recentRepositories[0].TabColor; got != "" {
+		t.Fatalf("Home still has the color %q", got)
+	}
+}
+
+// Home's menu gives a repository's tab a color with the tab's own palette, and
+// takes it back.
+func TestHomeMenuChoosesTabColor(t *testing.T) {
+	root := nativePath("/work/project")
+	a, tt, _ := recentTester(t, recentRepository{Path: root, LastOpened: 1})
+	choose := func(control string) {
+		t.Helper()
+		for _, step := range []func() error{
+			func() error { return tt.RightClick("Open " + root) },
+			func() error { return tt.Click("Tab color") },
+			func() error { return tt.Click(control) },
+		} {
+			if err := step(); err != nil {
+				t.Fatalf("%s: %v in %q", control, err, tt.Texts())
+			}
+			tt.Advance(time.Second)
+			redraw()
+			tt.Frame()
+		}
+	}
+	choose("Red")
+	if got, want := a.recentRepositories[0].TabColor, formatCustomAccent(accentChoices["Red"]); got != want {
+		t.Fatalf("the tab's color is %q, want %q", got, want)
+	}
+	if tt.HasText("Custom tab color") {
+		t.Fatal("a swatch left the palette open")
+	}
+	choose("Reset tab color")
+	if got := a.recentRepositories[0].TabColor; got != "" {
+		t.Fatalf("the tab still has the color %q", got)
+	}
+}
+
+// The compact view's dots are as solid as the letters, which a tint is not.
+func TestRecentCompactDotShowsAccent(t *testing.T) {
+	a, tt, _ := recentTester(t, recentRepository{Path: nativePath("/work/project"), LastOpened: 1})
+	a.recentCompact = true
+	a.changed()
+	tt.SetDark(true)
+	tt.Frame()
+	row, _ := tt.Find("Open " + nativePath("/work/project"))
+	img := tt.Image()
+	scale := float32(img.Bounds().Dx()) / 1280
+	r, g, b, _ := img.At(int((row.X+14)*scale), int((row.Y+row.H/2)*scale)).RGBA()
+	want := themeForSettings(a.settings, true).Accent
+	if uint8(r>>8) != want.R || uint8(g>>8) != want.G || uint8(b>>8) != want.B {
+		t.Fatalf("the dot is %d %d %d, want %v", r>>8, g>>8, b>>8, want)
 	}
 }

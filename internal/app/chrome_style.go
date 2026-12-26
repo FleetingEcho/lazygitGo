@@ -11,6 +11,9 @@ import (
 // buttons, and shadows under its panes, switched on or off in the settings.
 type chromeStyle struct {
 	square, bevel, borders, shadows bool
+	// raisedTabs is for the Windows 98 themes alone: the bevel is on in many a
+	// modern theme too, whose tabs are flat.
+	raisedTabs bool
 	// sharp is a theme whose corner radius is 0: nothing in it is rounded, whatever
 	// a surface adds to the radius for itself.
 	sharp bool
@@ -49,12 +52,13 @@ func resolveChrome(s appSettings) chromeStyle {
 		return themeDefault
 	}
 	return chromeStyle{
-		sharp:   s.Radius <= 0,
-		square:  pick(s.SquareCorners, classic),
-		bevel:   pick(s.Bevel, classic),
-		borders: pick(s.ButtonBorders, classic),
-		shadows: pick(s.Shadows, !classic),
-		gap:     float32(s.IslandGap),
+		sharp:      s.Radius <= 0,
+		square:     pick(s.SquareCorners, classic),
+		bevel:      pick(s.Bevel, classic),
+		raisedTabs: classic && pick(s.Bevel, classic),
+		borders:    pick(s.ButtonBorders, classic),
+		shadows:    pick(s.Shadows, !classic),
+		gap:        float32(s.IslandGap),
 	}
 }
 
