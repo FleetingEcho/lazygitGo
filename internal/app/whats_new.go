@@ -33,6 +33,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "git-setup", title: "Git set up from Home", text: "Find or install Git, say who you are, sign in to GitHub and make an SSH key without a terminal. Authors found in your repositories become rules.",
+			icon: gitIcon, try: func(a *app) { a.closeWhatsNew(); a.openGitReady(gitReadyGit) }},
 		{id: "sky-weather", title: "A sky that follows your day", text: "From before dawn through sunset to the blue hour, by the sun of your city, turning gray before it rains and clearing up after. With a picture of your own, it changes the light on it.",
 			icon: sunIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "medieval-country", title: "A medieval country full of life", text: "Villagers go to market, herd sheep and drink by the fire, and guards chase off bandits. The story differs each time. Watch it full screen, and set its strength in light themes.",

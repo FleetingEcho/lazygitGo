@@ -165,7 +165,7 @@ func (s *shell) spreadHostingAccess(source *app) {
 	accounts, bindings := cloneHostingConfiguration(source.settings.HostingAccounts, source.settings.HostingBindings)
 	s.settings.HostingAccounts, s.settings.HostingBindings = accounts, bindings
 	s.settings.HostingToolPaths = source.settings.HostingToolPaths
-	s.settings.GitLFSPath = source.settings.GitLFSPath
+	s.settings.GitPath, s.settings.GitLFSPath = source.settings.GitPath, source.settings.GitLFSPath
 	if s.notices != nil {
 		s.notices.watch.retry()
 	}
@@ -176,7 +176,7 @@ func (s *shell) spreadHostingAccess(source *app) {
 		}
 		tab.app.settings.HostingAccounts, tab.app.settings.HostingBindings = cloneHostingConfiguration(accounts, bindings)
 		tab.app.settings.HostingToolPaths = source.settings.HostingToolPaths
-		tab.app.settings.GitLFSPath = source.settings.GitLFSPath
+		tab.app.settings.GitPath, tab.app.settings.GitLFSPath = source.settings.GitPath, source.settings.GitLFSPath
 		if tab.app.session != nil {
 			if tab.app.changeRequests.loaded || tab.app.changeRequests.loading || tab.app.workspaceTab == sectionPullRequests {
 				tab.app.reloadChangeRequestsAfterAccessChange()
@@ -195,12 +195,12 @@ func (s *shell) spreadGitTools(source *app) {
 	if source == nil {
 		return
 	}
-	s.settings.GitLFSPath = source.settings.GitLFSPath
+	s.settings.GitPath, s.settings.GitLFSPath = source.settings.GitPath, source.settings.GitLFSPath
 	for _, tab := range s.tabs {
 		if tab == nil || tab.app == nil || tab.app == source {
 			continue
 		}
-		tab.app.settings.GitLFSPath = source.settings.GitLFSPath
+		tab.app.settings.GitPath, tab.app.settings.GitLFSPath = source.settings.GitPath, source.settings.GitLFSPath
 		if tab.app.session != nil {
 			tab.app.requestQuietRefresh()
 		}

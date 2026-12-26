@@ -1279,6 +1279,7 @@ type app struct {
 	worktreeSparse         worktreeSparseState
 	userBanner             userBannerState
 	identity               gitIdentityState
+	gitReady               gitReadyState
 	worktreeMovePath       string
 	worktreeMoveForce      bool
 	showWorktreeLockForm   bool

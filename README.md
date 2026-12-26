@@ -154,6 +154,7 @@ What works on which server is in [Platform support](#platform-support).
 - **Worktrees.** A new one can take your uncommitted changes along, copy ignored files such as `.env` and run a setup command.
 - **Push with a review.** Look over the commits, files and warnings first, or push only up to a chosen commit.
 - **Clone and create.** Pick from the repositories of your GitHub, GitLab or Gitea / Forgejo account, or put a local one online. Full, blobless, treeless and shallow clones.
+- **Set up without a terminal.** Home finds or installs Git, asks who you are, signs in to GitHub and makes SSH keys.
 - **Identities and signatures.** A name, email and signing key per folder or server, and GPG or SSH signatures checked.
 - **Git LFS.** Track large files, pull and push them, prune old versions after a preview, and lock files that cannot be merged ([details](docs/guide.md#git-lfs)).
 
@@ -241,7 +242,7 @@ Table timings run until the data is ready to show and leave out drawing the wind
 
 ## Install
 
-Install [Git](https://git-scm.com/), then download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases). For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj).
+Download the package for your system from the [releases page](https://github.com/FleetingEcho/lazygitGo/releases). Without [Git](https://git-scm.com/) on the computer, Home helps you install it, set your name and email, and connect an account ([details](docs/guide.md#set-up-git)). For Jujutsu repositories, also install [jj](https://github.com/jj-vcs/jj).
 
 | System | Needs | Package |
 | --- | --- | --- |
@@ -312,7 +313,7 @@ The app carries its own searchable documentation, in every interface language: t
 
 ## Build from source
 
-Requires Go **1.27.3** and Git. On Linux, packages need GTK 4.14 or later and AppIndicator.
+Requires Go **1.27.5** and Git. On Linux, packages need GTK 4.14 or later and AppIndicator.
 
 ```sh
 git clone https://github.com/FleetingEcho/lazygitGo.git

@@ -60,6 +60,7 @@ func gitLFSPathProblem(err error) string {
 // path is already on the process PATH, so the repository is read again here
 // and in every other tab, and the open page redraws from the fresh data.
 func (a *app) gitToolsChanged() {
+	_ = repository.SetGitPath(a.settings.GitPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.resolveGitLFSNotice()
 	a.loadLFS()

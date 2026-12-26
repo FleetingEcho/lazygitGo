@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,8 +19,7 @@ import (
 
 // gitExecutableAvailable reports whether the picker can offer initialization.
 func gitExecutableAvailable() bool {
-	_, err := exec.LookPath("git")
-	return err == nil
+	return repository.GitAvailable()
 }
 
 // openPolicy controls whether a plain folder opens in the Editor.

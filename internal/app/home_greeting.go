@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // homeGreeting is the greeting for the time of day.
@@ -50,12 +51,23 @@ func homeUserName(loaded func()) string {
 	return homeNameValue
 }
 
+// setHomeUserName greets by a name that was configured while the app runs.
+func setHomeUserName(name string) {
+	homeNameMu.Lock()
+	homeNameValue = firstWord(name)
+	homeNameMu.Unlock()
+}
+
 // gitUserName reads the name Git is configured with; tests replace it, so that
 // no test depends on the machine's Git configuration or has a read finish in the
 // middle of another test's window.
 var gitUserName = gitConfiguredName
 
 func gitConfiguredName() string {
+	// macOS's placeholder for Git would open a window.
+	if !repository.GitAvailable() {
+		return ""
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	out, err := executil.CommandContext(ctx, "git", "config", "--global", "user.name").Output()

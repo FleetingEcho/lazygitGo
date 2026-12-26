@@ -332,6 +332,8 @@ func (a *app) bodyView(topInset float32) {
 	// Above Settings, which opens it, and below the path dialog it opens.
 	a.lfsModal()
 	a.gitLFSPathModal()
+	// Settings opens this one too, and it opens the form of an identity.
+	a.gitReadyModal()
 	a.identityFormModal()
 	a.sshProfileFormModal()
 	a.themeEditorModal()

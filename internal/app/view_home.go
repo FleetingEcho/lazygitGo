@@ -96,6 +96,9 @@ func (a *app) syncRecent() {
 func (a *app) pickerPage(topInset float32) {
 	window := ui.Current()
 	a.syncRecent()
+	if gitReadyOnHome && !a.gitReady.read {
+		a.readGitReady(false)
+	}
 	addWindowKeys(pageKeysRank, func(_ shortcutDefinition, run func()) { run() }, func(bind keyBinder) {
 		if a.homeIsCleared() || a.state == stateCloning || a.state == stateLoading || !a.hasRecentHistory() ||
 			a.shellOverlayOpen != nil && a.shellOverlayOpen() {
@@ -283,6 +286,7 @@ func (a *app) pickerHeaderView(l homeLayout) {
 	header.Children(func() {
 		// The Home tab right above has the app's icon, so the name stands alone.
 		ui.Text(appName).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+		a.gitReadyChip()
 		// With the recent list hidden there is nothing to lay out.
 		ui.Show(live(func() bool { return !a.settings.HomeRecentHidden }), func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), a.homeFill(homeBackdrop),
@@ -611,8 +615,18 @@ func (a *app) pickerLauncher(split, empty bool, topInset float32) {
 		if split {
 			ui.Divider()
 		}
+		// What is missing comes before what is new.
+		ui.DynamicOn(live(a.showGitReadyCard), func(shown bool) {
+			if shown {
+				a.gitReadyCard(split)
+			}
+		})
 		a.pickerActionsView(split)
-		a.whatsNewCard(split, topInset)
+		ui.DynamicOn(live(a.showGitReadyCard), func(shown bool) {
+			if !shown {
+				a.whatsNewCard(split, topInset)
+			}
+		})
 	})
 }
 

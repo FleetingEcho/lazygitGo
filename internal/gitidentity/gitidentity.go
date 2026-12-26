@@ -60,7 +60,10 @@ type Identity struct {
 	// Default is the identity where no rule matches.
 	Default                 bool
 	Name, Email, SigningKey string
-	Rules                   []Rule
+	// SSHKey is the private key its repositories are reached with, empty for
+	// the one ssh picks.
+	SSHKey string
+	Rules  []Rule
 }
 
 // Set is every identity of this machine, the default first.
@@ -192,7 +195,8 @@ func Load(ctx context.Context) (Set, error) {
 			return err
 		}
 		identity := Identity{File: file, Name: last(entries, "user.name"), Email: last(entries, "user.email"),
-			SigningKey: last(entries, "user.signingkey"), Label: last(entries, labelKey)}
+			SigningKey: last(entries, "user.signingkey"), Label: last(entries, labelKey),
+			SSHKey: sshKeyOf(last(entries, sshCommandKey))}
 		// A file that says nothing of the author is some other configuration.
 		if identity.Name == "" && identity.Email == "" {
 			return nil
@@ -398,7 +402,7 @@ func NewRule(kind RuleKind, value string) (Rule, error) {
 			value = home
 		}
 		full := expandPath(value, "")
-		if value == "" || !strings.HasPrefix(value, "~/") && !filepath.IsAbs(full) || strings.ContainsAny(value, "*?[]\\\n\"") && runtime.GOOS != "windows" {
+		if value == "" || !strings.HasPrefix(value, "~/") && !filepath.IsAbs(full) || strings.ContainsAny(value, "*?[]\n\"") || strings.Contains(value, `\`) && runtime.GOOS != "windows" {
 			return Rule{}, ErrFolder
 		}
 		return Rule{Kind: Folder, Value: strings.TrimSuffix(shortPath(filepath.Clean(full)), "/")}, nil
@@ -566,7 +570,7 @@ func (set Set) Save(ctx context.Context, edited Identity) (Change, error) {
 	edited.Label, edited.Name = strings.TrimSpace(edited.Label), strings.TrimSpace(edited.Name)
 	edited.Email, edited.SigningKey = strings.TrimSpace(edited.Email), strings.TrimSpace(edited.SigningKey)
 	if edited.Name == "" || edited.Email == "" || edited.Label == "" && !edited.Default ||
-		strings.ContainsAny(edited.Label+edited.Name+edited.Email+edited.SigningKey, "\x00\r\n") {
+		strings.ContainsAny(edited.Label+edited.Name+edited.Email+edited.SigningKey+edited.SSHKey, "\x00\r\n") {
 		return Change{}, ErrIncomplete
 	}
 	_, target, err := globalFiles()
@@ -613,6 +617,15 @@ func (set Set) Save(ctx context.Context, edited Identity) (Change, error) {
 	}
 	if err := d.putSigning(edited.File, old.SigningKey, edited.SigningKey); err != nil {
 		return Change{}, err
+	}
+	if edited.SSHKey != old.SSHKey {
+		command, err := sshCommandFor(edited.SSHKey)
+		if err != nil {
+			return Change{}, err
+		}
+		if err := d.put(edited.File, sshCommandKey, command); err != nil {
+			return Change{}, err
+		}
 	}
 	for _, rule := range old.Rules {
 		if !slices.ContainsFunc(edited.Rules, rule.same) {

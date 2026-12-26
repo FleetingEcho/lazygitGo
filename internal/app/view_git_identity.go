@@ -17,8 +17,10 @@ var identityIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/sv
 func (a *app) identitySettings() {
 	// Built once as the page shows, so it reads what other programs wrote since.
 	a.refreshGitIdentities()
+	a.scanRepositoryAuthors()
 	settingsSection(func() {
 		settingsGroup(identityIcon, "Git identities", "Who your commits are from, by folder or by server", func() {
+			iconTextButton("Git setup", "Git, identity, accounts and SSH keys of this computer", gitIcon, false, func() { a.openGitReady(gitReadyGit) })
 			iconTextButton("Add identity", "Add a name and email, and where to use them", plusIcon, false, func() {
 				name := ""
 				if len(a.identity.set.Identities) > 0 {
@@ -32,11 +34,13 @@ func (a *app) identitySettings() {
 			ui.Text(live(func() string { return a.identity.err })).Style(s.TextColor(s.Palette.Danger), smallText(1))
 		})
 		ui.For(func() []gitidentity.Identity { trackUI(); return slices.Clone(a.identity.set.Identities) }, identityRowKey, a.identityRow)
+		a.identitySuggestions()
+		a.identityLookup()
 	})
 }
 
 func identityRowKey(identity gitidentity.Identity) string {
-	parts := []string{identity.File, identity.Label, identity.Name, identity.Email, identity.SigningKey}
+	parts := []string{identity.File, identity.Label, identity.Name, identity.Email, identity.SigningKey, identity.SSHKey}
 	for _, rule := range identity.Rules {
 		parts = append(parts, rule.Value)
 	}
@@ -122,6 +126,7 @@ func (a *app) identityForm() {
 		field("Git email", "The address your account there knows", "Identity Git email", "ada@example.com", &state.draft.Email)
 		field("Signing key", "Optional", "Identity signing key", "~/.ssh/id_ed25519.pub", &state.draft.SigningKey)
 		if !state.draft.Default {
+			field("SSH key", "The private key for these repositories, for a second account on one server. Leave it empty to let ssh choose.", "Identity SSH key", "~/.ssh/id_work", &state.draft.SSHKey)
 			a.identityRulesForm()
 		}
 		ui.Show(live(func() bool { return state.formError != "" }), func() {

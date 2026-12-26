@@ -209,6 +209,7 @@ func (s *shell) setWindowActivity(activity windowActivity) bool {
 			active.readLoginStart()
 		}
 		active.resumeCodeSearchIndex()
+		active.recheckGitReady()
 	}
 	if s.refreshAllOnFocus {
 		s.refreshAllOnFocus = false
