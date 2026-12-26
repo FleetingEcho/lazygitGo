@@ -911,7 +911,7 @@ func addKo6Words(all catalogSet) {
 		"Delete filter":       "필터 삭제",
 		"Back to filters":     "필터로 돌아가기",
 		"Resume my workspace": "내 작업 공간 이어서 하기",
-		"Reopen each repository on its last page with its filters, selection and scroll position": "저장소를 마지막 페이지에서 필터, 선택, 스크롤 위치까지 그대로 다시 열기",
+		"Reopen the repositories that were open when the app starts, and each one on its last page with its filters, selection and scroll position": "앱을 시작할 때 열려 있던 저장소를 다시 열고, 각각 마지막 페이지와 필터, 선택, 스크롤 위치까지 복원합니다",
 		"Could not save workspace position": "작업 공간 위치를 저장할 수 없습니다",
 		"Documentation":                     "사용 설명서",
 		"Docs":                              "문서",

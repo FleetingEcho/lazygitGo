@@ -50,12 +50,12 @@ func addWorkspaceToolsWords(all catalogSet) {
 		"Delete filter":       {"删除筛选条件", "刪除篩選條件", "フィルターを削除", "Eliminar filtro", "Supprimer le filtre"},
 		"Back to filters":     {"返回筛选", "返回篩選", "フィルターに戻る", "Volver a los filtros", "Retour aux filtres"},
 		"Resume my workspace": {"恢复工作现场", "還原工作狀態", "前回の作業を再開", "Retomar mi espacio de trabajo", "Reprendre mon espace de travail"},
-		"Reopen each repository on its last page with its filters, selection and scroll position": {
-			"重新打开仓库时，恢复上次的页面、筛选条件、选中项和滚动位置",
-			"重新開啟儲存庫時，還原上次的頁面、篩選條件、選取項目和捲動位置",
-			"リポジトリごとに前回のページ、フィルター、選択項目、スクロール位置を復元します",
-			"Abrir cada repositorio en su última página con sus filtros, selección y posición de desplazamiento",
-			"Restaurer pour chaque dépôt la dernière page, ses filtres, sa sélection et sa position de défilement",
+		"Reopen the repositories that were open when the app starts, and each one on its last page with its filters, selection and scroll position": {
+			"启动时重新打开上次的仓库，并恢复每个仓库的页面、筛选条件、选中项和滚动位置",
+			"啟動時重新開啟上次的儲存庫，並還原每個儲存庫的頁面、篩選條件、選取項目和捲動位置",
+			"起動時に前回のリポジトリを開き直し、それぞれのページ、フィルター、選択項目、スクロール位置を復元します",
+			"Reabrir al iniciar los repositorios que estaban abiertos, cada uno en su última página con sus filtros, selección y posición de desplazamiento",
+			"Rouvrir au démarrage les dépôts qui étaient ouverts, chacun à sa dernière page avec ses filtres, sa sélection et sa position de défilement",
 		},
 		"Could not save workspace position": {"无法保存工作现场", "無法儲存工作狀態", "作業位置を保存できません", "No se pudo guardar la posición de trabajo", "Impossible d’enregistrer la position de travail"},
 	} {

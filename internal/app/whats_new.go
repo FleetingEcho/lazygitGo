@@ -105,7 +105,7 @@ func whatsNew() []featureNews {
 			icon: pullRequestIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionPullRequests) }},
 		{id: "git-identities", title: "The right Git identity by itself", text: "Give a folder or a server its own name and email, and see before a commit when they do not fit.",
 			icon: identityIcon, try: func(a *app) { a.trySetting(settingsPageIdentities, "Git identities") }},
-		{id: "remembered-layout", title: "Opens as you left it", text: "Pane sizes, folds, open repositories and your place in each come back when you restart.",
+		{id: "remembered-layout", title: "Opens as you left it", text: "Pane sizes and folds are always remembered. Turn this on for open repositories and your place in each to come back too.",
 			icon: historyIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "Resume my workspace") }},
 		{id: "containers", title: "Repositories in containers", text: "Open a folder inside Docker or Podman and work on it like a local one.",
 			icon: remotesIcon, try: func(a *app) { a.openRemotePicker() }},
