@@ -641,9 +641,9 @@ func journalIcon(item journalRow) *ui.SVG {
 	}
 	switch item.record.Kind {
 	case repository.OperationStage:
-		return stageIcon
+		return stagedIcon
 	case repository.OperationUnstage:
-		return unstageIcon
+		return unstagedIcon
 	case repository.OperationDiscard, repository.OperationDiscardLines:
 		return trashIcon
 	case repository.OperationReset:
@@ -651,7 +651,7 @@ func journalIcon(item journalRow) *ui.SVG {
 	case repository.OperationRebase, repository.OperationAbsorb, repository.OperationHistoryPatch:
 		return rebaseIcon
 	case repository.OperationCommit:
-		return commitIcon
+		return commitNodeIcon
 	case repository.OperationMerge:
 		return mergeIcon
 	case repository.OperationCherryPick:
@@ -689,7 +689,10 @@ func journalRowColor(t *ui.Theme, item journalRow) s.Color {
 	return t.Accent
 }
 
-// journalListRow is an entry: a tile with what was done, in the color of how
+// journalMarkSize is the round mark of an entry, the same as the reflog's.
+const journalMarkSize = 24
+
+// journalListRow is an entry: a round mark with what was done, in the color of how
 // it stands, then its title and time over where it is from and its state.
 func (a *app) journalListRow(item journalRow, r ui.ListRow) {
 	window := ui.Current()
@@ -708,15 +711,15 @@ func (a *app) journalListRow(item journalRow, r ui.ListRow) {
 	})
 	line := s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(10))
 	ui.Row().Style(line, s.Padding(8, 10)).Children(func() {
-		ui.Box().Tooltip(status).Style(s.Width(32), s.Height(32), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-			cornerRadius(8), s.Dynamic(func() s.Attr {
+		ui.Box().Tooltip(status).Style(s.Width(journalMarkSize), s.Height(journalMarkSize), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+			cornerRadius(journalMarkSize/2), s.Dynamic(func() s.Attr {
 				t := window.Theme()
 				if r.Selected() {
 					return s.Background(t.AccentText.Alpha(0.16))
 				}
 				return s.Background(journalRowColor(t, item).Alpha(0.15))
 			})).Children(func() {
-			ui.Icon(journalIcon(item)).Style(s.FontSize(16), standing)
+			ui.Icon(journalIcon(item)).Style(s.FontSize(14), standing)
 		})
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(line).Children(func() {

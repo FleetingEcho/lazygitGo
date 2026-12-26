@@ -988,10 +988,15 @@ func TestScreenshot(t *testing.T) {
 		a, tt := newScreenshotApp(t, false)
 		a.workspaceTab = sectionJournal
 		a.snapshot.Operations = []repository.OperationRecord{
+			{ID: "0a4b529ee5b54fc98e4d1c18aa3d2f61", Kind: repository.OperationStage, Summary: "Stage all changes", Branch: "main", Status: repository.OperationSucceeded, CreatedAt: time.Date(2026, 11, 10, 9, 50, 0, 0, time.Local).Unix(), UndoKind: repository.UndoRestoreIndex},
+			{ID: "0b4b529ee5b54fc98e4d1c18aa3d2f62", Kind: repository.OperationUnstage, Summary: "Unstage internal/app/icons.go", Branch: "main", Status: repository.OperationSucceeded, CreatedAt: time.Date(2026, 11, 10, 9, 48, 0, 0, time.Local).Unix(), UndoKind: repository.UndoRestoreIndex},
+			{ID: "0c4b529ee5b54fc98e4d1c18aa3d2f63", Kind: repository.OperationCommit, Summary: "Commit tidy the icons", Branch: "main", Status: repository.OperationSucceeded, CreatedAt: time.Date(2026, 11, 10, 9, 45, 0, 0, time.Local).Unix(), UndoKind: repository.UndoResetHead},
 			{ID: "d14b529ee5b54fc98e4d1c18aa3d2f67", Kind: repository.OperationReset, Summary: "hard reset to 8f24c10", Status: repository.OperationSucceeded, CreatedAt: time.Date(2026, 11, 10, 9, 42, 0, 0, time.Local).Unix(), HeadBefore: "8f24c10a1b2c3d4e", HeadAfter: "51c93a7f1e2d3c4b", UndoKind: repository.UndoResetHead, Snapshot: &repository.WorkSnapshot{ID: "snapshot"}},
 			{ID: "b8f763ad1c224edcb29a18e06a441f5d", Kind: repository.OperationPatchApply, Summary: "Apply patch", Status: repository.OperationSucceeded, CreatedAt: time.Date(2026, 11, 10, 9, 36, 0, 0, time.Local).Unix(), UndoKind: repository.UndoReversePatch},
 			{ID: "324437c49c9848d8b7ce52aa2ab19e2f", Kind: repository.OperationRebase, Summary: "Rebase onto upstream/main", Status: repository.OperationInterrupted, CreatedAt: time.Date(2026, 11, 10, 9, 28, 0, 0, time.Local).Unix()},
 		}
+		redraw()
+		tt.Frame()
 		saveScreenshot(t, dir, "80-safety-journal-light", tt)
 	})
 
