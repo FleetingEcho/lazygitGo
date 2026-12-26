@@ -41,6 +41,20 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 	})
 }
 
+// listDialogHeight is the height of a dialog around a list that is read or
+// changes while it is open. It stays, whatever there is to show.
+const listDialogHeight float32 = 640
+
+// dialogRest is the part of such a dialog that takes the height left over.
+func dialogRest(body func()) {
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Gap(14)).Children(body)
+}
+
+// dialogMiddle centers what a dialog says in place of its list.
+func dialogMiddle(body func()) {
+	ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(30)).Children(body)
+}
+
 // dialogCoveredBy says another dialog is open above the one called label. The
 // author card sits above the commit description, which sits above the rest.
 func (a *app) dialogCoveredBy(label string) bool {

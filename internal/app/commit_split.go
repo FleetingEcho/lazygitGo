@@ -252,7 +252,8 @@ func (a *app) runCommitSplit() {
 func (a *app) commitSplitModal() {
 	state := &a.commitSplit
 	shown := func() bool { return state.open && state.generation == a.generation }
-	a.actionDialog(shown, 860, commitSplitLabel, a.closeCommitSplit, func(_, _ ui.Element) {
+	a.actionDialog(shown, 860, commitSplitLabel, a.closeCommitSplit, func(panel, _ ui.Element) {
+		panel.Style(s.Height(listDialogHeight))
 		muted := s.TextColor(s.Palette.TextMuted)
 		a.dialogHeader(splitBelowIcon, tr(commitSplitLabel), func() string {
 			if state.loading || state.err != "" && len(state.parts) == 0 {
@@ -268,32 +269,34 @@ func (a *app) commitSplitModal() {
 			token, revision uint64
 			loading         bool
 		}
-		ui.DynamicOn(live(func() shape { return shape{state.token, state.revision, state.loading} }), func(now shape) {
-			switch {
-			case now.loading:
-				ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(30)).Children(func() {
-					ui.Spinner().Label(tr("Grouping the changes…"))
-					ui.Text(tr("Grouping the changes…")).Style(muted)
-				})
-			case len(state.plan.Files) < 2:
-				ui.Text(state.err).Style(s.Padding(20, 0)).Selectable()
-			default:
-				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(520), s.MinHeight(0), s.Shrink(1)).Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 8, 0, 0)).Children(func() {
-						for n, part := range state.parts {
-							a.commitSplitCard(n, part)
-						}
-						if len(state.out) > 0 {
-							commitSplitPanel(func() {
-								ui.Text(tr("Not committed")).Style(s.FontWeight(s.Bold))
-								for _, i := range state.out {
-									a.commitSplitFile(i, -1)
-								}
-							})
-						}
+		dialogRest(func() {
+			ui.DynamicOn(live(func() shape { return shape{state.token, state.revision, state.loading} }), func(now shape) {
+				switch {
+				case now.loading:
+					dialogMiddle(func() {
+						ui.Spinner().Label(tr("Grouping the changes…"))
+						ui.Text(tr("Grouping the changes…")).Style(muted)
 					})
-				})
-			}
+				case len(state.plan.Files) < 2:
+					dialogMiddle(func() { ui.Text(state.err).Style(muted, s.MinWidth(0)).Selectable() })
+				default:
+					ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+						ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 8, 0, 0)).Children(func() {
+							for n, part := range state.parts {
+								a.commitSplitCard(n, part)
+							}
+							if len(state.out) > 0 {
+								commitSplitPanel(func() {
+									ui.Text(tr("Not committed")).Style(s.FontWeight(s.Bold))
+									for _, i := range state.out {
+										a.commitSplitFile(i, -1)
+									}
+								})
+							}
+						})
+					})
+				}
+			})
 		})
 		ui.Show(live(func() bool { return !state.loading && len(state.plan.Files) > 1 }), func() {
 			ui.Show(live(func() bool { return state.err != "" }), func() {
