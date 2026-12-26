@@ -105,8 +105,8 @@ func (a *app) offerGitInit(info repository.GitInfo) {
 			kind:        "warning",
 			title:       "Git is not installed",
 			description: tr("Install Git to unlock changes, history, branches and the other repository features."),
-			action:      "Download Git",
-			onAction:    a.openGitDownloadPage,
+			action:      "Set up Git",
+			onAction:    func() { a.openGitReady(gitReadyGit) },
 			moreActions: []appToastAction{never},
 			timeout:     -1,
 		})
@@ -131,7 +131,7 @@ func (a *app) hideGitInitOffer() {
 }
 
 // confirmInitGit is the toolbar button and the notification action. It asks
-// before it creates anything, and sends the user to Git's download page when
+// before it creates anything, and shows the ways to get Git when
 // there is no Git to create it with.
 func (a *app) confirmInitGit() {
 	if !a.editorOnlyWorkspace() || a.location.IsRemote() {
@@ -143,14 +143,7 @@ func (a *app) confirmInitGit() {
 			return
 		}
 		if !info.Installed {
-			a.askConfirm(confirmRequest{
-				title:        "Git is not installed",
-				message:      "Install Git to unlock the repository features, then reopen this folder.",
-				detail:       "Download Git from git-scm.com.",
-				confirmLabel: "Download",
-				warning:      true,
-				run:          a.openGitDownloadPage,
-			})
+			a.openGitReady(gitReadyGit)
 			return
 		}
 		a.askConfirm(confirmRequest{

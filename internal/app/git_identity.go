@@ -229,7 +229,7 @@ func (a *app) closeIdentityForm() { a.identity.formOpen = false }
 // the package's own.
 func identityErrorText(err error) string {
 	for _, known := range []error{gitidentity.ErrFolder, gitidentity.ErrRemote, gitidentity.ErrIncomplete,
-		gitidentity.ErrTaken, gitidentity.ErrChanged, gitidentity.ErrLocked} {
+		gitidentity.ErrTaken, gitidentity.ErrSSHKey, gitidentity.ErrChanged, gitidentity.ErrLocked} {
 		if errors.Is(err, known) {
 			return tr(known.Error())
 		}
@@ -366,6 +366,11 @@ func (a *app) applyIdentityChange(change gitidentity.Change) {
 			}
 			a.refreshGitIdentities()
 			a.loadUserIdentity()
+			if err == nil && a.gitReady.read {
+				// The setup shows the same identities.
+				a.readGitReady(a.gitReady.open)
+				a.scanRepositoryAuthors()
+			}
 		})
 	}()
 }

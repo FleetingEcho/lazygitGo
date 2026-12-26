@@ -1,6 +1,6 @@
 module github.com/FleetingEcho/lazygitGo
 
-go 1.27.3
+go 1.27.5
 
 tool github.com/egoist/mygo/cmd/mygo
 

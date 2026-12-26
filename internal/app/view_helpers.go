@@ -1166,6 +1166,7 @@ func (a *app) closeAllForms() {
 	a.ssh.reset()
 	a.respondSSHHostKey(false)
 	a.identity.open, a.identity.formOpen = false, false
+	a.closeGitReady()
 	a.showCommitForm = false
 	a.showCommitPattern = false
 	a.showBranchForm = false
@@ -1284,6 +1285,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.ssh.profileFormOpen, "ssh profile form"},
 		{a.identity.formOpen, "identity form"},
 		{a.identity.open, "identity"},
+		{a.gitReady.open, "git-ready"},
 		{a.cloneOpen, "cloneOpen"},
 		{a.publish.open, "publishRepository"},
 		{a.code.fileForm != codeFileFormNone, "code file form"},

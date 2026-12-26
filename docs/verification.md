@@ -7,75 +7,60 @@ commit, and record the tool versions and capabilities actually exercised.
 
 ## Automated gates
 
-`Verify` runs on pull requests and pushes to `main`. It is also a reusable
-workflow through `workflow_call`. `.github/workflows/release.yml` calls that
-same workflow for `v*` tags and makes draft creation wait for it. Consequently,
-a release cannot create its draft or start its signed/update builds until every
-job in the called verification workflow has passed.
+`Verify` runs only as part of a release. It has a single trigger,
+`workflow_call`: `.github/workflows/release.yml` calls it when a `v*` tag is
+pushed. Pull requests and pushes to `main` do **not** start it; test those
+changes locally (see [Local checks and their limits](#local-checks-and-their-limits)).
 
-The Ubuntu `Test and vet` job uses `actions/setup-go` with `go-version-file:
-go.mod` and runs:
+For a pushed tag, the release creates its draft and starts its signed/update
+builds only after every job in the called workflow has passed. The exception is
+a release started by hand from `main` with `manually_verified` checked: it skips
+`Verify`, so it has no verification logs of its own.
 
-```sh
-go tool mygo vet .
-CGO_ENABLED=0 go test ./...
-go test -race -timeout=20m ./internal/repository ./internal/app
-```
+Every job uses `actions/setup-go` with `go-version-file: go.mod`:
 
-The full test command runs with `LAZYGITGO_TEST_REQUIRE_OPENSSH=1`; the race
-command has the same required-OpenSSH setting at job scope. The job installs
-`build-essential`, `openssh-client`, and `openssh-server`, checks that it is not
-root, and prints the Go, MyGo, Git, and SSH versions in its log. Repository
-fixtures use the runner-local `lazygitGo CI <ci@lazygitgo.invalid>` Git identity,
-without relying on a developer's global Git configuration. The complete app race
-suite is CPU-sensitive on a shared runner: Test and vet has a 35-minute job
-limit, with a 20-minute limit for each Go race-test package. These outer time
-budgets do not remove test cases or relax their assertions; a race run still
-has to complete successfully.
+| Job | What it runs |
+| --- | --- |
+| Format and vet | `gofmt -l cmd internal` and `go tool mygo vet .` |
+| Test (packages outside the race run) | `CGO_ENABLED=0 go test` on every package except `internal/repository` and `internal/app`, then ten repeats of selected asynchronous UI tests in `internal/app` |
+| Background effects | `scripts/test-without-race.sh`: the `internal/app` tests that are too heavy for the race detector and skip themselves there |
+| Race | `go test -race` on `internal/repository` in two shards and `internal/app` in four, through `scripts/test-shard.sh` |
+| Jujutsu integration | The `TestJJ` tests and `TestGitCommandAllowedInJJ` in both packages, with jj 0.48.0 and `LAZYGITGO_TEST_REQUIRE_JJ=1` |
+| Build and smoke | The [native builds](#native-build-and-smoke-matrix) below |
 
-### MyGo 0.10 verification and local extensions
+`internal/repository` and `internal/app` are not run a second time in full
+without the race detector. Sharding deals each test to exactly one job. Each
+race job is limited to 40 minutes, with a 30-minute limit for `go test`.
 
-The current MyGo dependency is **0.10.0**. Its vendored code, `go.mod`, pruning
-script and upstream LICENSE are kept in sync. lazygitGo preserves its own batch
-highlight, Quit/Relaunch, hover-anchor, foreground-process and CJK baseline
-behavior while using the newer upstream UI and engine implementation; no
-validation-only stub or changed public behavior substitutes for those APIs.
+The test and race jobs set `LAZYGITGO_TEST_REQUIRE_OPENSSH=1`, install
+`build-essential`, `openssh-client`, and `openssh-server`, and check that they
+are not root. Their repository fixtures use the runner-local
+`lazygitGo CI <ci@lazygitgo.invalid>` Git identity. The Go, MyGo and Git versions
+are printed by the Format and vet job, and the jj version by the Jujutsu job.
 
-Nested-module checks include `ui`, `editor`, `terminal` and `pty`, including
-real shell foreground-process transitions. The whole lazygitGo suite and the
-Linux native build / CLI smoke test also run on the upgraded sources.
+### MyGo
 
-Three upstream checks are classified separately rather than silently dropped:
-
-- `TestTwoTestersInParallel` intentionally drives concurrent glyph-atlas
-  access documented as **issue #1722** in the upstream MyGo test suite.
-- `TestDiffFrameAllocs` and `TestOutlineRowAllocs` compare frame-allocation
-  counts whose values change under race-instrumented execution.
-- `TestPathContains` is likewise an allocation-count assertion, not an ordinary
-  repository functional check.
-
-The race-only run reports these limits explicitly and uses
-`-skip '^TestTwoTestersInParallel$|^TestDiffFrameAllocs$|^TestOutlineRowAllocs$|^TestPathContains$'`
-to avoid treating multithreaded glyph drawing or instrumentation-sensitive
-performance assertions as a correctness failure. They are not product-
-compatibility suite skips and must not be used to waive other tests. Standard
-non-race UI/terminal checks still execute these upstream assertions.
+`go.mod` replaces `github.com/egoist/mygo` with the fork
+`github.com/FleetingEcho/mygo`, pinned to a commit by its pseudo-version. It is
+downloaded as a normal module; there is no vendored copy. `Verify` tests MyGo
+through lazygitGo's own suite and builds. It does not run the test suite of MyGo
+itself.
 
 ## Native build and smoke matrix
 
 Each build runs on its native hosted OS. The artifacts deliberately omit
-installers, DMGs, notarization, and update uploads so pull requests need no
+installers, DMGs, notarization, and update uploads, so these builds need no
 NSIS installation, Apple credentials, signing identity, or updater private
 key. macOS is ad-hoc signed so its bundled executable can be launched.
 
 | Job | Runner and build target | Smoke check | What a passing run establishes | What it does not establish |
 | --- | --- | --- | --- | --- |
 | Linux | `ubuntu-latest`, `linux/amd64` | Check the packaged executable and Debian package identity | MyGo can compile/package the Linux target on that runner | GUI behavior, package installation, other Linux distributions/architectures, or external network access |
-| macOS | `macos-latest`, `darwin/arm64` and `darwin/amd64` | Check the bundle identifier | Both macOS architectures compile, and the bundle uses the existing app identifier | Execution of the amd64 build, a DMG, notarization, a Developer ID signature, GUI behavior, or every supported macOS version |
-| Windows | `windows-latest`, `windows/amd64` | Check the packaged executable | MyGo can compile/package the Windows target on that runner | The NSIS installer, Windows on ARM, GUI behavior, or every supported Windows version |
+| macOS | `macos-latest`, `darwin/arm64` and `darwin/amd64` | Check the packaged executable and the bundle identifier | Both macOS architectures compile, and the bundle uses the existing app identifier | Execution of the amd64 build, a DMG, notarization, a Developer ID signature, GUI behavior, or every supported macOS version |
+| Windows | `windows-latest`, `windows/amd64` | Check the packaged executable and its product name | MyGo can compile/package the Windows target on that runner | The NSIS installer, Windows on ARM, GUI behavior, or every supported Windows version |
 
-Build jobs depend on the Ubuntu test job, and the three operating
-systems run independently with fail-fast disabled.
+Build jobs wait for the Format and vet, Test, Race and Jujutsu jobs. The three
+operating systems run independently with fail-fast disabled.
 
 ## Version and capability evidence
 
@@ -85,10 +70,11 @@ pinned** by this workflow.
 
 | Tool or capability | Configured source | Supported verification claim |
 | --- | --- | --- |
-| Go | The `go` directive in `go.mod` (currently `1.27.3`) | Checks using `actions/setup-go` ran with the version recorded in their logs |
-| MyGo | The `tool github.com/egoist/mygo/cmd/mygo` dependency in `go.mod` (currently MyGo `0.10.0`) | The `go tool mygo` command selected by that checkout ran successfully for the completed job |
-| Git in the Ubuntu test job | The hosted image's installed Git; `git --version` is printed | Tests exercised exactly that logged version, not an implied minimum or broad version range |
-| OpenSSH in the Ubuntu test job | Ubuntu packages installed by the job; `ssh -V` is printed | Loopback tests exercised the logged client/server package family on that image |
+| Go | The `go` directive in `go.mod` (currently `1.27.5`) | Checks using `actions/setup-go` ran with the version recorded in their logs |
+| MyGo | The `tool` and `replace` directives in `go.mod` (currently the fork at `v1.0.0-beta.11.0.20261225224345-3fa3a6f05c4c`) | The `go tool mygo` command selected by that checkout ran successfully for the completed job |
+| Git in the Ubuntu jobs | The hosted image's installed Git; `git --version` is printed by the Format and vet job only | Tests exercised the Git of their own runner image. That is the logged version when the jobs ran on the same image, not an implied minimum or broad version range |
+| OpenSSH in the Ubuntu test and race jobs | Ubuntu packages installed by each job; the installation log names them, and `ssh -V` is not printed | Loopback tests exercised the client/server packages installed on that image |
+| jj | jj 0.48.0, downloaded and checked against a pinned SHA-256 | The Jujutsu integration tests ran with that version |
 | Hosted operating systems | Moving `ubuntu-latest`, `macos-latest`, and `windows-latest` labels | Results apply to the concrete runner image recorded by GitHub, not to every OS release |
 | Git 2.32 | No Git 2.32 job or container is configured | **Not verified. Do not claim Git 2.32 compatibility from this workflow.** |
 | Other Git versions, distributions, CPU architectures, installers, remote services, or desktop environments | Not pinned or exercised unless added explicitly and shown in logs | **Unverified until a matching run is recorded.** Real-host compatibility claims need additional evidence |
@@ -192,6 +178,7 @@ gofmt -l cmd internal
 go tool mygo vet .
 CGO_ENABLED=0 go test ./...
 go test -race ./internal/repository ./internal/app
+go run ./scripts/containerhelper
 go tool mygo build -platform linux/amd64 -skip-dmg -skip-installer -skip-notarize
 test -s build/linux-amd64/lazygitgo
 ```

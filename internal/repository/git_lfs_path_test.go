@@ -14,12 +14,8 @@ func TestSetGitLFSPathPutsTheChosenFolderFirstAndRestores(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell-less fake executable")
 	}
-	original := os.Getenv("PATH")
 	t.Setenv("PATH", "/usr/bin"+string(os.PathListSeparator)+"/bin")
-	gitLFSPath.Lock()
-	gitLFSPath.captured = false
-	gitLFSPath.Unlock()
-	t.Cleanup(func() { _ = os.Setenv("PATH", original) })
+	resetToolPath(t)
 
 	dir := t.TempDir()
 	program := filepath.Join(dir, "git-lfs")

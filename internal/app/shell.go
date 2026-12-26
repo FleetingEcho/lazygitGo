@@ -371,6 +371,7 @@ func (s *shell) loadPreferences() {
 		useCustomEffects(s.pathUserData)
 		setBackdrop(s.settings)
 		repository.SetJJPath(s.settings.JJPath)
+		_ = repository.SetGitPath(s.settings.GitPath)
 		_ = repository.SetGitLFSPath(s.settings.GitLFSPath)
 	}
 	s.settingsLoaded = true

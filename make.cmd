@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0" || exit /b 1
 where.exe go.exe >nul 2>&1 || (
-    echo Install Go 1.27.3 from https://go.dev/dl/ and reopen your terminal.
+    echo Install Go 1.27.5 from https://go.dev/dl/ and reopen your terminal.
     popd
     if "%~1"=="" if not defined CI pause
     exit /b 1

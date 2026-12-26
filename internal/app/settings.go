@@ -516,6 +516,11 @@ type appSettings struct {
 	// HostingToolPaths are comma-separated gh/glab locations (programs or
 	// folders) for when the app cannot find them on PATH.
 	HostingToolPaths string `json:"hostingToolPaths,omitempty"`
+	// GitPath is the git executable, or its folder, that the user chose over the
+	// one the app finds.
+	GitPath string `json:"gitPath,omitempty"`
+	// GitSetupHidden puts the Home card away that asks for a name and an email.
+	GitSetupHidden bool `json:"gitSetupHidden,omitempty"`
 	// GitLFSPath is the git-lfs executable, or its folder, for when git cannot
 	// find it on PATH. It applies to every git command at once.
 	GitLFSPath string `json:"gitLFSPath,omitempty"`
@@ -1174,6 +1179,7 @@ func (a *app) loadSettings() {
 	useCustomEffects(dir)
 	setBackdrop(a.settings)
 	repository.SetJJPath(a.settings.JJPath)
+	_ = repository.SetGitPath(a.settings.GitPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	repository.SetJJEnabled(!a.settings.DisableJJ)
 	repository.SetJJGitRepositories(a.settings.JJGitRepositories)
@@ -1206,6 +1212,7 @@ func (a *app) applySettingsChange() {
 	applyContainerPaths(a.settings)
 	setBackdrop(a.settings)
 	repository.SetJJPath(a.settings.JJPath)
+	_ = repository.SetGitPath(a.settings.GitPath)
 	_ = repository.SetGitLFSPath(a.settings.GitLFSPath)
 	a.diffSplit = a.settings.DiffSplit
 	a.diffWrap = a.settings.DiffWrap

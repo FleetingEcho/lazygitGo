@@ -154,6 +154,7 @@ Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端
 - **工作树。** 新建时可以带上未提交的改动、复制 `.env` 这类被忽略的文件，并运行一条准备命令。
 - **推送前审阅。** 先看清提交、文件和警告，也可以只推送到选定的提交为止。
 - **克隆与新建。** 从你的 GitHub、GitLab 或 Gitea / Forgejo 账号里挑选仓库，或把本地仓库放到线上。支持完整、blobless、treeless 和浅克隆。
+- **无需终端即可设置。** 首页会查找或安装 Git、询问你的名字、登录 GitHub，并创建 SSH 密钥。
 - **身份与签名。** 为文件夹或服务器单独设置姓名、邮箱和签名密钥，并验证 GPG 或 SSH 签名。
 - **Git LFS。** 跟踪、拉取和推送大文件，预览后清理旧版本，还能锁定无法合并的文件（[详情（英文）](docs/guide.md#git-lfs)）。
 
@@ -241,7 +242,7 @@ Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端
 
 ## 安装
 
-先安装 [Git](https://git-scm.com/)，再从[发布页](https://github.com/FleetingEcho/lazygitGo/releases)下载适合你系统的安装包。要使用 Jujutsu 仓库，还需安装 [jj](https://github.com/jj-vcs/jj)。
+从[发布页](https://github.com/FleetingEcho/lazygitGo/releases)下载适合你系统的安装包。电脑上没有 [Git](https://git-scm.com/) 也没关系，首页会帮你安装、填写名字和邮箱并连接账号（[说明](docs/guide.md#set-up-git)）。要使用 Jujutsu 仓库，还需安装 [jj](https://github.com/jj-vcs/jj)。
 
 | 系统 | 要求 | 安装包 |
 | --- | --- | --- |
@@ -312,7 +313,7 @@ irm https://github.com/FleetingEcho/lazygitGo/releases/latest/download/install.p
 
 ## 从源码构建
 
-需要 Go **1.27.3** 和 Git。Linux 安装包需要 GTK 4.14 或更高版本，以及 AppIndicator。
+需要 Go **1.27.5** 和 Git。Linux 安装包需要 GTK 4.14 或更高版本，以及 AppIndicator。
 
 ```sh
 git clone https://github.com/FleetingEcho/lazygitGo.git

@@ -511,7 +511,7 @@ var ErrNotRepository = errors.New("not a Git repository")
 // InitRepository makes path a Git repository, as git init does, so a folder
 // the user pointed at can be adopted instead of rejected.
 func InitRepository(ctx context.Context, path string) error {
-	if _, err := exec.LookPath("git"); err != nil && !isWSLDir(path) {
+	if !GitAvailable() && !isWSLDir(path) {
 		return ErrGitNotInstalled
 	}
 	cmd := exec.CommandContext(ctx, "git", "init")
@@ -569,7 +569,7 @@ func (Opener) Open(ctx context.Context, path string) (Session, error) {
 		return nil, err
 	}
 	path = CanonicalWorkspacePath(path)
-	if _, err := exec.LookPath("git"); err != nil && !isWSLDir(path) {
+	if !GitAvailable() && !isWSLDir(path) {
 		return nil, ErrGitNotInstalled
 	}
 

@@ -2,9 +2,36 @@
 
 [English overview](../README.md) · [简体中文概览](../README-CN.md)
 
-[Terminal setup](#open-a-repository-from-the-terminal) · [Workflows](#common-workflows) ·
+[Set up Git](#set-up-git) · [Terminal setup](#open-a-repository-from-the-terminal) · [Workflows](#common-workflows) ·
 [Recovery and history](#operation-recovery-history-and-assisted-review) ·
 [Shortcuts](#keyboard) · [Development](#development)
+
+## Set up Git
+
+When something is missing, Home shows a card with three steps. Afterwards the
+Git version and your email stand in Home's header; click them, or run **Git
+setup** from the Command Palette, to open the same settings again.
+
+- **Git.** The app looks in `PATH` and in the usual places. If there is none,
+  **Install Git** runs `winget` on Windows or opens Apple's command line tools on
+  macOS, after showing the command; on Linux it gives you the command to run.
+  **Download Git** opens git-scm.com. After installing, come back to the window
+  or press **Check again**; no restart is needed. You can also type or choose the
+  program or its folder. If that path stops working, the app falls back to the
+  Git it finds and says so.
+- **Identity.** The name and email go to your global Git configuration, with a
+  copy of the file kept first. The Identity tab also looks at your recent
+  repositories and suggests a rule where several set the same author, and tells
+  which identity a repository uses and why.
+- **Accounts.** Signing in to GitHub uses the
+  [GitHub CLI](https://cli.github.com), which keeps the token. **Let Git pull and
+  push with this sign-in** adds it to your Git configuration as a credential
+  helper. Other services take an access token, kept in the system's keychain.
+- **SSH keys.** Make an ed25519 key, copy its public half, open the server's key
+  page and try the connection. A server seen for the first time is added to
+  `known_hosts` only after you accept its fingerprint. A key whose name ssh does
+  not try by itself can be given to an identity. An existing file is never
+  replaced.
 
 ## Repositories inside WSL
 
@@ -191,7 +218,7 @@ before. Repositories on an SSH host or in a container are not found by a link.
 | Keep a repository out of sight | On Home, open the `…` menu of its row and choose **Move to More**, or check several and move them together. They go under **More**, a folded row at the end of the list. While it is folded, the count, the filter, the command palette, the tray and the lists of repositories to add leave them out. More folds again when you open a repository from it. **Move back to the list** undoes it. This hides names from view; it does not protect the folders. |
 | Open a plain folder | Open it on Home as you would a repository. The workspace shows only **Editor**, with the file tree, content search and replace, editing and saving, structural file operations, and the local terminal. A notice offers **Initialize Git**; nothing is created unless you accept, and **Never show again** hides the offer for good. Plain folders are listed with the others under **Recent repositories**. If the folder already belongs to a Git repository, it opens the full Git workspace instead. |
 | Open an SSH workspace | On Home, choose **SSH or Docker** → **SSH**, then select or edit a profile. Or type an address on Home or after `lazygitgo`: `ssh://user@host/path`, `docker://container/path`, `podman://container/path`, or `wsl://Ubuntu/path` on Windows; a host with no saved profile opens the form, filled in. Agent, private-key, and password authentication are supported; secrets use the OS keychain when available and otherwise remain session-only. Unknown host keys require confirmation and changed keys are rejected. Git, files, search, terminals, and transfers execute directly on the remote Linux host without a local mirror or server agent. |
-| Use the right name and email | In **Settings → Git identities**, give a folder or a server (optionally with an owner, such as `gitlab.com/team`) its own name, email and signing key. lazygitGo shows the exact lines first, keeps a copy of each file, and writes ordinary `includeIf` rules to your global Git configuration, with one small file for each identity in `~/.config/git/identities`; identities you wrote yourself are listed too. Server rules need Git 2.36 or newer. Click your name at the bottom of the sidebar to see where the author comes from or to choose one for this repository alone. When the email does not fit the repository's server, a notice above the commit message offers the right identity or **Keep**; it never blocks the commit. SSH keys and commits already made are not changed. |
+| Use the right name and email | In **Settings → Git identities**, give a folder or a server (optionally with an owner, such as `gitlab.com/team`) its own name, email and signing key. lazygitGo shows the exact lines first, keeps a copy of each file, and writes ordinary `includeIf` rules to your global Git configuration, with one small file for each identity in `~/.config/git/identities`; identities you wrote yourself are listed too. Server rules need Git 2.36 or newer. Click your name at the bottom of the sidebar to see where the author comes from or to choose one for this repository alone. When the email does not fit the repository's server, a notice above the commit message offers the right identity or **Keep**; it never blocks the commit. An identity can also name an SSH key, for a second account on one server. Commits already made are not changed. |
 | Stage selected lines | Click diff line numbers, then **Stage**. Shift-click selects a range; Escape clears the selection. **Select changes** (or `m` in the diff) shows the hunk actions and the line row together; the selected lines are listed by number, highlighted all at once, and can also be discarded (after confirmation) or copied as a patch. |
 | Build a Custom Patch | In History or Graph, use `Ctrl+B` on a commit or historical file to add canonical whole-file patches. In its diff, press `v` to start selecting lines (their numbers can then be clicked too), pick changed lines and press `Space`, or press `A` for the current hunk. Press `B` to review the basket, preview the combined patch, then export it, apply it atomically to the working tree without staging, or send it to another worktree. This never rewrites history. Different commits cannot contribute changes to the same old/new path; additions, deletions, renames, binary files, and mode-only changes require whole-file selection. |
 | Copy changes to another worktree | Open a changed file's menu and choose **Send file to worktree**, or choose **Send to worktree** in Custom Patch Builder. Change Courier freezes the selected patch, previews it against an existing destination worktree, and reports conflicts without writing. A clean delivery applies atomically as unstaged destination changes; the source and all commit history remain unchanged. To target an unchecked-out branch, create a worktree for it first. |
@@ -1259,7 +1286,7 @@ also offers dependent branches stacked below the current branch, oldest first.
 
 The helper for containers is embedded in the app. `make` and `make.cmd` build it first; with `go tool mygo` directly, run `go run ./scripts/containerhelper` once, and again after changing it. A build without it does everything but open containers.
 
-Requires Go **1.27.3** and Git. Dependencies are downloaded from `go.mod`.
+Requires Go **1.27.5** and Git. Dependencies are downloaded from `go.mod`.
 macOS builds run on macOS 13 or newer; Linux packages need GTK 4.14 or newer and AppIndicator.
 
 ```sh

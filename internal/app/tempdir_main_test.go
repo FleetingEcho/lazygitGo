@@ -39,5 +39,8 @@ func TestMain(m *testing.M) {
 	gitUserName = func() string { return "" }
 	// Nor may one read the developer's own Git identities.
 	loadGitIdentities = func(context.Context) (gitidentity.Set, error) { return gitidentity.Set{}, nil }
+	// Nor may Home look for the machine's Git, accounts and keys.
+	gitReadyOnHome = false
+	gitReady = quietGitReady()
 	os.Exit(m.Run())
 }

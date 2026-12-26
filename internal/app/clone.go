@@ -145,6 +145,11 @@ func (a *app) openCloneForm() {
 	if a.state != stateEmpty && a.state != stateError {
 		return
 	}
+	if a.gitReady.read && !a.gitReady.usable() {
+		// There is nothing to clone with.
+		a.openGitReady(gitReadyGit)
+		return
+	}
 	a.cloneGeneration++
 	a.cloneOpen = true
 	a.cloneURL = ""
