@@ -243,6 +243,74 @@ To put parents after their children, Git walks down to the oldest commit it star
 
 Each page of history reads only the commits after the ones shown. Leaving History or the Graph stops the read at once, keeps the newest 1,000 rows and gives the rest back, so the memory drops within seconds.
 
+## Bulk changes with the Safety Journal, December 2026
+
+How long the bulk actions of the Changes page take on 3,000 changed files, with
+the Safety Journal off and at its Full level, and how long undoing each takes.
+
+**Subject.** A Linux kernel checkout at `19ccdec18fd3` with 98,370 tracked
+files. Before every action 2,400 files under `drivers/` are edited and 600
+untracked files are added. Host: Apple M3 Pro, 18 GB, macOS 27.2, Git 2.56.0,
+local APFS disk.
+
+"Before" is the code before `20728a33`, "after" is that commit. Times are in
+seconds.
+
+| Action | Off, before | Off, after | Full, before | Full, after | Undo, before | Undo, after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stage all | 1.83 | 0.50 | 2.28 | 0.93 | 0.22 | 0.21 |
+| Stage 3,000 chosen files | 3.08 | 1.76 | 3.47 | 2.15 | 0.22 | 0.21 |
+| Unstage 3,000 chosen files | 2.11 | 2.28 | 2.64 | 2.83 | 0.22 | 0.22 |
+| Discard | 1.00 | 1.02 | 35.06 | **10.42** | 30.33 | **5.51** |
+| Discard, all staged | 3.27 | 3.42 | 33.45 | **10.66** | 30.23 | **5.78** |
+| Stash 3,000 chosen files | 36.93 | **2.01** | 67.74 | **9.10** | 30.62 | **5.58** |
+| Stash everything | 3.56 | 1.76 | 34.79 | **9.18** | 30.21 | **5.64** |
+| Pop the stash | 1.57 | 1.44 | 34.55 | **10.20** | 27.31 | **6.67** |
+| Commit | 1.21 | 1.72 | 34.74 | **7.06** | 13.04 | **5.08** |
+
+Each figure is **one run**, not a median. Differences of a second or so are not
+evidence of a change: the command behind Stage all, for one, is the same before
+and after. The bold figures are the ones the changes below account for.
+
+What took the time, and what changed:
+
+- **A recovery point read every file.** Hashing all 98,370 took about 15 s. Git
+  now says which files differ from the index, in about 0.1 s, and only those are
+  read. A file that a filter, line-ending or encoding rule converts is still
+  read, as are all of them when `core.autocrlf` is on.
+- **An undo touched every file.** It set each file's mode, changed or not, and
+  rebuilt the index from empty, so Git then read the whole repository again. It
+  now changes only what differs. Restored files are written in parallel and
+  still synced; on macOS the drive's cache is flushed once rather than per file.
+- **Stashing chosen files ran one `git hash-object` per file**, with the journal
+  off too. One process now hashes them all.
+- **The same facts were read again** within one action: saved index objects,
+  symbolic links and the recovery point just written. They are now remembered.
+- **Thousands of paths went on the command line** when staging, unstaging or
+  stashing chosen files. They now go to Git in a file, since Windows allows a
+  command line only 32 KB.
+
+What remains at the Full level is mostly looking through the whole repository
+twice before the action and twice after it. The second look each time catches a
+file that another program changed while it was being saved, so it was kept.
+
+These figures do not cover Windows, Linux or SSH workspaces. Over SSH, files are
+still examined one at a time. They also leave out the window's own refresh after
+an action.
+
+To repeat the measurement, give it a **throwaway copy**: it resets the
+repository and removes its untracked files. On APFS, `cp -c` copies without
+using more space.
+
+```sh
+cp -cR ../linux /tmp/linux-journal
+LAZYGITAPP_JOURNAL_REPO=/tmp/linux-journal LAZYGITAPP_JOURNAL_SCALE=3000 \
+  go test ./internal/repository -run '^TestSafetyJournalScale$' -count=1 -v -timeout 30m
+```
+
+`LAZYGITAPP_JOURNAL_ONLY="discard files"` limits it to the actions whose name
+contains that text.
+
 ## Flit code search
 
 Measured on 2026-12-24 with Go 1.27.3 on an Apple M3 Pro running macOS 27.2.1. The tested working tree was based on `6f896f34` and included the uncommitted `FLT3` index changes. Times are medians of five measured runs after one warm-up per operation.
