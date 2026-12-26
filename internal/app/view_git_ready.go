@@ -78,7 +78,7 @@ func (a *app) gitReadyChip() {
 				button.Style(s.Padding(0, 28, 0, 7), s.GroupHover(s.Background(s.Palette.SurfaceHover)))
 			}
 			button.Children(func() {
-				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(color))
+				ui.Box().Style(s.Width(7), s.Height(7), cornerRadius(4), s.NoShrink(true), s.Background(color))
 				if !c.wide {
 					ui.Icon(gitIcon).Style(s.FontSize(14))
 					return
@@ -140,7 +140,7 @@ func setupStep(number int, look stepLook, title, text string, body func()) {
 		case stepDone:
 			color = s.Palette.Success
 		}
-		ui.Box().Style(s.Width(24), s.Height(24), s.Radius(12), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+		ui.Box().Style(s.Width(24), s.Height(24), cornerRadius(12), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
 			tintedChip(color, 0.14, 0.4)).Children(func() {
 			switch look {
 			case stepBusy:

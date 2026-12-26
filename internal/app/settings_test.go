@@ -371,7 +371,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		PullRequestsPlacementMigrated: true,
 		TerminalPageMigrated:          true,
 		IssuesPageMigrated:            true,
-		JournalPageMigrated: true,
+		JournalPageMigrated:           true,
 		IssuesPlacementMigrated:       true,
 		ResourceUsageHiddenOnce:       true,
 		RemoteWebURLs: map[string]map[string]string{
