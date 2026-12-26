@@ -559,7 +559,7 @@ Los **Comandos personalizados** expanden `{{branch}}`, `{{commit}}`, `{{file}}`,
 
 Si un repositorio muy grande va lento, ejecuta **Optimizar el rendimiento del repositorio** desde la Paleta de comandos.
 
-**Revisión del repositorio**, en la Paleta de comandos, informa del espacio que ocupa el historial, sus archivos grandes, los commits que no están en ningún remoto, los árboles de trabajo sin carpeta, las ramas cuya rama remota se eliminó y los stashes antiguos. No cambia nada; cada línea lleva a la página que lo resuelve.
+**Revisión del repositorio**, en la tarjeta Árbol de trabajo de **Resumen** y en la Paleta de comandos, informa del espacio que ocupa el historial, sus archivos grandes, los commits que no están en ningún remoto, los árboles de trabajo sin carpeta, las ramas cuya rama remota se eliminó y los stashes antiguos. No cambia nada; cada línea lleva a la página que lo resuelve.
 
 ### Crea y prueba tu propio efecto de fondo
 

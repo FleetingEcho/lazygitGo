@@ -232,24 +232,32 @@ func parseMissingWorktrees(output string) []string {
 var noLazyFetch = []string{"GIT_NO_LAZY_FETCH=1"}
 
 func (s *gitSession) LargeFiles(ctx context.Context) ([]LargeFile, error) {
-	// The sizes alone come from the pack indexes, without walking the history:
-	// most repositories have no large file, and are done here.
-	var files []LargeFile
+	// The sizes alone come from the packs, without walking the history: most
+	// repositories have no large file, and are done here. The type of an object
+	// takes longer to tell, so only the large ones are asked for theirs.
+	var large []string
 	sizes := lineWriter{end: '\n', line: func(line string) {
+		hash, text, _ := strings.Cut(line, " ")
+		if size, err := strconv.ParseInt(text, 10, 64); err == nil && size >= largeFileSize {
+			large = append(large, hash)
+		}
+	}}
+	err := s.streamGitOutput(ctx, "read object sizes", noLazyFetch, "", &sizes, "cat-file", "--batch-all-objects", "--unordered",
+		"--batch-check=%(objectname) %(objectsize)")
+	if err != nil || len(large) == 0 {
+		return nil, err
+	}
+	var files []LargeFile
+	kinds := lineWriter{end: '\n', line: func(line string) {
 		fields := strings.Fields(line)
 		if len(fields) != 4 || fields[1] != "blob" {
 			return
 		}
 		size, _ := strconv.ParseInt(fields[2], 10, 64)
 		stored, _ := strconv.ParseInt(fields[3], 10, 64)
-		if size >= largeFileSize {
-			files = append(files, LargeFile{Hash: fields[0], Size: size, Stored: stored})
-			if len(files) >= 4*maxLargeFiles {
-				files = largestFiles(files)
-			}
-		}
+		files = append(files, LargeFile{Hash: fields[0], Size: size, Stored: stored})
 	}}
-	err := s.streamGitOutput(ctx, "read object sizes", noLazyFetch, "", &sizes, "cat-file", "--batch-all-objects", "--unordered",
+	err = s.streamGitOutput(ctx, "read object types", noLazyFetch, strings.Join(large, "\n")+"\n", &kinds, "cat-file",
 		"--batch-check=%(objectname) %(objecttype) %(objectsize) %(objectsize:disk)")
 	if err != nil {
 		return nil, err
@@ -257,43 +265,48 @@ func (s *gitSession) LargeFiles(ctx context.Context) ([]LargeFile, error) {
 	if files = largestFiles(files); len(files) == 0 {
 		return nil, nil
 	}
-	at := make(map[string]int, len(files))
-	for i, file := range files {
-		at[file.Hash] = i
+	unnamed := make(map[string]*LargeFile, len(files))
+	for i := range files {
+		unnamed[files[i].Hash] = &files[i]
 	}
-	names := lineWriter{end: '\n', line: func(line string) {
-		if hash, name, ok := strings.Cut(line, " "); ok {
-			if i, found := at[hash]; found && files[i].Path == "" {
-				files[i].Path = name
-			}
+	// The files of the current commit are named at once. Without a commit yet
+	// there is nothing to list.
+	current := map[string]string{}
+	tree := lineWriter{line: func(line string) {
+		info, name, _ := strings.Cut(line, "\t")
+		if fields := strings.Fields(info); len(fields) == 3 && unnamed[fields[2]] != nil {
+			current[fields[2]] = name
 		}
 	}}
-	reads := s.newReadGroup(2)
-	var namesErr error
-	reads.Go(func() {
-		namesErr = s.streamGitOutput(ctx, "read object names", noLazyFetch, "", &names, "rev-list", "--objects", "--all", "--missing=allow-any")
-	})
-	current := map[string]string{}
-	reads.Go(func() {
-		// Without a commit yet there is nothing to list.
-		tree := lineWriter{line: func(line string) {
-			info, name, _ := strings.Cut(line, "\t")
-			if fields := strings.Fields(info); len(fields) == 3 {
-				if _, found := at[fields[2]]; found {
-					current[fields[2]] = name
-				}
-			}
-		}}
-		_ = s.streamGitOutput(ctx, "read the current files", noLazyFetch, "", &tree, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
-	})
-	if err := reads.Wait(); err != nil {
-		return nil, err
-	}
-	if err := cmp.Or(ctx.Err(), namesErr); err != nil {
+	_ = s.streamGitOutput(ctx, "read the current files", noLazyFetch, "", &tree, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	for hash, name := range current {
-		files[at[hash]].Path, files[at[hash]].Current = name, true
+		unnamed[hash].Path, unnamed[hash].Current = name, true
+		delete(unnamed, hash)
+	}
+	if len(unnamed) == 0 {
+		return files, nil
+	}
+	// The others are named by walking the history, up to the last of them.
+	walk, stop := context.WithCancel(ctx)
+	defer stop()
+	names := lineWriter{end: '\n', line: func(line string) {
+		hash, name, ok := strings.Cut(line, " ")
+		if file := unnamed[hash]; ok && file != nil {
+			file.Path = name
+			if delete(unnamed, hash); len(unnamed) == 0 {
+				stop()
+			}
+		}
+	}}
+	err = s.streamGitOutput(walk, "read object names", noLazyFetch, "", &names, "rev-list", "--objects", "--all", "--missing=allow-any")
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err != nil && len(unnamed) > 0 {
+		return nil, err
 	}
 	return files, nil
 }

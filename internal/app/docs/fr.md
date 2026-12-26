@@ -559,7 +559,7 @@ Les **commandes personnalisées** remplacent `{{branch}}`, `{{commit}}`, `{{file
 
 Si un très gros dépôt est lent, lancez **Optimiser les performances du dépôt** depuis la palette de commandes.
 
-**Bilan de santé du dépôt**, dans la palette de commandes, indique la place prise par l’historique, ses fichiers volumineux, les commits absents de tout dépôt distant, les arbres de travail sans dossier, les branches dont la branche distante a été supprimée et les vieux stashes. Rien n’est modifié ; chaque ligne mène à la page qui s’en occupe.
+**Bilan de santé du dépôt**, sur la carte Arbre de travail de la **Vue d’ensemble** et dans la palette de commandes, indique la place prise par l’historique, ses fichiers volumineux, les commits absents de tout dépôt distant, les arbres de travail sans dossier, les branches dont la branche distante a été supprimée et les vieux stashes. Rien n’est modifié ; chaque ligne mène à la page qui s’en occupe.
 
 ### Créer et tester son propre effet d’arrière-plan
 
