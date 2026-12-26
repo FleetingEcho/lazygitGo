@@ -140,7 +140,7 @@ func (s *gitSession) StageFiles(ctx context.Context, files []File) error {
 		names = append(names, stageNames(file)...)
 	}
 	return s.mutateIndex(ctx, OperationStage, fmt.Sprintf("Stage %d files", len(files)), func() error {
-		if err := s.addKeepingGoing(append([]string{"--"}, names...)...); err != nil {
+		if err := partialStage(s.runWithPaths([]string{"add", "--ignore-errors"}, names)); err != nil {
 			return fmt.Errorf("stage files: %w", err)
 		}
 		return nil
@@ -166,13 +166,13 @@ func (s *gitSession) UnstageFiles(ctx context.Context, files []File) error {
 	}
 	return s.mutateIndex(ctx, OperationUnstage, fmt.Sprintf("Unstage %d files", len(files)), func() error {
 		if len(tracked) > 0 {
-			if err := s.git.WorkingTree.UnStageFile(tracked, true); err != nil {
-				return fmt.Errorf("unstage files: %w", err)
+			if output, err := s.runWithPaths([]string{"reset", "HEAD"}, tracked); err != nil {
+				return fmt.Errorf("unstage files: %w: %s", err, strings.TrimSpace(output))
 			}
 		}
 		if len(added) > 0 {
-			if err := s.git.WorkingTree.UnStageFile(added, false); err != nil {
-				return fmt.Errorf("unstage files: %w", err)
+			if output, err := s.runWithPaths([]string{"rm", "--cached", "--force"}, added); err != nil {
+				return fmt.Errorf("unstage files: %w: %s", err, strings.TrimSpace(output))
 			}
 		}
 		return nil

@@ -218,6 +218,10 @@ func (localSessionFiles) Readlink(name string) (string, error)    { return wslRe
 func (localSessionFiles) Symlink(target, name string) error       { return os.Symlink(target, name) }
 func (localSessionFiles) Open(name string) (io.ReadCloser, error) { return os.Open(name) }
 func (localSessionFiles) WriteFileAtomic(name string, data []byte, mode os.FileMode) error {
+	return writeLocalFileAtomic(name, data, mode, (*os.File).Sync)
+}
+
+func writeLocalFileAtomic(name string, data []byte, mode os.FileMode, sync func(*os.File) error) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		return err
 	}
@@ -236,7 +240,7 @@ func (localSessionFiles) WriteFileAtomic(name string, data []byte, mode os.FileM
 		_ = file.Close()
 		return err
 	}
-	if err := file.Sync(); err != nil {
+	if err := sync(file); err != nil {
 		_ = file.Close()
 		return err
 	}

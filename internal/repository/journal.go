@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -304,28 +306,34 @@ func (s *gitSession) beginOperation(kind, summary string, undoKind string, snaps
 	// A ref-only operation never reads the worktree, so it does not hash it: that
 	// reads every changed and untracked file and takes many seconds in a big one.
 	var state string
+	var untracked []string
+	var current workspaceArchiveScope
+	var stateErr, untrackedErr, currentErr error
+	// They only read, and each looks through the whole repository.
+	var reads sync.WaitGroup
 	if !refOnlyJournalOperation(kind, snapshot) {
-		state, err = s.patchRepositoryStateWithIgnored(scopeFingerprintsIgnored(scope, enabled))
-		if err != nil {
-			return OperationRecord{}, fmt.Errorf("record operation start: %w", err)
-		}
+		reads.Go(func() {
+			state, stateErr = s.patchRepositoryStateWithIgnored(scopeFingerprintsIgnored(scope, enabled))
+		})
+		reads.Go(func() { untracked, untrackedErr = s.untrackedFiles() })
+	}
+	if enabled {
+		reads.Go(func() { current, currentErr = s.currentWorkspaceScope(scope) })
+	}
+	reads.Wait()
+	if err := cmp.Or(stateErr, untrackedErr); err != nil {
+		return OperationRecord{}, fmt.Errorf("record operation start: %w", err)
 	}
 	record := OperationRecord{
 		Version: journalVersion, ID: hex.EncodeToString(random[:]), Kind: kind,
 		Summary: RedactSecrets(strings.TrimSpace(summary)), Status: OperationPending,
 		CreatedAt: time.Now().Unix(), Sequence: time.Now().UnixNano(), Worktree: s.git.RepoPaths.WorktreePath(),
 		Branch: branch, HeadBefore: head, BeforeState: state,
-		UndoKind: undoKind, Snapshot: snapshot,
-	}
-	if !refOnlyJournalOperation(kind, snapshot) {
-		if record.UntrackedBefore, err = s.untrackedFiles(); err != nil {
-			return OperationRecord{}, fmt.Errorf("record operation start: %w", err)
-		}
+		UndoKind: undoKind, Snapshot: snapshot, UntrackedBefore: untracked,
 	}
 	if enabled {
-		current, err := s.currentWorkspaceScope(scope)
-		if err != nil {
-			return OperationRecord{}, fmt.Errorf("verify operation recovery start: %w", err)
+		if currentErr != nil {
+			return OperationRecord{}, fmt.Errorf("verify operation recovery start: %w", currentErr)
 		}
 		if current.GitStateGuard != scope.GitStateGuard || current.WorkspaceGuard != scope.WorkspaceGuard {
 			return OperationRecord{}, fmt.Errorf("workspace changed while creating the recovery point; the action was not run")
@@ -343,6 +351,9 @@ func (s *gitSession) beginOperation(kind, summary string, undoKind string, snaps
 func storedWorkspaceScope(s *gitSession, snapshot *WorkSnapshot) (workspaceArchiveScope, bool, error) {
 	if snapshot == nil {
 		return workspaceArchiveScope{}, false, nil
+	}
+	if scope, ok := s.writtenScope(snapshot.Hash); ok {
+		return scope, true, nil
 	}
 	archive, present, err := readWorkspaceRepositoryArchive(s, snapshot.Hash)
 	if err != nil || !present {

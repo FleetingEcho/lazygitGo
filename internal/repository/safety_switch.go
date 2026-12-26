@@ -18,8 +18,8 @@ const (
 	// SafetyFull also takes a recovery point before commit, amend, stash,
 	// history rewrites, rebase, soft and mixed reset, checkout, merge, revert,
 	// branch changes, discarding whole files and similar actions. A recovery
-	// point reads the whole workspace several times, which takes minutes in a
-	// large checkout.
+	// point looks through the whole workspace several times, which takes some
+	// ten seconds in a checkout of a hundred thousand files.
 	SafetyFull
 )
 

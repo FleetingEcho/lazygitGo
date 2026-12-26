@@ -153,7 +153,7 @@ func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, n
 	if err := ctx.Err(); err != nil {
 		return WorkSnapshot{}, err
 	}
-	hash, err = s.attachWorkspacePermissions(hash, name, listing, archive.MetadataCommit)
+	hash, err = s.attachWorkspacePermissions(hash, name, archive.Permissions, archive.MetadataCommit)
 	if err != nil {
 		return WorkSnapshot{}, fmt.Errorf("capture workspace permissions: %w", err)
 	}
@@ -165,6 +165,7 @@ func (s *gitSession) captureWorkSnapshotWithIgnored(ctx context.Context, kind, n
 	if err != nil {
 		return WorkSnapshot{}, fmt.Errorf("publish recovery: %w: %s", err, strings.TrimSpace(output))
 	}
+	s.rememberWrittenScope(hash, archive.Scope)
 	return WorkSnapshot{ID: hash, Hash: hash, Kind: kind, Name: name, CreatedAt: time.Now().Unix()}, nil
 }
 

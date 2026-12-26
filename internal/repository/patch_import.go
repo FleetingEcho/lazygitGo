@@ -3,6 +3,7 @@ package repository
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
 )
@@ -607,10 +609,34 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 	// writes CRLF over what it indexed as LF, until something refreshes the
 	// index. Only what a diff confirms counts, or Undo would be refused for a
 	// change nobody made.
-	diffed, err := s.cmd.New([]string{"git", "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--"}).RunWithOutput()
-	if err != nil {
-		return "", fmt.Errorf("read repository content state: %w: %s", err, strings.TrimSpace(diffed))
+	//
+	// The rest is read at once: each command looks at every file for itself.
+	commands := [][]string{
+		{"git", "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--"},
+		// The raw form names each path with its modes and full object ids: the
+		// content of a staged file is its blob id, and the content of a changed
+		// worktree file is hashed below from the file itself. The patch text of
+		// thousands of changed files would be hundreds of megabytes to hold.
+		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--raw", "-z", "--full-index", "--no-renames", "--cached", base, "--"},
+		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--raw", "-z", "--full-index", "--no-renames", "--"},
+		{"git", "ls-files", "--others", "--exclude-standard", "-z", "--"},
 	}
+	outputs, failures := make([]string, len(commands)), make([]error, len(commands))
+	var reads sync.WaitGroup
+	for i, args := range commands {
+		reads.Go(func() {
+			output, stderr, err := s.cmd.New(args).RunWithOutputs()
+			if err != nil {
+				err = fmt.Errorf("read repository content state: %w: %s", err, strings.TrimSpace(output+stderr))
+			}
+			outputs[i], failures[i] = output, err
+		})
+	}
+	reads.Wait()
+	if err := cmp.Or(failures...); err != nil {
+		return "", err
+	}
+	diffed, listing := outputs[0], outputs[3]
 	changed := map[string]bool{}
 	for _, name := range strings.Split(diffed, "\x00") {
 		if name != "" {
@@ -621,27 +647,9 @@ func (s *gitSession) patchRepositoryStateWithIgnored(includeIgnored bool) (strin
 	hash := sha256.New()
 	fmt.Fprintf(hash, "status\x00%d\x00", len(status))
 	hash.Write([]byte(status))
-	for _, args := range [][]string{
-		// The raw form names each path with its modes and full object ids: the
-		// content of a staged file is its blob id, and the content of a changed
-		// worktree file is hashed below from the file itself. The patch text of
-		// thousands of changed files would be hundreds of megabytes to hold.
-		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--raw", "-z", "--full-index", "--no-renames", "--cached", base, "--"},
-		{"git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--raw", "-z", "--full-index", "--no-renames", "--"},
-	} {
-		output, stderr, err := s.cmd.New(args).RunWithOutputs()
-		if err != nil {
-			return "", fmt.Errorf("read repository content state: %w: %s", err, strings.TrimSpace(output+stderr))
-		}
+	for _, output := range outputs[1:3] {
 		fmt.Fprintf(hash, "diff\x00%d\x00", len(output))
 		hash.Write([]byte(output))
-	}
-
-	listing, err := s.cmd.New([]string{
-		"git", "ls-files", "--others", "--exclude-standard", "-z", "--",
-	}).RunWithOutput()
-	if err != nil {
-		return "", fmt.Errorf("list repository content state: %w: %s", err, strings.TrimSpace(listing))
 	}
 	paths := strings.Split(strings.TrimSuffix(listing, "\x00"), "\x00")
 	if listing == "" {

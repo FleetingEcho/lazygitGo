@@ -5,13 +5,17 @@ import (
 	"strings"
 )
 
-// pushSelectedStash runs the "git stash push -- <paths>" in args. Git records
+// pushSelectedStash runs the "git stash push" in args on the paths. Git records
 // the whole index in a stash whatever paths are named, so changes staged in
 // other files would be saved too, and come back when it is applied. When there
 // are any, the push runs on a copy of the index that does not hold them.
-func (s *gitSession) pushSelectedStash(args []string, selected map[string]bool) error {
+func (s *gitSession) pushSelectedStash(args, paths []string) error {
+	selected := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		selected[path] = true
+	}
 	push := func(env ...string) error {
-		output, err := s.cmd.New(args).AddEnvVars(env...).RunWithOutput()
+		output, err := s.runWithPaths(args, paths, env...)
 		if err != nil {
 			return fmt.Errorf("stash selected files: %w: %s", err, strings.TrimSpace(output))
 		}
@@ -60,8 +64,7 @@ func (s *gitSession) pushSelectedStash(args []string, selected map[string]bool) 
 	}
 	env := "GIT_INDEX_FILE=" + copyName
 	reset := func(paths []string, env ...string) error {
-		command := append([]string{"git", "--literal-pathspecs", "reset", "-q", "HEAD", "--"}, paths...)
-		if output, err := s.cmd.New(command).AddEnvVars(env...).RunWithOutput(); err != nil {
+		if output, err := s.runWithPaths([]string{"reset", "-q", "HEAD"}, paths, env...); err != nil {
 			return fmt.Errorf("stash selected files: %w: %s", err, strings.TrimSpace(output))
 		}
 		return nil
@@ -77,10 +80,6 @@ func (s *gitSession) pushSelectedStash(args []string, selected map[string]bool) 
 	}
 	// The push cleared the chosen files from the tree and from the copy; the
 	// real index still holds what was staged in them.
-	paths := make([]string, 0, len(selected))
-	for path := range selected {
-		paths = append(paths, path)
-	}
 	if err := reset(paths); err != nil {
 		return fmt.Errorf("the files were saved, but are still staged: %w", err)
 	}

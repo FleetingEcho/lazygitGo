@@ -255,19 +255,35 @@ func (s *gitSession) captureChangesSnapshot(ctx context.Context, summary string,
 	if err != nil {
 		return WorkSnapshot{}, err
 	}
-	for _, path := range ignored {
-		for _, target := range targets {
-			if pathsOverlap(path, target) {
-				return s.captureWorkSnapshot(ctx, RecoverySnapshotKind, summary)
-			}
-		}
+	if anyPathsOverlap(ignored, targets) {
+		return s.captureWorkSnapshot(ctx, RecoverySnapshotKind, summary)
 	}
 	return s.captureWorkSnapshotWithIgnored(ctx, RecoverySnapshotKind, summary, nil, workspaceArchiveScope{AllIgnored: false})
 }
 
-// pathsOverlap reports whether two repository paths are the same, or one lies
-// inside the other (a directory and something in it).
-func pathsOverlap(a, b string) bool {
-	a, b = strings.TrimSuffix(a, "/"), strings.TrimSuffix(b, "/")
-	return a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/")
+// anyPathsOverlap reports whether a path of one list is one of the other, or
+// lies inside it or around it (a directory and something in it). It looks each
+// up once: thousands of changes against a large ignored build folder are
+// hundreds of millions of pairs.
+func anyPathsOverlap(a, b []string) bool {
+	within := func(paths, others []string) bool {
+		known := make(map[string]bool, len(others))
+		for _, other := range others {
+			known[strings.TrimSuffix(other, "/")] = true
+		}
+		for _, name := range paths {
+			for name = strings.TrimSuffix(name, "/"); ; {
+				if known[name] {
+					return true
+				}
+				cut := strings.LastIndexByte(name, '/')
+				if cut < 0 {
+					break
+				}
+				name = name[:cut]
+			}
+		}
+		return false
+	}
+	return within(a, b) || within(b, a)
 }
