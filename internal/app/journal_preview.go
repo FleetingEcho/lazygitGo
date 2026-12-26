@@ -726,7 +726,9 @@ func (a *app) journalListRow(item journalRow, r ui.ListRow) {
 					// Undone, it no longer stands.
 					title.Style(rowMuted(r))
 				}
-				ui.Text(time.Unix(item.at, 0).Format("15:04")).Style(rowMuted(r), smallText(2), s.SingleLine(true), s.NoShrink(true))
+				made := time.Unix(item.at, 0)
+				ui.Text(live(func() string { return relTime(item.at) })).Tooltip(requestTime(made)).
+					Style(rowMuted(r), smallText(2), s.SingleLine(true), s.NoShrink(true))
 			})
 			ui.Row().Style(line).Children(func() {
 				ui.Text(a.journalOrigin(item)).Style(rowMuted(r), smallText(2), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
