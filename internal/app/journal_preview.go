@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -93,6 +94,7 @@ var journalFilters = []string{"All", "Operations", "Checkpoints", "Files"}
 // journalRow is a day's heading, which has no id, or one entry of the list.
 type journalRow struct {
 	day    string
+	count  int    // of the entries under a heading
 	id     string // as OperationPreviewSession knows it
 	at     int64
 	title  string
@@ -108,11 +110,12 @@ type journalRow struct {
 // journalRowKey is what a row shows, so a row is drawn again when that changes.
 type journalRowKey struct {
 	day, id, status string
+	count           int
 	moved           bool
 }
 
 func (r journalRow) key() journalRowKey {
-	return journalRowKey{day: r.day, id: r.id, status: r.status, moved: r.moved}
+	return journalRowKey{day: r.day, count: r.count, id: r.id, status: r.status, moved: r.moved}
 }
 
 // journalReadDelay is how long the arrow keys may move through the list before
@@ -194,16 +197,17 @@ func (a *app) journalRows() []journalRow {
 	}
 	entries := a.journalEntries()
 	rows := make([]journalRow, 0, len(entries)+8)
-	now, last := time.Now(), ""
+	now, last, heading := time.Now(), "", 0
 	for _, entry := range entries {
 		if v.filter != journalAll && entry.kind != v.filter ||
 			!strings.Contains(strings.ToLower(entry.title+"\n"+entry.record.Branch), built.search) {
 			continue
 		}
 		if day := overviewDayLabel(time.Unix(entry.at, 0), now); day != last {
+			last, heading = day, len(rows)
 			rows = append(rows, journalRow{day: day})
-			last = day
 		}
+		rows[heading].count++
 		rows = append(rows, entry)
 	}
 	v.rows, v.built = rows, built
@@ -587,25 +591,42 @@ func (a *app) journalList() {
 	}
 	a.keyboardList(&v.list, a.journalRows, journalRow.key, func(item journalRow, r ui.ListRow) {
 		if item.id == "" {
-			ui.Text(item.day).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.Padding(8, 10, 4, 10))
+			journalDayHeading(item)
 			return
 		}
 		a.journalListRow(item, r)
 	}).Style(s.Grow(1), s.MinHeight(0))
 }
 
-// journalDetail is where and when an entry is from.
-func (a *app) journalDetail(item journalRow, layout string) string {
-	parts := []string{time.Unix(item.at, 0).Format(layout)}
+// journalDayHeading parts the days: the day, how much it has, and a line to
+// the list's edge.
+func journalDayHeading(item journalRow) {
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(12, 10, 6, 10)).Children(func() {
+		ui.Text(item.day).Style(s.FontWeight(s.Bold), smallText(2), s.SingleLine(true), s.NoShrink(true))
+		ui.Text(strconv.Itoa(item.count)).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.NoShrink(true))
+		ui.Box().Style(s.Grow(1), s.Height(1), s.Background(s.Palette.Border.Alpha(0.6)))
+	})
+}
+
+// journalOrigin is where an entry is from: the branch of an operation, or the
+// kind of what was saved.
+func (a *app) journalOrigin(item journalRow) string {
 	switch {
 	case item.kind == journalOperation:
-		if scope := a.journalScopeDetail(item.record); scope != "" {
-			parts = append(parts, scope)
-		}
+		return a.journalScopeDetail(item.record)
 	case item.conflict.OperationID != "":
-		parts = append(parts, tr("Conflict recovery"))
+		return tr("Conflict recovery")
 	}
-	return strings.Join(parts, " · ")
+	return item.status
+}
+
+// journalDetail is when and where an entry is from.
+func (a *app) journalDetail(item journalRow, layout string) string {
+	detail := time.Unix(item.at, 0).Format(layout)
+	if origin := a.journalOrigin(item); origin != "" {
+		detail += " · " + origin
+	}
+	return detail
 }
 
 // journalIcon tells the kinds of entry apart at a glance.
@@ -655,6 +676,21 @@ func journalIcon(item journalRow) *ui.SVG {
 	return historyIcon
 }
 
+// journalRowColor is how an entry stands.
+func journalRowColor(t *ui.Theme, item journalRow) s.Color {
+	switch {
+	case item.moved, item.conflict.Status == repository.FileRecoveryInterrupted:
+		return t.Warning
+	case item.kind == journalOperation:
+		return journalStatusColor(t, item.record)
+	case item.conflict.Status == repository.FileRecoveryRestored:
+		return t.TextMuted
+	}
+	return t.Accent
+}
+
+// journalListRow is an entry: a tile with what was done, in the color of how
+// it stands, then its title and time over where it is from and its state.
 func (a *app) journalListRow(item journalRow, r ui.ListRow) {
 	window := ui.Current()
 	status := item.status
@@ -664,30 +700,42 @@ func (a *app) journalListRow(item journalRow, r ui.ListRow) {
 	case item.conflict.Status == repository.FileRecoveryInterrupted:
 		status = tr("Interrupted")
 	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(7, 10)).Children(func() {
-		// The icon says what was done, and its color how the entry stands.
-		ui.Icon(journalIcon(item)).Tooltip(status).Style(s.FontSize(16), s.NoShrink(true), s.Dynamic(func() s.Attr {
-			t := window.Theme()
-			switch {
-			case r.Selected():
-				return s.TextColor(t.AccentText)
-			case item.moved, item.conflict.Status == repository.FileRecoveryInterrupted:
-				return s.TextColor(t.Warning)
-			case item.kind == journalOperation:
-				return s.TextColor(journalStatusColor(t, item.record))
-			case item.conflict.Status == repository.FileRecoveryRestored:
-				return s.TextColor(t.TextMuted)
-			}
-			return s.TextColor(t.Accent)
-		}))
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Text(item.title).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(item.title)
-			ui.Text(a.journalDetail(item, "15:04")).Style(rowMuted(r), smallText(2), s.SingleLine(true), s.Ellipsis("…"))
-		})
-		// Most entries can be brought back; only the others need saying.
-		if item.moved || !item.record.CanUndo() && item.kind != journalCheckpoint {
-			pillBadge(status).Style(s.NoShrink(true))
+	standing := s.Dynamic(func() s.Attr {
+		if t := window.Theme(); !r.Selected() {
+			return s.TextColor(journalRowColor(t, item))
 		}
+		return s.TextColor(s.Palette.AccentText)
+	})
+	line := s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(10))
+	ui.Row().Style(line, s.Padding(8, 10)).Children(func() {
+		ui.Box().Tooltip(status).Style(s.Width(32), s.Height(32), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
+			cornerRadius(8), s.Dynamic(func() s.Attr {
+				t := window.Theme()
+				if r.Selected() {
+					return s.Background(t.AccentText.Alpha(0.16))
+				}
+				return s.Background(journalRowColor(t, item).Alpha(0.15))
+			})).Children(func() {
+			ui.Icon(journalIcon(item)).Style(s.FontSize(16), standing)
+		})
+		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+			ui.Row().Style(line).Children(func() {
+				title := ui.Text(item.title).Tooltip(item.title).
+					Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+				if item.record.UndoneAt != 0 {
+					// Undone, it no longer stands.
+					title.Style(rowMuted(r))
+				}
+				ui.Text(time.Unix(item.at, 0).Format("15:04")).Style(rowMuted(r), smallText(2), s.SingleLine(true), s.NoShrink(true))
+			})
+			ui.Row().Style(line).Children(func() {
+				ui.Text(a.journalOrigin(item)).Style(rowMuted(r), smallText(2), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+				// Most entries can be brought back; only the others need saying.
+				if item.moved || !item.record.CanUndo() && item.snapshot.ID == "" {
+					ui.Text(status).Style(standing, smallText(2), s.SingleLine(true), s.NoShrink(true))
+				}
+			})
+		})
 	})
 	services := currentServices()
 	r.Element().PopoverMenu(safeEvent(func(m *ui.Menu) { a.journalRowMenu(m, item, services) }))
