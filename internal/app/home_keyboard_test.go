@@ -80,7 +80,8 @@ func TestHomePageArrowKeys(t *testing.T) {
 		t.Fatalf("Up from the first repository stayed on %q", got)
 	}
 	// Left goes back to the left column.
-	press(ui.KeyDown, openFirst)
+	press(ui.KeyTab, "List options")
+	press(ui.KeyTab, openFirst)
 	tt.Key(0, ui.KeyLeft)
 	frames()
 	if r, ok := a.regionRects()[a.regionFocused]; !ok || r.X > a.homeListRect.X {

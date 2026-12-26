@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -88,7 +89,7 @@ const recentMinRows = 3
 
 const (
 	recentMoreHeight    float32 = 32
-	recentPickBarHeight float32 = 48
+	recentPickBarHeight float32 = 34
 )
 
 // recentRowsHeight is how tall the rows of the list are, with rows of
@@ -99,9 +100,12 @@ func (a *app) recentRowsHeight(rowHeight float32) float32 {
 		if i > 0 {
 			height += recentRowGap
 		}
-		if key == recentMoreKey {
+		switch {
+		case key == recentMoreKey:
 			height += recentMoreHeight
-		} else {
+		case recentGroupOf(key) != "":
+			height += recentGroupRowHeight
+		default:
 			height += rowHeight
 		}
 	}
@@ -114,29 +118,40 @@ func recentMinRowsHeight(rowHeight float32) float32 {
 
 // recentBoxHeight is how tall the framed list is with all of its rows in sight:
 // it takes no more of the page than that, and scrolls where there is less.
-func (a *app) recentBoxHeight(rowHeight float32) float32 {
-	return a.recentRowsHeight(rowHeight) + a.recentBoxChrome()
+func (a *app) recentBoxHeight(rowHeight float32, narrow bool) float32 {
+	return a.recentRowsHeight(rowHeight) + a.recentBoxChrome(narrow)
 }
 
 // recentBoxChrome is what of the framed list is not its rows.
-func (a *app) recentBoxChrome() float32 {
-	// The header and the footer, two dividers and the frame.
-	height := recentHeaderHeight + recentFooterHeight + 2 + 2
+func (a *app) recentBoxChrome(narrow bool) float32 {
+	// The room over the heading, the heading and the gap under it.
+	height := recentPanelPadding + recentHeadingHeight(narrow) + recentHeadingGap
 	if a.recentMulti {
-		height += recentPickBarHeight
+		height += recentPickBarHeight + recentHeadingGap
 	}
 	return height
 }
 
-// recentRowKeys are the rows of the list, the More row before what is under it.
+// recentGrouped says whether the list has titles over its rows: in the compact
+// view, while it is in the order of time.
+func (a *app) recentGrouped() bool { return a.recentCompact && !a.recentSortByName }
+
+// recentRowKeys are the rows of the list, the More row before what is under
+// it, and the titles of the compact view's groups.
 func (a *app) recentRowKeys() []recentHistoryKey {
 	a.syncRecent()
 	keys := make([]recentHistoryKey, 0, len(a.visibleRecent)+1)
-	more := a.hasRecentMore()
+	more, grouped, group := a.hasRecentMore(), a.recentGrouped(), ""
+	now := time.Unix(timeNow(), 0)
 	for _, i := range a.visibleRecent {
 		r := a.recentRepositories[i]
 		if r.InMore && more {
 			keys, more = append(keys, recentMoreKey), false
+		}
+		if grouped && !r.InMore {
+			if next := recentGroup(r, now); next != group {
+				keys, group = append(keys, recentHistoryKey{path: recentGroupPrefix + next}), next
+			}
 		}
 		keys = append(keys, recentKey(r.Path, r.EditorOnly))
 	}
@@ -166,7 +181,7 @@ func (a *app) recentMoreRow() {
 	open := liveBool(func() bool { return a.recentMoreOpen })
 	row := navButtonBase().Label(tr("More")).Expanded(open).OnClick(handler(a.toggleRecentMore))
 	row.Style(s.Width(s.Fill), s.Height(recentMoreHeight), s.NoShrink(true), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start),
-		s.Gap(6), s.Padding(0, 13), s.BorderWidth(0), cornerRadius(8),
+		s.Gap(6), s.Padding(0, 10), s.BorderWidth(0), cornerRadius(8),
 		restyled(func(t *ui.Theme) s.Attr {
 			return s.Of(s.Background(s.Transparent), s.TextColor(t.TextMuted), s.Hover(s.Background(t.SurfaceHover)))
 		}))

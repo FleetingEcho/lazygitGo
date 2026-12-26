@@ -20,7 +20,7 @@ func TestHomeLayoutSwitchKeepsRecentRowsAndFilter(t *testing.T) {
 	first, firstOK := tt.Find(firstLabel)
 	second, secondOK := tt.Find(secondLabel)
 	if !pathOK || !firstOK || !secondOK || path.X >= first.X ||
-		first.X != second.X || first.H != recentSplitRowHeight || first.Y+first.H+recentRowGap != second.Y {
+		first.X != second.X || first.H != recentComfortableRowHeight || first.Y+first.H+recentRowGap != second.Y {
 		t.Fatalf("side-by-side layout must have an adjacent list with aligned rows: path=%+v first=%+v second=%+v", path, first, second)
 	}
 
@@ -36,7 +36,7 @@ func TestHomeLayoutSwitchKeepsRecentRowsAndFilter(t *testing.T) {
 	browse, browseOK := tt.Find("Browse folder")
 	second, secondOK = tt.Find(secondLabel)
 	if !a.pickerStacked || !browseOK || !secondOK || second.Y <= browse.Y+browse.H ||
-		tt.HasText(firstPath) || second.H != recentRowHeight {
+		tt.HasText(firstPath) || second.H != recentComfortableRowHeight {
 		t.Fatalf("stacked layout must put the filtered list beneath the launcher: browse=%+v second=%+v texts=%q", browse, second, tt.Texts())
 	}
 	if err := tt.Click("Side-by-side layout"); err != nil {
@@ -57,7 +57,7 @@ func TestHomeLayoutSwitchKeepsRecentRowsAndFilter(t *testing.T) {
 	tt.Resize(1280, 800)
 	tt.Frame()
 	second, secondOK = tt.Find(secondLabel)
-	if !secondOK || second.H != recentSplitRowHeight {
+	if !secondOK || second.H != recentComfortableRowHeight {
 		t.Fatalf("widening must restore the preferred layout: second=%+v", second)
 	}
 }
@@ -93,38 +93,29 @@ func TestHomeRecentPanelKeepsItsHeightWithAnyResultCount(t *testing.T) {
 			tt.Resize(1024, 940)
 			tt.Frame()
 
-			// The list's footer reports how many cards it shows.
-			footer, ok := tt.Find("2 folders")
 			title, titleOK := tt.Find("Recent repositories")
-			if !ok || !titleOK {
-				t.Fatalf("the list has no title or footer: %q", tt.Texts())
+			if !titleOK || !tt.HasText("2 folders") {
+				t.Fatalf("the list has no title or count: %q", tt.Texts())
 			}
-			rowHeight, gap := recentSplitRowHeight, float32(20)
-			if stacked {
-				rowHeight, gap = recentRowHeight, 12
+			before := a.homeListRect
+			if want := recentMinRowsHeight(recentComfortableRowHeight); before.H < want-2 || before.H > want+2 {
+				t.Fatalf("the list is %v tall, want three rows, %v", before.H, want)
 			}
-			// From the middle of the title to that of the footer.
-			want := recentSearchHeight/2 + gap + recentMinRowsHeight(rowHeight) + a.recentBoxChrome() - 1 - recentFooterHeight/2
-			if got := footer.Y + footer.H/2 - title.Y - title.H/2; got < want-2 || got > want+2 {
-				t.Fatalf("the list is not three rows tall: its footer is %v under its title, want %v", got, want)
-			}
-
 			for _, step := range []struct{ query, count string }{{"second", "1 folder"}, {"no matches", "0 folders"}} {
-				query := step.query
-				a.recentFilter = query
+				a.recentFilter = step.query
 				a.changed()
 				tt.Frame()
-				filtered, ok := tt.Find(step.count)
-				if !ok || filtered.Y != footer.Y {
-					t.Fatalf("filtering by %q moved the list footer: before=%+v after=%+v", query, footer, filtered)
+				after, ok := tt.Find("Recent repositories")
+				if !ok || !tt.HasText(step.count) || after.Y != title.Y || a.homeListRect.H != before.H {
+					t.Fatalf("filtering by %q moved the list: title %+v, then %+v", step.query, title, after)
 				}
 			}
 		})
 	}
 }
 
-func TestHomeRecentScrollLeavesTableHeadersAndFooterInPlace(t *testing.T) {
-	repositories := make([]recentRepository, 12)
+func TestHomeRecentScrollLeavesHeadingInPlace(t *testing.T) {
+	repositories := make([]recentRepository, 24)
 	for i := range repositories {
 		repositories[i] = recentRepository{Path: nativePath(fmt.Sprintf("/work/repository-%02d", i+1))}
 	}
@@ -138,20 +129,17 @@ func TestHomeRecentScrollLeavesTableHeadersAndFooterInPlace(t *testing.T) {
 			tt.Resize(1024, 940)
 			tt.Frame()
 			row, rowOK := tt.Find(firstLabel)
-			header, headerOK := tt.Find("Folder")
-			footer, footerOK := tt.Find("12 folders")
-			if !rowOK || !headerOK || !footerOK || header.Y >= row.Y || row.Y >= footer.Y {
-				t.Fatalf("missing table header, first row or footer: header=%+v row=%+v footer=%+v", header, row, footer)
+			title, titleOK := tt.Find("Recent repositories")
+			if !rowOK || !titleOK || title.Y >= row.Y {
+				t.Fatalf("missing title or first row: title=%+v row=%+v", title, row)
 			}
-			tt.Scroll(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}, 0, 1000)
+			tt.Scroll(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}, 0, 3000)
 			tt.Advance(time.Second)
 			tt.Frame()
 			last, lastOK := tt.Find(lastLabel)
-			headerAfter, _ := tt.Find("Folder")
-			footerAfter, _ := tt.Find("12 folders")
-			if !lastOK || last.Y < header.Y || last.Y >= footer.Y ||
-				header.Y != headerAfter.Y || footer.Y != footerAfter.Y {
-				t.Fatalf("scroll should reveal the last row inside the table: last=%+v header before/after=%+v/%+v footer before/after=%+v/%+v", last, header, headerAfter, footer, footerAfter)
+			after, _ := tt.Find("Recent repositories")
+			if list := a.homeListRect; !lastOK || last.Y < list.Y || last.Y+last.H > list.Y+list.H || title.Y != after.Y {
+				t.Fatalf("scroll should reveal the last row under the title: last=%+v list=%+v title before/after=%+v/%+v", last, list, title, after)
 			}
 		})
 	}
@@ -178,18 +166,17 @@ func TestHomeRecentArrowKeysRevealSelection(t *testing.T) {
 				tt.Frame()
 			}
 			last, ok := tt.Find(lastLabel)
-			footer, _ := tt.Find("12 folders")
-			if a.selectedRecent != 11 || !ok || last.H == 0 || last.Y+last.H > footer.Y {
-				t.Fatalf("Down did not reveal the last repository: selected=%d last=%+v footer=%+v", a.selectedRecent, last, footer)
+			list := a.homeListRect
+			if a.selectedRecent != 11 || !ok || last.H == 0 || last.Y+last.H > list.Y+list.H {
+				t.Fatalf("Down did not reveal the last repository: selected=%d last=%+v list=%+v", a.selectedRecent, last, list)
 			}
 			for range len(repositories) {
 				tt.Key(0, ui.KeyUp)
 				tt.Frame()
 			}
 			first, ok := tt.Find(firstLabel)
-			header, _ := tt.Find("Folder")
-			if a.selectedRecent != 0 || !ok || first.H == 0 || first.Y < header.Y+header.H {
-				t.Fatalf("Up did not reveal the first repository: selected=%d first=%+v header=%+v", a.selectedRecent, first, header)
+			if a.selectedRecent != 0 || !ok || first.H == 0 || first.Y < list.Y {
+				t.Fatalf("Up did not reveal the first repository: selected=%d first=%+v list=%+v", a.selectedRecent, first, list)
 			}
 			tt.Key(0, ui.KeyDown)
 			tt.Key(0, ui.KeyEnter)
@@ -239,15 +226,21 @@ func TestHomeLayoutsScreenshot(t *testing.T) {
 		"design-system", "api-gateway", "desktop-client", "build-tools", "docs", "web-console", "server", "metrics"} {
 		repositories[i] = recentRepository{Path: "/work/" + name, Branch: "main", LastOpened: timeNow() - int64(300*(i+1))}
 	}
+	repositories[0].Pinned = true
+	repositories[2].Branch, repositories[2].Worktree, repositories[2].RepositoryPath = "fix/rows", true, "/work/core-platform"
+	repositories[3].Path = "ssh://build/work/lazygit"
+	repositories[9].LastOpened -= 3 * 86400
 	repositories = append(repositories, recentRepository{Path: "/home", EditorOnly: true, LastOpened: timeNow() - 86400})
 	cases := []struct {
 		name    string
 		stacked bool
+		compact bool
 		editor  bool
 		empty   bool
 	}{
 		{name: "home-stacked", stacked: true},
 		{name: "home-side-by-side"},
+		{name: "home-compact", compact: true},
 		{name: "home-editor", editor: true},
 		{name: "home-empty", empty: true},
 	}
@@ -255,7 +248,7 @@ func TestHomeLayoutsScreenshot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a, tt, _ := recentTester(t, repositories...)
 			a.openWorkbenchTab = func() {}
-			a.pickerStacked = tc.stacked
+			a.pickerStacked, a.recentCompact = tc.stacked, tc.compact
 			if tc.editor {
 				a.recentFilter = "/home"
 			}
