@@ -13,6 +13,9 @@ import (
 
 func hostingProfileTestApp(accounts ...hostingAccount) (*app, *fakeSSHKeychain) {
 	a := newApp(nil)
+	// Opening Git setup looks at the machine in the background. What it finds
+	// waits here, as nothing in these tests runs it on the UI thread.
+	a.update = newUpdates().update
 	keychain := &fakeSSHKeychain{}
 	a.sshSecretBackend = keychain
 	a.settings.HostingAccounts = normalizeHostingAccounts(accounts)
