@@ -393,7 +393,7 @@ func (a *app) recentMark(repo recentRepository) {
 	_, remote := canonicalRemoteReference(repo.Path)
 	gray := func() bool { return repo.EditorOnly || !remote && a.recentFolderGone(repo.Path) }
 	if a.recentCompact {
-		ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4), restyled(func(t *ui.Theme) s.Attr {
+		ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), cornerRadius(4), restyled(func(t *ui.Theme) s.Attr {
 			face, ink := recentMarkColors(t, repo.TabColor, gray())
 			if face.A < 255 {
 				face = ink // a tint is too faint for a dot

@@ -379,7 +379,7 @@ func (s *shell) tabContent(t *tab, face tabFace, canClose func() bool, closeTab 
 		return
 	}
 	if dot && !(face.close && face.narrow) {
-		ui.Box().Style(st.Width(8), st.Height(8), st.Radius(4), st.NoShrink(true), st.Background(face.color))
+		ui.Box().Style(st.Width(8), st.Height(8), cornerRadius(4), st.NoShrink(true), st.Background(face.color))
 	}
 	if face.linked && !face.narrow {
 		ui.Icon(worktreesIcon).Style(st.FontSize(12), linked)
