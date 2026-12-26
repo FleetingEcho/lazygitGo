@@ -34,11 +34,7 @@ func (a *app) pickedRecent() []recentRepository {
 func (a *app) recentPickBar() {
 	ui.Show(live(func() bool { return a.recentMulti }), func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(recentPickBarHeight), s.NoShrink(true), s.Align(s.Center), s.Gap(8),
-			// Level with the boxes of the rows: their list padding, the frame, the marker and the row's own padding.
-			themed(func(t *ui.Theme) s.Attr {
-				left, _ := recentSidePadding(t)
-				return s.Padding(0, 16, 0, left+1+3+13)
-			})).Children(func() {
+			s.Padding(0, recentPanelPadding, 0, 16)).Children(func() {
 			all := func() bool {
 				a.syncRecent()
 				if len(a.visibleRecent) == 0 {
@@ -110,6 +106,7 @@ func (a *app) recentPickBar() {
 					},
 				})
 			}))
+			dialogSecondaryButton(tr("Done")).OnClick(handler(func() { a.toggleRecentMulti(); redraw() }))
 		})
 	})
 }

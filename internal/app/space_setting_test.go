@@ -578,7 +578,8 @@ func TestHomePanelsLetTheEffectThrough(t *testing.T) {
 		plain, with := shot(""), shot("snow")
 		scale := with.Bounds().Dx() / 1280
 		changed := 0
-		for y := 400 * scale; y < 560*scale; y++ {
+		list := a.homeListRect
+		for y := int(list.Y+recentListPadding+recentComfortableRowHeight+2) * scale; y < int(list.Y+list.H-2)*scale; y++ {
 			for x := 500 * scale; x < 1100*scale; x++ {
 				if plain.RGBAAt(x, y) != with.RGBAAt(x, y) {
 					changed++

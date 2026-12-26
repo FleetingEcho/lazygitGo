@@ -191,6 +191,7 @@ func (a *app) layoutFields() []layoutField {
 	flag("files.tree", &a.fileTreeMode)
 	flag("recent.sortByName", &a.recentSortByName)
 	flag("recent.sortReversed", &a.recentSortReversed)
+	flag("recent.compact", &a.recentCompact)
 
 	if a.overview != nil {
 		size("overview.sidebarWidth", &a.overview.sidebarW)

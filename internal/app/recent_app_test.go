@@ -1,11 +1,11 @@
 package app
 
 import (
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -242,14 +242,8 @@ func TestLinkedWorktreeBadgeSurvivesRestart(t *testing.T) {
 		t.Fatalf("recent linked worktree has no branch badge: %v", tt.Texts())
 	}
 	path, found := tt.Find(nativePath("/work/feature"))
-	if !found || badge.Y <= path.Y {
-		t.Fatalf("worktree badge is not on the line beneath its path: path=%+v badge=%+v", path, badge)
-	}
-	owner, found := tt.Find("Main worktree · project")
-	// The badge is a rounded pill whose text is centred in its padding, so it may
-	// sit a pixel off the neighbouring plain text while sharing its line.
-	if !found || math.Abs(float64(owner.Y-badge.Y)) > 1 || owner.X < badge.X+badge.W {
-		t.Fatalf("worktree card does not identify its owning repository cleanly: path=%+v owner=%+v badge=%+v texts=%v", path, owner, badge, tt.Texts())
+	if !found || badge.Y >= path.Y {
+		t.Fatalf("worktree branch is not beside the name, over its path: path=%+v badge=%+v", path, badge)
 	}
 	if tt.HasText("Main worktree: " + nativePath("/work/project")) {
 		t.Fatalf("worktree card repeats the noisy owner path: %v", tt.Texts())
@@ -309,12 +303,16 @@ func TestLoadHistoryRecoversExistingWorktreeBadge(t *testing.T) {
 	if _, found := tt.Find(linkedAlias); found {
 		t.Fatalf("worktree card still shows its alias instead of its real path: %v", tt.Texts())
 	}
-	if _, found := tt.Find("Main worktree · " + repoName(mainRoot)); !found {
-		t.Fatalf("worktree card does not show its owning repository: %v", tt.Texts())
+	if err := tt.Hover("Worktree · feature"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * time.Second)
+	if !tt.HasText("Main worktree: " + mainRoot) {
+		t.Fatalf("worktree card's tooltip does not name its owning repository: %v", tt.Texts())
 	}
 }
 
-func TestRecentCardIdentityBadgeIsBelowPath(t *testing.T) {
+func TestRecentCardBranchIsOverPath(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		repo recentRepository
@@ -338,8 +336,8 @@ func TestRecentCardIdentityBadgeIsBelowPath(t *testing.T) {
 			if !pathFound || !badgeFound {
 				t.Fatalf("missing path or identity badge %q: %v", test.want, tt.Texts())
 			}
-			if badge.Y <= path.Y {
-				t.Fatalf("identity badge is not beneath the path: path=%+v badge=%+v", path, badge)
+			if badge.Y >= path.Y {
+				t.Fatalf("branch is not over the path: path=%+v badge=%+v", path, badge)
 			}
 		})
 	}

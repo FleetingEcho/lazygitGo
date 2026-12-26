@@ -5,7 +5,6 @@ import (
 	"math"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -14,27 +13,26 @@ import (
 )
 
 const (
-	pickerHeaderHeight   float32 = 60
-	pickerFooterHeight   float32 = 32
-	pickerHeaderGap      float32 = 10
-	pickerContentWidth   float32 = 1200
-	pickerPathMaxWidth   float32 = 560
-	pickerSplitMinWidth  float32 = 780
-	pickerSplitPadding   float32 = 28
-	recentSearchHeight   float32 = 30
-	recentHeaderHeight   float32 = 39
-	recentFooterHeight   float32 = 36
-	recentRowHeight      float32 = 74
-	recentSplitRowHeight float32 = 86
-	recentRowGap         float32 = 4
-	recentListPadding    float32 = 5
-	recentScrollbarGap   float32 = 8
+	pickerHeaderHeight         float32 = 60
+	pickerFooterHeight         float32 = 32
+	pickerHeaderGap            float32 = 10
+	pickerContentWidth         float32 = 1200
+	pickerPathMaxWidth         float32 = 560
+	pickerSplitMinWidth        float32 = 780
+	pickerSplitPadding         float32 = 28
+	recentSearchHeight         float32 = 30
+	recentComfortableRowHeight float32 = 54
+	recentCompactRowHeight     float32 = 36
+	recentRowGap               float32 = 2
+	recentListPadding          float32 = 6
 )
 
 // homeLayout is what the picker's structure depends on; the page is made again
 // when one of these changes.
 type homeLayout struct {
 	anyHistory, hasHistory, wide, split, showTime bool
+	// compact is the recent list's view.
+	compact bool
 	// cleared is for Home with nothing but its background, and scenic for one
 	// that has a background to look at.
 	cleared, scenic bool
@@ -124,6 +122,7 @@ func (a *app) pickerPage(topInset float32) {
 			l.wide = width >= pickerSplitMinWidth
 			l.split = l.hasHistory && !a.pickerStacked && l.wide
 			l.showTime = width >= 490
+			l.compact = a.recentCompact
 			l.scenic = a.homeScenic(window.Theme().Dark)
 			l.cleared = l.scenic && a.homeIsCleared()
 			return l
@@ -185,7 +184,7 @@ func (a *app) pickerPage(topInset float32) {
 func (a *app) moveRecentSelection(delta int) { a.moveRecentSelectionFrom(delta, false) }
 
 // moveRecentSelectionFrom chooses another repository. With fromRow, Up from the
-// first one leaves the list for the filter and the sort buttons above it; from a
+// first one leaves the list for the filter and the options above it; from a
 // field the keys only walk the list.
 func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
 	a.syncRecent()
@@ -194,13 +193,17 @@ func (a *app) moveRecentSelectionFrom(delta int, fromRow bool) {
 	}
 	current := slices.Index(a.visibleRecent, a.selectedRecent)
 	if fromRow && current <= 0 && delta < 0 && a.homeRowStop.Valid() {
-		// Up from the first repository goes on to the filter and the sort buttons.
+		// Up from the first repository goes on to the filter and the options.
 		a.moveFromStop(a.homeRowStop, 0, -1)
 		return
 	}
 	next := min(max(current+delta, 0), len(a.visibleRecent)-1)
+	if !fromRow && !a.recentMarked && a.recentFilter == "" {
+		next = 0 // no row is marked yet, so the first key marks the first one
+	}
 	a.selectedRecent = a.visibleRecent[next]
 	a.revealRecent = true
+	a.recentMarked = true
 }
 
 // homeFill is a launcher panel's background, thinned over a Home image or an effect.
@@ -224,38 +227,8 @@ func homeLift(base, under s.Color, text s.Color, ratio float64) s.Color {
 	return out
 }
 
-func homeSurface(t *ui.Theme) s.Color      { return homeLift(t.Surface, t.Background, t.Text, 1.16) }
-func homeSurfaceHover(t *ui.Theme) s.Color { return homeSurface(t).Mix(t.Text, 0.07) }
-func homeBackdrop(t *ui.Theme) s.Color     { return t.Background }
-
-// homeListFill is the recent list's face. A space theme lays the list flat on
-// the page's own color, as a timeline is, in place of a raised panel.
-func homeListFill(raised func(t *ui.Theme) s.Color) func(t *ui.Theme) s.Color {
-	return func(t *ui.Theme) s.Color {
-		if spaceTheme(t) {
-			return t.Background
-		}
-		return raised(t)
-	}
-}
-
-// homeRowFill is a list row, one step above the panel that holds it.
-func homeRowFill(t *ui.Theme, hovered bool) s.Color {
-	// A light row rises toward the page's own colour, a dark one toward the
-	// text, so neither goes grey.
-	toward, step := t.Text, float32(0.05)
-	if !t.Dark {
-		toward, step = t.Background, 0.55
-	}
-	if hovered {
-		step *= 1.8
-		if !t.Dark {
-			step = 0.2
-			toward = t.Text
-		}
-	}
-	return homeSurface(t).Mix(toward, step)
-}
+func homeSurface(t *ui.Theme) s.Color  { return homeLift(t.Surface, t.Background, t.Text, 1.16) }
+func homeBackdrop(t *ui.Theme) s.Color { return t.Background }
 
 // homeEdge is a panel's outline, kept visible against the panel in any theme.
 func homeEdge() s.Attr {
@@ -720,361 +693,8 @@ func (a *app) recentIndex(key recentHistoryKey) int {
 	})
 }
 
-// recentSectionView is the list of recent repositories. Side by side it is as
-// tall as its rows, up to room; across the page it grows to that.
-func (a *app) recentSectionView(split, showTime bool, room func() float32) {
-	services := currentServices()
-	title, searchLabel, noMatches := "Recent repositories", "Search recent folders", "No folders match your search"
-	columnLabel, singular, plural := "Folder", "%d folder", "%d folders"
-	actionWidth := float32(84)
-	rowHeight := recentRowHeight
-	gap := float32(12)
-	section := recordGroup(ui.Column().Key("workspace-recent")).Style(s.MinWidth(0))
-	if split {
-		rowHeight = recentSplitRowHeight
-		gap = 20
-		section.Style(s.Grow(1))
-	} else {
-		title := recentSearchHeight
-		if !showTime {
-			title += 8 + recentSearchHeight // the filter goes under the title
-		}
-		tall := live(func() float32 { return title + gap + a.recentBoxHeight(rowHeight) })
-		// It outgrows the room around it until it is as tall as its rows.
-		section.Style(s.Width(s.Fill), s.Grow(1000), s.Dynamic(func() s.Attr { return s.MaxHeight(tall()) }))
-	}
-	section.Style(s.Gap(gap)).Children(func() {
-		// The filter is beside the title, or under it in a narrow window, at
-		// heights that the section's own counts on.
-		heading := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8))
-		if !split && !showTime {
-			heading.Style(s.Direction(s.Vertical), s.Align(s.Start))
-		}
-		heading.Children(func() {
-			name := ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Height(recentSearchHeight))
-			if split || showTime {
-				name.Style(s.Grow(1))
-			}
-			name.Children(func() {
-				ui.Text(tr(title)).Style(s.FontSize(20), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
-				pillBadge(live(func() string {
-					return strconv.Itoa(len(filterRecentMode(shownRecent(a.recentRepositories), "", nil)))
-				}))
-			})
-			filter := searchField(bind(&a.recentFilter))
-			filter.Label(tr(searchLabel))
-			filter.Placeholder(tr("Filter by name or path"))
-			filter.OnSubmit(handler(func() {
-				a.syncRecent()
-				if a.selectedRecent >= 0 {
-					a.openRecent(a.recentRepositories[a.selectedRecent].Path)
-				}
-			}))
-			// The frame, radius and sunken edge follow the theme, like the folder path field.
-			filter.Style(s.Width(200), s.MaxWidth(s.Percent(100)), s.NoShrink(true), s.Height(recentSearchHeight),
-				themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) }), cornerRadius(8), a.homeFill(homeSurface),
-				s.BorderWidth(1), homeEdge(), classicBevel(false))
-			// Down chooses among the matching repositories, as it always
-			// has; Up leaves the filter for the header's buttons.
-			field := recordedInput(filter.Element)
-			a.onElementShortcut(field, 0, ui.KeyUp, shortcut("home/filter-up", "Up", tr("Move up out of the filter")), func() {
-				a.moveFromStop(field, 0, -1)
-			})
-		})
-
-		// As tall as its rows, as far as the page has room.
-		tall := live(func() float32 {
-			height := a.recentBoxHeight(rowHeight)
-			if split {
-				height = max(min(height, room()-recentSearchHeight-gap), recentMinRowsHeight(rowHeight)+a.recentBoxChrome())
-			}
-			return height
-		})
-		ui.Column().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
-			if split {
-				return s.Height(tall())
-			}
-			return s.Of(s.Grow(1), s.MaxHeight(tall()))
-		}),
-			a.homeFill(homeListFill(homeSurface)), s.BorderWidth(1),
-			themed(func(t *ui.Theme) s.Attr {
-				if spaceTheme(t) {
-					return s.BorderColor(t.Border)
-				}
-				return s.BorderColor(homeLift(t.Border, homeSurface(t), t.Text, 1.5))
-			}), cornerRadius(12), classicBevel(true), s.Overflow(s.Clip)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Height(recentHeaderHeight), s.NoShrink(true),
-				themed(func(t *ui.Theme) s.Attr {
-					left, right := recentSidePadding(t)
-					return s.Padding(0, 16+right, 0, 16+left)
-				}), s.Align(s.Center),
-				a.homeFill(homeListFill(homeSurfaceHover)), classicBevel(true), s.Gap(8)).Children(func() {
-				// No frame and no face of its own, whatever the theme: it only lights while
-				// the mode is on, and under the pointer.
-				multi := liveBool(func() bool { return a.recentMulti })
-				pick := navButtonBase().Label(tr("Select multiple folders")).Tooltip(tr("Show or hide folder checkboxes")).Checked(multi)
-				pick.Style(s.Width(iconButtonWidth), s.Height(iconButtonHeight), s.NoShrink(true), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
-					s.BorderWidth(0), cornerRadius(6),
-					restyled(func(t *ui.Theme) s.Attr {
-						if multi() {
-							return s.Of(s.Background(t.Accent.Alpha(0.2)), s.TextColor(t.Accent), s.Hover(s.Background(t.Accent.Alpha(0.3))))
-						}
-						return s.Of(s.Background(s.Transparent), s.Hover(s.Background(t.SurfaceHover)))
-					}))
-				pick.OnClick(handler(func() {
-					a.recentMulti = !a.recentMulti
-					a.recentPicked = nil
-					redraw()
-				}))
-				pick.Children(func() {
-					ui.Icon(selectCommitsIcon).Style(s.FontSize(15), s.Dynamic(func() s.Attr {
-						if multi() {
-							return s.TextColor(s.Palette.Accent)
-						}
-						return s.TextColor(s.Palette.Text)
-					}))
-				})
-				a.recentSortHeader(columnLabel, true, 0)
-				if showTime {
-					a.recentSortHeader("Last opened", false, recentTimeWidth)
-				}
-				ui.Box().Style(s.Width(actionWidth))
-			})
-			a.recentPickBar()
-			ui.Divider()
-			minRowsHeight := recentMinRowsHeight(rowHeight)
-			ui.Show(live(func() bool { a.syncRecent(); return len(a.visibleRecent) == 0 && !a.hasRecentMore() }), func() {
-				ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(minRowsHeight), a.homeFill(homeBackdrop),
-					s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Padding(26)).Children(func() {
-					ui.Icon(searchIcon).Style(s.FontSize(20), s.TextColor(s.Palette.TextMuted))
-					ui.Text(tr(noMatches)).Style(s.FontWeight(s.Bold))
-					ui.Text(tr("Try a different name or path.")).Style(s.TextColor(s.Palette.TextMuted))
-				})
-			}, func() {
-				list := ui.ScrollView().Label(tr(title)).KeepScrollbars(true).
-					Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(minRowsHeight), a.homeFill(homeBackdrop))
-				// The chosen row is the list's one stop; for the arrows it
-				// stands for the whole list (recentRowView).
-				ui.AfterFrame(safeEvent0(func() { a.homeListRect = list.Bounds() }))
-				list.Children(func() {
-					ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(recentRowGap),
-						themed(func(t *ui.Theme) s.Attr {
-							left, right := recentSidePadding(t)
-							return s.Padding(recentListPadding, right, recentListPadding, left)
-						})).Children(func() {
-						ui.For(live(a.recentRowKeys), func(key recentHistoryKey) recentHistoryKey { return key }, func(key recentHistoryKey) {
-							if key == recentMoreKey {
-								a.recentMoreRow()
-								return
-							}
-							a.recentRowView(key, list, rowHeight, showTime, services)
-						})
-					})
-				})
-			})
-			ui.Divider()
-			ui.Row().Style(s.Width(s.Fill), s.Height(recentFooterHeight), s.NoShrink(true), s.Padding(0, 16),
-				s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(live(func() string {
-					a.syncRecent()
-					count := len(a.visibleRecent)
-					countLabel := plural
-					if count == 1 {
-						countLabel = singular
-					}
-					return trf(countLabel, count)
-				})).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), smallText(1), s.TextColor(s.Palette.TextMuted))
-			})
-		})
-	})
-}
-
-func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float32, showTime bool, services uiServices) {
-	window := ui.Current()
-	repository := func() recentRepository {
-		if i := a.recentIndex(key); i >= 0 {
-			return a.recentRepositories[i]
-		}
-		return recentRepository{Path: key.path, EditorOnly: key.editorOnly}
-	}
-	selected := func() bool {
-		a.syncRecent()
-		return a.selectedRecent >= 0 && a.selectedRecent == a.recentIndex(key)
-	}
-	row := ui.Row().Focusable().Role(ui.RoleButton).Label(trf("Open %s", key.path)).FocusRing(true).
-		AccessSelected(live(selected))
-	row.Style(s.Width(s.Fill), s.Height(height), s.NoShrink(true), s.Align(s.Stretch),
-		s.BorderWidth(1), cornerRadius(8), classicBevel(true), s.Overflow(s.Clip),
-		restyled(func(t *ui.Theme) s.Attr {
-			edge := homeLift(t.Border, homeRowFill(t, false), t.Text, 1.3)
-			// A Grok theme's rows are outlined on the page's own color, with a
-			// faint wash under the pointer and a stronger gray for the chosen one.
-			if spaceTheme(t) {
-				flat := s.BorderColor(t.Border)
-				if selected() {
-					return s.Of(flat, s.Background(a.homeMarkedRow(t, spaceSelection(t))))
-				}
-				return s.Of(flat, s.Background(a.homePanel(t, t.Background)),
-					s.Hover(s.Background(a.homeMarkedRow(t, t.Text.Alpha(0.05).Over(t.Background)))))
-			}
-			if selected() {
-				return s.Of(s.Background(a.homeMarkedRow(t, t.Accent.Alpha(0.2).Over(homeSurface(t)))), s.BorderColor(t.Accent.Alpha(0.55)))
-			}
-			return s.Of(s.Background(a.homePanel(t, homeRowFill(t, false))), s.BorderColor(edge),
-				s.Hover(s.Background(a.homeMarkedRow(t, homeRowFill(t, true)))))
-		}))
-	// The list is one stop: the chosen repository. Up and Down choose
-	// another; Right goes on to its actions, Left back to the page's left side.
-	recordedInput(row)
-	skipStop(row, func() bool { return !selected() })
-	stopArea(row, list)
-	var first ui.Element
-	own := func() bool { return selected() && row.Focused() }
-	a.onKeyShortcut(row, 0, ui.KeyUp, shortcut("home/recent-up", "Up", tr("Choose the repository above")), own,
-		func() { a.moveRecentSelectionFrom(-1, true) })
-	a.onKeyShortcut(row, 0, ui.KeyDown, shortcut("home/recent-down", "Down", tr("Choose the repository below")), own,
-		func() { a.moveRecentSelection(1) })
-	a.onKeyShortcut(row, 0, ui.KeyRight, shortcut("home/recent-actions", "Right", tr("Move to the repository's actions")), own,
-		func() { a.focusStop(first) })
-	a.onKeyShortcut(row, 0, ui.KeyLeft, shortcut("home/recent-left", "Left", tr("Move to the left side of the page")), own,
-		func() { a.moveFromStop(row, -1, 0) })
-	ui.Watch(live(selected), func(chosen, _ bool) {
-		if chosen {
-			a.homeRowStop = row
-		}
-	})
-	ui.Watch(uiRevision().Get, func(_, _ int) {
-		if !a.revealRecent || !selected() {
-			return
-		}
-		a.revealRecent = false
-		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-		if !window.FocusTakesText() {
-			row.Focus()
-		}
-	})
-	row.OnClick(handler(func() {
-		if i := a.recentIndex(key); i >= 0 {
-			a.selectedRecent = i
-		}
-		// Choosing folders to remove, a click checks the row instead of opening it.
-		if a.recentMulti {
-			a.toggleRecentPicked(key)
-			return
-		}
-		a.openRecent(key.path)
-	}))
-	row.PopoverMenu(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repository(), services) }))
-	row.Children(func() {
-		ui.Box().Style(s.Width(3), restyled(func(t *ui.Theme) s.Attr {
-			if selected() {
-				return s.Background(t.Accent)
-			}
-			return s.Background(s.Transparent)
-		}))
-		ui.DynamicOn(live(repository), func(repo recentRepository) {
-			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(0, 16, 0, 13), s.Gap(8)).Children(func() {
-				ui.Show(live(func() bool { return a.recentMulti }), func() {
-					ui.Checkbox(bindFunc(func() bool { return a.recentPicked[key] }, func(on bool) {
-						if a.recentPicked[key] != on {
-							a.toggleRecentPicked(key)
-						}
-					}), "").Label(trf("Select %s", key.path))
-				})
-				ui.Box().Style(s.Width(35), s.Height(35), s.NoShrink(true), cornerRadius(9), s.Align(s.Center),
-					s.Justify(s.Center), restyled(func(t *ui.Theme) s.Attr {
-						if !spaceTheme(t) {
-							return s.Background(t.Accent.Alpha(0.14))
-						}
-						// Round like an avatar, filled blue on the chosen row.
-						if selected() {
-							return s.Of(s.Radius(chromeRadius(18)), s.Background(t.Accent), s.TextColor(spaceButtonInk(t)))
-						}
-						return s.Of(s.Radius(chromeRadius(18)), s.Background(t.Text.Alpha(0.08)), s.TextColor(t.Accent))
-					})).Children(func() {
-					ui.Icon(folderIcon).Style(s.FontSize(16))
-				})
-				a.recentRowIdentity(repo)
-				if showTime {
-					ui.Text(live(func() string { return relTime(repo.LastOpened) })).Style(s.Width(recentTimeWidth),
-						s.NoShrink(true), s.SingleLine(true), smallText(1), s.TextColor(s.Palette.TextMuted))
-				}
-				first = a.recentRowActions(repo, row, selected, services)
-			})
-		})
-	})
-}
-
-// recentRowIdentity is a row's name, path and branch.
-func (a *app) recentRowIdentity(repo recentRepository) {
-	_, remote := canonicalRemoteReference(repo.Path)
-	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Padding(0, 0, 0, 4)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0)).Children(func() {
-			title := ui.Text(repo.displayName()).Style(s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true))
-			if repo.renamed() {
-				title.Tooltip(repo.Path)
-			}
-			if repo.Pinned {
-				ui.Icon(pinIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Accent), s.NoShrink(true)).
-					Label(tr("Pinned")).Tooltip(tr("Pinned to the top"))
-			}
-		})
-		ui.Text(repo.Path).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(repo.Path)
-		identity := strings.TrimSpace(repo.Branch)
-		if identity == "(no branch)" {
-			identity = ""
-		}
-		if repo.Worktree {
-			if identity == "" {
-				identity = strings.TrimSpace(repo.WorktreeName)
-			}
-			if identity == "" {
-				identity = tr("Worktree")
-			} else {
-				identity = tr("Worktree") + " · " + identity
-			}
-		}
-		// The badge for a folder that is gone sits first in the row of the
-		// others, each as wide as its text.
-		missing := func() {
-			if remote {
-				return
-			}
-			ui.Show(liveBool(func() bool { return a.recentFolderGone(repo.Path) }), func() {
-				badgePill(abortIcon, tr("Folder not found"), tr("This folder no longer exists on disk"), s.Palette.Danger)
-			})
-		}
-		chips := func(rest func()) {
-			ui.Row().Style(s.Align(s.Center), s.Gap(5)).Children(func() {
-				missing()
-				rest()
-			})
-		}
-		switch {
-		case repo.EditorOnly && !remote:
-			chips(a.noGitBadge)
-		case remote || identity != "":
-			chips(func() {
-				if remote {
-					badgePill(remotesIcon, tr("Remote"), repo.Path, s.Palette.Success)
-				}
-				if repo.EditorOnly || identity == "" {
-					return
-				}
-				a.branchBadge(identity, repo.Worktree)
-				if ownerPath := strings.TrimSpace(repo.RepositoryPath); repo.Worktree && ownerPath != "" {
-					badgePill(homeIcon, tr("Main worktree")+" · "+repoName(ownerPath), tr("Main worktree")+": "+ownerPath, s.Palette.TextMuted)
-				}
-			})
-		default:
-			// No branch to show: the row exists only while the folder is gone.
-			ui.Show(liveBool(func() bool { return !remote && a.recentFolderGone(repo.Path) }), func() { chips(func() {}) })
-		}
-	})
-}
-
 // recentRowActions are a row's buttons, and returns the first of them.
-func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected func() bool, services uiServices) ui.Element {
+func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected func() bool, menu func(m *ui.Menu)) ui.Element {
 	window := ui.Current()
 	var first ui.Element
 	action := func(label, tooltip string, icon *ui.SVG, grey ...func() bool) ui.Element {
@@ -1146,7 +766,7 @@ func (a *app) recentRowActions(repo recentRepository, row ui.Element, selected f
 			})).Disabled(liveBool(gone)).
 			OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
 		more := action(tr("More actions")+" "+repo.Path, tr("More actions"), moreIcon).
-			PopoverMenuButton(safeEvent(func(m *ui.Menu) { a.recentRowMenu(m, repo, services) }),
+			PopoverMenuButton(safeEvent(menu),
 				ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}})
 		keepStopArrows(more)
 	})
@@ -1232,7 +852,7 @@ func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServic
 	}))
 }
 
-// sortVisibleRecent orders the filtered list by the clicked column. The default,
+// sortVisibleRecent orders the filtered list as its options say. The default,
 // last opened with the newest first, is the history's own order and is left
 // alone; the sort is stable, so ties keep that order.
 func (a *app) sortVisibleRecent() {
@@ -1247,7 +867,8 @@ func (a *app) sortVisibleRecent() {
 		}
 		return 1
 	})
-	if !a.recentSortByName && !a.recentSortReversed {
+	// The compact view's groups need the times in order.
+	if !a.recentSortByName && !a.recentSortReversed && !a.recentCompact {
 		return
 	}
 	slices.SortStableFunc(a.visibleRecent, func(left, right int) int {
@@ -1265,78 +886,6 @@ func (a *app) sortVisibleRecent() {
 	})
 }
 
-// recentSortHeader is one column title that sorts by itself when clicked: a
-// first click picks the column, the next ones flip its direction. The active
-// column shows its direction with a sort icon; the other shows one on hover.
-// Each column starts in the direction people expect: names from A to Z, and
-// times with the newest first.
-func (a *app) recentSortHeader(label string, byName bool, width float32) {
-	active := func() bool { return a.recentSortByName == byName }
-	name := strings.ToLower(tr(label))
-	hovered := ui.NewSignal(false)
-	button := navButtonBase().Style(s.Padding(2, 0), s.Align(s.Center), s.Justify(s.Start), s.Gap(5),
-		s.Background(s.Transparent), s.BorderWidth(0))
-	button.Label(trf("Sort by %s", name)).Checked(live(active))
-	button.Tooltip(live(func() string {
-		switch {
-		case active() && !a.recentSortReversed:
-			return trf("Sorted by %s. Click to reverse.", name)
-		case active():
-			return trf("Sorted by %s, reversed. Click to restore.", name)
-		}
-		return trf("Sort by %s", name)
-	}))
-	if width > 0 {
-		button.Style(s.Width(width))
-	} else {
-		button.Style(s.Grow(1), s.MinWidth(0))
-	}
-	button.OnHover(safeEvent(func(in bool) { hovered.Set(in) }))
-	button.OnClick(a.on(func() {
-		if active() {
-			a.recentSortReversed = !a.recentSortReversed
-		} else {
-			a.recentSortByName, a.recentSortReversed = byName, false
-		}
-	}))
-	button.Children(func() {
-		ui.Text(tr(label)).Style(s.SingleLine(true), smallText(1), s.Shrink(1), s.MinWidth(0),
-			restyled(func(t *ui.Theme) s.Attr {
-				if active() {
-					return s.TextColor(t.Text)
-				}
-				return s.TextColor(t.TextMuted)
-			}))
-		type glyph struct {
-			icon   *ui.SVG
-			active bool
-		}
-		ui.DynamicOn(func() glyph {
-			trackUI()
-			on, over := active(), hovered.Get()
-			if !on && !over {
-				return glyph{}
-			}
-			// Names run A to Z and times newest first, so reversing flips each.
-			icon := sortDescendingIcon
-			if byName != (on && a.recentSortReversed) {
-				icon = sortAscendingIcon
-			}
-			return glyph{icon, on}
-		}, func(g glyph) {
-			if g.icon == nil {
-				return
-			}
-			ui.Icon(g.icon).Style(smallText(1), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
-				if g.active {
-					return s.TextColor(t.Text)
-				}
-				return s.TextColor(t.TextMuted.Alpha(0.55))
-			}))
-		})
-	})
-}
-
 // openRecentInEditor opens the repository in a tab and lands on the Code page,
 // where its files and the editor are, instead of on the page the settings pick.
 func (a *app) openRecentInEditor(path string) {
@@ -1346,18 +895,4 @@ func (a *app) openRecentInEditor(path string) {
 	}
 	a.startSectionOnce = sectionCode + 1
 	a.openRecent(path)
-}
-
-// recentTimeWidth is the last-opened column's width, in the header and in every
-// row, wide enough for its title and the sort icon beside it.
-const recentTimeWidth = float32(112)
-
-// recentSidePadding is the room left and right of the rows in the recent list.
-// The scrollbar floats over the list's right edge and keeps no lane of its own,
-// so the gap the list used to keep for it on the right is shared with the left:
-// the rows stand as far from the card's left edge as from its right.
-func recentSidePadding(*ui.Theme) (left, right float32) {
-	// Half of what the two sides made together, shared out.
-	side := (2*recentListPadding + recentScrollbarGap) / 4
-	return side, side
 }

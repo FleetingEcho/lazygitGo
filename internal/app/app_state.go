@@ -351,8 +351,8 @@ type app struct {
 	// visibleRecent holds original history indices for the filtered list, so
 	// opening, renaming, and removing a match always affect the right entry.
 	recentFilter string
-	// recentSortByName and recentSortReversed order the list by the column the
-	// user clicked. The zero values are the original order: last opened, newest
+	// recentSortByName and recentSortReversed order the list as its
+	// options say. The zero values are the original order: last opened, newest
 	// first.
 	// startSectionOnce is the section the next opened repository starts on, as
 	// section+1, 0 for none: the Open in editor buttons use it once to land on
@@ -367,10 +367,14 @@ type app struct {
 	codeFilesDeferred  bool
 	recentSortByName   bool
 	recentSortReversed bool
-	visibleRecent      []int
-	selectedRecent     int
-	revealRecent       bool
-	homeWorktrees      homeWorktreePickerState
+	// recentCompact is the recent list's view of a line per repository, and
+	// recentMarked says the arrows have chosen one, which is marked from then on.
+	recentCompact  bool
+	recentMarked   bool
+	visibleRecent  []int
+	selectedRecent int
+	revealRecent   bool
+	homeWorktrees  homeWorktreePickerState
 
 	// pathCopiedAt is when the status bar's path was put on the clipboard,
 	// zero while the bar shows the path itself. It shows "Copied" in its
