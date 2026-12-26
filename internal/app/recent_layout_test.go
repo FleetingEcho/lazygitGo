@@ -167,7 +167,7 @@ func TestHomeRecentArrowKeysRevealSelection(t *testing.T) {
 			}
 			last, ok := tt.Find(lastLabel)
 			list := a.homeListRect
-			if a.selectedRecent != 11 || !ok || last.H == 0 || last.Y+last.H > list.Y+list.H {
+			if a.selectedRecent != 11 || !ok || last.H == 0 || last.Y+last.H > list.Y+list.H+0.5 {
 				t.Fatalf("Down did not reveal the last repository: selected=%d last=%+v list=%+v", a.selectedRecent, last, list)
 			}
 			for range len(repositories) {

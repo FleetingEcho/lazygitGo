@@ -2,7 +2,6 @@ package app
 
 import (
 	"strings"
-
 )
 
 // This file contains the second Command Catalog migration batch. It adapts
