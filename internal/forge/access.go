@@ -10,7 +10,7 @@ import (
 // What to tell someone whose credentials were refused. The values are English
 // UI text, so the app translates them.
 const (
-	HintSignInRejected    = "The sign-in was rejected. Update the token in Git hosting settings or sign in again."
+	HintSignInRejected    = "The sign-in was rejected. Update the token in Git setup or sign in again."
 	HintGitHubNoAccess    = "Your GitHub token is not allowed to do this. It needs write access to pull requests and contents."
 	HintGitLabNoAccess    = "Your GitLab token is not allowed to do this. It needs the api scope and enough access to the project."
 	HintGiteaNoAccess     = "Your access token is not allowed to do this. It needs the write:repository and write:issue scopes, and access to the repository."
@@ -22,21 +22,27 @@ const (
 	// HintGitHubHidden goes with a 404 for a change of something that was read.
 	HintGitHubHidden = "GitHub says that this does not exist. It also says so where your account or token is not allowed to change it."
 	HintSingleSignOn = "This organization asks for single sign-on. Authorize your token for it on GitHub, in your account's settings for tokens."
-	HintNotVisible   = "The server does not show this repository to your account. Check the project and the token in Git hosting settings."
+	HintNotVisible   = "The server does not show this repository to your account. Check the project and the token in Git setup."
 
 	HintGitHubReadOnly  = "This token can only read. Give it the repo scope to comment, approve or merge."
 	HintGitLabReadOnly  = "This token can only read. Give it the api scope to comment, approve or merge."
 	HintGiteaReadOnly   = "This token can only read. Give it the write:repository and write:issue scopes to comment, approve or merge."
 	HintGiteaNoIssues   = "This token cannot write comments or issues. Give it the write:issue scope."
-	HintAnonymousAccess = "Add an access token in Git hosting settings to comment, approve or merge."
+	HintAnonymousAccess = "Add an access token in Git setup to comment, approve or merge."
 )
 
 // What to do about a server that did not answer, or not as expected.
 const (
-	HintUnreachable   = "The server did not answer. Check its address in Git hosting settings, and your network or VPN."
+	HintUnreachable = "The server did not answer. Check its address in Git setup, and your network or VPN."
+	// The two for a repository on another machine whose server is asked from there.
+	HintNoForwarding = "The SSH server does not allow forwarding, so the server cannot be reached from there with the configuration saved here. Choose another way in Git setup."
+	// HintNotFromHere takes HintUnreachable's place where the server was asked from
+	// this computer for a repository on another machine.
+	HintNotFromHere   = "This computer did not reach the server. If the repository's machine can, choose to connect from there under Git hosting in Git setup."
+	HintNotFromThere  = "The repository's machine did not reach the server. Check the address in Git setup and that machine's network, or connect from this computer."
 	HintCertificate   = "This computer does not trust the server's certificate. Add the authority that issued it to the system's trusted certificates, or check the server's address."
-	HintPlainHTTP     = "The server speaks HTTP, not HTTPS. Enter its address with http:// in Git hosting settings."
-	HintNotAnAPI      = "The server answered with a web page, not with data. Check its address in Git hosting settings; a proxy or a sign-in page may stand in between."
+	HintPlainHTTP     = "The server speaks HTTP, not HTTPS. Enter its address with http:// in Git setup."
+	HintNotAnAPI      = "The server answered with a web page, not with data. Check its address in Git setup; a proxy or a sign-in page may stand in between."
 	HintRateLimit     = "The server has had too many requests from this account or network. Wait a few minutes, then try again."
 	HintPendingReview = "You have begun a review of this request on GitHub's own page. Send or discard it there first: GitHub takes one at a time."
 )
@@ -70,6 +76,8 @@ var remedies = []struct {
 	words *regexp.Regexp
 	hint  string
 }{
+	{regexp.MustCompile(`forwarding is not allowed by the ssh server`), HintNoForwarding},
+	{regexp.MustCompile(`not reached from the workspace's machine`), HintNotFromThere},
 	{regexp.MustCompile(`rate limit|http 429|too many requests|429 retry later`), HintRateLimit},
 	{regexp.MustCompile(`one pending review per pull request`), HintPendingReview},
 	{regexp.MustCompile(`token is required|authentication required`), HintAnonymousAccess},

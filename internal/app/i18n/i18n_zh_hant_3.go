@@ -382,7 +382,6 @@ func zhHantPart123() map[string]string {
 
 		"Connect host": "連線至主機",
 		"Set the server address and access token":                     "設定伺服器位址與存取權杖",
-		"Git hosting settings":                                        "Git 代管設定",
 		"The token is kept in your system keychain, not in settings.": "權杖會儲存在系統鑰匙圈，不會寫入設定。",
 		"Provider":                               "服務提供者",
 		"GitHub or GitLab":                       "GitHub 或 GitLab",
@@ -396,7 +395,6 @@ func zhHantPart123() map[string]string {
 		"Paste a personal access token (read_api is enough to browse)":                             "貼上個人存取權杖（瀏覽只需 read_api 權限）",
 		"A token is saved. Leave blank to keep it":                                                 "已儲存權杖。留空即可保留原權杖",
 		"Not stored in settings":                                                                   "未儲存在設定中",
-		"Applies to local repositories. SSH workspaces keep using the remote machine's own login.": "僅適用於本機儲存庫。SSH 工作區仍會使用遠端機器上的登入狀態。",
 		"Remove token":    "移除權杖",
 		"Test connection": "測試連線",
 		"Enter the server address, such as https://gitlab.example.com.": "請輸入伺服器位址，例如 https://gitlab.example.com。",

@@ -33,7 +33,7 @@ func (r UploadRefusal) Error() string { return string(r) }
 
 const (
 	UploadNoServer       UploadRefusal = "This repository has no server that takes files"
-	UploadNoToken        UploadRefusal = "Add an access token in Git hosting settings to add files"
+	UploadNoToken        UploadRefusal = "Add an access token in Git setup to add files"
 	UploadOverSSH        UploadRefusal = "Files can be added from a local or container workspace, not over SSH"
 	UploadGerrit         UploadRefusal = "Gerrit keeps no files with its comments"
 	UploadBitbucketCloud UploadRefusal = "Bitbucket Cloud takes no files from apps. Add them on its web page"
@@ -91,7 +91,7 @@ func (s *gitSession) uploadTool(ctx context.Context) (string, UploadRefusal) {
 	token := ""
 	switch tool {
 	case "gh", "glab":
-		if s.sshClient != nil && !s.containerWorkspace() {
+		if s.hostingToolThere() {
 			return "", UploadOverSSH
 		}
 		if tool == "gh" {
@@ -136,7 +136,7 @@ func (s *gitSession) HostingAccepts(ctx context.Context, name string, size int64
 	case tool != GiteaTool:
 		return nil
 	}
-	output, err := sendGitea(ctx, s.giteaTarget(), http.MethodGet, "settings/attachment", "", nil)
+	output, err := sendGitea(s.routed(ctx), s.giteaTarget(), http.MethodGet, "settings/attachment", "", nil)
 	if err != nil {
 		return ctx.Err()
 	}
@@ -351,6 +351,7 @@ func fileForm(field, name string, data []byte) (contentType string, form []byte,
 // uploadToBitbucket stores a file with the repository on Data Center, whose
 // comments name it by the numbers of both.
 func (s *gitSession) uploadToBitbucket(ctx context.Context, name string, data []byte) (HostedFile, error) {
+	ctx = s.routed(ctx)
 	target := s.bitbucketTarget()
 	output, _, err := sendBitbucket(ctx, target, http.MethodGet, "{repository}", "", nil)
 	if err != nil {
@@ -405,7 +406,7 @@ func (s *gitSession) HostingAttach(ctx context.Context, endpoint, name string, d
 	if err != nil {
 		return "", err
 	}
-	output, err := sendGitea(ctx, s.giteaTarget(), http.MethodPost, endpoint, contentType, form)
+	output, err := sendGitea(s.routed(ctx), s.giteaTarget(), http.MethodPost, endpoint, contentType, form)
 	if err != nil {
 		if text := err.Error(); strings.Contains(text, "forbidden file extension") || strings.Contains(text, "not allowed to be uploaded") {
 			return "", fmt.Errorf("%w: %w", UploadType, err)

@@ -614,7 +614,7 @@ func (a *app) loadRequestCapabilities(client forge.Client) {
 }
 
 func (a *app) failChangeRequests(err error) {
-	err = forge.ExplainList(err)
+	err = a.explainRoute(forge.ExplainList(err))
 	a.changeRequests.err, a.changeRequests.errRemedy = changeRequestErrorMessage(err), ""
 	detail := strings.ToLower(err.Error())
 	var known *forge.AccessError

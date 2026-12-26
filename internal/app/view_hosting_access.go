@@ -5,11 +5,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"strings"
-)
 
-const (
-	hostingAccessListHeight  float32 = 440
-	hostingAccessEmptyHeight float32 = 180
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // foldedSection is a heading that shows and hides what is under it.
@@ -49,28 +46,6 @@ func hostingSettingRow(label, explanation string, control func()) {
 	})
 }
 
-// hostingAccessModal first presents the saved configurations, then opens a
-// separate add/edit layer. Tokens remain in the keychain rather than settings.
-func (a *app) hostingAccessModal() {
-	state := &a.hostingAccess
-	// The editor and the tool path dialogs open on top of this one, which stays.
-	a.hostingDialog(func() bool { return state.open }, 620, func() string { return "Git hosting settings" }, a.closeHostingAccess, func() {
-		type shape struct {
-			editing   bool
-			profileID string
-		}
-		// Rebuilt when the editor closes, so the list shows what was saved.
-		ui.DynamicOn(live(func() shape { return shape{state.editing, state.profileID} }), func(shape) {
-			a.hostingAccessHeader("Git hosting settings", "Close", a.closeHostingAccess)
-			// The list takes the room there is; the folded sections stay
-			// under it however many configurations are saved.
-			a.hostingAccessList()
-			a.foldedSection("Issue trackers", &state.trackersOpen, a.issueTrackerRows)
-			a.foldedSection("Command-line tools", &state.toolsOpen, a.hostingToolRows)
-		})
-	})
-}
-
 // hostingAccessEditorModal adds or edits one configuration, over the list.
 func (a *app) hostingAccessEditorModal() {
 	state := &a.hostingAccess
@@ -90,7 +65,7 @@ func (a *app) hostingAccessEditorModal() {
 	})
 }
 
-// hostingDialog is the frame the two share. Escape and a press outside close
+// hostingDialog is the frame of the editors. Escape and a press outside close
 // only the dialog on top.
 func (a *app) hostingDialog(shown func() bool, width float32, title func() string, dismiss func(), content func()) {
 	modalOverlay(shown, func() {
@@ -129,13 +104,10 @@ func (a *app) hostingAccessHeader(title, closeTooltip string, closeAction func()
 // repository uses none of them.
 const hostingNoneAppliedWarning = "No configuration is applied to this repository. Pull requests, Open on remote and the remote's web links may not work until you select one."
 
+// hostingAccessList is the saved configurations, one card each. Tokens are in the
+// keychain rather than in settings.
 func (a *app) hostingAccessList() {
 	state := &a.hostingAccess
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-		ui.Text(tr("Saved configurations")).Style(s.FontWeight(s.Bold), s.Grow(1))
-		a.hostingImportButton()
-		iconTextButton("Add", "Add a Git host", plusIcon, true, a.beginHostingProfile)
-	})
 	note := func(color s.Color, text func() string) {
 		ui.Show(live(func() bool { return text() != "" }), func() {
 			ui.Text(live(text)).Style(s.TextColor(color), smallText(1))
@@ -165,9 +137,15 @@ func (a *app) hostingAccessCards() {
 			Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 	}
 	bound, hasBinding := a.hostingBindingForRepository(state.repoKey)
+	if len(a.settings.HostingAccounts) > 0 {
+		setupHeading(tr("Saved configurations"), "")
+	}
 	if state.repoKey != "" && len(a.settings.HostingAccounts) > 0 {
 		hint := "Click a configuration to switch this repository to it, or add a new one."
-		if !hasBinding {
+		if !hasBinding && state.repoKey == hostingBindingKey(a.hostingRepository()) && a.hostingRouteInUse() == repository.HostingRouteMachine {
+			// It signs in on its own machine.
+			hint = ""
+		} else if !hasBinding {
 			// Nothing is applied: pull requests, Open on remote and the remote's
 			// web links have no server or token to use, so say so up front.
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(9, 12), s.Background(s.Palette.Danger.Alpha(0.1)),
@@ -177,61 +155,53 @@ func (a *app) hostingAccessCards() {
 			})
 			hint = "Select a configuration for this repository by clicking it, or add a new one."
 		}
-		ui.Text(tr(hint)).Style(s.TextColor(s.Palette.Accent), smallText(1))
+		if hint != "" {
+			ui.Text(tr(hint)).Style(s.TextColor(s.Palette.Accent), smallText(1))
+		}
 	}
 	if len(a.settings.HostingAccounts) == 0 {
-		ui.Column().Style(s.Width(s.Fill), s.Height(hostingAccessEmptyHeight), s.Shrink(1), s.MinHeight(110), s.Gap(7), s.Padding(20), s.Align(s.Center), s.Justify(s.Center),
-			s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.BorderStyle(s.Dashed), rounded(5)).
-			Children(func() {
-				ui.Icon(settingsIcon).Style(s.FontSize(24), s.TextColor(s.Palette.Accent))
-				ui.Text(tr("No Git hosts yet")).Style(s.FontWeight(s.Bold))
-				ui.Text(tr("Add a GitHub or GitLab host and keep its token in the system keychain.")).
-					Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
-			})
-		return
+		return // The card above says how to add one.
 	}
-	ui.ScrollView().Label(tr("Git hosting list")).Style(s.Shrink(1), s.MinHeight(min(120, float32(len(a.settings.HostingAccounts))*76)), s.MaxHeight(hostingAccessListHeight), s.Width(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(2), s.NoShrink(true)).Children(func() {
-			for _, account := range a.settings.HostingAccounts {
-				// The card's own configuration is kept, not looked up again by ID, so a
-				// button always shares the configuration of the card it sits on.
-				account := account
-				selected := hasBinding && bound.ProfileID == account.ID
-				hostMatch := a.hostingAccountFitsRepository(account)
-				selectionTooltip := tr("Click to select this configuration")
-				if selected {
-					selectionTooltip = tr("Click to deselect this configuration")
-				}
-				// With a repository open, only the configuration it uses has a
-				// background; the others are bare until pointed at.
-				var item ui.Element
-				look := s.Of(s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderColor(s.Palette.Border))
-				if state.repoKey != "" {
-					item = navButtonBase().Role(ui.RoleCheckBox).Checked(selected).
-						Label(trf("Use configuration %s", account.Name)).Tooltip(selectionTooltip).
-						OnClick(handler(func() { a.toggleHostingBinding(account.ID) }))
-					look = s.Of(s.Background(s.Transparent), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)))
-					if selected {
-						chosen := s.Of(s.Background(s.Palette.Success.Alpha(0.14)), s.BorderColor(s.Palette.Success.Alpha(0.5)))
-						hover := s.Hover(s.Background(s.Palette.Success.Alpha(0.2)))
-						look = s.Of(chosen, s.Checked(chosen, s.TextColor(s.Palette.Text)), hover)
-					}
-				} else {
-					item = ui.Row()
-				}
-				item.Style(s.Width(s.Fill), s.Gap(0), s.Align(s.Stretch), s.NoShrink(true), s.BorderWidth(1), s.Overflow(s.Clip), rounded(3), look)
-				item.Children(func() {
-					if state.repoKey != "" {
-						bar := s.Transparent
-						if selected {
-							bar = s.Palette.Success
-						}
-						ui.Box().Style(s.Width(4), s.NoShrink(true), s.AlignSelf(s.Stretch), s.Background(bar))
-					}
-					a.hostingAccessCard(account, selected, hostMatch, selectionTooltip)
-				})
+	ui.Column().Label(tr("Git hosting list")).Style(s.Width(s.Fill), s.Gap(8), s.NoShrink(true)).Children(func() {
+		for _, account := range a.settings.HostingAccounts {
+			// The card's own configuration is kept, not looked up again by ID, so a
+			// button always shares the configuration of the card it sits on.
+			account := account
+			selected := hasBinding && bound.ProfileID == account.ID
+			hostMatch := a.hostingAccountFitsRepository(account)
+			selectionTooltip := tr("Click to select this configuration")
+			if selected {
+				selectionTooltip = tr("Click to deselect this configuration")
 			}
-		})
+			// With a repository open, only the configuration it uses has a
+			// background; the others are bare until pointed at.
+			var item ui.Element
+			look := s.Of(s.Background(s.Palette.Surface.Alpha(0.55)), s.BorderColor(s.Palette.Border))
+			if state.repoKey != "" {
+				item = navButtonBase().Role(ui.RoleCheckBox).Checked(selected).
+					Label(trf("Use configuration %s", account.Name)).Tooltip(selectionTooltip).
+					OnClick(handler(func() { a.toggleHostingBinding(account.ID) }))
+				look = s.Of(s.Background(s.Transparent), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)))
+				if selected {
+					chosen := s.Of(s.Background(s.Palette.Success.Alpha(0.14)), s.BorderColor(s.Palette.Success.Alpha(0.5)))
+					hover := s.Hover(s.Background(s.Palette.Success.Alpha(0.2)))
+					look = s.Of(chosen, s.Checked(chosen, s.TextColor(s.Palette.Text)), hover)
+				}
+			} else {
+				item = ui.Row()
+			}
+			item.Style(s.Width(s.Fill), s.Gap(0), s.Align(s.Stretch), s.NoShrink(true), s.BorderWidth(1), s.Overflow(s.Clip), rounded(3), look)
+			item.Children(func() {
+				if state.repoKey != "" {
+					bar := s.Transparent
+					if selected {
+						bar = s.Palette.Success
+					}
+					ui.Box().Style(s.Width(4), s.NoShrink(true), s.AlignSelf(s.Stretch), s.Background(bar))
+				}
+				a.hostingAccessCard(account, selected, hostMatch, selectionTooltip)
+			})
+		}
 	})
 }
 
@@ -466,7 +436,7 @@ func (a *app) hostingAccessForm() {
 		}
 		return ""
 	})
-	ui.Text(tr("Applies to local repositories. SSH workspaces keep using the remote machine's own login.")).Style(muted, smallText(1))
+	ui.Text(tr("For repositories on this computer. One on another machine uses it as chosen under Git hosting of that machine.")).Style(muted, smallText(1))
 	note(s.TextColor(s.Palette.Danger), func() string { return state.err })
 	note(s.Dynamic(func() s.Attr {
 		trackUI()

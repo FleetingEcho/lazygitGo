@@ -123,11 +123,11 @@ var settingRules = func() map[string]settingRule {
 	portable(transferEditors, "EditorCommand", "ExternalEditors", "RemovedEditorPresets")
 	for _, field := range []string{
 		// Paths and places of programs.
-		"HomeBackgroundPath", "DockerPath", "PodmanPath", "JJPath", "HostingToolPaths", "GitPath", "GitLFSPath",
+		"HomeBackgroundPath", "DockerPath", "PodmanPath", "JJPath", "HostingToolPaths", "GitPath", "SSHKeyPaths", "GitLFSPath",
 		// Kept by the folder of a repository, or by a container of this computer.
 		// WorktreeSetups holds commands too.
 		"PinnedBranches", "RecentCompareRefs", "JJGitRepositories", "CommitPatterns", "WorktreeSetups", "FlitDisabledRepositories", "FlitStoppedRepositories",
-		"RemoteWebURLs", "HiddenContainers", "HostingBindings", "IssueChoices", "HiddenIssuePages", "RequestSearches",
+		"RemoteWebURLs", "HiddenContainers", "HostingBindings", "HostingRoutes", "IssueChoices", "HiddenIssuePages", "RequestSearches",
 		// How the window was left, and what was used.
 		"HostingSource", "CommitsAsHistory", "CommitInfoCollapsed", "RecentCommands", "ShellHistory", "CommandUses", "NewsSeen",
 		"GitLFSNoticeHidden", "WSLNoticeHidden", "GitSetupHidden",

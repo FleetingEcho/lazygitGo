@@ -11,7 +11,7 @@ import (
 // that GET reads would pass for the write having worked, so a write is never
 // followed that way. Reads, and the 307 and 308 that keep the method, are.
 func doHostingRequest(client *http.Client, request *http.Request) (*http.Response, error) {
-	follow := *client
+	follow := *hostingClient(request.Context(), client)
 	if request.ContentLength > 1<<20 {
 		// A file on a slow line takes longer than an answer may: its caller's
 		// context ends it.
@@ -35,5 +35,5 @@ func doHostingRequest(client *http.Client, request *http.Request) (*http.Respons
 	if location, err := response.Location(); err == nil && location.Host != "" {
 		where = location.Scheme + "://" + location.Host
 	}
-	return nil, fmt.Errorf("nothing was changed: the server redirects to %s (HTTP %d). Set that server address in Git hosting settings", where, response.StatusCode)
+	return nil, fmt.Errorf("nothing was changed: the server redirects to %s (HTTP %d). Set that server address in Git setup", where, response.StatusCode)
 }

@@ -171,7 +171,9 @@ func (a *app) offerAfterPlainRemoteOpen(folder *plainRemoteFolder, path string, 
 				a.notifyToast(appToast{
 					kind: "info", title: "This folder is not a Git repository",
 					description: tr("Git is not installed on the server, so it cannot be created here."),
-					timeout:     12 * time.Second,
+					action:      "How to install it",
+					onAction:    func() { a.openMachineGitReady(gitReadyGit) },
+					timeout:     20 * time.Second,
 				})
 			default:
 				a.notifyToast(appToast{

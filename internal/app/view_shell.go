@@ -309,11 +309,6 @@ func (a *app) bodyView(topInset float32) {
 	a.requestReviewModal()
 	a.requestEditorModal()
 	a.hostingPickerModal()
-	a.hostingAccessModal()
-	a.hostingAccessEditorModal()
-	a.issueTrackerEditorModal()
-	a.hostingToolPathsModal()
-	a.jjPathModal()
 	a.sudoModal()
 	a.changeRequestFilterModal()
 	a.issueFilterModal()
@@ -331,9 +326,16 @@ func (a *app) bodyView(topInset float32) {
 	a.settingsModal()
 	// Above Settings, which opens it, and below the path dialog it opens.
 	a.lfsModal()
-	a.gitLFSPathModal()
-	// Settings opens this one too, and it opens the form of an identity.
+	// Settings opens the Git setup too, and it opens those below and the form of
+	// an identity.
 	a.gitReadyModal()
+	a.sshKeyModal()
+	a.gitHubSignInModal()
+	a.hostingAccessEditorModal()
+	a.issueTrackerEditorModal()
+	a.hostingToolPathsModal()
+	a.jjPathModal()
+	a.gitLFSPathModal()
 	a.identityFormModal()
 	a.sshProfileFormModal()
 	a.themeEditorModal()

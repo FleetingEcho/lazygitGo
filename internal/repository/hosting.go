@@ -67,6 +67,9 @@ var runLocalHostingCommand = func(ctx context.Context, directory, program string
 			environment = append(environment, repo)
 		}
 	}
+	if proxy, ok := ctx.Value(hostingProxyKey{}).(string); ok {
+		environment = proxiedEnvironment(environment, proxy)
+	}
 	cmd.Env = executil.HostingEnvironment(withProgramDirectoryOnPath(environment, resolved))
 	cmd.Stdin = hostingInput(ctx)
 	var stdout, stderr bytes.Buffer
@@ -142,9 +145,9 @@ func redactHostingSecrets(text string, secrets []string) string {
 }
 
 // SetHostingEnvironment installs credentials (KEY=VALUE) for the hosting CLI.
-// They apply where the CLI runs on this machine: local repositories and
-// containers. An SSH workspace runs the CLI on the remote machine and keeps
-// using that machine's own authentication.
+// They apply where the CLI runs on this machine. Where SetHostingRoute has it run
+// on the repository's own, that machine's authentication is used, and only the
+// server and the project are taken from here.
 func (s *gitSession) SetHostingEnvironment(provider PullRequestProvider, env []string) {
 	s.hostingHintsMu.Lock()
 	s.hostingProvider = provider
@@ -177,6 +180,11 @@ func CheckHostingAccess(ctx context.Context, provider PullRequestProvider, env [
 	if err != nil {
 		return "", fmt.Errorf("%s: %s", tool, redactHostingSecrets(RedactSecrets(firstUsefulLine(output, err.Error())), secrets))
 	}
+	return hostingUser(tool, output)
+}
+
+// hostingUser is the name gh or glab gives for who is signed in.
+func hostingUser(tool, output string) (string, error) {
 	var identity struct {
 		Username string `json:"username"`
 		Login    string `json:"login"`
@@ -343,6 +351,26 @@ func (s *gitSession) PullRequestTool(ctx context.Context) (string, error) {
 	return "", errors.New("pull request actions support GitHub (gh), GitLab (glab), Bitbucket, Gitea and Gerrit repositories; configure one of those remotes")
 }
 
+// toolMissing says the program is not installed where it was to run.
+func toolMissing(program, output string, err error) bool {
+	details := strings.ToLower(output + " " + err.Error())
+	program = strings.ToLower(program)
+	return errors.Is(err, exec.ErrNotFound) ||
+		strings.Contains(details, "executable file not found") ||
+		strings.Contains(details, "command not found") ||
+		strings.Contains(details, ": "+program+": not found") ||
+		// As env says it, with or without quotes.
+		strings.Contains(details, "env: ") && strings.Contains(details, program) && strings.Contains(details, "no such file or directory")
+}
+
+// toolContext is what gh and glab need to run here by the chosen way.
+func (s *gitSession) toolContext(ctx context.Context, env []string) (context.Context, error) {
+	if s.hostingRouteInUse() != HostingRouteThrough {
+		return ctx, nil
+	}
+	return s.routedTool(ctx, env)
+}
+
 // containerWorkspace reports whether the session is a repository in a
 // container, which the engine reaches, not an SSH host.
 func (s *gitSession) containerWorkspace() bool {
@@ -367,13 +395,14 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		complete = s.commandLog.Begin(program + " " + strings.Join(arguments, " "))
 	}
 	var secrets []string
-	// A container rarely has gh or glab, or an account for them: they run on
-	// this machine, told which project the container's remotes name.
-	here := s.sshClient == nil || s.containerWorkspace()
+	// A container rarely has gh or glab, or an account for them: unless the user
+	// chose otherwise they run on this machine, told which project the
+	// container's remotes name.
+	here := !s.hostingToolThere()
+	s.hostingHintsMu.Lock()
+	env := append([]string(nil), s.hostingEnv...)
+	s.hostingHintsMu.Unlock()
 	if here {
-		s.hostingHintsMu.Lock()
-		env := append([]string(nil), s.hostingEnv...)
-		s.hostingHintsMu.Unlock()
 		if len(env) > 0 {
 			ctx = context.WithValue(ctx, hostingEnvironmentKey{}, env)
 			secrets = hostingSecretValues(env)
@@ -395,28 +424,27 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 				secrets = append(secrets, secret)
 			}
 		}
-		output, err = runBitbucket(ctx, target, arguments)
+		output, err = runBitbucket(s.routed(ctx), target, arguments)
 	} else if program == GiteaTool {
 		// Like Bitbucket, the built-in client runs here even for an SSH workspace.
 		target := s.giteaTarget()
 		if target.token != "" {
 			secrets = append(secrets, target.token)
 		}
-		output, err = runGitea(ctx, target, arguments)
+		output, err = runGitea(s.routed(ctx), target, arguments)
 	} else if program == GerritTool {
 		// Gerrit's HTTP credentials belong to this app, not the SSH host.
 		target := s.gerritTarget()
 		if target.token != "" {
 			secrets = append(secrets, target.token)
 		}
-		output, err = runGerrit(ctx, target, arguments)
+		output, err = runGerrit(s.routed(ctx), target, arguments)
 	} else if !here {
-		var stdout, stderr bytes.Buffer
-		_, err = s.sshClient.RunStreaming(ctx, sshworkspace.ExecOptions{
-			Dir: s.git.RepoPaths.WorktreePath(), Stdin: hostingInput(ctx), Stdout: &stdout, Stderr: &stderr,
-		}, program, arguments...)
-		output = hostingText(stdout.String(), stderr.String(), err)
-	} else {
+		if s.hostingRouteInUse() == HostingRouteUsual {
+			env = nil
+		}
+		output, err = s.runHostingThere(ctx, s.hostingFolderThere(), env, program, arguments)
+	} else if ctx, err = s.toolContext(ctx, env); err == nil {
 		directory := s.git.RepoPaths.WorktreePath()
 		if s.sshClient != nil {
 			// The path is the container's. Elsewhere on this machine it could
@@ -451,10 +479,7 @@ func (s *gitSession) runHosting(ctx context.Context, program string, arguments [
 		// actionable classifications instead of turning both into a generic
 		// red command-log entry.
 		details := strings.ToLower(output + " " + err.Error())
-		if errors.Is(err, exec.ErrNotFound) ||
-			strings.Contains(details, "executable file not found") ||
-			strings.Contains(details, "command not found") ||
-			strings.Contains(details, ": "+strings.ToLower(program)+": not found") {
+		if toolMissing(program, output, err) {
 			return output, fmt.Errorf("%w: install %s, then authenticate it with '%s auth login'", ErrPullRequestSetup, program, program)
 		}
 		if strings.Contains(details, "no pull requests found") || strings.Contains(details, "no merge requests found") {

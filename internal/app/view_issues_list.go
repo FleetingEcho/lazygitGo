@@ -146,7 +146,7 @@ func (a *app) issueListProblem(message string) {
 			})
 	default:
 		issueEmpty(warningIcon, s.Palette.Warning, tr("Could not load issues"), message, func() {
-			navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+			navButton(tr("Git setup")).OnClick(handler(a.openHostingAccess))
 			navPrimaryButton(tr("Retry")).OnClick(handler(a.refreshIssues))
 			a.hideIssuesButton()
 		})

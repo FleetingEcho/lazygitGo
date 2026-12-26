@@ -82,7 +82,6 @@ func nativeReviewZhHans() map[string]string {
 		"Move selected lines into parent":                   "将所选行移入父变更",
 		"New excluded folder":                               "新增排除文件夹",
 		"New external editor":                               "新建外部编辑器",
-		"No Git hosts yet":                                  "尚未配置 Git 托管服务",
 		"No configuration is applied to this repository. Pull requests, Open on remote and the remote's web links may not work until you select one.": "此仓库没有应用任何配置。选择一个配置之前，拉取请求、“在远程仓库中打开”和远程仓库的网页链接可能无法使用。",
 		"No current hunk": "当前未选中差异块",
 		"No local change": "本地无更改",

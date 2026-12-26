@@ -318,5 +318,14 @@ func (c commentImages) fetch(ctx context.Context, address string) ([]byte, error
 
 func (a *app) commentImages(ctx context.Context, page string, signed map[string]string) commentImages {
 	session, _ := a.session.(hostingAttachments)
-	return commentImages{ctx: ctx, session: session, page: page, signed: signed, drafts: &a.draftFiles, seen: &a.commentPictures}
+	client := commentImageClient
+	if routed, ok := a.session.(interface{ HostingTransport() http.RoundTripper }); ok {
+		// Pictures of a server that only the repository's machine can reach.
+		if transport := routed.HostingTransport(); transport != nil {
+			through := *client
+			through.Transport = transport
+			client = &through
+		}
+	}
+	return commentImages{ctx: ctx, client: client, session: session, page: page, signed: signed, drafts: &a.draftFiles, seen: &a.commentPictures}
 }

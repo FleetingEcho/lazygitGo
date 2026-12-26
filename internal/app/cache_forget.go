@@ -140,6 +140,10 @@ func pruneRepositorySettings(s *appSettings, paths []string) {
 			delete(s.RemoteWebURLs, key)
 		}
 	}
+	if slices.ContainsFunc(slices.Collect(maps.Keys(s.HostingRoutes)), matches) {
+		s.HostingRoutes = maps.Clone(s.HostingRoutes)
+		maps.DeleteFunc(s.HostingRoutes, func(key string, _ repository.HostingRoute) bool { return matches(key) })
+	}
 	for key := range s.HostingBindings {
 		if matches(key) {
 			delete(s.HostingBindings, key)

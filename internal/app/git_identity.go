@@ -142,7 +142,7 @@ func (a *app) identitySourceText() string {
 	case "command":
 		return tr("Set by the environment lazygitGo was started from")
 	}
-	if a.location.IsRemote() {
+	if _, elsewhere := a.gitMachine(); elsewhere {
 		return tr("From the Git configuration on that machine")
 	}
 	identity, ok := a.identity.set.ByFile(source.File)
@@ -193,7 +193,7 @@ func (a *app) changeRepositoryAuthor(message string, change func(context.Context
 // useIdentityHere gives this repository the identity, whatever the rules say.
 func (a *app) useIdentityHere(identity gitidentity.Identity) {
 	key, format := identity.SigningKey, gitidentity.SigningFormat(identity.SigningKey)
-	if a.location.IsRemote() {
+	if _, elsewhere := a.gitMachine(); elsewhere {
 		// The key is on this machine, not on that one.
 		key, format = "", ""
 	}

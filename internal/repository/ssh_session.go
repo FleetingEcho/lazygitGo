@@ -165,6 +165,7 @@ func (s *gitSession) Close() error {
 		return nil
 	}
 	s.closeOnce.Do(func() {
+		s.closeHostingRoute()
 		if s.owner != nil {
 			s.closeErr = s.owner.Close()
 		}

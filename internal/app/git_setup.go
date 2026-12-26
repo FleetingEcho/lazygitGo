@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/FleetingEcho/lazygitGo/internal/gitmachine"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
@@ -30,10 +31,19 @@ func (a *app) probeGit(needed func(repository.GitInfo) bool, fn func(repository.
 	}
 	available := a.gitAvailable
 	generation := a.generation
+	distribution, _, inWSL := repository.WSLLocation(cleanRepoPath(a.path))
+	machine := machineGit.read
 	go func() {
 		defer a.recoverBackground()
 		var info repository.GitInfo
-		if available == nil || available() {
+		if inWSL {
+			// The Git that counts is the distribution's.
+			if state, err := machine(context.Background(), gitmachine.WSL(distribution)); err == nil {
+				info = repository.GitInfo{Installed: state.Ready(), Path: state.Git, Version: state.Version, VersionKnown: state.VersionKnown}
+			} else {
+				info.Installed = true
+			}
+		} else if available == nil || available() {
 			info = detect(context.Background())
 		}
 		if needed != nil && !needed(info) {
@@ -99,6 +109,10 @@ func (a *app) offerGitInit(info repository.GitInfo) {
 		return
 	}
 	never := appToastAction{label: "Never show again", onAction: a.hideGitInitOffer}
+	if machine, ok := a.gitMachine(); ok && !info.Installed {
+		a.notifyMachineWithoutGit(machine.name)
+		return
+	}
 	if !info.Installed {
 		a.notifyToast(appToast{
 			id:          gitInitOfferToastID,
@@ -143,7 +157,7 @@ func (a *app) confirmInitGit() {
 			return
 		}
 		if !info.Installed {
-			a.openGitReady(gitReadyGit)
+			a.openMachineGitReady(gitReadyGit)
 			return
 		}
 		a.askConfirm(confirmRequest{

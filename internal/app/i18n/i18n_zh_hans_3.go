@@ -382,7 +382,6 @@ func zhHansPart3() map[string]string {
 
 		"Connect host": "连接主机",
 		"Set the server address and access token":                     "设置服务器地址和访问令牌",
-		"Git hosting settings":                                        "代码托管设置",
 		"The token is kept in your system keychain, not in settings.": "令牌保存在系统钥匙串中，而不是设置文件里。",
 		"Provider":                               "服务商",
 		"GitHub or GitLab":                       "GitHub 或 GitLab",
@@ -396,7 +395,6 @@ func zhHansPart3() map[string]string {
 		"Paste a personal access token (read_api is enough to browse)":                             "粘贴个人访问令牌（浏览只需 read_api 权限）",
 		"A token is saved. Leave blank to keep it":                                                 "已保存令牌，留空则保持不变",
 		"Not stored in settings":                                                                   "未存储在设置中",
-		"Applies to local repositories. SSH workspaces keep using the remote machine's own login.": "仅适用于本地仓库。SSH 工作区仍使用远程机器上已有的登录凭据。",
 		"Remove token":    "移除令牌",
 		"Test connection": "测试连接",
 		"Enter the server address, such as https://gitlab.example.com.": "请输入服务器地址，例如 https://gitlab.example.com。",

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -16,7 +17,7 @@ import (
 
 var keyIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M16 7l3 3M13.5 9.5l2 2"/></svg>`))
 
-// gitChipWide is the window's width from which the chip in Home's header has room
+// gitChipWide is the window's width from which the chip at the foot of Home has room
 // for its words.
 const gitChipWide float32 = 900
 
@@ -27,7 +28,7 @@ func gitVersionText(info repository.GitInfo) string {
 	return "Git " + info.Version.String()
 }
 
-// gitReadyChip says in Home's header which Git and author are in use, once
+// gitReadyChip says at the foot of Home, on the right, which Git and author are in use, once
 // nothing is missing, and opens the setup.
 func (a *app) gitReadyChip() {
 	window := ui.Current()
@@ -59,8 +60,8 @@ func (a *app) gitReadyChip() {
 		if c.email != "" {
 			tooltip += " · " + c.email
 		}
-		button := navButtonBase().Label(tr("Git setup")).Tooltip(tooltip+"\n"+tr("Git, identity, accounts and SSH keys of this computer")).
-			Style(s.Height(28), s.NoShrink(true), s.Padding(0, 9), s.Gap(7), s.Align(s.Center), cornerRadius(14),
+		button := navButtonBase().Label(tr("Git setup")).Tooltip(tooltip+"\n"+tr("Git, hosting, identity and SSH keys")).
+			Style(s.Height(26), s.NoShrink(true), s.Padding(0, 7), s.Gap(6), s.Align(s.Center),
 				homeButtonHover(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
 		button.Children(func() {
 			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(color))
@@ -68,9 +69,9 @@ func (a *app) gitReadyChip() {
 				ui.Icon(gitIcon).Style(s.FontSize(14))
 				return
 			}
-			ui.Text(c.git).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(s.Palette.Text))
+			ui.Text(c.git).Style(s.FontSize(11), s.SingleLine(true))
 			if c.email != "" {
-				ui.Text(c.email).Style(s.FontSize(12), s.SingleLine(true), s.MaxWidth(190), s.Ellipsis("…"))
+				ui.Text(c.email).Style(s.FontSize(11), s.SingleLine(true), s.MaxWidth(170), s.Ellipsis("…"))
 			}
 		}).OnClick(handler(func() { a.openGitReady(gitReadyGit) }))
 	})
@@ -143,7 +144,7 @@ func (a *app) gitReadyCard(split bool) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(9), s.Padding(0, 0, 4, 4)).Children(func() {
 			ui.Icon(gitIcon).Style(s.FontSize(16), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Get started with Git")).Style(s.FontSize(14), s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0))
-			rowIconButton("Close Git setup", "Close. The button in Home's header brings it back.", closeIcon, a.closeGitReadyCard)
+			rowIconButton("Close Git setup", "Close. The button at the bottom right of Home brings it back.", closeIcon, a.closeGitReadyCard)
 		})
 		type look struct {
 			issue                      gitIssue
@@ -191,9 +192,9 @@ func (a *app) gitReadyCard(split bool) {
 			}
 			setupStep(3, stepNow, tr("Connect an account (optional)"), tr("Needed to push, and for private repositories and pull requests."), func() {
 				ui.Row().Style(s.Gap(6), s.Wrap(true), s.Align(s.Center)).Children(func() {
-					stepButton("GitHub", githubIcon, false, func() { a.openGitReady(gitReadyAccounts) })
+					stepButton("GitHub", githubIcon, false, func() { a.openGitReady(gitReadyHosting) })
 					stepButton(tr("SSH key"), keyIcon, false, func() { a.openGitReady(gitReadyKeys) })
-					stepButton(tr("Other service"), remotesIcon, false, a.openOtherAccount)
+					stepButton(tr("Your own server"), remotesIcon, false, a.openHostingAccess)
 					navPrimaryButton(tr("Done")).Style(stepButtonStyle).OnClick(handler(a.closeGitReadyCard))
 				})
 			})
@@ -300,16 +301,22 @@ func installCommandLine(a *app, command string) {
 	})
 }
 
-func (a *app) authorForm() {
-	g := &a.gitReady
+// authorFields are the name and the email of an author; Enter in either submits.
+func authorFields(name, email *string, submit func()) {
 	field := func(label, placeholder string, value *string) {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 			ui.Text(tr(label)).Style(s.FontSize(12), s.FontWeight(s.Semibold))
 			input := textInput(bind(value)).Placeholder(placeholder)
-			input.OnSubmit(handler(a.saveAuthor))
+			input.OnSubmit(handler(submit))
 			recordedField(input.Element).Label(tr(label)).Style(s.Width(s.Fill))
 		})
 	}
+	field("Your name", "Ada Lovelace", name)
+	field("Your email", "ada@example.com", email)
+}
+
+func (a *app) authorForm() {
+	g := &a.gitReady
 	type common struct {
 		author gitidentity.Author
 		count  int
@@ -327,8 +334,7 @@ func (a *app) authorForm() {
 		stepButton(trf("Use %s", c.author.Email), identityIcon, false, func() { g.name, g.email = c.author.Name, c.author.Email }).
 			Tooltip(trf("%s, as in %d of your repositories", c.author.Name, c.count)).Style(s.MaxWidth(s.Percent(100)))
 	})
-	field("Your name", "Ada Lovelace", &g.name)
-	field("Your email", "ada@example.com", &g.email)
+	authorFields(&g.name, &g.email, a.saveAuthor)
 	ui.Text(tr("Use the address of your GitHub or GitLab account, so that your commits count as yours. GitHub also has a private one for you under Settings → Emails.")).
 		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	problemLine(func() string { return g.formError })
@@ -337,47 +343,79 @@ func (a *app) authorForm() {
 	})
 }
 
-// gitReadyModal is the setup of this computer's Git, a tab for each part.
+// gitReadyHeight is the height of a tab where the window has room for it.
+const gitReadyHeight float32 = 470
+
+// gitReadyModal is the setup of Git on this computer, or on the machine of the open
+// workspace, a tab for each part.
 func (a *app) gitReadyModal() {
 	g := &a.gitReady
-	covered := func() bool { return a.confirm != nil || a.identity.formOpen }
-	a.repositoryFormModalUnder(&g.open, covered, 640, "Git setup", "Git, identity, accounts and SSH keys of this computer", gitIcon, func() {
+	covered := func() bool {
+		return a.confirm != nil || a.identity.formOpen || g.makingKey || g.signOpen || a.hostingAccess.editing || a.issueTrackerEdit.open ||
+			a.hostingToolPaths.open || a.gitLFSPathDialog.open || a.jjPathDialog.open
+	}
+	a.repositoryFormModalUnder(&g.open, covered, 640, "Git setup", "Git, hosting, identity and SSH keys", gitIcon, func() {
 		// However it is closed, a sign-in and a typed passphrase end with it.
 		ui.OnCleanup(safeEvent0(func() {
 			if !g.open {
 				a.closeGitReady()
 			}
 		}))
-		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
-			for _, tab := range []struct {
-				tab   gitReadyTab
-				label string
-				icon  *ui.SVG
-			}{{gitReadyGit, "Git", gitIcon}, {gitReadyIdentity, tr("Identity"), identityIcon},
-				{gitReadyAccounts, tr("Accounts"), personIcon}, {gitReadyKeys, tr("SSH keys"), keyIcon}} {
-				chosen := func() bool { trackUI(); return g.tab == tab.tab }
-				settingsOptionButton("", chosen).Label(tab.label).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7)).
-					AccessSelected(chosen).Children(func() {
-					ui.Icon(tab.icon).Style(s.FontSize(14), s.NoShrink(true))
-					ui.Text(tab.label).Style(s.SingleLine(true))
-				}).OnClick(handler(func() { a.chooseGitReadyTab(tab.tab) }))
+		var above float32 = 230
+		if ui.Untrack(func() bool { return g.there.machine.key != "" }) {
+			a.gitMachineSwitch()
+			above = 290
+		}
+		type part struct {
+			tab   gitReadyTab
+			label string
+			icon  *ui.SVG
+		}
+		ui.DynamicOn(live(func() bool { return g.there.chosen }), func(there bool) {
+			who := part{gitReadyIdentity, tr("Identity"), identityIcon}
+			parts := []part{{gitReadyGit, "Git", gitIcon}, {gitReadyHosting, tr("Git hosting"), remotesIcon}, who, {gitReadyKeys, tr("SSH keys"), keyIcon}}
+			if there {
+				parts = []part{parts[0], parts[1], who, {gitReadyPush, tr("Push"), pushIcon}}
 			}
+			ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+				for _, tab := range parts {
+					chosen := func() bool { trackUI(); return g.tab == tab.tab }
+					settingsOptionButton("", chosen).Label(tab.label).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7)).
+						AccessSelected(chosen).Children(func() {
+						ui.Icon(tab.icon).Style(s.FontSize(14), s.NoShrink(true))
+						ui.Text(tab.label).Style(s.SingleLine(true))
+					}).OnClick(handler(func() { a.chooseGitReadyTab(tab.tab) }))
+				}
+			})
 		})
 		window := ui.Current()
-		ui.DynamicOn(live(func() gitReadyTab { return g.tab }), func(tab gitReadyTab) {
+		type page struct {
+			tab   gitReadyTab
+			there bool
+		}
+		ui.DynamicOn(live(func() page { return page{g.tab, g.there.chosen} }), func(shown page) {
 			ui.ScrollView().Style(s.Width(s.Fill), s.Shrink(1), s.MinHeight(0), s.Dynamic(func() s.Attr {
-				return s.MaxHeight(max(window.Size().Get().Height-230, 200))
+				// One height for every tab, so that nothing moves under the pointer.
+				return s.Height(min(max(window.Size().Get().Height-above, 200), gitReadyHeight))
 			})).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(14), s.MinHeight(250),
+				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(14),
 					themed(func(t *ui.Theme) s.Attr { return s.Padding(0, scrollbarGutter(t), 0, 0) })).Children(func() {
-					switch tab {
-					case gitReadyGit:
+					switch {
+					case shown.there && shown.tab == gitReadyGit:
+						a.machineGitTab()
+					case shown.there && shown.tab == gitReadyIdentity:
+						a.machineIdentityTab()
+					case shown.there && shown.tab == gitReadyHosting:
+						a.machineHostingTab()
+					case shown.there:
+						a.machinePushTab()
+					case shown.tab == gitReadyGit:
 						a.gitReadyGitTab()
-					case gitReadyIdentity:
+					case shown.tab == gitReadyIdentity:
 						a.gitReadyIdentityTab()
-					case gitReadyAccounts:
-						a.gitReadyAccountsTab()
-					case gitReadyKeys:
+					case shown.tab == gitReadyHosting:
+						a.gitReadyHostingTab()
+					case shown.tab == gitReadyKeys:
 						a.gitReadyKeysTab()
 					}
 				})
@@ -388,7 +426,9 @@ func (a *app) gitReadyModal() {
 
 func setupHeading(title, hint string) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
-		ui.Text(title).Style(s.FontWeight(s.Bold))
+		if title != "" {
+			ui.Text(title).Style(s.FontWeight(s.Bold))
+		}
 		if hint != "" {
 			settingsNote(hint, 1)
 		}
@@ -490,6 +530,8 @@ func (a *app) gitReadyGitTab() {
 		})
 	})
 	problemLine(func() string { return g.pathError })
+	setupHeading(tr("Command-line tools"), "")
+	a.hostingToolRows()
 }
 
 func (a *app) gitReadyIdentityTab() {
@@ -571,63 +613,100 @@ func (a *app) identityLookup() {
 	problemLine(func() string { return g.explainError })
 }
 
-func (a *app) gitReadyAccountsTab() {
-	g := &a.gitReady
-	services := currentServices()
-	setupHeading("GitHub", tr("For pull requests and issues in the app, and to pull and push private repositories."))
-	type look struct {
-		read, signing bool
-		code          repository.GitHubCode
-		who           repository.GitHubSignIn
+// gitReadyHostingTab is where the app reads pull requests and issues: the
+// servers with a token first, for a company's own needs one, then GitHub through
+// its own tool, and where issues are.
+func (a *app) gitReadyHostingTab() {
+	state := &a.hostingAccess
+	a.otherMachineNotice()
+	a.connectServerCard()
+	type shape struct {
+		editing            bool
+		profileID, repoKey string
 	}
-	ui.DynamicOn(live(func() look { return look{g.gitHubRead, g.signing != nil, g.code, g.gitHub} }), func(l look) {
+	// Rebuilt when the editor closes, so the list shows what was saved.
+	ui.DynamicOn(live(func() shape { return shape{state.editing, state.profileID, state.repoKey} }), func(shape) {
+		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(10)).Children(func() {
+			a.hostingAccessList()
+			setupHeading("GitHub", tr("Sign in with GitHub's own tool. No token to make."))
+			a.gitHubAccount()
+			a.foldedSection("Issue trackers", &state.trackersOpen, a.issueTrackerRows)
+		})
+	})
+}
+
+// connectServerCard is the way in for a server of one's own. A service starts the
+// form with it chosen.
+func (a *app) connectServerCard() {
+	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(12), s.Padding(14), settingsCard(0, 3),
+		s.Background(s.Palette.Accent.Alpha(0.1)), s.BorderColor(s.Palette.Accent.Alpha(0.45))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12)).Children(func() {
+			settingsBadge(remotesIcon, 40, 20, 2, 0.18)
+			ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(tr("Connect your own Git server")).Style(s.FontWeight(s.Bold))
+				settingsNote(tr("With its address and an access token. The token stays in the system's keychain."), 1)
+			})
+			a.hostingImportButton()
+			iconTextButton("Add server", "Add a Git host", plusIcon, true, a.beginHostingProfile)
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true)).Children(func() {
+			for _, service := range []struct {
+				name, provider string
+				icon           *ui.SVG
+			}{
+				{"GitLab", hostingProviderGitLab, gitlabIcon},
+				{"Gitea / Forgejo", hostingProviderGitea, giteaIcon},
+				{"GitHub Enterprise", hostingProviderGitHub, githubIcon},
+				{"Bitbucket", hostingProviderBitbucket, bitbucketIcon},
+				{"Gerrit", hostingProviderGerrit, gerritIcon},
+			} {
+				stepButton(service.name, service.icon, false, func() { a.beginHostingServer(service.provider) }).
+					Label(trf("Add a %s server", service.name))
+			}
+		})
+	})
+}
+
+// gitHubAccount is the sign-in of GitHub's own tool.
+func (a *app) gitHubAccount() {
+	g := &a.gitReady
+	options := func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(tr("Server")).Style(smallText(1), s.NoShrink(true))
+			input := textInput(bindFunc(func() string { return g.host }, func(v string) { g.host = v })).Placeholder("github.com")
+			input.OnSubmit(handler(a.readGitHubSignIn))
+			recordedField(input.Element).Label(tr("GitHub server")).Style(s.Width(220))
+		})
+		settingsSwitch("Let Git pull and push with this sign-in", "Adds gh to your Git configuration as the credential helper for this server", bind(&g.useForGit))
+	}
+	type look struct {
+		read bool
+		who  repository.GitHubSignIn
+	}
+	ui.DynamicOn(live(func() look { return look{g.gitHubRead, g.gitHub} }), func(l look) {
 		host := ui.Untrack(func() string { return g.host })
 		switch {
-		case l.signing && l.code.Code != "":
-			ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(12), s.Padding(18, 14), settingsCard(0.55, 3)).Children(func() {
-				ui.Text(tr("Enter this code on GitHub")).Style(s.FontWeight(s.Bold))
-				ui.Text(l.code.Code).Label(l.code.Code).Style(s.Font("monospace"), s.FontSize(30), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.SingleLine(true))
-				ui.Row().Style(s.Gap(8), s.Wrap(true), s.Justify(s.Center)).Children(func() {
-					stepButton(tr("Copy code and open GitHub"), externalLinkIcon, true, func() {
-						services.WriteClipboard(l.code.Code)
-						if a.openExternalURL != nil {
-							a.openExternalURL(l.code.URL)
-						}
-					}).Tooltip(l.code.URL)
-					dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel sign-in")).OnClick(handler(a.cancelGitHubSignIn))
-				})
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Spinner().Style(s.FontSize(13)).Label(tr("Working"))
-					settingsNote(tr("Waiting for you to finish in the browser…"), 1)
-				})
-			})
-		case l.signing:
-			factRow(githubIcon, tr("Asking GitHub for a code…"), host, func() {
-				ui.Spinner().Label(tr("Working"))
-				dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel sign-in")).OnClick(handler(a.cancelGitHubSignIn))
-			})
 		case !l.read:
 			factRow(githubIcon, tr("Looking for your sign-in…"), host, nil)
 		case !l.who.Tool:
-			factRow(githubIcon, tr("The GitHub CLI is missing"), "gh", nil)
-			settingsNote(tr("GitHub's own free tool keeps your sign-in and talks to GitHub for the app."), 1)
-			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-				stepButton(tr("Get GitHub CLI"), downloadIcon, true, func() {
+			factRow(githubIcon, tr("The GitHub CLI is missing"), tr("GitHub's own free tool keeps your sign-in and talks to GitHub for the app."), func() {
+				stepButton(tr("Get GitHub CLI"), downloadIcon, false, func() {
 					if a.openExternalURL != nil {
 						a.openExternalURL("https://cli.github.com")
 					}
 				}).Tooltip("https://cli.github.com")
-				stepButton(tr("Check again"), refreshIcon, false, func() { a.readGitReady(true); a.readGitHubSignIn() })
+				label := tr("Check again")
+				iconButton(label, label, refreshIcon, nil, func() { a.readGitReady(true); a.readGitHubSignIn() })
 			})
 		default:
-			title, text := tr("Not signed in"), host
+			title := tr("Not signed in to GitHub")
 			if l.who.SignedIn {
 				title = tr("Signed in")
 				if l.who.Account != "" {
 					title = trf("Signed in as %s", l.who.Account)
 				}
 			}
-			factRow(githubIcon, title, text, func() {
+			factRow(githubIcon, title, host, func() {
 				if l.who.SignedIn {
 					stateBadge(tr("Connected"), s.Palette.Success)
 					navButton(tr("Sign in again")).OnClick(handler(a.signInGitHub))
@@ -635,29 +714,30 @@ func (a *app) gitReadyAccountsTab() {
 				}
 				navPrimaryButton(tr("Sign in with the browser")).OnClick(handler(a.signInGitHub))
 			})
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(tr("Server")).Style(smallText(1), s.NoShrink(true))
-				input := textInput(bindFunc(func() string { return g.host }, func(v string) { g.host = v })).Placeholder("github.com")
-				input.OnSubmit(handler(a.readGitHubSignIn))
-				recordedField(input.Element).Label(tr("GitHub server")).Style(s.Width(220))
-			})
-			settingsSwitch("Let Git pull and push with this sign-in", "Adds gh to your Git configuration as the credential helper for this server", bind(&g.useForGit))
+			// What a first sign-in changes is in plain sight; later it is out of the way.
+			if l.who.SignedIn {
+				a.foldedSection("GitHub sign-in options", &g.optionsOpen, options)
+			} else {
+				options()
+			}
 		}
 	})
 	problemLine(func() string { return g.signInError })
-	ui.Divider()
-	setupHeading(tr("Other services"), tr("GitLab, Gitea, Forgejo, Bitbucket and Gerrit use an access token. It is kept in the system's keychain."))
-	ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-		stepButton(tr("Add an access token"), remotesIcon, false, a.openOtherAccount)
-	})
 }
 
 func (a *app) gitReadyKeysTab() {
 	g := &a.gitReady
 	services := currentServices()
-	setupHeading(tr("Your SSH keys"), tr("A key signs you in without a password, for addresses such as git@github.com. The public half goes to the server; the private one never leaves this computer."))
-	ui.Show(live(func() bool { return g.keysRead && len(g.keys) == 0 && !g.makingKey && g.keysError == "" }), func() {
-		factRow(keyIcon, tr("No SSH key yet"), tr("Make one, then add it to your account."), nil)
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+		ui.Text(tr("Your SSH keys")).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0))
+		iconButton("Refresh SSH keys", "Read the keys again", refreshIcon, func() bool { return g.keysReading }, func() { a.readSSHKeys("") })
+		iconButton("Open the .ssh folder", "Open the .ssh folder in the file manager", folderOpenIcon, func() bool { return g.keysFolder == "" }, func() { openFolder(g.keysFolder) })
+		stepButton(tr("Add existing key…"), keyIcon, false, a.addSSHKey).Tooltip(tr("Add a key from another folder to this list. The file stays where it is."))
+		stepButton(tr("New key"), plusIcon, false, a.beginSSHKey)
+	})
+	setupHeading("", tr("A key signs you in without a password, for addresses such as git@github.com. The public half goes to the server; the private one never leaves this computer."))
+	ui.Show(live(func() bool { return g.keysRead && len(g.keys) == 0 && g.keysError == "" }), func() {
+		factRow(keyIcon, tr("No SSH key yet"), tr("Make one, or add one you keep in another folder."), nil)
 	})
 	problemLine(func() string { return g.keysError })
 	type row struct {
@@ -682,19 +762,31 @@ func (a *app) gitReadyKeysTab() {
 			ui.Icon(keyIcon).Style(s.FontSize(17), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 			ui.Column().Style(s.Gap(3), s.Grow(1), s.MinWidth(0), s.Align(s.Start)).Children(func() {
 				ui.Text(r.key.Name()).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-				ui.Text(strings.Trim(r.key.Comment+" · "+r.key.Type, " ·")).Tooltip(r.key.Fingerprint).
+				ui.Text(sshKeyText(r.key, ui.Untrack(func() string { return g.keysFolder }))).Tooltip(strings.TrimSpace(r.key.Path+"\n"+r.key.Fingerprint)).
 					Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.Ellipsis("…"))
 			})
-			if !r.key.Found {
+			switch {
+			case r.key.Missing:
+				stateBadge(tr("Not found"), s.Palette.Danger)
+			case r.key.Configured:
+				stateBadge(tr("In SSH config"), s.Palette.Accent)
+			case !r.key.Found:
 				stateBadge(tr("Needs an identity"), s.Palette.Warning)
+			}
+			if r.key.Added {
+				rowIconButton(trf("Remove key %s from the list", r.key.Name()), "Remove from the list. The file is kept.", closeIcon, func() { a.forgetSSHKey(r.key.Path) })
+			}
+			if r.key.Missing {
+				return
+			}
+			rowIconButton(trf("Show key %s in folder", r.key.Name()), "Show in folder", folderIcon, func() { revealSavedFile(r.key.Path) })
+			if r.key.Public == "" {
+				return
 			}
 			rowIconButton(trf("Copy public key %s", r.key.Name()), "Copy the public key", copyIcon, func() { a.notifyCopied(services, "public key", r.key.Public) })
 		})
 	})
-	ui.Show(live(func() bool { return g.makingKey }), a.sshKeyForm, func() {
-		ui.Row().Children(func() { stepButton(tr("New key"), plusIcon, false, a.beginSSHKey) })
-	})
-	ui.Show(live(func() bool { return len(g.keys) > 0 && !g.makingKey }), func() {
+	ui.Show(live(func() bool { return len(g.keys) > 0 }), func() {
 		ui.Divider()
 		setupHeading(tr("Add it to a server and try it"), "")
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
@@ -702,14 +794,15 @@ func (a *app) gitReadyKeysTab() {
 			input.OnSubmit(handler(func() { a.trySSHKey("") }))
 			recordedField(input.Element).Label(tr("SSH server")).Style(s.Grow(1), s.MinWidth(140))
 			stepButton(tr("Copy key and open the page"), externalLinkIcon, false, func() {
-				if key, ok := g.chosenKey(); ok {
+				if key, ok := g.chosenKey(); ok && key.Public != "" {
 					a.notifyCopied(services, "public key", key.Public)
 					if page := sshKeysPage(g.keyHost); page != "" && a.openExternalURL != nil {
 						a.openExternalURL(page)
 					}
 				}
-			}).Tooltip(live(func() string { return sshKeysPage(g.keyHost) }))
-			navPrimaryButton(tr("Try the connection")).Disabled(live(func() bool { return g.trying })).OnClick(handler(func() { a.trySSHKey("") }))
+			}).Tooltip(live(func() string { return sshKeysPage(g.keyHost) })).
+				Disabled(live(func() bool { key, _ := g.chosenKey(); return key.Public == "" }))
+			navPrimaryButton(tr("Try the connection")).Disabled(live(func() bool { key, _ := g.chosenKey(); return g.trying || key.Missing })).OnClick(handler(func() { a.trySSHKey("") }))
 		})
 		ui.DynamicOn(live(func() *sshkeys.Result { return g.tried }), func(result *sshkeys.Result) {
 			if result != nil {
@@ -722,7 +815,7 @@ func (a *app) gitReadyKeysTab() {
 				settingsNote(tr("Connecting…"), 1)
 			})
 		})
-		ui.Show(live(func() bool { key, ok := g.chosenKey(); return ok && !key.Found }), func() {
+		ui.Show(live(func() bool { key, ok := g.chosenKey(); return ok && !key.Found && !key.Configured && !key.Missing }), func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(9, 12), tintedChip(s.Palette.Warning, 0.07, 0.3), cockpitRadius(2)).Children(func() {
 				ui.Text(tr("Git does not try a key of this name by itself. Give it to an identity, and that identity's repositories use it.")).
 					Style(s.Grow(1), s.MinWidth(0), smallText(1))
@@ -736,6 +829,15 @@ func (a *app) gitReadyKeysTab() {
 	})
 }
 
+// sshKeyText is the key's comment and type, and its folder where that is not .ssh.
+func sshKeyText(key sshkeys.Key, folder string) string {
+	parts := []string{key.Comment, key.Type}
+	if at := filepath.Dir(key.Path); folder != "" && !strings.EqualFold(at, folder) {
+		parts = append(parts, homeShortPath(at))
+	}
+	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" }), " · ")
+}
+
 func (a *app) sshResultView(result sshkeys.Result) {
 	g := &a.gitReady
 	host := ui.Untrack(func() string { return strings.TrimSpace(g.keyHost) })
@@ -743,7 +845,7 @@ func (a *app) sshResultView(result sshkeys.Result) {
 	switch result.Outcome {
 	case sshkeys.Connected:
 		color, icon = s.Palette.Success, checkCircleIcon
-	case sshkeys.UnknownHost, sshkeys.Refused, sshkeys.Locked:
+	case sshkeys.UnknownHost, sshkeys.Refused, sshkeys.Locked, sshkeys.Exposed:
 		color, icon = s.Palette.Warning, warningIcon
 	}
 	ui.Column().Role(ui.RoleStatus).Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12), tintedChip(color, 0.07, 0.3), cockpitRadius(2)).Children(func() {
@@ -765,27 +867,66 @@ func (a *app) sshResultView(result sshkeys.Result) {
 	})
 }
 
-func (a *app) sshKeyForm() {
+// sshKeyModal makes a key, over the setup.
+func (a *app) sshKeyModal() {
 	g := &a.gitReady
-	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(12), settingsCard(0.55, 3)).Children(func() {
-		field := func(row, hint string, value *string, secret bool) {
+	a.repositoryFormModalUnder(&g.makingKey, func() bool { return a.confirm != nil }, 540, "New SSH key", "It is made in the .ssh folder. Git finds id_ed25519 by itself.", keyIcon, func() {
+		// However it is closed, nothing typed stays.
+		ui.OnCleanup(safeEvent0(func() { g.passphrase, g.repeated = "", "" }))
+		field := func(row, hint string, value *string, secret bool, disabled func() bool) {
 			settingRowInfo(row, hint, func() {
 				input := textInput(bind(value)).Password(secret)
 				input.OnSubmit(handler(a.makeSSHKey))
-				recordedField(input.Element).Label(tr(row)).Style(s.Grow(1))
+				recordedField(input.Element).Label(tr(row)).Disabled(live(disabled)).Style(s.Grow(1))
 			})
 		}
-		field("File name", "It is made in the .ssh folder. Git finds id_ed25519 by itself.", &g.keyName, false)
-		field("New passphrase", "Protects the key if somebody gets the file. You then need an SSH agent, or Git cannot use the key. Leave it empty for none.", &g.passphrase, true)
-		ui.Show(live(func() bool { return g.passphrase != "" }), func() {
-			field("Repeat the passphrase", "", &g.repeated, true)
-		})
-		problemLine(func() string { return g.keyError })
-		ui.Row().Style(s.Justify(s.End), s.Gap(8)).Children(func() {
-			dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel new key")).OnClick(handler(func() {
-				g.makingKey, g.passphrase, g.repeated = false, "", ""
-			}))
+		always := func() bool { return false }
+		field("File name", "", &g.keyName, false, always)
+		field("New passphrase", "Protects the key if somebody gets the file. You then need an SSH agent, or Git cannot use the key. Leave it empty for none.", &g.passphrase, true, always)
+		// Always there, so that the dialog keeps its height.
+		field("Repeat the passphrase", "", &g.repeated, true, func() bool { return g.passphrase == "" })
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinHeight(38)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() { problemLine(func() string { return g.keyError }) })
+			dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel new key")).OnClick(handler(func() { g.makingKey = false }))
 			navPrimaryButton(tr("Make key")).Disabled(live(func() bool { return g.keyBusy })).OnClick(handler(a.makeSSHKey))
 		})
-	})
+	}, nil)
+}
+
+// gitHubSignInModal shows the code to enter, over the setup, until GitHub has it.
+func (a *app) gitHubSignInModal() {
+	g := &a.gitReady
+	services := currentServices()
+	// A press outside must not give up a sign-in that goes on in the browser.
+	a.repositoryFormModalUnder(&g.signOpen, func() bool { return true }, 460, "Sign in to GitHub", "", githubIcon, func() {
+		ui.OnCleanup(safeEvent0(func() {
+			if !g.signOpen {
+				a.cancelGitHubSignIn()
+			}
+		}))
+		ui.Column().Style(s.Width(s.Fill), s.Height(150), s.Align(s.Center), s.Justify(s.Center), s.Gap(14)).Children(func() {
+			ui.DynamicOn(live(func() repository.GitHubCode { return g.code }), func(code repository.GitHubCode) {
+				if code.Code == "" {
+					ui.Spinner().Label(tr("Working"))
+					settingsNote(tr("Asking GitHub for a code…"), 0)
+					return
+				}
+				ui.Text(tr("Enter this code on GitHub")).Style(s.FontWeight(s.Bold))
+				ui.Text(code.Code).Label(code.Code).Style(s.Font("monospace"), s.FontSize(32), s.FontWeight(s.Bold), s.TextColor(s.Palette.Accent), s.SingleLine(true))
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Spinner().Style(s.FontSize(13)).Label(tr("Working"))
+					settingsNote(tr("Waiting for you to finish in the browser…"), 1)
+				})
+			})
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+			dialogSecondaryButton(tr("Cancel")).Label(tr("Cancel sign-in")).OnClick(handler(a.cancelGitHubSignIn))
+			stepButton(tr("Copy code and open GitHub"), externalLinkIcon, true, func() {
+				services.WriteClipboard(g.code.Code)
+				if a.openExternalURL != nil {
+					a.openExternalURL(g.code.URL)
+				}
+			}).Disabled(live(func() bool { return g.code.Code == "" }))
+		})
+	}, nil)
 }

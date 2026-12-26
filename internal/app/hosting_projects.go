@@ -340,7 +340,8 @@ type hostedProject struct{ remote, path, page string }
 func (a *app) hostedProjects() []hostedProject {
 	page := a.requestProjectPage()
 	provider := a.hostedProvider()
-	if page == "" || provider == "" || provider == hostingProviderGerrit || a.location.IsRemote() {
+	if page == "" || provider == "" || provider == hostingProviderGerrit ||
+		a.location.IsRemote() && a.chosenHostingRoute() != repository.HostingRouteThrough && a.chosenHostingRoute() != repository.HostingRouteHere {
 		// On an SSH host gh and glab run there, with settings of their own.
 		return nil
 	}

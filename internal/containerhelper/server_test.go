@@ -5,6 +5,7 @@ package containerhelper_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -195,5 +196,37 @@ func TestHelperEndsBackgroundJobsWithTheirTerminal(t *testing.T) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 			t.Fatal("the job is still running")
 		}
+	}
+}
+
+func TestHelperForwardsToWhatItCanReach(t *testing.T) {
+	client := connect(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		// Answers only once the other side has said it all.
+		asked, _ := io.ReadAll(conn)
+		_, _ = conn.Write(append([]byte("heard "), asked...))
+	}()
+	conn, err := client.DialContext(t.Context(), "tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_, _ = conn.Write([]byte("hello"))
+	_ = conn.(interface{ CloseWrite() error }).CloseWrite()
+	if answer, err := io.ReadAll(conn); err != nil || string(answer) != "heard hello" {
+		t.Errorf("answer = %q, %v", answer, err)
+	}
+	_ = listener.Close()
+	if _, err := client.DialContext(t.Context(), "tcp", listener.Addr().String()); !errors.Is(err, sshworkspace.ErrNotReachedFromThere) {
+		t.Errorf("a closed port = %v", err)
 	}
 }

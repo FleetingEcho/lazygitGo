@@ -20,7 +20,7 @@ func (a *app) identitySettings() {
 	a.scanRepositoryAuthors()
 	settingsSection(func() {
 		settingsGroup(identityIcon, "Git identities", "Who your commits are from, by folder or by server", func() {
-			iconTextButton("Git setup", "Git, identity, accounts and SSH keys of this computer", gitIcon, false, func() { a.openGitReady(gitReadyGit) })
+			iconTextButton("Git setup", "Git, hosting, identity and SSH keys", gitIcon, false, func() { a.openGitReady(gitReadyGit) })
 			iconTextButton("Add identity", "Add a name and email, and where to use them", plusIcon, false, func() {
 				name := ""
 				if len(a.identity.set.Identities) > 0 {
@@ -180,7 +180,7 @@ func (a *app) identityRulesForm() {
 
 // identityModal says who this repository commits as and why, and changes it.
 func (a *app) identityModal() {
-	covered := func() bool { return a.settingsUI.open || a.confirm != nil || a.identity.formOpen }
+	covered := func() bool { return a.settingsUI.open || a.confirm != nil || a.identity.formOpen || a.gitReady.open }
 	a.repositoryFormModalUnder(&a.identity.open, covered, 520, "Git identity", "Who commits in this repository are from", identityIcon, a.identityBody, nil)
 }
 
@@ -234,6 +234,11 @@ func (a *app) identityBody() {
 		ui.Show(live(func() bool { return source().Scope == "local" }), func() {
 			navButton(tr("Follow my rules")).Tooltip(tr("Remove this repository's own name, email and signing key")).
 				Disabled(live(func() bool { return a.actionBusy })).OnClick(handler(a.followIdentityRules))
+		})
+		ui.Show(live(func() bool { _, elsewhere := a.gitMachine(); return elsewhere }), func() {
+			navButton(tr("Default there…")).Label(tr("Default author of that machine")).
+				Tooltip(tr("Set the name and email for every repository on that machine")).
+				OnClick(handler(func() { a.openMachineGitReady(gitReadyIdentity) }))
 		})
 		navPrimaryButton(tr("Manage identities")).OnClick(handler(a.manageIdentities))
 	})

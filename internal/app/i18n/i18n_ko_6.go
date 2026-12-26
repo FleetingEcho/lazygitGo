@@ -968,7 +968,7 @@ func addKo6Words(all catalogSet) {
 		"Track file": "파일 추적",
 		"jj keeps this file from now on, although an ignore rule matches it.": "무시 규칙에 해당하더라도 앞으로 jj가 이 파일을 유지합니다.",
 		"Set up Git hosting": "Git 호스팅 설정",
-		"To see pull requests here, connect this repository's host in Git hosting settings. GitHub, GitLab, Bitbucket and Gitea are supported.": "여기에서 풀 리퀘스트를 보려면 Git 호스팅 설정에서 이 저장소의 호스트를 연결하세요. GitHub, GitLab, Bitbucket, Gitea를 지원합니다.",
+		"To see pull requests here, connect this repository's host in Git setup. GitHub, GitLab, Bitbucket and Gitea are supported.": "여기에서 풀 리퀘스트를 보려면 Git 설정에서 이 저장소의 호스트를 연결하세요. GitHub, GitLab, Bitbucket, Gitea를 지원합니다.",
 		"Edit conflict markers":      "충돌 표시 편집",
 		"Keep the first side":        "첫 번째 쪽 유지",
 		"Keep the second side":       "두 번째 쪽 유지",

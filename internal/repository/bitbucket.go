@@ -74,7 +74,7 @@ func (t bitbucketTarget) repositoryPath() string {
 func (t bitbucketTarget) expand(endpoint string) (string, error) {
 	if strings.Contains(endpoint, "{repository}") || strings.Contains(endpoint, "{owner}") || strings.Contains(endpoint, "{slug}") {
 		if t.owner == "" || t.slug == "" {
-			return "", fmt.Errorf("%w: bitbucket could not tell which repository to use; set the project (workspace/repository) in Git hosting settings", ErrPullRequestSetup)
+			return "", fmt.Errorf("%w: bitbucket could not tell which repository to use; set the project (workspace/repository) in Git setup", ErrPullRequestSetup)
 		}
 	}
 	endpoint = strings.ReplaceAll(endpoint, "{repository}", t.repositoryPath())
@@ -401,20 +401,20 @@ func bitbucketRefusal(target bitbucketTarget, status int, data []byte) (string, 
 	}
 	switch {
 	case status == http.StatusForbidden && strings.Contains(message, "Basic Authentication has been disabled"):
-		return string(data), fmt.Errorf("%w: bitbucket: %s (HTTP %d). Enter the HTTP access token alone, without a username, in Git hosting settings",
+		return string(data), fmt.Errorf("%w: bitbucket: %s (HTTP %d). Enter the HTTP access token alone, without a username, in Git setup",
 			ErrPullRequestSetup, message, status)
 	case status == http.StatusUnauthorized && target.token != "" && bytes.Contains(data, []byte("AuthorisationException")):
 		// Data Center's word for a known account that may not do this.
 		return string(data), fmt.Errorf("bitbucket: %s (HTTP 403)", message)
 	case (status == http.StatusUnauthorized || status == http.StatusForbidden) && target.token == "":
-		return string(data), fmt.Errorf("%w: bitbucket: an access token is required: %s (HTTP %d). Add a Bitbucket access token in Git hosting settings",
+		return string(data), fmt.Errorf("%w: bitbucket: an access token is required: %s (HTTP %d). Add a Bitbucket access token in Git setup",
 			ErrPullRequestSetup, message, status)
 	case status == http.StatusUnauthorized:
-		return string(data), fmt.Errorf("%w: bitbucket: %s (HTTP %d). Add a Bitbucket access token in Git hosting settings",
+		return string(data), fmt.Errorf("%w: bitbucket: %s (HTTP %d). Add a Bitbucket access token in Git setup",
 			ErrPullRequestSetup, message, status)
 	case status == http.StatusNotFound && target.token == "":
 		// Bitbucket hides private repositories from anonymous requests.
-		return string(data), fmt.Errorf("bitbucket: %s (HTTP %d). If the repository is private, add a Bitbucket access token in Git hosting settings",
+		return string(data), fmt.Errorf("bitbucket: %s (HTTP %d). If the repository is private, add a Bitbucket access token in Git setup",
 			message, status)
 	}
 	return string(data), fmt.Errorf("bitbucket: %s (HTTP %d)", message, status)

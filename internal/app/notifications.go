@@ -130,8 +130,8 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		a.notifyToast(appToast{
 			kind:        "info",
 			title:       "Set up Git hosting",
-			description: tr("To see pull requests here, connect this repository's host in Git hosting settings. GitHub, GitLab, Bitbucket and Gitea are supported."),
-			action:      "Git hosting settings",
+			description: tr("To see pull requests here, connect this repository's host in Git setup. GitHub, GitLab, Bitbucket and Gitea are supported."),
+			action:      "Git setup",
 			onAction:    a.openHostingAccess,
 			timeout:     12 * time.Second,
 		})
@@ -143,8 +143,8 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		a.notifyToast(appToast{
 			kind:        "info",
 			title:       "Set up Gitea access",
-			description: tr("Add a Gitea access token, or the repository's owner/repository, in Git hosting settings, then retry. The server's answer is in the command log."),
-			action:      "Git hosting settings",
+			description: tr("Add a Gitea access token, or the repository's owner/repository, in Git setup, then retry. The server's answer is in the command log."),
+			action:      "Git setup",
 			onAction:    a.openHostingAccess,
 			moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
 			timeout:     12 * time.Second,
@@ -153,12 +153,12 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 	}
 	if errors.Is(err, repository.ErrPullRequestSetup) && strings.Contains(strings.ToLower(err.Error()), "bitbucket") {
 		// Bitbucket has no CLI to install or sign in to: access comes from a
-		// token saved in Git hosting settings.
+		// token saved in Git setup.
 		a.notifyToast(appToast{
 			kind:        "info",
 			title:       "Set up Bitbucket access",
-			description: tr("Add a Bitbucket access token, or the repository's workspace/repository, in Git hosting settings, then retry. The server's answer is in the command log."),
-			action:      "Git hosting settings",
+			description: tr("Add a Bitbucket access token, or the repository's workspace/repository, in Git setup, then retry. The server's answer is in the command log."),
+			action:      "Git setup",
 			onAction:    a.openHostingAccess,
 			moreActions: []appToastAction{{label: "View log", onAction: a.openGitCommandLog}},
 			timeout:     12 * time.Second,
@@ -176,7 +176,7 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 			description: trf("Install %s or sign in with '%s auth login', then retry. The CLI output is in the command log.", tool, tool),
 			action:      "View log",
 			onAction:    a.openGitCommandLog,
-			moreActions: []appToastAction{{label: "Set gh/glab path", onAction: a.openHostingToolPaths}},
+			moreActions: []appToastAction{{label: trf("Set %s path", tool), onAction: func() { a.openHostingToolPath(tool) }}},
 			timeout:     12 * time.Second,
 		})
 		return

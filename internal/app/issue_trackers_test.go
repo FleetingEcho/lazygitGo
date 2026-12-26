@@ -236,7 +236,7 @@ func TestIssuesButtonOpensTheChosenTracker(t *testing.T) {
 func TestIssueTrackerDialog(t *testing.T) {
 	a := issueSettingsApp(t, "one")
 	tester := ui.NewTester(func() {
-		a.hostingAccessModal()
+		a.gitReadyModal()
 		a.issueTrackerEditorModal()
 		a.issueSuggestion()
 	}, 1000, 900)
@@ -281,7 +281,7 @@ func TestIssueTrackerDialog(t *testing.T) {
 		t.Fatalf("saved row = %+v %v %q", row, ok, tester.Texts())
 	}
 	shot("tracker-list")
-	a.closeHostingAccess()
+	a.closeGitReady()
 	useIssueRepository(a, "two")
 	frame()
 	shot("tracker-suggestion")

@@ -29,7 +29,7 @@ var statusToolbarActions = []toolbarAction{
 	{id: "language-servers", label: "Language servers"},
 	{id: "terminal", label: "Toggle terminal"},
 	{id: "activity", label: "Activity & recovery"},
-	{id: "pull-requests", label: "Git hosting settings"},
+	{id: "pull-requests", label: "Git setup"},
 	{id: "keyboard-shortcuts", label: "Keyboard shortcuts"},
 	{id: "docs", label: "Documentation"},
 	{id: "command-log", label: "Command log"},

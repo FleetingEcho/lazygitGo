@@ -357,8 +357,8 @@ func (a *app) changeRequestListBody(state requestListState) {
 	case requestListFailed:
 		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
 			title := state.title
-			guidance := "Check your Git hosting settings, then click Refresh to try again."
-			buttonLabel := "Git hosting settings"
+			guidance := "Check your Git setup, then click Refresh to try again."
+			buttonLabel := "Git setup"
 			said := state.said
 			if state.remedy != "" {
 				guidance = state.remedy

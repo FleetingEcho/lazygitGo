@@ -120,7 +120,7 @@ func openLivePages(t *testing.T, provider repository.PullRequestProvider, repo s
 	if at, err := url.Parse(given["GITLAB_REPO"]); err == nil && at.Host != "" {
 		given["GITLAB_URL"], given["GITLAB_REPO"] = at.Scheme+"://"+at.Host, strings.Trim(at.Path, "/")
 	}
-	// A server with a token has it from an account in Git hosting settings; gh
+	// A server with a token has it from an account in Git setup; gh
 	// and glab use their own sign-in.
 	a.sshSecretBackend = &fakeSSHKeychain{}
 	for _, server := range []string{"GITEA", "BITBUCKET", "GITLAB"} {

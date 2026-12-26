@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
@@ -32,7 +33,9 @@ type gitReadyReads struct {
 	install      func(context.Context, repository.GitInstaller) error
 	gitHub       func(context.Context, string) repository.GitHubSignIn
 	signIn       func(context.Context, string, bool, func(repository.GitHubCode)) error
-	keys         func() ([]sshkeys.Key, error)
+	keys         func(identities, added []string) ([]sshkeys.Key, error)
+	readKey      func(path string) (sshkeys.Key, error)
+	keysFolder   func() string
 	generate     func(name, comment, passphrase string) (sshkeys.Key, error)
 	try          func(ctx context.Context, host, key, trust string) sshkeys.Result
 	fullName     func() string
@@ -51,14 +54,25 @@ var gitReady = gitReadyReads{
 	install: func(ctx context.Context, installer repository.GitInstaller) error {
 		return installer.Install(ctx)
 	},
-	gitHub: repository.ReadGitHubSignIn,
-	signIn: repository.SignInGitHub,
-	keys: func() ([]sshkeys.Key, error) {
+	gitHub:  repository.ReadGitHubSignIn,
+	signIn:  repository.SignInGitHub,
+	readKey: sshkeys.Read,
+	keys: func(identities, added []string) ([]sshkeys.Key, error) {
 		directory, err := sshkeys.Directory()
 		if err != nil {
 			return nil, err
 		}
-		return sshkeys.List(directory)
+		return sshkeys.Gather(directory, identities, added)
+	},
+	keysFolder: func() string {
+		directory, err := sshkeys.Directory()
+		if err != nil {
+			return ""
+		}
+		if info, err := os.Stat(directory); err != nil || !info.IsDir() {
+			return ""
+		}
+		return directory
 	},
 	generate: func(name, comment, passphrase string) (sshkeys.Key, error) {
 		directory, err := sshkeys.Directory()
@@ -86,11 +100,16 @@ type gitReadyTab int
 const (
 	gitReadyGit gitReadyTab = iota
 	gitReadyIdentity
-	gitReadyAccounts
+	gitReadyHosting
 	gitReadyKeys
+	// gitReadyPush is only there for the workspace's machine.
+	gitReadyPush
 )
 
 type gitReadyState struct {
+	// there is the machine of the open workspace, if that is another one.
+	there gitMachineState
+
 	read, reading bool
 	token         uint64
 	search        repository.GitSearch
@@ -127,29 +146,36 @@ type gitReadyState struct {
 	explanation  gitidentity.Explanation
 	explainError string
 
-	host        string
-	gitHub      repository.GitHubSignIn
-	gitHubRead  bool
-	useForGit   bool
+	host       string
+	gitHub     repository.GitHubSignIn
+	gitHubRead bool
+	useForGit  bool
+	// optionsOpen unfolds the options of a sign-in that is there.
+	optionsOpen bool
 	signing     context.CancelFunc
+	// signOpen shows the dialog with the code while signing.
+	signOpen    bool
 	signSerial  uint64
 	code        repository.GitHubCode
 	signInError string
 
-	keys       []sshkeys.Key
-	keysRead   bool
-	keysError  string
-	key        string
-	makingKey  bool
-	keyBusy    bool
-	keyName    string
-	passphrase string
-	repeated   string
-	keyError   string
-	keyHost    string
-	trying     bool
-	trySerial  uint64
-	tried      *sshkeys.Result
+	keys     []sshkeys.Key
+	keysRead bool
+	// keysReading is a read under way, and keysFolder the .ssh folder, if there is one.
+	keysReading bool
+	keysFolder  string
+	keysError   string
+	key         string
+	makingKey   bool
+	keyBusy     bool
+	keyName     string
+	passphrase  string
+	repeated    string
+	keyError    string
+	keyHost     string
+	trying      bool
+	trySerial   uint64
+	tried       *sshkeys.Result
 }
 
 // gitIssue is what is wrong with the Git of this computer.
@@ -282,14 +308,23 @@ func (a *app) readGitReady(thorough bool) {
 // user may have installed or configured something meanwhile.
 func (a *app) recheckGitReady() {
 	g := &a.gitReady
+	if there := &g.there; g.open && there.chosen {
+		if !there.reading && (!there.read || !there.state.Ready()) {
+			a.readGitMachine()
+		}
+		return
+	}
 	if !g.read || g.reading || g.saving || g.installing {
 		return
 	}
 	if !g.usable() || g.asked && !g.knowsAuthor() {
 		a.readGitReady(true)
 	}
-	if g.open && g.tab == gitReadyAccounts && g.signing == nil && !g.gitHub.SignedIn {
+	if g.open && g.tab == gitReadyHosting && g.signing == nil && !g.gitHub.SignedIn {
 		a.readGitHubSignIn()
+	}
+	if g.open && g.tab == gitReadyKeys {
+		a.readSSHKeys("")
 	}
 }
 
@@ -327,17 +362,10 @@ var emailShape = regexp.MustCompile(`^[^\s@<>]+@[^\s@<>]+$`)
 func (a *app) saveAuthor() {
 	g := &a.gitReady
 	name, email := strings.TrimSpace(g.name), strings.TrimSpace(g.email)
-	switch {
-	case g.saving:
+	if g.saving {
 		return
-	case name == "" || email == "":
-		g.formError = tr("Enter a name and an email.")
-		return
-	case !emailShape.MatchString(email) || strings.ContainsAny(name, "<>\r\n"):
-		g.formError = tr("That does not look like an email address.")
-		if emailShape.MatchString(email) {
-			g.formError = tr("The name cannot contain < or >.")
-		}
+	}
+	if g.formError = authorProblem(name, email); g.formError != "" {
 		return
 	}
 	g.saving, g.formError = true, ""
@@ -423,6 +451,9 @@ func (a *app) openGitReady(tab gitReadyTab) {
 	g := &a.gitReady
 	g.open, g.path, g.pathError = true, a.settings.GitPath, ""
 	g.explained, g.explainError = false, ""
+	// A new look at the machine; reads for an earlier one are too late.
+	machine, _ := a.gitMachine()
+	g.there = gitMachineState{machine: machine, token: g.there.token + 1, pushToken: g.there.pushToken + 1}
 	a.readGitReady(true)
 	a.chooseGitReadyTab(tab)
 }
@@ -430,10 +461,16 @@ func (a *app) openGitReady(tab gitReadyTab) {
 func (a *app) chooseGitReadyTab(tab gitReadyTab) {
 	g := &a.gitReady
 	g.tab = tab
+	if g.there.chosen {
+		return
+	}
 	switch tab {
 	case gitReadyIdentity:
 		a.scanRepositoryAuthors()
-	case gitReadyAccounts:
+	case gitReadyHosting:
+		if !a.hostingAccess.open {
+			a.loadHostingAccess(a.hostingRepository())
+		}
 		if g.host == "" {
 			g.host, g.useForGit = "github.com", true
 		}
@@ -449,6 +486,7 @@ func (a *app) chooseGitReadyTab(tab gitReadyTab) {
 func (a *app) closeGitReady() {
 	g := &a.gitReady
 	a.cancelGitHubSignIn()
+	a.closeHostingAccess()
 	g.open, g.makingKey = false, false
 	g.passphrase, g.repeated = "", ""
 }
@@ -663,7 +701,7 @@ func (a *app) signInGitHub() {
 	ctx, cancel := context.WithTimeout(context.Background(), 16*time.Minute)
 	g.signSerial++
 	serial := g.signSerial
-	g.signing, g.signInError, g.code = cancel, "", repository.GitHubCode{}
+	g.signing, g.signOpen, g.signInError, g.code = cancel, true, "", repository.GitHubCode{}
 	useForGit, signIn := g.useForGit, gitReady.signIn
 	go func() {
 		defer a.recoverBackground()
@@ -680,7 +718,7 @@ func (a *app) signInGitHub() {
 			if g.signSerial != serial {
 				return
 			}
-			g.signing, g.code = nil, repository.GitHubCode{}
+			g.signing, g.signOpen, g.code = nil, false, repository.GitHubCode{}
 			switch {
 			case errors.Is(err, repository.ErrSignInExpired), errors.Is(err, context.DeadlineExceeded):
 				g.signInError = tr("The code expired. Try again.")
@@ -700,29 +738,33 @@ func (a *app) cancelGitHubSignIn() {
 	if g.signing != nil {
 		g.signSerial++
 		g.signing()
-		g.signing, g.code = nil, repository.GitHubCode{}
+		g.signing, g.signOpen, g.code = nil, false, repository.GitHubCode{}
 	}
-}
-
-// openOtherAccount goes on to the profiles, which hold the other services' tokens.
-func (a *app) openOtherAccount() {
-	a.closeGitReady()
-	if a.settingsUI.open {
-		// It would cover the profiles.
-		a.closeSettings()
-	}
-	a.openHostingAccess()
 }
 
 // readSSHKeys lists the keys and chooses one: the given one, or the one chosen
 // before while it is there.
 func (a *app) readSSHKeys(choose string) {
-	read := gitReady.keys
+	g := &a.gitReady
+	if g.keysReading && choose == "" {
+		return
+	}
+	g.keysReading = true
+	read, folder := gitReady.keys, gitReady.keysFolder
+	added := slices.Clone(a.settings.SSHKeyPaths)
+	var identities []string
+	for _, identity := range a.identity.set.Identities {
+		if identity.SSHKey != "" {
+			identities = append(identities, expandHome(identity.SSHKey))
+		}
+	}
 	go func() {
 		defer a.recoverBackground()
-		keys, err := read()
+		keys, err := read(identities, added)
+		directory := folder()
 		a.update(func() {
 			g := &a.gitReady
+			g.keysReading, g.keysFolder = false, directory
 			g.keys, g.keysRead, g.keysError = keys, true, ""
 			if err != nil {
 				g.keysError = safeError(err)
@@ -738,6 +780,51 @@ func (a *app) readSSHKeys(choose string) {
 			}
 		})
 	}()
+}
+
+// addSSHKey puts a key from anywhere in the list. The file stays where it is.
+func (a *app) addSSHKey() {
+	options := mygo.OpenDialogOptions{Parent: a.window, Title: tr("Choose a private SSH key"), ButtonLabel: tr("Add"), ShowHiddenFiles: true}
+	read := gitReady.readKey
+	go func() {
+		defer a.recoverBackground()
+		paths, err := chooseRepositoryFolder(options)
+		if err == nil && len(paths) == 0 {
+			return
+		}
+		var key sshkeys.Key
+		if err == nil {
+			key, err = read(paths[0])
+		}
+		a.update(func() {
+			g := &a.gitReady
+			switch {
+			case errors.Is(err, sshkeys.ErrNotKey), errors.Is(err, sshkeys.ErrPuTTY):
+				g.keysError = tr(err.Error())
+				return
+			case err != nil:
+				g.keysError = safeError(err)
+				return
+			}
+			choose := key.Path
+			if i := slices.IndexFunc(g.keys, func(known sshkeys.Key) bool { return sshkeys.SameFile(known.Path, key.Path) }); i >= 0 {
+				choose = g.keys[i].Path
+			} else {
+				a.settings.SSHKeyPaths = append(slices.Clone(a.settings.SSHKeyPaths), key.Path)
+				a.saveSettings()
+			}
+			a.forgetTry()
+			a.readSSHKeys(choose)
+		})
+	}()
+}
+
+// forgetSSHKey takes an added key off the list, and leaves its file alone.
+func (a *app) forgetSSHKey(path string) {
+	a.settings.SSHKeyPaths = slices.DeleteFunc(slices.Clone(a.settings.SSHKeyPaths), func(added string) bool { return sshkeys.SameFile(added, path) })
+	a.saveSettings()
+	a.forgetTry()
+	a.readSSHKeys(a.gitReady.key)
 }
 
 func (g *gitReadyState) chosenKey() (sshkeys.Key, bool) {
@@ -836,6 +923,8 @@ func sshResultText(result sshkeys.Result, host string) string {
 		return trf("%s does not know this key yet. Copy the public key and add it to your account there.", host)
 	case sshkeys.Locked:
 		return tr("The server knows this key, but it has a passphrase. Add it to your SSH agent so that Git can use it.")
+	case sshkeys.Exposed:
+		return tr("SSH refuses this key because other users of this computer can read the file. Allow only yourself to read it, or move it to the .ssh folder.")
 	case sshkeys.Unreachable:
 		return trf("%s did not answer. Check the connection, VPN or proxy; some networks block SSH.", host)
 	case sshkeys.NoSSH:
@@ -882,5 +971,8 @@ func (a *app) giveKeyToIdentity(key sshkeys.Key) {
 	}
 	a.openIdentityForm(identity)
 }
+
+// openFolder opens a folder in the file manager. Tests replace it.
+var openFolder = func(path string) { mygo.Shell.OpenPath(path) }
 
 func homeSlashPath(path string) string { return filepath.ToSlash(homeShortPath(path)) }

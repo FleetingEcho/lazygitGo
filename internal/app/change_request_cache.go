@@ -53,7 +53,7 @@ type changeRequestCache struct {
 // the answers belong to.
 func (a *app) changeRequestCacheScope() string {
 	key := a.remoteWebRepositoryKey()
-	return key + "\x00" + a.settings.HostingBindings[hostingBindingKey(key)].ProfileID + "\x00"
+	return key + "\x00" + a.settings.HostingBindings[hostingBindingKey(key)].ProfileID + "\x00" + string(a.chosenHostingRoute()) + "\x00"
 }
 
 func (a *app) changeRequestListKey(query forge.Query) string {

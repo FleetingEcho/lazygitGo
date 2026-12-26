@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/gitidentity"
@@ -31,10 +32,12 @@ func quietGitReady() gitReadyReads {
 		signIn: func(context.Context, string, bool, func(repository.GitHubCode)) error {
 			return errors.New("not in a test")
 		},
-		keys:     func() ([]sshkeys.Key, error) { return nil, nil },
-		generate: func(string, string, string) (sshkeys.Key, error) { return sshkeys.Key{}, errors.New("not in a test") },
-		try:      func(context.Context, string, string, string) sshkeys.Result { return sshkeys.Result{} },
-		fullName: func() string { return "" },
+		readKey:    func(string) (sshkeys.Key, error) { return sshkeys.Key{}, sshkeys.ErrNotKey },
+		keys:       func([]string, []string) ([]sshkeys.Key, error) { return nil, nil },
+		keysFolder: func() string { return "" },
+		generate:   func(string, string, string) (sshkeys.Key, error) { return sshkeys.Key{}, errors.New("not in a test") },
+		try:        func(context.Context, string, string, string) sshkeys.Result { return sshkeys.Result{} },
+		fullName:   func() string { return "" },
 	}
 }
 
@@ -213,7 +216,7 @@ func TestGitHubSignInShowsTheCodeAndCanBeCancelled(t *testing.T) {
 			return ctx.Err()
 		}
 	})
-	h.a.openGitReady(gitReadyAccounts)
+	h.a.openGitReady(gitReadyHosting)
 	h.wait("the account", func() bool { return h.a.gitReady.gitHubRead })
 	h.click("Sign in with the browser")
 	h.wait("the code", func() bool { return h.a.gitReady.code.Code != "" })
@@ -224,10 +227,42 @@ func TestGitHubSignInShowsTheCodeAndCanBeCancelled(t *testing.T) {
 	if opened != "https://github.com/login/device" {
 		t.Fatalf("opened %q", opened)
 	}
-	h.click("Close Git setup")
+	h.click("Close Sign in to GitHub")
 	<-ended
 	if h.a.gitReady.signing != nil || h.a.gitReady.signInError != "" {
 		t.Fatalf("closing left the sign-in: %q", h.a.gitReady.signInError)
+	}
+}
+
+func TestAccessTokensAreInTheGitSetup(t *testing.T) {
+	h := newGitReadyHarness(t, 1280, 800, func(reads *gitReadyReads, _ *app) {
+		reads.search = func(context.Context) repository.GitSearch { return repository.GitSearch{Current: readyGit} }
+	})
+	h.a.openGitReady(gitReadyHosting)
+	h.wait("the account", func() bool { return h.a.gitReady.gitHubRead })
+	h.has("Connect your own Git server")
+	h.click("Add a GitLab server")
+	if state := &h.a.hostingAccess; !state.editing || state.provider != hostingProviderGitLab || state.url != "" {
+		t.Fatalf("a GitLab server: editing %v, %q at %q", state.editing, state.provider, state.url)
+	}
+	h.click("Close editor and return to configurations")
+	h.click("Add server")
+	if !h.a.gitReady.open || !h.a.hostingAccess.editing {
+		t.Fatalf("setup open = %v, editing = %v", h.a.gitReady.open, h.a.hostingAccess.editing)
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "ready-token", h.tt)
+	}
+	// Leaving the editor keeps the setup, and leaving the setup forgets the rest.
+	h.click("Close editor and return to configurations")
+	if !h.a.gitReady.open || h.a.hostingAccess.editing {
+		t.Fatal("the setup went with the editor")
+	}
+	h.tt.Key(0, ui.KeyEscape)
+	redraw()
+	h.tt.Frame()
+	if h.a.gitReady.open || h.a.hostingAccess.open {
+		t.Fatalf("after Escape: setup open = %v, tokens open = %v", h.a.gitReady.open, h.a.hostingAccess.open)
 	}
 }
 
@@ -236,7 +271,7 @@ func TestSSHKeyIsMadeAndTried(t *testing.T) {
 	var tries []string
 	h := newGitReadyHarness(t, 1280, 900, func(reads *gitReadyReads, _ *app) {
 		reads.search = func(context.Context) repository.GitSearch { return repository.GitSearch{Current: readyGit} }
-		reads.keys = func() ([]sshkeys.Key, error) { return slices.Clone(keys), nil }
+		reads.keys = func([]string, []string) ([]sshkeys.Key, error) { return slices.Clone(keys), nil }
 		reads.generate = func(name, comment, passphrase string) (sshkeys.Key, error) {
 			key := sshkeys.Key{Path: "/home/ada/.ssh/" + name, Public: "ssh-ed25519 AAAA", Type: "ed25519", Found: name == "id_ed25519"}
 			keys = append(keys, key)
@@ -253,6 +288,19 @@ func TestSSHKeyIsMadeAndTried(t *testing.T) {
 	h.a.openGitReady(gitReadyKeys)
 	h.wait("the keys", func() bool { return h.a.gitReady.keysRead })
 	h.has("No SSH key yet")
+	reads := 0
+	gitReady.keys = func([]string, []string) ([]sshkeys.Key, error) { reads++; return slices.Clone(keys), nil }
+	gitReady.keysFolder = func() string { return "/home/ada/.ssh" }
+	h.click("Refresh SSH keys")
+	h.wait("the refresh", func() bool { return !h.a.gitReady.keysReading })
+	open := openFolder
+	t.Cleanup(func() { openFolder = open })
+	var opened string
+	openFolder = func(path string) { opened = path }
+	h.click("Open the .ssh folder")
+	if reads != 1 || opened != "/home/ada/.ssh" {
+		t.Fatalf("reads = %d, opened %q", reads, opened)
+	}
 	h.click("New key")
 	h.a.gitReady.passphrase = "one"
 	h.click("Make key")
@@ -275,6 +323,46 @@ func TestSSHKeyIsMadeAndTried(t *testing.T) {
 	h.a.beginSSHKey()
 	if h.a.gitReady.keyName != "id_ed25519_github" {
 		t.Fatalf("second key = %q", h.a.gitReady.keyName)
+	}
+}
+
+func TestSSHKeyFromAnotherFolderIsKeptInTheList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "work key")
+	h := newGitReadyHarness(t, 1280, 900, func(reads *gitReadyReads, _ *app) {
+		reads.search = func(context.Context) repository.GitSearch { return repository.GitSearch{Current: readyGit} }
+		reads.readKey = func(chosen string) (sshkeys.Key, error) {
+			if chosen != path {
+				return sshkeys.Key{}, sshkeys.ErrPuTTY
+			}
+			return sshkeys.Key{Path: path}, nil
+		}
+		reads.keys = func(_, added []string) (keys []sshkeys.Key, _ error) {
+			for _, path := range added {
+				keys = append(keys, sshkeys.Key{Path: path, Type: "ed25519", Added: true})
+			}
+			return keys, nil
+		}
+	})
+	choose := chooseRepositoryFolder
+	t.Cleanup(func() { chooseRepositoryFolder = choose })
+	chosen := "other.ppk"
+	chooseRepositoryFolder = func(mygo.OpenDialogOptions) ([]string, error) { return []string{chosen}, nil }
+	h.a.openGitReady(gitReadyKeys)
+	h.wait("the keys", func() bool { return h.a.gitReady.keysRead })
+	h.click("Add existing key…")
+	h.wait("the refusal", func() bool { return h.a.gitReady.keysError != "" })
+	chosen = path
+	for range 2 {
+		h.click("Add existing key…")
+		h.wait("the key", func() bool { return h.a.gitReady.key == path && !h.a.gitReady.keysReading })
+	}
+	if kept := loadAppSettings(h.a.pathUserData).SSHKeyPaths; !slices.Equal(kept, []string{path}) {
+		t.Fatalf("kept %q", kept)
+	}
+	h.click("Remove key work key from the list")
+	h.wait("the removal", func() bool { return len(h.a.gitReady.keys) == 0 })
+	if kept := loadAppSettings(h.a.pathUserData).SSHKeyPaths; len(kept) != 0 {
+		t.Fatalf("still kept %q", kept)
 	}
 }
 
@@ -351,15 +439,16 @@ func TestGitReadyScreenshots(t *testing.T) {
 			return gitidentity.Author{Name: home.Name, Email: home.Email}, nil
 		}
 		reads.gitHub = func(context.Context, string) repository.GitHubSignIn { return repository.GitHubSignIn{Tool: true} }
-		reads.keys = func() ([]sshkeys.Key, error) {
-			return []sshkeys.Key{{Path: "/h/.ssh/id_ed25519", Type: "ed25519", Comment: "ada@example.com", Found: true}, {Path: "/h/.ssh/id_work", Type: "ed25519", Comment: "ada@work.example"}}, nil
+		reads.keysFolder = func() string { return filepath.FromSlash("/h/.ssh") }
+		reads.keys = func([]string, []string) ([]sshkeys.Key, error) {
+			return []sshkeys.Key{{Path: "/h/.ssh/id_ed25519", Type: "ed25519", Comment: "ada@example.com", Found: true}, {Path: "/h/.ssh/id_work", Type: "ed25519", Comment: "ada@work.example"}, {Path: "/media/usb/id_backup", Added: true, Missing: true}}, nil
 		}
 	}
 	open := func(tab gitReadyTab, more func(*gitReadyHarness)) func(*gitReadyHarness) {
 		return func(h *gitReadyHarness) {
 			h.a.openGitReady(tab)
 			h.wait("the dialog", func() bool {
-				return !h.a.gitReady.reading && !h.a.gitReady.scanning && (tab != gitReadyKeys || h.a.gitReady.keysRead) && (tab != gitReadyAccounts || h.a.gitReady.gitHubRead)
+				return !h.a.gitReady.reading && !h.a.gitReady.scanning && (tab != gitReadyKeys || h.a.gitReady.keysRead) && (tab != gitReadyHosting || h.a.gitReady.gitHubRead)
 			})
 			if more != nil {
 				more(h)
@@ -379,9 +468,9 @@ func TestGitReadyScreenshots(t *testing.T) {
 		h.a.gitReady.folder, h.a.gitReady.explained = "/work/site", true
 		h.a.gitReady.explanation = gitidentity.Explanation{RepositoryAuthor: gitidentity.RepositoryAuthor{Author: gitidentity.Author{Name: work.Name, Email: work.Email}}, Identity: work, Known: true, ByRule: true, Rule: work.Rules[0]}
 	}))
-	shot("accounts-zh", 1280, 800, false, "zh-Hans", ready, open(gitReadyAccounts, nil))
-	shot("code", 1280, 800, true, "", ready, open(gitReadyAccounts, func(h *gitReadyHarness) {
-		h.a.gitReady.signing, h.a.gitReady.code = func() {}, repository.GitHubCode{Code: "AB12-CD34", URL: "https://github.com/login/device"}
+	shot("accounts-zh", 1280, 800, false, "zh-Hans", ready, open(gitReadyHosting, nil))
+	shot("code", 1280, 800, true, "", ready, open(gitReadyHosting, func(h *gitReadyHarness) {
+		h.a.gitReady.signing, h.a.gitReady.signOpen, h.a.gitReady.code = func() {}, true, repository.GitHubCode{Code: "AB12-CD34", URL: "https://github.com/login/device"}
 	}))
 	shot("keys", 1280, 800, true, "", ready, open(gitReadyKeys, func(h *gitReadyHarness) {
 		h.a.gitReady.key = "/h/.ssh/id_work"

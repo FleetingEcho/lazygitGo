@@ -28,31 +28,19 @@ type toolStatus struct {
 	lines  []string // what runs, one line for each program
 }
 
-func (a *app) hostingToolStatus() toolStatus {
-	paths, parseErr := repository.ParseHostingToolPaths(a.settings.HostingToolPaths)
-	status := toolStatus{source: toolMissing}
-	for _, program := range []string{"gh", "glab"} {
-		where, err := repository.ResolveHostingProgramWith(program, paths)
+// hostingToolStatus is that of gh or glab.
+func (a *app) hostingToolStatus(program string) toolStatus {
+	if entry := a.hostingToolEntry(program); entry != "" {
+		path, err := repository.CheckHostingToolPath(program, entry)
 		if err != nil {
-			status.lines = append(status.lines, program+": "+tr("not found"))
-			continue
+			return toolStatus{toolBroken, []string{entry + " · " + hostingToolPathProblem(program, err)}}
 		}
-		status.source = toolFound
-		status.lines = append(status.lines, program+": "+where)
+		return toolStatus{toolChosen, []string{path}}
 	}
-	if a.settings.HostingToolPaths == "" {
-		return status
+	if path, err := repository.ResolveHostingProgramWith(program, nil); err == nil {
+		return toolStatus{toolFound, []string{path}}
 	}
-	status.source = toolChosen
-	if parseErr != nil {
-		status.source = toolBroken
-	}
-	for _, path := range paths {
-		if _, err := repository.CheckHostingToolPath(path); err != nil {
-			status.source = toolBroken
-		}
-	}
-	return status
+	return toolStatus{toolMissing, []string{tr("Not found")}}
 }
 
 func (a *app) gitLFSToolStatus() toolStatus {
@@ -90,7 +78,8 @@ func (a *app) hostingToolRows() {
 		return chosen{a.settings.HostingToolPaths, a.settings.GitLFSPath, a.settings.JJPath}
 	}), func(chosen) {
 		ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
-			hostingToolRow("Set gh/glab path", "gh · glab", remotesIcon, a.hostingToolStatus(), a.openHostingToolPaths)
+			hostingToolRow(trf("Set %s path", "gh"), "GitHub CLI (gh)", githubIcon, a.hostingToolStatus("gh"), func() { a.openHostingToolPath("gh") })
+			hostingToolRow(trf("Set %s path", "glab"), "GitLab CLI (glab)", gitlabIcon, a.hostingToolStatus("glab"), func() { a.openHostingToolPath("glab") })
 			hostingToolRow("Set git-lfs path", "git-lfs", folderIcon, a.gitLFSToolStatus(), a.openGitLFSPath)
 			hostingToolRow("Set jj path", "Jujutsu (jj)", branchIcon, a.jjToolStatus(), a.openJJPath)
 		})

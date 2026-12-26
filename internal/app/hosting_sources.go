@@ -155,7 +155,7 @@ func (a *app) hostingProblem(problem string, retry func()) {
 		ui.Text(problem).Style(smallText(1)).Selectable()
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			navButton(tr("Try again")).OnClick(handler(retry))
-			navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+			navButton(tr("Git setup")).OnClick(handler(a.openHostingAccess))
 		})
 	})
 }

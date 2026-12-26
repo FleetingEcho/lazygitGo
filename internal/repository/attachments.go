@@ -45,6 +45,7 @@ func (s *gitSession) HostingAttachment(ctx context.Context, ref string) ([]byte,
 	if err != nil {
 		return nil, err
 	}
+	ctx = s.routed(ctx)
 	switch tool {
 	case "glab":
 		match := gitlabUploadPath.FindStringSubmatch(ref)
@@ -74,7 +75,7 @@ func (s *gitSession) HostingAttachment(ctx context.Context, ref string) ([]byte,
 		if target.token != "" {
 			request.Header.Set("Authorization", "token "+target.token)
 		}
-		response, err := giteaHTTPClient.Do(request)
+		response, err := hostingClient(ctx, giteaHTTPClient).Do(request)
 		if err != nil {
 			return nil, fmt.Errorf("gitea: %w", err)
 		}
