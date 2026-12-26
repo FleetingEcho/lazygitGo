@@ -40,7 +40,9 @@ func newRoutedHarness(t *testing.T, remote string, account hostingAccount) (*git
 		a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{remote}}}
 		a.settings.HostingAccounts = []hostingAccount{account}
 		_ = a.sshSecrets().Set(hostingSecretRef(account), "secret-token")
-	}, func([]string) (string, string, int) { return "git=/usr/bin/git\nversion=git version 2.47.1\nsystem=Debian\nuser=ada\n", "", 0 })
+	}, func([]string) (string, string, int) {
+		return "git=/usr/bin/git\nversion=git version 2.47.1\nsystem=Debian\nuser=ada\n", "", 0
+	})
 	return h, session
 }
 
