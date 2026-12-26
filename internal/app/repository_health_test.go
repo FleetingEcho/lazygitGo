@@ -77,6 +77,23 @@ func TestHealthDialogReportsAndLeadsOn(t *testing.T) {
 	}
 }
 
+func TestHealthOpensFromTheOverview(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.session = &healthTestSession{Session: h.app.session, wait: make(chan struct{})}
+	h.app.setWorkspaceTab(sectionOverview)
+	h.refresh()
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "health-overview", h.tester)
+	}
+	if err := h.tester.Click(healthLabel); err != nil {
+		t.Fatal(err)
+	}
+	if !h.app.health.open {
+		t.Fatal("the button did not open the check")
+	}
+	h.app.closeHealth()
+}
+
 // Closing the dialog, or leaving the repository, stops the search.
 func TestHealthDialogCloseStopsTheSearch(t *testing.T) {
 	h := menuTestApp(t)

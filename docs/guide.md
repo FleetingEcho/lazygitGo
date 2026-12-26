@@ -1260,7 +1260,8 @@ repository watcher ignores the monitor's cookie folder
 
 ### Repository health check
 
-Run **Repository health check** from the Command Palette. It only reads:
+Press **Repository health check** on the Working tree card of **Overview**, or run it
+from the Command Palette. It only reads, and closing it stops the search:
 
 - the space the objects take, and whether Git should pack them again
 - commits of local branches that no remote has, or that there is no remote

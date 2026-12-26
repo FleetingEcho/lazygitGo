@@ -561,7 +561,7 @@ Press `Ctrl+,` or use the title bar button.
 
 If a very large repository is slow, run **Optimize repository performance** from the Command Palette.
 
-**Repository health check** in the Command Palette reports the space the history takes, large files in it, commits that are on no remote, worktrees without a folder, branches whose remote branch is gone and old stashes. It changes nothing; each line leads to the page that deals with it.
+**Repository health check**, on the Working tree card of **Overview** and in the Command Palette, reports the space the history takes, large files in it, commits that are on no remote, worktrees without a folder, branches whose remote branch is gone and old stashes. It changes nothing; each line leads to the page that deals with it.
 
 ### Make and test your own background effect
 

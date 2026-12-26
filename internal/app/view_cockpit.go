@@ -883,7 +883,7 @@ func (a *app) cockpitCards(key cockpitPageKey, width func() float32) {
 		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Grow(2), s.NoShrink(true),
 			s.Columns(s.Repeat(1, s.Fr(1))), s.Rows(s.Repeat(2, s.Fr(1)))).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
-				a.cockpitWorkingTreeCard()
+				a.cockpitWorkingTreeCard(key.wider)
 				a.cockpitCommitHistoryCard()
 			})
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
@@ -892,7 +892,7 @@ func (a *app) cockpitCards(key cockpitPageKey, width func() float32) {
 			})
 		})
 	} else {
-		a.cockpitWorkingTreeCard()
+		a.cockpitWorkingTreeCard(true)
 		a.cockpitCommitHistoryCard()
 		a.cockpitBranchHealthCard()
 		a.cockpitCollaborationCard()
@@ -1048,10 +1048,30 @@ func (a *app) cockpitSummaryNow() cockpitSummary {
 	return a.cockpit.summary
 }
 
-func (a *app) cockpitWorkingTreeCard() {
+// cockpitHealthButton opens the Repository health check. It has its name on it
+// where there is room, as the check has no page of its own to be found by.
+func (a *app) cockpitHealthButton(named bool) {
+	button := navButton("")
+	if named {
+		button = compactTextButton(button).Style(s.Gap(5))
+	} else {
+		button = compactIconButton(button)
+	}
+	button.Style(s.NoShrink(true)).Label(tr(healthLabel)).
+		Tooltip(tr(healthLabel) + " · " + tr("See what takes space, what is left behind and what exists only here")).
+		OnClick(handler(a.openHealth)).Children(func() {
+		ui.Icon(checkCircleIcon).Style(s.FontSize(14))
+		if named {
+			ui.Text(tr(healthLabel)).Style(smallText(1))
+		}
+	})
+}
+
+func (a *app) cockpitWorkingTreeCard(roomy bool) {
 	work := func() cockpitWorkingTree { return a.cockpitSummaryNow().WorkingTree }
 	// The buttons sit at the top right of the card, beside its title.
 	actions := func() {
+		a.cockpitHealthButton(roomy)
 		cockpitToggleGroup(func() {
 			cockpitViewToggle("Show changes as bars", barChartIcon,
 				func() bool { return !a.cockpit.workPie }, func() { a.cockpit.workPie = false })

@@ -139,7 +139,9 @@ func (s *gitSession) streamGitOutput(ctx context.Context, operation string, env 
 		cmd.Dir, cmd.Env, cmd.Stdin = built.Dir, built.Env, built.Stdin
 		cmd.Stdout, cmd.Stderr = stdout, &stderr
 		routeWSLGit(cmd)
-		configureBackgroundCommand(cmd)
+		// The git found on Windows is often a launcher: ending it alone would
+		// leave the Git it started reading on.
+		configureCloneCommand(cmd)
 		err = cmd.Run()
 	}
 	if ctx.Err() != nil {
