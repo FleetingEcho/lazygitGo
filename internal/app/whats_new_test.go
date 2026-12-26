@@ -283,6 +283,7 @@ func TestTheNewestNewsOpensItsSetting(t *testing.T) {
 	}{
 		"custom-formatters":        {settingsPageEditor, "Formatters"},
 		"custom-effects":           {settingsPageAppearance, "Background effect"},
+		"sky-weather":              {settingsPageAppearance, "Background effect"},
 		"medieval-country":         {settingsPageAppearance, "Background effect"},
 		"code-snippets":            {settingsPageEditor, "Code snippets"},
 		"language-server-versions": {settingsPageLSP, "Language Server Catalog"},

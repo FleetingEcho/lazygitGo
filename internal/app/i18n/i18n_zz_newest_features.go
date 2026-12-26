@@ -3,6 +3,22 @@ package i18n
 // The words of the newest entries of What's new, and of the lists they lead to.
 func addNewestFeaturesWords(all catalogSet) {
 	addMissing(all, map[string][6]string{
+		"A sky that follows your day": {
+			"跟着你的一天变化的天空",
+			"跟著你的一天變化的天空",
+			"あなたの一日に合わせて変わる空",
+			"Un cielo que sigue tu día",
+			"Un ciel qui suit votre journée",
+			"하루를 따라 바뀌는 하늘",
+		},
+		"From before dawn through sunset to the blue hour, by the sun of your city, with clouds that gather, rain and clear up. With a picture of your own, it changes the light on it.": {
+			"从凌晨、日出、傍晚到蓝调时刻，跟着你所在城市的日出日落走；云会聚起来，下雨，再放晴。用自己的图片作背景时，它会改变图片上的光线。",
+			"從凌晨、日出、傍晚到藍調時刻，跟著你所在城市的日出日落走；雲會聚起來，下雨，再放晴。用自己的圖片作背景時，它會改變圖片上的光線。",
+			"夜明け前から夕暮れ、ブルーアワーまで、あなたの街の太陽に合わせて移り変わります。雲が集まり、雨が降り、また晴れます。自分の画像を背景にすると、その光が変わります。",
+			"De la madrugada al atardecer y la hora azul, según el sol de tu ciudad, con nubes que se juntan, lluvia y cielos que se despejan. Con una imagen tuya de fondo, cambia la luz sobre ella.",
+			"D’avant l’aube au coucher du soleil et à l’heure bleue, selon le soleil de votre ville, avec des nuages qui s’amassent, de la pluie et des éclaircies. Avec votre propre image, il en change la lumière.",
+			"새벽부터 해 질 녘, 블루 아워까지 내 도시의 해를 따라 바뀌고, 구름이 모여 비가 오고 다시 갭니다. 내 사진을 배경으로 쓰면 사진에 비치는 빛이 바뀝니다.",
+		},
 		"A medieval country full of life": {
 			"一片活着的中世纪领地",
 			"一片活著的中世紀領地",
