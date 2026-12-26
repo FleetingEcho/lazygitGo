@@ -30,7 +30,7 @@ const (
 	// skyCanvases is how many pictures of the clouds are worked out for a second of it.
 	skyCanvases = 1
 	// skyStrips is how many strips each is drawn in.
-	skyStrips = 10
+	skyStrips = 15
 )
 
 // skyForms is how long the plain sky is shown before the clouds form. The first time on
@@ -61,10 +61,10 @@ func skyFormed(p *ui.Painter) float32 {
 }
 
 // skySteps is how many steps are taken through the clouds.
-const skySteps = 48
+const skySteps = 64
 
 // skyW and skyH are the size of a canvas. Tests have a smaller one.
-var skyW, skyH = 1152, 720
+var skyW, skyH = 1440, 900
 
 // The colors of an hour.
 const (
@@ -153,13 +153,13 @@ var skyTones = sync.OnceValue(func() [skyHours]skyTone {
 			"#3a6ea8", "#7fa9cf", "#f0c9b0", "#ffb27a", "#66738e", "#ffb48a", "#ffe3d0", "#2e3742", "#7c7b80", "#a08a7c", "#ffe0b0",
 			"#1a1c2c", "#9a6a5c", "#ffdcb4", "#7ba2c4"),
 		skyMorning: toneOf([skyNumbers]float32{0.22, 0.56, 0.85, 1, 0.05, 0.8, 0, 0, 0.3, 0.15, 1, 0},
-			"#4a8fd0", "#82b9e6", "#c4dfee", "#f6e8cf", "#8fa3b8", "#fff4e2", "#ffffff", "#4a5661", "#9dabb4", "#b4bfc5", "#fff0cf",
+			"#3579c0", "#6ca9dd", "#b7d8ec", "#f3e6cf", "#8296b2", "#fff4e2", "#ffffff", "#4a5661", "#9dabb4", "#b4bfc5", "#fff0cf",
 			"#1c2430", "#8a8370", "#fff2da", "#a8cbea"),
 		skyNoon: toneOf([skyNumbers]float32{0.60, 0.15, 1, 1, 0.5, 0.9, 0, 0, 0, 0, 1, 0},
-			"#1766bd", "#3f92de", "#86c2ee", "#c3e2f4", "#8199b0", "#ffffff", "#ffffff", "#4c5963", "#a2b0b9", "#b8c4ca", "#fffaf0",
+			"#0c469f", "#1f66bd", "#5b9cdb", "#a9cfec", "#7289a8", "#ffffff", "#ffffff", "#4c5963", "#a2b0b9", "#b8c4ca", "#fffaf0",
 			"#1c2430", "#8a8a84", "#fffaf0", "#a8cbea"),
 		skyAfternoon: toneOf([skyNumbers]float32{0.82, 0.44, 0.95, 1, 0.9, 0.8, 0, 0, 0.4, 0.18, 1, 0.08},
-			"#2a6fb6", "#5b9fd6", "#a9cfe2", "#f0dfbb", "#8792a2", "#fff0d2", "#fffaf0", "#47525c", "#98a3aa", "#b3b6b4", "#ffeabc",
+			"#1b5aa6", "#4488c8", "#9ac4de", "#ecdcbb", "#7c89a0", "#fff0d2", "#fffaf0", "#47525c", "#98a3aa", "#b3b6b4", "#ffeabc",
 			"#1c1e28", "#96805c", "#ffeec8", "#a6c4dc"),
 		skySunset: toneOf([skyNumbers]float32{0.86, 0.92, 0.80, 1, 0.8, 0.5, 0, 0, 1, 0.40, 1.05, 0.5},
 			"#0a4560", "#2f7288", "#e3a86c", "#ff8a35", "#2c475c", "#ff8b3d", "#f3d9b0", "#28313c", "#716e70", "#97806e", "#ffd08a",
@@ -400,7 +400,7 @@ func deep(x vec3) float {
 func fbm(p vec2) float {
 	v := 0.0
 	a := 0.5
-	for i := 0; i < Steps/8; i++ {
+	for i := 0; i < Steps/10; i++ {
 		v += a * deep(vec3(p, 0.5))
 		p = turn(p)*2.03 + 17
 		a *= 0.5
@@ -419,7 +419,7 @@ func billow(x vec3) float {
 
 const (
 	bottom = 1.0
-	high   = 0.34
+	high   = 0.46
 )
 
 // vapor is how dense the layer is at a point. Where fine is 0 its small folds are left
@@ -429,32 +429,35 @@ func vapor(p vec3, fine float) float {
 	if h <= 0 || h >= 1 {
 		return 0
 	}
-	w := vec3(p.x+Seconds*0.0060, p.y, p.z-Seconds*0.0022) * 1.65
-	field := deep(vec3(w.x*0.40, 7.3, w.z*0.52))*0.60 + deep(vec3(w.x*0.85, 3.1, w.z*1.05))*0.40
-	there := clamp((field-(0.74-Low*0.55))*3.4, 0, 1)
+	w := vec3(p.x+Seconds*0.0030, p.y, p.z-Seconds*0.0011) * 1.9
+	field := deep(vec3(w.x*0.42, 7.3, w.z*0.55))*0.60 + deep(vec3(w.x*0.95, 3.1, w.z*1.20))*0.40
+	there := clamp((field-(0.70-Low*0.55))*3.0, 0, 1)
 	if there <= 0 {
 		return 0
 	}
 	// They have a level foot and a round head, the higher the more there is of them.
-	top := h / (0.22 + 0.78*there)
-	there *= smoothstep(-0.02, 0.16, h) * (1 - top*top)
+	top := h / (0.25 + 0.75*there)
+	there *= smoothstep(-0.03, 0.10, h) * (1 - top*top)
 	if there <= 0 {
 		return 0
 	}
-	d := billow(w*0.50)*0.50 + deep(w*2.3+5)*0.36 + mix(deep(w*5.1+5), 0.5, smoothstep(2.5, 6, p.z))*0.14 + 0.12 - (1 - there)
-	if d <= 0 {
+	// Heads stand on heads, each smaller than the one below.
+	d := billow(w*0.55)*0.55 + billow(w*1.27+0.37)*0.45 + 0.11 - (1 - there)
+	if d <= -0.05 {
 		return 0
 	}
-	d /= max(there, 0.2)
 	if fine > 0 {
-		// Lumps on the lumps, and threads where it thins out.
-		bent := w + (vec3(deep(w*7+3), deep(w*7+31), deep(w*7+57))-0.5)*0.07
-		e := billow(bent*1.7+0.37)*0.50 + billow(bent*4.3+0.71)*0.28 + deep(bent*31)*0.22
-		d -= (1 - mix(e, 0.5, smoothstep(2.5, 8, p.z))) * 0.62 * (1 - d)
-	} else {
-		d -= 0.30 * (1 - d)
+		e := billow(w*2.9+0.71)*0.72 + billow(w*6.1+0.13)*0.28
+		d += (e - 0.60) * 0.30
 	}
-	return clamp(d*1.9, 0, 1)
+	return clamp(d*6, 0, 1)
+}
+
+// relief is how far out of its cloud a place stands: 0 in the folds between the heads,
+// 1 on top of them. The folds get less light from the sky.
+func relief(p vec3) float {
+	w := vec3(p.x+Seconds*0.0030, p.y, p.z-Seconds*0.0011) * 1.9
+	return smoothstep(0.32, 0.82, billow(w*1.27+0.37)*0.50 + billow(w*2.9+0.71)*0.34 + billow(w*6.1+0.13)*0.16)
 }
 
 // gleam is how much light a cloud sends on by the angle to where it comes from: most
@@ -478,7 +481,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	off := length(vec2(x, q.y) - vec2((Sun.x-0.5)*Aspect, Sun.y))
 	c = mix(c, Ray.rgb, clamp(0.34*exp(-off/(0.40*Sun.z))+0.11*exp(-off/(0.10*Sun.z)), 0, 1)*Sun.w)
 
-	look := normalize(vec3(x*1.05, 0.05+up*0.62, 1.0))
+	look := normalize(vec3(x*0.52, 0.05+up*0.52, 1.0))
 	veil := 0.0
 	if Flat < 1 {
 		// High up are thin veils of ice, combed by the wind.
@@ -496,7 +499,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 
 		if Low > 0.02 {
 			from := bottom / look.y
-			long := min(high/look.y, 3.2)
+			long := min(high/look.y, 3.0)
 			stride := long / float(Steps)
 			at := from + stride*hash(pos*1.37+fract(t)*91)
 			sun := normalize(Light.xyz)
@@ -512,18 +515,22 @@ func Fragment(dst vec4, pos vec2) vec4 {
 					// What is between here and the sun.
 					thick := 0.0
 					near := 0.0
-					for j := 0; j < Steps/9; j++ {
-						far := near*1.75 + 0.022 + 0.012*max(p.z-1.5, 0)
-						thick += vapor(p+sun*(near+far)*0.5, 1-float(j)-step(3.5, p.z)) * (far - near)
+					for j := 0; j < Steps/12; j++ {
+						far := near*1.75 + mix(0.050, 0.022, smoothstep(0, 0.4, sun.y)) + 0.010*max(p.z-2, 0)
+						thick += vapor(p+sun*(near+far)*0.5, step(0.2, sun.y)-float(j)-step(3.5, p.z)) * (far - near)
 						near = far
 					}
-					thick *= 23
+					thick *= 15
 					// Light that has bounced about within gets further.
 					lit := (exp(-thick) + exp(-thick*0.25)*0.55 + exp(-thick*0.07)*0.16) * shine * Light.w
 					tall := (p.y - bottom) / high
-					body := Inks[0].rgb*(0.72+0.42*tall) + mix(Inks[1].rgb, Inks[2].rgb, clamp(tall*1.3, 0, 1))*lit
+					// Their undersides are smoother than their heads.
+					fold := mix(0.55, relief(p), smoothstep(0.02, 0.42, (p.y-bottom)/high))
+					// A low sun shines along them, into the folds too.
+					lit *= mix(0.88+0.20*fold, 0.42+0.86*fold, smoothstep(0, 0.4, sun.y))
+					body := Inks[0].rgb*(0.62+0.62*tall)*(0.72+0.40*fold) + mix(Inks[1].rgb, Inks[2].rgb, clamp(tall*1.3, 0, 1))*lit
 					body = 1 - exp(-body*1.35)
-					body = mix(air, body, exp(-max(at-2.2, 0)*0.105))
+					body = mix(air, body, exp(-max(at-3.2, 0)*0.075))
 					cut := exp(-d * stride * 21)
 					sum += body * (1 - cut) * clear
 					clear *= cut
@@ -534,7 +541,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 				at += stride
 			}
 			// They fade into the haze far off.
-			solid := (1 - clear) * exp(-max(from-5.5, 0)*0.16)
+			solid := (1 - clear) * exp(-max(from-7.5, 0)*0.15)
 			c = mix(c, sum/max(1-clear, 0.001), solid)
 			veil = 1 - (1-veil)*(1-solid)
 		}
@@ -572,7 +579,7 @@ func (tone *skyTone) lightFrom(aspect float32) []float32 {
 		x, y = n[skyMoonX], n[skyMoonY]
 	}
 	over := float32(easeIn(float64(1-y-0.18) / 0.44))
-	return []float32{(x - 0.5) * aspect * 1.05, -0.05 + 0.90*over, 1 - 1.55*over, 1.5 + 0.9*over}
+	return []float32{(x-0.5)*aspect*0.52 + 0.75*over, 0.04 + 0.81*over, 1 - 1.55*over, 1.5 + 1.3*over}
 }
 
 // skyShow enlarges the canvases, blended by On, and lays over them what is sharp. Its

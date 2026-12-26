@@ -143,7 +143,7 @@ func TestWeatherChangesGently(t *testing.T) {
 // Every hour and kind of weather shows, with and without a GPU, over a picture of the
 // user's and without one, and the settings choose among them.
 // Without a GPU the clouds take minutes at their size, so tests have small ones.
-func init() { skyW, skyH = 64, 40 }
+func init() { skyW, skyH = 72, 45 }
 
 func TestSkyShows(t *testing.T) {
 	skipsUnderRace(t)
