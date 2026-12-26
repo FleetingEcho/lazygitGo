@@ -39,7 +39,7 @@ Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端
 
 ## 界面截图
 
-点击图片可以查看原图。图中的飘雪、孔明灯和水墨山水是 14 种[背景特效](#按你的习惯)中的三种。
+点击图片可以查看原图。图中的飘雪、孔明灯、水墨山水和中世纪领地是 14 种[背景特效](#按你的习惯)中的四种。
 
 <table>
   <tr>
@@ -60,6 +60,10 @@ Git 和 [Jujutsu（jj）](https://github.com/jj-vcs/jj) 的原生桌面客户端
   <tr>
     <td width="50%" valign="top"><a href="docs/screenshots/Light_ink.png"><img src="docs/screenshots/Light_ink.png" alt="水墨山水·日：浅色主题下的背景特效"></a><br><sub><b>水墨山水·日</b>：浅色主题下的背景特效</sub></td>
     <td width="50%" valign="top"><a href="docs/screenshots/Dark_ink.png"><img src="docs/screenshots/Dark_ink.png" alt="水墨山水·夜：同一特效在深色主题下的样子"></a><br><sub><b>水墨山水·夜</b>：同一特效在深色主题下的样子</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/screenshots/Snow.png"><img src="docs/screenshots/Snow.png" alt="飘雪：评审拉取请求时，雪在窗口里落下、积起来"></a><br><sub><b>飘雪</b>：评审拉取请求时，雪在窗口里落下、积起来</sub></td>
+    <td width="50%" valign="top"><a href="docs/screenshots/Medieval.png"><img src="docs/screenshots/Medieval.png" alt="中世纪领地：村庄、城堡，还有住在那里的人"></a><br><sub><b>中世纪领地</b>：村庄、城堡，还有住在那里的人</sub></td>
   </tr>
 </table>
 
