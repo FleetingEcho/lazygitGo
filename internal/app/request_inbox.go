@@ -97,10 +97,38 @@ func (i *requestInboxState) loading() bool {
 	return i.lists[0].loading || i.lists[1].loading || i.lists[2].loading
 }
 
+func (i *requestInboxState) lacksTool() bool {
+	return slices.ContainsFunc(i.lists[:], func(list inboxList) bool { return list.setup == inboxNeedsTool })
+}
+
+// recheckInboxTool reads the inbox again once the tool it lacked is there, as the
+// window comes back to the front.
+func (a *app) recheckInboxTool() {
+	inbox := &a.requestInbox
+	if !inbox.open || inbox.loading() || !inbox.lacksTool() {
+		return
+	}
+	tool, _ := inboxTool(a.hostingSource(inbox.source).account)
+	serial, refresh := inbox.serial, refreshToolPath
+	go func() {
+		defer a.recoverBackground()
+		refresh()
+		if _, err := repository.ResolveHostingProgramWith(tool, nil); err != nil {
+			return
+		}
+		a.update(func() {
+			if serial == a.requestInbox.serial {
+				a.loadRequestInbox()
+			}
+		})
+	}()
+}
+
 func (a *app) loadRequestInbox() {
 	inbox := &a.requestInbox
 	inbox.stop()
 	serial, source := inbox.serial, a.hostingSource(inbox.source)
+	lacked, refresh := inbox.lacksTool(), refreshToolPath
 	for at := range inbox.lists {
 		inbox.lists[at] = inboxList{loading: true}
 	}
@@ -123,6 +151,10 @@ func (a *app) loadRequestInbox() {
 	}()
 	go func() {
 		defer a.recoverBackground()
+		if lacked {
+			// It may have been installed since.
+			refresh()
+		}
 		host := a.repositoriesOf(source)
 		var reads sync.WaitGroup
 		for at, wanted := range inboxKinds {
@@ -418,7 +450,7 @@ func (a *app) inboxSetup(needs string) {
 	line(tr("A GitLab, Gitea or GitHub Enterprise server of your own is added in Git setup too."))
 	ui.Row().Style(s.Gap(8), s.Wrap(true), s.Justify(s.Center), s.Padding(6, 0, 0)).Children(func() {
 		if needs == inboxNeedsTool {
-			navPrimaryButton(trf("Get %s", tool)).OnClick(handler(func() {
+			externalLinkButton(navPrimaryButton, trf("Get %s", tool), page).OnClick(handler(func() {
 				if a.openExternalURL != nil {
 					a.openExternalURL(page)
 				}

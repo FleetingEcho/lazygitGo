@@ -238,7 +238,13 @@ func (a *app) newRequestNote(note requestNote) {
 	buttons := func() {
 		for _, word := range []string{note.action, note.other} {
 			if word != "" {
-				navButton(tr(word)).Disabled(liveBool(a.newRequestBusy)).OnClick(handler(func() { a.newRequestAction(word) }))
+				var button ui.Element
+				if word == "Fork on the web" {
+					button = externalLinkButton(navButton, tr(word), "")
+				} else {
+					button = navButton(tr(word))
+				}
+				button.Disabled(liveBool(a.newRequestBusy)).OnClick(handler(func() { a.newRequestAction(word) }))
 			}
 		}
 	}

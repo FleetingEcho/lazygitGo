@@ -34,6 +34,7 @@ func (a *app) gitReadyChip() {
 	window := ui.Current()
 	type chip struct {
 		shown, wide, warn bool
+		hasEmail, hidden  bool
 		git, email        string
 	}
 	ui.DynamicOn(live(func() chip {
@@ -41,8 +42,13 @@ func (a *app) gitReadyChip() {
 		if !g.read || a.showGitReadyCard() {
 			return chip{}
 		}
-		c := chip{shown: true, wide: window.Size().Get().Width >= gitChipWide, email: g.author.Email,
+		c := chip{shown: true, wide: window.Size().Get().Width >= gitChipWide,
+			hasEmail: g.author.Email != "", hidden: a.settings.HideHomeEmail,
 			warn: g.issue() != gitFine || !g.knowsAuthor() || g.search.EntryError != nil}
+		// A hidden email stays out of the tooltip too.
+		if !c.hidden {
+			c.email = g.author.Email
+		}
 		c.git = tr("Git is not installed")
 		if g.usable() {
 			c.git = gitVersionText(g.search.Current)
@@ -60,21 +66,51 @@ func (a *app) gitReadyChip() {
 		if c.email != "" {
 			tooltip += " · " + c.email
 		}
-		button := navButtonBase().Label(tr("Git setup")).Tooltip(tooltip+"\n"+tr("Git, hosting, identity and SSH keys")).
-			Style(s.Height(26), s.NoShrink(true), s.Padding(0, 7), s.Gap(6), s.Align(s.Center),
-				homeButtonHover(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
-		button.Children(func() {
-			ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(color))
-			if !c.wide {
-				ui.Icon(gitIcon).Style(s.FontSize(14))
-				return
+		// The button that hides the email lies over the chip's end, which keeps room
+		// for it: a button cannot hold another. There it stays under the pointer
+		// when the chip gets narrower.
+		ui.Row().Group().Style(s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			button := navButtonBase().Label(tr("Git setup")).Tooltip(tooltip+"\n"+tr("Git, hosting, identity and SSH keys")).
+				Style(s.Height(26), s.NoShrink(true), s.Padding(0, 7), s.Gap(6), s.Align(s.Center),
+					homeButtonHover(s.Palette.SurfaceHover), s.TextColor(s.Palette.TextMuted))
+			if c.wide && c.hasEmail {
+				// The chip stays lit while the pointer is on the button over it.
+				button.Style(s.Padding(0, 28, 0, 7), s.GroupHover(s.Background(s.Palette.SurfaceHover)))
 			}
-			ui.Text(c.git).Style(s.FontSize(11), s.SingleLine(true))
-			if c.email != "" {
-				ui.Text(c.email).Style(s.FontSize(11), s.SingleLine(true), s.MaxWidth(170), s.Ellipsis("…"))
+			button.Children(func() {
+				ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.NoShrink(true), s.Background(color))
+				if !c.wide {
+					ui.Icon(gitIcon).Style(s.FontSize(14))
+					return
+				}
+				ui.Text(c.git).Style(s.FontSize(11), s.SingleLine(true))
+				if c.email != "" {
+					ui.Text(c.email).Style(s.FontSize(11), s.SingleLine(true), s.MaxWidth(170), s.Ellipsis("…"))
+				}
+			}).OnClick(handler(func() { a.openGitReady(gitReadyGit) }))
+			if c.wide && c.hasEmail {
+				a.homeEmailToggle(c.hidden)
 			}
-		}).OnClick(handler(func() { a.openGitReady(gitReadyGit) }))
+		})
 	})
+}
+
+// homeEmailToggle hides the email at the foot of Home, or brings it back. It shows
+// while the pointer is on the chip, or Tab has reached it. Settings has it too.
+func (a *app) homeEmailToggle(hidden bool) {
+	label, icon := "Hide email on Home", mailOffIcon
+	if hidden {
+		label, icon = "Show email on Home", mailIcon
+	}
+	navButtonBase().Label(tr(label)).Tooltip(tr(label)).
+		Style(s.Position(s.Absolute), s.Top(3), s.Right(4), s.Width(20), s.Height(20), s.Padding(0), s.Align(s.Center), s.Justify(s.Center),
+			cornerRadius(5), s.TextColor(s.Palette.TextMuted), s.Hover(s.Background(s.Palette.Text.Alpha(0.14)), s.TextColor(s.Palette.Text)),
+			s.Opacity(0), s.GroupHover(s.Opacity(1)), s.FocusVisible(s.Opacity(1))).
+		Children(func() { ui.Icon(icon).Style(s.FontSize(13)) }).
+		OnClick(handler(func() {
+			a.settings.HideHomeEmail = !hidden
+			a.settingsChanged()
+		}))
 }
 
 type stepLook int
@@ -159,6 +195,9 @@ func (a *app) gitReadyCard(split bool) {
 				l.version = gitVersionText(g.search.Current)
 				l.reading = false
 			}
+			if a.settings.HideHomeEmail && l.identity != "" {
+				l.identity = g.author.Name
+			}
 			return l
 		}), func(l look) {
 			if l.usable {
@@ -217,7 +256,7 @@ func stepButton(label string, icon *ui.SVG, primary bool, run func()) ui.Element
 }
 
 func (a *app) gitDownloadButton(primary bool) {
-	stepButton(tr("Download Git"), downloadIcon, primary, a.openGitDownloadPage).Tooltip(repository.GitDownloadURL)
+	stepButton(tr("Download Git"), externalLinkIcon, primary, a.openGitDownloadPage).Tooltip(repository.GitDownloadURL)
 }
 
 func (a *app) gitCheckAgainButton() {
@@ -530,7 +569,6 @@ func (a *app) gitReadyGitTab() {
 		})
 	})
 	problemLine(func() string { return g.pathError })
-	setupHeading(tr("Command-line tools"), "")
 	a.hostingToolRows()
 }
 
@@ -690,7 +728,7 @@ func (a *app) gitHubAccount() {
 			factRow(githubIcon, tr("Looking for your sign-in…"), host, nil)
 		case !l.who.Tool:
 			factRow(githubIcon, tr("The GitHub CLI is missing"), tr("GitHub's own free tool keeps your sign-in and talks to GitHub for the app."), func() {
-				stepButton(tr("Get GitHub CLI"), downloadIcon, false, func() {
+				stepButton(tr("Get GitHub CLI"), externalLinkIcon, false, func() {
 					if a.openExternalURL != nil {
 						a.openExternalURL("https://cli.github.com")
 					}
@@ -712,7 +750,7 @@ func (a *app) gitHubAccount() {
 					navButton(tr("Sign in again")).OnClick(handler(a.signInGitHub))
 					return
 				}
-				navPrimaryButton(tr("Sign in with the browser")).OnClick(handler(a.signInGitHub))
+				navPrimaryButton(tr("Browser sign-in")).OnClick(handler(a.signInGitHub))
 			})
 			// What a first sign-in changes is in plain sight; later it is out of the way.
 			if l.who.SignedIn {
@@ -802,7 +840,7 @@ func (a *app) gitReadyKeysTab() {
 				}
 			}).Tooltip(live(func() string { return sshKeysPage(g.keyHost) })).
 				Disabled(live(func() bool { key, _ := g.chosenKey(); return key.Public == "" }))
-			navPrimaryButton(tr("Try the connection")).Disabled(live(func() bool { key, _ := g.chosenKey(); return g.trying || key.Missing })).OnClick(handler(func() { a.trySSHKey("") }))
+			navPrimaryButton(tr("Test connection")).Disabled(live(func() bool { key, _ := g.chosenKey(); return g.trying || key.Missing })).OnClick(handler(func() { a.trySSHKey("") }))
 		})
 		ui.DynamicOn(live(func() *sshkeys.Result { return g.tried }), func(result *sshkeys.Result) {
 			if result != nil {

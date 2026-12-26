@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -145,27 +146,9 @@ func (a *app) releaseHomePixelsSoon(bitmap *ui.Bitmap) {
 // extra byte beyond the limit distinguishes an exactly-10-MiB image from an
 // oversized one even if the file changes while it is being read.
 func readHomeBackground(path string) (*ui.Bitmap, error) {
-	file, err := os.Open(path)
+	data, err := readHomeImage(path)
 	if err != nil {
 		return nil, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxHomeBackgroundSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > maxHomeBackgroundSize {
-		return nil, errors.New("Choose an image no larger than 10 MiB")
-	}
-	// Read the dimensions before the decoder allocates its pixels. Dividing
-	// rather than multiplying also keeps hostile, extreme dimensions from
-	// overflowing the limit check itself.
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || config.Width <= 0 || config.Height <= 0 {
-		return nil, errors.New("Choose a valid PNG, JPEG, GIF, WebP, or BMP image")
-	}
-	if int64(config.Width) > maxHomeBackgroundPixels/int64(config.Height) {
-		return nil, errors.New("Choose an image with at most 40 million pixels")
 	}
 	// The picture is decoded once for every tab: a second reader of the same
 	// bytes waits here, then takes the first one's bitmap.
@@ -193,6 +176,33 @@ func readHomeBackground(path string) (*ui.Bitmap, error) {
 	return bitmap, nil
 }
 
+// readHomeImage is the bytes of an image that is fit to be decoded.
+func readHomeImage(path string) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxHomeBackgroundSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxHomeBackgroundSize {
+		return nil, errors.New("Choose an image no larger than 10 MiB")
+	}
+	// Read the dimensions before the decoder allocates its pixels. Dividing
+	// rather than multiplying also keeps hostile, extreme dimensions from
+	// overflowing the limit check itself.
+	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width <= 0 || config.Height <= 0 {
+		return nil, errors.New("Choose a valid PNG, JPEG, GIF, WebP, or BMP image")
+	}
+	if int64(config.Width) > maxHomeBackgroundPixels/int64(config.Height) {
+		return nil, errors.New("Choose an image with at most 40 million pixels")
+	}
+	return data, nil
+}
+
 // homeBackgroundErrorDescription translates only the fixed validation errors
 // created by readHomeBackground. Dialog, filesystem, and decoder errors remain
 // verbatim after redaction instead of becoming runtime translation keys.
@@ -210,8 +220,9 @@ func homeBackgroundErrorDescription(err error) string {
 
 // browseHomeBackground asks for one image and decodes it away from the UI
 // thread. A failed pick leaves both the old setting and its cached bitmap in
-// place, and cancellation is deliberately quiet.
-func (a *app) browseHomeBackground() {
+// place, and cancellation is deliberately quiet. The image takes the place of
+// replace, or is added when that is empty, and is shown.
+func (a *app) browseHomeBackground(replace string) {
 	a.settingsUI.homeBackgroundSelectionSeq++
 	selection := a.settingsUI.homeBackgroundSelectionSeq
 	opts := mygo.OpenDialogOptions{
@@ -256,7 +267,8 @@ func (a *app) browseHomeBackground() {
 			a.settingsUI.homeBackgroundPath = path
 			a.settingsUI.homeBackground = bitmap
 			a.releaseHomePixelsSoon(bitmap)
-			a.settings.HomeBackgroundPath = path
+			a.settings.HomeBackgroundPaths = withHomeImage(homeImages(a.settings), replace, path)
+			a.settings.HomeBackgroundPath, a.settings.HomeBackgroundDisabled = path, false
 			a.saveSettings()
 			a.notify("success", "Home background updated", path)
 		})
@@ -271,12 +283,123 @@ func (a *app) invalidateHomeBackgroundWork() {
 	a.settingsUI.invalidateHomeBackground()
 }
 
-// removeHomeBackground also invalidates unfinished selection and load work,
-// so a slow result cannot bring back an image the user just removed.
-func (a *app) removeHomeBackground() {
-	a.settingsUI.clearHomeBackground()
-	a.settings.HomeBackgroundPath = ""
+// removeHomeImage takes a kept image out. After the shown one comes the next, and
+// unfinished selection and load work is invalidated, so that a slow result cannot
+// bring back an image the user just removed.
+func (a *app) removeHomeImage(path string) {
+	images := homeImages(a.settings)
+	at := slices.Index(images, path)
+	if at < 0 {
+		return
+	}
+	images = slices.Delete(images, at, at+1)
+	if path == a.settings.HomeBackgroundPath {
+		a.settingsUI.clearHomeBackground()
+		a.settings.HomeBackgroundPath = ""
+		if len(images) > 0 {
+			a.settings.HomeBackgroundPath = images[min(at, len(images)-1)]
+		}
+	} else {
+		a.settingsUI.homeBackgroundSelectionSeq++
+	}
+	a.settings.HomeBackgroundPaths = images
 	a.saveSettings()
+}
+
+// maxHomeImages is how many Home images are kept to switch between.
+const maxHomeImages = 3
+
+// homeImages are the kept images, the shown one among them, and none while no
+// image is chosen.
+func homeImages(settings appSettings) []string {
+	shown := settings.HomeBackgroundPath
+	if shown == "" {
+		return nil
+	}
+	var images []string
+	for _, path := range settings.HomeBackgroundPaths {
+		if path != "" && !slices.Contains(images, path) && len(images) < maxHomeImages {
+			images = append(images, path)
+		}
+	}
+	return withHomeImage(images, "", shown)
+}
+
+// withHomeImage puts path in the place of replace, or adds it when that is not
+// there. With no more room it takes the last place.
+func withHomeImage(images []string, replace, path string) []string {
+	images = slices.Clone(images)
+	switch at := slices.Index(images, replace); {
+	case slices.Contains(images, path):
+	case at >= 0:
+		images[at] = path
+	case len(images) < maxHomeImages:
+		images = append(images, path)
+	default:
+		images[len(images)-1] = path
+	}
+	return images
+}
+
+// showHomeImage switches to one of the kept images, and turns the image on.
+func (a *app) showHomeImage(path string) {
+	images := homeImages(a.settings)
+	if !slices.Contains(images, path) || path == a.settings.HomeBackgroundPath && !a.settings.HomeBackgroundDisabled {
+		return
+	}
+	a.settings.HomeBackgroundDisabled = false
+	// A picture still being read or picked must not come after this choice.
+	a.settingsUI.invalidateHomeBackground()
+	a.settings.HomeBackgroundPath, a.settings.HomeBackgroundPaths = path, images
+	a.saveSettings()
+}
+
+// homeThumbSide is the longest side of a small copy, for a sharp one on a dense
+// screen.
+const homeThumbSide = 320
+
+// syncHomeThumbs reads small copies of the kept images while the Appearance page
+// is open, one after another. A single image needs none: its preview is the
+// picture itself.
+func (a *app) syncHomeThumbs() {
+	if !a.settingsUI.open || a.settingsUI.page != settingsPageAppearance {
+		return
+	}
+	images := homeImages(a.settings)
+	if len(images) < 2 {
+		return
+	}
+	var missing []string
+	for _, path := range images {
+		if _, known := a.settingsUI.homeThumbs[path]; !known {
+			missing = append(missing, path)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	if a.settingsUI.homeThumbs == nil {
+		a.settingsUI.homeThumbs = map[string]*ui.Bitmap{}
+	}
+	thumbs := a.settingsUI.homeThumbs
+	for _, path := range missing {
+		thumbs[path] = nil
+	}
+	go func() {
+		defer a.recoverBackground()
+		for _, path := range missing {
+			data, err := readHomeImage(path)
+			if err != nil {
+				continue
+			}
+			thumb, err := ui.DecodeBitmapScaled(data, homeThumbSide)
+			if err != nil {
+				continue
+			}
+			a.update(func() { thumbs[path] = thumb })
+		}
+		debug.FreeOSMemory()
+	}()
 }
 
 // syncHomeBackground lazily loads a path restored by either app or shell

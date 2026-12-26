@@ -135,7 +135,7 @@ func mergeSettingsImport(current appSettings, in *settingsImport, chosen map[str
 var invertedSettings = map[string]bool{
 	"HideDiffTabs": true, "NoFoldSingleFolders": true, "DisableShortcuts": true, "QuitOnClose": true, "SimplePushConfirm": true,
 	"PullWithoutAsking": true, "PushWithoutAsking": true, "HideCommitTypeTags": true, "NoHighlightChanges": true, "HideUserBanner": true,
-	"HideUserBannerEmail": true, "DisableShortcutToasts": true, "HooksOff": true, "EditorWordCompletionOff": true,
+	"HideUserBannerEmail": true, "HideHomeEmail": true, "DisableShortcutToasts": true, "HooksOff": true, "EditorWordCompletionOff": true,
 	"EditorLinkedEditingOff": true, "HomeRecentHidden": true, "HomeBackgroundDisabled": true, "EditorErrorLensHideInExplorer": true,
 	"SafetyJournalOff": true, "DesktopNotificationsOff": true, "NotifyOperationsOff": true, "NotifyReviewsOff": true,
 	"NotifyChecksOff": true, "KeepAwakeOff": true, "MarkdownSpellingOff": true, "MarkdownWebMediaOff": true,

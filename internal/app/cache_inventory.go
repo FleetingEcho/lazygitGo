@@ -284,6 +284,32 @@ func (a *app) cacheInventoryRows(totalDescription string) {
 			draw(entry)
 		}
 	}
+	a.homeImagePlaces()
+}
+
+// homeImagePlaces says where the kept Home images are, which the app only reads.
+func (a *app) homeImagePlaces() {
+	ui.DynamicOn(live(func() string { return strings.Join(homeImages(a.settings), "\x00") }), func(joined string) {
+		if joined == "" {
+			return
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Gap(0)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(36)).Children(func() {
+				ui.Text(tr("Home images")).Style(s.FontWeight(s.Bold))
+				cacheInfoBadge("Home images", "The pictures chosen for the Home background. They stay where you chose them: the app makes no copy, and clearing never touches them.")
+			})
+			for i, path := range strings.Split(joined, "\x00") {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.MinHeight(30)).Children(func() {
+					ui.Text(path).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).
+						Tooltip(path)
+					iconButton("Show in folder", "Show this image in the file manager", folderIcon, func() bool {
+						_, err := os.Stat(path)
+						return err != nil
+					}, func() { revealCodeItemInFolder(path) }).Label(trf("Show image %d in folder", i+1))
+				})
+			}
+		})
+	})
 }
 
 // cacheEntryControls are a row's buttons: open its folder, and for a store
@@ -477,9 +503,8 @@ func (a *app) clearEverythingRow() {
 		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				revealSetting(ui.Text(tr("Clear everything")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger)), "Clear everything")
-				cacheInfoBadge("Clear everything", description)
+				infoBadge("Clear everything", tr(description), tr("Clear cache removes only the first four rows. Unsaved editor recovery, installed tools and settings are never cleared from here; Git safety journals only after you confirm."))
 			})
-			ui.Text(tr("Caches, view state, safety journals and logs")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 		button := iconTextButtonState("Clear everything", description, trashAllIcon, false,
 			func() bool { return a.cacheCleanupBusy || a.confirm != nil }, a.openClearEverything)

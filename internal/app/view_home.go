@@ -312,7 +312,7 @@ func (a *app) pickerHeaderView(l homeLayout) {
 }
 
 // recentToggleButton shows or hides the recent list, so a Home image can be
-// seen whole. The choice is a saved setting, also offered in Appearance.
+// seen whole. The choice is a saved setting, also offered in Behavior.
 func (a *app) recentToggleButton() {
 	label, icon := "Hide recent repositories", eyeOffIcon
 	if ui.Untrack(func() bool { return a.settings.HomeRecentHidden }) {

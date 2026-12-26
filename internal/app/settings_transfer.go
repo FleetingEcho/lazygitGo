@@ -98,7 +98,7 @@ var settingRules = func() map[string]settingRule {
 	portable(transferLayout, "DiffSplit", "DiffConnectorsOff", "BranchSort", "ShowMovedLines", "DiffFoldFunctions", "DiffWrap", "CommitDetailsLayout",
 		"ConflictActionStyle", "HunkButtonWording", "ConflictResolverOff", "NoFoldSingleFolders", "NoHighlightChanges", "HideDiffTabs",
 		"GraphRowsCompact", "HistoryRowsCompact", "HideCommitTypeTags", "GraphAllBranches", "GraphTopological", "ContributorsList",
-		"GroupBranches", "BranchConflictMarks", "HideUserBanner", "HideUserBannerEmail", "VisibleSections", "CountSections", "SectionOrder",
+		"GroupBranches", "BranchConflictMarks", "HideUserBanner", "HideUserBannerEmail", "HideHomeEmail", "VisibleSections", "CountSections", "SectionOrder",
 		"OpenRepositoriesOnOverview", "StartSection", "TerminalDock", "HiddenHeaderActions", "HiddenStatusActions", "ResourceRefresh",
 		"HiddenRequestParts")
 	portable(transferBehavior, "IgnoreUntracked", "CommitTypeLanguage", "CloneOverSSH", "QuitOnClose", "RestoreWorkspace",
@@ -123,7 +123,7 @@ var settingRules = func() map[string]settingRule {
 	portable(transferEditors, "EditorCommand", "ExternalEditors", "RemovedEditorPresets")
 	for _, field := range []string{
 		// Paths and places of programs.
-		"HomeBackgroundPath", "DockerPath", "PodmanPath", "JJPath", "HostingToolPaths", "GitPath", "SSHKeyPaths", "GitLFSPath",
+		"HomeBackgroundPath", "HomeBackgroundPaths", "DockerPath", "PodmanPath", "JJPath", "HostingToolPaths", "GitPath", "SSHKeyPaths", "GitLFSPath",
 		// Kept by the folder of a repository, or by a container of this computer.
 		// WorktreeSetups holds commands too.
 		"PinnedBranches", "RecentCompareRefs", "JJGitRepositories", "CommitPatterns", "WorktreeSetups", "FlitDisabledRepositories", "FlitStoppedRepositories",

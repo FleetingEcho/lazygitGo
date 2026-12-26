@@ -509,6 +509,12 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 	writeSized(filepath.Join(h.app.pathCache, codeSearchCacheDirName, "0123456789abcdef0123456789abcdef", "working.flit"), 3<<20)
 	writeSized(filepath.Join(h.app.pathCache, avatarCacheDirName, "author.png"), 1<<20)
 
+	homeImage := filepath.Join(t.TempDir(), "home.png")
+	writeHomeBackgroundPNG(t, homeImage)
+	h.app.settings.HomeBackgroundPath = homeImage
+	revealed, reveal := "", revealCodeItemInFolder
+	revealCodeItemInFolder = func(path string) { revealed = path }
+	t.Cleanup(func() { revealCodeItemInFolder = reveal })
 	h.app.openSettings()
 	h.refresh()
 	if err := h.tester.Click("Storage & cache settings"); err != nil {
@@ -524,12 +530,24 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 		"Total cache", "Flit search indexes", "Cached avatars", "Author lists",
 		"Unsaved editor recovery", "Installed tools", "Repository view state", "Settings and history",
 		"Git safety journals", "Logs", "4.0 MiB", "3.0 MiB", "1.0 MiB",
-		"Clear cache removes only the first four rows. Unsaved editor recovery, installed tools and settings are never cleared from here; Git safety journals only after you confirm.",
+		"Home images", homeImage,
 	} {
 		if !h.tester.HasText(text) {
 			t.Errorf("Settings cache page misses %q; texts=%v", text, h.tester.Texts())
 		}
 	}
+	// It is below what fits in the window.
+	page, _ := h.tester.Find("Total cache information")
+	h.tester.Scroll(ui.Point{X: page.X, Y: page.Y}, 0, 4000)
+	h.refresh()
+	if err := h.tester.Click("Show image 1 in folder"); err != nil || revealed != homeImage {
+		t.Errorf("the Home image is not shown in its folder: %q, %v", revealed, err)
+	}
+	if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+		saveScreenshot(t, shots, "cache-page-end", h.tester)
+	}
+	h.tester.Scroll(ui.Point{X: page.X, Y: page.Y}, 0, -4000)
+	h.refresh()
 	for _, label := range []string{"Total cache information", "Flit search indexes information", "Cached avatars information"} {
 		if _, found := h.tester.AccessNamed(label); !found {
 			t.Errorf("cache row %q is missing its hover-info badge", label)
@@ -537,6 +555,8 @@ func TestSettingsCachePageShowsBreakdownAndRefreshesAfterClear(t *testing.T) {
 	}
 	for _, description := range []string{
 		"Indexes built and queried by Flit. They speed up full-text Code Search across local repository files without rescanning every file for every query.",
+		"Clear cache removes only the first four rows. Unsaved editor recovery, installed tools and settings are never cleared from here; Git safety journals only after you confirm.",
+		"Passwords, tokens and passphrases are never exported: they stay in the system keychain. Paths, places of programs and settings of single repositories belong to this computer and stay here too.",
 		"Commit-author images shown next to commits. Caching avoids repeated downloads from Git hosting services.",
 	} {
 		if h.tester.HasText(description) {

@@ -1530,6 +1530,19 @@ func dialogSecondaryButton(label string) ui.Element {
 		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Pressed(s.Background(s.Palette.SurfacePressed)))
 }
 
+// externalLinkButton makes a button that opens a web page: the arrow says that it
+// leaves the app, and the tooltip where to. base is how the button looks.
+func externalLinkButton(base func(string) ui.Element, label, address string) ui.Element {
+	button := base("").Label(label).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6))
+	if address != "" {
+		button.Tooltip(address)
+	}
+	return button.Children(func() {
+		ui.Icon(externalLinkIcon).Style(s.FontSize(13), s.NoShrink(true))
+		ui.Text(label).Style(s.SingleLine(true))
+	})
+}
+
 // repositoryFormModal gives repository-creation forms one shared dialog
 // frame: a recognizable action header, background input blocking, and
 // Escape/outside-click dismissal. The caller builds only its specific body.

@@ -112,8 +112,12 @@ type gitReadyState struct {
 
 	read, reading bool
 	token         uint64
-	search        repository.GitSearch
-	author        gitidentity.Author
+	// toolsSeen counts the looks at the command-line tools, for their list to be
+	// made again. toolsReading is set while one is under way.
+	toolsSeen    int
+	toolsReading bool
+	search       repository.GitSearch
+	author       gitidentity.Author
 	// byRule says that identities have rules, so having no default is a choice.
 	byRule       bool
 	installer    repository.GitInstaller
@@ -277,6 +281,7 @@ func (a *app) readGitReady(thorough bool) {
 			before := g.read && g.usable()
 			found := g.read && !before && search.Current.Installed
 			g.read, g.reading = true, false
+			g.toolsSeen++ // the search took in a changed PATH
 			g.search, g.author = search, author
 			g.installer, g.hasInstaller = installer, hasInstaller
 			g.byRule = slices.ContainsFunc(set.Identities, func(identity gitidentity.Identity) bool {
@@ -319,6 +324,9 @@ func (a *app) recheckGitReady() {
 	}
 	if !g.usable() || g.asked && !g.knowsAuthor() {
 		a.readGitReady(true)
+	}
+	if g.open && g.tab == gitReadyGit {
+		a.refreshTools(false)
 	}
 	if g.open && g.tab == gitReadyHosting && g.signing == nil && !g.gitHub.SignedIn {
 		a.readGitHubSignIn()
