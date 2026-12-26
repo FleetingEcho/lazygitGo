@@ -61,7 +61,7 @@ func whatsNew() []featureNews {
 			icon: folderIcon},
 		{id: "markdown-readme", title: "The Markdown renderer does much more", text: "READMEs look as they do on GitHub, with badges, GIFs and videos. Sort tables by a column, write formulas, and export a document with its local pictures as one HTML file.",
 			icon: markdownPreviewIcon, try: func(a *app) { a.trySetting(settingsPageEditor, "Load web videos in Markdown") }},
-		{id: "markdown-writing", title: "Write Markdown with more help", text: "Type [[ to link a file and @ to name a person or a day. Misspelled words are marked as you write.",
+		{id: "markdown-writing", title: "Write Markdown with more help", text: "Type [[ to link a file and @ to name a person or a day. Turn on spell checking in its settings to have misspelled words marked.",
 			icon: fileCodeIcon, try: func(a *app) { a.trySetting(settingsPageEditor, "Check spelling in Markdown") }},
 		{id: "system-notifications", title: "Know when it is done", text: "System notifications tell you when a long action ends, your review is requested or your checks finish. The Dock or taskbar shows progress.",
 			icon: commandSuccessIcon, try: func(a *app) { a.trySetting(settingsPageBehavior, "System notifications") }},

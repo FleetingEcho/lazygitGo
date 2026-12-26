@@ -424,7 +424,7 @@ Ouvrez l’aperçu d’un fichier Markdown et choisissez **Modifier dans l’ape
 
 - **Lier un fichier :** tapez `[[` et choisissez l’un des fichiers Markdown du dépôt. Un clic sur le lien l’ouvre. GitHub n’affiche les `[[liens]]` comme liens que dans les wikis.
 - **Nommer une personne ou un jour :** tapez `@`. Un auteur dont le compte GitHub n’est pas connu est écrit sans le `@`.
-- **Orthographe :** les mots mal orthographiés sont signalés avec les dictionnaires du système ; un clic droit propose des corrections. Désactivez-la dans **Paramètres → Éditeur → Vérifier l’orthographe en Markdown**.
+- **Orthographe :** désactivée au départ. Activez **Vérifier l’orthographe** avec l’engrenage de la barre de l’éditeur, ou **Paramètres → Éditeur → Vérifier l’orthographe en Markdown**, et les mots mal orthographiés sont signalés avec les dictionnaires du système ; un clic droit propose des corrections.
 - **Exporter en HTML**, dans la barre de l’aperçu, enregistre le document, modifications non enregistrées comprises, en un seul fichier avec ses images locales. Les images hors du dépôt ou d’un dépôt distant ne sont pas incluses.
 - **Listes :** un élément est déplacé, copié et supprimé avec ce qu’il contient. `Tab` et `Shift+Tab`, ou un glissement latéral, changent son niveau.
 - **Images et fichiers :** déposez-les ou collez-les, plusieurs à la fois, et choisissez de les copier à côté du document ou de les lier là où ils sont.

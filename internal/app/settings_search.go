@@ -347,7 +347,7 @@ var settingsChangedFields = map[string][]string{
 	"Wrap long lines": {"EditorWordWrap"}, "Auto-close brackets and quotes": {"EditorAutoClose"},
 	"Inlay hints": {"EditorInlayHints"}, "Semantic highlighting": {"EditorSemanticHighlighting"},
 	"Column rulers": {"EditorRulers"}, "Complete words without a language server": {"EditorWordCompletionOff"}, "Code snippets": {"EditorSnippets"}, "Formatters": {"EditorFormatters"}, "Change a tag's start and end together": {"EditorLinkedEditingOff"},
-	"Check spelling in Markdown": {"MarkdownSpellingOff"}, "Load web videos in Markdown": {"MarkdownWebMediaOff"},
+	"Check spelling in Markdown": {"MarkdownSpelling"}, "Load web videos in Markdown": {"MarkdownWebMediaOff"},
 	"Format on save": {"EditorFormatOnSave"}, "Organize imports on save": {"EditorOrganizeImportsOnSave"},
 	"Minimap": {"EditorMinimap"}, "Sticky symbol header": {"EditorStickyScroll"},
 	"Error Lens": {"EditorErrorLens"}, "Severities": {"EditorErrorLensSeverities"}, "Problems in the status bar": {"EditorErrorLensStatusBar"}, "Problems in the file explorer": {"EditorErrorLensHideInExplorer"},
