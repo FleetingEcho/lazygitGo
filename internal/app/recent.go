@@ -161,18 +161,38 @@ func (a *app) rememberTabColor(path, hex string) {
 	if _, ok := parseCustomAccent(hex); !ok {
 		return
 	}
+	a.changeTabColor(path, hex)
+}
+
+// setRecentTabColor gives the card for path the color, "" for none, in memory
+// alone, so that every page of the window has it before one stores the
+// history. It reports whether anything changed.
+func (a *app) setRecentTabColor(path, hex string) bool {
 	want := cleanRepoPath(path)
+	changed := false
 	for i := range a.recentRepositories {
-		if a.recentRepositories[i].EditorOnly {
-			continue
-		}
-		if cleanRecentPath(a.recentRepositories[i].Path) == want {
-			a.recentRepositories[i].TabColor = hex
-			a.historyRevision++
-			_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
-			return
+		r := &a.recentRepositories[i]
+		if !r.EditorOnly && r.TabColor != hex && cleanRecentPath(r.Path) == want {
+			r.TabColor = hex
+			changed = true
 		}
 	}
+	if changed {
+		a.historyRevision++
+	}
+	return changed
+}
+
+// changeTabColor does so on every page, Home among them, which shows the color
+// too, and stores the history.
+func (a *app) changeTabColor(path, hex string) {
+	if !a.setRecentTabColor(path, hex) {
+		return
+	}
+	if a.onRecentTabColor != nil {
+		a.onRecentTabColor(path, hex)
+	}
+	_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
 }
 
 // setRecentPinned pins or unpins the card for path in the given tab of Home,
@@ -195,23 +215,7 @@ func (a *app) setRecentPinned(path string, editorOnly, pinned bool) {
 
 // forgetTabColor clears path's remembered tab background, so the tab returns
 // to the theme's own colors.
-func (a *app) forgetTabColor(path string) {
-	want := cleanRepoPath(path)
-	changed := false
-	for i := range a.recentRepositories {
-		if a.recentRepositories[i].EditorOnly {
-			continue
-		}
-		if cleanRecentPath(a.recentRepositories[i].Path) == want && a.recentRepositories[i].TabColor != "" {
-			a.recentRepositories[i].TabColor = ""
-			changed = true
-		}
-	}
-	if changed {
-		a.historyRevision++
-		_ = saveRecentRepositories(a.dataDir(), a.recentRepositories)
-	}
-}
+func (a *app) forgetTabColor(path string) { a.changeTabColor(path, "") }
 
 // loadRecentRepository reads the history stored in the directory dir. It
 // never fails the app: a missing or damaged file gives an empty history.

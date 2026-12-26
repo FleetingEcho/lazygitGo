@@ -308,10 +308,9 @@ type shell struct {
 
 	// tabColorTab names the tab whose color panel is open, nil while the
 	// palette picker is closed; tabColorOpen follows the popover's own
-	// open state; tabColorCustom carries the ColorWell's live value.
-	tabColorTab    *tab
-	tabColorOpen   bool
-	tabColorCustom st.Color
+	// open state.
+	tabColorTab  *tab
+	tabColorOpen bool
 
 	// tabsSaved is what the open-tabs file last held, so a frame writes only
 	// when the tabs changed.
@@ -509,6 +508,13 @@ func (s *shell) newTab(path string) *tab {
 		for _, t := range s.tabs {
 			if t != nil && t.app != nil && t.app != a {
 				t.app.setRecentInMore(path, inMore)
+			}
+		}
+	}
+	a.onRecentTabColor = func(path, hex string) {
+		for _, t := range s.tabs {
+			if t != nil && t.app != nil && t.app != a {
+				t.app.setRecentTabColor(path, hex)
 			}
 		}
 	}

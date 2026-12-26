@@ -1,7 +1,6 @@
 package app
 
 import (
-	"hash/fnv"
 	"strconv"
 	"strings"
 	"time"
@@ -108,6 +107,8 @@ func (a *app) recentSectionView(split, showTime bool, room func() float32) {
 			menuRow.Set(recentHistoryKey{})
 		}
 	}))
+	// colorRow is the row whose tab color is being chosen.
+	colorRow := ui.NewSignal(recentHistoryKey{})
 	panel.Children(func() {
 		a.recentHeading(narrow)
 		a.recentPickBar()
@@ -135,7 +136,7 @@ func (a *app) recentSectionView(split, showTime bool, room func() float32) {
 							recentGroupView(group)
 							return
 						}
-						a.recentRowView(key, list, rowHeight, menuRow, services)
+						a.recentRowView(key, list, rowHeight, menuRow, colorRow, services)
 					})
 				})
 			})
@@ -229,7 +230,7 @@ func (a *app) toggleRecentMulti() {
 	a.recentPicked = nil
 }
 
-func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float32, menuRow *ui.Signal[recentHistoryKey], services uiServices) {
+func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float32, menuRow, colorRow *ui.Signal[recentHistoryKey], services uiServices) {
 	window := ui.Current()
 	repository := func() recentRepository {
 		if i := a.recentIndex(key); i >= 0 {
@@ -246,7 +247,7 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 	marked := func() bool { return (a.recentMarked || a.recentFilter != "") && selected() }
 	active := func() bool {
 		trees := &a.homeWorktrees
-		return marked() || menuRow.Get() == key || trees.dropdown && trees.menuOpen && trees.source == key.path
+		return marked() || menuRow.Get() == key || colorRow.Get() == key || trees.dropdown && trees.menuOpen && trees.source == key.path
 	}
 	row := ui.Row().Group().Focusable().Role(ui.RoleButton).Label(trf("Open %s", key.path)).FocusRing(true).
 		AccessSelected(live(selected))
@@ -306,9 +307,22 @@ func (a *app) recentRowView(key recentHistoryKey, list ui.Element, height float3
 	}))
 	menu := func(m *ui.Menu) {
 		menuRow.Set(key)
-		a.recentRowMenu(m, repository(), services)
+		a.recentRowMenu(m, repository(), func() { colorRow.Set(key) }, services)
 	}
 	row.PopoverMenu(safeEvent(menu))
+	// The palette hangs from the row, whose content is made again as its color
+	// changes under the custom one's picker.
+	coloring := bindFunc(func() bool { return colorRow.Get() == key }, func(on bool) {
+		if !on && colorRow.Peek() == key {
+			colorRow.Set(recentHistoryKey{})
+		}
+	})
+	ui.Popover(row, coloring, func(panel ui.Element) {
+		panel.Children(func() {
+			tabColorPalette(repository().TabColor, func(hex string) { a.rememberTabColor(key.path, hex) },
+				func() { a.forgetTabColor(key.path) }, func() { colorRow.Set(recentHistoryKey{}) })
+		})
+	}, ui.Placement{Align: s.End})
 	row.Children(func() {
 		ui.DynamicOn(live(repository), func(repo recentRepository) {
 			ui.Show(live(func() bool { return a.recentMulti }), func() {
@@ -355,33 +369,37 @@ func recentSwap(active func() bool, rest, use float32) s.Attr {
 	})
 }
 
-// recentColor tells a repository from the others: the color its tab was given,
-// or one its name picks, which its worktrees and its copies elsewhere share.
-func recentColor(repo recentRepository) s.Color {
-	if chosen, ok := parseCustomAccent(repo.TabColor); ok {
-		return chosen
+// recentMarkColors are a mark's face and its letter: the color of the
+// repository's tab, or for all without one the theme's accent, as a tint. A
+// folder that is gone or has no repository is gray.
+func recentMarkColors(t *ui.Theme, tabColor string, gray bool) (face, ink s.Color) {
+	if gray {
+		return t.TextMuted.Alpha(0.2), t.TextMuted
 	}
-	path := repo.Path
-	if owner := strings.TrimSpace(repo.RepositoryPath); repo.Worktree && owner != "" {
-		path = owner
+	chosen, ok := parseCustomAccent(tabColor)
+	if !ok {
+		return t.Accent.Alpha(0.18), t.Accent
 	}
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(strings.ToLower(repoName(path))))
-	return accentChoices[accentNames[h.Sum32()%uint32(len(accentNames))]]
+	// White reads on all but the lightest colors.
+	if colorBrightness(chosen) > 0.32 {
+		return chosen, s.Hex("#1b1f24")
+	}
+	return chosen, s.Hex("#ffffff")
 }
 
 // recentMark is the first letter of a repository on its color, or a dot of it
-// in the compact view. A folder that is gone or has no repository is gray.
+// in the compact view.
 func (a *app) recentMark(repo recentRepository) {
 	_, remote := canonicalRemoteReference(repo.Path)
-	color := func(t *ui.Theme) s.Color {
-		if repo.EditorOnly && repo.TabColor == "" || !remote && a.recentFolderGone(repo.Path) {
-			return t.TextMuted
-		}
-		return recentColor(repo)
-	}
+	gray := func() bool { return repo.EditorOnly || !remote && a.recentFolderGone(repo.Path) }
 	if a.recentCompact {
-		ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4), restyled(func(t *ui.Theme) s.Attr { return s.Background(color(t)) }))
+		ui.Box().Style(s.Width(8), s.Height(8), s.NoShrink(true), s.Radius(4), restyled(func(t *ui.Theme) s.Attr {
+			face, ink := recentMarkColors(t, repo.TabColor, gray())
+			if face.A < 255 {
+				face = ink // a tint is too faint for a dot
+			}
+			return s.Background(face)
+		}))
 		return
 	}
 	letter, _ := utf8.DecodeRuneInString(strings.TrimLeft(repo.displayName(), "._-~ "))
@@ -390,7 +408,8 @@ func (a *app) recentMark(repo recentRepository) {
 	}
 	ui.Row().Style(s.Width(recentMarkSize), s.Height(recentMarkSize), s.NoShrink(true), cornerRadius(8), s.Align(s.Center), s.Justify(s.Center),
 		restyled(func(t *ui.Theme) s.Attr {
-			return s.Of(s.Background(color(t).Alpha(0.2)), s.TextColor(color(t).Mix(t.Text, 0.35)))
+			face, ink := recentMarkColors(t, repo.TabColor, gray())
+			return s.Of(s.Background(face), s.TextColor(ink))
 		})).Children(func() {
 		ui.Text(string(unicode.ToUpper(letter))).Style(s.FontSize(14), s.FontWeight(s.Bold))
 	})

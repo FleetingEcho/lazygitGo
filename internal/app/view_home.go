@@ -807,7 +807,7 @@ func (a *app) recentWorktreeMenu(window *ui.Context, button ui.Element, source s
 }
 
 // recentRowMenu is shared by the More button and the row’s context menu.
-func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServices) {
+func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, tabColor func(), services uiServices) {
 	m.Item(tr("Open")).OnClick(handler(func() { a.openRecent(repo.Path) }))
 	m.Item(tr("Open in built-in editor")).OnClick(handler(func() { a.openRecentInEditor(repo.Path) }))
 	// An SSH repository's folder is not on this computer, so no editor
@@ -844,6 +844,7 @@ func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServic
 	m.Item(tr("Copy path")).OnClick(handler(func() { a.notifyCopied(services, "repository path", repo.Path) }))
 	m.Item(tr("Rename")).OnClick(handler(func() { a.openRecentRename(repo.Path) }))
 	if !repo.EditorOnly {
+		m.Item(tr("Tab color")).OnClick(handler(tabColor))
 		m.Item(tr("Git setup")).OnClick(handler(func() { a.openHostingAccessForRepository(repo.Path) }))
 	}
 	m.Item(tr("Remove from list")).OnClick(handler(func() {
