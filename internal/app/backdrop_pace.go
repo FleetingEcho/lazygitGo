@@ -21,6 +21,11 @@ type effectPace struct {
 	// and added is when the last that came later sets out.
 	risers        []lanternPace
 	opened, added float64
+	// eased is what ease has come to, once easing is set.
+	eased  float64
+	easing bool
+	// past is how what a shader draws has fallen.
+	past fallPast
 }
 
 // lanternPace is what is kept of a lantern.
@@ -45,8 +50,9 @@ func (pace *effectPace) follow(turn int64, seconds, speed, lead float64) {
 		// It stands still in this window.
 		return
 	}
-	if pace.turn != turn || seconds < pace.seconds {
-		*pace = effectPace{turn: turn, speed: speed, ways: pace.ways[:0], risers: pace.risers[:0]}
+	pace.begin(turn, seconds)
+	if pace.speed == 0 {
+		pace.speed = speed
 	}
 	if pace.speed != speed {
 		pace.ahead += (seconds - lead) * (pace.speed - speed)
@@ -54,6 +60,28 @@ func (pace *effectPace) follow(turn int64, seconds, speed, lead float64) {
 		pace.speed = speed
 	}
 	pace.seconds = seconds
+}
+
+// begin starts anew for another turn of the effect.
+func (pace *effectPace) begin(turn int64, seconds float64) {
+	if pace.turn != turn || seconds < pace.seconds {
+		*pace = effectPace{turn: turn, ways: pace.ways[:0], risers: pace.risers[:0]}
+	}
+}
+
+// ease is want, which it comes to little by little when the user changes it: all the way
+// from 0 to 1 takes so many seconds. It is asked for before follow.
+func (pace *effectPace) ease(turn int64, seconds, want, takes float64) float64 {
+	if seconds == 0 {
+		return want
+	}
+	pace.begin(turn, seconds)
+	if !pace.easing {
+		pace.easing, pace.eased = true, want
+	}
+	step := (seconds - pace.seconds) / takes
+	pace.eased += min(max(want-pace.eased, -step), step)
+	return pace.eased
 }
 
 // thingWay is a thing that is long seconds under way and then rests, for as long
@@ -68,6 +96,41 @@ type thingWay struct {
 	// and gone is set after it.
 	leaving, gone bool
 	last          int
+	// slant is the wind it was last in, on the turn blew, and aside how far winds before
+	// that have put it from where this one would have.
+	blew         int
+	slant, aside float64
+	// heavy is how hard it poured when it set out, on the turn fell.
+	fell  int
+	heavy float64
+}
+
+// carried is where thing i is across the window, which x tells for a wind that has always
+// been the same. Another wind takes it on from where it is.
+func (pace *effectPace) carried(i, turn int, slant float64, x func(slant float64) float64) float64 {
+	if pace == nil || i >= len(pace.ways) {
+		return x(slant)
+	}
+	way := &pace.ways[i]
+	if way.blew != turn {
+		way.blew, way.slant, way.aside = turn, slant, 0
+	} else if way.slant != slant {
+		way.aside += x(way.slant) - x(slant)
+		way.slant = slant
+	}
+	return x(slant) + way.aside
+}
+
+// poured is how hard it poured when thing i set out on its turn, pour if that is now.
+func (pace *effectPace) poured(i, turn int, pour float64) float64 {
+	if pace == nil || i >= len(pace.ways) {
+		return pour
+	}
+	way := &pace.ways[i]
+	if way.fell != turn {
+		way.fell, way.heavy = turn, pour
+	}
+	return way.heavy
 }
 
 // phase is where thing i is at a moment: at seconds into its turn, of which long

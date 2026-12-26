@@ -537,7 +537,7 @@ func (now sceneMoment) rainOver(p *ui.Painter, r ui.Rect, dark bool, strength fl
 	}
 	rain := rainMoment{sheet: now.sheet, seconds: now.seconds, look: currentRippleLook(), slant: float64(rainSlant()), floor: now.floor}
 	rain.speed, rain.amount, rain.bounce = rainChoice()
-	rain.speed *= rainHaste(rain.amount)
+	rain.speed *= skyRainPace.haste(now.seconds, rain.amount)
 	if now.seconds > 0 {
 		skyRainPace.follow(backdropClock.turn, now.seconds, rain.speed, 0)
 		rain.pace = &skyRainPace
@@ -565,6 +565,7 @@ var skySnow struct {
 func (now sceneMoment) snowOver(p *ui.Painter, r ui.Rect, dark bool, strength float32) {
 	snow := sceneMoment{choice: *now.choice.snow, sheet: now.sheet, seconds: now.seconds, floor: now.floor}
 	if now.seconds > 0 {
+		snow.choice.stormsAt(skySnow.pace.ease(backdropClock.turn, now.seconds, snow.choice.storm, stormRises))
 		skySnow.pace.follow(backdropClock.turn, now.seconds, snow.choice.speed, 0)
 		snow.pace, snow.ahead, snow.sway = &skySnow.pace, skySnow.pace.ahead, skySnow.pace.sway
 	}

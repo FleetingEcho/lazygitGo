@@ -34,6 +34,17 @@ func (choice *sceneChoice) storms(amount float64) {
 	choice.slant += math.Copysign(1.1*storm, choice.slant)
 }
 
+// stormRises is how long the wind takes to rise from none to all of it as the user has
+// more snow, in seconds.
+const stormRises = 5.0
+
+// stormsAt makes a choice of snow that storms one for a wind that has risen only to storm.
+func (choice *sceneChoice) stormsAt(storm float64) {
+	choice.speed *= (1 + 1.6*storm) / (1 + 1.6*choice.storm)
+	choice.slant += math.Copysign(1.1, choice.slant) * (storm - choice.storm)
+	choice.storm = storm
+}
+
 // stormScours is the most of the snow on the floor that a gust blows off.
 const stormScours = 0.5
 
@@ -83,8 +94,8 @@ func (now sceneMoment) stormGusts() float32 {
 }
 
 // stormWraps is after how many flakes the ways of the shader begin anew, for its numbers
-// to stay exact.
-const stormWraps = 1024
+// to stay exact, and stormPast how far apart the moments of its past are (fallPast).
+const stormWraps, stormPast = 1024, 0.4
 
 // stormDepths are the layers of the shader from far to near: how wide the place of a
 // flake is, in DIPs, and how fast it falls, in DIPs a second. The shader has the first
@@ -95,44 +106,47 @@ var stormShader = sync.OnceValue(func() *shader.Shader {
 	return shader.MustCompile(`package main
 
 var Ink vec4
-var Storm float
-var Slant float
 var Falls vec3
 var Gust float
 var Floors [2]vec4
 var Wind float
 var Gusts float
-` + skyNoise + snowScourSource + `
+` + skyNoise + pastSource + snowScourSource + `
 // flakes are those of a depth, each somewhere in a place wide of its own, drawn out along
-// the way they fly.
-func flakes(pos vec2, wide, fell, shift, big, share float) float {
+// the way they fly. They fall speed DIPs in a unit of the past.
+func flakes(pos vec2, wide, fell, speed, shift, big, share, more float) float {
 	// Along the wind every flake falls straight down.
-	p := vec2(pos.x-Slant*pos.y, pos.y)/wide + vec2(shift, -fell)
+	was := past(pos.y / speed)
+	p := vec2(pos.x-was.y*speed, pos.y)/wide + vec2(shift, -fell)
 	cell := floor(p)
+	storm := past(max((cell.y+0.5+fell)*wide, 0) / speed).x
 	cell.y -= floor(cell.y/1024) * 1024
-	if hash(cell+shift) > share {
+	if hash(cell+shift) > share+more*storm {
 		return 0
 	}
 	much := hash(cell + 13)
 	size := big * (0.55 + 0.6*much)
 	at := vec2(0.3+0.4*hash(cell+3), 0.3+0.4*hash(cell+7))
 	d := (fract(p) - at) * wide
-	d.x += Slant * d.y
-	way := normalize(vec2(Slant, 1))
-	along := dot(d, way) / (1 + 0.9*Storm)
+	d.x += was.z * d.y
+	way := normalize(vec2(was.z, 1))
+	along := dot(d, way) / (1 + 0.9*storm)
 	across := d.x*way.y - d.y*way.x
-	return smoothstep(size, size*0.35, sqrt(along*along+across*across)) * (0.6 + 0.4*much)
+	return smoothstep(size, size*0.35, sqrt(along*along+across*across)) * (0.6 + 0.4*much) * storm
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
-	x := pos.x - Slant*pos.y*0.6
+	// How hard it storms as far down as here.
+	here := past(pos.y / 155)
+	storm := here.x
+	x := pos.x - here.y*155*0.6
 	gust := noise(vec2(x*0.0030-Gust, pos.y*0.0040+Gust*0.4))*0.65 + noise(vec2(x*0.0085-Gust*2.3, pos.y*0.013+3))*0.35
-	light := flakes(pos, 12, Falls.x, 0, 1.3, 0.35+0.50*Storm) * 0.50
-	light += flakes(pos, 21, Falls.y, 40, 1.9, 0.30+0.50*Storm) * 0.70
-	light += flakes(pos, 40, Falls.z, 80, 3.3, 0.25+0.45*Storm) * 0.80
+	light := flakes(pos, 12, Falls.x, 95, 0, 1.3, 0.35, 0.50) * 0.50
+	light += flakes(pos, 21, Falls.y, 155, 40, 1.9, 0.30, 0.50) * 0.70
+	light += flakes(pos, 40, Falls.z, 250, 80, 3.3, 0.25, 0.45) * 0.80
 	light *= 0.45 + 0.9*gust
 	// The veil hides what is far, more as a gust passes.
-	light += 0.05 + 0.26*smoothstep(0.30, 0.85, gust)
+	light += (0.05 + 0.26*smoothstep(0.30, 0.85, gust)) * storm
 	for i := 0; i < 2; i++ {
 		floor := Floors[i]
 		up := floor.x - pos.y
@@ -147,9 +161,9 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		blow := snowGust(at-sign(Wind)*max(up, 0)*1.5, Wind, Gusts)
 		along := pos.x*sign(Wind) - up*1.2
 		powder := noise(vec2(along*0.011-Gust*9, up*0.055)) * (0.35 + 0.65*noise(vec2(along*0.05-Gust*30, up*0.16+5)))
-		light += powder * (0.35+1.5*blow) * smoothstep(-3, 2, up) * exp(-max(up, 0)/(9+34*blow))
+		light += storm * powder * (0.35+1.5*blow) * smoothstep(-3, 2, up) * exp(-max(up, 0)/(9+34*blow))
 	}
-	return vec4(Ink.rgb, 1) * min(Ink.a*light*Storm, 1)
+	return vec4(Ink.rgb, 1) * min(Ink.a*light, 1)
 }
 `)
 })
@@ -158,11 +172,19 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // there is a GPU. now is a moment of snow.
 func (now sceneMoment) drawStorm(p *ui.Painter, r ui.Rect, tint s.Color, strength float32) {
 	storm := now.choice.storm
-	if storm == 0 || !shadersRun(p) {
+	if !now.choice.scene.gathers || !shadersRun(p) {
 		return
 	}
 	if now.seconds > 0 {
 		storm *= easeIn(now.seconds / rainSetsIn)
+	}
+	past := &fallPast{}
+	if now.pace != nil {
+		past = &now.pace.past
+	}
+	past.follow(now.run(), stormPast, storm, now.choice.slant)
+	if past.clear() {
+		return
 	}
 	if r != now.sheet {
 		// There is text on a panel.
@@ -180,9 +202,9 @@ func (now sceneMoment) drawStorm(p *ui.Painter, r ui.Rect, tint s.Color, strengt
 	}
 	floors[7] = float32(foot)
 	clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
-		stormShader().Draw(p, now.sheet, shader.Options{Uniforms: map[string]any{
-			"Ink": tint.Alpha(min(0.85*strength, 1)), "Storm": float32(storm), "Slant": float32(now.choice.slant), "Falls": falls[:],
-			"Gust": float32(math.Mod(now.run()*0.16, 4096)), "Wind": now.stormWind(), "Gusts": now.stormGusts(), "Floors": floors}})
+		stormShader().Draw(p, now.sheet, shader.Options{Uniforms: past.uniforms(map[string]any{
+			"Ink": tint.Alpha(min(0.85*strength, 1)), "Falls": falls[:],
+			"Gust": float32(math.Mod(now.run()*0.16, 4096)), "Wind": now.stormWind(), "Gusts": now.stormGusts(), "Floors": floors})})
 	})
 }
 
