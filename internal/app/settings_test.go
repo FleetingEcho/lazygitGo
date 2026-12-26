@@ -335,7 +335,7 @@ func TestSettingsStoreRoundTrip(t *testing.T) {
 		DiffSplit:                   true,
 		DiffWrap:                    true,
 		DiffWrapConfigured:          true,
-		ResumeConfigured:            true,
+		ResumeChosen:                true,
 		IgnoreUntracked:             true,
 		ConflictActionStyle:         conflictActionStyleIconsLabels,
 		DisableShortcuts:            true,

@@ -58,7 +58,7 @@ func (s *shell) persistTabs() {
 	if path == "" {
 		return
 	}
-	if !s.settings.RestoreTabs {
+	if !s.settings.RestoreWorkspace {
 		if s.tabsSaved != "off" {
 			s.tabsSaved = "off"
 			_ = os.Remove(path)
@@ -120,7 +120,7 @@ func loadSavedTabs(path string) []savedTab {
 // whether it did. It does nothing unless the user turned the setting on.
 func (s *shell) restoreTabs() bool {
 	path := s.openTabsPath()
-	if !s.settings.RestoreTabs || path == "" {
+	if !s.settings.RestoreWorkspace || path == "" {
 		return false
 	}
 	saved := loadSavedTabs(path)

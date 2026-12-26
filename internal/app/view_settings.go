@@ -1209,9 +1209,7 @@ func (a *app) behaviorSettings() {
 				field("Ignore untracked files", &a.settings.IgnoreUntracked)
 			})
 			a.hotkeysSwitch()
-			preference("Reopen my repositories when the app starts", "Remember the open repository tabs, and open them all again the next time the app starts",
-				func() bool { return a.settings.RestoreTabs }, func(on bool) { a.settings.RestoreTabs = on })
-			preference("Resume my workspace", "Reopen each repository on its last page with its filters, selection and scroll position",
+			preference("Resume my workspace", "Reopen the repositories that were open when the app starts, and each one on its last page with its filters, selection and scroll position",
 				func() bool { return a.settings.RestoreWorkspace }, func(on bool) { a.settings.RestoreWorkspace = on })
 			inverted("Show user banner", "Your Git name and email at the bottom of the workspace sidebar", &a.settings.HideUserBanner)
 			inverted("Show email in user banner", "Show your Git email under your name in the user banner", &a.settings.HideUserBannerEmail)

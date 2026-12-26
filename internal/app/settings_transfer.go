@@ -101,7 +101,7 @@ var settingRules = func() map[string]settingRule {
 		"GroupBranches", "BranchConflictMarks", "HideUserBanner", "HideUserBannerEmail", "VisibleSections", "CountSections", "SectionOrder",
 		"OpenRepositoriesOnOverview", "StartSection", "TerminalDock", "HiddenHeaderActions", "HiddenStatusActions", "ResourceRefresh",
 		"HiddenRequestParts")
-	portable(transferBehavior, "IgnoreUntracked", "CommitTypeLanguage", "CloneOverSSH", "QuitOnClose", "RestoreTabs", "RestoreWorkspace",
+	portable(transferBehavior, "IgnoreUntracked", "CommitTypeLanguage", "CloneOverSSH", "QuitOnClose", "RestoreWorkspace",
 		"DisableShortcutToasts", "AutoFetchInterval", "FetchPrune", "DisableJJ", "GitInitOfferHidden", "SearchExcludedDirectories",
 		"SmartSearchSkipDisabled", "CodeSearchIndexLimitGiB", "FlitLargeFileGiB",
 		"DesktopNotificationsOff", "NotifyOperationsOff", "NotifyReviewsOff", "NotifyChecksOff", "KeepAwakeOff")
@@ -132,9 +132,9 @@ var settingRules = func() map[string]settingRule {
 		"HostingSource", "CommitsAsHistory", "CommitInfoCollapsed", "RecentCommands", "ShellHistory", "CommandUses", "NewsSeen",
 		"GitLFSNoticeHidden", "WSLNoticeHidden", "GitSetupHidden",
 		// Marks of a settings file that was brought up to date.
-		"DiffWrapConfigured", "ResumeConfigured", "ShortcutToastsConfigured", "AutoFetchConfigured", "EditorPreferencesConfigured",
+		"DiffWrapConfigured", "ResumeChosen", "ShortcutToastsConfigured", "AutoFetchConfigured", "EditorPreferencesConfigured",
 		"AutoSaveConfigured", "FlitIndexingDefaultOn", "HomePanelOpacityConfigured", "OverviewStartConfigured", "OverviewPlacementMigrated",
-		"PullRequestsPlacementMigrated", "TerminalPageMigrated", "IssuesPageMigrated", "IssuesPlacementMigrated",
+		"PullRequestsPlacementMigrated", "TerminalPageMigrated", "IssuesPageMigrated", "IssuesPlacementMigrated", "JournalPageMigrated",
 		"ResourceUsageHiddenOnce",
 	} {
 		rules[field] = settingRule{class: settingMachine}

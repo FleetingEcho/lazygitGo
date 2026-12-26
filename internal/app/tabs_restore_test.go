@@ -65,28 +65,29 @@ func restoreTestShell(t *testing.T, on bool) (*shell, string, updateQueue) {
 	dir := quietTempDir(t)
 	s := newShell(pathOpener{snapshot: repository.Snapshot{Branch: "main"}})
 	s.pathUserData = dir
-	s.settings.RestoreTabs = on
+	s.settings.RestoreWorkspace = on
 	return s, dir, queueUpdates(s)
 }
 
-func TestResumeIsOnByDefaultAndOffStaysOff(t *testing.T) {
-	if fresh := defaultSettings(); !fresh.RestoreTabs || !fresh.RestoreWorkspace {
-		t.Fatal("a new user comes back to what was open")
+func TestResumeIsOffUntilTurnedOn(t *testing.T) {
+	if defaultSettings().RestoreWorkspace {
+		t.Fatal("a new user starts at the picker")
 	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"theme":"dark"}`), 0o600); err != nil {
+	// Both were on by themselves before they became one.
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"restoreTabs":true,"restoreWorkspace":true,"resumeConfigured":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old := loadAppSettings(dir)
-	if !old.RestoreTabs || !old.RestoreWorkspace {
+	if old.RestoreWorkspace {
 		t.Fatal("settings from before the new default take it once")
 	}
-	old.RestoreTabs, old.RestoreWorkspace = false, false
+	old.RestoreWorkspace = true
 	if err := saveAppSettings(dir, old); err != nil {
 		t.Fatal(err)
 	}
-	if again := loadAppSettings(dir); again.RestoreTabs || again.RestoreWorkspace {
-		t.Fatal("turned off by the user, they stay off")
+	if !loadAppSettings(dir).RestoreWorkspace {
+		t.Fatal("turned on by the user, it stays on")
 	}
 }
 
@@ -116,7 +117,7 @@ func TestOpenTabsAreSavedAndReopenedWhenOn(t *testing.T) {
 
 	next := newShell(pathOpener{snapshot: repository.Snapshot{Branch: "main"}})
 	next.pathUserData = dir
-	next.settings.RestoreTabs = true
+	next.settings.RestoreWorkspace = true
 	nextDone := queueUpdates(next)
 	next.start("")
 	settleUpdates(t, nextDone)
@@ -135,7 +136,7 @@ func TestRestoreSkipsMissingFoldersAndNeverRestoresWhenOff(t *testing.T) {
 	if saved := loadSavedTabs(filepath.Join(dir, "open-tabs.json")); len(saved) != 1 || filepath.Clean(saved[0].Path) != keep {
 		t.Fatalf("missing and duplicate entries must be dropped: %+v", saved)
 	}
-	s.settings.RestoreTabs = false
+	s.settings.RestoreWorkspace = false
 	s.start("")
 	settleUpdates(t, done)
 	if len(s.tabs) != 1 || s.tabs[0].repository() {

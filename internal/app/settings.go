@@ -170,9 +170,6 @@ type appSettings struct {
 	// CommitInfoCollapsed folds the author, time and description of the commit
 	// detail pane away, leaving more room for its files and diff.
 	CommitInfoCollapsed bool `json:"commitInfoCollapsed,omitempty"`
-	// RestoreTabs reopens the repositories that were open when the app last
-	// closed. It is off until the user turns it on.
-	RestoreTabs bool `json:"restoreTabs,omitempty"`
 	// ContributorsList shows the Overview's most active people as a list
 	// rather than cards.
 	ContributorsList bool `json:"contributorsList,omitempty"`
@@ -184,11 +181,13 @@ type appSettings struct {
 	PinnedBranches map[string][]string `json:"pinnedBranches,omitempty"`
 	// RecentCompareRefs are the refs last compared, newest first, by repository.
 	RecentCompareRefs map[string][]string `json:"recentCompareRefs,omitempty"`
-	// RestoreWorkspace remembers the reading position even for a tab opened by hand.
+	// RestoreWorkspace reopens the repositories that were open when the app last
+	// closed, and each repository, by hand too, where it was read last. It is off
+	// until the user turns it on.
 	RestoreWorkspace bool `json:"restoreWorkspace,omitempty"`
-	// ResumeConfigured distinguishes RestoreTabs and RestoreWorkspace turned off
-	// by choice from profiles saved while off was their default.
-	ResumeConfigured bool `json:"resumeConfigured,omitempty"`
+	// ResumeChosen distinguishes RestoreWorkspace turned on by choice from
+	// profiles saved while on was its default, and reopening had its own switch.
+	ResumeChosen bool `json:"resumeChosen,omitempty"`
 	// HideUserBanner removes the Git name and email under the workspace
 	// sidebar. It is stored inverted so that the banner shows by default.
 	HideUserBanner bool `json:"hideUserBanner,omitempty"`
@@ -661,9 +660,7 @@ func defaultSettings() appSettings {
 		VisibleSections:               slices.Clone(defaultVisibleSections),
 		CountSections:                 slices.Clone(defaultCountSections),
 		SectionOrder:                  defaultSectionOrder(),
-		RestoreTabs:                   true,
-		RestoreWorkspace:              true,
-		ResumeConfigured:              true,
+		ResumeChosen:                  true,
 		OpenRepositoriesOnOverview:    true,
 		OverviewStartConfigured:       true,
 		OverviewPlacementMigrated:     true,
@@ -835,11 +832,10 @@ func normalizeSettings(s appSettings) appSettings {
 	s.VisibleSections = normalizeVisibleSections(s.VisibleSections)
 	s.CountSections = normalizeCountSections(s.CountSections)
 	s.SectionOrder = normalizeSectionOrder(s.SectionOrder)
-	if !s.ResumeConfigured {
-		// Off was the default and was saved as nothing at all, so a choice cannot
-		// be told from it. Everyone gets the new default once.
-		s.RestoreTabs, s.RestoreWorkspace = true, true
-		s.ResumeConfigured = true
+	if !s.ResumeChosen {
+		// On was the default, so a choice cannot be told from it. Everyone gets
+		// the new default once.
+		s.RestoreWorkspace, s.ResumeChosen = false, true
 	}
 	if !s.OverviewStartConfigured {
 		// Legacy files had no Overview preference. Keep their existing landing
