@@ -286,7 +286,6 @@ func (a *app) pickerHeaderView(l homeLayout) {
 	header.Children(func() {
 		// The Home tab right above has the app's icon, so the name stands alone.
 		ui.Text(appName).Style(s.FontSize(18), s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-		a.gitReadyChip()
 		// With the recent list hidden there is nothing to lay out.
 		ui.Show(live(func() bool { return !a.settings.HomeRecentHidden }), func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(2), a.homeFill(homeBackdrop),
@@ -347,9 +346,6 @@ func (a *app) pickerFooterView() {
 	withBackdrop(ui.Row().Style(s.Width(s.Fill), s.Height(pickerFooterHeight), s.NoShrink(true), s.Padding(0, 20),
 		s.Align(s.Center), s.Gap(10)), noteBackdropStep).Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start), s.Gap(4)).Children(func() {
-			navButtonBase().Label(tr("Git hosting settings")).Tooltip(tr("Create, edit and load named Git hosting settings")).
-				Style(quiet, s.Padding(0, 7)).
-				Children(func() { ui.Icon(gitIcon).Style(s.FontSize(15)) }).OnClick(handler(a.openHostingAccess))
 			navButtonBase().Key("whats-new-link").Label(tr("What's new")).Tooltip(tr("Recent features worth a try")).
 				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
 				ui.Icon(sparkIcon).Style(s.FontSize(13))
@@ -367,7 +363,8 @@ func (a *app) pickerFooterView() {
 			pickerKeyHint("F1")
 			ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(11), s.SingleLine(true))
 		}).OnClick(handler(a.openKeybindings))
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center), s.Gap(10)).Children(func() {
+			a.gitReadyChip()
 			hint := ui.Text("lazygitgo <path>").Style(s.FontSize(11), s.SingleLine(true), s.TextColor(s.Palette.TextMuted))
 			a.terminalLaunchTooltip(hint)
 		})
@@ -1227,7 +1224,7 @@ func (a *app) recentRowMenu(m *ui.Menu, repo recentRepository, services uiServic
 	m.Item(tr("Copy path")).OnClick(handler(func() { a.notifyCopied(services, "repository path", repo.Path) }))
 	m.Item(tr("Rename")).OnClick(handler(func() { a.openRecentRename(repo.Path) }))
 	if !repo.EditorOnly {
-		m.Item(tr("Git hosting settings")).OnClick(handler(func() { a.openHostingAccessForRepository(repo.Path) }))
+		m.Item(tr("Git setup")).OnClick(handler(func() { a.openHostingAccessForRepository(repo.Path) }))
 	}
 	m.Item(tr("Remove from list")).OnClick(handler(func() {
 		a.pendingForget = repo.Path

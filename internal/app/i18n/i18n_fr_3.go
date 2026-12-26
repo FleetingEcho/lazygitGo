@@ -382,7 +382,6 @@ func frenchPart123() map[string]string {
 
 		"Connect host": "Connecter l’hôte",
 		"Set the server address and access token":                     "Définir l’adresse du serveur et le jeton d’accès",
-		"Git hosting settings":                                        "Paramètres de l’hébergeur Git",
 		"The token is kept in your system keychain, not in settings.": "Le jeton est conservé dans le trousseau système, pas dans les paramètres.",
 		"Provider":                               "Fournisseur",
 		"GitHub or GitLab":                       "GitHub ou GitLab",
@@ -396,7 +395,6 @@ func frenchPart123() map[string]string {
 		"Paste a personal access token (read_api is enough to browse)":                             "Collez un jeton d’accès personnel (read_api suffit pour la consultation)",
 		"A token is saved. Leave blank to keep it":                                                 "Un jeton est enregistré. Laisser vide pour le conserver",
 		"Not stored in settings":                                                                   "Non enregistré dans les paramètres",
-		"Applies to local repositories. SSH workspaces keep using the remote machine's own login.": "S’applique aux dépôts locaux. Les espaces de travail SSH continuent d’utiliser la session de la machine distante.",
 		"Remove token":    "Supprimer le jeton",
 		"Test connection": "Tester la connexion",
 		"Enter the server address, such as https://gitlab.example.com.": "Saisissez l’adresse du serveur, par exemple https://gitlab.example.com.",

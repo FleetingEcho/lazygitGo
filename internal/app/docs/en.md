@@ -369,7 +369,7 @@ The **command log** (`Ctrl+L`) records every Git command and its output. The **A
 
 GitHub, GitLab, Bitbucket and Gitea / Forgejo, self-hosted servers included.
 
-1. Open **Git hosting settings** in the status bar and enter the server, project and token. Tokens are kept in the system keychain. GitHub and GitLab can reuse your `gh` / `glab` login.
+1. Open **Git setup** in the status bar, press **Add server** under **Git hosting** and enter the server, project and token. Tokens are kept in the system keychain. GitHub and GitLab can reuse your `gh` / `glab` login.
 2. Open **Pull Request** in the sidebar to filter requests and read their discussions, diffs and checks. Click a check to read its CI log, or run the failed ones again.
 3. `Shift+G` on a branch opens its request in the browser.
 
@@ -448,6 +448,8 @@ Open a Markdown file's preview and choose **Edit in the Markdown preview** to wr
 Add a profile with **SSH or Docker** on Home: ssh-agent, private key or password. Git, files and terminals run on the remote host. A new host key must be confirmed.
 
 You can also type an address on Home: `ssh://user@host/path`, `docker://container/path`, `podman://container/path`, or `wsl://Ubuntu/path` on Windows. The `lazygitgo` command takes the same ones. A host with no saved profile opens the profile form, filled in.
+
+A private Git server that only the remote machine can reach works too. Open **Git setup**, switch to that machine, and under **Git hosting** choose **My saved configuration, from that machine**. Each repository keeps its own choice. Containers and WSL have the same page.
 
 An SSH badge with the profile's name beside the repository name shows that you are working on a remote host.
 

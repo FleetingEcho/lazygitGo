@@ -85,9 +85,7 @@ type hostingAccessUIState struct {
 	editing   bool
 	usageOpen bool
 	usageID   string
-	// toolsOpen and trackersOpen unfold the sections below the configurations,
-	// which start folded so the list has the room.
-	toolsOpen    bool
+	// trackersOpen unfolds the issue trackers below the configurations.
 	trackersOpen bool
 	profileID    string
 	name         string
@@ -481,11 +479,16 @@ func (a *app) hostingAccessDisabled(path string) bool {
 // configuration was unticked, so pull requests must not quietly fall back on
 // whatever login gh or glab happen to hold.
 func (a *app) hostingNotApplied() bool {
-	return a.session != nil && a.hostingAccessDisabled(a.remoteWebRepositoryKey())
+	if a.session == nil {
+		return false
+	}
+	key := a.remoteWebRepositoryKey()
+	// That machine's own sign-in needs no configuration.
+	return a.hostingAccessDisabled(key) && a.settings.HostingRoutes[hostingBindingKey(key)] != repository.HostingRouteMachine
 }
 
 // hostingNotAppliedMessage is what the pull request actions say instead.
-const hostingNotAppliedMessage = "No Git hosting configuration is applied to this repository. Select one in Git hosting settings first."
+const hostingNotAppliedMessage = "No Git hosting configuration is applied to this repository. Select one in Git setup first."
 
 func hostingAccountWithBinding(account hostingAccount, binding hostingBinding) hostingAccount {
 	account.Project = binding.Project
@@ -795,9 +798,18 @@ func (a *app) applyHostingAccess(session repository.Session) {
 		return
 	}
 	a.hostingAccessRevision++
+	route := a.chosenHostingRoute()
+	if routes, ok := session.(hostingRoutes); ok {
+		routes.SetHostingRoute(route)
+	}
 	account, project, used := a.hostingProjectInUse()
 	if !used {
 		setter.SetHostingEnvironment("", nil)
+		return
+	}
+	if route == repository.HostingRouteMachine {
+		// It is told where to ask, and nothing of the token.
+		setter.SetHostingEnvironment(repository.PullRequestProvider(account.Provider), hostingLoginEnvironment(account, project))
 		return
 	}
 	token, found, err := a.hostingToken(account)
@@ -810,12 +822,22 @@ func (a *app) applyHostingAccess(session repository.Session) {
 	setter.SetHostingEnvironment(repository.PullRequestProvider(account.Provider), hostingEnvironment(account, token, project))
 }
 
-func (a *app) openHostingAccess() {
-	if a.session != nil {
-		a.openHostingAccessForRepository(a.remoteWebRepositoryKey())
-		return
+// openHostingAccess opens the accounts of the Git setup.
+func (a *app) openHostingAccess() { a.openHostingAccessForRepository(a.hostingRepository()) }
+
+// hostingRepository is the open repository, which chooses one of the accounts.
+func (a *app) hostingRepository() string {
+	if a.session == nil {
+		return ""
 	}
-	a.openHostingAccessForRepository("")
+	return a.remoteWebRepositoryKey()
+}
+
+// openHostingAccessForRepository opens the accounts to choose one for path. They
+// are kept on this computer, wherever the repository is.
+func (a *app) openHostingAccessForRepository(path string) {
+	a.loadHostingAccess(path)
+	a.openGitReady(gitReadyHosting)
 }
 
 // ensureDefaultHostingBinding saves the detected project when opening hosting
@@ -847,11 +869,12 @@ func (a *app) ensureDefaultHostingBinding(repoKey string) {
 	a.bindHostingProject(repoKey, account.ID, cmp.Or(account.Project, project))
 }
 
-func (a *app) openHostingAccessForRepository(path string) {
+func (a *app) loadHostingAccess(path string) {
 	a.settings.HostingAccounts = normalizeHostingAccounts(a.settings.HostingAccounts)
 	a.settings.HostingBindings = normalizeHostingBindings(a.settings.HostingBindings)
 	repoKey := hostingBindingKey(path)
-	if repoKey != "" && a.session != nil && !a.location.IsRemote() && repoKey == hostingBindingKey(a.remoteWebRepositoryKey()) {
+	if repoKey != "" && a.session != nil && (!a.location.IsRemote() || a.hostingRouteInUse() != repository.HostingRouteMachine) &&
+		repoKey == hostingBindingKey(a.remoteWebRepositoryKey()) {
 		a.ensureDefaultHostingBinding(repoKey)
 	}
 	state := hostingAccessUIState{open: true, provider: hostingProviderGitLab, repoPath: path, repoKey: repoKey, trackersOpen: repoKey != ""}
@@ -962,6 +985,18 @@ func (a *app) beginHostingProfile() {
 	state.notice = ""
 	a.hostingAccess = state
 	a.loadHostingAccessDraft()
+}
+
+// beginHostingServer is beginHostingProfile for a server of one's own. The address
+// of the open repository's server is kept; that of a public service is not it.
+func (a *app) beginHostingServer(provider string) {
+	a.beginHostingProfile()
+	state := &a.hostingAccess
+	state.provider = provider
+	switch hostingHostname(state.url) {
+	case "github.com", "gitlab.com", "bitbucket.org":
+		state.url = ""
+	}
 }
 
 func (a *app) selectHostingProfile(id string) {
@@ -1247,6 +1282,11 @@ func (a *app) testHostingAccess() {
 		env = hostingLoginEnvironment(account, account.Project)
 	}
 	provider := repository.PullRequestProvider(account.Provider)
+	// A server only the repository's machine can reach is asked from there.
+	var through hostingRoutes
+	if state.repoKey != "" && state.repoKey == hostingBindingKey(a.hostingRepository()) && a.chosenHostingRoute() == repository.HostingRouteThrough {
+		through, _ = a.session.(hostingRoutes)
+	}
 	state.seq++
 	seq := state.seq
 	state.busy, state.err, state.notice, state.noticeOK = true, "", tr("Testing connection…"), false
@@ -1254,7 +1294,13 @@ func (a *app) testHostingAccess() {
 		defer a.recoverBackground()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		user, err := repository.CheckHostingAccess(ctx, provider, env)
+		check := repository.CheckHostingAccess
+		if through != nil {
+			check = func(ctx context.Context, provider repository.PullRequestProvider, env []string) (string, error) {
+				return through.CheckHostingAccess(ctx, repository.HostingRouteThrough, provider, env)
+			}
+		}
+		user, err := check(ctx, provider, env)
 		a.update(func() {
 			if seq != a.hostingAccess.seq {
 				return

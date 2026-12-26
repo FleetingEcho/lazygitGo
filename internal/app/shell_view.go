@@ -164,6 +164,8 @@ func (s *shell) spreadHostingAccess(source *app) {
 	}
 	accounts, bindings := cloneHostingConfiguration(source.settings.HostingAccounts, source.settings.HostingBindings)
 	s.settings.HostingAccounts, s.settings.HostingBindings = accounts, bindings
+	// Replaced on every change, never written to.
+	s.settings.HostingRoutes = source.settings.HostingRoutes
 	s.settings.HostingToolPaths = source.settings.HostingToolPaths
 	s.settings.GitPath, s.settings.GitLFSPath = source.settings.GitPath, source.settings.GitLFSPath
 	if s.notices != nil {
@@ -175,6 +177,7 @@ func (s *shell) spreadHostingAccess(source *app) {
 			continue
 		}
 		tab.app.settings.HostingAccounts, tab.app.settings.HostingBindings = cloneHostingConfiguration(accounts, bindings)
+		tab.app.settings.HostingRoutes = source.settings.HostingRoutes
 		tab.app.settings.HostingToolPaths = source.settings.HostingToolPaths
 		tab.app.settings.GitPath, tab.app.settings.GitLFSPath = source.settings.GitPath, source.settings.GitLFSPath
 		if tab.app.session != nil {

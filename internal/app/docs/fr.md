@@ -96,7 +96,7 @@ Elle donne accès à Vue d’ensemble, Éditeur, Modifications, Historique, Grap
 ### Barre d’état
 
 - À gauche, cliquez sur le badge du dossier pour copier le chemin du dépôt. Survolez un chemin abrégé pour le voir en entier. En cas d’échec, cliquez sur le résumé de l’erreur pour afficher la sortie complète.
-- À droite : les ressources et les tâches en cours, puis le terminal, l’activité et la récupération, les réglages de l’hébergement Git, les raccourcis, la documentation (la boussole) et le journal des commandes. Cliquez sur la mémoire affichée pour le détail, mémoire CPU et mémoire GPU à part. **Actualisation de la barre d’état** y vaut **Selon l’activité** (moins de mémoire au repos) ou **En direct**.
+- À droite : les ressources et les tâches en cours, puis le terminal, l’activité et la récupération, la configuration de Git, les raccourcis, la documentation (la boussole) et le journal des commandes. Cliquez sur la mémoire affichée pour le détail, mémoire CPU et mémoire GPU à part. **Actualisation de la barre d’état** y vaut **Selon l’activité** (moins de mémoire au repos) ou **En direct**.
 
 Un clic droit sur la barre d’état masque ou rétablit ses boutons.
 
@@ -368,7 +368,7 @@ Le **journal des commandes** (`Ctrl+L`) enregistre chaque commande Git et sa sor
 
 GitHub, GitLab, Bitbucket et Gitea / Forgejo, serveurs auto-hébergés compris.
 
-1. Dans **Paramètres de l’hébergeur Git** (barre d’état), indiquez le serveur, le projet et le jeton. Les jetons sont conservés dans le trousseau du système. GitHub et GitLab peuvent réutiliser votre connexion `gh` / `glab`.
+1. Dans **Configuration de Git** (barre d’état), cliquez sur **Ajouter un serveur** sous **Hébergement Git** et indiquez le serveur, le projet et le jeton. Les jetons sont conservés dans le trousseau du système. GitHub et GitLab peuvent réutiliser votre connexion `gh` / `glab`.
 2. Ouvrez **Pull Request** dans la barre latérale pour filtrer les requêtes et lire leurs discussions, diffs et vérifications. Cliquez sur une vérification pour lire son journal de CI, ou relancez celles qui ont échoué.
 3. `Shift+G` sur une branche ouvre sa pull request dans le navigateur.
 
@@ -446,6 +446,8 @@ Ouvrez l’aperçu d’un fichier Markdown et choisissez **Modifier dans l’ape
 Ajoutez un profil avec **SSH ou Docker** sur l’accueil : ssh-agent, clé privée ou mot de passe. Git, fichiers et terminaux s’exécutent sur l’hôte distant. Une nouvelle clé d’hôte doit être confirmée.
 
 Vous pouvez aussi saisir une adresse sur l’accueil : `ssh://user@host/path`, `docker://container/path`, `podman://container/path` ou, sous Windows, `wsl://Ubuntu/path`. La commande `lazygitgo` accepte les mêmes. Pour un hôte sans profil enregistré, le formulaire s’ouvre prérempli.
+
+Un serveur Git privé que seule la machine distante peut joindre fonctionne aussi. Ouvrez **Configuration de Git**, passez à cette machine et choisissez, sous **Hébergement Git**, **Ma configuration enregistrée, depuis cette machine**. Chaque dépôt garde son choix. Les conteneurs et WSL ont la même page.
 
 Un badge SSH portant le nom du profil, à côté du nom du dépôt, indique que vous travaillez sur un hôte distant.
 

@@ -48,7 +48,7 @@ func (t giteaTarget) repositoryPath() string {
 func (t giteaTarget) expand(endpoint string) (string, error) {
 	if strings.Contains(endpoint, "{repository}") || strings.Contains(endpoint, "{owner}") || strings.Contains(endpoint, "{repo}") {
 		if t.owner == "" || t.name == "" {
-			return "", fmt.Errorf("%w: gitea could not tell which repository to use; set the project (owner/repository) in Git hosting settings", ErrPullRequestSetup)
+			return "", fmt.Errorf("%w: gitea could not tell which repository to use; set the project (owner/repository) in Git setup", ErrPullRequestSetup)
 		}
 	}
 	endpoint = strings.ReplaceAll(endpoint, "{repository}", t.repositoryPath())
@@ -242,7 +242,7 @@ func sendGitea(ctx context.Context, target giteaTarget, method, endpoint, conten
 // giteaAnswer sends one call, with a body where contentType names one.
 func giteaAnswer(ctx context.Context, target giteaTarget, method, endpoint, contentType string, content []byte) (string, http.Header, error) {
 	if target.root == "" {
-		return "", nil, fmt.Errorf("%w: gitea could not tell which server to use; set the server address in Git hosting settings", ErrPullRequestSetup)
+		return "", nil, fmt.Errorf("%w: gitea could not tell which server to use; set the server address in Git setup", ErrPullRequestSetup)
 	}
 	endpoint, err := target.expand(endpoint)
 	if err != nil {
@@ -288,14 +288,14 @@ func giteaAnswer(ctx context.Context, target giteaTarget, method, endpoint, cont
 	}
 	switch {
 	case response.StatusCode == http.StatusUnauthorized:
-		return string(data), nil, fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git hosting settings",
+		return string(data), nil, fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git setup",
 			ErrPullRequestSetup, message, response.StatusCode)
 	case response.StatusCode == http.StatusForbidden && target.token == "":
-		return string(data), nil, fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git hosting settings",
+		return string(data), nil, fmt.Errorf("%w: gitea: %s (HTTP %d). Add a Gitea access token in Git setup",
 			ErrPullRequestSetup, message, response.StatusCode)
 	case response.StatusCode == http.StatusNotFound && target.token == "":
 		// Gitea hides private repositories from anonymous requests.
-		return string(data), nil, fmt.Errorf("gitea: %s (HTTP %d). If the repository is private, add a Gitea access token in Git hosting settings",
+		return string(data), nil, fmt.Errorf("gitea: %s (HTTP %d). If the repository is private, add a Gitea access token in Git setup",
 			message, response.StatusCode)
 	case response.StatusCode == http.StatusMethodNotAllowed && giteaErrorMessage(data) == "":
 		return string(data), nil, fmt.Errorf("gitea: this server does not support the request (HTTP %d)", response.StatusCode)

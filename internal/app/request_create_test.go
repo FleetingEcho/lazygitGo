@@ -74,7 +74,7 @@ func TestNewRequestSaysWhatStandsInTheWay(t *testing.T) {
 		{"no requests", func(w *hostedWork) { feature(w); w.host.set("octo/app", "has_pull_requests", false) },
 			[]string{"requests"}, "", true},
 		{"a token that only reads", func(w *hostedWork) { feature(w); w.host.readOnly = true },
-			[]string{"token"}, "Git hosting settings", true},
+			[]string{"token"}, "Git setup", true},
 		{"no right to push", func(w *hostedWork) {
 			feature(w)
 			w.host.set("octo/app", "permissions", map[string]bool{"pull": true})

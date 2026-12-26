@@ -333,7 +333,7 @@ func (a *app) requestInboxModal() {
 			return trf("%s (%d)", label, len(list.items))
 		})
 		// An account may have been added or signed in to in the settings.
-		ui.Watch(live(func() bool { return a.hostingAccess.open }), func(open, _ bool) {
+		ui.Watch(live(func() bool { return a.gitReady.open }), func(open, _ bool) {
 			if !open && inbox.open {
 				a.loadRequestInbox()
 			}
@@ -413,9 +413,9 @@ func (a *app) inboxSetup(needs string) {
 	if needs == inboxNeedsTool {
 		line(trf("%s is read through its command line tool, %s, which is not on this computer. Install it, then sign in.", hostingProviderName(account.Provider), tool))
 	} else {
-		line(trf("Run %s in a terminal, or add an access token in Git hosting settings.", inboxSignIn(account)))
+		line(trf("Run %s in a terminal, or add an access token in Git setup.", inboxSignIn(account)))
 	}
-	line(tr("A GitLab, Gitea or GitHub Enterprise server of your own is added in Git hosting settings too."))
+	line(tr("A GitLab, Gitea or GitHub Enterprise server of your own is added in Git setup too."))
 	ui.Row().Style(s.Gap(8), s.Wrap(true), s.Justify(s.Center), s.Padding(6, 0, 0)).Children(func() {
 		if needs == inboxNeedsTool {
 			navPrimaryButton(trf("Get %s", tool)).OnClick(handler(func() {
@@ -426,7 +426,7 @@ func (a *app) inboxSetup(needs string) {
 		} else {
 			navPrimaryButton(tr("Copy command")).OnClick(handler(func() { a.notifyCopied(services, "command", inboxSignIn(account)) }))
 		}
-		navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+		navButton(tr("Git setup")).OnClick(handler(a.openHostingAccess))
 		navButton(tr("Try again")).OnClick(handler(a.loadRequestInbox))
 	})
 }

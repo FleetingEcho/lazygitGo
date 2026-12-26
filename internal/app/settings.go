@@ -87,7 +87,7 @@ type appSettings struct {
 	ShowMovedLines bool `json:"showMovedLines"`
 	// DiffFoldFunctions folds the changes of each function in a diff.
 	DiffFoldFunctions bool `json:"diffFoldFunctions,omitempty"`
-	DiffWrap       bool `json:"diffWrap"`
+	DiffWrap          bool `json:"diffWrap"`
 	// DiffWrapConfigured distinguishes an explicit off choice from profiles
 	// written before wrapped diffs became the default.
 	DiffWrapConfigured  bool `json:"diffWrapConfigured,omitempty"`
@@ -519,6 +519,9 @@ type appSettings struct {
 	// GitPath is the git executable, or its folder, that the user chose over the
 	// one the app finds.
 	GitPath string `json:"gitPath,omitempty"`
+	// SSHKeyPaths are the private keys outside the .ssh folder that the user
+	// added to the list. Only their places are kept.
+	SSHKeyPaths []string `json:"sshKeyPaths,omitempty"`
 	// GitSetupHidden puts the Home card away that asks for a name and an email.
 	GitSetupHidden bool `json:"gitSetupHidden,omitempty"`
 	// GitLFSPath is the git-lfs executable, or its folder, for when git cannot
@@ -528,6 +531,9 @@ type appSettings struct {
 	// project-specific fields. Repositories choosing one profile share its host
 	// settings and credentials without sharing its Project or issue URLs.
 	HostingBindings map[string]hostingBinding `json:"hostingBindings,omitempty"`
+	// HostingRoutes is whose sign-in, and from where, each repository on another
+	// machine uses at its Git server, where the user chose.
+	HostingRoutes map[string]repository.HostingRoute `json:"hostingRoutes,omitempty"`
 	// IssueTrackers are the places for issues besides the Git hosts, and
 	// IssueChoices which of them each repository uses.
 	IssueTrackers []issueTracker         `json:"issueTrackers,omitempty"`
@@ -908,6 +914,7 @@ func normalizeSettings(s appSettings) appSettings {
 	s.SSHProfiles = normalizeSSHProfiles(s.SSHProfiles)
 	s.HostingAccounts = normalizeHostingAccounts(s.HostingAccounts)
 	s.HostingBindings = normalizeHostingBindings(s.HostingBindings)
+	s.HostingRoutes = normalizeHostingRoutes(s.HostingRoutes)
 	s.IssueTrackers = normalizeIssueTrackers(s.IssueTrackers)
 	s.IssueChoices = normalizeIssueChoices(s.IssueChoices, s.IssueTrackers)
 	migrateIssueAddresses(&s)

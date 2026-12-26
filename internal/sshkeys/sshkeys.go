@@ -33,6 +33,12 @@ type Key struct {
 	// Found says ssh tries the key by itself. Another needs an identity that
 	// names it.
 	Found bool
+	// Configured says ssh's own configuration names the key, for some hosts.
+	Configured bool
+	// Added says the user put it in the list, from wherever it is.
+	Added bool
+	// Missing says there is no such file now, as with a drive taken out.
+	Missing bool
 }
 
 // Name is the file's name.
@@ -41,6 +47,8 @@ func (k Key) Name() string { return filepath.Base(k.Path) }
 var (
 	ErrName   = errors.New("Use letters, digits, dots, dashes and underscores for the file name")
 	ErrExists = errors.New("A key with this name already exists")
+	ErrNotKey = errors.New("This is not a private SSH key")
+	ErrPuTTY  = errors.New("This is a PuTTY key. Convert it with PuTTYgen first: Conversions, Export OpenSSH key")
 )
 
 // standard are the names ssh tries when nothing else is configured.
@@ -91,6 +99,112 @@ func List(directory string) ([]Key, error) {
 	}
 	slices.SortStableFunc(keys, func(a, b Key) int { return cmp.Compare(rank(a), rank(b)) })
 	return keys, nil
+}
+
+// Read reads the key at a path anywhere: the private half, or the public one with
+// the private beside it. A private key alone tells its public half itself, as
+// far as its format allows without the passphrase.
+func Read(path string) (Key, error) {
+	path = filepath.Clean(path)
+	path = strings.TrimSuffix(path, ".pub")
+	info, err := os.Stat(path)
+	if err != nil {
+		return Key{}, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 64<<10 {
+		return Key{}, ErrNotKey
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Key{}, err
+	}
+	if strings.HasPrefix(string(data), "PuTTY-User-Key-File-") {
+		return Key{}, ErrPuTTY
+	}
+	if block, _ := pem.Decode(data); block == nil || !strings.HasSuffix(block.Type, "PRIVATE KEY") {
+		return Key{}, ErrNotKey
+	}
+	if data, err := os.ReadFile(path + ".pub"); err == nil {
+		if public, comment, _, _, err := ssh.ParseAuthorizedKey(data); err == nil {
+			return describe(path, public, comment), nil
+		}
+	}
+	signer, err := ssh.ParsePrivateKey(data)
+	if err == nil {
+		return describe(path, signer.PublicKey(), ""), nil
+	}
+	var locked *ssh.PassphraseMissingError
+	if !errors.As(err, &locked) {
+		return Key{}, ErrNotKey
+	}
+	if locked.PublicKey == nil {
+		// An old format hides the public half too. The key still works.
+		return Key{Path: path}, nil
+	}
+	return describe(path, locked.PublicKey, ""), nil
+}
+
+// Gather is List with the keys kept elsewhere: those the configuration of ssh
+// names, those of identities, and those the user added. A key is there once.
+func Gather(directory string, identities, added []string) ([]Key, error) {
+	keys, err := List(directory)
+	put := func(paths []string, mark func(*Key)) {
+		for _, path := range paths {
+			i := slices.IndexFunc(keys, func(key Key) bool { return SameFile(key.Path, path) })
+			if i < 0 {
+				key, err := Read(path)
+				if err != nil {
+					key = Key{Path: filepath.Clean(path), Missing: true}
+				}
+				key.Found = false
+				keys, i = append(keys, key), len(keys)
+			}
+			mark(&keys[i])
+		}
+	}
+	put(configured(directory), func(key *Key) { key.Configured = true })
+	// Those come by themselves, so one that is gone is of no interest.
+	put(identities, func(*Key) {})
+	keys = slices.DeleteFunc(keys, func(key Key) bool { return key.Missing })
+	put(added, func(key *Key) { key.Added = true })
+	return keys, err
+}
+
+// SameFile says whether two paths lead to one file.
+func SameFile(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	left, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	right, err := os.Stat(b)
+	return err == nil && os.SameFile(left, right)
+}
+
+var identityFile = regexp.MustCompile(`(?im)^[ \t]*IdentityFile(?:[ \t]+|[ \t]*=[ \t]*)"?([^"\r\n]+?)"?[ \t]*\r?$`)
+
+// configured are the keys the user's ssh configuration names by a plain path.
+func configured(directory string) []string {
+	data, err := os.ReadFile(filepath.Join(directory, "config"))
+	if err != nil {
+		return nil
+	}
+	var paths []string
+	for _, match := range identityFile.FindAllStringSubmatch(string(data), -1) {
+		path := match[1]
+		if rest, ok := strings.CutPrefix(path, "%d"); ok {
+			path = "~" + rest
+		}
+		if rest, ok := strings.CutPrefix(path, "~"); ok {
+			path = filepath.Join(filepath.Dir(directory), rest)
+		}
+		if filepath.IsAbs(path) && !strings.Contains(path, "%") {
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
 
 func rank(k Key) int {
@@ -191,6 +305,8 @@ const (
 	Refused
 	// Locked: the key has a passphrase and no agent holds it.
 	Locked
+	// Exposed: ssh does not touch a key that others can read.
+	Exposed
 	// Unreachable: no answer.
 	Unreachable
 	// NoSSH: there is no ssh program.
@@ -254,7 +370,7 @@ func Try(ctx context.Context, server, key, trust string) Result {
 		if ctx.Err() != nil {
 			return Result{Outcome: Unreachable}
 		}
-		return read(string(output), err)
+		return ReadLog(string(output), err)
 	}
 	result := run("yes")
 	if result.Outcome == UnknownHost && trust != "" && result.Fingerprint == trust {
@@ -268,9 +384,9 @@ var (
 	greeting = regexp.MustCompile(`(?m)(?:^Hi |^Welcome to GitLab, @|^logged in as |^Hi there, )([^\s!,.]+(?:\.[^\s!,.]+)*)`)
 )
 
-// read makes sense of what ssh -v says. A Git server signs the user in, greets and
+// ReadLog makes sense of what ssh -v says. A Git server signs the user in, greets and
 // closes, so a good end has a failure's exit code.
-func read(output string, err error) Result {
+func ReadLog(output string, err error) Result {
 	output = strings.ReplaceAll(output, "\r\n", "\n")
 	var result Result
 	if match := hostKey.FindStringSubmatch(output); match != nil {
@@ -289,6 +405,8 @@ func read(output string, err error) Result {
 		result.Outcome = ChangedHost
 	case has("Host key verification failed", "host key is known for"):
 		result.Outcome = UnknownHost
+	case has("UNPROTECTED PRIVATE KEY FILE"):
+		result.Outcome = Exposed
 	case has("Permission denied (", "Too many authentication failures"):
 		result.Outcome = Refused
 		// The server took the key, and ssh then could not open it.

@@ -9,7 +9,7 @@
 ## Set up Git
 
 When something is missing, Home shows a card with three steps. Afterwards the
-Git version and your email stand in Home's header; click them, or run **Git
+Git version and your email stand at the bottom right of Home; click them, or run **Git
 setup** from the Command Palette, to open the same settings again.
 
 - **Git.** The app looks in `PATH` and in the usual places. If there is none,
@@ -23,15 +23,61 @@ setup** from the Command Palette, to open the same settings again.
   copy of the file kept first. The Identity tab also looks at your recent
   repositories and suggests a rule where several set the same author, and tells
   which identity a repository uses and why.
-- **Accounts.** Signing in to GitHub uses the
+- **Git hosting.** Connect your own GitLab, Gitea, Forgejo, GitHub Enterprise,
+  Bitbucket or Gerrit server at the top of this tab, with its address and an
+  access token, kept in the system's keychain. A repository chooses the saved
+  configuration it uses in the list below. Signing in to GitHub uses the
   [GitHub CLI](https://cli.github.com), which keeps the token. **Let Git pull and
   push with this sign-in** adds it to your Git configuration as a credential
-  helper. Other services take an access token, kept in the system's keychain.
+  helper. Issue trackers are at the end. The paths of `gh`, `glab`, `git-lfs` and
+  `jj` are in the **Git** tab, each on its own row.
 - **SSH keys.** Make an ed25519 key, copy its public half, open the server's key
   page and try the connection. A server seen for the first time is added to
   `known_hosts` only after you accept its fingerprint. A key whose name ssh does
   not try by itself can be given to an identity. An existing file is never
-  replaced.
+  replaced. **Refresh** reads the `.ssh` folder again, and the folder button
+  opens it in the file manager. **Add existing key** puts a key from any other
+  folder in the list; only its path is kept, and removing it from the list
+  leaves the file alone. Keys named in `~/.ssh/config` or by an identity are
+  listed by themselves.
+
+### Git on a server, in a container or in WSL
+
+A workspace on another machine uses the Git, author and credentials of that
+machine. While one is open, **Git setup** (from the command palette, or **Default
+there…** in the repository's Git identity) has a switch at the top between **This
+computer** and that machine.
+
+- **Git** shows its version, or the command that installs it with the machine's
+  own package manager. The app does not run it: copy it, or put it in a terminal
+  there and press Enter. Come back and press **Check again**.
+- **Identity** sets the default name and email of the account there, and can take
+  them from this computer. It shows what changes before it writes. Rules by
+  folder or server stay on this computer. A container forgets what is installed or
+  set in it when it is recreated.
+- **Git hosting** chooses how this repository's pull requests, issues and checks
+  are read. Each repository keeps its own choice, so a repository here can use
+  one private server and one on an SSH host another.
+  - **That machine's own sign-in** runs `gh` or `glab` there, with the account it
+    is signed in to. GitHub and GitLab only. This is what an SSH workspace does
+    for them until you choose.
+  - **My saved configuration, from that machine** uses the server and token saved
+    on this computer and connects from that machine's network. It is for a private
+    server only that machine can reach, and works for all services. The token
+    stays in this computer's keychain and nothing is installed there. Over HTTPS
+    that machine passes on sealed traffic only; over HTTP it could read the
+    token, and the tab says so.
+  - **My saved configuration, from this computer** connects from here. Containers,
+    WSL and the services without a tool of their own do this until you choose.
+
+  **Check the access** asks the server who is signed in. An SSH server with
+  `AllowTcpForwarding no` cannot be used for the second way. `gh` and `glab`
+  cannot be sent to `localhost` of another machine; give the server's name. In WSL the
+  second way copies the helper that containers use into `/tmp` and runs it while
+  the repository is open.
+- **Push** tries a push from there without sending anything, and says what is
+  missing: a key, a sign-in, access, the server's fingerprint or the network.
+  Keys and sign-ins of this computer are never copied there.
 
 ## Repositories inside WSL
 
@@ -69,7 +115,7 @@ The list can be searched by name or image. The eye button beside a container hid
 - A remote host set up as a Docker context or a Podman connection can be chosen next to the search field. A container opened from another machine remembers its context.
 - `DOCKER_HOST` set only in a shell profile is not seen by an app started from the desktop; use a context instead.
 - When Docker or Podman is installed somewhere the app does not look, set its path under **Settings → Workspace → Containers**.
-- Pull requests and Issues run `gh` and `glab` on your machine, naming the project from the container's remotes.
+- Pull requests and Issues run `gh` and `glab` on your machine, naming the project from the container's remotes. **Git setup → Git hosting** can have them connect from the container, for a server only its network reaches, or use the `gh` or `glab` inside it.
 - Push and fetch use the credentials inside the container.
 - A repository mounted into the container from a Mac or Windows folder is slower to read there; open the folder itself instead.
 
@@ -213,7 +259,7 @@ before. Repositories on an SSH host or in a container are not found by a link.
 
 | Task | Steps |
 | --- | --- |
-| Clone and open a repository | On Home, choose **Clone** or press `C`. Enter an HTTPS, SSH, or scp-like URL, optionally choose a branch, and select a native destination parent. **Clone and open** shows Git's real progress and opens the completed repository. **Choose from your account…** lists the repositories of a GitHub, GitLab or Gitea / Forgejo account to pick from: those in **Git hosting settings**, or the ones `gh` and `glab` are signed in to. Escape cancels Git without deleting the destination. Credential-bearing URLs are rejected; authentication uses your configured Git credential helpers or SSH agent. For large repositories, **Clone mode** chooses **Blobless** (`--filter=blob:none`: full history, file contents on demand), **Treeless** (`--filter=tree:0`: commits only) or **Shallow** (`--depth`, with a commit count). **Fetch only the cloned branch** adds `--single-branch`, and **Sparse checkout folders** checks out only the listed folders in cone mode. If the sparse step fails, the clone still opens and a notice explains why. |
+| Clone and open a repository | On Home, choose **Clone** or press `C`. Enter an HTTPS, SSH, or scp-like URL, optionally choose a branch, and select a native destination parent. **Clone and open** shows Git's real progress and opens the completed repository. **Choose from your account…** lists the repositories of a GitHub, GitLab or Gitea / Forgejo account to pick from: those in **Git setup**, or the ones `gh` and `glab` are signed in to. Escape cancels Git without deleting the destination. Credential-bearing URLs are rejected; authentication uses your configured Git credential helpers or SSH agent. For large repositories, **Clone mode** chooses **Blobless** (`--filter=blob:none`: full history, file contents on demand), **Treeless** (`--filter=tree:0`: commits only) or **Shallow** (`--depth`, with a commit count). **Fetch only the cloned branch** adds `--single-branch`, and **Sparse checkout folders** checks out only the listed folders in cone mode. If the sparse step fails, the clone still opens and a notice explains why. |
 | Put a local repository online | In **Add remote**, choose **Create online…**, or run **Create a repository online** from the command palette. Pick the account, owner, name and visibility (private unless you change it). lazygitGo creates it on GitHub, GitLab or Gitea / Forgejo, adds it as a remote and, when it is the first one, pushes the current branch through your push hooks. |
 | Keep a repository out of sight | On Home, open the `…` menu of its row and choose **Move to More**, or check several and move them together. They go under **More**, a folded row at the end of the list. While it is folded, the count, the filter, the command palette, the tray and the lists of repositories to add leave them out. More folds again when you open a repository from it. **Move back to the list** undoes it. This hides names from view; it does not protect the folders. |
 | Open a plain folder | Open it on Home as you would a repository. The workspace shows only **Editor**, with the file tree, content search and replace, editing and saving, structural file operations, and the local terminal. A notice offers **Initialize Git**; nothing is created unless you accept, and **Never show again** hides the offer for good. Plain folders are listed with the others under **Recent repositories**. If the folder already belongs to a Git repository, it opens the full Git workspace instead. |

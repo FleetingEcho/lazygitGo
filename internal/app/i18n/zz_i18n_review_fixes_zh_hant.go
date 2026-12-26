@@ -44,7 +44,7 @@ func nativeReviewZhHant() map[string]string {
 		"Inspect the blocked task and its latest durable activity.":                       "查看受阻任務的最新持久化活動記錄。",
 		"Last commit": "最近提交",
 		"Missing":     "遺失",
-		"No Git hosting configuration is applied to this repository. Select one in Git hosting settings first.": "此儲存庫未套用任何 Git 代管設定。請先在 Git 代管設定中選擇一個。",
+		"No Git hosting configuration is applied to this repository. Select one in Git setup first.": "此儲存庫未套用任何 Git 代管設定。請先在 Git 設定中選擇一個。",
 		"No file %s was found on %s.":                             "在 %[2]s 上找不到檔案 %[1]s。",
 		"Occurrence count":                                        "出現次數",
 		"Only HTTP(S) addresses without credentials are allowed.": "僅允許不含帳號密碼的 HTTP(S) 位址。",

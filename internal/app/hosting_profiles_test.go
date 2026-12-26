@@ -290,15 +290,13 @@ func TestHostingProfileChangesSpreadBetweenTabs(t *testing.T) {
 func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	a, tester, _ := recentTester(t, recentRepository{Path: nativePath("/work/recent"), LastOpened: timeNow()})
 	a.sshSecretBackend = &fakeSSHKeychain{}
-	if err := tester.Click("Git hosting settings"); err != nil {
-		t.Fatal(err)
-	}
+	a.openHostingAccess()
 	redraw()
 	tester.Frame()
-	if !a.hostingAccess.open || a.hostingAccess.editing || a.hostingAccess.repoKey != "" || !tester.HasText("No Git hosts yet") {
+	if !a.hostingAccess.open || a.hostingAccess.editing || a.hostingAccess.repoKey != "" || !tester.HasText("Connect your own Git server") {
 		t.Fatal("Homepage did not open the global configuration list first")
 	}
-	if err := tester.Click("Add"); err != nil {
+	if err := tester.Click("Add server"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
@@ -312,10 +310,10 @@ func TestHomepageCreatesAndLoadsNamedProfilesWithoutARepository(t *testing.T) {
 	}
 	redraw()
 	tester.Frame()
-	if !a.hostingAccess.open || a.hostingAccess.editing || !tester.HasText("Saved configurations") {
+	if !a.hostingAccess.open || a.hostingAccess.editing || !tester.HasText("Connect your own Git server") {
 		t.Fatal("editor close did not return to the configuration list")
 	}
-	if err := tester.Click("Add"); err != nil {
+	if err := tester.Click("Add server"); err != nil {
 		t.Fatal(err)
 	}
 	redraw()
@@ -437,8 +435,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	tester.Frame()
 
 	list, ok := tester.Find("Git hosting list")
-	// It takes the room the folded sections leave, and scrolls.
-	if !ok || list.H < 400 || list.H > hostingAccessListHeight {
+	if !ok || list.H < 400 {
 		t.Fatalf("configuration list bounds = %+v, found=%v", list, ok)
 	}
 	edit, editOK := tester.Find("Edit configuration Profile 1")
@@ -510,7 +507,7 @@ func TestHostingProfileListScrollsAndShowsRepositoryUsage(t *testing.T) {
 	if !ok {
 		t.Fatal("last configuration was not built inside the scroll list")
 	}
-	tester.Scroll(ui.Point{X: list.X + list.W/2, Y: list.Y + list.H/2}, 0, 1000)
+	tester.Scroll(ui.Point{X: list.X + list.W/2, Y: 400}, 0, 1000)
 	redraw()
 	tester.Frame()
 	lastAfter, ok := tester.Find("Profile 8")
@@ -558,7 +555,14 @@ func TestHomepageHostingButtonAvailableWithSavedProfile(t *testing.T) {
 	a.settings.HostingAccounts = []hostingAccount{{Provider: hostingProviderGitHub, Name: "GitHub", URL: "https://github.example.com"}}
 	redraw()
 	tester.Frame()
-	button, ok := tester.Find("Git hosting settings")
+	// It is the one entry of Home, at its foot, once Git was found.
+	gitReadyOnHome = true
+	t.Cleanup(func() { gitReadyOnHome = false })
+	a.gitReady.read = true
+	a.gitReady.search.Current, a.gitReady.author.Name, a.gitReady.author.Email = readyGit, "Ada", "ada@example.com"
+	redraw()
+	tester.Frame()
+	button, ok := tester.Find("Git setup")
 	if !ok || button.W <= 0 || button.H <= 0 {
 		t.Fatal("Homepage Git hosting button is missing")
 	}

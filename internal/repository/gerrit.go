@@ -45,7 +45,7 @@ func (t gerritTarget) authenticated() bool { return t.username != "" && t.token 
 func (t gerritTarget) expand(endpoint string) (string, error) {
 	if strings.Contains(endpoint, "{project}") {
 		if t.project == "" {
-			return "", fmt.Errorf("%w: gerrit could not tell which project to use; set the project in Git hosting settings", ErrPullRequestSetup)
+			return "", fmt.Errorf("%w: gerrit could not tell which project to use; set the project in Git setup", ErrPullRequestSetup)
 		}
 		endpoint = strings.ReplaceAll(endpoint, "{project}", url.PathEscape(t.project))
 	}
@@ -188,7 +188,7 @@ func stripGerritPrefix(data []byte) []byte {
 
 func validateGerritTarget(target gerritTarget) error {
 	if target.root == "" {
-		return fmt.Errorf("%w: enter the Gerrit server address in Git hosting settings", ErrPullRequestSetup)
+		return fmt.Errorf("%w: enter the Gerrit server address in Git setup", ErrPullRequestSetup)
 	}
 	parsed, err := url.Parse(target.root)
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
@@ -265,11 +265,11 @@ func runGerrit(ctx context.Context, target gerritTarget, arguments []string) (st
 	}
 	switch {
 	case response.StatusCode == http.StatusUnauthorized:
-		return string(data), fmt.Errorf("%w: gerrit: %s (HTTP %d). Check the Gerrit username and access token in Git hosting settings", ErrPullRequestSetup, message, response.StatusCode)
+		return string(data), fmt.Errorf("%w: gerrit: %s (HTTP %d). Check the Gerrit username and access token in Git setup", ErrPullRequestSetup, message, response.StatusCode)
 	case response.StatusCode == http.StatusForbidden && !target.authenticated():
-		return string(data), fmt.Errorf("%w: gerrit: %s (HTTP %d). Add Gerrit credentials in Git hosting settings", ErrPullRequestSetup, message, response.StatusCode)
+		return string(data), fmt.Errorf("%w: gerrit: %s (HTTP %d). Add Gerrit credentials in Git setup", ErrPullRequestSetup, message, response.StatusCode)
 	case response.StatusCode == http.StatusNotFound && !target.authenticated():
-		return string(data), fmt.Errorf("gerrit: %s (HTTP %d). If the change or project is private, add Gerrit credentials in Git hosting settings", message, response.StatusCode)
+		return string(data), fmt.Errorf("gerrit: %s (HTTP %d). If the change or project is private, add Gerrit credentials in Git setup", message, response.StatusCode)
 	}
 	return string(data), fmt.Errorf("gerrit: %s (HTTP %d)", message, response.StatusCode)
 }
@@ -345,7 +345,7 @@ func (s *gitSession) openGerritPullRequest(ctx context.Context) (string, error) 
 		return "", err
 	}
 	if target.project == "" {
-		return "", fmt.Errorf("%w: set the Gerrit project in Git hosting settings", ErrPullRequestSetup)
+		return "", fmt.Errorf("%w: set the Gerrit project in Git setup", ErrPullRequestSetup)
 	}
 	query := url.Values{"n": {"1"}, "q": {"project:" + strconv.Quote(target.project) + " change:" + changeID + " status:open"}}
 	output, err := s.runHosting(ctx, GerritTool, []string{"api", "changes/?" + query.Encode()})

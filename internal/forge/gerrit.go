@@ -321,7 +321,7 @@ func (c *cliClient) searchGerrit(ctx context.Context, query Query, limit int) ([
 		return nil, err
 	}
 	if project == "" {
-		return nil, errors.New("gerrit could not determine the project; set it in Git hosting settings")
+		return nil, errors.New("gerrit could not determine the project; set it in Git setup")
 	}
 	if query.State == "" {
 		query.State = FilterAll

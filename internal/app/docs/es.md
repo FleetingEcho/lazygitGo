@@ -96,7 +96,7 @@ Resumen, Editor, Cambios, Historial, Grafo, Ramas, Stash, Etiquetas, Árboles de
 ### Barra de estado
 
 - A la izquierda, haz clic en el distintivo de la carpeta para copiar la ruta. Las rutas largas se abrevian. Pasa el puntero por encima para verlas completas. Si falla una acción, aparece una línea; haz clic en ella para ver la salida completa.
-- A la derecha: uso de recursos y tareas en curso; después terminal, actividad y recuperación, ajustes del alojamiento Git, atajos de teclado, documentación (la brújula) y registro de comandos. Pulsa la cifra de memoria para ver el detalle, con la memoria de CPU y la de GPU por separado. Allí, **Actualización de la barra de estado** puede ser **Con la actividad** (menos memoria en reposo) o **En vivo**.
+- A la derecha: uso de recursos y tareas en curso; después terminal, actividad y recuperación, configuración de Git, atajos de teclado, documentación (la brújula) y registro de comandos. Pulsa la cifra de memoria para ver el detalle, con la memoria de CPU y la de GPU por separado. Allí, **Actualización de la barra de estado** puede ser **Con la actividad** (menos memoria en reposo) o **En vivo**.
 
 Clic derecho para ocultar o restaurar botones.
 
@@ -368,7 +368,7 @@ El **registro de comandos** (`Ctrl+L`) guarda cada comando de Git y su salida. E
 
 GitHub, GitLab, Bitbucket y Gitea / Forgejo, incluidos servidores propios.
 
-1. Abre **Configuración del alojamiento de Git** en la barra de estado e indica el servidor, el proyecto y el token. Los tokens se guardan en el llavero del sistema. GitHub y GitLab pueden reutilizar tu sesión de `gh` / `glab`.
+1. Abre **Configuración de Git** en la barra de estado, pulsa **Añadir servidor** en **Alojamiento Git** e indica el servidor, el proyecto y el token. Los tokens se guardan en el llavero del sistema. GitHub y GitLab pueden reutilizar tu sesión de `gh` / `glab`.
 2. Abre **Pull Request** en la barra lateral para filtrar solicitudes y leer sus conversaciones, diffs y comprobaciones. Haz clic en una comprobación para leer su registro de CI o vuelve a ejecutar las fallidas.
 3. `Shift+G` en una rama abre su solicitud en el navegador.
 
@@ -446,6 +446,8 @@ Abre la vista previa de un archivo Markdown y elige **Editar en la vista previa 
 Añade un perfil con **SSH o Docker** en Inicio: ssh-agent, clave privada o contraseña. Git, archivos y terminales se ejecutan en el host remoto. Una clave de host nueva debe confirmarse.
 
 También puedes escribir una dirección en Inicio: `ssh://user@host/path`, `docker://container/path`, `podman://container/path` o, en Windows, `wsl://Ubuntu/path`. El comando `lazygitgo` acepta las mismas. Si el host no tiene perfil guardado, se abre el formulario ya rellenado.
+
+También sirve un servidor Git privado al que solo llega la máquina remota. Abre **Configuración de Git**, cambia a esa máquina y en **Alojamiento Git** elige **Mi configuración guardada, desde esa máquina**. Cada repositorio guarda su elección. Los contenedores y WSL tienen la misma página.
 
 Una insignia SSH con el nombre del perfil, junto al nombre del repositorio, indica que trabajas en un host remoto.
 

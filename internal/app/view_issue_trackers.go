@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The issue trackers in the Git hosting settings: which of them the repository
+// The issue trackers in the Git setup: which of them the repository
 // uses, and the dialog that adds one from the address of any of its issues.
 
 // issueTrackerExample shows what an issue of the tracker looks like and where

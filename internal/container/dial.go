@@ -29,11 +29,36 @@ func Dial(ctx context.Context, engine, place, name string) (net.Conn, error) {
 	if !ok {
 		return nil, fmt.Errorf("%s is not installed on this machine", engine)
 	}
-	program, err := install(ctx, engine, place, path, name)
+	return dial(ctx, target{engine: engine, path: path, name: name, line: func(input bool, command ...string) []string {
+		line := []string{"exec", name}
+		if input {
+			line = []string{"exec", "-i", name}
+		}
+		return at(engine, place, append(line, command...)...)
+	}})
+}
+
+// DialWSL is Dial for a WSL distribution, whose network is not always that of
+// Windows.
+func DialWSL(ctx context.Context, distribution string) (net.Conn, error) {
+	return dial(ctx, target{engine: "WSL", path: "wsl.exe", name: distribution, line: func(_ bool, command ...string) []string {
+		return append([]string{"--distribution", distribution, "--exec"}, command...)
+	}})
+}
+
+// target is where the helper runs: line is the arguments of the program at path
+// that run a command there, with input or without.
+type target struct {
+	engine, path, name string
+	line               func(input bool, command ...string) []string
+}
+
+func dial(ctx context.Context, where target) (net.Conn, error) {
+	program, err := install(ctx, where)
 	if err != nil {
 		return nil, err
 	}
-	command := exec.Command(path, at(engine, place, "exec", "-i", name, program, "serve")...)
+	command := exec.Command(where.path, where.line(true, program, "serve")...)
 	executil.ConfigureBackgroundCommand(command)
 	stdin, err := command.StdinPipe()
 	if err != nil {
@@ -47,14 +72,15 @@ func Dial(ctx context.Context, engine, place, name string) (net.Conn, error) {
 	command.Stderr = stderr
 	command.WaitDelay = outputDelay
 	if err := command.Start(); err != nil {
-		return nil, fmt.Errorf("%s exec: %w", engine, err)
+		return nil, fmt.Errorf("%s exec: %w", where.engine, err)
 	}
 	return &execConn{command: command, stdin: stdin, stdout: stdout, stderr: stderr}, nil
 }
 
 // install is the helper's path inside the container.
-func install(ctx context.Context, engine, place, path, name string) (string, error) {
-	machine, err := run(ctx, engine, path, nil, at(engine, place, "exec", name, "/bin/sh", "-c", "uname -m")...)
+func install(ctx context.Context, where target) (string, error) {
+	engine, path, name := where.engine, where.path, where.name
+	machine, err := run(ctx, engine, path, nil, where.line(false, "/bin/sh", "-c", "uname -m")...)
 	if err != nil {
 		return "", fmt.Errorf("cannot run a command in %s, which needs to be running and have /bin/sh: %w", name, err)
 	}
@@ -74,7 +100,7 @@ func install(ctx context.Context, engine, place, path, name string) (string, err
 	// Only a copy this user owns is run: /tmp is shared.
 	present := `for d in ` + folders + `; do p="$d/` + program.name + `"; ` +
 		`if [ -O "$p" ] && "$p" version >/dev/null 2>&1; then echo "$p"; exit 0; fi; done`
-	found, err := run(ctx, engine, path, nil, at(engine, place, "exec", name, "/bin/sh", "-c", present)...)
+	found, err := run(ctx, engine, path, nil, where.line(false, "/bin/sh", "-c", present)...)
 	if err != nil {
 		return "", err
 	}
@@ -92,7 +118,7 @@ func install(ctx context.Context, engine, place, path, name string) (string, err
 		`for d in ` + folders + `; do q="$d/` + program.name + `"; ` +
 		`if [ "$q" != "$p" ] && [ -O "$q" ] && ! "$q" version >/dev/null 2>&1; then rm -f "$q"; fi; done; ` +
 		`[ -n "$have" ] && "$have" version >/dev/null 2>&1 || { rm -f "$have"; exit 3; }`
-	copied, err := run(ctx, engine, path, program.data, at(engine, place, "exec", "-i", name, "/bin/sh", "-c", copyIn)...)
+	copied, err := run(ctx, engine, path, program.data, where.line(true, "/bin/sh", "-c", copyIn)...)
 	if err != nil {
 		return "", fmt.Errorf("copy the helper into %s, which needs a writable folder that runs programs: %w", name, err)
 	}

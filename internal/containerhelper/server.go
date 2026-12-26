@@ -8,6 +8,7 @@
 package containerhelper
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/binary"
@@ -62,11 +63,22 @@ func Serve(conn net.Conn) error {
 	defer transport.Close()
 	go ssh.DiscardRequests(requests)
 
+	// What is being connected to is given up with the connection.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = transport.Wait(); cancel() }()
 	server := &server{home: homeDirectory()}
 	var sessions sync.WaitGroup
 	for next := range channels {
+		if next.ChannelType() == "direct-tcpip" {
+			sessions.Go(func() {
+				defer safego.Recover()
+				forward(ctx, next)
+			})
+			continue
+		}
 		if next.ChannelType() != "session" {
-			_ = next.Reject(ssh.UnknownChannelType, "only sessions are served")
+			_ = next.Reject(ssh.UnknownChannelType, "only sessions and forwarding are served")
 			continue
 		}
 		channel, in, err := next.Accept()

@@ -382,7 +382,6 @@ func spanishPart123() map[string]string {
 
 		"Connect host": "Conectar host",
 		"Set the server address and access token":                     "Definir la dirección del servidor y el token de acceso",
-		"Git hosting settings":                                        "Configuración del alojamiento de Git",
 		"The token is kept in your system keychain, not in settings.": "El token se guarda en el llavero del sistema, no en los ajustes.",
 		"Provider":                               "Proveedor",
 		"GitHub or GitLab":                       "GitHub o GitLab",
@@ -396,7 +395,6 @@ func spanishPart123() map[string]string {
 		"Paste a personal access token (read_api is enough to browse)":                             "Pega un token de acceso personal (read_api basta para explorar)",
 		"A token is saved. Leave blank to keep it":                                                 "Hay un token guardado. Déjalo vacío para conservarlo",
 		"Not stored in settings":                                                                   "No guardado en los ajustes",
-		"Applies to local repositories. SSH workspaces keep using the remote machine's own login.": "Se aplica a repositorios locales. Los espacios de trabajo SSH siguen usando el acceso de la máquina remota.",
 		"Remove token":    "Quitar token",
 		"Test connection": "Probar conexión",
 		"Enter the server address, such as https://gitlab.example.com.": "Introduce la dirección del servidor, por ejemplo https://gitlab.example.com.",

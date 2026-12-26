@@ -26,14 +26,14 @@ func TestChangeRequestFailureUsesNotificationAndRefresh(t *testing.T) {
 	})
 	h.refresh()
 
-	const guidance = "Check your Git hosting settings, then click Refresh to try again."
+	const guidance = "Check your Git setup, then click Refresh to try again."
 	if !h.tester.HasText("Git action failed") || !h.tester.HasText("glab: not logged in") {
 		t.Fatalf("failure did not produce an error notification: %q", h.texts())
 	}
 	if !h.tester.HasText("Sign in to view pull requests") || !h.tester.HasText(guidance) || h.tester.HasText("Retry") {
 		t.Fatalf("error pane did not explain the sign-in problem: %q", h.texts())
 	}
-	if _, ok := h.tester.Find("Git hosting settings"); !ok {
+	if _, ok := h.tester.Find("Git setup"); !ok {
 		t.Fatalf("error pane has no host configuration action: %q", h.texts())
 	}
 
@@ -227,7 +227,7 @@ func TestPullRequestsAreNotLoadedWhenHostingIsSwitchedOff(t *testing.T) {
 	if !h.app.hostingAccess.open {
 		t.Fatal("the notification's action did not open the Git hosting modal")
 	}
-	h.app.closeHostingAccess()
+	h.app.closeGitReady()
 	h.refresh()
 
 	if len(h.app.changeRequests.items) != 0 {

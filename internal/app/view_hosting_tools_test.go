@@ -10,25 +10,16 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
-// The hosting dialog lists the tools, says which path wins, and opens a dialog
+// The Git setup lists the tools, says which path wins, and opens a dialog
 // for each on top of itself.
 func TestHostingToolRows(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
 	t.Cleanup(func() { repository.SetJJPath("") })
-	h.app.openHostingAccess()
+	h.app.openGitReady(gitReadyGit)
 	h.refresh()
-	// The section starts folded.
-	if h.tester.HasText("Jujutsu (jj)") {
-		t.Fatalf("not folded: %q", h.texts())
-	}
-	for _, section := range []string{"Issue trackers", "Command-line tools"} {
-		if err := h.tester.Click(section); err != nil {
-			t.Fatal(err)
-		}
-		h.refresh()
-	}
-	for _, want := range []string{"gh · glab", "git-lfs", "Jujutsu (jj)"} {
+	h.refresh()
+	for _, want := range []string{"GitHub CLI (gh)", "GitLab CLI (glab)", "git-lfs", "Jujutsu (jj)"} {
 		if !h.tester.HasText(want) {
 			t.Fatalf("missing %q: %q", want, h.texts())
 		}
@@ -48,7 +39,7 @@ func TestHostingToolRows(t *testing.T) {
 	}
 	h.refresh()
 	// It opens over the settings, which stay.
-	if !h.app.jjPathDialog.open || !h.tester.HasText("Saved configurations") {
+	if !h.app.jjPathDialog.open || !h.tester.HasText("Command-line tools") {
 		t.Fatalf("the second dialog: %q", h.texts())
 	}
 	h.app.jjPathDialog.value = command
@@ -68,7 +59,7 @@ func TestHostingToolRows(t *testing.T) {
 	issueShot(t, h, "hosting-tools-custom")
 }
 
-// Many configurations scroll in the list; the sections below stay in reach.
+// Many configurations scroll with the tab; adding one stays in sight.
 func TestHostingListWithManyConfigurations(t *testing.T) {
 	h := menuTestApp(t)
 	h.app.pathUserData = t.TempDir()
@@ -82,20 +73,9 @@ func TestHostingListWithManyConfigurations(t *testing.T) {
 	h.refresh()
 	h.refresh()
 	issueShot(t, h, "hosting-many")
-	for _, want := range []string{"Issue trackers", "Command-line tools", "Saved configurations"} {
-		if !testControlFullyVisible(h.tester, want) && !h.tester.HasText(want) {
+	for _, want := range []string{"Add server", "SSH keys", "Close Git setup"} {
+		if !testControlFullyVisible(h.tester, want) {
 			t.Errorf("%q is out of reach", want)
 		}
 	}
-	for _, section := range []string{"Issue trackers", "Command-line tools"} {
-		if !testControlFullyVisible(h.tester, section) {
-			t.Errorf("%q is pushed off the dialog", section)
-		}
-		if err := h.tester.Click(section); err != nil {
-			t.Fatal(err)
-		}
-		h.refresh()
-	}
-	h.refresh()
-	issueShot(t, h, "hosting-many-open")
 }

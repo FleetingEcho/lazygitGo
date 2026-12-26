@@ -382,7 +382,6 @@ func japanesePart123() map[string]string {
 
 		"Connect host": "ホストに接続",
 		"Set the server address and access token":                     "サーバーアドレスとアクセストークンを設定",
-		"Git hosting settings":                                        "Git ホスティング設定",
 		"The token is kept in your system keychain, not in settings.": "トークンは設定ではなくシステムのキーチェーンに保存されます。",
 		"Provider":                               "プロバイダー",
 		"GitHub or GitLab":                       "GitHub または GitLab",
@@ -396,7 +395,6 @@ func japanesePart123() map[string]string {
 		"Paste a personal access token (read_api is enough to browse)":                             "パーソナルアクセストークンを貼り付け（閲覧だけなら read_api で十分）",
 		"A token is saved. Leave blank to keep it":                                                 "トークンは保存済みです。空欄のままなら変更されません",
 		"Not stored in settings":                                                                   "設定には保存されません",
-		"Applies to local repositories. SSH workspaces keep using the remote machine's own login.": "ローカルリポジトリに適用されます。SSH ワークスペースでは、引き続きリモートマシン側の認証情報を使用します。",
 		"Remove token":    "トークンを削除",
 		"Test connection": "接続をテスト",
 		"Enter the server address, such as https://gitlab.example.com.": "サーバーアドレスを入力してください（例: https://gitlab.example.com）。",

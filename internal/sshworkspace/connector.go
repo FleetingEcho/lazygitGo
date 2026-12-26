@@ -125,7 +125,18 @@ func (c *Connector) Connect(ctx context.Context, profile Profile) (*Client, erro
 
 // connectContainer reaches a container through its helper.
 func connectContainer(ctx context.Context, profile Profile) (*Client, error) {
-	conn, err := container.Dial(ctx, profile.Engine, profile.Context, profile.Container)
+	return connectHelper(ctx, profile, func() (net.Conn, error) {
+		return container.Dial(ctx, profile.Engine, profile.Context, profile.Container)
+	})
+}
+
+// ConnectWSL reaches a WSL distribution through the helper containers have.
+func ConnectWSL(ctx context.Context, distribution string) (*Client, error) {
+	return connectHelper(ctx, Profile{ID: "wsl", Name: distribution}, func() (net.Conn, error) { return container.DialWSL(ctx, distribution) })
+}
+
+func connectHelper(ctx context.Context, profile Profile, dial func() (net.Conn, error)) (*Client, error) {
+	conn, err := dial()
 	if err != nil {
 		return nil, err
 	}

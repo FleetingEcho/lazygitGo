@@ -53,11 +53,13 @@ type gitSession struct {
 	dateOrderCommits *git_commands.CommitLoader
 	hostingHintsMu   sync.Mutex
 	hostingHints     []string
-	// hostingEnv carries the user's saved hosting-CLI credentials for local
-	// repositories only. It is never sent to an SSH host.
+	// hostingEnv carries the user's saved hosting-CLI credentials. No token in it
+	// is ever sent to another machine: see withoutSecrets.
 	hostingEnv []string
 	// hostingProvider is the provider of a host the user connected in the app.
 	hostingProvider PullRequestProvider
+	// route is the way the requests take from a repository on another machine.
+	route hostingRoute
 	git             *commands.GitCommand
 	commandLog      *CommandLog
 	// detailsMu guards the quiet-refresh Details cache: the lists only change

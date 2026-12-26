@@ -26,7 +26,7 @@ func addKo3Words(all catalogSet) {
 		"Open Stash":              "스태시 열기",
 		"First bad commit: %s":    "첫 번째 문제 커밋: %s",
 		"Set up Bitbucket access": "Bitbucket 접근 설정",
-		"Add a Bitbucket access token, or the repository's workspace/repository, in Git hosting settings, then retry. The server's answer is in the command log.": "Git 호스팅 설정에서 Bitbucket 액세스 토큰이나 저장소의 workspace/repository를 추가한 뒤 다시 시도하세요. 서버 응답은 명령 로그에 있습니다.",
+		"Add a Bitbucket access token, or the repository's workspace/repository, in Git setup, then retry. The server's answer is in the command log.": "Git 설정에서 Bitbucket 액세스 토큰이나 저장소의 workspace/repository를 추가한 뒤 다시 시도하세요. 서버 응답은 명령 로그에 있습니다.",
 		"https://bitbucket.org for Bitbucket Cloud, or your Bitbucket Data Center address":                                                                        "Bitbucket Cloud는 https://bitbucket.org, Data Center는 해당 Bitbucket 주소",
 		"https://bitbucket.example.com": "https://bitbucket.example.com",
 		"Optional: enter workspace/repository (Cloud) or PROJECT/repository (Data Center), or leave empty to use each repository's remote": "선택 사항: workspace/repository(Cloud) 또는 PROJECT/repository(Data Center)를 입력하거나, 비워 두면 각 저장소의 원격을 사용합니다",

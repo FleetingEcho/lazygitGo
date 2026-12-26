@@ -594,7 +594,9 @@ func (a *app) setOpenError(path string, generation uint64, err error) {
 	a.errMissingPath = ""
 	if errors.Is(err, os.ErrNotExist) {
 		a.errMissingPath = path
+		return
 	}
+	a.warnWithoutWSLGit(path)
 }
 
 // installOpenedRepository establishes the state shared by legacy and core
@@ -640,6 +642,7 @@ func (a *app) installOpenedRepository(session repository.Session, snapshot repos
 	a.snapshotSeq++
 	a.repositoryDetailsLoading = false
 	a.location = openedLocation(session, snapshot, a.path)
+	a.adoptRemoteRepositorySettings()
 	a.loadUserIdentity()
 	a.path = a.location.String()
 	if !a.settings.RestoreWorkspace || a.startSectionOnce != 0 || a.overviewCommitTarget.Hash != "" || a.requestTarget != nil || a.editorOnlyWorkspace() {

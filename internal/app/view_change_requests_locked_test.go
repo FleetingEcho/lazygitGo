@@ -29,11 +29,11 @@ func TestReadOnlyTokenSaysWhyThereIsNoCommentBox(t *testing.T) {
 	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
 		saveScreenshot(t, dir, "request-locked", h.tester)
 	}
-	if err := h.tester.Click("Git hosting settings"); err != nil {
+	if err := h.tester.Click("Git setup"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()
 	if !h.app.hostingAccess.open {
-		t.Fatal("the Git hosting settings did not open")
+		t.Fatal("the Git setup did not open")
 	}
 }

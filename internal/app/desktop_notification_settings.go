@@ -62,7 +62,7 @@ func (a *app) notificationStatus() string {
 		return "Waiting for the system. It may ask you whether to allow notifications."
 	}
 	if (!a.settings.NotifyReviewsOff || !a.settings.NotifyChecksOff) && a.notices.watch.unconnected() {
-		return "No account is signed in, so pull requests cannot be read. Add one in Git hosting settings, or sign in with gh or glab."
+		return "No account is signed in, so pull requests cannot be read. Add one in Git setup, or sign in with gh or glab."
 	}
 	if a.notices.status == noticeStatusShown && a.notices.test {
 		return "Sent. If you do not see it, check the system's notification settings and its Focus or Do Not Disturb."

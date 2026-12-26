@@ -139,9 +139,9 @@ func TestRequestInboxWithoutAnAccount(t *testing.T) {
 			hostedShot(t, "request-inbox-"+strings.ReplaceAll(test.name, " ", "-"), h.tester)
 			// Coming back from the settings reads it again.
 			host.err = nil
-			h.app.hostingAccess.open = true
+			h.app.gitReady.open = true
 			h.refresh()
-			h.app.hostingAccess.open = false
+			h.app.gitReady.open = false
 			h.refresh()
 			h.waitFor(t, "the second answer", func() bool { return !h.app.requestInbox.loading() && h.app.requestInbox.lists[0].err == "" })
 		})

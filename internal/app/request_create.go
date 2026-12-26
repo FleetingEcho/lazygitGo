@@ -829,17 +829,17 @@ func (a *app) newRequestStop() requestNote {
 	}
 	switch {
 	case a.hostingNotApplied():
-		return stop(tr(hostingNotAppliedMessage), "Git hosting settings")
+		return stop(tr(hostingNotAppliedMessage), "Git setup")
 	case len(a.snapshot.Remotes) == 0:
 		return stop(tr("This repository has no remote yet. Add the address of its project first."), "Add remote")
 	case server.err != "":
-		return stop(server.err, "Try again", "Git hosting settings")
+		return stop(server.err, "Try again", "Git setup")
 	case server.read && server.Provider == forge.Gerrit:
 		return stop(tr("Gerrit makes a change of each commit that is pushed for review."), "Push for review")
 	case server.Blocked != "":
 		return stop(tr(server.Blocked))
 	case server.readOnly != "":
-		return stop(tr(server.readOnly), "Git hosting settings")
+		return stop(tr(server.readOnly), "Git setup")
 	case form.branch == (repository.RequestBranch{}):
 		return stop(tr("Choose the branch the request comes from."))
 	case facts.err != "":
@@ -950,7 +950,7 @@ func (a *app) newRequestNotes() []requestNote {
 func (a *app) newRequestAction(word string) {
 	form := &a.newRequest
 	switch word {
-	case "Git hosting settings":
+	case "Git setup":
 		a.openHostingAccess()
 	case "Add remote":
 		a.openAddRemote()

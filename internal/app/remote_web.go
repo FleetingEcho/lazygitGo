@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -98,16 +97,19 @@ func remoteWebRepositoryPath(path string) string {
 
 func (a *app) remoteWebRepositoryKey() string {
 	if home := strings.TrimSpace(a.remoteWebHomePath); home != "" {
-		return filepath.Clean(home)
+		return cleanRecentPath(home)
 	}
 	root := strings.TrimSpace(a.snapshot.Root)
+	if key, ok := a.remoteRepositoryKey(root); ok {
+		return key
+	}
 	if root == "" {
 		root = strings.TrimSpace(a.path)
 	}
 	if root == "" {
 		return ""
 	}
-	return filepath.Clean(root)
+	return cleanRecentPath(root)
 }
 
 func normalizeRemoteWebURLs(overrides map[string]map[string]string) map[string]map[string]string {
@@ -120,7 +122,7 @@ func normalizeRemoteWebURLs(overrides map[string]map[string]string) map[string]m
 		if root == "" {
 			continue
 		}
-		root = filepath.Clean(root)
+		root = cleanRecentPath(root)
 		for name, value := range remotes {
 			name = strings.TrimSpace(name)
 			webURL, ok := normalizeRemoteWebURL(value)
@@ -226,8 +228,8 @@ func (a *app) openWebPage(services uiServices, webURL string) {
 			a.notifyToast(appToast{
 				kind:        "error",
 				title:       trf("Cannot reach %s", host),
-				description: trf("Check the web address in “%s”, then try again.", tr("Git hosting settings")) + " " + safeError(err),
-				action:      "Git hosting settings",
+				description: trf("Check the web address in “%s”, then try again.", tr("Git setup")) + " " + safeError(err),
+				action:      "Git setup",
 				onAction:    a.openHostingAccess,
 				moreActions: []appToastAction{{label: "Open anyway", onAction: open}},
 				timeout:     12 * time.Second,

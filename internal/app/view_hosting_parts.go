@@ -350,7 +350,7 @@ func (a *app) timelineLocked(hint string) {
 			s.BorderColor(s.Palette.Warning.Alpha(0.5)), s.Background(s.Palette.Warning.Alpha(0.10)), hostingRadius()).Children(func() {
 			ui.Text(tr(hint)).Style(s.Grow(1), s.Basis(220), s.MinWidth(0))
 			if tokenRemedy(hint) {
-				navButton(tr("Git hosting settings")).OnClick(handler(a.openHostingAccess))
+				navButton(tr("Git setup")).OnClick(handler(a.openHostingAccess))
 			}
 		})
 	})
