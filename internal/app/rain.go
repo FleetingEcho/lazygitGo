@@ -30,7 +30,9 @@ const (
 
 const minRainSpeed, maxRainSpeed = 0.5, 2.0
 
-const minRainAmount, maxRainAmount = 0.25, 5.0
+// From heavyRain up it pours: the drops grow longer, thicker and faster more than they
+// grow many, and a curtain of rain falls behind them (rain_pour.go).
+const minRainAmount, heavyRain, maxRainAmount = 0.25, 5.0, 10.0
 
 // minRainBounce and maxRainBounce bound how high the droplets of a landed drop
 // are thrown.
@@ -117,15 +119,16 @@ func rainChoice() (speed, amount, bounce float64) {
 }
 
 // rainCount is how many drops fall down a sheet w wide. It grows faster than
-// the amount, so that the top of the range is a downpour.
+// the amount, until it pours.
 func rainCount(w float32, amount float64) int {
-	return int(float64(w) / rainSpacing * amount * math.Sqrt(amount))
+	fall := min(amount, heavyRain)
+	return int(float64(w) / rainSpacing * fall * math.Sqrt(fall) * (1 + 0.5*rainPour(amount)))
 }
 
 // splashBounce is how hard the drops bounce: the user's choice, and harder as
 // the rain grows heavy, as a downpour's drops strike.
 func splashBounce(bounce, amount float64) float64 {
-	return min(bounce*(1+0.08*max(amount-defaultRainAmount, 0)), maxRainBounce)
+	return min(bounce*(1+0.08*max(min(amount, heavyRain)-defaultRainAmount, 0)), maxRainBounce)
 }
 
 // splashTime is how long a splash lasts, ripple and all: a little longer when
@@ -201,6 +204,7 @@ func drawRain(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	}
 	now := rainMoment{sheet: backdropSheetOr(r), seconds: seconds, look: currentRippleLook(), slant: float64(rainSlant())}
 	now.speed, now.amount, now.bounce = rainChoice()
+	now.speed *= rainHaste(now.amount)
 	now.floor = floorNow(now.sheet, seconds)
 	if seconds > 0 {
 		backdropPace.follow(backdropClock.turn, seconds, now.speed, 0)
@@ -212,6 +216,7 @@ func drawRain(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	if rainLightning.Load() {
 		drawLightning(p, dark, r, seconds, strength)
 	}
+	now.drawCurtain(p, r, ink)
 	drawMarks(p, r, rainMarks.marks, ink)
 }
 
@@ -224,6 +229,7 @@ func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
 	// thick.
 	count := rainCount(sheet.W+sheet.H*abs32(slant), now.amount)
 	ripples := rippleShare(count)
+	pour := rainPour(now.amount)
 	for i := range count {
 		floor, step := now.floor.under(i, sheet)
 		drop := now.pace.rainDropAt(i, sheet.W, floor-sheet.Y, now.seconds, now.speed, splash)
@@ -239,11 +245,14 @@ func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
 		y := min(sheet.Y+drop.y, floor)
 		x := start + (y-sheet.Y)*slant
 		if drop.splash < 0 {
-			top := sheet.Y + drop.y - drop.length
+			// Of a downpour some drops are close by.
+			near := float32(pour * rainNoise(i, 10))
+			near *= near
+			top := sheet.Y + drop.y - drop.length*(1+float32(pour)*0.6+1.4*near)
 			// One thin, even streak, as a falling drop looks to the eye. A
 			// bright head with a fading tail reads as a shooting star.
 			marks = append(marks, backdropMark{ax: start + (top-sheet.Y)*slant, ay: top, bx: x, by: y,
-				width: 0.8, alpha: float32(0.75 + 0.35*rainNoise(i, 6))})
+				width: 0.8 + 1.1*near, alpha: float32(0.75+0.35*rainNoise(i, 6)) * (1 - 0.25*near)})
 			continue
 		}
 		// Past the ends of the step there is nothing to strike.

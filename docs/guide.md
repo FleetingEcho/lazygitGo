@@ -579,21 +579,32 @@ them back until the app closes.
 
 **Settings → Appearance → Background effect → Sky and weather** shows the sky as it is
 at this hour: before dawn, dawn, sunrise, morning, noon, afternoon, sunset, the blue
-hour and night, with one passing into the next. At night the moon has its real phase.
+hour and night, with one passing into the next. The moon has its real phase, and rises
+and sets when a moon of that age does: a full one is up all night, a new one is not to be
+seen. A shooting star comes now and then.
 
 - **Time of day** follows the real time, or stays at the hour you choose.
 - **Sunrise and sunset of** is the city whose sun it follows. Until you choose one, it
   is a city that keeps the same time as your computer. The app works out the sun
   itself: your place is never sent anywhere, and no server is asked.
-- **Weather** changes by itself, or stays clear, overcast or raining. It is not the real
-  weather of your city. An overcast sky is an even gray: no clouds are drawn. The rain
-  falls the way you set it for the effect Rain.
+- **Weather** changes by itself, or stays clear, foggy, overcast, raining or snowing. It is
+  not the real weather of your city, but it snows only where and when it is usually cold
+  enough. An overcast sky is gray, lighter toward the sun: no clouds are drawn. Rain and
+  snow fall the way you set them for the effects Rain and Snow, but the snow does not
+  pile up.
 - **With a picture of your own as the background**, the hour and the weather change the
   light on the picture instead: gold at sunset, blue after it, dull and wet in the rain.
   **Light on your picture** sets how much. A picture taken by day in even light works
   best, as the light that is in a picture stays there.
 
-In a dark theme the sky is dimmed, so that text on it stays easy to read.
+In a dark theme the sky is dimmed, so that text on it stays easy to read. The sky is drawn
+only as often as what moves in it needs: a few times a second by day, more often under the
+stars, and most often while it rains or snows.
+
+For the effect Rain, **Rain amount** goes up to a downpour: above 5× the drops grow longer
+and faster, and a curtain of rain with gusts and spray falls behind them. For the effect
+Snow, **Snow amount** goes up to a blizzard the same way: above 3× the wind drives the
+snow, and its gusts blow the top off what lies on the ground.
 
 ### Your own background effects
 

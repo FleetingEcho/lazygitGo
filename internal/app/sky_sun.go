@@ -227,3 +227,23 @@ func moonAge(at time.Time) float64 {
 	}
 	return age
 }
+
+// moonOver is where the moon stands over a place, in shares of the window, and how far
+// it is up, 0 to 1. It rises on the left and sets on the right as the sun does, but as
+// long after the sun as it is old: a full one rises at sunset, and a new one is up by
+// day only.
+func moonOver(place skyPlace, at time.Time) (x, y, up float64) {
+	const rad = math.Pi / 180
+	days := float64(at.UnixMilli())/86400e3 - 10957.5
+	age := moonAge(at) * 2 * math.Pi
+	// It keeps near the path of the sun, further along by its age.
+	along, tilt := (280.460+0.9856474*days)*rad+age, 23.439*rad
+	moon := skySun{lat: place.lat * rad, declination: math.Asin(math.Sin(tilt) * math.Sin(along)), hour: math.Remainder(sunOver(place, at).hour-age, 2*math.Pi)}
+	half := moon.crosses(0)
+	if half == 0 {
+		return 0, 1.1, 0
+	}
+	way := min(max(moon.hour/half, -1), 1)
+	high := math.Cos(way * math.Pi / 2)
+	return 0.5 + 0.42*way, 0.92 - 0.74*high, easeIn(high / 0.2)
+}

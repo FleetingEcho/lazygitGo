@@ -26,7 +26,8 @@ const (
 	// spriteBubble is a clear ball, or only its skin with a squash of 0.
 	spriteBubble
 	// spriteBank is snow lying on a floor at y, from x for angle DIPs, up to
-	// size deep.
+	// size deep. Gusts wear it down as snowScour tells: soft is how strong the wind is,
+	// negative to the left, and squash how far they are.
 	spriteBank
 	// spriteLantern is a lantern of paper, tilted by angle, over a flame as
 	// bright as squash.
@@ -47,7 +48,7 @@ func (m backdropSprite) top(x float32) float32 {
 	at := float64(x - m.x)
 	front := 0.62 + 0.17*math.Sin(at*0.0071+0.6) + 0.07*math.Sin(at*0.0163+1) + 0.02*math.Sin(at*0.043+2.1)
 	back := 0.8 + 0.14*math.Sin(at*0.0092+3.5) + 0.05*math.Sin(at*0.021+0.4)
-	return m.size * float32(max(front, back))
+	return m.size * float32(max(front, back)*(1-snowScour(at, float64(m.soft), float64(m.squash))))
 }
 
 // bounds is the box the sprite shows in.
@@ -72,6 +73,7 @@ var spriteShader = sync.OnceValue(func() *shader.Shader {
 var Tints [4]vec4
 var Strength float
 
+` + snowScourSource + `
 func edge(d float) float {
 	return clamp(0.5-d*pixelScale(), 0, 1)
 }
@@ -121,6 +123,9 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		// it dim, for what is written over it to stay easy to read.
 		front := (0.62 + 0.17*sin(p.x*0.0071+0.6) + 0.07*sin(p.x*0.0163+1) + 0.02*sin(p.x*0.043+2.1)) * size
 		back := (0.8 + 0.14*sin(p.x*0.0092+3.5) + 0.05*sin(p.x*0.021+0.4)) * size
+		worn := 1 - snowScour(p.x, instanceData(8), squash)
+		front *= worn
+		back *= worn
 		under := vec2(front, back) + p.y
 		v = edge(-under.y) * (0.2 + 0.3*exp(-max(under.y, 0)/9))
 		v = max(v, edge(-under.x)*(0.36+0.64*exp(-max(under.x, 0)/10)))

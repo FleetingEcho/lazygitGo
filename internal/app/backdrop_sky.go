@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,11 +18,17 @@ import (
 // of their own, the two change the light on that picture instead, as nothing tells
 // which part of it is sky.
 //
-// No clouds are drawn. Before it rains the sky turns to one even gray.
+// No clouds are drawn. Before it rains or snows the sky turns gray, a little lighter
+// toward the sun.
+//
+// It shows for hours, so it must cost little: its shader is one pass with few layers of
+// noise, and it is drawn only as often as what moves in it needs (skyPace).
 
 const (
-	// skyRate is how many pictures of it show in a second, while it does not rain.
-	skyRate = 15
+	// skyRate is how many pictures of it show in a second under the stars, which
+	// twinkle. By day only haze drifts, slowly, and on a picture of the user's
+	// nothing moves but the hour. For what falls it has backdropRate.
+	skyRate, skyDayRate, skyStillRate = 15, 6, 1
 )
 
 // The colors of an hour.
@@ -51,6 +58,8 @@ const (
 	skySunY
 	skySunWide
 	skySunOn
+	// skyMoonX and skyMoonY are where the moon stands while the sky stays at an hour, and
+	// skyMoonOn how well it shows. Through a real day it goes its own way (moonOver).
 	skyMoonX
 	skyMoonY
 	skyMoonOn
@@ -96,16 +105,16 @@ func toneOf(numbers [skyNumbers]float32, hexes ...string) (tone skyTone) {
 // skyTones are the hours. Their colors are in the order of the constants.
 var skyTones = sync.OnceValue(func() [skyHours]skyTone {
 	return [skyHours]skyTone{
-		skyPredawn: toneOf([skyNumbers]float32{0.04, 1.2, 0.8, 0, 0.24, 0.36, 1, 1, 1, 0.66, 0.55, 0},
+		skyPredawn: toneOf([skyNumbers]float32{0.04, 1.2, 0.8, 0, 0.76, 0.36, 1, 1, 1, 0.66, 0.55, 0},
 			"#040a1c", "#091735", "#122548", "#1c3154", "#0a1019", "#1a2433", "#202c3d", "#8fa6cc",
 			"#02040a", "#0c1a38", "#4c5b82", "#060f22"),
-		skyDawn: toneOf([skyNumbers]float32{0.08, 1.06, 0.8, 0, 0.14, 0.56, 0.35, 0.25, 0.9, 0.5, 0.75, 0.1},
+		skyDawn: toneOf([skyNumbers]float32{0.08, 1.06, 0.8, 0, 0.86, 0.56, 0.35, 0.25, 0.9, 0.5, 0.75, 0.1},
 			"#10295c", "#305a92", "#8c98bb", "#dcb3a0", "#18222f", "#3c4d62", "#4f6076", "#e0b0a0",
 			"#0a1222", "#3d5478", "#c9a9a8", "#3f6498"),
-		skySunrise: toneOf([skyNumbers]float32{0.13, 0.90, 0.80, 1, 0.08, 0.7, 0, 0, 0.8, 0.3, 1, 0.35},
+		skySunrise: toneOf([skyNumbers]float32{0.13, 0.90, 0.80, 1, 0.92, 0.7, 0, 0, 0.8, 0.3, 1, 0.35},
 			"#3a6ea8", "#7fa9cf", "#f0c9b0", "#ffb27a", "#2e3742", "#7c7b80", "#a08a7c", "#ffe0b0",
 			"#1a1c2c", "#9a6a5c", "#ffdcb4", "#7ba2c4"),
-		skyMorning: toneOf([skyNumbers]float32{0.22, 0.56, 0.85, 1, 0.05, 0.8, 0, 0, 0.3, 0.15, 1, 0},
+		skyMorning: toneOf([skyNumbers]float32{0.22, 0.56, 0.85, 1, 0.95, 0.8, 0, 0, 0.3, 0.15, 1, 0},
 			"#3579c0", "#6ca9dd", "#b7d8ec", "#f3e6cf", "#4a5661", "#9dabb4", "#b4bfc5", "#fff0cf",
 			"#1c2430", "#8a8370", "#fff2da", "#a8cbea"),
 		skyNoon: toneOf([skyNumbers]float32{0.60, 0.15, 1, 1, 0.5, 0.9, 0, 0, 0, 0, 1, 0},
@@ -168,7 +177,9 @@ type skyState struct {
 	second int64
 	tone   skyTone
 	clouds skyClouds
-	moon   float32
+	// moon is its age, and moonX, moonY and moonOn where it stands and how well it
+	// shows.
+	moon, moonX, moonY, moonOn float32
 }
 
 var skyLast atomic.Pointer[skyState]
@@ -178,15 +189,69 @@ func (wish skyWish) state() *skyState {
 	if last := skyLast.Load(); last != nil && last.wish == wish && last.second == at.Unix() {
 		return last
 	}
-	next := &skyState{wish: wish, second: at.Unix(), tone: wish.toneAt(at), clouds: cloudsOf(weatherNow(wish.weather, at)), moon: float32(moonAge(at))}
+	place, tone := skyPlaceFor(wish.place), wish.toneAt(at)
+	n := &tone.numbers
+	next := &skyState{wish: wish, second: at.Unix(), tone: tone, clouds: weatherNow(wish.weather, place, at).clouds(),
+		moon: float32(moonAge(at)), moonX: n[skyMoonX], moonY: n[skyMoonY], moonOn: n[skyMoonOn]}
+	if !slices.Contains(skyHourIDs[:], wish.hour) {
+		x, y, up := moonOver(place, at)
+		next.moonX, next.moonY, next.moonOn = float32(x), float32(y), next.moonOn*float32(up)
+	}
 	skyLast.Store(next)
 	return next
 }
 
-// skyRains reports whether the sky needs as many pictures as rain does.
-func skyRains() bool {
+// skyPace is how many pictures the sky needs in a second.
+func skyPace() float32 {
 	choice := currentScene.Load()
-	return choice != nil && choice.name == skyEffect && choice.sky.state().clouds.wet > 0
+	if choice == nil || choice.name != skyEffect {
+		return skyRate
+	}
+	state := choice.sky.state()
+	switch clouds := &state.clouds; {
+	case clouds.wet > 0 || clouds.snow > 0:
+		return backdropRate
+	case backdropClock.seconds < sceneComesUp:
+		return skyRate
+	case skyPictured || currentPicture.Load() != nil:
+		if clouds.fog > 0 {
+			return skyDayRate
+		}
+		return skyStillRate
+	case state.stars() == 0:
+		return skyDayRate
+	}
+	if _, bright := skyMeteor(backdropClock.seconds*choice.speed + backdropPace.ahead); bright > 0 {
+		return backdropRate
+	}
+	return skyRate
+}
+
+// stars is how well they show.
+func (state *skyState) stars() float32 {
+	return state.tone.numbers[skyStars] * (1 - state.clouds.flat) * (1 - 0.85*state.clouds.fog)
+}
+
+// A shooting star may come once in each skyMeteorEvery seconds, and is skyMeteorLasts
+// on its way.
+const skyMeteorEvery, skyMeteorLasts = 45.0, 0.9
+
+// skyMeteor is where the head of a shooting star is, in shares of the window's height
+// from the middle of its top, which way it goes, and how bright it is, 0 for none.
+func skyMeteor(run float64) (at [4]float32, bright float32) {
+	turn := math.Floor(run / skyMeteorEvery)
+	i := int(turn)
+	on := (run - turn*skyMeteorEvery - (0.1+0.8*rainNoise(i, 2411))*(skyMeteorEvery-skyMeteorLasts)) / skyMeteorLasts
+	if on <= 0 || on >= 1 || rainNoise(i, 2412) > 0.7 {
+		return at, 0
+	}
+	angle := 0.35 + 0.4*rainNoise(i, 2413)
+	x, y := math.Cos(angle), math.Sin(angle)
+	if rainNoise(i, 2414) < 0.5 {
+		x = -x
+	}
+	return [4]float32{float32((rainNoise(i, 2415)-0.5)*1.1 + (on-0.5)*0.42*x), float32(0.06 + 0.26*rainNoise(i, 2416) + on*0.42*y), float32(x), float32(y)},
+		float32(math.Sin(math.Pi * on))
 }
 
 const skyEffect = "sky"
@@ -238,15 +303,29 @@ var Air [4]vec4
 var Cover [3]vec4
 var Flat float
 var Wet float
+var Fog float
 var Ray vec4
 var Sun vec4
 var Moon vec4
 var Stars float
-
-func hash(p vec2) float {
-	q := fract(p * vec2(0.1031, 0.1130))
-	q += dot(q, q.yx+33.33)
-	return fract((q.x + q.y) * q.x)
+var Meteor vec4
+var Falls float
+` + skyNoise + `
+// starsIn are the stars of a layer so many to the window's height, of which a share
+// shows, each up to big.
+func starsIn(u vec2, count, share, big, tall float) vec3 {
+	g := u * count
+	at := floor(g)
+	if hash(at+51) > share {
+		return vec3(0)
+	}
+	spot := (fract(g) - vec2(0.25+0.5*hash(at+3), 0.25+0.5*hash(at+8))) / count * tall
+	much := hash(at + 17)
+	much *= much
+	blink := 0.8 + 0.2*sin(Seconds*(0.6+1.4*hash(at+5))+40*hash(at+9))
+	d := dot(spot, spot)
+	light := exp(-d/(0.45+big*much)) + 0.10*big*much*exp(-sqrt(d)/(1+big))
+	return mix(vec3(0.70, 0.82, 1), vec3(1, 0.90, 0.76), smoothstep(0.55, 1, hash(at+29))) * light * (0.2+0.8*much) * blink
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
@@ -257,36 +336,74 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	c := mix(Air[0].rgb, Air[1].rgb, smoothstep(0, 0.46, h))
 	c = mix(c, Air[2].rgb, smoothstep(0.42, 0.80, h))
 	c = mix(c, Air[3].rgb, smoothstep(0.80, 1.06, h))
-	// The air itself lights up round the sun, widely and without an edge.
+	open := 1 - Flat
+	// The air itself lights up round the sun, widely and without an edge, and the light
+	// comes and goes a little.
 	off := length(u - vec2((Sun.x-0.5)*Aspect, Sun.y))
-	c = mix(c, Ray.rgb, clamp(0.34*exp(-off/(0.40*Sun.z))+0.11*exp(-off/(0.10*Sun.z)), 0, 1)*Sun.w)
-	// It turns gray, and darker once it rains.
-	gray := mix(mix(Cover[0].rgb, Cover[1].rgb, smoothstep(0, 0.60, h)), Cover[2].rgb, smoothstep(0.55, 1.05, h))
-	c = mix(c, gray*(1-0.20*Wet), Flat)
-	// What shines keeps its light where the sky is dimmed for text.
-	c *= Dim
+	breath := 1 + 0.09*sin(Seconds*0.21) + 0.05*sin(Seconds*0.13+2)
+	c = mix(c, Ray.rgb, clamp(0.34*breath*exp(-off/(0.40*Sun.z))+0.11*exp(-off/(0.10*Sun.z)), 0, 1)*Sun.w*open)
+	// Haze drifts low down by day, and all over in fog and under a gray sky.
+	drift := 0.0
+	if Sun.w+Flat+Fog > 0 {
+		p := vec2(u.x*1.3-Seconds*0.010, h*4.2)
+		drift = noise(p+7)*0.65 + noise(turn(p)*2.1+vec2(Seconds*0.013, 3))*0.35
+	}
+	c = mix(c, mix(Air[3].rgb, Ray.rgb, 0.4), 0.30*smoothstep(0.25, 0.85, drift)*smoothstep(0.45, 0.85, h)*Sun.w*open)
+	if Flat > 0 {
+		// It turns gray, and darker once it rains. Where the sun is, it is lighter.
+		gray := mix(mix(Cover[0].rgb, Cover[1].rgb, smoothstep(0, 0.60, h)), Cover[2].rgb, smoothstep(0.55, 1.05, h))
+		gray *= 1 + 0.14*(drift-0.5)
+		gray = mix(gray, Ray.rgb, 0.34*exp(-off*off/0.20)*Sun.w*(1-0.6*Wet))
+		c = mix(c, gray*(1-0.20*Wet), Flat)
+	}
+	if Fog > 0 {
+		c = mix(c, mix(Cover[2].rgb, Air[3].rgb, 0.25), Fog*(0.42+0.50*smoothstep(0.0, 0.85, h+0.7*(drift-0.5))))
+	}
+	// Dimmed for text the colors would turn to mud, so they grow stronger as they darken.
+	c = max(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1+0.75*(1-Dim)), 0) * Dim
+	// What shines keeps its light.
+	moon := u - vec2((Moon.x-0.5)*Aspect, Moon.y)
+	full := sin(Moon.z*3.14159) * Moon.w
 	if Stars > 0 {
-		g := u * 30
-		at := floor(g)
 		// None shines through the dark side of the moon.
-		if hash(at+51) > 0.86 && length(u-vec2((Moon.x-0.5)*Aspect, Moon.y)) > 0.022*Bodies*Moon.w {
-			spot := (fract(g) - vec2(0.25+0.5*hash(at+3), 0.25+0.5*hash(at+8))) / 30 * rectSize().y
-			big := hash(at + 17)
-			blink := 0.8 + 0.2*sin(Seconds*(0.6+1.4*hash(at+5))+40*hash(at+9))
-			c += vec3(0.82, 0.88, 1) * exp(-dot(spot, spot)/(0.45+0.9*big*big)) * (0.15+0.85*big*big) * blink * Stars * mix(0.7, 1.0, Bodies) * smoothstep(0.85, 0.25, q.y)
+		if length(moon) > 0.022*Bodies*Moon.w {
+			tall := rectSize().y
+			// More of the small ones stand in a band across the sky. A bright moon
+			// outshines them.
+			across := u.x*0.56 + (u.y-0.42)*0.83
+			band := exp(-across*across/0.045) * (0.35 + 0.9*noise(u*4.5+20))
+			less := 1 - 0.5*full
+			light := starsIn(u, 26, 0.13, 1.3, tall)
+			light += starsIn(turn(u)+9, 64, 0.05+0.30*band, 0.25, tall) * 0.75 * less
+			light += starsIn(turn(u)+31, 7, 0.16, 3.2, tall) * 1.2
+			light += vec3(0.045, 0.055, 0.095) * band * less
+			c += light * Stars * mix(0.6, 1.0, Bodies) * smoothstep(0.90, 0.30, q.y)
+		}
+		if Falls > 0 {
+			to := u - Meteor.xy
+			back := -dot(to, Meteor.zw)
+			if back > -0.004 && back < 0.20 {
+				side := (to.x*Meteor.w - to.y*Meteor.z) * rectSize().y
+				c += vec3(0.85, 0.92, 1) * exp(-side*side/0.9) * smoothstep(-0.004, 0.002, back) * exp(-back/0.055) * Falls * Stars * mix(0.5, 1.0, Bodies)
+			}
 		}
 	}
 	if Bodies > 0 {
-		if Sun.w > 0 {
-			// It is too bright to have a rim.
-			d := length(u - vec2((Sun.x-0.5)*Aspect, Sun.y))
-			glare := clamp((exp(-d*d/0.0011)+0.55*exp(-d/0.032))*1.25, 0, 1)
-			c = mix(c, mix(Ray.rgb, vec3(1), 0.75), glare*Sun.w)
+		if Sun.w*open > 0 {
+			// It is too bright to have a rim. Low down it is larger, and orange, as its
+			// light comes a long way through the air. On a dimmed sky it glows more softly.
+			low := smoothstep(0.58, 0.90, Sun.y)
+			d := off / (1 + 0.40*low)
+			soft := 1 - Dim
+			much := (exp(-d*d/0.0011) + (0.55-0.15*soft)*exp(-d/(0.032+0.035*soft))) * 1.25
+			glare := clamp(much, 0, 1)
+			core := mix(mix(Ray.rgb, vec3(1), 0.75), mix(vec3(1.0, 0.56, 0.24), vec3(1.0, 0.93, 0.74), smoothstep(0.3, 1.8, much)), low)
+			c = mix(c, core*mix(vec3(1), vec3(0.96, 0.87, 0.72), soft), glare*Sun.w*open)
 		}
 		if Moon.w > 0 {
-			d := (u - vec2((Moon.x-0.5)*Aspect, Moon.y)) / 0.021
+			d := moon / 0.021
 			r := length(d)
-			c += vec3(0.42, 0.50, 0.68) * 0.20 * exp(-max(r-1, 0)/2.4) * sin(Moon.z*3.14159) * Moon.w
+			c += vec3(0.42, 0.50, 0.68) * 0.20 * exp(-max(r-1, 0)/2.4) * full
 			if r < 1.2 {
 				// It is a ball that the sun lights from one side. It leans, as it does
 				// away from the poles.
@@ -318,12 +435,25 @@ const skyBehindText = 0.30
 
 // behindText is how much of its light the sky keeps there.
 func (state *skyState) behindText() float32 {
+	return min(1, skyBehindText/max(state.middle(), 0.01))
+}
+
+// shade is how light a page of a light theme is with the sky on it. Dark drops would
+// not show on a dark one.
+func (state *skyState) shade(strength float32) float32 {
+	return state.middle()*strength + 0.96*(1-strength)
+}
+
+// middle is how light the middle of the sky is.
+func (state *skyState) middle() float32 {
 	light := func(i int) float32 {
 		c := state.tone.colors[i]
 		return 0.299*c[0] + 0.587*c[1] + 0.114*c[2]
 	}
 	flat := state.clouds.flat
-	return min(1, skyBehindText/max((light(skyAir+1)+light(skyAir+2))/2*(1-flat)+light(skyCover+1)*flat, 0.01))
+	middle := (light(skyAir+1)+light(skyAir+2))/2*(1-flat) + light(skyCover+1)*flat
+	middle += (light(skyCover+2) - middle) * 0.7 * state.clouds.fog
+	return middle
 }
 
 func paintSky(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength float32) {
@@ -358,12 +488,20 @@ func paintSky(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength 
 		})
 	}
 	if wet := state.clouds.wet; wet > 0 {
-		now.rainOver(p, r, dark, wet*max(strength, 0.8))
+		now.rainOver(p, r, dark || !pictured && state.shade(strength) < 0.5, wet*max(strength, 0.8))
+	}
+	if snow := state.clouds.snow; snow > 0 && now.choice.snow != nil {
+		now.snowOver(p, r, dark, snow*max(strength, 0.8))
 	}
 }
 
 func (state *skyState) paint(p *ui.Painter, r ui.Rect, now sceneMoment, strength, dim float32) {
 	n, open := &state.tone.numbers, 1-state.clouds.flat
+	var meteor [4]float32
+	falls := float32(0)
+	if now.seconds > 0 {
+		meteor, falls = skyMeteor(now.run())
+	}
 	// The sun and the moon are not on a panel, where they would lie under the text.
 	bodies := float32(0)
 	if r == now.sheet {
@@ -371,9 +509,10 @@ func (state *skyState) paint(p *ui.Painter, r ui.Rect, now sceneMoment, strength
 	}
 	skyShow().Draw(p, now.sheet, shader.Options{Uniforms: map[string]any{
 		"Strength": strength, "Dim": dim, "Seconds": float32(math.Mod(now.run(), 2*86400)), "Aspect": now.sheet.W / now.sheet.H,
-		"Air": state.tone.values(skyAir, 4), "Cover": state.tone.values(skyCover, 3), "Flat": state.clouds.flat, "Wet": state.clouds.wet,
-		"Ray": state.tone.values(skyRay, 1), "Sun": []float32{n[skySunX], n[skySunY], n[skySunWide], n[skySunOn] * open},
-		"Moon": []float32{n[skyMoonX], n[skyMoonY], state.moon, n[skyMoonOn] * open}, "Stars": n[skyStars] * open, "Bodies": bodies}})
+		"Air": state.tone.values(skyAir, 4), "Cover": state.tone.values(skyCover, 3), "Flat": state.clouds.flat, "Wet": state.clouds.wet, "Fog": state.clouds.fog,
+		"Ray": state.tone.values(skyRay, 1), "Sun": []float32{n[skySunX], n[skySunY], n[skySunWide], n[skySunOn]},
+		"Moon": []float32{state.moonX, state.moonY, state.moon, state.moonOn * open}, "Stars": state.stars(), "Bodies": bodies,
+		"Meteor": meteor[:], "Falls": falls}})
 }
 
 // paintSimply paints the air alone, where there is no GPU.
@@ -398,6 +537,7 @@ func (now sceneMoment) rainOver(p *ui.Painter, r ui.Rect, dark bool, strength fl
 	}
 	rain := rainMoment{sheet: now.sheet, seconds: now.seconds, look: currentRippleLook(), slant: float64(rainSlant()), floor: now.floor}
 	rain.speed, rain.amount, rain.bounce = rainChoice()
+	rain.speed *= rainHaste(rain.amount)
 	if now.seconds > 0 {
 		skyRainPace.follow(backdropClock.turn, now.seconds, rain.speed, 0)
 		rain.pace = &skyRainPace
@@ -408,7 +548,35 @@ func (now sceneMoment) rainOver(p *ui.Painter, r ui.Rect, dark bool, strength fl
 	if rainLightning.Load() {
 		drawLightning(p, dark, r, now.seconds, strength)
 	}
+	rain.drawCurtain(p, r, ink)
 	drawMarks(p, r, rainMarks.marks, ink)
+}
+
+// skySnow is the snow of the sky: its own pace, as the sky has another speed, and the
+// flakes of the moment last drawn.
+var skySnow struct {
+	pace    effectPace
+	of      sceneMoment
+	sprites []backdropSprite
+}
+
+// snowOver lets it snow as the user has the snow, of the same name as the effect, fall.
+// It melts where it lands, as the weather changes too soon for it to pile up.
+func (now sceneMoment) snowOver(p *ui.Painter, r ui.Rect, dark bool, strength float32) {
+	snow := sceneMoment{choice: *now.choice.snow, sheet: now.sheet, seconds: now.seconds, floor: now.floor}
+	if now.seconds > 0 {
+		skySnow.pace.follow(backdropClock.turn, now.seconds, snow.choice.speed, 0)
+		snow.pace, snow.ahead, snow.sway = &skySnow.pace, skySnow.pace.ahead, skySnow.pace.sway
+	}
+	if skySnow.of != snow {
+		skySnow.of, skySnow.sprites = snow, layOutSnow(snow, skySnow.sprites[:0])
+	}
+	tints := snow.choice.scene.night
+	if !dark {
+		tints = snow.choice.scene.day
+	}
+	snow.drawStorm(p, r, tints[0], strength)
+	drawSprites(p, r, skySnow.sprites, tints, strength)
 }
 
 var skyGradeShader = sync.OnceValue(func() *shader.Shader {
@@ -422,6 +590,7 @@ var Keep float
 var Low float
 var Gloom float
 var Wet float
+var Fog float
 var Seconds float
 ` + skyNoise + `
 func fbm(p vec2) float {
@@ -467,6 +636,10 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		bank := smoothstep(0.30, 0.62, q.y) * smoothstep(0.98, 0.64, q.y)
 		c = mix(c, Tones[2].rgb*vec3(0.50, 0.56, 0.60)+c*0.18, Wet*(0.10+bank*(0.10+0.42*m)))
 	}
+	if Fog > 0 {
+		m := noise(vec2(q.x*2.6-Seconds*0.010, q.y*5.5)+4)*0.65 + noise(vec2(q.x*5.7+Seconds*0.013, q.y*11)+9)*0.35
+		c = mix(c, mix(vec3(0.60, 0.63, 0.66), Tones[2].rgb, 0.3)*mix(0.30, 1.0, dot(Tones[2].rgb, gray)), Fog*(0.18+0.55*smoothstep(0.10, 1.0, q.y+0.5*(m-0.5))))
+	}
 	c += (hash(dst.xy) - 0.5) / 128
 	return vec4(clamp(c, 0, 1), 1) * (k.a * Strength)
 }
@@ -484,7 +657,7 @@ func skyGrades(p *ui.Painter, picture *ui.Bitmap, box ui.Rect, strength float32)
 	n, clouds := &state.tone.numbers, &state.clouds
 	skyGradeShader().Draw(p, box, shader.Options{Images: [4]*ui.Bitmap{picture}, Uniforms: map[string]any{
 		"Strength": strength, "Tones": state.tone.values(skyDim, 4), "Graded": n[skyGraded] * light, "Toned": n[skyToned], "Keep": n[skyKeep],
-		"Low": n[skyLow] * (1 - clouds.flat), "Gloom": clouds.gloom * light, "Wet": clouds.wet * light,
+		"Low": n[skyLow] * (1 - clouds.flat), "Gloom": clouds.gloom * light, "Wet": clouds.wet * light, "Fog": clouds.fog * light,
 		"Seconds": float32(math.Mod(backdropClock.seconds*choice.speed, 2*86400))}})
 	return true
 }

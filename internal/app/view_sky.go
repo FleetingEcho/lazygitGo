@@ -12,7 +12,7 @@ import (
 
 var (
 	skyHourNames    = [skyHours]string{"Before dawn", "Dawn", "Sunrise", "Morning", "Noon", "Afternoon", "Sunset", "Blue hour", "Night"}
-	skyWeatherNames = [len(skyWeathers)]string{"Clear sky", "Overcast", "Rain clouds"}
+	skyWeatherNames = [len(skyWeathers)]string{"Clear sky", "Fog", "Overcast", "Rain clouds", "Snowfall"}
 )
 
 const (
@@ -81,8 +81,10 @@ func (a *app) skySettings() {
 	})
 }
 
+const snowAmountLabel, snowAmountHint = "Snow amount", "From a few flakes up to a blizzard"
+
 func init() {
-	for _, option := range [][2]string{{skyHourLabel, skyHourHint}, {skyPlaceLabel, skyPlaceHint}, {skyWeatherLabel, skyWeatherHint}, {skyLightLabel, skyLightHint}} {
+	for _, option := range [][2]string{{skyHourLabel, skyHourHint}, {skyPlaceLabel, skyPlaceHint}, {skyWeatherLabel, skyWeatherHint}, {skyLightLabel, skyLightHint}, {snowAmountLabel, snowAmountHint}} {
 		settingsSearchCatalog = append(settingsSearchCatalog, settingsSearchOption{settingsPageAppearance, option[0], option[1]})
 		settingsSections[option[0]] = "Background effect"
 	}
