@@ -62,8 +62,7 @@ var backdropScenes = map[string]*backdropScene{
 		night: sceneTints("#5dffa0", "#2fe6b0", "#4a8cff", "#b45cff"), day: sceneTints("#1fbf78", "#22b5a0", "#5a86e8", "#a56be0")},
 	"circuit": {faint: true, rate: circuitRate, paint: paintCircuit,
 		night: sceneTints("#2fe0ff", "#8f7bff", "#ffffff", "#ffffff"), day: sceneTints("#0a94c4", "#6a55e0", "#123a6e", "#123a6e")},
-	"fireworks": {faint: true, shows: true, paint: paintFireworks,
-		night: sceneTints("#ffc766", "#ff6474", "#6db6ff", "#8ff0b4"), day: sceneTints("#c98a10", "#d8374e", "#2f74d0", "#1f9d62")},
+	"fireworks": {faint: true, shows: true, paint: paintFireworks, night: fireworkNight, day: fireworkDay},
 	"bubbles": {layOut: layOutBubbles,
 		night: sceneTints("#cfe6ff", "#d9f3ff", "#e2dcff", "#d5fff4"), day: sceneTints("#4f86c0", "#4a9bb8", "#7a76c4", "#4aa091")},
 	"lanterns": {rises: true, layOut: layOutLanterns,
@@ -96,6 +95,8 @@ type backdropTune struct {
 	Deep *float64 `json:"deep,omitempty"`
 	// Random has fireworks come by chance and not in a program.
 	Random bool `json:"random,omitempty"`
+	// River has the fireworks seen across a river.
+	River bool `json:"river,omitempty"`
 	// Boats is how many boats there are, inkBoatsUsual when missing.
 	Boats *int `json:"boats,omitempty"`
 	// Way is the id of the way lanterns rise, one of lanternWays, up when empty.
@@ -180,6 +181,8 @@ type sceneChoice struct {
 	// random has fireworks come by chance, and seed sets which there are.
 	random bool
 	seed   int
+	// river has them rise from the far shore of a river.
+	river bool
 	// boats is how many boats there are.
 	boats int
 	// way is the way lanterns rise.
@@ -207,7 +210,7 @@ func sceneChoiceOf(settings appSettings, name string) *sceneChoice {
 		return nil
 	}
 	tune := settings.BackdropTunes[name]
-	choice := &sceneChoice{name: name, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, boats: tune.boats(), seed: fireworkSeed, way: tune.Way, sky: tune.sky()}
+	choice := &sceneChoice{name: name, scene: scene, speed: tune.speed(), amount: tune.amount(), lie: tune.lie(), deep: tune.deep(), random: tune.Random, river: tune.River, boats: tune.boats(), seed: fireworkSeed, way: tune.Way, sky: tune.sky()}
 	if scene.windy {
 		choice.slant = math.Tan(tune.wind(scene) * math.Pi / 180)
 	}

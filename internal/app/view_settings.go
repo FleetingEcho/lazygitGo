@@ -2206,6 +2206,8 @@ func (a *app) sceneSettings() {
 				change(func(tune *backdropTune) { tune.Random = name == names[1] })
 			}), names)).Label(tr("Fireworks display")).Style(s.Width(180))
 		})
+		settingsSwitch("Riverside", "Seen across a river that mirrors them, with lanterns on the far shore", bindFunc(func() bool { return tune().River },
+			func(on bool) { change(func(tune *backdropTune) { tune.River = on }) }))
 	})
 	ui.Show(live(func() bool { return scene() != nil }), func() {
 		slider("Effect speed", "How fast the scene moves", minTune, maxTune, 0.25, times,

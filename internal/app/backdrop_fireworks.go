@@ -43,6 +43,8 @@ const (
 	fireworkStill = fireworkGreat + 1.3
 	// fireworkSink is how fast a burnt-out star falls, in DIPs a second.
 	fireworkSink = 34.0
+	// fireworkHalo is how far about a star its light is seen, in its widths.
+	fireworkHalo = 4.6
 	// fireworkFaint is the least light worth drawing.
 	fireworkFaint = 0.02
 )
@@ -62,6 +64,12 @@ const (
 	fireworkThousand
 	// fireworkGreatShell is a chrysanthemum with two hearts, one in the other.
 	fireworkGreatShell
+	// fireworkCrown is a willow of gold that turns to silver and glitters to the end.
+	fireworkCrown
+	// fireworkPalm has a few thick arms, as the tree has.
+	fireworkPalm
+	// fireworkRing is a ball with a ring about it, as Saturn has.
+	fireworkRing
 	// fireworkComet does not open: it is a thick golden tail that climbs.
 	fireworkComet
 )
@@ -73,9 +81,12 @@ type fireworkSpark struct {
 	// tail and head are how bright it is at a and at b.
 	tail, head float32
 	color      [3]float32
-	// tip is set for the last piece of a trail, which ends round, and glow for
-	// a glow.
-	tip, glow bool
+	// hot is how white its middle burns, 0 to 1.
+	hot float32
+	// tip is set for the last piece of a trail, which ends round and shines about
+	// itself, and glow for a glow. air is set for a glow that airShader draws where
+	// there is a GPU.
+	tip, glow, air bool
 }
 
 // bounds is the box the spark shows in.
@@ -84,6 +95,9 @@ func (m fireworkSpark) bounds() (x0, y0, x1, y1 float32) {
 		return m.bx - m.width, m.by - m.width, m.bx + m.width, m.by + m.width
 	}
 	pad := 2.5*m.width + 1
+	if m.tip {
+		pad = fireworkHalo*m.width + 1
+	}
 	return min(m.ax, m.bx) - pad, min(m.ay, m.by) - pad, max(m.ax, m.bx) + pad, max(m.ay, m.by) + pad
 }
 
@@ -91,6 +105,7 @@ var fireworkShader = sync.OnceValue(func() *shader.Shader {
 	return shader.MustCompile(`package main
 
 var Strength float
+var Night float
 
 func Fragment(dst vec4, pos vec2) vec4 {
 	a := vec2(instanceData(0), instanceData(1))
@@ -98,23 +113,31 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	width := instanceData(4)
 	form := instanceData(7)
 	color := vec3(instanceData(8), instanceData(9), instanceData(10))
-	v := 0.0
+	hot := instanceData(11)
 	if form > 1.5 {
 		d := min(length(pos-b)/width, 1)
-		v = instanceData(6) * (1 - d*d) * (1 - d*d) * (1 - d*d)
-	} else {
-		along := b - a
-		t := dot(pos-a, along) / max(dot(along, along), 0.0001)
-		on := clamp(t, 0, 1)
-		d := length(pos - a - along*on)
-		v = exp(-d*d/(width*width)) * mix(instanceData(5), instanceData(6), on)
-		// The pieces of a trail meet without lying on one another, which would
-		// show as beads.
-		if t < 0 || t >= 1 && form < 0.5 {
-			v = 0
-		}
+		v := instanceData(6) * (1 - d*d) * (1 - d*d) * (1 - d*d)
+		return vec4(color, 1) * min(v*Strength, 1)
 	}
-	return vec4(color, 1) * min(v*Strength, 1)
+	along := b - a
+	t := dot(pos-a, along) / max(dot(along, along), 0.0001)
+	on := clamp(t, 0, 1)
+	d := length(pos - a - along*on)
+	core := exp(-d*d/(width*width)) * mix(instanceData(5), instanceData(6), on)
+	// The pieces of a trail meet without lying on one another, which would
+	// show as beads.
+	if t < 0 || t >= 1 && form < 0.5 {
+		core = 0
+	}
+	halo := 0.0
+	if form > 0.5 {
+		far := max(1-length(pos-b)/(width*4.6), 0)
+		halo = 0.42 * far * far * far * instanceData(6)
+	}
+	// By night light adds to light. On paper it is ink, and burns no whiter.
+	white := mix(color, vec3(1), hot*Night*min(core*core*1.3, 1))
+	light := min(white*core+color*halo, vec3(1))
+	return vec4(light, max(min(core+halo, 1), max(max(light.r, light.g), light.b))) * Strength
 }
 `)
 })
@@ -124,16 +147,23 @@ var fireworkShow struct {
 	of     sceneMoment
 	tints  [4]s.Color
 	sparks []fireworkSpark
+	air    fireworkAir
 }
 
 func paintFireworks(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color, strength float32) {
 	show := &fireworkShow
 	if show.of != now || show.tints != tints {
 		show.of, show.tints, show.sparks = now, tints, now.layOutFireworks(show.sparks[:0], tints)
+		show.air = now.fireworkAir(tints)
 	}
-	fast := p.Accelerated()
+	fast := shadersRun(p)
+	night := float32(1)
+	if tints == fireworkDay {
+		night = 0
+	}
 	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
 	clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
+		show.air.paint(p, now, night, strength)
 		for _, m := range show.sparks {
 			x0, y0, x1, y1 := m.bounds()
 			if x1 < r.X || y1 < r.Y || x0 > r.X+r.W || y0 > r.Y+r.H {
@@ -143,6 +173,9 @@ func paintFireworks(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color,
 				m.draw(p, strength)
 				continue
 			}
+			if m.air {
+				continue
+			}
 			x, y := batchQuad(p.Scale(), x0, y0, x1, y1)
 			form := float32(0)
 			if m.glow {
@@ -150,11 +183,11 @@ func paintFireworks(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color,
 			} else if m.tip {
 				form = 1
 			}
-			markBatch.data = append(markBatch.data, m.ax-x, m.ay-y, m.bx-x, m.by-y, m.width, m.tail, m.head, form, m.color[0], m.color[1], m.color[2])
+			markBatch.data = append(markBatch.data, m.ax-x, m.ay-y, m.bx-x, m.by-y, m.width, m.tail, m.head, form, m.color[0], m.color[1], m.color[2], m.hot)
 		}
 		if len(markBatch.rects) > 0 {
-			fireworkShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 11},
-				shader.Options{Uniforms: map[string]any{"Strength": strength}})
+			fireworkShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 12},
+				shader.Options{Uniforms: map[string]any{"Strength": strength, "Night": night}})
 		}
 	})
 }
@@ -187,28 +220,30 @@ func (now sceneMoment) fireworkTime() float64 {
 
 // layOutFireworks adds the light of every shell in the sky to sparks.
 func (now sceneMoment) layOutFireworks(sparks []fireworkSpark, tints [4]s.Color) []fireworkSpark {
+	now.fireworksAloft(tints, func(since float64, shell fireworkShell) { sparks = shell.light(sparks, since) })
+	return sparks
+}
+
+// fireworksAloft calls each with every shell in the sky and how many seconds ago it
+// left the ground.
+func (now sceneMoment) fireworksAloft(tints [4]s.Color, each func(since float64, shell fireworkShell)) {
+	at := now.fireworkTime()
+	fire := func(opens float64, shell fireworkShell) {
+		if since := at - opens + shell.climbs; since > 0 && since < fireworkLongest {
+			each(since, shell)
+		}
+	}
 	if now.choice.random {
-		at := now.fireworkTime()
-		now.fireworksAtRandom(at, tints, func(opens float64, shell fireworkShell) {
-			if since := at - opens + shell.climbs; since > 0 && since < fireworkLongest {
-				sparks = shell.light(sparks, since)
-			}
-		})
-		return sparks
+		now.fireworksAtRandom(at, tints, fire)
+		return
 	}
 	// The show opens as the user chooses it.
-	seconds := now.fireworkTime()
 	if now.seconds == 0 {
-		seconds = fireworkStill
+		at = fireworkStill
 	}
-	show := int(seconds / fireworkShowEnd)
-	at := seconds - float64(show)*fireworkShowEnd
-	now.fireworkProgram(show, tints, func(opens float64, shell fireworkShell) {
-		if since := at - opens + shell.climbs; since > 0 && since < fireworkLongest {
-			sparks = shell.light(sparks, since)
-		}
-	})
-	return sparks
+	show := int(at / fireworkShowEnd)
+	at -= float64(show) * fireworkShowEnd
+	now.fireworkProgram(show, tints, fire)
 }
 
 // fireworksAtRandom calls fire with each shell that may be in the sky at a
@@ -240,7 +275,9 @@ func (now sceneMoment) fireworksAtRandom(at float64, tints [4]s.Color, fire func
 			continue
 		}
 		across := 0.07 + 0.86*noise(2)
-		kind := fireworkKind(4 * noise(3))
+		kinds := [...]fireworkKind{fireworkChrysanthemum, fireworkPeony, fireworkWillow, fireworkThousand, fireworkChrysanthemum,
+			fireworkPeony, fireworkCrown, fireworkPalm, fireworkRing}
+		kind := kinds[int(float64(len(kinds))*noise(3))]
 		switch {
 		case chance < 0.66:
 			shell, _ := now.fireworkShell(seed, kind, across, 0.14+0.4*noise(4), 0.09+0.19*noise(5)*noise(6), tints)
@@ -265,8 +302,10 @@ func (now sceneMoment) fireworksAtRandom(at float64, tints [4]s.Color, fire func
 			now.fireworkFan(seed, 0.15+0.7*noise(2), noise(4) < 0.5, opens, tints, fire)
 		default:
 			kind = fireworkGreatShell
-			if noise(3) < 0.4 {
+			if noise(3) < 0.25 {
 				kind = fireworkWillow
+			} else if noise(3) < 0.5 {
+				kind = fireworkCrown
 			}
 			shell, _ := now.fireworkShell(seed, kind, 0.25+0.5*noise(2), 0.34+0.08*noise(4), 0.33+0.06*noise(5), tints)
 			shell.climbs = 2.4
@@ -304,11 +343,12 @@ func (now sceneMoment) fireworkProgram(show int, tints [4]s.Color, fire func(ope
 	}
 	many := func(n float64) int { return max(int(math.Round(n*now.choice.amount)), 1) }
 	// The opening: one after another, from side to side.
-	kinds := [...]fireworkKind{fireworkChrysanthemum, fireworkPeony, fireworkWillow, fireworkChrysanthemum, fireworkThousand, fireworkPeony}
+	kinds := [...]fireworkKind{fireworkChrysanthemum, fireworkPeony, fireworkWillow, fireworkRing, fireworkChrysanthemum, fireworkPalm,
+		fireworkThousand, fireworkPeony, fireworkCrown}
 	n := many(17)
 	for i := range n {
 		_, across := math.Modf(0.2 + 0.618*float64(i) + 0.31*float64(show))
-		shell, noise := next(kinds[(i+show)%len(kinds)], 0.1+0.8*across, 0, 0)
+		shell, noise := next(kinds[(i+3*show)%len(kinds)], 0.1+0.8*across, 0, 0)
 		late := 0.7 * noise(20)
 		if i == 0 {
 			// The first opens the show, however few there are.
@@ -340,7 +380,8 @@ func (now sceneMoment) fireworkProgram(show int, tints [4]s.Color, fire func(ope
 	great, _ := next(fireworkGreatShell, 0.5, 0.4, 0.37)
 	great.climbs = 2.4
 	fire(fireworkGreat, great)
-	great, _ = next(fireworkWillow, 0.5, 0.36, 0.4)
+	falling := [...]fireworkKind{fireworkCrown, fireworkWillow}
+	great, _ = next(falling[show%2], 0.5, 0.34, 0.4)
 	great.climbs = 2.4
 	fire(fireworkGreat+6, great)
 	// The finale: willows ever closer on one another, with color among them, and
@@ -349,7 +390,7 @@ func (now sceneMoment) fireworkProgram(show int, tints [4]s.Color, fire func(ope
 	for i := range n {
 		on := float64(i) / float64(n)
 		_, across := math.Modf(0.1 + 0.618*float64(i))
-		shell, _ := next(fireworkWillow, 0.08+0.84*across, 0, 0.24)
+		shell, _ := next(falling[min(i%3, 1)], 0.08+0.84*across, 0, 0.24)
 		shell.glow = 0.4
 		opens := fireworkFinale + (fireworkLast-fireworkFinale-1)*math.Sqrt(on)
 		fire(opens, shell)
@@ -360,8 +401,8 @@ func (now sceneMoment) fireworkProgram(show int, tints [4]s.Color, fire func(ope
 	}
 	for i := range 5 {
 		away := math.Abs(float64(i) - 2)
-		shell, _ := next(fireworkWillow, 0.1+0.2*float64(i), 0.26+0.05*away, 0.32-0.02*away)
-		shell.glow = 0.4
+		shell, _ := next(falling[(i+1)%2], 0.1+0.2*float64(i), 0.26+0.05*away, 0.32-0.02*away)
+		shell.glow = 0.6
 		fire(fireworkLast+0.12*away, shell)
 	}
 }
@@ -392,18 +433,48 @@ func (now sceneMoment) fireworkShell(seed int, kind fireworkKind, across, up, si
 	if size == 0 {
 		size = 0.16 + 0.1*noise(3)
 	}
-	shell := fireworkShell{kind: kind, seed: seed, foot: float64(now.sheet.Y) + h, climbs: 1.7, glow: 1}
+	shell := fireworkShell{kind: kind, seed: seed, foot: now.fireworkFoot(), climbs: 1.7, glow: 1}
 	shell.x = float64(now.sheet.X) + w*across
 	shell.y = float64(now.sheet.Y) + h*up
 	shell.from = shell.x + (noise(2)-0.5)*w*0.08
 	shell.size = size * min(h, w*0.8)
-	pick := int(4 * noise(4))
-	shell.outer = tintParts(tints[pick])
-	shell.inner = tintParts(tints[(pick+1+int(3*noise(5)))%4])
-	if kind == fireworkWillow || kind == fireworkComet {
-		shell.outer, shell.inner = tintParts(tints[0]), tintParts(tints[0])
+	colors := fireworkColors(tints)
+	pick := int(float64(len(colors)) * noise(4))
+	shell.outer = colors[pick]
+	shell.inner = colors[(pick+1+int(float64(len(colors)-1)*noise(5)))%len(colors)]
+	gold, silver := colors[0], colors[5]
+	switch kind {
+	case fireworkWillow, fireworkComet, fireworkPalm:
+		shell.outer, shell.inner = gold, gold
+	case fireworkCrown:
+		shell.outer, shell.inner = silver, gold
 	}
 	return shell, noise
+}
+
+// The colors of the stars, and after them those the user is not shown as the
+// effect's own: violet, silver and rose.
+var (
+	fireworkNight = sceneTints("#ffc766", "#ff6474", "#6db6ff", "#8ff0b4")
+	fireworkDay   = sceneTints("#c98a10", "#d8374e", "#2f74d0", "#1f9d62")
+
+	fireworkMoreNight = [3]s.Color{s.Hex("#bd8cff"), s.Hex("#e8eefc"), s.Hex("#ff9ccf")}
+	fireworkMoreDay   = [3]s.Color{s.Hex("#7a49c9"), s.Hex("#7888a2"), s.Hex("#d2508f")}
+)
+
+func fireworkColors(tints [4]s.Color) (colors [7][3]float32) {
+	more := fireworkMoreNight
+	if tints == fireworkDay {
+		more = fireworkMoreDay
+	}
+	for i := range colors {
+		if i < len(tints) {
+			colors[i] = tintParts(tints[i])
+		} else {
+			colors[i] = tintParts(more[i-len(tints)])
+		}
+	}
+	return colors
 }
 
 func tintParts(c s.Color) [3]float32 {
@@ -418,6 +489,15 @@ func mixParts(a, b [3]float32, share float64) [3]float32 {
 	return a
 }
 
+// shines is the color of its light, at seconds after it opened: that of most of its
+// stars.
+func (f fireworkShell) shines(at float64) [3]float32 {
+	if f.kind == fireworkCrown {
+		return mixParts(f.inner, f.outer, at-1.2)
+	}
+	return f.outer
+}
+
 // light adds the shell's light, at seconds after it left the ground.
 func (f fireworkShell) light(sparks []fireworkSpark, at float64) []fireworkSpark {
 	if at < f.climbs {
@@ -429,23 +509,35 @@ func (f fireworkShell) light(sparks []fireworkSpark, at float64) []fireworkSpark
 	at -= f.climbs
 	// The sky about it lights up softly and dies down again.
 	if glow := f.glow * math.Min(at/0.25, 1) * math.Exp(-1.1*at); glow > 0.02 {
-		sparks = append(sparks, fireworkSpark{bx: float32(f.x), by: float32(f.y), width: float32(2.3 * f.size), head: float32(0.13 * glow), color: f.outer, glow: true})
+		sparks = append(sparks, fireworkSpark{bx: float32(f.x), by: float32(f.y), width: float32(2.3 * f.size), head: float32(0.13 * glow), color: f.shines(at), glow: true, air: true})
+	}
+	// It bursts in a flash.
+	if flash := f.glow * 0.55 * math.Exp(-9*at); flash > 0.03 {
+		sparks = append(sparks, fireworkSpark{bx: float32(f.x), by: float32(f.y), width: float32(0.9 * f.size), head: float32(flash), color: mixParts(f.outer, [3]float32{1, 1, 1}, 0.6), glow: true})
 	}
 	switch f.kind {
 	case fireworkChrysanthemum:
-		sparks = f.flower(sparks, at, fireworkFlower{stars: 110, size: f.size, life: 3.1, trail: 0.42, width: 1.15, from: f.inner, to: f.outer})
+		sparks = f.flower(sparks, at, fireworkFlower{stars: 110, size: f.size, life: 3.1, trail: 0.55, width: 1.3, from: f.inner, to: f.outer})
 		return f.flower(sparks, at, fireworkFlower{stars: 34, size: 0.45 * f.size, life: 2.4, trail: 0.3, width: 1, from: f.outer, to: f.outer, seed: 1})
 	case fireworkPeony:
-		sparks = f.flower(sparks, at, fireworkFlower{stars: 120, size: f.size, life: 2.7, trail: 0.07, width: 1.6, from: f.outer, to: f.outer})
-		return f.flower(sparks, at, fireworkFlower{stars: 44, size: 0.5 * f.size, life: 2.4, trail: 0.07, width: 1.5, from: f.inner, to: f.inner, seed: 1})
+		sparks = f.flower(sparks, at, fireworkFlower{stars: 120, size: f.size, life: 2.7, trail: 0.07, width: 1.9, from: f.outer, to: f.outer})
+		return f.flower(sparks, at, fireworkFlower{stars: 44, size: 0.5 * f.size, life: 2.4, trail: 0.07, width: 1.8, from: f.inner, to: f.inner, seed: 1})
 	case fireworkGreatShell:
-		sparks = f.flower(sparks, at, fireworkFlower{stars: 190, size: f.size, life: 4.6, trail: 0.6, width: 1.3, from: f.inner, to: f.outer})
-		sparks = f.flower(sparks, at, fireworkFlower{stars: 80, size: 0.6 * f.size, life: 3.8, trail: 0.3, width: 1.3, from: f.outer, to: f.inner, seed: 1})
-		return f.flower(sparks, at, fireworkFlower{stars: 36, size: 0.3 * f.size, life: 3.2, trail: 0.12, width: 1.5, from: f.outer, to: f.outer, seed: 2})
-	case fireworkWillow:
+		sparks = f.flower(sparks, at, fireworkFlower{stars: 300, size: f.size, life: 4.8, trail: 0.95, width: 1.45, from: f.inner, to: f.outer})
+		sparks = f.flower(sparks, at, fireworkFlower{stars: 130, size: 0.62 * f.size, life: 4, trail: 0.4, width: 1.5, from: f.outer, to: f.inner, seed: 1})
+		return f.flower(sparks, at, fireworkFlower{stars: 60, size: 0.3 * f.size, life: 3.4, trail: 0.12, width: 1.9, from: f.outer, to: f.outer, seed: 2})
+	case fireworkWillow, fireworkCrown:
 		// The wider it is, the more it takes to fill it.
-		stars := int(min(max(90, 0.42*f.size), 150))
-		return f.flower(sparks, at, fireworkFlower{stars: stars, size: f.size, life: 5, trail: 1.25, width: 1, from: f.outer, to: f.outer})
+		round := fireworkFlower{stars: int(min(max(80, 0.38*f.size), 130)), size: f.size, life: 5, trail: 2.3, width: 1.15, sink: 44, from: f.inner, to: f.outer, glitter: 1}
+		if f.kind == fireworkCrown {
+			round.stars, round.trail, round.sink, round.glitter = round.stars*4/5, 1.1, 36, 7
+		}
+		return f.flower(sparks, at, round)
+	case fireworkPalm:
+		return f.flower(sparks, at, fireworkFlower{stars: 22, size: 1.1 * f.size, life: 3.4, trail: 1.3, width: 2.6, sink: 44, from: f.outer, to: f.outer, glitter: 3})
+	case fireworkRing:
+		sparks = f.flower(sparks, at, fireworkFlower{stars: 90, size: 0.62 * f.size, life: 2.8, trail: 0.1, width: 1.8, from: f.outer, to: f.outer})
+		return f.flower(sparks, at, fireworkFlower{stars: 52, size: 1.2 * f.size, life: 2.8, trail: 0.22, width: 1.7, from: f.inner, to: f.inner, seed: 1, ring: true})
 	}
 	const flowers = 15
 	for i := range flowers {
@@ -481,7 +573,7 @@ func (f fireworkShell) climb(sparks []fireworkSpark, gone float64) []fireworkSpa
 	for i := range pieces {
 		nx, ny := place(gone - tail*(1-float64(i+1)/pieces))
 		sparks = append(sparks, fireworkSpark{ax: x, ay: y, bx: nx, by: ny, width: width, color: mixParts([3]float32{1, 0.82, 0.55}, f.outer, 0.3),
-			tail: trailLight(bright, i, pieces), head: trailLight(bright, i+1, pieces), tip: i == pieces-1})
+			tail: trailLight(bright, i, pieces), head: trailLight(bright, i+1, pieces), tip: i == pieces-1, hot: 0.6})
 		x, y = nx, ny
 	}
 	return sparks
@@ -502,6 +594,26 @@ type fireworkFlower struct {
 	trail, width float64
 	from, to     [3]float32
 	seed         int
+	// sink is how fast a burnt-out star falls, fireworkSink when 0.
+	sink float64
+	// glitter is how many sparks each star leaves behind that twinkle on their own.
+	glitter int
+	// ring is set for stars that fly apart as a ring, and not as a ball.
+	ring bool
+}
+
+// way is where star i of the round flies, across and down, for each DIP it gets away.
+func (round fireworkFlower) way(i int, turned, leanSin, leanCos, jitter float64) (dx, dy float64) {
+	if round.ring {
+		sin, cos := math.Sincos(2 * math.Pi * float64(i) / float64(round.stars))
+		x, y := cos, 0.3*sin
+		return x*leanCos - y*leanSin, x*leanSin + y*leanCos
+	}
+	// Evenly over a ball, turned a little toward the eye.
+	z := 1 - 2*(float64(i)+0.5)/float64(round.stars)
+	sin, cos := math.Sincos(turned + 2.399963*float64(i) + 0.25*jitter)
+	flat := math.Sqrt(1 - z*z)
+	return flat * cos, z*leanCos + flat*sin*leanSin
 }
 
 // flower adds the stars of one round, at seconds after it opened.
@@ -511,19 +623,29 @@ func (f fireworkShell) flower(sparks []fireworkSpark, at float64, round firework
 	}
 	// The air soon stops a star, and it sinks from there.
 	const drag = 2.4
+	sink := round.sink
+	if sink == 0 {
+		sink = fireworkSink
+	}
 	gone := func(at float64) (out, down float64) {
 		out = 1 - math.Exp(-drag*at)
-		return out, fireworkSink * (at - out/drag)
+		return out, sink * (at - out/drag)
 	}
 	pieces := 1
 	if round.trail > 0.2 {
 		pieces = 3
 	}
-	if round.trail > 1 {
-		pieces = 6
+	if round.trail > 0.6 {
+		pieces = 5
 	}
-	var outs, downs [7]float64
-	began := max(at-round.trail, 0)
+	trail := round.trail
+	if round.glitter != 1 {
+		// A star that only falls draws no more petals: it goes out as a point. Those of
+		// a willow hang on.
+		trail *= 1 - 0.85*easeIn((at/round.life-0.3)/0.35)
+	}
+	var outs, downs [6]float64
+	began := max(at-trail, 0)
 	for i := range pieces + 1 {
 		outs[i], downs[i] = gone(began + (at-began)*float64(i)/float64(pieces))
 	}
@@ -538,27 +660,45 @@ func (f fireworkShell) flower(sparks []fireworkSpark, at float64, round firework
 		if left <= 0 {
 			continue
 		}
-		// Evenly over a ball, turned a little toward the eye.
-		z := 1 - 2*(float64(i)+0.5)/float64(round.stars)
-		sin, cos := math.Sincos(turned + 2.399963*float64(i) + 0.25*noise(1))
-		flat := math.Sqrt(1 - z*z)
-		dx, dy := flat*cos, z*leanCos+flat*sin*leanSin
+		dx, dy := round.way(i, turned, leanSin, leanCos, noise(1))
 		reach := round.size * (0.94 + 0.1*noise(2))
 		bright := min(1, left*2.6) * min(1, at/0.08)
 		if left < 0.45 {
 			// It glimmers as it goes out.
-			bright *= 0.72 + 0.28*math.Sin(at*(9+5*noise(3))+2*math.Pi*noise(4))
+			bright *= 0.62 + 0.38*math.Sin(at*(11+7*noise(3))+2*math.Pi*noise(4))
 		}
 		color := mixParts(round.from, round.to, (at/life-0.25)*4)
 		color = mixParts(color, [3]float32{1, 1, 1}, 0.75*math.Exp(-4*at))
+		hot := float32(0.35 + 0.65*math.Exp(-1.6*at))
+		// Nothing burns on below the shore, or the window's edge.
+		bright *= min(max((f.foot-(f.y+dy*reach*outs[pieces]+downs[pieces]))/30, 0), 1)
 		x, y := float32(f.x+dx*reach*outs[0]), float32(f.y+dy*reach*outs[0]+downs[0])
 		for k := range pieces {
 			nx, ny := float32(f.x+dx*reach*outs[k+1]), float32(f.y+dy*reach*outs[k+1]+downs[k+1])
 			if head := trailLight(bright, k+1, pieces); head > fireworkFaint {
 				sparks = append(sparks, fireworkSpark{ax: x, ay: y, bx: nx, by: ny, width: float32(round.width), color: color,
-					tail: trailLight(bright, k, pieces), head: head, tip: k == pieces-1})
+					tail: trailLight(bright, k, pieces), head: head, tip: k == pieces-1, hot: hot})
 			}
 			x, y = nx, ny
+		}
+		for k := range round.glitter {
+			// Each stays about where the star let go of it, and flashes when it will.
+			own := func(n int) float64 { return rainNoise(seed*263+i*8+k, 350+n) }
+			ago := 0.25 + 1.9*own(0)
+			if ago > at-0.2 {
+				continue
+			}
+			wink := math.Sin(at*(7+6*own(1)) + 2*math.Pi*own(2))
+			lit := min(1, left*3) * wink * wink * wink * (1 - ago/2.6)
+			if lit < 0.08 {
+				continue
+			}
+			out, down := gone(at - ago)
+			gx, gy := float32(f.x+dx*reach*out+9*(own(3)-0.5)), float32(f.y+dy*reach*out+down+12*ago)
+			if float64(gy) > f.foot {
+				continue
+			}
+			sparks = append(sparks, fireworkSpark{ax: gx, ay: gy, bx: gx, by: gy + 0.5, width: 1.2, color: round.to, tail: float32(lit), head: float32(lit), tip: true, hot: 0.8})
 		}
 	}
 	return sparks
