@@ -150,6 +150,7 @@ func (a *app) absorbModal() {
 	state := &a.absorb
 	shown := func() bool { return state.open && state.generation == a.generation }
 	a.actionDialog(shown, 880, absorbLabel, a.closeAbsorb, func(panel, _ ui.Element) {
+		panel.Style(s.Height(listDialogHeight))
 		muted := s.TextColor(s.Palette.TextMuted)
 		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -162,24 +163,26 @@ func (a *app) absorbModal() {
 		box := ui.Checkbox(bind(&state.includePushed), tr("Include pushed commits (needs a force push)"))
 		box.OnChange(handler(a.readAbsorbPlan))
 		ui.Divider()
-		ui.DynamicOn(live(func() [2]uint64 {
-			ready := uint64(0)
-			if !state.loading {
-				ready = 1
-			}
-			return [2]uint64{state.token, ready}
-		}), func(now [2]uint64) {
-			switch {
-			case now[1] == 0:
-				ui.Row().Style(s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(30)).Children(func() {
-					ui.Spinner().Label(tr("Searching Git…"))
-					ui.Text(tr("Searching Git…")).Style(muted)
-				})
-			case state.err != "":
-				ui.Text(state.err).Style(s.Padding(20, 0)).Selectable()
-			default:
-				a.absorbPreview()
-			}
+		dialogRest(func() {
+			ui.DynamicOn(live(func() [2]uint64 {
+				ready := uint64(0)
+				if !state.loading {
+					ready = 1
+				}
+				return [2]uint64{state.token, ready}
+			}), func(now [2]uint64) {
+				switch {
+				case now[1] == 0:
+					dialogMiddle(func() {
+						ui.Spinner().Label(tr("Searching Git…"))
+						ui.Text(tr("Searching Git…")).Style(muted)
+					})
+				case state.err != "":
+					dialogMiddle(func() { ui.Text(state.err).Style(muted, s.MinWidth(0)).Selectable() })
+				default:
+					a.absorbPreview()
+				}
+			})
 		})
 	})
 }
@@ -195,7 +198,7 @@ func (a *app) absorbPreview() {
 	if len(plan.Skipped) > 0 {
 		warn(trf("Stay staged (new, deleted, renamed or binary files): %s", strings.Join(plan.Skipped, ", ")))
 	}
-	ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(440), s.MinHeight(0)).Children(func() {
+	ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			for i, hunk := range plan.Hunks {
 				a.absorbHunkRow(i, hunk)

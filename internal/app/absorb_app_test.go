@@ -58,10 +58,36 @@ func TestAbsorbDialogRewritesTheChosenCommit(t *testing.T) {
 	if !h.tester.HasText("1 of 1 changes go into 1 commits") || !h.tester.HasText("a.txt:2") {
 		t.Fatalf("preview: error %q, plan %+v", a.absorb.err, a.absorb.plan.Hunks)
 	}
-	if dir := os.Getenv("ZZSHOTS"); dir != "" {
-		h.refresh()
-		saveScreenshot(t, dir, "absorb", h.tester)
+	height := func() float32 {
+		t.Helper()
+		for _, info := range h.tester.AccessAll() {
+			if info.Role == ui.RoleDialog {
+				return info.Bounds.H
+			}
+		}
+		t.Fatal("no dialog")
+		return 0
 	}
+	shot := func(name string) {
+		if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+			saveScreenshot(t, dir, name, h.tester)
+		}
+	}
+	shot("absorb")
+	if got := height(); got != listDialogHeight {
+		t.Errorf("height with a list = %g", got)
+	}
+	plan := a.absorb.plan
+	a.absorb.plan, a.absorb.err = repository.AbsorbPlan{}, tr("No commit here can take the changes. Commits already pushed are left out unless you include them.")
+	a.absorb.token++
+	h.refresh()
+	shot("absorb-none")
+	if got := height(); got != listDialogHeight {
+		t.Errorf("height without a list = %g", got)
+	}
+	a.absorb.plan, a.absorb.err = plan, ""
+	a.absorb.token++
+	h.refresh()
 	if err := h.tester.Click("Absorb"); err != nil {
 		t.Fatal(err)
 	}
