@@ -62,6 +62,7 @@ func (s *gitSession) restoreWorkspaceRawDelta(ctx context.Context, target WorkSn
 	}
 	var removals []string
 	var restores []fileRestore
+	var oids []string
 	candidates := make(map[string]bool, len(current)+len(targetFiles))
 	for name := range current {
 		candidates[name] = true
@@ -88,13 +89,21 @@ func (s *gitSession) restoreWorkspaceRawDelta(ctx context.Context, target WorkSn
 		if err := snapshotRepositoryPath(name); err != nil {
 			return true, err
 		}
-		// Read every changed payload before making the first filesystem write.
-		// A deleted or corrupt object cannot leave a partially restored tree.
-		payload, err := s.readFileRecoveryBlob(desired.OID)
-		if err != nil {
-			return true, fmt.Errorf("prepare raw restore for %q: %w", name, err)
-		}
-		restores = append(restores, fileRestore{name: name, object: desired, payload: payload})
+		restores = append(restores, fileRestore{name: name, object: desired})
+		oids = append(oids, desired.OID)
+	}
+	// Read every changed payload before making the first filesystem write, and
+	// look again for the objects the saved index and refs need. A deleted or
+	// corrupt object cannot leave a partially restored tree.
+	payloads, err := s.readFileRecoveryBlobs(oids)
+	if err != nil {
+		return true, fmt.Errorf("prepare raw restore: %w", err)
+	}
+	for i := range restores {
+		restores[i].payload = payloads[restores[i].object.OID]
+	}
+	if err := s.verifyWorkspaceObjects(targetArchive.Index, targetArchive.Refs); err != nil {
+		return true, fmt.Errorf("prepare workspace restore: %w", err)
 	}
 	sortedRemovals := sortedWorkspacePathNames(removals)
 	for _, name := range sortedRemovals {

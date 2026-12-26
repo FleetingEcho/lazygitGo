@@ -112,6 +112,8 @@ type gitSession struct {
 	// the same object and need not be written again for each scan.
 	objectMemoMu sync.Mutex
 	objectMemo   map[[32]byte]objectMemoEntry
+	// recoveryReads holds the recovery points an Undo in progress has read.
+	recoveryReads atomic.Pointer[recoveryReads]
 }
 
 // untrackedStatsCacheEntry is one memoized untracked file line count.

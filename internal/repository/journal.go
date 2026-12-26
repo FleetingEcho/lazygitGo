@@ -348,7 +348,9 @@ func storedWorkspaceScope(s *gitSession, snapshot *WorkSnapshot) (workspaceArchi
 	if err != nil || !present {
 		return workspaceArchiveScope{}, present, err
 	}
-	return archive.Scope, true, nil
+	scope := archive.Scope
+	scope.IgnoredPaths = append([]string(nil), scope.IgnoredPaths...)
+	return scope, true, nil
 }
 
 func (s *gitSession) pinOperationBefore(record OperationRecord) (OperationRecord, error) {
@@ -814,6 +816,7 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) (failed error
 	}
 	unlock := s.lockWorktreeMutation()
 	defer unlock()
+	defer s.keepRecoveryReads()()
 	name, err := s.operationPath(id)
 	if err != nil {
 		return err
