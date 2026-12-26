@@ -12,7 +12,7 @@ import (
 
 var (
 	skyHourNames    = [skyHours]string{"Before dawn", "Dawn", "Sunrise", "Morning", "Noon", "Afternoon", "Sunset", "Blue hour", "Night"}
-	skyWeatherNames = [len(skyWeathers)]string{"Clear sky", "A few clouds", "Cloudy", "Overcast", "Rain clouds"}
+	skyWeatherNames = [len(skyWeathers)]string{"Clear sky", "Overcast", "Rain clouds"}
 )
 
 const (

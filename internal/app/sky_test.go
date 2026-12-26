@@ -128,23 +128,20 @@ func TestWeatherChangesGently(t *testing.T) {
 		before = next
 	}
 	for kind, count := range kinds {
-		if share := float64(count) / minutes; share < 0.05 || share > 0.5 {
+		if share := float64(count) / minutes; share < 0.05 || share > 0.7 {
 			t.Errorf("%s has %.0f%% of the time", skyWeathers[kind], share*100)
 		}
 	}
-	if clouds := cloudsOf(weatherClear, maxTune); clouds != cloudsOf(weatherClear, 1) || clouds.wet != 0 {
-		t.Errorf("a clear sky has clouds: %+v", clouds)
+	if cloudsOf(weatherClear) != (skyClouds{}) {
+		t.Error("a clear sky is not clear")
 	}
-	if weatherNow("rain", start) != weatherRain || cloudsOf(weatherRain, 1).wet != 1 {
+	if weatherNow("rain", start) != weatherRain || cloudsOf(weatherRain).wet != 1 {
 		t.Error("the rain does not stay")
 	}
 }
 
 // Every hour and kind of weather shows, with and without a GPU, over a picture of the
 // user's and without one, and the settings choose among them.
-// Without a GPU the clouds take minutes at their size, so tests have small ones.
-func init() { skyW, skyH = 72, 45 }
-
 func TestSkyShows(t *testing.T) {
 	skipsUnderRace(t)
 	before, clock := shadersRun, skyNow

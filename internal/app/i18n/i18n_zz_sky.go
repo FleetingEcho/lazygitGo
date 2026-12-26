@@ -31,8 +31,6 @@ func addSkyWords(all catalogSet) {
 			"Deja que cambie solo o que se quede igual", "Laissez-la changer d’elle-même, ou fixez-la", "저절로 바뀌게 하거나 하나로 고정합니다"},
 		"Changes by itself": {"自己变化", "自己變化", "自然に変わる", "Cambia solo", "Change d’elle-même", "저절로 바뀜"},
 		"Clear sky":         {"晴", "晴", "快晴", "Despejado", "Dégagé", "맑음"},
-		"A few clouds":      {"少云", "少雲", "晴れ時々雲", "Algunas nubes", "Quelques nuages", "구름 조금"},
-		"Cloudy":            {"多云", "多雲", "曇りがち", "Nuboso", "Nuageux", "구름 많음"},
 		"Overcast":          {"阴", "陰", "曇り", "Cubierto", "Couvert", "흐림"},
 		"Rain clouds":       {"下雨", "下雨", "雨", "Lluvia", "Pluie", "비"},
 		"Light on your picture": {"对背景图的影响", "對背景圖的影響", "背景画像への光", "Luz sobre tu imagen", "Lumière sur votre image", "배경 사진에 비치는 빛"},

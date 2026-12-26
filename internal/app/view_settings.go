@@ -2212,8 +2212,11 @@ func (a *app) sceneSettings() {
 	ui.Show(live(func() bool { return scene() != nil }), func() {
 		slider("Effect speed", "How fast the scene moves", minTune, maxTune, 0.25, times,
 			func() float64 { return tune().speed() }, func(tune *backdropTune, v float64) { tune.Speed = v })
-		slider("Effect amount", "How much of it there is at once", minTune, maxTune, 0.25, times,
-			func() float64 { return tune().amount() }, func(tune *backdropTune, v float64) { tune.Amount = v })
+		// There is no more or less of a sky.
+		ui.Show(live(func() bool { return a.settings.BackdropEffect != skyEffect }), func() {
+			slider("Effect amount", "How much of it there is at once", minTune, maxTune, 0.25, times,
+				func() float64 { return tune().amount() }, func(tune *backdropTune, v float64) { tune.Amount = v })
+		})
 	})
 }
 
