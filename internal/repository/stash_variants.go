@@ -204,19 +204,20 @@ func (s *gitSession) StashFilesKeepingIndex(ctx context.Context, message string,
 // indexedPaths returns which of the files' paths are in the index.
 func (s *gitSession) indexedPaths(files []File) map[string]bool {
 	known := map[string]bool{}
-	args := []string{"git", "--literal-pathspecs", "ls-files", "-z", "--"}
-	for _, file := range files {
-		args = append(args, file.Path)
-	}
-	output, err := s.cmd.New(args).RunWithOutput()
+	// Git compares every entry with every path it is given, so it lists them all.
+	output, err := s.cmd.New([]string{"git", "ls-files", "-z"}).RunWithOutput()
 	if err != nil {
 		for _, file := range files {
 			known[file.Path] = file.Tracked || file.Staged
 		}
 		return known
 	}
+	chosen := make(map[string]bool, len(files))
+	for _, file := range files {
+		chosen[file.Path] = true
+	}
 	for path := range strings.SplitSeq(output, "\x00") {
-		if path != "" {
+		if chosen[path] {
 			known[path] = true
 		}
 	}

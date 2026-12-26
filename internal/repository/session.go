@@ -112,6 +112,12 @@ type gitSession struct {
 	// the same object and need not be written again for each scan.
 	objectMemoMu sync.Mutex
 	objectMemo   map[[32]byte]objectMemoEntry
+	// foundObjects are the index payloads seen in the repository since foundObjectsAt.
+	foundObjects   map[string]struct{}
+	foundObjectsAt time.Time
+	// writtenScopes are the capture policies of the latest recovery points this
+	// session wrote, by the hash of the point.
+	writtenScopes map[string]workspaceArchiveScope
 	// recoveryReads holds the recovery points an Undo in progress has read.
 	recoveryReads atomic.Pointer[recoveryReads]
 }

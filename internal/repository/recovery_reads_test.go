@@ -92,9 +92,10 @@ func TestUndoReadsEachRecoveryPointOnce(t *testing.T) {
 		}
 	}
 	// Before the undo, right before its first write and after its last one, each
-	// time on both sides of reading the files.
-	if got := counts["git --literal-pathspecs ls-files --stage -z --"]; got != 6 {
-		t.Errorf("the index was read %d times, want 6", got)
+	// time on both sides of reading the files, and once more to put back only
+	// the entries that differ.
+	if got := counts["git --literal-pathspecs ls-files --stage -z --"]; got != 7 {
+		t.Errorf("the index was read %d times, want 7", got)
 	}
 	if total > 65 {
 		t.Errorf("the undo ran %d commands", total)

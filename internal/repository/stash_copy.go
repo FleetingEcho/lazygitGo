@@ -93,6 +93,8 @@ func (s *gitSession) saveFilesToStash(message string, files []File) error {
 	// What each chosen path holds in the working tree now.
 	worktreeEntries := func(paths []string) (string, error) {
 		var entries strings.Builder
+		var regular []string
+		modes := map[string]string{}
 		for _, path := range paths {
 			full := filepath.Join(root, filepath.FromSlash(path))
 			info, err := os.Lstat(full)
@@ -104,6 +106,10 @@ func (s *gitSession) saveFilesToStash(message string, files []File) error {
 			if info.Mode()&0o111 != 0 {
 				mode = "100755"
 			}
+			if info.Mode()&os.ModeSymlink == 0 && !strings.ContainsAny(path, "\r\n\"") {
+				regular, modes[path] = append(regular, path), mode
+				continue
+			}
 			var blob string
 			if info.Mode()&os.ModeSymlink != 0 {
 				target, err := os.Readlink(full)
@@ -112,13 +118,25 @@ func (s *gitSession) saveFilesToStash(message string, files []File) error {
 				}
 				mode = "120000"
 				blob, err = s.cmd.New([]string{"git", "hash-object", "-w", "--stdin"}).SetStdin(target).RunWithOutput()
-			} else {
-				blob, err = s.cmd.New([]string{"git", "hash-object", "-w", "--path=" + path, "--", full}).RunWithOutput()
-			}
-			if err != nil {
+				if err != nil {
+					return "", fmt.Errorf("save %s: %w: %s", path, err, strings.TrimSpace(blob))
+				}
+			} else if blob, err = s.cmd.New([]string{"git", "hash-object", "-w", "--path=" + path, "--", full}).RunWithOutput(); err != nil {
 				return "", fmt.Errorf("save %s: %w: %s", path, err, strings.TrimSpace(blob))
 			}
 			entries.WriteString(mode + " " + strings.TrimSpace(blob) + " 0\t" + path + "\x00")
+		}
+		if len(regular) > 0 {
+			// One process for all of them. A path within the repository also
+			// tells Git which attributes the file has.
+			output, err := s.cmd.New([]string{"git", "-C", root, "hash-object", "-w", "--stdin-paths"}).SetStdin(strings.Join(regular, "\n") + "\n").RunWithOutput()
+			blobs := strings.Fields(output)
+			if err != nil || len(blobs) != len(regular) {
+				return "", fmt.Errorf("save %d files: %w: %s", len(regular), err, strings.TrimSpace(output))
+			}
+			for i, path := range regular {
+				entries.WriteString(modes[path] + " " + blobs[i] + " 0\t" + path + "\x00")
+			}
 		}
 		return entries.String(), nil
 	}

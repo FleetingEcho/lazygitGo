@@ -128,35 +128,34 @@ func (s *gitSession) restoreWorkspaceRawDelta(ctx context.Context, target WorkSn
 			return true, fmt.Errorf("remove extra path %q during recovery: %w", name, err)
 		}
 	}
+	var regular []rawFileRestore
 	for _, restore := range restores {
 		if err := ctx.Err(); err != nil {
 			return true, err
+		}
+		if restore.object.Mode != "120000" {
+			regular = append(regular, rawFileRestore{name: restore.name, payload: restore.payload})
+			continue
 		}
 		filename, err := s.worktreeFilePath(s.git.RepoPaths.WorktreePath(), restore.name)
 		if err != nil {
 			return true, err
 		}
-		if restore.object.Mode == "120000" {
-			if info, err := s.fileService().Lstat(filename); err == nil {
-				if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
-					return true, fmt.Errorf("symlink destination %q is not a regular file or symlink", restore.name)
-				}
-				if err := s.fileService().Remove(filename); err != nil {
-					return true, fmt.Errorf("replace symbolic link %q: %w", restore.name, err)
-				}
-			} else if !os.IsNotExist(err) {
-				return true, err
+		if info, err := s.fileService().Lstat(filename); err == nil {
+			if !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+				return true, fmt.Errorf("symlink destination %q is not a regular file or symlink", restore.name)
 			}
-			if err := s.fileService().Symlink(string(restore.payload), filename); err != nil {
-				return true, fmt.Errorf("restore symbolic link %q: %w", restore.name, err)
+			if err := s.fileService().Remove(filename); err != nil {
+				return true, fmt.Errorf("replace symbolic link %q: %w", restore.name, err)
 			}
-			continue
+		} else if !os.IsNotExist(err) {
+			return true, err
 		}
-		if err := s.fileService().WriteFileAtomic(filename, restore.payload, 0o600); err != nil {
-			return true, fmt.Errorf("restore raw file %q: %w", restore.name, err)
+		if err := s.fileService().Symlink(string(restore.payload), filename); err != nil {
+			return true, fmt.Errorf("restore symbolic link %q: %w", restore.name, err)
 		}
 	}
-	return true, nil
+	return true, s.writeRawFiles(ctx, regular)
 }
 
 func flattenCurrentWorkspaceTree(prefix string, node *workspaceTreeNode, files map[string]workspaceArchivedObject) {

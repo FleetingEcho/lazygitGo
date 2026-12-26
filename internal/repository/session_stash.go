@@ -81,19 +81,19 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 			unstageFirst = append(unstageFirst, file.Path)
 		}
 	}
-	args := []string{"git", "stash", "push", "-m", message}
+	args := []string{"stash", "push", "-m", message}
 	if includeUntracked {
 		args = append(args, "--include-untracked")
 	}
-	args = append(args, "--")
 	seen := map[string]bool{}
+	var paths []string
 	for _, file := range files {
 		for _, path := range []string{file.Path, file.PreviousPath} {
 			if path == "" || seen[path] {
 				continue
 			}
 			seen[path] = true
-			args = append(args, ":(literal)"+path)
+			paths = append(paths, path)
 		}
 	}
 	return s.withWorkspaceMutation(ctx, OperationStashSave, "Stash "+message, false, func() (failed error) {
@@ -103,13 +103,12 @@ func (s *gitSession) StashSelectedFiles(ctx context.Context, message string, fil
 		}
 		defer func() { failed = errors.Join(failed, remark()) }()
 		if len(unstageFirst) > 0 {
-			reset := append([]string{"git", "--literal-pathspecs", "reset", "-q", "--"}, unstageFirst...)
-			if output, err := s.cmd.New(reset).RunWithOutput(); err != nil {
+			if output, err := s.runWithPaths([]string{"reset", "-q"}, unstageFirst); err != nil {
 				return fmt.Errorf("unstage the renamed files: %w: %s", err, strings.TrimSpace(output))
 			}
 		}
 		hadMerge := s.mergeHasStagedContent()
-		if err := s.pushSelectedStash(args, seen); err != nil {
+		if err := s.pushSelectedStash(args, paths); err != nil {
 			return err
 		}
 		s.endEmptiedMerge(hadMerge)
@@ -339,11 +338,9 @@ func (s *gitSession) stashedStaging(ref string) (string, error) {
 	if len(fields) < 2 {
 		return "", nil
 	}
-	list := []string{"git", "--literal-pathspecs", "ls-files", "--stage", "-z", "--"}
-	for i := 1; i < len(fields); i += 2 {
-		list = append(list, fields[i])
-	}
-	listed, err := s.cmd.New(list).RunWithOutput()
+	// Whole listings, matched here: Git would compare every entry with each of
+	// what can be thousands of paths, which may not fit a command line either.
+	listed, err := s.cmd.New([]string{"git", "ls-files", "--stage", "-z"}).RunWithOutput()
 	if err != nil {
 		return "", err
 	}
@@ -355,9 +352,7 @@ func (s *gitSession) stashedStaging(ref string) (string, error) {
 	}
 	// Applying stages the files a stash adds as they are in the working tree,
 	// so for those that is the other state the index may be in.
-	tree := []string{"git", "--literal-pathspecs", "ls-tree", "-r", "-z", ref, "--"}
-	tree = append(tree, list[len(list)-len(fields)/2:]...)
-	saved, err := s.cmd.New(tree).RunWithOutput()
+	saved, err := s.cmd.New([]string{"git", "ls-tree", "-r", "-z", "--full-tree", ref}).RunWithOutput()
 	if err != nil {
 		return "", err
 	}
