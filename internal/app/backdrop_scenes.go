@@ -265,6 +265,9 @@ func drawScene(p *ui.Painter, dark bool, r ui.Rect, choice *sceneChoice, strengt
 		if choice.scene.shows {
 			lead = fireworkDark
 		}
+		if choice.scene.gathers {
+			now.choice.stormsAt(backdropPace.ease(backdropClock.turn, seconds, choice.storm, stormRises))
+		}
 		backdropPace.follow(backdropClock.turn, seconds, now.choice.speed, lead)
 		now.pace, now.ahead, now.sway = &backdropPace, backdropPace.ahead, backdropPace.sway
 	}
@@ -340,8 +343,11 @@ func (now sceneMoment) fall(i int, speed, lie, swing, beat float64) sceneFall {
 	f := sceneFall{aloft: min(at, height/speed), rest: at - height/speed, swing: swing, turn: turn, step: step, early: early}
 	fell := f.aloft * speed
 	f.above = height - fell
-	drift, width := height*now.choice.slant, float64(now.sheet.W)
-	f.x = float64(now.sheet.X) + rainNoise(i, 5+turn)*(width+math.Abs(drift)) - max(drift, 0) + fell*now.choice.slant +
+	width := float64(now.sheet.W)
+	f.x = now.pace.carried(i, turn, now.choice.slant, func(slant float64) float64 {
+		drift := height * slant
+		return float64(now.sheet.X) + rainNoise(i, 5+turn)*(width+math.Abs(drift)) - max(drift, 0) + fell*slant
+	}) +
 		swing*math.Sin(beat*f.swing+2*math.Pi*rainNoise(i, 8))
 	f.y = float64(now.sheet.Y) - sceneAbove + fell
 	return f
@@ -451,10 +457,12 @@ func layOutSnow(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 		foot.size = min(foot.size, 4)
 		ledge = bankAt(now.floor.y+1, now.snowDeep(now.fallen[1]))
 	}
-	for i := range now.snowFlakes() {
+	count := now.snowFlakes()
+	for i := range now.pace.count(count) {
 		near, speed := snowflake(i)
 		f := now.fall(i, speed, snowMelts, 6+14*rainNoise(i, 3), 0.5+0.9*rainNoise(i, 6))
-		if f.early {
+		// More of them come from above the window, and those that are too many land first.
+		if now.pace.left(i, count, f.turn) || f.early {
 			continue
 		}
 		alpha := 0.35 + 0.5*near
@@ -556,7 +564,8 @@ func (now sceneMoment) flutter(sprites []backdropSprite, kind spriteKind, area, 
 
 func layOutBubbles(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 	const pop = 0.22
-	for i := range now.perArea(24000) {
+	count := now.perArea(24000)
+	for i := range now.pace.count(count) {
 		big := rainNoise(i, 1)
 		big *= big
 		size := 2.4 + 7.5*big
@@ -564,7 +573,7 @@ func layOutBubbles(now sceneMoment, sprites []backdropSprite) []backdropSprite {
 		// Each rises to a height of its own and bursts there.
 		tall := float64(now.sheet.H) * (0.35 + 0.6*rainNoise(i, 3))
 		at, turn, swing, early := now.pace.phase(i, now.seconds, now.choice.speed, tall/speed, pop+1.5*rainNoise(i, 7))
-		if early {
+		if now.pace.left(i, count, turn) || early {
 			continue
 		}
 		aloft := min(at, tall/speed)

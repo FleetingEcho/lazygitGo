@@ -21,6 +21,11 @@ func rainPour(amount float64) float64 {
 // rainHaste is how much faster the drops of a downpour fall.
 func rainHaste(amount float64) float64 { return 1 + 0.35*rainPour(amount) }
 
+// haste is rainHaste of an amount, which the drops in the air take on little by little.
+func (pace *effectPace) haste(seconds, amount float64) float64 {
+	return 1 + 0.35*pace.ease(backdropClock.turn, seconds, rainPour(amount), 2)
+}
+
 // How long the way of one streak after another is at the two depths of the curtain, in
 // DIPs.
 const (
@@ -30,14 +35,14 @@ const (
 	pourWraps = 1024
 	// pourSplash is how long one of its splashes lasts, in seconds.
 	pourSplash = 0.5
+	// pourPast is how far apart the moments of its past are (fallPast).
+	pourPast = 0.08
 )
 
 var pourShader = sync.OnceValue(func() *shader.Shader {
 	return shader.MustCompile(`package main
 
 var Ink vec4
-var Pour float
-var Slant float
 // Floors are the step and the window's foot: how far down each is, and from where to
 // where it goes.
 var Floors [2]vec4
@@ -45,19 +50,24 @@ var Splash float
 var Far float
 var Near float
 var Gust float
-` + skyNoise + `
-func streaks(x, y, wide, long, fell, share float) float {
+` + skyNoise + pastSource + `
+// streaks are those of a depth, which falls speed DIPs in a unit of the past.
+func streaks(pos vec2, wide, long, fell, speed, share float) float {
+	y := pos.y
+	x := pos.x - past(y/speed).y*speed
 	column := floor(x / wide)
-	down := y/long - fell + 7*hash(vec2(column, 3))
+	set := 7 * hash(vec2(column, 3))
+	down := y/long - fell + set
 	row := floor(down)
+	pour := past(max((row+0.5+fell-set)*long, 0) / speed).x
 	row -= floor(row/1024) * 1024
-	if hash(vec2(column, row+11)) > share {
+	if hash(vec2(column, row+11)) > share+0.35*pour {
 		return 0
 	}
 	on := fract(down)
 	from := 0.35 * hash(vec2(column+5, row))
 	side := abs(fract(x/wide)-0.25-0.5*hash(vec2(column+9, row))) * wide
-	return smoothstep(from, from+0.30, on) * smoothstep(1, 0.92, on) * clamp(0.5+(0.42-side)*pixelScale(), 0, 1)
+	return smoothstep(from, from+0.30, on) * smoothstep(1, 0.92, on) * clamp(0.5+(0.42-side)*pixelScale(), 0, 1) * pour
 }
 
 // splashes are drops that break up on a floor, up over it. Each has a stretch of the
@@ -86,13 +96,16 @@ func splashes(x, up, wide, shift, share float) float {
 }
 
 func Fragment(dst vec4, pos vec2) vec4 {
-	x := pos.x - Slant*pos.y
+	// How hard it pours as far down as here.
+	here := past(pos.y / 1140)
+	pour := here.x
+	x := pos.x - here.y*1140
 	gust := noise(vec2(x*0.0035-Gust, pos.y*0.0012-Gust*1.7))
-	light := streaks(x, pos.y, 5, 90, Far, 0.30+0.35*Pour) * 0.30
-	light += streaks(x+300, pos.y, 11, 170, Near, 0.25+0.35*Pour) * 0.55
+	light := streaks(pos, 5, 90, Far, 836, 0.30) * 0.30
+	light += streaks(pos+vec2(300, 0), 11, 170, Near, 1140, 0.25) * 0.55
 	light *= 0.45 + 0.9*gust
 	// The veil, and the spray that hangs over the floor.
-	light += 0.05 + 0.13*gust*gust
+	light += (0.05 + 0.13*gust*gust) * pour
 	for i := 0; i < 2; i++ {
 		floor := Floors[i]
 		up := floor.x - pos.y
@@ -100,11 +113,11 @@ func Fragment(dst vec4, pos vec2) vec4 {
 			continue
 		}
 		if up < 32 {
-			light += (splashes(pos.x, up, 17, 0.0, 0.35+0.6*Pour) + splashes(pos.x, up, 23, 40.4, 0.35+0.6*Pour) + splashes(pos.x, up, 29, 80.7, 0.35+0.6*Pour)) * 1.1
+			light += (splashes(pos.x, up, 17, 0.0, 0.35+0.6*pour) + splashes(pos.x, up, 23, 40.4, 0.35+0.6*pour) + splashes(pos.x, up, 29, 80.7, 0.35+0.6*pour)) * 1.1 * pour
 		}
-		light += 0.42 * exp(-up/(12+22*noise(vec2(x*0.02+Gust*3, Gust*5)))) * (0.6 + 0.4*noise(vec2(x*0.06-Gust*9, up*0.05+Gust*8)))
+		light += pour * 0.42 * exp(-up/(12+22*noise(vec2(x*0.02+Gust*3, Gust*5)))) * (0.6 + 0.4*noise(vec2(x*0.06-Gust*9, up*0.05+Gust*8)))
 	}
-	return vec4(Ink.rgb, 1) * min(Ink.a*light*Pour, 1)
+	return vec4(Ink.rgb, 1) * min(Ink.a*light, 1)
 }
 `)
 })
@@ -113,7 +126,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 // is a GPU.
 func (now rainMoment) drawCurtain(p *ui.Painter, r ui.Rect, ink s.Color) {
 	pour := rainPour(now.amount)
-	if pour == 0 || !shadersRun(p) {
+	if !shadersRun(p) {
 		return
 	}
 	run := now.seconds * now.speed
@@ -122,10 +135,18 @@ func (now rainMoment) drawCurtain(p *ui.Painter, r ui.Rect, ink s.Color) {
 		// It sets in after the first drops.
 		pour *= easeIn(now.seconds / rainSetsIn)
 	}
+	past := &fallPast{}
+	if now.pace != nil {
+		past = &now.pace.past
+	}
+	past.follow(run, pourPast, pour, now.slant)
+	if past.clear() {
+		return
+	}
 	fell := func(speed, long float64) float32 { return float32(math.Mod(run*speed/long, pourWraps)) }
 	clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
-		pourShader().Draw(p, now.sheet, shader.Options{Uniforms: map[string]any{
-			"Ink": ink, "Pour": float32(pour), "Slant": float32(now.slant), "Floors": now.floor.shaderFloors(now.sheet), "Splash": float32(math.Mod(run/pourSplash, pourWraps)),
-			"Far": fell(rainFall*1.1, pourFarLong), "Near": fell(rainFall*1.5, pourNearLong), "Gust": float32(math.Mod(run*0.35, 4096))}})
+		pourShader().Draw(p, now.sheet, shader.Options{Uniforms: past.uniforms(map[string]any{
+			"Ink": ink, "Floors": now.floor.shaderFloors(now.sheet), "Splash": float32(math.Mod(run/pourSplash, pourWraps)),
+			"Far": fell(rainFall*1.1, pourFarLong), "Near": fell(rainFall*1.5, pourNearLong), "Gust": float32(math.Mod(run*0.35, 4096))})})
 	})
 }

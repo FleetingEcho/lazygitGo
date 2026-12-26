@@ -159,6 +159,8 @@ type rainDrop struct {
 	turn int
 	// began is when it set out on this fall.
 	began float64
+	// early is set for a fall that set out before the drop was there.
+	early bool
 }
 
 // rainSetsIn is how long it takes to rain in full, in seconds.
@@ -168,8 +170,8 @@ const rainSetsIn = 4.0
 func (pace *effectPace) rainDropAt(i int, w, h float32, t, speed, splash float64) rainDrop {
 	length := 18 + 20*rainNoise(i, 1)
 	fall := (float64(h) + length) / (rainFall * (0.8 + 0.4*rainNoise(i, 2)) * speed)
-	at, turn, _, _ := pace.phase(i, t, speed, fall, splash+0.6*rainNoise(i, 3))
-	drop := rainDrop{x: float32(rainNoise(i, 5+turn)) * w, length: float32(length), splash: at - fall, turn: turn, began: t - at}
+	at, turn, _, early := pace.phase(i, t, speed, fall, splash+0.6*rainNoise(i, 3))
+	drop := rainDrop{x: float32(rainNoise(i, 5+turn)) * w, length: float32(length), splash: at - fall, turn: turn, began: t - at, early: early}
 	drop.y = h
 	if at < fall {
 		drop.y = float32(at / fall * (float64(h) + length))
@@ -204,7 +206,7 @@ func drawRain(p *ui.Painter, dark bool, r ui.Rect, strength float32) {
 	}
 	now := rainMoment{sheet: backdropSheetOr(r), seconds: seconds, look: currentRippleLook(), slant: float64(rainSlant())}
 	now.speed, now.amount, now.bounce = rainChoice()
-	now.speed *= rainHaste(now.amount)
+	now.speed *= backdropPace.haste(seconds, now.amount)
 	now.floor = floorNow(now.sheet, seconds)
 	if seconds > 0 {
 		backdropPace.follow(backdropClock.turn, seconds, now.speed, 0)
@@ -230,28 +232,34 @@ func (now rainMoment) layOut(marks []backdropMark) []backdropMark {
 	count := rainCount(sheet.W+sheet.H*abs32(slant), now.amount)
 	ripples := rippleShare(count)
 	pour := rainPour(now.amount)
-	for i := range count {
+	for i := range now.pace.count(count) {
 		floor, step := now.floor.under(i, sheet)
 		drop := now.pace.rainDropAt(i, sheet.W, floor-sheet.Y, now.seconds, now.speed, splash)
 		// It sets in with a few drops and then more.
 		if now.seconds > 0 && drop.began < rainSetsIn*rainNoise(i, 9) {
 			continue
 		}
+		// More of them come from above the window, and those that are too many land first.
+		if now.pace.left(i, count, drop.turn) || now.seconds > 0 && drop.early {
+			continue
+		}
 		// The wind carries every drop sideways as it falls, so they start as
 		// far upwind as that takes to cover the whole foot.
-		drift := (floor - sheet.Y) * slant
-		start := sheet.X + drop.x*(sheet.W+abs32(drift))/sheet.W - max(drift, 0)
 		// The head stops at the floor while the tail catches up.
 		y := min(sheet.Y+drop.y, floor)
-		x := start + (y-sheet.Y)*slant
+		x := float32(now.pace.carried(i, drop.turn, now.slant, func(slant float64) float64 {
+			drift := float64(floor-sheet.Y) * slant
+			return float64(sheet.X) + float64(drop.x)*(float64(sheet.W)+math.Abs(drift))/float64(sheet.W) - max(drift, 0) + float64(y-sheet.Y)*slant
+		}))
 		if drop.splash < 0 {
 			// Of a downpour some drops are close by.
+			pour := now.pace.poured(i, drop.turn, pour)
 			near := float32(pour * rainNoise(i, 10))
 			near *= near
 			top := sheet.Y + drop.y - drop.length*(1+float32(pour)*0.6+1.4*near)
 			// One thin, even streak, as a falling drop looks to the eye. A
 			// bright head with a fading tail reads as a shooting star.
-			marks = append(marks, backdropMark{ax: start + (top-sheet.Y)*slant, ay: top, bx: x, by: y,
+			marks = append(marks, backdropMark{ax: x - (y-top)*slant, ay: top, bx: x, by: y,
 				width: 0.8 + 1.1*near, alpha: float32(0.75+0.35*rainNoise(i, 6)) * (1 - 0.25*near)})
 			continue
 		}
