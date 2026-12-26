@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image"
+	"image/color"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -25,10 +27,44 @@ import (
 const (
 	// skyRate is how many pictures of it show in a second, while it does not rain.
 	skyRate = 15
-	// skyCanvases is how many canvases are worked out for a second of it.
-	skyCanvases = 2
-	skyW, skyH  = 1152, 720
+	// skyCanvases is how many pictures of the clouds are worked out for a second of it.
+	skyCanvases = 1
+	// skyStrips is how many strips each is drawn in.
+	skyStrips = 10
 )
+
+// skyForms is how long the plain sky is shown before the clouds form. The first time on
+// a computer the graphics driver takes some seconds to make their shader ready, on a
+// thread of its own, and a frame that needed it before would stand still until then.
+var skyForms = 3 * time.Second
+
+// skyFirst is when the sky was first painted.
+var skyFirst time.Time
+
+// skyFormed is how much of the clouds is there, from 0 to 1.
+func skyFormed(p *ui.Painter) float32 {
+	if skyFirst.IsZero() {
+		skyFirst = p.Now()
+		skyShader()
+		skyShow()
+	}
+	since := p.Now().Sub(skyFirst) - skyForms
+	if since < 0 {
+		p.RepaintAfter(-since)
+		return 0
+	}
+	formed := float32(easeIn(since.Seconds() / 1.2))
+	if formed < 1 {
+		p.AnimationFrameRate(backdropRate)
+	}
+	return formed
+}
+
+// skySteps is how many steps are taken through the clouds.
+const skySteps = 48
+
+// skyW and skyH are the size of a canvas. Tests have a smaller one.
+var skyW, skyH = 1152, 720
 
 // The colors of an hour.
 const (
@@ -238,17 +274,6 @@ func noise(p vec2) float {
 func turn(p vec2) vec2 {
 	return vec2(p.x*0.8-p.y*0.6, p.x*0.6+p.y*0.8)
 }
-
-func fbm(p vec2) float {
-	v := 0.0
-	a := 0.5
-	for i := 0; i < 6; i++ {
-		v += a * noise(p)
-		p = turn(p)*2.03 + 17
-		a *= 0.5
-	}
-	return v / 0.984
-}
 `
 
 // skyVeil is how much of the canvas's opacity tells that clouds are in the way of what
@@ -257,8 +282,92 @@ const skyVeil = `
 const veiled = 0.25
 `
 
-var skyShader = sync.OnceValue(func() *shader.Shader {
-	return shader.MustCompile(`package main
+// skyNoiseSide is the side of the table of random numbers the clouds are made of.
+const skyNoiseSide = 256
+
+// skyNoiseTable holds random numbers, twice: in red, and in green those one layer
+// further up. So one look at it, blended between four of its pixels, is as good as
+// eight numbers at the corners of a cube. Its first row and column come again at the
+// end, for it to go on without a seam.
+var skyNoiseTable = sync.OnceValue(func() *ui.Bitmap {
+	at := func(x, y int) uint8 {
+		return uint8(256 * rainNoise(x%skyNoiseSide+y%skyNoiseSide*skyNoiseSide, 2410))
+	}
+	table := image.NewNRGBA(image.Rect(0, 0, skyNoiseSide+1, skyNoiseSide+1))
+	for y := range skyNoiseSide + 1 {
+		for x := range skyNoiseSide + 1 {
+			table.SetNRGBA(x, y, color.NRGBA{R: at(x, y), G: at(x+37, y+239), A: 255})
+		}
+	}
+	return ui.NewBitmap(table)
+})
+
+// skyBillowSide is the side of the cube of billows, skyBillowRow how many of its
+// layers lie beside each other in the picture, and skyBillowTile the side of a layer
+// there with the edge that comes again from the other side.
+const skyBillowSide, skyBillowRow, skyBillowTile = 64, 8, 66
+
+// skyBillowTable holds a cube of round lumps on round lumps, the shape of a heaped
+// cloud, that goes on without a seam in each direction. As in skyNoiseTable, green has
+// the layer after the one in red.
+var skyBillowTable = sync.OnceValue(func() *ui.Bitmap {
+	const side = skyBillowSide
+	// lumps is 1 at the middle of a lump and 0 between them, with cells across the cube.
+	lumps := func(x, y, z float32, cells int) float32 {
+		size := float32(side) / float32(cells)
+		x, y, z = x/size, y/size, z/size
+		cx, cy, cz := int(x), int(y), int(z)
+		least := float32(4)
+		for dz := -1; dz <= 1; dz++ {
+			for dy := -1; dy <= 1; dy++ {
+				for dx := -1; dx <= 1; dx++ {
+					ax, ay, az := cx+dx, cy+dy, cz+dz
+					n := (ax+cells)%cells + cells*((ay+cells)%cells+cells*((az+cells)%cells))
+					ox := float32(ax) + float32(rainNoise(n, 3100+cells)) - x
+					oy := float32(ay) + float32(rainNoise(n, 3200+cells)) - y
+					oz := float32(az) + float32(rainNoise(n, 3300+cells)) - z
+					least = min(least, ox*ox+oy*oy+oz*oz)
+				}
+			}
+		}
+		return max(1-float32(math.Sqrt(float64(least))), 0)
+	}
+	cube := make([]uint8, side*side*side)
+	var layers sync.WaitGroup
+	for z := range side {
+		layers.Go(func() {
+			for y := range side {
+				for x := range side {
+					fx, fy, fz := float32(x), float32(y), float32(z)
+					v := lumps(fx, fy, fz, 4)*0.56 + lumps(fx, fy, fz, 9)*0.28 + lumps(fx, fy, fz, 18)*0.16
+					cube[(z*side+y)*side+x] = uint8(255 * min(max((v-0.12)/0.68, 0), 1))
+				}
+			}
+		})
+	}
+	layers.Wait()
+	at := func(x, y, z int) uint8 {
+		return cube[((z%side)*side+(y+side)%side)*side+(x+side)%side]
+	}
+	table := image.NewNRGBA(image.Rect(0, 0, skyBillowRow*skyBillowTile, side/skyBillowRow*skyBillowTile))
+	for z := range side {
+		left, top := z%skyBillowRow*skyBillowTile, z/skyBillowRow*skyBillowTile
+		for y := range skyBillowTile {
+			for x := range skyBillowTile {
+				table.SetNRGBA(left+x, top+y, color.NRGBA{R: at(x-1, y-1, z), G: at(x-1, y-1, z+1), A: 255})
+			}
+		}
+	}
+	return ui.NewBitmap(table)
+})
+
+// skyShader looks through a layer of vapor. It goes along the line of sight step by
+// step, and from each step a few more toward the sun, to see how much of its light
+// comes through to there. So a cloud is bright where the sun meets it, dark where it
+// is deep, and its thin edges glow when the sun is behind it.
+var skyShader = sync.OnceValue(func() *shader.Shader { return shader.MustCompile(skySource) })
+
+const skySource = `package main
 
 var Seconds float
 var Aspect float
@@ -267,11 +376,93 @@ var Inks [3]vec4
 var Cover [3]vec4
 var Ray vec4
 var Sun vec4
+var Light vec4
+// Steps is how many steps the line of sight has. As a constant it would have the
+// compiler write each of them out, which takes it seconds.
+var Steps int
 var Low float
 var High float
 var Flat float
 var Wet float
 ` + skyVeil + skyNoise + `
+// deep is noise in space, from the table.
+func deep(x vec3) float {
+	p := floor(x)
+	f := fract(x)
+	f = f * f * (3 - 2*f)
+	at := p.xy + vec2(37, 239)*p.z + f.xy
+	at -= 256 * floor(at/256)
+	k := image0Sample(at + 0.5)
+	return mix(k.x, k.y, f.z)
+}
+
+// fbm is that noise on a plane, finer and finer.
+func fbm(p vec2) float {
+	v := 0.0
+	a := 0.5
+	for i := 0; i < Steps/8; i++ {
+		v += a * deep(vec3(p, 0.5))
+		p = turn(p)*2.03 + 17
+		a *= 0.5
+	}
+	return v / 0.984
+}
+
+// billow is how far within a lump a point is, from its table.
+func billow(x vec3) float {
+	q := (x - floor(x)) * 64
+	z := floor(q.z)
+	tile := vec2(z-8*floor(z/8), floor(z/8)) * 66
+	k := image1Sample(tile + q.xy + 1.5)
+	return mix(k.x, k.y, q.z-z)
+}
+
+const (
+	bottom = 1.0
+	high   = 0.34
+)
+
+// vapor is how dense the layer is at a point. Where fine is 0 its small folds are left
+// out, which the light does not miss.
+func vapor(p vec3, fine float) float {
+	h := (p.y - bottom) / high
+	if h <= 0 || h >= 1 {
+		return 0
+	}
+	w := vec3(p.x+Seconds*0.0060, p.y, p.z-Seconds*0.0022) * 1.65
+	field := deep(vec3(w.x*0.40, 7.3, w.z*0.52))*0.60 + deep(vec3(w.x*0.85, 3.1, w.z*1.05))*0.40
+	there := clamp((field-(0.74-Low*0.55))*3.4, 0, 1)
+	if there <= 0 {
+		return 0
+	}
+	// They have a level foot and a round head, the higher the more there is of them.
+	top := h / (0.22 + 0.78*there)
+	there *= smoothstep(-0.02, 0.16, h) * (1 - top*top)
+	if there <= 0 {
+		return 0
+	}
+	d := billow(w*0.50)*0.50 + deep(w*2.3+5)*0.36 + mix(deep(w*5.1+5), 0.5, smoothstep(2.5, 6, p.z))*0.14 + 0.12 - (1 - there)
+	if d <= 0 {
+		return 0
+	}
+	d /= max(there, 0.2)
+	if fine > 0 {
+		// Lumps on the lumps, and threads where it thins out.
+		bent := w + (vec3(deep(w*7+3), deep(w*7+31), deep(w*7+57))-0.5)*0.07
+		e := billow(bent*1.7+0.37)*0.50 + billow(bent*4.3+0.71)*0.28 + deep(bent*31)*0.22
+		d -= (1 - mix(e, 0.5, smoothstep(2.5, 8, p.z))) * 0.62 * (1 - d)
+	} else {
+		d -= 0.30 * (1 - d)
+	}
+	return clamp(d*1.9, 0, 1)
+}
+
+// gleam is how much light a cloud sends on by the angle to where it comes from: most
+// of it straight on.
+func gleam(c, g float) float {
+	return (1 - g*g) / pow(1+g*g-2*g*c, 1.5)
+}
+
 func Fragment(dst vec4, pos vec2) vec4 {
 	q := pos / rectSize()
 	t := Seconds
@@ -287,61 +478,102 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	off := length(vec2(x, q.y) - vec2((Sun.x-0.5)*Aspect, Sun.y))
 	c = mix(c, Ray.rgb, clamp(0.34*exp(-off/(0.40*Sun.z))+0.11*exp(-off/(0.10*Sun.z)), 0, 1)*Sun.w)
 
-	// Clouds lie on two levels overhead, and crowd together toward the horizon.
-	far := 1 / (up + 0.24)
-	p := vec2(x*far, far*1.5)
+	look := normalize(vec3(x*1.05, 0.05+up*0.62, 1.0))
 	veil := 0.0
 	if Flat < 1 {
-		// The high ones are thin and drawn out by the wind.
-		a := vec2(p.x*0.86+p.y*0.50, p.y*0.86-p.x*0.50)
-		a = vec2(a.x*0.55+t*0.004, a.y*1.75)
-		a += 0.9 * (vec2(noise(a*0.8+3), noise(a*0.8+31)) - 0.5)
-		n := fbm(a*1.1 + 5)
-		thin := smoothstep(1.02-High, 1.36-High, n+0.12*(noise(a*0.45+60)-0.5))
-		edge := smoothstep(0.9, 0.35, up)
-		sheen := mix(Inks[1].rgb, Inks[2].rgb, smoothstep(0.15, 0.62, up))
-		streak := 0.78 + 0.44*fbm(vec2(a.x*2.2, a.y*6.0)+31)
-		wisp := clamp(thin*(0.70+0.18*edge)*streak, 0, 1)
-		c = mix(c, mix(sheen*min(streak, 1.08), Inks[0].rgb*1.35, smoothstep(0.55, 1, thin)*0.10), wisp)
+		// High up are thin veils of ice, combed by the wind.
+		a := look.xz / look.y * 0.55
+		a = vec2(a.x*0.90+a.y*0.44, a.y*0.90-a.x*0.44)
+		a = vec2(a.x*0.62+t*0.0016, a.y*1.1)
+		a += 1.5 * (vec2(deep(vec3(a*0.7, 1.5)), deep(vec3(a*0.7, 9.5))) - 0.5)
+		hair := vec2(a.x*1.9, a.y*3.6) + 2.0*(deep(vec3(a*1.6, 4.5))-0.5)
+		wisp := deep(vec3(a*1.3, 2.5))*0.42 + deep(vec3(hair, 5.5))*0.26 + deep(vec3(hair*2.3, 6.5))*0.17 + deep(vec3(hair*4.9, 7.5))*0.10 + deep(vec3(hair*10.3, 8.5))*0.05
+		wisp = smoothstep(1.02-High, 1.62-High, wisp+0.45*(deep(vec3(a*0.6, 3.5))-0.55))
+		wisp *= 0.62 * smoothstep(0.02, 0.16, up)
+		sheen := mix(Inks[1].rgb, Inks[2].rgb, smoothstep(0.12, 0.60, up))
+		c = mix(c, sheen, wisp)
+		veil = wisp * 0.6
 
-		// The low ones are torn, dark where they are thick and burning at the rim that
-		// looks to the sun.
-		b := vec2(p.x*1.25+p.y*0.40+t*0.010, p.y*2.3-p.x*0.45)
-		b += 0.8 * (vec2(noise(b*1.1+40), noise(b*1.1+77)) - 0.5)
-		m := fbm(b*1.45 + 90)
-		patchy := 0.24 * (noise(b*0.42+12) - 0.5)
-		cut := 1.0 - Low
-		thick := smoothstep(cut-0.015, cut+0.13, m+patchy)
-		toward := fbm(b*1.45 + 90 + vec2(0.03, 0.16))
-		face := clamp(0.5+(m-toward)*3.2, 0, 1)
-		rim := clamp(face*(1-smoothstep(0.3, 1.0, thick)*0.55)+(1-thick)*0.55, 0, 1)
-		burn := mix(Inks[1].rgb, Inks[2].rgb, smoothstep(0.30, 0.75, up))
-		body := mix(Inks[0].rgb*(0.86+0.30*face), burn, rim*0.80)
-		body = mix(body, Air[2].rgb, 0.30*smoothstep(0.34, 0.02, up))
-		c = mix(c, body, thick*0.93)
-		veil = 1 - (1-wisp*0.7)*(1-thick)
+		if Low > 0.02 {
+			from := bottom / look.y
+			long := min(high/look.y, 3.2)
+			stride := long / float(Steps)
+			at := from + stride*hash(pos*1.37+fract(t)*91)
+			sun := normalize(Light.xyz)
+			facing := dot(look, sun)
+			shine := mix(gleam(facing, 0.72)*0.20, gleam(facing, -0.18), 0.55)
+			clear := 1.0
+			sum := vec3(0)
+			air := mix(Air[2].rgb, Air[3].rgb, 0.45)
+			for i := 0; i < Steps; i++ {
+				p := look * at
+				d := vapor(p, 1)
+				if d > 0.003 {
+					// What is between here and the sun.
+					thick := 0.0
+					near := 0.0
+					for j := 0; j < Steps/9; j++ {
+						far := near*1.75 + 0.022 + 0.012*max(p.z-1.5, 0)
+						thick += vapor(p+sun*(near+far)*0.5, 1-float(j)-step(3.5, p.z)) * (far - near)
+						near = far
+					}
+					thick *= 23
+					// Light that has bounced about within gets further.
+					lit := (exp(-thick) + exp(-thick*0.25)*0.55 + exp(-thick*0.07)*0.16) * shine * Light.w
+					tall := (p.y - bottom) / high
+					body := Inks[0].rgb*(0.72+0.42*tall) + mix(Inks[1].rgb, Inks[2].rgb, clamp(tall*1.3, 0, 1))*lit
+					body = 1 - exp(-body*1.35)
+					body = mix(air, body, exp(-max(at-2.2, 0)*0.105))
+					cut := exp(-d * stride * 21)
+					sum += body * (1 - cut) * clear
+					clear *= cut
+					if clear < 0.015 {
+						break
+					}
+				}
+				at += stride
+			}
+			// They fade into the haze far off.
+			solid := (1 - clear) * exp(-max(from-5.5, 0)*0.16)
+			c = mix(c, sum/max(1-clear, 0.001), solid)
+			veil = 1 - (1-veil)*(1-solid)
+		}
 	}
 	if Flat > 0 {
 		// Rain clouds are one cover without a hole, only thicker here and thinner
 		// there, with their ragged undersides hanging in rows.
+		far := 1 / (up + 0.24)
+		p := vec2(x*far, far*1.5)
 		r := vec2(p.x*0.8+t*0.012, p.y*1.25)
 		r += 0.9 * (vec2(fbm(r*0.9+40), fbm(r*0.9+77)) - 0.5)
-		deep := fbm(r*1.15 + 90)
+		most := fbm(r*1.15 + 90)
 		under := fbm(r*1.15 + 90 + vec2(0.05, 0.22))
-		cover := mix(Cover[1].rgb, Cover[0].rgb, smoothstep(0.28, 0.66, deep))
-		cover *= 1 + (deep-under)*1.1
+		cover := mix(Cover[1].rgb, Cover[0].rgb, smoothstep(0.28, 0.66, most))
+		cover *= 1 + (most-under)*1.1
 		cover = mix(cover, Cover[2].rgb, smoothstep(0.42, 0.0, up)*0.75)
 		// It is darker once it rains.
 		cover *= 1 - 0.20*Wet
 		// It draws in from where it is thickest.
-		drawn := smoothstep(1-deep*1.25-0.35, 1-deep*1.25+0.25, Flat*1.6-0.35)
+		drawn := smoothstep(1-most*1.25-0.35, 1-most*1.25+0.25, Flat*1.6-0.35)
 		c = mix(c, cover, drawn)
 		veil = max(veil, drawn)
 	}
 	return vec4(clamp(c, 0, 1), 1) * (1 - veiled*clamp(veil, 0, 1))
 }
-`)
-})
+`
+
+// lightFrom is where the light on the clouds comes from, as a direction in the
+// shader's space, and how strong it is. A low sun stands before the viewer and shines
+// through them and from under them; by day it is over the viewer's shoulder, where it shows their shape.
+func (tone *skyTone) lightFrom(aspect float32) []float32 {
+	n := &tone.numbers
+	x, y := n[skySunX], n[skySunY]
+	if n[skyMoonOn] > 0.7 {
+		x, y = n[skyMoonX], n[skyMoonY]
+	}
+	over := float32(easeIn(float64(1-y-0.18) / 0.44))
+	return []float32{(x - 0.5) * aspect * 1.05, -0.05 + 0.90*over, 1 - 1.55*over, 1.5 + 0.9*over}
+}
 
 // skyShow enlarges the canvases, blended by On, and lays over them what is sharp. Its
 // grain is finer than one step of color, and keeps the sky from banding.
@@ -412,10 +644,6 @@ func Fragment(dst vec4, pos vec2) vec4 {
 `)
 })
 
-var skyCanvasPair = sync.OnceValue(func() [2]*ui.Canvas {
-	return [2]*ui.Canvas{ui.NewCanvas(skyW, skyH), ui.NewCanvas(skyW, skyH)}
-})
-
 // skyMoment is what a canvas shows: the sky for a wish, so many canvases after it
 // began. A canvas stays as it is until its next turn, though the day goes on meanwhile.
 type skyMoment struct {
@@ -424,8 +652,6 @@ type skyMoment struct {
 	aspect float32
 	still  int64
 }
-
-var skyShown [2]skyMoment
 
 // skyPictured is set while Home paints its picture, which the sky then leaves to it.
 var skyPictured bool
@@ -467,10 +693,15 @@ func paintSky(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strength 
 			}
 		}
 		clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
+			formed := float32(0)
 			if shadersRun(p) {
-				state.paint(p, r, now, strength, dim)
-			} else {
+				formed = skyFormed(p)
+			}
+			if formed < 1 {
 				state.paintSimply(p, now.sheet, strength, dim)
+			}
+			if formed > 0 {
+				state.paint(p, r, now, strength*formed, dim)
 			}
 		})
 	} else if !shadersRun(p) {
@@ -495,31 +726,75 @@ func (state *skyState) uniforms(now sceneMoment) map[string]any {
 	}
 }
 
+// skyPicture is the clouds at one step, which are drawn strip by strip.
+type skyPicture struct {
+	shown  skyMoment
+	whole  *ui.Canvas
+	strips [skyStrips]*ui.Canvas
+	// done is how many strips there are, and sat the frame in which the last was drawn.
+	done int
+	sat  time.Time
+}
+
+// skyPictures are the two that are shown and the one that comes next.
+var skyPictures [3]skyPicture
+
+// draw draws as many strips as there should be by now. The last completes the picture.
+func (pic *skyPicture) draw(p *ui.Painter, state *skyState, now sceneMoment, shown skyMoment, due int) {
+	if pic.shown != shown {
+		pic.shown, pic.done = shown, 0
+	}
+	if pic.done >= due {
+		return
+	}
+	now.seconds = shown.step / skyCanvases
+	values := state.uniforms(now)
+	values["Air"], values["Inks"], values["Cover"] = state.tone.values(skyAir, 4), state.tone.values(skyShade, 3), state.tone.values(skyCover, 3)
+	values["Low"], values["High"], values["Flat"] = state.clouds.low, state.clouds.high, state.clouds.flat
+	values["Wet"], values["Steps"], values["Light"] = state.clouds.wet, skySteps, state.tone.lightFrom(shown.aspect)
+	tall := skyH / skyStrips
+	for ; pic.done < due; pic.done++ {
+		strip, top := &pic.strips[pic.done], pic.done*tall
+		if *strip == nil {
+			*strip = ui.NewCanvas(skyW, tall)
+		}
+		(*strip).Draw(p, safeCanvas(func(cp *ui.Painter) {
+			skyShader().Draw(cp, ui.Rect{Y: float32(-top), W: float32(skyW), H: float32(skyH)}, shader.Options{Uniforms: values, Images: [4]*ui.Bitmap{skyNoiseTable(), skyBillowTable()}})
+		}))
+	}
+	if pic.done < skyStrips {
+		return
+	}
+	if pic.whole == nil {
+		pic.whole = ui.NewCanvas(skyW, skyH)
+	}
+	strips := pic.strips
+	pic.whole.Draw(p, safeCanvas(func(cp *ui.Painter) {
+		for n, strip := range strips {
+			at := ui.Rect{W: float32(skyW), H: float32(tall)}
+			cp.ImageRegion(strip.Bitmap(), at, ui.Rect{Y: float32(n * tall), W: at.W, H: at.H}, ui.ImageOptions{})
+		}
+	}))
+}
+
 func (state *skyState) paint(p *ui.Painter, r ui.Rect, now sceneMoment, strength, dim float32) {
 	before, on := math.Modf(now.seconds * skyCanvases)
 	var skies [2]*ui.Bitmap
-	for _, step := range [2]float64{before, before + 1} {
-		n := int(math.Mod(step, 2))
-		shown := skyMoment{wish: state.wish, step: step, aspect: now.sheet.W / now.sheet.H}
+	for n := range 3 {
+		shown := skyMoment{wish: state.wish, step: before + float64(n), aspect: now.sheet.W / now.sheet.H}
 		if now.seconds == 0 {
 			shown.still = state.second / 60
 		}
-		if skyShown[n] != shown {
-			skyShown[n] = shown
-			then := now
-			then.seconds = step / skyCanvases
-			values := state.uniforms(then)
-			values["Air"], values["Inks"], values["Cover"] = state.tone.values(skyAir, 4), state.tone.values(skyShade, 3), state.tone.values(skyCover, 3)
-			values["Low"], values["High"], values["Flat"] = state.clouds.low, state.clouds.high, state.clouds.flat
-			values["Wet"] = state.clouds.wet
-			skyCanvasPair()[n].Draw(p, safeCanvas(func(cp *ui.Painter) {
-				skyShader().Draw(cp, ui.Rect{W: skyW, H: skyH}, shader.Options{Uniforms: values})
-			}))
+		pic := &skyPictures[int(math.Mod(shown.step, 3))]
+		if n < 2 {
+			pic.draw(p, state, now, shown, skyStrips)
+			skies[n] = pic.whole.Bitmap()
+		} else if now.seconds > 0 && !pic.sat.Equal(p.Now()) {
+			// The one after them is made ready a little in each frame, so that none has
+			// much to do. The panels of the window paint the sky too, in the same frame.
+			pic.sat = p.Now()
+			pic.draw(p, state, now, shown, min(int(on*1.1*skyStrips)+1, skyStrips))
 		}
-		skies[n] = skyCanvasPair()[n].Bitmap()
-	}
-	if math.Mod(before, 2) == 1 {
-		on = 1 - on
 	}
 	n := &state.tone.numbers
 	values := state.uniforms(now)
@@ -582,6 +857,17 @@ var Wet float
 var Shade float
 var Seconds float
 ` + skyNoise + `
+func fbm(p vec2) float {
+	v := 0.0
+	a := 0.5
+	for i := 0; i < 6; i++ {
+		v += a * noise(p)
+		p = turn(p)*2.03 + 17
+		a *= 0.5
+	}
+	return v / 0.984
+}
+
 func Fragment(dst vec4, pos vec2) vec4 {
 	q := pos / rectSize()
 	k := image0Sample(q * image0Size())

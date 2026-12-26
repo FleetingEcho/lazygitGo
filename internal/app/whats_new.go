@@ -33,6 +33,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "background-effects", title: "Background effects", text: "Snow that piles up, rain, stars, an aurora and more behind the window.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
+		{id: "sky-weather", title: "A sky that follows your day", text: "From before dawn through sunset to the blue hour, by the sun of your city, with clouds that gather, rain and clear up. With a picture of your own, it changes the light on it.",
+			icon: sunIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "medieval-country", title: "A medieval country full of life", text: "Villagers go to market, herd sheep and drink by the fire, and guards chase off bandits. The story differs each time. Watch it full screen, and set its strength in light themes.",
 			icon: sparkIcon, try: func(a *app) { a.trySetting(settingsPageAppearance, "Background effect") }},
 		{id: "safety-journal-page", title: "The Safety Journal has its own page", text: "Operations, checkpoints and saved files stand in one timeline. See what would change, then take back single files or everything.",
