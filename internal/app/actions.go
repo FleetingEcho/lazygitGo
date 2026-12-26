@@ -270,6 +270,7 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		}
 		a.checkGitAfterOpen(false)
 		a.repositoryDetailsLoading = true
+		a.readShownSection()
 		if branchFromCore && !a.graphFilter.defaulted && !a.resume.active {
 			a.openDefaultCommitFilters(core.Branch)
 		}
@@ -332,6 +333,12 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 			copy(all, details.Commits)
 			details.Commits = all
 		}
+		// So may the reader of a reflog that was shown before the rest.
+		moreReflog := len(a.snapshot.Reflog) > len(details.Reflog)
+		if moreReflog {
+			details.Reflog = a.snapshot.Reflog
+		}
+		a.knownDetails().all = true
 		a.snapshot = a.snapshot.WithDetails(details)
 		// The lightweight core has no worktree metadata. Now that the current
 		// checkout is known, retain its identity on its recent-repository card.
@@ -343,7 +350,9 @@ func (a *app) openRepository(ctx context.Context, path string, generation uint64
 		if !hadCommitPage {
 			a.resetCommitPaging(a.snapshot)
 		}
-		a.resetReflogPaging(a.snapshot)
+		if !moreReflog {
+			a.resetReflogPaging(a.snapshot)
+		}
 		a.restoreSelection(selected)
 		a.resumeBranch()
 	})
@@ -1358,6 +1367,7 @@ func (a *app) refreshActionDetails(session repository.ProgressiveSession) {
 				}
 				return true
 			}
+			a.knownDetails().all = true
 			current := a.snapshot
 			next := current.WithDetails(details)
 			a.applyQuietSnapshot(next,

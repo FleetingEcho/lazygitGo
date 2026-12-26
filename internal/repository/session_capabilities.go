@@ -15,6 +15,46 @@ type WorkspaceDetailsSession interface {
 	WorkspaceDetails(context.Context, Snapshot, func([]Commit)) (Snapshot, error)
 }
 
+// SnapshotPart names one list of the details.
+type SnapshotPart uint8
+
+const (
+	PartNone SnapshotPart = iota
+	PartBranches
+	PartStashes
+	PartTags
+	PartWorktrees
+	PartSubmodules
+	PartReflog
+	PartJournal
+)
+
+// SnapshotPartSession reads the list a page shows ahead of the other details.
+type SnapshotPartSession interface {
+	SnapshotPart(context.Context, Snapshot, SnapshotPart) (Snapshot, error)
+}
+
+// WithPart adds one list, and what was read with it, to a snapshot.
+func (s Snapshot) WithPart(part SnapshotPart, read Snapshot) Snapshot {
+	switch part {
+	case PartBranches:
+		s.Branches, s.Remotes, s.Worktrees = read.Branches, read.Remotes, read.Worktrees
+	case PartStashes:
+		s.Stashes = read.Stashes
+	case PartTags:
+		s.Tags = read.Tags
+	case PartWorktrees:
+		s.Worktrees = read.Worktrees
+	case PartSubmodules:
+		s.Submodules = read.Submodules
+	case PartReflog:
+		s.Reflog, s.Operations = read.Reflog, read.Operations
+	case PartJournal:
+		s.Operations, s.WorkSnapshots, s.FileRecoveries = read.Operations, read.WorkSnapshots, read.FileRecoveries
+	}
+	return s
+}
+
 type WorktreeListSession interface {
 	ListWorktrees(context.Context) ([]Worktree, error)
 }

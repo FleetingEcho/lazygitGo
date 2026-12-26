@@ -676,8 +676,10 @@ func (a *app) stashListPane() {
 		a.listFilterChip(&a.stashFilterState, a.stashFilterSpec())
 		a.stashSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Stashes) == 0 }), func() {
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("No stashes")).Style(s.TextColor(s.Palette.TextMuted))
+			a.emptyList(sectionStash, func() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("No stashes")).Style(s.TextColor(s.Palette.TextMuted))
+				})
 			})
 		}, func() {
 			listSearchField(&a.sectionSearch[sectionStash], &a.stashFilter,

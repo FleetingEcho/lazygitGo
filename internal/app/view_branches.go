@@ -934,7 +934,7 @@ func (a *app) branchPageView() {
 
 // branchPagePanes lays a branch's summary over its commits and the chosen one.
 func (a *app) branchPagePanes(header func(), branch func() repository.Branch) {
-	paneSplitVerticalInCardLined(&a.branchHeaderHeight, func() {
+	paneSplitVerticalLined(&a.branchHeaderHeight, func() {
 		ui.ScrollView().Label(tr("Branch summary")).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			content := ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 8, 0))
 			size := content.Size()
@@ -1114,7 +1114,7 @@ func (a *app) branchListView() {
 			}
 			return true
 		}), func() {
-			ui.Show(live(func() bool { return a.repositoryDetailsLoading }), func() {
+			ui.Show(live(func() bool { return a.sectionReading(sectionBranches) }), func() {
 				// The branches arrive with the deferred details; saying "No
 				// branches" until then would read as an empty repository.
 				loadingPane("Loading branches", "Reading the repository's branches…")

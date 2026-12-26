@@ -1102,9 +1102,11 @@ func (a *app) worktreeListPane() {
 		}, func() { paneCollapseButton(&a.workspacePaneCollapsed[sectionWorktrees], "Collapse list pane") })
 		a.listFilterChip(&a.worktreeFilterState, a.worktreeFilterSpec())
 		ui.Show(live(func() bool { return len(a.snapshot.Worktrees) == 0 }), func() {
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-				ui.Icon(worktreesIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
-				ui.Text(tr("No linked worktrees")).Style(s.TextColor(s.Palette.TextMuted))
+			a.emptyList(sectionWorktrees, func() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+					ui.Icon(worktreesIcon).Style(s.FontSize(22), s.TextColor(s.Palette.TextMuted))
+					ui.Text(tr("No linked worktrees")).Style(s.TextColor(s.Palette.TextMuted))
+				})
 			})
 		}, a.worktreeListRows)
 	})

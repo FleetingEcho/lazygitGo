@@ -529,7 +529,9 @@ func (a *app) journalListPane() {
 				ui.Text(notice).Selectable().Style(s.TextColor(s.Palette.Warning))
 			}
 		})
-		ui.Show(live(func() bool { return len(a.journalEntries()) == 0 }), a.journalEmpty, func() {
+		ui.Show(live(func() bool { return len(a.journalEntries()) == 0 }), func() {
+			a.emptyList(sectionJournal, a.journalEmpty)
+		}, func() {
 			listSearchField(&a.sectionSearch[sectionJournal], &a.journal.search, "Search the journal", "Filter by name or branch",
 				func() (int, int) { return a.journalShown(), len(a.journalEntries()) }, a.syncJournal)
 			segmentedChoice("Show in the journal", journalFilters, func() int { return int(a.journal.filter) },

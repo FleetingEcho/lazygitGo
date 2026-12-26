@@ -1102,6 +1102,7 @@ type app struct {
 	// recentNoWorktrees are cards whose repository has no linked worktree.
 	recentNoWorktrees        map[string]bool
 	repositoryDetailsLoading bool
+	sectionDetails           sectionDetails
 	refreshBusy              bool
 	refreshPending           bool
 	refreshToken             uint64

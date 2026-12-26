@@ -362,7 +362,7 @@ func (a *app) branchListsPane() {
 		column := s.Of(s.Grow(1), s.MinHeight(0), s.Gap(8))
 		switch {
 		case l.hasLocal && l.hasRemote && !l.localFolded && !l.remoteFolded:
-			paneSplitVerticalInCard(&a.branchLocalHeight, local, remote).Style(s.Grow(1), s.MinHeight(0))
+			paneSplitVertical(&a.branchLocalHeight, local, remote).Style(s.Grow(1), s.MinHeight(0))
 		case l.hasLocal && l.hasRemote:
 			ui.Column().Style(column).Children(func() {
 				local()

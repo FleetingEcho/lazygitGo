@@ -249,8 +249,10 @@ func (a *app) tagListPane() {
 		a.listFilterChip(&a.tagFilterState, a.tagFilterSpec())
 		a.tagSelectionBar()
 		ui.Show(live(func() bool { return len(a.snapshot.Tags) == 0 }), func() {
-			ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(tr("No tags")).Style(s.TextColor(s.Palette.TextMuted))
+			a.emptyList(sectionTags, func() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Text(tr("No tags")).Style(s.TextColor(s.Palette.TextMuted))
+				})
 			})
 		}, func() {
 			listSearchField(&a.sectionSearch[sectionTags], &a.tagFilter, "Search repository tags", "Filter by tag name or message",
