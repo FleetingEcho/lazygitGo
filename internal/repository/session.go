@@ -59,9 +59,9 @@ type gitSession struct {
 	// hostingProvider is the provider of a host the user connected in the app.
 	hostingProvider PullRequestProvider
 	// route is the way the requests take from a repository on another machine.
-	route hostingRoute
-	git             *commands.GitCommand
-	commandLog      *CommandLog
+	route      hostingRoute
+	git        *commands.GitCommand
+	commandLog *CommandLog
 	// detailsMu guards the quiet-refresh Details cache: the lists only change
 	// when refs, the bisect state, the safety journal or the worktree list do,
 	// so an unchanged fingerprint lets SnapshotQuiet reuse them verbatim.
