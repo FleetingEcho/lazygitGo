@@ -89,7 +89,7 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	opened := false
 	a.openTerminalsPage = func() { opened = true }
 	// One of those Home shows, which leads to the terminals.
-	first := whatsNew()[slices.IndexFunc(whatsNew(), func(feature featureNews) bool { return feature.id == "sub-agents" })]
+	first := whatsNew()[slices.IndexFunc(whatsNew(), func(feature featureNews) bool { return feature.id == "panel-tab-order" })]
 	if !tt.HasText(first.title) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
 	}
@@ -297,6 +297,7 @@ func TestTheNewestNewsOpensItsSetting(t *testing.T) {
 		page  int
 		label string
 	}{
+		"toolbar-words":            {settingsPageWorkspace, "Show words on Fetch, Pull and Push"},
 		"custom-formatters":        {settingsPageEditor, "Formatters"},
 		"custom-commit-tags":       {settingsPageBehavior, "Custom commit tags"},
 		"custom-effects":           {settingsPageAppearance, "Background effect"},
@@ -375,7 +376,7 @@ func TestTheFlitNewsOpensCodeSearch(t *testing.T) {
 	h.refresh()
 	// Newer features stand above it.
 	const try = "Try Flit, our own code search engine, is faster"
-	for range 40 {
+	for range 60 {
 		if testControlFullyVisible(h.tester, try) {
 			break
 		}

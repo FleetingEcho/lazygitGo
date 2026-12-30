@@ -35,8 +35,22 @@ const recentNews = 10
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "unpushed-commits", title: "See what you have not pushed", text: "An arrow marks each commit that is on no remote branch yet, in every commit list. To light them all at once, right-click a commit and choose Highlight, then Highlight unpushed commits.",
+			icon: pushIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
+		{id: "branch-changes", title: "See all that a branch changed", text: "Highlight this branch's changes, in the same menu, lights only the branch's own commits. The bar above counts how far it is ahead and behind, and a click on the counts compares it with any other branch.",
+			icon: branchIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
+		{id: "panel-tab-order", title: "Your folder panel, in your order", text: "Drag the tabs of the panel beside the terminals into the order you like. From then on the panel opens on the first one. The Terminals tab itself now comes back when the app starts.",
+			icon: terminalIcon, try: func(a *app) { a.tryTerminals() }},
+		{id: "skip-local-hooks", title: "Commit without any local hook", text: "Tick Skip verification under the commit message to leave out the hooks that check a commit. The menu beside it can leave out all local hooks instead, those of Git LFS included. Either is for one commit.",
+			icon: commitIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
 		{id: "amend-last-commit", title: "Fix the last commit in place", text: "Open the arrow beside the commit message and tick Amend last commit: the old message is filled in, ready to edit. A message of several lines can now be pasted too, and its lines after the first become the description.",
 			icon: commitIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
+		{id: "long-histories", title: "Find your way in a long history", text: "Hide merge commits with one click above the list, and go back to the top once you have scrolled far down. The Graph now shows every branch from the start, whichever you have checked out.",
+			icon: graphIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
+		{id: "toolbar-words", title: "Clearer Fetch, Pull and Push", text: "The three buttons have simpler icons that are easier to tell apart. If you would rather read than guess, a setting shows their names beside them.",
+			icon: fetchIcon, try: func(a *app) { a.trySetting(settingsPageWorkspace, "Show words on Fetch, Pull and Push") }},
+		{id: "github-feedback", title: "Tell us what you think", text: "The GitHub icon in the status bar opens a new issue or a discussion about lazygitGo. If you do not need it, you can hide it from the status bar's menu.",
+			icon: githubIcon},
 		{id: "faster-refresh", title: "Big repositories refresh faster", text: "Checking a local repository for changes now starts Git far less often. You will notice it most in a large repository. There is nothing to turn on.",
 			icon: refreshIcon},
 		{id: "failures-explained", title: "When Git fails, see why and what to do next", text: "When a Git pull, push or commit fails, or an action on a pull request, the notice says what stopped it. If the reason is not known, choose Report a problem: you look over the report first, and passwords and folder paths the app recognizes are taken out.",
