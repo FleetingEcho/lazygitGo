@@ -24,6 +24,7 @@ func squashSubjects(message string) []string {
 // seedSquashMessage fills an empty commit box after a squash merge: the one
 // commit's own subject, or the branch's name over a list of its commits.
 func (a *app) seedSquashMessage(branch, message string) {
+	a.leaveCommitAmend() // the message is for a commit of its own
 	if strings.TrimSpace(a.commitSummary) != "" || strings.TrimSpace(a.commitBody) != "" {
 		return
 	}

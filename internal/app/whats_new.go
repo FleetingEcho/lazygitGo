@@ -35,6 +35,8 @@ const recentNews = 10
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "amend-last-commit", title: "Fix the last commit in place", text: "Tick Amend last commit under the commit message: the old message is filled in, ready to edit. A message of several lines can now be pasted too, and its lines after the first become the description.",
+			icon: commitIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
 		{id: "faster-refresh", title: "Big repositories refresh faster", text: "Checking a local repository for changes now starts Git far less often. You will notice it most in a large repository. There is nothing to turn on.",
 			icon: refreshIcon},
 		{id: "failures-explained", title: "When Git fails, see why and what to do next", text: "When a Git pull, push or commit fails, or an action on a pull request, the notice says what stopped it. If the reason is not known, choose Report a problem: you look over the report first, and passwords and folder paths the app recognizes are taken out.",

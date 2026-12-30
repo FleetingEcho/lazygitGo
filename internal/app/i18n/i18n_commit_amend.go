@@ -1,0 +1,33 @@
+package i18n
+
+// The tick that amends the last commit, a pasted message, the words in the
+// header and the highlight of the current branch. Each row is Simplified Chinese,
+// Traditional Chinese, Japanese, Korean, Spanish, French.
+func commitAmendTranslations() map[string][6]string {
+	return map[string][6]string{
+		"Amend":             {"修改", "修改", "修正", "수정", "Enmendar", "Amender"},
+		"Amend last commit": {"修改上次提交", "修改上次提交", "直前のコミットを修正", "마지막 커밋 수정", "Enmendar el último commit", "Amender le dernier commit"},
+		"Change the last commit: its message is filled in, and staged changes are added to it":                 {"修改上一次提交：自动填入原来的提交信息，已暂存的更改会并入该提交", "修改上一次提交：自動填入原本的提交訊息，已暫存的變更會併入該提交", "直前のコミットを変更します。元のメッセージが入力され、ステージ済みの変更が追加されます", "마지막 커밋을 바꿉니다. 원래 메시지가 채워지고 스테이징된 변경 사항이 추가됩니다", "Cambia el último commit: se rellena su mensaje y se le añaden los cambios preparados", "Modifie le dernier commit : son message est repris et les changements indexés y sont ajoutés"},
+		"Could not read the last commit's message":                                                             {"无法读取上次提交的信息", "無法讀取上次提交的訊息", "直前のコミットのメッセージを読み取れませんでした", "마지막 커밋의 메시지를 읽을 수 없습니다", "No se pudo leer el mensaje del último commit", "Impossible de lire le message du dernier commit"},
+		"The last commit would stay as it is":                                                                  {"上次提交没有需要修改的内容", "上次提交沒有需要修改的內容", "直前のコミットに変更はありません", "마지막 커밋에 바뀌는 내용이 없습니다", "El último commit quedaría igual", "Le dernier commit resterait inchangé"},
+		"Change its message or stage a file, then amend again.":                                                {"请先修改提交信息或暂存文件，再重试。", "請先修改提交訊息或暫存檔案，再重試。", "メッセージを変更するかファイルをステージしてから、もう一度お試しください。", "메시지를 바꾸거나 파일을 스테이징한 뒤 다시 시도하세요.", "Cambia el mensaje o prepara un archivo y vuelve a intentarlo.", "Modifiez le message ou indexez un fichier, puis réessayez."},
+		"The last commit is no longer the one you were editing":                                                {"上次提交已经变了，不再是你正在修改的那一个", "上次提交已經變了，不再是您正在修改的那一個", "直前のコミットが、編集中のものから変わりました", "마지막 커밋이 편집 중이던 커밋과 달라졌습니다", "El último commit ya no es el que estabas editando", "Le dernier commit n’est plus celui que vous modifiiez"},
+		"Your draft is back, and the message you edited was added to its description.":                         {"草稿已恢复，你编辑过的信息已加到草稿的描述后面。", "草稿已還原，您編輯過的訊息已加到草稿的描述後面。", "下書きを元に戻し、編集したメッセージをその説明の後ろに追加しました。", "초안을 되돌리고, 편집한 메시지를 초안의 설명 뒤에 추가했습니다.", "Tu borrador ha vuelto y el mensaje que editaste se ha añadido a su descripción.", "Votre brouillon est revenu et le message modifié a été ajouté à sa description."},
+		"Highlight current branch (%s)":                                                                        {"高亮当前分支（%s）", "醒目顯示目前分支（%s）", "現在のブランチをハイライト（%s）", "현재 브랜치 강조(%s)", "Resaltar la rama actual (%s)", "Mettre en évidence la branche actuelle (%s)"},
+		"Has a description":                                                                                    {"含描述", "含描述", "説明あり", "설명 있음", "Con descripción", "Avec description"},
+		"Show words on Fetch, Pull and Push":                                                                   {"在“获取”“拉取”“推送”按钮上显示文字", "在「擷取」「拉取」「推送」按鈕上顯示文字", "フェッチ・プル・プッシュのボタンに文字を表示", "페치, 풀, 푸시 버튼에 글자 표시", "Mostrar texto en Fetch, Pull y Push", "Afficher le texte sur Récupérer, Pull et Pousser"},
+		"The words beside the icons in the header. They are left out while the window is too narrow for them.": {"在顶栏图标旁显示文字。窗口宽度不足时会自动隐藏。", "在頂端列圖示旁顯示文字。視窗寬度不足時會自動隱藏。", "ヘッダーのアイコンの横に文字を表示します。ウィンドウの幅が足りないときは自動的に隠れます。", "헤더 아이콘 옆에 글자를 표시합니다. 창이 좁으면 자동으로 숨겨집니다.", "El texto junto a los iconos de la cabecera. Se oculta cuando la ventana es demasiado estrecha.", "Le texte à côté des icônes de l’en-tête. Il est masqué quand la fenêtre est trop étroite."},
+		"Fix the last commit in place":                                                                         {"直接修改上次提交", "直接修改上次提交", "直前のコミットをその場で修正", "마지막 커밋을 바로 수정", "Corrige el último commit al momento", "Corrigez le dernier commit sur place"},
+		"Tick Amend last commit under the commit message: the old message is filled in, ready to edit. A message of several lines can now be pasted too, and its lines after the first become the description.": {"勾选提交信息下方的“修改上次提交”，原来的信息会自动填入，可直接编辑。现在也可以粘贴多行提交信息，第一行之后的内容会自动成为描述。", "勾選提交訊息下方的「修改上次提交」，原本的訊息會自動填入，可直接編輯。現在也可以貼上多行提交訊息，第一行之後的內容會自動成為描述。", "コミットメッセージの下の「直前のコミットを修正」にチェックを入れると、元のメッセージが入力され、そのまま編集できます。複数行のメッセージも貼り付けられ、2 行目以降は説明になります。", "커밋 메시지 아래의 ‘마지막 커밋 수정’을 선택하면 원래 메시지가 채워져 바로 편집할 수 있습니다. 여러 줄 메시지도 붙여넣을 수 있으며, 첫 줄 다음은 설명이 됩니다.", "Marca Enmendar el último commit bajo el mensaje: se rellena el mensaje anterior, listo para editar. También puedes pegar un mensaje de varias líneas; lo que sigue a la primera pasa a la descripción.", "Cochez Amender le dernier commit sous le message : l’ancien message est repris, prêt à être modifié. Vous pouvez aussi coller un message de plusieurs lignes ; la suite de la première devient la description."},
+	}
+}
+
+func addCommitAmendWords(all catalogSet) {
+	for i, language := range [...]string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
+		for english, translated := range commitAmendTranslations() {
+			all[language][english] = translated[i]
+		}
+	}
+}
+
+func init() { register(addCommitAmendWords) }

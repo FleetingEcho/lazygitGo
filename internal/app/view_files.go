@@ -42,9 +42,16 @@ func (a *app) sayWhyNoCommit() {
 		notice.description = tr("The working copy changed. Review your draft before applying it.")
 	case a.jjMode():
 		notice.title = "Write a commit message first"
+	case a.commitAmend && a.amend.loading:
+		notice.title = "Loading the full commit message…"
 	case hasConflictedFiles(a.snapshot.Files):
 		notice.title = "Resolve the conflicts first"
 		notice.description = tr("A file with conflicts cannot be committed. Resolve and stage it, then commit again.")
+	case a.commitAmend && !a.amendHasChanges():
+		notice.title = "The last commit would stay as it is"
+		notice.description = tr("Change its message or stage a file, then amend again.")
+	case a.commitAmend:
+		notice.title = "Write a commit message first"
 	case len(a.snapshot.Files) == 0 && !a.mergeCommitReady():
 		notice.title = "There is nothing to commit"
 		notice.description = tr("No file has changed since the last commit.")
@@ -60,10 +67,12 @@ func (a *app) sayWhyNoCommit() {
 // beginAmendLastCommit commits the staged changes into the latest commit.
 func (a *app) beginAmendLastCommit() { a.commitStaged(false, true) }
 
-// openCommitForm shows the commit editor. Whether it amends belongs to this
-// opening only, so a form closed without committing leaves nothing behind.
+// openCommitForm shows the commit editor, which shares the commit box's message
+// and its tick. amend sets the tick.
 func (a *app) openCommitForm(amend bool) {
-	a.commitAmend = amend
+	if amend {
+		a.setCommitAmend(true)
+	}
 	a.showCommitForm = true
 }
 
@@ -82,14 +91,17 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 		})
 		return
 	}
-	if a.actionBusy || strings.TrimSpace(a.commitSummary) == "" || (!hasStagedFiles(a.snapshot.Files) && !a.mergeCommitReady()) ||
+	if skipHooks && a.commitAmend {
+		return // the message is the last commit's, not one for a new commit
+	}
+	if a.actionBusy || strings.TrimSpace(a.commitSummary) == "" || !a.commitHasContent() ||
 		a.mergeInProgress() && hasConflictedFiles(a.snapshot.Files) {
 		a.sayWhyNoCommit()
 		return
 	}
 	summary := strings.TrimSpace(a.commitSummary)
 	body := strings.TrimSpace(a.commitBody)
-	amend := (amendLast || a.showCommitForm && a.commitAmend) && !skipHooks
+	amend := (amendLast || a.commitAmend) && !skipHooks
 	message := trf("Committed %s", summary)
 	if amend {
 		message = trf("Amended %s", summary)
@@ -101,9 +113,11 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 			}
 			return requireChangesSession(session).Commit(ctx, summary, body, amend)
 		}, func() {
-			a.commitSummary = ""
-			a.commitBody = ""
-			a.commitAmend = false
+			if a.commitAmend {
+				a.finishCommitAmend()
+			} else {
+				a.setCommitWords(commitWords{})
+			}
 			a.showCommitForm = false
 		})
 	}
@@ -733,21 +747,24 @@ func (a *app) commitFormModal() {
 					summary.ReplaceText(0, math.MaxInt, text)
 				})
 				jj := a.jjMode()
-				ui.Show(liveBool(func() bool { return a.commitAmend }), func() {
-					ui.Text(tr("Amend the latest commit")).Style(s.TextColor(s.Palette.Warning), s.FontWeight(s.Bold))
-				})
+				if !jj {
+					ui.Row().Children(a.commitAmendCheckbox)
+				}
 				title, body := bind(&a.commitSummary), bind(&a.commitBody)
 				if jj {
 					title, body = bindFunc(a.jjTitle, a.editJJTitle), bindFunc(a.jjBody, a.editJJBody)
 				}
 				summary = textInput(title).Placeholder(tr("Describe the change"))
+				a.splitsPastedMessage(summary)
+				summary.Disabled(liveBool(func() bool { return a.amend.loading }))
 				recordedField(summary.Element).Label(tr("Summary")).AutoFocus().
 					DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
 				summary.OnSubmit(handler(func() {
 					a.commitFromForm()
 				}))
 				a.commitSummaryCounter()
-				textArea(body).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240))
+				textArea(body).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240)).
+					Disabled(liveBool(func() bool { return a.amend.loading }))
 				a.identityWarningView()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(tr("Esc closes this form")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
@@ -761,8 +778,7 @@ func (a *app) commitFormModal() {
 								a.jjWrite(false)
 							}))
 					}
-					navPrimaryButton(tr("Commit")).Disabled(live(func() bool { return !a.canCommitForm() })).
-						OnClick(handler(a.commitFromForm))
+					a.commitActionButton(func() bool { return !a.canCommitForm() }, a.commitFromForm)
 				})
 			}, func(back ui.Element) {
 				back.OverlayShortcut(ui.Ctrl, ui.KeyEnter, handler(func() {

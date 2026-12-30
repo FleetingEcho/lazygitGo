@@ -218,7 +218,11 @@ func (a *app) writesUnsent() bool {
 	written := func(texts ...string) bool {
 		return slices.ContainsFunc(texts, func(text string) bool { return strings.TrimSpace(text) != "" })
 	}
-	if message := a.commitSummary + "\n" + a.commitBody; written(message) && message != a.mergeSeededText {
+	if a.commitAmend {
+		if !a.amend.draft.empty() || !a.amend.loading && !a.commitWords().same(a.amend.filled) {
+			return true
+		}
+	} else if message := a.commitSummary + "\n" + a.commitBody; written(message) && message != a.mergeSeededText {
 		return true
 	}
 	cr := &a.changeRequests

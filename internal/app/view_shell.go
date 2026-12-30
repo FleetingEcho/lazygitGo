@@ -676,9 +676,41 @@ func (a *app) headerViewWithID(keyboardID string) {
 		// After the branch and its counts, so that nothing moves as it comes.
 		a.workingBadge()
 		a.workingLine()
-		ui.Row().Style(s.Grow(1), s.Justify(s.End), s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.headerButtons)
+		a.headerRoom()
+		ui.Row().Style(s.NoShrink(true), s.Justify(s.End), s.Align(s.Center), s.Gap(iconButtonGap)).Children(a.headerButtons)
 	})
 }
+
+// headerRoom is the empty space of the header, between what it says and its
+// buttons. Fetch, Pull and Push have their words while they fit in it.
+func (a *app) headerRoom() {
+	space := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+	size := space.Size()
+	ui.Watch(live(func() bool { return a.syncWordsFit(size.Get().Width) }), func(fit, _ bool) {
+		if a.syncWordsHidden == fit {
+			a.syncWordsHidden = !fit
+			redraw()
+		}
+	})
+}
+
+// syncWordsFit says whether the words fit, with room being free now. Words that
+// show stay until nothing is left; to come back they need more than their own
+// width, so that a header at the limit does not go back and forth.
+func (a *app) syncWordsFit(room float32) bool {
+	if !a.syncWordsHidden {
+		return room >= 4
+	}
+	need := float32(40)
+	for id, word := range map[string]string{"fetch": "Fetch", "pull": "Pull", "push": "Push"} {
+		if a.headerActionVisible(id) {
+			need += textWidth(tr(word), 0) + 10
+		}
+	}
+	return room >= need
+}
+
+func (a *app) syncNamed() bool { return a.settings.SyncWords && !a.syncWordsHidden }
 
 // headerCheckout is what the header says about the checkout.
 type headerCheckout struct {
@@ -904,7 +936,7 @@ func (a *app) headerButtons() {
 			iconButton("Command Palette", "Search commands ("+cmdShortcutChord()+"+Shift+P)", searchIcon, nil, a.showCommandPalette)
 		})
 	})
-	group(2, a.syncButtons)
+	group(2, func() { ui.DynamicOn(live(a.syncNamed), a.syncButtons) })
 	group(3, func() {
 		a.refreshButton()
 		shown(editorVisible, a.editorButton)
@@ -916,8 +948,8 @@ func (a *app) headerButtons() {
 }
 
 // syncButtons fetch, pull and push, for the header and for the card beside the
-// terminals.
-func (a *app) syncButtons() {
+// terminals. named puts their words beside the icons.
+func (a *app) syncButtons(named bool) {
 	action := a.repositoryActionShown
 	shown := func(when func() bool, button func()) { ui.Show(liveBool(when), button) }
 	noRemote := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 }
@@ -946,13 +978,13 @@ func (a *app) syncButtons() {
 			}
 			if !failed {
 				shown(action("fetch"), func() {
-					syncIconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.beginFetch).
+					syncButton("Fetch", "Fetch from the remotes", fetchIcon, named, noRemote, a.beginFetch).
 						Tooltip(live(func() string { return noRemoteTip(a, tr("Fetch from the remotes")) }))
 				})
 				return
 			}
 			shown(action("fetch"), func() {
-				syncIconButton("Fetch", "Fetch from the remotes", fetchIcon, noRemote, a.beginFetch).
+				syncButton("Fetch", "Fetch from the remotes", fetchIcon, named, noRemote, a.beginFetch).
 					Tooltip(live(func() string {
 						return trf("Fetch failed: %s\nClick to try again.", fetchErrorSummary(a.fetchFailure()))
 					})).
@@ -966,7 +998,7 @@ func (a *app) syncButtons() {
 		// While the remote is asked, the header says so, in place of a dialog
 		// that might only close again.
 		shown(action("pull"), func() {
-			syncIconButton("Pull", "Pull from the upstream branch", pullIcon,
+			syncButton("Pull", "Pull from the upstream branch", pullIcon, named,
 				func() bool { return noRemote() || a.pullChecking() }, a.confirmPull).
 				Tooltip(live(func() string {
 					if a.pullChecking() {
@@ -975,7 +1007,7 @@ func (a *app) syncButtons() {
 					return noRemoteTip(a, tr("Pull from the upstream branch"))
 				}))
 		})
-		a.pushButton(action("push"))
+		a.pushButton(action("push"), named)
 	})
 }
 
@@ -993,10 +1025,10 @@ func (a *app) repositoryActionShown(id string) func() bool {
 
 // pushButton is the header's Push. Unlike Fetch and Pull it stays usable in a
 // repository with no remote yet, where pressing it asks for one.
-func (a *app) pushButton(shown func() bool) {
+func (a *app) pushButton(shown func() bool, named bool) {
 	ui.Show(liveBool(shown), func() {
 		disabled := func() bool { return a.actionBusy || len(a.snapshot.Remotes) == 0 && !a.pushNeedsRemote() }
-		syncIconButton("Push", "Push to the remote", pushIcon, disabled, a.confirmPush).
+		syncButton("Push", "Push to the remote", pushIcon, named, disabled, a.confirmPush).
 			Tooltip(live(func() string {
 				if a.pushNeedsRemote() {
 					return tr("Add a remote to push this repository and share it.")

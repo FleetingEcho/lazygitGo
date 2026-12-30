@@ -458,6 +458,7 @@ func (a *app) filesView() {
 	ui.Watch(uiRevision().Get, func(_, _ int) {
 		a.syncChangesPane()
 		a.requestReviewedFiles()
+		a.followCommitAmend()
 		a.seedMergeMessage()
 	})
 	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
@@ -1090,7 +1091,7 @@ func (a *app) changesCommitMenu(menu *ui.Menu) {
 		a.beginAmendLastCommit()
 	}))
 	menu.Item(tr("Commit without hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
-		Disabled(!a.canCommit()).OnClick(handler(a.beginCommitWithoutHooks))
+		Disabled(!a.canCommit() || a.commitAmend).OnClick(handler(a.beginCommitWithoutHooks))
 	menu.Separator()
 	menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
 		Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
@@ -1146,17 +1147,26 @@ func (a *app) changesViewMenu(menu *ui.Menu) {
 	a.fileTreeMenuItems(menu, changeFilePaths(a.snapshot.Files), fileTreeMergeScope, fileTreeStagedScope, fileTreeChangesScope)
 }
 
-// commitBox keeps the commit message and action on one line. The destination
-// branch stays in the input tooltip instead of spending a second row on text.
+// commitBox keeps the commit message and action on one line, over the line with
+// its options. The destination branch stays in the input tooltip.
 func (a *app) commitBox() {
-	ui.Row().Style(s.Align(s.Center), s.Padding(8), s.Gap(8), s.Background(s.Palette.Surface),
+	ui.Column().Style(s.Padding(8), s.Gap(6), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
 		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+		a.commitBoxMessage()
+		a.commitBoxOptions()
+	})
+}
+
+func (a *app) commitBoxMessage() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Padding(0, 4, 0, 10),
 			s.Height(34), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			cockpitRadius(0), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 			input := ui.TextInputBase(bind(&a.commitSummary)).Placeholder(tr("Commit message"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
+			a.splitsPastedMessage(input)
+			input.Disabled(liveBool(func() bool { return a.amend.loading }))
 			recordedField(input.Element).Label(tr("Commit message")).Tooltip(live(func() string {
 				branch := a.snapshot.Branch
 				if branch == "" {
@@ -1167,14 +1177,30 @@ func (a *app) commitBox() {
 			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
 				live(func() bool { return a.actionBusy }), func() { a.openCommitForm(false) })
 		})
-		navPrimaryButton(tr("Commit")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canCommit() })).
+		a.commitActionButton(func() bool { return !a.canCommit() }, a.beginCommit).Style(s.NoShrink(true)).
 			Tooltip(live(func() string {
+				if a.commitAmend {
+					return tr("Amend last commit")
+				}
 				if a.commitBlockedByOperation() {
 					return trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)
 				}
 				return tr("Commit the staged changes")
-			})).OnClick(handler(a.beginCommit))
+			}))
 	})
+}
+
+// commitActionButton says what pressing it does: commit, or amend.
+func (a *app) commitActionButton(disabled func() bool, run func()) ui.Element {
+	word := live(func() string {
+		if a.commitAmend {
+			return tr("Amend")
+		}
+		return tr("Commit")
+	})
+	button := navPrimaryButton("").Label(word).Disabled(live(disabled)).OnClick(handler(run))
+	button.Children(func() { ui.Text(word).Style(s.SingleLine(true)) })
+	return button
 }
 
 // commitKeyFromText commits from the message field. The page's keys are off while
@@ -1208,7 +1234,7 @@ func (a *app) canCommit() bool {
 		return false
 	}
 	return !a.actionBusy && !a.commitBlockedByOperation() && strings.TrimSpace(a.commitSummary) != "" &&
-		(hasStagedFiles(a.snapshot.Files) || a.mergeCommitReady())
+		a.commitHasContent()
 }
 
 // changesFilter is the quick file search and the untracked files toggle.
@@ -1754,6 +1780,7 @@ func (a *app) jjCommitBox() {
 			cockpitRadius(0), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 			input := ui.TextInputBase(bindFunc(a.jjTitle, a.editJJTitle)).Placeholder(tr("Description"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
+			a.splitsPastedMessage(input)
 			input.Disabled(liveBool(func() bool { return a.actionBusy }))
 			recordedField(input.Element).Label(tr("Description")).
 				Tooltip(tr("Description of the working-copy commit")).
@@ -1767,6 +1794,7 @@ func (a *app) jjCommitBox() {
 			Tooltip(tr("Finish the working-copy commit with this description and start a new one")).
 			OnClick(handler(func() { a.jjWrite(true) }))
 	})
+	a.commitDescriptionNote(a.jjBody)
 }
 
 // jj keeps one description; its first line is the title and the rest, past the

@@ -99,7 +99,7 @@ var settingRules = func() map[string]settingRule {
 		"ConflictActionStyle", "HunkButtonWording", "ConflictResolverOff", "NoFoldSingleFolders", "NoHighlightChanges", "HideDiffTabs",
 		"GraphRowsCompact", "HistoryRowsCompact", "AuthorHighlights", "CommitsStacked", "HideCommitTree", "HideCommitTypeTags", "HideCommitLines", "CommitTagRules", "GraphAllBranches", "GraphTopological", "ContributorsList",
 		"GroupBranches", "BranchConflictMarks", "HideUserBanner", "HideUserBannerEmail", "HideHomeEmail", "VisibleSections", "CountSections", "SectionOrder",
-		"OpenRepositoriesOnOverview", "StartSection", "TerminalDock", "HiddenHeaderActions", "HiddenStatusActions", "ResourceRefresh",
+		"OpenRepositoriesOnOverview", "StartSection", "TerminalDock", "SyncWords", "HiddenHeaderActions", "HiddenStatusActions", "ResourceRefresh",
 		"HiddenRequestParts")
 	portable(transferBehavior, "IgnoreUntracked", "CommitTypeLanguage", "CloneOverSSH", "QuitOnClose", "KeepTerminals", "RestoreTerminals", "OpenSpaceOnly", "ResumeAgentsOff", "TerminalHistory", "TerminalPrefix", "AgentPrograms", "AgentSoundsOff", "AgentSoundsWatched", "AgentWaitingSound", "AgentDoneSound", "CopyToastsOff", "CardUsageHidden", "CardStaysOpen", "CardTabOrder", "CardTabsHidden", "TerminalTransparency", "TerminalCopyOnSelect", "TerminalRightClickPaste", "TerminalFadeSplits", "TerminalOptionKey", "RestoreWorkspace", "RepositoryLimit", "RecentLimit", "RecentVisible",
 		"DisableShortcutToasts", "AutoFetchInterval", "FetchPrune", "DisableJJ", "GitInitOfferHidden", "SearchExcludedDirectories",

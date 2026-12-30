@@ -160,3 +160,30 @@ func TestEveryToolbarActionCanBeHidden(t *testing.T) {
 		}
 	}
 }
+
+// Fetch, Pull and Push are icons, and have words too when the user asks for them
+// and the header has room.
+func TestSyncButtonsHaveWordsWhereTheyFit(t *testing.T) {
+	h := menuTestApp(t)
+	width := func() float32 {
+		t.Helper()
+		for range 4 {
+			h.refresh()
+		}
+		return requireRect(t, h.tester, "Refresh").X - requireRect(t, h.tester, "Fetch").X
+	}
+	icons := width()
+	h.app.settings.SyncWords = true
+	wide := width()
+	if wide <= icons+60 {
+		t.Fatalf("Fetch, Pull and Push take %v with words and %v without", wide, icons)
+	}
+	h.tester.Resize(460, 800)
+	if got := width(); got != icons || !h.app.syncWordsHidden {
+		t.Errorf("in a narrow window they take %v, want %v", got, icons)
+	}
+	h.tester.Resize(1280, 800)
+	if got := width(); got != wide {
+		t.Errorf("back in a wide window they take %v, want %v", got, wide)
+	}
+}

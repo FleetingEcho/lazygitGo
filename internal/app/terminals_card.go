@@ -890,7 +890,7 @@ func (a *app) cardHeader(c *terminalsCard) {
 		ui.Show(live(func() bool {
 			return !a.editorOnlyWorkspace() && a.anyHeaderActionVisible("fetch", "pull", "push", "refresh")
 		}), func() {
-			a.syncButtons()
+			a.syncButtons(false)
 			a.refreshButton()
 			toolbarSeparator()
 		})

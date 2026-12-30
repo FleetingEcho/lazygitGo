@@ -569,6 +569,8 @@ type appSettings struct {
 	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
+	// SyncWords puts words beside the icons of the header's Fetch, Pull and Push.
+	SyncWords bool `json:"syncWords,omitempty"`
 	// HiddenHeaderActions and HiddenStatusActions hide individual global
 	// buttons. Nil shows every action.
 	HiddenHeaderActions []string `json:"hiddenHeaderActions,omitempty"`

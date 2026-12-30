@@ -1182,7 +1182,10 @@ type app struct {
 	// live updates, so retries do not repeat it.
 	repositoryWatchWarnedRoot string
 
-	showCommitForm bool
+	// syncWordsHidden leaves the words of Fetch, Pull and Push out of a header
+	// too narrow for them.
+	syncWordsHidden bool
+	showCommitForm  bool
 	// showCommitPattern is the modal that sets the commit format check; the
 	// draft is what it edits, and the compiled pattern is kept for the frames.
 	showCommitPattern   bool
@@ -1229,6 +1232,7 @@ type app struct {
 	jjCommand   string
 	commitBody  string
 	commitAmend bool
+	amend       commitAmendState
 	// commitChecking holds a second commit back while the staged changes are
 	// being looked over for the first.
 	commitChecking bool

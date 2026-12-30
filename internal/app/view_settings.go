@@ -2008,6 +2008,11 @@ func (a *app) workspaceSettings() {
 				a.toolbarActionChoices(headerToolbarActions, func() []string { return a.settings.HiddenHeaderActions }, "Show %s in header", func(hidden []string) {
 					a.settings.HiddenHeaderActions = hidden
 				})
+				settingsSwitch("Show words on Fetch, Pull and Push", "The words beside the icons in the header. They are left out while the window is too narrow for them.",
+					bindFunc(func() bool { return a.settings.SyncWords }, func(on bool) {
+						a.settings.SyncWords = on
+						a.settingsChanged()
+					}))
 			})
 			settingsChoiceCard("Status bar", "Command, pull request, terminal, and help actions", func() {
 				a.toolbarActionChoices(statusToolbarActions, func() []string { return a.settings.HiddenStatusActions }, "Show %s in status bar", func(hidden []string) {
