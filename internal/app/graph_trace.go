@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"slices"
+
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -22,9 +25,15 @@ type graphTraceState struct {
 	// follow keeps the highlight on whichever commit is chosen; hash is the
 	// one commit highlighted when it does not.
 	follow bool
-	hash   string
-	mode   int
-	cache  graphTraceCache
+	// head keeps it on the branch checked out instead, and only on what that
+	// branch has: commits on top of it, not pulled yet, are not lit.
+	head bool
+	// goHead says the list is to go to HEAD, once it has it. finding is while
+	// Git looks for its place, and found once the list was read to there.
+	goHead, finding, found bool
+	hash                   string
+	mode                   int
+	cache                  graphTraceCache
 	// branches are those holding the highlighted commit.
 	branches graphBranchesCache
 }
@@ -34,6 +43,7 @@ type graphTraceCache struct {
 	layout *graphLayoutData
 	hash   string
 	mode   int
+	head   bool
 	result *graphTraced
 }
 
@@ -52,6 +62,9 @@ func (t *graphTraced) edge(child, parent string) bool {
 
 // graphTraceHash is the commit the highlight is for now, empty for none.
 func (a *app) graphTraceHash() string {
+	if a.graphTrace.head {
+		return a.snapshot.HeadHash
+	}
 	if !a.graphTrace.follow {
 		return a.graphTrace.hash
 	}
@@ -62,7 +75,9 @@ func (a *app) graphTraceHash() string {
 	return ""
 }
 
-func (a *app) graphTracing() bool { return a.graphTrace.follow || a.graphTrace.hash != "" }
+func (a *app) graphTracing() bool {
+	return a.graphTrace.follow || a.graphTrace.head || a.graphTrace.hash != ""
+}
 
 // toggleGraphTrace follows hash, or stops if it is already the one followed.
 func (a *app) toggleGraphTrace(hash string) {
@@ -70,10 +85,154 @@ func (a *app) toggleGraphTrace(hash string) {
 		a.clearGraphTrace()
 		return
 	}
-	a.graphTrace.hash = hash
+	a.graphTrace.head, a.graphTrace.goHead, a.graphTrace.hash = false, false, hash
 }
 
-func (a *app) clearGraphTrace() { a.graphTrace.follow, a.graphTrace.hash = false, "" }
+// toggleGraphTraceHead follows the branch checked out and goes to its newest
+// commit, or stops.
+func (a *app) toggleGraphTraceHead() {
+	on := !a.graphTrace.head
+	a.clearGraphTrace()
+	a.graphTrace.head, a.graphTrace.goHead, a.graphTrace.found = on, on, false
+	if !on || a.graphHeadRow() >= 0 {
+		a.goToGraphHead()
+		return
+	}
+	// A filter may leave HEAD out, so that it would never be found.
+	if query := &a.graphFilter; !query.narrows() || commitFilterNarrows(query.applied) && !query.defaulted {
+		a.openGraphAllBranches()
+		return
+	}
+	a.goToGraphHead()
+}
+
+// goToGraphHead chooses HEAD's row and scrolls to it, once toggleGraphTraceHead
+// asked for it. Where many commits of other branches are newer, HEAD is not in
+// the list yet: the commits around it are read, and this is called again when
+// they are there.
+func (a *app) goToGraphHead() {
+	if !a.graphTrace.goHead {
+		return
+	}
+	if row := a.graphHeadRow(); row >= 0 {
+		a.graphTrace.goHead = false
+		a.commitList.chooseRow(row)
+		a.commitList.ScrollTo(row, s.Center)
+		return
+	}
+	query := &a.graphFilter
+	switch {
+	case query.loading || a.graphTrace.finding:
+	case query.err != "" || a.graphTrace.found:
+		// It was read and is not there: the history moved meanwhile.
+		a.graphTrace.goHead = false
+	default:
+		a.findGraphHead()
+	}
+}
+
+const (
+	// graphHeadBelow is how many commits below HEAD are read with it.
+	graphHeadBelow = 200
+	// graphHeadAround is how many are read on each side of a HEAD so far down
+	// that those above it are left out.
+	graphHeadAround = 1000
+)
+
+// findGraphHead asks Git how far down HEAD is and reads the list to there at
+// once, rather than page after page.
+func (a *app) findGraphHead() {
+	finder, ok := a.session.(interface {
+		CommitPosition(context.Context, repository.CommitFilter, string) (int, error)
+	})
+	if !ok || a.jjMode() {
+		a.readOnToGraphHead()
+		return
+	}
+	filter := a.graphFilter.applied
+	filter.Order = a.graphCommitOrder()
+	generation, token, head := a.generation, a.graphFilter.token, a.snapshot.HeadHash
+	a.graphTrace.finding = true
+	ctx := a.snapshot.ReadContext(a.repositoryWork.Context())
+	go func() {
+		defer a.recoverBackground()
+		at, err := finder.CommitPosition(ctx, filter, head)
+		a.update(func() {
+			a.graphTrace.finding = false
+			switch {
+			case !a.graphTrace.goHead || generation != a.generation || a.workspaceTab != sectionGraph:
+				a.graphTrace.goHead = false
+			case token != a.graphFilter.token || head != a.snapshot.HeadHash:
+				// The list was read again meanwhile. It is looked for anew.
+			case err != nil:
+				a.readOnToGraphHead()
+			case at < 0:
+				a.graphTrace.goHead = false
+			default:
+				a.graphTrace.found = true
+				a.readGraphAround(at)
+			}
+		})
+	}()
+}
+
+// readGraphAround reads the Graph's list so that it has the commit at row at.
+func (a *app) readGraphAround(at int) {
+	query := &a.graphFilter
+	held := 0
+	if at < commitPageLimit {
+		// Near enough to hold everything above it too.
+		if query.base == 0 {
+			held = len(query.matches)
+		}
+		query.base, query.limit = 0, at+1+graphHeadBelow
+	} else {
+		query.base, query.limit = at-graphHeadAround, 2*graphHeadAround
+	}
+	a.readCommitQueries(commitHashAt(a.visibleCommits(), a.selectedCommit), false, held, sectionGraph)
+	query.paging = query.loading
+}
+
+// readOnToGraphHead reads a further page, where HEAD's place is not known.
+func (a *app) readOnToGraphHead() {
+	if !a.graphFilter.more {
+		a.graphTrace.goHead = false
+		return
+	}
+	a.requestMoreFilteredCommits(sectionGraph)
+}
+
+// graphHeadRow is the row of HEAD in the list, or -1.
+func (a *app) graphHeadRow() int {
+	return slices.IndexFunc(a.visibleCommits(), func(commit repository.Commit) bool { return commit.Hash == a.snapshot.HeadHash })
+}
+
+func (a *app) clearGraphTrace() {
+	a.graphTrace.follow, a.graphTrace.head, a.graphTrace.goHead, a.graphTrace.hash = false, false, false, ""
+}
+
+// graphHeadMenuItem highlights the branch checked out from any commit's menu,
+// without looking for it first.
+func (a *app) graphHeadMenuItem(m *ui.Menu) {
+	if a.snapshot.HeadHash == "" {
+		return
+	}
+	name := a.followedRef()
+	if name == "" {
+		// The branches are not read yet. Git calls a detached HEAD "(no branch)".
+		if name = a.snapshot.Branch; name == "" || name == "(no branch)" {
+			name = "HEAD"
+		}
+	}
+	if runes := []rune(name); len(runes) > 32 {
+		name = string(runes[:31]) + "…"
+	}
+	label := trf("Highlight current branch (%s)", name)
+	if a.graphTrace.head {
+		label = tr("Stop highlighting")
+	}
+	m.Item(label).OnClick(handler(a.toggleGraphTraceHead))
+}
 
 // graphTraceFor returns what to light in the listed commits, or nil when
 // nothing is followed, the followed commit not being in the list included: a
@@ -89,16 +248,16 @@ func traceOf(trace *graphTraceState, hash string, commits []repository.Commit, l
 		return nil
 	}
 	cached := &trace.cache
-	if cached.layout == layout && cached.hash == hash && cached.mode == trace.mode {
+	if cached.layout == layout && cached.hash == hash && cached.mode == trace.mode && cached.head == trace.head {
 		return cached.result
 	}
 	var result *graphTraced
 	if trace.mode == graphTraceRelated {
-		result = traceRelated(commits, hash)
+		result = traceRelated(commits, hash, !trace.head)
 	} else {
-		result = traceLine(commits, layout, hash)
+		result = traceLine(commits, layout, hash, !trace.head)
 	}
-	*cached = graphTraceCache{layout: layout, hash: hash, mode: trace.mode, result: result}
+	*cached = graphTraceCache{layout: layout, hash: hash, mode: trace.mode, head: trace.head, result: result}
 	return result
 }
 
@@ -112,8 +271,8 @@ func commitIndex(commits []repository.Commit) map[string]int {
 
 // traceRelated lights every ancestor and every descendant of hash. The commits
 // are newest first with parents after their children, so one pass each way
-// reaches them all.
-func traceRelated(commits []repository.Commit, hash string) *graphTraced {
+// reaches them all. Without up only the ancestors are lit.
+func traceRelated(commits []repository.Commit, hash string, up bool) *graphTraced {
 	at := commitIndex(commits)
 	start, ok := at[hash]
 	if !ok {
@@ -131,6 +290,9 @@ func traceRelated(commits []repository.Commit, hash string) *graphTraced {
 			ancestors[parent] = true
 			t.edges[[2]string{commit.Hash, parent}] = true
 		}
+	}
+	if !up {
+		return t
 	}
 	// Up: whatever is built on hash. Only the parent that leads back to it is
 	// lit, so a merge's other side stays grey.
@@ -191,8 +353,8 @@ func traceTrunk(commits []repository.Commit, at map[string]int) map[string]bool 
 // is the branch the commit was made on. Up it follows the child that continues
 // that line: the trunk's next commit on the trunk, else the one drawn in the
 // same colour; where the line stops because it was merged, it goes on through
-// the merge.
-func traceLine(commits []repository.Commit, layout *graphLayoutData, hash string) *graphTraced {
+// the merge. Without up it ends at hash.
+func traceLine(commits []repository.Commit, layout *graphLayoutData, hash string, up bool) *graphTraced {
 	at := commitIndex(commits)
 	start, ok := at[hash]
 	if !ok {
@@ -209,6 +371,9 @@ func traceLine(commits []repository.Commit, layout *graphLayoutData, hash string
 		}
 		t.commits[parent] = true
 		i = next
+	}
+	if !up {
+		return t
 	}
 	// firsts holds the children that continue from a commit, merges those that
 	// took it in as another parent; both nearest the commit last.
@@ -267,11 +432,19 @@ func (a *app) graphTraceBar() {
 			// the choice and the close button go to a second line.
 			ui.Row().Style(s.Grow(1), s.Basis(130), s.MinWidth(0), s.Gap(8), s.Align(s.Center), s.Overflow(s.Clip)).Children(func() {
 				ui.Icon(branchIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Accent), s.NoShrink(true))
-				ui.DynamicOn(live(a.graphTraceHash), func(hash string) {
+				type shown struct {
+					hash  string
+					going bool
+				}
+				ui.DynamicOn(live(func() shown { return shown{a.graphTraceHash(), a.graphTrace.goHead} }), func(now shown) {
+					hash := now.hash
 					if hash == "" {
 						return
 					}
 					subject := a.graphTraceSubject(hash)
+					if now.going {
+						subject = tr("Loading older commits…")
+					}
 					ui.Text(shortCommitHash(hash)).
 						Style(smallText(1), s.Font(a.settings.BufferFont), s.TextColor(s.Palette.Accent), s.SingleLine(true), s.NoShrink(true))
 					ui.Text(subject).Tooltip(subject).

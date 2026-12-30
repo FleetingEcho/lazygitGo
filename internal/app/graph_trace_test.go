@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -54,15 +55,15 @@ func TestGraphTraceLineAndRelated(t *testing.T) {
 		{"m1", []string{"m0", "m1", "m2", "m3"}, []string{"m0", "m1", "m2", "m3", "open", "t1", "t2"}},
 		{"open", []string{"m0", "m1", "open"}, []string{"m0", "m1", "open"}},
 	} {
-		if got := litCommits(traceLine(commits, layout, tc.from)); !slices.Equal(got, tc.line) {
+		if got := litCommits(traceLine(commits, layout, tc.from, true)); !slices.Equal(got, tc.line) {
 			t.Errorf("line of %s = %v, want %v", tc.from, got, tc.line)
 		}
-		if got := litCommits(traceRelated(commits, tc.from)); !slices.Equal(got, tc.related) {
+		if got := litCommits(traceRelated(commits, tc.from, true)); !slices.Equal(got, tc.related) {
 			t.Errorf("related to %s = %v, want %v", tc.from, got, tc.related)
 		}
 	}
 	// The merge's other side is not part of main's line.
-	if line := traceLine(commits, layout, "m2"); line.edge("m3", "t2") || !line.edge("m3", "m2") {
+	if line := traceLine(commits, layout, "m2", true); line.edge("m3", "t2") || !line.edge("m3", "m2") {
 		t.Errorf("edges of main's line = %v", line.edges)
 	}
 }
@@ -261,5 +262,182 @@ func TestTheGraphKeepsItsPlace(t *testing.T) {
 		if at, last := h.app.commitList.Visible(); at > first+2 || last < first {
 			t.Fatalf("the list moved from row %d to %d..%d", first, at, last)
 		}
+	}
+}
+
+// The branch checked out can be highlighted from any commit's menu. What is on
+// top of it, such as commits not pulled yet, stays gray.
+func TestHighlightingTheCurrentBranchFromAnyCommit(t *testing.T) {
+	h, _ := historyHarness(t)
+	a := h.app
+	a.workspaceTab = sectionGraph
+	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+	a.snapshot.Commits, a.snapshot.HeadHash = traceHistory(), "m2"
+	a.snapshotSeq++
+	for range 4 {
+		h.refresh()
+	}
+	label := trf("Highlight current branch (%s)", a.followedRef())
+	choose := func(label string) {
+		t.Helper()
+		h.rightClick(t, "subject open")
+		h.chooseMenuItem(t, label)
+		h.refresh()
+	}
+	lit := func() []string {
+		layout, _ := a.graphLayoutFor(a.visibleCommits())
+		return litCommits(a.graphTraceFor(a.visibleCommits(), layout))
+	}
+	choose(label)
+	if got := lit(); !slices.Equal(got, []string{"m0", "m1", "m2"}) {
+		t.Errorf("the line of HEAD = %v", got)
+	}
+	// The highlight goes along with a checkout, and everything merged into the
+	// branch is related to it.
+	a.snapshot.HeadHash, a.graphTrace.mode = "m3", graphTraceRelated
+	if got := lit(); !slices.Equal(got, []string{"m0", "m1", "m2", "m3", "t1", "t2"}) {
+		t.Errorf("related to HEAD = %v", got)
+	}
+	// Another commit's branch takes its place.
+	choose("Highlight this branch")
+	if a.graphTrace.head || a.graphTraceHash() != "open" {
+		t.Errorf("highlighted %+v", a.graphTrace)
+	}
+	choose(label)
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	if a.graphTracing() {
+		t.Error("Escape did not stop the highlight")
+	}
+}
+
+func TestHighlightingTheCurrentBranchGoesToIt(t *testing.T) {
+	h, _ := historyHarness(t)
+	a := h.app
+	a.workspaceTab = sectionGraph
+	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+	var commits []repository.Commit
+	for i := range 200 {
+		hash := fmt.Sprintf("other%03d", i)
+		commits = append(commits, repository.Commit{Hash: hash, ShortHash: hash, Subject: "subject " + hash, Parents: []string{fmt.Sprintf("other%03d", i+1)}})
+	}
+	commits[199].Parents = []string{"m0"}
+	a.snapshot.Commits, a.snapshot.HeadHash = append(commits, traceHistory()...), "m2"
+	a.snapshotSeq++
+	a.graphHeadSeen = "m2"
+	a.selectedCommit = 0
+	a.commitList.ScrollTo(0, s.Start)
+	for range 4 {
+		h.refresh()
+	}
+	h.rightClick(t, "subject other003")
+	h.chooseMenuItem(t, trf("Highlight current branch (%s)", a.followedRef()))
+	for range 4 {
+		h.refresh()
+	}
+	if got := a.visibleCommits()[a.selectedCommit].Hash; got != "m2" {
+		t.Errorf("the chosen commit is %s", got)
+	}
+	if _, shown := h.tester.AccessByRole(ui.RoleListItem, "subject m2"); !shown {
+		t.Error("the list did not go to the current branch")
+	}
+}
+
+// The branch checked out can be far below the newest commits of the others, or
+// left out by a filter. It is found all the same.
+func TestHighlightingTheCurrentBranchReadsOnToIt(t *testing.T) {
+	for name, test := range map[string]struct {
+		newer  int
+		filter repository.CommitFilter
+	}{
+		"every branch": {newer: 400},
+		"filtered":     {newer: 400, filter: repository.CommitFilter{Query: "busy 39"}},
+		// So far down that the newest commits are left out of the list.
+		"very far": {newer: commitPageLimit + 100},
+	} {
+		t.Run(name, func(t *testing.T) { testHighlightFarHead(t, test.newer, test.filter) })
+	}
+}
+
+func testHighlightFarHead(t *testing.T, newer int, filter repository.CommitFilter) {
+	root := t.TempDir()
+	run := func(stdin string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		cmd.Stdin = strings.NewReader(stdin)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	var history strings.Builder
+	add := func(branch, from, subject string, at int) {
+		fmt.Fprintf(&history, "commit refs/heads/%s\nmark :%d\ncommitter Test <test@example.com> %d +0000\ndata %d\n%s\n", branch, at+1, 1700000000+at*60, len(subject), subject)
+		if from != "" {
+			fmt.Fprintf(&history, "from %s\n", from)
+		}
+		history.WriteString("\n")
+	}
+	add("mine", "", "root", 0)
+	add("mine", "", "my newest commit", 1)
+	add("busy", ":1", "busy 0", 2)
+	for i := 1; i < newer; i++ {
+		add("busy", "", fmt.Sprintf("busy %d", i), i+2)
+	}
+	run("", "init", "-q", "--initial-branch=mine")
+	run(history.String(), "fast-import", "--quiet")
+	run("", "reset", "-q", "--hard")
+	head := run("", "rev-parse", "HEAD")
+
+	a := newApp(repository.Opener{})
+	a.pathUserData = t.TempDir()
+	a.path = root
+	updated := newUpdates()
+	a.update = updated.update
+	h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 1280, 800)}
+	t.Cleanup(h.tester.Close)
+	t.Cleanup(a.shutdown)
+	newest := fmt.Sprintf("busy %d", newer-1)
+	openFixture(t, h.tester)
+	h.settle(t)
+	a.setWorkspaceTab(sectionGraph)
+	a.openGraphAllBranches()
+	if commitFilterNarrows(filter) {
+		a.filterTarget, a.graphFilter.draft = sectionGraph, filter
+		a.applyCommitFilter()
+	}
+	h.waitFor(t, "the newest commits", func() bool {
+		commits := a.visibleCommits()
+		return !a.graphFilter.loading && len(commits) > 0 && commits[0].Subject == newest
+	})
+	if a.graphHeadRow() >= 0 {
+		t.Fatal("HEAD is in the first page: the test shows nothing")
+	}
+	reads := a.graphFilter.token
+	h.rightClick(t, newest)
+	h.chooseMenuItem(t, trf("Highlight current branch (%s)", "mine"))
+	h.waitFor(t, "HEAD in the list", func() bool { return !a.graphTrace.goHead && a.graphHeadRow() >= 0 })
+	for range 4 {
+		h.refresh()
+	}
+	if got := commitHashAt(a.visibleCommits(), a.selectedCommit); got != head {
+		t.Errorf("the chosen commit is %s, want %s", got, head)
+	}
+	if _, shown := h.tester.AccessByRole(ui.RoleListItem, "my newest commit"); !shown {
+		t.Error("the list did not go to the current branch")
+	}
+	if commitFilterNarrows(filter) {
+		reads++
+	}
+	if got := a.graphFilter.token - reads; got != 1 {
+		t.Errorf("the list was read %d times, want once", got)
+	}
+	if far := newer > commitPageLimit; far != (a.graphFilter.base > 0) {
+		t.Errorf("%d newer commits are left out", a.graphFilter.base)
+	}
+	layout, _ := a.graphLayoutFor(a.visibleCommits())
+	if got := len(litCommits(a.graphTraceFor(a.visibleCommits(), layout))); got != 2 {
+		t.Errorf("%d commits are lit, want the 2 of the branch", got)
 	}
 }

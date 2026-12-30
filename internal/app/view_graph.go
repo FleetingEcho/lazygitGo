@@ -20,8 +20,10 @@ func (a *app) graphView() {
 		a.readStaleCommits(sectionGraph)
 		seen := a.graphHeadSeen
 		a.selectGraphHead(a.visibleCommits())
+		going := a.graphTrace.goHead
+		a.goToGraphHead()
 		a.followGraphLane()
-		if seen != a.graphHeadSeen {
+		if seen != a.graphHeadSeen || going != a.graphTrace.goHead {
 			redraw()
 		}
 	})
