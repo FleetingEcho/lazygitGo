@@ -82,6 +82,8 @@ type graphTraced struct {
 	// color: those of HEAD's upstream not pulled yet, and those of HEAD's line
 	// that a highlight of listed commits leaves out.
 	ahead map[string]bool
+	// joined says that the lines through merges left out are in edges.
+	joined bool
 }
 
 func (t *graphTraced) commit(hash string) bool { return t == nil || t.commits[hash] }
@@ -165,7 +167,7 @@ func (a *app) traceGraphHead(mode int) {
 	if _, behind := a.headUpstream(); behind && !graphTraceOfWork(mode) && a.graphFilter.applied.Branch != "" {
 		// A branch's own list leaves out what it has not pulled.
 		a.graphTrace.goHead, a.graphTrace.found = true, false
-		a.openGraphAllBranches()
+		a.readGraphAllBranches(a.graphFilter.applied.NoMerges)
 		return
 	}
 	a.goToGraphCommit("")
@@ -180,7 +182,7 @@ func (a *app) goToGraphCommit(hash string) {
 	}
 	// A filter may leave HEAD out, so that it would never be found.
 	if query := &a.graphFilter; !query.narrows() || commitFilterNarrows(query.applied) && !query.defaulted {
-		a.openGraphAllBranches()
+		a.readGraphAllBranches(a.graphFilter.applied.NoMerges)
 		return
 	}
 	a.goToGraphHead()
@@ -201,7 +203,7 @@ func (a *app) goToGraphHead() {
 	}
 	query := &a.graphFilter
 	switch {
-	case query.loading || a.graphTrace.finding:
+	case query.loading || a.graphTrace.finding || a.graphMerges.loading:
 	case query.err != "" || a.graphTrace.found:
 		// It was read and is not there: the history moved meanwhile.
 		a.graphTrace.goHead = false
@@ -245,6 +247,8 @@ func (a *app) findGraphHead() {
 				// The list was read again meanwhile. It is looked for anew.
 			case err != nil:
 				a.readOnToGraphHead()
+			case at < 0 && a.graphFilter.applied.NoMerges:
+				a.toggleMerges(sectionGraph) // it is one of them, far down
 			case at < 0:
 				a.graphTrace.goHead = false
 			default:
@@ -289,10 +293,14 @@ func (a *app) graphGoal() string {
 	return a.snapshot.HeadHash
 }
 
-// graphHeadRow is the row of that commit in the list, or -1.
+// graphHeadRow is the row of that commit in the list, or -1. For a merge left
+// out it is the commit below.
 func (a *app) graphHeadRow() int {
-	goal := a.graphGoal()
-	return slices.IndexFunc(a.visibleCommits(), func(commit repository.Commit) bool { return commit.Hash == goal })
+	goal, commits := a.graphGoal(), a.visibleCommits()
+	if layout, _ := a.graphLayoutFor(commits); layout.whole != nil {
+		goal = layout.whole.shown(goal)
+	}
+	return slices.IndexFunc(commits, func(commit repository.Commit) bool { return commit.Hash == goal })
 }
 
 func (a *app) clearGraphTrace() {
@@ -331,6 +339,13 @@ func (a *app) graphHeadMenuItem(m *ui.Menu) {
 // nothing is followed, the followed commit not being in the list included: a
 // filter that left it out must not grey out everything else.
 func (a *app) graphTraceFor(commits []repository.Commit, layout *graphLayoutData) *graphTraced {
+	if whole := layout.whole; whole != nil {
+		traced := a.graphTraceFor(whole.commits, whole.layout)
+		if traced != nil && !traced.joined {
+			traced.join(commits, whole)
+		}
+		return traced
+	}
 	if !a.graphTrace.head {
 		return traceOf(&a.graphTrace, a.graphTraceHash(), commits, layout)
 	}
@@ -604,18 +619,7 @@ func (a *app) graphTraceBar() {
 	ui.Show(live(a.graphTracing), func() {
 		ui.Row().Style(s.MinWidth(0), s.Gap(6), s.Padding(5, 4, 5, 10), cornerRadius(8),
 			tintedChip(s.Palette.Accent, 0.09, 0.28)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(5)).Children(func() {
-				for _, group := range []int{graphChosenCommit, graphCurrentBranch} {
-					ui.Row().Style(s.Gap(10), s.Align(s.Center), s.MinWidth(0)).Children(func() {
-						a.graphTraceTitle(group)
-						a.graphTraceChoice(group)
-					})
-				}
-			})
-			ui.Column().Style(s.NoShrink(true), s.Justify(s.SpaceBetween), s.Gap(5)).Children(func() {
-				commitHeaderButton("Stop highlighting", "Stop highlighting (Esc)", closeIcon, a.clearGraphTrace)
-				commitHeaderButton("Back to top", "Back to the top of the list", toTopIcon, a.goToGraphTop)
-			})
+			a.graphTraceRows([]int{graphChosenCommit, graphCurrentBranch}, a.graphTraceChoice, a.goToGraphTop, a.clearGraphTrace)
 		})
 	})
 }
@@ -624,12 +628,7 @@ func (a *app) graphTraceBar() {
 // stay as they are.
 func (a *app) goToGraphTop() {
 	a.graphTrace.goHead = false
-	if a.graphFilter.narrows() && a.graphFilter.base > 0 {
-		// The newest were let go as the list was read further down.
-		a.restartCommitList(sectionGraph, repository.SnapshotCommitLimit)
-	}
-	a.commitList.ScrollTo(0, s.Start)
-	redraw()
+	a.goToCommitsTop(sectionGraph)
 }
 
 // The bar's two groups: what to light of the chosen commit, and of the branch
@@ -637,6 +636,11 @@ func (a *app) goToGraphTop() {
 const (
 	graphChosenCommit = iota
 	graphCurrentBranch
+	// historyCurrentBranch is the one row of History's bar.
+	historyCurrentBranch
+	// worktreeBranch is what the worktree chosen on the Worktrees page has out.
+	worktreeBranch
+	graphRowGroups
 )
 
 var graphTraceModes = [2][]int{
@@ -653,11 +657,18 @@ func (a *app) graphTraceChoice(group int) {
 			names = names[:1]
 		}
 	}
-	choice := ui.Segmented(bindFunc(func() int { return a.graphTraceChosen()[group] }, func(i int) { a.chooseGraphTrace(group, i) }), names...)
+	graphTraceSegments(func() int { return a.graphTraceChosen()[group] }, func(i int) { a.chooseGraphTrace(group, i) },
+		&a.graphTrace.keyed[group], label, names...)
+}
+
+// graphTraceSegments is one group of choices, the one in use in the accent
+// color. keyed is where the arrow keys write theirs.
+func graphTraceSegments(get func() int, set func(int), keyed *int, label string, names ...string) {
+	choice := ui.Segmented(bindFunc(get, set), names...)
 	for i := range names {
 		choice.Choice(i).Style(s.Checked(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText)))
 	}
-	recordedChoice(choice.Element, &a.graphTrace.keyed[group], len(names)).Label(label).Tooltip(label).Style(smallText(1), s.NoShrink(true))
+	recordedChoice(choice.Element, keyed, len(names)).Label(label).Tooltip(label).Style(smallText(1), s.NoShrink(true))
 }
 
 // graphTraceChosen is the choice each group shows, -1 in the one not in use.
@@ -672,96 +683,125 @@ func (a *app) graphTraceChosen() [2]int {
 	return chosen
 }
 
-// graphTraceBarRoom is how wide the pane is for a row's caption to stand before
-// the name it is for, and not over it.
-const graphTraceBarRoom = 560
+// graphTraceRows are the bar's rows, and in its top right corner the buttons that
+// go to the top of the list and close the bar. What to light is on a row's first
+// line, and the names, which can be long, have the second to themselves.
+func (a *app) graphTraceRows(groups []int, choices func(group int), top, stop func()) {
+	corner := func() {
+		ui.Row().Style(s.NoShrink(true), s.Gap(2)).Children(func() {
+			commitHeaderButton("Back to top", "Back to the top of the list", toTopIcon, top)
+			commitHeaderButton("Stop highlighting", "Stop highlighting (Esc)", closeIcon, stop)
+		})
+	}
+	ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+		for i, group := range groups {
+			if i > 0 {
+				ui.Row().Style(s.Height(1), s.NoShrink(true), s.Margin(3, 6, 3, 0), s.Background(s.Palette.Border))
+			}
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+				graphTraceCaption(group).Style(s.NoShrink(false), s.Ellipsis("…"), s.MinWidth(0))
+				choices(group)
+				ui.Row().Style(s.Grow(1))
+				if i == 0 {
+					corner()
+				}
+			})
+			count := live(func() string { return cmp.Or(a.graphTraceLoading(group), a.graphTraceCount(group)) })
+			ui.Row().Style(s.MinWidth(0), s.Gap(8), s.Align(s.Center), s.Padding(0, 6, 0, 0)).Children(func() {
+				a.graphTraceTitle(group)
+				graphTraceMuted(count, live(func() string { return a.graphTraceText(group) })).Style(s.NoShrink(true))
+			})
+			why := live(func() string {
+				if count() != "" {
+					return ""
+				}
+				return a.graphTraceText(group)
+			})
+			ui.Show(live(func() bool { return why() != "" }), func() {
+				graphTraceMuted(why, why).Style(s.Ellipsis("…"), s.MinWidth(0))
+			})
+		}
+	})
+}
 
-// graphTraceTitle says what a row of the bar is about: the chosen commit's
-// hash, or the name of the current branch.
+func graphTraceCaption(group int) ui.Element {
+	caption := tr("Current branch")
+	if group == graphChosenCommit {
+		caption = tr("Chosen commit")
+	}
+	return ui.Text(caption).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
+}
+
+func graphTraceMuted(text, tooltip func() string) ui.Element {
+	return ui.Text(text).Tooltip(tooltip).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+}
+
+// graphTraceLoading says that the highlight's commits are still being read.
+func (a *app) graphTraceLoading(group int) string {
+	if group != historyCurrentBranch && a.graphTrace.goHead && a.graphTrace.head == (group == graphCurrentBranch) {
+		return tr("Loading older commits…")
+	}
+	return ""
+}
+
+// graphTraceTitle says what a row of the bar is about: the chosen commit's hash
+// and branch, or the name of the current branch, and what it is compared with.
 func (a *app) graphTraceTitle(group int) {
 	type shown struct {
-		caption, name, hint, note string
+		name string
 		// branch names that of the chosen commit, so that its tag is made anew
 		// when another commit or read changes it.
-		branch     string
-		used, wide bool
+		branch string
+		used   bool
 	}
-	ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip)).Children(func() {
+	// As tall with a tag and the counts as before they are there, so that the
+	// list below does not move as they come.
+	ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip), s.Gap(8), s.Align(s.Center),
+		themed(func(t *ui.Theme) s.Attr { return s.Height(t.FontSize + 4) })).Children(func() {
 		ui.DynamicOn(live(func() shown {
-			now := shown{caption: tr("Current branch"), used: a.graphTrace.head == (group == graphCurrentBranch),
-				wide: a.graphPaneSize != nil && a.graphPaneSize.Get().Width >= graphTraceBarRoom}
+			now := shown{used: group == historyCurrentBranch || a.graphTrace.head == (group == graphCurrentBranch)}
 			if group == graphChosenCommit {
-				hash := a.graphChosenHash()
-				now.caption, now.name, now.hint = tr("Chosen commit"), shortCommitHash(hash), a.graphTraceSubject(hash)
 				if refs := a.graphTraceBranches(); len(refs) > 0 {
 					now.branch = refs[0].Name
 				}
 			} else {
-				now.name, now.note = cmp.Or(a.followedRef(), "HEAD"), a.graphTraceText()
-				now.hint = now.name
-			}
-			if now.used && a.graphTrace.goHead {
-				now.note = tr("Loading older commits…")
+				now.name = cmp.Or(a.followedRef(), "HEAD")
 			}
 			return now
 		}), func(now shown) {
-			color := s.Palette.TextMuted
-			if now.used {
-				color = s.Palette.Accent
-			}
-			muted := func(text string, shrinks bool) {
-				ui.Text(text).Tooltip(text).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.NoShrink(!shrinks))
-			}
-			name := func() {
-				ui.Text(now.name).Tooltip(cmp.Or(now.hint, now.name)).
-					Style(smallText(1), s.Font(a.settings.BufferFont), s.TextColor(color), s.SingleLine(true), s.MinWidth(0),
-						s.NoShrink(now.wide && group == graphChosenCommit))
-			}
-			line := func(parts ...func()) {
-				// As tall with a tag and the counts as before they are there, so
-				// that the list below does not move as they come.
-				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.MinWidth(0), themed(func(t *ui.Theme) s.Attr {
-					return s.Height(t.FontSize + 4)
-				})).Children(func() {
-					for _, part := range parts {
-						part()
-					}
-				})
-			}
-			caption := func() { muted(now.caption, false) }
-			tag := func() {
-				if now.branch != "" {
-					a.graphBranchTag()
+			// The branches' names give way to each other, and nothing else does.
+			switch {
+			case group != graphChosenCommit:
+				color := s.Palette.TextMuted
+				if now.used {
+					color = s.Palette.Accent
 				}
+				ui.Text(now.name).Tooltip(now.name).
+					Style(smallText(1), s.Font(a.settings.BufferFont), s.TextColor(color), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+			default:
+				a.graphTraceHashText()
 			}
-			apart := func() {
-				if a.graphRowBranch(group) != "" {
-					a.graphApartButton(group, now.wide)
-				}
+			if now.branch != "" {
+				a.graphBranchTag()
 			}
-			note := func() {
-				if now.note != "" {
-					muted(now.note, true)
-				}
+			if a.graphRowBranch(group) != "" {
+				a.graphApartButton(group)
 			}
-			if now.wide {
-				line(caption, name, tag, apart, note)
-				return
-			}
-			ui.Column().Style(s.MinWidth(0)).Children(func() {
-				if now.branch != "" {
-					// The tag takes the line that the hash leaves it.
-					line(caption, name)
-					line(tag, apart)
-					return
-				}
-				// The counts matter more than the remark, which the caption's line
-				// has room for.
-				line(caption, note)
-				line(name, apart)
-			})
 		})
 	})
+}
+
+// graphTraceHashText is the chosen commit's hash, in the accent color while its
+// row is the one in use.
+func (a *app) graphTraceHashText() {
+	hash := live(a.graphChosenHash)
+	ui.Text(live(func() string { return shortCommitHash(hash()) })).Tooltip(live(func() string { return cmp.Or(a.graphTraceSubject(hash()), hash()) })).
+		Style(smallText(1), s.Font(a.settings.BufferFont), s.SingleLine(true), s.NoShrink(true), restyled(func(t *ui.Theme) s.Attr {
+			if a.graphTrace.head {
+				return s.TextColor(t.TextMuted)
+			}
+			return s.TextColor(t.Accent)
+		}))
 }
 
 // graphChosenHash is the commit the bar's first row is about. While the current

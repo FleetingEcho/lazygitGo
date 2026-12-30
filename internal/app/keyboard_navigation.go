@@ -1042,9 +1042,13 @@ func (a *app) trackFocusedButton() (vanished bool, lost ui.Rect) {
 }
 
 func (a *app) keyboardBack() {
-	// A highlight on the Graph is what Escape undoes first.
+	// A highlight on the commits is what Escape undoes first.
 	if a.workspaceTab == sectionGraph && a.graphTracing() {
 		a.clearGraphTrace()
+		return
+	}
+	if a.listTracing(a.workspaceTab) {
+		a.clearListTrace(a.workspaceTab)
 		return
 	}
 	a.layoutKeys()

@@ -46,7 +46,7 @@ func TestProgressiveOpenShowsCommitPagesBeforeDetailsFinish(t *testing.T) {
 	redraw()
 	tester.Frame()
 	if !tester.HasText("Deferred history") {
-		t.Fatalf("Graph did not reuse the loaded branch page: %q", tester.Texts())
+		t.Fatalf("Graph did not reuse the loaded page: %q", tester.Texts())
 	}
 	searches := 0
 	for _, call := range session.calls.all() {
@@ -54,8 +54,8 @@ func TestProgressiveOpenShowsCommitPagesBeforeDetailsFinish(t *testing.T) {
 			searches++
 		}
 	}
-	if searches != 1 {
-		t.Fatalf("initial History and Graph needed %d branch searches, want one", searches)
+	if searches != 2 {
+		t.Fatalf("opening read the history %d times, want once for each page", searches)
 	}
 }
 

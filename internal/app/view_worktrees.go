@@ -742,7 +742,12 @@ func (a *app) visibleWorktrees() []int {
 	})
 	if a.worktreeFilterState.applied.active() {
 		rows = slicesKeep(rows, func(source int) bool {
-			return worktreePasses(worktrees[source], a.worktreeFilterState.applied)
+			worktree := worktrees[source]
+			// Ahead and behind as the list shows them.
+			if face := a.worktreeApartFace(worktree); face.known {
+				worktree.Ahead, worktree.Behind = face.ahead, face.behind
+			}
+			return worktreePasses(worktree, a.worktreeFilterState.applied)
 		})
 	}
 	// The main worktree is the root of the others: it stays at the top, however
@@ -1079,7 +1084,13 @@ func (a *app) worktreePruneFormModal() {
 }
 
 func (a *app) worktreesView() {
-	ui.Watch(uiRevision().Get, func(_, _ int) { a.requestWorktreeStatuses("", false) })
+	ui.Watch(uiRevision().Get, func(_, _ int) {
+		a.requestWorktreeStatuses("", false)
+		a.readGraphWork()
+		a.readGraphApart()
+		a.readListWork(sectionWorktrees)
+		a.settleListTrace(sectionWorktrees)
+	})
 	a.requestWorktreeStatuses("", false)
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 		a.collapsibleContentPaneSplit(a.sideListWidth(), &a.workspacePaneCollapsed[sectionWorktrees],
@@ -1227,6 +1238,45 @@ func worktreeMark(worktree repository.Worktree, size float32, selected bool) {
 	})
 }
 
+// worktreeApartBadges tell how far a worktree is from the default branch, or
+// from its upstream in a repository without one.
+func (a *app) worktreeApartBadges(worktree repository.Worktree, row ui.ListRow) {
+	type counts struct {
+		ahead, behind       int
+		aheadTip, behindTip string
+	}
+	ui.DynamicOn(live(func() counts {
+		face := a.worktreeApartFace(worktree)
+		switch {
+		case face.known:
+			tip := face.counted()
+			return counts{face.ahead, face.behind, tip, tip}
+		case face.base != "" || worktree.StatusDeferred:
+			return counts{} // not counted yet
+		}
+		branch := a.worktreeBranchOf(worktree)
+		return counts{worktree.Ahead, worktree.Behind, aheadTooltip(branch), behindTooltip(branch)}
+	}), func(now counts) {
+		if now.ahead > 0 {
+			worktreeBadge(trf("↑%d", now.ahead), s.Palette.Success, false, row.Selected).Tooltip(now.aheadTip)
+		}
+		if now.behind > 0 {
+			worktreeBadge(trf("↓%d", now.behind), s.Palette.Warning, false, row.Selected).Tooltip(now.behindTip)
+		}
+	})
+}
+
+// worktreeBranchOf is the branch a worktree has out, for the name of its
+// upstream.
+func (a *app) worktreeBranchOf(worktree repository.Worktree) repository.Branch {
+	for _, branch := range a.snapshot.Branches {
+		if branch.Name == worktree.Branch && worktree.Branch != "" {
+			return branch
+		}
+	}
+	return repository.Branch{}
+}
+
 // worktreeRow is one worktree of the list: its mark, its name over the branch it
 // has out, and the state that needs a glance at the right.
 func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Element {
@@ -1256,6 +1306,7 @@ func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Eleme
 			if worktree.Prunable {
 				worktreeBadge(tr("Stale"), s.Palette.Warning, false, row.Selected)
 			}
+			a.worktreeApartBadges(worktree, row)
 			if worktree.StatusDeferred {
 				// While the status is being read the row says nothing: the details
 				// show it as soon as it arrives. Only a read that failed is told.
@@ -1266,12 +1317,6 @@ func (a *app) worktreeRow(row ui.ListRow, worktree repository.Worktree) ui.Eleme
 			}
 			if dirty := worktree.Staged + worktree.Modified + worktree.Untracked; dirty > 0 {
 				worktreeBadge(trf("%d changes", dirty), s.Palette.Warning, false, row.Selected)
-			}
-			if worktree.Ahead > 0 {
-				worktreeBadge(trf("↑%d", worktree.Ahead), s.Palette.Success, false, row.Selected)
-			}
-			if worktree.Behind > 0 {
-				worktreeBadge(trf("↓%d", worktree.Behind), s.Palette.Accent, false, row.Selected)
 			}
 		})
 	})
@@ -1426,7 +1471,10 @@ func (a *app) worktreeDetail(worktree repository.Worktree) {
 		}
 		ui.Text(where).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true), s.MaxWidth(s.Percent(40))).
 			Tooltip(where)
-		if worktree.Ahead > 0 || worktree.Behind > 0 {
+		if a.graphRowBranch(worktreeBranch) != "" {
+			// What it has that the default branch does not, or another chosen here.
+			a.graphApartButton(worktreeBranch)
+		} else if worktree.Ahead > 0 || worktree.Behind > 0 {
 			ui.Text(fmt.Sprintf("↑%d ↓%d", worktree.Ahead, worktree.Behind)).Style(s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 		}
 		if worktree.LastSubject != "" {

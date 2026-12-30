@@ -269,6 +269,7 @@ func TestProgressiveOpenRemembersLinkedWorktreeIdentity(t *testing.T) {
 
 func TestProgressiveOpenDefaultsHistoryAndGraphToCurrentBranch(t *testing.T) {
 	a, updated, session := progressiveOpenFixture(t, nil)
+	a.settings.GraphCurrentBranch = true
 	close(session.detailsRelease)
 	updated.waitForUpdate(t) // Install branch and commit details, then start both filtered reads.
 

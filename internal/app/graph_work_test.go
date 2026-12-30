@@ -58,7 +58,6 @@ func workHarness(t *testing.T) (*harness, func(args ...string) string) {
 	a := newApp(repository.Opener{})
 	a.pathUserData = t.TempDir()
 	a.path = root
-	a.settings.GraphAllBranches = true
 	updated := newUpdates()
 	a.update = updated.update
 	h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 1280, 800)}
@@ -287,7 +286,7 @@ func TestTheHighlightBarFitsInEveryLanguage(t *testing.T) {
 	h, _ := historyHarness(t)
 	a := h.app
 	a.workspaceTab = sectionGraph
-	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+	a.graphFilter.reset()
 	a.snapshot.Commits, a.snapshot.HeadHash = traceHistory(), "m2"
 	a.snapshotSeq++
 	a.snapshot.Branch, a.snapshot.Branches = "feature/a-long-name", []repository.Branch{{Name: "feature/a-long-name", Head: true}}
@@ -535,6 +534,7 @@ func TestTheHighlightBarKeepsItsHeight(t *testing.T) {
 		}
 		return row.Bounds.Y
 	}
+	var whole [2]float32
 	for _, width := range []float32{0, 760} {
 		if width > 0 {
 			a.filePaneWidth = width
@@ -543,10 +543,66 @@ func TestTheHighlightBarKeepsItsHeight(t *testing.T) {
 		}
 		h.waitFor(t, "the counts", func() bool { h.refresh(); return len(a.graphAparts.found) > 0 && !a.graphAparts.loading })
 		with, counts := top(), a.graphAparts.found
+		// What a row is compared with is written out, whatever the width.
+		names := 0
+		for _, text := range h.texts() {
+			if text == "vs origin/main" {
+				names++
+			}
+		}
+		if names != 2 {
+			t.Errorf("at %v the bar names the base %d times: %q", width, names, h.texts())
+		}
+		if h.tester.HasText("0 commits") || a.graphTraceCount(graphCurrentBranch) != "" {
+			t.Error("the whole branch is counted as its work")
+		}
+		stop, up := requireRect(t, h.tester, "Stop highlighting"), requireRect(t, h.tester, "Back to top")
+		if chosen := requireRect(t, h.tester, "Chosen commit"); stop.Y > chosen.Y+chosen.H || up.Y != stop.Y || up.X+up.W > stop.X {
+			t.Errorf("at %v the close button at %v is not in the corner, right of %v", width, stop, up)
+		}
+		base := requireRect(t, h.tester, "vs origin/main").W
+		if tag := requireRect(t, h.tester, "On branch: topic").W; width == 0 {
+			whole = [2]float32{base, tag}
+		} else if whole != [2]float32{base, tag} {
+			t.Errorf("the names are cut short on a narrow pane: %v, of %v", whole, [2]float32{base, tag})
+		}
+		hostedShot(t, fmt.Sprintf("bar-names-%v", width), h.tester)
 		a.graphAparts.found, a.graphAparts.loading = nil, true
 		if without := top(); without != with {
 			t.Errorf("at %v the list starts at %v, and at %v once the counts are there", width, without, with)
 		}
 		a.graphAparts.found, a.graphAparts.loading = counts, false
 	}
+}
+
+// History marks the commits that are only here as the Graph does, without the
+// Graph having been open, in both kinds of rows, and as they are pushed.
+func TestHistoryMarksWhatIsNotPushed(t *testing.T) {
+	h, git := workHarness(t)
+	a := h.app
+	a.setWorkspaceTab(sectionHistory)
+	a.graphWork = graphWorkState{}
+	marks := func() int {
+		h.refresh()
+		count := 0
+		for _, info := range h.tester.AccessAll() {
+			if info.Name == "Not pushed yet" {
+				count++
+			}
+		}
+		return count
+	}
+	h.waitFor(t, "the marks", func() bool { return marks() == 3 })
+	hostedShot(t, "history-marks", h.tester)
+	a.toggleHistoryRows()
+	h.waitFor(t, "the marks of compact rows", func() bool { return marks() == 3 })
+	hostedShot(t, "history-marks-compact", h.tester)
+	a.settings.HideUnpushedMarks = true
+	if got := marks(); got != 0 {
+		t.Errorf("turned off, and %d are marked", got)
+	}
+	a.settings.HideUnpushedMarks = false
+	git("push", "-q", "origin", "topic:elsewhere")
+	a.requestQuietRefresh()
+	h.waitFor(t, "the marks to go", func() bool { return marks() == 0 })
 }

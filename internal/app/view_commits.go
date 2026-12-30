@@ -60,6 +60,9 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	if a.workspaceTab == sectionGraph {
 		a.graphHighlightMenu(m, commit)
 	}
+	if a.listTrace(a.workspaceTab) != nil {
+		a.listHighlightMenu(m, a.workspaceTab)
+	}
 	commits := a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph
 	if canMutate && (commits || a.workspaceTab == sectionBranches) {
 		if commits {

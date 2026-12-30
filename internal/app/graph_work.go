@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -37,8 +38,17 @@ func (a *app) graphWorkKey() graphWorkKey {
 	return graphWorkKey{a.generation, a.snapshotSeq, a.graphWork.looked, a.snapshot.HeadHash}
 }
 
-// readGraphWork keeps the answer up to date while the Graph shows. Git is
-// asked behind the window, and walks no history while no branch has moved.
+// marksNotPushed reports whether the list on screen marks what is only here.
+func (a *app) marksNotPushed() bool {
+	switch a.workspaceTab {
+	case sectionGraph, sectionHistory, sectionBranches, sectionWorktrees:
+		return true
+	}
+	return false
+}
+
+// readGraphWork keeps the answer up to date while a list that
+// marks commits shows. Git is asked behind the window, and walks no history while no branch has moved.
 func (a *app) readGraphWork() {
 	state, key := &a.graphWork, a.graphWorkKey()
 	session, ok := a.session.(repository.HeadWorkSession)
@@ -50,11 +60,17 @@ func (a *app) readGraphWork() {
 	if state.read != nil && state.read.head == key.head {
 		known = state.read.State
 	}
+	var detached []string // the worktrees on no branch
+	for _, worktree := range a.snapshot.Worktrees {
+		if worktree.Branch == "" && worktree.Head != "" && worktree.Head != key.head {
+			detached = append(detached, worktree.Head)
+		}
+	}
 	ctx := a.repositoryWork.Context()
 	go func() {
 		defer a.recoverBackground()
 		var read *graphWork
-		found, changed, err := session.HeadWork(ctx, key.head, known)
+		found, changed, err := session.HeadWork(ctx, key.head, known, detached...)
 		if err == nil && changed {
 			read = newGraphWork(key.head, found)
 		}
@@ -67,7 +83,7 @@ func (a *app) readGraphWork() {
 				a.graphWork.read = read
 				a.endGraphWorkTrace()
 			}
-			if a.workspaceTab == sectionGraph {
+			if a.marksNotPushed() {
 				a.readGraphWork() // what moved meanwhile
 			}
 			return read != nil
@@ -101,9 +117,25 @@ func (a *app) notPushed(hash string) bool {
 	return read != nil && read.local[hash] && !a.settings.HideUnpushedMarks && !a.jjMode()
 }
 
+// notPushedTooltip names the remotes the arrow goes by.
+func (a *app) notPushedTooltip() string {
+	const named = 3
+	var remotes []string
+	for i, remote := range a.snapshot.Remotes {
+		if i == named {
+			remotes = append(remotes, "…")
+			break
+		}
+		remotes = append(remotes, remote.Name)
+	}
+	return tr("Not pushed yet") + "\n" +
+		trf("Compared with all branches on the remote (%s): none of them has this commit.", strings.Join(remotes, ", ")) + "\n" +
+		tr("As of the last fetch or push.")
+}
+
 func (a *app) notPushedMark(hash string, selected func() bool) {
 	ui.Show(liveBool(func() bool { return a.notPushed(hash) }), func() {
-		ui.Icon(arrowUpIcon).Label(tr("Not pushed yet")).Tooltip(tr("Not pushed yet: no remote branch has this commit")).
+		ui.Icon(arrowUpIcon).Label(tr("Not pushed yet")).Tooltip(live(a.notPushedTooltip)).
 			Style(s.FontSize(11), s.NoShrink(true), themed(func(t *ui.Theme) s.Attr {
 				if selected() {
 					return s.TextColor(t.AccentText)
@@ -124,24 +156,32 @@ func (w *graphWork) traceSet(mode int) map[string]bool {
 
 func graphTraceOfWork(mode int) bool { return mode == graphTraceUnpushed || mode == graphTraceOwn }
 
-// endGraphWorkTrace stops a highlight that has nothing left to light, as after
-// a push. One chosen with nothing to light stays.
+// endGraphWorkTrace stops the highlights that have nothing left to light, as
+// after a push. One chosen with nothing to light stays.
 func (a *app) endGraphWorkTrace() {
-	work := a.currentGraphWork()
-	if !a.graphTrace.head || !graphTraceOfWork(a.graphTrace.mode) || work == nil {
-		return
-	}
-	if len(work.traceSet(a.graphTrace.mode)) > 0 {
-		a.graphTrace.empty = false
-		return
-	}
-	if a.graphTrace.empty {
-		return
-	}
-	if a.graphTrace.mode == graphTraceUnpushed {
+	graph := a.graphTrace.head && a.workTraceOver(a.graphTrace.mode, &a.graphTrace.empty)
+	history := a.workTraceOver(a.historyTrace.mode, &a.historyTrace.empty)
+	if graph && a.graphTrace.mode == graphTraceUnpushed || history && a.historyTrace.mode == graphTraceUnpushed {
 		a.notifyTranslated("info", "Highlight", "Every commit of this branch is on a remote.")
 	}
-	a.clearGraphTrace()
+	if graph {
+		a.clearGraphTrace()
+	}
+	if history {
+		a.clearListTrace(sectionHistory)
+	}
+}
+
+func (a *app) workTraceOver(mode int, empty *bool) bool {
+	work := a.currentGraphWork()
+	if !graphTraceOfWork(mode) || work == nil {
+		return false
+	}
+	if len(work.traceSet(mode)) > 0 {
+		*empty = false
+		return false
+	}
+	return !*empty
 }
 
 // chooseGraphTrace is a choice in one of the bar's groups. One with nothing to
@@ -218,28 +258,54 @@ func (t *graphTraced) lightWork(commits []repository.Commit, set map[string]bool
 	}
 }
 
-// graphTraceText counts what is highlighted of the current branch.
-func (a *app) graphTraceText() string {
-	if !a.graphTrace.head {
+// graphTraceText is workTraceText of the current branch.
+func (a *app) graphTraceText(group int) string {
+	if group == graphChosenCommit {
 		return ""
 	}
-	work := a.currentGraphWork()
-	if !graphTraceOfWork(a.graphTrace.mode) || work == nil {
+	return workTraceText(a.headTraceMode(group), a.currentGraphWork())
+}
+
+// graphTraceCount is the number in graphTraceText, or empty while that has none.
+func (a *app) graphTraceCount(group int) string {
+	mode, work := a.headTraceMode(group), a.currentGraphWork()
+	if group == graphChosenCommit || !graphTraceOfWork(mode) || work == nil || len(work.traceSet(mode)) == 0 {
 		return ""
 	}
+	if mode == graphTraceOwn {
+		return trf("%s commits", workCount(len(work.Own), work.OwnMore))
+	}
+	return trf("%s commits", workCount(len(work.Unpushed), work.LocalMore))
+}
+
+// headTraceMode is the highlight of the current branch in the Graph or in
+// History, or its whole line where there is none.
+func (a *app) headTraceMode(group int) int {
 	switch {
-	case a.graphTrace.mode == graphTraceUnpushed && !work.HasRemote:
-		return tr("There is no remote branch to compare with yet.")
-	case a.graphTrace.mode == graphTraceUnpushed && len(work.Unpushed) == 0:
-		return tr("Every commit of this branch is on a remote.")
-	case a.graphTrace.mode == graphTraceOwn && len(work.Own) == 0:
-		return tr("This branch has no commits of its own.")
-	case a.graphTrace.mode == graphTraceUnpushed:
-		return trf("%s commits not pushed", workCount(len(work.Unpushed), work.LocalMore))
-	case a.graphTrace.mode == graphTraceOwn:
-		return trf("%s commits since %s", workCount(len(work.Own), work.OwnMore), work.Bases[0])
+	case group == historyCurrentBranch:
+		return a.historyTrace.mode
+	case a.graphTrace.head:
+		return a.graphTrace.mode
 	}
-	return ""
+	return graphTraceLine
+}
+
+// workTraceText counts what a highlight of a branch's work lights, or says why
+// it lights nothing.
+func workTraceText(mode int, work *graphWork) string {
+	switch {
+	case !graphTraceOfWork(mode) || work == nil:
+		return ""
+	case mode == graphTraceOwn && len(work.Own) > 0 && len(work.Bases) > 0:
+		return trf("%s commits since %s", workCount(len(work.Own), work.OwnMore), work.Bases[0])
+	case mode == graphTraceUnpushed && len(work.Unpushed) > 0:
+		return trf("%s commits not pushed", workCount(len(work.Unpushed), work.LocalMore))
+	case mode == graphTraceOwn:
+		return tr("This branch has no commits of its own.")
+	case !work.HasRemote:
+		return tr("There is no remote branch to compare with yet.")
+	}
+	return tr("Every commit of this branch is on a remote.")
 }
 
 func workCount(count int, more bool) string {
@@ -277,22 +343,12 @@ func (a *app) graphHighlightMenu(m *ui.Menu, commit repository.Commit) {
 		if a.jjMode() {
 			return
 		}
+		workHighlightItems(sub, a.currentGraphWork(), a.traceGraphHead)
 		work := a.currentGraphWork()
-		unpushed, own := tr("Highlight unpushed commits"), tr("Highlight this branch's changes")
-		if work != nil {
-			unpushed = trf("Highlight unpushed commits (%s)", workCount(len(work.Unpushed), work.LocalMore))
-			own = trf("Highlight this branch's changes (%s)", workCount(len(work.Own), work.OwnMore))
-		}
-		sub.Item(unpushed).Disabled(work == nil || len(work.Unpushed) == 0).
-			Tooltip(tr("Commits of the current branch that no remote branch has")).
-			OnClick(handler(func() { a.traceGraphHead(graphTraceUnpushed) }))
-		item := sub.Item(own).Disabled(work == nil || len(work.Own) == 0).
-			OnClick(handler(func() { a.traceGraphHead(graphTraceOwn) }))
 		sub.Separator()
 		jump := sub.Item(tr("Go to where this branch started")).Disabled(work == nil || work.Fork == "").
 			OnClick(handler(a.goToGraphFork))
 		if work != nil && len(work.Bases) > 0 {
-			item.Tooltip(trf("Pushed or not, everything the current branch has that %s does not", work.Bases[0]))
 			jump.Tooltip(trf("The commit of %s this branch grew from", work.Bases[0]))
 		}
 	})

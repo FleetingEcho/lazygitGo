@@ -82,7 +82,7 @@ func (a *app) toggleHistoryRows() {
 // toggleGraphAllBranches switches the Graph's default between every branch and
 // the one checked out, and puts the Graph on the new default.
 func (a *app) toggleGraphAllBranches() {
-	a.settings.GraphAllBranches = !a.settings.GraphAllBranches
+	a.settings.GraphCurrentBranch = !a.settings.GraphCurrentBranch
 	a.saveSettings()
 	a.applyGraphDefaultScope()
 }

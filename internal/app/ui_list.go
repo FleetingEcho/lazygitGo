@@ -58,6 +58,8 @@ type listState struct {
 	// opened is what moves was as the repository was opened.
 	opened uint64
 	frame  listFrame
+	// farDown says that listFarDown rows are above those it shows.
+	farDown bool
 	// asked says the app has scrolled the list since its last frame.
 	asked bool
 
@@ -152,6 +154,9 @@ type listFrame struct {
 	first, rows           int
 }
 
+// listFarDown is how many rows down a list offers the way back to its top.
+const listFarDown = 50
+
 // followScroll notes, after each frame, whether the user scrolled the list and
 // what it shows at its top.
 func (l *listState) followScroll(made uint64, extent func() (offset, view, content float32), at func(first int) any, rows int) {
@@ -167,6 +172,10 @@ func (l *listState) followScroll(made uint64, extent func() (offset, view, conte
 	was := l.frame
 	l.frame = now
 	l.topKey = at(now.first)
+	if far := now.first >= listFarDown; far != l.farDown {
+		l.farDown = far
+		redraw()
+	}
 	// Rows coming or going, another size and a scroll of the app's move it too.
 	switch asked := l.asked; {
 	case asked:

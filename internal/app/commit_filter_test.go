@@ -257,13 +257,41 @@ func TestCommitPagesOpenOnTheBranchCheckedOut(t *testing.T) {
 	h.waitFor(t, "the graph's history", func() bool {
 		return !h.app.graphFilter.loading && len(h.app.graphFilter.matches) > 0
 	})
-	if got := h.app.graphFilter.applied.Branch; got != "main" {
-		t.Fatalf("the Graph reads %q, want the branch checked out", got)
+	if got := h.app.graphFilter.applied.Branch; got != "" || !h.app.graphFilter.all {
+		t.Fatalf("the Graph reads %q, want every branch", got)
 	}
 }
 
-// The setting opens the Graph on every branch and leaves History on the branch
-// checked out; a checkout moves History's default and not the Graph's.
+// One branch in the Graph is a filter like any other: it is named with a button
+// that goes back to every branch.
+func TestTheGraphsBranchIsCleared(t *testing.T) {
+	h := menuTestApp(t)
+	h.app.settings.GraphCurrentBranch = true
+	h.openSection(t, sectionGraph)
+	h.app.applyGraphDefaultScope()
+	h.waitFor(t, "the branch", func() bool {
+		h.refresh()
+		return h.app.graphFilter.applied.Branch == "main" && !h.app.graphFilter.loading && len(h.app.graphFilter.matches) > 0
+	})
+	if h.tester.HasText("All branches") {
+		t.Error("one branch is called all")
+	}
+	if err := h.tester.Click("Clear all filters"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "every branch", func() bool { h.refresh(); return h.app.graphFilter.all && !h.app.graphFilter.loading })
+	if h.app.graphFilter.applied.Branch != "" || !h.tester.HasText("All branches") {
+		t.Errorf("cleared, the Graph reads %+v", h.app.graphFilter.applied)
+	}
+	checkOut(h, "feature")
+	h.refresh()
+	if h.app.graphFilter.applied.Branch != "" {
+		t.Error("a checkout narrows the Graph again")
+	}
+}
+
+// The Graph opens on every branch and History on the branch checked out; a
+// checkout moves History's default and not the Graph's, which a setting changes.
 func TestGraphCanOpenOnEveryBranch(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
@@ -271,7 +299,6 @@ func TestGraphCanOpenOnEveryBranch(t *testing.T) {
 		return !h.app.historyFilter.loading && len(h.app.historyFilter.matches) > 0
 	})
 	h.openSection(t, sectionGraph)
-	h.app.toggleGraphAllBranches()
 	h.waitFor(t, "the graph on every branch", func() bool {
 		return !h.app.graphFilter.loading && h.app.graphFilter.all
 	})
@@ -740,10 +767,8 @@ func TestGraphEmptyFilterClearsOnlyTheGraph(t *testing.T) {
 	}
 	h.tester.Frame()
 	h.settle(t)
-	// A cleared Graph goes back to following the branch checked out; All
-	// branches is a choice made in the filter's branch field.
-	if want := (repository.CommitFilter{Branch: "main"}); h.app.graphFilter.applied != want {
-		t.Fatalf("Clear left the graph filter %#v, want it following the checked-out branch", h.app.graphFilter.applied)
+	if want := (repository.CommitFilter{}); h.app.graphFilter.applied != want {
+		t.Fatalf("Clear left the graph filter %#v, want every branch", h.app.graphFilter.applied)
 	}
 	if slices.Contains(h.texts(), "No commits match the filter.") {
 		t.Fatalf("the graph stayed empty after clearing: %q", h.texts())

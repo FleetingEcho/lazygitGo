@@ -50,7 +50,7 @@ func TestBranchesHoldingACommit(t *testing.T) {
 func TestHighlightingShowsTheCommitsBranches(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionGraph
-	h.app.graphFilter.applied, h.app.graphFilter.defaulted = repository.CommitFilter{}, false
+	h.app.graphFilter.reset()
 	h.app.snapshot.Commits = traceHistory()
 	h.app.snapshotSeq++
 	h.app.graphTrace.hash = "t1"
@@ -74,7 +74,7 @@ func TestTheHighlightBarNamesOneBranch(t *testing.T) {
 	h, _ := historyHarness(t)
 	a := h.app
 	a.workspaceTab = sectionGraph
-	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+	a.graphFilter.reset()
 	ref := func(name string) repository.CommitRef {
 		return repository.CommitRef{Name: name, Kind: repository.CommitRefRemote}
 	}
@@ -93,7 +93,7 @@ func TestTheHighlightBarNamesOneBranch(t *testing.T) {
 			h.refresh()
 		}
 		tag, choice := requireRect(t, h.tester, "On branch: "+long), requireRect(t, h.tester, "Branch line")
-		if tag.X+tag.W > choice.X {
+		if tag.X+tag.W > choice.X && tag.Y+tag.H > choice.Y && choice.Y+choice.H > tag.Y {
 			t.Errorf("at %v the branch %v is under the choice %v", width, tag, choice)
 		}
 		if width > 500 {

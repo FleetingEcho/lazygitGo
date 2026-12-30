@@ -145,6 +145,9 @@ func (a *app) graphTraceBranches() []repository.CommitRef {
 	}
 	commits := a.visibleCommits()
 	layout, _ := a.graphLayoutFor(commits)
+	if layout.whole != nil {
+		commits, layout = layout.whole.commits, layout.whole.layout
+	}
 	cache := &a.graphTrace.branches
 	if cache.layout != layout || cache.hash != hash {
 		*cache = graphBranchesCache{layout, hash, branchesHolding(commits, hash)}

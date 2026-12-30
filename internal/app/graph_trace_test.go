@@ -74,7 +74,7 @@ func TestClickingAGraphDotHighlightsAndEscapeStops(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionGraph
 	// All branches: no filter of its own, so the graph lists the snapshot.
-	h.app.graphFilter.applied, h.app.graphFilter.defaulted = repository.CommitFilter{}, false
+	h.app.graphFilter.reset()
 	h.app.snapshot.Commits = traceHistory()
 	h.app.snapshotSeq++
 	for range 4 {
@@ -121,7 +121,7 @@ func TestClickingAGraphDotHighlightsAndEscapeStops(t *testing.T) {
 func TestTheHighlightButtonFollowsTheChosenCommit(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionGraph
-	h.app.graphFilter.applied, h.app.graphFilter.defaulted = repository.CommitFilter{}, false
+	h.app.graphFilter.reset()
 	h.app.snapshot.Commits = traceHistory()
 	h.app.snapshotSeq++
 	for range 4 {
@@ -156,7 +156,7 @@ func TestTheHighlightButtonFollowsTheChosenCommit(t *testing.T) {
 func TestTheHighlightBarStaysInThePane(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionGraph
-	h.app.graphFilter.applied, h.app.graphFilter.defaulted = repository.CommitFilter{}, false
+	h.app.graphFilter.reset()
 	h.app.snapshot.Commits = traceHistory()
 	h.app.snapshot.Commits[4].Subject = strings.Repeat("git://git.kernel.org/pub/scm/", 6)
 	h.app.snapshotSeq++
@@ -189,7 +189,7 @@ func TestTheHighlightBarStaysInThePane(t *testing.T) {
 func TestAWideGraphPansItsLanes(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionGraph
-	h.app.graphFilter.applied, h.app.graphFilter.defaulted = repository.CommitFilter{}, false
+	h.app.graphFilter.reset()
 	var commits []repository.Commit
 	for i := range 45 {
 		hash := fmt.Sprintf("tip%02d", i)
@@ -232,7 +232,7 @@ func TestAWideGraphPansItsLanes(t *testing.T) {
 func TestTheGraphKeepsItsPlace(t *testing.T) {
 	h, _ := historyHarness(t)
 	h.app.workspaceTab = sectionGraph
-	h.app.graphFilter.applied, h.app.graphFilter.defaulted = repository.CommitFilter{}, false
+	h.app.graphFilter.reset()
 	// One line at the top, then forty-five branches far below it.
 	var commits []repository.Commit
 	for i := range 100 {
@@ -273,7 +273,7 @@ func TestHighlightingTheCurrentBranchFromAnyCommit(t *testing.T) {
 	h, _ := historyHarness(t)
 	a := h.app
 	a.workspaceTab = sectionGraph
-	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+	a.graphFilter.reset()
 	a.snapshot.Commits, a.snapshot.HeadHash = traceHistory(), "m2"
 	a.snapshotSeq++
 	for range 4 {
@@ -317,7 +317,7 @@ func TestHighlightingTheCurrentBranchGoesToIt(t *testing.T) {
 	h, _ := historyHarness(t)
 	a := h.app
 	a.workspaceTab = sectionGraph
-	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+	a.graphFilter.reset()
 	var commits []repository.Commit
 	for i := range 200 {
 		hash := fmt.Sprintf("other%03d", i)
@@ -455,7 +455,7 @@ func TestHighlightingTheCurrentBranchCutsALongName(t *testing.T) {
 		h, _ := historyHarness(t)
 		a := h.app
 		a.workspaceTab = sectionGraph
-		a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+		a.graphFilter.reset()
 		a.snapshot.Commits, a.snapshot.HeadHash = traceHistory(), "m2"
 		a.snapshot.Branch, a.snapshot.Branches = name, []repository.Branch{{Name: name, Head: true}}
 		a.snapshotSeq++
@@ -515,6 +515,7 @@ func TestHighlightingTheCurrentBranchShowsWhatIsNotPulled(t *testing.T) {
 			a := newApp(repository.Opener{})
 			a.pathUserData = t.TempDir()
 			a.path = root
+			a.settings.GraphCurrentBranch = true
 			updated := newUpdates()
 			a.update = updated.update
 			h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 1280, 800)}

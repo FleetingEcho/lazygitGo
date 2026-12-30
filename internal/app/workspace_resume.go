@@ -251,7 +251,7 @@ func (a *app) dropResumeFilter(target int) bool {
 	if p.Section == workspaceSectionIDs[target] {
 		p.Commit, p.CommitFile, p.DiffY, p.commitToken = "", "", nil, 0
 	}
-	if target == sectionGraph && a.settings.GraphAllBranches {
+	if target == sectionGraph && !a.settings.GraphCurrentBranch {
 		a.openGraphAllBranches()
 		return true
 	}
@@ -368,6 +368,10 @@ func (a *app) prepareResumeQuery(target int, filter repository.CommitFilter, fol
 	p := &a.resume
 	q := a.commitQueryFor(target)
 	filter = pageCommitFilter(filter, target)
+	if follow && target == sectionGraph && !a.settings.GraphCurrentBranch {
+		// It was left while it still followed the branch checked out.
+		filter, follow = repository.CommitFilter{NoMerges: filter.NoMerges}, false
+	}
 	if follow {
 		ref := a.followedRef()
 		if ref == "" && a.snapshot.HeadHash != "" {
@@ -376,7 +380,7 @@ func (a *app) prepareResumeQuery(target int, filter repository.CommitFilter, fol
 				ref = "HEAD"
 			}
 		}
-		filter = repository.CommitFilter{Branch: ref}
+		filter = repository.CommitFilter{Branch: ref, NoMerges: filter.NoMerges}
 		q.defaulted, q.pending = ref != "", ref == ""
 	}
 	q.applied, q.draft, q.headHash = filter, filter, a.snapshot.HeadHash

@@ -871,6 +871,9 @@ func (a *app) branchesView() {
 		if len(a.snapshot.Branches) > 0 {
 			a.ensureBranchTips()
 		}
+		a.readGraphWork()
+		a.readListWork(sectionBranches)
+		a.settleListTrace(sectionBranches)
 	})
 	ui.Show(live(func() bool { return a.branchFullscreen }), func() {
 		ui.Box().Style(s.Grow(1))
@@ -1641,10 +1644,13 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 				}
 			})
 			headerActions([]headerAction{
+				a.toTopAction(sectionBranches),
 				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),
-				a.commitSelectionAction(2),
+				a.listHighlightAction(sectionBranches, 2),
+				a.hideMergesAction(sectionBranches, 3),
+				a.commitSelectionAction(5),
 				filterAction("Search this branch's commits", filtered, func() { a.openCommitFilter(sectionBranches) }),
-				a.commitsStackedAction(3),
+				a.commitsStackedAction(4),
 			}, nil, func() { paneCollapseButton(&a.branchCommitsCollapsed, "Collapse commit list") })
 		})
 		filterBadgeRow(func() []string {
@@ -1655,6 +1661,7 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 		}, func() {
 			clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionBranches) })
 		})
+		a.listTraceBar(sectionBranches)
 		// Clear of the pane's divider, as the header above it is.
 		ui.Show(live(a.commitSelecting), func() {
 			ui.Row().Style(s.Padding(0, 6, 0, 0)).Children(a.commitSelectionBar)
@@ -1696,7 +1703,9 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 			default:
 				ui.DynamicOn(live(a.commitSubjectsFace), func(commitSubjectsFace) {
 					a.selectableCommitList(&a.branchCommitList, func() []repository.Commit { return a.branchCommits },
-						func(commit repository.Commit, row ui.ListRow) { a.branchCommitRow(commit, row, branch.Head) })
+						func(commit repository.Commit, row ui.ListRow) {
+							a.branchCommitRow(commit, row, sectionBranches, branch.Head)
+						})
 				})
 				a.branchCommitListFooter()
 			}
@@ -1704,26 +1713,32 @@ func (a *app) branchCommitsView(branch repository.Branch) {
 	})
 }
 
-func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, head bool) {
+// branchCommitRow is a commit in the list of Branches or, by section, Worktrees.
+func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, section int, head bool) {
 	secondary := themed(func(t *ui.Theme) s.Attr { return s.TextColor(secondaryRowColor(t, row)) })
 	element := ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), themed(func(t *ui.Theme) s.Attr {
 		return s.Padding(6, 8+scrollbarGutter(t), 6, 8)
 	}))
 	element.Children(func() {
 		a.commitSelectionCheckbox(commit)
-		a.authorAvatarSized(commit, a.avatarSize)
-		ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
-			a.commitSubjectText(commit, row)
-			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
-				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.MinWidth(0))
-				a.commitAuthorText(commit, row.Selected, secondary, s.MinWidth(0)).Tooltip(commit.AuthorName)
-				if relTime(commit.UnixTimestamp) != "" {
-					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
-						Style(secondary, s.SingleLine(true), s.MinWidth(0))
-				}
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), a.listFaded(section, commit.Hash)).Children(func() {
+			a.authorAvatarSized(commit, a.avatarSize)
+			ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
+				a.commitSubjectText(commit, row)
+				ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
+					ui.Row().Style(s.Gap(3), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+						a.notPushedMark(commit.Hash, row.Selected)
+						ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.MinWidth(0))
+					})
+					a.commitAuthorText(commit, row.Selected, secondary, s.MinWidth(0)).Tooltip(commit.AuthorName)
+					if relTime(commit.UnixTimestamp) != "" {
+						ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
+							Style(secondary, s.SingleLine(true), s.MinWidth(0))
+					}
+				})
 			})
+			a.commitDiffStatBlocks(commit, row.Selected)
 		})
-		a.commitDiffStatBlocks(commit, row.Selected)
 	})
 	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
 		// History edits move the checked-out branch, so offer those only

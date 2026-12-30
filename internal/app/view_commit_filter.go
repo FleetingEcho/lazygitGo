@@ -234,8 +234,8 @@ func (a *app) applyDefaultCommitFilters(snapshot repository.Snapshot) {
 	if branch == "" || len(snapshot.Commits) == 0 {
 		if branch == "" && len(snapshot.Commits) > 0 {
 			// No branch to follow yet: the page waits for one.
-			a.historyFilter.pending, a.graphFilter.pending = true, !a.settings.GraphAllBranches
-			if a.settings.GraphAllBranches {
+			a.historyFilter.pending, a.graphFilter.pending = true, a.settings.GraphCurrentBranch
+			if !a.settings.GraphCurrentBranch {
 				a.openGraphAllBranches()
 			}
 		}
@@ -268,9 +268,11 @@ func (a *app) applyLateCommitFilters(snapshot repository.Snapshot) {
 // openGraphAllBranches opens the Graph on every branch: no filter, and the
 // Graph's own read of the log. It is the Graph's default when the setting asks
 // for it, and then no checkout moves it.
-func (a *app) openGraphAllBranches() {
+func (a *app) openGraphAllBranches() { a.readGraphAllBranches(false) }
+
+func (a *app) readGraphAllBranches(noMerges bool) {
 	query := a.commitQueryFor(sectionGraph)
-	query.applied = repository.CommitFilter{}
+	query.applied = repository.CommitFilter{NoMerges: noMerges}
 	query.draft = query.applied
 	query.defaulted, query.pending, query.all = false, false, true
 	query.limit = repository.SnapshotCommitLimit
@@ -286,7 +288,7 @@ func (a *app) applyGraphDefaultScope() {
 	if a.state != stateReady || len(a.snapshot.Commits) == 0 {
 		return
 	}
-	if a.settings.GraphAllBranches {
+	if !a.settings.GraphCurrentBranch {
 		a.openGraphAllBranches()
 		return
 	}
@@ -313,7 +315,7 @@ func (a *app) openDefaultCommitFilters(branch string) {
 	if a.overviewCommitTarget.Hash != "" {
 		targets = targets[1:]
 	}
-	if a.settings.GraphAllBranches {
+	if !a.settings.GraphCurrentBranch {
 		// The Graph opens on every branch; History still follows this one.
 		targets = slices.DeleteFunc(targets, func(target int) bool { return target == sectionGraph })
 		a.openGraphAllBranches()
@@ -355,16 +357,16 @@ func (a *app) keepCommitFilterDefault(target int) {
 	if branch == "" || (query.applied.Branch == branch && (branch != "HEAD" || query.headHash == a.snapshot.HeadHash)) {
 		return
 	}
-	// A default names a branch and nothing else. Any other field belongs to
+	// A default names a branch, with its merges or without. Any other field belongs to
 	// a filter the user shaped, which a checkout leaves as the user left it.
 	if query.applied.Query != "" || query.applied.Author != "" || query.applied.Path != "" ||
 		!query.applied.Since.IsZero() || !query.applied.Until.IsZero() ||
-		query.applied.NoMerges || commitFilterHasRevisions(query.applied) {
+		commitFilterHasRevisions(query.applied) {
 		query.defaulted = false
 		return
 	}
 	selectedHash := commitHashAt(a.visibleCommits(), a.selectedCommit)
-	query.applied = repository.CommitFilter{Branch: branch}
+	query.applied = repository.CommitFilter{Branch: branch, NoMerges: query.applied.NoMerges}
 	query.draft = query.applied
 	query.headHash = a.snapshot.HeadHash
 	query.limit = repository.SnapshotCommitLimit
@@ -442,11 +444,12 @@ func (a *app) applyCommitFilter() {
 	query.applied = normalized
 	query.draft = query.applied
 	// A filter the user shapes is theirs. It takes the default back only
-	// when it is the default again: the branch checked out and nothing else,
+	// when it is the default again: the branch checked out and nothing else but
+	// whether its merges are left out,
 	// which then keeps following the checkout as a default does.
 	query.defaulted = normalized.Query == "" &&
 		normalized.Author == "" && normalized.Path == "" && normalized.Since.IsZero() && normalized.Until.IsZero() &&
-		!normalized.NoMerges && !commitFilterHasRevisions(normalized) &&
+		!commitFilterHasRevisions(normalized) &&
 		!normalized.IncludeInternalRefs && (normalized.Branch == a.followedRef() || normalized.Branch == "HEAD")
 	a.filterOpen = false
 	query.pending = false
@@ -494,10 +497,9 @@ func (a *app) clearCommitFilter(target int) {
 		return
 	}
 	if target == sectionGraph {
-		// The Graph cleared goes back to following the branch or HEAD checked
-		// out; All branches is a choice made in the filter's branch field.
+		// Every branch, whichever one the Graph opens on.
 		a.filterTarget = sectionGraph
-		a.graphFilter.draft = repository.CommitFilter{Branch: a.followedRef()}
+		a.graphFilter.draft = repository.CommitFilter{}
 		a.applyCommitFilter()
 		return
 	}
@@ -608,8 +610,13 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 		}
 	}
 	publish := func(commits []repository.Commit, err error, statsOnly, provisional bool) {
-		a.updateChanged(func() bool {
+		var apply func() bool
+		apply = func() bool {
 			if repositoryGeneration != a.generation {
+				return false
+			}
+			if a.menuShowing {
+				a.menuWaits = append(a.menuWaits, func() { apply() })
 				return false
 			}
 			changed := false
@@ -667,7 +674,8 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 				}
 			}
 			return changed
-		})
+		}
+		a.updateChanged(apply)
 	}
 	go func() {
 		defer a.recoverBackground()

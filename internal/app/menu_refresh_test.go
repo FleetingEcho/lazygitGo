@@ -34,3 +34,26 @@ func TestContextMenuOutlastsBackgroundRefresh(t *testing.T) {
 		t.Fatal("closing the menu did not run the refresh that waited")
 	}
 }
+
+// The commits are listed first and their line counts come after, which makes
+// the rows anew: a menu opened in between must outlast that.
+func TestContextMenuOutlastsACommitRead(t *testing.T) {
+	h, _ := workHarness(t)
+	a := h.app
+	h.waitFor(t, "the first read", func() bool { h.refresh(); return !a.graphFilter.loading })
+	h.rightClick(t, "side 1")
+	if !a.menuShowing {
+		t.Fatal("the open menu was not noticed")
+	}
+	a.graphFilter.matches = a.graphFilter.matches[:4]
+	a.readCommitQueries("", false, 0, sectionGraph)
+	h.waitFor(t, "the read to wait", func() bool { h.refresh(); return len(a.menuWaits) > 0 })
+	if !h.menuOffers("Highlight") || !a.graphFilter.loading {
+		t.Fatal("the read closed the menu or went in under it")
+	}
+	h.tester.Key(0, ui.KeyEscape)
+	h.waitFor(t, "the commits", func() bool { h.refresh(); return !a.graphFilter.loading })
+	if len(a.menuWaits) > 0 || len(a.graphFilter.matches) != 9 {
+		t.Errorf("%d reads wait and %d commits are listed after the menu closed", len(a.menuWaits), len(a.graphFilter.matches))
+	}
+}

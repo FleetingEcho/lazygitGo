@@ -232,16 +232,22 @@ func (a *app) worktreeCommitsView(worktree repository.Worktree) {
 				commitCountBadge(func() (int, bool) { return len(state.rows) - 1, state.more })
 			})
 			ui.Spacer().Style(s.Grow(1))
+			top := a.toTopAction(sectionWorktrees)
+			ui.Show(live(top.show), func() { top.button() })
+			if highlight := a.listHighlightAction(sectionWorktrees, 0); ui.Untrack(highlight.show) {
+				highlight.button()
+			}
 			a.commitsStackedAction(0).button()
 			paneCollapseButton(&state.collapsed, "Collapse commit list")
 		})
+		a.listTraceBar(sectionWorktrees)
 		list := a.keyboardList(&state.list, func() []repository.Commit { return state.rows }, commitRowKey,
 			func(commit repository.Commit, row ui.ListRow) {
 				if commit.Hash == "" {
 					a.worktreeUncommittedRow(worktree, row)
 					return
 				}
-				a.branchCommitRow(commit, row, worktree.Current)
+				a.branchCommitRow(commit, row, sectionWorktrees, worktree.Current)
 			})
 		list.RowLabel(func(commit repository.Commit) string {
 			if commit.Hash == "" {

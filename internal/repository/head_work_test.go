@@ -123,3 +123,56 @@ func TestHeadWorkBases(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadWorkOfDetachedWorktrees(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir, session := newHistoryEditingSession(t)
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	writeHistoryCommit(t, dir, "a", "first", "first")
+	head := git("rev-parse", "HEAD")
+	git("init", "-q", "--bare", filepath.Join(dir, ".git", "away.git"))
+	git("remote", "add", "origin", filepath.Join(dir, ".git", "away.git"))
+	git("push", "-q", "origin", "HEAD:refs/heads/main")
+	loose := git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "loose")
+	s := session.(HeadWorkSession)
+	alone, _, err := s.HeadWork(ctx, head, "")
+	if err != nil || len(alone.Local) != 0 {
+		t.Fatalf("without the worktree: %+v, %v", alone, err)
+	}
+	// One whose commit is gone does not take the rest with it.
+	work, changed, err := s.HeadWork(ctx, head, alone.State, loose, strings.Repeat("ab", 20))
+	if err != nil || !changed || !slices.Equal(work.Local, []string{loose}) || len(work.Unpushed) != 0 {
+		t.Errorf("with it: %+v, changed %v, %v", work, changed, err)
+	}
+	// What another branch or commit has, by the same measure.
+	git("update-ref", "refs/heads/other", loose)
+	for _, branch := range []string{loose, "refs/heads/other"} {
+		got, err := s.BranchWork(ctx, branch, work)
+		if err != nil || !slices.Equal(got.Unpushed, []string{loose}) || !slices.Equal(got.Own, []string{loose}) || !slices.Equal(got.Bases, work.Bases) {
+			t.Errorf("%s has %+v, %v", branch, got, err)
+		}
+	}
+	if got, err := s.BranchWork(ctx, "refs/remotes/origin/main", work); err != nil || len(got.Unpushed)+len(got.Own) != 0 {
+		t.Errorf("the remote's branch has %+v, %v", got, err)
+	}
+	if _, err := s.BranchWork(ctx, "--all", work); err == nil {
+		t.Error("an option was taken for a branch")
+	}
+	apart := session.(BranchApartSession)
+	if ahead, behind, err := apart.BranchApart(ctx, loose, "refs/remotes/origin/main"); err != nil || ahead != 1 || behind != 0 {
+		t.Errorf("a commit against main: %d, %d, %v", ahead, behind, err)
+	}
+	for _, bad := range []string{"--all", "main", "abc"} {
+		if _, _, err := apart.BranchApart(ctx, bad, "refs/remotes/origin/main"); err == nil {
+			t.Errorf("%q was taken for a branch", bad)
+		}
+	}
+}

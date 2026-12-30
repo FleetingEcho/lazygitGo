@@ -104,7 +104,7 @@ func (a *app) requestQuietRefresh() {
 				a.code.filesOperationRefresh = false
 				a.refreshVisibleWorktreeStatuses()
 				a.graphWork.looked++
-				if a.workspaceTab == sectionGraph {
+				if a.marksNotPushed() {
 					a.readGraphWork()
 				}
 				if remote {
@@ -244,6 +244,13 @@ func (a *app) recoverQuietRefresh(refreshToken uint64) {
 
 // menuClosed runs what waited for a context menu to close.
 func (a *app) menuClosed() {
+	if waits := a.menuWaits; len(waits) > 0 {
+		a.menuWaits = nil
+		for _, run := range waits {
+			run()
+		}
+		a.changed()
+	}
 	if a.codeFilesDeferred {
 		a.codeFilesDeferred = false
 		a.requestCodeFiles()

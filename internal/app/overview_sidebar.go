@@ -220,11 +220,11 @@ func (a *app) overviewSidebarRow(key string, view func() overviewSideRow, color 
 						// Ahead is green and behind is amber, as in the repository list.
 						ui.Show(live(func() bool { return view().ahead > 0 }), func() {
 							ui.Text(live(func() string { return fmt.Sprintf("↑%d", view().ahead) })).
-								Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Success))
+								Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Success)).Tooltip(aheadTooltip(repository.Branch{}))
 						})
 						ui.Show(live(func() bool { return view().behind > 0 }), func() {
 							ui.Text(live(func() string { return fmt.Sprintf("↓%d", view().behind) })).
-								Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Warning))
+								Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Warning)).Tooltip(behindTooltip(repository.Branch{}))
 						})
 						ui.Show(live(func() bool { return view().dirty }), func() {
 							ui.Text("*").Style(s.SingleLine(true), s.NoShrink(true), smallText(2), s.TextColor(s.Palette.Accent))

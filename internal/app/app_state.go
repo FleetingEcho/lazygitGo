@@ -418,7 +418,11 @@ type app struct {
 	// menuShowing is set while a context menu is open. A refresh landing then
 	// would rebuild the row the menu belongs to and close it, so refreshes
 	// wait; codeFilesDeferred says the file list is owed one.
-	menuShowing        bool
+	menuShowing bool
+	// menuWaits are the commits read while a menu is open. A row whose commit
+	// changes, if only by its line counts, is made anew, and its menu goes with
+	// the old one.
+	menuWaits          []func()
 	codeFilesDeferred  bool
 	recentSortByName   bool
 	recentSortReversed bool
@@ -768,6 +772,7 @@ type app struct {
 	historyFilter    commitQuery
 	graphFilter      commitQuery
 	graphLayoutCache graphLayoutCacheState
+	graphMerges      graphMergesState
 	// changeReveal is the changes list to scroll to the chosen file.
 	changeReveal *listState
 	// fileStatsCancel stops the counting of changed lines under way.
@@ -784,6 +789,10 @@ type app struct {
 	graphHeadMoves  uint64
 	// graphTrace is the commit whose line the Graph highlights, if any.
 	graphTrace graphTraceState
+	// historyTrace, branchTrace and worktreeTrace are what the lists of those
+	// pages highlight, if anything, and refWorks what the branches they show have.
+	historyTrace, branchTrace, worktreeTrace listTraceState
+	refWorks                                 refWorksState
 	// graphWork is which commits are not pushed, and which are the branch's own.
 	graphWork graphWorkState
 	// graphAparts are how far branches lead and trail others.
@@ -792,7 +801,9 @@ type app struct {
 	// and graphFocused is what it last panned to show.
 	graphPan      float32
 	graphPaneSize ui.Reader[ui.Size]
-	graphFocused  graphFocus
+	// historyPaneSize is how large History's list is.
+	historyPaneSize ui.Reader[ui.Size]
+	graphFocused    graphFocus
 	// graphClocksWrong says a commit of this repository came up below its parent
 	// when listed by date, so that Git is to order the Graph's list itself.
 	graphClocksWrong bool

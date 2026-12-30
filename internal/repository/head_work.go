@@ -17,8 +17,12 @@ import (
 type HeadWorkSession interface {
 	// HeadWork reads them for head, the commit checked out. known is the State
 	// of the last answer for that head: with no branch moved since, changed is
-	// false and no history is walked.
-	HeadWork(ctx context.Context, head, known string) (work HeadWork, changed bool, err error)
+	// false and no history is walked. others are commits checked out elsewhere
+	// without a branch.
+	HeadWork(ctx context.Context, head, known string, others ...string) (work HeadWork, changed bool, err error)
+	// BranchWork is Unpushed and Own of another branch, a full ref name or a
+	// commit, as of the answer head holds for the one checked out.
+	BranchWork(ctx context.Context, branch string, head HeadWork) (HeadWork, error)
 }
 
 // HeadWork is what has not left this repository, and what a branch added. The
@@ -29,8 +33,8 @@ type HeadWork struct {
 	// HasRemote says that there is a remote branch at all. Without one nothing
 	// is called unpushed: it would be every commit.
 	HasRemote bool
-	// Local are the commits of every local branch and of HEAD that no remote
-	// branch has. Unpushed are those of HEAD.
+	// Local are the commits of every local branch, of HEAD and of the others
+	// asked for that no remote branch has. Unpushed are those of HEAD.
 	Local, Unpushed []string
 	// Own are HEAD's commits that Bases, the default branches, do not have.
 	Own   []string
@@ -46,7 +50,7 @@ type HeadWork struct {
 // headWorkLimit bounds each list. A list cut there is still right in all it has.
 const headWorkLimit = 50000
 
-func (s *gitSession) HeadWork(ctx context.Context, head, known string) (HeadWork, bool, error) {
+func (s *gitSession) HeadWork(ctx context.Context, head, known string, others ...string) (HeadWork, bool, error) {
 	if s.jj.enabled() || head == "" {
 		return HeadWork{}, false, fmt.Errorf("read unpushed commits: not possible here")
 	}
@@ -56,7 +60,7 @@ func (s *gitSession) HeadWork(ctx context.Context, head, known string) (HeadWork
 		return HeadWork{}, false, err
 	}
 	sum := sha256.New()
-	sum.Write([]byte(head))
+	sum.Write([]byte(head + "\x00" + strings.Join(others, "\x00") + "\x00"))
 	sum.Write(refs.Bytes())
 	work := HeadWork{State: hex.EncodeToString(sum.Sum(nil))}
 	if work.State == known {
@@ -73,7 +77,9 @@ func (s *gitSession) HeadWork(ctx context.Context, head, known string) (HeadWork
 	var localErr, ownErr error
 	var reads sync.WaitGroup
 	if work.HasRemote {
-		reads.Go(func() { local, localErr = s.walkCommits(ctx, head, "--branches", "--not", "--remotes") })
+		// The commit of a worktree that is long gone may be gone too.
+		revs := append([]string{"--ignore-missing", head}, others...)
+		reads.Go(func() { local, localErr = s.walkCommits(ctx, append(revs, "--branches", "--not", "--remotes")...) })
 	}
 	if len(bases) > 0 {
 		reads.Go(func() { own, ownErr = s.walkCommits(ctx, append([]string{head, "--not"}, bases...)...) })
@@ -90,6 +96,32 @@ func (s *gitSession) HeadWork(ctx context.Context, head, known string) (HeadWork
 	work.Own, work.OwnMore = own.hashes, own.more
 	work.Fork = own.leftFrom(head)
 	return work, true, nil
+}
+
+func (s *gitSession) BranchWork(ctx context.Context, branch string, head HeadWork) (HeadWork, error) {
+	if s.jj.enabled() || !strings.HasPrefix(branch, "refs/") && !isCommitHash(branch) {
+		return HeadWork{}, fmt.Errorf("read what %q has: not possible here", branch)
+	}
+	work := HeadWork{State: head.State, HasRemote: head.HasRemote, Bases: head.Bases, BaseRefs: head.BaseRefs}
+	var unpushed, own commitWalk
+	var unpushedErr, ownErr error
+	var reads sync.WaitGroup
+	if work.HasRemote {
+		reads.Go(func() { unpushed, unpushedErr = s.walkCommits(ctx, branch, "--not", "--remotes") })
+	}
+	if len(work.BaseRefs) > 0 {
+		reads.Go(func() { own, ownErr = s.walkCommits(ctx, append([]string{branch, "--not"}, work.BaseRefs...)...) })
+	}
+	reads.Wait()
+	if unpushedErr != nil {
+		return HeadWork{}, unpushedErr
+	}
+	if ownErr != nil {
+		return HeadWork{}, ownErr
+	}
+	work.Unpushed, work.LocalMore = unpushed.hashes, unpushed.more
+	work.Own, work.OwnMore = own.hashes, own.more
+	return work, nil
 }
 
 // headWorkBases picks the default branches a branch is measured against: that

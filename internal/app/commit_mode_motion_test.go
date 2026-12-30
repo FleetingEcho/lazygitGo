@@ -26,7 +26,7 @@ func TestCommitModeSwitchCrossfades(t *testing.T) {
 	if h.tester.Animating() {
 		t.Fatal("the crossfade did not finish")
 	}
-	if _, ok := h.tester.AccessNamed("Compact rows"); !ok {
+	if _, ok := h.tester.AccessNamed("Maximize graph"); !ok {
 		t.Fatal("the Graph is not showing after the switch")
 	}
 }

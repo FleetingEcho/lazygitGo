@@ -14,13 +14,14 @@ import (
 // scrolling the whole graph.
 func (a *app) graphView() {
 	ui.Watch(uiRevision().Get, func(_, _ int) {
-		// The Graph opens on the branch checked out like History does, and
-		// follows a checkout while it holds that default.
+		// Where it opened on the branch checked out, as a setting says, the
+		// Graph follows a checkout like History does.
 		a.keepCommitFilterDefault(sectionGraph)
 		a.readStaleCommits(sectionGraph)
 		seen := a.graphHeadSeen
 		a.selectGraphHead(a.visibleCommits())
 		a.readGraphWork()
+		a.readGraphMerges()
 		a.settleGraphTrace()
 		a.readGraphApart()
 		going := a.graphTrace.goHead
@@ -67,10 +68,8 @@ func (a *app) graphListPane() {
 // graphListHeader holds the title, what the graph reads and its controls.
 func (a *app) graphListHeader() {
 	filtered := func() bool { return a.graphFilter.narrows() }
-	// The default (the branch or HEAD checked out) is not a filter the user
-	// chose, so only another choice, All branches included, counts as one.
-	chosen := func() bool { return !a.graphFilter.defaulted }
-	userFiltered := func() bool { return chosen() && commitFilterNarrows(a.graphFilter.applied) }
+	// Reading one branch is a filter, the one checked out included.
+	narrowed := func() bool { return commitFilterNarrows(a.graphFilter.applied) }
 	ui.Column().Style(s.Gap(6)).Children(func() {
 		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4))
 		size := header.Size()
@@ -110,18 +109,20 @@ func (a *app) graphListHeader() {
 			}
 			topological := func() bool { return a.settings.GraphTopological }
 			headerActions([]headerAction{
+				a.toTopAction(sectionGraph),
 				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),
 				{rank: 2, keep: a.graphTracing, button: a.graphHighlightButton,
 					menu: menuToggle("Highlight this branch", trace), icon: branchIcon, on: a.graphTracing},
-				a.commitSelectionAction(4),
-				rowStyleAction(6, func() bool { return a.settings.GraphRowsCompact }, a.toggleGraphRows),
-				{rank: 5, show: func() bool { return !a.jjMode() }, button: a.graphOrderButton, menu: func(m *ui.Menu) *ui.MenuItem {
+				a.hideMergesAction(sectionGraph, 4),
+				a.commitSelectionAction(5),
+				rowStyleAction(7, func() bool { return a.settings.GraphRowsCompact }, a.toggleGraphRows),
+				{rank: 6, show: func() bool { return !a.jjMode() }, button: a.graphOrderButton, menu: func(m *ui.Menu) *ui.MenuItem {
 					return m.Submenu(tr("Sort graph"), orderMenu(topological, a.setGraphTopological))
 				}, icon: sortAscendingIcon},
-				filterAction("Search and filter the commit graph", func() bool { return chosen() && filtered() },
+				filterAction("Search and filter the commit graph", narrowed,
 					func() { a.openCommitFilter(sectionGraph) }),
 				maximize,
-				a.commitsStackedAction(7),
+				a.commitsStackedAction(8),
 			}, nil, func() {
 				// With the details folded away the list is all there is to show.
 				ui.Show(live(func() bool { return !a.graphDetailCollapsed }), func() {
@@ -132,19 +133,13 @@ func (a *app) graphListHeader() {
 		// What the graph reads, and the filter narrowing it, have a line of
 		// their own.
 		type reading struct {
-			all          bool
-			ref, summary string
+			all     bool
+			summary string
 		}
 		ui.DynamicOn(live(func() reading {
 			var state reading
-			ref := a.graphFilter.applied.Branch
-			switch {
-			case ref == "" && chosen():
-				state.all = true
-			case ref != "" && !userFiltered():
-				state.ref = ref
-			}
-			if userFiltered() {
+			state.all = a.graphFilter.applied.Branch == "" && !a.graphFilter.defaulted
+			if narrowed() {
 				state.summary = joinFilterBadges(commitFilterParts(a.graphFilter.applied))
 			}
 			return state
@@ -152,14 +147,11 @@ func (a *app) graphListHeader() {
 			if state == (reading{}) {
 				return
 			}
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
-				if state.all {
+			if state.all {
+				ui.Row().Children(func() {
 					pillBadge(tr("All branches")).Style(onBackground(), s.TextColor(s.Palette.AccentText))
-				} else if state.ref != "" {
-					// Following the checkout: say which ref the graph is reading.
-					pillBadge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
-				}
-			})
+				})
+			}
 			// The filter's own badges have a line of their own.
 			filterBadgesOf(state.summary, func() {
 				clearFilterButton("Clear every filter and show all commits", func() { a.clearCommitFilter(sectionGraph) })
@@ -402,7 +394,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 // graphHighlightButton makes the highlight follow the chosen commit, and
 // takes any highlight off again.
 func (a *app) graphHighlightButton() {
-	highlightButton(a.graphTracing, func() {
+	highlightButton("Highlight this branch", "Highlight the branch of the chosen commit", a.graphTracing, func() {
 		if a.graphTracing() {
 			a.clearGraphTrace()
 			return
@@ -411,15 +403,16 @@ func (a *app) graphHighlightButton() {
 	})
 }
 
-// highlightButton lights the branch of the chosen commit, and puts it out.
-func highlightButton(tracing func() bool, toggle func()) {
+// highlightButton turns a highlight on, which label names and hint explains,
+// and off.
+func highlightButton(label, hint string, tracing func() bool, toggle func()) {
 	on := liveBool(tracing)
-	button := navButton("").Label(tr("Highlight this branch")).Checked(on)
+	button := navButton("").Label(tr(label)).Checked(on)
 	button.Tooltip(live(func() string {
 		if tracing() {
 			return tr("Stop highlighting (Esc)")
 		}
-		return tr("Highlight the branch of the chosen commit")
+		return tr(hint)
 	}))
 	button.Style(iconButtonSize(), iconFrame(), classicBevel(true), restyled(func(t *ui.Theme) s.Attr {
 		if tracing() {

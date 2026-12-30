@@ -124,7 +124,7 @@ func TestEveryDetailPageCollapsesAndRestoresItsListPane(t *testing.T) {
 		title   string
 	}{
 		{"history", sectionHistory, "Commits"},
-		{"graph", sectionGraph, "Compact rows"},
+		{"graph", sectionGraph, "Hide merge commits"},
 		{"branches", sectionBranches, "Local"},
 		{"stash", sectionStash, "Saved work"},
 		{"tags", sectionTags, "Repository tags"},

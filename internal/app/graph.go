@@ -70,6 +70,8 @@ type graphLayoutData struct {
 	// dots is every row's dot, for what reads rows far from the screen.
 	dots  []graphDot
 	lanes int
+	// whole is the list with the merges left out put back, where they alone are.
+	whole *graphWhole
 	// blocks are the last made, the newest first.
 	blocks []graphBlock
 }
@@ -99,12 +101,17 @@ func newGraphLayout(commits []repository.Commit) *graphLayoutData {
 }
 
 func layoutGraph(commits []repository.Commit, filtered bool) *graphLayoutData {
-	g := &graphLayoutData{dots: make([]graphDot, len(commits)), lanes: 1}
+	if filtered {
+		return layoutParents(commits, visibleGraphParents(commits))
+	}
+	return layoutParents(commits, nil)
+}
+
+// layoutParents draws lines to parents, or to each commit's own for nil.
+func layoutParents(commits []repository.Commit, parents [][]string) *graphLayoutData {
+	g := &graphLayoutData{dots: make([]graphDot, len(commits)), lanes: 1, parents: parents}
 	if len(commits) == 0 {
 		return g
-	}
-	if filtered {
-		g.parents = visibleGraphParents(commits)
 	}
 	walk := graphWalk{lanes: []graphLane{{from: graphStartHash, to: commits[0].Hash}}}
 	for i := range commits {
@@ -429,6 +436,7 @@ type graphLayoutCacheState struct {
 	length   int
 	first    string
 	last     string
+	merges   int
 	layout   *graphLayoutData
 }
 
@@ -437,21 +445,30 @@ type graphLayoutCacheState struct {
 func (a *app) graphLayoutFor(commits []repository.Commit) (*graphLayoutData, int) {
 	narrows := a.graphFilter.narrows()
 	applied := a.graphFilter.applied
+	var merges []repository.Commit
+	if hidesOnlyMerges(applied) {
+		merges = a.graphMerges.read
+	}
 	first, last := "", ""
 	if len(commits) > 0 {
 		first, last = commits[0].Hash, commits[len(commits)-1].Hash
 	}
 	if cached := &a.graphLayoutCache; cached.set && cached.snapshot == a.snapshotSeq &&
 		cached.narrows == narrows && cached.filter == applied && cached.length == len(commits) &&
-		cached.first == first && cached.last == last {
+		cached.first == first && cached.last == last && cached.merges == len(merges) {
 		return cached.layout, cached.layout.lanes
 	}
 	filtered := applied.Query != "" || applied.Author != "" || applied.Path != "" ||
 		!applied.Since.IsZero() || !applied.Until.IsZero() || applied.NoMerges || commitFilterHasRevisions(applied)
-	layout := layoutGraph(commits, filtered)
+	var layout *graphLayoutData
+	if merges != nil {
+		layout = layoutWithoutMerges(commits, merges)
+	} else {
+		layout = layoutGraph(commits, filtered)
+	}
 	a.graphLayoutCache = graphLayoutCacheState{
 		set: true, snapshot: a.snapshotSeq, narrows: narrows, filter: applied,
-		length: len(commits), first: first, last: last, layout: layout,
+		length: len(commits), first: first, last: last, merges: len(merges), layout: layout,
 	}
 	return layout, layout.lanes
 }

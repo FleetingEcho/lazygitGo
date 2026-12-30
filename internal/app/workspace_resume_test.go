@@ -509,7 +509,8 @@ func TestWorkspaceResumeWhenWhatWasOpenIsGone(t *testing.T) {
 				return
 			}
 			first, _ := a.commitList.Visible()
-			if q := a.commitQueryFor(a.workspaceTab); first != 0 || a.selectedCommit != 0 || q.err != "" || !q.defaulted || q.applied.Branch != "work" {
+			if q := a.commitQueryFor(a.workspaceTab); first != 0 || a.selectedCommit != 0 || q.err != "" || a.workspaceTab == sectionHistory && (!q.defaulted || q.applied.Branch != "work") ||
+				a.workspaceTab == sectionGraph && (!q.all || q.narrows() && commitFilterNarrows(q.applied)) {
 				t.Errorf("top %d, row %d, error %q, following %v %+v", first, a.selectedCommit, q.err, q.defaulted, q.applied)
 			}
 		})

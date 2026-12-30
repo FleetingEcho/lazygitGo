@@ -139,7 +139,7 @@ type appSettings struct {
 	// HistoryRowsCompact is the same for the plain commit list: one line a row,
 	// the author at its right, instead of the roomy rows with avatars.
 	HistoryRowsCompact bool `json:"historyRowsCompact,omitempty"`
-	// HideUnpushedMarks leaves out the arrow beside the Graph's commits that no
+	// HideUnpushedMarks leaves out the arrow beside the commits of a list that no
 	// remote branch has.
 	HideUnpushedMarks bool `json:"hideUnpushedMarks,omitempty"`
 	// HideCommitTypeTags leaves a commit's subject as it was written; without
@@ -158,9 +158,9 @@ type appSettings struct {
 	// CommitsAsHistory is the mode the commit page was last left in: the
 	// plain History list when set, the lane Graph otherwise.
 	CommitsAsHistory bool `json:"commitsAsHistory,omitempty"`
-	// GraphAllBranches opens the Graph on every branch rather than the one
-	// checked out. History always follows the branch checked out.
-	GraphAllBranches bool `json:"graphAllBranches,omitempty"`
+	// GraphCurrentBranch opens the Graph on the branch checked out rather than
+	// on every one. History always follows the branch checked out.
+	GraphCurrentBranch bool `json:"graphCurrentBranch,omitempty"`
 	// GraphTopological groups commits by branch. By default the Graph
 	// interleaves branches by commit date.
 	GraphTopological bool `json:"graphTopological,omitempty"`

@@ -171,7 +171,7 @@ func TestJJHistoryOpensWithoutABranchFilter(t *testing.T) {
 func testJJHistoryFilter(t *testing.T, jj, allBranches bool) {
 	t.Helper()
 	h := menuTestApp(t)
-	h.app.settings.GraphAllBranches = allBranches
+	h.app.settings.GraphCurrentBranch = !allBranches
 	if jj {
 		h.app.session = jjFakeSession{h.app.session}
 	}

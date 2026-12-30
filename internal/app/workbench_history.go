@@ -239,7 +239,7 @@ func (a *app) workbenchCommitRow(w *workbenchState, commit repository.Commit, ro
 				}
 				return ""
 			}, commit, a.avatarSize)
-			a.commitRowText(commit, row, func() {})
+			a.commitRowText(commit, row, nil, func() {})
 			a.whereCommitLinesShow(func() { a.workbenchCommitStat(w, commit, row) })
 		})
 	})
@@ -289,7 +289,7 @@ func (w *workbenchState) tracing() bool { return w.trace.follow || w.trace.hash 
 // order, filter and a maximized history.
 func (a *app) workbenchHistoryButtons(w *workbenchState) {
 	commitHeaderButton("Refresh commits", "Read this history again", refreshIcon, func() { a.reloadWorkbenchLog(w) })
-	highlightButton(w.tracing, func() {
+	highlightButton("Highlight this branch", "Highlight the branch of the chosen commit", w.tracing, func() {
 		if w.tracing() {
 			w.trace.follow, w.trace.hash = false, ""
 			return

@@ -395,7 +395,7 @@ var settingsChangedFields = map[string][]string{
 	"Keep the computer awake during long work": {"KeepAwakeOff"},
 	"Review commits and files before pushing":  {"SimplePushConfirm"},
 	"Confirm before pulling":                   {"PullWithoutAsking"}, "Confirm before pushing": {"PushWithoutAsking"},
-	"Show the line ending in the Editor": {"ShowLineEndings"}, "Open the Graph on every branch": {"GraphAllBranches"},
+	"Show the line ending in the Editor": {"ShowLineEndings"}, "Open the Graph on every branch": {"GraphCurrentBranch"},
 	"Show words on Fetch, Pull and Push":  {"SyncWords"},
 	"Show commit types as tags":           {"HideCommitTypeTags"},
 	"Mark commits not pushed yet":         {"HideUnpushedMarks"},

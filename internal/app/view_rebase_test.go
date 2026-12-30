@@ -297,6 +297,11 @@ func TestConflictAndRebaseWorkspacesSwitchBothWays(t *testing.T) {
 func TestRebaseButtonOpensTheRebaseModalOverHistory(t *testing.T) {
 	h := menuTestApp(t)
 	h.openSection(t, sectionHistory)
+	h.app.filePaneWidth = 760
+	h.tester.Resize(2000, 800) // room for every button of the title row
+	for range 3 {
+		h.refresh()
+	}
 	if err := h.tester.Click("Open Rebase TODO"); err != nil {
 		t.Fatalf("open Rebase TODO: %v", err)
 	}

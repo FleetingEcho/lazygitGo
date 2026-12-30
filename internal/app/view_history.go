@@ -500,13 +500,20 @@ func (a *app) historyView() {
 		// while it holds that default.
 		a.keepCommitFilterDefault(sectionHistory)
 		a.readStaleCommits(sectionHistory)
+		a.readGraphWork()
+		a.settleListTrace(sectionHistory)
+		a.endGraphWorkTrace()
+		a.readGraphApart()
 	})
 	a.commitPagePanes(sectionHistory, a.historyListPane)
 }
 
 func (a *app) historyListPane() {
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+	card := islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12)))
+	a.historyPaneSize = card.Size()
+	card.Children(func() {
 		a.historyListHeader()
+		a.listTraceBar(sectionHistory)
 		a.commitSelectionBar()
 		ui.Show(live(func() bool { return len(a.visibleCommits()) > 0 }), func() {
 			ui.DynamicOn(live(func() string { return a.historyFilter.err }), func(err string) {
@@ -540,35 +547,45 @@ func (a *app) historyRow(commit repository.Commit, row ui.ListRow, compact bool)
 		}
 		return padding
 	}))
-	element.Children(func() {
-		a.commitSelectionCheckbox(commit)
+	content := func() {
 		if compact {
 			// One line: the subject, then who, at the right.
+			a.notPushedMark(commit.Hash, row.Selected)
 			a.commitSubjectText(commit, row, s.Grow(1))
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 			a.commitAuthorText(commit, row.Selected, commitMetaStyle(row), s.Width(130), s.NoShrink(true))
 			return
 		}
 		a.authorAvatarSized(commit, a.avatarSize)
-		a.commitRowText(commit, row, func() {
+		a.commitRowText(commit, row, func() { a.notPushedMark(commit.Hash, row.Selected) }, func() {
 			ui.Show(marked, func() { rowBadge(tr("Rebase base"), row.Selected) })
 		})
 		a.commitDiffStatBlocks(commit, row.Selected)
+	}
+	element.Children(func() {
+		a.commitSelectionCheckbox(commit)
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center), a.listFaded(sectionHistory, commit.Hash)).Children(content)
 	})
 	a.commitRowInput(element, commit, row, func(m *ui.Menu, services uiServices) {
 		a.commitRowMenu(m, commit, services)
 	})
 }
 
-// commitRowText is a commit row's subject over its ID, author and age; marks
-// adds what a list says about the commit after the ID.
-func (a *app) commitRowText(commit repository.Commit, row ui.ListRow, marks func()) {
+// commitRowText is a commit row's subject over its ID, author and age; lead, if
+// any, goes before the ID, and marks adds what a list says about the commit
+// after it.
+func (a *app) commitRowText(commit repository.Commit, row ui.ListRow, lead, marks func()) {
 	secondary := commitMetaStyle(row)
 	ui.Column().Style(s.Gap(2), s.Grow(1), s.MinWidth(0)).Children(func() {
 		a.commitSubjectText(commit, row)
 		ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
 			// The IDs stay whole in a narrow list; the author gives way.
-			ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.Shrink(0))
+			ui.Row().Style(s.Gap(3), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				if lead != nil {
+					lead()
+				}
+				ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.Shrink(0))
+			})
 			jjCommitMarks(commit, secondary, row.Selected)
 			marks()
 			a.commitAuthorText(commit, row.Selected, secondary, s.MinWidth(0))
@@ -687,7 +704,10 @@ func (a *app) historyListHeader() {
 				icon: fileCodeIcon,
 			}
 			headerActions([]headerAction{
+				a.toTopAction(sectionHistory),
 				refreshAction(a.repositoryRefresh("Refresh commits", "Reload the commit list"), 1),
+				a.listHighlightAction(sectionHistory, 3),
+				a.hideMergesAction(sectionHistory, 3),
 				rebase,
 				a.commitSelectionAction(2),
 				rowStyleAction(4, func() bool { return a.settings.HistoryRowsCompact }, a.toggleHistoryRows),
