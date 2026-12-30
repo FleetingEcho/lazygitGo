@@ -139,6 +139,9 @@ type appSettings struct {
 	// HistoryRowsCompact is the same for the plain commit list: one line a row,
 	// the author at its right, instead of the roomy rows with avatars.
 	HistoryRowsCompact bool `json:"historyRowsCompact,omitempty"`
+	// HideUnpushedMarks leaves out the arrow beside the Graph's commits that no
+	// remote branch has.
+	HideUnpushedMarks bool `json:"hideUnpushedMarks,omitempty"`
 	// HideCommitTypeTags leaves a commit's subject as it was written; without
 	// it the lists show the type a subject starts with as a colored tag.
 	HideCommitTypeTags bool `json:"hideCommitTypeTags,omitempty"`

@@ -780,6 +780,8 @@ type app struct {
 	graphHeadMoves  uint64
 	// graphTrace is the commit whose line the Graph highlights, if any.
 	graphTrace graphTraceState
+	// graphWork is which commits are not pushed, and which are the branch's own.
+	graphWork graphWorkState
 	// graphPan and graphPaneSize place the Graph's window onto its lanes,
 	// and graphFocused is what it last panned to show.
 	graphPan      float32

@@ -58,17 +58,7 @@ func (a *app) commitRowMenuWithHistory(m *ui.Menu, commit repository.Commit, ser
 	canMutate := a.canMutateGitWorkspace()
 	historyEditable = historyEditable && canMutate
 	if a.workspaceTab == sectionGraph {
-		label := tr("Highlight this branch")
-		if a.graphTraceHash() == commit.Hash && !a.graphTrace.head {
-			label = tr("Stop highlighting")
-		}
-		item(m, label, false, func() {
-			if a.graphTrace.head {
-				a.clearGraphTrace() // from the whole of HEAD to this commit's
-			}
-			a.toggleGraphTrace(commit.Hash)
-		})
-		a.graphHeadMenuItem(m)
+		a.graphHighlightMenu(m, commit)
 	}
 	commits := a.workspaceTab == sectionHistory || a.workspaceTab == sectionGraph
 	if canMutate && (commits || a.workspaceTab == sectionBranches) {

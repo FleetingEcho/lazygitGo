@@ -20,6 +20,8 @@ func (a *app) graphView() {
 		a.readStaleCommits(sectionGraph)
 		seen := a.graphHeadSeen
 		a.selectGraphHead(a.visibleCommits())
+		a.readGraphWork()
+		a.settleGraphTrace()
 		going := a.graphTrace.goHead
 		a.goToGraphHead()
 		a.followGraphLane()
@@ -349,6 +351,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		if compact {
 			// One line: labels and subject, then who and when, at the right.
 			ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Baseline), faded).Children(func() {
+				a.notPushedMark(commit.Hash, row.Selected)
 				a.commitRefBadgesFollowing(commit, row.Selected, follow)
 				a.commitSubjectText(commit, row, s.Grow(1))
 				a.commitAuthorText(commit, row.Selected, secondary, s.Width(130), s.NoShrink(true))
@@ -363,7 +366,10 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 					a.commitSubjectText(commit, row)
 				})
 				ui.Row().Style(s.Gap(8)).Children(func() {
-					ui.Text(commit.ShortHash).Style(secondary)
+					ui.Row().Style(s.Gap(3), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+						a.notPushedMark(commit.Hash, row.Selected)
+						ui.Text(commit.ShortHash).Style(secondary)
+					})
 					a.commitAuthorText(commit, row.Selected, secondary)
 					if relTime(commit.UnixTimestamp) != "" {
 						ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))

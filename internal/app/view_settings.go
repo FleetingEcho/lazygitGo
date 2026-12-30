@@ -1355,6 +1355,7 @@ func (a *app) behaviorSettings() {
 				a.settings.GraphAllBranches = on
 				a.applyGraphDefaultScope()
 			})
+		inverted("Mark commits not pushed yet", "In the Graph, an arrow beside each commit that no remote branch has.", &a.settings.HideUnpushedMarks)
 		inverted("Show commit types as tags", "The type a commit starts with, such as feat: or fix:, becomes a colored tag wherever commits are listed or opened. Turn it off to read commits as they were written.", &a.settings.HideCommitTypeTags)
 		inverted("Show line changes beside commits", "Six squares at the end of a commit in the lists, green for added and red for deleted lines. Turn it off and Git no longer counts the lines of each commit on screen, which is less work in a large repository or over SSH.", &a.settings.HideCommitLines)
 		preference("Show every file of a commit", "A Files at this commit tab beside a commit's changes, with every file the repository had then. Turn it off to show only the diff.",

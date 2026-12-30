@@ -103,6 +103,10 @@ func (a *app) requestQuietRefresh() {
 				// quiet snapshot still completes the operation's refresh cycle.
 				a.code.filesOperationRefresh = false
 				a.refreshVisibleWorktreeStatuses()
+				a.graphWork.looked++
+				if a.workspaceTab == sectionGraph {
+					a.readGraphWork()
+				}
 				if remote {
 					return a.refreshRemoteQuietDetails()
 				}

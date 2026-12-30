@@ -283,7 +283,7 @@ func TestHighlightingTheCurrentBranchFromAnyCommit(t *testing.T) {
 	choose := func(label string) {
 		t.Helper()
 		h.rightClick(t, "subject open")
-		h.chooseMenuItem(t, label)
+		h.chooseHighlight(t, label)
 		h.refresh()
 	}
 	lit := func() []string {
@@ -333,7 +333,7 @@ func TestHighlightingTheCurrentBranchGoesToIt(t *testing.T) {
 		h.refresh()
 	}
 	h.rightClick(t, "subject other003")
-	h.chooseMenuItem(t, trf("Highlight current branch (%s)", a.followedRef()))
+	h.chooseHighlight(t, trf("Highlight current branch (%s)", a.followedRef()))
 	for range 4 {
 		h.refresh()
 	}
@@ -418,7 +418,7 @@ func testHighlightFarHead(t *testing.T, newer int, filter repository.CommitFilte
 	}
 	reads := a.graphFilter.token
 	h.rightClick(t, newest)
-	h.chooseMenuItem(t, trf("Highlight current branch (%s)", "mine"))
+	h.chooseHighlight(t, trf("Highlight current branch (%s)", "mine"))
 	h.waitFor(t, "HEAD in the list", func() bool { return !a.graphTrace.goHead && a.graphHeadRow() >= 0 })
 	for range 4 {
 		h.refresh()
@@ -461,6 +461,9 @@ func TestHighlightingTheCurrentBranchCutsALongName(t *testing.T) {
 		a.snapshotSeq++
 		h.refresh()
 		h.rightClick(t, "subject m2")
+		if !clickDrawnItem(h.tester, "Highlight") {
+			t.Fatalf("no Highlight in the menu: %q", h.texts())
+		}
 		label := trf("Highlight current branch (%s)", shorten(name, 32))
 		if err := h.tester.Hover(label); err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -530,7 +533,7 @@ func TestHighlightingTheCurrentBranchShowsWhatIsNotPulled(t *testing.T) {
 				return behind && !a.graphFilter.loading && len(commits) == 2+own && commits[0].Subject == top
 			})
 			h.rightClick(t, top)
-			h.chooseMenuItem(t, trf("Highlight current branch (%s)", "main"))
+			h.chooseHighlight(t, trf("Highlight current branch (%s)", "main"))
 			h.waitFor(t, "every branch", func() bool { return !a.graphTrace.goHead && len(a.visibleCommits()) == 8+own })
 			for range 4 {
 				h.refresh()
@@ -561,4 +564,18 @@ func TestHighlightingTheCurrentBranchShowsWhatIsNotPulled(t *testing.T) {
 			}
 		})
 	}
+}
+
+// chooseHighlight chooses label from the open commit menu's Highlight submenu.
+func (h *harness) chooseHighlight(t *testing.T, label string) {
+	t.Helper()
+	if h.tester.SystemMenu() != nil {
+		if err := h.tester.ChooseMenuItem("Highlight", label); err != nil {
+			t.Fatal(err)
+		}
+	} else if !clickDrawnItem(h.tester, "Highlight") || !clickDrawnItem(h.tester, label) {
+		t.Fatalf("no menu item %q: %q", label, h.tester.Texts())
+	}
+	h.tester.Frame()
+	h.settle(t)
 }

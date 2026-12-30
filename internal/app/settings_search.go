@@ -398,6 +398,7 @@ var settingsChangedFields = map[string][]string{
 	"Show the line ending in the Editor": {"ShowLineEndings"}, "Open the Graph on every branch": {"GraphAllBranches"},
 	"Show words on Fetch, Pull and Push":  {"SyncWords"},
 	"Show commit types as tags":           {"HideCommitTypeTags"},
+	"Mark commits not pushed yet":         {"HideUnpushedMarks"},
 	"Show line changes beside commits":    {"HideCommitLines"},
 	"Show every file of a commit":         {"HideCommitTree"},
 	"Custom commit tags":                  {"CommitTagRules"},
