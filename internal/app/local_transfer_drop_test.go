@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	mygotransfer "github.com/egoist/mygo/transfer"
@@ -54,14 +55,21 @@ func localTransferTestApp(t *testing.T, root string) (*app, <-chan struct{}, <-c
 	a.snapshot.Root = root
 	completed := make(chan struct{}, 1)
 	filesRead := make(chan struct{}, 1)
+	// One at a time, as the window's main thread runs them.
+	var main sync.Mutex
 	a.update = func(fn func()) {
+		main.Lock()
 		fn()
-		if len(a.localTransfers.jobs) == 0 {
+		done := len(a.localTransfers.jobs) == 0
+		main.Unlock()
+		if done {
 			completed <- struct{}{}
 		}
 	}
 	a.updateChanged = func(fn func() bool) {
+		main.Lock()
 		fn()
+		main.Unlock()
 		filesRead <- struct{}{}
 	}
 	return a, completed, filesRead

@@ -47,9 +47,10 @@ func (a *app) leavePlainFolder() { a.plainFolder = plainFolderState{run: a.plain
 var plainFolderSeed = maphash.MakeSeed()
 
 // plainFolderWatcher is what watches the folder: nil over SSH, and for one so
-// big that only its open folders are listed.
+// big that only its open folders are listed. It takes a window, as that has the
+// main thread on which the page is told.
 func (a *app) plainFolderWatcher() repository.WatchingSession {
-	if a.location.IsRemote() || !a.code.filesLoaded || a.code.lazy || a.snapshot.Root == "" {
+	if a.repositoryWatchActive == nil || a.location.IsRemote() || !a.code.filesLoaded || a.code.lazy || a.snapshot.Root == "" {
 		return nil
 	}
 	return repository.FolderWatch{Root: a.snapshot.Root}

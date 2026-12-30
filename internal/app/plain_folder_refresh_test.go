@@ -30,6 +30,7 @@ func plainFolderApp(t *testing.T, files ...string) *plainFolderHarness {
 	h.a.gitAvailable = func() bool { return true }
 	h.a.detectGit = func(context.Context) repository.GitInfo { return healthyGit }
 	h.a.update = h.updated.update
+	h.a.repositoryWatchActive = func() bool { return true }
 	h.tt = ui.NewTester(h.a.view, 1280, 800)
 	t.Cleanup(h.tt.Close)
 	t.Cleanup(h.a.stopRepositoryWatch)

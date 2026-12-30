@@ -253,7 +253,7 @@ func TestDetailPagesRememberCollapseStateIndependently(t *testing.T) {
 
 	h.app.workspaceTab = sectionGraph
 	h.refresh()
-	if !h.tester.HasText("Compact rows") || !h.tester.HasText("Collapse list pane") {
+	if !h.tester.HasText("Hide merge commits") || !h.tester.HasText("Collapse list pane") {
 		t.Fatalf("collapsing History also hid Graph's list: %q", h.texts())
 	}
 
