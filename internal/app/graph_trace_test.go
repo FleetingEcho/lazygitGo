@@ -579,3 +579,69 @@ func (h *harness) chooseHighlight(t *testing.T, label string) {
 	h.tester.Frame()
 	h.settle(t)
 }
+
+// The line of a commit is that of the branch named for it: up to that branch's
+// tip, and not into a branch that grew from there, whichever remote has it.
+func TestTheLineEndsAtItsBranch(t *testing.T) {
+	commit := func(hash, parent string, refs ...string) repository.Commit {
+		c := repository.Commit{Hash: hash, ShortHash: hash, Subject: "subject " + hash}
+		if parent != "" {
+			c.Parents = []string{parent}
+		}
+		if len(refs) > 0 {
+			c.Marks = &repository.CommitMarks{}
+		}
+		for _, name := range refs {
+			kind := repository.CommitRefBranch
+			if strings.Contains(name, "/") {
+				kind = repository.CommitRefRemote
+			}
+			c.Marks.Refs = append(c.Marks.Refs, repository.CommitRef{Name: name, Kind: kind})
+		}
+		return c
+	}
+	for name, tc := range map[string]struct {
+		commits []repository.Commit
+		lines   map[string][]string
+		branch  map[string]string
+	}{
+		"a fork from the tip of a remote's main": {
+			[]repository.Commit{commit("f1", "m2", "upstream/fix"), commit("m2", "m1", "upstream/main", "upstream/HEAD"),
+				commit("g1", "m0", "origin/other"), commit("m1", "m0"), commit("m0", "")},
+			map[string][]string{"m1": {"m0", "m1", "m2"}, "m2": {"m0", "m1", "m2"}, "f1": {"f1", "m0", "m1", "m2"}, "g1": {"g1", "m0"}},
+			map[string]string{"m1": "upstream/main", "f1": "upstream/fix", "g1": "origin/other"},
+		},
+		"a local main behind its remote": {
+			[]repository.Commit{commit("f1", "m3", "fix"), commit("m3", "m2", "origin/main"), commit("m2", "m1"), commit("m1", "m0", "main"), commit("m0", "")},
+			map[string][]string{"m0": {"m0", "m1", "m2", "m3"}, "m2": {"m0", "m1", "m2", "m3"}},
+			map[string]string{"m0": "main", "m2": "origin/main"},
+		},
+	} {
+		layout := newGraphLayout(tc.commits)
+		for from, want := range tc.lines {
+			if got := litCommits(traceLine(tc.commits, layout, from, true)); !slices.Equal(got, want) {
+				t.Errorf("%s: the line of %s = %v, want %v", name, from, got, want)
+			}
+		}
+		for from, want := range tc.branch {
+			if got := branchesHolding(tc.commits, from); len(got) == 0 || got[0].Name != want {
+				t.Errorf("%s: %s is on %v, want %s", name, from, got, want)
+			}
+		}
+	}
+}
+
+func BenchmarkTraceLine(b *testing.B) {
+	commits := make([]repository.Commit, 100_000)
+	for i := range commits {
+		commits[i].Hash = fmt.Sprintf("%040d", i)
+		if i+1 < len(commits) {
+			commits[i].Parents = []string{fmt.Sprintf("%040d", i+1)}
+		}
+	}
+	commits[0].Marks = &repository.CommitMarks{Refs: []repository.CommitRef{{Name: "main", Kind: repository.CommitRefBranch}}}
+	layout := newGraphLayout(commits)
+	for b.Loop() {
+		traceLine(commits, layout, commits[50_000].Hash, true)
+	}
+}

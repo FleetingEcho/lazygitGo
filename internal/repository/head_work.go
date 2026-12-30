@@ -35,6 +35,8 @@ type HeadWork struct {
 	// Own are HEAD's commits that Bases, the default branches, do not have.
 	Own   []string
 	Bases []string
+	// BaseRefs are the full names of Bases.
+	BaseRefs []string
 	// Fork is the commit of the default branch that HEAD's own line left from.
 	Fork string
 	// LocalMore and OwnMore say that a list was cut at headWorkLimit.
@@ -62,6 +64,7 @@ func (s *gitSession) HeadWork(ctx context.Context, head, known string) (HeadWork
 	}
 	var bases []string
 	bases, work.HasRemote = headWorkBases(refs.String())
+	work.BaseRefs = bases
 	for _, base := range bases {
 		work.Bases = append(work.Bases, strings.TrimPrefix(strings.TrimPrefix(base, "refs/remotes/"), "refs/heads/"))
 	}

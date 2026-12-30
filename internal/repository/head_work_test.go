@@ -99,7 +99,9 @@ func TestHeadWork(t *testing.T) {
 
 func TestHeadWorkBases(t *testing.T) {
 	t.Parallel()
-	line := func(name, symref, current string) string { return name + "\x00abc\x00" + symref + "\x00" + current + "\n" }
+	line := func(name, symref, current string) string {
+		return name + "\x00abc\x00" + symref + "\x00" + current + "\n"
+	}
 	for name, c := range map[string]struct {
 		refs   string
 		want   []string

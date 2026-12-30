@@ -19,6 +19,60 @@ import (
 // and of them main or master, then the one checked out, local before remote,
 // then the nearest. A remote branch is left out when its local one is listed.
 func branchesHolding(commits []repository.Commit, hash string) []repository.CommitRef {
+	all := branchesReaching(commits, hash)
+	local := map[string]bool{}
+	for _, f := range all {
+		if f.ref.Kind == repository.CommitRefBranch {
+			local[f.ref.Name] = true
+		}
+	}
+	var refs []repository.CommitRef
+	for _, f := range all {
+		if f.ref.Kind == repository.CommitRefRemote && local[f.short()] {
+			continue
+		}
+		refs = append(refs, f.ref)
+	}
+	return refs
+}
+
+// reachingBranch is a branch that holds a commit: the row of its tip, and how
+// many first parents lead down to the commit, -1 where only a merge's other
+// side does.
+type reachingBranch struct {
+	ref              repository.CommitRef
+	tip, steps, rank int
+}
+
+// short is the branch's name without the remote's.
+func (f reachingBranch) short() string {
+	if f.ref.Kind == repository.CommitRefRemote {
+		_, name, _ := strings.Cut(f.ref.Name, "/")
+		return name
+	}
+	return f.ref.Name
+}
+
+// lineTip is the row of the tip that hash's line runs up to: that of the branch
+// branchesHolding names first or, where a remote's branch of the same name is
+// further on along the line, of that. It is -1 where no branch holds hash by
+// first parents.
+func lineTip(commits []repository.Commit, hash string) int {
+	all := branchesReaching(commits, hash)
+	if len(all) == 0 || all[0].steps < 0 {
+		return -1
+	}
+	best := all[0]
+	for _, f := range all {
+		if f.steps > best.steps && f.short() == best.short() {
+			best = f
+		}
+	}
+	return best.tip
+}
+
+// branchesReaching is every branch that holds hash, in branchesHolding's order.
+func branchesReaching(commits []repository.Commit, hash string) []reachingBranch {
 	start := slices.IndexFunc(commits, func(c repository.Commit) bool { return c.Hash == hash })
 	if start < 0 {
 		return nil
@@ -26,12 +80,7 @@ func branchesHolding(commits []repository.Commit, hash string) []repository.Comm
 	// How many first parents lead from each holding commit down to hash, or
 	// -1 where only a merge's other side does.
 	steps := map[string]int{hash: 0}
-	type found struct {
-		ref   repository.CommitRef
-		steps int
-		rank  int
-	}
-	var all []found
+	var all []reachingBranch
 	for i := start; i >= 0; i-- {
 		commit := commits[i]
 		if i < start {
@@ -72,26 +121,13 @@ func branchesHolding(commits []repository.Commit, hash string) []repository.Comm
 			if steps[commit.Hash] < 0 {
 				rank += 4
 			}
-			all = append(all, found{ref, steps[commit.Hash], rank})
+			all = append(all, reachingBranch{ref, i, steps[commit.Hash], rank})
 		}
 	}
-	slices.SortStableFunc(all, func(a, b found) int {
+	slices.SortStableFunc(all, func(a, b reachingBranch) int {
 		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.steps, b.steps), strings.Compare(a.ref.Name, b.ref.Name))
 	})
-	local := map[string]bool{}
-	for _, f := range all {
-		if f.ref.Kind == repository.CommitRefBranch {
-			local[f.ref.Name] = true
-		}
-	}
-	var refs []repository.CommitRef
-	for _, f := range all {
-		if _, name, _ := strings.Cut(f.ref.Name, "/"); f.ref.Kind == repository.CommitRefRemote && local[name] {
-			continue
-		}
-		refs = append(refs, f.ref)
-	}
-	return refs
+	return all
 }
 
 // graphBranchesCache keeps the last answer of graphTraceBranches.
@@ -101,9 +137,9 @@ type graphBranchesCache struct {
 	refs   []repository.CommitRef
 }
 
-// graphTraceBranches is branchesHolding for the highlighted commit.
+// graphTraceBranches is branchesHolding for the commit the highlight bar names.
 func (a *app) graphTraceBranches() []repository.CommitRef {
-	hash := a.graphTraceHash()
+	hash := a.graphChosenHash()
 	if hash == "" {
 		return nil
 	}
@@ -116,24 +152,15 @@ func (a *app) graphTraceBranches() []repository.CommitRef {
 	return cache.refs
 }
 
-// graphBranchTags shows which branches the highlighted commit is on.
-func (a *app) graphBranchTags() {
-	const shown = 3
+// graphBranchTag shows the branch whose line the commit in the highlight bar is
+// on, which is the one highlighted. Others that hold it, having grown from that
+// line later, are not told: it reads as if the commit were on their lines too.
+func (a *app) graphBranchTag() {
 	refs := a.graphTraceBranches()
 	if len(refs) == 0 {
 		return
 	}
-	names := make([]string, len(refs))
-	for i, ref := range refs {
-		names[i] = ref.Name
-	}
-	every := strings.Join(names, "\n")
-	ui.Row().Style(s.Gap(5), s.Align(s.Center), s.MinWidth(0), s.Shrink(1), s.Overflow(s.Clip)).
-		Label(tr("On branch") + ": " + strings.Join(names, ", ")).Tooltip(every).Children(func() {
-		ui.Text(tr("On branch")).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.NoShrink(true))
-		a.commitRefBadges(repository.Commit{Marks: &repository.CommitMarks{Refs: refs[:min(len(refs), shown)]}}, nil)
-		if len(refs) > shown {
-			ui.Textf("+%d", len(refs)-shown).Style(smallText(2), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
-		}
+	ui.Row().Style(s.Align(s.Center), s.MinWidth(0), s.Shrink(1)).Label(tr("On branch") + ": " + refs[0].Name).Children(func() {
+		commitRefBadge(refs[0], nil).Style(s.NoShrink(false), s.Shrink(1), s.MinWidth(0))
 	})
 }

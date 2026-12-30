@@ -782,6 +782,8 @@ type app struct {
 	graphTrace graphTraceState
 	// graphWork is which commits are not pushed, and which are the branch's own.
 	graphWork graphWorkState
+	// graphAparts are how far branches lead and trail others.
+	graphAparts graphApartsState
 	// graphPan and graphPaneSize place the Graph's window onto its lanes,
 	// and graphFocused is what it last panned to show.
 	graphPan      float32

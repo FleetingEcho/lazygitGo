@@ -22,6 +22,7 @@ func (a *app) graphView() {
 		a.selectGraphHead(a.visibleCommits())
 		a.readGraphWork()
 		a.settleGraphTrace()
+		a.readGraphApart()
 		going := a.graphTrace.goHead
 		a.goToGraphHead()
 		a.followGraphLane()
@@ -133,9 +134,6 @@ func (a *app) graphListHeader() {
 		type reading struct {
 			all          bool
 			ref, summary string
-			// traced names the branches of the highlighted commit, so that
-			// their tags are made anew when another commit or read changes them.
-			traced string
 		}
 		ui.DynamicOn(live(func() reading {
 			var state reading
@@ -149,9 +147,6 @@ func (a *app) graphListHeader() {
 			if userFiltered() {
 				state.summary = joinFilterBadges(commitFilterParts(a.graphFilter.applied))
 			}
-			for _, ref := range a.graphTraceBranches() {
-				state.traced += ref.Name + "\n"
-			}
 			return state
 		}), func(state reading) {
 			if state == (reading{}) {
@@ -163,9 +158,6 @@ func (a *app) graphListHeader() {
 				} else if state.ref != "" {
 					// Following the checkout: say which ref the graph is reading.
 					pillBadge(state.ref).Tooltip(tr("The graph follows the branch or HEAD checked out"))
-				}
-				if state.traced != "" {
-					a.graphBranchTags()
 				}
 			})
 			// The filter's own badges have a line of their own.
@@ -346,7 +338,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 		a.commitSelectionCheckbox(commit)
 		follow := func() {
 			a.commitList.chooseRow(row.Index())
-			a.toggleGraphTrace(commit.Hash)
+			a.traceGraphCommit(commit.Hash)
 		}
 		if compact {
 			// One line: labels and subject, then who and when, at the right.
@@ -379,7 +371,8 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 			a.commitDiffStatBlocks(commit, row.Selected)
 		})
 	})
-	// A click on the dot follows the commit; anywhere else only chooses it.
+	// A click on the dot follows the commit; anywhere else chooses it, and takes
+	// the highlight along if the commit is not of the branch highlighted.
 	onDot := false
 	element.OnPointer(safeEvent(func(ev ui.PointerEvent) {
 		if ev.Kind == ui.PointerPress && ev.Button == 0 {
@@ -389,6 +382,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 	}))
 	a.commitRowClick(element, commit, row, func() {
 		if !onDot {
+			a.leaveGraphTrace(commit.Hash, traced())
 			return
 		}
 		// A dot held at the edge takes the column to its lane first.
@@ -399,7 +393,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 			redraw()
 			return
 		}
-		a.toggleGraphTrace(commit.Hash)
+		a.traceGraphCommit(commit.Hash)
 	}, func(m *ui.Menu, services uiServices) {
 		a.commitRowMenu(m, commit, services)
 	})

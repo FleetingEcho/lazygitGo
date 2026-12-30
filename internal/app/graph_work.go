@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -126,10 +125,17 @@ func (w *graphWork) traceSet(mode int) map[string]bool {
 func graphTraceOfWork(mode int) bool { return mode == graphTraceUnpushed || mode == graphTraceOwn }
 
 // endGraphWorkTrace stops a highlight that has nothing left to light, as after
-// a push.
+// a push. One chosen with nothing to light stays.
 func (a *app) endGraphWorkTrace() {
 	work := a.currentGraphWork()
-	if !a.graphTrace.head || !graphTraceOfWork(a.graphTrace.mode) || work == nil || len(work.traceSet(a.graphTrace.mode)) > 0 {
+	if !a.graphTrace.head || !graphTraceOfWork(a.graphTrace.mode) || work == nil {
+		return
+	}
+	if len(work.traceSet(a.graphTrace.mode)) > 0 {
+		a.graphTrace.empty = false
+		return
+	}
+	if a.graphTrace.empty {
 		return
 	}
 	if a.graphTrace.mode == graphTraceUnpushed {
@@ -139,12 +145,15 @@ func (a *app) endGraphWorkTrace() {
 }
 
 // chooseGraphTrace is a choice in one of the bar's groups. One with nothing to
-// light is not taken, and says why.
+// light is taken all the same, and the bar says why.
 func (a *app) chooseGraphTrace(group, choice int) {
 	if choice < 0 || choice >= len(graphTraceModes[group]) {
 		return
 	}
 	mode, trace := graphTraceModes[group][choice], &a.graphTrace
+	// The row compares with what goes with the choice, not with what was chosen
+	// before.
+	a.graphAparts.bases[group] = ""
 	if group == graphChosenCommit {
 		if trace.head {
 			back := trace.back
@@ -157,24 +166,16 @@ func (a *app) chooseGraphTrace(group, choice int) {
 		trace.mode = mode
 		return
 	}
-	if work := a.currentGraphWork(); graphTraceOfWork(mode) && (work == nil || len(work.traceSet(mode)) == 0) {
-		switch {
-		case work == nil:
-		case mode == graphTraceUnpushed && !work.HasRemote:
-			a.notifyTranslated("info", "Highlight", "There is no remote branch to compare with yet.")
-		case mode == graphTraceUnpushed:
-			a.notifyTranslated("info", "Highlight", "Every commit of this branch is on a remote.")
-		default:
-			a.notifyTranslated("info", "Highlight", "This branch has no commits of its own.")
-		}
-		return
-	}
 	back := trace.back
 	if !trace.head {
 		back = &graphTraceBack{trace.follow, trace.hash}
 	}
 	a.traceGraphHead(mode)
 	trace.back = back
+	if graphTraceOfWork(mode) {
+		work := a.currentGraphWork()
+		trace.empty = work == nil || len(work.traceSet(mode)) == 0
+	}
 }
 
 // settleGraphTrace takes a choice made with the arrow keys, and ends a
@@ -217,19 +218,25 @@ func (t *graphTraced) lightWork(commits []repository.Commit, set map[string]bool
 	}
 }
 
-// graphTraceText is what the bar says about a highlight of the current branch.
+// graphTraceText counts what is highlighted of the current branch.
 func (a *app) graphTraceText() string {
 	if !a.graphTrace.head {
 		return ""
 	}
 	work := a.currentGraphWork()
 	if !graphTraceOfWork(a.graphTrace.mode) || work == nil {
-		return cmp.Or(a.followedRef(), "HEAD")
+		return ""
 	}
-	switch a.graphTrace.mode {
-	case graphTraceUnpushed:
+	switch {
+	case a.graphTrace.mode == graphTraceUnpushed && !work.HasRemote:
+		return tr("There is no remote branch to compare with yet.")
+	case a.graphTrace.mode == graphTraceUnpushed && len(work.Unpushed) == 0:
+		return tr("Every commit of this branch is on a remote.")
+	case a.graphTrace.mode == graphTraceOwn && len(work.Own) == 0:
+		return tr("This branch has no commits of its own.")
+	case a.graphTrace.mode == graphTraceUnpushed:
 		return trf("%s commits not pushed", workCount(len(work.Unpushed), work.LocalMore))
-	case graphTraceOwn:
+	case a.graphTrace.mode == graphTraceOwn:
 		return trf("%s commits since %s", workCount(len(work.Own), work.OwnMore), work.Bases[0])
 	}
 	return ""

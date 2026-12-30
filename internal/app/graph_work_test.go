@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -210,7 +211,7 @@ func TestTheHighlightBarHasEveryChoice(t *testing.T) {
 		h.refresh()
 		was := graphTraceBack{a.graphTrace.follow, a.graphTrace.hash}
 		hostedShot(t, "bar-"+strings.ReplaceAll(name, " ", "-"), h.tester)
-		click("Branch changes")
+		click("Own changes")
 		if !a.graphTrace.head || a.graphTrace.mode != graphTraceOwn {
 			t.Fatalf("%s: highlighted %+v", name, a.graphTrace)
 		}
@@ -218,7 +219,7 @@ func TestTheHighlightBarHasEveryChoice(t *testing.T) {
 		if text, _ := workShown(a); len(text) != 3 {
 			t.Errorf("%s: lit %q", name, text)
 		}
-		click("Current branch")
+		click("Whole")
 		if a.graphTrace.mode != graphTraceLine || !a.graphTrace.head {
 			t.Errorf("%s: highlighted %+v", name, a.graphTrace)
 		}
@@ -237,7 +238,7 @@ func TestTheHighlightBarHasEveryChoice(t *testing.T) {
 	if !a.graphTrace.head || a.graphTrace.mode != graphTraceUnpushed {
 		t.Errorf("by key: highlighted %+v", a.graphTrace)
 	}
-	// With everything pushed the choice is not taken.
+	// With everything pushed the choice is taken all the same.
 	a.clearGraphTrace()
 	git("push", "-q", "origin", "topic:elsewhere")
 	a.requestQuietRefresh()
@@ -245,23 +246,38 @@ func TestTheHighlightBarHasEveryChoice(t *testing.T) {
 	a.graphTrace.follow = true
 	h.refresh()
 	click("Unpushed")
-	if a.graphTrace.head || a.graphTraceChosen() != [2]int{0, -1} {
-		t.Errorf("nothing to push, and highlighted %+v", a.graphTrace)
+	if text, _ := workShown(a); !a.graphTrace.head || a.graphTrace.mode != graphTraceUnpushed || len(text) != 0 {
+		t.Errorf("nothing to push, and lit %q by %+v", text, a.graphTrace)
 	}
-	// On a wide pane the bar is one line.
+	if !h.tester.HasText("Every commit of this branch is on a remote.") {
+		t.Errorf("the bar does not say why nothing is lit: %q", h.texts())
+	}
+	// Whatever is clicked, one choice of the two rows is on: the last.
+	for _, name := range []string{"All related", "Unpushed", "Branch line", "Own changes", "Unpushed", "Whole", "All related"} {
+		click(name)
+		var on []string
+		for _, info := range h.tester.AccessAll() {
+			if info.Role == ui.RoleRadio && info.Checked {
+				on = append(on, info.Name)
+			}
+		}
+		if !slices.Equal(on, []string{name}) {
+			t.Errorf("after %q these are on: %q", name, on)
+		}
+	}
+	// Each row says what it is about.
+	a.traceGraphHead(graphTraceLine)
 	h.tester.Resize(2200, 900)
 	a.filePaneWidth = 760
 	redraw()
 	for range 4 {
 		h.refresh()
 	}
-	button, found := h.tester.AccessByRole(ui.RoleButton, "Stop highlighting")
-	if !found {
-		t.Fatal("no close button")
-	}
-	choice, closing := requireRect(t, h.tester, "Branch changes"), button.Bounds
-	if choice.Y > closing.Y+closing.H || closing.Y > choice.Y+choice.H {
-		t.Errorf("the choice at %v and the close button at %v are on two lines", choice, closing)
+	for title, choice := range map[string]string{"Chosen commit": "All related", "Current branch": "Whole"} {
+		at, of := requireRect(t, h.tester, title), requireRect(t, h.tester, choice)
+		if at.Y > of.Y+of.H || of.Y > at.Y+at.H || at.X > of.X {
+			t.Errorf("%q at %v is not before its choices at %v", title, at, of)
+		}
 	}
 	hostedShot(t, "bar-wide", h.tester)
 }
@@ -274,6 +290,7 @@ func TestTheHighlightBarFitsInEveryLanguage(t *testing.T) {
 	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
 	a.snapshot.Commits, a.snapshot.HeadHash = traceHistory(), "m2"
 	a.snapshotSeq++
+	a.snapshot.Branch, a.snapshot.Branches = "feature/a-long-name", []repository.Branch{{Name: "feature/a-long-name", Head: true}}
 	a.graphTrace.follow = true
 	defer func() { a.settings.Language = "en"; h.refresh() }()
 	for _, language := range []string{"en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
@@ -284,13 +301,252 @@ func TestTheHighlightBarFitsInEveryLanguage(t *testing.T) {
 		hostedShot(t, "bar-"+language, h.tester)
 		row, ok := h.tester.AccessByRole(ui.RoleListItem, "subject m3")
 		closing, found := h.tester.AccessByRole(ui.RoleButton, tr("Stop highlighting"))
-		last := requireRect(t, h.tester, tr("Branch changes"))
+		last := requireRect(t, h.tester, tr("Own changes"))
 		if !ok || !found {
 			t.Fatalf("%s: row %v, close button %v", language, ok, found)
+		}
+		if name := requireRect(t, h.tester, "feature/a-long-name"); name.W < 60 {
+			t.Errorf("%s: the branch's name has %v", language, name.W)
 		}
 		edge := row.Bounds.X + row.Bounds.W + 1
 		if closing.Bounds.X+closing.Bounds.W > edge || last.X+last.W > edge {
 			t.Errorf("%s: the close button %v or the last choice %v is past %v", language, closing.Bounds, last, edge)
 		}
+	}
+}
+
+// A click on a commit of another branch takes the highlight there. One on a
+// commit of the branch highlighted does not, greyed or not.
+func TestClickingAnotherBranchsCommitTakesTheHighlight(t *testing.T) {
+	h, git := workHarness(t)
+	a := h.app
+	click := func(subject string) {
+		t.Helper()
+		row, ok := h.tester.AccessByRole(ui.RoleListItem, subject)
+		if !ok {
+			t.Fatalf("no row %q", subject)
+		}
+		h.tester.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W - 12, Y: row.Bounds.Y + row.Bounds.H/2})
+		for range 3 {
+			h.refresh()
+		}
+	}
+	side := git("rev-parse", "side")
+	for name, mode := range map[string]int{"whole": graphTraceLine, "unpushed": graphTraceUnpushed, "own": graphTraceOwn} {
+		a.clearGraphTrace()
+		a.traceGraphHead(mode)
+		h.waitFor(t, "HEAD", func() bool { h.refresh(); return !a.graphTrace.goHead })
+		for _, own := range []string{"mine 1", "pushed 1"} {
+			click(own)
+			if !a.graphTrace.head || a.graphTrace.mode != mode {
+				t.Errorf("%s: a click on %q, of the branch itself, left %+v", name, own, a.graphTrace)
+			}
+		}
+		click("side 1")
+		if a.graphTrace.head || a.graphTraceHash() != side || a.graphTraceChosen() != [2]int{0, -1} {
+			t.Errorf("%s: a click on another branch left %+v", name, a.graphTrace)
+		}
+	}
+	// So does a highlight pinned to one commit.
+	a.clearGraphTrace()
+	a.toggleGraphTrace(git("rev-parse", "topic"))
+	h.refresh()
+	click("side 1")
+	if a.graphTraceHash() != side {
+		t.Errorf("the highlight stayed with %+v", a.graphTrace)
+	}
+}
+
+// The bar's arrow goes back to the newest commit, also once the newest were let
+// go, and leaves the choice and the highlight alone.
+func TestTheHighlightBarGoesBackToTheTop(t *testing.T) {
+	h, git := workHarness(t)
+	a := h.app
+	tree := git("rev-parse", "HEAD^{tree}")
+	tip := git("rev-parse", "HEAD")
+	for i := range 60 {
+		tip = git("commit-tree", tree, "-p", tip, "-m", fmt.Sprintf("more %d", i))
+	}
+	git("reset", "-q", "--soft", tip)
+	a.requestQuietRefresh()
+	h.waitFor(t, "the commits", func() bool { h.refresh(); return commitHashAt(a.visibleCommits(), 0) == tip && !a.graphFilter.loading })
+	top := tip
+	a.graphTrace.follow = true
+	press := func(name string) {
+		t.Helper()
+		if err := h.tester.Click("Back to top"); err != nil {
+			t.Fatal(err)
+		}
+		h.waitFor(t, name, func() bool {
+			h.refresh()
+			first, _ := a.commitList.Visible()
+			return !a.graphFilter.loading && first == 0 && a.graphFilter.base == 0 && commitHashAt(a.visibleCommits(), 0) == top
+		})
+	}
+	a.commitList.chooseRow(45)
+	a.commitList.ScrollTo(45, s.Center)
+	for range 4 {
+		h.refresh()
+	}
+	if first, _ := a.commitList.Visible(); first == 0 {
+		t.Fatal("the list did not scroll")
+	}
+	press("the top")
+	if a.selectedCommit != 45 || !a.graphTracing() {
+		t.Errorf("chosen %d, highlighted %+v", a.selectedCommit, a.graphTrace)
+	}
+	a.graphFilter.base, a.graphFilter.limit = 20, 40
+	a.readCommitQueries("", false, 0, sectionGraph)
+	h.waitFor(t, "the lower part", func() bool { h.refresh(); return !a.graphFilter.loading && commitHashAt(a.visibleCommits(), 0) != top })
+	press("the top, read again")
+}
+
+// Each row of the bar counts its branch against the default branch, or against
+// another once that is chosen for the row.
+func TestTheHighlightBarComparesBranches(t *testing.T) {
+	h, git := workHarness(t)
+	a := h.app
+	a.filePaneWidth = 760
+	h.tester.Resize(2000, 800)
+	git("push", "-q", "-u", "origin", "side")
+	git("checkout", "-q", "side")
+	git("commit", "-q", "--allow-empty", "-m", "side 2")
+	git("checkout", "-q", "-b", "gone", "main")
+	git("commit", "-q", "--allow-empty", "-m", "away 1")
+	git("push", "-q", "origin", "gone:away")
+	git("checkout", "-q", "topic")
+	git("branch", "-q", "-D", "gone")
+	a.requestQuietRefresh()
+	row := func(subject string) int {
+		return slices.IndexFunc(a.visibleCommits(), func(c repository.Commit) bool { return c.Subject == subject })
+	}
+	h.waitFor(t, "the new commits", func() bool { h.refresh(); return row("side 2") >= 0 && row("away 1") >= 0 && !a.graphFilter.loading })
+	a.graphTrace.follow = true
+	told := func(rev, base string) string {
+		counts := strings.Fields(git("rev-list", "--left-right", "--count", rev+"..."+base))
+		return trf("Compared with %s: ahead %s · behind %s", base, counts[0], counts[1])
+	}
+	shows := func(what, label string) {
+		t.Helper()
+		h.waitFor(t, what+": "+label, func() bool { h.refresh(); _, ok := h.tester.Find(label); return ok })
+	}
+	a.commitList.chooseRow(row("away 1"))
+	shows("the current branch", told("topic", "origin/main"))
+	shows("a remote branch", told("origin/away", "origin/main"))
+	if !h.tester.HasText("vs origin/main") {
+		t.Errorf("it does not say against what: %q", h.texts())
+	}
+	hostedShot(t, "bar-remote-apart", h.tester)
+	a.commitList.chooseRow(row("side 2"))
+	shows("a local branch", told("side", "origin/main"))
+
+	// Another one is chosen for the current branch alone.
+	click := func(label string) {
+		t.Helper()
+		if err := h.tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		for range 3 {
+			h.refresh()
+		}
+	}
+	click(told("topic", "origin/main"))
+	hostedShot(t, "bar-bases", h.tester)
+	h.tester.Type("origin/els")
+	h.refresh()
+	h.refresh()
+	h.tester.Key(0, ui.KeyEnter)
+	shows("against the one chosen", told("topic", "origin/elsewhere"))
+	shows("the other row", told("side", "origin/main"))
+	hostedShot(t, "bar-chosen-base", h.tester)
+
+	// The counts follow a push, and a base that is gone gives way.
+	before := told("topic", "origin/elsewhere")
+	git("push", "-q", "origin", "topic:elsewhere")
+	a.requestQuietRefresh()
+	shows("after a push", told("topic", "origin/elsewhere"))
+	if _, old := h.tester.Find(before); old {
+		t.Error("the old counts stayed")
+	}
+	git("push", "-q", "origin", ":elsewhere")
+	a.requestQuietRefresh()
+	shows("without the one chosen", told("topic", "origin/main"))
+
+	// What is highlighted chooses too, in place of what was chosen by hand.
+	git("push", "-q", "origin", "HEAD~1:refs/heads/topic")
+	a.requestQuietRefresh()
+	h.waitFor(t, "topic on the remote", func() bool { h.refresh(); return a.remoteTwin("refs/heads/topic") == "refs/remotes/origin/topic" })
+	for _, step := range []struct{ button, base string }{
+		{"Unpushed", "origin/topic"}, {"Whole", "origin/main"}, {"Own changes", "origin/topic"},
+	} {
+		a.graphAparts.bases[graphCurrentBranch] = "refs/heads/side"
+		click(step.button)
+		shows(step.button, told("topic", step.base))
+	}
+	for _, button := range []string{"Branch line", "All related"} {
+		a.graphAparts.bases[graphChosenCommit] = "refs/heads/side"
+		click(button)
+		shows(button, told("topic", "origin/main"))
+	}
+	// So does one that has nothing to light.
+	git("push", "-q", "origin", "HEAD:refs/heads/topic")
+	a.requestQuietRefresh()
+	h.waitFor(t, "nothing to push", func() bool { h.refresh(); return len(a.graphWork.read.Unpushed) == 0 })
+	click("Unpushed")
+	shows("nothing to push", told("topic", "origin/topic"))
+
+	// The default branch has nothing to be compared with until one is chosen.
+	if base := a.defaultBase("refs/remotes/origin/main"); base != "" {
+		t.Errorf("the default branch is compared with %q", base)
+	}
+	if base := a.defaultBase("refs/heads/main"); base != "refs/remotes/origin/main" {
+		t.Errorf("the local one is compared with %q", base)
+	}
+}
+
+func TestDefaultBaseGoesByTheRemote(t *testing.T) {
+	a := newApp(repository.Opener{})
+	t.Cleanup(a.shutdown)
+	a.snapshot.HeadHash = "h"
+	a.graphWork.read = &graphWork{head: "h", HeadWork: repository.HeadWork{BaseRefs: []string{"refs/remotes/origin/main", "refs/remotes/upstream/trunk"}}}
+	a.snapshot.Branches = []repository.Branch{{Name: "mine", UpstreamRemote: "upstream", UpstreamBranch: "mine"}, {Name: "alone"}}
+	for branch, want := range map[string]string{
+		"refs/remotes/upstream/fix": "refs/remotes/upstream/trunk", "refs/remotes/origin/fix": "refs/remotes/origin/main",
+		"refs/heads/mine": "refs/remotes/upstream/trunk", "refs/heads/alone": "refs/remotes/origin/main", "refs/remotes/upstream/trunk": "",
+	} {
+		if got := a.defaultBase(branch); got != want {
+			t.Errorf("%s is compared with %q, want %q", branch, got, want)
+		}
+	}
+}
+
+// The list stays where it is as the counts come, on a narrow pane and a wide.
+func TestTheHighlightBarKeepsItsHeight(t *testing.T) {
+	h, _ := workHarness(t)
+	a := h.app
+	a.traceGraphHead(graphTraceLine)
+	top := func() float32 {
+		for range 3 {
+			h.refresh()
+		}
+		row, ok := h.tester.AccessByRole(ui.RoleListItem, "side 1")
+		if !ok {
+			t.Fatal("no row")
+		}
+		return row.Bounds.Y
+	}
+	for _, width := range []float32{0, 760} {
+		if width > 0 {
+			a.filePaneWidth = width
+			h.tester.Resize(2000, 800)
+			redraw()
+		}
+		h.waitFor(t, "the counts", func() bool { h.refresh(); return len(a.graphAparts.found) > 0 && !a.graphAparts.loading })
+		with, counts := top(), a.graphAparts.found
+		a.graphAparts.found, a.graphAparts.loading = nil, true
+		if without := top(); without != with {
+			t.Errorf("at %v the list starts at %v, and at %v once the counts are there", width, without, with)
+		}
+		a.graphAparts.found, a.graphAparts.loading = counts, false
 	}
 }

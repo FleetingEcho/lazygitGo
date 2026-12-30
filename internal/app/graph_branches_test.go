@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -60,7 +61,45 @@ func TestHighlightingShowsTheCommitsBranches(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("the fixture names no branch for t1")
 	}
-	if !h.tester.HasText("On branch") || !h.tester.HasText(want[0].Name) {
+	row, ok := h.tester.Find("Chosen commit")
+	tags := requireRect(t, h.tester, "On branch: "+want[0].Name)
+	named := tags.Y >= row.Y-4 && tags.Y < row.Y+40
+	if !ok || !named {
 		t.Fatalf("the highlighted commit's branch %q is not shown: %q", want[0].Name, h.texts())
+	}
+}
+
+// Of many branches the bar names one, cut short where it is long.
+func TestTheHighlightBarNamesOneBranch(t *testing.T) {
+	h, _ := historyHarness(t)
+	a := h.app
+	a.workspaceTab = sectionGraph
+	a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+	ref := func(name string) repository.CommitRef {
+		return repository.CommitRef{Name: name, Kind: repository.CommitRefRemote}
+	}
+	long := "upstream/" + strings.Repeat("a-long-name-", 8)
+	a.snapshot.Commits = []repository.Commit{
+		{Hash: "tip0000000", ShortHash: "tip", Subject: "subject tip", Parents: []string{"base000000"}, Marks: &repository.CommitMarks{Refs: []repository.CommitRef{ref("upstream/z-one"), ref("upstream/z-two")}}},
+		{Hash: "base000000", ShortHash: "base", Subject: "subject base", Marks: &repository.CommitMarks{Refs: []repository.CommitRef{ref(long)}}},
+	}
+	a.snapshotSeq++
+	a.graphTrace.hash = "base000000"
+	for _, width := range []float32{450, 760} {
+		a.filePaneWidth = width
+		h.tester.Resize(2000, 800)
+		redraw()
+		for range 4 {
+			h.refresh()
+		}
+		tag, choice := requireRect(t, h.tester, "On branch: "+long), requireRect(t, h.tester, "Branch line")
+		if tag.X+tag.W > choice.X {
+			t.Errorf("at %v the branch %v is under the choice %v", width, tag, choice)
+		}
+		if width > 500 {
+			hostedShot(t, "bar-many", h.tester)
+		} else {
+			hostedShot(t, "bar-many-narrow", h.tester)
+		}
 	}
 }
