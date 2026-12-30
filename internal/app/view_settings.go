@@ -1981,6 +1981,10 @@ func toolbarActionIcon(id string) *ui.SVG {
 		return historyIcon
 	case "terminal":
 		return terminalIcon
+	case "docs":
+		return compassIcon
+	case "github-feedback":
+		return githubIcon
 	case "keyboard-shortcuts":
 		return keyboardIcon
 	case "command-log":

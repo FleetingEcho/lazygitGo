@@ -32,6 +32,7 @@ var statusToolbarActions = []toolbarAction{
 	{id: "pull-requests", label: "Git setup"},
 	{id: "keyboard-shortcuts", label: "Keyboard shortcuts"},
 	{id: "docs", label: "Documentation"},
+	{id: "github-feedback", label: "GitHub feedback"},
 	{id: "command-log", label: "Command log"},
 	{id: "resource-usage", label: "CPU and memory usage"},
 }
@@ -65,9 +66,9 @@ func (a *app) statusActionVisible(id string) bool {
 
 // statusActionHere says the status bar has a place for the action. In the card
 // beside the terminals it leaves out what is around it, the terminals, what sets
-// up the app and what opens a tab; the CPU and memory have a setting of their own there.
+// up the app, what opens a tab and what is about the app; the CPU and memory have a setting of their own there.
 func (a *app) statusActionHere(id string) bool {
-	return a.onCard == nil || !slices.Contains([]string{"terminal", "resource-usage", "activity", "pull-requests", "keyboard-shortcuts"}, id)
+	return a.onCard == nil || !slices.Contains([]string{"terminal", "resource-usage", "activity", "pull-requests", "keyboard-shortcuts", "github-feedback"}, id)
 }
 
 func (a *app) anyHeaderActionVisible(ids ...string) bool {
