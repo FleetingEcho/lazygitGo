@@ -248,9 +248,6 @@ func (s *shell) refreshActiveTab() {
 	if a := s.activeApp(); a != nil {
 		a.fetchInBackground()
 		a.requestAmbientRefresh()
-		if a.code.lazy && !a.code.filesTruncated {
-			a.requestCodeFiles()
-		}
 		s.retryConnection(a)
 		if !s.sleep.held {
 			a.checkHostingPage(false)
@@ -258,9 +255,6 @@ func (s *shell) refreshActiveTab() {
 	}
 	if card := s.terminals.card.app; card != nil {
 		card.requestAmbientRefresh()
-		if card.code.lazy && !card.code.filesTruncated {
-			card.requestCodeFiles()
-		}
 		if !s.sleep.held {
 			card.checkHostingPage(false)
 		}

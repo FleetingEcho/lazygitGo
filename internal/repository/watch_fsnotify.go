@@ -4,6 +4,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,6 +49,36 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 		watcher: watcher, tree: tree, changes: changes,
 		metadata: []string{worktreeGitDir, commonGitDir},
 	}
+	go loop.run(ctx)
+	return debounceRepositoryEvents(changes), nil
+}
+
+// folderWatchLimit is how many folders of a plain folder are watched. Every one
+// takes one of the system's limited watches, and with no ignore rules nothing
+// says which could be left out.
+const folderWatchLimit = 8192
+
+func watchFolder(ctx context.Context, root string) (<-chan struct{}, error) {
+	watcher, err := fsnotify.NewBufferedWatcher(64)
+	if err != nil {
+		return nil, err
+	}
+	watched := 0
+	tree := newWorktreeWatch(root, func(_ string, entry fs.DirEntry) bool {
+		return entry.Name() == ".git" || entry.Name() == ".jj"
+	}, func(dir string) error {
+		if watched++; watched > folderWatchLimit {
+			return errors.ErrUnsupported
+		}
+		return watcher.Add(dir)
+	})
+	tree.plain = true
+	if _, err := tree.walk(ctx, []string{root}); err != nil {
+		_ = watcher.Close()
+		return nil, err
+	}
+	changes := make(chan struct{}, 1)
+	loop := &repositoryWatcher{watcher: watcher, tree: tree, changes: changes}
 	go loop.run(ctx)
 	return debounceRepositoryEvents(changes), nil
 }

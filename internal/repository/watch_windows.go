@@ -4,6 +4,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,9 +23,17 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 	if distro, dir, ok := WSLLocation(paths.WorktreePath()); ok {
 		return watchWSLRepository(ctx, distro, dir)
 	}
-	worktree := cleanWatchPath(paths.WorktreePath())
-	gitDir := cleanWatchPath(paths.WorktreeGitDirPath())
-	commonDir := cleanWatchPath(paths.RepoGitDirPath())
+	return watchTree(ctx, cleanWatchPath(paths.WorktreePath()), cleanWatchPath(paths.WorktreeGitDirPath()), cleanWatchPath(paths.RepoGitDirPath()))
+}
+
+func watchFolder(ctx context.Context, root string) (<-chan struct{}, error) {
+	if _, _, ok := WSLLocation(root); ok {
+		return nil, errors.ErrUnsupported
+	}
+	return watchTree(ctx, root, "", "")
+}
+
+func watchTree(ctx context.Context, worktree, gitDir, commonDir string) (<-chan struct{}, error) {
 	changes := make(chan struct{}, 1)
 	ctx, cancel := context.WithCancel(ctx)
 	var readers sync.WaitGroup

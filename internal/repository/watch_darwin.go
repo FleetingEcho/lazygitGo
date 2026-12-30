@@ -15,6 +15,15 @@ import (
 // file and runs out on large ones.
 func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{}, error) {
 	paths := s.git.RepoPaths
+	return watchTree(ctx, paths.WorktreePath(), paths.WorktreeGitDirPath(), paths.RepoGitDirPath())
+}
+
+func watchFolder(ctx context.Context, root string) (<-chan struct{}, error) {
+	return watchTree(ctx, root)
+}
+
+// watchTree follows a working tree and the Git directories that belong to it.
+func watchTree(ctx context.Context, worktree string, gitDirs ...string) (<-chan struct{}, error) {
 	watch := &fsWatch{changes: make(chan struct{}, 1)}
 	var roots []string
 	var err error
@@ -31,10 +40,10 @@ func (s *gitSession) watchLocalRepository(ctx context.Context) (<-chan struct{},
 		roots = append(roots, real)
 		return strings.ToLower(real), nil
 	}
-	if watch.worktree, err = resolve(paths.WorktreePath()); err != nil {
+	if watch.worktree, err = resolve(worktree); err != nil {
 		return nil, err
 	}
-	for _, dir := range []string{paths.WorktreeGitDirPath(), paths.RepoGitDirPath()} {
+	for _, dir := range gitDirs {
 		real, err := resolve(dir)
 		if err != nil {
 			return nil, err

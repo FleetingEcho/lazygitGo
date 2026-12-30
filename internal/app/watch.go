@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"time"
 
@@ -20,6 +21,9 @@ func (a *app) foregroundRepositoryWatcher() repository.WatchingSession {
 	if a.state != stateReady || a.location.IsRemote() ||
 		a.repositoryWatchActive != nil && !a.repositoryWatchActive() {
 		return nil
+	}
+	if a.editorOnlyWorkspace() {
+		return a.plainFolderWatcher()
 	}
 	watched, _ := a.session.(repository.WatchingSession)
 	return watched
@@ -54,6 +58,9 @@ func (a *app) syncRepositoryWatch() {
 				}
 				a.repositoryWatchRetryAt = time.Now().Add(repositoryWatchRetryDelay)
 				a.stopRepositoryWatch()
+				if errors.Is(err, errors.ErrUnsupported) {
+					return false
+				}
 				return a.warnRepositoryWatchFailed()
 			})
 			return

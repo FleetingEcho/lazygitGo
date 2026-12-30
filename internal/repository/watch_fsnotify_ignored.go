@@ -27,6 +27,8 @@ type worktreeWatch struct {
 	// nested holds submodules and other repositories inside the tree. Their
 	// contents answer to their own rules, so these rules do not apply there.
 	nested map[string]bool
+	// plain says the tree is in no repository, so Git has nothing to say of it.
+	plain bool
 }
 
 func newWorktreeWatch(root string, excluded func(string, fs.DirEntry) bool, add func(string) error) *worktreeWatch {
@@ -39,7 +41,10 @@ func newWorktreeWatch(root string, excluded func(string, fs.DirEntry) bool, add 
 // walk watches the directories at dirs and below, one level at a time so that
 // Git is asked once per level. It reports how many it watched.
 func (w *worktreeWatch) walk(ctx context.Context, dirs []string) (int, error) {
-	tracked := w.trackedDirs(ctx)
+	var tracked map[string]bool
+	if !w.plain {
+		tracked = w.trackedDirs(ctx)
+	}
 	added := 0
 	for level := dirs; len(level) > 0; {
 		ignored := w.ignored(ctx, level, tracked)

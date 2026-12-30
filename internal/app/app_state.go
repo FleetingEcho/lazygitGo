@@ -1194,6 +1194,7 @@ type app struct {
 	refreshToken             uint64
 	snapshotSeq              uint64
 	cancelRepositoryWatch    context.CancelFunc
+	plainFolder              plainFolderState
 	// repositoryWatchRetryAt holds off another attempt after a watch could not
 	// start. Zero means none has failed.
 	repositoryWatchRetryAt time.Time

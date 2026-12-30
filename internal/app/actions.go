@@ -118,6 +118,7 @@ func (a *app) beginOpenWithCommit(policy openPolicy, commit repository.Commit) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancelOpen = cancel
+	a.leavePlainFolder()
 	a.generation++
 	generation := a.generation
 	a.openingPreview = a.newOpeningPreview(path)
@@ -1820,6 +1821,7 @@ func (a *app) cancelLoading() {
 		a.cancelOpen()
 		a.cancelOpen = nil
 	}
+	a.leavePlainFolder()
 	a.generation++
 	a.state = stateEmpty
 	a.errMessage = ""

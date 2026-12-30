@@ -734,35 +734,17 @@ func (a *app) requestCodeFiles() {
 	list := listCodeFiles
 	go func() {
 		defer a.recoverBackground()
-		var paths, topFiles, extraDirectories, ignoredFiles, ignoredDirs []string
-		var plainSkipped int
-		var attributes []byte
-		filesTruncated := false
+		var read codeFilesRead
 		var err error
+		began := time.Now()
 		if remoteErr != nil {
 			err = remoteErr
-		} else if lazy {
-			paths, ignoredDirs, err = listFolderTop(root)
-			topFiles = paths
 		} else if plain {
-			var found plainFileList
-			if remote {
-				found, err = listPlainRemoteFiles(ctx, remoteClient, root, plainFileLimit)
-			} else {
-				found, err = listPlainCodeFiles(root)
-			}
-			paths, extraDirectories = found.Paths, found.ExtraDirectories
-			plainSkipped = found.Skipped
-			filesTruncated = found.Truncated
-			if filesTruncated && !remote && err == nil {
-				if top, folders, topErr := listFolderTop(root); topErr == nil {
-					lazy, topFiles, ignoredDirs, extraDirectories = true, top, folders, nil
-				}
-			}
+			read, err = readPlainFolder(ctx, root, remoteClient, lazy, nil)
 		} else if remote {
-			paths, err = listRemoteCodeFiles(ctx, remoteClient, root)
+			read.paths, err = listRemoteCodeFiles(ctx, remoteClient, root)
 			if err == nil {
-				extraDirectories = listRemoteCodeEmptyDirectories(ctx, remoteClient, root)
+				read.extraDirectories = listRemoteCodeEmptyDirectories(ctx, remoteClient, root)
 			}
 		} else {
 			// Each reads the whole working tree: together they take as long
@@ -770,23 +752,24 @@ func (a *app) requestCodeFiles() {
 			var wait sync.WaitGroup
 			wait.Go(func() {
 				defer a.recoverBackground()
-				extraDirectories = listCodeEmptyDirectories(root)
+				read.extraDirectories = listCodeEmptyDirectories(root)
 			})
 			wait.Go(func() {
 				defer a.recoverBackground()
-				ignoredFiles, ignoredDirs = listCodeIgnored(root)
+				read.ignoredFiles, read.ignoredDirs = listCodeIgnored(root)
 			})
-			paths, err = list(root)
+			read.paths, err = list(root)
 			wait.Wait()
 			if err != nil {
-				extraDirectories, ignoredFiles, ignoredDirs = nil, nil, nil
+				read.extraDirectories, read.ignoredFiles, read.ignoredDirs = nil, nil, nil
 			}
 		}
 		if remote && err == nil {
 			// Says which folders are not the repository's own; most have none.
-			attributes, _ = remoteClient.ReadFile(path.Join(root, ".gitattributes"))
+			read.attributes, _ = remoteClient.ReadFile(path.Join(root, ".gitattributes"))
 		}
-		many := !remote && len(paths) > codeIndexUnaskedFiles && !savedCodeSearchIndex(index)
+		many := !remote && len(read.paths) > codeIndexUnaskedFiles && !savedCodeSearchIndex(index)
+		took := time.Since(began)
 		a.updateChanged(func() bool {
 			if token != a.code.filesToken {
 				return false
@@ -798,59 +781,80 @@ func (a *app) requestCodeFiles() {
 				a.codeFilesDeferred = true
 				return false
 			}
-			if filesTruncated && !a.code.filesTruncated {
+			if read.truncated && !a.code.filesTruncated {
 				a.resetCodeSearchIndex()
 			}
-			a.code.filesTruncated, a.code.lazy, a.code.filesMany = filesTruncated, lazy, many
-			a.code.topFiles = topFiles
+			a.code.filesTruncated, a.code.lazy, a.code.filesMany = read.truncated, read.lazy, many
+			a.code.topFiles = read.topFiles
 			if err != nil {
 				a.code.filesError = safeError(err)
 				return a.workspaceTab == sectionCode
 			}
-			if remote && plain || lazy {
-				a.code.extraDirectories = nil
-			}
-			if live := a.code.searchIndex.live; live != nil && !a.codeFilesPartial() && !slices.Equal(paths, a.code.files) {
-				live.SetPaths(slices.Clone(paths))
-			}
-			a.code.replaceFiles(paths)
-			a.checkLanguageServerFiles()
-			a.code.remoteAttributes = attributes
-			a.syncExplorerScope()
-			a.code.ignoredFiles = ignoredFiles
-			a.code.ignoredDirs = make(map[string]bool, len(ignoredDirs))
-			for _, directory := range ignoredDirs {
-				a.code.ignoredDirs[directory] = false
-			}
-			for _, directory := range extraDirectories {
-				if a.code.extraDirectories == nil {
-					a.code.extraDirectories = make(map[string]bool)
-				}
-				a.code.extraDirectories[directory] = true
-			}
-			if plainSkipped > 0 {
+			a.code.remoteAttributes = read.attributes
+			a.showCodeFilesRead(read, plain)
+			if read.skipped > 0 {
 				a.notify("error", "Some files and folders could not be read",
-					fmt.Sprintf("%d entries were skipped (permission denied or unreadable)", plainSkipped))
+					fmt.Sprintf("%d entries were skipped (permission denied or unreadable)", read.skipped))
 			}
-			if !remote {
-				a.pruneCodeDirectories(root)
-			}
-			a.syncCodeTree()
-			a.applyPendingCodeReveal()
-			// With the file list known, the folders not worth searching are
-			// found. The search index starts only once the user has asked for
-			// code: the Code page or a code search.
-			a.refreshSmartSkips()
-			if a.code.searchIndexWanted {
-				a.ensureCodeSearchIndex()
-			}
-			if a.code.searchAfterFiles {
-				a.code.searchAfterFiles = false
-				a.beginCodeSearch()
+			if plain {
+				a.plainFolder.seen, a.plainFolder.readAt, a.plainFolder.took = read.signature, time.Now(), took
+				a.followPlainFolder()
 			}
 			return a.workspaceTab == sectionCode
 		})
 	}()
+}
+
+// codeFilesRead is what one read of the folder found.
+type codeFilesRead struct {
+	paths, topFiles, extraDirectories, ignoredFiles, ignoredDirs []string
+	attributes                                                   []byte
+	skipped                                                      int
+	truncated, lazy                                              bool
+	// signature tells one read of a plain folder from another.
+	signature uint64
+}
+
+// showCodeFilesRead puts a new list in the Explorer, and has all that goes by
+// it follow.
+func (a *app) showCodeFilesRead(read codeFilesRead, plain bool) {
+	remote := a.location.IsRemote()
+	if remote && plain || read.lazy {
+		a.code.extraDirectories = nil
+	}
+	if live := a.code.searchIndex.live; live != nil && !a.codeFilesPartial() && !slices.Equal(read.paths, a.code.files) {
+		live.SetPaths(slices.Clone(read.paths))
+	}
+	a.code.replaceFiles(read.paths)
+	a.checkLanguageServerFiles()
+	a.syncExplorerScope()
+	a.code.ignoredFiles = read.ignoredFiles
+	a.code.ignoredDirs = make(map[string]bool, len(read.ignoredDirs))
+	for _, directory := range read.ignoredDirs {
+		a.code.ignoredDirs[directory] = false
+	}
+	for _, directory := range read.extraDirectories {
+		if a.code.extraDirectories == nil {
+			a.code.extraDirectories = make(map[string]bool)
+		}
+		a.code.extraDirectories[directory] = true
+	}
+	if !remote {
+		a.pruneCodeDirectories(a.snapshot.Root)
+	}
+	a.syncCodeTree()
+	a.applyPendingCodeReveal()
+	// With the file list known, the folders not worth searching are
+	// found. The search index starts only once the user has asked for
+	// code: the Code page or a code search.
+	a.refreshSmartSkips()
+	if a.code.searchIndexWanted {
+		a.ensureCodeSearchIndex()
+	}
+	if a.code.searchAfterFiles {
+		a.code.searchAfterFiles = false
+		a.beginCodeSearch()
+	}
 }
 
 func (a *app) ensureCodeFiles() {

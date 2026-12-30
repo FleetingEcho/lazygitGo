@@ -29,6 +29,11 @@ func (a *app) requestQuietRefresh() {
 		// It would hang on a dead connection. The page is read once it is back.
 		return
 	}
+	if a.editorOnlyWorkspace() {
+		a.plainFolder.stale = true
+		a.refreshPlainFolder()
+		return
+	}
 	if a.refreshBusy || a.actionBusy || a.repositoryDetailsLoading {
 		// A save that lands during a repository read or action must not be
 		// lost. One follow-up read begins when the current work finishes.
@@ -129,6 +134,10 @@ func (a *app) requestQuietRefresh() {
 // an in-flight snapshot has read the changed file.
 func (a *app) requestAmbientRefresh() {
 	if a.refreshBusy || a.actionBusy || a.repositoryDetailsLoading || a.automaticWorkHeld() {
+		return
+	}
+	if a.editorOnlyWorkspace() {
+		a.refreshPlainFolder()
 		return
 	}
 	a.requestQuietRefresh()
@@ -257,6 +266,9 @@ func (a *app) menuClosed() {
 	}
 	if a.refreshPending && !a.refreshBusy {
 		a.requestQuietRefresh()
+	}
+	if a.plainFolder.stale {
+		a.refreshPlainFolder()
 	}
 }
 
