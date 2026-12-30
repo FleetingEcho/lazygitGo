@@ -26,7 +26,7 @@ func branchSelectionTranslations() map[string]map[string]string {
 			"Delete Remote Branches":             "删除远程分支",
 			"Delete %d remote branch%s?":         "删除 %d 个远程分支%s？",
 			"Delete remote branches":             "删除远程分支",
-			"This deletes the branches on the remote. Local branches are kept, but anyone tracking them will lose them.": "这会删除远程仓库上的这些分支。本地分支会保留，但所有跟踪这些远程分支的人都将无法再从中获取更新。",
+			"This deletes the branches on the remote. Local branches are kept, but anyone tracking them will lose them.": "这会删除远程仓库上的这些分支。本地分支会保留，但所有跟踪这些远程分支的人都将无法再从中抓取更新。",
 			"Deleted %d remote branch%s": "已删除 %d 个远程分支%s",
 		},
 		"zh-Hant": {

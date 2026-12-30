@@ -3,7 +3,7 @@ package i18n
 func addJjSafetyWords(all catalogSet) {
 	for key, values := range map[string][5]string{
 		"Fetch the GitHub or GitLab project and publish the source bookmark. A different remote target is required.": {
-			"请先从 GitHub 或 GitLab 获取更新并发布源书签。需要选择另一个远程目标。",
+			"请先从 GitHub 或 GitLab 抓取更新并发布源书签。需要选择另一个远程目标。",
 			"請先從 GitHub 或 GitLab 擷取更新並發布來源書籤。還需要另一個遠端書籤作為目標。",
 			"GitHub または GitLab からフェッチし、ソースのブックマークを公開してください。ターゲットには別のリモートブックマークが必要です。",
 			"Obtén los cambios de GitHub o GitLab y publica el marcador de origen. Elige otro marcador remoto como destino.",

@@ -82,7 +82,7 @@ func lfsManagementTranslations() map[string]map[string]string {
 			"None. Add a remote to share LFS files and to lock them.": "无。添加远程仓库后才能共享和锁定 LFS 文件。",
 			"Pull LFS files": "拉取 LFS 文件",
 			"Download the files of this checkout and put them in place": "下载当前检出的文件并放入工作区",
-			"Fetch LFS files": "获取 LFS 文件",
+			"Fetch LFS files": "抓取 LFS 文件",
 			"Download the files of this checkout without touching the working tree": "下载当前检出的文件，但不改动工作区",
 			"Push LFS files": "推送 LFS 文件",
 			"Upload the files of the current branch. A normal push does this by itself.": "上传当前分支的文件。普通推送会自动执行此操作。",

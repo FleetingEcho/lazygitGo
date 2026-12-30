@@ -20,7 +20,7 @@ var pullBlockedTranslations = []struct {
 	{"See where each language is", "看看每种语言的代码在哪里", "看看每種語言的程式碼在哪裡", "各言語のコードがどこにあるかを見る", "Mira dónde está cada lenguaje", "Voyez où se trouve chaque langage", "언어별 코드가 어디에 있는지 보기"},
 	{"Click Languages on the Overview to see how much code of each language every folder and file has. Search them, and leave out the tests.", "点击概览中的“语言”，查看每个文件夹和文件里各种语言有多少代码。可以搜索，也可以排除测试代码。", "點擊概覽中的「語言」，查看每個資料夾和檔案裡各種語言有多少程式碼。可以搜尋，也可以排除測試程式碼。", "概要の「言語」をクリックすると、フォルダーやファイルごとに各言語のコード量を確認できます。検索やテストの除外もできます。", "Haz clic en Lenguajes en el Resumen para ver cuánto código de cada lenguaje tiene cada carpeta y archivo. Puedes buscarlos y excluir las pruebas.", "Cliquez sur Langages dans la vue d’ensemble pour voir combien de code de chaque langage contient chaque dossier et fichier. Vous pouvez y rechercher et exclure les tests.", "개요에서 ‘언어’를 클릭하면 폴더와 파일마다 언어별 코드가 얼마나 있는지 볼 수 있습니다. 검색하거나 테스트를 제외할 수도 있습니다."},
 	{"Diffs", "差异", "差異", "差分", "Diffs", "Diffs", "Diff"},
-	{"Pull, push and fetch", "拉取、推送与获取", "拉取、推送與擷取", "プル・プッシュ・フェッチ", "Pull, push y fetch", "Pull, push et fetch", "풀, 푸시 및 페치"},
+	{"Pull, push and fetch", "拉取、推送与抓取", "拉取、推送與擷取", "プル・プッシュ・フェッチ", "Pull, push y fetch", "Pull, push et fetch", "풀, 푸시 및 페치"},
 	{"Home and sidebar", "主页与侧边栏", "首頁與側邊欄", "ホームとサイドバー", "Inicio y barra lateral", "Accueil et barre latérale", "홈 및 사이드바"},
 	{"Window and system", "窗口与系统", "視窗與系統", "ウィンドウとシステム", "Ventana y sistema", "Fenêtre et système", "창 및 시스템"},
 	{"Safety and jj", "安全与 jj", "安全與 jj", "安全と jj", "Seguridad y jj", "Sécurité et jj", "안전 및 jj"},

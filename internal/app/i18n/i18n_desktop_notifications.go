@@ -9,7 +9,7 @@ func desktopNotificationTranslations() map[string]map[string]string {
 			"Long actions, review requests and checks": "耗时操作、评审请求和检查",
 			"Tell you of these in the system's notifications. A click goes to the repository or the request.": "通过系统通知告诉你以下事件。点击通知会打开对应的仓库或请求。",
 			"When a long action finishes": "耗时操作完成时",
-			"A clone, fetch, pull, push or other action that took over 10 seconds has ended or failed while you were in another app": "当你在其他应用中时，耗时超过 10 秒的克隆、获取、拉取、推送或其他操作已完成或失败",
+			"A clone, fetch, pull, push or other action that took over 10 seconds has ended or failed while you were in another app": "当你在其他应用中时，耗时超过 10 秒的克隆、抓取、拉取、推送或其他操作已完成或失败",
 			"When my review is requested":                                       "有人请我评审时",
 			"Somebody asks for your review of a pull request":                   "有人请你评审拉取请求",
 			"When the checks of my requests finish":                             "我的请求的检查完成时",
@@ -31,7 +31,7 @@ func desktopNotificationTranslations() map[string]map[string]string {
 			"Checks failed":                            "检查失败",
 			"%d more requests have news":               "还有 %d 个请求有新动态",
 			"Keep the computer awake during long work": "长时间操作期间保持电脑唤醒",
-			"A clone, fetch, pull, push, file transfer or bisect test run is not cut short by sleep. The display may still turn off.": "克隆、获取、拉取、推送、文件传输或二分测试运行时不会因睡眠而中断。显示器仍可关闭。",
+			"A clone, fetch, pull, push, file transfer or bisect test run is not cut short by sleep. The display may still turn off.": "克隆、抓取、拉取、推送、文件传输或二分测试运行时不会因睡眠而中断。显示器仍可关闭。",
 			"Git work or a file transfer is under way": "正在执行 Git 操作或传输文件",
 		},
 		"zh-Hant": {

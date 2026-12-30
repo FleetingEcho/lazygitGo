@@ -3,12 +3,12 @@ package i18n
 // The words of a fetch or a pull of several Workbench repositories.
 func addWorkbenchSyncWords(all catalogSet) {
 	addMissing(all, map[string][6]string{
-		"Fetch repositories":          {"获取仓库", "擷取儲存庫", "リポジトリをフェッチ", "Hacer fetch de los repositorios", "Récupérer les dépôts", "저장소 페치"},
+		"Fetch repositories":          {"抓取仓库", "擷取儲存庫", "リポジトリをフェッチ", "Hacer fetch de los repositorios", "Récupérer les dépôts", "저장소 페치"},
 		"Pull repositories":           {"拉取仓库", "拉取儲存庫", "リポジトリをプル", "Hacer pull de los repositorios", "Pull des dépôts", "저장소 풀"},
-		"Fetch selected repositories": {"获取所选仓库", "擷取所選儲存庫", "選択したリポジトリをフェッチ", "Hacer fetch de los repositorios seleccionados", "Récupérer les dépôts sélectionnés", "선택한 저장소 페치"},
+		"Fetch selected repositories": {"抓取所选仓库", "擷取所選儲存庫", "選択したリポジトリをフェッチ", "Hacer fetch de los repositorios seleccionados", "Récupérer les dépôts sélectionnés", "선택한 저장소 페치"},
 		"Pull selected repositories":  {"拉取所选仓库", "拉取所選儲存庫", "選択したリポジトリをプル", "Hacer pull de los repositorios seleccionados", "Pull des dépôts sélectionnés", "선택한 저장소 풀"},
 		"Fetch the checked repositories": {
-			"获取勾选的仓库", "擷取勾選的儲存庫", "チェックしたリポジトリをフェッチ", "Hacer fetch de los repositorios marcados", "Récupérer les dépôts cochés", "체크한 저장소를 페치합니다"},
+			"抓取勾选的仓库", "擷取勾選的儲存庫", "チェックしたリポジトリをフェッチ", "Hacer fetch de los repositorios marcados", "Récupérer les dépôts cochés", "체크한 저장소를 페치합니다"},
 		"Pull the checked repositories, where the branch can move straight forward": {
 			"拉取勾选的仓库，仅限分支可以快进的仓库", "拉取勾選的儲存庫，僅限分支可以快轉的儲存庫", "チェックしたリポジトリのうち、ブランチを早送りできるものをプル",
 			"Hacer pull de los repositorios marcados cuya rama puede avanzar directamente", "Pull des dépôts cochés dont la branche peut avancer directement", "체크한 저장소 중 브랜치를 빨리 감기할 수 있는 저장소를 풀합니다"},
@@ -27,7 +27,7 @@ func addWorkbenchSyncWords(all catalogSet) {
 		"%d of %d repositories finished":       {"已完成 %d / %d 个仓库", "已完成 %d / %d 個儲存庫", "%d / %d 個のリポジトリが完了", "%d de %d repositorios terminados", "%d dépôts terminés sur %d", "저장소 %d/%d개 완료"},
 		"Updated: %d":                          {"更新 %d 个", "更新 %d 個", "更新: %d", "Actualizados: %d", "Mis à jour : %d", "업데이트됨: %d"},
 		"Already up to date: %d":               {"已是最新 %d 个", "已是最新 %d 個", "最新: %d", "Ya al día: %d", "Déjà à jour : %d", "이미 최신: %d"},
-		"Fetched: %d":                          {"获取 %d 个", "擷取 %d 個", "フェッチ済み: %d", "Con fetch hecho: %d", "Récupérés : %d", "페치됨: %d"},
+		"Fetched: %d":                          {"抓取 %d 个", "擷取 %d 個", "フェッチ済み: %d", "Con fetch hecho: %d", "Récupérés : %d", "페치됨: %d"},
 		"Skipped: %d":                          {"跳过 %d 个", "略過 %d 個", "スキップ: %d", "Omitidos: %d", "Ignorés : %d", "건너뜀: %d"},
 		"Failed: %d":                           {"失败 %d 个", "失敗 %d 個", "失敗: %d", "Fallidos: %d", "Échecs : %d", "실패: %d"},
 		"Stopped: %d":                          {"已停止 %d 个", "已停止 %d 個", "停止: %d", "Detenidos: %d", "Arrêtés : %d", "중지됨: %d"},
@@ -35,7 +35,7 @@ func addWorkbenchSyncWords(all catalogSet) {
 		"Not started yet":                      {"尚未开始", "尚未開始", "未開始", "Sin empezar", "Pas encore commencé", "아직 시작 안 됨"},
 		"Pulling…":                             {"正在拉取…", "正在拉取…", "プル中…", "Haciendo pull…", "Pull en cours…", "풀 중…"},
 		"Stopped":                              {"已停止", "已停止", "停止しました", "Detenido", "Arrêté", "중지됨"},
-		"Fetched":                              {"已获取", "已擷取", "フェッチしました", "Fetch hecho", "Récupéré", "페치됨"},
+		"Fetched":                              {"已抓取", "已擷取", "フェッチしました", "Fetch hecho", "Récupéré", "페치됨"},
 		"Updated, new commits: %d":             {"已更新，新增 %d 个提交", "已更新，新增 %d 個提交", "更新しました。新しいコミット: %d", "Actualizado, commits nuevos: %d", "Mis à jour, nouveaux commits : %d", "업데이트됨, 새 커밋: %d"},
 		"Already up to date":                   {"已是最新", "已是最新", "すでに最新です", "Ya está al día", "Déjà à jour", "이미 최신 상태"},
 		"Skipped: it has no remote":            {"已跳过：没有远程仓库", "已略過：沒有遠端儲存庫", "スキップ: リモートがありません", "Omitido: no tiene remoto", "Ignoré : aucun dépôt distant", "건너뜀: 원격이 없습니다"},

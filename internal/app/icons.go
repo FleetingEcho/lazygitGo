@@ -149,13 +149,13 @@ var (
 	arrowDownIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.8v10.4"/><path d="m4.4 9.6 3.6 3.6 3.6-3.6"/></svg>`))
 
 	// Sync.
-	// fetchIcon is a cloud with an arrow down through its base: what the remotes
-	// have comes down. cloudSyncIcon, the cloud with turning arrows, is for the
-	// actions that sync both ways.
-	fetchIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.4H4.2A2.4 2.4 0 0 1 4.9 4.7 3.2 3.2 0 0 1 11.1 4.7 2.4 2.4 0 0 1 11.8 9.4H10"/><path d="M8 6.6v5.4"/><path d="M5.5 12.1 8 14.7l2.5-2.6z" fill="currentColor" stroke-width=".8"/></svg>`))
+	// fetchIcon is two turning arrows; refreshIcon has one. pullIcon and pushIcon
+	// are an arrow into and out of a tray. cloudSyncIcon, a cloud with turning
+	// arrows, is for the actions that sync both ways.
+	fetchIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>`))
 	cloudSyncIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.25h7a2.5 2.5 0 0 0 .4-4.97A4 4 0 0 0 4.2 6.35a3 3 0 0 0 .3 5.9z"/><path d="M9.6 8.2a1.7 1.7 0 0 0-3 -.5"/><path d="M6.6 6.9v.9h.9"/><path d="M6.4 10.1a1.7 1.7 0 0 0 3-.5"/><path d="M9.4 11.4v-.9h-.9"/></svg>`))
-	pullIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/><path d="M18 3v10"/><path d="M14.5 9.5L18 13l3.5-3.5"/><circle cx="18" cy="17" r="2.5"/><path d="M18 14.5V13"/></svg>`))
-	pushIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7"/><path d="M18 14V4"/><path d="M14.5 7.5L18 4l3.5 3.5"/><circle cx="18" cy="18" r="2.5"/><path d="M18 15.5V14"/></svg>`))
+	pullIcon      = importIcon
+	pushIcon      = exportIcon
 	continueIcon  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="m6.5 5.5 4 2.5-4 2.5z"/></svg>`))
 	abortIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.75"/><path d="m5 5 6 6"/></svg>`))
 	skipIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 4 4 4-4 4m5-8 4 4-4 4"/></svg>`))

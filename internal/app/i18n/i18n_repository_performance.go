@@ -5,7 +5,7 @@ func repositoryPerformanceTranslations() map[string]map[string]string {
 	return map[string]map[string]string{
 		"zh-Hans": {
 			"Optimize repository performance": "优化仓库性能", "Repository performance": "仓库性能",
-			"Git settings that keep status, history and fetch fast in large repositories.": "用于加快大型仓库中状态检查、历史记录查询和获取操作的 Git 设置。",
+			"Git settings that keep status, history and fetch fast in large repositories.": "用于加快大型仓库中状态检查、历史记录查询和抓取操作的 Git 设置。",
 			"This repository does not support performance settings.":                       "此仓库不支持性能设置。",
 			"Performance settings were updated.":                                           "性能设置已更新。",
 			"Large repository":                                                             "大型仓库", "Optimize": "优化", "Applying": "正在应用",
@@ -16,7 +16,7 @@ func repositoryPerformanceTranslations() map[string]map[string]string {
 			"File system monitor": "文件系统监视器", "Untracked cache": "未跟踪文件缓存", "Commit-graph": "Commit-graph", "Background maintenance": "后台维护",
 			"Git's built-in daemon (core.fsmonitor) tells status which files changed, instead of checking every file.":                                           "Git 内置守护进程 (core.fsmonitor) 会将文件变更告知 status，无需逐个检查所有文件。",
 			"Remembers folders without new files (core.untrackedCache), so status skips them.":                                                                   "记住没有新文件的文件夹 (core.untrackedCache)，status 会跳过它们。",
-			"Writes a commit-graph with changed-path filters and keeps it current on fetch. Speeds up the graph, file history and blame.":                        "写入带变更路径过滤器的 commit-graph，并在获取时保持更新。可加快提交图、文件历史和逐行追溯。",
+			"Writes a commit-graph with changed-path filters and keeps it current on fetch. Speeds up the graph, file history and blame.":                        "写入带变更路径过滤器的 commit-graph，并在抓取时保持更新。可加快提交图、文件历史和逐行追溯。",
 			"Registers this repository with git maintenance start: hourly prefetch and commit-graph, daily loose objects and packs. Uses your system scheduler.": "通过 git maintenance start 注册此仓库：每小时预取并更新 commit-graph，每天整理松散对象和 pack 文件。使用系统计划任务。",
 			"Not available: this Git has no built-in monitor (Linux, SSH workspaces or Git before 2.37).":                                                        "不可用：此 Git 没有内置监视器（Linux、SSH 工作区或 2.37 之前的 Git）。",
 			"Not available for SSH workspaces.": "此功能在 SSH 工作区中不可用。",

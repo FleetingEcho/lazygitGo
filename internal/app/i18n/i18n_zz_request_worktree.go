@@ -28,7 +28,7 @@ func addRequestWorktreeWords(all catalogSet) {
 			"이 폴더는 이 요청의 브랜치 %s에 있습니다.",
 		},
 		"Fetched %s": {
-			"已获取 %s",
+			"已抓取 %s",
 			"已擷取 %s",
 			"%s を取得しました",
 			"Se trajo %s",

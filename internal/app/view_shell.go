@@ -1013,7 +1013,7 @@ func (a *app) syncButtons(named bool) {
 
 func (a *app) refreshButton() {
 	ui.Show(liveBool(a.repositoryActionShown("refresh")), func() {
-		iconButton("Refresh", "Refresh (F5)", refreshIcon, func() bool { return a.actionBusy }, a.beginRefresh)
+		iconButton("Refresh", "Refresh the repository (F5)\nReads its changes, commits and branches again. Nothing is fetched from the remotes.", refreshIcon, func() bool { return a.actionBusy }, a.beginRefresh)
 	})
 }
 

@@ -68,7 +68,7 @@ func addFailureReasonWords(all catalogSet) {
 			"원격을 확인할 수 없습니다",
 		},
 		"Whether there is something to pull is not known. As of the last fetch, %s has no commits that %s does not have.": {
-			"目前不知道有没有可拉取的内容。截至上次获取，%s 没有 %s 缺少的提交。",
+			"目前不知道有没有可拉取的内容。截至上次抓取，%s 没有 %s 缺少的提交。",
 			"目前不知道有沒有可拉取的內容。截至上次擷取，%s 沒有 %s 缺少的提交。",
 			"プルするものがあるかどうかは不明です。最後のフェッチの時点では、%s に %s にないコミットはありません。",
 			"No se sabe si hay algo que traer. Según el último fetch, %s no tiene commits que falten en %s.",

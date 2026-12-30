@@ -4,7 +4,7 @@ func commandLogUpdateTranslations() map[string]map[string]string {
 	return map[string]map[string]string{
 		"zh-Hans": {
 			"Git, hosting and custom commands run in this workspace, with what they printed.": "在此工作区运行的 Git 命令、托管平台命令和自定义命令，以及它们的输出。",
-			"Stage, commit, fetch, push, or run a custom command to put it here.":             "暂存、提交、获取、推送或运行自定义命令后，相应记录会显示在这里。",
+			"Stage, commit, fetch, push, or run a custom command to put it here.":             "暂存、提交、抓取、推送或运行自定义命令后，相应记录会显示在这里。",
 		},
 		"zh-Hant": {
 			"Git, hosting and custom commands run in this workspace, with what they printed.": "在此工作區執行的 Git 命令、託管平台命令和自訂命令，以及它們的輸出。",

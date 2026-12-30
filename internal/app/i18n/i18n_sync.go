@@ -11,8 +11,8 @@ func syncTranslations() map[string]map[string]string {
 			"Your local and remote branches have diverged. Merge preserves both histories; rebase replays your local commits on top of the remote tip.": "本地分支和远程分支已分叉。合并会保留双方历史；变基会将本地提交重新应用到远程分支的最新提交之上。",
 			"Pull with merge":  "通过合并拉取",
 			"Pull with rebase": "通过变基拉取",
-			"Fetch the upstream branch and merge it into the current branch. This creates a merge commit when needed, and conflicts may require resolution. It does not change your Git configuration.":       "获取上游分支并将其合并到当前分支。必要时会创建合并提交，并可能需要解决冲突。此操作不会更改你的 Git 配置。",
-			"Fetch the upstream branch and replay your local commits onto its tip. This rewrites your local commit history, and conflicts may require resolution. It does not change your Git configuration.": "获取上游分支，并将本地提交重新应用到其最新提交之上。这会重写本地提交历史，并可能需要解决冲突。此操作不会更改你的 Git 配置。",
+			"Fetch the upstream branch and merge it into the current branch. This creates a merge commit when needed, and conflicts may require resolution. It does not change your Git configuration.":       "抓取上游分支并将其合并到当前分支。必要时会创建合并提交，并可能需要解决冲突。此操作不会更改你的 Git 配置。",
+			"Fetch the upstream branch and replay your local commits onto its tip. This rewrites your local commit history, and conflicts may require resolution. It does not change your Git configuration.": "抓取上游分支，并将本地提交重新应用到其最新提交之上。这会重写本地提交历史，并可能需要解决冲突。此操作不会更改你的 Git 配置。",
 		},
 		"zh-Hant": {
 			"Pull first, then push": "先拉取，再推送",

@@ -11,7 +11,7 @@ func branchPairDeleteTranslations() map[string]map[string]string {
 			"Delete Local and Remote Branch":       "删除本地和远程分支",
 			"Delete both":                          "同时删除",
 			"Delete %s and %s?":                    "删除 %s 和 %s？",
-			"The local branch must already be merged. The remote branch is deleted on the server, and anyone tracking it will lose it.": "本地分支必须已合并。远程分支将从服务器上删除，所有跟踪它的人都将无法再从该分支获取更新。",
+			"The local branch must already be merged. The remote branch is deleted on the server, and anyone tracking it will lose it.": "本地分支必须已合并。远程分支将从服务器上删除，所有跟踪它的人都将无法再从该分支抓取更新。",
 			"Deleted %s and %s":                    "已删除 %s 和 %s",
 			"Force Delete Local and Remote Branch": "强制删除本地和远程分支",
 			"Force delete both":                    "同时强制删除",

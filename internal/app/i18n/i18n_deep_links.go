@@ -26,7 +26,7 @@ func deepLinkTranslations() map[string]map[string]string {
 			"The link leads to a page that is hidden":          "链接指向一个已隐藏的页面",
 			"Show the page":                                    "显示页面",
 			"This branch is not here yet":                      "此分支尚未在本地",
-			"Fetch %s, then open the link again.":              "获取 %s，然后再次打开链接。",
+			"Fetch %s, then open the link again.":              "抓取 %s，然后再次打开链接。",
 			"The link is for another repository":               "链接指向另一个仓库",
 			"This clone shows the pull requests and issues of %s. Open the link in the browser instead.": "此克隆显示的是 %s 的拉取请求和议题。请改用浏览器打开。",
 			"The pull request of the link could not be read":                                             "无法读取链接中的拉取请求",

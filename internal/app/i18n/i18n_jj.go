@@ -135,7 +135,7 @@ func jjTranslations() map[string]map[string]string {
 			"operation ID":      "操作 ID",
 			"jj reads this repository. Git actions that change history or the working copy are turned off.": "此仓库由 jj 读取。会更改历史或工作副本的 Git 操作已关闭。",
 			"Read jj repositories with jj": "使用 jj 读取 jj 仓库",
-			"In a colocated jj repository, History shows the jj log and Reflog shows the jj operation log. Git actions that change history or the working copy are turned off. Fetch and tag actions are available. The change applies to repositories that you open after it.": "在共置的 jj 仓库中，历史显示 jj 日志，引用日志显示 jj 操作日志。会更改历史或工作副本的 Git 操作将被关闭。仍可获取远程更新和操作标签。此更改适用于之后打开的仓库。",
+			"In a colocated jj repository, History shows the jj log and Reflog shows the jj operation log. Git actions that change history or the working copy are turned off. Fetch and tag actions are available. The change applies to repositories that you open after it.": "在共置的 jj 仓库中，历史显示 jj 日志，引用日志显示 jj 操作日志。会更改历史或工作副本的 Git 操作将被关闭。仍可抓取远程更新和操作标签。此更改适用于之后打开的仓库。",
 			"(no description set)": "（未设置描述）",
 			"jj change ID":         "jj 变更 ID",
 			"Working copy":         "工作副本",

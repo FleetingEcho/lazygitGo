@@ -5,7 +5,7 @@ func agentPhase3Translations() map[string]map[string]string {
 		"zh-Hans": {
 			"Worktree: ":               "工作树： ",
 			"Merged":                   "已合并",
-			"Fetch and check":          "获取并检查",
+			"Fetch and check":          "抓取并检查",
 			"Git's default expiration": "Git 的默认过期时间",
 			"Git will remove %d administrative record%s using expiration %q. This does not delete valid worktrees or their files.": "Git 将删除 %d 条管理记录%s（过期时间为 %q）。这不会删除有效的工作树或其中的文件。",
 			"Prune shown records":                                        "清理所列记录",

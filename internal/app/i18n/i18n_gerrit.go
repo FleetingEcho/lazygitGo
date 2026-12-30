@@ -12,7 +12,7 @@ func gerritTranslations() map[string]map[string]string {
 			"no Change-Id": "缺少 Change-Id",
 			"There is nothing to review: the target branch has all of these commits.": "没有需要评审的内容：目标分支已包含全部提交。",
 			"Pushed to %s for review": "已推送到 %s 等待评审",
-			"No branch of the Gerrit remote is known here. Fetch it first.":                                                                                      "本地还没有 Gerrit 远程的分支信息，请先获取。",
+			"No branch of the Gerrit remote is known here. Fetch it first.":                                                                                      "本地还没有 Gerrit 远程的分支信息，请先抓取。",
 			"Choose the GitHub, GitLab, Bitbucket, Gitea or Gerrit server type":                                                                                  "选择 GitHub、GitLab、Bitbucket、Gitea 或 Gerrit 服务器类型",
 			"Your Gerrit web address; keep a context path such as /gerrit":                                                                                       "Gerrit 网页地址；保留 /gerrit 之类的上下文路径",
 			"Optional: enter the full Gerrit project path, or leave empty to use each repository's remote":                                                       "可选：输入完整的 Gerrit 项目路径，或留空以使用各仓库的远程地址",

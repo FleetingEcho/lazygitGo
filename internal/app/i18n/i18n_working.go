@@ -6,8 +6,8 @@ func workingTranslations() map[string]map[string]string {
 		"zh-Hans": {
 			"Running a command":              "正在运行命令",
 			"Refreshing":                     "正在刷新",
-			"Fetching from the remotes":      "正在从远程获取",
-			"Fetching all tags":              "正在获取所有标签",
+			"Fetching from the remotes":      "正在从远程抓取",
+			"Fetching all tags":              "正在抓取所有标签",
 			"Pushing all tags":               "正在推送所有标签",
 			"Pushing tag %s to %s":           "正在推送标签 %s 到 %s",
 			"Adding worktree at %s":          "正在添加工作树 %s",
