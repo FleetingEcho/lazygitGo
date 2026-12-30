@@ -161,18 +161,25 @@ func (a *app) cardTabsShown() []int {
 	})
 }
 
-// firstCardTab is the tab a repository starts on: Changes, or the first there
-// is without them.
+// firstCardTab is the tab a repository starts on: the first in the user's order.
 func (a *app) firstCardTab() int {
-	first := sectionCode
-	for _, section := range slices.Backward(a.settings.cardTabs()) {
+	for _, section := range a.settings.cardTabs() {
 		if a.cardOffers(section) && (!a.settings.cardTabHidden(section) || a.editorOnlyWorkspace()) {
-			if first = section; section == sectionChanges {
-				break
-			}
+			return section
 		}
 	}
-	return first
+	return sectionCode
+}
+
+// startAtFirst has the card that opens next start on the first tab, once the
+// user has put the tabs in an order. Until then it comes back where it was.
+func (c *terminalsCard) startAtFirst() {
+	if len(c.shell.currentSettings().CardTabOrder) == 0 {
+		return
+	}
+	if t := c.repository(false); t != nil && t.app != nil {
+		delete(c.sections, t.app.snapshot.Root)
+	}
 }
 
 // leaveHiddenCardTab turns an open card from the tab that was just hidden.
@@ -217,6 +224,16 @@ func (c *terminalsCard) repository(read bool) *tab {
 	return nil
 }
 
+// waitsFor says the open card is to show a repository it does not have yet, as
+// while the tab of that is still being read.
+func (c *terminalsCard) waitsFor(a *app) bool {
+	if c.shell == nil || !c.open || c.app == a || !c.shell.activeTab().isTerminals() {
+		return false
+	}
+	t := c.repository(false)
+	return t != nil && t.app == a
+}
+
 // syncTerminalsCard gives the card the repository it shows, and takes it back
 // when the card or the page is left. It runs after each change.
 func (s *shell) syncTerminalsCard() {
@@ -259,7 +276,7 @@ func (s *shell) syncTerminalsCard() {
 	if !known || !want.sectionVisible(section) || want.editorOnlyWorkspace() || want.settings.cardTabHidden(section) {
 		section = want.firstCardTab()
 	}
-	want.setWorkspaceTab(section)
+	want.openNavSection(section) // the Graph in the mode it was last left in
 	c.openWaitingFile()
 	want.resumeCodeSearchIndex()
 	s.refreshCard()
@@ -361,6 +378,9 @@ func (c *terminalsCard) setOpen(open bool) {
 		c.reveal(false)
 		c.goToTerminal()
 		return
+	}
+	if open && !c.open {
+		c.startAtFirst()
 	}
 	c.open = open
 	if !open {
@@ -930,7 +950,9 @@ func (a *app) cardTab(c *terminalsCard, section int, name string, icon *ui.SVG, 
 				return s.Of(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))
 			}
 			return s.Hover(s.Background(s.Palette.SurfaceHover))
-		})).Label(trf("Show %s", tr(name))).Tooltip(tr(name)).OnClick(handler(func() { c.show(section) }))
+		})).Label(trf("Show %s", tr(name))).Tooltip(tr(name) + "\n" + tr("Drag to reorder. The panel opens on the first tab.")).
+		OnClick(handler(func() { c.show(section) }))
+	a.cardTabDragged(tab, section)
 	tab.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(terminalsCardIconSize))
 		ui.Show(named, func() { ui.Text(tr(name)).Style(s.SingleLine(true)) })

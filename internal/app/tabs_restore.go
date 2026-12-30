@@ -9,7 +9,7 @@ import (
 )
 
 // savedTab is one page the app remembers across a restart: a repository's, or
-// the Terminals page while it is pinned, which has no path.
+// the Terminals page, which has no path.
 type savedTab struct {
 	Path      string `json:"path"`
 	Terminals bool   `json:"terminals,omitempty"`
@@ -30,14 +30,14 @@ func (s *shell) openTabsPath() string {
 	return filepath.Join(s.pathUserData, "open-tabs.json")
 }
 
-// currentSavedTabs lists the repository pages, and a pinned Terminals page, as
-// they are now. The picker and
-// the Overview are not saved: they hold no repository to open again.
+// currentSavedTabs lists the repository pages and the Terminals page as they are
+// now. The picker and the Overview are not saved: they hold no repository to
+// open again.
 func (s *shell) currentSavedTabs() []savedTab {
 	var saved []savedTab
 	for index, t := range s.tabs {
-		if t.isTerminals() && t.pinned {
-			saved = append(saved, savedTab{Terminals: true, Pinned: true, Active: index == s.active})
+		if t.isTerminals() {
+			saved = append(saved, savedTab{Terminals: true, Pinned: t.pinned, Active: index == s.active})
 			continue
 		}
 		if t == nil || !t.repository() {

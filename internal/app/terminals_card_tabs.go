@@ -128,3 +128,21 @@ func (a *app) cardMoreTabs(c *terminalsCard, tabs func() []int) {
 		ui.Icon(moreIcon).Style(s.FontSize(terminalsCardIconSize), s.TextColor(s.Palette.Text))
 	})
 }
+
+// cardTabDrag is a tab of the card on its way to another place in the bar.
+type cardTabDrag struct{ section int }
+
+// cardTabDragged lets a tab be dragged onto another, to take its place.
+func (a *app) cardTabDragged(tab ui.Element, section int) {
+	over := ui.NewSignal(false)
+	tab.Drag(cardTabDrag{section}).Style(dropFace(over)).
+		OnDragOver(safeEvent2(func(dragged cardTabDrag, in bool) { over.Set(in && dragged.section != section) })).
+		OnDrop(safeEvent2(func(dragged cardTabDrag, _ ui.Point) {
+			over.Set(false)
+			if dragged.section != section {
+				a.settings.moveCardTab(workspaceSectionIDs[dragged.section], workspaceSectionIDs[section])
+				a.settingsChanged()
+				redraw()
+			}
+		}))
+}

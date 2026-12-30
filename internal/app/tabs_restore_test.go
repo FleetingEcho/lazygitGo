@@ -126,8 +126,8 @@ func TestOpenTabsAreSavedAndReopenedWhenOn(t *testing.T) {
 	}
 }
 
-// A pinned Terminals page comes back in its place; one that is not does not.
-func TestPinnedTerminalsPageIsReopened(t *testing.T) {
+// The Terminals page comes back in its place, pinned or not as it was left.
+func TestTerminalsPageIsReopened(t *testing.T) {
 	s, dir, done := restoreTestShell(t, true)
 	repo := t.TempDir()
 	s.start(repo)
@@ -137,7 +137,7 @@ func TestPinnedTerminalsPageIsReopened(t *testing.T) {
 	s.tabs = append(s.tabs, page)
 	file := filepath.Join(dir, "open-tabs.json")
 	s.persistTabs()
-	if saved := loadSavedTabs(file, defaultRepositoryTabs); len(saved) != 1 || saved[0].Terminals {
+	if saved := loadSavedTabs(file, defaultRepositoryTabs); len(saved) != 2 || !saved[0].Active || !saved[1].Terminals || saved[1].Pinned {
 		t.Fatalf("not pinned, saved = %+v", saved)
 	}
 	page.pinned = true
@@ -164,8 +164,8 @@ func TestPinnedTerminalsPageIsReopened(t *testing.T) {
 	t.Cleanup(next.shutdown)
 }
 
-// Left on the pinned Terminals page, the app starts there with a shell ready.
-func TestPinnedTerminalsPageIsReopenedInFront(t *testing.T) {
+// Left on the Terminals page, the app starts there with a shell ready.
+func TestTerminalsPageIsReopenedInFront(t *testing.T) {
 	data, _ := keptTerminalFolders(t)
 	s, tt, updated := newShellTester(t, repository.Snapshot{})
 	t.Cleanup(s.shutdown)
@@ -173,11 +173,11 @@ func TestPinnedTerminalsPageIsReopenedInFront(t *testing.T) {
 	if err := os.MkdirAll(data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(s.openTabsPath(), []byte(`[{"path":"","terminals":true,"pinned":true,"active":true}]`), 0o600); err != nil {
+	if err := os.WriteFile(s.openTabsPath(), []byte(`[{"path":"","terminals":true,"active":true}]`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s.start("")
-	if len(s.tabs) != 1 || !s.activeTab().isTerminals() || !s.activeTab().pinned {
+	if len(s.tabs) != 1 || !s.activeTab().isTerminals() || s.activeTab().pinned {
 		t.Fatalf("restored tabs = %v", s.tabTitles())
 	}
 	terminalsWait(t, tt, updated, "a shell", func() bool {

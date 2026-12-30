@@ -675,7 +675,7 @@ func (s *shell) claimHook(a *app) func(string) bool {
 
 // updateAppChanged paints page content only when its tab is active. A hidden
 // page still updates its model, and a changed tab title or repository state
-// paints the strip; activation paints the rest of the stored page.
+// paints the strip, as does one that the card beside the terminals waits for; activation paints the rest of the stored page.
 func (s *shell) updateAppChanged(a *app, fn func() bool) {
 	t := s.tabOf(a)
 	repository, path, title := false, "", ""
@@ -696,7 +696,7 @@ func (s *shell) updateAppChanged(a *app, fn func() bool) {
 		return
 	}
 	if changed && t != nil && s.indexOf(t) >= 0 &&
-		(t.repository() != repository || t.path() != path || t.title() != title) {
+		(t.repository() != repository || t.path() != path || t.title() != title || s.terminals.card.waitsFor(a)) {
 		s.refreshTitle()
 		s.invalidate()
 	}

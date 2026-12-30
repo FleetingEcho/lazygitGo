@@ -42,6 +42,7 @@ func commitAmendTranslations() map[string][6]string {
 		"vs %s":                                                                {"相对 %s", "相對 %s", "%s との比較", "%s 기준", "respecto a %s", "par rapport à %s"},
 		"Compare with another branch":                                          {"与其他分支比较", "與其他分支比較", "別のブランチと比較", "다른 브랜치와 비교", "Comparar con otra rama", "Comparer avec une autre branche"},
 		"Click to compare with another branch.":                                {"点击可换一个分支比较。", "點選可換一個分支比較。", "クリックすると別のブランチと比較できます。", "클릭하면 다른 브랜치와 비교할 수 있습니다.", "Haz clic para comparar con otra rama.", "Cliquez pour comparer avec une autre branche."},
+		"Drag to reorder. The panel opens on the first tab.":                   {"拖动可调整顺序，面板打开时显示第一个标签页。", "拖曳可調整順序，面板開啟時顯示第一個分頁。", "ドラッグで並べ替えます。パネルは先頭のタブで開きます。", "끌어서 순서를 바꿉니다. 패널은 첫 번째 탭으로 열립니다.", "Arrastra para reordenar. El panel se abre en la primera pestaña.", "Faites glisser pour réorganiser. Le panneau s’ouvre sur le premier onglet."},
 		"Skip hooks":                                                           {"跳过钩子", "略過鉤子", "フックをスキップ", "훅 건너뛰기", "Omitir hooks", "Ignorer les hooks"},
 		"Show the description and options":                                     {"显示描述和选项", "顯示描述和選項", "説明とオプションを表示", "설명 및 옵션 표시", "Mostrar la descripción y las opciones", "Afficher la description et les options"},
 		"Hide the description and options":                                     {"收起描述和选项", "收合描述和選項", "説明とオプションを隠す", "설명 및 옵션 숨기기", "Ocultar la descripción y las opciones", "Masquer la description et les options"},

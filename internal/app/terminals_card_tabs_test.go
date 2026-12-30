@@ -276,3 +276,102 @@ func lineUnder(tt *ui.Tester, button ui.Rect) []byte {
 	y := int(button.Y+button.H) + 3
 	return slices.Clone(picture.Pix[picture.PixOffset(850, y):picture.PixOffset(1400, y)])
 }
+
+// A tab is dragged to another place in the bar itself, and the panel opens on
+// the first from then on.
+func TestTerminalsCardTabsAreDragged(t *testing.T) {
+	s, tt, updated, repo := cardShell(t)
+	c, a := &s.terminals.card, repo.app
+	wait := func(what string, done func() bool) { t.Helper(); terminalsWait(t, tt, updated, what, done) }
+	tt.Resize(2200, 800)
+	reopen := func() {
+		t.Helper()
+		c.setOpen(false)
+		wait("the card to close", func() bool { return !c.open && c.app == nil })
+		c.setOpen(true)
+		wait("the card again", func() bool { return c.app == a })
+	}
+	c.setOpen(true)
+	wait("the card", a.cardFocused)
+	if a.workspaceTab != sectionChanges {
+		t.Fatalf("it starts on %d", a.workspaceTab)
+	}
+	// Without an order of the user's, it comes back where it was.
+	c.show(sectionBranches)
+	redraw()
+	tt.Frame()
+	reopen()
+	if a.workspaceTab != sectionBranches {
+		t.Errorf("it came back on %d", a.workspaceTab)
+	}
+
+	middle := func(name string) ui.Point {
+		t.Helper()
+		r := requireRect(t, tt, "Show "+name)
+		return ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+	}
+	a.settings.CommitsAsHistory = true
+	tt.Drag(middle("Graph"), middle("Changes"))
+	redraw()
+	tt.Frame()
+	tt.Frame()
+	if got := a.cardTabsShown(); got[0] != sectionGraph || got[1] != sectionChanges || len(got) != len(cardSections) {
+		t.Fatalf("dragged, the tabs are %v", got)
+	}
+	if requireRect(t, tt, "Show Graph").X >= requireRect(t, tt, "Show Changes").X {
+		t.Error("the bar does not show the order")
+	}
+	if a.workspaceTab != sectionBranches {
+		t.Errorf("the drag turned the card to %d", a.workspaceTab)
+	}
+	cardShot(t, tt, "card-tabs-dragged")
+	if saved := loadAppSettings(s.activeApp().pathUserData); !slices.Equal(saved.CardTabOrder, a.settings.CardTabOrder) || saved.CardTabOrder[0] != "graph" {
+		t.Errorf("saved %v", saved.CardTabOrder)
+	}
+	reopen()
+	if a.workspaceTab != sectionHistory {
+		t.Errorf("it opens on %d, not the first tab as it was last left", a.workspaceTab)
+	}
+	// Another workspace and back is no opening: it stays where it was.
+	c.show(sectionBranches)
+	redraw()
+	tt.Frame()
+	if c.sections[a.snapshot.Root] != sectionBranches {
+		t.Error("its place is not remembered while it is open")
+	}
+}
+
+// The card shows a tab's repository as soon as that is read. The tab is behind
+// the Terminals page, and nothing else may come along to draw it.
+func TestTerminalsCardShowsATabOnceItIsRead(t *testing.T) {
+	s, tt, updated, repo := cardShell(t)
+	c, a := &s.terminals.card, repo.app
+	// The terminals are a workspace's, in the folder of the repository.
+	space := s.addTerminalSpace(a.snapshot.Root, "beside")
+	s.terminals.selected = space.Root
+	s.startSpaceTerminal()
+	a.state = stateLoading // as it is while the app starts
+	c.setOpen(true)
+	terminalsWait(t, tt, updated, "the card to wait", func() bool {
+		return s.terminals.target != nil && s.terminals.target != repo && c.app == nil && tt.HasText("Reading the folder…")
+	})
+	told := 0
+	s.invalidate = func() { told++ }
+	s.updateAppChanged(a, func() bool { return true })
+	if told != 1 {
+		t.Fatalf("news of the folder it waits for drew the window %d times", told)
+	}
+	a.state = stateReady
+	s.updateAppChanged(a, func() bool { return true })
+	s.invalidate = redraw
+	terminalsWait(t, tt, updated, "the card", func() bool { return c.app == a })
+	// Another tab's news draws nothing.
+	other := s.newTab(t.TempDir())
+	s.tabs = append(s.tabs, other)
+	told, s.invalidate = 0, func() { told++ }
+	s.updateAppChanged(other.app, func() bool { return true })
+	if told != 0 {
+		t.Error("a tab nothing shows draws the window")
+	}
+	s.invalidate = redraw
+}
