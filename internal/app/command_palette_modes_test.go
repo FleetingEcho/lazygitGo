@@ -261,6 +261,8 @@ func TestPaletteListsWorktreesAsCommands(t *testing.T) {
 
 // ',' searches the settings catalog and lists its pages when nothing is typed.
 func TestPaletteSettingsMode(t *testing.T) {
+	// The settings it opens are never drawn, which is what ends the search.
+	t.Cleanup(func() { seekSetting("") })
 	h, _ := menuTestAppWithCalls(t)
 	s := newShell(nil)
 	ctx := commandContext{Shell: s, App: h.app}

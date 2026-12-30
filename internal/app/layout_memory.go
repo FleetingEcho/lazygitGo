@@ -113,6 +113,7 @@ func (a *app) layoutFields() []layoutField {
 	size("sidebar.width", &a.navPaneWidth)
 	size("list.width", &a.filePaneWidth)
 	size("changes.width", &a.changesPaneWidth)
+	size("changes.descriptionHeight", &a.commitBodyHeight)
 	size("code.width", &a.code.paneWidth)
 	percent("code.markdownPreview", &a.code.markdownPreviewPercent)
 	size("pullRequests.width", &a.changeRequests.listWidth)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -225,7 +226,7 @@ func TestCommitBoxFolds(t *testing.T) {
 		h.refresh()
 		_, description := h.tester.Find("Commit description")
 		_, amend := h.tester.Find("Amend last commit")
-		_, hooks := h.tester.Find("Skip hooks")
+		_, hooks := h.tester.Find("Skip verification")
 		if description != amend || amend != hooks {
 			t.Fatalf("shown: description %v, amend %v, hooks %v", description, amend, hooks)
 		}
@@ -247,6 +248,13 @@ func TestCommitBoxFolds(t *testing.T) {
 	if arrow.X+arrow.W > message.X {
 		t.Errorf("the arrow at %v is not before the message at %v", arrow, message)
 	}
+	// The folded box is as high as the search field below, and all of it fits.
+	search := requireRect(t, h.tester, "Search files")
+	button := requireRect(t, h.tester, "Commit")
+	t.Logf("message %v, search %v, commit %v, arrow %v", message, search, button, arrow)
+	if message.H+2 != search.H || button.H > message.H || arrow.H > message.H {
+		t.Errorf("message %v, search %v, commit %v, arrow %v", message, search, button, arrow)
+	}
 	click("Show the description and options")
 	if !shown() || !a.settings.CommitBoxOpen {
 		t.Fatal("the arrow did not open the box, or it is not remembered")
@@ -265,8 +273,12 @@ func TestCommitBoxFolds(t *testing.T) {
 	h.waitFor(t, "the staged file", func() bool { return hasStagedFiles(a.snapshot.Files) && !a.actionBusy })
 	a.setCommitWords(commitWords{"second", "details"})
 	h.refresh()
-	click("Skip hooks")
+	click("Skip verification")
 	hostedShot(t, "commit-box-open", h.tester)
+	tick, open := requireRect(t, h.tester, "Skip verification"), requireRect(t, h.tester, "Commit")
+	if open.X < tick.X+tick.W || open.Y > tick.Y+tick.H || open.Y+open.H < tick.Y || open.Y < message.Y+message.H {
+		t.Errorf("open, the button at %v does not end the options' row at %v", open, tick)
+	}
 	click("Hide the description and options")
 	if shown() || !a.skipsHooks() {
 		t.Fatal("folding did not hide the options, or cleared one")
@@ -281,7 +293,54 @@ func TestCommitBoxFolds(t *testing.T) {
 		t.Errorf("message = %q", got)
 	}
 	if a.commitSkipHooks {
-		t.Error("Skip hooks stays ticked for the next commit")
+		t.Error("Skip verification stays ticked for the next commit")
+	}
+
+	// A hook that writes the message still stops such a commit; without any
+	// hook it goes through, once.
+	if err := os.WriteFile(filepath.Join(filepath.Dir(hook), "prepare-commit-msg"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(a.path, "third.txt"), []byte("third\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".")
+	a.beginRefresh()
+	h.waitFor(t, "the next staged file", func() bool { h.refresh(); return hasStagedFiles(a.snapshot.Files) && !a.actionBusy })
+	a.setCommitWords(commitWords{"third", ""})
+	h.refresh()
+	click("Show the description and options")
+	if _, ok := h.tester.Find("Hooks to skip"); ok {
+		t.Error("the choice of hooks shows before the tick")
+	}
+	click("Skip verification")
+	for _, width := range []float32{0, 300, 260} {
+		if width > 0 {
+			a.changesPaneWidth = width
+			for range 3 {
+				h.refresh()
+			}
+		}
+		choice, commit := requireRect(t, h.tester, "Hooks to skip"), requireRect(t, h.tester, "Commit")
+		if choice.X+choice.W > commit.X && choice.Y+choice.H > commit.Y {
+			t.Errorf("%v wide, the choice at %v runs under the button at %v", width, choice, commit)
+		}
+		if choice.W < 60 {
+			t.Errorf("%v wide, the choice is cut to %v", width, choice)
+		}
+		hostedShot(t, fmt.Sprintf("commit-box-choice-%v", width), h.tester)
+	}
+	click("Hooks to skip")
+	hostedShot(t, "commit-box-hooks-menu", h.tester)
+	click("All local hooks")
+	hostedShot(t, "commit-box-all-hooks", h.tester)
+	if !a.commitSkipAll {
+		t.Fatal("the choice was not taken")
+	}
+	a.beginCommit()
+	h.waitFor(t, "the commit without any hook", func() bool { return git("rev-list", "--count", "HEAD") == "3" && !a.actionBusy })
+	if a.commitSkipHooks || a.commitSkipAll {
+		t.Error("the next commit skips hooks too")
 	}
 }
 
@@ -313,5 +372,60 @@ func TestAmendAsksForAPushedCommit(t *testing.T) {
 	h.waitFor(t, "the amended commit", func() bool { return !a.commitAmend && !a.actionBusy })
 	if after := git("rev-parse", "HEAD"); after == before || git("log", "-1", "--format=%s") != "edited title" {
 		t.Errorf("HEAD is %s, %q", after, git("log", "-1", "--format=%s"))
+	}
+}
+
+func TestTheCommitBoxIsDraggedTaller(t *testing.T) {
+	h, _ := amendHarness(t)
+	a := h.app
+	a.settings.CommitBoxOpen = true
+	a.setCommitWords(commitWords{"title", strings.Repeat("a line of the description\n", 12)})
+	h.refresh()
+	height := func() float32 { h.refresh(); return requireRect(t, h.tester, "Commit description").H }
+	drag := func(by float32) {
+		t.Helper()
+		grip := requireRect(t, h.tester, "Drag to resize the description")
+		from := ui.Point{X: grip.X + 40, Y: grip.Y + grip.H/2}
+		h.tester.Drag(from, ui.Point{X: from.X, Y: from.Y + by})
+	}
+	if got := height(); got != commitBodyUsual {
+		t.Fatalf("at first %v high", got)
+	}
+	before := requireRect(t, h.tester, "Search files").Y
+	drag(120)
+	if got := height(); got != commitBodyUsual+120 {
+		t.Errorf("dragged 120 down: %v high", got)
+	}
+	if after := requireRect(t, h.tester, "Search files").Y; after != before+120 {
+		t.Errorf("the search field went from %v to %v", before, after)
+	}
+	hostedShot(t, "commit-box-tall", h.tester)
+	remembered := false
+	for _, field := range a.layoutFields() {
+		remembered = remembered || field.size == &a.commitBodyHeight && *field.size == commitBodyUsual+120
+	}
+	if !remembered {
+		t.Error("the height is not remembered")
+	}
+
+	// The files keep some room, whatever is asked for and however low the window.
+	drag(2000)
+	room := ui.Untrack(a.changesPaneSize.Get).Height
+	if got := height(); got != room-commitBodyLeaves {
+		t.Errorf("dragged past the window: %v high in %v", got, room)
+	}
+	h.tester.Resize(1280, 560)
+	if got, room := height(), ui.Untrack(a.changesPaneSize.Get).Height; got != max(room-commitBodyLeaves, commitBodyLeast) {
+		t.Errorf("in a low window: %v high in %v", got, room)
+	}
+	h.tester.Resize(1280, 800)
+	drag(-2000)
+	if got := height(); got != commitBodyLeast {
+		t.Errorf("dragged up: %v high", got)
+	}
+	grip := requireRect(t, h.tester, "Drag to resize the description")
+	h.tester.ClickCount(ui.Point{X: grip.X + 40, Y: grip.Y + grip.H/2}, 2)
+	if got := height(); got != commitBodyUsual {
+		t.Errorf("after a double click: %v high", got)
 	}
 }

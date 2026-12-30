@@ -76,6 +76,7 @@ func newApp(opener repositoryOpener) *app {
 		branchCommitsHeight: 220,
 		branchHeaderHeight:  96,
 		branchLocalHeight:   260,
+		commitBodyHeight:    commitBodyUsual,
 		branchRemoteSel:     -1,
 		// The Graph list starts at about a third of the workspace, wider than
 		// History's list so subjects and stats read well, and leaves the rest

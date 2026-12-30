@@ -461,7 +461,9 @@ func (a *app) filesView() {
 		a.followCommitAmend()
 		a.seedMergeMessage()
 	})
-	islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12))).Children(func() {
+	card := islandCard(ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Gap(8), s.Padding(12)))
+	a.changesPaneSize = card.Size()
+	card.Children(func() {
 		a.changesHeader()
 		ui.Show(live(func() bool { return !a.canMutateGitWorkspace() && len(a.snapshot.Warnings) > 0 }), func() {
 			warning := live(func() string { return strings.Join(a.snapshot.Warnings, "\n") })
@@ -1152,7 +1154,7 @@ func (a *app) changesViewMenu(menu *ui.Menu) {
 func (a *app) commitBox() {
 	commitCard(func() {
 		a.commitBoxMessage()
-		a.commitBoxDetails(bind(&a.commitBody), func() bool { return a.amend.loading }, a.commitOptionTicks)
+		a.commitBoxDetails(bind(&a.commitBody), func() bool { return a.amend.loading }, a.commitOptionTicks, a.commitBoxButtons)
 	})
 }
 
@@ -1161,7 +1163,7 @@ func (a *app) commitBoxMessage() {
 		a.commitBoxFold(func() bool {
 			return a.commitAmend || a.commitSkipHooks || strings.TrimSpace(a.commitBody) != ""
 		})
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Height(30)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 			input := ui.TextInputBase(bind(&a.commitSummary)).Placeholder(tr("Commit message"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
 			a.splitsPastedMessage(input)
@@ -1172,24 +1174,30 @@ func (a *app) commitBoxMessage() {
 					branch = "HEAD"
 				}
 				return trf("Commits on '%s'", branch)
-			})).Style(s.Grow(1), s.MinWidth(0), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(0), s.Height(30))
-			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
+			})).Style(commitFieldStyle())
+			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 4,
 				live(func() bool { return a.actionBusy }), func() { a.openCommitForm(false) })
 		})
-		a.commitActionButton(func() bool { return !a.canCommit() }, a.beginCommit).Style(s.NoShrink(true)).
-			Tooltip(live(func() string {
-				if a.commitAmend {
-					return tr("Amend last commit")
-				}
-				if a.skipsHooks() {
-					return tr("Commit without hooks")
-				}
-				if a.commitBlockedByOperation() {
-					return trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)
-				}
-				return tr("Commit the staged changes")
-			}))
+		a.commitBoxFolded(a.commitBoxButtons)
 	})
+}
+
+// commitBoxButtons is what makes the commit: after the message while the box is
+// folded, and at the end of the last row while it is open.
+func (a *app) commitBoxButtons() {
+	commitCardButton(a.commitActionButton(func() bool { return !a.canCommit() }, a.beginCommit)).
+		Tooltip(live(func() string {
+			if a.commitAmend {
+				return tr("Amend last commit")
+			}
+			if a.skipsHooks() {
+				return tr(a.skippedHooksText())
+			}
+			if a.commitBlockedByOperation() {
+				return trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)
+			}
+			return tr("Commit the staged changes")
+		}))
 }
 
 // commitActionButton says what pressing it does: commit, or amend.
@@ -1776,30 +1784,34 @@ func (a *app) jjCommitBox() {
 	// One line, as in Git's box: the title, with the full form behind the icon.
 	commitCard(func() {
 		a.jjCommitBoxMessage()
-		a.commitBoxDetails(bindFunc(a.jjBody, a.editJJBody), func() bool { return a.actionBusy }, nil)
+		a.commitBoxDetails(bindFunc(a.jjBody, a.editJJBody), func() bool { return a.actionBusy }, nil, a.jjCommitBoxButtons)
 	})
 }
 
 func (a *app) jjCommitBoxMessage() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 		a.commitBoxFold(func() bool { return strings.TrimSpace(a.jjBody()) != "" })
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Height(30)).Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
 			input := ui.TextInputBase(bindFunc(a.jjTitle, a.editJJTitle)).Placeholder(tr("Description"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
 			a.splitsPastedMessage(input)
 			input.Disabled(liveBool(func() bool { return a.actionBusy }))
 			recordedField(input.Element).Label(tr("Description")).
 				Tooltip(tr("Description of the working-copy commit")).
-				Style(s.Grow(1), s.MinWidth(0), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(0), s.Height(30))
-			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 5,
+				Style(commitFieldStyle())
+			flatIconButton("Write a longer commit message", "Open the commit form with a description", expandIcon, 14, 4,
 				live(func() bool { return a.actionBusy }), func() { a.openCommitForm(false) })
 		})
-		navButton(tr("Describe")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canJJWrite() })).
-			Tooltip(tr("Set the description of the working-copy commit")).OnClick(handler(func() { a.jjWrite(false) }))
-		navPrimaryButton(tr("Commit")).Style(s.NoShrink(true)).Disabled(live(func() bool { return !a.canJJWrite() })).
-			Tooltip(tr("Finish the working-copy commit with this description and start a new one")).
-			OnClick(handler(func() { a.jjWrite(true) }))
+		a.commitBoxFolded(a.jjCommitBoxButtons)
 	})
+}
+
+func (a *app) jjCommitBoxButtons() {
+	commitCardButton(navButton(tr("Describe"))).Disabled(live(func() bool { return !a.canJJWrite() })).
+		Tooltip(tr("Set the description of the working-copy commit")).OnClick(handler(func() { a.jjWrite(false) }))
+	commitCardButton(navPrimaryButton(tr("Commit"))).Disabled(live(func() bool { return !a.canJJWrite() })).
+		Tooltip(tr("Finish the working-copy commit with this description and start a new one")).
+		OnClick(handler(func() { a.jjWrite(true) }))
 }
 
 // jj keeps one description; its first line is the title and the rest, past the

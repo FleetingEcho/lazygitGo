@@ -646,10 +646,14 @@ type app struct {
 	// top room, with a line under it the user drags. Until the user drags it,
 	// it follows the conflicted files; after, it keeps where the user left
 	// it as files come and go.
-	mergeHeight  float32
-	mergeAuto    bool
-	mergeCheck   branchMergeCheck
-	navPaneWidth float32
+	mergeHeight float32
+	// commitBodyHeight is the room the description takes in the commit box,
+	// which the line under it drags. changesPaneSize is the whole pane's.
+	commitBodyHeight float32
+	changesPaneSize  ui.Reader[ui.Size]
+	mergeAuto        bool
+	mergeCheck       branchMergeCheck
+	navPaneWidth     float32
 	// navPaneCollapsed hides the workspace section list while keeping the
 	// active section on screen and a narrow restore rail within reach.
 	navPaneCollapsed bool
@@ -1237,8 +1241,9 @@ type app struct {
 	commitBody  string
 	commitAmend bool
 	amend       commitAmendState
-	// commitSkipHooks makes the next commit without hooks. It is for one commit.
-	commitSkipHooks bool
+	// commitSkipHooks makes the next commit without the hooks that check it,
+	// and commitSkipAll without any. They are for one commit.
+	commitSkipHooks, commitSkipAll bool
 	// commitBoxShown opens the commit box for a description that was pasted,
 	// until the commit is made or the box is folded.
 	commitBoxShown bool

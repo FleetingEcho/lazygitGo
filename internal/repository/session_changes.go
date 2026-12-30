@@ -182,17 +182,18 @@ func (s *gitSession) UnstageFiles(ctx context.Context, files []File) error {
 }
 
 func (s *gitSession) Commit(ctx context.Context, summary string, description string, amend bool) error {
-	return s.commit(ctx, summary, description, amend, false)
+	return s.commit(ctx, summary, description, amend, skipNoHooks)
 }
 
 // CommitWithoutHooks commits the staged changes the way Commit does but passes
 // --no-verify, so the pre-commit and commit-msg hooks do not run. It is only
 // ever reached from an action that says so; Commit never skips hooks.
 func (s *gitSession) CommitWithoutHooks(ctx context.Context, summary string, description string) error {
-	return s.commit(ctx, summary, description, false, true)
+	return s.commit(ctx, summary, description, false, skipCheckHooks)
 }
 
-func (s *gitSession) commit(ctx context.Context, summary string, description string, amend bool, skipHooks bool) error {
+func (s *gitSession) commit(ctx context.Context, summary string, description string, amend bool, skip hookSkip) error {
+	skipHooks := skip != skipNoHooks
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -218,7 +219,15 @@ func (s *gitSession) commit(ctx context.Context, summary string, description str
 		}
 		// Build the command directly: lazygit's optional SkipHookPrefix must
 		// never turn into --no-verify. Once this command begins it is not cancelled.
-		args := []string{"git", "commit"}
+		args, env := []string{"git"}, []string{GitHookJudgedEnv + "=1"}
+		if skip == skipAllHooks {
+			options, err := s.noHooksConfig()
+			if err != nil {
+				return err
+			}
+			args, env = append(args, options...), append(env, hooksOffVariable+"=false")
+		}
+		args = append(args, "commit")
 		if skipHooks {
 			args = append(args, "--no-verify")
 		}
@@ -226,7 +235,7 @@ func (s *gitSession) commit(ctx context.Context, summary string, description str
 		if description != "" {
 			args = append(args, "-m", description)
 		}
-		if output, err := s.cmd.New(args).AddEnvVars(GitHookJudgedEnv + "=1").RunWithOutput(); err != nil {
+		if output, err := s.cmd.New(args).AddEnvVars(env...).RunWithOutput(); err != nil {
 			err = fmt.Errorf("create commit: %w: %s", err, strings.TrimSpace(output))
 			if skipHooks {
 				return err

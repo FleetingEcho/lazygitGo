@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -78,7 +79,7 @@ func (a *app) openCommitForm(amend bool) {
 
 // beginCommitWithoutHooks commits like beginCommit but skips the pre-commit and
 // commit-msg hooks. From the menu it asks first, because a hook usually guards
-// something the team agreed on. With Skip hooks ticked the decision was made.
+// something the team agreed on. With Skip verification ticked the decision was made.
 func (a *app) beginCommitWithoutHooks() { a.commitStaged(true, false) }
 
 func (a *app) commitStaged(skipHooks, amendLast bool) {
@@ -106,8 +107,16 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 	if amend {
 		message = trf("Amended %s", summary)
 	}
+	skipAll := a.skipsHooks() && a.commitSkipAll
 	run := func() {
 		a.beginRepositoryActionMessage(message, "", func(ctx context.Context, session repository.Session) error {
+			if skipAll {
+				all, ok := session.(repository.AllHooksSkipper)
+				if !ok {
+					return errors.ErrUnsupported
+				}
+				return all.CommitWithoutAnyHooks(ctx, summary, body)
+			}
 			if skipHooks {
 				return requireChangesSession(session).CommitWithoutHooks(ctx, summary, body)
 			}
@@ -119,7 +128,7 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 				a.setCommitWords(commitWords{})
 			}
 			a.showCommitForm = false
-			a.commitSkipHooks, a.commitBoxShown = false, false
+			a.commitSkipHooks, a.commitSkipAll, a.commitBoxShown = false, false, false
 		})
 	}
 	// The app's own pre-commit hooks look at the message and the staged

@@ -230,11 +230,55 @@ func (a *app) askAmend(summary, detail string, amend func()) {
 // runs them.
 func (a *app) skipsHooks() bool { return a.commitSkipHooks && !a.commitAmend }
 
+const (
+	skipChecksText = "Commit the staged changes without running the pre-commit and commit-msg hooks"
+	skipAllText    = "Commit the staged changes without running any Git hook on this computer. This leaves out the hooks of Git LFS too; hooks on the server and CI still run."
+)
+
+// skippedHooksText says which hooks the tick leaves out.
+func (a *app) skippedHooksText() string {
+	if a.commitSkipAll {
+		return skipAllText
+	}
+	return skipChecksText
+}
+
 func (a *app) commitSkipHooksCheckbox() {
-	recordedInput(ui.Checkbox(bindFunc(a.skipsHooks, func(on bool) { a.commitSkipHooks = on }), tr("Skip hooks"))).
-		Label(tr("Skip hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
-		Style(smallText(1), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).
-		Disabled(liveBool(func() bool { return a.commitAmend || a.actionBusy }))
+	disabled := liveBool(func() bool { return a.commitAmend || a.actionBusy })
+	ui.Row().Style(s.Align(s.Center), s.Gap(6), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Wrap(true)).Children(func() {
+		recordedInput(ui.Checkbox(bindFunc(a.skipsHooks, func(on bool) { a.commitSkipHooks, a.commitSkipAll = on, false }), tr("Skip verification"))).
+			Label(tr("Skip verification")).Tooltip(live(func() string { return tr(a.skippedHooksText()) })).
+			Style(smallText(1), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).
+			Disabled(disabled)
+		ui.Show(live(a.skipsHooks), func() { a.skippedHooksSelect(disabled) })
+	})
+}
+
+// skippedHooksSelect chooses which hooks the ticked commit leaves out.
+func (a *app) skippedHooksSelect(disabled func() bool) {
+	names := map[bool]string{false: tr("Checks only"), true: tr("All local hooks")}
+	rounded := themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) })
+	selects := ui.SelectBase(bind(&a.commitSkipAll))
+	selects.Trigger.Label(tr("Hooks to skip")).Tooltip(live(func() string { return tr(a.skippedHooksText()) })).Disabled(disabled).
+		Style(smallText(1), s.MinWidth(0), s.Padding(1, 6), s.Gap(4), s.Align(s.Center), s.Background(s.Transparent),
+			s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
+	selects.Trigger.Children(func() {
+		ui.Text(live(func() string { return names[a.commitSkipAll] })).Style(s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
+		ui.Icon(chevronDownIcon).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+	})
+	recordedInput(selects.Trigger)
+	selects.Popup(func(panel ui.Element) {
+		panel.Style(s.Padding(4), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border), rounded)
+		for _, all := range []bool{false, true} {
+			text := skipChecksText
+			if all {
+				text = skipAllText
+			}
+			selects.Item(all).Label(names[all]).Tooltip(tr(text)).
+				Style(s.Padding(6, 10), s.Hover(s.Background(s.Palette.SurfaceHover)), s.Focused(s.Background(s.Palette.SurfaceHover))).
+				Children(func() { ui.Text(names[all]).Style(smallText(1), s.SingleLine(true)) })
+		}
+	})
 }
 
 // commitOptionTicks are the ticks that change what the Commit button does.
@@ -261,9 +305,27 @@ const (
 	commitCardGap   = float32(6)
 )
 
+// commitFieldStyle is the message field's: its text and padding alone give the
+// folded card its height, the one of the search field below.
+func commitFieldStyle() s.Attr {
+	return s.Of(s.Grow(1), s.MinWidth(0), s.Background(s.Transparent), s.BorderWidth(0), s.Padding(6, 0))
+}
+
+// commitCardButton fits a button of the message's row into that height.
+func commitCardButton(button ui.Element) ui.Element {
+	return button.Style(s.NoShrink(true), s.Padding(2, 10))
+}
+
+// commitBoxFolded shows the buttons beside the message while nothing is below.
+func (a *app) commitBoxFolded(buttons func()) {
+	ui.Show(live(func() bool { return !a.commitBoxOpen() }), func() {
+		ui.Row().Style(s.Gap(6), s.NoShrink(true)).Children(buttons)
+	})
+}
+
 // commitCard is the one frame around the message, its description and options.
 func commitCard(content func()) {
-	ui.Column().Style(s.Padding(6, 8, 6, 4), s.Gap(commitCardGap), s.Background(s.Palette.Surface),
+	ui.Column().Style(s.Padding(0, 3, 0, 4), s.Gap(commitCardGap), s.Background(s.Palette.Surface),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
 		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(content)
 }
@@ -278,7 +340,7 @@ func (a *app) commitBoxFold(used func() bool) {
 		return tr("Show the description and options")
 	})
 	button := navButtonBase()
-	button.Label(word).Tooltip(word).Style(s.NoShrink(true), s.Position(s.Relative), s.Width(commitFoldWidth), s.Height(28), s.Padding(0),
+	button.Label(word).Tooltip(word).Style(s.NoShrink(true), s.Position(s.Relative), s.Width(commitFoldWidth), s.Height(22), s.Padding(0),
 		s.Align(s.Center), s.Justify(s.Center)).OnClick(handler(a.toggleCommitBox))
 	button.Children(func() {
 		ui.DynamicOn(live(a.commitBoxOpen), func(open bool) {
@@ -295,21 +357,89 @@ func (a *app) commitBoxFold(used func() bool) {
 }
 
 // commitBoxDetails is what the arrow shows: the description and, for Git, the
-// options.
-func (a *app) commitBoxDetails(body *ui.Signal[string], disabled func() bool, options func()) {
+// options. The buttons come last, below all that is filled in.
+func (a *app) commitBoxDetails(body *ui.Signal[string], disabled func() bool, options, buttons func()) {
 	ui.Show(live(a.commitBoxOpen), func() {
+		size := bind(&a.commitBodyHeight)
+		height := func() float32 { return a.commitBodyShown(size.Get()) }
 		indent := commitFoldWidth + commitCardGap
 		line := func() {
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Margin(0, 0, 0, indent), s.Background(s.Palette.Border))
 		}
 		line()
 		ui.TextAreaBase(body).Placeholder(tr("Description (optional)")).Label(tr("Commit description")).
-			Style(s.Height(72), s.MinWidth(0), s.Margin(0, 0, 0, indent), s.Padding(2, 0), s.BorderWidth(0), s.Background(s.Transparent)).
+			Style(s.Dynamic(func() s.Attr { return s.Height(height()) }), s.NoShrink(true), s.MinWidth(0), s.Margin(0, 0, 0, indent), s.Padding(2, 0), s.BorderWidth(0), s.Background(s.Transparent)).
 			Disabled(liveBool(disabled))
-		if options != nil {
-			line()
-			ui.Box().Style(s.Margin(0, 0, 0, indent), s.Padding(2, 0)).Children(options)
+		line()
+		ui.Row().Style(s.Margin(0, 0, 0, indent), s.Gap(8), s.Align(s.End)).Children(func() {
+			ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(2, 0)).Children(func() {
+				if options != nil {
+					options()
+				}
+			})
+			ui.Row().Style(s.Gap(6), s.NoShrink(true)).Children(buttons)
+		})
+		commitBoxGrip(height, func(to float32) { size.Set(a.commitBodyShown(to)) })
+	})
+}
+
+const (
+	commitBodyUsual = float32(72)
+	commitBodyLeast = float32(40)
+	// commitBodyLeaves is what a tall description leaves the rest of the pane:
+	// the header, the message, the options, and some of the files.
+	commitBodyLeaves = float32(320)
+)
+
+// commitBodyShown is height within what the pane has room for. The height the
+// user chose stays for when there is more.
+func (a *app) commitBodyShown(height float32) float32 {
+	if a.changesPaneSize != nil {
+		if room := a.changesPaneSize.Get().Height; room > 0 {
+			height = min(height, room-commitBodyLeaves)
 		}
+	}
+	return max(height, commitBodyLeast)
+}
+
+// commitBoxGrip is the bottom edge of the open commit box. Dragging it gives the
+// description more room or less, and a double click the usual.
+func commitBoxGrip(height func() float32, resize func(float32)) {
+	over, held := ui.NewSignal(false), ui.NewSignal(false)
+	active := func() bool { return over.Get() || held.Get() }
+	grip := ui.Row().Label(tr("Drag to resize the description")).Tooltip(tr("Drag to resize the description")).
+		Style(s.Width(s.Fill), s.Height(paneResizeHitWidth), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorResizeNS))
+	grip.OnHover(safeEvent(func(in bool) { over.Set(in) }))
+	var from, start float32
+	grip.OnPointer(safeEvent(func(event ui.PointerEvent) {
+		switch event.Kind {
+		case ui.PointerPress:
+			if event.Button != 0 {
+				return
+			}
+			if event.Clicks == 2 {
+				held.Set(false)
+				resize(commitBodyUsual)
+				return
+			}
+			from, start = ui.Untrack(height), event.Window.Y
+			held.Set(true)
+		case ui.PointerMove:
+			if held.Peek() && event.Window.Y != start {
+				resize(from + event.Window.Y - start)
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			held.Set(false)
+		}
+	}))
+	grip.Children(func() {
+		// It shows at rest, short and quiet, and as a line while it is used.
+		ui.Box().PassThrough(true).Style(s.Height(3), cornerRadius(2), s.Dynamic(func() s.Attr {
+			if active() {
+				return s.Of(s.Width(s.Fill), s.Background(s.Palette.Accent))
+			}
+			return s.Of(s.Width(32), s.Background(s.Palette.Border))
+		}))
 	})
 }
 
