@@ -786,6 +786,7 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	}
 	// A new repository has not shown its HEAD yet: the Graph scrolls to it and selects it.
 	a.graphHeadSeen, a.graphHeadWanted = "", ""
+	a.graphClocksWrong = false
 	for _, list := range []*listState{&a.commitList, &a.branchCommitList, &a.reflogList, &a.fileList, &a.stagedList, &a.mergeList,
 		&a.branchList, &a.branchRemoteList, &a.stashList, &a.tagList, &a.worktreeList, &a.submoduleList} {
 		list.forgetPlace()

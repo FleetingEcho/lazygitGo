@@ -108,7 +108,7 @@ func (a *app) requestMoreWorktreeCommits() {
 	if a.workspaceTab != sectionWorktrees || state.head == "" || state.loading || state.loadingMore || !state.more {
 		return
 	}
-	a.readWorktreeCommits(state.limit+repository.SnapshotCommitLimit, true)
+	a.readWorktreeCommits(nextCommitLimit(state.limit), true)
 }
 
 func (a *app) readWorktreeCommits(limit int, more bool) {
@@ -124,11 +124,16 @@ func (a *app) readWorktreeCommits(limit int, more bool) {
 	state.cancel = cancel
 	state.token++
 	token, generation, session, head := state.token, a.generation, a.session, state.head
+	filter := repository.CommitFilter{Branch: head}
+	var held []repository.Commit
+	if more && len(state.rows) > 1 && a.commitsPageOn(filter) {
+		held = state.rows[1:]
+	}
 	state.loading, state.loadingMore, state.err, state.moreErr = !more, more, "", ""
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		commits, err := requireBranchCommitsSession(session).BranchCommits(ctx, head, limit)
+		commits, err := readBranchCommitsOn(ctx, session, filter, held, limit)
 		a.updateChanged(func() bool {
 			if token != state.token {
 				return false

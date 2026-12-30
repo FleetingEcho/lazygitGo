@@ -411,12 +411,13 @@ func (a *app) requestMoreCommits() {
 	a.commitsLoading = true
 	a.commitsError = ""
 	skip := len(a.snapshot.Commits)
+	page := nextCommitLimit(skip) - skip
 	ctx, cancel := context.WithCancel(a.snapshot.ReadContext(a.repositoryWork.Context()))
 	a.commitsCancel = cancel
 	go func() {
 		defer a.recoverBackground()
 		defer cancel()
-		commits, err := requireHistorySession(session).RecentCommits(ctx, repository.SnapshotCommitLimit, skip)
+		commits, err := requireHistorySession(session).RecentCommits(ctx, page, skip)
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation || token != a.commitsToken {
 				return false
@@ -426,7 +427,7 @@ func (a *app) requestMoreCommits() {
 				a.commitsError = safeError(err)
 				return isCommitSection(a.workspaceTab)
 			}
-			a.commitsMore = len(commits) == repository.SnapshotCommitLimit
+			a.commitsMore = len(commits) == page
 			a.snapshot.Commits = append(a.snapshot.Commits, commits...)
 			return isCommitSection(a.workspaceTab)
 		})

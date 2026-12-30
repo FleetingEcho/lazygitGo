@@ -1411,9 +1411,8 @@ func (a *app) requestBranchCommits(branch string) {
 	}()
 }
 
-// requestMoreBranchCommits increases the branch's query limit while keeping
-// the selected commit and scroll position. Filtering has no Git offset, so the
-// larger response replaces the prefix with one coherent ordered list.
+// requestMoreBranchCommits reads the branch's next page, keeping the selected
+// commit and scroll position.
 func (a *app) requestMoreBranchCommits(branch string) {
 	if a.workspaceTab != sectionBranches || a.session == nil || branch == "" ||
 		a.branchCommitsLoading || a.branchCommitsLoadingMore || !a.branchCommitsMore {
@@ -1425,23 +1424,19 @@ func (a *app) requestMoreBranchCommits(branch string) {
 	token := a.branchCommitsToken
 	key := a.branchCommitsKey(branch)
 	selectedHash := commitHashAt(a.branchCommits, a.selectedBranchCommit)
-	limit := a.branchCommitsLimit + repository.SnapshotCommitLimit
 	filter := a.branchFilter
 	filter.Branch = branch
-	filter.Limit = limit
-	filtered := commitFilterNarrows(a.branchFilter)
+	limit := nextCommitLimit(max(a.branchCommitsLimit, len(a.branchCommits)))
+	var held []repository.Commit
+	if a.commitsPageOn(filter) {
+		held = a.branchCommits
+	}
 	a.branchCommitsLoadingMore = true
 	a.branchCommitsMoreError = ""
 
 	go func() {
 		defer a.recoverBackground()
-		var commits []repository.Commit
-		var err error
-		if filtered {
-			commits, err = requireCommitSearchSession(session).SearchCommits(ctx, filter)
-		} else {
-			commits, err = requireBranchCommitsSession(session).BranchCommits(ctx, branch, limit)
-		}
+		commits, err := readBranchCommitsOn(ctx, session, filter, held, limit)
 		a.updateChanged(func() bool {
 			if repositoryGeneration != a.generation || token != a.branchCommitsToken || key != a.branchCommitsKey(branch) {
 				return false

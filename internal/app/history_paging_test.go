@@ -42,7 +42,8 @@ func (s *pagedCommitSession) RecentCommits(_ context.Context, limit, skip int) (
 }
 
 func (s *pagedCommitSession) SearchCommits(_ context.Context, filter repository.CommitFilter) ([]repository.Commit, error) {
-	return requireBranchCommitsSession(s).BranchCommits(context.Background(), filter.Branch, filter.Limit)
+	commits, err := s.BranchCommits(context.Background(), filter.Branch, filter.Skip+filter.Limit)
+	return commits[min(filter.Skip, len(commits)):], err
 }
 
 func (s *pagedCommitSession) BranchCommits(_ context.Context, _ string, limit int) ([]repository.Commit, error) {
@@ -91,7 +92,7 @@ func TestBranchHistoryPagesOlderCommits(t *testing.T) {
 	if len(a.branchCommits) != page || !a.branchCommitsMore {
 		t.Fatalf("initial branch page = %d commits and more=%v, want %d and true", len(a.branchCommits), a.branchCommitsMore, page)
 	}
-	for want := 2 * page; ; want += page {
+	for want := 2 * page; ; want *= 2 {
 		want = min(want, total)
 		a.branchCommitList.EndReached(len(a.branchCommits) - 1)
 		updated.waitForUpdate(t)
@@ -105,7 +106,8 @@ func TestBranchHistoryPagesOlderCommits(t *testing.T) {
 	if a.branchCommitsMore {
 		t.Fatal("a short final branch page still reports more commits")
 	}
-	wantLimits := fmt.Sprint([]int{page, 2 * page, 3 * page})
+	// The pages double.
+	wantLimits := fmt.Sprint([]int{page, 2 * page, 4 * page})
 	if got := fmt.Sprint(session.branchLimitsRead()); got != wantLimits {
 		t.Fatalf("branch reads used limits %s, want %s", got, wantLimits)
 	}

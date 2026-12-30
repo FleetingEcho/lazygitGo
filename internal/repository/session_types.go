@@ -210,7 +210,8 @@ type CommitRef struct {
 }
 
 // CommitOrder chooses how Git walks the history. Both graph orders put a
-// parent after all its children, even when commit clocks disagree.
+// parent after all its children, even when commit clocks disagree. Without a
+// commit-graph Git walks the whole history for them before the first commit.
 type CommitOrder uint8
 
 const (

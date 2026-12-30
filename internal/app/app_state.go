@@ -785,6 +785,9 @@ type app struct {
 	graphPan      float32
 	graphPaneSize ui.Reader[ui.Size]
 	graphFocused  graphFocus
+	// graphClocksWrong says a commit of this repository came up below its parent
+	// when listed by date, so that Git is to order the Graph's list itself.
+	graphClocksWrong bool
 	// graphReordered says the next Graph rows come in a newly chosen order.
 	graphReordered bool
 	// terminalDockHandle identifies the terminal dock's root control across

@@ -560,12 +560,9 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 	graphQuery := false
 	for _, target := range targets {
 		if target == sectionGraph {
-			// Order the walk before Git limits the page. Both orders keep
-			// parents below their children. jj supplies its own graph order.
-			filter.Order = repository.CommitOrderDate
-			if a.settings.GraphTopological || a.jjMode() {
-				filter.Order = repository.CommitOrderTopological
-			}
+			// Order the walk before Git limits the page. jj supplies its own
+			// graph order.
+			filter.Order = a.graphCommitOrder()
 			graphQuery = true
 			break
 		}
@@ -638,6 +635,12 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 					}
 					page = append(query.matches[:kept], page[1:]...)
 				}
+				if target == sectionGraph && !statsOnly && err == nil && filter.Order == repository.CommitOrderDefault &&
+					childBelowParent(page, max(kept-1, 0)) {
+					a.graphClocksWrong = true
+					a.readCommitQueries(selectedHash, resetScroll, 0, target)
+					continue
+				}
 				if statsOnly {
 					query.matches = page
 					query.loading = false
@@ -694,6 +697,20 @@ func (a *app) readCommitQueries(selectedHash string, resetScroll bool, held int,
 		commits, err := requireCommitSearchSession(session).SearchCommits(ctx, filter)
 		publish(commits, err, false, false)
 	}()
+}
+
+// graphCommitOrder is the order the Graph's list is read in. To put every
+// parent below its children, Git first walks the whole history, a third of a
+// second for 100,000 commits. By date they are there already unless a clock was
+// wrong, so it is only asked for once such a commit has come up.
+func (a *app) graphCommitOrder() repository.CommitOrder {
+	if a.settings.GraphTopological || a.jjMode() {
+		return repository.CommitOrderTopological
+	}
+	if a.graphClocksWrong {
+		return repository.CommitOrderDate
+	}
+	return repository.CommitOrderDefault
 }
 
 func (a *app) publishCommitFilter(target int, selectedHash string, limit int, resetScroll bool, commits []repository.Commit, err error) {
@@ -784,8 +801,7 @@ func (a *app) requestMoreFilteredCommits(target int) {
 	}
 	held := len(query.matches)
 	filter := query.applied
-	if a.jjMode() || filter.Limit > 0 || repository.IsCommitHashPrefix(filter.Query) ||
-		(filter.Query != "" && filter.Author != "") {
+	if !a.commitsPageOn(filter) {
 		held = 0
 	}
 	// Growing by a fixed 50 would walk the history again and again as the user

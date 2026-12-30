@@ -33,21 +33,23 @@ func TestGraphCommitQueriesUseSelectedOrder(t *testing.T) {
 		targets         []int
 		includeInternal bool
 		topological     bool
+		clocksWrong     bool
 		wantOrder       repository.CommitOrder
 		wantInternal    bool
 	}{
-		{name: "graph default", targets: []int{sectionGraph}, wantOrder: repository.CommitOrderDate},
+		{name: "graph default", targets: []int{sectionGraph}},
+		{name: "graph with a wrong clock", targets: []int{sectionGraph}, clocksWrong: true, wantOrder: repository.CommitOrderDate},
 		{name: "graph topological", targets: []int{sectionGraph}, topological: true, wantOrder: repository.CommitOrderTopological},
-		{name: "graph internal refs", targets: []int{sectionGraph}, includeInternal: true, wantOrder: repository.CommitOrderDate, wantInternal: true},
+		{name: "graph internal refs", targets: []int{sectionGraph}, includeInternal: true, wantInternal: true},
 		{name: "history strips internal refs", targets: []int{sectionHistory}, includeInternal: true},
 		{name: "history ignores graph order", targets: []int{sectionHistory}, topological: true},
-		{name: "shared history and graph", targets: []int{sectionHistory, sectionGraph}, wantOrder: repository.CommitOrderDate},
+		{name: "shared history and graph", targets: []int{sectionHistory, sectionGraph}},
 		{name: "shared topological", targets: []int{sectionHistory, sectionGraph}, topological: true, wantOrder: repository.CommitOrderTopological},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			filters := make(chan repository.CommitFilter, 1)
 			a := newApp(fakeOpener{})
-			a.settings.GraphTopological = test.topological
+			a.settings.GraphTopological, a.graphClocksWrong = test.topological, test.clocksWrong
 			a.session = commitFilterOrderSession{filters: filters}
 			a.updateChanged = func(fn func() bool) { fn() }
 			query := a.commitQueryFor(test.targets[0])
@@ -86,7 +88,7 @@ func TestGraphOrderMenuPreservesSelectionAndScope(t *testing.T) {
 		row   int
 	}{
 		{"Topological order", repository.CommitOrderTopological, 4},
-		{"Date order", repository.CommitOrderDate, 3},
+		{"Date order", repository.CommitOrderDefault, 3},
 	} {
 		if err := h.tester.Click("Sort graph"); err != nil {
 			t.Fatal(err)
