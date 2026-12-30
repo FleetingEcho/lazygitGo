@@ -3,9 +3,11 @@ package app
 import (
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -439,5 +441,124 @@ func testHighlightFarHead(t *testing.T, newer int, filter repository.CommitFilte
 	layout, _ := a.graphLayoutFor(a.visibleCommits())
 	if got := len(litCommits(a.graphTraceFor(a.visibleCommits(), layout))); got != 2 {
 		t.Errorf("%d commits are lit, want the 2 of the branch", got)
+	}
+}
+
+// A long branch name is cut short in the menu, and told in full as the pointer
+// rests there. One that fits needs no tooltip.
+func TestHighlightingTheCurrentBranchCutsALongName(t *testing.T) {
+	for name, cut := range map[string]bool{
+		"lazygitGo-development":                               false,
+		strings.Repeat("a", 32):                               false,
+		"feature/a-name-far-too-long-for-the-menu-to-show-it": true,
+	} {
+		h, _ := historyHarness(t)
+		a := h.app
+		a.workspaceTab = sectionGraph
+		a.graphFilter.applied, a.graphFilter.defaulted = repository.CommitFilter{}, false
+		a.snapshot.Commits, a.snapshot.HeadHash = traceHistory(), "m2"
+		a.snapshot.Branch, a.snapshot.Branches = name, []repository.Branch{{Name: name, Head: true}}
+		a.snapshotSeq++
+		h.refresh()
+		h.rightClick(t, "subject m2")
+		label := trf("Highlight current branch (%s)", shorten(name, 32))
+		if err := h.tester.Hover(label); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		h.tester.Advance(2 * time.Second)
+		if cut == strings.Contains(label, name) {
+			t.Errorf("%q: the item says %q", name, label)
+		}
+		if got := h.tester.HasText(name); cut && !got {
+			t.Errorf("%q is not told in full: %q", name, h.texts())
+		}
+	}
+}
+
+// What the branch checked out has not pulled yet is greyed, but its line is
+// not. It is shown even where the list had the branch's own commits alone.
+func TestHighlightingTheCurrentBranchShowsWhatIsNotPulled(t *testing.T) {
+	for name, own := range map[string]int{"behind": 0, "diverged": 2} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			upstream, root := filepath.Join(dir, "upstream"), filepath.Join(dir, "mine")
+			clock := 0
+			git := func(in string, args ...string) {
+				t.Helper()
+				clock++
+				cmd := exec.Command("git", append([]string{"-C", in, "-c", "user.name=Test", "-c", "user.email=test@example.com"}, args...)...)
+				date := fmt.Sprintf("%d +0000", 1700000000+clock*60)
+				cmd.Env = append(cmd.Environ(), "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v\n%s", args, err, out)
+				}
+			}
+			commit := func(in, subject string) { git(in, "commit", "-q", "--allow-empty", "-m", subject) }
+			git(dir, "init", "-q", "--initial-branch=main", upstream)
+			commit(upstream, "pulled 1")
+			commit(upstream, "pulled 2")
+			git(dir, "clone", "-q", upstream, root)
+			git(upstream, "branch", "other")
+			for i := 1; i <= 5; i++ {
+				commit(upstream, fmt.Sprintf("not pulled %d", i))
+			}
+			git(upstream, "checkout", "-q", "other")
+			commit(upstream, "other 1")
+			for i := 1; i <= own; i++ {
+				commit(root, fmt.Sprintf("own %d", i))
+			}
+			git(root, "fetch", "-q")
+
+			a := newApp(repository.Opener{})
+			a.pathUserData = t.TempDir()
+			a.path = root
+			updated := newUpdates()
+			a.update = updated.update
+			h := &harness{app: a, updates: updated, tester: ui.NewTester(a.view, 1280, 800)}
+			t.Cleanup(h.tester.Close)
+			t.Cleanup(a.shutdown)
+			openFixture(t, h.tester)
+			h.settle(t)
+			a.setWorkspaceTab(sectionGraph)
+			top := "pulled 2"
+			if own > 0 {
+				top = "own 2"
+			}
+			h.waitFor(t, "the branch's own commits", func() bool {
+				commits := a.visibleCommits()
+				_, behind := a.headUpstream()
+				return behind && !a.graphFilter.loading && len(commits) == 2+own && commits[0].Subject == top
+			})
+			h.rightClick(t, top)
+			h.chooseMenuItem(t, trf("Highlight current branch (%s)", "main"))
+			h.waitFor(t, "every branch", func() bool { return !a.graphTrace.goHead && len(a.visibleCommits()) == 8+own })
+			for range 4 {
+				h.refresh()
+			}
+			hostedShot(t, "highlight-"+name, h.tester)
+			commits := a.visibleCommits()
+			layout, _ := a.graphLayoutFor(commits)
+			trace := a.graphTraceFor(commits, layout)
+			for _, commit := range commits {
+				text, line := true, true
+				switch {
+				case strings.HasPrefix(commit.Subject, "not pulled"):
+					text = false
+				case strings.HasPrefix(commit.Subject, "other"):
+					text, line = false, false
+				}
+				if trace.commit(commit.Hash) != text || trace.dot(commit.Hash) != line {
+					t.Errorf("%s: text lit %v, dot lit %v; want %v, %v", commit.Subject, trace.commit(commit.Hash), trace.dot(commit.Hash), text, line)
+				}
+				for _, parent := range commit.Parents {
+					if trace.edge(commit.Hash, parent) != line {
+						t.Errorf("%s: its line is lit %v, want %v", commit.Subject, !line, line)
+					}
+				}
+			}
+			if got := commits[a.selectedCommit].Subject; got != top {
+				t.Errorf("the chosen commit is %q, want %q", got, top)
+			}
+		})
 	}
 }

@@ -672,7 +672,7 @@ func (a *app) drawGraphRow(p *ui.Painter, r ui.Rect, row graphRow, lanes int, se
 	x, beyond := graphDotX(row.pos, lanes, window)
 	centerX, centerY := r.X+x, midY
 	color := graphLaneColor(row.color)
-	if !traced.commit(row.hash) {
+	if !traced.dot(row.hash) {
 		color = dim
 	}
 	disc := ui.Rect{X: centerX - radius, Y: centerY - radius, W: 2 * radius, H: 2 * radius}

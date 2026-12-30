@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"strconv"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	s "github.com/egoist/mygo/style"
@@ -44,7 +45,9 @@ type graphTraceCache struct {
 	hash   string
 	mode   int
 	head   bool
-	result *graphTraced
+	// upstream is the one whose commits ahead of HEAD the result has.
+	upstream string
+	result   *graphTraced
 }
 
 // graphTraced is what stays lit: the commits, and the lines between them by
@@ -52,9 +55,15 @@ type graphTraceCache struct {
 type graphTraced struct {
 	commits map[string]bool
 	edges   map[[2]string]bool
+	// ahead are the commits of HEAD's upstream not pulled yet. Their text is
+	// greyed, while their dots and lines keep the branch's color.
+	ahead map[string]bool
 }
 
 func (t *graphTraced) commit(hash string) bool { return t == nil || t.commits[hash] }
+
+// dot reports whether the commit's dot keeps its color.
+func (t *graphTraced) dot(hash string) bool { return t.commit(hash) || t.ahead[hash] }
 
 func (t *graphTraced) edge(child, parent string) bool {
 	return t == nil || t.edges[[2]string{child, parent}]
@@ -94,6 +103,11 @@ func (a *app) toggleGraphTraceHead() {
 	on := !a.graphTrace.head
 	a.clearGraphTrace()
 	a.graphTrace.head, a.graphTrace.goHead, a.graphTrace.found = on, on, false
+	if _, behind := a.headUpstream(); on && behind && a.graphFilter.applied.Branch != "" {
+		// A branch's own list leaves out what it has not pulled.
+		a.openGraphAllBranches()
+		return
+	}
 	if !on || a.graphHeadRow() >= 0 {
 		a.goToGraphHead()
 		return
@@ -224,21 +238,86 @@ func (a *app) graphHeadMenuItem(m *ui.Menu) {
 			name = "HEAD"
 		}
 	}
-	if runes := []rune(name); len(runes) > 32 {
-		name = string(runes[:31]) + "…"
-	}
-	label := trf("Highlight current branch (%s)", name)
+	// A long name would widen the whole menu: its end is left to the tooltip.
+	short := shorten(name, 32)
+	label := trf("Highlight current branch (%s)", short)
 	if a.graphTrace.head {
 		label = tr("Stop highlighting")
 	}
-	m.Item(label).OnClick(handler(a.toggleGraphTraceHead))
+	item := m.Item(label).OnClick(handler(a.toggleGraphTraceHead))
+	if short != name {
+		item.Tooltip(name)
+	}
 }
 
 // graphTraceFor returns what to light in the listed commits, or nil when
 // nothing is followed, the followed commit not being in the list included: a
 // filter that left it out must not grey out everything else.
 func (a *app) graphTraceFor(commits []repository.Commit, layout *graphLayoutData) *graphTraced {
-	return traceOf(&a.graphTrace, a.graphTraceHash(), commits, layout)
+	if !a.graphTrace.head {
+		return traceOf(&a.graphTrace, a.graphTraceHash(), commits, layout)
+	}
+	upstream, _ := a.headUpstream()
+	if cache := &a.graphTrace.cache; cache.upstream != upstream {
+		*cache = graphTraceCache{} // the branches were read, or it follows another
+	}
+	traced := traceOf(&a.graphTrace, a.graphTraceHash(), commits, layout)
+	if traced != nil && traced.ahead == nil {
+		a.graphTrace.cache.upstream = upstream
+		traced.addAhead(commits, a.snapshot.HeadHash, upstream, a.graphTrace.mode == graphTraceRelated)
+	}
+	return traced
+}
+
+// headUpstream names the remote branch the one checked out pulls from, as Git's
+// decorations do, and says whether it has commits not pulled yet.
+func (a *app) headUpstream() (name string, behind bool) {
+	for _, branch := range a.snapshot.Branches {
+		if branch.Head && !branch.DetachedHead && branch.UpstreamRemote != "" && branch.UpstreamBranch != "" && !branch.UpstreamGone {
+			count, err := strconv.Atoi(branch.Behind)
+			return branch.UpstreamRemote + "/" + branch.UpstreamBranch, err == nil && count > 0
+		}
+	}
+	return "", false
+}
+
+// addAhead marks what upstream has and head does not, from upstream's newest
+// commit down to the first that head has too: along its first parents, or with
+// all, along every parent.
+func (t *graphTraced) addAhead(commits []repository.Commit, head, upstream string, all bool) {
+	t.ahead = map[string]bool{}
+	if upstream == "" {
+		return
+	}
+	tip := slices.IndexFunc(commits, func(commit repository.Commit) bool {
+		return slices.ContainsFunc(commit.Refs(), func(ref repository.CommitRef) bool {
+			return ref.Kind == repository.CommitRefRemote && ref.Name == upstream
+		})
+	})
+	if tip < 0 {
+		return
+	}
+	own := map[string]bool{head: true}
+	for _, commit := range commits {
+		if own[commit.Hash] {
+			for _, parent := range commit.Parents {
+				own[parent] = true
+			}
+		}
+	}
+	reached := map[string]bool{commits[tip].Hash: true}
+	for _, commit := range commits[tip:] {
+		if !reached[commit.Hash] || own[commit.Hash] {
+			continue
+		}
+		t.ahead[commit.Hash] = true
+		for n, parent := range commit.Parents {
+			if n == 0 || all {
+				reached[parent] = true
+				t.edges[[2]string{commit.Hash, parent}] = true
+			}
+		}
+	}
 }
 
 // traceOf is graphTraceFor for any list that keeps its own trace state, as the
