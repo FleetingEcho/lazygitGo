@@ -90,6 +90,7 @@ func (a *app) offerJJAction(title, subject string, action repository.JJAction) {
 		}, func() {
 			if action.Kind == repository.JJCommitFile {
 				a.jjDraft = jjDraft{}
+				a.commitBoxShown = false
 			}
 			a.showJJWarnings()
 		})

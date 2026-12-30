@@ -26,7 +26,7 @@ func (a *app) beginCommit() {
 		a.jjWrite(true)
 		return
 	}
-	a.commitStaged(false, false)
+	a.commitStaged(a.skipsHooks(), false)
 }
 
 // sayWhyNoCommit tells what a commit asked for by key still lacks. The button
@@ -77,8 +77,8 @@ func (a *app) openCommitForm(amend bool) {
 }
 
 // beginCommitWithoutHooks commits like beginCommit but skips the pre-commit and
-// commit-msg hooks. It asks first, because a hook usually guards something
-// the team agreed on, and it is never reached from the ordinary Commit button.
+// commit-msg hooks. From the menu it asks first, because a hook usually guards
+// something the team agreed on. With Skip hooks ticked the decision was made.
 func (a *app) beginCommitWithoutHooks() { a.commitStaged(true, false) }
 
 func (a *app) commitStaged(skipHooks, amendLast bool) {
@@ -119,6 +119,7 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 				a.setCommitWords(commitWords{})
 			}
 			a.showCommitForm = false
+			a.commitSkipHooks, a.commitBoxShown = false, false
 		})
 	}
 	// The app's own pre-commit hooks look at the message and the staged
@@ -134,15 +135,16 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 	// takes seconds in a large repository, and runs after the answer.
 	checked := func() { a.afterStagedCheck(guarded) }
 	switch {
+	case a.skipsHooks():
+		checked() // the tick was the decision
 	case skipHooks:
 		a.confirmAttention("Commit without hooks", summary, "This skips the pre-commit and commit-msg hooks, so the checks they run will not run for this commit.", checked)
 	case amend:
-		target, detail := summary, tr("This rewrites the latest commit with the staged changes and the entered message. Published history will require a force push.")
-		if commit, ok := a.headCommit(); ok {
-			target = trf("Rewrite commit %s “%s”?", commit.ShortHash, commit.Subject)
-			detail = trf("New message: %s", summary) + "\n\n" + detail
+		if a.commitAmend {
+			a.amendAsking(summary, checked)
+			return
 		}
-		a.confirmAttention("Amend commit", target, detail, checked)
+		a.askAmend(summary, amendDetail, checked)
 	default:
 		checked()
 	}
@@ -748,7 +750,7 @@ func (a *app) commitFormModal() {
 				})
 				jj := a.jjMode()
 				if !jj {
-					ui.Row().Children(a.commitAmendCheckbox)
+					a.commitOptionTicks()
 				}
 				title, body := bind(&a.commitSummary), bind(&a.commitBody)
 				if jj {

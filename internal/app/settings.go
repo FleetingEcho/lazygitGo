@@ -569,6 +569,9 @@ type appSettings struct {
 	// TerminalDock is the default edge for a new terminal dock. Toolbar moves
 	// remain local to their repository tab and do not rewrite this preference.
 	TerminalDock string `json:"terminalDock"`
+	// CommitBoxOpen keeps the description and the options under the commit
+	// message in view.
+	CommitBoxOpen bool `json:"commitBoxOpen,omitempty"`
 	// SyncWords puts words beside the icons of the header's Fetch, Pull and Push.
 	SyncWords bool `json:"syncWords,omitempty"`
 	// HiddenHeaderActions and HiddenStatusActions hide individual global

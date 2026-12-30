@@ -47,7 +47,6 @@ func (a *app) confirmAttention(title, target, detail string, run func()) {
 		message:      target,
 		detail:       tr(detail),
 		confirmLabel: "Continue",
-		destructive:  title == "Amend commit",
 		run:          run,
 	})
 }

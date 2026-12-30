@@ -57,6 +57,7 @@ func amendHarness(t *testing.T) (*harness, func(args ...string) string) {
 
 func (h *harness) tickAmend(t *testing.T) {
 	t.Helper()
+	h.app.settings.CommitBoxOpen = true
 	h.refresh()
 	if err := h.tester.Click("Amend last commit"); err != nil {
 		t.Fatal(err)
@@ -94,8 +95,12 @@ func TestAmendTickFillsTheMessageAndBringsTheDraftBack(t *testing.T) {
 	if err := h.tester.Click("Amend"); err != nil {
 		t.Fatal(err)
 	}
-	h.answerConfirm(t, "Continue")
-	h.waitFor(t, "the amended commit", func() bool { return !a.commitAmend && !a.actionBusy })
+	h.waitFor(t, "the amended commit", func() bool {
+		if a.confirm != nil {
+			t.Fatalf("amending a commit that is only here asked: %q", a.confirm.title)
+		}
+		return !a.commitAmend && !a.actionBusy
+	})
 	if after := git("rev-parse", "HEAD"); after == before || git("rev-list", "--count", "HEAD") != "1" {
 		t.Errorf("HEAD went from %s to %s", before, after)
 	}
@@ -171,8 +176,8 @@ func TestPastedMessageIsSplit(t *testing.T) {
 	if got := a.commitWords(); got != (commitWords{"fix: title", "first\nsecond"}) {
 		t.Fatalf("several lines: %+v", got)
 	}
-	if _, found := h.tester.Find("Has a description"); !found {
-		t.Error("the box does not say that there is a description")
+	if _, found := h.tester.Find("Commit description"); !found || a.settings.CommitBoxOpen {
+		t.Error("a pasted description does not open the box, or changes how it stays")
 	}
 	// What was written stays.
 	h.tester.Key(ui.Cmd, ui.KeyA)
@@ -210,5 +215,103 @@ func TestSplitPastedMessage(t *testing.T) {
 	}
 	if _, lines := splitPastedMessage("  one line "); lines {
 		t.Error("text without a line break is not left to the field")
+	}
+}
+
+func TestCommitBoxFolds(t *testing.T) {
+	h, git := amendHarness(t)
+	a := h.app
+	shown := func() bool {
+		h.refresh()
+		_, description := h.tester.Find("Commit description")
+		_, amend := h.tester.Find("Amend last commit")
+		_, hooks := h.tester.Find("Skip hooks")
+		if description != amend || amend != hooks {
+			t.Fatalf("shown: description %v, amend %v, hooks %v", description, amend, hooks)
+		}
+		return description
+	}
+	click := func(label string) {
+		t.Helper()
+		if err := h.tester.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+	}
+	if shown() {
+		t.Fatal("the box is open at first")
+	}
+	hostedShot(t, "commit-box-folded", h.tester)
+	arrow, _ := h.tester.Find("Show the description and options")
+	message := requireRect(t, h.tester, "Commit message")
+	if arrow.X+arrow.W > message.X {
+		t.Errorf("the arrow at %v is not before the message at %v", arrow, message)
+	}
+	click("Show the description and options")
+	if !shown() || !a.settings.CommitBoxOpen {
+		t.Fatal("the arrow did not open the box, or it is not remembered")
+	}
+
+	// The hook refuses every commit, so only one without hooks gets through.
+	hook := filepath.Join(a.path, ".git", "hooks", "pre-commit")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".")
+	a.beginRefresh()
+	h.waitFor(t, "the staged file", func() bool { return hasStagedFiles(a.snapshot.Files) && !a.actionBusy })
+	a.setCommitWords(commitWords{"second", "details"})
+	h.refresh()
+	click("Skip hooks")
+	hostedShot(t, "commit-box-open", h.tester)
+	click("Hide the description and options")
+	if shown() || !a.skipsHooks() {
+		t.Fatal("folding did not hide the options, or cleared one")
+	}
+	hostedShot(t, "commit-box-in-use", h.tester)
+	a.beginCommit()
+	if a.confirm != nil {
+		t.Fatal("the tick was the decision, and it asked again")
+	}
+	h.waitFor(t, "the commit", func() bool { return git("rev-list", "--count", "HEAD") == "2" && !a.actionBusy })
+	if got := git("log", "-1", "--format=%B"); got != "second\n\ndetails" {
+		t.Errorf("message = %q", got)
+	}
+	if a.commitSkipHooks {
+		t.Error("Skip hooks stays ticked for the next commit")
+	}
+}
+
+// A commit a remote has is not replaced without asking, whichever branch there
+// holds it and whether or not this one has an upstream.
+func TestAmendAsksForAPushedCommit(t *testing.T) {
+	h, git := amendHarness(t)
+	a := h.app
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	git("init", "-q", "--bare", remote)
+	git("remote", "add", "origin", remote)
+	git("push", "-q", "origin", "main:elsewhere")
+	before := git("rev-parse", "HEAD")
+	h.tickAmend(t)
+	a.commitSummary = "edited title"
+	h.refresh()
+	a.beginCommit()
+	h.waitFor(t, "the question", func() bool { return a.confirm != nil })
+	if !strings.Contains(a.confirm.detail, "already on a remote") || git("rev-parse", "HEAD") != before {
+		t.Fatalf("asked %+v", a.confirm)
+	}
+	for range 3 {
+		h.refresh()
+	}
+	hostedShot(t, "amend-pushed", h.tester)
+	run := a.confirm.run
+	a.confirm = nil
+	run()
+	h.waitFor(t, "the amended commit", func() bool { return !a.commitAmend && !a.actionBusy })
+	if after := git("rev-parse", "HEAD"); after == before || git("log", "-1", "--format=%s") != "edited title" {
+		t.Errorf("HEAD is %s, %q", after, git("log", "-1", "--format=%s"))
 	}
 }

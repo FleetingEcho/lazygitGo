@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 	"time"
 	"unicode"
@@ -164,25 +165,151 @@ func (a *app) commitHasContent() bool {
 func (a *app) commitAmendCheckbox() {
 	recordedInput(ui.Checkbox(bindFunc(func() bool { return a.commitAmend }, a.setCommitAmend), tr("Amend last commit"))).
 		Label(tr("Amend last commit")).Tooltip(tr("Change the last commit: its message is filled in, and staged changes are added to it")).
-		Style(smallText(1), s.NoShrink(true)).
+		Style(smallText(1), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).
 		Disabled(liveBool(func() bool { return !a.commitAmend && !a.canAmendLast() || a.actionBusy }))
 }
 
-// commitBoxOptions is the line under the message: the tick that amends, and,
-// as the box shows only the first line, a word that there is more.
-func (a *app) commitBoxOptions() {
-	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0), s.Wrap(true)).Children(func() {
+const (
+	amendDetail       = "This rewrites the latest commit with the staged changes and the entered message. Published history will require a force push."
+	amendPushedDetail = "The last commit is already on a remote. Amending replaces it, so the branch will need a force push, and anyone who has the old commit will be affected."
+)
+
+// amendCheckTimeout is how long the question whether the last commit was pushed
+// may take. An amend that cannot tell asks.
+const amendCheckTimeout = 5 * time.Second
+
+// amendAsking amends at once while the last commit is only here, and asks first
+// when it was pushed: only then does it reach beyond this repository.
+func (a *app) amendAsking(summary string, amend func()) {
+	session, ok := a.session.(repository.HeadRemoteSession)
+	if !ok {
+		a.askAmend(summary, amendDetail, amend)
+		return
+	}
+	if a.actionBusy || a.commitChecking {
+		return
+	}
+	a.commitChecking = true
+	generation, token := a.generation, a.amend.token
+	parent := a.repositoryWork.Context()
+	go func() {
+		defer a.recoverBackground()
+		ctx, cancel := context.WithTimeout(parent, amendCheckTimeout)
+		defer cancel()
+		pushed, err := session.HeadOnRemote(ctx)
+		a.update(func() {
+			if generation != a.generation {
+				return
+			}
+			a.commitChecking = false
+			switch {
+			case !a.commitAmend || token != a.amend.token:
+				// The tick was taken off meanwhile.
+			case err != nil:
+				a.askAmend(summary, amendDetail, amend)
+			case pushed:
+				a.askAmend(summary, amendPushedDetail, amend)
+			default:
+				amend()
+			}
+		})
+	}()
+}
+
+// askAmend asks before the last commit is replaced, naming it.
+func (a *app) askAmend(summary, detail string, amend func()) {
+	target, detail := summary, tr(detail)
+	if commit, ok := a.headCommit(); ok {
+		target = trf("Rewrite commit %s “%s”?", commit.ShortHash, commit.Subject)
+		detail = trf("New message: %s", summary) + "\n\n" + detail
+	}
+	a.askConfirm(confirmRequest{title: "Amend commit", message: target, detail: detail, confirmLabel: "Amend", destructive: true, run: amend})
+}
+
+// skipsHooks reports whether the next commit leaves the hooks out. An amend
+// runs them.
+func (a *app) skipsHooks() bool { return a.commitSkipHooks && !a.commitAmend }
+
+func (a *app) commitSkipHooksCheckbox() {
+	recordedInput(ui.Checkbox(bindFunc(a.skipsHooks, func(on bool) { a.commitSkipHooks = on }), tr("Skip hooks"))).
+		Label(tr("Skip hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
+		Style(smallText(1), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).
+		Disabled(liveBool(func() bool { return a.commitAmend || a.actionBusy }))
+}
+
+// commitOptionTicks are the ticks that change what the Commit button does.
+func (a *app) commitOptionTicks() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinWidth(0), s.Wrap(true)).Children(func() {
 		a.commitAmendCheckbox()
-		ui.Spacer()
-		a.commitDescriptionNote(func() string { return a.commitBody })
+		a.commitSkipHooksCheckbox()
 	})
 }
 
-// commitDescriptionNote says that the message has a description, and opens it.
-func (a *app) commitDescriptionNote(body func() string) {
-	ui.Show(live(func() bool { return strings.TrimSpace(body()) != "" }), func() {
-		smallTextButton(navButton(tr("Has a description"))).Tooltip(live(body)).Style(smallText(1), s.NoShrink(true)).
-			OnClick(handler(func() { a.openCommitForm(false) }))
+// commitBoxOpen reports whether the description and the options show under the
+// commit message.
+func (a *app) commitBoxOpen() bool { return a.settings.CommitBoxOpen || a.commitBoxShown }
+
+func (a *app) toggleCommitBox() {
+	a.settings.CommitBoxOpen, a.commitBoxShown = !a.commitBoxOpen(), false
+	a.saveSettings()
+}
+
+// commitFoldWidth is how wide the arrow before the message is. What it shows
+// is indented by it, so everything written lines up.
+const (
+	commitFoldWidth = float32(22)
+	commitCardGap   = float32(6)
+)
+
+// commitCard is the one frame around the message, its description and options.
+func commitCard(content func()) {
+	ui.Column().Style(s.Padding(6, 8, 6, 4), s.Gap(commitCardGap), s.Background(s.Palette.Surface),
+		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
+		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(content)
+}
+
+// commitBoxFold is the arrow before the message. Folded, a dot on it tells that
+// something in there is in use.
+func (a *app) commitBoxFold(used func() bool) {
+	word := live(func() string {
+		if a.commitBoxOpen() {
+			return tr("Hide the description and options")
+		}
+		return tr("Show the description and options")
+	})
+	button := navButtonBase()
+	button.Label(word).Tooltip(word).Style(s.NoShrink(true), s.Position(s.Relative), s.Width(commitFoldWidth), s.Height(28), s.Padding(0),
+		s.Align(s.Center), s.Justify(s.Center)).OnClick(handler(a.toggleCommitBox))
+	button.Children(func() {
+		ui.DynamicOn(live(a.commitBoxOpen), func(open bool) {
+			arrow := chevronRightIcon
+			if open {
+				arrow = chevronDownIcon
+			}
+			ui.Icon(arrow).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+		})
+		ui.Show(live(func() bool { return !a.commitBoxOpen() && used() }), func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Top(1), s.Right(1), s.Width(7), s.Height(7), cornerRadius(4), s.Background(s.Palette.Accent))
+		})
+	})
+}
+
+// commitBoxDetails is what the arrow shows: the description and, for Git, the
+// options.
+func (a *app) commitBoxDetails(body *ui.Signal[string], disabled func() bool, options func()) {
+	ui.Show(live(a.commitBoxOpen), func() {
+		indent := commitFoldWidth + commitCardGap
+		line := func() {
+			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Margin(0, 0, 0, indent), s.Background(s.Palette.Border))
+		}
+		line()
+		ui.TextAreaBase(body).Placeholder(tr("Description (optional)")).Label(tr("Commit description")).
+			Style(s.Height(72), s.MinWidth(0), s.Margin(0, 0, 0, indent), s.Padding(2, 0), s.BorderWidth(0), s.Background(s.Transparent)).
+			Disabled(liveBool(disabled))
+		if options != nil {
+			line()
+			ui.Box().Style(s.Margin(0, 0, 0, indent), s.Padding(2, 0)).Children(options)
+		}
 	})
 }
 
@@ -247,9 +374,13 @@ func pasteCommitMessage(summary *ui.TextInputElement, text string, body func() s
 
 func (a *app) splitsPastedMessage(summary *ui.TextInputElement) {
 	summary.OnPaste(safeEventBool(func(text string) bool {
+		body, setBody := func() string { return a.commitBody }, func(v string) { a.commitBody = v }
 		if a.jjMode() {
-			return pasteCommitMessage(summary, text, a.jjBody, a.editJJBody)
+			body, setBody = a.jjBody, a.editJJBody
 		}
-		return pasteCommitMessage(summary, text, func() string { return a.commitBody }, func(v string) { a.commitBody = v })
+		return pasteCommitMessage(summary, text, body, func(v string) {
+			setBody(v)
+			a.commitBoxShown = true
+		})
 	}))
 }

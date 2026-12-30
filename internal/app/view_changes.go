@@ -1147,22 +1147,21 @@ func (a *app) changesViewMenu(menu *ui.Menu) {
 	a.fileTreeMenuItems(menu, changeFilePaths(a.snapshot.Files), fileTreeMergeScope, fileTreeStagedScope, fileTreeChangesScope)
 }
 
-// commitBox keeps the commit message and action on one line, over the line with
-// its options. The destination branch stays in the input tooltip.
+// commitBox keeps the commit message and action on one line. The arrow before
+// them shows the description and the options below. The destination branch stays in the input tooltip.
 func (a *app) commitBox() {
-	ui.Column().Style(s.Padding(8), s.Gap(6), s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
-		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+	commitCard(func() {
 		a.commitBoxMessage()
-		a.commitBoxOptions()
+		a.commitBoxDetails(bind(&a.commitBody), func() bool { return a.amend.loading }, a.commitOptionTicks)
 	})
 }
 
 func (a *app) commitBoxMessage() {
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Padding(0, 4, 0, 10),
-			s.Height(34), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			cockpitRadius(0), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		a.commitBoxFold(func() bool {
+			return a.commitAmend || a.commitSkipHooks || strings.TrimSpace(a.commitBody) != ""
+		})
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Height(30)).Children(func() {
 			input := ui.TextInputBase(bind(&a.commitSummary)).Placeholder(tr("Commit message"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
 			a.splitsPastedMessage(input)
@@ -1181,6 +1180,9 @@ func (a *app) commitBoxMessage() {
 			Tooltip(live(func() string {
 				if a.commitAmend {
 					return tr("Amend last commit")
+				}
+				if a.skipsHooks() {
+					return tr("Commit without hooks")
 				}
 				if a.commitBlockedByOperation() {
 					return trf("A %s is in progress. Use Continue above: it makes the commit for you.", a.snapshot.Operation)
@@ -1772,12 +1774,16 @@ func (a *app) jjCommitBox() {
 		})
 	})
 	// One line, as in Git's box: the title, with the full form behind the icon.
-	ui.Row().Style(s.Align(s.Center), s.Padding(8), s.Gap(8), s.Background(s.Palette.Surface),
-		s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(2),
-		s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
-		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Padding(0, 4, 0, 10),
-			s.Height(34), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-			cockpitRadius(0), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+	commitCard(func() {
+		a.jjCommitBoxMessage()
+		a.commitBoxDetails(bindFunc(a.jjBody, a.editJJBody), func() bool { return a.actionBusy }, nil)
+	})
+}
+
+func (a *app) jjCommitBoxMessage() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+		a.commitBoxFold(func() bool { return strings.TrimSpace(a.jjBody()) != "" })
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4), s.Height(30)).Children(func() {
 			input := ui.TextInputBase(bindFunc(a.jjTitle, a.editJJTitle)).Placeholder(tr("Description"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
 			a.splitsPastedMessage(input)
@@ -1794,7 +1800,6 @@ func (a *app) jjCommitBox() {
 			Tooltip(tr("Finish the working-copy commit with this description and start a new one")).
 			OnClick(handler(func() { a.jjWrite(true) }))
 	})
-	a.commitDescriptionNote(a.jjBody)
 }
 
 // jj keeps one description; its first line is the title and the rest, past the

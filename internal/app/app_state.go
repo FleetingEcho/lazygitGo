@@ -1233,6 +1233,11 @@ type app struct {
 	commitBody  string
 	commitAmend bool
 	amend       commitAmendState
+	// commitSkipHooks makes the next commit without hooks. It is for one commit.
+	commitSkipHooks bool
+	// commitBoxShown opens the commit box for a description that was pasted,
+	// until the commit is made or the box is folded.
+	commitBoxShown bool
 	// commitChecking holds a second commit back while the staged changes are
 	// being looked over for the first.
 	commitChecking bool
