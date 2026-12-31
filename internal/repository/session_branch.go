@@ -87,6 +87,9 @@ func (s *gitSession) RenameBranch(ctx context.Context, oldName string, newName s
 func (s *gitSession) MergeBranch(ctx context.Context, name string) error {
 	summary := "Merge " + name
 	return s.withWorkspaceMutation(ctx, OperationMerge, summary, true, func() error {
+		if err := s.ignoredInTheWay("", name, false); err != nil {
+			return fmt.Errorf("merge branch: %w", err)
+		}
 		if err := s.git.Branch.Merge(name, git_commands.MERGE_VARIANT_REGULAR); err != nil {
 			return fmt.Errorf("merge branch: %w", err)
 		}
@@ -160,8 +163,10 @@ func (s *gitSession) pull(ctx context.Context, strategy PullStrategy, autostash 
 			journal = &record
 		}
 	}
-	var pullErr error
-	if strategy == pullConfigured && !autostash {
+	pulled, pullErr := s.pullAhead(branch.UpstreamRemote, branch.UpstreamBranch, strategy, autostash)
+	if pulled || pullErr != nil {
+		// It is done, or cannot be.
+	} else if strategy == pullConfigured && !autostash {
 		pullErr = s.git.Sync.Pull(nil, git_commands.PullOptions{
 			RemoteName: branch.UpstreamRemote,
 			BranchName: branch.UpstreamBranch,
@@ -508,7 +513,7 @@ func (s *gitSession) FastForwardBranch(ctx context.Context, name string) error {
 	}
 	if branch.Head && !branch.DetachedHead {
 		// The checked-out branch takes its working tree along.
-		if err := s.git.Branch.FastForwardMerge(upstream, "", ""); err != nil {
+		if err := s.fastForwardTo(upstream); err != nil {
 			return fmt.Errorf("fast-forward: %w", err)
 		}
 		return nil
@@ -626,6 +631,9 @@ func (s *gitSession) ForceCheckoutBranch(ctx context.Context, name string) error
 	}
 	targets := func() ([]string, error) { return s.lostToCheckout("refs/heads/"+name, name) }
 	return s.overwriteInWorkspace(ctx, OperationCheckout, "Force checkout "+name, true, targets, func() error {
+		if err := s.forceKeepsUntracked(name); err != nil {
+			return fmt.Errorf("force checkout branch: %w", err)
+		}
 		if err := s.git.Branch.Checkout(name, git_commands.CheckoutOptions{Force: true}); err != nil {
 			return fmt.Errorf("force checkout branch: %w", err)
 		}

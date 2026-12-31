@@ -90,6 +90,6 @@ func (s *gitSession) FetchAndCheckoutRemoteBranch(ctx context.Context, remote, b
 	// Bring an existing local branch up to the fetched commit when that is a
 	// plain fast-forward; a branch with its own commits stays as it is, and the
 	// ahead/behind arrows show the difference.
-	_ = s.cmd.New([]string{"git", "merge", "--ff-only", "refs/remotes/" + remote + "/" + branch}).Run()
+	_ = s.fastForwardTo("refs/remotes/" + remote + "/" + branch)
 	return nil
 }

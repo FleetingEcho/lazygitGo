@@ -156,7 +156,34 @@ func commandError(args []string, err error, stderr string) error {
 	if stderr == "" {
 		return fmt.Errorf("git %s: %w", name, err)
 	}
-	return fmt.Errorf("git %s: %s", name, firstLine(stderr))
+	return fmt.Errorf("git %s: %s", name, whatGitSaid(stderr))
+}
+
+// whatGitSaid is the first line of a complaint, with the first of the files it
+// goes on to name below.
+func whatGitSaid(s string) string {
+	line := firstLine(s)
+	if !strings.HasSuffix(line, ":") {
+		return line
+	}
+	const most = 3
+	named := 0
+	for file := range strings.SplitSeq(s[len(line):], "\n") {
+		if file == "" {
+			continue
+		}
+		if !strings.HasPrefix(file, "\t") {
+			break
+		}
+		if named++; named > most {
+			return line + ", …"
+		}
+		if named > 1 {
+			line += ","
+		}
+		line += " " + strings.TrimSpace(file)
+	}
+	return line
 }
 
 func firstLine(s string) string {

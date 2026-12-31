@@ -354,19 +354,28 @@ func (s *gitSession) pathsCleanSince(ref string) (bool, error) {
 	return output == "", nil
 }
 
+// refuseToOverwriteUntracked stops before a hard reset to ref that would write
+// over files Git does not track, ignored or not.
 func (s *gitSession) refuseToOverwriteUntracked(ref string) error {
 	paths, err := s.changedPaths(ref, "A")
 	if err != nil || len(paths) == 0 {
 		return err
 	}
-	output, err := s.cmd.New(append([]string{"git", "--literal-pathspecs", "ls-files", "--others", "-z", "--"}, paths...)).RunWithOutput()
+	found, err := s.untrackedAmong("", paths)
 	if err != nil {
-		return fmt.Errorf("inspect untracked files: %w: %s", err, strings.TrimSpace(output))
+		return fmt.Errorf("inspect untracked files: %w", err)
 	}
-	if output = strings.TrimSuffix(output, "\x00"); output != "" {
-		return fmt.Errorf("these untracked files would be overwritten; move them away first: %s", strings.Join(strings.Split(output, "\x00"), ", "))
+	return overwritten(found, "reset")
+}
+
+// forceKeepsUntracked is refuseToOverwriteUntracked for a forced checkout or a
+// hard reset that has no recovery point: it throws away the changes to tracked
+// files, and is not known to take others.
+func (s *gitSession) forceKeepsUntracked(ref string) error {
+	if safetyRecords() {
+		return nil
 	}
-	return nil
+	return s.refuseToOverwriteUntracked(ref)
 }
 
 func (s *gitSession) hasTrackedChangesExceptSubmodules() (bool, error) {

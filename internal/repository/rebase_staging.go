@@ -9,13 +9,20 @@ import (
 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 )
 
-// stagingKeeper stands around every rebase the session runs. Git carries
+// stagingKeeper stands around every command the session runs, for keepIgnored,
+// and does more around a rebase. Git carries
 // uncommitted work across a rebase in an autostash and puts it back without its
 // staging, so a file staged and then edited again would lose the staged version.
 type stagingKeeper struct{ session *gitSession }
 
 func (k *stagingKeeper) around(command *oscommands.CmdObj, run func() error) error {
-	if k == nil || k.session == nil || !rebases(command.Args()) {
+	if k == nil || k.session == nil {
+		return run()
+	}
+	if err := k.session.keepIgnored(command); err != nil {
+		return err
+	}
+	if !rebases(command.Args()) {
 		return run()
 	}
 	s := k.session
@@ -46,20 +53,8 @@ func (k *stagingKeeper) around(command *oscommands.CmdObj, run func() error) err
 // rebases reports whether a Git command may autostash: a rebase, or a pull,
 // which rebases when the repository is set up that way.
 func rebases(args []string) bool {
-	if len(args) == 0 || args[0] != "git" {
-		return false
-	}
-	for i := 1; i < len(args); i++ {
-		switch arg := args[i]; {
-		case arg == "-C": // another worktree
-			return false
-		case arg == "-c":
-			i++
-		case !strings.HasPrefix(arg, "-"):
-			return arg == "rebase" || arg == "pull"
-		}
-	}
-	return false
+	at := subcommandAt(args)
+	return at >= 0 && (args[at] == "rebase" || args[at] == "pull")
 }
 
 // nothingStaged compares the index with HEAD and reads no file. A check that

@@ -834,6 +834,9 @@ func (s *gitSession) applyStackSyncCurrent(ctx context.Context, plan StackSyncPl
 		if branch.Relation == StackSyncFastForward {
 			args = append(args, "--ff-only")
 		}
+		if err := s.ignoredInTheWay("", branch.TargetOID, false); err != nil {
+			return fmt.Errorf("git merge %s: %w", branch.Name, err)
+		}
 		args = append(args, branch.TargetOID)
 		stdout, stderr, err := s.cmd.New(args).RunWithOutputs()
 		if err != nil {

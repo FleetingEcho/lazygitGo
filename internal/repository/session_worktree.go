@@ -207,7 +207,15 @@ func (s *gitSession) PullWorktree(ctx context.Context, worktreePath string) erro
 	if worktreePath == "" {
 		return fmt.Errorf("worktree path is required")
 	}
-	if err := s.cmd.New([]string{"git", "-C", worktreePath, "pull", "--ff-only"}).PromptOnCredentialRequest(nil).Run(); err != nil {
+	pull := []string{"git", "-C", worktreePath, "pull", "--ff-only"}
+	if _, err := s.gitText("-C", worktreePath, "rev-parse", "--quiet", "--verify", "@{upstream}"); err == nil {
+		// Fetched and merged apart, as git pull writes over ignored files.
+		if err := s.cmd.New([]string{"git", "-C", worktreePath, "fetch"}).PromptOnCredentialRequest(nil).Run(); err != nil {
+			return fmt.Errorf("pull worktree: %w", safeNetworkError(err, false))
+		}
+		pull = []string{"git", "-C", worktreePath, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}"}
+	}
+	if err := s.cmd.New(pull).PromptOnCredentialRequest(nil).Run(); err != nil {
 		return fmt.Errorf("pull worktree: %w", safeNetworkError(err, false))
 	}
 	return nil

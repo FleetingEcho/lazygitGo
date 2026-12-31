@@ -83,7 +83,7 @@ func (s *gitSession) UpdateAllBranches(ctx context.Context) (BranchUpdates, erro
 		}
 		if head {
 			// git merge --ff-only refuses to overwrite uncommitted work.
-			err = s.git.Branch.FastForwardMerge(upstream, "", "")
+			err = s.fastForwardTo(upstream)
 		} else {
 			err = s.fastForwardNonCheckoutBranch(name, upstream)
 		}

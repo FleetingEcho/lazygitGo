@@ -62,6 +62,9 @@ func (s *gitSession) MergeBranchWithOptions(ctx context.Context, name string, me
 		if backup, err = s.moveUntrackedAside(ctx, options.MoveAside); err != nil {
 			return fmt.Errorf("merge branch: %w", err)
 		}
+		if err := s.ignoredInTheWay("", name, false); err != nil {
+			return fmt.Errorf("merge branch: %w", err)
+		}
 		args := []string{"git"}
 		if options.AutoStash {
 			args = append(args, "-c", "merge.autoStash=true")

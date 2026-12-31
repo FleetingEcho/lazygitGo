@@ -39,7 +39,7 @@ func (s *gitSession) MergeBranchWith(ctx context.Context, name string, method Me
 		return s.MergeBranch(ctx, name)
 	case MergeFastForwardOnly:
 		summary = "Fast-forward to " + name
-		merge = func() error { return s.git.Branch.FastForwardMerge(name, "", "") }
+		merge = func() error { return s.fastForwardTo(name) }
 	case MergeCommit:
 		summary = "Merge " + name + " with a merge commit"
 		merge = func() error { return s.git.Branch.Merge(name, git_commands.MERGE_VARIANT_NON_FAST_FORWARD) }
@@ -65,6 +65,9 @@ func (s *gitSession) MergeBranchWith(ctx context.Context, name string, method Me
 		return fmt.Errorf("merge branch: unknown method %d", method)
 	}
 	return s.withWorkspaceMutation(ctx, OperationMerge, summary, true, func() error {
+		if err := s.ignoredInTheWay("", name, false); err != nil {
+			return fmt.Errorf("merge branch: %w", err)
+		}
 		if err := merge(); err != nil {
 			return fmt.Errorf("merge branch: %w", err)
 		}

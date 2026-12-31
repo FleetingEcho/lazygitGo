@@ -163,6 +163,11 @@ func (s *gitSession) resetToCommit(ctx context.Context, commit Commit, mode Rese
 	// Soft and mixed reset leave every file as it is, and the reflog keeps the
 	// commits they step back from. A hard reset overwrites uncommitted work.
 	if !safetyRecords() || mode != ResetHard && !SafetyJournalEnabled() {
+		if mode == ResetHard {
+			if err := s.forceKeepsUntracked(commit.Hash); err != nil {
+				return fmt.Errorf("%s reset to %s: %w", mode, commit.ShortHash, err)
+			}
+		}
 		if err := s.git.Commit.ResetToCommit(commit.Hash, string(mode), nil); err != nil {
 			return fmt.Errorf("%s reset to %s: %w", mode, commit.ShortHash, err)
 		}
@@ -209,6 +214,9 @@ func (s *gitSession) resetToCommit(ctx context.Context, commit Commit, mode Rese
 func (s *gitSession) ForceCheckoutCommit(ctx context.Context, commit Commit) error {
 	targets := func() ([]string, error) { return s.lostToCheckout(commit.Hash) }
 	return s.overwriteInWorkspace(ctx, OperationCheckout, "Force checkout "+commit.ShortHash, true, targets, func() error {
+		if err := s.forceKeepsUntracked(commit.Hash); err != nil {
+			return fmt.Errorf("force checkout commit %s: %w", commit.ShortHash, err)
+		}
 		if err := s.cmd.New([]string{"git", "checkout", "--force", "--detach", commit.Hash}).Run(); err != nil {
 			return fmt.Errorf("force checkout commit %s: %w", commit.ShortHash, err)
 		}

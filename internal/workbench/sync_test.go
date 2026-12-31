@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -126,6 +127,28 @@ func TestPullKeepsAnUntrackedFileInItsWay(t *testing.T) {
 	}
 	if text, _ := os.ReadFile(filepath.Join(clone, "a.txt")); string(text) != "mine\n" {
 		t.Fatalf("the untracked file was overwritten: %q", text)
+	}
+}
+
+func TestPullKeepsAnIgnoredFileInItsWay(t *testing.T) {
+	t.Parallel()
+	clone, colleague := syncFixture(t)
+	syncCommit(t, colleague, "build.local", "theirs\n")
+	run(t, colleague, "git", "push", "-q", "origin", "main")
+	for name, text := range map[string]string{".git/info/exclude": "build.local\n", "build.local": "mine\n"} {
+		if err := os.WriteFile(filepath.Join(clone, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head := run(t, clone, "git", "rev-parse", "HEAD")
+	if got, err := (Git{}).Pull(t.Context(), clone); err == nil || !strings.Contains(err.Error(), "build.local") {
+		t.Fatalf("pull over an ignored file = %+v, %v", got, err)
+	}
+	if text, _ := os.ReadFile(filepath.Join(clone, "build.local")); string(text) != "mine\n" {
+		t.Fatalf("the ignored file was overwritten: %q", text)
+	}
+	if now := run(t, clone, "git", "rev-parse", "HEAD"); now != head {
+		t.Fatalf("the branch moved from %s to %s", head, now)
 	}
 }
 
