@@ -49,7 +49,7 @@ func TestWorkbenchRemovesALinkedWorktreeAndForcesOnlyAfterAsking(t *testing.T) {
 	w := showTestWorkbench(t, s, tt, updated, repo)
 	a := s.activeApp()
 
-	a.removeWorkbenchWorktree(w, repo, linked, "alpha ticket", false)
+	a.removeWorkbenchWorktree(w, repo, linked, "alpha ticket", false, false)
 	// Git refuses a worktree with changes, so nothing is removed and a failure
 	// toast shows instead of a silent force.
 	waitWorkbench(t, updated, tt, func() bool { return len(a.pendingToasts) > 0 || a.confirm != nil })
@@ -57,6 +57,6 @@ func TestWorkbenchRemovesALinkedWorktreeAndForcesOnlyAfterAsking(t *testing.T) {
 		t.Fatal("a worktree with changes was removed without force")
 	}
 	a.confirm = nil
-	a.removeWorkbenchWorktree(w, repo, linked, "alpha ticket", true)
+	a.removeWorkbenchWorktree(w, repo, linked, "alpha ticket", true, false)
 	waitWorkbench(t, updated, tt, func() bool { _, err := os.Stat(linked); return os.IsNotExist(err) })
 }

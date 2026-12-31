@@ -224,6 +224,10 @@ func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
 		})
 		return
 	}
+	var lost *repository.IgnoredLostError
+	if errors.As(err, &lost) && a.askIgnoredLost(lost) {
+		return
+	}
 	if blocked, ok := repository.AsPullBlocked(err); ok && a.askPullBlocked(blocked) {
 		return
 	}

@@ -151,6 +151,15 @@ func (s *gitSession) DeleteWorktree(ctx context.Context, path string, force bool
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if !LosesIgnored(ctx) {
+		// A folder that is gone, or cannot be read, holds nothing to ask about.
+		if lost, err := IgnoredFiles(func(args ...string) (string, error) {
+			output, _, err := s.cmd.New(append([]string{"git", "-C", path}, args...)).DontLog().RunWithOutputs()
+			return output, err
+		}); err == nil && len(lost) > 0 {
+			return &IgnoredLostError{Files: lost}
+		}
+	}
 	if force {
 		// Git deliberately requires --force twice for a locked worktree. The UI
 		// puts this path behind a destructive confirmation, so its force action

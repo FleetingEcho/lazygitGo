@@ -152,6 +152,28 @@ func TestPullKeepsAnIgnoredFileInItsWay(t *testing.T) {
 	}
 }
 
+func TestRemoveWorktreeNamesIgnoredFiles(t *testing.T) {
+	t.Parallel()
+	clone, _ := syncFixture(t)
+	tree := filepath.Join(t.TempDir(), "tree")
+	run(t, clone, "git", "worktree", "add", "-q", "-b", "side", tree)
+	for name, text := range map[string]string{filepath.Join(clone, ".git/info/exclude"): "*.env\n", filepath.Join(tree, "my.env"): "mine\n"} {
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var lost *repository.IgnoredLostError
+	if err := (Git{}).RemoveWorktree(t.Context(), clone, tree, false); !errors.As(err, &lost) || len(lost.Files) != 1 || lost.Files[0] != "my.env" {
+		t.Fatalf("removing it: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tree, "my.env")); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Git{}).RemoveWorktree(repository.LoseIgnored(t.Context()), clone, tree, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFetchReadsRemotesWithoutMovingBranches(t *testing.T) {
 	t.Parallel()
 	clone, colleague := syncFixture(t)

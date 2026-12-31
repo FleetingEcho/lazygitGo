@@ -53,8 +53,8 @@ func (k *stagingKeeper) around(command *oscommands.CmdObj, run func() error) err
 // rebases reports whether a Git command may autostash: a rebase, or a pull,
 // which rebases when the repository is set up that way.
 func rebases(args []string) bool {
-	at := subcommandAt(args)
-	return at >= 0 && (args[at] == "rebase" || args[at] == "pull")
+	at, elsewhere := subcommandAt(args)
+	return at >= 0 && elsewhere == "" && (args[at] == "rebase" || args[at] == "pull")
 }
 
 // nothingStaged compares the index with HEAD and reads no file. A check that

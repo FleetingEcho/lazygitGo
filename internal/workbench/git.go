@@ -929,8 +929,14 @@ func (g Git) DeleteBranch(ctx context.Context, dir, name string, force bool) (ti
 
 // RemoveWorktree removes a linked worktree of the repository at dir. Git
 // refuses one with uncommitted changes unless force is set, and a locked one
-// needs force twice.
+// needs force twice. It says nothing of ignored files, which this does.
 func (g Git) RemoveWorktree(ctx context.Context, dir, path string, force bool) error {
+	if lost, err := repository.IgnoredFiles(func(args ...string) (string, error) {
+		output, err := g.output(ctx, path, args...)
+		return string(output), err
+	}); err == nil && len(lost) > 0 && !repository.LosesIgnored(ctx) {
+		return &repository.IgnoredLostError{Files: lost}
+	}
 	args := []string{"worktree", "remove"}
 	if force {
 		args = append(args, "--force", "--force")

@@ -59,6 +59,9 @@ func (s *gitSession) AmPatch(ctx context.Context, name string, content []byte) e
 	if len(content) == 0 {
 		return fmt.Errorf("apply patch: %s is empty", name)
 	}
+	if err := s.refuseUntracked("", s.patchedNames(string(content)), "merge"); err != nil {
+		return fmt.Errorf("apply patch: %w", err)
+	}
 	if _, err := s.cmd.New([]string{"git", "am", "--3way"}).SetStdin(string(content)).RunWithOutput(); err != nil {
 		return fmt.Errorf("apply patch: %w", err)
 	}

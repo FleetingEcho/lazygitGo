@@ -54,6 +54,15 @@ func (s *gitSession) SetSparseCheckout(ctx context.Context, worktreePath string,
 			args = append(args, path)
 		}
 	}
+	if len(args) > 6 && !LosesIgnored(ctx) {
+		lost, err := s.ignoredOutside(worktreePath, args[6:])
+		if err != nil {
+			return fmt.Errorf("set sparse checkout: %w", err)
+		}
+		if len(lost) > 0 {
+			return &IgnoredLostError{Files: lost}
+		}
+	}
 	if len(args) == 6 {
 		args = []string{"git", "-C", worktreePath, "sparse-checkout", "disable"}
 	}

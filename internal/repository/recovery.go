@@ -262,9 +262,6 @@ func (s *gitSession) ignoredWorkspacePaths() ([]string, error) {
 }
 
 func (s *gitSession) resetIgnoredPaths(before, after string) ([]string, error) {
-	if before == after {
-		return nil, nil
-	}
 	resetTree := func(commit string) string {
 		if commit == "" {
 			return "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -273,6 +270,14 @@ func (s *gitSession) resetIgnoredPaths(before, after string) ([]string, error) {
 	}
 	before, after = resetTree(before), resetTree(after)
 	targetSet := make(map[string]bool)
+	// A file whose tracking was only just stopped, in the index, comes back.
+	unstaged, err := s.missingFromIndex("", after)
+	if err != nil {
+		return nil, fmt.Errorf("find reset paths: %w", err)
+	}
+	for _, name := range unstaged {
+		targetSet[name] = true
+	}
 	for _, pair := range [][2]string{{before, after}, {after, before}} {
 		output, err := s.cmd.New([]string{"git", "diff", "--no-renames", "--name-only", "--diff-filter=A", "-z", pair[0], pair[1], "--"}).RunWithOutput()
 		if err != nil {

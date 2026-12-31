@@ -925,6 +925,8 @@ func (s *gitSession) UndoOperation(ctx context.Context, id string) (failed error
 				if err := s.resetKeepingWork(record.HeadBefore); err != nil {
 					return fmt.Errorf("restore previous HEAD: %w", err)
 				}
+			} else if err := s.refuseToOverwriteUntracked(record.HeadBefore); err != nil {
+				return fmt.Errorf("restore previous HEAD: %w", err)
 			} else if err := s.git.Commit.ResetToCommit(record.HeadBefore, string(ResetHard), nil); err != nil {
 				return fmt.Errorf("restore previous HEAD: %w", err)
 			}

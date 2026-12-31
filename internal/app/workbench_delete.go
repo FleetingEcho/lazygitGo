@@ -123,20 +123,31 @@ func (a *app) confirmRemoveWorkbenchWorktree(w *workbenchState, repoPath, path, 
 		detail:       detail,
 		confirmLabel: label,
 		destructive:  true,
-		run:          func() { a.removeWorkbenchWorktree(w, repoPath, path, name, force) },
+		run:          func() { a.removeWorkbenchWorktree(w, repoPath, path, name, force, false) },
 	})
 }
 
-func (a *app) removeWorkbenchWorktree(w *workbenchState, repoPath, path, name string, force bool) {
+func (a *app) removeWorkbenchWorktree(w *workbenchState, repoPath, path, name string, force, loseIgnored bool) {
 	if a.workbench != w {
 		return
 	}
 	git := w.git
 	go func() {
 		defer a.recoverBackground()
-		err := git.RemoveWorktree(context.Background(), repoPath, path, force)
+		ctx := context.Background()
+		if loseIgnored {
+			ctx = repository.LoseIgnored(ctx)
+		}
+		err := git.RemoveWorktree(ctx, repoPath, path, force)
 		a.update(func() {
+			var lost *repository.IgnoredLostError
 			switch {
+			case errors.As(err, &lost):
+				lost.Again = func() { a.removeWorkbenchWorktree(w, repoPath, path, name, force, true) }
+				if !a.askIgnoredLost(lost) {
+					a.notify("error", tr("Cannot remove this worktree"), workbenchErrorText(err))
+				}
+				return
 			case err != nil && !force && strings.Contains(err.Error(), "--force"):
 				a.confirmRemoveWorkbenchWorktree(w, repoPath, path, name, true)
 				return

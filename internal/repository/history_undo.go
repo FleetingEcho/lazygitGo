@@ -357,8 +357,8 @@ func (s *gitSession) pathsCleanSince(ref string) (bool, error) {
 // refuseToOverwriteUntracked stops before a hard reset to ref that would write
 // over files Git does not track, ignored or not.
 func (s *gitSession) refuseToOverwriteUntracked(ref string) error {
-	paths, err := s.changedPaths(ref, "A")
-	if err != nil || len(paths) == 0 {
+	paths, err := s.missingFromIndex("", ref)
+	if err != nil {
 		return err
 	}
 	found, err := s.untrackedAmong("", paths)

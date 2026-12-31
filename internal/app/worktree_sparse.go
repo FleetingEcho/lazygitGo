@@ -60,11 +60,18 @@ func (a *app) saveWorktreeSparse() {
 	if a.actionBusy || !a.sparseChanged() {
 		return
 	}
-	path, paths := a.worktreeSparse.path, splitWorktreePaths(a.worktreeSparse.text)
-	a.beginRepositoryActionMessage(trf("Updated the folders of %s", a.worktreeSparse.name), "",
-		func(ctx context.Context, session repository.Session) error {
-			return requireWorktreeSession(session).SetSparseCheckout(ctx, path, paths)
-		}, func() { a.worktreeSparse.open = false })
+	path, paths, name := a.worktreeSparse.path, splitWorktreePaths(a.worktreeSparse.text), a.worktreeSparse.name
+	var save func(loseIgnored bool)
+	save = func(loseIgnored bool) {
+		a.beginRepositoryActionMessage(trf("Updated the folders of %s", name), "",
+			func(ctx context.Context, session repository.Session) error {
+				if loseIgnored {
+					ctx = repository.LoseIgnored(ctx)
+				}
+				return onIgnoredLost(requireWorktreeSession(session).SetSparseCheckout(ctx, path, paths), func() { save(true) })
+			}, func() { a.worktreeSparse.open = false })
+	}
+	save(false)
 }
 
 func (a *app) worktreeSparseModal() {

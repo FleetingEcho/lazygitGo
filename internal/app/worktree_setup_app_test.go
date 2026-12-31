@@ -97,6 +97,12 @@ func TestWorktreeSetupAndRemovalOnARealRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.acceptConfirm()
+	// The settings copied into it are ignored, so they are named before they go.
+	h.waitFor(t, "the ignored files", func() bool { return !a.actionBusy && a.confirm != nil })
+	if _, err := os.Stat(filepath.Join(other, ".env")); err != nil || !strings.Contains(a.confirm.message, ".env") {
+		t.Fatalf("asked %q, %v", a.confirm.message, err)
+	}
+	a.acceptConfirm()
 	h.waitFor(t, "the removal", func() bool { return !a.actionBusy })
 	if _, err := os.Stat(other); !os.IsNotExist(err) || git("branch", "--list", "topic") != "" {
 		t.Fatalf("left behind: %v, branch %q, error %q", err, git("branch", "--list", "topic"), a.actionError)
