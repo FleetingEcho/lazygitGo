@@ -83,6 +83,7 @@ func buildDiffState(layout editor.DiffLayout, wrap bool, file repository.File, d
 	if diffFoldFunctions.Load() {
 		foldDiffFunctions(state)
 	}
+	keepDiffPath(state, file.Path)
 	return state, nil
 }
 
@@ -251,6 +252,7 @@ func (a *app) applyDiffOptions() {
 			} else {
 				state.RenderAnnotation = nil
 			}
+			a.placeNotesAnew(state)
 			// A viewer whose layout changed is made anew (hostDiffView).
 			if state.Layout == before {
 				state.Refresh()

@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -23,7 +25,7 @@ import (
 // decides nothing itself: what is allowed is the window's to say.
 
 const mcpUsage = `usage:
-  lazygitgo mcp serve [--tools show,logs]
+  lazygitgo mcp serve [--tools show,find,app,logs,guard,prepare,ask]
       let a coding agent use the open window, over MCP on its standard input
       and output. Agents start it themselves; Settings > Terminal has the lines
       for their configuration, and the switch that allows it.
@@ -31,7 +33,9 @@ const mcpUsage = `usage:
 
 const mcpInstructions = "lazygitGo is a Git app the user has open on this computer. " +
 	"Use these tools to show them something in it, or to read what it recorded; do Git work with your own tools. " +
-	"Calls answer within 10 seconds. If the answer has a task_id, the work goes on: call get_task to see how it ends. " +
+	mcpHowTo
+
+const mcpHowTo = "Calls answer within 10 seconds. If the answer has a task_id, the work goes on: call get_task to see how it ends. " +
 	"Status opened means the page is on screen, queued that the user still has to accept it, waiting_for_user that they are being asked. " +
 	"Do not repeat a call that is queued or waiting."
 
@@ -103,16 +107,23 @@ func newAgentBridge(data string) agentBridge {
 }
 
 func (b agentBridge) server(groups []string) *mcpserver.Server {
-	server := &mcpserver.Server{Name: "lazygitgo", Version: agentVersion(), Instructions: mcpInstructions}
+	return agentServer(mcpInstructions, func(action agentAction) bool {
+		return action.group == agentGroupTasks || slices.Contains(groups, action.group)
+	}, b.ask)
+}
+
+// agentServer has the tools that offered lets through, and answers with ask.
+func agentServer(instructions string, offered func(agentAction) bool, ask func(context.Context, string, json.RawMessage) agentAnswer) *mcpserver.Server {
+	server := &mcpserver.Server{Name: "lazygitgo", Version: agentVersion(), Instructions: instructions}
 	for _, action := range agentActions() {
-		if action.group != agentGroupTasks && !slices.Contains(groups, action.group) {
+		if !offered(action) {
 			continue
 		}
 		server.Tools = append(server.Tools, mcpserver.Tool{Name: action.name, Description: action.help, InputSchema: action.input,
 			Annotations: &mcpserver.Annotations{ReadOnly: action.reads}})
 	}
 	server.Call = func(ctx context.Context, tool string, arguments json.RawMessage) (string, bool) {
-		answer := b.ask(ctx, tool, arguments)
+		answer := ask(ctx, tool, arguments)
 		var text strings.Builder
 		out := json.NewEncoder(&text)
 		out.SetEscapeHTML(false)
@@ -124,17 +135,57 @@ func (b agentBridge) server(groups []string) *mcpserver.Server {
 	return server
 }
 
+func (b agentBridge) dial(ctx context.Context) (net.Conn, error) {
+	return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", noticeCommandSocket(b.data))
+}
+
+// allowed says whether the user lets agents use the app, without the app.
+func (b agentBridge) allowed() bool {
+	content, err := os.ReadFile(filepath.Join(b.data, settingsFile))
+	var kept struct {
+		AgentControl bool `json:"agentControl"`
+	}
+	return err == nil && json.Unmarshal(content, &kept) == nil && kept.AgentControl
+}
+
+// start opens the app. It is there for open_repository only: anything else is of
+// no use to a user who has no window open.
+func (b agentBridge) start() error {
+	command := exec.Command(agentServerProgram())
+	if err := command.Start(); err != nil {
+		return err
+	}
+	go func() { _ = command.Wait() }()
+	return nil
+}
+
+// agentCallTime is how long a caller waits for the answer.
+func agentCallTime(tool string) time.Duration {
+	if tool == "get_task" {
+		return agentAnswerWait + agentWaitMost*time.Second
+	}
+	return agentAnswerWait
+}
+
 // ask has the window carry a call out. It answers in time even when the window
 // does not.
 func (b agentBridge) ask(ctx context.Context, tool string, arguments json.RawMessage) agentAnswer {
-	wait := agentAnswerWait
-	if tool == "get_task" {
-		wait += agentWaitMost * time.Second
-	}
-	until := time.Now().Add(wait)
+	until := time.Now().Add(agentCallTime(tool))
 	ctx, cancel := context.WithDeadline(ctx, until.Add(time.Second))
 	defer cancel()
-	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", noticeCommandSocket(b.data))
+	const starting = "lazygitGo is starting; call open_repository again in a few seconds"
+	started := false
+	conn, err := b.dial(ctx)
+	if err != nil && tool == "open_repository" && b.allowed() && b.start() == nil {
+		started = true
+		for err != nil && ctx.Err() == nil && time.Until(until) > 2*time.Second {
+			time.Sleep(100 * time.Millisecond)
+			conn, err = b.dial(ctx)
+		}
+		if err != nil {
+			return agentRefusal("no_foreground_client", starting)
+		}
+	}
 	if err != nil {
 		return agentRefusal("no_foreground_client", "lazygitGo has no open window; ask the user to open it")
 	}
@@ -150,6 +201,8 @@ func (b agentBridge) ask(ctx context.Context, tool string, arguments json.RawMes
 		return agentRefusal("busy", "the window did not answer in time")
 	case err != nil:
 		return agentRefusal("no_foreground_client", "lazygitGo closed before it answered")
+	case started && answer.Error != nil && answer.Error.Code == "busy":
+		return agentRefusal("busy", starting)
 	case answer.Status == "":
 		return agentRefusal("version_mismatch", "the open lazygitGo is another version; the user has to restart it")
 	}

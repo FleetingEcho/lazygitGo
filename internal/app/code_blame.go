@@ -68,6 +68,19 @@ type historyDiffTarget struct {
 	line   int
 }
 
+// changesDiffTarget is a line of a changed file to scroll its diff to.
+type changesDiffTarget struct {
+	path string
+	line int
+}
+
+// changesTargetShown says that state is the diff the line asked for is in.
+func (a *app) changesTargetShown(state *editor.DiffState) bool {
+	target := a.changesDiffTarget
+	return target != nil && state == a.diffState && !a.diffLoading && a.workspaceTab == sectionChanges &&
+		a.selectedFile >= 0 && a.selectedFile < len(a.changeRows) && a.changeRows[a.selectedFile].isFile() && a.changeRows[a.selectedFile].file.Path == target.path
+}
+
 func codeBlameAvailable(document *codeDocument) bool {
 	return document != nil && !document.readOnly && !document.binary && !isScratchCodePath(document.path) &&
 		document.loadError == "" && document.state != nil && document.state.Buffer != nil

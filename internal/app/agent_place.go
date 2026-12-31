@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -47,6 +48,9 @@ type agentTarget struct {
 // asks the user where that is another one.
 func (c *agentCall) target(name string) (agentTarget, error) {
 	name = strings.TrimSpace(name)
+	if c.who.bound != "" {
+		return c.boundTarget(name)
+	}
 	path, shown := name, false
 	if _, remote := canonicalRemoteReference(path); !remote && path != "" {
 		path = expandHome(path)
@@ -98,13 +102,10 @@ func (c *agentCall) target(name string) (agentTarget, error) {
 // allow lets a caller use the repository it was started in, with its worktrees,
 // and asks the user about any other.
 func (c *agentCall) allow(path, owner string) error {
-	home := gitHome(path)
-	if home == "" {
-		home = owner
-	}
-	if c.who.own || c.who.Folder != "" && gitHome(enclosingCheckout(cleanRepoPath(c.who.Folder))) == home || insideFolder(c.who.Folder, path) {
+	if c.permitted(path, owner) {
 		return nil
 	}
+	home := cmp.Or(gitHome(path), owner)
 	desk, key := &c.shell.agents, c.who.Session+"\x00"+home
 	desk.mu.Lock()
 	if desk.allowed[key] {
@@ -213,12 +214,16 @@ func gitHome(root string) string {
 	return cleanRepoPath(dir)
 }
 
+func hiddenRune(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Co, r)
+}
+
 // agentWords is a caller's own words, made harmless to show: on one line, with
 // what cannot be seen written out.
 func agentWords(note string) string {
 	var out strings.Builder
 	for _, r := range strings.Join(strings.Fields(note), " ") {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Co, r) {
+		if hiddenRune(r) {
 			out.WriteString(fmt.Sprintf("‹%U›", r))
 			continue
 		}
@@ -279,6 +284,19 @@ func (c *agentCall) ready(t *tab) error {
 		}
 		return true, nil
 	})
+}
+
+// openTarget is the repository a call names, which has to be open and read: what
+// is asked of it goes through its session.
+func (c *agentCall) openTarget(name string) (agentTarget, error) {
+	target, err := c.target(name)
+	if err != nil {
+		return target, err
+	}
+	if target.tab == nil {
+		return target, agentFail("repo_not_found", "this repository is not open in lazygitGo; use open_repository first")
+	}
+	return target, c.ready(target.tab)
 }
 
 // agentPage is a page to show.
@@ -402,7 +420,7 @@ func (p agentPage) words() string {
 func (s *shell) userBusy(c *agentCall, t *tab) bool {
 	active := s.activeTab()
 	a := s.activeApp()
-	if a == nil {
+	if a == nil || c.asked {
 		return false
 	}
 	if s.activityNow() == windowHidden || s.palette.open || s.activity.open ||
@@ -416,7 +434,7 @@ func (s *shell) userBusy(c *agentCall, t *tab) bool {
 	case active.isTerminals():
 		// The terminal in use has to come along.
 		entry, ok := s.agentTerminal(c.who)
-		return !ok || t == nil || entry.tab != t
+		return !ok || t != active && (t == nil || entry.tab != t)
 	case a.terminalFocused():
 		return t != active
 	}
@@ -465,6 +483,10 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 	if session != 0 && a.openTerminal() {
 		a.showTerminalSession(session)
 	}
+	if c.asked {
+		s.invalidate()
+		return nil
+	}
 	s.agents.keepBack(from, c.who.Session)
 	s.agents.left = s.placeNow()
 	a.notifyToast(appToast{
@@ -479,7 +501,7 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 // visit changes the page without changing what the user prefers: a page they hid
 // is there until they leave it.
 func (a *app) visit(section int, open func() error) error {
-	if !a.sectionVisible(section) {
+	if section >= 0 && !a.sectionVisible(section) {
 		if a.guestSection = section + 1; !a.sectionVisible(section) {
 			a.guestSection = 0
 			return agentFail("unsupported", "this repository has no such page")

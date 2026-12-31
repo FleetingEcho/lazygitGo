@@ -18,24 +18,30 @@ func (a *app) agentAccessSettings() {
 		settingsSwitch(label, tooltip, bindFunc(func() bool { return *field }, func(on bool) {
 			*field = on
 			a.settingsChanged()
+			if a.agentWindow != nil {
+				a.agentWindow.keepAgentGates(a.settings)
+			}
 		}))
 	}
-	choice("Let coding agents use lazygitGo", "An agent such as Claude Code can open a comparison or the Graph here to show you something. It changes nothing in your repositories, and asks before it uses one it was not started in.",
+	choice("Let coding agents use lazygitGo", "An agent such as Claude Code can show you pages here, ask you questions, fill in forms and change some settings. It cannot commit, push or merge through lazygitGo, and asks before it uses a repository it was not started in.",
 		&settings.AgentControl)
 	ui.Show(liveBool(func() bool { return settings.AgentControl }), func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			choice("Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys", &settings.AgentLogs)
+			choice("Let them see what I have selected", "The page, commit, file and lines you have chosen, with the code", &settings.AgentSelection)
 			settingRow("Connect an agent", "Add this to the agent once and start it again. lazygitGo has to be open when the agent uses it.", func() {
-				copied := func(label string, text func(string) string) {
-					navButton(tr(label)).OnClick(handler(func() {
-						a.notifyCopied(currentServices(), "command", text(agentServerProgram()))
-					}))
-				}
-				copied("Copy for Claude Code", agentClaudeCommand)
-				copied("Copy as JSON", agentConfiguration)
+				program := agentServerProgram()
+				a.copyForAgents(agentClaudeCommand(program), agentConfiguration(program, "mcp", "serve"))
 			})
+			a.agentHostSettings()
 		})
 	})
+}
+
+func (a *app) copyForAgents(claude, configuration string) {
+	for _, one := range [][2]string{{"Copy for Claude Code", claude}, {"Copy as JSON", configuration}} {
+		navButton(tr(one[0])).OnClick(handler(func() { a.notifyCopied(currentServices(), "command", one[1]) }))
+	}
 }
 
 // agentServerProgram is the path an agent starts the app by. An AppImage runs from a
@@ -59,9 +65,9 @@ func agentClaudeCommand(program string) string {
 	return "claude mcp add --scope user lazygitgo -- " + quoted + " mcp serve"
 }
 
-func agentConfiguration(program string) string {
+func agentConfiguration(program string, arguments ...string) string {
 	text, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{
-		"lazygitgo": map[string]any{"command": program, "args": []string{"mcp", "serve"}},
+		"lazygitgo": map[string]any{"command": program, "args": arguments},
 	}}, "", "  ")
 	return string(text)
 }

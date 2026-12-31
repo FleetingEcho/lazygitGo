@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
@@ -82,6 +83,8 @@ type agentTask struct {
 	since   time.Time
 	ended   bool
 	changed chan struct{}
+	// hint says what the user has to do, "" for allowing a repository.
+	hint string
 	// open shows the page the user was offered.
 	open func()
 }
@@ -101,7 +104,19 @@ type agentDesk struct {
 	jumper string
 	back   agentPlace
 	left   agentPlace
+
+	// cards are what agents wait for the user to answer, the first on screen.
+	cards      []*agentCard
+	cardSerial uint64
+	// gates are the remote terminals, by which agents there come in.
+	gates map[*remoteTerminalConn]*agentGate
+
+	// known is the permission as last read, for a window that hangs.
+	known atomic.Pointer[agentPermission]
 }
+
+// agentPermission is what the settings let agents do.
+type agentPermission struct{ on, logs, selection bool }
 
 func (d *agentDesk) set(t *agentTask, status string, result any, failure *agentError) {
 	d.mu.Lock()
@@ -137,7 +152,9 @@ func (t *agentTask) answer() agentAnswer {
 	case agentQueued:
 		answer.Hint = "The user is busy, so they got a notification and the page opens when they choose it. Nothing has opened yet."
 	case agentAsking:
-		answer.Hint = "The user is asked in lazygitGo to allow this repository. Nothing has happened yet."
+		if answer.Hint = t.hint; t.hint == "" {
+			answer.Hint = "The user is asked in lazygitGo to allow this repository. Nothing has happened yet."
+		}
 	case agentReplaced:
 		answer.Hint = "The user went to something else before it had loaded."
 	}
@@ -253,7 +270,7 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 		return agentRefusal("version_mismatch", "lazygitGo was updated; restart the agent to go on using it")
 	}
 	action, known := agentActionByName(ask.Action)
-	if !known {
+	if !known || ask.Caller.bound != "" && !action.reachable() {
 		return agentRefusal("unsupported", "lazygitGo has no "+ask.Action)
 	}
 	end := time.UnixMilli(ask.Until)
@@ -262,18 +279,29 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), end)
 	defer cancel()
-	var on, logs bool
-	if ctx.Err() != nil || !s.runOnMain(ctx.Done(), func() {
-		settings := s.currentSettings()
-		on, logs = settings.AgentControl, settings.AgentLogs
-	}) {
+	giveUp := ctx
+	if action.away {
+		var stop context.CancelFunc
+		giveUp, stop = context.WithTimeout(ctx, time.Second)
+		defer stop()
+	}
+	if ctx.Err() == nil {
+		s.runOnMain(giveUp.Done(), func() {
+			settings := s.currentSettings()
+			s.agents.known.Store(&agentPermission{settings.AgentControl, settings.AgentLogs, settings.AgentSelection})
+		})
+	}
+	may := s.agents.known.Load()
+	if may == nil || giveUp.Err() != nil && !action.away {
 		return agentRefusal("busy", "the window did not answer in time; nothing was done")
 	}
 	switch {
-	case !on:
+	case !may.on:
 		return agentRefusal("disabled", "the user has not turned on \"Let coding agents use lazygitGo\" in Settings > Terminal")
-	case action.group == agentGroupLogs && !logs:
+	case action.group == agentGroupLogs && !may.logs:
 		return agentRefusal("disabled", "the user has not turned on \"Let them read the command log\" in Settings > Terminal")
+	case action.name == "get_selection" && !may.selection:
+		return agentRefusal("disabled", "the user has not turned on \"Let them see what I have selected\" in Settings > Terminal")
 	case action.run == nil:
 		return s.agents.answerAboutTask(ask, end)
 	}

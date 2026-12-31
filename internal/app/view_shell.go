@@ -276,6 +276,9 @@ func (a *app) pageDialogs(overlayTopInset s.Attr) {
 	a.stackSyncModal()
 	a.repositoryPerformanceModal()
 	a.healthModal()
+	if a.notes != nil {
+		a.noteModals()
+	}
 	a.moveCommitsModal()
 	a.checkpointModal()
 	a.stashFormModal()

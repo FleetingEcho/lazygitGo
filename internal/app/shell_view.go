@@ -72,6 +72,7 @@ func (s *shell) surfaceView(chrome float32) {
 					}
 				})
 			})
+			s.agentCardView()
 			s.fileDropOverlayView()
 		})
 	// Shell overlays are made after the page, so they cover the full window

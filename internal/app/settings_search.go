@@ -436,8 +436,8 @@ var settingsChangedFields = map[string][]string{
 	"Terminal font size": {"TerminalFontSize"}, "Terminal font": {"TerminalFont"}, "Terminal font weight": {"TerminalFontWeight"}, "Terminal line spacing": {"TerminalLineHeight"},
 	"When an agent needs you": {"NotifyAgentWaitingOff"}, "When an agent is done": {"NotifyAgentDoneOff"},
 	"When a long command finishes": {"NotifyTerminalCommandsOff"}, "When a program in a terminal asks to": {"NotifyTerminalProgramsOff"},
-	"Let coding agents use lazygitGo": {"AgentControl"}, "Let them read the command log": {"AgentLogs"},
-	"Keep terminals running in the background": {"KeepTerminals"}, "Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"},
+	"Let coding agents use lazygitGo": {"AgentControl"}, "Let them read the command log": {"AgentLogs"}, "Let them see what I have selected": {"AgentSelection"}, "On other machines": {"AgentHosts"},
+	"Keep terminals running in the background": {"KeepTerminals"}, "Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"}, "Default terminal position": {"TerminalDock"},
 }
 
 // settingsChangedLabels are the settings whose stored values differ from the

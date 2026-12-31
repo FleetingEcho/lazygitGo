@@ -14,9 +14,12 @@ import (
 const (
 	RecoverySnapshotKind   = "recovery"
 	CheckpointSnapshotKind = "checkpoint"
-	recoveryRefPrefix      = "refs/lazygitgo/recovery/"
-	checkpointRefPrefix    = "refs/lazygitgo/checkpoints/"
-	recoveryLifetime       = 7 * 24 * time.Hour
+	// AgentSnapshotKind is a checkpoint a coding agent made. Those are pruned.
+	AgentSnapshotKind   = "agent"
+	recoveryRefPrefix   = "refs/lazygitgo/recovery/"
+	checkpointRefPrefix = "refs/lazygitgo/checkpoints/"
+	agentRefPrefix      = "refs/lazygitgo/agent-checkpoints/"
+	recoveryLifetime    = 7 * 24 * time.Hour
 )
 
 // recoveryKeep is how many recovery points a checkout keeps. It is a variable
@@ -57,6 +60,8 @@ func workSnapshotRef(kind, id string) (string, error) {
 		return recoveryRefPrefix + id, nil
 	case CheckpointSnapshotKind:
 		return checkpointRefPrefix + id, nil
+	case AgentSnapshotKind:
+		return agentRefPrefix + id, nil
 	default:
 		return "", fmt.Errorf("unknown snapshot kind %q", kind)
 	}
@@ -66,7 +71,7 @@ func workSnapshotRef(kind, id string) (string, error) {
 // publishes it under a hidden lazygitGo ref instead of refs/stash and never cleans
 // the working tree. A failed capture therefore cannot destroy user work.
 func (s *gitSession) captureWorkSnapshot(ctx context.Context, kind, name string) (WorkSnapshot, error) {
-	if kind == CheckpointSnapshotKind {
+	if kind == CheckpointSnapshotKind || kind == AgentSnapshotKind {
 		// Checkpoints are long-lived and a mirror push would publish them, so
 		// they never contain ignored files (often .env and keys) or .git/config
 		// (which may hold credentials). Untracked, non-ignored files are kept.
@@ -413,7 +418,7 @@ func (s *gitSession) WorkSnapshots(ctx context.Context) ([]WorkSnapshot, error) 
 		return nil, err
 	}
 	format := "%(refname)%00%(objectname)%00%(creatordate:unix)%00%(contents:subject)"
-	output, err := s.cmd.New([]string{"git", "for-each-ref", "--format=" + format, recoveryRefPrefix, checkpointRefPrefix}).RunWithOutput()
+	output, err := s.cmd.New([]string{"git", "for-each-ref", "--format=" + format, recoveryRefPrefix, checkpointRefPrefix, agentRefPrefix}).RunWithOutput()
 	if err != nil {
 		return nil, fmt.Errorf("list recovery: %w: %s", err, strings.TrimSpace(output))
 	}
@@ -432,6 +437,8 @@ func (s *gitSession) WorkSnapshots(ctx context.Context) ([]WorkSnapshot, error) 
 			kind, id = RecoverySnapshotKind, strings.TrimPrefix(fields[0], recoveryRefPrefix)
 		case strings.HasPrefix(fields[0], checkpointRefPrefix):
 			kind, id = CheckpointSnapshotKind, strings.TrimPrefix(fields[0], checkpointRefPrefix)
+		case strings.HasPrefix(fields[0], agentRefPrefix):
+			kind, id = AgentSnapshotKind, strings.TrimPrefix(fields[0], agentRefPrefix)
 		default:
 			continue
 		}

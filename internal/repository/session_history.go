@@ -972,6 +972,7 @@ func appendInternalCommitDecorations(args []string) []string {
 		"--decorate-refs=refs/tags/*",
 		"--decorate-refs=refs/lazygitgo/recovery/*",
 		"--decorate-refs=refs/lazygitgo/checkpoints/*",
+		"--decorate-refs="+agentRefPrefix+"*",
 	)
 }
 
@@ -979,7 +980,7 @@ func commitLogRecoveryPoint(decorations string) bool {
 	for _, decoration := range strings.Split(decorations, ",") {
 		decoration = strings.TrimSpace(decoration)
 		if strings.HasPrefix(decoration, "refs/lazygitgo/recovery/") ||
-			strings.HasPrefix(decoration, "refs/lazygitgo/checkpoints/") {
+			strings.HasPrefix(decoration, "refs/lazygitgo/checkpoints/") || strings.HasPrefix(decoration, agentRefPrefix) {
 			return true
 		}
 	}

@@ -39,6 +39,8 @@ type appToast struct {
 	// unexplained says the app does not know why it failed, so the failure may be
 	// its own: the notice offers to report it.
 	unexplained bool
+	// command is the ID of the logged command that failed, 0 when none is known.
+	command uint64
 }
 
 // appToastAction adds a secondary action, such as Details beside Reveal,
@@ -129,6 +131,14 @@ func (a *app) notifyTranslated(kind, title, description string) {
 // holds the command and the rest of its output. A known recovery becomes the
 // primary action instead of leaving the user to find it in Git's output.
 func (a *app) notifyError(err error, targets ...commandLogFailureTarget) {
+	if len(targets) > 0 {
+		before := len(a.pendingToasts)
+		defer func() {
+			for i := min(before, len(a.pendingToasts)); i < len(a.pendingToasts); i++ {
+				a.pendingToasts[i].command = targets[0].id
+			}
+		}()
+	}
 	if err == nil {
 		return
 	}

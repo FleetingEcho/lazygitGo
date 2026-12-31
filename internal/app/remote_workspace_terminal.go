@@ -7,6 +7,7 @@ import (
 	"math"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agents"
@@ -35,10 +36,34 @@ type remoteTerminalConn struct {
 	// source and sink stand in for the terminal in tests.
 	source io.Reader
 	sink   io.Writer
+
+	closing sync.Mutex
+	closed  bool
+	after   []func()
+}
+
+// afterClose has fn called when the terminal closes, at once if it has.
+func (c *remoteTerminalConn) afterClose(fn func()) {
+	c.closing.Lock()
+	closed := c.closed
+	if !closed {
+		c.after = append(c.after, fn)
+	}
+	c.closing.Unlock()
+	if closed {
+		fn()
+	}
 }
 
 func (c *remoteTerminalConn) ExitStatus() (int, bool) { return c.terminal.ExitStatus() }
 func (c *remoteTerminalConn) Close() error {
+	c.closing.Lock()
+	after := c.after
+	c.closed, c.after = true, nil
+	c.closing.Unlock()
+	for _, fn := range after {
+		fn()
+	}
 	err := c.terminal.Close()
 	if c.lease != nil {
 		err = errors.Join(err, c.lease.Close())

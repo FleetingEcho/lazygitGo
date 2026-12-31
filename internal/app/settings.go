@@ -393,6 +393,11 @@ type appSettings struct {
 	// lets them read the command log too.
 	AgentControl bool `json:"agentControl,omitempty"`
 	AgentLogs    bool `json:"agentLogs,omitempty"`
+	// AgentSelection lets them read what the user has chosen, code included.
+	AgentSelection bool `json:"agentSelection,omitempty"`
+	// AgentHosts are the connections whose agents may use their terminal's
+	// repository here.
+	AgentHosts []string `json:"agentHosts,omitempty"`
 	// CopyToastsOff copies without saying so.
 	CopyToastsOff bool `json:"copyToastsOff,omitempty"`
 	// AgentSoundsOff keeps quiet when an agent needs the user or is done.

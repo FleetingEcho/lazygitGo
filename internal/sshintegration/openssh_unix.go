@@ -97,7 +97,7 @@ func startOpenSSH(t testing.TB) *Server {
 		"StrictModes yes",
 		"PermitRootLogin no",
 		"AllowUsers " + current.Username,
-		"AllowTcpForwarding no",
+		"AllowTcpForwarding remote",
 		"AllowAgentForwarding no",
 		"X11Forwarding no",
 		"PermitTunnel no",

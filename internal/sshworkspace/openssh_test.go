@@ -103,6 +103,9 @@ func TestLocalOpenSSHWorkspace(t *testing.T) {
 	t.Run("large file", func(t *testing.T) {
 		testOpenSSHLargeFile(t, ctx, client, remoteRoot)
 	})
+	t.Run("coding agents reach the app", func(t *testing.T) {
+		testOpenSSHAgents(t, ctx, client)
+	})
 	t.Run("terminal input output and resize", func(t *testing.T) {
 		testOpenSSHTerminal(t, ctx, client)
 	})

@@ -334,12 +334,7 @@ func commandLogAction(c *agentCall) (any, error) {
 		if want := strings.ToLower(args.Contains); want != "" && !strings.Contains(strings.ToLower(entry.Command+"\n"+entry.Output), want) {
 			continue
 		}
-		told := agentCommand{At: entry.At.Format(time.RFC3339), Command: shorten(redactDiagnostics(entry.Command), agentLogOutput),
-			Failed: entry.Failed, Running: entry.Running, Seconds: float64(took.Milliseconds()) / 1000}
-		told.Output = strings.TrimSpace(redactDiagnostics(entry.Output))
-		if runes := []rune(told.Output); len(runes) > agentLogOutput {
-			told.Output, told.Cut = string(runes[len(runes)-agentLogOutput:]), true
-		}
+		told := agentCommandOf(entry)
 		size := len(told.Command) + len(told.Output)
 		if len(result.Commands) >= limit || total+size > agentLogTotal {
 			result.Omitted++

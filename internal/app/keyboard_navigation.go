@@ -833,6 +833,7 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 		if state == a.diffState || state == a.diffEdit.diff {
 			changed = a.configureHunkActions(state) || changed
 		}
+		changed = a.placeNotes(state) || changed
 		return changed
 	}
 	configure()
@@ -882,7 +883,15 @@ func (a *app) keyboardDiffViewerBody(state *editor.DiffState, override string) u
 		if state == a.commitDiffState && a.historyDiffTarget != nil {
 			leaveDiffScrolled(state)
 		}
+		if a.changesTargetShown(state) {
+			leaveDiffScrolled(state)
+		}
 		revealChange(state, e)
+		if a.changesTargetShown(state) && state.ViewportHeight() > 0 {
+			state.SetScrollY(state.LineTop(editor.DiffNew, a.changesDiffTarget.line-1))
+			a.changesDiffTarget = nil
+			e.Repaint()
+		}
 		if state != a.commitDiffState {
 			return
 		}

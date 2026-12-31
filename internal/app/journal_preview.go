@@ -168,7 +168,9 @@ func (a *app) journalEntries() []journalRow {
 	for _, snapshot := range a.snapshot.WorkSnapshots {
 		row := journalRow{id: snapshot.PreviewID(), at: snapshot.CreatedAt, title: snapshot.Name, kind: journalCheckpoint,
 			snapshot: snapshot, status: tr("Checkpoint")}
-		if snapshot.Kind != repository.CheckpointSnapshotKind {
+		if snapshot.Kind == repository.AgentSnapshotKind {
+			row.status = tr("Agent checkpoint")
+		} else if snapshot.Kind != repository.CheckpointSnapshotKind {
 			// The points of an operation are its own Before and After.
 			if owned[snapshot.ID] {
 				continue

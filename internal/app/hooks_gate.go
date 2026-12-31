@@ -122,6 +122,11 @@ func (a *app) activePushHooks(branch string) []hooks.Hook {
 // evaluatePushHooks reads the facts the hooks need, once, and runs them.
 func (a *app) evaluatePushHooks(ctx context.Context, session repository.PushHookSession, active []hooks.Hook,
 	req repository.PushHookRequest, root string, remote bool) (hooks.Facts, hooks.Result, error) {
+	return judgePush(ctx, session, active, req, root, hookCommandRunner(root, remote))
+}
+
+func judgePush(ctx context.Context, session repository.PushHookSession, active []hooks.Hook,
+	req repository.PushHookRequest, root string, run hooks.Runner) (hooks.Facts, hooks.Result, error) {
 	needs := hooks.NeedsOf(active)
 	req.Behind, req.Diff, req.Body, req.Paths, req.Sizes = needs.Behind, needs.Diff, needs.Body, needs.Paths, needs.Sizes
 	req.History, req.HistoryPaths = needs.History, needs.HistoryPaths
@@ -130,7 +135,7 @@ func (a *app) evaluatePushHooks(ctx context.Context, session repository.PushHook
 		return facts, hooks.Result{}, err
 	}
 	facts.Root = root
-	return facts, hooks.Evaluate(ctx, active, facts, hookCommandRunner(root, remote)), nil
+	return facts, hooks.Evaluate(ctx, active, facts, run), nil
 }
 
 // hookStage is the words of one moment hooks run at: what the dialogs and the
@@ -246,6 +251,11 @@ func (a *app) activeCommitHooks(branch string) []hooks.Hook {
 // evaluateCommitHooks reads the facts a commit is judged by, and runs the hooks.
 func (a *app) evaluateCommitHooks(ctx context.Context, session repository.CommitHookSession, active []hooks.Hook,
 	subject, body, root string, remote bool) (hooks.Facts, hooks.Result, error) {
+	return judgeCommit(ctx, session, active, subject, body, root, hookCommandRunner(root, remote))
+}
+
+func judgeCommit(ctx context.Context, session repository.CommitHookSession, active []hooks.Hook,
+	subject, body, root string, run hooks.Runner) (hooks.Facts, hooks.Result, error) {
 	needs := hooks.NeedsOf(active)
 	facts, err := session.CommitHookFacts(ctx, repository.CommitHookRequest{Subject: subject, Body: body, Diff: needs.Diff, Paths: needs.Paths, Sizes: needs.Sizes,
 		History: needs.History, HistoryPaths: needs.HistoryPaths})
@@ -253,7 +263,7 @@ func (a *app) evaluateCommitHooks(ctx context.Context, session repository.Commit
 		return facts, hooks.Result{}, err
 	}
 	facts.Root = root
-	return facts, hooks.Evaluate(ctx, active, facts, hookCommandRunner(root, remote)), nil
+	return facts, hooks.Evaluate(ctx, active, facts, run), nil
 }
 
 // guardCommit runs the pre-commit hooks over the staged changes and the

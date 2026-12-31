@@ -1423,6 +1423,7 @@ func (a *app) ownDialogOpen(includeDiffFullscreen, inline bool) bool {
 		a.settingsUI.open ||
 		a.keybindingsOpen || a.docsOpen || a.whatsNewOpen || a.commandLine.open || a.effectEditor.open || a.effectsManagerOpen ||
 		a.commandLogOpen ||
+		a.noteDraft.open || a.noteListOpen ||
 		a.commandPromptOpen ||
 		a.patchPreviewOpen ||
 		a.stackSync.open ||

@@ -236,6 +236,8 @@ func nativeWindowActivity(win *mygo.Window) windowActivity {
 type shell struct {
 	uiState
 
+	notes noteStore
+
 	newYear newYearShow
 
 	nativeHelpItem *mygo.MenuItem
@@ -537,6 +539,11 @@ func (s *shell) newTab(path string) *tab {
 	a.terminalsLeft = s.terminalsLeft
 	a.cardOf = func() *terminalsCard { return &s.terminals.card }
 	a.shareSettings = func() { s.shareCardSettings(a) }
+	if s.notes.path == "" {
+		s.notes.path = filepath.Join(a.dataDir(), "agent-notes.json")
+	}
+	a.notes = &s.notes
+	a.agentWindow = s
 	a.playNewYear = s.playNewYear
 	a.showOwnTab = func() {
 		if t := s.tabOf(a); t != nil {

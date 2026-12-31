@@ -25,6 +25,8 @@ type notificationRecord struct {
 	system                           bool
 	at                               time.Time
 	source, kind, title, description string
+	// command is as in appToast.
+	command uint64
 }
 
 func (h *notificationHistory) record(at time.Time, source string, toast appToast, replaced int) notificationRecord {
@@ -36,7 +38,8 @@ func (h *notificationHistory) record(at time.Time, source string, toast appToast
 	h.seq++
 	record := notificationRecord{
 		seq: h.seq, at: at, kind: toast.kind, source: repository.RedactSecrets(source),
-		title: repository.RedactSecrets(toast.title), description: repository.RedactSecrets(toast.description),
+		command: toast.command,
+		title:   repository.RedactSecrets(toast.title), description: repository.RedactSecrets(toast.description),
 	}
 	h.records = append(h.records, record)
 	if len(h.records) > notificationHistoryLimit {

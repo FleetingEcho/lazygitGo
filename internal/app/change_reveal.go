@@ -29,8 +29,14 @@ func (a *app) revealMovedChange(selected repositorySelection, before []repositor
 	if !was || !is || old.Staged == file.Staged && old.Unstaged == file.Unstaged {
 		return
 	}
+	a.revealChangeRow(file, selected.staged)
+}
+
+// revealChangeRow chooses a file of the Changes lists and has them scroll to it.
+// It is false where a search or a filter leaves the file out.
+func (a *app) revealChangeRow(file repository.File, staged bool) bool {
 	// The side it was chosen on, if it is still there, else the other.
-	row := changeRow{file: file, staged: selected.staged, merge: file.HasMergeConflicts}
+	row := changeRow{file: file, staged: staged, merge: file.HasMergeConflicts}
 	if row.staged && !file.Staged || !row.staged && !file.Unstaged {
 		row.staged = !row.staged
 	}
@@ -48,10 +54,11 @@ func (a *app) revealMovedChange(selected repositorySelection, before []repositor
 	a.changeRows = a.changeRowsFrom(a.snapshot.Files)
 	index := changeRowIndex(a.changeRows, file.Path, row.staged)
 	if index < 0 {
-		return // a search or a filter leaves it out
+		return false
 	}
 	a.selectedFile = index
 	a.changeReveal = list
+	return true
 }
 
 // scrollToMovedChange scrolls to the file revealMovedChange followed. It runs
@@ -66,5 +73,21 @@ func (a *app) scrollToMovedChange() {
 	if _, base, _ := a.changeSectionRows(list); base >= 0 && a.selectedFile >= base {
 		list.ScrollTo(a.selectedFile-base, s.Center)
 		redraw()
+	}
+}
+
+// showChangedFile goes to a file of the Changes page: the folders around it are
+// opened, and a search or a filter that leaves it out is cleared.
+func (a *app) showChangedFile(name string) {
+	a.setWorkspaceTab(sectionChanges)
+	at := slices.IndexFunc(a.snapshot.Files, func(f repository.File) bool { return f.Path == name })
+	if at < 0 {
+		return
+	}
+	file := a.snapshot.Files[at]
+	if !a.revealChangeRow(file, file.Staged && !file.Unstaged) {
+		a.fileSearch = ""
+		a.clearChangesFileFilters()
+		a.revealChangeRow(file, file.Staged && !file.Unstaged)
 	}
 }

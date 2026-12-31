@@ -61,7 +61,8 @@ func Serve(conn net.Conn) error {
 		return err
 	}
 	defer transport.Close()
-	go ssh.DiscardRequests(requests)
+	sockets := &listeners{transport: transport}
+	safego.Go(func() { sockets.serve(requests) })
 
 	// What is being connected to is given up with the connection.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -96,6 +97,9 @@ func Serve(conn net.Conn) error {
 	sessions.Wait()
 	return nil
 }
+
+// HelperVariable is that of sshworkspace, which this small program leaves out.
+const HelperVariable = "LAZYGITGO_HELPER"
 
 type server struct{ home string }
 
@@ -267,6 +271,9 @@ func (s *server) command(line string, environment []string) *exec.Cmd {
 	}
 	command.Dir = s.home
 	command.Env = append(os.Environ(), "SHELL="+shell, "HOME="+s.home)
+	if program, err := os.Executable(); err == nil {
+		command.Env = append(command.Env, HelperVariable+"="+program)
+	}
 	command.Env = append(command.Env, environment...)
 	return command
 }

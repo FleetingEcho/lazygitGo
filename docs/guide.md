@@ -291,20 +291,6 @@ What arranges tabs, splits and workspaces needs the open window, and fails with
 `no_foreground_client` without one. It leaves what the window shows as it is,
 unless you add `--focus`.
 
-### Let a coding agent show you something
-
-A coding agent can open a comparison or the Graph in the window you have open,
-over MCP. Turn on **Settings → Terminal → Agents → Let coding agents use
-lazygitGo**, copy the line for Claude Code or the JSON for another agent from the
-same place, and start the agent again. It then has `show_compare`, `show_graph`
-and, with **Let them read the command log**, `get_command_log`.
-
-- It changes nothing in your repositories. It uses the repository it was started
-  in, with its worktrees, and asks you about any other.
-- While you write, or have a dialog open, it leaves a notification instead;
-  **Show** opens the page. **Back** returns to where you were.
-- A repository over SSH, in WSL or in a container has to be open already.
-
 A target is an agent's name, its `pane_id`, or its kind, such as `claude` or
 `codex`, while only one of that kind runs. `$LAZYGITGO_PANE_ID` has the `pane_id`
 inside a terminal. `--timeout` is in milliseconds; without it a wait has no end.
@@ -318,6 +304,39 @@ refused with `agent_blocked` while the agent asks something. Terminals over SSH,
 and any while **Keep terminals running in the background** is off, are not
 reached; terminals that an older version started can be listed, and need a new
 one for the rest.
+
+### Let a coding agent use the app
+
+A coding agent can use the window you have open, over MCP. Turn on **Settings →
+Terminal → Agents → Let coding agents use lazygitGo**, copy the line for Claude
+Code or the JSON for another agent from the same place, and start the agent again.
+You can then ask it, for example, to:
+
+- show you a commit, a comparison, the Graph, a file's history, a pull request or
+  an issue, or to walk you through a change step by step;
+- find out why the app reported an error or is slow (needs **Let them read the
+  command log**);
+- change a setting, or the level of the safety journal;
+- fill in a commit message, a new pull request, a rebase plan or a hook for you to
+  check and confirm;
+- try your hooks, or keep a checkpoint you can restore, before it changes files;
+- ask you to review its changes. Press **+** beside a line of a diff to leave it a
+  note, and answer on the card in the corner.
+
+What to know:
+
+- It runs no commit, push, rebase or merge through the app. It uses the repository
+  it was started in, with its worktrees, and asks you about any other.
+- While you write, or have a dialog open, it leaves a notification instead;
+  **Show** opens the page. **Back** returns to where you were.
+- Turning a hook off, changing the safety journal and running the commands of
+  hooks need your yes. Other settings change at once, with **Undo**.
+- Notes stay on this computer, outside the repository. **Notes on code** in the
+  command palette lists them.
+- An agent on an SSH host or in a container gets in only from a terminal of the
+  app, once you turn on that connection under **On other machines**. It has that
+  terminal's repository, and neither your settings nor your logs. The SSH server
+  has to allow forwarding, and the host needs Python 3 or socat.
 
 ### Conversations of other agents
 

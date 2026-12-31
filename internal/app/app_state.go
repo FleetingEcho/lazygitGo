@@ -1509,6 +1509,16 @@ type app struct {
 	revealChosenCommit bool
 	codeBlameHover     codeBlameHoverState
 	historyDiffTarget  *historyDiffTarget
+	// agentWindow is the window, for what agents on other machines may do
+	// (agent_gate.go). nil in an app without one.
+	agentWindow *shell
+	// notes are the window's notes on code (agent_notes.go).
+	notes        *noteStore
+	noteHeights  map[string]float32
+	noteDraft    noteDraft
+	noteListOpen bool
+
+	changesDiffTarget *changesDiffTarget
 
 	commitDetailMessage commitMessageDetailState
 	commitSignatures    commitSignatureState

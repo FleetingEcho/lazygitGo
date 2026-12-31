@@ -400,7 +400,7 @@ func TestMCPCommand(t *testing.T) {
 		}
 		return list
 	}
-	if got := names(agentGroupLogs); !slices.Equal(got, []string{"get_command_log", "get_task", "cancel_task"}) {
+	if got := names(agentGroupLogs); !slices.Equal(got, []string{"get_command_log", "get_app_errors", "get_hook_runs", "get_diagnostics", "get_resource_usage", "get_repository_health", "get_task", "cancel_task"}) {
 		t.Errorf("the tools of logs: %q", got)
 	}
 }

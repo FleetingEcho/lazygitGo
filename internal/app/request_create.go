@@ -92,6 +92,14 @@ type newRequestForm struct {
 
 	forking, pushing, sending bool
 	err                       string
+	// made is told of the request once it is there, for an agent that filled the
+	// form in.
+	made *newRequestMade
+}
+
+type newRequestMade struct {
+	done    bool
+	request forge.ChangeRequest
 }
 
 const (
@@ -1233,6 +1241,9 @@ func (a *app) finishNewRequest(request forge.NewRequest, created forge.ChangeReq
 		return
 	}
 	shown, aside := form.open, form.aside
+	if form.made != nil {
+		*form.made = newRequestMade{true, created}
+	}
 	a.resetNewRequest()
 	a.newRequest.aside = aside
 	switch {
