@@ -298,15 +298,26 @@ func (a *app) commandLineDocument(groups []commandLineGroup) {
 	// The caret starts outside the code, whose controls show where it is.
 	doc.SetSelection(0, 0)
 	a.commandLine.doc = doc
+	shown := readingDocument(doc, tr("Commands"), a.settings.BufferFont)
+	services := currentServices()
+	shown.Text().Style(s.MinHeight(0)).OnClick(handler(func() {
+		if line := commandLineAt(doc); line != "" {
+			a.notifyCopied(services, "Command", line)
+		}
+	}))
+}
+
+// readingDocument shows a document in the block editor, read-only.
+func readingDocument(doc *mdeditor.Document, label, font string) mdeditor.View {
 	look := hostedTextTheme()
-	look.CodeFont = cmp.Or(selectedBufferFont(a.settings.BufferFont, 0, 0).Family, "monospace")
+	look.CodeFont = cmp.Or(selectedBufferFont(font, 0, 0).Family, "monospace")
 	shown := mdeditor.Editor(doc, safeMarkdownOptions(mdeditor.Options{
 		Preset:     mdeditor.Simple,
 		Toolbar:    &mdeditor.ToolbarOptions{},
 		ReadOnly:   true,
 		Embedded:   true,
 		NoFind:     true,
-		Label:      tr("Commands"),
+		Label:      label,
 		Theme:      &mdeditor.Theme{RichText: look},
 		FontSize:   ui.Untrack(ui.Current().Theme).FontSize,
 		LineHeight: commitTextLineHeight,
@@ -314,10 +325,5 @@ func (a *app) commandLineDocument(groups []commandLineGroup) {
 	}))
 	shown.Root.Style(s.Grow(0), s.NoShrink(true), s.Height(s.Auto))
 	shown.Element.Style(s.Grow(0), s.NoShrink(true))
-	services := currentServices()
-	shown.Text().Style(s.MinHeight(0)).OnClick(handler(func() {
-		if line := commandLineAt(doc); line != "" {
-			a.notifyCopied(services, "Command", line)
-		}
-	}))
+	return shown
 }

@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/datadir"
@@ -27,8 +28,8 @@ import (
 const mcpUsage = `usage:
   lazygitgo mcp serve [--tools common | show,find,app,logs,guard,prepare,ask]
       let a coding agent use the open window, over MCP on its standard input
-      and output. Agents start it themselves; Settings > Terminal has the lines
-      for their configuration, and the switch that allows it.
+      and output. Agents start it themselves; MCP at the bottom of the home page
+      adds it to them, and has the switch that allows it.
       common is show,find,ask: fewer tools, for a model with a small context.
 `
 
@@ -112,9 +113,18 @@ func newAgentBridge(data string) agentBridge {
 }
 
 func (b agentBridge) server(groups []string) *mcpserver.Server {
-	return agentServer(mcpInstructions, func(action agentAction) bool {
+	var name atomic.Pointer[string]
+	server := agentServer(mcpInstructions, func(action agentAction) bool {
 		return action.group == agentGroupTasks || slices.Contains(groups, action.group)
-	}, b.ask)
+	}, func(ctx context.Context, tool string, arguments json.RawMessage) agentAnswer {
+		from := b
+		if client := name.Load(); client != nil {
+			from.caller.Agent = *client
+		}
+		return from.ask(ctx, tool, arguments)
+	})
+	server.Greet = func(client string) { name.Store(&client) }
+	return server
 }
 
 // agentServer has the tools that offered lets through, and answers with ask.

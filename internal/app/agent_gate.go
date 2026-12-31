@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -173,10 +174,17 @@ const mcpRemoteInstructions = "lazygitGo is a Git app on the user's own computer
 // remoteAgentServer is `mcp serve` for one agent on another machine.
 func (sh *shell) remoteAgentServer(repo string) *mcpserver.Server {
 	caller := agentCaller{Session: rand.Text(), Folder: repo, bound: repo}
-	return agentServer(mcpRemoteInstructions, func(action agentAction) bool { return action.reachable() },
+	var name atomic.Pointer[string]
+	server := agentServer(mcpRemoteInstructions, func(action agentAction) bool { return action.reachable() },
 		func(ctx context.Context, tool string, arguments json.RawMessage) agentAnswer {
-			return sh.answerAgent(agentRequest{Version: agentWireVersion, Action: tool, Args: arguments, Caller: caller, Until: time.Now().Add(agentCallTime(tool)).UnixMilli()})
+			who := caller
+			if client := name.Load(); client != nil {
+				who.Agent = *client
+			}
+			return sh.answerAgent(agentRequest{Version: agentWireVersion, Action: tool, Args: arguments, Caller: who, Until: time.Now().Add(agentCallTime(tool)).UnixMilli()})
 		})
+	server.Greet = func(client string) { name.Store(&client) }
+	return server
 }
 
 // boundTarget is the repository of an agent on another machine. It may name it by

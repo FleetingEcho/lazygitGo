@@ -26,7 +26,7 @@ func integrations() map[string]any {
 	for _, r := range agents.Reporters() {
 		told = append(told, cliIntegrationInfo{r.ID, string(r.State), r.Path})
 	}
-	state, files := agents.GuideState()
+	state, files := agents.Guide.State()
 	for _, file := range files {
 		told = append(told, cliIntegrationInfo{guideIntegration, string(state), file})
 	}
@@ -36,9 +36,9 @@ func integrations() map[string]any {
 func setIntegration(name string, on bool) error {
 	switch {
 	case name == guideIntegration && on:
-		return agents.InstallGuide()
+		return agents.Guide.Install()
 	case name == guideIntegration:
-		return agents.UninstallGuide()
+		return agents.Guide.Uninstall()
 	case on:
 		return agents.InstallReporter(name)
 	}
@@ -62,7 +62,7 @@ type integrationsState struct {
 
 func (i *integrationsState) read() {
 	i.list = agents.Reporters()
-	i.guide, _ = agents.GuideState()
+	i.guide, _ = agents.Guide.State()
 }
 
 func (a *app) integrationsModal() {
@@ -101,7 +101,7 @@ func (a *app) integrationRow(id, name, detail string, state agents.ReporterState
 		install := "Install"
 		if id == guideIntegration {
 			install = "Install skill"
-			_, files := agents.GuideState()
+			_, files := agents.Guide.State()
 			ui.Text(name).Style(s.Shrink(1), s.MinWidth(0))
 			infoBadge(name, append([]string{tr("Teaches agents to open splits and tabs, and to work with other agents, with the lazygitgo command. They use it when you ask for that.")}, files...)...)
 			ui.Spacer()

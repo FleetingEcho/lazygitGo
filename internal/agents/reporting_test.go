@@ -199,17 +199,17 @@ func TestGuideComesAndGoes(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(home, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := InstallGuide(); err != nil {
+	if err := Guide.Install(); err != nil {
 		t.Fatal(err)
 	}
-	state, files := GuideState()
+	state, files := Guide.State()
 	if state != ReporterPresent || len(files) != 2 {
 		t.Errorf("%s in %v", state, files)
 	}
-	if err := UninstallGuide(); err != nil {
+	if err := Guide.Uninstall(); err != nil {
 		t.Fatal(err)
 	}
-	if state, _ = GuideState(); state != ReporterAbsent {
+	if state, _ = Guide.State(); state != ReporterAbsent {
 		t.Errorf("after: %s", state)
 	}
 }

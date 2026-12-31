@@ -58,6 +58,7 @@ type app struct {
 	homeListRect ui.Rect
 	// commandLine is the dialog with what the lazygitgo command can do.
 	commandLine        commandLineState
+	agentDialog        agentDialog
 	languageFiles      languageFilesState
 	terminalInstalling bool
 	// installTerminalCommand installs the macOS terminal command, asking for

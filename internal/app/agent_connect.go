@@ -1,0 +1,367 @@
+package app
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/agents"
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
+)
+
+// What the MCP dialog does: connect the agents of this computer, and look at how
+// they stand.
+
+const (
+	agentProgramWait = 30 * time.Second
+	agentTryWait     = 15 * time.Second
+)
+
+// agentTools finds and runs the agents' programs; tests have their own.
+var agentTools = agents.MCPTools{Find: languageServerLookPath, Run: runAgentProgram}
+
+// agentSettingsTools are agentTools with a place for copies of the settings.
+func (a *app) agentSettingsTools() agents.MCPTools {
+	tools := agentTools
+	if a.pathUserData != "" {
+		tools.Backups = filepath.Join(a.pathUserData, "agent-backups")
+	}
+	return tools
+}
+
+// tryAgentServer starts the server as an agent would.
+var tryAgentServer = tryMCPServer
+
+func runAgentProgram(ctx context.Context, path string, arguments ...string) error {
+	command := agentProgramCommand(ctx, path, arguments...)
+	out, err := command.CombinedOutput()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		if said := strings.TrimSpace(string(out)); said != "" {
+			return errors.New(shorten(redactDiagnostics(said), 600))
+		}
+	}
+	return err
+}
+
+func agentProgramCommand(ctx context.Context, path string, arguments ...string) *exec.Cmd {
+	command := executil.CommandContext(ctx, path, arguments...)
+	command.Env = languageServerCommandEnvironment(os.Environ(), path, nil)
+	// Not in a repository, whose own settings an agent might read.
+	command.Dir, _ = os.UserHomeDir()
+	command.WaitDelay = time.Second
+	return command
+}
+
+// tryMCPServer asks the server for the caller's tasks, which goes all the way to
+// the window and does nothing there.
+func tryMCPServer(ctx context.Context, words []string) error {
+	command := agentProgramCommand(ctx, words[0], words[1:]...)
+	in, err := command.StdinPipe()
+	if err != nil {
+		return err
+	}
+	out, err := command.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := command.Start(); err != nil {
+		return err
+	}
+	defer func() { _ = in.Close(); _ = command.Wait() }()
+	for _, line := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"lazygitGo","version":"1"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}`,
+	} {
+		if _, err := in.Write([]byte(line + "\n")); err != nil {
+			return err
+		}
+	}
+	lines := bufio.NewScanner(out)
+	lines.Buffer(nil, 1<<20)
+	for lines.Scan() {
+		var reply struct {
+			ID     int `json:"id"`
+			Result struct {
+				Content []struct{ Text string }
+			}
+		}
+		if json.Unmarshal(lines.Bytes(), &reply) != nil || reply.ID != 2 || len(reply.Result.Content) == 0 {
+			continue
+		}
+		var answer agentAnswer
+		if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &answer); err != nil {
+			return err
+		}
+		if answer.Error != nil {
+			return answer.Error
+		}
+		return nil
+	}
+	return cmp.Or(ctx.Err(), lines.Err(), errors.New("the server ended without an answer"))
+}
+
+// The pages of the dialog.
+const (
+	agentPageConnect = iota
+	agentPageTools
+	agentPageSkill
+	agentPageUses
+)
+
+type agentDialog struct {
+	open bool
+	page int
+	// guide is the agent whose steps are shown, and group the tools that are, one
+	// more than its place.
+	guide  string
+	group  int
+	filter string
+	// few gives the agents that are added the common tools only.
+	few     bool
+	preview bool
+
+	read bool
+	list []agents.MCPAgent
+	// connected is how many of them reach this lazygitGo.
+	connected int
+	skill     []agents.SkillPlace
+	// failed is why the agent of the guide was not connected.
+	failed error
+	// busy are the agents something is done to, and added those that need a
+	// restart.
+	busy, added map[string]bool
+}
+
+func (a *app) openAgentDialog() {
+	if a.settingsUI.open {
+		a.closeSettings()
+	}
+	a.agentDialog = agentDialog{open: true, busy: map[string]bool{}, added: map[string]bool{}}
+	a.readAgentDialog()
+}
+
+func (a *app) closeAgentDialog() { a.agentDialog.open = false }
+
+func (a *app) readAgentDialog() {
+	safego.Go(func() {
+		list := agentTools.MCPAgents()
+		skill, connected := agents.MCPGuide.Places(), 0
+		for _, agent := range list {
+			if agentStanding(agent.Command) == agentConnected {
+				connected++
+			}
+		}
+		a.update(func() {
+			d := &a.agentDialog
+			d.list, d.connected, d.skill, d.read = list, connected, skill, true
+		})
+	})
+}
+
+// setAgentControl is the switch: with it off every call is refused, and what is
+// under way ends.
+func (a *app) setAgentControl(on bool) {
+	a.settings.AgentControl = on
+	a.settingsChanged()
+	if a.agentWindow != nil {
+		a.agentWindow.keepAgentGates(a.settings)
+		if !on {
+			a.agentWindow.agents.stopAll()
+		}
+	}
+}
+
+// agentServerCommand is what an agent starts.
+func agentServerCommand(few bool) []string {
+	command := []string{agentServerProgram(), "mcp", "serve"}
+	if few {
+		command = append(command, "--tools", "common")
+	}
+	return command
+}
+
+func fewAgentTools(command []string) bool { return slices.Contains(command, "--tools") }
+
+// How an agent stands with the server.
+const (
+	agentMissing   = iota // it does not have it
+	agentMoved            // it starts a file that is gone
+	agentOtherCopy        // it starts another lazygitGo
+	agentConnected
+)
+
+func agentStanding(command []string) int {
+	if len(command) == 0 {
+		return agentMissing
+	}
+	program := agentServerProgram()
+	if command[0] == program {
+		return agentConnected
+	}
+	there, err := filepath.EvalSymlinks(command[0])
+	if err != nil {
+		// A bare name is looked for on the PATH.
+		if there, err = agentTools.Find(command[0]); err != nil {
+			return agentMoved
+		}
+	}
+	mine, err := filepath.EvalSymlinks(program)
+	if err != nil {
+		mine = program
+	}
+	if there == mine || runtime.GOOS == "windows" && strings.EqualFold(there, mine) {
+		return agentConnected
+	}
+	return agentOtherCopy
+}
+
+// onAgent does something to an agent away from the UI thread, one at a time.
+func (a *app) onAgent(agent agents.MCPAgent, wait time.Duration, work func(context.Context) error, after func(error)) {
+	d := &a.agentDialog
+	if d.busy[agent.ID] {
+		return
+	}
+	d.busy[agent.ID] = true
+	busy := d.busy
+	safego.Go(func() {
+		err := errors.New("lazygitGo could not finish this")
+		defer func() {
+			a.update(func() {
+				delete(busy, agent.ID)
+				after(err)
+			})
+			a.readAgentDialog()
+		}()
+		defer safego.Recover()
+		ctx, cancel := context.WithTimeout(context.Background(), wait)
+		defer cancel()
+		err = work(ctx)
+	})
+}
+
+func (a *app) connectAgent(agent agents.MCPAgent) {
+	command, tools := agentServerCommand(a.agentDialog.few), a.agentSettingsTools()
+	added := a.agentDialog.added
+	a.onAgent(agent, agentProgramWait, func(ctx context.Context) error {
+		return tools.ConnectMCP(ctx, agent.ID, command)
+	}, func(err error) {
+		if err != nil {
+			// Nothing more is tried: its steps do the same by hand.
+			d := &a.agentDialog
+			d.page, d.guide, d.failed = agentPageConnect, agent.ID, err
+			if !d.open {
+				a.notify("error", trf("%s could not be connected", agent.Name), agentFailureText(err))
+			}
+			return
+		}
+		added[agent.ID] = true
+	})
+}
+
+func (a *app) disconnectAgent(agent agents.MCPAgent) {
+	added, tools := a.agentDialog.added, a.agentSettingsTools()
+	a.onAgent(agent, agentProgramWait, func(ctx context.Context) error {
+		return tools.DisconnectMCP(ctx, agent.ID)
+	}, func(err error) {
+		if err != nil {
+			a.notify("error", trf("%s could not be disconnected", agent.Name), agentFailureText(err))
+			return
+		}
+		delete(added, agent.ID)
+	})
+}
+
+func (a *app) tryAgent(agent agents.MCPAgent) {
+	command := slices.Clone(agent.Command)
+	a.onAgent(agent, agentTryWait, func(ctx context.Context) error { return tryAgentServer(ctx, command) }, func(err error) {
+		if err != nil {
+			a.notify("error", trf("The connection of %s does not work", agent.Name), safeError(err))
+			return
+		}
+		a.notify("success", trf("The connection of %s works", agent.Name), tr("What it starts reaches this window. If the agent does not see the tools, start it again."))
+	})
+}
+
+// agentFailureText says what went wrong, and what became of the settings.
+func agentFailureText(err error) string {
+	text := safeError(err)
+	var failure *agents.MCPFailure
+	if errors.As(err, &failure) {
+		if failure.Kept != "" {
+			return text + "\n" + trf("Your settings could not be put back. This is the copy made before: %s", failure.Kept)
+		}
+		text += "\n" + tr("Your settings are as they were.")
+	}
+	return text
+}
+
+func (a *app) setAgentSkill(place agents.SkillPlace, on bool) {
+	run := agents.MCPGuide.Take
+	if on {
+		run = agents.MCPGuide.Put
+	}
+	if err := run(place.Files); err != nil {
+		a.notify("error", tr("lazygitGo skill"), safeError(err))
+	}
+	a.agentDialog.skill = agents.MCPGuide.Places()
+}
+
+// agentSteps is how to connect one by hand.
+type agentSteps struct {
+	kind  agents.Kind
+	steps []string
+	// text is what to copy, and shell says that it is a command.
+	text  string
+	shell bool
+}
+
+// agentGuides are the steps for the agents that are not on this computer or
+// cannot be connected in one step, given those that were looked at.
+func agentGuides(list []agents.MCPAgent, few bool, failed string) []agentSteps {
+	command := agentServerCommand(few)
+	put := tr("Put this into it. Keep what is there already.")
+	again := tr("Start it again.")
+	var guides []agentSteps
+	for _, agent := range list {
+		// Where the agent's own command failed, its file is left.
+		if words := agents.MCPAddCommand(agent.ID, command); words != nil && agent.ID != failed {
+			guides = append(guides, agentSteps{agent.Kind, []string{trf("Install %s if it is not there yet.", agent.Name), tr("Run this in a terminal."), again}, shellLine(words), true})
+		} else {
+			guides = append(guides, agentSteps{agent.Kind, []string{trf("Open the file %s, or make it.", agent.File), put, again}, agents.MCPManual(agent.ID, command), false})
+		}
+	}
+	return append(guides,
+		agentSteps{agents.Kind{ID: "vscode", Name: "VS Code"}, []string{tr("Open the command palette and choose “MCP: Open User Configuration”."), put, tr("Choose Start above the entry.")}, agents.MCPEntry("servers", command, "type", "stdio"), false},
+		agentSteps{agents.Kind{ID: "windsurf", Name: "Windsurf"}, []string{trf("Open the file %s, or make it.", filepath.FromSlash("~/.codeium/windsurf/mcp_config.json")), put, again}, agents.MCPEntry("mcpServers", command), false},
+		agentSteps{agents.Kind{ID: "zed", Name: "Zed"}, []string{tr("Open Zed's settings.json."), put, tr("Look under Settings > AI > MCP Servers whether it runs.")}, agents.MCPEntry("context_servers", command), false})
+}
+
+// shellLine is a command to paste into a terminal.
+func shellLine(words []string) string {
+	line := make([]string, len(words))
+	for i, word := range words {
+		if line[i] = word; strings.Trim(word, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:\\") == "" && (runtime.GOOS == "windows" || !strings.Contains(word, `\`)) {
+			continue
+		}
+		if runtime.GOOS == "windows" {
+			line[i] = `"` + word + `"`
+		} else {
+			line[i] = "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
+		}
+	}
+	return strings.Join(line, " ")
+}

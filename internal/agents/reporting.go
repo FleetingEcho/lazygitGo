@@ -425,7 +425,8 @@ func replaceFile(file string, data []byte) error {
 	}
 	defer os.Remove(made.Name())
 	_, err = made.Write(data)
-	err = errors.Join(err, made.Chmod(mode), made.Close())
+	// On the disk before it takes the place of the old one.
+	err = errors.Join(err, made.Chmod(mode), made.Sync(), made.Close())
 	if err != nil {
 		return err
 	}

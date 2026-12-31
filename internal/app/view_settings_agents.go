@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"runtime"
-	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,28 +13,17 @@ import (
 // it.
 func (a *app) agentAccessSettings() {
 	settings := &a.settings
-	choice := func(label, tooltip string, field *bool) {
-		settingsSwitch(label, tooltip, bindFunc(func() bool { return *field }, func(on bool) {
-			*field = on
-			a.settingsChanged()
-			if a.agentWindow != nil {
-				a.agentWindow.keepAgentGates(a.settings)
-			}
-		}))
+	flag := func(field *bool) *ui.Signal[bool] {
+		return bindFunc(func() bool { return *field }, func(on bool) { *field = on; a.settingsChanged() })
 	}
-	choice("Let coding agents use lazygitGo", "An agent such as Claude Code can show you pages here, ask you questions, fill in forms and change some settings. It cannot commit, push or merge through lazygitGo, and asks before it uses a repository it was not started in.",
-		&settings.AgentControl)
+	settingsSwitch("Let coding agents use lazygitGo", "An agent such as Claude Code can show you pages here, ask you questions, fill in forms and change some settings. It cannot commit, push or merge through lazygitGo, and asks before it uses a repository it was not started in.",
+		bindFunc(func() bool { return settings.AgentControl }, a.setAgentControl))
 	ui.Show(liveBool(func() bool { return settings.AgentControl }), func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			choice("Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys", &settings.AgentLogs)
-			choice("Let them see what I have selected", "The page, commit, file and lines you have chosen, with the code", &settings.AgentSelection)
-			settingRow("Connect an agent", "Add this to the agent once and start it again. lazygitGo has to be open when the agent uses it.", func() {
-				program := agentServerProgram()
-				a.copyForAgents(agentClaudeCommand(program), agentConfiguration(program, "mcp", "serve"))
-			})
-			settingRow("Connect an agent with fewer tools", "For a model with a small context: it can show you pages, read pull requests, issues and CI logs, and ask you, but not change settings, read logs of the app or fill in forms.", func() {
-				program := agentServerProgram()
-				a.copyForAgents(agentClaudeCommand(program)+" --tools common", agentConfiguration(program, "mcp", "serve", "--tools", "common"))
+			settingsSwitch("Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys", flag(&settings.AgentLogs))
+			settingsSwitch("Let them see what I have selected", "The page, commit, file and lines you have chosen, with the code", flag(&settings.AgentSelection))
+			settingRow("Connect an agent", "Add lazygitGo to Claude Code, Codex, OpenCode, Pi and others in one step, see what the tools do, and what agents did lately.", func() {
+				navButton(tr("Connect coding agents")).OnClick(handler(a.openAgentDialog))
 			})
 			a.agentHostSettings()
 		})
@@ -59,14 +47,6 @@ func agentServerProgram() string {
 		return "lazygitgo"
 	}
 	return program
-}
-
-func agentClaudeCommand(program string) string {
-	quoted := `"` + program + `"`
-	if runtime.GOOS != "windows" {
-		quoted = "'" + strings.ReplaceAll(program, "'", `'\''`) + "'"
-	}
-	return "claude mcp add --scope user lazygitgo -- " + quoted + " mcp serve"
 }
 
 func agentConfiguration(program string, arguments ...string) string {

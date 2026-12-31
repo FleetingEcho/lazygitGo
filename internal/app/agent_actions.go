@@ -502,6 +502,8 @@ type agentCaller struct {
 	// is one of the app's.
 	Folder string `json:"folder"`
 	Pane   string `json:"pane,omitempty"`
+	// Agent is what the agent's program calls itself. It is only shown.
+	Agent string `json:"agent,omitempty"`
 	// own is the app itself, which needs no permission.
 	own bool
 	// bound is the one repository of an agent on another machine. It is never

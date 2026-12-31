@@ -307,10 +307,26 @@ one for the rest.
 
 ### Let a coding agent use the app
 
-A coding agent can use the window you have open, over MCP. Turn on **Settings →
-Terminal → Agents → Let coding agents use lazygitGo**, copy the line for Claude
-Code or the JSON for another agent from the same place, and start the agent again.
-You can then ask it, for example, to:
+A coding agent can use the window you have open, over MCP. Choose **MCP** at the
+bottom of Home, or run **Connect coding agents** in the Command Palette. The dot is
+green while MCP is running. In the dialog:
+
+- the switch starts and stops MCP. Stopping it refuses every call at once and ends
+  what agents have under way. It is off at first;
+- **Connect** adds lazygitGo to Claude Code, Codex, OpenCode, Pi, Gemini CLI, GitHub
+  Copilot or Cursor. Start the agent again afterwards. It can also test, repair and
+  remove a connection. For VS Code, Windsurf, Zed and others it shows the steps;
+- **Tools** says what each tool does, with something to tell your agent;
+- **Skill** teaches agents when to use the tools. Install it for all of them, or for
+  one;
+- **Recent calls** lists what agents did since lazygitGo was opened.
+
+Before an agent's settings change, lazygitGo keeps a copy in `agent-backups` in its
+data folder, the last five for each agent. It then checks that nothing else in the
+settings changed. If anything did, or adding fails, it puts the settings back, stops,
+and shows you the steps to add it yourself. A file it cannot read is left alone.
+
+You can then ask the agent, for example, to:
 
 - open the project it works in, which starts lazygitGo if it is closed;
 - show you a commit, a comparison, the Graph, a file's history, a pull request or

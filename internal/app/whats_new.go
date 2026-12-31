@@ -37,6 +37,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
+		{id: "connect-agents", title: "Connect your coding agents in one step", text: "MCP at the bottom of Home adds lazygitGo to Claude Code, Codex, OpenCode, Pi and others. Look up what each tool does, install the skill, and see what your agents did lately. It is off until you start it.",
+			icon: plugIcon, try: func(a *app) { a.openAgentDialog() }},
 		{id: "local-files-safer", title: "Your local files are safer", text: "A pull, a merge or another Git action now stops before it would replace a file that Git ignores, such as your local settings, and tells you its name. Files you delete in the Editor go to your system's trash.",
 			icon: folderIcon},
 		{id: "better-graph", title: "The Graph is faster and easier to use", text: "In a large repository the Graph opens sooner, and it now shows every branch from the start. Highlighting your branch takes you straight to it, even thousands of commits down. One click hides merge commits, and another takes you back to the top.",

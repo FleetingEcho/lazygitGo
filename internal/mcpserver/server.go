@@ -44,6 +44,8 @@ type Server struct {
 	// Call uses a tool and returns the text for the model, and whether it failed.
 	// Its context ends when the client no longer wants the answer.
 	Call func(ctx context.Context, tool string, arguments json.RawMessage) (text string, failed bool)
+	// Greet is told what the client calls itself, before any call. It may be nil.
+	Greet func(client string)
 }
 
 type message struct {
@@ -165,8 +167,14 @@ func (c *connection) take(ctx context.Context, line []byte, running *sync.WaitGr
 	case "initialize":
 		var about struct {
 			Version string `json:"protocolVersion"`
+			Client  struct {
+				Name string `json:"name"`
+			} `json:"clientInfo"`
 		}
 		_ = json.Unmarshal(ask.Params, &about)
+		if c.Greet != nil {
+			c.Greet(about.Client.Name)
+		}
 		version := about.Version
 		if !slices.Contains(versions, version) {
 			version = versions[len(versions)-1]

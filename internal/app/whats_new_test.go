@@ -86,10 +86,9 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	(&fakeHost{}).use(t)
 	const flit = "Flit, our own code search engine, is faster"
 	a, tt := newsPicker(t, true)
-	opened := false
-	a.openTerminalsPage = func() { opened = true }
-	// One of those Home shows, which leads to the terminals.
-	first := whatsNew()[slices.IndexFunc(whatsNew(), func(feature featureNews) bool { return feature.id == "panel-tab-order" })]
+	withAgentPrograms(t, nil, nil)
+	// One of those Home shows, which leads to a dialog.
+	first := whatsNew()[slices.IndexFunc(whatsNew(), func(feature featureNews) bool { return feature.id == "connect-agents" })]
 	if !tt.HasText(first.title) {
 		t.Fatalf("no news on Home: %q", tt.Texts())
 	}
@@ -100,9 +99,10 @@ func TestHomeTellsOfNewFeaturesOnce(t *testing.T) {
 	if err := tt.Click("Try " + first.title); err != nil {
 		t.Fatal(err)
 	}
-	if !opened {
-		t.Fatal("Try did not open the terminals")
+	if !a.agentDialog.open {
+		t.Fatal("Try did not open the dialog")
 	}
+	a.closeAgentDialog()
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Close what's new"); err != nil {

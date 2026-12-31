@@ -93,6 +93,8 @@ type agentTask struct {
 	hint string
 	// open shows the page the user was offered.
 	open func()
+	// told is the task in the list the user sees.
+	told *agentUse
 }
 
 // agentDesk keeps the tasks and what the user allowed.
@@ -118,6 +120,11 @@ type agentDesk struct {
 	// gates are the remote terminals, by which agents there come in.
 	gates map[*remoteTerminalConn]*agentGate
 
+	// uses are the last calls, the newest last.
+	uses []*agentUse
+	// tell has the window show how they stand. It may be called from anywhere.
+	tell func()
+
 	// known is the permission as last read, for a window that hangs.
 	known atomic.Pointer[agentPermission]
 }
@@ -142,6 +149,7 @@ func (d *agentDesk) set(t *agentTask, status string, result any, failure *agentE
 	}
 	close(t.changed)
 	t.changed = make(chan struct{})
+	d.note(t)
 }
 
 // answer is how the task stands. The desk is locked.
@@ -201,6 +209,7 @@ func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args js
 		d.tasks = map[string]*agentTask{}
 	}
 	d.tasks[t.id] = t
+	d.record(t, s, args)
 	call := &agentCall{shell: s, ctx: ctx, task: t, who: who, args: args}
 	go func() {
 		defer cancel()
@@ -309,7 +318,7 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 	}
 	switch {
 	case !may.on:
-		return agentRefusal("disabled", "the user has not turned on \"Let coding agents use lazygitGo\" in Settings > Terminal")
+		return agentRefusal("disabled", "the user has not started MCP: the button at the bottom of the home page, or \"Let coding agents use lazygitGo\" in Settings > Terminal")
 	case action.group == agentGroupLogs && !may.logs:
 		return agentRefusal("disabled", "the user has not turned on \"Let them read the command log\" in Settings > Terminal")
 	case action.name == "get_selection" && !may.selection:
