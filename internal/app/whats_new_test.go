@@ -297,7 +297,6 @@ func TestTheNewestNewsOpensItsSetting(t *testing.T) {
 		page  int
 		label string
 	}{
-		"toolbar-words":            {settingsPageWorkspace, "Show words on Fetch, Pull and Push"},
 		"custom-formatters":        {settingsPageEditor, "Formatters"},
 		"custom-commit-tags":       {settingsPageBehavior, "Custom commit tags"},
 		"custom-effects":           {settingsPageAppearance, "Background effect"},

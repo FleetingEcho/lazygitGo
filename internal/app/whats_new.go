@@ -35,6 +35,8 @@ const recentNews = 10
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "better-graph", title: "The Graph is faster and easier to use", text: "In a large repository the Graph opens sooner, and it now shows every branch from the start. Highlighting your branch takes you straight to it, even thousands of commits down. One click hides merge commits, and another takes you back to the top.",
+			icon: graphIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
 		{id: "unpushed-commits", title: "See what you have not pushed", text: "An arrow marks each commit that is on no remote branch yet, in every commit list. To light them all at once, right-click a commit and choose Highlight, then Highlight unpushed commits.",
 			icon: pushIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
 		{id: "branch-changes", title: "See all that a branch changed", text: "Highlight this branch's changes, in the same menu, lights only the branch's own commits. The bar above counts how far it is ahead and behind, and a click on the counts compares it with any other branch.",
@@ -45,10 +47,6 @@ func whatsNew() []featureNews {
 			icon: commitIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
 		{id: "amend-last-commit", title: "Fix the last commit in place", text: "Open the arrow beside the commit message and tick Amend last commit: the old message is filled in, ready to edit. A message of several lines can now be pasted too, and its lines after the first become the description.",
 			icon: commitIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionChanges) }},
-		{id: "long-histories", title: "Find your way in a long history", text: "Hide merge commits with one click above the list, and go back to the top once you have scrolled far down. The Graph now shows every branch from the start, whichever you have checked out.",
-			icon: graphIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
-		{id: "toolbar-words", title: "Clearer Fetch, Pull and Push", text: "The three buttons have simpler icons that are easier to tell apart. If you would rather read than guess, a setting shows their names beside them.",
-			icon: fetchIcon, try: func(a *app) { a.trySetting(settingsPageWorkspace, "Show words on Fetch, Pull and Push") }},
 		{id: "github-feedback", title: "Tell us what you think", text: "The GitHub icon in the status bar opens a new issue or a discussion about lazygitGo. If you do not need it, you can hide it from the status bar's menu.",
 			icon: githubIcon},
 		{id: "faster-refresh", title: "Big repositories refresh faster", text: "Checking a local repository for changes now starts Git far less often. You will notice it most in a large repository. There is nothing to turn on.",
