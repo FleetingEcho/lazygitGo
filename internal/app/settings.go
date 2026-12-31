@@ -395,6 +395,9 @@ type appSettings struct {
 	AgentLogs    bool `json:"agentLogs,omitempty"`
 	// AgentSelection lets them read what the user has chosen, code included.
 	AgentSelection bool `json:"agentSelection,omitempty"`
+	// AgentWorkbench lets them, and the AI chats, look through the repositories
+	// of the Workbench without a question for each.
+	AgentWorkbench bool `json:"agentWorkbench,omitempty"`
 	// AgentHosts are the connections whose agents may use their terminal's
 	// repository here.
 	AgentHosts []string `json:"agentHosts,omitempty"`

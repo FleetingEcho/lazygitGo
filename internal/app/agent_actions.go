@@ -33,7 +33,7 @@ type agentAction struct {
 
 // needsUser says that it may leave the user something to answer or to open.
 func (a agentAction) needsUser() bool {
-	return a.group == agentGroupShow || a.group == agentGroupPrepare || a.group != agentGroupFind && a.limit >= agentConfirmLimit
+	return a.group == agentGroupShow || a.group == agentGroupPrepare || a.group == agentGroupWorkbench && !a.reads || a.group != agentGroupFind && a.limit >= agentConfirmLimit
 }
 
 // The groups that `mcp serve --tools` chooses among. Tasks belong to them all.
@@ -46,12 +46,15 @@ const (
 	agentGroupPrepare = "prepare"
 	agentGroupAsk     = "ask"
 	agentGroupTasks   = "tasks"
+	// agentGroupWorkbench is about all the repositories of the Workbench, which
+	// the user allows apart from the rest.
+	agentGroupWorkbench = "workbench"
 )
 
 // agentGroupsCommon are those most agents need, for a model with little room.
 var agentGroupsCommon = []string{agentGroupShow, agentGroupFind, agentGroupAsk}
 
-var agentGroups = []string{agentGroupShow, agentGroupFind, agentGroupApp, agentGroupLogs, agentGroupGuard, agentGroupPrepare, agentGroupAsk}
+var agentGroups = []string{agentGroupShow, agentGroupFind, agentGroupWorkbench, agentGroupApp, agentGroupLogs, agentGroupGuard, agentGroupPrepare, agentGroupAsk}
 
 // agentInput is a schema. What tools share, such as repo, is told once in the
 // server's instructions: the definitions stay in the model's context all the
@@ -258,6 +261,35 @@ func agentActions() []agentAction {
 			help: "Read an issue: description and comments.",
 			input: agentInput([]string{"issue"}, map[string]any{
 				"issue": agentText("Number or web address."), "skip": map[string]any{"type": "integer", "minimum": 0, "description": "Comments to skip, for those counted in more_comments."}, "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "search_workbench", group: agentGroupWorkbench, limit: agentWorkbenchLimit, reads: true, run: searchWorkbenchAction,
+			help: "Find which of all the user's repositories has a branch, open or not, and how it stands. Ahead and behind are as last fetched. Without arguments, an overview of the repositories.",
+			input: agentInput(nil, map[string]any{
+				"words": agentText("Parts of a branch, repository or folder."),
+				"state": map[string]any{"type": "string", "enum": agentWorkbenchStateNames(), "description": "local_only: has no upstream."},
+				"days":  agentLine("Committed to in the last so many days."),
+				"limit": agentMost(agentWorkbenchMost, 50), "skip": map[string]any{"type": "integer", "minimum": 0},
+				"refresh": map[string]any{"type": "boolean", "description": "Count uncommitted files anew."},
+			}),
+		},
+		{
+			name: "list_recent_commits", group: agentGroupWorkbench, limit: agentWorkbenchLimit, reads: true, run: recentCommitsAction,
+			help: "List the latest commits across all the user's repositories, newest first, such as to find where they last worked.",
+			input: agentInput(nil, map[string]any{
+				"author": agentText("Part of a name or email, or \"" + agentAnyone + "\". The user if left out."),
+				"words":  agentText("Part of the message."),
+				"since":  agentText("Date, such as 2026-01-31 or \"2 weeks ago\". " + agentCommitsSince + " if left out."), "until": agentText(""),
+				"limit": agentMost(agentWorkbenchMost, 30),
+			}),
+		},
+		{
+			name: "show_workbench", group: agentGroupWorkbench, limit: agentShowLimit, run: showWorkbenchAction,
+			help: "Open the page of all repositories for the user, narrowed as in search_workbench.",
+			input: agentInput(nil, map[string]any{
+				"words": agentText(""), "state": map[string]any{"type": "string", "enum": agentWorkbenchStateNames()},
+				"repository": agentText("Path of one to select."), "note": agentText(agentNoteHelp),
 			}),
 		},
 		{

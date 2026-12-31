@@ -63,6 +63,7 @@ var aiShared = []string{
 	"search_change_requests", "get_change_request", "get_check_log", "search_issues", "get_issue",
 	"list_hooks", "list_journal", "list_annotations",
 	"get_command_log", "get_app_errors", "get_hook_runs",
+	"search_workbench", "list_recent_commits", "show_workbench",
 	"show_compare", "show_graph", "show_commit", "show_changes", "show_file", "show_file_history", "show_change_request", "show_issue", "show_page",
 	"prepare_commit", "prepare_change_request", "prepare_rebase_plan", "prepare_review",
 }
@@ -76,7 +77,8 @@ func aiTools(chat *aiChat, settings appSettings) []aiTool {
 	}
 	for _, action := range agentActions() {
 		if !slices.Contains(aiShared, action.name) && (action.name != "list_repositories" || chat.Repo != "") ||
-			action.group == agentGroupLogs && !settings.AgentLogs {
+			action.group == agentGroupLogs && !settings.AgentLogs ||
+			action.group == agentGroupWorkbench && (chat.Repo != "" || !settings.AgentWorkbench) {
 			continue
 		}
 		tools = append(tools, aiTool{agentAction: action, offer: action.needsUser()})
@@ -461,6 +463,7 @@ var aiToolWords = map[string]string{
 	"search_issues": "Searched issues", "get_issue": "Read an issue", "list_hooks": "Listed hooks", "list_journal": "Read the safety journal",
 	"list_annotations": "Read the notes on code", "get_command_log": "Read the command log", "get_app_errors": "Read the app's errors",
 	"get_hook_runs": "Read the hook results", "list_repositories": "Listed the open repositories",
+	"search_workbench": "Searched the Workbench", "list_recent_commits": "Looked through recent commits", "show_workbench": "Workbench",
 	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_file": "File",
 	"show_file_history": "File history", "show_change_request": "Pull request", "show_issue": "Issue", "show_page": "Page",
 	"prepare_commit": "Commit message", "prepare_change_request": "New pull request", "prepare_rebase_plan": "Rebase plan", "prepare_review": "Review",

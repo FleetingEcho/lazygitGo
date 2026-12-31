@@ -28,6 +28,8 @@ func (a *app) agentAccessSettings() {
 			a.agentHostSettings()
 		})
 	})
+	// The AI chats go by it too, which need no agent.
+	settingsSwitch("Let agents and AI chats search the Workbench", "Names, folders and branches of all repositories there, how many files are uncommitted, and the subjects and authors of commits, but no code. The model they use gets this.", flag(&settings.AgentWorkbench))
 }
 
 func (a *app) copyForAgents(claude, configuration string) {

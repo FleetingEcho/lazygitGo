@@ -16,6 +16,7 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 | "Open this in lazygitGo" | `open_repository`, with no arguments for the project you are in |
 | You are about to describe a diff, a commit or a history | Show it: `show_changes`, `show_commit`, `show_compare`, `show_file_history` |
 | The user says "this" or "what I selected" | `get_selection` |
+| "Which repository has this branch?", "Where did I last commit?" | `search_workbench`, `list_recent_commits`: they cover all of the user's repositories |
 | You finished changing code | `ask_user_review`, then `prepare_commit` |
 | You need a decision | `ask_user`, after showing what it is about |
 | A pull request has comments to answer | `get_change_request` |

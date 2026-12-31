@@ -53,7 +53,7 @@ type agentListener interface {
 // none of its business.
 func (action agentAction) reachable() bool {
 	switch action.group {
-	case agentGroupApp, agentGroupLogs:
+	case agentGroupApp, agentGroupLogs, agentGroupWorkbench:
 		return false
 	}
 	// The one opens what is on this computer, and what the other writes would run

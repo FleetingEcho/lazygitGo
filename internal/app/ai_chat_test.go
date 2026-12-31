@@ -256,6 +256,14 @@ func TestAIChatOnlyReads(t *testing.T) {
 		t.Errorf("%+v", result)
 	}
 	var names []string
+	isWorkbench := func(tool aiTool) bool { return tool.group == agentGroupWorkbench }
+	if slices.ContainsFunc(aiTools(&aiChat{}, *w.s.currentSettings()), isWorkbench) {
+		t.Error("the Workbench is searched without the user's leave")
+	}
+	w.s.currentSettings().AgentWorkbench = true
+	if slices.ContainsFunc(aiTools(&aiChat{Repo: w.root}, *w.s.currentSettings()), isWorkbench) {
+		t.Error("a chat about one repository searches them all")
+	}
 	for _, repo := range []string{"", w.root} {
 		for _, tool := range aiTools(&aiChat{Repo: repo}, *w.s.currentSettings()) {
 			names = append(names, tool.name)

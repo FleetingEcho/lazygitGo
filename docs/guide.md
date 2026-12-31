@@ -377,6 +377,10 @@ You can then ask the agent, for example, to:
   command log**);
 - read a pull request with its open review threads, an issue, or why a CI check
   failed, and wait for the checks to end;
+- find which of your repositories has a branch or uncommitted files, or where you
+  committed last (needs **Let agents and AI chats search the Workbench**). It covers
+  the repositories in your Workbench, and gives names, branches and commit subjects,
+  no code;
 - change a setting, or the level of the safety journal;
 - fill in a commit message, a new pull request, a review, a rebase plan or a hook for
   you to check and confirm;
@@ -387,7 +391,8 @@ You can then ask the agent, for example, to:
 What to know:
 
 - It runs no commit, push, rebase or merge through the app. It uses the repository
-  it was started in, with its worktrees, and asks you about any other.
+  it was started in, with its worktrees, and asks you about any other. Searching the
+  Workbench is the exception: its own switch allows that, and it is off at first.
 - While you write, or have a dialog open, it leaves a notification instead;
   **Show** opens the page. **Back** returns to where you were.
 - Turning a hook off, turning off the review before a push or the question before

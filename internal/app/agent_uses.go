@@ -121,7 +121,7 @@ func agentUseAbout(args json.RawMessage) (about, repo string) {
 		}
 		return shorten(redactDiagnostics(base+" → "+head), 120), repo
 	}
-	for _, key := range []string{"address", "path", "request", "issue", "commit", "file", "branch", "check", "name", "id", "question", "title", "text"} {
+	for _, key := range []string{"address", "path", "request", "issue", "commit", "file", "branch", "check", "name", "id", "question", "title", "text", "words", "state"} {
 		if value := text(key); value != "" {
 			return shorten(redactDiagnostics(value), 120), repo
 		}

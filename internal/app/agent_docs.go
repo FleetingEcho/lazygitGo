@@ -19,6 +19,7 @@ type agentToolGroup struct {
 var agentToolGroups = []agentToolGroup{
 	{agentGroupShow, "Open and show", "Goes straight to a commit, a comparison or a pull request", "Open this project in lazygitGo", eyeIcon},
 	{agentGroupFind, "Pull requests, issues and CI", "Reads discussions, finds out why checks fail and waits for them", "Why did CI fail?", pullRequestIcon},
+	{agentGroupWorkbench, "All your repositories", "Finds which repository has a branch, and your latest commits", "Which repository did I last commit in?", workbenchIcon},
 	{agentGroupPrepare, "Fill in", "Puts text into the form, and you send it", "Write the commit message for me", editIcon},
 	{agentGroupAsk, "Ask and review", "Asks you to choose, or to approve its changes", "Let me see the changes before you go on", discussionIcon},
 	{agentGroupGuard, "Safeguards", "Tries your hooks and keeps a point to go back to", "Save a checkpoint before you start", hookIcon},
@@ -47,6 +48,9 @@ var agentToolWords = map[string]string{
 	"get_check_log":          "Read why a CI check failed",
 	"wait_for_checks":        "Wait until the CI checks are done",
 	"get_issue":              "Read an issue and its comments",
+	"search_workbench":       "Search the branches and worktrees of all repositories in the Workbench",
+	"list_recent_commits":    "List your latest commits in all repositories in the Workbench",
+	"show_workbench":         "Open the Workbench with what was searched for",
 	"get_command_log":        "Read the Git commands the app ran",
 	"get_app_errors":         "Read the errors the app showed",
 	"get_hook_runs":          "Read what your hooks found lately",

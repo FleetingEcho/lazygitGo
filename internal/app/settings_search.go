@@ -446,7 +446,7 @@ var settingsChangedFields = map[string][]string{
 	"When an agent needs you": {"NotifyAgentWaitingOff"}, "When an agent is done": {"NotifyAgentDoneOff"},
 	"When a long command finishes": {"NotifyTerminalCommandsOff"}, "When a program in a terminal asks to": {"NotifyTerminalProgramsOff"},
 	"AI services": {"AIServices"}, "Default model": {"AIModel"}, "Chats at most": {"AIChats"}, "Answers at once": {"AIAtOnce"},
-	"Let coding agents use lazygitGo": {"AgentControl"}, "Let them read the command log": {"AgentLogs"}, "Let them see what I have selected": {"AgentSelection"}, "On other machines": {"AgentHosts"},
+	"Let coding agents use lazygitGo": {"AgentControl"}, "Let them read the command log": {"AgentLogs"}, "Let them see what I have selected": {"AgentSelection"}, "Let agents and AI chats search the Workbench": {"AgentWorkbench"}, "On other machines": {"AgentHosts"},
 	"Keep terminals running in the background": {"KeepTerminals"}, "Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"}, "Default terminal position": {"TerminalDock"},
 }
 

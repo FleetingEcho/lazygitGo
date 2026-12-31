@@ -130,7 +130,7 @@ type agentDesk struct {
 }
 
 // agentPermission is what the settings let agents do.
-type agentPermission struct{ on, logs, selection bool }
+type agentPermission struct{ on, logs, selection, workbench bool }
 
 func (d *agentDesk) set(t *agentTask, status string, result any, failure *agentError) {
 	d.mu.Lock()
@@ -309,7 +309,7 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 	if ctx.Err() == nil {
 		s.runOnMain(giveUp.Done(), func() {
 			settings := s.currentSettings()
-			s.agents.known.Store(&agentPermission{settings.AgentControl, settings.AgentLogs, settings.AgentSelection})
+			s.agents.known.Store(&agentPermission{settings.AgentControl, settings.AgentLogs, settings.AgentSelection, settings.AgentWorkbench})
 		})
 	}
 	may := s.agents.known.Load()
@@ -323,6 +323,8 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 		return agentRefusal("disabled", "the user has not turned on \"Let them read the command log\" in Settings > Terminal")
 	case action.name == "get_selection" && !may.selection:
 		return agentRefusal("disabled", "the user has not turned on \"Let them see what I have selected\" in Settings > Terminal")
+	case action.group == agentGroupWorkbench && !may.workbench:
+		return agentRefusal("disabled", "the user has not turned on \"Let agents and AI chats search the Workbench\" in Settings > Terminal")
 	case action.run == nil:
 		return s.agents.answerAboutTask(ask, end)
 	}
