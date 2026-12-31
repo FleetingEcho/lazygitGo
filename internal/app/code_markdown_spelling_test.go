@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,5 +113,40 @@ func TestMarkdownBlocksKeepAllTheText(t *testing.T) {
 	}
 	if blocks := markdownBlocks("```\nx\n\ny\n```\n\nz\n"); len(blocks) != 2 {
 		t.Errorf("a fence was split: %q", blocks)
+	}
+}
+
+// Shortcodes show as the emoji GitHub shows, and the file keeps them.
+func TestMarkdownPreviewShowsEmojiShortcodes(t *testing.T) {
+	const source = "# :rocket: Title\n\n* a :tada: star, `:tada:` and :nosuchemoji:\n\nEnd\n"
+	h := menuTestApp(t)
+	state, err := h.app.codeMarkdownState(&codeDocument{path: "README.md"}, editor.NewBuffer(source), 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rich := state.doc.Rich()
+	var shown []string
+	for _, p := range rich.Text().Paragraphs() {
+		for _, r := range p.Runs {
+			if a := r.Attributes.Attachment; a != nil && a.Kind == richtext.EmojiObject {
+				shown = append(shown, a.Name)
+			}
+		}
+	}
+	if want := []string{"🚀", "🎉"}; !slices.Equal(shown, want) {
+		t.Errorf("emoji %q, want %q", shown, want)
+	}
+	// An edit beside one, and one in another block.
+	for _, step := range [][2]string{{" Title", " The"}, {"End", "The "}} {
+		text := rich.Text().String()
+		at := len([]rune(text[:strings.Index(text, step[0])]))
+		rich.Edit(func(e *richtext.Edit) { e.ReplaceString(at, at, step[1], richtext.Attributes{}) })
+		if err := state.write(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := strings.NewReplacer(": Title", ": The Title", "End", "The End").Replace(source)
+	if got := state.buffer.String(); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

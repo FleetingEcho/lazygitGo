@@ -139,7 +139,7 @@ func (a *app) codeMarkdownState(document *codeDocument, buffer *editor.Buffer, c
 	if mdx {
 		doc = mdeditor.NewMDXDocument("")
 	}
-	source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, richtext.MarkdownSourceOptions{PreserveSoftBreaks: true, Extensions: true, MDX: mdx})
+	source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, markdownSourceOptions(mdx))
 	if err != nil {
 		return nil, err
 	}

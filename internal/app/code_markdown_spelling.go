@@ -38,8 +38,7 @@ func (m *markdownSpelling) meaningOf(markdown string) (string, bool) {
 	if m.mdx {
 		doc = mdeditor.NewMDXDocument("")
 	}
-	source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil,
-		richtext.MarkdownSourceOptions{PreserveSoftBreaks: true, Extensions: true, MDX: m.mdx})
+	source, err := richtext.NewMarkdownSourceWithOptions(doc.Rich(), nil, markdownSourceOptions(m.mdx))
 	if err != nil {
 		return "", false
 	}

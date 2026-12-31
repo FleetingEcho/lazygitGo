@@ -37,7 +37,7 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: "better-graph", title: "The Graph is faster and easier to use", text: "In a large repository the Graph opens sooner, and it now shows every branch from the start. Highlighting your branch takes you straight to it, even thousands of commits down. One click hides merge commits, and another takes you back to the top.",
 			icon: graphIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
-		{id: "better-block-editor", title: "A better BlockNote Editor for Markdown", text: "Notes, tips and warnings now show in their own colors, as on GitHub. Numbered lists keep their first number and count on past code blocks, and README badges stay in one line. Drag across table cells to select them, or paste cells from a spreadsheet.",
+		{id: "better-block-editor", title: "A better BlockNote Editor for Markdown", text: "Notes, tips and warnings now show in their own colors, and shortcodes such as :rocket: as emoji, as on GitHub. Numbered lists keep their first number and count on past code blocks, and README badges stay in one line. Drag across table cells to select them, or paste cells from a spreadsheet.",
 			icon: markdownPreviewIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionCode) }},
 		{id: "unpushed-commits", title: "See what you have not pushed", text: "An arrow marks each commit that is on no remote branch yet, in every commit list. To light them all at once, right-click a commit and choose Highlight, then Highlight unpushed commits.",
 			icon: pushIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
