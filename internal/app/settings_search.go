@@ -239,6 +239,9 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTerminal, "Earlier terminals", "Copies of your tabs, splits and workspaces, for when some were closed by mistake"},
 	{settingsPageTerminal, "Prefix key", "Press it, then one more key, as in tmux: c opens a tab, v and - split, h j k l move, [ is copy mode, ? lists all. The shell no longer gets the prefix unless you press it twice."},
 	{settingsPageTerminal, "Terminal shortcuts", "Keys that work while the keyboard is in a terminal; the defaults are herdr's"},
+	{settingsPageTerminal, "Let coding agents use lazygitGo", "An agent such as Claude Code can open a comparison or the Graph here to show you something. It changes nothing in your repositories, and asks before it uses one it was not started in."},
+	{settingsPageTerminal, "Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys"},
+	{settingsPageTerminal, "Connect an agent", "Add this to the agent once and start it again. lazygitGo has to be open when the agent uses it."},
 	{settingsPageTerminal, "When an agent needs you", "A coding agent asks a question or for permission"},
 	{settingsPageTerminal, "When an agent is done", "A coding agent has finished its work"},
 	{settingsPageTerminal, "When a long command finishes", "A command in a local terminal that took over 10 seconds has ended while you were in another app"},
@@ -344,6 +347,8 @@ var settingsSearchKeywords = map[string]string{
 	"Fade the splits you are not in":                     "dim inactive pane focus veil opacity",
 	"Copy on select":                                     "clipboard mouse selection terminal",
 	"Copy or paste with a right click":                   "clipboard mouse terminal context menu",
+	"Let coding agents use lazygitGo":                    "mcp server ai claude codex tools",
+	"Connect an agent":                                   "mcp server ai claude codex json",
 	"Keep terminals running in the background":           "persist detach session survive quit",
 	"Restore terminals that have ended":                  "restart reboot layout session persist",
 	"Start every workspace with the app":                 "startup launch background restore memory lazy",
@@ -431,6 +436,7 @@ var settingsChangedFields = map[string][]string{
 	"Terminal font size": {"TerminalFontSize"}, "Terminal font": {"TerminalFont"}, "Terminal font weight": {"TerminalFontWeight"}, "Terminal line spacing": {"TerminalLineHeight"},
 	"When an agent needs you": {"NotifyAgentWaitingOff"}, "When an agent is done": {"NotifyAgentDoneOff"},
 	"When a long command finishes": {"NotifyTerminalCommandsOff"}, "When a program in a terminal asks to": {"NotifyTerminalProgramsOff"},
+	"Let coding agents use lazygitGo": {"AgentControl"}, "Let them read the command log": {"AgentLogs"},
 	"Keep terminals running in the background": {"KeepTerminals"}, "Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"},
 }
 

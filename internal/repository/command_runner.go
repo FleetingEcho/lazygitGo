@@ -79,6 +79,28 @@ func (s *gitSession) runWithOutputContext(ctx context.Context, command *oscomman
 	return output, err
 }
 
+// runGitContext runs a read that ends with ctx, and keeps its stderr apart.
+func (s *gitSession) runGitContext(ctx context.Context, args []string) (string, string, error) {
+	if s.remote != nil {
+		output, stderr, err := s.remote.runWithOutputsContext(ctx, s.cmd.New(args))
+		if contextErr := ctx.Err(); contextErr != nil {
+			return "", "", contextErr
+		}
+		return output, stderr, err
+	}
+	command, err := s.commandContext(ctx, args)
+	if err != nil {
+		return "", "", err
+	}
+	wslContexts.Store(command, ctx)
+	defer wslContexts.Delete(command)
+	output, stderr, err := command.RunWithOutputs()
+	if contextErr := ctx.Err(); contextErr != nil {
+		return "", "", contextErr
+	}
+	return output, stderr, err
+}
+
 // output preserves stdout as bytes, including NULs and invalid UTF-8 in Git
 // objects and binary patches. Remote execution never passes through a string.
 func (s *gitSession) output(command *oscommands.CmdObj) ([]byte, []byte, error) {

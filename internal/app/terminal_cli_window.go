@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -172,16 +173,12 @@ func windowOptionsOf(args cliArgs) (o windowOptions, err error) {
 	return o, err
 }
 
-// onMain runs fn where the window's state may be used, and waits for it.
+// onMain runs fn where the window's state may be used, and waits for it. Where
+// it is false, the window was busy for too long and fn will not run any more.
 func (s *shell) onMain(fn func()) bool {
-	ran := make(chan struct{})
-	s.postMain(func() { defer close(ran); fn() })
-	select {
-	case <-ran:
-		return true
-	case <-time.After(noticeCommandWait):
-		return false
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), noticeCommandWait)
+	defer cancel()
+	return s.runOnMain(ctx.Done(), fn)
 }
 
 // answerWindowCommand carries a command out and waits for the shell it starts.

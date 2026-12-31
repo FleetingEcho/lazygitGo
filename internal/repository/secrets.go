@@ -18,6 +18,11 @@ var (
 	credentialAssignmentPattern = regexp.MustCompile(`(?i)\b((?:access[_-]?token|api[_-]?key|client[_-]?secret|password|passwd|passphrase|private[_-]?key|private[_-]?token|secret|token)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)`)
 	authorizationPattern        = regexp.MustCompile(`(?i)(authorization\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+(?:\s+[^\s,;]+)?)`)
 	authSchemePattern           = regexp.MustCompile(`(?i)\b(basic|bearer)\s+[a-z0-9._~+/=-]+`)
+	// These are secrets wherever they stand: tokens of GitHub, GitLab, Slack,
+	// AWS, Google, Atlassian, npm and AI services, JSON Web Tokens and keys.
+	knownTokenPattern = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|gl(?:pat|oas|dt|rt|cbt|ptt|ft|soat|agent|imt|ffct)-[\w.-]{20,}|xox[a-z]-[\w-]{10,}|` +
+		`(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{35}|ATATT[\w=-]{20,}|ATBB\w{20,}|npm_\w{36}|sk-(?:ant|proj)-[\w-]{20,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+)`)
+	privateKeyPattern = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`)
 )
 
 // ErrCredentialsInURL rejects newly supplied repository URLs that would put a
@@ -39,7 +44,8 @@ func RedactSecrets(text string) string {
 	text = credentialAssignmentPattern.ReplaceAllString(text, `${1}`+redactedSecret)
 	text = authorizationPattern.ReplaceAllString(text, `${1}`+redactedSecret)
 	text = authSchemePattern.ReplaceAllString(text, `${1} `+redactedSecret)
-	return text
+	text = knownTokenPattern.ReplaceAllString(text, redactedSecret)
+	return privateKeyPattern.ReplaceAllString(text, redactedSecret)
 }
 
 var terminalCodePattern = regexp.MustCompile(`\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[@-_])`)

@@ -389,6 +389,10 @@ type appSettings struct {
 	TerminalHistory bool `json:"terminalHistory,omitempty"`
 	// AgentPrograms are more programs to take for coding agents, with commas.
 	AgentPrograms string `json:"agentPrograms,omitempty"`
+	// AgentControl lets coding agents open pages here over MCP, and AgentLogs
+	// lets them read the command log too.
+	AgentControl bool `json:"agentControl,omitempty"`
+	AgentLogs    bool `json:"agentLogs,omitempty"`
 	// CopyToastsOff copies without saying so.
 	CopyToastsOff bool `json:"copyToastsOff,omitempty"`
 	// AgentSoundsOff keeps quiet when an agent needs the user or is done.

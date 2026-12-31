@@ -1,0 +1,576 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	s "github.com/egoist/mygo/style"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
+)
+
+// How a page is opened for an agent: in a repository the user lets it use, not
+// while the user is busy with something else, and with a way back.
+
+const (
+	// agentUserWait is how long a question or an offer to show a page stands.
+	agentUserWait = 2 * time.Minute
+	// agentTyping is how long after the last key the user is still writing.
+	agentTyping = time.Minute
+	// agentTurn is how long the page one agent opened is left to it.
+	agentTurn      = 5 * time.Second
+	agentNoteLimit = 300
+)
+
+// agentQuestion is whether a caller may use a repository, on the way to the
+// user.
+type agentQuestion struct {
+	done    chan struct{}
+	allowed bool
+	answer  func(bool)
+}
+
+// agentTarget is the repository a call is about.
+type agentTarget struct {
+	path string
+	// tab holds it, nil where it is not open.
+	tab *tab
+}
+
+// target finds the repository a call names, "" for the one it was started in, and
+// asks the user where that is another one.
+func (c *agentCall) target(name string) (agentTarget, error) {
+	name = strings.TrimSpace(name)
+	path, shown := name, false
+	if _, remote := canonicalRemoteReference(path); !remote && path != "" {
+		path = expandHome(path)
+		if !filepath.IsAbs(path) {
+			return agentTarget{}, agentFail("invalid_params", "repo must be the full path of a repository, not %q", name)
+		}
+	}
+	if path == "" {
+		if path = enclosingCheckout(cleanRepoPath(c.who.Folder)); path == "" {
+			// It was started in no repository, as a desktop client is.
+			path, shown = c.who.Folder, true
+		}
+	}
+	var found agentTarget
+	owner := ""
+	err := c.onMain(func() error {
+		if path != "" {
+			found.tab = c.shell.tabForPath(path, nil)
+		}
+		if active := c.shell.activeTab(); found.tab == nil && shown && active != nil && active.repository() && !active.isTerminals() {
+			found.tab = active
+		}
+		if found.tab == nil {
+			return nil
+		}
+		found.path = found.tab.path()
+		owner = found.tab.app.openedMainWorktreePath()
+		return nil
+	})
+	if err != nil {
+		return found, err
+	}
+	if found.tab == nil {
+		if found.path = path; path != "" {
+			if _, remote := canonicalRemoteReference(path); !remote {
+				found.path = enclosingCheckout(cleanRepoPath(path))
+			}
+		}
+		if found.path == "" || shown {
+			return found, agentFail("repo_not_found", "there is no repository at %q; give the full path of one as repo", shorten(path, 200))
+		}
+	}
+	if owner == "" {
+		owner = found.path
+	}
+	return found, c.allow(found.path, owner)
+}
+
+// allow lets a caller use the repository it was started in, with its worktrees,
+// and asks the user about any other.
+func (c *agentCall) allow(path, owner string) error {
+	home := gitHome(path)
+	if home == "" {
+		home = owner
+	}
+	if c.who.own || c.who.Folder != "" && gitHome(enclosingCheckout(cleanRepoPath(c.who.Folder))) == home || insideFolder(c.who.Folder, path) {
+		return nil
+	}
+	desk, key := &c.shell.agents, c.who.Session+"\x00"+home
+	desk.mu.Lock()
+	if desk.allowed[key] {
+		desk.mu.Unlock()
+		return nil
+	}
+	question := desk.asking[key]
+	fresh := question == nil
+	if fresh {
+		question = &agentQuestion{done: make(chan struct{})}
+		question.answer = func(yes bool) {
+			desk.mu.Lock()
+			defer desk.mu.Unlock()
+			if desk.asking[key] != question {
+				return
+			}
+			delete(desk.asking, key)
+			if question.allowed = yes; yes {
+				if desk.allowed == nil {
+					desk.allowed = map[string]bool{}
+				}
+				desk.allowed[key] = true
+			}
+			close(question.done)
+		}
+		if desk.asking == nil {
+			desk.asking = map[string]*agentQuestion{}
+		}
+		desk.asking[key] = question
+		time.AfterFunc(agentUserWait, func() { question.answer(false) })
+	}
+	desk.mu.Unlock()
+	if fresh {
+		err := c.onMain(func() error {
+			withdraw := c.shell.tellForAgent(appToast{
+				id: "agent-allow:" + key, kind: "warning", title: tr("Let a coding agent use this repository?"),
+				description: path + "\n" + tr("It was started somewhere else. This lasts until that agent ends."),
+				action:      "Allow", onAction: func() { question.answer(true) },
+				moreActions: []appToastAction{{label: "Don't allow", onAction: func() { question.answer(false) }}},
+				timeout:     agentUserWait, keepTimeout: true,
+			}, "")
+			go func() { <-question.done; withdraw() }()
+			return nil
+		})
+		if err != nil {
+			question.answer(false)
+			return err
+		}
+	}
+	desk.set(c.task, agentAsking, nil, nil)
+	select {
+	case <-question.done:
+	case <-c.ctx.Done():
+		if fresh {
+			question.answer(false) // which takes it off the screen
+		}
+		return c.ctx.Err()
+	}
+	if !question.allowed {
+		return agentFail("repo_not_allowed", "the user did not allow this repository")
+	}
+	desk.set(c.task, agentRunning, nil, nil)
+	return nil
+}
+
+func insideFolder(folder, root string) bool {
+	if _, remote := canonicalRemoteReference(root); remote || folder == "" || root == "" {
+		return false
+	}
+	inside, err := filepath.Rel(cleanRepoPath(root), cleanRepoPath(folder))
+	return err == nil && inside != ".." && !strings.HasPrefix(inside, ".."+string(filepath.Separator)) && enclosingCheckout(cleanRepoPath(folder)) == ""
+}
+
+// gitHome is the folder that a repository on this computer shares with its
+// worktrees, "" where there is none.
+func gitHome(root string) string {
+	if root == "" {
+		return ""
+	}
+	if _, remote := canonicalRemoteReference(root); remote {
+		return ""
+	}
+	dir := filepath.Join(root, ".git")
+	info, err := os.Stat(dir)
+	if err != nil {
+		return ""
+	}
+	if !info.IsDir() {
+		content, err := os.ReadFile(dir)
+		line, _, _ := strings.Cut(string(content), "\n")
+		named, found := strings.CutPrefix(strings.TrimSpace(line), "gitdir:")
+		if err != nil || !found {
+			return ""
+		}
+		if dir = filepath.FromSlash(strings.TrimSpace(named)); !filepath.IsAbs(dir) {
+			dir = filepath.Join(root, dir)
+		}
+		if common, err := os.ReadFile(filepath.Join(dir, "commondir")); err == nil && len(strings.TrimSpace(string(common))) > 0 {
+			shared := filepath.FromSlash(strings.TrimSpace(string(common)))
+			if !filepath.IsAbs(shared) {
+				shared = filepath.Join(dir, shared)
+			}
+			dir = shared
+		}
+	}
+	return cleanRepoPath(dir)
+}
+
+// agentWords is a caller's own words, made harmless to show: on one line, with
+// what cannot be seen written out.
+func agentWords(note string) string {
+	var out strings.Builder
+	for _, r := range strings.Join(strings.Fields(note), " ") {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Co, r) {
+			out.WriteString(fmt.Sprintf("‹%U›", r))
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return shorten(out.String(), agentNoteLimit)
+}
+
+// tellForAgent shows a notification on the page in front, and one of the
+// system's too when the window is not on screen. task is what a click on that
+// accepts. withdraw takes the first back, from anywhere.
+func (s *shell) tellForAgent(toast appToast, task string) (withdraw func()) {
+	a := s.activeApp()
+	if a == nil {
+		return func() {}
+	}
+	toast.stays = true
+	a.notifyToast(toast)
+	if s.activityNow() != windowForeground && s.notices != nil && !s.currentSettings().DesktopNotificationsOff && s.notices.supported() {
+		id := noticeAgent + ":" + task
+		s.notices.show(desktopNotice{id: id, group: noticeAgent, title: toast.title, body: toast.description})
+	}
+	s.invalidate()
+	return func() { s.postMain(func() { a.withdrawToast(toast.id); s.invalidate() }) }
+}
+
+// accept opens the page a task waits to open.
+func (d *agentDesk) accept(task string) {
+	d.mu.Lock()
+	t := d.tasks[task]
+	var open func()
+	if t != nil {
+		open = t.open
+	}
+	d.mu.Unlock()
+	if open != nil {
+		open()
+	}
+}
+
+// ready waits for the repository to be read.
+func (c *agentCall) ready(t *tab) error {
+	return c.until(func() (bool, error) {
+		a := t.app
+		switch {
+		case c.shell.indexOf(t) < 0:
+			return false, agentFail("repo_not_found", "the repository was closed")
+		case a.state == stateLoading:
+			return false, nil
+		case a.state != stateReady || a.session == nil:
+			reason := a.errMessage
+			if reason == "" {
+				reason = "it could not be opened"
+			}
+			return false, agentFail("repo_not_found", "%s", shorten(redactDiagnostics(reason), 400))
+		case a.editorOnlyWorkspace():
+			return false, agentFail("unsupported", "this folder is open in the editor only; it has no Git pages")
+		}
+		return true, nil
+	})
+}
+
+// agentPage is a page to show.
+type agentPage struct {
+	// name is what the user reads, and note the caller's words about it.
+	name, note string
+	section    int
+	// check looks at what it needs before anything on screen changes.
+	check func(context.Context, repository.Session, bool) error
+	open  func(*app) error
+}
+
+// show opens a page of a repository once the user is free for it, and says where.
+func (c *agentCall) show(repo string, page agentPage) (*app, string, error) {
+	target, err := c.target(repo)
+	if err != nil {
+		return nil, "", err
+	}
+	check := func() error {
+		if err := c.ready(target.tab); err != nil || page.check == nil {
+			return err
+		}
+		var session repository.Session
+		var jj bool
+		if err := c.onMain(func() error { session, jj = target.tab.app.session, target.tab.app.jjMode(); return nil }); err != nil {
+			return err
+		}
+		return page.check(c.ctx, session, jj)
+	}
+	opened := target.tab == nil
+	if opened {
+		err = c.whenFree(nil, page, func() error {
+			if c.shell.repositoryCount() >= c.shell.repositoryLimit() {
+				return agentFail("too_many_repositories", "lazygitGo has as many repositories open as it keeps; the user has to close one")
+			}
+			from := c.shell.placeNow()
+			c.shell.openTabWithPolicy(target.path, openGitOnly)
+			if target.tab = c.shell.tabForPath(target.path, nil); target.tab == nil {
+				return agentFail("repo_not_found", "the repository did not open")
+			}
+			c.shell.agents.keepBack(from, c.who.Session)
+			return nil
+		})
+		if err == nil {
+			err = check()
+		}
+		if err == nil {
+			err = c.onMain(func() error { return c.shell.showForAgent(c, target.tab, page) })
+		}
+	} else if err = check(); err == nil {
+		err = c.whenFree(target.tab, page, func() error { return c.shell.showForAgent(c, target.tab, page) })
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	return target.tab.app, target.path, nil
+}
+
+// whenFree runs open at once, or when the user accepts it where they are in the
+// middle of something. tab is where it leads, nil for a new one.
+func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
+	var chosen chan error
+	var withdraw func()
+	desk := &c.shell.agents
+	err := c.onMain(func() error {
+		if !c.shell.userBusy(c, t) {
+			return open()
+		}
+		chosen = make(chan error, 1)
+		accept := func() {
+			desk.mu.Lock()
+			waiting := c.task.open != nil && !c.task.ended
+			c.task.open = nil
+			desk.mu.Unlock()
+			if waiting && c.ctx.Err() == nil {
+				chosen <- open()
+				c.shell.invalidate()
+			}
+		}
+		desk.mu.Lock()
+		c.task.open = accept
+		desk.mu.Unlock()
+		withdraw = c.shell.tellForAgent(appToast{
+			id: "agent-show:" + c.task.id, kind: "info", title: trf("A coding agent wants to show you: %s", tr(page.name)),
+			description: page.words(), action: "Show", onAction: func() { c.shell.request(accept) },
+			timeout: agentUserWait, keepTimeout: true,
+		}, c.task.id)
+		return nil
+	})
+	if chosen == nil {
+		return err
+	}
+	desk.set(c.task, agentQueued, nil, nil)
+	defer withdraw()
+	defer func() {
+		desk.mu.Lock()
+		c.task.open = nil
+		desk.mu.Unlock()
+	}()
+	select {
+	case err := <-chosen:
+		if err == nil {
+			desk.set(c.task, agentRunning, nil, nil)
+		}
+		return err
+	case <-time.After(agentUserWait + time.Second):
+		return agentFail(agentTimedOut, "the user did not open it; nothing was shown")
+	case <-c.ctx.Done():
+		return c.ctx.Err()
+	}
+}
+
+func (p agentPage) words() string {
+	if note := agentWords(p.note); note != "" {
+		return trf("The agent says: %s", note)
+	}
+	return ""
+}
+
+// userBusy says that a page opening by itself now would be in the user's way.
+func (s *shell) userBusy(c *agentCall, t *tab) bool {
+	active := s.activeTab()
+	a := s.activeApp()
+	if a == nil {
+		return false
+	}
+	if s.activityNow() == windowHidden || s.palette.open || s.activity.open ||
+		a.dialogOpen(true, false) || t != nil && t.app != a && t.app.dialogOpen(true, false) {
+		return true
+	}
+	if d := &s.agents; d.jumper != "" && d.jumper != c.who.Session && time.Since(d.jumped) < agentTurn {
+		return true
+	}
+	switch {
+	case active.isTerminals():
+		// The terminal in use has to come along.
+		entry, ok := s.agentTerminal(c.who)
+		return !ok || t == nil || entry.tab != t
+	case a.terminalFocused():
+		return t != active
+	}
+	return a.textFocused() && time.Since(a.typedAt) < agentTyping
+}
+
+// agentTerminal is the shell of an open repository that a caller runs in.
+func (s *shell) agentTerminal(who agentCaller) (agentEntry, bool) {
+	if who.Pane == "" {
+		return agentEntry{}, false
+	}
+	for _, entry := range s.terminals.shellEntries() {
+		if entry.ref.ID == who.Pane && entry.open && entry.tab != nil {
+			return entry, true
+		}
+	}
+	return agentEntry{}, false
+}
+
+// showForAgent goes to a page, takes a terminal that filled the window along in
+// the dock, and offers the way back.
+func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
+	if s.indexOf(t) < 0 || t.app.state != stateReady {
+		return agentFail("repo_not_found", "the repository was closed")
+	}
+	a := t.app
+	if a.dialogOpen(true, false) {
+		return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+	}
+	from := s.placeNow()
+	session := uint64(0)
+	if s.activeTab().isTerminals() {
+		if entry, ok := s.agentTerminal(c.who); ok && entry.tab == t {
+			session = entry.session
+		}
+	} else if shell := a.activeTerminal(); shell != nil && s.activeTab() == t &&
+		(a.terminalPageShown() || a.term.panelOpen && a.term.percent >= 100) {
+		session = shell.id
+	}
+	if s.activeTab() != t {
+		s.activateTab(t)
+	}
+	if err := a.visit(page.section, func() error { return page.open(a) }); err != nil {
+		return err
+	}
+	if session != 0 && a.openTerminal() {
+		a.showTerminalSession(session)
+	}
+	s.agents.keepBack(from, c.who.Session)
+	s.agents.left = s.placeNow()
+	a.notifyToast(appToast{
+		id: "agent-shown", kind: "info", title: trf("A coding agent opened: %s", tr(page.name)), description: page.words(),
+		action: "Back", onAction: func() { s.request(s.leaveAgentPage) }, timeout: 20 * time.Second, keepTimeout: true,
+	})
+	s.syncTerminals()
+	s.invalidate()
+	return nil
+}
+
+// visit changes the page without changing what the user prefers: a page they hid
+// is there until they leave it.
+func (a *app) visit(section int, open func() error) error {
+	if !a.sectionVisible(section) {
+		if a.guestSection = section + 1; !a.sectionVisible(section) {
+			a.guestSection = 0
+			return agentFail("unsupported", "this repository has no such page")
+		}
+	}
+	a.visiting = true
+	defer func() { a.visiting = false }()
+	return open()
+}
+
+// agentPlace is where the user was.
+type agentPlace struct {
+	tab     *tab
+	section int
+	commit  string
+	row     int
+	graph   commitQuery
+	compare struct {
+		from, to, file string
+		mode           compareMode
+	}
+}
+
+func (s *shell) placeNow() agentPlace {
+	place := agentPlace{tab: s.activeTab()}
+	if place.tab == nil || place.tab.app.state != stateReady {
+		return place
+	}
+	a := place.tab.app
+	place.section = a.workspaceTab
+	place.commit = commitHashAt(a.visibleCommits(), a.selectedCommit)
+	place.row, _ = a.commitList.Visible()
+	place.graph = commitQuery{applied: a.graphFilter.applied, all: a.graphFilter.all, defaulted: a.graphFilter.defaulted, pending: a.graphFilter.pending}
+	place.compare.from, place.compare.to, place.compare.mode = a.compare.appliedFrom, a.compare.appliedTo, a.compare.appliedMode
+	if at := a.compare.selected; at >= 0 && at < len(a.compare.files) {
+		place.compare.file = a.compare.files[at].Path
+	}
+	return place
+}
+
+// keepBack notes the place to go back to. Where the user has not moved since an
+// agent's last page, that stays the one before it.
+func (d *agentDesk) keepBack(from agentPlace, who string) {
+	d.jumped, d.jumper = time.Now(), who
+	if d.back.tab != nil && d.left.tab == from.tab && d.left.section == from.section {
+		return
+	}
+	d.back = from
+}
+
+// leaveAgentPage goes back to where the user was before an agent opened a page.
+func (s *shell) leaveAgentPage() {
+	to := s.agents.back
+	s.agents.back, s.agents.left, s.agents.jumper = agentPlace{}, agentPlace{}, ""
+	if to.tab == nil || s.indexOf(to.tab) < 0 {
+		return
+	}
+	s.activateTab(to.tab)
+	a := to.tab.app
+	if a.state != stateReady || to.tab.ownPage() {
+		return
+	}
+	_ = a.visit(to.section, func() error {
+		a.returnTo(to)
+		return nil
+	})
+	s.invalidate()
+}
+
+func (a *app) returnTo(to agentPlace) {
+	a.setWorkspaceTab(to.section)
+	if graph := &a.graphFilter; !commitFiltersEqual(graph.applied, to.graph.applied) || graph.all != to.graph.all {
+		graph.reset()
+		graph.applied, graph.draft = to.graph.applied, to.graph.applied
+		graph.all, graph.defaulted, graph.pending = to.graph.all, to.graph.defaulted, to.graph.pending
+		graph.limit = repository.SnapshotCommitLimit
+		if graph.narrows() {
+			a.runCommitFilter(sectionGraph, to.commit)
+		}
+	}
+	switch {
+	case isCommitSection(to.section):
+		if at := slices.IndexFunc(a.visibleCommits(), func(commit repository.Commit) bool { return commit.Hash == to.commit }); at >= 0 {
+			a.commitList.Choose(at)
+			scrollAfterFrames(func() { a.commitList.ScrollTo(to.row, s.Start) })
+		}
+	case to.section == sectionCompare && to.compare.from != "" &&
+		(a.compare.appliedFrom != to.compare.from || a.compare.appliedTo != to.compare.to || a.compare.appliedMode != to.compare.mode):
+		a.startComparison(to.compare.from, to.compare.to, to.compare.mode)
+		if to.compare.file != "" {
+			a.compare.place = comparePlace{kept: true, tab: a.compare.tab, path: to.compare.file}
+		}
+	}
+}

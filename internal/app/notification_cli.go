@@ -31,6 +31,8 @@ type noticeCommand struct {
 	Pane string `json:"pane,omitempty"`
 	// Do is a command for the terminals instead (terminal_cli_window.go).
 	Do *windowCommand `json:"do,omitempty"`
+	// Agent is what a coding agent asks for instead (agent_tasks.go).
+	Agent *agentRequest `json:"agent,omitempty"`
 }
 
 type noticeCommandAnswer struct {
@@ -121,13 +123,13 @@ func (s *shell) answerNotificationCommand(conn net.Conn) {
 		_ = json.NewEncoder(conn).Encode(s.answerWindowCommand(*ask.Do))
 		return
 	}
-	answers := make(chan noticeCommandAnswer, 1)
-	s.postMain(func() { answers <- noticeAnswer(s.showCommandNotice(ask)) })
-	answer := noticeAnswer("busy")
-	select {
-	case answer = <-answers:
-	case <-time.After(noticeCommandWait):
+	if ask.Agent != nil {
+		_ = conn.SetDeadline(time.Now().Add((agentWaitMost + 10) * time.Second))
+		_ = json.NewEncoder(conn).Encode(s.answerAgent(*ask.Agent))
+		return
 	}
+	answer := noticeAnswer("busy")
+	s.onMain(func() { answer = noticeAnswer(s.showCommandNotice(ask)) })
 	_ = json.NewEncoder(conn).Encode(answer)
 }
 

@@ -129,6 +129,7 @@ func (a *app) terminalSettings() {
 				a.settingsChanged()
 			})).Placeholder(tr("Program names")).Label(tr("Other coding agents")).Style(s.Width(260))
 		})
+		a.agentAccessSettings()
 		ui.Divider()
 		settingsGroup(sparkIcon, "Sounds", "Heard also when system notifications are off")
 		choice("Play sounds", "When an agent needs you, or finishes while you are not looking at its terminal",

@@ -1,0 +1,312 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"sync"
+	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/safego"
+)
+
+// Every use of an action is a task, so that one that takes long can be answered
+// at once and asked about later (get_task). The window keeps them: an agent that
+// loses its connection finds them again.
+
+const (
+	agentShowLimit = 10 * time.Minute
+	// agentAnswerWait is how long a call may keep its caller waiting, and
+	// agentSettle how long one that has opened its page is given to finish
+	// loading, so that most need no second call.
+	agentAnswerWait = 8 * time.Second
+	agentSettle     = 1500 * time.Millisecond
+	agentTaskKept   = 10 * time.Minute
+	agentTasksMost  = 4
+	agentTaskWait   = 20
+	agentWaitMost   = 50
+	// agentWireVersion changes when an older `mcp serve` could not talk to this
+	// window any more.
+	agentWireVersion = 1
+)
+
+// The states of a task. The first four go on.
+const (
+	agentRunning  = "running"
+	agentOpened   = "opened"
+	agentQueued   = "queued"
+	agentAsking   = "waiting_for_user"
+	agentDone     = "done"
+	agentFailed   = "failed"
+	agentReplaced = "superseded"
+	agentCanceled = "canceled"
+	agentTimedOut = "timed_out"
+)
+
+// agentAnswer is what a caller is told.
+type agentAnswer struct {
+	Status string `json:"status"`
+	// Task is there while it goes on.
+	Task    string      `json:"task_id,omitempty"`
+	Loading bool        `json:"loading,omitempty"`
+	Hint    string      `json:"hint,omitempty"`
+	Result  any         `json:"result,omitempty"`
+	Error   *agentError `json:"error,omitempty"`
+}
+
+// agentRequest is a call on its way to the window.
+type agentRequest struct {
+	Version int             `json:"version"`
+	Action  string          `json:"action"`
+	Args    json.RawMessage `json:"args,omitempty"`
+	Caller  agentCaller     `json:"caller"`
+	// Until is when the caller stops waiting, in Unix milliseconds. A window that
+	// comes to it later leaves it undone.
+	Until int64 `json:"until"`
+}
+
+func agentRefusal(code, message string) agentAnswer {
+	return agentAnswer{Status: agentFailed, Error: &agentError{Code: code, Message: message}}
+}
+
+type agentTask struct {
+	id, key string
+	action  string
+	caller  agentCaller
+	cancel  context.CancelFunc
+
+	// The desk's lock guards these. changed is closed at each change.
+	status  string
+	result  any
+	failure *agentError
+	since   time.Time
+	ended   bool
+	changed chan struct{}
+	// open shows the page the user was offered.
+	open func()
+}
+
+// agentDesk keeps the tasks and what the user allowed.
+type agentDesk struct {
+	mu    sync.Mutex
+	tasks map[string]*agentTask
+	// allowed are the repositories the user let a caller use, and asking the
+	// questions about them that are open.
+	allowed map[string]bool
+	asking  map[string]*agentQuestion
+
+	// Only the UI thread uses these. jumped is when jumper last changed the
+	// page, back where the user was before, and left where it led.
+	jumped time.Time
+	jumper string
+	back   agentPlace
+	left   agentPlace
+}
+
+func (d *agentDesk) set(t *agentTask, status string, result any, failure *agentError) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if t.ended {
+		return
+	}
+	t.status, t.failure, t.since = status, failure, time.Now()
+	if result != nil {
+		t.result = result
+	}
+	switch status {
+	case agentRunning, agentOpened, agentQueued, agentAsking:
+	default:
+		t.ended = true
+	}
+	close(t.changed)
+	t.changed = make(chan struct{})
+}
+
+// answer is how the task stands. The desk is locked.
+func (t *agentTask) answer() agentAnswer {
+	answer := agentAnswer{Status: t.status, Result: t.result, Error: t.failure}
+	if !t.ended {
+		answer.Task = t.id
+	}
+	switch t.status {
+	case agentOpened:
+		answer.Loading = true
+		answer.Hint = "The page is open and still loading. Call get_task for the summary."
+	case agentRunning:
+		answer.Hint = "Not finished yet. Call get_task to wait for it."
+	case agentQueued:
+		answer.Hint = "The user is busy, so they got a notification and the page opens when they choose it. Nothing has opened yet."
+	case agentAsking:
+		answer.Hint = "The user is asked in lazygitGo to allow this repository. Nothing has happened yet."
+	case agentReplaced:
+		answer.Hint = "The user went to something else before it had loaded."
+	}
+	return answer
+}
+
+// begin starts an action, or finds the same one of the same caller still at it.
+func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args json.RawMessage) (*agentTask, *agentError) {
+	key := who.Session + "\x00" + action.name + "\x00" + string(args)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	busy := 0
+	for id, t := range d.tasks {
+		switch {
+		case t.ended && time.Since(t.since) > agentTaskKept:
+			delete(d.tasks, id)
+		case t.ended:
+		case t.key == key:
+			return t, nil
+		case t.caller.Session == who.Session:
+			busy++
+		}
+	}
+	if busy >= agentTasksMost {
+		return nil, &agentError{Code: "rate_limited", Message: "4 of your calls are still running; wait for one of them, or cancel it"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), action.limit)
+	t := &agentTask{id: rand.Text(), key: key, action: action.name, caller: who, cancel: cancel,
+		status: agentRunning, since: time.Now(), changed: make(chan struct{})}
+	if d.tasks == nil {
+		d.tasks = map[string]*agentTask{}
+	}
+	d.tasks[t.id] = t
+	call := &agentCall{shell: s, ctx: ctx, task: t, who: who, args: args}
+	go func() {
+		defer cancel()
+		failure := agentFail("internal_error", "lazygitGo could not finish this")
+		var result any
+		// It is told of even where the action panics.
+		defer func() { d.finish(t, result, failure) }()
+		defer safego.Recover()
+		result, failure = action.run(call)
+	}()
+	return t, nil
+}
+
+func (d *agentDesk) finish(t *agentTask, result any, err error) {
+	if err == nil {
+		d.set(t, agentDone, result, nil)
+		return
+	}
+	failure := asAgentError(err)
+	switch failure.Code {
+	case agentReplaced, agentCanceled, agentTimedOut:
+		d.set(t, failure.Code, result, failure)
+	default:
+		d.set(t, agentFailed, result, failure)
+	}
+}
+
+// wait answers once the task has news for its caller, at the latest by end.
+// settle says that a page that just opened may still finish loading; anew that
+// the caller knows how it stands and waits for a change.
+func (d *agentDesk) wait(t *agentTask, end time.Time, settle, anew bool) agentAnswer {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	known := t.status
+	for {
+		stop := end
+		switch {
+		case t.ended, !time.Now().Before(end):
+			return t.answer()
+		case t.status == agentRunning, anew && t.status == known:
+		case t.status == agentOpened && settle:
+			if stop = t.since.Add(agentSettle); !time.Now().Before(stop) {
+				return t.answer()
+			}
+			if stop.After(end) {
+				stop = end
+			}
+		default:
+			return t.answer()
+		}
+		changed := t.changed
+		d.mu.Unlock()
+		timer := time.NewTimer(time.Until(stop))
+		select {
+		case <-changed:
+		case <-timer.C:
+		}
+		timer.Stop()
+		d.mu.Lock()
+	}
+}
+
+// find is a task of the caller, or of one started in the same folder: an agent
+// that was started again has another session.
+func (d *agentDesk) find(id string, who agentCaller) *agentTask {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.tasks[id]
+	if t == nil || t.ended && time.Since(t.since) > agentTaskKept ||
+		t.caller.Session != who.Session && (who.Folder == "" || t.caller.Folder != who.Folder) {
+		return nil
+	}
+	return t
+}
+
+// answerAgent carries a request out, away from the UI thread. It answers by the
+// time the caller gives up, done or not.
+func (s *shell) answerAgent(ask agentRequest) agentAnswer {
+	if ask.Version != agentWireVersion {
+		return agentRefusal("version_mismatch", "lazygitGo was updated; restart the agent to go on using it")
+	}
+	action, known := agentActionByName(ask.Action)
+	if !known {
+		return agentRefusal("unsupported", "lazygitGo has no "+ask.Action)
+	}
+	end := time.UnixMilli(ask.Until)
+	if most := time.Now().Add((agentWaitMost + 5) * time.Second); end.After(most) {
+		end = most
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), end)
+	defer cancel()
+	var on, logs bool
+	if ctx.Err() != nil || !s.runOnMain(ctx.Done(), func() {
+		settings := s.currentSettings()
+		on, logs = settings.AgentControl, settings.AgentLogs
+	}) {
+		return agentRefusal("busy", "the window did not answer in time; nothing was done")
+	}
+	switch {
+	case !on:
+		return agentRefusal("disabled", "the user has not turned on \"Let coding agents use lazygitGo\" in Settings > Terminal")
+	case action.group == agentGroupLogs && !logs:
+		return agentRefusal("disabled", "the user has not turned on \"Let them read the command log\" in Settings > Terminal")
+	case action.run == nil:
+		return s.agents.answerAboutTask(ask, end)
+	}
+	t, failure := s.agents.begin(s, action, ask.Caller, ask.Args)
+	if failure != nil {
+		return agentAnswer{Status: agentFailed, Error: failure}
+	}
+	return s.agents.wait(t, end, true, false)
+}
+
+func (d *agentDesk) answerAboutTask(ask agentRequest, end time.Time) agentAnswer {
+	var args struct {
+		Task string `json:"task_id"`
+		Wait *int   `json:"wait_seconds"`
+	}
+	if err := readAgentArguments(ask.Args, &args); err != nil {
+		return agentAnswer{Status: agentFailed, Error: asAgentError(err)}
+	}
+	t := d.find(args.Task, ask.Caller)
+	if t == nil {
+		return agentRefusal("task_not_found", "there is no such task; results are kept for 10 minutes, and end with the app")
+	}
+	if ask.Action == "cancel_task" {
+		t.cancel()
+		d.set(t, agentCanceled, nil, nil)
+		return d.wait(t, end, false, false)
+	}
+	wait := agentTaskWait
+	if args.Wait != nil {
+		wait = min(max(*args.Wait, 0), agentWaitMost)
+	}
+	if by := time.Now().Add(time.Duration(wait) * time.Second); by.Before(end) {
+		end = by
+	}
+	return d.wait(t, end, true, true)
+}

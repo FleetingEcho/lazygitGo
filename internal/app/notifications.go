@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,9 @@ type appToast struct {
 	moreActions []appToastAction
 	timeout     time.Duration
 	keepTimeout bool
+	// stays keeps it when the page changes: someone waits for its answer. It
+	// needs an id, by which withdrawToast takes it back.
+	stays bool
 	// unexplained says the app does not know why it failed, so the failure may be
 	// its own: the notice offers to report it.
 	unexplained bool
@@ -616,6 +620,12 @@ func (a *app) flushToasts(window *ui.Context) {
 				label: tr("Report a problem"), onAction: func() { a.reportProblem(title, description) },
 			})
 		}
+		if pending.stays {
+			if a.stayingToasts == nil {
+				a.stayingToasts = map[string]string{}
+			}
+			a.stayingToasts[id] = pending.id
+		}
 		if len(pending.moreActions) > 0 {
 			toastExtras[id] = pending.moreActions
 		} else {
@@ -631,6 +641,7 @@ func (a *app) flushToasts(window *ui.Context) {
 			OnAction:    handler(pending.onAction),
 			OnClose: safeEvent0(func() {
 				delete(a.activeToasts, id)
+				delete(a.stayingToasts, id)
 				delete(toastExtras, id)
 			}),
 		})
@@ -641,8 +652,22 @@ func (a *app) flushToasts(window *ui.Context) {
 	}
 }
 
+// withdrawToast takes back a notification that stays, whose answer nobody waits
+// for any more.
+func (a *app) withdrawToast(name string) {
+	a.pendingToasts = slices.DeleteFunc(a.pendingToasts, func(toast appToast) bool { return toast.id == name })
+	for id, stays := range maps.Clone(a.stayingToasts) {
+		if stays == name && a.keyWindow != nil {
+			a.keyWindow.CloseToast(id)
+		}
+	}
+}
+
 func (a *app) dismissToasts(window *ui.Context) {
 	for id := range a.activeToasts {
+		if a.stayingToasts[id] != "" {
+			continue
+		}
 		window.CloseToast(id)
 	}
 }

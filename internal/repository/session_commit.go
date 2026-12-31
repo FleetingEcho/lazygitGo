@@ -286,7 +286,7 @@ func (s *gitSession) CompareFiles(ctx context.Context, from, to string, options 
 	// Rename-limit warnings are written to stderr even when Git succeeds.
 	// Keeping stderr separate prevents those warnings from corrupting the
 	// NUL-delimited name-status records.
-	output, _, err := s.cmd.New(nameArgs).RunWithOutputs()
+	output, _, err := s.runGitContext(ctx, nameArgs)
 	if err != nil {
 		return nil, fmt.Errorf("load comparison files: %w", err)
 	}
@@ -299,7 +299,7 @@ func (s *gitSession) CompareFiles(ctx context.Context, from, to string, options 
 	if err != nil {
 		return nil, fmt.Errorf("load comparison line statistics: %w", err)
 	}
-	output, _, err = s.cmd.New(statArgs).RunWithOutputs()
+	output, _, err = s.runGitContext(ctx, statArgs)
 	if err != nil {
 		return nil, fmt.Errorf("load comparison line statistics: %w", err)
 	}

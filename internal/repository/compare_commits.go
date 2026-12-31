@@ -84,14 +84,14 @@ func (s *gitSession) CompareCommits(ctx context.Context, from, to string, limit 
 		limit = CompareCommitsLimit
 	}
 	var result CommitComparison
-	if result.Ahead, result.AheadMore, err = s.compareLog(from, to, 0, limit); err != nil {
+	if result.Ahead, result.AheadMore, err = s.compareLog(ctx, from, to, 0, limit); err != nil {
 		return CommitComparison{}, fmt.Errorf("compare commits: %w", err)
 	}
-	if result.Behind, result.BehindMore, err = s.compareLog(to, from, 0, limit); err != nil {
+	if result.Behind, result.BehindMore, err = s.compareLog(ctx, to, from, 0, limit); err != nil {
 		return CommitComparison{}, fmt.Errorf("compare commits: %w", err)
 	}
 	// Unrelated histories have no merge base; that is a result, not an error.
-	if base, baseErr := s.cmd.New([]string{"git", "merge-base", "--end-of-options", from, to}).RunWithOutput(); baseErr == nil {
+	if base, _, baseErr := s.runGitContext(ctx, []string{"git", "merge-base", "--end-of-options", from, to}); baseErr == nil {
 		result.MergeBase = strings.TrimSpace(base)
 	}
 	return result, nil
@@ -110,7 +110,7 @@ func (s *gitSession) MoreCompareCommits(ctx context.Context, exclude, include st
 	if err != nil {
 		return nil, false, err
 	}
-	commits, more, err := s.compareLog(exclude, include, skip, CompareCommitsLimit)
+	commits, more, err := s.compareLog(ctx, exclude, include, skip, CompareCommitsLimit)
 	if err != nil {
 		return nil, false, fmt.Errorf("compare commits: %w", err)
 	}
@@ -176,13 +176,13 @@ func (s *gitSession) EquivalentCommits(ctx context.Context, from, to string) (ma
 
 // compareLog reads the commits in `exclude..include` after the first skip, at
 // most limit of them.
-func (s *gitSession) compareLog(exclude, include string, skip, limit int) ([]Commit, bool, error) {
+func (s *gitSession) compareLog(ctx context.Context, exclude, include string, skip, limit int) ([]Commit, bool, error) {
 	args := []string{
 		"git", "log", "--no-color", fmt.Sprintf("--max-count=%d", limit+1), fmt.Sprintf("--skip=%d", skip),
 		"--format=%x1e%H%x1f%h%x1f%an%x1f%ae%x1f%at%x1f%P%x1f%s",
 		"--end-of-options", exclude + ".." + include, "--",
 	}
-	output, err := s.cmd.New(args).RunWithOutput()
+	output, _, err := s.runGitContext(ctx, args)
 	if err != nil {
 		return nil, false, err
 	}

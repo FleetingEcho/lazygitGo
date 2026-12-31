@@ -130,3 +130,22 @@ func TestCommandLogRedactsSecretsSplitAcrossWrites(t *testing.T) {
 		t.Fatalf("redaction removed the useful diagnostic: %q", all)
 	}
 }
+
+func TestRedactSecretsKnowsTokensByTheirForm(t *testing.T) {
+	letters := strings.Repeat("aB3", 14)
+	for _, secret := range []string{
+		"ghp_" + letters, "github_pat_" + letters, "glpat-" + letters, "xoxb-" + letters, "AKIA" + strings.Repeat("A1", 8),
+		"AIza" + letters[:35], "ATATT" + letters, "ATBB" + letters, "npm_" + letters[:36], "sk-ant-" + letters,
+		"eyJ" + letters + "." + letters + "." + letters,
+		"-----BEGIN OPENSSH PRIVATE KEY-----\n" + letters + "\n-----END OPENSSH PRIVATE KEY-----",
+	} {
+		if got := RedactSecrets("remote: " + secret + " was refused"); got != "remote: [redacted] was refused" {
+			t.Errorf("%.12s: %q", secret, got)
+		}
+	}
+	for _, plain := range []string{"git log " + strings.Repeat("0a", 20), "git switch sk-a-long-name-of-a-branch-here", "glade-and-other-long-names-of-files.txt"} {
+		if got := RedactSecrets(plain); got != plain {
+			t.Errorf("%q became %q", plain, got)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -399,6 +400,7 @@ func (a *app) observeClicks(root ui.Element) ui.Element {
 				a.clickPending = false
 			}
 		case ui.InputText, ui.InputCompose:
+			a.typedAt = time.Now()
 			// The user is typing into the control the blank click focused,
 			// so its text owns ? from here on.
 			a.blankFocus = ui.Element{}

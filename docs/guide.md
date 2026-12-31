@@ -291,6 +291,20 @@ What arranges tabs, splits and workspaces needs the open window, and fails with
 `no_foreground_client` without one. It leaves what the window shows as it is,
 unless you add `--focus`.
 
+### Let a coding agent show you something
+
+A coding agent can open a comparison or the Graph in the window you have open,
+over MCP. Turn on **Settings → Terminal → Agents → Let coding agents use
+lazygitGo**, copy the line for Claude Code or the JSON for another agent from the
+same place, and start the agent again. It then has `show_compare`, `show_graph`
+and, with **Let them read the command log**, `get_command_log`.
+
+- It changes nothing in your repositories. It uses the repository it was started
+  in, with its worktrees, and asks you about any other.
+- While you write, or have a dialog open, it leaves a notification instead;
+  **Show** opens the page. **Back** returns to where you were.
+- A repository over SSH, in WSL or in a container has to be open already.
+
 A target is an agent's name, its `pane_id`, or its kind, such as `claude` or
 `codex`, while only one of that kind runs. `$LAZYGITGO_PANE_ID` has the `pane_id`
 inside a terminal. `--timeout` is in milliseconds; without it a wait has no end.

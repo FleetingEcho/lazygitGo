@@ -1,0 +1,40 @@
+package i18n
+
+// What coding agents may do in the app, and what is said when they do. Each row
+// is Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French.
+func agentAccessTranslations() map[string][6]string {
+	return map[string][6]string{
+		"Let coding agents use lazygitGo": {"允许编程 agent 使用 lazygitGo", "允許程式設計 agent 使用 lazygitGo", "コーディングエージェントに lazygitGo の使用を許可", "코딩 에이전트가 lazygitGo를 사용하도록 허용", "Permitir que los agentes de programación usen lazygitGo", "Autoriser les agents de programmation à utiliser lazygitGo"},
+		"An agent such as Claude Code can open a comparison or the Graph here to show you something. It changes nothing in your repositories, and asks before it uses one it was not started in.": {
+			"Claude Code 等 agent 可以在这里打开比较或 Graph 给你看。它不会改动仓库；要用启动位置以外的仓库时会先问你。",
+			"Claude Code 等 agent 可以在這裡開啟比較或 Graph 給您看。它不會改動儲存庫；要用啟動位置以外的儲存庫時會先問您。",
+			"Claude Code などのエージェントが、比較や Graph をここに開いて見せられます。リポジトリは変更しません。起動した場所以外のリポジトリを使う前には確認します。",
+			"Claude Code 같은 에이전트가 여기에서 비교나 Graph를 열어 보여 줄 수 있습니다. 저장소는 변경하지 않으며, 시작한 곳이 아닌 저장소를 쓰기 전에 묻습니다.",
+			"Un agente como Claude Code puede abrir aquí una comparación o el Graph para mostrarte algo. No cambia nada en tus repositorios y pregunta antes de usar uno en el que no se inició.",
+			"Un agent comme Claude Code peut ouvrir ici une comparaison ou le Graph pour vous montrer quelque chose. Il ne modifie rien dans vos dépôts et demande avant d’en utiliser un autre que celui où il a démarré."},
+		"Let them read the command log":                                               {"允许它们读取命令日志", "允許它們讀取命令記錄", "コマンドログの読み取りを許可", "명령 로그 읽기 허용", "Permitir que lean el registro de comandos", "Les autoriser à lire le journal des commandes"},
+		"The Git commands lazygitGo ran and their output, without passwords and keys": {"lazygitGo 执行过的 Git 命令及输出，不含密码和密钥", "lazygitGo 執行過的 Git 命令及輸出，不含密碼和金鑰", "lazygitGo が実行した Git コマンドとその出力。パスワードとキーは除きます", "lazygitGo가 실행한 Git 명령과 출력이며 비밀번호와 키는 제외됩니다", "Los comandos de Git que ejecutó lazygitGo y su salida, sin contraseñas ni claves", "Les commandes Git exécutées par lazygitGo et leur sortie, sans mots de passe ni clés"},
+		"Connect an agent": {"连接 agent", "連接 agent", "エージェントを接続", "에이전트 연결", "Conectar un agente", "Connecter un agent"},
+		"Add this to the agent once and start it again. lazygitGo has to be open when the agent uses it.": {"把它加到 agent 里一次，再重启 agent。agent 使用时，lazygitGo 必须开着。", "將它加到 agent 裡一次，再重新啟動 agent。agent 使用時，lazygitGo 必須開著。", "エージェントに一度追加して、再起動してください。エージェントが使うときは lazygitGo を開いておく必要があります。", "에이전트에 한 번 추가하고 다시 시작하세요. 에이전트가 사용할 때 lazygitGo가 열려 있어야 합니다.", "Añádelo una vez al agente y reinícialo. lazygitGo debe estar abierto cuando el agente lo use.", "Ajoutez ceci une fois à l’agent, puis redémarrez-le. lazygitGo doit être ouvert quand l’agent l’utilise."},
+		"Copy for Claude Code":                    {"复制 Claude Code 命令", "複製 Claude Code 命令", "Claude Code 用にコピー", "Claude Code용으로 복사", "Copiar para Claude Code", "Copier pour Claude Code"},
+		"Copy as JSON":                            {"复制为 JSON", "複製為 JSON", "JSON としてコピー", "JSON으로 복사", "Copiar como JSON", "Copier en JSON"},
+		"Let a coding agent use this repository?": {"允许编程 agent 使用这个仓库吗？", "允許程式設計 agent 使用這個儲存庫嗎？", "コーディングエージェントにこのリポジトリの使用を許可しますか？", "코딩 에이전트가 이 저장소를 사용하도록 허용할까요?", "¿Permitir que un agente de programación use este repositorio?", "Autoriser un agent de programmation à utiliser ce dépôt ?"},
+		"It was started somewhere else. This lasts until that agent ends.": {"它不是在这个仓库里启动的。允许后，到该 agent 结束为止有效。", "它不是在這個儲存庫裡啟動的。允許後，到該 agent 結束為止有效。", "このエージェントは別の場所で起動されました。許可はエージェントが終了するまで有効です。", "이 에이전트는 다른 곳에서 시작되었습니다. 허용은 에이전트가 끝날 때까지 유지됩니다.", "Se inició en otro lugar. El permiso dura hasta que termine ese agente.", "Il a été démarré ailleurs. L’autorisation dure jusqu’à la fin de cet agent."},
+		"Allow":                                {"允许", "允許", "許可", "허용", "Permitir", "Autoriser"},
+		"Don't allow":                          {"不允许", "不允許", "許可しない", "허용 안 함", "No permitir", "Refuser"},
+		"A coding agent wants to show you: %s": {"编程 agent 想给你看：%s", "程式設計 agent 想給您看：%s", "コーディングエージェントが見せたいページ：%s", "코딩 에이전트가 보여 주려는 페이지: %s", "Un agente de programación quiere mostrarte: %s", "Un agent de programmation veut vous montrer : %s"},
+		"A coding agent opened: %s":            {"编程 agent 打开了：%s", "程式設計 agent 開啟了：%s", "コーディングエージェントが開いたページ：%s", "코딩 에이전트가 연 페이지: %s", "Un agente de programación abrió: %s", "Un agent de programmation a ouvert : %s"},
+		"The agent says: %s":                   {"agent 留言：%s", "agent 留言：%s", "エージェントからのメモ：%s", "에이전트의 메모: %s", "El agente dice: %s", "L’agent indique : %s"},
+		"The comparison was stopped.":          {"比较已停止。", "比較已停止。", "比較を停止しました。", "비교를 중지했습니다.", "Se detuvo la comparación.", "La comparaison a été arrêtée."},
+	}
+}
+
+func addAgentAccessWords(all catalogSet) {
+	for i, language := range [...]string{"zh-Hans", "zh-Hant", "ja", "ko", "es", "fr"} {
+		for english, translated := range agentAccessTranslations() {
+			all[language][english] = translated[i]
+		}
+	}
+}
+
+func init() { register(addAgentAccessWords) }

@@ -18,6 +18,7 @@ Commands for the terminals that lazygitGo keeps in the background:
   notification  show
   status        server [--json]   show the background process and its terminals
   server        stop              end the background terminals and their process
+  mcp           serve             let a coding agent use the open window
 
 "lazygitgo agent --help" and "lazygitgo pane --help" have the rest.
 EOF
@@ -28,7 +29,7 @@ agent=false
 case "${1-}" in
     -h|--help) usage; exit 0 ;;
     # Alone, these are folders to open.
-    server|status|agent|pane|tab|workspace|integration|notification) if [ "$#" -gt 1 ]; then agent=true; fi ;;
+    server|status|agent|pane|tab|workspace|integration|notification|mcp) if [ "$#" -gt 1 ]; then agent=true; fi ;;
     --) shift ;;
 esac
 if [ "$agent" = false ] && [ "$#" -gt 1 ]; then

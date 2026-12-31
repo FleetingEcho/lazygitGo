@@ -486,6 +486,15 @@ type app struct {
 	keybindingsFocusFilter bool
 	keybindingFilter       string
 	keyEdit                keyEditState
+	// stayingToasts are the notifications that stay, by their ID in the window.
+	stayingToasts map[string]string
+	// guestSection is a page, plus one, that shows for now though the user hid
+	// it, and visiting says the page is being changed for someone else, whose
+	// choice between History and Graph is not the user's.
+	guestSection int
+	visiting     bool
+	// typedAt is when a key was last pressed in the page.
+	typedAt time.Time
 	// lastInputPointer is true while the latest key or click in a pane was a
 	// click, so a click that activates something is not logged as a key press.
 	lastInputPointer bool

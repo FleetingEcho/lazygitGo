@@ -34,6 +34,7 @@ Commands for the terminals that lazygitGo keeps in the background:
   notification  show
   status        server [--json]   show the background process and its terminals
   server        stop              end the background terminals and their process
+  mcp           serve             let a coding agent use the open window
 
 "lazygitgo agent --help" and "lazygitgo pane --help" have the rest.
 `

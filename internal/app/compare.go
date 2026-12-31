@@ -72,6 +72,8 @@ type comparisonState struct {
 	diffError        string
 	wholeDiffLoading bool
 	token            uint64
+	// cancel ends the read of the lists, and Git with it.
+	cancel context.CancelFunc
 	// detailMax shows the chosen commit's detail in a full-size modal.
 	detailMax bool
 	// inDetailModal is set while the modal draws, so its body leaves out the
@@ -108,10 +110,19 @@ func (a *app) openCompare() {
 // flight. Completed results remain so a new comparison can reuse its options.
 func (a *app) closeCompare() {
 	a.compare.token++
+	a.stopCompareRead()
 	a.compare.filesLoading = false
 	a.compare.diffLoading = false
 	a.compare.wholeDiffLoading = false
 	a.compare.diffKey = ""
+}
+
+// stopCompareRead ends Git where the lists of a comparison are still read.
+func (a *app) stopCompareRead() {
+	if a.compare.cancel != nil {
+		a.compare.cancel()
+		a.compare.cancel = nil
+	}
 }
 
 // resetComparison drops every ref and result belonging to the old repository.
@@ -207,9 +218,12 @@ func (a *app) beginCompare() {
 	token := a.compare.token
 	mode := a.compare.mode
 	root, jj := a.snapshot.Root, a.jjMode()
-	ctx := a.repositoryWork.Context()
+	a.stopCompareRead()
+	ctx, cancel := context.WithCancel(a.repositoryWork.Context())
+	a.compare.cancel = cancel
 	go func() {
 		defer a.recoverBackground()
+		defer cancel()
 		readFrom, readTo, pinned, err := pinComparison(ctx, session, root, jj, from, to)
 		// The commits only one side has, and where the two diverged. A session
 		// that cannot list them, or a read that fails, still compares files:

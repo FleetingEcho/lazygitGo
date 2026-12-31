@@ -132,6 +132,8 @@ var settingRules = func() map[string]settingRule {
 		// How the window was left, and what was used.
 		"HostingSource", "CommitsAsHistory", "CommitInfoCollapsed", "RecentCommands", "ShellHistory", "CommandUses", "NewsSeen", "NewYearSeen",
 		"GitLFSNoticeHidden", "WSLNoticeHidden", "GitSetupHidden",
+		// What coding agents may do is allowed here, not by a file.
+		"AgentControl", "AgentLogs",
 		// Marks of a settings file that was brought up to date.
 		"DiffWrapConfigured", "ResumeOnByDefault", "PullAtOnceByDefault", "ShortcutToastsConfigured", "AutoFetchConfigured", "EditorPreferencesConfigured",
 		"AutoSaveConfigured", "FlitIndexingDefaultOn", "HomePanelOpacityConfigured", "OverviewStartConfigured", "OverviewPlacementMigrated",

@@ -1069,6 +1069,9 @@ func (a *app) sectionVisible(section int) bool {
 	if section == sectionIssues && (!a.issuesPageFits() || a.issuesHiddenHere()) {
 		return false
 	}
+	if a.guestSection == section+1 {
+		return true
+	}
 	if isCommitSection(section) {
 		// History and Graph are one sidebar page in two modes, so either
 		// stored id (an older settings file may hold only one) shows both.
@@ -1274,6 +1277,9 @@ func (a *app) setWorkspaceTab(tab int) {
 		return
 	}
 	previous := a.workspaceTab
+	if a.guestSection != tab+1 {
+		a.guestSection = 0
+	}
 	if tab != previous && !(isCommitSection(previous) && isCommitSection(tab)) {
 		a.stopSectionReads(previous)
 	}
@@ -1294,7 +1300,7 @@ func (a *app) setWorkspaceTab(tab int) {
 	if tab != previous && previous == sectionCode {
 		a.releaseMarkdownPictures()
 	}
-	if isCommitSection(tab) {
+	if isCommitSection(tab) && !a.visiting {
 		if history := tab == sectionHistory; a.settings.CommitsAsHistory != history {
 			a.settings.CommitsAsHistory = history
 			a.saveSettings()

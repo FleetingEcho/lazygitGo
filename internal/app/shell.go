@@ -281,6 +281,8 @@ type shell struct {
 	// stopNoticeCommands ends taking them.
 	noticeCommanded    time.Time
 	stopNoticeCommands func()
+	// agents is what coding agents have asked the window for.
+	agents agentDesk
 	// work is what goes on in all tabs.
 	work *workTracker
 	// fileDragOver tracks whether files or folders are currently dragged over
