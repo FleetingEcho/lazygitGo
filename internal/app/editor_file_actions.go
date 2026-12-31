@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -455,16 +457,34 @@ func (a *app) submitCodeFileForm() {
 
 func (a *app) confirmCodeDelete(item fileTreeRow) {
 	title, message := "Delete file", trf("Delete %s?", item.path)
-	detail := "The file is removed from the working tree. This cannot be undone from the Editor."
+	detail := "The file goes to your system's trash, where you can get it back."
 	if item.isDirectory() {
 		title = "Delete folder"
 		message = trf("Delete %s and everything inside it?", item.path)
-		detail = "All files and subfolders are removed from the working tree. This cannot be undone from the Editor."
+		detail = "The folder goes to your system's trash with everything in it, ignored files too. You can get it back there."
+	}
+	label, kind := "Move to Trash", codeFileTrash
+	if a.location.IsRemote() {
+		label, kind = "Delete", codeFileDelete
+		detail = "There is no trash on the server, so it is deleted for good. This cannot be undone."
 	}
 	path := item.path
 	a.askConfirm(confirmRequest{
-		title: title, message: message, detail: detail, confirmLabel: "Delete", destructive: true,
-		run: func() { a.beginCodeFileOperation(codeFileDelete, path, path) },
+		title: title, message: message, detail: detail, confirmLabel: label, destructive: true,
+		run: func() { a.beginCodeFileOperation(kind, path, path) },
+	})
+}
+
+// confirmCodeDeleteForGood is for what the trash did not take, such as a file on
+// a network drive.
+func (a *app) confirmCodeDeleteForGood(path string, reason error) {
+	a.askConfirm(confirmRequest{
+		title:        "Could not move it to the trash",
+		message:      trf("%s is still there. Delete it for good?", path) + "\n\n" + safeError(reason),
+		detail:       "This cannot be undone.",
+		confirmLabel: "Delete for good",
+		destructive:  true,
+		run:          func() { a.beginCodeFileOperation(codeFileDelete, path, path) },
 	})
 }
 
@@ -508,6 +528,10 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 	if remote {
 		remoteClient, remoteErr = a.remoteWorkspaceClient()
 	}
+	trash := kind == codeFileTrash
+	if trash {
+		kind = codeFileDelete // all that follows is the same
+	}
 	a.code.fileOperationDirectory = false
 	for _, item := range a.code.rows {
 		if item.path == source {
@@ -526,6 +550,8 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 			err := remoteErr
 			if remote && err == nil {
 				err = performRemoteCodeFileOperation(ctx, remoteClient, root, kind, source, destination)
+			} else if trash {
+				err = trashCodeFile(root, source)
 			} else if !remote {
 				err = performCodeFileOperation(root, kind, source, destination)
 			}
@@ -536,6 +562,10 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 				if err != nil {
 					a.code.fileOperationBusy = false
 					message := safeError(err)
+					if _, gone := os.Lstat(filepath.Join(root, filepath.FromSlash(source))); trash && gone == nil && a.confirm == nil {
+						a.confirmCodeDeleteForGood(source, err)
+						return
+					}
 					if a.code.fileForm != codeFileFormNone {
 						a.code.fileFormError = message
 					} else {
@@ -568,6 +598,8 @@ func (a *app) beginCodeFileOperation(kind codeFileOperationKind, source, destina
 					title = "Renamed"
 				} else if kind == codeFileMove {
 					title = "Moved"
+				} else if trash {
+					title = "Moved to the trash"
 				} else if kind == codeFileDelete {
 					title = "Deleted"
 				}

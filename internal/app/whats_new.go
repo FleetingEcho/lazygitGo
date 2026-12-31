@@ -35,6 +35,8 @@ const recentNews = 10
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: "local-files-safer", title: "Your local files are safer", text: "A pull, a merge or another Git action now stops before it would replace a file that Git ignores, such as your local settings, and tells you its name. Files you delete in the Editor go to your system's trash.",
+			icon: folderIcon},
 		{id: "better-graph", title: "The Graph is faster and easier to use", text: "In a large repository the Graph opens sooner, and it now shows every branch from the start. Highlighting your branch takes you straight to it, even thousands of commits down. One click hides merge commits, and another takes you back to the top.",
 			icon: graphIcon, inRepository: true, try: func(a *app) { a.tryPage(sectionGraph) }},
 		{id: "better-block-editor", title: "A better BlockNote Editor for Markdown", text: "Notes, tips and warnings now show in their own colors, and shortcodes such as :rocket: as emoji, as on GitHub. Numbered lists keep their first number and count on past code blocks, and README badges stay in one line. Drag across table cells to select them, or paste cells from a spreadsheet.",

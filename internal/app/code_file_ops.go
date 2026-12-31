@@ -19,7 +19,26 @@ const (
 	codeFileRename
 	codeFileMove
 	codeFileDelete
+	// codeFileTrash is a codeFileDelete that can be taken back, by way of the
+	// system's trash.
+	codeFileTrash
 )
+
+// trashCodeFile moves a file or folder of the working tree to the trash. What
+// the trash does not take stays where it is.
+func trashCodeFile(root, name string) error {
+	if !validCodeManagedPath(name) {
+		return fmt.Errorf("invalid source path %q", name)
+	}
+	if err := checkCodeParentDirectories(root, name); err != nil {
+		return err
+	}
+	full := filepath.Join(root, filepath.FromSlash(name))
+	if _, err := lstatCodeFileOrDirectory(full); err != nil {
+		return err
+	}
+	return moveToTrash(full)
+}
 
 // cleanCodeEntryName validates a single path component supplied by the Editor.
 func cleanCodeEntryName(name string) (string, bool) {

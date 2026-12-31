@@ -298,12 +298,15 @@ func TestCodeExplorerMenuCreatesRenamesDeletesAndCopies(t *testing.T) {
 	assertCodeFileMissing(t, root, "source/old.txt")
 	assertCodeFileContent(t, root, "source/renamed.txt", "old\n")
 
+	before := moveToTrash
+	t.Cleanup(func() { moveToTrash = before })
+	moveToTrash = os.Remove
 	h.rightClick(t, "Open source/renamed.txt")
 	h.chooseMenuItem(t, "Delete")
 	if h.app.confirm == nil {
 		t.Fatal("Delete opened no confirmation")
 	}
-	if err := h.tester.Click("Delete"); err != nil {
+	if err := h.tester.Click("Move to Trash"); err != nil {
 		t.Fatal(err)
 	}
 	waitForCodeFileOperation(t, h)
@@ -699,6 +702,44 @@ func TestCodeDeleteDiscardsWithoutRecreatingLateEdits(t *testing.T) {
 	assertCodeFileMissing(t, root, "source/note.txt")
 	if !h.app.code.extraDirectories["source"] {
 		t.Fatal("the real parent folder disappeared after its last file was deleted")
+	}
+}
+
+// Deleting goes by way of the trash, and what that does not take is deleted only
+// after another yes.
+func TestCodeDeleteGoesToTheTrash(t *testing.T) {
+	before := moveToTrash
+	t.Cleanup(func() { moveToTrash = before })
+	h := menuTestApp(t)
+	root := useRealCodeWorkspace(t, h, map[string]string{"one.txt": "1\n", "two.txt": "2\n"})
+	bin := t.TempDir()
+	moveToTrash = func(path string) error { return os.Rename(path, filepath.Join(bin, filepath.Base(path))) }
+	h.app.confirmCodeDelete(fileTreeRow{path: "one.txt"})
+	if h.app.confirm.confirmLabel != "Move to Trash" {
+		t.Fatalf("asked %+v", h.app.confirm)
+	}
+	h.app.acceptConfirm()
+	waitForCodeFileOperation(t, h)
+	assertCodeFileMissing(t, root, "one.txt")
+	if text, err := os.ReadFile(filepath.Join(bin, "one.txt")); err != nil || string(text) != "1\n" {
+		t.Fatalf("in the trash: %q, %v", text, err)
+	}
+
+	moveToTrash = func(string) error { return errors.New("no trash here") }
+	h.app.confirmCodeDelete(fileTreeRow{path: "two.txt"})
+	h.app.acceptConfirm()
+	waitForCodeFileOperation(t, h)
+	if _, err := os.Stat(filepath.Join(root, "two.txt")); err != nil || h.app.confirm == nil || h.app.confirm.confirmLabel != "Delete for good" {
+		t.Fatalf("after the trash failed: %v, %+v", err, h.app.confirm)
+	}
+	h.app.acceptConfirm()
+	waitForCodeFileOperation(t, h)
+	assertCodeFileMissing(t, root, "two.txt")
+
+	h.app.location = workspace.Location{Kind: workspace.SSH, ProfileID: "dev", Root: "/srv/project"}
+	h.app.confirmCodeDelete(fileTreeRow{path: "three.txt"})
+	if h.app.confirm.confirmLabel != "Delete" || !strings.Contains(h.app.confirm.detail, "no trash on the server") {
+		t.Fatalf("asked over SSH %+v", h.app.confirm)
 	}
 }
 
