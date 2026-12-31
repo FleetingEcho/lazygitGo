@@ -80,7 +80,10 @@ func (a *app) commandLogHeader() {
 				return tr("Git, hosting and custom commands run in this workspace, with what they printed.")
 			})).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
-		ui.Show(live(func() bool { return a.commandLogHooks && !a.jjMode() }), func() {}, func() {
+		ui.Show(live(func() bool { return a.commandLogHooks && !a.jjMode() }), func() {
+			iconButton("Clear hook history", "Clear hook history", trashIcon,
+				func() bool { return len(a.hooksRun.log) == 0 }, a.confirmClearHookHistory)
+		}, func() {
 			ui.Show(live(func() bool { return a.commandLogNotifications }), func() {
 				notificationCopyButton("Copy notifications", func() string {
 					var blocks []string
@@ -339,11 +342,14 @@ func (a *app) commandLogEntry(entry repository.CommandEntry, reveal ...bool) {
 				ui.Text(entry.At.Local().Format("15:04")).Style(s.TextColor(s.Palette.TextMuted), smallText(1)).
 					Tooltip(absolute).Label(absolute)
 			}
-			// Before the copy button, which so stays at the edge on every record.
+			// Before the copy and delete buttons, which so stay at the edge on every record.
 			a.commandLogOutputToggle(entry)
 			flatIconButton("Copy command and output", "Copy the command and its output", copyIcon, 14, 4, nil, func() {
 				currentServices().WriteClipboard(commandLogEntryFullText(entry))
 				a.notifyCopy(tr("Copied"), tr("The command and its output are on the clipboard."))
+			})
+			flatIconButton("Delete command record", "Delete this command from the log", trashIcon, 14, 4, nil, func() {
+				a.deleteCommandLogEntry(entry.ID())
 			})
 		})
 		ui.Row().Style(s.Padding(0, 26), s.Width(s.Fill)).Children(func() {

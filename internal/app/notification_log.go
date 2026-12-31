@@ -98,6 +98,25 @@ func (a *app) clearNotifications() {
 	}
 }
 
+// deleteNotification removes one from the log. The system can only be asked to
+// take back all it shows, so that is done once none of those is left here.
+func (a *app) deleteNotification(record notificationRecord) {
+	history := a.notificationHistories[a.notificationWorkspace()]
+	if record.system {
+		if a.notices == nil {
+			return
+		}
+		history = &a.notices.history
+	}
+	if history == nil {
+		return
+	}
+	history.records = slices.DeleteFunc(history.records, func(kept notificationRecord) bool { return kept.seq == record.seq })
+	if record.system && len(history.records) == 0 {
+		a.notices.takeBack()
+	}
+}
+
 func (a *app) visibleNotifications() []notificationRecord {
 	query := strings.ToLower(strings.TrimSpace(a.notificationQuery))
 	history := a.notificationRecords()
@@ -184,6 +203,7 @@ func (a *app) notificationLogRow(record notificationRecord) {
 			ui.Text(stamp.Format("15:04:05")).Style(s.TextColor(s.Palette.TextMuted), smallText(2), s.SingleLine(true)).
 				Tooltip(stamp.Format(commandLogTimestampLayout))
 			notificationCopyButton("Copy notification", record.copyText, nil)
+			iconButton("Delete notification", "Delete notification", trashIcon, nil, func() { a.deleteNotification(record) })
 		})
 		ui.Divider()
 	})

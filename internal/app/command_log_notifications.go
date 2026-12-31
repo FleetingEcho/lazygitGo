@@ -121,6 +121,20 @@ func (a *app) clearCommandLog() {
 	a.resetCommandLogPaging()
 }
 
+// deleteCommandLogEntry removes one record. An error on screen that leads to it
+// goes too, as it does when the log is cleared.
+func (a *app) deleteCommandLogEntry(id uint64) {
+	if !a.commandLog.Remove(id) {
+		return
+	}
+	if target := a.actionFailure; target != nil && target.log == a.commandLog && target.id == id {
+		a.actionError = ""
+		a.actionFailure = nil
+	}
+	delete(a.commandLogExpanded, id)
+	delete(a.commandLogCollapsed, id)
+}
+
 func (a *app) closeCommandLog() {
 	a.commandLogOpen = false
 	a.commandLogReveal = nil

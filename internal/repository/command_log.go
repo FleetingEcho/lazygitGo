@@ -2,6 +2,7 @@ package repository
 
 import (
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -377,6 +378,26 @@ func (l *CommandLog) LatestFailedUserCommand() (CommandEntry, bool) {
 		}
 	}
 	return CommandEntry{}, false
+}
+
+// Remove drops one record. A command that still runs goes on, but what it prints
+// or how it ends is no longer recorded. It reports whether the record was there.
+func (l *CommandLog) Remove(id uint64) bool {
+	if l == nil || id == 0 {
+		return false
+	}
+	l.mu.Lock()
+	index := l.entryIndexLocked(id)
+	if index >= 0 {
+		l.entries = slices.Delete(l.entries, index, index+1)
+		delete(l.streams, id)
+	}
+	l.mu.Unlock()
+	if index < 0 {
+		return false
+	}
+	l.notifyListener()
+	return true
 }
 
 // Clear drops all recorded commands and stream ownership without causing an

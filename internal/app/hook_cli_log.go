@@ -3,8 +3,11 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -54,6 +57,45 @@ func appendGitHookRun(dir string, r gitHookRunRecord) {
 		lines := strings.Split(strings.TrimRight(string(existing), "\n"), "\n")
 		_ = os.WriteFile(path, []byte(strings.Join(lines[len(lines)-gitHookRunsKeep:], "\n")+"\n"), 0o644)
 	}
+}
+
+// removeGitHookRun drops one run from the file and leaves every other line as it
+// is. A run that is no longer there is no error.
+func removeGitHookRun(dir string, when time.Time, source, branch string) error {
+	if dir == "" {
+		return nil
+	}
+	path := filepath.Join(dir, gitHookRunsFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	index := slices.IndexFunc(lines, func(line string) bool {
+		var r gitHookRunRecord
+		return json.Unmarshal([]byte(line), &r) == nil && r.When.Equal(when) && r.Source == source && r.Branch == branch
+	})
+	if index < 0 {
+		return nil
+	}
+	return writeFileWhole(path, func(w io.Writer) error {
+		_, err := io.WriteString(w, strings.Join(slices.Delete(lines, index, index+1), ""))
+		return err
+	})
+}
+
+// clearGitHookRuns drops every kept run.
+func clearGitHookRuns(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	if err := os.Remove(filepath.Join(dir, gitHookRunsFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // readGitHookRuns reads the kept runs, newest first, skipping damaged lines.

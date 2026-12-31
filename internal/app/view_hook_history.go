@@ -2,11 +2,41 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+// deleteHookRun removes one run from the history. Runs of Git hooks are read from
+// a file, so one of those is removed there too, or it would come back.
+func (a *app) deleteHookRun(run *hookLogEntry) {
+	if strings.HasPrefix(run.source, "Git ") {
+		if err := removeGitHookRun(a.dataDir(), run.when, run.source, run.branch); err != nil {
+			a.notify("error", "Could not delete the hook history", safeError(err))
+			return
+		}
+	}
+	a.hooksRun.log = slices.DeleteFunc(a.hooksRun.log, func(kept *hookLogEntry) bool { return kept == run })
+}
+
+func (a *app) confirmClearHookHistory() {
+	a.askConfirm(confirmRequest{
+		title:        "Clear hook history",
+		message:      "Clear the hook history?",
+		detail:       "Every recorded run of the hooks is removed, in all repositories. This cannot be undone.",
+		confirmLabel: "Clear",
+		destructive:  true,
+		run: func() {
+			if err := clearGitHookRuns(a.dataDir()); err != nil {
+				a.notify("error", "Could not delete the hook history", safeError(err))
+				return
+			}
+			a.hooksRun.log = nil
+		},
+	})
+}
 
 // hookHistory is the Hooks tab of the command log: every run of the push
 // hooks, newest first, from a push and from a test.
@@ -35,10 +65,11 @@ func (a *app) hookHistory() {
 							hookChip(tr(run.source), s.Palette.Accent)
 							hookChip(hookOutcomeName(run.outcome), hookTestColor(run.outcome))
 							ui.Text(run.branch).Style(smallText(1), s.SingleLine(true), s.NoShrink(true))
-							if len(run.hooks) > 0 {
-								ui.Text(strings.Join(run.hooks, ", ")).
-									Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
-							}
+							ui.Text(strings.Join(run.hooks, ", ")).
+								Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
+							flatIconButton("Delete hook run", "Delete this run from the history", trashIcon, 14, 4, nil, func() {
+								a.deleteHookRun(run)
+							})
 						})
 						for _, line := range run.lines {
 							ui.Text(line).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Padding(0, 0, 0, 8))
