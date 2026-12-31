@@ -339,6 +339,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 				a.commitRefBadgesFollowing(commit, row.Selected, follow)
 				a.commitSubjectText(commit, row, s.Grow(1))
 				a.commitAuthorText(commit, row.Selected, secondary, s.Width(130), s.NoShrink(true))
+				a.compactCommitTime(commit, row, a.graphPaneSize)
 			})
 			return
 		}
@@ -355,9 +356,7 @@ func (a *app) graphCommitRow(commit repository.Commit, row ui.ListRow, compact b
 						ui.Text(commit.ShortHash).Style(secondary)
 					})
 					a.commitAuthorText(commit, row.Selected, secondary)
-					if relTime(commit.UnixTimestamp) != "" {
-						ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).Style(secondary, s.SingleLine(true))
-					}
+					a.commitTimeText(commit, secondary)
 				})
 			})
 			a.commitDiffStatBlocks(commit, row.Selected)

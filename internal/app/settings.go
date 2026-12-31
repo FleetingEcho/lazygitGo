@@ -137,8 +137,11 @@ type appSettings struct {
 	// compact rows the default.)
 	GraphRowsCompact bool `json:"graphRowsCompact"`
 	// HistoryRowsCompact is the same for the plain commit list: one line a row,
-	// the author at its right, instead of the roomy rows with avatars.
+	// the author and time at its right, instead of the roomy rows with avatars.
 	HistoryRowsCompact bool `json:"historyRowsCompact,omitempty"`
+	// CommitDatesExact has the commit lists show the date and time of a commit
+	// instead of how long ago it was made.
+	CommitDatesExact bool `json:"commitDatesExact,omitempty"`
 	// HideUnpushedMarks leaves out the arrow beside the commits of a list that no
 	// remote branch has.
 	HideUnpushedMarks bool `json:"hideUnpushedMarks,omitempty"`

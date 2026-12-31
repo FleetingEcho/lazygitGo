@@ -620,10 +620,7 @@ func (a *app) compareCommitRow(commit repository.Commit, row ui.ListRow) {
 			ui.Row().Style(s.Gap(8), s.MinWidth(0)).Children(func() {
 				detail(commit.ShortHash)
 				detail(commit.AuthorName).Tooltip(commit.AuthorName)
-				if commit.UnixTimestamp != 0 {
-					ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
-						Style(secondary, s.SingleLine(true), s.MinWidth(0))
-				}
+				a.commitTimeText(commit, secondary, s.MinWidth(0))
 			})
 		})
 		ui.Show(live(func() bool { return a.compare.commits.equivalent[commit.Hash] }), func() {

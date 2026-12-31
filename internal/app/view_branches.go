@@ -1731,10 +1731,7 @@ func (a *app) branchCommitRow(commit repository.Commit, row ui.ListRow, section 
 						ui.Text(commit.ShortHash).Style(secondary, s.SingleLine(true), s.MinWidth(0))
 					})
 					a.commitAuthorText(commit, row.Selected, secondary, s.MinWidth(0)).Tooltip(commit.AuthorName)
-					if relTime(commit.UnixTimestamp) != "" {
-						ui.Text(live(func() string { return relTime(commit.UnixTimestamp) })).
-							Style(secondary, s.SingleLine(true), s.MinWidth(0))
-					}
+					a.commitTimeText(commit, secondary, s.MinWidth(0))
 				})
 			})
 			a.commitDiffStatBlocks(commit, row.Selected)

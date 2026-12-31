@@ -399,6 +399,7 @@ var settingsChangedFields = map[string][]string{
 	"Show words on Fetch, Pull and Push":  {"SyncWords"},
 	"Show commit types as tags":           {"HideCommitTypeTags"},
 	"Mark commits not pushed yet":         {"HideUnpushedMarks"},
+	"Show full dates in commit lists":     {"CommitDatesExact"},
 	"Show line changes beside commits":    {"HideCommitLines"},
 	"Show every file of a commit":         {"HideCommitTree"},
 	"Custom commit tags":                  {"CommitTagRules"},

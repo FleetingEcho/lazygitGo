@@ -97,7 +97,7 @@ var settingRules = func() map[string]settingRule {
 		"RainBounce", "RainAngle", "RippleSize", "RippleHeight", "RippleBrightness", "RippleDepth", "RippleRings", "StarSpeed", "StarDirection", "StarFlight")
 	portable(transferLayout, "DiffSplit", "DiffConnectorsOff", "BranchSort", "ShowMovedLines", "DiffFoldFunctions", "DiffWrap", "CommitDetailsLayout",
 		"ConflictActionStyle", "HunkButtonWording", "ConflictResolverOff", "NoFoldSingleFolders", "NoHighlightChanges", "HideDiffTabs",
-		"GraphRowsCompact", "HistoryRowsCompact", "AuthorHighlights", "CommitsStacked", "CommitBoxOpen", "HideCommitTree", "HideCommitTypeTags", "HideUnpushedMarks", "HideCommitLines", "CommitTagRules", "GraphCurrentBranch", "GraphTopological", "ContributorsList",
+		"GraphRowsCompact", "HistoryRowsCompact", "AuthorHighlights", "CommitsStacked", "CommitBoxOpen", "HideCommitTree", "HideCommitTypeTags", "HideUnpushedMarks", "CommitDatesExact", "HideCommitLines", "CommitTagRules", "GraphCurrentBranch", "GraphTopological", "ContributorsList",
 		"GroupBranches", "BranchConflictMarks", "HideUserBanner", "HideUserBannerEmail", "HideHomeEmail", "VisibleSections", "CountSections", "SectionOrder",
 		"OpenRepositoriesOnOverview", "StartSection", "TerminalDock", "SyncWords", "HiddenHeaderActions", "HiddenStatusActions", "ResourceRefresh",
 		"HiddenRequestParts")
