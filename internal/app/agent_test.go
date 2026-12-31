@@ -61,8 +61,12 @@ func agentRepository(t *testing.T) string {
 
 func newAgentWindow(t *testing.T) *agentWindow {
 	t.Helper()
+	return newAgentWindowAt(t, agentRepository(t))
+}
+
+func newAgentWindowAt(t *testing.T, root string) *agentWindow {
+	t.Helper()
 	data, _ := keptTerminalFolders(t)
-	root := agentRepository(t)
 	s := newShell(repository.Opener{})
 	s.setWindowActivity(windowForeground)
 	s.settings = legacyWorkflowPreferences(s.settings)
@@ -260,6 +264,12 @@ func TestAgentAsksForAnotherRepository(t *testing.T) {
 			w.want(answer, agentFailed, "repo_not_allowed")
 		}
 		w.until("the question is gone", func() bool { return !w.tt.HasText("Let a coding agent use this repository?") })
+		if !yes {
+			// The refusal stands, without another question.
+			w.want(w.ask(stranger, "show_graph", arguments), agentFailed, "repo_not_allowed")
+			w.want(w.ask(stranger, "show_changes", arguments), agentFailed, "repo_not_allowed")
+			stranger.caller.Session = "started anew"
+		}
 	}
 	// What was allowed lasts, and a worktree is the same repository.
 	w.want(w.ask(stranger, "show_graph", arguments), agentDone, "")
@@ -400,7 +410,21 @@ func TestMCPCommand(t *testing.T) {
 		}
 		return list
 	}
-	if got := names(agentGroupLogs); !slices.Equal(got, []string{"get_command_log", "get_app_errors", "get_hook_runs", "get_diagnostics", "get_resource_usage", "get_repository_health", "get_task", "cancel_task"}) {
+	// The definitions stay in the context of the model all the time.
+	size := func(groups ...string) int {
+		tools := newAgentBridge(t.TempDir()).server(groups).Tools
+		for i := range tools {
+			tools[i].Annotations = nil // which are for the client alone
+		}
+		text, _ := json.Marshal(tools)
+		return len(text)
+	}
+	if all, common := size(agentGroups...), size(agentGroupsCommon...); all > 26000 || common > 16000 {
+		t.Errorf("the tools take %d bytes, the common ones %d", all, common)
+	} else {
+		t.Logf("the tools take %d bytes, the common ones %d", all, common)
+	}
+	if got := names(agentGroupLogs); !slices.Equal(got, []string{"get_command_log", "get_app_errors", "get_hook_runs", "get_diagnostics", "get_resource_usage", "get_repository_health", "get_task", "cancel_task", "list_tasks"}) {
 		t.Errorf("the tools of logs: %q", got)
 	}
 }

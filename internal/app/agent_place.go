@@ -112,6 +112,10 @@ func (c *agentCall) allow(path, owner string) error {
 		desk.mu.Unlock()
 		return nil
 	}
+	if desk.denied[key] {
+		desk.mu.Unlock()
+		return errAgentDenied()
+	}
 	question := desk.asking[key]
 	fresh := question == nil
 	if fresh {
@@ -144,7 +148,7 @@ func (c *agentCall) allow(path, owner string) error {
 				id: "agent-allow:" + key, kind: "warning", title: tr("Let a coding agent use this repository?"),
 				description: path + "\n" + tr("It was started somewhere else. This lasts until that agent ends."),
 				action:      "Allow", onAction: func() { question.answer(true) },
-				moreActions: []appToastAction{{label: "Don't allow", onAction: func() { question.answer(false) }}},
+				moreActions: []appToastAction{{label: "Don't allow", onAction: func() { desk.deny(key); question.answer(false) }}},
 				timeout:     agentUserWait, keepTimeout: true,
 			}, "")
 			go func() { <-question.done; withdraw() }()
@@ -165,10 +169,31 @@ func (c *agentCall) allow(path, owner string) error {
 		return c.ctx.Err()
 	}
 	if !question.allowed {
-		return agentFail("repo_not_allowed", "the user did not allow this repository")
+		desk.mu.Lock()
+		denied := desk.denied[key]
+		desk.mu.Unlock()
+		if denied {
+			return errAgentDenied()
+		}
+		return agentFail("repo_not_allowed", "the user did not answer whether you may use this repository")
 	}
 	desk.set(c.task, agentRunning, nil, nil)
 	return nil
+}
+
+// deny keeps a refusal as long as allow keeps a yes, so that the caller does not
+// ask until the user gives in. A question left unanswered is no refusal.
+func (d *agentDesk) deny(key string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.denied == nil {
+		d.denied = map[string]bool{}
+	}
+	d.denied[key] = true
+}
+
+func errAgentDenied() error {
+	return agentFail("repo_not_allowed", "the user did not allow this repository; they are not asked again until you are started anew")
 }
 
 func insideFolder(folder, root string) bool {

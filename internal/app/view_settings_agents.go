@@ -33,6 +33,10 @@ func (a *app) agentAccessSettings() {
 				program := agentServerProgram()
 				a.copyForAgents(agentClaudeCommand(program), agentConfiguration(program, "mcp", "serve"))
 			})
+			settingRow("Connect an agent with fewer tools", "For a model with a small context: it can show you pages, read pull requests, issues and CI logs, and ask you, but not change settings, read logs of the app or fill in forms.", func() {
+				program := agentServerProgram()
+				a.copyForAgents(agentClaudeCommand(program)+" --tools common", agentConfiguration(program, "mcp", "serve", "--tools", "common"))
+			})
 			a.agentHostSettings()
 		})
 	})

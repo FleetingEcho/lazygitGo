@@ -53,23 +53,23 @@ func hostingFilterInput(issues bool, more map[string]any) map[string]any {
 		states = agentIssueStates
 	}
 	properties := map[string]any{
-		"text":           agentText("Words to search for in titles and descriptions."),
-		"state":          map[string]any{"type": "string", "enum": states, "description": "open if left out."},
-		"author":         agentText("Username, or \"me\" for the user's own account."),
-		"assignee":       agentText("Username, or \"me\"."),
-		"label":          agentText("Name of a label."),
+		"text":           agentText("Words in the title or description."),
+		"state":          map[string]any{"type": "string", "enum": states, "default": "open"},
+		"author":         agentText("Username, or \"me\"."),
+		"assignee":       agentText(""),
+		"label":          agentText(""),
 		"updated_after":  agentText("Date as YYYY-MM-DD."),
-		"updated_before": agentText("Date as YYYY-MM-DD."),
-		"sort":           map[string]any{"type": "string", "enum": []string{"updated", "created", "comments", "title", "priority"}, "description": "updated if left out. Not every service has every order."},
-		"ascending":      map[string]any{"type": "boolean", "description": "Oldest or lowest first."},
+		"updated_before": agentText(""),
+		"sort":           map[string]any{"type": "string", "enum": []string{"updated", "created", "comments", "title", "priority"}},
+		"ascending":      map[string]any{"type": "boolean"},
 		"repo":           agentText(agentRepoHelp),
 	}
 	if issues {
-		properties["milestone"] = agentText("Title of a milestone.")
+		properties["milestone"] = agentText("")
 	} else {
-		properties["reviewer"] = agentText("Username, or \"me\".")
-		properties["source_branch"] = agentText("Branch the changes come from.")
-		properties["target_branch"] = agentText("Branch they go into.")
+		properties["reviewer"] = agentText("")
+		properties["source_branch"] = agentText("")
+		properties["target_branch"] = agentText("")
 		properties["draft"] = map[string]any{"type": "boolean", "description": "true for drafts only, false for none."}
 	}
 	for name, property := range more {
@@ -144,6 +144,10 @@ func agentHostingFailure(err error) error {
 func (f *hostingFilter) settle(ctx context.Context, runner forgeCommandSession, provider forge.Provider, issues bool) error {
 	unsupported := ""
 	switch {
+	case issues && (f.Reviewer != "" || f.Source != "" || f.Target != "" || f.Draft != nil):
+		return agentFail("invalid_params", "reviewer, source_branch, target_branch and draft are not for issues")
+	case !issues && f.Milestone != "":
+		return agentFail("invalid_params", "milestone is only for issues")
 	case issues && (provider == forge.Bitbucket || provider == forge.Gerrit):
 		return agentFail("unsupported", "%s has no issues that lazygitGo can read", provider)
 	case issues && f.Sort != "" && !slices.Contains(forge.ProviderIssueSorts(provider), f.order()):
@@ -310,19 +314,17 @@ type shownItem struct {
 	URL        string     `json:"opened_in_browser,omitempty"`
 }
 
-func showRequestListAction(c *agentCall) (any, error) {
-	return showHostingList(c, false)
-}
-
-func showIssueListAction(c *agentCall) (any, error) { return showHostingList(c, true) }
-
-func showHostingList(c *agentCall, issues bool) (any, error) {
+func showHostingListAction(c *agentCall) (any, error) {
 	var args struct {
 		hostingFilter
-		Note, Repo string
+		Kind, Note, Repo string
 	}
 	if err := c.read(&args); err != nil {
 		return nil, err
+	}
+	issues := args.Kind == "issues"
+	if !issues && args.Kind != "change_requests" {
+		return nil, agentFail("invalid_params", "kind must be change_requests or issues")
 	}
 	states, name, section := agentRequestStates, "Pull Request", sectionPullRequests
 	if issues {
@@ -432,14 +434,7 @@ func hostingItem(text string, issue bool) (project string, number int, ok bool) 
 }
 
 func showRequestAction(c *agentCall) (any, error) {
-	var args struct {
-		Request string `json:"request"`
-		Branch  string `json:"source_branch"`
-		Tab     string `json:"tab"`
-		File    string `json:"file"`
-		Note    string `json:"note"`
-		Repo    string `json:"repo"`
-	}
+	var args struct{ Request, Tab, File, Note, Repo string }
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
@@ -450,84 +445,25 @@ func showRequestAction(c *agentCall) (any, error) {
 			args.Tab = requestPartChanges
 		}
 	}
-	switch {
-	case (args.Request == "") == (args.Branch == ""):
-		return nil, agentFail("invalid_params", "give either request or source_branch")
-	case !slices.Contains(tabs, args.Tab):
+	if !slices.Contains(tabs, args.Tab) {
 		return nil, agentFail("invalid_params", "tab must be one of %s", strings.Join(tabs, ", "))
 	}
-	project, number := "", 0
-	if args.Request != "" {
-		var ok bool
-		if project, number, ok = hostingItem(args.Request, false); !ok {
-			return nil, agentFail("invalid_params", "request must be a number or the address of a pull or merge request")
-		}
-	}
-	target, err := c.openTarget(args.Repo)
+	request, err := c.findRequest(args.Repo, args.Request)
 	if err != nil {
 		return nil, err
 	}
-	a := target.tab.app
-	runner, provider, err := c.hosting(a)
+	a, generation, err := c.showFoundRequest(request, args.Note)
 	if err != nil {
 		return nil, err
 	}
-	if number == 0 {
-		page, err := forge.NewCLIClient(runner).SearchPage(c.ctx, forge.Query{State: forge.FilterAll, SourceBranch: strings.TrimSpace(args.Branch), OrderBy: forge.SortUpdated, Sort: forge.SortDescending}, "", 5)
-		if err != nil {
-			return nil, agentHostingFailure(err)
-		}
-		if len(page.Items) == 0 {
-			return nil, agentFail("target_not_found", "no pull request comes from branch %q", args.Branch)
-		}
-		number = page.Items[0].Number
-		for _, item := range page.Items {
-			if item.State == forge.StateOpen {
-				number = item.Number
-				break
-			}
-		}
-	}
-	item, err := forge.ReadRequest(c.ctx, runner, number)
-	if err != nil {
-		return nil, agentHostingFailure(err)
-	}
-	if project != "" && provider != forge.Bitbucket && (deepLink{repo: project}).otherProject(forge.RequestProjectURL(item.URL)) {
-		return nil, agentFail("repo_not_found", "that address is of another repository; give the full path of its clone as repo")
-	}
-	var generation uint64
-	a, root, err := c.show(target.path, agentPage{
-		name: "Pull Request", note: args.Note, section: sectionPullRequests,
-		open: func(a *app) error {
-			a.showRequest(item)
-			generation = a.generation
-			return nil
-		},
-	})
-	if err != nil {
-		return nil, err
-	}
-	found := foundRequestItem(item)
-	result := shownItem{Page: "pull_request", Repository: root, Item: &found, Tab: "overview"}
+	found := foundRequestItem(request.item)
+	result := shownItem{Page: "pull_request", Repository: request.target.path, Item: &found, Tab: "overview"}
 	c.opened(result)
 	err = c.until(func() (bool, error) {
-		if err := c.stayed(a, generation, sectionPullRequests); err != nil {
+		if shown, err := c.requestShown(a, generation, request.item.Number); !shown {
 			return false, err
 		}
 		cr := &a.changeRequests
-		if cr.err != "" && !cr.loading {
-			return false, agentFail("failed", "%s", shorten(redactDiagnostics(cr.err), 600))
-		}
-		if cr.detailErr != "" {
-			return false, agentFail("failed", "%s", shorten(redactDiagnostics(cr.detailErr), 600))
-		}
-		chosen, ok := a.selectedChangeRequest()
-		if cr.loading || cr.detailLoading || cr.detail == nil || !ok {
-			return false, nil
-		}
-		if chosen.Number != number {
-			return false, agentFail(agentReplaced, "the user chose another pull request")
-		}
 		if args.Tab == requestPartChanges {
 			if args.File != "" && !slices.ContainsFunc(cr.detail.Files, func(f forge.ChangedFile) bool { return f.Path == args.File }) {
 				return false, agentFail("target_not_found", "the pull request is open, but it does not change %q", args.File)
@@ -556,7 +492,7 @@ func showIssueAction(c *agentCall) (any, error) {
 		return nil, err
 	}
 	a := target.tab.app
-	project, number, ok := hostingItem(args.Issue, true)
+	_, number, ok := hostingItem(args.Issue, true)
 	if !ok {
 		// A key such as ABC-123 is of a tracker the app only has addresses for.
 		address := ""
@@ -569,24 +505,11 @@ func showIssueAction(c *agentCall) (any, error) {
 		err := c.whenFree(target.tab, agentPage{name: "Issues", note: args.Note, section: sectionIssues}, func() error { a.openExternalURL(address); return nil })
 		return shownItem{Page: "browser", Repository: target.path, URL: address}, err
 	}
-	runner, provider, err := c.hosting(a)
+	detail, err := c.readIssue(a, args.Issue, number)
 	if err != nil {
 		return nil, err
 	}
-	if provider == forge.Bitbucket || provider == forge.Gerrit {
-		return nil, agentFail("unsupported", "%s has no issues that lazygitGo can read", provider)
-	}
-	detail, err := forge.NewIssueClient(runner).GetIssue(c.ctx, forge.Issue{Number: number})
-	if err != nil {
-		return nil, agentHostingFailure(err)
-	}
 	item := detail.Issue
-	if item.Number != number || strings.Contains(item.URL, "/pull/") || strings.Contains(item.URL, "/pulls/") {
-		return nil, agentFail("target_not_found", "%d is not an issue; it may be a pull request", number)
-	}
-	if home, _, ok := hostingItem(item.URL, true); project != "" && ok && (deepLink{repo: project}).otherProject(home) {
-		return nil, agentFail("repo_not_found", "that address is of another repository; give the full path of its clone as repo")
-	}
 	var generation uint64
 	a, root, err := c.show(target.path, agentPage{
 		name: "Issues", note: args.Note, section: sectionIssues,

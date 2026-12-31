@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,15 +18,20 @@ import (
 
 const (
 	agentShowLimit = 10 * time.Minute
+	// agentConfirmLimit is how long the user has to confirm something.
+	agentConfirmLimit = 30 * time.Minute
 	// agentAnswerWait is how long a call may keep its caller waiting, and
 	// agentSettle how long one that has opened its page is given to finish
 	// loading, so that most need no second call.
 	agentAnswerWait = 8 * time.Second
 	agentSettle     = 1500 * time.Millisecond
 	agentTaskKept   = 10 * time.Minute
-	agentTasksMost  = 4
-	agentTaskWait   = 20
-	agentWaitMost   = 50
+	// agentTasksMost is how many calls of one caller may be at work, and
+	// agentWaitingMost how many may wait for the user, who takes much longer.
+	agentTasksMost   = 4
+	agentWaitingMost = 4
+	agentTaskWait    = 20
+	agentWaitMost    = 50
 	// agentWireVersion changes when an older `mcp serve` could not talk to this
 	// window any more.
 	agentWireVersion = 1
@@ -93,9 +99,10 @@ type agentTask struct {
 type agentDesk struct {
 	mu    sync.Mutex
 	tasks map[string]*agentTask
-	// allowed are the repositories the user let a caller use, and asking the
-	// questions about them that are open.
+	// allowed are the repositories the user let a caller use, denied those they
+	// refused it, and asking the questions about them that are open.
 	allowed map[string]bool
+	denied  map[string]bool
 	asking  map[string]*agentQuestion
 
 	// Only the UI thread uses these. jumped is when jumper last changed the
@@ -166,7 +173,7 @@ func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args js
 	key := who.Session + "\x00" + action.name + "\x00" + string(args)
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	busy := 0
+	busy, waiting := 0, 0
 	for id, t := range d.tasks {
 		switch {
 		case t.ended && time.Since(t.since) > agentTaskKept:
@@ -174,9 +181,15 @@ func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args js
 		case t.ended:
 		case t.key == key:
 			return t, nil
-		case t.caller.Session == who.Session:
+		case t.caller.Session != who.Session:
+		case t.status == agentAsking || t.status == agentQueued:
+			waiting++
+		default:
 			busy++
 		}
+	}
+	if waiting >= agentWaitingMost && action.needsUser() {
+		return nil, &agentError{Code: "rate_limited", Message: "4 of your calls already wait for the user; get_task tells when they answered one, or cancel_task takes one back"}
 	}
 	if busy >= agentTasksMost {
 		return nil, &agentError{Code: "rate_limited", Message: "4 of your calls are still running; wait for one of them, or cancel it"}
@@ -250,14 +263,13 @@ func (d *agentDesk) wait(t *agentTask, end time.Time, settle, anew bool) agentAn
 	}
 }
 
-// find is a task of the caller, or of one started in the same folder: an agent
-// that was started again has another session.
+// find is a task the caller may ask about.
 func (d *agentDesk) find(id string, who agentCaller) *agentTask {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := d.tasks[id]
 	if t == nil || t.ended && time.Since(t.since) > agentTaskKept ||
-		t.caller.Session != who.Session && (who.Folder == "" || t.caller.Folder != who.Folder) {
+		!t.owns(who) {
 		return nil
 	}
 	return t
@@ -312,7 +324,40 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 	return s.agents.wait(t, end, true, false)
 }
 
+// owns says that a caller may ask about a task: its own, or that of one started
+// in the same folder, as an agent that was started again has another session.
+func (t *agentTask) owns(who agentCaller) bool {
+	return t.caller.Session == who.Session || who.Folder != "" && t.caller.Folder == who.Folder
+}
+
+// list are the tasks of a caller, the newest first.
+func (d *agentDesk) list(who agentCaller) agentAnswer {
+	type listed struct {
+		Task    string `json:"task_id"`
+		Tool    string `json:"tool"`
+		Status  string `json:"status"`
+		Seconds int    `json:"seconds_in_this_status"`
+		since   time.Time
+	}
+	tasks := []listed{}
+	d.mu.Lock()
+	for _, t := range d.tasks {
+		if age := time.Since(t.since); t.owns(who) && !(t.ended && age > agentTaskKept) {
+			tasks = append(tasks, listed{t.id, t.action, t.status, int(age.Seconds()), t.since})
+		}
+	}
+	d.mu.Unlock()
+	slices.SortFunc(tasks, func(a, b listed) int { return b.since.Compare(a.since) })
+	return agentAnswer{Status: agentDone, Result: map[string]any{"tasks": tasks[:min(len(tasks), 50)]}}
+}
+
 func (d *agentDesk) answerAboutTask(ask agentRequest, end time.Time) agentAnswer {
+	if ask.Action == "list_tasks" {
+		if err := readAgentArguments(ask.Args, &struct{}{}); err != nil && len(ask.Args) > 0 {
+			return agentAnswer{Status: agentFailed, Error: asAgentError(err)}
+		}
+		return d.list(ask.Caller)
+	}
 	var args struct {
 		Task string `json:"task_id"`
 		Wait *int   `json:"wait_seconds"`

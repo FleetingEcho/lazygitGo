@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 )
 
 const (
@@ -18,6 +21,9 @@ const (
 type AgentSession interface {
 	CreateAgentCheckpoint(ctx context.Context, name string) (snapshot WorkSnapshot, fresh bool, err error)
 	StagedID(ctx context.Context) (string, error)
+	// ReviewedVersion names what a review is of: the uncommitted changes where
+	// working is set, and what tip, "" for HEAD, has on top of base, if given.
+	ReviewedVersion(ctx context.Context, base, tip string, working bool) (ReviewedVersion, error)
 	// WorkingFile reads a file of the working tree, no link and nothing large.
 	WorkingFile(ctx context.Context, name string) ([]byte, error)
 }
@@ -84,6 +90,77 @@ func (s *gitSession) StagedID(ctx context.Context) (string, error) {
 	}
 	sum := sha256.Sum256([]byte(base + "\x00" + output))
 	return hex.EncodeToString(sum[:8]), nil
+}
+
+// ReviewedVersion is the state that a review was of. Two are equal when nothing
+// that was looked at changed. Staging changes nothing: the files stay the same.
+type ReviewedVersion struct {
+	Base    string `json:"base,omitempty"`
+	Head    string `json:"head,omitempty"`
+	Changes string `json:"changes_id,omitempty"`
+}
+
+func (s *gitSession) ReviewedVersion(ctx context.Context, base, tip string, working bool) (ReviewedVersion, error) {
+	var version ReviewedVersion
+	if err := ctx.Err(); err != nil {
+		return version, err
+	}
+	name := tip
+	if name == "" {
+		name = "HEAD"
+	}
+	var err error
+	if version.Head, err = s.gitText("rev-parse", "--verify", "--end-of-options", name+"^{commit}"); err != nil && (tip != "" || base != "") {
+		return version, err
+	} else if err != nil {
+		version.Head = "" // no commit yet
+	}
+	if base != "" {
+		// Where the two part, so that a fetch that moves base changes nothing.
+		if version.Base, err = s.gitText("merge-base", "--end-of-options", base, version.Head); err != nil {
+			if version.Base, err = s.gitText("rev-parse", "--verify", "--end-of-options", base+"^{commit}"); err != nil {
+				return version, err
+			}
+		}
+	}
+	if working {
+		version.Changes, err = s.changesID(ctx)
+	}
+	return version, err
+}
+
+// changesID names the content of every changed file, staged or not.
+func (s *gitSession) changesID(ctx context.Context) (string, error) {
+	status, _, err := s.readStatus(ctx, git_commands.GetStatusFileOptions{NoRenames: true, Background: true}, false)
+	if err != nil {
+		return "", err
+	}
+	var paths []string
+	for _, file := range status.files {
+		for _, name := range []string{file.Path, file.PreviousPath} {
+			if strings.ContainsAny(name, "\n\"") {
+				return "", fmt.Errorf("the content of %q cannot be named", name)
+			}
+			if name != "" {
+				paths = append(paths, name)
+			}
+		}
+	}
+	slices.Sort(paths)
+	paths = slices.Compact(paths)
+	objects, err := s.worktreeObjects(ctx, paths)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.New()
+	for _, name := range paths {
+		object := objects[name]
+		if object == "directory" { // a submodule, or a repository inside this one
+			object, _ = s.gitText("-C", strings.TrimSuffix(name, "/"), "rev-parse", "HEAD")
+		}
+		fmt.Fprintf(sum, "%s\x00%s\x00", name, object)
+	}
+	return hex.EncodeToString(sum.Sum(nil)[:8]), nil
 }
 
 func (s *gitSession) WorkingFile(ctx context.Context, name string) ([]byte, error) {

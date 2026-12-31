@@ -24,6 +24,8 @@ type agentSetting struct {
 	label string
 	// off says that the field holds the opposite of what the key says.
 	off bool
+	// guards says that it protects the user, who is asked before it goes off.
+	guards bool
 	// choices are the words it takes, and least and most the numbers.
 	choices     func(appSettings) []string
 	least, most float64
@@ -74,8 +76,8 @@ var agentSettings = []agentSetting{
 	{key: "graph_all_branches", field: "GraphCurrentBranch", label: "Open the Graph on every branch", off: true, help: "Off reads the current branch only, which is faster in a large repository."},
 	{key: "background_fetch_minutes", field: "AutoFetchInterval", label: "Background fetch interval", least: 0, most: 24 * 60, help: "0 never fetches by itself."},
 	{key: "fetch_prune", field: "FetchPrune", label: "Prune stale remote-tracking branches on fetch"},
-	{key: "review_before_push", field: "SimplePushConfirm", label: "Review commits and files before pushing", off: true},
-	{key: "confirm_pull", field: "PullWithoutAsking", label: "Confirm before pulling", off: true},
+	{key: "review_before_push", field: "SimplePushConfirm", label: "Review commits and files before pushing", off: true, guards: true, help: "The user is asked before it is turned off."},
+	{key: "confirm_pull", field: "PullWithoutAsking", label: "Confirm before pulling", off: true, guards: true, help: "The user is asked before it is turned off."},
 	{key: "restore_workspace", field: "RestoreWorkspace", label: "Resume my workspace"},
 	{key: "words_on_sync_buttons", field: "SyncWords", label: "Show words on Fetch, Pull and Push"},
 	{key: "start_page", field: "StartSection", label: "Start page", choices: func(appSettings) []string { return workspaceSectionIDs }},
@@ -230,20 +232,25 @@ func setSettingAction(c *agentCall) (any, error) {
 		Before any    `json:"before"`
 		Value  any    `json:"value"`
 	}
-	return &result, c.onMain(func() error {
+	field := func(settings *appSettings) reflect.Value {
+		return reflect.ValueOf(settings).Elem().FieldByName(one.field)
+	}
+	var next appSettings
+	confirm := false
+	err := c.onMain(func() error {
 		a, err := c.settingsApp()
 		if err != nil {
 			return err
 		}
-		next := a.settings
+		next = a.settings
 		if err := one.put(&next, args.Value); err != nil {
 			return err
 		}
-		field := func(settings *appSettings) reflect.Value {
-			return reflect.ValueOf(settings).Elem().FieldByName(one.field)
-		}
 		result.Key, result.Before, result.Value = one.key, one.value(a.settings), one.value(next)
 		if result.Before == result.Value {
+			return nil
+		}
+		if confirm = one.guards && result.Value == false; confirm {
 			return nil
 		}
 		old := a.settings
@@ -252,6 +259,17 @@ func setSettingAction(c *agentCall) (any, error) {
 			func(settings *appSettings) { field(settings).Set(field(&old)) })
 		return nil
 	})
+	if err != nil || !confirm {
+		return &result, err
+	}
+	err = c.confirm("Settings", confirmRequest{title: "Turn this safeguard off?", message: one.label,
+		detail: "A coding agent asks for this. You can turn it on again in Settings.", confirmLabel: "Turn off", cautious: true},
+		func(a *app) {
+			field(&a.settings).Set(field(&next))
+			a.applySettingsChange()
+			a.settingsChanged()
+		})
+	return &result, err
 }
 
 func agentSettingText(value any) string {

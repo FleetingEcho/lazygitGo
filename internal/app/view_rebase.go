@@ -436,6 +436,9 @@ func (a *app) saveRebasePlan() {
 	if !active {
 		message = tr("Started the rebase plan")
 	}
+	if !active {
+		a.rebaseStarted.draft, a.rebaseStarted.done = a.rebaseDraft, false
+	}
 	a.beginRepositoryActionMessage(message, "", func(ctx context.Context, session repository.Session) error {
 		plans, err := a.rebasePlans(session)
 		if err != nil {
@@ -449,6 +452,7 @@ func (a *app) saveRebasePlan() {
 		if active {
 			a.closeRebasePlanEditor()
 		} else {
+			a.rebaseStarted.done = true
 			a.rebaseDraft = nil
 			a.clearMarkedRebaseBase()
 			a.closeRebaseModal()

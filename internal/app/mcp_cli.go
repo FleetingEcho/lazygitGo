@@ -25,17 +25,19 @@ import (
 // decides nothing itself: what is allowed is the window's to say.
 
 const mcpUsage = `usage:
-  lazygitgo mcp serve [--tools show,find,app,logs,guard,prepare,ask]
+  lazygitgo mcp serve [--tools common | show,find,app,logs,guard,prepare,ask]
       let a coding agent use the open window, over MCP on its standard input
       and output. Agents start it themselves; Settings > Terminal has the lines
       for their configuration, and the switch that allows it.
+      common is show,find,ask: fewer tools, for a model with a small context.
 `
 
 const mcpInstructions = "lazygitGo is a Git app the user has open on this computer. " +
 	"Use these tools to show them something in it, or to read what it recorded; do Git work with your own tools. " +
 	mcpHowTo
 
-const mcpHowTo = "Calls answer within 10 seconds. If the answer has a task_id, the work goes on: call get_task to see how it ends. " +
+const mcpHowTo = "repo is the full path of a repository; leave it out for the one you were started in. note is a short plain text shown to the user beside the page. " +
+	"Calls answer within 10 seconds. If the answer has a task_id, the work goes on: call get_task to see how it ends. " +
 	"Status opened means the page is on screen, queued that the user still has to accept it, waiting_for_user that they are being asked. " +
 	"Do not repeat a call that is queued or waiting."
 
@@ -74,6 +76,9 @@ func runMCPCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (co
 	groups := agentGroups
 	if given, ok := words.last("tools"); ok {
 		groups = strings.FieldsFunc(given, func(r rune) bool { return r == ',' || r == ' ' })
+		if at := slices.Index(groups, "common"); at >= 0 {
+			groups = slices.Replace(groups, at, at+1, agentGroupsCommon...)
+		}
 		for _, group := range groups {
 			if !slices.Contains(agentGroups, group) {
 				return wrong("there is no group of tools " + group + " (expected " + strings.Join(agentGroups, ", ") + ")")

@@ -10,6 +10,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // The card an agent talks to the user with: a question, a review to decide, or a
@@ -57,6 +59,9 @@ type cardAnswer struct {
 	Seen    int    `json:"steps_seen,omitempty"`
 	Steps   int    `json:"steps,omitempty"`
 	Notes   any    `json:"annotations,omitempty"`
+	// Reviewed is what an approval is of.
+	Reviewed *repository.ReviewedVersion `json:"reviewed,omitempty"`
+	Note     string                      `json:"note,omitempty"`
 }
 
 func (d *agentDesk) card() *agentCard {
@@ -182,13 +187,44 @@ func askUserReviewAction(c *agentCall) (any, error) {
 	if _, err := page(&part); err != nil && asAgentError(err).Code != agentReplaced {
 		return nil, err
 	}
+	version := func() (repository.ReviewedVersion, bool) {
+		var session repository.AgentSession
+		if c.onMain(func() error {
+			if a := target.tab.app; !a.jjMode() {
+				session, _ = a.session.(repository.AgentSession)
+			}
+			return nil
+		}) != nil || session == nil {
+			return repository.ReviewedVersion{}, false
+		}
+		head, working := strings.TrimSpace(args.Head), args.Base == ""
+		if head == agentWorkingTree {
+			head, working = "", true
+		}
+		found, err := session.ReviewedVersion(c.ctx, strings.TrimSpace(args.Base), head, working)
+		return found, err == nil
+	}
+	asked, known := version()
 	began := time.Now()
 	card := &agentCard{head: "A coding agent asks for a review", title: title, text: detail, writes: true, review: target.tab.app}
 	answer, err := c.converse(card, "The changes are on screen, and the user is asked to review them. get_task waits for the decision.")
 	if err != nil {
 		return nil, err
 	}
-	return answer, c.onMain(func() error {
+	if answer.Outcome == "approved" {
+		now, still := version()
+		switch {
+		case !known || !still:
+			answer.Note = "lazygitGo could not tell whether the changes stayed the same during the review."
+		case now != asked:
+			answer.Outcome = "outdated"
+			answer.Note = "The user approved, but the changes became others while they reviewed. This is no approval: ask again for what is there now."
+		default:
+			answer.Reviewed = &asked
+			answer.Note = "The approval is of this version only. Ask again after any further change."
+		}
+	}
+	err = c.onMain(func() error {
 		notes := []localNote{}
 		for _, note := range c.shell.notes.of(noteHome(target.tab.app)) {
 			if !note.Agent && note.State == noteOpen && note.At.After(began.Add(-time.Second)) {
@@ -200,6 +236,7 @@ func askUserReviewAction(c *agentCall) (any, error) {
 		}
 		return nil
 	})
+	return answer, err
 }
 
 // tourStop is a place on a tour, and what is said of it.

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -32,6 +31,11 @@ type agentAction struct {
 	run func(*agentCall) (any, error)
 }
 
+// needsUser says that it may leave the user something to answer or to open.
+func (a agentAction) needsUser() bool {
+	return a.group == agentGroupShow || a.group == agentGroupPrepare || a.group != agentGroupFind && a.limit >= agentConfirmLimit || a.name == "open_repository"
+}
+
 // The groups that `mcp serve --tools` chooses among. Tasks belong to them all.
 const (
 	agentGroupShow    = "show"
@@ -44,10 +48,17 @@ const (
 	agentGroupTasks   = "tasks"
 )
 
+// agentGroupsCommon are those most agents need, for a model with little room.
+var agentGroupsCommon = []string{agentGroupShow, agentGroupFind, agentGroupAsk}
+
 var agentGroups = []string{agentGroupShow, agentGroupFind, agentGroupApp, agentGroupLogs, agentGroupGuard, agentGroupPrepare, agentGroupAsk}
 
+// agentInput is a schema. What tools share, such as repo, is told once in the
+// server's instructions: the definitions stay in the model's context all the
+// time, and a small model has little of it. An argument that is not in a schema
+// is refused when it is used.
 func agentInput(required []string, properties map[string]any) map[string]any {
-	schema := map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
+	schema := map[string]any{"type": "object", "properties": properties}
 	if len(required) > 0 {
 		schema["required"] = required
 	}
@@ -55,28 +66,37 @@ func agentInput(required []string, properties map[string]any) map[string]any {
 }
 
 func agentText(help string) map[string]any {
+	if help == "" {
+		return map[string]any{"type": "string"}
+	}
 	return map[string]any{"type": "string", "description": help}
 }
 
 func agentLine(help string) map[string]any {
-	return map[string]any{"type": "integer", "minimum": 1, "description": help}
+	line := map[string]any{"type": "integer", "minimum": 1}
+	if help != "" {
+		line["description"] = help
+	}
+	return line
 }
 
 func agentMost(most, usual int) map[string]any {
-	return map[string]any{"type": "integer", "minimum": 1, "maximum": most, "description": "How many to return. " + strconv.Itoa(usual) + " if left out."}
+	return map[string]any{"type": "integer", "minimum": 1, "maximum": most, "default": usual}
 }
 
 func agentFoundPage() map[string]any {
 	return map[string]any{
-		"limit":      map[string]any{"type": "integer", "minimum": 1, "maximum": agentFoundMost, "description": "How many to return. 20 if left out."},
-		"page_token": agentText("next_page_token of the answer before, for those after it."),
+		"limit":      map[string]any{"type": "integer", "minimum": 1, "maximum": agentFoundMost, "default": 20},
+		"page_token": agentText("next_page_token of the last answer."),
 	}
 }
 
 const (
-	agentFileHelp = "Path of a file, relative to the repository."
-	agentRepoHelp = "Full path of the repository. Leave it out for the one you were started in."
-	agentNoteHelp = "A short note shown to the user beside the page, such as what to look at. Plain text."
+	agentFileHelp = "Relative to the repository."
+	agentRepoHelp = "Full path, if not yours."
+	agentNoteHelp = "Shown to the user."
+	// agentRequestHelp is how a request is named, by findRequest.
+	agentRequestHelp = "Number, web address or source branch. The current branch's if left out."
 )
 
 // agentActions lists every action, in the order an agent sees them.
@@ -84,24 +104,23 @@ func agentActions() []agentAction {
 	return []agentAction{
 		{
 			name: "show_compare", group: agentGroupShow, limit: agentShowLimit, run: showCompareAction,
-			help: "Open lazygitGo's comparison of two refs for the user: commits, changed files and diffs. " +
-				"It returns counts, not the diff itself. A large comparison is opened at once and goes on loading as a task.",
+			help: "Open a comparison of two refs for the user: commits, files and diffs. Returns counts, not the diff.",
 			input: agentInput([]string{"base"}, map[string]any{
-				"base": agentText("The older side: a branch, tag or commit."),
-				"head": agentText("The newer side. HEAD if left out; \"working-tree\" for the files as they are now."),
+				"base": agentText("The older side."),
+				"head": agentText("The newer side. HEAD if left out; \"working-tree\" for the files as they are."),
 				"mode": map[string]any{"type": "string", "enum": []string{"since_diverged", "exact"},
-					"description": "since_diverged (default) shows what head changed since it left base, as a pull request does. exact shows every difference between the two."},
-				"file": agentText("Path of a changed file to select, relative to the repository."),
+					"description": "since_diverged (default): what head changed since it left base, as a pull request shows. exact: every difference."},
+				"file": agentText("Changed file to select."),
 				"note": agentText(agentNoteHelp),
 				"repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_graph", group: agentGroupShow, limit: agentShowLimit, run: showGraphAction,
-			help: "Open lazygitGo's commit graph for the user: as it is, narrowed to one branch, or with one commit selected. Give branch or commit, not both.",
+			help: "Open the commit graph for the user, narrowed to one branch or with one commit selected.",
 			input: agentInput(nil, map[string]any{
-				"branch": agentText("Show only the history of this branch, such as main or origin/main."),
-				"commit": agentText("Select this commit."),
+				"branch": agentText("Only this branch."),
+				"commit": agentText("Not with branch."),
 				"note":   agentText(agentNoteHelp),
 				"repo":   agentText(agentRepoHelp),
 			}),
@@ -110,7 +129,7 @@ func agentActions() []agentAction {
 			name: "show_commit", group: agentGroupShow, limit: agentShowLimit, run: showCommitAction,
 			help: "Open a commit for the user, at one of its files and lines if given.",
 			input: agentInput([]string{"commit"}, map[string]any{
-				"commit": agentText("Hash, or any name of a commit."), "file": agentText(agentFileHelp), "line": agentLine("Line of the file as the commit left it."),
+				"commit": agentText("Hash or ref."), "file": agentText(agentFileHelp), "line": agentLine("As the commit left the file."),
 				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
@@ -118,72 +137,66 @@ func agentActions() []agentAction {
 			name: "show_changes", group: agentGroupShow, limit: agentShowLimit, run: showChangesAction,
 			help: "Open the uncommitted changes for the user, at a file and line if given.",
 			input: agentInput(nil, map[string]any{
-				"file": agentText(agentFileHelp), "line": agentLine("Line of the file as it is now."),
+				"file": agentText(agentFileHelp), "line": agentLine("As the file is now."),
 				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_file", group: agentGroupShow, limit: agentShowLimit, run: showFileAction,
-			help: "Open a file in lazygitGo's editor for the user.",
+			help: "Open a file in the app's editor for the user.",
 			input: agentInput([]string{"file"}, map[string]any{
 				"file": agentText(agentFileHelp), "line": agentLine("Line to go to."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
-			name: "show_file_history", group: agentGroupShow, limit: agentShowLimit, run: showFileHistoryAction,
-			help: "Open the commits that changed a file, with their diffs.",
+			name: "show_file_history", group: agentGroupShow, limit: agentShowLimit, run: showHistoryAction,
+			help: "Open the commits that changed a file, with their diffs, or only those that changed some of its lines.",
 			input: agentInput([]string{"file"}, map[string]any{
-				"file": agentText(agentFileHelp), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
-			}),
-		},
-		{
-			name: "show_line_history", group: agentGroupShow, limit: agentShowLimit, run: showLineHistoryAction,
-			help: "Open the commits that changed certain lines of a file, such as those of one function.",
-			input: agentInput([]string{"file", "first_line"}, map[string]any{
-				"file": agentText(agentFileHelp), "first_line": agentLine("First line, as the file is now."), "last_line": agentLine("Last line. first_line if left out."),
-				"ref": agentText("Branch to follow the lines on. The current one if left out."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"file": agentText(agentFileHelp), "first_line": agentLine("Only from this line on, as the file is now."), "last_line": agentLine("first_line if left out."),
+				"ref": agentText("Branch to follow the lines on."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_search", group: agentGroupShow, limit: agentShowLimit, run: showSearchAction,
-			help: "Open the history narrowed to the commits that match. Give at least one condition.",
+			help: "Open the history narrowed to matching commits. Give at least one condition.",
 			input: agentInput(nil, map[string]any{
-				"text": agentText("Words of the message, or a hash."), "author": agentText("Name or email."), "path": agentText("Only commits that changed this file or folder."),
-				"branch": agentText("Branch, tag or commit to start from."), "since": agentText("Date as YYYY-MM-DD."), "until": agentText("Date as YYYY-MM-DD, that day included."),
+				"text": agentText("Words of the message, or a hash."), "author": agentText("Name or email."), "path": agentText("File or folder they changed."),
+				"branch": agentText("Ref to start from."), "since": agentText("Date as YYYY-MM-DD."), "until": agentText("Date, that day included."),
 				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_change_request", group: agentGroupShow, limit: agentShowLimit, run: showRequestAction,
-			help: "Open a pull or merge request in lazygitGo for the user. Give request or source_branch.",
+			help: "Open a pull or merge request for the user.",
 			input: agentInput(nil, map[string]any{
-				"request": agentText("Its number or web address."), "source_branch": agentText("The branch it comes from."),
-				"tab":  map[string]any{"type": "string", "enum": []string{"overview", "commits", "changes", "checks"}, "description": "Part of it to open. overview if left out."},
-				"file": agentText("A changed file to open."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"request": agentText(agentRequestHelp),
+				"tab":     map[string]any{"type": "string", "enum": []string{"overview", "commits", "changes", "checks"}},
+				"file":    agentText("A changed file to open."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
-			name: "show_change_request_list", group: agentGroupShow, limit: agentShowLimit, run: showRequestListAction,
-			help:  "Open the list of pull or merge requests for the user, narrowed as asked.",
-			input: hostingFilterInput(false, map[string]any{"note": agentText(agentNoteHelp)}),
-		},
-		{
 			name: "show_issue", group: agentGroupShow, limit: agentShowLimit, run: showIssueAction,
-			help: "Open an issue for the user. One of an external tracker opens in the browser.",
+			help: "Open an issue for the user. One of another tracker opens in the browser.",
 			input: agentInput([]string{"issue"}, map[string]any{
 				"issue": agentText("Its number, web address, or key such as ABC-123."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
-			name: "show_issue_list", group: agentGroupShow, limit: agentShowLimit, run: showIssueListAction,
-			help:  "Open the list of issues for the user, narrowed as asked.",
-			input: hostingFilterInput(true, map[string]any{"note": agentText(agentNoteHelp)}),
+			name: "show_hosting_list", group: agentGroupShow, limit: agentShowLimit, run: showHostingListAction,
+			help: "Open the list of pull requests or issues for the user, narrowed by the filters of search_change_requests or search_issues.",
+			input: agentInput([]string{"kind"}, map[string]any{
+				"kind": map[string]any{"type": "string", "enum": []string{"change_requests", "issues"}},
+				"text": agentText(""), "state": map[string]any{"type": "string", "enum": agentRequestStates}, "author": agentText(""), "assignee": agentText(""), "label": agentText(""),
+				"updated_after": agentText(""), "updated_before": agentText(""), "sort": agentText(""), "ascending": map[string]any{"type": "boolean"},
+				"milestone": agentText(""), "reviewer": agentText(""), "source_branch": agentText(""), "target_branch": agentText(""), "draft": map[string]any{"type": "boolean"},
+				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+			}),
 		},
 		{
 			name: "show_journal_entry", group: agentGroupShow, limit: agentShowLimit, run: showJournalEntryAction,
-			help: "Open the safety journal, where the user can undo what was done in the app, at one entry if given.",
+			help: "Open the safety journal, where the user can undo what was done in the app.",
 			input: agentInput(nil, map[string]any{
-				"id": agentText("Id of an entry, from list_journal."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"id": agentText("Entry, from list_journal."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -195,61 +208,91 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "search_change_requests", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: searchRequestsAction,
-			help:  "Find pull or merge requests with the account lazygitGo is signed in to. Returns number, title, author, state, branches and address.",
+			help:  "Find pull or merge requests, with the account the app is signed in to.",
 			input: hostingFilterInput(false, agentFoundPage()),
 		},
 		{
 			name: "search_issues", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: searchIssuesAction,
-			help:  "Find issues with the account lazygitGo is signed in to. Returns number, title, author, state, labels and address.",
+			help:  "Find issues, with the account the app is signed in to.",
 			input: hostingFilterInput(true, agentFoundPage()),
 		},
 		{
-			name: "get_command_log", group: agentGroupLogs, limit: 10 * time.Second, reads: true, run: commandLogAction,
-			help: "Read the Git commands lazygitGo itself ran in an open repository, newest first, with output and duration. " +
-				"Use it to find out why something failed or was slow in the app. Secrets are removed.",
+			name: "get_change_request", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: getRequestAction,
+			help: "Read a pull or merge request: description, reviewers, how its checks stand, changed files, and the open review threads with their lines.",
 			input: agentInput(nil, map[string]any{
-				"failed_only": map[string]any{"type": "boolean", "description": "Only commands that failed."},
-				"min_seconds": map[string]any{"type": "number", "minimum": 0, "description": "Only commands that took at least this long. Quick reads are not timed and are left out."},
-				"contains":    agentText("Only commands whose text or output contains this."),
-				"limit":       map[string]any{"type": "integer", "minimum": 1, "maximum": agentLogMost, "description": "How many to return. 20 if left out."},
+				"request": agentText(agentRequestHelp), "resolved": map[string]any{"type": "boolean", "description": "Resolved threads too."},
+				"skip": map[string]any{"type": "integer", "minimum": 0, "description": "Threads to skip, for those counted in more_threads."}, "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "get_check_log", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: getCheckLogAction,
+			help: "Read why a CI check of a pull request failed: the lines of its log around the errors.",
+			input: agentInput(nil, map[string]any{
+				"request": agentText(agentRequestHelp), "check": agentText("Name of the check. One that failed if left out."),
+				"from_line": agentLine("Read on from this line instead."),
+				"lines":     agentMost(agentLogLinesMost, agentLogLines), "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "wait_for_checks", group: agentGroupFind, limit: agentChecksLimit, reads: true, run: waitForChecksAction,
+			help: "Wait until the CI checks of a pull request are done, instead of asking again and again. Goes on as a task; get_task returns how they ended.",
+			input: agentInput(nil, map[string]any{
+				"request": agentText(agentRequestHelp), "commit": agentText("Hash you just pushed, so that the checks of the one before do not count."), "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "get_issue", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: getIssueAction,
+			help: "Read an issue: description and comments.",
+			input: agentInput([]string{"issue"}, map[string]any{
+				"issue": agentText("Number or web address."), "skip": map[string]any{"type": "integer", "minimum": 0, "description": "Comments to skip, for those counted in more_comments."}, "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "get_command_log", group: agentGroupLogs, limit: 10 * time.Second, reads: true, run: commandLogAction,
+			help: "Read the Git commands the app itself ran, newest first, with output and duration, to find out why something failed or was slow in it.",
+			input: agentInput(nil, map[string]any{
+				"failed_only": map[string]any{"type": "boolean"},
+				"min_seconds": map[string]any{"type": "number", "minimum": 0, "description": "Only those that took this long."},
+				"contains":    agentText("Text of the command or its output."),
+				"limit":       map[string]any{"type": "integer", "minimum": 1, "maximum": agentLogMost, "default": 20},
 				"repo":        agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "get_app_errors", group: agentGroupLogs, limit: agentReadLimit, reads: true, run: appErrorsAction,
-			help: "Read the errors lazygitGo showed for a repository, newest first, each with the Git command that failed where one is known. Start here when the user says something failed in the app.",
+			help: "Read the errors the app showed, newest first, with the Git command that failed. Start here when the user says something failed in the app.",
 			input: agentInput(nil, map[string]any{
-				"warnings": map[string]any{"type": "boolean", "description": "Warnings too."}, "limit": agentMost(50, 10), "repo": agentText(agentRepoHelp),
+				"warnings": map[string]any{"type": "boolean"}, "limit": agentMost(50, 10), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "get_hook_runs", group: agentGroupLogs, limit: agentReadLimit, reads: true, run: hookRunsAction,
-			help:  "Read what lazygitGo's hooks found lately, such as why a push or a commit was stopped.",
+			help:  "Read what the app's hooks found lately, such as why a push was stopped.",
 			input: agentInput(nil, map[string]any{"limit": agentMost(50, 10), "repo": agentText(agentRepoHelp)}),
 		},
 		{
 			name: "get_diagnostics", group: agentGroupLogs, limit: 20 * time.Second, reads: true, away: true, run: diagnosticsAction,
-			help:  "Read lazygitGo's version, system, and its crashes and internal faults. Answers even when the window hangs.",
+			help:  "Read the app's version, crashes and internal faults. Answers even when the window hangs.",
 			input: agentInput(nil, map[string]any{}),
 		},
 		{
 			name: "get_resource_usage", group: agentGroupLogs, limit: 30 * time.Second, reads: true, run: resourceUsageAction,
-			help:  "Read where lazygitGo's memory is: heap, search index, language servers, terminals.",
+			help:  "Read where the app's memory is used.",
 			input: agentInput(nil, map[string]any{"repo": agentText(agentRepoHelp)}),
 		},
 		{
 			name: "get_repository_health", group: agentGroupLogs, limit: agentHealthLimit, reads: true, run: repositoryHealthAction,
-			help:  "Check a repository for size, large files, leftovers and settings that would make Git faster. Takes a while in a large one.",
+			help:  "Check a repository for large files, leftovers and settings that would make Git faster.",
 			input: agentInput(nil, map[string]any{"repo": agentText(agentRepoHelp)}),
 		},
 		{
 			name: "get_selection", group: agentGroupApp, limit: 3 * time.Minute, reads: true, run: agentSelectionAction,
-			help:  "Read what the user is looking at in lazygitGo: page, commit, file and selected code. Use it when they say \"this\".",
+			help:  "Read what the user is looking at in the app: page, commit, file and selected code. Use it when they say \"this\".",
 			input: agentInput(nil, map[string]any{}),
 		},
 		{
 			name: "list_repositories", group: agentGroupApp, limit: agentReadLimit, reads: true, run: listRepositoriesAction,
-			help:  "List the open repositories you may use, wherever they are. repo is what other tools take.",
+			help:  "List the open repositories you may use.",
 			input: agentInput(nil, map[string]any{}),
 		},
 		{
@@ -259,7 +302,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "open_repository", group: agentGroupApp, limit: agentShowLimit, run: openRepositoryAction,
-			help: "Open a repository in lazygitGo: on this computer, in WSL, over SSH, or in a Docker or Podman container. The user is asked first. Give address, or kind and its parts.",
+			help: "Open a repository in the app: here, in WSL, over SSH or in a container. The user is asked first. Give address, or kind and its parts.",
 			input: agentInput(nil, map[string]any{
 				"address": agentText("A full path, wsl://distribution/path, ssh://user@host/path, docker://container/path or podman://container/path."),
 				"kind":    map[string]any{"type": "string", "enum": agentPlaceKinds},
@@ -272,77 +315,77 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "list_settings", group: agentGroupApp, limit: agentReadLimit, reads: true, run: listSettingsAction,
-			help:  "List the lazygitGo settings you may change, with their values.",
-			input: agentInput(nil, map[string]any{"search": agentText("Words to look for, such as font or fetch.")}),
+			help:  "List the app's settings you may change, with their values.",
+			input: agentInput(nil, map[string]any{"search": agentText("Such as font or fetch.")}),
 		},
 		{
-			name: "set_setting", group: agentGroupApp, limit: agentReadLimit, run: setSettingAction,
-			help: "Change one lazygitGo setting. It takes effect at once, and the user can undo it.",
+			name: "set_setting", group: agentGroupApp, limit: agentConfirmLimit, run: setSettingAction,
+			help: "Change one setting of the app at once. The user can undo it, and is asked first where it turns a safeguard off.",
 			input: agentInput([]string{"key", "value"}, map[string]any{
-				"key": agentText("A key from list_settings."), "value": map[string]any{"description": "true or false, a number or one of its choices."},
+				"key": agentText("A key from list_settings."), "value": map[string]any{},
 			}),
 		},
 		{
-			name: "set_safety_journal", group: agentGroupApp, limit: 30 * time.Minute, run: setSafetyJournalAction,
-			help: "Change what lazygitGo saves so that actions can be undone. The user is asked to confirm. off loses undo; full can be very slow in a large repository.",
+			name: "set_safety_journal", group: agentGroupApp, limit: agentConfirmLimit, run: setSafetyJournalAction,
+			help: "Change what the app saves to undo actions. The user is asked. off loses undo; full can be very slow in a large repository.",
 			input: agentInput([]string{"level"}, map[string]any{
 				"level": map[string]any{"type": "string", "enum": []string{"off", "essential", "full"}},
 			}),
 		},
 		{
-			name: "set_hook_enabled", group: agentGroupApp, limit: 30 * time.Minute, run: setHookEnabledAction,
-			help: "Turn an existing hook of lazygitGo on or off. The user is asked before one is turned off.",
+			name: "set_hook_enabled", group: agentGroupApp, limit: agentConfirmLimit, run: setHookEnabledAction,
+			help: "Turn a hook of the app on or off. The user is asked before one goes off.",
 			input: agentInput([]string{"hook", "enabled"}, map[string]any{
 				"hook": agentText("Its id or name, from list_hooks."), "enabled": map[string]any{"type": "boolean"},
 			}),
 		},
 		{
 			name: "list_hooks", group: agentGroupGuard, limit: agentReadLimit, reads: true, run: listHooksAction,
-			help: "List lazygitGo's hooks: checks that run before a commit, a push or the deletion of a branch.",
+			help: "List the app's hooks: checks before a commit, a push or the deletion of a branch.",
 			input: agentInput(nil, map[string]any{
-				"stage": map[string]any{"type": "string", "enum": agentStages}, "branch": agentText("Branch to judge by. The current one if left out."), "repo": agentText(agentRepoHelp),
+				"stage": map[string]any{"type": "string", "enum": agentStages}, "branch": agentText("The current one if left out."), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
-			name: "check_hooks", group: agentGroupGuard, limit: 30 * time.Minute, reads: true, run: checkHooksAction,
+			name: "check_hooks", group: agentGroupGuard, limit: agentConfirmLimit, reads: true, run: checkHooksAction,
 			help: "Try the hooks without committing, pushing or deleting. The verdict is passed, failed or incomplete; incomplete is not a pass. Use it before you commit or push.",
 			input: agentInput([]string{"stage"}, map[string]any{
 				"stage":        map[string]any{"type": "string", "enum": agentStages},
-				"message":      agentText("The whole commit message, for pre-commit. What is staged is judged with it."),
+				"message":      agentText("The whole commit message, for pre-commit."),
 				"branch":       agentText("Branch to push or delete. The current one if left out."),
-				"run_commands": map[string]any{"type": "boolean", "description": "Run hooks that run a command too. The user is asked first."},
+				"run_commands": map[string]any{"type": "boolean", "description": "Run hooks that are commands too. The user is asked first."},
 				"repo":         agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "create_checkpoint", group: agentGroupGuard, limit: 10 * time.Minute, run: createCheckpointAction,
-			help:  "Save the uncommitted work, staged and not, so that the user can restore it in lazygitGo. Changes no file, no branch and not the index. Use it before something risky.",
+			help:  "Save the uncommitted work before something risky, so that the user can restore it. Changes no file, branch or index.",
 			input: agentInput([]string{"name"}, map[string]any{"name": agentText("What you are about to do."), "repo": agentText(agentRepoHelp)}),
 		},
 		{
 			name: "list_journal", group: agentGroupGuard, limit: agentReadLimit, reads: true, run: listJournalAction,
-			help:  "List the safety journal: what was done in lazygitGo and can be undone there, and the checkpoints.",
+			help:  "List the safety journal: what was done in the app and can be undone there, and the checkpoints.",
 			input: agentInput(nil, map[string]any{"limit": agentMost(100, 20), "repo": agentText(agentRepoHelp)}),
 		},
 		{
 			name: "prepare_commit", group: agentGroupPrepare, limit: agentPrepareLimit, run: prepareCommitAction,
-			help: "Fill in lazygitGo's commit message for the user to check and commit. Stages nothing. get_task tells what became of it.",
+			help: "Fill in the commit message for the user to check and commit. Stages nothing.",
 			input: agentInput([]string{"title"}, map[string]any{
 				"title": agentText("First line of the message."), "body": agentText("The rest."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "prepare_change_request", group: agentGroupPrepare, limit: agentPrepareLimit, run: prepareChangeRequestAction,
-			help: "Fill in the form for a new pull or merge request, for the user to check and send. get_task tells what became of it.",
+			help: "Fill in a new pull or merge request for the user to check and send.",
 			input: agentInput([]string{"title"}, map[string]any{
-				"title": agentText("Its title."), "body": agentText("Its description, in Markdown."), "source": agentText("Branch it comes from. The current one if left out."),
-				"target": agentText("Branch it goes into. The project's default if left out."), "draft": map[string]any{"type": "boolean"},
+				"title": agentText(""), "body": agentText("In Markdown."), "source": agentText("The current branch if left out."),
+				"target": agentText("The project's default if left out."), "draft": map[string]any{"type": "boolean"},
 				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "prepare_rebase_plan", group: agentGroupPrepare, limit: agentPrepareLimit, run: prepareRebasePlanAction,
-			help: "Put a rebase of the current branch into lazygitGo's rebase editor, for the user to check and start.",
+			help: "Put a rebase of the current branch into the rebase editor, for the user to check and start.",
 			input: agentInput([]string{"onto", "steps"}, map[string]any{
 				"onto": agentText("Branch or commit to rebase onto, such as main or HEAD~5."),
 				"steps": map[string]any{"type": "array", "minItems": 1, "maxItems": 500, "description": "Every commit after onto, in the new order, oldest first. drop leaves one out.",
@@ -351,25 +394,36 @@ func agentActions() []agentAction {
 			}),
 		},
 		{
+			name: "prepare_review", group: agentGroupPrepare, limit: agentPrepareLimit, run: prepareReviewAction,
+			help: "Write a review of a pull request, with comments on lines of its diff, for the user to check, judge and send.",
+			input: agentInput(nil, map[string]any{
+				"request": agentText(agentRequestHelp), "body": agentText("What you say as a whole, in Markdown."),
+				"comments": map[string]any{"type": "array", "maxItems": agentReviewMost, "items": agentInput([]string{"file", "line", "text"}, map[string]any{
+					"file": agentText(""), "line": agentLine("A line the diff shows."), "end_line": agentLine(""), "text": agentText(""),
+					"side": map[string]any{"type": "string", "enum": []string{"new", "old"}, "description": "old for a removed line."}})},
+				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
 			name: "prepare_hook", group: agentGroupPrepare, limit: agentPrepareLimit, run: prepareHookAction,
-			help: "Fill in a new hook of lazygitGo, for the user to check and save. Example: {\"name\":\"No WIP\",\"severity\":\"warn\",\"events\":[\"pre-push\"],\"rules\":[{\"name\":\"WIP\",\"targets\":[\"subject\"],\"regex\":\"^WIP\"}]}",
+			help: "Fill in a new hook of the app for the user to check and save. Example: {\"name\":\"No WIP\",\"severity\":\"warn\",\"events\":[\"pre-push\"],\"rules\":[{\"name\":\"WIP\",\"targets\":[\"subject\"],\"regex\":\"^WIP\"}]}",
 			input: agentInput([]string{"hook"}, map[string]any{
 				"hook": map[string]any{"type": "object", "description": "The hook as JSON."}, "note": agentText(agentNoteHelp),
 			}),
 		},
 		{
 			name: "ask_user", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: askUserAction,
-			help: "Ask the user a question in lazygitGo, beside the page on screen. Show what it is about first, such as with show_compare. get_task returns the answer.",
+			help: "Ask the user a question in the app, beside the page on screen. Show what it is about first. get_task returns the answer.",
 			input: agentInput([]string{"question"}, map[string]any{
-				"question": agentText("The question."), "detail": agentText("What they need to know to answer."),
-				"options": map[string]any{"type": "array", "maxItems": 8, "description": "What they can choose from.",
-					"items": agentInput([]string{"label"}, map[string]any{"label": agentText("The choice."), "detail": agentText("What it means.")})},
-				"allow_text": map[string]any{"type": "boolean", "description": "Let them write an answer of their own. true if left out."},
+				"question": agentText(""), "detail": agentText("What they need to know to answer."),
+				"options": map[string]any{"type": "array", "maxItems": 8,
+					"items": agentInput([]string{"label"}, map[string]any{"label": agentText(""), "detail": agentText("")})},
+				"allow_text": map[string]any{"type": "boolean", "description": "Let them write their own answer. true if left out."},
 			}),
 		},
 		{
 			name: "ask_user_review", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: askUserReviewAction,
-			help: "Open changes in lazygitGo and ask the user to approve them or to request changes. get_task returns the decision, with the notes they left on lines.",
+			help: "Open changes in the app and ask the user to approve them or to request changes. get_task returns the decision, with the notes they left on lines. outdated is no approval: the changes became others meanwhile, so ask again.",
 			input: agentInput([]string{"title"}, map[string]any{
 				"title": agentText("What was changed."), "detail": agentText("What to look at."),
 				"base": agentText("Compare from this ref. The uncommitted changes are shown if left out."), "head": agentText("To this ref. HEAD if left out."), "repo": agentText(agentRepoHelp),
@@ -379,15 +433,15 @@ func agentActions() []agentAction {
 			name: "start_tour", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: startTourAction,
 			help: "Walk the user through code or changes, one place after another, each with your explanation. They go on when they are ready.",
 			input: agentInput([]string{"title", "steps"}, map[string]any{
-				"title": agentText("What the tour is about."), "repo": agentText(agentRepoHelp),
+				"title": agentText(""), "repo": agentText(agentRepoHelp),
 				"steps": map[string]any{"type": "array", "minItems": 1, "maxItems": agentStopsMost, "description": "Each opens commit, or base compared with head, or just file.",
-					"items": agentInput([]string{"text"}, map[string]any{"title": agentText("Its heading."), "text": agentText("Your explanation."), "commit": agentText("A commit."),
+					"items": agentInput([]string{"text"}, map[string]any{"title": agentText(""), "text": agentText("Your explanation."), "commit": agentText(""),
 						"base": agentText("Compare from this ref."), "head": agentText("To this ref. HEAD if left out."), "file": agentText(agentFileHelp), "line": agentLine("Line of the file, not for a comparison.")})},
 			}),
 		},
 		{
 			name: "add_annotation", group: agentGroupAsk, limit: agentReadLimit, run: addAnnotationAction,
-			help: "Leave a note on lines of code. It shows under them in lazygitGo's diffs, only on this computer, and enters no file.",
+			help: "Leave a note on lines of code. It shows in the app's diffs, only on this computer, and enters no file.",
 			input: agentInput([]string{"file", "line", "text"}, map[string]any{
 				"file": agentText(agentFileHelp), "line": agentLine("First line."), "end_line": agentLine("Last line, for several."), "text": agentText("The note."),
 				"commit": agentText("Count lines as in this commit. The file as it is now if left out."),
@@ -414,15 +468,19 @@ func agentActions() []agentAction {
 			name: "get_task", group: agentGroupTasks, reads: true,
 			help: "Ask how a call that returned a task_id is going. It waits for news for up to wait_seconds.",
 			input: agentInput([]string{"task_id"}, map[string]any{
-				"task_id": agentText("The task_id you were given."),
+				"task_id": agentText(""),
 				"wait_seconds": map[string]any{"type": "integer", "minimum": 0, "maximum": agentWaitMost,
-					"description": "How long to wait for it to end or change. 20 if left out."},
+					"default": agentTaskWait},
 			}),
 		},
 		{
 			name: "cancel_task", group: agentGroupTasks,
 			help:  "Stop a call that is still running or still waits for the user.",
-			input: agentInput([]string{"task_id"}, map[string]any{"task_id": agentText("The task_id you were given.")}),
+			input: agentInput([]string{"task_id"}, map[string]any{"task_id": agentText("")}),
+		},
+		{
+			name: "list_tasks", group: agentGroupTasks, reads: true, help: "List your calls that go on or ended lately, such as when you lost a task_id.",
+			input: agentInput(nil, map[string]any{}),
 		},
 	}
 }

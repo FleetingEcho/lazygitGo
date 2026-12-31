@@ -28,7 +28,7 @@ func TestAgentShowsPages(t *testing.T) {
 		t.Errorf("file history: %v", result)
 	}
 	a.closeFileHistory()
-	result = w.want(w.ask(w.bridge, "show_line_history", `{"file":"one.txt","first_line":2}`), agentDone, "")
+	result = w.want(w.ask(w.bridge, "show_file_history", `{"file":"one.txt","first_line":2}`), agentDone, "")
 	if result["entries"] != 1.0 {
 		t.Errorf("line history: %v", result)
 	}

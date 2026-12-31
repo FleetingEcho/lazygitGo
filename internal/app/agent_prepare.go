@@ -111,14 +111,18 @@ func prepareCommitAction(c *agentCall) (any, error) {
 			}
 			return false, nil
 		}
-		if head := a.snapshot.HeadHash; head != before && !a.actionBusy {
-			result = preparedResult{Outcome: "committed", Commit: head, Edited: !last.same(words)}
-			if len(a.snapshot.Commits) > 0 && a.snapshot.Commits[0].Hash == head {
-				result.Subject = a.snapshot.Commits[0].Subject
-			}
-			return true, nil
-		}
 		now := a.commitWords()
+		if head := a.snapshot.HeadHash; head != before && !a.actionBusy {
+			made, read := commitMadeOn(a.snapshot.Commits, head, before, last.summary, now.empty())
+			if made.Hash != "" {
+				result = preparedResult{Outcome: "committed", Commit: made.Hash, Subject: made.Subject, Edited: !last.same(words)}
+				return true, nil
+			}
+			if read {
+				// A checkout, a pull or the like: the form still waits.
+				before = head
+			}
+		}
 		if !now.empty() {
 			last, empty = now, time.Time{}
 			return false, nil
@@ -133,6 +137,43 @@ func prepareCommitAction(c *agentCall) (any, error) {
 		}
 		return false, nil
 	})
+}
+
+// commitMadeOn finds the commit that a form made since HEAD was before: the one on
+// top of it with the form's subject, or any single one where the form was
+// emptied, as a hook may have changed the subject. read is false while the
+// commits of the new HEAD are not there yet.
+func commitMadeOn(commits []repository.Commit, head, before, subject string, emptied bool) (made repository.Commit, read bool) {
+	known := make(map[string]repository.Commit, len(commits))
+	for _, commit := range commits {
+		known[commit.Hash] = commit
+	}
+	if _, read = known[head]; !read {
+		return made, false
+	}
+	var named repository.Commit
+	steps := 0
+	for at := head; ; steps++ {
+		commit, ok := known[at]
+		if !ok || steps == len(commits) {
+			return made, true
+		}
+		if commit.Subject == strings.TrimSpace(subject) {
+			named = commit
+		}
+		parent := ""
+		if len(commit.Parents) > 0 {
+			parent = commit.Parents[0]
+		}
+		if parent != before {
+			at = parent
+			continue
+		}
+		if named.Hash == "" && emptied && steps == 0 {
+			named = commit
+		}
+		return named, true
+	}
 }
 
 func prepareChangeRequestAction(c *agentCall) (any, error) {
@@ -325,12 +366,13 @@ func prepareRebasePlanAction(c *agentCall) (any, error) {
 		if a.rebasePlanEditorOpen && a.rebasePlan != nil {
 			last = a.rebasePlanText
 		}
+		started := a.rebaseStarted.draft == &plan
 		switch {
 		case a.actionBusy:
-		case a.activeRebaseState() != nil:
+		case started && a.activeRebaseState() != nil:
 			result = preparedResult{Outcome: "started_and_stopped", Edited: last != text}
 			return true, nil
-		case a.snapshot.HeadHash != plan.HeadSHA:
+		case started && a.rebaseStarted.done:
 			result = preparedResult{Outcome: "rebased", Commit: a.snapshot.HeadHash, Edited: last != text}
 			return true, nil
 		case !a.rebaseModalOpen && !a.rebasePlanEditorOpen || a.rebaseDraft != &plan:
@@ -339,6 +381,8 @@ func prepareRebasePlanAction(c *agentCall) (any, error) {
 			}
 			result, _ = dismissed()
 			return true, nil
+		case a.activeRebaseState() != nil || a.snapshot.HeadHash != plan.HeadSHA:
+			return false, agentFail("failed", "HEAD moved before the user started the plan, so it no longer fits; nothing was rebased")
 		}
 		return false, nil
 	})

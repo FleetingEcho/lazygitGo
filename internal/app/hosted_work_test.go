@@ -390,6 +390,15 @@ type hostedWork struct {
 // the clone and the server before the app opens it.
 func newHostedWork(t *testing.T, prepare func(w *hostedWork)) *hostedWork {
 	t.Helper()
+	w := prepareHostedWork(t, prepare)
+	w.harness = menuTestApp(t)
+	w.open()
+	return w
+}
+
+// prepareHostedWork is newHostedWork without the app.
+func prepareHostedWork(t *testing.T, prepare func(w *hostedWork)) *hostedWork {
+	t.Helper()
 	w := &hostedWork{t: t, host: newGiteaHost(t), dir: filepath.Join(t.TempDir(), "app")}
 	bare := w.host.project("octo/app")
 	runTestGit(t, w.host.dir, "clone", "-q", bare, w.dir)
@@ -400,8 +409,6 @@ func newHostedWork(t *testing.T, prepare func(w *hostedWork)) *hostedWork {
 	if prepare != nil {
 		prepare(w)
 	}
-	w.harness = menuTestApp(t)
-	w.open()
 	return w
 }
 
@@ -445,11 +452,18 @@ func (w *hostedWork) open() {
 	}
 	a := w.app
 	a.path, a.snapshot, a.session, a.state = w.dir, snapshot, session, stateReady
+	w.signIn(a)
+	w.refresh()
+}
+
+// signIn gives an app that shows the clone the account of the server.
+func (w *hostedWork) signIn(a *app) {
+	w.t.Helper()
 	a.sshSecretBackend = &fakeSSHKeychain{}
 	a.openExternalURL = func(string) {}
 	key := a.remoteWebRepositoryKey()
 	pages := map[string]string{"me": w.host.URL + "/me/app"}
-	for _, remote := range snapshot.Remotes {
+	for _, remote := range a.snapshot.Remotes {
 		for _, address := range remote.URLs {
 			if rest, err := filepath.Rel(w.host.dir, address); err == nil && !strings.HasPrefix(rest, "..") {
 				pages[remote.Name] = w.host.URL + "/" + strings.TrimSuffix(filepath.ToSlash(rest), ".git")
@@ -463,8 +477,7 @@ func (w *hostedWork) open() {
 	if err := a.sshSecrets().Set(hostingSecretRef(account), "test"); err != nil {
 		w.t.Fatal(err)
 	}
-	a.applyHostingAccess(session)
-	w.refresh()
+	a.applyHostingAccess(a.session)
 }
 
 // form opens the new request form and waits until all of it was read.

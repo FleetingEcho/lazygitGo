@@ -746,12 +746,17 @@ type app struct {
 	selectedCommit int
 	// History's Rebase mode reads OperationState.Steps directly. A marked
 	// base is session-local UI state and always stores Git's full commit ID.
-	rebaseModalOpen      bool
-	markedBaseCommit     repository.Commit
-	rebaseStepList       listState
-	selectedRebaseStep   int
-	rebaseTargetRef      string
-	rebaseDraft          *repository.RebasePlan
+	rebaseModalOpen    bool
+	markedBaseCommit   repository.Commit
+	rebaseStepList     listState
+	selectedRebaseStep int
+	rebaseTargetRef    string
+	rebaseDraft        *repository.RebasePlan
+	// rebaseStarted is the draft last started, and whether that went through.
+	rebaseStarted struct {
+		draft *repository.RebasePlan
+		done  bool
+	}
 	rebasePlan           *repository.RebasePlan
 	rebasePlanText       string
 	rebasePlanEditorOpen bool

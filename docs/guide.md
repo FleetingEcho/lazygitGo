@@ -316,9 +316,11 @@ You can then ask it, for example, to:
   an issue, or to walk you through a change step by step;
 - find out why the app reported an error or is slow (needs **Let them read the
   command log**);
+- read a pull request with its open review threads, an issue, or why a CI check
+  failed, and wait for the checks to end;
 - change a setting, or the level of the safety journal;
-- fill in a commit message, a new pull request, a rebase plan or a hook for you to
-  check and confirm;
+- fill in a commit message, a new pull request, a review, a rebase plan or a hook for
+  you to check and confirm;
 - try your hooks, or keep a checkpoint you can restore, before it changes files;
 - ask you to review its changes. Press **+** beside a line of a diff to leave it a
   note, and answer on the card in the corner.
@@ -329,8 +331,9 @@ What to know:
   it was started in, with its worktrees, and asks you about any other.
 - While you write, or have a dialog open, it leaves a notification instead;
   **Show** opens the page. **Back** returns to where you were.
-- Turning a hook off, changing the safety journal and running the commands of
-  hooks need your yes. Other settings change at once, with **Undo**.
+- Turning a hook off, turning off the review before a push or the question before
+  a pull, changing the safety journal and running the commands of hooks need your
+  yes. Other settings change at once, with **Undo**.
 - Notes stay on this computer, outside the repository. **Notes on code** in the
   command palette lists them.
 - An agent on an SSH host or in a container gets in only from a terminal of the

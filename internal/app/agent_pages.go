@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path"
 	"path/filepath"
@@ -197,6 +198,19 @@ func showFileAction(c *agentCall) (any, error) {
 		}
 		return !document.loading, nil
 	})
+}
+
+// showHistoryAction shows the history of a file, or of some of its lines.
+func showHistoryAction(c *agentCall) (any, error) {
+	var given struct {
+		First int    `json:"first_line"`
+		Last  int    `json:"last_line"`
+		Ref   string `json:"ref"`
+	}
+	if json.Unmarshal(c.args, &given) == nil && (given.First != 0 || given.Last != 0 || given.Ref != "") {
+		return showLineHistoryAction(c)
+	}
+	return showFileHistoryAction(c)
 }
 
 func showFileHistoryAction(c *agentCall) (any, error) {

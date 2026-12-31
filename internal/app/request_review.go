@@ -24,6 +24,8 @@ type requestReview struct {
 	verdict forge.Verdict
 	// editing is the note whose text is in the comment box, or 0.
 	editing int
+	// sent is there where a coding agent wrote it, and waits to hear of it.
+	sent *reviewSentMark
 }
 
 // reviewNote is a comment that waits. text is the line it is about, to find it
@@ -322,6 +324,10 @@ func (a *app) sendReview(verdict forge.Verdict) {
 			if said {
 				drafts.review.drop(lost...)
 				drafts.review.body = ""
+			}
+			if drafts.review.sent != nil && (err == nil || lostFiles) {
+				drafts.review.sent.done = true
+				drafts.review.sent = nil
 			}
 			if err == nil {
 				drafts.review.verdict = ""
