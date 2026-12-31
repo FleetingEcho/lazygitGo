@@ -685,6 +685,8 @@ type app struct {
 	// writingSource says they show the Markdown instead.
 	draftEditors  map[string]*draftEditor
 	writingSource bool
+	// largeWriting is the writing box shown in a large dialog.
+	largeWriting largeWriting
 	// draftFiles are the files added to drafts not yet posted.
 	draftFiles draftFileStore
 	// uploadKinds is what the server takes in a draft, and hostingAccessRevision

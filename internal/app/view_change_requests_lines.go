@@ -262,12 +262,7 @@ func (a *app) lineCommentBox() {
 			a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationLineComment, Body: cr.lineDraft, Line: *target})
 		}
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		a.writingBox("line", &cr.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() *ui.TextAreaElement {
-			field := textArea(bind(&cr.lineDraft)).Placeholder(tr("Write a line comment using Markdown"))
-			field.Label(tr("Comment on line")).Style(s.Height(132)).AutoFocus()
-			return field
-		})
+	actions := func() {
 		// The buttons go below each other where the diff is narrow.
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(7), s.Wrap(true)).Children(func() {
 			ui.Show(liveBool(func() bool { return a.suggestableLines() != nil }), func() {
@@ -281,7 +276,10 @@ func (a *app) lineCommentBox() {
 				return lineSpan(*cr.lineTarget)
 			}), linesLabel)
 			ui.Spacer()
-			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(a.closeLineComment))
+			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {
+				a.closeLargeWriting()
+				a.closeLineComment()
+			}))
 			// Once a review has begun, the next comment most likely belongs to it.
 			ui.DynamicOn(live(func() bool { return len(cr.review.notes) > 0 }), func(begun bool) {
 				later, now := navButton, navPrimaryButton
@@ -289,7 +287,10 @@ func (a *app) lineCommentBox() {
 					later, now = navPrimaryButton, navButton
 				}
 				draw := func(button func(string) ui.Element, label, tooltip string, run func()) {
-					button(tr(label)).Label(tr(tooltip)).Tooltip(tr(tooltip)).Disabled(empty).OnClick(handler(run))
+					button(tr(label)).Label(tr(tooltip)).Tooltip(tr(tooltip)).Disabled(empty).OnClick(handler(func() {
+						a.closeLargeWriting()
+						run()
+					}))
 				}
 				if begun {
 					draw(now, "Post", "Post line comment", post)
@@ -300,5 +301,13 @@ func (a *app) lineCommentBox() {
 				}
 			})
 		})
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+		a.writingBox("line", &cr.lineDraft, a.chosenRequestURL, 96, tr("Write a comment, / for blocks"), tr("Comment on line"), true, func() *ui.TextAreaElement {
+			field := textArea(bind(&cr.lineDraft)).Placeholder(tr("Write a line comment using Markdown"))
+			field.Label(tr("Comment on line")).Style(s.Height(132)).AutoFocus()
+			return field
+		}, actions)
+		actions()
 	})
 }

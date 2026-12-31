@@ -250,19 +250,26 @@ func (a *app) commentText(thread, d forge.Discussion) {
 func (a *app) commentEditor(d forge.Discussion) {
 	cr := &a.changeRequests
 	busy := liveBool(func() bool { return cr.mutationBusy })
+	actions := func() {
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(7)).Children(func() {
+			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() {
+				a.closeLargeWriting()
+				cr.editFor, cr.editDraft = "", ""
+			}))
+			navPrimaryButton(tr("Save")).Disabled(liveBool(func() bool {
+				return cr.mutationBusy || strings.TrimSpace(cr.editDraft) == "" || strings.TrimSpace(cr.editDraft) == strings.TrimSpace(d.Body)
+			})).OnClick(handler(func() {
+				a.closeLargeWriting()
+				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationEdit, Body: cr.editDraft, Discussion: d})
+			}))
+		})
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 		a.writingBox("edit", &cr.editDraft, a.chosenRequestURL, 110, tr("Write a comment, / for blocks"), tr("Edit comment"), true, func() *ui.TextAreaElement {
 			field := textArea(bind(&cr.editDraft)).Placeholder(tr("Write a comment using Markdown"))
 			field.Label(tr("Edit comment")).Style(s.Width(s.Fill), s.Height(146)).AutoFocus()
 			return field
-		})
-		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(7)).Children(func() {
-			navButton(tr("Cancel")).Disabled(busy).OnClick(handler(func() { cr.editFor, cr.editDraft = "", "" }))
-			navPrimaryButton(tr("Save")).Disabled(liveBool(func() bool {
-				return cr.mutationBusy || strings.TrimSpace(cr.editDraft) == "" || strings.TrimSpace(cr.editDraft) == strings.TrimSpace(d.Body)
-			})).OnClick(handler(func() {
-				a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationEdit, Body: cr.editDraft, Discussion: d})
-			}))
-		})
+		}, actions)
+		actions()
 	})
 }

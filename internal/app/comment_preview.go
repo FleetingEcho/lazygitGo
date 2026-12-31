@@ -59,9 +59,52 @@ func (a *app) draftEditorFor(id, draft string, page func() string) *draftEditor 
 // draftToolbarHeight is what the tabs' row and the frame take of a box.
 const draftToolbarHeight = 36
 
+// largeWriting names a writing box, and the page its draft is for.
+type largeWriting struct{ id, page string }
+
+// closeLargeWriting puts a draft back into the page. What posts or drops a draft
+// calls it, so that the next one written there does not open large.
+func (a *app) closeLargeWriting() { a.largeWriting = largeWriting{} }
+
 // writingBox is a Markdown draft, written in the block editor or as source.
-// write builds the source's input.
-func (a *app) writingBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, write func() *ui.TextAreaElement) {
+// write builds the source's input. A button moves the draft to a large dialog,
+// with actions, the buttons that go with it, below.
+func (a *app) writingBox(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, write func() *ui.TextAreaElement, actions ...func()) {
+	large := func() bool { return a.largeWriting == largeWriting{id, page()} && id != "" }
+	// Back from the dialog, the text goes on where it was written.
+	wasLarge := false
+	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+		ui.DynamicOn(live(large), func(isLarge bool) {
+			if isLarge {
+				// Two editors would share one document, so this one makes way.
+				wasLarge = true
+				ui.Box().Style(s.Width(s.Fill), s.Height(max(height, 96)+2*draftToolbarHeight))
+				return
+			}
+			a.writingArea(id, draft, page, height, placeholder, label, autofocus || wasLarge, write, func() {
+				a.largeWriting = largeWriting{id, page()}
+			})
+		})
+	})
+	a.hostingDialog(large, 1040, func() string { return label }, a.closeLargeWriting, func() {
+		dialogHeader(editIcon, label, "", a.closeLargeWriting)
+		a.writingArea(id, draft, page, 0, placeholder, label, true, write, nil)
+		if len(actions) > 0 {
+			for _, draw := range actions {
+				draw()
+			}
+			return
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.NoShrink(true)).Children(func() {
+			navPrimaryButton(tr("Done")).OnClick(handler(a.closeLargeWriting))
+		})
+	}, s.Height(s.Percent(88)))
+}
+
+// writingArea is the editor of a writing box, with its tabs. A height of 0 fills
+// the room there is; enlarge, when given, has a button.
+func (a *app) writingArea(id string, draft *string, page func() string, height float32, placeholder, label string, autofocus bool, write func() *ui.TextAreaElement, enlarge func()) {
+	fill := s.Of(s.Grow(1), s.Basis(0), s.MinHeight(0))
 	source := func() bool { return a.writingSource }
 	tab := func(label string, on func() bool, choose func()) {
 		button := navButtonBase().Label(tr(label)).OnClick(handler(choose))
@@ -79,6 +122,9 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 	var take func(paths []string)
 	over := ui.NewSignal(false)
 	box := ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true), cornerRadius(8), s.When(over.Get, s.Background(s.Palette.Accent.Alpha(0.08))))
+	if height == 0 {
+		box.Style(fill)
+	}
 	box.OnFileDragOver(safeEvent(over.Set)).OnFileDrop(safeEvent(func(paths []string) {
 		over.Set(false)
 		if take != nil {
@@ -100,10 +146,18 @@ func (a *app) writingBox(id string, draft *string, page func() string, height fl
 				}
 				ui.Text(tr(hint)).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.SingleLine(true), s.MinWidth(0))
 			})
+			if enlarge != nil {
+				flatIconButton("Open in a larger editor", "Open in a larger editor", expandIcon, 14, 4, nil, enlarge)
+			}
 		})
 		ui.DynamicOn(live(source), func(asSource bool) {
 			if asSource {
-				take = a.sourceTakesFiles(write())
+				field := write()
+				if height == 0 {
+					field.Style(s.Height(s.Auto), fill)
+					field.AutoFocus()
+				}
+				take = a.sourceTakesFiles(field)
 				return
 			}
 			a.draftBox(id, draft, page, height, placeholder, label, autofocus, &take)
@@ -129,15 +183,17 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 			return
 		}
 		options := mdeditor.Options{
-			Preset:      mdeditor.Simple,
-			Toolbar:     &mdeditor.ToolbarOptions{},
-			Bubble:      true,
-			NoFind:      true,
-			Label:       label,
-			Placeholder: placeholder,
-			FontSize:    a.markdownFontSize(),
-			LineHeight:  a.markdownLineHeight(),
-			Messages:    markdownEditorMessages(),
+			Preset:  mdeditor.Simple,
+			Toolbar: &mdeditor.ToolbarOptions{},
+			Bubble:  true,
+			NoFind:  true,
+			// The text begins at the left of a wide box too.
+			ContentWidth: 100,
+			Label:        label,
+			Placeholder:  placeholder,
+			FontSize:     a.markdownFontSize(),
+			LineHeight:   a.markdownLineHeight(),
+			Messages:     markdownEditorMessages(),
 			OnChange: func() {
 				text := e.source.keep(bareLinks(e.doc.Markdown()))
 				text = markdownWithoutNewEmpties(e.synced, markdownWithoutNewEdgeSpaces(e.synced, text))
@@ -157,7 +213,11 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 		a.takeDraftFiles(e.doc, now.server, &options)
 		*take = func(paths []string) { a.addDraftPaths(e.doc, now.server, paths) }
 		over := ui.NewSignal(false)
-		ui.Column().Style(s.Width(s.Fill), s.Height(max(height, 96)+draftToolbarHeight), s.NoShrink(true), s.Overflow(s.Clip),
+		size := s.Of(s.Height(max(height, 96)+draftToolbarHeight), s.NoShrink(true))
+		if height == 0 {
+			size = s.Of(s.Grow(1), s.Basis(0), s.MinHeight(0))
+		}
+		ui.Column().Style(s.Width(s.Fill), size, s.Overflow(s.Clip),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), cornerRadius(8),
 			s.When(over.Get, s.BorderColor(s.Palette.Accent), s.Background(s.Palette.Accent.Alpha(0.08)))).Children(func() {
 			a.draftToolbar(e.doc, now.server, now.kinds)
@@ -175,10 +235,32 @@ func (a *app) draftBox(id string, draft *string, page func() string, height floa
 					if autofocus {
 						view.Text().AutoFocus()
 					}
+					if height == 0 {
+						a.closeLargeOnSecondEscape(e.doc, view.Text())
+					}
 				})
 			})
 		})
 	})
+}
+
+// closeLargeOnSecondEscape closes the large dialog on a second Escape in a row.
+// The editor has a use for every Escape, to close its menus or select the block,
+// so none would reach the dialog.
+func (a *app) closeLargeOnSecondEscape(doc *mdeditor.Document, text ui.Element) {
+	pressed := false
+	text.OnKey(safeEventBool(func(key ui.KeyEvent) bool {
+		again := pressed && key.Key == ui.KeyEscape
+		pressed = key.Key == ui.KeyEscape
+		if again && a.confirm == nil {
+			// The block the first one selected would be lost to the next key typed.
+			_, caret := doc.Selection()
+			doc.SetSelection(caret, caret)
+			a.closeLargeWriting()
+			redraw()
+		}
+		return again
+	}))
 }
 
 // draftSlashItems are the blocks a comment can hold.

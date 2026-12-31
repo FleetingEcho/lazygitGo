@@ -272,7 +272,10 @@ func (a *app) discussionActions(d forge.Discussion) {
 		return
 	}
 	busy := liveBool(func() bool { return a.changeRequests.mutationBusy })
-	closeReply := func() { a.changeRequests.replyFor, a.changeRequests.replyDraft = "", "" }
+	closeReply := func() {
+		a.closeLargeWriting()
+		a.changeRequests.replyFor, a.changeRequests.replyDraft = "", ""
+	}
 	ui.Row().Style(s.Gap(7)).Children(func() {
 		if d.Resolvable {
 			label := tr("Resolve")
@@ -288,12 +291,7 @@ func (a *app) discussionActions(d forge.Discussion) {
 		}))
 	})
 	ui.Show(liveBool(func() bool { return a.changeRequests.replyFor == d.ID }), func() {
-		ui.Column().Style(s.Gap(6)).Children(func() {
-			a.writingBox("reply", &a.changeRequests.replyDraft, a.chosenRequestURL, 110, tr("Write a reply"), tr("Reply to discussion"), true, func() *ui.TextAreaElement {
-				field := textArea(bind(&a.changeRequests.replyDraft)).Placeholder(tr("Write a reply using Markdown"))
-				field.Label(tr("Reply to discussion")).Style(s.Height(146)).AutoFocus()
-				return field
-			})
+		actions := func() {
 			ui.Row().Style(s.Justify(s.End), s.Gap(7)).Children(func() {
 				navButton(tr("Cancel")).Disabled(busy).OnClick(handler(closeReply))
 				navPrimaryButton(tr("Reply")).
@@ -301,9 +299,18 @@ func (a *app) discussionActions(d forge.Discussion) {
 						return a.changeRequests.mutationBusy || strings.TrimSpace(a.changeRequests.replyDraft) == ""
 					})).
 					OnClick(handler(func() {
+						a.closeLargeWriting()
 						a.beginChangeRequestMutation(forge.Mutation{Kind: forge.MutationReply, Body: a.changeRequests.replyDraft, Discussion: d})
 					}))
 			})
+		}
+		ui.Column().Style(s.Gap(6)).Children(func() {
+			a.writingBox("reply", &a.changeRequests.replyDraft, a.chosenRequestURL, 110, tr("Write a reply"), tr("Reply to discussion"), true, func() *ui.TextAreaElement {
+				field := textArea(bind(&a.changeRequests.replyDraft)).Placeholder(tr("Write a reply using Markdown"))
+				field.Label(tr("Reply to discussion")).Style(s.Height(146)).AutoFocus()
+				return field
+			}, actions)
+			actions()
 		})
 	})
 }

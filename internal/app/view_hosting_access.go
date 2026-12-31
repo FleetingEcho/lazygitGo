@@ -66,8 +66,8 @@ func (a *app) hostingAccessEditorModal() {
 }
 
 // hostingDialog is the frame of the editors. Escape and a press outside close
-// only the dialog on top.
-func (a *app) hostingDialog(shown func() bool, width float32, title func() string, dismiss func(), content func()) {
+// only the dialog on top. style is for a dialog that is not as tall as its content.
+func (a *app) hostingDialog(shown func() bool, width float32, title func() string, dismiss func(), content func(), style ...s.Attr) {
 	modalOverlay(shown, func() {
 		back := modalBackdrop()
 		modalEnter(back)
@@ -83,6 +83,7 @@ func (a *app) hostingDialog(shown func() bool, width float32, title func() strin
 			panel.Style(s.Width(width), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
+			panel.Style(style...)
 			pressOnBackdrop(back, panel, leave)
 			panel.Children(content)
 		})

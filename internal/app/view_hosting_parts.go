@@ -293,21 +293,27 @@ func (a *app) timelineWriter(c timelineComposer) {
 			return person{name, avatar}
 		}), func(p person) { a.timelineAvatar(p.name, p.avatar) })
 	}, func() {
+		actions := func(extra func()) {
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Text(tr("Markdown is supported")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+				if extra != nil {
+					extra()
+				}
+				navPrimaryButton(tr("Post comment")).Label(tr("Post comment")).
+					Disabled(liveBool(func() bool { return c.busy() || strings.TrimSpace(*c.draft) == "" })).
+					OnClick(handler(func() {
+						a.closeLargeWriting()
+						c.post()
+					}))
+			})
+		}
 		ui.Column().Style(s.Width(s.Fill), s.Gap(9), s.Padding(12), s.BorderWidth(1), s.BorderColor(s.Palette.Border), hostingRadius()).Children(func() {
 			a.writingBox(c.id, c.draft, c.page, 140, tr("Write a comment, / for blocks"), tr("Add comment"), false, func() *ui.TextAreaElement {
 				field := textArea(bind(c.draft)).Placeholder(tr("Write a comment using Markdown"))
 				field.Label(tr("Add comment")).Style(s.Height(176), s.Width(s.Fill))
 				return field
-			})
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Text(tr("Markdown is supported")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
-				if c.extra != nil {
-					c.extra()
-				}
-				navPrimaryButton(tr("Post comment")).Label(tr("Post comment")).
-					Disabled(liveBool(func() bool { return c.busy() || strings.TrimSpace(*c.draft) == "" })).
-					OnClick(handler(c.post))
-			})
+			}, func() { actions(nil) })
+			actions(c.extra)
 		})
 	})
 }
