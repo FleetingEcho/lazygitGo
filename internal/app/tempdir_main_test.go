@@ -6,9 +6,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/jesseduffield/lazygit/pkg/app/daemon"
 	"github.com/sirupsen/logrus"
 
@@ -22,6 +25,39 @@ func useInstalledLanguageServers(t *testing.T) {
 	original := connectLanguageServer
 	connectLanguageServer = connectStdioLanguageServer
 	t.Cleanup(func() { connectLanguageServer = original })
+}
+
+// testKeychain keeps secrets for one test's app. It is empty at first.
+type testKeychain struct {
+	mu     sync.Mutex
+	values map[string][]byte
+}
+
+func (k *testKeychain) Set(account string, value []byte) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.values == nil {
+		k.values = map[string][]byte{}
+	}
+	k.values[account] = slices.Clone(value)
+	return nil
+}
+
+func (k *testKeychain) Get(account string) ([]byte, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	value, ok := k.values[account]
+	if !ok {
+		return nil, mygo.ErrSecretNotFound
+	}
+	return slices.Clone(value), nil
+}
+
+func (k *testKeychain) Delete(account string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.values, account)
+	return nil
 }
 
 // TestMain gives the tests temporary folders under their real path. On macOS
@@ -59,6 +95,8 @@ func TestMain(m *testing.M) {
 	gitUserName = func() string { return "" }
 	// Nor may one read the developer's own Git identities.
 	loadGitIdentities = func(context.Context) (gitidentity.Set, error) { return gitidentity.Set{}, nil }
+	// Nor may one read the developer's keychain, which can ask on screen first.
+	systemKeychain = func(mygo.SecretsModule) sshKeychain { return &testKeychain{} }
 	// Nor may Home look for the machine's Git, accounts and keys.
 	gitReadyOnHome = false
 	gitReady = quietGitReady()

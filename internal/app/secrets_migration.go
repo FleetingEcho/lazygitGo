@@ -30,10 +30,14 @@ func (k mygoKeychain) Set(account string, value []byte) error {
 	return k.SecretsModule.Set(account, value)
 }
 
+// systemKeychain keeps secrets in the system's keychain. Tests replace it: a
+// read of the real one can wait for the user to answer the system's prompt.
+var systemKeychain = func(secrets mygo.SecretsModule) sshKeychain { return mygoKeychain{secrets} }
+
 func appKeychain() sshKeychain {
 	return migratingKeychain{
-		current:  mygoKeychain{mygo.Secrets},
-		previous: mygoKeychain{mygo.Secrets.Service(previousSecretService)},
+		current:  systemKeychain(mygo.Secrets),
+		previous: systemKeychain(mygo.Secrets.Service(previousSecretService)),
 		refused:  &refusedPreviousSecrets,
 	}
 }
