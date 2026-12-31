@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/mdeditor"
+	"github.com/egoist/mygo/ui/richtext"
 )
 
 // maxMarkdownExportImages bounds the pictures put into one exported page.
@@ -22,6 +24,12 @@ const markdownPrintTime = 2 * time.Minute
 // printMarkdownPage makes a PDF of a page of HTML. Tests replace it, as they
 // have no web view.
 var printMarkdownPage = mygo.HTMLToPDF
+
+// markdownWebImagesTime is how long pictures of the web are downloaded for.
+const markdownWebImagesTime = time.Minute
+
+// fetchWebImage downloads a picture of the web. Tests replace it.
+var fetchWebImage = func(address string) ([]byte, error) { return fetchMarkdownImage("", address) }
 
 // markdownExport is a kind of file a document is exported as.
 type markdownExport struct {
@@ -66,6 +74,10 @@ func (a *app) exportCodeMarkdown(document *codeDocument, state *codeMarkdownEdit
 		if err == nil {
 			var closeImages func()
 			options.Image, closeImages = markdownExportImages(base, root)
+			if format.pdf {
+				// The printed page loads nothing itself.
+				options.WebImage = markdownWebImages(text, options)
+			}
 			data := []byte(mdeditor.ExportHTML(text, options))
 			closeImages()
 			if format.pdf {
@@ -88,6 +100,54 @@ func (a *app) exportCodeMarkdown(document *codeDocument, state *codeMarkdownEdit
 			a.notifySaved(format.done, target)
 		})
 	}()
+}
+
+// markdownWebImages downloads the pictures text has on the web, for its printed
+// page. Those that fail, or come after the time or the room for them is over,
+// show as their names there.
+func markdownWebImages(text richtext.Text, options mdeditor.ExportOptions) func(address string) ([]byte, bool) {
+	var addresses []string
+	options.Image = nil
+	options.WebImage = func(address string) ([]byte, bool) {
+		if !slices.Contains(addresses, address) {
+			addresses = append(addresses, address)
+		}
+		return nil, false
+	}
+	mdeditor.ExportHTML(text, options)
+	var (
+		mu     sync.Mutex
+		group  sync.WaitGroup
+		images = map[string][]byte{}
+		left   = maxMarkdownExportImages
+		until  = time.Now().Add(markdownWebImagesTime)
+		next   = make(chan string)
+	)
+	for range min(len(addresses), 8) {
+		group.Go(func() {
+			for address := range next {
+				if time.Now().After(until) {
+					continue
+				}
+				data, err := fetchWebImage(address)
+				mu.Lock()
+				if err == nil && len(data) <= left {
+					left -= len(data)
+					images[address] = data
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	for _, address := range addresses {
+		next <- address
+	}
+	close(next)
+	group.Wait()
+	return func(address string) ([]byte, bool) {
+		data, ok := images[address]
+		return data, ok
+	}
 }
 
 // markdownPaper is how a document prints for the region of locale: on Letter in
@@ -133,6 +193,16 @@ func markdownExportImages(base, root string) (read func(name string) ([]byte, bo
 	}
 	left := int64(maxMarkdownExportImages)
 	return func(name string) ([]byte, bool) {
+		// A link out of the repository is to another of its branches, as the
+		// editor and GitHub have it.
+		if up := filepath.Join(folder, filepath.FromSlash(name)); !filepath.IsLocal(up) {
+			data, ok := markdownBranchImage(base, name)
+			if !ok || int64(len(data)) > left {
+				return nil, false
+			}
+			left -= int64(len(data))
+			return data, true
+		}
 		name = filepath.Join(folder, filepath.FromSlash(name))
 		// Not opened first: opening a pipe would wait for its writer.
 		if info, err := files.Stat(name); err != nil || !info.Mode().IsRegular() {

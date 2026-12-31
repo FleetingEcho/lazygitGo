@@ -222,11 +222,11 @@ func TestCodeMarkdownExportsHTML(t *testing.T) {
 	}
 }
 
-// A PDF is printed of the document with the repository's pictures alone, and a
-// failed one leaves no file.
+// A PDF is printed of the document with its pictures, those of the web too, and
+// a failed one leaves no file.
 func TestCodeMarkdownExportsPDF(t *testing.T) {
 	h := menuTestApp(t)
-	useRealCodeWorkspace(t, h, map[string]string{"guide.md": "# Guide\n\n![in](pic.png)\n\n![web](https://x.y/z.png)\n", "pic.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"})
+	useRealCodeWorkspace(t, h, map[string]string{"guide.md": "# Guide\n\n![in](pic.png)\n\n![web](https://x.y/z.png)\n\n![lost](https://x.y/lost.png)\n", "pic.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"})
 	document := openRealCodeDocument(t, h, "guide.md")
 	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
 		t.Fatal(err)
@@ -234,8 +234,14 @@ func TestCodeMarkdownExportsPDF(t *testing.T) {
 	h.refresh()
 	var page string
 	var failure error
-	print := printMarkdownPage
-	t.Cleanup(func() { printMarkdownPage = print })
+	print, fetch := printMarkdownPage, fetchWebImage
+	t.Cleanup(func() { printMarkdownPage, fetchWebImage = print, fetch })
+	fetchWebImage = func(address string) ([]byte, error) {
+		if address != "https://x.y/z.png" {
+			return nil, errors.New("not found")
+		}
+		return []byte("\x89PNG\r\n\x1a\nweb"), nil
+	}
 	printMarkdownPage = func(_ context.Context, html string, _ mygo.PDFOptions) ([]byte, error) {
 		page = html
 		return []byte("%PDF-"), failure
@@ -263,7 +269,7 @@ func TestCodeMarkdownExportsPDF(t *testing.T) {
 			t.Errorf("after %v the file holds %q, %v", step.failure, data, err)
 		}
 	}
-	if strings.Count(page, "data:image/png;base64,") != 1 || strings.Contains(page, `src="https:`) {
+	if strings.Count(page, "data:image/png;base64,") != 2 || !strings.Contains(page, ">lost<") || strings.Contains(page, `src="https:`) {
 		t.Errorf("the pictures of the printed page: %.300s", page)
 	}
 }
