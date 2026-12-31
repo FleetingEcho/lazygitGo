@@ -291,3 +291,46 @@ func TestGerritTimeAcceptsTimestampWithoutZone(t *testing.T) {
 		t.Fatal("Gerrit timestamp was not parsed")
 	}
 }
+
+func TestSplitGerritPatchIgnoresHeaderMarkersInsideHunks(t *testing.T) {
+	patch := strings.Join([]string{
+		"diff --git a/doc.md b/doc.md",
+		"index 1111111..2222222 100644",
+		"--- a/doc.md",
+		"+++ b/doc.md",
+		"@@ -1 +1,2 @@",
+		" hello",
+		"+++ example",
+		"diff --git a/schema.sql b/schema.sql",
+		"index 3333333..4444444 100644",
+		"--- a/schema.sql",
+		"+++ b/schema.sql",
+		"@@ -1,2 +1 @@",
+		"--- old comment",
+		" SELECT 1;",
+		"",
+	}, "\n")
+
+	parts := splitGerritPatch(patch)
+	doc, ok := parts["doc.md"]
+	if !ok {
+		t.Fatalf("missing doc.md in parts: %+v", parts)
+	}
+	if doc.path != "doc.md" || doc.previousPath != "" {
+		t.Errorf("doc.md paths = (%q, %q), want (%q, %q)", doc.previousPath, doc.path, "", "doc.md")
+	}
+	if !strings.Contains(doc.patch, "+++ example") {
+		t.Errorf("doc.md patch lost hunk line: %q", doc.patch)
+	}
+
+	sql, ok := parts["schema.sql"]
+	if !ok {
+		t.Fatalf("missing schema.sql in parts: %+v", parts)
+	}
+	if sql.path != "schema.sql" || sql.previousPath != "" {
+		t.Errorf("schema.sql paths = (%q, %q), want (%q, %q)", sql.previousPath, sql.path, "", "schema.sql")
+	}
+	if !strings.Contains(sql.patch, "--- old comment") {
+		t.Errorf("schema.sql patch lost hunk line: %q", sql.patch)
+	}
+}

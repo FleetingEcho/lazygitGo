@@ -187,6 +187,7 @@ func splitGerritPatch(text string) map[string]gerritPatchPart {
 	var current gerritPatchPart
 	var body strings.Builder
 	inside := false
+	inHunks := false
 	flush := func() {
 		if !inside {
 			return
@@ -210,6 +211,7 @@ func splitGerritPatch(text string) map[string]gerritPatchPart {
 		if strings.HasPrefix(line, "diff --git ") {
 			flush()
 			inside = true
+			inHunks = false
 			current = gerritPatchPart{}
 			current.previousPath, current.path = gerritDiffHeaderPaths(line)
 			body.WriteString(raw)
@@ -219,7 +221,12 @@ func splitGerritPatch(text string) map[string]gerritPatchPart {
 			continue
 		}
 		body.WriteString(raw)
+		if inHunks {
+			continue
+		}
 		switch {
+		case strings.HasPrefix(line, "@@"):
+			inHunks = true
 		case strings.HasPrefix(line, "rename from ") || strings.HasPrefix(line, "copy from "):
 			current.previousPath = strings.TrimSpace(line[strings.Index(line, " from ")+len(" from "):])
 		case strings.HasPrefix(line, "rename to ") || strings.HasPrefix(line, "copy to "):
