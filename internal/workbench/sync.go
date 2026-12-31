@@ -126,9 +126,10 @@ func (g Git) Pull(ctx context.Context, dir string) (SyncResult, error) {
 		return SyncResult{Outcome: SyncDetached}, nil
 	}
 	// Once Git writes files it is left to finish: a stop would leave half of
-	// them. It refuses by itself to overwrite changes made meanwhile.
+	// them. Also protect ignored local files when upstream starts tracking them.
 	g.Timeout = syncTimeout
-	if _, err := g.output(context.WithoutCancel(ctx), dir, "merge", "--quiet", "--ff-only", now.ref); err != nil {
+	args := []string{"merge", "--quiet", "--ff-only", "--no-overwrite-ignore", now.ref}
+	if _, err := g.output(context.WithoutCancel(ctx), dir, args...); err != nil {
 		return SyncResult{}, err
 	}
 	return SyncResult{Outcome: SyncUpdated, Commits: int(now.behind)}, nil

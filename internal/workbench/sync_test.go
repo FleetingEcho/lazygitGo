@@ -129,6 +129,35 @@ func TestPullKeepsAnUntrackedFileInItsWay(t *testing.T) {
 	}
 }
 
+func TestPullKeepsAnIgnoredFileInItsWay(t *testing.T) {
+	t.Parallel()
+	clone, colleague := syncFixture(t)
+	const name = "build.local"
+	syncCommit(t, colleague, name, "shared build options\n")
+	run(t, colleague, "git", "push", "-q", "origin", "main")
+
+	if err := os.WriteFile(filepath.Join(clone, ".git", "info", "exclude"), []byte(name+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(clone, name)
+	const local = "my local build options\n"
+	if err := os.WriteFile(path, []byte(local), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run(t, clone, "git", "check-ignore", name)
+	head := run(t, clone, "git", "rev-parse", "HEAD")
+
+	if got, err := (Git{}).Pull(t.Context(), clone); err == nil {
+		t.Errorf("pull over an ignored file = %+v, want an error", got)
+	}
+	if text, err := os.ReadFile(path); err != nil || string(text) != local {
+		t.Errorf("ignored file after pull = %q, %v", text, err)
+	}
+	if now := run(t, clone, "git", "rev-parse", "HEAD"); now != head {
+		t.Errorf("HEAD after pull = %s, want %s", now, head)
+	}
+}
+
 func TestFetchReadsRemotesWithoutMovingBranches(t *testing.T) {
 	t.Parallel()
 	clone, colleague := syncFixture(t)
