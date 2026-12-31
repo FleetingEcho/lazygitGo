@@ -72,13 +72,19 @@ func (s *shell) canLeaveForNewWindow(t *tab) bool {
 }
 
 // moveToNewWindow gives a tab a window of its own.
-func (s *shell) moveToNewWindow(t *tab) {
+func (s *shell) moveToNewWindow(t *tab) { s.tearOff(t, nil) }
+
+// tearOff gives a tab a window of its own, at that place if there is one.
+func (s *shell) tearOff(t *tab, at *mygo.Point) {
 	s.outside(func() {
 		from := s.windowOf(t)
 		if from == nil || !from.canLeaveForNewWindow(t) {
 			return
 		}
 		w := s.openBeside(from, -1)
+		if at != nil {
+			w.placeAt(*at)
+		}
 		w.update(func() {
 			w.takeTab(t, 0)
 			if len(w.tabs) == 0 {
@@ -92,13 +98,16 @@ func (s *shell) moveToNewWindow(t *tab) {
 }
 
 // moveToWindow puts a tab behind those of another window and shows it there.
-func (s *shell) moveToWindow(t *tab, to *shell) {
-	to.update(func() {
-		if to.gone.Load() || t.isHome() || to.windowOf(t) == nil {
+func (s *shell) moveToWindow(t *tab, to *shell) { to.receiveTab(t, len(to.tabs)) }
+
+// receiveTab takes a tab from another window, before the one now at that place.
+func (s *shell) receiveTab(t *tab, at int) {
+	s.update(func() {
+		if s.gone.Load() || t.isHome() || s.windowOf(t) == nil {
 			return
 		}
-		to.takeTab(t, len(to.tabs))
-		to.comeForward()
+		s.takeTab(t, at)
+		s.comeForward()
 	})
 }
 

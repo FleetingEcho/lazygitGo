@@ -38,6 +38,8 @@ type sharedState struct {
 	// made and closed.
 	openBeside func(near *shell, slot int) *shell
 	outside    func(fn func())
+	// tabDrop is where the tab being dragged was let go.
+	tabDrop tabDrop
 
 	// workbenchMemory is what the Workbench page reopens with: its search, view,
 	// filters and chosen rows survive closing the tab.

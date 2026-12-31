@@ -48,7 +48,8 @@ func (s *shell) chromeView(chrome float32) {
 }
 
 func (s *shell) surfaceView(chrome float32) {
-	ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), s.surfaceRadius(), st.Overflow(st.Clip),
+	drop := ui.NewSignal[float32](-1)
+	surface := ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), s.surfaceRadius(), st.Overflow(st.Clip),
 		st.Background(st.Palette.Background)).
 		OnFileDragOver(safeEvent(func(over bool) {
 			if s.fileDragOver != over {
@@ -60,24 +61,25 @@ func (s *shell) surfaceView(chrome float32) {
 			s.fileDragOver = false
 			s.dropPaths(paths)
 			redraw()
-		})).
-		Children(func() {
-			s.titleBarView()
-			ui.Divider()
-			ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
-				// A pointer key makes the remake inspector print both pointees to
-				// compare them. An app owns repository-scale Editor and index state,
-				// so that development check can freeze a large tab as it leaves the screen.
-				ui.DynamicOn(func() uint64 { trackUI(); return s.activeTabID() }, func(_ uint64) {
-					if a := s.activeApp(); a != nil {
-						a.frame(chrome)
-					}
-				})
+		}))
+	s.takesTabs(surface, drop)
+	surface.Children(func() {
+		s.titleBarView(drop)
+		ui.Divider()
+		ui.Column().Style(st.Grow(1), st.Width(st.Fill), st.MinHeight(0)).Children(func() {
+			// A pointer key makes the remake inspector print both pointees to
+			// compare them. An app owns repository-scale Editor and index state,
+			// so that development check can freeze a large tab as it leaves the screen.
+			ui.DynamicOn(func() uint64 { trackUI(); return s.activeTabID() }, func(_ uint64) {
+				if a := s.activeApp(); a != nil {
+					a.frame(chrome)
+				}
 			})
-			s.aiChatView()
-			s.agentCardView()
-			s.fileDropOverlayView()
 		})
+		s.aiChatView()
+		s.agentCardView()
+		s.fileDropOverlayView()
+	})
 	// Shell overlays are made after the page, so they cover the full window
 	// while existing app safety modals retain opening priority.
 	s.commandPaletteView()

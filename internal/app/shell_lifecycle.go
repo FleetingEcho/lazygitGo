@@ -110,29 +110,6 @@ func (o *overviewState) saveTabColor(a *app, hex string) {
 	}
 }
 
-// tabDrag is what a dragged tab pill carries.
-type tabDrag struct{ tab *tab }
-
-// moveTab puts src where dst is. Pinned tabs stay in front of the others, so a
-// tab only moves among tabs of its own kind, and the page on show stays on show.
-func (s *shell) moveTab(src, dst *tab) {
-	from, to := s.indexOf(src), s.indexOf(dst)
-	if src == nil || dst == nil || from < 0 || to < 0 || from == to || src.pinned != dst.pinned {
-		return
-	}
-	s.pullSettings()
-	var shown *tab
-	if s.active >= 0 && s.active < len(s.tabs) {
-		shown = s.tabs[s.active]
-	}
-	s.tabs = append(s.tabs[:from], s.tabs[from+1:]...)
-	s.tabs = append(s.tabs[:to], append([]*tab{src}, s.tabs[to:]...)...)
-	if shown != nil {
-		s.active = s.indexOf(shown)
-	}
-	s.invalidate()
-}
-
 // startResourceMonitor measures what the app and the git processes below it use,
 // keeps the average of each resourcePublishEvery for the status bar, and
 // watches for a stuck window or an overloaded machine.

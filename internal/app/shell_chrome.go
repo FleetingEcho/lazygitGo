@@ -86,7 +86,7 @@ func (s *shell) shellHasCtrl() bool {
 // macOS the system keeps its traffic lights on the left, so the bar starts
 // clear of them and draws no controls of its own. The bar's buttons are not
 // stops of the page's keyboard travel.
-func (s *shell) titleBarView() {
+func (s *shell) titleBarView(drop *ui.Signal[float32]) {
 	window := ui.Current()
 	bar := window.TitleBar()
 	size := window.Size()
@@ -97,13 +97,7 @@ func (s *shell) titleBarView() {
 			// traffic lights take, so the spacer adds what is left.
 			ui.Box().Style(st.Dynamic(func() st.Attr { return st.Width(max(bar.Get().Left-10, 0)) }))
 		}
-		s.tabStripView(func() float32 {
-			reserved := titleBarReserved
-			if systemWindowControls {
-				reserved = titleBarReserved - windowControlsRoom + bar.Get().Left
-			}
-			return size.Get().Width - reserved
-		})
+		s.tabStripView(func() float32 { return tabStripRoom(size.Get().Width, bar.Get().Left) })
 		s.plusView()
 		ui.Box().Style(st.Grow(1))
 		s.aiButtonView()
@@ -111,7 +105,17 @@ func (s *shell) titleBarView() {
 		if !systemWindowControls {
 			s.windowControlsView()
 		}
+		tabDropLine(drop)
 	})
+}
+
+// tabStripRoom is the room the tabs have in a window of that width, whose own
+// controls take controls at the left.
+func tabStripRoom(width, controls float32) float32 {
+	if systemWindowControls {
+		return width - (titleBarReserved - windowControlsRoom + controls)
+	}
+	return width - titleBarReserved
 }
 
 // chromeButton is a button of the title bar.
@@ -327,7 +331,7 @@ type tabFace struct {
 // is on. A right click opens the tab's menu.
 func (s *shell) tabView(t *tab, width func() float32) {
 	hovered := ui.NewSignal(false)
-	dragOver := ui.NewSignal(false)
+	dragging := ui.NewSignal(false)
 	active := func() bool { trackUI(); return s.activeTab() == t }
 	pill := ui.Row().Role(ui.RoleTab).Checked(active).Focusable().FocusRing(true).
 		Label(func() string { trackUI(); return t.title() }).
@@ -359,12 +363,12 @@ func (s *shell) tabView(t *tab, width func() float32) {
 					background = theme.Text.Alpha(0.05)
 				}
 			}
-			width := float32(1)
-			if dragOver.Get() {
-				border, width = theme.Accent, 2
+			opacity := float32(1)
+			if dragging.Get() {
+				opacity = 0.45
 			}
 			// Raised while it waits, sunken while it is the open one.
-			face := st.Of(st.Radius(pillRadius(theme)), st.Background(background), st.BorderColor(border), st.BorderWidth(width))
+			face := st.Of(st.Radius(pillRadius(theme)), st.Background(background), st.BorderColor(border), st.Opacity(opacity))
 			if !currentChrome().raisedTabs {
 				return face
 			}
@@ -378,15 +382,7 @@ func (s *shell) tabView(t *tab, width func() float32) {
 	onMiddleClick(canClose, closeTab, pill)
 	s.onElementShortcut(pill, 0, ui.KeyEnter, shortcut("tabs/activate-enter", "Enter", tr("Open the chosen item")), activate)
 	s.onElementShortcut(pill, 0, ui.KeySpace, shortcut("tabs/activate-space", "Space", tr("Open the chosen item")), activate)
-	// Dragging a pill onto another moves it there. The payload names the tab
-	// itself, not its position, so a drop still lands right if the strip changed.
-	pill.Drag(tabDrag{tab: t})
-	takes := func(dragged tabDrag) bool { return dragged.tab != t && dragged.tab.pinned == t.pinned }
-	pill.OnDragOver(safeEvent2(func(dragged tabDrag, over bool) { dragOver.Set(over && takes(dragged)) }))
-	pill.OnDrop(safeEvent2(func(dragged tabDrag, _ ui.Point) {
-		source := dragged.tab
-		handler(func() { s.request(func() { s.moveTab(source, t) }) })()
-	}))
+	s.dragsTab(pill, t, dragging)
 	pill.PopoverMenu(safeEvent(func(m *ui.Menu) { s.tabMenu(m, t, currentServices()) }))
 	pill.Children(func() {
 		// The open tab's tint. Each tab draws its own while it is open, matched by
