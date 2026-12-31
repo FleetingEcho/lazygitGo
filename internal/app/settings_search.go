@@ -33,6 +33,8 @@ func settingsPageTitle(page int) string {
 		return "LSP"
 	case settingsPageTerminal:
 		return "Terminal"
+	case settingsPageAI:
+		return "AI"
 	case settingsPageWorkspace:
 		return "Workspace"
 	case settingsPageCache:
@@ -68,6 +70,8 @@ func settingsPageGlyph(page int) *ui.SVG {
 		return languageServerOnlineIcon
 	case settingsPageTerminal:
 		return terminalIcon
+	case settingsPageAI:
+		return sparkIcon
 	case settingsPageWorkspace:
 		return worktreesIcon
 	case settingsPageCache:
@@ -246,6 +250,11 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTerminal, "When an agent is done", "A coding agent has finished its work"},
 	{settingsPageTerminal, "When a long command finishes", "A command in a local terminal that took over 10 seconds has ended while you were in another app"},
 	{settingsPageTerminal, "When a program in a terminal asks to", "Notifications that programs send, also over SSH"},
+
+	{settingsPageAI, "AI services", "Anthropic, OpenAI, OpenRouter, DeepSeek, Ollama or a server of your own, with your API key and the models to offer"},
+	{settingsPageAI, "Default model", "The model a new chat begins with. Each chat can use another."},
+	{settingsPageAI, "Chats at most", "At the limit you are asked to delete an old one. None is deleted by itself."},
+	{settingsPageAI, "Answers at once", "How many chats can answer at the same time. The others wait."},
 
 	{settingsPageLSP, "Language servers", "Language Server Protocol detection, executable paths, and installation"},
 
@@ -436,6 +445,7 @@ var settingsChangedFields = map[string][]string{
 	"Terminal font size": {"TerminalFontSize"}, "Terminal font": {"TerminalFont"}, "Terminal font weight": {"TerminalFontWeight"}, "Terminal line spacing": {"TerminalLineHeight"},
 	"When an agent needs you": {"NotifyAgentWaitingOff"}, "When an agent is done": {"NotifyAgentDoneOff"},
 	"When a long command finishes": {"NotifyTerminalCommandsOff"}, "When a program in a terminal asks to": {"NotifyTerminalProgramsOff"},
+	"AI services": {"AIServices"}, "Default model": {"AIModel"}, "Chats at most": {"AIChats"}, "Answers at once": {"AIAtOnce"},
 	"Let coding agents use lazygitGo": {"AgentControl"}, "Let them read the command log": {"AgentLogs"}, "Let them see what I have selected": {"AgentSelection"}, "On other machines": {"AgentHosts"},
 	"Keep terminals running in the background": {"KeepTerminals"}, "Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"}, "Default terminal position": {"TerminalDock"},
 }

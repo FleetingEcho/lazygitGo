@@ -105,7 +105,7 @@ var settingRules = func() map[string]settingRule {
 		"DisableShortcutToasts", "AutoFetchInterval", "FetchPrune", "DisableJJ", "GitInitOfferHidden", "SearchExcludedDirectories",
 		"SmartSearchSkipDisabled", "CodeSearchIndexLimitGiB", "FlitLargeFileGiB",
 		"DesktopNotificationsOff", "NotifyOperationsOff", "NotifyReviewsOff", "NotifyChecksOff", "KeepAwakeOff",
-		"NotifyAgentWaitingOff", "NotifyAgentDoneOff", "NotifyTerminalCommandsOff", "NotifyTerminalProgramsOff")
+		"NotifyAgentWaitingOff", "NotifyAgentDoneOff", "NotifyTerminalCommandsOff", "NotifyTerminalProgramsOff", "AIChats", "AIAtOnce")
 	portable(transferEditor, "ShowLineEndings", "EditorWordWrap", "EditorLineNumbers", "EditorWhitespace", "EditorAutoClose",
 		"EditorInlayHints", "EditorSemanticHighlighting", "EditorMinimap", "EditorStickyScroll", "EditorErrorLens",
 		"EditorErrorLensSeverities", "EditorErrorLensStatusBar", "EditorErrorLensHideInExplorer", "AutoSaveDelay", "EditorFormatOnSave",
@@ -134,6 +134,8 @@ var settingRules = func() map[string]settingRule {
 		"GitLFSNoticeHidden", "WSLNoticeHidden", "GitSetupHidden",
 		// What coding agents may do is allowed here, not by a file.
 		"AgentControl", "AgentLogs", "AgentSelection", "AgentHosts",
+		// Where code is sent is chosen here too, and the keys do not travel.
+		"AIServices", "AIModel",
 		// Marks of a settings file that was brought up to date.
 		"DiffWrapConfigured", "ResumeOnByDefault", "PullAtOnceByDefault", "ShortcutToastsConfigured", "AutoFetchConfigured", "EditorPreferencesConfigured",
 		"AutoSaveConfigured", "FlitIndexingDefaultOn", "HomePanelOpacityConfigured", "OverviewStartConfigured", "OverviewPlacementMigrated",

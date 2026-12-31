@@ -468,6 +468,7 @@ func init() {
 		{"settings_commands", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageCommands) }},
 		{"settings_ssh", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageSSHProfiles) }},
 		{"settings_language_servers", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageLSP) }},
+		{"settings_ai", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageAI) }},
 		{"settings_cache", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageCache) }},
 		{"settings_hooks", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageHooks) }},
 		{"settings_layout", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageLayout) }},

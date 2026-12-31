@@ -976,7 +976,7 @@ func addKo5Words(all catalogSet) {
 		"This platform cannot build the code search index yet, so search is unavailable.":                                                 "이 플랫폼은 아직 코드 검색 인덱스를 만들 수 없어 검색을 사용할 수 없습니다.",
 		"Reset settings to defaults":          "설정을 기본값으로 재설정",
 		"Reset every setting to its default?": "모든 설정을 기본값으로 재설정할까요?",
-		"Custom themes, custom commands and SSH profiles are removed. Repository files and Git history are not changed.": "사용자 지정 테마, 사용자 지정 명령, SSH 프로필이 제거됩니다. 저장소 파일과 Git 기록은 바뀌지 않습니다.",
+		"Custom themes, custom commands, SSH profiles and AI services are removed. Repository files and Git history are not changed.": "사용자 지정 테마, 사용자 지정 명령, SSH 프로필, AI 서비스가 제거됩니다. 저장소 파일과 Git 기록은 바뀌지 않습니다.",
 		"Search settings":                         "설정 검색",
 		"Find an option by name or description":   "이름이나 설명으로 옵션 찾기",
 		"Clear settings search":                   "설정 검색 지우기",

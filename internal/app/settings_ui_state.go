@@ -10,10 +10,12 @@ type settingsUIState struct {
 	// navCollapsed folds the page list to its icons.
 	navCollapsed bool
 	// navWidth is the dragged width of the page list while it is open.
-	navWidth                  float32
-	open                      bool
-	shellTest                 shellTestState
-	page                      int
+	navWidth  float32
+	open      bool
+	shellTest shellTestState
+	page      int
+	// ai is the form of an AI service, nil while the page lists them.
+	ai                        *aiDraft
 	typographyTab             *ui.Signal[int]
 	revealShortcuts           bool
 	conflictActionStyleChoice int

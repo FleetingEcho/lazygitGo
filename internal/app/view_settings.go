@@ -35,6 +35,7 @@ const (
 	settingsPageLayout
 	settingsPageIdentities
 	settingsPageTerminal
+	settingsPageAI
 )
 
 func (a *app) openSettings() {
@@ -275,6 +276,8 @@ func (a *app) settingsDialog() {
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
 			a.stopEditorShortcutRecording()
+		} else if a.settingsUI.page == settingsPageAI && a.settingsUI.ai != nil {
+			a.leaveAIService()
 		} else {
 			a.closeSettings()
 		}
@@ -483,6 +486,7 @@ func (a *app) settingsPages() {
 					a.settingsPageButton(settingsPageEditor, fileCodeIcon, "Editor")
 					a.settingsPageButton(settingsPageTerminal, terminalIcon, "Terminal")
 					a.settingsPageButton(settingsPageLSP, languageServerOnlineIcon, "LSP")
+					a.settingsPageButton(settingsPageAI, sparkIcon, "AI")
 					settingsNavRoom(3, 40)
 					a.settingsNavHeading("Git & tools")
 					// Hooks check a Git push or commit; jj never runs them.
@@ -561,6 +565,8 @@ func (a *app) settingsPage(page int) {
 		a.workspaceSettings()
 	case settingsPageTerminal:
 		a.terminalSettings()
+	case settingsPageAI:
+		a.aiSettings()
 	case settingsPageCommands:
 		a.commandsSettings()
 	case settingsPageHooks:
@@ -591,7 +597,7 @@ func (a *app) settingsNavHeading(title string) {
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Margin(2, 0), s.Background(s.Palette.Border))
 			return
 		}
-		ui.Text(tr(title)).Style(smallText(3), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(3, 6, 0))
+		ui.Text(tr(title)).Style(smallText(3), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(2, 6, 0))
 	})
 }
 
@@ -614,7 +620,7 @@ func (a *app) settingsPageButton(page int, icon *ui.SVG, label string) {
 		}
 		return ""
 	}))
-	button.Style(s.Width(s.Fill), s.Height(32), s.Padding(6, 10), s.Gap(10), s.Align(s.Center),
+	button.Style(s.Width(s.Fill), s.Height(30), s.Padding(5, 10), s.Gap(10), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
 			if folded() {
 				return s.Justify(s.Center)
@@ -2637,7 +2643,7 @@ func (a *app) confirmResetSettingsToDefaults() {
 	a.askConfirm(confirmRequest{
 		title:        "Reset settings to defaults",
 		message:      tr("Reset every setting to its default?"),
-		detail:       tr("Custom themes, custom commands and SSH profiles are removed. Repository files and Git history are not changed."),
+		detail:       tr("Custom themes, custom commands, SSH profiles and AI services are removed. Repository files and Git history are not changed."),
 		confirmLabel: "Reset",
 		destructive:  true,
 		run:          a.resetSettingsToDefaults,
@@ -2650,6 +2656,11 @@ func (a *app) resetSettingsToDefaults() {
 	}
 	a.invalidateHomeBackgroundWork()
 	a.clearSSHProfileSecrets()
+	a.clearAIKeys()
+	if a.settingsUI.ai != nil {
+		a.settingsUI.ai.stop()
+		a.settingsUI.ai = nil
+	}
 	a.closeSSHProfileForm()
 	seen := a.settings.NewsSeen
 	a.settings = defaultSettings()

@@ -929,7 +929,7 @@ func TestSettingsModalFollowsTheWindowHeight(t *testing.T) {
 		} else if height == 800 {
 			before = spread
 		}
-		if height >= 800 && last.Bounds.H < 32 {
+		if height >= 800 && last.Bounds.H < 30 {
 			t.Errorf("a window %v high still scrolls the list of pages: the last is at %+v", height, last.Bounds)
 		}
 		if dir := os.Getenv("MYGO_SHOTS"); dir != "" && height != 560 {

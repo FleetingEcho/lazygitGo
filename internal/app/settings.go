@@ -398,6 +398,14 @@ type appSettings struct {
 	// AgentHosts are the connections whose agents may use their terminal's
 	// repository here.
 	AgentHosts []string `json:"agentHosts,omitempty"`
+	// AIServices are where the models of the AI chat are, without their keys,
+	// and AIModel is the one that a new chat begins with (aiModelRef).
+	AIServices []aiService `json:"aiServices,omitempty"`
+	AIModel    string      `json:"aiModel,omitempty"`
+	// AIChats is how many chats are kept, and AIAtOnce how many may answer at
+	// the same time. 0 is the usual number (aiChatLimit, aiAnswerLimit).
+	AIChats  int `json:"aiChats,omitempty"`
+	AIAtOnce int `json:"aiAtOnce,omitempty"`
 	// CopyToastsOff copies without saying so.
 	CopyToastsOff bool `json:"copyToastsOff,omitempty"`
 	// AgentSoundsOff keeps quiet when an agent needs the user or is done.
@@ -834,6 +842,7 @@ func defaultSettings() appSettings {
 // normalizeSettings fills what a damaged or older file leaves empty and
 // rejects values no theme can use, so the app starts with something sane.
 func normalizeSettings(s appSettings) appSettings {
+	normalizeAISettings(&s)
 	if !s.DiffWrapConfigured {
 		// Profiles from before wrapping was the default have no explicit choice.
 		// Migrate them once; later saves preserve an intentional off setting.

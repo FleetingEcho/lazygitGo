@@ -91,6 +91,8 @@ var i18nIdentityRawUIStrings = map[string]string{
 	"node_modules":                                      "directory name placeholder",
 	"server":                                            "command placeholder",
 	"server.example.com":                                "host placeholder",
+	"https://llm.example.com":                           "server address placeholder",
+	"128K":                                              "number of tokens placeholder",
 	"stash@{%d} · %s":                                   "Git ref and metadata format",
 	"ty":                                                "command placeholder",
 	"ty, /path/to/ty":                                   "command/path placeholder",
