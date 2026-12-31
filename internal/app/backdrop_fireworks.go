@@ -161,35 +161,40 @@ func paintFireworks(p *ui.Painter, r ui.Rect, now sceneMoment, tints [4]s.Color,
 	if tints == fireworkDay {
 		night = 0
 	}
-	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
 	clipPaint(p, r, panelRadius(p, r, now.sheet), func() {
 		show.air.paint(p, now, night, strength)
-		for _, m := range show.sparks {
-			x0, y0, x1, y1 := m.bounds()
-			if x1 < r.X || y1 < r.Y || x0 > r.X+r.W || y0 > r.Y+r.H {
-				continue
-			}
-			if !fast {
-				m.draw(p, strength)
-				continue
-			}
-			if m.air {
-				continue
-			}
-			x, y := batchQuad(p.Scale(), x0, y0, x1, y1)
-			form := float32(0)
-			if m.glow {
-				form = 2
-			} else if m.tip {
-				form = 1
-			}
-			markBatch.data = append(markBatch.data, m.ax-x, m.ay-y, m.bx-x, m.by-y, m.width, m.tail, m.head, form, m.color[0], m.color[1], m.color[2], m.hot)
-		}
-		if len(markBatch.rects) > 0 {
-			fireworkShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 12},
-				shader.Options{Uniforms: map[string]any{"Strength": strength, "Night": night}})
-		}
+		paintFireworkSparks(p, r, show.sparks, fast, night, strength)
 	})
+}
+
+// paintFireworkSparks paints the sparks that show in r.
+func paintFireworkSparks(p *ui.Painter, r ui.Rect, sparks []fireworkSpark, fast bool, night, strength float32) {
+	markBatch.rects, markBatch.data = markBatch.rects[:0], markBatch.data[:0]
+	for _, m := range sparks {
+		x0, y0, x1, y1 := m.bounds()
+		if x1 < r.X || y1 < r.Y || x0 > r.X+r.W || y0 > r.Y+r.H {
+			continue
+		}
+		if !fast {
+			m.draw(p, strength)
+			continue
+		}
+		if m.air {
+			continue
+		}
+		x, y := batchQuad(p.Scale(), x0, y0, x1, y1)
+		form := float32(0)
+		if m.glow {
+			form = 2
+		} else if m.tip {
+			form = 1
+		}
+		markBatch.data = append(markBatch.data, m.ax-x, m.ay-y, m.bx-x, m.by-y, m.width, m.tail, m.head, form, m.color[0], m.color[1], m.color[2], m.hot)
+	}
+	if len(markBatch.rects) > 0 {
+		fireworkShader().DrawInstances(p, shader.Instances{Rects: markBatch.rects, Data: markBatch.data, Stride: 12},
+			shader.Options{Uniforms: map[string]any{"Strength": strength, "Night": night}})
+	}
 }
 
 // draw paints the spark simply, where there is no GPU to run fireworkShader.

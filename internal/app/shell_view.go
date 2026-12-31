@@ -79,6 +79,7 @@ func (s *shell) surfaceView(chrome float32) {
 	s.commandPaletteView()
 	s.activityCenterView()
 	s.packageUpdateView()
+	s.newYearView()
 }
 
 // recoverView records a fault in the chrome, as the app records one in a page.

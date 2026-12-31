@@ -130,7 +130,7 @@ var settingRules = func() map[string]settingRule {
 		"PinnedBranches", "RecentCompareRefs", "JJGitRepositories", "CommitPatterns", "WorktreeSetups", "FlitDisabledRepositories", "FlitStoppedRepositories",
 		"RemoteWebURLs", "HiddenContainers", "HostingBindings", "HostingRoutes", "IssueChoices", "HiddenIssuePages", "RequestSearches",
 		// How the window was left, and what was used.
-		"HostingSource", "CommitsAsHistory", "CommitInfoCollapsed", "RecentCommands", "ShellHistory", "CommandUses", "NewsSeen",
+		"HostingSource", "CommitsAsHistory", "CommitInfoCollapsed", "RecentCommands", "ShellHistory", "CommandUses", "NewsSeen", "NewYearSeen",
 		"GitLFSNoticeHidden", "WSLNoticeHidden", "GitSetupHidden",
 		// Marks of a settings file that was brought up to date.
 		"DiffWrapConfigured", "ResumeOnByDefault", "PullAtOnceByDefault", "ShortcutToastsConfigured", "AutoFetchConfigured", "EditorPreferencesConfigured",

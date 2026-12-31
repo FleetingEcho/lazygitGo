@@ -236,6 +236,8 @@ func nativeWindowActivity(win *mygo.Window) windowActivity {
 type shell struct {
 	uiState
 
+	newYear newYearShow
+
 	nativeHelpItem *mygo.MenuItem
 	window         *mygo.Window
 	opener         repositoryOpener
@@ -533,6 +535,7 @@ func (s *shell) newTab(path string) *tab {
 	a.terminalsLeft = s.terminalsLeft
 	a.cardOf = func() *terminalsCard { return &s.terminals.card }
 	a.shareSettings = func() { s.shareCardSettings(a) }
+	a.playNewYear = s.playNewYear
 	a.showOwnTab = func() {
 		if t := s.tabOf(a); t != nil {
 			s.request(func() { s.activateTab(t) })

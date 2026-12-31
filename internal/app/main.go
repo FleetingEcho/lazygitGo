@@ -250,6 +250,7 @@ func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 	s.watchSleep(systemPower)
 	s.startWindowShortcut(win)
 	s.startResourceMonitor()
+	s.greetNewYear(time.Now())
 }
 
 // appWindowOptions is the shape of lazygitGo's only window: a hidden title bar

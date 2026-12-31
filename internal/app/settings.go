@@ -493,6 +493,8 @@ type appSettings struct {
 	HomeRecentHidden bool `json:"homeRecentHidden"`
 	// NewsSeen are the features Home has told of (whatsNew).
 	NewsSeen []string `json:"newsSeen,omitempty"`
+	// NewYearSeen is the last year the app has wished a happy new one (new_year.go).
+	NewYearSeen int `json:"newYearSeen,omitempty"`
 	// BackdropEffect is the animated background: "stars", "rain" or one of
 	// backdropScenes. Empty, the default, or unknown, is none.
 	BackdropEffect string `json:"backdropEffect,omitempty"`

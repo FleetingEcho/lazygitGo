@@ -35,6 +35,8 @@ const recentNews = 10
 // The dialog scrolls, so older ones can stay.
 func whatsNew() []featureNews {
 	return []featureNews{
+		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
+			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
 		{id: "local-files-safer", title: "Your local files are safer", text: "A pull, a merge or another Git action now stops before it would replace a file that Git ignores, such as your local settings, and tells you its name. Files you delete in the Editor go to your system's trash.",
 			icon: folderIcon},
 		{id: "better-graph", title: "The Graph is faster and easier to use", text: "In a large repository the Graph opens sooner, and it now shows every branch from the start. Highlighting your branch takes you straight to it, even thousands of commits down. One click hides merge commits, and another takes you back to the top.",
@@ -214,6 +216,15 @@ func (a *app) whatsNewDone() {
 	a.saveSettings()
 }
 
+// featureSeen takes one feature off the card, and leaves the others on it.
+func (a *app) featureSeen(id string) {
+	if slices.Contains(a.settings.NewsSeen, id) {
+		return
+	}
+	a.settings.NewsSeen = append(slices.Clone(a.settings.NewsSeen), id)
+	a.saveSettings()
+}
+
 // skipNewsForNewUser marks the news as seen on the first run: everything is new
 // to someone who has just installed the app.
 func (a *app) skipNewsForNewUser() {
@@ -303,15 +314,17 @@ func homeNewsRows(height float32) int {
 // whatsNewCard is the card on Home, under the ways to open a repository.
 func (a *app) whatsNewCard(split bool, topInset float32) {
 	window := ui.Current()
-	ui.DynamicOn(live(func() int {
+	type shown struct{ rows, seen int }
+	ui.DynamicOn(live(func() shown {
 		if !a.whatsNewUnseen() {
-			return 0
+			return shown{}
 		}
 		if !split {
-			return len(whatsNew())
+			return shown{len(whatsNew()), len(a.settings.NewsSeen)}
 		}
-		return homeNewsRows(window.Size().Get().Height - topInset)
-	}), func(rows int) {
+		return shown{homeNewsRows(window.Size().Get().Height - topInset), len(a.settings.NewsSeen)}
+	}), func(now shown) {
+		rows := now.rows
 		if rows == 0 {
 			return
 		}
