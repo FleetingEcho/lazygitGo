@@ -276,8 +276,10 @@ func TestCommitBoxFolds(t *testing.T) {
 	click("Skip verification")
 	hostedShot(t, "commit-box-open", h.tester)
 	tick, open := requireRect(t, h.tester, "Skip verification"), requireRect(t, h.tester, "Commit")
-	if open.X < tick.X+tick.W || open.Y > tick.Y+tick.H || open.Y+open.H < tick.Y || open.Y < message.Y+message.H {
-		t.Errorf("open, the button at %v does not end the options' row at %v", open, tick)
+	// With wider letters what the tick skips is on a line of its own.
+	last := requireRect(t, h.tester, "Hooks to skip")
+	if open.X < tick.X+tick.W || open.X < last.X+last.W || open.Y > last.Y+last.H || open.Y+open.H < last.Y || open.Y < message.Y+message.H {
+		t.Errorf("open, the button at %v does not end the options' row at %v, %v", open, tick, last)
 	}
 	click("Hide the description and options")
 	if shown() || !a.skipsHooks() {

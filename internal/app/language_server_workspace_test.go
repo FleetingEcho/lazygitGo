@@ -33,9 +33,7 @@ func TestRustWorkspaceLinksNestedProjectsAndLooseFiles(t *testing.T) {
 }
 
 func TestRustWorkspaceDeduplicatesCargoMembersBesideAnIndependentWorkspace(t *testing.T) {
-	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("Cargo is not installed")
-	}
+	needCargo(t)
 	root := t.TempDir()
 	openFiles := writeRustCargoWorkspaceFixture(t, root)
 	want := []string{filepath.Join(root, "Cargo.toml"), filepath.Join(root, "exercises", "Cargo.toml")}

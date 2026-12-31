@@ -104,10 +104,21 @@ func TestRustProjectOfAFile(t *testing.T) {
 	}
 }
 
-func TestRustProjectsOfOneWorkspaceAreLinkedTogether(t *testing.T) {
-	if _, err := exec.LookPath("cargo"); err != nil {
+// needCargo skips a test without Cargo. It starts Cargo once: the first start on
+// a new computer can take longer than the app waits for an answer.
+func needCargo(t *testing.T) {
+	t.Helper()
+	cargo, err := exec.LookPath("cargo")
+	if err != nil {
 		t.Skip("Cargo is not installed")
 	}
+	if output, err := exec.Command(cargo, "--version").CombinedOutput(); err != nil {
+		t.Fatalf("Cargo does not start: %v: %s", err, output)
+	}
+}
+
+func TestRustProjectsOfOneWorkspaceAreLinkedTogether(t *testing.T) {
+	needCargo(t)
 	root := t.TempDir()
 	writeRustCargoWorkspaceFixture(t, root)
 	disk, linked := localRustWorkspaceDisk(), []string{filepath.Join(root, "one", "Cargo.toml")}
