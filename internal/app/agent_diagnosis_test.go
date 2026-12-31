@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -85,6 +86,29 @@ func TestAgentListsAndOpensRepositories(t *testing.T) {
 	result = w.want(w.ask(w.bridge, "list_repositories", `{}`), agentDone, "")
 	if len(result["repositories"].([]any)) != 2 {
 		t.Errorf("repositories: %v", result)
+	}
+}
+
+func TestAgentOpensTheProjectItIsIn(t *testing.T) {
+	w := newAgentWindow(t)
+	inside := filepath.Join(w.root, "folder")
+	if err := os.Mkdir(inside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mine := agentRepository(t)
+	for _, one := range []struct{ folder, arguments, want string }{
+		{w.root, `{}`, w.root}, {inside, `{"note":"Here"}`, w.root}, {w.root, `{"address":"."}`, w.root}, {inside, `{"path":".."}`, w.root},
+		// It is not open yet, and needs no question: the agent works there.
+		{mine, `{}`, mine},
+	} {
+		agent := agentBridge{w.bridge.data, agentCaller{Session: "one", Folder: one.folder}}
+		answer := w.ask(agent, "open_repository", one.arguments)
+		for answer.Status == agentRunning {
+			answer = w.ask(agent, "get_task", `{"task_id":"`+answer.Task+`"}`)
+		}
+		if result := w.want(answer, agentDone, ""); result["repo"] != one.want || w.s.activeTab().path() != one.want {
+			t.Errorf("%s in %s: %v", one.arguments, one.folder, result)
+		}
 	}
 }
 

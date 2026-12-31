@@ -33,7 +33,7 @@ type agentAction struct {
 
 // needsUser says that it may leave the user something to answer or to open.
 func (a agentAction) needsUser() bool {
-	return a.group == agentGroupShow || a.group == agentGroupPrepare || a.group != agentGroupFind && a.limit >= agentConfirmLimit || a.name == "open_repository"
+	return a.group == agentGroupShow || a.group == agentGroupPrepare || a.group != agentGroupFind && a.limit >= agentConfirmLimit
 }
 
 // The groups that `mcp serve --tools` chooses among. Tasks belong to them all.
@@ -102,6 +102,19 @@ const (
 // agentActions lists every action, in the order an agent sees them.
 func agentActions() []agentAction {
 	return []agentAction{
+		{
+			name: "open_repository", group: agentGroupShow, limit: agentShowLimit, run: openRepositoryAction,
+			help: "Open a repository in lazygitGo, starting the app if it is closed. Without arguments, the one you were started in. For any other the user names, give address, or kind and its parts; they are asked first.",
+			input: agentInput(nil, map[string]any{
+				"address": agentText("Full path, wsl://distribution/path, ssh://user@host/path, docker://container/path or podman://container/path."),
+				"kind":    map[string]any{"type": "string", "enum": agentPlaceKinds},
+				"name":    agentText("Container, WSL distribution or saved SSH connection."),
+				"context": agentText("Docker context or Podman connection."),
+				"host":    agentText("SSH host, instead of name."), "user": agentText(""),
+				"port": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
+				"path": agentText("Full path there. A container's working directory if left out."), "note": agentText(agentNoteHelp),
+			}),
+		},
 		{
 			name: "show_compare", group: agentGroupShow, limit: agentShowLimit, run: showCompareAction,
 			help: "Open a comparison of two refs for the user: commits, files and diffs. Returns counts, not the diff.",
@@ -299,19 +312,6 @@ func agentActions() []agentAction {
 			name: "list_places", group: agentGroupApp, limit: 30 * time.Second, reads: true, run: listPlacesAction,
 			help:  "List where a repository can be opened from: running containers, WSL distributions and saved SSH connections.",
 			input: agentInput(nil, map[string]any{}),
-		},
-		{
-			name: "open_repository", group: agentGroupApp, limit: agentShowLimit, run: openRepositoryAction,
-			help: "Open a repository in the app: here, in WSL, over SSH or in a container. The user is asked first. Give address, or kind and its parts.",
-			input: agentInput(nil, map[string]any{
-				"address": agentText("A full path, wsl://distribution/path, ssh://user@host/path, docker://container/path or podman://container/path."),
-				"kind":    map[string]any{"type": "string", "enum": agentPlaceKinds},
-				"name":    agentText("Container, WSL distribution or saved SSH connection."),
-				"context": agentText("Docker context or Podman connection, when not the current one."),
-				"host":    agentText("SSH host, instead of name."), "user": agentText("SSH user."),
-				"port": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
-				"path": agentText("Full path of the repository there. A container's working directory if left out."), "note": agentText(agentNoteHelp),
-			}),
 		},
 		{
 			name: "list_settings", group: agentGroupApp, limit: agentReadLimit, reads: true, run: listSettingsAction,

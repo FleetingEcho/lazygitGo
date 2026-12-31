@@ -55,8 +55,9 @@ func (action agentAction) reachable() bool {
 	case agentGroupApp, agentGroupLogs:
 		return false
 	}
-	// What it writes would run on this computer.
-	return action.name != "prepare_hook"
+	// The one opens what is on this computer, and what the other writes would run
+	// here.
+	return action.name != "open_repository" && action.name != "prepare_hook"
 }
 
 func agentHostAllowed(settings appSettings, host string) bool {

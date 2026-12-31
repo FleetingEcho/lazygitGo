@@ -6,6 +6,7 @@ import (
 	"context"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -227,6 +228,15 @@ var agentPlaceKinds = []string{"local", "wsl", "ssh", container.Docker, containe
 // about a container, so that one which cannot be opened is refused with why.
 func (c *agentCall) repositoryAddress(args openArguments) (string, error) {
 	invalid := func(format string, a ...any) (string, error) { return "", agentFail("invalid_params", format, a...) }
+	if args.Note = ""; args == (openArguments{}) {
+		return "", nil // the one it was started in
+	}
+	for _, local := range []*string{&args.Address, &args.Path} {
+		// An agent says . for where it is, which is not where the app is.
+		if name := strings.TrimSpace(*local); (name == "." || name == ".." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../")) && c.who.Folder != "" {
+			*local = filepath.Join(c.who.Folder, name)
+		}
+	}
 	var profiles []sshworkspace.Profile
 	if err := c.onMain(func() error { profiles = slices.Clone(c.shell.currentSettings().SSHProfiles); return nil }); err != nil {
 		return "", err

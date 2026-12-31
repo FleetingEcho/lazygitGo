@@ -312,6 +312,7 @@ Terminal → Agents → Let coding agents use lazygitGo**, copy the line for Cla
 Code or the JSON for another agent from the same place, and start the agent again.
 You can then ask it, for example, to:
 
+- open the project it works in, which starts lazygitGo if it is closed;
 - show you a commit, a comparison, the Graph, a file's history, a pull request or
   an issue, or to walk you through a change step by step;
 - find out why the app reported an error or is slow (needs **Let them read the

@@ -192,6 +192,9 @@ func (b agentBridge) ask(ctx context.Context, tool string, arguments json.RawMes
 		}
 	}
 	if err != nil {
+		if b.allowed() {
+			return agentRefusal("no_foreground_client", "lazygitGo is closed; open_repository starts it")
+		}
 		return agentRefusal("no_foreground_client", "lazygitGo has no open window; ask the user to open it")
 	}
 	defer conn.Close()
