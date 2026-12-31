@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/mdeditor"
 )
 
 // What the editor makes of a text, with a word added at the end, keeps the
@@ -12,7 +13,7 @@ import (
 func TestDraftKeepsUntouchedBlocks(t *testing.T) {
 	for _, test := range []struct{ name, was, editor, want string }{
 		{"list", "* one\n* two\n\nend", "- one\n- two\n\nend.", "* one\n* two\n\nend."},
-		{"start", "3. one\n4. two\n\nend", "1. one\n2. two\n\nend.", "3. one\n4. two\n\nend."},
+		{"start", "3. one\n4. two\n\nend", "3. one\n4. two\n\nend.", "3. one\n4. two\n\nend."},
 		{"crlf", "__b__\r\n\r\nend", "**b**\n\nend.", "__b__\n\nend."},
 		{"picture", "<img src=\"https://x.y/z.png\" width=\"200\">\n\nend", "![image](https://x.y/z.png)\n\nend.", "<img src=\"https://x.y/z.png\" width=\"200\">\n\nend."},
 		{"changed", "* one\n* two\n\n* * *\n\nend", "- one\n- too\n\n---\n\nend", "- one\n- too\n\n* * *\n\nend"},
@@ -24,6 +25,15 @@ func TestDraftKeepsUntouchedBlocks(t *testing.T) {
 		if got := source.keep(test.editor); got != test.want {
 			t.Errorf("%s: %q, want %q", test.name, got, test.want)
 		}
+	}
+}
+
+// The editor keeps the number a list starts at, so a draft has nothing to put
+// back there.
+func TestEditorKeepsAListsFirstNumber(t *testing.T) {
+	const text = "3. one\n4. two"
+	if got := strings.TrimSpace(mdeditor.NewDocument(text).Markdown()); got != text {
+		t.Errorf("wrote %q, want %q", got, text)
 	}
 }
 

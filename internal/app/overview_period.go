@@ -157,7 +157,7 @@ func overviewPeriodField(caption string, value *time.Time) {
 		ui.Text(label).Style(s.FontWeight(s.Bold))
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			recordedInput(ui.DateInput(bind(value))).Label(trf("%s date", label)).Style(s.Grow(3))
-			recordedInput(ui.TimeInput(bind(value))).Label(trf("%s time", label)).Style(s.Grow(2))
+			recordedInput(ui.TimeInput(bind(value)).Element).Label(trf("%s time", label)).Style(s.Grow(2))
 		})
 	})
 }

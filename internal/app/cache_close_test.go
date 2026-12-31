@@ -56,7 +56,9 @@ func TestRepositoryCacheCloseReturnsToSettings(t *testing.T) {
 	h.refresh()
 	// With a fresh hover delay, the restored tooltip must be shown again
 	// before it owns the first Escape; keyboard focus alone must not turn
-	// this into an immediate, inherited tooltip.
+	// this into an immediate, inherited tooltip. The pointer leaves the spot it
+	// clicked first: no tooltip shows there until it has moved.
+	h.tester.MoveTo(ui.Point{X: 1, Y: 1})
 	if err := h.tester.Hover("Close repository cache manager"); err != nil {
 		t.Fatal(err)
 	}

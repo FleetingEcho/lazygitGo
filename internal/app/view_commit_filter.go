@@ -1074,7 +1074,7 @@ func commitFilterTimeBound(caption string, value *time.Time) {
 			}
 			chosen := bind(value)
 			recordedInput(ui.DateInput(chosen)).Label(trf("%s date", caption)).Style(s.Grow(3))
-			recordedInput(ui.TimeInput(chosen)).Label(trf("%s time", caption)).Style(s.Grow(2))
+			recordedInput(ui.TimeInput(chosen).Element).Label(trf("%s time", caption)).Style(s.Grow(2))
 			iconButton(trf("Clear %s time", caption), "Leave this end open", closeIcon, nil, func() { *value = time.Time{} })
 		})
 	})
