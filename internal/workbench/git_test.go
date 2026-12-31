@@ -693,3 +693,75 @@ func TestReadLogStatsCountsAMergeAgainstItsFirstParent(t *testing.T) {
 		t.Fatalf("merge counted %+v, want the 3 lines it brings in", got)
 	}
 }
+
+func TestOnCommandIsCalledWhenCommandsStart(t *testing.T) {
+	gitAvailable(t)
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin")
+	newRepo(t, origin)
+	clone := filepath.Join(root, "clone")
+	run(t, root, "git", "clone", "-q", origin, clone)
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WORKBENCH_TEST_SLOW_GIT", "1")
+
+	// Cancelling ctx inside OnCommand must abort before the command runs to its
+	// deadline; if OnCommand is deferred until exit, DeadlineExceeded wins.
+	checkStart := func(name string, call func(ctx context.Context, g Git) error) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var started, ended int
+		g := Git{
+			Bin:     exe,
+			Timeout: 120 * time.Millisecond,
+			OnCommand: func(string) func(string, bool) {
+				started++
+				cancel()
+				return func(string, bool) { ended++ }
+			},
+		}
+		err := call(ctx, g)
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: err = %v, want context.Canceled (OnCommand ran too late)", name, err)
+		}
+		if started != 1 || ended != 1 {
+			t.Errorf("%s: started=%d ended=%d, want 1, 1", name, started, ended)
+		}
+	}
+	checkStart("output", func(ctx context.Context, g Git) error {
+		_, err := g.output(ctx, clone, "status")
+		return err
+	})
+	checkStart("ReadStatus", func(ctx context.Context, g Git) error {
+		_, err := g.ReadStatus(ctx, clone)
+		return err
+	})
+
+	// In fetch, the outer "git fetch" must call OnCommand before the inner
+	// "git config --get core.sshCommand" runs and finishes after it.
+	t.Setenv("WORKBENCH_TEST_SLOW_GIT", "")
+	t.Setenv("GIT_SSH", "")
+	t.Setenv("GIT_SSH_COMMAND", "")
+	var events []string
+	g := Git{
+		OnCommand: func(command string) func(string, bool) {
+			events = append(events, "start:"+command)
+			return func(string, bool) {
+				events = append(events, "end:"+command)
+			}
+		},
+	}
+	if err := g.fetch(context.Background(), clone, "--all"); err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if len(events) < 2 || !strings.HasPrefix(events[0], "start:git -C ") || !strings.Contains(events[0], " fetch ") {
+		t.Fatalf("expected fetch to start first, got events: %v", events)
+	}
+	if last := events[len(events)-1]; !strings.HasPrefix(last, "end:git -C ") || !strings.Contains(last, " fetch ") {
+		t.Fatalf("expected fetch to end last, got events: %v", events)
+	}
+}

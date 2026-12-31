@@ -158,7 +158,8 @@ func (g Git) upstream(ctx context.Context, dir, ref string) (upstreamState, erro
 
 func (g Git) fetch(ctx context.Context, dir string, what ...string) (err error) {
 	args := append([]string{"fetch", "--quiet", "--no-write-fetch-head"}, what...)
-	defer func() { g.begin(dir, args)(err) }()
+	done := g.begin(dir, args)
+	defer func() { done(err) }()
 	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
 	defer cancel()
 	// Several repositories are fetched at once with nobody at each of them, so

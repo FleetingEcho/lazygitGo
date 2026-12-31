@@ -124,7 +124,8 @@ func (g Git) command(ctx context.Context, dir string, args ...string) *exec.Cmd 
 
 // output runs a command and returns what it printed, up to the output limit.
 func (g Git) output(ctx context.Context, dir string, args ...string) (data []byte, err error) {
-	defer func() { g.begin(dir, args)(err) }()
+	done := g.begin(dir, args)
+	defer func() { done(err) }()
 	ctx, cancel := context.WithTimeout(ctx, g.timeout())
 	defer cancel()
 	cmd := g.command(ctx, dir, args...)
@@ -267,9 +268,8 @@ func (g Git) ReadStatus(ctx context.Context, worktree string) (result Status, er
 	if _, err := os.Stat(worktree); err != nil {
 		return Status{}, err
 	}
-	defer func() {
-		g.begin(worktree, []string{"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignore-submodules=dirty"})(err)
-	}()
+	done := g.begin(worktree, []string{"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal", "--ignore-submodules=dirty"})
+	defer func() { done(err) }()
 	ctx, cancel := context.WithTimeout(ctx, g.timeout())
 	defer cancel()
 	cmd := g.command(ctx, worktree, "status", "--porcelain=v2", "-z", "--branch",
