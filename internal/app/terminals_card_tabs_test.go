@@ -22,8 +22,12 @@ func TestTerminalsCardHasStashRequestsAndIssues(t *testing.T) {
 	tt.Resize(2200, 800)
 	c.setOpen(true)
 	wait("the card", a.cardFocused)
-	a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"git@github.com:octo/project.git"}}}
-	a.snapshot.Stashes = []repository.Stash{{Name: "half of the parser", Hash: "abc123"}}
+	// The repository may still be read, and what is read replaces these lists.
+	fill := func() {
+		a.snapshot.Remotes = []repository.Remote{{Name: "origin", URLs: []string{"git@github.com:octo/project.git"}}}
+		a.snapshot.Stashes = []repository.Stash{{Name: "half of the parser", Hash: "abc123"}}
+	}
+	fill()
 	now := time.Now()
 	a.changeRequests.items, a.changeRequests.loaded = []forge.ChangeRequest{
 		{Provider: forge.GitHub, Number: 21, State: forge.StateOpen, Title: "Backport the SSH fix", Author: "chaud", SourceBranch: "fix/ssh", TargetBranch: "main", UpdatedAt: now},
@@ -39,7 +43,10 @@ func TestTerminalsCardHasStashRequestsAndIssues(t *testing.T) {
 		if err := tt.Click("Show " + page.name); err != nil {
 			t.Fatalf("%v: %q", err, tt.Texts())
 		}
-		wait(page.name, func() bool { return a.workspaceTab == page.section && tt.HasText(page.text) })
+		wait(page.name, func() bool {
+			fill()
+			return a.workspaceTab == page.section && tt.HasText(page.text)
+		})
 		if !s.activeTab().isTerminals() || a.onCard != c {
 			t.Fatalf("%s left the card", page.name)
 		}
