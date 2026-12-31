@@ -8,7 +8,9 @@ import (
 
 type object = map[string]any
 
-func anthropicBody(request Request) object {
+// anthropicBody is a request. cached has the server keep what it read, which
+// makes the next turn much cheaper; not every compatible one knows the field.
+func anthropicBody(request Request, cached bool) object {
 	var messages []object
 	for _, message := range request.Messages {
 		role, content := "user", []any{}
@@ -35,6 +37,18 @@ func anthropicBody(request Request) object {
 	body := object{"model": request.Model, "max_tokens": cmp.Or(request.Output, defaultOutput), "messages": messages, "stream": true}
 	if request.System != "" {
 		body["system"] = request.System
+	}
+	if cached {
+		keep := object{"type": "ephemeral"}
+		if request.System != "" {
+			body["system"] = []any{object{"type": "text", "text": request.System, "cache_control": keep}}
+		}
+		if len(messages) > 1 {
+			content := messages[len(messages)-1]["content"].([]any)
+			if last, ok := content[len(content)-1].(object); ok {
+				last["cache_control"] = keep
+			}
+		}
 	}
 	if len(request.Tools) > 0 {
 		var tools []object

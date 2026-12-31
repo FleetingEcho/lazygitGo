@@ -781,6 +781,7 @@ func buildStaticCommandSpecs() []commandSpec {
 		}},
 	}
 	specs = append(specs, commandSpec{ID: "activity/open", Label: "Open Activity Center", Detail: "Commands, Safety Journal, transfers and notices across open repositories", Keywords: []string{"activity", "history", "notifications", "log", "recent", "journal"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+A", Glyph: historyIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openActivityCenter() }})
+	specs = append(specs, commandSpec{ID: "ai-chat/open", Label: "Open the AI chat", Detail: "Ask a model of your own about your code and its history", Keywords: []string{"ai", "chat", "assistant", "model", "ask", "llm"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+I", Glyph: sparkIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openAIChat() }})
 	specs = append(specs, commandSpec{ID: "activity/contributors", Label: "Show contributors", Detail: "Who contributed to this repository, how much, and what they committed", Keywords: []string{"contributors", "authors", "people", "who", "committers", "team"}, Group: commandGroupApplication, Glyph: personIcon, Resolve: func(ctx commandContext) commandState {
 		state := shellState(ctx)
 		state.ContextScore = 0

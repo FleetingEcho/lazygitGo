@@ -320,7 +320,7 @@ type selectedNow struct {
 	Head       string `json:"compare_head,omitempty"`
 	Request    int    `json:"change_request,omitempty"`
 	Issue      int    `json:"issue,omitempty"`
-	Note       string `json:"note"`
+	Note       string `json:"note,omitempty"`
 }
 
 func agentSelectionAction(c *agentCall) (any, error) {
@@ -349,51 +349,57 @@ func agentSelectionAction(c *agentCall) (any, error) {
 	if err := c.allow(address, owner); err != nil {
 		return nil, err
 	}
+	var result selectedNow
+	return &result, c.onMain(func() error { result = a.selectedNow(address, true); return nil })
+}
+
+// selectedNow is what is chosen on the page. code has it include the lines.
+func (a *app) selectedNow(address string, code bool) selectedNow {
 	result := selectedNow{Repository: address, Note: "What is chosen on the page now; the user may have chosen it a while ago."}
-	return &result, c.onMain(func() error {
-		result.Page, result.Branch = workspaceSectionIDs[a.workspaceTab], a.snapshot.Branch
-		commitAt := func(commits []repository.Commit, at int) {
-			if at >= 0 && at < len(commits) {
-				result.Commit, result.Subject = commits[at].Hash, shorten(commits[at].Subject, 200)
-			}
+	result.Page, result.Branch = workspaceSectionIDs[a.workspaceTab], a.snapshot.Branch
+	commitAt := func(commits []repository.Commit, at int) {
+		if at >= 0 && at < len(commits) {
+			result.Commit, result.Subject = commits[at].Hash, shorten(commits[at].Subject, 200)
 		}
-		switch a.workspaceTab {
-		case sectionCode:
-			document := a.code.documents[a.code.active]
-			if document == nil || document.state == nil || document.state.Buffer == nil {
-				break
-			}
-			result.File = document.path
-			result.First, result.Last = codeSelectedLines(document)
+	}
+	switch a.workspaceTab {
+	case sectionCode:
+		document := a.code.documents[a.code.active]
+		if document == nil || document.state == nil || document.state.Buffer == nil {
+			break
+		}
+		result.File = document.path
+		result.First, result.Last = codeSelectedLines(document)
+		if code {
 			result.Code = repository.RedactSecrets(document.state.SelectedText())
-		case sectionChanges:
-			if at := a.selectedFile; at >= 0 && at < len(a.changeRows) && a.changeRows[at].isFile() {
-				result.File = a.changeRows[at].file.Path
-			}
-		case sectionHistory, sectionGraph:
-			commitAt(a.visibleCommits(), a.selectedCommit)
-			if at := a.selectedCommitFile; at >= 0 && at < len(a.commitFiles) && a.commitFilesHash == result.Commit {
-				result.File = a.commitFiles[at].Path
-			}
-		case sectionCompare:
-			result.Base, result.Head = a.compare.appliedFrom, a.compare.appliedTo
-			if at := a.compare.selected; at >= 0 && at < len(a.compare.files) {
-				result.File = a.compare.files[at].Path
-			}
-		case sectionPullRequests:
-			if item, ok := a.selectedChangeRequest(); ok {
-				result.Request, result.File = item.Number, a.changeRequests.expandedFile
-			}
-		case sectionIssues:
-			if item, ok := a.selectedIssue(); ok {
-				result.Issue = item.Number
-			}
 		}
-		if runes := []rune(result.Code); len(runes) > agentCodeText {
-			result.Code, result.Cut = string(runes[:agentCodeText]), true
+	case sectionChanges:
+		if at := a.selectedFile; at >= 0 && at < len(a.changeRows) && a.changeRows[at].isFile() {
+			result.File = a.changeRows[at].file.Path
 		}
-		return nil
-	})
+	case sectionHistory, sectionGraph:
+		commitAt(a.visibleCommits(), a.selectedCommit)
+		if at := a.selectedCommitFile; at >= 0 && at < len(a.commitFiles) && a.commitFilesHash == result.Commit {
+			result.File = a.commitFiles[at].Path
+		}
+	case sectionCompare:
+		result.Base, result.Head = a.compare.appliedFrom, a.compare.appliedTo
+		if at := a.compare.selected; at >= 0 && at < len(a.compare.files) {
+			result.File = a.compare.files[at].Path
+		}
+	case sectionPullRequests:
+		if item, ok := a.selectedChangeRequest(); ok {
+			result.Request, result.File = item.Number, a.changeRequests.expandedFile
+		}
+	case sectionIssues:
+		if item, ok := a.selectedIssue(); ok {
+			result.Issue = item.Number
+		}
+	}
+	if runes := []rune(result.Code); len(runes) > agentCodeText {
+		result.Code, result.Cut = string(runes[:agentCodeText]), true
+	}
+	return result
 }
 
 type performanceTips struct {

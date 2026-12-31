@@ -37,6 +37,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
+		{id: "ai-chat", title: "Chat with an AI about your code", text: "A window that floats over every tab. It reads your files, changes and history to answer, and changes nothing itself. Use your own API key or a model on this computer: add it in Settings > AI.",
+			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
 		{id: "connect-agents", title: "Connect your coding agents in one step", text: "MCP at the bottom of Home adds lazygitGo to Claude Code, Codex, OpenCode, Pi and others. Look up what each tool does, install the skill, and see what your agents did lately. It is off until you start it.",
 			icon: plugIcon, try: func(a *app) { a.openAgentDialog() }},
 		{id: "local-files-safer", title: "Your local files are safer", text: "A pull, a merge or another Git action now stops before it would replace a file that Git ignores, such as your local settings, and tells you its name. Files you delete in the Editor go to your system's trash.",

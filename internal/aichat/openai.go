@@ -15,7 +15,7 @@ func openAIBody(request Request) object {
 	for _, message := range request.Messages {
 		if message.Assistant {
 			turn := object{"role": "assistant", "content": message.Text}
-			if message.reasoned {
+			if message.Reasoned {
 				turn["reasoning_content"] = message.Thinking
 			}
 			var calls []object
@@ -144,7 +144,7 @@ func (a *openAIAnswer) read(data []byte, tell func(Piece)) (bool, error) {
 func (a *openAIAnswer) ended() bool { return a.stop != "" }
 
 func (a *openAIAnswer) reply() (Reply, error) {
-	reply := Reply{Message: Message{Assistant: true, Text: a.text.String(), Thinking: a.thinking.String(), reasoned: a.reasoned}, Stop: "end", Input: a.input, Output: a.output}
+	reply := Reply{Message: Message{Assistant: true, Text: a.text.String(), Thinking: a.thinking.String(), Reasoned: a.reasoned}, Stop: "end", Input: a.input, Output: a.output}
 	switch {
 	case a.stop == "length":
 		reply.Stop = "length"

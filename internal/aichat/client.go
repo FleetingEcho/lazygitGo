@@ -322,31 +322,40 @@ type Tool struct {
 
 // Call is what the model asks for.
 type Call struct {
-	ID, Name  string
-	Arguments json.RawMessage
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
 }
 
 // Result answers a call.
 type Result struct {
-	ID, Text string
-	Failed   bool
+	ID     string `json:"id"`
+	Text   string `json:"text"`
+	Failed bool   `json:"failed,omitempty"`
 }
 
 // Message is a turn: the user's text or the results of calls, or, with
-// Assistant, what the model said and asked for.
+// Assistant, what the model said and asked for. It can be kept as JSON.
 type Message struct {
-	Assistant bool
-	Text      string
-	Calls     []Call
-	Results   []Result
+	Assistant bool     `json:"assistant,omitempty"`
+	Text      string   `json:"text,omitempty"`
+	Calls     []Call   `json:"calls,omitempty"`
+	Results   []Result `json:"results,omitempty"`
 	// Thinking is what the model shows of its thoughts.
-	Thinking string
+	Thinking string `json:"thinking,omitempty"`
 	// Blocks are the parts of an answer as Anthropic's API gave them. They go
 	// back as they are, or the model may refuse its own thoughts.
-	Blocks []json.RawMessage
-	// reasoned says that the server has a field for thoughts, which it may want
+	Blocks []json.RawMessage `json:"blocks,omitempty"`
+	// Reasoned says that the server has a field for thoughts, which it may want
 	// back.
-	reasoned bool
+	Reasoned bool `json:"reasoned,omitempty"`
+}
+
+// Bare is the message without the model's thoughts, which only the model that
+// had them takes back, and only while all that came before is as it was.
+func (m Message) Bare() Message {
+	m.Thinking, m.Blocks, m.Reasoned = "", nil, false
+	return m
 }
 
 // Request is a conversation to go on with.
@@ -379,7 +388,7 @@ func (c Client) Stream(ctx context.Context, request Request, tell func(Piece)) (
 	var body any
 	var reader answerReader
 	if c.Format == Anthropic {
-		body, reader = anthropicBody(request), &anthropicAnswer{}
+		body, reader = anthropicBody(request, strings.HasPrefix(address, "https://api.anthropic.com/")), &anthropicAnswer{}
 	} else {
 		body, reader = openAIBody(request), &openAIAnswer{}
 	}

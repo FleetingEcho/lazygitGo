@@ -28,6 +28,7 @@ func (s *shell) shutdown() {
 		s.stopUpdateWatch()
 		s.stopUpdateWatch = nil
 	}
+	s.closeAIChats()
 	s.notices.close()
 	if s.stopNoticeCommands != nil {
 		s.stopNoticeCommands()

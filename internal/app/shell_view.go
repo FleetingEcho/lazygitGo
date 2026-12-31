@@ -72,6 +72,7 @@ func (s *shell) surfaceView(chrome float32) {
 					}
 				})
 			})
+			s.aiChatView()
 			s.agentCardView()
 			s.fileDropOverlayView()
 		})

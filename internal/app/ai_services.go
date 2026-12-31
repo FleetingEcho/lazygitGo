@@ -91,6 +91,21 @@ func (service aiService) host() string {
 	return address.Host
 }
 
+// local says that it runs on this computer.
+func (service aiService) local() bool {
+	return strings.HasPrefix(service.Address, "http://") && !aichat.Exposed(service.Address)
+}
+
+// aiTarget is where questions go, as an empty chat tells it.
+type aiTarget struct {
+	Name, Host     string
+	Local, Exposed bool
+}
+
+func (service aiService) target() aiTarget {
+	return aiTarget{Name: service.Name, Host: service.host(), Local: service.local(), Exposed: aichat.Exposed(service.Address)}
+}
+
 // aiModelRef names a model of a service in the settings.
 func aiModelRef(service, model string) string { return service + "/" + model }
 

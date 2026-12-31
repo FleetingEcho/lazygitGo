@@ -247,6 +247,8 @@ type app struct {
 	// openTerminalsPage shows the Terminals page; terminals is non-nil only on
 	// that tab. terminalsRunning counts the shells of every repository.
 	openTerminalsPage func()
+	// showAIChat opens the window of the AI chats.
+	showAIChat func()
 	// playNewYear plays the wish for the new year (new_year.go).
 	playNewYear func()
 	// terminalAddress says that a text is the ID of a terminal that runs, and

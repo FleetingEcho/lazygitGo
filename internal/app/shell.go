@@ -38,8 +38,8 @@ const (
 	// buttons, their gaps, and the bar's trailing padding.
 	windowControlsRoom float32 = 4*windowControlSize + 3*2 + 10
 	// titleBarReserved is the room the bar's fixed parts take: its padding,
-	// the + and update buttons, the window controls, and their gaps.
-	titleBarReserved float32 = 252
+	// the +, AI chat and update buttons, the window controls, and their gaps.
+	titleBarReserved float32 = 288
 )
 
 // windowCornerRadius rounds the app's surface inside its transparent window.
@@ -285,6 +285,8 @@ type shell struct {
 	stopNoticeCommands func()
 	// agents is what coding agents have asked the window for.
 	agents agentDesk
+	// ai has the chats with the user's own models.
+	ai aiDesk
 	// work is what goes on in all tabs.
 	work *workTracker
 	// fileDragOver tracks whether files or folders are currently dragged over
@@ -510,6 +512,7 @@ func (s *shell) newTab(path string) *tab {
 	}
 	a.openWorkbenchTab = func() { s.request(s.showWorkbench) }
 	a.openTerminalsPage = func() { s.request(s.showTerminals) }
+	a.showAIChat = s.openAIChat
 	a.terminalAddress = s.terminalAddress
 	a.terminalsRunning = s.terminals.count
 	a.otherTerminals = s.otherTerminals

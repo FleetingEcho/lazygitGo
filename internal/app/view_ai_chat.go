@@ -1,0 +1,1032 @@
+package app
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/FleetingEcho/lazygitGo/internal/aichat"
+)
+
+// The window of the AI chats. It floats over every tab and is no dialog: the
+// page below stays in use. Closing it stops nothing.
+
+const (
+	aiChatNarrow, aiChatWide float32 = 430, 760
+	aiChatHeight             float32 = 620
+	aiChatLeastW, aiChatLowH float32 = 340, 320
+	aiChatRight, aiChatBelow float32 = 18, 44
+	aiChatListW              float32 = 226
+	aiChatEdge               float32 = 8
+	// aiRowsShown is how much of a long chat is drawn before it is asked for,
+	// and aiPlainFrom from where on a text that is still being written is shown
+	// without its formatting.
+	aiRowsShown, aiPlainFrom = 60, 12000
+)
+
+type aiChatView struct {
+	open, mini, wide bool
+	// listed shows the list in place of the chat, where it has no column.
+	listed bool
+	// renaming is the ID of the chat whose name is being written.
+	renaming, name string
+	// focus changes when the field should take the keyboard.
+	focus   int
+	earlier bool
+	// steps are the runs of look-ups that the user unfolded, by their entry.
+	steps map[int]bool
+
+	placed                      bool
+	right, below, width, height float32
+}
+
+func (v *aiChatView) shown() bool { return v.open && !v.mini }
+
+// aiLayout are the places of the window that layout.json keeps.
+func (v *aiChatView) fields() map[string]*float32 {
+	return map[string]*float32{"ai.right": &v.right, "ai.below": &v.below, "ai.width": &v.width, "ai.height": &v.height}
+}
+
+func (sh *shell) placeAIChat() {
+	v := &sh.ai.view
+	if v.placed {
+		return
+	}
+	v.placed = true
+	v.right, v.below, v.width, v.height = aiChatRight, aiChatBelow, aiChatNarrow, aiChatHeight
+	for key, field := range v.fields() {
+		if data, ok := sh.layout[key]; ok {
+			layoutField{size: field, most: layoutMaxSize}.decode(data)
+		}
+	}
+	if data, ok := sh.layout["ai.wide"]; ok {
+		layoutField{flag: &v.wide}.decode(data)
+	}
+}
+
+func (sh *shell) keepAIChatPlace() {
+	if sh.layout == nil {
+		sh.layout = map[string]json.RawMessage{}
+	}
+	v := &sh.ai.view
+	for key, field := range v.fields() {
+		sh.layout[key] = layoutField{size: field}.encode()
+	}
+	sh.layout["ai.wide"] = layoutField{flag: &v.wide}.encode()
+	sh.layoutDirty = true
+	sh.scheduleLayoutSave()
+}
+
+func (sh *shell) openAIChat() {
+	sh.placeAIChat()
+	sh.loadAIChats()
+	v := &sh.ai.view
+	v.open, v.mini = true, false
+	v.focus++
+	if chat := sh.ai.current; chat != nil {
+		chat.unread = false
+		if len(chat.Entries) == 0 && chat.draft == "" {
+			chat.Repo = sh.aiRepoShown()
+		}
+	}
+	sh.invalidate()
+}
+
+func (sh *shell) toggleAIChat() {
+	if sh.ai.view.shown() {
+		sh.ai.view.open = false
+		sh.invalidate()
+		return
+	}
+	sh.openAIChat()
+}
+
+// aiNews is how many chats are at work, and how many have an answer that the
+// user has not seen.
+func (d *aiDesk) aiNews() (working, unread int) {
+	for _, chat := range d.chats {
+		if chat.busy() {
+			working++
+		} else if chat.unread {
+			unread++
+		}
+	}
+	return working, unread
+}
+
+// aiButtonView opens the chats, from every tab.
+func (sh *shell) aiButtonView() {
+	button := chromeButton().Style(s.Height(tabPillHeight), s.Padding(5), restyled(func(t *ui.Theme) s.Attr {
+		if sh.ai.view.open {
+			return s.Background(t.Accent.Alpha(0.14))
+		}
+		return s.Of(s.Background(s.Transparent), s.Hover(s.Background(t.SurfaceHover)))
+	})).Label(tr("AI chat")).Tooltip(tr("AI chat") + " (" + cmdShortcutChord() + "+Shift+I)").OnClick(handler(sh.toggleAIChat))
+	button.Children(func() {
+		ui.Box().Style(s.Width(18), s.Height(18)).Children(func() {
+			ui.Icon(sparkIcon).Style(s.FontSize(15), restyled(func(t *ui.Theme) s.Attr {
+				if sh.ai.view.open {
+					return s.TextColor(t.Accent)
+				}
+				return s.TextColor(t.TextMuted)
+			}))
+			ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Width(7), s.Height(7), s.Radius(chromeRadius(4)), restyled(func(t *ui.Theme) s.Attr {
+				if _, unread := sh.ai.aiNews(); unread > 0 {
+					return s.Background(t.Warning)
+				}
+				return s.Background(t.Accent)
+			})).Hidden(liveBool(func() bool { working, unread := sh.ai.aiNews(); return working+unread == 0 }))
+		})
+	})
+}
+
+func (sh *shell) aiChatView() {
+	const (
+		away = iota
+		pill
+		panel
+	)
+	ui.DynamicOn(live(func() int {
+		switch v := &sh.ai.view; {
+		case !v.open:
+			return away
+		case v.mini:
+			return pill
+		}
+		return panel
+	}), func(now int) {
+		switch now {
+		case pill:
+			sh.aiChatPill()
+		case panel:
+			sh.aiChatPanel()
+		}
+	})
+}
+
+func (sh *shell) aiChatPill() {
+	button := navButtonBase().Label(tr("Open the AI chat")).OnClick(handler(sh.openAIChat))
+	button.Style(s.Position(s.Absolute), s.Right(aiChatRight), s.Bottom(aiChatBelow), s.Align(s.Center), s.Gap(8), s.Padding(9, 14), cornerRadius(999),
+		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Hover(s.Background(s.Palette.SurfaceHover)),
+		s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.28)}))
+	button.Children(func() {
+		ui.Icon(sparkIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent))
+		ui.Text(tr("AI chat")).Style(s.SingleLine(true))
+		ui.DynamicOn(live(func() [2]int { working, unread := sh.ai.aiNews(); return [2]int{working, unread} }), func(news [2]int) {
+			if news[0] > 0 {
+				cockpitChip(trf("%d answering", news[0]), s.Palette.Accent, nil)
+			}
+			if news[1] > 0 {
+				cockpitChip(trf("%d answered", news[1]), s.Palette.Warning, nil)
+			}
+		})
+	})
+}
+
+// aiChatBox is where the window is, inside the app's.
+func (v *aiChatView) box(window ui.Size) (right, below, width, height float32) {
+	width, height = max(v.width, aiChatLeastW), max(v.height, aiChatLowH)
+	if v.wide {
+		width = max(width, aiChatWide)
+	}
+	width = min(width, max(window.Width-2*aiChatEdge, 1))
+	height = min(height, max(window.Height-2*aiChatEdge-float32(titleBarHeight), 1))
+	right = min(max(v.right, aiChatEdge), max(window.Width-width-aiChatEdge, aiChatEdge))
+	below = min(max(v.below, aiChatEdge), max(window.Height-height-aiChatEdge-float32(titleBarHeight), aiChatEdge))
+	return right, below, width, height
+}
+
+func (sh *shell) aiChatPanel() {
+	v := &sh.ai.view
+	size := ui.Current().Size()
+	box := ui.Row().Role(ui.RoleGroup).Label(tr("AI chat"))
+	box.Style(s.Position(s.Absolute), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4), s.Overflow(s.Clip),
+		s.Shadow(s.BoxShadow{Y: 10, Blur: 34, Color: s.RGBA(0, 0, 0, 0.32)}), s.Dynamic(func() s.Attr {
+			trackUI()
+			right, below, width, height := v.box(size.Get())
+			return s.Of(s.Right(right), s.Bottom(below), s.Width(width), s.Height(height))
+		}))
+	// What is pressed here is not for the page below.
+	box.OnPointer(func(ui.PointerEvent) {})
+	box.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
+		if event.Key != ui.KeyEscape || event.Mods != 0 || v.renaming != "" {
+			return false
+		}
+		v.open = false
+		redraw()
+		return true
+	}))
+	box.Children(func() {
+		ui.Show(liveBool(func() bool { return v.wide }), func() {
+			ui.Column().Style(s.Width(aiChatListW), s.NoShrink(true), s.Height(s.Fill), s.Background(s.Palette.Surface.Alpha(0.5))).Children(sh.aiChatList)
+			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.NoShrink(true), s.Background(s.Palette.Border))
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
+			ui.DynamicOn(live(func() *aiChat { return sh.ai.current }), func(chat *aiChat) {
+				if chat == nil {
+					sh.aiChatHead(nil)
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Width(s.Fill)).Children(func() { ui.Spinner().Label(tr("Loading")) })
+					return
+				}
+				sh.aiChatHead(chat)
+				ui.Show(liveBool(func() bool { return v.listed && !v.wide }), sh.aiChatList, func() {
+					sh.aiConversation(chat)
+					ui.Divider()
+					sh.aiComposer(chat)
+				})
+			})
+		})
+		sh.aiChatGrips(size)
+	})
+}
+
+// aiChatGrips are the edges that change the size: the corner of the window that
+// is not where it stands.
+func (sh *shell) aiChatGrips(size ui.Reader[ui.Size]) {
+	v := &sh.ai.view
+	grip := func(across, up bool, place ...s.Attr) {
+		var from ui.Point
+		var width, height float32
+		held := false
+		edge := ui.Box().Style(append(place, s.Position(s.Absolute), s.ZIndex(3))...)
+		edge.OnPointer(safeEvent(func(event ui.PointerEvent) {
+			switch event.Kind {
+			case ui.PointerPress:
+				if event.Button == 0 {
+					held, from = true, event.Window
+					v.right, v.below, width, height = v.box(size.Peek())
+				}
+			case ui.PointerMove:
+				if !held {
+					return
+				}
+				window := size.Peek()
+				if across {
+					least := aiChatLeastW
+					if v.wide {
+						least = aiChatWide
+					}
+					v.width = min(max(width+from.X-event.Window.X, least), window.Width-v.right-aiChatEdge)
+				}
+				if up {
+					v.height = min(max(height+from.Y-event.Window.Y, aiChatLowH), window.Height-v.below-aiChatEdge-float32(titleBarHeight))
+				}
+				redraw()
+			case ui.PointerRelease, ui.PointerCancel:
+				if held {
+					held = false
+					sh.keepAIChatPlace()
+				}
+			}
+		}))
+	}
+	grip(true, false, s.Left(0), s.Top(12), s.Bottom(0), s.Width(5), s.Cursor(s.CursorResizeEW))
+	grip(false, true, s.Left(12), s.Right(0), s.Top(0), s.Height(5), s.Cursor(s.CursorResizeNS))
+	grip(true, true, s.Left(0), s.Top(0), s.Width(12), s.Height(12), s.Cursor(s.CursorResizeNWSE))
+}
+
+// aiDrag has the window follow the pointer on its header.
+func (sh *shell) aiDrag(head ui.Element) {
+	v := &sh.ai.view
+	size := ui.Current().Size()
+	var from ui.Point
+	var right, below float32
+	held := false
+	head.OnPointer(safeEvent(func(event ui.PointerEvent) {
+		switch event.Kind {
+		case ui.PointerPress:
+			if event.Button == 0 {
+				held, from = true, event.Window
+				right, below, _, _ = v.box(size.Peek())
+			}
+		case ui.PointerMove:
+			if held && event.Window != from {
+				v.right, v.below = right+from.X-event.Window.X, below+from.Y-event.Window.Y
+				v.right, v.below, _, _ = v.box(size.Peek())
+				redraw()
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if held {
+				held = false
+				sh.keepAIChatPlace()
+			}
+		}
+	}))
+}
+
+func (sh *shell) aiChatHead(chat *aiChat) {
+	v := &sh.ai.view
+	head := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(9, 10, 9, 14), s.Cursor(s.CursorGrab))
+	sh.aiDrag(head)
+	head.Children(func() {
+		ui.Show(liveBool(func() bool { return !v.wide }), func() {
+			iconButton("Chats", "All chats", menuListIcon, nil, func() { v.listed = !v.listed })
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			if chat == nil {
+				ui.Text(tr("AI chat")).Style(s.FontWeight(s.Bold))
+				return
+			}
+			ui.DynamicOn(live(func() bool { return v.renaming == chat.ID }), func(naming bool) {
+				if naming {
+					input := textInput(bind(&v.name))
+					input.OnSubmit(handler(func() { sh.renameAIChat(chat, v.name) }))
+					input.Element.AutoFocus()
+					input.Element.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
+						if event.Key != ui.KeyEscape {
+							return false
+						}
+						v.renaming = ""
+						redraw()
+						return true
+					}))
+					input.Element.OnFocusLeave(handler(func() {
+						if v.renaming == chat.ID {
+							sh.renameAIChat(chat, v.name)
+						}
+					}))
+					recordedField(input.Element).Label(tr("Name of the chat")).Style(s.Width(s.Fill), s.Height(26))
+					return
+				}
+				ui.Text(live(func() string { return cmp.Or(chat.Name, tr("New chat")) })).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+				ui.Text(live(func() string {
+					about := tr("General")
+					if chat.Repo != "" {
+						about = repoName(chat.Repo)
+					}
+					if used := chat.Input + chat.Output; used > 0 {
+						about += " · " + trf("%s tokens used", aiCount(used))
+					}
+					return about
+				})).Tooltip(live(func() string {
+					if chat.Input+chat.Output == 0 {
+						return chat.Repo
+					}
+					return strings.TrimSpace(chat.Repo + "\n" + trf("%s read, %s written", aiCount(chat.Input), aiCount(chat.Output)))
+				})).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			})
+		})
+		if chat != nil {
+			ui.Show(liveBool(func() bool { return len(chat.Entries) > 0 }), func() {
+				iconButton("New chat", "New chat", plusIcon, nil, func() { sh.newAIChat("") })
+				sh.aiChatMenu(chat, compactIconButton(navButtonBase()).Label(tr("More for this chat")))
+			})
+		}
+		ui.DynamicOn(live(func() bool { return v.wide }), func(wide bool) {
+			label, icon := "Wider, with the list of chats", widenIcon
+			if wide {
+				label, icon = "Narrower", narrowIcon
+			}
+			iconButton(label, label, icon, nil, func() {
+				v.wide = !wide
+				if wide {
+					v.width = min(v.width, aiChatNarrow)
+				}
+				sh.keepAIChatPlace()
+			})
+		})
+		iconButton("Minimize the AI chat", "Minimize", chevronDownIcon, nil, func() { v.mini = true })
+		iconButton("Close the AI chat", "Close. An answer goes on, and the chats stay.", closeIcon, nil, func() { v.open = false })
+	})
+	ui.Divider()
+}
+
+// aiChatMenu makes a button of what can be done with a chat.
+func (sh *shell) aiChatMenu(chat *aiChat, button ui.Element) {
+	button.PopoverMenuButton(safeEvent(func(m *ui.Menu) { sh.aiChatItems(m, chat) }))
+	button.Children(func() { ui.Icon(moreIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Text)) })
+}
+
+func (sh *shell) aiChatItems(m *ui.Menu, chat *aiChat) {
+	toolbarMenuItem(m, "Rename", editIcon, func() {
+		sh.showAIChat(chat)
+		sh.ai.view.renaming, sh.ai.view.name = chat.ID, chat.Name
+	})
+	toolbarMenuItem(m, "Copy the chat", copyIcon, func() {
+		if a := sh.activeApp(); a != nil {
+			a.notifyCopied(currentServices(), "text", chat.markdown())
+		}
+	})
+	m.Separator()
+	toolbarMenuItem(m, "Delete", trashIcon, func() { sh.askDeleteAIChat(chat) })
+}
+
+// markdown is the chat to take elsewhere, without what the tools read.
+func (c *aiChat) markdown() string {
+	parts := []string{"# " + c.Name}
+	for _, entry := range c.Entries {
+		switch {
+		case entry.Text == "":
+		case entry.Assistant:
+			parts = append(parts, entry.Text)
+		default:
+			parts = append(parts, "> "+strings.ReplaceAll(entry.Text, "\n", "\n> "))
+		}
+	}
+	return strings.Join(parts, "\n\n") + "\n"
+}
+
+func aiCount(tokens int) string {
+	switch {
+	case tokens >= 1_000_000:
+		return fmt.Sprintf("%.1fM", float64(tokens)/1_000_000)
+	case tokens >= 1000:
+		return fmt.Sprintf("%.1fK", float64(tokens)/1000)
+	}
+	return fmt.Sprint(tokens)
+}
+
+// --- the list ---
+
+type aiListRow struct {
+	chat *aiChat
+	// head begins the chats of a repository.
+	head string
+	// What of the chat the row shows, so that it is made anew when it changes.
+	name, when string
+	state      int
+	unread, on bool
+}
+
+// aiListRows are the chats by repository, that of the last used chat first and
+// the general ones last.
+func (d *aiDesk) rows() []aiListRow {
+	var repos []string
+	by := map[string][]*aiChat{}
+	for _, chat := range d.kept() {
+		if by[chat.Repo] == nil && chat.Repo != "" {
+			repos = append(repos, chat.Repo)
+		}
+		by[chat.Repo] = append(by[chat.Repo], chat)
+	}
+	if by[""] != nil {
+		repos = append(repos, "")
+	}
+	var rows []aiListRow
+	for _, repo := range repos {
+		head := tr("General")
+		if repo != "" {
+			head = repoName(repo)
+		}
+		rows = append(rows, aiListRow{head: head, name: repo})
+		for _, chat := range by[repo] {
+			rows = append(rows, aiListRow{chat: chat, name: chat.Name, when: relativeTime(chat.Changed), state: chat.state, unread: chat.unread, on: d.current == chat})
+		}
+	}
+	return rows
+}
+
+func (sh *shell) aiChatList() {
+	d := &sh.ai
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12, 10), s.Gap(6)).Children(func() {
+		navButton(tr("New chat")).Label(tr("Begin a new chat")).Style(s.Width(s.Fill), s.NoShrink(true)).OnClick(handler(func() { sh.newAIChat("") }))
+		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.NoShrink(true)).Children(func() {
+				ui.For(live(d.rows), func(row aiListRow) string {
+					if row.chat == nil {
+						return "repo " + row.name
+					}
+					return row.chat.ID
+				}, sh.aiChatRow)
+			})
+		})
+		ui.Text(live(func() string {
+			if d.unread > 0 {
+				return trf("%d of %d chats · %d could not be read", len(d.kept()), aiChatLimit(*sh.currentSettings()), d.unread)
+			}
+			return trf("%d of %d chats", len(d.kept()), aiChatLimit(*sh.currentSettings()))
+		})).Tooltip(live(func() string {
+			if d.unread > 0 {
+				return trf("Their files were left as they are in %s", d.saver.dir)
+			}
+			return tr("Change this in Settings > AI")
+		})).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Padding(4, 8), s.NoShrink(true))
+	})
+}
+
+func (sh *shell) aiChatRow(row aiListRow) {
+	if row.chat == nil {
+		ui.Text(row.head).Tooltip(row.name).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Padding(8, 8, 3), s.SingleLine(true))
+		return
+	}
+	chat := row.chat
+	line := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(2), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	if row.on {
+		line.Style(s.Background(s.Palette.Accent.Alpha(0.18)))
+	}
+	line.PopoverMenu(safeEvent(func(m *ui.Menu) { sh.aiChatItems(m, chat) }))
+	line.Children(func() {
+		open := navButtonBase().Label(row.name).OnClick(handler(func() { sh.showAIChat(chat) }))
+		open.Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(7, 0, 7, 8), s.Justify(s.Start))
+		open.Children(func() {
+			color, state := s.Palette.TextMuted.Alpha(0.35), row.when
+			switch {
+			case row.state == aiQueued:
+				color, state = s.Palette.Accent.Alpha(0.5), tr("Waits")
+			case row.state == aiAnswering:
+				color, state = s.Palette.Accent, tr("Answers")
+			case row.unread:
+				color, state = s.Palette.Warning, tr("Answered")
+			}
+			ui.Box().Style(s.Width(7), s.Height(7), s.NoShrink(true), cornerRadius(4), s.Background(color))
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(row.name).Style(s.SingleLine(true))
+				agentMuted(state).Style(s.SingleLine(true))
+			})
+		})
+		more := navButtonBase().Label(trf("More for %s", row.name))
+		more.Style(s.Padding(5), s.Margin(0, 6, 0, 0), s.NoShrink(true), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover)))
+		sh.aiChatMenu(chat, more)
+	})
+}
+
+// --- the conversation ---
+
+const (
+	aiRowMine = iota
+	aiRowText
+	aiRowStep
+	aiRowOffer
+	aiRowSteps
+)
+
+// aiRow is a line of the conversation. It names an entry, and has what of it can
+// still change.
+type aiRow struct {
+	kind, entry, call int
+	done, failed      bool
+	count             int
+}
+
+// aiRows are what a chat shows. Long runs of look-ups are folded into one line.
+func (c *aiChat) rows(open map[int]bool) []aiRow {
+	var rows []aiRow
+	run := 0
+	fold := func() {
+		if run <= 3 {
+			run = 0
+			return
+		}
+		at := len(rows) - run
+		steps := aiRow{kind: aiRowSteps, entry: rows[at].entry, call: rows[at].call, count: run, done: open[rows[at].entry]}
+		if !steps.done {
+			rows = rows[:at]
+		}
+		rows = slices.Insert(rows, at, steps)
+		run = 0
+	}
+	for i, entry := range c.Entries {
+		if entry.Text != "" {
+			fold()
+			kind := aiRowMine
+			if entry.Assistant {
+				kind = aiRowText
+			}
+			rows = append(rows, aiRow{kind: kind, entry: i})
+		}
+		for at, call := range entry.Calls {
+			results := c.results
+			if i+1 < len(c.Entries) {
+				results = c.Entries[i+1].Results
+			}
+			found := slices.IndexFunc(results, func(result aichat.Result) bool { return result.ID == call.ID })
+			row := aiRow{kind: aiRowStep, entry: i, call: at, done: found >= 0, failed: found >= 0 && results[found].Failed}
+			if row.done && !row.failed && results[found].Text == aiOffered {
+				fold()
+				row.kind = aiRowOffer
+				rows = append(rows, row)
+				continue
+			}
+			rows = append(rows, row)
+			run++
+		}
+	}
+	fold()
+	return rows
+}
+
+func (sh *shell) aiConversation(chat *aiChat) {
+	v := &sh.ai.view
+	scroll := ui.NewScrollState()
+	scroll.ScrollTo(0, math.MaxFloat32)
+	type mark struct{ entries, written, state, results int }
+	ui.Watch(live(func() mark { return mark{len(chat.Entries), len(chat.partial), chat.state, len(chat.results)} }), func(now, before mark) {
+		// It follows the answer unless the user scrolled up to read; their own
+		// question is always shown.
+		if scroll.Y() >= scroll.MaxY()-60 || now.entries > before.entries && !chat.Entries[now.entries-1].Assistant && chat.Entries[now.entries-1].Text != "" {
+			scroll.ScrollTo(0, math.MaxFloat32)
+		}
+	})
+	ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(14, 16), s.Gap(11), s.NoShrink(true)).Children(func() {
+			ui.Show(liveBool(func() bool { return len(chat.Entries) == 0 }), func() { sh.aiBeginning(chat) })
+			rows := func() []aiRow { trackUI(); return chat.rows(v.steps) }
+			ui.Show(liveBool(func() bool { return !v.earlier && len(chat.rows(v.steps)) > aiRowsShown }), func() {
+				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+					navButton(tr("Show what came before")).OnClick(handler(func() { v.earlier = true }))
+				})
+			})
+			ui.Show(liveBool(func() bool { return chat.Since > 0 }), func() {
+				mutedNote(tr("The model no longer sees the oldest part of this chat: it is too long for it.")).Style(s.Width(s.Fill))
+			})
+			ui.For(func() []aiRow {
+				all := rows()
+				if !v.earlier && len(all) > aiRowsShown {
+					all = all[len(all)-aiRowsShown:]
+				}
+				return all
+			}, func(row aiRow) [3]int {
+				kind := row.kind
+				if kind == aiRowOffer {
+					kind = aiRowStep
+				}
+				return [3]int{row.entry, kind, row.call}
+			}, func(row aiRow) { sh.aiRowView(chat, row) })
+			ui.DynamicOn(live(func() string { return chat.partial }), func(text string) {
+				switch {
+				case text == "":
+				case len(text) > aiPlainFrom:
+					ui.Text(text).Style(s.Width(s.Fill), s.LineHeight(1.5))
+				default:
+					sh.aiMarkdown(text)
+				}
+			})
+			ui.Show(liveBool(func() bool { return chat.state == aiQueued || chat.state == aiAnswering && chat.thinks }), func() {
+				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+					ui.Spinner().Style(s.Width(13), s.Height(13)).Label(tr("Working"))
+					ui.Text(live(func() string {
+						if chat.state == aiQueued {
+							return tr("Waits until another chat has its answer…")
+						}
+						return tr("Thinking…")
+					})).Style(smallText(1), s.TextColor(s.Palette.TextMuted))
+				})
+			})
+			ui.DynamicOn(live(func() string { return chat.err }), func(text string) {
+				if text != "" {
+					sh.aiFailure(chat, text)
+				}
+			})
+		})
+	})
+}
+
+func (sh *shell) aiFailure(chat *aiChat, text string) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(10, 12), cockpitRadius(2), s.BorderWidth(1), s.BorderColor(s.Palette.Warning.Alpha(0.5)), s.Background(s.Palette.Warning.Alpha(0.07))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
+			ui.Icon(warningIcon).Style(s.FontSize(14), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+			ui.Text(text).Selectable().Style(s.Grow(1), s.MinWidth(0))
+		})
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			label := "Try again"
+			if text == tr(string(errAICut)) || text == tr(string(errAIRounds)) {
+				label = "Go on"
+			}
+			navButton(tr(label)).OnClick(handler(func() { sh.goOnAIChat(chat) }))
+			navButton(tr("AI settings")).OnClick(handler(sh.openAISettings))
+		})
+	})
+}
+
+func (sh *shell) openAISettings() {
+	if a := sh.activeApp(); a != nil {
+		a.openSettings()
+		a.openSettingsSection(settingsPageAI)
+	}
+}
+
+// aiMarkdown shows what the model wrote. Its pictures are links, which open once
+// the user has seen where they lead: it may have written what a file told it to.
+func (sh *shell) aiMarkdown(text string) {
+	a := sh.activeApp()
+	if a == nil {
+		return
+	}
+	a.readMarkdownSized(commitTextMarkdown(text), issueRules{}, hostedReading{onLink: func(link string) bool {
+		now := sh.activeApp()
+		if link = strings.TrimSpace(link); now == nil || now.openExternalURL == nil || !ui.SafeToOpen(link) {
+			return true
+		}
+		now.askConfirm(confirmRequest{title: "Open this link?", message: link, detail: tr("The model wrote it."), confirmLabel: "Open", run: func() { now.openExternalURL(link) }})
+		redraw()
+		return true
+	}}, ui.Untrack(ui.Current().Theme).FontSize, 1.5)
+}
+
+func (sh *shell) aiRowView(chat *aiChat, row aiRow) {
+	if row.entry >= len(chat.Entries) {
+		return
+	}
+	entry := chat.Entries[row.entry]
+	switch row.kind {
+	case aiRowMine:
+		ui.Column().Style(s.Width(s.Fill), s.Align(s.End), s.Gap(3)).Children(func() {
+			ui.Text(entry.Text).Selectable().Style(s.Padding(8, 12), cockpitRadius(4), s.Background(s.Palette.Accent.Alpha(0.18)), s.MaxWidth(s.Percent(86)))
+			if entry.SeenName != "" {
+				agentMuted(trf("Looking at: %s", entry.SeenName)).Style(s.SingleLine(true), s.MaxWidth(s.Percent(86)))
+			}
+		})
+	case aiRowText:
+		ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			sh.aiMarkdown(entry.Text)
+			if entry.Stopped {
+				agentMuted(tr("Stopped here"))
+			}
+			if len(entry.Calls) == 0 {
+				bareIconButton("Copy the answer", "Copy the answer", copyIcon, func() {
+					if a := sh.activeApp(); a != nil {
+						a.notifyCopied(currentServices(), "text", entry.Text)
+					}
+				}).Style(s.AlignSelf(s.Start))
+			}
+		})
+	case aiRowSteps:
+		icon := chevronRightIcon
+		if row.done {
+			icon = chevronDownIcon
+		}
+		button := navButtonBase().OnClick(handler(func() {
+			if sh.ai.view.steps == nil {
+				sh.ai.view.steps = map[int]bool{}
+			}
+			sh.ai.view.steps[row.entry] = !row.done
+		}))
+		button.Style(s.Align(s.Center), s.Gap(7), s.Padding(3, 4), s.AlignSelf(s.Start), cockpitRadius(0), s.Hover(s.Background(s.Palette.SurfaceHover))).Label(trf("Looked things up %d times", row.count))
+		button.Children(func() {
+			ui.Icon(icon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			agentMuted(trf("Looked things up %d times", row.count))
+		})
+	case aiRowStep:
+		call := entry.Calls[row.call]
+		line := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(1, 4))
+		if row.failed {
+			if at := row.entry + 1; at < len(chat.Entries) && row.call < len(chat.Entries[at].Results) {
+				line.Tooltip(shorten(chat.Entries[at].Results[row.call].Text, 300))
+			}
+		}
+		line.Children(func() {
+			switch {
+			case !row.done:
+				ui.Spinner().Style(s.Width(12), s.Height(12)).Label(tr("Working"))
+			case row.failed:
+				ui.Icon(warningIcon).Style(s.FontSize(12), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+			default:
+				ui.Icon(checkCircleIcon).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
+			}
+			agentMuted(joinWords(cmp.Or(tr(aiToolWords[call.Name]), call.Name), aiAbout(call))).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+		})
+	case aiRowOffer:
+		sh.aiOfferView(chat, entry.Calls[row.call])
+	}
+}
+
+func joinWords(what, about string) string {
+	if about == "" {
+		return what
+	}
+	return what + " · " + about
+}
+
+func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
+	words := cmp.Or(tr(aiToolWords[call.Name]), call.Name)
+	action := "Open"
+	if strings.HasPrefix(call.Name, "prepare_") {
+		action = "Fill in"
+	}
+	state := live(func() string { return chat.opened[call.ID] })
+	ui.Column().Style(s.Width(s.Fill), s.Gap(5), s.Padding(8, 10, 8, 12), cockpitRadius(2), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.45))).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text(words).Style(s.SingleLine(true))
+				if about := aiAbout(call); about != "" {
+					agentMuted(about).Tooltip(about).Style(s.SingleLine(true))
+				}
+			})
+			navButton(tr(action)).Label(tr(action) + ": " + joinWords(words, aiAbout(call))).Disabled(liveBool(func() bool { return state() == aiOpening })).
+				OnClick(handler(func() { sh.openAIOffer(chat, call) }))
+		})
+		ui.DynamicOn(state, func(failure string) {
+			if failure != "" && failure != aiOpening {
+				ui.Text(failure).Selectable().Style(smallText(1), s.TextColor(s.Palette.Warning), s.Width(s.Fill))
+			}
+		})
+	})
+}
+
+// aiBeginning is an empty chat: what it is about, and where the questions go.
+func (sh *shell) aiBeginning(chat *aiChat) {
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(34, 8, 8)).Children(func() {
+		ui.Icon(sparkIcon).Style(s.FontSize(26), s.TextColor(s.Palette.Accent))
+		ui.DynamicOn(live(func() string { return sh.aiHurdle(chat) }), func(hurdle string) {
+			switch hurdle {
+			case aiNoService:
+				ui.Text(tr("Add a model first")).Style(s.FontWeight(s.Bold))
+				mutedNote(tr("The chat uses your own API key or a model on this computer.")).Style(s.TextAlign(s.Center))
+				navPrimaryButton(tr("Add service")).OnClick(handler(func() {
+					sh.openAISettings()
+					if a := sh.activeApp(); a != nil && len(a.settings.AIServices) == 0 {
+						a.openAIService("")
+					}
+				}))
+			case aiNoRoom:
+				ui.Text(trf("You have %d chats, as many as are kept", len(sh.ai.kept()))).Style(s.FontWeight(s.Bold))
+				mutedNote(tr("Delete one that you no longer need, or allow more in Settings > AI.")).Style(s.TextAlign(s.Center))
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					navButton(tr("All chats")).Label(tr("Go to the list of chats")).OnClick(handler(func() {
+						if !sh.ai.view.wide {
+							sh.ai.view.listed = true
+						}
+					}))
+					navButton(tr("AI settings")).OnClick(handler(sh.openAISettings))
+				})
+			default:
+				ui.Text(tr("What would you like to know?")).Style(s.FontWeight(s.Bold))
+				sh.aiAboutSelect(chat)
+				ui.DynamicOn(live(func() aiTarget { service, _, _, _ := aiModelFor(chat, *sh.currentSettings()); return service.target() }), func(service aiTarget) {
+					text := trf("Your questions, and the code it reads for them, go to %s (%s).", service.Name, service.Host)
+					if service.Local {
+						text = trf("Your questions, and the code it reads for them, go to %s on this computer.", service.Name)
+					}
+					mutedNote(text).Style(s.TextAlign(s.Center))
+					if service.Exposed {
+						ui.Text(tr("The connection is not encrypted: others on the network can read along.")).Style(smallText(1), s.TextColor(s.Palette.Warning), s.TextAlign(s.Center))
+					}
+				})
+				mutedNote(tr("It only reads. What would change something is a button that you press.")).Style(s.TextAlign(s.Center))
+			}
+		})
+	})
+}
+
+const (
+	aiNoService = "service"
+	aiNoRoom    = "room"
+)
+
+// aiHurdle is what keeps a chat from beginning, "" for nothing.
+func (sh *shell) aiHurdle(chat *aiChat) string {
+	settings := *sh.currentSettings()
+	if _, _, _, ok := aiModelFor(chat, settings); !ok {
+		return aiNoService
+	}
+	if len(chat.Entries) == 0 && sh.ai.full(settings) {
+		return aiNoRoom
+	}
+	return ""
+}
+
+func (sh *shell) aiAboutSelect(chat *aiChat) {
+	type place struct{ path, name string }
+	places := []place{{"", tr("General")}}
+	for _, t := range sh.tabs {
+		if t.repository() && !t.isTerminals() && !t.app.editorOnlyWorkspace() {
+			places = append(places, place{t.path(), repoName(t.path())})
+		}
+	}
+	if chat.Repo != "" && !slices.ContainsFunc(places, func(p place) bool { return p.path == chat.Repo }) {
+		places = append(places, place{chat.Repo, repoName(chat.Repo)})
+	}
+	names := make([]string, len(places))
+	for i, p := range places {
+		names[i] = p.name
+		if i > 0 && slices.ContainsFunc(places, func(other place) bool { return other != p && other.name == p.name }) {
+			names[i] = p.path
+		}
+	}
+	chosen := bindFunc(func() string {
+		return names[max(slices.IndexFunc(places, func(p place) bool { return p.path == chat.Repo }), 0)]
+	}, func(name string) {
+		if at := slices.Index(names, name); at >= 0 && len(chat.Entries) == 0 {
+			chat.Repo = places[at].path
+		}
+	})
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(tr("About"))
+		recordedInput(selectField(chosen, names)).Label(tr("What the chat is about")).Style(s.Width(220))
+	})
+}
+
+// --- the field ---
+
+func (sh *shell) aiComposer(chat *aiChat) {
+	d := &sh.ai
+	send := func() {
+		if sh.sendAIChat(chat, chat.draft) {
+			chat.draft = ""
+		}
+	}
+	ready := func() bool {
+		return strings.TrimSpace(chat.draft) != "" && !chat.busy() && sh.aiHurdle(chat) == ""
+	}
+	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(10, 12, 12), s.Gap(8)).Children(func() {
+		sh.aiClosedNote(chat)
+		ui.DynamicOn(live(func() int { return d.view.focus }), func(int) {
+			field := textArea(bind(&chat.draft)).Placeholder(tr("Ask about your code, or this repository's history")).Lines(2, 8)
+			field.OnTextKey(func(key ui.TextKey) bool {
+				if key.Key != ui.KeyEnter || key.Mods&ui.Shift != 0 || field.Composing() {
+					return false
+				}
+				handler(func() {
+					chat.draft = key.Text()
+					if ready() {
+						send()
+						key.SetText("")
+					}
+				})()
+				return true
+			})
+			field.Label(tr("Your question")).Style(s.Width(s.Fill), s.NoShrink(true))
+			field.Element.AutoFocus()
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			sh.aiSeenChip(chat)
+			ui.Box().Style(s.Grow(1))
+			sh.aiModelSelect(chat)
+			ui.Show(liveBool(chat.busy), func() {
+				navButton(tr("Stop")).Label(tr("Stop the answer")).OnClick(handler(func() { sh.stopAIChat(chat) }))
+			}, func() {
+				navPrimaryButton(tr("Send")).Label(tr("Send the question")).Tooltip(tr("Enter sends, Shift+Enter begins a new line")).
+					Disabled(liveBool(func() bool { return !ready() })).OnClick(handler(send))
+			})
+		})
+	})
+}
+
+// aiClosedNote says that the chat's repository is not open, which its tools need.
+func (sh *shell) aiClosedNote(chat *aiChat) {
+	ui.Show(liveBool(func() bool { return chat.Repo != "" && sh.tabForPath(chat.Repo, nil) == nil }), func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Icon(warningIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+			ui.Text(trf("%s is not open, so the model cannot look into it.", repoName(chat.Repo))).Style(smallText(1), s.Grow(1), s.MinWidth(0))
+			navButton(tr("Open")).Label(trf("Open %s", repoName(chat.Repo))).OnClick(handler(func() {
+				sh.request(func() { sh.openTabWithPolicy(chat.Repo, openGitOnly) })
+			}))
+		})
+	})
+}
+
+// aiSeenChip is what the user is looking at, which goes along with the question
+// unless they turn it off.
+func (sh *shell) aiSeenChip(chat *aiChat) {
+	type seen struct {
+		name string
+		off  bool
+	}
+	ui.DynamicOn(live(func() seen { _, name := sh.aiLookingAt(chat, false); return seen{name, chat.blind} }), func(now seen) {
+		if now.name == "" {
+			return
+		}
+		color, icon, tip := s.Palette.Accent, eyeIcon, tr("The model is told what you have on screen and selected. Press to leave it out.")
+		if now.off {
+			color, icon, tip = s.Palette.TextMuted, eyeOffIcon, tr("The model is not told what you have on screen. Press to tell it.")
+		}
+		chip := navButtonBase().Label(trf("Looking at: %s", now.name)).Tooltip(tip).OnClick(handler(func() { chat.blind = !chat.blind }))
+		chip.Style(s.Align(s.Center), s.Gap(5), s.Padding(3, 9), cornerRadius(999), s.Shrink(1), s.MinWidth(0), s.MaxWidth(190), s.Background(color.Alpha(0.14)))
+		chip.Children(func() {
+			ui.Icon(icon).Style(s.FontSize(12), s.TextColor(color), s.NoShrink(true))
+			ui.Text(now.name).Style(smallText(1), s.TextColor(color), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+		})
+	})
+}
+
+func (sh *shell) aiModelSelect(chat *aiChat) {
+	type choice struct{ list string }
+	ui.DynamicOn(live(func() choice {
+		var all strings.Builder
+		for _, service := range sh.currentSettings().AIServices {
+			for _, model := range service.Models {
+				fmt.Fprintf(&all, "%s\x00%s · %s\x01", aiModelRef(service.ID, model.ID), service.Name, model.title())
+			}
+		}
+		return choice{all.String()}
+	}), func(now choice) {
+		var refs, names []string
+		for one := range strings.SplitSeq(strings.TrimSuffix(now.list, "\x01"), "\x01") {
+			if ref, name, ok := strings.Cut(one, "\x00"); ok {
+				if slices.Contains(names, name) {
+					name += " (" + ref + ")"
+				}
+				refs, names = append(refs, ref), append(names, name)
+			}
+		}
+		if len(refs) == 0 {
+			return
+		}
+		chosen := bindFunc(func() string {
+			_, _, ref, _ := aiModelFor(chat, *sh.currentSettings())
+			return names[max(slices.Index(refs, ref), 0)]
+		}, func(name string) {
+			if at := slices.Index(names, name); at >= 0 && !chat.busy() {
+				chat.Model = refs[at]
+			}
+		})
+		recordedInput(selectField(chosen, names)).Label(tr("Model")).Tooltip(live(func() string { return chosen.Get() })).
+			Disabled(liveBool(chat.busy)).Style(s.Width(168), s.Shrink(1), s.MinWidth(90), s.Height(30))
+	})
+}

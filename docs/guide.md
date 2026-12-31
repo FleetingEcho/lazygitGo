@@ -305,6 +305,48 @@ and any while **Keep terminals running in the background** is off, are not
 reached; terminals that an older version started can be listed, and need a new
 one for the rest.
 
+### Chat with an AI about your code
+
+The sparkle at the top right of the window, `Cmd/Ctrl+Shift+I`, or **Open the AI chat**
+in the Command Palette opens a chat that floats over every tab. Changing or closing a
+tab leaves it as it is.
+
+It uses a model of your own. Add one first in **Settings → AI**: a service with your
+API key, such as Anthropic, OpenAI or a server that is compatible with one of them, or a
+model on this computer, such as with Ollama. **Test** there tells whether the model can
+call tools. Without them it can chat, but not look into your repositories.
+
+- **About** in a new chat chooses one open repository, or **General** for all of them.
+  It stays so for the whole chat. For its answers, the repository has to be open.
+- The model reads by itself: the status, changes, commits, branches, files, a search
+  through them, pull requests, issues and CI logs. The lines above an answer say what it
+  looked at.
+- It changes nothing. When it wants to show you a page, or has written a commit message, a
+  pull request, a review or a rebase plan, you get a button. Nothing happens until
+  you press it, and the form is yours to check and send.
+- The chip under the question says what you have on screen, which goes along with the
+  question. Press it to leave that out.
+- Drag the window by its top, and change its size at the left and top edges. The button
+  with the two arrows adds the list of chats. **Minimize** leaves a small button in the corner.
+  Closing it stops nothing: an answer goes on, and a dot on the sparkle tells you when it
+  is there. **Stop** ends an answer and keeps what was written.
+- Right-click a chat in the list, or press **…**, to rename, copy or delete it. **Settings → AI**
+  says how many are kept, from 5 to 100, and how many may answer at once. At the limit you
+  are asked to delete one; none is deleted by itself.
+
+What to know:
+
+- Your questions, and all that the model reads for them, go to the service you chose, and
+  nowhere else. A new chat names it. The service may charge for each question; the tokens a chat
+  has used are at its top.
+- What looks like a password or a token is replaced before it is sent. That is a safety
+  net, not a promise: do not ask about files that hold secrets.
+- Files that Git ignores are not read.
+- The API key is in the system keychain only. The chats are files in `ai-chats` in the app's
+  data folder, not encrypted, which only your user account can read.
+- In a long chat, the oldest part is no longer sent once the model has no room for it. It
+  stays in the chat, and a note there says so.
+
 ### Let a coding agent use the app
 
 A coding agent can use the window you have open, over MCP. Choose **MCP** at the
@@ -1606,6 +1648,7 @@ Commands follow the focused panel. While the keyboard focus is on a button, the 
 | Jump | `;` shows a letter on every button and panel, and the letter moves the focus there without pressing anything. `;1` sidebar, `;2` list, `;3` details, `;4` content, `;5` toolbar and `;6` terminal are the same on every page. `Ctrl+;` also works while typing |
 | Questions | `Enter` accepts a question that loses nothing. One that can lose work starts on Cancel and takes `Y`, or `Tab` to its red button. A held key never answers |
 | Lists / search | Arrows or `j` / `k`; `/` searches; `F3` / `Shift+F3` moves between matches; `Shift+F10` opens the row menu |
+| AI chat | `Cmd/Ctrl+Shift+I` shows or hides it; `Enter` sends, `Shift+Enter` begins a new line, `Escape` hides it |
 | Repository tabs | `Cmd/Ctrl+T` new, `Cmd/Ctrl+W` close; `Ctrl+Tab` / `Ctrl+Shift+Tab` switch |
 | Home | `C` opens remote clone; `Escape` closes the form or cancels cloning |
 | Global Git actions | `p` pull, `P` push, `z` / `Z` undo / redo, `F5` refresh |

@@ -59,6 +59,7 @@ func (s *shell) chromeKeys(bind keyBinder) {
 		return
 	}
 	bind(ui.Cmd|ui.Shift, ui.KeyA, shortcut("activity/open", cmdShortcutChord()+"+Shift+A", tr("Open Activity Center")), s.openActivityCenter)
+	bind(ui.Cmd|ui.Shift, ui.KeyI, shortcut("ai-chat/open", cmdShortcutChord()+"+Shift+I", tr("AI chat")), s.toggleAIChat)
 	bind(ui.Cmd, ui.KeyT, shortcut("tabs/new-home", cmdShortcutChord()+"+T", tr("Open a new tab or the picker")), func() { s.request(s.showHome) })
 	if card := s.activeApp().cardKeysOf(); card != nil && card.workspaceTab == sectionCode {
 		return // It closes a file of the Editor in the card.
@@ -105,6 +106,7 @@ func (s *shell) titleBarView() {
 		})
 		s.plusView()
 		ui.Box().Style(st.Grow(1))
+		s.aiButtonView()
 		s.updaterView()
 		if !systemWindowControls {
 			s.windowControlsView()
