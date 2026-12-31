@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,23 +30,26 @@ var printMarkdownPage = mygo.HTMLToPDF
 const markdownWebImagesTime = time.Minute
 
 // fetchWebImage downloads a picture of the web. Tests replace it.
-var fetchWebImage = func(address string) ([]byte, error) { return fetchMarkdownImage("", address) }
+var fetchWebImage = func(ctx context.Context, address string) ([]byte, error) {
+	return fetchMarkdownImageWithin(ctx, "", address)
+}
 
 // markdownExport is a kind of file a document is exported as.
 type markdownExport struct {
-	title, done string // in English
-	filter      string
-	extensions  []string
-	pdf         bool
+	title, doing, done string // in English
+	filter             string
+	extensions         []string
+	pdf                bool
 }
 
 var (
-	markdownAsHTML = markdownExport{title: "Export as HTML", done: "Exported as HTML", filter: "HTML", extensions: []string{"html", "htm"}}
-	markdownAsPDF  = markdownExport{title: "Export as PDF", done: "Exported as PDF", filter: "PDF", extensions: []string{"pdf"}, pdf: true}
+	markdownAsHTML = markdownExport{title: "Export as HTML", doing: "Exporting as HTML", done: "Exported as HTML", filter: "HTML", extensions: []string{"html", "htm"}}
+	markdownAsPDF  = markdownExport{title: "Export as PDF", doing: "Exporting as PDF", done: "Exported as PDF", filter: "PDF", extensions: []string{"pdf"}, pdf: true}
 )
 
 // exportCodeMarkdown has the user save the document as a page of HTML or a PDF
-// with its pictures in it, unsaved edits included.
+// with its pictures in it, unsaved edits included. A notification says how far
+// it is, and cancels it.
 func (a *app) exportCodeMarkdown(document *codeDocument, state *codeMarkdownEditor, format markdownExport) {
 	if state.buffer.Version() != state.version {
 		if err := state.read(); err != nil {
@@ -71,19 +75,37 @@ func (a *app) exportCodeMarkdown(document *codeDocument, state *codeMarkdownEdit
 		if err == nil && target == "" {
 			return
 		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		notice := "markdown-export:" + target
+		progress := func(step string) {
+			a.update(func() {
+				// Cancel closed the notification: a late step must not reopen it.
+				if ctx.Err() == nil {
+					a.notifyToast(appToast{id: notice, kind: toastWorking, title: format.doing, description: step, action: "Cancel", onAction: cancel, timeout: -1})
+				}
+			})
+		}
 		if err == nil {
+			progress(name)
 			var closeImages func()
 			options.Image, closeImages = markdownExportImages(base, root)
 			if format.pdf {
 				// The printed page loads nothing itself.
-				options.WebImage = markdownWebImages(text, options)
+				options.WebImage = markdownWebImages(ctx, text, options, func(done, all int) {
+					progress(trf("Downloading pictures: %d of %d", done, all))
+				})
 			}
 			data := []byte(mdeditor.ExportHTML(text, options))
 			closeImages()
-			if format.pdf {
-				ctx, cancel := context.WithTimeout(context.Background(), markdownPrintTime)
-				data, err = printMarkdownPage(ctx, string(data), markdownPaper(mygo.App.Region().Locale))
-				cancel()
+			if format.pdf && ctx.Err() == nil {
+				progress(tr("Making the PDF…"))
+				printing, stop := context.WithTimeout(ctx, markdownPrintTime)
+				data, err = printMarkdownPage(printing, string(data), markdownPaper(mygo.App.Region().Locale))
+				stop()
+			}
+			if err == nil {
+				err = ctx.Err()
 			}
 			if err == nil {
 				err = mygo.WriteFileSafely(target, func(w io.Writer) error {
@@ -93,19 +115,24 @@ func (a *app) exportCodeMarkdown(document *codeDocument, state *codeMarkdownEdit
 			}
 		}
 		a.update(func() {
-			if err != nil {
-				a.notify("error", "Could not export the document", safeError(err))
-				return
+			toast := savedToast(format.done, target)
+			switch {
+			case errors.Is(err, context.Canceled):
+				toast = appToast{kind: "info", title: "Export cancelled"}
+			case err != nil:
+				description := safeError(err)
+				toast = appToast{kind: "error", title: "Could not export the document", description: description, timeout: noticeTime("error", description), unexplained: true}
 			}
-			a.notifySaved(format.done, target)
+			toast.id = notice // in place of its progress
+			a.notifyToast(toast)
 		})
 	}()
 }
 
 // markdownWebImages downloads the pictures text has on the web, for its printed
 // page. Those that fail, or come after the time or the room for them is over,
-// show as their names there.
-func markdownWebImages(text richtext.Text, options mdeditor.ExportOptions) func(address string) ([]byte, bool) {
+// show as their names there. progress hears of each one done with.
+func markdownWebImages(ctx context.Context, text richtext.Text, options mdeditor.ExportOptions, progress func(done, all int)) func(address string) ([]byte, bool) {
 	var addresses []string
 	options.Image = nil
 	options.WebImage = func(address string) ([]byte, bool) {
@@ -120,21 +147,28 @@ func markdownWebImages(text richtext.Text, options mdeditor.ExportOptions) func(
 		group  sync.WaitGroup
 		images = map[string][]byte{}
 		left   = maxMarkdownExportImages
-		until  = time.Now().Add(markdownWebImagesTime)
+		done   int
 		next   = make(chan string)
 	)
+	if len(addresses) > 0 {
+		progress(0, len(addresses))
+	}
+	ctx, cancel := context.WithTimeout(ctx, markdownWebImagesTime)
+	defer cancel()
 	for range min(len(addresses), 8) {
 		group.Go(func() {
 			for address := range next {
-				if time.Now().After(until) {
+				if ctx.Err() != nil {
 					continue
 				}
-				data, err := fetchWebImage(address)
+				data, err := fetchWebImage(ctx, address)
 				mu.Lock()
 				if err == nil && len(data) <= left {
 					left -= len(data)
 					images[address] = data
 				}
+				done++
+				progress(done, len(addresses))
 				mu.Unlock()
 			}
 		})

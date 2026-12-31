@@ -359,11 +359,17 @@ func markdownPlaceholder(at *richtext.Attachment, failed bool) {
 // fetchMarkdownImage reads an image from the web or from a file, relative to
 // base, the document's folder, unless absolute.
 func fetchMarkdownImage(base, url string) ([]byte, error) {
+	return fetchMarkdownImageWithin(context.Background(), base, url)
+}
+
+// fetchMarkdownImageWithin is fetchMarkdownImage, giving up a download as ctx
+// ends.
+func fetchMarkdownImageWithin(ctx context.Context, base, url string) ([]byte, error) {
 	var body io.ReadCloser
 	switch {
 	case strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "http://"):
 		client := http.Client{Timeout: 15 * time.Second}
-		request, err := http.NewRequest(http.MethodGet, url, nil)
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return nil, err
 		}

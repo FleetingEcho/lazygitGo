@@ -236,7 +236,7 @@ func TestCodeMarkdownExportsPDF(t *testing.T) {
 	var failure error
 	print, fetch := printMarkdownPage, fetchWebImage
 	t.Cleanup(func() { printMarkdownPage, fetchWebImage = print, fetch })
-	fetchWebImage = func(address string) ([]byte, error) {
+	fetchWebImage = func(_ context.Context, address string) ([]byte, error) {
 		if address != "https://x.y/z.png" {
 			return nil, errors.New("not found")
 		}
@@ -271,6 +271,46 @@ func TestCodeMarkdownExportsPDF(t *testing.T) {
 	}
 	if strings.Count(page, "data:image/png;base64,") != 2 || !strings.Contains(page, ">lost<") || strings.Contains(page, `src="https:`) {
 		t.Errorf("the pictures of the printed page: %.300s", page)
+	}
+}
+
+// An export says how far it is, and Cancel ends it without a file.
+func TestCodeMarkdownExportShowsProgressAndCancels(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"guide.md": "![a](https://x.y/a.png) ![b](https://x.y/b.png)\n"})
+	document := openRealCodeDocument(t, h, "guide.md")
+	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	print, fetch := printMarkdownPage, fetchWebImage
+	t.Cleanup(func() { printMarkdownPage, fetchWebImage = print, fetch })
+	fetchWebImage = func(ctx context.Context, address string) ([]byte, error) {
+		if address == "https://x.y/a.png" {
+			return []byte("\x89PNG\r\n\x1a\n"), nil
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	printMarkdownPage = func(context.Context, string, mygo.PDFOptions) ([]byte, error) {
+		t.Error("printed after it was cancelled")
+		return nil, nil
+	}
+	dialog := &saveDialog{path: filepath.Join(t.TempDir(), "out.pdf"), done: make(chan struct{})}
+	stubSaveDialog(t, dialog)
+	h.app.exportCodeMarkdown(document, document.markdown, markdownAsPDF)
+	h.waitFor(t, "the progress", func() bool {
+		return containsText(h.texts(), "Exporting as PDF") && containsText(h.texts(), "Downloading pictures: 1 of 2")
+	})
+	if err := h.tester.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "the end", func() bool { return containsText(h.texts(), "Export cancelled") })
+	if containsText(h.texts(), "Exporting as PDF") {
+		t.Error("the progress still shows")
+	}
+	if _, err := os.Stat(dialog.path); err == nil {
+		t.Error("a cancelled export left a file")
 	}
 }
 

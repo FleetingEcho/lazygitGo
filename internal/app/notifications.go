@@ -100,14 +100,18 @@ var revealSavedFile = func(path string) { mygo.Shell.ShowItemInFolder(path) }
 // shows it in the file manager. Files of a remote workspace are written on this
 // computer too, so the action is always local.
 func (a *app) notifySaved(title, path string) {
-	a.notifyToast(appToast{
+	a.notifyToast(savedToast(title, path))
+}
+
+func savedToast(title, path string) appToast {
+	return appToast{
 		kind:        "success",
 		title:       title,
 		description: path,
 		action:      "Open",
 		onAction:    func() { revealSavedFile(path) },
 		timeout:     8 * time.Second,
-	})
+	}
 }
 
 // notifyTranslated is the explicit boundary for a static, app-authored
@@ -659,6 +663,10 @@ func toastViewport(topInset float32) {
 	}, toastCard)
 }
 
+// toastWorking is the kind of a notification of work still going on, which
+// shows a spinner.
+const toastWorking = "working"
+
 func toastCard(toast ui.ToastParts) {
 	icon := appIcon
 	color := s.Palette.Accent
@@ -675,7 +683,11 @@ func toastCard(toast ui.ToastParts) {
 		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(color.Alpha(0.55)),
 		s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.22)}))
 	toast.Root.Children(func() {
-		ui.Icon(icon).Style(s.FontSize(15), s.TextColor(color), s.Padding(1, 0))
+		if toast.Type == toastWorking {
+			ui.Spinner().Style(s.FontSize(15), s.TextColor(color), s.Padding(1, 0)).Label(tr("Working"))
+		} else {
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(color), s.Padding(1, 0))
+		}
 		ui.Column().Style(s.Gap(3), s.Grow(1)).Children(func() {
 			ui.Text(toast.Title).Style(s.FontWeight(s.Bold))
 			if toast.Description != "" {
