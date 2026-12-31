@@ -186,9 +186,18 @@ func Reindex(prev *Index, repos []Repo, ttl int64) *Index {
 				kind = "main checkout"
 			}
 			var flags []string
-			for ok, word := range map[bool]string{w.Detached: "detached", w.Bare: "bare", w.Locked: "locked", w.Prunable: "prunable", w.Missing: "missing"} {
-				if ok {
-					flags = append(flags, word)
+			for _, flag := range []struct {
+				ok   bool
+				word string
+			}{
+				{w.Detached, "detached"},
+				{w.Bare, "bare"},
+				{w.Locked, "locked"},
+				{w.Prunable, "prunable"},
+				{w.Missing, "missing"},
+			} {
+				if flag.ok {
+					flags = append(flags, flag.word)
 				}
 			}
 			upstream := ""
