@@ -413,3 +413,27 @@ func TestBitbucketServerReadsOnForWhatItFiltersItself(t *testing.T) {
 		t.Fatalf("second page asked for %v, %v", runner.asked, err)
 	}
 }
+
+func TestBitbucketSearchStripsAtFromUsernames(t *testing.T) {
+	cloud := &bitbucketRunner{tool: bitbucketCloudTool, responses: map[string]string{"{repository}/pullrequests": `{"values":[]}`}}
+	if _, err := NewCLIClient(cloud).Search(context.Background(), Query{Author: " @ada ", Reviewer: "@bob"}, 20); err != nil {
+		t.Fatal(err)
+	}
+	_, rawCloud, _ := strings.Cut(cloud.calls[0].endpoint, "?")
+	cloudValues, _ := url.ParseQuery(rawCloud)
+	wantQ := `author.nickname = "ada" AND reviewers.nickname = "bob"`
+	if cloudValues.Get("q") != wantQ {
+		t.Errorf("cloud q = %q, want %q", cloudValues.Get("q"), wantQ)
+	}
+
+	server := &bitbucketRunner{tool: bitbucketServerTool, responses: map[string]string{"{repository}/pull-requests": `{"values":[]}`}}
+	if _, err := NewCLIClient(server).Search(context.Background(), Query{Author: " @jdoe ", Reviewer: "@rev"}, 20); err != nil {
+		t.Fatal(err)
+	}
+	_, rawServer, _ := strings.Cut(server.calls[0].endpoint, "?")
+	serverValues, _ := url.ParseQuery(rawServer)
+	if serverValues.Get("role.1") != "AUTHOR" || serverValues.Get("username.1") != "jdoe" ||
+		serverValues.Get("role.2") != "REVIEWER" || serverValues.Get("username.2") != "rev" {
+		t.Errorf("server query = %v", serverValues)
+	}
+}
