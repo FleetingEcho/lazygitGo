@@ -442,3 +442,39 @@ func TestReindexFollowsRepositoriesByIDAcrossReorderInsertRemove(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchMatchesAllWorktreeStateFlags(t *testing.T) {
+	repos := []Repo{{
+		ID: "/w/r/.git", Path: "/w/r",
+		Worktrees: []Worktree{
+			{Path: "/w/r", Branch: "main", Main: true},
+			{Path: "/w/r-a", Detached: true, Locked: true, Prunable: true, Missing: true},
+			{Path: "/w/r-b", Bare: true, Locked: true},
+		},
+	}}
+	repos[0].Link()
+	ix := NewIndex(repos, 60)
+	cases := []struct {
+		query string
+		want  []string
+	}{
+		{"detached", []string{"/w/r-a"}},
+		{"prunable", []string{"/w/r-a"}},
+		{"missing", []string{"/w/r-a"}},
+		{"detached prunable missing", []string{"/w/r-a"}},
+		{"bare", []string{"/w/r-b"}},
+		{"bare locked", []string{"/w/r-b"}},
+		{"locked", []string{"/w/r-a", "/w/r-b"}},
+	}
+	for _, tc := range cases {
+		r := search(ix, tc.query, Filter{})
+		var got []string
+		for _, i := range r.Worktrees {
+			_, wt := ix.Worktree(i)
+			got = append(got, wt.Path)
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("query %q matched %v, want %v", tc.query, got, tc.want)
+		}
+	}
+}
