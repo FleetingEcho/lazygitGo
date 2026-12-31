@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -21,6 +22,11 @@ type issueSession struct {
 	mu     sync.Mutex
 	writes []string
 	posted bool
+	closed bool // issue 12, once it was closed
+	// listsLate has the list go on saying that it is open.
+	listsLate bool
+	// gate is what a write waits for.
+	gate chan struct{}
 	// texts are what single issues and comments say when they are read alone.
 	texts map[string]string
 }
@@ -29,14 +35,27 @@ func (s *issueSession) PullRequestTool(context.Context) (string, error) { return
 
 func (s *issueSession) RunHostingCommand(_ context.Context, _ string, args []string) (string, error) {
 	s.mu.Lock()
+	gate := s.gate
+	s.mu.Unlock()
+	if gate != nil && len(args) > 2 && args[1] == "--method" {
+		<-gate
+	}
+	s.mu.Lock()
 	defer s.mu.Unlock()
-	const one = `{"number":12,"title":"Crash when a repository has no commits yet","state":"open","html_url":"https://github.com/octo/project/issues/12",
+	one := `{"number":12,"title":"Crash when a repository has no commits yet","state":"open","html_url":"https://github.com/octo/project/issues/12",
 		"body":"Opening a fresh repository closes the window.\n\n**Steps**\n\n1. ` + "`git init demo`" + `\n2. Open ` + "`demo`" + ` in the app\n\nExpected the Changes page. Seen on macOS 26 and Windows 11.",
 		"user":{"login":"mira"},"assignees":[{"login":"octo"},{"login":"mira"}],"comments":2,"created_at":"2026-12-19T10:00:00Z","updated_at":"2026-12-22T08:00:00Z",
 		"labels":[{"name":"bug","color":"d73a4a"},{"name":"help wanted","color":"008672"},{"name":"good first issue","color":"c5def5"}],"milestone":{"title":"v1.52"}}`
+	if s.closed && !(s.listsLate && len(args) > 1 && strings.Contains(args[1], "issues?")) {
+		one = strings.Replace(one, `"state":"open"`, `"state":"closed","closed_at":"2026-12-23T08:00:00Z"`, 1)
+		one = strings.Replace(one, "2026-12-22T08", "2026-12-23T08", 1)
+	}
 	if len(args) > 2 && args[0] == "api" && args[1] == "--method" {
 		s.writes = append(s.writes, strings.Join(args[2:], " "))
 		s.posted = true
+		if args[2] == "PATCH" && strings.HasSuffix(args[3], "issues/12") {
+			s.closed = slices.Contains(args, "state=closed")
+		}
 		return `{"number":14,"title":"New one","state":"open"}`, nil
 	}
 	if len(args) < 2 || args[0] != "api" {
@@ -75,6 +94,12 @@ func (s *issueSession) RunHostingCommand(_ context.Context, _ string, args []str
 			{"number":9,"title":"Japanese input loses the last character","state":"open","user":{"login":"aki"},"assignees":[{"login":"sam"}],"comments":5,"updated_at":"2026-12-01T08:00:00Z"}]`, nil
 	}
 	return "", nil
+}
+
+func (s *issueSession) set(change func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change()
 }
 
 func (s *issueSession) written() []string {
@@ -203,6 +228,117 @@ func TestIssuesPageReadsAndComments(t *testing.T) {
 		made, ok := h.app.selectedIssue()
 		return ok && made.Number == 14 && !h.app.issues.loading
 	})
+}
+
+// turnIssue closes or reopens the chosen issue, as its dialog does.
+func (h *harness) turnIssue(t *testing.T) {
+	t.Helper()
+	issue, _ := h.app.selectedIssue()
+	h.app.confirmIssueState(issue)
+	h.app.confirm.run()
+	h.app.confirm = nil
+}
+
+// issueRows counts the rows of the list that show a state.
+func (h *harness) issueRows(state string) (n int) {
+	h.refresh()
+	for _, info := range h.tester.AccessAll() {
+		if info.Name == state && info.Bounds.W == 15 {
+			n++
+		}
+	}
+	return n
+}
+
+// An issue closed on the page leaves the open ones, also when the server's own
+// list and count do not know yet, and comes back when it is opened again.
+func TestClosingAnIssueTakesItsRow(t *testing.T) {
+	h, session := openIssuesHarness(t)
+	h.waitFor(t, "the counts", func() bool { return h.app.issues.counts != nil })
+	settled := func() bool { return h.app.issues.busy == "" && !h.app.issues.reading && !h.app.issues.loading }
+	check := func(when string, open, closed int, state forge.State, tabs ...string) {
+		t.Helper()
+		if o, c := h.issueRows("Open"), h.issueRows("Closed"); o != open || c != closed {
+			t.Errorf("%s: %d rows are open and %d closed, want %d and %d", when, o, c, open, closed)
+		}
+		if issue, ok := h.app.selectedIssue(); !ok || issue.Number != 12 || issue.State != state || h.app.issues.detail == nil || h.app.issues.detail.Issue.State != state {
+			t.Errorf("%s: the page is on %+v", when, issue)
+		}
+		for _, tab := range tabs {
+			if !h.tester.HasText(tab) {
+				t.Errorf("%s: no tab %q", when, tab)
+			}
+		}
+	}
+	check("at first", 3, 0, forge.StateOpen, "Open (3)", "Closed (7)")
+	// What a look begun before the change found, and a slow server still says.
+	stale := slices.Clone(h.app.issues.items)
+
+	session.set(func() { session.listsLate = true })
+	h.turnIssue(t)
+	h.waitFor(t, "the issue to be closed", settled)
+	check("once closed", 2, 0, forge.StateClosed, "Open (2)", "Closed (8)", "Reopen issue")
+	issueShot(t, h, "issue-closed")
+	h.app.showFreshIssues(slices.Clone(stale), "")
+	check("after an old list came in", 2, 0, forge.StateClosed, "Open (2)", "Closed (8)")
+	h.app.refreshIssues()
+	h.waitFor(t, "the list", settled)
+	check("after the open issues were read again", 2, 0, forge.StateClosed, "Open (2)", "Closed (8)")
+
+	h.turnIssue(t)
+	h.waitFor(t, "the issue to be opened", settled)
+	check("opened again", 3, 0, forge.StateOpen, "Open (3)", "Closed (7)")
+
+	// Every state together: its row stays and says so.
+	h.app.issues.filter = 2
+	h.app.chooseIssueFilter()
+	h.waitFor(t, "every issue", settled)
+	h.turnIssue(t)
+	h.waitFor(t, "the issue to be closed", settled)
+	check("closed among all", 2, 1, forge.StateClosed)
+
+	// A later change on the server is not held back.
+	later := stale[0]
+	later.UpdatedAt = time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
+	h.app.showFreshIssues(append([]forge.Issue{later}, stale[1:]...), "")
+	if open := h.issueRows("Open"); open != 3 || len(h.app.issues.newer) != 0 {
+		t.Errorf("opened again elsewhere: %d rows are open, %d remembered", open, len(h.app.issues.newer))
+	}
+}
+
+// The last open issue leaves an empty list, not one that says it is open.
+func TestClosingTheLastOpenIssue(t *testing.T) {
+	h, _ := openIssuesHarness(t)
+	h.waitFor(t, "the counts", func() bool { return h.app.issues.counts != nil })
+	h.app.showFreshIssues(h.app.issues.items[:1:1], "")
+	h.turnIssue(t)
+	h.waitFor(t, "the issue to be closed", func() bool { return h.app.issues.busy == "" && !h.app.issues.reading })
+	h.refresh()
+	for _, want := range []string{"Open (0)", "No open issues", "Reopen issue"} {
+		if !h.tester.HasText(want) {
+			t.Errorf("no %q: %q", want, h.texts())
+		}
+	}
+	issueShot(t, h, "issue-closed-last")
+}
+
+// It leaves too if another issue was chosen meanwhile, which stays chosen.
+func TestClosingAnIssueWhileReadingAnother(t *testing.T) {
+	h, session := openIssuesHarness(t)
+	gate := make(chan struct{})
+	session.set(func() { session.gate = gate })
+	h.turnIssue(t)
+	h.app.chooseIssueRow(1)
+	close(gate)
+	h.waitFor(t, "the issue to be closed", func() bool {
+		return h.app.issues.busy == "" && !h.app.issues.reading && h.app.issues.newer[12].State == forge.StateClosed
+	})
+	if open, closed := h.issueRows("Open"), h.issueRows("Closed"); open != 2 || closed != 0 {
+		t.Errorf("%d rows are open and %d closed", open, closed)
+	}
+	if issue, _ := h.app.selectedIssue(); issue.Number != 11 || h.app.issues.detail == nil || h.app.issues.detail.Issue.Number != 11 {
+		t.Errorf("the page went to #%d", issue.Number)
+	}
 }
 
 func TestIssuesPageReadOnlyAndEmpty(t *testing.T) {

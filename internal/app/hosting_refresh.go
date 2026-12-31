@@ -518,6 +518,10 @@ func (a *app) checkIssues(returned bool) {
 			case len(current) > len(items) && page.Next != "":
 				items, page.Next = laterIssues(items, current, newestFirst), st.next
 			}
+			if read && detailToken == st.detailToken && st.busy == "" {
+				// The list follows by itself; the page offers what is new.
+				a.showIssueRow(detail.Issue)
+			}
 			a.showFreshIssues(items, page.Next)
 			a.readIssueCounts(client, query)
 			if !read || detailToken != st.detailToken || st.busy != "" || st.detail != shown {
@@ -569,9 +573,10 @@ func laterIssues(fresh, listed []forge.Issue, newestFirst bool) []forge.Issue {
 // where it has left the list.
 func (a *app) showFreshIssues(items []forge.Issue, next string) {
 	st := &a.issues
+	items = a.settledIssues(items)
 	if issue, ok := a.selectedIssue(); ok {
 		at := slices.IndexFunc(items, func(i forge.Issue) bool { return i.Number == issue.Number })
-		if at < 0 {
+		if at < 0 && st.aside == nil {
 			at = min(st.selected, len(items))
 			items = slices.Insert(slices.Clone(items), at, issue)
 		}
@@ -589,7 +594,129 @@ func (a *app) showIssueDetail(detail forge.IssueDetail) {
 	st.detail, st.news = &detail, nil
 	// Another reading may sign its pictures again, and retries those that failed.
 	st.md = a.issueMarkdownOptions(detail)
-	if at := slices.IndexFunc(st.items, func(i forge.Issue) bool { return i.Number == detail.Issue.Number }); at >= 0 {
-		st.items[at] = detail.Issue
+	a.showIssueRow(detail.Issue)
+}
+
+// showIssueRow has the list show an issue that was just read on its own, also
+// after the list is read again from a server that does not list it so yet.
+func (a *app) showIssueRow(issue forge.Issue) {
+	st := &a.issues
+	known, waiting := st.newer[issue.Number]
+	if !waiting {
+		listed, ok := a.knownIssue(issue.Number)
+		if ok && (issue.State != listed.State || !issue.UpdatedAt.Equal(listed.UpdatedAt)) {
+			known, waiting = listed, true
+		}
 	}
+	if waiting && !issue.UpdatedAt.Before(known.UpdatedAt) {
+		if st.newer == nil {
+			st.newer = map[int]forge.Issue{}
+		}
+		st.newer[issue.Number] = issue
+	}
+	a.placeIssue(issue)
+}
+
+// markIssue shows an issue's new state at once, before it is read again.
+func (a *app) markIssue(number int, state forge.State, closed time.Time) {
+	st := &a.issues
+	if issue, ok := a.knownIssue(number); ok {
+		issue.State, issue.ClosedAt = state, closed
+		a.showIssueRow(issue)
+	}
+	if st.detail != nil && st.detail.Issue.Number == number {
+		detail := *st.detail
+		detail.Issue.State, detail.Issue.ClosedAt = state, closed
+		st.detail = &detail
+	}
+}
+
+// knownIssue is an issue of the list, or the one on screen beside it.
+func (a *app) knownIssue(number int) (forge.Issue, bool) {
+	st := &a.issues
+	if at := slices.IndexFunc(st.items, func(i forge.Issue) bool { return i.Number == number }); at >= 0 {
+		return st.items[at], true
+	}
+	if st.aside != nil && st.aside.Number == number {
+		return *st.aside, true
+	}
+	return forge.Issue{}, false
+}
+
+// tabHolds says that issues of a state belong on the chosen tab.
+func (st *issuesUIState) tabHolds(state forge.State) bool {
+	switch issueStateTabs[st.filter].filter {
+	case forge.FilterOpen:
+		return state != forge.StateClosed
+	case forge.FilterClosed:
+		return state == forge.StateClosed
+	}
+	return true
+}
+
+// placeIssue shows an issue in the list as it is now. One that no longer
+// belongs on the tab leaves it, and the page beside stays where it is; opened
+// again there, it comes back.
+func (a *app) placeIssue(issue forge.Issue) {
+	st := &a.issues
+	at := slices.IndexFunc(st.items, func(i forge.Issue) bool { return i.Number == issue.Number })
+	holds, beside := st.tabHolds(issue.State), st.aside != nil && st.aside.Number == issue.Number
+	switch {
+	case at >= 0 && holds:
+		st.items[at] = issue
+	case at >= 0:
+		st.items = slices.Delete(slices.Clone(st.items), at, at+1)
+		if st.selected == at {
+			st.selected, st.aside = -1, &issue
+		} else if st.selected > at {
+			st.selected--
+		}
+	case beside && holds:
+		st.items = append([]forge.Issue{issue}, st.items...)
+		st.selected, st.aside = 0, nil
+		st.list.Choose(0)
+	case beside:
+		st.aside = &issue
+	}
+}
+
+// rereadIssueRow reads a changed issue that is no longer the one on screen.
+func (a *app) rereadIssueRow(client forge.IssueClient, issue forge.Issue) {
+	ctx, generation := a.issueWorkContext(), a.generation
+	go func() {
+		defer a.recoverBackground()
+		detail, err := client.GetIssue(ctx, issue)
+		a.updateChanged(func() bool {
+			if err != nil || generation != a.generation || ctx.Err() != nil {
+				return false
+			}
+			a.showIssueRow(detail.Issue)
+			return true
+		})
+	}()
+}
+
+// settledIssues are issues just listed, as they are now: one read on its own
+// since stays as it was read then, and leaves a list of the other state.
+func (a *app) settledIssues(items []forge.Issue) []forge.Issue {
+	st := &a.issues
+	if len(st.newer) == 0 {
+		return items
+	}
+	settled := make([]forge.Issue, 0, len(items))
+	for _, issue := range items {
+		if known, ok := st.newer[issue.Number]; ok {
+			if issue.UpdatedAt.After(known.UpdatedAt) || issue.UpdatedAt.Equal(known.UpdatedAt) && issue.State == known.State {
+				// The list has caught up.
+				delete(st.newer, issue.Number)
+			} else {
+				issue = known
+			}
+			if !st.tabHolds(issue.State) {
+				continue
+			}
+		}
+		settled = append(settled, issue)
+	}
+	return settled
 }

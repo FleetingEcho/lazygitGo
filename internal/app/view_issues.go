@@ -47,6 +47,17 @@ type issuesUIState struct {
 	counts      *forge.IssueCounts
 	countsFor   *forge.IssueQuery
 	countsToken uint64
+	// countsMoved is when a change here last moved them, which a server's own
+	// count takes a while to follow.
+	countsMoved time.Time
+
+	// newer are the issues last read on their own, where the list had not
+	// heard of it yet: a list read before a change, or by a server that is
+	// slow to list it, says what was.
+	newer map[int]forge.Issue
+	// aside is the issue on screen once it is none of the list's: closed, it
+	// leaves the open issues, and the page stays on it.
+	aside *forge.Issue
 
 	// detail is of the issue numbered detailFor. It stays on screen while
 	// reading says it is being read again.
@@ -166,11 +177,12 @@ func (a *app) loadIssues() {
 			}
 			st.loading, st.loaded, st.checkedAt = false, true, time.Now()
 			if err != nil {
-				st.items, st.skipped, st.detail = nil, nil, nil
+				st.items, st.skipped, st.detail, st.aside = nil, nil, nil, nil
 				st.unsupported = errors.Is(err, forge.ErrNoIssues)
 				st.err = changeRequestErrorMessage(err)
 				return true
 			}
+			items = a.settledIssues(items)
 			chosen := 0
 			if current, ok := a.selectedIssue(); ok {
 				chosen = current.Number
@@ -183,6 +195,11 @@ func (a *app) loadIssues() {
 				}
 			}
 			st.items, st.skipped, st.next = items, page.Skipped, page.Next
+			if st.aside != nil && st.aside.Number == chosen && !slices.ContainsFunc(items, func(i forge.Issue) bool { return i.Number == chosen }) {
+				st.selected = -1
+				a.loadIssueDetail(false)
+				return true
+			}
 			st.selected = max(0, slices.IndexFunc(items, func(i forge.Issue) bool { return i.Number == chosen }))
 			if len(items) == 0 {
 				st.selected, st.detail = -1, nil
@@ -222,6 +239,9 @@ func (a *app) readIssueCounts(client forge.IssueClient, query forge.IssueQuery) 
 		defer a.recoverBackground()
 		counts, err := client.CountIssues(ctx, query)
 		a.updateChanged(func() bool {
+			if a.issueCountsHeld() {
+				return false
+			}
 			// Without them the tabs are just names.
 			if token != a.issues.countsToken || generation != a.generation || err != nil {
 				return false
@@ -238,8 +258,14 @@ func (a *app) recount(open, closed int) {
 	if c := a.issues.counts; c != nil {
 		moved := *c
 		moved.Open, moved.Closed = max(moved.Open+open, 0), max(moved.Closed+closed, 0)
-		a.issues.counts = &moved
+		a.issues.counts, a.issues.countsMoved = &moved, time.Now()
 	}
+}
+
+// issueCountsHeld says the tabs' numbers are better than what the server would
+// answer: GitHub counts by its search, which hears of a change late.
+func (a *app) issueCountsHeld() bool {
+	return a.issues.counts != nil && time.Since(a.issues.countsMoved) < 2*time.Minute
 }
 
 // issueTabLabel is a state tab's name, with its number when known.
@@ -255,6 +281,10 @@ func (a *app) issueTabLabel(state forge.StateFilter, name string) string {
 	case forge.FilterClosed:
 		count, more = c.Closed, c.MoreClosed
 	}
+	if st := &a.issues; issueStateTabs[st.filter].filter == state && st.loaded && !st.loading && st.err == "" && st.next == "" && len(st.skipped) == 0 {
+		// The whole list is here to be counted.
+		count, more = len(st.items), false
+	}
 	suffix := ""
 	if more {
 		suffix = "+"
@@ -266,14 +296,18 @@ func (a *app) refreshIssues() {
 	if a.issues.loading {
 		return
 	}
-	a.issues.detailFor, a.issues.counts, a.issues.countsFor = 0, nil, nil
-	a.issues.countsToken++
+	a.issues.detailFor = 0
+	if !a.issueCountsHeld() {
+		a.issues.counts, a.issues.countsFor = nil, nil
+		a.issues.countsToken++
+	}
 	a.loadIssues()
 }
 
 func (a *app) chooseIssueFilter() {
 	st := &a.issues
 	st.items, st.skipped, st.selected, st.detail, st.next, st.detailFor = nil, nil, -1, nil, "", 0
+	st.aside = nil
 	st.applied = strings.TrimSpace(st.search)
 	st.list.ScrollTo(0, s.Start)
 	a.loadIssues()
@@ -307,7 +341,7 @@ func (a *app) loadMoreIssues() {
 				listed[issue.Number] = true
 			}
 			items := slices.Clone(st.items)
-			for _, issue := range page.Items {
+			for _, issue := range a.settledIssues(page.Items) {
 				if !listed[issue.Number] {
 					items = append(items, issue)
 				}
@@ -345,22 +379,26 @@ func (a *app) loadIssueCapabilities(client forge.Client) {
 func (a *app) selectedIssue() (forge.Issue, bool) {
 	st := &a.issues
 	if st.selected < 0 || st.selected >= len(st.items) {
+		if st.aside != nil {
+			return *st.aside, true
+		}
 		return forge.Issue{}, false
 	}
 	return st.items[st.selected], true
 }
 
 func (a *app) chooseIssueRow(index int) {
-	if a.issues.selected != index {
-		a.issues.selected = index
-		a.loadIssueDetail(false)
-	}
+	a.issues.selected = index
+	a.loadIssueDetail(false)
 }
 
 // loadIssueDetail reads the chosen issue's conversation. again re-reads the
 // one on screen, which stays there meanwhile.
 func (a *app) loadIssueDetail(again bool) {
 	st := &a.issues
+	if st.selected >= 0 && st.selected < len(st.items) {
+		st.aside = nil
+	}
 	issue, ok := a.selectedIssue()
 	client := a.issueClient()
 	if !ok || client == nil || (!again && st.detailFor == issue.Number && (st.reading || st.detail != nil)) {
@@ -477,6 +515,7 @@ func (a *app) changeIssue(change issueChange) {
 			}
 			if !shown {
 				st.busy = ""
+				a.rereadIssueRow(client, issue)
 				return true
 			}
 			a.loadIssueDetail(true)
@@ -549,8 +588,10 @@ func (a *app) confirmIssueState(issue forge.Issue) {
 				after: func() {
 					if open {
 						a.recount(1, -1)
+						a.markIssue(issue.Number, forge.StateOpen, time.Time{})
 					} else {
 						a.recount(-1, 1)
+						a.markIssue(issue.Number, forge.StateClosed, time.Now())
 					}
 				},
 			})
