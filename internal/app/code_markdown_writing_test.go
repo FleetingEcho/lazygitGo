@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui/mdeditor"
 	"github.com/egoist/mygo/ui/richtext"
 
@@ -218,6 +219,60 @@ func TestCodeMarkdownExportsHTML(t *testing.T) {
 	}
 	if !document.state.Buffer.Modified() {
 		t.Error("exporting cleared the unsaved edits")
+	}
+}
+
+// A PDF is printed of the document with the repository's pictures alone, and a
+// failed one leaves no file.
+func TestCodeMarkdownExportsPDF(t *testing.T) {
+	h := menuTestApp(t)
+	useRealCodeWorkspace(t, h, map[string]string{"guide.md": "# Guide\n\n![in](pic.png)\n\n![web](https://x.y/z.png)\n", "pic.png": "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"})
+	document := openRealCodeDocument(t, h, "guide.md")
+	if err := h.tester.Click("Toggle Markdown preview"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	var page string
+	var failure error
+	print := printMarkdownPage
+	t.Cleanup(func() { printMarkdownPage = print })
+	printMarkdownPage = func(_ context.Context, html string, _ mygo.PDFOptions) ([]byte, error) {
+		page = html
+		return []byte("%PDF-"), failure
+	}
+	for _, step := range []struct {
+		failure error
+		notice  string
+	}{{nil, "Exported as PDF"}, {errors.New("no printer"), "Could not export the document"}} {
+		failure = step.failure
+		dialog := &saveDialog{path: filepath.Join(t.TempDir(), "out.pdf"), done: make(chan struct{})}
+		stubSaveDialog(t, dialog)
+		if step.failure == nil {
+			if err := h.tester.Click("Export"); err != nil {
+				t.Fatal(err)
+			}
+			h.chooseMenuItem(t, "Download as PDF")
+		} else { // the first one's notification covers the button
+			h.app.exportCodeMarkdown(document, document.markdown, markdownAsPDF)
+		}
+		h.waitFor(t, "the notification", func() bool { return containsText(h.texts(), step.notice) })
+		if dialog.opts.DefaultPath != "guide.pdf" {
+			t.Errorf("suggested %q", dialog.opts.DefaultPath)
+		}
+		if data, err := os.ReadFile(dialog.path); step.failure == nil && string(data) != "%PDF-" || step.failure != nil && err == nil {
+			t.Errorf("after %v the file holds %q, %v", step.failure, data, err)
+		}
+	}
+	if strings.Count(page, "data:image/png;base64,") != 1 || strings.Contains(page, `src="https:`) {
+		t.Errorf("the pictures of the printed page: %.300s", page)
+	}
+}
+
+func TestMarkdownPaperFollowsTheRegion(t *testing.T) {
+	for locale, want := range map[string]mygo.PageSize{"en-US": mygo.PageLetter, "es_MX": mygo.PageLetter, "zh-Hans-CN": mygo.PageA4, "en-GB": mygo.PageA4, "ca": mygo.PageA4, "": mygo.PageA4} {
+		if got := markdownPaper(locale).PageSize; got != want {
+			t.Errorf("%q prints on %v, want %v", locale, got, want)
+		}
 	}
 }
 

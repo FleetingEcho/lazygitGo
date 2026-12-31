@@ -420,6 +420,7 @@ var (
 	markdownDownloadIcon = markdownToolbarIcon(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`)
 	markdownFileIcon     = markdownToolbarIcon(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h5"/>`)
 	markdownHTMLIcon     = markdownToolbarIcon(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>`)
+	markdownPDFIcon      = markdownToolbarIcon(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/>`)
 )
 
 func markdownIconButton(icon *ui.SVG, label string, disabled func() bool, run func()) ui.Element {
@@ -446,7 +447,7 @@ func markdownIconsButton(label string, disabled func() bool, draw func(color s.A
 }
 
 // codeMarkdownExportButton opens the ways to take the document elsewhere: the
-// clipboard, a Markdown file and a page of HTML.
+// clipboard, a Markdown file, a page of HTML and a PDF.
 func (a *app) codeMarkdownExportButton(document *codeDocument, state *codeMarkdownEditor) {
 	window := ui.Current()
 	button := markdownIconsButton(tr("Export"), func() bool { return document.loading }, func(color s.Attr) {
@@ -470,7 +471,10 @@ func (a *app) codeMarkdownExportButton(document *codeDocument, state *codeMarkdo
 			a.downloadCodeMarkdown(document.path, state.buffer.String())
 		})
 		toolbarMenuItem(m, "Download as HTML", markdownHTMLIcon, func() {
-			a.exportCodeMarkdown(document, state)
+			a.exportCodeMarkdown(document, state, markdownAsHTML)
+		})
+		toolbarMenuItem(m, "Download as PDF", markdownPDFIcon, func() {
+			a.exportCodeMarkdown(document, state, markdownAsPDF)
 		})
 	}))
 	keepStopArrows(button)

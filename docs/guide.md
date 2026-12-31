@@ -1120,6 +1120,7 @@ Open a Markdown file's preview and choose **Edit in the Markdown preview** to wr
 - **Spelling:** off at first. Turn on **Check spelling** with the gear in the editor's toolbar, or **Settings → Editor → Check spelling in Markdown**, and misspelled words are marked with the system's dictionaries; right-click one for suggestions.
 - **HTML, pictures and videos:** a README's HTML shows as on GitHub, and a video attached there loads as it comes into view. To load each one only when you press it, turn off **Settings → Editor → Load web videos in Markdown**.
 - **Export as HTML**, in the preview's toolbar, saves the document with its unsaved edits as one file with its local pictures in it. Pictures from outside the repository or of a remote one are left out.
+- **Download as PDF**, in the same menu, prints the document for A4 or Letter paper, whichever your region uses. Pictures from the web show as their names.
 - **Lists:** an item moves, copies and deletes with what is nested under it. `Tab` and `Shift+Tab`, or dragging sideways, change its level.
 - **Pictures and files:** drop or paste them, several at once, and choose to copy them beside the document or link them where they are.
 - **Tables** can be sorted by a column, from the table's menu. Rest the pointer on a link to see its real address.
