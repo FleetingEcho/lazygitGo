@@ -304,11 +304,11 @@ func bitbucketCloudQuery(query Query) string {
 	if text := strings.TrimSpace(query.Text); text != "" {
 		clauses = append(clauses, fmt.Sprintf("(title ~ %s OR description ~ %s)", bitbucketQuote(text), bitbucketQuote(text)))
 	}
-	if query.Author != "" {
-		clauses = append(clauses, "author.nickname = "+bitbucketQuote(query.Author))
+	if author := username(query.Author); author != "" {
+		clauses = append(clauses, "author.nickname = "+bitbucketQuote(author))
 	}
-	if query.Reviewer != "" {
-		clauses = append(clauses, "reviewers.nickname = "+bitbucketQuote(query.Reviewer))
+	if reviewer := username(query.Reviewer); reviewer != "" {
+		clauses = append(clauses, "reviewers.nickname = "+bitbucketQuote(reviewer))
 	}
 	if query.SourceBranch != "" {
 		clauses = append(clauses, "source.branch.name = "+bitbucketQuote(query.SourceBranch))
@@ -428,7 +428,7 @@ func (c *cliClient) searchBitbucketServer(ctx context.Context, query Query, filt
 		values.Set("direction", "INCOMING")
 	}
 	role := 0
-	for _, filter := range [][2]string{{"AUTHOR", query.Author}, {"REVIEWER", query.Reviewer}} {
+	for _, filter := range [][2]string{{"AUTHOR", username(query.Author)}, {"REVIEWER", username(query.Reviewer)}} {
 		if filter[1] == "" {
 			continue
 		}
