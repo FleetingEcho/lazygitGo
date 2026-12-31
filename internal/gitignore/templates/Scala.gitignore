@@ -1,0 +1,7 @@
+*.class
+target/
+.bsp/
+.bloop/
+.metals/
+project/metals.sbt
+project/project/

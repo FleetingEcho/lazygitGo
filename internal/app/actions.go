@@ -741,6 +741,8 @@ func (a *app) resetRepositoryState(snapshot repository.Snapshot) {
 	a.savedFilters = savedFilterUI{}
 	a.jjDraft = jjDraft{}
 	a.commitSkipHooks, a.commitSkipAll, a.commitBoxShown = false, false, false
+	a.signOffSaving = false
+	a.dropCommitTemplate()
 	a.graphWork = graphWorkState{}
 	a.resetHistoryChanges()
 	a.shutdownLocalTransfers()

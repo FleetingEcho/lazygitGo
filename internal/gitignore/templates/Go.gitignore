@@ -1,0 +1,13 @@
+# Programs
+*.exe
+*.dll
+*.so
+*.dylib
+# Tests
+*.test
+*.out
+coverage.*
+*.coverprofile
+# Workspace
+go.work
+go.work.sum

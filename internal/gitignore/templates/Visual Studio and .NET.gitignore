@@ -1,0 +1,22 @@
+# The user's own files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+# Output
+[Dd]ebug/
+[Rr]elease/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+artifacts/
+# Tests
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+# Packages
+*.nupkg
+*.snupkg
+**/packages/*
+!**/packages/build/

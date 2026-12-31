@@ -1,0 +1,22 @@
+# Objects
+*.o
+*.obj
+*.ko
+*.elf
+*.d
+*.gch
+*.pch
+# Libraries
+*.a
+*.la
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+# Programs
+*.exe
+*.out
+# Debug files
+*.dSYM/
+*.pdb

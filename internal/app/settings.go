@@ -363,6 +363,9 @@ type appSettings struct {
 	// MarkdownSpelling marks misspelled words in the Markdown editor. Its own
 	// settings have the switch too.
 	MarkdownSpelling bool `json:"markdownSpelling,omitempty"`
+	// CommitSpelling marks misspelled words in commit messages. The context menu
+	// of the message has the switch too.
+	CommitSpelling bool `json:"commitSpelling,omitempty"`
 	// MarkdownWebMediaOff has a video or a sound of the web wait for a press
 	// in the Markdown preview, instead of loading as it comes into view.
 	MarkdownWebMediaOff bool `json:"markdownWebMediaOff,omitempty"`

@@ -1079,6 +1079,8 @@ func (a *app) changesMoreMenu(menu *ui.Menu) {
 		menu.Item(tr(rememberResolutionsLabel + "…")).Disabled(a.actionBusy || a.session == nil).
 			OnClick(handler(a.openRememberResolutions))
 		menu.Separator()
+		menu.Item(tr(ignoreTemplatesLabel + "…")).Tooltip(tr(ignoreTemplatesDetail)).Disabled(!a.canAddIgnoreTemplates()).
+			OnClick(handler(a.openIgnoreTemplates))
 		menu.Submenu(tr("Clean up and discard"), a.changesDiscardMenu)
 		menu.Separator()
 	}
@@ -1164,9 +1166,11 @@ func (a *app) commitBoxMessage() {
 			return a.commitAmend || a.commitSkipHooks || strings.TrimSpace(a.commitBody) != ""
 		})
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
-			input := ui.TextInputBase(bind(&a.commitSummary)).Placeholder(tr("Commit message"))
+			summary := bind(&a.commitSummary)
+			input := ui.TextInputBase(summary).Placeholder(tr("Commit message"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
 			a.splitsPastedMessage(input)
+			a.checksSummary(input, summary.Get)
 			input.Disabled(liveBool(func() bool { return a.amend.loading }))
 			recordedField(input.Element).Label(tr("Commit message")).Tooltip(live(func() string {
 				branch := a.snapshot.Branch
@@ -1243,7 +1247,7 @@ func (a *app) canCommit() bool {
 	if a.mergeInProgress() && hasConflictedFiles(a.snapshot.Files) {
 		return false
 	}
-	return !a.actionBusy && !a.commitBlockedByOperation() && strings.TrimSpace(a.commitSummary) != "" &&
+	return !a.actionBusy && !a.commitBlockedByOperation() && a.commitMessageReady() &&
 		a.commitHasContent()
 }
 
@@ -1792,9 +1796,11 @@ func (a *app) jjCommitBoxMessage() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 		a.commitBoxFold(func() bool { return strings.TrimSpace(a.jjBody()) != "" })
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
-			input := ui.TextInputBase(bindFunc(a.jjTitle, a.editJJTitle)).Placeholder(tr("Description"))
+			title := bindFunc(a.jjTitle, a.editJJTitle)
+			input := ui.TextInputBase(title).Placeholder(tr("Description"))
 			input.OnKey(safeEventBool(a.commitKeyFromText))
 			a.splitsPastedMessage(input)
+			a.checksSummary(input, title.Get)
 			input.Disabled(liveBool(func() bool { return a.actionBusy }))
 			recordedField(input.Element).Label(tr("Description")).
 				Tooltip(tr("Description of the working-copy commit")).

@@ -1,0 +1,12 @@
+# The user's own part of the project settings
+.idea/**/workspace.xml
+.idea/**/tasks.xml
+.idea/**/usage.statistics.xml
+.idea/**/shelf
+.idea/**/dataSources/
+.idea/**/dataSources.local.xml
+.idea/httpRequests
+.idea/caches/
+# Output
+*.iws
+out/

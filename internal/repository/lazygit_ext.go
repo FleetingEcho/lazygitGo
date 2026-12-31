@@ -240,10 +240,13 @@ func (s *gitSession) branchCommits(branch string, limit int) ([]*models.Commit, 
 
 // amendHeadWithMessage rewrites the tip commit with the given message, taking
 // whatever is staged into it. Hooks run unless forceSkipHooks asks otherwise.
-func (s *gitSession) amendHeadWithMessage(summary string, description string, forceSkipHooks bool) error {
+func (s *gitSession) amendHeadWithMessage(summary string, description string, forceSkipHooks, signOff bool) error {
 	args := []string{"git", "commit", "--amend", "--allow-empty"}
 	if forceSkipHooks {
 		args = append(args, "--no-verify")
+	}
+	if signOff {
+		args = append(args, "--signoff")
 	}
 	args = append(args, "-m", summary)
 	if description != "" {

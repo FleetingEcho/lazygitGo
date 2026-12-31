@@ -1,0 +1,22 @@
+# Made by every run
+*.aux
+*.lof
+*.log
+*.lot
+*.fls
+*.out
+*.toc
+*.fmt
+*.synctex.gz
+*.fdb_latexmk
+# Bibliography, index and slides
+*.bbl
+*.bcf
+*.blg
+*.run.xml
+*.idx
+*.ilg
+*.ind
+*.nav
+*.snm
+*.vrb

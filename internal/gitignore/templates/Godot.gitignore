@@ -1,0 +1,8 @@
+# Godot 4
+.godot/
+/android/
+# Godot 3
+.import/
+export.cfg
+# Generated translations
+*.translation

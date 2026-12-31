@@ -19,17 +19,24 @@ type AuthorSource struct {
 	Remotes []string
 	// Accepted is the email the user said is right here, whatever the remotes.
 	Accepted string
+	// SignOff says the commits of this repository get a Signed-off-by line.
+	SignOff bool
+	// Template is commit.template as it is configured, "" when it is not.
+	Template string
 }
 
 // Git ignores a section it does not know. The answer is kept here so that it
 // goes with the repository.
-const acceptedAuthorKey = "lazygitgo.acceptedauthor"
+const (
+	acceptedAuthorKey = "lazygitgo.acceptedauthor"
+	signOffKey        = "lazygitgo.signoff"
+)
 
 // AuthorSource reads the author and where it comes from with one Git command.
 func (s *gitSession) AuthorSource(ctx context.Context) (AuthorSource, error) {
 	source := AuthorSource{GitDir: s.git.RepoPaths.WorktreeGitDirPath()}
 	command, err := s.commandContext(ctx, []string{"git", "config", "--null", "--show-scope", "--show-origin", "--get-regexp",
-		`^(user\.(name|email)|remote\..*\.url|lazygitgo\.acceptedauthor)$`})
+		`^(user\.(name|email)|remote\..*\.url|lazygitgo\.(acceptedauthor|signoff)|commit\.template)$`})
 	if err != nil {
 		return source, err
 	}
@@ -56,6 +63,10 @@ func (s *gitSession) AuthorSource(ctx context.Context) (AuthorSource, error) {
 			}
 		case acceptedAuthorKey:
 			source.Accepted = value
+		case signOffKey:
+			source.SignOff = value == "true"
+		case "commit.template":
+			source.Template = value
 		case "remote.origin.url":
 			source.Remotes = append([]string{value}, source.Remotes...)
 		default:

@@ -1,0 +1,8 @@
+# Output
+.gradle/
+build/
+.kotlin/
+# Keep the sources and the wrapper
+!**/src/main/**/build/
+!**/src/test/**/build/
+!gradle/wrapper/gradle-wrapper.jar

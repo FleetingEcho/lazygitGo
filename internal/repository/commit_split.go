@@ -48,6 +48,8 @@ func (f SplitFile) paths() []string {
 type CommitPart struct {
 	Files   []int
 	Summary string
+	// SignOff adds the Signed-off-by line.
+	SignOff bool
 }
 
 // CommitSplitPlan is a suggested division of the changes.
@@ -286,6 +288,9 @@ func (s *gitSession) commitSplitPart(ctx context.Context, plan CommitSplitPlan, 
 	}
 	// As Commit does it: hooks run, and a commit that began is not cancelled.
 	args := []string{"git", "commit", "-m", strings.TrimSpace(part.Summary)}
+	if part.SignOff {
+		args = append(args, "--signoff")
+	}
 	if output, err := s.cmd.New(args).AddEnvVars(append(env, GitHookJudgedEnv+"=1")...).RunWithOutput(); err != nil {
 		return s.commitError(fmt.Errorf("create commit: %w: %s", err, strings.TrimSpace(output)), output)
 	}

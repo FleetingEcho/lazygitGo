@@ -1,0 +1,15 @@
+# Gradle and build output
+.gradle/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+# This machine
+local.properties
+# Signing keys
+*.jks
+*.keystore

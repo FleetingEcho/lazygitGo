@@ -1,0 +1,8 @@
+# Tools and build output
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+coverage/
+doc/api/

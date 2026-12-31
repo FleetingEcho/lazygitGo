@@ -14,16 +14,17 @@ type AllHooksSkipper interface {
 }
 
 func (s *gitSession) CommitWithoutAnyHooks(ctx context.Context, summary, description string) error {
-	return s.commit(ctx, summary, description, false, skipAllHooks)
+	return s.commit(ctx, CommitRequest{Summary: summary, Description: description, Skip: SkipAllHooks})
 }
 
-// hookSkip is which hooks a commit leaves out.
-type hookSkip int
+// HookSkip is which hooks a commit leaves out.
+type HookSkip int
 
 const (
-	skipNoHooks hookSkip = iota
-	skipCheckHooks
-	skipAllHooks
+	SkipNoHooks HookSkip = iota
+	// SkipCheckHooks leaves out pre-commit and commit-msg, as --no-verify does.
+	SkipCheckHooks
+	SkipAllHooks
 )
 
 // hooksOffVariable holds the value that turns a hook of the configuration off.

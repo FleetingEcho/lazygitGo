@@ -1,0 +1,11 @@
+dist/
+dist-newstyle/
+cabal.project.local
+cabal.project.local~
+.stack-work/
+*.hi
+*.o
+*.hie
+*.prof
+*.hp
+*.eventlog

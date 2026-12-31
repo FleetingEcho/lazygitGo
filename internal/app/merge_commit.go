@@ -37,7 +37,7 @@ func (a *app) seedMergeMessage() {
 	state := a.snapshot.OperationState
 	if state == nil || state.Type != repository.OperationTypeMerge {
 		if a.mergeSeededFor != "" && a.commitSummary+"\n"+a.commitBody == a.mergeSeededText {
-			a.commitSummary, a.commitBody = "", ""
+			a.startCommitMessage()
 		}
 		a.mergeSeededFor, a.mergeSeededText = "", ""
 		return
@@ -46,7 +46,7 @@ func (a *app) seedMergeMessage() {
 		return
 	}
 	a.mergeSeededFor = state.IncomingSHA
-	if strings.TrimSpace(a.commitSummary) != "" || strings.TrimSpace(a.commitBody) != "" {
+	if a.commitWritten() {
 		return
 	}
 	summary, body, _ := strings.Cut(mergeCommitMessage(state.MergeMessage), "\n")

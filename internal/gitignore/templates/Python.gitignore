@@ -1,0 +1,23 @@
+# Caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+# Virtual environments
+.venv/
+venv/
+# Packages
+build/
+dist/
+*.egg-info/
+*.egg
+# Tests
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+# Secrets
+.env

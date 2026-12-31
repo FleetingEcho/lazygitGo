@@ -132,7 +132,7 @@ func (a *app) followCommitAmend() {
 	a.amend.keptHead = "" // the edited words are in the box
 	switch {
 	case !edited || words.empty():
-	case a.commitWords().empty():
+	case !a.commitWritten():
 		a.setCommitWords(words)
 	default:
 		var parts []string
@@ -285,6 +285,7 @@ func (a *app) skippedHooksSelect(disabled func() bool) {
 func (a *app) commitOptionTicks() {
 	ui.Row().Style(s.Align(s.Center), s.Gap(16), s.MinWidth(0), s.Wrap(true)).Children(func() {
 		a.commitAmendCheckbox()
+		a.commitSignOffCheckbox()
 		a.commitSkipHooksCheckbox()
 	})
 }
@@ -367,7 +368,9 @@ func (a *app) commitBoxDetails(body *ui.Signal[string], disabled func() bool, op
 			ui.Box().Style(s.Height(1), s.NoShrink(true), s.Margin(0, 0, 0, indent), s.Background(s.Palette.Border))
 		}
 		line()
-		ui.TextAreaBase(body).Placeholder(tr("Description (optional)")).Label(tr("Commit description")).
+		details := ui.TextAreaBase(body).Placeholder(a.descriptionHint("Description (optional)"))
+		a.checksBody(details, body.Get)
+		details.Label(tr("Commit description")).
 			Style(s.Dynamic(func() s.Attr { return s.Height(height()) }), s.NoShrink(true), s.MinWidth(0), s.Margin(0, 0, 0, indent), s.Padding(2, 0), s.BorderWidth(0), s.Background(s.Transparent)).
 			Disabled(liveBool(disabled))
 		line()

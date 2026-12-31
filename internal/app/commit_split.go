@@ -187,7 +187,7 @@ func (a *app) runCommitSplit() {
 	var parts []repository.CommitPart
 	var stage []repository.File
 	for _, part := range state.parts {
-		parts = append(parts, repository.CommitPart{Files: slices.Clone(part.files), Summary: strings.TrimSpace(part.summary.Peek())})
+		parts = append(parts, repository.CommitPart{Files: slices.Clone(part.files), Summary: strings.TrimSpace(part.summary.Peek()), SignOff: a.signsOff()})
 		for _, i := range part.files {
 			stage = append(stage, repository.File{Path: plan.Files[i].Path})
 		}

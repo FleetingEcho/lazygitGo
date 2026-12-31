@@ -1260,6 +1260,10 @@ type app struct {
 	// commitSkipHooks makes the next commit without the hooks that check it,
 	// and commitSkipAll without any. They are for one commit.
 	commitSkipHooks, commitSkipAll bool
+	commitTemplate                 commitTemplateState
+	// signOffSaving is set while the choice to sign off is written.
+	signOffSaving                 bool
+	summarySpelling, bodySpelling textSpelling
 	// commitBoxShown opens the commit box for a description that was pasted,
 	// until the commit is made or the box is folded.
 	commitBoxShown bool

@@ -25,15 +25,14 @@ func squashSubjects(message string) []string {
 // commit's own subject, or the branch's name over a list of its commits.
 func (a *app) seedSquashMessage(branch, message string) {
 	a.leaveCommitAmend() // the message is for a commit of its own
-	if strings.TrimSpace(a.commitSummary) != "" || strings.TrimSpace(a.commitBody) != "" {
+	if a.commitWritten() {
 		return
 	}
 	switch subjects := squashSubjects(message); len(subjects) {
 	case 0:
 	case 1:
-		a.commitSummary = subjects[0]
+		a.setCommitWords(commitWords{summary: subjects[0]})
 	default:
-		a.commitSummary = "Squash merge " + branch
-		a.commitBody = "- " + strings.Join(subjects, "\n- ")
+		a.setCommitWords(commitWords{"Squash merge " + branch, "- " + strings.Join(subjects, "\n- ")})
 	}
 }

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -95,7 +94,7 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 	if skipHooks && a.commitAmend {
 		return // the message is the last commit's, not one for a new commit
 	}
-	if a.actionBusy || strings.TrimSpace(a.commitSummary) == "" || !a.commitHasContent() ||
+	if a.actionBusy || !a.commitMessageReady() || !a.commitHasContent() ||
 		a.mergeInProgress() && hasConflictedFiles(a.snapshot.Files) {
 		a.sayWhyNoCommit()
 		return
@@ -107,28 +106,25 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 	if amend {
 		message = trf("Amended %s", summary)
 	}
-	skipAll := a.skipsHooks() && a.commitSkipAll
+	request := repository.CommitRequest{Summary: summary, Description: body, Amend: amend, SignOff: a.signsOff()}
+	switch {
+	case a.skipsHooks() && a.commitSkipAll:
+		request.Skip = repository.SkipAllHooks
+	case skipHooks:
+		request.Skip = repository.SkipCheckHooks
+	}
 	run := func() {
 		a.beginRepositoryActionMessage(message, "", func(ctx context.Context, session repository.Session) error {
-			if skipAll {
-				all, ok := session.(repository.AllHooksSkipper)
-				if !ok {
-					return errors.ErrUnsupported
-				}
-				return all.CommitWithoutAnyHooks(ctx, summary, body)
-			}
-			if skipHooks {
-				return requireChangesSession(session).CommitWithoutHooks(ctx, summary, body)
-			}
-			return requireChangesSession(session).Commit(ctx, summary, body, amend)
+			return commitWith(ctx, session, request)
 		}, func() {
 			if a.commitAmend {
 				a.finishCommitAmend()
 			} else {
-				a.setCommitWords(commitWords{})
+				a.startCommitMessage()
 			}
 			a.showCommitForm = false
-			a.commitSkipHooks, a.commitSkipAll, a.commitBoxShown = false, false, false
+			a.commitTemplate.stale = true
+			a.commitSkipHooks, a.commitSkipAll = false, false
 		})
 	}
 	// The app's own pre-commit hooks look at the message and the staged
@@ -138,7 +134,7 @@ func (a *app) commitStaged(skipHooks, amendLast bool) {
 			run()
 			return
 		}
-		a.guardCommit(summary, body, run)
+		a.guardCommit(summary, a.signedOffBody(body), run)
 	}
 	// The question comes at once. The check reads everything staged, which
 	// takes seconds in a large repository, and runs after the answer.
@@ -767,6 +763,7 @@ func (a *app) commitFormModal() {
 				}
 				summary = textInput(title).Placeholder(tr("Describe the change"))
 				a.splitsPastedMessage(summary)
+				a.checksSummary(summary, title.Get)
 				summary.Disabled(liveBool(func() bool { return a.amend.loading }))
 				recordedField(summary.Element).Label(tr("Summary")).AutoFocus().
 					DescribeShortcut(ui.ShortcutDescriptor{ID: "changes/commit-staged", Label: tr("Commit the staged changes")}, 0, ui.KeyEnter)
@@ -774,7 +771,9 @@ func (a *app) commitFormModal() {
 					a.commitFromForm()
 				}))
 				a.commitSummaryCounter()
-				textArea(body).Placeholder(tr("Optional details")).Label(tr("Description")).Style(s.Height(240)).
+				details := textArea(body).Placeholder(a.descriptionHint("Optional details"))
+				a.checksBody(details, body.Get)
+				details.Label(tr("Description")).Style(s.Height(240)).
 					Disabled(liveBool(func() bool { return a.amend.loading }))
 				a.identityWarningView()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {

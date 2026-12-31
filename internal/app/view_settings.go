@@ -1684,6 +1684,11 @@ func (a *app) builtInEditorPreferenceSettings() {
 			a.settings.MarkdownSpelling = on
 			a.settingsChanged()
 		}))
+	settingsSwitch("Check spelling in commit messages", "Marks misspelled words in commit messages with the system's dictionaries, where the system has them. Right-click the message for suggestions.",
+		bindFunc(func() bool { return a.settings.CommitSpelling }, func(on bool) {
+			a.settings.CommitSpelling = on
+			a.settingsChanged()
+		}))
 	settingsSwitch("Load web videos in Markdown", "Loads the videos and sounds a Markdown file has on the web, such as GitHub's, as they come into view. When off, each loads when you press it.",
 		bindFunc(func() bool { return !a.settings.MarkdownWebMediaOff }, func(on bool) {
 			a.settings.MarkdownWebMediaOff = !on

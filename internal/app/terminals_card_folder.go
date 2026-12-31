@@ -219,10 +219,10 @@ func (a *app) writesUnsent() bool {
 		return slices.ContainsFunc(texts, func(text string) bool { return strings.TrimSpace(text) != "" })
 	}
 	if a.commitAmend {
-		if !a.amend.draft.empty() || !a.amend.loading && !a.commitWords().same(a.amend.filled) {
+		if !a.amend.draft.empty() && !a.amend.draft.same(a.commitTemplate.words) || !a.amend.loading && !a.commitWords().same(a.amend.filled) {
 			return true
 		}
-	} else if message := a.commitSummary + "\n" + a.commitBody; written(message) && message != a.mergeSeededText {
+	} else if message := a.commitSummary + "\n" + a.commitBody; a.commitWritten() && message != a.mergeSeededText {
 		return true
 	}
 	cr := &a.changeRequests

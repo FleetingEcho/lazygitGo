@@ -49,6 +49,7 @@ func (a *app) loadUserIdentity() {
 				a.userBanner.name, a.userBanner.email = source.Name, source.Email
 				a.userBanner.source, a.userBanner.read = source, true
 				a.judgeIdentity()
+				a.followCommitTemplate()
 			}
 		})
 	}()

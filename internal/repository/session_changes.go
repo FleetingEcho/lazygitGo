@@ -182,18 +182,19 @@ func (s *gitSession) UnstageFiles(ctx context.Context, files []File) error {
 }
 
 func (s *gitSession) Commit(ctx context.Context, summary string, description string, amend bool) error {
-	return s.commit(ctx, summary, description, amend, skipNoHooks)
+	return s.commit(ctx, CommitRequest{Summary: summary, Description: description, Amend: amend})
 }
 
 // CommitWithoutHooks commits the staged changes the way Commit does but passes
 // --no-verify, so the pre-commit and commit-msg hooks do not run. It is only
 // ever reached from an action that says so; Commit never skips hooks.
 func (s *gitSession) CommitWithoutHooks(ctx context.Context, summary string, description string) error {
-	return s.commit(ctx, summary, description, false, skipCheckHooks)
+	return s.commit(ctx, CommitRequest{Summary: summary, Description: description, Skip: SkipCheckHooks})
 }
 
-func (s *gitSession) commit(ctx context.Context, summary string, description string, amend bool, skip hookSkip) error {
-	skipHooks := skip != skipNoHooks
+func (s *gitSession) commit(ctx context.Context, request CommitRequest) error {
+	summary, description, amend := request.Summary, request.Description, request.Amend
+	skipHooks := request.Skip != SkipNoHooks
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -212,7 +213,7 @@ func (s *gitSession) commit(ctx context.Context, summary string, description str
 	}
 	return s.withWorkspaceMutation(ctx, OperationCommit, summaryLabel, true, func() error {
 		if amend {
-			if err := s.amendHeadWithMessage(summary, description, false); err != nil {
+			if err := s.amendHeadWithMessage(summary, description, false, request.SignOff); err != nil {
 				return fmt.Errorf("amend commit: %w", s.commitError(err, err.Error()))
 			}
 			return nil
@@ -220,7 +221,7 @@ func (s *gitSession) commit(ctx context.Context, summary string, description str
 		// Build the command directly: lazygit's optional SkipHookPrefix must
 		// never turn into --no-verify. Once this command begins it is not cancelled.
 		args, env := []string{"git"}, []string{GitHookJudgedEnv + "=1"}
-		if skip == skipAllHooks {
+		if request.Skip == SkipAllHooks {
 			options, err := s.noHooksConfig()
 			if err != nil {
 				return err
@@ -230,6 +231,9 @@ func (s *gitSession) commit(ctx context.Context, summary string, description str
 		args = append(args, "commit")
 		if skipHooks {
 			args = append(args, "--no-verify")
+		}
+		if request.SignOff {
+			args = append(args, "--signoff")
 		}
 		args = append(args, "-m", summary)
 		if description != "" {
