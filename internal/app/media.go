@@ -31,11 +31,15 @@ type mediaPreview struct {
 	// digest lets quiet reloads compare pictures without retaining their
 	// encoded bytes for the life of the preview.
 	digest [sha256.Size]byte
+	// zoom is how an editor shows it. A comparison has one for both sides.
+	zoom imageZoom
 }
 
 type mediaReview struct {
 	old mediaPreview
 	new mediaPreview
+	// zoom is shared by both sides, to compare the same part of them.
+	zoom imageZoom
 }
 
 func sameMediaReview(a, b *mediaReview) bool {
@@ -104,18 +108,19 @@ func mediaReviewView(media *mediaReview, path string) {
 	if media == nil {
 		return
 	}
+	zoomer := newImageZoomer(&media.zoom)
 	ui.Row().Style(s.Grow(1), s.Gap(12)).Children(func() {
-		mediaSideView("Before", path, media.old)
-		mediaSideView("After", path, media.new)
+		mediaSideView("Before", path, &media.old, zoomer)
+		mediaSideView("After", path, &media.new, zoomer)
 	})
 }
 
-func mediaSideView(label, path string, preview mediaPreview) {
+func mediaSideView(label, path string, preview *mediaPreview, zoomer imageZoomer) {
 	ui.Column().Style(mediaPaneStyle, s.Gap(6), s.Padding(8)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(tr(label)).Style(s.FontWeight(s.Bold), s.Grow(1))
 			if preview.width > 0 {
-				ui.Textf("%d × %d", preview.width, preview.height).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+				zoomer.size(preview)
 			}
 		})
 		switch {
@@ -130,8 +135,7 @@ func mediaSideView(label, path string, preview mediaPreview) {
 			}
 			mediaMessage("Preview unavailable", problem)
 		default:
-			ui.Image(preview.bitmap).Fit(ui.Contain).Role(ui.RoleImage).
-				Label(trf("%s image: %s", tr(label), path)).Style(mediaPaneStyle)
+			zoomer.image(preview, trf("%s image: %s", tr(label), path))
 		}
 	})
 }
@@ -150,10 +154,9 @@ func mediaMessage(title, detail string) {
 func binaryFileView(path string, preview *mediaPreview, controls func()) {
 	ui.Column().Style(mediaPaneStyle, s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.Padding(8)).Children(func() {
 		if preview != nil && preview.bitmap != nil {
-			ui.Image(preview.bitmap).Fit(ui.Contain).Role(ui.RoleImage).Label(path).Style(mediaPaneStyle)
-			if preview.width > 0 {
-				ui.Textf("%d × %d", preview.width, preview.height).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
-			}
+			zoomer := newImageZoomer(&preview.zoom)
+			zoomer.image(preview, path)
+			zoomer.size(preview)
 		}
 		ui.Text(tr("This file is binary and cannot be edited here.")).
 			Style(s.TextColor(s.Palette.TextMuted), s.TextAlign(s.Center))
