@@ -1097,6 +1097,8 @@ func (a *app) changesCommitMenu(menu *ui.Menu) {
 	menu.Item(tr("Commit without hooks")).Tooltip(tr("Commit the staged changes without running the pre-commit and commit-msg hooks")).
 		Disabled(!a.canCommit() || a.commitAmend).OnClick(handler(a.beginCommitWithoutHooks))
 	menu.Separator()
+	menu.Item(tr(commitTemplateLabel + "…")).Tooltip(tr(commitTemplateDetail)).Disabled(!a.canEditCommitTemplate()).
+		OnClick(handler(a.openCommitTemplateForm))
 	menu.Item(tr("Absorb staged changes")).Tooltip(tr("Put each staged change into the commit that last touched those lines, after a preview")).
 		Disabled(stashUnavailable).OnClick(handler(a.openAbsorb))
 	menu.Item(tr(commitSplitLabel)).Tooltip(tr(commitSplitDetail)).

@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mdeditor"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestSignOffTickIsKeptAndSignsCommits(t *testing.T) {
@@ -233,4 +236,178 @@ func TestIgnoreTemplatesAreChosenAndAdded(t *testing.T) {
 	h.waitFor(t, "the note on what is there", func() bool {
 		return slices.ContainsFunc(a.picker.found, func(item pickItem) bool { return item.name == "Node" && item.detail == "Already in .gitignore" })
 	})
+}
+
+func TestCommitTemplateIsWrittenInTheApp(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+	h, git := amendHarness(t)
+	a := h.app
+	h.waitFor(t, "the author", func() bool { return a.userBanner.read })
+	a.openCommitForm(false)
+	h.refresh()
+	h.refresh()
+	open := func() {
+		t.Helper()
+		if err := h.tester.Click("Commit template"); err != nil {
+			t.Fatal(err)
+		}
+		h.waitFor(t, "the template", func() bool { return a.templateForm.open && !a.templateForm.loading })
+		h.refresh()
+	}
+	open()
+	// A press beside the form closes it alone.
+	h.tester.ClickAt(ui.Point{X: 20, Y: 780})
+	h.refresh()
+	if a.templateForm.open || !a.showCommitForm {
+		t.Fatalf("after a press outside the forms are open: %v, %v", a.templateForm.open, a.showCommitForm)
+	}
+	open()
+	h.tester.Type("KEY: ")
+	h.refresh()
+	examples := func() {
+		t.Helper()
+		if err := h.tester.Click("Template examples"); err != nil {
+			t.Fatal(err)
+		}
+		h.refresh()
+		h.refresh()
+	}
+	shows := func(part string) bool {
+		return slices.ContainsFunc(h.texts(), func(text string) bool { return strings.Contains(text, part) })
+	}
+	examples()
+	if shows("ParseHeader-8") {
+		t.Error("an example is unfolded from the start")
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "commit-template-list", h.tester)
+	}
+	if err := h.tester.Click("Go"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.refresh()
+	if !shows("ParseHeader-8") {
+		t.Error("the example does not unfold")
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "commit-template-examples", h.tester)
+	}
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	if a.templateForm.examples || !a.templateForm.open {
+		t.Error("Escape closes more or less than the examples")
+	}
+	examples()
+	if err := h.tester.Click("Git"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.refresh()
+	if shows("ParseHeader-8") {
+		t.Error("two examples are unfolded")
+	}
+	if err := h.tester.Click("Use this example"); err != nil {
+		t.Fatal(err)
+	}
+	h.refresh()
+	h.refresh()
+	if got := a.templateForm.draft().text; !a.templateForm.open || !strings.HasPrefix(got, "\n# area: what changes") {
+		t.Errorf("the example was used as %q", got)
+	}
+	h.tester.Key(ui.Ctrl, ui.KeyZ)
+	h.refresh()
+	if got := a.templateForm.draft().text; got != "KEY: " {
+		t.Errorf("Undo brings back %q", got)
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "commit-template-form", h.tester)
+	}
+	if err := h.tester.Click("Save"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "the filled message", func() bool { return !a.templateForm.open && a.commitSummary == "KEY: " })
+	if !a.showCommitForm {
+		t.Error("the commit form closed with the template's")
+	}
+	// Escape closes only the template's form.
+	open()
+	if !a.templateForm.draft().Configured {
+		t.Error("the saved template is not shown as in use")
+	}
+	h.tester.Key(0, ui.KeyEscape)
+	h.refresh()
+	if a.templateForm.open || !a.showCommitForm {
+		t.Errorf("after Escape the forms are open: %v, %v", a.templateForm.open, a.showCommitForm)
+	}
+	open()
+	if err := h.tester.Click("Turn off"); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(t, "an empty message", func() bool { return !a.templateForm.open && a.commitSummary == "" && a.commitTemplate.configured == "" })
+	if got := git("config", "--default", "none", "--get", "commit.template"); got != "none" {
+		t.Errorf("the template is still %q", got)
+	}
+}
+
+func TestCommitSpellingIsOffUntilSettingsTurnItOn(t *testing.T) {
+	h, _ := amendHarness(t)
+	a := h.app
+	if a.settings.CommitSpelling {
+		t.Fatal("spelling is checked from the start")
+	}
+	a.trySetting(settingsPageEditor, "Check spelling in commit messages")
+	for range 5 {
+		h.refresh()
+		h.tester.Advance(time.Second)
+	}
+	if err := h.tester.Click("Check spelling in commit messages"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.settings.CommitSpelling {
+		t.Error("the switch in Settings does nothing")
+	}
+}
+
+func TestTemplateExamplesLeaveNoHintInTheCommit(t *testing.T) {
+	h, git := amendHarness(t)
+	a := h.app
+	h.waitFor(t, "the author", func() bool { return a.userBanner.read })
+	session := a.session.(interface {
+		repository.CommitTemplateFileSession
+		repository.CommitRequestSession
+	})
+	for _, example := range templateExamples {
+		if err := session.SaveCommitTemplate(t.Context(), false, example.template); err != nil {
+			t.Fatal(err)
+		}
+		got, err := session.CommitTemplate(t.Context())
+		if err != nil || got.Summary != "" || got.Guide == "" || strings.Contains(got.Description, "#") {
+			t.Errorf("%s: %+v, %v", example.name, got, err)
+		}
+		for _, text := range []string{example.template, example.message} {
+			for line := range strings.Lines(text) {
+				if len([]rune(line)) > 80 {
+					t.Errorf("%s has a long line: %q", example.name, line)
+				}
+			}
+		}
+	}
+	// The last template has headings, so its hints stand below the description.
+	git("config", "commit.template", ".git/commit-template")
+	a.commitTemplate.stale = true
+	a.loadUserIdentity()
+	h.waitFor(t, "the template", func() bool { return strings.HasPrefix(a.commitBody, "Summary:") })
+	a.openCommitForm(false)
+	h.refresh()
+	h.refresh()
+	if !slices.ContainsFunc(h.texts(), func(text string) bool { return strings.Contains(text, "[ANDROID|GENERAL|IOS|INTERNAL]") }) {
+		t.Error("the hints do not show")
+	}
+	if dir := os.Getenv("MYGO_SHOTS"); dir != "" {
+		saveScreenshot(t, dir, "commit-template-hints", h.tester)
+	}
 }

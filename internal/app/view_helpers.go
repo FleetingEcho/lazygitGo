@@ -1212,6 +1212,7 @@ func (a *app) closeAllForms() {
 	a.closeGitReady()
 	a.showCommitForm = false
 	a.showCommitPattern = false
+	a.closeCommitTemplateForm()
 	a.showBranchForm = false
 	a.branchTools.noteOpen = false
 	a.closeBranchMergeCheck()
@@ -1289,6 +1290,7 @@ func (a *app) openFormName(inline bool) string {
 		{a.historyChanges.open, "historyChanges"},
 		{!inline && a.showCommitForm, "showCommitForm"},
 		{a.showCommitPattern, "showCommitPattern"},
+		{a.templateForm.open, "commitTemplateForm"},
 		{a.showBranchForm, "showBranchForm"},
 		{a.branchTools.noteOpen, "branchNote"},
 		{a.memoryDetails.terminals, "terminalsUse"},

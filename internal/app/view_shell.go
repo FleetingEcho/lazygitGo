@@ -289,6 +289,8 @@ func (a *app) pageDialogs(overlayTopInset s.Attr) {
 	a.remoteWebURLFormModal()
 	a.commitFormModal()
 	a.commitPatternModal()
+	a.commitTemplateModal()
+	a.templateExamplesModal()
 	a.tagFormModal()
 	a.worktreeFormModal()
 	a.worktreeMoveFormModal()
@@ -1326,6 +1328,7 @@ func (a *app) setWorkspaceTab(tab int) {
 	a.readShownSection()
 	a.showCommitForm = false
 	a.showCommitPattern = false
+	a.closeCommitTemplateForm()
 	if isCommitSection(tab) {
 		commits := a.visibleCommits()
 		// The first page can finish loading while another section is open.

@@ -744,7 +744,8 @@ func (a *app) repositoryPath(path string) string {
 // It shares the box's summary, so what was typed there carries over and back.
 func (a *app) commitFormModal() {
 	ui.Show(live(func() bool { return a.workspaceTab == sectionChanges }), func() {
-		a.repositoryFormModalWith(&a.showCommitForm, 680, "Create commit", "A summary line and an optional description.",
+		covered := func() bool { return a.templateForm.open || a.showCommitPattern }
+		a.repositoryFormModalUnder(&a.showCommitForm, covered, 680, "Create commit", "A summary line and an optional description.",
 			commitIcon, func() {
 				var summary *ui.TextInputElement
 				// A chosen type is an edit of the field: it hands the keyboard
@@ -754,9 +755,7 @@ func (a *app) commitFormModal() {
 					summary.ReplaceText(0, math.MaxInt, text)
 				})
 				jj := a.jjMode()
-				if !jj {
-					a.commitOptionTicks()
-				}
+				a.commitFormOptions()
 				title, body := bind(&a.commitSummary), bind(&a.commitBody)
 				if jj {
 					title, body = bindFunc(a.jjTitle, a.editJJTitle), bindFunc(a.jjBody, a.editJJBody)
@@ -775,6 +774,7 @@ func (a *app) commitFormModal() {
 				a.checksBody(details, body.Get)
 				details.Label(tr("Description")).Style(s.Height(240)).
 					Disabled(liveBool(func() bool { return a.amend.loading }))
+				a.commitTemplateHints(body.Get)
 				a.identityWarningView()
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(tr("Esc closes this form")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))

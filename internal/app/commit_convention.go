@@ -143,8 +143,6 @@ func (a *app) commitSummaryCounter() {
 			ui.Text(tr("Summary says what changed; the description says why.")).Style(s.TextColor(s.Palette.TextMuted), smallText(1))
 		})
 		ui.Spacer()
-		flatIconButton("Commit format check", tr("Check summaries against this repository's own pattern"), filterIcon, 13, 4,
-			nil, a.openCommitPattern)
 		length := live(func() int { return summaryLength(a.commitTitle()) })
 		ui.Text(func() string { return fmt.Sprintf("%d/%d", length(), commitSummaryLimit) }).Style(smallText(1), s.Dynamic(func() s.Attr {
 			if length() > commitSummaryLimit {

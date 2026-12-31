@@ -119,6 +119,16 @@ func (a *app) descriptionHint(usual string) func() string {
 	})
 }
 
+// commitTemplateHints shows the template's comments below the description, once
+// it has words in it and no longer shows them itself.
+func (a *app) commitTemplateHints(body func() string) {
+	ui.Show(live(func() bool { return a.commitTemplate.guide != "" && !a.jjMode() && body() != "" }), func() {
+		ui.ScrollView().Label(tr("Hints of the commit template")).Style(s.Width(s.Fill), s.MaxHeight(130), s.Shrink(1), s.MinHeight(0)).Children(func() {
+			ui.Text(live(func() string { return a.commitTemplate.guide })).Selectable().Style(s.TextColor(s.Palette.TextMuted), smallText(1))
+		})
+	})
+}
+
 // signsOff says new commits here get a Signed-off-by line. It is kept with the
 // repository: a project asks for it on every commit or on none.
 func (a *app) signsOff() bool { return a.userBanner.source.SignOff && !a.jjMode() }

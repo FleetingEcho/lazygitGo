@@ -1261,6 +1261,7 @@ type app struct {
 	// and commitSkipAll without any. They are for one commit.
 	commitSkipHooks, commitSkipAll bool
 	commitTemplate                 commitTemplateState
+	templateForm                   commitTemplateForm
 	// signOffSaving is set while the choice to sign off is written.
 	signOffSaving                 bool
 	summarySpelling, bodySpelling textSpelling

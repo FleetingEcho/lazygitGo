@@ -221,6 +221,14 @@ func (a *app) pageKeys(bind keyBinder) {
 		// Ahead of navigation/back, and the other keys stay as they are.
 		bind(0, ui.KeyEscape, shortcut("picker/restore", "Escape", tr("Bring Home back")), func() { a.homeCleared = false })
 	}
+	if a.templateForm.examples {
+		bind(0, ui.KeyEscape, shortcut("changes/close-template-examples", "Escape", tr("Close")), func() { a.templateForm.examples = false })
+		return
+	}
+	if a.templateForm.open {
+		bind(0, ui.KeyEscape, shortcut("changes/cancel-commit-template", "Escape", tr("Cancel")), a.closeCommitTemplateForm)
+		return
+	}
 	if a.showCommitPattern {
 		bind(0, ui.KeyEscape, shortcut("changes/cancel-commit-pattern", "Escape", tr("Cancel")), func() { a.showCommitPattern = false })
 		return

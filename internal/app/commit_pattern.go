@@ -72,6 +72,22 @@ func (a *app) summaryMissesPattern() bool {
 	return re != nil && summary != "" && !re.MatchString(summary)
 }
 
+// commitFormOptions are the ticks of the commit form, with the settings of the
+// message at the end of their row. jj has no ticks.
+func (a *app) commitFormOptions() {
+	ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinWidth(0)).Children(func() {
+		ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			if !a.jjMode() {
+				a.commitOptionTicks()
+			}
+		})
+		ui.Row().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
+			a.commitTemplateButton()
+			flatIconButton("Commit format check", tr("Check summaries against this repository's own pattern"), checkCircleIcon, 14, 4, nil, a.openCommitPattern)
+		})
+	})
+}
+
 // openCommitPattern opens the pattern modal on the pattern in force.
 func (a *app) openCommitPattern() {
 	a.commitPatternDraft = a.commitPattern()
@@ -93,7 +109,7 @@ func (a *app) applyCommitPattern() {
 // should follow, and check it against the summary they are typing.
 func (a *app) commitPatternModal() {
 	a.repositoryFormModal(&a.showCommitPattern, 620, "Commit format check",
-		"Warn when a summary does not match this repository's pattern. It never blocks a commit.", filterIcon, func() {
+		"Warn when a summary does not match this repository's pattern. It never blocks a commit.", checkCircleIcon, func() {
 			valid := func() bool { _, err := compileCommitPattern(a.commitPatternDraft); return err == nil }
 			field := textInput(bind(&a.commitPatternDraft)).Placeholder(conventionalCommitPattern)
 			field.OnSubmit(handler(a.applyCommitPattern))
