@@ -62,15 +62,23 @@ type paletteHistoryStore struct {
 	Entries []paletteHistoryEntry `json:"entries"`
 }
 
-type paletteHistoryState struct {
+// paletteHistoryFile is the history as it is kept, one for all windows, or one
+// would write over what another added.
+type paletteHistoryFile struct {
 	paletteHistoryStore
 	loaded     bool
 	loadFailed bool
+	loadErr    string
 	rewrite    bool
 	path       string
 	nextID     uint64
-	open       bool
-	filter     string
+}
+
+// paletteHistoryState is the history as one window shows it.
+type paletteHistoryState struct {
+	*paletteHistoryFile
+	open   bool
+	filter string
 	// kind narrows the list to one kind of entry, such as the line histories a
 	// dialog asked to see; empty shows every kind.
 	kind      string
@@ -90,6 +98,9 @@ func (s *shell) loadPaletteHistory(a *app) {
 	h := &s.palette.history
 	dir := a.dataDir()
 	if h.loaded {
+		if h.loadFailed && h.err == "" {
+			h.err = h.loadErr
+		}
 		return
 	}
 	h.loaded = true
@@ -105,6 +116,7 @@ func (s *shell) loadPaletteHistory(a *app) {
 		if !errors.Is(err, os.ErrNotExist) {
 			h.loadFailed = true
 			h.err = safeError(err)
+			h.loadErr = h.err
 			return
 		}
 	}
@@ -669,12 +681,23 @@ func (s *shell) recallPaletteHistory(entry paletteHistoryEntry) {
 		return
 	}
 	if entry.Workspace != "" && entry.Workspace != paletteHistoryWorkspace(a) {
-		for index, tab := range s.tabs {
-			if tab != nil && tab.app != nil && paletteHistoryWorkspace(tab.app) == entry.Workspace {
-				s.activate(index)
-				a = tab.app
-				break
+		for _, tab := range s.allTabs() {
+			if tab == nil || tab.app == nil || paletteHistoryWorkspace(tab.app) != entry.Workspace {
+				continue
 			}
+			w := s.windowOf(tab)
+			s.activateTab(tab)
+			if w != s {
+				// It runs where the repository is.
+				s.closeCommandPalette(false)
+				w.update(func() {
+					w.openCommandPalette()
+					w.recallPaletteHistory(entry)
+				})
+				return
+			}
+			a = tab.app
+			break
 		}
 		if entry.Workspace != paletteHistoryWorkspace(a) {
 			h.err = tr("Open the original workspace to run this again")

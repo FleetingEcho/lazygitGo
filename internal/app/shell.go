@@ -285,6 +285,14 @@ type shell struct {
 	// others stay: what was under way for it goes on in the one in front.
 	context *ui.Context
 	gone    atomic.Bool
+	// closeWindow closes the window as its close button does, nil without one.
+	closeWindow func()
+	// windowSlot is the number the window's place is remembered by, 0 for the
+	// first. windowAt is where a new one goes that has no such place.
+	windowSlot int
+	windowAt   *mygo.Point
+	// awaited says that the window came back with the app and is not shown yet.
+	awaited bool
 
 	// crash is a fault caught while drawing the chrome. The title bar falls
 	// back to a safe screen rather than taking the window with it.
@@ -317,6 +325,7 @@ func newShellIn(shared *sharedState) *shell {
 	// Tests without a native window retain their update collector. The real
 	// window replaces this with one that does not set the revision itself.
 	s.postMain = func(fn func()) { s.update(fn) }
+	s.palette.history.paletteHistoryFile = &shared.paletteHistory
 	s.windows = append(s.windows, s)
 	s.front.CompareAndSwap(nil, s)
 	return s

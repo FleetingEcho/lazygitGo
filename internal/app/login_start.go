@@ -91,6 +91,9 @@ func startedAtLogin(path string) bool { return path == "" && mygo.App.WasOpenedA
 func settleLoginStart(window interface{ ShowInactive() }) {
 	if !trayReady {
 		window.ShowInactive()
+		if appShell != nil {
+			appShell.front.Load().showAwaited()
+		}
 		return
 	}
 	hideApplication()

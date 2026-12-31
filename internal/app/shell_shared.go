@@ -30,6 +30,15 @@ type sharedState struct {
 
 	nextTabID uint64
 
+	// paletteHistory is what was run from the command palette, in any window.
+	paletteHistory paletteHistoryFile
+	// openBeside makes another window near one, not shown yet and without tabs;
+	// slot is as windowSlot, below 0 for a free one. It is a seam, as outside
+	// tells of the UI thread with no window's update running, where windows are
+	// made and closed.
+	openBeside func(near *shell, slot int) *shell
+	outside    func(fn func())
+
 	// workbenchMemory is what the Workbench page reopens with: its search, view,
 	// filters and chosen rows survive closing the tab.
 	workbenchMemory workbenchMemory
@@ -88,6 +97,8 @@ func newSharedState(opener repositoryOpener) *sharedState {
 		checkForUpdates:       func() {},
 		settings:              defaultSettings(),
 		settingsLoaded:        true,
+		openBeside:            openWindowBeside,
+		outside:               func(fn func()) { fn() },
 		notificationHistories: make(map[string]*notificationHistory),
 	}
 	update := func(fn func()) { c.front.Load().update(fn) }
@@ -143,6 +154,8 @@ func (s *shell) anyWindowShown() bool {
 // comeForward shows the window and gives it the focus.
 func (s *shell) comeForward() {
 	s.used()
+	s.awaited = false
+	defer s.showAwaited()
 	if s.window == nil {
 		return
 	}
@@ -231,7 +244,7 @@ func (s *shell) adopt(a *app) {
 
 // takeTab moves a tab here from another window, before the tab now at that place,
 // and shows it. The app goes on as it is: its repository stays open and its
-// terminals run on. The window it leaves keeps a page, a new picker if need be.
+// terminals run on. A window left without a tab closes.
 func (s *shell) takeTab(t *tab, at int) {
 	from := s.windowOf(t)
 	if t == nil || from == nil || from == s {
@@ -249,7 +262,9 @@ func (s *shell) takeTab(t *tab, at int) {
 	if from.tabReturnApp == t.app {
 		from.tabReturnApp = nil
 	}
-	if len(from.tabs) == 0 {
+	emptied := len(from.tabs) == 0
+	if emptied {
+		// It has a page until it is gone.
 		from.tabs = []*tab{from.newTab("")}
 	}
 	s.adopt(t.app)
@@ -278,6 +293,9 @@ func (s *shell) takeTab(t *tab, at int) {
 	}
 	from.invalidate()
 	s.activate(s.indexOf(t))
+	if emptied && from.closeWindow != nil {
+		s.outside(from.closeWindow)
+	}
 }
 
 // shutdownShared ends what the app has once, with its last window.

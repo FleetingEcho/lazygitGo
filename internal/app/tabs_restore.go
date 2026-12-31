@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -14,7 +15,11 @@ type savedTab struct {
 	Path      string `json:"path"`
 	Terminals bool   `json:"terminals,omitempty"`
 	Pinned    bool   `json:"pinned,omitempty"`
-	Active    bool   `json:"active,omitempty"`
+	// Active says that it is on show in its window, and Front that this window
+	// is the one used last. Window tells the windows apart, by windowSlot.
+	Active bool `json:"active,omitempty"`
+	Window int  `json:"window,omitempty"`
+	Front  bool `json:"front,omitempty"`
 }
 
 // openTabsFileLimit bounds what loading reads: a hundred paths are far smaller.
@@ -35,14 +40,20 @@ func (s *shell) openTabsPath() string {
 // open again.
 func (s *shell) currentSavedTabs() []savedTab {
 	var saved []savedTab
-	var tabs []*tab
 	for _, w := range s.windows {
-		tabs = append(tabs, w.tabs...)
+		saved = append(saved, w.savedTabs()...)
 	}
-	front := s.front.Load().activeTab()
-	for _, t := range tabs {
+	return saved
+}
+
+func (s *shell) savedTabs() []savedTab {
+	var saved []savedTab
+	for _, t := range s.tabs {
+		entry := savedTab{Pinned: t.pinned, Active: t == s.activeTab(), Window: s.windowSlot}
+		entry.Front = entry.Active && s.isFront() && len(s.windows) > 1
 		if t.isTerminals() {
-			saved = append(saved, savedTab{Terminals: true, Pinned: t.pinned, Active: t == front})
+			entry.Terminals = true
+			saved = append(saved, entry)
 			continue
 		}
 		if t == nil || !t.repository() {
@@ -57,7 +68,8 @@ func (s *shell) currentSavedTabs() []savedTab {
 		if path == "" {
 			continue
 		}
-		saved = append(saved, savedTab{Path: path, Pinned: t.pinned, Active: t == front})
+		entry.Path = path
+		saved = append(saved, entry)
 	}
 	return saved
 }
@@ -67,7 +79,12 @@ func (s *shell) currentSavedTabs() []savedTab {
 // repositories from an old session. It writes only when the tabs changed.
 func (s *shell) persistTabs() {
 	path := s.openTabsPath()
-	if path == "" {
+	if path == "" || s.quitReady {
+		// As the app quits its windows close one by one, and all come back.
+		return
+	}
+	if slices.ContainsFunc(s.windows, func(w *shell) bool { return len(w.tabs) == 0 }) {
+		// A window drawn before it has its tabs: the file is still to be read.
 		return
 	}
 	if !s.settings.RestoreWorkspace {
@@ -114,10 +131,12 @@ func loadSavedTabs(path string, limit int) []savedTab {
 	seen := map[string]bool{}
 	repositories := 0
 	for _, tab := range saved {
+		tab.Window = max(tab.Window, 0)
 		if tab.Terminals {
 			if !seen[""] {
 				seen[""] = true
-				kept = append(kept, savedTab{Terminals: true, Pinned: tab.Pinned, Active: tab.Active})
+				tab.Path = ""
+				kept = append(kept, tab)
 			}
 			continue
 		}
@@ -134,6 +153,8 @@ func loadSavedTabs(path string, limit int) []savedTab {
 		repositories++
 		kept = append(kept, tab)
 	}
+	// A window's tabs are together, and the first window's come first.
+	slices.SortStableFunc(kept, func(a, b savedTab) int { return a.Window - b.Window })
 	return kept
 }
 
@@ -148,6 +169,36 @@ func (s *shell) restoreTabs() bool {
 	if len(saved) == 0 {
 		return false
 	}
+	// The first window is this one, and each of the others opens anew.
+	front, restored := s, map[int]*shell{saved[0].Window: s}
+	for len(saved) > 0 {
+		slot := saved[0].Window
+		var group, rest []savedTab
+		for _, entry := range saved {
+			if entry.Window == slot {
+				group = append(group, entry)
+			} else {
+				rest = append(rest, entry)
+			}
+		}
+		saved = rest
+		w := restored[slot]
+		if w == nil {
+			w = s.openBeside(s, slot)
+			w.awaited = true
+			restored[slot] = w
+		}
+		w.fill(group)
+		if slices.ContainsFunc(group, func(entry savedTab) bool { return entry.Front }) {
+			front = w
+		}
+	}
+	s.front.Store(front)
+	return true
+}
+
+// fill gives a new window the pages it had.
+func (s *shell) fill(saved []savedTab) {
 	active := 0
 	tabs := make([]*tab, 0, len(saved))
 	for index, entry := range saved {
@@ -167,7 +218,9 @@ func (s *shell) restoreTabs() bool {
 		s.pushSettings(t.app)
 	}
 	for _, t := range tabs {
-		if !t.isTerminals() {
+		if t.isTerminals() {
+			s.keepTerminals()
+		} else {
 			t.app.beginOpenWithPolicy(openAllowPlainEditor)
 		}
 	}
@@ -175,5 +228,4 @@ func (s *shell) restoreTabs() bool {
 		s.terminals.selected = s.terminals.shownKey()
 		s.showTerminals()
 	}
-	return true
 }

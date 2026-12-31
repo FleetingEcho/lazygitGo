@@ -127,13 +127,21 @@ func TestAMovedTabKeepsThePinnedInFront(t *testing.T) {
 	}
 }
 
-func TestAWindowLeftByItsLastTabHasAPicker(t *testing.T) {
+func TestAWindowLeftByItsLastTabCloses(t *testing.T) {
 	w := newTwoWindows(t)
+	closed := 0
+	w.second.closeWindow = func() { closed++ }
 	w.first.takeTab(w.second.tabs[0], 0)
 	w.settle()
 	if len(w.second.tabs) != 1 || !w.second.activeTab().isHome() {
 		t.Fatalf("the emptied window has %q", w.second.tabTitles())
 	}
+	if closed != 1 {
+		t.Fatalf("the emptied window was closed %d times", closed)
+	}
+	// One with a tab left stays.
+	w.first.closeWindow = func() { t.Error("a window with tabs was closed") }
+	w.second.takeTab(w.first.tabs[0], 0)
 }
 
 func TestARepositoryIsOpenOnceInAllWindows(t *testing.T) {
@@ -223,7 +231,7 @@ func TestTheOpenTabsOfAllWindowsAreKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := string(data); strings.Count(text, `"path"`) != 2 || strings.Count(text, `"active"`) != 1 {
+	if text := string(data); strings.Count(text, `"path"`) != 2 || strings.Count(text, `"active"`) != 2 || strings.Count(text, `"front"`) != 1 {
 		t.Fatalf("kept %s", text)
 	}
 }

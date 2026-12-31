@@ -175,6 +175,12 @@ func Main() {
 // window is made without being shown. What the app has once starts here too.
 func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 	s := newShell(opener)
+	s.outside = func(fn func()) {
+		go func() {
+			defer recoverBackgroundLog()
+			mygo.RunOnMain(safeEvent0(fn))
+		}()
+	}
 	win := s.openWindow(hidden)
 	s.notices.notifier = systemNotifier{}
 	s.work.bar, s.work.awake = win, systemAwakeKeeper{}
@@ -230,14 +236,21 @@ func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 	s.startWindowShortcut(win)
 	s.startResourceMonitor()
 	s.greetNewYear(time.Now())
+	if !hidden {
+		s.front.Load().comeForwardRestored()
+	}
 }
 
 // openWindow makes the shell's window and has the shell follow it.
 func (s *shell) openWindow(hidden bool) *mygo.Window {
 	options := appWindowOptions(ui.View(s.view))
 	options.Hidden = hidden
+	if s.windowSlot > 0 {
+		options.StateKey = fmt.Sprintf("window-%d", s.windowSlot)
+	}
+	options.Position = s.windowAt
 	win := mygo.NewWindow(options)
-	s.window = win
+	s.window, s.closeWindow = win, win.Close
 	// The views follow signals, which only a window's own updates may set: every
 	// callback runs in one, and asks the bindings to read again. What this window
 	// still had under way when it closed runs in the one in front.
@@ -276,7 +289,7 @@ func (s *shell) openWindow(hidden bool) *mygo.Window {
 	return win
 }
 
-// appWindowOptions is the shape of lazygitGo's only window: a hidden title bar
+// appWindowOptions is the shape of lazygitGo's windows: a hidden title bar
 // under the app's own bar, and the platform's window controls or the app's.
 func appWindowOptions(content *ui.Content) mygo.WindowOptions {
 	opts := mygo.WindowOptions{

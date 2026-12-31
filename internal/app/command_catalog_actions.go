@@ -356,6 +356,25 @@ func workspaceExtraSpecs() []commandSpec {
 				s.request(func() { s.tabColorTab = t; s.tabColorOpen = true })
 			}
 		}},
+		{ID: "tabs/new-window", Label: "Move tab to new window", Keywords: []string{"tab", "window", "detach", "separate"}, Group: commandGroupApplication, Glyph: newWindowIcon, Resolve: tabState(func(s *shell, t *tab) string {
+			if !s.canLeaveForNewWindow(t) {
+				return "This is the only tab in its window"
+			}
+			return ""
+		}), Run: func(ctx commandContext) { ctx.Shell.moveToNewWindow(ctx.Shell.activeTab()) }},
+		{ID: "tabs/next-window", Label: "Move tab to the next window", Keywords: []string{"tab", "window", "other"}, Group: commandGroupApplication, Glyph: newWindowIcon, Resolve: tabState(func(s *shell, t *tab) string {
+			switch {
+			case t.isHome():
+				return "Each window has its own Home"
+			case s.lastWindow():
+				return "Only one window is open"
+			}
+			return ""
+		}), Run: func(ctx commandContext) {
+			if others := ctx.Shell.otherWindows(); len(others) > 0 {
+				ctx.Shell.moveToWindow(ctx.Shell.activeTab(), others[0])
+			}
+		}},
 		{ID: "tabs/close-others", Label: "Close other tabs", Keywords: []string{"tab", "close", "others"}, Group: commandGroupApplication, Glyph: closeIcon, Resolve: tabState(func(s *shell, t *tab) string {
 			if !s.hasOtherClosable(t) {
 				return "There are no other tabs to close"

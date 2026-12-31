@@ -611,6 +611,8 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services uiServices) {
 		}
 		item(label, func() { s.togglePin(t) })
 		m.Separator()
+		s.tabWindowItems(m, t)
+		m.Separator()
 	}
 	item("Close tab", func() { s.closeTab(t) }).Disabled(!s.canClose(t))
 	item("Close other tabs", func() { s.closeOthers(t) }).Disabled(!s.hasOtherClosable(t))

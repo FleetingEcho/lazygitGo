@@ -237,6 +237,7 @@ func showMainWindow() {
 	}
 	window.Show()
 	window.Focus()
+	appShell.front.Load().showAwaited()
 }
 
 // trayCloseWindow is the native window behavior the close-to-tray sequence
@@ -332,6 +333,7 @@ func (s *shell) bindWindowClose(win interface {
 			// its event loop may already be gone. Prepare first, then close for real.
 			s.prepareTabsShutdown(closing, func() {
 				if wasQuitting && !s.lastWindow() {
+					s.persistTabs()
 					s.quitReady = true
 				} else {
 					allowClose = true
