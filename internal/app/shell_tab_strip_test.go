@@ -116,7 +116,8 @@ func TestRepositoryLimitStaysInItsRange(t *testing.T) {
 			t.Errorf("a choice of %d allows %d, want %d", chosen, got, want)
 		}
 	}
-	s := &shell{settings: appSettings{RepositoryLimit: 20}}
+	s := newShell(nil)
+	s.settings.RepositoryLimit = 20
 	if got := s.repositoryLimit(); got != 20 {
 		t.Errorf("the shell allows %d, want the chosen 20", got)
 	}

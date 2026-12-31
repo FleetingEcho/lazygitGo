@@ -36,10 +36,10 @@ func (s *shell) startPackageInstall() {
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				reportBackgroundPanic(recovered)
-				if s.update != nil {
+				if s.front.Load() != nil {
 					func() {
 						defer func() { _ = recover() }()
-						s.update(func() {
+						s.front.Load().update(func() {
 							p.installing = false
 							p.applying = false
 							p.err = describeFault(recovered)
@@ -49,9 +49,9 @@ func (s *shell) startPackageInstall() {
 			}
 		}()
 		err := install(context.Background(), release, func() {
-			s.update(func() { p.applying = true })
+			s.front.Load().update(func() { p.applying = true })
 		})
-		s.update(func() {
+		s.front.Load().update(func() {
 			p.installing = false
 			p.applying = false
 			p.err, p.askAgain = safeError(err), authorizationRefused(err)

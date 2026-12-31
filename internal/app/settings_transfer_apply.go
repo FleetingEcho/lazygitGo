@@ -368,7 +368,7 @@ func (a *app) languageServersReplaced() {
 // of its own, and one left with the old would write it back over the file.
 func (s *shell) spreadSettings(source *app, languageServers bool) {
 	s.settings, s.settingsLoaded = source.settings, source.settingsLoaded
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t == nil || t.app == nil || t.app == source {
 			continue
 		}
@@ -377,7 +377,9 @@ func (s *shell) spreadSettings(source *app, languageServers bool) {
 			t.app.languageServersReplaced()
 		}
 	}
-	s.loadPaletteState()
+	for _, w := range s.windows {
+		w.loadPaletteState()
+	}
 }
 
 // --- custom background effects ---

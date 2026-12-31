@@ -20,7 +20,7 @@ func (s *shell) activityTargetTab(target activityTarget) *tab {
 	if location == "" {
 		return s.activeTab()
 	}
-	for _, tab := range s.tabs {
+	for _, tab := range s.allTabs() {
 		if tab != nil && activityLocation(tab.app) == location {
 			return tab
 		}
@@ -58,7 +58,7 @@ func (activityFeed) Open(ctx commandContext, target activityTarget) activityOpen
 		return activityOpenResult{Reason: "The repository tab for this activity is no longer open"}
 	}
 	ctx.Shell.request(func() {
-		if ctx.Shell.indexOf(tab) < 0 {
+		if ctx.Shell.windowOf(tab) == nil {
 			ctx.Shell.activeApp().activityTargetUnavailable("Activity target unavailable", "The repository tab closed before navigation completed.")
 			return
 		}

@@ -177,7 +177,7 @@ func (s *shell) forgetRepositoryRecords(paths []string) {
 		return
 	}
 	pruneRepositorySettings(&s.settings, paths)
-	for _, tab := range s.tabs {
+	for _, tab := range s.allTabs() {
 		if tab != nil && tab.app != nil {
 			pruneRepositorySettings(&tab.app.settings, paths)
 		}

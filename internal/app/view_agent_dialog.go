@@ -96,10 +96,10 @@ func (a *app) agentDialogKey() string {
 }
 
 func (a *app) agentUsesLately() []agentUse {
-	if a.agentWindow == nil {
+	if a.shell() == nil {
 		return nil
 	}
-	return a.agentWindow.agents.lately()
+	return a.shell().agents.lately()
 }
 
 func (a *app) agentDialogHead() {

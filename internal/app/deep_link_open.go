@@ -48,7 +48,7 @@ func (q *externalLinkQueue) enqueue(raw string) {
 		return
 	}
 	q.mu.Unlock()
-	s.update(func() { s.openDeepLinks([]string{raw}) })
+	s.front.Load().update(func() { s.front.Load().openDeepLinks([]string{raw}) })
 }
 
 func (q *externalLinkQueue) attach(s *shell) []string {
@@ -63,7 +63,7 @@ func (q *externalLinkQueue) attach(s *shell) []string {
 func (q *externalLinkQueue) detach(s *shell) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.shell == s {
+	if q.shell != nil && q.shell.sharedState == s.sharedState {
 		q.shell = nil
 	}
 }
@@ -94,11 +94,7 @@ func (s *shell) openDeepLinks(raws []string) {
 			s.deepLinks.waiting = append(s.deepLinks.waiting, link)
 		}
 	}
-	if s.window != nil {
-		unhideApplication()
-		s.window.Show()
-		s.window.Focus()
-	}
+	s.comeForward()
 	s.followDeepLinks()
 	if a := s.activeApp(); a != nil && a.paletteBlocked() && len(s.deepLinks.waiting) > 0 {
 		a.notify("info", "The link opens when this dialog is closed", "")
@@ -178,7 +174,7 @@ func (s *shell) resolveDeepLink(a *app, link deepLink) {
 // these can be on an SSH host or in a container: asking a closed one for its
 // remotes would connect to it.
 func (s *shell) openLinkFolders(link deepLink) (folders []string, matched []linkCandidate) {
-	tabs := slices.Clone(s.tabs)
+	tabs := slices.Clone(s.allTabs())
 	if front := s.activeTab(); front != nil {
 		tabs = append([]*tab{front}, tabs...)
 	}

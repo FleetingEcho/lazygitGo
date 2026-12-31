@@ -278,9 +278,9 @@ func newWorkbenchState(mem workbenchMemory) *workbenchState {
 // showWorkbench shows the one Workbench page: the tab that already holds it, or
 // a new one. It reads no repository itself, so the repository cap does not apply.
 func (s *shell) showWorkbench() {
-	for i, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.isWorkbench() {
-			s.activate(i)
+			s.activateTab(t)
 			return
 		}
 	}

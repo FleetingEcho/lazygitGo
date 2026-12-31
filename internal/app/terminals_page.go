@@ -163,15 +163,16 @@ func (s *shell) showTerminals() {
 			st.selected = st.shownKey()
 		}
 	}
-	for i, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.isTerminals() {
-			s.activate(i)
+			s.activateTab(t)
 			return
 		}
 	}
 	t := s.newTab("")
 	t.app.terminals = st
 	s.tabs = append(s.tabs, t)
+	s.keepTerminals()
 	s.activate(s.indexOf(t))
 }
 
@@ -190,7 +191,7 @@ func (st *terminalsState) foundEntries() []terminalsEntry {
 		seen[space.Root] = true
 	}
 	list = append(list, st.spaceEntry(spaces[0]))
-	for _, t := range st.shell.tabs {
+	for _, t := range st.shell.allTabs() {
 		if t == nil || t.app == nil || t.isTerminals() || t.app.state != stateReady && t.app.terminalSessionCount() == 0 {
 			continue
 		}
@@ -279,6 +280,9 @@ func (st *terminalsState) shownKey() string {
 
 // syncTerminals keeps the page and its card on what they show.
 func (s *shell) syncTerminals() {
+	if w := s.terminals.shell; w != nil {
+		s = w
+	}
 	s.syncTerminalsTarget()
 	s.refillTerminals()
 	s.syncTerminalsCard()
@@ -374,7 +378,7 @@ func (s *shell) syncTerminalsTarget() {
 // without terminals. One that is just closing or opening is not.
 func (s *shell) lastTerminalClosed(t *tab) bool {
 	return t != nil && !t.app.term.free && t.app.terminalSessionCount() == 0 && t.terminalsKey() == s.terminals.selected &&
-		(t.app.term.holder || t.app.state == stateReady && s.indexOf(t) >= 0)
+		(t.app.term.holder || t.app.state == stateReady && s.windowOf(t) != nil)
 }
 
 // terminalsSettingsDiffer compares the settings a panel follows while another
@@ -450,7 +454,7 @@ func (s *shell) closeTerminalsPage() {
 // terminalPages are the tabs that hold shells: those in the strip, and those the
 // Terminals page keeps.
 func (s *shell) terminalPages() []*tab {
-	return slices.AppendSeq(slices.Clone(s.tabs), maps.Values(s.terminals.holders))
+	return slices.AppendSeq(slices.Clone(s.allTabs()), maps.Values(s.terminals.holders))
 }
 
 // terminalsLeft says a page still has terminals of the repository.
@@ -515,6 +519,7 @@ func (s *shell) terminalsEnded(ended []termhost.Info) {
 			return
 		}
 	}
+	s = st.shell
 	i := slices.IndexFunc(s.tabs, (*tab).isTerminals)
 	if i < 0 {
 		s.invalidate()
@@ -534,6 +539,9 @@ func (s *shell) readTerminals() { s.readTerminalsNow(true) }
 
 // readTerminalsNow reads what the terminals show, and the processes too with scan.
 func (s *shell) readTerminalsNow(scan bool) {
+	if w := s.terminals.shell; w != nil {
+		s = w
+	}
 	st, a := &s.terminals, s.activeApp()
 	if a == nil || st.shell == nil || st.reading {
 		return
@@ -634,7 +642,7 @@ func (s *shell) scheduleTerminalsRead() {
 		}
 	}
 	st.timer = safeAfterFunc(every, func() {
-		s.postMain(func() {
+		s.toFront(func(s *shell) {
 			st.timer = nil
 			if s.watchesTerminals() {
 				s.readTerminalsNow(st.scanDue(time.Now()))

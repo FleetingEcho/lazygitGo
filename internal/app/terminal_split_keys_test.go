@@ -94,7 +94,8 @@ func TestKeysInATerminal(t *testing.T) {
 	h.waitFor(t, "the shell to start", started)
 	h.waitFor(t, "the shell to take the keyboard", func() bool { h.refresh(); return a.terminalFocused() })
 
-	s := &shell{tabs: []*tab{{app: a}}}
+	s := newShell(nil)
+	s.tabs = []*tab{{app: a}}
 	named := func() (ids []string) {
 		s.chromeKeys(func(_ ui.Modifiers, _ ui.Key, def shortcutDefinition, _ func()) { ids = append(ids, def.id) })
 		return ids
@@ -343,7 +344,8 @@ func TestKeysWhileAShellStarts(t *testing.T) {
 	if a.terminalSessionCount() != 2 || !a.activeTerminal().loading || !a.terminalFocused() {
 		t.Fatalf("%d shells, loading %v, keyboard %v", a.terminalSessionCount(), a.activeTerminal().loading, a.terminalFocused())
 	}
-	s := &shell{tabs: []*tab{{app: a}}}
+	s := newShell(nil)
+	s.tabs = []*tab{{app: a}}
 	s.chromeKeys(func(_ ui.Modifiers, _ ui.Key, def shortcutDefinition, _ func()) {
 		if def.id == "tabs/close-active" && ui.Cmd == ui.Ctrl {
 			t.Error("Ctrl+W would close the repository")

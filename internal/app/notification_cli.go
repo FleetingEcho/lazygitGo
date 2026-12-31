@@ -105,7 +105,7 @@ func (s *shell) answerNotificationCommands() {
 			if err != nil {
 				return
 			}
-			go s.answerNotificationCommand(conn)
+			go s.front.Load().answerNotificationCommand(conn)
 		}
 	}()
 }

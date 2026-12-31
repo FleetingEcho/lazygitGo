@@ -910,8 +910,8 @@ func (a *app) startTerminalAt(index int) {
 			current.pane, current.ended, current.shellPID, current.keptPID, current.away = pane, "", 0, 0, awayShell{}
 			if conn, ok := connection.(*remoteTerminalConn); ok {
 				current.away = conn.awayShell()
-				if a.agentWindow != nil {
-					a.agentWindow.addAgentGate(conn, location)
+				if a.shell() != nil {
+					a.shell().addAgentGate(conn, location)
 				}
 				if current.retries, current.typed = 0, conn.found; !conn.kept {
 					current.remoteID = ""

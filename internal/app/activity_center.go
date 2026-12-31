@@ -49,7 +49,7 @@ var activityCenterSources = []activitySource{
 // activityInputs gathers the activity of every open repository tab.
 func (s *shell) activityInputs() activityInputs {
 	var inputs activityInputs
-	for _, tab := range s.tabs {
+	for _, tab := range s.allTabs() {
 		if tab == nil {
 			continue
 		}
@@ -85,7 +85,7 @@ func (s *shell) activityCenterItems() []activityItem {
 func (s *shell) activityRepositories() []struct{ location, title string } {
 	var repositories []struct{ location, title string }
 	seen := map[string]bool{}
-	for _, tab := range s.tabs {
+	for _, tab := range s.allTabs() {
 		if tab == nil || tab.app == nil {
 			continue
 		}

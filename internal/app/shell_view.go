@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"slices"
 
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -18,8 +19,9 @@ func (s *shell) followState() {
 	s.pullSettings()
 	s.pullLayout(s.terminals.card.app)
 	s.syncTerminals()
-	if s.authorAvatars != nil {
-		s.authorAvatars.beginFrame(s.windowActivity != windowHidden)
+	if s.authorAvatars != nil && s.windows[0] == s {
+		// Once for all windows, or one would drop what another asked for.
+		s.authorAvatars.beginFrame(s.anyWindowShown())
 	}
 	s.persistTabs()
 	s.refreshTitle()
@@ -126,6 +128,9 @@ func (s *shell) applyPending() {
 // request queues a change to the window's pages and asks for the frame that
 // applies it.
 func (s *shell) request(fn func()) {
+	if s.gone.Load() {
+		s = s.front.Load()
+	}
 	s.pending = append(s.pending, fn)
 	s.invalidate()
 }
@@ -151,7 +156,7 @@ func (s *shell) spreadIssueTrackers(source *app) {
 	s.settings.IssueTrackers, s.settings.IssueChoices = source.settings.IssueTrackers, source.settings.IssueChoices
 	s.settings.HiddenIssuePages = source.settings.HiddenIssuePages
 	s.settings.HostingAccounts, _ = cloneHostingConfiguration(source.settings.HostingAccounts, nil)
-	for _, tab := range s.tabs {
+	for _, tab := range s.allTabs() {
 		if tab == nil || tab.app == nil || tab.app == source {
 			continue
 		}
@@ -181,7 +186,7 @@ func (s *shell) spreadHostingAccess(source *app) {
 	}
 	s.spreadIssueTrackers(source)
 	// Those read for the card alone have requests and issues on show too.
-	for _, tab := range slices.Concat(s.tabs, s.terminals.card.folders) {
+	for _, tab := range slices.Concat(s.allTabs(), s.terminals.card.folders) {
 		if tab == nil || tab.app == nil || tab.app == source {
 			continue
 		}
@@ -208,7 +213,7 @@ func (s *shell) spreadGitTools(source *app) {
 		return
 	}
 	s.settings.GitPath, s.settings.GitLFSPath = source.settings.GitPath, source.settings.GitLFSPath
-	for _, tab := range s.tabs {
+	for _, tab := range s.allTabs() {
 		if tab == nil || tab.app == nil || tab.app == source {
 			continue
 		}
@@ -226,8 +231,18 @@ func (s *shell) pullSettings() {
 	if a == nil {
 		return
 	}
+	if len(s.windows) > 1 && s.given.app == a && reflect.DeepEqual(a.settings, s.given.page) {
+		// Nothing was chosen here: what another window has chosen counts.
+		if !reflect.DeepEqual(s.settings, s.given.shared) {
+			s.pushSettings(a)
+			a.applyDiffOptions()
+			redraw()
+		}
+		return
+	}
 	s.settings = a.settings
 	s.settingsLoaded = a.settingsLoaded
+	s.given = givenSettings{app: a, page: a.settings, shared: s.settings}
 	s.pullLayout(a)
 	applyResourceReadout(s.settings)
 	setWorkingColor(s.settings)
@@ -262,4 +277,15 @@ func (s *shell) pushSettings(a *app) {
 	a.ignoreUntracked = s.settings.IgnoreUntracked
 	s.pushLayout(a)
 	a.ensureVisibleSection()
+	if a == s.activeApp() {
+		s.given = givenSettings{app: a, page: a.settings, shared: s.settings}
+	}
+}
+
+// givenSettings is what the page on show was last given of the settings, and
+// what the app's were then. Each window's page has a copy, and this tells the
+// one that the user changed from those that are behind.
+type givenSettings struct {
+	app          *app
+	page, shared appSettings
 }

@@ -294,7 +294,7 @@ func (c *agentCall) ready(t *tab) error {
 	return c.until(func() (bool, error) {
 		a := t.app
 		switch {
-		case c.shell.indexOf(t) < 0:
+		case c.shell.windowOf(t) == nil:
 			return false, agentFail("repo_not_found", "the repository was closed")
 		case a.state == stateLoading:
 			return false, nil
@@ -482,7 +482,7 @@ func (s *shell) agentTerminal(who agentCaller) (agentEntry, bool) {
 // showForAgent goes to a page, takes a terminal that filled the window along in
 // the dock, and offers the way back.
 func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
-	if s.indexOf(t) < 0 || t.app.state != stateReady {
+	if s = s.windowOf(t); s == nil || t.app.state != stateReady {
 		return agentFail("repo_not_found", "the repository was closed")
 	}
 	a := t.app
@@ -581,7 +581,7 @@ func (d *agentDesk) keepBack(from agentPlace, who string) {
 func (s *shell) leaveAgentPage() {
 	to := s.agents.back
 	s.agents.back, s.agents.left, s.agents.jumper = agentPlace{}, agentPlace{}, ""
-	if to.tab == nil || s.indexOf(to.tab) < 0 {
+	if to.tab == nil || s.windowOf(to.tab) == nil {
 		return
 	}
 	s.activateTab(to.tab)

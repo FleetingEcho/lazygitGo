@@ -48,7 +48,8 @@ func recordStop(el ui.Element, kind buttonKind) ui.Element {
 		keyStops = slices.DeleteFunc(keyStops, func(s *keyStop) bool { return s == stop })
 	}))
 	el.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
-		return buttonSink != nil && buttonSink.stopKey(stop, event)
+		a := sinkOf(stop.window)
+		return a != nil && a.stopKey(stop, event)
 	}))
 	for _, d := range regionArrows {
 		id := "bar/" + strings.ToLower(d.name)
@@ -405,7 +406,8 @@ func keepStopArrows(el ui.Element) {
 		if event.Key != ui.KeyUp && event.Key != ui.KeyDown {
 			return false
 		}
-		return buttonSink != nil && buttonSink.stopKey(stop, event)
+		a := sinkOf(stop.window)
+		return a != nil && a.stopKey(stop, event)
 	}))
 }
 

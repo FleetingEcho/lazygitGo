@@ -35,9 +35,14 @@ func (s *shell) openTabsPath() string {
 // open again.
 func (s *shell) currentSavedTabs() []savedTab {
 	var saved []savedTab
-	for index, t := range s.tabs {
+	var tabs []*tab
+	for _, w := range s.windows {
+		tabs = append(tabs, w.tabs...)
+	}
+	front := s.front.Load().activeTab()
+	for _, t := range tabs {
 		if t.isTerminals() {
-			saved = append(saved, savedTab{Terminals: true, Pinned: t.pinned, Active: index == s.active})
+			saved = append(saved, savedTab{Terminals: true, Pinned: t.pinned, Active: t == front})
 			continue
 		}
 		if t == nil || !t.repository() {
@@ -52,7 +57,7 @@ func (s *shell) currentSavedTabs() []savedTab {
 		if path == "" {
 			continue
 		}
-		saved = append(saved, savedTab{Path: path, Pinned: t.pinned, Active: index == s.active})
+		saved = append(saved, savedTab{Path: path, Pinned: t.pinned, Active: t == front})
 	}
 	return saved
 }

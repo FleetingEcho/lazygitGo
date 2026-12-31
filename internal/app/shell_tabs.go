@@ -13,6 +13,9 @@ import (
 
 // activeTab is the page on screen, nil while the window has none.
 func (s *shell) activeTab() *tab {
+	if s.gone.Load() {
+		return s.front.Load().activeTab()
+	}
 	if s.active < 0 || s.active >= len(s.tabs) {
 		return nil
 	}
@@ -54,9 +57,9 @@ func (s *shell) indexOf(t *tab) int {
 	return -1
 }
 
-// tabOf finds the page an app belongs to.
+// tabOf finds the page an app belongs to, in any window.
 func (s *shell) tabOf(a *app) *tab {
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.app == a {
 			return t
 		}
@@ -79,7 +82,7 @@ func (s *shell) hasHome() bool {
 // counts; the picker is always allowed on top.
 func (s *shell) repositoryCount() int {
 	count := 0
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.repository() {
 			count++
 		}
@@ -134,10 +137,14 @@ func (s *shell) activate(i int) {
 	s.refreshForegroundTab()
 }
 
-// activateTab is activate for a page that may have moved.
+// activateTab is activate for a page that may have moved. One in another window
+// brings that window forward.
 func (s *shell) activateTab(t *tab) {
 	if i := s.indexOf(t); i >= 0 {
 		s.activate(i)
+	} else if w := s.windowOf(t); w != nil {
+		w.activate(w.indexOf(t))
+		w.comeForward()
 	}
 }
 
@@ -196,7 +203,7 @@ func (s *shell) setWindowActivity(activity windowActivity) bool {
 		}
 		s.refreshAllOnFocus = true
 		s.syncTrayMenu(false)
-		if s.authorAvatars != nil {
+		if s.authorAvatars != nil && !s.anyWindowShown() {
 			s.authorAvatars.beginFrame(false)
 		}
 	}
@@ -351,7 +358,7 @@ func (s *shell) tabForPath(path string, except *app) *tab {
 	// the checkout too, instead of opening the same worktree a second time.
 	top := enclosingCheckout(want)
 	var inside *tab
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.app == except || !t.repository() {
 			continue
 		}
@@ -437,7 +444,7 @@ func (s *shell) showHome() {
 // Keep existing Overview requests on the single Workbench tab.
 func (s *shell) showOverview(id string, intent overviewIntent) {
 	s.showWorkbench()
-	a := s.activeApp()
+	a := s.shownWorkbench()
 	o := a.workbench.groups
 	if id != "" && (o.all || id != o.config.Active) {
 		a.selectWorkbenchGroup(id)
@@ -466,11 +473,7 @@ func (s *shell) openSecondInstance(args []string, workingDir string) {
 			}
 		}
 	}
-	if s.window != nil {
-		unhideApplication()
-		s.window.Show()
-		s.window.Focus()
-	}
+	s.comeForward()
 }
 
 // launchAddress is the workspace a path from launchPathFrom names, or empty
@@ -591,6 +594,9 @@ func (s *shell) openRequestTab(path string, item forge.ChangeRequest) {
 // destination tab. Starting it before a successful open would use an empty or
 // previous repository root, so the app defers it until installation succeeds.
 func (s *shell) openTabWithPolicyAndTerminal(path string, policy openPolicy, showTerminal bool) {
+	if s.gone.Load() {
+		s = s.front.Load()
+	}
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return
@@ -690,10 +696,10 @@ func (s *shell) closeTab(t *tab) {
 // before any page is removed. Cancelling leaves every page intact.
 func (s *shell) confirmCodeTabs(tabs []*tab, run func()) {
 	for index, candidate := range tabs {
-		if s.indexOf(candidate) < 0 || len(candidate.app.dirtyCodePaths()) == 0 {
+		if s.windowOf(candidate) == nil || len(candidate.app.dirtyCodePaths()) == 0 {
 			continue
 		}
-		s.activate(s.indexOf(candidate))
+		s.activateTab(candidate)
 		candidate.app.confirmCodeChanges(candidate.app.dirtyCodePaths(), func() {
 			s.confirmCodeTabs(tabs[index+1:], run)
 		})

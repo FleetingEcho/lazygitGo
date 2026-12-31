@@ -345,7 +345,13 @@ func startTourAction(c *agentCall) (any, error) {
 
 // agentCardView draws the first card, over the lower right corner of the page.
 func (sh *shell) agentCardView() {
-	ui.DynamicOn(func() *agentCard { trackUI(); return sh.agents.card() }, func(card *agentCard) {
+	ui.DynamicOn(func() *agentCard {
+		trackUI()
+		if !sh.isFront() {
+			return nil
+		}
+		return sh.agents.card()
+	}, func(card *agentCard) {
 		if card == nil {
 			return
 		}

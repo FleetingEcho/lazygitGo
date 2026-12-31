@@ -1,15 +1,17 @@
 package app
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agents"
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
+	"github.com/FleetingEcho/lazygitGo/internal/termhost"
 	"github.com/egoist/mygo"
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -230,37 +232,23 @@ func nativeWindowActivity(win *mygo.Window) windowActivity {
 	return windowBackground
 }
 
-// shell is the window around the tabs: it owns the frame, the shared
-// preferences, and the strip that switches pages. Closing a tab shuts its app
-// down; the settings and the history keep their home in the shell.
+// shell is one window around its tabs: it owns the frame and the strip that
+// switches pages. Closing a tab shuts its app down; what the app has once, such
+// as the settings, is in the shared state.
 type shell struct {
 	uiState
-
-	notes noteStore
+	*sharedState
 
 	newYear newYearShow
 
 	nativeHelpItem *mygo.MenuItem
 	window         *mygo.Window
-	opener         repositoryOpener
 	update         func(func())
 	postMain       func(func())
 	invalidate     func()
 
-	settings       appSettings
-	settingsLoaded bool
-	pathUserData   string
-	pathCache      string
-	authorAvatars  *authorAvatarStore
-
-	tabs      []*tab
-	active    int
-	nextTabID uint64
-
-	// workbenchMemory is what the Workbench page reopens with: its search, view,
-	// filters and chosen rows survive closing the tab.
-	workbenchMemory workbenchMemory
-	terminals       terminalsState
+	tabs   []*tab
+	active int
 
 	// tabFocus holds each tab pill's focus handle, so Up from a page's top
 	// row and Left and Right along the strip can move the focus to a pill.
@@ -275,20 +263,7 @@ type shell struct {
 	// of repository records or ordinary application safety forms.
 	palette commandPaletteState
 	// activity is the Activity Center overlay across every open repository.
-	activity              activityCenterState
-	notificationHistories map[string]*notificationHistory
-	// notices are the system's notifications.
-	notices *desktopNotices
-	// noticeCommanded is when a command last had one shown, and
-	// stopNoticeCommands ends taking them.
-	noticeCommanded    time.Time
-	stopNoticeCommands func()
-	// agents is what coding agents have asked the window for.
-	agents agentDesk
-	// ai has the chats with the user's own models.
-	ai aiDesk
-	// work is what goes on in all tabs.
-	work *workTracker
+	activity activityCenterState
 	// fileDragOver tracks whether files or folders are currently dragged over
 	// the window so the drop cue can appear without rebuilding the page.
 	fileDragOver bool
@@ -299,27 +274,17 @@ type shell struct {
 	deepLinks deepLinkState
 
 	windowActivity windowActivity
-	sleep          sleepWatch
-	windowShortcut *windowShortcut
 	// Refresh the other tabs too when the user returns from the tray.
 	refreshAllOnFocus bool
 	// refreshStop ends the auto-refresh timer when the window closes.
 	refreshStop chan struct{}
-	// resourceStop ends the resource monitor with the window.
-	resourceStop chan struct{}
 	// resourceFollow refreshes the readout along with the window's frames.
 	resourceFollow resourceFollow
-	// traySignature is what the tray menu last showed.
-	traySignature string
-	// availableUpdate is the version the updater's last automatic check
-	// found. checkForUpdates opens its native window; both are seams so the
-	// shell's UI tests do not need a running MyGo application.
-	availableUpdate string
-	lastUpdateCheck time.Time
-	updaterEnabled  bool
-	checkForUpdates func()
-	stopUpdateWatch func()
-	packageUpdate   packageUpdateState
+	given          givenSettings
+	// context is the window's view, and gone says that the window closed while
+	// others stay: what was under way for it goes on in the one in front.
+	context *ui.Context
+	gone    atomic.Bool
 
 	// crash is a fault caught while drawing the chrome. The title bar falls
 	// back to a safe screen rather than taking the window with it.
@@ -331,41 +296,29 @@ type shell struct {
 	// open state.
 	tabColorTab  *tab
 	tabColorOpen bool
-
-	// tabsSaved is what the open-tabs file last held, so a frame writes only
-	// when the tabs changed.
-	tabsSaved string
-
-	// layout is the pane sizes and folds every page shares, by layoutField key;
-	// layoutDirty says the file is behind, and layoutTimer waits to write it.
-	layout      map[string]json.RawMessage
-	layoutDirty bool
-	layoutTimer *time.Timer
 }
 
-// newShell builds the window's frame without a window yet: a test builds one
-// on its own, and the real app hands it a mygo.Window right after.
+// newShell builds the app's first window's frame, without a window yet: a test
+// builds one on its own, and the real app hands it a mygo.Window right after.
 func newShell(opener repositoryOpener) *shell {
-	s := &shell{
-		opener:                opener,
-		update:                func(fn func()) { fn() },
-		invalidate:            func() {},
-		checkForUpdates:       func() {},
-		settings:              defaultSettings(),
-		settingsLoaded:        true,
-		notificationHistories: make(map[string]*notificationHistory),
-	}
+	s := newShellIn(newSharedState(opener))
 	s.terminals.shell = s
 	s.terminals.card.init(s)
-	s.notices = newDesktopNotices(func(fn func()) { s.update(fn) })
-	s.notices.told = s.noticeShown
-	s.work = newWorkTracker()
-	s.work.awakeOff = func() bool { return s.currentSettings().KeepAwakeOff }
-	s.work.ended = s.operationFinished
+	return s
+}
+
+// newShellIn builds another window's frame around what the app's windows share.
+func newShellIn(shared *sharedState) *shell {
+	s := &shell{
+		sharedState: shared,
+		update:      func(fn func()) { fn() },
+		invalidate:  func() {},
+	}
 	// Tests without a native window retain their update collector. The real
 	// window replaces this with one that does not set the revision itself.
 	s.postMain = func(fn func()) { s.update(fn) }
-	s.windowShortcut = &windowShortcut{system: globalShortcuts, post: func(fn func()) { s.update(fn) }}
+	s.windows = append(s.windows, s)
+	s.front.CompareAndSwap(nil, s)
 	return s
 }
 
@@ -448,77 +401,82 @@ func (s *shell) startCacheGC() {
 // newTab makes a page of its own around the shared preferences. The hooks let
 // the app ask the window for another tab, or give itself up, without knowing
 // there is a shell at all: an app built by a test keeps them nil.
+//
+// The hooks outlive the window: a tab can move to another one (takeTab). They
+// ask for the window the tab is in when they run, and never keep s.
 func (s *shell) newTab(path string) *tab {
 	a := newApp(s.opener)
+	a.shellNow.Store(s)
 	a.notificationHistories = s.notificationHistories
 	a.notices = s.notices
 	a.work = s.work
 	a.window = s.window
-	a.authorAvatars = s.authorAvatars
-	a.windowShortcut = s.windowShortcut
+	shared := s.sharedState
+	a.authorAvatars = shared.authorAvatars
+	a.windowShortcut = shared.windowShortcut
 	// Run every page's callbacks on the UI thread, but paint only when that
 	// page is active or its tab metadata changed. Window.Update cannot make
 	// that distinction: it repaints the visible page after every callback,
 	// including no-op and stale results belonging to a background page.
 	a.update = func(fn func()) {
-		s.postMain(func() {
-			s.updateAppChanged(a, func() bool {
+		a.shell().postMain(func() {
+			a.shell().updateAppChanged(a, func() bool {
 				fn()
 				return true
 			})
 		})
 	}
 	a.updateChanged = func(fn func() bool) {
-		s.postMain(func() { s.updateAppChanged(a, fn) })
+		a.shell().postMain(func() { a.shell().updateAppChanged(a, fn) })
 	}
-	a.pathUserData = s.pathUserData
-	a.pathCache = s.pathCache
+	a.pathUserData = shared.pathUserData
+	a.pathCache = shared.pathCache
 	a.path = path
-	a.checkForUpdates = func() { s.checkForUpdates() }
-	a.focusChromeAbove = func(button int) { s.focusTabPill(a, button) }
-	a.installTerminalCommand = func() { s.installCLICommandFromPalette(a) }
-	a.updateInfo = s.updateInfo
+	a.checkForUpdates = func() { a.shell().checkForUpdates() }
+	a.focusChromeAbove = func(button int) { a.shell().focusTabPill(a, button) }
+	a.installTerminalCommand = func() { a.shell().installCLICommandFromPalette(a) }
+	a.updateInfo = func() appUpdateInfo { return a.shell().updateInfo() }
 	a.openTab = func(path string, policy openPolicy) {
-		s.request(func() { s.openTabWithPolicy(path, policy) })
+		a.shell().request(func() { a.shell().openTabWithPolicy(path, policy) })
 	}
 	a.openOverviewCommitTab = func(path string, commit repository.Commit) {
-		s.request(func() { s.openOverviewCommitTab(path, commit) })
+		a.shell().request(func() { a.shell().openOverviewCommitTab(path, commit) })
 	}
 	a.openRequestTab = func(path string, item forge.ChangeRequest) {
-		s.request(func() { s.openRequestTab(path, item) })
+		a.shell().request(func() { a.shell().openRequestTab(path, item) })
 	}
 	a.openTerminalTab = func(path string) {
-		s.request(func() { s.openTabWithPolicyAndTerminal(path, openGitOnly, true) })
+		a.shell().request(func() { a.shell().openTabWithPolicyAndTerminal(path, openGitOnly, true) })
 	}
 	a.openTabRunning = func(path, command string) {
-		s.request(func() {
-			s.openTabWithPolicy(path, openGitOnly)
-			if t := s.tabForPath(path, nil); t != nil {
+		a.shell().request(func() {
+			a.shell().openTabWithPolicy(path, openGitOnly)
+			if t := a.shell().tabForPath(path, nil); t != nil {
 				t.app.runWhenReady(command)
 			}
 		})
 	}
 	a.openEditorTab = func(path string) {
-		s.request(func() { s.openEditorTab(path) })
+		a.shell().request(func() { a.shell().openEditorTab(path) })
 	}
 	a.openEditorFile = func(path, file string) {
-		s.request(func() { s.openEditorFile(path, file) })
+		a.shell().request(func() { a.shell().openEditorFile(path, file) })
 	}
 	a.openHomeTab = func() {
-		s.request(s.showHome)
+		a.shell().request(func() { a.shell().showHome() })
 	}
 	a.openOverviewTab = func(id string, intent overviewIntent) {
-		s.request(func() { s.showOverview(id, intent) })
+		a.shell().request(func() { a.shell().showOverview(id, intent) })
 	}
-	a.openWorkbenchTab = func() { s.request(s.showWorkbench) }
-	a.openTerminalsPage = func() { s.request(s.showTerminals) }
-	a.showAIChat = s.openAIChat
-	a.terminalAddress = s.terminalAddress
-	a.terminalsRunning = s.terminals.count
-	a.otherTerminals = s.otherTerminals
-	a.terminalShells = s.terminals.shellsToMeasure
+	a.openWorkbenchTab = func() { a.shell().request(func() { a.shell().showWorkbench() }) }
+	a.openTerminalsPage = func() { a.shell().request(func() { a.shell().showTerminals() }) }
+	a.showAIChat = func() { a.shell().openAIChat() }
+	a.terminalAddress = func(id string, show bool) bool { return a.shell().terminalAddress(id, show) }
+	a.terminalsRunning = shared.terminals.count
+	a.otherTerminals = func(kept []termhost.Info) (int, func()) { return a.shell().otherTerminals(kept) }
+	a.terminalShells = shared.terminals.shellsToMeasure
 	a.agentKindOf = func(id uint64) agents.Kind {
-		for _, entry := range s.terminals.agentEntries() {
+		for _, entry := range a.shell().terminals.agentEntries() {
 			if entry.session == id && entry.tab != nil && entry.tab.app == a {
 				return entry.run.Kind
 			}
@@ -526,7 +484,7 @@ func (s *shell) newTab(path string) *tab {
 		return agents.Kind{}
 	}
 	a.agentMarkOf = func(match func(*terminalSessionState) bool) agentMark {
-		return s.terminals.shellMark(func(entry agentEntry) bool {
+		return a.shell().terminals.shellMark(func(entry agentEntry) bool {
 			if entry.tab == nil || entry.tab.app != a {
 				return false
 			}
@@ -534,74 +492,73 @@ func (s *shell) newTab(path string) *tab {
 			return session != nil && match(session)
 		})
 	}
-	a.terminalNotifies = func(session uint64, title, body string) { s.programNotifies(a, session, title, body) }
-	a.releaseTerminals = s.dropTerminalsHolder
-	a.terminalsEnded = s.terminalsEnded
-	a.bringBackTerminals = s.bringBackTerminals
-	a.terminalPrefixDoes = s.prefixDoes
-	a.terminalsLeft = s.terminalsLeft
-	a.cardOf = func() *terminalsCard { return &s.terminals.card }
-	a.shareSettings = func() { s.shareCardSettings(a) }
-	if s.notes.path == "" {
-		s.notes.path = filepath.Join(a.dataDir(), "agent-notes.json")
+	a.terminalNotifies = func(session uint64, title, body string) { a.shell().programNotifies(a, session, title, body) }
+	a.releaseTerminals = func(root string) { a.shell().dropTerminalsHolder(root) }
+	a.terminalsEnded = func(ended []termhost.Info) { a.shell().terminalsEnded(ended) }
+	a.bringBackTerminals = func(backup terminalBackup) int { return a.shell().bringBackTerminals(backup) }
+	a.terminalPrefixDoes = func(name string) { a.shell().prefixDoes(name) }
+	a.terminalsLeft = func(root string) bool { return a.shell().terminalsLeft(root) }
+	a.cardOf = func() *terminalsCard { return &shared.terminals.card }
+	a.shareSettings = func() { a.shell().shareCardSettings(a) }
+	if shared.notes.path == "" {
+		shared.notes.path = filepath.Join(a.dataDir(), "agent-notes.json")
 	}
-	a.notes = &s.notes
-	a.agentWindow = s
-	a.playNewYear = s.playNewYear
+	a.notes = &shared.notes
+	a.playNewYear = func() { a.shell().playNewYear() }
 	a.showOwnTab = func() {
-		if t := s.tabOf(a); t != nil {
-			s.request(func() { s.activateTab(t) })
-		} else if t := s.terminals.card.tabOf(a); t != nil && s.adoptCardFolder(t, false) {
-			if s.terminals.card.app == a {
-				s.openCardTab()
+		if t := a.shell().tabOf(a); t != nil {
+			a.shell().request(func() { a.shell().activateTab(t) })
+		} else if t := a.shell().terminals.card.tabOf(a); t != nil && a.shell().adoptCardFolder(t, false) {
+			if a.shell().terminals.card.app == a {
+				a.shell().openCardTab()
 			} else {
-				s.request(func() { s.activateTab(t) })
+				a.shell().request(func() { a.shell().activateTab(t) })
 			}
 		}
 	}
-	a.workbenchRemember = func(m workbenchMemory) { s.workbenchMemory = m }
+	a.workbenchRemember = func(m workbenchMemory) { a.shell().workbenchMemory = m }
 	a.workbenchIsOpen = func(path string) bool {
-		for _, t := range s.tabs {
+		for _, t := range a.shell().allTabs() {
 			if t != nil && t.repository() && t.path() == path {
 				return true
 			}
 		}
 		return false
 	}
-	a.claimOpen = s.claimHook(a)
-	a.closeTab = func() { s.closeTabFor(a) }
-	a.onRecentRenamed = func(path, name string) { s.spreadRecentName(a, path, name) }
+	a.claimOpen = claimHook(a)
+	a.closeTab = func() { a.shell().closeTabFor(a) }
+	a.onRecentRenamed = func(path, name string) { a.shell().spreadRecentName(a, path, name) }
 	a.onRecentInMore = func(path string, inMore bool) {
-		for _, t := range s.tabs {
+		for _, t := range a.shell().allTabs() {
 			if t != nil && t.app != nil && t.app != a {
 				t.app.setRecentInMore(path, inMore)
 			}
 		}
 	}
 	a.onRecentTabColor = func(path, hex string) {
-		for _, t := range s.tabs {
+		for _, t := range a.shell().allTabs() {
 			if t != nil && t.app != nil && t.app != a {
 				t.app.setRecentTabColor(path, hex)
 			}
 		}
 	}
-	a.onHostingAccessChanged = func() { s.spreadHostingAccess(a) }
-	a.onIssueTrackersChanged = func() { s.spreadIssueTrackers(a) }
-	a.onGitToolsChanged = func() { s.spreadGitTools(a) }
-	a.onSettingsReplaced = func(languageServers bool) { s.spreadSettings(a, languageServers) }
-	a.latestSettings = func() appSettings { s.pullSettings(); return s.settings }
+	a.onHostingAccessChanged = func() { a.shell().spreadHostingAccess(a) }
+	a.onIssueTrackersChanged = func() { a.shell().spreadIssueTrackers(a) }
+	a.onGitToolsChanged = func() { a.shell().spreadGitTools(a) }
+	a.onSettingsReplaced = func(languageServers bool) { a.shell().spreadSettings(a, languageServers) }
+	a.latestSettings = func() appSettings { a.shell().pullSettings(); return a.shell().settings }
 	a.cacheOpenRoots = func() []string {
-		roots := make([]string, 0, len(s.tabs))
-		for _, t := range s.tabs {
+		roots := make([]string, 0, len(a.shell().allTabs()))
+		for _, t := range a.shell().allTabs() {
 			if t != nil && t.app != nil && t.app.snapshot.Root != "" {
 				roots = append(roots, t.app.snapshot.Root)
 			}
 		}
 		return roots
 	}
-	a.forgetRepositoryRecords = s.forgetRepositoryRecords
+	a.forgetRepositoryRecords = func(paths []string) { a.shell().forgetRepositoryRecords(paths) }
 	a.onCachesCleared = func() {
-		for _, t := range s.tabs {
+		for _, t := range a.shell().allTabs() {
 			if t != nil && t.app != nil {
 				// Reset without resuming here: an explicit clear must not
 				// immediately rebuild the active repository's index. Search
@@ -611,7 +568,7 @@ func (s *shell) newTab(path string) *tab {
 		}
 	}
 	a.onFlitPreferenceChanged = func(root string) {
-		for _, t := range s.tabs {
+		for _, t := range a.shell().allTabs() {
 			if t == nil || t.app == nil || t.app.currentFlitRepositoryRoot() != root {
 				continue
 			}
@@ -622,47 +579,47 @@ func (s *shell) newTab(path string) *tab {
 			t.app.resetCodeSearchIndex()
 		}
 	}
-	a.shellOverlayOpen = func() bool { return s.palette.open || s.activity.open }
-	a.showActivityCenter = func() { s.openActivityCenter() }
-	a.showContributors = s.openContributorsSearching
-	a.showCommandPalette = func() { s.openCommandPalette() }
-	a.showFileSearch = func() { s.openCommandPaletteWithQuery("/") }
+	a.shellOverlayOpen = func() bool { return a.shell().palette.open || a.shell().activity.open }
+	a.showActivityCenter = func() { a.shell().openActivityCenter() }
+	a.showContributors = func(query string) { a.shell().openContributorsSearching(query) }
+	a.showCommandPalette = func() { a.shell().openCommandPalette() }
+	a.showFileSearch = func() { a.shell().openCommandPaletteWithQuery("/") }
 	a.recordHistorySearch = func(query repository.HistoryChangeQuery) {
-		s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryCode, Text: query.Text, CodeQuery: &query})
+		a.shell().recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryCode, Text: query.Text, CodeQuery: &query})
 	}
 	a.recordLineHistory = func(path string, first, last int, ref string) {
 		text := lineReference(path, first, last)
 		if ref != "" {
 			text += " · " + ref
 		}
-		s.loadPaletteHistory(a)
-		entries := s.palette.history.Entries
+		a.shell().loadPaletteHistory(a)
+		entries := a.shell().palette.history.Entries
 		if count := len(entries); count > 0 && entries[count-1].Kind == paletteHistoryLines && entries[count-1].Text == text &&
 			entries[count-1].Workspace == paletteHistoryWorkspace(a) {
 			return
 		}
-		s.recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryLines, Text: text,
+		a.shell().recordPaletteHistory(a, paletteHistoryEntry{Kind: paletteHistoryLines, Text: text,
 			Lines: &paletteLineQuery{Path: path, First: first, Last: last, Ref: ref}})
 	}
 	a.showLineHistoryRecent = func() {
-		s.openCommandPalette()
-		if !s.palette.open {
+		a.shell().openCommandPalette()
+		if !a.shell().palette.open {
 			return
 		}
-		s.togglePaletteHistory(true)
-		s.palette.history.kind = paletteHistoryLines
+		a.shell().togglePaletteHistory(true)
+		a.shell().palette.history.kind = paletteHistoryLines
 	}
-	a.invokeCommand = func(id commandID) commandInvokeResult { return s.invokeCommand(id) }
-	a.resolveCommand = s.commandStateFor
+	a.invokeCommand = func(id commandID) commandInvokeResult { return a.shell().invokeCommand(id) }
+	a.resolveCommand = func(id commandID) commandState { return a.shell().commandStateFor(id) }
 	a.openActivityTarget = func(target activityTarget) activityOpenResult {
-		return (activityFeed{}).Open(s.commandContext(), target)
+		return (activityFeed{}).Open(a.shell().commandContext(), target)
 	}
 	foreground := func() bool {
-		return s.windowActivity == windowForeground && (s.activeApp() == a || a.onCard != nil)
+		return a.shell().windowActivity == windowForeground && (a.shell().activeApp() == a || a.onCard != nil)
 	}
 	a.repositoryWatchActive = foreground
-	a.sleeping = func() bool { return s.sleep.held }
-	a.reconnectRemote = func() { s.reconnectPage(a) }
+	a.sleeping = func() bool { return a.shell().sleep.held }
+	a.reconnectRemote = func() { a.shell().reconnectPage(a) }
 	a.externalRefresh = func() {
 		if foreground() {
 			a.requestQuietRefresh()
@@ -676,9 +633,9 @@ func (s *shell) newTab(path string) *tab {
 }
 
 // claimHook is what beginOpen asks of the window for a page in the strip.
-func (s *shell) claimHook(a *app) func(string) bool {
+func claimHook(a *app) func(string) bool {
 	return func(path string) bool {
-		if s.claimOpen(a, path) {
+		if a.shell().claimOpen(a, path) {
 			return true
 		}
 		// beginOpen asks this before it closes the previous session, giving its
@@ -720,7 +677,10 @@ func (s *shell) updateAppChanged(a *app, fn func() bool) {
 // view draws the window: the title bar, then the active tab's page.
 func (s *shell) view() {
 	window := ui.Current()
-	newUI()
+	if !slices.ContainsFunc(s.windows, func(w *shell) bool { return w != s && w.context != nil }) {
+		newUI()
+	}
+	s.context = window
 	s.attachUI()
 	// CornerRadius only rounds native frameless windows on macOS and Windows.
 	// Clear the root instead, then clip the app surface on every platform;

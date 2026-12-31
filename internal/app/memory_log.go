@@ -79,10 +79,10 @@ func (s *shell) startMemoryLog(stop <-chan struct{}, post func(func())) {
 // memoryLogTabs is one short entry for each tab: * marks the one shown.
 func (s *shell) memoryLogTabs() string {
 	var out strings.Builder
-	for i, t := range s.tabs {
+	for i, t := range s.allTabs() {
 		a := t.app
 		index, shown := a.code.searchIndex, ""
-		if i == s.active {
+		if s.shows(a) {
 			shown = "*"
 		}
 		fmt.Fprintf(&out, " | tab%d%s remote=%t files=%d openFiles=%d indexed=%d indexKB=%d building=%t live=%t",

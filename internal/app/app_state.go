@@ -1517,9 +1517,9 @@ type app struct {
 	revealChosenCommit bool
 	codeBlameHover     codeBlameHoverState
 	historyDiffTarget  *historyDiffTarget
-	// agentWindow is the window, for what agents on other machines may do
-	// (agent_gate.go). nil in an app without one.
-	agentWindow *shell
+	// shellNow is the window the page is in, nil for an app without one. The page
+	// may move to another, and goroutines ask for it to post to: use shell().
+	shellNow atomic.Pointer[shell]
 	// notes are the window's notes on code (agent_notes.go).
 	notes        *noteStore
 	noteHeights  map[string]float32
@@ -1669,3 +1669,6 @@ type app struct {
 	fileHistoryCommitsCollapsed bool
 	fileHistoryFilesCollapsed   bool
 }
+
+// shell is the window the page is in now, nil for an app a test made alone.
+func (a *app) shell() *shell { return a.shellNow.Load() }

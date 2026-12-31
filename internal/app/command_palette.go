@@ -269,9 +269,14 @@ func (s *shell) savePaletteState() {
 		settings.CommandUses = a.settings.CommandUses
 	}
 	copyPreferences(&s.settings)
-	for _, tab := range s.tabs {
+	for _, tab := range s.allTabs() {
 		if tab != nil && tab.app != nil {
 			copyPreferences(&tab.app.settings)
+		}
+	}
+	for _, w := range s.windows {
+		if w != s {
+			w.loadPaletteState()
 		}
 	}
 	if a.dataDir() != "" {

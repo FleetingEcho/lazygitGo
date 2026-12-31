@@ -71,7 +71,7 @@ func watchUpdater(s *shell) {
 			LastCheck:        updater.LastCheck(),
 			Enabled:          mygo.Updater.Enabled(),
 		}
-		s.update(func() { s.setUpdateInfo(info) })
+		s.front.Load().update(func() { s.setUpdateInfo(info) })
 	}))
 }
 
@@ -103,16 +103,16 @@ func watchPackageUpdates(s *shell, check func(context.Context) (*packageRelease,
 			defer func() {
 				if recovered := recover(); recovered != nil {
 					reportBackgroundPanic(recovered)
-					if s.update != nil {
+					if s.front.Load() != nil {
 						func() {
 							defer func() { _ = recover() }()
-							s.update(func() { p.checking = false })
+							s.front.Load().update(func() { p.checking = false })
 						}()
 					}
 				}
 			}()
 			release, err := check(context.Background())
-			s.update(func() { s.finishPackageCheck(release, err) })
+			s.front.Load().update(func() { s.finishPackageCheck(release, err) })
 		}()
 	}
 	s.setUpdateInfo(appUpdateInfo{Enabled: true})
@@ -129,7 +129,7 @@ func watchPackageUpdates(s *shell, check func(context.Context) (*packageRelease,
 				timer.Stop()
 				return
 			case <-timer.C:
-				s.update(func() { run(false) })
+				s.front.Load().update(func() { run(false) })
 			}
 		}
 	}()

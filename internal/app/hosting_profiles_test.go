@@ -276,7 +276,8 @@ func TestHostingProfileChangesSpreadBetweenTabs(t *testing.T) {
 	})
 	target, _ := hostingProfileTestApp()
 	source.settings.HostingBindings = map[string]hostingBinding{nativePath("/work/one"): {ProfileID: "shared", Project: "group/one"}}
-	s := &shell{tabs: []*tab{{app: source}, {app: target}}}
+	s := newShell(nil)
+	s.tabs = []*tab{{app: source}, {app: target}}
 	s.spreadHostingAccess(source)
 	if len(target.settings.HostingAccounts) != 1 || target.settings.HostingBindings[nativePath("/work/one")].Project != "group/one" {
 		t.Fatalf("target hosting settings = %+v %+v", target.settings.HostingAccounts, target.settings.HostingBindings)

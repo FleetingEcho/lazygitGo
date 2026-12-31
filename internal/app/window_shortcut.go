@@ -197,15 +197,18 @@ func toggleWindow(window shortcutWindow, show func()) {
 func (s *shell) startWindowShortcut(window shortcutWindow) {
 	w := s.windowShortcut
 	w.press = func() {
-		if a := s.activeApp(); a != nil && a.code.shortcutRecording == windowShortcutID {
+		if a := s.front.Load().activeApp(); a != nil && a.code.shortcutRecording == windowShortcutID {
 			// Pressed for the recorder, which the system kept it from.
-			s.update(a.stopEditorShortcutRecording)
+			a.shell().update(a.stopEditorShortcutRecording)
 			return
+		}
+		if front := s.front.Load().window; front != nil {
+			window = front
 		}
 		toggleWindow(window, showMainWindow)
 	}
 	w.changed = func(accelerator string) {
-		if a := s.activeApp(); a != nil {
+		if a := s.front.Load().activeApp(); a != nil {
 			a.settings.GlobalShortcut = accelerator
 			a.settingsChanged()
 		}

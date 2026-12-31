@@ -53,8 +53,8 @@ type sleepWatch struct {
 // watchSleep listens for sleep and wake until the window shuts down.
 func (s *shell) watchSleep(events powerEvents) {
 	s.sleep.off = append(s.sleep.off,
-		events.OnSuspend(safeEvent0(func() { s.postMain(s.systemSuspending) })),
-		events.OnResume(safeEvent0(func() { s.postMain(s.systemResumed) })))
+		events.OnSuspend(safeEvent0(func() { s.toFront((*shell).systemSuspending) })),
+		events.OnResume(safeEvent0(func() { s.toFront((*shell).systemResumed) })))
 }
 
 // stopSleepWatch ends the listeners, the delay and the checks. An event that is
@@ -93,7 +93,7 @@ func (s *shell) systemSuspending() {
 	s.cancelConnectionChecks()
 	// An automatic fetch cut off by the sleep would count as a failure and end
 	// automatic fetching. Cancelled, it is due again after the wake.
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.app != nil && t.app.fetching != nil && !t.app.fetching.manual {
 			t.app.cancelFetch(false)
 		}
@@ -109,7 +109,7 @@ func (s *shell) systemResumed() {
 	w.hold()
 	serial := w.serial
 	w.timer = scheduleWake(wakeSettleDelay, func() {
-		s.postMain(func() {
+		s.toFront(func(s *shell) {
 			if !w.closed && w.serial == serial {
 				s.wakeSettled()
 			}
@@ -131,12 +131,14 @@ func (s *shell) wakeSettled() {
 	s.sleep.timer = nil
 	s.sleep.held = false
 	s.checkConnections()
-	switch s.windowActivity {
-	case windowForeground:
-		s.refreshForegroundTab()
-	case windowBackground:
-		if a := s.activeApp(); a != nil {
-			a.requestAmbientRefresh()
+	for _, w := range s.windows {
+		switch w.windowActivity {
+		case windowForeground:
+			w.refreshForegroundTab()
+		case windowBackground:
+			if a := w.activeApp(); a != nil {
+				a.requestAmbientRefresh()
+			}
 		}
 	}
 	s.invalidate()

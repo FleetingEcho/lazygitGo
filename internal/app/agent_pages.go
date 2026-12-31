@@ -49,7 +49,7 @@ func agentPath(root, name string) (string, error) {
 
 // stayed is an error once the user went on to something else.
 func (c *agentCall) stayed(a *app, generation uint64, section int) error {
-	if a.generation != generation || a.workspaceTab != section || c.shell.activeApp() != a {
+	if a.generation != generation || a.workspaceTab != section || !c.shell.shows(a) {
 		return agentFail(agentReplaced, "the user left the page")
 	}
 	return nil

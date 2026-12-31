@@ -50,9 +50,32 @@ type buttonRow struct {
 	seq         int
 }
 
-// buttonSink is the app whose page is on screen, which the stops' keys act on;
-// the UI runs on one goroutine, so a package value is enough.
-var buttonSink *app
+// buttonSink is the app whose page was last on screen, which the stops' keys act
+// on, and windowSinks the one in each window; the UI runs on one goroutine, so
+// package values are enough.
+var (
+	buttonSink  *app
+	windowSinks = map[*ui.Context]*app{}
+)
+
+// setSink makes a the app that the keys in the current window act on.
+func setSink(a *app) { buttonSink, windowSinks[ui.Current()] = a, a }
+
+// sinkOf is the app that the keys in a window act on.
+func sinkOf(window *ui.Context) *app {
+	if a := windowSinks[window]; a != nil {
+		return a
+	}
+	return buttonSink
+}
+
+// currentSink is that of the window whose handler runs, if one does.
+func currentSink() (a *app) {
+	a = buttonSink
+	// There is no current window outside of one.
+	defer func() { _ = recover() }()
+	return sinkOf(ui.Current())
+}
 
 // keyboardBar draws a row of buttons. Rows are found from the buttons
 // themselves; the bar is a group of its own among them.
@@ -373,7 +396,7 @@ func (a *app) focusNearestToClick() {
 // can start from the place the user clicked. It changes nothing else about the box.
 func (a *app) observeClicks(root ui.Element) ui.Element {
 	a.keyWindow = ui.Current()
-	buttonSink = a
+	setSink(a)
 	root.DrawOver(safeDraw(func(p *ui.Painter, r ui.Rect) {
 		if a.regionOverlay {
 			a.drawRegionOverlay(p, r)

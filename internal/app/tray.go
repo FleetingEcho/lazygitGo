@@ -19,10 +19,9 @@ type desktopTray interface {
 }
 
 var (
-	appTray    desktopTray
-	mainWindow *mygo.Window
-	// appShell is the window's shell, which the tray reads for recent
-	// repositories and the page Settings opens on.
+	appTray desktopTray
+	// appShell is the first window's shell. Its front is the one that the tray
+	// brings back and opens Settings on.
 	appShell *shell
 	// trayReady is false when the platform has no tray, as on Linux without
 	// libayatana-appindicator3. Closing the window then quits as it always
@@ -126,7 +125,7 @@ func (t trayState) signature() string {
 func (s *shell) trayState() trayState {
 	var state trayState
 	var recents []recentRepository
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.app == nil {
 			continue
 		}
@@ -168,11 +167,11 @@ func trayMenu() *mygo.Menu {
 	quit := &mygo.MenuItem{Label: tr("Quit"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 		mygo.App.Quit()
 	})}
-	s := appShell
-	if s == nil {
+	if appShell == nil {
 		return mygo.NewMenu([]*mygo.MenuItem{open, mygo.Separator(), quit})
 	}
-	state := s.trayState()
+	shared := appShell.sharedState
+	state := shared.front.Load().trayState()
 	var items []*mygo.MenuItem
 	items = append(items, open)
 	if len(state.recent) > 0 {
@@ -180,6 +179,7 @@ func trayMenu() *mygo.Menu {
 		for _, r := range state.recent {
 			r := r
 			recent = append(recent, &mygo.MenuItem{Label: r.label, ToolTip: r.path, Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
+				s := shared.front.Load()
 				s.request(func() { s.openTabWithPolicy(r.path, openAllowPlainEditor) })
 				showMainWindow()
 			})})
@@ -192,6 +192,7 @@ func trayMenu() *mygo.Menu {
 			// Show the window first, then open the dialog on the page now in
 			// front, so Settings appears over what the user returns to.
 			showMainWindow()
+			s := shared.front.Load()
 			s.request(func() {
 				if a := s.activeApp(); a != nil {
 					a.openSettings()
@@ -200,7 +201,7 @@ func trayMenu() *mygo.Menu {
 		})},
 		&mygo.MenuItem{Label: tr("Check for updates"), Click: safeEvent2(func(*mygo.MenuItem, *mygo.Window) {
 			showMainWindow()
-			s.checkForUpdates()
+			shared.checkForUpdates()
 		})},
 		mygo.Separator(),
 		quit,
@@ -214,7 +215,7 @@ func refreshTrayMenu() {
 		return
 	}
 	if appShell != nil {
-		appShell.syncTrayMenu(true)
+		appShell.front.Load().syncTrayMenu(true)
 		return
 	}
 	appTray.SetMenu(trayMenu())
@@ -223,15 +224,19 @@ func refreshTrayMenu() {
 // showMainWindow restores the window from the tray: minimized if the user
 // minimized it rather than closed it, visible, and focused.
 func showMainWindow() {
-	if mainWindow == nil || mainWindow.IsDestroyed() {
+	if appShell == nil {
+		return
+	}
+	window := appShell.front.Load().window
+	if window == nil || window.IsDestroyed() {
 		return
 	}
 	unhideApplication()
-	if mainWindow.IsMinimized() {
-		mainWindow.Restore()
+	if window.IsMinimized() {
+		window.Restore()
 	}
-	mainWindow.Show()
-	mainWindow.Focus()
+	window.Show()
+	window.Focus()
 }
 
 // trayCloseWindow is the native window behavior the close-to-tray sequence
@@ -286,9 +291,13 @@ func (s *shell) bindWindowClose(win interface {
 	win.OnClosed(safeEvent0(stopQuitWatch))
 	allowClose := false
 	win.OnClose(safeEvent(func(e *mygo.CloseEvent) {
-		if hideOnCloseEnabled() {
+		// The tray keeps the last window; another is closed for good.
+		if hideOnCloseEnabled() && s.lastWindow() {
 			e.PreventDefault()
 			hideWindowForTray(win)
+			return
+		}
+		if s.quitReady {
 			return
 		}
 		if allowClose {
@@ -306,7 +315,13 @@ func (s *shell) bindWindowClose(win interface {
 		quitting = false
 		s.keepCardEdits()
 		closing := append([]*tab(nil), s.tabs...)
-		closing = append(closing, s.terminals.spaceTabs()...)
+		if wasQuitting {
+			// Asked once for all windows, or each would call off the others' quit.
+			closing = append([]*tab(nil), s.allTabs()...)
+		}
+		if wasQuitting || s.lastWindow() {
+			closing = append(closing, s.terminals.spaceTabs()...)
+		}
 		if tabsNeedAnswer(closing) {
 			unhideApplication()
 			win.Show()
@@ -316,12 +331,20 @@ func (s *shell) bindWindowClose(win interface {
 			// OnClosed is too late to flush remote Changes edits: the window and
 			// its event loop may already be gone. Prepare first, then close for real.
 			s.prepareTabsShutdown(closing, func() {
-				allowClose = true
+				if wasQuitting && !s.lastWindow() {
+					s.quitReady = true
+				} else {
+					allowClose = true
+				}
 				finishClose()
 			})
 		})
 	}))
-	win.OnClosed(safeEvent0(removeAppTray))
+	win.OnClosed(safeEvent0(func() {
+		if s.lastWindow() {
+			removeAppTray()
+		}
+	}))
 }
 
 // quitApplication ends the program, as the tray's Quit does.

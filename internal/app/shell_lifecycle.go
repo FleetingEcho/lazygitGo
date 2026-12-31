@@ -15,33 +15,19 @@ func (s *shell) isFullScreen() bool {
 }
 
 // shutdown stops the auto-refresh timer and shuts every page down, releasing
-// what each held, as the window closes.
+// what each held, as the window closes. What the app has once ends with its last
+// window.
 func (s *shell) shutdown() {
-	s.stopSleepWatch()
-	s.windowShortcut.stop()
-	if s.layoutTimer != nil {
-		s.layoutTimer.Stop()
+	last := s.lastWindow()
+	if last {
+		s.shutdownShared()
+	} else {
+		s.pullSettings()
+		s.pullLayout(s.activeApp())
 	}
-	s.pullLayout(s.activeApp())
-	s.saveLayout()
-	if s.stopUpdateWatch != nil {
-		s.stopUpdateWatch()
-		s.stopUpdateWatch = nil
-	}
-	s.closeAIChats()
-	s.notices.close()
-	if s.stopNoticeCommands != nil {
-		s.stopNoticeCommands()
-		s.stopNoticeCommands = nil
-	}
-	s.work.close()
 	if s.refreshStop != nil {
 		close(s.refreshStop)
 		s.refreshStop = nil
-	}
-	if s.resourceStop != nil {
-		close(s.resourceStop)
-		s.resourceStop = nil
 	}
 	for _, t := range s.tabs {
 		if t.app != nil {
@@ -49,6 +35,10 @@ func (s *shell) shutdown() {
 		}
 	}
 	s.tabs = nil
+	if !last {
+		s.leave()
+		return
+	}
 	for _, t := range s.terminals.spaceTabs() {
 		s.shutdownApp(t.app)
 	}
@@ -152,7 +142,7 @@ func (s *shell) startResourceMonitor() {
 	}
 	stop := make(chan struct{})
 	s.resourceStop = stop
-	post := s.postMain
+	post := func(fn func()) { s.front.Load().postMain(fn) }
 	s.startMemoryLog(stop, post)
 	publish := func(snapshot *resourceSnapshot) {
 		post(func() {

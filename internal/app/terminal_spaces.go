@@ -147,7 +147,7 @@ func (s *shell) spaceTab(root string) *tab {
 	}
 	if space.tab == nil {
 		space.tab = s.newTab("")
-		a := space.tab.app
+		a, shared := space.tab.app, s.sharedState
 		s.pushSettings(a)
 		a.snapshot.Root, a.term.free, a.term.freeDir = space.Root, true, space.Dir
 		a.renameSpace = func(name string) {
@@ -156,7 +156,7 @@ func (s *shell) spaceTab(root string) *tab {
 				name = ""
 			}
 			space.Name = name
-			s.terminals.saveSpaces()
+			shared.terminals.saveSpaces()
 		}
 		a.restoreKeptTerminals()
 	}
@@ -185,7 +185,7 @@ func (s *shell) startSpaces() {
 		root := roots[0]
 		roots = roots[1:]
 		// One closed meanwhile is gone, and one on show has its tab.
-		s.spaceTab(root)
+		s.terminals.shell.spaceTab(root)
 		s.postMain(next)
 	}
 	s.postMain(next)

@@ -651,7 +651,7 @@ func (a *app) pagePrimaryPane() string {
 // changes. The app's root view has it run after every frame (ui.AfterFrame).
 func (a *app) afterKeyboardFrame() {
 	a.scrollToMovedChange()
-	buttonSink = a
+	setSink(a)
 	a.layoutKeys()
 	a.finishKeyboardJump()
 	if a.blankFocus.Valid() && !a.blankFocus.FocusWithin() {

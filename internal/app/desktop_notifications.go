@@ -301,7 +301,8 @@ func onNotificationClick(id string) {
 		return
 	}
 	showMainWindow()
-	appShell.request(func() { appShell.openNotification(id) })
+	s := appShell.front.Load()
+	s.request(func() { s.openNotification(id) })
 }
 
 // openClickedNotification follows the click that started the app.
@@ -324,7 +325,7 @@ func (s *shell) openNotification(id string) {
 			return
 		}
 		// The form it was started from says why it failed.
-		for _, t := range s.tabs {
+		for _, t := range s.allTabs() {
 			if t.app != nil && t.app.cloneOpen && t.app.cloneError != "" {
 				s.activateTab(t)
 				return
@@ -390,7 +391,7 @@ func (s *shell) openNotifiedRequest(address string) {
 		return
 	}
 	var folders []string
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.repository() && !strings.Contains(t.path(), "://") {
 			folders = append(folders, t.path())
 		}

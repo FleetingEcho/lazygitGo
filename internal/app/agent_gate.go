@@ -225,7 +225,7 @@ func (sh *shell) agentHosts(settings appSettings) []agentHost {
 		}
 		hosts = append(hosts, agentHost{id, name})
 	}
-	for _, t := range sh.tabs {
+	for _, t := range sh.allTabs() {
 		if location, err := workspace.Parse(t.path()); err == nil && location.IsRemote() {
 			add(location.ProfileID)
 		}
@@ -253,12 +253,12 @@ func (a *app) allowAgentHost(id string, on bool) {
 	}
 	a.settings.AgentHosts = hosts
 	a.settingsChanged()
-	a.agentWindow.keepAgentGates(a.settings)
+	a.shell().keepAgentGates(a.settings)
 }
 
 // agentHostSettings is which other machines' agents may come in.
 func (a *app) agentHostSettings() {
-	sh := a.agentWindow
+	sh := a.shell()
 	if sh == nil {
 		return
 	}

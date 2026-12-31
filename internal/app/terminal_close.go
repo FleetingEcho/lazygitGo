@@ -87,7 +87,7 @@ func (s *shell) confirmTerminalTabs(tabs []*tab, run func()) {
 	var names []string
 	var first *tab
 	for _, candidate := range tabs {
-		if s.indexOf(candidate) < 0 && !candidate.app.term.free {
+		if s.windowOf(candidate) == nil && !candidate.app.term.free {
 			continue
 		}
 		page := candidate.app.terminalUse(candidate.app.terminalEndsWithTab)
@@ -115,7 +115,7 @@ func (s *shell) confirmTerminalTabs(tabs []*tab, run func()) {
 		s.terminals.selected = first.terminalsKey()
 		s.showTerminals()
 	} else {
-		s.activate(s.indexOf(first))
+		s.activateTab(first)
 	}
 	first.app.askConfirm(confirmRequest{
 		title:        "Terminals in use",

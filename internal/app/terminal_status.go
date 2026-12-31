@@ -473,7 +473,7 @@ func (st *terminalsState) followCommand(entry agentEntry, now time.Time) {
 	} else {
 		st.commands[entry.pid] = commandRun{program: run.program, since: run.since, ended: true, seen: seen}
 	}
-	if now.Sub(run.since) >= longOperation && !st.shell.currentSettings().NotifyTerminalCommandsOff && st.shell.activityNow() != windowForeground {
+	if now.Sub(run.since) >= longOperation && !st.shell.currentSettings().NotifyTerminalCommandsOff && !st.shell.inUse() {
 		st.shell.showTerminalNotice(entry.key, tr("Command finished"), run.program+" · "+entry.where)
 	}
 }
@@ -531,6 +531,11 @@ func (s *shell) activityNow() windowActivity {
 
 // looksAt says the user has the shell in front of them.
 func (s *shell) looksAt(entry agentEntry) bool {
+	return slices.ContainsFunc(s.windows, func(w *shell) bool { return w.showsShell(entry) })
+}
+
+// showsShell says that this window is in use and has the shell on show.
+func (s *shell) showsShell(entry agentEntry) bool {
 	if entry.tab == nil || s.activityNow() != windowForeground {
 		return false
 	}
@@ -737,17 +742,17 @@ func (st *terminalsState) terminalFolders() map[int]string {
 
 // watchesTerminals says there is something to read, and someone to tell.
 func (s *shell) watchesTerminals() bool {
-	if s.activeTab().isTerminals() && s.windowActivity != windowHidden {
+	if page := s.terminals.shell; page.activeTab().isTerminals() && page.windowActivity != windowHidden {
 		return true
 	}
-	if s.windowActivity == windowHidden && s.currentSettings().DesktopNotificationsOff {
+	if !s.anyWindowShown() && s.currentSettings().DesktopNotificationsOff {
 		return false
 	}
 	return len(s.terminals.running) > 0 || len(s.terminals.ownShells()) > 0 || s.anyTerminal()
 }
 
 func (s *shell) anyTerminal() bool {
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.app != nil && t.app.terminalSessionCount() > 0 {
 			return true
 		}

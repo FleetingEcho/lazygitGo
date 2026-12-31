@@ -33,7 +33,7 @@ func (q *externalOpenQueue) enqueue(path string) {
 		return
 	}
 	q.mu.Unlock()
-	s.update(func() { s.openExternalPaths([]string{path}) })
+	s.front.Load().update(func() { s.front.Load().openExternalPaths([]string{path}) })
 }
 
 func (q *externalOpenQueue) attach(s *shell) []string {
@@ -51,7 +51,7 @@ func (q *externalOpenQueue) attach(s *shell) []string {
 func (q *externalOpenQueue) detach(s *shell) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.shell == s {
+	if q.shell != nil && q.shell.sharedState == s.sharedState {
 		q.shell = nil
 	}
 }
@@ -179,11 +179,7 @@ func (s *shell) dropTarget(file string) int {
 // window forward.
 func (s *shell) openExternalPaths(paths []string) {
 	s.openDroppedPaths(paths)
-	if s.window != nil {
-		unhideApplication()
-		s.window.Show()
-		s.window.Focus()
-	}
+	s.comeForward()
 }
 
 func (s *shell) fileDropOverlayView() {

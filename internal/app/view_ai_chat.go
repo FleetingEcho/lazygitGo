@@ -154,7 +154,7 @@ func (sh *shell) aiChatView() {
 	)
 	ui.DynamicOn(live(func() int {
 		switch v := &sh.ai.view; {
-		case !v.open:
+		case !v.open || !sh.isFront():
 			return away
 		case v.mini:
 			return pill
@@ -884,7 +884,7 @@ func (sh *shell) aiHurdle(chat *aiChat) string {
 func (sh *shell) aiAboutSelect(chat *aiChat) {
 	type place struct{ path, name string }
 	places := []place{{"", tr("General")}}
-	for _, t := range sh.tabs {
+	for _, t := range sh.allTabs() {
 		if t.repository() && !t.isTerminals() && !t.app.editorOnlyWorkspace() {
 			places = append(places, place{t.path(), repoName(t.path())})
 		}

@@ -176,7 +176,7 @@ func (s *shell) checkConnections() {
 	s.cancelConnectionChecks()
 	active := s.activeApp()
 	var pages []*app
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.app != nil && currentRemoteLink(t.app) != nil {
 			pages = append(pages, t.app)
 		}
@@ -210,7 +210,7 @@ func (s *shell) reconnectPage(a *app) {
 		return
 	}
 	pages := []*app{a}
-	for _, t := range s.tabs {
+	for _, t := range s.allTabs() {
 		if t.app != nil && t.app != a && t.app.connection.state == connectionChecking && t.app.connectionHeld() {
 			pages = append(pages, t.app)
 		}
@@ -317,11 +317,11 @@ func (c *connectionCheck) answered(a *app) {
 	if told {
 		a.notifyToast(appToast{id: a.connectionToastID(), kind: "success", title: "Reconnected"})
 	}
-	if a != c.s.activeApp() {
+	if !c.s.shows(a) {
 		return
 	}
-	if c.s.windowActivity == windowForeground {
-		c.s.refreshForegroundTab()
+	if w := a.shell(); w.windowActivity == windowForeground {
+		w.refreshForegroundTab()
 	} else {
 		a.requestAmbientRefresh()
 	}

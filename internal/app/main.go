@@ -144,7 +144,7 @@ func Main() {
 		openAppWindow(opener, path, atLogin)
 		setupTray()
 		if atLogin {
-			settleLoginStart(mainWindow)
+			settleLoginStart(appShell.window)
 		}
 		// The DMG has no install step: put the terminal command on PATH
 		// when that needs no password, off the window's startup path.
@@ -169,35 +169,22 @@ func Main() {
 	}
 }
 
-// openAppWindow gives the app its window: one title bar drawn by the app, a
+// openAppWindow gives the app its first window: one title bar drawn by the app, a
 // tab per open repository, and a picker tab to open more. A path opens that
 // repository straight away, as a launch from the terminal asks for. A hidden
-// window is made without being shown.
+// window is made without being shown. What the app has once starts here too.
 func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 	s := newShell(opener)
-	options := appWindowOptions(ui.View(s.view))
-	options.Hidden = hidden
-	win := mygo.NewWindow(options)
-	s.window = win
+	win := s.openWindow(hidden)
 	s.notices.notifier = systemNotifier{}
 	s.work.bar, s.work.awake = win, systemAwakeKeeper{}
 	s.work.after = func(delay time.Duration, run func()) {
-		safeAfterFunc(delay, func() { win.Update(safeEvent0(run)) })
+		safeAfterFunc(delay, func() { s.front.Load().window.Update(safeEvent0(run)) })
 	}
-	// The views follow signals, which only the window's own updates may set:
-	// every callback runs in one, and asks the bindings to read again.
-	s.update = func(fn func()) {
-		win.Update(safeEvent0(func() {
-			fn()
-			redraw()
-		}))
-	}
-	s.postMain = func(fn func()) { win.Update(safeEvent0(fn)) }
-	s.invalidate = func() { win.Update(safeEvent0(redraw)) }
 	customEffects.Lock()
-	customEffects.update = s.update
+	customEffects.update = func(fn func()) { s.front.Load().update(fn) }
 	customEffects.tell = func(name, reason string) {
-		if a := s.activeApp(); a != nil {
+		if a := s.front.Load().activeApp(); a != nil {
 			a.notify("error", trf("Could not load the background effect %s", name), reason)
 		}
 	}
@@ -207,28 +194,15 @@ func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 	if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
 		followAgentRules(dir, rulesStop)
 	}
-	mainWindow = win
 	appShell = s
-	mygo.App.OnSecondInstance(safeEvent2(s.openSecondInstance))
-	s.bindWindowClose(win)
-	win.OnClosed(safeEvent0(func() {
+	mygo.App.OnSecondInstance(safeEvent2(func(args []string, workingDir string) {
+		s.front.Load().openSecondInstance(args, workingDir)
+	}))
+	s.ends = append(s.ends, func() {
 		close(rulesStop)
 		externalOpenFiles.detach(s)
 		externalOpenLinks.detach(s)
-		s.shutdown()
-	}))
-	// Native events can arrive before handlers are installed, and a window
-	// shown in the background may never receive a blur. Sample the window
-	// itself both at startup and when a queued notification is delivered.
-	syncActivity := func() {
-		s.postMain(func() { s.setWindowActivity(nativeWindowActivity(win)) })
-	}
-	win.OnShow(safeEvent0(syncActivity))
-	win.OnFocus(safeEvent0(syncActivity))
-	win.OnBlur(safeEvent0(syncActivity))
-	win.OnHide(safeEvent0(syncActivity))
-	win.OnMinimize(safeEvent0(syncActivity))
-	win.OnRestore(safeEvent0(syncActivity))
+	})
 	// The settings and history are read once the window exists, because the
 	// data directory is resolved from it.
 	s.loadPreferences()
@@ -238,7 +212,7 @@ func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 		avatarDirectory = filepath.Join(s.pathCache, "avatars")
 	}
 	s.authorAvatars = newAuthorAvatarStore(avatarDirectory)
-	win.OnClosed(safeEvent0(s.authorAvatars.cancel))
+	s.ends = append(s.ends, s.authorAvatars.cancel)
 	installNativeHelpShortcut(s)
 	s.start(path)
 	s.startSpaces()
@@ -256,6 +230,50 @@ func openAppWindow(opener repositoryOpener, path string, hidden bool) {
 	s.startWindowShortcut(win)
 	s.startResourceMonitor()
 	s.greetNewYear(time.Now())
+}
+
+// openWindow makes the shell's window and has the shell follow it.
+func (s *shell) openWindow(hidden bool) *mygo.Window {
+	options := appWindowOptions(ui.View(s.view))
+	options.Hidden = hidden
+	win := mygo.NewWindow(options)
+	s.window = win
+	// The views follow signals, which only a window's own updates may set: every
+	// callback runs in one, and asks the bindings to read again. What this window
+	// still had under way when it closed runs in the one in front.
+	post := func(fn func()) {
+		to := win
+		if s.gone.Load() {
+			to = s.front.Load().window
+		}
+		to.Update(safeEvent0(fn))
+	}
+	s.update = func(fn func()) {
+		post(func() {
+			fn()
+			redraw()
+		})
+	}
+	s.postMain = post
+	s.invalidate = func() { post(redraw) }
+	s.bindWindowClose(win)
+	win.OnClosed(safeEvent0(s.shutdown))
+	// Native events can arrive before handlers are installed, and a window
+	// shown in the background may never receive a blur. Sample the window
+	// itself both at startup and when a queued notification is delivered.
+	syncActivity := func() {
+		s.postMain(func() { s.setWindowActivity(nativeWindowActivity(win)) })
+	}
+	win.OnShow(safeEvent0(syncActivity))
+	win.OnFocus(safeEvent0(func() {
+		s.used()
+		syncActivity()
+	}))
+	win.OnBlur(safeEvent0(syncActivity))
+	win.OnHide(safeEvent0(syncActivity))
+	win.OnMinimize(safeEvent0(syncActivity))
+	win.OnRestore(safeEvent0(syncActivity))
+	return win
 }
 
 // appWindowOptions is the shape of lazygitGo's only window: a hidden title bar

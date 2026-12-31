@@ -103,7 +103,8 @@ func TestGraphTabSwitchRetainsResultsAndSelection(t *testing.T) {
 	a.selectedCommit = 1
 	layout, _ := a.graphLayoutFor(a.graphFilter.matches)
 	layout.row(a.graphFilter.matches, 0)
-	sh := &shell{invalidate: func() {}, tabs: []*tab{{app: a}, {app: b}}}
+	sh := newShell(nil)
+	sh.tabs = []*tab{{app: a}, {app: b}}
 	sh.activate(1)
 	if a.graphLayoutCache.layout != nil {
 		t.Fatal("hidden tab kept its layout")

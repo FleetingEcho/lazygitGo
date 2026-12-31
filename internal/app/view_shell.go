@@ -195,7 +195,7 @@ func (a *app) pageKind() int {
 // of overlays. The dialogs are made once here and show themselves.
 func (a *app) bodyView(topInset float32) {
 	window := ui.Current()
-	buttonSink = a
+	setSink(a)
 	a.keyWindow = window
 	a.services = currentServices()
 	a.installShortcutObserver()

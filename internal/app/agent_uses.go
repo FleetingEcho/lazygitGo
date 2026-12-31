@@ -53,7 +53,7 @@ func (d *agentDesk) record(t *agentTask, s *shell, args json.RawMessage) {
 		d.uses = slices.Delete(d.uses, 0, over)
 	}
 	if d.tell == nil {
-		d.tell = func() { s.postMain(s.invalidate) }
+		d.tell = func() { s.toFront(func(s *shell) { s.invalidate() }) }
 	}
 	go d.tell()
 }

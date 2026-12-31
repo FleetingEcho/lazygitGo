@@ -103,12 +103,12 @@ func samePath(a, b string) bool {
 // card, which is started when read is set and there is none.
 func (c *terminalsCard) folderTab(dir string, read bool) *tab {
 	root := c.rootOf(dir)
-	for _, t := range c.shell.tabs {
+	for _, t := range c.shell.allTabs() {
 		if t.repository() && !t.app.location.IsRemote() && samePath(t.path(), root) {
 			return t
 		}
 	}
-	if target := c.shell.terminals.target; target != nil && c.shell.indexOf(target) >= 0 &&
+	if target := c.shell.terminals.target; target != nil && c.shell.windowOf(target) != nil &&
 		target.app.editorOnlyWorkspace() && pathWithin(target.path(), dir) {
 		// A plain folder that is open as a tab covers those inside it.
 		return target
@@ -171,7 +171,7 @@ func (s *shell) adoptCardFolder(t *tab, full bool) bool {
 	c := &s.terminals.card
 	i := slices.Index(c.folders, t)
 	if i < 0 {
-		return s.indexOf(t) >= 0
+		return s.windowOf(t) != nil
 	}
 	if !full && s.repositoryCount() >= s.repositoryLimit() {
 		s.notifyTabLimit(s.activeApp())
@@ -180,7 +180,8 @@ func (s *shell) adoptCardFolder(t *tab, full bool) bool {
 	c.folders = slices.Delete(c.folders, i, i+1)
 	a := t.app
 	a.cardOnly = false
-	a.claimOpen = s.claimHook(a)
+	s.adopt(a)
+	a.claimOpen = claimHook(a)
 	s.tabs = append(s.tabs, t)
 	if a.state != stateReady {
 		return true

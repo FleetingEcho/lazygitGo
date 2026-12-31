@@ -177,10 +177,10 @@ func (a *app) readAgentDialog() {
 func (a *app) setAgentControl(on bool) {
 	a.settings.AgentControl = on
 	a.settingsChanged()
-	if a.agentWindow != nil {
-		a.agentWindow.keepAgentGates(a.settings)
+	if a.shell() != nil {
+		a.shell().keepAgentGates(a.settings)
 		if !on {
-			a.agentWindow.agents.stopAll()
+			a.shell().agents.stopAll()
 		}
 	}
 }

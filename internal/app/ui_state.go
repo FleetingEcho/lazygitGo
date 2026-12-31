@@ -11,13 +11,14 @@ import (
 // no signals. Signals belong to the UI thread.
 var revision *ui.Signal[int]
 
-// newUI forgets the views of an earlier window: the app has one at a time, and
-// the signals and registrations below are its own. Each window's root view
-// calls it first.
+// newUI forgets the views of earlier windows. The signals and registrations below
+// are for all windows that are open together, so only the root view of the first
+// calls it.
 func newUI() {
 	revision, windowKeyRevision, windowKeyTables = nil, nil, nil
 	resourceUsage = ui.NewSignal[*resourceSnapshot](nil)
 	keyStops, keyGroups, buttonSink = nil, nil, nil
+	clear(windowSinks)
 	clear(toastExtras)
 }
 
@@ -146,8 +147,8 @@ func safeEvent2[A, B any](fn func(A, B)) func(A, B) {
 func reportUIEventPanic(recovered any) {
 	defer func() { _ = recover() }()
 	reportBackgroundPanic(recovered)
-	if buttonSink != nil {
-		buttonSink.recoverView(recovered)
+	if a := currentSink(); a != nil {
+		a.recoverView(recovered)
 	}
 }
 

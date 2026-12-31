@@ -218,7 +218,7 @@ func (c *terminalsCard) repository(read bool) *tab {
 	if dir := c.terminalFolder(); dir != "" {
 		return c.folderTab(dir, read)
 	}
-	if c.shell.indexOf(target) >= 0 && target.repository() {
+	if c.shell.windowOf(target) != nil && target.repository() {
 		return target
 	}
 	return nil
@@ -359,6 +359,7 @@ func (c *terminalsCard) section() int {
 // shareCardSettings passes on settings changed in the card or beside it: both
 // are on screen, each with a copy of its own.
 func (s *shell) shareCardSettings(source *app) {
+	s = s.terminals.shell
 	card, page := s.terminals.card.app, s.activeApp()
 	if card == nil || page == nil || page.terminals == nil || source != card && source != page {
 		return

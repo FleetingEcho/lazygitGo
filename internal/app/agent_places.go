@@ -79,13 +79,13 @@ func listRepositoriesAction(c *agentCall) (any, error) {
 	}
 	var all []open
 	err := c.onMain(func() error {
-		for _, t := range c.shell.tabs {
+		for _, t := range c.shell.allTabs() {
 			if !t.repository() || t.isTerminals() || t.app.editorOnlyWorkspace() {
 				continue
 			}
 			address := t.path()
 			all = append(all, open{listedRepository{Repo: address, Name: repoName(address), Where: placeKind(address), Branch: t.app.snapshot.Branch,
-				Shown: c.shell.activeTab() == t, Ready: t.app.state == stateReady}, cmp.Or(t.app.openedMainWorktreePath(), address)})
+				Shown: c.shell.shows(t.app), Ready: t.app.state == stateReady}, cmp.Or(t.app.openedMainWorktreePath(), address)})
 		}
 		return nil
 	})
