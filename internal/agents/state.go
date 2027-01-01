@@ -142,6 +142,8 @@ func ResumeCommand(agent, conversation string) string {
 		if reportedID.MatchString(conversation) {
 			return "letta --conversation " + conversation
 		}
+	case "dsh":
+		return "dsh web" // it starts nothing without a profile
 	case "copilot", "omp":
 		if reportedID.MatchString(conversation) {
 			return agent + " --resume=" + conversation

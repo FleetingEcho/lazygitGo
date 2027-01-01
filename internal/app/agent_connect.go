@@ -2,16 +2,19 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/FleetingEcho/lazygitGo/internal/agents"
@@ -25,10 +28,11 @@ import (
 const (
 	agentProgramWait = 30 * time.Second
 	agentTryWait     = 15 * time.Second
+	agentCheckWait   = 30 * time.Second
 )
 
 // agentTools finds and runs the agents' programs; tests have their own.
-var agentTools = agents.MCPTools{Find: languageServerLookPath, Run: runAgentProgram}
+var agentTools = agents.MCPTools{Find: languageServerLookPath, Run: runAgentProgram, Ask: askAgentProgram}
 
 // agentSettingsTools are agentTools with a place for copies of the settings.
 func (a *app) agentSettingsTools() agents.MCPTools {
@@ -56,6 +60,12 @@ func runAgentProgram(ctx context.Context, path string, arguments ...string) erro
 	return err
 }
 
+// askAgentProgram gives what a program says, whether it fails or not.
+func askAgentProgram(ctx context.Context, path string, arguments ...string) (string, error) {
+	out, err := agentProgramCommand(ctx, path, arguments...).CombinedOutput()
+	return string(out), err
+}
+
 func agentProgramCommand(ctx context.Context, path string, arguments ...string) *exec.Cmd {
 	command := executil.CommandContext(ctx, path, arguments...)
 	command.Env = languageServerCommandEnvironment(os.Environ(), path, nil)
@@ -69,6 +79,8 @@ func agentProgramCommand(ctx context.Context, path string, arguments ...string) 
 // the window and does nothing there.
 func tryMCPServer(ctx context.Context, words []string) error {
 	command := agentProgramCommand(ctx, words[0], words[1:]...)
+	var said limitedText
+	command.Stderr = &said
 	in, err := command.StdinPipe()
 	if err != nil {
 		return err
@@ -80,14 +92,15 @@ func tryMCPServer(ctx context.Context, words []string) error {
 	if err := command.Start(); err != nil {
 		return err
 	}
-	defer func() { _ = in.Close(); _ = command.Wait() }()
+	over := sync.OnceFunc(func() { _ = in.Close(); _ = command.Wait() })
+	defer over()
 	for _, line := range []string{
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"lazygitGo","version":"1"}}}`,
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_tasks","arguments":{}}}`,
 	} {
 		if _, err := in.Write([]byte(line + "\n")); err != nil {
-			return err
+			break // it has ended, and what it said tells why
 		}
 	}
 	lines := bufio.NewScanner(out)
@@ -111,7 +124,26 @@ func tryMCPServer(ctx context.Context, words []string) error {
 		}
 		return nil
 	}
-	return cmp.Or(ctx.Err(), lines.Err(), errors.New("the server ended without an answer"))
+	if err := cmp.Or(ctx.Err(), lines.Err()); err != nil {
+		return err
+	}
+	over()
+	return &agentServerEnded{shorten(redactDiagnostics(strings.TrimSpace(said.String())), 600)}
+}
+
+// agentServerEnded is a server that ended before it answered, and what it said.
+type agentServerEnded struct{ said string }
+
+func (e *agentServerEnded) Error() string {
+	return strings.TrimSuffix("the server ended without an answer: "+e.said, ": ")
+}
+
+// limitedText keeps the start of what is written to it.
+type limitedText struct{ bytes.Buffer }
+
+func (t *limitedText) Write(data []byte) (int, error) {
+	t.Buffer.Write(data[:min(len(data), max(0, 4096-t.Len()))])
+	return len(data), nil
 }
 
 // The pages of the dialog.
@@ -144,13 +176,15 @@ type agentDialog struct {
 	// busy are the agents something is done to, and added those that need a
 	// restart.
 	busy, added map[string]bool
+	// trouble is what the last test of an agent found.
+	trouble map[string]agentTrouble
 }
 
 func (a *app) openAgentDialog() {
 	if a.settingsUI.open {
 		a.closeSettings()
 	}
-	a.agentDialog = agentDialog{open: true, busy: map[string]bool{}, added: map[string]bool{}}
+	a.agentDialog = agentDialog{open: true, busy: map[string]bool{}, added: map[string]bool{}, trouble: map[string]agentTrouble{}}
 	a.readAgentDialog()
 }
 
@@ -256,6 +290,7 @@ func (a *app) onAgent(agent agents.MCPAgent, wait time.Duration, work func(conte
 func (a *app) connectAgent(agent agents.MCPAgent) {
 	command, tools := agentServerCommand(a.agentDialog.few), a.agentSettingsTools()
 	added := a.agentDialog.added
+	delete(a.agentDialog.trouble, agent.ID)
 	a.onAgent(agent, agentProgramWait, func(ctx context.Context) error {
 		return tools.ConnectMCP(ctx, agent.ID, command)
 	}, func(err error) {
@@ -274,6 +309,7 @@ func (a *app) connectAgent(agent agents.MCPAgent) {
 
 func (a *app) disconnectAgent(agent agents.MCPAgent) {
 	added, tools := a.agentDialog.added, a.agentSettingsTools()
+	delete(a.agentDialog.trouble, agent.ID)
 	a.onAgent(agent, agentProgramWait, func(ctx context.Context) error {
 		return tools.DisconnectMCP(ctx, agent.ID)
 	}, func(err error) {
@@ -286,14 +322,76 @@ func (a *app) disconnectAgent(agent agents.MCPAgent) {
 }
 
 func (a *app) tryAgent(agent agents.MCPAgent) {
-	command := slices.Clone(agent.Command)
-	a.onAgent(agent, agentTryWait, func(ctx context.Context) error { return tryAgentServer(ctx, command) }, func(err error) {
+	command, tools := slices.Clone(agent.Command), agentTools
+	trouble := a.agentDialog.trouble
+	delete(trouble, agent.ID)
+	checked := false
+	a.onAgent(agent, agentTryWait+agentCheckWait, func(ctx context.Context) error {
+		first, cancel := context.WithTimeout(ctx, agentTryWait)
+		defer cancel()
+		if err := tryAgentServer(first, command); err != nil {
+			return err
+		}
+		// The server is well. Whether the agent gets to it, it knows itself.
+		err := tools.CheckMCP(ctx, agent.ID)
+		if errors.Is(err, agents.ErrNoMCPCheck) || ctx.Err() != nil {
+			return nil
+		}
+		checked = true
 		if err != nil {
-			a.notify("error", trf("The connection of %s does not work", agent.Name), safeError(err))
+			return &agentCannotReach{err}
+		}
+		return nil
+	}, func(err error) {
+		if err != nil {
+			trouble[agent.ID] = explainAgentTrouble(agent, err)
 			return
 		}
-		a.notify("success", trf("The connection of %s works", agent.Name), tr("What it starts reaches this window. If the agent does not see the tools, start it again."))
+		text := tr("What it starts reaches this window. If the agent does not see the tools, start it again.")
+		if checked {
+			text = trf("%s itself reached this window. One that is open already has to be started again.", agent.Name)
+		}
+		a.notify("success", trf("The connection of %s works", agent.Name), text)
 	})
+}
+
+// agentCannotReach is a server that works, but not for the agent.
+type agentCannotReach struct{ error }
+
+// agentTrouble is why an agent has no connection: in words, what to do about it,
+// and what was said to lazygitGo.
+type agentTrouble struct {
+	what, do, said string
+	// repair and start are buttons that do it.
+	repair, start bool
+}
+
+func explainAgentTrouble(agent agents.MCPAgent, err error) agentTrouble {
+	var refused *agentError
+	var ended *agentServerEnded
+	var alone *agentCannotReach
+	said := shorten(redactDiagnostics(safeError(err)), 600)
+	switch {
+	case errors.As(err, &alone):
+		return agentTrouble{what: trf("lazygitGo answers, but %s could not connect to it", agent.Name),
+			do: trf("Start %s again. If that does not help, remove lazygitGo from it and add it again.", agent.Name), said: said, repair: true}
+	case errors.As(err, &refused) && refused.Code == "disabled":
+		return agentTrouble{what: tr("MCP is stopped"), do: tr("Start it: every call is refused until then."), start: true}
+	case errors.As(err, &refused) && refused.Code == "no_foreground_client":
+		return agentTrouble{what: tr("It reached no window of lazygitGo"),
+			do: tr("It may run as another user, or with another data folder, than this window."), said: said}
+	case errors.As(err, &refused) && refused.Code == "version_mismatch":
+		return agentTrouble{what: tr("It starts another version of lazygitGo"), do: tr("Repair it to use this one, or restart lazygitGo after an update."), said: said, repair: true}
+	case errors.Is(err, context.DeadlineExceeded):
+		return agentTrouble{what: trf("No answer came within %d seconds", int(agentTryWait/time.Second)),
+			do: tr("A virus scanner may be looking at the program for the first time. Test it again.")}
+	case errors.As(err, &ended):
+		return agentTrouble{what: tr("The program started, and ended without an answer"), do: tr("It may be an older lazygitGo without MCP. Repair it to use this one."), said: ended.said, repair: true}
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrPermission):
+		return agentTrouble{what: trf("This program cannot be started: %s", strings.Join(agent.Command[:min(1, len(agent.Command))], "")),
+			do: tr("It was moved or removed, or may not be run. Repair it to use this lazygitGo."), said: said, repair: true}
+	}
+	return agentTrouble{what: trf("The connection of %s does not work", agent.Name), do: tr("Repair it, or start the agent again."), said: said, repair: true}
 }
 
 // agentFailureText says what went wrong, and what became of the settings.
@@ -338,10 +436,10 @@ func agentGuides(list []agents.MCPAgent, few bool, failed string) []agentSteps {
 	var guides []agentSteps
 	for _, agent := range list {
 		// Where the agent's own command failed, its file is left.
-		if words := agents.MCPAddCommand(agent.ID, command); words != nil && agent.ID != failed {
+		if words := agents.MCPAddCommand(agent.ID, command); words != nil && agent.ID != failed && !agent.ByFile {
 			guides = append(guides, agentSteps{agent.Kind, []string{trf("Install %s if it is not there yet.", agent.Name), tr("Run this in a terminal."), again}, shellLine(words), true})
 		} else {
-			guides = append(guides, agentSteps{agent.Kind, []string{trf("Open the file %s, or make it.", agent.File), put, again}, agents.MCPManual(agent.ID, command), false})
+			guides = append(guides, agentSteps{agent.Kind, []string{trf("Open the file %s, or make it.", agent.File), put, again}, agents.MCPManual(agent.ID, command, agent.ByFile), false})
 		}
 	}
 	return append(guides,

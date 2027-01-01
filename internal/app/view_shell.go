@@ -342,6 +342,7 @@ func (a *app) pageDialogs(overlayTopInset s.Attr) {
 	a.whatsNewModal()
 	a.commandLineModal()
 	a.agentDialogModal()
+	a.agentWorkModal()
 	a.identityModal()
 	a.settingsModal()
 	// Above Settings, which opens it, and below the path dialog it opens.

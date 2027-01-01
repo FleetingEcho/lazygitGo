@@ -74,6 +74,7 @@ func pinLabel(pinned bool) string {
 }
 
 func (st *terminalsState) pinMenu(m *ui.Menu, key string) {
+	toolbarMenuItem(m, "See what it did", historyIcon, func() { st.shell.request(func() { st.shell.openAgentWorkOf(key) }) })
 	toolbarMenuItem(m, pinLabel(st.pinnedKey(key)), pinIcon, func() { st.togglePin(key) })
 }
 

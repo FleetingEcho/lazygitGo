@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/agents"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
 	"github.com/FleetingEcho/lazygitGo/internal/termhost"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
@@ -119,6 +121,8 @@ type terminalSessionState struct {
 	// kept is the connection to it. Both are empty for a shell of this process.
 	keptRef termhost.Ref
 	kept    *termhost.Conn
+	// traceID is what a shell of this process calls itself to Git.
+	traceID string
 	// shellPID is a shell of this process, once it is known (trackTerminalShell).
 	shellPID int
 	// keptPID is that of a shell which is kept, as last read (noteShellPIDs).
@@ -606,6 +610,10 @@ func (a *app) startTerminalAt(index int) {
 		// An agent shows its conversation itself.
 		store = store.After(keptBefore.ID)
 	}
+	if session.traceID == "" {
+		session.traceID = rand.Text()
+	}
+	traceID := session.traceID
 	ctx, cancel := context.WithCancel(context.Background())
 	session.startCancel = cancel
 	open, optionKey := newTerminal, a.settings.TerminalOptionKey
@@ -618,6 +626,8 @@ func (a *app) startTerminalAt(index int) {
 		var connection remoteTerminalConnection
 		var kept *termhost.Conn
 		var keepErr error
+		own := append(termhost.OwnVariables(), store.GitNotes()...)
+		own = append(own, agents.GitTraceOwn+"="+traceID)
 		options := terminal.Options{
 			Dir: dir,
 			// zsh reports its directory only when asked to; fish does by itself.
@@ -632,7 +642,7 @@ func (a *app) startTerminalAt(index int) {
 			// A full-screen program's own background reaches the card's edge.
 			PaddingColor: terminal.PaddingExtend,
 			// Of a shell of this process. A kept one is told by its own.
-			Env:        termhost.OwnVariables(),
+			Env:        own,
 			ImageLimit: terminalImageLimit,
 			OnKey: safeKeys(func(mods ui.Modifiers, key ui.Key) bool {
 				if a.terminalModeKey(sessionID, mods, key) || a.terminalTakesKey(mods, key) {
@@ -856,12 +866,12 @@ func (a *app) startTerminalAt(index int) {
 				shellsBefore = terminalShellCandidates()
 			}
 			if len(shell) > 0 && options.Conn == nil {
-				options.Command, options.Env = termhost.ShellCommand(shell, termhost.OwnVariables())
+				options.Command, options.Env = termhost.ShellCommand(shell, own)
 			}
 			pane, err = open(options)
 			if err != nil && len(shell) > 0 && options.Conn == nil {
 				shell, shellErr = nil, err
-				options.Command, options.Env = nil, termhost.OwnVariables()
+				options.Command, options.Env = nil, own
 				pane, err = open(options)
 			}
 		}

@@ -323,6 +323,7 @@ func (s Store) open(ctx context.Context, root, dir string, command []string, log
 	if login {
 		ask.Command, ask.Env = ReportFolder(ask.Command, ask.Env)
 	}
+	ask.Env = append(ask.Env, s.GitNotes()...)
 	_ = os.MkdirAll(s.Reports(), 0o700)
 	starting.Lock()
 	defer starting.Unlock()

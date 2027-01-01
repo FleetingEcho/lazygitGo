@@ -35,6 +35,8 @@ type mcpClient struct {
 	add, remove []string
 	// fresh says add refuses a name that is there.
 	fresh bool
+	// yaml is for DeepSeek Harness, whose file has a form of its own.
+	yaml bool
 }
 
 var mcpServers = [][]string{{"mcpServers"}}
@@ -56,6 +58,7 @@ var mcpClients = []mcpClient{
 		add: []string{"mcp", "add", "--scope", "user"}, remove: []string{"mcp", "remove", "--scope", "user"}},
 	{kind: KindOf("copilot"), file: inFolder(below("COPILOT_HOME", ".copilot"), "mcp-config.json"), paths: mcpServers,
 		add: []string{"mcp", "add"}, remove: []string{"mcp", "remove"}},
+	{kind: KindOf("dsh"), file: inFolder(below("DSH_HOME", ".dsh"), "cordis.patch.yml"), yaml: true},
 	{kind: Kind{"cursor", "Cursor"}, file: inFolder(below("CURSOR_CONFIG_DIR", ".cursor"), "mcp.json"), paths: mcpServers},
 }
 
@@ -98,12 +101,17 @@ type MCPAgent struct {
 	File string
 	// Command is what it starts, nil where it does not have the server.
 	Command []string
+	// ByFile says that its own command adds nothing, so its file is changed.
+	ByFile bool
 }
 
 // MCPTools finds the agents' programs and runs them.
 type MCPTools struct {
 	Find func(program string) (path string, err error)
 	Run  func(ctx context.Context, path string, arguments ...string) error
+	// Ask runs one that only tells something, and gives what it said also where
+	// it failed.
+	Ask func(ctx context.Context, path string, arguments ...string) (string, error)
 	// Backups is the folder for copies of the agents' settings.
 	Backups string
 }
@@ -114,15 +122,54 @@ func (t MCPTools) MCPAgents() []MCPAgent {
 	for _, client := range mcpClients {
 		file := client.file()
 		here := false
-		if client.add != nil {
+		if client.add != nil || client.yaml {
 			_, err := t.Find(client.kind.ID)
 			here = err == nil
 		} else if info, err := os.Stat(filepath.Dir(file)); file != "" && err == nil {
 			here = info.IsDir()
 		}
-		found = append(found, MCPAgent{Kind: client.kind, Here: here, File: file, Command: client.command(file)})
+		if here {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			client = t.fitting(ctx, client)
+			cancel()
+		}
+		found = append(found, MCPAgent{Kind: client.kind, Here: here, File: file, Command: client.command(file), ByFile: client.add == nil})
 	}
 	return found
+}
+
+// addsServers remembers, by the program and its time, whether an OpenCode adds
+// servers by a command.
+var addsServers sync.Map
+
+// fitting is the client as its version on this computer needs it. The first
+// OpenCode asks for the server in the terminal, and does not start at all with
+// settings in the form of the second.
+func (t MCPTools) fitting(ctx context.Context, client mcpClient) mcpClient {
+	if client.kind.ID != "opencode" || t.Ask == nil {
+		return client
+	}
+	path, err := t.Find(client.kind.ID)
+	if err != nil {
+		return client
+	}
+	key := path
+	if info, err := os.Stat(path); err == nil {
+		key += info.ModTime().String()
+	}
+	adds, ok := addsServers.Load(key)
+	if !ok {
+		help, _ := t.Ask(ctx, path, "mcp", "add", "--help")
+		if !strings.Contains(help, "mcp add") {
+			return client // it did not say
+		}
+		adds = strings.Contains(help, "--global")
+		addsServers.Store(key, adds)
+	}
+	if adds == false {
+		client.add, client.paths = nil, [][]string{{"mcp"}}
+	}
+	return client
 }
 
 // command is what the agent's settings start the server by.
@@ -133,6 +180,9 @@ func (c mcpClient) command(file string) []string {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil
+	}
+	if c.yaml {
+		return dshCommand(data)
 	}
 	if c.paths == nil {
 		return tomlServer(string(data))
@@ -337,6 +387,7 @@ func (t MCPTools) alter(ctx context.Context, id string, command []string) error 
 	}
 	altering.Lock()
 	defer altering.Unlock()
+	client = t.fitting(ctx, client)
 	file := client.file()
 	fail := func(kept string, err error) error { return &MCPFailure{file, kept, err} }
 	if file == "" {
@@ -446,6 +497,10 @@ func (c mcpClient) readable(data []byte) error {
 	if !utf8.Valid(data) {
 		return errors.New("it is not text")
 	}
+	if c.yaml {
+		_, err := dshPatches(data)
+		return err
+	}
 	if c.paths == nil {
 		return nil // Codex refuses one it cannot read
 	}
@@ -471,6 +526,9 @@ func (c mcpClient) readable(data []byte) error {
 
 // keeps says what of the settings is gone but for the server.
 func (c mcpClient) keeps(before, after []byte) error {
+	if c.yaml {
+		return dshKeeps(before, after)
+	}
 	if c.paths == nil {
 		if tomlBeside(string(before)) != tomlBeside(string(after)) {
 			return errors.New("other lines are not the same")
@@ -586,6 +644,16 @@ func (t MCPTools) run(ctx context.Context, id string, arguments []string) error 
 // A file with comments is left alone: they would be lost. before is what the
 // file had.
 func (c mcpClient) change(file string, before []byte, command []string) error {
+	if c.yaml {
+		made, err := dshWithout(before)
+		if command != nil {
+			made, err = dshWith(before, command)
+		}
+		if err != nil {
+			return err
+		}
+		return c.write(file, before, made)
+	}
 	settings, err := readObject(before)
 	if err != nil {
 		return fmt.Errorf("%s has comments, which would be lost, so change the entry %q in it yourself", file, MCPName)
@@ -616,12 +684,21 @@ func (c mcpClient) change(file string, before []byte, command []string) error {
 		for _, word := range command[1:] {
 			arguments = append(arguments, word)
 		}
-		at.set(MCPName, object("command", command[0], "args", arguments))
+		if c.kind.ID == "opencode" {
+			at.set(MCPName, object("type", "local", "command", append([]any{command[0]}, arguments...), "enabled", true))
+		} else {
+			at.set(MCPName, object("command", command[0], "args", arguments))
+		}
 	}
 	made, err := writeObject(settings)
 	if err != nil {
 		return err
 	}
+	return c.write(file, before, made)
+}
+
+// write puts what was made of an agent's file in its place.
+func (c mcpClient) write(file string, before, made []byte) error {
 	// Looked at before it is written, not only after.
 	if err := c.keeps(before, made); err != nil {
 		return err
@@ -665,9 +742,11 @@ func MCPAddCommand(id string, command []string) []string {
 }
 
 // MCPManual is what goes into an agent's settings file, for a user who puts it
-// there.
-func MCPManual(id string, command []string) string {
+// there. byFile is as in MCPAgent.
+func MCPManual(id string, command []string, byFile bool) string {
 	switch id {
+	case "dsh":
+		return strings.TrimSpace(dshEntryText(command))
 	case "codex":
 		words := make([]string, len(command))
 		for i, word := range command {
@@ -675,6 +754,10 @@ func MCPManual(id string, command []string) string {
 		}
 		return "[mcp_servers." + MCPName + "]\ncommand = " + words[0] + "\nargs = [" + strings.Join(words[1:], ", ") + "]"
 	case "opencode":
+		if byFile {
+			text, _ := json.MarshalIndent(map[string]any{"mcp": map[string]any{MCPName: object("type", "local", "command", command, "enabled", true)}}, "", "  ")
+			return string(text)
+		}
 		text, _ := json.MarshalIndent(map[string]any{"mcp": map[string]any{"servers": map[string]any{MCPName: object("type", "local", "command", command)}}}, "", "  ")
 		return string(text)
 	}

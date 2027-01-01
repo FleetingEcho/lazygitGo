@@ -56,6 +56,8 @@ type sharedState struct {
 	stopNoticeCommands func()
 	// agents is what coding agents have asked the app for.
 	agents agentDesk
+	// agentWork is what those in the terminals did.
+	agentWork agentWorkDesk
 	// ai has the chats with the user's own models.
 	ai aiDesk
 	// work is what goes on in all tabs.

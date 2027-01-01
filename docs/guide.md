@@ -369,9 +369,10 @@ green while MCP is running. In the dialog:
 
 - the switch starts and stops MCP. Stopping it refuses every call at once and ends
   what agents have under way. It is off at first;
-- **Connect** adds lazygitGo to Claude Code, Codex, OpenCode, Pi, Gemini CLI, GitHub
-  Copilot or Cursor. Start the agent again afterwards. It can also test, repair and
-  remove a connection. For VS Code, Windsurf, Zed and others it shows the steps;
+- **Connect** adds lazygitGo to Claude Code, Codex, OpenCode, Pi, DeepSeek Harness,
+  Gemini CLI, GitHub Copilot or Cursor. Start the agent again afterwards. It can also
+  test, repair and remove a connection. The test has the agent itself connect where
+  it can do so, and says what is wrong and what to do when it fails. For VS Code, Windsurf, Zed and others it shows the steps;
 - **Tools** says what each tool does, with something to tell your agent;
 - **Skill** teaches agents when to use the tools. Install it for all of them, or for
   one;
@@ -419,6 +420,28 @@ What to know:
   app, once you turn on that connection under **On other machines**. It has that
   terminal's repository, and neither your settings nor your logs. The SSH server
   has to allow forwarding, and the host needs Python 3 or socat.
+
+### See and take back what an agent did
+
+Right-click an agent in the **Agents** list and choose **See what it did**, or run
+**See what agents did** in the Command Palette. Each piece of work of an agent in a
+terminal of the app is listed, from when it began until it was at rest again:
+
+- **Files** shows its changes, also those it committed. **As it left them** has only
+  what changed while it worked; **As they are now** compares with the files of now;
+- **Commits** lists those it made, and says when earlier ones left the branch;
+- **Git commands** lists what it ran, with those that failed. Commands that only read
+  are hidden at first.
+
+Roll back one change, a file or everything. Commits stay as they are: what they hold is
+undone as an edit in your files, for you to commit. Every rollback is in the **Safety
+Journal**, from where you can undo it. The last 40 pieces of work are kept, for 30 days.
+
+What you, or another agent, change in the same folder while an agent works cannot be
+told from its own work. Git commands are not listed of agents in WSL, in a container,
+on an SSH host or in a sandbox that keeps them from writing outside the repository, as
+DeepSeek Harness has, nor of terminals that were open before the update that added
+this. In a Jujutsu repository it is not available.
 
 ### Conversations of other agents
 

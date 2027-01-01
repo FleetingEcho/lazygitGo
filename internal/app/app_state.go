@@ -59,6 +59,7 @@ type app struct {
 	// commandLine is the dialog with what the lazygitgo command can do.
 	commandLine        commandLineState
 	agentDialog        agentDialog
+	agentWorkDialog    agentWorkDialog
 	languageFiles      languageFilesState
 	terminalInstalling bool
 	// installTerminalCommand installs the macOS terminal command, asking for

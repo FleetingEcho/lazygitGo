@@ -423,7 +423,15 @@ func (st *terminalsState) followTerminals(now time.Time) bool {
 			changed = true
 		}
 		st.shell.tellAgentNews(entry, news)
+		st.shell.followAgentWork(entry, status, now)
 	}
+	for pid := range st.shell.agentWork.live {
+		if !present[pid] || st.status[pid] == nil {
+			st.shell.endAgentWork(pid, now)
+		}
+	}
+	st.shell.settleAgentWork(now)
+	st.shell.readGitCommands(now)
 	for pid := range st.status {
 		if !present[pid] {
 			delete(st.status, pid)

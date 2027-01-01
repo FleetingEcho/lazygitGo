@@ -7,8 +7,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/agents"
 	"github.com/FleetingEcho/lazygitGo/internal/app/launch"
 	"github.com/FleetingEcho/lazygitGo/internal/executil"
 	"github.com/FleetingEcho/lazygitGo/internal/repository"
@@ -113,7 +115,17 @@ func Main() {
 	// This process was detached itself, or started by something that was.
 	termhost.HeedInterrupts()
 	// Started in one of its own terminals, it is not in there.
+	if os.Getenv(termhost.PaneVariable)+os.Getenv(agents.GitTraceOwn) != "" {
+		_ = os.Unsetenv("GIT_TRACE2_EVENT")
+	}
 	_ = os.Unsetenv(termhost.PaneVariable)
+	_ = os.Unsetenv(agents.GitTraceOwn)
+	if runtime.GOOS == "windows" {
+		// Git Bash sets it, and PowerShell hands it on as it is: a program such as
+		// OpenCode then works in that folder, and not in that of its terminal.
+		_ = os.Unsetenv("PWD")
+		_ = os.Unsetenv("OLDPWD")
+	}
 	termhost.ForgetForeign()
 	termhost.ProgramVersion = currentAppVersion()
 	// Only the window itself is limited: the agent and git-editor paths above

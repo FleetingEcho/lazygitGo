@@ -2,14 +2,18 @@ package termhost
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/agents"
+	"github.com/FleetingEcho/lazygitGo/internal/executil"
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
@@ -36,6 +40,29 @@ var (
 
 // Reports is the folder where agents note their conversations.
 func (s Store) Reports() string { return filepath.Join(s.Dir, "reports") }
+
+// GitTraces is the folder where Git notes the commands that run in the terminals.
+func (s Store) GitTraces() string { return filepath.Join(s.Dir, "git-commands") }
+
+// GitNotes are the variables that have Git do so, none where the user has it note
+// its commands elsewhere.
+func (s Store) GitNotes() []string {
+	folder := s.GitTraces()
+	if s.Dir == "" || gitTracesElsewhere() || os.MkdirAll(folder, 0o700) != nil {
+		return nil
+	}
+	return agents.GitTraceVariables(folder, PaneVariable, agents.GitTraceOwn)
+}
+
+var gitTracesElsewhere = sync.OnceValue(func() bool {
+	if os.Getenv("GIT_TRACE2_EVENT") != "" {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, _ := executil.CommandContext(ctx, "git", "config", "--get", "trace2.eventtarget").Output()
+	return len(bytes.TrimSpace(out)) > 0
+})
 
 func historyFolder(dir string) string { return filepath.Join(dir, "history") }
 func historyMarker(dir string) string { return filepath.Join(historyFolder(dir), "on") }

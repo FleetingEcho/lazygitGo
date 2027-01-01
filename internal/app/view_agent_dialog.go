@@ -88,7 +88,7 @@ func (a *app) agentDialogKey() string {
 	key := fmt.Sprint(d.page, d.guide, d.group, d.preview, d.read, d.few, d.skill, d.failed, a.settings.AgentControl)
 	switch d.page {
 	case agentPageConnect:
-		key += fmt.Sprint(d.list, d.busy, d.added)
+		key += fmt.Sprint(d.list, d.busy, d.added, d.trouble)
 	case agentPageUses:
 		key += fmt.Sprint(a.agentUsesLately())
 	}
@@ -258,6 +258,11 @@ func (a *app) agentConnectPage() {
 	if len(here) == 0 {
 		agentMuted(tr("None of the agents lazygitGo knows was found. Choose yours below for the steps."))
 	}
+	for _, agent := range here {
+		if trouble, ok := d.trouble[agent.ID]; ok {
+			a.agentTroubleView(agent, trouble)
+		}
+	}
 	agentRows(here, 2, a.agentCard)
 	ui.Row().Style(s.Align(s.Center), s.Padding(8, 0, 0, 0)).Children(func() {
 		ui.Text(tr("Other agents")).Style(s.FontWeight(s.Bold), s.Grow(1))
@@ -281,6 +286,29 @@ func (a *app) agentConnectPage() {
 		navButton(tr("Copy as JSON")).OnClick(handler(func() {
 			a.notifyCopied(currentServices(), "command", agents.MCPEntry("mcpServers", agentServerCommand(d.few)))
 		}))
+	})
+}
+
+// agentTroubleView says why a test failed, and has the button that mends it.
+func (a *app) agentTroubleView(agent agents.MCPAgent, trouble agentTrouble) {
+	ui.Column().Role(ui.RoleAlert).Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(6), s.Padding(10, 14), cockpitRadius(2), tintedChip(s.Palette.Danger, 0.07, 0.3)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+			ui.Text(agent.Name+": "+trouble.what).Style(s.FontWeight(s.Bold), s.Grow(1), s.MinWidth(0))
+			if trouble.start {
+				navButton(tr("Start")).Label(tr("Start MCP")).OnClick(handler(func() {
+					delete(a.agentDialog.trouble, agent.ID)
+					a.setAgentControl(true)
+				}))
+			}
+			if trouble.repair {
+				navButton(tr("Repair")).Label(tr("Repair") + ": " + agent.Name).OnClick(handler(func() { a.connectAgent(agent) }))
+			}
+			iconButton("Dismiss", "", closeIcon, nil, func() { delete(a.agentDialog.trouble, agent.ID) })
+		})
+		ui.Text(trouble.do).Style(smallText(1))
+		if trouble.said != "" && trouble.said != trouble.what {
+			ui.Text(trouble.said).Selectable().Style(smallText(1), s.Font(a.settings.BufferFont), s.TextColor(s.Palette.TextMuted), s.MaxLines(6))
+		}
 	})
 }
 
@@ -376,8 +404,13 @@ func (a *app) agentGuidePage() {
 					return
 				}
 				language := "json"
-				if guide.shell {
+				switch {
+				case guide.shell:
 					language = "sh"
+				case guide.kind.ID == "codex":
+					language = "toml"
+				case guide.kind.ID == "dsh":
+					language = "yaml"
 				}
 				readingDocument(mdeditor.NewDocument("```"+language+"\n"+guide.text+"\n```\n"), tr("What to add"), a.settings.BufferFont)
 			})

@@ -14,7 +14,7 @@ import (
 func mcpHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "OPENCODE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "COPILOT_HOME", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME"} {
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "OPENCODE_CONFIG_DIR", "PI_CODING_AGENT_DIR", "COPILOT_HOME", "CURSOR_CONFIG_DIR", "XDG_CONFIG_HOME", "DSH_HOME"} {
 		t.Setenv(name, "")
 	}
 	t.Setenv("HOME", home)

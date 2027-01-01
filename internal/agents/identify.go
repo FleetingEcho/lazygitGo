@@ -41,6 +41,7 @@ var kinds = []struct {
 	{Kind{"maki", "Maki"}, []string{"maki"}},
 	{Kind{"muse", "Muse"}, []string{"muse", "muse-code", "muse-cli"}},
 	// herdr does not know these.
+	{Kind{"dsh", "DeepSeek Harness"}, []string{"dsh"}},
 	{Kind{"aider", "Aider"}, []string{"aider"}},
 	{Kind{"crush", "Crush"}, []string{"crush"}},
 }
@@ -71,10 +72,11 @@ var packages = []struct{ folder, name string }{
 	{"/@letta-ai/letta-code/", "letta"},
 	{"/node_modules/mastracode/", "mastracode"},
 	{"/opencode-ai/", "opencode"},
+	{"/@deepseek-ai/dsh/lib/", "dsh"},
 	{"/cursor-agent/versions/", "cursor"},
 }
 
-var entryScripts = map[string]bool{"cli.js": true, "cli.mjs": true, "cli-wrapper.cjs": true, "index.js": true, "index.mjs": true, "main.js": true, "main.mjs": true, "npm-loader.js": true}
+var entryScripts = map[string]bool{"bin.js": true, "cli.js": true, "cli.mjs": true, "cli-wrapper.cjs": true, "index.js": true, "index.mjs": true, "main.js": true, "main.mjs": true, "npm-loader.js": true}
 
 func baseName(file string) string {
 	file = strings.TrimRight(strings.ReplaceAll(file, `\`, "/"), "/")
@@ -323,6 +325,7 @@ var (
 		"":       {"update", "upgrade", "install", "uninstall", "login", "logout", "auth", "mcp", "doctor", "completion", "completions", "help", "version"},
 		"pi":     {"remove", "list", "config"},
 		"claude": {"config", "plugin", "plugins", "setup-token"},
+		"dsh":    {"plugin"},
 		"codex":  {"features", "app-server", "mcp-server"},
 		"gemini": {"extensions", "extension", "skills", "hooks"},
 		"qwen":   {"extensions", "extension"},
