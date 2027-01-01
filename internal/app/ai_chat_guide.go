@@ -51,10 +51,11 @@ func (sh *shell) aiOtherRepository(but string) string {
 }
 
 func (sh *shell) aiGuide(chat *aiChat) {
-	ui.Column().Label(tr("What it can do")).Style(s.Width(s.Fill), s.Gap(1), s.Padding(4, 0, 0)).Children(func() {
+	// As wide as its longest line, and in the middle as a whole.
+	ui.Column().Label(tr("What it can do")).Style(s.MaxWidth(s.Percent(100)), s.Gap(1), s.Padding(4, 0, 0)).Children(func() {
 		for _, one := range sh.aiAbilities(chat) {
 			row := navButtonBase().Label(trf("Put this question in the field: %s", one.ask)).OnClick(handler(func() { sh.tryAIQuestion(chat, one.ask) }))
-			row.Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(11), s.Padding(5, 10), cockpitRadius(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
+			row.Style(s.Align(s.Center), s.Justify(s.Start), s.Gap(11), s.Padding(5, 10), cockpitRadius(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
 			row.Children(func() {
 				ui.Icon(one.icon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
@@ -64,7 +65,7 @@ func (sh *shell) aiGuide(chat *aiChat) {
 			})
 		}
 		all := navButtonBase().Label(tr("Everything it can do")).OnClick(handler(sh.openAIGuide))
-		all.Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(11), s.Padding(7, 10), cockpitRadius(1), s.TextColor(s.Palette.Accent), s.Hover(s.Background(s.Palette.SurfaceHover)))
+		all.Style(s.Align(s.Center), s.Justify(s.Start), s.Gap(11), s.Padding(7, 10), cockpitRadius(1), s.TextColor(s.Palette.Accent), s.Hover(s.Background(s.Palette.SurfaceHover)))
 		all.Children(func() {
 			ui.Icon(hintIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Accent), s.NoShrink(true))
 			ui.Text(tr("Everything it can do")).Style(s.Grow(1), s.FontWeight(s.Medium), s.TextColor(s.Palette.Accent))
@@ -203,6 +204,13 @@ func (sh *shell) aiGuideDialog() {
 			a.dialogHeader(hintIcon, tr("Everything it can do"), func() string {
 				return tr("Click a question to put it in the field. Ask in your own words, in any language.")
 			}, "Close what it can do", sh.closeAIGuide)
+			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(10), s.Padding(9, 14), cockpitRadius(2), tintedChip(s.Palette.Success, 0.08, 0.3)).Children(func() {
+				ui.Icon(lockIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success), s.NoShrink(true))
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+					ui.Text(tr("Read-only: it never changes your files, repositories or settings.")).Style(s.FontWeight(s.Bold))
+					agentMuted(tr("It reads, explains and opens pages. Committing, pushing, or adding repositories to the Workbench is up to you."))
+				})
+			})
 			topics := sh.aiTopics(chat)
 			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Start), s.NoShrink(true)).Children(func() {
@@ -231,7 +239,7 @@ func (sh *shell) aiTopicCard(chat *aiChat, topic aiTopic) {
 				sh.tryAIQuestion(chat, one.ask)
 				sh.closeAIGuide()
 			}))
-			row.Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(8), s.Padding(4, 8), s.Margin(0, -8), cockpitRadius(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
+			row.Style(s.Align(s.Center), s.Justify(s.Start), s.Gap(8), s.Padding(4, 8), s.Margin(0, -8), cockpitRadius(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
 			if full != "" {
 				row.Tooltip(full)
 			}

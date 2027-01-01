@@ -1142,6 +1142,7 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 			case aiNoService:
 				ui.Text(tr("Add a model first")).Style(s.FontWeight(s.Bold))
 				mutedNote(tr("The chat uses your own API key or a model on this computer.")).Style(s.TextAlign(s.Center))
+				mutedNote(tr("Read-only: it never changes your files, repositories or settings.")).Style(s.TextAlign(s.Center))
 				navPrimaryButton(tr("Add service")).OnClick(handler(func() {
 					sh.openAISettings()
 					if a := sh.activeApp(); a != nil && len(a.settings.AIServices) == 0 {
@@ -1171,10 +1172,13 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 						ui.Text(tr("The connection is not encrypted: others on the network can read along.")).Style(smallText(1), s.TextColor(s.Palette.Warning), s.TextAlign(s.Center))
 					}
 				})
-				mutedNote(tr("It only reads. What would change something is a button that you press.")).Style(s.TextAlign(s.Center))
+				mutedNote(tr("Read-only: it never changes your files, repositories or settings.")).Style(s.TextAlign(s.Center))
 			}
 		})
-		ui.DynamicOn(live(func() string { return chat.Repo }), func(string) { sh.aiGuide(chat) })
+		// Questions to try are for when one can be sent.
+		ui.Show(liveBool(func() bool { return sh.aiHurdle(chat) == "" }), func() {
+			ui.DynamicOn(live(func() string { return chat.Repo }), func(string) { sh.aiGuide(chat) })
+		})
 	})
 }
 
@@ -1240,8 +1244,9 @@ func (sh *shell) aiAboutField(chat *aiChat) {
 			chat.Repo, chat.chosen = places[at].path, true
 		}
 	})
-	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-		ui.Text(tr("About"))
+	// The name is above, so that the field is in the middle like the rest.
+	ui.Column().Style(s.Align(s.Center), s.Gap(4), s.Padding(4, 0, 0)).Children(func() {
+		agentMuted(tr("About"))
 		recordedInput(selectField(chosen, names)).Label(tr("What the chat is about")).Style(s.Width(220))
 	})
 }

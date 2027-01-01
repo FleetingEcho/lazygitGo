@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A new chat shows what it can do, before there is a model too, and a click puts
-// the question into the field without sending it or losing what is there.
+// A new chat shows questions to try once there is a model to send them to, and
+// others for a repository than for all of them.
 func TestAIChatShowsWhatItCanDo(t *testing.T) {
 	w, a, _ := newAIWindow(t)
 	a.closeSettings()
@@ -21,6 +21,9 @@ func TestAIChatShowsWhatItCanDo(t *testing.T) {
 	w.frame()
 	w.screenshot("chat-guide-no-model")
 	chat := w.s.ai.current
+	if _, there := w.tt.Find("Put this question in the field: " + w.s.aiAbilities(chat)[0].ask); there {
+		t.Error("there are questions to try without a model")
+	}
 	for _, one := range w.s.aiAbilities(chat) {
 		chat.draft = ""
 		w.s.tryAIQuestion(chat, one.ask)
@@ -34,6 +37,7 @@ func TestAIChatShowsWhatItCanDo(t *testing.T) {
 	}
 }
 
+// A click puts the question into the field without sending it or losing what is there.
 func TestAIChatGuideFillsTheField(t *testing.T) {
 	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Fine.") })
 	w, _ := newAIChatWindow(t, talk)
@@ -112,6 +116,9 @@ func TestAIChatListsEverythingItCanDo(t *testing.T) {
 	w.screenshot("chat-everything")
 	if !s.ai.view.guideShown() || !s.activeApp().dialogOpen(true, false) {
 		t.Fatal("the list is not open")
+	}
+	if !slices.Contains(w.tt.Texts(), "Read-only: it never changes your files, repositories or settings.") {
+		t.Error("the list does not say that a chat only reads")
 	}
 	w.tt.Key(0, ui.KeyEscape)
 	w.frame()
