@@ -46,6 +46,7 @@ func setupTray() {
 		}
 	}))
 
+	setIconMenu()
 	icon, template, ok := trayIcon()
 	if !ok {
 		return
@@ -211,6 +212,7 @@ func trayMenu() *mygo.Menu {
 
 // refreshTrayMenu relabels the menu, as the language may have changed.
 func refreshTrayMenu() {
+	setIconMenu()
 	if appTray == nil {
 		return
 	}

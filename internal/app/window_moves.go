@@ -71,6 +71,39 @@ func (s *shell) canLeaveForNewWindow(t *tab) bool {
 	return s.indexOf(t) >= 0 && !t.isHome() && len(s.tabs) > 1
 }
 
+// newWindowArgument asks for another window when the app is started while it
+// runs. The menu of its icon passes it: starting the app without it brings the
+// window there is forward.
+const newWindowArgument = "--new-window"
+
+// asksForNewWindow says that a command line has newWindowArgument. Beside a link
+// it came out of the link (launchPathFrom).
+func asksForNewWindow(args []string) bool {
+	return slices.Contains(args, newWindowArgument) && !slices.ContainsFunc(args, isDeepLink)
+}
+
+// newWindow opens another window on Home, and has then run in its update.
+func (s *shell) newWindow(then func(w *shell)) {
+	s.outside(func() {
+		near := s
+		if near.gone.Load() {
+			near = near.front.Load()
+		}
+		w := s.openBeside(near, -1)
+		w.update(func() {
+			w.tabs = []*tab{w.newTab("")}
+			w.activate(0)
+			w.comeForward()
+			if then != nil {
+				then(w)
+			}
+		})
+	})
+}
+
+// openNewWindow is what commands and menus run.
+func (s *shell) openNewWindow() { s.newWindow(nil) }
+
 // moveToNewWindow gives a tab a window of its own.
 func (s *shell) moveToNewWindow(t *tab) { s.tearOff(t, nil) }
 

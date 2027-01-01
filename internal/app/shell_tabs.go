@@ -470,20 +470,34 @@ func (s *shell) showOverview(id string, intent overviewIntent) {
 
 // openSecondInstance handles a command forwarded to the running app. A plain
 // launch only restores the window; a path uses the caller's working directory
-// and opens the repository once in the existing tab set.
+// and opens the repository once in the existing tab set. newWindowArgument opens
+// another window, on Home or with the repository unless that is open already.
 func (s *shell) openSecondInstance(args []string, workingDir string) {
-	if path := launchPathFrom(workingDir, args); path != "" {
-		if resolved := s.launchAddress(path); resolved != "" {
-			s.openTabWithPolicy(resolved, openAllowPlainEditor)
-		} else {
-			s.showHome()
-			if t := s.activeTab(); t.isHome() {
-				t.app.path = path
-				t.app.openAddress(openAllowPlainEditor)
-			}
-		}
+	path := launchPathFrom(workingDir, args)
+	if asksForNewWindow(args) && (path == "" || s.tabForPath(s.launchAddress(path), nil) == nil) {
+		s.newWindow(func(w *shell) { w.openLaunched(path) })
+		return
 	}
-	s.comeForward()
+	s.used()
+	s.openLaunched(path)
+	// The path may be open in another window, which is the one in front then.
+	s.front.Load().comeForward()
+}
+
+// openLaunched opens the path from launchPathFrom, if there is one.
+func (s *shell) openLaunched(path string) {
+	if path == "" {
+		return
+	}
+	if resolved := s.launchAddress(path); resolved != "" {
+		s.openTabWithPolicy(resolved, openAllowPlainEditor)
+		return
+	}
+	s.showHome()
+	if t := s.activeTab(); t.isHome() {
+		t.app.path = path
+		t.app.openAddress(openAllowPlainEditor)
+	}
 }
 
 // launchAddress is the workspace a path from launchPathFrom names, or empty

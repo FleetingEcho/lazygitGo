@@ -38,6 +38,21 @@
     ],
     "webview": false,
     "command": "lazygitgo",
+    "actions": [
+      {
+        "id": "new-window",
+        "name": "New Window",
+        "names": {
+          "zh-Hans": "新窗口",
+          "zh-Hant": "新視窗",
+          "ja": "新しいウィンドウ",
+          "ko": "새 창",
+          "es": "Ventana nueva",
+          "fr": "Nouvelle fenêtre"
+        },
+        "args": ["--new-window"]
+      }
+    ],
     "formats": [
       "deb"
     ]

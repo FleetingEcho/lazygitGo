@@ -448,9 +448,9 @@ func newApp(opener repositoryOpener) *app {
 // argsWithTerminalDefault adds "." to a command line that names no
 // repository when it was typed in a terminal, so `lazygitGo` alone opens the
 // current directory. Flags alone do not name one, and neither does any other
-// launch.
+// launch. A new window asked for without one is for Home.
 func argsWithTerminalDefault(args []string, fromTerminal bool) []string {
-	if !fromTerminal || len(args) == 0 {
+	if !fromTerminal || len(args) == 0 || asksForNewWindow(args[1:]) {
 		return args
 	}
 	for _, arg := range args[1:] {

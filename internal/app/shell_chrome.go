@@ -61,6 +61,8 @@ func (s *shell) chromeKeys(bind keyBinder) {
 	bind(ui.Cmd|ui.Shift, ui.KeyA, shortcut("activity/open", cmdShortcutChord()+"+Shift+A", tr("Open Activity Center")), s.openActivityCenter)
 	bind(ui.Cmd|ui.Shift, ui.KeyI, shortcut("ai-chat/open", cmdShortcutChord()+"+Shift+I", tr("AI chat")), s.toggleAIChat)
 	bind(ui.Cmd, ui.KeyT, shortcut("tabs/new-home", cmdShortcutChord()+"+T", tr("Open a new tab or the picker")), func() { s.request(s.showHome) })
+	// On the Terminals page this is the key of a new workspace, bound above.
+	bind(ui.Cmd|ui.Shift, ui.KeyN, shortcut("windows/new", cmdShortcutChord()+"+Shift+N", tr("Open a new window")), s.openNewWindow)
 	if card := s.activeApp().cardKeysOf(); card != nil && card.workspaceTab == sectionCode {
 		return // It closes a file of the Editor in the card.
 	}
