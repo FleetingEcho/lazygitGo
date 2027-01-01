@@ -66,6 +66,11 @@ type agentWork struct {
 
 func (w *agentWork) goesOn() bool { return w.Ended.IsZero() }
 
+// told says there is something to show: not of an agent that only rests.
+func (w *agentWork) told() bool {
+	return w.Before.State != "" && (!w.goesOn() && w.After.State != "" || w.goesOn() && (w.worked || !w.resting))
+}
+
 // agentWorkPlace is a repository, or a worktree of one.
 type agentWorkPlace struct {
 	root string
@@ -540,7 +545,7 @@ func (s *shell) shownAgentWork(a *app) []*agentWork {
 	}
 	var list []*agentWork
 	for _, work := range place.list {
-		if work.Before.State != "" && (!work.goesOn() && work.After.State != "" || work.goesOn() && (work.worked || !work.resting)) {
+		if work.told() {
 			list = append(list, work)
 		}
 	}

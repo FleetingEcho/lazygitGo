@@ -37,6 +37,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
+		{id: "ai-chat-terminals", title: "Ask the AI beside your terminals", text: "The sparkle above the workspaces opens the AI chat there. Ask it for any repository or page, and the folder panel shows it. Ask who needs you, and it lists your agents and goes to one. Ask what an agent changed, and it reads the changes with you. It types nothing into a terminal, and is not told what they show.",
+			icon: sparkIcon, try: func(a *app) { a.tryTerminals() }},
 		{id: "panel-more-tabs", title: "Fewer icons on the folder panel", text: "The last five tabs beside the terminals are now behind a More button. Open it to drag them into another order or out to the bar, and drop a tab on it to put that one away.",
 			icon: moreIcon, try: func(a *app) { a.tryTerminals() }},
 		{id: "ai-chat", title: "Chat with an AI about your code", text: "A window that floats over every tab. It reads your files, changes and history to answer, and changes nothing itself. Use your own API key or a model on this computer: add it in Settings > AI.",

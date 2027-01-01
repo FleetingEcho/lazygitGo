@@ -37,7 +37,7 @@ func aiOwnTools() []agentAction {
 		return agentAction{name: name, help: help, input: agentInput(required, properties), reads: true, limit: 2 * time.Minute, run: run}
 	}
 	yes := func(help string) map[string]any { return map[string]any{"type": "boolean", "description": help} }
-	return append(slices.Concat(aiRepositoryTools(), aiAppTools()),
+	return append(slices.Concat(aiRepositoryTools(), aiAppTools(), aiAgentTools()),
 		read("git_status", "The current branch and the uncommitted files, as git status --short writes them.", nil, map[string]any{}, aiStatusTool),
 		read("read_diff", "The changes as a patch: those not staged, or those of staged, commit, or base to head. For many files ask with names_only first.", nil, map[string]any{
 			"staged": yes(""), "commit": agentText("What this commit changed."),
@@ -105,10 +105,18 @@ func aiTools(chat *aiChat, settings appSettings) []aiTool {
 			delete(properties, "repo")
 		}
 		tool.input = maps.Clone(tool.input)
+		if tool.opensNow() {
+			properties[aiNow] = map[string]any{"type": "boolean", "description": "Set it when the user asked to open or show this: it opens at once. Left out, the user gets a button."}
+		}
 		tool.input["properties"] = properties
 	}
 	return tools
 }
+
+// aiNow is the argument that has a page open without a button.
+const aiNow = "now"
+
+func (tool aiTool) opensNow() bool { return tool.offer && strings.HasPrefix(tool.name, "show_") }
 
 func aiToolList(tools []aiTool) []aichat.Tool {
 	list := make([]aichat.Tool, 0, len(tools))
@@ -144,14 +152,18 @@ func (tool aiTool) check(args json.RawMessage) error {
 // that the chat is about.
 func aiArguments(action agentAction, chat *aiChat, args json.RawMessage) json.RawMessage {
 	properties, _ := action.input["properties"].(map[string]any)
-	if _, takes := properties["repo"]; !takes || chat.Repo == "" {
-		return args
-	}
 	given := map[string]json.RawMessage{}
 	if json.Unmarshal(args, &given) != nil {
 		return args
 	}
-	given["repo"], _ = json.Marshal(chat.Repo)
+	_, now := given[aiNow]
+	_, takes := properties["repo"]
+	if takes = takes && chat.Repo != ""; !takes && !now {
+		return args
+	}
+	if delete(given, aiNow); takes {
+		given["repo"], _ = json.Marshal(chat.Repo)
+	}
 	whole, err := json.Marshal(given)
 	if err != nil {
 		return args
@@ -211,13 +223,28 @@ func (w *aiWork) use(call aichat.Call, limit int) (result aichat.Result) {
 	if err := tools[at].check(call.Arguments); err != nil {
 		return fail(err)
 	}
-	if tools[at].offer {
+	var asked struct {
+		Now bool `json:"now"`
+	}
+	_ = json.Unmarshal(call.Arguments, &asked)
+	now := asked.Now && tools[at].opensNow()
+	if tools[at].offer && !now {
 		result.Text, result.Failed = aiOffered, false
 		return result
 	}
 	// The one that knows of repo.
 	action, _ := aiActionByName(call.Name)
-	found, err := w.shell.aiCall(w.ctx, action, w.chat, call.Arguments, false)
+	writing := false
+	_ = w.onMain(func() { writing = !action.reads && w.shell.ai.view.writing() })
+	found, err := w.shell.aiCall(w.ctx, action, w.chat, call.Arguments, now)
+	if writing {
+		// A page that came up behind the chat leaves it the keyboard.
+		_ = w.onMain(func() {
+			if v := &w.shell.ai.view; v.shown() && v.field.Valid() && !v.writing() {
+				v.field.Focus()
+			}
+		})
+	}
 	if err != nil {
 		return fail(err)
 	}
@@ -254,7 +281,7 @@ func redactJSON(content string) string {
 // openAIOffer does what a button of the chat is for.
 func (s *shell) openAIOffer(chat *aiChat, call aichat.Call) {
 	action, ok := aiActionByName(call.Name)
-	if !ok || call.Name != aiOpenTool && (!slices.Contains(aiShared, call.Name) && !slices.Contains(aiOffersBefore, call.Name) || !action.needsUser()) {
+	if !ok || call.Name != aiOpenTool && call.Name != aiPanelTool && (!slices.Contains(aiShared, call.Name) && !slices.Contains(aiOffersBefore, call.Name) || !action.needsUser()) {
 		return
 	}
 	if chat.opened == nil {
@@ -555,7 +582,9 @@ var aiToolWords = map[string]string{
 	"list_annotations": "Read the notes on code", "get_command_log": "Read the command log", "get_app_errors": "Read the app's errors",
 	"get_diagnostics": "Read the app's state", "get_resource_usage": "Measured the app's memory", "get_repository_health": "Checked the repository's health",
 	"get_hook_runs": "Read the hook results", aiFindTool: "Looked through your repositories", "list_repositories": "Looked through your repositories", // in older chats
-	aiOpenTool:         "Opened a repository",
+	aiOpenTool:   "Opened a repository",
+	aiPanelTool:  "Changed the folder panel",
+	aiAgentsTool: "Looked at your agents", aiGoAgentTool: "Went to an agent's terminal", aiAgentWorkTool: "Read what an agent changed",
 	"search_workbench": "Searched the Workbench", "list_recent_commits": "Looked through recent commits", "show_workbench": "Workbench",
 	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_conflicts": "Conflicts", "show_file": "File",
 	"show_file_history": "File history", "show_change_request": "Pull request", "show_issue": "Issue", "show_page": "Page",
@@ -589,6 +618,15 @@ func aiAbout(call aichat.Call) string {
 	switch {
 	case call.Name == "show_page":
 		return agentPageTitle(args.Page)
+	case call.Name == aiPanelTool:
+		page := ""
+		if args.Page != "" {
+			page = agentPageTitle(args.Page)
+		}
+		if place := aiPlace(call); place != "" {
+			return joinWords(repoName(place), page)
+		}
+		return page
 	case call.Name == aiOpenTool:
 		return repoName(aiPlace(call))
 	case call.Name == "search_code", call.Name == "search_history":

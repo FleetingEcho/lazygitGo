@@ -140,7 +140,7 @@ func showCompareAction(c *agentCall) (any, error) {
 		case !state.filesLoading:
 			result.count(a, file)
 			return true, nil
-		case a.workspaceTab != sectionCompare || !c.shell.shows(a):
+		case a.workspaceTab != sectionCompare || !c.onScreen(a):
 			return false, agentFail(agentReplaced, "the user left the page before it had loaded")
 		}
 		return false, nil
@@ -239,7 +239,7 @@ func showGraphAction(c *agentCall) (any, error) {
 			return false, agentFail(agentReplaced, "the user changed what the graph shows")
 		case !query.loading && query.err != "":
 			return false, agentFail("failed", "%s", shorten(redactDiagnostics(query.err), 600))
-		case a.workspaceTab != sectionGraph || !c.shell.shows(a):
+		case a.workspaceTab != sectionGraph || !c.onScreen(a):
 			return false, agentFail(agentReplaced, "the user left the page")
 		case query.loading:
 			return false, nil

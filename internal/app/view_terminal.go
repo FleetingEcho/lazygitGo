@@ -1802,7 +1802,7 @@ func (a *app) terminalSessionContent(id uint64) {
 			// It holds the keyboard for the shell: the terminal's keys work, and
 			// Ctrl+W does not go to the window and close the repository's tab.
 			wait := ui.Column().Style(s.Grow(1)).Focusable().TabStop(false)
-			if index, session := a.terminalSessionByID(id); session != nil && index == a.term.active && !session.searchOpen && !a.dialogOpen(false, true) {
+			if index, session := a.terminalSessionByID(id); session != nil && index == a.term.active && !session.searchOpen && !a.dialogOpen(false, true) && !a.writesInChat() {
 				wait.AutoFocus()
 			}
 			wait.Children(func() { loadingPane("Starting the shell", "Starting the shell…") })
@@ -1908,8 +1908,10 @@ func (a *app) mountTerminal(id uint64, pane *terminal.Terminal) {
 			view = terminal.View(pane).Style(s.Grow(1))
 		})
 		// A find bar opening above the shell owns the initial focus; giving
-		// the terminal AutoFocus in that same frame would steal it back.
-		if index, session := a.terminalSessionByID(id); session != nil && (index == a.term.active || id == a.term.peeked) && !session.searchOpen {
+		// the terminal AutoFocus in that same frame would steal it back. So has
+		// the AI chat while the user writes there: the rest of the question would
+		// be typed into the shell.
+		if index, session := a.terminalSessionByID(id); session != nil && (index == a.term.active || id == a.term.peeked) && !session.searchOpen && !a.writesInChat() {
 			view.AutoFocus()
 		}
 		a.addPane(&paneEntry{id: fmt.Sprintf("terminal-%d", id), framed: func() bool { return a.terminalFramed(id) }}, view, true)

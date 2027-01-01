@@ -53,7 +53,7 @@ func agentPath(root, name string) (string, error) {
 
 // stayed is an error once the user went on to something else.
 func (c *agentCall) stayed(a *app, generation uint64, section int) error {
-	if a.generation != generation || a.workspaceTab != section || !c.shell.shows(a) {
+	if a.generation != generation || a.workspaceTab != section || !c.onScreen(a) {
 		return agentFail(agentReplaced, "the user left the page")
 	}
 	return nil
@@ -566,6 +566,18 @@ func showPageAction(c *agentCall) (any, error) {
 		return nil, agentFail("invalid_params", "page must be one of %s", strings.Join(agentPageNames(), ", "))
 	}
 	page := agentPages[at]
+	if c.who.own && page.part != "" {
+		// Settings are the app's, and need no repository.
+		return shownPage{Page: page.id}, c.onMain(func() error {
+			a := c.frontWindow().activeApp()
+			if a == nil || a.dialogOpen(true, false) && !a.settingsUI.open {
+				return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+			}
+			page.open(a)
+			c.frontWindow().invalidate()
+			return nil
+		})
+	}
 	_, root, err := c.show(args.Repo, agentPage{
 		name: page.name, note: args.Note, section: page.section,
 		open: func(a *app) error {

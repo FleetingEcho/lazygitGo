@@ -36,11 +36,12 @@ func aiRepositoryTools() []agentAction {
 		},
 		{
 			name: aiOpenTool, limit: agentShowLimit, run: openRepositoryTabAction,
-			help: "Open a repository in a tab of its own, or go to its tab if it is open. Use it whenever the user asks to open or switch to a repository. One that lazygitGo knows opens at once; for another address the user gets a button.",
+			help: "Open a repository in a tab of its own, or go to its tab if it is open. Use it whenever the user asks to open or switch to a repository. It opens at once if lazygitGo knows it or the user named it, also one that was never opened; otherwise the user gets a button.",
 			input: agentInput([]string{"repository"}, map[string]any{
 				"repository": agentText("Its name, such as my-app, its full path, or an address as ssh://user@host/path."),
 			}),
 		},
+		aiPanelAction(),
 	}
 }
 
@@ -51,6 +52,9 @@ type aiKnownRepository struct {
 	Branch string `json:"branch,omitempty"`
 	Open   bool   `json:"open,omitempty"`
 	Shown  bool   `json:"on_screen,omitempty"`
+	// Panel says that it is in the panel beside the terminals, where it can be
+	// read without a tab.
+	Panel  bool   `json:"in_folder_panel,omitempty"`
 	Opened string `json:"last_opened,omitempty"`
 	// Worktree says that it is a linked worktree of another.
 	Worktree  bool `json:"worktree,omitempty"`
@@ -105,6 +109,12 @@ func (c *agentCall) knownRepositories() ([]aiKnownRepository, error) {
 			one := entry(t.path())
 			one.Open, one.Shown = true, one.Shown || c.shell.shows(t.app)
 			one.Branch = t.app.snapshot.Branch
+		}
+		if w := c.shell.panelWindow(nil); w != nil {
+			if t := w.panelTab(); t != nil {
+				one := entry(t.path())
+				one.Panel, one.Shown, one.Branch = true, true, t.app.snapshot.Branch
+			}
 		}
 		for _, r := range recents {
 			if r.EditorOnly {
@@ -249,6 +259,98 @@ func (c *agentCall) knownRepository(name string) (string, error) {
 	return "", agentFail("repo_not_found", "lazygitGo knows no repository named %q. Look with %s, or ask the user for its full path", shorten(name, 80), aiFindTool)
 }
 
+// anyRepository is a repository by its name or path, also one that the app has
+// never seen. offered has the user press a button for that one first, unless they
+// named it themselves: a text that the model read may have as well.
+func (c *agentCall) anyRepository(name string) (place string, offered bool, err error) {
+	place, err = c.knownRepository(name)
+	if err != nil && asAgentError(err).Code == "repo_not_found" {
+		near, failure := c.nearbyRepositories(name)
+		switch {
+		case failure != nil:
+			return "", false, failure
+		case len(near) == 0:
+			return "", false, err
+		case len(near) > 1:
+			return "", false, agentFail("ambiguous", "%d folders are named so; ask the user which one, and give its path: %s", len(near), strings.Join(near[:min(len(near), 10)], ", "))
+		}
+		place = near[0]
+	} else if err != nil {
+		return "", false, err
+	} else if place != "" {
+		exact := aiIsAddress(name) || squashed(repoName(place)) == squashed(name)
+		if !exact {
+			// One of just this name that was never opened is meant before a
+			// known one that only has it in its path.
+			near, failure := c.nearbyRepositories(name)
+			if failure != nil {
+				return "", false, failure
+			}
+			if len(near) == 1 {
+				return near[0], !c.pressed && !c.userNamed(name, near[0]), nil
+			}
+		}
+		return place, false, nil
+	} else {
+		if place, err = c.repositoryAddress(openArguments{Address: name}); err != nil {
+			return "", false, err
+		}
+		if _, remote := canonicalRemoteReference(place); !remote {
+			if place = enclosingCheckout(cleanRepoPath(place)); place == "" {
+				return "", false, agentFail("repo_not_found", "there is no repository at %q", shorten(name, 200))
+			}
+		}
+	}
+	return place, !c.pressed && !c.userNamed(name, place), nil
+}
+
+// nearbyRepositories are those of a name in the folders that hold the
+// repositories the app knows.
+func (c *agentCall) nearbyRepositories(name string) ([]string, error) {
+	all, err := c.knownRepositories()
+	want := squashed(name)
+	if err != nil || want == "" {
+		return nil, err
+	}
+	var found []string
+	looked := map[string]bool{}
+	for _, one := range all {
+		parent := filepath.Dir(one.Path)
+		if one.Where != "" || !filepath.IsAbs(one.Path) || looked[parent] || len(looked) == aiFoundMost {
+			continue
+		}
+		looked[parent] = true
+		entries, _, _ := readDirUpTo(parent, ignoredFolderEntryLimit)
+		for _, entry := range entries {
+			if root := filepath.Join(parent, entry.Name()); squashed(entry.Name()) == want && enclosingCheckout(root) == root {
+				found = append(found, root)
+			}
+		}
+	}
+	return found, c.ctx.Err()
+}
+
+// userNamed says the user wrote of this repository in the chat.
+func (c *agentCall) userNamed(name, place string) bool {
+	named := false
+	_ = c.onMain(func() error {
+		for _, chat := range c.shell.ai.chats {
+			if "chat-"+chat.ID != c.who.Session {
+				continue
+			}
+			short := squashed(repoName(place))
+			for _, entry := range chat.Entries {
+				if entry.Assistant || entry.Text == "" {
+					continue
+				}
+				named = named || strings.Contains(entry.Text, name) || len([]rune(short)) >= 3 && strings.Contains(squashed(entry.Text), short)
+			}
+		}
+		return nil
+	})
+	return named
+}
+
 // aiIsAddress tells a place from a name.
 func aiIsAddress(text string) bool {
 	return strings.Contains(text, "://") || filepath.IsAbs(namedPath(text))
@@ -265,26 +367,18 @@ func openRepositoryTabAction(c *agentCall) (any, error) {
 	if name == "" {
 		return nil, agentFail("invalid_params", "repository is required")
 	}
-	place, err := c.knownRepository(name)
+	place, offered, err := c.anyRepository(name)
 	if err != nil {
 		return nil, err
 	}
-	if place == "" {
-		if place, err = c.repositoryAddress(openArguments{Address: name}); err != nil {
-			return nil, err
-		}
-		if _, remote := canonicalRemoteReference(place); !remote && enclosingCheckout(cleanRepoPath(place)) == "" {
-			return nil, agentFail("repo_not_found", "there is no repository at %q", shorten(place, 200))
-		}
-		if !c.pressed {
-			return aiOffered, nil
-		}
+	if offered {
+		return aiOffered, nil
 	}
 	// The chat may have begun in a window that is closed by now.
 	if err := c.onMain(func() error { c.shell = cmp.Or(c.shell.front.Load(), c.shell); return nil }); err != nil {
 		return nil, err
 	}
-	a, root, err := c.show(place, agentPage{name: "Repository", section: -1, open: func(*app) error { return nil }})
+	a, root, err := c.show(place, agentPage{name: "Repository", section: -1, tab: true, open: func(*app) error { return nil }})
 	if err != nil {
 		return nil, err
 	}

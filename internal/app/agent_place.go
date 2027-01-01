@@ -73,6 +73,9 @@ func (c *agentCall) target(name string) (agentTarget, error) {
 		if active := c.shell.activeTab(); found.tab == nil && shown && active != nil && active.repository() && !active.isTerminals() {
 			found.tab = active
 		}
+		if found.tab == nil && (path != "" || shown) {
+			found.tab = c.panelTabFor(path)
+		}
 		if found.tab == nil {
 			return nil
 		}
@@ -294,7 +297,7 @@ func (c *agentCall) ready(t *tab) error {
 	return c.until(func() (bool, error) {
 		a := t.app
 		switch {
-		case c.shell.windowOf(t) == nil:
+		case !c.held(t):
 			return false, agentFail("repo_not_found", "the repository was closed")
 		case a.state == stateLoading:
 			return false, nil
@@ -332,12 +335,17 @@ type agentPage struct {
 	// check looks at what it needs before anything on screen changes.
 	check func(context.Context, repository.Session, bool) error
 	open  func(*app) error
+	// tab has it in the repository's own tab, also where a panel shows that.
+	tab bool
 }
 
 // show opens a page of a repository once the user is free for it, and says where.
 func (c *agentCall) show(repo string, page agentPage) (*app, string, error) {
 	target, err := c.target(repo)
 	if err != nil {
+		return nil, "", err
+	}
+	if target, err = c.besideTerminals(target, page); err != nil {
 		return nil, "", err
 	}
 	check := func() error {
@@ -482,7 +490,19 @@ func (s *shell) agentTerminal(who agentCaller) (agentEntry, bool) {
 // showForAgent goes to a page, takes a terminal that filled the window along in
 // the dock, and offers the way back.
 func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
-	if s = s.windowOf(t); s == nil || t.app.state != stateReady {
+	// A page that a chat leads to opens in the panel beside the terminals, where the
+	// repository is there. What the panel has no page for goes to the tab.
+	panel := (*shell)(nil)
+	if c.who.own {
+		panel = s.panelWindow(t.app)
+	}
+	if panel != nil && (page.tab || page.section >= 0 && !t.app.cardOffers(page.section)) {
+		if !panel.adoptCardFolder(t, false) {
+			return agentFail("too_many_repositories", "lazygitGo has as many repositories open as it keeps; the user has to close one")
+		}
+		panel = nil
+	}
+	if s = cmp.Or(panel, s.windowOf(t)); s == nil || t.app.state != stateReady {
 		return agentFail("repo_not_found", "the repository was closed")
 	}
 	a := t.app
@@ -499,7 +519,7 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 		(a.terminalPageShown() || a.term.panelOpen && a.term.percent >= 100) {
 		session = shell.id
 	}
-	if s.activeTab() != t {
+	if panel == nil && s.activeTab() != t {
 		s.activateTab(t)
 	}
 	if err := a.visit(page.section, func() error { return page.open(a) }); err != nil {

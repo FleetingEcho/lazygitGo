@@ -684,7 +684,7 @@ func (a *app) afterKeyboardFrame() {
 		a.keyboardSection = a.workspaceTab
 		// Who writes in the chat goes on there when a page opens behind it: the
 		// keys would be that page's shortcuts.
-		if current != "sidebar" && !a.terminalFocused() && (a.chatHasKeyboard == nil || !a.chatHasKeyboard()) {
+		if current != "sidebar" && !a.terminalFocused() && !a.writesInChat() {
 			a.keyboardFocus = a.primaryKeyboardPane()
 		}
 	}

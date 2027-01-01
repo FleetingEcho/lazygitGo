@@ -729,6 +729,7 @@ func (a *app) terminalsRepositories(st *terminalsState) {
 	terminalsListCard().Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(iconButtonGap), s.Padding(0, 0, 0, 8)).Children(func() {
 			ui.Text(tr("Workspaces")).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1), s.SingleLine(true))
+			st.terminalsAIButton()
 			flatIconButton("New workspace", "New workspace in the folder on show", plusIcon, 14, 4, nil, st.shell.newTerminalSpace)
 			flatIconButton("Collapse the list", "Collapse the list", paneExpandedIcon, 15, 4, nil, func() { st.foldRail(true) })
 		})

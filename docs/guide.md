@@ -310,7 +310,8 @@ one for the rest.
 **AI chat** at the bottom of Home, of a repository and of the Workbench,
 `Cmd/Ctrl+Shift+I`, or **Open the AI chat** in the Command Palette opens a chat that
 floats over every tab. Changing or closing a tab leaves it as it is. The Terminals page
-and the Timeline have a sparkle at the top right of the window instead.
+has a sparkle above its list of workspaces, and the Timeline one at the top right of the
+window.
 
 It uses a model of your own. Add one first in **Settings → AI**: a service with your
 API key, such as Anthropic, OpenAI or a server that is compatible with one of them, or a
@@ -329,7 +330,20 @@ call tools. Without them it can chat, but not look into your repositories.
 - It knows your repositories, whether they are open or not: those of Home, and those of
   the Workbench if you let chats search it. Ask "open my-app" in any chat, also in one about
   another repository, and it opens in a tab, or goes to the tab it has. For a path that
-  lazygitGo has not opened before you get a button.
+  lazygitGo has not opened before you get a button, unless you named it yourself.
+- On the Terminals page it goes with the panel beside the terminals. It reads the
+  repository in there, also one without a tab, and turns the panel to any other when you
+  ask, such as "show my-app in the panel", "its branches" or "follow the terminal again".
+  A repository that was never opened works as well, by its path, or by its name if it is in
+  the same folder as one the app knows. It is then among the recent ones on Home.
+- Ask it to open a page, a file or a commit, and it opens at once, in the panel where the
+  page fits in there and otherwise in a tab. What it suggests by itself is a button.
+- It knows the coding agents in the app's terminals. "Who is waiting for me?" lists them
+  with their task, state, repository and branch, and "take me to it" shows the terminal.
+  "What did it change, and is it right?" has it read the files, commits and Git commands
+  of an agent's work. In a workspace, whose terminals belong to no repository, that work is
+  not recorded, and it reads what is uncommitted instead, which may be yours too. It types
+  nothing into a terminal and is not told what one shows, apart from an agent's title.
 - It changes nothing. When it wants to show you a page or your conflicts, you get a
   button, and nothing opens until you press it. A commit message or the text of a pull
   request comes in the answer, for you to copy.

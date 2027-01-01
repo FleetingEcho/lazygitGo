@@ -80,7 +80,7 @@ func TestAIChatButtonIsAtTheFootOrElseInTheTitleBar(t *testing.T) {
 	}
 	a.settings.HiddenStatusActions = nil
 	w.s.showTerminals()
-	if top, foot := places(); top != 1 || foot != 0 {
+	if top, foot := places(); top != 0 || foot != 1 {
 		t.Errorf("the Terminals: %d at the top, %d at the foot", top, foot)
 	}
 	w.s.showHome()

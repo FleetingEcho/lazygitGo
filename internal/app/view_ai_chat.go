@@ -77,6 +77,9 @@ func (v *aiChatView) shown() bool { return v.open && !v.mini }
 // writing says that the keyboard is in the question.
 func (v *aiChatView) writing() bool { return v.shown() && v.field.Valid() && v.field.FocusWithin() }
 
+// writesInChat says that the user is writing in the AI chat of this window.
+func (a *app) writesInChat() bool { return a.chatHasKeyboard != nil && a.chatHasKeyboard() }
+
 // aiLayout are the places of the window that layout.json keeps.
 func (v *aiChatView) fields() map[string]*float32 {
 	return map[string]*float32{"ai.right": &v.right, "ai.below": &v.below, "ai.width": &v.width, "ai.height": &v.height, "ai.list": &v.list}
@@ -211,11 +214,17 @@ func (sh *shell) aiButtonView() {
 	})
 }
 
-// aiChatAtFoot says the page has a foot, where the chats are opened. The
-// Timeline and the Terminals have none.
-func (a *app) aiChatAtFoot() bool {
-	kind := a.pageKind()
-	return kind != 2 && kind != 5
+// aiChatAtFoot says the page has a button for the chats itself: at its foot, or
+// above the list of the Terminals. The Timeline has none.
+func (a *app) aiChatAtFoot() bool { return a.pageKind() != 2 }
+
+// terminalsAIButton opens the chats above the list of the Terminals, and in the
+// strip that it folds to.
+func (st *terminalsState) terminalsAIButton() {
+	button := quietButton(4).Label(tr("AI chat")).Tooltip(aiChatTip()).OnClick(handler(st.shell.toggleAIChat))
+	button.Children(func() {
+		aiChatSpark(14, func(t *ui.Theme) s.Color { return t.Text }, func() *shell { return st.shell })
+	})
 }
 
 // aiChatStatusButton opens the chats from the status bar.
@@ -1088,7 +1097,7 @@ func joinWords(what, about string) string {
 
 func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 	words, about := cmp.Or(tr(aiToolWords[call.Name]), call.Name), aiAbout(call)
-	if call.Name == aiOpenTool {
+	if call.Name == aiOpenTool || call.Name == aiPanelTool {
 		words, about = tr("Repository"), aiPlace(call) // it is not open yet
 	}
 	action := "Open"
