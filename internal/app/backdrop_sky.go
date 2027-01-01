@@ -381,8 +381,6 @@ func bank(x, h, sun float) float {
 func dusky(c vec3, x, h, sun float, glow vec3) vec3 {
 	g := sunward(x, sun)
 	c = mix(c, vec3(0.62, 0.84, 1), exp(-h*8)*0.55*g)
-	line := (h - 0.006) / 0.021
-	c = mix(c, mix(vec3(0.50, 0.50, 0.95), glow, g), exp(-line*line)*clamp(0.14+0.70*g, 0, 1))
 	deep := bank(x, h, sun)
 	shows := smoothstep(0, 0.13, deep) * smoothstep(0.018, 0.075, h) * 0.965
 	if shows <= 0.003 {
