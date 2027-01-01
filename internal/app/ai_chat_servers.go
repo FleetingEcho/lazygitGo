@@ -38,7 +38,7 @@ func aiServerTools() []agentAction {
 		},
 		{
 			name: aiServerChangeTool, limit: 6 * time.Minute, run: changeLanguageServersAction,
-			help: "Offer to install, enable, disable or remove language servers. It puts a button into the chat, and nothing happens until the user presses it. Use it when the user asks for that, in whatever words.",
+			help: "Offer to install, enable, disable or remove language servers. It puts a button into the chat, and nothing happens until the user presses it. Use it when the user asks for that, in whatever words. What is enabled or disabled is so for all repositories, not one alone.",
 			input: agentInput([]string{"action", "servers"}, map[string]any{
 				"repo": agentText(agentRepoHelp),
 				"action": map[string]any{"type": "string", "enum": []string{aiServerInstall, aiServerEnable, aiServerDisable, aiServerRemove},

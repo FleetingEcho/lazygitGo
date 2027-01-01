@@ -51,6 +51,32 @@ func TestAgentReadsARequest(t *testing.T) {
 	}
 }
 
+// An issue that the list names is read and shown, and opens from its address in
+// the app, also before the list was read.
+func TestAgentReadsAndShowsAnIssue(t *testing.T) {
+	w, _ := agentHosted(t, "ann")
+	a := w.s.activeApp()
+	address := "http://" + strings.TrimPrefix(a.hostIssuesURL(), "http://") + "/42"
+	opened := ""
+	a.openExternalURL = func(url string) { opened = url }
+	a.openIssueHere(42, address)
+	w.until("the issue", func() bool { return opened != "" || a.issues.created != nil || a.issues.detail != nil })
+	if opened != "" {
+		t.Errorf("it left the app for %s", opened)
+	}
+	found := w.want(w.follow(w.ask(w.bridge, "search_issues", `{}`)), agentDone, "")
+	if items, _ := found["items"].([]any); len(items) != 1 {
+		t.Fatalf("found %v", found)
+	}
+	result := w.want(w.follow(w.ask(w.bridge, "get_issue", `{"issue":"42"}`)), agentDone, "")
+	if comments, _ := result["comments"].([]any); result["description"] != "From three on." || len(comments) != 1 {
+		t.Errorf("read %v", result)
+	}
+	if result = w.want(w.follow(w.ask(w.bridge, "show_issue", `{"issue":"42"}`)), agentDone, ""); result["page"] != "issue" || a.workspaceTab != sectionIssues {
+		t.Errorf("shown %v on page %d", result, a.workspaceTab)
+	}
+}
+
 func TestAgentPreparesAReview(t *testing.T) {
 	w, hosted := agentHosted(t, "ann")
 	cr := &w.s.activeApp().changeRequests

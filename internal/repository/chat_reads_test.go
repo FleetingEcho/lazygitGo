@@ -249,3 +249,94 @@ func TestChatTracesLinesRenamesAndMerges(t *testing.T) {
 		t.Errorf("%+v %v", plan, err)
 	}
 }
+
+// One look has all that is uncommitted, and a branch merged here alone is not told
+// as merged on the server.
+func TestChatTellsAllThatIsUncommittedAndWhereABranchIsMerged(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=Ada", "-c", "user.email=ada@example.com"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	write(".gitignore", "secret.txt\n")
+	write("a.txt", "one\n")
+	git("add", ".")
+	git("commit", "-q", "-m", "first")
+	git("branch", "both")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	write("a.txt", "two\n")
+	git("commit", "-qam", "second")
+	git("branch", "here")
+	git("checkout", "-q", "-b", "ahead")
+	git("commit", "-q", "--allow-empty", "-m", "third")
+	git("branch", "open")
+	git("checkout", "-q", "main")
+	opened, err := Opener{}.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := opened.(ChatReader)
+	if text, err := s.ChatDiff(t.Context(), ChatDiff{All: true}); err != nil || text != "" {
+		t.Errorf("nothing is changed: %q %v", text, err)
+	}
+	merged := func(name string) string {
+		t.Helper()
+		text, err := s.ChatBranches(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, name+" ") {
+				_, where, _ := strings.Cut(line, "[merged into ")
+				return strings.TrimSuffix(where, "]")
+			}
+		}
+		t.Fatalf("no %s in %s", name, text)
+		return ""
+	}
+	for name, want := range map[string]string{"both": "main", "here": "the local main, but not into origin/main", "open": "", "origin/main": ""} {
+		if got := merged(name); got != want {
+			t.Errorf("%s is merged into %q, not %q", name, got, want)
+		}
+	}
+	git("update-ref", "refs/remotes/origin/main", "ahead")
+	if got := merged("open"); got != "origin/main, but not into the local main" {
+		t.Errorf("merged on the server alone: %q", got)
+	}
+
+	write("a.txt", "staged\n")
+	git("add", "a.txt")
+	write("a.txt", "not staged\n")
+	write("new.txt", "brand new\n")
+	write("big.txt", strings.Repeat("long line\n", 2000))
+	write("bin.dat", "a\x00b")
+	write("secret.txt", "hidden\n")
+	all, err := s.ChatDiff(t.Context(), ChatDiff{All: true})
+	for _, want := range []string{"New files, not added", "Staged, for the next commit", "+staged", "Changed, but not staged", "+not staged", "--- new.txt\nbrand new", "a binary file of 3 bytes", "(Cut here, at 8000 of 20000 bytes"} {
+		if err != nil || !strings.Contains(all, want) {
+			t.Errorf("no %q (%v) in %.2000s", want, err, all)
+		}
+	}
+	if strings.Contains(all, "secret") || strings.Contains(all, "hidden") {
+		t.Error("an ignored file is told")
+	}
+	if text, err := s.ChatDiff(t.Context(), ChatDiff{All: true, Names: true}); err != nil || !strings.Contains(text, "new.txt") || strings.Contains(text, "brand new") {
+		t.Errorf("by name: %q %v", text, err)
+	}
+	if text, err := s.ChatDiff(t.Context(), ChatDiff{All: true, File: "new.txt"}); err != nil || !strings.Contains(text, "brand new") || strings.Contains(text, "a.txt") {
+		t.Errorf("one file: %q %v", text, err)
+	}
+	if text, err := s.ChatDiff(t.Context(), ChatDiff{}); err != nil || !strings.Contains(text, "+not staged") || strings.Contains(text, "new.txt") {
+		t.Errorf("what is not staged: %q %v", text, err)
+	}
+}

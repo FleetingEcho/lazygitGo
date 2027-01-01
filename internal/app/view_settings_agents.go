@@ -20,7 +20,6 @@ func (a *app) agentAccessSettings() {
 		bindFunc(func() bool { return settings.AgentControl }, a.setAgentControl))
 	ui.Show(liveBool(func() bool { return settings.AgentControl }), func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			settingsSwitch("Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys", flag(&settings.AgentLogs))
 			settingsSwitch("Let them see what I have selected", "The page, commit, file and lines you have chosen, with the code", flag(&settings.AgentSelection))
 			settingRow("Connect an agent", "Add lazygitGo to Claude Code, Codex, OpenCode, Pi and others in one step, see what the tools do, and what agents did lately.", func() {
 				navButton(tr("Connect coding agents")).OnClick(handler(a.openAgentDialog))
@@ -28,7 +27,8 @@ func (a *app) agentAccessSettings() {
 			a.agentHostSettings()
 		})
 	})
-	// The AI chats go by it too, which need no agent.
+	// The AI chats go by these too, which need no agent.
+	settingsSwitch("Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys", flag(&settings.AgentLogs))
 	settingsSwitch("Let agents and AI chats search the Workbench", "Names, folders and branches of all repositories there, how many files are uncommitted, and the subjects and authors of commits, but no code. The model they use gets this.", flag(&settings.AgentWorkbench))
 }
 

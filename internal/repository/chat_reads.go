@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -27,9 +28,10 @@ type ChatReader interface {
 	ChatPickaxe(ctx context.Context, ask ChatPickaxe) (string, error)
 }
 
-// ChatDiff says which difference: what is staged, what is not, or that of a
-// commit or between two refs.
+// ChatDiff says which difference: all that is uncommitted, what is staged, what is
+// not, or that of a commit or between two refs.
 type ChatDiff struct {
+	All        bool
 	Staged     bool
 	Commit     string
 	Base, Head string
@@ -114,6 +116,9 @@ func (s *gitSession) ChatDiff(ctx context.Context, ask ChatDiff) (string, error)
 	if err != nil {
 		return "", err
 	}
+	if ask.All {
+		return s.chatUncommitted(ctx, file, ask.Names)
+	}
 	args := append([]string{"diff"}, chatPlainDiff...)
 	if ask.Names {
 		args = append(args, "--stat=200", "--summary")
@@ -147,6 +152,86 @@ func (s *gitSession) ChatDiff(ctx context.Context, ask ChatDiff) (string, error)
 		args = append(args, file)
 	}
 	return s.chatGit(ctx, args...)
+}
+
+const (
+	// chatNewFiles is how many new files are shown, and chatNewFile and chatNewText
+	// how many bytes of one and of all of them.
+	chatNewFiles = 40
+	chatNewFile  = 8_000
+	chatNewText  = 20_000
+)
+
+// chatUncommitted is all that no commit has, in parts: a file may have changes in
+// two of them, and Git's own diff leaves out new files. What is not shown is said.
+func (s *gitSession) chatUncommitted(ctx context.Context, file string, names bool) (string, error) {
+	var parts []string
+	for _, part := range []struct {
+		title  string
+		staged bool
+	}{{"Staged, for the next commit", true}, {"Changed, but not staged", false}} {
+		text, err := s.ChatDiff(ctx, ChatDiff{Staged: part.staged, File: file, Names: names})
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(text) != "" {
+			parts = append(parts, "=== "+part.title+" ===\n"+strings.TrimRight(text, "\n"))
+		}
+	}
+	args := []string{"ls-files", "-z", "--others", "--exclude-standard", "--"}
+	if file != "" {
+		args = append(args, file)
+	}
+	output, err := s.chatGit(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	if added := strings.FieldsFunc(output, func(r rune) bool { return r == 0 }); len(added) > 0 {
+		// Their names come first, so that none is lost where the text is cut.
+		list := "=== New files, not added to Git yet ===\n" + strings.Join(added[:min(len(added), 200)], "\n")
+		if len(added) > 200 {
+			list += fmt.Sprintf("\n(%d more)", len(added)-200)
+		}
+		parts = append([]string{list}, parts...)
+		if !names {
+			text, err := s.chatNewFiles(ctx, added)
+			if err != nil {
+				return "", err
+			}
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+func (s *gitSession) chatNewFiles(ctx context.Context, files []string) (string, error) {
+	var text strings.Builder
+	text.WriteString("=== What is in the new files ===")
+	room := chatNewText
+	for i, name := range files {
+		if i == chatNewFiles || room <= 0 {
+			fmt.Fprintf(&text, "\n(%d more new files are not shown here: read them one by one.)", len(files)-i)
+			break
+		}
+		content, err := s.WorkingFile(ctx, name)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		switch {
+		case err != nil:
+			fmt.Fprintf(&text, "\n--- %s\n(Not shown: %v)", name, err)
+		case bytes.IndexByte(content[:min(len(content), 8000)], 0) >= 0:
+			fmt.Fprintf(&text, "\n--- %s\n(Not shown: a binary file of %d bytes)", name, len(content))
+		default:
+			shown := strings.ToValidUTF8(string(content[:min(len(content), chatNewFile, room)]), "")
+			fmt.Fprintf(&text, "\n--- %s\n%s", name, strings.TrimRight(shown, "\n"))
+			if len(shown) < len(content) {
+				fmt.Fprintf(&text, "\n(Cut here, at %d of %d bytes: read the file for the rest.)", len(shown), len(content))
+			}
+			room -= len(shown)
+		}
+	}
+	return text.String(), nil
 }
 
 const chatLogFormat = "--format=%h %ad %an%d%n    %s"
@@ -231,60 +316,76 @@ func (s *gitSession) ChatCommit(ctx context.Context, ref string) (string, error)
 		"--format=commit %H%nparents %P%nauthor %an, %ad%nrefs %D%n%n%B", "--stat=200", hash, "--")
 }
 
+// chatBranchesMost is how many branches are listed.
+const chatBranchesMost = 200
+
 func (s *gitSession) ChatBranches(ctx context.Context) (string, error) {
-	output, err := s.chatGit(ctx, "for-each-ref", "--sort=-committerdate", "--count=200",
+	output, err := s.chatGit(ctx, "for-each-ref", "--sort=-committerdate", "--count="+strconv.Itoa(chatBranchesMost+1),
 		"--format=%(if)%(symref)%(then)%(else)%(refname)%09%(if)%(HEAD)%(then)* %(end)%(refname:short) %(objectname:short) %(committerdate:short) %(upstream:short) %(upstream:track) %(contents:subject)%(end)",
 		"refs/heads", "refs/remotes")
 	if err != nil {
 		return "", err
 	}
-	main, merged := s.chatMerged(ctx)
+	merged := s.chatMerged(ctx)
 	var lines []string
 	for _, line := range strings.Split(output, "\n") {
 		ref, about, found := strings.Cut(line, "\t")
 		if !found {
 			continue // What only points to another, as origin/HEAD does, is no branch.
 		}
-		if merged[ref] {
-			about += " [merged into " + main + "]"
+		if where := merged[ref]; where != "" {
+			about += " [merged into " + where + "]"
+		}
+		if len(lines) == chatBranchesMost {
+			lines = append(lines, fmt.Sprintf("(Only the %d used last are listed: there are more.)", chatBranchesMost))
+			break
 		}
 		lines = append(lines, about)
 	}
 	return strings.Join(lines, "\n"), nil
 }
 
-// chatMerged are the refs of the branches whose commits the main branch all has,
-// here or on the server. main is its name, "" where none is known.
-func (s *gitSession) chatMerged(ctx context.Context) (main string, merged map[string]bool) {
-	var bases []string
+// chatMerged says for the branches whose commits the main branch all has which
+// main branch that is: the one here and the one on the server may differ.
+func (s *gitSession) chatMerged(ctx context.Context) map[string]string {
+	main, names := "", []string{"main", "master"}
 	if target, err := s.chatGit(ctx, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
-		bases = append(bases, strings.TrimSpace(target))
-		main = strings.TrimPrefix(strings.TrimSpace(target), "refs/remotes/origin/")
+		names = []string{strings.TrimPrefix(strings.TrimSpace(target), "refs/remotes/origin/")}
 	}
-	for _, name := range []string{main, "main", "master"} {
-		if name == "" || main != "" && name != main {
-			continue
-		}
+	var bases []string
+	for _, name := range names {
 		for _, ref := range []string{"refs/heads/" + name, "refs/remotes/origin/" + name} {
-			if _, err := s.chatGit(ctx, "rev-parse", "--verify", "--quiet", ref); err == nil && !slices.Contains(bases, ref) {
+			if _, err := s.chatGit(ctx, "rev-parse", "--verify", "--quiet", ref); err == nil {
 				bases, main = append(bases, ref), name
 			}
 		}
+		if main != "" {
+			break
+		}
 	}
-	merged = map[string]bool{}
+	in := map[string][]string{}
 	for _, base := range bases {
 		refs, err := s.chatGit(ctx, "for-each-ref", "--merged="+base, "--format=%(refname)", "refs/heads", "refs/remotes")
 		if err != nil {
 			continue
 		}
 		for _, ref := range strings.Fields(refs) {
-			merged[ref] = true
+			in[ref] = append(in[ref], base)
 		}
 	}
-	for _, base := range bases {
-		delete(merged, base)
+	merged := map[string]string{}
+	for ref, found := range in {
+		switch {
+		case slices.Contains(bases, ref):
+		case len(found) == len(bases):
+			merged[ref] = main
+		case strings.HasPrefix(found[0], "refs/heads/"):
+			merged[ref] = "the local " + main + ", but not into origin/" + main
+		default:
+			merged[ref] = "origin/" + main + ", but not into the local " + main
+		}
 	}
-	return main, merged
+	return merged
 }
 
 func (s *gitSession) ChatFiles(ctx context.Context, folder string) ([]string, error) {

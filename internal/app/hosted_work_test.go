@@ -184,6 +184,16 @@ func (g *giteaHost) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, g.git("diff", g.span(g.pulls[number-1], "...")))
 		return
 	}
+	if rest == "issues" || rest == "issues/42" {
+		issue := map[string]any{"id": 42, "number": 42, "title": "It counts wrong", "body": "From three on.", "state": "open",
+			"html_url": "http://" + r.Host + "/" + project + "/issues/42", "user": map[string]any{"login": "bob"}}
+		if rest == "issues" {
+			answer(http.StatusOK, []any{issue})
+		} else {
+			answer(http.StatusOK, issue)
+		}
+		return
+	}
 	number := 0
 	if name, ok := strings.CutPrefix(rest, "pulls/"); ok {
 		name, rest, _ = strings.Cut(name, "/")

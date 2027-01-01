@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -83,7 +84,7 @@ func TestAIChatListsEverythingItCanDo(t *testing.T) {
 	for _, topic := range s.aiTopics(general) {
 		for _, one := range topic.questions {
 			listed = append(listed, one.tools...)
-			if short, _ := aiMissing(general, on, one); short != "" {
+			if _, short, _ := aiMissing(general, on, one); short != "" {
 				t.Errorf("%q cannot be asked with everything on: %s", one.ask, short)
 			}
 		}
@@ -105,7 +106,7 @@ func TestAIChatListsEverythingItCanDo(t *testing.T) {
 		{general, off, logs, "Off in Settings"}, {general, off, workbench, "Off in Settings"},
 		{&aiChat{Repo: w.root}, on, workbench, "Only in a General chat"}, {&aiChat{Repo: w.root}, on, logs, ""},
 	} {
-		if short, _ := aiMissing(one.chat, one.settings, one.question); short != one.want {
+		if _, short, _ := aiMissing(one.chat, one.settings, one.question); short != one.want {
 			t.Errorf("%v says %q, not %q", one.question.tools, short, one.want)
 		}
 	}
@@ -201,5 +202,90 @@ func TestAIChatIsAboutTheRepositoryInTheFolderPanel(t *testing.T) {
 	}
 	if s.newAIChat(""); s.ai.current.Repo != "" {
 		t.Errorf("a new chat there is about %q", s.ai.current.Repo)
+	}
+}
+
+// A question that cannot be answered now is not put in the field: a click leads to
+// the switch or to a General chat.
+func TestAIChatGuideLeadsToWhatIsMissing(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Fine.") })
+	w, _ := newAIChatWindow(t, talk)
+	s, a := w.s, w.s.activeApp()
+	s.currentSettings().AgentControl, s.currentSettings().AgentLogs, s.currentSettings().AgentWorkbench = false, false, true
+	began := w.put("Hello")
+	s.openAIGuide()
+	w.frame()
+	w.tt.ScrollIntoView("Off in Settings: Why did my last push fail?")
+	w.click("Off in Settings: Why did my last push fail?")
+	w.frame()
+	// The switch is there although no coding agent may use the app.
+	if !a.settingsUI.open || a.settingsUI.page != settingsPageTerminal || s.ai.current.draft != "" || !w.tt.HasText("Let them read the command log") {
+		t.Fatalf("settings open %v, page %d, draft %q", a.settingsUI.open, a.settingsUI.page, s.ai.current.draft)
+	}
+	a.closeSettings()
+	s.openAIGuide()
+	w.frame()
+	ask := "Which repository did I last commit in?"
+	w.tt.ScrollIntoView("Only in a General chat: " + ask)
+	w.click("Only in a General chat: " + ask)
+	w.frame()
+	if now := s.ai.current; now == began || now.Repo != "" || now.draft != ask || s.ai.view.guide {
+		t.Errorf("the chat about %q has %q", now.Repo, now.draft)
+	}
+}
+
+// With a model that uses no tools, nothing is promised that takes one.
+func TestAIChatGuideKnowsAModelThatOnlyChats(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Fine.") })
+	w, _ := newAIChatWindow(t, talk)
+	s, a := w.s, w.s.activeApp()
+	s.currentSettings().AIServices[0].Models[0].Tested = aiChatOnly
+	s.currentSettings().AgentLogs, s.currentSettings().AgentWorkbench = true, true
+	chat := s.ai.current
+	w.s.invalidate()
+	w.frame()
+	w.screenshot("chat-only")
+	if found := s.aiAbilities(chat); len(found) != 1 || found[0].ask != "Explain the lines I selected" {
+		t.Errorf("it offers %v", found)
+	}
+	free := 0
+	for _, topic := range s.aiTopics(chat) {
+		for _, one := range topic.questions {
+			if lacks, _, _ := aiMissing(chat, *s.currentSettings(), one); lacks == aiLacksNothing {
+				free++
+			} else if lacks != aiLacksTools {
+				t.Errorf("%q lacks %d", one.ask, lacks)
+			}
+		}
+	}
+	if free != 1 {
+		t.Errorf("%d questions are said to work", free)
+	}
+	s.openAIGuide()
+	w.frame()
+	w.screenshot("chat-only-everything")
+	w.tt.ScrollIntoView("Needs a model with tools: Why did CI fail?")
+	w.click("Needs a model with tools: Why did CI fail?")
+	w.frame()
+	if !a.settingsUI.open || a.settingsUI.page != settingsPageAI {
+		t.Error("it does not lead to the models")
+	}
+	a.closeSettings()
+	w.put("Hello")
+	if strings.Contains(talk.body(1), `"tools"`) {
+		t.Error("it was given tools")
+	}
+}
+
+// A chat begun long ago is told what day it is now.
+func TestAIChatKnowsTheDate(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Fine.") })
+	w, _ := newAIChatWindow(t, talk)
+	began := time.Now().AddDate(0, 0, -14)
+	w.s.ai.current.Began = began
+	w.put("What changed in the last week?")
+	day := func(at time.Time) string { return "Today is " + at.Format("Monday, 2 January 2006") }
+	if body := talk.body(1); !strings.Contains(body, day(time.Now())) || strings.Contains(body, day(began)) {
+		t.Error("the model is told another day")
 	}
 }

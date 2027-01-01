@@ -312,7 +312,7 @@ func (c *agentCall) readIssue(a *app, name string, number int) (forge.IssueDetai
 	if provider == forge.Bitbucket || provider == forge.Gerrit {
 		return forge.IssueDetail{}, agentFail("unsupported", "%s has no issues that lazygitGo can read", provider)
 	}
-	detail, err := forge.NewIssueClient(runner).GetIssue(c.ctx, forge.Issue{Number: number})
+	detail, err := forge.NewIssueClient(runner).GetIssue(c.ctx, forge.Issue{Provider: provider, Number: number})
 	if err != nil {
 		return detail, agentHostingFailure(err)
 	}

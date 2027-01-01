@@ -586,10 +586,10 @@ func (a *app) openIssueHere(number int, address string) {
 	}
 	st.opening = number
 	from, generation := a.workspaceTab, a.generation
-	ctx := a.issueWorkContext()
+	ctx, provider := a.issueWorkContext(), a.issueProvider()
 	go func() {
 		defer a.recoverBackground()
-		detail, err := client.GetIssue(ctx, forge.Issue{Number: number})
+		detail, err := client.GetIssue(ctx, forge.Issue{Provider: provider, Number: number})
 		a.updateChanged(func() bool {
 			st := &a.issues
 			if generation != a.generation || st.opening != number {

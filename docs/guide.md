@@ -325,7 +325,8 @@ call tools. Without them it can chat, but not look into your repositories.
 
 - With a model added, a new chat shows three things it can do, each with a question to try. Click one and it is in
   the field, for you to change or send. The light bulb at the top of a chat lists
-  everything by topic, also later in a chat, and marks what a switch in Settings allows.
+  everything by topic, also later in a chat. A gray question cannot be answered yet: click it
+  for the switch in Settings, a model that can use tools, or a General chat.
 - **About** in a new chat chooses one open repository, or **General** for all of them.
   The one in the panel beside the terminals is there as well, without a tab of its own.
   It stays so for the whole chat. For its answers, the repository has to be open.
@@ -356,9 +357,11 @@ call tools. Without them it can chat, but not look into your repositories.
   of an agent's work. In a workspace, whose terminals belong to no repository, that work is
   not recorded, and it reads what is uncommitted instead, which may be yours too. It types
   nothing into a terminal and is not told what one shows, apart from an agent's title.
+- "Are there mistakes in my uncommitted changes?" covers what is staged, what is not, and
+  new files. A branch that is merged only here, or only on the server, is told as such.
 - "Which language servers does this project need?" lists them. Ask it to install, update,
   enable, disable or remove some, and it gives you a button that does so; removing asks
-  once more. It removes only what lazygitGo downloaded, or a server you added to the list.
+  once more. What is on or off is so for all your repositories. It removes only what lazygitGo downloaded, or a server you added to the list.
 - By itself it changes nothing. When it wants to show you a page or your conflicts, you get a
   button, and nothing opens until you press it. A commit message or the text of a pull
   request comes in the answer, for you to copy.

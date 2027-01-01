@@ -84,6 +84,10 @@ func TestAIChatChangesLanguageServersByAButton(t *testing.T) {
 	if !on() {
 		t.Fatal("it was disabled without the user")
 	}
+	if !w.tt.HasText("Applies to all your repositories") {
+		t.Error("the button does not say how far it goes")
+	}
+	w.screenshot("chat-lsp-disable")
 	w.click("Disable: " + button)
 	settle("it to be off", func() bool { return !on() })
 	ask(aiServerChangeTool, `{"action":"enable","servers":["basedpyright"]}`)

@@ -40,8 +40,8 @@ func aiOwnTools() []agentAction {
 	yes := func(help string) map[string]any { return map[string]any{"type": "boolean", "description": help} }
 	return append(slices.Concat(aiRepositoryTools(), aiAppTools(), aiAgentTools(), aiServerTools()),
 		read("git_status", "The current branch and the uncommitted files, as git status --short writes them.", nil, map[string]any{}, aiStatusTool),
-		read("read_diff", "The changes as a patch: those not staged, or those of staged, commit, or base to head. For many files ask with names_only first.", nil, map[string]any{
-			"staged": yes(""), "commit": agentText("What this commit changed."),
+		read("read_diff", "The changes as a patch. Without arguments all that is uncommitted: staged, not staged, and the new files. Else what is only staged or only unstaged, or what a commit or base to head changed. For many files ask with names_only first.", nil, map[string]any{
+			"staged": yes("Only what is staged for the next commit."), "unstaged": yes("Only what is not staged, without new files."), "commit": agentText("What this commit changed."),
 			"base": agentText("What head changed since it left base."), "head": agentText("HEAD if left out."),
 			"file": agentText("This file or folder only."), "names_only": yes("Files with the count of lines."),
 		}, aiDiffTool),
@@ -50,7 +50,7 @@ func aiOwnTools() []agentAction {
 			"author": agentText(""), "words": agentText("Part of the message."), "since": agentText("Date, such as 2026-01-31 or \"2 weeks ago\"."), "limit": agentMost(200, 30),
 		}, aiLogTool),
 		read("read_commit", "The message of a commit, and the files it changed.", []string{"commit"}, map[string]any{"commit": agentText("")}, aiCommitTool),
-		read("list_branches", "Local and remote branches, the last used first, with how far each is from its upstream, and whether the main branch has all of its commits. One merged by squash is not told as merged.", nil, map[string]any{}, aiBranchesTool),
+		read("list_branches", "Local and remote branches, the last used first, with how far each is from its upstream, and whether the main branch has all of its commits, here and on the server: a branch may be merged in one of them only. One merged by squash is not told as merged.", nil, map[string]any{}, aiBranchesTool),
 		read("list_files", "The files of a folder. A large folder is told by its folders.", nil, map[string]any{"folder": agentText("The whole repository if left out.")}, aiFilesTool),
 		read("read_file", "A file with line numbers.", []string{"file"}, map[string]any{
 			"file": agentText(agentFileHelp), "ref": agentText("As it was in this commit or branch."), "first_line": agentLine(""), "last_line": agentLine(""),
@@ -382,21 +382,22 @@ var aiBranchesTool = aiRead(aiRepoArgs.repo, "There is no branch yet.", func(ctx
 })
 
 type aiDiffArgs struct {
-	Repo   string `json:"repo"`
-	Staged bool   `json:"staged"`
-	Commit string `json:"commit"`
-	Base   string `json:"base"`
-	Head   string `json:"head"`
-	File   string `json:"file"`
-	Names  bool   `json:"names_only"`
+	Repo     string `json:"repo"`
+	Staged   bool   `json:"staged"`
+	Unstaged bool   `json:"unstaged"`
+	Commit   string `json:"commit"`
+	Base     string `json:"base"`
+	Head     string `json:"head"`
+	File     string `json:"file"`
+	Names    bool   `json:"names_only"`
 }
 
-var aiDiffTool = aiRead(func(args aiDiffArgs) string { return args.Repo }, "There is no difference. New files that were never added are in git_status only.",
+var aiDiffTool = aiRead(func(args aiDiffArgs) string { return args.Repo }, "There is no difference.",
 	func(ctx context.Context, r repository.ChatReader, args aiDiffArgs) (string, error) {
 		if args.Head != "" && args.Base == "" {
 			return "", agentFail("invalid_params", "head needs base")
 		}
-		return r.ChatDiff(ctx, repository.ChatDiff{Staged: args.Staged, Commit: args.Commit, Base: args.Base, Head: args.Head, File: args.File, Names: args.Names})
+		return r.ChatDiff(ctx, repository.ChatDiff{All: args.Staged == args.Unstaged && args.Commit == "" && args.Base == "", Staged: args.Staged, Commit: args.Commit, Base: args.Base, Head: args.Head, File: args.File, Names: args.Names})
 	})
 
 type aiLogArgs struct {

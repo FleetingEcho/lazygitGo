@@ -18,6 +18,9 @@ type aiAbility struct {
 // aiAbilities are the three that a new chat shows: what it does in its repository,
 // or across all of them. The rest is in aiTopics.
 func (sh *shell) aiAbilities(chat *aiChat) []aiAbility {
+	if aiTalksOnly(chat, *sh.currentSettings()) {
+		return []aiAbility{{fileBracesIcon, tr("Understand the code"), tr("Explain the lines I selected")}}
+	}
 	if chat.Repo != "" {
 		return []aiAbility{
 			{fileBracesIcon, tr("Explain the code and its history"), tr("How does this project start, and where?")},
@@ -64,6 +67,9 @@ func (sh *shell) aiGuide(chat *aiChat) {
 				})
 			})
 		}
+		if aiTalksOnly(chat, *sh.currentSettings()) {
+			mutedNote(tr("This model can only chat. To have it look into your files, choose one that can use tools.")).Style(s.Padding(4, 10), s.TextColor(s.Palette.Warning))
+		}
 		all := navButtonBase().Label(tr("Everything it can do")).OnClick(handler(sh.openAIGuide))
 		all.Style(s.Align(s.Center), s.Justify(s.Start), s.Gap(11), s.Padding(7, 10), cockpitRadius(1), s.TextColor(s.Palette.Accent), s.Hover(s.Background(s.Palette.SurfaceHover)))
 		all.Children(func() {
@@ -108,7 +114,7 @@ func (sh *shell) aiTopics(chat *aiChat) []aiTopic {
 		{fileBracesIcon, tr("Understand the code"), []aiQuestion{
 			{tr("How does this project start, and where?"), []string{"list_files", "read_file"}},
 			{tr("Where are errors handled in this project?"), []string{"search_code"}},
-			{tr("Explain the lines I selected"), []string{"read_file"}},
+			{tr("Explain the lines I selected"), nil},
 			{tr("What do the notes on the code say?"), []string{"list_annotations"}},
 		}},
 		{changesIcon, tr("Changes and branches"), []aiQuestion{
@@ -151,7 +157,7 @@ func (sh *shell) aiTopics(chat *aiChat) []aiTopic {
 		{languageServerOnlineIcon, tr("Language servers"), []aiQuestion{
 			{tr("Which language servers does this project need, and which are missing?"), []string{aiServersTool}},
 			{tr("Install the language server for TypeScript"), []string{aiServerChangeTool}},
-			{tr("Turn off the language servers I do not need here"), []string{aiServersTool, aiServerChangeTool}},
+			{tr("Turn off the language servers I do not need"), []string{aiServersTool, aiServerChangeTool}},
 		}},
 		{settingsIcon, tr("lazygitGo itself"), []aiQuestion{
 			{tr("How do I resolve a conflict here?"), []string{aiHelpTool}},
@@ -165,24 +171,72 @@ func (sh *shell) aiTopics(chat *aiChat) []aiTopic {
 	}
 }
 
-// aiMissing says in a few words, and then in full, why a chat cannot answer a
-// question now, "" if it can.
-func aiMissing(chat *aiChat, settings appSettings, question aiQuestion) (short, full string) {
+// aiTalksOnly says that the model of a chat was found to use no tools.
+func aiTalksOnly(chat *aiChat, settings appSettings) bool {
+	_, model, _, ok := aiModelFor(chat, settings)
+	return ok && model.Tested == aiChatOnly
+}
+
+// What keeps a chat from answering a question.
+const (
+	aiLacksNothing = iota
+	aiLacksTools
+	aiLacksSetting
+	aiLacksGeneral
+)
+
+// aiMissing is what keeps a chat from answering a question now, in a few words and
+// then in full.
+func aiMissing(chat *aiChat, settings appSettings, question aiQuestion) (lacks int, short, full string) {
+	if len(question.tools) > 0 && aiTalksOnly(chat, settings) {
+		return aiLacksTools, tr("Needs a model with tools"), tr("This model can only chat. To have it look into your files, choose one that can use tools.")
+	}
 	has := aiTools(chat, settings)
 	for _, name := range question.tools {
 		if slices.ContainsFunc(has, func(one aiTool) bool { return one.name == name }) {
 			continue
 		}
-		action, _ := aiActionByName(name)
-		switch {
-		case action.group == agentGroupLogs:
-			return tr("Off in Settings"), trf("Turn on “%s” in Settings first.", tr("Let them read the command log"))
-		case chat.Repo != "":
-			return tr("Only in a General chat"), tr("Only in a General chat")
+		if action, _ := aiActionByName(name); action.group == agentGroupLogs || !settings.AgentWorkbench {
+			return aiLacksSetting, tr("Off in Settings"), trf("Turn on “%s” in Settings first.", tr(aiSwitchFor(question)))
 		}
-		return tr("Off in Settings"), trf("Turn on “%s” in Settings first.", tr("Let agents and AI chats search the Workbench"))
+		return aiLacksGeneral, tr("Only in a General chat"), tr("Begins a General chat with this question")
 	}
-	return "", ""
+	return aiLacksNothing, "", ""
+}
+
+// aiSwitchFor is the setting that a question which is off waits for.
+func aiSwitchFor(question aiQuestion) string {
+	for _, name := range question.tools {
+		if action, _ := aiActionByName(name); action.group == agentGroupLogs {
+			return "Let them read the command log"
+		}
+	}
+	return "Let agents and AI chats search the Workbench"
+}
+
+// askFromAIGuide puts a question of the list into the field, or leads to what it
+// still needs: sent without that, it would only be refused.
+func (sh *shell) askFromAIGuide(chat *aiChat, question aiQuestion) {
+	lacks, _, _ := aiMissing(chat, *sh.currentSettings(), question)
+	sh.closeAIGuide()
+	switch lacks {
+	case aiLacksTools:
+		sh.openAISettings()
+		return
+	case aiLacksSetting:
+		if a := sh.activeApp(); a != nil {
+			a.openSettings()
+			a.openSettingsSection(settingsPageTerminal)
+			seekSetting(aiSwitchFor(question))
+		}
+		return
+	case aiLacksGeneral:
+		chat = sh.newAIChat("")
+		if len(chat.Entries) == 0 {
+			chat.Repo, chat.chosen = "", true
+		}
+	}
+	sh.tryAIQuestion(chat, question.ask)
 }
 
 func (sh *shell) openAIGuide() { sh.ai.view.guide = true }
@@ -239,11 +293,12 @@ func (sh *shell) aiTopicCard(chat *aiChat, topic aiTopic) {
 			ui.Text(topic.title).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		})
 		for _, one := range topic.questions {
-			short, full := aiMissing(chat, *sh.currentSettings(), one)
-			row := navButtonBase().Label(trf("Put this question in the field: %s", one.ask)).OnClick(handler(func() {
-				sh.tryAIQuestion(chat, one.ask)
-				sh.closeAIGuide()
-			}))
+			_, short, full := aiMissing(chat, *sh.currentSettings(), one)
+			label := trf("Put this question in the field: %s", one.ask)
+			if short != "" {
+				label = short + ": " + one.ask
+			}
+			row := navButtonBase().Label(label).OnClick(handler(func() { sh.askFromAIGuide(chat, one) }))
 			row.Style(s.Align(s.Center), s.Justify(s.Start), s.Gap(8), s.Padding(4, 8), s.Margin(0, -8), cockpitRadius(1), s.Hover(s.Background(s.Palette.SurfaceHover)))
 			if full != "" {
 				row.Tooltip(full)
@@ -253,6 +308,7 @@ func (sh *shell) aiTopicCard(chat *aiChat, topic aiTopic) {
 				if short != "" {
 					text.Style(s.TextColor(s.Palette.TextMuted))
 					agentMuted(short).Style(s.NoShrink(true), s.SingleLine(true))
+					ui.Icon(chevronRightIcon).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.NoShrink(true))
 				}
 			})
 		}

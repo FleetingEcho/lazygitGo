@@ -1183,8 +1183,11 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 	if strings.HasPrefix(call.Name, "prepare_") {
 		action = "Fill in"
 	}
+	scope := ""
 	if call.Name == aiServerChangeTool {
-		action, about = sh.aiServerOffer(call)
+		if action, about = sh.aiServerOffer(call); action == "Enable" || action == "Disable" {
+			scope = tr("Applies to all your repositories")
+		}
 	}
 	state := live(func() string { return chat.opened[call.ID] })
 	ui.Column().Style(s.Width(s.Fill), s.Gap(5), s.Padding(8, 10, 8, 12), cockpitRadius(2), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.45))).Children(func() {
@@ -1193,6 +1196,9 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 				ui.Text(words).Style(s.SingleLine(true))
 				if about != "" {
 					agentMuted(about).Tooltip(about).Style(s.SingleLine(true))
+				}
+				if scope != "" {
+					agentMuted(scope)
 				}
 			})
 			navButton(tr(action)).Label(tr(action) + ": " + joinWords(words, about)).Disabled(liveBool(func() bool { return state() == aiOpening })).
@@ -1249,7 +1255,11 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 		})
 		// Questions to try are for when one can be sent.
 		ui.Show(liveBool(func() bool { return sh.aiHurdle(chat) == "" }), func() {
-			ui.DynamicOn(live(func() string { return chat.Repo }), func(string) { sh.aiGuide(chat) })
+			type guided struct {
+				repo  string
+				plain bool
+			}
+			ui.DynamicOn(live(func() guided { return guided{chat.Repo, aiTalksOnly(chat, *sh.currentSettings())} }), func(guided) { sh.aiGuide(chat) })
 		})
 	})
 }
