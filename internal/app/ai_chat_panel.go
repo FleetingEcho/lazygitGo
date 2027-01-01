@@ -160,10 +160,22 @@ func (c *agentCall) turnPanelTo(place string, follow, goThere bool) (window *she
 				window.terminals.showAgent(entry.key)
 			}
 		}
-		if t, err = window.turnPanel(place, follow); err == nil && !c.who.own {
-			window.agents.pinned = window.terminals.card.pinned
+		card := &window.terminals.card
+		theirs := card.pinned
+		if theirs == window.agents.pinned {
+			theirs = nil
 		}
-		return err
+		if t, err = window.turnPanel(place, follow); err != nil || c.who.own || theirs != nil && card.pinned == theirs {
+			return err
+		}
+		// What the terminal in use leads to anyway is not pinned: the panel goes on
+		// changing with the terminals.
+		pinned := card.pinned
+		if card.pinned = nil; pinned != nil && card.repository(false) != pinned {
+			card.pinned = pinned
+		}
+		window.agents.pinned = card.pinned
+		return nil
 	}); err != nil {
 		return nil, nil, err
 	}

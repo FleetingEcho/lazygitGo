@@ -75,6 +75,14 @@ func TestAgentOpensPagesBesideTheTerminals(t *testing.T) {
 	if !w.tt.HasText("A coding agent opened: Branches") {
 		t.Errorf("the user is not told: %q", w.tt.Texts())
 	}
+	if card.pinned != nil {
+		t.Error("the repository of the terminal is pinned")
+	}
+	for _, section := range []int{sectionGraph, sectionHistory, sectionCompare, sectionCode, sectionChanges} {
+		w.click("Back")
+		w.until("the page before", func() bool { return card.app == repo && repo.workspaceTab == section })
+		stays("one page back")
+	}
 	w.click("Back")
 	w.until("the panel to be closed as it was", func() bool { return card.app == nil })
 	if !s.activeTab().isTerminals() {
@@ -95,7 +103,7 @@ func TestAgentOpensPagesBesideTheTerminals(t *testing.T) {
 	w.want(answer, agentQueued, "") // the other has just shown a page
 	w.want(w.ask(inside, "cancel_task", `{"task_id":"`+answer.Task+`"}`), agentCanceled, "")
 	s.agents.jumper = ""
-	if result := w.want(w.follow(w.ask(inside, "show_page", `{"page":"tags","where":"tab"}`)), agentDone, ""); result["shown_in"] != nil || s.activeTab().isTerminals() || repo.workspaceTab != sectionTags {
+	if result := w.want(w.follow(w.ask(inside, "show_page", `{"page":"tags","where":"tab"}`)), agentDone, ""); result["shown_in"] != "tab" || s.activeTab().isTerminals() || repo.workspaceTab != sectionTags {
 		t.Errorf("in the tab: %v", result)
 	}
 	// And from there to the panel, with the terminal of the agent.
@@ -104,6 +112,131 @@ func TestAgentOpensPagesBesideTheTerminals(t *testing.T) {
 		t.Errorf("from the tab: %v", result)
 	}
 	stays("from the tab")
+}
+
+// Two agents show pages one after the other: Back leads through both, and the
+// notifications say whose page it is.
+func TestAgentPagesGoBackOneAtATime(t *testing.T) {
+	w, inside := agentAtTerminals(t)
+	s := w.s
+	repo, card := s.terminals.target.app, &s.terminals.card
+	folder := repoName(w.root)
+	inside.caller.Agent, inside.caller.Folder = "claude-code", w.root
+	outside := w.bridge
+	outside.caller.Agent = "codex-mcp-client"
+	w.want(w.follow(w.ask(inside, "show_compare", `{"base":"main","head":"feature"}`)), agentDone, "")
+	answer := w.ask(outside, "show_graph", `{}`)
+	w.want(answer, agentQueued, "")
+	w.until("who wants to show it", func() bool { return w.tt.HasText("Codex · " + folder + " wants to show you: Graph") })
+	w.click("Show")
+	w.want(w.follow(answer), agentDone, "")
+	w.until("the keyboard back in the terminal", repo.terminalFocused)
+	w.until("who opened it", func() bool { return w.tt.HasText("Codex · " + folder + " opened: Graph") })
+	w.click("Back")
+	w.until("the comparison", func() bool {
+		return card.app == repo && repo.workspaceTab == sectionCompare && repo.compare.appliedTo == "feature"
+	})
+	w.until("whose page that is", func() bool { return w.tt.HasText("Claude Code · " + folder + " opened: Compare") })
+	w.click("Back")
+	w.until("the panel to be closed", func() bool { return card.app == nil })
+	if len(s.agents.trail) != 0 {
+		t.Errorf("%d steps are left", len(s.agents.trail))
+	}
+
+	// Files are pages of their own. One shown twice is a single step.
+	for _, file := range []string{"one.txt", "two.txt", "two.txt"} {
+		w.want(w.follow(w.ask(inside, "show_file", `{"file":"`+file+`","line":1}`)), agentDone, "")
+	}
+	w.click("Back")
+	w.until("the file before", func() bool { return card.app == repo && repo.code.active == "one.txt" })
+	w.click("Back")
+	w.until("the panel to be closed again", func() bool { return card.app == nil })
+
+	// Where the user went on by themselves, the way back starts there.
+	w.want(w.follow(w.ask(inside, "show_changes", `{}`)), agentDone, "")
+	card.show(sectionBranches)
+	w.settle()
+	repo.keyboardFocus, card.takeFocus = "", false
+	s.terminals.card.goToTerminal()
+	w.until("the keyboard in the terminal", repo.terminalFocused)
+	w.want(w.follow(w.ask(inside, "show_graph", `{}`)), agentDone, "")
+	if len(s.agents.trail) != 1 || s.agents.trail[0].from.panel.at.section != sectionBranches {
+		t.Errorf("the way back: %+v", s.agents.trail)
+	}
+}
+
+// What an agent pinned is not taken for the user's after Back: leave to use the
+// repository is all that another agent needs.
+func TestAgentNeedsOneYesForTheFolderPanel(t *testing.T) {
+	w, inside := agentAtTerminals(t)
+	s, card := w.s, &w.s.terminals.card
+	other := aNamedRepository(t, "other")
+	s.agents.allowed = map[string]bool{"inside\x00" + gitHome(other): true}
+	w.want(w.follow(w.ask(inside, aiPanelTool, fmt.Sprintf(`{"repo":%q,"page":"branches"}`, other))), agentDone, "")
+	w.want(w.follow(w.ask(inside, "show_changes", `{}`)), agentDone, "")
+	if card.pinned != nil {
+		t.Fatal("the repository of the terminal is pinned")
+	}
+	w.click("Back")
+	w.until("the other repository", func() bool { return card.app != nil && card.app.snapshot.Root == other && card.pinned != nil })
+	if card.pinned != s.agents.pinned {
+		t.Error("it counts as pinned by the user")
+	}
+	stranger := agentBridge{w.bridge.data, agentCaller{Session: "stranger", Folder: t.TempDir(), Agent: "codex"}}
+	answer := w.ask(stranger, aiPanelTool, fmt.Sprintf(`{"repo":%q,"page":"graph"}`, w.root))
+	w.want(answer, agentAsking, "")
+	w.until("the question with a name", func() bool {
+		return w.tt.HasText("Let Codex · " + repoName(stranger.caller.Folder) + " use this repository?")
+	})
+	w.click("Allow")
+	w.bridge = stranger
+	if result := w.want(w.follow(answer), agentDone, ""); result["repository"] != w.root || result["follows_terminals"] != true {
+		t.Errorf("%v", result)
+	}
+}
+
+// A narrow panel leaves its room to the code.
+func TestNarrowFolderPanelKeepsTheCodeReadable(t *testing.T) {
+	w, inside := agentAtTerminals(t)
+	s := w.s
+	repo, card := s.terminals.target.app, &s.terminals.card
+	shut := &repo.workspacePaneCollapsed[sectionCode]
+	repo.settings.EditorMinimap = true
+	sees := func(label string) bool { _, ok := w.tt.Find(label); return ok }
+	w.tt.Resize(1040, 700)
+	w.settle()
+	w.want(w.follow(w.ask(inside, "show_file", `{"file":"two.txt","line":1}`)), agentDone, "")
+	w.until("the files to make room", func() bool { return *shut && panesSliding() == 0 })
+	w.settle()
+	if sees("Minimap") {
+		t.Error("the minimap takes room")
+	}
+	if editor, ok := w.tt.Find("Code editor"); !ok || editor.W < 300 {
+		t.Errorf("the editor is %+v", editor)
+	}
+	w.screenshot("panel-narrow")
+	// The user can have the files there, and keeps them.
+	w.click("Expand file explorer")
+	w.until("the files", func() bool { return !*shut && panesSliding() == 0 })
+	w.settle()
+	w.want(w.follow(w.ask(inside, "show_file", `{"file":"one.txt","line":1}`)), agentDone, "")
+	w.settle()
+	if *shut {
+		t.Error("the files were folded again")
+	}
+	w.screenshot("panel-narrow-files")
+	// With room for all there is all, and folding starts afresh.
+	w.tt.Resize(2000, 900)
+	w.settle()
+	w.until("the minimap", func() bool { return !*shut && sees("Minimap") })
+	w.tt.Resize(1040, 700)
+	w.until("the files to make room again", func() bool { return *shut && panesSliding() == 0 })
+	// The repository's own tab has what the user had there.
+	card.setOpen(false)
+	w.until("the panel to be closed", func() bool { return card.app == nil })
+	if *shut {
+		t.Error("the files stay folded in the tab")
+	}
 }
 
 // An agent does not take the panel from the user, and turns it back.

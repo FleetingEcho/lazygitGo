@@ -26,6 +26,9 @@ func agentAccessTranslations() map[string][6]string {
 		"Don't allow":                          {"不允许", "不允許", "許可しない", "허용 안 함", "No permitir", "Refuser"},
 		"A coding agent wants to show you: %s": {"编程 agent 想给你看：%s", "程式設計 agent 想給您看：%s", "コーディングエージェントが見せたいページ：%s", "코딩 에이전트가 보여 주려는 페이지: %s", "Un agente de programación quiere mostrarte: %s", "Un agent de programmation veut vous montrer : %s"},
 		"A coding agent opened: %s":            {"编程 agent 打开了：%s", "程式設計 agent 開啟了：%s", "コーディングエージェントが開いたページ：%s", "코딩 에이전트가 연 페이지: %s", "Un agente de programación abrió: %s", "Un agent de programmation a ouvert : %s"},
+		"Let %s use this repository?":          {"允许 %s 使用这个仓库吗？", "允許 %s 使用這個儲存庫嗎？", "%s にこのリポジトリの使用を許可しますか？", "%s에서 이 저장소를 사용하도록 허용할까요?", "¿Permitir que %s use este repositorio?", "Autoriser %s à utiliser ce dépôt ?"},
+		"%s wants to show you: %s":             {"%s 想给你看：%s", "%s 想給您看：%s", "%s が見せたいページ：%s", "%s에서 보여 주려는 페이지: %s", "%s quiere mostrarte: %s", "%s veut vous montrer : %s"},
+		"%s opened: %s":                        {"%s 打开了：%s", "%s 開啟了：%s", "%s が開いたページ：%s", "%s에서 연 페이지: %s", "%s abrió: %s", "%s a ouvert : %s"},
 		"The agent says: %s":                   {"agent 留言：%s", "agent 留言：%s", "エージェントからのメモ：%s", "에이전트의 메모: %s", "El agente dice: %s", "L’agent indique : %s"},
 		"The comparison was stopped.":          {"比较已停止。", "比較已停止。", "比較を停止しました。", "비교를 중지했습니다.", "Se detuvo la comparación.", "La comparaison a été arrêtée."},
 	}

@@ -558,12 +558,7 @@ func (s *shell) showWorkbenchFor(c *agentCall, page agentPage, words string, fil
 		a.showRepositories(path)
 	}
 	if !c.asked {
-		s.agents.keepBack(from, c.who.Session)
-		s.agents.left = s.placeNow()
-		a.notifyToast(appToast{
-			id: "agent-shown", kind: "info", title: trf("A coding agent opened: %s", tr(page.name)), description: page.words(),
-			action: "Back", onAction: func() { s.request(s.leaveAgentPage) }, timeout: 20 * time.Second, keepTimeout: true,
-		})
+		s.noteAgentPage(c, from, page)
 	}
 	s.invalidate()
 	return nil

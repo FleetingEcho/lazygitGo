@@ -17,8 +17,73 @@ import (
 
 func (a *app) codeView() {
 	ui.Watch(uiRevision().Get, func(_, _ int) { a.syncCodePage() })
-	a.collapsibleContentPaneSplit(a.codeListWidth(), &a.workspacePaneCollapsed[sectionCode],
-		"Expand file explorer", a.codeSidebar, a.codeEditorPane)
+	page := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
+	if a.onCard != nil {
+		a.makeRoomForCode(page.Size())
+	}
+	page.Children(func() {
+		a.collapsibleContentPaneSplit(a.codeListWidth(), &a.workspacePaneCollapsed[sectionCode],
+			"Expand file explorer", a.codeSidebar, a.codeEditorPane)
+	})
+}
+
+const (
+	// codeTreeRoom is how wide the folder panel has to be for the files beside an
+	// open file, and codeMinimapRoom an editor in it for the minimap.
+	codeTreeRoom    float32 = 530
+	codeMinimapRoom float32 = 440
+)
+
+// codeRoom is what became of the files beside the editor in a narrow panel: folded
+// away for want of room, or wanted there by the user all the same.
+type codeRoom struct{ narrow, folded, wanted bool }
+
+// makeRoomForCode folds the files away while the panel is too narrow to read code
+// beside them, and brings them back once it is not. The user can open them there.
+func (a *app) makeRoomForCode(size ui.Reader[ui.Size]) {
+	room, shut := &a.code.room, &a.workspacePaneCollapsed[sectionCode]
+	room.narrow = false
+	ui.Watch(func() float32 {
+		trackUI()
+		// The width of a panel on its way says nothing.
+		width := size.Get().Width
+		switch {
+		case panesSliding() > 0:
+			return 0
+		case width > 0 && a.activeCodeDocument() == nil:
+			// Without a file there is nothing to make room for.
+			return 2 * codeTreeRoom
+		}
+		return width
+	}, func(width, _ float32) {
+		switch {
+		case width <= 0:
+		case width < codeTreeRoom && !room.narrow:
+			if room.narrow = true; !room.wanted && !*shut {
+				*shut, room.folded = true, true
+				redraw()
+			}
+		case width > codeTreeRoom+40:
+			wasFolded := room.folded
+			if *room = (codeRoom{}); wasFolded && *shut {
+				*shut = false
+				redraw()
+			}
+		}
+	})
+	ui.Watch(func() bool { trackUI(); return *shut }, func(now, _ bool) {
+		if !now && room.narrow {
+			room.folded, room.wanted = false, true
+		}
+	})
+}
+
+// leaveCodeRoom has the files as they were before the panel folded them away.
+func (a *app) leaveCodeRoom() {
+	if a.code.room.folded {
+		a.workspacePaneCollapsed[sectionCode] = false
+	}
+	a.code.room = codeRoom{}
 }
 
 // syncCodePage runs what the page waits on after any change: recovery, queued
@@ -1699,9 +1764,11 @@ func (a *app) codeDocumentEditor(document *codeDocument, state *editor.State, mi
 	source := view
 	if minimap {
 		source = func() {
-			ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+			row := ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0))
+			size, always := row.Size(), a.onCard == nil
+			row.Children(func() {
 				view()
-				codeMinimap(state)
+				ui.Show(func() bool { return always || size.Get().Width >= codeMinimapRoom }, func() { codeMinimap(state) })
 			})
 		}
 	}

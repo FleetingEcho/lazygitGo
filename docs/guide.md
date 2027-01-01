@@ -462,13 +462,15 @@ What to know:
   Workbench is the exception: its own switch allows that, and it is off at first.
 - While you are on the Terminals page, pages open in the folder panel. The terminal
   stays as it is and keeps the keyboard. A repository you pinned there is not replaced
-  before you choose **Show**, nor is the panel turned while you work in it.
+  before you choose **Show**, nor is the panel turned while you work in it. It goes on
+  following your terminals unless an agent shows another repository there.
 - It types nothing into a terminal through MCP, and is not told what one shows. Of
   terminals in repositories it may not use it hears only how many there are, or the
   agent, its state, folder and branch with **Let agents and AI chats search the
   Workbench**.
 - While you write, or have a dialog open, it leaves a notification instead;
-  **Show** opens the page. **Back** returns to where you were.
+  **Show** opens the page. **Back** goes back one page at a time, to where you were
+  before the first. Notifications name the agent and the folder it was started in.
 - Turning a hook off, turning off the review before a push or the question before
   a pull, changing the safety journal and running the commands of hooks need your
   yes. Other settings change at once, with **Undo**.

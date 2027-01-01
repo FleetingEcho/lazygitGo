@@ -386,6 +386,7 @@ type codeState struct {
 	// cachedPreviews holds detached preview documents, oldest first.
 	cachedPreviews []*codeDocument
 	back           []codeNavigationLocation
+	room           codeRoom
 	forward        []codeNavigationLocation
 
 	sidebar                  int

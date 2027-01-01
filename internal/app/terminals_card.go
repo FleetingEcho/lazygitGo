@@ -365,6 +365,7 @@ func (c *terminalsCard) release(restore bool) {
 	a.flushEdits()
 	c.app, c.view = nil, ui.Element{}
 	a.onCard = nil
+	a.leaveCodeRoom()
 	if restore {
 		a.setWorkspaceTab(c.before)
 		a.ensureVisibleSection()

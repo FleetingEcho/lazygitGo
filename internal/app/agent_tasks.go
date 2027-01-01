@@ -112,10 +112,11 @@ type agentDesk struct {
 	asking  map[string]*agentQuestion
 
 	// Only the UI thread uses these. jumped is when jumper last changed the
-	// page, back where the user was before, and left where it led.
+	// page, trail the pages that lead back to where the user was, the last one
+	// on top, and left where that one led.
 	jumped time.Time
 	jumper string
-	back   agentPlace
+	trail  []agentStep
 	left   agentPlace
 	// pinned is what an agent had the folder panel show last.
 	pinned *tab

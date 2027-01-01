@@ -185,6 +185,14 @@ func TestAgentShowsTheGraphWithoutChangingPreferences(t *testing.T) {
 		t.Error("showing the Graph changed the mode the user prefers")
 	}
 	w.s.leaveAgentPage()
+	w.until("the page before", func() bool { return !a.graphFilter.loading })
+	if got := commitHashAt(a.visibleCommits(), a.selectedCommit); a.workspaceTab != sectionGraph || got != first {
+		t.Errorf("one step back: section %d, commit %q, want %q", a.workspaceTab, got, first)
+	}
+	for range 3 {
+		w.s.leaveAgentPage()
+		w.until("the graph to be read", func() bool { return !a.graphFilter.loading })
+	}
 	w.until("the user's own graph", func() bool { return !a.graphFilter.loading })
 	if a.workspaceTab != sectionHistory || !commitFiltersEqual(a.graphFilter.applied, before) {
 		t.Errorf("back: section %d, filter %+v", a.workspaceTab, a.graphFilter.applied)

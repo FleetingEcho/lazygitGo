@@ -626,8 +626,8 @@ type agentCall struct {
 	// tool lets it say so. inTab keeps what another tool opens in the tab.
 	where         string
 	places, inTab bool
-	// inPanel says that the page opened in the panel, and from where the user was.
-	inPanel bool
+	// shownIn is where the page opened, panel or tab, and from where the user was.
+	shownIn string
 	from    *agentPlace
 }
 

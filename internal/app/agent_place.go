@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -148,7 +149,7 @@ func (c *agentCall) allow(path, owner string) error {
 	if fresh {
 		err := c.onMain(func() error {
 			withdraw := c.shell.tellForAgent(appToast{
-				id: "agent-allow:" + key, kind: "warning", title: tr("Let a coding agent use this repository?"),
+				id: "agent-allow:" + key, kind: "warning", title: c.named("Let %s use this repository?", "Let a coding agent use this repository?"),
 				description: path + "\n" + tr("It was started somewhere else. This lasts until that agent ends."),
 				action:      "Allow", onAction: func() { question.answer(true) },
 				moreActions: []appToastAction{{label: "Don't allow", onAction: func() { desk.deny(key); question.answer(false) }}},
@@ -371,7 +372,7 @@ func (c *agentCall) show(repo string, page agentPage) (*app, string, error) {
 			if target.tab = c.shell.tabForPath(target.path, nil); target.tab == nil {
 				return agentFail("repo_not_found", "the repository did not open")
 			}
-			c.shell.agents.keepBack(from, c.who.Session)
+			c.from = &from
 			return nil
 		})
 		if err == nil {
@@ -438,7 +439,7 @@ func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
 		c.task.open = accept
 		desk.mu.Unlock()
 		withdraw = c.shell.tellForAgent(appToast{
-			id: "agent-show:" + c.task.id, kind: "info", title: trf("A coding agent wants to show you: %s", tr(page.name)),
+			id: "agent-show:" + c.task.id, kind: "info", title: c.named("%s wants to show you: %s", "A coding agent wants to show you: %s", tr(page.name)),
 			description: page.words(), action: "Show", onAction: func() { c.shell.request(accept) },
 			timeout: agentUserWait, keepTimeout: true,
 		}, c.task.id)
@@ -564,10 +565,12 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 		s.invalidate()
 		return nil
 	}
+	c.shownIn = agentInTab
 	if panel != nil {
 		// Opening a page asks for the keyboard, which stays in the terminal.
 		s.terminals.card.takeFocus = false
-		c.inPanel = true
+		c.shownIn = agentInPanel
+		s.keyboardToTerminal()
 	}
 	s.noteAgentPage(c, from, page)
 	s.syncTerminals()
@@ -576,15 +579,34 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 
 // noteAgentPage tells the user what an agent opened, and offers the way back.
 func (s *shell) noteAgentPage(c *agentCall, from agentPlace, page agentPage) {
-	s.agents.keepBack(from, c.who.Session)
+	step := agentStep{from: from, title: c.named("%s opened: %s", "A coding agent opened: %s", tr(page.name)), words: page.words()}
+	s.agents.keepBack(step, c.who.Session)
 	s.agents.left = s.placeNow()
+	s.offerBack(step)
+	s.invalidate()
+}
+
+// offerBack tells of a page that an agent opened and is on screen.
+func (s *shell) offerBack(step agentStep) {
 	if a := s.activeApp(); a != nil {
 		a.notifyToast(appToast{
-			id: "agent-shown", kind: "info", title: trf("A coding agent opened: %s", tr(page.name)), description: page.words(),
+			id: "agent-shown", kind: "info", title: step.title, description: step.words,
 			action: "Back", onAction: func() { s.request(s.leaveAgentPage) }, timeout: 20 * time.Second, keepTimeout: true,
 		})
 	}
-	s.invalidate()
+}
+
+// named says who calls, by the name of the agent and the folder it was started in,
+// as several may be at work. An agent without a name has the other words.
+func (c *agentCall) named(words, nameless string, more ...any) string {
+	name := agentName(c.who.Agent).Name
+	if name == "" {
+		return trf(nameless, more...)
+	}
+	if folder := path.Base(strings.ReplaceAll(c.who.Folder, `\`, "/")); folder != "." && folder != "/" {
+		name += " · " + shorten(agentWords(folder), 40)
+	}
+	return trf(words, append([]any{name}, more...)...)
 }
 
 // visit changes the page without changing what the user prefers: a page they hid
@@ -612,6 +634,9 @@ type agentPlace struct {
 		from, to, file string
 		mode           compareMode
 	}
+	// file and line are where the editor was.
+	file string
+	line int
 	// terminal is the shell that was in use, and panel how the folder panel was,
 	// nil away from the Terminals page.
 	terminal string
@@ -644,26 +669,81 @@ func placeOf(t *tab) agentPlace {
 	if at := a.compare.selected; at >= 0 && at < len(a.compare.files) {
 		place.compare.file = a.compare.files[at].Path
 	}
+	if at := a.currentCodeNavigationLocation(); at.path != "" {
+		place.file, place.line = at.path, at.line
+	}
 	return place
 }
 
-// keepBack notes the place to go back to. Where the user has not moved since an
-// agent's last page, that stays the one before it.
-func (d *agentDesk) keepBack(from agentPlace, who string) {
-	d.jumped, d.jumper = time.Now(), who
-	if d.back.tab != nil && d.left.unmoved(from) {
-		return
+// same says that going from one place to the other would change nothing to see.
+func (p agentPlace) same(other agentPlace) bool {
+	if p.tab != other.tab || p.section != other.section || p.terminal != other.terminal || (p.panel == nil) != (other.panel == nil) {
+		return false
 	}
-	d.back = from
+	if p.panel != nil {
+		one, two := p.panel, other.panel
+		return one.open == two.open && one.pinned == two.pinned && one.shown == two.shown && one.at.same(two.at)
+	}
+	switch {
+	case isCommitSection(p.section):
+		return p.commit == other.commit && p.graph.all == other.graph.all && commitFiltersEqual(p.graph.applied, other.graph.applied)
+	case p.section == sectionCompare:
+		return p.compare == other.compare
+	case p.section == sectionCode:
+		return p.file == other.file && p.line == other.line
+	}
+	return true
 }
 
-// leaveAgentPage goes back to where the user was before an agent opened a page.
+// agentStep is a page that an agent opened: where the user was before, and what
+// they are told of it.
+type agentStep struct {
+	from         agentPlace
+	title, words string
+}
+
+// agentTrailKept is how many steps lead back at most.
+const agentTrailKept = 12
+
+// keepBack notes the way back from a page. Where the user has moved since an
+// agent's last page, it starts anew from there.
+func (d *agentDesk) keepBack(step agentStep, who string) {
+	d.jumped, d.jumper = time.Now(), who
+	if !d.left.unmoved(step.from) {
+		d.trail = nil
+	}
+	if d.trail = append(d.trail, step); len(d.trail) > agentTrailKept {
+		// Where the user was at first stays.
+		d.trail = slices.Delete(d.trail, 1, 2)
+	}
+}
+
+// stepBack takes the last step off that leads somewhere else, and says where.
+func (s *shell) stepBack() (agentPlace, bool) {
+	d, now := &s.agents, s.placeNow()
+	for len(d.trail) > 0 {
+		to := d.trail[len(d.trail)-1].from
+		d.trail = slices.Delete(d.trail, len(d.trail)-1, len(d.trail))
+		if to.tab != nil && s.windowOf(to.tab) != nil && !to.same(now) {
+			return to, true
+		}
+	}
+	return agentPlace{}, false
+}
+
+// leaveAgentPage goes back to where the user was before an agent opened the page on
+// screen. That may be the page of another agent, which has a way back of its own.
 func (s *shell) leaveAgentPage() {
-	to := s.agents.back
-	s.agents.back, s.agents.left, s.agents.jumper = agentPlace{}, agentPlace{}, ""
-	if to.tab == nil || s.windowOf(to.tab) == nil {
+	to, ok := s.stepBack()
+	s.agents.left, s.agents.jumper = to, ""
+	if !ok {
 		return
 	}
+	defer func() {
+		if trail := s.agents.trail; len(trail) > 0 {
+			s.offerBack(trail[len(trail)-1])
+		}
+	}()
 	s.activateTab(to.tab)
 	a := to.tab.app
 	if to.panel != nil {
@@ -709,6 +789,10 @@ func (a *app) returnTo(to agentPlace) {
 		a.startComparison(to.compare.from, to.compare.to, to.compare.mode)
 		if to.compare.file != "" {
 			a.compare.place = comparePlace{kept: true, tab: a.compare.tab, path: to.compare.file}
+		}
+	case to.section == sectionCode && to.file != "":
+		if now := a.currentCodeNavigationLocation(); now.path != to.file || now.line != to.line {
+			a.openCodeFile(to.file, to.line)
 		}
 	}
 }

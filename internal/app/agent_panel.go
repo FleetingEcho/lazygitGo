@@ -33,23 +33,27 @@ func agentWhereInput() map[string]any {
 	return map[string]any{"enum": []string{agentInPanel, agentInTab}}
 }
 
-// placed is the result of a page that opened in the panel, with a word on that.
-type placed struct{ result any }
+// placed is the result of a page that opened, with a word on where.
+type placed struct {
+	result any
+	where  string
+}
 
 func (p placed) MarshalJSON() ([]byte, error) {
 	text, err := json.Marshal(p.result)
 	if err != nil || len(text) < 2 || text[0] != '{' {
 		return text, err
 	}
-	if rest := text[1:]; rest[0] != '}' {
-		return append([]byte(`{"shown_in":"panel",`), rest...), nil
+	where := `{"shown_in":"` + p.where + `"`
+	if text[1] != '}' {
+		where += ","
 	}
-	return []byte(`{"shown_in":"panel"}`), nil
+	return append([]byte(where), text[1:]...), nil
 }
 
 func (c *agentCall) withPlace(result any) any {
-	if c.inPanel && result != nil {
-		return placed{result}
+	if c.places && c.shownIn != "" && result != nil {
+		return placed{result, c.shownIn}
 	}
 	return result
 }
@@ -233,6 +237,8 @@ func (s *shell) terminalBusy(c *agentCall) bool {
 type panelPlace struct {
 	open   bool
 	pinned *tab
+	// byAgent says that it was not the user who pinned it.
+	byAgent bool
 	// path is the folder of pinned, which is let go of while another shows.
 	path  string
 	shown *tab
@@ -243,7 +249,7 @@ func (s *shell) panelNow() *panelPlace {
 	card := &s.terminals.card
 	place := &panelPlace{open: card.open && !card.closing, pinned: card.pinned}
 	if card.pinned != nil {
-		place.path = card.pinned.path()
+		place.path, place.byAgent = card.pinned.path(), card.pinned == s.agents.pinned
 	}
 	if place.open && card.app != nil {
 		if place.shown = card.tabOf(card.app); place.shown != nil {
@@ -271,14 +277,28 @@ func (s *shell) returnPanel(to *panelPlace) {
 	if card.pinned = to.pinned; card.pinned != nil && card.tabOf(card.pinned.app) == nil {
 		card.pinned = card.folderTab(to.path, true)
 	}
+	if to.byAgent {
+		s.agents.pinned = card.pinned
+	}
 	if to.open != (card.open && !card.closing) {
 		card.setOpen(to.open)
 	}
-	card.takeFocus = false
 	if t := to.shown; t != nil && card.tabOf(t.app) != nil && t.app.state == stateReady {
 		_ = t.app.visit(to.at.section, func() error { t.app.returnTo(to.at); return nil })
 	}
+	card.takeFocus = false
 	s.syncTerminalsCard()
+	s.keyboardToTerminal()
+}
+
+// keyboardToTerminal gives the keyboard back to the terminal in use after the press
+// of a button in a notification, unless it is in the panel or where the user writes.
+func (s *shell) keyboardToTerminal() {
+	card, a := &s.terminals.card, s.activeApp()
+	if a == nil || !s.activeTab().isTerminals() || card.hidesTerminals() || a.textFocused() || card.app != nil && card.app.cardFocused() {
+		return
+	}
+	card.toTerminal = true
 }
 
 // --- the tools ---
@@ -377,7 +397,7 @@ func switchPanelAction(c *agentCall) (any, error) {
 		return nil, err
 	}
 	// It is in the result by itself.
-	c.inPanel = false
+	c.shownIn = ""
 	var now agentPanel
 	if err := c.onMain(func() error { now = c.frontWindow().agentPanelNow(); return nil }); err != nil {
 		return nil, err
