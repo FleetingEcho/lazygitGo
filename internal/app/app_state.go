@@ -301,7 +301,9 @@ type app struct {
 	workbenchIsOpen   func(path string) bool
 	// Shell-owned workflows are hooked rather than stored MyGo elements or
 	// contexts, keeping standalone app tests independent of window chrome.
-	shellOverlayOpen   func() bool
+	shellOverlayOpen func() bool
+	// chatHasKeyboard says that the user is writing in the AI chat.
+	chatHasKeyboard    func() bool
 	showActivityCenter func()
 	showContributors   func(query string)
 	showCommandPalette func()

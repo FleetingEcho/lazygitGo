@@ -322,6 +322,10 @@ call tools. Without them it can chat, but not look into your repositories.
 - The model reads by itself: the status, changes, commits, branches, files, a search
   through them, pull requests, issues and CI logs. The lines above an answer say what it
   looked at.
+- It knows your repositories, whether they are open or not: those of Home, and those of
+  the Workbench if you let chats search it. Ask "open my-app" in any chat, also in one about
+  another repository, and it opens in a tab, or goes to the tab it has. For a path that
+  lazygitGo has not opened before you get a button.
 - It changes nothing. When it wants to show you a page, or has written a commit message, a
   pull request, a review or a rebase plan, you get a button. Nothing happens until
   you press it, and the form is yours to check and send.
@@ -338,7 +342,8 @@ call tools. Without them it can chat, but not look into your repositories.
 What to know:
 
 - Your questions, and all that the model reads for them, go to the service you chose, and
-  nowhere else. A new chat names it. The service may charge for each question; the tokens a chat
+  nowhere else. A new chat names it. That takes in the names and paths of your repositories
+  when it looks for one. The service may charge for each question; the tokens a chat
   has used are at its top.
 - What looks like a password or a token is replaced before it is sent. That is a safety
   net, not a promise: do not ask about files that hold secrets.

@@ -37,7 +37,9 @@ type aiChatView struct {
 	// renaming is the ID of the chat whose name is being written.
 	renaming, name string
 	// focus changes when the field should take the keyboard.
-	focus   int
+	focus int
+	// field is where the question is written.
+	field   ui.Element
 	earlier bool
 	// steps are the runs of look-ups that the user unfolded, by their entry.
 	steps map[int]bool
@@ -47,6 +49,9 @@ type aiChatView struct {
 }
 
 func (v *aiChatView) shown() bool { return v.open && !v.mini }
+
+// writing says that the keyboard is in the question.
+func (v *aiChatView) writing() bool { return v.shown() && v.field.Valid() && v.field.FocusWithin() }
 
 // aiLayout are the places of the window that layout.json keeps.
 func (v *aiChatView) fields() map[string]*float32 {
@@ -841,7 +846,10 @@ func joinWords(what, about string) string {
 }
 
 func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
-	words := cmp.Or(tr(aiToolWords[call.Name]), call.Name)
+	words, about := cmp.Or(tr(aiToolWords[call.Name]), call.Name), aiAbout(call)
+	if call.Name == aiOpenTool {
+		words, about = tr("Repository"), aiPlace(call) // it is not open yet
+	}
 	action := "Open"
 	if strings.HasPrefix(call.Name, "prepare_") {
 		action = "Fill in"
@@ -851,11 +859,11 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text(words).Style(s.SingleLine(true))
-				if about := aiAbout(call); about != "" {
+				if about != "" {
 					agentMuted(about).Tooltip(about).Style(s.SingleLine(true))
 				}
 			})
-			navButton(tr(action)).Label(tr(action) + ": " + joinWords(words, aiAbout(call))).Disabled(liveBool(func() bool { return state() == aiOpening })).
+			navButton(tr(action)).Label(tr(action) + ": " + joinWords(words, about)).Disabled(liveBool(func() bool { return state() == aiOpening })).
 				OnClick(handler(func() { sh.openAIOffer(chat, call) }))
 		})
 		ui.DynamicOn(state, func(failure string) {
@@ -991,6 +999,7 @@ func (sh *shell) aiComposer(chat *aiChat) {
 			})
 			field.Label(tr("Your question")).Style(s.Width(s.Fill), s.NoShrink(true))
 			field.Element.AutoFocus()
+			d.view.field = field.Element
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			sh.aiSeenChip(chat)

@@ -588,6 +588,7 @@ func (s *shell) newTab(path string) *tab {
 			t.app.resetCodeSearchIndex()
 		}
 	}
+	a.chatHasKeyboard = func() bool { return a.shell().ai.view.writing() }
 	a.shellOverlayOpen = func() bool { return a.shell().palette.open || a.shell().activity.open }
 	a.showActivityCenter = func() { a.shell().openActivityCenter() }
 	a.showContributors = func(query string) { a.shell().openContributorsSearching(query) }

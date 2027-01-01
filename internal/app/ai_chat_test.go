@@ -267,7 +267,7 @@ func TestAIChatOnlyReads(t *testing.T) {
 	for _, repo := range []string{"", w.root} {
 		for _, tool := range aiTools(&aiChat{Repo: repo}, *w.s.currentSettings()) {
 			names = append(names, tool.name)
-			if !tool.reads && !tool.offer {
+			if !tool.reads && !tool.offer && tool.name != aiOpenTool {
 				t.Errorf("%s runs by itself", tool.name)
 			}
 			if aiToolWords[tool.name] == "" {

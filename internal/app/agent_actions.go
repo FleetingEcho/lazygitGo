@@ -571,6 +571,8 @@ type agentCall struct {
 	args  json.RawMessage
 	// asked says that the user pressed a button for it, so it interrupts nothing.
 	asked bool
+	// pressed says that it was the button of an offer in a chat.
+	pressed bool
 }
 
 // read takes the arguments apart. One it does not know is refused by name, since

@@ -19,9 +19,10 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/safego"
 )
 
-// What a model may do in a chat. It reads by itself, and all else is a button
-// that the user presses: no tool here changes a thing, and those that would
-// (settings, hooks, checkpoints) are not among them.
+// What a model may do in a chat. It reads by itself and goes to a repository that
+// the app knows (ai_chat_repositories.go), and all else is a button that the user
+// presses: no tool here changes a thing, and those that would (settings, hooks,
+// checkpoints) are not among them.
 
 type aiTool struct {
 	agentAction
@@ -36,7 +37,7 @@ func aiOwnTools() []agentAction {
 		return agentAction{name: name, help: help, input: agentInput(required, properties), reads: true, limit: 2 * time.Minute, run: run}
 	}
 	yes := func(help string) map[string]any { return map[string]any{"type": "boolean", "description": help} }
-	return []agentAction{
+	return append(aiRepositoryTools(),
 		read("git_status", "The current branch and the uncommitted files, as git status --short writes them.", nil, map[string]any{}, aiStatusTool),
 		read("read_diff", "The changes as a patch: those not staged, or those of staged, commit, or base to head. For many files ask with names_only first.", nil, map[string]any{
 			"staged": yes(""), "commit": agentText("What this commit changed."),
@@ -56,7 +57,7 @@ func aiOwnTools() []agentAction {
 		read("search_code", "Search the files for a text.", []string{"text"}, map[string]any{
 			"text": agentText(""), "folder": agentText("This folder or file only."), "regexp": yes("text is an extended regular expression."), "match_case": yes(""),
 		}, aiSearchTool),
-	}
+	)
 }
 
 // aiShared are the tools of coding agents that a chat has too.
@@ -69,15 +70,14 @@ var aiShared = []string{
 	"prepare_commit", "prepare_change_request", "prepare_rebase_plan", "prepare_review",
 }
 
-// aiTools are those of a chat. In one about a repository, no tool can name
-// another.
+// aiTools are those of a chat. In one about a repository, no tool reads another.
 func aiTools(chat *aiChat, settings appSettings) []aiTool {
 	var tools []aiTool
 	for _, action := range aiOwnTools() {
 		tools = append(tools, aiTool{agentAction: action})
 	}
 	for _, action := range agentActions() {
-		if !slices.Contains(aiShared, action.name) && (action.name != "list_repositories" || chat.Repo != "") ||
+		if !slices.Contains(aiShared, action.name) ||
 			action.group == agentGroupLogs && !settings.AgentLogs ||
 			action.group == agentGroupWorkbench && (chat.Repo != "" || !settings.AgentWorkbench) {
 			continue
@@ -150,12 +150,12 @@ func aiArguments(action agentAction, chat *aiChat, args json.RawMessage) json.Ra
 
 // aiCall runs an action for a chat, without the desk of the coding agents: it
 // needs no permission of theirs, and is not listed among what they did.
-func (s *shell) aiCall(ctx context.Context, action agentAction, chat *aiChat, args json.RawMessage) (any, error) {
+func (s *shell) aiCall(ctx context.Context, action agentAction, chat *aiChat, args json.RawMessage, pressed bool) (any, error) {
 	ctx, cancel := context.WithTimeout(ctx, action.limit)
 	defer cancel()
 	who := agentCaller{Session: "chat-" + chat.ID, own: true}
 	task := &agentTask{id: rand.Text(), action: action.name, caller: who, cancel: cancel, status: agentRunning, since: time.Now(), changed: make(chan struct{})}
-	result, err := action.run(&agentCall{shell: s, ctx: ctx, task: task, who: who, args: aiArguments(action, chat, args), asked: true})
+	result, err := action.run(&agentCall{shell: s, ctx: ctx, task: task, who: who, args: aiArguments(action, chat, args), asked: true, pressed: pressed})
 	return result, err
 }
 
@@ -197,7 +197,7 @@ func (w *aiWork) use(call aichat.Call, limit int) (result aichat.Result) {
 	}
 	// The one that knows of repo.
 	action, _ := aiActionByName(call.Name)
-	found, err := w.shell.aiCall(w.ctx, action, w.chat, call.Arguments)
+	found, err := w.shell.aiCall(w.ctx, action, w.chat, call.Arguments, false)
 	if err != nil {
 		return fail(err)
 	}
@@ -234,7 +234,7 @@ func redactJSON(content string) string {
 // openAIOffer does what a button of the chat is for.
 func (s *shell) openAIOffer(chat *aiChat, call aichat.Call) {
 	action, ok := aiActionByName(call.Name)
-	if !ok || !slices.Contains(aiShared, call.Name) || !action.needsUser() {
+	if !ok || call.Name != aiOpenTool && (!slices.Contains(aiShared, call.Name) || !action.needsUser()) {
 		return
 	}
 	if chat.opened == nil {
@@ -255,7 +255,7 @@ func (s *shell) openAIOffer(chat *aiChat, call aichat.Call) {
 			})
 		}()
 		defer safego.Recover()
-		_, err = s.aiCall(context.Background(), action, chat, call.Arguments)
+		_, err = s.aiCall(context.Background(), action, chat, call.Arguments, true)
 	})
 }
 
@@ -481,11 +481,21 @@ var aiToolWords = map[string]string{
 	"search_change_requests": "Searched pull requests", "get_change_request": "Read a pull request", "get_check_log": "Read a CI log",
 	"search_issues": "Searched issues", "get_issue": "Read an issue", "list_hooks": "Listed hooks", "list_journal": "Read the safety journal",
 	"list_annotations": "Read the notes on code", "get_command_log": "Read the command log", "get_app_errors": "Read the app's errors",
-	"get_hook_runs": "Read the hook results", "list_repositories": "Listed the open repositories",
+	"get_hook_runs": "Read the hook results", aiFindTool: "Looked through your repositories", "list_repositories": "Looked through your repositories", // in older chats
+	aiOpenTool:         "Opened a repository",
 	"search_workbench": "Searched the Workbench", "list_recent_commits": "Looked through recent commits", "show_workbench": "Workbench",
 	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_file": "File",
 	"show_file_history": "File history", "show_change_request": "Pull request", "show_issue": "Issue", "show_page": "Page",
 	"prepare_commit": "Commit message", "prepare_change_request": "New pull request", "prepare_rebase_plan": "Rebase plan", "prepare_review": "Review",
+}
+
+// aiPlace is the repository that a call of aiOpenTool names.
+func aiPlace(call aichat.Call) string {
+	var args struct {
+		Repository string `json:"repository"`
+	}
+	_ = json.Unmarshal(call.Arguments, &args)
+	return shorten(redactDiagnostics(strings.Join(strings.Fields(args.Repository), " ")), 200)
 }
 
 // aiAbout is what a call was for, in a few words.
@@ -503,6 +513,10 @@ func aiAbout(call aichat.Call) string {
 	}
 	_ = json.Unmarshal(call.Arguments, &args)
 	switch {
+	case call.Name == "show_page":
+		return agentPageTitle(args.Page)
+	case call.Name == aiOpenTool:
+		return repoName(aiPlace(call))
 	case call.Name == "search_code":
 		about = "“" + shorten(strings.Join(strings.Fields(args.Text), " "), 60) + "”"
 	case args.File != "" && args.First > 0 && args.Last > 0:

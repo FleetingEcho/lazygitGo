@@ -438,6 +438,8 @@ type agentPageName struct {
 	id, name string
 	section  int
 	open     func(*app)
+	// part is the page of Settings it is.
+	part string
 }
 
 var agentPages []agentPageName
@@ -445,37 +447,53 @@ var agentPages []agentPageName
 // They are set here, as the pages lead back to the tools.
 func init() {
 	agentPages = []agentPageName{
-		{"overview", "Overview", sectionOverview, nil},
-		{"changes", "Changes", sectionChanges, nil},
-		{"history", "History", sectionHistory, nil},
-		{"branches", "Branches", sectionBranches, nil},
-		{"stash", "Stash", sectionStash, nil},
-		{"tags", "Tags", sectionTags, nil},
-		{"worktrees", "Worktrees", sectionWorktrees, nil},
-		{"submodules", "Submodules", sectionSubmodules, nil},
-		{"reflog", "Reflog", sectionReflog, nil},
-		{"safety_journal", "Safety Journal", sectionJournal, nil},
-		{"command_log", "Command log", -1, (*app).openCommandLog},
-		{"repository_health", "Repository health", -1, (*app).openHealth},
-		{"notes", "Notes on code", -1, (*app).openNotes},
-		{"request_inbox", "Pull request inbox", -1, (*app).openRequestInbox},
-		{"containers", "Containers", -1, (*app).openContainerPicker},
-		{"settings_appearance", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageAppearance) }},
-		{"settings_typography", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageTypography) }},
-		{"settings_behavior", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageBehavior) }},
-		{"settings_editor", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageEditor) }},
-		{"settings_workspace", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageWorkspace) }},
-		{"settings_commands", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageCommands) }},
-		{"settings_ssh", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageSSHProfiles) }},
-		{"settings_language_servers", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageLSP) }},
-		{"settings_ai", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageAI) }},
-		{"settings_cache", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageCache) }},
-		{"settings_hooks", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageHooks) }},
-		{"settings_layout", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageLayout) }},
-		{"settings_identities", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageIdentities) }},
-		{"settings_terminal", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageTerminal) }},
-		{"settings_about", "Settings", -1, func(a *app) { a.openSettingsSection(settingsPageAbout) }},
+		{"overview", "Overview", sectionOverview, nil, ""},
+		{"changes", "Changes", sectionChanges, nil, ""},
+		{"history", "History", sectionHistory, nil, ""},
+		{"branches", "Branches", sectionBranches, nil, ""},
+		{"stash", "Stash", sectionStash, nil, ""},
+		{"tags", "Tags", sectionTags, nil, ""},
+		{"worktrees", "Worktrees", sectionWorktrees, nil, ""},
+		{"submodules", "Submodules", sectionSubmodules, nil, ""},
+		{"reflog", "Reflog", sectionReflog, nil, ""},
+		{"safety_journal", "Safety Journal", sectionJournal, nil, ""},
+		{"command_log", "Command log", -1, (*app).openCommandLog, ""},
+		{"repository_health", "Repository health", -1, (*app).openHealth, ""},
+		{"notes", "Notes on code", -1, (*app).openNotes, ""},
+		{"request_inbox", "Pull request inbox", -1, (*app).openRequestInbox, ""},
+		{"containers", "Containers", -1, (*app).openContainerPicker, ""},
+		agentSettingsPage("settings_appearance", settingsPageAppearance),
+		agentSettingsPage("settings_typography", settingsPageTypography),
+		agentSettingsPage("settings_behavior", settingsPageBehavior),
+		agentSettingsPage("settings_editor", settingsPageEditor),
+		agentSettingsPage("settings_workspace", settingsPageWorkspace),
+		agentSettingsPage("settings_commands", settingsPageCommands),
+		agentSettingsPage("settings_ssh", settingsPageSSHProfiles),
+		agentSettingsPage("settings_language_servers", settingsPageLSP),
+		agentSettingsPage("settings_ai", settingsPageAI),
+		agentSettingsPage("settings_cache", settingsPageCache),
+		agentSettingsPage("settings_hooks", settingsPageHooks),
+		agentSettingsPage("settings_layout", settingsPageLayout),
+		agentSettingsPage("settings_identities", settingsPageIdentities),
+		agentSettingsPage("settings_terminal", settingsPageTerminal),
+		agentSettingsPage("settings_about", settingsPageAbout),
 	}
+}
+
+func agentSettingsPage(id string, page int) agentPageName {
+	return agentPageName{id, "Settings", -1, func(a *app) { a.openSettingsSection(page) }, settingsPageTitle(page)}
+}
+
+// agentPageTitle is a page of show_page as the user knows it.
+func agentPageTitle(id string) string {
+	at := slices.IndexFunc(agentPages, func(page agentPageName) bool { return page.id == id })
+	if at < 0 {
+		return id
+	}
+	if page := agentPages[at]; page.part != "" {
+		return tr(page.name) + " > " + tr(page.part)
+	}
+	return tr(agentPages[at].name)
 }
 
 func agentPageNames() []string {
