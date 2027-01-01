@@ -742,7 +742,7 @@ func (c *aiChat) matches(query string) bool {
 func (sh *shell) aiChatListHead() {
 	d := &sh.ai
 	v := &d.view
-	head := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(aiChatHeadH), s.Align(s.Center), s.Gap(2), s.Padding(0, 8, 0, 14), s.Cursor(s.CursorGrab))
+	head := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(aiChatHeadH), s.Align(s.Center), s.Gap(2), s.Padding(0, 0, 0, 14), s.Cursor(s.CursorGrab))
 	sh.aiDrag(head)
 	head.Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(7)).Children(func() {
@@ -758,7 +758,11 @@ func (sh *shell) aiChatListHead() {
 		ui.Show(liveBool(func() bool { return len(d.kept()) > 0 }), func() {
 			flatIconButton("Delete all chats", "Delete all chats", trashIcon, 15, 4, nil, sh.askDeleteAIChats)
 		})
-		flatIconButton("Hide the list of chats", "Hide the list of chats", paneExpandedIcon, 15, 4, nil, func() { sh.foldAIChats(true) })
+		// In the middle of where the strip will be, so that the button stays under
+		// the pointer as the list folds and unfolds.
+		ui.Row().Style(s.Width(aiChatStripW), s.NoShrink(true), s.Justify(s.Center), s.Margin(0, 0, 0, -12)).Children(func() {
+			flatIconButton("Hide the list of chats", "Hide the list of chats", paneExpandedIcon, 15, 4, nil, func() { sh.foldAIChats(true) })
+		})
 	})
 	ui.Divider()
 }

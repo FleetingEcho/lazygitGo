@@ -72,7 +72,12 @@ func TestAIChatListIsSearchedResizedAndRemembered(t *testing.T) {
 	}
 
 	chat := v.width
+	before, _ := w.tt.Find("Hide the list of chats")
 	w.click("Hide the list of chats")
+	w.frame()
+	if after, ok := w.tt.Find("Show the list of chats"); !ok || after != before {
+		t.Errorf("the button goes from %+v to %+v", before, after)
+	}
 	w.screenshot("list-hidden")
 	if _, _, now, _ := v.box(size); now != chat+aiChatStripW {
 		t.Errorf("with the list folded it is %v wide, and the chat %v", now, chat)
