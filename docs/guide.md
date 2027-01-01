@@ -1319,6 +1319,11 @@ list, and each question goes to a server that can answer it. The description of
 a completion is asked for when it is chosen in the list. Between the brackets of
 a call, the signature shows with the current parameter marked.
 
+Opening a file whose language server is missing or turned off offers to download or
+enable it. **Never show again** ends these offers for every language, and **Settings →
+Editor → Offer language servers for the files you open** brings them back. **Settings →
+LSP** has all servers either way.
+
 Where no language server completes, the Editor suggests words of the open files
 after two letters. In text and Markdown files it waits for the completion
 shortcut. **Settings → Editor → Complete words without a language server** turns

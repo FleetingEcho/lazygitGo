@@ -280,6 +280,9 @@ type appSettings struct {
 	// notification offering to initialize Git in a plain folder. Closing the
 	// notification normally never sets it.
 	GitInitOfferHidden bool `json:"gitInitOfferHidden,omitempty"`
+	// LanguageServerOffersOff records "Never show again" on the notification that
+	// offers to download or enable a language server for the file just opened.
+	LanguageServerOffersOff bool `json:"languageServerOffersOff,omitempty"`
 	// GitLFSNoticeHidden records "Never show again" on the notification that
 	// says a repository uses Git LFS while git-lfs cannot be found.
 	GitLFSNoticeHidden bool `json:"gitLFSNoticeHidden,omitempty"`

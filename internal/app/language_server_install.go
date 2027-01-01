@@ -65,7 +65,7 @@ func languageServerInstallable(id string) bool {
 }
 
 func (a *app) offerLanguageServerInstall(path string) {
-	if a.settingsUI.open || a.location.IsRemote() && a.remoteLanguageHostReady() == nil {
+	if a.settings.LanguageServerOffersOff || a.settingsUI.open || a.location.IsRemote() && a.remoteLanguageHostReady() == nil {
 		// The host is still being asked; the offer comes with its answer.
 		return
 	}
@@ -113,12 +113,20 @@ func (a *app) offerLanguageServerInstall(path string) {
 				a.enableInstalledLanguageServer(profile)
 			}
 		}
+		toast.moreActions = append(toast.moreActions, appToastAction{label: tr("Never show again"), onAction: a.hideLanguageServerOffers})
 		if a.lsp.installPrompted == nil {
 			a.lsp.installPrompted = make(map[string]bool)
 		}
 		a.lsp.installPrompted[a.languageServerPromptKey(profile.ID)] = true
 		a.pendingToasts = append(a.pendingToasts, toast)
 	}
+}
+
+// hideLanguageServerOffers is the permanent choice, for every language server.
+// Settings → Editor has the switch that brings the offers back.
+func (a *app) hideLanguageServerOffers() {
+	a.settings.LanguageServerOffersOff = true
+	a.saveSettings()
 }
 
 // languageServerPromptKey tells an offer for this computer from one for a

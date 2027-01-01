@@ -62,7 +62,7 @@ func TestEditorOffersToEnableInstalledLanguageServers(t *testing.T) {
 			}
 			toast := h.app.pendingToasts[0]
 			if toast.title != "Enable "+profile.Name+"?" || toast.action != "Enable" || toast.onAction == nil ||
-				len(toast.moreActions) != 1 || toast.moreActions[0].label != "Download" || toast.moreActions[0].onAction == nil {
+				len(toast.moreActions) != 2 || toast.moreActions[0].label != "Download" || toast.moreActions[0].onAction == nil {
 				t.Fatalf("unexpected enable prompt: %#v", toast)
 			}
 			h.refresh()
@@ -215,5 +215,35 @@ func TestRealEditorLanguageServerLifecycle(t *testing.T) {
 				t.Errorf("the editor did not open %s with %s: %s", path, profile.Name, startupError)
 			}
 		})
+	}
+}
+
+// "Never show again" ends the offers for every language server, also after a
+// restart, until the switch in Settings brings them back.
+func TestLanguageServerOffersCanBeEndedForGood(t *testing.T) {
+	originalLookPath := languageServerLookPath
+	t.Cleanup(func() { languageServerLookPath = originalLookPath })
+	languageServerLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	h := menuTestApp(t)
+	h.app.pathUserData = t.TempDir()
+	h.app.snapshot.Root = ""
+	h.app.offerLanguageServerInstall("src/main.ts")
+	h.refresh()
+	(&agentWindow{t: t, tt: h.tester}).shot("lsp-offer")
+	if err := h.tester.Click("Never show again"); err != nil {
+		t.Fatal(err)
+	}
+	h.app.settings = loadAppSettings(h.app.pathUserData)
+	offers := func(path string) int {
+		h.app.pendingToasts, h.app.lsp.installPrompted = nil, nil
+		h.app.offerLanguageServerInstall(path)
+		return len(h.app.pendingToasts)
+	}
+	if !h.app.settings.LanguageServerOffersOff || offers("src/main.ts") != 0 || offers("main.go") != 0 {
+		t.Fatalf("still offered: %#v", h.app.pendingToasts)
+	}
+	h.app.settings.LanguageServerOffersOff = false
+	if offers("src/main.ts") == 0 {
+		t.Fatal("the switch does not bring the offers back")
 	}
 }

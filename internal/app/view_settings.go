@@ -1679,6 +1679,11 @@ func (a *app) builtInEditorPreferenceSettings() {
 		}))
 	}
 	a.editorRulerSettings()
+	settingsSwitch("Offer language servers for the files you open", "A notification offers to download or enable the one that fits. Without it, Settings → LSP still has them all.",
+		bindFunc(func() bool { return !a.settings.LanguageServerOffersOff }, func(on bool) {
+			a.settings.LanguageServerOffersOff = !on
+			a.settingsChanged()
+		}))
 	settingsSwitch("Complete words without a language server", "Suggests the words of the open files where no language server completes. Text and Markdown files wait for the completion shortcut.",
 		bindFunc(func() bool { return !a.settings.EditorWordCompletionOff }, func(on bool) {
 			a.settings.EditorWordCompletionOff = !on
