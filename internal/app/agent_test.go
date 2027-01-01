@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -350,6 +351,58 @@ func TestAgentWaitsWhileTheUserTypes(t *testing.T) {
 	w.want(w.ask(other, "cancel_task", `{"task_id":"`+answer.Task+`"}`), agentCanceled, "")
 	stranger := agentBridge{w.bridge.data, agentCaller{Session: "third", Folder: t.TempDir()}}
 	w.want(w.ask(stranger, "get_task", `{"task_id":"`+answer.Task+`"}`), agentFailed, "task_not_found")
+}
+
+// An agent that was started again goes on with its tasks, but what came of one in
+// another repository needs the user's leave anew.
+func TestAgentTaskResultsNeedLeaveAnew(t *testing.T) {
+	w := newAgentWindow(t)
+	other := aNamedRepository(t, "other")
+	key := func(session string) string { return session + "\x00" + gitHome(other) }
+	w.s.agents.allowed = map[string]bool{key("first"): true}
+	w.s.openTabWithPolicy(other, openGitOnly)
+	w.until("the other repository", func() bool { return w.s.activeApp().state == stateReady && w.s.activeApp().snapshot.Root == other })
+	again := w.bridge
+	again.caller.Session = "again"
+	// taskOf is the newest task of a tool, as list_tasks tells it to the new session.
+	taskOf := func(tool string) string {
+		t.Helper()
+		tasks, _ := w.want(w.ask(again, "list_tasks", `{}`), agentDone, "")["tasks"].([]any)
+		for _, one := range tasks {
+			if task := one.(map[string]any); task["tool"] == tool {
+				return fmt.Sprintf(`{"task_id":%q}`, task["task_id"])
+			}
+		}
+		t.Fatalf("%s is not among %v", tool, tasks)
+		return ""
+	}
+	w.want(w.follow(w.ask(w.bridge, "list_annotations", fmt.Sprintf(`{"repo":%q}`, other))), agentDone, "")
+	theirs := taskOf("list_annotations")
+	w.want(w.ask(w.bridge, "get_task", theirs), agentDone, "")
+	for _, tool := range []string{"get_task", "cancel_task"} {
+		answer := w.ask(again, tool, theirs)
+		if tool == "get_task" {
+			w.want(answer, agentFailed, "repo_not_allowed")
+		}
+		if answer.Result != nil || strings.Contains(fmt.Sprint(answer.Error), other) {
+			t.Errorf("%s tells %+v", tool, answer)
+		}
+	}
+	w.s.agents.mu.Lock()
+	w.s.agents.allowed[key("again")] = true
+	w.s.agents.mu.Unlock()
+	w.want(w.ask(again, "get_task", theirs), agentDone, "")
+
+	// A list that names the repository by that leave is no different.
+	w.s.agents.mu.Lock()
+	delete(w.s.agents.allowed, key("again"))
+	w.s.agents.mu.Unlock()
+	w.want(w.ask(w.bridge, "list_repositories", `{}`), agentDone, "")
+	w.want(w.ask(again, "get_task", taskOf("list_repositories")), agentFailed, "repo_not_allowed")
+
+	// Its own repository needs no leave.
+	w.want(w.ask(w.bridge, "list_annotations", `{}`), agentDone, "")
+	w.want(w.ask(again, "get_task", taskOf("list_annotations")), agentDone, "")
 }
 
 // A comparison that takes long is on screen at once, and one that the user

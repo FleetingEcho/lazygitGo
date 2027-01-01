@@ -235,8 +235,9 @@ func agentActions() []agentAction {
 			help: "Turn the panel beside the terminals to a repository or page, or have it follow the terminals again. Opens it.",
 			input: agentInput(nil, map[string]any{
 				"repo": agentText(agentRepoHelp), "page": map[string]any{"type": "string", "enum": aiPanelPages()},
-				"follow_terminals": map[string]any{"type": "boolean"}, "open": map[string]any{"type": "boolean", "description": "false closes it."},
-				"note": agentText(agentNoteHelp),
+				"follow_terminals": map[string]any{"type": "boolean", "description": "true follows them again. Leave out open, repo and page then."},
+				"open":             map[string]any{"type": "boolean", "description": "false closes it. Leave out follow_terminals, repo and page then."},
+				"note":             agentText(agentNoteHelp),
 			}),
 		},
 		{

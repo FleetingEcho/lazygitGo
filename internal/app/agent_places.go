@@ -52,7 +52,11 @@ func (c *agentCall) permitted(path, owner string) bool {
 	desk := &c.shell.agents
 	desk.mu.Lock()
 	defer desk.mu.Unlock()
-	return desk.allowed[c.who.Session+"\x00"+home]
+	if !desk.allowed[c.who.Session+"\x00"+home] {
+		return false
+	}
+	c.task.usesLeave(home)
+	return true
 }
 
 // placeKind is where a repository is, in a word.

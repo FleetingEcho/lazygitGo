@@ -98,7 +98,9 @@ type agentTask struct {
 	// callers is how many calls wait for the first answer now, and given says
 	// that one of them has the task's ID.
 	callers int
-	given   bool
+	// homes are the repositories it needed the user's leave for.
+	homes []string
+	given bool
 }
 
 // agentDesk keeps the tasks and what the user allowed.
@@ -374,6 +376,24 @@ func (t *agentTask) owns(who agentCaller) bool {
 	return t.caller.Session == who.Session || who.Folder != "" && t.caller.Folder == who.Folder
 }
 
+// usesLeave notes a repository that a task needs the user's leave for. The desk is
+// locked.
+func (t *agentTask) usesLeave(home string) {
+	if t != nil && !slices.Contains(t.homes, home) {
+		t.homes = append(t.homes, home)
+	}
+}
+
+// mayRead says that a caller may have what came of a task. The user's leave is for
+// one session, so that of an agent started again in the same folder needs its own.
+func (d *agentDesk) mayRead(t *agentTask, who agentCaller) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return who.own || t.caller.Session == who.Session || !slices.ContainsFunc(t.homes, func(home string) bool {
+		return !d.allowed[who.Session+"\x00"+home]
+	})
+}
+
 // list are the tasks of a caller, the newest first.
 func (d *agentDesk) list(who agentCaller) agentAnswer {
 	type listed struct {
@@ -416,7 +436,11 @@ func (d *agentDesk) answerAboutTask(gone context.Context, ask agentRequest, end 
 	if ask.Action == "cancel_task" {
 		t.cancel()
 		d.set(t, agentCanceled, nil, nil)
-		return d.wait(gone, t, end, false, false)
+		answer := d.wait(gone, t, end, false, false)
+		if !d.mayRead(t, ask.Caller) {
+			answer.Result, answer.Error = nil, nil
+		}
+		return answer
 	}
 	wait := agentTaskWait
 	if args.Wait != nil {
@@ -425,5 +449,10 @@ func (d *agentDesk) answerAboutTask(gone context.Context, ask agentRequest, end 
 	if by := time.Now().Add(time.Duration(wait) * time.Second); by.Before(end) {
 		end = by
 	}
-	return d.wait(gone, t, end, true, true)
+	answer := d.wait(gone, t, end, true, true)
+	// The leave is looked at last, as the task may have come to need it meanwhile.
+	if (answer.Result != nil || answer.Error != nil) && !d.mayRead(t, ask.Caller) {
+		return agentRefusal("repo_not_allowed", "this task is about a repository that the user has not allowed you since you were started; call "+t.action+" yourself, which asks them")
+	}
+	return answer
 }

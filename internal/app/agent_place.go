@@ -112,6 +112,7 @@ func (c *agentCall) allow(path, owner string) error {
 	home := cmp.Or(gitHome(path), owner)
 	desk, key := &c.shell.agents, c.who.Session+"\x00"+home
 	desk.mu.Lock()
+	c.task.usesLeave(home)
 	if desk.allowed[key] {
 		desk.mu.Unlock()
 		return nil
