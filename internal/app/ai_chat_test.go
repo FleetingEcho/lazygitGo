@@ -607,6 +607,11 @@ func TestAIChatScreens(t *testing.T) {
 		shot := func(what string) { w.screenshot(what + "-" + name) }
 		w.s.newAIChat("")
 		shot("zh-empty")
+		w.s.openAIGuide()
+		w.frame()
+		shot("zh-everything")
+		w.s.closeAIGuide()
+		w.frame()
 		w.put("one.txt 的第二行是谁加的，为什么？")
 		shot("zh-chat")
 		w.s.ai.view.folded = false

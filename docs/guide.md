@@ -318,6 +318,9 @@ API key, such as Anthropic, OpenAI or a server that is compatible with one of th
 model on this computer, such as with Ollama. **Test** there tells whether the model can
 call tools. Without them it can chat, but not look into your repositories.
 
+- A new chat shows what it can do, each with a question to try. Click one and it is in
+  the field, for you to change or send. The light bulb at the top of a chat lists
+  everything by topic, also later in a chat, and marks what a switch in Settings allows.
 - **About** in a new chat chooses one open repository, or **General** for all of them.
   It stays so for the whole chat. For its answers, the repository has to be open.
 - The model reads by itself: the status, changes, commits, branches, files, a search

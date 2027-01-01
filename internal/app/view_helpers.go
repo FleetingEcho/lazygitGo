@@ -1421,6 +1421,7 @@ func (a *app) ownDialogOpen(includeDiffFullscreen, inline bool) bool {
 	return a.confirm != nil ||
 		a.terminals != nil && a.terminals.peeking() ||
 		a.settingsUI.open ||
+		a.aiGuideOpen() ||
 		a.keybindingsOpen || a.docsOpen || a.whatsNewOpen || a.commandLine.open || a.agentDialog.open || a.agentWorkDialog.open || a.effectEditor.open || a.effectsManagerOpen ||
 		a.commandLogOpen ||
 		a.noteDraft.open || a.noteListOpen ||

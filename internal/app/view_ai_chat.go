@@ -48,6 +48,10 @@ type aiChatView struct {
 	// field is where the question is written.
 	field   ui.Element
 	earlier bool
+	// guide shows all that a chat can do, and tried is the question that was last
+	// taken from there, or from a new chat.
+	guide bool
+	tried string
 	// steps are the runs of look-ups that the user unfolded, by their entry.
 	steps map[int]bool
 
@@ -616,6 +620,7 @@ func (sh *shell) aiChatHead(chat *aiChat) {
 				})
 				sh.aiChatMenu(chat, compactIconButton(navButtonBase()).Label(tr("More for this chat")))
 			})
+			iconButton("What it can do", "Everything it can do", hintIcon, nil, sh.openAIGuide)
 		}
 		iconButton("Minimize the AI chat", "Minimize", chevronDownIcon, nil, func() { v.mini = true })
 		iconButton("Close the AI chat", "Close. An answer goes on, and the chats stay.", closeIcon, nil, func() { v.open = false })
@@ -916,11 +921,16 @@ func (c *aiChat) rows(open map[int]bool) []aiRow {
 func (sh *shell) aiConversation(chat *aiChat) {
 	v := &sh.ai.view
 	scroll := ui.NewScrollState()
-	scroll.ScrollTo(0, math.MaxFloat32)
+	if len(chat.Entries) > 0 {
+		scroll.ScrollTo(0, math.MaxFloat32)
+	}
 	type mark struct{ entries, written, state, results int }
 	ui.Watch(live(func() mark { return mark{len(chat.Entries), len(chat.partial), chat.state, len(chat.results)} }), func(now, before mark) {
 		// It follows the answer unless the user scrolled up to read; their own
 		// question is always shown.
+		if now.entries == 0 {
+			return // a new chat is read from its top
+		}
 		if scroll.Y() >= scroll.MaxY()-60 || now.entries > before.entries && !chat.Entries[now.entries-1].Assistant && chat.Entries[now.entries-1].Text != "" {
 			scroll.ScrollTo(0, math.MaxFloat32)
 		}
@@ -1126,8 +1136,7 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 
 // aiBeginning is an empty chat: what it is about, and where the questions go.
 func (sh *shell) aiBeginning(chat *aiChat) {
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10), s.Padding(34, 8, 8)).Children(func() {
-		ui.Icon(sparkIcon).Style(s.FontSize(26), s.TextColor(s.Palette.Accent))
+	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(4, 0, 0)).Children(func() {
 		ui.DynamicOn(live(func() string { return sh.aiHurdle(chat) }), func(hurdle string) {
 			switch hurdle {
 			case aiNoService:
@@ -1164,6 +1173,7 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 				mutedNote(tr("It only reads. What would change something is a button that you press.")).Style(s.TextAlign(s.Center))
 			}
 		})
+		ui.DynamicOn(live(func() string { return chat.Repo }), func(string) { sh.aiGuide(chat) })
 	})
 }
 

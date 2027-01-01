@@ -84,6 +84,7 @@ func (s *shell) surfaceView(chrome float32) {
 	})
 	// Shell overlays are made after the page, so they cover the full window
 	// while existing app safety modals retain opening priority.
+	s.aiGuideDialog()
 	s.commandPaletteView()
 	s.activityCenterView()
 	s.packageUpdateView()
