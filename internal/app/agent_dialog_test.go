@@ -59,6 +59,15 @@ func (w *agentWindow) screenshot(name string) {
 	for range 4 {
 		w.frame()
 	}
+	w.shot(name)
+}
+
+// shot is a picture of this very moment, as of something on its way.
+func (w *agentWindow) shot(name string) {
+	folder := os.Getenv("AGENT_SHOTS")
+	if folder == "" {
+		return
+	}
 	f, err := os.Create(filepath.Join(folder, name+".png"))
 	if err == nil {
 		err = errors.Join(png.Encode(f, w.tt.Image()), f.Close())

@@ -36,6 +36,8 @@ type aiChatView struct {
 	open, mini bool
 	// folded hides the list beside the chat.
 	folded bool
+	// slide is how the list comes and goes, while the window is shown.
+	slide *aiListSlide
 	// searching shows the field that narrows the list down to query.
 	searching bool
 	query     string
@@ -52,6 +54,22 @@ type aiChatView struct {
 	placed bool
 	// width is that of the chat; the list, when it is shown, adds its own.
 	right, below, width, height, list float32
+	// moved changes as the window is dragged. Only its place follows, and not all
+	// that is shown, as after redraw.
+	moved *ui.Signal[int]
+}
+
+// follow has a binding follow the window as it is dragged.
+func (v *aiChatView) follow() {
+	if v.moved != nil {
+		v.moved.Get()
+	}
+}
+
+func (v *aiChatView) move() {
+	if v.moved != nil {
+		v.moved.Set(v.moved.Peek() + 1)
+	}
 }
 
 func (v *aiChatView) shown() bool { return v.open && !v.mini }
@@ -258,15 +276,21 @@ func (sh *shell) aiChatPill() {
 
 // aiChatBox is where the window is, inside the app's.
 func (v *aiChatView) box(window ui.Size) (right, below, width, height float32) {
+	v.follow()
 	width, height = max(v.width, aiChatLeastW), max(v.height, aiChatLowH)
-	if !v.folded {
-		width += max(v.list, aiChatListLeast)
-	}
-	width = min(width, max(window.Width-2*aiChatEdge, 1))
+	most := max(window.Width-2*aiChatEdge, 1)
+	alone, both := min(width, most), v.openWidth(window)
+	width = alone + (both-alone)*v.listPart()
 	height = min(height, max(window.Height-2*aiChatEdge-float32(titleBarHeight), 1))
 	right = min(max(v.right, aiChatEdge), max(window.Width-width-aiChatEdge, aiChatEdge))
 	below = min(max(v.below, aiChatEdge), max(window.Height-height-aiChatEdge-float32(titleBarHeight), aiChatEdge))
 	return right, below, width, height
+}
+
+// openWidth is how wide it is with the list.
+func (v *aiChatView) openWidth(window ui.Size) float32 {
+	v.follow()
+	return min(max(v.width, aiChatLeastW)+max(v.list, aiChatListLeast), max(window.Width-2*aiChatEdge, 1))
 }
 
 // listRoom is how wide the list is in a window of that width: the chat keeps
@@ -275,8 +299,73 @@ func (v *aiChatView) listRoom(width float32) float32 {
 	return max(min(v.list, width-aiChatLeastW), aiChatListLeast)
 }
 
+// aiListSlide has the window grow and shrink by its list.
+type aiListSlide struct {
+	pos    *ui.Animated
+	moving *ui.Signal[bool]
+	end    func()
+}
+
+func (v *aiChatView) sliding() bool { return v.slide != nil && v.slide.moving.Get() }
+
+// listPart is how much of the list is in, from 0 to 1.
+func (v *aiChatView) listPart() float32 {
+	switch {
+	case v.sliding():
+		return min(max(v.slide.pos.Get(), 0), 1)
+	case v.folded:
+		return 0
+	}
+	return 1
+}
+
+// watchListSlide readies the slide for as long as the window is shown.
+func (v *aiChatView) watchListSlide() {
+	slide := &aiListSlide{pos: ui.NewAnimated(0, aiListAnimation()), moving: ui.NewSignal(false)}
+	v.slide = slide
+	slide.end = func() {
+		if slide.moving.Peek() {
+			slide.moving.Set(false)
+			paneSlideEnded()
+		}
+	}
+	ui.Watch(func() bool { return slide.pos.Settled() }, func(settled, _ bool) {
+		if settled {
+			slide.end()
+		}
+	})
+	ui.OnCleanup(safeEvent0(func() {
+		// A window that is closed on the way must not keep the others waiting.
+		slide.end()
+		if v.slide == slide {
+			v.slide = nil
+		}
+	}))
+}
+
+func aiListAnimation() ui.Animation {
+	return ui.Animation{Duration: paneCollapseDuration, Ease: ui.EaseInOut}
+}
+
 func (sh *shell) foldAIChats(folded bool) {
 	v := &sh.ai.view
+	if slide := v.slide; slide != nil && folded != v.folded && paneCollapseDuration > 0 {
+		// From where it is, also in the middle of a slide.
+		from, to := v.listPart(), float32(1)
+		if folded {
+			to = 0
+		}
+		slide.pos.Jump(from)
+		if from == to {
+			slide.end() // turned around before it moved
+		} else {
+			if !slide.moving.Peek() {
+				paneSlideStarted()
+				slide.moving.Set(true)
+			}
+			slide.pos.Animate(to, aiListAnimation())
+		}
+	}
 	v.folded = folded
 	if folded {
 		v.searching, v.query = false, ""
@@ -286,6 +375,8 @@ func (sh *shell) foldAIChats(folded bool) {
 
 func (sh *shell) aiChatPanel() {
 	v := &sh.ai.view
+	v.watchListSlide()
+	v.moved = ui.NewSignal(0)
 	size := ui.Current().Size()
 	box := ui.Row().Role(ui.RoleGroup).Label(tr("AI chat"))
 	box.Style(s.Position(s.Absolute), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4), s.Overflow(s.Clip),
@@ -305,12 +396,18 @@ func (sh *shell) aiChatPanel() {
 		return true
 	}))
 	box.Children(func() {
-		ui.Show(liveBool(func() bool { return !v.folded }), func() {
-			ui.Column().Role(ui.RoleGroup).Label(tr("Chats")).Style(s.NoShrink(true), s.Height(s.Fill), s.Background(s.Palette.Surface.Alpha(0.5)), s.Dynamic(func() s.Attr {
+		ui.Show(liveBool(func() bool { return !v.folded || v.sliding() }), func() {
+			// The list keeps its width and its place beside the chat: the edge of
+			// the window moves over it.
+			ui.Box().Style(s.NoShrink(true), s.Height(s.Fill), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
 				trackUI()
-				_, _, width, _ := v.box(size.Get())
-				return s.Width(v.listRoom(width))
-			})).Children(sh.aiChatList)
+				return s.Width(v.listRoom(v.openWidth(size.Get())) * v.listPart())
+			})).Children(func() {
+				ui.Column().Role(ui.RoleGroup).Label(tr("Chats")).Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Background(s.Palette.Surface.Alpha(0.5)), s.Dynamic(func() s.Attr {
+					trackUI()
+					return s.Width(v.listRoom(v.openWidth(size.Get())))
+				})).Children(sh.aiChatList)
+			})
 			sh.aiChatDivider(size)
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
@@ -350,7 +447,7 @@ func (sh *shell) aiChatDivider(size ui.Reader[ui.Size]) {
 		grip.OnPointer(safeEvent(func(event ui.PointerEvent) {
 			switch event.Kind {
 			case ui.PointerPress:
-				if event.Button == 0 {
+				if event.Button == 0 && !v.sliding() {
 					_, _, width, _ = v.box(size.Peek())
 					held, from, list = true, event.Window.X, v.listRoom(width)
 					redraw()
@@ -359,7 +456,7 @@ func (sh *shell) aiChatDivider(size ui.Reader[ui.Size]) {
 				if held {
 					v.list = max(min(list+event.Window.X-from, width-aiChatLeastW), aiChatListLeast)
 					v.width = width - v.list
-					redraw()
+					v.move()
 				}
 			case ui.PointerRelease, ui.PointerCancel:
 				if held {
@@ -384,7 +481,7 @@ func (sh *shell) aiChatGrips(size ui.Reader[ui.Size]) {
 		edge.OnPointer(safeEvent(func(event ui.PointerEvent) {
 			switch event.Kind {
 			case ui.PointerPress:
-				if event.Button == 0 {
+				if event.Button == 0 && !v.sliding() {
 					held, from = true, event.Window
 					v.right, v.below, width, height = v.box(size.Peek())
 					if list = 0; !v.folded {
@@ -402,7 +499,7 @@ func (sh *shell) aiChatGrips(size ui.Reader[ui.Size]) {
 				if up {
 					v.height = min(max(height+from.Y-event.Window.Y, aiChatLowH), window.Height-v.below-aiChatEdge-float32(titleBarHeight))
 				}
-				redraw()
+				v.move()
 			case ui.PointerRelease, ui.PointerCancel:
 				if held {
 					held = false
@@ -434,7 +531,7 @@ func (sh *shell) aiDrag(head ui.Element) {
 			if held && event.Window != from {
 				v.right, v.below = right+from.X-event.Window.X, below+from.Y-event.Window.Y
 				v.right, v.below, _, _ = v.box(size.Peek())
-				redraw()
+				v.move()
 			}
 		case ui.PointerRelease, ui.PointerCancel:
 			if held {
@@ -1157,7 +1254,7 @@ func (sh *shell) aiComposer(chat *aiChat) {
 
 // aiClosedNote says that the chat's repository is not open, which its tools need.
 func (sh *shell) aiClosedNote(chat *aiChat) {
-	ui.Show(liveBool(func() bool { return chat.Repo != "" && sh.tabForPath(chat.Repo, nil) == nil }), func() {
+	ui.Show(liveBool(func() bool { return chat.Repo != "" && !sh.aiRepoOpen(chat.Repo) }), func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Icon(warningIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Warning), s.NoShrink(true))
 			ui.Text(trf("%s is not open, so the model cannot look into it.", repoName(chat.Repo))).Style(smallText(1), s.Grow(1), s.MinWidth(0))
@@ -1166,6 +1263,12 @@ func (sh *shell) aiClosedNote(chat *aiChat) {
 			}))
 		})
 	})
+}
+
+// aiRepoOpen says that a tab has the repository of a chat. This is asked each time
+// that something changes, so the disk is read only where the paths differ.
+func (sh *shell) aiRepoOpen(repo string) bool {
+	return slices.ContainsFunc(sh.allTabs(), func(t *tab) bool { return t.repository() && t.path() == repo }) || sh.tabForPath(repo, nil) != nil
 }
 
 // aiModelNote says that the model of a chat is gone, or that what was said with one

@@ -32,7 +32,32 @@ const (
 )
 
 // agentTools finds and runs the agents' programs; tests have their own.
-var agentTools = agents.MCPTools{Find: languageServerLookPath, Run: runAgentProgram, Ask: askAgentProgram}
+var agentTools = agents.MCPTools{Find: findAgentProgram, Run: runAgentProgram, Ask: askAgentProgram}
+
+// findAgentProgram finds an agent that is installed. VS Code puts a copilot on the
+// PATH that only offers to install the real one, which may stand behind it.
+func findAgentProgram(program string) (string, error) {
+	path, err := lookPathLanguageServerProgram(program)
+	if err != nil || !offersAgent(path) {
+		return path, err
+	}
+	for _, folder := range filepath.SplitList(os.Getenv("PATH")) {
+		if !filepath.IsAbs(folder) {
+			continue
+		}
+		if path, err := exec.LookPath(filepath.Join(folder, program)); err == nil && !offersAgent(path) {
+			return path, nil
+		}
+	}
+	return "", &exec.Error{Name: program, Err: exec.ErrNotFound}
+}
+
+// offersAgent says that a program is the one of VS Code, or of its older Copilot
+// extension. Both are told by their folder.
+func offersAgent(path string) bool {
+	folder := filepath.Base(filepath.Dir(path))
+	return strings.EqualFold(folder, "copilot-shim") || strings.EqualFold(folder, "copilotCli")
+}
 
 // agentSettingsTools are agentTools with a place for copies of the settings.
 func (a *app) agentSettingsTools() agents.MCPTools {

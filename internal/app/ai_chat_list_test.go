@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -96,4 +97,121 @@ func TestAIChatListIsSearchedResizedAndRemembered(t *testing.T) {
 	if v.folded || v.width != 900-226 {
 		t.Errorf("from an older version: %+v", v)
 	}
+}
+
+// The list slides away and back: the window's edge moves over it, while the chat
+// and what is in the list stay where they are.
+func TestAIChatListSlides(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Yes.") })
+	w, _ := newAIChatWindow(t, talk)
+	paneCollapseDuration = 200 * time.Millisecond
+	t.Cleanup(func() { paneCollapseDuration = 0 })
+	v := &w.s.ai.view
+	w.frame()
+	edge := func() ui.Rect {
+		t.Helper()
+		right, _, width, _ := v.box(ui.Size{Width: 1280, Height: 1000})
+		return ui.Rect{X: 1280 - right - width, W: width}
+	}
+	open := edge()
+	list, _ := w.tt.Find("Chats")
+	step := func() ui.Rect {
+		w.tt.Advance(10 * time.Millisecond)
+		w.tt.Frame()
+		return edge()
+	}
+	slide := func(away bool, most int) (steps int) {
+		t.Helper()
+		last := edge()
+		for i := range most {
+			now := step()
+			if away && now.X < last.X-1 || !away && now.X > last.X+1 {
+				t.Fatalf("the edge went from %.0f to %.0f, away=%v", last.X, now.X, away)
+			}
+			if end := now.X + now.W; end < open.X+open.W-1 || end > open.X+open.W+1 {
+				t.Fatalf("the chat ends at %.0f", end)
+			}
+			if at, ok := w.tt.Find("Chats"); ok && v.sliding() && (at.W < list.W-1 || at.W > list.W+1 || at.X < list.X-1 || at.X > list.X+1) {
+				t.Fatalf("the list is at %+v, not %+v", at, list)
+			}
+			if now.X != last.X {
+				if steps++; steps == 2 && away {
+					w.shot("list-slides-away")
+				}
+			}
+			last = now
+			if i > 2 && !v.sliding() {
+				break
+			}
+		}
+		return steps
+	}
+	w.s.foldAIChats(true)
+	if steps := slide(true, 60); steps < 4 || v.sliding() {
+		t.Errorf("it went away in %d steps", steps)
+	}
+	w.frame()
+	if now := edge(); now.W > open.W-list.W+2 || w.sees("Begin a new chat") {
+		t.Errorf("without the list it is %.0f wide, from %.0f", now.W, open.W)
+	}
+	// Turned around on the way it goes on from there.
+	w.s.foldAIChats(false)
+	slide(false, 2)
+	w.s.foldAIChats(true)
+	slide(true, 1)
+	w.s.foldAIChats(false)
+	slide(false, 60)
+	w.frame()
+	if now := edge(); v.sliding() || now.W != open.W || !w.sees("Begin a new chat") {
+		t.Errorf("with the list it is %.0f wide, not %.0f", now.W, open.W)
+	}
+	// Changed twice at once, and closed on the way, it does not hang.
+	w.s.foldAIChats(true)
+	w.s.foldAIChats(false)
+	w.tt.Frame()
+	if v.sliding() {
+		t.Error("it slides without going anywhere")
+	}
+	w.s.foldAIChats(true)
+	step()
+	v.open = false
+	w.frame()
+	if v.slide != nil || v.listPart() != 0 {
+		t.Error("the slide outlives the window")
+	}
+}
+
+// The window follows the pointer by its edge and by its header without
+// all of the app being shown anew for each step.
+func TestAIChatIsDraggedAlone(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Yes.") })
+	w, _ := newAIChatWindow(t, talk)
+	v := &w.s.ai.view
+	size := ui.Size{Width: 1280, Height: 1000}
+	for range 3 {
+		w.frame()
+	}
+	list := func() ui.Rect {
+		at, ok := w.tt.Find("Chats")
+		if !ok {
+			t.Fatal("the list is gone")
+		}
+		return at
+	}
+	drag := func(what string, x, y, dx, dy float32, moved func(from, to ui.Rect) bool) {
+		t.Helper()
+		right, below, width, height := v.box(size)
+		at := ui.Point{X: size.Width - right - width + x, Y: size.Height - below - height + y}
+		from, shown := list(), revision.Peek()
+		w.tt.Drag(at, ui.Point{X: at.X + dx, Y: at.Y + dy})
+		w.tt.Frame()
+		if now := revision.Peek(); now != shown {
+			t.Errorf("by its %s all is shown anew, %d times", what, now-shown)
+		}
+		if to := list(); !moved(from, to) {
+			t.Errorf("by its %s the list went from %+v to %+v", what, from, to)
+		}
+	}
+	drag("edge", 2, 300, -80, 0, func(from, to ui.Rect) bool { return to.X < from.X-78 && to.W == from.W })
+	drag("header", v.list+80, 14, -50, -40, func(from, to ui.Rect) bool { return to.X < from.X-48 && to.Y < from.Y-38 })
 }

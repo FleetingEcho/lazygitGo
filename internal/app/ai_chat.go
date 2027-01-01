@@ -655,7 +655,7 @@ func aiInstructions(chat *aiChat, model aiModel) string {
 // for the chat. Without code it is cheap enough for every frame.
 func (s *shell) aiLookingAt(chat *aiChat, code bool) (seen, name string) {
 	address := s.aiRepoShown()
-	if address == "" || chat.Repo != "" && cleanRepoPath(chat.Repo) != cleanRepoPath(address) {
+	if address == "" || chat.Repo != "" && chat.Repo != address && cleanRepoPath(chat.Repo) != cleanRepoPath(address) {
 		return "", ""
 	}
 	a := s.activeApp()
