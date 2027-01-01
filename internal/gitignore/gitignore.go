@@ -30,9 +30,11 @@ var Templates = sync.OnceValue(func() []Template {
 		if err != nil {
 			continue
 		}
+		// A checkout on Windows may have given the files its line ends.
+		text := strings.ReplaceAll(string(content), "\r\n", "\n")
 		templates = append(templates, Template{
 			Name:  strings.TrimSuffix(entry.Name(), extension),
-			Lines: strings.Split(strings.TrimSpace(string(content)), "\n"),
+			Lines: strings.Split(strings.TrimSpace(text), "\n"),
 		})
 	}
 	slices.SortFunc(templates, func(a, b Template) int {
