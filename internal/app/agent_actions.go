@@ -588,6 +588,13 @@ func readAgentArguments(args json.RawMessage, into any) error {
 	decoder := json.NewDecoder(bytes.NewReader(args))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(into); err != nil {
+		var kind *json.UnmarshalTypeError
+		if errors.As(err, &kind) {
+			if kind.Field == "" {
+				return agentFail("invalid_params", "the arguments have to be an object, not %s", kind.Value)
+			}
+			return agentFail("invalid_params", "%s must not be given as %s; see the tool's schema", kind.Field, kind.Value)
+		}
 		return agentFail("invalid_params", "%s", strings.TrimPrefix(err.Error(), "json: "))
 	}
 	return nil

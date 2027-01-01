@@ -122,3 +122,38 @@ func TestChatReadsOnlyWhatGitKnows(t *testing.T) {
 		t.Error("a program of the repository's ran")
 	}
 }
+
+func TestChatSearchAndBranchesAsModelsUseThem(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=Ada", "-c", "user.email=ada@example.com"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("Needle\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".")
+	git("commit", "-q", "-m", "first")
+	git("update-ref", "refs/remotes/origin/main", "HEAD")
+	git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	opened, err := Opener{}.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := opened.(ChatReader)
+	if text, err := s.ChatSearch(t.Context(), ChatSearch{Text: "(?i)nEEdle|pin", Regexp: true, Case: true}); err != nil || !strings.Contains(text, "a.txt:1:") {
+		t.Errorf("%q %v", text, err)
+	}
+	if _, err := s.ChatSearch(t.Context(), ChatSearch{Text: "a(", Regexp: true}); err == nil || strings.Count(err.Error(), "fatal:") != 1 {
+		t.Errorf("the reason is told once: %v", err)
+	}
+	// origin/HEAD is no branch, and its short name is that of the remote.
+	text, err := s.ChatBranches(t.Context())
+	if lines := strings.Split(text, "\n"); err != nil || len(lines) != 2 || !strings.Contains(text, "* main ") || !strings.Contains(text, "origin/main ") {
+		t.Errorf("%q %v", text, err)
+	}
+}

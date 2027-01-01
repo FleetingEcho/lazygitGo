@@ -31,6 +31,8 @@ const (
 	aiOutputMost = 32000
 	// aiResultMost is how much of what a tool found goes to the model.
 	aiResultMost, aiResultLeast = 40_000, 4000
+	// aiResultShare is what each of many results at once has at least.
+	aiResultShare = 1000
 	// aiBytesPerToken is on the safe side for code and most languages.
 	aiBytesPerToken = 3
 )
@@ -365,6 +367,19 @@ type aiWork struct {
 	// bare says that a request without the model's thoughts was tried already,
 	// and short that one without the oldest messages was.
 	bare, short bool
+	// room is how many bytes the results of one answer may have together, 0
+	// where that is not known.
+	room int
+}
+
+// share is how much one of the calls that are left may bring, of what is left
+// for all: many at once would otherwise be more than the model reads, and the
+// newest results are never left out.
+func (w *aiWork) share(limit, used, calls int) int {
+	if w.room == 0 {
+		return limit
+	}
+	return min(limit, max((w.room-used)/max(calls, 1), aiResultShare))
 }
 
 // onMain runs fn with the chat, unless it was stopped.
@@ -435,11 +450,13 @@ func (w *aiWork) answer() error {
 			}
 			return nil
 		}
-		for _, call := range reply.Calls {
+		used := 0
+		for i, call := range reply.Calls {
 			if err := w.onMain(func() { w.chat.at = call.ID }); err != nil {
 				return err
 			}
-			result := w.use(call, limit)
+			result := w.use(call, w.share(limit, used, len(reply.Calls)-i))
+			used += len(result.Text)
 			if err := w.onMain(func() { w.chat.results = append(w.chat.results, result); w.chat.at = "" }); err != nil {
 				return err
 			}
@@ -482,7 +499,9 @@ func (w *aiWork) ask() (reply aichat.Reply, limit int, err error) {
 				for _, tool := range request.Tools {
 					room -= len(tool.Name) + len(tool.Help) + len(tool.Schema)
 				}
-				w.chat.fit(ref, max(room, 8000))
+				room = max(room, 8000)
+				w.room = room / 2
+				w.chat.fit(ref, room)
 			}
 			request.Messages = w.chat.messages(ref)
 			w.chat.thinks = true

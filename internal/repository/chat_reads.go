@@ -54,7 +54,7 @@ func (s *gitSession) chatGit(ctx context.Context, args ...string) (string, error
 	command := append([]string{"git", "--no-optional-locks", "--literal-pathspecs", "-c", "core.quotePath=false", "-c", "core.fsmonitor=false"}, args...)
 	output, stderr, err := s.runGitContext(ctx, command)
 	if err != nil {
-		if text := strings.TrimSpace(stderr); text != "" && ctx.Err() == nil {
+		if text := strings.TrimSpace(stderr); text != "" && ctx.Err() == nil && !strings.Contains(err.Error(), text) {
 			return output, fmt.Errorf("%s: %w", text, err)
 		}
 		return output, err
@@ -175,9 +175,12 @@ func (s *gitSession) ChatCommit(ctx context.Context, ref string) (string, error)
 }
 
 func (s *gitSession) ChatBranches(ctx context.Context) (string, error) {
-	return s.chatGit(ctx, "for-each-ref", "--sort=-committerdate", "--count=200",
-		"--format=%(if)%(HEAD)%(then)* %(end)%(refname:short) %(objectname:short) %(committerdate:short) %(upstream:short) %(upstream:track) %(contents:subject)",
+	output, err := s.chatGit(ctx, "for-each-ref", "--sort=-committerdate", "--count=200",
+		"--format=%(if)%(symref)%(then)%(else)%(if)%(HEAD)%(then)* %(end)%(refname:short) %(objectname:short) %(committerdate:short) %(upstream:short) %(upstream:track) %(contents:subject)%(end)",
 		"refs/heads", "refs/remotes")
+	// What only points to another, as origin/HEAD does, is no branch.
+	lines := slices.DeleteFunc(strings.Split(output, "\n"), func(line string) bool { return line == "" })
+	return strings.Join(lines, "\n"), err
 }
 
 func (s *gitSession) ChatFiles(ctx context.Context, folder string) ([]string, error) {
@@ -230,6 +233,10 @@ func (s *gitSession) ChatSearch(ctx context.Context, ask ChatSearch) (string, er
 	}
 	if strings.TrimSpace(ask.Text) == "" || strings.ContainsRune(ask.Text, 0) {
 		return "", errors.New("say what to look for")
+	}
+	if text, ok := strings.CutPrefix(ask.Text, "(?i)"); ok && ask.Regexp && text != "" {
+		// Git does not know this, which most write out of habit.
+		ask.Text, ask.Case = text, false
 	}
 	args := []string{"grep", "--no-color", "--line-number", "-I", "--untracked", "--exclude-standard", "--no-textconv", "--max-count=50"}
 	if ask.Regexp {

@@ -786,7 +786,7 @@ func (c *aiChat) rows(open map[int]bool) []aiRow {
 			}
 			found := slices.IndexFunc(results, func(result aichat.Result) bool { return result.ID == call.ID })
 			row := aiRow{kind: aiRowStep, entry: i, call: at, done: found >= 0, failed: found >= 0 && results[found].Failed}
-			if row.done && !row.failed && results[found].Text == aiOffered {
+			if row.done && aiIsOffer(results[found]) {
 				fold()
 				row.kind = aiRowOffer
 				rows = append(rows, row)

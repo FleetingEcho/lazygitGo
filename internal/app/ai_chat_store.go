@@ -294,8 +294,10 @@ func aiSize(messages []aichat.Message) int {
 	return size
 }
 
-// fit leaves out the oldest of a chat until the rest is below most bytes: whole
-// questions first, then what tools answered to the last one. It goes well below,
+// fit leaves out the oldest of a chat until the rest is below most bytes: first
+// what tools answered to earlier questions, which is most of it and can be asked
+// for again, then whole questions, then what tools answered to the last one. So
+// the model knows what was talked about for as long as it can. It goes well below,
 // so that it is seldom needed: the server has to read everything anew then. It
 // is false when nothing could be left out.
 func (c *aiChat) fit(ref string, most int) bool {
@@ -303,7 +305,15 @@ func (c *aiChat) fit(ref string, most int) bool {
 		return true
 	}
 	goal, did := most*3/5, false
+	question := len(c.Entries) - 1
+	for question > 0 && (c.Entries[question].Assistant || len(c.Entries[question].Results) > 0) {
+		question--
+	}
 	for aiSize(c.messages(ref)) > goal {
+		if c.blankNext(question) {
+			did = true
+			continue
+		}
 		next := -1
 		for i := c.Since + 1; i < len(c.Entries); i++ {
 			if !c.Entries[i].Assistant && len(c.Entries[i].Results) == 0 {
@@ -317,18 +327,25 @@ func (c *aiChat) fit(ref string, most int) bool {
 			continue
 		}
 		// The last answers stay, as the model has not seen them yet.
-		blank := max(c.Blank, c.Since)
-		for blank < len(c.Entries)-1 && len(c.Entries[blank].Results) == 0 {
-			blank++
-		}
-		if blank >= len(c.Entries)-1 {
+		if !c.blankNext(len(c.Entries) - 1) {
 			break
 		}
-		c.Blank = blank + 1
 		did = true
 	}
 	if did {
 		c.Unsigned = len(c.Entries)
 	}
 	return did
+}
+
+// blankNext leaves out the oldest results that still go to the model, of those
+// before end.
+func (c *aiChat) blankNext(end int) bool {
+	for i := max(c.Blank, c.Since); i < end; i++ {
+		if len(c.Entries[i].Results) > 0 {
+			c.Blank = i + 1
+			return true
+		}
+	}
+	return false
 }

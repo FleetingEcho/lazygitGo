@@ -233,7 +233,8 @@ func (d *agentDesk) finish(t *agentTask, result any, err error) {
 	case agentReplaced, agentCanceled, agentTimedOut:
 		d.set(t, failure.Code, result, failure)
 	default:
-		d.set(t, agentFailed, result, failure)
+		// What an action returns beside an error is not filled in.
+		d.set(t, agentFailed, nil, failure)
 	}
 }
 

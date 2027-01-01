@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -175,5 +177,120 @@ func TestAIChatGetsNoSecretsOfRequests(t *testing.T) {
 	}
 	if got := redactJSON(`{"a":"say \"hi\"","b":["token = \"x y\"\nnext",3]}`); got != `{"a":"say \"hi\"","b":["token = [redacted]\nnext",3]}` {
 		t.Error(got)
+	}
+}
+
+// A question with many results behind it was forgotten as a whole, so the model
+// did not know what the next one was about.
+func TestAIChatForgetsResultsBeforeQuestions(t *testing.T) {
+	big := strings.Repeat("x", 1000)
+	use := aiEntry{Model: "m", Message: aichat.Message{Assistant: true, Calls: []aichat.Call{{ID: "a", Name: "read_file", Arguments: json.RawMessage(`{}`)}}}}
+	found := aiEntry{Message: aichat.Message{Results: []aichat.Result{{ID: "a", Text: big}}}}
+	chat := &aiChat{Entries: []aiEntry{{Message: aichat.Message{Text: "first"}}, use, found, use, found, {Model: "m", Message: aichat.Message{Assistant: true, Text: "yes"}},
+		{Message: aichat.Message{Text: "second"}}, use, found}}
+	if !chat.fit("m", 2500) || chat.Since != 0 || chat.Blank != 5 {
+		t.Fatalf("since %d blank %d", chat.Since, chat.Blank)
+	}
+	messages := chat.messages("m")
+	if messages[0].Text != "first" || messages[2].Results[0].Text != aiLeftOut || messages[len(messages)-1].Results[0].Text != big {
+		t.Errorf("%+v", messages)
+	}
+}
+
+// Each result alone was short enough, but not all that one answer asked for, and
+// the newest are never left out: the chat could not go on.
+func TestAIChatSharesItsRoomAmongCallsAtOnce(t *testing.T) {
+	const calls = 12
+	talk := newAITalk(t, func(w io.Writer, n int, body string) {
+		if n > 1 {
+			aiSays(w, "Read.")
+			return
+		}
+		var all []string
+		for i := range calls {
+			all = append(all, fmt.Sprintf(`{"index":%d,"id":"c%d","function":{"name":"read_file","arguments":"{\"file\":\"big.txt\"}"}}`, i, i))
+		}
+		fmt.Fprintf(w, `data: {"choices":[{"delta":{"tool_calls":[%s]},"finish_reason":"tool_calls"}]}`+"\n\n", strings.Join(all, ","))
+	})
+	w, _ := newAIChatWindow(t, talk)
+	w.s.currentSettings().AIServices[0].Models[0].Context = 32768
+	if err := os.WriteFile(filepath.Join(w.root, "big.txt"), []byte(strings.Repeat("some words in a line\n", 4000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chat := w.put("Read it all")
+	size := 0
+	for _, result := range chat.Entries[2].Results {
+		if size += len(result.Text); result.Failed || !strings.Contains(result.Text, "Cut here") {
+			t.Errorf("%+v", result)
+		}
+	}
+	if len(chat.Entries[2].Results) != calls || size > 32768 || size < 10_000 || chat.err != "" {
+		t.Errorf("%d results of %d bytes, %q", len(chat.Entries[2].Results), size, chat.err)
+	}
+}
+
+func TestAIChatToolsSayWhatTheyCannotDo(t *testing.T) {
+	w := newAgentWindow(t)
+	for name, text := range map[string]string{"line.json": "[" + strings.Repeat(`{"id":1},`, 20_000) + "{}]", "old.txt": "\xc4\xe3\xba\xc3\n"} {
+		if err := os.WriteFile(filepath.Join(w.root, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := &aiWork{shell: w.s, chat: &aiChat{ID: "one", Repo: w.root}, ctx: t.Context()}
+	use := func(name, arguments string) string {
+		t.Helper()
+		done := make(chan aichat.Result, 1)
+		go func() {
+			done <- work.use(aichat.Call{ID: "a", Name: name, Arguments: json.RawMessage(arguments)}, aiResultMost)
+		}()
+		var result aichat.Result
+		w.until(name, func() bool {
+			select {
+			case result = <-done:
+				return true
+			default:
+				return false
+			}
+		})
+		if result.Failed {
+			t.Errorf("%s %s: %s", name, arguments, result.Text)
+		}
+		return result.Text
+	}
+	if text := use("read_file", `{"file":"line.json"}`); len(text) > aiLineMost+200 || !strings.Contains(text, "This line has 180004 bytes") || strings.Contains(text, "Cut here") {
+		t.Errorf("%d %s", len(text), text[len(text)-200:])
+	}
+	if text := use("read_file", `{"file":"old.txt"}`); !strings.Contains(text, "not in UTF-8") {
+		t.Error(text)
+	}
+	if text := use("read_file", `{"file":"one.txt"}`); strings.Contains(text, "[") {
+		t.Error(text)
+	}
+	if text := use("search_code", `{"text":"one|two"}`); !strings.Contains(text, "set regexp") {
+		t.Error(text)
+	}
+	if text := use("search_code", `{"text":"one|two","regexp":true}`); !strings.Contains(text, "one.txt:1:one") {
+		t.Error(text)
+	}
+	// The button of a chat from before is one still.
+	for _, text := range []string{use("show_commit", `{"commit":"HEAD"}`), aiOfferedBefore} {
+		if !aiIsOffer(aichat.Result{Text: text}) {
+			t.Errorf("no button for %q", text)
+		}
+	}
+}
+
+func TestAgentAnswersTellWhatIsSo(t *testing.T) {
+	w := newAgentWindow(t)
+	if result := w.want(w.ask(w.bridge, "show_file", `{"file":"one.txt","line":99999}`), agentDone, ""); result["line"].(float64) > 3 {
+		t.Errorf("it is at a line that is not there: %v", result)
+	}
+	if answer := w.ask(w.bridge, "resolve_annotation", `{"id":"nope","reply":"done"}`); answer.Result != nil || answer.Error == nil || answer.Error.Code != "target_not_found" {
+		t.Errorf("%+v", answer)
+	}
+	for arguments, want := range map[string]string{`[1]`: "the arguments have to be an object, not array", `{"file":"one.txt","line":"6"}`: "line must not be given as string"} {
+		if answer := w.ask(w.bridge, "show_file", arguments); answer.Error == nil || !strings.Contains(answer.Error.Message, want) {
+			t.Errorf("%s: %+v", arguments, answer.Error)
+		}
 	}
 }

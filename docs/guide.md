@@ -352,7 +352,8 @@ What to know:
 - Files that Git ignores are not read.
 - The API key is in the system keychain only. The chats are files in `ai-chats` in the app's
   data folder, not encrypted, which only your user account can read.
-- In a long chat, the oldest part is no longer sent once the model has no room for it. It
+- In a long chat, the oldest part is no longer sent once the model has no room for it: first
+  what was looked up for earlier questions, then those questions themselves. It
   stays in the chat, and a note there says so.
 
 ### Let a coding agent use the app

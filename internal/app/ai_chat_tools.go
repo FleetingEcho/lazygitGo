@@ -55,7 +55,7 @@ func aiOwnTools() []agentAction {
 			"file": agentText(agentFileHelp), "ref": agentText("As it was in this commit or branch."), "first_line": agentLine(""), "last_line": agentLine(""),
 		}, aiFileTool),
 		read("search_code", "Search the files for a text.", []string{"text"}, map[string]any{
-			"text": agentText(""), "folder": agentText("This folder or file only."), "regexp": yes("text is an extended regular expression."), "match_case": yes(""),
+			"text": agentText("Taken word for word, | as well, without regexp."), "folder": agentText("This folder or file only."), "regexp": yes("text is a POSIX extended regular expression, such as foo|bar or [0-9]+. It has no \\d, (?i) or lookaround, and ignores case unless match_case is set."), "match_case": yes(""),
 		}, aiSearchTool),
 	)
 }
@@ -168,7 +168,16 @@ func aiActionByName(name string) (agentAction, bool) {
 	return agentActionByName(name)
 }
 
-const aiOffered = "A button for this is in the chat now. Nothing was opened or filled in: the user decides."
+// aiOffered is what the model gets for a button. Told only that nothing was
+// opened, it took the button for a failure.
+const aiOffered = "Done: a button for this is in the chat now, and it works. The user has not pressed it yet. Tell them that it is there and what it does."
+
+// aiOfferedBefore is what chats of older versions have in its place.
+const aiOfferedBefore = "A button for this is in the chat now. Nothing was opened or filled in: the user decides."
+
+func aiIsOffer(result aichat.Result) bool {
+	return !result.Failed && (result.Text == aiOffered || result.Text == aiOfferedBefore)
+}
 
 // use does what the model asks for and gives the result.
 func (w *aiWork) use(call aichat.Call, limit int) (result aichat.Result) {
@@ -439,6 +448,7 @@ var aiFileTool = aiRead(func(args aiFileArgs) string { return args.Repo }, "The 
 			return "", agentFail("unsupported", "%s is no text", args.File)
 		}
 		// Before the lines are cut out, so that a key over several of them is seen.
+		odd := !utf8.ValidString(text)
 		lines := strings.Split(strings.TrimSuffix(repository.RedactSecrets(text), "\n"), "\n")
 		first, last := max(args.First, 1), len(lines)
 		if args.Last > 0 {
@@ -449,10 +459,24 @@ var aiFileTool = aiRead(func(args aiFileArgs) string { return args.Repo }, "The 
 		}
 		var out strings.Builder
 		for i := first; i <= last; i++ {
-			fmt.Fprintf(&out, "%d\t%s\n", i, strings.TrimSuffix(lines[i-1], "\r"))
+			fmt.Fprintf(&out, "%d\t%s\n", i, aiLine(strings.TrimSuffix(lines[i-1], "\r")))
+		}
+		if odd {
+			out.WriteString("[This file is not in UTF-8. What could not be read is shown as \uFFFD; no tool here reads it better.]\n")
 		}
 		return out.String(), nil
 	})
+
+// aiLineMost is how much of one line the model gets: a file that is all one line
+// would fill an answer, and no smaller part of it can be asked for.
+const aiLineMost = 4000
+
+func aiLine(line string) string {
+	if len(line) <= aiLineMost {
+		return line
+	}
+	return strings.ToValidUTF8(line[:aiLineMost], "") + fmt.Sprintf("… [This line has %d bytes. Only its start can be read, here and with any other tool.]", len(line))
+}
 
 type aiSearchArgs struct {
 	Repo   string `json:"repo"`
@@ -465,6 +489,9 @@ type aiSearchArgs struct {
 var aiSearchTool = aiRead(func(args aiSearchArgs) string { return args.Repo }, "Nothing was found.",
 	func(ctx context.Context, r repository.ChatReader, args aiSearchArgs) (string, error) {
 		found, err := r.ChatSearch(ctx, repository.ChatSearch{Text: args.Text, Folder: args.Folder, Regexp: args.Regexp, Case: args.Case})
+		if found == "" && err == nil && !args.Regexp && strings.Contains(args.Text, "|") {
+			return "Nothing was found. The text was taken word for word, with the | in it: set regexp to look for one or the other.", nil
+		}
 		lines := strings.Split(found, "\n")
 		for i, line := range lines {
 			if len(line) > 400 {

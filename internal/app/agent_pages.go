@@ -188,7 +188,7 @@ func showFileAction(c *agentCall) (any, error) {
 	}
 	result.Repository = root
 	c.opened(result)
-	return result, c.until(func() (bool, error) {
+	err = c.until(func() (bool, error) {
 		document := a.code.documents[result.File]
 		switch {
 		case document == nil:
@@ -196,8 +196,14 @@ func showFileAction(c *agentCall) (any, error) {
 		case document.loadError != "":
 			return false, agentFail("target_not_found", "%s", shorten(redactDiagnostics(document.loadError), 400))
 		}
-		return !document.loading, nil
+		if document.loading || document.state == nil {
+			return !document.loading, nil
+		}
+		// The editor goes to the last line for one beyond it.
+		result.Line = min(result.Line, document.state.Buffer.LineCount())
+		return true, nil
 	})
+	return result, err
 }
 
 // showHistoryAction shows the history of a file, or of some of its lines.

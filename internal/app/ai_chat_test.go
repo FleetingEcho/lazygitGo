@@ -115,7 +115,7 @@ func TestAIChatLooksIntoItsRepositoryAndIsKept(t *testing.T) {
 		t.Errorf("%s", second)
 	}
 	// What opens something waits for the user.
-	if !strings.Contains(talk.body(3), "the user decides") || w.s.activeApp().workspaceTab == sectionHistory {
+	if !strings.Contains(talk.body(3), "has not pressed it yet") || w.s.activeApp().workspaceTab == sectionHistory {
 		t.Error("the model opened it")
 	}
 	w.click("Open: Commit · feature")
