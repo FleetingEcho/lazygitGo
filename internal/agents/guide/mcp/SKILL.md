@@ -16,13 +16,15 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 | "Open this in lazygitGo" | `open_repository`, with no arguments for the project you are in |
 | You are about to describe a diff, a commit or a history | Show it: `show_changes`, `show_commit`, `show_compare`, `show_file_history` |
 | The user says "this" or "what I selected" | `get_selection` |
+| You would have to guess which commit, file or lines they mean | `request_selection` |
 | "Which repository has this branch?", "Where did I last commit?" | `search_workbench`, `list_recent_commits`: they cover all of the user's repositories |
 | You finished changing code | `ask_user_review`, then `prepare_commit` |
 | You need a decision | `ask_user`, after showing what it is about |
 | A pull request has comments to answer | `get_change_request` |
 | CI failed | `get_check_log`; it starts at the errors |
 | "Did main pass?", or a commit without a pull request | `get_commit_checks` |
-| A merge or rebase stopped at conflicts the user wants to resolve | `show_conflicts` |
+| A merge or rebase stopped at conflicts the user wants to resolve | `show_conflicts`, then `wait_for_user_action` with `resolve_conflicts` |
+| You can only go on once the user has committed or pushed | `wait_for_user_action` |
 | Something was just pushed | `wait_for_checks` with the new `commit` hash |
 | You are about to rewrite many files or the history | `create_checkpoint` first |
 | Something failed in lazygitGo itself | `get_app_errors`, then `get_command_log` |
@@ -31,7 +33,7 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 
 1. Call `ask_user_review`. The user reads the diff and may leave notes on lines.
 2. If they ask for changes, make them and ask again. An approval counts for what they saw: if the answer says `outdated`, ask again.
-3. Call `prepare_commit` with the message. The user commits.
+3. Call `prepare_commit` with the message. The user commits. Without that tool, give them the message to copy.
 
 ## When CI fails
 

@@ -48,6 +48,16 @@ type agentCard struct {
 	folded bool
 	visit  func(int)
 
+	// pick is what the user has chosen on the page now, in words, with a way to
+	// take it, nil while it is not what was asked for. hint says where to choose.
+	pick func() (words string, take func())
+	hint string
+	// waits is set for a card that only waits for something the user does on the
+	// page. Questions go before it.
+	waits bool
+	// check ends the card with an error, such as for a repository that was closed.
+	check func() error
+
 	outcome, chosen string
 	gone            bool
 }
@@ -91,7 +101,11 @@ func (c *agentCall) converse(card *agentCard, hint string) (cardAnswer, error) {
 		}
 		desk.cardSerial++
 		card.id = desk.cardSerial
-		desk.cards = append(desk.cards, card)
+		at := len(desk.cards)
+		if first := slices.IndexFunc(desk.cards, func(one *agentCard) bool { return one.waits }); first >= 0 && !card.waits {
+			at = first
+		}
+		desk.cards = slices.Insert(desk.cards, at, card)
 		if c.shell.activityNow() != windowForeground {
 			withdraw = c.shell.tellForAgent(appToast{id: fmt.Sprint("agent-card:", card.id), kind: "info",
 				title: tr(card.head), description: shorten(card.title, 200), timeout: 20 * time.Second}, "")
@@ -107,6 +121,9 @@ func (c *agentCall) converse(card *agentCard, hint string) (cardAnswer, error) {
 	var answer cardAnswer
 	return answer, c.until(func() (bool, error) {
 		answer = cardAnswer{Outcome: card.outcome, Choice: card.chosen, Text: strings.TrimSpace(card.typed), Seen: card.seen, Steps: len(card.stops)}
+		if !card.gone && card.check != nil {
+			return false, card.check()
+		}
 		return card.gone, nil
 	})
 }
@@ -399,6 +416,18 @@ func (sh *shell) cardBody(card *agentCard) {
 			}
 		})
 	})
+	if card.hint != "" {
+		mutedNote(card.hint)
+	}
+	if card.pick != nil {
+		ui.DynamicOn(live(func() string { words, _ := card.pick(); return words }), func(words string) {
+			if words == "" {
+				mutedNote(tr("Nothing that fits is chosen yet."))
+				return
+			}
+			ui.Text(trf("Chosen: %s", words)).Style(s.TextColor(s.Palette.Accent), s.MaxLines(3)).Tooltip(words)
+		})
+	}
 	if card.review != nil {
 		mutedNote(tr("Press + beside a line of the diff to leave a note for the agent. Your notes go with your answer."))
 	}
@@ -425,6 +454,17 @@ func (sh *shell) cardChoice(card *agentCard, option cardOption) {
 
 func (sh *shell) cardButtons(card *agentCard) {
 	switch {
+	case card.pick != nil:
+		navPrimaryButton(tr("Hand over")).Disabled(liveBool(func() bool { _, take := card.pick(); return take == nil })).OnClick(handler(func() {
+			if _, take := card.pick(); take != nil {
+				take()
+				sh.endCard(card, "selected", "")
+			}
+		}))
+	case card.waits:
+		ui.Spinner().Label(tr("Waiting for you"))
+		ui.Text(tr("Waiting for you")).Style(s.TextColor(s.Palette.TextMuted), smallText(1), s.Grow(1))
+		dialogSecondaryButton(tr("I will not do this")).OnClick(handler(func() { sh.endCard(card, "dismissed", "") }))
 	case card.review != nil:
 		dialogSecondaryButton(tr("Request changes")).OnClick(handler(func() { sh.endCard(card, "changes_requested", "") }))
 		navPrimaryButton(tr("Approve")).OnClick(handler(func() { sh.endCard(card, "approved", "") }))

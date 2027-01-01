@@ -26,6 +26,7 @@ type AgentSession interface {
 	ReviewedVersion(ctx context.Context, base, tip string, working bool) (ReviewedVersion, error)
 	// WorkingFile reads a file of the working tree, no link and nothing large.
 	WorkingFile(ctx context.Context, name string) ([]byte, error)
+	Standing(ctx context.Context) (Standing, error)
 }
 
 // CreateAgentCheckpoint is CreateCheckpoint for a coding agent: work that has not

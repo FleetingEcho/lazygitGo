@@ -187,8 +187,10 @@ type agentDialog struct {
 	guide  string
 	group  int
 	filter string
-	// few gives the agents that are added the common tools only.
+	// few gives the agents that are added the common tools only. chose says that
+	// the user has chosen so or otherwise, for those that are added already too.
 	few     bool
+	chose   bool
 	preview bool
 
 	read bool
@@ -209,7 +211,7 @@ func (a *app) openAgentDialog() {
 	if a.settingsUI.open {
 		a.closeSettings()
 	}
-	a.agentDialog = agentDialog{open: true, busy: map[string]bool{}, added: map[string]bool{}, trouble: map[string]agentTrouble{}}
+	a.agentDialog = agentDialog{open: true, few: true, busy: map[string]bool{}, added: map[string]bool{}, trouble: map[string]agentTrouble{}}
 	a.readAgentDialog()
 }
 
@@ -312,8 +314,17 @@ func (a *app) onAgent(agent agents.MCPAgent, wait time.Duration, work func(conte
 	})
 }
 
-func (a *app) connectAgent(agent agents.MCPAgent) {
-	command, tools := agentServerCommand(a.agentDialog.few), a.agentSettingsTools()
+// repairAgent has an agent start this lazygitGo, with the tools it had.
+func (a *app) repairAgent(agent agents.MCPAgent) {
+	command := agentServerCommand(a.agentDialog.few)
+	if at := slices.Index(agent.Command, "serve"); at > 0 {
+		command = append(agentServerCommand(false), agent.Command[at+1:]...)
+	}
+	a.connectAgent(agent, command)
+}
+
+func (a *app) connectAgent(agent agents.MCPAgent, command []string) {
+	tools := a.agentSettingsTools()
 	added := a.agentDialog.added
 	delete(a.agentDialog.trouble, agent.ID)
 	a.onAgent(agent, agentProgramWait, func(ctx context.Context) error {
@@ -323,6 +334,7 @@ func (a *app) connectAgent(agent agents.MCPAgent) {
 			// Nothing more is tried: its steps do the same by hand.
 			d := &a.agentDialog
 			d.page, d.guide, d.failed = agentPageConnect, agent.ID, err
+			d.few = fewAgentTools(command) // in the steps too
 			if !d.open {
 				a.notify("error", trf("%s could not be connected", agent.Name), agentFailureText(err))
 			}

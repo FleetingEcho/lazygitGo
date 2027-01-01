@@ -77,6 +77,8 @@ var agentToolWords = map[string]string{
 	"prepare_hook":           "Fill in a new hook",
 	"ask_user":               "Ask you a question",
 	"ask_user_review":        "Ask you to approve changes or to request others",
+	"request_selection":      "Ask you to choose a commit, a file or lines",
+	"wait_for_user_action":   "Wait until you have resolved conflicts, committed or pushed",
 	"start_tour":             "Walk you through code or changes, step by step",
 	"add_annotation":         "Leave a note on lines of code",
 	"list_annotations":       "Read the notes on code, yours included",

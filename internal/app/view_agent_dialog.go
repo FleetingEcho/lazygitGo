@@ -236,13 +236,13 @@ func (a *app) agentConnectPage() {
 			ui.Text(tr("Agents on this computer")).Style(s.FontWeight(s.Bold))
 			agentMuted(tr("Start an agent again after you add it."))
 		})
-		ui.Row().Tooltip(tr("Fewer tools suit a model with a small context: it can show you pages, read pull requests, issues and CI logs, and ask you.")).Children(func() {
+		ui.Row().Tooltip(tr("Fewer tools leave the model more room and are enough for most: it can show you pages, read pull requests, issues and CI logs, and ask you. Agents you added before keep what they have.")).Children(func() {
 			segmentedChoice("Tools for the agents you add", []string{"All tools", "Fewer tools"}, func() int {
 				if d.few {
 					return 1
 				}
 				return 0
-			}, func(i int) { d.few = i == 1 })
+			}, func(i int) { d.few, d.chose = i == 1, true })
 		})
 	})
 	if !d.read {
@@ -301,7 +301,7 @@ func (a *app) agentTroubleView(agent agents.MCPAgent, trouble agentTrouble) {
 				}))
 			}
 			if trouble.repair {
-				navButton(tr("Repair")).Label(tr("Repair") + ": " + agent.Name).OnClick(handler(func() { a.connectAgent(agent) }))
+				navButton(tr("Repair")).Label(tr("Repair") + ": " + agent.Name).OnClick(handler(func() { a.repairAgent(agent) }))
 			}
 			iconButton("Dismiss", "", closeIcon, nil, func() { delete(a.agentDialog.trouble, agent.ID) })
 		})
@@ -323,7 +323,7 @@ func (a *app) agentCard(agent agents.MCPAgent) {
 		text, color, action = tr("Starts another copy of lazygitGo"), s.Palette.Warning, "Use this one"
 	case agentConnected:
 		text, color, action = a.agentLastUse(agent), s.Palette.Success, ""
-		if few != d.few {
+		if d.chose && few != d.few {
 			action = "Switch"
 		}
 	}
@@ -343,7 +343,13 @@ func (a *app) agentCard(agent agents.MCPAgent) {
 			if action == "Switch" {
 				tooltip = tr("Give it the tools chosen above")
 			}
-			navButton(tr(action)).Label(tr(action) + ": " + agent.Name).Tooltip(tooltip).Style(s.NoShrink(true)).OnClick(handler(func() { a.connectAgent(agent) }))
+			navButton(tr(action)).Label(tr(action) + ": " + agent.Name).Tooltip(tooltip).Style(s.NoShrink(true)).OnClick(handler(func() {
+				if standing == agentMoved || standing == agentOtherCopy {
+					a.repairAgent(agent)
+				} else {
+					a.connectAgent(agent, agentServerCommand(d.few))
+				}
+			}))
 		}
 		if standing == agentMissing {
 			return

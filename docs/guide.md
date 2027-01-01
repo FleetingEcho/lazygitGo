@@ -386,7 +386,13 @@ green while MCP is running. In the dialog:
 Before an agent's settings change, lazygitGo keeps a copy in `agent-backups` in its
 data folder, the last five for each agent. It then checks that nothing else in the
 settings changed. If anything did, or adding fails, it puts the settings back, stops,
-and shows you the steps to add it yourself. A file it cannot read is left alone.
+and shows you the steps to add it yourself. What the file had before it was put back is
+kept as a copy too, and a file that another program is just writing to is left alone, as
+is one it cannot read.
+
+An agent you add gets the common tools, which leave its model more room: they show pages,
+read pull requests, issues and CI, and ask you. Choose **All tools** above the list for
+the rest. Agents you added before keep what they have.
 
 You can then ask the agent, for example, to:
 
@@ -397,7 +403,9 @@ You can then ask the agent, for example, to:
   command log**);
 - read a pull request with its open review threads, an issue, how CI went for a
   branch or commit, or why a check failed, and wait for the checks to end;
-- open the conflicts of a merge or rebase for you to resolve;
+- open the conflicts of a merge or rebase for you to resolve, and go on when you have,
+  or when you have committed or pushed;
+- let you choose a commit, a file or lines on the page, which you hand over with a button;
 - find which of your repositories has a branch or uncommitted files, or where you
   committed last (needs **Let agents and AI chats search the Workbench**). It covers
   the repositories in your Workbench, and gives names, branches and commit subjects,

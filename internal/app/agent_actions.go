@@ -51,8 +51,9 @@ const (
 	agentGroupWorkbench = "workbench"
 )
 
-// agentGroupsCommon are those most agents need, for a model with little room.
-var agentGroupsCommon = []string{agentGroupShow, agentGroupFind, agentGroupAsk}
+// agentGroupsCommon are those most agents need, with a tool of another group:
+// the definitions of all take room in the model's context.
+var agentGroupsCommon = []string{agentGroupShow, agentGroupFind, agentGroupAsk, "get_selection"}
 
 var agentGroups = []string{agentGroupShow, agentGroupFind, agentGroupWorkbench, agentGroupApp, agentGroupLogs, agentGroupGuard, agentGroupPrepare, agentGroupAsk}
 
@@ -474,6 +475,20 @@ func agentActions() []agentAction {
 			input: agentInput([]string{"title"}, map[string]any{
 				"title": agentText("What was changed."), "detail": agentText("What to look at."),
 				"base": agentText("Compare from this ref. The uncommitted changes are shown if left out."), "head": agentText("To this ref. HEAD if left out."), "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "request_selection", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: requestSelectionAction,
+			help: "Ask the user to choose a commit, a file or lines of code in the app, and to hand the choice over, when you would have to guess which one they mean. get_task returns it.",
+			input: agentInput([]string{"kind", "question"}, map[string]any{
+				"kind": map[string]any{"type": "string", "enum": agentPickKinds}, "question": agentText("What to choose, and what for."), "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "wait_for_user_action", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: waitForUserAction,
+			help: "Ask the user to do something in the repository and wait until it is done: resolve all conflicts, end the merge or rebase, commit, or push the branch. Open the page for it first. get_task returns how it stands then. outcome unchanged: a merge or rebase was given up. dismissed: they will not do it.",
+			input: agentInput([]string{"action"}, map[string]any{
+				"action": map[string]any{"type": "string", "enum": agentWaitActions}, "message": agentText("What you ask them to do."), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{

@@ -30,7 +30,8 @@ const mcpUsage = `usage:
       let a coding agent use the open window, over MCP on its standard input
       and output. Agents start it themselves; MCP at the bottom of the home page
       adds it to them, and has the switch that allows it.
-      common is show,find,ask: fewer tools, for a model with a small context.
+      common is show,find,ask and get_selection: fewer tools, which is what
+      MCP on the home page adds unless you choose all.
 `
 
 const mcpInstructions = "lazygitGo is a Git app the user has open on this computer. " +
@@ -77,13 +78,13 @@ func runMCPCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) (co
 	groups := agentGroups
 	if given, ok := words.last("tools"); ok {
 		groups = strings.FieldsFunc(given, func(r rune) bool { return r == ',' || r == ' ' })
-		if at := slices.Index(groups, "common"); at >= 0 {
-			groups = slices.Replace(groups, at, at+1, agentGroupsCommon...)
-		}
 		for _, group := range groups {
-			if !slices.Contains(agentGroups, group) {
+			if group != "common" && !slices.Contains(agentGroups, group) {
 				return wrong("there is no group of tools " + group + " (expected " + strings.Join(agentGroups, ", ") + ")")
 			}
+		}
+		if at := slices.Index(groups, "common"); at >= 0 {
+			groups = slices.Replace(groups, at, at+1, agentGroupsCommon...)
 		}
 	}
 	data, err := datadir.ResolveDataDir("")
@@ -115,7 +116,7 @@ func newAgentBridge(data string) agentBridge {
 func (b agentBridge) server(groups []string) *mcpserver.Server {
 	var name atomic.Pointer[string]
 	server := agentServer(mcpInstructions, func(action agentAction) bool {
-		return action.group == agentGroupTasks || slices.Contains(groups, action.group)
+		return action.group == agentGroupTasks || slices.Contains(groups, action.group) || slices.Contains(groups, action.name)
 	}, func(ctx context.Context, tool string, arguments json.RawMessage) agentAnswer {
 		from := b
 		if client := name.Load(); client != nil {
