@@ -199,8 +199,12 @@ func TestCommandLineDialogInstallsTheCommand(t *testing.T) {
 	if err := tt.Click("Install the lazygitGo terminal command"); err != nil {
 		t.Fatal(err)
 	}
-	// The install runs off the UI thread and reports back.
-	updated.waitForUpdate(t)
+	// The install runs off the UI thread and reports back, maybe after others do.
+	installed := func() bool {
+		_, done := tt.Find("Reinstall the lazygitGo terminal command")
+		return done
+	}
+	terminalsWait(t, tt, updated, "the command to be installed", installed)
 	frames()
 	if target, err := os.Readlink(command); err != nil || target != launcher {
 		t.Fatalf("the command links to %q (%v), want this app's launcher %q", target, err, launcher)
@@ -231,7 +235,7 @@ func TestCommandLineDialogInstallsTheCommand(t *testing.T) {
 	if err := tt.Click("Install the lazygitGo terminal command"); err != nil {
 		t.Fatal(err)
 	}
-	updated.waitForUpdate(t)
+	terminalsWait(t, tt, updated, "the command to be installed again", installed)
 	frames()
 	if target, err := os.Readlink(command); err != nil || target != launcher {
 		t.Fatalf("reinstalling left the command linking to %q (%v), want %q", target, err, launcher)
