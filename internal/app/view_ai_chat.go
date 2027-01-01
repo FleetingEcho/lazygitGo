@@ -1272,7 +1272,8 @@ func (sh *shell) aiRepoOpen(repo string) bool {
 }
 
 // aiModelNote says that the model of a chat is gone, or that what was said with one
-// service goes to another with the next question.
+// service goes to another with the next question, also where only the address of
+// the service was changed.
 func (sh *shell) aiModelNote(chat *aiChat) {
 	type state struct {
 		gone       bool
@@ -1286,7 +1287,7 @@ func (sh *shell) aiModelNote(chat *aiChat) {
 		for _, entry := range slices.Backward(chat.Entries) {
 			if entry.Assistant {
 				before, _, _ := strings.Cut(entry.Model, "/")
-				if now, _, _ := strings.Cut(ref, "/"); before != now {
+				if now, _, _ := strings.Cut(ref, "/"); before != now || entry.Server != "" && entry.Server != aichat.Origin(service.Address) {
 					return state{name: service.Name, host: service.host()}
 				}
 				break
@@ -1318,15 +1319,18 @@ func (sh *shell) aiSeenChip(chat *aiChat) {
 		name string
 		off  bool
 	}
-	ui.DynamicOn(live(func() seen { _, name := sh.aiLookingAt(chat, false); return seen{name, chat.blind} }), func(now seen) {
+	ui.DynamicOn(live(func() seen { _, name := sh.aiLookingAt(chat, false); return seen{name, chat.Blind} }), func(now seen) {
 		if now.name == "" {
 			return
 		}
 		color, icon, tip := s.Palette.Accent, eyeIcon, tr("The model is told what you have on screen and selected. Press to leave it out.")
 		if now.off {
-			color, icon, tip = s.Palette.TextMuted, eyeOffIcon, tr("The model is not told what you have on screen. Press to tell it.")
+			color, icon, tip = s.Palette.TextMuted, eyeOffIcon, tr("The model is not told what you have on screen, nor what earlier questions had of it. Its own answers and the files it read stay in the chat. Press to tell it.")
 		}
-		chip := navButtonBase().Label(trf("Looking at: %s", now.name)).Tooltip(tip).OnClick(handler(func() { chat.blind = !chat.blind }))
+		chip := navButtonBase().Label(trf("Looking at: %s", now.name)).Tooltip(tip).OnClick(handler(func() {
+			chat.setBlind(!chat.Blind)
+			sh.saveAIChat(chat)
+		}))
 		chip.Style(s.Align(s.Center), s.Gap(5), s.Padding(3, 9), cornerRadius(999), s.Shrink(1), s.MinWidth(0), s.MaxWidth(190), s.Background(color.Alpha(0.14)))
 		chip.Children(func() {
 			ui.Icon(icon).Style(s.FontSize(12), s.TextColor(color), s.NoShrink(true))

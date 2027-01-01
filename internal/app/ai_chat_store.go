@@ -25,6 +25,9 @@ type aiEntry struct {
 	At time.Time `json:"at"`
 	// Model is the reference of the model that wrote it.
 	Model string `json:"model,omitempty"`
+	// Server is where that model was, as aichat.Origin writes it. Older entries
+	// have none.
+	Server string `json:"server,omitempty"`
 	// Seen is what the user was looking at, as told to the model, and SeenName
 	// how the chat shows it.
 	Seen     string `json:"seen,omitempty"`
@@ -54,6 +57,9 @@ type aiChat struct {
 	Since    int `json:"since,omitempty"`
 	Blank    int `json:"blank,omitempty"`
 	Unsigned int `json:"unsigned,omitempty"`
+	// Blind leaves out what the user is looking at, also what earlier questions
+	// had of it.
+	Blind bool `json:"blind,omitempty"`
 
 	aiChatNow
 }
@@ -67,16 +73,16 @@ type aiFound struct {
 
 // aiChatNow is what of a chat ends with the app.
 type aiChatNow struct {
-	draft string
-	found aiFound
-	// blind leaves out what the user is looking at.
-	blind  bool
+	draft  string
+	found  aiFound
 	state  int
 	queued uint64
 	// run changes with each start and stop, so that what comes late is known.
 	run     int
 	cancel  func()
 	partial string
+	// server is where the answer on its way comes from.
+	server string
 	// thinks says that the model is thinking, and at which tool is at work.
 	thinks  bool
 	at      string
@@ -145,6 +151,18 @@ func (c *aiChat) mend() {
 			c.Entries = slices.Insert(c.Entries, i+1, aiEntry{At: c.Entries[i].At})
 		}
 		c.Entries[i+1].Results = answerAll(calls, c.Entries[i+1].Results)
+	}
+}
+
+// setBlind says whether the model is told what the user looks at.
+func (c *aiChat) setBlind(blind bool) {
+	if c.Blind == blind {
+		return
+	}
+	c.Blind = blind
+	if slices.ContainsFunc(c.Entries, func(entry aiEntry) bool { return entry.Seen != "" }) {
+		// What the model thought was about messages that are others now.
+		c.Unsigned = len(c.Entries)
 	}
 }
 
@@ -264,7 +282,7 @@ func (c *aiChat) messages(ref string) []aichat.Message {
 				}
 			}
 		}
-		if entry.Seen != "" {
+		if entry.Seen != "" && !c.Blind {
 			message.Text = "<looking_at>" + entry.Seen + "</looking_at>\n\n" + message.Text
 		}
 		// Two turns of the user's in a row, after an answer that failed or was

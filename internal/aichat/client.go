@@ -64,6 +64,35 @@ var httpClient = &http.Client{
 	}(),
 }
 
+// How long a server may send nothing before its answer is given up. Any byte
+// counts, also those that only keep the connection. A model on the user's own
+// computer may have to be loaded first, and reads a long question slowly.
+var (
+	quietMost      = 5 * time.Minute
+	quietMostLocal = 20 * time.Minute
+)
+
+func (c Client) quiet() time.Duration {
+	if strings.HasPrefix(c.Base, "http://") && !Exposed(c.Base) {
+		return quietMostLocal
+	}
+	return quietMost
+}
+
+// heard is a body that tells of each time something came.
+type heard struct {
+	io.Reader
+	tell func()
+}
+
+func (h heard) Read(into []byte) (int, error) {
+	n, err := h.Reader.Read(into)
+	if n > 0 {
+		h.tell()
+	}
+	return n, err
+}
+
 // APIError is what a server said is wrong.
 type APIError struct {
 	Status  int
@@ -381,8 +410,22 @@ type Reply struct {
 }
 
 // Stream sends a request and gives the answer piece by piece. Calls are only
-// there when the model asked for them to be done: not in an answer cut short.
+// there when the model asked for them to be done: not in an answer cut short. A
+// server that goes quiet is not waited for without end.
 func (c Client) Stream(ctx context.Context, request Request, tell func(Piece)) (Reply, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	most := c.quiet()
+	timer := time.AfterFunc(most, func() { cancel(WentQuiet) })
+	defer timer.Stop()
+	reply, err := c.stream(ctx, request, tell, func() { timer.Reset(most) })
+	if err != nil && errors.Is(context.Cause(ctx), WentQuiet) {
+		return Reply{}, WentQuiet
+	}
+	return reply, err
+}
+
+func (c Client) stream(ctx context.Context, request Request, tell func(Piece), came func()) (Reply, error) {
 	address, err := c.ChatURL()
 	if err != nil {
 		return Reply{}, err
@@ -399,8 +442,10 @@ func (c Client) Stream(ctx context.Context, request Request, tell func(Piece)) (
 		return Reply{}, err
 	}
 	defer answer.Body.Close()
+	came()
+	from := heard{answer.Body, came}
 	if kind, _, _ := mime.ParseMediaType(answer.Header.Get("Content-Type")); kind == "application/json" || kind == "text/html" {
-		data, _ := io.ReadAll(io.LimitReader(answer.Body, errorLimit))
+		data, _ := io.ReadAll(io.LimitReader(from, errorLimit))
 		var failed struct {
 			Error json.RawMessage `json:"error"`
 		}
@@ -412,7 +457,7 @@ func (c Client) Stream(ctx context.Context, request Request, tell func(Piece)) (
 	if tell == nil {
 		tell = func(Piece) {}
 	}
-	lines := bufio.NewScanner(io.LimitReader(answer.Body, answerLimit))
+	lines := bufio.NewScanner(io.LimitReader(from, answerLimit))
 	lines.Buffer(nil, lineLimit)
 	for lines.Scan() {
 		data, ok := bytes.CutPrefix(lines.Bytes(), []byte("data:"))

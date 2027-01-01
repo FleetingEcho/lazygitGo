@@ -225,7 +225,7 @@ func (s *shell) sendAIChat(chat *aiChat, text string) bool {
 		return false
 	}
 	entry := aiEntry{Message: aichat.Message{Text: text}, At: time.Now()}
-	if seen, name := s.aiLookingAt(chat, true); seen != "" && !chat.blind {
+	if seen, name := s.aiLookingAt(chat, true); seen != "" && !chat.Blind {
 		entry.Seen, entry.SeenName = seen, name
 	}
 	chat.Model = ref
@@ -330,7 +330,7 @@ func (s *shell) endAIAnswer(chat *aiChat, err string) {
 		stopped = true
 	}
 	if strings.TrimSpace(chat.partial) != "" {
-		chat.Entries = append(chat.Entries, aiEntry{At: time.Now(), Model: chat.Model, Stopped: true, Message: aichat.Message{Assistant: true, Text: strings.TrimSpace(chat.partial)}})
+		chat.Entries = append(chat.Entries, aiEntry{At: time.Now(), Model: chat.Model, Server: chat.server, Stopped: true, Message: aichat.Message{Assistant: true, Text: strings.TrimSpace(chat.partial)}})
 		stopped = true
 	}
 	chat.cancel, chat.partial, chat.thinks, chat.at, chat.results = nil, "", false, "", nil
@@ -505,6 +505,10 @@ func (w *aiWork) ask() (reply aichat.Reply, limit int, err error) {
 				return
 			}
 			a, ref = w.shell.activeApp(), w.chat.Model
+			if !w.keyed {
+				// An answer stays with the server it began at.
+				w.chat.server = aichat.Origin(service.Address)
+			}
 			request = aichat.Request{Model: model.ID, System: aiInstructions(w.chat, model), Output: min(model.Output, aiOutputMost)}
 			if model.Tested != aiChatOnly {
 				request.Tools = aiToolList(aiTools(w.chat, settings))
@@ -581,7 +585,7 @@ func (w *aiWork) ask() (reply aichat.Reply, limit int, err error) {
 		chat.Cached += min(reply.Cached, reply.Input)
 		chat.Changed = time.Now()
 		if strings.TrimSpace(reply.Text) != "" || len(reply.Calls) > 0 {
-			chat.Entries = append(chat.Entries, aiEntry{Message: reply.Message, At: time.Now(), Model: chat.Model})
+			chat.Entries = append(chat.Entries, aiEntry{Message: reply.Message, At: time.Now(), Model: chat.Model, Server: chat.server})
 		}
 		w.shell.saveAIChat(chat)
 	})
@@ -631,7 +635,8 @@ func aiInstructions(chat *aiChat, model aiModel) string {
 	text.WriteString("You are the assistant inside lazygitGo, a desktop Git app. The user talks to you in a small window that floats beside their work. " +
 		"Answer in the user's language, briefly and to the point, in Markdown that reads well in a narrow window: short paragraphs and lists, no wide tables.\n\n")
 	if model.Tested == aiChatOnly {
-		text.WriteString("You have no tools in this chat: you cannot see the user's repositories or files. Say so when a question needs them, and do not guess what they hold.\n")
+		text.WriteString("You have no tools in this chat: you cannot look into the user's repositories or files. Say so when a question needs them, and do not guess what they hold.\n" +
+			"<looking_at> in a message is the one thing you get of them: what the user has on screen as they write, with the lines they selected, given by the app. They mean it with words such as \"this\", but it need not matter.\n")
 	} else {
 		text.WriteString("Look things up with your tools before you say something about the code, and name files as path:line. Never invent a commit, file or number.\n\n" +
 			"You can only read, and open things for the user. You cannot edit files, run commands, commit, push or change settings; say so when asked, and tell the user how to do it with Git or in the app. " +

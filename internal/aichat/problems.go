@@ -17,9 +17,10 @@ const (
 	BadAnswer     Problem = "The server's answer cannot be read."
 	BadCall       Problem = "The model called a tool in a way that cannot be read."
 	BrokeOff      Problem = "The answer broke off."
+	WentQuiet     Problem = "The server sent nothing for a long time, so the answer was stopped."
 	StoppedInside Problem = "The server stopped with an error."
 	SentElsewhere Problem = "The server sends to another address. It is not followed, because the key would go along."
 )
 
 // Problems are all of them, for the translations.
-var Problems = []Problem{NotAddress, NoScheme, SecretInside, QueryInside, OddKey, NoStream, BadList, BadAnswer, BadCall, BrokeOff, StoppedInside, SentElsewhere}
+var Problems = []Problem{NotAddress, NoScheme, SecretInside, QueryInside, OddKey, NoStream, BadList, BadAnswer, BadCall, BrokeOff, WentQuiet, StoppedInside, SentElsewhere}
