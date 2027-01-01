@@ -23,6 +23,8 @@ const (
 	aiChatRight, aiChatBelow  float32 = 18, 44
 	// The list beside the chat, which is never dragged narrower than that.
 	aiChatListW, aiChatListLeast float32 = 240, 180
+	// aiChatStripW is what stays of the list when it is folded.
+	aiChatStripW float32 = 52
 	// aiChatHeadH is the height of what is above the list and above the chat.
 	aiChatHeadH float32 = 54
 	aiChatEdge  float32 = 8
@@ -34,7 +36,7 @@ const (
 
 type aiChatView struct {
 	open, mini bool
-	// folded hides the list beside the chat.
+	// folded leaves a strip of the list beside the chat.
 	folded bool
 	// slide is how the list comes and goes, while the window is shown.
 	slide *aiListSlide
@@ -292,7 +294,7 @@ func (v *aiChatView) box(window ui.Size) (right, below, width, height float32) {
 	v.follow()
 	width, height = max(v.width, aiChatLeastW), max(v.height, aiChatLowH)
 	most := max(window.Width-2*aiChatEdge, 1)
-	alone, both := min(width, most), v.openWidth(window)
+	alone, both := min(width+aiChatStripW, most), v.openWidth(window)
 	width = alone + (both-alone)*v.listPart()
 	height = min(height, max(window.Height-2*aiChatEdge-float32(titleBarHeight), 1))
 	right = min(max(v.right, aiChatEdge), max(window.Width-width-aiChatEdge, aiChatEdge))
@@ -310,6 +312,11 @@ func (v *aiChatView) openWidth(window ui.Size) float32 {
 // its least.
 func (v *aiChatView) listRoom(width float32) float32 {
 	return max(min(v.list, width-aiChatLeastW), aiChatListLeast)
+}
+
+// sideWidth is how wide the list is now, or the strip that stays of it.
+func (v *aiChatView) sideWidth(window ui.Size) float32 {
+	return aiChatStripW + (v.listRoom(v.openWidth(window))-aiChatStripW)*v.listPart()
 }
 
 // aiListSlide has the window grow and shrink by its list.
@@ -409,12 +416,16 @@ func (sh *shell) aiChatPanel() {
 		return true
 	}))
 	box.Children(func() {
-		ui.Show(liveBool(func() bool { return !v.folded || v.sliding() }), func() {
+		ui.DynamicOn(live(func() bool { return v.folded && !v.sliding() }), func(strip bool) {
+			if strip {
+				sh.aiChatStrip()
+				return
+			}
 			// The list keeps its width and its place beside the chat: the edge of
 			// the window moves over it.
 			ui.Box().Style(s.NoShrink(true), s.Height(s.Fill), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
 				trackUI()
-				return s.Width(v.listRoom(v.openWidth(size.Get())) * v.listPart())
+				return s.Width(v.sideWidth(size.Get()))
 			})).Children(func() {
 				ui.Column().Role(ui.RoleGroup).Label(tr("Chats")).Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Background(s.Palette.Surface.Alpha(0.5)), s.Dynamic(func() s.Attr {
 					trackUI()
@@ -497,7 +508,7 @@ func (sh *shell) aiChatGrips(size ui.Reader[ui.Size]) {
 				if event.Button == 0 && !v.sliding() {
 					held, from = true, event.Window
 					v.right, v.below, width, height = v.box(size.Peek())
-					if list = 0; !v.folded {
+					if list = aiChatStripW; !v.folded {
 						list = v.listRoom(width)
 					}
 				}
@@ -560,9 +571,6 @@ func (sh *shell) aiChatHead(chat *aiChat) {
 	head := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(0, 10, 0, 14), s.Height(aiChatHeadH), s.Cursor(s.CursorGrab))
 	sh.aiDrag(head)
 	head.Children(func() {
-		ui.Show(liveBool(func() bool { return v.folded }), func() {
-			flatIconButton("Show the list of chats", "Show the list of chats", paneCollapsedIcon, 15, 4, nil, func() { sh.foldAIChats(false) })
-		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 			if chat == nil {
 				ui.Text(tr("AI chat")).Style(s.FontWeight(s.Bold))
@@ -614,10 +622,6 @@ func (sh *shell) aiChatHead(chat *aiChat) {
 		})
 		if chat != nil {
 			ui.Show(liveBool(func() bool { return len(chat.Entries) > 0 }), func() {
-				// Beside the list, the list has it.
-				ui.Show(liveBool(func() bool { return v.folded }), func() {
-					iconButton("New chat", "New chat", plusIcon, nil, func() { sh.newAIChat("") })
-				})
 				sh.aiChatMenu(chat, compactIconButton(navButtonBase()).Label(tr("More for this chat")))
 			})
 			iconButton("What it can do", "Everything it can do", hintIcon, nil, sh.openAIGuide)
@@ -759,6 +763,75 @@ func (sh *shell) aiChatListHead() {
 	ui.Divider()
 }
 
+// aiChatStrip is the list folded to the edge: a tile for each chat, in the color
+// of its repository, as the Terminals page has its workspaces.
+func (sh *shell) aiChatStrip() {
+	d := &sh.ai
+	ui.Column().Role(ui.RoleGroup).Label(tr("Folded list of chats")).Style(s.Width(aiChatStripW), s.NoShrink(true), s.Height(s.Fill), s.Background(s.Palette.Surface.Alpha(0.5))).Children(func() {
+		head := ui.Row().Style(s.Width(s.Fill), s.Height(aiChatHeadH), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorGrab))
+		sh.aiDrag(head)
+		head.Children(func() {
+			flatIconButton("Show the list of chats", "Show the list of chats", paneCollapsedIcon, 15, 4, nil, func() { sh.foldAIChats(false) })
+		})
+		ui.Divider()
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Align(s.Center), s.Gap(6), s.Padding(8, 0)).Children(func() {
+			flatIconButton("New chat", "New chat", plusIcon, 15, 4, nil, func() { sh.newAIChat("") })
+			flatIconButton("Search chats", "Search chats", searchIcon, 15, 4, nil, func() {
+				d.view.searching, d.view.query = true, ""
+				sh.foldAIChats(false)
+			})
+			ui.ScrollView().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
+					ui.For(live(func() []aiListRow {
+						return slices.DeleteFunc(d.rows(), func(row aiListRow) bool { return row.chat == nil })
+					}), func(row aiListRow) string { return row.chat.ID }, sh.aiChatTile)
+				})
+			})
+		})
+	})
+	ui.Box().Style(s.Width(1), s.Height(s.Fill), s.NoShrink(true), s.Background(s.Palette.Border))
+}
+
+func (sh *shell) aiChatTile(row aiListRow) {
+	chat, place := row.chat, tr("General")
+	color := s.Palette.Accent
+	if chat.Repo != "" {
+		place, color = repoName(chat.Repo), overviewRepoColor(chat.Repo)
+	}
+	dot, state := row.mark()
+	tile := navButtonBase().Label(row.name).Tooltip(joinWords(row.name, place) + "\n" + state).OnClick(handler(func() { sh.showAIChat(chat) }))
+	tile.Style(s.Width(36), s.Height(36), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(8), s.Hover(s.Background(s.Palette.SurfaceHover)))
+	if row.on {
+		tile.Style(s.Background(s.Palette.Accent.Alpha(0.18)))
+	}
+	tile.PopoverMenu(safeEvent(func(m *ui.Menu) { sh.aiChatItems(m, chat) }))
+	tile.Children(func() {
+		ui.Row().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), cornerRadius(6), s.Background(color)).Children(func() {
+			if letter := initialOf(row.name); letter != "" {
+				ui.Text(letter).Style(s.FontSize(13), s.FontWeight(s.Bold), s.TextColor(s.RGBA(255, 255, 255, 1)))
+			} else {
+				ui.Icon(discussionIcon).Style(s.FontSize(13), s.TextColor(s.RGBA(255, 255, 255, 1)))
+			}
+		})
+		if row.state == aiQueued || row.state == aiAnswering || row.unread {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Right(3), s.Bottom(3), s.Width(9), s.Height(9), cornerRadius(5), s.BorderWidth(1), s.BorderColor(s.Palette.Background), s.Background(dot))
+		}
+	})
+}
+
+// mark is the color of a chat's dot, and how it stands in words.
+func (row aiListRow) mark() (s.Color, string) {
+	switch {
+	case row.state == aiQueued:
+		return s.Palette.Accent.Alpha(0.5), tr("Waits")
+	case row.state == aiAnswering:
+		return s.Palette.Accent, tr("Answers")
+	case row.unread:
+		return s.Palette.Warning, tr("Answered")
+	}
+	return s.Palette.TextMuted.Alpha(0.35), row.when
+}
+
 // aiChatSearch is the field that narrows the list. Enter opens the first chat
 // it found, Escape ends the search.
 func (sh *shell) aiChatSearch() {
@@ -832,15 +905,7 @@ func (sh *shell) aiChatRow(row aiListRow) {
 		open := navButtonBase().Label(row.name).OnClick(handler(func() { sh.showAIChat(chat) }))
 		open.Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(7, 0, 7, 8), s.Justify(s.Start))
 		open.Children(func() {
-			color, state := s.Palette.TextMuted.Alpha(0.35), row.when
-			switch {
-			case row.state == aiQueued:
-				color, state = s.Palette.Accent.Alpha(0.5), tr("Waits")
-			case row.state == aiAnswering:
-				color, state = s.Palette.Accent, tr("Answers")
-			case row.unread:
-				color, state = s.Palette.Warning, tr("Answered")
-			}
+			color, state := row.mark()
 			ui.Box().Style(s.Width(7), s.Height(7), s.NoShrink(true), cornerRadius(4), s.Background(color))
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text(row.name).Style(s.SingleLine(true))

@@ -74,9 +74,25 @@ func TestAIChatListIsSearchedResizedAndRemembered(t *testing.T) {
 	chat := v.width
 	w.click("Hide the list of chats")
 	w.screenshot("list-hidden")
-	if _, _, now, _ := v.box(size); now != chat {
-		t.Errorf("without the list it is %v wide, not %v", now, chat)
+	if _, _, now, _ := v.box(size); now != chat+aiChatStripW {
+		t.Errorf("with the list folded it is %v wide, and the chat %v", now, chat)
 	}
+	// Each chat has a tile on the strip, which opens it.
+	if !w.sees("Folded list of chats") || w.s.ai.current != retry {
+		t.Fatal("no strip stays of the list")
+	}
+	w.click("Who wrote this?")
+	w.frame()
+	if w.s.ai.current == retry || !v.folded {
+		t.Error("the tile does not open its chat")
+	}
+	w.click("Search chats")
+	w.frame()
+	if v.folded || !v.searching {
+		t.Error("the strip does not lead to the search")
+	}
+	w.click("Hide the list of chats")
+	w.frame()
 	again := func() {
 		v.placed, v.folded, v.list, v.width = false, false, 0, 0
 		w.s.placeAIChat()
@@ -151,7 +167,7 @@ func TestAIChatListSlides(t *testing.T) {
 		t.Errorf("it went away in %d steps", steps)
 	}
 	w.frame()
-	if now := edge(); now.W > open.W-list.W+2 || w.sees("Begin a new chat") {
+	if now := edge(); now.W > open.W-list.W+aiChatStripW+2 || w.sees("Begin a new chat") {
 		t.Errorf("without the list it is %.0f wide, from %.0f", now.W, open.W)
 	}
 	// Turned around on the way it goes on from there.

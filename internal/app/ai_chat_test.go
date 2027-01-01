@@ -522,6 +522,7 @@ func TestAIChatIsMovedResizedAndRemembered(t *testing.T) {
 	corner = ui.Point{X: corner.X - 198, Y: corner.Y - 58}
 	w.tt.Drag(corner, ui.Point{X: corner.X - 100, Y: corner.Y - 50})
 	w.frame()
+	width -= aiChatStripW // the rest is the chat's
 	if v.width != width+100 || v.height != height+50 {
 		t.Errorf("%v x %v from %v x %v", v.width, v.height, width, height)
 	}
