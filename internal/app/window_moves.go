@@ -65,10 +65,10 @@ func (s *shell) otherWindows() []*shell {
 	return slices.Concat(s.windows[at+1:], s.windows[:at])
 }
 
-// canLeaveForNewWindow says that a tab can go to a window of its own: not the
-// picker, which every window has, nor one that is alone already.
+// canLeaveForNewWindow says that a tab can go to a window of its own: not one
+// that is alone already.
 func (s *shell) canLeaveForNewWindow(t *tab) bool {
-	return s.indexOf(t) >= 0 && !t.isHome() && len(s.tabs) > 1
+	return s.indexOf(t) >= 0 && len(s.tabs) > 1
 }
 
 // newWindowArgument asks for another window when the app is started while it
@@ -156,12 +156,13 @@ func (s *shell) windowName() string {
 	return t.title()
 }
 
-// tabWindowItems offers to move a tab to a new window, or to one that is open.
+// tabWindowItems offers to move a tab to a new window, or to one that is open,
+// which has a picker of its own.
 func (s *shell) tabWindowItems(m *ui.Menu, t *tab) {
 	m.Item(tr("Move tab to new window")).OnClick(handler(func() { s.moveToNewWindow(t) })).
 		Disabled(!s.canLeaveForNewWindow(t))
 	others := s.otherWindows()
-	if len(others) == 0 {
+	if len(others) == 0 || t.isHome() {
 		return
 	}
 	m.Submenu(tr("Move tab to window"), func(m *ui.Menu) {

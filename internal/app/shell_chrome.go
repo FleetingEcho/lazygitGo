@@ -609,6 +609,8 @@ func (s *shell) tabMenu(m *ui.Menu, t *tab, services uiServices) {
 		}
 		item(label, func() { s.togglePin(t) })
 		m.Separator()
+	}
+	if t.repository() || t.ownPage() || t.isHome() {
 		s.tabWindowItems(m, t)
 		m.Separator()
 	}

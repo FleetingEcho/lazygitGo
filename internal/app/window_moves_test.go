@@ -31,11 +31,37 @@ func TestATabGetsAWindowOfItsOwn(t *testing.T) {
 		t.Fatalf("opened %d windows", len(opened))
 	}
 
-	// Alone in its window, or a picker, it stays.
+	// Alone in its window it stays.
 	opened[0].moveToNewWindow(moved)
-	w.first.moveToNewWindow(w.first.tabs[0])
-	if len(opened) != 1 || opened[0].indexOf(moved) != 0 || !w.first.tabs[0].isHome() {
+	if len(opened) != 1 || opened[0].indexOf(moved) != 0 {
 		t.Fatal("a tab that cannot leave got a window")
+	}
+}
+
+func TestHomeGetsAWindowOfItsOwn(t *testing.T) {
+	w := newTwoWindows(t)
+	w.second.windowSlot = 1
+	var opened []*shell
+	besideSeam(w.first, &opened)
+	home := w.first.tabs[0]
+	if err := w.firstUI.RightClick("Home"); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if w.firstUI.HasText("Move tab to window") {
+		t.Error("the menu offers another window, which has a Home")
+	}
+	if err := w.firstUI.Click("Move tab to new window"); err != nil {
+		t.Fatal(err)
+	}
+	w.settle()
+	if len(opened) != 1 || opened[0].activeTab() != home || !opened[0].isFront() || w.first.indexOf(home) >= 0 || len(w.first.tabs) != 2 {
+		t.Fatalf("opened %d windows, the first has %q", len(opened), w.first.tabTitles())
+	}
+	// The first makes itself another as it is asked for one.
+	w.first.showHome()
+	if len(w.first.tabs) != 3 || !w.first.activeTab().isHome() || w.first.activeTab() == home {
+		t.Fatalf("the first window has %q", w.first.tabTitles())
 	}
 }
 
@@ -79,8 +105,8 @@ func TestThePaletteMovesTheTabToTheNextWindow(t *testing.T) {
 		t.Fatal("a repository's tab cannot move")
 	}
 	w.first.activate(0)
-	if state("tabs/next-window").Enabled || state("tabs/new-window").Enabled {
-		t.Fatal("the picker can move")
+	if state("tabs/next-window").Enabled || !state("tabs/new-window").Enabled {
+		t.Fatal("the picker goes to a new window, and to no other")
 	}
 }
 
