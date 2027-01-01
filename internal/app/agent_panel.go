@@ -187,12 +187,12 @@ func (s *shell) terminalInUse() string {
 
 // panelBusy says that a page opening in the panel now would be in the user's way.
 // One that changes beside the terminal they write in is not, as the keyboard stays.
-func (s *shell) panelBusy(c *agentCall, t *tab) bool {
+func (s *shell) panelBusy(c *agentCall, t *tab, page agentPage) bool {
 	a := s.activeApp()
 	if a == nil || c.asked {
 		return false
 	}
-	if s.agentWouldCover(c, t) {
+	if s.agentWouldCover(c, t, page) {
 		return true
 	}
 	if !s.activeTab().isTerminals() {
@@ -211,19 +211,19 @@ func (s *shell) panelBusy(c *agentCall, t *tab) bool {
 	}
 	// A repository that the user or a chat of theirs pinned stays.
 	pinned := card.pinned != nil && card.pinned != s.agents.pinned && card.pinned != t
-	return pinned || card.app.cardFocused() || card.app.dialogOpen(true, false)
+	return pinned || card.app.cardFocused() || s.covered(card.app, page.settings)
 }
 
 // terminalBusy is panelBusy for a change of the terminal in use, which takes the
 // keyboard along.
-func (s *shell) terminalBusy(c *agentCall) bool {
+func (s *shell) terminalBusy(c *agentCall, page agentPage) bool {
 	a := s.activeApp()
 	if a == nil || c.asked {
 		return false
 	}
 	card := s.terminals.card.app
 	switch {
-	case s.agentWouldCover(c, nil), card != nil && (card.cardFocused() || card.dialogOpen(true, false)):
+	case s.agentWouldCover(c, nil, page), card != nil && (card.cardFocused() || s.covered(card, false)):
 		return true
 	case s.activeTab().isTerminals(), a.terminalFocused():
 		return !s.callerInUse(c.who) || time.Since(a.typedAt) < agentKeyPause
@@ -549,8 +549,11 @@ func showTerminalAction(c *agentCall) (any, error) {
 		if err != nil {
 			return err
 		}
-		if a := window.activeApp(); a == nil || a.dialogOpen(true, false) {
-			return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+		if a := window.activeApp(); a == nil || window.covered(a, false) {
+			return errAgentCovered()
+		}
+		for _, page := range window.pagesInFront() {
+			page.closeAgentHistory()
 		}
 		if entry.key != window.terminalInUse() {
 			from := window.placeNow()

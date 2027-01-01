@@ -1859,7 +1859,10 @@ func quietButton(pad float32) ui.Element {
 
 // modalOverlay shows an overlay while the app's state says so.
 func modalOverlay(shown func() bool, content func()) {
-	ui.Show(live(shown), func() { ui.Overlay(content) })
+	ui.Show(live(shown), func() {
+		countModal()
+		ui.Overlay(content)
+	})
 }
 
 // modalBackdrop is the dimmed, input-blocking ground a dialog centers on.

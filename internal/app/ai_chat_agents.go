@@ -219,8 +219,8 @@ func goToAgentAction(c *agentCall) (any, error) {
 		if err != nil {
 			return err
 		}
-		if a := window.activeApp(); a != nil && a.dialogOpen(true, false) {
-			return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+		if a := window.activeApp(); window.covered(a, false) {
+			return errAgentCovered()
 		}
 		result.Shown, result.State = window.terminals.agentLabel(entry), window.terminals.status[entry.pid].mark().state()
 		writing := window.ai.view.writing()

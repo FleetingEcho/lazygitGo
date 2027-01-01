@@ -534,8 +534,8 @@ func (s *shell) showWorkbenchFor(c *agentCall, page agentPage, words string, fil
 	at := slices.IndexFunc(s.allTabs(), (*tab).isWorkbench)
 	if at >= 0 {
 		t := s.allTabs()[at]
-		if s = s.windowOf(t); t.app.dialogOpen(true, false) {
-			return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+		if s = s.windowOf(t); s.covered(t.app, false) {
+			return errAgentCovered()
 		}
 	}
 	from := s.placeNow()

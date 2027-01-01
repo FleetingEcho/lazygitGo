@@ -185,6 +185,25 @@ func (t *agentTask) answer() agentAnswer {
 	return answer
 }
 
+// errAgentFull is the refusal of a call beyond agentTasksMost.
+var errAgentFull = &agentError{Code: "rate_limited", Message: "4 of your calls are still running; wait for one of them, or cancel it"}
+
+// beginInTurn is begin for a caller that makes many calls at once, as models do
+// that write a program of them: one too many waits for its turn until end.
+func (d *agentDesk) beginInTurn(gone context.Context, end time.Time, s *shell, action agentAction, who agentCaller, args json.RawMessage) (*agentTask, *agentError) {
+	for {
+		t, failure := d.begin(s, action, who, args)
+		if failure != errAgentFull || time.Until(end) < time.Second {
+			return t, failure
+		}
+		select {
+		case <-gone.Done():
+			return nil, failure
+		case <-time.After(30 * time.Millisecond):
+		}
+	}
+}
+
 // begin starts an action, or finds the same one of the same caller still at it.
 func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args json.RawMessage) (*agentTask, *agentError) {
 	key := who.Session + "\x00" + action.name + "\x00" + string(args)
@@ -210,7 +229,7 @@ func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args js
 		return nil, &agentError{Code: "rate_limited", Message: "4 of your calls already wait for the user; get_task tells when they answered one, or cancel_task takes one back"}
 	}
 	if busy >= agentTasksMost {
-		return nil, &agentError{Code: "rate_limited", Message: "4 of your calls are still running; wait for one of them, or cancel it"}
+		return nil, errAgentFull
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), action.limit)
 	t := &agentTask{id: rand.Text(), key: key, action: action.name, caller: who, cancel: cancel,
@@ -361,7 +380,7 @@ func (s *shell) answerAgent(gone context.Context, ask agentRequest) agentAnswer 
 	case action.run == nil:
 		return s.agents.answerAboutTask(gone, ask, end)
 	}
-	t, failure := s.agents.begin(s, action, ask.Caller, ask.Args)
+	t, failure := s.agents.beginInTurn(gone, end, s, action, ask.Caller, ask.Args)
 	if failure != nil {
 		return agentAnswer{Status: agentFailed, Error: failure}
 	}

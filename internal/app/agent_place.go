@@ -342,6 +342,8 @@ type agentPage struct {
 	// whole is the repository on any page, beside one for the folder panel, and
 	// terminal a shell.
 	whole, beside, terminal bool
+	// settings says that it is a page of the settings.
+	settings bool
 }
 
 // show opens a page of a repository once the user is free for it, and says where.
@@ -408,30 +410,41 @@ func (c *agentCall) checkPage(t *tab, page agentPage) error {
 func (c *agentCall) inTheWay(t *tab, page agentPage) bool {
 	switch {
 	case page.beside:
-		return c.frontWindow().panelBusy(c, t)
+		return c.frontWindow().panelBusy(c, t, page)
 	case page.terminal:
-		return c.frontWindow().terminalBusy(c)
+		return c.frontWindow().terminalBusy(c, page)
 	}
-	return c.shell.userBusy(c, t)
+	return c.shell.userBusy(c, t, page)
 }
 
 // whenFree runs open at once, or when the user accepts it where they are in the
 // middle of something. tab is where it leads, nil for a new one.
 func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
 	var chosen chan error
+	var agreed chan struct{}
 	var withdraw func()
 	desk := &c.shell.agents
 	err := c.onMain(func() error {
 		if !c.inTheWay(t, page) {
 			return open()
 		}
-		chosen = make(chan error, 1)
+		chosen, agreed = make(chan error, 1), make(chan struct{}, 1)
+		offer := appToast{id: "agent-show:" + c.task.id, kind: "info", timeout: agentUserWait, keepTimeout: true,
+			title: c.named("%s wants to show you: %s", "A coding agent wants to show you: %s", tr(page.name))}
 		accept := func() {
 			desk.mu.Lock()
 			waiting := c.task.open != nil && !c.task.ended
 			c.task.open = nil
 			desk.mu.Unlock()
-			if waiting && c.ctx.Err() == nil {
+			switch {
+			case !waiting || c.ctx.Err() != nil:
+			case c.coveredFor(t, page):
+				// What they have open is theirs to close.
+				later := offer
+				later.description = tr("It opens once you close what is open now.")
+				c.shell.tellForAgent(later, "")
+				agreed <- struct{}{}
+			default:
 				chosen <- open()
 				c.shell.invalidate()
 			}
@@ -439,11 +452,9 @@ func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
 		desk.mu.Lock()
 		c.task.open = accept
 		desk.mu.Unlock()
-		withdraw = c.shell.tellForAgent(appToast{
-			id: "agent-show:" + c.task.id, kind: "info", title: c.named("%s wants to show you: %s", "A coding agent wants to show you: %s", tr(page.name)),
-			description: page.words(), action: "Show", onAction: func() { c.shell.request(accept) },
-			timeout: agentUserWait, keepTimeout: true,
-		}, c.task.id)
+		first := offer
+		first.description, first.action, first.onAction = page.words(), "Show", func() { c.shell.request(accept) }
+		withdraw = c.shell.tellForAgent(first, c.task.id)
 		return nil
 	})
 	if chosen == nil {
@@ -462,6 +473,15 @@ func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
 			desk.set(c.task, agentRunning, nil, nil)
 		}
 		return err
+	case <-agreed:
+		if err := c.uncovered(t, page); err != nil {
+			return err
+		}
+		if err := c.onMain(open); err != nil {
+			return err
+		}
+		desk.set(c.task, agentRunning, nil, nil)
+		return nil
 	case <-time.After(agentUserWait + time.Second):
 		return agentFail(agentTimedOut, "the user did not open it; nothing was shown")
 	case <-c.ctx.Done():
@@ -477,13 +497,13 @@ func (p agentPage) words() string {
 }
 
 // userBusy says that a page opening by itself now would be in the user's way.
-func (s *shell) userBusy(c *agentCall, t *tab) bool {
+func (s *shell) userBusy(c *agentCall, t *tab, page agentPage) bool {
 	active := s.activeTab()
 	a := s.activeApp()
 	if a == nil || c.asked {
 		return false
 	}
-	if s.agentWouldCover(c, t) {
+	if s.agentWouldCover(c, t, page) {
 		return true
 	}
 	switch {
@@ -499,10 +519,10 @@ func (s *shell) userBusy(c *agentCall, t *tab) bool {
 
 // agentWouldCover says that the window is out of sight or has something open over the
 // page, or that another agent has just shown a page in it.
-func (s *shell) agentWouldCover(c *agentCall, t *tab) bool {
+func (s *shell) agentWouldCover(c *agentCall, t *tab, page agentPage) bool {
 	a, d := s.activeApp(), &s.agents
 	return s.activityNow() == windowHidden || s.palette.open || s.activity.open ||
-		a.dialogOpen(true, false) || t != nil && t.app != a && t.app.dialogOpen(true, false) ||
+		s.covered(a, page.settings) || t != nil && t.app != a && s.covered(t.app, page.settings) ||
 		d.jumper != "" && d.jumper != c.who.Session && time.Since(d.jumped) < agentTurn
 }
 
@@ -535,8 +555,8 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 		return agentFail("repo_not_found", "the repository was closed")
 	}
 	a := t.app
-	if a.dialogOpen(true, false) {
-		return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+	if s.covered(a, page.settings) {
+		return errAgentCovered()
 	}
 	from := s.placeNow()
 	if c.from != nil {
@@ -552,6 +572,9 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 	} else if shell := a.activeTerminal(); shell != nil && s.activeTab() == t &&
 		(a.terminalPageShown() || a.term.panelOpen && a.term.percent >= 100) {
 		session = shell.id
+	}
+	for _, page := range append(s.pagesInFront(), a) {
+		page.closeAgentHistory()
 	}
 	if panel == nil && s.activeTab() != t {
 		s.activateTab(t)
@@ -642,6 +665,8 @@ type agentPlace struct {
 	// nil away from the Terminals page.
 	terminal string
 	panel    *panelPlace
+	// history is one an agent had opened over the page.
+	history historyPlace
 }
 
 func (s *shell) placeNow() agentPlace {
@@ -662,7 +687,7 @@ func placeOf(t *tab) agentPlace {
 		return place
 	}
 	a := place.tab.app
-	place.section = a.workspaceTab
+	place.section, place.history = a.workspaceTab, a.agentHistoryNow()
 	place.commit = commitHashAt(a.visibleCommits(), a.selectedCommit)
 	place.row, _ = a.commitList.Visible()
 	place.graph = commitQuery{applied: a.graphFilter.applied, all: a.graphFilter.all, defaulted: a.graphFilter.defaulted, pending: a.graphFilter.pending}
@@ -678,7 +703,7 @@ func placeOf(t *tab) agentPlace {
 
 // same says that going from one place to the other would change nothing to see.
 func (p agentPlace) same(other agentPlace) bool {
-	if p.tab != other.tab || p.section != other.section || p.terminal != other.terminal || (p.panel == nil) != (other.panel == nil) {
+	if p.tab != other.tab || p.section != other.section || p.history != other.history || p.terminal != other.terminal || (p.panel == nil) != (other.panel == nil) {
 		return false
 	}
 	if p.panel != nil {
@@ -745,6 +770,9 @@ func (s *shell) leaveAgentPage() {
 			s.offerBack(trail[len(trail)-1])
 		}
 	}()
+	for _, page := range s.pagesInFront() {
+		page.closeAgentHistory()
+	}
 	s.activateTab(to.tab)
 	a := to.tab.app
 	if to.panel != nil {
@@ -770,6 +798,9 @@ func (s *shell) leaveAgentPage() {
 
 func (a *app) returnTo(to agentPlace) {
 	a.setWorkspaceTab(to.section)
+	if to.history.file != "" {
+		defer a.openAgentHistory(to.history)
+	}
 	if graph := &a.graphFilter; !commitFiltersEqual(graph.applied, to.graph.applied) || graph.all != to.graph.all {
 		graph.reset()
 		graph.applied, graph.draft = to.graph.applied, to.graph.applied

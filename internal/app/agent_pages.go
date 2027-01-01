@@ -290,7 +290,7 @@ func showFileHistoryAction(c *agentCall) (any, error) {
 			if result.File, err = agentPath(a.snapshot.Root, args.File); err != nil {
 				return err
 			}
-			a.openFileHistory(result.File)
+			a.openAgentHistory(historyPlace{file: result.File})
 			token = a.fileHistoryToken
 			return nil
 		},
@@ -353,7 +353,7 @@ func showLineHistoryAction(c *agentCall) (any, error) {
 			if result.File, err = agentPath(a.snapshot.Root, args.File); err != nil {
 				return err
 			}
-			a.openLineHistoryAt(result.File, args.First, args.Last, ref)
+			a.openAgentHistory(historyPlace{result.File, args.First, args.Last, ref})
 			token = a.lineHistory.token
 			return nil
 		},
@@ -589,8 +589,8 @@ func showPageAction(c *agentCall) (any, error) {
 		// Settings are the app's, and need no repository.
 		return shownPage{Page: page.id}, c.onMain(func() error {
 			a := c.frontWindow().activeApp()
-			if a == nil || a.dialogOpen(true, false) && !a.settingsUI.open {
-				return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+			if a == nil || c.frontWindow().covered(a, true) {
+				return errAgentCovered()
 			}
 			page.open(a)
 			c.frontWindow().invalidate()
@@ -598,7 +598,7 @@ func showPageAction(c *agentCall) (any, error) {
 		})
 	}
 	_, root, err := c.show(args.Repo, agentPage{
-		name: page.name, note: args.Note, section: page.section,
+		name: page.name, note: args.Note, section: page.section, settings: page.part != "",
 		open: func(a *app) error {
 			if page.open != nil {
 				page.open(a)

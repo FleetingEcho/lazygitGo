@@ -301,8 +301,8 @@ func (c *agentCall) ask(name, note, hint string, open func(*app) error, gone fun
 	}
 	err := c.whenFree(active, agentPage{name: name, note: note}, func() error {
 		a, err := c.settingsApp()
-		if err == nil && a.dialogOpen(true, false) {
-			err = agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+		if err == nil && c.frontWindow().covered(a, false) {
+			err = errAgentCovered()
 		}
 		if err == nil {
 			err = open(a)

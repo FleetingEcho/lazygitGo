@@ -692,6 +692,7 @@ type app struct {
 	cockpit        cockpitUIState
 	changeRequests changeRequestsUIState
 	issues         issuesUIState
+	agentHistory   agentHistory
 	// lastRemoteContainers is the tab of the remote dialog used last.
 	lastRemoteContainers bool
 	// listPlaces and listContainersAt replace the engines' contexts in tests.

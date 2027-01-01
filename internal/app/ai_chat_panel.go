@@ -151,8 +151,8 @@ func switchFolderPanelAction(c *agentCall) (any, error) {
 func (c *agentCall) turnPanelTo(place string, follow, goThere bool) (window *shell, t *tab, err error) {
 	if err = c.onMain(func() (err error) {
 		if window = c.frontWindow(); goThere && !window.activeTab().isTerminals() {
-			if a := window.activeApp(); a != nil && a.dialogOpen(true, false) {
-				return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
+			if a := window.activeApp(); window.covered(a, false) {
+				return errAgentCovered()
 			}
 			entry, called := window.callerTerminal(c.who)
 			window.showTerminals()
