@@ -116,7 +116,7 @@ func agentActions() []agentAction {
 				"context": agentText("Docker context or Podman connection."),
 				"host":    agentText("SSH host, instead of name."), "user": agentText(""),
 				"port": map[string]any{"type": "integer", "minimum": 1, "maximum": 65535},
-				"path": agentText("Full path there. A container's working directory if left out."), "note": agentText(agentNoteHelp),
+				"path": agentText("Full path there. A container's working directory if left out."), "where": agentWhereInput(), "note": agentText(agentNoteHelp),
 			}),
 		},
 		{
@@ -127,8 +127,8 @@ func agentActions() []agentAction {
 				"head": agentText("The newer side. HEAD if left out; \"working-tree\" for the files as they are."),
 				"mode": map[string]any{"type": "string", "enum": []string{"since_diverged", "exact"},
 					"description": "since_diverged (default): what head changed since it left base, as a pull request shows. exact: every difference."},
-				"file": agentText("Changed file to select."),
-				"note": agentText(agentNoteHelp),
+				"file":  agentText("Changed file to select."),
+				"where": agentWhereInput(), "note": agentText(agentNoteHelp),
 				"repo": agentText(agentRepoHelp),
 			}),
 		},
@@ -138,8 +138,8 @@ func agentActions() []agentAction {
 			input: agentInput(nil, map[string]any{
 				"branch": agentText("Only this branch."),
 				"commit": agentText("Not with branch."),
-				"note":   agentText(agentNoteHelp),
-				"repo":   agentText(agentRepoHelp),
+				"where":  agentWhereInput(), "note": agentText(agentNoteHelp),
+				"repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -147,7 +147,7 @@ func agentActions() []agentAction {
 			help: "Open a commit for the user, at one of its files and lines if given.",
 			input: agentInput([]string{"commit"}, map[string]any{
 				"commit": agentText("Hash or ref."), "file": agentText(agentFileHelp), "line": agentLine("As the commit left the file."),
-				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -155,21 +155,21 @@ func agentActions() []agentAction {
 			help: "Open the uncommitted changes for the user, at a file and line if given.",
 			input: agentInput(nil, map[string]any{
 				"file": agentText(agentFileHelp), "line": agentLine("As the file is now."),
-				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_conflicts", group: agentGroupShow, limit: agentShowLimit, run: showConflictsAction,
 			help: "Open the conflicts of a merge, rebase or the like for the user to resolve.",
 			input: agentInput(nil, map[string]any{
-				"file": agentText("The first one if left out."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"file": agentText("The first one if left out."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_file", group: agentGroupShow, limit: agentShowLimit, run: showFileAction,
 			help: "Open a file in the app's editor for the user.",
 			input: agentInput([]string{"file"}, map[string]any{
-				"file": agentText(agentFileHelp), "line": agentLine("Line to go to."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"file": agentText(agentFileHelp), "line": agentLine("Line to go to."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -177,7 +177,7 @@ func agentActions() []agentAction {
 			help: "Open the commits that changed a file, with their diffs, or only those that changed some of its lines.",
 			input: agentInput([]string{"file"}, map[string]any{
 				"file": agentText(agentFileHelp), "first_line": agentLine("Only from this line on, as the file is now."), "last_line": agentLine("first_line if left out."),
-				"ref": agentText("Branch to follow the lines on."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"ref": agentText("Branch to follow the lines on."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -186,7 +186,7 @@ func agentActions() []agentAction {
 			input: agentInput(nil, map[string]any{
 				"text": agentText("Words of the message, or a hash."), "author": agentText("Name or email."), "path": agentText("File or folder they changed."),
 				"branch": agentText("Ref to start from."), "since": agentText("Date as YYYY-MM-DD."), "until": agentText("Date, that day included."),
-				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -195,14 +195,14 @@ func agentActions() []agentAction {
 			input: agentInput(nil, map[string]any{
 				"request": agentText(agentRequestHelp),
 				"tab":     map[string]any{"type": "string", "enum": []string{"overview", "commits", "changes", "checks"}},
-				"file":    agentText("A changed file to open."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"file":    agentText("A changed file to open."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_issue", group: agentGroupShow, limit: agentShowLimit, run: showIssueAction,
 			help: "Open an issue for the user. One of another tracker opens in the browser.",
 			input: agentInput([]string{"issue"}, map[string]any{
-				"issue": agentText("Its number, web address, or key such as ABC-123."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"issue": agentText("Its number, web address, or key such as ABC-123."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
@@ -213,22 +213,41 @@ func agentActions() []agentAction {
 				"text": agentText(""), "state": map[string]any{"type": "string", "enum": agentRequestStates}, "author": agentText(""), "assignee": agentText(""), "label": agentText(""),
 				"updated_after": agentText(""), "updated_before": agentText(""), "sort": agentText(""), "ascending": map[string]any{"type": "boolean"},
 				"milestone": agentText(""), "reviewer": agentText(""), "source_branch": agentText(""), "target_branch": agentText(""), "draft": map[string]any{"type": "boolean"},
-				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_journal_entry", group: agentGroupShow, limit: agentShowLimit, run: showJournalEntryAction,
 			help: "Open the safety journal, where the user can undo what was done in the app.",
 			input: agentInput(nil, map[string]any{
-				"id": agentText("Entry, from list_journal."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"id": agentText("Entry, from list_journal."), "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
 		},
 		{
 			name: "show_page", group: agentGroupShow, limit: agentShowLimit, run: showPageAction,
 			help: "Open any other page or settings page for the user.",
 			input: agentInput([]string{"page"}, map[string]any{
-				"page": map[string]any{"type": "string", "enum": agentPageNames()}, "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+				"page": map[string]any{"type": "string", "enum": agentPageNames()}, "where": agentWhereInput(), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
 			}),
+		},
+		{
+			name: aiPanelTool, group: agentGroupShow, limit: agentShowLimit, run: switchPanelAction,
+			help: "Turn the panel beside the terminals to a repository or page, or have it follow the terminals again. Opens it.",
+			input: agentInput(nil, map[string]any{
+				"repo": agentText(agentRepoHelp), "page": map[string]any{"type": "string", "enum": aiPanelPages()},
+				"follow_terminals": map[string]any{"type": "boolean"}, "open": map[string]any{"type": "boolean", "description": "false closes it."},
+				"note": agentText(agentNoteHelp),
+			}),
+		},
+		{
+			name: agentTerminalsTool, group: agentGroupShow, limit: agentReadLimit, reads: true, run: listTerminalsAction,
+			help:  "List the app's terminals, which is yours, which agents run there and who waits for the user, and what the panel shows. Not what terminals show.",
+			input: agentInput(nil, map[string]any{}),
+		},
+		{
+			name: "show_terminal", group: agentGroupShow, limit: agentShowLimit, run: showTerminalAction,
+			help:  "Go to a terminal, when the user asks for it. Types nothing.",
+			input: agentInput([]string{"terminal"}, map[string]any{"terminal": agentText("Id, from list_terminals."), "note": agentText(agentNoteHelp)}),
 		},
 		{
 			name: "search_change_requests", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: searchRequestsAction,
@@ -603,15 +622,29 @@ type agentCall struct {
 	asked bool
 	// pressed says that it was the button of an offer in a chat.
 	pressed bool
+	// where is what the caller said of the place of a page, and places that its
+	// tool lets it say so. inTab keeps what another tool opens in the tab.
+	where         string
+	places, inTab bool
+	// inPanel says that the page opened in the panel, and from where the user was.
+	inPanel bool
+	from    *agentPlace
 }
 
 // read takes the arguments apart. One it does not know is refused by name, since
 // it would otherwise be ignored without a word.
 func (c *agentCall) read(into any) error {
-	if len(bytes.TrimSpace(c.args)) == 0 {
-		return nil
+	if len(bytes.TrimSpace(c.args)) > 0 {
+		if err := readAgentArguments(c.args, into); err != nil {
+			return err
+		}
 	}
-	return readAgentArguments(c.args, into)
+	if page, ok := into.(interface{ place() string }); ok {
+		if c.where, c.places = page.place(), true; c.where != "" && c.where != agentInPanel && c.where != agentInTab {
+			return agentFail("invalid_params", "where must be panel or tab")
+		}
+	}
+	return nil
 }
 
 func readAgentArguments(args json.RawMessage, into any) error {

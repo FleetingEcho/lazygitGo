@@ -117,6 +117,8 @@ type agentDesk struct {
 	jumper string
 	back   agentPlace
 	left   agentPlace
+	// pinned is what an agent had the folder panel show last.
+	pinned *tab
 
 	// cards are what agents wait for the user to answer, the first on screen.
 	cards      []*agentCard
@@ -224,6 +226,7 @@ func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args js
 		defer func() { d.finish(t, result, failure) }()
 		defer safego.Recover()
 		result, failure = action.run(call)
+		result = call.withPlace(result)
 	}()
 	return t, nil
 }

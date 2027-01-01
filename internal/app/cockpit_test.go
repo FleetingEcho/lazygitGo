@@ -803,7 +803,7 @@ func TestOverviewHeatmapIsCentredInAWideCard(t *testing.T) {
 	if !ok {
 		t.Fatal("the view toggle is missing")
 	}
-	chip, ok := h.tester.Find("1 commits in 2026")
+	chip, ok := h.tester.Find(fmt.Sprintf("1 commits in %d", time.Now().Year()))
 	if !ok {
 		t.Fatalf("the commit count is missing: %q", h.texts())
 	}

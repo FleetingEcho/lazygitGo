@@ -39,6 +39,7 @@ const mcpInstructions = "lazygitGo is a Git app the user has open on this comput
 	mcpHowTo
 
 const mcpHowTo = "repo is the full path of a repository; leave it out for the one you were started in. note is a short plain text shown to the user beside the page. " +
+	"where is panel, beside the terminals, or tab; leave it out unless the user says where: a page then opens in the panel while they are at the terminals. " +
 	"Calls answer within 10 seconds. If the answer has a task_id, the work goes on: call get_task to see how it ends. " +
 	"Status opened means the page is on screen, queued that the user still has to accept it, waiting_for_user that they are being asked. " +
 	"Do not repeat a call that is queued or waiting."

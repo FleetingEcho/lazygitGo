@@ -37,6 +37,8 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
+		{id: "agents-folder-panel", title: "Your agents can show things beside the terminal", text: "Tell Claude Code, Codex or another agent connected over MCP to open a file, a change or a pull request, and it opens in the folder panel. Your terminal stays as it is. Agents can also list your terminals and take you to one, but type nothing there.",
+			icon: plugIcon, try: func(a *app) { a.tryTerminals() }},
 		{id: "ai-chat-language-servers", title: "Let the AI chat set up your language servers", text: "Ask the AI chat which language servers a project needs, or to install, turn on, turn off or remove one. It gives you a button, and nothing happens until you press it.",
 			icon: languageServerOnlineIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
 		{id: "ai-chat-terminals", title: "Ask the AI beside your terminals", text: "The sparkle above the workspaces opens the AI chat there. Ask it for any repository or page, and the folder panel shows it. Ask who needs you, and it lists your agents and goes to one. Ask what an agent changed, and it reads the changes with you. It types nothing into a terminal, and is not told what they show.",

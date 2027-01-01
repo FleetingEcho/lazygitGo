@@ -433,6 +433,10 @@ You can then ask the agent, for example, to:
 - open the project it works in, which starts lazygitGo if it is closed;
 - show you a commit, a comparison, the Graph, a file's history, a pull request or
   an issue, or to walk you through a change step by step;
+- open any of these in the folder panel beside your terminals, turn the panel to
+  another repository or page, or have it follow the terminals again. This works for an
+  agent in a terminal of the app and for one in another terminal;
+- list your terminals, say which agents wait for you, and go to one;
 - find out why the app reported an error or is slow (needs **Let them read the
   command log**);
 - read a pull request with its open review threads, an issue, how CI went for a
@@ -456,6 +460,13 @@ What to know:
 - It runs no commit, push, rebase or merge through the app. It uses the repository
   it was started in, with its worktrees, and asks you about any other. Searching the
   Workbench is the exception: its own switch allows that, and it is off at first.
+- While you are on the Terminals page, pages open in the folder panel. The terminal
+  stays as it is and keeps the keyboard. A repository you pinned there is not replaced
+  before you choose **Show**, nor is the panel turned while you work in it.
+- It types nothing into a terminal through MCP, and is not told what one shows. Of
+  terminals in repositories it may not use it hears only how many there are, or the
+  agent, its state, folder and branch with **Let agents and AI chats search the
+  Workbench**.
 - While you write, or have a dialog open, it leaves a notification instead;
   **Show** opens the page. **Back** returns to where you were.
 - Turning a hook off, turning off the review before a push or the question before

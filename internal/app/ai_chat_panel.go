@@ -61,7 +61,7 @@ func (s *shell) panelTab() *tab {
 // the one that the panel shows.
 func (c *agentCall) panelTabFor(path string) *tab {
 	w := c.shell.panelWindow(nil)
-	if !c.who.own || w == nil {
+	if w == nil {
 		return nil
 	}
 	t := w.panelTab()
@@ -71,15 +71,14 @@ func (c *agentCall) panelTabFor(path string) *tab {
 	return t
 }
 
-// onScreen says the user has the repository before them: for a chat also in the
-// folder panel.
+// onScreen says the user has the repository before them, be it in the folder panel.
 func (c *agentCall) onScreen(a *app) bool {
-	return c.shell.shows(a) || c.who.own && c.shell.panelWindow(a) != nil
+	return c.shell.shows(a) || c.shell.panelWindow(a) != nil
 }
 
 // held says a tab is still there, in a window or in the folder panel.
 func (c *agentCall) held(t *tab) bool {
-	return c.shell.windowOf(t) != nil || c.who.own && c.shell.panelWindow(t.app) != nil
+	return c.shell.windowOf(t) != nil || c.shell.panelWindow(t.app) != nil
 }
 
 type panelShown struct {
@@ -155,9 +154,15 @@ func (c *agentCall) turnPanelTo(place string, follow, goThere bool) (window *she
 			if a := window.activeApp(); a != nil && a.dialogOpen(true, false) {
 				return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
 			}
+			entry, called := window.callerTerminal(c.who)
 			window.showTerminals()
+			if called {
+				window.terminals.showAgent(entry.key)
+			}
 		}
-		t, err = window.turnPanel(place, follow)
+		if t, err = window.turnPanel(place, follow); err == nil && !c.who.own {
+			window.agents.pinned = window.terminals.card.pinned
+		}
 		return err
 	}); err != nil {
 		return nil, nil, err

@@ -350,9 +350,10 @@ func TestAIChatOnlyReads(t *testing.T) {
 			t.Errorf("there is no %s", shared)
 		}
 	}
-	// Nor do coding agents get what the chat reads with.
+	// Nor do coding agents get what the chat reads with. The folder panel they turn by
+	// a tool of their own, which asks before it shows another repository.
 	for _, action := range aiOwnTools() {
-		if _, ok := agentActionByName(action.name); ok {
+		if _, ok := agentActionByName(action.name); ok && action.name != aiPanelTool {
 			t.Errorf("agents have %s", action.name)
 		}
 	}

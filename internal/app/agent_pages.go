@@ -61,6 +61,7 @@ func (c *agentCall) stayed(a *app, generation uint64, section int) error {
 
 func showCommitAction(c *agentCall) (any, error) {
 	var args struct {
+		agentWhere
 		Commit, File, Note, Repo string
 		Line                     int
 	}
@@ -125,6 +126,7 @@ func showCommitAction(c *agentCall) (any, error) {
 
 func showChangesAction(c *agentCall) (any, error) {
 	var args struct {
+		agentWhere
 		File, Note, Repo string
 		Line             int
 	}
@@ -165,7 +167,10 @@ func showChangesAction(c *agentCall) (any, error) {
 }
 
 func showConflictsAction(c *agentCall) (any, error) {
-	var args struct{ File, Note, Repo string }
+	var args struct {
+		agentWhere
+		File, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
@@ -208,6 +213,7 @@ func showConflictsAction(c *agentCall) (any, error) {
 
 func showFileAction(c *agentCall) (any, error) {
 	var args struct {
+		agentWhere
 		File, Note, Repo string
 		Line             int
 	}
@@ -266,7 +272,10 @@ func showHistoryAction(c *agentCall) (any, error) {
 }
 
 func showFileHistoryAction(c *agentCall) (any, error) {
-	var args struct{ File, Note, Repo string }
+	var args struct {
+		agentWhere
+		File, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
@@ -311,6 +320,7 @@ func showFileHistoryAction(c *agentCall) (any, error) {
 
 func showLineHistoryAction(c *agentCall) (any, error) {
 	var args struct {
+		agentWhere
 		File, Ref, Note, Repo string
 		First                 int `json:"first_line"`
 		Last                  int `json:"last_line"`
@@ -384,7 +394,10 @@ func agentDay(name, value string, end bool) (time.Time, error) {
 }
 
 func showSearchAction(c *agentCall) (any, error) {
-	var args struct{ Text, Author, Path, Branch, Since, Until, Note, Repo string }
+	var args struct {
+		agentWhere
+		Text, Author, Path, Branch, Since, Until, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
@@ -453,7 +466,10 @@ func showSearchAction(c *agentCall) (any, error) {
 }
 
 func showJournalEntryAction(c *agentCall) (any, error) {
-	var args struct{ ID, Note, Repo string }
+	var args struct {
+		agentWhere
+		ID, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
@@ -557,7 +573,10 @@ func agentPageNames() []string {
 }
 
 func showPageAction(c *agentCall) (any, error) {
-	var args struct{ Page, Note, Repo string }
+	var args struct {
+		agentWhere
+		Page, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}

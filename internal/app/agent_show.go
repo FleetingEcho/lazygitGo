@@ -23,7 +23,7 @@ const (
 
 // opened tells the caller that the page is there, whatever it still loads.
 func (c *agentCall) opened(result any) {
-	c.shell.agents.set(c.task, agentOpened, result, nil)
+	c.shell.agents.set(c.task, agentOpened, c.withPlace(result), nil)
 }
 
 // resolveRef is the commit a ref names, or why it names none.
@@ -66,7 +66,10 @@ type compareResult struct {
 }
 
 func showCompareAction(c *agentCall) (any, error) {
-	var args struct{ Base, Head, Mode, File, Note, Repo string }
+	var args struct {
+		agentWhere
+		Base, Head, Mode, File, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
@@ -189,7 +192,10 @@ type graphResult struct {
 }
 
 func showGraphAction(c *agentCall) (any, error) {
-	var args struct{ Branch, Commit, Note, Repo string }
+	var args struct {
+		agentWhere
+		Branch, Commit, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}

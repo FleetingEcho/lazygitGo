@@ -316,6 +316,7 @@ type shownItem struct {
 
 func showHostingListAction(c *agentCall) (any, error) {
 	var args struct {
+		agentWhere
 		hostingFilter
 		Kind, Note, Repo string
 	}
@@ -434,7 +435,10 @@ func hostingItem(text string, issue bool) (project string, number int, ok bool) 
 }
 
 func showRequestAction(c *agentCall) (any, error) {
-	var args struct{ Request, Tab, File, Note, Repo string }
+	var args struct {
+		agentWhere
+		Request, Tab, File, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}
@@ -483,7 +487,10 @@ func showRequestAction(c *agentCall) (any, error) {
 }
 
 func showIssueAction(c *agentCall) (any, error) {
-	var args struct{ Issue, Note, Repo string }
+	var args struct {
+		agentWhere
+		Issue, Note, Repo string
+	}
 	if err := c.read(&args); err != nil {
 		return nil, err
 	}

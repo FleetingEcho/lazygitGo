@@ -58,7 +58,11 @@ func (action agentAction) reachable() bool {
 	}
 	// The one opens what is on this computer, and what the other writes would run
 	// here.
-	return action.name != "open_repository" && action.name != "prepare_hook"
+	switch action.name {
+	case "open_repository", "prepare_hook", agentTerminalsTool, "show_terminal":
+		return false
+	}
+	return true
 }
 
 func agentHostAllowed(settings appSettings, host string) bool {

@@ -946,7 +946,7 @@ func (a *app) cardPin(c *terminalsCard) {
 			label = "Follow the terminals"
 		}
 		button := quietButton(5).Label(tr(label)).Tooltip(tr(label)).Checked(pinned).OnClick(handler(func() {
-			if c.pinned = nil; !pinned {
+			if c.pinned, c.shell.agents.pinned = nil, nil; !pinned {
 				c.pinned = c.tabOf(a)
 			}
 		}))

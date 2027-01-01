@@ -169,7 +169,7 @@ func askUserAction(c *agentCall) (any, error) {
 // nowhere: the user, who presses the buttons of the card, sees it.
 func (c *agentCall) beside(ctx context.Context, arguments any) *agentCall {
 	args, _ := json.Marshal(arguments)
-	return &agentCall{shell: c.shell, ctx: ctx, who: c.who, args: args, asked: true,
+	return &agentCall{shell: c.shell, ctx: ctx, who: c.who, args: args, asked: true, inTab: true,
 		task: &agentTask{status: agentRunning, changed: make(chan struct{})}}
 }
 
@@ -200,6 +200,7 @@ func askUserReviewAction(c *agentCall) (any, error) {
 		arguments["base"], arguments["head"] = args.Base, args.Head
 	}
 	part := *c
+	part.inTab = true
 	part.args, _ = json.Marshal(arguments)
 	if _, err := page(&part); err != nil && asAgentError(err).Code != agentReplaced {
 		return nil, err

@@ -211,6 +211,7 @@ func listPlacesAction(c *agentCall) (any, error) {
 }
 
 type openArguments struct {
+	agentWhere
 	Address string `json:"address"`
 	Kind    string `json:"kind"`
 	Name    string `json:"name"`
@@ -228,7 +229,7 @@ var agentPlaceKinds = []string{"local", "wsl", "ssh", container.Docker, containe
 // about a container, so that one which cannot be opened is refused with why.
 func (c *agentCall) repositoryAddress(args openArguments) (string, error) {
 	invalid := func(format string, a ...any) (string, error) { return "", agentFail("invalid_params", format, a...) }
-	if args.Note = ""; args == (openArguments{}) {
+	if args.Note, args.Where = "", ""; args == (openArguments{}) {
 		return "", nil // the one it was started in
 	}
 	for _, local := range []*string{&args.Address, &args.Path} {
@@ -345,7 +346,7 @@ func openRepositoryAction(c *agentCall) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a, root, err := c.show(address, agentPage{name: "Repository", note: args.Note, section: -1, open: func(*app) error { return nil }})
+	a, root, err := c.show(address, agentPage{name: "Repository", note: args.Note, section: -1, whole: true, open: func(*app) error { return nil }})
 	if err != nil {
 		return nil, err
 	}

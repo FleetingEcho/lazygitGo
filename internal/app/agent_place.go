@@ -337,6 +337,9 @@ type agentPage struct {
 	open  func(*app) error
 	// tab has it in the repository's own tab, also where a panel shows that.
 	tab bool
+	// whole is the repository on any page, beside one for the folder panel, and
+	// terminal a shell.
+	whole, beside, terminal bool
 }
 
 // show opens a page of a repository once the user is free for it, and says where.
@@ -348,17 +351,15 @@ func (c *agentCall) show(repo string, page agentPage) (*app, string, error) {
 	if target, err = c.besideTerminals(target, page); err != nil {
 		return nil, "", err
 	}
-	check := func() error {
-		if err := c.ready(target.tab); err != nil || page.check == nil {
-			return err
-		}
-		var session repository.Session
-		var jj bool
-		if err := c.onMain(func() error { session, jj = target.tab.app.session, target.tab.app.jjMode(); return nil }); err != nil {
-			return err
-		}
-		return page.check(c.ctx, session, jj)
+	beside, err := c.goesBeside(target, page)
+	if err != nil {
+		return nil, "", err
 	}
+	if beside {
+		return c.showBeside(target, page)
+	}
+	page.tab = page.tab || !c.who.own
+	check := func() error { return c.checkPage(target.tab, page) }
 	opened := target.tab == nil
 	if opened {
 		err = c.whenFree(nil, page, func() error {
@@ -388,6 +389,30 @@ func (c *agentCall) show(repo string, page agentPage) (*app, string, error) {
 	return target.tab.app, target.path, nil
 }
 
+// checkPage waits for a repository and looks at what a page of it needs.
+func (c *agentCall) checkPage(t *tab, page agentPage) error {
+	if err := c.ready(t); err != nil || page.check == nil {
+		return err
+	}
+	var session repository.Session
+	var jj bool
+	if err := c.onMain(func() error { session, jj = t.app.session, t.app.jjMode(); return nil }); err != nil {
+		return err
+	}
+	return page.check(c.ctx, session, jj)
+}
+
+// inTheWay says whether a page has to wait for the user.
+func (c *agentCall) inTheWay(t *tab, page agentPage) bool {
+	switch {
+	case page.beside:
+		return c.frontWindow().panelBusy(c, t)
+	case page.terminal:
+		return c.frontWindow().terminalBusy(c)
+	}
+	return c.shell.userBusy(c, t)
+}
+
 // whenFree runs open at once, or when the user accepts it where they are in the
 // middle of something. tab is where it leads, nil for a new one.
 func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
@@ -395,7 +420,7 @@ func (c *agentCall) whenFree(t *tab, page agentPage, open func() error) error {
 	var withdraw func()
 	desk := &c.shell.agents
 	err := c.onMain(func() error {
-		if !c.shell.userBusy(c, t) {
+		if !c.inTheWay(t, page) {
 			return open()
 		}
 		chosen = make(chan error, 1)
@@ -456,11 +481,7 @@ func (s *shell) userBusy(c *agentCall, t *tab) bool {
 	if a == nil || c.asked {
 		return false
 	}
-	if s.activityNow() == windowHidden || s.palette.open || s.activity.open ||
-		a.dialogOpen(true, false) || t != nil && t.app != a && t.app.dialogOpen(true, false) {
-		return true
-	}
-	if d := &s.agents; d.jumper != "" && d.jumper != c.who.Session && time.Since(d.jumped) < agentTurn {
+	if s.agentWouldCover(c, t) {
 		return true
 	}
 	switch {
@@ -472,6 +493,15 @@ func (s *shell) userBusy(c *agentCall, t *tab) bool {
 		return t != active
 	}
 	return a.textFocused() && time.Since(a.typedAt) < agentTyping
+}
+
+// agentWouldCover says that the window is out of sight or has something open over the
+// page, or that another agent has just shown a page in it.
+func (s *shell) agentWouldCover(c *agentCall, t *tab) bool {
+	a, d := s.activeApp(), &s.agents
+	return s.activityNow() == windowHidden || s.palette.open || s.activity.open ||
+		a.dialogOpen(true, false) || t != nil && t.app != a && t.app.dialogOpen(true, false) ||
+		d.jumper != "" && d.jumper != c.who.Session && time.Since(d.jumped) < agentTurn
 }
 
 // agentTerminal is the shell of an open repository that a caller runs in.
@@ -492,10 +522,7 @@ func (s *shell) agentTerminal(who agentCaller) (agentEntry, bool) {
 func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 	// A page that a chat leads to opens in the panel beside the terminals, where the
 	// repository is there. What the panel has no page for goes to the tab.
-	panel := (*shell)(nil)
-	if c.who.own {
-		panel = s.panelWindow(t.app)
-	}
+	panel := s.panelWindow(t.app)
 	if panel != nil && (page.tab || page.section >= 0 && !t.app.cardOffers(page.section)) {
 		if !panel.adoptCardFolder(t, false) {
 			return agentFail("too_many_repositories", "lazygitGo has as many repositories open as it keeps; the user has to close one")
@@ -510,8 +537,13 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 		return agentFail("busy", "a dialog is open in lazygitGo; nothing was shown")
 	}
 	from := s.placeNow()
+	if c.from != nil {
+		from = *c.from
+	}
 	session := uint64(0)
-	if s.activeTab().isTerminals() {
+	if panel != nil {
+		// The terminals stay where they are.
+	} else if s.activeTab().isTerminals() {
 		if entry, ok := s.agentTerminal(c.who); ok && entry.tab == t {
 			session = entry.session
 		}
@@ -532,15 +564,27 @@ func (s *shell) showForAgent(c *agentCall, t *tab, page agentPage) error {
 		s.invalidate()
 		return nil
 	}
+	if panel != nil {
+		// Opening a page asks for the keyboard, which stays in the terminal.
+		s.terminals.card.takeFocus = false
+		c.inPanel = true
+	}
+	s.noteAgentPage(c, from, page)
+	s.syncTerminals()
+	return nil
+}
+
+// noteAgentPage tells the user what an agent opened, and offers the way back.
+func (s *shell) noteAgentPage(c *agentCall, from agentPlace, page agentPage) {
 	s.agents.keepBack(from, c.who.Session)
 	s.agents.left = s.placeNow()
-	a.notifyToast(appToast{
-		id: "agent-shown", kind: "info", title: trf("A coding agent opened: %s", tr(page.name)), description: page.words(),
-		action: "Back", onAction: func() { s.request(s.leaveAgentPage) }, timeout: 20 * time.Second, keepTimeout: true,
-	})
-	s.syncTerminals()
+	if a := s.activeApp(); a != nil {
+		a.notifyToast(appToast{
+			id: "agent-shown", kind: "info", title: trf("A coding agent opened: %s", tr(page.name)), description: page.words(),
+			action: "Back", onAction: func() { s.request(s.leaveAgentPage) }, timeout: 20 * time.Second, keepTimeout: true,
+		})
+	}
 	s.invalidate()
-	return nil
 }
 
 // visit changes the page without changing what the user prefers: a page they hid
@@ -568,11 +612,27 @@ type agentPlace struct {
 		from, to, file string
 		mode           compareMode
 	}
+	// terminal is the shell that was in use, and panel how the folder panel was,
+	// nil away from the Terminals page.
+	terminal string
+	panel    *panelPlace
 }
 
 func (s *shell) placeNow() agentPlace {
-	place := agentPlace{tab: s.activeTab()}
-	if place.tab == nil || place.tab.app.state != stateReady {
+	t := s.activeTab()
+	if t == nil {
+		return agentPlace{}
+	}
+	place := placeOf(t)
+	if place.terminal = s.terminalInUse(); t.isTerminals() {
+		place.panel = s.panelNow()
+	}
+	return place
+}
+
+func placeOf(t *tab) agentPlace {
+	place := agentPlace{tab: t}
+	if t.app.state != stateReady {
 		return place
 	}
 	a := place.tab.app
@@ -591,7 +651,7 @@ func (s *shell) placeNow() agentPlace {
 // agent's last page, that stays the one before it.
 func (d *agentDesk) keepBack(from agentPlace, who string) {
 	d.jumped, d.jumper = time.Now(), who
-	if d.back.tab != nil && d.left.tab == from.tab && d.left.section == from.section {
+	if d.back.tab != nil && d.left.unmoved(from) {
 		return
 	}
 	d.back = from
@@ -606,8 +666,19 @@ func (s *shell) leaveAgentPage() {
 	}
 	s.activateTab(to.tab)
 	a := to.tab.app
+	if to.panel != nil {
+		if entry, ok := s.terminals.shellEntry(to.terminal); ok && to.terminal != s.terminalInUse() {
+			s.terminals.showAgent(entry.key)
+		}
+		s.returnPanel(to.panel)
+		s.invalidate()
+		return
+	}
 	if a.state != stateReady || to.tab.ownPage() {
 		return
+	}
+	if entry, ok := s.terminals.shellEntry(to.terminal); ok && entry.tab == to.tab && to.terminal != s.terminalInUse() {
+		a.showTerminalSession(entry.session)
 	}
 	_ = a.visit(to.section, func() error {
 		a.returnTo(to)

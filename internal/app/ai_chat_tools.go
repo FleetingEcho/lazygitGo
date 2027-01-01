@@ -102,6 +102,7 @@ func aiTools(chat *aiChat, settings appSettings) []aiTool {
 		properties = maps.Clone(properties)
 		// The words beside a page are for an agent that is elsewhere.
 		delete(properties, "note")
+		delete(properties, "where")
 		if chat.Repo != "" {
 			delete(properties, "repo")
 		}
