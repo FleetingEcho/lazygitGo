@@ -346,7 +346,8 @@ call tools. Without them it can chat, but not look into your repositories.
 - Drag the window by its top, and change its size at the left and top edges. **Minimize** leaves a small button in the corner.
   Closing it stops nothing: an answer goes on, and a dot on the button tells you when it
   is there. **Stop** ends an answer and keeps what was written.
-- Right-click a chat in the list, or press **…**, to rename, copy or delete it. **Settings → AI**
+- Right-click a chat in the list, or press **…**, to rename, copy or delete it. The bin at the top of the
+  list, or **Delete all AI chats** in the Command Palette, deletes them all, and asks first. **Settings → AI**
   says how many are kept, from 5 to 100, and how many may answer at once. At the limit you
   are asked to delete one; none is deleted by itself.
 

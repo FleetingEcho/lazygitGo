@@ -728,7 +728,6 @@ func (sh *shell) aiChatListHead() {
 	sh.aiDrag(head)
 	head.Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(7)).Children(func() {
-			ui.Icon(discussionIcon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.Accent))
 			ui.Text(tr("Chats")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
 			pillBadge(live(func() string { return fmt.Sprint(len(d.kept())) })).Tooltip(live(func() string {
 				return trf("%d of %d chats", len(d.kept()), aiChatLimit(*sh.currentSettings())) + "\n" + tr("Change this in Settings > AI")
@@ -737,6 +736,9 @@ func (sh *shell) aiChatListHead() {
 		flatIconButton("Begin a new chat", "New chat", plusIcon, 15, 4, nil, func() { sh.newAIChat("") })
 		flatToggleIconButton("Search chats", "Search chats", searchIcon, 15, 4, func() bool { return v.searching }, func() {
 			v.searching, v.query = !v.searching, ""
+		})
+		ui.Show(liveBool(func() bool { return len(d.kept()) > 0 }), func() {
+			flatIconButton("Delete all chats", "Delete all chats", trashIcon, 15, 4, nil, sh.askDeleteAIChats)
 		})
 		flatIconButton("Hide the list of chats", "Hide the list of chats", paneExpandedIcon, 15, 4, nil, func() { sh.foldAIChats(true) })
 	})

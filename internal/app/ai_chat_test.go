@@ -228,6 +228,71 @@ func TestAIChatDeletedWhileAnsweringStaysDeleted(t *testing.T) {
 	}
 }
 
+// All chats go at once after a question, with those being answered. What is being
+// written and was not sent stays.
+func TestAIChatsAreAllDeleted(t *testing.T) {
+	hold := make(chan struct{})
+	talk := newAITalk(t, func(w io.Writer, n int, body string) {
+		if n == 3 {
+			<-hold
+		}
+		aiSays(w, "Yes.")
+	})
+	w, _ := newAIChatWindow(t, talk)
+	w.put("one")
+	w.s.newAIChat("")
+	w.put("two")
+	w.s.newAIChat("")
+	w.s.sendAIChat(w.s.ai.current, "three")
+	w.until("it was asked", func() bool { return talk.asked() == 3 })
+	w.s.newAIChat("")
+	draft := w.s.ai.current
+	draft.draft = "not sent"
+	w.frame()
+	w.screenshot("ai-delete-all-list")
+	w.click("Delete all chats")
+	a := w.s.activeApp()
+	w.until("the question", func() bool { return w.tt.HasText("Delete all 3 chats?") })
+	w.screenshot("ai-delete-all-question")
+	if len(w.s.ai.kept()) != 3 {
+		t.Fatal("they went before the answer")
+	}
+	a.acceptConfirm()
+	close(hold)
+	for range 30 {
+		w.frame()
+		time.Sleep(5 * time.Millisecond)
+	}
+	w.s.ai.saver.flush()
+	if files, _ := os.ReadDir(w.s.ai.saver.dir); len(files) != 0 {
+		t.Errorf("still on disk: %v", files)
+	}
+	if len(w.s.ai.chats) != 1 || w.s.ai.current != draft || draft.draft != "not sent" {
+		t.Errorf("%d chats, the draft %q", len(w.s.ai.chats), draft.draft)
+	}
+	if _, ok := w.tt.Find("Delete all chats"); ok {
+		t.Error("the button stayed without a chat")
+	}
+}
+
+// From the palette the question comes as soon as the chats are read.
+func TestAIChatsAreDeletedFromThePalette(t *testing.T) {
+	talk := newAITalk(t, func(w io.Writer, n int, body string) { aiSays(w, "Yes.") })
+	w, _ := newAIChatWindow(t, talk)
+	w.put("one")
+	w.s.newAIChat("")
+	w.put("two")
+	w.s.ai.saver.flush()
+	w.s.ai = aiDesk{}
+	runFromPalette(t, w.s, "ai-chat/delete-all")
+	w.until("the question", func() bool { return w.tt.HasText("Delete all 2 chats?") })
+	w.s.activeApp().acceptConfirm()
+	w.s.ai.saver.flush()
+	if files, _ := os.ReadDir(w.s.ai.saver.dir); len(files) != 0 || len(w.s.ai.kept()) != 0 {
+		t.Errorf("still there: %v", files)
+	}
+}
+
 func TestAIChatOnlyReads(t *testing.T) {
 	talk := newAITalk(t, func(w io.Writer, n int, body string) {
 		switch n {

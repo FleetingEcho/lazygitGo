@@ -784,6 +784,13 @@ func buildStaticCommandSpecs() []commandSpec {
 	}
 	specs = append(specs, commandSpec{ID: "activity/open", Label: "Open Activity Center", Detail: "Commands, Safety Journal, transfers and notices across open repositories", Keywords: []string{"activity", "history", "notifications", "log", "recent", "journal"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+A", Glyph: historyIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openActivityCenter() }})
 	specs = append(specs, commandSpec{ID: "ai-chat/open", Label: "Open the AI chat", Detail: "Ask a model of your own about your code and its history", Keywords: []string{"ai", "chat", "assistant", "model", "ask", "llm"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+I", Glyph: sparkIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openAIChat() }})
+	specs = append(specs, commandSpec{ID: "ai-chat/delete-all", Label: "Delete all AI chats", Detail: "Asks first", Keywords: []string{"ai", "chat", "clear", "remove", "history"}, Group: commandGroupApplication, Glyph: trashIcon, Resolve: func(ctx commandContext) commandState {
+		state := shellState(ctx)
+		if state.ContextScore = 0; state.Enabled && ctx.Shell.ai.loaded && len(ctx.Shell.ai.kept()) == 0 {
+			state.Enabled, state.DisabledReason = false, "No chats yet"
+		}
+		return state
+	}, Run: func(ctx commandContext) { ctx.Shell.clearAIChats() }})
 	specs = append(specs, commandSpec{ID: "folder-panel/more-tabs", Label: "More tabs of the folder panel", Detail: "The tabs behind the More button", Keywords: []string{"more", "tabs", "panel", "card", "terminal"}, Group: commandGroupApplication, Glyph: moreIcon, Resolve: func(ctx commandContext) commandState {
 		state := shellState(ctx)
 		state.Visible = ctx.Shell != nil && ctx.Shell.terminals.card.more != nil

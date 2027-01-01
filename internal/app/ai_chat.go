@@ -45,10 +45,12 @@ type aiDesk struct {
 	chats  []*aiChat
 	loaded bool
 	// unread is how many files could not be read.
-	unread  int
-	saver   *aiSaver
-	current *aiChat
-	serial  uint64
+	unread int
+	// clearing asks to delete them all as soon as they are read.
+	clearing bool
+	saver    *aiSaver
+	current  *aiChat
+	serial   uint64
 
 	view aiChatView
 }
@@ -76,6 +78,10 @@ func (s *shell) loadAIChats() {
 			d.chats, d.unread, d.loaded = append(d.chats, chats...), unread, true
 			if d.current == nil {
 				s.newAIChat("")
+			}
+			if d.clearing {
+				d.clearing = false
+				s.askDeleteAIChats()
 			}
 			s.invalidate()
 		})
@@ -181,6 +187,56 @@ func (s *shell) askDeleteAIChat(chat *aiChat) {
 		confirmLabel: "Delete", destructive: true,
 		run: func() { s.deleteAIChat(chat) },
 	})
+}
+
+// askDeleteAIChats asks before all chats go. One that was not sent yet stays, and
+// so do the files that could not be read.
+func (s *shell) askDeleteAIChats() {
+	a, kept := s.activeApp(), s.ai.kept()
+	if a == nil || len(kept) == 0 {
+		return
+	}
+	if len(kept) == 1 {
+		s.askDeleteAIChat(kept[0])
+		return
+	}
+	detail := tr("They cannot be brought back.")
+	if slices.ContainsFunc(kept, (*aiChat).busy) {
+		detail += " " + tr("Answers that are still being written stop.")
+	}
+	a.askConfirm(confirmRequest{
+		title: "Delete all chats", message: trf("Delete all %d chats?", len(kept)), detail: detail,
+		confirmLabel: "Delete all", destructive: true,
+		run: s.deleteAIChats,
+	})
+}
+
+func (s *shell) deleteAIChats() {
+	d := &s.ai
+	gone := d.kept()
+	for _, chat := range gone {
+		if chat.busy() {
+			s.endAIAnswer(chat, "")
+		}
+		d.saver.put(chat.ID, nil)
+	}
+	d.chats = slices.DeleteFunc(d.chats, func(one *aiChat) bool { return slices.Contains(gone, one) })
+	d.view.searching, d.view.query, d.view.renaming = false, "", ""
+	if slices.Contains(gone, d.current) {
+		d.current = nil
+		s.newAIChat("")
+	}
+}
+
+// clearAIChats opens the chats and asks whether to delete them all, once they
+// are read.
+func (s *shell) clearAIChats() {
+	s.openAIChat()
+	if s.ai.loaded {
+		s.askDeleteAIChats()
+		return
+	}
+	s.ai.clearing = true
 }
 
 func (s *shell) deleteAIChat(chat *aiChat) {
