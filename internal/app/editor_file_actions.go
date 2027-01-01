@@ -166,7 +166,12 @@ func (a *app) codeTabMenu(m *ui.Menu, id int, path string, index int, services u
 		m.Item(tr("Compare with Saved File")).OnClick(a.on(func() { a.compareWithSaved(document) }))
 	}
 	// A new file has no path to copy yet.
-	if !isScratchCodePath(path) {
+	switch {
+	case isExternalCodePath(path):
+		// One outside the workspace has no path relative to it.
+		m.Separator()
+		m.Item(tr("Copy path")).OnClick(a.on(func() { a.notifyCopied(services, "path", codePathLabel(path)) }))
+	case !isScratchCodePath(path):
 		m.Separator()
 		a.openInExternalEditorMenu(m, path, 0)
 		a.codeCopyPathItems(m, path, services)

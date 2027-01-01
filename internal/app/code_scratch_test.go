@@ -323,6 +323,27 @@ func TestEditorOpensADroppedFileInATabOfItsOwn(t *testing.T) {
 	}
 }
 
+// The tab of a file from outside the workspace copies where that is.
+func TestTabOfADroppedFileCopiesItsPath(t *testing.T) {
+	h, _ := newScratchTestApp(t)
+	outside := filepath.Join(t.TempDir(), "settings.env")
+	if err := os.WriteFile(outside, []byte("A=1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.app.openDroppedFiles([]string{outside})
+	waitForCodeDocument(t, h, externalCodePrefix+outside)
+	h.refresh()
+	h.rightClick(t, "Editor tab "+outside)
+	h.requireMenuLabels(t, "Close Tab", "Copy path")
+	if labels := h.texts(); slices.Contains(labels, "Copy relative path") {
+		t.Errorf("a path relative to what? %q", labels)
+	}
+	h.chooseMenuItem(t, "Copy path")
+	if got := h.tester.Clipboard(); got != outside {
+		t.Errorf("copied %q, not %q", got, outside)
+	}
+}
+
 // Files dragged in one after another, or all at once, each keep a tab.
 func TestEditorKeepsATabForEveryDroppedFile(t *testing.T) {
 	for _, atOnce := range []bool{false, true} {
