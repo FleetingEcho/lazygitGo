@@ -56,9 +56,17 @@ type aiChat struct {
 	aiChatNow
 }
 
+// aiFound is whether the search of the list last found the chat.
+type aiFound struct {
+	query, name string
+	entries     int
+	yes         bool
+}
+
 // aiChatNow is what of a chat ends with the app.
 type aiChatNow struct {
 	draft string
+	found aiFound
 	// blind leaves out what the user is looking at.
 	blind  bool
 	state  int

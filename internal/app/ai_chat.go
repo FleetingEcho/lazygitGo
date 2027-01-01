@@ -129,7 +129,7 @@ func (s *shell) aiRepoShown() string {
 // screen; the user can change it until the first question.
 func (s *shell) newAIChat(repo string) *aiChat {
 	d := &s.ai
-	d.view.listed, d.view.renaming = false, ""
+	d.view.renaming = ""
 	if d.current != nil && len(d.current.Entries) == 0 {
 		if repo != "" || d.current.draft == "" {
 			d.current.Repo = cmp.Or(repo, s.aiRepoShown())
@@ -151,7 +151,7 @@ func (s *shell) showAIChat(chat *aiChat) {
 		d.chats = slices.DeleteFunc(d.chats, func(one *aiChat) bool { return one == empty })
 	}
 	d.current, chat.unread = chat, false
-	d.view.listed, d.view.renaming = false, ""
+	d.view.renaming = ""
 	d.view.earlier = false
 	d.view.focus++
 }

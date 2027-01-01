@@ -331,8 +331,10 @@ call tools. Without them it can chat, but not look into your repositories.
   you press it, and the form is yours to check and send.
 - The chip under the question says what you have on screen, which goes along with the
   question. Press it to leave that out.
-- Drag the window by its top, and change its size at the left and top edges. The button
-  with the two arrows adds the list of chats. **Minimize** leaves a small button in the corner.
+- The list of your chats is on the left. Drag the line beside it to change its width, and
+  hide it with the button at its top; the same button above the chat brings it back. Both
+  are remembered. The magnifier searches the names of the chats and what was said in them.
+- Drag the window by its top, and change its size at the left and top edges. **Minimize** leaves a small button in the corner.
   Closing it stops nothing: an answer goes on, and a dot on the button tells you when it
   is there. **Stop** ends an answer and keeps what was written.
 - Right-click a chat in the list, or press **…**, to rename, copy or delete it. **Settings → AI**

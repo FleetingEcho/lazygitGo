@@ -18,12 +18,14 @@ import (
 // page below stays in use. Closing it stops nothing.
 
 const (
-	aiChatNarrow, aiChatWide float32 = 430, 760
-	aiChatHeight             float32 = 620
-	aiChatLeastW, aiChatLowH float32 = 340, 320
-	aiChatRight, aiChatBelow float32 = 18, 44
-	aiChatListW              float32 = 226
-	aiChatEdge               float32 = 8
+	aiChatWidth, aiChatHeight float32 = 430, 620
+	aiChatLeastW, aiChatLowH  float32 = 340, 320
+	aiChatRight, aiChatBelow  float32 = 18, 44
+	// The list beside the chat, which is never dragged narrower than that.
+	aiChatListW, aiChatListLeast float32 = 240, 180
+	// aiChatHeadH is the height of what is above the list and above the chat.
+	aiChatHeadH float32 = 54
+	aiChatEdge  float32 = 8
 	// aiRowsShown is how much of a long chat is drawn before it is asked for,
 	// and aiPlainFrom from where on a text that is still being written is shown
 	// without its formatting.
@@ -31,9 +33,12 @@ const (
 )
 
 type aiChatView struct {
-	open, mini, wide bool
-	// listed shows the list in place of the chat, where it has no column.
-	listed bool
+	open, mini bool
+	// folded hides the list beside the chat.
+	folded bool
+	// searching shows the field that narrows the list down to query.
+	searching bool
+	query     string
 	// renaming is the ID of the chat whose name is being written.
 	renaming, name string
 	// focus changes when the field should take the keyboard.
@@ -44,8 +49,9 @@ type aiChatView struct {
 	// steps are the runs of look-ups that the user unfolded, by their entry.
 	steps map[int]bool
 
-	placed                      bool
-	right, below, width, height float32
+	placed bool
+	// width is that of the chat; the list, when it is shown, adds its own.
+	right, below, width, height, list float32
 }
 
 func (v *aiChatView) shown() bool { return v.open && !v.mini }
@@ -55,7 +61,7 @@ func (v *aiChatView) writing() bool { return v.shown() && v.field.Valid() && v.f
 
 // aiLayout are the places of the window that layout.json keeps.
 func (v *aiChatView) fields() map[string]*float32 {
-	return map[string]*float32{"ai.right": &v.right, "ai.below": &v.below, "ai.width": &v.width, "ai.height": &v.height}
+	return map[string]*float32{"ai.right": &v.right, "ai.below": &v.below, "ai.width": &v.width, "ai.height": &v.height, "ai.list": &v.list}
 }
 
 func (sh *shell) placeAIChat() {
@@ -64,14 +70,22 @@ func (sh *shell) placeAIChat() {
 		return
 	}
 	v.placed = true
-	v.right, v.below, v.width, v.height = aiChatRight, aiChatBelow, aiChatNarrow, aiChatHeight
+	v.right, v.below, v.width, v.height, v.list = aiChatRight, aiChatBelow, aiChatWidth, aiChatHeight, aiChatListW
 	for key, field := range v.fields() {
 		if data, ok := sh.layout[key]; ok {
 			layoutField{size: field, most: layoutMaxSize}.decode(data)
 		}
 	}
+	if data, ok := sh.layout["ai.folded"]; ok {
+		layoutField{flag: &v.folded}.decode(data)
+	}
+	// An older version kept the width with the list, which was shown when wide.
 	if data, ok := sh.layout["ai.wide"]; ok {
-		layoutField{flag: &v.wide}.decode(data)
+		wide := false
+		layoutField{flag: &wide}.decode(data)
+		if wide {
+			v.width = max(v.width, 760) - 226
+		}
 	}
 }
 
@@ -83,7 +97,8 @@ func (sh *shell) keepAIChatPlace() {
 	for key, field := range v.fields() {
 		sh.layout[key] = layoutField{size: field}.encode()
 	}
-	sh.layout["ai.wide"] = layoutField{flag: &v.wide}.encode()
+	sh.layout["ai.folded"] = layoutField{flag: &v.folded}.encode()
+	delete(sh.layout, "ai.wide")
 	sh.layoutDirty = true
 	sh.scheduleLayoutSave()
 }
@@ -244,14 +259,29 @@ func (sh *shell) aiChatPill() {
 // aiChatBox is where the window is, inside the app's.
 func (v *aiChatView) box(window ui.Size) (right, below, width, height float32) {
 	width, height = max(v.width, aiChatLeastW), max(v.height, aiChatLowH)
-	if v.wide {
-		width = max(width, aiChatWide)
+	if !v.folded {
+		width += max(v.list, aiChatListLeast)
 	}
 	width = min(width, max(window.Width-2*aiChatEdge, 1))
 	height = min(height, max(window.Height-2*aiChatEdge-float32(titleBarHeight), 1))
 	right = min(max(v.right, aiChatEdge), max(window.Width-width-aiChatEdge, aiChatEdge))
 	below = min(max(v.below, aiChatEdge), max(window.Height-height-aiChatEdge-float32(titleBarHeight), aiChatEdge))
 	return right, below, width, height
+}
+
+// listRoom is how wide the list is in a window of that width: the chat keeps
+// its least.
+func (v *aiChatView) listRoom(width float32) float32 {
+	return max(min(v.list, width-aiChatLeastW), aiChatListLeast)
+}
+
+func (sh *shell) foldAIChats(folded bool) {
+	v := &sh.ai.view
+	v.folded = folded
+	if folded {
+		v.searching, v.query = false, ""
+	}
+	sh.keepAIChatPlace()
 }
 
 func (sh *shell) aiChatPanel() {
@@ -275,9 +305,13 @@ func (sh *shell) aiChatPanel() {
 		return true
 	}))
 	box.Children(func() {
-		ui.Show(liveBool(func() bool { return v.wide }), func() {
-			ui.Column().Style(s.Width(aiChatListW), s.NoShrink(true), s.Height(s.Fill), s.Background(s.Palette.Surface.Alpha(0.5))).Children(sh.aiChatList)
-			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.NoShrink(true), s.Background(s.Palette.Border))
+		ui.Show(liveBool(func() bool { return !v.folded }), func() {
+			ui.Column().Role(ui.RoleGroup).Label(tr("Chats")).Style(s.NoShrink(true), s.Height(s.Fill), s.Background(s.Palette.Surface.Alpha(0.5)), s.Dynamic(func() s.Attr {
+				trackUI()
+				_, _, width, _ := v.box(size.Get())
+				return s.Width(v.listRoom(width))
+			})).Children(sh.aiChatList)
+			sh.aiChatDivider(size)
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(func() {
 			ui.DynamicOn(live(func() *aiChat { return sh.ai.current }), func(chat *aiChat) {
@@ -287,14 +321,54 @@ func (sh *shell) aiChatPanel() {
 					return
 				}
 				sh.aiChatHead(chat)
-				ui.Show(liveBool(func() bool { return v.listed && !v.wide }), sh.aiChatList, func() {
-					sh.aiConversation(chat)
-					ui.Divider()
-					sh.aiComposer(chat)
-				})
+				sh.aiConversation(chat)
+				ui.Divider()
+				sh.aiComposer(chat)
 			})
 		})
 		sh.aiChatGrips(size)
+	})
+}
+
+// aiChatDivider is the line between the list and the chat. Dragged, it gives to
+// the one what it takes from the other.
+func (sh *shell) aiChatDivider(size ui.Reader[ui.Size]) {
+	v := &sh.ai.view
+	var from, list, width float32
+	held := false
+	line := ui.Box().Group().Style(s.Width(1), s.Height(s.Fill), s.NoShrink(true), s.ZIndex(2), s.Background(s.Palette.Border))
+	line.Children(func() {
+		grip := ui.Box().Label(tr("Resize the list of chats")).Style(s.Position(s.Absolute), s.Left(-3), s.Top(0), s.Bottom(0), s.Width(7), s.Cursor(s.CursorResizeEW))
+		grip.Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(2), s.Top(0), s.Bottom(0), s.Width(3), restyled(func(t *ui.Theme) s.Attr {
+				if held {
+					return s.Background(t.Accent)
+				}
+				return s.Of(s.Background(s.Transparent), s.GroupHover(s.Background(t.Accent.Alpha(0.6))))
+			}))
+		})
+		grip.OnPointer(safeEvent(func(event ui.PointerEvent) {
+			switch event.Kind {
+			case ui.PointerPress:
+				if event.Button == 0 {
+					_, _, width, _ = v.box(size.Peek())
+					held, from, list = true, event.Window.X, v.listRoom(width)
+					redraw()
+				}
+			case ui.PointerMove:
+				if held {
+					v.list = max(min(list+event.Window.X-from, width-aiChatLeastW), aiChatListLeast)
+					v.width = width - v.list
+					redraw()
+				}
+			case ui.PointerRelease, ui.PointerCancel:
+				if held {
+					held = false
+					sh.keepAIChatPlace()
+					redraw()
+				}
+			}
+		}))
 	})
 }
 
@@ -304,7 +378,7 @@ func (sh *shell) aiChatGrips(size ui.Reader[ui.Size]) {
 	v := &sh.ai.view
 	grip := func(across, up bool, place ...s.Attr) {
 		var from ui.Point
-		var width, height float32
+		var width, height, list float32
 		held := false
 		edge := ui.Box().Style(append(place, s.Position(s.Absolute), s.ZIndex(3))...)
 		edge.OnPointer(safeEvent(func(event ui.PointerEvent) {
@@ -313,6 +387,9 @@ func (sh *shell) aiChatGrips(size ui.Reader[ui.Size]) {
 				if event.Button == 0 {
 					held, from = true, event.Window
 					v.right, v.below, width, height = v.box(size.Peek())
+					if list = 0; !v.folded {
+						list = v.listRoom(width)
+					}
 				}
 			case ui.PointerMove:
 				if !held {
@@ -320,11 +397,7 @@ func (sh *shell) aiChatGrips(size ui.Reader[ui.Size]) {
 				}
 				window := size.Peek()
 				if across {
-					least := aiChatLeastW
-					if v.wide {
-						least = aiChatWide
-					}
-					v.width = min(max(width+from.X-event.Window.X, least), window.Width-v.right-aiChatEdge)
+					v.width = max(min(width+from.X-event.Window.X, window.Width-v.right-aiChatEdge)-list, aiChatLeastW)
 				}
 				if up {
 					v.height = min(max(height+from.Y-event.Window.Y, aiChatLowH), window.Height-v.below-aiChatEdge-float32(titleBarHeight))
@@ -374,11 +447,11 @@ func (sh *shell) aiDrag(head ui.Element) {
 
 func (sh *shell) aiChatHead(chat *aiChat) {
 	v := &sh.ai.view
-	head := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(9, 10, 9, 14), s.Cursor(s.CursorGrab))
+	head := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(8), s.Padding(0, 10, 0, 14), s.Height(aiChatHeadH), s.Cursor(s.CursorGrab))
 	sh.aiDrag(head)
 	head.Children(func() {
-		ui.Show(liveBool(func() bool { return !v.wide }), func() {
-			iconButton("Chats", "All chats", menuListIcon, nil, func() { v.listed = !v.listed })
+		ui.Show(liveBool(func() bool { return v.folded }), func() {
+			flatIconButton("Show the list of chats", "Show the list of chats", paneCollapsedIcon, 15, 4, nil, func() { sh.foldAIChats(false) })
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
 			if chat == nil {
@@ -426,23 +499,13 @@ func (sh *shell) aiChatHead(chat *aiChat) {
 		})
 		if chat != nil {
 			ui.Show(liveBool(func() bool { return len(chat.Entries) > 0 }), func() {
-				iconButton("New chat", "New chat", plusIcon, nil, func() { sh.newAIChat("") })
+				// Beside the list, the list has it.
+				ui.Show(liveBool(func() bool { return v.folded }), func() {
+					iconButton("New chat", "New chat", plusIcon, nil, func() { sh.newAIChat("") })
+				})
 				sh.aiChatMenu(chat, compactIconButton(navButtonBase()).Label(tr("More for this chat")))
 			})
 		}
-		ui.DynamicOn(live(func() bool { return v.wide }), func(wide bool) {
-			label, icon := "Wider, with the list of chats", widenIcon
-			if wide {
-				label, icon = "Narrower", narrowIcon
-			}
-			iconButton(label, label, icon, nil, func() {
-				v.wide = !wide
-				if wide {
-					v.width = min(v.width, aiChatNarrow)
-				}
-				sh.keepAIChatPlace()
-			})
-		})
 		iconButton("Minimize the AI chat", "Minimize", chevronDownIcon, nil, func() { v.mini = true })
 		iconButton("Close the AI chat", "Close. An answer goes on, and the chats stay.", closeIcon, nil, func() { v.open = false })
 	})
@@ -512,6 +575,9 @@ func (d *aiDesk) rows() []aiListRow {
 	var repos []string
 	by := map[string][]*aiChat{}
 	for _, chat := range d.kept() {
+		if !chat.matches(d.view.query) {
+			continue
+		}
 		if by[chat.Repo] == nil && chat.Repo != "" {
 			repos = append(repos, chat.Repo)
 		}
@@ -534,11 +600,87 @@ func (d *aiDesk) rows() []aiListRow {
 	return rows
 }
 
+// matches says whether the words of query are in the chat: its name, its
+// repository, or what was asked and answered. The list asks each time it is
+// drawn, so the answer is kept until the query or the chat changes.
+func (c *aiChat) matches(query string) bool {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return true
+	}
+	if found := &c.found; found.query != query || found.name != c.Name || found.entries != len(c.Entries) {
+		text := []string{c.Name, repoName(c.Repo)}
+		for _, entry := range c.Entries {
+			text = append(text, entry.Text)
+		}
+		*found = aiFound{query: query, name: c.Name, entries: len(c.Entries), yes: containsWords(strings.Join(text, "\n"), query)}
+	}
+	return c.found.yes
+}
+
+// aiChatListHead is the top of the list, in the way of the other lists.
+func (sh *shell) aiChatListHead() {
+	d := &sh.ai
+	v := &d.view
+	head := ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Height(aiChatHeadH), s.Align(s.Center), s.Gap(2), s.Padding(0, 8, 0, 14), s.Cursor(s.CursorGrab))
+	sh.aiDrag(head)
+	head.Children(func() {
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(7)).Children(func() {
+			ui.Icon(discussionIcon).Style(s.FontSize(15), s.NoShrink(true), s.TextColor(s.Palette.Accent))
+			ui.Text(tr("Chats")).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
+			pillBadge(live(func() string { return fmt.Sprint(len(d.kept())) })).Tooltip(live(func() string {
+				return trf("%d of %d chats", len(d.kept()), aiChatLimit(*sh.currentSettings())) + "\n" + tr("Change this in Settings > AI")
+			}))
+		})
+		flatIconButton("Begin a new chat", "New chat", plusIcon, 15, 4, nil, func() { sh.newAIChat("") })
+		flatToggleIconButton("Search chats", "Search chats", searchIcon, 15, 4, func() bool { return v.searching }, func() {
+			v.searching, v.query = !v.searching, ""
+		})
+		flatIconButton("Hide the list of chats", "Hide the list of chats", paneExpandedIcon, 15, 4, nil, func() { sh.foldAIChats(true) })
+	})
+	ui.Divider()
+}
+
+// aiChatSearch is the field that narrows the list. Enter opens the first chat
+// it found, Escape ends the search.
+func (sh *shell) aiChatSearch() {
+	v := &sh.ai.view
+	input := searchField(bind(&v.query)).Placeholder(tr("Names and messages"))
+	input.AutoFocus()
+	input.OnSubmit(handler(func() {
+		for _, row := range sh.ai.rows() {
+			if row.chat != nil && strings.TrimSpace(v.query) != "" {
+				sh.showAIChat(row.chat)
+				return
+			}
+		}
+	}))
+	input.Element.OnKey(safeEventBool(func(event ui.KeyEvent) bool {
+		if event.Key != ui.KeyEscape || event.Mods != 0 {
+			return false
+		}
+		v.searching, v.query = false, ""
+		redraw()
+		return true
+	}))
+	recordedField(input.Element).Label(tr("Search the chats")).Style(s.Width(s.Fill), s.NoShrink(true))
+}
+
 func (sh *shell) aiChatList() {
 	d := &sh.ai
-	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(12, 10), s.Gap(6)).Children(func() {
-		navButton(tr("New chat")).Label(tr("Begin a new chat")).Style(s.Width(s.Fill), s.NoShrink(true)).OnClick(handler(func() { sh.newAIChat("") }))
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
+	sh.aiChatListHead()
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(8, 8), s.Gap(6)).Children(func() {
+		ui.Show(liveBool(func() bool { return d.view.searching }), sh.aiChatSearch)
+		ui.Show(liveBool(func() bool { return len(d.rows()) == 0 }), func() {
+			ui.DynamicOn(live(func() bool { return len(d.kept()) > 0 }), func(some bool) {
+				if some {
+					listSearchEmpty("No chats match")
+					return
+				}
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() { mutedNote(tr("No chats yet")) })
+			})
+		})
+		ui.ScrollView().Hidden(liveBool(func() bool { return len(d.rows()) == 0 })).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(2), s.NoShrink(true)).Children(func() {
 				ui.For(live(d.rows), func(row aiListRow) string {
 					if row.chat == nil {
@@ -548,17 +690,12 @@ func (sh *shell) aiChatList() {
 				}, sh.aiChatRow)
 			})
 		})
-		ui.Text(live(func() string {
-			if d.unread > 0 {
+		ui.Show(liveBool(func() bool { return d.unread > 0 }), func() {
+			ui.Text(live(func() string {
 				return trf("%d of %d chats · %d could not be read", len(d.kept()), aiChatLimit(*sh.currentSettings()), d.unread)
-			}
-			return trf("%d of %d chats", len(d.kept()), aiChatLimit(*sh.currentSettings()))
-		})).Tooltip(live(func() string {
-			if d.unread > 0 {
-				return trf("Their files were left as they are in %s", d.saver.dir)
-			}
-			return tr("Change this in Settings > AI")
-		})).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Padding(4, 8), s.NoShrink(true))
+			})).Tooltip(live(func() string { return trf("Their files were left as they are in %s", d.saver.dir) })).
+				Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.Padding(4, 8), s.NoShrink(true))
+		})
 	})
 }
 
@@ -893,11 +1030,9 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 				ui.Text(trf("You have %d chats, as many as are kept", len(sh.ai.kept()))).Style(s.FontWeight(s.Bold))
 				mutedNote(tr("Delete one that you no longer need, or allow more in Settings > AI.")).Style(s.TextAlign(s.Center))
 				ui.Row().Style(s.Gap(8)).Children(func() {
-					navButton(tr("All chats")).Label(tr("Go to the list of chats")).OnClick(handler(func() {
-						if !sh.ai.view.wide {
-							sh.ai.view.listed = true
-						}
-					}))
+					ui.Show(liveBool(func() bool { return sh.ai.view.folded }), func() {
+						navButton(tr("All chats")).Label(tr("Go to the list of chats")).OnClick(handler(func() { sh.foldAIChats(false) }))
+					})
 					navButton(tr("AI settings")).OnClick(handler(sh.openAISettings))
 				})
 			default:

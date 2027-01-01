@@ -384,6 +384,11 @@ func TestAIChatsHaveALimit(t *testing.T) {
 		t.Errorf("%q", w.tt.Texts())
 	}
 	w.screenshot("chat-limit")
+	if w.sees("Go to the list of chats") {
+		t.Error("it leads to the list that is on screen")
+	}
+	w.s.foldAIChats(true)
+	w.frame()
 	w.click("Go to the list of chats")
 	w.screenshot("chat-list")
 	w.click("Question 2")
@@ -432,12 +437,14 @@ func TestAIChatIsMovedResizedAndRemembered(t *testing.T) {
 	w, _ := newAIChatWindow(t, talk)
 	v := &w.s.ai.view
 	w.put("Is it there?")
-	w.click("Wider, with the list of chats")
 	w.screenshot("chat-wide")
-	if !v.wide || !w.sees("Begin a new chat") {
-		t.Error("there is no list")
+	if v.folded || !w.sees("Begin a new chat") {
+		t.Error("there is no list at first")
 	}
-	w.click("Narrower")
+	w.click("Hide the list of chats")
+	if !v.folded || w.sees("Begin a new chat") {
+		t.Error("the list is not hidden")
+	}
 	size := ui.Size{Width: 1280, Height: 1000}
 	right, below, width, height := v.box(size)
 	corner := ui.Point{X: 1280 - right - width, Y: 1000 - below - height}
@@ -531,13 +538,13 @@ func TestAIChatScreens(t *testing.T) {
 		a.settings.Theme, w.s.settings.Theme = name, name
 		w.tt.Close()
 		w.tt = ui.NewTester(func() { ui.Current().SetTheme(theme); w.s.view() }, 1280, 860)
-		w.s.ai.view.wide, w.s.ai.view.mini = false, false
+		w.s.ai.view.folded, w.s.ai.view.mini = true, false
 		shot := func(what string) { w.screenshot(what + "-" + name) }
 		w.s.newAIChat("")
 		shot("zh-empty")
 		w.put("one.txt 的第二行是谁加的，为什么？")
 		shot("zh-chat")
-		w.s.ai.view.wide = true
+		w.s.ai.view.folded = false
 		w.s.newAIChat("")
 		w.put("通用问题")
 		shot("zh-wide")
