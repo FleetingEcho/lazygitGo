@@ -25,7 +25,7 @@ func TestPackageUpdateOpensInstallDialog(t *testing.T) {
 	}
 	s.packageUpdate.restart = func() { restarted = true }
 	watchPackageUpdates(s, func(context.Context) (*packageRelease, error) { return &release, nil })
-	updated.waitForUpdate(t)
+	updated.pump(t, tt, "the check", func() bool { return s.packageUpdate.release != nil && !s.packageUpdate.checking })
 	redraw()
 	tt.Frame()
 	if _, found := tt.Find("Software update"); found {
@@ -37,7 +37,7 @@ func TestPackageUpdateOpensInstallDialog(t *testing.T) {
 	if _, found := tt.Find("Software update"); !found {
 		t.Fatalf("no install dialog: %v", tt.Texts())
 	}
-	updated.waitForUpdate(t)
+	updated.pump(t, tt, "the second check", func() bool { return s.packageUpdate.release != nil && !s.packageUpdate.checking })
 	redraw()
 	tt.Frame()
 	if err := tt.Click("Download and install"); err != nil {
