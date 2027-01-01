@@ -926,6 +926,7 @@ func (sh *shell) aiComposer(chat *aiChat) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(10, 12, 12), s.Gap(8)).Children(func() {
 		sh.aiClosedNote(chat)
+		sh.aiModelNote(chat)
 		ui.DynamicOn(live(func() int { return d.view.focus }), func(int) {
 			field := textArea(bind(&chat.draft)).Placeholder(tr("Ask about your code, or this repository's history")).Lines(2, 8)
 			field.OnTextKey(func(key ui.TextKey) bool {
@@ -971,6 +972,46 @@ func (sh *shell) aiClosedNote(chat *aiChat) {
 	})
 }
 
+// aiModelNote says that the model of a chat is gone, or that what was said with one
+// service goes to another with the next question.
+func (sh *shell) aiModelNote(chat *aiChat) {
+	type state struct {
+		gone       bool
+		name, host string
+	}
+	ui.DynamicOn(live(func() state {
+		service, _, ref, ok := aiModelFor(chat, *sh.currentSettings())
+		if !ok {
+			return state{gone: len(chat.Entries) > 0}
+		}
+		for _, entry := range slices.Backward(chat.Entries) {
+			if entry.Assistant {
+				before, _, _ := strings.Cut(entry.Model, "/")
+				if now, _, _ := strings.Cut(ref, "/"); before != now {
+					return state{name: service.Name, host: service.host()}
+				}
+				break
+			}
+		}
+		return state{}
+	}), func(now state) {
+		if now == (state{}) {
+			return
+		}
+		text := trf("With your next question, this whole chat and the code in it go to %s (%s).", now.name, now.host)
+		if now.gone {
+			text = tr(string(errAINoModel)) + " " + tr("This whole chat and the code in it go to the one you choose.")
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Icon(warningIcon).Style(s.FontSize(13), s.TextColor(s.Palette.Warning), s.NoShrink(true))
+			ui.Text(text).Style(smallText(1), s.Grow(1), s.MinWidth(0))
+			if now.gone {
+				navButton(tr("AI settings")).OnClick(handler(sh.openAISettings))
+			}
+		})
+	})
+}
+
 // aiSeenChip is what the user is looking at, which goes along with the question
 // unless they turn it off.
 func (sh *shell) aiSeenChip(chat *aiChat) {
@@ -996,7 +1037,10 @@ func (sh *shell) aiSeenChip(chat *aiChat) {
 }
 
 func (sh *shell) aiModelSelect(chat *aiChat) {
-	type choice struct{ list string }
+	type choice struct {
+		list string
+		gone bool
+	}
 	ui.DynamicOn(live(func() choice {
 		var all strings.Builder
 		for _, service := range sh.currentSettings().AIServices {
@@ -1004,7 +1048,8 @@ func (sh *shell) aiModelSelect(chat *aiChat) {
 				fmt.Fprintf(&all, "%s\x00%s · %s\x01", aiModelRef(service.ID, model.ID), service.Name, model.title())
 			}
 		}
-		return choice{all.String()}
+		_, _, _, ok := aiModelFor(chat, *sh.currentSettings())
+		return choice{all.String(), !ok}
 	}), func(now choice) {
 		var refs, names []string
 		for one := range strings.SplitSeq(strings.TrimSuffix(now.list, "\x01"), "\x01") {
@@ -1018,11 +1063,14 @@ func (sh *shell) aiModelSelect(chat *aiChat) {
 		if len(refs) == 0 {
 			return
 		}
+		if now.gone {
+			refs, names = append([]string{""}, refs...), append([]string{tr("Choose a model")}, names...)
+		}
 		chosen := bindFunc(func() string {
 			_, _, ref, _ := aiModelFor(chat, *sh.currentSettings())
 			return names[max(slices.Index(refs, ref), 0)]
 		}, func(name string) {
-			if at := slices.Index(names, name); at >= 0 && !chat.busy() {
+			if at := slices.Index(names, name); at >= 0 && refs[at] != "" && !chat.busy() {
 				chat.Model = refs[at]
 			}
 		})

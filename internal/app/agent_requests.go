@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 
 	"github.com/FleetingEcho/lazygitGo/internal/forge"
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 // What a pull request or an issue says, how its checks went, and a review of it
@@ -119,14 +120,14 @@ type toldThread struct {
 }
 
 func tellThread(d forge.Discussion) toldThread {
-	told := toldThread{toldComment: toldComment{d.Author, foundAt(d.CreatedAt), shorten(d.Body, agentCommentText)},
+	told := toldThread{toldComment: toldComment{d.Author, foundAt(d.CreatedAt), shorten(repository.RedactSecrets(d.Body), agentCommentText)},
 		State: d.State, File: d.Path, Line: d.Line, First: d.StartLine, OldSide: d.OldSide, Outdated: d.Outdated, Resolved: d.Resolved}
 	replies := d.Replies
 	if told.Skipped = max(len(replies)-agentRepliesMost, 0); told.Skipped > 0 {
 		replies = replies[told.Skipped:]
 	}
 	for _, reply := range replies {
-		told.Replies = append(told.Replies, toldComment{reply.Author, foundAt(reply.CreatedAt), shorten(reply.Body, agentCommentText)})
+		told.Replies = append(told.Replies, toldComment{reply.Author, foundAt(reply.CreatedAt), shorten(repository.RedactSecrets(reply.Body), agentCommentText)})
 	}
 	return told
 }
@@ -240,7 +241,7 @@ func getRequestAction(c *agentCall) (any, error) {
 		Hidden      int          `json:"resolved_threads_hidden,omitempty"`
 		Unread      []string     `json:"could_not_read,omitempty"`
 		Note        string       `json:"note"`
-	}{Repository: found.target.path, Service: string(found.provider), Item: foundRequestItem(found.item), Description: shorten(detail.Description, agentBodyText),
+	}{Repository: found.target.path, Service: string(found.provider), Item: foundRequestItem(found.item), Description: shorten(repository.RedactSecrets(detail.Description), agentBodyText),
 		Merge: detail.MergeStatus, Head: detail.HeadSHA, Checks: tellChecks(detail.Checks), Unread: tellUnread(detail.Unread), Note: agentTalkNote}
 	for _, one := range detail.Side.Reviewers {
 		answer := "none"
@@ -294,7 +295,7 @@ func getIssueAction(c *agentCall) (any, error) {
 		Left        int          `json:"more_comments,omitempty"`
 		Unread      []string     `json:"could_not_read,omitempty"`
 		Note        string       `json:"note"`
-	}{Repository: target.path, Item: foundIssueItem(detail.Issue), Description: shorten(detail.Issue.Body, agentBodyText), Unread: tellUnread(detail.Unread), Note: agentTalkNote}
+	}{Repository: target.path, Item: foundIssueItem(detail.Issue), Description: shorten(repository.RedactSecrets(detail.Issue.Body), agentBodyText), Unread: tellUnread(detail.Unread), Note: agentTalkNote}
 	for _, person := range detail.Issue.Assignees {
 		result.Assignees = append(result.Assignees, person.Username)
 	}

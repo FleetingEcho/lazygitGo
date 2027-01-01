@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -191,10 +192,15 @@ func (s *shell) deleteAIChat(chat *aiChat) {
 	s.pumpAIChats()
 }
 
-// aiModelFor is the model that a chat talks to: its own, or the default one when
-// that is gone.
+// aiModelFor is the model that a chat talks to: its own, or the default one
+// before the first question. Where the model of a chat is gone the user chooses
+// another: what was said, with the code in it, goes to no other server by itself.
 func aiModelFor(chat *aiChat, settings appSettings) (aiService, aiModel, string, bool) {
-	for _, ref := range []string{chat.Model, settings.AIModel} {
+	refs := []string{chat.Model, settings.AIModel}
+	if chat.Model != "" && len(chat.Entries) > 0 {
+		refs = refs[:1]
+	}
+	for _, ref := range refs {
 		if service, model, ok := aiModelOf(settings.AIServices, ref); ok {
 			return service, model, ref, true
 		}
@@ -387,7 +393,27 @@ var (
 // aiChatProblems are the words above, for the translations.
 var aiChatProblems = []aichat.Problem{errAINoModel, errAICut, errAIRefused, errAIEmpty, errAIRounds, errAITooLong}
 
-var aiTooLong = regexp.MustCompile(`(?i)context.{0,20}(length|window|size)|too (long|large|many)|maximum.{0,40}token|exceed.{0,40}(token|context)`)
+var (
+	aiContextFull = regexp.MustCompile(`(?i)context.{0,20}(length|window|size|limit)|exceed.{0,40}context`)
+	// aiNotLength are limits of another kind: how often and how much the user may
+	// ask, and how long an answer may be.
+	aiNotLength = regexp.MustCompile(`(?i)rate.?limit|too many requests|per (minute|hour|day)|quota|max_(completion_|output_)?tokens|output tokens`)
+	aiTooLong   = regexp.MustCompile(`(?i)too (long|large)|too many.{0,20}token|maximum.{0,40}token|exceed.{0,40}token`)
+)
+
+// aiReadsLess says that a server refused a request because it is too long, which
+// leaving out the oldest of the chat helps against.
+func aiReadsLess(said *aichat.APIError) bool {
+	switch {
+	case said.Status == http.StatusRequestEntityTooLarge:
+		return true
+	case said.Status == http.StatusUnauthorized, said.Status == http.StatusForbidden, said.Status == http.StatusTooManyRequests, said.Status >= 500:
+		return false
+	case aiContextFull.MatchString(said.Message):
+		return true
+	}
+	return !aiNotLength.MatchString(said.Message) && aiTooLong.MatchString(said.Message)
+}
 
 func (w *aiWork) answer() error {
 	for round := 0; ; round++ {
@@ -482,9 +508,8 @@ func (w *aiWork) ask() (reply aichat.Reply, limit int, err error) {
 		}
 		again := false
 		if failed := w.onMain(func() {
-			w.chat.partial = ""
 			switch {
-			case aiTooLong.MatchString(said.Message) || said.Status == 413:
+			case aiReadsLess(said):
 				// The model reads less than was thought.
 				again = !w.short && w.chat.fit(ref, aiSize(request.Messages)/2)
 				if w.short = true; !again {
@@ -494,6 +519,10 @@ func (w *aiWork) ask() (reply aichat.Reply, limit int, err error) {
 				// The server may not take the model's earlier thoughts back.
 				w.bare, again = true, true
 				w.chat.Unsigned = len(w.chat.Entries)
+			}
+			if again {
+				// Otherwise what was written stays, as after a broken connection.
+				w.chat.partial = ""
 			}
 		}); failed != nil {
 			return reply, 0, failed

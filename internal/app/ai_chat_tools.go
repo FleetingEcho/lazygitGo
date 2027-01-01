@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -206,10 +207,28 @@ func (w *aiWork) use(call aichat.Call, limit int) (result aichat.Result) {
 		if err != nil {
 			return fail(err)
 		}
-		text = string(content)
+		text = redactJSON(string(content))
 	}
 	result.Text, result.Failed = aiCut(text, limit), false
 	return result
+}
+
+var jsonText = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+// redactJSON takes the secrets out of each text in a JSON value, which stays one.
+func redactJSON(content string) string {
+	return jsonText.ReplaceAllStringFunc(content, func(quoted string) string {
+		var text string
+		if json.Unmarshal([]byte(quoted), &text) != nil {
+			return quoted
+		}
+		clean := repository.RedactSecrets(text)
+		if clean == text {
+			return quoted
+		}
+		whole, _ := json.Marshal(clean)
+		return string(whole)
+	})
 }
 
 // openAIOffer does what a button of the chat is for.

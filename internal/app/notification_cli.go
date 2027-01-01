@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"io"
@@ -114,8 +115,11 @@ func (s *shell) answerNotificationCommand(conn net.Conn) {
 	defer safego.Recover()
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(2 * noticeCommandWait))
+	// The whole line is read, with its end: Windows drops an answer that was
+	// written when the connection is closed with anything left unread.
+	line, err := bufio.NewReader(io.LimitReader(conn, 1<<20)).ReadBytes('\n')
 	var ask noticeCommand
-	if json.NewDecoder(io.LimitReader(conn, 1<<20)).Decode(&ask) != nil {
+	if err != nil || json.Unmarshal(line, &ask) != nil {
 		return
 	}
 	if ask.Do != nil {
