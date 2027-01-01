@@ -14,16 +14,28 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/aichat"
 )
 
-// aiSettings is the page of the AI chat: its services, or the form of one.
+// aiSettings is the page of the AI chat.
 func (a *app) aiSettings() {
-	ui.DynamicOn(live(func() *aiDraft { return a.settingsUI.ai }), func(draft *aiDraft) {
-		page := ui.Column().Style(s.Width(s.Fill))
-		if draft != nil {
-			page.Style(s.Gap(14)).Children(func() { a.aiServiceForm(draft) })
-			return
+	ui.Column().Style(s.Width(s.Fill), s.Gap(24)).Children(a.aiSettingsList)
+}
+
+// aiServiceModal is the dialog that adds or edits a service.
+func (a *app) aiServiceModal() {
+	draft := func(show func(*aiDraft)) func() {
+		return func() {
+			ui.DynamicOn(live(func() *aiDraft { return a.settingsUI.ai }), func(d *aiDraft) {
+				if d != nil {
+					ui.Column().Style(s.Width(s.Fill), s.Gap(14)).Children(func() { show(d) })
+				}
+			})
 		}
-		page.Style(s.Gap(24)).Children(a.aiSettingsList)
-	})
+	}
+	a.settingsFormModal(func() bool { return a.settingsUI.ai != nil }, func() string {
+		if d := a.settingsUI.ai; d != nil && d.saved.ID != "" {
+			return trf("Edit AI service %s", d.saved.Name)
+		}
+		return "Add service"
+	}, a.leaveAIService, draft(a.aiServiceForm), draft(a.aiServiceFoot))
 }
 
 func (a *app) aiSettingsList() {
@@ -153,14 +165,6 @@ func (a *app) aiChatSettings() {
 
 func (a *app) aiServiceForm(d *aiDraft) {
 	settingsSection(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-			iconButton("Back to the AI services", "", backIcon, func() bool { return d.saving }, a.leaveAIService)
-			title := tr("Add service")
-			if d.saved.ID != "" {
-				title = trf("Edit %s", d.saved.Name)
-			}
-			ui.Text(title).Style(s.FontSize(17), s.FontWeight(s.Bold), s.SingleLine(true), s.MinWidth(0))
-		})
 		settingRowInfo("Service", "Fills in the address and the API of a known service", func() { a.aiPresetSelect(d) })
 		settingRowInfo("Service name", "", func() {
 			recordedField(textInput(bind(&d.name)).Placeholder(tr("As it is shown in the chat")).Element).Label(tr("Service name")).Style(s.Grow(1))
@@ -195,6 +199,9 @@ func (a *app) aiServiceForm(d *aiDraft) {
 	})
 	a.aiModelsCard(d)
 	a.aiTestCard(d)
+}
+
+func (a *app) aiServiceFoot(d *aiDraft) {
 	ui.Show(liveBool(func() bool { return d.err != "" }), func() {
 		aiRemark(errorIcon, s.Palette.Danger, func() string { return d.err })
 	})

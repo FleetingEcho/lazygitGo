@@ -214,6 +214,7 @@ func (a *app) settingsModal() {
 	a.customCommandModal()
 	a.customLanguageServerModal()
 	a.editorFormatterModal()
+	a.aiServiceModal()
 	a.editorSnippetModal()
 	a.commitTagsModal()
 	a.commitTagRuleModal()
@@ -221,7 +222,8 @@ func (a *app) settingsModal() {
 
 // settingsFormModal shows a form over Settings, which stays beneath it. The title
 // and the close button stay while the form scrolls.
-func (a *app) settingsFormModal(open func() bool, title func() string, close func(), form func()) {
+// foot has the buttons that stay too, if any.
+func (a *app) settingsFormModal(open func() bool, title func() string, close func(), form func(), foot ...func()) {
 	modalOverlay(func() bool { return a.settingsUI.open && open() }, func() {
 		title := title()
 		back := modalBackdrop()
@@ -240,6 +242,10 @@ func (a *app) settingsFormModal(open func() bool, title func() string, close fun
 					iconButton("Close", "Escape", closeIcon, nil, close)
 				})
 				ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.Shrink(1), s.Padding(0, 18, 18), s.Gap(14)).Children(form)
+				for _, part := range foot {
+					ui.Divider()
+					ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Gap(10), s.Padding(12, 18)).Children(part)
+				}
 			})
 		})
 	})
@@ -271,13 +277,11 @@ func (a *app) settingsDialog() {
 		trackUI()
 		return a.confirm != nil || a.ssh.hostKeyPrompt != nil || a.showSafetyJournalWarning || a.hookDialogOpen() || a.cacheRepositories.open ||
 			a.settingsUI.modifiedOpen || a.settingsUI.terminalKeysOpen || a.settingsUI.prefixKeysOpen || a.settingsUI.terminalBackupsOpen || a.settingsUI.integrations.open || a.settingsUI.licensesOpen || a.settingsUI.customCommandFormOpen || a.lsp.customForm.Open || a.ssh.profileFormOpen || a.identity.formOpen ||
-			a.settingsUI.themeEditorOpen || a.effectEditor.open || a.effectsManagerOpen || a.settingsUI.formatterForm.open || a.settingsUI.snippetForm.open || a.settingsUI.commitTagForm.open || a.settingsUI.commitTagsOpen || a.lfs.open || a.settingsUI.transfer.open
+			a.settingsUI.themeEditorOpen || a.effectEditor.open || a.effectsManagerOpen || a.settingsUI.formatterForm.open || a.settingsUI.ai != nil || a.settingsUI.snippetForm.open || a.settingsUI.commitTagForm.open || a.settingsUI.commitTagsOpen || a.lfs.open || a.settingsUI.transfer.open
 	}
 	dismiss := func() {
 		if a.code.shortcutRecording != "" {
 			a.stopEditorShortcutRecording()
-		} else if a.settingsUI.page == settingsPageAI && a.settingsUI.ai != nil {
-			a.leaveAIService()
 		} else {
 			a.closeSettings()
 		}

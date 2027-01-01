@@ -14,7 +14,7 @@ type settingsUIState struct {
 	open      bool
 	shellTest shellTestState
 	page      int
-	// ai is the form of an AI service, nil while the page lists them.
+	// ai is the form of an AI service, nil while it is closed.
 	ai                        *aiDraft
 	typographyTab             *ui.Signal[int]
 	revealShortcuts           bool

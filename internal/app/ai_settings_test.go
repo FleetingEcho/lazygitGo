@@ -192,7 +192,7 @@ func TestAIServiceIsAddedTestedAndDeleted(t *testing.T) {
 	if d.report.Key != aichat.Good {
 		t.Errorf("%+v", d.report)
 	}
-	w.click("Back to the AI services")
+	w.click("Cancel the AI service")
 	w.frame()
 	w.click("Delete AI service Mine")
 	a.confirm.run()
@@ -293,6 +293,40 @@ func TestAIFormAsksBeforeItDropsChanges(t *testing.T) {
 	a.confirm.run()
 	if a.settingsUI.ai != nil || a.settings.AIServices[0].Name != "Mine" {
 		t.Error("it did not leave")
+	}
+}
+
+func TestAIFormIsADialogOverTheList(t *testing.T) {
+	w, a, _ := newAIWindow(t)
+	service := aSavedAIService(t, a, "https://llm.example.com")
+	w.click("Edit AI service Mine")
+	if !w.sees("Save the AI service") || !w.sees("Delete AI service Mine") || !w.tt.HasText("Edit AI service Mine") {
+		t.Fatalf("%q", w.tt.Texts())
+	}
+	w.screenshot("ai-modal")
+	escape := func() { w.tt.Key(0, ui.KeyEscape); w.frame() }
+	if escape(); a.settingsUI.ai != nil || !a.settingsUI.open {
+		t.Error("Escape closes the form alone")
+	}
+	w.click("Edit AI service Mine")
+	a.settingsUI.ai.name = "Other"
+	if escape(); a.confirm == nil || a.settingsUI.ai == nil {
+		t.Fatal("it does not ask")
+	}
+	w.screenshot("ai-modal-asks")
+	// The question is in front, so it takes the next one.
+	if escape(); a.confirm != nil || a.settingsUI.ai == nil || a.settingsUI.ai.name != "Other" {
+		t.Error("what was typed is lost")
+	}
+	a.settingsUI.ai.saving = true
+	if escape(); a.settingsUI.ai == nil || a.confirm != nil {
+		t.Error("it closes while it saves")
+	}
+	a.settingsUI.ai = nil
+	w.click("Add service")
+	w.screenshot("ai-modal-add")
+	if w.click("Close"); a.settingsUI.ai != nil || !a.settingsUI.open || a.settings.AIServices[0].ID != service.ID {
+		t.Error("it did not close")
 	}
 }
 

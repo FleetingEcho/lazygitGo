@@ -691,7 +691,7 @@ func (a *app) askDeleteAIService(service aiService) {
 	})
 }
 
-// leaveAIService goes back to the list, and asks before it drops what was
+// leaveAIService closes the form, and asks before it drops what was
 // written.
 func (a *app) leaveAIService() {
 	d := a.settingsUI.ai
