@@ -24,5 +24,6 @@ func ShellCommand(shell, environment []string) (command, extra []string) {
 	return shell, environment
 }
 
-// ReportingShell is empty: the terminal plugin starts these shells as they are.
-func ReportingShell([]string) (command, extra []string) { return nil, nil }
+// ReportingShell names no command: the terminal plugin starts these shells as
+// they are, with the variables given.
+func ReportingShell(environment []string) (command, extra []string) { return nil, environment }

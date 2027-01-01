@@ -89,7 +89,7 @@ func ShellCommand(shell, environment []string) (command, extra []string) {
 func ReportingShell(environment []string) (command, extra []string) {
 	shell, err := defaultShell()
 	if err != nil {
-		return nil, nil
+		return nil, environment
 	}
 	return ReportFolder(shell, MarkShell(environment))
 }
