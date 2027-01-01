@@ -189,6 +189,10 @@ func (s *shell) terminalPaletteSpecs() []commandSpec {
 	}
 	section = "Application"
 	add("settings", "Terminal settings", "", settingsIcon, func() { page.openSettingsSection(settingsPageTerminal) })
+	if list.card.more != nil {
+		add("more-tabs", "More tabs of the folder panel", "", moreIcon, list.card.showMore)
+	}
+	add("arrange-tabs", "Arrange the tabs of the folder panel", "", settingsIcon, page.arrangeCardTabs)
 	add("shortcuts", "Keyboard shortcuts", "", keyboardIcon, page.openKeybindings)
 	if page.terminals != nil {
 		add("home", "Home", "", homeIcon, func() { s.request(s.showHome) })

@@ -2287,7 +2287,19 @@ func (a *app) workspaceSectionChips() {
 // cardTabChips arranges the tabs of the card beside the terminals. It is about
 // every repository, whatever the one that is open has.
 func (a *app) cardTabChips() {
-	ui.For(live(func() []int { return a.settings.cardTabs() }), func(section int) string { return workspaceSectionIDs[section] }, func(section int) {
+	ui.For(live(func() []int {
+		bar, more := a.settings.cardTabGroups()
+		return slices.Concat(bar, []int{-1}, more)
+	}), func(section int) string {
+		if section < 0 {
+			return "more"
+		}
+		return workspaceSectionIDs[section]
+	}, func(section int) {
+		if section < 0 {
+			a.cardMoreMark()
+			return
+		}
 		shown := func() bool { return !a.settings.cardTabHidden(section) }
 		last := func() bool { return shown() && len(a.settings.CardTabsHidden) >= len(cardSections)-1 }
 		sectionChip("card", section, workspaceSections[section], shown, func() string {
@@ -2306,6 +2318,26 @@ func (a *app) cardTabChips() {
 			a.settingsChanged()
 			a.leaveHiddenCardTab()
 		})
+	})
+}
+
+// cardMoreMark stands before the tabs behind the More button. One dropped on it
+// joins them, also where there are none yet.
+func (a *app) cardMoreMark() {
+	over := ui.NewSignal(false)
+	mark := ui.Row().Label(tr("More tabs")).Tooltip(tr("The tabs after this one are behind the More button. Drag tabs there, or back.")).
+		Style(s.Height(28), s.Padding(3, 8), s.Gap(6), s.Align(s.Center), cornerRadius(5), s.TextColor(s.Palette.TextMuted), dropFace(over))
+	mark.OnDragOver(safeEvent2(func(dragged sectionDrag, on bool) { over.Set(on && dragged.list == "card") }))
+	mark.OnDrop(safeEvent2(func(dragged sectionDrag, _ ui.Point) {
+		over.Set(false)
+		if dragged.list == "card" {
+			a.settings.placeCardTab(dragged.id, "", true)
+			a.settingsChanged()
+		}
+	}))
+	mark.Children(func() {
+		ui.Icon(moreIcon).Style(s.FontSize(14))
+		ui.Text(tr("More")).Style(s.SingleLine(true))
 	})
 }
 

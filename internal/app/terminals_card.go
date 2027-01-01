@@ -74,6 +74,8 @@ type terminalsCard struct {
 	// read gets the keyboard once it is there, within cardFocusWait.
 	focusSince time.Time
 	view       ui.Element
+	// more is whether the list behind the More button shows, nil without the button.
+	more *ui.Signal[bool]
 	// folders are those read for the card alone, the last used at the end, and
 	// place the last answer of rootOf. file waits for its folder to be read.
 	folders []*tab
@@ -110,8 +112,19 @@ func (a *app) cardOffers(section int) bool {
 	return cardSection(section)
 }
 
-// cardTabs are all of the card's tabs in the user's order.
+// cardTabsBehind is how many tabs are behind the More button until the user
+// says which.
+const cardTabsBehind = 5
+
+// cardTabs are all of the card's tabs in the user's order, those behind the More
+// button last.
 func (s *appSettings) cardTabs() []int {
+	bar, more := s.cardTabGroups()
+	return append(bar, more...)
+}
+
+// cardTabGroups are the tabs of the bar and those behind its More button.
+func (s *appSettings) cardTabGroups() (bar, more []int) {
 	tabs := make([]int, 0, len(cardSections))
 	for _, id := range s.CardTabOrder {
 		if section := slices.Index(workspaceSectionIDs, id); slices.Contains(cardSections, section) && !slices.Contains(tabs, section) {
@@ -123,7 +136,23 @@ func (s *appSettings) cardTabs() []int {
 			tabs = append(tabs, section)
 		}
 	}
-	return tabs
+	if s.CardTabsMore == nil {
+		at := len(tabs) - cardTabsBehind
+		return tabs[:at:at], tabs[at:]
+	}
+	for _, section := range tabs {
+		if slices.Contains(s.CardTabsMore, workspaceSectionIDs[section]) {
+			more = append(more, section)
+		} else {
+			bar = append(bar, section)
+		}
+	}
+	return bar, more
+}
+
+func (s *appSettings) cardTabBehind(section int) bool {
+	_, more := s.cardTabGroups()
+	return slices.Contains(more, cardTabOf(section))
 }
 
 func (s *appSettings) cardTabHidden(section int) bool {
@@ -141,16 +170,41 @@ func (s *appSettings) showCardTab(section int, show bool) {
 	s.CardTabsHidden = hidden
 }
 
+// moveCardTab has a tab take the place of another, on the side of the More
+// button that one is on.
 func (s *appSettings) moveCardTab(source, target string) {
-	var order []string
-	for _, section := range s.cardTabs() {
-		order = append(order, workspaceSectionIDs[section])
+	if to := slices.Index(workspaceSectionIDs, target); slices.Contains(cardSections, to) {
+		s.placeCardTab(source, target, s.cardTabBehind(to))
 	}
-	from, to := slices.Index(order, source), slices.Index(order, target)
-	if from < 0 || to < 0 || from == to {
+}
+
+// placeCardTab puts a tab in the bar, or behind its More button: in the place of
+// target, or at the end where that is not on this side.
+func (s *appSettings) placeCardTab(source, target string, behind bool) {
+	if section := slices.Index(workspaceSectionIDs, source); source == target || !slices.Contains(cardSections, section) {
 		return
 	}
-	s.CardTabOrder = slices.Insert(slices.Delete(order, from, from+1), to, source)
+	names := func(tabs []int) []string {
+		ids := make([]string, 0, len(cardSections))
+		for _, section := range tabs {
+			ids = append(ids, workspaceSectionIDs[section])
+		}
+		return ids
+	}
+	inBar, inMore := s.cardTabGroups()
+	bar, more := names(inBar), names(inMore)
+	list := &bar
+	if behind {
+		list = &more
+	}
+	to := slices.Index(*list, target)
+	is := func(id string) bool { return id == source }
+	bar, more = slices.DeleteFunc(bar, is), slices.DeleteFunc(more, is)
+	if to < 0 {
+		to = len(*list)
+	}
+	*list = slices.Insert(*list, to, source)
+	s.CardTabOrder, s.CardTabsMore = slices.Concat(bar, more), more
 }
 
 // cardTabsShown are the tabs in the card's bar: those the repository has and the
@@ -159,6 +213,23 @@ func (a *app) cardTabsShown() []int {
 	return slices.DeleteFunc(a.settings.cardTabs(), func(section int) bool {
 		return !a.cardOffers(section) || a.settings.cardTabHidden(section) && !a.editorOnlyWorkspace() && cardTabOf(a.workspaceTab) != section
 	})
+}
+
+// cardTabsInBar are those of them that are not behind the More button. The one on
+// show is in the bar for as long, wherever it belongs.
+func (a *app) cardTabsInBar() []int {
+	return slices.DeleteFunc(a.cardTabsShown(), func(section int) bool {
+		return a.settings.cardTabBehind(section) && cardTabOf(a.workspaceTab) != section
+	})
+}
+
+// cardTabsInMore are the tabs the user keeps behind the More button, with the one
+// on show, so that it has its place among them.
+func (a *app) cardTabsInMore() []int {
+	if a.editorOnlyWorkspace() {
+		return nil
+	}
+	return slices.DeleteFunc(a.cardTabsShown(), func(section int) bool { return !a.settings.cardTabBehind(section) })
 }
 
 // firstCardTab is the tab a repository starts on: the first in the user's order.
@@ -626,6 +697,13 @@ func (c *terminalsCard) shortcuts(a *app, bind keyBinder) {
 	a.onGlobalKey(bind, "global/terminal-review", c.zoomKey)
 }
 
+// showMore opens the list behind the More button.
+func (c *terminalsCard) showMore() {
+	if c.more != nil {
+		c.more.Set(true)
+	}
+}
+
 // turn goes to the next tab, or the one before.
 func (c *terminalsCard) turn(delta int) {
 	tabs := c.app.cardTabsShown()
@@ -901,11 +979,13 @@ func (a *app) cardHeader(c *terminalsCard) {
 					a.cardTab(c, section, name, sectionIcons[section], named, func() { a.cardTabMark(section) })
 				})
 			})
-			ui.Show(live(func() bool { return len(fit().more) > 0 }), func() { a.cardMoreTabs(c, func() []int { return fit().more }) })
-			// What runs makes way before the tabs do.
-			ui.Row().Style(s.Grow(1), s.Shrink(1000), s.MinWidth(0), s.Align(s.Center), s.Justify(s.End), s.Gap(6), s.Padding(0, 4)).Children(func() {
-				a.workingBadge()
-			})
+			// Those without room come before those that are kept there.
+			more := func() []int { return append(slices.Clone(fit().more), a.cardTabsInMore()...) }
+			ui.Show(live(func() bool { return len(more()) > 0 }), func() { a.cardMoreTabs(c, more) })
+			// What runs makes way before the tabs do. A tab dropped here is the last.
+			rest := ui.Row().Style(s.Grow(1), s.Shrink(1000), s.MinWidth(0), s.Height(iconButtonHeight), s.Align(s.Center), s.Justify(s.End), s.Gap(6), s.Padding(0, 4))
+			a.cardTabDrop(rest, -1, false)
+			rest.Children(func() { a.workingBadge() })
 		})
 		// As in the header of a repository's own tab.
 		ui.Show(live(func() bool {
@@ -953,7 +1033,7 @@ func (a *app) cardTab(c *terminalsCard, section int, name string, icon *ui.SVG, 
 			return s.Hover(s.Background(s.Palette.SurfaceHover))
 		})).Label(trf("Show %s", tr(name))).Tooltip(tr(name) + "\n" + tr("Drag to reorder. The panel opens on the first tab.")).
 		OnClick(handler(func() { c.show(section) }))
-	a.cardTabDragged(tab, section)
+	a.cardTabDragged(tab, section, false)
 	tab.Children(func() {
 		ui.Icon(icon).Style(s.FontSize(terminalsCardIconSize))
 		ui.Show(named, func() { ui.Text(tr(name)).Style(s.SingleLine(true)) })

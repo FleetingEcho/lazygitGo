@@ -439,7 +439,7 @@ var settingsChangedFields = map[string][]string{
 	"Default shell":                                 {"TerminalShell"},
 	"Start folder":                                  {"TerminalStartFolder"},
 	"Fade the splits you are not in":                {"TerminalFadeSplits"},
-	"Tabs of the folder panel":                      {"CardTabOrder", "CardTabsHidden"},
+	"Tabs of the folder panel":                      {"CardTabOrder", "CardTabsHidden", "CardTabsMore"},
 	"Keep the folder panel open between workspaces": {"CardStaysOpen"},
 	"CPU and memory in the folder panel":            {"CardUsageHidden"},
 	"Copy on select":                                {"TerminalCopyOnSelect"}, "Copy or paste with a right click": {"TerminalRightClickPaste"},

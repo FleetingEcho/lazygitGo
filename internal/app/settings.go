@@ -620,8 +620,11 @@ type appSettings struct {
 	CardStaysOpen bool `json:"cardStaysOpen,omitempty"`
 	// CardTabOrder and CardTabsHidden arrange that card's tabs, by the ids of
 	// their sections. Without them all are there in the order of cardSections.
+	// CardTabsMore are those behind its More button: nil is the last ones, and
+	// empty none, so the two are told apart in the file.
 	CardTabOrder   []string `json:"cardTabOrder,omitempty"`
 	CardTabsHidden []string `json:"cardTabsHidden,omitempty"`
+	CardTabsMore   []string `json:"cardTabsMore,omitzero"`
 	// ResourceRefresh is when the status bar's CPU and memory readout updates:
 	// empty with the frames drawn anyway, "live" every second.
 	ResourceRefresh string `json:"resourceRefresh,omitempty"`

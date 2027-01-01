@@ -784,6 +784,12 @@ func buildStaticCommandSpecs() []commandSpec {
 	}
 	specs = append(specs, commandSpec{ID: "activity/open", Label: "Open Activity Center", Detail: "Commands, Safety Journal, transfers and notices across open repositories", Keywords: []string{"activity", "history", "notifications", "log", "recent", "journal"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+A", Glyph: historyIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openActivityCenter() }})
 	specs = append(specs, commandSpec{ID: "ai-chat/open", Label: "Open the AI chat", Detail: "Ask a model of your own about your code and its history", Keywords: []string{"ai", "chat", "assistant", "model", "ask", "llm"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+I", Glyph: sparkIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openAIChat() }})
+	specs = append(specs, commandSpec{ID: "folder-panel/more-tabs", Label: "More tabs of the folder panel", Detail: "The tabs behind the More button", Keywords: []string{"more", "tabs", "panel", "card", "terminal"}, Group: commandGroupApplication, Glyph: moreIcon, Resolve: func(ctx commandContext) commandState {
+		state := shellState(ctx)
+		state.Visible = ctx.Shell != nil && ctx.Shell.terminals.card.more != nil
+		return state
+	}, Run: func(ctx commandContext) { ctx.Shell.terminals.card.showMore() }})
+	specs = append(specs, commandSpec{ID: "folder-panel/arrange-tabs", Label: "Arrange the tabs of the folder panel", Detail: "Choose their order, and which are behind the More button", Keywords: []string{"more", "tabs", "panel", "card", "order", "sort", "reorder", "hide", "terminal"}, Group: commandGroupApplication, Glyph: settingsIcon, Resolve: appState, Run: func(ctx commandContext) { ctx.App.arrangeCardTabs() }})
 	specs = append(specs, commandSpec{ID: "activity/contributors", Label: "Show contributors", Detail: "Who contributed to this repository, how much, and what they committed", Keywords: []string{"contributors", "authors", "people", "who", "committers", "team"}, Group: commandGroupApplication, Glyph: personIcon, Resolve: func(ctx commandContext) commandState {
 		state := shellState(ctx)
 		state.ContextScore = 0

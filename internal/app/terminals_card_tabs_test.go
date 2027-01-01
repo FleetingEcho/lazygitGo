@@ -18,7 +18,7 @@ func TestTerminalsCardHasStashRequestsAndIssues(t *testing.T) {
 	s, tt, updated, repo := cardShell(t)
 	c, a := &s.terminals.card, repo.app
 	wait := func(what string, done func() bool) { t.Helper(); terminalsWait(t, tt, updated, what, done) }
-	// Wide enough for every tab, which scroll in a narrower card.
+	// Wide enough for every tab of the bar. The others are behind More.
 	tt.Resize(2200, 800)
 	c.setOpen(true)
 	wait("the card", a.cardFocused)
@@ -40,7 +40,13 @@ func TestTerminalsCardHasStashRequestsAndIssues(t *testing.T) {
 		name, text string
 		section    int
 	}{{"Stash", "half of the parser", sectionStash}, {"Pull Request", "Backport the SSH fix", sectionPullRequests}, {"Issues", "The window forgets its place", sectionIssues}} {
-		if err := tt.Click("Show " + page.name); err != nil {
+		label := "Show " + page.name
+		if a.settings.cardTabBehind(page.section) {
+			c.showMore()
+			tt.Frame()
+			label = page.name
+		}
+		if err := tt.Click(label); err != nil {
 			t.Fatalf("%v: %q", err, tt.Texts())
 		}
 		wait(page.name, func() bool {
