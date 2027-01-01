@@ -1561,12 +1561,28 @@ The commits of a branch in **Branches**, those of a worktree in **Worktrees** an
 the **Reflog** are cut to their newest 1,000 rows in the same way as you leave the
 page or turn to another repository's tab. Scroll to the end to read further again.
 
+### Memory of several windows
+
+A tab in a window of its own stays on show, so turning to another window does not
+give its memory back at once:
+
+- Minimize a window, or hide it, and its page gives back what it read, as when you
+  turn to another tab. It is read again as the window comes back.
+- After 10 minutes in which you were not in a window, its language servers stop and
+  it gives back what is not to be seen: commits past the newest 1,000 and, in a
+  repository with 1,000 files or more, the file list and search index while the
+  **Editor** is not on show. What the window shows stays as it is.
+
+Terminals, unsaved changes and the results of a search stay. A page under an open
+dialog is left alone when its window is minimized.
+
 ### Memory of language servers
 
-A repository's language servers run while its tab is on screen, and for 10 minutes
-after you turn to another one. Then they are stopped, which may give back hundreds
-of megabytes each. They start again when you come back to its **Editor**, and may
-need a while to read a large project. Open files and unsaved changes stay as they are.
+A repository's language servers run while you use its window and its tab is on
+screen, and for 10 minutes after you turn to another tab, window or program. Then
+they are stopped, which may give back hundreds of megabytes each. They start again
+when you come back to its **Editor**, and may need a while to read a large project.
+Open files and unsaved changes stay as they are.
 
 ### Memory of a search in the Editor
 

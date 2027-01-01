@@ -96,6 +96,11 @@ type app struct {
 	keyboardPanes      []keyboardPane
 	keyboardHandles    map[string]*ui.Element
 	keyboardFocus      string
+	// putAway says that the window of the page is minimized or hidden: its
+	// section is not built, as it would read again what was let go of.
+	// putAwayFocus is the pane of it that had the keyboard.
+	putAway      bool
+	putAwayFocus string
 	// focusOptions are how focusPendingPane focuses; see focusPaneInPlace.
 	focusOptions   []ui.FocusOptions
 	keyboardOrigin map[string]string

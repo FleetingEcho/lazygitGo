@@ -125,7 +125,11 @@ func (s *shell) activate(i int) {
 	}
 	s.refreshTitle()
 	s.invalidate()
+	s.tabs[i].app.putAway = false
 	s.tabs[i].app.showCodeFiles()
+	if s.windowActivity == windowBackground {
+		s.followLanguageServers()
+	}
 	// Index reads follow the repository and window lifecycle: switching back
 	// to a hidden page revalidates its index before it is offered to search.
 	s.tabs[i].app.resumeCodeSearchIndex()
@@ -194,6 +198,12 @@ func (s *shell) setWindowActivity(activity windowActivity) bool {
 		return false
 	}
 	s.windowActivity = activity
+	if activity == windowHidden {
+		s.putPageAway()
+	} else {
+		s.bringPageBack()
+	}
+	s.followLanguageServers()
 	if activity == windowHidden {
 		// Closed to the tray, nothing is fetched on the app's own account.
 		for _, t := range s.tabs {

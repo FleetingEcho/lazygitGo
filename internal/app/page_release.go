@@ -64,6 +64,13 @@ func (a *app) releaseFileDiff() {
 // releaseHidden is called as the app's tab is hidden: nothing of it is on
 // screen, so every page gives up what it read.
 func (a *app) releaseHidden() {
+	a.dropCodeSearch()
+	a.releasePages()
+}
+
+// releasePages is releaseHidden without the results of a search, which are not
+// read again by themselves.
+func (a *app) releasePages() {
 	a.keepReadingPlace()
 	a.hideCommitLists()
 	a.hideCodeFiles()
@@ -71,7 +78,9 @@ func (a *app) releaseHidden() {
 	a.releaseLanguageFiles()
 	a.lineHistoryCache, a.lineHistoryOrder = nil, nil
 	for section := range workspaceSectionIDs {
-		a.releaseSectionData(section)
+		if section != sectionCode {
+			a.releaseSectionData(section)
+		}
 	}
 	releaseMemory()
 }

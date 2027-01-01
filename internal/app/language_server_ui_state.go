@@ -42,7 +42,10 @@ type languageServerUIState struct {
 	stopped map[string]bool
 	// idle keeps the servers of a hidden tab stopped until its Editor is drawn
 	// again; cancelIdleStop calls off the stop that is to come.
-	idle           bool
+	idle bool
+	// idleServers are those stopped while their window was still to be seen.
+	// What they said stays on screen until they start again.
+	idleServers    []string
 	cancelIdleStop func()
 }
 

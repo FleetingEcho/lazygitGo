@@ -1425,6 +1425,7 @@ func (a *app) contentView() {
 	type content struct {
 		section int
 		bisect  bool
+		away    bool
 	}
 	// History and Graph are one page here, so that moving between them keeps
 	// it and only crossfades what is inside.
@@ -1434,8 +1435,14 @@ func (a *app) contentView() {
 		if isCommitSection(section) {
 			section = sectionHistory
 		}
-		return content{section, a.snapshot.Bisect != nil && a.snapshot.Bisect.Active}
+		if a.putAway && section != sectionTerminal {
+			return content{away: true}
+		}
+		return content{section: section, bisect: a.snapshot.Bisect != nil && a.snapshot.Bisect.Active}
 	}, func(key content) {
+		if key.away {
+			return
+		}
 		page := func() { a.workspaceContentView(key.section) }
 		if key.section == sectionHistory {
 			page = a.commitModeContentView

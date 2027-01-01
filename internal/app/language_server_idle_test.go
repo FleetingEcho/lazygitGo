@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui/editor"
@@ -88,5 +90,63 @@ func TestClosingARepositoryCallsOffTheLanguageServerStop(t *testing.T) {
 	h.app.shutdown()
 	if cancelled != 1 || h.app.lsp.cancelIdleStop != nil {
 		t.Fatalf("called off %d times", cancelled)
+	}
+}
+
+// A window the user is not in stops its servers as well, keeps what it shows, and
+// starts them only once the user is back, whatever happens in other windows.
+func TestUnusedWindowStopsItsLanguageServers(t *testing.T) {
+	var stops []func()
+	old := scheduleLanguageServerStop
+	scheduleLanguageServerStop = func(run func()) func() {
+		stops = append(stops, run)
+		return func() {}
+	}
+	t.Cleanup(func() { scheduleLanguageServerStop = old })
+	first := newFakeLanguageServerConnection()
+	stubLanguageServerConnection(t, func(languageServerLaunch) (languageServerConnection, error) { return first, nil })
+	root := agentRepository(t)
+	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := newAgentWindowAt(t, root)
+	a := w.s.activeApp()
+	a.setWorkspaceTab(sectionCode)
+	w.until("the files", func() bool { return a.code.filesLoaded })
+	a.openCodeFile("main.go", 0)
+	w.until("the language server", func() bool { return a.lsp.goServer == first && len(first.snapshot()) > 0 })
+	document := a.activeCodeDocument()
+	stops = nil
+
+	// Back in time: they go on, even with the stop already on its way.
+	w.s.setWindowActivity(windowBackground)
+	w.s.setWindowActivity(windowForeground)
+	stops[0]()
+	w.frame()
+	if len(stops) != 1 || a.lsp.goServer != first {
+		t.Fatalf("%d stops, server %v", len(stops), a.lsp.goServer)
+	}
+
+	a.setLanguageServerDiagnosticsForTest(document)
+	document.state.Insert("// unsaved\n")
+	w.s.setWindowActivity(windowBackground)
+	stops[1]()
+	second := newFakeLanguageServerConnection()
+	stubLanguageServerConnection(t, func(languageServerLaunch) (languageServerConnection, error) { return second, nil })
+	// Each frame is a change somewhere in the app.
+	for range 3 {
+		w.frame()
+	}
+	if a.lsp.goServer != nil || a.lsp.goStarting {
+		t.Fatal("a window not in use has its server running")
+	}
+	if len(document.languageDiagnostics) == 0 {
+		t.Fatal("the problems left the window while it was to be seen")
+	}
+
+	w.s.setWindowActivity(windowForeground)
+	w.until("the server again", func() bool { return a.lsp.goServer == second && len(second.snapshot()) > 0 })
+	if open := second.snapshot()[0]; open.text != "// unsaved\npackage main\n" || len(document.languageDiagnostics) != 0 {
+		t.Fatalf("told %+v, problems %v", open, document.languageDiagnostics)
 	}
 }
