@@ -372,6 +372,8 @@ func showLineHistoryAction(c *agentCall) (any, error) {
 			return false, agentFail("failed", "%s", shorten(redactDiagnostics(state.err), 400))
 		case state.loading:
 			return false, nil
+		case state.notice != "":
+			return false, agentFail("target_not_found", "%s", shorten(redactDiagnostics(state.notice), 400))
 		}
 		count := len(state.changes)
 		result.Entries, result.More = &count, !state.exhausted

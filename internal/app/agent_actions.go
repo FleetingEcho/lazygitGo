@@ -621,6 +621,8 @@ type agentCall struct {
 	args  json.RawMessage
 	// asked says that the user pressed a button for it, so it interrupts nothing.
 	asked bool
+	// welcomed is when the user gave it leave to use its repository.
+	welcomed time.Time
 	// pressed says that it was the button of an offer in a chat.
 	pressed bool
 	// where is what the caller said of the place of a page, and places that its

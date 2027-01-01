@@ -211,7 +211,10 @@ func (s *shell) panelBusy(c *agentCall, t *tab, page agentPage) bool {
 	}
 	// A repository that the user or a chat of theirs pinned stays.
 	pinned := card.pinned != nil && card.pinned != s.agents.pinned && card.pinned != t
-	return pinned || card.app.cardFocused() || s.covered(card.app, page.settings)
+	// Once its question is answered, the keyboard may go back to the panel. That is
+	// no reason to ask the user again.
+	focused := card.app.cardFocused() && time.Since(c.welcomed) > agentTurn
+	return pinned || focused || s.covered(card.app, page.settings)
 }
 
 // terminalBusy is panelBusy for a change of the terminal in use, which takes the

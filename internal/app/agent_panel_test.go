@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // agentAtTerminals is a window on the Terminals page with two kept shells of its
@@ -192,6 +194,25 @@ func TestAgentNeedsOneYesForTheFolderPanel(t *testing.T) {
 	w.bridge = stranger
 	if result := w.want(w.follow(answer), agentDone, ""); result["repository"] != w.root || result["follows_terminals"] != true {
 		t.Errorf("%v", result)
+	}
+}
+
+// With the keyboard in the panel the user is asked before it changes, but not when
+// they have just said yes to the one who asks.
+func TestAgentPanelAfterAYesKeepsNoOneWaiting(t *testing.T) {
+	w, inside := agentAtTerminals(t)
+	s, card := w.s, &w.s.terminals.card
+	w.want(w.follow(w.ask(inside, aiPanelTool, `{"page":"branches"}`)), agentDone, "")
+	w.tt.Key(ui.Ctrl|ui.Shift, ui.KeyG)
+	w.until("the keyboard in the panel", func() bool { return card.app != nil && card.app.cardFocused() })
+	page := agentPage{beside: true, section: sectionGraph}
+	c := &agentCall{shell: s, who: inside.caller, ctx: t.Context()}
+	tab := s.terminals.target
+	if !s.panelBusy(c, tab, page) {
+		t.Error("the page changes under the user's hands")
+	}
+	if c.welcomed = time.Now(); s.panelBusy(c, tab, page) {
+		t.Error("a second yes is needed")
 	}
 }
 

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -16,7 +18,7 @@ func TestAgentPageWaitsForAnyDialog(t *testing.T) {
 		"a new request": &a.newRequest.open, "a dialog that no list has": &a.cacheRepositories.open,
 	} {
 		*open = true
-		w.until(name, func() bool { return shownModals[a.keyWindow] == 1 })
+		w.until(name, func() bool { return modalsOpen(a.keyWindow) == 1 })
 		answer := w.ask(w.bridge, "show_graph", `{}`)
 		w.want(answer, agentQueued, "")
 		if a.workspaceTab != sectionBranches {
@@ -32,11 +34,24 @@ func TestAgentPageWaitsForAnyDialog(t *testing.T) {
 		*open = false
 		w.until("the page", func() bool { return a.workspaceTab == sectionGraph })
 		w.want(w.follow(answer), agentDone, "")
-		if len(shownModals) != 0 && shownModals[a.keyWindow] != 0 {
+		if len(shownModals[a.keyWindow]) != 0 {
 			t.Errorf("overlays left: %v", shownModals)
 		}
 		a.setWorkspaceTab(sectionBranches)
 		w.frame()
+	}
+}
+
+// A dialog that the user has just closed is in the way no more, though it is on
+// screen until the next frame.
+func TestAgentPageDoesNotWaitForAClosedDialog(t *testing.T) {
+	w := newAgentWindow(t)
+	a := w.s.activeApp()
+	a.cacheRepositories.open = true
+	w.until("the dialog", func() bool { return w.s.covered(a, false) })
+	a.cacheRepositories.open = false
+	if len(shownModals[a.keyWindow]) != 1 || w.s.covered(a, false) {
+		t.Errorf("overlays %d, covered %v", len(shownModals[a.keyWindow]), w.s.covered(a, false))
 	}
 }
 
@@ -91,7 +106,7 @@ func TestAgentTurnsTheSettings(t *testing.T) {
 	w.want(w.ask(w.bridge, "show_page", `{"page":"settings_ai"}`), agentDone, "")
 	w.frame()
 	a.cacheRepositories.open = true
-	w.until("a dialog over them", func() bool { return shownModals[a.keyWindow] == 2 })
+	w.until("a dialog over them", func() bool { return modalsOpen(a.keyWindow) == 2 })
 	w.want(w.ask(w.bridge, "show_page", `{"page":"settings_terminal"}`), agentQueued, "")
 }
 
@@ -113,4 +128,41 @@ func TestAgentCallsTakeTurns(t *testing.T) {
 	w.want(w.ask(w.bridge, "list_repositories", `{}`), agentFailed, "rate_limited")
 	time.AfterFunc(300*time.Millisecond, func() { desk.finish(tasks[0], nil, nil) })
 	w.want(w.ask(w.bridge, "list_repositories", `{}`), agentDone, "")
+}
+
+// Lines that are not there are no empty history.
+func TestAgentHistoryOfMissingLines(t *testing.T) {
+	w := newAgentWindow(t)
+	for _, args := range []string{`{"file":"none.txt","first_line":1,"last_line":2}`, `{"file":"one.txt","first_line":9000}`} {
+		w.want(w.follow(w.ask(w.bridge, "show_file_history", args)), agentFailed, "target_not_found")
+	}
+}
+
+// Connecting to a new host waits for the user, and the agent is told so.
+func TestAgentHearsOfTheHostKeyQuestion(t *testing.T) {
+	w := newAgentWindow(t)
+	a, page := w.s.activeApp(), w.s.activeTab()
+	task := &agentTask{id: "key", caller: w.bridge.caller, cancel: func() {}, status: agentRunning, since: time.Now(), changed: make(chan struct{})}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c := &agentCall{shell: w.s, who: w.bridge.caller, task: task, ctx: ctx}
+	status := func() agentAnswer {
+		w.s.agents.mu.Lock()
+		defer w.s.agents.mu.Unlock()
+		return task.answer()
+	}
+	a.state, a.ssh.hostKeyPrompt = stateLoading, &sshHostKeyPrompt{response: make(chan bool, 1)}
+	done := make(chan error, 1)
+	go func() { done <- c.ready(page) }()
+	w.until("the question", func() bool { return status().Status == agentAsking })
+	if hint := status().Hint; !strings.Contains(hint, "key of this SSH host") {
+		t.Errorf("hint: %q", hint)
+	}
+	a.ssh.hostKeyPrompt = nil
+	w.until("the connection to go on", func() bool { return status().Status == agentRunning })
+	a.state = stateReady
+	w.until("the repository", func() bool { return len(done) == 1 })
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
 }

@@ -182,6 +182,7 @@ func (c *agentCall) allow(path, owner string) error {
 		}
 		return agentFail("repo_not_allowed", "the user did not answer whether you may use this repository")
 	}
+	c.welcomed = time.Now()
 	desk.set(c.task, agentRunning, nil, nil)
 	return nil
 }
@@ -296,8 +297,17 @@ func (d *agentDesk) accept(task string) {
 
 // ready waits for the repository to be read.
 func (c *agentCall) ready(t *tab) error {
+	asked := false
 	return c.until(func() (bool, error) {
 		a := t.app
+		// Only the user can say that a host is the right one.
+		if asking := a.state == stateLoading && a.ssh.hostKeyPrompt != nil; asking != asked {
+			if asked = asking; asking {
+				c.waiting("The user is asked in lazygitGo to check the key of this SSH host. It is not connected yet.", nil)
+			} else {
+				c.shell.agents.set(c.task, agentRunning, nil, nil)
+			}
+		}
 		switch {
 		case !c.held(t):
 			return false, agentFail("repo_not_found", "the repository was closed")

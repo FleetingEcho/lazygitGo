@@ -10,19 +10,35 @@ import (
 // What lies over the page that an agent is about to open. A page that changes
 // behind a dialog is not seen, so it may not be told as shown.
 
-// shownModals counts the overlays on screen in each window. The UI runs on one
-// goroutine.
-var shownModals = map[*ui.Context]int{}
+// shownModals are the overlays on screen in each window, with what says that one
+// is still open. The UI runs on one goroutine.
+var shownModals = map[*ui.Context]map[*func() bool]bool{}
 
 // countModal counts an overlay for as long as the component that calls it lasts.
-func countModal() {
-	window := ui.Current()
-	shownModals[window]++
+func countModal(open func() bool) {
+	window, key := ui.Current(), &open
+	if shownModals[window] == nil {
+		shownModals[window] = map[*func() bool]bool{}
+	}
+	shownModals[window][key] = true
 	ui.OnCleanup(func() {
-		if shownModals[window]--; shownModals[window] <= 0 {
+		if delete(shownModals[window], key); len(shownModals[window]) == 0 {
 			delete(shownModals, window)
 		}
 	})
+}
+
+// modalsOpen is how many overlays a window has. One that was just closed is on
+// screen until the next frame, and does not count: an agent goes on at once when
+// the user has answered its question.
+func modalsOpen(window *ui.Context) int {
+	count := 0
+	for open := range shownModals[window] {
+		if (*open)() {
+			count++
+		}
+	}
+	return count
 }
 
 // historyPlace is a history of a file or, with first, of lines. It lies over the
@@ -87,7 +103,7 @@ func (s *shell) covered(a *app, settings bool) bool {
 	}
 	shown := 0
 	if window := s.windowOf(s.tabOf(a)); window == nil || slices.Contains(window.pagesInFront(), a) {
-		shown = shownModals[a.keyWindow]
+		shown = modalsOpen(a.keyWindow)
 		if window != nil {
 			for _, page := range window.pagesInFront() {
 				if page.agentHistoryNow() != (historyPlace{}) {
