@@ -273,36 +273,38 @@ func (a *app) removeRemoteLanguageServer(profile languageServerProfile) {
 		message:      profile.Name,
 		detail:       tr("This deletes the copy lazygitGo downloaded to the remote host."),
 		confirmLabel: "Continue",
-		run: func() {
-			if a.lsp.remote != host || !host.owns(profile.ID) || a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
-				return
-			}
-			if a.lsp.uninstalling == nil {
-				a.lsp.uninstalling = make(map[string]bool)
-			}
-			a.lsp.uninstalling[profile.ID] = true
-			connection := a.stopLanguageServerForLifecycle(profile.ID)
-			client, folder := host.client, path.Join(host.tools.managed, profile.ID)
-			go func() {
-				defer a.recoverBackground()
-				waitForLanguageServerClose(connection)
-				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-				defer cancel()
-				_, err := runRemoteLanguageScript(ctx, client, nil, "", `rm -rf -- "$1"`, folder)
-				a.update(func() {
-					delete(a.lsp.uninstalling, profile.ID)
-					if err != nil {
-						a.notify("error", trf("Could not remove %s", profile.Name), safeError(err))
-					} else {
-						a.notifyTranslated("success", trf("%s removed", profile.Name), "lazygitGo's managed copy was removed.")
-					}
-					if a.lsp.remote == host {
-						a.lookAtRemoteLanguageHost(host, true)
-					}
-				})
-			}()
-		},
+		run:          func() { a.beginRemoteLanguageServerRemoval(host, profile) },
 	})
+}
+
+func (a *app) beginRemoteLanguageServerRemoval(host *remoteLanguageHost, profile languageServerProfile) {
+	if host == nil || a.lsp.remote != host || !host.owns(profile.ID) || a.lsp.installing[profile.ID] || a.lsp.uninstalling[profile.ID] {
+		return
+	}
+	if a.lsp.uninstalling == nil {
+		a.lsp.uninstalling = make(map[string]bool)
+	}
+	a.lsp.uninstalling[profile.ID] = true
+	connection := a.stopLanguageServerForLifecycle(profile.ID)
+	client, folder := host.client, path.Join(host.tools.managed, profile.ID)
+	go func() {
+		defer a.recoverBackground()
+		waitForLanguageServerClose(connection)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_, err := runRemoteLanguageScript(ctx, client, nil, "", `rm -rf -- "$1"`, folder)
+		a.update(func() {
+			delete(a.lsp.uninstalling, profile.ID)
+			if err != nil {
+				a.notify("error", trf("Could not remove %s", profile.Name), safeError(err))
+			} else {
+				a.notifyTranslated("success", trf("%s removed", profile.Name), "lazygitGo's managed copy was removed.")
+			}
+			if a.lsp.remote == host {
+				a.lookAtRemoteLanguageHost(host, true)
+			}
+		})
+	}()
 }
 
 // remoteLanguageServerTest is the Test button's work for a server on the host.

@@ -20,7 +20,8 @@ import (
 )
 
 // What a model may do in a chat. It reads by itself and goes to a repository that
-// the app knows (ai_chat_repositories.go), and all else is a button that the user
+// the app knows (ai_chat_repositories.go), and all else, such as installing a
+// language server (ai_chat_servers.go), is a button that the user
 // presses: no tool here changes a thing, and those that would (settings, hooks,
 // checkpoints) are not among them.
 
@@ -37,7 +38,7 @@ func aiOwnTools() []agentAction {
 		return agentAction{name: name, help: help, input: agentInput(required, properties), reads: true, limit: 2 * time.Minute, run: run}
 	}
 	yes := func(help string) map[string]any { return map[string]any{"type": "boolean", "description": help} }
-	return append(slices.Concat(aiRepositoryTools(), aiAppTools(), aiAgentTools()),
+	return append(slices.Concat(aiRepositoryTools(), aiAppTools(), aiAgentTools(), aiServerTools()),
 		read("git_status", "The current branch and the uncommitted files, as git status --short writes them.", nil, map[string]any{}, aiStatusTool),
 		read("read_diff", "The changes as a patch: those not staged, or those of staged, commit, or base to head. For many files ask with names_only first.", nil, map[string]any{
 			"staged": yes(""), "commit": agentText("What this commit changed."),
@@ -282,7 +283,7 @@ func redactJSON(content string) string {
 // openAIOffer does what a button of the chat is for.
 func (s *shell) openAIOffer(chat *aiChat, call aichat.Call) {
 	action, ok := aiActionByName(call.Name)
-	if !ok || call.Name != aiOpenTool && call.Name != aiPanelTool && (!slices.Contains(aiShared, call.Name) && !slices.Contains(aiOffersBefore, call.Name) || !action.needsUser()) {
+	if !ok || call.Name != aiOpenTool && call.Name != aiPanelTool && call.Name != aiServerChangeTool && (!slices.Contains(aiShared, call.Name) && !slices.Contains(aiOffersBefore, call.Name) || !action.needsUser()) {
 		return
 	}
 	if chat.opened == nil {
@@ -583,9 +584,10 @@ var aiToolWords = map[string]string{
 	"list_annotations": "Read the notes on code", "get_command_log": "Read the command log", "get_app_errors": "Read the app's errors",
 	"get_diagnostics": "Read the app's state", "get_resource_usage": "Measured the app's memory", "get_repository_health": "Checked the repository's health",
 	"get_hook_runs": "Read the hook results", aiFindTool: "Looked through your repositories", "list_repositories": "Looked through your repositories", // in older chats
-	aiOpenTool:   "Opened a repository",
-	aiPanelTool:  "Changed the folder panel",
-	aiScanTool:   "Searched a folder for repositories",
+	aiOpenTool:    "Opened a repository",
+	aiPanelTool:   "Changed the folder panel",
+	aiScanTool:    "Searched a folder for repositories",
+	aiServersTool: "Looked at the language servers", aiServerChangeTool: "Language servers",
 	aiAgentsTool: "Looked at your agents", aiGoAgentTool: "Went to an agent's terminal", aiAgentWorkTool: "Read what an agent changed",
 	"search_workbench": "Searched the Workbench", "list_recent_commits": "Looked through recent commits", "show_workbench": "Workbench",
 	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_conflicts": "Conflicts", "show_file": "File",

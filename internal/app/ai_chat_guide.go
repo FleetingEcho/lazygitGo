@@ -148,6 +148,11 @@ func (sh *shell) aiTopics(chat *aiChat) []aiTopic {
 			{tr("Take me to the agent that waits for me"), []string{aiGoAgentTool}},
 			{tr("What did the agent change, and is it right?"), []string{aiAgentWorkTool}},
 		}},
+		{languageServerOnlineIcon, tr("Language servers"), []aiQuestion{
+			{tr("Which language servers does this project need, and which are missing?"), []string{aiServersTool}},
+			{tr("Install the language server for TypeScript"), []string{aiServerChangeTool}},
+			{tr("Turn off the language servers I do not need here"), []string{aiServersTool, aiServerChangeTool}},
+		}},
 		{settingsIcon, tr("lazygitGo itself"), []aiQuestion{
 			{tr("How do I resolve a conflict here?"), []string{aiHelpTool}},
 			{tr("Is MCP on?"), []string{aiSettingsTool}},
@@ -207,8 +212,8 @@ func (sh *shell) aiGuideDialog() {
 			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(10), s.Padding(9, 14), cockpitRadius(2), tintedChip(s.Palette.Success, 0.08, 0.3)).Children(func() {
 				ui.Icon(lockIcon).Style(s.FontSize(15), s.TextColor(s.Palette.Success), s.NoShrink(true))
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
-					ui.Text(tr("Read-only: it never changes your files, repositories or settings.")).Style(s.FontWeight(s.Bold))
-					agentMuted(tr("It reads, explains and opens pages. Committing, pushing, or adding repositories to the Workbench is up to you."))
+					ui.Text(tr("Read-only: nothing changes unless you press a button for it.")).Style(s.FontWeight(s.Bold))
+					agentMuted(tr("It reads, explains and opens pages. Language servers change when you press the button it gives you. Committing, pushing, or adding repositories to the Workbench is up to you."))
 				})
 			})
 			topics := sh.aiTopics(chat)

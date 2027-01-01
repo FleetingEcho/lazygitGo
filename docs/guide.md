@@ -351,7 +351,10 @@ call tools. Without them it can chat, but not look into your repositories.
   of an agent's work. In a workspace, whose terminals belong to no repository, that work is
   not recorded, and it reads what is uncommitted instead, which may be yours too. It types
   nothing into a terminal and is not told what one shows, apart from an agent's title.
-- It changes nothing. When it wants to show you a page or your conflicts, you get a
+- "Which language servers does this project need?" lists them. Ask it to install, update,
+  enable, disable or remove some, and it gives you a button that does so; removing asks
+  once more. It removes only what lazygitGo downloaded, or a server you added to the list.
+- By itself it changes nothing. When it wants to show you a page or your conflicts, you get a
   button, and nothing opens until you press it. A commit message or the text of a pull
   request comes in the answer, for you to copy.
 - With **Let them read the command log** on, it can also look into the app itself: its

@@ -1183,6 +1183,9 @@ func (sh *shell) aiOfferView(chat *aiChat, call aichat.Call) {
 	if strings.HasPrefix(call.Name, "prepare_") {
 		action = "Fill in"
 	}
+	if call.Name == aiServerChangeTool {
+		action, about = sh.aiServerOffer(call)
+	}
 	state := live(func() string { return chat.opened[call.ID] })
 	ui.Column().Style(s.Width(s.Fill), s.Gap(5), s.Padding(8, 10, 8, 12), cockpitRadius(2), s.BorderWidth(1), s.BorderColor(s.Palette.Accent.Alpha(0.45))).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
@@ -1211,7 +1214,7 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 			case aiNoService:
 				ui.Text(tr("Add a model first")).Style(s.FontWeight(s.Bold))
 				mutedNote(tr("The chat uses your own API key or a model on this computer.")).Style(s.TextAlign(s.Center))
-				mutedNote(tr("Read-only: it never changes your files, repositories or settings.")).Style(s.TextAlign(s.Center))
+				mutedNote(tr("Read-only: nothing changes unless you press a button for it.")).Style(s.TextAlign(s.Center))
 				navPrimaryButton(tr("Add service")).OnClick(handler(func() {
 					sh.openAISettings()
 					if a := sh.activeApp(); a != nil && len(a.settings.AIServices) == 0 {
@@ -1241,7 +1244,7 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 						ui.Text(tr("The connection is not encrypted: others on the network can read along.")).Style(smallText(1), s.TextColor(s.Palette.Warning), s.TextAlign(s.Center))
 					}
 				})
-				mutedNote(tr("Read-only: it never changes your files, repositories or settings.")).Style(s.TextAlign(s.Center))
+				mutedNote(tr("Read-only: nothing changes unless you press a button for it.")).Style(s.TextAlign(s.Center))
 			}
 		})
 		// Questions to try are for when one can be sent.

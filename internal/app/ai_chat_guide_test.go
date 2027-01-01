@@ -117,7 +117,7 @@ func TestAIChatListsEverythingItCanDo(t *testing.T) {
 	if !s.ai.view.guideShown() || !s.activeApp().dialogOpen(true, false) {
 		t.Fatal("the list is not open")
 	}
-	if !slices.Contains(w.tt.Texts(), "Read-only: it never changes your files, repositories or settings.") {
+	if !slices.Contains(w.tt.Texts(), "Read-only: nothing changes unless you press a button for it.") {
 		t.Error("the list does not say that a chat only reads")
 	}
 	w.tt.Key(0, ui.KeyEscape)
