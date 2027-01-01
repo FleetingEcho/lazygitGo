@@ -630,6 +630,7 @@ func (s *shell) newTab(path string) *tab {
 	a.repositoryWatchActive = foreground
 	a.sleeping = func() bool { return a.shell().sleep.held }
 	a.reconnectRemote = func() { a.shell().reconnectPage(a) }
+	a.renewConnection = func() { a.shell().retryConnection(a) }
 	a.externalRefresh = func() {
 		if foreground() {
 			a.requestQuietRefresh()

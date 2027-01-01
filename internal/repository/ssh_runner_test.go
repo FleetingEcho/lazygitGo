@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -61,17 +62,20 @@ func sshRunnerForTest(executor sshCommandExecutor) *sshCmdObjRunner {
 	}
 }
 
-func sshCommandForTest(runner *sshCmdObjRunner, args ...string) *oscommands.CmdObj {
+func sshBuilderForTest(runner *sshCmdObjRunner) *oscommands.CmdObjBuilder {
 	cmn := common.NewDummyCommon()
 	guiIO := oscommands.NewGuiIO(
 		cmn.Log, func(string, bool) {}, func() io.Writer { return io.Discard },
 		func(oscommands.CredentialType) <-chan string { return nil },
 	)
 	osCommand := oscommands.NewOSCommand(cmn, config.NewDummyAppConfig(), oscommands.GetPlatform(), guiIO)
-	builder := osCommand.Cmd.CloneWithNewRunner(func(oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
+	return osCommand.Cmd.CloneWithNewRunner(func(oscommands.ICmdObjRunner) oscommands.ICmdObjRunner {
 		return runner
 	})
-	return builder.New(args)
+}
+
+func sshCommandForTest(runner *sshCmdObjRunner, args ...string) *oscommands.CmdObj {
+	return sshBuilderForTest(runner).New(args)
 }
 
 func TestSSHRunnerUsesRemoteArgvFilteredEnvironmentAndStreams(t *testing.T) {
@@ -264,12 +268,12 @@ func TestSSHRunnerHoldsCommandMutex(t *testing.T) {
 
 func TestSafeRemoteEnvironmentRejectsMalformedNames(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"", "9GITTEST", "GIT-BAD", "GIT\nBAD"} {
+	for _, name := range []string{"", "9GITTEST", "GIT-BAD", "GIT\nBAD", "GIT_CONFIG_GLOBAL", "GIT_SSH_COMMAND", "GIT_LFS_PATH"} {
 		if safeRemoteEnvironment(name) {
 			t.Errorf("accepted %q", name)
 		}
 	}
-	for _, name := range []string{"GIT_DIR", "LC_ALL", "LANG", "TZ"} {
+	for _, name := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_AUTHOR_NAME", "GIT_CONFIG_COUNT", "LC_ALL", "LANG", "TZ"} {
 		if !safeRemoteEnvironment(name) {
 			t.Errorf("rejected %q", name)
 		}
@@ -284,5 +288,26 @@ func TestCombinedOutputPreservesRemoteExitStatus(t *testing.T) {
 	err := runner.execute(context.Background(), sshCommandForTest(runner, "git", "diff"), strings.NewReader("input"), &output, &output)
 	if code, ok := commandExitCode(err); !ok || code != 1 {
 		t.Fatalf("commandExitCode(%v) = %d, %v", err, code, ok)
+	}
+}
+
+// A lost connection is not a repository without commits.
+func TestLostConnectionIsNoEmptyRepository(t *testing.T) {
+	t.Parallel()
+	for _, one := range []struct {
+		code int
+		err  error
+		has  bool
+	}{
+		{0, nil, true},
+		{1, errors.New("exit status 1"), false},
+		{-1, fmt.Errorf("open SSH session: %w", io.EOF), true},
+	} {
+		executor := &fakeSSHExecutor{result: sshworkspace.ExecResult{ExitCode: one.code}, err: one.err}
+		runner := sshRunnerForTest(executor)
+		session := &gitSession{cmd: sshBuilderForTest(runner)}
+		if got := session.headHasCommit(); got != one.has {
+			t.Errorf("exit %d: has a commit %v", one.code, got)
+		}
 	}
 }

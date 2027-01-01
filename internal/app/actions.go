@@ -1477,7 +1477,7 @@ func (a *app) notifyDoneButNotRead(message string, err error, target commandLogF
 }
 
 func (a *app) beginRefresh() {
-	if a.connectionLost() {
+	if a.connectionLost() || a.connectionEnded() {
 		a.reconnect()
 		return
 	}

@@ -461,3 +461,75 @@ func TestUnaskedReconnectNeverPromptsForAHostKey(t *testing.T) {
 	}
 	var _ remoteLink = (*sshworkspace.Client)(nil)
 }
+
+// A connection can also end while the computer is awake: the host restarted, or
+// its container did.
+func TestConnectionThatEndedIsReplacedWhenUsed(t *testing.T) {
+	f := newSleepFixture(t)
+	gone := newFakeLink(errors.New("EOF"))
+	a, session := f.remote("/srv/one", "one", gone)
+	fresh, back := newFakeLink(nil), newClosingSession()
+	f.reopen = func(reopenCall) (remoteReplacement, error) {
+		return remoteReplacement{session: back}, nil
+	}
+	f.retryConnection(a)
+	if f.sleep.checks != nil || a.connectionEnded() {
+		t.Fatal("a connection that works is checked")
+	}
+	close(gone.done)
+	if !a.connectionEnded() {
+		t.Fatal("the end went unseen")
+	}
+	f.retryConnection(a)
+	if !a.connectionHeld() {
+		t.Fatal("the page goes on reading over it")
+	}
+	f.finishChecks(t)
+	f.links[a] = fresh
+	if len(f.dialed()) != 1 || a.session == session || a.connectionHeld() || a.connectionEnded() {
+		t.Fatalf("dials %v, held %v", f.dialed(), a.connectionHeld())
+	}
+}
+
+// An agent gets a repository over a new connection, or hears that there is none,
+// but never what a dead one makes of it.
+func TestAgentUsesNoDeadConnection(t *testing.T) {
+	for _, refused := range []bool{false, true} {
+		f := newSleepFixture(t)
+		gone := newFakeLink(errors.New("EOF"))
+		a, _ := f.remote("/srv/one", "one", gone)
+		close(gone.done)
+		f.reopen = func(reopenCall) (remoteReplacement, error) {
+			if refused {
+				return remoteReplacement{}, errors.New("ssh: unable to authenticate")
+			}
+			return remoteReplacement{session: newClosingSession()}, nil
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		task := &agentTask{id: "x", cancel: func() {}, status: agentRunning, changed: make(chan struct{})}
+		c := &agentCall{shell: f.shell, ctx: ctx, task: task}
+		page := f.tabOf(a)
+		done := make(chan error, 1)
+		go func() { done <- c.ready(page) }()
+		var err error
+		for waiting := true; waiting; {
+			f.updates.flushPending()
+			if len(f.dialed()) == 1 && !a.connectionHeld() {
+				f.links[a] = newFakeLink(nil)
+			}
+			select {
+			case err = <-done:
+				waiting = false
+			case <-time.After(time.Millisecond):
+			}
+		}
+		var failure *agentError
+		if refused != (err != nil) || refused && (!errors.As(err, &failure) || failure.Code != "not_connected") {
+			t.Errorf("refused %v: %v", refused, err)
+		}
+		if len(f.dialed()) != 1 {
+			t.Errorf("dials %v", f.dialed())
+		}
+	}
+}

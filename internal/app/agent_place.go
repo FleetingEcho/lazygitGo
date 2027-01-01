@@ -312,6 +312,20 @@ func (c *agentCall) ready(t *tab) error {
 		case a.editorOnlyWorkspace():
 			return false, agentFail("unsupported", "this folder is open in the editor only; it has no Git pages")
 		}
+		// What is read over a connection that is gone looks like an empty repository.
+		if a.renewConnection != nil {
+			a.renewConnection()
+		}
+		switch {
+		case a.connectionLost():
+			reason := a.connection.reason
+			if reason == "" {
+				reason = "something is still running over the old connection"
+			}
+			return false, agentFail("not_connected", "the connection to this machine was lost: %s. The user can reconnect on the page of the repository", strings.TrimRight(shorten(redactDiagnostics(reason), 300), "."))
+		case a.connectionHeld(), a.connectionEnded():
+			return false, nil
+		}
 		return true, nil
 	})
 }

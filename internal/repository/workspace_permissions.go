@@ -48,6 +48,13 @@ func workspacePermissionsOf(files map[string]workspaceFile) workspacePermissionM
 	return manifest
 }
 
+// recoveryIdentity signs the commits that only keep a copy of the user's work, as
+// Git there may not know who the user is.
+var recoveryIdentity = []string{
+	"GIT_AUTHOR_NAME=lazygitGo", "GIT_AUTHOR_EMAIL=recovery@localhost",
+	"GIT_COMMITTER_NAME=lazygitGo", "GIT_COMMITTER_EMAIL=recovery@localhost",
+}
+
 // commitWorkspaceMetadata preserves the tree and original work snapshot
 // parents. An additional parent pins raw workspace/index/operation metadata.
 func (s *gitSession) commitWorkspaceMetadata(hash, message string, metadataParents ...string) (string, error) {
@@ -80,7 +87,7 @@ func (s *gitSession) commitWorkspaceMetadata(hash, message string, metadataParen
 		}
 		args = append(args, "-p", parent)
 	}
-	id, err := s.cmd.New(args).SetStdin(message).RunWithOutput()
+	id, err := s.cmd.New(args).AddEnvVars(recoveryIdentity...).SetStdin(message).RunWithOutput()
 	if err != nil {
 		return "", fmt.Errorf("write workspace permissions: %w: %s", err, strings.TrimSpace(id))
 	}

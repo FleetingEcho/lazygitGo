@@ -54,7 +54,7 @@ func TestRemoteRefreshIgnoresHostStatAndReloadsSameStatusDiff(t *testing.T) {
 	if !a.refreshBusy {
 		t.Fatal("same-status remote quiet refresh did not start")
 	}
-	drainRefresh(t, updated, 1)
+	drainUntil(t, updated, "the quiet refresh", func() bool { return !a.refreshBusy })
 	if a.diffGeneration == generation {
 		t.Fatalf("equal Git status left the remote diff stale at generation %d", generation)
 	}

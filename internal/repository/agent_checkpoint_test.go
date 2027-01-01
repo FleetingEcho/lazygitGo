@@ -88,3 +88,31 @@ func TestAgentCheckpointsAreKeptOnceAndPruned(t *testing.T) {
 		t.Errorf("%d agent checkpoints are kept, the user's %v", agents, mine)
 	}
 }
+
+// Git in a container or on a server often does not know who the user is.
+func TestAgentCheckpointNeedsNoIdentity(t *testing.T) {
+	root := t.TempDir()
+	runGit(t, root, "init", "-b", "main")
+	runGit(t, root, "-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "--allow-empty", "-m", "first")
+	runGit(t, root, "config", "user.useConfigOnly", "true")
+	empty := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", empty)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, name := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"} {
+		t.Setenv(name, "")
+		_ = os.Unsetenv(name)
+	}
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := Opener{}.Open(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, fresh, err := opened.(AgentSession).CreateAgentCheckpoint(t.Context(), "x"); err != nil || !fresh {
+		t.Fatalf("checkpoint without an identity: %v %v", fresh, err)
+	}
+}

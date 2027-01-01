@@ -152,10 +152,12 @@ type app struct {
 	session        repository.Session
 	repositoryWork repositoryScope
 	// connection is what a wake found of the page's connection to its host;
-	// sleeping and reconnectRemote are the window's, nil without one.
+	// sleeping, reconnectRemote and renewConnection are the window's, nil without one.
 	connection      remoteConnection
 	sleeping        func() bool
 	reconnectRemote func()
+	// renewConnection replaces a connection that has ended, unasked.
+	renewConnection func()
 	// windowShortcut is the window's global shortcut, shared by its pages.
 	windowShortcut *windowShortcut
 	loginStart     loginStartState

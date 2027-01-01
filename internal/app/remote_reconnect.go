@@ -17,7 +17,9 @@ import (
 // gives up on it. After a wake each connection is asked for an answer. A page
 // whose connection gives none gets a new one in place, which keeps its files,
 // drafts and selection; where that would take a password or a question about the
-// host, the page says that it is disconnected and offers to reconnect.
+// host, the page says that it is disconnected and offers to reconnect. A
+// connection that ended while the app was running is replaced the same way, when
+// its page is shown or an agent uses it.
 
 // connectionAnswerLimit is how long a connection has to answer, and how much
 // longer it gets once a new one is ready to replace it. A test makes it short.
@@ -120,6 +122,20 @@ func (a *app) connectionLost() bool {
 	return a.connection.state == connectionLost && a.connectionHeld()
 }
 
+// connectionEnded reports a connection that is over, which nobody has looked at yet.
+func (a *app) connectionEnded() bool {
+	link := currentRemoteLink(a)
+	if link == nil || a.connectionHeld() {
+		return false
+	}
+	select {
+	case <-link.Done():
+		return true
+	default:
+		return false
+	}
+}
+
 // remoteWorkRunning reports whether something the user started is using the
 // session. It must end on the session it began with.
 func (a *app) remoteWorkRunning() bool {
@@ -193,14 +209,15 @@ func (s *shell) checkConnections() {
 	s.startConnectionCheck(pages, false)
 }
 
-// retryConnection tries a lost page again when it is on screen and the last try
-// is long enough ago.
+// retryConnection looks at a page whose connection has ended, and tries a lost one
+// again when the last try is long enough ago.
 func (s *shell) retryConnection(a *app) {
-	if a == nil || s.sleep.held || s.sleep.checks != nil || !a.connectionLost() ||
-		!a.connection.retry || time.Now().Before(a.connection.retryAt) {
+	if a == nil || s.sleep.held || s.sleep.checks != nil {
 		return
 	}
-	s.startConnectionCheck([]*app{a}, false)
+	if a.connectionEnded() || a.connectionLost() && a.connection.retry && !time.Now().Before(a.connection.retryAt) {
+		s.startConnectionCheck([]*app{a}, false)
+	}
 }
 
 // reconnectPage is the user's own Reconnect. It replaces an unasked round, whose

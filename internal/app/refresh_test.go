@@ -642,7 +642,7 @@ func TestAQuietRefreshFromAClosedRepositoryDoesNotBlockItsReplacement(t *testing
 		t.Fatal("the old read's completion cleared the new read's busy flag")
 	}
 	unblock(newSession.release)
-	updated.waitForUpdate(t)
+	drainUntil(t, updated, "the new repository", func() bool { return !a.refreshBusy })
 	if a.refreshBusy || a.refreshPending || a.snapshot.Root != "/work/new" ||
 		len(a.snapshot.Files) != 1 || a.snapshot.Files[0].Path != "new.txt" {
 		t.Fatalf("the replacement repository did not settle correctly: busy=%v pending=%v snapshot=%+v",
@@ -697,7 +697,7 @@ func TestAClosedRepositorysPanickingRefreshDoesNotDisturbItsReplacement(t *testi
 	}
 
 	unblock(newSession.release)
-	updated.waitForUpdate(t)
+	drainUntil(t, updated, "the new repository", func() bool { return !a.refreshBusy })
 	if a.refreshBusy || a.refreshPending || a.snapshot.Root != "/work/new" ||
 		len(a.snapshot.Files) != 1 || a.snapshot.Files[0].Path != "new.txt" {
 		t.Fatalf("the replacement repository did not settle correctly: busy=%v pending=%v snapshot=%+v",
@@ -853,7 +853,7 @@ func TestSwitchingPagesRefreshesThePageComingIn(t *testing.T) {
 	firstTab := readyCountingTab(s, "/work/first", &first)
 	readyCountingTab(s, "/work/second", &second)
 	s.activate(s.indexOf(firstTab))
-	drainRefresh(t, updated, 1)
+	drainUntil(t, updated, "the first page", func() bool { return atomic.LoadInt32(&first) > 0 && !firstTab.app.refreshBusy })
 	atomic.StoreInt32(&first, 0)
 	atomic.StoreInt32(&second, 0)
 	redraw()
@@ -862,7 +862,7 @@ func TestSwitchingPagesRefreshesThePageComingIn(t *testing.T) {
 	redraw()
 	tt.Frame()
 	s.activate(2)
-	drainRefresh(t, updated, 1)
+	drainUntil(t, updated, "the second page", func() bool { return atomic.LoadInt32(&second) > 0 && !s.tabs[2].app.refreshBusy })
 
 	if got := atomic.LoadInt32(&second); got != 1 {
 		t.Errorf("the page coming in was read %d times, want 1", got)

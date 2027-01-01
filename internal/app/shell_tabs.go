@@ -263,14 +263,15 @@ func (s *shell) syncRepositoryWatches() {
 // refreshActiveTab reads the repository of the page on screen again.
 func (s *shell) refreshActiveTab() {
 	if a := s.activeApp(); a != nil {
+		s.retryConnection(a)
 		a.fetchInBackground()
 		a.requestAmbientRefresh()
-		s.retryConnection(a)
 		if !s.sleep.held {
 			a.checkHostingPage(false)
 		}
 	}
 	if card := s.terminals.card.app; card != nil {
+		s.retryConnection(card)
 		card.requestAmbientRefresh()
 		if !s.sleep.held {
 			card.checkHostingPage(false)
@@ -288,6 +289,7 @@ func (s *shell) refreshForegroundTab() {
 			// which cannot be clicked to find out while it is disabled.
 			a.scanRecentFolders()
 		}
+		s.retryConnection(a)
 		if a.cancelRepositoryWatch == nil && a.foregroundRepositoryWatcher() != nil {
 			a.requestQuietRefresh()
 		} else {
@@ -295,7 +297,6 @@ func (s *shell) refreshForegroundTab() {
 		}
 		a.fetchWhenShown = false
 		a.fetchInBackground()
-		s.retryConnection(a)
 		if !s.sleep.held {
 			a.checkHostingPage(true)
 		}

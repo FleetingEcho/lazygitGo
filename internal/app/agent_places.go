@@ -89,7 +89,7 @@ func listRepositoriesAction(c *agentCall) (any, error) {
 			}
 			address := t.path()
 			all = append(all, open{listedRepository{Repo: address, Name: repoName(address), Where: placeKind(address), Branch: t.app.snapshot.Branch,
-				Shown: c.shell.shows(t.app), Ready: t.app.state == stateReady}, cmp.Or(t.app.openedMainWorktreePath(), address)})
+				Shown: c.shell.shows(t.app), Ready: t.app.state == stateReady && !t.app.connectionHeld() && !t.app.connectionEnded()}, cmp.Or(t.app.openedMainWorktreePath(), address)})
 		}
 		return nil
 	})

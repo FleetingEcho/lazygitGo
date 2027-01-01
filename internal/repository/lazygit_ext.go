@@ -126,10 +126,17 @@ func (s *gitSession) recentCommits(limit int) ([]*models.Commit, error) {
 }
 
 // headHasCommit reports whether HEAD names a commit. A repository Git has
-// just initialized has none yet.
+// just initialized has none yet. Where Git gave no answer, as over a connection
+// that was lost, it says yes: the read that follows then fails and tells why.
 func (s *gitSession) headHasCommit() bool {
 	_, err := s.cmd.New([]string{"git", "rev-parse", "--verify", "--quiet", "HEAD"}).RunWithOutput()
-	return err == nil
+	return err == nil || gitDidNotAnswer(err)
+}
+
+// gitDidNotAnswer reports a command that did not run to its end.
+func gitDidNotAnswer(err error) bool {
+	code, ok := commandExitCode(err)
+	return ok && code < 0
 }
 
 // historyReadable reports whether a history read of branch (every branch when it
@@ -142,7 +149,7 @@ func (s *gitSession) historyReadable(branch string) bool {
 	}
 	ref := s.qualifyCommitFilterBranch(branch) + "^{commit}"
 	_, err := s.cmd.New([]string{"git", "rev-parse", "--verify", "--quiet", ref}).RunWithOutput()
-	return err == nil
+	return err == nil || gitDidNotAnswer(err)
 }
 
 // localBranches reads the local branches with their upstream, ahead and

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -92,15 +93,24 @@ func (r *sshCmdObjRunner) environment(command *oscommands.CmdObj) ([]string, err
 	return values, nil
 }
 
+// localGitEnvironment names files and programs of this computer, or how to reach
+// others from it. On the server they mean nothing: with this computer's
+// GIT_CONFIG_GLOBAL, Git there does not find its own user.
+var localGitEnvironment = []string{
+	"GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM",
+	"GIT_EXEC_PATH", "GIT_TEMPLATE_DIR", "GIT_LFS_PATH", "GIT_ATTR_SYSTEM", "GIT_ATTR_GLOBAL",
+	"GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES",
+	"GIT_SSH", "GIT_SSH_COMMAND", "GIT_SSH_VARIANT", "GIT_ASKPASS", "GIT_PROXY_COMMAND",
+	"GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_SSL_CERT", "GIT_SSL_KEY", "GIT_EXTERNAL_DIFF", "GIT_PAGER",
+}
+
 // CmdObjBuilder starts with the GUI process's complete local environment. Do
 // not disclose it to the SSH server. Only variables which describe Git or the
 // command's locale/terminal are forwarded; all remote account and PATH setup is
 // left to the server. AddEnvVars uses the same names for deliberate per-command
 // overrides (for example GIT_INDEX_FILE and GIT_SEQUENCE_EDITOR).
 func safeRemoteEnvironment(name string) bool {
-	// Git LFS's installer sets GIT_LFS_PATH to where it is on this computer,
-	// which means nothing to the server.
-	if name == "" || name == "GIT_LFS_PATH" {
+	if name == "" || slices.Contains(localGitEnvironment, name) {
 		return false
 	}
 	if name == "LANG" || name == "TERM" || name == "COLORTERM" || name == "TZ" ||
