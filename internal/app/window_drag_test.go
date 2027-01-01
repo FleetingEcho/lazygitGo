@@ -109,8 +109,8 @@ func TestLettingATabGo(t *testing.T) {
 		if got, ok := dragged.Local.(tabDrag); !ok || got.tab.title() != name {
 			t.Fatalf("dragging %v", dragged.Local)
 		}
-		if !dragged.Options.NoSlideBack {
-			t.Fatal("macOS slides the tab back before its window opens")
+		if !dragged.Options.DropAnywhere {
+			t.Fatal("the system shows a tab let go outside as a failure")
 		}
 		s.tabDrop = drop
 		tt.FinishDataDrag(r)
