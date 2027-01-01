@@ -307,9 +307,10 @@ one for the rest.
 
 ### Chat with an AI about your code
 
-The sparkle at the top right of the window, `Cmd/Ctrl+Shift+I`, or **Open the AI chat**
-in the Command Palette opens a chat that floats over every tab. Changing or closing a
-tab leaves it as it is.
+**AI chat** at the bottom of Home, of a repository and of the Workbench,
+`Cmd/Ctrl+Shift+I`, or **Open the AI chat** in the Command Palette opens a chat that
+floats over every tab. Changing or closing a tab leaves it as it is. The Terminals page
+and the Timeline have a sparkle at the top right of the window instead.
 
 It uses a model of your own. Add one first in **Settings → AI**: a service with your
 API key, such as Anthropic, OpenAI or a server that is compatible with one of them, or a
@@ -328,7 +329,7 @@ call tools. Without them it can chat, but not look into your repositories.
   question. Press it to leave that out.
 - Drag the window by its top, and change its size at the left and top edges. The button
   with the two arrows adds the list of chats. **Minimize** leaves a small button in the corner.
-  Closing it stops nothing: an answer goes on, and a dot on the sparkle tells you when it
+  Closing it stops nothing: an answer goes on, and a dot on the button tells you when it
   is there. **Stop** ends an answer and keeps what was written.
 - Right-click a chat in the list, or press **…**, to rename, copy or delete it. **Settings → AI**
   says how many are kept, from 5 to 100, and how many may answer at once. At the limit you

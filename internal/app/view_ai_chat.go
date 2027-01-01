@@ -120,28 +120,75 @@ func (d *aiDesk) aiNews() (working, unread int) {
 	return working, unread
 }
 
-// aiButtonView opens the chats, from every tab.
-func (sh *shell) aiButtonView() {
-	button := chromeButton().Style(s.Height(tabPillHeight), s.Padding(5), restyled(func(t *ui.Theme) s.Attr {
-		if sh.ai.view.open {
-			return s.Background(t.Accent.Alpha(0.14))
+func aiChatTip() string { return tr("AI chat") + " (" + cmdShortcutChord() + "+Shift+I)" }
+
+// toggleAIChat shows or hides the chats, from the foot of a page.
+func (a *app) toggleAIChat() {
+	if sh := a.shell(); sh != nil {
+		sh.toggleAIChat()
+		return
+	}
+	a.openAIChat()
+}
+
+// aiChatSpark is the sparkle of a button that opens the chats, lit while they
+// are open, with a dot while one is at work or has an answer not seen yet.
+func aiChatSpark(size float32, color func(t *ui.Theme) s.Color, shell func() *shell) {
+	news := func() (open bool, working, unread int) {
+		if sh := shell(); sh != nil {
+			working, unread = sh.ai.aiNews()
+			open = sh.ai.view.open
 		}
-		return s.Of(s.Background(s.Transparent), s.Hover(s.Background(t.SurfaceHover)))
-	})).Label(tr("AI chat")).Tooltip(tr("AI chat") + " (" + cmdShortcutChord() + "+Shift+I)").OnClick(handler(sh.toggleAIChat))
+		return open, working, unread
+	}
+	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).Children(func() {
+		ui.Icon(sparkIcon).Style(s.FontSize(size), restyled(func(t *ui.Theme) s.Attr {
+			if open, _, _ := news(); open {
+				return s.TextColor(t.Accent)
+			}
+			return s.TextColor(color(t))
+		}))
+		ui.Box().Style(s.Position(s.Absolute), s.Right(-3), s.Top(-3), s.Width(7), s.Height(7), s.Radius(chromeRadius(4)), restyled(func(t *ui.Theme) s.Attr {
+			if _, _, unread := news(); unread > 0 {
+				return s.Background(t.Warning)
+			}
+			return s.Background(t.Accent)
+		})).Hidden(liveBool(func() bool { _, working, unread := news(); return working+unread == 0 }))
+	})
+}
+
+// aiButtonView opens the chats from the title bar, on a page that has no button
+// for it at its foot.
+func (sh *shell) aiButtonView() {
+	ui.Show(liveBool(func() bool { a := sh.activeApp(); return a != nil && !a.aiChatAtFoot() }), func() {
+		button := chromeButton().Style(s.Height(tabPillHeight), s.Padding(5), restyled(func(t *ui.Theme) s.Attr {
+			if sh.ai.view.open {
+				return s.Background(t.Accent.Alpha(0.14))
+			}
+			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(t.SurfaceHover)))
+		})).Label(tr("AI chat")).Tooltip(aiChatTip()).OnClick(handler(sh.toggleAIChat))
+		button.Children(func() {
+			aiChatSpark(15, func(t *ui.Theme) s.Color { return t.TextMuted }, func() *shell { return sh })
+		})
+	})
+}
+
+// aiChatAtFoot says the page has a foot, where the chats are opened. The
+// Timeline and the Terminals have none.
+func (a *app) aiChatAtFoot() bool {
+	kind := a.pageKind()
+	return kind != 2 && kind != 5
+}
+
+// aiChatStatusButton opens the chats from the status bar.
+func (a *app) aiChatStatusButton(named func() bool) {
+	button := navButtonBase().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7), s.Height(iconButtonHeight),
+		themed(func(t *ui.Theme) s.Attr { return s.Radius(t.Radius) }), classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover))).
+		Label(tr("AI chat")).Tooltip(aiChatTip()).OnClick(handler(a.toggleAIChat))
 	button.Children(func() {
-		ui.Box().Style(s.Width(18), s.Height(18)).Children(func() {
-			ui.Icon(sparkIcon).Style(s.FontSize(15), restyled(func(t *ui.Theme) s.Attr {
-				if sh.ai.view.open {
-					return s.TextColor(t.Accent)
-				}
-				return s.TextColor(t.TextMuted)
-			}))
-			ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Width(7), s.Height(7), s.Radius(chromeRadius(4)), restyled(func(t *ui.Theme) s.Attr {
-				if _, unread := sh.ai.aiNews(); unread > 0 {
-					return s.Background(t.Warning)
-				}
-				return s.Background(t.Accent)
-			})).Hidden(liveBool(func() bool { working, unread := sh.ai.aiNews(); return working+unread == 0 }))
+		aiChatSpark(14, func(t *ui.Theme) s.Color { return t.Text }, a.shell)
+		ui.Show(named, func() {
+			ui.Text(tr("AI chat")).Style(s.SingleLine(true), themed(func(t *ui.Theme) s.Attr { return s.FontSize(t.FontSize - 1) }))
 		})
 	})
 }

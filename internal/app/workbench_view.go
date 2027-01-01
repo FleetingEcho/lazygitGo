@@ -113,6 +113,9 @@ func (a *app) workbenchStatusBar() {
 		buttons.Children(func() {
 			a.resourceUsageView()
 			ui.Show(liveBool(func() bool { return a.statusActionVisible("terminal") }), a.terminalButton)
+			ui.Show(liveBool(func() bool { return a.statusActionVisible("ai-chat") }), func() {
+				a.aiChatStatusButton(func() bool { return true })
+			})
 			ui.Show(liveBool(func() bool { return a.statusActionVisible("command-log") }), func() {
 				button := navButtonBase().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7), s.Height(iconButtonHeight), radius,
 					classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover))).

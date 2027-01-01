@@ -15,6 +15,7 @@ import (
 const (
 	pickerHeaderHeight         float32 = 60
 	pickerFooterHeight         float32 = 32
+	pickerFooterWide           float32 = 1040
 	pickerHeaderGap            float32 = 10
 	pickerContentWidth         float32 = 1200
 	pickerPathMaxWidth         float32 = 560
@@ -366,6 +367,7 @@ func (a *app) pickerLayoutButton(label string, icon *ui.SVG, stacked, enabled, s
 }
 
 func (a *app) pickerFooterView() {
+	size := ui.Current().Size()
 	quiet := s.Of(s.Height(26), s.Align(s.Center), s.TextColor(s.Palette.TextMuted),
 		homeButtonHover(s.Palette.SurfaceHover))
 	withBackdrop(ui.Row().Style(s.Width(s.Fill), s.Height(pickerFooterHeight), s.NoShrink(true), s.Padding(0, 20),
@@ -373,7 +375,7 @@ func (a *app) pickerFooterView() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start), s.Gap(4)).Children(func() {
 			navButtonBase().Key("whats-new-link").Label(tr("What's new")).Tooltip(tr("Recent features worth a try")).
 				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
-				ui.Icon(sparkIcon).Style(s.FontSize(13))
+				ui.Icon(hintIcon).Style(s.FontSize(13))
 				ui.Text(tr("What's new")).Style(s.FontSize(11), s.SingleLine(true))
 			}).OnClick(handler(a.openWhatsNew))
 			// At the foot, not in the launcher: a row there makes the page scroll.
@@ -383,13 +385,21 @@ func (a *app) pickerFooterView() {
 				ui.Text(tr("Pull request inbox")).Style(s.FontSize(11), s.SingleLine(true))
 			}).OnClick(handler(a.openRequestInbox))
 		})
-		navButtonBase().Label(tr("Keyboard shortcuts")).Style(quiet, s.Padding(0, 6), s.Gap(7)).Children(func() {
-			ui.Icon(keyboardIcon).Style(s.FontSize(12))
-			pickerKeyHint("F1")
-			ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(11), s.SingleLine(true))
-		}).OnClick(handler(a.openKeybindings))
+		// A narrow window has no room for it in the middle; it is at the top too.
+		ui.Show(live(func() bool { return size.Get().Width >= pickerFooterWide }), func() {
+			navButtonBase().Label(tr("Keyboard shortcuts")).Style(quiet, s.Padding(0, 6), s.Gap(7)).Children(func() {
+				ui.Icon(keyboardIcon).Style(s.FontSize(12))
+				pickerKeyHint("F1")
+				ui.Text(tr("Keyboard shortcuts")).Style(s.FontSize(11), s.SingleLine(true))
+			}).OnClick(handler(a.openKeybindings))
+		})
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center), s.Gap(10)).Children(func() {
 			a.gitReadyChip()
+			navButtonBase().Key("ai-chat-link").Label(tr("AI chat")).Tooltip(aiChatTip()).
+				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
+				aiChatSpark(13, func(t *ui.Theme) s.Color { return t.TextMuted }, a.shell)
+				ui.Text(tr("AI chat")).Style(s.FontSize(11), s.SingleLine(true))
+			}).OnClick(handler(a.toggleAIChat))
 			a.agentChip(quiet)
 			navButtonBase().Label(tr("Command line")).Tooltip(tr("What you can do with the lazygitgo command")).
 				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {

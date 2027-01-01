@@ -1726,6 +1726,7 @@ func (a *app) statusBar() {
 				iconButton("Documentation", "Documentation: features and how to use them", compassIcon, nil, a.openDocs)
 			})
 			shown(action("github-feedback"), a.githubFeedbackButton)
+			shown(action("ai-chat"), func() { a.aiChatStatusButton(named) })
 			shown(repositoryAction("command-log"), func() {
 				button := navButtonBase().Style(s.Align(s.Center), s.Gap(5), s.Padding(2, 7), s.Height(iconButtonHeight), radius,
 					classicFrame(), classicBevel(true), s.Hover(s.Background(s.Palette.SurfaceHover))).
