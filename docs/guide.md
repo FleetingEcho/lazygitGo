@@ -330,11 +330,16 @@ call tools. Without them it can chat, but not look into your repositories.
   the Workbench if you let chats search it. Ask "open my-app" in any chat, also in one about
   another repository, and it opens in a tab, or goes to the tab it has. For a path that
   lazygitGo has not opened before you get a button.
-- It changes nothing. When it wants to show you a page or your conflicts, or has
-  written a commit message, a pull request, a review or a rebase plan, you get a button.
-  Nothing happens until you press it, and the form is yours to check and send.
+- It changes nothing. When it wants to show you a page or your conflicts, you get a
+  button, and nothing opens until you press it. A commit message or the text of a pull
+  request comes in the answer, for you to copy.
+- With **Let them read the command log** on, it can also look into the app itself: its
+  errors, its memory, and what makes Git slow in a repository.
 - The chip under the question says what you have on screen, which goes along with the
-  question. Press it to leave that out.
+  question. Press it to leave that out, also what went along with earlier questions of
+  the chat. What the model answered, and the files it read itself, stay in the chat.
+- A server that sends nothing for 5 minutes, or 20 for a model on this computer, is not
+  waited for any longer.
 - The list of your chats is on the left. Drag the line beside it to change its width, and
   hide it with the button at its top; the same button above the chat brings it back. Both
   are remembered. The magnifier searches the names of the chats and what was said in them.

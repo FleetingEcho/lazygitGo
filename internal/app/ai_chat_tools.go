@@ -72,11 +72,14 @@ func aiOwnTools() []agentAction {
 var aiShared = []string{
 	"search_change_requests", "get_change_request", "get_commit_checks", "get_check_log", "search_issues", "get_issue",
 	"list_hooks", "list_journal", "list_annotations",
-	"get_command_log", "get_app_errors", "get_hook_runs",
+	"get_command_log", "get_app_errors", "get_hook_runs", "get_diagnostics", "get_resource_usage", "get_repository_health",
 	"search_workbench", "list_recent_commits", "show_workbench",
 	"show_compare", "show_graph", "show_commit", "show_changes", "show_conflicts", "show_file", "show_file_history", "show_change_request", "show_issue", "show_page",
-	"prepare_commit", "prepare_change_request", "prepare_rebase_plan", "prepare_review",
 }
+
+// aiOffersBefore are tools that chats had once. Their buttons in older chats
+// still work.
+var aiOffersBefore = []string{"prepare_commit", "prepare_change_request", "prepare_rebase_plan", "prepare_review"}
 
 // aiTools are those of a chat. In one about a repository, no tool reads another.
 func aiTools(chat *aiChat, settings appSettings) []aiTool {
@@ -251,7 +254,7 @@ func redactJSON(content string) string {
 // openAIOffer does what a button of the chat is for.
 func (s *shell) openAIOffer(chat *aiChat, call aichat.Call) {
 	action, ok := aiActionByName(call.Name)
-	if !ok || call.Name != aiOpenTool && (!slices.Contains(aiShared, call.Name) || !action.needsUser()) {
+	if !ok || call.Name != aiOpenTool && (!slices.Contains(aiShared, call.Name) && !slices.Contains(aiOffersBefore, call.Name) || !action.needsUser()) {
 		return
 	}
 	if chat.opened == nil {
@@ -550,11 +553,13 @@ var aiToolWords = map[string]string{
 	"search_change_requests": "Searched pull requests", "get_change_request": "Read a pull request", "get_check_log": "Read a CI log", "get_commit_checks": "Read the CI results",
 	"search_issues": "Searched issues", "get_issue": "Read an issue", "list_hooks": "Listed hooks", "list_journal": "Read the safety journal",
 	"list_annotations": "Read the notes on code", "get_command_log": "Read the command log", "get_app_errors": "Read the app's errors",
+	"get_diagnostics": "Read the app's state", "get_resource_usage": "Measured the app's memory", "get_repository_health": "Checked the repository's health",
 	"get_hook_runs": "Read the hook results", aiFindTool: "Looked through your repositories", "list_repositories": "Looked through your repositories", // in older chats
 	aiOpenTool:         "Opened a repository",
 	"search_workbench": "Searched the Workbench", "list_recent_commits": "Looked through recent commits", "show_workbench": "Workbench",
 	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_conflicts": "Conflicts", "show_file": "File",
 	"show_file_history": "File history", "show_change_request": "Pull request", "show_issue": "Issue", "show_page": "Page",
+	// In older chats.
 	"prepare_commit": "Commit message", "prepare_change_request": "New pull request", "prepare_rebase_plan": "Rebase plan", "prepare_review": "Review",
 }
 
