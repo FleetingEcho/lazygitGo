@@ -331,6 +331,9 @@ call tools. Without them it can chat, but not look into your repositories.
   the Workbench if you let chats search it. Ask "open my-app" in any chat, also in one about
   another repository, and it opens in a tab, or goes to the tab it has. For a path that
   lazygitGo has not opened before you get a button, unless you named it yourself.
+- Say "add all repositories in ~/work to the Workbench", in your own words and language.
+  It opens **Scan folder** in the Workbench with that folder and starts the scan. Choose
+  among what is found and press **Add**: the chat adds nothing by itself.
 - On the Terminals page it goes with the panel beside the terminals. It reads the
   repository in there, also one without a tab, and turns the panel to any other when you
   ask, such as "show my-app in the panel", "its branches" or "follow the terminal again".

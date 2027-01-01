@@ -235,7 +235,8 @@ func (w *aiWork) use(call aichat.Call, limit int) (result aichat.Result) {
 	// The one that knows of repo.
 	action, _ := aiActionByName(call.Name)
 	writing := false
-	_ = w.onMain(func() { writing = !action.reads && w.shell.ai.view.writing() })
+	// The scan is a dialog in front of the chat, and has the keyboard.
+	_ = w.onMain(func() { writing = !action.reads && action.name != aiScanTool && w.shell.ai.view.writing() })
 	found, err := w.shell.aiCall(w.ctx, action, w.chat, call.Arguments, now)
 	if writing {
 		// A page that came up behind the chat leaves it the keyboard.
@@ -584,6 +585,7 @@ var aiToolWords = map[string]string{
 	"get_hook_runs": "Read the hook results", aiFindTool: "Looked through your repositories", "list_repositories": "Looked through your repositories", // in older chats
 	aiOpenTool:   "Opened a repository",
 	aiPanelTool:  "Changed the folder panel",
+	aiScanTool:   "Searched a folder for repositories",
 	aiAgentsTool: "Looked at your agents", aiGoAgentTool: "Went to an agent's terminal", aiAgentWorkTool: "Read what an agent changed",
 	"search_workbench": "Searched the Workbench", "list_recent_commits": "Looked through recent commits", "show_workbench": "Workbench",
 	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_conflicts": "Conflicts", "show_file": "File",
