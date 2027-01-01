@@ -128,12 +128,42 @@ type waitedFor struct {
 	Conflicts []string `json:"conflicts,omitempty"`
 }
 
-// waitOutcome says how what was waited for ended, "" while it has not.
-func waitOutcome(action string, before, now repository.Standing) string {
+// waitOutcome says how what was waited for ended, "" while it has not. Commits
+// that are only gone, or came from elsewhere, are not the ones waited for.
+func waitOutcome(ctx context.Context, session repository.AgentSession, action string, before, now repository.Standing) (string, error) {
+	if action == waitConflicts || action == waitOperation {
+		return operationOutcome(action, before, now), nil
+	}
+	switch {
+	case before.Operation == "" && now.Operation != "":
+		return "", nil // a rebase leaves the branch until it ends
+	case now.Branch != before.Branch:
+		return "branch_changed", nil
+	case action == waitPush && (now.Upstream == "" || now.Ahead != 0):
+		return "", nil
+	case now.Head == before.Head && action == waitPush:
+		return "done", nil
+	case now.Head == before.Head:
+		return "", nil
+	}
+	moved, err := session.MovedSince(ctx, before, now)
+	switch {
+	case err != nil:
+		return "", err
+	case action == waitPush && moved.Delivered:
+		return "done", nil
+	case moved.Rewound:
+		return "rewound", nil
+	case action == waitPush && moved.Pushed, action == waitCommit && moved.Committed:
+		return "done", nil
+	}
+	return "history_changed", nil
+}
+
+func operationOutcome(action string, before, now repository.Standing) string {
 	over := before.Operation != "" && now.Operation == ""
 	givenUp := over && now.Head == cmp.Or(before.Origin, before.Head)
-	switch action {
-	case waitConflicts:
+	if action == waitConflicts {
 		switch {
 		case len(now.Conflicts) > 0:
 			return ""
@@ -141,22 +171,14 @@ func waitOutcome(action string, before, now repository.Standing) string {
 			return "unchanged"
 		}
 		return "done"
-	case waitOperation:
-		switch {
-		case now.Operation != "":
-			return ""
-		case givenUp:
-			return "unchanged"
-		}
-		return "done"
 	}
 	switch {
-	case now.Branch != before.Branch:
-		return "branch_changed"
-	case action == waitCommit && now.Head != before.Head, action == waitPush && now.Upstream != "" && now.Ahead == 0:
-		return "done"
+	case now.Operation != "":
+		return ""
+	case givenUp:
+		return "unchanged"
 	}
-	return ""
+	return "done"
 }
 
 func waitForUserAction(c *agentCall) (any, error) {
@@ -196,7 +218,9 @@ func waitForUserAction(c *agentCall) (any, error) {
 	tell := func(outcome string, now repository.Standing) waitedFor {
 		return waitedFor{outcome, now.Branch, now.Head, before.Head, now.Operation, firstOf(now.Conflicts, 40)}
 	}
-	if outcome := waitOutcome(args.Action, before, before); outcome != "" {
+	if outcome, err := waitOutcome(c.ctx, session, args.Action, before, before); err != nil {
+		return nil, err
+	} else if outcome != "" {
 		return tell(outcome, before), nil
 	}
 	if message == "" {
@@ -220,7 +244,10 @@ func waitForUserAction(c *agentCall) (any, error) {
 			pause = max(agentStandingPause, 10*time.Since(began))
 			ended := ""
 			if err == nil {
-				failures, ended = 0, waitOutcome(args.Action, before, read)
+				ended, err = waitOutcome(ctx, session, args.Action, before, read)
+			}
+			if err == nil {
+				failures = 0
 			} else if failures++; failures < 3 {
 				continue // one bad answer in an hour of waiting is no reason to stop
 			}

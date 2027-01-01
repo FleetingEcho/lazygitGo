@@ -10,6 +10,8 @@ import (
 type Standing struct {
 	// Head is "" before the first commit, and Branch for a detached HEAD.
 	Head, Branch, Upstream string
+	// UpstreamHead is the commit Upstream is at, as this repository knows it.
+	UpstreamHead string
 	// Ahead is how many commits Upstream does not have, -1 where that is unknown.
 	Ahead     int
 	Conflicts []string
@@ -30,6 +32,14 @@ func (s *gitSession) Standing(ctx context.Context) (Standing, error) {
 		return Standing{}, err
 	}
 	standing := parseStanding(output)
+	// Without a count the upstream is gone, and has no commit to read.
+	if standing.Upstream != "" && standing.Ahead >= 0 {
+		hash, err := s.chatGit(ctx, "rev-parse", "--verify", "@{upstream}^{commit}")
+		if err != nil {
+			return Standing{}, err
+		}
+		standing.UpstreamHead = strings.TrimSpace(hash)
+	}
 	standing.Operation, standing.Origin = string(operation.Type), operation.OrigSHA
 	return standing, nil
 }
@@ -69,4 +79,103 @@ func parseStanding(output string) Standing {
 		}
 	}
 	return standing
+}
+
+// Moved is what became of a branch between two readings of it.
+type Moved struct {
+	// Rewound says that it only lost commits.
+	Rewound bool
+	// Committed says that a commit was made or amended here, and not reset since.
+	// A pull, a rebase and the like are none.
+	Committed bool
+	// Delivered says that the upstream has the commits the branch had before.
+	Delivered bool
+	// Pushed says that a push from here moved the upstream.
+	Pushed bool
+}
+
+// movesRead is how many of a reference's last moves are looked through.
+const movesRead = "500"
+
+func (s *gitSession) MovedSince(ctx context.Context, before, now Standing) (Moved, error) {
+	var moved Moved
+	var err error
+	if before.Head != "" && before.Head != now.Head {
+		if moved.Rewound, err = s.commitWithin(ctx, now.Head, before.Head); err != nil {
+			return Moved{}, err
+		}
+	}
+	if now.UpstreamHead != "" {
+		if moved.Delivered, err = s.commitWithin(ctx, before.Head, now.UpstreamHead); err != nil {
+			return Moved{}, err
+		}
+	}
+	if before.Head != now.Head {
+		moves, kept, err := s.movesSince(ctx, "HEAD", before.Head)
+		if err != nil {
+			return Moved{}, err
+		}
+		for _, move := range moves {
+			if strings.HasPrefix(move, "reset:") {
+				break
+			}
+			if strings.HasPrefix(move, "commit:") || strings.HasPrefix(move, "commit (") {
+				moved.Committed = true
+				break
+			}
+		}
+		if !kept {
+			// Git keeps no record here. New commits that the upstream lacks were
+			// most likely made here.
+			grown, err := s.commitWithin(ctx, before.Head, now.Head)
+			if err != nil {
+				return Moved{}, err
+			}
+			moved.Committed = grown && now.Ahead != 0
+		}
+	}
+	if now.UpstreamHead != "" && now.UpstreamHead != before.UpstreamHead {
+		name, err := s.chatGit(ctx, "rev-parse", "--symbolic-full-name", "@{upstream}")
+		if err != nil {
+			return Moved{}, err
+		}
+		moves, _, err := s.movesSince(ctx, strings.TrimSpace(name), before.UpstreamHead)
+		if err != nil {
+			return Moved{}, err
+		}
+		for _, move := range moves {
+			moved.Pushed = moved.Pushed || move == "update by push"
+		}
+	}
+	return moved, nil
+}
+
+// commitWithin says that whole has the commit part, as "" is in everything.
+func (s *gitSession) commitWithin(ctx context.Context, part, whole string) (bool, error) {
+	if part == "" || part == whole {
+		return true, nil
+	}
+	if whole == "" {
+		return false, nil
+	}
+	missing, err := s.chatGit(ctx, "rev-list", "--max-count=1", part, "^"+whole, "--")
+	return err == nil && strings.TrimSpace(missing) == "", err
+}
+
+// movesSince are the reasons of a reference's moves since it was last at commit,
+// the newest first. kept is false where Git has no record of any.
+func (s *gitSession) movesSince(ctx context.Context, name, commit string) (moves []string, kept bool, err error) {
+	output, err := s.chatGit(ctx, "reflog", "show", "--max-count="+movesRead, "--format=%H %gs", name, "--")
+	if err != nil {
+		return nil, false, err
+	}
+	for line := range strings.Lines(output) {
+		hash, reason, _ := strings.Cut(strings.TrimSpace(line), " ")
+		kept = true
+		if hash == commit {
+			break
+		}
+		moves = append(moves, reason)
+	}
+	return moves, kept, nil
 }

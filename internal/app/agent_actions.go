@@ -486,7 +486,7 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "wait_for_user_action", group: agentGroupAsk, limit: agentCardLimit, reads: true, run: waitForUserAction,
-			help: "Ask the user to do something in the repository and wait until it is done: resolve all conflicts, end the merge or rebase, commit, or push the branch. Open the page for it first. get_task returns how it stands then. outcome unchanged: a merge or rebase was given up. dismissed: they will not do it.",
+			help: "Ask the user to do something in the repository and wait until it is done: resolve all conflicts, end the merge or rebase, commit, or push the branch. Open the page for it first. get_task returns how it stands then. outcome done: it is done; an amended commit counts. unchanged: a merge or rebase was given up. rewound: commits were undone instead. history_changed: the branch moved in another way, such as a pull or a rebase. branch_changed: they went to another branch. Go on only after done; otherwise look at the repository, and ask again if you still need it. dismissed: they will not do it.",
 			input: agentInput([]string{"action"}, map[string]any{
 				"action": map[string]any{"type": "string", "enum": agentWaitActions}, "message": agentText("What you ask them to do."), "repo": agentText(agentRepoHelp),
 			}),

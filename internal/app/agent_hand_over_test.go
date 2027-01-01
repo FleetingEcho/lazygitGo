@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FleetingEcho/lazygitGo/internal/repository"
 )
 
 func TestTheUserHandsAChoiceOver(t *testing.T) {
@@ -130,6 +132,138 @@ func TestAnAgentWaitsForWhatTheUserDoes(t *testing.T) {
 	answer = wait("commit")
 	w.press("I will not do this")
 	ended(answer, "dismissed")
+}
+
+// Only a commit made here ends the wait for one, and only a push the wait for that.
+// Each case begins with main pushed, and for a push with one commit that is not.
+func TestAnAgentIsNotToldOfWorkThatWasNotDone(t *testing.T) {
+	was := agentStandingPause
+	t.Cleanup(func() { agentStandingPause = was })
+	agentStandingPause = 50 * time.Millisecond
+	w := newAgentWindow(t)
+	session := w.s.activeApp().session.(repository.AgentSession)
+	git := func(arguments ...string) string { t.Helper(); return agentGit(t, w.root, arguments...) }
+	remote, elsewhere := t.TempDir(), t.TempDir()
+	agentGit(t, remote, "init", "-q", "--bare")
+	git("remote", "add", "origin", remote)
+	git("checkout", "-q", "-B", "work")
+	git("push", "-q", "-u", "origin", "work")
+	agentGit(t, elsewhere, "clone", "-q", "-b", "work", remote, ".")
+	theirs := func() {
+		t.Helper()
+		agentGit(t, elsewhere, "fetch", "-q")
+		agentGit(t, elsewhere, "reset", "-q", "--hard", "origin/work")
+		agentGit(t, elsewhere, "commit", "-q", "--allow-empty", "-m", "theirs")
+		agentGit(t, elsewhere, "push", "-q")
+	}
+	empty := func(message string) { t.Helper(); git("commit", "-q", "--allow-empty", "-m", message) }
+	for _, test := range []struct {
+		name, action string
+		// begin readies the repository, and do is what the user does.
+		begin, do func()
+		outcome   string
+	}{
+		{"a commit", waitCommit, nil, func() { empty("new") }, "done"},
+		{"a commit that is pushed at once", waitCommit, nil, func() { empty("new"); git("push", "-q") }, "done"},
+		{"an amended commit", waitCommit, func() { empty("old") }, func() { git("commit", "-q", "--amend", "--allow-empty", "-m", "better") }, "done"},
+		{"undone and committed anew", waitCommit, func() { empty("old") }, func() { git("reset", "-q", "--soft", "HEAD~1"); empty("anew") }, "done"},
+		{"an undone commit", waitCommit, func() { empty("old") }, func() { git("reset", "-q", "--soft", "HEAD~1") }, "rewound"},
+		{"a pull", waitCommit, theirs, func() { git("pull", "-q", "--ff-only") }, "history_changed"},
+		{"a rebase", waitCommit, func() { theirs(); empty("mine"); git("fetch", "-q") }, func() { git("rebase", "-q", "origin/work") }, "history_changed"},
+		{"a reset to what others did", waitCommit, func() { theirs(); empty("mine"); git("fetch", "-q") }, func() { git("reset", "-q", "--hard", "origin/work") }, "history_changed"},
+
+		{"a push", waitPush, func() { empty("mine") }, func() { git("push", "-q") }, "done"},
+		{"a push with one more commit", waitPush, func() { empty("mine") }, func() { empty("more"); git("push", "-q") }, "done"},
+		{"amended, then pushed", waitPush, func() { empty("mine") }, func() { git("commit", "-q", "--amend", "--allow-empty", "-m", "better"); git("push", "-q") }, "done"},
+		{"rebased, then pushed", waitPush, func() { theirs(); empty("mine") }, func() { git("pull", "-q", "--rebase"); git("push", "-q") }, "done"},
+		{"undone, not pushed", waitPush, func() { empty("mine") }, func() { git("reset", "-q", "--soft", "HEAD~1") }, "rewound"},
+		{"given up for what others did", waitPush, func() { theirs(); empty("mine") }, func() { git("fetch", "-q"); git("reset", "-q", "--hard", "origin/work") }, "history_changed"},
+		{"an amended commit given up for the pushed one", waitPush, func() {
+			empty("pushed")
+			git("push", "-q")
+			git("commit", "-q", "--amend", "--allow-empty", "-m", "better")
+		}, func() { git("reset", "-q", "--hard", "origin/work") }, "history_changed"},
+	} {
+		// What an earlier case left behind is not this one's.
+		git("fetch", "-q")
+		git("reset", "-q", "--hard", "origin/work")
+		if test.begin != nil {
+			test.begin()
+		}
+		before, err := session.Standing(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outcome, err := waitOutcome(t.Context(), session, test.action, before, before); outcome != "" || err != nil {
+			t.Errorf("%s: %q at first, %v", test.name, outcome, err)
+		}
+		test.do()
+		now, err := session.Standing(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if outcome, err := waitOutcome(t.Context(), session, test.action, before, now); outcome != test.outcome || err != nil {
+			t.Errorf("%s: %q, want %s, %v", test.name, outcome, test.outcome, err)
+		}
+	}
+
+	// The same through the tool, as an agent is told.
+	for _, action := range []string{waitCommit, waitPush} {
+		git("reset", "-q", "--hard", "origin/work")
+		empty("undone")
+		answer := w.ask(w.bridge, "wait_for_user_action", `{"action":"`+action+`"}`)
+		w.want(answer, agentAsking, "")
+		git("reset", "-q", "--soft", "HEAD~1")
+		if result := w.want(w.follow(answer), agentDone, ""); result["outcome"] != "rewound" || result["head"] != git("rev-parse", "HEAD") {
+			t.Errorf("%s: %v", action, result)
+		}
+	}
+
+	// Without a record of the moves, commits that the remote lacks count as made here.
+	git("config", "core.logAllRefUpdates", "false")
+	if err := os.RemoveAll(filepath.Join(w.root, ".git", "logs")); err != nil {
+		t.Fatal(err)
+	}
+	before, err := session.Standing(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty("unrecorded")
+	now, err := session.Standing(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome, err := waitOutcome(t.Context(), session, waitCommit, before, now); outcome != "done" || err != nil {
+		t.Errorf("without a record: %q, %v", outcome, err)
+	}
+	git("config", "--unset", "core.logAllRefUpdates")
+
+	// The branch is left while a rebase is stopped, and the wait goes on.
+	w.write("one.txt", "base\n")
+	git("commit", "-qam", "base")
+	git("branch", "-f", "side")
+	w.write("one.txt", "mine\n")
+	git("commit", "-qam", "mine")
+	git("checkout", "-q", "side")
+	w.write("one.txt", "side\n")
+	git("commit", "-qam", "side")
+	git("checkout", "-q", "work")
+	answer := w.ask(w.bridge, "wait_for_user_action", `{"action":"commit"}`)
+	w.want(answer, agentAsking, "")
+	_ = exec.Command("git", "-C", w.root, "rebase", "side").Run()
+	for range 10 {
+		time.Sleep(agentStandingPause)
+		w.frame()
+	}
+	if w.s.agents.card() == nil {
+		t.Fatal("a stopped rebase ended the wait")
+	}
+	git("rebase", "--abort")
+	w.write("one.txt", "after\n")
+	git("commit", "-qam", "after")
+	if result := w.want(w.follow(answer), agentDone, ""); result["outcome"] != "done" {
+		t.Errorf("after the rebase: %v", result)
+	}
 }
 
 func TestACallThatIsGivenUpStopsItsTask(t *testing.T) {

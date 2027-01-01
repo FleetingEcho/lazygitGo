@@ -27,6 +27,8 @@ type AgentSession interface {
 	// WorkingFile reads a file of the working tree, no link and nothing large.
 	WorkingFile(ctx context.Context, name string) ([]byte, error)
 	Standing(ctx context.Context) (Standing, error)
+	// MovedSince tells how the branch of now came from before.
+	MovedSince(ctx context.Context, before, now Standing) (Moved, error)
 }
 
 // CreateAgentCheckpoint is CreateCheckpoint for a coding agent: work that has not
