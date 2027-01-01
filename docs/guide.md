@@ -322,6 +322,7 @@ call tools. Without them it can chat, but not look into your repositories.
   the field, for you to change or send. The light bulb at the top of a chat lists
   everything by topic, also later in a chat, and marks what a switch in Settings allows.
 - **About** in a new chat chooses one open repository, or **General** for all of them.
+  The one in the panel beside the terminals is there as well, without a tab of its own.
   It stays so for the whole chat. For its answers, the repository has to be open.
 - The model reads by itself: the status, changes, commits, branches, files, a search
   through them, pull requests, issues, and how CI went for a pull request, branch or

@@ -136,7 +136,7 @@ func (sh *shell) openAIChat() {
 	v.focus++
 	if chat := sh.ai.current; chat != nil {
 		chat.unread = false
-		if len(chat.Entries) == 0 && chat.draft == "" {
+		if len(chat.Entries) == 0 && chat.draft == "" && !(chat.chosen && (chat.Repo == "" || sh.aiRepoOpen(chat.Repo))) {
 			chat.Repo = sh.aiRepoShown()
 		}
 	}
@@ -1148,6 +1148,7 @@ func (sh *shell) aiBeginning(chat *aiChat) {
 						a.openAIService("")
 					}
 				}))
+				sh.aiAboutSelect(chat)
 			case aiNoRoom:
 				ui.Text(trf("You have %d chats, as many as are kept", len(sh.ai.kept()))).Style(s.FontWeight(s.Bold))
 				mutedNote(tr("Delete one that you no longer need, or allow more in Settings > AI.")).Style(s.TextAlign(s.Center))
@@ -1194,13 +1195,33 @@ func (sh *shell) aiHurdle(chat *aiChat) string {
 	return ""
 }
 
+// aiOpenRepositories are the paths of the repositories that a chat can be about:
+// the one in the folder panel, which may have no tab, and those of the tabs.
+func (sh *shell) aiOpenRepositories() []string {
+	var paths []string
+	if w := sh.panelWindow(nil); w != nil {
+		if t := w.panelTab(); t != nil && t.repository() && t.path() != "" {
+			paths = append(paths, t.path())
+		}
+	}
+	for _, t := range sh.allTabs() {
+		if t.repository() && !t.isTerminals() && !t.app.editorOnlyWorkspace() && !slices.Contains(paths, t.path()) {
+			paths = append(paths, t.path())
+		}
+	}
+	return paths
+}
+
+// aiAboutSelect goes by what is open while the chat is still empty.
 func (sh *shell) aiAboutSelect(chat *aiChat) {
+	ui.DynamicOn(live(func() string { return strings.Join(sh.aiOpenRepositories(), "\n") }), func(string) { sh.aiAboutField(chat) })
+}
+
+func (sh *shell) aiAboutField(chat *aiChat) {
 	type place struct{ path, name string }
 	places := []place{{"", tr("General")}}
-	for _, t := range sh.allTabs() {
-		if t.repository() && !t.isTerminals() && !t.app.editorOnlyWorkspace() {
-			places = append(places, place{t.path(), repoName(t.path())})
-		}
+	for _, path := range sh.aiOpenRepositories() {
+		places = append(places, place{path, repoName(path)})
 	}
 	if chat.Repo != "" && !slices.ContainsFunc(places, func(p place) bool { return p.path == chat.Repo }) {
 		places = append(places, place{chat.Repo, repoName(chat.Repo)})
@@ -1216,7 +1237,7 @@ func (sh *shell) aiAboutSelect(chat *aiChat) {
 		return names[max(slices.IndexFunc(places, func(p place) bool { return p.path == chat.Repo }), 0)]
 	}, func(name string) {
 		if at := slices.Index(names, name); at >= 0 && len(chat.Entries) == 0 {
-			chat.Repo = places[at].path
+			chat.Repo, chat.chosen = places[at].path, true
 		}
 	})
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -1286,10 +1307,10 @@ func (sh *shell) aiClosedNote(chat *aiChat) {
 	})
 }
 
-// aiRepoOpen says that a tab has the repository of a chat. This is asked each time
-// that something changes, so the disk is read only where the paths differ.
+// aiRepoOpen says that a tab or the folder panel has the repository of a chat. This
+// is asked each time that something changes, so the disk is read only where the paths differ.
 func (sh *shell) aiRepoOpen(repo string) bool {
-	return slices.ContainsFunc(sh.allTabs(), func(t *tab) bool { return t.repository() && t.path() == repo }) || sh.tabForPath(repo, nil) != nil
+	return slices.Contains(sh.aiOpenRepositories(), repo) || sh.tabForPath(repo, nil) != nil
 }
 
 // aiModelNote says that the model of a chat is gone, or that what was said with one

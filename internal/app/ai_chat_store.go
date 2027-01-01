@@ -73,7 +73,9 @@ type aiFound struct {
 
 // aiChatNow is what of a chat ends with the app.
 type aiChatNow struct {
-	draft  string
+	draft string
+	// chosen says that the user picked what it is about.
+	chosen bool
 	found  aiFound
 	state  int
 	queued uint64

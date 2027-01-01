@@ -143,7 +143,7 @@ func (s *shell) newAIChat(repo string) *aiChat {
 	d.view.renaming = ""
 	if d.current != nil && len(d.current.Entries) == 0 {
 		if repo != "" || d.current.draft == "" {
-			d.current.Repo = cmp.Or(repo, s.aiRepoShown())
+			d.current.Repo, d.current.chosen = cmp.Or(repo, s.aiRepoShown()), false
 		}
 		d.view.focus++
 		return d.current
