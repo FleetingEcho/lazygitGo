@@ -792,7 +792,12 @@ func TestTheAutoRefreshTimerFollowsWindowFocus(t *testing.T) {
 	var hits int32
 	tab := readyCountingTab(s, "/work/repo", &hits)
 	s.activate(s.indexOf(tab))
-	drainRefresh(t, updated, 1) // the page coming in reads once
+	// The page coming in reads once. Other updates may come first, and the timer
+	// stands aside until that read is over.
+	settled := func(reads int32) func() bool {
+		return func() bool { return atomic.LoadInt32(&hits) >= reads && !tab.app.refreshBusy }
+	}
+	terminalsWait(t, tt, updated, "the page coming in to be read", settled(1))
 	redraw()
 	tt.Frame()
 
@@ -822,7 +827,7 @@ func TestTheAutoRefreshTimerFollowsWindowFocus(t *testing.T) {
 	if !tab.app.codeSearchIndexActiveNow() {
 		t.Fatal("taking focus did not restore index activity")
 	}
-	drainRefresh(t, updated, 1)
+	terminalsWait(t, tt, updated, "the page to be read again", settled(2))
 	if got := atomic.LoadInt32(&hits); got != 2 {
 		t.Fatalf("taking focus read the page %d times, want 2", got)
 	}
