@@ -1,10 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"math"
+	"os"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -225,7 +228,7 @@ func TestSkyPace(t *testing.T) {
 	for _, c := range []struct {
 		hour, weather string
 		want          float32
-	}{{"noon", "clear", skyDayRate}, {"noon", "overcast", skyDayRate}, {"night", "clear", skyRate}, {"night", "overcast", skyDayRate}, {"noon", "rain", backdropRate}, {"noon", "snow", backdropRate}} {
+	}{{"noon", "clear", skyDayRate}, {"noon", "overcast", skyDayRate}, {"night", "clear", skyRate}, {"night", "overcast", skyDayRate}, {"blue", "clear", skyRate}, {"blue", "overcast", skyDayRate}, {"noon", "rain", backdropRate}, {"noon", "snow", backdropRate}} {
 		if got := pace(c.hour, c.weather); got != c.want {
 			t.Errorf("%s, %s: %v pictures, want %v", c.hour, c.weather, got, c.want)
 		}
@@ -283,9 +286,64 @@ func TestSkyShows(t *testing.T) {
 	}
 }
 
-// The blue hour is the air and the stars alone.
-func TestBlueHourHasNoMoon(t *testing.T) {
-	if moon := skyTones()[skyBlueHour].numbers[skyMoonOn]; moon != 0 {
-		t.Errorf("a moon of %.1f shows", moon)
+// The blue hour is the air and its clouds alone, and no other hour has such clouds. A gray
+// sky hides them.
+func TestBlueHour(t *testing.T) {
+	for hour, tone := range skyTones() {
+		if n := tone.numbers; (n[skyDusk] > 0) != (hour == skyBlueHour) {
+			t.Errorf("%s: clouds of the blue hour %.1f", skyHourIDs[hour], n[skyDusk])
+		} else if hour == skyBlueHour && (n[skyMoonOn] != 0 || n[skyStars] != 0) {
+			t.Errorf("a moon of %.1f and stars of %.1f show", n[skyMoonOn], n[skyStars])
+		}
+	}
+	tone := skyTones()[skyBlueHour]
+	if clear, gray := (&skyState{tone: tone}).dusk(), (&skyState{tone: tone, clouds: skyClouds{flat: 1}}).dusk(); clear != 1 || gray != 0 {
+		t.Errorf("clouds %.1f under a clear sky, %.1f under a gray one", clear, gray)
+	}
+}
+
+// The platform's own compiler takes the shader too, and not only ours.
+func TestSkyShaderCompiles(t *testing.T) {
+	if err := skyShow().Wait(); err != nil {
+		t.Error(err)
+	}
+}
+
+// BLUE_PICTURES=folder draws the blue hour to look at, alone and behind the app.
+func TestPaintBlueHourPictures(t *testing.T) {
+	to := os.Getenv("BLUE_PICTURES")
+	if to == "" {
+		t.Skip("BLUE_PICTURES is not set")
+	}
+	before := shadersRun
+	t.Cleanup(func() { shadersRun = before; setBackdrop(appSettings{}) })
+	shadersRun = func(*ui.Painter) bool { return true }
+	a, tt, _ := newScreenshotHarness(t, true)
+	a.settings.BackdropInLight = true
+	a.settingsChanged()
+	tt.Frame()
+	a.settings.BackdropEffect = skyEffect
+	a.settings.BackdropTunes = map[string]backdropTune{skyEffect: {Hour: "blue", Weather: "clear"}}
+	for _, dark := range []bool{true, false} {
+		tt.SetDark(dark)
+		a.settingsChanged()
+		redraw()
+		tt.Frame()
+		tt.Advance(time.Second / 10)
+		backdropClock.seconds = 40
+		redraw()
+		tt.Advance(time.Second / 10)
+		saveScreenshot(t, to, map[bool]string{true: "blue-app-dark", false: "blue-app-light"}[dark], tt)
+	}
+	for _, seconds := range []float64{40, 400, 900} {
+		state := skyWish{hour: "blue", weather: "clear", light: 1}.state()
+		alone := ui.NewTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+				state.paint(p, r, sceneMoment{sheet: r, seconds: seconds, choice: sceneChoice{speed: 1}}, 1, state.behindText())
+			})
+		}, 1280, 800)
+		alone.Frame()
+		saveScreenshot(t, to, fmt.Sprintf("blue-%.0f", seconds), alone)
+		alone.Close()
 	}
 }

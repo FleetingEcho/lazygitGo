@@ -18,7 +18,8 @@ import (
 // of their own, the two change the light on that picture instead, as nothing tells
 // which part of it is sky.
 //
-// No clouds are drawn. Before it rains or snows the sky turns gray, a little lighter
+// In the blue hour dark clouds pass before the light that is left low down, where the sun
+// went. At no other hour are clouds drawn. Before it rains or snows the sky turns gray, a little lighter
 // toward the sun, with a grain that runs away overhead to the horizon. Haze and fog
 // drift in two depths, the nearer faster, and so do the stars.
 //
@@ -74,6 +75,8 @@ const (
 	skyLow
 	// skyDeep is how dark it is: how well the Milky Way shows.
 	skyDeep
+	// skyDusk is how much of the blue hour there is: its clouds and the light they pass.
+	skyDusk
 	skyNumbers
 )
 
@@ -129,9 +132,9 @@ var skyTones = sync.OnceValue(func() [skyHours]skyTone {
 		skySunset: toneOf([skyNumbers]float32{0.86, 0.92, 0.80, 1, 0.8, 0.5, 0, 0, 1, 0.40, 1.05, 0.5},
 			"#0a4560", "#2f7288", "#e3a86c", "#ff8a35", "#28313c", "#716e70", "#97806e", "#ffd08a",
 			"#0d1524", "#a4553a", "#ffd394", "#3f7d92"),
-		skyBlueHour: toneOf([skyNumbers]float32{0.90, 1.08, 0.80, 0, 0.78, 0.30, 0, 0.55, 1, 0.60, 0.80, 0},
-			"#0a1a44", "#1b417f", "#4870a8", "#86a3cc", "#121d34", "#2b3d5e", "#33446a", "#c08090",
-			"#030a1e", "#1a3f78", "#8a9cc0", "#143a78"),
+		skyBlueHour: toneOf([skyNumbers]float32{0.90, 1.08, 0.80, 0, 0.78, 0.30, 0, 0, 1, 0.60, 0.80, 0, 0, 1},
+			"#04145c", "#0f38a4", "#2f74dc", "#8cc6f8", "#121d34", "#2b3d5e", "#33446a", "#ff98ac",
+			"#030d30", "#143f98", "#8aaae4", "#0f3a9c"),
 		skyNight: toneOf([skyNumbers]float32{0.96, 1.2, 0.8, 0, 0.21, 0.25, 1, 1, 1, 0.66, 0.60, 0, 1},
 			"#02050e", "#071229", "#0e2444", "#1d4460", "#0c131e", "#1e2a3b", "#263346", "#8fa6cc",
 			"#02050d", "#0e1f42", "#55658f", "#081226"),
@@ -221,6 +224,9 @@ func skyPace() float32 {
 		}
 		return skyStillRate
 	case state.stars() == 0:
+		if state.dusk() > 0 {
+			return skyRate
+		}
 		return skyDayRate
 	}
 	if _, bright := skyMeteor(backdropClock.seconds*choice.speed + backdropPace.ahead); bright > 0 {
@@ -232,6 +238,11 @@ func skyPace() float32 {
 // stars is how well they show.
 func (state *skyState) stars() float32 {
 	return state.tone.numbers[skyStars] * (1 - state.clouds.flat) * (1 - 0.85*state.clouds.fog)
+}
+
+// dusk is how well the clouds of the blue hour show.
+func (state *skyState) dusk() float32 {
+	return state.tone.numbers[skyDusk] * (1 - state.clouds.flat)
 }
 
 // A shooting star may come once in each skyMeteorEvery seconds, and is skyMeteorLasts
@@ -334,6 +345,63 @@ func milkyWay(u vec2, deep float) vec4 {
 }
 `
 
+// skyDusky is what a shader with Seconds draws the blue hour with. x goes from the middle
+// of the window and h from the horizon up, both smaller than the window is, and sun is the
+// x where the sun went down.
+const skyDusky = `
+func sunward(x, sun float) float {
+	return exp(-(x-sun)*(x-sun)/0.42)
+}
+
+// bank is how deep in a cloud a place is, below 0 outside of it. Clouds lie on a ceiling,
+// so they draw together toward the horizon.
+func bank(x, h, sun float) float {
+	away := 1 / (h + 0.20)
+	p := vec2(x*1.15*away-Seconds*0.010, away*1.25+Seconds*0.0015)
+	q := p*vec2(0.60, 1.15) + vec2(22.3, 18.1)
+	big := 0.0
+	a := 0.571
+	for i := 0; i < 3; i++ {
+		big += a * noise(q)
+		q = turn(q)*2.03 + 7.3
+		a *= 0.5
+	}
+	q = p*vec2(1.7, 2.9) + 24.7
+	puff := 0.0
+	a = 0.49
+	for i := 0; i < 6; i++ {
+		puff += a * (1 - abs(2*noise(q)-1))
+		q = turn(q)*2.07 + 3.1
+		a *= 0.52
+	}
+	return big*0.90 + puff*0.52 - 0.725 - 0.10*sunward(x, sun)*smoothstep(0.34, 0.10, h)*smoothstep(0, 0.05, h)
+}
+
+// dusky lays what is left of the day, and the clouds before it, on the air c.
+func dusky(c vec3, x, h, sun float, glow vec3) vec3 {
+	g := sunward(x, sun)
+	c = mix(c, vec3(0.62, 0.84, 1), exp(-h*8)*0.55*g)
+	line := (h - 0.006) / 0.021
+	c = mix(c, mix(vec3(0.50, 0.50, 0.95), glow, g), exp(-line*line)*clamp(0.14+0.70*g, 0, 1))
+	deep := bank(x, h, sun)
+	shows := smoothstep(0, 0.13, deep) * smoothstep(0.018, 0.075, h) * 0.965
+	if shows <= 0.003 {
+		return c
+	}
+	// They are lit from low down, where the sun went, and dark where they are thick.
+	to := normalize(vec2(sun-x, -0.10-h*0.55)) * 0.022
+	lit := clamp(0.5+2.3*(deep-bank(x+to.x, h+to.y, sun)), 0, 1)
+	thick := smoothstep(0.02, 0.34, deep)
+	low := exp(-h * 3.6)
+	cloud := mix(mix(vec3(0.030, 0.125, 0.470), vec3(0.22, 0.37, 0.78), low*(0.35+0.65*g)), mix(vec3(0.012, 0.040, 0.175), vec3(0.055, 0.130, 0.400), low), thick*0.86)
+	cloud += vec3(0.060, 0.105, 0.230) * (lit - 0.45) * (1 - 0.45*thick) * 1.6
+	cloud = mix(cloud, glow*vec3(0.90, 0.74, 0.92), smoothstep(0.50, 0.95, lit)*low*low*(0.10+0.75*g)*0.60)
+	// High up, where little light reaches, they are darker than the air.
+	cloud = min(cloud, c*0.80+low*low*0.9)
+	return mix(c, max(cloud, 0), shows*(1-0.4*exp(-h*42)))
+}
+`
+
 // skyShow draws the air and what shines in it. Its grain is finer than one step of
 // color, and keeps the sky from banding.
 var skyShow = sync.OnceValue(func() *shader.Shader {
@@ -356,7 +424,8 @@ var Stars float
 var Meteor vec4
 var Falls float
 var Deep float
-` + skyNoise + skyStarry + `
+var Dusk float
+` + skyNoise + skyStarry + skyDusky + `
 func Fragment(dst vec4, pos vec2) vec4 {
 	q := pos / rectSize()
 	u := vec2((q.x-0.5)*Aspect, q.y)
@@ -365,6 +434,13 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	c := mix(Air[0].rgb, Air[1].rgb, smoothstep(0, 0.46, h))
 	c = mix(c, Air[2].rgb, smoothstep(0.42, 0.80, h))
 	c = mix(c, Air[3].rgb, smoothstep(0.80, 1.06, h))
+	if Dusk > 0 {
+		// Its colors run into each other without a step.
+		even := mix(Air[0].rgb, Air[1].rgb, smoothstep(-0.10, 0.60, h))
+		even = mix(even, Air[2].rgb, smoothstep(0.28, 1.0, h))
+		even = mix(even, Air[3].rgb, smoothstep(0.60, 1.14, h))
+		c = mix(c, dusky(even, u.x*0.66, (1-q.y)*0.66+0.003, (Sun.x-0.5)*Aspect*0.46, Ray.rgb), Dusk)
+	}
 	open := 1 - Flat
 	// The air itself lights up round the sun, widely and without an edge, and the light
 	// comes and goes a little.
@@ -551,7 +627,7 @@ func (state *skyState) paint(p *ui.Painter, r ui.Rect, now sceneMoment, strength
 		"Air": state.tone.values(skyAir, 4), "Cover": state.tone.values(skyCover, 3), "Flat": state.clouds.flat, "Wet": state.clouds.wet, "Fog": state.clouds.fog,
 		"Ray": state.tone.values(skyRay, 1), "Sun": []float32{n[skySunX], n[skySunY], n[skySunWide], n[skySunOn]},
 		"Moon": []float32{state.moonX, state.moonY, state.moonOn * open}, "Stars": state.stars(), "Bodies": bodies,
-		"Meteor": meteor[:], "Falls": falls, "Deep": n[skyDeep]}})
+		"Meteor": meteor[:], "Falls": falls, "Deep": n[skyDeep], "Dusk": state.dusk()}})
 }
 
 // paintSimply paints the air alone, where there is no GPU.
