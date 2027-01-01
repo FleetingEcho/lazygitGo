@@ -1,0 +1,223 @@
+package app
+
+import (
+	"math"
+	"os"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/shader"
+)
+
+// beachProbe works out a value of the sea with the code the shader itself has, for count
+// places between from and to, which the value knows as at. None may be over most.
+func beachProbe(t *testing.T, value string, count int, from, to, most float64, of beachMoment) []float64 {
+	t.Helper()
+	look := shader.MustCompile(`package main
+
+var Seconds float
+var From float
+var To float
+var Most float
+` + beachNoise + beachSea + `
+func highAt(off float) float {
+	high, _, _, _ := wave(off, 0)
+	return high
+}
+
+func reachAt(age float) float {
+	reach, _, _, _ := runUp(age, 3, 0)
+	return reach
+}
+
+func Fragment(dst vec4, pos vec2) vec4 {
+	at := mix(From, To, pos.x/rectSize().x)
+	v := clamp((` + value + `)/Most, 0, 1) * 255
+	return vec4(floor(v)/255, fract(v), 0, 1)
+}
+`)
+	values := of.values()
+	delete(values, "View")
+	values["From"], values["To"], values["Most"] = float32(from), float32(to), float32(most)
+	tt := ui.NewTester(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, _ ui.Rect) {
+			look.Draw(p, ui.Rect{W: float32(count), H: 4}, shader.Options{Uniforms: values})
+		})
+	}, float32(count), 4)
+	defer tt.Close()
+	tt.Frame()
+	picture, got := tt.Image(), make([]float64, count)
+	scale := picture.Rect.Dx() / count
+	for i := range got {
+		c := picture.RGBAAt(i*scale, 1)
+		got[i] = (float64(c.R) + float64(c.G)/255) / 255 * most
+	}
+	return got
+}
+
+// A wave goes at the root of gravity times depth, grows as the floor rises, and is never
+// higher than the water it runs in can carry.
+func TestBeachWavesFollowTheDepth(t *testing.T) {
+	const count, far = 1800, 26.0
+	crest := func(seconds float64) (off, high float64) {
+		for i, v := range beachProbe(t, "highAt(at)", count, 5, far, 1, beachMoment{seconds: seconds, waves: 1}) {
+			if v > high {
+				off, high = 5+(far-5)*(float64(i)+0.5)/count, v
+			}
+		}
+		return off, high
+	}
+	depth := func(off float64) float64 { return 0.10 + 0.08*off }
+	var speeds []float64
+	before, grown := 0.0, 0.0
+	// It is followed on its way in until it breaks.
+	for seconds := 19.6; seconds < 23.5; seconds += 0.4 {
+		off, high := crest(seconds)
+		if most := 0.78 * depth(off) * 1.15; high > most {
+			t.Errorf("%.2f m high in %.2f m of water", high, depth(off))
+		}
+		if before > 0 {
+			if off >= before {
+				t.Fatalf("the wave went from %.2f to %.2f m", before, off)
+			}
+			speed := (before - off) / 0.4
+			want := math.Sqrt(9.81 * depth((before+off)/2))
+			if math.Abs(speed/want-1) > 0.12 {
+				t.Errorf("%.2f m/s in %.2f m of water, want %.2f", speed, depth((before+off)/2), want)
+			}
+			speeds = append(speeds, speed)
+		}
+		before, grown = off, max(grown, high)
+	}
+	if speeds[len(speeds)-1] > 0.85*speeds[0] {
+		t.Errorf("it does not slow down: %.2f", speeds)
+	}
+	if _, first := crest(19.6); grown < first*1.05 {
+		t.Errorf("it does not grow: %.3f m at first, %.3f m at most", first, grown)
+	}
+}
+
+// The water goes up the sand fast and ever more slowly, and comes back ever faster, which
+// takes it longer.
+func TestBeachWaterRunsUpAndFallsBack(t *testing.T) {
+	const count, long = 120, 6.0
+	reach := beachProbe(t, "reachAt(at)", count, 0, long, 4, beachMoment{seconds: 21, waves: 1})
+	top := 0
+	for i, v := range reach {
+		if v > reach[top] {
+			top = i
+		}
+	}
+	end := top
+	for end < count-1 && reach[end] > 0.1 {
+		end++
+	}
+	if reach[top] < 0.8 || reach[top] > 3.5 || end == count-1 {
+		t.Fatalf("it reaches %.2f m and is back after step %d of %d", reach[top], end, count)
+	}
+	if end-top <= top {
+		t.Errorf("up in %d steps and back in %d", top, end-top)
+	}
+	gone := func(from, to int) float64 { return math.Abs(reach[to] - reach[from]) }
+	if third := top / 3; gone(0, third) < 1.5*gone(top-third, top) {
+		t.Error("it does not slow down on its way up")
+	}
+	if third := (end - top) / 3; gone(top, top+third) > 0.5*gone(end-third, end) {
+		t.Error("it does not gain speed on its way back")
+	}
+}
+
+// The platform's own compiler takes the shaders too, and not only ours.
+func TestBeachShadersCompile(t *testing.T) {
+	for name, look := range map[string]*shader.Shader{"beach": beachShader(), "show": beachShow()} {
+		if err := look.Wait(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// What a file holds that no longer is, or never was, a choice is the usual one.
+func TestBeachChoices(t *testing.T) {
+	choice := sceneChoiceOf(appSettings{}, "beach")
+	if choice.shore != beachViews[0] || choice.amount != 1 {
+		t.Errorf("without a choice: %+v, waves of %v", choice.shore, choice.amount)
+	}
+	choice = sceneChoiceOf(appSettings{BackdropTunes: map[string]backdropTune{"beach": {Shore: "sea", Amount: 9}}}, "beach")
+	if choice.shore.id != "sea" || choice.amount != maxWaves {
+		t.Errorf("chosen: %+v, waves of %v", choice.shore, choice.amount)
+	}
+	if view := beachViewOf("gone"); view != beachViews[0] {
+		t.Errorf("an unknown view is %+v", view)
+	}
+	if w, h := beachSize(3840, 2160); float64(w*h) > beachPixels || math.Abs(float64(w)/float64(h)-16.0/9) > 0.01 {
+		t.Errorf("a canvas of %d by %d for a large window", w, h)
+	}
+	if w, h := beachSize(1280, 800); w != 1280 || h != 800 {
+		t.Errorf("a canvas of %d by %d for a window of 1280 by 800", w, h)
+	}
+}
+
+// BEACH_PICTURES=folder go test -run TestPaintBeachPictures . paints the views as they are.
+func TestPaintBeachPictures(t *testing.T) {
+	to := os.Getenv("BEACH_PICTURES")
+	if to == "" {
+		t.Skip("BEACH_PICTURES is not set")
+	}
+	for _, c := range []struct {
+		name    string
+		view    int
+		seconds float64
+	}{{"along-1", 0, 22}, {"along-2", 0, 24}, {"along-3", 0, 26}, {"along-4", 0, 27.5}, {"sea", 1, 25}, {"above", 2, 26}} {
+		of := beachMoment{seconds: c.seconds, waves: 1, view: beachViews[c.view]}
+		tt := ui.NewTester(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+				beachShader().Draw(p, r, shader.Options{Uniforms: of.values()})
+			})
+		}, 1280, 800)
+		tt.Frame()
+		saveScreenshot(t, to, "beach-"+c.name, tt)
+		tt.Close()
+	}
+}
+
+// The beach shows behind the whole app, in both kinds of theme and on a computer without a
+// GPU too. MYGO_SHOTS=folder keeps the pictures.
+func TestBeachShowsBehindTheApp(t *testing.T) {
+	skipsUnderRace(t)
+	before, pixels := shadersRun, beachPixels
+	if os.Getenv("MYGO_SHOTS") == "" {
+		beachPixels = 160 * 100
+	}
+	t.Cleanup(func() { shadersRun, beachPixels = before, pixels; setBackdrop(appSettings{}) })
+	a, tt, _ := newScreenshotHarness(t, true)
+	a.settings.BackdropInLight = true
+	for _, c := range []struct {
+		name      string
+		dark, gpu bool
+	}{{"dark", true, true}, {"light", false, true}, {"dark-simple", true, false}} {
+		shadersRun = func(*ui.Painter) bool { return c.gpu }
+		tt.SetDark(c.dark)
+		picture := func(effect string) int {
+			a.settings.BackdropEffect = effect
+			a.settingsChanged()
+			redraw()
+			tt.Frame()
+			// It comes up out of nothing.
+			backdropClock.seconds = 5
+			tt.Advance(time.Second / 30)
+			sum := 0
+			for _, v := range tt.Image().Pix {
+				sum += int(v)
+			}
+			return sum
+		}
+		if picture("") == picture("beach") {
+			t.Errorf("%s: the beach does not show", c.name)
+		}
+		if shots := os.Getenv("MYGO_SHOTS"); shots != "" {
+			saveScreenshot(t, shots, "beach-app-"+c.name, tt)
+		}
+	}
+}

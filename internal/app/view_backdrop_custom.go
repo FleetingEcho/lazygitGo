@@ -455,7 +455,7 @@ func (a *app) effectEditorResult() {
 var backdropEffects = [...][2]string{{"", "None"}, {"stars", outerSpace}, {"rain", "Rain"}, {"snow", "Snow"}, {"petals", "Cherry blossom"},
 	{"leaves", "Falling leaves"}, {"bubbles", "Bubbles"}, {"fireflies", "Fireflies"}, {"lanterns", "Sky lanterns"}, {"aurora", "Aurora"},
 	{skyEffect, "Sky and weather"},
-	{"ink", "Ink landscape"}, {"country", "Medieval country"}, {"circuit", "Power lines"}, {"fireworks", "Fireworks"}}
+	{"beach", "Beach"}, {"ink", "Ink landscape"}, {"country", "Medieval country"}, {"circuit", "Power lines"}, {"fireworks", "Fireworks"}}
 
 // outerSpace is what the effect of stars is translated by. In English it is just Space,
 // which other languages have for the space on a disk.

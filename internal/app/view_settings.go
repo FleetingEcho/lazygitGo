@@ -2465,6 +2465,18 @@ func (a *app) sceneSettings() {
 			})
 		})
 	})
+	ui.Show(live(func() bool { return scene() != nil && scene().shored }), func() {
+		settingRow("View of the sea", "Where you stand on the beach, and which way you look", func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
+				for _, view := range beachViews {
+					settingsOptionButton(tr(view.name), func() bool { return beachViewOf(tune().Shore).id == view.id }).Label(tr("View of the sea") + ": " + tr(view.name)).
+						OnClick(handler(func() { change(func(tune *backdropTune) { tune.Shore = view.id }) }))
+				}
+			})
+		})
+		slider("Wave size", "How high the waves are. Larger ones break farther out and run farther up the sand.", minWaves, maxWaves, 0.25, times,
+			func() float64 { return tune().waves() }, func(tune *backdropTune, v float64) { tune.Amount = v })
+	})
 	ui.Show(live(func() bool { return scene() != nil && scene().rises }), func() {
 		settingRow("Lantern direction", "Which way the lanterns rise. A change is for those that set out from then on.", func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
@@ -2498,7 +2510,9 @@ func (a *app) sceneSettings() {
 				func() float64 { return tune().snowAmount() }, func(tune *backdropTune, v float64) { tune.Amount = v })
 		})
 		// There is no more or less of a sky.
-		ui.Show(live(func() bool { return a.settings.BackdropEffect != skyEffect && a.settings.BackdropEffect != "snow" }), func() {
+		ui.Show(live(func() bool {
+			return a.settings.BackdropEffect != skyEffect && a.settings.BackdropEffect != "snow" && a.settings.BackdropEffect != "beach"
+		}), func() {
 			slider("Effect amount", "How much of it there is at once", minTune, maxTune, 0.25, times,
 				func() float64 { return tune().amount() }, func(tune *backdropTune, v float64) { tune.Amount = v })
 		})

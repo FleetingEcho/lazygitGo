@@ -15,7 +15,7 @@ import (
 // The background effects besides stars and rain: snow, petals and leaves that
 // fall, bubbles that rise, fireflies that wander, lanterns, an aurora, power lines, fireworks, an ink
 // landscape and a medieval country. Where each thing is follows from its
-// number and the time alone, so nothing is kept between pictures.
+// number and the time alone, so nothing is kept between pictures. A beach has the sea roll in.
 
 // backdropScene is what sets one of these effects apart.
 type backdropScene struct {
@@ -39,6 +39,8 @@ type backdropScene struct {
 	// treed is set where the user chooses on which side the tree stands, and how hard
 	// the wind blows.
 	treed bool
+	// shored is set where the user chooses how to look at the sea, and how large the waves are.
+	shored bool
 	// viewed is set where the user chooses between a level view and one from below.
 	viewed bool
 	// dims is how much darker what falls over the ground is at night, for it to be in the
@@ -80,6 +82,8 @@ var backdropScenes = map[string]*backdropScene{
 	// Far hills, near hills, the moon or by day the sun, and what moves among them.
 	"ink": {faint: true, fished: true, rate: inkRate, paint: paintInk,
 		night: sceneTints("#8ea6bd", "#c2d0dc", "#f4ebd2", "#dfe8f0"), day: sceneTints("#6c7d8c", "#2b3640", "#fab873", "#1f272e")},
+	// Its colors are its own, and the amount is the size of the waves.
+	"beach": {faint: true, shored: true, paint: paintBeach},
 	// Its colors are its own, those of effects/medieval.
 	"country": {faint: true, rate: medieval.Rate, paint: paintMedieval},
 	// Its colors are its own, skyTones.
@@ -117,6 +121,8 @@ type backdropTune struct {
 	Boats *int `json:"boats,omitempty"`
 	// Way is the id of the way lanterns rise, one of lanternWays, up when empty.
 	Way string `json:"way,omitempty"`
+	// Shore is the id of one of beachViews, the usual one when empty.
+	Shore string `json:"shore,omitempty"`
 	// Hour and Weather are what the sky stays at, "" for those of the moment. Place is
 	// whose sun it follows, "" for one with this computer's time. Light is how much a
 	// picture of the user takes on, all of it when missing.
@@ -222,6 +228,8 @@ type sceneChoice struct {
 	boats int
 	// way is the way lanterns rise.
 	way string
+	// shore is where one looks at the sea from.
+	shore beachView
 	// sky is what of the sky, and snow how it snows there.
 	sky  skyWish
 	snow *sceneChoice
@@ -250,6 +258,9 @@ func setScene(settings appSettings) {
 	if choice == nil || choice.name != "country" {
 		medievalEffect().forget()
 	}
+	if choice == nil || choice.name != "beach" {
+		forgetBeach()
+	}
 }
 
 // sceneChoiceOf is the scene of the name as the user has it, nil where there is none.
@@ -267,6 +278,9 @@ func sceneChoiceOf(settings appSettings, name string) *sceneChoice {
 			const most = 2.2
 			choice.slant = min(max(choice.slant*choice.blow, -most), most)
 		}
+	}
+	if scene.shored {
+		choice.amount, choice.shore = tune.waves(), beachViewOf(tune.Shore)
 	}
 	if name == "snow" {
 		choice.storms(tune.snowAmount())
