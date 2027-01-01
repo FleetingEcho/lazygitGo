@@ -66,10 +66,10 @@ type anthropicBlock struct {
 }
 
 type anthropicAnswer struct {
-	blocks        []*anthropicBlock
-	stop          string
-	input, output int
-	whole         bool
+	blocks                []*anthropicBlock
+	stop                  string
+	input, output, cached int
+	whole                 bool
 }
 
 func (a *anthropicAnswer) read(data []byte, tell func(Piece)) (bool, error) {
@@ -146,12 +146,13 @@ type anthropicUsage struct {
 func (a *anthropicAnswer) count(usage anthropicUsage) {
 	a.input = max(a.input, usage.Input+usage.Cached+usage.Caching)
 	a.output = max(a.output, usage.Output)
+	a.cached = max(a.cached, usage.Cached)
 }
 
 func (a *anthropicAnswer) ended() bool { return a.whole }
 
 func (a *anthropicAnswer) reply() (Reply, error) {
-	reply := Reply{Message: Message{Assistant: true}, Stop: "end", Input: a.input, Output: a.output}
+	reply := Reply{Message: Message{Assistant: true}, Stop: "end", Input: a.input, Output: a.output, Cached: a.cached}
 	switch a.stop {
 	case "tool_use":
 		reply.Stop = "tools"

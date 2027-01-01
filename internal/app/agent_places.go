@@ -237,6 +237,11 @@ func (c *agentCall) repositoryAddress(args openArguments) (string, error) {
 			*local = filepath.Join(c.who.Folder, name)
 		}
 	}
+	if args.Address != "" {
+		args.Address = drivePath(args.Address)
+	} else if args.Kind == "" || args.Kind == "local" {
+		args.Path = drivePath(args.Path)
+	}
 	var profiles []sshworkspace.Profile
 	if err := c.onMain(func() error { profiles = slices.Clone(c.shell.currentSettings().SSHProfiles); return nil }); err != nil {
 		return "", err

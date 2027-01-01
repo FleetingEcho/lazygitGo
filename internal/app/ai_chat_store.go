@@ -43,9 +43,11 @@ type aiChat struct {
 	Began   time.Time `json:"began"`
 	Changed time.Time `json:"changed"`
 	Entries []aiEntry `json:"entries"`
-	// Input and Output are the tokens used so far.
+	// Input and Output are the tokens used so far. Of those read, the server had
+	// kept Cached from before, which most services charge little for.
 	Input  int `json:"input_tokens,omitempty"`
 	Output int `json:"output_tokens,omitempty"`
+	Cached int `json:"cached_tokens,omitempty"`
 	// Of the entries before Since nothing goes to the model any more, of those
 	// before Blank not what tools answered, and of those before Unsigned not the
 	// model's thoughts.

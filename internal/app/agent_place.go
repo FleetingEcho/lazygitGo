@@ -53,7 +53,7 @@ func (c *agentCall) target(name string) (agentTarget, error) {
 	}
 	path, shown := name, false
 	if _, remote := canonicalRemoteReference(path); !remote && path != "" {
-		path = expandHome(path)
+		path = namedPath(path)
 		if !filepath.IsAbs(path) {
 			return agentTarget{}, agentFail("invalid_params", "repo must be the full path of a repository, not %q", name)
 		}

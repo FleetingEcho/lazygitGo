@@ -58,13 +58,13 @@ type openAICall struct {
 }
 
 type openAIAnswer struct {
-	text, thinking strings.Builder
-	calls          []*openAICall
-	byIndex        map[int]*openAICall
-	reasoned       bool
-	refused        bool
-	stop           string
-	input, output  int
+	text, thinking        strings.Builder
+	calls                 []*openAICall
+	byIndex               map[int]*openAICall
+	reasoned              bool
+	refused               bool
+	stop                  string
+	input, output, cached int
 }
 
 func (a *openAIAnswer) read(data []byte, tell func(Piece)) (bool, error) {
@@ -95,6 +95,11 @@ func (a *openAIAnswer) read(data []byte, tell func(Piece)) (bool, error) {
 		Usage struct {
 			Input  int `json:"prompt_tokens"`
 			Output int `json:"completion_tokens"`
+			Detail struct {
+				Cached int `json:"cached_tokens"`
+			} `json:"prompt_tokens_details"`
+			// DeepSeek has its own word for it.
+			Hit int `json:"prompt_cache_hit_tokens"`
 		} `json:"usage"`
 		Error json.RawMessage `json:"error"`
 	}
@@ -105,6 +110,7 @@ func (a *openAIAnswer) read(data []byte, tell func(Piece)) (bool, error) {
 		return false, &APIError{Message: cmp.Or(errorText(data), string(StoppedInside))}
 	}
 	a.input, a.output = max(a.input, event.Usage.Input), max(a.output, event.Usage.Output)
+	a.cached = max(a.cached, event.Usage.Detail.Cached, event.Usage.Hit)
 	if len(event.Choices) == 0 {
 		return false, nil
 	}
@@ -144,7 +150,7 @@ func (a *openAIAnswer) read(data []byte, tell func(Piece)) (bool, error) {
 func (a *openAIAnswer) ended() bool { return a.stop != "" }
 
 func (a *openAIAnswer) reply() (Reply, error) {
-	reply := Reply{Message: Message{Assistant: true, Text: a.text.String(), Thinking: a.thinking.String(), Reasoned: a.reasoned}, Stop: "end", Input: a.input, Output: a.output}
+	reply := Reply{Message: Message{Assistant: true, Text: a.text.String(), Thinking: a.thinking.String(), Reasoned: a.reasoned}, Stop: "end", Input: a.input, Output: a.output, Cached: a.cached}
 	switch {
 	case a.stop == "length":
 		reply.Stop = "length"

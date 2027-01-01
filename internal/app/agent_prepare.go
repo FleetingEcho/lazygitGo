@@ -318,8 +318,8 @@ func planRebase(plan repository.RebasePlan, steps []plannedStep) (string, error)
 
 func prepareRebasePlanAction(c *agentCall) (any, error) {
 	var args struct {
-		Onto, Note, Repo string
-		Steps            []plannedStep
+		Onto, Branch, Note, Repo string
+		Steps                    []plannedStep
 	}
 	if err := c.read(&args); err != nil {
 		return nil, err
@@ -327,6 +327,14 @@ func prepareRebasePlanAction(c *agentCall) (any, error) {
 	onto := strings.TrimSpace(args.Onto)
 	if onto == "" || strings.HasPrefix(onto, "-") || len(args.Steps) == 0 {
 		return nil, agentFail("invalid_params", "onto and steps are required")
+	}
+	if branch := strings.TrimPrefix(strings.TrimSpace(args.Branch), "refs/heads/"); branch != "" {
+		if moved, err := c.switchForRebase(args.Repo, branch, onto, args.Note, args.Steps); err != nil {
+			return nil, err
+		} else if !moved {
+			result, _ := dismissed()
+			return &result, nil
+		}
 	}
 	var plan repository.RebasePlan
 	text := ""
@@ -386,6 +394,67 @@ func prepareRebasePlanAction(c *agentCall) (any, error) {
 		}
 		return false, nil
 	})
+}
+
+// switchForRebase has the user check a branch out, as the rebase editor works on
+// that one alone. The steps are looked at before. It is false where the user
+// stayed where they are.
+func (c *agentCall) switchForRebase(repo, branch, onto, note string, steps []plannedStep) (bool, error) {
+	there, agreed := false, false
+	a, _, err := c.show(repo, agentPage{name: "Rebase TODO", note: note, section: -1,
+		check: func(ctx context.Context, session repository.Session, jj bool) error {
+			plans, ok := session.(interface {
+				PreviewRebasePlan(ctx context.Context, target, branch string) (repository.RebasePlan, error)
+			})
+			if jj || !ok {
+				return agentFail("unsupported", "this repository has no rebase plans")
+			}
+			if _, err := resolveRef(ctx, session, onto); err != nil {
+				return err
+			}
+			plan, err := plans.PreviewRebasePlan(ctx, onto, branch)
+			if err != nil {
+				return agentFail("invalid_params", "%s", shorten(redactDiagnostics(err.Error()), 600))
+			}
+			_, err = planRebase(plan, steps)
+			return err
+		},
+		open: func(a *app) error {
+			if there = a.snapshot.Branch == branch; there {
+				return nil
+			}
+			if a.actionBusy || a.confirm != nil || a.snapshot.Operation != "" {
+				return agentFail("busy", "another operation is under way in this repository")
+			}
+			if a.checkoutBlocked(branch) {
+				return agentFail("unsupported", "%s is checked out in another worktree; open that one and ask there", branch)
+			}
+			a.askConfirm(confirmRequest{
+				title: "Switch branch", message: trf("Switch to %s?", branch),
+				detail:       "The rebase editor works on the branch that is checked out. You stay on it afterwards. Nothing is rebased before you start the plan.",
+				confirmLabel: "Switch", run: func() { agreed = true; a.checkoutBranch(branch) },
+			})
+			return nil
+		}})
+	if err != nil || there {
+		return there, err
+	}
+	c.waiting(agentPrepared, nil)
+	err = c.until(func() (bool, error) {
+		switch {
+		case c.shell.tabOf(a) == nil || a.state != stateReady:
+			return false, agentFail("repo_not_found", "the repository was closed")
+		case a.confirm != nil || a.actionBusy:
+			return false, nil
+		case a.snapshot.Branch == branch:
+			there = true
+			return true, nil
+		case agreed:
+			return false, agentFail("failed", "Git did not switch to %s; the app shows why. Nothing was rebased", branch)
+		}
+		return true, nil
+	})
+	return there, err
 }
 
 func prepareHookAction(c *agentCall) (any, error) {

@@ -419,7 +419,7 @@ func TestMCPCommand(t *testing.T) {
 		text, _ := json.Marshal(tools)
 		return len(text)
 	}
-	if all, common := size(agentGroups...), size(agentGroupsCommon...); all > 27000 || common > 16500 {
+	if all, common := size(agentGroups...), size(agentGroupsCommon...); all > 28000 || common > 17500 {
 		t.Errorf("the tools take %d bytes, the common ones %d", all, common)
 	} else {
 		t.Logf("the tools take %d bytes, the common ones %d", all, common)

@@ -525,6 +525,35 @@ func (s *gitSession) PrepareRebasePlan(ctx context.Context, options RebasePlanOp
 	}, nil
 }
 
+// PreviewRebasePlan is about what PrepareRebasePlan would give with branch
+// checked out. It only has the steps, to check an edit against before that.
+func (s *gitSession) PreviewRebasePlan(ctx context.Context, target, branch string) (RebasePlan, error) {
+	if err := ctx.Err(); err != nil {
+		return RebasePlan{}, err
+	}
+	targetSHA, err := s.resolveRebaseRevision(target, "rebase target")
+	if err != nil {
+		return RebasePlan{}, err
+	}
+	head, err := s.gitText("rev-parse", "--verify", "--end-of-options", "refs/heads/"+branch)
+	if err != nil {
+		return RebasePlan{}, fmt.Errorf("there is no local branch %s", branch)
+	}
+	head = strings.TrimSpace(head)
+	text, err := s.gitText("log", "--no-show-signature", "--no-color", "--reverse", "--topo-order", "--right-only", "--cherry-pick", "--no-merges", "--format=pick %H %s", targetSHA+"..."+head, "--")
+	if err != nil {
+		return RebasePlan{}, err
+	}
+	steps, err := ParseRebasePlan(text)
+	if err != nil {
+		return RebasePlan{}, err
+	}
+	if err := s.hydrateRebaseSteps(steps); err != nil {
+		return RebasePlan{}, err
+	}
+	return RebasePlan{Text: text, Steps: steps, TargetRef: target, TargetSHA: targetSHA, HeadSHA: head}, nil
+}
+
 func (s *gitSession) runRebasePlan(args []string, text string) error {
 	planName, removePlan, err := s.temporaryFile("lazygitgo-rebase-visual-plan-", []byte(text), 0o600)
 	if err != nil {

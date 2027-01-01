@@ -220,7 +220,7 @@ func (c *agentCall) knownRepository(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := cleanRecentPath(expandHome(name))
+	path := cleanRecentPath(namedPath(name))
 	for _, one := range all {
 		if cleanRecentPath(one.Path) == path {
 			return one.Path, nil
@@ -251,7 +251,7 @@ func (c *agentCall) knownRepository(name string) (string, error) {
 
 // aiIsAddress tells a place from a name.
 func aiIsAddress(text string) bool {
-	return strings.Contains(text, "://") || filepath.IsAbs(expandHome(text))
+	return strings.Contains(text, "://") || filepath.IsAbs(namedPath(text))
 }
 
 func openRepositoryTabAction(c *agentCall) (any, error) {

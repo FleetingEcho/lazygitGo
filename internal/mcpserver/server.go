@@ -122,31 +122,78 @@ func readLine(lines *bufio.Reader) (line []byte, tooLong bool, err error) {
 	}
 }
 
-func (c *connection) send(answer response) {
-	answer.Version = "2.0"
-	if len(answer.ID) == 0 {
-		answer.ID = json.RawMessage("null")
-	}
+// wire puts an answer, or a list of them, into a line of its own.
+func (c *connection) wire(answer any) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	_ = c.out.Encode(answer)
 }
 
-func (c *connection) fail(id json.RawMessage, code int, text string) {
-	c.send(response{ID: id, Error: &rpcError{code, text}})
+func whole(answer response) response {
+	answer.Version = "2.0"
+	if len(answer.ID) == 0 {
+		answer.ID = json.RawMessage("null")
+	}
+	return answer
 }
 
+func (c *connection) fail(id json.RawMessage, code int, text string) {
+	c.wire(whole(response{ID: id, Error: &rpcError{code, text}}))
+}
+
+// batchLimit bounds how many messages come in one.
+const batchLimit = 100
+
+// take answers a message, or a list of them with one list of answers, as the
+// versions of the protocol before 2025-06-18 allow.
 func (c *connection) take(ctx context.Context, line []byte, running *sync.WaitGroup) {
 	if !json.Valid(line) {
 		c.fail(nil, codeParse, "this is not JSON")
 		return
 	}
+	if line[0] != '[' {
+		c.answer(ctx, line, running, func(answer *response) {
+			if answer != nil {
+				c.wire(whole(*answer))
+			}
+		})
+		return
+	}
+	var batch []json.RawMessage
+	if _ = json.Unmarshal(line, &batch); len(batch) == 0 || len(batch) > batchLimit {
+		c.fail(nil, codeRequest, "a batch has 1 to 100 messages")
+		return
+	}
+	var mu sync.Mutex
+	answers, left := []response{}, len(batch)
+	for _, one := range batch {
+		c.answer(ctx, one, running, func(answer *response) {
+			mu.Lock()
+			defer mu.Unlock()
+			if answer != nil {
+				answers = append(answers, whole(*answer))
+			}
+			if left--; left == 0 && len(answers) > 0 {
+				c.wire(answers)
+			}
+		})
+	}
+}
+
+// answer handles one message, and calls reply once: with nil where nothing is to
+// be answered.
+func (c *connection) answer(ctx context.Context, line []byte, running *sync.WaitGroup, reply func(*response)) {
+	send := func(answer response) { reply(&answer) }
+	fail := func(id json.RawMessage, code int, text string) {
+		send(response{ID: id, Error: &rpcError{code, text}})
+	}
 	var ask message
 	if json.Unmarshal(line, &ask) != nil || ask.Version != "2.0" {
-		c.fail(nil, codeRequest, "this is not a JSON-RPC 2.0 message")
+		fail(nil, codeRequest, "this is not a JSON-RPC 2.0 message")
 		return
 	}
 	if ask.Method == "" {
+		reply(nil)
 		return // an answer, and nothing was asked
 	}
 	if len(ask.ID) == 0 {
@@ -161,6 +208,7 @@ func (c *connection) take(ctx context.Context, line []byte, running *sync.WaitGr
 			}
 			c.mu.Unlock()
 		}
+		reply(nil)
 		return
 	}
 	switch ask.Method {
@@ -179,16 +227,16 @@ func (c *connection) take(ctx context.Context, line []byte, running *sync.WaitGr
 		if !slices.Contains(versions, version) {
 			version = versions[len(versions)-1]
 		}
-		c.send(response{ID: ask.ID, Result: map[string]any{
+		send(response{ID: ask.ID, Result: map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": c.Name, "version": c.Version},
 			"instructions":    c.Instructions,
 		}})
 	case "ping":
-		c.send(response{ID: ask.ID, Result: map[string]any{}})
+		send(response{ID: ask.ID, Result: map[string]any{}})
 	case "tools/list":
-		c.send(response{ID: ask.ID, Result: map[string]any{"tools": c.Tools}})
+		send(response{ID: ask.ID, Result: map[string]any{"tools": c.Tools}})
 	case "tools/call":
 		var call struct {
 			Name      string          `json:"name"`
@@ -196,17 +244,17 @@ func (c *connection) take(ctx context.Context, line []byte, running *sync.WaitGr
 		}
 		if json.Unmarshal(ask.Params, &call) != nil ||
 			!slices.ContainsFunc(c.Tools, func(tool Tool) bool { return tool.Name == call.Name }) {
-			c.fail(ask.ID, codeParams, "there is no tool "+call.Name)
+			fail(ask.ID, codeParams, "there is no tool "+call.Name)
 			return
 		}
-		c.call(ctx, ask.ID, call.Name, call.Arguments, running)
+		c.call(ctx, ask.ID, call.Name, call.Arguments, running, reply)
 	default:
-		c.fail(ask.ID, codeMethod, "there is no "+ask.Method)
+		fail(ask.ID, codeMethod, "there is no "+ask.Method)
 	}
 }
 
 // call uses a tool while other messages go on being read.
-func (c *connection) call(ctx context.Context, id json.RawMessage, tool string, arguments json.RawMessage, running *sync.WaitGroup) {
+func (c *connection) call(ctx context.Context, id json.RawMessage, tool string, arguments json.RawMessage, running *sync.WaitGroup, reply func(*response)) {
 	ctx, cancel := context.WithCancel(ctx)
 	key := string(id)
 	c.mu.Lock()
@@ -219,9 +267,10 @@ func (c *connection) call(ctx context.Context, id json.RawMessage, tool string, 
 		delete(c.calls, key)
 		c.mu.Unlock()
 		if ctx.Err() != nil {
-			return // the client does not wait for it any more
+			reply(nil) // the client does not wait for it any more
+			return
 		}
-		c.send(response{ID: id, Result: map[string]any{
+		reply(&response{ID: id, Result: map[string]any{
 			"content": []any{map[string]any{"type": "text", "text": text}},
 			"isError": failed,
 		}})

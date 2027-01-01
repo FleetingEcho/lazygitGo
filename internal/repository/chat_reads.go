@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,8 @@ type ChatReader interface {
 	ChatFiles(ctx context.Context, folder string) ([]string, error)
 	ChatFile(ctx context.Context, name, ref string) (string, error)
 	ChatSearch(ctx context.Context, ask ChatSearch) (string, error)
+	ChatBlame(ctx context.Context, ask ChatBlame) (string, error)
+	ChatPickaxe(ctx context.Context, ask ChatPickaxe) (string, error)
 }
 
 // ChatDiff says which difference: what is staged, what is not, or that of a
@@ -43,6 +46,19 @@ type ChatLog struct {
 type ChatSearch struct {
 	Text, Folder string
 	Regexp, Case bool
+}
+
+// ChatBlame asks for the commits of some lines, all where First and Last are 0.
+type ChatBlame struct {
+	File, Ref   string
+	First, Last int
+}
+
+// ChatPickaxe asks for the commits that added or removed a text.
+type ChatPickaxe struct {
+	Text, File, Ref, Since string
+	Regexp, Oldest         bool
+	Most                   int
 }
 
 // ErrChatRef is for a name that is no commit.
@@ -158,11 +174,52 @@ func (s *gitSession) ChatLog(ctx context.Context, ask ChatLog) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	args = append(args, hash, "--")
-	if file != "" {
-		args = append(args, file)
+	if file == "" {
+		return s.chatGit(ctx, append(args, hash, "--")...)
 	}
-	return s.chatGit(ctx, args...)
+	if kind, err := s.chatGit(ctx, "cat-file", "-t", hash+":"+file); err == nil && strings.TrimSpace(kind) == "tree" {
+		return s.chatGit(ctx, append(args, hash, "--", file)...) // Git follows files only
+	} else if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	names := []string{file}
+	if ask.Author != "" || ask.Words != "" {
+		// Git does not see a rename in a commit that these leave out.
+		moves, err := s.chatGit(ctx, "log", "--no-color", "--no-show-signature", "--format=", "--follow", "--diff-filter=R", "--name-status", hash, "--", file)
+		if err != nil {
+			return "", err
+		}
+		for _, move := range chatMoves(moves) {
+			names = append(names, move[0])
+		}
+		return s.chatGit(ctx, append(append(args, hash, "--"), names...)...)
+	}
+	output, err := s.chatGit(ctx, append(args, "--follow", "--name-status", hash, "--", file)...)
+	if err != nil {
+		return "", err
+	}
+	// Of the names only those matter that changed.
+	var text strings.Builder
+	for _, line := range strings.Split(output, "\n") {
+		if moved := chatMoves(line); len(moved) > 0 {
+			fmt.Fprintf(&text, "    renamed here from %s to %s\n", moved[0][0], moved[0][1])
+		} else if line != "" && !chatNameStatus.MatchString(line) {
+			text.WriteString(line + "\n")
+		}
+	}
+	return text.String(), nil
+}
+
+var chatNameStatus = regexp.MustCompile(`^[A-Z]\d*\t`)
+
+// chatMoves are the renames in what --name-status lists, each from and to.
+func chatMoves(text string) (moves [][2]string) {
+	for _, line := range strings.Split(text, "\n") {
+		if parts := strings.Split(line, "\t"); len(parts) == 3 && strings.HasPrefix(parts[0], "R") {
+			moves = append(moves, [2]string{parts[1], parts[2]})
+		}
+	}
+	return moves
 }
 
 func (s *gitSession) ChatCommit(ctx context.Context, ref string) (string, error) {
@@ -176,11 +233,58 @@ func (s *gitSession) ChatCommit(ctx context.Context, ref string) (string, error)
 
 func (s *gitSession) ChatBranches(ctx context.Context) (string, error) {
 	output, err := s.chatGit(ctx, "for-each-ref", "--sort=-committerdate", "--count=200",
-		"--format=%(if)%(symref)%(then)%(else)%(if)%(HEAD)%(then)* %(end)%(refname:short) %(objectname:short) %(committerdate:short) %(upstream:short) %(upstream:track) %(contents:subject)%(end)",
+		"--format=%(if)%(symref)%(then)%(else)%(refname)%09%(if)%(HEAD)%(then)* %(end)%(refname:short) %(objectname:short) %(committerdate:short) %(upstream:short) %(upstream:track) %(contents:subject)%(end)",
 		"refs/heads", "refs/remotes")
-	// What only points to another, as origin/HEAD does, is no branch.
-	lines := slices.DeleteFunc(strings.Split(output, "\n"), func(line string) bool { return line == "" })
-	return strings.Join(lines, "\n"), err
+	if err != nil {
+		return "", err
+	}
+	main, merged := s.chatMerged(ctx)
+	var lines []string
+	for _, line := range strings.Split(output, "\n") {
+		ref, about, found := strings.Cut(line, "\t")
+		if !found {
+			continue // What only points to another, as origin/HEAD does, is no branch.
+		}
+		if merged[ref] {
+			about += " [merged into " + main + "]"
+		}
+		lines = append(lines, about)
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// chatMerged are the refs of the branches whose commits the main branch all has,
+// here or on the server. main is its name, "" where none is known.
+func (s *gitSession) chatMerged(ctx context.Context) (main string, merged map[string]bool) {
+	var bases []string
+	if target, err := s.chatGit(ctx, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
+		bases = append(bases, strings.TrimSpace(target))
+		main = strings.TrimPrefix(strings.TrimSpace(target), "refs/remotes/origin/")
+	}
+	for _, name := range []string{main, "main", "master"} {
+		if name == "" || main != "" && name != main {
+			continue
+		}
+		for _, ref := range []string{"refs/heads/" + name, "refs/remotes/origin/" + name} {
+			if _, err := s.chatGit(ctx, "rev-parse", "--verify", "--quiet", ref); err == nil && !slices.Contains(bases, ref) {
+				bases, main = append(bases, ref), name
+			}
+		}
+	}
+	merged = map[string]bool{}
+	for _, base := range bases {
+		refs, err := s.chatGit(ctx, "for-each-ref", "--merged="+base, "--format=%(refname)", "refs/heads", "refs/remotes")
+		if err != nil {
+			continue
+		}
+		for _, ref := range strings.Fields(refs) {
+			merged[ref] = true
+		}
+	}
+	for _, base := range bases {
+		delete(merged, base)
+	}
+	return main, merged
 }
 
 func (s *gitSession) ChatFiles(ctx context.Context, folder string) ([]string, error) {
@@ -256,4 +360,137 @@ func (s *gitSession) ChatSearch(ctx context.Context, ask ChatSearch) (string, er
 		return "", nil // Nothing was found.
 	}
 	return output, err
+}
+
+// ChatBlame tells the commit of each line. Lines of one commit that follow each
+// other are told under it once.
+func (s *gitSession) ChatBlame(ctx context.Context, ask ChatBlame) (string, error) {
+	name, err := chatPath(ask.File)
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		return "", errors.New("name a file")
+	}
+	ref := ""
+	if ask.Ref != "" {
+		if ref, err = s.chatRef(ctx, ask.Ref); err != nil {
+			return "", err
+		}
+	}
+	if !s.blameSizeAllowed(ref, name) {
+		return "", ErrBlameTooLarge
+	}
+	blame := func(options ...string) (string, error) {
+		args := append([]string{"blame", "--line-porcelain", "--no-textconv"}, options...)
+		if ask.First > 0 || ask.Last > 0 {
+			lines := strconv.Itoa(max(ask.First, 1)) + ","
+			if ask.Last > 0 {
+				lines += strconv.Itoa(ask.Last)
+			}
+			args = append(args, "-L", lines)
+		}
+		if ref != "" {
+			args = append(args, ref)
+		}
+		return s.chatGit(ctx, append(args, "--", name)...)
+	}
+	// As in the app, the commits that the repository lists as noise are looked
+	// past.
+	output, err := "", errNoIgnoreRevs
+	if s.mayHaveIgnoreRevs() {
+		output, err = blame("--ignore-revs-file=" + blameIgnoreRevsFile)
+	}
+	if err != nil && ctx.Err() == nil {
+		output, err = blame()
+	}
+	if err != nil {
+		return "", err
+	}
+	lines, err := parseBlamePorcelain(output)
+	if err != nil {
+		return "", err
+	}
+	var text strings.Builder
+	for i, line := range lines {
+		if i == 0 || lines[i-1].Hash != line.Hash {
+			switch {
+			case strings.Trim(line.Hash, "0") == "":
+				text.WriteString("not committed yet\n")
+			default:
+				fmt.Fprintf(&text, "%s %s %s: %s", line.Hash[:min(len(line.Hash), 10)], line.Date, line.Author, line.Subject)
+				if line.CommitPath != "" && line.CommitPath != name {
+					fmt.Fprintf(&text, " (then in %s)", line.CommitPath)
+				}
+				text.WriteByte('\n')
+			}
+		}
+		code := line.Text
+		if len(code) > 300 {
+			code = strings.ToValidUTF8(code[:300], "") + "…"
+		}
+		fmt.Fprintf(&text, "  %d\t%s\n", max(ask.First, 1)+i, code)
+	}
+	return text.String(), nil
+}
+
+// ChatPickaxe finds the commits that changed how often a text is there, with
+// the files in which they did.
+func (s *gitSession) ChatPickaxe(ctx context.Context, ask ChatPickaxe) (string, error) {
+	file, err := chatPath(ask.File)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(ask.Text) == "" || strings.ContainsRune(ask.Text, 0) {
+		return "", errors.New("say what to look for")
+	}
+	if ask.Ref == "" {
+		ask.Ref = "HEAD"
+	}
+	hash, err := s.chatRef(ctx, ask.Ref)
+	if err != nil {
+		return "", err
+	}
+	const mark = "\x01"
+	most := min(max(ask.Most, 1), 100)
+	args := []string{"log", "--no-color", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--date=short", "--name-only", "--format=%x01%h %ad %an%n    %s"}
+	if ask.Regexp {
+		args = append(args, "-G", ask.Text)
+	} else {
+		args = append(args, "-S", ask.Text)
+	}
+	if ask.Oldest {
+		// Git would cut before it turns them around.
+		args = append(args, "--reverse")
+	} else {
+		args = append(args, "-n", strconv.Itoa(most+1))
+	}
+	if ask.Since != "" {
+		args = append(args, "--since="+ask.Since)
+	}
+	args = append(args, hash, "--")
+	if file != "" {
+		args = append(args, file)
+	}
+	output, err := s.chatGit(ctx, args...)
+	if err != nil {
+		return "", err
+	}
+	var text strings.Builder
+	commits := strings.Split(output, mark)[1:]
+	for _, commit := range commits[:min(len(commits), most)] {
+		head, files, _ := strings.Cut(strings.TrimRight(commit, "\n"), "\n\n")
+		text.WriteString(head + "\n")
+		names := strings.Split(files, "\n")
+		for _, name := range names[:min(len(names), 10)] {
+			text.WriteString("    in " + name + "\n")
+		}
+		if len(names) > 10 {
+			fmt.Fprintf(&text, "    and %d more files\n", len(names)-10)
+		}
+	}
+	if len(commits) > most {
+		text.WriteString("[There are more.]\n")
+	}
+	return text.String(), nil
 }

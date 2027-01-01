@@ -320,15 +320,19 @@ call tools. Without them it can chat, but not look into your repositories.
 - **About** in a new chat chooses one open repository, or **General** for all of them.
   It stays so for the whole chat. For its answers, the repository has to be open.
 - The model reads by itself: the status, changes, commits, branches, files, a search
-  through them, pull requests, issues and CI logs. The lines above an answer say what it
-  looked at.
+  through them, pull requests, issues, and how CI went for a pull request, branch or
+  commit. It also finds which commit last changed a line, and which one brought in or
+  removed a piece of code. The lines above an answer say what it looked at.
+- It knows the app: ask how something is done, which key does it, or whether a setting
+  such as MCP is on. It reads this guide and your settings for that, without keys,
+  addresses or other private values, and changes none of them.
 - It knows your repositories, whether they are open or not: those of Home, and those of
   the Workbench if you let chats search it. Ask "open my-app" in any chat, also in one about
   another repository, and it opens in a tab, or goes to the tab it has. For a path that
   lazygitGo has not opened before you get a button.
-- It changes nothing. When it wants to show you a page, or has written a commit message, a
-  pull request, a review or a rebase plan, you get a button. Nothing happens until
-  you press it, and the form is yours to check and send.
+- It changes nothing. When it wants to show you a page or your conflicts, or has
+  written a commit message, a pull request, a review or a rebase plan, you get a button.
+  Nothing happens until you press it, and the form is yours to check and send.
 - The chip under the question says what you have on screen, which goes along with the
   question. Press it to leave that out.
 - The list of your chats is on the left. Drag the line beside it to change its width, and
@@ -346,7 +350,8 @@ What to know:
 - Your questions, and all that the model reads for them, go to the service you chose, and
   nowhere else. A new chat names it. That takes in the names and paths of your repositories
   when it looks for one. The service may charge for each question; the tokens a chat
-  has used are at its top.
+  has used are at its top. Each look-up sends the chat again, most of which the service
+  has in its cache and charges little for: rest the pointer there to see how much.
 - What looks like a password or a token is replaced before it is sent. That is a safety
   net, not a promise: do not ask about files that hold secrets.
 - Files that Git ignores are not read.
@@ -384,8 +389,9 @@ You can then ask the agent, for example, to:
   an issue, or to walk you through a change step by step;
 - find out why the app reported an error or is slow (needs **Let them read the
   command log**);
-- read a pull request with its open review threads, an issue, or why a CI check
-  failed, and wait for the checks to end;
+- read a pull request with its open review threads, an issue, how CI went for a
+  branch or commit, or why a check failed, and wait for the checks to end;
+- open the conflicts of a merge or rebase for you to resolve;
 - find which of your repositories has a branch or uncommitted files, or where you
   committed last (needs **Let agents and AI chats search the Workbench**). It covers
   the repositories in your Workbench, and gives names, branches and commit subjects,

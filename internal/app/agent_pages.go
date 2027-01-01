@@ -33,7 +33,11 @@ func agentPath(root, name string) (string, error) {
 	if name == "" {
 		return "", nil
 	}
-	if _, remote := canonicalRemoteReference(root); !remote && filepath.IsAbs(name) {
+	_, remote := canonicalRemoteReference(root)
+	if !remote {
+		name = namedPath(name)
+	}
+	if !remote && filepath.IsAbs(name) {
 		inside, err := filepath.Rel(root, name)
 		if err != nil {
 			return "", agentFail("invalid_params", "%q is not in this repository", shorten(name, 200))
@@ -150,6 +154,48 @@ func showChangesAction(c *agentCall) (any, error) {
 				a.changesDiffTarget = &changesDiffTarget{path: result.File, line: args.Line}
 			}
 			a.showChangedFile(result.File)
+			return nil
+		},
+	})
+	result.Repository = root
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func showConflictsAction(c *agentCall) (any, error) {
+	var args struct{ File, Note, Repo string }
+	if err := c.read(&args); err != nil {
+		return nil, err
+	}
+	result := struct {
+		shownPage
+		Conflicts []string `json:"conflicts"`
+	}{shownPage: shownPage{Page: "changes"}}
+	_, root, err := c.show(args.Repo, agentPage{
+		name: "Conflicts", note: args.Note, section: sectionChanges,
+		open: func(a *app) error {
+			file, err := agentPath(a.snapshot.Root, args.File)
+			if err != nil {
+				return err
+			}
+			result.Conflicts = nil
+			for _, one := range a.snapshot.Files {
+				if one.HasMergeConflicts || one.JJConflict {
+					result.Conflicts = append(result.Conflicts, one.Path)
+				}
+			}
+			switch {
+			case len(result.Conflicts) == 0:
+				return agentFail("target_not_found", "no file has a conflict now")
+			case file == "":
+				file = result.Conflicts[0]
+			case !slices.Contains(result.Conflicts, file):
+				return agentFail("target_not_found", "%q has no conflict; these have: %s", file, strings.Join(result.Conflicts[:min(len(result.Conflicts), 20)], ", "))
+			}
+			result.File = file
+			a.showChangedFile(file)
 			return nil
 		},
 	})

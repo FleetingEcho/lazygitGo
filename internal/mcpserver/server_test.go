@@ -113,3 +113,34 @@ func TestCallsRunBesideEachOtherAndCanBeCancelled(t *testing.T) {
 		t.Fatalf("a cancelled call was answered: %v", told)
 	}
 }
+
+func TestABatchHasOneAnswer(t *testing.T) {
+	in, toServer := io.Pipe()
+	fromServer, out := io.Pipe()
+	server := &Server{Tools: []Tool{{Name: "echo"}}, Call: func(_ context.Context, _ string, arguments json.RawMessage) (string, bool) {
+		time.Sleep(20 * time.Millisecond) // later than the rest of its batch
+		return string(arguments), false
+	}}
+	go func() { _ = server.Serve(t.Context(), in, out) }()
+	defer toServer.Close()
+	lines := bufio.NewReader(fromServer)
+	for _, line := range []string{
+		`[{"jsonrpc":"2.0","method":"notifications/initialized"}]`, // to which nothing is said
+		`[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},5,` +
+			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"x":1}}}]`,
+	} {
+		_, _ = io.WriteString(toServer, line+"\n")
+	}
+	line, err := lines.ReadBytes('\n')
+	var told []map[string]any
+	if err != nil || json.Unmarshal(line, &told) != nil {
+		t.Fatalf("%s %v", line, err)
+	}
+	ids := map[any]bool{}
+	for _, one := range told {
+		ids[one["id"]] = one["error"] == nil
+	}
+	if len(told) != 3 || !ids[1.0] || !ids[2.0] || ids[nil] {
+		t.Errorf("%s", line)
+	}
+}

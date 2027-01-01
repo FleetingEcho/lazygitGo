@@ -374,8 +374,10 @@ type Piece struct{ Text, Thinking string }
 type Reply struct {
 	Message
 	// Stop is why it ended: "end", "tools", "length" or "refusal".
-	Stop          string
-	Input, Output int
+	Stop string
+	// Input and Output are tokens, and Cached those of Input that the server had
+	// kept from an earlier request.
+	Input, Output, Cached int
 }
 
 // Stream sends a request and gives the answer piece by piece. Calls are only

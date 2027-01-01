@@ -496,7 +496,7 @@ func showWorkbenchAction(c *agentCall) (any, error) {
 	}
 	path := strings.TrimSpace(args.Repository)
 	if path != "" {
-		if path = expandHome(path); !filepath.IsAbs(path) {
+		if path = namedPath(path); !filepath.IsAbs(path) {
 			return nil, agentFail("invalid_params", "repository must be a full path that search_workbench gave")
 		}
 		repos, err := c.workbenchRepos()

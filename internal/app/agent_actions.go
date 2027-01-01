@@ -158,6 +158,13 @@ func agentActions() []agentAction {
 			}),
 		},
 		{
+			name: "show_conflicts", group: agentGroupShow, limit: agentShowLimit, run: showConflictsAction,
+			help: "Open the conflicts of a merge, rebase or the like for the user to resolve.",
+			input: agentInput(nil, map[string]any{
+				"file": agentText("The first one if left out."), "note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
 			name: "show_file", group: agentGroupShow, limit: agentShowLimit, run: showFileAction,
 			help: "Open a file in the app's editor for the user.",
 			input: agentInput([]string{"file"}, map[string]any{
@@ -241,10 +248,17 @@ func agentActions() []agentAction {
 			}),
 		},
 		{
-			name: "get_check_log", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: getCheckLogAction,
-			help: "Read why a CI check of a pull request failed: the lines of its log around the errors.",
+			name: "get_commit_checks", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: getCommitChecksAction,
+			help: "Read how CI went for a commit or branch, with or without a pull request.",
 			input: agentInput(nil, map[string]any{
-				"request": agentText(agentRequestHelp), "check": agentText("Name of the check. One that failed if left out."),
+				"commit": agentText("Hash, tag or branch, such as origin/main. HEAD if left out."), "repo": agentText(agentRepoHelp),
+			}),
+		},
+		{
+			name: "get_check_log", group: agentGroupFind, limit: agentHostingLimit, reads: true, run: getCheckLogAction,
+			help: "Read why a CI check of a pull request or commit failed: the lines of its log around the errors.",
+			input: agentInput(nil, map[string]any{
+				"request": agentText(agentRequestHelp), "commit": agentText("Hash or branch to read a check of instead."), "check": agentText("Name of the check. One that failed if left out."),
 				"from_line": agentLine("Read on from this line instead."),
 				"lines":     agentMost(agentLogLinesMost, agentLogLines), "repo": agentText(agentRepoHelp),
 			}),
@@ -417,9 +431,10 @@ func agentActions() []agentAction {
 		},
 		{
 			name: "prepare_rebase_plan", group: agentGroupPrepare, limit: agentPrepareLimit, run: prepareRebasePlanAction,
-			help: "Put a rebase of the current branch into the rebase editor, for the user to check and start.",
+			help: "Put a rebase into the rebase editor, for the user to check and start.",
 			input: agentInput([]string{"onto", "steps"}, map[string]any{
-				"onto": agentText("Branch or commit to rebase onto, such as main or HEAD~5."),
+				"onto":   agentText("Branch or commit to rebase onto, such as main or HEAD~5."),
+				"branch": agentText("Local branch to rebase, if not the current one. The user is asked to switch to it."),
 				"steps": map[string]any{"type": "array", "minItems": 1, "maxItems": 500, "description": "Every commit after onto, in the new order, oldest first. drop leaves one out.",
 					"items": agentInput([]string{"commit", "action"}, map[string]any{"commit": agentText("Its hash."), "action": map[string]any{"type": "string", "enum": agentRebaseActions}})},
 				"note": agentText(agentNoteHelp), "repo": agentText(agentRepoHelp),

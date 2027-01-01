@@ -111,6 +111,40 @@ func expandHome(name string) string {
 	return filepath.Join(home, rest)
 }
 
+// namedPath is a path on this computer as its programs write it: with ~ for the
+// home folder, and on Windows also as the shells of WSL and Git write one of a
+// drive, which is how a coding agent in them names its project.
+func namedPath(name string) string { return expandHome(drivePath(name)) }
+
+func drivePath(name string) string {
+	if runtime.GOOS != "windows" {
+		return name
+	}
+	if windows, ok := shellDrivePath(name); ok {
+		return windows
+	}
+	return name
+}
+
+// shellDrivePath turns /mnt/c/work, /cygdrive/c/work and /c/work into C:\work.
+func shellDrivePath(name string) (string, bool) {
+	rest := strings.TrimSpace(name)
+	for _, mount := range []string{"/mnt/", "/cygdrive/", "/"} {
+		if below, ok := strings.CutPrefix(rest, mount); ok {
+			rest = below
+			break
+		}
+		if mount == "/" {
+			return "", false
+		}
+	}
+	drive, below, _ := strings.Cut(rest, "/")
+	if len(drive) != 1 || (drive[0]|0x20) < 'a' || (drive[0]|0x20) > 'z' {
+		return "", false
+	}
+	return strings.ToUpper(drive) + `:\` + strings.ReplaceAll(below, "/", `\`), true
+}
+
 // profile finds the saved profile for the machine. Without a user in the
 // address, the first one for its host and port will do.
 func (s sshAddress) profile(profiles []sshworkspace.Profile) (sshworkspace.Profile, bool) {

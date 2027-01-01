@@ -112,6 +112,10 @@ type checkedSession struct {
 	log   string
 }
 
+func (s *checkedSession) ResolveCommit(ctx context.Context, ref string) (string, error) {
+	return resolveRef(ctx, s.Session, ref)
+}
+
 func (*checkedSession) PullRequestTool(context.Context) (string, error) { return "gh", nil }
 
 func (s *checkedSession) set(head string, state ...string) {
@@ -134,6 +138,8 @@ func (s *checkedSession) RunHostingCommand(_ context.Context, _ string, args []s
 		return s.log, nil
 	case strings.Contains(all, "/logs"):
 		return "", errors.New("gh: Not Found (HTTP 404)")
+	case strings.Contains(all, "/status?"):
+		return `{"statuses":[]}`, nil
 	case strings.Contains(all, "check-runs"):
 		var runs []string
 		for i, state := range s.state {

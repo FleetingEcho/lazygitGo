@@ -486,14 +486,19 @@ func (sh *shell) aiChatHead(chat *aiChat) {
 						about = repoName(chat.Repo)
 					}
 					if used := chat.Input + chat.Output; used > 0 {
-						about += " · " + trf("%s tokens used", aiCount(used))
+						about += " · " + trf("%s tokens used", aiCount(used-chat.Cached))
 					}
 					return about
 				})).Tooltip(live(func() string {
 					if chat.Input+chat.Output == 0 {
 						return chat.Repo
 					}
-					return strings.TrimSpace(chat.Repo + "\n" + trf("%s read, %s written", aiCount(chat.Input), aiCount(chat.Output)))
+					used := trf("%s read, %s written", aiCount(chat.Input-chat.Cached), aiCount(chat.Output))
+					if chat.Cached > 0 {
+						// Each look-up sends the whole chat again.
+						used += "\n" + trf("%s more read again from the cache of the service", aiCount(chat.Cached))
+					}
+					return strings.TrimSpace(chat.Repo + "\n" + used)
 				})).Style(smallText(1), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 		})

@@ -157,3 +157,95 @@ func TestChatSearchAndBranchesAsModelsUseThem(t *testing.T) {
 		t.Errorf("%q %v", text, err)
 	}
 }
+
+func TestChatTracesLinesRenamesAndMerges(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=Ada", "-c", "user.email=ada@example.com"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	write("old.go", "one\ntwo\nthree\nfour\nfive\n")
+	git("add", ".")
+	git("commit", "-q", "-m", "begin")
+	git("branch", "done")
+	write("old.go", "one\ntwo\nretry(5)\nfour\nfive\n")
+	git("commit", "-qam", "try again")
+	git("mv", "old.go", "new.go")
+	git("commit", "-q", "-m", "rename it")
+	write("new.go", "one\ntwo\nretry(5)\nfour\nsix\n")
+	git("commit", "-qam", "last line")
+	git("checkout", "-q", "-b", "open")
+	git("commit", "-q", "--allow-empty", "-m", "not merged")
+	write("new.go", "ONE\ntwo\nretry(5)\nfour\nsix\n")
+	opened, err := Opener{}.Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := opened.(ChatReader)
+	ctx := t.Context()
+	want := func(text string, err error, has []string, not ...string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, word := range has {
+			if !strings.Contains(text, word) {
+				t.Errorf("no %q in:\n%s", word, text)
+			}
+		}
+		for _, word := range not {
+			if strings.Contains(text, word) {
+				t.Errorf("%q in:\n%s", word, text)
+			}
+		}
+	}
+	text, err := s.ChatBlame(ctx, ChatBlame{File: "new.go", First: 1, Last: 3})
+	want(text, err, []string{"not committed yet\n  1\tONE", "Ada: begin (then in old.go)\n  2\ttwo", "Ada: try again (then in old.go)\n  3\tretry(5)"}, "four")
+	text, err = s.ChatBlame(ctx, ChatBlame{File: "new.go", Ref: "main", First: 5})
+	want(text, err, []string{"last line\n  5\tsix"}, "committed yet")
+	if _, err := s.ChatBlame(ctx, ChatBlame{File: "../x"}); err == nil {
+		t.Error("it leaves the repository")
+	}
+
+	text, err = s.ChatPickaxe(ctx, ChatPickaxe{Text: "retry(5)", Oldest: true, Most: 5})
+	want(text, err, []string{"try again\n    in old.go"}, "rename it", "begin", "more")
+	text, err = s.ChatPickaxe(ctx, ChatPickaxe{Text: "one|retry", Regexp: true, Oldest: true, Most: 1})
+	want(text, err, []string{"begin", "There are more"}, "try again")
+	text, err = s.ChatPickaxe(ctx, ChatPickaxe{Text: "^s[ix]+$", Regexp: true, Most: 5})
+	want(text, err, []string{"last line", "in new.go"}, "begin", "more")
+	text, err = s.ChatPickaxe(ctx, ChatPickaxe{Text: "never there", Most: 5})
+	if want(text, err, nil); text != "" {
+		t.Errorf("%q", text)
+	}
+
+	text, err = s.ChatLog(ctx, ChatLog{File: "new.go", Most: 10})
+	want(text, err, []string{"begin", "try again", "rename it\n    renamed here from old.go to new.go", "last line"}, "M\t", "not merged")
+	text, err = s.ChatLog(ctx, ChatLog{File: "new.go", Words: "BEGIN", Most: 10})
+	want(text, err, []string{"begin"}, "rename it")
+
+	text, err = s.ChatBranches(ctx)
+	want(text, err, []string{"[merged into main]"}, "refs/")
+	for _, line := range strings.Split(text, "\n") {
+		if merged := strings.Contains(line, "[merged"); merged != strings.HasPrefix(line, "done ") {
+			t.Errorf("%q", line)
+		}
+	}
+	plan, err := s.(interface {
+		PreviewRebasePlan(ctx context.Context, target, branch string) (RebasePlan, error)
+	}).PreviewRebasePlan(ctx, "done", "main")
+	if err != nil || len(plan.Steps) != 3 || plan.Steps[0].Subject != "try again" || plan.HeadSHA != git("rev-parse", "main") {
+		t.Errorf("%+v %v", plan, err)
+	}
+}

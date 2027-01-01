@@ -21,6 +21,8 @@ It never commits, pushes, merges or sends anything for you. The `prepare_*` tool
 | You need a decision | `ask_user`, after showing what it is about |
 | A pull request has comments to answer | `get_change_request` |
 | CI failed | `get_check_log`; it starts at the errors |
+| "Did main pass?", or a commit without a pull request | `get_commit_checks` |
+| A merge or rebase stopped at conflicts the user wants to resolve | `show_conflicts` |
 | Something was just pushed | `wait_for_checks` with the new `commit` hash |
 | You are about to rewrite many files or the history | `create_checkpoint` first |
 | Something failed in lazygitGo itself | `get_app_errors`, then `get_command_log` |

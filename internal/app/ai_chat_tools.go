@@ -37,7 +37,7 @@ func aiOwnTools() []agentAction {
 		return agentAction{name: name, help: help, input: agentInput(required, properties), reads: true, limit: 2 * time.Minute, run: run}
 	}
 	yes := func(help string) map[string]any { return map[string]any{"type": "boolean", "description": help} }
-	return append(aiRepositoryTools(),
+	return append(slices.Concat(aiRepositoryTools(), aiAppTools()),
 		read("git_status", "The current branch and the uncommitted files, as git status --short writes them.", nil, map[string]any{}, aiStatusTool),
 		read("read_diff", "The changes as a patch: those not staged, or those of staged, commit, or base to head. For many files ask with names_only first.", nil, map[string]any{
 			"staged": yes(""), "commit": agentText("What this commit changed."),
@@ -45,11 +45,11 @@ func aiOwnTools() []agentAction {
 			"file": agentText("This file or folder only."), "names_only": yes("Files with the count of lines."),
 		}, aiDiffTool),
 		read("list_commits", "Commits, the newest first.", nil, map[string]any{
-			"ref": agentText("Branch, tag or commit to begin from. HEAD if left out."), "file": agentText("Those that changed this file or folder."),
+			"ref": agentText("Branch, tag or commit to begin from. HEAD if left out."), "file": agentText("Those that changed this file, also under its names from before, or this folder."),
 			"author": agentText(""), "words": agentText("Part of the message."), "since": agentText("Date, such as 2026-01-31 or \"2 weeks ago\"."), "limit": agentMost(200, 30),
 		}, aiLogTool),
 		read("read_commit", "The message of a commit, and the files it changed.", []string{"commit"}, map[string]any{"commit": agentText("")}, aiCommitTool),
-		read("list_branches", "Local and remote branches, the last used first, with how far each is from its upstream.", nil, map[string]any{}, aiBranchesTool),
+		read("list_branches", "Local and remote branches, the last used first, with how far each is from its upstream, and whether the main branch has all of its commits. One merged by squash is not told as merged.", nil, map[string]any{}, aiBranchesTool),
 		read("list_files", "The files of a folder. A large folder is told by its folders.", nil, map[string]any{"folder": agentText("The whole repository if left out.")}, aiFilesTool),
 		read("read_file", "A file with line numbers.", []string{"file"}, map[string]any{
 			"file": agentText(agentFileHelp), "ref": agentText("As it was in this commit or branch."), "first_line": agentLine(""), "last_line": agentLine(""),
@@ -57,16 +57,24 @@ func aiOwnTools() []agentAction {
 		read("search_code", "Search the files for a text.", []string{"text"}, map[string]any{
 			"text": agentText("Taken word for word, | as well, without regexp."), "folder": agentText("This folder or file only."), "regexp": yes("text is a POSIX extended regular expression, such as foo|bar or [0-9]+. It has no \\d, (?i) or lookaround, and ignores case unless match_case is set."), "match_case": yes(""),
 		}, aiSearchTool),
+		read("blame_lines", "Which commit last changed each line of a file, with its author and date.", []string{"file"}, map[string]any{
+			"file": agentText(agentFileHelp), "first_line": agentLine("Name the lines you need: a whole file is long."), "last_line": agentLine(""), "ref": agentText("As it was in this commit or branch, such as the one before a commit: abc1234^."),
+		}, aiBlameTool),
+		read("search_history", "The commits that added or removed a piece of code: when it came in, or went. Searches what commits changed, not their messages.", []string{"text"}, map[string]any{
+			"text": agentText("The code, word for word and with its case."), "regexp": yes("text is a POSIX extended regular expression, and a commit counts when a line it changed matches."),
+			"file": agentText("This file or folder only, which is faster."), "ref": agentText("Branch, tag or commit to begin from. HEAD if left out."),
+			"since": agentText("Date, such as 2026-01-31."), "oldest_first": yes("For who brought it in."), "limit": agentMost(100, 20),
+		}, aiHistoryTool),
 	)
 }
 
 // aiShared are the tools of coding agents that a chat has too.
 var aiShared = []string{
-	"search_change_requests", "get_change_request", "get_check_log", "search_issues", "get_issue",
+	"search_change_requests", "get_change_request", "get_commit_checks", "get_check_log", "search_issues", "get_issue",
 	"list_hooks", "list_journal", "list_annotations",
 	"get_command_log", "get_app_errors", "get_hook_runs",
 	"search_workbench", "list_recent_commits", "show_workbench",
-	"show_compare", "show_graph", "show_commit", "show_changes", "show_file", "show_file_history", "show_change_request", "show_issue", "show_page",
+	"show_compare", "show_graph", "show_commit", "show_changes", "show_conflicts", "show_file", "show_file_history", "show_change_request", "show_issue", "show_page",
 	"prepare_commit", "prepare_change_request", "prepare_rebase_plan", "prepare_review",
 }
 
@@ -501,17 +509,51 @@ var aiSearchTool = aiRead(func(args aiSearchArgs) string { return args.Repo }, "
 		return strings.Join(lines, "\n"), err
 	})
 
+type aiBlameArgs struct {
+	Repo  string `json:"repo"`
+	File  string `json:"file"`
+	Ref   string `json:"ref"`
+	First int    `json:"first_line"`
+	Last  int    `json:"last_line"`
+}
+
+var aiBlameTool = aiRead(func(args aiBlameArgs) string { return args.Repo }, "The file is empty.",
+	func(ctx context.Context, r repository.ChatReader, args aiBlameArgs) (string, error) {
+		if args.Last > 0 && args.Last < args.First {
+			return "", agentFail("invalid_params", "last_line is before first_line")
+		}
+		return r.ChatBlame(ctx, repository.ChatBlame{File: args.File, Ref: args.Ref, First: args.First, Last: args.Last})
+	})
+
+type aiHistoryArgs struct {
+	Repo   string `json:"repo"`
+	Text   string `json:"text"`
+	File   string `json:"file"`
+	Ref    string `json:"ref"`
+	Since  string `json:"since"`
+	Regexp bool   `json:"regexp"`
+	Oldest bool   `json:"oldest_first"`
+	Limit  int    `json:"limit"`
+}
+
+var aiHistoryTool = aiRead(func(args aiHistoryArgs) string { return args.Repo }, "No commit added or removed it. The text is taken with its case and spaces.",
+	func(ctx context.Context, r repository.ChatReader, args aiHistoryArgs) (string, error) {
+		return r.ChatPickaxe(ctx, repository.ChatPickaxe{Text: args.Text, File: args.File, Ref: args.Ref, Since: args.Since,
+			Regexp: args.Regexp, Oldest: args.Oldest, Most: cmp.Or(args.Limit, 20)})
+	})
+
 // aiToolWords is what the chat shows for a tool of its own.
 var aiToolWords = map[string]string{
 	"git_status": "Uncommitted files", "read_diff": "Read changes", "list_commits": "Looked through commits", "read_commit": "Read a commit",
+	"blame_lines": "Traced lines to their commits", "search_history": "Searched the changes of commits", aiHelpTool: "Looked in the app's guide", aiSettingsTool: "Read the app's settings",
 	"list_branches": "Listed branches", "list_files": "Listed files", "read_file": "Read a file", "search_code": "Searched the code",
-	"search_change_requests": "Searched pull requests", "get_change_request": "Read a pull request", "get_check_log": "Read a CI log",
+	"search_change_requests": "Searched pull requests", "get_change_request": "Read a pull request", "get_check_log": "Read a CI log", "get_commit_checks": "Read the CI results",
 	"search_issues": "Searched issues", "get_issue": "Read an issue", "list_hooks": "Listed hooks", "list_journal": "Read the safety journal",
 	"list_annotations": "Read the notes on code", "get_command_log": "Read the command log", "get_app_errors": "Read the app's errors",
 	"get_hook_runs": "Read the hook results", aiFindTool: "Looked through your repositories", "list_repositories": "Looked through your repositories", // in older chats
 	aiOpenTool:         "Opened a repository",
 	"search_workbench": "Searched the Workbench", "list_recent_commits": "Looked through recent commits", "show_workbench": "Workbench",
-	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_file": "File",
+	"show_compare": "Comparison", "show_graph": "Commit graph", "show_commit": "Commit", "show_changes": "Uncommitted changes", "show_conflicts": "Conflicts", "show_file": "File",
 	"show_file_history": "File history", "show_change_request": "Pull request", "show_issue": "Issue", "show_page": "Page",
 	"prepare_commit": "Commit message", "prepare_change_request": "New pull request", "prepare_rebase_plan": "Rebase plan", "prepare_review": "Review",
 }
@@ -544,7 +586,7 @@ func aiAbout(call aichat.Call) string {
 		return agentPageTitle(args.Page)
 	case call.Name == aiOpenTool:
 		return repoName(aiPlace(call))
-	case call.Name == "search_code":
+	case call.Name == "search_code", call.Name == "search_history":
 		about = "“" + shorten(strings.Join(strings.Fields(args.Text), " "), 60) + "”"
 	case args.File != "" && args.First > 0 && args.Last > 0:
 		about = fmt.Sprintf("%s:%d–%d", args.File, args.First, args.Last)
