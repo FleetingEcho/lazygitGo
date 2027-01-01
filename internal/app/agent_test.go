@@ -371,7 +371,7 @@ func TestABusyWindowDoesNothingLater(t *testing.T) {
 	var later []func()
 	s := newShell(pathOpener{})
 	s.postMain = func(fn func()) { later = append(later, fn) }
-	answer := s.answerAgent(agentRequest{Version: agentWireVersion, Action: "show_graph", Until: time.Now().Add(20 * time.Millisecond).UnixMilli()})
+	answer := s.answerAgent(t.Context(), agentRequest{Version: agentWireVersion, Action: "show_graph", Until: time.Now().Add(20 * time.Millisecond).UnixMilli()})
 	if answer.Error == nil || answer.Error.Code != "busy" {
 		t.Fatalf("answer: %+v", answer)
 	}
@@ -387,7 +387,7 @@ func TestABusyWindowDoesNothingLater(t *testing.T) {
 	if ran || len(s.agents.tasks) != 0 {
 		t.Error("the window did it after it was given up")
 	}
-	if answer = s.answerAgent(agentRequest{Version: agentWireVersion + 1}); answer.Error == nil || answer.Error.Code != "version_mismatch" {
+	if answer = s.answerAgent(t.Context(), agentRequest{Version: agentWireVersion + 1}); answer.Error == nil || answer.Error.Code != "version_mismatch" {
 		t.Errorf("another version: %+v", answer)
 	}
 }

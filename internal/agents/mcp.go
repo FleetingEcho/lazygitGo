@@ -355,10 +355,12 @@ func mcpClientOf(id string) (mcpClient, error) {
 }
 
 // MCPFailure is why an agent was not connected or disconnected. Its settings are
-// as they were unless Kept names the copy they have to be taken from.
+// as they were unless Kept names the copy they have to be taken from. Replaced is
+// a copy of what the file had before they were put back, "" for nothing: another
+// program may have written to it meanwhile.
 type MCPFailure struct {
-	File, Kept string
-	Reason     error
+	File, Kept, Replaced string
+	Reason               error
 }
 
 func (f *MCPFailure) Error() string { return f.Reason.Error() }
@@ -389,7 +391,7 @@ func (t MCPTools) alter(ctx context.Context, id string, command []string) error 
 	defer altering.Unlock()
 	client = t.fitting(ctx, client)
 	file := client.file()
-	fail := func(kept string, err error) error { return &MCPFailure{file, kept, err} }
+	fail := func(kept string, err error) error { return &MCPFailure{File: file, Kept: kept, Reason: err} }
 	if file == "" {
 		return fail("", errors.New("the agent's folder is not known"))
 	}
@@ -453,13 +455,33 @@ func (t MCPTools) alter(ctx context.Context, id string, command []string) error 
 		return fail("", err) // the agent wrote something of its own meanwhile
 	}
 	// Not over what somebody else wrote since it was looked at.
-	if now, nowErr := os.ReadFile(file); nowErr == nil && !bytes.Equal(now, after) && client.keeps(before, now) == nil && slices.Equal(client.command(file), had) {
+	now, nowErr := os.ReadFile(file)
+	gone := os.IsNotExist(nowErr)
+	switch {
+	case nowErr != nil && !gone:
+		return fail(kept, errors.Join(err, nowErr))
+	case !gone && bytes.Equal(now, before):
 		return fail("", err)
+	case !bytes.Equal(now, after) && client.keeps(before, now) == nil && slices.Equal(client.command(file), had):
+		return fail("", err)
+	case !bytes.Equal(now, after):
+		return fail(kept, errors.Join(err, errors.New("another program is writing to the file, so it is left as it is")))
+	}
+	// Who wrote what is there cannot be told, so it is kept as well.
+	replaced := ""
+	if !gone {
+		var copyErr error
+		if replaced, copyErr = t.keep(id, file, now); copyErr != nil {
+			return fail(kept, errors.Join(err, copyErr))
+		}
+		if last, lastErr := os.ReadFile(file); lastErr != nil || !bytes.Equal(last, now) {
+			return fail(kept, errors.Join(err, errors.New("another program is writing to the file, so it is left as it is")))
+		}
 	}
 	if backErr := replaceFile(file, before); backErr != nil {
-		return fail(kept, errors.Join(err, backErr))
+		return &MCPFailure{File: file, Kept: kept, Replaced: replaced, Reason: errors.Join(err, backErr)}
 	}
-	return fail("", err)
+	return &MCPFailure{File: file, Replaced: replaced, Reason: err}
 }
 
 // backupsKept is how many copies are kept of one agent's settings.

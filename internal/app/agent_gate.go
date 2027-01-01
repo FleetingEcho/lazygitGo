@@ -186,7 +186,7 @@ func (sh *shell) remoteAgentServer(repo string) *mcpserver.Server {
 			if client := name.Load(); client != nil {
 				who.Agent = *client
 			}
-			return sh.answerAgent(agentRequest{Version: agentWireVersion, Action: tool, Args: arguments, Caller: who, Until: time.Now().Add(agentCallTime(tool)).UnixMilli()})
+			return sh.answerAgent(ctx, agentRequest{Version: agentWireVersion, Action: tool, Args: arguments, Caller: who, Until: time.Now().Add(agentCallTime(tool)).UnixMilli()})
 		})
 	server.Greet = func(client string) { name.Store(&client) }
 	return server

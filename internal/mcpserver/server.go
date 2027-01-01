@@ -72,6 +72,7 @@ const (
 	codeRequest = -32600
 	codeMethod  = -32601
 	codeParams  = -32602
+	codeBusy    = -32000
 )
 
 type connection struct {
@@ -141,8 +142,12 @@ func (c *connection) fail(id json.RawMessage, code int, text string) {
 	c.wire(whole(response{ID: id, Error: &rpcError{code, text}}))
 }
 
-// batchLimit bounds how many messages come in one.
-const batchLimit = 100
+// batchLimit bounds how many messages come in one, and callsMost how many calls
+// of one client are at work at once.
+const (
+	batchLimit = 100
+	callsMost  = 100
+)
 
 // take answers a message, or a list of them with one list of answers, as the
 // versions of the protocol before 2025-06-18 allow.
@@ -255,9 +260,21 @@ func (c *connection) answer(ctx context.Context, line []byte, running *sync.Wait
 
 // call uses a tool while other messages go on being read.
 func (c *connection) call(ctx context.Context, id json.RawMessage, tool string, arguments json.RawMessage, running *sync.WaitGroup, reply func(*response)) {
-	ctx, cancel := context.WithCancel(ctx)
 	key := string(id)
+	refuse := func(code int, text string) { reply(&response{ID: id, Error: &rpcError{code, text}}) }
 	c.mu.Lock()
+	_, used := c.calls[key]
+	full := len(c.calls) >= callsMost
+	if used || full {
+		c.mu.Unlock()
+		if used {
+			refuse(codeRequest, "a call with this id is still at work")
+		} else {
+			refuse(codeBusy, "too many calls are at work; wait for some of them")
+		}
+		return
+	}
+	ctx, cancel := context.WithCancel(ctx)
 	c.calls[key] = cancel
 	c.mu.Unlock()
 	running.Go(func() {

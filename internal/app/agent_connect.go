@@ -428,6 +428,9 @@ func agentFailureText(err error) string {
 			return text + "\n" + trf("Your settings could not be put back. This is the copy made before: %s", failure.Kept)
 		}
 		text += "\n" + tr("Your settings are as they were.")
+		if failure.Replaced != "" {
+			text += "\n" + trf("What the file had in between is kept here, in case another program wrote to it: %s", failure.Replaced)
+		}
 	}
 	return text
 }

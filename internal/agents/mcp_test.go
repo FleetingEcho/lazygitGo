@@ -181,7 +181,14 @@ func TestMCPNeverLosesSettings(t *testing.T) {
 				t.Errorf("ran %d times", runs)
 			}
 			copies, _ := os.ReadDir(tools.Backups)
-			if want := min(one.runs, 1); len(copies) != want {
+			want := min(one.runs, 1)
+			if want == 1 && one.writes[0] != "" {
+				want = 2 // with what was there before they were put back
+				if kept, _ := os.ReadFile(failure.Replaced); string(kept) != one.writes[0] {
+					t.Errorf("kept of what was replaced: %q", kept)
+				}
+			}
+			if len(copies) != want {
 				t.Errorf("%d copies", len(copies))
 			}
 			for _, one := range copies {

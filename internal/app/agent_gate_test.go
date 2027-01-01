@@ -86,7 +86,7 @@ func TestAgentOnAnotherMachineHasItsRepositoryOnly(t *testing.T) {
 			t.Errorf("%s is offered", name)
 		}
 		// Nor by a caller that knows of it.
-		answer := w.s.answerAgent(agentRequest{Version: agentWireVersion, Action: name, Until: time.Now().Add(time.Second).UnixMilli(), Caller: agentCaller{Session: "x", bound: w.root}})
+		answer := w.s.answerAgent(t.Context(), agentRequest{Version: agentWireVersion, Action: name, Until: time.Now().Add(time.Second).UnixMilli(), Caller: agentCaller{Session: "x", bound: w.root}})
 		if answer.Error == nil || answer.Error.Code != "unsupported" {
 			t.Errorf("%s: %+v", name, answer)
 		}

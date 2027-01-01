@@ -95,6 +95,10 @@ type agentTask struct {
 	open func()
 	// told is the task in the list the user sees.
 	told *agentUse
+	// callers is how many calls wait for the first answer now, and given says
+	// that one of them has the task's ID.
+	callers int
+	given   bool
 }
 
 // agentDesk keeps the tasks and what the user allowed.
@@ -188,6 +192,7 @@ func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args js
 			delete(d.tasks, id)
 		case t.ended:
 		case t.key == key:
+			t.callers++
 			return t, nil
 		case t.caller.Session != who.Session:
 		case t.status == agentAsking || t.status == agentQueued:
@@ -204,7 +209,7 @@ func (d *agentDesk) begin(s *shell, action agentAction, who agentCaller, args js
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), action.limit)
 	t := &agentTask{id: rand.Text(), key: key, action: action.name, caller: who, cancel: cancel,
-		status: agentRunning, since: time.Now(), changed: make(chan struct{})}
+		status: agentRunning, since: time.Now(), changed: make(chan struct{}), callers: 1}
 	if d.tasks == nil {
 		d.tasks = map[string]*agentTask{}
 	}
@@ -241,14 +246,14 @@ func (d *agentDesk) finish(t *agentTask, result any, err error) {
 // wait answers once the task has news for its caller, at the latest by end.
 // settle says that a page that just opened may still finish loading; anew that
 // the caller knows how it stands and waits for a change.
-func (d *agentDesk) wait(t *agentTask, end time.Time, settle, anew bool) agentAnswer {
+func (d *agentDesk) wait(gone context.Context, t *agentTask, end time.Time, settle, anew bool) agentAnswer {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	known := t.status
 	for {
 		stop := end
 		switch {
-		case t.ended, !time.Now().Before(end):
+		case t.ended, gone.Err() != nil, !time.Now().Before(end):
 			return t.answer()
 		case t.status == agentRunning, anew && t.status == known:
 		case t.status == agentOpened && settle:
@@ -267,6 +272,7 @@ func (d *agentDesk) wait(t *agentTask, end time.Time, settle, anew bool) agentAn
 		select {
 		case <-changed:
 		case <-timer.C:
+		case <-gone.Done():
 		}
 		timer.Stop()
 		d.mu.Lock()
@@ -285,9 +291,29 @@ func (d *agentDesk) find(id string, who agentCaller) *agentTask {
 	return t
 }
 
+// leave is the end of a call that began a task or came to it. Where the caller
+// went before it had the task's ID, and nobody else waits, nobody could ask about
+// the task or stop it any more, so it is stopped.
+func (d *agentDesk) leave(gone context.Context, t *agentTask, answer agentAnswer) {
+	d.mu.Lock()
+	t.callers--
+	if gone.Err() == nil {
+		t.given = t.given || answer.Task != ""
+		d.mu.Unlock()
+		return
+	}
+	stop := t.callers == 0 && !t.given && !t.ended
+	d.mu.Unlock()
+	if stop {
+		t.cancel()
+		d.set(t, agentCanceled, nil, nil)
+	}
+}
+
 // answerAgent carries a request out, away from the UI thread. It answers by the
-// time the caller gives up, done or not.
-func (s *shell) answerAgent(ask agentRequest) agentAnswer {
+// time the caller gives up, done or not. gone ends when the caller does not wait
+// any more.
+func (s *shell) answerAgent(gone context.Context, ask agentRequest) agentAnswer {
 	if ask.Version != agentWireVersion {
 		return agentRefusal("version_mismatch", "lazygitGo was updated; restart the agent to go on using it")
 	}
@@ -299,7 +325,7 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 	if most := time.Now().Add((agentWaitMost + 5) * time.Second); end.After(most) {
 		end = most
 	}
-	ctx, cancel := context.WithDeadline(context.Background(), end)
+	ctx, cancel := context.WithDeadline(gone, end)
 	defer cancel()
 	giveUp := ctx
 	if action.away {
@@ -327,13 +353,15 @@ func (s *shell) answerAgent(ask agentRequest) agentAnswer {
 	case action.group == agentGroupWorkbench && !may.workbench:
 		return agentRefusal("disabled", "the user has not turned on \"Let agents and AI chats search the Workbench\" in Settings > Terminal")
 	case action.run == nil:
-		return s.agents.answerAboutTask(ask, end)
+		return s.agents.answerAboutTask(gone, ask, end)
 	}
 	t, failure := s.agents.begin(s, action, ask.Caller, ask.Args)
 	if failure != nil {
 		return agentAnswer{Status: agentFailed, Error: failure}
 	}
-	return s.agents.wait(t, end, true, false)
+	answer := s.agents.wait(gone, t, end, true, false)
+	s.agents.leave(gone, t, answer)
+	return answer
 }
 
 // owns says that a caller may ask about a task: its own, or that of one started
@@ -363,7 +391,7 @@ func (d *agentDesk) list(who agentCaller) agentAnswer {
 	return agentAnswer{Status: agentDone, Result: map[string]any{"tasks": tasks[:min(len(tasks), 50)]}}
 }
 
-func (d *agentDesk) answerAboutTask(ask agentRequest, end time.Time) agentAnswer {
+func (d *agentDesk) answerAboutTask(gone context.Context, ask agentRequest, end time.Time) agentAnswer {
 	if ask.Action == "list_tasks" {
 		if err := readAgentArguments(ask.Args, &struct{}{}); err != nil && len(ask.Args) > 0 {
 			return agentAnswer{Status: agentFailed, Error: asAgentError(err)}
@@ -384,7 +412,7 @@ func (d *agentDesk) answerAboutTask(ask agentRequest, end time.Time) agentAnswer
 	if ask.Action == "cancel_task" {
 		t.cancel()
 		d.set(t, agentCanceled, nil, nil)
-		return d.wait(t, end, false, false)
+		return d.wait(gone, t, end, false, false)
 	}
 	wait := agentTaskWait
 	if args.Wait != nil {
@@ -393,5 +421,5 @@ func (d *agentDesk) answerAboutTask(ask agentRequest, end time.Time) agentAnswer
 	if by := time.Now().Add(time.Duration(wait) * time.Second); by.Before(end) {
 		end = by
 	}
-	return d.wait(t, end, true, true)
+	return d.wait(gone, t, end, true, true)
 }
