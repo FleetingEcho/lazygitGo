@@ -171,7 +171,7 @@ func (a *app) commandLineModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Command line")).Style(s.Width(920), s.Height(660),
 				s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4))
-			panel.OnPressOutside(handler(a.closeCommandLine))
+			onPressOutside(panel, handler(a.closeCommandLine))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
 					ui.Icon(terminalIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))

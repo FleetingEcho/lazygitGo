@@ -513,7 +513,7 @@ func (a *app) cloneModal() {
 				s.Width(620), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-			panel.OnPressOutside(safeEvent0(handler(func() {
+			onPressOutside(panel, safeEvent0(handler(func() {
 				// A press in a dialog on top is that dialog's.
 				if !a.clonePicker.open && !a.gitReady.open {
 					a.closeCloneForm()

@@ -68,7 +68,7 @@ func (a *app) overviewPickerModal() {
 					const chrome = overviewPickerHeaderHeight + overviewPickerFooterHeight + 4 // border and dividers
 					return s.Height(float32(chrome + min(list, 376)))
 				}))
-			panel.OnPressOutside(handler(closePicker))
+			onPressOutside(panel, handler(closePicker))
 			panel.Children(func() {
 				ui.Row().Style(s.Height(overviewPickerHeaderHeight), s.NoShrink(true), s.Padding(0, 18), s.Align(s.Center), s.Gap(12)).Children(func() {
 					ui.Box().Style(s.Width(36), s.Height(36), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),

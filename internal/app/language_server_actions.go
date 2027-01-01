@@ -480,7 +480,7 @@ func (a *app) codeLanguageActionDialog() {
 			s.MaxHeight(s.Percent(82)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-		panel.OnPressOutside(safeEvent0(dismiss))
+		onPressOutside(panel, safeEvent0(dismiss))
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.Icon(editIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))

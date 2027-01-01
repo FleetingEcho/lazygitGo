@@ -39,7 +39,7 @@ func (a *app) cacheRepositoriesModal() {
 				s.Padding(22), s.Gap(14), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Overflow(s.Clip), s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
-			panel.OnPressOutside(handler(closeManager))
+			onPressOutside(panel, handler(closeManager))
 			panel.Children(a.cacheRepositoriesBody)
 		})
 	})

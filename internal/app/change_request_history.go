@@ -155,7 +155,7 @@ func (a *app) requestSearchModal() {
 			panel.Style(s.Width(520), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(80)), s.Padding(22), s.Gap(10),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
-			panel.OnPressOutside(handler(a.closeRequestSearches))
+			onPressOutside(panel, handler(a.closeRequestSearches))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 					ui.Icon(historyIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))

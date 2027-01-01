@@ -218,7 +218,7 @@ func (a *app) confirmDialog(request *confirmRequest) {
 		}
 		// A stray press must not throw away a long text being written.
 		if !request.multiline {
-			panel.OnPressOutside(handler(a.cancelConfirm))
+			onPressOutside(panel, handler(a.cancelConfirm))
 		}
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {

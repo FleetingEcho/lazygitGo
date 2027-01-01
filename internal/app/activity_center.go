@@ -290,7 +290,7 @@ func (s *shell) activityCenterModal() {
 			st.Height(620), st.MaxHeight(st.Percent(90)), st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
 			st.BorderWidth(1), st.BorderColor(st.Palette.Border), themed(func(t *ui.Theme) st.Attr { return st.Radius(chromeRadius(t.Radius + 4)) }))
 		// A press in a dialog over this one is outside this panel too.
-		panel.OnPressOutside(handler(func() {
+		onPressOutside(panel, handler(func() {
 			if !s.activity.contributors.showCommits && !s.contributorCardOpen() {
 				s.closeActivityCenter(true)
 			}

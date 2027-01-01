@@ -239,7 +239,7 @@ func (a *app) customCommandModal() {
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
-			panel.OnPressOutside(handler(a.closeCustomCommandForm))
+			onPressOutside(panel, handler(a.closeCustomCommandForm))
 			panel.Children(a.customCommandForm)
 		})
 	})

@@ -121,7 +121,7 @@ func (a *app) codeLanguagePickerView() {
 				s.Height(460), s.MaxHeight(s.Percent(82)), s.Padding(12), s.Gap(8), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-			panel.OnPressOutside(safeEvent0(dismiss))
+			onPressOutside(panel, safeEvent0(dismiss))
 			panel.Children(func() {
 				input := searchField(bind(&picker.query))
 				input.Placeholder(tr("Select Language Mode"))

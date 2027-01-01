@@ -232,9 +232,11 @@ func (a *app) keybindingsModal() {
 		register("global/shortcuts-page", "Show shortcuts for the current page", a.toggleCurrentKeybindings)
 		register("global/shortcuts-all", "Open the complete shortcut list", a.openKeybindings)
 		back.Children(func() {
-			ui.Column().Role(ui.RoleDialog).Label(tr("Keyboard shortcuts")).Style(s.Width(760), s.MaxWidth(s.Percent(94)),
+			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Keyboard shortcuts")).Style(s.Width(760), s.MaxWidth(s.Percent(94)),
 				s.MaxHeight(s.Percent(96)), s.Padding(22), s.Gap(14), s.Background(s.Palette.Background),
-				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4)).OnPressOutside(handler(closeModal)).OnHover(safeEvent(func(bool) {})).TabStop(false).AutoFocus(ui.FocusOptions{Silent: true}).Children(func() {
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4)).OnHover(safeEvent(func(bool) {})).TabStop(false).AutoFocus(ui.FocusOptions{Silent: true})
+			onPressOutside(panel, handler(closeModal))
+			panel.Children(func() {
 				a.keybindingsHeader()
 				ui.Divider()
 				a.keybindingsFilterField()

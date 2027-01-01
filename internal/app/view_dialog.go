@@ -31,7 +31,7 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 			}
 			// A dialog opened over this one is a child: a press in it is outside
 			// this panel too, and must not close the dialog underneath.
-			panel.OnPressOutside(safeEvent0(func() {
+			onPressOutside(panel, safeEvent0(func() {
 				if !a.dialogCoveredBy(label) {
 					dismiss()
 				}
@@ -39,6 +39,18 @@ func (a *app) actionDialog(shown func() bool, width float32, label string, close
 			panel.Children(func() { body(panel, back) })
 		})
 	})
+}
+
+// onPressOutside runs fn for a press outside a panel. One in a menu that the
+// window draws over the panel, as it does on Linux, is not: the menu is no part
+// of the panel, and has yet to run the item that was pressed.
+func onPressOutside(panel ui.Element, fn func()) {
+	window := ui.Current()
+	panel.OnPressOutside(safeEvent0(func() {
+		if !window.PopoverMenuOpen() {
+			fn()
+		}
+	}))
 }
 
 // listDialogHeight is the height of a dialog around a list that is read or

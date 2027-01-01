@@ -926,7 +926,7 @@ func (a *app) commitFilterModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr(title)).Style(s.Width(620), s.MaxWidth(s.Percent(92)),
 				s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(16), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-			panel.OnPressOutside(handler(a.closeCommitFilter))
+			onPressOutside(panel, handler(a.closeCommitFilter))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 					ui.Box().Style(s.Width(34), s.Height(34), cornerRadius(9), s.Align(s.Center), s.Justify(s.Center),

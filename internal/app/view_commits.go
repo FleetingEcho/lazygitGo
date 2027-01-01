@@ -508,7 +508,7 @@ func (a *app) commitActionModals() {
 				panel := ui.Column().Role(ui.RoleDialog).Style(s.Width(480), s.MaxWidth(s.Percent(92)),
 					s.Padding(20), s.Gap(12), s.Background(s.Palette.Background), s.BorderWidth(1),
 					s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-				panel.OnPressOutside(handler(closeForms))
+				onPressOutside(panel, handler(closeForms))
 				panel.Children(body)
 			})
 		})

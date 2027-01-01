@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // A push opens on what it would send, warns about what the combined change
@@ -277,5 +279,56 @@ func TestPushDialogForgetsBeingMaximized(t *testing.T) {
 	a.closePushReview()
 	if a.pushMaximized {
 		t.Fatal("the dialog stayed maximized")
+	}
+}
+
+// The menu of a file is drawn over the dialog and not in it: a press there chose
+// nothing and closed the dialog.
+func TestPushDialogStaysWhileItsFileMenuIsUsed(t *testing.T) {
+	a, tt, updated := realCommandHarness(t)
+	h := &harness{app: a, tester: tt, updates: updated}
+	root, remote := a.snapshot.Root, t.TempDir()
+	a.stopRepositoryWatch()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := gitRun(t, root, "", args...); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q", "--bare", "--initial-branch=main", remote)
+	git("remote", "add", "origin", remote)
+	git("push", "-q", "-u", "origin", "main")
+	if err := os.WriteFile(filepath.Join(root, "code.go"), []byte("package main\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "-A")
+	git("commit", "-qm", "add the code")
+	a.beginRefresh()
+	h.waitFor(t, "the commits", func() bool { return len(a.snapshot.Commits) == 2 && !a.actionBusy })
+	a.confirmPush()
+	h.waitFor(t, "the diff", func() bool { return a.pushReview.open && a.pushReview.detail.diffState != nil })
+
+	h.rightClick(t, "code.go")
+	h.requireMenuLabels(t, "Open in built-in editor", "Copy path")
+	h.chooseMenuItem(t, "Copy path")
+	if !a.pushReview.open || tt.Clipboard() != "code.go" {
+		t.Fatalf("open %t, copied %q", a.pushReview.open, tt.Clipboard())
+	}
+	h.rightClick(t, "code.go")
+	h.requireMenuLabels(t, "Open in built-in editor")
+	h.chooseMenuItem(t, "Open in built-in editor")
+	h.waitFor(t, "the editor", func() bool { return a.workspaceTab == sectionCode && a.code.active == "code.go" })
+	if a.pushReview.open {
+		t.Error("the dialog covers the editor")
+	}
+
+	// A press beside the dialog still closes it.
+	a.confirmPush()
+	h.waitFor(t, "the dialog again", func() bool { return a.pushReview.open && !a.pushReview.loading })
+	h.refresh()
+	tt.ClickAt(ui.Point{X: 3, Y: 300})
+	h.refresh()
+	if a.pushReview.open {
+		t.Error("a press beside the dialog does not close it")
 	}
 }

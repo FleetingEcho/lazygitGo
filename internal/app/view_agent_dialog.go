@@ -54,7 +54,7 @@ func (a *app) agentDialogModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("MCP")).Style(s.Width(920), s.Height(660),
 				s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4))
-			panel.OnPressOutside(handler(a.closeAgentDialog))
+			onPressOutside(panel, handler(a.closeAgentDialog))
 			panel.Children(func() {
 				a.agentDialogHead()
 				ui.Divider()

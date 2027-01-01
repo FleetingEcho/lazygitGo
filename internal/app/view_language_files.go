@@ -20,7 +20,7 @@ func (a *app) languageFilesModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Languages")).Style(s.Width(980), s.Height(700),
 				s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(12), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip), cockpitRadius(4))
-			panel.OnPressOutside(handler(a.closeLanguageFiles))
+			onPressOutside(panel, handler(a.closeLanguageFiles))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10), s.NoShrink(true)).Children(func() {
 					ui.Icon(fileCodeIcon).Style(s.FontSize(20), s.TextColor(s.Palette.Accent))

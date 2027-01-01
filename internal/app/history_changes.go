@@ -313,7 +313,7 @@ func (a *app) historyChangesModal() {
 					}
 					return s.Of(s.Width(720), s.Height(460))
 				}))
-			panel.OnPressOutside(safeEvent0(dismiss))
+			onPressOutside(panel, safeEvent0(dismiss))
 			panel.Children(func() {
 				ui.DynamicOn(live(func() bool { return search.expanded }), func(expanded bool) {
 					if expanded {
@@ -538,7 +538,7 @@ func (a *app) historyChangesFilterModal() {
 				s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(94)), s.Padding(18), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-			panel.OnPressOutside(handler(closeFilters))
+			onPressOutside(panel, handler(closeFilters))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 					ui.Text(tr("Search filters")).Style(s.Grow(1), s.FontSize(19), s.FontWeight(s.Bold))

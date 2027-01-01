@@ -318,7 +318,7 @@ func (a *app) overviewRenameModal(o *overviewState) {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("Rename repository"))
 			panel.Style(s.Width(420), s.MaxWidth(s.Percent(94)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-			panel.OnPressOutside(handler(closeModal))
+			onPressOutside(panel, handler(closeModal))
 			panel.Children(func() {
 				ui.Text(tr("Rename repository")).Style(s.FontSize(16), s.FontWeight(s.Bold))
 				input := textInput(bind(&o.rename.Name)).Placeholder(repoName(o.rename.Path)).OnSubmit(handler(save))
@@ -350,7 +350,7 @@ func (a *app) overviewSetupModal(o *overviewState) {
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
 				s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
-			panel.OnPressOutside(handler(a.closeOverviewSetup))
+			onPressOutside(panel, handler(a.closeOverviewSetup))
 			panel.Children(func() { a.overviewSetupForm(o) })
 		})
 	})

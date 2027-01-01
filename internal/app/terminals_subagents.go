@@ -261,7 +261,7 @@ func (a *app) terminalsPeekPanel(st *terminalsState) {
 		panel.Style(s.Width(s.Percent(80)), s.Height(s.Percent(82)), s.Padding(8), s.Gap(6), s.Background(s.Palette.Background),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip), s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: s.RGBA(0, 0, 0, 0.3)}),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 10)) }))
-		panel.OnPressOutside(handler(st.endPeek))
+		onPressOutside(panel, handler(st.endPeek))
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Padding(2, 4, 2, 8), s.NoShrink(true)).Children(func() {
 				ui.DynamicOn(live(func() agents.Kind { return entry().run.Kind }), func(kind agents.Kind) {

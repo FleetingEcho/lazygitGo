@@ -204,7 +204,7 @@ func (a *app) languageNavigationPanel(title string, subtitle func() string, body
 			s.MaxHeight(s.Percent(88)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) }))
-		panel.OnPressOutside(safeEvent0(dismiss))
+		onPressOutside(panel, safeEvent0(dismiss))
 		panel.Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.Icon(fileBracesIcon).Style(s.FontSize(17), muted)

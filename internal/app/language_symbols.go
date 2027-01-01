@@ -319,7 +319,7 @@ func (a *app) languageSymbolDialogView() {
 			s.MaxHeight(s.Percent(88)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background), s.Overflow(s.Clip),
 			s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 			themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 5)) }))
-		panel.OnPressOutside(safeEvent0(dismiss))
+		onPressOutside(panel, safeEvent0(dismiss))
 		panel.Children(func() { a.languageSymbolPanel(document, state) })
 	})
 }

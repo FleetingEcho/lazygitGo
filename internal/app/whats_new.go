@@ -406,7 +406,7 @@ func (a *app) whatsNewModal() {
 			panel := ui.Column().Role(ui.RoleDialog).Label(tr("What's new")).Style(s.Width(520), s.MaxWidth(s.Percent(94)),
 				s.MaxHeight(s.Percent(60)), s.Padding(18), s.Gap(12), s.Background(s.Palette.Background),
 				s.BorderWidth(1), s.BorderColor(s.Palette.Border), cockpitRadius(4))
-			panel.OnPressOutside(handler(a.closeWhatsNew))
+			onPressOutside(panel, handler(a.closeWhatsNew))
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 					ui.Icon(sparkIcon).Style(s.FontSize(18), s.TextColor(s.Palette.Accent))

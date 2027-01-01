@@ -621,7 +621,7 @@ func (a *app) hookPanelSized(size s.Attr, content func()) {
 			panel.Style(s.Width(560), s.MaxWidth(s.Percent(92)), s.MaxHeight(s.Percent(94)), s.Padding(22), s.Gap(12),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }), size)
-			panel.OnPressOutside(handler(a.closeHookForm))
+			onPressOutside(panel, handler(a.closeHookForm))
 			panel.Children(func() {
 				content()
 				// Last, so the first focus is the dialog's own, not its corner.

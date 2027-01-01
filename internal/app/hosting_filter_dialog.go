@@ -39,7 +39,7 @@ func (a *app) hostingFilterDialog(d hostingFilterDialog) {
 			panel.Style(s.Width(600), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(10),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 8)) }))
-			panel.OnPressOutside(handler(d.close))
+			onPressOutside(panel, handler(d.close))
 			// Enter first picks a suggestion or presses the focused button.
 			a.onKeyShortcut(panel, 0, ui.KeyEnter, shortcut(d.id+"/apply", "Enter", tr("Apply")), nil, d.apply)
 			panel.Children(func() {

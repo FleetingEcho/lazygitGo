@@ -695,7 +695,7 @@ func (s *shell) commandPaletteDialog() {
 			Style(st.Width(720), st.MaxWidth(st.Percent(94)), st.Height(570), st.MaxHeight(st.Percent(88)),
 				st.Padding(18), st.Gap(12), st.Background(st.Palette.Background),
 				st.BorderWidth(1), st.BorderColor(st.Palette.Border), paletteRadius(4))
-		panel.OnPressOutside(handler(func() {
+		onPressOutside(panel, handler(func() {
 			// A question asked from the palette is a dialog over it: a press in
 			// that dialog is outside the palette's panel but is not meant to close it.
 			if a := s.activeApp(); a != nil && a.confirm != nil {

@@ -45,7 +45,7 @@ func (a *app) lfsModal() {
 			panel.Style(s.Width(780), s.Height(600), s.MaxWidth(s.Percent(94)), s.MaxHeight(s.Percent(92)), s.Padding(22), s.Gap(14),
 				s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
 				themed(func(t *ui.Theme) s.Attr { return s.Radius(chromeRadius(t.Radius + 4)) }))
-			panel.OnPressOutside(dismiss)
+			onPressOutside(panel, dismiss)
 			panel.Children(a.lfsBody)
 		})
 	})
