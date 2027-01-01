@@ -371,6 +371,6 @@ Great thanks to these open source projects: [MyGo](https://github.com/egoist/myg
 ---
 
 <p align="center">
-  <a href="LICENSE">MIT License</a> · Built with <a href="https://github.com/egoist/mygo">MyGo</a> and <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> · <a href="THIRD_PARTY_NOTICES.md">Third-party notices</a> ·
+  <a href="LICENSE">MIT License</a> · Built with <a href="https://github.com/egoist/mygo">MyGo</a> and <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> · <a href="THIRD_PARTY_NOTICES.md">Third-party notices</a> · <a href="PRIVACY.md">Privacy</a> ·
   <a href="https://github.com/FleetingEcho/lazygitGo/issues">Report an issue</a>
 </p>

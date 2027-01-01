@@ -371,6 +371,6 @@ Windows 无需安装 Make。把 `make` 换成 `.\make.cmd` 即可使用[同样�
 ---
 
 <p align="center">
-  <a href="LICENSE">MIT 许可证</a> · 基于 <a href="https://github.com/egoist/mygo">MyGo</a> 和 <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> 构建 · <a href="THIRD_PARTY_NOTICES.md">第三方声明</a> ·
+  <a href="LICENSE">MIT 许可证</a> · 基于 <a href="https://github.com/egoist/mygo">MyGo</a> 和 <a href="https://github.com/jesseduffield/lazygit">Lazygit</a> 构建 · <a href="THIRD_PARTY_NOTICES.md">第三方声明</a> · <a href="PRIVACY.md#隐私政策">隐私政策</a> ·
   <a href="https://github.com/FleetingEcho/lazygitGo/issues">问题反馈</a>
 </p>
