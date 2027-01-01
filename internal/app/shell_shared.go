@@ -235,6 +235,8 @@ func (s *shell) keepTerminals() {
 	st.shell, st.card.shell = s, s
 	for _, t := range slices.Concat(st.spaceTabs(), st.card.folders, slices.Collect(maps.Values(st.holders))) {
 		s.adopt(t.app)
+		// The window they were drawn in may be closed.
+		t.app.keyWindow = s.context
 	}
 }
 

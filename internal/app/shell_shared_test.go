@@ -223,6 +223,31 @@ func TestClosingAWindowLeavesTheOther(t *testing.T) {
 	}
 }
 
+// The system tells a window that it is closed while an event of it is under way,
+// so it is still drawn once more. It must not take the page of the other window,
+// whose keys would then ask the closed one what has the focus.
+func TestAClosingWindowLeavesThePagesOfTheOther(t *testing.T) {
+	w := newTwoWindows(t)
+	w.second.takeTab(w.first.tabs[1], 0)
+	w.settle()
+	kept := w.first.activeApp()
+	if kept == nil || kept.keyWindow != w.first.context {
+		t.Fatal("the page is not the first window's to begin with")
+	}
+	w.second.shutdown()
+	redraw()
+	w.secondUI.Frame()
+	if kept.keyWindow != w.first.context {
+		t.Error("the closing window took the page of the one that stays")
+	}
+	w.secondUI.Close()
+	redraw()
+	w.firstUI.Frame()
+	if w.first.activeApp() != kept || kept.keyWindow != w.first.context {
+		t.Error("the window that stays lost its page")
+	}
+}
+
 func TestTheOpenTabsOfAllWindowsAreKept(t *testing.T) {
 	w := newTwoWindows(t)
 	w.second.takeTab(w.first.tabs[2], 0)

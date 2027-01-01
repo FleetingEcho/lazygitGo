@@ -71,7 +71,9 @@ func (s *shell) surfaceView(chrome float32) {
 			// compare them. An app owns repository-scale Editor and index state,
 			// so that development check can freeze a large tab as it leaves the screen.
 			ui.DynamicOn(func() uint64 { trackUI(); return s.activeTabID() }, func(_ uint64) {
-				if a := s.activeApp(); a != nil {
+				// A window being closed is drawn once more, and the active page is
+				// then that of the window in front: it is not to be drawn here.
+				if a := s.activeApp(); a != nil && !s.gone.Load() {
 					a.frame(chrome)
 				}
 			})
