@@ -310,7 +310,7 @@ func TestCommitTemplateIsWrittenInTheApp(t *testing.T) {
 	if shows("ParseHeader-8") {
 		t.Error("two examples are unfolded")
 	}
-	if err := h.tester.Click("Use this example"); err != nil {
+	if err := h.tester.Click("Use example"); err != nil {
 		t.Fatal(err)
 	}
 	h.refresh()

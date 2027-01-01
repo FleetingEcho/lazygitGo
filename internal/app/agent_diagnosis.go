@@ -181,7 +181,7 @@ func diagnosticsAction(c *agentCall) (any, error) {
 	}
 	responsive := make(chan struct{})
 	giveUp := make(chan struct{})
-	time.AfterFunc(time.Second, func() { close(giveUp) })
+	safeAfterFunc(time.Second, func() { close(giveUp) })
 	answers := c.shell.runOnMain(giveUp, func() { close(responsive) })
 	return struct {
 		Version    string `json:"version"`

@@ -93,6 +93,10 @@ func TestManyRepositoryTabsScroll(t *testing.T) {
 	}
 	frames()
 	hostedShot(t, "repository-tabs-list", tt)
+	// The list is longer than the window, and scrolls.
+	menu, _ := tt.Find(name(20))
+	tt.Scroll(ui.Point{X: menu.X + menu.W/2, Y: menu.Y + menu.H/2}, 0, 300)
+	frames()
 	if err := chooseMenuPath(tt, name(28)); err != nil {
 		t.Fatal(err)
 	}

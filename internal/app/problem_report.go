@@ -59,7 +59,9 @@ func (a *app) redactReport(text string) string {
 	text = reportKeyPattern.ReplaceAllString(text, "<key>")
 	text = reportURLPattern.ReplaceAllString(text, "<address>")
 	text = reportSSHPattern.ReplaceAllString(text, "<address>")
-	return reportMailPattern.ReplaceAllString(text, "<email>")
+	text = reportMailPattern.ReplaceAllString(text, "<email>")
+	// Last: an address is only known whole while this has no < in it.
+	return strings.ReplaceAll(text, "[redacted]", "<key>")
 }
 
 // replaceFolder replaces a folder however its slashes and, as Windows does not

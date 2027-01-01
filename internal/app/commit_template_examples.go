@@ -354,7 +354,7 @@ func (a *app) templateExampleView(example templateExample) {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Link(tr("The project's own rules"), example.guide).Tooltip(example.guide).Style(smallText(1))
 			ui.Spacer()
-			navPrimaryButton(tr("Use this example")).OnClick(handler(func() { a.useTemplateExample(example) }))
+			navPrimaryButton(tr("Use example")).OnClick(handler(func() { a.useTemplateExample(example) }))
 		})
 		block("Template", example.template)
 		block("A message written with it", example.message)

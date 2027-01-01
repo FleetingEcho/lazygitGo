@@ -139,7 +139,7 @@ func (c *agentCall) allow(path, owner string) error {
 			desk.asking = map[string]*agentQuestion{}
 		}
 		desk.asking[key] = question
-		time.AfterFunc(agentUserWait, func() { question.answer(false) })
+		safeAfterFunc(agentUserWait, func() { question.answer(false) })
 	}
 	desk.mu.Unlock()
 	if fresh {
