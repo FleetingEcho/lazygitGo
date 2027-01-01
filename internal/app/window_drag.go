@@ -36,10 +36,12 @@ const (
 // dragsTab makes a pill the handle its tab is dragged by.
 func (s *shell) dragsTab(pill ui.Element, t *tab, dragging *ui.Signal[bool]) {
 	pill.OnDragging(safeEvent(dragging.Set))
+	// A tab let go outside gets its window at once. macOS would first slide its
+	// picture back, and tell of the end after that.
 	pill.Drag(tabDrag{tab: t}).DragDataFrom(func() transfer.Data {
 		s.tabDrop = tabDrop{}
 		return transfer.New(transfer.NewItem(transfer.Bytes(tabFormat, []byte("tab"))))
-	}, transfer.DragOptions{Operations: transfer.Copy | transfer.Move, Done: safeEvent(func(r transfer.Result) {
+	}, transfer.DragOptions{Operations: transfer.Copy | transfer.Move, NoSlideBack: true, Done: safeEvent(func(r transfer.Result) {
 		drop := s.tabDrop
 		s.tabDrop = tabDrop{}
 		// The drag is still being taken down, and the move may close the window
