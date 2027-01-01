@@ -41,10 +41,10 @@ var (
 	agentFolder = regexp.MustCompile(`folder:(/tmp/lazygitgo-[0-9]+):`)
 )
 
-// ErrNoSockets means the SSH server passes no sockets on, which
+// ErrNoSockets means the other side passes no sockets on. For an SSH server,
 // AllowStreamLocalForwarding, AllowTcpForwarding and DisableForwarding of its
-// settings decide.
-var ErrNoSockets = errors.New("the SSH server does not allow forwarding of sockets")
+// settings decide; in a container, the helper could not listen there.
+var ErrNoSockets = errors.New("the host does not pass on the socket for coding agents")
 
 // ListenForAgents takes the connections of coding agents in the terminal with that
 // ID: over a socket on the host, passed on by this connection. It opens no port.

@@ -161,7 +161,9 @@ func TestSessionHookNotes(t *testing.T) {
 	if id := Reported(reports, "p1", running); id != "0b1c-2" {
 		t.Errorf("read %q", id)
 	}
-	old := time.Now().Add(-time.Hour)
+	// Past the hour that notes are kept: the clock of Windows may not have moved on
+	// since, and one of exactly an hour stays.
+	old := time.Now().Add(-2 * time.Hour)
 	if err := os.Chtimes(filepath.Join(reports, "p1.cursor"), old, old); err != nil {
 		t.Fatal(err)
 	}

@@ -111,21 +111,26 @@ func (sh *shell) openAgentGate(gate *agentGate) {
 	gate.close, gate.failed = cancel, ""
 	go func() {
 		defer safego.Recover()
-		defer cancel()
 		opening, opened := context.WithTimeout(ctx, agentGateWait)
 		listener, err := client.ListenForAgents(opening, gate.conn.mark)
 		opened()
 		if err != nil {
 			sh.postMain(func() {
+				// Only here: ended before, it looks shut, and nobody hears why.
+				defer cancel()
 				if ctx.Err() == nil {
 					if gate.failed = safeError(err); errors.Is(err, sshworkspace.ErrNoSockets) {
 						gate.failed = tr("The SSH server does not allow forwarding, so agents there cannot reach lazygitGo.")
+						if _, container := sshworkspace.ContainerProfileFromID(gate.host); container {
+							gate.failed = tr("The socket for agents could not be opened in the container, so agents there cannot reach lazygitGo.")
+						}
 					}
 					sh.invalidate()
 				}
 			})
 			return
 		}
+		defer cancel()
 		sh.serveAgents(ctx, listener, gate.repo)
 	}()
 }

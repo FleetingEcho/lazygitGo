@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FleetingEcho/lazygitGo/internal/sshworkspace"
 	"github.com/FleetingEcho/lazygitGo/internal/workspace"
 )
 
@@ -156,5 +157,29 @@ func TestAgentGateFollowsItsSwitch(t *testing.T) {
 	}
 	if !strings.Contains(agentRemoteConfiguration(), "lazygitgo/mcp") || strings.Count(agentClaudeRemote, "'") != 2 {
 		t.Error("the lines for the agent are wrong")
+	}
+}
+
+type noSocketsClient struct{ remoteWorkspaceClient }
+
+func (noSocketsClient) ListenForAgents(context.Context, string) (net.Listener, error) {
+	return nil, sshworkspace.ErrNoSockets
+}
+
+// A container has no SSH server to blame.
+func TestAgentGateSaysWhatIsInTheWay(t *testing.T) {
+	w := newAgentWindow(t)
+	a := w.s.activeApp()
+	for host, want := range map[string]string{
+		"devbox": "The SSH server does not allow forwarding",
+		sshworkspace.ContainerProfile("docker", "web").ID: "The socket for agents could not be opened in the container",
+	} {
+		conn := &remoteTerminalConn{client: noSocketsClient{}, mark: "TERMINAL1"}
+		w.s.addAgentGate(conn, workspace.Location{Kind: workspace.SSH, ProfileID: host, Root: "/srv/app"})
+		a.allowAgentHost(host, true)
+		w.until("why agents on "+host+" cannot get in", func() bool { return w.s.agentGateFailure(host) != "" })
+		if said := w.s.agentGateFailure(host); !strings.HasPrefix(said, want) {
+			t.Errorf("%s: %q", host, said)
+		}
 	}
 }
