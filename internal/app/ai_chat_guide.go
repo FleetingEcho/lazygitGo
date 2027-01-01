@@ -15,27 +15,25 @@ type aiAbility struct {
 	what, ask string
 }
 
-// aiAbilities are what a new chat shows. One about no repository begins with
-// what it does across all of them.
+// aiAbilities are the three that a new chat shows: what it does in its repository,
+// or across all of them. The rest is in aiTopics.
 func (sh *shell) aiAbilities(chat *aiChat) []aiAbility {
-	inside := []aiAbility{
-		{fileBracesIcon, tr("Explain the code and its history"), tr("How does this project start, and where?")},
-		{changesIcon, tr("Check your changes"), tr("Are there mistakes in my uncommitted changes?")},
-		{pullRequestIcon, tr("Pull requests, issues and CI"), tr("Why did CI fail?")},
+	if chat.Repo != "" {
+		return []aiAbility{
+			{fileBracesIcon, tr("Explain the code and its history"), tr("How does this project start, and where?")},
+			{changesIcon, tr("Check your changes"), tr("Are there mistakes in my uncommitted changes?")},
+			{pullRequestIcon, tr("Pull requests, issues and CI"), tr("Why did CI fail?")},
+		}
 	}
 	open := tr("Show me the commit graph")
-	if name := sh.aiOtherRepository(chat.Repo); name != "" {
+	if name := sh.aiOtherRepository(""); name != "" {
 		open = trf("Open the branches of %s", name)
 	}
-	across := []aiAbility{
+	return []aiAbility{
 		{folderIcon, tr("Open any repository or page"), open},
 		{terminalIcon, tr("Keep track of your agents"), tr("Who is waiting for me, and what did they change?")},
 		{workbenchIcon, tr("Fill the Workbench"), tr("Add all repositories in ~/work to the Workbench")},
 	}
-	if chat.Repo == "" {
-		return append(across, inside...)
-	}
-	return append(inside, across...)
 }
 
 // aiOtherRepository is the name of a repository to open for example.

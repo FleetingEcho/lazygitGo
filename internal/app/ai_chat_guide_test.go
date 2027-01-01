@@ -29,8 +29,8 @@ func TestAIChatShowsWhatItCanDo(t *testing.T) {
 		}
 	}
 	general, one := w.s.aiAbilities(&aiChat{}), w.s.aiAbilities(&aiChat{Repo: w.root})
-	if len(general) != len(one) || general[0] == one[0] {
-		t.Errorf("a chat about a repository begins with %q, and a general one with %q", one[0].what, general[0].what)
+	if len(general) != 3 || len(one) != 3 || general[0] == one[0] {
+		t.Errorf("a chat about a repository shows %v, and a general one %v", one, general)
 	}
 }
 
