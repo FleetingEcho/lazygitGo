@@ -67,6 +67,7 @@ func (a *app) checkGitAfterOpen(offer bool) {
 	a.checkGitLFSAfterOpen()
 	a.loadKnownLFSLocks()
 	a.suggestSSHForWSL()
+	a.offerServersAfterOpen()
 	a.probeGit(func(info repository.GitInfo) bool {
 		return offer || (info.Installed && info.TooOld)
 	}, func(info repository.GitInfo) {

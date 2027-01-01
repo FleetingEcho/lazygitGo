@@ -128,7 +128,7 @@ var settingRules = func() map[string]settingRule {
 		// Kept by the folder of a repository, or by a container of this computer.
 		// WorktreeSetups holds commands too.
 		"PinnedBranches", "RecentCompareRefs", "JJGitRepositories", "CommitPatterns", "WorktreeSetups", "FlitDisabledRepositories", "FlitStoppedRepositories",
-		"RemoteWebURLs", "HiddenContainers", "HostingBindings", "HostingRoutes", "IssueChoices", "HiddenIssuePages", "RequestSearches",
+		"RemoteWebURLs", "LanguageServerHosts", "HiddenContainers", "HostingBindings", "HostingRoutes", "IssueChoices", "HiddenIssuePages", "RequestSearches",
 		// How the window was left, and what was used.
 		"HostingSource", "CommitsAsHistory", "CommitInfoCollapsed", "RecentCommands", "ShellHistory", "CommandUses", "NewsSeen", "NewYearSeen",
 		"GitLFSNoticeHidden", "WSLNoticeHidden", "GitSetupHidden",

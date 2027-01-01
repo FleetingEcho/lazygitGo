@@ -41,7 +41,8 @@ type remoteLanguageTools struct {
 	managed         string // the folder of the servers lazygitGo downloaded
 	system, machine string // as uname tells them
 	musl            bool
-	programs        map[string]string // by server
+	host            string            // what the host calls itself
+	programs        map[string]string // by server, and by remoteToolID and a tool
 	virtual         string            // the workspace's Python environment
 	typeScriptSDK   map[string]string // of the servers that need its library, by server
 }
@@ -179,13 +180,13 @@ func (a *app) remoteLanguageItems() (items []string, environment string) {
 			}
 		}
 	}
-	return items, environment
+	return append(items, remoteServerToolItems()...), environment
 }
 
 // lookAtRemoteLanguageHost asks the host what it has, in the background, when
 // that is not known yet for the present settings. force asks anew.
 func (a *app) lookAtRemoteLanguageHost(host *remoteLanguageHost, force bool) {
-	if len(a.code.documents) == 0 && !a.settingsUI.open && !force {
+	if len(a.code.documents) == 0 && !a.settingsUI.open && !force && !a.mayOfferMissingServers() {
 		// Nothing needs a server: leave the user's shell alone.
 		return
 	}
@@ -213,6 +214,7 @@ func (a *app) lookAtRemoteLanguageHost(host *remoteLanguageHost, force bool) {
 				host.err = safeError(err)
 			} else {
 				host.tools, host.ready, host.err = tools, true, ""
+				a.offerMissingServers(host)
 				if document := a.activeCodeDocument(); document != nil && document.loaded && a.workspaceTab == sectionCode {
 					a.offerLanguageServerInstall(document.path)
 				}
@@ -315,7 +317,7 @@ data=$(value XDG_DATA_HOME)
 # An account of an image may have no home but /.
 managed=${data:-${HOME%/}/.local/share}/lazygitGo/language-servers
 printf 'managed\t%s\n' "$managed"
-printf 'system\t%s\nmachine\t%s\n' "$(uname -s)" "$(uname -m)"
+printf 'system\t%s\nmachine\t%s\nhost\t%s\n' "$(uname -s)" "$(uname -m)" "$(uname -n)"
 for name in /lib/ld-musl-*; do [ -e "$name" ] && printf 'musl\t1\n'; break; done
 cd -- "$workspace" || exit
 workspace=$(pwd)
@@ -390,6 +392,8 @@ func parseRemoteLanguageTools(output []byte) (remoteLanguageTools, error) {
 			tools.system = map[string]string{"Linux": "linux", "Darwin": "darwin"}[value]
 		case "machine":
 			tools.machine = map[string]string{"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}[value]
+		case "host":
+			tools.host = value
 		case "musl":
 			tools.musl = true
 		case "virtual":

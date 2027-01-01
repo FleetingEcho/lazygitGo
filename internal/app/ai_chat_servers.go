@@ -248,6 +248,10 @@ func changeLanguageServersAction(c *agentCall) (any, error) {
 		}
 		switch change.Action {
 		case aiServerInstall:
+			if a.location.IsRemote() && len(servers) > 1 {
+				a.installRemoteLanguageServers(a.remoteLanguageHostReady(), servers)
+				break
+			}
 			for _, one := range servers {
 				a.installLanguageServer(one.ID)
 			}

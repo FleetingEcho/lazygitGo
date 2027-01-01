@@ -145,7 +145,7 @@ func openRemoteFolderForTest(t *testing.T, client *sshworkspace.Client, root str
 	a.location = workspace.Location{Kind: workspace.SSH, ProfileID: "server", Root: root}
 	a.session, a.snapshot = nil, repository.Snapshot{Root: root}
 	a.plainRemote = &plainRemoteFolder{client: client, ssh: client, root: root}
-	a.settings.AutoSaveDelay = 0
+	a.settings.AutoSaveDelay, a.settings.LanguageServerOffersOff = 0, true
 	t.Cleanup(func() {
 		connections := a.languageServerConnections()
 		a.lsp.resetRepository()

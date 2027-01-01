@@ -283,6 +283,9 @@ type appSettings struct {
 	// LanguageServerOffersOff records "Never show again" on the notification that
 	// offers to download or enable a language server for the file just opened.
 	LanguageServerOffersOff bool `json:"languageServerOffersOff,omitempty"`
+	// LanguageServerHosts are the remote hosts and containers that were offered
+	// the language servers of this computer, which is done once for each.
+	LanguageServerHosts []string `json:"languageServerHosts,omitempty"`
 	// GitLFSNoticeHidden records "Never show again" on the notification that
 	// says a repository uses Git LFS while git-lfs cannot be found.
 	GitLFSNoticeHidden bool `json:"gitLFSNoticeHidden,omitempty"`

@@ -146,6 +146,11 @@ such as one in a standard library, is read from the host and opens read-only.
   Python with `venv`, Ruby LSP RubyGems, and the C# server the .NET SDK. Others
   are downloaded and unpacked on this computer and uploaded, so the host needs no
   internet access for those. A new copy replaces the old one only after it ran.
+- **A new host or container** — When you open it for the first time, one notification lists
+  the servers you have enabled and installed on this computer and it lacks. **Install all**
+  installs them there one by one. Those that need a tool the host does not have, such as
+  Node.js, are named and left out. It asks once per host, and again for a container that
+  was made anew. **Never show again** ends this and the offers for single files.
 - **Limits** — Six servers run at once for one workspace, since OpenSSH allows ten
   sessions on a connection by default and Git and the terminals need some. The
   servers end with the connection.

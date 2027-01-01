@@ -104,6 +104,21 @@ func (a *app) canInstallLanguageServer(id string) bool {
 		managedLanguageServerInstallable(id, host.tools.system, host.tools.machine)
 }
 
+// remoteLanguageServerInstalled turns on a server that the host now has.
+func (a *app) remoteLanguageServerInstalled(profile languageServerProfile) {
+	if !languageServerProfileEnabled(a.settings.LanguageServers, profile) {
+		if a.settings.LanguageServers == nil {
+			a.settings.LanguageServers = make(map[string]languageServerSettings)
+		}
+		server := a.settings.LanguageServers[profile.ID]
+		server.Disabled = false
+		a.settings.LanguageServers[profile.ID] = server
+		a.saveSettings()
+		a.loadGoLanguageServerDraft()
+	}
+	delete(a.lsp.stopped, profile.ID)
+}
+
 func (a *app) installRemoteLanguageServer(profile languageServerProfile) {
 	host := a.remoteLanguageHostReady()
 	if host == nil || !a.canInstallLanguageServer(profile.ID) {
@@ -128,17 +143,7 @@ func (a *app) installRemoteLanguageServer(profile languageServerProfile) {
 				a.notify("error", trf("Could not install %s", profile.Name), safeError(err))
 				return
 			}
-			if !languageServerProfileEnabled(a.settings.LanguageServers, profile) {
-				if a.settings.LanguageServers == nil {
-					a.settings.LanguageServers = make(map[string]languageServerSettings)
-				}
-				server := a.settings.LanguageServers[id]
-				server.Disabled = false
-				a.settings.LanguageServers[id] = server
-				a.saveSettings()
-				a.loadGoLanguageServerDraft()
-			}
-			delete(a.lsp.stopped, id)
+			a.remoteLanguageServerInstalled(profile)
 			a.notifyTranslated("success", trf("%s installed", profile.Name), "Code intelligence is now enabled for matching files.")
 			if a.lsp.remote == host {
 				a.lookAtRemoteLanguageHost(host, true)
