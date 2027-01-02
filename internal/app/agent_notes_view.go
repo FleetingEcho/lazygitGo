@@ -65,11 +65,11 @@ func fileLineOf(state *editor.DiffState, line int) int {
 // anything changed.
 func (a *app) placeNotes(state *editor.DiffState) bool {
 	held, ok := diffNotes.Load(weak.Make(state))
-	if !ok || a.notes == nil || state == a.diffEdit.diff || !a.settings.AgentControl && held.(*diffNotePlaces).revision < 0 {
+	if !ok || a.notes == nil || state == a.diffEdit.diff || !a.settings.mcpOn() && held.(*diffNotePlaces).revision < 0 {
 		return false
 	}
 	places := held.(*diffNotePlaces)
-	on := a.settings.AgentControl
+	on := a.settings.mcpOn()
 	marks := diffMovedLines.Load()
 	a.notes.load()
 	if places.revision == a.notes.revision && places.shown == on && places.marks == marks {

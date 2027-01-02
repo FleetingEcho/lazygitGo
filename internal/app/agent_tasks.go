@@ -139,7 +139,7 @@ type agentDesk struct {
 }
 
 // agentPermission is what the settings let agents do.
-type agentPermission struct{ on, logs, selection, workbench bool }
+type agentPermission struct{ on, logs, selection, workbench, aiOff bool }
 
 func (d *agentDesk) set(t *agentTask, status string, result any, failure *agentError) {
 	d.mu.Lock()
@@ -361,7 +361,7 @@ func (s *shell) answerAgent(gone context.Context, ask agentRequest) agentAnswer 
 	if ctx.Err() == nil {
 		s.runOnMain(giveUp.Done(), func() {
 			settings := s.currentSettings()
-			s.agents.known.Store(&agentPermission{settings.AgentControl, settings.AgentLogs, settings.AgentSelection, settings.AgentWorkbench})
+			s.agents.known.Store(&agentPermission{settings.mcpOn(), settings.AgentLogs, settings.AgentSelection, settings.AgentWorkbench, settings.AIOff})
 		})
 	}
 	may := s.agents.known.Load()
@@ -369,6 +369,8 @@ func (s *shell) answerAgent(gone context.Context, ask agentRequest) agentAnswer 
 		return agentRefusal("busy", "the window did not answer in time; nothing was done")
 	}
 	switch {
+	case may.aiOff:
+		return agentRefusal("disabled", "the user has turned off MCP and the AI chat: \"Use the AI chat and MCP\" in Settings > AI")
 	case !may.on:
 		return agentRefusal("disabled", "the user has not started MCP: the button at the bottom of the home page, or \"Let coding agents use lazygitGo\" in Settings > Terminal")
 	case action.group == agentGroupLogs && !may.logs:

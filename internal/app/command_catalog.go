@@ -692,7 +692,7 @@ func buildStaticCommandSpecs() []commandSpec {
 		{ID: "tabs/cycle-previous", Label: "Switch to the previous tab", Group: commandGroupApplication, Chord: "Ctrl+Shift+Tab", Icon: commandIconNavigation, Glyph: backIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.request(func() { ctx.Shell.cycleTab(-1) }) }},
 		{ID: commandOpenSettings, Label: "Open Settings", Detail: "Preferences, workspace sections and custom commands", Keywords: []string{"preferences", "settings"}, Group: commandGroupApplication, Chord: "Ctrl+,", Icon: commandIconSettings, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openSettings() }},
 		{ID: commandID("help/whats-new"), Label: "What's new", Detail: "Recent features worth a try", Keywords: []string{"features", "release", "changelog", "update", "version"}, Group: commandGroupApplication, Glyph: sparkIcon, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openWhatsNew() }},
-		{ID: commandID("help/mcp"), Label: "Connect coding agents", Keywords: []string{"mcp", "agent", "ai", "claude", "codex", "opencode", "pi", "dsh", "deepseek", "cursor", "skill", "tools", "server"}, Group: commandGroupApplication, Glyph: plugIcon, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openAgentDialog() }},
+		{ID: commandID("help/mcp"), Label: "Connect coding agents", Keywords: []string{"mcp", "agent", "ai", "claude", "codex", "opencode", "pi", "dsh", "deepseek", "cursor", "skill", "tools", "server"}, Group: commandGroupApplication, Glyph: plugIcon, Resolve: unlessAIOff(appState), Run: func(ctx commandContext) { ctx.App.openAgentDialog() }},
 		{ID: commandID("agents/work"), Label: "See what agents did", Detail: "Their files, commits and Git commands, with a way back", Keywords: []string{"agent", "ai", "review", "undo", "roll back", "take back", "revert", "claude", "codex", "opencode", "pi", "dsh", "history", "changes"}, Group: commandGroupRepository, Glyph: historyIcon, Resolve: repositoryState, Run: func(ctx commandContext) { ctx.App.openAgentWork("") }},
 		{ID: commandID("help/command-line"), Label: "Show what the lazygitgo command can do", Keywords: []string{"cli", "command line", "terminal", "help", "agent", "script"}, Group: commandGroupApplication, Glyph: terminalIcon, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openCommandLine() }},
 		{ID: commandID("help/documentation"), Label: "Open documentation", Keywords: []string{"docs", "guide", "help", "manual"}, Group: commandGroupApplication, Icon: commandIconHelp, Resolve: appState, Run: func(ctx commandContext) { ctx.App.openDocs() }},
@@ -783,14 +783,14 @@ func buildStaticCommandSpecs() []commandSpec {
 		}},
 	}
 	specs = append(specs, commandSpec{ID: "activity/open", Label: "Open Activity Center", Detail: "Commands, Safety Journal, transfers and notices across open repositories", Keywords: []string{"activity", "history", "notifications", "log", "recent", "journal"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+A", Glyph: historyIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openActivityCenter() }})
-	specs = append(specs, commandSpec{ID: "ai-chat/open", Label: "Open the AI chat", Detail: "Ask a model of your own about your code and its history", Keywords: []string{"ai", "chat", "assistant", "model", "ask", "llm"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+I", Glyph: sparkIcon, Resolve: shellState, Run: func(ctx commandContext) { ctx.Shell.openAIChat() }})
-	specs = append(specs, commandSpec{ID: "ai-chat/delete-all", Label: "Delete all AI chats", Detail: "Asks first", Keywords: []string{"ai", "chat", "clear", "remove", "history"}, Group: commandGroupApplication, Glyph: trashIcon, Resolve: func(ctx commandContext) commandState {
+	specs = append(specs, commandSpec{ID: "ai-chat/open", Label: "Open the AI chat", Detail: "Ask a model of your own about your code and its history", Keywords: []string{"ai", "chat", "assistant", "model", "ask", "llm"}, Group: commandGroupApplication, Chord: cmdShortcutChord() + "+Shift+I", Glyph: sparkIcon, Resolve: unlessAIOff(shellState), Run: func(ctx commandContext) { ctx.Shell.openAIChat() }})
+	specs = append(specs, commandSpec{ID: "ai-chat/delete-all", Label: "Delete all AI chats", Detail: "Asks first", Keywords: []string{"ai", "chat", "clear", "remove", "history"}, Group: commandGroupApplication, Glyph: trashIcon, Resolve: unlessAIOff(func(ctx commandContext) commandState {
 		state := shellState(ctx)
 		if state.ContextScore = 0; state.Enabled && ctx.Shell.ai.loaded && len(ctx.Shell.ai.kept()) == 0 {
 			state.Enabled, state.DisabledReason = false, "No chats yet"
 		}
 		return state
-	}, Run: func(ctx commandContext) { ctx.Shell.clearAIChats() }})
+	}), Run: func(ctx commandContext) { ctx.Shell.clearAIChats() }})
 	specs = append(specs, commandSpec{ID: "folder-panel/more-tabs", Label: "More tabs of the folder panel", Detail: "The tabs behind the More button", Keywords: []string{"more", "tabs", "panel", "card", "terminal"}, Group: commandGroupApplication, Glyph: moreIcon, Resolve: func(ctx commandContext) commandState {
 		state := shellState(ctx)
 		state.Visible = ctx.Shell != nil && ctx.Shell.terminals.card.more != nil
@@ -962,6 +962,16 @@ func shellState(ctx commandContext) commandState {
 		return commandState{Visible: true, DisabledReason: "The window is unavailable"}
 	}
 	return commandState{Visible: true, Enabled: true, ContextScore: 15}
+}
+
+// unlessAIOff leaves a command out while the AI chat and MCP are turned off.
+func unlessAIOff(resolve func(commandContext) commandState) func(commandContext) commandState {
+	return func(ctx commandContext) commandState {
+		if ctx.App != nil && ctx.App.settings.AIOff || ctx.App == nil && ctx.Shell != nil && ctx.Shell.currentSettings().AIOff {
+			return commandState{}
+		}
+		return resolve(ctx)
+	}
 }
 
 func appState(ctx commandContext) commandState {

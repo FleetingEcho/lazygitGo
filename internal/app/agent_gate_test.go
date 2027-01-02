@@ -155,6 +155,12 @@ func TestAgentGateFollowsItsSwitch(t *testing.T) {
 	if gate.close != nil {
 		t.Error("it stays open without agents")
 	}
+	w.s.keepAgentGates(a.settings)
+	<-client.asked
+	a.setAIOff(true)
+	if gate.close != nil {
+		t.Error("it stays open with MCP turned off")
+	}
 	if !strings.Contains(agentRemoteConfiguration(), "lazygitgo/mcp") || strings.Count(agentClaudeRemote, "'") != 2 {
 		t.Error("the lines for the agent are wrong")
 	}

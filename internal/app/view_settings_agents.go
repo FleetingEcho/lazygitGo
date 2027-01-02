@@ -12,6 +12,15 @@ import (
 // agentAccessSettings is what coding agents may do here, and how to tell them of
 // it.
 func (a *app) agentAccessSettings() {
+	ui.Show(liveBool(func() bool { return a.settings.AIOff }), func() {
+		settingsNote(tr("MCP and the AI chat are turned off in Settings > AI."), 1)
+	})
+	ui.Show(liveBool(func() bool { return !a.settings.AIOff }), func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(a.agentAccessChoices)
+	})
+}
+
+func (a *app) agentAccessChoices() {
 	settings := &a.settings
 	flag := func(field *bool) *ui.Signal[bool] {
 		return bindFunc(func() bool { return *field }, func(on bool) { *field = on; a.settingsChanged() })

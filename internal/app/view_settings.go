@@ -1966,6 +1966,9 @@ func settingsEntries(count int, empty string, row func(index int)) {
 func (a *app) toolbarActionChoices(actions []toolbarAction, hidden func() []string, labelFormat string, update func([]string)) {
 	ui.Row().Style(s.Gap(10), s.Wrap(true)).Children(func() {
 		for _, action := range actions {
+			if !a.toolbarActionThere(action.id) {
+				continue
+			}
 			visible := func() bool { return toolbarActionVisible(hidden(), action.id) }
 			chip := settingsChoiceChip(trf(labelFormat, tr(action.label)), trf(labelFormat, tr(action.label)), visible)
 			chip.Children(func() {

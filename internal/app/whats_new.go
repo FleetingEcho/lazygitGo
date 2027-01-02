@@ -24,6 +24,8 @@ type featureNews struct {
 	try func(a *app)
 	// inRepository is set for what can only be tried in an open repository.
 	inRepository bool
+	// ai is set for what is gone while the AI chat and MCP are turned off.
+	ai bool
 }
 
 // recentNews is how many of the newest features the dialog calls new. Those
@@ -37,19 +39,19 @@ func whatsNew() []featureNews {
 	return []featureNews{
 		{id: newYearNews, title: "Happy New Year!", text: "Ten seconds of fireworks to welcome 2027. If you missed them, or would like to see them again, they are here.",
 			icon: sparkIcon, try: func(a *app) { a.tryNewYear() }},
-		{id: "agents-folder-panel", title: "Your agents can show things beside the terminal", text: "Tell Claude Code, Codex or another agent connected over MCP to open a file, a change or a pull request, and it opens in the folder panel. Your terminal stays as it is. Agents can also list your terminals and take you to one, but type nothing there.",
+		{id: "agents-folder-panel", ai: true, title: "Your agents can show things beside the terminal", text: "Tell Claude Code, Codex or another agent connected over MCP to open a file, a change or a pull request, and it opens in the folder panel. Your terminal stays as it is. Agents can also list your terminals and take you to one, but type nothing there.",
 			icon: plugIcon, try: func(a *app) { a.tryTerminals() }},
-		{id: "ai-chat-language-servers", title: "Let the AI chat set up your language servers", text: "Ask the AI chat which language servers a project needs, or to install, turn on, turn off or remove one. It gives you a button, and nothing happens until you press it.",
+		{id: "ai-chat-language-servers", ai: true, title: "Let the AI chat set up your language servers", text: "Ask the AI chat which language servers a project needs, or to install, turn on, turn off or remove one. It gives you a button, and nothing happens until you press it.",
 			icon: languageServerOnlineIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
-		{id: "ai-chat-terminals", title: "Ask the AI beside your terminals", text: "The sparkle above the workspaces opens the AI chat there. Ask it for any repository or page, and the folder panel shows it. Ask who needs you, and it lists your agents and goes to one. Ask what an agent changed, and it reads the changes with you. It types nothing into a terminal, and is not told what they show.",
+		{id: "ai-chat-terminals", ai: true, title: "Ask the AI beside your terminals", text: "The sparkle above the workspaces opens the AI chat there. Ask it for any repository or page, and the folder panel shows it. Ask who needs you, and it lists your agents and goes to one. Ask what an agent changed, and it reads the changes with you. It types nothing into a terminal, and is not told what they show.",
 			icon: sparkIcon, try: func(a *app) { a.tryTerminals() }},
 		{id: "panel-more-tabs", title: "Fewer icons on the folder panel", text: "The last five tabs beside the terminals are now behind a More button. Open it to drag them into another order or out to the bar, and drop a tab on it to put that one away.",
 			icon: moreIcon, try: func(a *app) { a.tryTerminals() }},
-		{id: "ai-chat", title: "Chat with an AI about your code", text: "A window that floats over every tab. It reads your files, changes and history to answer, and changes nothing itself. Use your own API key or a model on this computer: add it in Settings > AI.",
+		{id: "ai-chat", ai: true, title: "Chat with an AI about your code", text: "A window that floats over every tab. It reads your files, changes and history to answer, and changes nothing itself. Use your own API key or a model on this computer: add it in Settings > AI.",
 			icon: sparkIcon, try: func(a *app) { a.closeWhatsNew(); a.openAIChat() }},
 		{id: "agent-work", title: "See what an agent did, and roll it back", text: "Right-click an agent in the Agents list for the files, commits and Git commands of its work. Roll back one change, a file or everything. The Safety Journal can bring it back.",
 			icon: historyIcon, inRepository: true, try: func(a *app) { a.closeWhatsNew(); a.openAgentWork("") }},
-		{id: "connect-agents", title: "Connect your coding agents in one step", text: "MCP at the bottom of Home adds lazygitGo to Claude Code, Codex, OpenCode, Pi and others. Look up what each tool does, install the skill, and see what your agents did lately. It is off until you start it.",
+		{id: "connect-agents", ai: true, title: "Connect your coding agents in one step", text: "MCP at the bottom of Home adds lazygitGo to Claude Code, Codex, OpenCode, Pi and others. Look up what each tool does, install the skill, and see what your agents did lately. It is off until you start it.",
 			icon: plugIcon, try: func(a *app) { a.openAgentDialog() }},
 		{id: "local-files-safer", title: "Your local files are safer", text: "A pull, a merge or another Git action now stops before it would replace a file that Git ignores, such as your local settings, and tells you its name. Files you delete in the Editor go to your system's trash.",
 			icon: folderIcon},
@@ -211,20 +213,34 @@ func unseenNews(news []featureNews, seen []string) []featureNews {
 	return news[:min(len(news), whatsNewCardSize)]
 }
 
+// news is what's new without what the user has turned off.
+func (a *app) news() []featureNews {
+	news := whatsNew()
+	if a.settings.AIOff {
+		news = slices.DeleteFunc(news, func(feature featureNews) bool { return feature.ai })
+	}
+	return news
+}
+
 // whatsNewUnseen reports whether Home has news for this user.
 func (a *app) whatsNewUnseen() bool {
-	return (a.historyLoaded && len(a.recentRepositories) > 0 || a.recentPending()) && len(unseenNews(whatsNew(), a.settings.NewsSeen)) > 0
+	return (a.historyLoaded && len(a.recentRepositories) > 0 || a.recentPending()) && len(unseenNews(a.news(), a.settings.NewsSeen)) > 0
 }
 
 // whatsNewDone puts the card away until there is another feature to tell of.
 // Those that did not fit on it are in the dialog, and are not brought up later.
 func (a *app) whatsNewDone() {
-	if len(unseenNews(whatsNew(), a.settings.NewsSeen)) == 0 {
+	if len(unseenNews(a.news(), a.settings.NewsSeen)) == 0 {
 		return
 	}
 	var ids []string
-	for _, feature := range whatsNew() {
+	for _, feature := range a.news() {
 		ids = append(ids, feature.id)
+	}
+	for _, id := range a.settings.NewsSeen {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
 	}
 	a.settings.NewsSeen = ids
 	a.saveSettings()
@@ -294,7 +310,7 @@ func (a *app) canTry(feature featureNews) bool {
 // first, each part in the order of the list. The recent ones stay before the
 // earlier ones.
 func (a *app) newsInOrder() []featureNews {
-	news := whatsNew()
+	news := a.news()
 	recent := min(recentNews, len(news))
 	for _, part := range [][]featureNews{news[:recent], news[recent:]} {
 		slices.SortStableFunc(part, func(x, y featureNews) int {
@@ -334,7 +350,7 @@ func (a *app) whatsNewCard(split bool, topInset float32) {
 			return shown{}
 		}
 		if !split {
-			return shown{len(whatsNew()), len(a.settings.NewsSeen)}
+			return shown{len(a.news()), len(a.settings.NewsSeen)}
 		}
 		return shown{homeNewsRows(window.Size().Get().Height - topInset), len(a.settings.NewsSeen)}
 	}), func(now shown) {

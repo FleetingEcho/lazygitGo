@@ -66,7 +66,7 @@ func (action agentAction) reachable() bool {
 }
 
 func agentHostAllowed(settings appSettings, host string) bool {
-	return settings.AgentControl && slices.Contains(settings.AgentHosts, host)
+	return settings.mcpOn() && slices.Contains(settings.AgentHosts, host)
 }
 
 // addAgentGate notes a remote terminal that has just connected.

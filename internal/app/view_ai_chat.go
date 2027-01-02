@@ -131,6 +131,9 @@ func (sh *shell) keepAIChatPlace() {
 }
 
 func (sh *shell) openAIChat() {
+	if sh.currentSettings().AIOff {
+		return
+	}
 	sh.placeAIChat()
 	sh.loadAIChats()
 	v := &sh.ai.view
@@ -207,7 +210,7 @@ func aiChatSpark(size float32, color func(t *ui.Theme) s.Color, shell func() *sh
 // aiButtonView opens the chats from the title bar, on a page that has no button
 // for it at its foot.
 func (sh *shell) aiButtonView() {
-	ui.Show(liveBool(func() bool { a := sh.activeApp(); return a != nil && !a.aiChatAtFoot() }), func() {
+	ui.Show(liveBool(func() bool { a := sh.activeApp(); return a != nil && !a.settings.AIOff && !a.aiChatAtFoot() }), func() {
 		button := chromeButton().Style(s.Height(tabPillHeight), s.Padding(5), restyled(func(t *ui.Theme) s.Attr {
 			if sh.ai.view.open {
 				return s.Background(t.Accent.Alpha(0.14))
@@ -227,9 +230,11 @@ func (a *app) aiChatAtFoot() bool { return a.pageKind() != 2 }
 // terminalsAIButton opens the chats above the list of the Terminals, and in the
 // strip that it folds to.
 func (st *terminalsState) terminalsAIButton() {
-	button := quietButton(4).Label(tr("AI chat")).Tooltip(aiChatTip()).OnClick(handler(st.shell.toggleAIChat))
-	button.Children(func() {
-		aiChatSpark(14, func(t *ui.Theme) s.Color { return t.Text }, func() *shell { return st.shell })
+	ui.Show(liveBool(func() bool { return !st.shell.currentSettings().AIOff }), func() {
+		button := quietButton(4).Label(tr("AI chat")).Tooltip(aiChatTip()).OnClick(handler(st.shell.toggleAIChat))
+		button.Children(func() {
+			aiChatSpark(14, func(t *ui.Theme) s.Color { return t.Text }, func() *shell { return st.shell })
+		})
 	})
 }
 
@@ -254,7 +259,7 @@ func (sh *shell) aiChatView() {
 	)
 	ui.DynamicOn(live(func() int {
 		switch v := &sh.ai.view; {
-		case !v.open || !sh.isFront():
+		case !v.open || !sh.isFront() || sh.currentSettings().AIOff:
 			return away
 		case v.mini:
 			return pill

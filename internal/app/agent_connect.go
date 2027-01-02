@@ -208,6 +208,9 @@ type agentDialog struct {
 }
 
 func (a *app) openAgentDialog() {
+	if a.settings.AIOff {
+		return
+	}
 	if a.settingsUI.open {
 		a.closeSettings()
 	}
@@ -244,6 +247,35 @@ func (a *app) setAgentControl(on bool) {
 			a.shell().agents.stopAll()
 		}
 	}
+}
+
+// mcpOn says that coding agents may call.
+func (s *appSettings) mcpOn() bool { return s.AgentControl && !s.AIOff }
+
+// setAIOff takes the AI chat and MCP out of the app, or brings them back as they
+// were. What either has under way ends.
+func (a *app) setAIOff(off bool) {
+	a.settings.AIOff = off
+	a.settingsChanged()
+	if off {
+		a.closeAgentDialog()
+	}
+	sh := a.shell()
+	if sh == nil {
+		return
+	}
+	sh.keepAgentGates(a.settings)
+	if !off {
+		return
+	}
+	sh.agents.stopAll()
+	sh.ai.view.open, sh.ai.clearing = false, false
+	for _, chat := range sh.ai.chats {
+		if chat.busy() {
+			sh.endAIAnswer(chat, "")
+		}
+	}
+	sh.invalidate()
 }
 
 // agentServerCommand is what an agent starts.

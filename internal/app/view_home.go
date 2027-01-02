@@ -395,12 +395,14 @@ func (a *app) pickerFooterView() {
 		})
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Justify(s.End), s.Align(s.Center), s.Gap(10)).Children(func() {
 			a.gitReadyChip()
-			navButtonBase().Key("ai-chat-link").Label(tr("AI chat")).Tooltip(aiChatTip()).
-				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
-				aiChatSpark(13, func(t *ui.Theme) s.Color { return t.TextMuted }, a.shell)
-				ui.Text(tr("AI chat")).Style(s.FontSize(11), s.SingleLine(true))
-			}).OnClick(handler(a.toggleAIChat))
-			a.agentChip(quiet)
+			ui.Show(liveBool(func() bool { return !a.settings.AIOff }), func() {
+				navButtonBase().Key("ai-chat-link").Label(tr("AI chat")).Tooltip(aiChatTip()).
+					Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
+					aiChatSpark(13, func(t *ui.Theme) s.Color { return t.TextMuted }, a.shell)
+					ui.Text(tr("AI chat")).Style(s.FontSize(11), s.SingleLine(true))
+				}).OnClick(handler(a.toggleAIChat))
+				a.agentChip(quiet)
+			})
 			navButtonBase().Label(tr("Command line")).Tooltip(tr("What you can do with the lazygitgo command")).
 				Style(quiet, s.Padding(0, 7), s.Gap(6)).Children(func() {
 				ui.Icon(terminalIcon).Style(s.FontSize(13))

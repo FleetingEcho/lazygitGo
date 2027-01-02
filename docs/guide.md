@@ -402,6 +402,14 @@ What to know:
   what was looked up for earlier questions, then those questions themselves. It
   stays in the chat, and a note there says so.
 
+### Turn off the AI chat and MCP
+
+To have neither in the app, turn off **Use the AI chat and MCP** at the top of
+**Settings → AI**. Their buttons, commands and the shortcut are gone from every page,
+answers that are being written stop, and every call of a coding agent over MCP is
+refused. Your chats, services and connected agents are kept for when you turn it on
+again. Coding agents that run in your terminals work as before.
+
 ### Let a coding agent use the app
 
 A coding agent can use the window you have open, over MCP. Choose **MCP** at the

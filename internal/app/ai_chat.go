@@ -231,6 +231,9 @@ func (s *shell) deleteAIChats() {
 // clearAIChats opens the chats and asks whether to delete them all, once they
 // are read.
 func (s *shell) clearAIChats() {
+	if s.currentSettings().AIOff {
+		return
+	}
 	s.openAIChat()
 	if s.ai.loaded {
 		s.askDeleteAIChats()

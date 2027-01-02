@@ -254,6 +254,7 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTerminal, "When a long command finishes", "A command in a local terminal that took over 10 seconds has ended while you were in another app"},
 	{settingsPageTerminal, "When a program in a terminal asks to", "Notifications that programs send, also over SSH"},
 
+	{settingsPageAI, aiSwitchLabel, aiSwitchHint},
 	{settingsPageAI, "AI services", "Anthropic, OpenAI, OpenRouter, DeepSeek, Ollama or a server of your own, with your API key and the models to offer"},
 	{settingsPageAI, "Default model", "The model a new chat begins with. Each chat can use another."},
 	{settingsPageAI, "Chats at most", "At the limit you are asked to delete an old one. None is deleted by itself."},
@@ -360,6 +361,7 @@ var settingsSearchKeywords = map[string]string{
 	"Copy on select":                                     "clipboard mouse selection terminal",
 	"Copy or paste with a right click":                   "clipboard mouse terminal context menu",
 	"Let coding agents use lazygitGo":                    "mcp server ai claude codex tools",
+	aiSwitchLabel:                                        "disable turn off hide assistant llm mcp server agents claude codex",
 	"Connect an agent":                                   "mcp server ai claude codex opencode pi cursor json skill tools",
 	"Keep terminals running in the background":           "persist detach session survive quit",
 	"Restore terminals that have ended":                  "restart reboot layout session persist",
@@ -449,7 +451,7 @@ var settingsChangedFields = map[string][]string{
 	"Terminal font size": {"TerminalFontSize"}, "Terminal font": {"TerminalFont"}, "Terminal font weight": {"TerminalFontWeight"}, "Terminal line spacing": {"TerminalLineHeight"},
 	"When an agent needs you": {"NotifyAgentWaitingOff"}, "When an agent is done": {"NotifyAgentDoneOff"},
 	"When a long command finishes": {"NotifyTerminalCommandsOff"}, "When a program in a terminal asks to": {"NotifyTerminalProgramsOff"},
-	"AI services": {"AIServices"}, "Default model": {"AIModel"}, "Chats at most": {"AIChats"}, "Answers at once": {"AIAtOnce"},
+	aiSwitchLabel: {"AIOff"}, "AI services": {"AIServices"}, "Default model": {"AIModel"}, "Chats at most": {"AIChats"}, "Answers at once": {"AIAtOnce"},
 	"Let coding agents use lazygitGo": {"AgentControl"}, "Let them read the command log": {"AgentLogs"}, "Let them see what I have selected": {"AgentSelection"}, "Let agents and AI chats search the Workbench": {"AgentWorkbench"}, "On other machines": {"AgentHosts"},
 	"Keep terminals running in the background": {"KeepTerminals"}, "Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"}, "Default terminal position": {"TerminalDock"},
 }

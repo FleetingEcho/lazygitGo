@@ -262,7 +262,7 @@ func aiSettingsAction(c *agentCall) (any, error) {
 	return result, c.onMain(func() error {
 		settings := *c.shell.currentSettings()
 		result.Version = cmp.Or(mygo.App.Version(), "a build without one")
-		result.MCP = aiMCPState{settings.AgentControl, settings.AgentLogs, settings.AgentSelection, settings.AgentWorkbench, tr("MCP") + ", at the bottom of Home"}
+		result.MCP = aiMCPState{settings.mcpOn(), settings.AgentLogs, settings.AgentSelection, settings.AgentWorkbench, tr("MCP") + ", at the bottom of Home"}
 		for _, service := range settings.AIServices {
 			for _, model := range service.Models {
 				result.Models = append(result.Models, service.Name+": "+cmp.Or(model.Name, model.ID))

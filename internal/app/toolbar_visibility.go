@@ -62,8 +62,11 @@ func (a *app) headerActionVisible(id string) bool {
 }
 
 func (a *app) statusActionVisible(id string) bool {
-	return toolbarActionVisible(a.settings.HiddenStatusActions, id)
+	return a.toolbarActionThere(id) && toolbarActionVisible(a.settings.HiddenStatusActions, id)
 }
+
+// toolbarActionThere says the app has what the action is for.
+func (a *app) toolbarActionThere(id string) bool { return id != "ai-chat" || !a.settings.AIOff }
 
 // statusActionHere says the status bar has a place for the action. In the card
 // beside the terminals it leaves out what is around it, the terminals, what sets
@@ -100,7 +103,7 @@ func (a *app) statusBarMenu(m *ui.Menu) {
 		a.cardUsageItem(m)
 	}
 	for _, action := range statusToolbarActions {
-		if !a.statusActionHere(action.id) {
+		if !a.statusActionHere(action.id) || !a.toolbarActionThere(action.id) {
 			continue
 		}
 		visible := toolbarActionVisible(a.settings.HiddenStatusActions, action.id)

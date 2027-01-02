@@ -40,6 +40,21 @@ func (a *app) aiServiceModal() {
 
 func (a *app) aiSettingsList() {
 	settingsSection(func() {
+		settingsGroup(plugIcon, "AI chat and MCP", "Turn them off to hide both everywhere. Your chats, services and connected agents are kept.")
+		settingsSwitch(aiSwitchLabel, aiSwitchHint, bindFunc(func() bool { return !a.settings.AIOff }, func(on bool) { a.setAIOff(!on) }))
+	})
+	ui.Show(liveBool(func() bool { return !a.settings.AIOff }), func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(24)).Children(a.aiServiceSettings)
+	})
+}
+
+const (
+	aiSwitchLabel = "Use the AI chat and MCP"
+	aiSwitchHint  = "When off, their buttons, commands and shortcut are gone, answers being written stop, and every call of a coding agent over MCP is refused. Agents in your terminals work as before."
+)
+
+func (a *app) aiServiceSettings() {
+	settingsSection(func() {
 		settingsGroup(sparkIcon, "AI services", "The chat uses your own API key or a local model. Your code goes only to the service you choose.", func() {
 			navPrimaryButton(tr("Add service")).OnClick(handler(func() { a.openAIService("") }))
 		})
