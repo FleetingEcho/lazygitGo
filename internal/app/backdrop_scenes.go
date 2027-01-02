@@ -126,6 +126,14 @@ type backdropTune struct {
 	// Turn is how many degrees to the right of straight out to sea one looks, as the
 	// view of Shore does when missing.
 	Turn *float64 `json:"turn,omitempty"`
+	// Height is how many meters over the sand the eyes are, as in the view of Shore
+	// when missing.
+	Height *float64 `json:"height,omitempty"`
+	// Shells is how many shells lie on the beach, the usual number being 1, which it is
+	// when missing.
+	Shells *float64 `json:"shells,omitempty"`
+	// Bare has no animals on the beach.
+	Bare bool `json:"bare,omitempty"`
 	// Hour and Weather are what the sky stays at, "" for those of the moment. Place is
 	// whose sun it follows, "" for one with this computer's time. Light is how much a
 	// picture of the user takes on, all of it when missing.
@@ -233,6 +241,10 @@ type sceneChoice struct {
 	way string
 	// shore is where one looks at the sea from.
 	shore beachView
+	// shells is how many lie there.
+	shells float64
+	// bare has no animals there.
+	bare bool
 	// sky is what of the sky, and snow how it snows there.
 	sky  skyWish
 	snow *sceneChoice
@@ -283,7 +295,7 @@ func sceneChoiceOf(settings appSettings, name string) *sceneChoice {
 		}
 	}
 	if scene.shored {
-		choice.amount, choice.shore = tune.waves(), tune.beachView()
+		choice.amount, choice.shore, choice.shells, choice.bare = tune.waves(), tune.beachView(), tune.shells(), tune.Bare
 	}
 	if name == "snow" {
 		choice.storms(tune.snowAmount())

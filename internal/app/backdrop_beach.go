@@ -38,6 +38,9 @@ const beachSeaward = 49.0
 // maxBeachAngle is how far to either side of that the user may turn, in degrees.
 const maxBeachAngle = 80.0
 
+// How many meters over the sand the user may have the eyes.
+const minBeachHeight, maxBeachHeight = 1.0, 10.0
+
 // beachViews are those to choose from, the usual one first.
 var beachViews = [...]beachView{
 	{"", "Along the shore", 0, 0.53, 1.7, 4.15},
@@ -66,8 +69,23 @@ func (tune backdropTune) beachView() beachView {
 	if tune.Turn != nil && !math.IsNaN(*tune.Turn) {
 		view.turn = float32((beachSeaward + min(max(*tune.Turn, -maxBeachAngle), maxBeachAngle)) * math.Pi / 180)
 	}
+	if tune.Height != nil && !math.IsNaN(*tune.Height) {
+		view = view.at(min(max(*tune.Height, minBeachHeight), maxBeachHeight))
+	}
 	return view
 }
+
+// at is the view from another height. From higher up one stands farther back and looks
+// down more, or the shore would slip out at the foot of the picture.
+func (view beachView) at(height float64) beachView {
+	times := height / float64(view.eye)
+	view.eye = float32(height)
+	view.away *= float32(math.Pow(times, 0.7))
+	view.horizon = float32(min(max(float64(view.horizon)+0.09*math.Log(times), 0.45), 0.78))
+	return view
+}
+
+func beachHeightText(height float64) string { return fmt.Sprintf("%.1f m", height) }
 
 func beachAngleText(angle float64) string {
 	arrow := "↑"
@@ -85,11 +103,17 @@ const minWaves, maxWaves = 0.5, 1.5
 // waves is the user's choice of it, which is the amount of this scene.
 func (tune backdropTune) waves() float64 { return normalizeRain(tune.Amount, minWaves, maxWaves) }
 
-const beachNoise = `
-func h11(n float) float {
-	return fract(sin(n*91.345) * 4375.85)
+const maxShells = 2.5
+
+// shells is the user's choice of how many lie on the sand, as a share of the usual.
+func (tune backdropTune) shells() float64 {
+	if tune.Shells == nil || math.IsNaN(*tune.Shells) {
+		return 1
+	}
+	return min(max(*tune.Shells, 0), maxShells)
 }
 
+const beachNoise = `
 func h21(p vec2) float {
 	q := fract(vec3(p.x, p.y, p.x) * 0.1031)
 	q += dot(q, q.yzx+33.33)
@@ -223,7 +247,7 @@ func beat(along float) float {
 
 // strong is how large wave number id is.
 func strong(id float) float {
-	return (0.75 + 0.5*h11(id)) * Waves
+	return (0.75 + 0.5*fract(id*0.61803399)) * Waves // beachStrong has it too
 }
 
 // wave returns how high the water stands, how far behind the nearest crest that is, how far
@@ -291,6 +315,7 @@ var beachShader = sync.OnceValue(func() *shader.Shader {
 
 var Seconds float
 var View vec4 // see beachView
+var Shells float // how many there are, as a share of the usual
 
 const Lens = 0.9
 const OutX = 0.75 // the way from the beach out to sea
@@ -343,6 +368,75 @@ func height(w vec2) float {
 
 func lumps(b vec2) float {
 	return noise(b)*0.65 + noise(b*2.3)*0.35
+}
+
+// outline is how far a place is out of a shell of the kind, both in units of its size.
+func outline(u vec2, kind float) float {
+	if kind < 0.45 {
+		// A scallop, a fan from its hinge with a wavy edge
+		q := u + vec2(0, 0.82)
+		a := atan2(q.x, q.y)
+		r := length(q)
+		fan := r - 1.66*(1-0.16*a*a) - 0.035*cos(a*15)
+		return max(max(fan, (abs(a)-1.02)*r), -q.y)
+	}
+	if kind < 0.78 {
+		// A tall one that winds to its tip
+		y := (u.y + 1) * 0.5
+		return max(abs(u.x)-0.40*pow(clamp(1-y, 0, 1), 0.85)*(1+0.10*cos(y*y*9+y*24)), abs(u.y)-1)
+	}
+	// A starfish
+	a := atan2(u.x, u.y)
+	return length(u) - 0.36 - 0.62*pow(0.5+0.5*cos(a*5), 1.6)
+}
+
+func shellColor(u vec2, kind, own float, light vec2) vec3 {
+	if kind < 0.45 {
+		q := u + vec2(0, 0.82)
+		a := atan2(q.x, q.y)
+		r := length(q)
+		c := mix(vec3(0.99, 0.93, 0.86), mix(vec3(0.93, 0.56, 0.47), vec3(0.80, 0.55, 0.66), own), 0.25+0.5*smoothstep(0.3, 0.8, 0.5+0.5*sin(r*9+own*6)))
+		rib := sin(a*15) * light.x
+		return c * (0.93 + 0.13*cos(a*15) + 0.10*rib + 0.16*dot(u, light))
+	}
+	if kind < 0.78 {
+		y := (u.y + 1) * 0.5
+		x := u.x / max(0.40*pow(clamp(1-y, 0, 1), 0.85), 0.02)
+		turn := fract(y*y*1.5 + y*3.9 + x*0.10)
+		c := mix(vec3(0.98, 0.90, 0.78), vec3(0.76, 0.50, 0.34), smoothstep(0.35, 0.6, turn)*(0.45+0.4*own))
+		return c * (0.72 + 0.30*smoothstep(0, 0.3, turn) + 0.26*x*light.x - 0.12*x*x)
+	}
+	a := atan2(u.x, u.y)
+	ridge := abs(sin(a*2.5)) * length(u)
+	c := mix(vec3(0.97, 0.58, 0.30), vec3(0.86, 0.34, 0.24), own)
+	return c * (1.10 - 0.55*ridge + 0.14*dot(u, light)) * (0.92 + 0.16*noise(u*9))
+}
+
+// shells lays what the sea has left here and there on the sand.
+func shells(w vec2, foot float, sand vec3) vec3 {
+	cell := floor(w * 0.95)
+	if h21(cell+41) > 0.36*Shells || foot > 0.11 {
+		return sand
+	}
+	where := h22(cell + 9)
+	size := mix(0.045, 0.085, h21(cell+5))
+	e := w - (cell+0.18+0.64*where)/0.95
+	if dot(e, e) > size*size*3.2 {
+		return sand
+	}
+	kind := h21(cell + 77)
+	own := h21(cell + 23)
+	turn := own*40 + where.x*9
+	c := cos(turn)
+	s := sin(turn)
+	u := vec2(c*e.x+s*e.y, c*e.y-s*e.x) / size
+	sun := vec2(-0.79, 0.61)
+	light := vec2(c*sun.x+s*sun.y, c*sun.y-s*sun.x)
+	soft := 0.06 + 0.5*foot/size
+	near := smoothstep(0.11, 0.04, foot) // far off they would be mere specks
+	// Its shadow falls away from the sun.
+	sand *= 1 - 0.36*near*smoothstep(0.16+soft, -0.12, outline(u+light*0.20, kind))
+	return mix(sand, shellColor(u, kind, own, light), near*smoothstep(soft*0.5, -soft*0.5, outline(u, kind)))
 }
 
 func shore(x, h, px float) vec3 {
@@ -423,7 +517,7 @@ func shore(x, h, px float) vec3 {
 	sand *= 1 + 0.035*sin(off*13+fbm3(w*1.3)*11)*fine*smoothstep(0.35, 0.7, noise(w*0.8+5))
 	ci := floor(w * 3.2)
 	co := h22(ci + 17)
-	if co.x > 0.90 && foot < 0.05 {
+	if co.x > 1-0.10*Shells && foot < 0.05 {
 		// A few bits of shell
 		e := fract(w*3.2) - 0.3 - 0.4*h22(ci)
 		c6 := cos(co.y * 6)
@@ -434,6 +528,7 @@ func shore(x, h, px float) vec3 {
 		sand *= 1 - 0.13*smoothstep(1.5, 0.8, length((e+vec2(0.014, 0.008))*vec2(1, 1.6))/z)
 		sand = mix(sand, mix(vec3(0.93, 0.80, 0.70), vec3(1, 0.98, 0.95), h21(ci+3))*(0.94+0.06*sin(r*9)), smoothstep(1.1, 0.85, r))
 	}
+	sand = shells(w, foot, sand)
 	bed := sand * vec3(0.87, 0.82, 0.74)
 	damp := off + wetTo
 	wetSand := sand * vec3(0.80, 0.71, 0.60)
@@ -593,6 +688,10 @@ type beachMoment struct {
 	seconds float64
 	waves   float64
 	view    beachView
+	// shells is how many lie about, as a share of the usual.
+	shells float64
+	// bare has no animals about.
+	bare bool
 }
 
 // beachPicture is the canvas, and what it shows.
@@ -609,7 +708,7 @@ func forgetBeach() {
 func (of beachMoment) values() map[string]any {
 	turn, beat := math.Modf(of.seconds / beachPeriod)
 	return map[string]any{
-		"Seconds": float32(of.seconds), "Waves": float32(of.waves),
+		"Seconds": float32(of.seconds), "Waves": float32(of.waves), "Shells": float32(of.shells),
 		// Apart, as together they would be too large to tell close moments from each other.
 		"Beat": []float32{float32(beat), float32(math.Mod(turn, 997))},
 		"View": []float32{of.view.turn, of.view.horizon, of.view.eye, of.view.away},
@@ -641,7 +740,7 @@ func paintBeach(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strengt
 			paintBeachSimply(p, sheet, now.choice.shore, strength, dim)
 			return
 		}
-		of := beachMoment{seconds: beachStart + math.Mod(now.run(), 36000), waves: now.choice.amount, view: now.choice.shore}
+		of := beachMoment{seconds: beachStart + math.Mod(now.run(), 36000), waves: now.choice.amount, view: now.choice.shore, shells: now.choice.shells, bare: now.choice.bare}
 		of.w, of.h = beachSize(float64(sheet.W*p.Scale()), float64(sheet.H*p.Scale()))
 		held := &beachPicture
 		if held.canvas == nil || held.of.w != of.w || held.of.h != of.h {
@@ -651,6 +750,9 @@ func paintBeach(p *ui.Painter, r ui.Rect, now sceneMoment, _ [4]s.Color, strengt
 			held.of = of
 			held.canvas.Draw(p, safeCanvas(func(cp *ui.Painter) {
 				beachShader().Draw(cp, ui.Rect{W: float32(of.w), H: float32(of.h)}, shader.Options{Uniforms: of.values()})
+				if !of.bare {
+					paintBeachLife(cp, of)
+				}
 			}))
 		}
 		beachShow().Draw(p, sheet, shader.Options{Images: [4]*ui.Bitmap{held.canvas.Bitmap()}, Uniforms: map[string]any{"Strength": strength, "Dim": dim}})

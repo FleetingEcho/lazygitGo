@@ -979,8 +979,11 @@ them back until the app closes.
 
 **Settings → Appearance → Background effect → Beach** shows waves that roll in on a shore.
 **View of the sea** says where you stand. Drag **View angle** to look up to 80° to the left or
-right of straight out to sea; the picture turns as you drag. Choosing a view again gives it
-back its own angle.
+right of straight out to sea; the picture turns as you drag. **View height** sets how
+high your eyes are, from 1 to 10 meters. Choosing a view again gives it back its own angle
+and height. **Shells on the sand** sets how many shells lie
+about, down to none. Now and then a crab, a hermit crab or gulls pass by;
+**Animals on the beach** turns those off.
 
 ### The sky and the weather
 

@@ -2510,12 +2510,19 @@ func (a *app) sceneSettings() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Wrap(true)).Children(func() {
 				for _, view := range beachViews {
 					settingsOptionButton(tr(view.name), func() bool { return beachViewOf(tune().Shore).id == view.id }).Label(tr("View of the sea") + ": " + tr(view.name)).
-						OnClick(handler(func() { change(func(tune *backdropTune) { tune.Shore, tune.Turn = view.id, nil }) }))
+						OnClick(handler(func() { change(func(tune *backdropTune) { tune.Shore, tune.Turn, tune.Height = view.id, nil, nil }) }))
 				}
 			})
 		})
 		slider("View angle", "How far you look to the left or right of straight out to sea", -maxBeachAngle, maxBeachAngle, 1, beachAngleText,
 			func() float64 { return tune().beachView().angle() }, func(tune *backdropTune, v float64) { tune.Turn = &v })
+		slider("View height", "How high over the sand your eyes are. From higher up you stand farther back and look down more.", minBeachHeight, maxBeachHeight, 0.1, beachHeightText,
+			func() float64 { return float64(tune().beachView().eye) }, func(tune *backdropTune, v float64) { tune.Height = &v })
+		slider("Shells on the sand", "How many shells and starfish lie on the beach, 0% for none", 0, maxShells, 0.1,
+			func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) },
+			func() float64 { return tune().shells() }, func(tune *backdropTune, v float64) { tune.Shells = &v })
+		settingsSwitch("Animals on the beach", "Now and then a crab or a hermit crab walks by, and gulls pass over the sea", bindFunc(func() bool { return !tune().Bare },
+			func(on bool) { change(func(tune *backdropTune) { tune.Bare = !on }) }))
 		slider("Wave size", "How high the waves are. Larger ones break farther out and run farther up the sand.", minWaves, maxWaves, 0.25, times,
 			func() float64 { return tune().waves() }, func(tune *backdropTune, v float64) { tune.Amount = v })
 	})
