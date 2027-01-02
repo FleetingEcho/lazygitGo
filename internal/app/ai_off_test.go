@@ -133,9 +133,9 @@ func TestTheAIChatAndMCPCanBeTurnedOff(t *testing.T) {
 	if answer := w.ask(w.bridge, "list_tasks", `{}`); answer.Error == nil {
 		t.Error("an agent may call with the chat alone")
 	}
-	home.openSettingsSection(settingsPageTerminal)
+	home.openSettingsSection(settingsPageAI)
 	w.until("what the chat goes by", func() bool {
-		return w.sees("Let them read the command log") && w.tt.HasText("MCP is turned off in Settings > AI.") && !w.sees("Let coding agents use lazygitGo")
+		return w.sees("Let them read the command log") && !w.sees("MCP when the app opens: Start MCP") && !w.sees("Run MCP now")
 	})
 	home.closeSettings()
 	home.setMCPOff(false)

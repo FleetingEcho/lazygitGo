@@ -46,7 +46,7 @@ func TestMCPStartIsChosenInSettings(t *testing.T) {
 	w := &agentWindow{t: t, s: sh, tt: tt, updated: updated}
 	a := sh.activeApp()
 	soughtSetting = "MCP when the app opens"
-	a.openSettingsSection(settingsPageTerminal)
+	a.openSettingsSection(settingsPageAI)
 	w.until("the row", func() bool { return w.sees("MCP when the app opens: Start MCP") })
 	w.screenshot("mcp-at-start")
 	w.click("MCP when the app opens: Start MCP")
@@ -59,4 +59,21 @@ func TestMCPStartIsChosenInSettings(t *testing.T) {
 	w.until("the other choice", func() bool { return a.settings.AgentControlAtStart == mcpStartOff })
 	w.click("MCP when the app opens: As I left it")
 	w.until("the usual", func() bool { return a.settings.AgentControlAtStart == mcpStartAsLeft })
+
+	// MCP is on the page of the AI only.
+	a.openSettingsSection(settingsPageTerminal)
+	w.until("the Terminal page", func() bool { return w.tt.HasText("Play sounds") })
+	if w.tt.HasText("MCP when the app opens") || w.tt.HasText("Other coding agents") || w.tt.HasText("Let them read the command log") {
+		t.Error("the Terminal page has MCP too")
+	}
+	if os.Getenv("AGENT_SHOTS") != "" {
+		before := currentLanguage
+		defer func() { currentLanguage = before }()
+		a.settings.Language, sh.settings.Language, currentLanguage = "zh-Hans", "zh-Hans", "zh-Hans"
+		a.closeSettings()
+		w.frame()
+		soughtSetting = "MCP when the app opens"
+		a.openSettingsSection(settingsPageAI)
+		w.screenshot("mcp-at-start-zh")
+	}
 }

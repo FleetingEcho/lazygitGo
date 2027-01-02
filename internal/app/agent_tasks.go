@@ -333,8 +333,9 @@ func (d *agentDesk) leave(gone context.Context, t *agentTask, answer agentAnswer
 	stop := t.callers == 0 && !t.given && !t.ended
 	d.mu.Unlock()
 	if stop {
-		t.cancel()
+		// Said first, or the task may end by itself with an error.
 		d.set(t, agentCanceled, nil, nil)
+		t.cancel()
 	}
 }
 
@@ -375,15 +376,15 @@ func (s *shell) answerAgent(gone context.Context, ask agentRequest) agentAnswer 
 	case may.mcpOff:
 		return agentRefusal("disabled", "the user has turned off MCP: \"Use MCP\" in Settings > AI")
 	case !may.on:
-		return agentRefusal("disabled", "the user has not started MCP: the button at the bottom of the home page, or \"Let coding agents use lazygitGo\" in Settings > Terminal")
+		return agentRefusal("disabled", "the user has not started MCP: the button at the bottom of the home page, or \"Run MCP now\" in Settings > AI")
 	case may.parts != nil && !agentPartOpen(may.parts, action):
 		return agentRefusal("disabled", "the user has not opened this part of MCP to agents: "+agentPartTitle(agentPart(action))+", under Tools in MCP at the bottom of the home page")
 	case action.group == agentGroupLogs && !may.logs:
-		return agentRefusal("disabled", "the user has not turned on \"Let them read the command log\" in Settings > Terminal")
+		return agentRefusal("disabled", "the user has not turned on \"Let them read the command log\" in Settings > AI")
 	case action.name == "get_selection" && !may.selection:
-		return agentRefusal("disabled", "the user has not turned on \"Let them see what I have selected\" in Settings > Terminal")
+		return agentRefusal("disabled", "the user has not turned on \"Let them see what I have selected\" in Settings > AI")
 	case action.group == agentGroupWorkbench && !may.workbench:
-		return agentRefusal("disabled", "the user has not turned on \"Let agents and AI chats search the Workbench\" in Settings > Terminal")
+		return agentRefusal("disabled", "the user has not turned on \"Let agents and AI chats search the Workbench\" in Settings > AI")
 	case action.run == nil:
 		return s.agents.answerAboutTask(gone, ask, end)
 	}
@@ -460,8 +461,9 @@ func (d *agentDesk) answerAboutTask(gone context.Context, ask agentRequest, end 
 		return agentRefusal("task_not_found", "there is no such task; results are kept for 10 minutes, and end with the app")
 	}
 	if ask.Action == "cancel_task" {
-		t.cancel()
+		// Said first, or the task may end by itself with an error.
 		d.set(t, agentCanceled, nil, nil)
+		t.cancel()
 		answer := d.wait(gone, t, end, false, false)
 		if !d.mayRead(t, ask.Caller) {
 			answer.Result, answer.Error = nil, nil

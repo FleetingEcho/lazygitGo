@@ -137,7 +137,7 @@ func TestAgentsHaveTheToolsThatAreTicked(t *testing.T) {
 	if !a.settings.AgentLogs || a.agentPartTicked(agentGroupLogs) {
 		t.Error("the AI chats lost the command log too, or agents still have it")
 	}
-	still := "Closed to agents. The AI chat can still read this, until you turn it off in Settings → Terminal."
+	still := "Closed to agents. The AI chat can still read this, until you turn it off in Settings → AI."
 	w.until("the card says who still reads it", func() bool { return w.tt.HasText(still) })
 	if err := w.tt.ScrollIntoView(still); err != nil {
 		t.Fatal(err)

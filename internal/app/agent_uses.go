@@ -94,8 +94,9 @@ func (d *agentDesk) stopThose(which func(*agentTask) bool) {
 	}
 	d.mu.Unlock()
 	for _, t := range open {
-		t.cancel()
+		// Said first, or the task may end by itself with an error.
 		d.set(t, agentCanceled, nil, nil)
+		t.cancel()
 	}
 }
 

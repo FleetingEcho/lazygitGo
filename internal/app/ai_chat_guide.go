@@ -282,7 +282,7 @@ func (sh *shell) askFromAIGuide(chat *aiChat, question aiQuestion) {
 	case aiLacksSetting:
 		if a := sh.activeApp(); a != nil {
 			a.openSettings()
-			a.openSettingsSection(settingsPageTerminal)
+			a.openSettingsSection(settingsPageAI)
 			seekSetting(aiSwitchFor(question))
 		}
 		return

@@ -14,7 +14,7 @@ import (
 	"github.com/FleetingEcho/lazygitGo/internal/aichat"
 )
 
-// aiSettings is the page of the AI chat.
+// aiSettings is the page of the AI chat and MCP.
 func (a *app) aiSettings() {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(24)).Children(a.aiSettingsList)
 }
@@ -40,13 +40,14 @@ func (a *app) aiServiceModal() {
 
 func (a *app) aiSettingsList() {
 	settingsSection(func() {
-		settingsGroup(plugIcon, "AI chat and MCP", "Turn off what you do not use, and it is hidden everywhere. What you set up is kept.")
+		settingsGroup(sparkIcon, "AI chat", "The chat uses your own API key or a local model. Your code goes only to the service you choose.")
 		settingsSwitch(aiSwitchLabel, aiSwitchHint, bindFunc(func() bool { return !a.settings.AIOff }, func(on bool) { a.setAIOff(!on) }))
-		settingsSwitch(mcpSwitchLabel, mcpSwitchHint, bindFunc(func() bool { return !a.settings.MCPOff }, func(on bool) { a.setMCPOff(!on) }))
+		ui.Show(liveBool(func() bool { return !a.settings.AIOff }), func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(a.aiServiceSettings)
+		})
 	})
-	ui.Show(liveBool(func() bool { return !a.settings.AIOff }), func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(24)).Children(a.aiServiceSettings)
-	})
+	ui.Divider()
+	a.agentAccessSettings()
 }
 
 const (
@@ -58,13 +59,11 @@ const (
 )
 
 func (a *app) aiServiceSettings() {
-	settingsSection(func() {
-		settingsGroup(sparkIcon, "AI services", "The chat uses your own API key or a local model. Your code goes only to the service you choose.", func() {
-			navPrimaryButton(tr("Add service")).OnClick(handler(func() { a.openAIService("") }))
-		})
-		a.aiServiceList()
+	settingRow("AI services", "Anthropic, OpenAI, OpenRouter, DeepSeek, Ollama or a server of your own, with your API key and the models to offer", func() {
+		navPrimaryButton(tr("Add service")).OnClick(handler(func() { a.openAIService("") }))
 	})
-	settingsSection(a.aiChatSettings)
+	a.aiServiceList()
+	a.aiChatSettings()
 }
 
 func (a *app) aiServiceList() {
@@ -131,7 +130,6 @@ func (a *app) aiServiceRow(service aiService) {
 }
 
 func (a *app) aiChatSettings() {
-	settingsGroup(discussionIcon, "Chats", "")
 	settingRow("Default model", "The model a new chat begins with. Each chat can use another.", func() {
 		// The choices are made again when the services change.
 		models := func() string {

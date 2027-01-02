@@ -122,15 +122,6 @@ func (a *app) terminalSettings() {
 			})
 		}
 		ui.Divider()
-		settingsGroup(sparkIcon, "Agents", "Coding agents that run in these terminals show up here.")
-		settingRow("Other coding agents", "Programs to list as agents besides those lazygitGo knows, by name, with commas between them", func() {
-			textInput(bindFunc(func() string { return settings.AgentPrograms }, func(v string) {
-				settings.AgentPrograms = v
-				a.settingsChanged()
-			})).Placeholder(tr("Program names")).Label(tr("Other coding agents")).Style(s.Width(260))
-		})
-		a.agentAccessSettings()
-		ui.Divider()
 		settingsGroup(sparkIcon, "Sounds", "Heard also when system notifications are off")
 		choice("Play sounds", "When an agent needs you, or finishes while you are not looking at its terminal",
 			off(&settings.AgentSoundsOff), func(v bool) { settings.AgentSoundsOff = !v })

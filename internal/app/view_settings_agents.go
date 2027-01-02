@@ -9,23 +9,43 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// agentAccessSettings is what coding agents may do here, and how to tell them of
-// it.
+// agentAccessSettings is what coding agents may do here, how to tell them of it,
+// and what the AI chats may read as well.
 func (a *app) agentAccessSettings() {
-	ui.Show(liveBool(func() bool { return a.settings.MCPOff }), func() {
-		settingsNote(tr("MCP is turned off in Settings > AI."), 1)
+	settingsSection(func() {
+		settingsGroup(plugIcon, "MCP", "Coding agents such as Claude Code and Codex use lazygitGo over MCP.")
+		settingsSwitch(mcpSwitchLabel, mcpSwitchHint, bindFunc(func() bool { return !a.settings.MCPOff }, func(on bool) { a.setMCPOff(!on) }))
+		ui.Show(liveBool(func() bool { return !a.settings.MCPOff }), func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(a.agentAccessChoices)
+		})
 	})
-	ui.Show(liveBool(func() bool { return !a.settings.MCPOff }), func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(a.agentAccessChoices)
-	})
+	ui.Divider()
 	ui.Show(liveBool(func() bool { return !a.settings.MCPOff || !a.settings.AIOff }), func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(a.agentSharedChoices)
+		ui.Column().Style(s.Width(s.Fill), s.Gap(24)).Children(func() {
+			settingsSection(func() {
+				settingsGroup(eyeIcon, "What AI may read", "For the AI chat, and for coding agents over MCP")
+				a.agentSharedChoices()
+			})
+			ui.Divider()
+		})
+	})
+	settingsSection(a.agentProgramSetting)
+}
+
+// agentProgramSetting names more coding agents for the lists of the terminals.
+func (a *app) agentProgramSetting() {
+	settingsGroup(terminalIcon, "Agents in terminals", "Coding agents that run in the terminals are listed beside them, with or without MCP.")
+	settingRow("Other coding agents", "Programs to list as agents besides those lazygitGo knows, by name, with commas between them", func() {
+		textInput(bindFunc(func() string { return a.settings.AgentPrograms }, func(v string) {
+			a.settings.AgentPrograms = v
+			a.settingsChanged()
+		})).Placeholder(tr("Program names")).Label(tr("Other coding agents")).Style(s.Width(260))
 	})
 }
 
 func (a *app) agentAccessChoices() {
 	settings := &a.settings
-	settingsSwitch("Let coding agents use lazygitGo", "An agent such as Claude Code can show you pages here, ask you questions, fill in forms and change some settings. It cannot commit, push or merge through lazygitGo, and asks before it uses a repository it was not started in.",
+	settingsSwitch("Run MCP now", "An agent such as Claude Code can show you pages here, ask you questions, fill in forms and change some settings. It cannot commit, push or merge through lazygitGo, and asks before it uses a repository it was not started in.",
 		bindFunc(func() bool { return settings.AgentControl }, a.setAgentControl))
 	settingRow("MCP when the app opens", "Whether coding agents can use lazygitGo as soon as it opens. You can start and stop MCP at any time.", func() {
 		for i, label := range []string{"As I left it", "Start MCP", "Keep it stopped"} {

@@ -146,6 +146,8 @@ func terminalCloseTranslations() map[string][6]string {
 		"Agents":               {"Agent", "Agent", "エージェント", "에이전트", "Agentes", "Agents"},
 		"Go to agent":          {"转到 Agent：", "前往 Agent：", "エージェントへ移動:", "에이전트로 이동:", "Ir al agente", "Aller à l’agent"},
 		"Coding agents that run in these terminals show up here.": {"在这些终端中运行的编程 Agent 会显示在这里。", "在這些終端機中執行的程式設計 Agent 會顯示在這裡。", "これらのターミナルで動いているコーディングエージェントがここに表示されます。", "이 터미널에서 실행 중인 코딩 에이전트가 여기에 표시됩니다.", "Aquí aparecen los agentes de programación que se ejecutan en estos terminales.", "Les agents de programmation actifs dans ces terminaux s’affichent ici."},
+		"Agents in terminals": {"终端里的 Agent", "終端機裡的 Agent", "ターミナルのエージェント", "터미널의 에이전트", "Agentes en los terminales", "Agents dans les terminaux"},
+		"Coding agents that run in the terminals are listed beside them, with or without MCP.": {"在终端中运行的编程 Agent 会列在终端旁边，与是否使用 MCP 无关。", "在終端機中執行的程式設計 Agent 會列在終端機旁邊，與是否使用 MCP 無關。", "ターミナルで動いているコーディングエージェントは、MCP の使用に関係なく、その横に一覧表示されます。", "터미널에서 실행 중인 코딩 에이전트는 MCP 사용 여부와 관계없이 터미널 옆에 표시됩니다.", "Los agentes de programación que se ejecutan en los terminales aparecen junto a ellos, con o sin MCP.", "Les agents de programmation qui tournent dans les terminaux sont listés à côté, avec ou sans MCP."},
 		"Expand the list":            {"展开列表", "展開清單", "一覧を展開", "목록 펼치기", "Expandir la lista", "Développer la liste"},
 		"Move terminal":              {"移动终端", "移動終端機", "ターミナルを移動", "터미널 이동", "Mover terminal", "Déplacer le terminal"},
 		"Drag to move this terminal": {"拖动可移动此终端", "拖曳可移動此終端機", "ドラッグしてこのターミナルを移動", "끌어서 이 터미널 이동", "Arrastra para mover este terminal", "Faites glisser pour déplacer ce terminal"},

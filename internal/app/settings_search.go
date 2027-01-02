@@ -246,9 +246,6 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageTerminal, "Earlier terminals", "Copies of your tabs, splits and workspaces, for when some were closed by mistake"},
 	{settingsPageTerminal, "Prefix key", "Press it, then one more key, as in tmux: c opens a tab, v and - split, h j k l move, [ is copy mode, ? lists all. The shell no longer gets the prefix unless you press it twice."},
 	{settingsPageTerminal, "Terminal shortcuts", "Keys that work while the keyboard is in a terminal; the defaults are herdr's"},
-	{settingsPageTerminal, "Let coding agents use lazygitGo", "An agent such as Claude Code can open a comparison or the Graph here to show you something. It changes nothing in your repositories, and asks before it uses one it was not started in."},
-	{settingsPageTerminal, "Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys"},
-	{settingsPageTerminal, "Connect an agent", "Add lazygitGo to Claude Code, Codex, OpenCode, Pi and others in one step, see what the tools do, and what agents did lately."},
 	{settingsPageTerminal, "When an agent needs you", "A coding agent asks a question or for permission"},
 	{settingsPageTerminal, "When an agent is done", "A coding agent has finished its work"},
 	{settingsPageTerminal, "When a long command finishes", "A command in a local terminal that took over 10 seconds has ended while you were in another app"},
@@ -260,6 +257,12 @@ var settingsSearchCatalog = []settingsSearchOption{
 	{settingsPageAI, "Default model", "The model a new chat begins with. Each chat can use another."},
 	{settingsPageAI, "Chats at most", "At the limit you are asked to delete an old one. None is deleted by itself."},
 	{settingsPageAI, "Answers at once", "How many chats can answer at the same time. The others wait."},
+	{settingsPageAI, "Run MCP now", "An agent such as Claude Code can open a comparison or the Graph here to show you something. It changes nothing in your repositories, and asks before it uses one it was not started in."},
+	{settingsPageAI, "MCP when the app opens", "Whether coding agents can use lazygitGo as soon as it opens. You can start and stop MCP at any time."},
+	{settingsPageAI, "Let them read the command log", "The Git commands lazygitGo ran and their output, without passwords and keys"},
+	{settingsPageAI, "Connect an agent", "Add lazygitGo to Claude Code, Codex, OpenCode, Pi and others in one step, see what the tools do, and what agents did lately."},
+	{settingsPageAI, "Let agents and AI chats search the Workbench", "Names, folders and branches of all repositories there, how many files are uncommitted, and the subjects and authors of commits, but no code. The model they use gets this."},
+	{settingsPageAI, "Other coding agents", "Programs to list as agents besides those lazygitGo knows, by name, with commas between them"},
 
 	{settingsPageLSP, "Language servers", "Language Server Protocol detection, executable paths, and installation"},
 
@@ -361,7 +364,7 @@ var settingsSearchKeywords = map[string]string{
 	"Fade the splits you are not in":                     "dim inactive pane focus veil opacity",
 	"Copy on select":                                     "clipboard mouse selection terminal",
 	"Copy or paste with a right click":                   "clipboard mouse terminal context menu",
-	"Let coding agents use lazygitGo":                    "mcp server ai claude codex tools",
+	"Run MCP now":                                        "mcp server ai claude codex tools",
 	aiSwitchLabel:                                        "disable turn off hide assistant llm",
 	mcpSwitchLabel:                                       "disable turn off hide mcp server coding agents claude codex",
 	"Connect an agent":                                   "mcp server ai claude codex opencode pi cursor json skill tools",
@@ -454,7 +457,7 @@ var settingsChangedFields = map[string][]string{
 	"When an agent needs you": {"NotifyAgentWaitingOff"}, "When an agent is done": {"NotifyAgentDoneOff"},
 	"When a long command finishes": {"NotifyTerminalCommandsOff"}, "When a program in a terminal asks to": {"NotifyTerminalProgramsOff"},
 	aiSwitchLabel: {"AIOff"}, mcpSwitchLabel: {"MCPOff"}, "AI services": {"AIServices"}, "Default model": {"AIModel"}, "Chats at most": {"AIChats"}, "Answers at once": {"AIAtOnce"},
-	"Let coding agents use lazygitGo": {"AgentControl"}, "MCP when the app opens": {"AgentControlAtStart"}, "Let them read the command log": {"AgentLogs"}, "Let them see what I have selected": {"AgentSelection"}, "Let agents and AI chats search the Workbench": {"AgentWorkbench"}, "On other machines": {"AgentHosts"},
+	"Run MCP now": {"AgentControl"}, "MCP when the app opens": {"AgentControlAtStart"}, "Let them read the command log": {"AgentLogs"}, "Let them see what I have selected": {"AgentSelection"}, "Let agents and AI chats search the Workbench": {"AgentWorkbench"}, "On other machines": {"AgentHosts"},
 	"Keep terminals running in the background": {"KeepTerminals"}, "Terminal follows the app theme": {"TerminalFollowTheme"}, "Start page": {"StartSection"}, "Default terminal position": {"TerminalDock"},
 }
 

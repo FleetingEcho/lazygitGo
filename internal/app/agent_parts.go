@@ -312,6 +312,6 @@ func (a *app) agentLeaveNote(group agentToolGroup) {
 		return // the AI chats do not go by it
 	}
 	ui.Show(liveBool(func() bool { return *a.settings.agentPartLeave(group.group) && !a.agentPartTicked(group.group) }), func() {
-		agentMuted(tr("Closed to agents. The AI chat can still read this, until you turn it off in Settings → Terminal."))
+		agentMuted(tr("Closed to agents. The AI chat can still read this, until you turn it off in Settings → AI."))
 	})
 }

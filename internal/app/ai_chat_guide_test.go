@@ -285,7 +285,7 @@ func TestAIChatGuideLeadsToWhatIsMissing(t *testing.T) {
 	w.click("Off in Settings: Why did my last push fail?")
 	w.frame()
 	// The switch is there although no coding agent may use the app.
-	if !a.settingsUI.open || a.settingsUI.page != settingsPageTerminal || s.ai.current.draft != "" || !w.tt.HasText("Let them read the command log") {
+	if !a.settingsUI.open || a.settingsUI.page != settingsPageAI || s.ai.current.draft != "" || !w.tt.HasText("Let them read the command log") {
 		t.Fatalf("settings open %v, page %d, draft %q", a.settingsUI.open, a.settingsUI.page, s.ai.current.draft)
 	}
 	a.closeSettings()
